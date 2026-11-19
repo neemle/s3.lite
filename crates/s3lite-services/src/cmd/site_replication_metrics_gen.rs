@@ -19,13 +19,13 @@ impl SRMetric {
         output = msgp::append_string(output, "Online");
         output = msgp::append_bool(output, self.online);
         output = msgp::append_string(output, "Latency");
-        output = self.latency.marshal_msg(output)?;
+        output = self.latency.encode_msg(output);
         output = msgp::append_string(output, "ReplicatedSize");
         output = msgp::append_int64(output, self.replicated_size as i64);
         output = msgp::append_string(output, "ReplicatedCount");
         output = msgp::append_int64(output, self.replicated_count as i64);
         output = msgp::append_string(output, "Failed");
-        output = self.failed.marshal_msg(output)?;
+        output = self.failed.encode_msg(output);
         Ok(output)
     }
 
@@ -88,15 +88,15 @@ impl SRMetricsSummary {
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let mut output = msgp::append_map_header(bytes, 7);
         output = msgp::append_string(output, "ActiveWorkers");
-        output = self.active_workers.marshal_msg(output)?;
+        output = self.active_workers.encode_msg(output);
         output = msgp::append_string(output, "ReplicaSize");
         output = msgp::append_int64(output, self.replica_size as i64);
         output = msgp::append_string(output, "ReplicaCount");
         output = msgp::append_int64(output, self.replica_count as i64);
         output = msgp::append_string(output, "Queued");
-        output = self.queued.marshal_msg(output)?;
+        output = self.queued.encode_msg(output);
         output = msgp::append_string(output, "Proxied");
-        output = self.proxied.marshal_msg(output)?;
+        output = self.proxied.encode_msg(output);
         output = msgp::append_string(output, "Metrics");
         output = msgp::append_map_of(output, self.metrics.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| value.marshal_msg(output))?;
         output = msgp::append_string(output, "Uptime");
@@ -155,15 +155,15 @@ impl SRStatus {
         output = msgp::append_string(output, "ReplicatedSize");
         output = msgp::append_int64(output, self.replicated_size as i64);
         output = msgp::append_string(output, "Failed");
-        output = self.failed.marshal_msg(output)?;
+        output = self.failed.encode_msg(output);
         output = msgp::append_string(output, "ReplicatedCount");
         output = msgp::append_int64(output, self.replicated_count as i64);
         output = msgp::append_string(output, "Latency");
-        output = self.latency.marshal_msg(output)?;
+        output = self.latency.encode_msg(output);
         output = msgp::append_string(output, "lt");
-        output = msgp::append_option_of(output, self.xfer_rate_lrg.as_ref(), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_option_with(output, self.xfer_rate_lrg.as_ref(), |output, value| value.encode_msg(output));
         output = msgp::append_string(output, "st");
-        output = msgp::append_option_of(output, self.xfer_rate_sml.as_ref(), |output, value| value.marshal_msg(output))?;
+        output = msgp::append_option_with(output, self.xfer_rate_sml.as_ref(), |output, value| value.encode_msg(output));
         output = msgp::append_string(output, "Endpoint");
         output = msgp::append_string(output, &self.endpoint);
         output = msgp::append_string(output, "Secure");

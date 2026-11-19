@@ -6,8 +6,8 @@ use crate::prelude::*;
 use s3lite_msgp as msgp;
 
 impl AccElem {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 3);
         output = msgp::append_string(output, "Total");
         output = msgp::append_int64(output, self.total as i64);
@@ -15,7 +15,12 @@ impl AccElem {
         output = msgp::append_int64(output, self.size as i64);
         output = msgp::append_string(output, "N");
         output = msgp::append_int64(output, self.n as i64);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -43,9 +48,15 @@ const ACC_ELEM_FIELDS: &[msgp::FieldDecoder<AccElem>] = &[
 ];
 
 impl LastMinuteHistogram {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let output = bytes;
-        msgp::append_array_of(output, self.0.iter(), |output, item| item.marshal_msg(output))
+        msgp::append_array_with(output, self.0.iter(), |output, item| item.encode_msg(output))
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -54,14 +65,19 @@ impl LastMinuteHistogram {
 }
 
 impl LastMinuteLatency {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 2);
         output = msgp::append_string(output, "Totals");
-        output = msgp::append_array_of(output, self.totals.iter(), |output, item| item.marshal_msg(output))?;
+        output = msgp::append_array_with(output, self.totals.iter(), |output, item| item.encode_msg(output));
         output = msgp::append_string(output, "LastSec");
         output = msgp::append_int64(output, self.last_sec as i64);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

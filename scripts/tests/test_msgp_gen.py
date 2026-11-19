@@ -99,16 +99,30 @@ class EmitterTest(unittest.TestCase):
 
     def test_allownil_fields_write_nil_when_empty_and_read_nil_as_default(self):
         text = self.render(struct_spec("Sample", [field("Name", "string", "String", allownil=True)]))
-        self.assertIn("msgp::append_nil_when(output, self.name.is_empty(), |output| Ok(msgp::append_string(output, &self.name)))?;", text)
+        self.assertIn("msgp::append_nil_when_with(output, self.name.is_empty(), |output| msgp::append_string(output, &self.name));", text)
         self.assertIn("msgp::read_default_on_nil_into(bytes, &mut self.name,", text)
 
     def test_containers_are_built_from_the_msgp_combinators(self):
         text = self.render(struct_spec("Sample", [field("Index", "map[string][]int64", "HashMap<String, Vec<i64>>"),
                                                   field("Parent", "*Sample", "Option<Box<Sample>>")]))
-        self.assertIn("msgp::append_map_of(output, self.index.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| msgp::append_array_of(", text)
+        self.assertIn("msgp::append_map_with(output, self.index.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_array_with(", text)
         self.assertIn("msgp::read_map_into(bytes, &mut self.index,", text)
         self.assertIn("msgp::append_option_of(output, self.parent.as_deref(), |output, value| value.marshal_msg(output))?;", text)
         self.assertIn("msgp::read_boxed_option_into(bytes, &mut self.parent, |bytes, slot| slot.unmarshal_msg(bytes))", text)
+
+    def test_encoders_that_cannot_fail_return_the_bytes_and_are_called_that_way(self):
+        G.CANNOT_FAIL_ENCODERS.update({"Inner", "Level"})
+        self.addCleanup(G.CANNOT_FAIL_ENCODERS.difference_update, {"Inner", "Level"})
+        inner = struct_spec("Inner", [field("Name", "string", "String")])
+        outer = struct_spec("Outer", [field("Inner", "Inner", "Inner"), field("Inners", "[]Inner", "Vec<Inner>"), field("Level", "Level", "Level")])
+        scalar = {"kind": "scalar", "go": "Level", "rust": "Level", "under": "uint8", "rust_inner": "u8"}
+        text = self.render(inner, outer, scalar)
+        self.assertIn("pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {", text)
+        self.assertIn("pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {\n        Ok(self.encode_msg(bytes))", text)
+        self.assertIn("output = self.inner.encode_msg(output);", text)
+        self.assertIn("msgp::append_array_with(output, self.inners.iter(), |output, item| item.encode_msg(output));", text)
+        self.assertIn("output = self.level.encode_msg(output);", text)
+        self.assertNotIn("?;", text.split("fn unmarshal_msg")[0])
 
     def test_many_fields_are_split_over_helper_functions_inside_the_limits(self):
         fields = [field("Field%d" % number, "string", "String", rust="field_%d" % number) for number in range(40)]

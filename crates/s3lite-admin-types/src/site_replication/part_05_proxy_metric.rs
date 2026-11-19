@@ -42,8 +42,8 @@ impl ProxyMetric {
         metric.rmv_tag_failed_total += p2.rmv_tag_failed_total;
     }
 
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// Appends the encoding to `bytes`; writing into memory cannot fail.
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let z = self;
         let mut remaining = bytes;
         remaining = msgp::append_map_header(remaining, 10);
@@ -67,7 +67,12 @@ impl ProxyMetric {
         remaining = msgp::append_uint64(remaining, (*(&z.get_failed_total)) as u64);
         remaining = msgp::append_string(remaining, "hf");
         remaining = msgp::append_uint64(remaining, (*(&z.head_failed_total)) as u64);
-        Ok(remaining)
+        remaining
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

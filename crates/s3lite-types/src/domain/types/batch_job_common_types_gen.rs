@@ -6,14 +6,19 @@ use crate::prelude::*;
 use s3lite_msgp as msgp;
 
 impl BatchJobKV {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 2);
         output = msgp::append_string(output, "Key");
         output = msgp::append_string(output, &self.key);
         output = msgp::append_string(output, "Value");
         output = msgp::append_string(output, &self.value);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -36,14 +41,19 @@ const BATCH_JOB_KV_FIELDS: &[msgp::FieldDecoder<BatchJobKV>] = &[
 ];
 
 impl BatchJobNotification {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 2);
         output = msgp::append_string(output, "Endpoint");
         output = msgp::append_string(output, &self.endpoint);
         output = msgp::append_string(output, "Token");
         output = msgp::append_string(output, &self.token);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -66,14 +76,19 @@ const BATCH_JOB_NOTIFICATION_FIELDS: &[msgp::FieldDecoder<BatchJobNotification>]
 ];
 
 impl BatchJobRetry {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 2);
         output = msgp::append_string(output, "Attempts");
         output = msgp::append_int(output, self.attempts as i64);
         output = msgp::append_string(output, "Delay");
         output = msgp::append_duration(output, self.delay as i64);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -96,9 +111,15 @@ const BATCH_JOB_RETRY_FIELDS: &[msgp::FieldDecoder<BatchJobRetry>] = &[
 ];
 
 impl BatchJobSize {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let output = bytes;
-        Ok(msgp::append_int64(output, self.0 as i64))
+        msgp::append_int64(output, self.0 as i64)
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -107,14 +128,19 @@ impl BatchJobSize {
 }
 
 impl BatchJobSizeFilter {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 2);
         output = msgp::append_string(output, "UpperBound");
-        output = self.upper_bound.marshal_msg(output)?;
+        output = self.upper_bound.encode_msg(output);
         output = msgp::append_string(output, "LowerBound");
-        output = self.lower_bound.marshal_msg(output)?;
-        Ok(output)
+        output = self.lower_bound.encode_msg(output);
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -137,22 +163,27 @@ const BATCH_JOB_SIZE_FILTER_FIELDS: &[msgp::FieldDecoder<BatchJobSizeFilter>] = 
 ];
 
 impl BatchJobSnowball {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 6);
         output = msgp::append_string(output, "Disable");
-        output = msgp::append_option_of(output, self.disable.as_ref(), |output, value| Ok(msgp::append_bool(output, *value)))?;
+        output = msgp::append_option_with(output, self.disable.as_ref(), |output, value| msgp::append_bool(output, *value));
         output = msgp::append_string(output, "Batch");
-        output = msgp::append_option_of(output, self.batch.as_ref(), |output, value| Ok(msgp::append_int(output, *value as i64)))?;
+        output = msgp::append_option_with(output, self.batch.as_ref(), |output, value| msgp::append_int(output, *value as i64));
         output = msgp::append_string(output, "InMemory");
-        output = msgp::append_option_of(output, self.in_memory.as_ref(), |output, value| Ok(msgp::append_bool(output, *value)))?;
+        output = msgp::append_option_with(output, self.in_memory.as_ref(), |output, value| msgp::append_bool(output, *value));
         output = msgp::append_string(output, "Compress");
-        output = msgp::append_option_of(output, self.compress.as_ref(), |output, value| Ok(msgp::append_bool(output, *value)))?;
+        output = msgp::append_option_with(output, self.compress.as_ref(), |output, value| msgp::append_bool(output, *value));
         output = msgp::append_string(output, "SmallerThan");
-        output = msgp::append_option_of(output, self.smaller_than.as_ref(), |output, value| Ok(msgp::append_string(output, value)))?;
+        output = msgp::append_option_with(output, self.smaller_than.as_ref(), |output, value| msgp::append_string(output, value));
         output = msgp::append_string(output, "SkipErrs");
-        output = msgp::append_option_of(output, self.skip_errs.as_ref(), |output, value| Ok(msgp::append_bool(output, *value)))?;
-        Ok(output)
+        output = msgp::append_option_with(output, self.skip_errs.as_ref(), |output, value| msgp::append_bool(output, *value));
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

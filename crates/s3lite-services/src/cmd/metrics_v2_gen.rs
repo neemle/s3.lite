@@ -98,15 +98,15 @@ impl MetricV2 {
         output = msgp::append_string(output, "Description");
         output = self.description.marshal_msg(output)?;
         output = msgp::append_string(output, "StaticLabels");
-        output = msgp::append_map_of(output, self.static_labels.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| Ok(msgp::append_string(output, value)))?;
+        output = msgp::append_map_with(output, self.static_labels.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_string(output, value));
         output = msgp::append_string(output, "Value");
         output = msgp::append_float64(output, self.value as f64);
         output = msgp::append_string(output, "VariableLabels");
-        output = msgp::append_map_of(output, self.variable_labels.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| Ok(msgp::append_string(output, value)))?;
+        output = msgp::append_map_with(output, self.variable_labels.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_string(output, value));
         output = msgp::append_string(output, "HistogramBucketLabel");
         output = msgp::append_string(output, &self.histogram_bucket_label);
         output = msgp::append_string(output, "Histogram");
-        output = msgp::append_map_of(output, self.histogram.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| Ok(msgp::append_uint64(output, *value as u64)))?;
+        output = msgp::append_map_with(output, self.histogram.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_uint64(output, *value as u64));
         Ok(output)
     }
 

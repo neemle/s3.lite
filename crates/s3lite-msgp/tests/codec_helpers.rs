@@ -228,6 +228,35 @@ fn options_write_nil_or_what_the_caller_chooses_for_none() {
 }
 
 #[test]
+fn the_containers_of_encoders_that_cannot_fail_write_the_bytes_of_their_twins() {
+    let plain_text = |output: Vec<u8>, item: &String| msgp::append_string(output, item);
+    let plain_number = |output: Vec<u8>, item: &i64| msgp::append_int64(output, *item);
+    assert_eq!(
+        msgp::append_array_with(Vec::new(), words().iter(), plain_text),
+        msgp::append_array_of(Vec::new(), words().iter(), encode_text).unwrap()
+    );
+    let numbers = numbers_by_name();
+    assert_eq!(
+        msgp::append_map_with(Vec::new(), numbers.iter(), plain_text, plain_number),
+        msgp::append_map_of(Vec::new(), numbers.iter(), encode_text, encode_number).unwrap()
+    );
+    let keys: BTreeSet<String> = ["a".to_string(), "b".to_string()].into();
+    assert_eq!(
+        msgp::append_set_with(Vec::new(), keys.iter(), plain_text),
+        msgp::append_set_of(Vec::new(), keys.iter(), encode_text).unwrap()
+    );
+    let none: Option<String> = None;
+    let some = Some("x".to_string());
+    assert_eq!(msgp::append_option_with(Vec::new(), none.as_ref(), plain_text), [0xc0]);
+    assert_eq!(msgp::append_option_with(Vec::new(), some.as_ref(), plain_text), [0xa1, b'x']);
+    let empty_array = |option: Option<&String>| msgp::append_option_or_with(Vec::new(), option, |output| msgp::append_array_header(output, 0), plain_text);
+    assert_eq!(empty_array(none.as_ref()), [0x90]);
+    assert_eq!(empty_array(some.as_ref()), [0xa1, b'x']);
+    assert_eq!(msgp::append_nil_when_with(Vec::new(), true, |output| msgp::append_bool(output, true)), [0xc0]);
+    assert_eq!(msgp::append_nil_when_with(Vec::new(), false, |output| msgp::append_bool(output, true)), [0xc3]);
+}
+
+#[test]
 fn pointers_read_nil_as_none_and_a_value_as_a_fresh_one() {
     let mut plain: Option<String> = Some("old".to_string());
     assert!(msgp::read_option_into(&nil(), &mut plain, decode_text).unwrap().is_empty());

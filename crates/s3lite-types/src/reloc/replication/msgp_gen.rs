@@ -4,8 +4,8 @@
 use super::*;
 
 impl ActiveWorkerStat {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 3);
         output = msgp::append_string(output, "Curr");
         output = msgp::append_int(output, self.curr as i64);
@@ -13,7 +13,12 @@ impl ActiveWorkerStat {
         output = msgp::append_float32(output, self.avg as f32);
         output = msgp::append_string(output, "Max");
         output = msgp::append_int(output, self.max as i64);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -41,16 +46,21 @@ const ACTIVE_WORKER_STAT_FIELDS: &[msgp::FieldDecoder<ActiveWorkerStat>] = &[
 ];
 
 impl InQueueMetric {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 3);
         output = msgp::append_string(output, "cq");
-        output = self.curr.marshal_msg(output)?;
+        output = self.curr.encode_msg(output);
         output = msgp::append_string(output, "aq");
-        output = self.avg.marshal_msg(output)?;
+        output = self.avg.encode_msg(output);
         output = msgp::append_string(output, "pq");
-        output = self.max.marshal_msg(output)?;
-        Ok(output)
+        output = self.max.encode_msg(output);
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -78,14 +88,19 @@ const IN_QUEUE_METRIC_FIELDS: &[msgp::FieldDecoder<InQueueMetric>] = &[
 ];
 
 impl QStat {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 2);
         output = msgp::append_string(output, "Count");
         output = msgp::append_float64(output, self.count as f64);
         output = msgp::append_string(output, "Bytes");
         output = msgp::append_float64(output, self.bytes as f64);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -108,8 +123,8 @@ const Q_STAT_FIELDS: &[msgp::FieldDecoder<QStat>] = &[
 ];
 
 impl ReplicationMRFStats {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 3);
         output = msgp::append_string(output, "LastFailedCount");
         output = msgp::append_uint64(output, self.last_failed_count as u64);
@@ -117,7 +132,12 @@ impl ReplicationMRFStats {
         output = msgp::append_uint64(output, self.total_dropped_count as u64);
         output = msgp::append_string(output, "TotalDroppedBytes");
         output = msgp::append_uint64(output, self.total_dropped_bytes as u64);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -145,12 +165,17 @@ const REPLICATION_MRF_STATS_FIELDS: &[msgp::FieldDecoder<ReplicationMRFStats>] =
 ];
 
 impl SMA {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 1);
         output = msgp::append_string(output, "CAvg");
         output = msgp::append_float64(output, self.c_avg as f64);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -168,8 +193,8 @@ const SMA_FIELDS: &[msgp::FieldDecoder<SMA>] = &[
 ];
 
 impl XferStats {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 4);
         output = msgp::append_string(output, "cr");
         output = msgp::append_float64(output, self.curr as f64);
@@ -179,7 +204,12 @@ impl XferStats {
         output = msgp::append_float64(output, self.peak as f64);
         output = msgp::append_string(output, "n");
         output = msgp::append_int64(output, self.n as i64);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -212,9 +242,14 @@ const XFER_STATS_FIELDS: &[msgp::FieldDecoder<XferStats>] = &[
 ];
 
 impl ReplicateDecision {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        msgp::append_map_header(bytes, 0)
+    }
+
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        Ok(msgp::append_map_header(bytes, 0))
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -226,8 +261,8 @@ impl ReplicateDecision {
 const REPLICATE_DECISION_FIELDS: &[msgp::FieldDecoder<ReplicateDecision>] = &[];
 
 impl ReplicationState {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 10);
         output = msgp::append_string(output, "ReplicaTimeStamp");
         output = msgp::append_go_time(output, self.replica_time_stamp.clone());
@@ -244,12 +279,17 @@ impl ReplicationState {
         output = msgp::append_string(output, "ReplicateDecisionStr");
         output = msgp::append_string(output, &self.replicate_decision_str);
         output = msgp::append_string(output, "Targets");
-        output = msgp::append_map_of(output, self.targets.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| Ok(msgp::append_string(output, &value.0)))?;
+        output = msgp::append_map_with(output, self.targets.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_string(output, &value.0));
         output = msgp::append_string(output, "PurgeTargets");
-        output = msgp::append_map_of(output, self.purge_targets.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| Ok(msgp::append_string(output, &value.0)))?;
+        output = msgp::append_map_with(output, self.purge_targets.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_string(output, &value.0));
         output = msgp::append_string(output, "ResetStatusesMap");
-        output = msgp::append_map_of(output, self.reset_statuses_map.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| Ok(msgp::append_string(output, value)))?;
-        Ok(output)
+        output = msgp::append_map_with(output, self.reset_statuses_map.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_string(output, value));
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -312,9 +352,14 @@ const REPLICATION_STATE_FIELDS: &[msgp::FieldDecoder<ReplicationState>] = &[
 ];
 
 impl ResyncDecision {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        msgp::append_map_header(bytes, 0)
+    }
+
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        Ok(msgp::append_map_header(bytes, 0))
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -326,8 +371,8 @@ impl ResyncDecision {
 const RESYNC_DECISION_FIELDS: &[msgp::FieldDecoder<ResyncDecision>] = &[];
 
 impl ResyncTargetDecision {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 3);
         output = msgp::append_string(output, "Replicate");
         output = msgp::append_bool(output, self.replicate);
@@ -335,7 +380,12 @@ impl ResyncTargetDecision {
         output = msgp::append_string(output, &self.reset_id);
         output = msgp::append_string(output, "ResetBeforeDate");
         output = msgp::append_go_time(output, self.reset_before_date.clone());
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -363,14 +413,19 @@ const RESYNC_TARGET_DECISION_FIELDS: &[msgp::FieldDecoder<ResyncTargetDecision>]
 ];
 
 impl ReplicationLastHour {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 2);
         output = msgp::append_string(output, "Totals");
-        output = msgp::append_array_of(output, self.totals.iter(), |output, item| item.marshal_msg(output))?;
+        output = msgp::append_array_with(output, self.totals.iter(), |output, item| item.encode_msg(output));
         output = msgp::append_string(output, "LastMin");
         output = msgp::append_int64(output, self.last_min as i64);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -393,12 +448,17 @@ const REPLICATION_LAST_HOUR_FIELDS: &[msgp::FieldDecoder<ReplicationLastHour>] =
 ];
 
 impl ReplicationLastMinute {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 1);
         output = msgp::append_string(output, "LastMinute");
-        output = self.last_minute.marshal_msg(output)?;
-        Ok(output)
+        output = self.last_minute.encode_msg(output);
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -416,14 +476,19 @@ const REPLICATION_LAST_MINUTE_FIELDS: &[msgp::FieldDecoder<ReplicationLastMinute
 ];
 
 impl RStat {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 2);
         output = msgp::append_string(output, "Count");
         output = msgp::append_int64(output, self.count as i64);
         output = msgp::append_string(output, "Bytes");
         output = msgp::append_int64(output, self.bytes as i64);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -446,18 +511,23 @@ const R_STAT_FIELDS: &[msgp::FieldDecoder<RStat>] = &[
 ];
 
 impl RTimedMetrics {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 4);
         output = msgp::append_string(output, "LastHour");
-        output = self.last_hour.marshal_msg(output)?;
+        output = self.last_hour.encode_msg(output);
         output = msgp::append_string(output, "SinceUptime");
-        output = self.since_uptime.marshal_msg(output)?;
+        output = self.since_uptime.encode_msg(output);
         output = msgp::append_string(output, "LastMinute");
-        output = self.last_minute.marshal_msg(output)?;
+        output = self.last_minute.encode_msg(output);
         output = msgp::append_string(output, "ErrCounts");
-        output = msgp::append_map_of(output, self.err_counts.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| Ok(msgp::append_int(output, *value as i64)))?;
-        Ok(output)
+        output = msgp::append_map_with(output, self.err_counts.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_int(output, *value as i64));
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

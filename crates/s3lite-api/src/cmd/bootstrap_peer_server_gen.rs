@@ -11,9 +11,9 @@ impl ServerSystemConfig {
         output = msgp::append_string(output, "NEndpoints");
         output = msgp::append_int(output, self.n_endpoints as i64);
         output = msgp::append_string(output, "CmdLines");
-        output = msgp::append_array_of(output, self.cmd_lines.iter(), |output, item| Ok(msgp::append_string(output, item)))?;
+        output = msgp::append_array_with(output, self.cmd_lines.iter(), |output, item| msgp::append_string(output, item));
         output = msgp::append_string(output, "MinioEnv");
-        output = msgp::append_map_of(output, self.srv_env.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| Ok(msgp::append_string(output, value)))?;
+        output = msgp::append_map_with(output, self.srv_env.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_string(output, value));
         output = msgp::append_string(output, "Checksum");
         output = msgp::append_string(output, &self.checksum);
         Ok(output)

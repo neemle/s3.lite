@@ -68,9 +68,9 @@ impl HealingTracker {
 
     fn encode_fields_3(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
         output = msgp::append_string(output, "QueuedBuckets");
-        output = msgp::append_array_of(output, self.queued_buckets.iter(), |output, item| Ok(msgp::append_string(output, item)))?;
+        output = msgp::append_array_with(output, self.queued_buckets.iter(), |output, item| msgp::append_string(output, item));
         output = msgp::append_string(output, "HealedBuckets");
-        output = msgp::append_array_of(output, self.healed_buckets.iter(), |output, item| Ok(msgp::append_string(output, item)))?;
+        output = msgp::append_array_with(output, self.healed_buckets.iter(), |output, item| msgp::append_string(output, item));
         output = msgp::append_string(output, "HealID");
         output = msgp::append_string(output, &self.heal_id);
         output = msgp::append_string(output, "ItemsSkipped");

@@ -7,14 +7,19 @@ use s3lite_msgp as msgp;
 // TimedErrStats: LastMinute, LastHour, Totals, ErrCounts; LatencyStat: Curr, Avg, Max). The decoders also
 // accept the json tag spelling of these fields. Field order and types come from the Rust port of the module.
 impl crate::RStat {
-    pub fn marshal_msg(&self, buffer: Vec<u8>) -> Result<Vec<u8>> {
+    /// Appends the encoding to `buffer`; writing into memory cannot fail.
+    pub fn encode_msg(&self, buffer: Vec<u8>) -> Vec<u8> {
         let mut output = buffer;
         output = msgp::append_map_header(output, 2);
         output = msgp::append_string(output, "Count");
         output = msgp::append_float64(output, self.count);
         output = msgp::append_string(output, "Bytes");
         output = msgp::append_int64(output, self.bytes);
-        Ok(output)
+        output
+    }
+
+    pub fn marshal_msg(&self, buffer: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(buffer))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
@@ -42,22 +47,27 @@ impl crate::RStat {
 }
 
 impl crate::TimedErrStats {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// Appends the encoding to `bytes`; writing into memory cannot fail.
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut remaining = bytes;
         remaining = msgp::append_map_header(remaining, 4);
         remaining = msgp::append_string(remaining, "LastMinute");
-        remaining = msgp::wrap(self.last_minute.marshal_msg(remaining), &["LastMinute"])?;
+        remaining = self.last_minute.encode_msg(remaining);
         remaining = msgp::append_string(remaining, "LastHour");
-        remaining = msgp::wrap(self.last_hour.marshal_msg(remaining), &["LastHour"])?;
+        remaining = self.last_hour.encode_msg(remaining);
         remaining = msgp::append_string(remaining, "Totals");
-        remaining = msgp::wrap(self.totals.marshal_msg(remaining), &["Totals"])?;
+        remaining = self.totals.encode_msg(remaining);
         remaining = msgp::append_string(remaining, "ErrCounts");
         remaining = msgp::append_map_header(remaining, self.err_counts.len() as u32);
         for (k, value) in self.err_counts.iter() {
             remaining = msgp::append_string(remaining, k);
             remaining = msgp::append_int(remaining, *value as i64);
         }
-        Ok(remaining)
+        remaining
+    }
+
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -96,7 +106,8 @@ impl crate::TimedErrStats {
 }
 
 impl crate::LatencyStat {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// Appends the encoding to `bytes`; writing into memory cannot fail.
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut remaining = bytes;
         remaining = msgp::append_map_header(remaining, 3);
         remaining = msgp::append_string(remaining, "Curr");
@@ -105,7 +116,11 @@ impl crate::LatencyStat {
         remaining = msgp::append_duration(remaining, self.avg.as_nanos() as i64);
         remaining = msgp::append_string(remaining, "Max");
         remaining = msgp::append_duration(remaining, self.max.as_nanos() as i64);
-        Ok(remaining)
+        remaining
+    }
+
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

@@ -130,9 +130,9 @@ impl RebalanceStats {
         output = msgp::append_string(output, "ic");
         output = msgp::append_uint64(output, self.init_capacity as u64);
         output = msgp::append_string(output, "bus");
-        output = msgp::append_array_of(output, self.buckets.iter(), |output, item| Ok(msgp::append_string(output, item)))?;
+        output = msgp::append_array_with(output, self.buckets.iter(), |output, item| msgp::append_string(output, item));
         output = msgp::append_string(output, "rbs");
-        output = msgp::append_array_of(output, self.rebalanced_buckets.iter(), |output, item| Ok(msgp::append_string(output, item)))?;
+        output = msgp::append_array_with(output, self.rebalanced_buckets.iter(), |output, item| msgp::append_string(output, item));
         output = msgp::append_string(output, "bu");
         output = msgp::append_string(output, &self.bucket);
         output = msgp::append_string(output, "ob");

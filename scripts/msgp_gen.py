@@ -67,6 +67,11 @@ FOREIGN_NEWTYPE = {
 }
 
 # Go types whose Rust `marshal_msg` cannot fail (it returns the bytes, not a Result): the hand written usage cache codecs
+# The types of the files below this path encode without any error path: `encode_msg` returns the bytes and `marshal_msg`
+# is the `Result` wrapper the callers use (see load_model); the encoders of other crates call `encode_msg` for them.
+CANNOT_FAIL_FILES = 'crates/s3lite-types/'
+# the site replication statistics of s3lite-admin-types encode the same way (their `encode_msg` is hand written)
+CANNOT_FAIL_ENCODERS = {'madmin.RStat', 'madmin.TimedErrStats', 'madmin.LatencyStat', 'ProxyMetric'}
 INFALLIBLE_ENCODERS = {'allTierStats', 'currentScannerCycle', 'dataUsageCache', 'dataUsageCacheInfo', 'dataUsageEntry',
                        'dataUsageHash', 'sizeHistogram', 'tierStats', 'versionsHistogram'}
 
@@ -194,8 +199,22 @@ class Gen:
 
     # ---- closures
     def enc_closure(self, go, rs, name='item'):
+        """(parameters, expression, whether the expression is a Result) of an item encoder."""
         expr, fallible = self.enc(go, rs, Val.reference(name))
-        return '|output, %s| %s' % (name, expr if fallible else 'Ok(%s)' % expr)
+        return '|output, %s|' % name, expr, fallible
+
+    def container(self, name, source, *closures):
+        """(expression, whether it is a Result) of a container combinator over `source` with the item encoders `closures`."""
+        call, texts, fallible = self.combinator(name, *closures)
+        return '%s(output, %s, %s)' % (call, source, ', '.join(texts)), fallible
+
+    @staticmethod
+    def combinator(name, *closures):
+        """(call of the combinator, closure texts, whether the call is a Result): the `*_of` combinator when some closure
+        returns a Result (the others are wrapped in `Ok`), the `*_with` one, which cannot fail, when none does."""
+        fallible = any(flag for _, _, flag in closures)
+        texts = ['%s %s' % (params, ('Ok(%s)' % expr) if fallible and not flag else expr) for params, expr, flag in closures]
+        return 'msgp::append_%s_%s' % (name, 'of' if fallible else 'with'), texts, fallible
 
     def dec_closure(self, go, rs):
         return '|bytes, slot| %s' % self.dec(go, rs, Slot.reference('slot'))
@@ -235,16 +254,16 @@ class Gen:
             if not rs.startswith('['):
                 raise Manual('array with Rust type %s' % rs)
             inner = rs[1:rs.rindex(';')].strip()
-            return 'msgp::append_array_of(output, %s.iter(), %s)' % (val.recv, self.enc_closure(match.group(2), inner)), True
+            return self.container('array', '%s.iter()' % val.recv, self.enc_closure(match.group(2), inner))
         match = re.match(r'^map\[(.+?)\]struct\{\}$', go)
         if match:
             base, args = split_generic(rs)
             if base not in SETS or len(args) != 1:
                 raise Manual('set with Rust type %s' % rs)
-            return 'msgp::append_set_of(output, %s.iter(), %s)' % (val.recv, self.enc_closure(match.group(1), args[0], 'key')), True
+            return self.container('set', '%s.iter()' % val.recv, self.enc_closure(match.group(1), args[0], 'key'))
         match = re.match(r'^map\[(.+?)\](.+)$', go)
         if match:
-            return self.enc_map(match, rs, val), True
+            return self.enc_map(match, rs, val)
         if go in FOREIGN_NEWTYPE:
             inner_go, inner_rs = FOREIGN_NEWTYPE[go]
             return self.enc(inner_go, inner_rs, val.dot('0'))
@@ -273,7 +292,7 @@ class Gen:
             return self.enc(go[1:], rs, val)    # the Rust side holds the value itself: it is never nil
         inner = self.unbox(args[0])
         option = val.recv + (('.as_deref()') if inner != args[0] else '.as_ref()')
-        return 'msgp::append_option_of(output, %s, %s)' % (option, self.enc_closure(go[1:], inner, 'value')), True
+        return self.container('option', option, self.enc_closure(go[1:], inner, 'value'))
 
     def enc_slice(self, go, rs, val):
         base, args = split_generic(rs)
@@ -282,7 +301,7 @@ class Gen:
         inner = args[0]
         if base.endswith('Nilable'):
             inner = split_generic(self.strip_ty(inner))[1][0]
-        return 'msgp::append_array_of(output, %s.iter(), %s)' % (val.recv, self.enc_closure(go[2:], inner)), True
+        return self.container('array', '%s.iter()' % val.recv, self.enc_closure(go[2:], inner))
 
     def enc_map(self, match, rs, val):
         base, args = split_generic(rs)
@@ -290,8 +309,7 @@ class Gen:
             base, args = split_generic(self.strip_ty(args[0]))
         if base not in MAPS or len(args) != 2:
             raise Manual('map with Rust type %s' % rs)
-        return 'msgp::append_map_of(output, %s.iter(), %s, %s)' % (
-            val.recv, self.enc_closure(match.group(1), args[0], 'key'), self.enc_closure(match.group(2), args[1], 'value'))
+        return self.container('map', '%s.iter()' % val.recv, self.enc_closure(match.group(1), args[0], 'key'), self.enc_closure(match.group(2), args[1], 'value'))
 
     def enc_named(self, go, rs, val):
         if not re.match(r'^[\w.]+$', go):
@@ -301,6 +319,8 @@ class Gen:
             return self.enc(under, rs, val)
         if go.startswith(('admin_types.', 'xtime.')):
             raise Manual('external type %s (codec lives in a library)' % go)
+        if go in CANNOT_FAIL_ENCODERS:
+            return '%s.encode_msg(output)' % val.recv, False
         return '%s.marshal_msg(output)' % val.recv, go not in INFALLIBLE_ENCODERS
 
     # ---- decode: returns an expression of type Result<&[u8]> that reads from `bytes` into the slot
@@ -446,13 +466,14 @@ class Gen:
         inner = self.opt_inner(field)
         if inner is not None:
             inner = self.unbox(inner)
-            closure = self.enc_closure(go, inner, 'value')
+            params, expr, fallible = self.enc_closure(go, inner, 'value')
             absent = '|output| msgp::append_nil(output)' if field['allownil'] else self.empty_encoder(go)
-            return ['output = msgp::append_option_or(output, self.%s.as_ref(), %s, %s)?;' % (field['rust'], absent, closure)]
+            encode = '%s %s' % (params, expr)
+            return ['output = msgp::append_option_or%s(output, self.%s.as_ref(), %s, %s)%s;' % ('' if fallible else '_with', field['rust'], absent, encode, '?' if fallible else '')]
         if field['allownil']:
             empty = self.omit_condition(field)[0]
             expr, fallible = self.enc(go, rs, val)
-            return ['output = msgp::append_nil_when(output, %s, |output| %s)?;' % (empty, expr if fallible else 'Ok(%s)' % expr)]
+            return ['output = msgp::append_nil_when%s(output, %s, |output| %s)%s;' % ('' if fallible else '_with', empty, expr, '?' if fallible else '')]
         expr, fallible = self.enc(go, rs, val)
         return ['output = %s%s;' % (expr, '?' if fallible else '')]
 
@@ -516,6 +537,7 @@ class StructEmitter:
         self.fields = spec['fields']
         self.tuple_mode = spec.get('tuple', False)
         self.omitted = [field for field in self.fields if field['omitempty']]
+        self.cannot_fail = spec['go'] in CANNOT_FAIL_ENCODERS
 
     # ---- marshal
     def encode_items(self):
@@ -536,8 +558,13 @@ class StructEmitter:
         header = ('msgp::append_array_header(bytes, %d)' % count) if self.tuple_mode else None
         if not self.tuple_mode:
             header = 'msgp::append_map_header(bytes, %s)' % ('self.wire_field_count()' if self.omitted else str(count))
+        result = 'Vec<u8>' if self.cannot_fail else 'Result<Vec<u8>>'
+        succeed, try_ = ('%s', '') if self.cannot_fail else ('Ok(%s)', '?')
+        name = 'encode_msg' if self.cannot_fail else 'marshal_msg'
+        signature = 'pub fn %s(&self, bytes: Vec<u8>) -> %s' % (name, result)
+        doc = 'EncodeMsg appends the encoding (it cannot fail)' if self.cannot_fail else 'MarshalMsg implements msgp.Marshaler'
         if not self.fields:
-            return fn_text('pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>>', ['Ok(%s)' % header], doc='MarshalMsg implements msgp.Marshaler')
+            return self.with_marshal_wrapper(fn_text(signature, [succeed % header], doc=doc))
         groups = chunk_statements(self.encode_items())
         out = []
         body = ['let mut output = %s;' % header]
@@ -545,12 +572,20 @@ class StructEmitter:
             body += [line for group in groups for lines in group for line in lines]
         else:
             for index in range(len(groups)):
-                body.append('output = self.encode_fields_%d(output)?;' % (index + 1))
-                out.append(fn_text('fn encode_fields_%d(&self, mut output: Vec<u8>) -> Result<Vec<u8>>' % (index + 1),
-                                   [line for lines in groups[index] for line in lines] + ['Ok(output)']))
-        body.append('Ok(output)')
-        text = fn_text('pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>>', body, doc='MarshalMsg implements msgp.Marshaler')
+                body.append('output = self.encode_fields_%d(output)%s;' % (index + 1, try_))
+                out.append(fn_text('fn encode_fields_%d(&self, mut output: Vec<u8>) -> %s' % (index + 1, result),
+                                   [line for lines in groups[index] for line in lines] + [succeed % 'output']))
+        body.append(succeed % 'output')
+        if self.cannot_fail and any('?;' in line for line in body + [line for helper in out for line in helper.splitlines()]):
+            raise AssertionError('%s is listed as an encoder that cannot fail but a field of it can fail: %s' % (self.spec['go'], [line for line in body + [l for h in out for l in h.splitlines()] if '?;' in line]))
+        text = self.with_marshal_wrapper(fn_text(signature, body, doc=doc))
         return text + ''.join('\n' + helper for helper in out) + self.wire_field_count()
+
+    def with_marshal_wrapper(self, text):
+        """`marshal_msg` of an encoder that cannot fail: the `Result` the callers and the golden tests expect."""
+        if not self.cannot_fail:
+            return text
+        return text + '\n' + fn_text('pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>>', ['Ok(self.encode_msg(bytes))'], doc='MarshalMsg implements msgp.Marshaler')
 
     def wire_field_count(self):
         """The map size on the wire: all fields minus the omitted `omitempty` ones."""
@@ -642,12 +677,16 @@ def emit_scalar(gen, spec):
     """impl block of a Rust newtype of a Go scalar (or slice / map / array) type: the value is the field `.0`."""
     rust, under = spec['rust'], spec['under']
     expr, fallible = gen.enc(under, spec['rust_inner'], Val.place('self.0'))
-    marshal = ['let output = bytes;', expr if fallible else 'Ok(%s)' % expr]
+    cannot_fail = spec['go'] in CANNOT_FAIL_ENCODERS
+    assert not (cannot_fail and fallible), '%s is listed as an encoder that cannot fail but its value can fail' % spec['go']
     unmarshal = ['msgp::wrap(%s, &["%s"])' % (gen.dec(under, spec['rust_inner'], Slot.of('self.0')), spec['go'])]
-    return 'impl %s {\n%s\n%s}\n' % (
-        rust,
-        fn_text('pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>>', marshal),
-        fn_text("pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]>", unmarshal))
+    decode = fn_text("pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]>", unmarshal)
+    if cannot_fail:
+        encode = fn_text('pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8>', ['let output = bytes;', expr], doc='EncodeMsg appends the encoding (it cannot fail)')
+        wrapper = fn_text('pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>>', ['Ok(self.encode_msg(bytes))'], doc='MarshalMsg implements msgp.Marshaler')
+        return 'impl %s {\n%s\n%s\n%s}\n' % (rust, encode, wrapper, decode)
+    marshal = ['let output = bytes;', expr if fallible else 'Ok(%s)' % expr]
+    return 'impl %s {\n%s\n%s}\n' % (rust, fn_text('pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>>', marshal), decode)
 
 
 def emit_alias(gen, spec):
@@ -727,8 +766,13 @@ def render_to_disk_form(entry, current):
 
 
 def load_model():
+    """The model; the structs and scalars of the files below CANNOT_FAIL_FILES join CANNOT_FAIL_ENCODERS."""
     with open(MODEL, encoding='utf8') as handle:
-        return json.load(handle)
+        model = json.load(handle)
+    for path, entry in model.items():
+        if path.startswith(CANNOT_FAIL_FILES):
+            CANNOT_FAIL_ENCODERS.update(spec['go'] for spec in entry['types'] if spec['kind'] in ('struct', 'scalar'))
+    return model
 
 
 def dump_model(model):

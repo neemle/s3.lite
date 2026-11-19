@@ -7,7 +7,7 @@ use crate::prelude::*;
 impl BatchJobPrefix {
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let output = bytes;
-        msgp::append_array_of(output, self.0.iter(), |output, item| Ok(msgp::append_string(output, item)))
+        Ok(msgp::append_array_with(output, self.0.iter(), |output, item| msgp::append_string(output, item)))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

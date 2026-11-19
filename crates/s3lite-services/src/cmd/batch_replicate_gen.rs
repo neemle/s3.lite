@@ -48,9 +48,9 @@ impl BatchJobReplicateFlags {
         output = msgp::append_string(output, "Filter");
         output = self.filter.marshal_msg(output)?;
         output = msgp::append_string(output, "Notify");
-        output = self.notify.marshal_msg(output)?;
+        output = self.notify.encode_msg(output);
         output = msgp::append_string(output, "Retry");
-        output = self.retry.marshal_msg(output)?;
+        output = self.retry.encode_msg(output);
         Ok(output)
     }
 
@@ -106,7 +106,7 @@ impl BatchJobReplicateSource {
         output = msgp::append_string(output, "Creds");
         output = self.creds.marshal_msg(output)?;
         output = msgp::append_string(output, "Snowball");
-        output = self.snowball.marshal_msg(output)?;
+        output = self.snowball.encode_msg(output);
         Ok(output)
     }
 
@@ -269,9 +269,9 @@ impl BatchReplicateFilter {
         output = msgp::append_string(output, "CreatedBefore");
         output = msgp::append_go_time(output, self.created_before.clone());
         output = msgp::append_string(output, "Tags");
-        output = msgp::append_array_of(output, self.tags.iter(), |output, item| item.marshal_msg(output))?;
+        output = msgp::append_array_with(output, self.tags.iter(), |output, item| item.encode_msg(output));
         output = msgp::append_string(output, "Metadata");
-        output = msgp::append_array_of(output, self.metadata.iter(), |output, item| item.marshal_msg(output))?;
+        output = msgp::append_array_with(output, self.metadata.iter(), |output, item| item.encode_msg(output));
         Ok(output)
     }
 

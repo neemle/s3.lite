@@ -15,9 +15,9 @@ impl BatchJobExpire {
         output = msgp::append_string(output, "Prefix");
         output = self.prefix.marshal_msg(output)?;
         output = msgp::append_string(output, "NotificationCfg");
-        output = self.notification_cfg.marshal_msg(output)?;
+        output = self.notification_cfg.encode_msg(output);
         output = msgp::append_string(output, "Retry");
-        output = self.retry.marshal_msg(output)?;
+        output = self.retry.encode_msg(output);
         output = msgp::append_string(output, "Rules");
         output = msgp::append_array_of(output, self.rules.iter(), |output, item| item.marshal_msg(output))?;
         Ok(output)
@@ -69,13 +69,13 @@ impl BatchJobExpireFilter {
         output = msgp::append_string(output, "OlderThan");
         output = msgp::append_duration(output, self.older_than.0.as_nanos() as i64);
         output = msgp::append_string(output, "CreatedBefore");
-        output = msgp::append_option_of(output, self.created_before.as_ref(), |output, value| Ok(msgp::append_go_time(output, value.clone())))?;
+        output = msgp::append_option_with(output, self.created_before.as_ref(), |output, value| msgp::append_go_time(output, value.clone()));
         output = msgp::append_string(output, "Tags");
-        output = msgp::append_array_of(output, self.tags.iter(), |output, item| item.marshal_msg(output))?;
+        output = msgp::append_array_with(output, self.tags.iter(), |output, item| item.encode_msg(output));
         output = msgp::append_string(output, "Metadata");
-        output = msgp::append_array_of(output, self.metadata.iter(), |output, item| item.marshal_msg(output))?;
+        output = msgp::append_array_with(output, self.metadata.iter(), |output, item| item.encode_msg(output));
         output = msgp::append_string(output, "Size");
-        output = self.size.marshal_msg(output)?;
+        output = self.size.encode_msg(output);
         output = msgp::append_string(output, "Type");
         output = msgp::append_string(output, &self.type_);
         output = msgp::append_string(output, "Name");

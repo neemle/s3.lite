@@ -29,9 +29,9 @@ impl PoolDecommissionInfo {
         output = msgp::append_string(output, "cnl");
         output = msgp::append_bool(output, self.canceled);
         output = msgp::append_string(output, "bkts");
-        output = msgp::append_array_of(output, self.queued_buckets.iter(), |output, item| Ok(msgp::append_string(output, item)))?;
+        output = msgp::append_array_with(output, self.queued_buckets.iter(), |output, item| msgp::append_string(output, item));
         output = msgp::append_string(output, "dbkts");
-        output = msgp::append_array_of(output, self.decommissioned_buckets.iter(), |output, item| Ok(msgp::append_string(output, item)))?;
+        output = msgp::append_array_with(output, self.decommissioned_buckets.iter(), |output, item| msgp::append_string(output, item));
         output = msgp::append_string(output, "bkt");
         output = msgp::append_string(output, &self.bucket);
         output = msgp::append_string(output, "pfx");

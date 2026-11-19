@@ -4,9 +4,15 @@
 use super::*;
 
 impl ChecksumAlgo {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let output = bytes;
-        Ok(msgp::append_uint8(output, self.0 as u8))
+        msgp::append_uint8(output, self.0 as u8)
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -15,9 +21,15 @@ impl ChecksumAlgo {
 }
 
 impl ErasureAlgo {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let output = bytes;
-        Ok(msgp::append_uint8(output, self.0 as u8))
+        msgp::append_uint8(output, self.0 as u8)
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -26,9 +38,15 @@ impl ErasureAlgo {
 }
 
 impl VersionType {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let output = bytes;
-        Ok(msgp::append_uint8(output, self.0 as u8))
+        msgp::append_uint8(output, self.0 as u8)
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -37,9 +55,15 @@ impl VersionType {
 }
 
 impl XlFlags {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let output = bytes;
-        Ok(msgp::append_uint8(output, self.0 as u8))
+        msgp::append_uint8(output, self.0 as u8)
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -48,8 +72,8 @@ impl XlFlags {
 }
 
 impl XlMetaV2DeleteMarker {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, self.wire_field_count());
         output = msgp::append_string(output, "ID");
         output = msgp::append_bytes(output, &self.version_id[..]);
@@ -57,9 +81,14 @@ impl XlMetaV2DeleteMarker {
         output = msgp::append_int64(output, self.mod_time as i64);
         if !self.meta_sys.is_nil() {
             output = msgp::append_string(output, "MetaSys");
-            output = msgp::append_map_of(output, self.meta_sys.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| Ok(msgp::append_bytes(output, &value[..])))?;
+            output = msgp::append_map_with(output, self.meta_sys.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_bytes(output, &value[..]));
         }
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     fn wire_field_count(&self) -> u32 {
@@ -98,21 +127,26 @@ const XL_META_V2_DELETE_MARKER_FIELDS: &[msgp::FieldDecoder<XlMetaV2DeleteMarker
 ];
 
 impl XlMetaV2Object {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, self.wire_field_count());
-        output = self.encode_fields_1(output)?;
-        output = self.encode_fields_2(output)?;
-        Ok(output)
+        output = self.encode_fields_1(output);
+        output = self.encode_fields_2(output);
+        output
     }
 
-    fn encode_fields_1(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
+    }
+
+    fn encode_fields_1(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "ID");
         output = msgp::append_bytes(output, &self.version_id[..]);
         output = msgp::append_string(output, "DDir");
         output = msgp::append_bytes(output, &self.data_dir[..]);
         output = msgp::append_string(output, "EcAlgo");
-        output = self.erasure_algorithm.marshal_msg(output)?;
+        output = self.erasure_algorithm.encode_msg(output);
         output = msgp::append_string(output, "EcM");
         output = msgp::append_int(output, self.erasure_m as i64);
         output = msgp::append_string(output, "EcN");
@@ -122,34 +156,34 @@ impl XlMetaV2Object {
         output = msgp::append_string(output, "EcIndex");
         output = msgp::append_int(output, self.erasure_index as i64);
         output = msgp::append_string(output, "EcDist");
-        output = msgp::append_array_of(output, self.erasure_dist.iter(), |output, item| Ok(msgp::append_uint8(output, *item as u8)))?;
+        output = msgp::append_array_with(output, self.erasure_dist.iter(), |output, item| msgp::append_uint8(output, *item as u8));
         output = msgp::append_string(output, "CSumAlgo");
-        output = self.bitrot_checksum_algo.marshal_msg(output)?;
+        output = self.bitrot_checksum_algo.encode_msg(output);
         output = msgp::append_string(output, "PartNums");
-        output = msgp::append_array_of(output, self.part_numbers.iter(), |output, item| Ok(msgp::append_int(output, *item as i64)))?;
+        output = msgp::append_array_with(output, self.part_numbers.iter(), |output, item| msgp::append_int(output, *item as i64));
         output = msgp::append_string(output, "PartETags");
-        output = msgp::append_nil_when(output, self.part_e_tags.is_nil(), |output| msgp::append_array_of(output, self.part_e_tags.iter(), |output, item| Ok(msgp::append_string(output, item))))?;
-        Ok(output)
+        output = msgp::append_nil_when_with(output, self.part_e_tags.is_nil(), |output| msgp::append_array_with(output, self.part_e_tags.iter(), |output, item| msgp::append_string(output, item)));
+        output
     }
 
-    fn encode_fields_2(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    fn encode_fields_2(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "PartSizes");
-        output = msgp::append_array_of(output, self.part_sizes.iter(), |output, item| Ok(msgp::append_int64(output, *item as i64)))?;
+        output = msgp::append_array_with(output, self.part_sizes.iter(), |output, item| msgp::append_int64(output, *item as i64));
         output = msgp::append_string(output, "PartASizes");
-        output = msgp::append_nil_when(output, self.part_actual_sizes.is_nil(), |output| msgp::append_array_of(output, self.part_actual_sizes.iter(), |output, item| Ok(msgp::append_int64(output, *item as i64))))?;
+        output = msgp::append_nil_when_with(output, self.part_actual_sizes.is_nil(), |output| msgp::append_array_with(output, self.part_actual_sizes.iter(), |output, item| msgp::append_int64(output, *item as i64)));
         if !self.part_indices.is_nil() {
             output = msgp::append_string(output, "PartIdx");
-            output = msgp::append_array_of(output, self.part_indices.iter(), |output, item| Ok(msgp::append_bytes(output, &item[..])))?;
+            output = msgp::append_array_with(output, self.part_indices.iter(), |output, item| msgp::append_bytes(output, &item[..]));
         }
         output = msgp::append_string(output, "Size");
         output = msgp::append_int64(output, self.size as i64);
         output = msgp::append_string(output, "MTime");
         output = msgp::append_int64(output, self.mod_time as i64);
         output = msgp::append_string(output, "MetaSys");
-        output = msgp::append_nil_when(output, self.meta_sys.is_nil(), |output| msgp::append_map_of(output, self.meta_sys.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| Ok(msgp::append_bytes(output, &value[..]))))?;
+        output = msgp::append_nil_when_with(output, self.meta_sys.is_nil(), |output| msgp::append_map_with(output, self.meta_sys.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_bytes(output, &value[..])));
         output = msgp::append_string(output, "MetaUsr");
-        output = msgp::append_nil_when(output, self.meta_user.is_nil(), |output| msgp::append_map_of(output, self.meta_user.iter(), |output, key| Ok(msgp::append_string(output, key)), |output, value| Ok(msgp::append_string(output, value))))?;
-        Ok(output)
+        output = msgp::append_nil_when_with(output, self.meta_user.is_nil(), |output| msgp::append_map_with(output, self.meta_user.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_string(output, value)));
+        output
     }
 
     fn wire_field_count(&self) -> u32 {
@@ -263,26 +297,31 @@ const XL_META_V2_OBJECT_FIELDS: &[msgp::FieldDecoder<XlMetaV2Object>] = &[
 ];
 
 impl XlMetaV2Version {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, self.wire_field_count());
         output = msgp::append_string(output, "Type");
-        output = self.type_.marshal_msg(output)?;
+        output = self.type_.encode_msg(output);
         if self.object_v1.is_some() {
             output = msgp::append_string(output, "V1Obj");
-            output = msgp::append_option_of(output, self.object_v1.as_deref(), |output, value| value.marshal_msg(output))?;
+            output = msgp::append_option_with(output, self.object_v1.as_deref(), |output, value| value.encode_msg(output));
         }
         if self.object_v2.is_some() {
             output = msgp::append_string(output, "V2Obj");
-            output = msgp::append_option_of(output, self.object_v2.as_deref(), |output, value| value.marshal_msg(output))?;
+            output = msgp::append_option_with(output, self.object_v2.as_deref(), |output, value| value.encode_msg(output));
         }
         if self.delete_marker.is_some() {
             output = msgp::append_string(output, "DelObj");
-            output = msgp::append_option_of(output, self.delete_marker.as_deref(), |output, value| value.marshal_msg(output))?;
+            output = msgp::append_option_with(output, self.delete_marker.as_deref(), |output, value| value.encode_msg(output));
         }
         output = msgp::append_string(output, "v");
         output = msgp::append_uint64(output, self.written_by_version as u64);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     fn wire_field_count(&self) -> u32 {
@@ -333,17 +372,22 @@ const XL_META_V2_VERSION_FIELDS: &[msgp::FieldDecoder<XlMetaV2Version>] = &[
 ];
 
 impl XlMetaV2VersionHeader {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_array_header(bytes, 7);
         output = msgp::append_bytes(output, &self.version_id[..]);
         output = msgp::append_int64(output, self.mod_time as i64);
         output = msgp::append_bytes(output, &self.signature[..]);
-        output = self.type_.marshal_msg(output)?;
-        output = self.flags.marshal_msg(output)?;
+        output = self.type_.encode_msg(output);
+        output = self.flags.encode_msg(output);
         output = msgp::append_uint8(output, self.ec_n as u8);
         output = msgp::append_uint8(output, self.ec_m as u8);
-        Ok(output)
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

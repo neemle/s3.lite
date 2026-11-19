@@ -107,7 +107,7 @@ impl LockStats {
         output = msgp::append_string(output, "LocksAbandoned");
         output = msgp::append_int(output, self.locks_abandoned as i64);
         output = msgp::append_string(output, "LastCleanup");
-        output = msgp::append_option_of(output, self.last_cleanup.as_ref(), |output, value| Ok(msgp::append_go_time(output, value.clone())))?;
+        output = msgp::append_option_with(output, self.last_cleanup.as_ref(), |output, value| msgp::append_go_time(output, value.clone()));
         Ok(output)
     }
 

@@ -86,6 +86,76 @@ pub fn append_nil_when(output: Vec<u8>, condition: bool, encode: impl FnOnce(Vec
     if condition { Ok(append_nil(output)) } else { encode(output) }
 }
 
+// ---- encoders of types that cannot fail ----
+//
+// The same containers for item encoders that return the buffer itself: the generated codecs of a type whose encoder
+// cannot fail (every encoder of `s3lite-types`) are built from these and have no error path to carry.
+
+/// [`append_array_of`] for an item encoder that cannot fail.
+pub fn append_array_with<'a, T: 'a>(
+    output: Vec<u8>,
+    items: impl ExactSizeIterator<Item = &'a T>,
+    mut encode_item: impl FnMut(Vec<u8>, &'a T) -> Vec<u8>,
+) -> Vec<u8> {
+    let mut output = append_array_header(output, items.len() as u32);
+    for item in items {
+        output = encode_item(output, item);
+    }
+    output
+}
+
+/// [`append_map_of`] for key and value encoders that cannot fail.
+pub fn append_map_with<'a, K: 'a, V: 'a>(
+    output: Vec<u8>,
+    entries: impl ExactSizeIterator<Item = (&'a K, &'a V)>,
+    mut encode_key: impl FnMut(Vec<u8>, &'a K) -> Vec<u8>,
+    mut encode_value: impl FnMut(Vec<u8>, &'a V) -> Vec<u8>,
+) -> Vec<u8> {
+    let mut output = append_map_header(output, entries.len() as u32);
+    for (key, value) in entries {
+        output = encode_key(output, key);
+        output = encode_value(output, value);
+    }
+    output
+}
+
+/// [`append_set_of`] for a key encoder that cannot fail.
+pub fn append_set_with<'a, K: 'a>(
+    output: Vec<u8>,
+    keys: impl ExactSizeIterator<Item = &'a K>,
+    mut encode_key: impl FnMut(Vec<u8>, &'a K) -> Vec<u8>,
+) -> Vec<u8> {
+    let mut output = append_map_header(output, keys.len() as u32);
+    for key in keys {
+        output = encode_key(output, key);
+        output.push(0x80);
+    }
+    output
+}
+
+/// [`append_option_or`] for an encoder that cannot fail.
+pub fn append_option_or_with<'a, T: 'a>(
+    output: Vec<u8>,
+    option: Option<&'a T>,
+    append_absent: impl FnOnce(Vec<u8>) -> Vec<u8>,
+    encode: impl FnOnce(Vec<u8>, &'a T) -> Vec<u8>,
+) -> Vec<u8> {
+    match option {
+        Some(value) => encode(output, value),
+        None => append_absent(output),
+    }
+}
+
+/// [`append_option_of`] for an encoder that cannot fail.
+pub fn append_option_with<'a, T: 'a>(output: Vec<u8>, option: Option<&'a T>, encode: impl FnOnce(Vec<u8>, &'a T) -> Vec<u8>) -> Vec<u8> {
+    append_option_or_with(output, option, append_nil, encode)
+}
+
+/// [`append_nil_when`] for an encoder that cannot fail.
+pub fn append_nil_when_with(output: Vec<u8>, condition: bool, encode: impl FnOnce(Vec<u8>) -> Vec<u8>) -> Vec<u8> {
+    if condition { append_nil(output) } else { encode(output) }
+}
+
 // ---- wire conversions ----
 
 /// Conversion of a decoded wire value into the Rust type of the field (`as` between numbers, `From` otherwise).

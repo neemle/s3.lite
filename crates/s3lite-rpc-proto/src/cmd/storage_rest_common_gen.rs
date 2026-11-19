@@ -13,7 +13,7 @@ impl NsScannerOptions {
         output = msgp::append_string(output, "m");
         output = msgp::append_int(output, self.scan_mode as i64);
         output = msgp::append_string(output, "c");
-        output = msgp::append_option_of(output, self.cache.as_deref(), |output, value| Ok(value.marshal_msg(output)))?;
+        output = msgp::append_option_with(output, self.cache.as_deref(), |output, value| value.marshal_msg(output));
         Ok(output)
     }
 
@@ -46,9 +46,9 @@ impl NsScannerResp {
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let mut output = msgp::append_map_header(bytes, 2);
         output = msgp::append_string(output, "u");
-        output = msgp::append_option_of(output, self.update.as_deref(), |output, value| Ok(value.marshal_msg(output)))?;
+        output = msgp::append_option_with(output, self.update.as_deref(), |output, value| value.marshal_msg(output));
         output = msgp::append_string(output, "f");
-        output = msgp::append_option_of(output, self.final_.as_deref(), |output, value| Ok(value.marshal_msg(output)))?;
+        output = msgp::append_option_with(output, self.final_.as_deref(), |output, value| value.marshal_msg(output));
         Ok(output)
     }
 
