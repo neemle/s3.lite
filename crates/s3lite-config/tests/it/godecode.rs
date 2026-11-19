@@ -208,6 +208,7 @@ fn wrong_kinds_name_the_go_type_of_the_field() {
 #[test]
 fn numbers_out_of_range_are_type_errors() {
     wants(load::<KU8>("-1"), "uint8");
+    wants(load::<KU8>("256"), "uint8");
     wants(load::<KU64>("-5"), "uint64");
     wants(load::<KI64>("18446744073709551615"), "int");
     wants(load::<KI64>("1.5"), "int");
