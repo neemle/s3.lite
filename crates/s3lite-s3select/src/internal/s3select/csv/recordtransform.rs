@@ -8,18 +8,9 @@ use std::io::Read;
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-/// bytes.Index
-fn bytes_index(bytes: &[u8], sep: &[u8]) -> isize {
-    if sep.is_empty() {
-        return 0;
-    }
-    if bytes.len() < sep.len() {
-        return -1;
-    }
-    match bytes.windows(sep.len()).position(|w| w == sep) {
-        Some(i) => i as isize,
-        None => -1,
-    }
+/// bytes.Index of a separator that is not empty
+fn bytes_index(bytes: &[u8], sep: &[u8]) -> Option<usize> {
+    bytes.windows(sep.len()).position(|w| w == sep)
 }
 
 /// recordTransform will convert records to always have newline records.
@@ -94,12 +85,8 @@ impl RecordTransform {
 // every occurrence of the one-byte record delimiter becomes a newline
 fn replace_delimiter(buffer: &mut [u8], delimiter: &[u8]) {
     let mut index: usize = 0;
-    while index < buffer.len() {
-        let i = bytes_index(&buffer[index..], delimiter);
-        if i < 0 {
-            break;
-        }
-        index += i as usize;
+    while let Some(i) = bytes_index(&buffer[index..], delimiter) {
+        index += i;
         buffer[index] = b'\n';
     }
 }
@@ -109,12 +96,8 @@ fn replace_delimiter(buffer: &mut [u8], delimiter: &[u8]) {
 fn collapse_delimiter(buffer: &mut [u8], delimiter: &[u8], mut n: usize) -> usize {
     let mut plen: usize = buffer.len();
     let mut index: usize = 0;
-    while index < plen {
-        let i = bytes_index(&buffer[index..plen], delimiter);
-        if i < 0 {
-            break;
-        }
-        index += i as usize;
+    while let Some(i) = bytes_index(&buffer[index..plen], delimiter) {
+        index += i;
 
         buffer[index] = b'\n';
         buffer.copy_within(index + 2..plen, index + 1);

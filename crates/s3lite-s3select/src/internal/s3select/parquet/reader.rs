@@ -137,7 +137,7 @@ impl Reader {
     }
 
     // Read returns io.EOF (as an anyhow error, see s3lite_rt::io::EOF) at end of input.
-    pub(crate) fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+    pub(crate) fn read_into(&mut self) -> Result<Box<dyn sql::Record>> {
         let row = match self.rows.next() {
             Some(Ok(row)) => row,
             Some(Err(error)) => return Err(err_parquet_parsing_error(error).into()),
@@ -151,8 +151,7 @@ impl Reader {
             kvs.0.push(jstream::KV { key: column.name.clone(), value });
         }
 
-        // Reuse destination if we can.
-        let mut record = jsonfmt::reuse_record(destination);
+        let mut record = Box::<jsonfmt::Record>::default();
         record.select_format = sql::SELECT_FMT_PARQUET;
         record.kvs = kvs;
         Ok(record)

@@ -265,9 +265,8 @@ impl S3Select {
         bufio_writer.reset();
         record.write_csv(bufio_writer, Self::csv_write_opts(args)?)?;
         bufio_writer.flush_pending(buffer)?;
-        if buffer.bytes()[buffer.length() - 1] == b'\n' {
-            buffer.truncate_to(buffer.length() - 1);
-        }
+        // the record ends with a newline: the delimiter of the output takes its place
+        buffer.truncate_to(buffer.length() - 1);
         buffer.write_string(&args.record_delimiter);
 
         Ok(())
@@ -289,9 +288,7 @@ impl S3Select {
     fn marshal_json(buffer: &mut BytesBuffer, record: &dyn sql::Record, args: &json::WriterArgs) -> Result<()> {
         record.write_json(buffer)?;
         // Trim trailing newline from non-simd output
-        if buffer.bytes()[buffer.length() - 1] == b'\n' {
-            buffer.truncate_to(buffer.length() - 1);
-        }
+        buffer.truncate_to(buffer.length() - 1);
         buffer.write_string(&args.record_delimiter);
 
         Ok(())

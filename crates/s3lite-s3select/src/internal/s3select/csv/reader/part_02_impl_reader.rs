@@ -18,7 +18,7 @@ pub(crate) type NewCsvReader = Arc<dyn Fn(Box<dyn Read + Send>) -> csv::Reader +
 impl Reader {
     /// Read - reads single record.
     /// Once Read is called the previous record should no longer be referenced.
-    pub fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+    pub fn read_into(&mut self) -> Result<Box<dyn sql::Record>> {
         let reader = self;
         reader.advance_to_unread_record()?;
         let csv_record = std::mem::take(&mut reader.current[reader.records_read]);
@@ -37,7 +37,7 @@ impl Reader {
                 column_names.iter().enumerate().map(|(i, name)| (name.clone(), i as i64)).collect();
             reader.name_index_map = Some(Arc::new(name_index_map));
         }
-        let mut dst_rec = reuse_record(destination);
+        let mut dst_rec = Box::<Record>::default();
         dst_rec.column_names = reader.column_names.clone().unwrap();
         dst_rec.csv_record = csv_record;
         dst_rec.name_index_map = reader.name_index_map.clone().unwrap();
@@ -54,10 +54,9 @@ impl Reader {
                 return Err(error.error());
             }
             // Move to next block
-            let Ok(item) = reader.queue.as_ref().unwrap().recv() else {
-                reader.err = Some(Shared::new(io_eof()));
-                return Err(io_eof());
-            };
+            // (the splitter ends the queue after a block that carries the error of the end of the input, and a closed
+            // reader has its error: the queue is never empty and closed)
+            let item = reader.queue.as_ref().unwrap().recv().expect("a block of the splitter");
 
             reader.csv_dst_pool.put(std::mem::take(&mut reader.current));
             reader.current = item.dst.1.recv().unwrap_or_default();
@@ -70,12 +69,10 @@ impl Reader {
     /// Close - closes underlying reader.
     pub fn close(&mut self) -> Result<()> {
         let reader = self;
-        if reader.close.is_some() {
+        // (the splitter is started with its close channel)
+        if let Some(handle) = reader.reader_wg.take() {
             drop(reader.close.take()); // close(r.close)
-            if let Some(handle) = reader.reader_wg.take() {
-                let _ = handle.join(); // r.readerWg.Wait()
-            }
-            reader.close = None;
+            let _ = handle.join(); // r.readerWg.Wait()
         }
         reader.records_read = reader.current.len();
         if reader.err.is_none() {
@@ -232,14 +229,11 @@ struct BlockParser {
 impl BlockParser {
     fn run(self) {
         while let Ok(in_) = self.input_rx.recv() {
-            let input = in_.input.lock().take();
-            let input = match input {
-                Some(block) if !block.is_empty() => block,
-                other => {
-                    self.skip_empty_block(&in_, other);
-                    continue;
-                }
-            };
+            let input = in_.input.lock().take().unwrap_or_default();
+            if input.is_empty() {
+                self.skip_empty_block(&in_, input);
+                continue;
+            }
             let (all, error) = self.parse_block(input);
             if let Some(error) = error {
                 *in_.err.lock() = Some(error);
@@ -252,11 +246,8 @@ impl BlockParser {
 
     // An empty block (this happens on oversized line errors where parsing is intentionally skipped):
     // return the empty pooled buffer as well and answer with no records.
-    fn skip_empty_block(&self, in_: &QueueItem, input: Option<Vec<u8>>) {
-        if let Some(mut block) = input {
-            block.clear();
-            self.buffer_pool.put(block);
-        }
+    fn skip_empty_block(&self, in_: &QueueItem, block: Vec<u8>) {
+        self.buffer_pool.put(block);
         let _ = in_.dst.0.send(Vec::new());
     }
 
@@ -298,9 +289,6 @@ fn read_all_records(cr: &mut csv::Reader, destination: &mut [Vec<String>], all: 
 pub(crate) fn next_split(rbuf: &PMutex<BufioReader>, skip: usize, destination: Vec<u8>) -> (Vec<u8>, Option<Error>) {
     let mut destination = destination;
     let mut buffer = rbuf.lock();
-    if destination.capacity() < skip {
-        destination = Vec::with_capacity(skip + 1024);
-    }
     destination.resize(skip, 0);
     if skip > 0
         && let Some(err) = read_skipped(&mut buffer, &mut destination)
@@ -315,10 +303,7 @@ pub(crate) fn next_split(rbuf: &PMutex<BufioReader>, skip: usize, destination: V
     if let Some(i) = destination.iter().rposition(|&byte| byte == b'\n') {
         tail_len = destination.len() - i - 1;
     }
-    let tail_start = destination.len() - tail_len;
-    if tail_len > MAX_CHARS_PER_RECORD {
-        return record_too_long(destination, tail_start);
-    }
+    // (the block is smaller than the 1 MiB limit of a record: the limit is checked on the rest of the record)
     read_until_newline(&mut buffer, destination, tail_len)
 }
 

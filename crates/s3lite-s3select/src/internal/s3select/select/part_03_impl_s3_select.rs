@@ -59,7 +59,7 @@ impl EvalQueue {
 
         // Index loop: a slice iterator over `dyn Record` (Send, not Sync) must not live across the await below.
         for qi in 0..self.len {
-            let Some(output_record) = &self.records[qi] else { continue };
+            let output_record = self.records[qi].as_ref().expect("a record of the queue");
             let before = buffer.length();
             if let Err(error) = s3_select.marshal(&mut buffer, output_record.as_ref()) {
                 BUF_POOL.put(buffer);
@@ -132,7 +132,7 @@ impl S3Select {
             return Ok(Step::Break);
         }
 
-        let rec = match self.record_reader.get_mut().read_into(None) {
+        let rec = match self.record_reader.get_mut().read_into() {
             Err(error) => return self.finish_at_end_of_input(queue, error).await,
             Ok(record) => record,
         };

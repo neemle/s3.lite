@@ -31,7 +31,7 @@ pub struct Reader {
 
 impl Reader {
     /// Read - reads single record.
-    pub fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+    pub fn read_into(&mut self) -> Result<Box<dyn sql::Record>> {
         let reader = self;
         let Ok(value) = reader.value_ch.recv() else {
             if let Some(err) = reader.decoder.err() {
@@ -44,13 +44,7 @@ impl Reader {
         // single column value.
         let kvs = jstream::document_kvs(value);
 
-        let mut dst_rec: Box<Record> = match destination {
-            Some(destination) => match destination.into_any().downcast::<Record>() {
-                Ok(dst_rec) => dst_rec,
-                Err(_) => Box::new(Record::default()),
-            },
-            None => Box::new(Record::default()),
-        };
+        let mut dst_rec = Box::<Record>::default();
         dst_rec.kvs = kvs;
         dst_rec.select_format = sql::SELECT_FMT_JSON;
         Ok(dst_rec)

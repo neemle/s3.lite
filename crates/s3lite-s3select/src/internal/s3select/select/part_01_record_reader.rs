@@ -32,15 +32,14 @@ use super::*;
 
 pub trait RecordReader: Send {
     // Read a record.
-    // dst is optional but will be used if valid.
-    fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>>;
+    fn read_into(&mut self) -> Result<Box<dyn sql::Record>>;
     fn close(&mut self) -> Result<()>;
 }
 
 // recordReader adapters for the format packages (their Read/Close are inherent methods).
 impl RecordReader for csv::Reader {
-    fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
-        csv::Reader::read_into(self, destination)
+    fn read_into(&mut self) -> Result<Box<dyn sql::Record>> {
+        csv::Reader::read_into(self)
     }
 
     fn close(&mut self) -> Result<()> {
@@ -49,8 +48,8 @@ impl RecordReader for csv::Reader {
 }
 
 impl RecordReader for json::Reader {
-    fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
-        json::Reader::read_into(self, destination)
+    fn read_into(&mut self) -> Result<Box<dyn sql::Record>> {
+        json::Reader::read_into(self)
     }
 
     fn close(&mut self) -> Result<()> {
@@ -59,8 +58,8 @@ impl RecordReader for json::Reader {
 }
 
 impl RecordReader for json::PReader {
-    fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
-        json::PReader::read_into(self, destination)
+    fn read_into(&mut self) -> Result<Box<dyn sql::Record>> {
+        json::PReader::read_into(self)
     }
 
     fn close(&mut self) -> Result<()> {
@@ -69,8 +68,8 @@ impl RecordReader for json::PReader {
 }
 
 impl RecordReader for parquet::Reader {
-    fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
-        parquet::Reader::read_into(self, destination)
+    fn read_into(&mut self) -> Result<Box<dyn sql::Record>> {
+        parquet::Reader::read_into(self)
     }
 
     fn close(&mut self) -> Result<()> {

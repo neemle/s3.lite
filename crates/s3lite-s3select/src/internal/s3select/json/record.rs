@@ -34,19 +34,14 @@ impl Default for Record {
 impl sql::Record for Record {
     /// Reset the record.
     fn reset(&mut self) {
-        let record = self;
-        if !record.kvs.0.is_empty() {
-            record.kvs.0.truncate(0);
-        }
+        self.kvs.0.truncate(0);
     }
 
     /// Clone the record and if possible use the destination provided.
     fn duplicate(&self, destination: Option<Box<dyn sql::Record>>) -> Box<dyn sql::Record> {
         let record = self;
         let mut other = reuse_record(destination);
-        if !other.kvs.0.is_empty() {
-            other.kvs.0.truncate(0);
-        }
+        other.kvs.0.truncate(0);
         other.kvs.0.extend(record.kvs.0.iter().cloned());
         other
     }
@@ -152,10 +147,9 @@ pub(crate) fn new_record(f: sql::SelectObjectFormat) -> Record {
 /// nested object (jstream.KVS) is "Cannot marshal unhandled type".
 fn csv_column_value(value: &serde_json::Value) -> Result<String> {
     Ok(match value {
-        serde_json::Value::Number(val) => match (val.as_i64(), val.as_u64()) {
-            (Some(i), _) => format!("{i}"),
-            (None, Some(unsigned)) => format!("{unsigned}"),
-            _ => json_float(val.as_f64().unwrap_or(0.0)),
+        serde_json::Value::Number(val) => match val.as_i64() {
+            Some(i) => format!("{i}"),
+            None => json_float(val.as_f64().unwrap_or(0.0)),
         },
         serde_json::Value::String(val) => val.clone(),
         serde_json::Value::Bool(val) => format!("{val}"),
@@ -176,6 +170,7 @@ pub(crate) fn json_float(f: f64) -> String {
     // See golang.org/issue/6384 and golang.org/issue/14135.
     // Like fmt %g, but the exponent cutoffs are different
     // and exponents themselves are not padded to two digits.
+    // (a number of a JSON document or of a Parquet file is finite)
     let abs = f.abs();
     let mut fmt = b'f';
     if abs != 0.0
@@ -183,12 +178,6 @@ pub(crate) fn json_float(f: f64) -> String {
             fmt = b'e';
         }
     // strconv.AppendFloat(dst, f, fmt, -1, 64)
-    if f.is_nan() {
-        return "NaN".to_string();
-    }
-    if f.is_infinite() {
-        return if f > 0.0 { "+Inf".to_string() } else { "-Inf".to_string() };
-    }
     if fmt == b'e' {
         // Rust gives "1.5e-7" / "1e21"; Go gives "1.5e-07" / "1e+21" which jsonFloat then
         // cleans up from e-07 to e-7.

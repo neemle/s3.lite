@@ -36,28 +36,17 @@ impl sql::Record for Record {
 
     /// Reset data in record.
     fn reset(&mut self) {
-        let record = self;
-        if !record.column_names.is_empty() {
-            Arc::make_mut(&mut record.column_names).truncate(0);
-        }
-        if !record.csv_record.is_empty() {
-            record.csv_record.truncate(0);
-        }
-        if !record.name_index_map.is_empty() {
-            Arc::make_mut(&mut record.name_index_map).clear();
-        }
+        // (an output record: it has columns, and no index of the names)
+        Arc::make_mut(&mut self.column_names).truncate(0);
+        self.csv_record.truncate(0);
     }
 
     /// Clone the record.
     fn duplicate(&self, destination: Option<Box<dyn sql::Record>>) -> Box<dyn sql::Record> {
         let record = self;
         let mut other = reuse_record(destination);
-        if !other.column_names.is_empty() {
-            Arc::make_mut(&mut other.column_names).truncate(0);
-        }
-        if !other.csv_record.is_empty() {
-            other.csv_record.truncate(0);
-        }
+        Arc::make_mut(&mut other.column_names).truncate(0);
+        other.csv_record.truncate(0);
         Arc::make_mut(&mut other.column_names).extend(record.column_names.iter().cloned());
         other.csv_record.extend(record.csv_record.iter().cloned());
         other
