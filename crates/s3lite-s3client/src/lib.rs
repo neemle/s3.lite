@@ -16,7 +16,7 @@
 //! | Client | [`Client`]: bucket calls (`MakeBucket`, `BucketExists`, `ListBuckets`, versioning, object lock, raw sub-resources, tagging), object calls (`StatObject`, lazy [`Object`] reader from `GetObject`, `PutObject` with [`PutObjectOptions`], `RemoveObject`, `RemoveObjects`, `ListObjects`, tagging, retention, legal hold), `Presign*`, `HealthCheck` |
 //! | Low level | [`Core`] derefs to the client and adds `CopyObject`, `CopyObjectPart`, `ListObjects` (V1) / `ListObjectsV2` pages, single-PUT `PutObject` with caller supplied digests and the multipart primitives (`NewMultipartUpload`, `PutObjectPart`, `ListObjectParts`, `CompleteMultipartUpload`, `AbortMultipartUpload`) |
 //! | Signer | [`signer`]: [`signer::SignRequest`], `SignV4`, `PreSignV4`, `StreamingSignV4` + [`signer::StreamingChunker`], `SignV2`, `PreSignV2`; pure functions, golden-tested against the AWS documentation examples |
-//! | Helpers | [`s3utils`] (endpoint classification, bucket and object name validation, path encoding), [`set::StringSet`], [`tags`], [`encrypt`] (SSE-S3, SSE-KMS, SSE-C descriptors), [`policy`] and [`replication`] (data models), [`xml`] (the small DOM the client parses responses with) |
+//! | Helpers | [`s3utils`] (endpoint classification, bucket and object name validation, path encoding), [`set::StringSet`], [`tags`], [`encrypt`] (SSE-S3, SSE-KMS, SSE-C descriptors), and [`replication`] (data model), [`xml`] (the small DOM the client parses responses with) |
 //! | Errors | every failure from the server is an [`ErrorResponse`] inside the returned `anyhow::Error` (`ToErrorResponse(&err)` finds it, also behind `context`), argument errors are `ErrorResponse`s with `StatusCode` 400, and [`IsNetworkOrHostDown`] classifies transport errors |
 //!
 //! # Behaviour worth knowing
@@ -51,7 +51,7 @@ mod transport;
 pub mod signer;
 pub mod xml;
 
-pub use pkg::{credentials, encrypt, policy, replication, s3utils, set, tags};
+pub use pkg::{credentials, encrypt, replication, s3utils, set, tags};
 
 pub use types::*;
 pub use client::*;

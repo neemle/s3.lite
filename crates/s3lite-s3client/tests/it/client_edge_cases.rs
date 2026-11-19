@@ -3,7 +3,7 @@ use s3lite_s3client::{ObjectUpload, PayloadChecksums, UploadRef};
 use crate::common::*;
 use crate::fake::{Fake, Resp};
 use crate::memstore::MemS3;
-use s3lite_s3client::{credentials, GetObjectOptions, Object, Options, PutObjectOptions, to_error_response};
+use s3lite_s3client::{credentials, GetObjectOptions, Options, PutObjectOptions, to_error_response};
 use tokio::io::AsyncReadExt;
 
 #[tokio::test]
@@ -96,5 +96,5 @@ async fn a_response_backed_object_that_failed_mid_body_reads_as_ended_afterwards
     assert_eq!(all, b"abc");
     // there is no client to refetch with: the handle reports the end of the stream
     let mut buffer = [0u8; 4];
-    assert_eq!(Object::read_into(&mut obj, &mut buffer).await.unwrap(), 0);
+    assert_eq!(obj.read(&mut buffer).await.unwrap(), 0);
 }

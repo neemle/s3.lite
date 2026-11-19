@@ -27,7 +27,6 @@ fn empty_endpoint_is_an_error_response() {
     let e = s3lite_s3client::new("  ", Options::<()>::default()).unwrap_err();
     let er = to_error_response(&e);
     assert_eq!((er.code.as_str(), er.status_code, er.message.as_str()), ("InvalidEndpoint", 400, "Endpoint url cannot be empty"));
-    assert_eq!(er.error(), "Endpoint url cannot be empty");
     assert!(s3lite_s3client::new_core("", Options::<()>::default()).is_err());
     let core = s3lite_s3client::new_core("example.com", Options::<()>::default()).unwrap();
     assert_eq!(core.endpoint_url().host, "example.com", "Core derefs to the client");

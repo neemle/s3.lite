@@ -7,7 +7,7 @@ use s3lite_s3client::{ListObjectsOptions};
 async fn versioning_without_excluded_prefixes() {
     let fake = constant(Resp::xml(200, "<VersioningConfiguration><Status>Suspended</Status></VersioningConfiguration>")).await;
     let v = client(&fake).get_bucket_versioning(&(), "bucket").await.unwrap();
-    assert!(v.suspended() && !v.enabled());
+    assert!(v.status == "Suspended" && !v.enabled());
     assert!(v.excluded_prefixes.is_empty());
 }
 

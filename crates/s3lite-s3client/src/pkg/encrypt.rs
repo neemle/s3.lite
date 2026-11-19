@@ -11,34 +11,6 @@ pub(crate) const SSE_ENCRYPTION_CONTEXT: &str = "X-Amz-Server-Side-Encryption-Co
 pub(crate) const SSE_CUSTOMER_ALGORITHM: &str = "X-Amz-Server-Side-Encryption-Customer-Algorithm";
 pub(crate) const SSE_CUSTOMER_KEY: &str = "X-Amz-Server-Side-Encryption-Customer-Key";
 pub(crate) const SSE_CUSTOMER_KEY_MD5: &str = "X-Amz-Server-Side-Encryption-Customer-Key-Md5";
-pub(crate) const SSE_COPY_CUSTOMER_ALGORITHM: &str = "X-Amz-Copy-Source-Server-Side-Encryption-Customer-Algorithm";
-pub(crate) const SSE_COPY_CUSTOMER_KEY: &str = "X-Amz-Copy-Source-Server-Side-Encryption-Customer-Key";
-pub(crate) const SSE_COPY_CUSTOMER_KEY_MD5: &str = "X-Amz-Copy-Source-Server-Side-Encryption-Customer-Key-Md5";
-
-// Type is the type of server-side-encryption
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Type {
-    // SSEC represents server-side-encryption with customer provided keys
-    SSEC,
-    // KMS represents server-side-encryption with managed keys
-    KMS,
-    // S3 represents server-side-encryption with object-keys
-    S3,
-}
-
-impl Type {
-    pub fn string(&self) -> &'static str {
-        match self {
-            Type::SSEC => "SSE-C",
-            Type::KMS => "KMS",
-            Type::S3 => "S3",
-        }
-    }
-}
-
-pub const SSEC: Type = Type::SSEC;
-pub const KMS: Type = Type::KMS;
-pub const S3: Type = Type::S3;
 
 // ServerSide is a form of S3 server-side-encryption.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,23 +21,11 @@ pub enum ServerSide {
     Kms { key_id: String, context: Option<String> },
     // SSE-C: customer provided 256 bit key.
     Customer { key: Vec<u8> },
-    // SSE-C used as the *source* of a copy operation.
-    CustomerCopy { key: Vec<u8> },
 }
 
 impl ServerSide {
-    // Type returns the server-side-encryption method.
-    pub fn type_(&self) -> Type {
-        match self {
-            ServerSide::S3 => Type::S3,
-            ServerSide::Kms { .. } => Type::KMS,
-            ServerSide::Customer { .. } | ServerSide::CustomerCopy { .. } => Type::SSEC,
-        }
-    }
-
-    // Marshal adds encryption headers to the provided HTTP headers. It marshals encryption headers
-    // for SSE-C copy-source variants using the copy-source header names.
-    pub fn marshal(&self, headers: &mut HashMap<String, String>) {
+    // Marshal adds encryption headers to the provided HTTP headers.
+    pub(crate) fn marshal(&self, headers: &mut HashMap<String, String>) {
         match self {
             ServerSide::S3 => {
                 headers.insert(SSE_GENERIC_HEADER.to_string(), "AES256".to_string());
@@ -84,12 +44,6 @@ impl ServerSide {
                 headers.insert(SSE_CUSTOMER_ALGORITHM.to_string(), "AES256".to_string());
                 headers.insert(SSE_CUSTOMER_KEY.to_string(), base64::engine::general_purpose::STANDARD.encode(key));
                 headers.insert(SSE_CUSTOMER_KEY_MD5.to_string(), base64::engine::general_purpose::STANDARD.encode(sum));
-            }
-            ServerSide::CustomerCopy { key } => {
-                let sum = md5_sum(key);
-                headers.insert(SSE_COPY_CUSTOMER_ALGORITHM.to_string(), "AES256".to_string());
-                headers.insert(SSE_COPY_CUSTOMER_KEY.to_string(), base64::engine::general_purpose::STANDARD.encode(key));
-                headers.insert(SSE_COPY_CUSTOMER_KEY_MD5.to_string(), base64::engine::general_purpose::STANDARD.encode(sum));
             }
         }
     }
@@ -157,23 +111,5 @@ pub fn new_ssec(key: &[u8]) -> Result<ServerSide> {
         return Err(anyhow!("encrypt: SSE-C key must be 256 bit long"));
     }
     Ok(ServerSide::Customer { key: key.to_vec() })
-}
-
-// SSECopy transforms a SSE-C encryption into a SSE-C copy encryption. This is required for SSE-C key
-// rotation or a SSE-C copy where the source and the destination should be encrypted.
-pub fn sse_copy(sse: ServerSide) -> ServerSide {
-    match sse {
-        ServerSide::Customer { key } => ServerSide::CustomerCopy { key },
-        other => other,
-    }
-}
-
-// SSE transforms a SSE-C copy encryption into a SSE-C encryption. It is the inverse of SSECopy(...).
-// If the provided sse is no SSE-C copy encryption, SSE returns sse unmodified.
-pub fn sse(sse: Option<ServerSide>) -> Option<ServerSide> {
-    match sse {
-        Some(ServerSide::CustomerCopy { key }) => Some(ServerSide::Customer { key }),
-        other => other,
-    }
 }
 

@@ -14,8 +14,6 @@ fn adding_an_existing_tag_with_fail_on_exist_is_a_duplicate_error() {
     set.set("k", "other", false).unwrap();
     assert_eq!(set.count(), 1);
     assert_eq!(set.to_map().get("k").map(String::as_str), Some("other"));
-    set.remove("k");
-    assert_eq!(set.count(), 0);
 }
 
 #[test]
@@ -57,7 +55,7 @@ impl<'de, 'a> Deserializer<'de> for OptionLike<'a> {
 #[test]
 fn string_sets_accept_option_like_inputs() {
     assert_eq!(StringSet::deserialize(OptionLike(None)).unwrap(), StringSet::default());
-    assert_eq!(StringSet::deserialize(OptionLike(Some("one"))).unwrap(), create_string_set("one"));
+    assert_eq!(StringSet::deserialize(OptionLike(Some("one"))).unwrap(), create_string_set(["one"]));
 }
 
 #[test]

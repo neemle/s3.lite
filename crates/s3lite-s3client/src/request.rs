@@ -95,7 +95,7 @@ impl ClientInner {
         })
     }
 
-    pub fn secure(&self) -> bool {
+    pub(crate) fn secure(&self) -> bool {
         self.endpoint_url.scheme == "https"
     }
 
@@ -107,7 +107,7 @@ impl ClientInner {
         }
     }
 
-    pub fn user_agent(&self) -> String {
+    pub(crate) fn user_agent(&self) -> String {
         let mut ua = format!("s3.lite ({}; {}) s3client/v{}", std::env::consts::OS, std::env::consts::ARCH, LIBRARY_VERSION);
         let (n, version) = (self.app_name.lock().clone(), self.app_version.lock().clone());
         if n != "" && version != "" {
@@ -119,7 +119,7 @@ impl ClientInner {
     // ---- target URL -------------------------------------------------------------------------
 
     /// Returns (host, escaped path) for the request target.
-    pub fn target(&self, bucket: &str, object: &str) -> (String, String) {
+    pub(crate) fn target(&self, bucket: &str, object: &str) -> (String, String) {
         let host = self.endpoint_url.host.clone();
         let base = self.endpoint_url.path.trim_end_matches('/').to_string();
         if bucket == "" {
@@ -159,7 +159,7 @@ impl ClientInner {
     }
 
     /// Builds and signs a request. Returns (url, headers to send).
-    pub fn prepare(&self, method: &str, metadata: &ReqMeta, sg: &Signing<'_>, payload_hash: &str) -> (String, Vec<(String, String)>) {
+    pub(crate) fn prepare(&self, method: &str, metadata: &ReqMeta, sg: &Signing<'_>, payload_hash: &str) -> (String, Vec<(String, String)>) {
         let (host, path) = self.target(&metadata.bucket, &metadata.object);
         let mut request = self.new_sign_request(method, &host, &path, metadata);
         if metadata.md5 != "" {
@@ -237,7 +237,7 @@ impl ClientInner {
 
     // ---- sending ----------------------------------------------------------------------------
 
-    pub async fn send(&self, method: &str, url: &str, headers: &[(String, String)], body: Bytes) -> Result<reqwest::Response> {
+    pub(crate) async fn send(&self, method: &str, url: &str, headers: &[(String, String)], body: Bytes) -> Result<reqwest::Response> {
         let rb = self.request_builder(method, url, headers)?;
         let has_body = matches!(method, "PUT" | "POST") || !body.is_empty();
         let rb = if has_body { rb.body(body) } else { rb };
@@ -260,7 +260,7 @@ impl ClientInner {
         Ok(rb)
     }
 
-    pub async fn dispatch(&self, rb: reqwest::RequestBuilder) -> Result<reqwest::Response> {
+    pub(crate) async fn dispatch(&self, rb: reqwest::RequestBuilder) -> Result<reqwest::Response> {
         let custom = self.custom.lock().clone();
         match custom {
             None => rb.send().await.map_err(anyhow::Error::new),
@@ -288,7 +288,7 @@ impl ClientInner {
     }
 
     /// executeMethod for buffered requests: signs, sends, retries and converts error responses.
-    pub async fn execute(&self, method: &str, metadata: ReqMeta) -> Result<reqwest::Response> {
+    pub(crate) async fn execute(&self, method: &str, metadata: ReqMeta) -> Result<reqwest::Response> {
         let max_retries = self.max_retries();
         let mut attempt = 0;
         let mut last_err: anyhow::Error = anyhow!("retries exhausted");
@@ -637,7 +637,7 @@ impl ReqMeta {
         ReqMeta { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }
     }
 
-    pub fn query(mut self, key: &str, text: &str) -> ReqMeta {
+    pub(crate) fn query(mut self, key: &str, text: &str) -> ReqMeta {
         self.query.push((key.to_string(), text.to_string()));
         self
     }

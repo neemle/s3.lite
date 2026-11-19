@@ -37,19 +37,6 @@ impl Header {
         self.0.insert(canonical_mime_key(key.as_ref()), vec![value.as_ref().to_string()]);
     }
 
-    /// Get gets the first value associated with the given key ("" if none).
-    pub fn get_value<K: AsRef<str>>(&self, key: K) -> String {
-        match self.0.get(&canonical_mime_key(key.as_ref())) {
-            Some(values) if !values.is_empty() => values[0].clone(),
-            _ => String::new(),
-        }
-    }
-
-    /// Has reports whether the header has the given (canonicalized) key.
-    pub fn has<K: AsRef<str>>(&self, key: K) -> bool {
-        self.0.contains_key(&canonical_mime_key(key.as_ref()))
-    }
-
 }
 
 impl From<HashMap<String, Vec<String>>> for Header {

@@ -113,36 +113,6 @@ impl GetObjectOptions {
         Ok(())
     }
 
-    /// SetRange - set the start and end offset of the object to be read.
-    /// See https://tools.ietf.org/html/rfc7233#section-3.1 for reference.
-    pub fn set_range(&mut self, start: i64, end: i64) -> Result<()> {
-        // Set the start and end offsets.
-        if start == 0 && end < 0 {
-            // Read last '-end' bytes. `bytes=-N`.
-            self.set("Range", &format!("bytes={end}"));
-        } else if 0 < start && end == 0 {
-            // Read everything starting from offset 'start'. `bytes=N-`.
-            self.set("Range", &format!("bytes={start}-"));
-        } else if 0 <= start && start <= end {
-            // Read everything starting at 'start' till the 'end'. `bytes=N-M`
-            self.set("Range", &format!("bytes={start}-{end}"));
-        } else {
-            // All other cases such as
-            // bytes=-3-
-            // bytes=5-3
-            // bytes=-2-4
-            // bytes=-3-0
-            // bytes=-3--2
-            // are invalid.
-            return Err(anyhow::Error::new(ErrorResponse {
-                status_code: 416,
-                code: "InvalidRange".to_string(),
-                message: format!("Invalid range specified: start={start} end={end}"),
-                ..Default::default()
-            }));
-        }
-        Ok(())
-    }
 }
 
 /// PutObjectOptions represents options specified by user for PutObject call

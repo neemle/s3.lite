@@ -49,13 +49,6 @@ fn error_response_is_a_std_error() {
     let e = ErrorResponse { code: "C".into(), message: "m".into(), ..Default::default() };
     let boxed: Box<dyn std::error::Error> = Box::new(e.clone());
     assert_eq!(boxed.to_string(), "m");
-    assert_eq!(e.error(), "m");
     let from_xml: ErrorResponse = quick_xml::de::from_str("<Error><Code>X</Code><Message>y</Message><RequestId>r</RequestId><HostId>h</HostId><Region>g</Region></Error>").unwrap();
     assert_eq!((from_xml.code.as_str(), from_xml.request_id.as_str(), from_xml.host_id.as_str(), from_xml.region.as_str()), ("X", "r", "h", "g"));
-}
-
-#[test]
-fn a_cleared_retention_mode_is_not_valid() {
-    assert!(!RetentionMode::default().is_valid());
-    assert!(!LegalHoldStatus::default().is_valid());
 }

@@ -4,3 +4,5 @@ mod credentials;
 mod providers;
 pub use credentials::*;
 pub use providers::*;
+#[cfg(test)]
+mod credentials_tests;

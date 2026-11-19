@@ -41,7 +41,7 @@ impl Expiry {
     }
 
     /// IsExpired returns if the credentials are expired.
-    pub fn is_expired(&self) -> bool {
+    pub(crate) fn is_expired(&self) -> bool {
         self.0.lock().is_none_or(|expiry| Timestamp::now() >= expiry)
     }
 }

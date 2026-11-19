@@ -19,7 +19,6 @@ use s3lite_services::cmd::{
 use s3lite_services::internal::crypto::Type as _;
 use s3lite_services::internal::{crypto, http as xhttp};
 use s3lite_services::pkg::policy;
-use s3lite_services::s3_client::pkg::encrypt;
 use s3lite_types::cmd::{HTTPRangeSpecMethods, MultipartInfo, ObjectInfo, PartInfo};
 use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_ENTITY_TOO_LARGE, ERR_NOT_IMPLEMENTED};
 use s3s::dto::{CopyPartResult, UploadPartCopyInput, UploadPartCopyOutput};
@@ -76,10 +75,7 @@ impl Job {
 
     /// The source is read (without locks) with the version and the SSE-C key of the copy source.
     async fn open(&self) -> S3Result<Opened> {
-        let mut options = ObjectOptions { version_id: self.src_opts.version_id.clone(), ..Default::default() };
-        if self.src_opts.server_side_encryption.is_some() {
-            options.server_side_encryption = encrypt::sse(self.src_opts.server_side_encryption.clone());
-        }
+        let options = ObjectOptions { version_id: self.src_opts.version_id.clone(), server_side_encryption: self.src_opts.server_side_encryption.clone(), ..Default::default() };
         let plan = ReadPlan { opts: options, range: self.range.spec.clone(), range_err: self.range.failure.clone() };
         copy_src::open(&self.w, &self.src, &self.w.cx.ctx, plan).await
     }

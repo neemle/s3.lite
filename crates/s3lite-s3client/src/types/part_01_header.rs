@@ -18,10 +18,9 @@ pub(crate) const DEFAULT_MAX_RETRY: i32 = 10;
 pub const NO_RETRIES: i32 = 1;
 
 pub(crate) const ABS_MIN_PART_SIZE: i64 = 1024 * 1024 * 5;
-pub const MIN_PART_SIZE: i64 = 1024 * 1024 * 16;
-pub const MAX_PARTS_COUNT: i64 = 10000;
-pub const MAX_PART_SIZE: i64 = 1024 * 1024 * 1024 * 5;
-pub const MAX_MULTIPART_PUT_OBJECT_SIZE: i64 = 1024 * 1024 * 1024 * 1024 * 5;
+pub(crate) const MIN_PART_SIZE: i64 = 1024 * 1024 * 16;
+pub(crate) const MAX_PARTS_COUNT: i64 = 10000;
+pub(crate) const MAX_MULTIPART_PUT_OBJECT_SIZE: i64 = 1024 * 1024 * 1024 * 1024 * 5;
 
 // ---------------------------------------------------------------------------------------------
 // BucketLookupType
@@ -61,9 +60,6 @@ impl ReplicationStatus {
 pub struct RetentionMode(pub String);
 
 impl RetentionMode {
-    pub fn is_valid(&self) -> bool {
-        self.0 == "GOVERNANCE" || self.0 == "COMPLIANCE"
-    }
     pub fn string(&self) -> String {
         self.0.clone()
     }
@@ -87,9 +83,6 @@ pub struct LegalHoldStatus(pub String);
 
 
 impl LegalHoldStatus {
-    pub fn is_valid(&self) -> bool {
-        self.0 == "ON" || self.0 == "OFF"
-    }
     pub fn string(&self) -> String {
         self.0.clone()
     }
@@ -143,12 +136,6 @@ impl std::fmt::Display for ErrorResponse {
     }
 }
 impl std::error::Error for ErrorResponse {}
-
-impl ErrorResponse {
-    pub fn error(&self) -> String {
-        self.message.clone()
-    }
-}
 
 /// ToErrorResponse - Returns parsed ErrorResponse struct from body and
 /// http headers.

@@ -4,7 +4,6 @@ use crate::prelude::*;
 use crate::internal::hash;
 use crate::internal::http as xhttp;
 use crate::s3_client as s3c;
-use crate::s3_client::pkg::policy as s3clientpolicy;
 use crate::pkg::net as xnet;
 use crate::domain::kernel::units;
 
@@ -22,7 +21,6 @@ use crate::domain::kernel::units;
 // "madmin-go/v3"
 // xaudit "madmin-go/v3/logger/audit"
 // "s3client"
-// s3clientpolicy "s3client/pkg/policy"
 // "internal/config"
 // "internal/config/api"
 // xtls "internal/config/identity/tls"
@@ -75,17 +73,6 @@ use crate::domain::kernel::units;
 
 
 
-
-// BucketAccessPolicy - Collection of canned bucket policy at a given prefix.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct BucketAccessPolicy {
-    #[serde(rename = "bucket")]
-    pub bucket: String,
-    #[serde(rename = "prefix")]
-    pub prefix: String,
-    #[serde(rename = "policy")]
-    pub policy: s3clientpolicy::BucketPolicy,
-}
 
 // IsErrIgnored returns whether given error is ignored or not.
 pub fn is_err_ignored(err: &Error, ignored_errs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {

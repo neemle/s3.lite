@@ -2,38 +2,8 @@
 use s3lite_s3client::{ObjectUpload};
 use crate::common::*;
 use crate::memstore::MemS3;
-use s3lite_s3client::credentials::{self, Provider, Value};
 use s3lite_s3client::{PutObjectOptions};
-use s3lite_testkit::{catch_panic, panic_message};
-use std::sync::atomic::{AtomicI32, Ordering};
-
-struct Flaky {
-    calls: AtomicI32,
-}
-
-impl Provider for Flaky {
-    fn retrieve(&self) -> anyhow::Result<Value> {
-        if self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
-            panic!("provider exploded");
-        }
-        Ok(Value { access_key_id: AK.into(), secret_access_key: SK.into(), session_token: String::new() })
-    }
-
-    fn is_expired(&self) -> bool {
-        false
-    }
-}
-
-#[test]
-fn a_panicking_provider_leaves_the_credentials_usable() {
-    let c = credentials::new(Box::new(Flaky { calls: AtomicI32::new(0) }));
-    let r = catch_panic(|| c.get_value());
-    assert_eq!(r.unwrap_err(), "provider exploded");
-    // the cache locks were released by the unwinding: the next call retrieves again and succeeds
-    assert_eq!(c.get_value().unwrap().access_key_id, AK);
-    assert_eq!(c.get_value().unwrap().access_key_id, AK);
-    assert!(!c.is_expired());
-}
+use s3lite_testkit::panic_message;
 
 struct Bomb;
 

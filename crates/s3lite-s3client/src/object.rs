@@ -43,12 +43,6 @@ impl Object {
         Object { state: Arc::new(Mutex::new(ObjectState { closed: false, stream, leftover: Bytes::new() })) }
     }
 
-    /// Read reads up to len(b) bytes into b. Returns Ok(0) at the end of the object.
-    pub async fn read_into(&mut self, bytes: &mut [u8]) -> Result<usize> {
-        use tokio::io::AsyncReadExt;
-        Ok(AsyncReadExt::read(self, bytes).await?)
-    }
-
     /// Close - The behavior of Close after the first call returns error for subsequent Close() calls.
     pub fn close(&self) -> Result<()> {
         let mut state = self.state.lock();

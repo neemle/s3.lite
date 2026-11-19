@@ -18,11 +18,6 @@ impl Error {
     pub fn code(&self) -> String {
         self.code.clone()
     }
-
-    // Error contains error message.
-    pub fn error(&self) -> String {
-        self.message.clone()
-    }
 }
 
 impl std::fmt::Display for Error {
@@ -87,7 +82,7 @@ impl Tag {
         self.key == ""
     }
 
-    pub fn ensure_valid(&self) -> std::result::Result<(), Error> {
+    pub(crate) fn ensure_valid(&self) -> std::result::Result<(), Error> {
         check_key(&self.key)?;
         check_value(&self.value)
     }
@@ -110,7 +105,7 @@ pub struct TagSet {
 }
 
 impl TagSet {
-    pub fn remove(&mut self, key: &str) {
+    pub(crate) fn remove(&mut self, key: &str) {
         self.tags.retain(|tag| tag.key != key);
     }
 
@@ -176,16 +171,6 @@ impl Tags {
     // ToMap returns copy of tags.
     pub fn to_map(&self) -> HashMap<String, String> {
         self.tag_set.to_map()
-    }
-
-    // Map is an alias of ToMap.
-    pub fn map(&self) -> HashMap<String, String> {
-        self.tag_set.to_map()
-    }
-
-    // ContainsKey - checks if the key is present.
-    pub fn contains_key(&self, key: &str) -> bool {
-        self.tag_set.tags.iter().any(|tag| tag.key == key)
     }
 
     // Set sets a tag.
@@ -284,7 +269,7 @@ fn parse_query(text: &str) -> Result<HashMap<String, String>> {
 
 // Parse decodes HTTP query formatted string into tags which is limited by isObject.
 // A query formatted string is like "key1=value1&key2=value2".
-pub fn parse_text(text: &str, is_object: bool) -> Result<Tags> {
+pub(crate) fn parse_text(text: &str, is_object: bool) -> Result<Tags> {
     let map = parse_query(text)?;
     new_tags_internal(&map, is_object)
 }

@@ -7,7 +7,7 @@ use s3lite_time::Timestamp;
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 
-pub const SIGN_V4_ALGORITHM: &str = "AWS4-HMAC-SHA256";
+pub(crate) const SIGN_V4_ALGORITHM: &str = "AWS4-HMAC-SHA256";
 pub(crate) const ISO8601_DATE_FORMAT: &str = "%Y%m%dT%H%M%SZ";
 pub(crate) const YYYYMMDD: &str = "%Y%m%d";
 pub(crate) const UNSIGNED_PAYLOAD: &str = "UNSIGNED-PAYLOAD";
@@ -124,7 +124,7 @@ impl<'a> SigningScope<'a> {
     }
 
     /// `<date>/<location>/<service>/aws4_request`
-    pub fn scope(&self) -> String {
+    pub(crate) fn scope(&self) -> String {
         format!("{}/{}/{}/aws4_request", self.time.format(YYYYMMDD), self.location, self.service_type)
     }
 
@@ -144,7 +144,7 @@ impl<'a> SigningScope<'a> {
     }
 
     /// The hex signature of a canonical request.
-    pub fn signature(&self, secret: &str, canonical_request: &str) -> String {
+    pub(crate) fn signature(&self, secret: &str, canonical_request: &str) -> String {
         hex::encode(sum_hmac(&self.signing_key(secret), self.string_to_sign(canonical_request).as_bytes()))
     }
 }
@@ -221,7 +221,7 @@ impl StreamingChunker {
     }
 
     /// Frames one chunk (empty `data` produces the final zero-length chunk).
-    pub fn chunk(&mut self, data: &[u8]) -> Vec<u8> {
+    pub(crate) fn chunk(&mut self, data: &[u8]) -> Vec<u8> {
         let scope = SigningScope::new(&self.location, &self.time, "s3");
         let sts = format!(
             "{}\n{}\n{}\n{}\n{}\n{}",

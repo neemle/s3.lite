@@ -69,7 +69,7 @@ impl Credentials {
     // Will return the cached credentials Value if it has not expired. If the
     // credentials Value has expired the Provider's Retrieve() will be called
     // to refresh the credentials.
-    pub fn get_value(&self) -> Result<Value> {
+    pub(crate) fn get_value(&self) -> Result<Value> {
         let Some(inner) = &self.inner else { return Ok(Value::default()) };
         let mut cached = inner.cached.lock();
         let mut force = inner.force_refresh.lock();
@@ -83,17 +83,12 @@ impl Credentials {
 
     // Expire expires the credentials and forces them to be retrieved on the
     // next call to Get().
-    pub fn expire(&self) {
+    pub(crate) fn expire(&self) {
         if let Some(inner) = &self.inner {
             *inner.force_refresh.lock() = true;
         }
     }
 
-    // IsExpired returns if the credentials are no longer valid, and need to be
-    // refreshed.
-    pub fn is_expired(&self) -> bool {
-        self.inner.as_ref().is_some_and(|inner| *inner.force_refresh.lock() || inner.provider.is_expired())
-    }
 }
 
 // A Static is a set of credentials which are set programmatically, and will never expire.
