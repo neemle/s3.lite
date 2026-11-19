@@ -53,7 +53,6 @@ impl Meaning {
             // only UTC normalized timestamps are supported, others stay integers
             Some(LogicalType::Timestamp(timestamp)) if timestamp.is_adjusted_to_u_t_c => Meaning::Timestamp(Unit::of(&timestamp.unit)),
             _ => match info.converted_type() {
-                ConvertedType::DATE => Meaning::Date,
                 ConvertedType::TIMESTAMP_MILLIS => Meaning::Timestamp(Unit::Millis),
                 ConvertedType::TIMESTAMP_MICROS => Meaning::Timestamp(Unit::Micros),
                 _ => Meaning::Plain,

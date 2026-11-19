@@ -187,8 +187,8 @@ impl ConditionOperand {
                     None => Ok(()),
                 }
             }
-            // (a path in a statement that aggregates is refused by the analysis)
-            Some(ConditionRHS::In(In::Path(_))) => Ok(()),
+            // nothing else to aggregate (a path in a statement that aggregates is refused by the analysis)
+            _ => Ok(()),
         }
     }
 }

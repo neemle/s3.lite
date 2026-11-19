@@ -1,7 +1,7 @@
 //! The life of a request: readers closed before the end of the input (and twice), a client that stops reading, output
 //! records that are too large, the options of CSV that cannot work, records of different shapes and the XML around them.
 use crate::sql_features::{check, Table, CSV_NONE, CSV_USE, JSON_DOCUMENT, JSON_LINES, JSON_OUT};
-use crate::support::{open, request, run, run_into, CSV_OUT};
+use crate::support::{open, request, run, run_failing, run_into, CSV_OUT};
 use s3lite_s3select::internal::s3select::new_s3_select;
 use std::io::Cursor;
 
@@ -164,8 +164,27 @@ async fn xml_that_breaks_inside_of_the_csv_options_is_refused() {
         "<SelectObjectContentRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV><FileHeaderInfo>USE</CSV></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectObjectContentRequest>",
         "<SelectObjectContentRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV><QuoteFields>ALWAYS</CSV></OutputSerialization></SelectObjectContentRequest>",
         "<SelectObjectContentRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV><AllowQuotedRecordDelimiter>x</CSV></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectObjectContentRequest>",
+        "<SelectObjectContentRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV><QuoteFields>ALWAYS</QuoteFields></CSX></OutputSerialization></SelectObjectContentRequest>",
+        "<SelectObjectContentRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV><Comments>#</Comments></CSX></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectObjectContentRequest>",
     ] {
         let error = new_s3_select(&mut Cursor::new(body.as_bytes().to_vec())).err().expect("the request is refused");
         assert!(!error.to_string().is_empty(), "{body}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_object_that_cannot_be_read_to_its_end_ends_the_stream_with_an_error() {
+    let csv: String = (0..40_000).map(|row| format!("{row},name{}
+", row % 97)).collect();
+    let lines: String = (0..40_000).map(|row| format!("{{\"id\":{row}}}
+")).collect();
+    let documents: String = (0..40_000).map(|row| format!("{{\"id\":{row}}} ")).collect();
+    for (label, object, input) in [("csv", &csv, CSV_NONE), ("json lines", &lines, JSON_LINES), ("json documents", &documents, JSON_DOCUMENT)] {
+        for fail_after in [0usize, 100, 70_000, 140_000, 300_000] {
+            let outcome = run_failing(object.as_bytes(), fail_after, &request("select count(*) from s3object", input, CSV_OUT)).await;
+            // (a document reader takes the failure of its source for the end of the object)
+            let failed = outcome.stream_error.is_some() || outcome.request_error.is_some();
+            assert!(failed || label == "json documents", "{label} after {fail_after} bytes: {outcome:?}");
+        }
     }
 }

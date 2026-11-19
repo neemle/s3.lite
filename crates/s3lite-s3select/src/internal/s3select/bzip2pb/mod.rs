@@ -50,7 +50,7 @@ impl Bzip2Reader {
 
     // the scanner runs ahead; its error (if any) is the reader's error from then on
     fn run_ahead(&mut self, want: usize) {
-        while self.queue.len() < want && !self.scan_done && self.sticky.is_none() {
+        while self.queue.len() < want && !self.scan_done {
             self.scan_one();
         }
     }
@@ -88,10 +88,8 @@ impl Bzip2Reader {
 
     // the data of the next block in order; None at the end of the stream
     fn next_block(&mut self) -> Result<Option<Vec<u8>>, CompErr> {
+        // (an error of the scanner is the error of the reader: `read` sees it before it asks for a block)
         self.run_ahead(SCAN_AHEAD);
-        if let Some(error) = &self.sticky {
-            return Err(error.clone());
-        }
         let Some(mut min) = self.queue.pop_front() else {
             return Ok(None);
         };

@@ -32,3 +32,5 @@ mod value_contrib;
 pub(crate) use value_contrib::*;
 #[cfg(test)]
 mod parser_tests;
+#[cfg(test)]
+mod value_tests;

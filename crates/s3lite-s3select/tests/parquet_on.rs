@@ -93,3 +93,30 @@ fn damaged_parquet_never_panics() {
         assert!(panic_result.is_ok(), "{label}: panicked: {:?}", panic_result.err());
     }
 }
+
+#[tokio::test]
+async fn a_scan_range_with_only_an_end_is_rejected_too() {
+    switch_on();
+    let replace = req("select * from s3object").replace("</SelectObjectContentRequest>", "<ScanRange><End>10</End></ScanRange></SelectObjectContentRequest>");
+    let output = run(&parquet_object(), &replace).await;
+    assert!(output.request_error.is_some(), "{output:?}");
+}
+
+#[tokio::test]
+async fn a_page_that_cannot_be_decoded_is_an_error_of_the_request() {
+    switch_on();
+    let good = parquet_object();
+    let mut messages = std::collections::BTreeSet::new();
+    for at in 0..good.len() {
+        for value in [0x00u8, 0xff, 0x80, 0x01, 0x7f] {
+            let mut object = good.clone();
+            object[at] = value;
+            let outcome = run(&object, &req("select * from s3object")).await;
+            if let Some((_, message)) = outcome.request_error {
+                messages.insert(message);
+            }
+        }
+    }
+    // the decoder panics on some of the files (it indexes into pages it has not checked): the request is refused like any other damaged file
+    assert_eq!(messages.len(), 1, "{messages:?}");
+}

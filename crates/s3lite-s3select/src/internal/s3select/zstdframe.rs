@@ -123,10 +123,10 @@ fn zstd_err(error: &std::io::Error) -> CompErr {
 
 impl<R: Read> ZstdReader<R> {
     /// zstd.NewReader(r, WithDecoderMaxWindow(64 MiB)): nothing is read yet
-    pub fn new(reader: R) -> std::io::Result<ZstdReader<R>> {
-        let mut dec = zstd::stream::raw::Decoder::new()?;
-        dec.set_parameter(zstd::zstd_safe::DParameter::WindowLogMax(26))?;
-        Ok(ZstdReader {
+    pub fn new(reader: R) -> ZstdReader<R> {
+        let mut dec = zstd::stream::raw::Decoder::new().expect("libzstd allocates a decoder");
+        dec.set_parameter(zstd::zstd_safe::DParameter::WindowLogMax(26)).expect("a window log libzstd accepts");
+        ZstdReader {
             inner: reader,
             dec,
             frame: None,
@@ -134,7 +134,7 @@ impl<R: Read> ZstdReader<R> {
             pos: 0,
             pending: None,
             sticky: None,
-        })
+        }
     }
 
     // readerWrapper.readSmall / readBig: io.ReadFull, an end of the input is io.ErrUnexpectedEOF

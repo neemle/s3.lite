@@ -623,7 +623,8 @@ impl Inflate {
             self.err = Some(no_eof(error));
             return;
         }
-        if self.dict.avail_write() == 0 || self.copy_len > 0 {
+        // (what is left to copy is more than what fits: the window is full)
+        if self.dict.avail_write() == 0 {
             let flushed = self.dict.read_flush();
             self.set_to_read(flushed);
             self.step = Step::CopyData;
@@ -702,7 +703,8 @@ impl Inflate {
             count = self.dict.write_copy(self.copy_dist, self.copy_len);
         }
         self.copy_len -= count;
-        if self.dict.avail_write() == 0 || self.copy_len > 0 {
+        // (what is left to copy is more than what fits: the window is full)
+        if self.dict.avail_write() == 0 {
             let flushed = self.dict.read_flush();
             self.set_to_read(flushed);
             self.step_dict = true;

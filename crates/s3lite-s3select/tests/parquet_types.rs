@@ -159,3 +159,13 @@ async fn a_parquet_object_cannot_be_read_through_a_scan_range() {
     let outcome = run(&object, &body).await;
     assert_eq!(outcome.request_error.unwrap().1, "parquet format does not support offsets");
 }
+
+#[tokio::test]
+async fn a_decimal_and_a_timestamp_that_is_not_in_utc_are_read_as_what_they_are_stored_as() {
+    let schema = "message m { REQUIRED INT32 amount (DECIMAL(9,2)); REQUIRED INT64 local (TIMESTAMP(MILLIS,false)); }";
+    let object = write_file(schema, |group| {
+        column::<Int32Type>(group, &[1234], None, None);
+        column::<Int64Type>(group, &[86_400_000], None, None);
+    });
+    assert_eq!(rows_of(&object).await, "{\"amount\":\"\\u0000\\u0000\\u0004\u{fffd}\",\"local\":\"1970-01-02T\"}\n");
+}

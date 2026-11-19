@@ -83,7 +83,7 @@ fn gzip_streams_of_every_shape() {
 // ---- zstd
 
 fn zstd_decode(bytes: Vec<u8>) -> std::io::Result<Vec<u8>> {
-    read_all(ZstdReader::new(Cursor::new(bytes))?)
+    read_all(ZstdReader::new(Cursor::new(bytes)))
 }
 
 fn zstd_with_checksum(data: &[u8], level: i32) -> Vec<u8> {

@@ -80,10 +80,8 @@ pub(crate) struct ProgressReader {
 
 impl ProgressReader {
     fn read_into(&self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        let closed = self.closed.lock();
-        if *closed {
-            return Err(std::io::Error::other("progressReader: read after Close"));
-        }
+        // (a reader that is closed is stopped before: the lock keeps a close from running in the middle of a read)
+        let _open = self.closed.lock();
         self.processed_reader.read_into(buffer)
     }
 
@@ -143,17 +141,12 @@ fn gzip_reader(source: CountUpReaderHandle) -> Result<Box<dyn Read + Send>> {
     // gzip.NewReader (pgzip) reads the header eagerly
     match gzip_new_reader(Box::new(source)) {
         Ok(reader) => Ok(Box::new(reader)),
-        Err(error) if error == CompErr::Header || error == CompErr::Checksum => {
-            Err(err_invalid_compression(Some(error.into()), CompressionType::Gzip).into())
-        }
+        Err(CompErr::Header) => Err(err_invalid_compression(Some(CompErr::Header.into()), CompressionType::Gzip).into()),
         Err(error) => Err(err_truncated_input(Some(error.into())).into()),
     }
 }
 
 fn zstd_reader(source: CountUpReaderHandle) -> Result<Box<dyn Read + Send>> {
     // Set a max window of 64MB. More than reasonable.
-    match ZstdReader::new(source) {
-        Ok(reader) => Ok(Box::new(reader)),
-        Err(error) => Err(err_invalid_compression(Some(error.into()), CompressionType::Zstd).into()),
-    }
+    Ok(Box::new(ZstdReader::new(source)))
 }

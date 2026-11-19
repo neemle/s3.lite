@@ -262,26 +262,19 @@ impl BlockParser {
         // buffer is moved into the csv reader and not returned to bufferPool.
         let mut cr = (self.new_reader)(Box::new(std::io::Cursor::new(input)));
         let mut all: Vec<Vec<String>> = Vec::with_capacity(destination.capacity());
-        let err = read_all_records(&mut cr, &mut destination, &mut all).err();
+        let err = read_all_records(&mut cr, &mut all).err();
         (all, err)
     }
 }
 
 // Read all records until EOF or another error; rows of `dst` are recycled for the result.
-fn read_all_records(cr: &mut csv::Reader, destination: &mut [Vec<String>], all: &mut Vec<Vec<String>>) -> Result<()> {
+fn read_all_records(cr: &mut csv::Reader, all: &mut Vec<Vec<String>>) -> Result<()> {
     loop {
-        let record = match cr.read_into() {
-            Ok(record) => record,
+        match cr.read_into() {
+            Ok(record) => all.push(record),
             Err(err) if is_eof(&err) => return Ok(()),
             Err(err) => return Err(Error::new(err_csv_parsing_error(err))),
-        };
-        let mut rec_dst: Vec<String> = destination.get_mut(all.len()).map(std::mem::take).unwrap_or_default();
-        if rec_dst.capacity() < record.len() {
-            rec_dst = vec![String::new(); record.len()];
         }
-        rec_dst.clear();
-        rec_dst.extend(record.iter().cloned());
-        all.push(rec_dst);
     }
 }
 

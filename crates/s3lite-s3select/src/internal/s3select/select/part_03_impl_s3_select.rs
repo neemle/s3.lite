@@ -303,9 +303,6 @@ pub(super) fn errors_is_compressor_err(err: &Error, comp: CompressionType) -> bo
             return ce.is_listed_sentinel();
         }
         let Some(ioe) = s3lite_errkit::find::<_, std::io::Error>(&cause) else { continue };
-        if let Some(ce) = CompErr::from_io(ioe) {
-            return ce.is_listed_sentinel();
-        }
         if matches!(comp, CompressionType::Gzip | CompressionType::Zstd | CompressionType::Bzip2) {
             continue;
         }

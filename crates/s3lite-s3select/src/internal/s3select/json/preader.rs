@@ -227,9 +227,7 @@ pub(crate) fn next_split(rbuf: &PMutex<BufioReader>, skip: usize, destination: V
     let mut destination = destination;
     let mut buffer = rbuf.lock();
     destination.resize(skip, 0);
-    if skip > 0
-        && let Some(err) = read_skipped(&mut buffer, &mut destination)
-    {
+    if let Some(err) = read_skipped(&mut buffer, &mut destination) {
         return (destination, Some(err));
     }
 

@@ -37,6 +37,7 @@ fn noise(len: usize, alphabet: u64, seed: u64) -> Vec<u8> {
 #[test]
 fn streams_of_many_windows_and_blocks_decode() {
     let random = noise(200_000, 256, 1);
+    let random_large = noise(3 << 20, 256, 9);
     let letters: Vec<u8> = noise(300_000, 20, 2).iter().map(|byte| b'a' + byte).collect();
     // a match of 258 bytes that starts 30000 bytes back, again and again: some of them cross the end of the window
     let period = noise(30_000, 256, 3);
@@ -45,6 +46,7 @@ fn streams_of_many_windows_and_blocks_decode() {
     let cases: Vec<(&str, Compression, &Vec<u8>)> = vec![
         ("random, stored", Compression::none(), &random),
         ("random, default", Compression::default(), &random),
+        ("random of 3 MiB, stored", Compression::none(), &random_large),
         ("letters, default", Compression::default(), &letters),
         ("letters, fast", Compression::fast(), &letters),
         ("repeated, best", Compression::best(), &repeated),

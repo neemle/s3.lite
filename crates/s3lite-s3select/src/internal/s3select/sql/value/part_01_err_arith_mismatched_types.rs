@@ -111,9 +111,6 @@ fn marshal_array_json(items: &[Value]) -> Result<Vec<u8>> {
 impl Value {
     // MarshalJSON provides json marshaling of values.
     pub fn marshal_json(&self) -> Result<Vec<u8>> {
-        if let Some(byte) = self.to_bytes() {
-            return Ok(byte);
-        }
         // json.Marshal(v.value)
         match &self.value {
             ValueData::Nil => Ok(b"null".to_vec()),

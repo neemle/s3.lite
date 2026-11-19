@@ -34,6 +34,7 @@ async fn aggregations_inside_of_other_expressions() {
 async fn aggregations_of_json_values() {
     let table: Table = &[
         ("select count(s.nil), count(s.nope), count(s.id), min(s.f), max(s.f), sum(s.f), avg(s.f) from s3object s", "1,2,2,1.5,2,3.5,1.75\n"),
+        ("select sum(s.nil), min(s.nil), max(s.nope), avg(s.nil) from s3object s", "|stream InternalError: MAX() requires a numeric argument"),
         ("select sum(s.name) from s3object s", "|stream InternalError: SUM() requires a numeric argument"),
         ("select max(s.id), min(s.id), max(s.f), min(s.f) from s3object s", "2,1,2,1.5\n"),
     ];
@@ -46,6 +47,7 @@ async fn in_lists_and_paths() {
         ("select s.name from s3object s where (1, 2) in ((1.0, 2.0), (3, 4))", "alice\nbob\ncarol\n"),
         ("select s.name from s3object s where (1, 2) in ((5, 6), (3, 4))", ""),
         ("select s.name from s3object s where (1, 2) in ((1, 2), (3, 4, 5))", "alice\nbob\ncarol\n"),
+        ("select s.name from s3object s where (1, 2) in ((1.0, 3), (5, 6))", ""),
         ("select s.name from s3object s where s.id in s.id", "alice\nbob\ncarol\n"),
         ("select s.name from s3object s where 2.0 in (1.0000001, 2)", "alice\nbob\ncarol\n"),
         ("select s.name from s3object s where 'a' in ('a')", "alice\nbob\ncarol\n"),
@@ -100,6 +102,8 @@ async fn comparisons_of_every_pair_of_types() {
         ("select (1, 2) = (1, 2, 3), (1, 2) = (1, 3), (1, 2) = (1, 2) from s3object s limit 1", "false,false,true\n"),
         ("select (1, 2) != (1, 3), (1, 2) != (1, 2) from s3object s limit 1", "true,false\n"),
         ("select (1, 2, 3) != (1, 2) from s3object s limit 1", "false\n"),
+        ("select (1, 2) != (1, 2, 3) from s3object s limit 1", "|stream InternalError: runtime error: index out of range [2] with length 2"),
+        ("select (cast('inf' as float), cast('-inf' as float), 1) from s3object s limit 1", "\"[,,1]\"\n"),
         ("select (1, 2) < (1, 3) from s3object s limit 1", "|stream InternalError: invalid comparison operator for boolean arguments"),
         ("select s.id is 1, s.id is not 1, s.id is null, s.id is not null, s.id is missing, s.id is not missing from s3object s limit 1", "true,false,false,true,false,true\n"),
         ("select missing is missing, missing is null, null is missing, missing is not missing, missing = missing from s3object s limit 1", "true,true,false,false,true\n"),

@@ -53,7 +53,7 @@ fn answer(codec: &str, data: Vec<u8>) -> String {
             Ok(mut z) => drain(&mut z),
         },
         "lz4" => drain(&mut Lz4Reader::new(source)),
-        "zst" => drain(&mut ZstdReader::new(source).expect("zstd")),
+        "zst" => drain(&mut ZstdReader::new(source)),
         _ => drain(&mut Bzip2Reader::new(Box::new(source))),
     };
     format!("{}\t{:08x}\t{}\t{}", total, sum, n.load(Ordering::SeqCst), errs)

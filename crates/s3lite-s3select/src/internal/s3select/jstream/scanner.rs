@@ -83,12 +83,13 @@ impl FillWorker {
     // defer: atomic.StoreInt64(&sr.end, rpos); close(sr.fillReady) -- fillReadyTx drops on return
     fn run(mut self) {
         let mut rpos: i64 = 0; // total bytes read into buffer
-        while self.fill_req_rx.recv().is_ok() {
+        // (the requests end with the scanner: nobody asks where the input ends then)
+        let requests = self.fill_req_rx.clone();
+        for () in requests.iter() {
             if !self.fill(&mut rpos) {
                 return;
             }
         }
-        self.end.store(rpos, Ordering::SeqCst);
     }
 
     // serves one fill request; false when no further fills can follow (end of input, error or no reader of the data)

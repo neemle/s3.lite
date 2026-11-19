@@ -36,7 +36,7 @@ fn small(data: &[u8]) -> Vec<u8> {
 
 fn decode(bytes: Vec<u8>) -> std::io::Result<Vec<u8>> {
     let mut out = Vec::new();
-    ZstdReader::new(Cursor::new(bytes))?.read_to_end(&mut out).map(|_| out)
+    ZstdReader::new(Cursor::new(bytes)).read_to_end(&mut out).map(|_| out)
 }
 
 fn error_of(bytes: Vec<u8>) -> String {
@@ -139,7 +139,7 @@ fn checksums_follow_the_last_block() {
     let with = |sum: &[u8]| frame(0x24, None, &[], &[data.len() as u8], &[raw(true, data)], Some(sum));
     assert_eq!(decode(with(&checksum_of(data))).unwrap(), data);
     // a wrong checksum comes after the data
-    let mut reader = ZstdReader::new(Cursor::new(with(&[1, 2, 3, 4]))).unwrap();
+    let mut reader = ZstdReader::new(Cursor::new(with(&[1, 2, 3, 4])));
     let mut buffer = [0u8; 64];
     assert_eq!(reader.read(&mut buffer).unwrap(), data.len());
     assert_eq!(reader.read(&mut buffer).unwrap_err().to_string(), "CRC check failed");
@@ -170,7 +170,7 @@ fn a_damaged_block_ends_the_stream_after_the_reader_has_read_on() {
     }
     // a block of a frame that goes on: the data of the blocks before it is delivered
     let first = frame(0x00, Some(0x40), &[], &[], &[raw(false, b"fine "), (false, 2, 40, &garbage)], None);
-    let mut reader = ZstdReader::new(Cursor::new(first)).unwrap();
+    let mut reader = ZstdReader::new(Cursor::new(first));
     let mut buffer = [0u8; 64];
     assert_eq!(reader.read(&mut buffer).unwrap(), 5);
     assert!(reader.read(&mut buffer).is_err());
@@ -205,7 +205,7 @@ fn an_error_of_the_source_at_any_byte_is_the_error_of_the_read() {
     let mut failed = 0;
     for limit in 0..stream.len() {
         let mut out = Vec::new();
-        let result = ZstdReader::new(Flaky { bytes: Cursor::new(stream.clone()), limit, calls: 0 }).unwrap().read_to_end(&mut out);
+        let result = ZstdReader::new(Flaky { bytes: Cursor::new(stream.clone()), limit, calls: 0 }).read_to_end(&mut out);
         if result.is_err_and(|error| error.to_string() == "the source failed") {
             failed += 1;
         }

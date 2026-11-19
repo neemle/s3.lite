@@ -166,3 +166,49 @@ pub async fn run_into(object: &[u8], request: &str, sink: Box<dyn std::io::Write
     let _ = sel.close();
     result.is_ok()
 }
+
+struct FailAfter {
+    inner: Cursor<Vec<u8>>,
+    limit: usize,
+}
+
+impl Read for FailAfter {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let position = self.inner.position() as usize;
+        if position >= self.limit {
+            return Err(std::io::Error::other("the object could not be read"));
+        }
+        let take = buffer.len().min(self.limit - position);
+        self.inner.read(&mut buffer[..take])
+    }
+}
+
+impl IoCloser for FailAfter {
+    fn close(&mut self) -> anyhow::Result<()> {
+        Ok(())
+    }
+}
+
+/// Runs a request over an object that cannot be read after its first `fail_after` bytes.
+pub async fn run_failing(object: &[u8], fail_after: usize, request: &str) -> Outcome {
+    let parsed = new_s3_select(&mut Cursor::new(request.as_bytes().to_vec())).expect("the request is accepted");
+    let data = object.to_vec();
+    let size = data.len() as i64;
+    let reader = new_object_read_seek_closer(
+        Box::new(move |off: i64| {
+            let rc: Box<dyn IoReadCloser + Send> = Box::new(FailAfter { inner: Cursor::new(data[off as usize..].to_vec()), limit: fail_after });
+            Ok(rc)
+        }),
+        size,
+    );
+    let mut sel = match parsed.open(Box::new(reader)) {
+        Ok(sel) => sel,
+        Err(error) => return rejected(&error),
+    };
+    let out = Arc::new(Mutex::new(Vec::new()));
+    let w: Arc<Mutex<Box<dyn std::io::Write + Send>>> = Arc::new(Mutex::new(Box::new(Collect { out: out.clone() })));
+    let _ = sel.evaluate(w).await;
+    let _ = sel.close();
+    let bytes = out.lock().clone();
+    summarize(&bytes)
+}
