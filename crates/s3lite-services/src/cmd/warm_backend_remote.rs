@@ -121,3 +121,6 @@ pub(crate) fn new_warm_backend_srv(replication: &ReplState, conf: admin_types::T
         },
     })
 }
+
+#[cfg(test)]
+mod tests;

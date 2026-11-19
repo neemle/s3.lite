@@ -40,11 +40,18 @@ fn ldap_user_with_provider(auth: &AuthCtx<'_>, user: &str, validate: bool) -> Re
         return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
     }
     let ldap_config = auth.iam.iam_sys.ldap_config.read();
-    let found = ldap_config.get_validated_dn_for_username(user).ok().flatten();
-    if found.is_none() && (validate || !ldap_config.parses_as_dn(user)) {
-        return Err(anyhow::Error::new(IamError::NoSuchUser));
+    let found = ldap_config.get_validated_dn_for_username(user).ok().flatten().map(|result| result.norm_dn);
+    accepted_ldap_user(found, user, validate, ldap_config.parses_as_dn(user))
+}
+
+/// The internal name of an LDAP user: the normalized DN the directory knows it by; a user the directory does not know is
+/// taken as it is when it is not validated and parses as a DN.
+fn accepted_ldap_user(found: Option<String>, user: &str, validate: bool, parses_as_dn: bool) -> Result<String> {
+    match found {
+        Some(norm_dn) => Ok(norm_dn),
+        None if !validate && parses_as_dn => Ok(user.to_string()),
+        None => Err(anyhow::Error::new(IamError::NoSuchUser)),
     }
-    Ok(found.unwrap().norm_dn)
 }
 
 // guessUserProvider - guesses the user provider based on the access key and claims.
@@ -80,43 +87,46 @@ pub fn populate_provider_info_from_claims(auth: &AuthCtx<'_>, claims: &HashMap<S
 }
 
 pub(crate) fn get_open_id_cfg_name_from_claims_with(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> (String, bool) {
-    let role_arn = claims.get(ROLE_ARN_CLAIM);
-
     let server_config = auth.cfg.server_config.read().clone().unwrap_or_default();
-    let configs = match auth.iam.iam_sys.open_id_config.read().get_config_list(&server_config) {
-        Ok(configs) => configs,
-        Err(_err) => return (String::new(), false),
-    };
-    for config in configs.iter() {
-        if role_arn.and_then(|claim| claim.as_str()) == Some(config.role_arn.as_str()) {
-            return (config.name.clone(), true);
-        }
+    let configs = auth.iam.iam_sys.open_id_config.read().get_config_list(&server_config).unwrap_or_default();
+    match config_name_of_role(&configs, claims.get(ROLE_ARN_CLAIM)) {
+        Some(name) => (name, true),
+        None => (String::new(), false),
     }
-    (String::new(), false)
+}
+
+/// The name of the OpenID configuration whose role ARN the claim holds.
+fn config_name_of_role(configs: &[admin_types::IDPListItem], role_arn: Option<&serde_json::Value>) -> Option<String> {
+    let role_arn = role_arn.and_then(|claim| claim.as_str())?;
+    configs.iter().find(|config| config.role_arn == role_arn).map(|config| config.name.clone())
 }
 
 pub(crate) fn get_open_id_info_from_claims_with(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> admin_types::OpenIDSpecificAccessKeyInfo {
-    let mut info = admin_types::OpenIDSpecificAccessKeyInfo::default();
-
     let (cfg_name, ok) = get_open_id_cfg_name_from_claims_with(auth, claims);
     if !ok {
-        return info;
+        return admin_types::OpenIDSpecificAccessKeyInfo::default();
     }
 
-    info.config_name = cfg_name.clone();
-    let display_name_claim = auth.iam.iam_sys.open_id_config.read().get_user_readable_claim(&cfg_name);
+    let (display_name_claim, id_claim) = {
+        let config = auth.iam.iam_sys.open_id_config.read();
+        (config.get_user_readable_claim(&cfg_name), config.get_user_id_claim(&cfg_name))
+    };
+    open_id_info(&cfg_name, (&display_name_claim, &id_claim), claims)
+}
+
+/// What the claims say about the user of an OpenID configuration: the readable name and the ID, each by the claim the
+/// configuration names (a claim that is not named is not reported).
+fn open_id_info(config_name: &str, (display_name_claim, id_claim): (&str, &str), claims: &HashMap<String, serde_json::Value>) -> admin_types::OpenIDSpecificAccessKeyInfo {
+    let text_of = |claim: &str| claims.get(claim).and_then(|value| value.as_str()).unwrap_or("").to_string();
+    let mut info = admin_types::OpenIDSpecificAccessKeyInfo { config_name: config_name.to_string(), ..Default::default() };
     if !display_name_claim.is_empty() {
-        let name = claims.get(&display_name_claim).and_then(|claim| claim.as_str()).unwrap_or("").to_string();
-        info.display_name = name;
-        info.display_name_claim = display_name_claim;
+        info.display_name = text_of(display_name_claim);
+        info.display_name_claim = display_name_claim.to_string();
     }
-    let id_claim = auth.iam.iam_sys.open_id_config.read().get_user_id_claim(&cfg_name);
     if !id_claim.is_empty() {
-        let id = claims.get(&id_claim).and_then(|claim| claim.as_str()).unwrap_or("").to_string();
-        info.user_id = id;
-        info.user_id_claim = id_claim;
+        info.user_id = text_of(id_claim);
+        info.user_id_claim = id_claim.to_string();
     }
-
     info
 }
 
@@ -129,3 +139,6 @@ pub(crate) fn get_ldap_info_from_claims(claims: &HashMap<String, serde_json::Val
 
     info
 }
+
+#[cfg(test)]
+mod tests;

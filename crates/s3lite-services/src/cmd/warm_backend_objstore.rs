@@ -174,3 +174,6 @@ impl CloudTier {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

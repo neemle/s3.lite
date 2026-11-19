@@ -1,6 +1,7 @@
 //! The data scanner on the drives of a node: what a scan of the buckets reports (sizes, versions, tiers), what it traces,
 //! and how it treats damaged metadata and the tier journal of the transitioned objects.
 use crate::memory_s3::MemoryS3;
+use crate::node::drive_paths;
 use crate::tier_bed::TierBed;
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::{MakeBucketOptions, ObjectOptions};
@@ -71,11 +72,6 @@ async fn the_versions_and_delete_markers_of_a_versioned_bucket_are_counted() {
     let bucket = &usage.buckets_usage["versioned"];
     // A key counts once as an object whatever its latest version is, the delete marker counts as a version.
     assert_eq!((bucket.objects_count, bucket.versions_count, bucket.delete_markers_count), (2, 4, 1));
-}
-
-fn drive_paths(server: &TestServer) -> Vec<std::path::PathBuf> {
-    let pools = server.app.rt.endpoints.read();
-    pools.iter().flat_map(|pool| pool.endpoints.iter().map(|endpoint| std::path::PathBuf::from(&endpoint.url.path))).collect()
 }
 
 fn xl_meta_files(server: &TestServer, bucket: &str, object: &str) -> Vec<std::path::PathBuf> {

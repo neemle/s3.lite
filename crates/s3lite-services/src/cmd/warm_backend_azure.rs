@@ -107,3 +107,6 @@ pub(crate) fn new_warm_backend_azure(conf: admin_types::TierAzure, _: &str) -> R
         },
     })
 }
+
+#[cfg(test)]
+mod tests;

@@ -26,3 +26,6 @@ pub use crate::internal::hash::ReaderPtr as _;
 pub(crate) fn default_vec<T: Default>(n: usize) -> Vec<T> {
     std::iter::repeat_with(T::default).take(n).collect()
 }
+
+#[cfg(test)]
+mod tests;

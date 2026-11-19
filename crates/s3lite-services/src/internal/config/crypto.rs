@@ -17,7 +17,7 @@ const MAX_METADATA_SIZE: u32 = 1 << 20;
 ///
 /// The same context must be provided when decrypting the
 /// ciphertext.
-pub(crate) async fn encrypt_bytes(k: &kms::KMS, plaintext: &[u8], context: &kms::Context) -> Result<Vec<u8>> {
+pub async fn encrypt_bytes(k: &kms::KMS, plaintext: &[u8], context: &kms::Context) -> Result<Vec<u8>> {
     let mut ciphertext = encrypt(k, Box::new(std::io::Cursor::new(plaintext.to_vec())), context).await?;
     let mut out = Vec::new();
     ciphertext.read_to_end(&mut out)?;
@@ -27,7 +27,7 @@ pub(crate) async fn encrypt_bytes(k: &kms::KMS, plaintext: &[u8], context: &kms:
 /// DecryptBytes decrypts the ciphertext using a key managed by the KMS.
 /// The same context that have been used during encryption must be
 /// provided.
-pub(crate) async fn decrypt_bytes(k: &kms::KMS, ciphertext: &[u8], associated_data: &kms::Context) -> Result<Vec<u8>> {
+pub async fn decrypt_bytes(k: &kms::KMS, ciphertext: &[u8], associated_data: &kms::Context) -> Result<Vec<u8>> {
     // context.Context dropped
     let mut plaintext = decrypt(k, Box::new(std::io::Cursor::new(ciphertext.to_vec())), associated_data).await?;
     let mut out = Vec::new();

@@ -149,3 +149,6 @@ pub(crate) fn new_warm_backend_s3(replication: &ReplState, conf: admin_types::Ti
         storage_class: conf.storage_class.clone(),
     })
 }
+
+#[cfg(test)]
+mod tests;

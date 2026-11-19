@@ -67,3 +67,6 @@ pub(crate) async fn new_warm_backend_gcs(conf: admin_types::TierGCS, tier: &str)
         },
     })
 }
+
+#[cfg(test)]
+mod tests;
