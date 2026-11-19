@@ -3,10 +3,10 @@
  "crate": "s3lite-s3select",
  "gate": null,
  "lines": {
-  "covered": 9111,
-  "total": 9171,
-  "percent": 99.3458,
-  "uncovered": 60
+  "covered": 9106,
+  "total": 9164,
+  "percent": 99.3671,
+  "uncovered": 58
  },
  "functions": {
   "covered": 1229,
@@ -15,16 +15,16 @@
   "uncovered": 7
  },
  "regions": {
-  "covered": 11808,
-  "total": 12041,
-  "percent": 98.0649,
-  "uncovered": 233
+  "covered": 11801,
+  "total": 12033,
+  "percent": 98.072,
+  "uncovered": 232
  },
  "branches": {
-  "covered": 2139,
-  "total": 2202,
-  "percent": 97.139,
-  "uncovered": 63
+  "covered": 2137,
+  "total": 2194,
+  "percent": 97.402,
+  "uncovered": 57
  },
  "files": {
   "crates/s3lite-s3select/src/internal/s3select/bzip2pb/bitstream.rs": {
@@ -82,9 +82,9 @@
    "branches": [52, 52]
   },
   "crates/s3lite-s3select/src/internal/s3select/csv/record.rs": {
-   "lines": [79, 79],
+   "lines": [78, 78],
    "functions": [14, 14],
-   "regions": [82, 86],
+   "regions": [81, 85],
    "branches": [12, 12]
   },
   "crates/s3lite-s3select/src/internal/s3select/csv/recordtransform.rs": {
@@ -136,9 +136,9 @@
    "branches": [6, 6]
   },
   "crates/s3lite-s3select/src/internal/s3select/json/record.rs": {
-   "lines": [113, 113],
+   "lines": [112, 112],
    "functions": [19, 19],
-   "regions": [129, 134],
+   "regions": [128, 133],
    "branches": [16, 16]
   },
   "crates/s3lite-s3select/src/internal/s3select/jstream/decoder/part_01_value_type.rs": {
@@ -184,9 +184,9 @@
    "branches": [132, 134]
   },
   "crates/s3lite-s3select/src/internal/s3select/message/part_01_bytes_buffer.rs": {
-   "lines": [83, 83],
-   "functions": [17, 17],
-   "regions": [141, 141],
+   "lines": [86, 86],
+   "functions": [18, 18],
+   "regions": [144, 144],
    "branches": [0, 0]
   },
   "crates/s3lite-s3select/src/internal/s3select/message/part_02_impl_message_writer.rs": {
@@ -232,15 +232,15 @@
    "branches": [6, 6]
   },
   "crates/s3lite-s3select/src/internal/s3select/select/part_02_scan_range_nilable.rs": {
-   "lines": [161, 161],
-   "functions": [19, 19],
-   "regions": [212, 215],
+   "lines": [161, 164],
+   "functions": [19, 20],
+   "regions": [212, 218],
    "branches": [27, 28]
   },
   "crates/s3lite-s3select/src/internal/s3select/select/part_03_impl_s3_select.rs": {
-   "lines": [238, 248],
-   "functions": [34, 35],
-   "regions": [284, 302],
+   "lines": [237, 246],
+   "functions": [34, 34],
+   "regions": [283, 299],
    "branches": [58, 64]
   },
   "crates/s3lite-s3select/src/internal/s3select/select/part_04_impl_read_object_read_seek_closer.rs": {
@@ -414,20 +414,20 @@
   "crates/s3lite-s3select/src/vendor/csvparser/part_01_err_bare_quote.rs": {
    "lines": [22, 22],
    "functions": [6, 6],
-   "regions": [28, 28],
+   "regions": [27, 27],
    "branches": [0, 0]
   },
   "crates/s3lite-s3select/src/vendor/csvparser/part_02_impl_writer.rs": {
-   "lines": [56, 60],
-   "functions": [8, 8],
-   "regions": [63, 67],
-   "branches": [23, 28]
+   "lines": [51, 51],
+   "functions": [7, 7],
+   "regions": [57, 59],
+   "branches": [20, 20]
   },
   "crates/s3lite-s3select/src/vendor/csvparser/part_03_go_reader.rs": {
    "lines": [171, 172],
    "functions": [24, 24],
    "regions": [233, 234],
-   "branches": [67, 70]
+   "branches": [68, 70]
   },
   "crates/s3lite-s3select/src/vendor/participle/engine/build.rs": {
    "lines": [141, 141],
