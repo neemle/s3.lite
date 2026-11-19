@@ -73,3 +73,5 @@ mod xl_meta_version_tests;
 mod xl_meta_v2_tests;
 #[cfg(test)]
 mod xl_meta_edit_tests;
+#[cfg(test)]
+mod xl_meta_buf_tests;

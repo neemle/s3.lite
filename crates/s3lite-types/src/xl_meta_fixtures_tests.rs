@@ -142,3 +142,19 @@ pub(crate) fn with_meta_version(buffer: &[u8], meta_version: u8) -> Vec<u8> {
 pub(crate) fn stored_version(meta: &XlMetaV2, index: usize) -> XlMetaV2Version {
     meta.get_idx(index as isize).unwrap()
 }
+
+/// Two object versions of which the older one is tiered, and the free version that tracks its remote content between
+/// them: the newest object, the free version, the tiered object.
+pub(crate) fn with_free_version() -> XlMetaV2 {
+    let mut meta = meta_of([transitioned(FIRST_VERSION, FIRST_DIR, 1_000), object(SECOND_VERSION, SECOND_DIR, 2_000)]);
+    let mut change = FileInfo { version_id: FIRST_VERSION.into(), ..Default::default() };
+    change.set_tier_free_version_id(FREE_VERSION_ID);
+    meta.add_free_version(change).unwrap();
+    meta
+}
+
+/// The indexed metadata and the inline data of an encoded xl.meta.
+pub(crate) fn indexed(meta: &XlMetaV2) -> (XlMetaBuf, XlMetaInlineData) {
+    let (buffer, data) = is_indexed_meta_v2(&encoded(meta)).unwrap();
+    (buffer.unwrap(), data)
+}
