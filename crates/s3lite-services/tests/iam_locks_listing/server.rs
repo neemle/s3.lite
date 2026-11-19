@@ -169,7 +169,7 @@ pub fn apply_config_lines(app: &'static AppState, config_lines: &[String]) {
 /// The stages of the boot after the object layer exists: configuration, IAM, bucket metadata, tiers, site replication.
 async fn initialize(app: &'static AppState, ctx: &Ctx, objects: Arc<dyn ObjectLayer>, setup: Setup) {
     let config_sys = app.cfg.config_sys.read().clone().unwrap();
-    config_sys.initialize(Some(&*objects)).await.expect("config");
+    config_sys.initialize(&*objects).await.expect("config");
     apply_config_lines(app, &setup.config_lines);
     let iam_sys = app.iam.iam_sys.read().clone().unwrap();
     iam_sys.initialize(ctx, objects.clone(), setup.etcd, setup.refresh_interval.unwrap_or(Duration::from_secs(3600))).await;
