@@ -184,13 +184,12 @@ impl ErasureObjects {
         let reported: HashSet<&String> = published.iter().map(|slot| &replaced[*slot]).collect();
         // One directory that all agree on, a former one (no short circuit in the test of the name).
         let agreed = reported.iter().next().filter(|_| reported.len() == 1).filter(|old| !old.is_empty() & (old.as_str() != commit.state.data_dir));
-        for old in agreed {
-            let mut cleanup: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; plan.targets.len()];
-            for slot in &published {
-                cleanup[*slot] = plan.targets[*slot].clone();
-            }
-            let _ = self.commit_rename_data_dir(ObjectRef::new(commit.obj.bucket, commit.obj.object), old, &cleanup, 1).await;
+        let mut cleanup: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; plan.targets.len()];
+        for slot in &published {
+            cleanup[*slot] = plan.targets[*slot].clone();
         }
+        let removal = agreed.map(|old| self.commit_rename_data_dir(ObjectRef::new(commit.obj.bucket, commit.obj.object), old, &cleanup, 1));
+        let _ = futures::future::OptionFuture::from(removal).await;
     }
 
     /// Reads the version again and plans the publication; an error here means nothing was published.
