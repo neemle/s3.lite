@@ -248,6 +248,9 @@ pub mod metrics_v2;
 pub use metrics_v2::*;
 pub(crate) mod metrics_v2_gen;
 pub use metrics_v2_gen::*;
+#[cfg(test)]
+#[path = "metrics_v2_gen/tests.rs"]
+mod metrics_v2_gen_tests;
 pub(crate) mod metrics_v3_api;
 pub(crate) use metrics_v3_api::*;
 pub(crate) mod metrics_v3_audit;

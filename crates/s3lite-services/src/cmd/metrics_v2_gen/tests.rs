@@ -1,6 +1,7 @@
 //! The wire form of the v2 metrics that the nodes hand each other: every type survives the trip, a cut message is refused
 //! and a field of a newer writer is skipped.
 use super::*;
+use crate::prelude::*;
 use std::borrow::Cow;
 
 fn description() -> MetricDescription {
