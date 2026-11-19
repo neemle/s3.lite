@@ -18,21 +18,3 @@ pub const RESERVED_METADATA_PREFIX_LOWER: &str = s3lite_kernel::domain::kernel::
 
 /// `x-amz-tagging-directive` value that keeps the tags of the source object ("ACCESS": proxy / replicate with access).
 pub const ACCESS_DIRECTIVE: &str = "ACCESS";
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reserved_prefixes_are_case_variants_of_each_other() {
-        assert_eq!(RESERVED_METADATA_PREFIX.to_lowercase(), RESERVED_METADATA_PREFIX_LOWER);
-        assert!(RESERVED_METADATA_PREFIX.ends_with('-') && RESERVED_METADATA_PREFIX_LOWER.starts_with("x-s3lite-internal-"));
-        assert!(has_internal_prefix(RESERVED_METADATA_PREFIX) && has_internal_prefix(RESERVED_METADATA_PREFIX_LOWER));
-    }
-
-    #[test]
-    fn reserved_bucket_path_is_slash_plus_bucket() {
-        assert_eq!(SYS_RESERVED_BUCKET_PATH, format!("/{}", SYS_RESERVED_BUCKET));
-        assert_eq!(ACCESS_DIRECTIVE, "ACCESS");
-    }
-}

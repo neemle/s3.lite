@@ -6,24 +6,6 @@ use crate::internal::ioutil as xioutil;
 use super::*;
 
 impl FileInfo {
-    pub fn shard_size(&self) -> i64 {
-        ceil_frac(self.erasure.block_size, self.erasure.data_blocks as i64)
-    }
-
-    // ShardFileSize - returns final erasure size from original size.
-    pub fn shard_file_size(&self, total_length: i64) -> i64 {
-        if total_length == 0 {
-            return 0;
-        }
-        if total_length == -1 {
-            return -1;
-        }
-        let num_shards = total_length / self.erasure.block_size;
-        let last_block_size = total_length % self.erasure.block_size;
-        let last_shard_size = ceil_frac(last_block_size, self.erasure.data_blocks as i64);
-        num_shards * self.shard_size() + last_shard_size
-    }
-
     // ShallowCopy - copies minimal information for READ MRF checks.
     pub fn shallow_copy(&self) -> FileInfo {
         let mut n = FileInfo::default();

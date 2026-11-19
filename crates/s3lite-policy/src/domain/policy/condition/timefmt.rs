@@ -140,33 +140,32 @@ impl<'a> LayoutParser<'a> {
     }
 
     fn year(&mut self) -> std::result::Result<i64, String> {
-        let bytes = self.value.as_bytes();
-        if bytes.len() < 4 || !bytes[0].is_ascii_digit() || !bytes[..4].iter().all(u8::is_ascii_digit) {
+        let digits = self.value.get(..4).filter(|text| text.bytes().all(|byte| byte.is_ascii_digit()));
+        let (Some(digits), Some(rest)) = (digits, self.value.get(4..)) else {
             return Err(self.bad(self.value, "2006"));
-        }
-        let y = self.value[..4].parse::<i64>().unwrap_or(0);
-        self.value = &self.value[4..];
-        Ok(y)
+        };
+        self.value = rest;
+        Ok(digits.bytes().fold(0, |year, digit| year * 10 + i64::from(digit - b'0')))
     }
 
     /// fraction - the fractional second the layout does not mention: ".ddd" or ",ddd" after the seconds.
-    fn fraction(&mut self) -> std::result::Result<u32, String> {
+    fn fraction(&mut self) -> u32 {
         let bytes = self.value.as_bytes();
-        if !(bytes.len() >= 2 && (bytes[0] == b'.' || bytes[0] == b',') && bytes[1].is_ascii_digit()) {
-            return Ok(0);
+        let [b'.' | b',', first_digit, ..] = bytes else {
+            return 0;
+        };
+        if !first_digit.is_ascii_digit() {
+            return 0;
         }
-        let mut n = 2;
-        while n < bytes.len() && bytes[n].is_ascii_digit() {
-            n += 1;
+        let digits = bytes[1..].iter().take_while(|byte| byte.is_ascii_digit()).count();
+        // at most nine digits count; a shorter fraction is scaled up to nanoseconds
+        let counted = digits.min(9);
+        let mut nanos = bytes[1..=counted].iter().fold(0u64, |value, digit| value * 10 + u64::from(digit - b'0'));
+        for _ in counted..9 {
+            nanos *= 10;
         }
-        let nbytes = n.min(10);
-        let digits = &self.value[1..nbytes];
-        let mut ns: u64 = digits.parse().unwrap_or(0);
-        for _ in 0..(10 - nbytes) {
-            ns *= 10;
-        }
-        self.value = &self.value[n..];
-        Ok(ns as u32)
+        self.value = &self.value[1 + digits..];
+        nanos as u32
     }
 
     /// zone - the Z07:00 element; the offset in seconds.
@@ -176,30 +175,28 @@ impl<'a> LayoutParser<'a> {
             return Ok(0);
         }
         let hold = self.value;
-        let bytes = hold.as_bytes();
         // a multi-byte character inside the offset is no digit: report it instead of slicing through it
-        let (Some(hour), Some(min), Some(rest)) = (hold.get(1..3), hold.get(4..6), hold.get(6..)) else {
+        let ([sign, _, _, b':', ..], Some(hour), Some(min), Some(rest)) =
+            (hold.as_bytes(), hold.get(1..3), hold.get(4..6), hold.get(6..))
+        else {
             return Err(self.bad(hold, "Z07:00"));
         };
-        if bytes[3] != b':' {
-            return Err(self.bad(hold, "Z07:00"));
-        }
-        let sign = bytes[0];
         self.value = rest;
-        let hr = getnum(hour, true);
-        let mm = hr.and_then(|_| getnum(min, true));
-        let (hr, mm) = (hr.map(|part| part.0).unwrap_or(0), mm.map(|part| part.0).unwrap_or(0));
-        if hr > 24 {
+        let hours = getnum(hour, true).map(|part| part.0);
+        let minutes = hours.and_then(|_| getnum(min, true)).map(|part| part.0);
+        if hours.unwrap_or(0) > 24 {
             return Err(out_of_range(self.avalue, "time zone offset hour"));
         }
-        if mm > 60 {
+        if minutes.unwrap_or(0) > 60 {
             return Err(out_of_range(self.avalue, "time zone offset minute"));
         }
-        let ok = getnum(hour, true).is_some() && getnum(min, true).is_some();
-        let off = ((hr * 60 + mm) * 60) as i32;
-        match (ok, sign) {
-            (true, b'+') => Ok(off),
-            (true, b'-') => Ok(-off),
+        let (Some(hours), Some(minutes)) = (hours, minutes) else {
+            return Err(self.bad(hold, "Z07:00"));
+        };
+        let offset = ((hours * 60 + minutes) * 60) as i32;
+        match sign {
+            b'+' => Ok(offset),
+            b'-' => Ok(-offset),
             _ => Err(self.bad(hold, "Z07:00")),
         }
     }
@@ -209,7 +206,7 @@ impl<'a> LayoutParser<'a> {
     /// ranged - a two digit element that has to be within `lo..=hi` (reported as "<what> out of range").
     fn ranged(&mut self, element: &str, what: &str, fixed: bool, hi: i64) -> std::result::Result<i64, String> {
         let n = self.num(fixed, element)?;
-        if n < 0 || n > hi {
+        if n > hi {
             return Err(out_of_range(self.avalue, what));
         }
         Ok(n)
@@ -236,7 +233,7 @@ impl<'a> LayoutParser<'a> {
         let min = self.ranged("04", "minute", true, 59)?;
         self.literal(":")?;
         let sec = self.ranged("05", "second", true, 59)?;
-        let nanos = self.fraction()?;
+        let nanos = self.fraction();
         Ok((hour * 3600 + min * 60 + sec, nanos))
     }
 }

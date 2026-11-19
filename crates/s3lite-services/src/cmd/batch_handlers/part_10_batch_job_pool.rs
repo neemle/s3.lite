@@ -12,7 +12,7 @@ pub struct BatchJobPool {
     pub mu: parking_lot::Mutex<()>,
     pub job_ch: tokio::sync::mpsc::Sender<Arc<BatchJobRequest>>,
     pub job_ch_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Arc<BatchJobRequest>>>>,
-    pub(crate) jmu: parking_lot::Mutex<BatchJobPoolState>, // protects jobOwners and discoveryDone
+    pub jmu: parking_lot::Mutex<BatchJobPoolState>, // protects jobOwners and discoveryDone
     pub worker_kill_ch: tokio::sync::mpsc::Sender<()>,
     pub worker_kill_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<()>>>,
     pub worker_size: std::sync::atomic::AtomicI64,
@@ -87,7 +87,7 @@ fn spawn_batch_worker(pool: &Arc<BatchJobPool>) {
 type ManifestResults = tokio::sync::mpsc::Receiver<ItemOrErr<ObjectInfo>>;
 
 impl BatchJobPool {
-    pub(crate) async fn cleanup_reports(&self, random_wait: &(dyn Fn() -> Duration + Send + Sync)) {
+    pub async fn cleanup_reports(&self, random_wait: &(dyn Fn() -> Duration + Send + Sync)) {
         let mut wait = random_wait();
 
         loop {
@@ -170,7 +170,7 @@ impl BatchJobPool {
 
     // resumeOnce returns whether discovery was incomplete. Already removed or
     // canceled manifests are settled; uncertain reads remain eligible for retry.
-    pub(crate) async fn resume_once(&self, admitted: &mut HashSet<String>) -> bool {
+    pub async fn resume_once(&self, admitted: &mut HashSet<String>) -> bool {
         let (results_tx, mut results) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(100);
         let ctx = self.ctx.child();
         let manifests = BucketPrefix::new(self.obj_layer.sys_dirs().meta(), BATCH_JOB_PREFIX);
@@ -245,7 +245,7 @@ impl BatchJobPool {
     }
 
     // AddWorker adds a replication worker to the pool
-    pub(crate) async fn add_worker(&self) {
+    pub async fn add_worker(&self) {
         loop {
             tokio::select! {
                 _ = self.ctx.cancelled() => {
@@ -289,7 +289,7 @@ impl BatchJobPool {
 
 impl BatchJobPool {
     // ResizeWorkers sets replication workers pool to new size
-    pub(crate) fn resize_workers(self: &Arc<Self>, size: i64) {
+    pub fn resize_workers(self: &Arc<Self>, size: i64) {
         let _guard = self.mu.lock();
 
         while self.worker_size.load(std::sync::atomic::Ordering::SeqCst) < size {
@@ -370,8 +370,8 @@ pub struct BatchJobMetrics {
 //msgp:ignore batchJobMetric
 //go:generate stringer -type=batchJobMetric -trimprefix=batchJobMetric $GOFILE
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) struct BatchJobMetric(pub u8);
+pub struct BatchJobMetric(pub u8);
 
-pub(crate) const BATCH_JOB_METRIC_REPLICATION: BatchJobMetric = BatchJobMetric(0);
-pub(crate) const BATCH_JOB_METRIC_KEY_ROTATION: BatchJobMetric = BatchJobMetric(1);
-pub(crate) const BATCH_JOB_METRIC_EXPIRE: BatchJobMetric = BatchJobMetric(2);
+pub const BATCH_JOB_METRIC_REPLICATION: BatchJobMetric = BatchJobMetric(0);
+pub const BATCH_JOB_METRIC_KEY_ROTATION: BatchJobMetric = BatchJobMetric(1);
+pub const BATCH_JOB_METRIC_EXPIRE: BatchJobMetric = BatchJobMetric(2);

@@ -99,7 +99,7 @@ pub(crate) fn new_bucket_resync_status(_bucket: &str) -> BucketReplicationResync
     }
 }
 
-pub(crate) static CONTENT_RANGE_REGEXP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"bytes ([0-9]+)-([0-9]+)/([0-9]+|\\*)").unwrap());
+pub(crate) static CONTENT_RANGE_REGEXP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"bytes ([0-9]+)-([0-9]+)/([0-9]+|\*)").unwrap());
 
 /// parse size from content-range header
 pub(crate) fn parse_size_from_content_range(headers: &::http::HeaderMap) -> Result<i64> {
@@ -110,9 +110,6 @@ pub(crate) fn parse_size_from_content_range(headers: &::http::HeaderMap) -> Resu
     let Some(parts) = CONTENT_RANGE_REGEXP.captures(&cr) else {
         return Err(anyhow!("invalid Content-Range header {cr}"));
     };
-    if parts.len() != 4 {
-        return Err(anyhow!("invalid Content-Range header {cr}"));
-    }
     if &parts[3] == "*" {
         return Ok(-1);
     }

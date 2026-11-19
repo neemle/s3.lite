@@ -36,8 +36,19 @@ fn the_user_of_the_text_form_may_be_empty() {
     assert_eq!(fetch_http_constituent_parts(&url), (String::new(), "secret".to_string(), "http://example.com/p".to_string()));
 }
 
+/// The test authority of the config crate (a public fixture), in DER as base64.
+const TEST_AUTHORITY: &str = "MIIBmDCCAT+gAwIBAgIUSLHKEBt2CQK1tQ9EL90n6s8DN3AwCgYIKoZIzj0EAwIwGTEXMBUGA1UEAwwOczNsaXRlIHRlc3QgY2EwIBcNMjYxMTE0MjIzOTA5WhgPMjEyNjEwMjEyMjM5MDlaMBkxFzAVBgNVBAMMDnMzbGl0ZSB0ZXN0IGNhMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0pnc3xdokEk8vwmRF8TN5E41V8xQugp3lwk8DIYTU6xxZqDe+IYSB/fDpI3XDTODb3/ssYyAgNlMulI3fgtgy6NjMGEwHQYDVR0OBBYEFDu/m6kuqxxoZLXr295qLYziPg9ZMB8GA1UdIwQYMBaAFDu/m6kuqxxoZLXr295qLYziPg9ZMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgIEMAoGCCqGSM49BAMCA0cAMEQCICtbLnIQ/eVdD1TfA6PRk5Z8slKjsqd5vngRUubVtegmAiAAn4AvLDdYHEgTGqrCCHwbXf1W8LndYZsMeYVwQN8ipw==";
+
 #[tokio::test]
-async fn a_certificate_that_is_not_der_is_skipped_and_the_fetch_still_runs() {
+async fn a_valid_certificate_is_trusted_for_the_fetch() {
+    use base64::Engine;
+    let der = base64::engine::general_purpose::STANDARD.decode(TEST_AUTHORITY).unwrap();
+    let error = fetch_remote("https://127.0.0.1:1/".to_string(), "token".to_string(), Some(vec![der])).await.unwrap_err();
+    assert!(!error.to_string().is_empty());
+}
+
+#[tokio::test]
+async fn a_certificate_that_is_not_der_fails_the_fetch() {
     let error = fetch_remote("http://127.0.0.1:1/".to_string(), "token".to_string(), Some(vec![vec![1, 2, 3]])).await.unwrap_err();
     assert!(!error.to_string().is_empty());
 }

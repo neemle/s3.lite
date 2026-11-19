@@ -54,13 +54,13 @@ fn plain_typed_errors_keep_their_api_code() {
 #[test]
 fn hard_limit_reader_overread_is_typed_all_the_way_to_excess_data() {
     use std::io::Read;
-    let mut r = s3lite_kernel::internal::ioutil::hard_limit_reader(Box::new(std::io::Cursor::new(vec![7u8; 10])), 5);
+    let mut test_hard_limit_reader = s3lite_kernel::internal::ioutil::hard_limit_reader(Box::new(std::io::Cursor::new(vec![7u8; 10])), 5);
     let mut buffer = [0u8; 64];
     let err = loop {
-        match r.read(&mut buffer) {
+        match test_hard_limit_reader.read(&mut buffer) {
             Ok(0) => panic!("the overread must fail"),
             Ok(_) => continue,
-            Err(e) => break anyhow::Error::from(e),
+            Err(error) => break anyhow::Error::from(error),
         }
     };
     assert_eq!(to_api_error_code(&Ctx::background(), &err), ERR_EXCESS_DATA);

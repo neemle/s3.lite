@@ -2,7 +2,7 @@
 use s3lite_ctx::Ctx;
 use super::super::*;
 use crate::prelude::*;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use rand::RngExt;
 use tokio_util::sync::CancellationToken;
@@ -47,187 +47,10 @@ impl RespBodyMonitor {
         if let Some(err) = err
             && xnet::is_network_or_host_down(err, self.expect_timeouts) {
                 self.error_status_once.call_once(|| {
-                    GLOBAL_STATS.errs.fetch_add(1, Ordering::SeqCst);
+                    count_error();
                 });
             }
     }
-}
-
-// bufBody - an in-memory response body (io.NopCloser(bytes.NewReader(..))) used to put a dumped body back.
-struct BufBody(std::io::Cursor<Vec<u8>>);
-
-impl Read for BufBody {
-    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        self.0.read(buffer)
-    }
-}
-
-impl IoCloser for BufBody {
-    fn close(&mut self) -> Result<()> {
-        Ok(())
-    }
-}
-
-// dumpHeaders - header lines sorted by key like Header.Write, with canonical MIME keys.
-fn dump_headers(out: &mut Vec<u8>, headers: &http::HeaderMap) {
-    let mut lines: Vec<(String, String)> = headers
-        .iter()
-        .map(|(k, value)| {
-            // e.g. x-amz-date -> X-Amz-Date
-            let key: String = k
-                .as_str()
-                .split('-')
-                .map(|word| {
-                    let mut chars = word.chars();
-                    match chars.next() {
-                        Some(f) => f.to_ascii_uppercase().to_string() + &chars.as_str().to_ascii_lowercase(),
-                        None => String::new(),
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("-");
-            (key, String::from_utf8_lossy(value.as_bytes()).into_owned())
-        })
-        .collect();
-    lines.sort();
-    for (k, value) in lines {
-        out.extend_from_slice(format!("{}: {}\r\n", k, value).as_bytes());
-    }
-}
-
-/// The request target of the request line: the path (`/` when empty) and the query.
-fn request_target(request: &HttpRequest) -> String {
-    let mut target = request.url.path().to_string();
-    if target.is_empty() {
-        target = "/".to_string();
-    }
-    if let Some(query) = request.url.query() {
-        target.push('?');
-        target.push_str(query);
-    }
-    target
-}
-
-/// httputil.DumpRequestOut - the request as it goes on the wire (HTTP/1.1 request line, Host, headers, body).
-/// The body is read through `GetBody` so the request itself stays usable; without `GetBody` it is not dumped.
-pub(super) fn dump_request_out(request: &HttpRequest, body: bool) -> Result<Vec<u8>> {
-    let mut out = Vec::new();
-    let method = if request.method.is_empty() { "GET" } else { request.method.as_str() };
-    out.extend_from_slice(format!("{} {} HTTP/1.1\r\n", method, request_target(request)).as_bytes());
-    let host = if request.host.is_empty() { host_with_port(&request.url) } else { request.host.clone() };
-    out.extend_from_slice(format!("Host: {}\r\n", host).as_bytes());
-    if !request.header.contains_key("user-agent") {
-        out.extend_from_slice(b"User-Agent: Go-http-client/1.1\r\n");
-    }
-    if request.content_length > 0 && !request.header.contains_key("content-length") {
-        out.extend_from_slice(format!("Content-Length: {}\r\n", request.content_length).as_bytes());
-    }
-    dump_headers(&mut out, &request.header);
-    out.extend_from_slice(b"\r\n");
-    if body
-        && let Some(gb) = &request.get_body {
-            let mut reader = gb()?;
-            let mut bytes = Vec::new();
-            reader.read_to_end(&mut bytes)?;
-            let _ = reader.close();
-            out.extend_from_slice(&bytes);
-        }
-    Ok(out)
-}
-
-/// httputil.DumpResponse - status line, headers and (optionally) the body.  A dumped body is buffered and put back
-/// into `resp.Body`, so the caller can still read it.
-pub(super) fn dump_response(response: &mut HttpResponse, body: bool) -> Result<Vec<u8>> {
-    let mut out = Vec::new();
-    let status = if response.status.is_empty() {
-        format!("{} {}", response.status_code, http::StatusCode::from_u16(response.status_code).ok().and_then(|status| status.canonical_reason()).unwrap_or(""))
-    } else {
-        response.status.clone()
-    };
-    out.extend_from_slice(format!("HTTP/1.1 {}\r\n", status.trim_end()).as_bytes());
-    dump_headers(&mut out, &response.header);
-    out.extend_from_slice(b"\r\n");
-    if body {
-        let mut bytes = Vec::new();
-        let rerr = response.body.read_to_end(&mut bytes);
-        let _ = response.body.close();
-        out.extend_from_slice(&bytes);
-        response.body = Box::new(BufBody(std::io::Cursor::new(bytes)));
-        rerr?;
-    }
-    Ok(out)
-}
-
-#[cfg(test)]
-mod dump_tests {
-    use super::*;
-
-    #[test]
-    fn dump_request_and_response() {
-        let mut headers = http::HeaderMap::new();
-        headers.insert("x-amz-date", "20240101T000000Z".parse().unwrap());
-        headers.insert("authorization", "**REDACTED**".parse().unwrap());
-        let request = HttpRequest {
-            method: "PUT".to_string(),
-            url: url::Url::parse("http://node1:9000/bucket/obj?x=1").unwrap(),
-            proto: "HTTP/1.1".to_string(),
-            proto_major: 1,
-            proto_minor: 1,
-            header: headers,
-            body: None,
-            get_body: Some(Arc::new(|| -> Result<Box<dyn IoReadCloser + Send>> { Ok(Box::new(BufBody(std::io::Cursor::new(b"payload".to_vec())))) })),
-            content_length: 7,
-            host: String::new(),
-            ctx: CancellationToken::new(),
-            deadline: None,
-            trace: None,
-        };
-        let dump = String::from_utf8(dump_request_out(&request, true).unwrap()).unwrap();
-        assert_eq!(
-            dump,
-            "PUT /bucket/obj?x=1 HTTP/1.1\r\nHost: node1:9000\r\nUser-Agent: Go-http-client/1.1\r\nContent-Length: 7\r\nAuthorization: **REDACTED**\r\nX-Amz-Date: 20240101T000000Z\r\n\r\npayload"
-        );
-        assert!(!String::from_utf8(dump_request_out(&request, false).unwrap()).unwrap().ends_with("payload"));
-
-        let mut response = HttpResponse { status: "403 Forbidden".to_string(), status_code: 403, header: http::HeaderMap::new(), body: Box::new(BufBody(std::io::Cursor::new(b"denied".to_vec()))) };
-        let dump = String::from_utf8(dump_response(&mut response, true).unwrap()).unwrap();
-        assert_eq!(dump, "HTTP/1.1 403 Forbidden\r\n\r\ndenied");
-        // the body is still readable after the dump
-        let mut again = String::new();
-        response.body.read_to_string(&mut again).unwrap();
-        assert_eq!(again, "denied");
-    }
-}
-
-impl Client {
-    /// dumpHTTP - dump HTTP request and response.
-    pub fn dump_http(&self, request: &mut HttpRequest, response: &mut HttpResponse) {
-        let Some(trace_output) = &self.trace_output else { return };
-        let mut writer = trace_output.lock();
-        // A failed write or dump ends the trace silently, like the Go original.
-        let _ = write_dump(&mut **writer, request, response);
-    }
-}
-
-/// The trace of one request and its response: the request head with the signature redacted, the response head and, for
-/// errors, the response body. `None` when something could not be dumped or written.
-fn write_dump(out: &mut dyn Write, request: &mut HttpRequest, response: &mut HttpResponse) -> Option<()> {
-    writeln!(out, "---------START-HTTP---------").ok()?;
-
-    // Filter out Signature field from Authorization header.
-    if request.header.get("Authorization").and_then(|value| value.to_str().ok()).is_some_and(|value| !value.is_empty()) {
-        request.header.insert("Authorization", "**REDACTED**".parse().unwrap());
-    }
-    let request_trace = dump_request_out(request, false).ok()?;
-    write!(out, "{}", String::from_utf8_lossy(&request_trace)).ok()?;
-
-    // For errors we make sure to dump response body as well.
-    let is_error = response.status_code != STATUS_OK && response.status_code != STATUS_PARTIAL_CONTENT && response.status_code != STATUS_NO_CONTENT;
-    let response_trace = dump_response(response, is_error).ok()?;
-    let text = String::from_utf8_lossy(&response_trace).to_string();
-    write!(out, "{}", text.strip_suffix("\r\n").unwrap_or(&text)).ok()?;
-
-    writeln!(out, "---------END-HTTP---------").ok()
 }
 
 /// ErrClientClosed returned when *Client is closed.
@@ -264,9 +87,6 @@ impl Client {
 
         // TODO(port): _, expectTimeouts := ctx.Deadline() - CancellationToken has no deadline
         let expect_timeouts = request.deadline.is_some();
-
-        let (request, update) = setup_req_stats_update(request);
-        let _update_guard = scopeguard_defer(update);
 
         let host = self.url.host_str().unwrap_or("").to_string();
         let mut response = match self.http_client.execute(request).await {
@@ -307,7 +127,7 @@ impl Client {
         // Shallow copy. We don't modify the *UserInfo, if set.
         // All other fields are copied.
         let mut url = self.url.clone();
-        url.set_path(&path_join(&[url.path(), call.rpc_method]));
+        url.set_path(&join_path(url.path(), call.rpc_method));
         let query = url_values_encode(call.values);
         url.set_query(if query.is_empty() { None } else { Some(&query) });
 
@@ -324,7 +144,7 @@ impl Client {
             return;
         }
         if !self.no_metrics {
-            GLOBAL_STATS.errs.fetch_add(1, Ordering::SeqCst);
+            count_error();
         }
         if self.mark_offline(error) {
             rest_log_once_if(&Ctx::from(ctx), LOG_SUBSYS, &anyhow!("Marking {} offline temporarily; caused by {}", host, error), host);
@@ -375,54 +195,26 @@ impl Client {
     }
 }
 
-/// defer helper: runs the closure on drop.
-pub(super) struct DeferGuard(pub(super) Option<Box<dyn FnOnce() + Send>>);
-
-impl Drop for DeferGuard {
-    fn drop(&mut self) {
-        if let Some(f) = self.0.take() {
-            f();
-        }
-    }
-}
-
-pub(super) fn scopeguard_defer(f: Box<dyn FnOnce() + Send>) -> DeferGuard {
-    DeferGuard(Some(f))
-}
-
 /// NewClient - returns new REST client.
 /// (Go returns *Client; callers wrap the result in Arc once HealthCheckFn etc. are configured.)
 pub fn new_client(target: &url::Url, round_tripper: Arc<dyn RoundTripper>, auth: Option<Arc<dyn Fn() -> String + Send + Sync>>) -> Client {
-    let target_text = target.to_string();
-    let (parsed_url, connected, parse_error) = match url::Url::parse(&target_text) {
-        Ok(parsed) => (parsed, ONLINE, None),
-        // Mark offline, with no reconnection attempts.
-        Err(error) => (target.clone(), OFFLINE, Some(anyhow!("parse {:?}: {}", target_text, error))),
-    };
-
     // Transport is exactly same as Go default in https://golang.org/pkg/net/http/#RoundTripper
     // except custom DialContext and TLSClientConfig.
-    let client = Client {
+    Client {
         http_client: HttpClient { transport: round_tripper },
-        url: parsed_url,
+        url: target.clone(),
         auth,
-        connected: AtomicI32::new(connected),
+        connected: AtomicI32::new(ONLINE),
         last_conn: AtomicI64::new(unix_nano(SystemTime::now())),
         max_err_response_size: 4096,
         health_check_reconnect_unit: Duration::from_millis(200),
         health_check_timeout: Duration::from_secs(1),
         health_check_fn: None,
         no_metrics: false,
-        trace_output: None,
         rw_mutex: parking_lot::RwLock::new(()),
         last_err: parking_lot::Mutex::new(None),
         last_err_time: parking_lot::Mutex::new(SystemTime::UNIX_EPOCH),
-    };
-    if let Some(error) = parse_error {
-        *client.last_err.lock() = Some(error.to_string());
-        *client.last_err_time.lock() = SystemTime::now();
     }
-    client
 }
 
 impl Client {
@@ -433,12 +225,7 @@ impl Client {
 
     /// LastConn returns when the disk was (re-)connected
     pub fn last_conn(&self) -> SystemTime {
-        let n = self.last_conn.load(Ordering::SeqCst);
-        if n >= 0 {
-            std::time::UNIX_EPOCH + Duration::from_nanos(n as u64)
-        } else {
-            std::time::UNIX_EPOCH - Duration::from_nanos((-n) as u64)
-        }
+        std::time::UNIX_EPOCH + Duration::from_nanos(self.last_conn.load(Ordering::SeqCst) as u64)
     }
 
     /// LastError returns previous error

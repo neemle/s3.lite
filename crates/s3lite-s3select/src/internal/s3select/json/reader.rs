@@ -25,13 +25,13 @@ pub(crate) const MAX_DOCUMENT_SIZE: u64 = 10 << 20;
 /// Reader - JSON record reader for S3Select.
 pub struct Reader {
     decoder: jstream::Decoder,
-    value_ch: Receiver<Box<jstream::MetaValue>>,
+    value_ch: Receiver<serde_json::Value>,
     read_closer: std::sync::Arc<SyncReadCloser>,
 }
 
 impl Reader {
     /// Read - reads single record.
-    pub fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+    pub fn read_into(&mut self) -> Result<Box<dyn sql::Record>> {
         let reader = self;
         let Ok(value) = reader.value_ch.recv() else {
             if let Some(err) = reader.decoder.err() {
@@ -40,26 +40,11 @@ impl Reader {
             return Err(io_eof());
         };
 
-        let kvs: jstream::KVS;
-        if value.value_type == jstream::OBJECT {
-            // This is a JSON object type (that preserves key
-            // order)
-            kvs = jstream::kvs_from_value(&value.value);
-        } else {
-            // To be AWS S3 compatible Select for JSON needs to
-            // output non-object JSON as single column value
-            // i.e. a map with `_1` as key and value as the
-            // non-object.
-            kvs = jstream::KVS(vec![jstream::KV { key: "_1".to_string(), value: value.value.clone() }]);
-        }
+        // An object keeps the order of its keys. To be AWS S3 compatible Select for JSON outputs non-object JSON as a
+        // single column value.
+        let kvs = jstream::document_kvs(value);
 
-        let mut dst_rec: Box<Record> = match destination {
-            Some(destination) => match destination.into_any().downcast::<Record>() {
-                Ok(dst_rec) => dst_rec,
-                Err(_) => Box::new(Record::default()),
-            },
-            None => Box::new(Record::default()),
-        };
+        let mut dst_rec = Box::<Record>::default();
         dst_rec.kvs = kvs;
         dst_rec.select_format = sql::SELECT_FMT_JSON;
         Ok(dst_rec)
@@ -79,11 +64,11 @@ impl Reader {
 }
 
 /// NewReader - creates new JSON reader using readCloser.
-pub(crate) fn new_reader(read_closer: Box<dyn IoReadCloser + Send>, _args: &ReaderArgs) -> Reader {
+pub(crate) fn new_reader(read_closer: Box<dyn IoReadCloser + Send>) -> Reader {
     let read_closer = std::sync::Arc::new(SyncReadCloser { rc: PMutex::new(Some(read_closer)) });
     // io.LimitReader(readCloser, maxDocumentSize)
     let limited = SharedSyncRC(read_closer.clone()).take(MAX_DOCUMENT_SIZE);
-    let mut decoder = jstream::new_decoder(Box::new(limited), 0).object_as_kvs().max_depth(100);
+    let mut decoder = jstream::new_decoder(Box::new(limited));
     let value_ch = decoder.stream();
     Reader {
         decoder: decoder,

@@ -34,23 +34,23 @@ fn written(settings: XlMetaSettings, version_id: &str) -> Vec<u8> {
 
 #[test]
 fn the_default_settings_are_the_pre_start_server() {
-    let s = XlMetaSettings::default();
-    assert_eq!((s.version_unix, s.max_versions), (0, i64::MAX));
+    let xl_meta_settings = XlMetaSettings::default();
+    assert_eq!((xl_meta_settings.version_unix, xl_meta_settings.max_versions), (0, i64::MAX));
     let version_id = uuid::Uuid::new_v4().to_string();
-    assert_eq!(stamp_of(&written(s, &version_id), &version_id), 0);
+    assert_eq!(stamp_of(&written(xl_meta_settings, &version_id), &version_id), 0);
 }
 
 #[test]
 fn a_version_carries_the_stamp_of_the_settings_it_was_written_with() {
     let version_id = uuid::Uuid::new_v4().to_string();
-    let s = XlMetaSettings { version_unix: 1_700_000_123, ..Default::default() };
-    assert_eq!(stamp_of(&written(s, &version_id), &version_id), 1_700_000_123);
+    let xl_meta_settings = XlMetaSettings { version_unix: 1_700_000_123, ..Default::default() };
+    assert_eq!(stamp_of(&written(xl_meta_settings, &version_id), &version_id), 1_700_000_123);
 }
 
 #[test]
 fn the_limit_of_versions_refuses_the_one_over_it() {
-    let s = XlMetaSettings { max_versions: 2, ..Default::default() };
-    let mut x = XlMetaV2::with_settings(s);
+    let xl_meta_settings = XlMetaSettings { max_versions: 2, ..Default::default() };
+    let mut x = XlMetaV2::with_settings(xl_meta_settings);
     for secs in [1_700_000_000, 1_700_000_001] {
         x.add_version(version("obj", &uuid::Uuid::new_v4().to_string(), secs)).unwrap();
     }

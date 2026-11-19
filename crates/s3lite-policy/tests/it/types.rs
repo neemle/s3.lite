@@ -3,19 +3,19 @@ use s3lite_policy::domain::policy::*;
 
 #[test]
 fn intern_returns_one_allocation_per_distinct_string() {
-    let a = intern("types-intern-a");
-    let b = intern(&String::from("types-intern-a"));
-    assert_eq!(a, "types-intern-a");
-    assert!(std::ptr::eq(a.as_ptr(), b.as_ptr()), "equal strings must share the leaked allocation");
-    let c = intern("types-intern-c");
-    assert!(!std::ptr::eq(a.as_ptr(), c.as_ptr()));
+    let test_intern = intern("types-intern-a");
+    let interned_again = intern(&String::from("types-intern-a"));
+    assert_eq!(test_intern, "types-intern-a");
+    assert!(std::ptr::eq(test_intern.as_ptr(), interned_again.as_ptr()), "equal strings must share the leaked allocation");
+    let interned_other = intern("types-intern-c");
+    assert!(!std::ptr::eq(test_intern.as_ptr(), interned_other.as_ptr()));
 }
 
 #[test]
 fn errorf_is_a_typed_policy_error() {
-    let e = errorf("something is wrong");
-    assert_eq!(e.to_string(), "something is wrong");
-    let typed = e.downcast_ref::<Error>().expect("downcast to policy::Error");
+    let test_errorf = errorf("something is wrong");
+    assert_eq!(test_errorf.to_string(), "something is wrong");
+    let typed = test_errorf.downcast_ref::<Error>().expect("downcast to policy::Error");
     assert_eq!(typed.error(), "something is wrong");
     assert_eq!(typed.unwrap(), "something is wrong");
     assert_eq!(format!("{typed}"), "something is wrong");
@@ -40,6 +40,13 @@ fn id_accessors_and_comparisons() {
     assert!(empty.is_empty() && empty.is_blank());
     assert_eq!(serde_json::to_string(&id).unwrap(), "\"my-id\"");
     assert_eq!(serde_json::from_str::<ID>("\"abc\"").unwrap(), ID("abc".to_string()));
+}
+
+#[test]
+fn an_admin_action_converts_to_an_action() {
+    let action: Action = HEAL_ADMIN_ACTION.into();
+    assert_eq!(action, Action("admin:Heal"));
+    assert_eq!(Action::from(KMS_STATUS_ACTION), Action("kms:Status"));
 }
 
 #[test]

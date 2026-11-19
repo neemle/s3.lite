@@ -1,343 +1,254 @@
-//! PORT OF go-src/cmd/erasure-server-pool-decom_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
-//! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
-#![warn(unused_must_use)] #![allow(unused_assignments)]
+//! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/erasure-server-pool-decom_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
+//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 
 impl PoolDecommissionInfo {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 16);
-        o = msgp::append_string(o, "st");
-        o = msgp::append_go_time(o, (*(&z.start_time)).clone());
-        o = msgp::append_string(o, "ss");
-        o = msgp::append_int64(o, (*(&z.start_size)) as i64);
-        o = msgp::append_string(o, "ts");
-        o = msgp::append_int64(o, (*(&z.total_size)) as i64);
-        o = msgp::append_string(o, "cs");
-        o = msgp::append_int64(o, (*(&z.current_size)) as i64);
-        o = msgp::append_string(o, "cmp");
-        o = msgp::append_bool(o, *(&z.complete));
-        o = msgp::append_string(o, "fl");
-        o = msgp::append_bool(o, *(&z.failed));
-        o = msgp::append_string(o, "cnl");
-        o = msgp::append_bool(o, *(&z.canceled));
-        o = msgp::append_string(o, "bkts");
-        o = msgp::append_array_header(o, z.queued_buckets.len() as u32);
-        for zv1 in z.queued_buckets.iter() {
-            o = msgp::append_string(o, zv1);
-        }
-        o = msgp::append_string(o, "dbkts");
-        o = msgp::append_array_header(o, z.decommissioned_buckets.len() as u32);
-        for zv2 in z.decommissioned_buckets.iter() {
-            o = msgp::append_string(o, zv2);
-        }
-        o = msgp::append_string(o, "bkt");
-        o = msgp::append_string(o, &z.bucket);
-        o = msgp::append_string(o, "pfx");
-        o = msgp::append_string(o, &z.prefix);
-        o = msgp::append_string(o, "obj");
-        o = msgp::append_string(o, &z.object);
-        o = msgp::append_string(o, "id");
-        o = msgp::append_int64(o, (*(&z.items_decommissioned)) as i64);
-        o = msgp::append_string(o, "idf");
-        o = msgp::append_int64(o, (*(&z.items_decommission_failed)) as i64);
-        o = msgp::append_string(o, "bd");
-        o = msgp::append_int64(o, (*(&z.bytes_done)) as i64);
-        o = msgp::append_string(o, "bf");
-        o = msgp::append_int64(o, (*(&z.bytes_failed)) as i64);
-        Ok(o)
+        let mut output = msgp::append_map_header(bytes, 16);
+        output = self.encode_fields_1(output)?;
+        output = self.encode_fields_2(output)?;
+        Ok(output)
+    }
+
+    fn encode_fields_1(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+        output = msgp::append_string(output, "st");
+        output = msgp::append_go_time(output, self.start_time.clone());
+        output = msgp::append_string(output, "ss");
+        output = msgp::append_int64(output, self.start_size as i64);
+        output = msgp::append_string(output, "ts");
+        output = msgp::append_int64(output, self.total_size as i64);
+        output = msgp::append_string(output, "cs");
+        output = msgp::append_int64(output, self.current_size as i64);
+        output = msgp::append_string(output, "cmp");
+        output = msgp::append_bool(output, self.complete);
+        output = msgp::append_string(output, "fl");
+        output = msgp::append_bool(output, self.failed);
+        output = msgp::append_string(output, "cnl");
+        output = msgp::append_bool(output, self.canceled);
+        output = msgp::append_string(output, "bkts");
+        output = msgp::append_array_with(output, self.queued_buckets.iter(), |output, item| msgp::append_string(output, item));
+        output = msgp::append_string(output, "dbkts");
+        output = msgp::append_array_with(output, self.decommissioned_buckets.iter(), |output, item| msgp::append_string(output, item));
+        output = msgp::append_string(output, "bkt");
+        output = msgp::append_string(output, &self.bucket);
+        output = msgp::append_string(output, "pfx");
+        output = msgp::append_string(output, &self.prefix);
+        Ok(output)
+    }
+
+    fn encode_fields_2(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+        output = msgp::append_string(output, "obj");
+        output = msgp::append_string(output, &self.object);
+        output = msgp::append_string(output, "id");
+        output = msgp::append_int64(output, self.items_decommissioned as i64);
+        output = msgp::append_string(output, "idf");
+        output = msgp::append_int64(output, self.items_decommission_failed as i64);
+        output = msgp::append_string(output, "bd");
+        output = msgp::append_int64(output, self.bytes_done as i64);
+        output = msgp::append_string(output, "bf");
+        output = msgp::append_int64(output, self.bytes_failed as i64);
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "st" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["StartTime"])?;
-                    z.start_time = v;
-                    bytes = r;
-                }
-                "ss" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["StartSize"])?;
-                    z.start_size = v as _;
-                    bytes = r;
-                }
-                "ts" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["TotalSize"])?;
-                    z.total_size = v as _;
-                    bytes = r;
-                }
-                "cs" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["CurrentSize"])?;
-                    z.current_size = v as _;
-                    bytes = r;
-                }
-                "cmp" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Complete"])?;
-                    z.complete = v;
-                    bytes = r;
-                }
-                "fl" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Failed"])?;
-                    z.failed = v;
-                    bytes = r;
-                }
-                "cnl" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Canceled"])?;
-                    z.canceled = v;
-                    bytes = r;
-                }
-                "bkts" => {
-                    {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["QueuedBuckets"])?;
-                        bytes = r;
-                        let mut zv4 = std::mem::take(&mut z.queued_buckets);
-                        zv4.clear();
-                        for zv5 in 0..n {
-                            let mut zv3 = msgp::vec_default(&zv4);
-                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["QueuedBuckets", &zv5.to_string()])?;
-                            zv3 = v.into();
-                            bytes = r;
-                            zv4.push(zv3);
-                        }
-                        z.queued_buckets = zv4;
-                    }
-                }
-                "dbkts" => {
-                    {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["DecommissionedBuckets"])?;
-                        bytes = r;
-                        let mut zv7 = std::mem::take(&mut z.decommissioned_buckets);
-                        zv7.clear();
-                        for zv8 in 0..n {
-                            let mut zv6 = msgp::vec_default(&zv7);
-                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["DecommissionedBuckets", &zv8.to_string()])?;
-                            zv6 = v.into();
-                            bytes = r;
-                            zv7.push(zv6);
-                        }
-                        z.decommissioned_buckets = zv7;
-                    }
-                }
-                "bkt" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Bucket"])?;
-                    z.bucket = v.into();
-                    bytes = r;
-                }
-                "pfx" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Prefix"])?;
-                    z.prefix = v.into();
-                    bytes = r;
-                }
-                "obj" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Object"])?;
-                    z.object = v.into();
-                    bytes = r;
-                }
-                "id" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ItemsDecommissioned"])?;
-                    z.items_decommissioned = v as _;
-                    bytes = r;
-                }
-                "idf" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ItemsDecommissionFailed"])?;
-                    z.items_decommission_failed = v as _;
-                    bytes = r;
-                }
-                "bd" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["BytesDone"])?;
-                    z.bytes_done = v as _;
-                    bytes = r;
-                }
-                "bf" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["BytesFailed"])?;
-                    z.bytes_failed = v as _;
-                    bytes = r;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, POOL_DECOMMISSION_INFO_FIELDS)
+    }
+
+    fn decode_field_start_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.start_time, msgp::read_go_time_bytes), &["StartTime"])
+    }
+
+    fn decode_field_start_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.start_size, msgp::read_int64_bytes), &["StartSize"])
+    }
+
+    fn decode_field_total_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.total_size, msgp::read_int64_bytes), &["TotalSize"])
+    }
+
+    fn decode_field_current_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.current_size, msgp::read_int64_bytes), &["CurrentSize"])
+    }
+
+    fn decode_field_complete<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.complete, msgp::read_bool_bytes), &["Complete"])
+    }
+
+    fn decode_field_failed<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.failed, msgp::read_bool_bytes), &["Failed"])
+    }
+
+    fn decode_field_canceled<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.canceled, msgp::read_bool_bytes), &["Canceled"])
+    }
+
+    fn decode_field_queued_buckets<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_array_into(bytes, &mut self.queued_buckets, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes)), &["QueuedBuckets"])
+    }
+
+    fn decode_field_decommissioned_buckets<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_array_into(bytes, &mut self.decommissioned_buckets, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes)), &["DecommissionedBuckets"])
+    }
+
+    fn decode_field_bucket<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.bucket, msgp::read_string_bytes), &["Bucket"])
+    }
+
+    fn decode_field_prefix<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.prefix, msgp::read_string_bytes), &["Prefix"])
+    }
+
+    fn decode_field_object<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.object, msgp::read_string_bytes), &["Object"])
+    }
+
+    fn decode_field_items_decommissioned<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.items_decommissioned, msgp::read_int64_bytes), &["ItemsDecommissioned"])
+    }
+
+    fn decode_field_items_decommission_failed<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.items_decommission_failed, msgp::read_int64_bytes), &["ItemsDecommissionFailed"])
+    }
+
+    fn decode_field_bytes_done<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.bytes_done, msgp::read_int64_bytes), &["BytesDone"])
+    }
+
+    fn decode_field_bytes_failed<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.bytes_failed, msgp::read_int64_bytes), &["BytesFailed"])
     }
 }
+
+const POOL_DECOMMISSION_INFO_FIELDS: &[msgp::FieldDecoder<PoolDecommissionInfo>] = &[
+    msgp::FieldDecoder { name: "st", bit: 0, decode: PoolDecommissionInfo::decode_field_start_time },
+    msgp::FieldDecoder { name: "ss", bit: 0, decode: PoolDecommissionInfo::decode_field_start_size },
+    msgp::FieldDecoder { name: "ts", bit: 0, decode: PoolDecommissionInfo::decode_field_total_size },
+    msgp::FieldDecoder { name: "cs", bit: 0, decode: PoolDecommissionInfo::decode_field_current_size },
+    msgp::FieldDecoder { name: "cmp", bit: 0, decode: PoolDecommissionInfo::decode_field_complete },
+    msgp::FieldDecoder { name: "fl", bit: 0, decode: PoolDecommissionInfo::decode_field_failed },
+    msgp::FieldDecoder { name: "cnl", bit: 0, decode: PoolDecommissionInfo::decode_field_canceled },
+    msgp::FieldDecoder { name: "bkts", bit: 0, decode: PoolDecommissionInfo::decode_field_queued_buckets },
+    msgp::FieldDecoder { name: "dbkts", bit: 0, decode: PoolDecommissionInfo::decode_field_decommissioned_buckets },
+    msgp::FieldDecoder { name: "bkt", bit: 0, decode: PoolDecommissionInfo::decode_field_bucket },
+    msgp::FieldDecoder { name: "pfx", bit: 0, decode: PoolDecommissionInfo::decode_field_prefix },
+    msgp::FieldDecoder { name: "obj", bit: 0, decode: PoolDecommissionInfo::decode_field_object },
+    msgp::FieldDecoder { name: "id", bit: 0, decode: PoolDecommissionInfo::decode_field_items_decommissioned },
+    msgp::FieldDecoder { name: "idf", bit: 0, decode: PoolDecommissionInfo::decode_field_items_decommission_failed },
+    msgp::FieldDecoder { name: "bd", bit: 0, decode: PoolDecommissionInfo::decode_field_bytes_done },
+    msgp::FieldDecoder { name: "bf", bit: 0, decode: PoolDecommissionInfo::decode_field_bytes_failed },
+];
 
 impl PoolStatus {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 4);
-        o = msgp::append_string(o, "id");
-        o = msgp::append_int(o, (*(&z.id)) as i64);
-        o = msgp::append_string(o, "cl");
-        o = msgp::append_string(o, &z.cmd_line);
-        o = msgp::append_string(o, "lu");
-        o = msgp::append_go_time(o, (*(&z.last_update)).clone());
-        o = msgp::append_string(o, "dec");
-        match z.decommission.as_ref() {
-            None => { o = msgp::append_nil(o); }
-            Some(zv1) => {
-            o = msgp::wrap(zv1.marshal_msg(o), &[])?;
-            }
-        }
-        Ok(o)
+        let mut output = msgp::append_map_header(bytes, 4);
+        output = msgp::append_string(output, "id");
+        output = msgp::append_int(output, self.id as i64);
+        output = msgp::append_string(output, "cl");
+        output = msgp::append_string(output, &self.cmd_line);
+        output = msgp::append_string(output, "lu");
+        output = msgp::append_go_time(output, self.last_update.clone());
+        output = msgp::append_string(output, "dec");
+        output = msgp::append_option_of(output, self.decommission.as_ref(), |output, value| value.marshal_msg(output))?;
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "id" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["ID"])?;
-                    z.id = v as _;
-                    bytes = r;
-                }
-                "cl" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["CmdLine"])?;
-                    z.cmd_line = v.into();
-                    bytes = r;
-                }
-                "lu" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["LastUpdate"])?;
-                    z.last_update = v;
-                    bytes = r;
-                }
-                "dec" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = msgp::read_nil_bytes(bytes)?;
-                        z.decommission = None;
-                    } else {
-                        let mut zv2 = msgp::opt_default(&z.decommission);
-                        bytes = msgp::wrap(zv2.unmarshal_msg(bytes), &["Decommission"])?;
-                        z.decommission = Some(zv2);
-                    }
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, POOL_STATUS_FIELDS)
+    }
+
+    fn decode_field_id<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.id, msgp::read_int_bytes), &["ID"])
+    }
+
+    fn decode_field_cmd_line<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.cmd_line, msgp::read_string_bytes), &["CmdLine"])
+    }
+
+    fn decode_field_last_update<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_update, msgp::read_go_time_bytes), &["LastUpdate"])
+    }
+
+    fn decode_field_decommission<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_option_into(bytes, &mut self.decommission, |bytes, slot| slot.unmarshal_msg(bytes)), &["Decommission"])
     }
 }
 
-impl DecomError {
-
-}
+const POOL_STATUS_FIELDS: &[msgp::FieldDecoder<PoolStatus>] = &[
+    msgp::FieldDecoder { name: "id", bit: 0, decode: PoolStatus::decode_field_id },
+    msgp::FieldDecoder { name: "cl", bit: 0, decode: PoolStatus::decode_field_cmd_line },
+    msgp::FieldDecoder { name: "lu", bit: 0, decode: PoolStatus::decode_field_last_update },
+    msgp::FieldDecoder { name: "dec", bit: 0, decode: PoolStatus::decode_field_decommission },
+];
 
 impl PoolMeta {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 2);
-        o = msgp::append_string(o, "v");
-        o = msgp::append_int(o, (*(&z.version)) as i64);
-        o = msgp::append_string(o, "pls");
-        o = msgp::append_array_header(o, z.pools.len() as u32);
-        for zv1 in z.pools.iter() {
-            o = msgp::wrap(zv1.marshal_msg(o), &[])?;
-        }
-        Ok(o)
+        let mut output = msgp::append_map_header(bytes, 2);
+        output = msgp::append_string(output, "v");
+        output = msgp::append_int(output, self.version as i64);
+        output = msgp::append_string(output, "pls");
+        output = msgp::append_array_of(output, self.pools.iter(), |output, item| item.marshal_msg(output))?;
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "v" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["Version"])?;
-                    z.version = v as _;
-                    bytes = r;
-                }
-                "pls" => {
-                    {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["Pools"])?;
-                        bytes = r;
-                        let mut zv3 = std::mem::take(&mut z.pools);
-                        zv3.clear();
-                        for zv4 in 0..n {
-                            let mut zv2 = msgp::vec_default(&zv3);
-                            bytes = msgp::wrap(zv2.unmarshal_msg(bytes), &["Pools", &zv4.to_string()])?;
-                            zv3.push(zv2);
-                        }
-                        z.pools = zv3;
-                    }
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, POOL_META_FIELDS)
+    }
+
+    fn decode_field_version<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.version, msgp::read_int_bytes), &["Version"])
+    }
+
+    fn decode_field_pools<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_array_into(bytes, &mut self.pools, |bytes, slot| slot.unmarshal_msg(bytes)), &["Pools"])
     }
 }
+
+const POOL_META_FIELDS: &[msgp::FieldDecoder<PoolMeta>] = &[
+    msgp::FieldDecoder { name: "v", bit: 0, decode: PoolMeta::decode_field_version },
+    msgp::FieldDecoder { name: "pls", bit: 0, decode: PoolMeta::decode_field_pools },
+];
 
 impl PoolSpaceInfo {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 3);
-        o = msgp::append_string(o, "Free");
-        o = msgp::append_int64(o, (*(&z.free)) as i64);
-        o = msgp::append_string(o, "Total");
-        o = msgp::append_int64(o, (*(&z.total)) as i64);
-        o = msgp::append_string(o, "Used");
-        o = msgp::append_int64(o, (*(&z.used)) as i64);
-        Ok(o)
+        let mut output = msgp::append_map_header(bytes, 3);
+        output = msgp::append_string(output, "Free");
+        output = msgp::append_int64(output, self.free as i64);
+        output = msgp::append_string(output, "Total");
+        output = msgp::append_int64(output, self.total as i64);
+        output = msgp::append_string(output, "Used");
+        output = msgp::append_int64(output, self.used as i64);
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "Free" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Free"])?;
-                    z.free = v as _;
-                    bytes = r;
-                }
-                "Total" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Total"])?;
-                    z.total = v as _;
-                    bytes = r;
-                }
-                "Used" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Used"])?;
-                    z.used = v as _;
-                    bytes = r;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, POOL_SPACE_INFO_FIELDS)
+    }
+
+    fn decode_field_free<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.free, msgp::read_int64_bytes), &["Free"])
+    }
+
+    fn decode_field_total<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.total, msgp::read_int64_bytes), &["Total"])
+    }
+
+    fn decode_field_used<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.used, msgp::read_int64_bytes), &["Used"])
     }
 }
 
+const POOL_SPACE_INFO_FIELDS: &[msgp::FieldDecoder<PoolSpaceInfo>] = &[
+    msgp::FieldDecoder { name: "Free", bit: 0, decode: PoolSpaceInfo::decode_field_free },
+    msgp::FieldDecoder { name: "Total", bit: 0, decode: PoolSpaceInfo::decode_field_total },
+    msgp::FieldDecoder { name: "Used", bit: 0, decode: PoolSpaceInfo::decode_field_used },
+];

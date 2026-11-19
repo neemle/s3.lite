@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use super::*;
-use std::ops::ControlFlow;
 
 // csvArrayString - the JSON form of an array, with the elements that fail to marshal left out.
 fn csv_array_string(x: &[Value]) -> String {
@@ -86,35 +85,18 @@ impl Value {
         }
     }
 
-    // ToArray returns the value if it is a slice of values.
-    pub(crate) fn to_array(&self) -> Option<Vec<Value>> {
-        match &self.value {
-            ValueData::Array(x) => Some(x.clone()),
-            _ => None,
-        }
-    }
-
     // IsNull - checks if value is missing.
     pub fn is_null(&self) -> bool {
-        match &self.value {
-            ValueData::Nil => true,
-            _ => false,
-        }
+        matches!(self.value, ValueData::Nil)
     }
 
     // IsMissing - checks if value is missing.
     pub(crate) fn is_missing(&self) -> bool {
-        match &self.value {
-            ValueData::Missing => true,
-            _ => false,
-        }
+        matches!(self.value, ValueData::Missing)
     }
 
     pub(crate) fn is_numeric(&self) -> bool {
-        match &self.value {
-            ValueData::Int64(_) | ValueData::Float64(_) => true,
-            _ => false,
-        }
+        matches!(self.value, ValueData::Int64(_) | ValueData::Float64(_))
     }
 
     // setters used internally to mutate values
@@ -137,27 +119,6 @@ impl Value {
 
     pub(crate) fn set_timestamp(&mut self, timestamp: Time) {
         self.value = ValueData::Time(timestamp);
-    }
-
-    // String - fmt.Sprintf("%#v", v.value)
-    pub fn string(&self) -> String {
-        match &self.value {
-            ValueData::Nil => "<nil>".to_string(),
-            ValueData::Bool(x) => format!("{x}"),
-            ValueData::String(x) => format!("{x:?}"),
-            ValueData::Int64(x) => format!("{x}"),
-            ValueData::Float64(x) => format_float_g(*x),
-            ValueData::Time(x) => format!("{x}"),
-            ValueData::Bytes(x) => {
-                let parts: Vec<String> = x.iter().map(|byte| format!("0x{byte:x}")).collect();
-                format!("[]byte{{{}}}", parts.join(", "))
-            }
-            ValueData::Array(x) => {
-                let parts: Vec<String> = x.iter().map(|value| format!("sql.Value{{value:{}}}", value.string())).collect();
-                format!("[]sql.Value{{{}}}", parts.join(", "))
-            }
-            ValueData::Missing => "sql.Missing{}".to_string(),
-        }
     }
 
     // CSVString - convert to string for CSV serialization
@@ -198,58 +159,78 @@ impl Value {
 // numbers. Equality operators "=", "!=" work on strings,
 // numbers and booleans.
 
-// Supported comparison operators
-pub(crate) const OP_LT: &str = "<";
-pub(crate) const OP_LTE: &str = "<=";
-pub(crate) const OP_GT: &str = ">";
-pub(crate) const OP_GTE: &str = ">=";
-pub(crate) const OP_EQ: &str = "=";
-pub(crate) const OP_INEQ: &str = "!=";
-pub(crate) const OP_IS: &str = "IS";
-pub(crate) const OP_IS_NOT: &str = "ISNOT";
+// Supported comparison operators (those that compare typed values)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CmpOp {
+    Lt,
+    Lte,
+    Gt,
+    Gte,
+    Eq,
+    Ineq,
+}
+
+// CompareOperator is the operator of a comparison as written in the statement. `<>` parses, but Go has no
+// implementation of it: evaluating it is an error. IS and IS NOT test for null and missing, and compare like = and !=
+// otherwise.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CompareOperator {
+    Cmp(CmpOp),
+    Is,
+    IsNot,
+    NotEqualAngle,
+}
+
+impl CompareOperator {
+    // the operator of one of the comparison symbols of the grammar
+    pub(crate) fn from_symbol(symbol: &str) -> CompareOperator {
+        match symbol {
+            "<" => CompareOperator::Cmp(CmpOp::Lt),
+            "<=" => CompareOperator::Cmp(CmpOp::Lte),
+            ">" => CompareOperator::Cmp(CmpOp::Gt),
+            ">=" => CompareOperator::Cmp(CmpOp::Gte),
+            "=" => CompareOperator::Cmp(CmpOp::Eq),
+            "!=" => CompareOperator::Cmp(CmpOp::Ineq),
+            _ => CompareOperator::NotEqualAngle,
+        }
+    }
+}
 
 impl Value {
-
     // When numeric types are compared, type promotions could happen. If
     // values do not have types (e.g. when reading from CSV), for
     // comparison operations, automatic type conversion happens by trying
     // to check if the value is a number (first an integer, then a float),
     // and falling back to string.
-    pub(crate) fn compare_op(&mut self, op: &str, other: &mut Value) -> Result<bool> {
-        if !is_valid_comparison_operator(op) {
-            return Err(err_arith_invalid_operator());
+    pub(crate) fn compare_op(&mut self, op: CompareOperator, other: &mut Value) -> Result<bool> {
+        match op {
+            CompareOperator::Cmp(op) => self.compare_cmp(op, other),
+            CompareOperator::Is => self.compare_is(false, other),
+            CompareOperator::IsNot => self.compare_is(true, other),
+            CompareOperator::NotEqualAngle => Err(err_arith_invalid_operator()),
         }
-        let op = match self.resolve_is_operator(op, other) {
-            ControlFlow::Break(decided) => return Ok(decided),
-            ControlFlow::Continue(op) => op,
-        };
+    }
 
-        // Check if type conversion/inference is needed - it is needed
-        // if the Value is a byte-slice.
+    // compareIs handles IS / IS NOT against null and missing; IS forwards to Equal, IS NOT to not equal otherwise.
+    fn compare_is(&mut self, is_not: bool, other: &mut Value) -> Result<bool> {
+        if other.is_null() {
+            // Missing is null
+            return Ok((self.is_null() || self.is_missing()) != is_not);
+        }
+        if other.is_missing() {
+            return Ok(self.is_missing() != is_not);
+        }
+        self.compare_cmp(if is_not { CmpOp::Ineq } else { CmpOp::Eq }, other)
+    }
+
+    // compareCmp compares after the type conversion/inference that is needed if one of the Values is a byte-slice.
+    pub(crate) fn compare_cmp(&mut self, op: CmpOp, other: &mut Value) -> Result<bool> {
         infer_types_for_cmp(self, other)?;
         self.compare_typed(op, other)
     }
 
-    // resolveIsOperator handles IS / IS NOT against null and missing (Break with the result);
-    // otherwise Continue with the operator to compare with (IS forwards to Equal, IS NOT to not equal).
-    fn resolve_is_operator<'a>(&self, op: &'a str, other: &Value) -> ControlFlow<bool, &'a str> {
-        let is_not = match op {
-            OP_IS => false,
-            OP_IS_NOT => true,
-            _ => return ControlFlow::Continue(op),
-        };
-        if other.is_null() {
-            // Missing is null
-            return ControlFlow::Break((self.is_null() || self.is_missing()) != is_not);
-        }
-        if other.is_missing() {
-            return ControlFlow::Break(self.is_missing() != is_not);
-        }
-        ControlFlow::Continue(if is_not { OP_INEQ } else { OP_EQ })
-    }
-
     // compareTyped compares two values whose types have been inferred.
-    fn compare_typed(&self, op: &str, other: &Value) -> Result<bool> {
+    fn compare_typed(&self, op: CmpOp, other: &Value) -> Result<bool> {
         // Check if either is nil
         if self.is_null() || other.is_null() {
             // If one is, both must be.
@@ -262,37 +243,37 @@ impl Value {
         }
 
         // Check array values
-        if let (Some(a_arr), Some(v_arr)) = (other.to_array(), self.to_array()) {
-            return array_compare(op, &a_arr, &v_arr);
+        if let (ValueData::Array(a_arr), ValueData::Array(v_arr)) = (&other.value, &self.value) {
+            return array_compare(op, a_arr, v_arr);
         }
 
         if self.is_numeric() && other.is_numeric() {
             return Ok(self.compare_numeric(op, other));
         }
 
-        if let (Some(str_v), Some(str_a)) = (self.to_string(), other.to_string()) {
-            return Ok(string_compare(op, &str_v, &str_a));
+        if let (ValueData::String(str_v), ValueData::String(str_a)) = (&self.value, &other.value) {
+            return Ok(string_compare(op, str_v, str_a));
         }
 
-        if let (Some(bool_v), Some(bool_a)) = (self.to_bool(), other.to_bool()) {
-            return bool_compare(op, bool_v, bool_a);
+        if let (ValueData::Bool(bool_v), ValueData::Bool(bool_a)) = (&self.value, &other.value) {
+            return bool_compare(op, *bool_v, *bool_a);
         }
 
-        if let (Some(timestamp_v), Some(timestamp_a)) = (self.to_timestamp(), other.to_timestamp()) {
-            return Ok(timestamp_compare(op, timestamp_v, timestamp_a));
+        if let (ValueData::Time(timestamp_v), ValueData::Time(timestamp_a)) = (&self.value, &other.value) {
+            return Ok(timestamp_compare(op, *timestamp_v, *timestamp_a));
         }
 
         // Types cannot be compared, they do not match.
         match op {
-            OP_EQ => Ok(false),
-            OP_INEQ => Ok(true),
+            CmpOp::Eq => Ok(false),
+            CmpOp::Ineq => Ok(true),
             _ => Err(err_cmp_invalid_bool_operator()),
         }
     }
 
-    fn compare_numeric(&self, op: &str, other: &Value) -> bool {
-        if let (Some(int_v), Some(int_a)) = (self.to_int(), other.to_int()) {
-            return int_compare(op, int_v, int_a);
+    fn compare_numeric(&self, op: CmpOp, other: &Value) -> bool {
+        if let (ValueData::Int64(int_v), ValueData::Int64(int_a)) = (&self.value, &other.value) {
+            return int_compare(op, *int_v, *int_a);
         }
 
         // If both values are numeric, then at least one is

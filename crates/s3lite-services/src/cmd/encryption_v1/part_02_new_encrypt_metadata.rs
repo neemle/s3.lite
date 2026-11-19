@@ -4,7 +4,6 @@ use crate::prelude::*;
 use std::io::Read;
 use tokio_util::sync::CancellationToken;
 use crate::domain::kernel::pathx;
-use crate::kms_go::kes;
 use crate::sio;
 use crate::internal::crypto;
 use crate::internal::kms;
@@ -63,7 +62,7 @@ impl SealRequest<'_> {
         }
         let generated = match kms.generate_key(&mut kms::GenerateKeyRequest { name: self.key_id.to_string(), associated_data: kms_ctx, ..Default::default() }).await {
             Ok(generated) => generated,
-            Err(err) if s3lite_errkit::has(&err, &kes::ERR_KEY_NOT_FOUND) => return Err(anyhow::Error::new(EncryptionError::KMSKeyNotFound)),
+            Err(err) if s3lite_errkit::has(&err, &kms::ERR_KEY_NOT_FOUND) => return Err(anyhow::Error::new(EncryptionError::KMSKeyNotFound)),
             Err(err) => return Err(err),
         };
 

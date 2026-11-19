@@ -60,6 +60,7 @@ impl RebalanceStats {
     }
 }
 
+
 pub type Rstats = Vec<Option<RebalanceStats>>;
 
 // go:generate stringer -type=rebalStatus -trimprefix=rebal $GOFILE
@@ -96,11 +97,6 @@ pub struct RebalanceMeta {
     pub percent_free_goal: f64, // Computed from total free space and capacity at the start of rebalance
     #[serde(rename = "rss")]
     pub pool_stats: Vec<Option<RebalanceStats>>, // Per-pool rebalance stats keyed by pool index
-}
-
-// Go time.Time zero value.
-pub(super) fn rebal_time_is_zero(timestamp: &Timestamp) -> bool {
-    timestamp.is_zero()
 }
 
 
@@ -217,13 +213,13 @@ impl ErasureServerPools {
 
 // The capacity and the free space of a pool.
 #[derive(Clone, Default)]
-struct PoolSpace {
-    available_space: u64,
-    total_space: u64,
+pub(crate) struct PoolSpace {
+    pub(crate) available_space: u64,
+    pub(crate) total_space: u64,
 }
 
 // The statistics of a pool when a rebalance starts; a pool with less free space than the goal takes part.
-fn initial_pool_stats(buckets: &[String], space: &PoolSpace, percent_free_goal: f64, now: Timestamp) -> RebalanceStats {
+pub(crate) fn initial_pool_stats(buckets: &[String], space: &PoolSpace, percent_free_goal: f64, now: Timestamp) -> RebalanceStats {
     let mut stats = RebalanceStats {
         buckets: buckets.to_vec(),
         rebalanced_buckets: Vec::with_capacity(buckets.len()),

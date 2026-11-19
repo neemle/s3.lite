@@ -14,6 +14,8 @@ pub struct BucketQuotaSys {
     pub usage: Arc<cachevalue::Cache<DataUsageInfo>>,
     // The infrastructure slots (the object layer the usage cache loads from).
     pub infra: &'static InfraState,
+    // How long one load of the usage from the backend may take.
+    pub usage_deadline: Duration,
 }
 
 impl BucketQuotaSys {
@@ -26,11 +28,11 @@ impl BucketQuotaSys {
 
 // NewBucketQuotaSysOver returns initialized BucketQuotaSys over the given bucket metadata slot and usage cache
 pub fn new_bucket_quota_sys_over(metadata: BucketMetaSlot, usage: Arc<cachevalue::Cache<DataUsageInfo>>, infra: &'static InfraState) -> BucketQuotaSys {
-    BucketQuotaSys { meta: metadata, usage, infra }
+    BucketQuotaSys { meta: metadata, usage, infra, usage_deadline: Duration::from_secs(2) }
 }
 
 // getBucketQuotaSize returns the effective enforced hard-quota size.
-pub(crate) fn get_bucket_quota_size(quota: Option<&admin_types::BucketQuota>) -> u64 {
+pub fn get_bucket_quota_size(quota: Option<&admin_types::BucketQuota>) -> u64 {
     let Some(quota) = quota.filter(|candidate| candidate.type_ == admin_types::HARD_QUOTA) else {
         return 0;
     };
@@ -45,9 +47,10 @@ impl BucketQuotaSys {
     // Init initialize bucket quota.
     pub fn initialize(&self, obj_api: Option<Arc<dyn ObjectLayer>>) {
         // The cachevalue update fn is ctx-less in this port; the async load is awaited by GetAsync.
+        let deadline = self.usage_deadline;
         self.usage.init_once_async(Duration::from_secs(10),
             cachevalue::Opts { return_last_good: true, no_wait: true },
-            Arc::new(move || -> futures::future::BoxFuture<'static, Result<DataUsageInfo>> { Box::pin(load_usage_within_deadline(obj_api.clone())) }),
+            Arc::new(move || -> futures::future::BoxFuture<'static, Result<DataUsageInfo>> { Box::pin(load_usage_within_deadline(obj_api.clone(), deadline)) }),
         );
     }
 
@@ -55,25 +58,15 @@ impl BucketQuotaSys {
     pub async fn get_bucket_usage_info(&self, _ctx: &Ctx, bucket: &str) -> BucketUsageInfo {
         self.initialize(self.infra.object_layer());
 
-        // TODO(port): Go returns (dui, err) with both populated (ReturnLastGood)
-        let (dui, error) = match self.usage.get_async().await {
-            Ok(usage_info) => (usage_info, None),
-            Err(load_error) => (DataUsageInfo::default(), Some(load_error)),
-        };
-        if let Some(error) = &error
-            && !s3lite_ctx::is_deadline_exceeded(error) && s3lite_errkit::find::<_, OperationTimedOut>(&error).is_none() {
-                if !dui.buckets_usage.is_empty() {
-                    internal_log_once_if(&GLOBAL_CONTEXT, anyhow!("unable to retrieve usage information for bucket: {bucket}, relying on older value cached in-memory: err({error})"), &("bucket-usage-cache-".to_string() + bucket), &[]);
-                } else {
-                    internal_log_once_if(&GLOBAL_CONTEXT, anyhow!("unable to retrieve usage information for bucket: %s, no reliable usage value available - quota will not be enforced"), &("bucket-usage-empty-".to_string() + bucket), &[]);
+        match self.usage.get_async().await {
+            Ok(usage_info) => usage_info.buckets_usage.get(bucket).cloned().unwrap_or_default(),
+            Err(error) => {
+                if !s3lite_ctx::is_deadline_exceeded(&error) && s3lite_errkit::find::<_, OperationTimedOut>(&error).is_none() {
+                    internal_log_once_if(&GLOBAL_CONTEXT, anyhow!("unable to retrieve usage information for bucket: {bucket}, no reliable usage value available - quota will not be enforced"), &("bucket-usage-empty-".to_string() + bucket), &[]);
                 }
+                BucketUsageInfo::default()
             }
-
-        if !dui.buckets_usage.is_empty()
-            && let Some(bui) = dui.buckets_usage.get(bucket) {
-                return bui.clone();
-            }
-        BucketUsageInfo::default()
+        }
     }
 }
 
@@ -92,7 +85,7 @@ pub fn parse_bucket_quota(_bucket: &str, data: &[u8]) -> Result<admin_types::Buc
 }
 
 impl BucketQuotaSys {
-    pub(crate) async fn enforce_quota_hard(&self, ctx: &Ctx, bucket: &str, size: i64) -> Result<()> {
+    pub async fn enforce_quota_hard(&self, ctx: &Ctx, bucket: &str, size: i64) -> Result<()> {
         if size < 0 {
             return Ok(());
         }
@@ -116,19 +109,19 @@ impl BucketQuotaSys {
 }
 
 pub async fn enforce_bucket_quota_hard(buckets: &BucketsState, ctx: &Ctx, bucket: &str, size: i64) -> Result<()> {
-    if buckets.bucket_quota_sys.is_none() {
-        return Ok(());
+    match buckets.bucket_quota_sys.as_ref() {
+        None => Ok(()),
+        Some(quota_sys) => quota_sys.enforce_quota_hard(ctx, bucket, size).await,
     }
-    buckets.bucket_quota_sys.as_ref().unwrap().enforce_quota_hard(ctx, bucket, size).await
 }
 
-// Loads the cluster usage from the backend, giving up after 2 seconds.
-async fn load_usage_within_deadline(obj_api: Option<Arc<dyn ObjectLayer>>) -> Result<DataUsageInfo> {
+// Loads the cluster usage from the backend, giving up after the deadline.
+async fn load_usage_within_deadline(obj_api: Option<Arc<dyn ObjectLayer>>, deadline: Duration) -> Result<DataUsageInfo> {
     let Some(obj_api) = obj_api else {
         return Err(PeerError::ServerNotInitialized.into());
     };
     let ctx = Ctx::background();
-    tokio::time::timeout(Duration::from_secs(2), load_data_usage_from_backend(&ctx.to_token(), obj_api))
+    tokio::time::timeout(deadline, load_data_usage_from_backend(&ctx.to_token(), obj_api))
         .await
         .unwrap_or_else(|_| Err(anyhow::Error::from(s3lite_ctx::CtxError::DeadlineExceeded)))
 }

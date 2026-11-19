@@ -56,14 +56,14 @@ fn assert_logical(file_info: &FileInfo) {
 #[test]
 fn write_and_read_round_trip_under_each_prefix() {
     let version_id = uuid::Uuid::new_v4().to_string();
-    for p in PREFIXES {
-        let mut x = XlMetaV2::with_prefix(p);
+    for prefix in PREFIXES {
+        let mut x = XlMetaV2::with_prefix(prefix);
         x.add_version(version("obj", &version_id, 1_700_000_000)).unwrap();
         let buffer = x.append_to(Vec::new()).unwrap();
-        let other = if p == MetaPrefix::S3lite { MetaPrefix::Upstream } else { MetaPrefix::S3lite };
-        assert!(contains(&buffer, &format!("{}compression", p.canonical())), "{p:?}: stored under its prefix");
-        assert!(contains(&buffer, &format!("{}actual-size", p.lower())), "{p:?}: lower-case keys keep their style");
-        assert!(!contains(&buffer, other.canonical()) && !contains(&buffer, other.lower()), "{p:?}: nothing of the other prefix");
+        let other = if prefix == MetaPrefix::S3lite { MetaPrefix::Upstream } else { MetaPrefix::S3lite };
+        assert!(contains(&buffer, &format!("{}compression", prefix.canonical())), "{prefix:?}: stored under its prefix");
+        assert!(contains(&buffer, &format!("{}actual-size", prefix.lower())), "{prefix:?}: lower-case keys keep their style");
+        assert!(!contains(&buffer, other.canonical()) && !contains(&buffer, other.lower()), "{prefix:?}: nothing of the other prefix");
         assert_logical(&read(&buffer, &version_id));
     }
 }
@@ -105,20 +105,20 @@ fn a_mixed_volume_reads_both_prefixes_and_rewrites_with_the_configured_one() {
 #[test]
 fn delete_marker_replication_state_survives_both_prefixes() {
     let vid = uuid::Uuid::new_v4().to_string();
-    for p in PREFIXES {
+    for prefix in PREFIXES {
         let mut file_info = new_file_info("obj", 2, 2);
         file_info.volume = "bucket".to_string();
         file_info.version_id = vid.clone();
         file_info.deleted = true;
         file_info.mod_time = Timestamp::from_secs_nanos(1_700_000_000, 0);
         file_info.metadata.insert(format!("{RESERVED_METADATA_PREFIX_LOWER}replication-status"), "arn1=COMPLETED;".to_string());
-        let mut x = XlMetaV2::with_prefix(p);
+        let mut x = XlMetaV2::with_prefix(prefix);
         x.add_version(file_info).unwrap();
         let buffer = x.append_to(Vec::new()).unwrap();
-        assert!(contains(&buffer, &format!("{}replication-status", p.lower())));
+        assert!(contains(&buffer, &format!("{}replication-status", prefix.lower())));
         let got = read(&buffer, &vid);
         assert!(got.deleted);
-        assert_eq!(got.replication_state.replication_status_internal, "arn1=COMPLETED;", "{p:?}");
+        assert_eq!(got.replication_state.replication_status_internal, "arn1=COMPLETED;", "{prefix:?}");
     }
 }
 
@@ -126,14 +126,14 @@ const LEGACY_JSON: &str = r#"{"version":"1.0.1","format":"xl","stat":{"size":100
 
 #[test]
 fn legacy_json_metadata_is_read_with_either_prefix() {
-    for p in PREFIXES {
-        let mut x = XlMetaV2::with_prefix(p);
+    for prefix in PREFIXES {
+        let mut x = XlMetaV2::with_prefix(prefix);
         x.load_or_convert(LEGACY_JSON.as_bytes()).unwrap();
         let file_info = x.to_file_info_for(&file_info_request("")).unwrap();
-        assert_eq!(file_info.metadata.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}inline-data")).map(String::as_str), Some("true"), "{p:?}");
-        assert_eq!(file_info.metadata.get(&format!("{RESERVED_METADATA_PREFIX}actual-size")).map(String::as_str), Some("100"), "{p:?}");
+        assert_eq!(file_info.metadata.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}inline-data")).map(String::as_str), Some("true"), "{prefix:?}");
+        assert_eq!(file_info.metadata.get(&format!("{RESERVED_METADATA_PREFIX}actual-size")).map(String::as_str), Some("100"), "{prefix:?}");
         let buffer = x.append_to(Vec::new()).unwrap();
-        assert!(contains(&buffer, &format!("{}actual-size", p.canonical())), "{p:?}: stored under the configured prefix");
+        assert!(contains(&buffer, &format!("{}actual-size", prefix.canonical())), "{prefix:?}: stored under the configured prefix");
     }
 }
 

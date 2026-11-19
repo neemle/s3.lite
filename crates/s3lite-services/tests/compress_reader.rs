@@ -24,14 +24,14 @@ fn noise(n: usize) -> Vec<u8> {
 }
 
 async fn decompress(stream: Vec<u8>) -> Vec<u8> {
-    let mut r = s2::new_reader(Cursor::new(stream), Vec::new());
-    s3lite_rt::io::read_all(&mut r).await.expect("a valid S2 stream")
+    let mut reader = s2::new_reader(Cursor::new(stream), Vec::new());
+    s3lite_rt::io::read_all(&mut reader).await.expect("a valid S2 stream")
 }
 
 async fn compress(data: &[u8], on: i64, encrypted: bool) -> (Vec<u8>, Vec<u8>) {
-    let mut s = new_s2_compress_stream(Box::new(Cursor::new(data.to_vec())), on, encrypted);
-    let out = s3lite_rt::io::read_all(&mut s.reader).await.expect("compressed bytes");
-    let idx = (s.index)();
+    let mut s2_compress_stream = new_s2_compress_stream(Box::new(Cursor::new(data.to_vec())), on, encrypted);
+    let out = s3lite_rt::io::read_all(&mut s2_compress_stream.reader).await.expect("compressed bytes");
+    let idx = (s2_compress_stream.index)();
     (out, idx)
 }
 
@@ -66,9 +66,9 @@ async fn large_inputs_get_an_index_and_small_ones_do_not() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn fewer_bytes_than_announced_fail_the_stream_with_incomplete_body() {
     let data = text(10_000);
-    let mut s = new_s2_compress_stream(Box::new(Cursor::new(data)), 20_000, false);
+    let mut s2_compress_stream = new_s2_compress_stream(Box::new(Cursor::new(data)), 20_000, false);
     let mut sink = Vec::new();
-    let err = s.reader.read_to_end(&mut sink).await.expect_err("the stream fails at its end");
+    let err = s2_compress_stream.reader.read_to_end(&mut sink).await.expect_err("the stream fails at its end");
     let err = anyhow::Error::from(err);
     assert!(s3lite_errkit::find::<_, IncompleteBody>(&err).is_some(), "{err:?}");
 }
@@ -82,19 +82,19 @@ impl AsyncRead for Failing {
         buffer: &mut tokio::io::ReadBuf<'_>,
     ) -> std::task::Poll<std::io::Result<()>> {
         let before = buffer.filled().len();
-        let r = std::pin::Pin::new(&mut self.0).poll_read(cx, buffer);
+        let test_poll_read = std::pin::Pin::new(&mut self.0).poll_read(cx, buffer);
         if buffer.filled().len() == before {
             return std::task::Poll::Ready(Err(std::io::Error::other("client went away")));
         }
-        r
+        test_poll_read
     }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_failing_source_fails_the_stream_with_its_error() {
-    let mut s = new_s2_compress_stream(Box::new(Failing(Cursor::new(text(5_000)))), -1, false);
+    let mut s2_compress_stream = new_s2_compress_stream(Box::new(Failing(Cursor::new(text(5_000)))), -1, false);
     let mut sink = Vec::new();
-    let error = s.reader.read_to_end(&mut sink).await.expect_err("the source error arrives");
+    let error = s2_compress_stream.reader.read_to_end(&mut sink).await.expect_err("the source error arrives");
     assert!(error.to_string().contains("client went away"), "{error}");
 }
 

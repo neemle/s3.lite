@@ -3,14 +3,14 @@
 //! The engine runs on request threads with attacker influenced input (headers become condition values, policy
 //! documents come from the admin API), so a panic here is a remote crash of the request, or of the node when
 //! it happens inside a lock. Every case runs through `catch_panic` and has to come back `Ok`.
-use crate::common::{args_cv, cv};
+use crate::common::{args_cv, cv, resource_strings};
 use s3lite_policy::domain::policy::condition::*;
 use s3lite_policy::domain::policy::*;
 use s3lite_testkit::catch_panic;
 
 /// Strings that stress byte slicing: multi-byte characters at every offset, truncation, NUL, huge values.
 fn hostile_strings() -> Vec<String> {
-    let mut v: Vec<String> = [
+    let mut malformed_inputs: Vec<String> = [
         "", "\u{0}", "\u{e9}", "\u{e9}0:00xx", "+\u{e9}:00", "+\u{e9}:a\u{e9}", "Z\u{e9}", "\u{1F600}", "${", "${}", "${\u{e9}}", "$${a}",
         "2020-01-01T00:00:00\u{e9}0:00xx", "2020-01-01T00:00:00+\u{e9}:00", "2020-01-01T00:00:00+0\u{e9}:00",
         "2020-01-01T00:00:00+01:\u{e9}", "2020-01-01T00:00:00.\u{e9}Z", "2020-01-01T00:00:00,9\u{e9}", "\u{e9}020-01-01T00:00:00Z",
@@ -20,10 +20,10 @@ fn hostile_strings() -> Vec<String> {
     .iter()
     .map(std::string::ToString::to_string)
     .collect();
-    v.push("a".repeat(100_000));
-    v.push("\u{e9}".repeat(50_001));
-    v.push("2020-01-01T00:00:00".to_string() + &"9".repeat(5000));
-    v
+    malformed_inputs.push("a".repeat(100_000));
+    malformed_inputs.push("\u{e9}".repeat(50_001));
+    malformed_inputs.push("2020-01-01T00:00:00".to_string() + &"9".repeat(5000));
+    malformed_inputs
 }
 
 fn no_panic<R>(what: &str, f: impl FnOnce() -> R) {
@@ -37,12 +37,12 @@ fn date_conditions_survive_hostile_values() {
     let key = new_key(AWS_CURRENT_TIME, "");
     for ctor in [new_date_equals_func, new_date_greater_than_func, new_date_less_than_equals_func] {
         let f = ctor(key.clone(), &new_value_set([new_string_value("2020-01-01T00:00:00Z")]), "").unwrap();
-        for s in hostile_strings() {
-            no_panic(&format!("evaluating {:?}", s.chars().take(30).collect::<String>()), || {
-                assert!(!f.evaluate(&cv(&[("CurrentTime", &[s.as_str()])])), "garbage must not satisfy a date condition");
+        for hostile_string in hostile_strings() {
+            no_panic(&format!("evaluating {:?}", hostile_string.chars().take(30).collect::<String>()), || {
+                assert!(!f.evaluate(&cv(&[("CurrentTime", &[hostile_string.as_str()])])), "garbage must not satisfy a date condition");
             });
             no_panic("constructing", || {
-                let _ = ctor(key.clone(), &new_value_set([new_string_value(&s)]), "");
+                let _ = ctor(key.clone(), &new_value_set([new_string_value(&hostile_string)]), "");
             });
         }
     }
@@ -53,8 +53,8 @@ fn multibyte_zone_offsets_are_parse_errors_not_panics() {
     // regression: the offset digits were cut out of the text by byte index, which panics inside a character
     let key = new_key(AWS_CURRENT_TIME, "");
     for bad in ["2020-01-01T00:00:00\u{e9}0:00xx", "2020-01-01T00:00:00+\u{e9}:a\u{e9}", "2020-01-01T00:00:00+0\u{e9}:00"] {
-        let e = new_date_equals_func(key.clone(), &new_value_set([new_string_value(bad)]), "").unwrap_err();
-        assert!(e.contains("as \"Z07:00\""), "{bad:?}: {e}");
+        let error = new_date_equals_func(key.clone(), &new_value_set([new_string_value(bad)]), "").unwrap_err();
+        assert!(error.contains("as \"Z07:00\""), "{bad:?}: {error}");
     }
 }
 
@@ -62,9 +62,9 @@ fn multibyte_zone_offsets_are_parse_errors_not_panics() {
 fn empty_request_value_lists_do_not_panic_policy_variables() {
     // regression: `${aws:username}` indexed the first request value without checking that there was one
     let empty = cv(&[("username", &[])]);
-    let r = new_resource("home/${aws:username}/*");
-    no_panic("resource variable", || assert!(!r.match_("home/alice/x", &empty)));
-    assert!(r.match_("home/${aws:username}/x", &empty), "the variable stays literal");
+    let resource = new_resource("home/${aws:username}/*");
+    no_panic("resource variable", || assert!(!resource.match_("home/alice/x", &empty)));
+    assert!(resource.match_("home/${aws:username}/x", &empty), "the variable stays literal");
     let f = new_string_equals_func("", new_key(S3_PREFIX, ""), &["home/${aws:username}/".to_string()]).unwrap();
     no_panic("condition variable", || {
         assert!(!f.evaluate(&cv(&[("prefix", &["home/alice/"]), ("username", &[])])));
@@ -72,7 +72,7 @@ fn empty_request_value_lists_do_not_panic_policy_variables() {
     let state = Statement {
         effect: ALLOW,
         actions: new_action_set(GET_OBJECT_ACTION),
-        resources: new_resource_strings(&["home/${aws:username}/*"]),
+        resources: resource_strings(&["home/${aws:username}/*"]),
         ..Default::default()
     };
     no_panic("statement", || {
@@ -82,25 +82,25 @@ fn empty_request_value_lists_do_not_panic_policy_variables() {
 
 #[test]
 fn resources_and_patterns_survive_hostile_text() {
-    for s in hostile_strings() {
+    for hostile_string in hostile_strings() {
         no_panic("ParseResource", || {
-            let _ = parse_resource(&s);
+            let _ = parse_resource(&hostile_string);
         });
-        let r = new_resource(&s);
+        let resource = new_resource(&hostile_string);
         no_panic("Resource::Match", || {
-            let _ = r.match_("bucket/object", &cv(&[("username", &["u"])]));
-            let _ = r.match_resource(&s);
-            let _ = r.is_valid();
-            let _ = r.validate_bucket("bucket");
-            let _ = r.string();
+            let _ = resource.match_("bucket/object", &cv(&[("username", &["u"])]));
+            let _ = resource.match_resource(&hostile_string);
+            let _ = resource.is_valid();
+            let _ = resource.validate_bucket("bucket");
+            let _ = resource.string();
         });
         no_panic("Action", || {
-            let a = Action::from(s.as_str());
-            let _ = (a.is_valid(), a.is_object_action(), AdminAction::from(s.as_str()).is_valid(), AdminAction::from(s.as_str()).has_resource());
-            let _ = new_action_set(a).match_(GET_OBJECT_ACTION);
+            let action = Action::from(hostile_string.as_str());
+            let _ = (action.is_valid(), action.is_object_action(), AdminAction::from(hostile_string.as_str()).is_valid(), AdminAction::from(hostile_string.as_str()).has_resource());
+            let _ = new_action_set(action).match_(GET_OBJECT_ACTION);
         });
         no_panic("Principal", || {
-            let _ = new_principal(s.as_str()).match_(&s);
+            let _ = new_principal(hostile_string.as_str()).match_(&hostile_string);
         });
     }
 }
@@ -162,6 +162,6 @@ fn deeply_nested_documents_stay_within_a_worker_stack() {
 #[test]
 fn panicking_helper_reports_the_message() {
     // the harness itself: a panic inside the closure is caught and its text kept
-    let r = catch_panic(|| -> u8 { panic!("boom {}", 1) });
-    assert_eq!(r, Err("boom 1".to_string()));
+    let panic_result = catch_panic(|| -> u8 { panic!("boom {}", 1) });
+    assert_eq!(panic_result, Err("boom 1".to_string()));
 }

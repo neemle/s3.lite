@@ -1,130 +1,100 @@
-//! msgp codecs of the last-minute latency types (moved with the types from `cmd/storage_datatypes_gen.rs`).
+//! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/last-minute_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
+//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use s3lite_msgp as msgp;
 
 impl AccElem {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let mut output = msgp::append_map_header(bytes, 3);
+        output = msgp::append_string(output, "Total");
+        output = msgp::append_int64(output, self.total as i64);
+        output = msgp::append_string(output, "Size");
+        output = msgp::append_int64(output, self.size as i64);
+        output = msgp::append_string(output, "N");
+        output = msgp::append_int64(output, self.n as i64);
+        output
+    }
+
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 3);
-        o = msgp::append_string(o, "Total");
-        o = msgp::append_int64(o, (*(&z.total)) as i64);
-        o = msgp::append_string(o, "Size");
-        o = msgp::append_int64(o, (*(&z.size)) as i64);
-        o = msgp::append_string(o, "N");
-        o = msgp::append_int64(o, (*(&z.n)) as i64);
-        Ok(o)
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "Total" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Total"])?;
-                    z.total = v as _;
-                    bytes = r;
-                }
-                "Size" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Size"])?;
-                    z.size = v as _;
-                    bytes = r;
-                }
-                "N" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["N"])?;
-                    z.n = v as _;
-                    bytes = r;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, ACC_ELEM_FIELDS)
+    }
+
+    fn decode_field_total<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.total, msgp::read_int64_bytes), &["Total"])
+    }
+
+    fn decode_field_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.size, msgp::read_int64_bytes), &["Size"])
+    }
+
+    fn decode_field_n<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.n, msgp::read_int64_bytes), &["N"])
     }
 }
 
+const ACC_ELEM_FIELDS: &[msgp::FieldDecoder<AccElem>] = &[
+    msgp::FieldDecoder { name: "Total", bit: 0, decode: AccElem::decode_field_total },
+    msgp::FieldDecoder { name: "Size", bit: 0, decode: AccElem::decode_field_size },
+    msgp::FieldDecoder { name: "N", bit: 0, decode: AccElem::decode_field_n },
+];
+
 impl LastMinuteHistogram {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let output = bytes;
+        msgp::append_array_with(output, self.0.iter(), |output, item| item.encode_msg(output))
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = bytes;
-        o = msgp::append_array_header(o, self.0.len() as u32);
-        for zv1 in self.0.iter() {
-            o = msgp::wrap(zv1.marshal_msg(o), &[])?;
-        }
-        Ok(o)
+        Ok(self.encode_msg(bytes))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let mut bytes = bytes;
-        {
-            let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["LastMinuteHistogram"])?;
-            bytes = r;
-            if n as usize != self.0.len() {
-                return Err(Error::new(msgp::ArrayError { wanted: self.0.len() as u32, got: n }));
-            }
-            for zv2 in 0..n {
-                bytes = msgp::wrap(self.0[zv2 as usize].unmarshal_msg(bytes), &["LastMinuteHistogram", &zv2.to_string()])?;
-            }
-        }
-        Ok(bytes)
+        msgp::wrap(msgp::read_fixed_array_into(bytes, &mut self.0[..], |bytes, slot| slot.unmarshal_msg(bytes)), &["LastMinuteHistogram"])
     }
 }
 
 impl LastMinuteLatency {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let mut output = msgp::append_map_header(bytes, 2);
+        output = msgp::append_string(output, "Totals");
+        output = msgp::append_array_with(output, self.totals.iter(), |output, item| item.encode_msg(output));
+        output = msgp::append_string(output, "LastSec");
+        output = msgp::append_int64(output, self.last_sec as i64);
+        output
+    }
+
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 2);
-        o = msgp::append_string(o, "Totals");
-        o = msgp::append_array_header(o, z.totals.len() as u32);
-        for zv1 in z.totals.iter() {
-            o = msgp::wrap(zv1.marshal_msg(o), &[])?;
-        }
-        o = msgp::append_string(o, "LastSec");
-        o = msgp::append_int64(o, (*(&z.last_sec)) as i64);
-        Ok(o)
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "Totals" => {
-                    {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["Totals"])?;
-                        bytes = r;
-                        if n as usize != z.totals.len() {
-                            return Err(Error::new(msgp::ArrayError { wanted: z.totals.len() as u32, got: n }));
-                        }
-                        for zv2 in 0..n {
-                            bytes = msgp::wrap(z.totals[zv2 as usize].unmarshal_msg(bytes), &["Totals", &zv2.to_string()])?;
-                        }
-                    }
-                }
-                "LastSec" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["LastSec"])?;
-                    z.last_sec = v as _;
-                    bytes = r;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, LAST_MINUTE_LATENCY_FIELDS)
+    }
+
+    fn decode_field_totals<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_fixed_array_into(bytes, &mut self.totals[..], |bytes, slot| slot.unmarshal_msg(bytes)), &["Totals"])
+    }
+
+    fn decode_field_last_sec<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_sec, msgp::read_int64_bytes), &["LastSec"])
     }
 }
+
+const LAST_MINUTE_LATENCY_FIELDS: &[msgp::FieldDecoder<LastMinuteLatency>] = &[
+    msgp::FieldDecoder { name: "Totals", bit: 0, decode: LastMinuteLatency::decode_field_totals },
+    msgp::FieldDecoder { name: "LastSec", bit: 0, decode: LastMinuteLatency::decode_field_last_sec },
+];

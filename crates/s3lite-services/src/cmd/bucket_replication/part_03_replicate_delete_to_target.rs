@@ -413,7 +413,7 @@ impl<'a> ReplicaPutOptions<'a> {
             // specified, s3.lite is supposed to use whatever default
             // config applies on the site or bucket.
             let key_id = if kms::replicate_key_id() { self.source.kms_key_id() } else { String::new() };
-            self.options.server_side_encryption = Some(encrypt::new_ssekms(&key_id, None)?);
+            self.options.server_side_encryption = Some(encrypt::new_ssekms(&key_id, None));
         }
         Ok(())
     }

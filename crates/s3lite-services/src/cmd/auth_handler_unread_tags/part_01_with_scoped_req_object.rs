@@ -41,11 +41,7 @@ use super::*;
 
 
 pub async fn with_scoped_req_object<Fut: std::future::Future<Output = APIErrorCode>>(ctx: &Ctx, bucket: &str, object: &str, version_id: &str, fn_: impl FnOnce() -> Fut) -> APIErrorCode {
-    let req_info = logger::get_req_info(ctx);
-    if req_info.is_none() {
-        return ERR_ACCESS_DENIED;
-    }
-    let req_info = req_info.unwrap();
+    let req_info = logger::request_info(ctx);
     let (prev_bucket, prev_object, prev_vid) = (req_info.bucket_name.get(), req_info.object_name.get(), req_info.version_id.get());
     req_info.set_bucket_name(bucket.to_string());
     req_info.set_object_name(object.to_string());
@@ -58,7 +54,7 @@ pub async fn with_scoped_req_object<Fut: std::future::Future<Output = APIErrorCo
     fn_().await
 }
 
-pub(crate) fn object_version_action(base: policy::Action, version_id: &str) -> (policy::Action, bool) {
+pub fn object_version_action(base: policy::Action, version_id: &str) -> (policy::Action, bool) {
     if version_id.is_empty() {
         return (base, false);
     }
@@ -104,7 +100,7 @@ impl IAMSys {
         Some(names)
     }
 
-    pub(crate) async fn policy_sets_for_explicit_deny(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>> {
+    pub async fn policy_sets_for_explicit_deny(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>> {
         let derived = cred.is_temp() || cred.is_service_account();
         let Some(mut names) = self.explicit_deny_policy_names(cred, derived).await else {
             return Vec::new();
@@ -126,7 +122,7 @@ impl IAMSys {
 }
 
 // The session policy that a temporary or service account credential carries in its claims.
-pub(crate) fn session_policy_of(cred: &auth::Credentials, derived: bool) -> Option<policy::Policy> {
+pub fn session_policy_of(cred: &auth::Credentials, derived: bool) -> Option<policy::Policy> {
     let inherits_parent_policy = !cred.is_temp() && cred.claims.get(&iam_policy_claim_name_sa()).and_then(|claim| claim.as_str()) == Some(INHERITED_POLICY_TYPE);
     if !derived || inherits_parent_policy {
         return None;
@@ -210,10 +206,8 @@ impl ExplicitDenyCheck<'_, '_> {
     }
 }
 
-pub(crate) async fn is_action_explicitly_denied_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> bool {
-    let Some(req_info) = logger::get_req_info(ctx) else {
-        return true;
-    };
+pub async fn is_action_explicitly_denied_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> bool {
+    let req_info = logger::request_info(ctx);
     if req_info.owner.get() {
         return false;
     }
@@ -234,13 +228,9 @@ pub(crate) async fn is_action_explicitly_denied_with(auth: &AuthCtx<'_>, ctx: &C
     check.denied_for_credentials(&cred).await
 }
 
-pub(crate) async fn authorize_versioned_request_with_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, what: (policy::Action, &str), tags: TagCtx<'_>) -> APIErrorCode {
+pub async fn authorize_versioned_request_with_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, what: (policy::Action, &str), tags: TagCtx<'_>) -> APIErrorCode {
     let (base_action, version_id) = what;
-    let req_info = logger::get_req_info(ctx);
-    if req_info.is_none() {
-        return ERR_ACCESS_DENIED;
-    }
-    let req_info = req_info.unwrap();
+    let req_info = logger::request_info(ctx);
     let prev_vid = req_info.version_id.get();
     req_info.set_version_id(version_id.to_string());
     scopeguard::defer! { req_info.set_version_id(prev_vid); }
@@ -277,13 +267,9 @@ pub async fn authorize_versioned_request_with_potential_tags(auth: &AuthCtx<'_>,
     authorize_versioned_request_with_tag_candidates(auth, ctx, request_head, what, s3_err).await
 }
 
-pub(crate) async fn authorize_versioned_request_with_tag_candidates(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, what: (policy::Action, &str), s3_err: APIErrorCode) -> APIErrorCode {
+pub async fn authorize_versioned_request_with_tag_candidates(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, what: (policy::Action, &str), s3_err: APIErrorCode) -> APIErrorCode {
     let (base_action, version_id) = what;
-    let req_info = logger::get_req_info(ctx);
-    if req_info.is_none() {
-        return ERR_ACCESS_DENIED;
-    }
-    let req_info = req_info.unwrap();
+    let req_info = logger::request_info(ctx);
     let prev_vid = req_info.version_id.get();
     req_info.set_version_id(version_id.to_string());
     scopeguard::defer! { req_info.set_version_id(prev_vid); }
@@ -306,9 +292,7 @@ pub(crate) async fn authorize_versioned_request_with_tag_candidates(auth: &AuthC
 // TODO(port): withScopedReqObject takes a sync closure; the async authorizeRequestWithTags is inlined here
 async fn authorize_on_target(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action, target: ObjRef<'_>) -> APIErrorCode {
     let ObjRef { bucket, object } = target;
-    let Some(req_info) = logger::get_req_info(ctx) else {
-        return ERR_ACCESS_DENIED;
-    };
+    let req_info = logger::request_info(ctx);
     let empty_tags = String::new();
     let previous = (req_info.bucket_name.get(), req_info.object_name.get(), req_info.version_id.get());
     req_info.set_bucket_name(bucket.to_string());
@@ -375,9 +359,7 @@ async fn credentials_could_allow(auth: &AuthCtx<'_>, request_head: &ReqHead, cre
 // grant capable of allowing action on bucket/object once condition values
 // (such as copied source tags on CopyObject) are resolved.
 pub async fn can_potentially_allow_action_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action, target: ObjRef<'_>) -> bool {
-    let Some(req_info) = logger::get_req_info(ctx) else {
-        return false;
-    };
+    let req_info = logger::request_info(ctx);
     if authorize_on_target(auth, ctx, request_head, action, target).await == ERR_NONE || req_info.owner.get() {
         return true;
     }

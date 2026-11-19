@@ -2,7 +2,7 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::prelude::*;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::Arc;
 use s3lite_xmlio as xml;
@@ -31,18 +31,18 @@ pub type RestoreRequestType = String;
 pub const SELECT_RESTORE_REQUEST: &str = "SELECT";
 
 // Encryption specifies encryption setting on restored bucket
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct Encryption {
     #[serde(rename = "EncryptionType", default)]
     pub encryption_type: sse::Algorithm,
-    #[serde(rename = "KMSContext", default, skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "KMSContext", default)]
     pub kms_context: String,
-    #[serde(rename = "KMSKeyId", default, skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "KMSKeyId", default)]
     pub kms_key_id: String,
 }
 
 // MetadataEntry denotes name and value.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct MetadataEntry {
     #[serde(rename = "Name", default)]
     pub name: String,
@@ -51,24 +51,24 @@ pub struct MetadataEntry {
 }
 
 // S3Location specifies s3 location that receives result of a restore object request
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct S3Location {
-    #[serde(rename = "BucketName", default, skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "BucketName", default)]
     pub bucket_name: String,
     #[serde(rename = "Encryption", default)]
     pub encryption: Encryption,
-    #[serde(rename = "Prefix", default, skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "Prefix", default)]
     pub prefix: String,
-    #[serde(rename = "StorageClass", default, skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "StorageClass", default)]
     pub storage_class: String,
-    #[serde(rename = "Tagging", default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "Tagging", default)]
     pub tagging: Option<tags::Tags>,
     #[serde(rename = "UserMetadata", default)]
     pub user_metadata: Vec<MetadataEntry>,
 }
 
 // OutputLocation specifies bucket where object needs to be restored
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct OutputLocation {
     #[serde(rename = "S3", default)]
     pub s3: S3Location,
@@ -83,15 +83,15 @@ impl OutputLocation {
 
 // SelectParameters specifies sql select parameters
 // The embedded s3select.S3Select is shared (Arc): it is immutable once parsed and cannot be deep-cloned.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct SelectParameters {
     // embedded s3select.S3Select
-    pub s3_select: Arc<s3select::S3Select>,
+    pub s3_select: Arc<s3select::SelectRequest>,
 }
 
 impl std::ops::Deref for SelectParameters {
-    type Target = s3select::S3Select;
-    fn deref(&self) -> &s3select::S3Select {
+    type Target = s3select::SelectRequest;
+    fn deref(&self) -> &s3select::SelectRequest {
         &self.s3_select
     }
 }
@@ -105,21 +105,10 @@ impl std::fmt::Debug for SelectParameters {
     }
 }
 
-impl Serialize for SelectParameters {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        use serde::ser::SerializeStruct;
-        let mut state = serializer.serialize_struct("SelectParameters", 2)?;
-        state.serialize_field("Expression", &self.s3_select.expression)?;
-        state.serialize_field("ExpressionType", &self.s3_select.expression_type)?;
-        state.end()
-    }
-}
-
 impl<'de> Deserialize<'de> for SelectParameters {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         let sub = s3select::SubS3Select::deserialize(deserializer)?;
-        let mut sel = s3select::S3Select::default();
-        sel.from_sub(sub).map_err(serde::de::Error::custom)?;
+        let sel = s3select::SelectRequest::from_sub(sub).map_err(serde::de::Error::custom)?;
         Ok(SelectParameters { s3_select: Arc::new(sel) })
     }
 }
@@ -137,35 +126,32 @@ impl SelectParameters {
 }
 
 // RestoreObjectRequest - xml to restore a transitioned object
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename = "RestoreRequest")]
 pub struct RestoreObjectRequest {
     #[serde(skip)]
     pub xml_name: xml::Name, // `xml:"http://s3.amazonaws.com/doc/2006-03-01/ RestoreRequest" json:"-"`
-    #[serde(rename = "Days", default, skip_serializing_if = "is_zero_i32")]
+    #[serde(rename = "Days", default)]
     pub days: i32,
-    #[serde(rename = "Type", default, skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "Type", default)]
     pub type_: RestoreRequestType,
     #[serde(rename = "Tier", default)]
     pub tier: String,
-    #[serde(rename = "Description", default, skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "Description", default)]
     pub description: String,
-    #[serde(rename = "SelectParameters", default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "SelectParameters", default)]
     pub select_parameters: Option<SelectParameters>,
     #[serde(rename = "OutputLocation", default)]
     pub output_location: OutputLocation,
 }
 
-fn is_zero_i32(value: &i32) -> bool { *value == 0 }
-
 // Maximum 2MiB size per restore object request.
 pub const MAX_RESTORE_OBJECT_REQUEST_SIZE: i64 = 2 << 20;
 
 // parseRestoreRequest parses RestoreObjectRequest from xml
-pub fn parse_restore_request(reader: impl std::io::Read) -> Result<RestoreObjectRequest> {
-    let mut raw = Vec::new();
-    std::io::Read::read_to_end(&mut std::io::Read::take(reader, MAX_RESTORE_OBJECT_REQUEST_SIZE as u64), &mut raw)?;
-    xml::decode_first(&raw)
+pub fn parse_restore_request(body: &[u8]) -> Result<RestoreObjectRequest> {
+    let limit = body.len().min(MAX_RESTORE_OBJECT_REQUEST_SIZE as usize);
+    xml::decode_first(&body[..limit])
 }
 
 // restoreObjStatus represents a restore-object's status. It can be either

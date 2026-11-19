@@ -13,6 +13,12 @@ pub use s3lite_s3_api::front as s3_front;
 #[cfg(feature = "oidc-provider")]
 pub mod oidc_provider;
 
+#[cfg(feature = "scripted-http")]
+pub mod scripted_http;
+
+#[cfg(feature = "services-server")]
+pub mod services_server;
+
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 /// Runs `f` and turns a panic into `Err(message)`.  Used by the panic-path tests of every crate that

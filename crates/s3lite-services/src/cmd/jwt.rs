@@ -24,7 +24,7 @@ pub fn authenticate_node(access_key: &str, secret_key: &str) -> Result<String> {
     // Go: jwtgo.NewWithClaims(jwtgo.SigningMethodHS512, claims).SignedString(secret). Peers verify the claims and the
     // signature only, so the header member order of the JWT crate is as good as Go's.
     let header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS512);
-    Ok(jsonwebtoken::encode(&header, &*claims, &jsonwebtoken::EncodingKey::from_secret(secret_key.as_bytes()))?)
+    jsonwebtoken::encode(&header, &*claims, &jsonwebtoken::EncodingKey::from_secret(secret_key.as_bytes())).map_err(anyhow::Error::from)
 }
 
 /// The bearer token of the Authorization header: the value without a leading "Bearer " (any case), `None` when the
@@ -52,10 +52,16 @@ pub(crate) fn issuer_is(claims: &serde_json::Map<String, serde_json::Value>, wan
     }
 }
 
+// The key a metrics bearer token has to be signed with, and the user it names (none for the root user).
+struct MetricsSigner {
+    key: Vec<u8>,
+    user: Option<UserIdentity>,
+}
+
 // metricsSigningKey - the secret a metrics bearer token has to be signed with: the root secret for the root access key,
 // else the (enabled, unexpired) credentials of the user the token names. A token that does not parse gets an error
 // here and the parser rejects it (the answer is AuthTokenError::Authentication either way).
-async fn metrics_signing_key_with(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str) -> Result<Vec<u8>> {
+async fn metrics_signing_key_with(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str) -> Result<MetricsSigner> {
     let mut peek = xjwt::new_map_claims();
     let mut buffer = vec![0u8; xjwt::BASE64_BUFFER_SIZE];
     xjwt::parse_unverified_map_claims(token.as_bytes(), &mut peek, &mut buffer)?;
@@ -68,18 +74,14 @@ async fn metrics_signing_key_with(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str) ->
             // if root access is disabled, fail this request.
             return Err(AuthTokenError::AccessKeyDisabled.into());
         }
-        return Ok(auth.iam.active_cred.read().secret_key.clone().into_bytes());
+        return Ok(MetricsSigner { key: auth.iam.active_cred.read().secret_key.clone().into_bytes(), user: None });
     }
     let (user, ok) = auth.iam.iam_sys.get_user(ctx, &access_key).await;
     if !ok {
         // Credentials will be invalid but for disabled return a different error in such a scenario.
         return Err(if user.credentials.status == auth::ACCOUNT_OFF { AuthTokenError::AccessKeyDisabled.into() } else { AuthTokenError::InvalidAccessKeyID.into() });
     }
-    let cred = user.credentials;
-    if cred.is_temp() && cred.is_expired() {
-        return Err(AuthTokenError::InvalidAccessKeyID.into()); // expired credentials
-    }
-    Ok(cred.secret_key.into_bytes())
+    Ok(MetricsSigner { key: user.credentials.secret_key.clone().into_bytes(), user: Some(user) })
 }
 
 
@@ -93,27 +95,23 @@ pub(crate) async fn metrics_request_authenticate_with(auth: &AuthCtx<'_>, ctx: &
     let mut claims = xjwt::new_map_claims();
     // The parser's key lookup is a sync callback: the (async) lookup runs first, from the token's unverified access
     // key, and the callback hands its result over. The signature is still checked with that key.
-    let looked_up = parking_lot::Mutex::new(Some(metrics_signing_key_with(auth, ctx, &token).await));
-    if let Err(_err) = xjwt::parse_with_claims(&token, &mut claims, Some(&|_claims: &xjwt::MapClaims| -> Result<Vec<u8>> {
-        looked_up.lock().take().unwrap_or_else(|| Err(AuthTokenError::Authentication.into()))
-    })) {
+    let signer = metrics_signing_key_with(auth, ctx, &token).await;
+    let user = signer.as_ref().ok().and_then(|signer| signer.user.clone());
+    // Whatever the reason a key is not known, the answer is that the token does not authenticate.
+    let key = signer.map(|signer| signer.key).map_err(|_| AuthTokenError::Authentication);
+    if let Err(_err) = xjwt::parse_with_claims(&token, &mut claims, Some(&|_claims: &xjwt::MapClaims| -> Result<Vec<u8>> { key.clone().map_err(Into::into) })) {
         return Err(AuthTokenError::Authentication.into());
     }
-    if auth.iam.active_cred.read().access_key == claims.access_key {
+    let Some(user) = user else {
         return Ok((Some(*claims), Vec::new(), true));
-    }
-    let (groups, owner) = session_identity(auth, ctx, request, &mut claims).await?;
+    };
+    let (groups, owner) = session_identity(auth, ctx, request, &mut claims, user).await?;
     Ok((Some(*claims), groups, owner))
 }
 
 // The groups and the ownership of a metrics token of a user other than the root: the user must exist, its embedded
 // claims join the token's, and a session policy takes the ownership away.
-async fn session_identity(auth: &AuthCtx<'_>, ctx: &Ctx, request: &ReqHead, claims: &mut xjwt::MapClaims) -> Result<(Vec<String>, bool)> {
-    // Check if the access key is part of users credentials.
-    let (user, found) = auth.iam.iam_sys.get_user(ctx, &claims.access_key).await;
-    if !found {
-        return Err(AuthTokenError::InvalidAccessKeyID.into());
-    }
+async fn session_identity(auth: &AuthCtx<'_>, ctx: &Ctx, request: &ReqHead, claims: &mut xjwt::MapClaims, user: UserIdentity) -> Result<(Vec<String>, bool)> {
     let user_credentials = user.credentials;
     // get embedded claims
     let (embedded_claims, s3_error) = sigv4_verify::check_claims_from_token(auth, ctx, &get_session_token(request), &user_credentials);

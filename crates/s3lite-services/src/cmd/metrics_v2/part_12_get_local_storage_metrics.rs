@@ -146,10 +146,8 @@ pub(crate) fn get_batch_jobs_metrics(app: &'static AppState, options: MetricsGro
         let remote = collect_remote_metrics(app, &ctx, admin_types::METRICS_BATCH_JOBS, &CollectMetricsOpts::default()).await;
         realtime.merge(Some(&remote));
 
-        let Some(batch_jobs) = realtime.aggregated.batch_jobs.as_ref() else {
-            return metrics;
-        };
-        for job in batch_jobs.jobs.values() {
+        let jobs = realtime.aggregated.batch_jobs.map(|report| report.jobs).unwrap_or_default();
+        for job in jobs.values() {
             let job_type = to_snake(&job.job_metric.job_type);
             let (objects, objects_failed, bucket) = batch_job_progress(&job.job_metric);
             let labels = || [("bucket", bucket.clone()), ("jobId", job.job_metric.job_id.clone())];
@@ -161,3 +159,6 @@ pub(crate) fn get_batch_jobs_metrics(app: &'static AppState, options: MetricsGro
     Arc::new(group)
 }
 
+
+#[cfg(test)]
+mod tests;

@@ -10,18 +10,13 @@ pub struct Error {
 }
 
 impl Error {
-    pub fn new(code: &str, message: &str) -> Error {
+    pub(crate) fn new(code: &str, message: &str) -> Error {
         Error { code: code.to_string(), message: message.to_string() }
     }
 
     // Code contains error code.
     pub fn code(&self) -> String {
         self.code.clone()
-    }
-
-    // Error contains error message.
-    pub fn error(&self) -> String {
-        self.message.clone()
     }
 }
 
@@ -83,19 +78,9 @@ pub struct Tag {
 }
 
 impl Tag {
-    pub fn is_blank(&self) -> bool {
-        self.key == ""
-    }
-
-    pub fn ensure_valid(&self) -> std::result::Result<(), Error> {
+    pub(crate) fn ensure_valid(&self) -> std::result::Result<(), Error> {
         check_key(&self.key)?;
         check_value(&self.value)
-    }
-}
-
-impl std::fmt::Display for Tag {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}={}", self.key, self.value)
     }
 }
 
@@ -110,9 +95,6 @@ pub struct TagSet {
 }
 
 impl TagSet {
-    pub fn remove(&mut self, key: &str) {
-        self.tags.retain(|tag| tag.key != key);
-    }
 
     pub fn set(&mut self, key: &str, value: &str, fail_on_exist: bool) -> std::result::Result<(), Error> {
         if fail_on_exist && self.tags.iter().any(|tag| tag.key == key) {
@@ -178,30 +160,6 @@ impl Tags {
         self.tag_set.to_map()
     }
 
-    // Map is an alias of ToMap.
-    pub fn map(&self) -> HashMap<String, String> {
-        self.tag_set.to_map()
-    }
-
-    // ContainsKey - checks if the key is present.
-    pub fn contains_key(&self, key: &str) -> bool {
-        self.tag_set.tags.iter().any(|tag| tag.key == key)
-    }
-
-    // Set sets a tag.
-    pub fn set(&mut self, key: &str, value: &str) -> std::result::Result<(), Error> {
-        self.tag_set.set(key, value, false)
-    }
-
-    // Remove removes a tag.
-    pub fn remove_entries(&mut self, key: &str) {
-        self.tag_set.remove(key)
-    }
-
-    pub fn is_blank(&self) -> bool {
-        self.tag_set.tags.is_empty()
-    }
-
     // MarshalXML encodes to XML (root element Tagging).
     pub(crate) fn marshal_xml(&self) -> Result<Vec<u8>> {
         Ok(quick_xml::se::to_string(self)?.into_bytes())
@@ -220,12 +178,6 @@ impl Tags {
             }
         }
         Ok(())
-    }
-}
-
-impl std::fmt::Display for Tags {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.to_query())
     }
 }
 
@@ -284,7 +236,7 @@ fn parse_query(text: &str) -> Result<HashMap<String, String>> {
 
 // Parse decodes HTTP query formatted string into tags which is limited by isObject.
 // A query formatted string is like "key1=value1&key2=value2".
-pub fn parse_text(text: &str, is_object: bool) -> Result<Tags> {
+pub(crate) fn parse_text(text: &str, is_object: bool) -> Result<Tags> {
     let map = parse_query(text)?;
     new_tags_internal(&map, is_object)
 }

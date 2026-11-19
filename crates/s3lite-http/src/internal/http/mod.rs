@@ -16,8 +16,6 @@ mod headers;
 pub use headers::*;
 mod listener;
 pub use listener::*;
-mod request_recorder;
-pub use request_recorder::*;
 mod response_recorder;
 pub use response_recorder::*;
 mod server;

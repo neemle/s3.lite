@@ -10,6 +10,12 @@ use crate::internal::cachevalue;
 s3lite_state::state_struct! {
     /// Data scanner counters, metrics, sleepers, usage caches.
     pub struct ScannerState {
+        /// An object is checked for healing once in this many cycles (the scan selects them by the hash of their folder); a test sets 1
+        /// to have the scan check every object.
+        pub heal_object_select: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(HEAL_OBJECT_SELECT_PROB);
+        /// How often a namespace scan saves the data usage cache of a set while it runs, in nanoseconds; every scan adds up to a third
+        /// of it as jitter so that the sets do not save together.
+        pub cache_save_period: AtomicI64 = AtomicI64::new(30_000_000_000);
         /// uatomic.Duration -> AtomicI64 (nanoseconds)
         /// Was `static scannerCycle`.
         pub scanner_cycle: AtomicI64 = AtomicI64::new(60_000_000_000);

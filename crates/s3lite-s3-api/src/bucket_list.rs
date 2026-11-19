@@ -16,7 +16,7 @@ use s3s::{s3_error, S3Request, S3Response, S3Result};
 const MAX_BUCKETS: i32 = 10_000;
 
 pub(crate) async fn list_buckets(request: S3Request<ListBucketsInput>) -> S3Result<S3Response<ListBucketsOutput>> {
-    let context = Cx::of("ListBuckets", &request, "", "")?;
+    let context = Cx::of(&request);
     let caller = request.extensions.get::<Caller>().cloned().ok_or_else(|| context.deny(ERR_ACCESS_DENIED))?;
     let page = Paging::of(&request.input)?;
     let code = authorize_request_with(&AuthCtx::of(context.state), &context.ctx, &context.head, policy::LIST_ALL_MY_BUCKETS_ACTION).await;

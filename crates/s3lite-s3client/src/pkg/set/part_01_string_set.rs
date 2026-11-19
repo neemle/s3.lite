@@ -19,129 +19,18 @@ impl std::ops::DerefMut for StringSet {
     }
 }
 
-/// Anything `CreateStringSet` accepts (Go: variadic `...string`).
-pub trait IntoStringVec {
-    fn into_string_vec(self) -> Vec<String>;
-}
-
-impl IntoStringVec for Vec<String> {
-    fn into_string_vec(self) -> Vec<String> {
-        self
-    }
-}
-impl IntoStringVec for &Vec<String> {
-    fn into_string_vec(self) -> Vec<String> {
-        self.clone()
-    }
-}
-impl IntoStringVec for &[String] {
-    fn into_string_vec(self) -> Vec<String> {
-        self.to_vec()
-    }
-}
-impl IntoStringVec for Vec<&str> {
-    fn into_string_vec(self) -> Vec<String> {
-        self.into_iter().map(std::string::ToString::to_string).collect()
-    }
-}
-impl IntoStringVec for &Vec<&str> {
-    fn into_string_vec(self) -> Vec<String> {
-        self.iter().map(std::string::ToString::to_string).collect()
-    }
-}
-impl IntoStringVec for &[&str] {
-    fn into_string_vec(self) -> Vec<String> {
-        self.iter().map(std::string::ToString::to_string).collect()
-    }
-}
-impl IntoStringVec for Vec<&String> {
-    fn into_string_vec(self) -> Vec<String> {
-        self.into_iter().cloned().collect()
-    }
-}
-impl IntoStringVec for &[&String] {
-    fn into_string_vec(self) -> Vec<String> {
-        self.iter().map(|element| (*element).clone()).collect()
-    }
-}
-impl<const N: usize> IntoStringVec for [&str; N] {
-    fn into_string_vec(self) -> Vec<String> {
-        self.iter().map(std::string::ToString::to_string).collect()
-    }
-}
-impl<const N: usize> IntoStringVec for &[&str; N] {
-    fn into_string_vec(self) -> Vec<String> {
-        self.iter().map(std::string::ToString::to_string).collect()
-    }
-}
-impl<const N: usize> IntoStringVec for [String; N] {
-    fn into_string_vec(self) -> Vec<String> {
-        self.into_iter().collect()
-    }
-}
-impl<const N: usize> IntoStringVec for &[String; N] {
-    fn into_string_vec(self) -> Vec<String> {
-        self.to_vec()
-    }
-}
-impl IntoStringVec for &str {
-    fn into_string_vec(self) -> Vec<String> {
-        vec![self.to_string()]
-    }
-}
-impl IntoStringVec for String {
-    fn into_string_vec(self) -> Vec<String> {
-        vec![self]
-    }
-}
-impl IntoStringVec for &String {
-    fn into_string_vec(self) -> Vec<String> {
-        vec![self.clone()]
-    }
-}
-impl IntoStringVec for HashSet<String> {
-    fn into_string_vec(self) -> Vec<String> {
-        self.into_iter().collect()
-    }
-}
-impl IntoStringVec for &HashSet<String> {
-    fn into_string_vec(self) -> Vec<String> {
-        self.iter().cloned().collect()
-    }
-}
-impl IntoStringVec for BTreeSet<String> {
-    fn into_string_vec(self) -> Vec<String> {
-        self.into_iter().collect()
-    }
-}
-impl IntoStringVec for &BTreeSet<String> {
-    fn into_string_vec(self) -> Vec<String> {
-        self.iter().cloned().collect()
-    }
-}
-impl IntoStringVec for StringSet {
-    fn into_string_vec(self) -> Vec<String> {
-        self.0.into_iter().collect()
-    }
-}
-impl IntoStringVec for &StringSet {
-    fn into_string_vec(self) -> Vec<String> {
-        self.0.iter().cloned().collect()
-    }
-}
-
 /// NewStringSet - creates new string set.
 pub fn new_string_set() -> StringSet {
     StringSet(BTreeSet::new())
 }
 
 /// CreateStringSet - creates new string set with given string values.
-pub fn create_string_set<T: IntoStringVec>(sl: T) -> StringSet {
-    let mut set = new_string_set();
-    for k in sl.into_string_vec() {
-        set.add_entry(k);
-    }
-    set
+pub fn create_string_set<I>(items: I) -> StringSet
+where
+    I: IntoIterator,
+    I::Item: AsRef<str>,
+{
+    StringSet(items.into_iter().map(|item| item.as_ref().to_string()).collect())
 }
 
 impl StringSet {
@@ -183,12 +72,6 @@ impl StringSet {
             }
         }
         nset
-    }
-
-    /// Match - returns new set of the elements matching the glob-like pattern `matchString`
-    /// (`*` matches any sequence, `?` any single character).
-    pub fn match_(&self, match_string: &str) -> StringSet {
-        self.func_match(|set_elem, pat| wildcard_match(pat, set_elem), match_string)
     }
 
     /// ApplyFunc - returns new set containing each value processed by 'applyFn'.
@@ -247,49 +130,6 @@ impl StringSet {
         self.0.iter().cloned().collect()
     }
 
-    /// String - returns printable string of the set (Go: fmt.Sprintf("%s", set.ToSlice())).
-    pub fn string(&self) -> String {
-        format!("[{}]", self.to_slice().join(" "))
-    }
-
-    /// Clone (Go: CopyStringSet).
-    pub fn duplicate(&self) -> StringSet {
-        self.clone()
-    }
-
-}
-
-pub(super) fn wildcard_match(pattern: &str, name: &str) -> bool {
-    let pattern_chars: Vec<char> = pattern.chars().collect();
-    let n: Vec<char> = name.chars().collect();
-    let (mut pi, mut ni) = (0usize, 0usize);
-    let (mut star, mut mark) = (usize::MAX, 0usize);
-    while ni < n.len() {
-        if pi < pattern_chars.len() && (pattern_chars[pi] == '?' || pattern_chars[pi] == n[ni]) {
-            pi += 1;
-            ni += 1;
-        } else if pi < pattern_chars.len() && pattern_chars[pi] == '*' {
-            star = pi;
-            mark = ni;
-            pi += 1;
-        } else if star != usize::MAX {
-            pi = star + 1;
-            mark += 1;
-            ni = mark;
-        } else {
-            return false;
-        }
-    }
-    while pi < pattern_chars.len() && pattern_chars[pi] == '*' {
-        pi += 1;
-    }
-    pi == pattern_chars.len()
-}
-
-impl std::fmt::Display for StringSet {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.string())
-    }
 }
 
 impl Serialize for StringSet {
@@ -312,10 +152,10 @@ impl<'de> serde::de::Visitor<'de> for StringSetVisitor {
         f.write_str("a string or an array of strings")
     }
     fn visit_str<E: serde::de::Error>(self, v: &str) -> std::result::Result<StringSet, E> {
-        Ok(create_string_set(vec![v.to_string()]))
+        Ok(create_string_set([v]))
     }
     fn visit_string<E: serde::de::Error>(self, v: String) -> std::result::Result<StringSet, E> {
-        Ok(create_string_set(vec![v]))
+        Ok(create_string_set([v]))
     }
     fn visit_unit<E: serde::de::Error>(self) -> std::result::Result<StringSet, E> {
         Ok(new_string_set())
@@ -338,11 +178,5 @@ impl<'de> serde::de::Visitor<'de> for StringSetVisitor {
 impl<'de> Deserialize<'de> for StringSet {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         deserializer.deserialize_any(StringSetVisitor)
-    }
-}
-
-impl FromIterator<String> for StringSet {
-    fn from_iter<I: IntoIterator<Item = String>>(iter: I) -> Self {
-        StringSet(iter.into_iter().collect())
     }
 }

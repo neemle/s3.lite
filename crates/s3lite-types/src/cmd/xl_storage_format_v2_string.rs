@@ -3,36 +3,6 @@
 #![warn(unused_must_use)]
 use super::*;
 
-// func _() { var x [1]struct{}; _ = x[invalidVersionType-0] ... } compile-time constant checks
-const _: () = {
-    assert!(INVALID_VERSION_TYPE.0 == 0);
-    assert!(OBJECT_TYPE.0 == 1);
-    assert!(DELETE_TYPE.0 == 2);
-    assert!(LEGACY_TYPE.0 == 3);
-    assert!(LAST_VERSION_TYPE.0 == 4);
-};
-
-const _VERSION_TYPE_NAME: &str = "invalidVersionTypeObjectTypeDeleteTypeLegacyTypelastVersionType";
-
-const _VERSION_TYPE_INDEX: [u8; 6] = [0, 18, 28, 38, 48, 63];
-
-impl VersionType {
-    pub fn string(&self) -> String {
-        let i = *self;
-        let index = (i.0 as i64 - 0) as usize;
-        if index >= _VERSION_TYPE_INDEX.len() - 1 {
-            return "VersionType(".to_string() + &(i.0 as i64).to_string() + ")";
-        }
-        _VERSION_TYPE_NAME[_VERSION_TYPE_INDEX[index] as usize.._VERSION_TYPE_INDEX[index + 1] as usize].to_string()
-    }
-}
-
-impl std::fmt::Display for VersionType {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.string())
-    }
-}
-
 // func _() { var x [1]struct{}; _ = x[invalidErasureAlgo-0] ... } compile-time constant checks
 const _: () = {
     assert!(INVALID_ERASURE_ALGO.0 == 0);
@@ -52,11 +22,5 @@ impl ErasureAlgo {
             return "ErasureAlgo(".to_string() + &(i.0 as i64).to_string() + ")";
         }
         _ERASURE_ALGO_NAME[_ERASURE_ALGO_INDEX[index] as usize.._ERASURE_ALGO_INDEX[index + 1] as usize].to_string()
-    }
-}
-
-impl std::fmt::Display for ErasureAlgo {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.string())
     }
 }

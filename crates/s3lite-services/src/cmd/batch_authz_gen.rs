@@ -1,5 +1,5 @@
-//! PORT OF go-src/cmd/batch-authz_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
-//! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
+//! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/batch-authz_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
+//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
@@ -7,76 +7,64 @@ use crate::prelude::*;
 impl BatchJobSubmitter {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 7);
-        o = msgp::append_string(o, "v");
-        o = msgp::append_int(o, (*(&z.version)) as i64);
-        o = msgp::append_string(o, "t");
-        o = msgp::append_string(o, &z.type_);
-        o = msgp::append_string(o, "ak");
-        o = msgp::append_string(o, &z.access_key);
-        o = msgp::append_string(o, "pu");
-        o = msgp::append_string(o, &z.parent_user);
-        o = msgp::append_string(o, "ua");
-        o = msgp::append_go_time(o, (*(&z.updated_at)).clone());
-        o = msgp::append_string(o, "rb");
-        o = msgp::append_go_time(o, (*(&z.revoked_before)).clone());
-        o = msgp::append_string(o, "bd");
-        o = msgp::append_bytes(o, &(&z.binding)[..]);
-        Ok(o)
+        let mut output = msgp::append_map_header(bytes, 7);
+        output = msgp::append_string(output, "v");
+        output = msgp::append_int(output, self.version as i64);
+        output = msgp::append_string(output, "t");
+        output = msgp::append_string(output, &self.type_);
+        output = msgp::append_string(output, "ak");
+        output = msgp::append_string(output, &self.access_key);
+        output = msgp::append_string(output, "pu");
+        output = msgp::append_string(output, &self.parent_user);
+        output = msgp::append_string(output, "ua");
+        output = msgp::append_go_time(output, self.updated_at.clone());
+        output = msgp::append_string(output, "rb");
+        output = msgp::append_go_time(output, self.revoked_before.clone());
+        output = msgp::append_string(output, "bd");
+        output = msgp::append_bytes(output, &self.binding[..]);
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "v" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["Version"])?;
-                    z.version = v as _;
-                    bytes = r;
-                }
-                "t" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Type"])?;
-                    z.type_ = v.into();
-                    bytes = r;
-                }
-                "ak" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["AccessKey"])?;
-                    z.access_key = v.into();
-                    bytes = r;
-                }
-                "pu" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["ParentUser"])?;
-                    z.parent_user = v.into();
-                    bytes = r;
-                }
-                "ua" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["UpdatedAt"])?;
-                    z.updated_at = v;
-                    bytes = r;
-                }
-                "rb" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["RevokedBefore"])?;
-                    z.revoked_before = v;
-                    bytes = r;
-                }
-                "bd" => {
-                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["Binding"])?;
-                    z.binding = v;
-                    bytes = r;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, BATCH_JOB_SUBMITTER_FIELDS)
+    }
+
+    fn decode_field_version<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.version, msgp::read_int_bytes), &["Version"])
+    }
+
+    fn decode_field_type_<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.type_, msgp::read_string_bytes), &["Type"])
+    }
+
+    fn decode_field_access_key<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.access_key, msgp::read_string_bytes), &["AccessKey"])
+    }
+
+    fn decode_field_parent_user<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.parent_user, msgp::read_string_bytes), &["ParentUser"])
+    }
+
+    fn decode_field_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.updated_at, msgp::read_go_time_bytes), &["UpdatedAt"])
+    }
+
+    fn decode_field_revoked_before<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.revoked_before, msgp::read_go_time_bytes), &["RevokedBefore"])
+    }
+
+    fn decode_field_binding<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.binding, msgp::read_bytes_bytes), &["Binding"])
     }
 }
 
+const BATCH_JOB_SUBMITTER_FIELDS: &[msgp::FieldDecoder<BatchJobSubmitter>] = &[
+    msgp::FieldDecoder { name: "v", bit: 0, decode: BatchJobSubmitter::decode_field_version },
+    msgp::FieldDecoder { name: "t", bit: 0, decode: BatchJobSubmitter::decode_field_type_ },
+    msgp::FieldDecoder { name: "ak", bit: 0, decode: BatchJobSubmitter::decode_field_access_key },
+    msgp::FieldDecoder { name: "pu", bit: 0, decode: BatchJobSubmitter::decode_field_parent_user },
+    msgp::FieldDecoder { name: "ua", bit: 0, decode: BatchJobSubmitter::decode_field_updated_at },
+    msgp::FieldDecoder { name: "rb", bit: 0, decode: BatchJobSubmitter::decode_field_revoked_before },
+    msgp::FieldDecoder { name: "bd", bit: 0, decode: BatchJobSubmitter::decode_field_binding },
+];

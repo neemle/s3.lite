@@ -7,7 +7,6 @@
 //! text Go's `Parser.ParseString` returns (`1:75: unexpected token "x" (expected ...)`). The typed AST of the port is
 //! still produced by the hand written parser in `part_02_impl_ctx.rs` / `part_03_impl_ctx.rs`, which only runs on
 //! input the recognizer accepted.
-#![allow(dead_code)]
 mod build;
 mod goquote;
 mod run;
@@ -17,3 +16,6 @@ mod tags;
 pub use build::{Conv, FieldDef, Grammar, StructDef};
 pub use goquote::{parse_int_base0, quote_rune};
 pub use run::parse;
+
+#[cfg(test)]
+mod tests;

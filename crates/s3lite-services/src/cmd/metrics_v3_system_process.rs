@@ -74,32 +74,32 @@ pub(crate) fn load_proc_io_metrics(io: &proc_self::ProcIo, metrics: &mut MetricV
 }
 
 pub(crate) fn load_proc_fs_metrics(ctx: &Ctx, metrics: &mut MetricValues) {
-    match proc_self::stat() {
-        Err(error) => metrics_log_if(ctx, Some(&error), &[]),
-        Ok(stat) => load_proc_stat_metrics(&stat, metrics),
+    load_or_log(ctx, proc_self::stat(), |stat| load_proc_stat_metrics(&stat, metrics));
+    load_or_log(ctx, proc_self::io(), |io| load_proc_io_metrics(&io, metrics));
+    load_or_log(ctx, proc_self::limits(), |limits| load_proc_limit_metrics(&limits, metrics));
+    load_or_log(ctx, proc_self::open_fds(), |open_fds| load_proc_open_fds_metrics(open_fds, metrics));
+}
+
+pub(crate) fn load_proc_open_fds_metrics(open_fds: usize, metrics: &mut MetricValues) {
+    if open_fds > 0 {
+        metrics.set(PROCESS_FILE_DESCRIPTOR_OPEN_TOTAL, open_fds as f64, &[]);
     }
-    match proc_self::io() {
+}
+
+/// Hands what /proc said to `load`; when it could not be read, logs why.
+fn load_or_log<T>(ctx: &Ctx, read: Result<T>, load: impl FnOnce(T)) {
+    match read {
         Err(error) => metrics_log_if(ctx, Some(&error), &[]),
-        Ok(io) => load_proc_io_metrics(&io, metrics),
+        Ok(value) => load(value),
     }
-    match proc_self::limits() {
-        Err(error) => metrics_log_if(ctx, Some(&error), &[]),
-        Ok(limits) => {
-            if limits.open_files > 0 {
-                metrics.set(PROCESS_FILE_DESCRIPTOR_LIMIT_TOTAL, limits.open_files as f64, &[]);
-            }
-            if limits.address_space > 0 {
-                metrics.set(PROCESS_VIRTUAL_MEMORY_MAX_BYTES, limits.address_space as f64, &[]);
-            }
-        }
+}
+
+pub(crate) fn load_proc_limit_metrics(limits: &proc_self::ProcLimits, metrics: &mut MetricValues) {
+    if limits.open_files > 0 {
+        metrics.set(PROCESS_FILE_DESCRIPTOR_LIMIT_TOTAL, limits.open_files as f64, &[]);
     }
-    match proc_self::open_fds() {
-        Err(error) => metrics_log_if(ctx, Some(&error), &[]),
-        Ok(open_f_ds) => {
-            if open_f_ds > 0 {
-                metrics.set(PROCESS_FILE_DESCRIPTOR_OPEN_TOTAL, open_f_ds as f64, &[]);
-            }
-        }
+    if limits.address_space > 0 {
+        metrics.set(PROCESS_VIRTUAL_MEMORY_MAX_BYTES, limits.address_space as f64, &[]);
     }
 }
 
@@ -108,9 +108,7 @@ pub(crate) fn load_process_metrics(app: &AppState, ctx: &Ctx, metrics: &mut Metr
     // TODO(port): runtime.NumGoroutine() has no Rust equivalent; use tokio task count if available
     metrics.set(PROCESS_GO_ROUTINE_TOTAL, tokio::runtime::Handle::try_current().map_or(0, |handle| handle.metrics().num_alive_tasks()) as f64, &[]);
 
-    if *app.life.boot_time != SystemTime::UNIX_EPOCH {
-        metrics.set(PROCESS_UPTIME_SECONDS, app.life.boot_time.elapsed().unwrap_or_default().as_secs_f64(), &[]);
-    }
+    metrics.set(PROCESS_UPTIME_SECONDS, app.life.boot_time.elapsed().unwrap_or_default().as_secs_f64(), &[]);
 
     load_proc_fs_metrics(ctx, metrics);
 
@@ -122,3 +120,6 @@ pub(crate) fn load_process_metrics(app: &AppState, ctx: &Ctx, metrics: &mut Metr
         }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

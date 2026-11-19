@@ -85,14 +85,14 @@ fn a_borrow_taken_before_a_replacement_stays_valid() {
 
 #[test]
 fn writing_the_same_value_back_changes_nothing() {
-    let v = Arc::new(5_u32);
-    let slot = Svc::with(v.clone());
+    let value = Arc::new(5_u32);
+    let slot = Svc::with(value.clone());
     {
         let mut w = slot.write();
         assert_eq!(**w.as_ref().unwrap(), 5);
-        *w = Some(v.clone());
+        *w = Some(value.clone());
     }
-    assert!(Arc::ptr_eq(slot.read().as_ref().unwrap(), &v));
+    assert!(Arc::ptr_eq(slot.read().as_ref().unwrap(), &value));
 }
 
 #[test]
@@ -121,25 +121,25 @@ fn readers_see_whole_values_while_a_writer_replaces() {
             std::thread::spawn(move || {
                 let mut last = 0;
                 for _ in 0..2000 {
-                    let v = **slot.read().as_ref().unwrap();
-                    assert!(v >= last && v <= 500, "{} after {}", v, last);
-                    last = v;
+                    let test_slot = **slot.read().as_ref().unwrap();
+                    assert!(test_slot >= last && test_slot <= 500, "{} after {}", test_slot, last);
+                    last = test_slot;
                 }
             })
         })
-        .for_each(|r| r.join().unwrap());
+        .for_each(|item| item.join().unwrap());
     assert_eq!(**slot.read().as_ref().unwrap(), 500);
 }
 
 #[test]
 fn atomic_pointer_loads_what_was_stored() {
-    let p: AtomicPointer<String> = AtomicPointer::new();
-    assert!(p.is_nil());
-    let payload = catch_unwind(AssertUnwindSafe(|| p.load())).unwrap_err();
+    let atomic_pointer: AtomicPointer<String> = AtomicPointer::new();
+    assert!(atomic_pointer.is_nil());
+    let payload = catch_unwind(AssertUnwindSafe(|| atomic_pointer.load())).unwrap_err();
     assert!(NotInitialized::from_payload(payload.as_ref()).is_some());
-    p.store("x".to_string());
-    assert!(!p.is_nil());
-    assert_eq!(p.load().as_str(), "x");
+    atomic_pointer.store("x".to_string());
+    assert!(!atomic_pointer.is_nil());
+    assert_eq!(atomic_pointer.load().as_str(), "x");
 }
 
 state_struct! {
@@ -159,19 +159,19 @@ fn a_context_starts_at_the_initial_values_and_is_const_constructible() {
     assert_eq!(GLOBAL_DEMO.counter.load(Ordering::SeqCst), 7);
     assert!(GLOBAL_DEMO.flag.load(Ordering::SeqCst));
     assert!(GLOBAL_DEMO.greeter.is_none());
-    let d = Demo::default();
-    assert_eq!(d.counter.load(Ordering::SeqCst), 7);
+    let demo = Demo::default();
+    assert_eq!(demo.counter.load(Ordering::SeqCst), 7);
 }
 
 #[test]
 fn fresh_contexts_are_independent_partial_states() {
-    let a = Demo::new();
-    let b = Demo::new();
-    a.counter.store(1, Ordering::SeqCst);
-    a.greeter.svc_set(Some(Arc::new(Fake("a"))));
-    assert_eq!(b.counter.load(Ordering::SeqCst), 7);
-    assert!(b.greeter.svc_get().is_err());
-    assert_eq!(a.greeter.greet(), "hello from a");
+    let demo = Demo::new();
+    let other_demo = Demo::new();
+    demo.counter.store(1, Ordering::SeqCst);
+    demo.greeter.svc_set(Some(Arc::new(Fake("a"))));
+    assert_eq!(other_demo.counter.load(Ordering::SeqCst), 7);
+    assert!(other_demo.greeter.svc_get().is_err());
+    assert_eq!(demo.greeter.greet(), "hello from a");
     // a partially built state answers the typed error for what it lacks
-    assert_eq!(b.greeter.svc_get().err().map(|e| e.service.contains("Greeter")), Some(true));
+    assert_eq!(other_demo.greeter.svc_get().err().map(|error| error.service.contains("Greeter")), Some(true));
 }

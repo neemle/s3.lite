@@ -4,7 +4,7 @@ use crate::vendor::participle::lexer;
 use super::*;
 
 pub(crate) static SQL_LEXER: std::sync::LazyLock<lexer::Definition> = std::sync::LazyLock::new(|| {
-    lexer::must(lexer::regexp(
+    lexer::Definition::new(
         concat!(
             r#"([\t\n\f\r ]+)"#,
             r#"|(?P<Timeword>(?i)(?-u:\b)(?:YEAR|MONTH|DAY|HOUR|MINUTE|SECOND|TIMEZONE_HOUR|TIMEZONE_MINUTE)(?-u:\b))"#,
@@ -16,21 +16,13 @@ pub(crate) static SQL_LEXER: std::sync::LazyLock<lexer::Definition> = std::sync:
             r#"|(?P<LitString>'([^']*('')?)*')"#,
             r#"|(?P<Operators><>|!=|<=|>=|\.\*|\[\*\]|[-+*/%,.()=<>\[\]])"#,
         ),
-    ))
+    )
 });
 
 // SQLParser is used to parse SQL statements
-// TODO(port): participle.MustBuild(&Select{}, participle.Lexer(sqlLexer),
-// participle.CaseInsensitive("Keyword"), participle.CaseInsensitive("Timeword"))
-pub(crate) static SQL_PARSER: std::sync::LazyLock<participle::Parser<Select>> = std::sync::LazyLock::new(|| {
+pub(crate) static SQL_PARSER: std::sync::LazyLock<participle::Parser> = std::sync::LazyLock::new(|| {
     let symbols = SQL_LEXER.symbols();
     let names: Vec<&str> = symbols.iter().map(std::string::String::as_str).collect();
-    let grammar = participle::engine::Grammar::build("Select", GRAMMAR, &names)
-        .unwrap_or_else(|error| panic!("participle: {error}"));
-    participle::must_build::<Select>(vec![
-        participle::engine(std::sync::Arc::new(grammar)),
-        participle::lexer(&*SQL_LEXER),
-        participle::case_insensitive("Keyword"),
-        participle::case_insensitive("Timeword"),
-    ])
+    let grammar = participle::engine::Grammar::build("Select", GRAMMAR, &names).expect("the SQL grammar compiles");
+    participle::Parser::new(SQL_LEXER.clone(), &["Keyword", "Timeword"], grammar)
 });

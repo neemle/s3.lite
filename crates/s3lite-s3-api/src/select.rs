@@ -41,7 +41,7 @@ pub(crate) async fn select_object_content(
     req: S3Request<SelectObjectContentInput>,
 ) -> S3Result<S3Response<SelectObjectContentOutput>> {
     let i = &req.input;
-    let reader = Read::open("SelectObject", &req, (&i.bucket, &i.key), true).await?;
+    let reader = Read::open(&req, (&i.bucket, &i.key), true).await?;
     if !reader.cx.head.value(xhttp::RANGE).is_empty() {
         return Err(reader.cx.deny(ERR_UNSUPPORTED_RANGE_HEADER));
     }
@@ -124,9 +124,8 @@ fn open_engine(reader: &Read, ctx: &Ctx, oi: &ObjectInfo, request: &s3s::dto::Se
     let context = &reader.cx;
     let size = oi.get_actual_size().map_err(|error| context.fail(&error))?;
     let xml = request_xml(request).map_err(|error| context.fail(&error))?;
-    let mut engine = new_s3_select(&mut xml.as_slice()).map_err(|error| select_error(reader, &error))?;
-    engine.open(Box::new(object_reader(reader, ctx, size))).map_err(|error| select_error(reader, &error))?;
-    Ok(engine)
+    let request = new_s3_select(&mut xml.as_slice()).map_err(|error| select_error(reader, &error))?;
+    request.open(Box::new(object_reader(reader, ctx, size))).map_err(|error| select_error(reader, &error))
 }
 
 /// The request in the XML form the engine parses (s3s parsed the body into its typed request).

@@ -4,7 +4,7 @@ use anyhow::anyhow;
 use s3lite_kernel::domain::kernel::cachevalue::{new, new_from_func, AsyncUpdateFn, Opts};
 use s3lite_kernel::domain::kernel::{amztime, net, parse, pathx};
 use s3lite_kernel::internal::bucket::bandwidth::new_bucket_measurement;
-use s3lite_kernel::internal::ioutil::{io_pipe, os_same_file};
+use s3lite_kernel::internal::ioutil::{io_pipe, os_same_file, IoPipeWriter};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -127,21 +127,28 @@ async fn an_async_error_without_last_good_is_returned_whatever_the_options() {
     assert_eq!(cache.get_async().await.unwrap_err().to_string(), "source down");
 }
 
+type WriteHandle = std::thread::JoinHandle<std::io::Result<usize>>;
+
+fn spawn_write(writer: &Arc<IoPipeWriter>, bytes: &'static [u8]) -> WriteHandle {
+    let writer = writer.clone();
+    std::thread::spawn(move || writer.write_from(bytes))
+}
+
+/// Starts two writers on the pipe; the second one has to wait for the first one's data.
+fn spawn_two_writers(writer: &Arc<IoPipeWriter>) -> (WriteHandle, WriteHandle) {
+    let first = spawn_write(writer, b"one");
+    std::thread::sleep(Duration::from_millis(60));
+    let second = spawn_write(writer, b"two");
+    std::thread::sleep(Duration::from_millis(60));
+    (first, second)
+}
+
 #[test]
 fn a_pending_writer_fails_when_the_reader_closes_or_the_writer_is_closed_under_it() {
     // reader side: the second writer waits for the first one's data, then the reader goes away
     let (reader, writer) = io_pipe();
     let writer = Arc::new(writer);
-    let first = {
-        let writer = writer.clone();
-        std::thread::spawn(move || writer.write_from(b"one"))
-    };
-    std::thread::sleep(Duration::from_millis(60));
-    let second = {
-        let writer = writer.clone();
-        std::thread::spawn(move || writer.write_from(b"two"))
-    };
-    std::thread::sleep(Duration::from_millis(60));
+    let (first, second) = spawn_two_writers(&writer);
     reader.close_with_error(Some(anyhow!("reader gone"))).unwrap();
     assert_eq!(second.join().unwrap().unwrap_err().to_string(), "reader gone");
     assert_eq!(first.join().unwrap().unwrap_err().to_string(), "reader gone");
@@ -149,16 +156,7 @@ fn a_pending_writer_fails_when_the_reader_closes_or_the_writer_is_closed_under_i
     // writer side: the second writer waits, the pipe is closed from the writer end
     let (reader, writer) = io_pipe();
     let writer = Arc::new(writer);
-    let first = {
-        let writer = writer.clone();
-        std::thread::spawn(move || writer.write_from(b"one"))
-    };
-    std::thread::sleep(Duration::from_millis(60));
-    let second = {
-        let writer = writer.clone();
-        std::thread::spawn(move || writer.write_from(b"two"))
-    };
-    std::thread::sleep(Duration::from_millis(60));
+    let (first, second) = spawn_two_writers(&writer);
     writer.close().unwrap();
     assert_eq!(second.join().unwrap().unwrap_err().to_string(), "io: read/write on closed pipe");
     let mut buffer = [0u8; 8];
@@ -338,4 +336,56 @@ async fn a_request_that_cannot_be_sent_is_not_a_down_host_and_a_missing_host_is(
     assert!(!net::is_network_or_host_down(&anyhow::Error::new(invalid), false));
     let missing = reqwest::Client::new().get("http://no-such-host.invalid/").send().await.unwrap_err();
     assert!(net::is_network_or_host_down(&anyhow::Error::new(missing), false));
+}
+
+#[test]
+fn only_a_scheme_with_a_rooted_remainder_leaves_the_host_out() {
+    for (text, omitted) in [("file:/tmp/data", true), ("file:data", false), ("/tmp/data", false), ("///tmp/data", false)] {
+        assert_eq!(net::parse_go_url(text).unwrap().omit_host, omitted, "{text}");
+    }
+    assert_eq!(net::parse_go_url("///tmp/data").unwrap().path, "///tmp/data");
+}
+
+#[test]
+fn a_url_that_omits_its_host_still_prints_the_host_or_the_user_it_has() {
+    assert_eq!(net::URL { host: "server".to_string(), ..Default::default() }.string(), "//server");
+    let with_user = net::parse_go_url("//user@/x").unwrap();
+    assert_eq!(with_user.string(), "//user@/x");
+
+    let mut hidden_host = net::parse_go_url("file:/x").unwrap();
+    assert_eq!(hidden_host.string(), "file:/x");
+    hidden_host.host = "server".to_string();
+    assert_eq!(hidden_host.string(), "file://server/x", "a host that is there is printed even when the host was omitted");
+
+    let mut hidden_user = net::parse_go_url("//user@/x").unwrap();
+    hidden_user.scheme = "file".to_string();
+    hidden_user.omit_host = true;
+    assert_eq!(hidden_user.string(), "file://user@/x", "a user keeps the authority");
+}
+
+#[test]
+fn a_bracket_that_is_not_closed_stays_part_of_the_host() {
+    let url = net::URL { host: "[abc".to_string(), ..Default::default() };
+    assert_eq!(url.hostname(), "[abc");
+    let closed = net::URL { host: "[::1]:9000".to_string(), ..Default::default() };
+    assert_eq!((closed.hostname().as_str(), closed.port().as_str()), ("::1", "9000"));
+}
+
+#[test]
+fn a_writer_that_waits_for_the_previous_bytes_fails_when_the_reader_closes() {
+    let (reader, writer) = io_pipe();
+    let writer = Arc::new(writer);
+    let writers: Vec<_> = [b"one", b"two"]
+        .into_iter()
+        .map(|bytes| {
+            let writer = writer.clone();
+            std::thread::spawn(move || writer.write_from(bytes))
+        })
+        .collect();
+    std::thread::sleep(Duration::from_millis(200));
+    reader.close().unwrap();
+    for handle in writers {
+        let error = handle.join().unwrap().unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe);
+    }
 }

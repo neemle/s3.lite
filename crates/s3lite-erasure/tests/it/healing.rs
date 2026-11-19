@@ -23,7 +23,7 @@ const SIZE: usize = 300;
 
 type Disks = Vec<Option<Arc<dyn StorageAPI>>>;
 
-fn t(secs: i64) -> Timestamp {
+fn timestamp_at(secs: i64) -> Timestamp {
     Timestamp::from_unix(secs, 0).unwrap()
 }
 
@@ -46,12 +46,12 @@ fn the_drives_with_the_common_mod_time_and_a_valid_copy_stay_online() {
     let drives = open_drives("online", 6);
     let disks = apis(&drives);
     let mut metas = copies(1000);
-    metas[3] = FileInfo { mod_time: t(1000), ..Default::default() }; // the right time, no valid erasure info
-    metas[4].mod_time = t(900); // an older copy
+    metas[3] = FileInfo { mod_time: timestamp_at(1000), ..Default::default() }; // the right time, no valid erasure info
+    metas[4].mod_time = timestamp_at(900); // an older copy
     let mut errs: Vec<Option<anyhow::Error>> = (0..6).map(|_| None).collect();
     errs[5] = some(SE::DiskNotFound);
     let (online, mod_time, etag) = list_online_disks(&disks, &metas, &errs, 3);
-    assert_eq!((mod_time, etag.as_str()), (t(1000), ""));
+    assert_eq!((mod_time, etag.as_str()), (timestamp_at(1000), ""));
     let present: Vec<bool> = online.iter().map(Option::is_some).collect();
     assert_eq!(present, vec![true, true, true, false, false, false]);
     assert!(Arc::ptr_eq(online[1].as_ref().unwrap(), disks[1].as_ref().unwrap()));
@@ -63,7 +63,7 @@ fn without_a_common_mod_time_the_etag_of_the_copies_in_quorum_decides() {
     let disks = apis(&drives);
     let mut metas = copies(0);
     for (index, meta) in metas.iter_mut().enumerate() {
-        meta.mod_time = t(1000 + index as i64); // no two copies agree on the time
+        meta.mod_time = timestamp_at(1000 + index as i64); // no two copies agree on the time
         meta.version_id = String::new(); // the null version
     }
     metas[2].metadata.insert("etag".to_string(), "other".to_string());
@@ -235,7 +235,7 @@ async fn offline_failed_and_outdated_drives_fail_all_their_parts() {
     input.online[4] = None; // offline
     input.errs[5] = some(SE::FileNotFound); // the read of its xl.meta failed and left no metadata
     input.metas[5] = FileInfo::default();
-    input.metas[1].mod_time = t(900); // an outdated copy
+    input.metas[1].mod_time = timestamp_at(900); // an outdated copy
     input.metas[0].data_dir = "00000000-0000-0000-0000-000000000002".to_string(); // a different data dir: outdated as well
     input.latest = input.metas[2].clone();
     let audited = audit(input, HEAL_NORMAL_SCAN).await;
@@ -253,7 +253,7 @@ async fn with_a_quorum_etag_the_etag_decides_which_copies_are_outdated() {
     let mut input = inputs(&stored).await;
     input.by_etag = true;
     input.metas[2].metadata.insert("etag".to_string(), "other".to_string());
-    input.metas[3].mod_time = t(900); // the mod time is not compared when the etag is
+    input.metas[3].mod_time = timestamp_at(900); // the mod time is not compared when the etag is
     let audited = audit(input, HEAL_NORMAL_SCAN).await;
     let mut want = all(CHECK_PART_SUCCESS);
     want[2] = CHECK_PART_FILE_CORRUPT;

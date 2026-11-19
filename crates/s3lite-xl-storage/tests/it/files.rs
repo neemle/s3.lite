@@ -6,15 +6,15 @@ use s3lite_types::cmd::{DeleteOptions, StorageError as SE};
 use tokio::io::AsyncReadExt;
 
 async fn drive_with_volume(tag: &str) -> Drive {
-    let d = open_drive(tag);
-    d.api().make_vol(&ctx(), "bucket-a".to_string()).await.unwrap();
-    d
+    let drive = open_drive(tag);
+    drive.api().make_vol(&ctx(), "bucket-a".to_string()).await.unwrap();
+    drive
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn write_all_and_read_all_round_trip_through_the_filesystem() {
-    let d = drive_with_volume("wall").await;
-    let api = d.api();
+    let drive = drive_with_volume("wall").await;
+    let api = drive.api();
     api.write_all(
         &ctx(),
         "bucket-a".into(),
@@ -24,7 +24,7 @@ async fn write_all_and_read_all_round_trip_through_the_filesystem() {
     .await
     .unwrap();
     assert_eq!(
-        std::fs::read(d.path("bucket-a/dir/sub/file.bin")).unwrap(),
+        std::fs::read(drive.path("bucket-a/dir/sub/file.bin")).unwrap(),
         b"hello drive"
     );
     let back = api
@@ -37,13 +37,13 @@ async fn write_all_and_read_all_round_trip_through_the_filesystem() {
     api.write_all(&ctx(), "bucket-a".into(), "dir/sub/file.bin".into(), b"x".to_vec())
         .await
         .unwrap();
-    assert_eq!(std::fs::read(d.path("bucket-a/dir/sub/file.bin")).unwrap(), b"x");
+    assert_eq!(std::fs::read(drive.path("bucket-a/dir/sub/file.bin")).unwrap(), b"x");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn reading_a_missing_file_or_volume_reports_the_typed_error() {
-    let d = drive_with_volume("rmiss").await;
-    let api = d.api();
+    let drive = drive_with_volume("rmiss").await;
+    let api = drive.api();
     let error = api.read_all(&ctx(), "bucket-a".into(), "nope".into()).await.unwrap_err();
     assert!(is_storage_err(&error, &SE::FileNotFound), "{error:#}");
     let error = api
@@ -55,21 +55,21 @@ async fn reading_a_missing_file_or_volume_reports_the_typed_error() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn append_file_creates_then_extends() {
-    let d = drive_with_volume("append").await;
-    let api = d.api();
+    let drive = drive_with_volume("append").await;
+    let api = drive.api();
     api.append_file(&ctx(), "bucket-a".into(), "log/part".into(), b"abc".to_vec())
         .await
         .unwrap();
     api.append_file(&ctx(), "bucket-a".into(), "log/part".into(), b"def".to_vec())
         .await
         .unwrap();
-    assert_eq!(std::fs::read(d.path("bucket-a/log/part")).unwrap(), b"abcdef");
+    assert_eq!(std::fs::read(drive.path("bucket-a/log/part")).unwrap(), b"abcdef");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn create_file_writes_the_declared_bytes_and_never_overwrites() {
-    let d = drive_with_volume("create").await;
-    let api = d.api();
+    let drive = drive_with_volume("create").await;
+    let api = drive.api();
     let data = vec![7u8; 100_000];
     let mut rd = &data[..];
     let source = FileSource {
@@ -79,19 +79,19 @@ async fn create_file_writes_the_declared_bytes_and_never_overwrites() {
     api.create_file(&ctx(), String::new(), StoragePath::new("bucket-a", "o/part.1"), source)
         .await
         .unwrap();
-    assert_eq!(std::fs::read(d.path("bucket-a/o/part.1")).unwrap(), data);
+    assert_eq!(std::fs::read(drive.path("bucket-a/o/part.1")).unwrap(), data);
 
     let mut rd2 = &data[..10];
     let src2 = FileSource {
         size: 10,
         reader: &mut rd2,
     };
-    let r = api
+    let file = api
         .create_file(&ctx(), String::new(), StoragePath::new("bucket-a", "o/part.1"), src2)
         .await;
-    assert!(r.is_err(), "a part file is created exclusively");
+    assert!(file.is_err(), "a part file is created exclusively");
     assert_eq!(
-        std::fs::read(d.path("bucket-a/o/part.1")).unwrap(),
+        std::fs::read(drive.path("bucket-a/o/part.1")).unwrap(),
         data,
         "the existing file is untouched"
     );
@@ -99,24 +99,24 @@ async fn create_file_writes_the_declared_bytes_and_never_overwrites() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn create_file_with_short_input_fails() {
-    let d = drive_with_volume("short").await;
+    let drive = drive_with_volume("short").await;
     let data = vec![1u8; 10];
     let mut rd = &data[..];
     let source = FileSource {
         size: 1000,
         reader: &mut rd,
     };
-    let r = d
+    let file = drive
         .api()
         .create_file(&ctx(), String::new(), StoragePath::new("bucket-a", "o/part.1"), source)
         .await;
-    assert!(r.is_err(), "10 bytes cannot satisfy a declared size of 1000");
+    assert!(file.is_err(), "10 bytes cannot satisfy a declared size of 1000");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn read_file_and_read_file_stream_honour_offsets() {
-    let d = drive_with_volume("readoff").await;
-    let api = d.api();
+    let drive = drive_with_volume("readoff").await;
+    let api = drive.api();
     let data: Vec<u8> = (0..=255u8).cycle().take(5000).collect();
     api.write_all(&ctx(), "bucket-a".into(), "f".into(), data.clone())
         .await
@@ -145,8 +145,8 @@ async fn read_file_and_read_file_stream_honour_offsets() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn list_dir_marks_directories_with_a_trailing_slash() {
-    let d = drive_with_volume("listdir").await;
-    let api = d.api();
+    let drive = drive_with_volume("listdir").await;
+    let api = drive.api();
     api.write_all(&ctx(), "bucket-a".into(), "top/file1".into(), b"1".to_vec())
         .await
         .unwrap();
@@ -168,8 +168,8 @@ async fn list_dir_marks_directories_with_a_trailing_slash() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn rename_file_moves_content_and_creates_parents() {
-    let d = drive_with_volume("rename").await;
-    let api = d.api();
+    let drive = drive_with_volume("rename").await;
+    let api = drive.api();
     api.write_all(&ctx(), "bucket-a".into(), "src/f".into(), b"payload".to_vec())
         .await
         .unwrap();
@@ -178,14 +178,14 @@ async fn rename_file_moves_content_and_creates_parents() {
         dst: StoragePath::new("bucket-a", "deep/er/dst"),
     };
     api.rename_file(&ctx(), mv).await.unwrap();
-    assert!(!d.path("bucket-a/src/f").exists());
-    assert_eq!(std::fs::read(d.path("bucket-a/deep/er/dst")).unwrap(), b"payload");
+    assert!(!drive.path("bucket-a/src/f").exists());
+    assert_eq!(std::fs::read(drive.path("bucket-a/deep/er/dst")).unwrap(), b"payload");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn delete_removes_a_file_and_recursive_delete_a_tree() {
-    let d = drive_with_volume("delete").await;
-    let api = d.api();
+    let drive = drive_with_volume("delete").await;
+    let api = drive.api();
     api.write_all(&ctx(), "bucket-a".into(), "t/a".into(), b"a".to_vec())
         .await
         .unwrap();
@@ -195,13 +195,13 @@ async fn delete_removes_a_file_and_recursive_delete_a_tree() {
     api.delete(&ctx(), "bucket-a".into(), "t/a".into(), DeleteOptions::default())
         .await
         .unwrap();
-    assert!(!d.path("bucket-a/t/a").exists());
-    let mut o = DeleteOptions::default();
-    o.recursive = true;
-    o.immediate = true;
-    api.delete(&ctx(), "bucket-a".into(), "t".into(), o).await.unwrap();
+    assert!(!drive.path("bucket-a/t/a").exists());
+    let mut delete_options = DeleteOptions::default();
+    delete_options.recursive = true;
+    delete_options.immediate = true;
+    api.delete(&ctx(), "bucket-a".into(), "t".into(), delete_options).await.unwrap();
     assert!(
-        !d.path("bucket-a/t").exists(),
+        !drive.path("bucket-a/t").exists(),
         "the tree is gone (moved to trash or purged)"
     );
     let error = api
@@ -213,8 +213,8 @@ async fn delete_removes_a_file_and_recursive_delete_a_tree() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stat_info_file_reports_size_and_name() {
-    let d = drive_with_volume("stat").await;
-    let api = d.api();
+    let drive = drive_with_volume("stat").await;
+    let api = drive.api();
     api.write_all(&ctx(), "bucket-a".into(), "s/file".into(), vec![0u8; 321])
         .await
         .unwrap();
@@ -229,9 +229,9 @@ async fn stat_info_file_reports_size_and_name() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn paths_with_overlong_segments_are_refused() {
-    let d = drive_with_volume("longname").await;
+    let drive = drive_with_volume("longname").await;
     let long = "x".repeat(300);
-    let error = d
+    let error = drive
         .api()
         .write_all(&ctx(), "bucket-a".into(), long, b"1".to_vec())
         .await

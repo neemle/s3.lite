@@ -211,14 +211,14 @@ pub(crate) const PROXIED_GET_TAGGING_REQUEST_FAILURES: MetricName = Cow::Borrowe
 pub(crate) const PROXIED_DELETE_TAGGING_REQUEST_FAILURES: MetricName = Cow::Borrowed("proxied_delete_tagging_requests_failures");
 
 pub(crate) const FREE_BYTES: MetricName = Cow::Borrowed("free_bytes");
-pub const READ_BYTES: MetricName = Cow::Borrowed("read_bytes");
+pub(crate) const READ_BYTES: MetricName = Cow::Borrowed("read_bytes");
 pub(crate) const RCHAR_BYTES: MetricName = Cow::Borrowed("rchar_bytes");
 pub(crate) const RECEIVED_BYTES: MetricName = Cow::Borrowed("received_bytes");
 pub(crate) const LATENCY_MILLI_SEC: MetricName = Cow::Borrowed("latency_ms");
 pub(crate) const SENT_BYTES: MetricName = Cow::Borrowed("sent_bytes");
 pub(crate) const TOTAL_BYTES: MetricName = Cow::Borrowed("total_bytes");
 pub(crate) const USED_BYTES: MetricName = Cow::Borrowed("used_bytes");
-pub const WRITE_BYTES: MetricName = Cow::Borrowed("write_bytes");
+pub(crate) const WRITE_BYTES: MetricName = Cow::Borrowed("write_bytes");
 pub(crate) const WCHAR_BYTES: MetricName = Cow::Borrowed("wchar_bytes");
 
 pub(crate) const LATENCY_MICRO_SEC: MetricName = Cow::Borrowed("latency_us");
@@ -235,7 +235,8 @@ pub(crate) const TTLB_DISTRIBUTION: MetricName = Cow::Borrowed("ttlb_seconds_dis
 pub(crate) const LAST_ACTIVITY_TIME: MetricName = Cow::Borrowed("last_activity_nano_seconds");
 pub(crate) const START_TIME_METRIC: MetricName = Cow::Borrowed("starttime_seconds");
 pub(crate) const UP_TIME: MetricName = Cow::Borrowed("uptime_seconds");
-pub const MEMORY: MetricName = Cow::Borrowed("resident_memory_bytes");
+pub(crate) const MEMORY: MetricName = Cow::Borrowed("resident_memory_bytes");
+pub(crate) const VIRTUAL_MEMORY: MetricName = Cow::Borrowed("virtual_memory_bytes");
 pub(crate) const CPU_METRIC: MetricName = Cow::Borrowed("cpu_total_seconds");
 
 pub(crate) const EXPIRY_MISSED_TASKS: MetricName = Cow::Borrowed("expiry_missed_tasks");

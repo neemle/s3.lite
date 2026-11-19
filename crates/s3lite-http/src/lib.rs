@@ -5,7 +5,7 @@
 //! # Public contract
 //!
 //! Downstream crates import exactly the modules below. The tree mirrors the monolith (`internal::{http, rest,
-//! mcontext, handlers, deadlineconn}`, `pkg::certs`), so the application crate `s3lite-services` keeps the old paths alive with one-line
+//! handlers}`, `pkg::certs`), so the application crate `s3lite-services` keeps the old paths alive with one-line
 //! re-exports (`pub use s3lite_http::internal::http;`, ..., `pub use s3lite_http::pkg::certs;`). Item names keep the
 //! spelling of the ported packages; fallible functions return `anyhow::Result`. Error texts are not a wire
 //! contract; header names, status codes, the `Retry-After`/`Connection` answers of a draining server and the
@@ -37,9 +37,7 @@
 //!   both bodies streamed); `WithUserAgent`; the adapter `restAdapter` (for `rest::NewClient`). `NewClientConfig`,
 //!   `RootsClientConfig` and `serverTls` map `crypto/tls` configurations onto rustls; `goErrType` and
 //!   `goTlsConnectError` give TLS failures the text of Go's `crypto/tls`.
-//! * Observation: `RequestRecorder` (sizes, optional body) and `ResponseStats` (status, sizes, time to first byte,
-//!   optional body; a response writer reports into it through `note_header` / `note_write`), shared with the trace
-//!   context.
+//! * Observation: `ResponseStats` (status and time to first byte of an answered request, what the HTTP statistics read).
 //! * Names: the S3 and internode header / parameter constants (`ContentMD5`, `AmzRequestID`, `SrvDeploymentID`, ...).
 //!   `ContentMD5` stays here on purpose: `s3lite-hash` and the S3 handlers read it from this module.
 //!
@@ -50,7 +48,7 @@
 //! failures are [`NetworkError`](internal::rest::NetworkError). With a `HealthCheckFn` a network failure (or a `412`)
 //! takes the client offline and a background task probes with exponential back-off (200 ms .. 30 s) until the check
 //! succeeds; offline calls fail fast with the recorded cause. A panicking `HealthCheckFn` counts as a failed probe.
-//! `GetRPCStats` reports the process-wide error and dial counters. `impl RoundTripper for reqwest::Client` lives here
+//! `impl RoundTripper for reqwest::Client` lives here
 //! (orphan rule: the trait is this crate's).
 //!
 //! ## `internal::handlers`
@@ -63,10 +61,8 @@
 //! (`NewForwarder`, `ServeHTTP`) relays a request upstream with the `X-Real-IP` / `X-Forwarded-*` headers rewritten
 //! under the policy of its `source_trust`. Read the environment after the environment files are loaded, before serving.
 //!
-//! ## `internal::mcontext`, `internal::deadlineconn`, `pkg::certs`
-//! `TraceCtxt` (per-request trace data shared with the recorders); `DeadlineConn` (a conn wrapper that renews a rolling
-//! read/write deadline at most every 250 ms and honours explicit deadlines, `New`, `WithReadDeadline`,
-//! `WithWriteDeadline`); `certs::{NewManager, Manager, NewCertificate, Certificate, GetRootCAs, CertPool}`: a
+//! ## `pkg::certs`
+//! `certs::{NewManager, Manager, NewCertificate, Certificate, GetRootCAs, CertPool}`: a
 //! certificate manager that serves several key pairs (picked by SNI, else by local address, else the first), reloads
 //! them periodically (`UpdateReloadDuration`), on demand (`Reload`) and on a signal (`ReloadOnSignal`), and keeps the
 //! old certificate when a reload fails.
@@ -83,7 +79,7 @@
 //! never poisoned.
 //!
 //! # Global state
-//! The RPC counters behind `GetRPCStats`, the two log sinks, and the flag behind `certs::sighupReloadsCerts` are the
+//! The two log sinks and the flag behind `certs::sighupReloadsCerts` are the
 //! process-wide state of the crate; there is no other.
 //!
 //! # Panics

@@ -32,8 +32,8 @@ fn parse_rejects_malformed_input() {
         "d41d8cd98f00b204e9800998ecf8427e-x",   // part number not numeric
         "d41d8cd98f00b204e9800998ecf8427e-1-2", // part number with a second dash
     ];
-    for s in bad {
-        assert!(etag::parse_text(s).is_err(), "{s:?} must not parse");
+    for test_bad in bad {
+        assert!(etag::parse_text(test_bad).is_err(), "{test_bad:?} must not parse");
     }
 }
 
@@ -41,11 +41,11 @@ fn parse_rejects_malformed_input() {
 fn strict_parsing_via_get_is_stricter_than_parse() {
     let long_hex = "00".repeat(40);
     assert_eq!(etag::parse_text(&long_hex).unwrap().0.len(), 40, "non strict: an encrypted sized etag is fine");
-    let h = headers(&[("ETag", &long_hex)]);
-    assert!(etag::get_value(&h).is_err(), "strict: an S3 etag is exactly 128 bit");
+    let header_map = headers(&[("ETag", &long_hex)]);
+    assert!(etag::get_value(&header_map).is_err(), "strict: an S3 etag is exactly 128 bit");
     for suffix in ["0", "10001"] {
-        let h = headers(&[("ETag", &format!("{DIGITS_MD5}-{suffix}"))]);
-        assert!(etag::get_value(&h).is_err(), "part number {suffix} is outside 1..=10000");
+        let header_map = headers(&[("ETag", &format!("{DIGITS_MD5}-{suffix}"))]);
+        assert!(etag::get_value(&header_map).is_err(), "part number {suffix} is outside 1..=10000");
     }
 }
 
@@ -58,19 +58,19 @@ fn lone_double_quote_is_an_error_not_a_panic() {
 
 #[test]
 fn multipart_etag_is_md5_of_the_concatenated_part_digests() {
-    let m = etag::multipart(&[tag(PART_A_MD5), tag(PART_B_MD5)]);
-    assert_eq!(m.string(), format!("{TWO_PART_ETAG}-2"));
-    assert!(m.is_multipart());
-    assert_eq!(m.parts(), 2);
-    assert_eq!(m.format(), m, "multipart etags are already S3 shaped");
+    let test_multipart = etag::multipart(&[tag(PART_A_MD5), tag(PART_B_MD5)]);
+    assert_eq!(test_multipart.string(), format!("{TWO_PART_ETAG}-2"));
+    assert!(test_multipart.is_multipart());
+    assert_eq!(test_multipart.parts(), 2);
+    assert_eq!(test_multipart.format(), test_multipart, "multipart etags are already S3 shaped");
 }
 
 #[test]
 fn multipart_skips_nested_multipart_and_encrypted_etags_and_counts_only_used_parts() {
     let nested = etag::multipart(&[tag(PART_A_MD5)]);
     let encrypted = ETag(vec![7u8; 40]);
-    let m = etag::multipart(&[tag(PART_A_MD5), nested, encrypted, tag(PART_B_MD5)]);
-    assert_eq!(m.string(), format!("{TWO_PART_ETAG}-2"));
+    let test_multipart = etag::multipart(&[tag(PART_A_MD5), nested, encrypted, tag(PART_B_MD5)]);
+    assert_eq!(test_multipart.string(), format!("{TWO_PART_ETAG}-2"));
 }
 
 #[test]
@@ -80,28 +80,28 @@ fn multipart_of_nothing_is_empty() {
 
 #[test]
 fn single_part_classification() {
-    let e = tag(HELLO_MD5);
-    assert!(!e.is_multipart() && !e.is_encrypted());
-    assert_eq!(e.parts(), 1);
-    assert_eq!(e.string(), HELLO_MD5);
-    assert_eq!(e.to_string(), HELLO_MD5);
-    assert!(etag::equal(&e, &tag(HELLO_MD5)));
-    assert!(!etag::equal(&e, &tag(EMPTY_MD5)));
+    let e_tag = tag(HELLO_MD5);
+    assert!(!e_tag.is_multipart() && !e_tag.is_encrypted());
+    assert_eq!(e_tag.parts(), 1);
+    assert_eq!(e_tag.string(), HELLO_MD5);
+    assert_eq!(e_tag.to_string(), HELLO_MD5);
+    assert!(etag::equal(&e_tag, &tag(HELLO_MD5)));
+    assert!(!etag::equal(&e_tag, &tag(EMPTY_MD5)));
 }
 
 #[test]
 fn encrypted_etags_format_to_their_last_16_bytes() {
     let raw: Vec<u8> = (0u8..50).collect();
-    let e = ETag(raw.clone());
-    assert!(e.is_encrypted());
-    assert!(!e.is_multipart(), "an encrypted etag may contain a dash byte");
-    assert_eq!(e.format().0, raw[34..].to_vec());
+    let e_tag = ETag(raw.clone());
+    assert!(e_tag.is_encrypted());
+    assert!(!e_tag.is_multipart(), "an encrypted etag may contain a dash byte");
+    assert_eq!(e_tag.format().0, raw[34..].to_vec());
 }
 
 #[test]
 fn decrypt_returns_unencrypted_etags_unchanged() {
-    let e = tag(HELLO_MD5);
-    assert_eq!(etag::decrypt(b"unused key", e.clone()).unwrap(), e);
+    let e_tag = tag(HELLO_MD5);
+    assert_eq!(etag::decrypt(b"unused key", e_tag.clone()).unwrap(), e_tag);
 }
 
 #[test]
@@ -112,11 +112,11 @@ fn decrypt_rejects_garbage_of_encrypted_size() {
 }
 
 fn dare_header(cipher: u8, payload: usize) -> Vec<u8> {
-    let mut h = vec![0x10, cipher];
-    h.extend_from_slice(&((payload - 1) as u16).to_le_bytes());
-    h.extend_from_slice(&[0, 0, 0, 0]); // sequence number 0
-    h.extend_from_slice(&[9, 8, 7, 6, 5, 4, 3, 2]); // nonce
-    h
+    let mut header_bytes = vec![0x10, cipher];
+    header_bytes.extend_from_slice(&((payload - 1) as u16).to_le_bytes());
+    header_bytes.extend_from_slice(&[0, 0, 0, 0]); // sequence number 0
+    header_bytes.extend_from_slice(&[9, 8, 7, 6, 5, 4, 3, 2]); // nonce
+    header_bytes
 }
 
 fn seal(key: &[u8], cipher: u8, plain: &[u8]) -> Vec<u8> {

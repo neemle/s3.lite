@@ -17,7 +17,7 @@ use s3s::{S3Request, S3Response, S3Result};
 
 pub(crate) async fn get_object_tagging(request: S3Request<GetObjectTaggingInput>) -> S3Result<S3Response<GetObjectTaggingOutput>> {
     let i = &request.input;
-    let context = Cx::of("GetObjectTagging", &request, &i.bucket, &i.key)?;
+    let context = Cx::of(&request);
     let target = Target::open(context, &i.bucket, &i.key).await?;
     let (tags, from_peer) = target.read_tags().await?;
     target.authorize_tags(&tags).await?;

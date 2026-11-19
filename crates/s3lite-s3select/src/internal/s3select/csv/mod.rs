@@ -2,12 +2,15 @@
 #![warn(unused_must_use)]
 
 mod args;
-pub use args::*;
+pub(crate) use args::*;
 mod errors;
-pub use errors::*;
+pub(crate) use errors::*;
 mod reader;
-pub use reader::*;
+pub(crate) use reader::*;
 mod record;
-pub use record::*;
+pub(crate) use record::*;
 mod recordtransform;
 pub(crate) use recordtransform::*;
+
+#[cfg(test)]
+mod recordtransform_tests;

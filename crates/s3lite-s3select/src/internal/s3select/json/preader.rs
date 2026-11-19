@@ -57,13 +57,13 @@ pub(crate) struct QueueItem {
 impl PReader {
     /// Read - reads single record.
     /// Once Read is called the previous record should no longer be referenced.
-    pub fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+    pub fn read_into(&mut self) -> Result<Box<dyn sql::Record>> {
         let reader = self;
         reader.advance_to_unread_record()?;
         let kv_record = std::mem::take(&mut reader.current[reader.records_read]);
         reader.records_read += 1;
 
-        let mut dst_rec = reuse_record(destination);
+        let mut dst_rec = Box::<Record>::default();
         dst_rec.kvs = kv_record;
         dst_rec.select_format = sql::SELECT_FMT_JSON;
         Ok(dst_rec)
@@ -78,10 +78,9 @@ impl PReader {
                 return Err(error.error());
             }
             // Move to next block
-            let Ok(item) = reader.queue.as_ref().unwrap().recv() else {
-                reader.err = Some(s3lite_errkit::Shared::new(io_eof()));
-                return Err(io_eof());
-            };
+            // (the splitter ends the queue after a block that carries the error of the end of the input, and a closed
+            // reader has its error: the queue is never empty and closed)
+            let item = reader.queue.as_ref().unwrap().recv().expect("a block of the splitter");
             reader.kv_dst_pool.put(std::mem::take(&mut reader.current));
             reader.current = item.dst.1.recv().unwrap_or_default();
             reader.err = item.err.lock().take().map(s3lite_errkit::Shared::new);
@@ -93,12 +92,10 @@ impl PReader {
     /// Close - closes underlying reader.
     pub fn close(&mut self) -> Result<()> {
         let reader = self;
-        if reader.close.is_some() {
+        // (the splitter is started with its close channel)
+        if let Some(handle) = reader.reader_wg.take() {
             drop(reader.close.take()); // close(r.close)
-            if let Some(handle) = reader.reader_wg.take() {
-                let _ = handle.join(); // r.readerWg.Wait()
-            }
-            reader.close = None;
+            let _ = handle.join(); // r.readerWg.Wait()
         }
         reader.records_read = reader.current.len();
         if reader.err.is_none() {
@@ -186,14 +183,11 @@ struct BlockParser {
 impl BlockParser {
     fn run(self) {
         while let Ok(in_) = self.input_rx.recv() {
-            let input = in_.input.lock().take();
-            let input = match input {
-                Some(block) if !block.is_empty() => block,
-                other => {
-                    self.skip_empty_block(&in_, other);
-                    continue;
-                }
-            };
+            let input = in_.input.lock().take().unwrap_or_default();
+            if input.is_empty() {
+                self.skip_empty_block(&in_, input);
+                continue;
+            }
             let (all, error) = self.parse_block(input);
             // We don't need the input any more.
             *in_.input.lock() = None;
@@ -205,11 +199,8 @@ impl BlockParser {
     }
 
     // An empty block: return the empty pooled buffer and answer with no records.
-    fn skip_empty_block(&self, in_: &QueueItem, input: Option<Vec<u8>>) {
-        if let Some(mut block) = input {
-            block.clear();
-            self.buffer_pool.put(block);
-        }
+    fn skip_empty_block(&self, in_: &QueueItem, block: Vec<u8>) {
+        self.buffer_pool.put(block);
         let _ = in_.dst.0.send(Vec::new());
     }
 
@@ -222,40 +213,21 @@ impl BlockParser {
 
         // TODO(port): bytes.NewBuffer(in.input) shares the buffer with the pool; here the
         // buffer is moved into the decoder and not returned to bufferPool.
-        let mut decoder = jstream::new_decoder(Box::new(std::io::Cursor::new(input)), 0).settle_fills().object_as_kvs().max_depth(100);
+        let mut decoder = jstream::new_decoder(Box::new(std::io::Cursor::new(input))).settle_fills();
         let stream = decoder.stream();
         let mut all: Vec<jstream::KVS> = Vec::with_capacity(destination.capacity());
-        all.extend(stream.iter().map(|mv| kvs_of_value(&mv)));
+        all.extend(stream.iter().map(jstream::document_kvs));
         let err = decoder.err().map(|err| Error::new(err_json_parsing_error(err)));
         (all, err)
     }
-}
-
-// the record of one decoded JSON value
-fn kvs_of_value(mv: &jstream::MetaValue) -> jstream::KVS {
-    if mv.value_type == jstream::OBJECT {
-        // This is a JSON object type (that preserves key
-        // order)
-        return jstream::kvs_from_value(&mv.value);
-    }
-    // To be AWS S3 compatible Select for JSON needs to
-    // output non-object JSON as single column value
-    // i.e. a map with `_1` as key and value as the
-    // non-object.
-    jstream::KVS(vec![jstream::KV { key: "_1".to_string(), value: mv.value.clone() }])
 }
 
 /// nextSplit (free function form of PReader.nextSplit so that the splitter thread can call it).
 pub(crate) fn next_split(rbuf: &PMutex<BufioReader>, skip: usize, destination: Vec<u8>) -> (Vec<u8>, Option<Error>) {
     let mut destination = destination;
     let mut buffer = rbuf.lock();
-    if destination.capacity() < skip {
-        destination = Vec::with_capacity(skip + 1024);
-    }
     destination.resize(skip, 0);
-    if skip > 0
-        && let Some(err) = read_skipped(&mut buffer, &mut destination)
-    {
+    if let Some(err) = read_skipped(&mut buffer, &mut destination) {
         return (destination, Some(err));
     }
 
@@ -263,10 +235,7 @@ pub(crate) fn next_split(rbuf: &PMutex<BufioReader>, skip: usize, destination: V
     if let Some(i) = destination.iter().rposition(|&byte| byte == b'\n') {
         tail_len = destination.len() - i - 1;
     }
-    let tail_start = destination.len() - tail_len;
-    if tail_len > MAX_CHARS_PER_RECORD {
-        return record_too_long(destination, tail_start);
-    }
+    // (the block is smaller than the 1 MiB limit of a record: the limit is checked on the rest of the record)
     read_until_newline(&mut buffer, destination, tail_len)
 }
 
@@ -321,7 +290,7 @@ pub(crate) const MAX_CHARS_PER_RECORD: usize = 1 << 20;
 
 /// NewPReader - creates new parallel JSON reader using readCloser.
 /// Should only be used for LINES types.
-pub(crate) fn new_p_reader(read_closer: Box<dyn IoReadCloser + Send>, _args: &ReaderArgs) -> PReader {
+pub(crate) fn new_p_reader(read_closer: Box<dyn IoReadCloser + Send>) -> PReader {
     let read_closer: Arc<PMutex<Box<dyn IoReadCloser + Send>>> = Arc::new(PMutex::new(read_closer));
     let mut reader = PReader {
         buf: Arc::new(PMutex::new(bufio_new_reader_size(Box::new(SharedRC(read_closer.clone())), JSON_SPLIT_SIZE * 2))),

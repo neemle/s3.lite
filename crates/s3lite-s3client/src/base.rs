@@ -7,7 +7,7 @@ pub use std::sync::Arc;
 pub use std::time::Duration;
 
 pub type Error = anyhow::Error;
-pub type Result<T> = std::result::Result<T, Error>;
+pub(crate) type Result<T> = std::result::Result<T, Error>;
 
 /// True for Go's io.EOF.
 pub(crate) fn is_eof(error: &anyhow::Error) -> bool {

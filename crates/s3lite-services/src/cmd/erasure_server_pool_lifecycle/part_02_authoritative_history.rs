@@ -267,7 +267,7 @@ pub(crate) fn lock_revision_time(stamp: &str) -> (Timestamp, bool) {
     match DateTime::parse_from_rfc3339(stamp) {
         Ok(parsed) => {
             let revision_time = Timestamp(parsed.with_timezone(&Utc));
-            let valid = !timestamp_is_zero(&revision_time);
+            let valid = !revision_time.is_zero();
             (revision_time, valid)
         }
         Err(_) => (time_zero(), false),

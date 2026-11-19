@@ -111,3 +111,6 @@ pub(crate) fn get_iam_node_metrics(app: &'static AppState, options: MetricsGroup
     });
     Arc::new(mg)
 }
+
+#[cfg(test)]
+mod tests;

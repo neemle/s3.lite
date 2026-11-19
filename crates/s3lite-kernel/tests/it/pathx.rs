@@ -8,8 +8,8 @@ fn fixture() -> Value {
     serde_json::from_str(include_str!("../fixtures/go_pathx/cases.json")).unwrap()
 }
 
-fn s(v: &Value) -> &str {
-    v.as_str().unwrap()
+fn as_text(value: &Value) -> &str {
+    value.as_str().unwrap()
 }
 
 #[test]
@@ -17,13 +17,13 @@ fn slash_functions_match_the_reference_for_every_short_input() {
     let fx = fixture();
     let rows = fx["unary"].as_array().unwrap();
     assert!(rows.len() > 1500);
-    for r in rows {
-        let input = s(&r[0]);
-        assert_eq!(pathx::clean(input), s(&r[1]), "clean({input:?})");
-        assert_eq!(pathx::dir(input), s(&r[2]), "dir({input:?})");
-        assert_eq!(pathx::base(input), s(&r[3]), "base({input:?})");
-        assert_eq!(pathx::ext(input), s(&r[4]), "ext({input:?})");
-        assert_eq!(pathx::split(input), (s(&r[5]), s(&r[6])), "split({input:?})");
+    for row in rows {
+        let input = as_text(&row[0]);
+        assert_eq!(pathx::clean(input), as_text(&row[1]), "clean({input:?})");
+        assert_eq!(pathx::dir(input), as_text(&row[2]), "dir({input:?})");
+        assert_eq!(pathx::base(input), as_text(&row[3]), "base({input:?})");
+        assert_eq!(pathx::ext(input), as_text(&row[4]), "ext({input:?})");
+        assert_eq!(pathx::split(input), (as_text(&row[5]), as_text(&row[6])), "split({input:?})");
     }
 }
 
@@ -32,19 +32,19 @@ fn join_matches_the_reference() {
     let fx = fixture();
     let rows = fx["joins"].as_array().unwrap();
     assert!(rows.len() > 1000);
-    for r in rows {
-        let elems: Vec<&str> = r[0].as_array().unwrap().iter().map(s).collect();
-        assert_eq!(pathx::join(&elems), s(&r[1]), "join({elems:?})");
+    for row in rows {
+        let elems: Vec<&str> = row[0].as_array().unwrap().iter().map(as_text).collect();
+        assert_eq!(pathx::join(&elems), as_text(&row[1]), "join({elems:?})");
     }
 }
 
 #[test]
 fn rel_matches_the_reference_including_failures() {
     let fx = fixture();
-    for r in fx["rels"].as_array().unwrap() {
-        let (base, target) = (s(&r[0]), s(&r[1]));
-        match (pathx::rel(base, target), r[3].as_bool().unwrap()) {
-            (Ok(got), true) => assert_eq!(got, s(&r[2]), "rel({base:?}, {target:?})"),
+    for row in fx["rels"].as_array().unwrap() {
+        let (base, target) = (as_text(&row[0]), as_text(&row[1]));
+        match (pathx::rel(base, target), row[3].as_bool().unwrap()) {
+            (Ok(got), true) => assert_eq!(got, as_text(&row[2]), "rel({base:?}, {target:?})"),
             (Err(_), false) => {}
             (got, ok) => panic!("rel({base:?}, {target:?}) = {got:?}, reference ok={ok}"),
         }

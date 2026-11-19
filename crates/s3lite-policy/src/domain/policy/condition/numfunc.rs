@@ -68,14 +68,13 @@ impl NumericFunc {
 }
 
 fn value_to_int(n: &str, values: &ValueSet) -> std::result::Result<i64, String> {
-    if values.len() != 1 {
+    let Some(value) = values.only_value() else {
         return Err(format!("only one value is allowed for {} condition", n));
-    }
-    let vs = values.0.iter().next().cloned().unwrap_or(Value::Int(0));
-    match &vs {
+    };
+    match value {
         Value::Int(i) => Ok(*i),
-        Value::Str(text) => go_atoi(text).map_err(|error| format!("value {} must be a int for {} condition: {}", vs, n, error)),
-        Value::Bool(_) => Err(format!("value {} must be a int for {} condition", vs, n)),
+        Value::Str(text) => go_atoi(text).map_err(|error| format!("value {} must be a int for {} condition: {}", value, n, error)),
+        Value::Bool(_) => Err(format!("value {} must be a int for {} condition", value, n)),
     }
 }
 

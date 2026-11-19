@@ -47,14 +47,13 @@ impl BatchJobInfo {
     // returns done for a job that must not run now: one refused before, which
     // stays refused, or one refused now, which is persisted as failed first.
     // An error that is not a decision leaves the job to a later start.
-    pub(crate) async fn start_authorized(&mut self, app: &'static AppState, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> (bool, Option<Error>) {
+    pub async fn start_authorized(&mut self, app: &'static AppState, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> (bool, Option<Error>) {
         if !self.refused() {
             match Self::submitter_error(app, ctx, job).await {
                 None => return self.record_authorized(ctx, api, job).await,
                 Some(err) if is_batch_job_unavailable(&err) => {
                     return (true, self.save_paused(app, BatchRun { ctx, api, job }, err).await.err());
                 }
-                Some(err) if !is_batch_job_authz_error(&err) => return (true, Some(err)),
                 Some(err) => {
                     self.refuse(&err);
                     batch_log_if(ctx, anyhow!("batch job {} refused: {}", job.id, err), &[]);

@@ -8,7 +8,7 @@ use parking_lot::Mutex as PMutex;
 // batchCounts are outcomes of a batch job that a later run of the job would
 // see again, and so must be persisted together with the cursor of the walk.
 #[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct BatchCounts {
+pub struct BatchCounts {
     pub objects: i64,
     pub objects_failed: i64,
     pub delete_markers_failed: i64,
@@ -35,7 +35,7 @@ impl BatchCounts {
 // move past it and its counts become part of the job's counts. The cursor and
 // the counts are persisted together, so a job resumed after the cursor
 // neither skips an item that was not done nor counts an item twice.
-pub(crate) struct BatchProgress {
+pub struct BatchProgress {
     pub mu: PMutex<BatchProgressInner>,
     // TODO(port): Go shares *batchJobInfo between goroutines; raw pointer here
     pub ri: *mut BatchJobInfo,
@@ -45,7 +45,7 @@ pub(crate) struct BatchProgress {
 unsafe impl Send for BatchProgress {}
 unsafe impl Sync for BatchProgress {}
 
-pub(crate) struct BatchProgressInner {
+pub struct BatchProgressInner {
     pub issued: u64,
     pub next: u64,
     pub pending: HashMap<u64, BatchProgressItem>,
@@ -56,12 +56,12 @@ pub(crate) struct BatchProgressInner {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct BatchProgressItem {
+pub struct BatchProgressItem {
     pub key: String,
     pub counts: BatchCounts,
 }
 
-pub(crate) fn new_batch_progress(ri: *mut BatchJobInfo, bucket: String) -> BatchProgress {
+pub fn new_batch_progress(ri: *mut BatchJobInfo, bucket: String) -> BatchProgress {
     BatchProgress {
         ri,
         bucket,
@@ -113,7 +113,7 @@ impl BatchProgress {
         }
     }
 
-    pub(crate) fn commit_locked(&self, progress: &mut BatchProgressInner) {
+    pub fn commit_locked(&self, progress: &mut BatchProgressInner) {
         if progress.key.is_empty() {
             return;
         }
@@ -135,7 +135,7 @@ impl BatchProgress {
 impl BatchJobInfo {
     // countRemoved counts versions a job removed. A removed version is gone for
     // any later run, so it is counted at once, not at the cursor.
-    pub(crate) fn count_removed(&mut self, bucket: &str, objects: i64, markers: i64) {
+    pub fn count_removed(&mut self, bucket: &str, objects: i64, markers: i64) {
         let _g = self.mu.write();
         self.bucket = bucket.to_string();
         self.objects += objects;
@@ -144,7 +144,7 @@ impl BatchJobInfo {
 
     // countSkipped counts a version a job left in place because Object Lock
     // protects it, for a job that is counted per run rather than at a cursor.
-    pub(crate) fn count_skipped(&mut self) {
+    pub fn count_skipped(&mut self) {
         let _g = self.mu.write();
         self.versions_skipped_locked += 1;
     }
@@ -153,7 +153,7 @@ impl BatchJobInfo {
 // batchCanonicalPrefixes orders the prefixes of a walk and drops a prefix
 // that another one covers. The keys of the walk are then visited once each,
 // in one ascending order, which a single cursor can describe.
-pub(crate) fn batch_canonical_prefixes(prefixes: &[String]) -> Vec<String> {
+pub fn batch_canonical_prefixes(prefixes: &[String]) -> Vec<String> {
     if prefixes.is_empty() {
         return vec!["".to_string()];
     }
@@ -173,7 +173,7 @@ pub(crate) fn batch_canonical_prefixes(prefixes: &[String]) -> Vec<String> {
 // cursor. The cursor key is done; the walk forwards conservatively and
 // returns it again. Keys compare as the walk orders them, by name, so a
 // directory object comes before the keys under it.
-pub(crate) fn batch_resume_after(cursor: &str, name: &str) -> bool {
+pub fn batch_resume_after(cursor: &str, name: &str) -> bool {
     cursor.is_empty() || name > cursor
 }
 

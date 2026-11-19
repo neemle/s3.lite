@@ -33,7 +33,7 @@ use std::sync::Arc;
 
 pub(crate) async fn put_object_retention(request: S3Request<PutObjectRetentionInput>) -> S3Result<S3Response<PutObjectRetentionOutput>> {
     let i = &request.input;
-    let context = Cx::of("PutObjectRetention", &request, &i.bucket, &i.key)?;
+    let context = Cx::of(&request);
     require_checksum(&context)?;
     let retention = parse(i.retention.as_ref())?;
     let who = caller(&context);
@@ -56,7 +56,7 @@ pub(crate) async fn put_object_retention(request: S3Request<PutObjectRetentionIn
 
 pub(crate) async fn get_object_retention(request: S3Request<GetObjectRetentionInput>) -> S3Result<S3Response<GetObjectRetentionOutput>> {
     let i = &request.input;
-    let context = Cx::of("GetObjectRetention", &request, &i.bucket, &i.key)?;
+    let context = Cx::of(&request);
     require_lock(&context, &i.bucket).await?;
     let target = Target::open(context, &i.bucket, &i.key).await?;
     let object_info = target.read_info().await?;

@@ -41,16 +41,15 @@ pub(super) fn time_unix_nano(ns: i64) -> Timestamp {
 }
 
 // t.UTC().Format(time.RFC3339Nano)
-pub(super) fn rfc3339_nano(time: &Timestamp) -> String {
-    // Go's time.RFC3339Nano: the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
-    let text = time.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
-    match text.find('.') {
-        Some(dot) => {
-            let frac = text[dot + 1..text.len() - 1].trim_end_matches('0');
-            if frac.is_empty() { format!("{}Z", &text[..dot]) } else { format!("{}.{}Z", &text[..dot], frac) }
-        }
-        None => text,
+pub(crate) fn rfc3339_nano(time: &Timestamp) -> String {
+    // Go's time.RFC3339Nano: the fraction has no trailing zeros
+    let utc = time.with_timezone(&chrono::Utc);
+    let seconds = utc.format("%Y-%m-%dT%H:%M:%S");
+    let nanoseconds = utc.timestamp_subsec_nanos();
+    if nanoseconds == 0 {
+        return format!("{seconds}Z");
     }
+    format!("{seconds}.{}Z", format!("{nanoseconds:09}").trim_end_matches('0'))
 }
 
 // uuid.UUID(b).String()
@@ -236,35 +235,6 @@ impl std::ops::BitOr for XlFlags {
 impl std::ops::BitOrAssign for XlFlags {
     fn bitor_assign(&mut self, rhs: XlFlags) {
         self.0 |= rhs.0;
-    }
-}
-
-impl XlFlags {
-    pub fn string(&self) -> String {
-        let x = *self;
-        let mut text = String::new();
-        if x & XL_FLAG_FREE_VERSION != XlFlags(0) {
-            text.push_str("FreeVersion");
-        }
-        if x & XL_FLAG_USES_DATA_DIR != XlFlags(0) {
-            if text.len() > 0 {
-                text.push(',');
-            }
-            text.push_str("UsesDD");
-        }
-        if x & XL_FLAG_INLINE_DATA != XlFlags(0) {
-            if text.len() > 0 {
-                text.push(',');
-            }
-            text.push_str("Inline");
-        }
-        text
-    }
-}
-
-impl std::fmt::Display for XlFlags {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.string())
     }
 }
 

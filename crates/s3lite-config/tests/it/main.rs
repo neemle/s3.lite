@@ -27,8 +27,10 @@ mod subsystems;
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
 #[serde(default)]
 pub struct Inner {
-    pub a: i64,
-    pub b: Option<Vec<String>>,
+    #[serde(rename = "a")]
+    pub count: i64,
+    #[serde(rename = "b")]
+    pub tags: Option<Vec<String>>,
 }
 
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
@@ -42,7 +44,8 @@ pub struct Cfg {
     pub tags: Option<Vec<String>>,
     #[serde(rename = "in")]
     pub inner: Inner,
-    pub m: Option<BTreeMap<String, String>>,
+    #[serde(rename = "m")]
+    pub entries: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Serialize, Default)]

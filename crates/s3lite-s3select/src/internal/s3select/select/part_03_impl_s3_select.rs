@@ -59,7 +59,7 @@ impl EvalQueue {
 
         // Index loop: a slice iterator over `dyn Record` (Send, not Sync) must not live across the await below.
         for qi in 0..self.len {
-            let Some(output_record) = &self.records[qi] else { continue };
+            let output_record = self.records[qi].as_ref().expect("a record of the queue");
             let before = buffer.length();
             if let Err(error) = s3_select.marshal(&mut buffer, output_record.as_ref()) {
                 BUF_POOL.put(buffer);
@@ -101,7 +101,7 @@ impl S3Select {
         let writer = new_message_writer(w, self.progress_func());
 
         // Create queue based on the type.
-        let queue_cap: usize = if self.statement.as_ref().unwrap().lock().is_aggregated() { 1 } else { 100 };
+        let queue_cap: usize = if self.statement.lock().is_aggregated() { 1 } else { 100 };
         let mut queue = EvalQueue::new(writer, queue_cap);
 
         loop {
@@ -115,30 +115,29 @@ impl S3Select {
     }
 
     // the function that reports the bytes scanned and processed so far (None when progress is not requested)
-    fn progress_func(&self) -> Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>> {
-        if !self.progress.enabled {
+    fn progress_func(&self) -> Option<Box<dyn ProgressSource>> {
+        if !self.progress_enabled {
             return None;
         }
-        let pr = self.progress_reader.clone();
-        Some(Box::new(move || pr.as_ref().map_or((-1, -1), |pr| pr.stats())))
+        Some(Box::new(self.progress_reader.clone()))
     }
 
     // one pass of the evaluation loop: reads a record, evaluates it and sends the output when the queue is full
     async fn eval_step(&mut self, queue: &mut EvalQueue) -> Result<Step> {
-        if self.statement.as_ref().unwrap().lock().limit_reached() {
+        if self.statement.lock().limit_reached() {
             if queue.flush(self).await? {
                 self.finish_writer(queue).await;
             }
             return Ok(Step::Break);
         }
 
-        let rec = match self.record_reader.as_mut().unwrap().get_mut().read_into(None) {
+        let rec = match self.record_reader.get_mut().read_into() {
             Err(error) => return self.finish_at_end_of_input(queue, error).await,
             Ok(record) => record,
         };
         queue.err = None;
 
-        let input_records = match self.statement.as_mut().unwrap().get_mut().eval_from(&self.input.format, rec) {
+        let input_records = match self.statement.get_mut().eval_from(rec) {
             Ok(records) => records,
             Err(error) => {
                 queue.err = Some(error);
@@ -165,9 +164,9 @@ impl S3Select {
             return Ok(Step::Break);
         }
 
-        if self.statement.as_ref().unwrap().lock().is_aggregated() {
+        if self.statement.lock().is_aggregated() {
             let output_record = self.output_record();
-            match self.statement.as_mut().unwrap().get_mut().aggregate_result(output_record) {
+            match self.statement.get_mut().aggregate_result(output_record) {
                 Ok(output) => queue.push(output),
                 Err(error) => {
                     queue.err = Some(error);
@@ -197,8 +196,8 @@ impl S3Select {
     // evaluates one input row: aggregates it, or adds its output record to the queue (sent once the queue is full)
     // (the input record is owned: a `&dyn Record` is not Send and must not live across the awaits below)
     async fn eval_row(&mut self, queue: &mut EvalQueue, input_record: Box<dyn sql::Record>) -> Result<RowFlow> {
-        if self.statement.as_ref().unwrap().lock().is_aggregated() {
-            if let Err(error) = self.statement.as_mut().unwrap().get_mut().aggregate_row(input_record.as_ref()) {
+        if self.statement.lock().is_aggregated() {
+            if let Err(error) = self.statement.get_mut().aggregate_row(input_record.as_ref()) {
                 queue.err = Some(error);
                 return Ok(RowFlow::StopAll);
             }
@@ -209,7 +208,7 @@ impl S3Select {
         // The type of these should not change.
         // The queue should always have at least one entry left for this to work.
         let output_record = self.next_output_record(queue);
-        let output_record = match self.statement.as_mut().unwrap().get_mut().evaluate(input_record.as_ref(), output_record) {
+        let output_record = match self.statement.get_mut().evaluate(input_record.as_ref(), output_record) {
             Ok(output) => {
                 queue.err = None;
                 output
@@ -246,7 +245,7 @@ impl S3Select {
 
     // sends the queue when the limit of the statement is reached (ending the evaluation) or the queue is full
     async fn send_full_queue(&mut self, queue: &mut EvalQueue) -> Result<RowFlow> {
-        if self.statement.as_ref().unwrap().lock().limit_reached() {
+        if self.statement.lock().limit_reached() {
             if !queue.flush(self).await? {
                 return Ok(RowFlow::SkipRows);
             }
@@ -282,23 +281,16 @@ impl S3Select {
 
     /// Close - closes opened S3 object.
     pub fn close(&mut self) -> Result<()> {
-        match self.record_reader.as_mut() {
-            None => Ok(()),
-            Some(rr) => rr.get_mut().close(),
-        }
+        self.record_reader.get_mut().close()
     }
 }
 
-/// NewS3Select - creates new S3Select by given request XML reader.
-pub fn new_s3_select(reader: &mut dyn Read) -> Result<S3Select> {
-    let mut s3_select = S3Select::default();
+/// NewS3Select - creates new SelectRequest by given request XML reader.
+pub fn new_s3_select(reader: &mut dyn Read) -> Result<SelectRequest> {
     // xml.NewDecoder(r).Decode(s3Select) -> S3Select.UnmarshalXML, over the Go encoding/xml token stream
     let mut data = Vec::new();
     reader.read_to_end(&mut data)?;
-    let parsed = super::request_xml::decode_request(&data)?;
-    s3_select.from_sub(parsed)?;
-
-    Ok(s3_select)
+    SelectRequest::from_sub(super::request_xml::decode_request(&data)?)
 }
 
 /// bzip2.StructuralError / compressor sentinel errors (gzip.ErrHeader, gzip.ErrChecksum, s2.ErrCorrupt, zstd.Err*, lz4.Err*).
@@ -310,10 +302,7 @@ pub(super) fn errors_is_compressor_err(err: &Error, comp: CompressionType) -> bo
             return ce.is_listed_sentinel();
         }
         let Some(ioe) = s3lite_errkit::find::<_, std::io::Error>(&cause) else { continue };
-        if let Some(ce) = CompErr::from_io(ioe) {
-            return ce.is_listed_sentinel();
-        }
-        if comp == GZIP_TYPE || comp == ZSTD_TYPE || comp == BZIP2_TYPE {
+        if matches!(comp, CompressionType::Gzip | CompressionType::Zstd | CompressionType::Bzip2) {
             continue;
         }
         match ioe.kind() {

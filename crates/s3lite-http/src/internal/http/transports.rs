@@ -206,19 +206,6 @@ impl ConnSettings {
 
     // NewCustomHTTPProxyTransport is used only for proxied requests, specifically
     // only supports HTTP/1.1
-    pub fn new_custom_http_proxy_transport(&self) -> Box<dyn Fn() -> Arc<Transport> + Send + Sync> {
-        let mut transport = self.clone();
-        transport.enable_http2 = false;
-        let mut tr = transport.get_default_transport(0);
-
-        // Settings specific to proxied requests.
-        tr.response_header_timeout = Duration::from_secs(30 * 60);
-
-        let tr: Arc<Transport> = Arc::new(tr);
-        Box::new(move || tr.clone())
-    }
-
-    // NewHTTPTransportWithTimeout allows setting a timeout for response headers
     pub fn new_http_transport_with_timeout(&self, timeout: Duration) -> Transport {
         let mut tr = self.get_default_transport(0);
 

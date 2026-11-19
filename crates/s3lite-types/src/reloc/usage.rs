@@ -4,7 +4,6 @@ use s3lite_time::Timestamp;
 use crate::reloc::replication::{ReplicationState, VersionPurgeStatusType};
 use s3lite_bucket_rules::internal::bucket::replication;
 use crate::reloc::replication::{replication_statuses_map, version_purge_statuses_map};
-use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
 // AdminError - is a generic error for all admin APIs.
@@ -59,29 +58,17 @@ pub static ERR_TIER_INVALID_CONFIG: LazyLock<AdminError> = LazyLock::new(|| Admi
 });
 
 // DeletedObject objects deleted
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default)]
 pub struct DeletedObject {
-    #[serde(rename = "DeleteMarker", default, skip_serializing_if = "is_false_")]
     pub delete_marker: bool,
-    #[serde(rename = "DeleteMarkerVersionId", default, skip_serializing_if = "String::is_empty")]
     pub delete_marker_version_id: String,
-    #[serde(rename = "Key", default, skip_serializing_if = "String::is_empty")]
     pub object_name: String,
-    #[serde(rename = "VersionId", default, skip_serializing_if = "String::is_empty")]
     pub version_id: String,
     // MTime of DeleteMarker on source that needs to be propagated to replica
-    #[serde(skip)]
     pub delete_marker_m_time: DeleteMarkerMTime,
     // s3.lite extensions to support delete marker replication
-    #[serde(skip)]
     pub replication_state: ReplicationState,
-
-    #[serde(skip)]
     pub found: bool, // the object was found during deletion
-}
-
-fn is_false_(flag: &bool) -> bool {
-    !*flag
 }
 
 // DeleteMarkerMTime is an embedded type containing time.Time for XML marshal
@@ -95,11 +82,9 @@ impl DeleteMarkerMTime {
 }
 
 // ObjectV object version key/versionId
-#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct ObjectV {
-    #[serde(rename = "Key")]
     pub object_name: String,
-    #[serde(rename = "VersionId")]
     pub version_id: String,
 }
 
@@ -117,51 +102,17 @@ impl std::ops::DerefMut for ObjectToDelete {
 }
 
 // ObjectToDelete carries key name for the object to delete.
-// Deserialize goes through ObjectToDeleteXml: serde `flatten` does not work with quick-xml
-// (text elements inside a flattened struct fail with "invalid type: map, expected a string").
-#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(from = "ObjectToDeleteXml")]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct ObjectToDelete {
-    #[serde(flatten)]
     pub object_v: ObjectV,
     // Replication status of DeleteMarker
-    #[serde(rename = "DeleteMarkerReplicationStatus", default)]
     pub delete_marker_replication_status: String,
     // Status of versioned delete (of object or DeleteMarker)
-    #[serde(rename = "VersionPurgeStatus", default)]
     pub version_purge_status: VersionPurgeStatusType,
     // VersionPurgeStatuses holds the internal
-    #[serde(rename = "VersionPurgeStatuses", default)]
     pub version_purge_statuses: String,
     // ReplicateDecisionStr stringified representation of replication decision
-    #[serde(skip)]
     pub replicate_decision_str: String,
-}
-
-#[derive(Deserialize)]
-struct ObjectToDeleteXml {
-    #[serde(rename = "Key", default)]
-    object_name: String,
-    #[serde(rename = "VersionId", default)]
-    version_id: String,
-    #[serde(rename = "DeleteMarkerReplicationStatus", default)]
-    delete_marker_replication_status: String,
-    #[serde(rename = "VersionPurgeStatus", default)]
-    version_purge_status: VersionPurgeStatusType,
-    #[serde(rename = "VersionPurgeStatuses", default)]
-    version_purge_statuses: String,
-}
-
-impl From<ObjectToDeleteXml> for ObjectToDelete {
-    fn from(x: ObjectToDeleteXml) -> Self {
-        ObjectToDelete {
-            object_v: ObjectV { object_name: x.object_name, version_id: x.version_id },
-            delete_marker_replication_status: x.delete_marker_replication_status,
-            version_purge_status: x.version_purge_status,
-            version_purge_statuses: x.version_purge_statuses,
-            replicate_decision_str: String::new(),
-        }
-    }
 }
 
 impl ObjectToDelete {

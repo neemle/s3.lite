@@ -1,33 +1,49 @@
-//! Go package `internal/s3select`. Files are glob re-exported to mimic Go's package-wide namespace.
+//! Go package `internal/s3select`. Files are glob re-exported (crate-wide) to mimic Go's package-wide namespace; the
+//! public contract is the explicit list at the end.
 #![warn(unused_must_use)]
 
-pub mod csv;
-pub mod json;
-pub mod jstream;
-pub mod parquet;
-pub(crate) mod simdj;
-pub mod sql;
+pub(crate) mod csv;
+pub(crate) mod json;
+pub(crate) mod jstream;
+pub(crate) mod parquet;
+pub(crate) mod sql;
 mod errors;
-pub use errors::*;
+pub(crate) use errors::*;
 mod comperr;
-pub use comperr::*;
-pub mod xmldecode;
+pub(crate) use comperr::*;
+pub(crate) mod xmldecode;
 mod bzip2pb;
-pub use bzip2pb::Bzip2Reader;
+pub(crate) use bzip2pb::Bzip2Reader;
 mod flate;
 pub(crate) mod rawbytes;
 mod zstdframe;
-pub use zstdframe::ZstdReader;
+pub(crate) use zstdframe::ZstdReader;
 mod lz4frame;
-pub use lz4frame::Lz4Reader;
+pub(crate) use lz4frame::Lz4Reader;
 mod gzipreader;
-pub use gzipreader::*;
-mod genmessage;
+pub(crate) use gzipreader::*;
 mod message;
 pub(crate) use message::*;
 mod progress;
-pub use progress::*;
+pub(crate) use progress::*;
 mod select;
-pub use select::*;
+pub(crate) use select::*;
+
 pub use crate::internal::ResponseSink;
-mod unused_errors;
+pub use errors::{as_select_error, GoPanic};
+pub use select::{new_object_read_seek_closer, new_s3_select, ObjectReadSeekCloser, S3Select, SelectRequest, SubS3Select, PARQUET_SUPPORT};
+
+#[cfg(test)]
+mod codec_robustness_tests;
+#[cfg(test)]
+mod codecs_go_tests;
+#[cfg(test)]
+mod flate_corner_tests;
+#[cfg(test)]
+mod gzip_extra_field_tests;
+#[cfg(test)]
+mod lz4_corner_tests;
+#[cfg(test)]
+mod s2_input_tests;
+#[cfg(test)]
+mod zstd_corner_tests;

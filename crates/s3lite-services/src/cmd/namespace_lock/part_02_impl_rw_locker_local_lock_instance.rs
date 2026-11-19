@@ -16,10 +16,9 @@ pub(super) fn lock_failure(ctx: &Ctx) -> Error {
 impl LocalLockInstance {
     /// Takes the lock of every path in order; when one cannot be had, the ones taken so far are released again.
     async fn lock_all(&self, ctx: &Ctx, timeout: &DynamicTimeout, read_lock: bool) -> Result<LockContext> {
-        let lock_source = get_source(2);
         let start = utc_now();
         for (taken, path) in self.paths.iter().enumerate() {
-            let request = LockRequest { volume: &self.volume, path, lock_source: &lock_source, ops_id: &self.ops_id, read_lock, timeout: timeout.timeout() };
+            let request = LockRequest { volume: &self.volume, path, read_lock, timeout: timeout.timeout() };
             if !self.ns.lock(ctx, &request).await {
                 timeout.log_failure();
                 self.unlock_first(taken, read_lock);

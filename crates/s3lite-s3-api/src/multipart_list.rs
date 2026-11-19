@@ -19,7 +19,7 @@ use s3s::{S3Request, S3Response, S3Result};
 
 pub(crate) async fn list_parts(request: S3Request<ListPartsInput>) -> S3Result<S3Response<ListPartsOutput>> {
     let i = &request.input;
-    let context = Cx::of("ListObjectParts", &request, &i.bucket, &i.key)?;
+    let context = Cx::of(&request);
     let page = parts_page(i)?;
     let upload = UploadRef::new(&i.bucket, &i.key, &i.upload_id);
     let mut info = context.objects.list_object_parts(&context.ctx, upload, page, ObjectOptions::default()).await.map_err(|error| context.fail(&error))?;
@@ -107,7 +107,7 @@ pub(crate) async fn list_multipart_uploads(
     request: S3Request<ListMultipartUploadsInput>,
 ) -> S3Result<S3Response<ListMultipartUploadsOutput>> {
     let i = &request.input;
-    let context = Cx::of("ListMultipartUploads", &request, &i.bucket, "")?;
+    let context = Cx::of(&request);
     let max = i.max_uploads.unwrap_or(MAX_UPLOADS_LIST as i32);
     if max < 0 {
         return Err(from_code(ERR_INVALID_MAX_UPLOADS));

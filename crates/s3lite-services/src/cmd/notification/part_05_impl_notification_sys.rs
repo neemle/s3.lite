@@ -25,14 +25,11 @@ impl NotificationSys {
     }
 
     // getMetrics - Get metrics from all peers.
-    pub(crate) async fn get_metrics(&self, ctx: &Ctx, metric_type: admin_types::MetricType, options: CollectMetricsOpts) -> Vec<RealtimeMetrics> {
+    pub async fn get_metrics(&self, ctx: &Ctx, metric_type: admin_types::MetricType, options: CollectMetricsOpts) -> Vec<RealtimeMetrics> {
         let reply: Arc<Mutex<Vec<RealtimeMetrics>>> = Arc::new(Mutex::new(default_vec(self.peer_clients.len())));
 
         let group = errgroup::with_n_errs(self.peer_clients.len());
         for (index, client) in self.peer_clients.iter().enumerate() {
-            let Some(client) = client else {
-                continue;
-            };
             let host = client.host.string();
             if !options.hosts.is_empty()
                 && !options.hosts.contains(&host) {
@@ -49,7 +46,7 @@ impl NotificationSys {
 
         for (index, error) in group.wait().await.iter().enumerate() {
             if let Some(error) = error {
-                reply.lock().unwrap()[index].realtime_metrics.errors = vec![format!("{}: {} (rpc)", self.peer_clients[index].as_ref().unwrap().string(), error)];
+                reply.lock().unwrap()[index].realtime_metrics.errors = vec![format!("{}: {} (rpc)", self.peer_clients[index].string(), error)];
             }
         }
         
@@ -57,7 +54,7 @@ impl NotificationSys {
     }
 
     // GetResourceMetrics - gets the resource metrics from all nodes excluding self.
-    pub(crate) async fn get_resource_metrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
+    pub async fn get_resource_metrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
         self.stream_peer_metrics(ctx, |client, ctx| Box::pin(async move { client.get_resource_metrics(&ctx).await })).await
     }
 

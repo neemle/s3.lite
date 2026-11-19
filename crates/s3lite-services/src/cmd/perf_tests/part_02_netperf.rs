@@ -10,7 +10,7 @@ use super::*;
 
 /// Streams random data to the peer in slot `index` of this node (its DevNull call) until the reader ends.
 async fn send_to_peer(app: &'static AppState, index: usize, ctx: Ctx, reader: Arc<NetperfReader>, errors: Arc<parking_lot::Mutex<String>>) {
-    let peer = app.notify.notification_sys.peer_clients[index].as_ref().unwrap();
+    let peer = app.notify.notification_sys.peer_clients[index].clone();
     let sent = peer.dev_null(&ctx, crate::internal::rest::RequestBody::Reader(Box::new(NetperfArcReader(reader)))).await;
     if let Err(error) = sent {
         *errors.lock() = format!("error with {}: {}", peer.string(), error);
@@ -23,7 +23,7 @@ fn spawn_peer_senders(app: &'static AppState, ctx: &Ctx, reader: &Arc<NetperfRea
     // For a large cluster it's enough to have 1 connection per peer to saturate the network.
     let connections_per_peer = if peer_clients.len() > 16 { 1 } else { 16 };
     let mut senders = Vec::new();
-    for (index, _) in peer_clients.iter().enumerate().filter(|(_, peer)| peer.is_some()) {
+    for index in 0..peer_clients.len() {
         for _ in 0..connections_per_peer {
             senders.push(tokio::spawn(send_to_peer(app, index, ctx.clone(), reader.clone(), errors.clone())));
         }
@@ -54,7 +54,7 @@ pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> a
     let delta_secs = delta.num_nanoseconds().unwrap_or(0) as f64 / 1e9;
     admin_types::NetperfNodeResult {
         endpoint: String::new(),
-        tx: reader.bytes_sent.load(Ordering::SeqCst) / duration.as_secs_f64() as u64,
+        tx: (reader.bytes_sent.load(Ordering::SeqCst) as f64 / duration.as_secs_f64()) as u64,
         rx: (receiver / delta_secs) as u64,
         error: errors.lock().clone(),
         ..Default::default()

@@ -25,13 +25,11 @@ futures = { workspace = true }
 http = { workspace = true }
 http-body-util = { workspace = true }
 hex = { workspace = true }
-hmac = { workspace = true }
 md-5 = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 percent-encoding = { workspace = true }
 quick-xml = { workspace = true, features = ["serialize"] }
 rand = { workspace = true }
-regex = { workspace = true }
 reqwest = { workspace = true, features = ["rustls", "stream", "json"] }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
@@ -41,9 +39,9 @@ url = { workspace = true }
 uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 
 [dev-dependencies]
+hmac = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
-s3lite-testkit = { path = "../s3lite-testkit" }
-tokio-rustls = { workspace = true }
+s3lite-testkit = { path = "../s3lite-testkit", features = ["scripted-http"] }
 
 [lints]
 workspace = true

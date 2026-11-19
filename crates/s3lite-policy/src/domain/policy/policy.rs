@@ -12,39 +12,28 @@ pub const POLICY_NAME: &str = "policy";
 /// SessionPolicyName - claim name of the (base64 encoded) session policy.
 pub const SESSION_POLICY_NAME: &str = "sessionPolicy";
 
-/// Args - arguments to policy to check whether it is allowed
-#[derive(Clone, Debug, Default)]
+/// Args - arguments to policy to check whether it is allowed. The JSON form (Go json tags) is what is sent to OPA and
+/// authorization plugins.
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct Args {
+    #[serde(rename = "account")]
     pub account_name: String,
     pub groups: Vec<String>,
     pub action: Action,
+    #[serde(rename = "originalAction")]
     pub original_action: Action,
+    #[serde(rename = "bucket")]
     pub bucket_name: String,
+    #[serde(rename = "conditions")]
     pub condition_values: HashMap<String, Vec<String>>,
+    #[serde(rename = "owner")]
     pub is_owner: bool,
+    #[serde(rename = "object")]
     pub object_name: String,
     pub claims: HashMap<String, serde_json::Value>,
     /// only applies deny
+    #[serde(rename = "denyOnly")]
     pub deny_only: bool,
-}
-
-// JSON form of Args (Go json tags), sent to OPA / authorization plugins.
-impl serde::Serialize for Args {
-    fn serialize<S: serde::ser::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        use serde::ser::SerializeMap;
-        let mut map = serializer.serialize_map(Some(10))?;
-        map.serialize_entry("account", &self.account_name)?;
-        map.serialize_entry("groups", &self.groups)?;
-        map.serialize_entry("action", &self.action)?;
-        map.serialize_entry("originalAction", &self.original_action)?;
-        map.serialize_entry("bucket", &self.bucket_name)?;
-        map.serialize_entry("conditions", &self.condition_values)?;
-        map.serialize_entry("owner", &self.is_owner)?;
-        map.serialize_entry("object", &self.object_name)?;
-        map.serialize_entry("claims", &self.claims)?;
-        map.serialize_entry("denyOnly", &self.deny_only)?;
-        map.end()
-    }
 }
 
 /// ClaimsLookup - read access to a claims map (HashMap or serde_json::Map).
@@ -141,73 +130,10 @@ pub enum Decision {
 }
 pub use Decision::*;
 
-/// IsAllowedSerial - checks if the given Args is allowed by any one of the given policies in serial.
-pub fn is_allowed_serial(policies: &[Policy], args: &Args) -> bool {
-    let mut got_allow = false;
-    for policy in policies.iter() {
-        match policy.decide(args) {
-            DenyDecision => return false,
-            AllowDecision => got_allow = true,
-            NoDecision => {}
-        }
-    }
-    got_allow
-}
-
-/// IsAllowedPar - checks if the given Args is allowed by any one of the given policies (the Go version fans out
-/// over workers when there are many policies; the decision is the same as the serial one).
-pub fn is_allowed_par(policies: &[Policy], args: &Args) -> bool {
-    if policies.is_empty() {
-        return false;
-    }
-    if policies.len() == 1 {
-        return policies[0].is_allowed(args);
-    }
-    is_allowed_serial(policies, args)
-}
-
 impl Policy {
-    /// HasDenyStatement returns if the policy has a deny statement.
-    pub fn has_deny_statement(&self) -> bool {
-        self.statements.iter().any(|statement| statement.effect == DENY)
-    }
-
     /// MatchResource matches resource with match resource patterns
     pub fn match_resource(&self, resource: &str) -> bool {
         self.statements.iter().any(|statement| statement.resources.match_resource(resource))
-    }
-
-    /// IsAllowedActions returns all supported actions for this policy.
-    pub fn is_allowed_actions(&self, bucket_name: &str, object_name: &str, condition_values: &HashMap<String, Vec<String>>) -> ActionSet {
-        let mut action_set = ActionSet::default();
-        let args = |action: Action, deny_only: bool| Args {
-            bucket_name: bucket_name.to_string(),
-            object_name: object_name.to_string(),
-            action: action,
-            condition_values: condition_values.clone(),
-            deny_only: deny_only,
-            ..Default::default()
-        };
-        for action in supported_actions() {
-            if self.is_allowed(&args(action, false)) {
-                action_set.add_entry(action);
-            }
-        }
-        for action in supported_admin_actions() {
-            // Match the server's implicit grants for self-service actions.
-            let deny_only = action == CREATE_SERVICE_ACCOUNT_ADMIN_ACTION || action == CHANGE_MY_PASSWORD_ADMIN_ACTION;
-            let adm_action = Action(action.0);
-            if self.is_allowed(&args(adm_action, deny_only)) {
-                action_set.add_entry(adm_action);
-            }
-        }
-        for action in supported_kms_actions() {
-            let kms_action = Action(action.0);
-            if self.is_allowed(&args(kms_action, false)) {
-                action_set.add_entry(kms_action);
-            }
-        }
-        action_set
     }
 
     /// Decide - decides whether the given args is allowed or not. If no policy statement explicitly allows or
@@ -215,7 +141,7 @@ impl Policy {
     pub fn decide(&self, args: &Args) -> Decision {
         // Check all deny statements. If any one statement denies, return false.
         for statement in self.statements.iter() {
-            if statement.effect == DENY && !statement.is_allowed_ptr(args) {
+            if statement.effect == DENY && !statement.is_allowed(args) {
                 return DenyDecision;
             }
         }
@@ -229,7 +155,7 @@ impl Policy {
         }
         // Check all allow statements. If any one statement allows, return true.
         for statement in self.statements.iter() {
-            if statement.effect == ALLOW && statement.is_allowed_ptr(args) {
+            if statement.effect == ALLOW && statement.is_allowed(args) {
                 return AllowDecision;
             }
         }
@@ -285,11 +211,6 @@ impl Policy {
         self.statements = kept;
     }
 
-    /// DropDuplicateStatements - dropDuplicateStatements (name of the earlier port).
-    pub fn drop_duplicate_statements(&mut self) {
-        self.remove_duplicate_statements();
-    }
-
     /// Equals returns true if the two policies are identical
     pub fn equals(&self, other: &Policy) -> bool {
         if self.id != other.id || self.version != other.version || self.statements.len() != other.statements.len() {
@@ -301,10 +222,6 @@ impl Policy {
     /// Merge merges two policies documents and drop duplicate statements if any.
     pub fn merge(&self, input: &Policy) -> Policy {
         merge_all_policies([self.clone(), input.clone()])
-    }
-
-    pub fn duplicate(&self) -> Policy {
-        self.clone()
     }
 
     /// MarshalJSON - encodes the policy like Go's json.Marshal(Policy).
@@ -350,14 +267,19 @@ fn merge_policies(inputs: &[Policy]) -> Policy {
 }
 
 /// readAll - reads the whole reader.
-pub(super) fn read_all<R: Read>(mut reader: R) -> Result<Vec<u8>> {
+pub(super) fn read_all(reader: &mut dyn Read) -> Result<Vec<u8>> {
     let mut buffer = Vec::new();
     reader.read_to_end(&mut buffer).map_err(|error| perr!("{}", error))?;
     Ok(buffer)
 }
 
 /// ParseConfig - parses data in given reader to Policy.
-pub fn parse_config<R: Read>(reader: R) -> Result<Policy> {
+pub fn parse_config<R: Read>(mut reader: R) -> Result<Policy> {
+    parse_policy_reader(&mut reader)
+}
+
+/// parse_policy_reader - ParseConfig without the generic reader type.
+fn parse_policy_reader(reader: &mut dyn Read) -> Result<Policy> {
     let buffer = read_all(reader)?;
     let (node, _) = decode_first(&buffer).map_err(|error| perr!("{}", error))?;
     let policy = policy_from_node(&node, &buffer).map_err(|error| perr!("{}", error))?;
@@ -368,7 +290,12 @@ pub fn parse_config<R: Read>(reader: R) -> Result<Policy> {
 /// ParseConfigStrict parses and validates with strict rules. Use this when the server is creating or updating
 /// policies - it rejects constructs that Validate allows for backward compatibility, as well as non-object JSON
 /// values, trailing tokens, and unknown fields that Policy.UnmarshalJSON would otherwise ignore.
-pub fn parse_config_strict<R: Read>(reader: R) -> Result<Policy> {
+pub fn parse_config_strict<R: Read>(mut reader: R) -> Result<Policy> {
+    parse_strict_policy_reader(&mut reader)
+}
+
+/// parse_strict_policy_reader - ParseConfigStrict without the generic reader type.
+fn parse_strict_policy_reader(reader: &mut dyn Read) -> Result<Policy> {
     let buffer = read_all(reader)?;
     let (node, data) = object_document(&buffer, "policy")?;
     let mut errors = Dec::new("subPolicy", true);

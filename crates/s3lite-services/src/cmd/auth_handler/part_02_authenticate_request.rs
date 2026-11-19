@@ -15,11 +15,7 @@ pub async fn authorize_request_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head:
 // authorizeBucketRequest authorizes a bucket action, such as s3:ListBucket,
 // on the bucket of a request made for one of its objects.
 pub async fn authorize_bucket_request_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action) -> APIErrorCode {
-    let req_info = logger::get_req_info(ctx);
-    if req_info.is_none() {
-        return ERR_ACCESS_DENIED;
-    }
-    let req_info = req_info.unwrap();
+    let req_info = logger::request_info(ctx);
     let object_name = req_info.object_name.get();
     req_info.set_object_name(String::new());
     scopeguard::defer! { req_info.set_object_name(object_name); }
@@ -34,7 +30,7 @@ pub fn delete_object_action(version_id: &str) -> policy::Action {
     policy::DELETE_OBJECT_ACTION
 }
 
-pub(crate) fn action_uses_object_version(action: policy::Action) -> bool {
+pub fn action_uses_object_version(action: policy::Action) -> bool {
     matches!(
         action,
         policy::DELETE_OBJECT_ACTION
@@ -142,10 +138,8 @@ impl HeadAuthorization<'_, '_> {
     }
 }
 
-pub(crate) async fn authorize_head_with_tags(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {
-    let Some(req_info) = logger::get_req_info(ctx) else {
-        return ERR_ACCESS_DENIED;
-    };
+pub async fn authorize_head_with_tags(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {
+    let req_info = logger::request_info(ctx);
     HeadAuthorization {
         auth,
         head,
@@ -171,9 +165,7 @@ pub async fn authorize_replication_delete_with(auth: &AuthCtx<'_>, ctx: &Ctx, re
     if s3_err != ERR_NONE {
         return s3_err;
     }
-    let Some(req_info) = logger::get_req_info(ctx) else {
-        return ERR_ACCESS_DENIED;
-    };
+    let req_info = logger::request_info(ctx);
     let version_id = req_info.version_id.get();
     if version_id.is_empty() {
         return ERR_NONE;

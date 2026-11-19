@@ -99,7 +99,7 @@ impl DataFolderScan {
             update_cache: DataUsageCache { info: info.clone(), ..Default::default() },
             data_usage_scanner_debug: false,
             // Do a heal check on an object once every n cycles. Must divide into healFolderInclude
-            heal_object_select: if healing { HEAL_OBJECT_SELECT_PROB } else { 0 },
+            heal_object_select: if healing { self.svc.scanner.heal_object_select.load(Ordering::SeqCst) } else { 0 },
             scan_mode: self.scan_mode,
             we_sleep: self.we_sleep.clone(),
             should_heal: self.should_heal(ctx, healing),

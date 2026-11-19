@@ -3,8 +3,8 @@ use crate::common::*;
 use s3lite_dsync::*;
 use std::sync::Arc;
 
-fn uids(v: &[&str]) -> Vec<String> {
-    v.iter().map(std::string::ToString::to_string).collect()
+fn uids(texts: &[&str]) -> Vec<String> {
+    texts.iter().map(std::string::ToString::to_string).collect()
 }
 
 fn release_target(tolerance: isize, is_read_lock: bool) -> ReleaseTarget {
@@ -27,8 +27,8 @@ async fn lockers_that_error_count_as_refusals() {
     settle().await;
     ls[1].fail("Lock");
     assert!(!w.get_lock(token(), None, LockOwner { id: "w", source: "s" }, within(300)).await, "two erroring lockers are not");
-    let r = mutex(&ds, &["r"]);
-    assert!(r.get_r_lock(token(), None, LockOwner { id: "r", source: "s" }, within(300)).await, "read path: one erroring locker is tolerated");
+    let drw_mutex = mutex(&ds, &["r"]);
+    assert!(drw_mutex.get_r_lock(token(), None, LockOwner { id: "r", source: "s" }, within(300)).await, "read path: one erroring locker is tolerated");
 }
 
 #[test]
@@ -53,40 +53,40 @@ fn failed_unlock_predicate_is_stricter_for_an_even_split() {
 #[tokio::test(start_paused = true)]
 async fn release_all_clears_what_was_released_and_reports_sufficiency() {
     let ls = lockers(3);
-    for l in &ls {
-        assert!(l.lock_exclusive(token(), args("u")).await.unwrap());
+    for locker in &ls {
+        assert!(locker.lock_exclusive(token(), args("u")).await.unwrap());
     }
     let ds = dsync_of(&ls);
-    let s = slots(&ls);
+    let test_slots = slots(&ls);
     let mut locks = uids(&["u", "u", "u"]);
     ls[2].fail("Unlock");
-    assert!(release_all(&token(), &ds, &mut locks, &s, &release_target(1, false)).await, "one leftover is tolerated");
+    assert!(release_all(&token(), &ds, &mut locks, &test_slots, &release_target(1, false)).await, "one leftover is tolerated");
     assert_eq!(locks, uids(&["", "", "u"]), "only the failed locker keeps its marker");
     ls[1].fail("Unlock");
     let mut locks = uids(&["", "u", "u"]);
-    assert!(!release_all(&token(), &ds, &mut locks, &s, &release_target(1, false)).await, "two leftovers are not");
-    assert_eq!(ls.iter().map(|l| l.holders("r")).sum::<usize>(), 1, "nothing more was released");
+    assert!(!release_all(&token(), &ds, &mut locks, &test_slots, &release_target(1, false)).await, "two leftovers are not");
+    assert_eq!(ls.iter().map(|locker| locker.holders("r")).sum::<usize>(), 1, "nothing more was released");
 }
 
 #[tokio::test(start_paused = true)]
 async fn send_release_reports_each_failure_mode() {
-    let l = MemLocker::new("n");
+    let mem_locker = MemLocker::new("n");
     let ds = dsync_slots(vec![], DEFAULT_TIMEOUTS);
-    let some: Slot = Some(l.clone());
+    let some: Slot = Some(mem_locker.clone());
     let names = uids(&["r"]);
     assert!(!send_release(&token(), &ds, &None, "u", &release_target(0, false)).await, "missing locker");
     assert!(!send_release(&token(), &ds, &some, "", &release_target(0, false)).await, "nothing was granted");
-    assert_eq!(l.calls("Unlock"), 0);
-    l.fail("Unlock");
-    l.fail("RUnlock");
+    assert_eq!(mem_locker.calls("Unlock"), 0);
+    mem_locker.fail("Unlock");
+    mem_locker.fail("RUnlock");
     assert!(!send_release(&token(), &ds, &some, "u", &release_target(0, false)).await, "Unlock error");
     assert!(!send_release(&token(), &ds, &some, "u", &release_target(0, true)).await, "RUnlock error");
-    l.heal("Unlock");
-    l.heal("RUnlock");
+    mem_locker.heal("Unlock");
+    mem_locker.heal("RUnlock");
     assert!(send_release(&token(), &ds, &some, "u", &release_target(0, false)).await, "an unknown uid is still a success");
     assert!(send_release(&token(), &ds, &some, "u", &release_target(0, true)).await);
-    let a = l.last_args("RUnlock").unwrap();
-    assert_eq!((a.uid.as_str(), a.owner.as_str(), a.resources.clone()), ("u", "o", names));
+    let last_args = mem_locker.last_args("RUnlock").unwrap();
+    assert_eq!((last_args.uid.as_str(), last_args.owner.as_str(), last_args.resources.clone()), ("u", "o", names));
 }
 
 #[tokio::test(start_paused = true)]

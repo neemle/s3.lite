@@ -11,16 +11,16 @@ fn fixture(name: &str) -> String {
 }
 
 fn write(directory: &PathBuf, name: &str, data: &str) -> String {
-    let p = directory.join(name);
-    std::fs::write(&p, data).unwrap();
-    p.to_string_lossy().to_string()
+    let test_directory = directory.join(name);
+    std::fs::write(&test_directory, data).unwrap();
+    test_directory.to_string_lossy().to_string()
 }
 
 /// The error text of a key pair that must not load (TlsCertificate has no Debug, so unwrap_err is not available).
 fn fails(cert: &str, key: &str) -> String {
     match cfg::load_x509_key_pair(cert, key) {
         Ok(_) => panic!("{cert} + {key} should not load"),
-        Err(e) => e.to_string(),
+        Err(error) => error.to_string(),
     }
 }
 
@@ -53,8 +53,8 @@ fn decrypts_an_openssl_encrypted_key() {
     assert!(cfg::decrypt_legacy_pem(&block, b"wrong password").is_err());
 }
 
-/// Encrypts `plain` the way OpenSSL's PEM_write does (EVP_BytesToKey with MD5, salt = first 8 IV bytes, PKCS#7).
-fn encrypt_block(mode: &str, password: &[u8], iv: &[u8], plain: &[u8], pad: bool) -> pem::Pem {
+/// The key the way OpenSSL derives it from a password (EVP_BytesToKey with MD5, salt = first 8 IV bytes).
+fn derive_legacy_key(mode: &str, password: &[u8], iv: &[u8]) -> Vec<u8> {
     let key_len = match mode {
         "DES-CBC" => 8,
         "DES-EDE3-CBC" | "AES-192-CBC" => 24,
@@ -64,36 +64,44 @@ fn encrypt_block(mode: &str, password: &[u8], iv: &[u8], plain: &[u8], pad: bool
     let mut key = Vec::new();
     let mut digest = Vec::new();
     while key.len() < key_len {
-        let mut h = Md5::new();
-        h.update(&digest);
-        h.update(password);
-        h.update(&iv[..8]);
-        digest = h.finalize().to_vec();
+        let mut md5 = Md5::new();
+        md5.update(&digest);
+        md5.update(password);
+        md5.update(&iv[..8]);
+        digest = md5.finalize().to_vec();
         key.extend_from_slice(&digest);
     }
     key.truncate(key_len);
-    let enc = |k: &[u8]| -> Vec<u8> {
-        macro_rules! go {
-            ($c:ty) => {{
-                let e = cbc::Encryptor::<$c>::new_from_slices(k, iv).unwrap();
-                if pad {
-                    e.encrypt_padded_vec::<Pkcs7>(plain)
-                } else {
-                    let mut buffer = plain.to_vec();
-                    let n = buffer.len();
-                    e.encrypt_padded::<NoPadding>(&mut buffer, n).unwrap().to_vec()
-                }
-            }};
-        }
-        match mode {
-            "DES-CBC" => go!(des::Des),
-            "DES-EDE3-CBC" => go!(des::TdesEde3),
-            "AES-128-CBC" => go!(aes::Aes128),
-            "AES-192-CBC" => go!(aes::Aes192),
-            _ => go!(aes::Aes256),
-        }
-    };
-    let mut block = pem::Pem::new("TEST KEY", enc(&key));
+    key
+}
+
+/// CBC encryption of `plain` with the cipher of the DEK-Info `mode`, PKCS#7 padded or (`pad` false) not padded at all.
+fn encrypt_with_mode(mode: &str, key: &[u8], iv: &[u8], plain: &[u8], pad: bool) -> Vec<u8> {
+    macro_rules! go {
+        ($c:ty) => {{
+            let encryptor = cbc::Encryptor::<$c>::new_from_slices(key, iv).unwrap();
+            if pad {
+                encryptor.encrypt_padded_vec::<Pkcs7>(plain)
+            } else {
+                let mut buffer = plain.to_vec();
+                let n = buffer.len();
+                encryptor.encrypt_padded::<NoPadding>(&mut buffer, n).unwrap().to_vec()
+            }
+        }};
+    }
+    match mode {
+        "DES-CBC" => go!(des::Des),
+        "DES-EDE3-CBC" => go!(des::TdesEde3),
+        "AES-128-CBC" => go!(aes::Aes128),
+        "AES-192-CBC" => go!(aes::Aes192),
+        _ => go!(aes::Aes256),
+    }
+}
+
+/// Encrypts `plain` the way OpenSSL's PEM_write does (EVP_BytesToKey with MD5, salt = first 8 IV bytes, PKCS#7).
+fn encrypt_block(mode: &str, password: &[u8], iv: &[u8], plain: &[u8], pad: bool) -> pem::Pem {
+    let key = derive_legacy_key(mode, password, iv);
+    let mut block = pem::Pem::new("TEST KEY", encrypt_with_mode(mode, &key, iv, plain, pad));
     block.headers_mut().add("DEK-Info", &format!("{},{}", mode, hex::encode_upper(iv))).unwrap();
     block
 }
@@ -109,6 +117,22 @@ fn every_legacy_cipher_round_trips() {
     }
 }
 
+/// Plaintext that ends in a bad PKCS#7 padding is rejected after a successful block decryption.
+fn assert_bad_padding_is_rejected(iv: &[u8]) {
+    // plaintext ending in a pad byte of 0 or larger than the block is not valid PKCS#7
+    for tail in [0u8, 200u8] {
+        let mut plain = vec![7u8; 15];
+        plain.push(tail);
+        let block = encrypt_block("AES-128-CBC", b"p", iv, &plain, false);
+        assert!(cfg::decrypt_legacy_pem(&block, b"p").unwrap_err().to_string().contains("password incorrect"), "tail {tail}");
+    }
+    // a pad count whose bytes do not all match
+    let mut plain = vec![7u8; 14];
+    plain.extend_from_slice(&[3, 2]);
+    let block = encrypt_block("AES-128-CBC", b"p", iv, &plain, false);
+    assert!(cfg::decrypt_legacy_pem(&block, b"p").is_err());
+}
+
 #[test]
 fn legacy_decryption_rejects_malformed_blocks() {
     let iv: Vec<u8> = (1..=16).collect();
@@ -118,9 +142,9 @@ fn legacy_decryption_rejects_malformed_blocks() {
     no_dek.headers_mut().add("DEK-Info", "AES-128-CBC").unwrap();
     assert!(cfg::decrypt_legacy_pem(&no_dek, b"p").unwrap_err().to_string().contains("malformed DEK-Info"));
     let with_dek = |value: &str, data: Vec<u8>| {
-        let mut b = pem::Pem::new("TEST KEY", data);
-        b.headers_mut().add("DEK-Info", value).unwrap();
-        b
+        let mut test_pem = pem::Pem::new("TEST KEY", data);
+        test_pem.headers_mut().add("DEK-Info", value).unwrap();
+        test_pem
     };
     let data = good.contents().to_vec();
     let cases: Vec<(pem::Pem, &str)> = vec![
@@ -134,18 +158,7 @@ fn legacy_decryption_rejects_malformed_blocks() {
         let error = cfg::decrypt_legacy_pem(&block, b"p").unwrap_err().to_string();
         assert!(error.contains(want), "{want}: {error}");
     }
-    // plaintext ending in a pad byte of 0 or larger than the block is not valid PKCS#7
-    for tail in [0u8, 200u8] {
-        let mut plain = vec![7u8; 15];
-        plain.push(tail);
-        let block = encrypt_block("AES-128-CBC", b"p", &iv, &plain, false);
-        assert!(cfg::decrypt_legacy_pem(&block, b"p").unwrap_err().to_string().contains("password incorrect"), "tail {tail}");
-    }
-    // a pad count whose bytes do not all match
-    let mut plain = vec![7u8; 14];
-    plain.extend_from_slice(&[3, 2]);
-    let block = encrypt_block("AES-128-CBC", b"p", &iv, &plain, false);
-    assert!(cfg::decrypt_legacy_pem(&block, b"p").is_err());
+    assert_bad_padding_is_rejected(&iv);
 }
 
 #[test]
@@ -185,14 +198,14 @@ fn public_cert_chain_failures() {
 fn pem_blocks_with_headers_and_a_dos_ending_are_read() {
     let directory = scratch("certs_hdr");
     let cert = read("leaf.crt").replace("-----BEGIN CERTIFICATE-----\n", "-----BEGIN CERTIFICATE-----\nNote: header line\n");
-    let p = write(&directory, "hdr.pem", &cert);
-    assert_eq!(cfg::parse_public_cert_file(&p).unwrap().len(), 1);
+    let test_write = write(&directory, "hdr.pem", &cert);
+    assert_eq!(cfg::parse_public_cert_file(&test_write).unwrap().len(), 1);
     // an END marker without a newline after it (end of file, no trailing newline)
-    let p = write(&directory, "nonl.pem", read("leaf.crt").trim_end());
-    assert_eq!(cfg::parse_public_cert_file(&p).unwrap().len(), 1);
+    let test_write = write(&directory, "nonl.pem", read("leaf.crt").trim_end());
+    assert_eq!(cfg::parse_public_cert_file(&test_write).unwrap().len(), 1);
     // a missing END marker
-    let p = write(&directory, "noend.pem", "-----BEGIN CERTIFICATE-----\nAAAA\n");
-    assert!(cfg::parse_public_cert_file(&p).is_err());
+    let test_write = write(&directory, "noend.pem", "-----BEGIN CERTIFICATE-----\nAAAA\n");
+    assert!(cfg::parse_public_cert_file(&test_write).is_err());
 }
 
 #[test]

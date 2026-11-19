@@ -3,118 +3,80 @@ use super::super::*;
 use crate::prelude::*;
 use std::cell::RefCell;
 
-// The `parser:"..."` struct tags are kept as `// parser:` comments; the grammar they describe is compiled from the
-// verbatim tags in part_03_grammar.rs by the participle engine, and the hand written parser in vendor::participle builds
-// the typed AST below for input the engine accepted.
-
-// Types with custom Capture interface for parsing
-
-// Boolean is a type for a parsed Boolean literal
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct Boolean(pub bool);
-
-impl Boolean {
-    // Capture interface used by participle
-    pub fn capture(&mut self, values: &[String]) -> Result<()> {
-        *self = Boolean(values[0].to_lowercase() == "true");
-        Ok(())
-    }
-}
-
-// LiteralString is a type for parsed SQL string literals
-#[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct LiteralString(pub String);
-
-impl LiteralString {
-    // Capture interface used by participle
-    pub fn capture(&mut self, values: &[String]) -> Result<()> {
-        // Remove enclosing single quote
-        let n = values[0].len();
-        let inner = &values[0][1..n - 1];
-        // Translate doubled quotes
-        *self = LiteralString(inner.replace("''", "'"));
-        Ok(())
-    }
-}
-
-// ObjectKey is a type for parsed strings occurring in key paths
-#[derive(Debug, Clone, Default)]
-pub struct ObjectKey {
-    pub(crate) lit: Option<LiteralString>,    // parser:" \"[\" @LitString \"]\""
-    pub id: Option<Box<Identifier>>,   // parser:"| \".\" @@"
-}
-
-// QuotedIdentifier is a type for parsed strings that are double
-// quoted.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct QuotedIdentifier(pub String);
-
-impl QuotedIdentifier {
-    // Capture interface used by participle
-    pub fn capture(&mut self, values: &[String]) -> Result<()> {
-        // Remove enclosing quotes
-        let n = values[0].len();
-        let inner = &values[0][1..n - 1];
-
-        // Translate doubled quotes
-        *self = QuotedIdentifier(inner.replace("\"\"", "\""));
-        Ok(())
-    }
-}
-
-// Types representing AST of SQL statement. Only SELECT is supported.
+// The `parser:"..."` struct tags of Go's parser.go are kept in part_03_grammar.rs: the participle engine compiled from
+// them decides which statements Go accepts and what it says about the others, and the hand written parser in
+// vendor::participle builds the AST below for the statements the engine accepted. The AST has one type per
+// alternative of the grammar (enums where Go's struct has one optional field per alternative), so that no state a
+// parse cannot produce is representable.
 
 // Select is the top level AST node type
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Select {
-    pub(crate) expression: Option<Box<SelectExpression>>, // parser:"\"SELECT\" @@"
-    pub(crate) from: Option<Box<TableExpression>>,        // parser:"\"FROM\" @@"
-    pub where_: Option<Box<Expression>>,            // parser:"( \"WHERE\" @@ )?"
-    pub(crate) limit: Option<Box<LitValue>>,              // parser:"( \"LIMIT\" @@ )?"
+    pub(crate) expression: SelectExpression,
+    pub(crate) from: TableExpression,
+    pub(crate) where_: Option<Expression>,
+    pub(crate) limit: Option<LitValue>,
 }
 
-// SelectExpression represents the items requested in the select
-// statement
-#[derive(Debug, Default)]
+// SelectExpression represents the items requested in the select statement (`all` is `*`, then there are no
+// expressions)
+#[derive(Debug)]
 pub(crate) struct SelectExpression {
-    pub all: bool,                                  // parser:"  @\"*\""
-    pub expressions: Vec<Box<AliasedExpression>>,   // parser:"| @@ { \",\" @@ }"
+    pub all: bool,
+    pub expressions: Vec<AliasedExpression>,
 }
 
 // TableExpression represents the FROM clause
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct TableExpression {
-    pub table: Option<Box<JSONPath>>, // parser:"@@"
-    pub as_: String,                   // parser:"( \"AS\"? @Ident )?"
+    pub table: JSONPath,
+    pub as_: String,
+}
+
+// Identifier represents a parsed identifier: the name without the double quotes of a quoted identifier
+#[derive(Debug, Clone)]
+pub(crate) struct Identifier(pub String);
+
+// ObjectKey is a type for parsed strings occurring in key paths
+#[derive(Debug, Clone)]
+pub(crate) enum ObjectKey {
+    // ['name']
+    Lit(String),
+    // .name
+    Id(Identifier),
 }
 
 // JSONPathElement represents a keypath component
-#[derive(Debug, Clone, Default)]
-pub(crate) struct JSONPathElement {
-    pub key: Option<Box<ObjectKey>>, // parser:"  @@"               // ['name'] and .name forms
-    pub index: Option<i64>,          // parser:"| \"[\" @Int \"]\"" // [3] form
-    pub object_wildcard: bool,        // parser:"| @\".*\""          // .* form
-    pub array_wildcard: bool,         // parser:"| @\"[*]\""         // [*] form
+#[derive(Debug, Clone)]
+pub(crate) enum JSONPathElement {
+    // ['name'] and .name forms
+    Key(ObjectKey),
+    // [3] form
+    Index(i64),
+    // .* form
+    ObjectWildcard,
+    // [*] form
+    ArrayWildcard,
 }
 
 // JSONPath represents a keypath.
 // Instances should be treated idempotent and not change once created.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct JSONPath {
-    pub base_key: Option<Box<Identifier>>,       // parser:" @@"
-    pub path_expr: Vec<Arc<JSONPathElement>>,    // parser:"(@@)*"
+    pub base_key: Identifier,
+    pub path_expr: Vec<Arc<JSONPathElement>>,
 
     // Cached values:
-    pub path_string: RefCell<String>,
-    pub stripped_table_alias: RefCell<String>,
-    pub stripped_path_expr: RefCell<Vec<Arc<JSONPathElement>>>,
+    pub path_string: String,
+    // the table alias the path was last stripped of and the elements that are left of the path
+    pub stripped: RefCell<(String, Vec<Arc<JSONPathElement>>)>,
 }
 
 // AliasedExpression is an expression that can be optionally named
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct AliasedExpression {
-    pub expression: Option<Box<Expression>>, // parser:"@@"
-    pub as_: String,                          // parser:"[ \"AS\" @Ident | \"AS\" @LitString ]"
+    pub expression: Expression,
+    pub as_: String,
 }
 
 // Grammar for Expression
@@ -132,78 +94,77 @@ pub(crate) struct AliasedExpression {
 // Operand grammar follows below
 
 // Expression represents a logical disjunction of clauses
-#[derive(Debug, Default)]
-pub struct Expression {
-    pub(crate) and: Vec<Box<AndCondition>>, // parser:"@@ ( \"OR\" @@ )*"
+#[derive(Debug)]
+pub(crate) struct Expression {
+    pub and: Vec<AndCondition>,
 }
 
 // ListExpr represents a literal list with elements as expressions.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct ListExpr {
-    pub elements: Vec<Box<Expression>>, // parser:"\"(\" @@ ( \",\" @@ )* \")\" | \"[\" @@ ( \",\" @@ )* \"]\""
+    pub elements: Vec<Expression>,
 }
 
 // AndCondition represents logical conjunction of clauses
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct AndCondition {
-    pub condition: Vec<Box<Condition>>, // parser:"@@ ( \"AND\" @@ )*"
+    pub condition: Vec<Condition>,
 }
 
 // Condition represents a negation or a condition operand
-#[derive(Debug, Default)]
-pub struct Condition {
-    pub(crate) operand: Option<Box<ConditionOperand>>, // parser:"  @@"
-    pub not: Option<Box<Condition>>,            // parser:"| \"NOT\" @@"
+#[derive(Debug)]
+pub(crate) enum Condition {
+    Operand(ConditionOperand),
+    Not(Box<Condition>),
 }
 
 // ConditionOperand is a operand followed by an optional operation expression.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct ConditionOperand {
-    pub operand: Option<Box<Operand>>,           // parser:"@@"
-    pub condition_rhs: Option<Box<ConditionRHS>>, // parser:"@@?"
+    pub operand: Operand,
+    pub condition_rhs: Option<ConditionRHS>,
 }
 
-// ConditionRHS represents the right-hand-side of Compare, Between, In
-// or Like expressions.
-#[derive(Debug, Default)]
-pub(crate) struct ConditionRHS {
-    pub compare: Option<Box<Compare>>, // parser:"  @@"
-    pub between: Option<Box<Between>>, // parser:"| @@"
-    pub in_: Option<Box<In>>,           // parser:"| \"IN\" @@"
-    pub like: Option<Box<Like>>,       // parser:"| @@"
+// ConditionRHS represents the right-hand-side of Compare, Between, In or Like expressions.
+#[derive(Debug)]
+pub(crate) enum ConditionRHS {
+    Compare(Compare),
+    Between(Between),
+    In(In),
+    Like(Like),
 }
 
 // Compare represents the RHS of a comparison expression
-#[derive(Debug, Default)]
-pub struct Compare {
-    pub operator: String,              // parser:"@( \"<>\" | \"<=\" | \">=\" | \"=\" | \"<\" | \">\" | \"!=\" | \"IS\" \"NOT\" | \"IS\")"
-    pub(crate) operand: Option<Box<Operand>>, // parser:"  @@"
+#[derive(Debug)]
+pub(crate) struct Compare {
+    pub operator: CompareOperator,
+    pub operand: Operand,
 }
 
 // Like represents the RHS of a LIKE expression
-#[derive(Debug, Default)]
-pub struct Like {
-    pub not: bool,                          // parser:" @\"NOT\"? "
-    pub(crate) pattern: Option<Box<Operand>>,      // parser:" \"LIKE\" @@ "
-    pub(crate) escape_char: Option<Box<Operand>>,   // parser:" (\"ESCAPE\" @@)? "
+#[derive(Debug)]
+pub(crate) struct Like {
+    pub not: bool,
+    pub pattern: Operand,
+    pub escape_char: Option<Operand>,
 }
 
 // Between represents the RHS of a BETWEEN expression
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Between {
-    pub not: bool,                     // parser:" @\"NOT\"? "
-    pub start: Option<Box<Operand>>,   // parser:" \"BETWEEN\" @@ "
-    pub end: Option<Box<Operand>>,     // parser:" \"AND\" @@ "
+    pub not: bool,
+    pub start: Operand,
+    pub end: Operand,
 }
 
 // In represents the RHS of an IN expression. The RHS can be a list-literal
 // (i.e. enclosed in parentheses like `IN (1,2,4)`) or it could be a JSON path
 // expression (as in `8.5 IN s.nested[*][*]`). Specifically, it cannot be an
 // `Expression` as an expression can never evaluate to a list.
-#[derive(Debug, Default)]
-pub struct In {
-    pub(crate) j_path_expr: Option<Box<JSONPath>>, // parser:"@@"
-    pub(crate) list_expr: Option<Box<ListExpr>>,  // parser:"| @@"
+#[derive(Debug)]
+pub(crate) enum In {
+    Path(JSONPath),
+    List(ListExpr),
 }
 
 // Grammar for Operand:
@@ -214,160 +175,166 @@ pub struct In {
 // primary → Value | Variable | "(" expression ")"
 //
 
-// An Operand is a single term followed by an optional sequence of
-// terms separated by +/-
-#[derive(Debug, Default)]
+// An Operand is a single term followed by an optional sequence of terms separated by +/-
+#[derive(Debug)]
 pub(crate) struct Operand {
-    pub left: Option<Box<MultOp>>,     // parser:"@@"
-    pub right: Vec<Box<OpFactor>>,     // parser:"(@@)*"
+    pub left: MultOp,
+    pub right: Vec<(ArithOp, MultOp)>,
 }
 
-// OpFactor represents the right-side of a +/- operation.
-#[derive(Debug, Default)]
-pub(crate) struct OpFactor {
-    pub op: String,                    // parser:"@(\"+\" | \"-\")"
-    pub right: Option<Box<MultOp>>,    // parser:"@@"
-}
-
-// MultOp represents a single term followed by an optional sequence of
-// terms separated by *, / or % operators.
-#[derive(Debug, Default)]
+// MultOp represents a single term followed by an optional sequence of terms separated by *, / or % operators.
+#[derive(Debug)]
 pub(crate) struct MultOp {
-    pub left: Option<Box<UnaryTerm>>,      // parser:"@@"
-    pub right: Vec<Box<OpUnaryTerm>>,      // parser:"(@@)*"
+    pub left: UnaryTerm,
+    pub right: Vec<(ArithOp, UnaryTerm)>,
 }
 
-// OpUnaryTerm represents the right side of *, / or % binary operations.
-#[derive(Debug, Default)]
-pub(crate) struct OpUnaryTerm {
-    pub op: String,                        // parser:"@(\"*\" | \"/\" | \"%\")"
-    pub right: Option<Box<UnaryTerm>>,     // parser:"@@"
-}
-
-// UnaryTerm represents a single negated term or a primary term
-#[derive(Debug, Default)]
+// UnaryTerm represents a single negated term (a leading minus sign) or a primary term
+#[derive(Debug)]
 pub(crate) struct UnaryTerm {
-    pub negated: Option<Box<NegatedTerm>>, // parser:"  @@"
-    pub primary: Option<Box<PrimaryTerm>>, // parser:"| @@"
+    pub negated: bool,
+    pub term: PrimaryTerm,
 }
 
-// NegatedTerm has a leading minus sign.
-#[derive(Debug, Default)]
-pub(crate) struct NegatedTerm {
-    pub term: Option<Box<PrimaryTerm>>,    // parser:"\"-\" @@"
-}
-
-// PrimaryTerm represents a Value, Path expression, a Sub-expression
-// or a function call.
-#[derive(Debug, Default)]
-pub(crate) struct PrimaryTerm {
-    pub value: Option<Box<LitValue>>,          // parser:"  @@"
-    pub j_path_expr: Option<Box<JSONPath>>,      // parser:"| @@"
-    pub list_expr: Option<Box<ListExpr>>,       // parser:"| @@"
-    pub sub_expression: Option<Box<Expression>>, // parser:"| \"(\" @@ \")\""
-    // Include function expressions here.
-    pub func_call: Option<Box<FuncExpr>>,       // parser:"| @@"
+// PrimaryTerm represents a Value, Path expression, a Sub-expression or a function call.
+#[derive(Debug)]
+pub(crate) enum PrimaryTerm {
+    Value(LitValue),
+    Path(JSONPath),
+    // a parenthesized expression is a list of one element
+    List(ListExpr),
+    Func(Box<FuncExpr>),
 }
 
 // FuncExpr represents a function call
-#[derive(Debug, Default)]
-pub(crate) struct FuncExpr {
-    pub s_func: Option<Box<SimpleArgFunc>>,   // parser:"  @@"
-    pub count: Option<Box<CountFunc>>,       // parser:"| @@"
-    pub cast: Option<Box<CastFunc>>,         // parser:"| @@"
-    pub substring: Option<Box<SubstringFunc>>, // parser:"| @@"
-    pub extract: Option<Box<ExtractFunc>>,   // parser:"| @@"
-    pub trim: Option<Box<TrimFunc>>,         // parser:"| @@"
-    pub date_add: Option<Box<DateAddFunc>>,   // parser:"| @@"
-    pub date_diff: Option<Box<DateDiffFunc>>, // parser:"| @@"
-
-    // Used during evaluation for aggregation funcs
-    pub aggregate: RefCell<Option<AggVal>>,
+#[derive(Debug)]
+pub(crate) enum FuncExpr {
+    // the functions with simple expression arguments (any number of them: the analysis checks the count)
+    Simple(SimpleFunc, Vec<Expression>),
+    // COUNT(*) and the number of the rows it has counted
+    CountStar(RefCell<i64>),
+    // COUNT(expression) and the number of the rows with a value
+    Count(Expression, RefCell<i64>),
+    // AVG, MAX, MIN and SUM of an expression
+    Aggregate(Aggregate),
+    Cast(CastFunc),
+    Substring(SubstringFunc),
+    Extract(ExtractFunc),
+    Trim(TrimFunc),
+    DateAdd(DateAddFunc),
+    DateDiff(DateDiffFunc),
 }
 
-// SimpleArgFunc represents functions with simple expression
-// arguments.
-#[derive(Debug, Default)]
-pub(crate) struct SimpleArgFunc {
-    // parser:" @(\"AVG\" | \"MAX\" | \"MIN\" | \"SUM\" |  \"COALESCE\" | \"NULLIF\" | \"TO_STRING\" | \"TO_TIMESTAMP\" | \"UTCNOW\" | \"CHAR_LENGTH\" | \"CHARACTER_LENGTH\" | \"LOWER\" | \"UPPER\") "
-    pub function_name: String,
-
-    pub args_list: Vec<Box<Expression>>, // parser:"\"(\" (@@ (\",\" @@)*)?\")\""
-}
-
-// CountFunc represents the COUNT sql function
-#[derive(Debug, Default)]
-pub(crate) struct CountFunc {
-    pub star_arg: bool,                      // parser:" \"COUNT\" \"(\" ( @\"*\"?"
-    pub expr_arg: Option<Box<Expression>>,   // parser:" @@? )! \")\""
+// SimpleFunc names the functions with simple expression arguments (the aggregations are `Aggregate`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SimpleFunc {
+    Coalesce,
+    NullIf,
+    ToString,
+    ToTimestamp,
+    UtcNow,
+    CharLength,
+    CharacterLength,
+    Lower,
+    Upper,
 }
 
 // CastFunc represents CAST sql function
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct CastFunc {
-    pub expr: Option<Box<Expression>>, // parser:" \"CAST\" \"(\" @@ "
-    // parser:" \"AS\" @(\"BOOL\" | \"INT\" | \"INTEGER\" | \"STRING\" | \"FLOAT\" | \"DECIMAL\" | \"NUMERIC\" | \"TIMESTAMP\") \")\" "
-    pub cast_type: String,
+    pub expr: Expression,
+    pub cast_type: CastType,
 }
 
-// SubstringFunc represents SUBSTRING sql function
-#[derive(Debug, Default)]
+// CastType is the type CAST converts to; DECIMAL and NUMERIC parse but cast nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CastType {
+    Bool,
+    Int,
+    String,
+    Float,
+    Timestamp,
+    Unimplemented,
+}
+
+// SubstringFunc represents SUBSTRING sql function: SUBSTRING(expr FROM start [FOR length]) or
+// SUBSTRING(expr, start [, length])
+#[derive(Debug)]
 pub(crate) struct SubstringFunc {
-    pub expr: Option<Box<PrimaryTerm>>, // parser:" \"SUBSTRING\" \"(\" @@ "
-    pub from: Option<Box<Operand>>,     // parser:" ( \"FROM\" @@ "
-    pub for_: Option<Box<Operand>>,      // parser:"   (\"FOR\" @@)? \")\" "
-    pub arg2: Option<Box<Operand>>,     // parser:" | \",\" @@ "
-    pub arg3: Option<Box<Operand>>,     // parser:"   (\",\" @@)? \")\" )"
+    pub expr: PrimaryTerm,
+    pub from_form: bool,
+    pub start: Operand,
+    pub length: Option<Operand>,
 }
 
 // ExtractFunc represents EXTRACT sql function
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct ExtractFunc {
-    // parser:" \"EXTRACT\" \"(\" @( \"YEAR\":Timeword | \"MONTH\":Timeword | \"DAY\":Timeword | \"HOUR\":Timeword | \"MINUTE\":Timeword | \"SECOND\":Timeword | \"TIMEZONE_HOUR\":Timeword | \"TIMEZONE_MINUTE\":Timeword ) "
-    pub timeword: String,
-    pub from: Option<Box<PrimaryTerm>>, // parser:" \"FROM\" @@ \")\" "
+    pub part: ExtractPart,
+    pub from: PrimaryTerm,
+}
+
+// ExtractPart is what EXTRACT takes of a timestamp.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ExtractPart {
+    Part(TimePart),
+    TimezoneHour,
+    TimezoneMinute,
+}
+
+// TimePart is a unit of time DATE_ADD, DATE_DIFF and EXTRACT work in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TimePart {
+    Year,
+    Month,
+    Day,
+    Hour,
+    Minute,
+    Second,
 }
 
 // TrimFunc represents TRIM sql function
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct TrimFunc {
-    pub trim_where: Option<String>,          // parser:" \"TRIM\" \"(\" ( @( \"LEADING\" | \"TRAILING\" | \"BOTH\" ) "
-    pub trim_chars: Option<Box<PrimaryTerm>>, // parser:"             @@?  "
-    pub trim_from: Option<Box<PrimaryTerm>>,  // parser:"             \"FROM\" )? @@ \")\" "
+    pub trim_where: Option<TrimWhere>,
+    pub trim_chars: Option<PrimaryTerm>,
+    pub trim_from: PrimaryTerm,
+}
+
+// TrimWhere is the side of the text TRIM cuts. Go compares the spelling of the keyword as written in the statement
+// with the upper case names, so LEADING, TRAILING and BOTH work and any other spelling of them is an error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TrimWhere {
+    Leading,
+    Trailing,
+    Both,
+    Misspelled,
 }
 
 // DateAddFunc represents the DATE_ADD function
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct DateAddFunc {
-    // parser:" \"DATE_ADD\" \"(\" @( \"YEAR\":Timeword | \"MONTH\":Timeword | \"DAY\":Timeword | \"HOUR\":Timeword | \"MINUTE\":Timeword | \"SECOND\":Timeword ) \",\""
-    pub date_part: String,
-    pub quantity: Option<Box<Operand>>,     // parser:" @@ \",\""
-    pub timestamp: Option<Box<PrimaryTerm>>, // parser:" @@ \")\""
+    pub date_part: TimePart,
+    pub quantity: Operand,
+    pub timestamp: PrimaryTerm,
 }
 
 // DateDiffFunc represents the DATE_DIFF function
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct DateDiffFunc {
-    // parser:" \"DATE_DIFF\" \"(\" @( \"YEAR\":Timeword | \"MONTH\":Timeword | \"DAY\":Timeword | \"HOUR\":Timeword | \"MINUTE\":Timeword | \"SECOND\":Timeword ) \",\" "
-    pub date_part: String,
-    pub timestamp1: Option<Box<PrimaryTerm>>, // parser:" @@ \",\" "
-    pub timestamp2: Option<Box<PrimaryTerm>>, // parser:" @@ \")\" "
+    pub date_part: TimePart,
+    pub timestamp1: PrimaryTerm,
+    pub timestamp2: PrimaryTerm,
 }
 
 // LitValue represents a literal value parsed from the sql
-#[derive(Debug, Default)]
-pub(crate) struct LitValue {
-    pub float: Option<f64>,            // parser:"(  @Float"
-    pub int: Option<f64>,              // parser:" | @Int" // To avoid value out of range, use float64 instead
-    pub string: Option<LiteralString>, // parser:" | @LitString"
-    pub boolean: Option<Boolean>,      // parser:" | @(\"TRUE\" | \"FALSE\")"
-    pub null: bool,                    // parser:" | @\"NULL\""
-    pub missing: bool,                 // parser:" | @\"MISSING\")"
-}
-
-// Identifier represents a parsed identifier
-#[derive(Debug, Clone, Default)]
-pub struct Identifier {
-    pub unquoted: Option<String>,           // parser:"  @Ident"
-    pub(crate) quoted: Option<QuotedIdentifier>,   // parser:"| @QuotIdent"
+#[derive(Debug)]
+pub(crate) enum LitValue {
+    Float(f64),
+    // integers are floats too (to avoid value out of range): a literal that does not fit an int64 is a float
+    Int(f64),
+    String(String),
+    Boolean(bool),
+    Null,
+    Missing,
 }

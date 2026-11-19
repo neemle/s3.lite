@@ -119,7 +119,7 @@ impl ErasureObjects {
     }
 
     // Clean-up the old multipart uploads. Should be run in a Go routine.
-    pub(crate) async fn cleanup_stale_uploads(&self) {
+    pub async fn cleanup_stale_uploads(&self) {
         // run multiple cleanup's local to this server.
         let mut wg = Vec::new();
         for disk in self.get_local_disks() {

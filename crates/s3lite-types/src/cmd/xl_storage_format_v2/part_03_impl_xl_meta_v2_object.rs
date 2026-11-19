@@ -55,17 +55,16 @@ impl XlMetaV2Object {
         copy.meta_sys = msgp::Nilable::nil();
         copy.meta_user = msgp::Nilable::nil();
 
-        if let Ok(bytes) = copy.marshal_msg(meta_data_pool_get()) {
-            crc ^= xxhash_rust::xxh64::xxh64(&bytes, 0);
-            meta_data_pool_put(bytes);
-        }
+        let bytes = copy.encode_msg(meta_data_pool_get());
+        crc ^= xxhash_rust::xxh64::xxh64(&bytes, 0);
+        meta_data_pool_put(bytes);
 
         // Combine upper and lower part
         let temporary: [u8; 4] = ((crc ^ (crc >> 32)) as u32).to_le_bytes();
         temporary
     }
 
-    pub fn to_file_info(&self, volume: &str, path: &str, all_parts: bool) -> Result<FileInfo> {
+    pub fn to_file_info(&self, volume: &str, path: &str, all_parts: bool) -> FileInfo {
         let j = self;
         let mut version_id = String::new();
         let uv = [0u8; 16];
@@ -100,7 +99,7 @@ impl XlMetaV2Object {
         j.fill_erasure(&mut file_info);
         file_info.data_dir = uuid_string(j.data_dir);
         j.fill_transition(&mut file_info);
-        Ok(file_info)
+        file_info
     }
 
     fn fill_parts(&self, file_info: &mut FileInfo) {
@@ -145,7 +144,7 @@ impl XlMetaV2Object {
             if equals(k, &["x-amz-storage-class"]) && String::from_utf8_lossy(value) == storageclass::STANDARD {
                 continue;
             }
-            if has_internal_prefix(k) || equals(k, &[VERSION_PURGE_STATUS_KEY]) {
+            if has_internal_prefix(k) {
                 file_info.metadata.insert(to_logical(k).into_owned(), msgp::go_string_from_bytes(value));
             }
         }
@@ -266,13 +265,7 @@ impl NoDataReader<'_> {
         if self.has_full || n > self.size {
             return Err(anyhow::Error::new(std::io::Error::from(std::io::ErrorKind::UnexpectedEof)));
         }
-        let extra = n - has;
-        if self.buf.capacity() as i64 >= n {
-            // Extend since we have enough space.
-            self.buf.resize(n as usize, 0);
-        } else {
-            self.buf.extend(std::iter::repeat_n(0u8, extra as usize));
-        }
+        self.buf.resize(n as usize, 0);
         if let Err(mut err) = self.source.read_exact(&mut self.buf[has as usize..]) {
             if err.kind() == std::io::ErrorKind::UnexpectedEof {
                 // Returned if we read nothing.

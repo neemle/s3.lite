@@ -41,22 +41,25 @@ async fn listen(fake: &Fake, tls: Option<Arc<rustls::ServerConfig>>) -> u16 {
     tokio::spawn(async move {
         while let Ok((tcp, _)) = listener.accept().await {
             let (service, tls) = (service.clone(), tls.clone());
-            tokio::spawn(async move {
-                let builder = hyper::server::conn::http2::Builder::new(TokioExecutor::new());
-                match tls {
-                    Some(config) => {
-                        if let Ok(stream) = tokio_rustls::TlsAcceptor::from(config).accept(tcp).await {
-                            let _ = builder.serve_connection(TokioIo::new(stream), service).await;
-                        }
-                    }
-                    None => {
-                        let _ = builder.serve_connection(TokioIo::new(tcp), service).await;
-                    }
-                }
-            });
+            tokio::spawn(serve_site_connection(tcp, tls, service));
         }
     });
     port
+}
+
+/// Serves one accepted connection over HTTP/2, after the TLS handshake when `tls` is given.
+async fn serve_site_connection(tcp: tokio::net::TcpStream, tls: Option<Arc<rustls::ServerConfig>>, service: TowerToHyperService<tonic::service::Routes>) {
+    let builder = hyper::server::conn::http2::Builder::new(TokioExecutor::new());
+    match tls {
+        Some(config) => {
+            if let Ok(stream) = tokio_rustls::TlsAcceptor::from(config).accept(tcp).await {
+                let _ = builder.serve_connection(TokioIo::new(stream), service).await;
+            }
+        }
+        None => {
+            let _ = builder.serve_connection(TokioIo::new(tcp), service).await;
+        }
+    }
 }
 
 #[tokio::test]

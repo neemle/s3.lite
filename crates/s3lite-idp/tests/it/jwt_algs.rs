@@ -29,17 +29,17 @@ fn key_map(jwks: &Value) -> HashMap<String, jwt::PublicKey> {
 }
 
 fn verify(tok: &str, keys: &HashMap<String, jwt::PublicKey>, methods: &[&str]) -> Result<(), String> {
-    let mut p = jwt::Parser::default();
-    p.valid_methods = methods.iter().map(std::string::ToString::to_string).collect();
+    let mut parser = jwt::Parser::default();
+    parser.valid_methods = methods.iter().map(std::string::ToString::to_string).collect();
     let mut claims = jwt::MapClaims::new();
-    let r = p.parse_with_claims(tok, &mut claims, |t: &jwt::Token| {
-        let kid = t.header.get("kid").and_then(|v| v.as_str()).ok_or_else(|| anyhow::anyhow!("Invalid kid value"))?;
+    let with_claims = parser.parse_with_claims(tok, &mut claims, |parsed_token: &jwt::Token| {
+        let kid = parsed_token.header.get("kid").and_then(|value| value.as_str()).ok_or_else(|| anyhow::anyhow!("Invalid kid value"))?;
         keys.get(kid).cloned().ok_or_else(|| anyhow::anyhow!("No public key found for kid {}", kid))
     });
-    match r {
-        Ok(t) if t.valid => Ok(()),
+    match with_claims {
+        Ok(parsed_token) if parsed_token.valid => Ok(()),
         Ok(_) => Err("invalid".into()),
-        Err(e) => Err(e.to_string()),
+        Err(error) => Err(error.to_string()),
     }
 }
 
@@ -48,28 +48,28 @@ fn go_signed_tokens_same_verdict_as_go() {
     let entries = setup();
     assert_eq!(entries.len(), 13, "12 Validate() algorithms + EdDSA");
     let mut good = 0;
-    for e in &entries {
-        let alg = e["alg"].as_str().unwrap();
-        let keys = key_map(&e["jwks"]);
-        for c in e["cases"].as_array().unwrap() {
-            let name = c["name"].as_str().unwrap();
-            let token = c["token"].as_str().unwrap();
+    for entry in &entries {
+        let alg = entry["alg"].as_str().unwrap();
+        let keys = key_map(&entry["jwks"]);
+        for case in entry["cases"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let token = case["token"].as_str().unwrap();
             // the server path (ValidMethods of Validate)
             let got = verify(token, &keys, &VALID_METHODS);
-            let want_ok = c["go_ok"].as_bool().unwrap();
-            assert_eq!(got.is_ok(), want_ok, "{alg}/{name}: rust={got:?} go_error={}", c["go_error"]);
+            let want_ok = case["go_ok"].as_bool().unwrap();
+            assert_eq!(got.is_ok(), want_ok, "{alg}/{name}: rust={got:?} go_error={}", case["go_error"]);
             if !want_ok {
                 // same error text (Go's ValidationError prints the inner error)
-                assert_eq!(got.unwrap_err(), c["go_error"].as_str().unwrap(), "{alg}/{name} error text");
+                assert_eq!(got.unwrap_err(), case["go_error"].as_str().unwrap(), "{alg}/{name} error text");
             } else {
                 good += 1;
             }
             // the library without a method list (EdDSA verifies here)
             let got = verify(token, &keys, &[]);
-            let want_ok = c["go_lib_ok"].as_bool().unwrap();
-            assert_eq!(got.is_ok(), want_ok, "{alg}/{name} (no ValidMethods): rust={got:?} go_error={}", c["go_lib_error"]);
+            let want_ok = case["go_lib_ok"].as_bool().unwrap();
+            assert_eq!(got.is_ok(), want_ok, "{alg}/{name} (no ValidMethods): rust={got:?} go_error={}", case["go_lib_error"]);
             if !want_ok {
-                assert_eq!(got.unwrap_err(), c["go_lib_error"].as_str().unwrap(), "{alg}/{name} lib error text");
+                assert_eq!(got.unwrap_err(), case["go_lib_error"].as_str().unwrap(), "{alg}/{name} lib error text");
             }
         }
     }
@@ -81,9 +81,9 @@ fn eddsa_verifies_in_library_but_is_not_a_validate_method() {
     // Go: jp.ValidMethods has no EdDSA, so an EdDSA ID token is rejected by openid Validate even though the
     // JWK (kty OKP, alg EdDSA, crv Ed25519) decodes. The Rust port keeps exactly that.
     let entries = setup();
-    let e = entries.iter().find(|e| e["alg"] == "EdDSA").unwrap();
-    let keys = key_map(&e["jwks"]);
-    let good = e["cases"][0]["token"].as_str().unwrap();
+    let test_entries = entries.iter().find(|test_entries| test_entries["alg"] == "EdDSA").unwrap();
+    let keys = key_map(&test_entries["jwks"]);
+    let good = test_entries["cases"][0]["token"].as_str().unwrap();
     assert_eq!(verify(good, &keys, &VALID_METHODS).unwrap_err(), "signing method EdDSA is invalid");
     verify(good, &keys, &[]).expect("EdDSA token verifies without a method list");
 }
@@ -99,11 +99,11 @@ fn sign_and_verify_roundtrip_ecdsa_eddsa_sha3() {
     let pt = sk.verifying_key().to_sec1_point(false);
     let pubk = jwt::PublicKey::Ecdsa(jwt::EcdsaPublicKey::from_xy("P-256", pt.x().unwrap(), pt.y().unwrap()));
     for alg in ["ES256", "ES3256"] {
-        let m = jwt::get_signing_method(alg).unwrap();
-        let tok = jwt::new_with_claims(&*m, &claims).signed_string(Box::new(jwt::EcdsaPrivateKey::P256(sk.clone())) as Box<dyn std::any::Any + Send + Sync>).unwrap();
-        let p = jwt::Parser::default();
-        let mut c = jwt::MapClaims::new();
-        p.parse_with_claims(&tok, &mut c, |_t: &jwt::Token| Ok(pubk.clone())).unwrap();
+        let signing_method = jwt::get_signing_method(alg).unwrap();
+        let tok = jwt::new_with_claims(&*signing_method, &claims).signed_string(Box::new(jwt::EcdsaPrivateKey::P256(sk.clone())) as Box<dyn std::any::Any + Send + Sync>).unwrap();
+        let parser = jwt::Parser::default();
+        let mut map_claims = jwt::MapClaims::new();
+        parser.parse_with_claims(&tok, &mut map_claims, |_t: &jwt::Token| Ok(pubk.clone())).unwrap();
         // a P-256 signature does not verify as ES384 (signature length)
         let m384 = jwt::get_signing_method("ES384").unwrap();
         assert!(m384.verify(tok.rsplit_once('.').unwrap().0, tok.rsplit_once('.').unwrap().1, &pubk).is_err());
@@ -114,11 +114,11 @@ fn sign_and_verify_roundtrip_ecdsa_eddsa_sha3() {
     let pt = sk.verifying_key().to_sec1_point(false);
     let pubk = jwt::PublicKey::Ecdsa(jwt::EcdsaPublicKey::from_xy("P-384", pt.x().unwrap(), pt.y().unwrap()));
     for alg in ["ES384", "ES3384"] {
-        let m = jwt::get_signing_method(alg).unwrap();
-        let tok = jwt::new_with_claims(&*m, &claims).signed_string(Box::new(jwt::EcdsaPrivateKey::P384(sk.clone())) as Box<dyn std::any::Any + Send + Sync>).unwrap();
-        let p = jwt::Parser::default();
-        let mut c = jwt::MapClaims::new();
-        p.parse_with_claims(&tok, &mut c, |_t: &jwt::Token| Ok(pubk.clone())).unwrap();
+        let signing_method = jwt::get_signing_method(alg).unwrap();
+        let tok = jwt::new_with_claims(&*signing_method, &claims).signed_string(Box::new(jwt::EcdsaPrivateKey::P384(sk.clone())) as Box<dyn std::any::Any + Send + Sync>).unwrap();
+        let parser = jwt::Parser::default();
+        let mut map_claims = jwt::MapClaims::new();
+        parser.parse_with_claims(&tok, &mut map_claims, |_t: &jwt::Token| Ok(pubk.clone())).unwrap();
     }
 
     // ES512 / ES3512 on P-521
@@ -126,27 +126,27 @@ fn sign_and_verify_roundtrip_ecdsa_eddsa_sha3() {
     let pt = p521::ecdsa::VerifyingKey::from(&sk).to_sec1_point(false);
     let pubk = jwt::PublicKey::Ecdsa(jwt::EcdsaPublicKey::from_xy("P-521", pt.x().unwrap(), pt.y().unwrap()));
     for alg in ["ES512", "ES3512"] {
-        let m = jwt::get_signing_method(alg).unwrap();
-        let tok = jwt::new_with_claims(&*m, &claims).signed_string(Box::new(jwt::EcdsaPrivateKey::P521(sk.clone())) as Box<dyn std::any::Any + Send + Sync>).unwrap();
-        let p = jwt::Parser::default();
-        let mut c = jwt::MapClaims::new();
-        p.parse_with_claims(&tok, &mut c, |_t: &jwt::Token| Ok(pubk.clone())).unwrap();
+        let signing_method = jwt::get_signing_method(alg).unwrap();
+        let tok = jwt::new_with_claims(&*signing_method, &claims).signed_string(Box::new(jwt::EcdsaPrivateKey::P521(sk.clone())) as Box<dyn std::any::Any + Send + Sync>).unwrap();
+        let parser = jwt::Parser::default();
+        let mut map_claims = jwt::MapClaims::new();
+        parser.parse_with_claims(&tok, &mut map_claims, |_t: &jwt::Token| Ok(pubk.clone())).unwrap();
     }
 
     // EdDSA
     let sk = ed25519_dalek::SigningKey::from_bytes(&rand::random::<[u8; 32]>());
-    let m = jwt::get_signing_method("EdDSA").unwrap();
-    let tok = jwt::new_with_claims(&*m, &claims).signed_string(Box::new(sk.clone()) as Box<dyn std::any::Any + Send + Sync>).unwrap();
+    let signing_method = jwt::get_signing_method("EdDSA").unwrap();
+    let tok = jwt::new_with_claims(&*signing_method, &claims).signed_string(Box::new(sk.clone()) as Box<dyn std::any::Any + Send + Sync>).unwrap();
     let pubk = jwt::PublicKey::Ed25519(sk.verifying_key().to_bytes().to_vec());
-    let p = jwt::Parser::default();
-    let mut c = jwt::MapClaims::new();
-    p.parse_with_claims(&tok, &mut c, |_t: &jwt::Token| Ok(pubk.clone())).unwrap();
+    let parser = jwt::Parser::default();
+    let mut map_claims = jwt::MapClaims::new();
+    parser.parse_with_claims(&tok, &mut map_claims, |_t: &jwt::Token| Ok(pubk.clone())).unwrap();
 }
 
 #[test]
 fn key_type_mismatch_and_jwks_decoding() {
     let entries = setup();
-    let by_alg = |a: &str| entries.iter().find(|e| e["alg"] == a).unwrap();
+    let by_alg = |alg_name: &str| entries.iter().find(|candidate| candidate["alg"] == alg_name).unwrap();
     // an RS256 token checked against an EC key is "key is of invalid type" like Go
     let rs = by_alg("RS256")["cases"][0]["token"].as_str().unwrap().to_string();
     let ec_keys = key_map(&by_alg("ES256")["jwks"]);
@@ -158,23 +158,23 @@ fn key_type_mismatch_and_jwks_decoding() {
 
     // key rotation: a JWKS with several keys, selected by kid
     let mut all = Vec::new();
-    for e in &entries {
-        all.extend(e["jwks"]["keys"].as_array().unwrap().iter().cloned());
+    for candidate in &entries {
+        all.extend(candidate["jwks"]["keys"].as_array().unwrap().iter().cloned());
     }
     let doc = serde_json::json!({ "keys": all });
     let keys = key_map(&doc);
     assert_eq!(keys.len(), 13);
-    for e in &entries {
-        let c = &e["cases"][0];
-        let r = verify(c["token"].as_str().unwrap(), &keys, &VALID_METHODS);
-        assert_eq!(r.is_ok(), c["go_ok"].as_bool().unwrap(), "{}", e["alg"]);
+    for candidate in &entries {
+        let case = &candidate["cases"][0];
+        let test_verify = verify(case["token"].as_str().unwrap(), &keys, &VALID_METHODS);
+        assert_eq!(test_verify.is_ok(), case["go_ok"].as_bool().unwrap(), "{}", candidate["alg"]);
     }
     // unknown kid
     let bad = verify(&rs, &HashMap::new(), &VALID_METHODS).unwrap_err();
     assert!(bad.contains("No public key found for kid"), "{bad}");
 
     // JWKS decoding errors (texts of Go)
-    let dec = |j: &str| serde_json::from_str::<JWKS>(j).unwrap().decode_public_key().map(|_| ()).map_err(|e| e.to_string());
+    let dec = |j: &str| serde_json::from_str::<JWKS>(j).unwrap().decode_public_key().map(|_| ()).map_err(|candidate| candidate.to_string());
     assert_eq!(dec(r#"{"kty":"EC","crv":"P-256","x":"AA"}"#).unwrap_err(), "malformed JWK EC key");
     assert_eq!(dec(r#"{"kty":"EC","crv":"P-999","x":"AA","y":"AA"}"#).unwrap_err(), "Unknown curve type: P-999");
     assert_eq!(dec(r#"{"kty":"RSA","e":"AQAB"}"#).unwrap_err(), "malformed JWK RSA key");

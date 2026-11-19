@@ -108,30 +108,12 @@ pub use crate::domain::kernel::objnames::retain_slash;
 // pathsJoinPrefix - like pathJoin retains trailing SlashSeparator
 // for all elements, prepends them with 'prefix' respectively.
 pub(crate) fn paths_join_prefix(prefix: &str, element: &[&str]) -> Vec<String> {
-    let mut paths: Vec<String> = vec![String::new(); element.len()];
-    for (i, part) in element.iter().enumerate() {
-        paths[i] = path_join(&[prefix, part]);
-    }
-    paths
+    element.iter().map(|part| path_join(&[prefix, part])).collect()
 }
 
 // string concat alternative to s1 + s2 with low overhead.
 pub(crate) fn concat(ss: &[&str]) -> String {
-    let length = ss.len();
-    if length == 0 {
-        return String::new();
-    }
-    // create & allocate the memory in advance.
-    let mut n = 0;
-    for i in 0..length {
-        n += ss[i].len();
-    }
-    let mut joined: Vec<u8> = Vec::with_capacity(n);
-    for i in 0..length {
-        joined.extend_from_slice(ss[i].as_bytes());
-    }
-    // unsafe.String(unsafe.SliceData(b), n)
-    unsafe { String::from_utf8_unchecked(joined) }
+    ss.concat()
 }
 
 pub use s3lite_kernel::domain::kernel::pathjoin::{has_suffix_byte, path_join};

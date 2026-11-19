@@ -3,102 +3,70 @@
 use super::*;
 use crate::prelude::*;
 
+use crate::internal::s3select::json;
 use crate::internal::s3select::jstream;
-use crate::vendor::simdjson;
 
 pub(crate) fn err_bad_limit_specified() -> Error { anyhow!("Limit value must be a positive integer") }
 
 pub(crate) const BASE_TABLE_NAME: &str = "s3object";
 
 // SelectStatement is the top level parsed and analyzed structure
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct SelectStatement {
-    pub select_ast: Option<Box<Select>>,
+    select_ast: Select,
 
-    // Analysis result of the statement
-    pub(crate) select_q_prop: QProp,
+    // Analysis result of the statement: whether it aggregates the rows
+    aggregated: bool,
 
-    // Result of parsing the limit clause if one is present
-    // (otherwise -1)
-    pub limit_value: i64,
+    // Result of parsing the limit clause, if one is present
+    limit: Option<i64>,
 
     // Count of rows that have been output.
-    pub output_count: i64,
+    output_count: i64,
 
     // Table alias
-    pub table_alias: String,
+    table_alias: String,
 }
 
 // ParseSelectStatement - parses a select query from the given string
 // and analyzes it.
 // (Go returns (stmt, err) - here the stmt is only returned on success.)
 pub fn parse_select_statement(text: &str) -> Result<SelectStatement> {
-    let mut stmt = SelectStatement::default();
-    let mut select_ast = Select::default();
-    if let Err(err) = SQL_PARSER.parse_string(text, &mut select_ast) {
-        return Err(err_query_parse_failure(err).into());
-    }
+    let mut select_ast = SQL_PARSER.parse_string(text).map_err(err_query_parse_failure)?;
 
     // Check if select is "SELECT s.* from S3Object s"
     if is_select_star_of_alias(&select_ast) {
-        select_ast.expression.as_mut().unwrap().all = true;
+        select_ast.expression.all = true;
     }
 
     // Check the parsed limit value
-    stmt.limit_value = match parse_limit(select_ast.limit.as_deref()) {
-        Ok(value) => value,
-        Err(err) => {
-            return Err(err_query_analysis_failure(err).into());
-        }
-    };
+    let limit = parse_limit(select_ast.limit.as_ref()).map_err(err_query_analysis_failure)?;
 
     // Analyze where clause
     analyze_where_clause(&select_ast)?;
 
     // Validate table name
-    validate_table_name(select_ast.from.as_ref().unwrap())?;
+    validate_table_name(&select_ast.from)?;
 
     // Analyze main select expression
-    stmt.select_q_prop = select_ast.expression.as_ref().unwrap().analyze(&select_ast);
-    let mut err: Option<Error> = None;
-    if let Some(qerr) = stmt.select_q_prop.err.take() {
-        err = Some(err_query_analysis_failure(qerr).into());
+    let select_q_prop = select_ast.expression.analyze(&select_ast);
+    if let Some(error) = select_q_prop.err {
+        return Err(err_query_analysis_failure(error).into());
     }
 
-    // Set table alias
-    stmt.table_alias = select_ast.from.as_ref().unwrap().as_.clone();
-    // Remove quotes from column aliases
-    strip_alias_quotes(&mut select_ast);
-    stmt.select_ast = Some(Box::new(select_ast));
-    match err {
-        Some(error) => Err(error),
-        None => Ok(stmt),
-    }
-}
-
-// selectStarPath returns the path of the only column of `SELECT <path> FROM ...`, if that is all the query selects.
-fn select_star_path(select_ast: &Select) -> Option<String> {
-    let sel = select_ast.expression.as_ref()?;
-    if sel.all || sel.expressions.len() != 1 {
-        return None;
-    }
-    let ex = sel.expressions[0].expression.as_ref()?;
-    if ex.and.len() != 1 || ex.and[0].condition.len() != 1 {
-        return None;
-    }
-    let jp = ex.and[0].condition[0]
-        .operand.as_ref()?
-        .operand.as_ref()?
-        .left.as_ref()?
-        .left.as_ref()?
-        .primary.as_ref()?
-        .j_path_expr.as_ref()?;
-    Some(jp.string())
+    Ok(SelectStatement {
+        table_alias: select_ast.from.as_.clone(),
+        select_ast,
+        aggregated: select_q_prop.is_aggregation,
+        limit,
+        output_count: 0,
+    })
 }
 
 // isSelectStarOfAlias - true for "SELECT s.* from S3Object s".
 fn is_select_star_of_alias(select_ast: &Select) -> bool {
-    select_star_path(select_ast).is_some_and(|path| path == format!("{}.*", select_ast.from.as_ref().unwrap().as_))
+    let [column] = select_ast.expression.expressions.as_slice() else { return false };
+    column.expression.single_path().is_some_and(|path| path.string() == format!("{}.*", select_ast.from.as_))
 }
 
 fn analyze_where_clause(select_ast: &Select) -> Result<()> {
@@ -113,114 +81,85 @@ fn analyze_where_clause(select_ast: &Select) -> Result<()> {
     Ok(())
 }
 
-fn strip_alias_quotes(select_ast: &mut Select) {
-    let Some(expression) = select_ast.expression.as_mut() else { return };
-    for exp in expression.expressions.iter_mut() {
-        if exp.as_.ends_with('\'') && exp.as_.starts_with('\'') && exp.as_.len() >= 2 {
-            exp.as_ = exp.as_[1..exp.as_.len() - 1].to_string();
-        }
-    }
-}
-
 pub(crate) fn validate_table_name(from: &TableExpression) -> Result<()> {
-    if from.table.as_ref().unwrap().base_key.as_ref().unwrap().string().to_lowercase() != BASE_TABLE_NAME.to_lowercase() {
+    if from.table.base_key.0.to_lowercase() != BASE_TABLE_NAME {
         return Err(err_bad_table_name(anyhow!("table name must be `s3object`")).into());
     }
 
-    if !from.table.as_ref().unwrap().path_expr.is_empty()
-        && !from.table.as_ref().unwrap().path_expr[0].array_wildcard {
+    if let Some(first) = from.table.path_expr.first() {
+        if !matches!(**first, JSONPathElement::ArrayWildcard) {
             return Err(err_bad_table_name(anyhow!("keypath table name is invalid - please check the service documentation")).into());
         }
+    }
     Ok(())
 }
 
-pub(crate) fn parse_limit(limit: Option<&LitValue>) -> Result<i64> {
+pub(crate) fn parse_limit(limit: Option<&LitValue>) -> Result<Option<i64>> {
     match limit {
-        None => Ok(-1),
-        Some(limit) if limit.int.is_none() => Err(err_bad_limit_specified()),
-        Some(limit) => {
-            // Go: int64(float64) of an out of range value is the x86-64 "integer indefinite" (math.MinInt64)
-            let f = limit.int.unwrap();
-            let bounded = if (-9.223372036854775808e18..9.223372036854775808e18).contains(&f) { f as i64 } else { i64::MIN };
-            if bounded < 0 {
-                return Err(err_bad_limit_specified());
-            }
-            Ok(bounded)
-        }
+        None => Ok(None),
+        // Go: int64(float64) of an out of range value is the x86-64 "integer indefinite" (math.MinInt64), which is
+        // refused like a negative limit (the literal has no sign: only that one is negative)
+        Some(LitValue::Int(limit)) if *limit < 9.223372036854775808e18 => Ok(Some(*limit as i64)),
+        Some(_) => Err(err_bad_limit_specified()),
     }
 }
 
-// recordsFromArray makes one record per array element.
-fn records_from_array(input: &dyn Record, arr: &[Any]) -> Result<Vec<Box<dyn Record>>> {
-    let mut recs: Vec<Box<dyn Record>> = Vec::with_capacity(arr.len());
-    for value in arr.iter() {
-        let mut tmp_rec = input.duplicate(None);
-        tmp_rec.replace(value.clone())?;
-        recs.push(tmp_rec);
-    }
-    Ok(recs)
+// the JSON record of the fields (a FROM path makes new rows out of the input record)
+fn json_record(kvs: jstream::KVS) -> Box<dyn Record> {
+    Box::new(json::Record { kvs, select_format: SELECT_FMT_JSON })
 }
 
-fn eval_from_kvs(mut input: Box<dyn Record>, path: &[Arc<JSONPathElement>], raw_val: &Any) -> Result<Vec<Box<dyn Record>>> {
-    let (txed_rec, _) = jsonpath_eval(path, raw_val)?;
-
-    let kvs = if let Some(found) = txed_rec.as_ref().and_then(|any| any.downcast_ref::<jstream::KVS>()) {
-        found.clone()
-    } else if let Some(found) = txed_rec.as_ref().and_then(|any| any.downcast_ref::<Vec<Any>>()) {
-        return records_from_array(&*input, found);
-    } else {
-        let mut k = jstream::KVS::default();
-        k.0.push(jstream::KV { key: "_1".to_string(), value: any_to_json(&txed_rec) });
-        k
-    };
-
-    input.replace(Some(Arc::new(kvs)))?;
-    Ok(vec![input])
+// fmt's %T of what a row of a FROM path cannot be made of
+fn go_type_name(shape: &Shape) -> &'static str {
+    match shape {
+        // (an object is a row: it never gets here)
+        Shape::Items(_) | Shape::Object(_) => "[]interface {}",
+        Shape::Missing => "sql.Missing",
+        Shape::Scalar(serde_json::Value::String(_)) => "string",
+        Shape::Scalar(serde_json::Value::Bool(_)) => "bool",
+        // (the JSON numbers are all floats, as in Go)
+        Shape::Scalar(serde_json::Value::Number(_)) => "float64",
+        Shape::Scalar(_) => "<nil>",
+    }
 }
 
-fn eval_from_object(mut input: Box<dyn Record>, path: &[Arc<JSONPathElement>], raw_val: &Any) -> Result<Vec<Box<dyn Record>>> {
-    let (txed_rec, _) = jsonpath_eval(path, raw_val)?;
-
-    if txed_rec.as_ref().is_some_and(|any| any.downcast_ref::<simdjson::Object>().is_some()) {
-        input.replace(txed_rec.clone())?;
-    } else if let Some(found) = txed_rec.as_ref().and_then(|any| any.downcast_ref::<Vec<Any>>()) {
-        return records_from_array(&*input, found);
-    } else {
-        input.reset();
-        // Go: &Value{value: v}; here the dynamic value is converted via jsonToValue.
-        input = input.set("_1", json_to_value(&txed_rec)?)?;
+// the row of an element of the array a FROM path found: elements must be objects
+fn element_record(element: PathNode) -> Result<Box<dyn Record>> {
+    match element.shape() {
+        Shape::Object(kvs) => Ok(json_record(kvs)),
+        other => Err(anyhow!("cannot replace internal data in json record with type {}", go_type_name(&other))),
     }
-    Ok(vec![input])
+}
+
+fn eval_from_kvs(root: &jstream::KVS, path: &[Arc<JSONPathElement>]) -> Result<Vec<Box<dyn Record>>> {
+    let found = jsonpath_eval(path, PathNode::Record(root))?;
+
+    Ok(match found.shape() {
+        Shape::Object(kvs) => vec![json_record(kvs)],
+        Shape::Items(items) => items.into_iter().map(element_record).collect::<Result<Vec<_>>>()?,
+        // the value of a path that is not an object is the one column of the row
+        Shape::Scalar(value) => vec![json_record(jstream::KVS(vec![jstream::KV { key: "_1".to_string(), value }]))],
+        Shape::Missing => vec![json_record(jstream::KVS(vec![jstream::KV { key: "_1".to_string(), value: serde_json::json!({}) }]))],
+    })
 }
 
 impl SelectStatement {
     // EvalFrom evaluates the From clause on the input record. It only
     // applies to JSON input data format (currently).
-    pub(crate) fn eval_from(&self, format: &str, input: Box<dyn Record>) -> Result<Vec<Box<dyn Record>>> {
-        let from = self.select_ast.as_ref().unwrap().from.as_ref().unwrap();
+    pub(crate) fn eval_from(&self, input: Box<dyn Record>) -> Result<Vec<Box<dyn Record>>> {
+        let from = &self.select_ast.from;
         if !from.has_keypath() {
             return Ok(vec![input]);
         }
-        let (_, raw_val) = input.raw();
-
-        if format != "json" {
+        let Some(root) = input.json_kvs() else {
             return Err(err_data_source(anyhow!("path not supported")).into());
-        }
-        let path_expr = &from.table.as_ref().unwrap().path_expr;
-        let is_kvs = raw_val.as_ref().is_some_and(|any| any.downcast_ref::<jstream::KVS>().is_some());
-        let is_obj = raw_val.as_ref().is_some_and(|any| any.downcast_ref::<simdjson::Object>().is_some());
-        if is_kvs {
-            eval_from_kvs(input, &path_expr[1..], &raw_val)
-        } else if is_obj {
-            eval_from_object(input, &path_expr[1..], &raw_val)
-        } else {
-            Err(err_data_source(anyhow!("unexpected non JSON input")).into())
-        }
+        };
+        eval_from_kvs(root, &from.table.path_expr[1..])
     }
 
     // IsAggregated returns if the statement involves SQL aggregation
     pub(crate) fn is_aggregated(&self) -> bool {
-        self.select_q_prop.is_aggregation
+        self.aggregated
     }
 
     // AggregateResult - returns the aggregated result after all input
@@ -228,27 +167,22 @@ impl SelectStatement {
     // (Rust: the resulting record is returned since Set consumes the Box.)
     pub(crate) fn aggregate_result(&self, output: Box<dyn Record>) -> Result<Box<dyn Record>> {
         let mut output = output;
-        for (i, expr) in self.select_ast.as_ref().unwrap().expression.as_ref().unwrap().expressions.iter().enumerate() {
+        for (i, expr) in self.select_ast.expression.expressions.iter().enumerate() {
             let value = expr.eval_node(None, &self.table_alias)?;
-            if expr.as_ != "" {
-                output = output.set(&expr.as_, value)?;
-            } else {
+            if expr.as_.is_empty() {
                 output = output.set(&format!("_{}", i + 1), value)?;
+            } else {
+                output = output.set(&expr.as_, value)?;
             }
         }
         Ok(output)
     }
 
     pub(crate) fn is_passing_where_clause(&self, input: &dyn Record) -> Result<bool> {
-        if self.select_ast.as_ref().unwrap().where_.is_none() {
-            return Ok(true);
-        }
-        let value = self.select_ast.as_ref().unwrap().where_.as_ref().unwrap().eval_node(Some(input), &self.table_alias)?;
+        let Some(where_clause) = self.select_ast.where_.as_ref() else { return Ok(true) };
+        let value = where_clause.eval_node(Some(input), &self.table_alias)?;
 
-        match value.to_bool() {
-            Some(passing) => Ok(passing),
-            None => Err(anyhow!("WHERE expression did not return bool")),
-        }
+        value.to_bool().ok_or_else(|| anyhow!("WHERE expression did not return bool"))
     }
 
     // AggregateRow - aggregates the input record. Applies only to
@@ -259,7 +193,7 @@ impl SelectStatement {
             return Ok(());
         }
 
-        for expr in self.select_ast.as_ref().unwrap().expression.as_ref().unwrap().expressions.iter() {
+        for expr in self.select_ast.expression.expressions.iter() {
             expr.aggregate_row(Some(input), &self.table_alias)?;
         }
         Ok(())
@@ -277,7 +211,7 @@ impl SelectStatement {
             return Ok(None);
         }
 
-        if self.select_ast.as_ref().unwrap().expression.as_ref().unwrap().all {
+        if self.select_ast.expression.all {
             // Return the input record for `SELECT * FROM
             // .. WHERE ..`
 
@@ -287,18 +221,16 @@ impl SelectStatement {
             return Ok(Some(input.duplicate(Some(output))));
         }
 
-        for (i, expr) in self.select_ast.as_ref().unwrap().expression.as_ref().unwrap().expressions.iter().enumerate() {
+        for (i, expr) in self.select_ast.expression.expressions.iter().enumerate() {
             let value = expr.eval_node(Some(input), &self.table_alias)?;
 
             // Pick output column names
-            let (comp, okc) = get_last_keypath_component(expr.expression.as_ref().unwrap());
-            if expr.as_ != "" {
-                output = output.set(&expr.as_, value)?;
-            } else if okc {
-                output = output.set(&comp, value)?;
+            let name = if !expr.as_.is_empty() {
+                expr.as_.clone()
             } else {
-                output = output.set(&format!("_{}", i + 1), value)?;
-            }
+                get_last_keypath_component(&expr.expression).unwrap_or_else(|| format!("_{}", i + 1))
+            };
+            output = output.set(&name, value)?;
         }
 
         // Update count of records output.
@@ -310,9 +242,6 @@ impl SelectStatement {
     // LimitReached - returns true if the number of records output has
     // reached the value of the `LIMIT` clause.
     pub(crate) fn limit_reached(&self) -> bool {
-        if self.limit_value == -1 {
-            return false;
-        }
-        self.output_count >= self.limit_value
+        self.limit.is_some_and(|limit| self.output_count >= limit)
     }
 }

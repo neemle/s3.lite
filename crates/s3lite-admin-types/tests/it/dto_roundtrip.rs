@@ -9,33 +9,33 @@ const CANDIDATES: [&str; 14] = [
     "{}", "\"x\"", "\"AAAA\"", "1", "true", "[\"x\"]", "[1]", "[{}]", "[true]", "{\"k\":\"x\"}", "{\"k\":1}", "{\"k\":{}}", "{\"k\":true}", "{\"k\":[\"x\"]}",
 ];
 
-fn is_zero_leaf(v: &Value) -> bool {
-    match v {
+fn is_zero_leaf(value: &Value) -> bool {
+    match value {
         Value::Null => true,
-        Value::Bool(b) => !*b,
+        Value::Bool(test_bool) => !*test_bool,
         Value::Number(n) => n.as_f64() == Some(0.0),
-        Value::String(s) => s.is_empty(),
-        Value::Array(a) => a.is_empty(),
-        Value::Object(o) => o.is_empty(),
+        Value::String(text) => text.is_empty(),
+        Value::Array(array) => array.is_empty(),
+        Value::Object(object) => object.is_empty(),
     }
 }
 
-fn zero_leaves(v: &Value, ptr: &mut String, out: &mut Vec<String>) {
-    match v {
-        Value::Object(o) if !o.is_empty() => {
-            for (k, c) in o {
+fn zero_leaves(value: &Value, ptr: &mut String, out: &mut Vec<String>) {
+    match value {
+        Value::Object(object) if !object.is_empty() => {
+            for (k, child) in object {
                 let keep = ptr.len();
                 ptr.push('/');
                 ptr.push_str(&k.replace('~', "~0").replace('/', "~1"));
-                zero_leaves(c, ptr, out);
+                zero_leaves(child, ptr, out);
                 ptr.truncate(keep);
             }
         }
-        Value::Array(a) if !a.is_empty() => {
-            for (i, c) in a.iter().enumerate() {
+        Value::Array(array) if !array.is_empty() => {
+            for (i, child) in array.iter().enumerate() {
                 let keep = ptr.len();
                 ptr.push_str(&format!("/{i}"));
-                zero_leaves(c, ptr, out);
+                zero_leaves(child, ptr, out);
                 ptr.truncate(keep);
             }
         }
@@ -44,19 +44,19 @@ fn zero_leaves(v: &Value, ptr: &mut String, out: &mut Vec<String>) {
     }
 }
 
-fn candidates_for(v: &Value) -> Vec<Value> {
-    match v {
+fn candidates_for(value: &Value) -> Vec<Value> {
+    match value {
         Value::Bool(_) => vec![json!(true)],
         Value::Number(n) if n.is_f64() => vec![json!(1.5), json!(1)],
         Value::Number(_) => vec![json!(1)],
         Value::String(_) => vec![json!("x")],
-        _ => CANDIDATES.iter().map(|c| serde_json::from_str(c).unwrap()).collect(),
+        _ => CANDIDATES.iter().map(|candidate| serde_json::from_str(candidate).unwrap()).collect(),
     }
 }
 
 fn renormalise<T: Serialize + DeserializeOwned>(root: &Value) -> Option<Value> {
-    let t: T = serde_json::from_value(root.clone()).ok()?;
-    serde_json::to_value(&t).ok()
+    let decoded: T = serde_json::from_value(root.clone()).ok()?;
+    serde_json::to_value(&decoded).ok()
 }
 
 /// Puts the first candidate the type accepts at `ptr`; a candidate that the type ignores (unknown keys) is no fill.
@@ -109,7 +109,7 @@ fn field_names<T: DeserializeOwned>() -> Vec<&'static str> {
 fn add_omitted_keys<T: Serialize + DeserializeOwned>(root: &mut Value) -> usize {
     let mut added = 0;
     for key in field_names::<T>() {
-        let has = root.as_object().is_none_or(|o| o.contains_key(key));
+        let has = root.as_object().is_none_or(|object| object.contains_key(key));
         if has {
             continue;
         }
@@ -144,12 +144,12 @@ fn fill<T: Serialize + DeserializeOwned>(root: &mut Value) -> usize {
     filled
 }
 
-fn to_v<T: Serialize>(t: &T) -> Result<Value, String> {
-    serde_json::to_value(t).map_err(|e| format!("serialize: {e}"))
+fn to_v<T: Serialize>(subject: &T) -> Result<Value, String> {
+    serde_json::to_value(subject).map_err(|error| format!("serialize: {error}"))
 }
 
-fn from_v<T: DeserializeOwned>(v: &Value) -> Result<T, String> {
-    serde_json::from_value(v.clone()).map_err(|e| format!("deserialize {v}: {e}"))
+fn from_v<T: DeserializeOwned>(value: &Value) -> Result<T, String> {
+    serde_json::from_value(value.clone()).map_err(|error| format!("deserialize {value}: {error}"))
 }
 
 /// Round-trips the default and a filled instance of T; returns the number of filled leaves. `dup` copies a value,
@@ -159,33 +159,21 @@ pub fn check_with<T: Serialize + DeserializeOwned + Default + std::fmt::Debug>(d
     if to_v(&from_v::<T>(&def)?)? != def {
         return Err("default value does not round trip".into());
     }
-    // a document without any key is the default value (or the type has required fields)
-    if let Ok(t) = serde_json::from_str::<T>("{}")
-        && to_v(&t)? != def {
-            return Err("{} does not decode to the default value".into());
-        }
-    // the positional (array) form of a struct whose fields all have defaults is the default value too
-    if let Ok(t) = serde_json::from_str::<T>("[]")
-        && (to_v(&t)? != def || to_v(&from_v::<T>(&json!([]))?)? != def) {
-            return Err("[] does not decode to the default value".into());
-        }
+    check_empty_forms::<T>(&def)?;
     let mut filled = def;
     let n = fill::<T>(&mut filled);
-    let t: T = from_v(&filled)?;
-    let copy = dup(&t);
+    let decoded: T = from_v(&filled)?;
+    let copy = dup(&decoded);
     if format!("{copy:?}").is_empty() {
         return Err("empty debug output".into());
     }
-    if let Some(same) = same
-        && (!same(&t, &copy) || (n > 0 && same(&t, &T::default()))) {
-            return Err(format!("PartialEq does not see the filled leaves (n={n}, filled={filled}, value={t:?})"));
-        }
+    check_same_values(same, &decoded, &copy, n, &filled)?;
     let out = to_v(&copy)?;
     if out != filled {
         return Err(format!("filled value changed on the wire: {filled} -> {out}"));
     }
-    let text = serde_json::to_string(&t).map_err(|e| e.to_string())?;
-    let again: T = serde_json::from_str(&text).map_err(|e| format!("from_str {text}: {e}"))?;
+    let text = serde_json::to_string(&decoded).map_err(|error| error.to_string())?;
+    let again: T = serde_json::from_str(&text).map_err(|error| format!("from_str {text}: {error}"))?;
     if to_v(&again)? != filled {
         return Err("string round trip differs".into());
     }
@@ -193,13 +181,36 @@ pub fn check_with<T: Serialize + DeserializeOwned + Default + std::fmt::Debug>(d
     Ok(n)
 }
 
+/// The empty object and the empty array are both the default value (when the type accepts them at all).
+fn check_empty_forms<T: Serialize + DeserializeOwned>(def: &Value) -> Result<(), String> {
+    // a document without any key is the default value (or the type has required fields)
+    if let Ok(decoded) = serde_json::from_str::<T>("{}")
+        && to_v(&decoded)? != *def {
+            return Err("{} does not decode to the default value".into());
+        }
+    // the positional (array) form of a struct whose fields all have defaults is the default value too
+    if let Ok(decoded) = serde_json::from_str::<T>("[]")
+        && (to_v(&decoded)? != *def || to_v(&from_v::<T>(&json!([]))?)? != *def) {
+            return Err("[] does not decode to the default value".into());
+        }
+    Ok(())
+}
+
+fn check_same_values<T: Default + std::fmt::Debug>(same: Option<fn(&T, &T) -> bool>, decoded: &T, copy: &T, n: usize, filled: &Value) -> Result<(), String> {
+    if let Some(same) = same
+        && (!same(decoded, copy) || (n > 0 && same(decoded, &T::default()))) {
+            return Err(format!("PartialEq does not see the filled leaves (n={n}, filled={filled}, value={decoded:?})"));
+        }
+    Ok(())
+}
+
 /// A struct is also readable from an array of its fields (serde derives a sequence form for every struct). Go never
 /// sends one, so only decoding must not fail in a way other than an error, and a decoded value must serialize.
 fn positional_form<T: Serialize + DeserializeOwned>(filled: &Value) -> Result<(), String> {
     let Some(fields) = filled.as_object() else { return Ok(()) };
     let array = Value::Array(fields.values().cloned().collect());
-    for t in [serde_json::from_value::<T>(array.clone()), serde_json::from_str::<T>(&array.to_string())].into_iter().flatten() {
-        to_v(&t)?;
+    for decoded in [serde_json::from_value::<T>(array.clone()), serde_json::from_str::<T>(&array.to_string())].into_iter().flatten() {
+        to_v(&decoded)?;
     }
     Ok(())
 }
@@ -207,7 +218,7 @@ fn positional_form<T: Serialize + DeserializeOwned>(filled: &Value) -> Result<()
 type Case = (&'static str, fn() -> Result<usize, String>);
 
 fn check_eq<T: Serialize + DeserializeOwned + Default + Clone + PartialEq + std::fmt::Debug>() -> Result<usize, String> {
-    check_with::<T>(T::clone, Some(|a, b| a == b))
+    check_with::<T>(T::clone, Some(|left, right| left == right))
 }
 
 fn check_plain<T: Serialize + DeserializeOwned + Default + Clone + std::fmt::Debug>() -> Result<usize, String> {
@@ -217,16 +228,16 @@ fn check_plain<T: Serialize + DeserializeOwned + Default + Clone + std::fmt::Deb
 macro_rules! all_types {
     (eq: [$($e:ty),* $(,)?], plain: [$($p:ty),* $(,)?]) => {
         fn cases() -> Vec<Case> {
-            let mut v: Vec<Case> = vec![$((stringify!($e), check_eq::<$e> as fn() -> Result<usize, String>)),*];
-            v.extend([$((stringify!($p), check_plain::<$p> as fn() -> Result<usize, String>)),*]);
+            let mut case_list: Vec<Case> = vec![$((stringify!($e), check_eq::<$e> as fn() -> Result<usize, String>)),*];
+            case_list.extend([$((stringify!($p), check_plain::<$p> as fn() -> Result<usize, String>)),*]);
             // manual Default implementations
-            v.push(("log::Entry", check_eq::<s3lite_admin_types::logger::log::Entry> as fn() -> Result<usize, String>));
-            v.push(("audit::Entry", check_eq::<s3lite_admin_types::logger::audit::Entry> as fn() -> Result<usize, String>));
-            v.push(("RPCMetrics", check_plain::<s3lite_admin_types::RPCMetrics> as fn() -> Result<usize, String>));
-            v.push(("Credentials", check_eq::<s3lite_admin_types::Credentials> as fn() -> Result<usize, String>));
+            case_list.push(("log::Entry", check_eq::<s3lite_admin_types::logger::log::Entry> as fn() -> Result<usize, String>));
+            case_list.push(("audit::Entry", check_eq::<s3lite_admin_types::logger::audit::Entry> as fn() -> Result<usize, String>));
+            case_list.push(("RPCMetrics", check_plain::<s3lite_admin_types::RPCMetrics> as fn() -> Result<usize, String>));
+            case_list.push(("Credentials", check_eq::<s3lite_admin_types::Credentials> as fn() -> Result<usize, String>));
             // not Clone: copied through its wire form
-            v.push(("DiffInfo", || check_with::<s3lite_admin_types::DiffInfo>(|d| serde_json::from_value(serde_json::to_value(d).unwrap()).unwrap(), None)));
-            v
+            case_list.push(("DiffInfo", || check_with::<s3lite_admin_types::DiffInfo>(|diff_info| serde_json::from_value(serde_json::to_value(diff_info).unwrap()).unwrap(), None)));
+            case_list
         }
     };
 }
@@ -486,7 +497,7 @@ fn every_dto_round_trips_default_and_filled() {
     for (name, case) in cases() {
         match case() {
             Ok(n) => filled_total += n,
-            Err(e) => failures.push(format!("{name}: {e}")),
+            Err(error) => failures.push(format!("{name}: {error}")),
         }
     }
     assert!(failures.is_empty(), "{} failing types:

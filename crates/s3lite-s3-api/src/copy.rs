@@ -81,7 +81,7 @@ pub(crate) struct Job {
 
 impl Job {
     async fn prepare(request: &S3Request<CopyObjectInput>) -> S3Result<Job> {
-        let mut w = Write::open("CopyObject", request, &request.input.bucket, &request.input.key)?;
+        let mut w = Write::open(request, &request.input.bucket, &request.input.key)?;
         authorize_destination(&w).await?;
         let src = Source::parse(&w.cx, &w.head.value(xhttp::AMZ_COPY_SOURCE), true)?;
         src.authorize_potential(&w.cx).await?;
@@ -224,18 +224,13 @@ pub(crate) async fn options(writer: &Write, src: &Source) -> S3Result<(ObjectOpt
     Ok((src_opts, dst_opts))
 }
 
-/// The source is read with the version, its SSE-C key (not the destination's) and, for a trusted replica, the raw bytes.
+/// The source is read with the version and, for a trusted replica, the raw bytes.
 fn read_options(src_opts: &ObjectOptions, replica: bool) -> ObjectOptions {
-    let mut options = ObjectOptions {
+    ObjectOptions {
         version_id: src_opts.version_id.clone(),
         versioned: src_opts.versioned,
         version_suspended: src_opts.version_suspended,
         replication_request: replica,
         ..Default::default()
-    };
-    let read_sse = s3lite_services::s3_client::pkg::encrypt::sse(src_opts.server_side_encryption.clone());
-    if read_sse != src_opts.server_side_encryption {
-        options.server_side_encryption = read_sse;
     }
-    options
 }

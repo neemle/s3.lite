@@ -21,7 +21,14 @@ pub(crate) fn raw_conn_of(socket: &tokio::net::TcpSocket) -> RawConn {
 }
 
 // net_ListenConfig_Listen - stand-in for (&net.ListenConfig{Control: control}).Listen(ctx, "tcp", address)
-pub(crate) async fn net_listen_config_listen(control: Option<&ControlFn>, network: &str, address: &str) -> Result<tokio::net::TcpListener> {
+/// A TCP socket of the family of `address` (nothing is bound or connected yet).
+pub(crate) fn new_socket(address: std::net::SocketAddr) -> std::io::Result<tokio::net::TcpSocket> {
+    let socket = socket2::Socket::new(socket2::Domain::for_address(address), socket2::Type::STREAM, Some(socket2::Protocol::TCP))?;
+    socket.set_nonblocking(true)?;
+    Ok(tokio::net::TcpSocket::from_std_stream(socket.into()))
+}
+
+pub(crate) async fn net_listen_config_listen(control: &ControlFn, network: &str, address: &str) -> Result<tokio::net::TcpListener> {
     // Go's net.Listen treats an empty host (":9000") as the wildcard address (dual-stack when IPv6 is
     // available); the system resolver rejects an empty host, so spell the wildcards out.
     let addrs: Vec<std::net::SocketAddr> = match address.strip_prefix(':').map(str::parse::<u16>) {
@@ -31,17 +38,12 @@ pub(crate) async fn net_listen_config_listen(control: Option<&ControlFn>, networ
         ],
         _ => tokio::net::lookup_host(address.to_string()).await?.collect(),
     };
-    if addrs.is_empty() {
-        return Err(anyhow!("listen {} {}: no suitable address found", network, address));
-    }
     let mut last: Option<Error> = None;
     for addr in addrs {
         let bound: Result<tokio::net::TcpListener> = (|| {
-            let sock = if addr.is_ipv4() { tokio::net::TcpSocket::new_v4()? } else { tokio::net::TcpSocket::new_v6()? };
+            let sock = new_socket(addr)?;
             sock.set_reuseaddr(true)?;
-            if let Some(control_function) = control {
-                let _ = control_function(network, address, raw_conn_of(&sock));
-            }
+            let _ = control(network, address, raw_conn_of(&sock));
             sock.bind(addr)?;
             Ok(sock.listen(1024)?)
         })();
@@ -50,7 +52,7 @@ pub(crate) async fn net_listen_config_listen(control: Option<&ControlFn>, networ
             Err(error) => last = Some(error),
         }
     }
-    Err(last.unwrap())
+    Err(last.unwrap_or_else(|| anyhow!("listen {} {}: no suitable address found", network, address)))
 }
 
 // IdleState - the deadline settings of one accepted connection, shared between the connection itself (which is
@@ -272,10 +274,6 @@ impl HttpListener {
     }
 
     // Accept - reads from httpListener.acceptCh for one of previously accepted TCP connection and returns the same.
-    pub async fn accept(&self) -> Result<Conn> {
-        Ok(self.accept_conn().await?.conn)
-    }
-
     // AcceptConn - Accept plus the connection's addresses and its deadline handle (net.Conn.RemoteAddr/LocalAddr and
     // the *DeadlineConn the server's ConnState callback receives).
     pub async fn accept_conn(&self) -> Result<AcceptedConn> {
@@ -369,7 +367,7 @@ async fn bind_listeners(server_addrs: &[String], options: &TCPOptions, trace: &(
     let listen_cfg_control = set_tcp_parameters_fn(options.clone());
 
     for (i, server_addr) in server_addrs.iter().enumerate() {
-        let listener = match net_listen_config_listen(Some(&listen_cfg_control), "tcp", server_addr).await {
+        let listener = match net_listen_config_listen(&listen_cfg_control, "tcp", server_addr).await {
             Ok(listener) => listener,
             Err(error) => {
                 trace(&("listenCfg.Listen: ".to_string() + &error.to_string()));

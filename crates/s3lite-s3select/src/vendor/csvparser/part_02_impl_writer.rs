@@ -27,15 +27,11 @@ impl<'a> Writer<'a> {
             }
             self.write_quoted(field);
         }
-        if self.use_crlf {
-            self.buf.extend_from_slice(b"\r\n");
-        } else {
-            self.buf.push(b'\n');
-        }
+        self.buf.push(b'\n');
         Ok(())
     }
 
-    // writeQuoted writes the field in quotes, escaping the quote characters and converting the line breaks.
+    // writeQuoted writes the field in quotes, escaping the quote characters.
     fn write_quoted(&mut self, field: &str) {
         // a NUL quote character is an ordinary quote character (S3 Select output with an empty <QuoteCharacter/>)
         self.put(self.quote);
@@ -49,36 +45,17 @@ impl<'a> Writer<'a> {
         if character == self.quote {
             self.put(self.quote_escape);
             self.put(character);
-        } else if character == '\r' {
-            if !self.use_crlf {
-                self.put(character);
-            }
-        } else if character == '\n' && self.use_crlf {
-            self.buf.extend_from_slice(b"\r\n");
         } else {
             self.put(character);
         }
     }
 
     /// Flush writes any buffered data to the underlying writer.
-    /// To check if an error occurred during the Flush, call Error.
-    pub fn flush_pending(&mut self) {
-        if self.err.is_none() && !self.buf.is_empty() {
-            if let Err(error) = self.w.write_all(&self.buf) {
-                self.err = Some(error);
-            } else if let Err(error) = self.w.flush() {
-                self.err = Some(error);
-            }
-        }
+    pub fn flush_pending(&mut self) -> Result<()> {
+        self.w.write_all(&self.buf)?;
+        self.w.flush()?;
         self.buf.clear();
-    }
-
-    /// Error reports any error that has occurred during a previous Write or Flush.
-    pub fn error(&mut self) -> Result<()> {
-        match self.err.take() {
-            Some(error) => Err(Error::new(error)),
-            None => Ok(()),
-        }
+        Ok(())
     }
 
     /// fieldNeedsQuotes reports whether our field must be enclosed in quotes.

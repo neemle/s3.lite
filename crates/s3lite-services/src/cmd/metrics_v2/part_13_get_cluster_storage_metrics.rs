@@ -5,7 +5,6 @@ use crate::prelude::*;
 use std::borrow::Cow;
 use async_trait::async_trait;
 use tokio::sync::mpsc;
-use crate::kms_go::kes;
 use crate::internal::logger;
 use s3lite_promkit as prom;
 use super::*;
@@ -51,16 +50,11 @@ pub(crate) fn get_kms_node_metrics(app: &'static AppState, options: MetricsGroup
     };
 
     mg.register_read(app, move |_ctx: Ctx| async move {
-        const ONLINE: i32 = 1;
-        const OFFLINE: i32 = 0;
         let desc = MetricDescription::new(CLUSTER_METRIC_NAMESPACE, KMS_SUBSYSTEM, KMS_ONLINE, "Reports whether the KMS is online (1) or offline (0)".to_string(), GAUGE_METRIC);
         let kms = app.cfg.kms.read().clone().unwrap();
-        let result = kms.metrics().await;
-        if let Err(error) = &result
-            && kes::is_conn_error(error).is_some() {
-                return vec![MetricV2::of(desc, OFFLINE as f64)];
-            }
-        vec![MetricV2::of(desc, ONLINE as f64)]
+        // The KMS answers its metrics from its own counters: a KMS that answers is online.
+        let online = kms.metrics().await.is_ok();
+        vec![MetricV2::of(desc, f64::from(u8::from(online)))]
     });
     Arc::new(mg)
 }
@@ -99,7 +93,7 @@ pub(crate) fn get_kms_metrics(app: &'static AppState, options: MetricsGroupOpts)
     mg.register_read(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(4);
         let kms = app.cfg.kms.read().clone().unwrap();
-        let Ok(metric) = kms.metrics().await else { return metrics };
+        let metric = kms.metrics().await.unwrap_or_default();
         metrics.push(MetricV2::of(MetricDescription::new(CLUSTER_METRIC_NAMESPACE, KMS_SUBSYSTEM, KMS_REQUESTS_SUCCESS, "Number of KMS requests that succeeded".to_string(), COUNTER_METRIC), metric.req_ok as f64));
         metrics.push(MetricV2::of(MetricDescription::new(CLUSTER_METRIC_NAMESPACE, KMS_SUBSYSTEM, KMS_REQUESTS_ERROR, "Number of KMS requests that failed due to some error. (HTTP 4xx status code)".to_string(), COUNTER_METRIC), metric.req_err as f64));
         metrics.push(MetricV2::of(MetricDescription::new(CLUSTER_METRIC_NAMESPACE, KMS_SUBSYSTEM, KMS_REQUESTS_FAIL, "Number of KMS requests that failed due to some internal failure. (HTTP 5xx status code)".to_string(), COUNTER_METRIC), metric.req_fail as f64));
@@ -108,11 +102,10 @@ pub(crate) fn get_kms_metrics(app: &'static AppState, options: MetricsGroupOpts)
     Arc::new(mg)
 }
 
-/// Keeps the sample when it is valid.
-fn keep_valid_sample(sample: prom::Sample, label_values: &[String], out: &mut Vec<prom::Sample>) {
+/// Keeps the sample when it is valid; with the debug log on, one that is not is reported.
+fn keep_valid_sample(sample: prom::Sample, label_values: &[String], debug_log: bool, out: &mut Vec<prom::Sample>) {
     match sample.validate() {
-        // Enable for debugging
-        Err(error) if *SERVER_DEBUG_LOG => {
+        Err(error) if debug_log => {
             bug_log_if(&GLOBAL_CONTEXT, anyhow!("unable to validate prometheus metric ({error}) {label_values:?}"), &[]);
         }
         Err(_) => {}
@@ -122,6 +115,11 @@ fn keep_valid_sample(sample: prom::Sample, label_values: &[String], out: &mut Ve
 
 // collectMetric converts a v2 metric into const samples (one per histogram bucket for histograms).
 pub(crate) fn collect_metric(metric: MetricV2, labels: Vec<String>, values: Vec<String>, out: &mut Vec<prom::Sample>) {
+    collect_metric_logging(*SERVER_DEBUG_LOG, metric, labels, values, out);
+}
+
+/// `collect_metric`, reporting the samples that are not valid when `debug_log` is on.
+fn collect_metric_logging(debug_log: bool, metric: MetricV2, labels: Vec<String>, values: Vec<String>, out: &mut Vec<prom::Sample>) {
     let name = prom::fq_name(
         metric.description.namespace.as_ref(),
         metric.description.subsystem.as_ref(),
@@ -142,7 +140,7 @@ pub(crate) fn collect_metric(metric: MetricV2, labels: Vec<String>, values: Vec<
         let sample = prom::Sample::new(name.clone(), metric.description.help.clone(), kind, value)
             .labels(&label_names, &label_values)
             .const_labels(&metric.static_labels);
-        keep_valid_sample(sample, &label_values, out);
+        keep_valid_sample(sample, &label_values, debug_log, out);
     }
 }
 
@@ -159,8 +157,8 @@ pub(crate) async fn drain_samples(receiver: Option<mpsc::Receiver<MetricV2>>) ->
 
 //msgp:ignore srvBucketCollector
 pub(crate) struct SrvBucketCollector {
-    pub app: &'static AppState,
-    pub metrics_groups: Vec<Arc<MetricsGroupV2>>,
+    pub(crate) app: &'static AppState,
+    pub(crate) metrics_groups: Vec<Arc<MetricsGroupV2>>,
 }
 
 pub(crate) fn new_srv_bucket_collector(app: &'static AppState, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> Arc<SrvBucketCollector> {
@@ -172,19 +170,19 @@ impl prom::SampleSource for SrvBucketCollector {
     // samples is called on every scrape.
     async fn samples(&self) -> Vec<prom::Sample> {
         // Call peer api to fetch metrics
-        let notif_sys = self.app.notify.notification_sys.read().clone().unwrap();
-        let (local, peers) = tokio::join!(
-            drain_samples(Some(report_metrics(self.app, &GLOBAL_CONTEXT.clone(), self.metrics_groups.clone()))),
-            drain_samples(notif_sys.get_bucket_metrics(&GLOBAL_CONTEXT).await),
-        );
+        let peers = async {
+            let Some(notif_sys) = self.app.notify.notification_sys.read().clone() else { return Vec::new() };
+            drain_samples(notif_sys.get_bucket_metrics(&GLOBAL_CONTEXT).await).await
+        };
+        let (local, peers) = tokio::join!(drain_samples(Some(report_metrics(self.app, &GLOBAL_CONTEXT.clone(), self.metrics_groups.clone()))), peers);
         [local, peers].concat()
     }
 }
 
 //msgp:ignore srvClusterCollector
 pub(crate) struct SrvClusterCollector {
-    pub app: &'static AppState,
-    pub metrics_groups: Vec<Arc<MetricsGroupV2>>,
+    pub(crate) app: &'static AppState,
+    pub(crate) metrics_groups: Vec<Arc<MetricsGroupV2>>,
 }
 
 pub(crate) fn new_srv_cluster_collector(app: &'static AppState, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> Arc<SrvClusterCollector> {
@@ -196,11 +194,14 @@ impl prom::SampleSource for SrvClusterCollector {
     // samples is called on every scrape.
     async fn samples(&self) -> Vec<prom::Sample> {
         // Call peer api to fetch metrics
-        let notif_sys = self.app.notify.notification_sys.read().clone().unwrap();
-        let (local, peers) = tokio::join!(
-            drain_samples(Some(report_metrics(self.app, &GLOBAL_CONTEXT.clone(), self.metrics_groups.clone()))),
-            drain_samples(notif_sys.get_cluster_metrics(&GLOBAL_CONTEXT).await),
-        );
+        let peers = async {
+            let Some(notif_sys) = self.app.notify.notification_sys.read().clone() else { return Vec::new() };
+            drain_samples(notif_sys.get_cluster_metrics(&GLOBAL_CONTEXT).await).await
+        };
+        let (local, peers) = tokio::join!(drain_samples(Some(report_metrics(self.app, &GLOBAL_CONTEXT.clone(), self.metrics_groups.clone()))), peers);
         [local, peers].concat()
     }
 }
+
+#[cfg(test)]
+mod tests;

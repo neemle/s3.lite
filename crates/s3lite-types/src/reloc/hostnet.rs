@@ -26,39 +26,28 @@ pub static LOCAL_LOOPBACKS: LazyLock<set::StringSet> = LazyLock::new(must_get_lo
 
 /// mustSplitHostPort is a wrapper to net.SplitHostPort() where error is assumed to be a fatal.
 pub fn must_split_host_port(host_port: &str) -> (String, String) {
-    let xh = match xnet::parse_host(host_port) {
-        Ok(xh) => xh,
+    match xnet::parse_host(host_port) {
+        Ok(host) => (host.name.clone(), host.port.string()),
         Err(error) => {
             logger::fatal_if(Some(&error), format!("Unable to split host port {}", host_port), &[]);
-            unreachable!()
+            (String::new(), String::new())
         }
-    };
-    (xh.name.clone(), xh.port.string())
+    }
 }
 
 /// mustGetLocalIPs returns IPs of local interface
 // TODO(port): uses the `if-addrs` crate for net.Interfaces()/Addrs().
 pub(crate) fn must_get_local_i_ps() -> Vec<IpAddr> {
-    let mut ip_list: Vec<IpAddr> = Vec::new();
-    let ifs = match if_addrs::get_if_addrs() {
-        Ok(ifs) => {
-            logger::fatal_if(None::<Error>, "Unable to get IP addresses of this host", &[]);
-            ifs
-        }
-        Err(err) => {
-            let err: Error = err.into();
-            logger::fatal_if(Some(&err), "Unable to get IP addresses of this host", &[]);
-            Vec::new()
-        }
-    };
+    local_ips_or_fatal(if_addrs::get_if_addrs().map(|interfaces| interfaces.iter().map(if_addrs::Interface::ip).collect()))
+}
 
-    for interf in ifs {
-        let ip: IpAddr = interf.ip();
-
-        ip_list.push(ip);
-    }
-
-    ip_list
+// The addresses of the local interfaces; a failed enumeration is fatal.
+pub(crate) fn local_ips_or_fatal(ips: std::io::Result<Vec<IpAddr>>) -> Vec<IpAddr> {
+    ips.unwrap_or_else(|err| {
+        let err: Error = err.into();
+        logger::fatal_if(Some(&err), "Unable to get IP addresses of this host", &[]);
+        Vec::new()
+    })
 }
 
 pub(crate) fn must_get_local_loopbacks() -> set::StringSet {
@@ -109,33 +98,34 @@ pub fn get_host_ip(host: &str) -> Result<set::StringSet> {
 /// correspond to one of the local IP of the
 /// current machine
 pub fn is_local_host(host: &str, port: &str, local_port: &str) -> Result<bool> {
-    let mut host_i_ps = get_host_ip(host)?;
+    let host_i_ps = get_host_ip(host)?;
+    Ok(is_local_address(host_i_ps, &must_get_local_ip4(), &must_get_local_ip6(), port, local_port))
+}
 
-    let mut non_inter_ipv4s = must_get_local_ip4().intersection(&host_i_ps);
+// Whether addresses of a host belong to this machine (`local_ip4`, `local_ip6` are the addresses of its interfaces); with
+// a port, that port has to be the local one too.
+pub(crate) fn is_local_address(mut host_i_ps: set::StringSet, local_ip4: &set::StringSet, local_ip6: &set::StringSet, port: &str, local_port: &str) -> bool {
+    let mut non_inter_ipv4s = local_ip4.intersection(&host_i_ps);
     if non_inter_ipv4s.is_blank() {
         host_i_ps = host_i_ps.apply_func(|ip: &str| -> String {
-            if ip.parse::<IpAddr>().map(|i| i.is_loopback()).unwrap_or(false) {
+            if ip.parse::<IpAddr>().is_ok_and(|address| address.is_loopback()) {
                 // Any loopback IP which is not 127.0.0.1
                 // convert it to check for intersections.
                 return "127.0.0.1".to_string();
             }
             ip.to_string()
         });
-        non_inter_ipv4s = must_get_local_ip4().intersection(&host_i_ps);
+        non_inter_ipv4s = local_ip4.intersection(&host_i_ps);
     }
-    let non_inter_ipv6s = must_get_local_ip6().intersection(&host_i_ps);
+    let non_inter_ipv6s = local_ip6.intersection(&host_i_ps);
 
     // If intersection of two IP sets is not empty, then the host is localhost.
-    let is_localv4 = !non_inter_ipv4s.is_blank();
-    let is_localv6 = !non_inter_ipv6s.is_blank();
-    if port != "" {
-        return Ok((is_localv4 || is_localv6) && (port == local_port));
-    }
-    Ok(is_localv4 || is_localv6)
+    let is_local = !non_inter_ipv4s.is_blank() || !non_inter_ipv6s.is_blank();
+    is_local && (port == "" || port == local_port)
 }
 
 /// CheckLocalServerAddr - checks if serverAddr is valid and local host.
-pub fn check_local_server_addr(server_addr: &str) -> Result<()> {
+pub fn check_local_server_addr(server_addr: &str) -> Result<xnet::Host> {
     let host = match xnet::parse_host(server_addr) {
         Ok(host) => host,
         Err(error) => return Err(config::err_invalid_address_flag(Some(&error)).into()),
@@ -151,5 +141,5 @@ pub fn check_local_server_addr(server_addr: &str) -> Result<()> {
         }
     }
 
-    Ok(())
+    Ok(host)
 }

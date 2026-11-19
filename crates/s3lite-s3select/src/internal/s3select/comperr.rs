@@ -24,8 +24,6 @@ pub enum CompErr {
     ZstdUnknownDictionary,
     /// zstd.ErrBlockTooSmall
     ZstdBlockTooSmall,
-    /// zstd.ErrWindowSizeTooSmall
-    ZstdWindowSizeTooSmall,
     /// a decompressor error that is not one of the sentinels select.go checks
     Other(String),
     /// one of the sentinels (lz4.Err*) with its full text
@@ -43,7 +41,6 @@ impl std::fmt::Display for CompErr {
             CompErr::ZstdWindowSizeExceeded => f.write_str("window size exceeded"),
             CompErr::ZstdUnknownDictionary => f.write_str("unknown dictionary"),
             CompErr::ZstdBlockTooSmall => f.write_str("block too small"),
-            CompErr::ZstdWindowSizeTooSmall => f.write_str("invalid input: window size was too small"),
             CompErr::Flate(message) | CompErr::Other(message) | CompErr::Listed(message) => f.write_str(message),
         }
     }

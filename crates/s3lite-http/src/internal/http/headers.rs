@@ -197,8 +197,6 @@ pub const VERSION_ID: &str = "versionId";
 
 pub const PART_NUMBER: &str = "partNumber";
 
-pub const UPLOAD_ID: &str = "uploadId";
-
 // http headers sent to webhook targets
 // Reports the version of s3.lite server
 pub const SRV_VERSION: &str = "x-minio-version";

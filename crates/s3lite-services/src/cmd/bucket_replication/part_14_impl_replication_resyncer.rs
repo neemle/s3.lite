@@ -67,7 +67,7 @@ impl ResyncRun {
             .inspect_err(|error| repl_log_if(ctx, anyhow!("replication resync of {} for arn {} failed with {}", options.bucket, options.arn, error), &[])).ok()?;
         let targets = repl.bucket_target_sys.list_bucket_targets(ctx, &options.bucket)
             .inspect_err(|error| repl_log_if(ctx, anyhow!("replication resync of {} for arn {} failed  {}", options.bucket, options.arn, error), &[])).ok()?;
-        let target_arns = config.as_ref().unwrap().filter_target_arns(&replication::ObjectOpts {
+        let target_arns = config.as_ref()?.filter_target_arns(&replication::ObjectOpts {
             op_type: replication::RESYNC_REPLICATION_TYPE,
             target_arn: options.arn.clone(),
             ..Default::default()
@@ -319,8 +319,10 @@ impl ReplicationResyncer {
     /// Fails when the target ARN is not in the replication config of the bucket.
     async fn check_target_arn(&self, ctx: &Ctx, options: &ResyncOpts) -> Result<()> {
         // Check if the current bucket has quota restrictions, if not skip it
-        let config = get_replication_config(&self.app.buckets, ctx, &options.bucket).await?;
-        let target_arns = config.as_ref().unwrap().filter_target_arns(&replication::ObjectOpts {
+        let Some(config) = get_replication_config(&self.app.buckets, ctx, &options.bucket).await? else {
+            return Err(BucketReplicationConfigNotFound { bucket: options.bucket.clone(), ..Default::default() }.into());
+        };
+        let target_arns = config.filter_target_arns(&replication::ObjectOpts {
             op_type: replication::RESYNC_REPLICATION_TYPE,
             target_arn: options.arn.clone(),
             ..Default::default()

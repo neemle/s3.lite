@@ -149,9 +149,6 @@ pub(crate) static BUCKET_API_REQUESTS_TTFB_SECONDS_DISTRIBUTION_MD: LazyLock<Met
 //
 // This includes bucket level S3 HTTP metrics and S3 network in/out metrics.
 pub(crate) fn load_bucket_apihttp_metrics(tele: &'static TeleState, _ctx: &Ctx, metrics: &mut MetricValues, _cache: &MetricsCache, buckets: &[String]) -> Result<()> {
-    if buckets.is_empty() {
-        return Ok(());
-    }
     for (bucket, traffic) in tele.bucket_conn_stats.get_bucket_s3_in_out_bytes(buckets).unwrap_or_default().iter() {
         if traffic.in_ > 0 {
             metrics.set(API_TRAFFIC_SENT_BYTES, traffic.in_ as f64, &["bucket", bucket.as_str(), "type", "s3"]);

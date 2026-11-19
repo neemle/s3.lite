@@ -54,34 +54,40 @@ fn send(connection: &mut TcpStream, packet: &Packet) -> bool {
     connection.write_all(&buffer).is_ok()
 }
 
+fn answer_for(packet: Packet, received: &Mutex<Vec<Received>>, logins: &Mutex<Vec<(String, String)>>, refuse_with: &Mutex<ConnectReturnCode>) -> Option<Packet> {
+    match packet {
+        Packet::Connect(connect) => {
+            let (user, password) = connect.login.map(|login| (login.username, login.password)).unwrap_or_default();
+            logins.lock().push((user, password));
+            Some(Packet::ConnAck(ConnAck::new(*refuse_with.lock(), false)))
+        }
+        Packet::Publish(publish) => {
+            received.lock().push(Received { topic: publish.topic.clone(), qos: publish.qos as u8, payload: publish.payload.to_vec() });
+            match publish.qos {
+                QoS::AtMostOnce => None,
+                QoS::AtLeastOnce => Some(Packet::PubAck(PubAck::new(publish.pkid))),
+                QoS::ExactlyOnce => Some(Packet::PubRec(PubRec::new(publish.pkid))),
+            }
+        }
+        Packet::PubRel(release) => Some(Packet::PubComp(PubComp::new(release.pkid))),
+        Packet::PingReq => Some(Packet::PingResp),
+        _ => None,
+    }
+}
+
 fn serve(mut connection: TcpStream, received: &Mutex<Vec<Received>>, logins: &Mutex<Vec<(String, String)>>, refuse_with: &Mutex<ConnectReturnCode>) {
     let mut buffer = BytesMut::new();
     let mut chunk = [0_u8; 4096];
     loop {
         while let Ok(packet) = Packet::read(&mut buffer, MAX_PACKET) {
-            let answer = match packet {
-                Packet::Connect(connect) => {
-                    let (user, password) = connect.login.map(|login| (login.username, login.password)).unwrap_or_default();
-                    logins.lock().push((user, password));
-                    Some(Packet::ConnAck(ConnAck::new(*refuse_with.lock(), false)))
-                }
-                Packet::Publish(publish) => {
-                    received.lock().push(Received { topic: publish.topic.clone(), qos: publish.qos as u8, payload: publish.payload.to_vec() });
-                    match publish.qos {
-                        QoS::AtMostOnce => None,
-                        QoS::AtLeastOnce => Some(Packet::PubAck(PubAck::new(publish.pkid))),
-                        QoS::ExactlyOnce => Some(Packet::PubRec(PubRec::new(publish.pkid))),
-                    }
-                }
-                Packet::PubRel(release) => Some(Packet::PubComp(PubComp::new(release.pkid))),
-                Packet::PingReq => Some(Packet::PingResp),
-                Packet::Disconnect => return,
-                _ => None,
+            if matches!(packet, Packet::Disconnect) {
+                return;
+            }
+            let Some(answer) = answer_for(packet, received, logins, refuse_with) else {
+                continue;
             };
-            if let Some(answer) = answer {
-                if !send(&mut connection, &answer) {
-                    return;
-                }
+            if !send(&mut connection, &answer) {
+                return;
             }
         }
         match connection.read(&mut chunk) {

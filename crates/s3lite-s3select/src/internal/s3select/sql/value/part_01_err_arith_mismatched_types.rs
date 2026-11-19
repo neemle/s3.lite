@@ -35,16 +35,6 @@ pub struct Value {
     pub(crate) value: ValueData,
 }
 
-impl Default for Value {
-    fn default() -> Self {
-        Value { value: ValueData::Nil }
-    }
-}
-
-// Missing is used to indicate a non-existing value.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct Missing {}
-
 // formatFloatSpecial formats NaN, the infinities and the zeros; None for every other float.
 fn format_float_special(f: f64) -> Option<String> {
     if f.is_nan() {
@@ -91,8 +81,9 @@ pub(crate) fn format_float_g(f: f64) -> String {
         return special;
     }
     let text = format!("{:e}", f.abs());
-    let (mant, exp) = text.split_once('e').unwrap();
-    let exp: i32 = exp.parse().unwrap();
+    // ({:e} always has an exponent)
+    let (mant, exp) = text.split_once('e').unwrap_or((text.as_str(), "0"));
+    let exp: i32 = exp.parse().unwrap_or_default();
     let digits: String = mant.chars().filter(|character| *character != '.').collect();
     let eprec = 6;
     let body = if exp < -4 || exp >= eprec {
@@ -118,17 +109,9 @@ fn marshal_array_json(items: &[Value]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-fn repr_array(x: &[Value]) -> String {
-    let items: Vec<String> = x.iter().map(Value::repr).collect();
-    format!("[{}]:ARRAY", items.join(","))
-}
-
 impl Value {
     // MarshalJSON provides json marshaling of values.
     pub fn marshal_json(&self) -> Result<Vec<u8>> {
-        if let Some(byte) = self.to_bytes() {
-            return Ok(byte);
-        }
         // json.Marshal(v.value)
         match &self.value {
             ValueData::Nil => Ok(b"null".to_vec()),
@@ -161,21 +144,6 @@ impl Value {
             ValueData::Bytes(_) => "BYTES".to_string(),
             ValueData::Array(_) => "ARRAY".to_string(),
             ValueData::Missing => "MISSING".to_string(),
-        }
-    }
-
-    // Repr returns a string representation of value.
-    pub fn repr(&self) -> String {
-        match &self.value {
-            ValueData::Nil => ":NULL".to_string(),
-            ValueData::Bool(x) => format!("{}:{}", x, self.get_type_string()),
-            ValueData::Int64(x) => format!("{}:{}", x, self.get_type_string()),
-            ValueData::Float64(x) => format!("{}:{}", format_float_g(*x), self.get_type_string()),
-            ValueData::Time(x) => format!("{x}:TIMESTAMP"),
-            ValueData::String(x) => format!("\"{}\":{}", x, self.get_type_string()),
-            ValueData::Bytes(x) => format!("\"{}\":BYTES", String::from_utf8_lossy(x)),
-            ValueData::Array(x) => repr_array(x),
-            ValueData::Missing => ":MISSING".to_string(),
         }
     }
 }

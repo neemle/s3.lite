@@ -29,8 +29,8 @@ fn the_legacy_role_form_needs_the_role_and_an_aws_destination() {
         <StorageClass>STANDARD</StorageClass></Destination></Rule>";
     let config = parse(body).unwrap();
     config.ensure_valid("src", false).unwrap();
-    let d = &config.rules[0].destination;
-    assert_eq!((d.bucket.as_str(), d.storage_class.as_str()), ("dest", "STANDARD"));
+    let rule = &config.rules[0].destination;
+    assert_eq!((rule.bucket.as_str(), rule.storage_class.as_str()), ("dest", "STANDARD"));
     let no_role = body.replace("<Role>arn:aws:iam::123456789012:role/replicate</Role>", "");
     assert!(parse(&no_role).unwrap().ensure_valid("src", false).is_err(), "legacy arn without Role");
 }
@@ -71,7 +71,7 @@ fn prefix_and_tag_filters_pick_the_rules_by_priority() {
         rule("plain", 1, "<Prefix>docs/</Prefix>", "")
     );
     let config = parse(&rules).unwrap();
-    let ids = |o: &ObjectOpts| config.filter_actionable_rules(o).iter().map(|r| r.id.clone()).collect::<Vec<_>>();
+    let ids = |object_opts: &ObjectOpts| config.filter_actionable_rules(object_opts).iter().map(|filter_actionable_rule| filter_actionable_rule.id.clone()).collect::<Vec<_>>();
     assert_eq!(ids(&opts("docs/a", "k=v")), vec!["tagged", "plain"], "both match; the higher priority number first");
     assert_eq!(ids(&opts("docs/a", "k=x")), vec!["plain"]);
     assert_eq!(ids(&opts("other/a", "")), Vec::<String>::new());

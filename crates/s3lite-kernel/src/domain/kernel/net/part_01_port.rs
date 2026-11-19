@@ -147,7 +147,7 @@ pub(super) fn is_valid_host(host: &str) -> bool {
     }
     // host is not a valid IPv4 or IPv6 address; host may be a hostname
     // refer https://en.wikipedia.org/wiki/Hostname#Restrictions_on_valid_host_names
-    if host.len() < 1 || host.len() > 253 {
+    if host.len() > 253 {
         return false;
     }
     let labels: Vec<&str> = host.split('.').collect();

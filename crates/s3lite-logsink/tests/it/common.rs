@@ -41,11 +41,11 @@ pub fn env_with(pairs: &[(&str, &str)]) -> Env {
     let guard = env::lock_set_env();
     env::set_env_on();
     reset();
-    let mut e = Env { _guard: guard, keys: Vec::new() };
-    for (k, v) in pairs {
-        e.set(k, v);
+    let mut test_env = Env { _guard: guard, keys: Vec::new() };
+    for (k, value) in pairs {
+        test_env.set(k, value);
     }
-    e
+    test_env
 }
 
 pub fn clean() -> Env {
@@ -70,17 +70,17 @@ pub fn ctx() -> Ctx {
 /// store holds after a config set).
 pub fn scfg(subsys: &str, target: &str, pairs: &[(&str, &str)]) -> config::Config {
     let defaults = match subsys {
-        s if s == config::LOGGER_WEBHOOK_SUB_SYS => logger::DEFAULT_LOGGER_WEBHOOK_KVS.clone(),
-        s if s == config::AUDIT_WEBHOOK_SUB_SYS => logger::DEFAULT_AUDIT_WEBHOOK_KVS.clone(),
+        sub_sys if sub_sys == config::LOGGER_WEBHOOK_SUB_SYS => logger::DEFAULT_LOGGER_WEBHOOK_KVS.clone(),
+        sub_sys if sub_sys == config::AUDIT_WEBHOOK_SUB_SYS => logger::DEFAULT_AUDIT_WEBHOOK_KVS.clone(),
         _ => logger::DEFAULT_AUDIT_KAFKA_KVS.clone(),
     };
     let mut kvs = defaults;
-    for (k, v) in pairs {
-        kvs.set(k, v);
+    for (k, value) in pairs {
+        kvs.set(k, value);
     }
-    let mut c = config::Config::default();
-    c.entry(subsys.to_string()).or_default().insert(target.to_string(), kvs);
-    c
+    let mut test_config = config::Config::default();
+    test_config.entry(subsys.to_string()).or_default().insert(target.to_string(), kvs);
+    test_config
 }
 
 /// A log target that records what it got.
@@ -136,8 +136,8 @@ impl LogSink for MemSink {
         if self.panic_on_send.load(Ordering::SeqCst) {
             panic!("sink {} exploded", self.name);
         }
-        if let Some(e) = entry.downcast_ref::<s3lite_admin_types::logger::log::Entry>() {
-            self.entries.lock().push(serde_json::to_value(e)?);
+        if let Some(downcast_ref) = entry.downcast_ref::<s3lite_admin_types::logger::log::Entry>() {
+            self.entries.lock().push(serde_json::to_value(downcast_ref)?);
         }
         Ok(())
     }
@@ -159,7 +159,7 @@ pub struct Req {
 impl Req {
     pub fn header(&self, name: &str) -> Option<String> {
         let prefix = format!("{}:", name.to_lowercase());
-        self.head.lines().find(|l| l.to_lowercase().starts_with(&prefix)).map(|l| l[prefix.len()..].trim().to_string())
+        self.head.lines().find(|head| head.to_lowercase().starts_with(&prefix)).map(|head| head[prefix.len()..].trim().to_string())
     }
 }
 
@@ -175,12 +175,12 @@ pub fn server(status: u16) -> Server {
 
 /// Like `server`, but waits `delay` before answering (a request that is in flight for a while).
 pub fn server_delayed(status: u16, delay: std::time::Duration) -> Server {
-    let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}/logs", l.local_addr().unwrap());
+    let tcp_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/logs", tcp_listener.local_addr().unwrap());
     let reqs = Arc::new(Mutex::new(Vec::new()));
     let r2 = reqs.clone();
     std::thread::spawn(move || {
-        for connection in l.incoming().flatten() {
+        for connection in tcp_listener.incoming().flatten() {
             let r3 = r2.clone();
             std::thread::spawn(move || serve(connection, r3, status, delay));
         }
@@ -202,10 +202,7 @@ fn serve(mut connection: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status
             }
         };
         let head = String::from_utf8_lossy(&buffer[..split]).to_string();
-        let len = head
-            .lines()
-            .find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
-            .unwrap_or(0);
+        let len = content_length(&head);
         while buffer.len() < split + 4 + len {
             match connection.read(&mut chunk) {
                 Ok(0) | Err(_) => return,
@@ -221,6 +218,12 @@ fn serve(mut connection: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status
             return;
         }
     }
+}
+
+fn content_length(head: &str) -> usize {
+    head.lines()
+        .find_map(|header_line| header_line.to_lowercase().strip_prefix("content-length:").map(|length| length.trim().parse::<usize>().unwrap_or(0)))
+        .unwrap_or(0)
 }
 
 fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {

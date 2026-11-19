@@ -8,7 +8,7 @@ use std::time::Duration;
 
 async fn connect(grid: &TestGrid) -> Arc<Connection> {
     let (local, remote) = (grid.managers[0].clone(), grid.managers[1].clone());
-    remote.register_single_handler(HANDLER_TEST, Arc::new(|p: Vec<u8>| (Some(p), None)), &[]).unwrap();
+    remote.register_single_handler(HANDLER_TEST, Arc::new(|payload: Vec<u8>| (Some(payload), None)), &[]).unwrap();
     let conn = local.connection(&grid.hosts[1]).unwrap();
     conn.wait_for_connect(Ctx::background()).await.unwrap();
     conn

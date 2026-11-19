@@ -4,12 +4,12 @@ use s3lite_auth::jwt_v4::{self as jwt, ClaimStrings, Claims, MapClaims, MapClaim
 use s3lite_time::Timestamp;
 use serde_json::{json, Value};
 
-fn map(v: Value) -> MapClaims {
-    v.as_object().unwrap().clone()
+fn map(value: Value) -> MapClaims {
+    value.as_object().unwrap().clone()
 }
 
-fn flags(r: anyhow::Result<()>) -> u32 {
-    r.unwrap_err().downcast_ref::<jwt::ValidationError>().unwrap().errors
+fn flags(result: anyhow::Result<()>) -> u32 {
+    result.unwrap_err().downcast_ref::<jwt::ValidationError>().unwrap().errors
 }
 
 fn at(secs: i64) -> Timestamp {
@@ -18,24 +18,24 @@ fn at(secs: i64) -> Timestamp {
 
 #[test]
 fn map_claims_time_checks_compare_against_numbers_and_numeric_strings() {
-    let c = map(json!({"exp": 100, "iat": 50.5, "nbf": "40"}));
-    assert!(c.verify_expires_at(100, true) && !c.verify_expires_at(101, true));
-    assert!(c.verify_issued_at(51, true) && !c.verify_issued_at(50, true));
-    assert!(c.verify_not_before(40, true) && !c.verify_not_before(39, true));
+    let map_claims = map(json!({"exp": 100, "iat": 50.5, "nbf": "40"}));
+    assert!(map_claims.verify_expires_at(100, true) && !map_claims.verify_expires_at(101, true));
+    assert!(map_claims.verify_issued_at(51, true) && !map_claims.verify_issued_at(50, true));
+    assert!(map_claims.verify_not_before(40, true) && !map_claims.verify_not_before(39, true));
 }
 
 #[test]
 fn map_claims_missing_or_non_numeric_values_follow_the_required_flag() {
-    for c in [map(json!({})), map(json!({"exp": true, "iat": [], "nbf": "soon"}))] {
-        assert!(c.verify_expires_at(1, false) && c.verify_issued_at(1, false) && c.verify_not_before(1, false));
-        assert!(!c.verify_expires_at(1, true) && !c.verify_issued_at(1, true) && !c.verify_not_before(1, true));
+    for claims in [map(json!({})), map(json!({"exp": true, "iat": [], "nbf": "soon"}))] {
+        assert!(claims.verify_expires_at(1, false) && claims.verify_issued_at(1, false) && claims.verify_not_before(1, false));
+        assert!(!claims.verify_expires_at(1, true) && !claims.verify_issued_at(1, true) && !claims.verify_not_before(1, true));
     }
 }
 
 #[test]
 fn map_claims_audience_and_issuer() {
-    let c = map(json!({"aud": ["a", "b", 3], "iss": "me"}));
-    assert!(c.verify_audience("b", true) && !c.verify_audience("c", true));
+    let map_claims = map(json!({"aud": ["a", "b", 3], "iss": "me"}));
+    assert!(map_claims.verify_audience("b", true) && !map_claims.verify_audience("c", true));
     assert!(map(json!({"aud": "a"})).verify_audience("a", true));
     assert!(!map(json!({"aud": "a"})).verify_audience("b", false));
     assert!(map(json!({})).verify_audience("x", false) && !map(json!({})).verify_audience("x", true));
@@ -43,7 +43,7 @@ fn map_claims_audience_and_issuer() {
         map(json!({"aud": 5})).verify_audience("x", false),
         "an unusable value counts as missing"
     );
-    assert!(c.verify_issuer("me", true) && !c.verify_issuer("you", true));
+    assert!(map_claims.verify_issuer("me", true) && !map_claims.verify_issuer("you", true));
     assert!(map(json!({})).verify_issuer("x", false) && !map(json!({})).verify_issuer("x", true));
     assert!(map(json!({"iss": 1})).verify_issuer("x", false));
 }
@@ -53,8 +53,8 @@ fn map_claims_valid_reports_each_time_claim() {
     let n = now();
     map(json!({})).valid().unwrap();
     map(json!({"exp": n + 60, "iat": n - 1, "nbf": n - 1})).valid().unwrap();
-    let e = map(json!({"exp": n - 60})).valid().unwrap_err();
-    assert_eq!(e.to_string(), "Token is expired");
+    let error = map(json!({"exp": n - 60})).valid().unwrap_err();
+    assert_eq!(error.to_string(), "Token is expired");
     assert_eq!(flags(map(json!({"iat": n + 60})).valid()), jwt::VALIDATION_ERROR_ISSUED_AT);
     assert_eq!(
         map(json!({"iat": n + 60})).valid().unwrap_err().to_string(),
@@ -82,18 +82,18 @@ fn map_claims_valid_reports_each_time_claim() {
 
 #[test]
 fn map_claims_json_round_trip() {
-    let mut c = map(json!({"b": 1, "a": [true]}));
-    assert_eq!(c.to_json().unwrap(), br#"{"b":1,"a":[true]}"#);
-    c.from_json(br#"{"x":"y"}"#).unwrap();
-    assert_eq!(c, map(json!({"x": "y"})));
-    assert!(c.from_json(b"[1]").is_err());
-    assert!(c.from_json(b"").is_err());
-    assert_eq!(c, map(json!({"x": "y"})), "a failed decode keeps the old claims");
+    let mut map_claims = map(json!({"b": 1, "a": [true]}));
+    assert_eq!(map_claims.to_json().unwrap(), br#"{"b":1,"a":[true]}"#);
+    map_claims.from_json(br#"{"x":"y"}"#).unwrap();
+    assert_eq!(map_claims, map(json!({"x": "y"})));
+    assert!(map_claims.from_json(b"[1]").is_err());
+    assert!(map_claims.from_json(b"").is_err());
+    assert_eq!(map_claims, map(json!({"x": "y"})), "a failed decode keeps the old claims");
 }
 
 #[test]
 fn numeric_dates_deserialize_numbers_and_numeric_strings() {
-    let parse = |s: &str| serde_json::from_str::<NumericDate>(s);
+    let parse = |input: &str| serde_json::from_str::<NumericDate>(input);
     assert_eq!(parse("1700000000").unwrap().time(), at(1_700_000_000));
     assert_eq!(parse("10.5").unwrap().time(), Timestamp::from_unix(10, 500_000_000).unwrap());
     assert_eq!(parse(r#""12""#).unwrap().time(), at(12));
@@ -121,7 +121,7 @@ fn claim_strings_serialize_one_value_as_a_string() {
 
 #[test]
 fn claim_strings_deserialize_null_string_and_array() {
-    let parse = |s: &str| serde_json::from_str::<ClaimStrings>(s);
+    let parse = |input: &str| serde_json::from_str::<ClaimStrings>(input);
     assert_eq!(parse("null").unwrap(), ClaimStrings(vec![]));
     assert_eq!(parse(r#""a""#).unwrap(), ClaimStrings(vec!["a".into()]));
     assert_eq!(
@@ -137,7 +137,7 @@ fn claim_strings_deserialize_null_string_and_array() {
 
 #[test]
 fn registered_claims_verifiers() {
-    let c = jwt::RegisteredClaims {
+    let registered_claims = jwt::RegisteredClaims {
         issuer: "iss".into(),
         audience: ClaimStrings(vec!["a".into()]),
         expires_at: Some(NumericDate(at(100))),
@@ -146,13 +146,13 @@ fn registered_claims_verifiers() {
         ..Default::default()
     };
     assert!(
-        c.verify_expires_at(at(99), true) && !c.verify_expires_at(at(100), true),
+        registered_claims.verify_expires_at(at(99), true) && !registered_claims.verify_expires_at(at(100), true),
         "exp is exclusive"
     );
-    assert!(c.verify_not_before(at(50), true) && !c.verify_not_before(at(49), true));
-    assert!(c.verify_issued_at(at(40), true) && !c.verify_issued_at(at(39), true));
-    assert!(c.verify_audience("a", true) && !c.verify_audience("b", true));
-    assert!(c.verify_issuer("iss", true) && !c.verify_issuer("other", true));
+    assert!(registered_claims.verify_not_before(at(50), true) && !registered_claims.verify_not_before(at(49), true));
+    assert!(registered_claims.verify_issued_at(at(40), true) && !registered_claims.verify_issued_at(at(39), true));
+    assert!(registered_claims.verify_audience("a", true) && !registered_claims.verify_audience("b", true));
+    assert!(registered_claims.verify_issuer("iss", true) && !registered_claims.verify_issuer("other", true));
     let empty = jwt::RegisteredClaims::default();
     assert!(empty.verify_expires_at(at(1), false) && !empty.verify_expires_at(at(1), true));
     assert!(empty.verify_not_before(at(1), false) && !empty.verify_not_before(at(1), true));
@@ -165,15 +165,15 @@ fn registered_claims_verifiers() {
 fn registered_claims_valid_reports_lowercase_texts() {
     let n = now();
     let with = |exp: Option<i64>, iat: Option<i64>, nbf: Option<i64>| jwt::RegisteredClaims {
-        expires_at: exp.map(|s| NumericDate(at(s))),
-        issued_at: iat.map(|s| NumericDate(at(s))),
-        not_before: nbf.map(|s| NumericDate(at(s))),
+        expires_at: exp.map(|seconds| NumericDate(at(seconds))),
+        issued_at: iat.map(|seconds| NumericDate(at(seconds))),
+        not_before: nbf.map(|seconds| NumericDate(at(seconds))),
         ..Default::default()
     };
     with(None, None, None).valid().unwrap();
     with(Some(n + 60), Some(n - 1), Some(n - 1)).valid().unwrap();
-    let e = with(Some(n - 60), None, None).valid().unwrap_err();
-    assert_eq!(e.to_string(), "token is expired");
+    let error = with(Some(n - 60), None, None).valid().unwrap_err();
+    assert_eq!(error.to_string(), "token is expired");
     assert_eq!(
         with(None, Some(n + 60), None).valid().unwrap_err().to_string(),
         "token used before issued"
@@ -190,7 +190,7 @@ fn registered_claims_valid_reports_lowercase_texts() {
 
 #[test]
 fn standard_claims_verifiers() {
-    let c = jwt::StandardClaims {
+    let standard_claims = jwt::StandardClaims {
         audience: "a".into(),
         expires_at: 100,
         issued_at: 40,
@@ -199,13 +199,13 @@ fn standard_claims_verifiers() {
         ..Default::default()
     };
     assert!(
-        c.verify_expires_at(100, true) && !c.verify_expires_at(101, true),
+        standard_claims.verify_expires_at(100, true) && !standard_claims.verify_expires_at(101, true),
         "exp is inclusive here"
     );
-    assert!(c.verify_issued_at(40, true) && !c.verify_issued_at(39, true));
-    assert!(c.verify_not_before(50, true) && !c.verify_not_before(49, true));
-    assert!(c.verify_audience("a", true) && !c.verify_audience("b", true));
-    assert!(c.verify_issuer("iss", true) && !c.verify_issuer("x", true));
+    assert!(standard_claims.verify_issued_at(40, true) && !standard_claims.verify_issued_at(39, true));
+    assert!(standard_claims.verify_not_before(50, true) && !standard_claims.verify_not_before(49, true));
+    assert!(standard_claims.verify_audience("a", true) && !standard_claims.verify_audience("b", true));
+    assert!(standard_claims.verify_issuer("iss", true) && !standard_claims.verify_issuer("x", true));
     let empty = jwt::StandardClaims::default();
     assert!(empty.verify_expires_at(1, false) && !empty.verify_expires_at(1, true));
     assert!(empty.verify_issued_at(1, false) && !empty.verify_issued_at(1, true));
@@ -226,13 +226,13 @@ fn standard_claims_valid_names_the_expiry_delta() {
     }
     .valid()
     .unwrap();
-    let e = jwt::StandardClaims {
+    let standard_claims = jwt::StandardClaims {
         expires_at: n - 30,
         ..Default::default()
     }
     .valid()
     .unwrap_err();
-    let text = e.to_string();
+    let text = standard_claims.to_string();
     assert!(
         text.starts_with("token is expired by ") && text.ends_with('s'),
         "{text}"
@@ -262,22 +262,22 @@ fn standard_claims_valid_names_issued_at_and_not_before() {
 
 #[test]
 fn standard_claims_json_skips_zero_values() {
-    let c = jwt::StandardClaims {
+    let standard_claims = jwt::StandardClaims {
         subject: "s".into(),
         expires_at: 5,
         ..Default::default()
     };
-    let v: Value = serde_json::from_slice(&c.to_json().unwrap()).unwrap();
-    assert_eq!(v, json!({"sub": "s", "exp": 5}));
+    let parsed: Value = serde_json::from_slice(&standard_claims.to_json().unwrap()).unwrap();
+    assert_eq!(parsed, json!({"sub": "s", "exp": 5}));
     let mut back = jwt::StandardClaims::default();
-    back.from_json(&c.to_json().unwrap()).unwrap();
-    assert_eq!(back, c);
-    let e = back.from_json(b"[]").unwrap_err();
+    back.from_json(&standard_claims.to_json().unwrap()).unwrap();
+    assert_eq!(back, standard_claims);
+    let error = back.from_json(b"[]").unwrap_err();
     assert!(
-        e.to_string().contains("non-object"),
-        "a JSON array must not fill the fields by position: {e}"
+        error.to_string().contains("non-object"),
+        "a JSON array must not fill the fields by position: {error}"
     );
     assert!(back.from_json(b"null").is_err());
     assert!(back.from_json(b"{").is_err());
-    assert_eq!(back, c, "failed decodes leave the claims alone");
+    assert_eq!(back, standard_claims, "failed decodes leave the claims alone");
 }

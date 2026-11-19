@@ -4,7 +4,7 @@
 #![warn(unused_must_use)]
 use crate::domain::kernel::net;
 use std::sync::LazyLock;
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 use parking_lot::RwLock;
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -56,13 +56,15 @@ impl DnsCache {
 async fn lookup_blocking(host: &str, timeout: Duration) -> Result<Vec<std::net::SocketAddr>> {
     use std::net::ToSocketAddrs;
     let owned = host.to_string();
-    let run = move || (owned.as_str(), 0u16).to_socket_addrs().map(std::iter::Iterator::collect::<Vec<_>>);
+    run_lookup(timeout, move || (owned.as_str(), 0u16).to_socket_addrs().map(std::iter::Iterator::collect::<Vec<_>>)).await
+}
+
+/// Runs a blocking lookup as described at `lookup_blocking`; a lookup that is still running after `timeout` fails with
+/// the elapsed deadline (which `is_timeout_err` recognises).
+async fn run_lookup(timeout: Duration, lookup: impl FnOnce() -> std::io::Result<Vec<std::net::SocketAddr>> + Send + 'static) -> Result<Vec<std::net::SocketAddr>> {
     match tokio::runtime::Handle::try_current() {
-        Ok(runtime) => {
-            let task = tokio::time::timeout(timeout, runtime.spawn_blocking(run));
-            Ok(task.await.map_err(|_| anyhow!("lookup {}: timeout", host))???)
-        }
-        Err(_) => Ok(run()?),
+        Ok(runtime) => Ok(tokio::time::timeout(timeout, runtime.spawn_blocking(lookup)).await???),
+        Err(_) => Ok(lookup()?),
     }
 }
 
@@ -179,12 +181,24 @@ pub fn is_domain_name(text: &str) -> bool {
 mod tests {
     use super::*;
 
+    const LOOPBACK: [&str; 2] = ["127.0.0.1", "::1"];
+
+    #[tokio::test]
+    async fn a_lookup_that_is_not_finished_in_time_is_a_timeout() {
+        let slow = || {
+            std::thread::sleep(Duration::from_millis(300));
+            Ok(Vec::new())
+        };
+        let error = run_lookup(Duration::from_millis(20), slow).await.unwrap_err();
+        assert!(error.downcast_ref::<tokio::time::error::Elapsed>().is_some(), "{error}");
+    }
+
     #[tokio::test]
     async fn the_dns_cache_resolves_literals_and_names_and_serves_repeats_from_memory() {
         let cache = DnsCache::new(Duration::from_secs(5));
         assert_eq!(cache.lookup_host("10.1.2.3").await.unwrap(), vec!["10.1.2.3"]);
         let first = cache.lookup_host("localhost").await.unwrap();
-        assert!(first.iter().any(|address| address == "127.0.0.1" || address == "::1"), "{:?}", first);
+        assert!(first.iter().any(|address| LOOPBACK.contains(&address.as_str())), "{:?}", first);
         assert_eq!(cache.lookup_host("localhost").await.unwrap(), first);
         cache.refresh().await;
         assert_eq!(cache.lookup_host("localhost").await.unwrap().len(), first.len());
@@ -203,7 +217,7 @@ mod tests {
     fn the_dns_cache_resolves_without_any_tokio_runtime() {
         let cache = DnsCache::new(Duration::from_secs(5));
         let ips = futures::executor::block_on(cache.lookup_host("localhost")).expect("localhost resolves");
-        assert!(ips.iter().any(|address| address == "127.0.0.1" || address == "::1"), "{:?}", ips);
+        assert!(ips.iter().any(|address| LOOPBACK.contains(&address.as_str())), "{:?}", ips);
         assert_eq!(futures::executor::block_on(cache.lookup_host("localhost")).unwrap(), ips);
         assert!(futures::executor::block_on(cache.lookup_host("no-such-host.invalid")).is_err());
     }

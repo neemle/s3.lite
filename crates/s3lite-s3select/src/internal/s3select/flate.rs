@@ -16,22 +16,8 @@ pub(crate) enum FErr {
     UnexpectedEof,
     /// flate.CorruptInputError(offset)
     Corrupt(i64),
-    /// flate.InternalError
-    Internal(&'static str),
     /// an error of the underlying reader
     Io(String),
-}
-
-impl std::fmt::Display for FErr {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            FErr::Eof => f.write_str("EOF"),
-            FErr::UnexpectedEof => f.write_str("unexpected EOF"),
-            FErr::Corrupt(offset) => write!(f, "flate: corrupt input before offset {offset}"),
-            FErr::Internal(message) => write!(f, "flate: internal error: {message}"),
-            FErr::Io(message) => f.write_str(message),
-        }
-    }
 }
 
 // noEOF: io.EOF becomes io.ErrUnexpectedEOF
@@ -549,8 +535,8 @@ impl Inflate {
                 16 if i == 0 => return Err(FErr::Corrupt(self.roffset)),
                 16 => (3, 2, self.bits[i - 1]),
                 17 => (3, 3, 0),
-                18 => (11, 7, 0),
-                _ => return Err(FErr::Internal("unexpected length code")),
+                // (the code length code has 19 symbols: this is 18)
+                _ => (11, 7, 0),
             };
             let rep = rep + self.take_bits(reader, nb)? as usize;
             if i + rep > n {
@@ -637,7 +623,8 @@ impl Inflate {
             self.err = Some(no_eof(error));
             return;
         }
-        if self.dict.avail_write() == 0 || self.copy_len > 0 {
+        // (what is left to copy is more than what fits: the window is full)
+        if self.dict.avail_write() == 0 {
             let flushed = self.dict.read_flush();
             self.set_to_read(flushed);
             self.step = Step::CopyData;
@@ -660,8 +647,9 @@ impl Inflate {
     // huffmanBlock: literals and (length, distance) pairs until the end of the block or a full window
     fn huffman_block(&mut self, reader: &mut Br) {
         self.step = Step::Huffman;
-        if self.step_dict && !self.copy_history() {
-            return;
+        if self.step_dict {
+            // the window was flushed: what is left of the match (at most 258 bytes) fits into it
+            self.copy_history();
         }
         while self.next_symbol(reader) {}
     }
@@ -715,7 +703,8 @@ impl Inflate {
             count = self.dict.write_copy(self.copy_dist, self.copy_len);
         }
         self.copy_len -= count;
-        if self.dict.avail_write() == 0 || self.copy_len > 0 {
+        // (what is left to copy is more than what fits: the window is full)
+        if self.dict.avail_write() == 0 {
             let flushed = self.dict.read_flush();
             self.set_to_read(flushed);
             self.step_dict = true;

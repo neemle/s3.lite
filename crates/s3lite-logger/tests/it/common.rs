@@ -120,11 +120,11 @@ impl MemSink {
     pub fn console() -> Arc<MemSink> {
         MemSink::new("console", TARGET_CONSOLE)
     }
-    pub fn set_mode(&self, m: Mode) {
-        *self.mode.lock() = m;
+    pub fn set_mode(&self, mode: Mode) {
+        *self.mode.lock() = mode;
     }
     pub fn messages(&self) -> Vec<String> {
-        self.logs.lock().iter().map(|e| e.trace.as_ref().map(|t| t.message.clone()).unwrap_or_else(|| e.message.clone())).collect()
+        self.logs.lock().iter().map(|log| log.trace.as_ref().map(|trace| trace.message.clone()).unwrap_or_else(|| log.message.clone())).collect()
     }
 }
 
@@ -161,10 +161,10 @@ impl LogSink for MemSink {
             Mode::Fail => anyhow::bail!("sink {} is down", self.name),
             Mode::Ok => {}
         }
-        if let Some(e) = entry.downcast_ref::<log::Entry>() {
-            self.logs.lock().push(e.clone());
-        } else if let Some(e) = entry.downcast_ref::<audit::Entry>() {
-            self.audits.lock().push(e.clone());
+        if let Some(downcast_ref) = entry.downcast_ref::<log::Entry>() {
+            self.logs.lock().push(downcast_ref.clone());
+        } else if let Some(downcast_ref) = entry.downcast_ref::<audit::Entry>() {
+            self.audits.lock().push(downcast_ref.clone());
         }
         Ok(())
     }
@@ -177,9 +177,9 @@ impl LogSink for MemSink {
 }
 
 pub fn system(sinks: &[&Arc<MemSink>]) {
-    logger::SYSTEM_TARGETS.set(sinks.iter().map(|s| (*s).clone() as Arc<dyn LogSink>).collect());
+    logger::SYSTEM_TARGETS.set(sinks.iter().map(|sink| (*sink).clone() as Arc<dyn LogSink>).collect());
 }
 
 pub fn audit_targets(sinks: &[&Arc<MemSink>]) {
-    logger::AUDIT_TARGETS.set(sinks.iter().map(|s| (*s).clone() as Arc<dyn LogSink>).collect());
+    logger::AUDIT_TARGETS.set(sinks.iter().map(|sink| (*sink).clone() as Arc<dyn LogSink>).collect());
 }

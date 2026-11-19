@@ -158,23 +158,23 @@ pub fn new_bucket_object_lock_sys_over(metadata: BucketMetaSlot) -> BucketObject
 }
 
 // The metadata keys of the Object Lock state of a stored version.
-pub(super) fn mode_key() -> String {
+pub fn mode_key() -> String {
     xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase()
 }
 
-pub(super) fn retain_until_key() -> String {
+pub fn retain_until_key() -> String {
     xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase()
 }
 
-pub(super) fn legal_hold_key() -> String {
+pub fn legal_hold_key() -> String {
     xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase()
 }
 
-pub(super) fn retention_timestamp_key() -> String {
+pub fn retention_timestamp_key() -> String {
     format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_RETENTION_TIMESTAMP}")
 }
 
-pub(super) fn legal_hold_timestamp_key() -> String {
+pub fn legal_hold_timestamp_key() -> String {
     format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP}")
 }
 
@@ -193,7 +193,7 @@ pub fn stored_object_lock_state(metadata: &HashMap<String, String>) -> ObjectLoc
 // so neither pool enumeration nor the starting copy can change the result.
 // Active COMPLIANCE takes precedence over revisions; among those copies the
 // longest retention wins. Only expired COMPLIANCE may lose to a removal.
-pub(crate) fn reduce_pool_lock_state(copies: &[PoolObjInfo], read_state: &dyn Fn(&HashMap<String, String>) -> ObjectLockState) -> ObjectLockState {
+pub fn reduce_pool_lock_state(copies: &[PoolObjInfo], read_state: &dyn Fn(&HashMap<String, String>) -> ObjectLockState) -> ObjectLockState {
     let mut now = go_zero_time();
     let mut clock_read = false;
     let mut state = read_state(&copies[0].obj_info.user_defined);
@@ -236,7 +236,7 @@ fn flag_order(left: bool, right: bool) -> i32 {
     i32::from(left) - i32::from(right)
 }
 
-pub(crate) fn compare_lock_revision(left: &str, right: &str) -> i32 {
+pub fn compare_lock_revision(left: &str, right: &str) -> i32 {
     let (left_time, left_valid) = lock_revision_time(left);
     let (right_time, right_valid) = lock_revision_time(right);
     if left_valid != right_valid {
@@ -274,7 +274,7 @@ impl PoolDeadline {
     }
 }
 
-pub(crate) fn compare_pool_retention(left: &ObjectLockState, right: &ObjectLockState, now: Timestamp) -> i32 {
+pub fn compare_pool_retention(left: &ObjectLockState, right: &ObjectLockState, now: Timestamp) -> i32 {
     let (left_deadline, right_deadline) = (PoolDeadline::of(left), PoolDeadline::of(right));
     let (left_protected, right_protected) = (left_deadline.protects(left, now), right_deadline.protects(right, now));
     if left_protected != right_protected {

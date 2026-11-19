@@ -7,10 +7,10 @@ use crate::internal::handlers;
 use s3lite_urlkit as url;
 
 pub const MAX_OBJECT_LIST: i64 = 1000; // Limit number of objects in a listObjectsResponse/listObjectsVersionsResponse.
-pub(crate) const MAX_DELETE_LIST: i64 = 1000; // Limit number of objects deleted in a delete call.
+pub const MAX_DELETE_LIST: i64 = 1000; // Limit number of objects deleted in a delete call.
 pub const MAX_UPLOADS_LIST: i64 = 1000; // Limit number of uploads in a listUploadsResponse.
 
-pub(crate) fn should_escape(byte: u8) -> bool {
+pub fn should_escape(byte: u8) -> bool {
     !(byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'/' | b'*'))
 }
 
@@ -18,7 +18,7 @@ pub(crate) fn should_escape(byte: u8) -> bool {
 // while considering some S3 exceptions:
 //   - Avoid encoding '/' and '*'
 //   - Force encoding of '~'
-pub(crate) fn s3_url_encode(text: &str) -> String {
+pub fn s3_url_encode(text: &str) -> String {
     const HEX_DIGITS: &[u8; 16] = b"0123456789ABCDEF";
     let mut encoded: Vec<u8> = Vec::with_capacity(text.len());
     for &byte in text.as_bytes() {

@@ -95,7 +95,7 @@ impl ReqHead {
     }
 
     /// The type of the authorization the request carries.
-    pub(crate) fn auth_type(&self) -> AuthType {
+    pub fn auth_type(&self) -> AuthType {
         classify_auth_type(self.method.as_str(), &self.headers, self.query_ok.then_some(&self.form))
     }
 
@@ -111,34 +111,5 @@ impl ReqHead {
     /// peer (an IPv6 address in brackets).
     pub fn source_ip(&self) -> String {
         handlers::get_source_ip(&self.source())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use ::http::{HeaderName, HeaderValue};
-
-    fn head(method: &str, target: &str, headers: &[(&str, &str)]) -> ReqHead {
-        let mut map = HeaderMap::new();
-        for (k, value) in headers {
-            map.append(HeaderName::from_bytes(k.as_bytes()).unwrap(), HeaderValue::from_str(value).unwrap());
-        }
-        let method = Method::from_bytes(method.as_bytes()).unwrap();
-        ReqHead::new(&method, &target.parse::<Uri>().unwrap(), &map, "10.1.2.3:4567", false)
-    }
-
-    #[test]
-    fn head_reads_target_host_and_query() {
-        let request_head = head("GET", "/b/k?versionId=7&prefix=a%2Fb", &[("host", "s3.example:9000")]);
-        assert_eq!((request_head.path(), request_head.raw_query(), request_head.host.as_str()), ("/b/k", "versionId=7&prefix=a%2Fb", "s3.example:9000"));
-        assert_eq!((request_head.form().get_value("versionId"), request_head.form().get_value("prefix")), ("7".to_string(), "a/b".to_string()));
-    }
-
-    #[test]
-    fn session_token_prefers_the_header() {
-        let both = head("GET", "/?X-Amz-Security-Token=q", &[("x-amz-security-token", "h")]);
-        assert_eq!(both.session_token(), "h");
-        assert_eq!(head("GET", "/?X-Amz-Security-Token=q", &[]).session_token(), "q");
     }
 }

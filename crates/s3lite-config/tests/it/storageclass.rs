@@ -4,8 +4,8 @@ use s3lite_config::internal::config::{self, storageclass as sc, KVS};
 
 fn with(pairs: &[(&str, &str)]) -> KVS {
     let mut k = sc::DEFAULT_KVS.clone();
-    for (key, v) in pairs {
-        k.set(key, v);
+    for (key, value) in pairs {
+        k.set(key, value);
     }
     k
 }
@@ -30,17 +30,17 @@ fn parse_storage_class_accepts_ec_scheme() {
 
 #[test]
 fn storage_class_text_forms() {
-    let mut s = sc::StorageClass::default();
-    assert_eq!(s.string(), "");
-    assert_eq!(s.marshal_text().unwrap(), b"");
-    s.unmarshal_text(b"").unwrap();
-    assert_eq!(s.parity, 0, "empty text is a no-op");
-    s.unmarshal_text(b"EC:3").unwrap();
-    assert_eq!(s.parity, 3);
-    assert_eq!(s.string(), "EC:3");
-    assert_eq!(s.marshal_text().unwrap(), b"EC:3");
-    assert!(s.unmarshal_text(b"EC:bad").is_err());
-    assert_eq!(serde_json::to_string(&s).unwrap(), "\"EC:3\"");
+    let mut storage_class = sc::StorageClass::default();
+    assert_eq!(storage_class.string(), "");
+    assert_eq!(storage_class.marshal_text().unwrap(), b"");
+    storage_class.unmarshal_text(b"").unwrap();
+    assert_eq!(storage_class.parity, 0, "empty text is a no-op");
+    storage_class.unmarshal_text(b"EC:3").unwrap();
+    assert_eq!(storage_class.parity, 3);
+    assert_eq!(storage_class.string(), "EC:3");
+    assert_eq!(storage_class.marshal_text().unwrap(), b"EC:3");
+    assert!(storage_class.unmarshal_text(b"EC:bad").is_err());
+    assert_eq!(serde_json::to_string(&storage_class).unwrap(), "\"EC:3\"");
     assert_eq!(serde_json::from_str::<sc::StorageClass>("\"EC:5\"").unwrap().parity, 5);
     assert!(serde_json::from_str::<sc::StorageClass>("\"nope\"").is_err());
     assert_eq!(serde_json::from_str::<sc::StorageClass>("\"\"").unwrap().parity, 0);
@@ -75,24 +75,24 @@ fn storage_class_names_and_default_parity() {
 #[test]
 fn lookup_config_defaults_and_values() {
     let _e = clean();
-    let c = sc::lookup_config(&sc::DEFAULT_KVS, 8).unwrap();
-    assert_eq!(c.standard.parity, 4, "an unset standard class takes the default parity of the set");
-    assert_eq!(c.rrs.parity, 1);
-    assert_eq!(c.optimize, "availability");
-    assert_eq!(c.inline_block(), 128 * 1024, "an unconfigured config reports the default");
-    let c = sc::lookup_config(&with(&[("standard", "EC:3"), ("rrs", "EC:2"), ("optimize", "capacity"), ("inline_block", "64KiB")]), 8).unwrap();
-    assert_eq!((c.standard.parity, c.rrs.parity), (3, 2));
-    assert_eq!(c.optimize, "capacity");
+    let config = sc::lookup_config(&sc::DEFAULT_KVS, 8).unwrap();
+    assert_eq!(config.standard.parity, 4, "an unset standard class takes the default parity of the set");
+    assert_eq!(config.rrs.parity, 1);
+    assert_eq!(config.optimize, "availability");
+    assert_eq!(config.inline_block(), 128 * 1024, "an unconfigured config reports the default");
+    let config = sc::lookup_config(&with(&[("standard", "EC:3"), ("rrs", "EC:2"), ("optimize", "capacity"), ("inline_block", "64KiB")]), 8).unwrap();
+    assert_eq!((config.standard.parity, config.rrs.parity), (3, 2));
+    assert_eq!(config.optimize, "capacity");
     let mut live = sc::Config::default();
-    live.update(c);
+    live.update(config);
     assert_eq!(live.inline_block(), 64 * 1024);
 }
 
 #[test]
 fn lookup_config_env_overrides() {
     let _e = env_with(&[("S3LITE_STORAGE_CLASS_STANDARD", "EC:4"), ("S3LITE_STORAGE_CLASS_RRS", "EC:1"), ("S3LITE_STORAGE_CLASS_OPTIMIZE", "capacity"), ("S3LITE_STORAGE_CLASS_INLINE_BLOCK", "32KiB")]);
-    let c = sc::lookup_config(&sc::DEFAULT_KVS, 16).unwrap();
-    assert_eq!((c.standard.parity, c.rrs.parity, c.optimize.as_str()), (4, 1, "capacity"));
+    let config = sc::lookup_config(&sc::DEFAULT_KVS, 16).unwrap();
+    assert_eq!((config.standard.parity, config.rrs.parity, config.optimize.as_str()), (4, 1, "capacity"));
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn lookup_config_rejects_bad_values() {
         (vec![("nokey", "1")], 8, "invalid keys"),
     ];
     for (pairs, drives, want) in cases {
-        let error = sc::lookup_config(&with(&pairs), drives).err().map(|e| e.to_string());
+        let error = sc::lookup_config(&with(&pairs), drives).err().map(|test_error| test_error.to_string());
         let error = error.unwrap_or_else(|| panic!("{pairs:?} should fail"));
         assert!(error.contains(want), "{pairs:?}: {error}");
     }
@@ -151,16 +151,16 @@ fn child_entry() {
 
 #[test]
 fn config_accessors_before_and_after_update() {
-    let c = sc::Config::default();
-    assert_eq!(c.get_parity_for_sc("REDUCED_REDUNDANCY"), -1);
-    assert_eq!(c.get_parity_for_sc(""), -1);
-    assert!(!c.capacity_optimized());
-    assert!(c.availability_optimized());
-    assert!(c.should_inline(1024, false));
-    assert!(!c.should_inline(-1, false));
-    assert!(c.should_inline(128 * 1024 / 8, true));
-    assert!(!c.should_inline(128 * 1024 / 8 + 1, true));
-    assert!(!c.should_inline(128 * 1024 + 1, false));
+    let config = sc::Config::default();
+    assert_eq!(config.get_parity_for_sc("REDUCED_REDUNDANCY"), -1);
+    assert_eq!(config.get_parity_for_sc(""), -1);
+    assert!(!config.capacity_optimized());
+    assert!(config.availability_optimized());
+    assert!(config.should_inline(1024, false));
+    assert!(!config.should_inline(-1, false));
+    assert!(config.should_inline(128 * 1024 / 8, true));
+    assert!(!config.should_inline(128 * 1024 / 8 + 1, true));
+    assert!(!config.should_inline(128 * 1024 + 1, false));
 
     let mut live = sc::Config::default();
     let mut new = sc::lookup_config(&with(&[("standard", "EC:2"), ("rrs", "EC:1"), ("optimize", "capacity"), ("inline_block", "1000")]), 8).unwrap();
@@ -180,26 +180,26 @@ fn config_accessors_before_and_after_update() {
 
 #[test]
 fn config_json_keeps_unset_fields() {
-    let mut c = sc::Config::default();
-    c.unmarshal_json(br#"{"standard":"EC:2","optimize":"capacity"}"#).unwrap();
-    assert_eq!((c.standard.parity, c.rrs.parity, c.optimize.as_str()), (2, 0, "capacity"));
-    c.unmarshal_json(br#"{"rrs":"EC:1"}"#).unwrap();
-    assert_eq!((c.standard.parity, c.rrs.parity), (2, 1), "absent fields keep their value");
-    assert!(c.unmarshal_json(br#"{"standard":"bad"}"#).is_err());
-    let json = serde_json::to_value(&c).unwrap();
+    let mut config = sc::Config::default();
+    config.unmarshal_json(br#"{"standard":"EC:2","optimize":"capacity"}"#).unwrap();
+    assert_eq!((config.standard.parity, config.rrs.parity, config.optimize.as_str()), (2, 0, "capacity"));
+    config.unmarshal_json(br#"{"rrs":"EC:1"}"#).unwrap();
+    assert_eq!((config.standard.parity, config.rrs.parity), (2, 1), "absent fields keep their value");
+    assert!(config.unmarshal_json(br#"{"standard":"bad"}"#).is_err());
+    let json = serde_json::to_value(&config).unwrap();
     assert_eq!(json["standard"], "EC:2");
     assert!(json.get("inline_block").is_none());
 }
 
 #[test]
 fn legacy_migration_writes_the_sub_system() {
-    let mut c = config::Config::default();
-    sc::set_storage_class(&mut c, &sc::Config::default());
-    assert!(c.is_empty(), "nothing is written for an unset storage class");
+    let mut test_config = config::Config::default();
+    sc::set_storage_class(&mut test_config, &sc::Config::default());
+    assert!(test_config.is_empty(), "nothing is written for an unset storage class");
     let cfg = sc::lookup_config(&with(&[("standard", "EC:2"), ("rrs", "EC:1")]), 8).unwrap();
-    sc::set_storage_class(&mut c, &cfg);
-    assert_eq!(c.kv("storage_class", "_").get_value("standard"), "EC:2");
-    assert_eq!(c.kv("storage_class", "_").get_value("rrs"), "EC:1");
+    sc::set_storage_class(&mut test_config, &cfg);
+    assert_eq!(test_config.kv("storage_class", "_").get_value("standard"), "EC:2");
+    assert_eq!(test_config.kv("storage_class", "_").get_value("rrs"), "EC:1");
     assert!(sc::HELP.lookup("standard").1);
 }
 

@@ -68,7 +68,6 @@ fn strconv_quote(byte: u8) -> String {
         b'\t' => "\\t".to_string(),
         0x0b => "\\v".to_string(),
         b'\\' => "\\\\".to_string(),
-        b'"' => "\\\"".to_string(),
         0x00..=0x1f | 0x7f => format!("\\x{byte:02x}"),
         0x80..=0xa0 | 0xad => format!("\\u{byte:04x}"),
         _ => (byte as char).to_string(),

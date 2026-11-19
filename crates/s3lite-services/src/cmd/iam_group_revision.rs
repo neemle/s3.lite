@@ -22,13 +22,9 @@ impl IamGroupMutation {
         }
     }
 
-    // The mutation adds the members the request still names, unless the previous record granted them later.
+    // The mutation adds its members, unless the previous record granted them later.
     fn add_requested(&self, requested_group: &GroupInfo, members: &mut set::StringSet, grants: &mut HashMap<String, Timestamp>) {
-        let requested = set::create_string_set(&requested_group.members);
         for member in &self.members {
-            if !requested.includes(member) {
-                continue;
-            }
             let granted_at = requested_group.member_grants.get(member).cloned().unwrap_or_default();
             if granted_at.is_before(&grants.get(member).cloned().unwrap_or_default()) {
                 continue;

@@ -138,73 +138,121 @@ fn startup(connection: &mut TcpStream, behaviour: &Mutex<Behaviour>) -> Option<(
     connection.write_all(&greeting).ok()
 }
 
+/// The state of one connection of the fake server.
+struct Session<'a> {
+    statements: &'a Mutex<Vec<String>>,
+    parameters: &'a Mutex<Vec<Vec<Vec<u8>>>>,
+    behaviour: &'a Mutex<Behaviour>,
+    prepared: Vec<(String, String)>,
+    pending_error: Option<Vec<u8>>,
+}
+
+impl Session<'_> {
+    /// The answer to one frontend message; `None` ends the session (Terminate).
+    fn answer(&mut self, tag: u8, body: &[u8]) -> Option<Vec<u8>> {
+        if tag == b'X' {
+            return None;
+        }
+        Some(self.reply(tag, body))
+    }
+
+    fn reply(&mut self, tag: u8, body: &[u8]) -> Vec<u8> {
+        match tag {
+            b'Q' => self.simple_query(body),
+            b'P' => self.parse(body),
+            b'D' => self.describe(body),
+            b'B' => self.bind(body),
+            b'S' => self.sync(),
+            _ => static_answer(tag),
+        }
+    }
+
+    fn simple_query(&self, body: &[u8]) -> Vec<u8> {
+        let (sql, _) = cstring_at(body, 0);
+        self.statements.lock().push(sql);
+        let mut answer = message(b'C', b"SELECT 1\0");
+        answer.extend(message(b'Z', b"I"));
+        answer
+    }
+
+    fn parse(&mut self, body: &[u8]) -> Vec<u8> {
+        let (name, next) = cstring_at(body, 0);
+        let (sql, _) = cstring_at(body, next);
+        self.statements.lock().push(sql.clone());
+        self.pending_error = statement_failure(&sql, self.behaviour);
+        let answer = if self.pending_error.is_none() { message(b'1', b"") } else { Vec::new() };
+        self.prepared.retain(|(known, _)| *known != name);
+        self.prepared.push((name, sql));
+        answer
+    }
+
+    fn describe(&self, body: &[u8]) -> Vec<u8> {
+        if self.pending_error.is_some() || body[0] != b'S' {
+            return Vec::new();
+        }
+        let (name, _) = cstring_at(body, 1);
+        let sql = self.prepared.iter().find(|(known, _)| *known == name).map(|(_, sql)| sql.clone()).unwrap_or_default();
+        let types = parameter_types(&sql);
+        let mut description = (types.len() as i16).to_be_bytes().to_vec();
+        types.iter().for_each(|oid| description.extend_from_slice(&oid.to_be_bytes()));
+        let mut answer = message(b't', &description);
+        answer.extend(message(b'n', b""));
+        answer
+    }
+
+    fn bind(&self, body: &[u8]) -> Vec<u8> {
+        let (_, next) = cstring_at(body, 0);
+        let (_, mut at) = cstring_at(body, next);
+        at += 2 + 2 * int16_at(body, at) as usize;
+        self.parameters.lock().push(bind_values(body, at));
+        message(b'2', b"")
+    }
+
+    fn sync(&mut self) -> Vec<u8> {
+        let mut answer = self.pending_error.take().unwrap_or_default();
+        answer.extend(message(b'Z', b"I"));
+        answer
+    }
+}
+
+/// The answer to Execute and Close, and nothing for any other message.
+fn static_answer(tag: u8) -> Vec<u8> {
+    match tag {
+        b'E' => message(b'C', b"INSERT 0 1\0"),
+        b'C' => message(b'3', b""),
+        _ => Vec::new(),
+    }
+}
+
+/// The parameter values of a Bind message, from the offset of their count.
+fn bind_values(body: &[u8], mut at: usize) -> Vec<Vec<u8>> {
+    let count = int16_at(body, at) as usize;
+    at += 2;
+    let mut values = Vec::new();
+    for _ in 0..count {
+        let length = int32_at(body, at);
+        at += 4;
+        let value = if length < 0 { Vec::new() } else { body[at..at + length as usize].to_vec() };
+        at += length.max(0) as usize;
+        values.push(value);
+    }
+    values
+}
+
+/// One frontend message: its tag and its body.
+fn read_message(connection: &mut TcpStream) -> Option<(u8, Vec<u8>)> {
+    let header = read_exact_bytes(connection, 5)?;
+    let body = read_exact_bytes(connection, int32_at(&header, 1) as usize - 4)?;
+    Some((header[0], body))
+}
+
 fn serve(mut connection: TcpStream, statements: &Mutex<Vec<String>>, parameters: &Mutex<Vec<Vec<Vec<u8>>>>, behaviour: &Mutex<Behaviour>) {
     if startup(&mut connection, behaviour).is_none() {
         return;
     }
-    let mut prepared: Vec<(String, String)> = Vec::new();
-    let mut pending_error: Option<Vec<u8>> = None;
-    loop {
-        let Some(header) = read_exact_bytes(&mut connection, 5) else { return };
-        let Some(body) = read_exact_bytes(&mut connection, int32_at(&header, 1) as usize - 4) else { return };
-        let mut answer = Vec::new();
-        match header[0] {
-            b'X' => return,
-            b'Q' => {
-                let (sql, _) = cstring_at(&body, 0);
-                statements.lock().push(sql);
-                answer.extend(message(b'C', b"SELECT 1\0"));
-                answer.extend(message(b'Z', b"I"));
-            }
-            b'P' => {
-                let (name, next) = cstring_at(&body, 0);
-                let (sql, _) = cstring_at(&body, next);
-                statements.lock().push(sql.clone());
-                pending_error = statement_failure(&sql, behaviour);
-                if pending_error.is_none() {
-                    answer.extend(message(b'1', b""));
-                }
-                prepared.retain(|(known, _)| *known != name);
-                prepared.push((name, sql));
-            }
-            b'D' => {
-                if pending_error.is_none() && body[0] == b'S' {
-                    let (name, _) = cstring_at(&body, 1);
-                    let sql = prepared.iter().find(|(known, _)| *known == name).map(|(_, sql)| sql.clone()).unwrap_or_default();
-                    let types = parameter_types(&sql);
-                    let mut description = (types.len() as i16).to_be_bytes().to_vec();
-                    types.iter().for_each(|oid| description.extend_from_slice(&oid.to_be_bytes()));
-                    answer.extend(message(b't', &description));
-                    answer.extend(message(b'n', b""));
-                }
-            }
-            b'B' => {
-                let (_, next) = cstring_at(&body, 0);
-                let (_, mut at) = cstring_at(&body, next);
-                at += 2 + 2 * int16_at(&body, at) as usize;
-                let count = int16_at(&body, at) as usize;
-                at += 2;
-                let mut values = Vec::new();
-                for _ in 0..count {
-                    let length = int32_at(&body, at);
-                    at += 4;
-                    let value = if length < 0 { Vec::new() } else { body[at..at + length as usize].to_vec() };
-                    at += length.max(0) as usize;
-                    values.push(value);
-                }
-                parameters.lock().push(values);
-                answer.extend(message(b'2', b""));
-            }
-            b'E' => answer.extend(message(b'C', b"INSERT 0 1\0")),
-            b'C' => answer.extend(message(b'3', b"")),
-            b'S' => {
-                if let Some(error) = pending_error.take() {
-                    answer.extend(error);
-                }
-                answer.extend(message(b'Z', b"I"));
-            }
-            _ => {}
-        }
+    let mut session = Session { statements, parameters, behaviour, prepared: Vec::new(), pending_error: None };
+    while let Some((tag, body)) = read_message(&mut connection) {
+        let Some(answer) = session.answer(tag, &body) else { return };
         if connection.write_all(&answer).is_err() {
             return;
         }

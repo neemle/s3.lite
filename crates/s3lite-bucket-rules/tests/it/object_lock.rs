@@ -15,19 +15,19 @@ fn rule(retention: &str) -> String {
 }
 
 fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
-    let mut h = HeaderMap::new();
-    for (k, v) in pairs {
-        h.insert(HeaderName::from_bytes(k.as_bytes()).unwrap(), HeaderValue::from_str(v).unwrap());
+    let mut header_map = HeaderMap::new();
+    for (k, value) in pairs {
+        header_map.insert(HeaderName::from_bytes(k.as_bytes()).unwrap(), HeaderValue::from_str(value).unwrap());
     }
-    h
+    header_map
 }
 
 #[test]
 fn a_bucket_default_retention_in_days_or_years_converts_to_a_validity() {
     let days = config(&rule("<Mode>GOVERNANCE</Mode><Days>30</Days>")).unwrap();
     assert!(days.enabled());
-    let r = days.to_retention();
-    assert_eq!((r.mode.0.as_str(), r.lock_enabled, r.validity.num_days()), ("GOVERNANCE", true, 30));
+    let retention = days.to_retention();
+    assert_eq!((retention.mode.0.as_str(), retention.lock_enabled, retention.validity.num_days()), ("GOVERNANCE", true, 30));
     let years = config(&rule("<Mode>COMPLIANCE</Mode><Years>2</Years>")).unwrap().to_retention();
     assert!((730..=731).contains(&years.validity.num_days()), "{:?}", years.validity);
     assert_eq!(years.mode.0, "COMPLIANCE");
@@ -61,8 +61,8 @@ fn default_retention_is_validated() {
 
 #[test]
 fn the_config_display_is_the_audit_log_form() {
-    let c = config(&rule("<Mode>COMPLIANCE</Mode><Years>1</Years>")).unwrap();
-    assert_eq!(c.to_string(), "Enabled: true, Mode: COMPLIANCE, Years: 1");
+    let test_config = config(&rule("<Mode>COMPLIANCE</Mode><Years>1</Years>")).unwrap();
+    assert_eq!(test_config.to_string(), "Enabled: true, Mode: COMPLIANCE, Years: 1");
 }
 
 #[test]
@@ -104,7 +104,7 @@ fn object_retention_documents_need_a_mode_and_a_future_date_together() {
 
 #[test]
 fn legal_hold_documents_accept_on_and_off_only() {
-    let hold = |s: &str| parse_object_legal_hold(&mut s3_doc("LegalHold", &format!("<Status>{s}</Status>")).as_bytes());
+    let hold = |status: &str| parse_object_legal_hold(&mut s3_doc("LegalHold", &format!("<Status>{status}</Status>")).as_bytes());
     assert_eq!(hold("ON").unwrap().status, *LEGAL_HOLD_ON);
     assert_eq!(hold("OFF").unwrap().status, *LEGAL_HOLD_OFF);
     assert!(hold("MAYBE").is_err() && hold("on").is_err());
@@ -112,9 +112,9 @@ fn legal_hold_documents_accept_on_and_off_only() {
 
 #[test]
 fn request_headers_are_detected_and_parsed() {
-    let h = headers(&[(AMZ_OBJECT_LOCK_MODE, "GOVERNANCE"), (AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, "2999-01-01T00:00:00Z")]);
-    assert!(is_object_lock_retention_requested(&h) && is_object_lock_requested(&h) && !is_object_lock_legal_hold_requested(&h));
-    let (mode, date) = parse_object_lock_retention_headers(&h, false).unwrap();
+    let header_map = headers(&[(AMZ_OBJECT_LOCK_MODE, "GOVERNANCE"), (AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, "2999-01-01T00:00:00Z")]);
+    assert!(is_object_lock_retention_requested(&header_map) && is_object_lock_requested(&header_map) && !is_object_lock_legal_hold_requested(&header_map));
+    let (mode, date) = parse_object_lock_retention_headers(&header_map, false).unwrap();
     assert_eq!(mode.0, "GOVERNANCE");
     assert!(!date.is_zero());
     assert!(is_object_lock_governance_bypass_set(&headers(&[(AMZ_OBJECT_LOCK_BYPASS_RET_GOVERNANCE, "TRUE")])));

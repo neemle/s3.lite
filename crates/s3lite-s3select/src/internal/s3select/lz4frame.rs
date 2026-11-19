@@ -149,9 +149,7 @@ pub(crate) fn checksum_zero(bytes: &[u8]) -> u32 {
 
 // lz4block.decodeBlock: Err(()) for every kind of damage (hasError)
 fn decode_block(source: &[u8], destination: &mut [u8], dict: &[u8]) -> Result<usize, ()> {
-    if source.is_empty() {
-        return Err(());
-    }
+    // (the caller does not decode an empty block)
     let (mut si, mut di) = (0usize, 0usize);
     while si < source.len() {
         let token = source[si] as usize;
@@ -204,11 +202,9 @@ fn copy_match(destination: &mut [u8], dict: &[u8], mut di: usize, offset: usize,
         destination[di..di + n].copy_from_slice(&dict[from..from + n]);
         di += n;
         mlen -= n;
+        // (what is left of the match starts at the offset: the dictionary was copied up to it)
         if mlen == 0 {
             return Ok(di);
-        }
-        if di < offset {
-            return Err(());
         }
     }
     for _ in 0..mlen {

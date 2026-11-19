@@ -4,32 +4,32 @@ use s3lite_tlskit::{verify_client_chain, TlsCertificate};
 
 #[test]
 fn a_pem_chain_and_key_load() {
-    let c = TlsCertificate::from_pem(&fixture("valid.crt"), &fixture("valid.key")).unwrap();
-    assert_eq!(c.certificate.len(), 1);
-    assert_eq!(c.certificate[0].as_ref(), der("valid.crt").as_slice());
-    assert!(c.private_key.is_some());
+    let pem = TlsCertificate::from_pem(&fixture("valid.crt"), &fixture("valid.key")).unwrap();
+    assert_eq!(pem.certificate.len(), 1);
+    assert_eq!(pem.certificate[0].as_ref(), der("valid.crt").as_slice());
+    assert!(pem.private_key.is_some());
 }
 
 #[test]
 fn a_chain_file_keeps_every_certificate_in_order() {
     let mut chain = fixture("client.pem");
     chain.extend(fixture("inter.pem"));
-    let c = TlsCertificate::from_pem(&chain, &fixture("client.key")).unwrap();
-    assert_eq!(c.certificate.len(), 2);
-    assert_eq!(c.certificate[1].as_ref(), der("inter.pem").as_slice());
+    let pem = TlsCertificate::from_pem(&chain, &fixture("client.key")).unwrap();
+    assert_eq!(pem.certificate.len(), 2);
+    assert_eq!(pem.certificate[1].as_ref(), der("inter.pem").as_slice());
 }
 
 #[test]
 fn missing_pem_parts_are_reported() {
-    let e = TlsCertificate::from_pem(b"", &fixture("valid.key")).err().unwrap().to_string();
-    assert!(e.contains("certificate PEM"), "{e}");
-    let e = TlsCertificate::from_pem(&fixture("valid.crt"), b"").err().unwrap().to_string();
-    assert!(e.contains("private key"), "{e}");
-    let e = TlsCertificate::from_pem(b"-----BEGIN CERTIFICATE-----\n!!\n-----END CERTIFICATE-----\n", &fixture("valid.key"))
+    let error = TlsCertificate::from_pem(b"", &fixture("valid.key")).err().unwrap().to_string();
+    assert!(error.contains("certificate PEM"), "{error}");
+    let error = TlsCertificate::from_pem(&fixture("valid.crt"), b"").err().unwrap().to_string();
+    assert!(error.contains("private key"), "{error}");
+    let error = TlsCertificate::from_pem(b"-----BEGIN CERTIFICATE-----\n!!\n-----END CERTIFICATE-----\n", &fixture("valid.key"))
         .err()
         .unwrap()
         .to_string();
-    assert!(e.contains("certificate PEM"), "{e}");
+    assert!(error.contains("certificate PEM"), "{error}");
 }
 
 #[test]

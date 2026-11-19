@@ -84,14 +84,14 @@ pub fn has_bad_path_component(path: &str) -> bool {
     }
     let mut i = 0;
     // Skip leading slashes (a backslash counts as a separator too, so it cannot hide a traversal)
-    while i < n && (path[i] == SLASH_SEPARATOR_CHAR || path[i] == b'\\') {
+    while i < n && matches!(path[i], SLASH_SEPARATOR_CHAR | b'\\') {
         i += 1;
     }
 
     while i < n {
         // Find the next segment
         let start = i;
-        while i < n && path[i] != SLASH_SEPARATOR_CHAR && path[i] != b'\\' {
+        while i < n && !matches!(path[i], SLASH_SEPARATOR_CHAR | b'\\') {
             i += 1;
         }
 
@@ -105,9 +105,7 @@ pub fn has_bad_path_component(path: &str) -> bool {
         }
 
         // Check for ".." or "."
-        if segment_end - segment_start == 2 && path[segment_start] == b'.' && path[segment_start + 1] == b'.' {
-            return true;
-        } else if segment_end - segment_start == 1 && path[segment_start] == b'.' {
+        if matches!(&path[segment_start..segment_end], b".." | b".") {
             return true;
         }
         i += 1;

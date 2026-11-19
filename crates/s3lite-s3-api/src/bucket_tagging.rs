@@ -20,7 +20,7 @@ pub(crate) async fn put_bucket_tagging(
     request: S3Request<PutBucketTaggingInput>,
 ) -> S3Result<S3Response<PutBucketTaggingOutput>> {
     let bucket = &request.input.bucket;
-    let context = Cx::of("PutBucketTagging", &request, bucket, "")?;
+    let context = Cx::of(&request);
     // The bucket must exist before the caller learns whether it may tag it (the answer of the old handler).
     context.objects.get_bucket_info(&context.ctx, bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
     context.require(policy::PUT_BUCKET_TAGGING_ACTION).await?;
@@ -59,7 +59,7 @@ async fn replicate(context: &Cx, bucket: &str, tags: Option<String>, updated_at:
 pub(crate) async fn get_bucket_tagging(
     request: S3Request<GetBucketTaggingInput>,
 ) -> S3Result<S3Response<GetBucketTaggingOutput>> {
-    let context = Cx::of("GetBucketTagging", &request, &request.input.bucket, "")?;
+    let context = Cx::of(&request);
     let found = context.state.buckets.bucket_metadata_sys.get_tagging_config(&request.input.bucket).await;
     let (config, _) = found.map_err(|error| context.fail(&error))?;
     let tag_set = config
@@ -75,7 +75,7 @@ pub(crate) async fn delete_bucket_tagging(
     request: S3Request<DeleteBucketTaggingInput>,
 ) -> S3Result<S3Response<DeleteBucketTaggingOutput>> {
     let bucket = &request.input.bucket;
-    let context = Cx::of("DeleteBucketTagging", &request, bucket, "")?;
+    let context = Cx::of(&request);
     let deleted = context.state.buckets.bucket_metadata_sys.delete(&context.ctx, bucket, BUCKET_TAGGING_CONFIG).await;
     let updated_at = deleted.map_err(|error| context.fail(&error))?;
     replicate(&context, bucket, None, updated_at).await;

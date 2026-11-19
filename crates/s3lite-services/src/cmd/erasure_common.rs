@@ -6,7 +6,7 @@ use s3lite_ctx::Ctx;
 use rand::seq::SliceRandom;
 
 impl ErasureObjects {
-    pub(crate) async fn get_online_disks(&self) -> Vec<Arc<dyn StorageAPI>> {
+    pub async fn get_online_disks(&self) -> Vec<Arc<dyn StorageAPI>> {
         let disks = (self.get_disks)();
         let mut shuffled: Vec<usize> = (0..disks.len()).collect();
         shuffled.shuffle(&mut rand::rng());
@@ -23,34 +23,17 @@ impl ErasureObjects {
         (!info.healing).then_some(disk)
     }
 
-    pub(crate) async fn get_online_local_disks(&self) -> Vec<Arc<dyn StorageAPI>> {
-        let mut new_disks: Vec<Arc<dyn StorageAPI>> = Vec::new();
-        let disks = self.get_online_disks().await;
-
+    pub async fn get_online_local_disks(&self) -> Vec<Arc<dyn StorageAPI>> {
+        let mut local: Vec<Arc<dyn StorageAPI>> = self.get_online_disks().await.into_iter().filter(|disk| disk.is_local()).collect();
         // Based on the random shuffling return back randomized disks.
-        let mut perm: Vec<usize> = (0..disks.len()).collect();
-        perm.shuffle(&mut rand::rng());
-
-        for i in perm {
-            if disks[i].is_local() {
-                new_disks.push(disks[i].clone());
-            }
-        }
-
-        new_disks
+        local.shuffle(&mut rand::rng());
+        local
     }
 
-    pub(crate) fn get_local_disks(&self) -> Vec<Arc<dyn StorageAPI>> {
-        let mut new_disks: Vec<Arc<dyn StorageAPI>> = Vec::new();
-        let disks = (self.get_disks)();
+    pub fn get_local_disks(&self) -> Vec<Arc<dyn StorageAPI>> {
+        let mut local: Vec<Arc<dyn StorageAPI>> = (self.get_disks)().into_iter().flatten().filter(|disk| disk.is_local()).collect();
         // Based on the random shuffling return back randomized disks.
-        let mut perm: Vec<usize> = (0..disks.len()).collect();
-        perm.shuffle(&mut rand::rng());
-        for i in perm {
-            if disks[i].as_ref().is_some_and(|disk| disk.is_local()) {
-                new_disks.push(disks[i].clone().unwrap());
-            }
-        }
-        new_disks
+        local.shuffle(&mut rand::rng());
+        local
     }
 }

@@ -24,20 +24,20 @@ fn parse_duration_matches_go_including_negative_values() {
     assert!(cases.len() > 400);
     let mut bad = Vec::new();
     let mut negatives = 0;
-    for c in cases {
-        let input = c["in"].as_str().unwrap();
+    for case in cases {
+        let input = case["in"].as_str().unwrap();
         let got = parse_signed_duration(input);
-        if c["ok"].as_bool().unwrap() {
-            let want: i64 = c["ns"].as_str().unwrap().parse().unwrap();
+        if case["ok"].as_bool().unwrap() {
+            let want: i64 = case["ns"].as_str().unwrap().parse().unwrap();
             negatives += (want < 0) as usize;
             match got {
-                Ok(d) if d.as_nanos() == want && d.to_string() == c["str"].as_str().unwrap() => {}
-                other => bad.push(format!("{:?}: go {} ({}) rust {:?}", input, want, c["str"], other.map(|d| (d.0, d.to_string())))),
+                Ok(data) if data.as_nanos() == want && data.to_string() == case["str"].as_str().unwrap() => {}
+                other => bad.push(format!("{:?}: go {} ({}) rust {:?}", input, want, case["str"], other.map(|data| (data.0, data.to_string())))),
             }
         } else {
             match got {
-                Err(e) if e.to_string() == c["err"].as_str().unwrap() => {}
-                other => bad.push(format!("{:?}: go error {:?} rust {:?}", input, c["err"], other.map(|d| d.0).map_err(|e| e.to_string()))),
+                Err(error) if error.to_string() == case["err"].as_str().unwrap() => {}
+                other => bad.push(format!("{:?}: go error {:?} rust {:?}", input, case["err"], other.map(|data| data.0).map_err(|error| error.to_string()))),
             }
         }
     }
@@ -49,23 +49,23 @@ fn parse_duration_matches_go_including_negative_values() {
 fn duration_methods_match_go() {
     let fx = fixture();
     let mut bad = Vec::new();
-    for c in fx["ops"].as_array().unwrap() {
-        let ns: i64 = c["ns"].as_str().unwrap().parse().unwrap();
-        let d = SignedDuration(ns);
+    for array in fx["ops"].as_array().unwrap() {
+        let ns: i64 = array["ns"].as_str().unwrap().parse().unwrap();
+        let signed_duration = SignedDuration(ns);
         let mut got = vec![
-            ("String", d.to_string(), c["str"].as_str().unwrap().to_string()),
-            ("Seconds", go_float(d.as_secs_f64()), c["sec"].as_str().unwrap().to_string()),
-            ("Abs", d.abs().0.to_string(), c["abs"].as_str().unwrap().to_string()),
+            ("String", signed_duration.to_string(), array["str"].as_str().unwrap().to_string()),
+            ("Seconds", go_float(signed_duration.as_secs_f64()), array["sec"].as_str().unwrap().to_string()),
+            ("Abs", signed_duration.abs().0.to_string(), array["abs"].as_str().unwrap().to_string()),
         ];
-        for (m, want) in c["trunc"].as_object().unwrap() {
-            got.push(("Truncate", d.truncate(SignedDuration(m.parse().unwrap())).0.to_string(), want.as_str().unwrap().to_string()));
+        for (message, want) in array["trunc"].as_object().unwrap() {
+            got.push(("Truncate", signed_duration.truncate(SignedDuration(message.parse().unwrap())).0.to_string(), want.as_str().unwrap().to_string()));
         }
-        for (m, want) in c["round"].as_object().unwrap() {
-            got.push(("Round", d.round(SignedDuration(m.parse().unwrap())).0.to_string(), want.as_str().unwrap().to_string()));
+        for (message, want) in array["round"].as_object().unwrap() {
+            got.push(("Round", signed_duration.round(SignedDuration(message.parse().unwrap())).0.to_string(), want.as_str().unwrap().to_string()));
         }
-        for (what, g, w) in got {
-            if g != w {
-                bad.push(format!("Duration({}).{}: rust {} go {}", ns, what, g, w));
+        for (what, value, w) in got {
+            if value != w {
+                bad.push(format!("Duration({}).{}: rust {} go {}", ns, what, value, w));
             }
         }
     }
@@ -74,9 +74,9 @@ fn duration_methods_match_go() {
 
 #[test]
 fn std_view_of_a_negative_duration_is_zero() {
-    let d = parse_signed_duration("-5s").unwrap();
-    assert!(d.is_negative());
-    assert_eq!(d.to_std(), std::time::Duration::ZERO);
+    let signed_duration = parse_signed_duration("-5s").unwrap();
+    assert!(signed_duration.is_negative());
+    assert_eq!(signed_duration.to_std(), std::time::Duration::ZERO);
     assert!(!parse_signed_duration("5s").unwrap().is_negative());
     assert_eq!(parse_signed_duration("5s").unwrap().to_std(), std::time::Duration::from_secs(5));
     assert_eq!(SignedDuration::from(std::time::Duration::from_secs(u64::MAX)), SignedDuration::MAX);

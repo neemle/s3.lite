@@ -40,7 +40,8 @@ impl XlMetaV2 {
             } else if htype == OBJECT_TYPE {
                 let mut ver = x.get_idx(i as isize)?;
                 apply_metadata_update(ver.object_v2.as_mut().unwrap(), &file_info);
-                return x.set_idx(i as isize, ver);
+                x.replace_version(i, ver);
+                return Ok(());
             }
         }
 
@@ -83,7 +84,8 @@ impl XlMetaV2 {
         let replaceable = [LEGACY_TYPE, OBJECT_TYPE, DELETE_TYPE];
         let replace = x.versions.iter().position(|version| version.header.version_id == uv && replaceable.contains(&version.header.type_));
         if let Some(i) = replace {
-            return x.set_idx(i as isize, ventry);
+            x.replace_version(i, ventry);
+            return Ok(());
         }
 
         // We did not find it, add it.
@@ -291,7 +293,6 @@ impl VersionScan {
             return Err(StorageError::FileVersionNotFound.into());
         }
         if request.incl_free_vers
-            && self.non_free_versions == 0
             && let Some(free_fi) = self.free_fi
         {
             return Ok(free_fi);
@@ -329,7 +330,7 @@ pub(super) fn requested_version_bytes(version_id: &str) -> Result<[u8; 16]> {
 
 /// The 16 bytes of a version id; zero for the empty and the "null" id.
 fn version_id_bytes(version_id: &str) -> Result<[u8; 16]> {
-    if version_id == "" || version_id == NULL_VERSION_ID {
+    if version_id == NULL_VERSION_ID {
         return Ok([0u8; 16]);
     }
     Ok(*uuid::Uuid::parse_str(version_id)?.as_bytes())

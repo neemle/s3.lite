@@ -5,7 +5,7 @@ use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, RestReq};
 use s3lite_api::cmd::*;
 use tower::ServiceExt;
 
-const A: &str = "/api/v1";
+const API_ROOT: &str = "/api/v1";
 
 async fn send(app: &'static AppState, method: &str, uri: &str) -> axum::response::Response {
     let req = http::Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
@@ -37,10 +37,10 @@ const ROUTES: &[(&str, &str, &str)] = &[
 #[tokio::test(flavor = "multi_thread")]
 async fn every_route_of_the_family_is_served_for_its_method_only() {
     let state = fresh();
-    for (m, path, other) in ROUTES {
-        let uri = format!("{A}{path}");
-        let served = status(state, m, &uri).await;
-        assert!(served != 404 && served != 405, "{m} {uri}: {served}");
+    for (method, path, other) in ROUTES {
+        let uri = format!("{API_ROOT}{path}");
+        let served = status(state, method, &uri).await;
+        assert!(served != 404 && served != 405, "{method} {uri}: {served}");
         assert_eq!(status(state, other, &uri).await, 405, "{other} {uri}: known path, other method");
     }
 }
@@ -49,28 +49,28 @@ async fn every_route_of_the_family_is_served_for_its_method_only() {
 async fn routes_with_query_patterns_need_their_query() {
     let state = fresh();
     for path in ["/config/help", "/config/help?subSys=api"] {
-        assert_eq!(status(state, "GET", &format!("{A}{path}")).await, 404, "GET {path} without its query");
+        assert_eq!(status(state, "GET", &format!("{API_ROOT}{path}")).await, 404, "GET {path} without its query");
     }
     // the path of the kv calls is served for PUT and DELETE as well: GET without its key is the wrong method there
-    assert_eq!(status(state, "GET", &format!("{A}/config/kv")).await, 405, "GET /config/kv without its key");
+    assert_eq!(status(state, "GET", &format!("{API_ROOT}/config/kv")).await, 405, "GET /config/kv without its key");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_old_routes_are_gone() {
     let state = fresh();
-    for (m, path) in [("GET", "/minio/admin/v3/get-config-kv?key=api"), ("PUT", "/minio/admin/v3/set-config-kv"), ("GET", "/minio/admin/v3/config")] {
-        assert_eq!(status(state, m, path).await, 404, "{m} {path}");
+    for (method, path) in [("GET", "/minio/admin/v3/get-config-kv?key=api"), ("PUT", "/minio/admin/v3/set-config-kv"), ("GET", "/minio/admin/v3/config")] {
+        assert_eq!(status(state, method, path).await, 404, "{method} {path}");
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
     let state = fresh();
-    for (m, path, _) in ROUTES {
-        let uri = format!("{A}{path}");
-        let response = send(state, m, &uri).await;
-        assert_eq!(response.status().as_u16(), 503, "{m} {uri}");
-        assert_eq!(response.headers().get("content-type").map(|v| v.to_str().unwrap()), Some("application/json"), "{uri}");
+    for (method, path, _) in ROUTES {
+        let uri = format!("{API_ROOT}{path}");
+        let response = send(state, method, &uri).await;
+        assert_eq!(response.status().as_u16(), 503, "{method} {uri}");
+        assert_eq!(response.headers().get("content-type").map(|value| value.to_str().unwrap()), Some("application/json"), "{uri}");
         assert!(response.headers().contains_key("x-amz-request-id"), "{uri}: standard headers");
         let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
         let body = String::from_utf8_lossy(&body);
@@ -78,24 +78,24 @@ async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
     }
 }
 
-/// A call as the route table would hand it to a handler.
+/// API_ROOT call as the route table would hand it to a handler.
 fn call(method: &str, uri: &str, length: Option<usize>) -> AdminCall {
-    let mut b = http::Request::builder().method(method).uri(uri);
+    let mut test_uri = http::Request::builder().method(method).uri(uri);
     if let Some(n) = length {
-        b = b.header("content-length", n);
+        test_uri = test_uri.header("content-length", n);
     }
-    AdminCall::new(fresh(), "Test", RestReq::new(b.body(Body::empty()).unwrap()), (s3lite_ctx::Ctx::background(), Default::default()))
+    AdminCall::new(fresh(), "Test", RestReq::new(test_uri.body(Body::empty()).unwrap()), (s3lite_ctx::Ctx::background(), Default::default()))
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_config_body_above_the_limit_is_refused_as_json() {
-    let mut c = call("PUT", &format!("{A}/config/kv"), Some(300_000));
-    let AdminErr(response) = config_body(&mut c).await.err().expect("an error reply");
+    let mut admin_call = call("PUT", &format!("{API_ROOT}/config/kv"), Some(300_000));
+    let AdminErr(response) = config_body(&mut admin_call).await.err().expect("an error reply");
     assert_eq!(response.status().as_u16(), 400);
     let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
     assert!(String::from_utf8_lossy(&body).starts_with("{\"error\":"));
-    let mut c = call("PUT", &format!("{A}/config/kv"), Some(0));
-    assert!(config_body(&mut c).await.is_ok(), "an empty body passes");
+    let mut admin_call = call("PUT", &format!("{API_ROOT}/config/kv"), Some(0));
+    assert!(config_body(&mut admin_call).await.is_ok(), "an empty body passes");
 }
 
 #[test]

@@ -87,7 +87,7 @@ impl AppRunner {
         spawn_background_init(app, new_object.clone(), warnings, error);
         init_server_client(app).await;
         spawn_supervised("resource metrics collection", GLOBAL_CONTEXT.to_token(), move || async move {
-            bootstrap_trace(app, "startResourceMetricsCollection", async { start_resource_metrics_collection(app).await }).await
+            bootstrap_trace(app, "startResourceMetricsCollection", async { collect_resource_metrics_every(app, &GLOBAL_CONTEXT, RESOURCE_METRICS_COLLECTION_INTERVAL).await }).await
         });
         // Add User-Agent to differentiate the requests.
         app.rt.srv_client.read().as_ref().unwrap().set_app_info("s3lite-perf-test", RELEASE_TAG);
@@ -156,7 +156,8 @@ async fn init_console_logger(app: App, ctx: &StartArgs, handles: &RootHandles) {
         let _ = logger::add_system_target(&GLOBAL_CONTEXT, app.tele.console_sys.read().clone().unwrap()).await;
 
         // Set node name, only set for distributed setup.
-        app.tele.console_sys.read().as_ref().unwrap().set_node_name(&app.rt);
+        let named = app.tele.console_sys.read().as_ref().unwrap().set_node_name(&app.rt);
+        logger::fatal_if(named.err().as_ref(), "Unable to start console logging subsystem", &[]);
         if let Err(error) = &output {
             // We can only log here since we need globalConsoleSys initialized
             logger::log_fatal(error, "invalid --logrorate-dir option", &[]);
@@ -583,7 +584,7 @@ fn spawn_tier_config_init(app: App, new_object: Obj) {
 async fn list_buckets_for_init(app: App, new_object: &Obj) -> Vec<String> {
     bootstrap_trace(app, "initBucketTargets", async {
         let event_notifier = app.notify.event_notifier.read().clone().unwrap();
-        let init_result = event_notifier.init_bucket_targets(&GLOBAL_CONTEXT, Some(new_object.clone())).await;
+        let init_result = event_notifier.init_bucket_targets();
         boot_log_if(&GLOBAL_CONTEXT, init_result.as_ref().err(), &[]);
     }).await;
 
@@ -649,7 +650,7 @@ async fn init_batch_jobs(app: App, new_object: &Obj) {
             tokio::spawn(async move { app.batch.batch_jobs_metrics.init(&GLOBAL_CONTEXT, &*new_object).await });
         }
         spawn_supervised("batch job metrics purge", GLOBAL_CONTEXT.to_token(), move || async move {
-            app.batch.batch_jobs_metrics.purge_job_metrics(&app.infra).await
+            app.batch.batch_jobs_metrics.purge_job_metrics(&GLOBAL_CONTEXT, &app.infra, BATCH_METRICS_PURGE_INTERVAL).await
         });
     }).await;
 }

@@ -23,27 +23,27 @@ fn yields(svc: &ScannerService) -> u64 {
 #[test]
 fn standalone_deps_own_their_heal_scanner_and_lock_handles() {
     let state = Box::leak(Box::new(AppState::new()));
-    let (a, b) = (ObjectLayerDeps::standalone(), ObjectLayerDeps::standalone());
-    assert!(!std::ptr::eq(a.heal, b.heal));
-    assert!(!std::ptr::eq(a.scanner, b.scanner));
-    assert!(!std::ptr::eq(a.heal, &state.heal), "the heal state of another state is not shared");
-    assert!(!std::ptr::eq(a.scanner, &state.scanner));
-    assert!(!std::ptr::eq(a.lock_server, &state.infra.lock_server));
-    assert!(!std::ptr::eq(a.grid, &state.infra.grid));
-    assert!(!Arc::ptr_eq(&a.shared_lock_timeout, &b.shared_lock_timeout));
-    assert!(a.lock_server.read().is_none(), "no lock REST handler ran: callers get a private local locker");
-    assert!(a.grid.load().is_none());
+    let (test_standalone, second_standalone) = (ObjectLayerDeps::standalone(), ObjectLayerDeps::standalone());
+    assert!(!std::ptr::eq(test_standalone.heal, second_standalone.heal));
+    assert!(!std::ptr::eq(test_standalone.scanner, second_standalone.scanner));
+    assert!(!std::ptr::eq(test_standalone.heal, &state.heal), "the heal state of another state is not shared");
+    assert!(!std::ptr::eq(test_standalone.scanner, &state.scanner));
+    assert!(!std::ptr::eq(test_standalone.lock_server, &state.infra.lock_server));
+    assert!(!std::ptr::eq(test_standalone.grid, &state.infra.grid));
+    assert!(!Arc::ptr_eq(&test_standalone.shared_lock_timeout, &second_standalone.shared_lock_timeout));
+    assert!(test_standalone.lock_server.read().is_none(), "no lock REST handler ran: callers get a private local locker");
+    assert!(test_standalone.grid.load().is_none());
 }
 
 #[test]
 fn the_deps_of_a_state_share_its_heal_scanner_and_lock_handles() {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
-    let d = ObjectLayerDeps::from_state(state);
-    assert!(std::ptr::eq(d.heal, &state.heal));
-    assert!(std::ptr::eq(d.scanner, &state.scanner));
-    assert!(std::ptr::eq(d.lock_server, &state.infra.lock_server));
-    assert!(std::ptr::eq(d.grid, &state.infra.grid));
-    assert!(Arc::ptr_eq(&d.shared_lock_timeout, &state.infra.shared_lock_timeout));
+    let test_state = ObjectLayerDeps::from_state(state);
+    assert!(std::ptr::eq(test_state.heal, &state.heal));
+    assert!(std::ptr::eq(test_state.scanner, &state.scanner));
+    assert!(std::ptr::eq(test_state.lock_server, &state.infra.lock_server));
+    assert!(std::ptr::eq(test_state.grid, &state.infra.grid));
+    assert!(Arc::ptr_eq(&test_state.shared_lock_timeout, &state.infra.shared_lock_timeout));
 }
 
 #[test]
@@ -84,10 +84,10 @@ async fn the_mrf_test_hook_takes_a_partial_operation_in_place_of_the_queue() {
 
 #[tokio::test]
 async fn two_heal_states_queue_independently() {
-    let (a, b) = (HealState::new(), HealState::new());
-    a.add_partial_op(partial("only-a"));
-    assert!(b.mrf_state.op_ch_rx.lock().await.try_recv().is_err());
-    assert_eq!(a.mrf_state.op_ch_rx.lock().await.try_recv().unwrap().bucket, "only-a");
+    let (heal_state, second_heal_state) = (HealState::new(), HealState::new());
+    heal_state.add_partial_op(partial("only-a"));
+    assert!(second_heal_state.mrf_state.op_ch_rx.lock().await.try_recv().is_err());
+    assert_eq!(heal_state.mrf_state.op_ch_rx.lock().await.try_recv().unwrap().bucket, "only-a");
 }
 
 #[tokio::test]

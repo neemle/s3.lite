@@ -1,23 +1,23 @@
 //! JSON encoding and decoding of policies and their parts (Go encoding/json semantics).
-use crate::common::{policy, statement};
+use crate::common::{policy, resource_strings, statement};
 use s3lite_policy::domain::policy::condition::*;
 use s3lite_policy::domain::policy::*;
 use serde_json::json;
 
 const READ_B: &str = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}]}"#;
 
-fn marshal(p: &Policy) -> String {
-    String::from_utf8(p.marshal_json().expect("marshal")).unwrap()
+fn marshal(policy: &Policy) -> String {
+    String::from_utf8(policy.marshal_json().expect("marshal")).unwrap()
 }
 
 #[test]
 fn policy_marshals_with_go_field_order_and_omitempty() {
     assert_eq!(marshal(&policy(READ_B)), READ_B);
-    let mut p = policy(READ_B);
-    p.id = ID::from("pid");
-    p.statements[0].sid = ID::from("sid");
+    let mut test_policy = policy(READ_B);
+    test_policy.id = ID::from("pid");
+    test_policy.statements[0].sid = ID::from("sid");
     assert_eq!(
-        marshal(&p),
+        marshal(&test_policy),
         r#"{"ID":"pid","Version":"2012-10-17","Statement":[{"Sid":"sid","Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}]}"#
     );
     // an absent statement list is the Go nil slice
@@ -28,9 +28,9 @@ fn policy_marshals_with_go_field_order_and_omitempty() {
 fn policy_marshals_every_statement_member() {
     let body = r#"{"Sid":"s","Effect":"Deny","NotAction":["s3:PutObject"],"NotResource":["arn:aws:s3:::x/*"],
         "Condition":{"StringEquals":{"aws:username":["al"]}}}"#;
-    let p = Policy { version: DEFAULT_VERSION.into(), statements: vec![statement(body)], ..Default::default() };
+    let policy = Policy { version: DEFAULT_VERSION.into(), statements: vec![statement(body)], ..Default::default() };
     assert_eq!(
-        marshal(&p),
+        marshal(&policy),
         r#"{"Version":"2012-10-17","Statement":[{"Sid":"s","Effect":"Deny","NotAction":["s3:PutObject"],"NotResource":["arn:aws:s3:::x/*"],"Condition":{"StringEquals":{"aws:username":["al"]}}}]}"#
     );
 }
@@ -43,14 +43,14 @@ fn marshal_then_parse_round_trips() {
          "NumericLessThan":{"s3:max-keys":[100]},"DateGreaterThan":{"aws:CurrentTime":["2020-01-01T00:00:00Z"]},
          "Null":{"s3:prefix":[false]},"StringLike":{"s3:prefix":["home/*"]}}},
         {"Effect":"Deny","NotAction":["s3:PutObject"],"Resource":["arn:aws:s3:::c/*"]}]}"#;
-    let p = policy(source);
-    let again = policy(&marshal(&p));
-    assert!(p.equals(&again), "{p:#?}\n{again:#?}");
+    let test_policy = policy(source);
+    let again = policy(&marshal(&test_policy));
+    assert!(test_policy.equals(&again), "{test_policy:#?}\n{again:#?}");
     // serde goes through the same encoder
-    let via_serde = serde_json::to_string(&p).unwrap();
-    assert_eq!(via_serde, marshal(&p));
+    let via_serde = serde_json::to_string(&test_policy).unwrap();
+    assert_eq!(via_serde, marshal(&test_policy));
     let back: Policy = serde_json::from_str(&via_serde).unwrap();
-    assert!(back.equals(&p));
+    assert!(back.equals(&test_policy));
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn marshal_errors_are_wrapped_like_go() {
         statements: vec![Statement {
             effect: ALLOW,
             actions: new_action_set(GET_OBJECT_ACTION),
-            resources: new_resource_strings(&["b/*"]),
+            resources: resource_strings(&["b/*"]),
             conditions: new_functions(empty_values),
             ..Default::default()
         }],
@@ -95,22 +95,22 @@ fn marshal_errors_are_wrapped_like_go() {
 
 #[test]
 fn unmarshal_json_reads_without_validating() {
-    let p = Policy::unmarshal_json(br#"{"Version":"nonsense","Statement":[{"Effect":"Whatever","Action":["bogus"]}]}"#).unwrap();
-    assert_eq!(p.version, "nonsense");
-    assert_eq!(p.statements[0].effect, Effect("Whatever"));
-    assert!(p.ensure_valid().is_err());
+    let test_unmarshal_json = Policy::unmarshal_json(br#"{"Version":"nonsense","Statement":[{"Effect":"Whatever","Action":["bogus"]}]}"#).unwrap();
+    assert_eq!(test_unmarshal_json.version, "nonsense");
+    assert_eq!(test_unmarshal_json.statements[0].effect, Effect("Whatever"));
+    assert!(test_unmarshal_json.ensure_valid().is_err());
 }
 
 #[test]
 fn field_names_are_case_insensitive_and_nulls_are_tolerated() {
-    let p = Policy::unmarshal_json(
+    let test_unmarshal_json = Policy::unmarshal_json(
         br#"{"version":"2012-10-17","STATEMENT":[{"effect":"Allow","ACTION":"s3:GetObject","resource":"arn:aws:s3:::b/*","sid":null}]}"#,
     )
     .unwrap();
-    assert_eq!(p.version, "2012-10-17");
-    assert_eq!(p.statements.len(), 1);
-    assert_eq!(p.statements[0].effect, ALLOW);
-    assert!(p.statements[0].actions.includes(GET_OBJECT_ACTION));
+    assert_eq!(test_unmarshal_json.version, "2012-10-17");
+    assert_eq!(test_unmarshal_json.statements.len(), 1);
+    assert_eq!(test_unmarshal_json.statements[0].effect, ALLOW);
+    assert!(test_unmarshal_json.statements[0].actions.includes(GET_OBJECT_ACTION));
     assert!(Policy::unmarshal_json(b"null").unwrap().is_blank());
     assert!(Policy::unmarshal_json(br#"{"Statement":null}"#).unwrap().is_blank());
     let null_stmt = Policy::unmarshal_json(br#"{"Statement":[null]}"#).unwrap();
@@ -118,46 +118,86 @@ fn field_names_are_case_insensitive_and_nulls_are_tolerated() {
 }
 
 #[test]
+fn statements_with_unwritable_parts_cannot_be_serialised() {
+    let unwritable_resources = ResourceSet(std::iter::once(Resource::default()).collect());
+    let empty_condition = new_functions(new_ip_address_func(new_key(AWS_SOURCE_IP, ""), Vec::new()).unwrap());
+    let statement = |resources: ResourceSet, not_resources: ResourceSet, conditions: Functions| Statement {
+        effect: ALLOW,
+        actions: new_action_set(GET_OBJECT_ACTION),
+        resources,
+        not_resources,
+        conditions,
+        ..Default::default()
+    };
+    let error = |statement: &Statement| serde_json::to_string(statement).unwrap_err().to_string();
+    let none = ResourceSet::default;
+    assert!(error(&statement(unwritable_resources.clone(), none(), Functions::default())).contains("invalid resource"));
+    assert!(error(&statement(none(), unwritable_resources.clone(), Functions::default())).contains("invalid resource"));
+    assert!(error(&statement(none(), none(), empty_condition.clone())).contains("invalid value set map[]"));
+    let bucket_statement = |resources: ResourceSet, not_resources: ResourceSet, conditions: Functions| BPStatement {
+        effect: ALLOW,
+        principal: new_principal("*"),
+        actions: new_action_set(GET_OBJECT_ACTION),
+        resources,
+        not_resources,
+        conditions,
+        ..Default::default()
+    };
+    let bucket_error = |statement: &BPStatement| serde_json::to_string(statement).unwrap_err().to_string();
+    assert!(bucket_error(&bucket_statement(unwritable_resources.clone(), none(), Functions::default())).contains("invalid resource"));
+    assert!(bucket_error(&bucket_statement(resource_strings(&["b/*"]), unwritable_resources, Functions::default())).contains("invalid resource"));
+    assert!(bucket_error(&bucket_statement(resource_strings(&["b/*"]), none(), empty_condition)).contains("invalid value set map[]"));
+}
+
+#[test]
+fn a_null_sid_leaves_the_bucket_statement_without_one() {
+    let doc = br#"{"Version":"2012-10-17","Statement":[{"Sid":null,"Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::b/*"}]}"#;
+    let policy = BucketPolicy::unmarshal_json(doc).unwrap();
+    assert_eq!(policy.statements.len(), 1);
+    assert!(policy.statements[0].sid.is_empty());
+}
+
+#[test]
 fn action_lists_are_lenient_sets() {
     let state = statement(r#"{"Effect":"Allow","Action":[1,true,null,"s3:GetObject","s3:GetObject",{"a":1},[2,"x"]]}"#);
-    let got: Vec<&str> = state.actions.iter().map(|a| a.0).collect();
+    let got: Vec<&str> = state.actions.iter().map(|action| action.0).collect();
     assert_eq!(got, vec!["1", "<nil>", "[2 x]", "map[a:1]", "s3:GetObject", "true"]);
     let one = statement(r#"{"Effect":"Allow","Action":"s3:GetObject"}"#);
     assert_eq!(one.actions.to_slice(), vec![GET_OBJECT_ACTION]);
     let none = statement(r#"{"Effect":"Allow","Action":null}"#);
     assert!(none.actions.is_empty());
     let float = statement(r#"{"Effect":"Allow","Action":[1.5,1e21,100000,0.00001]}"#);
-    let got: Vec<&str> = float.actions.iter().map(|a| a.0).collect();
+    let got: Vec<&str> = float.actions.iter().map(|action| action.0).collect();
     assert_eq!(got, vec!["1.5", "100000", "1e+21", "1e-05"]);
 }
 
 #[test]
 fn decode_errors_report_the_first_problem_with_its_path() {
-    let e = Policy::unmarshal_json(br#"{"Statement":"x"}"#).unwrap_err().to_string();
-    assert_eq!(e, "json: cannot unmarshal string into Go struct field subPolicy.Statement of type []policy.Statement");
-    let e = Policy::unmarshal_json(br#"{"Statement":[1]}"#).unwrap_err().to_string();
-    assert_eq!(e, "json: cannot unmarshal number into subPolicy.Statement.0 of type policy.Statement");
-    let e = Policy::unmarshal_json(br#"{"Statement":[{"Effect":5}]}"#).unwrap_err().to_string();
-    assert_eq!(e, "json: cannot unmarshal number into Go struct field subPolicy.Statement.0.Effect of type policy.Effect");
-    let e = Policy::unmarshal_json(br#"{"Version":5}"#).unwrap_err().to_string();
-    assert_eq!(e, "json: cannot unmarshal number into Go struct field subPolicy.Version of type string");
-    let e = Policy::unmarshal_json(b"[]").unwrap_err().to_string();
-    assert_eq!(e, "json: cannot unmarshal array into Go value of type policy.subPolicy");
-    let e = Policy::unmarshal_json(br#"{"Statement":[{"Resource":["nonsense"]}]}"#).unwrap_err().to_string();
-    assert_eq!(e, "invalid resource 'nonsense'");
-    let e = Policy::unmarshal_json(br#"{"Statement":[{"Condition":{}}]}"#).unwrap_err().to_string();
-    assert_eq!(e, "condition must not be empty");
+    let error = Policy::unmarshal_json(br#"{"Statement":"x"}"#).unwrap_err().to_string();
+    assert_eq!(error, "json: cannot unmarshal string into Go struct field subPolicy.Statement of type []policy.Statement");
+    let error = Policy::unmarshal_json(br#"{"Statement":[1]}"#).unwrap_err().to_string();
+    assert_eq!(error, "json: cannot unmarshal number into subPolicy.Statement.0 of type policy.Statement");
+    let error = Policy::unmarshal_json(br#"{"Statement":[{"Effect":5}]}"#).unwrap_err().to_string();
+    assert_eq!(error, "json: cannot unmarshal number into Go struct field subPolicy.Statement.0.Effect of type policy.Effect");
+    let error = Policy::unmarshal_json(br#"{"Version":5}"#).unwrap_err().to_string();
+    assert_eq!(error, "json: cannot unmarshal number into Go struct field subPolicy.Version of type string");
+    let error = Policy::unmarshal_json(b"[]").unwrap_err().to_string();
+    assert_eq!(error, "json: cannot unmarshal array into Go value of type policy.subPolicy");
+    let error = Policy::unmarshal_json(br#"{"Statement":[{"Resource":["nonsense"]}]}"#).unwrap_err().to_string();
+    assert_eq!(error, "invalid resource 'nonsense'");
+    let error = Policy::unmarshal_json(br#"{"Statement":[{"Condition":{}}]}"#).unwrap_err().to_string();
+    assert_eq!(error, "condition must not be empty");
     // the first error wins, later members are still decoded without a second report
-    let e = Policy::unmarshal_json(br#"{"Version":5,"Statement":"x"}"#).unwrap_err().to_string();
-    assert!(e.contains("subPolicy.Version"), "{e}");
-    let e = Policy::unmarshal_json(b"{\"Version\"").unwrap_err().to_string();
-    assert_eq!(e, "unexpected end of JSON input");
+    let error = Policy::unmarshal_json(br#"{"Version":5,"Statement":"x"}"#).unwrap_err().to_string();
+    assert!(error.contains("subPolicy.Version"), "{error}");
+    let error = Policy::unmarshal_json(b"{\"Version\"").unwrap_err().to_string();
+    assert_eq!(error, "unexpected end of JSON input");
 }
 
 #[test]
 fn serde_deserialisers_match_the_unmarshal_functions() {
-    let p: Policy = serde_json::from_str(READ_B).unwrap();
-    assert_eq!(p.statements.len(), 1);
+    let parsed: Policy = serde_json::from_str(READ_B).unwrap();
+    assert_eq!(parsed.statements.len(), 1);
     assert!(serde_json::from_str::<Policy>(r#"{"Statement":"x"}"#).is_err());
     let state: Statement = serde_json::from_str(r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}"#).unwrap();
     assert_eq!(state.effect, ALLOW);
@@ -187,12 +227,12 @@ fn principals_decode_from_a_star_or_an_aws_member() {
     assert!(one.equals(&new_principal("alice")));
     let many: Principal = serde_json::from_str(r#"{"aws":["a","b","a"]}"#).unwrap();
     assert!(many.equals(&new_principal(["a", "b"])));
-    let e = serde_json::from_str::<Principal>(r#""someone""#).unwrap_err().to_string();
-    assert!(e.contains("invalid principal 'someone'"), "{e}");
-    let e = serde_json::from_str::<Principal>("null").unwrap_err().to_string();
-    assert!(e.contains("invalid principal ''"), "{e}");
-    let e = serde_json::from_str::<Principal>("5").unwrap_err().to_string();
-    assert!(e.contains("cannot unmarshal number into Go value of type string"), "{e}");
+    let error = serde_json::from_str::<Principal>(r#""someone""#).unwrap_err().to_string();
+    assert!(error.contains("invalid principal 'someone'"), "{error}");
+    let error = serde_json::from_str::<Principal>("null").unwrap_err().to_string();
+    assert!(error.contains("invalid principal ''"), "{error}");
+    let error = serde_json::from_str::<Principal>("5").unwrap_err().to_string();
+    assert!(error.contains("cannot unmarshal number into Go value of type string"), "{error}");
     assert_eq!(serde_json::to_string(&many).unwrap(), r#"{"AWS":["a","b"]}"#);
     assert!(serde_json::to_string(&Principal::default()).is_err(), "an empty principal cannot be encoded");
 }
@@ -232,9 +272,9 @@ fn bucket_policy_json_round_trip_and_errors() {
 #[test]
 fn decoded_json_matches_serde_value_semantics() {
     // the canonical JSON of a decoded policy is a faithful structure (checked structurally, not textually)
-    let v: serde_json::Value = serde_json::from_str(&marshal(&policy(READ_B))).unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&marshal(&policy(READ_B))).unwrap();
     assert_eq!(
-        v,
+        parsed,
         json!({"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": ["s3:GetObject"], "Resource": ["arn:aws:s3:::b/*"]}]})
     );
 }

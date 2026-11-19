@@ -9,12 +9,12 @@ use std::io::Cursor;
 const FIXTURE: &str = include_str!("../fixtures/go_s3select_req/cases.json");
 
 fn verdict(xml: &str) -> (bool, String, String) {
-    let mut r = Cursor::new(xml.as_bytes().to_vec());
-    match new_s3_select(&mut r) {
+    let mut cursor = Cursor::new(xml.as_bytes().to_vec());
+    match new_s3_select(&mut cursor) {
         Ok(_) => (true, String::new(), String::new()),
-        Err(e) => match as_select_error(&e) {
+        Err(error) => match as_select_error(&error) {
             Some((code, message, _)) => (false, code, message),
-            None => (false, "?".to_string(), e.to_string()),
+            None => (false, "?".to_string(), error.to_string()),
         },
     }
 }
@@ -24,9 +24,9 @@ fn new_s3_select_matches_go() {
     let cases: Vec<serde_json::Value> = serde_json::from_str(FIXTURE).unwrap();
     assert!(cases.len() > 250);
     let mut bad = Vec::new();
-    for c in &cases {
-        let xml = c["xml"].as_str().unwrap();
-        let want = (c["ok"].as_bool().unwrap(), c["code"].as_str().unwrap_or("").to_string(), c["msg"].as_str().unwrap_or("").to_string());
+    for case in &cases {
+        let xml = case["xml"].as_str().unwrap();
+        let want = (case["ok"].as_bool().unwrap(), case["code"].as_str().unwrap_or("").to_string(), case["msg"].as_str().unwrap_or("").to_string());
         let got = verdict(xml);
         if got == want {
             continue;

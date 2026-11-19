@@ -19,12 +19,12 @@ impl std::ops::DerefMut for ExpireObjInfo {
 }
 
 // isErrObjectLocked reports a version that Object Lock protects.
-pub(crate) fn is_err_object_locked(err: &Error) -> bool {
+pub fn is_err_object_locked(err: &Error) -> bool {
     err.chain().any(|cause| s3lite_errkit::find::<_, ObjectLocked>(&cause).is_some())
 }
 
 // errors.Is stand-in
-pub(super) fn errors_is(err: &Error, target: &dyn std::fmt::Display) -> bool {
+pub fn errors_is(err: &Error, target: &dyn std::fmt::Display) -> bool {
     let target_text = target.to_string();
     err.chain().any(|cause| cause.to_string() == target_text)
 }
@@ -40,13 +40,13 @@ impl ObjTraceInfoer for ExpireObjInfo {
 }
 
 impl BatchJobExpire {
-    pub(crate) fn tags_filtered(&self) -> bool {
+    pub fn tags_filtered(&self) -> bool {
         self.rules.iter().any(|rule| !rule.tags.is_empty())
     }
 
     // expireAuthzRequests are the actions the job takes on one version: it reads
     // the version, and its tags when a rule filters by them, and deletes it.
-    pub(crate) fn expire_authz_requests(&self, name: &str, version_id: &str, user_tags: &str) -> Vec<BatchAuthzRequest> {
+    pub fn expire_authz_requests(&self, name: &str, version_id: &str, user_tags: &str) -> Vec<BatchAuthzRequest> {
         let version_id = if version_id.is_empty() { NULL_VERSION_ID.to_string() } else { version_id.to_string() };
         let request_for = |action: policy::Action| BatchAuthzRequest { action, bucket: self.bucket.clone(), object: name.to_string(), version_id: version_id.clone(), tags: user_tags.to_string(), ..Default::default() };
         let mut requests = vec![
@@ -128,7 +128,7 @@ impl BatchCounts {
     // expireAllFailed counts the versions of info, as the walk saw them, that a
     // failed purge of all its versions did not remove: those beyond the objects
     // and markers it removed, at least one.
-    pub(crate) fn expire_all_failed(&mut self, info: &ExpireObjInfo, purged: PurgedCounts) {
+    pub fn expire_all_failed(&mut self, info: &ExpireObjInfo, purged: PurgedCounts) {
         let mut failed_objects = std::cmp::max(info.num_versions as i64 - info.delete_marker_count - purged.objects, 0);
         let failed_markers = std::cmp::max(info.delete_marker_count - purged.markers, 0);
         if failed_objects + failed_markers == 0 {
@@ -150,9 +150,9 @@ impl BatchCounts {
 
 /// The objects and delete markers that purges of one key removed so far.
 #[derive(Clone, Copy, Default)]
-pub(crate) struct PurgedCounts {
-    objects: i64,
-    markers: i64,
+pub struct PurgedCounts {
+    pub objects: i64,
+    pub markers: i64,
 }
 
 /// What the failure of one attempt to purge all versions of a key leaves to do.
@@ -190,7 +190,7 @@ impl PurgeStep {
 }
 
 /// What a run of an expire job takes from the job request when it starts.
-pub(crate) struct ExpireLaunch<'a> {
+pub struct ExpireLaunch<'a> {
     pub ctx: &'a Ctx,
     pub api: Arc<dyn ObjectLayer>,
     pub job: &'a BatchJobRequest,
@@ -199,26 +199,26 @@ pub(crate) struct ExpireLaunch<'a> {
 }
 
 /// One run of an expire job: the state its walk, its saver and its expire workers share.
-pub(super) struct ExpireRun {
-    pub(super) expire: Arc<BatchJobExpire>,
-    pub(super) ctx: Ctx,
-    pub(super) api: Arc<dyn ObjectLayer>,
-    pub(super) job: Arc<BatchJobRequest>,
-    pub(super) info: BatchJobInfoRef,
-    pub(super) app: &'static AppState,
-    pub(super) workers: workers::Workers,
-    pub(super) worker_count: usize,
+pub struct ExpireRun {
+    pub expire: Arc<BatchJobExpire>,
+    pub ctx: Ctx,
+    pub api: Arc<dyn ObjectLayer>,
+    pub job: Arc<BatchJobRequest>,
+    pub info: BatchJobInfoRef,
+    pub app: &'static AppState,
+    pub workers: workers::Workers,
+    pub worker_count: usize,
     /// The cursor of an earlier run: the keys up to it are done.
-    pub(super) resume_after: String,
+    pub resume_after: String,
     /// Whether the walk reached its end, so that its last key is known to be complete.
-    pub(super) walk_done: AtomicBool,
+    pub walk_done: AtomicBool,
     versioning: versioning::Versioning,
     retry_attempts: i64,
     delay: Duration,
 }
 
 impl ExpireRun {
-    pub(super) async fn new(expire: &BatchJobExpire, launch: ExpireLaunch<'_>) -> Result<ExpireRun> {
+    pub async fn new(expire: &BatchJobExpire, launch: ExpireLaunch<'_>) -> Result<ExpireRun> {
         let ExpireLaunch { ctx, api, job, app, info } = launch;
         let worker_count: usize = env::get_value("_S3LITE_BATCH_EXPIRATION_WORKERS", &(std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2).to_string()).parse::<usize>()?;
         let workers = workers::new(worker_count)?;
@@ -244,7 +244,7 @@ impl ExpireRun {
     }
 
     /// Ends the job for its submitter: records why before stopping.
-    pub(super) fn refuse(&self, error: Error) {
+    pub fn refuse(&self, error: Error) {
         if is_batch_job_unavailable(&error) {
             self.info.get().pause(&error);
         } else {
@@ -270,7 +270,7 @@ impl ExpireRun {
 
     // batchObjsForDelete expires the batches of the walk. Once the batches end, walk_done
     // reports whether the walk reached its end: only then is its last key known to be complete.
-    pub(super) async fn expire_batches(self: Arc<Self>, mut batches: mpsc::Receiver<Vec<ExpireObjInfo>>) {
+    pub async fn expire_batches(self: Arc<Self>, mut batches: mpsc::Receiver<Vec<ExpireObjInfo>>) {
         let progress = Arc::new(new_batch_progress(self.info.0, self.expire.bucket.clone()));
         while let Some(batch) = batches.recv().await {
             if self.ctx.is_cancelled() {

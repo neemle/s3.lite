@@ -216,8 +216,13 @@ impl ChecksumInfo {
 
     /// UnmarshalJSON - custom checksum info unmarshaller
     pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        let checksum_info = self;
         let info: ChecksumInfoJSON = serde_json::from_slice(data)?;
+        self.set_from_json(info)
+    }
+
+    /// The checksum that its JSON form describes.
+    fn set_from_json(&mut self, info: ChecksumInfoJSON) -> Result<()> {
+        let checksum_info = self;
         let sum = hex::decode(&info.hash)?;
         checksum_info.algorithm = bitrot_algorithm_from_string(&info.algorithm);
         checksum_info.hash = sum;
@@ -254,8 +259,7 @@ impl<'de> Deserialize<'de> for ChecksumInfo {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         let info = ChecksumInfoJSON::deserialize(deserializer)?;
         let mut checksum_info = ChecksumInfo::default();
-        let data = serde_json::to_vec(&info).map_err(serde::de::Error::custom)?;
-        checksum_info.unmarshal_json(&data).map_err(|error| serde::de::Error::custom(error.to_string()))?;
+        checksum_info.set_from_json(info).map_err(|error| serde::de::Error::custom(error.to_string()))?;
         Ok(checksum_info)
     }
 }
@@ -264,13 +268,10 @@ impl<'de> Deserialize<'de> for ChecksumInfo {
 pub const LEGACY_DATA_DIR: &str = "legacy";
 
 impl XlMetaV1Object {
-    pub fn to_file_info(&self, volume: &str, path: &str) -> Result<FileInfo> {
+    /// The FileInfo of an object that is valid.
+    pub(crate) fn file_info(&self, volume: &str, path: &str) -> FileInfo {
         let xl_meta_v1_object = self;
-        if !xl_meta_v1_object.valid() {
-            return Err(StorageError::FileCorrupt.into());
-        }
-
-        let file_info = FileInfo {
+        FileInfo {
             volume: volume.to_string(),
             name: path.to_string(),
             mod_time: xl_meta_v1_object.stat.mod_time.clone(),
@@ -283,9 +284,7 @@ impl XlMetaV1Object {
             xlv1: true,
             num_versions: 1,
             ..Default::default()
-        };
-
-        Ok(file_info)
+        }
     }
 
     /// Signature will return a signature that is expected to be the same across all disks.
@@ -299,10 +298,9 @@ impl XlMetaV1Object {
         let mut crc = hash_deterministic_string(copy.meta.iter().flatten());
         copy.meta = None;
 
-        if let Ok(bytes) = copy.marshal_msg(meta_data_pool_get()) {
-            crc ^= xxhash_rust::xxh64::xxh64(&bytes, 0);
-            meta_data_pool_put(bytes);
-        }
+        let bytes = copy.encode_msg(meta_data_pool_get());
+        crc ^= xxhash_rust::xxh64::xxh64(&bytes, 0);
+        meta_data_pool_put(bytes);
 
         // Combine upper and lower part
         let temporary: [u8; 4] = ((crc ^ (crc >> 32)) as u32).to_le_bytes();

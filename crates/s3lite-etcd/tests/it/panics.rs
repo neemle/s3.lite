@@ -8,9 +8,9 @@ use s3lite_etcd::internal::config::dns::{
 use s3lite_testkit::catch_panic;
 use std::collections::HashSet;
 
-fn panic_msg<T>(r: Result<T, String>) -> String {
-    match r {
-        Err(m) => m,
+fn panic_msg<T>(result: Result<T, String>) -> String {
+    match result {
+        Err(error) => error,
         Ok(_) => panic!("the call did not panic"),
     }
 }
@@ -37,20 +37,20 @@ fn a_panicking_core_dns_option_surfaces_and_the_next_constructor_works() {
     let rt = runtime();
     let gw = rt.block_on(Gateway::start());
     let bad: EtcdOption = Box::new(|_| panic!("option exploded"));
-    let r = catch_panic(|| rt.block_on(core_dns(&gw, vec![bad])));
-    assert!(panic_msg(r).contains("option exploded"));
-    let s = rt
+    let panic_result = catch_panic(|| rt.block_on(core_dns(&gw, vec![bad])));
+    assert!(panic_msg(panic_result).contains("option exploded"));
+    let block_on = rt
         .block_on(core_dns(&gw, good_opts()))
         .unwrap();
-    rt.block_on(s.put("b")).unwrap();
+    rt.block_on(block_on.put("b")).unwrap();
     assert_eq!(gw.keys(), ["/skydns/com/example/b/10.0.0.1"]);
 }
 
 #[test]
 fn a_panicking_operator_option_surfaces_and_the_next_constructor_works() {
     let bad: OperatorOption = Box::new(|_| panic!("operator option exploded"));
-    let r = catch_panic(|| dns::new_operator_dns("http://127.0.0.1:1/x", vec![bad]).map(|s| s.string()));
-    assert!(panic_msg(r).contains("operator option exploded"));
+    let panic_result = catch_panic(|| dns::new_operator_dns("http://127.0.0.1:1/x", vec![bad]).map(|operator| operator.string()));
+    assert!(panic_msg(panic_result).contains("operator option exploded"));
     let ok = dns::new_operator_dns("http://127.0.0.1:1/x", vec![]).unwrap();
     assert_eq!(ok.string(), "webhookDNS");
 }
@@ -59,7 +59,7 @@ fn a_panicking_operator_option_surfaces_and_the_next_constructor_works() {
 fn hostile_record_values_never_panic_the_dns_store() {
     let rt = runtime();
     let gw = rt.block_on(Gateway::start());
-    let s = rt
+    let block_on = rt
         .block_on(core_dns(&gw, good_opts()))
         .unwrap();
     for value in [
@@ -73,36 +73,40 @@ fn hostile_record_values_never_panic_the_dns_store() {
         "{\"creationDate\":\"yesterday\"}",
     ] {
         gw.put("/skydns/com/example/b/10.0.0.1", value);
-        let r = catch_panic(|| rt.block_on(async { (s.get_value("b").await.is_ok(), s.list_all().await.is_ok()) }));
-        assert!(r.is_ok(), "a record value of {value:?} panicked");
+        let panic_result = catch_panic(|| rt.block_on(async { (block_on.get_value("b").await.is_ok(), block_on.list_all().await.is_ok()) }));
+        assert!(panic_result.is_ok(), "a record value of {value:?} panicked");
     }
+}
+
+async fn drop_every_connection(tcp_listener: tokio::net::TcpListener) {
+    loop {
+        let Ok((stream, _)) = tcp_listener.accept().await else { return };
+        drop(stream);
+    }
+}
+
+async fn start_hangup_server() -> String {
+    let tcp_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ep = format!("http://{}", tcp_listener.local_addr().unwrap());
+    tokio::spawn(drop_every_connection(tcp_listener));
+    ep
 }
 
 #[test]
 fn a_server_that_drops_every_connection_is_an_error() {
     let rt = runtime();
-    let endpoint = rt.block_on(async {
-        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let ep = format!("http://{}", l.local_addr().unwrap());
-        tokio::spawn(async move {
-            loop {
-                let Ok((s, _)) = l.accept().await else { return };
-                drop(s);
-            }
-        });
-        ep
-    });
+    let endpoint = rt.block_on(start_hangup_server());
     // the dial succeeds (a TCP accept), every request on it dies: New probes and gives up, helpers report errors
-    let r = catch_panic(|| rt.block_on(async { dns::new_core_dns(cfg_for(&endpoint), good_opts()).await.map(|_| ()) }));
-    assert!(r.is_ok(), "no panic while connecting to a server that hangs up");
+    let panic_result = catch_panic(|| rt.block_on(async { dns::new_core_dns(cfg_for(&endpoint), good_opts()).await.map(|_| ()) }));
+    assert!(panic_result.is_ok(), "no panic while connecting to a server that hangs up");
 }
 
 #[test]
 fn a_panicking_task_does_not_take_the_shared_client_down() {
     let rt = runtime();
     let gw = rt.block_on(Gateway::start());
-    let c = gw.client("");
-    let c2 = c.clone();
+    let client = gw.client("");
+    let c2 = client.clone();
     let joined = rt.block_on(async move {
         tokio::spawn(async move {
             c2.put("/before/panic", b"v", None).await.unwrap();
@@ -111,7 +115,7 @@ fn a_panicking_task_does_not_take_the_shared_client_down() {
         .await
     });
     assert!(joined.unwrap_err().is_panic());
-    rt.block_on(c.put("/after/panic", b"v", None)).unwrap();
+    rt.block_on(client.put("/after/panic", b"v", None)).unwrap();
     assert_eq!(gw.keys(), ["/after/panic", "/before/panic"]);
 }
 
@@ -119,10 +123,10 @@ fn a_panicking_task_does_not_take_the_shared_client_down() {
 fn a_panic_while_the_store_is_shared_leaves_it_usable_from_other_tasks() {
     let rt = runtime();
     let gw = rt.block_on(Gateway::start());
-    let s = rt
+    let block_on = rt
         .block_on(core_dns(&gw, good_opts()))
         .unwrap();
-    let s2 = s.clone();
+    let s2 = block_on.clone();
     let joined = rt.block_on(async move {
         tokio::spawn(async move {
             s2.put("one").await.unwrap();
@@ -132,6 +136,6 @@ fn a_panic_while_the_store_is_shared_leaves_it_usable_from_other_tasks() {
         .await
     });
     assert!(joined.unwrap_err().is_panic());
-    rt.block_on(s.put("two")).unwrap();
-    assert_eq!(rt.block_on(s.list_all()).unwrap().len(), 2);
+    rt.block_on(block_on.put("two")).unwrap();
+    assert_eq!(rt.block_on(block_on.list_all()).unwrap().len(), 2);
 }

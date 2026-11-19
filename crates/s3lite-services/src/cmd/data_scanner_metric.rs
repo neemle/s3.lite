@@ -48,12 +48,30 @@ pub enum ScannerMetric {
 pub use ScannerMetric::*;
 
 impl ScannerMetric {
-    // helper for Go's `for i := range scannerMetricLast` (values are contiguous u8 discriminants)
-    pub(crate) fn from_u8(i: u8) -> ScannerMetric {
-        assert!(i <= ScannerMetricLast as u8);
-        // SAFETY: discriminants are contiguous 0..=scannerMetricLast
-        unsafe { std::mem::transmute::<u8, ScannerMetric>(i) }
-    }
+    /// Every metric that has a counter, in the order of the discriminants.
+    pub const ALL: [ScannerMetric; ScannerMetricLast as usize] = [
+        ScannerMetricReadMetadata,
+        ScannerMetricCheckMissing,
+        ScannerMetricSaveUsage,
+        ScannerMetricApplyAll,
+        ScannerMetricApplyVersion,
+        ScannerMetricTierObjSweep,
+        ScannerMetricHealCheck,
+        ScannerMetricILM,
+        ScannerMetricCheckReplication,
+        ScannerMetricYield,
+        ScannerMetricCleanAbandoned,
+        ScannerMetricApplyNonCurrent,
+        ScannerMetricHealAbandonedVersion,
+        ScannerMetricStartTrace,
+        ScannerMetricScanObject,
+        ScannerMetricHealAbandonedObject,
+        ScannerMetricLastRealtime,
+        ScannerMetricScanFolder,
+        ScannerMetricScanCycle,
+        ScannerMetricScanBucketDrive,
+        ScannerMetricCompactFolder,
+    ];
 }
 
 #[derive(Default)]
@@ -284,8 +302,7 @@ impl ScannerMetrics {
 
     fn life_time_operations(&self) -> HashMap<String, u64> {
         let mut operations = HashMap::with_capacity(ScannerMetricLast as usize);
-        for index in 0..(ScannerMetricLast as u8) {
-            let metric = ScannerMetric::from_u8(index);
+        for metric in ScannerMetric::ALL {
             let count = self.operations[metric as usize].load(Ordering::SeqCst);
             if count > 0 {
                 operations.insert(metric.string(), count);
@@ -296,8 +313,7 @@ impl ScannerMetrics {
 
     fn last_minute_operations(&self) -> HashMap<String, admin_types::TimedAction> {
         let mut actions = HashMap::with_capacity(ScannerMetricLastRealtime as usize);
-        for index in 0..(ScannerMetricLastRealtime as u8) {
-            let metric = ScannerMetric::from_u8(index);
+        for metric in ScannerMetric::ALL.into_iter().take(ScannerMetricLastRealtime as usize) {
             let last_minute = self.last_minute(metric);
             if last_minute.n > 0 {
                 actions.insert(metric.string(), last_minute.as_timed_action());
@@ -332,3 +348,6 @@ impl ScannerMetrics {
         actions
     }
 }
+
+#[cfg(test)]
+mod tests;

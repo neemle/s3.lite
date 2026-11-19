@@ -96,6 +96,19 @@ async fn addresses_that_cannot_be_dialled_are_retried() {
     manager.debug_msg(DEBUG_SHUTDOWN, &[]);
 }
 
+async fn assert_upgrade_reply_is_a_failed_attempt(reply: Vec<u8>) {
+    let server = FakeServer::start().await;
+    let manager = server.manager_dialing(|_| {});
+    let (mut stream, _) = tokio::time::timeout(TIMEOUT, server.listener.accept()).await.expect("dialled").unwrap();
+    read_head(&mut stream).await;
+    tokio::io::AsyncWriteExt::write_all(&mut stream, &reply).await.unwrap();
+    drop(stream);
+    // the next attempt follows: the manager survived the answer
+    let _next = tokio::time::timeout(Duration::from_secs(8), server.listener.accept()).await.expect("dialled again").unwrap();
+    assert_ne!(manager.connection(&server.host).unwrap().state(), STATE_CONNECTED);
+    manager.debug_msg(DEBUG_SHUTDOWN, &[]);
+}
+
 // The answers to the upgrade request that a dialled server may give instead of 101; each is a failed attempt, and the
 // manager dials again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -114,18 +127,7 @@ async fn upgrade_answers_that_are_not_an_upgrade_are_failed_attempts() {
     ];
     let mut attempts = vec![];
     for reply in replies {
-        attempts.push(tokio::spawn(async move {
-            let server = FakeServer::start().await;
-            let manager = server.manager_dialing(|_| {});
-            let (mut stream, _) = tokio::time::timeout(TIMEOUT, server.listener.accept()).await.expect("dialled").unwrap();
-            read_head(&mut stream).await;
-            tokio::io::AsyncWriteExt::write_all(&mut stream, &reply).await.unwrap();
-            drop(stream);
-            // the next attempt follows: the manager survived the answer
-            let _next = tokio::time::timeout(Duration::from_secs(8), server.listener.accept()).await.expect("dialled again").unwrap();
-            assert_ne!(manager.connection(&server.host).unwrap().state(), STATE_CONNECTED);
-            manager.debug_msg(DEBUG_SHUTDOWN, &[]);
-        }));
+        attempts.push(tokio::spawn(assert_upgrade_reply_is_a_failed_attempt(reply)));
     }
     for attempt in attempts {
         attempt.await.unwrap();

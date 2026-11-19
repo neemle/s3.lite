@@ -6,12 +6,12 @@ use s3lite_http::internal::http as xhttp;
 use tokio_util::sync::CancellationToken;
 
 fn assoc(bucket: &str, object: &str, extra: &[(&str, &str)]) -> Context {
-    let mut c = Context::default();
-    c.insert(bucket.to_string(), path_join(&[bucket, object]));
-    for (k, v) in extra {
-        c.insert(k.to_string(), v.to_string());
+    let mut context = Context::default();
+    context.insert(bucket.to_string(), path_join(&[bucket, object]));
+    for (k, value) in extra {
+        context.insert(k.to_string(), value.to_string());
     }
-    c
+    context
 }
 
 /// Seals a fresh object key with a KMS data key; returns the key and the SSE-S3 metadata.
@@ -34,9 +34,9 @@ async fn sse_s3_round_trip_through_the_kms() {
 async fn sse_s3_unseal_is_bound_to_bucket_and_object() {
     let k = builtin();
     let (_, md) = seal_s3(&k, "bucket", "object").await;
-    for (b, o) in [("bucket", "other"), ("other", "object")] {
-        let err = S3.unseal_object_key(Some(&k), &md, b, o).await.err_of();
-        assert!(s3lite_errkit::find::<_, kms::Error>(&err).is_some(), "{b}/{o}: {}", text(&err));
+    for (bucket, object) in [("bucket", "other"), ("other", "object")] {
+        let err = S3.unseal_object_key(Some(&k), &md, bucket, object).await.err_of();
+        assert!(s3lite_errkit::find::<_, kms::Error>(&err).is_some(), "{bucket}/{object}: {}", text(&err));
     }
 }
 
@@ -89,32 +89,32 @@ async fn sse_kms_round_trip_binds_the_user_context() {
 fn sse_c_round_trip_from_request_headers() {
     use md5::{Digest, Md5};
     let client = [0x11u8; 32];
-    let h = hdr(&[
+    let header_map = hdr(&[
         (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM, "AES256"),
         (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY, &b64(&client)),
         (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5, &b64(&Md5::digest(client))),
     ]);
     let key = generate_key(&client, None);
     let md = SSEC.create_metadata(None, &key.seal(&client, generate_iv(None), &SSEC.string(), ObjectPath { bucket: "b", object: "o" }));
-    assert!(SSEC.unseal_object_key(&h, &md, "b", "o").unwrap() == key);
-    assert!(SSEC.unseal_object_key(&h, &md, "b", "x").is_err());
+    assert!(SSEC.unseal_object_key(&header_map, &md, "b", "o").unwrap() == key);
+    assert!(SSEC.unseal_object_key(&header_map, &md, "b", "x").is_err());
     let mut no_seal = md;
     no_seal.remove(META_SEALED_KEY_SSEC);
-    assert!(SSEC.unseal_object_key(&h, &no_seal, "b", "o").is_err());
+    assert!(SSEC.unseal_object_key(&header_map, &no_seal, "b", "o").is_err());
 }
 
 #[test]
 fn sse_c_copy_source_unseals_with_the_copy_headers() {
     use md5::{Digest, Md5};
     let client = [0x22u8; 32];
-    let h = hdr(&[
+    let header_map = hdr(&[
         (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_ALGORITHM, "AES256"),
         (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY, &b64(&client)),
         (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY_MD5, &b64(&Md5::digest(client))),
     ]);
     let key = generate_key(&client, None);
     let md = SSEC.create_metadata(None, &key.seal(&client, generate_iv(None), &SSEC.string(), ObjectPath { bucket: "src", object: "obj" }));
-    assert!(SSE_COPY.unseal_object_key(&h, &md, "src", "obj").unwrap() == key);
+    assert!(SSE_COPY.unseal_object_key(&header_map, &md, "src", "obj").unwrap() == key);
 }
 
 #[tokio::test]

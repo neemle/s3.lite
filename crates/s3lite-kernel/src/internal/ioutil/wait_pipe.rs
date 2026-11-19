@@ -136,8 +136,8 @@ impl IoPipeWriter {
     pub fn write_from(&self, bytes: &[u8]) -> std::io::Result<usize> {
         let (mutex, cv) = &*self.pipe;
         let mut state = mutex.lock();
-        // wait for any previous data to be consumed
-        while state.has_data && state.rerr.is_none() && state.werr.is_none() {
+        // wait for any previous data to be consumed (a reader that closes makes the writer holding it give the data up)
+        while state.has_data && state.werr.is_none() {
             blocking(|| cv.wait(&mut state));
         }
         if state.werr.is_some() {

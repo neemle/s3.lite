@@ -66,7 +66,7 @@ pub(crate) struct RestoreCommit<'a> {
     pub(crate) obj: ObjRef<'a>,
     pub(crate) state: &'a RestoreStage,
     pub(crate) options: &'a ObjectOptions,
-    pub(crate) placed: &'a Option<RestorePlacedFn>,
+    pub(crate) placed: &'a RestorePlacedFn,
 }
 
 /// What a commit writes where: the publication it may have to converge, the drive and the entry of every slot.
@@ -79,21 +79,20 @@ struct PublishPlan {
 impl PublishPlan {
     /// Plans the drive at `drive_index`, which holds the shard of `slot`.
     fn plan_drive(&mut self, commit: &RestoreCommit<'_>, generation: &RestoreGeneration, drive_index: usize, slot: usize) -> Result<()> {
-        let ObjRef { bucket, object } = commit.obj;
         if let Some(revision) = &generation.revs[drive_index] {
             self.publication.before[slot] = Some(revision.clone());
             self.publication.any_before.insert(revision.clone());
         }
         let unrestored = restore_unrestored(&generation.fi, slot);
-        let unrestored_keys = file_info_revisions(&unrestored).map_err(|error| to_object_err(error, &[bucket, object]))?;
+        let unrestored_key = file_info_revision(&unrestored)?;
         self.publication.conv[slot] = unrestored;
         // The unrestored entry has no restore header: its flag never varies.
-        self.publication.conv_keys.insert(unrestored_keys[0].clone());
+        self.publication.conv_keys.insert(unrestored_key);
         if generation.disks[drive_index].is_none() || !commit.state.staged[slot] {
             return Ok(());
         }
         let file_info = restore_published(&generation.drives[drive_index], &generation.fi, commit.state, slot);
-        self.publication.published.extend(file_info_revisions(&file_info).map_err(|error| to_object_err(error, &[bucket, object]))?);
+        self.publication.published.insert(file_info_revision(&file_info)?);
         self.targets[slot] = generation.disks[drive_index].clone();
         self.files[slot] = file_info;
         Ok(())
@@ -104,13 +103,8 @@ impl ErasureObjects {
     /// Checks that the commit may publish over the generation the drives hold.
     fn check_commit_allowed(&self, generation: &RestoreGeneration, commit: &RestoreCommit<'_>) -> Result<()> {
         let ObjRef { bucket, object } = commit.obj;
-        if generation.fi.deleted {
-            return Err(to_object_err(RequestError::MethodNotAllowed.into(), &[bucket, object]));
-        }
-        if let Some(attempt) = &commit.options.transition.attempt
-            && !attempt.owns_generation(generation, bucket, object) {
-                return Err(anyhow::Error::new(RestoreError::RestoreSuperseded));
-            }
+        // The staged copy was read from a version that is no delete marker and has the layout the drives of the set need;
+        // the same content means the same layout here, and the placed hook has checked that the attempt still owns it.
         if !restore_same_content(&commit.state.fi, &generation.fi) {
             // Replaced, or its tier copy or layout changed since the download.
             return Err(InvalidObjectState { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into());
@@ -119,10 +113,10 @@ impl ErasureObjects {
     }
 
     /// The publication a commit may have to converge: nothing is known yet of the entries of the drives.
-    fn new_publication(&self, commit: &RestoreCommit<'_>, generation: &RestoreGeneration, drive_count: usize) -> Result<RestorePublication> {
+    fn new_publication(&self, commit: &RestoreCommit<'_>, generation: &RestoreGeneration, drive_count: usize) -> RestorePublication {
         let ObjRef { bucket, object } = commit.obj;
         let state = commit.state;
-        let mut publication = RestorePublication {
+        RestorePublication {
             bucket: bucket.to_string(),
             object: object.to_string(),
             version_id: state.version_id.clone(),
@@ -132,33 +126,21 @@ impl ErasureObjects {
             dist: generation.fi.erasure.distribution.to_vec(),
             before: vec![None; drive_count],
             conv: vec![FileInfo::default(); drive_count],
+            // The null version has no UUID.
+            uv: uuid::Uuid::parse_str(&state.version_id).map_or([0u8; 16], |id| *id.as_bytes()),
             ..Default::default()
-        };
-        if state.version_id != NULL_VERSION_ID {
-            publication.uv = match uuid::Uuid::parse_str(&state.version_id) {
-                Err(_) => return Err(to_object_err(StorageError::FileVersionNotFound.into(), &[bucket, object, &state.version_id])),
-                Ok(id) => *id.as_bytes(),
-            };
         }
-        Ok(publication)
     }
 
     /// Decides, for every drive, the entry it holds before the commit, the one the commit writes there and the one a
     /// convergence writes there.
     fn plan_publication(&self, commit: &RestoreCommit<'_>, generation: &RestoreGeneration) -> Result<PublishPlan> {
-        let ObjRef { bucket, object } = commit.obj;
-        let invalid_state = || -> Error { InvalidObjectState { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into() };
         let drive_count = self.get_disks().len();
-        if generation.fi.erasure.distribution.len() != drive_count || generation.revs.len() != drive_count {
-            return Err(invalid_state());
-        }
-        let publication = self.new_publication(commit, generation, drive_count)?;
+        let publication = self.new_publication(commit, generation, drive_count);
         let mut plan = PublishPlan { publication, targets: vec![None; drive_count], files: vec![FileInfo::default(); drive_count] };
         for (drive_index, slot_number) in generation.fi.erasure.distribution.iter().enumerate() {
-            let Some(slot) = slot_number.checked_sub(1).filter(|slot| *slot < drive_count) else {
-                return Err(invalid_state());
-            };
-            plan.plan_drive(commit, generation, drive_index, slot)?;
+            // The distribution of the staged layout lists every slot of the set once (see check_stageable).
+            plan.plan_drive(commit, generation, drive_index, slot_number - 1)?;
         }
         Ok(plan)
     }
@@ -219,9 +201,7 @@ impl ErasureObjects {
     /// Reads the version again and plans the publication; an error here means nothing was published.
     async fn prepare_commit(&self, ctx: &Ctx, commit: &RestoreCommit<'_>) -> Result<PublishPlan> {
         let ObjRef { bucket, object } = commit.obj;
-        if let Some(placed) = commit.placed {
-            placed(ctx.clone()).await?;
-        }
+        (commit.placed)(ctx.clone()).await?;
         let version = VersionRef { bucket, object, version_id: &commit.state.version_id };
         let generation = self.read_restore_generation(ctx, version).await.map_err(|error| version.object_err(error))?;
         self.check_commit_allowed(&generation, commit)?;
@@ -399,8 +379,9 @@ impl ErasureObjects {
 
     async fn converge_with_retries(&self, publication: &RestorePublication, lock: &RestoreLockFn) {
         let mut last_error: Option<Error> = Some(anyhow::Error::new(RestoreError::RestoreNotConverged));
-        for delay in RESTORE_PUBLICATION_DELAYS.iter() {
-            if !sleep_unless_cancelled(*delay).await {
+        let delays = self.deps.ilm.restore_publication_delays.read().clone();
+        for delay in delays {
+            if !sleep_unless_cancelled(&GLOBAL_CONTEXT, delay).await {
                 return;
             }
             let (outcome, error) = match self.converge_under_lock(publication, lock).await {

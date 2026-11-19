@@ -76,8 +76,8 @@ impl Drive {
 }
 
 fn unique_dir(tag: &str) -> PathBuf {
-    static N: AtomicUsize = AtomicUsize::new(0);
-    let n = N.fetch_add(1, Ordering::SeqCst);
+    static COUNTER: AtomicUsize = AtomicUsize::new(0);
+    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -116,11 +116,11 @@ pub fn open_drives(tag: &str, n: usize) -> Vec<Drive> {
 
 /// The drives as the engine passes them around (`Option<Arc<dyn StorageAPI>>`).
 pub fn apis(drives: &[Drive]) -> Vec<Option<Arc<dyn StorageAPI>>> {
-    drives.iter().map(|d| Some(d.api())).collect()
+    drives.iter().map(|drive| Some(drive.api())).collect()
 }
 
-pub fn is_err<T>(r: &anyhow::Result<T>, want: &s3lite_types::cmd::StorageError) -> bool {
-    matches!(r, Err(e) if s3lite_errkit::has(e, want))
+pub fn is_err<T>(result: &anyhow::Result<T>, want: &s3lite_types::cmd::StorageError) -> bool {
+    matches!(result, Err(error) if s3lite_errkit::has(error, want))
 }
 
 /// A valid version of `object` in a 4+2 set (the identity distribution, so drive `i` holds shard `i + 1`) with one part

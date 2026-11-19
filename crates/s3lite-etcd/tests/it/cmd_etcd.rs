@@ -23,14 +23,14 @@ fn the_relocated_items_keep_their_values() {
 #[tokio::test]
 async fn save_then_read_returns_the_bytes() {
     let gw = Gateway::start().await;
-    let c = plain_client(&gw);
+    let etcd_client = plain_client(&gw);
     let ctx = Ctx::background();
-    cmd::save_key_etcd(&ctx, &c, "config/iam/user.json", b"{\"a\":1}", &[])
+    cmd::save_key_etcd(&ctx, &etcd_client, "config/iam/user.json", b"{\"a\":1}", &[])
         .await
         .unwrap();
     assert_eq!(gw.get("config/iam/user.json").as_deref(), Some("{\"a\":1}"));
     assert_eq!(
-        cmd::read_key_etcd(&ctx, &c, "config/iam/user.json").await.unwrap(),
+        cmd::read_key_etcd(&ctx, &etcd_client, "config/iam/user.json").await.unwrap(),
         b"{\"a\":1}"
     );
 }
@@ -38,8 +38,8 @@ async fn save_then_read_returns_the_bytes() {
 #[tokio::test]
 async fn save_with_a_ttl_binds_the_key_to_a_fresh_lease() {
     let gw = Gateway::start().await;
-    let c = plain_client(&gw);
-    cmd::save_key_etcd(&Ctx::background(), &c, "tmp/k", b"v", &[Options { ttl: 45 }])
+    let etcd_client = plain_client(&gw);
+    cmd::save_key_etcd(&Ctx::background(), &etcd_client, "tmp/k", b"v", &[Options { ttl: 45 }])
         .await
         .unwrap();
     assert_eq!(gw.calls("/v3/lease/grant")[0].body["TTL"], "45");
@@ -51,10 +51,10 @@ async fn save_with_a_ttl_binds_the_key_to_a_fresh_lease() {
 #[tokio::test]
 async fn only_the_first_option_counts() {
     let gw = Gateway::start().await;
-    let c = plain_client(&gw);
+    let etcd_client = plain_client(&gw);
     cmd::save_key_etcd(
         &Ctx::background(),
-        &c,
+        &etcd_client,
         "k",
         b"v",
         &[Options { ttl: 10 }, Options { ttl: 99 }],
@@ -68,19 +68,19 @@ async fn only_the_first_option_counts() {
 #[tokio::test]
 async fn delete_removes_the_key_and_is_idempotent() {
     let gw = Gateway::start().await;
-    let c = plain_client(&gw);
+    let etcd_client = plain_client(&gw);
     let ctx = Ctx::background();
-    cmd::save_key_etcd(&ctx, &c, "k", b"v", &[]).await.unwrap();
-    cmd::delete_key_etcd(&ctx, &c, "k").await.unwrap();
+    cmd::save_key_etcd(&ctx, &etcd_client, "k", b"v", &[]).await.unwrap();
+    cmd::delete_key_etcd(&ctx, &etcd_client, "k").await.unwrap();
     assert!(gw.keys().is_empty());
-    cmd::delete_key_etcd(&ctx, &c, "k").await.unwrap();
+    cmd::delete_key_etcd(&ctx, &etcd_client, "k").await.unwrap();
 }
 
 #[tokio::test]
 async fn reading_a_missing_key_is_the_config_not_found_sentinel() {
     let gw = Gateway::start().await;
-    let c = plain_client(&gw);
-    let error = cmd::read_key_etcd(&Ctx::background(), &c, "nope").await.unwrap_err();
+    let etcd_client = plain_client(&gw);
+    let error = cmd::read_key_etcd(&Ctx::background(), &etcd_client, "nope").await.unwrap_err();
     assert!(s3lite_errkit::has(&error, &ConfigError::NotFound), "{error}");
     assert_eq!(error.to_string(), "config file not found");
 }
@@ -88,13 +88,13 @@ async fn reading_a_missing_key_is_the_config_not_found_sentinel() {
 #[tokio::test]
 async fn etcd_failures_are_reported_with_the_endpoints() {
     let gw = Gateway::start().await;
-    let c = plain_client(&gw);
+    let etcd_client = plain_client(&gw);
     gw.state.lock().fail = Some("boom".into());
     let ctx = Ctx::background();
     for error in [
-        cmd::save_key_etcd(&ctx, &c, "k", b"v", &[]).await.unwrap_err(),
-        cmd::read_key_etcd(&ctx, &c, "k").await.unwrap_err(),
-        cmd::delete_key_etcd(&ctx, &c, "k").await.unwrap_err(),
+        cmd::save_key_etcd(&ctx, &etcd_client, "k", b"v", &[]).await.unwrap_err(),
+        cmd::read_key_etcd(&ctx, &etcd_client, "k").await.unwrap_err(),
+        cmd::delete_key_etcd(&ctx, &etcd_client, "k").await.unwrap_err(),
     ] {
         assert!(
             error.to_string()
@@ -109,8 +109,8 @@ async fn etcd_failures_are_reported_with_the_endpoints() {
 async fn a_failing_grant_fails_the_ttl_save_before_any_put() {
     let gw = Gateway::start().await;
     gw.state.lock().fail_path = Some(("/v3/lease/grant".into(), "no lease".into()));
-    let c = plain_client(&gw);
-    let error = cmd::save_key_etcd_with_ttl(&Ctx::background(), &c, "k", b"v", 5)
+    let etcd_client = plain_client(&gw);
+    let error = cmd::save_key_etcd_with_ttl(&Ctx::background(), &etcd_client, "k", b"v", 5)
         .await
         .unwrap_err();
     assert!(error.to_string().contains("no lease"), "{error}");

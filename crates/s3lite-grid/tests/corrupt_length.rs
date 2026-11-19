@@ -32,12 +32,12 @@ fn a_hostile_map_or_array_count_is_an_error_for_the_registered_containers() {
 
 #[test]
 fn a_count_that_matches_the_bytes_behind_it_still_decodes() {
-    let mut m = MSS::default();
-    m.set("a", "1");
-    m.set("bb", "22");
-    let b = m.marshal_msg(Vec::new()).unwrap();
+    let mut mss = MSS::default();
+    mss.set("a", "1");
+    mss.set("bb", "22");
+    let encoded = mss.marshal_msg(Vec::new()).unwrap();
     let mut back = MSS::default();
-    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
+    assert!(back.unmarshal_msg(&encoded).unwrap().is_empty());
     assert_eq!(back.get_value("bb"), "22");
     // the tightest legal arrays/maps: one byte per element, two bytes per entry
     let mut arr = new_array_of(MSS::default).new();
@@ -47,16 +47,16 @@ fn a_count_that_matches_the_bytes_behind_it_still_decodes() {
 }
 
 fn header(first: u8, len: u64) -> Vec<u8> {
-    let mut h = vec![first, 0x7f];
-    h.extend_from_slice(&len.to_be_bytes());
-    h
+    let mut header_bytes = vec![first, 0x7f];
+    header_bytes.extend_from_slice(&len.to_be_bytes());
+    header_bytes
 }
 
 #[tokio::test]
 async fn a_websocket_frame_header_cannot_announce_more_than_the_cap() {
     for len in [(1u64 << 30) + 1, 1 << 40, 374_139_373_355, u64::MAX >> 1] {
-        let r = ws::read_header(&mut &header(0x82, len)[..]).await;
-        assert_eq!(r.unwrap_err().kind(), std::io::ErrorKind::InvalidData, "len {len}");
+        let test_header = ws::read_header(&mut &header(0x82, len)[..]).await;
+        assert_eq!(test_header.unwrap_err().kind(), std::io::ErrorKind::InvalidData, "len {len}");
     }
     let ok = ws::read_header(&mut &header(0x82, 1 << 30)[..]).await.unwrap();
     assert_eq!(ok.length, 1 << 30);

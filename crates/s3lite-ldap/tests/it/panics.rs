@@ -4,23 +4,23 @@
 use crate::ber::{cat, int, oct, seq, tlv};
 use crate::fake::*;
 use crate::testdir::{self, ALICE, BASE, PEOPLE, SVC_DN, SVC_PW};
-use s3lite_ldap::pkg::go_ldap as g;
+use s3lite_ldap::pkg::go_ldap;
 use s3lite_ldap::pkg::ldap::{self, Config};
 use s3lite_testkit::catch_panic;
 use std::time::{Duration, Instant};
 
 const T5: Duration = Duration::from_secs(5);
 
-fn dial(srv: &Server) -> g::Conn {
-    let mut c = g::dial_url(&srv.url(), vec![g::DialOpt::Timeout(T5)]).expect("dial");
-    c.set_timeout(T5);
-    c
+fn dial(srv: &Server) -> go_ldap::Conn {
+    let mut test_dial_url = go_ldap::dial_url(&srv.url(), vec![go_ldap::DialOpt::Timeout(T5)]).expect("dial");
+    test_dial_url.set_timeout(T5);
+    test_dial_url
 }
 
-fn request(base: &str, filter: &str, controls: Option<Vec<Box<dyn g::Control>>>) -> g::SearchRequest {
-    g::SearchRequest {
+fn request(base: &str, filter: &str, controls: Option<Vec<Box<dyn go_ldap::Control>>>) -> go_ldap::SearchRequest {
+    go_ldap::SearchRequest {
         base_dn: base.into(),
-        scope: g::SCOPE_WHOLE_SUBTREE,
+        scope: go_ldap::SCOPE_WHOLE_SUBTREE,
         filter: filter.into(),
         controls: controls.unwrap_or_default(),
         ..Default::default()
@@ -28,11 +28,11 @@ fn request(base: &str, filter: &str, controls: Option<Vec<Box<dyn g::Control>>>)
 }
 
 struct Exploding;
-impl g::Control for Exploding {
+impl go_ldap::Control for Exploding {
     fn get_control_type(&self) -> String {
         "1.2.3".into()
     }
-    fn as_control_string(&self) -> Option<&g::ControlString> {
+    fn as_control_string(&self) -> Option<&go_ldap::ControlString> {
         panic!("control exploded")
     }
 }
@@ -40,16 +40,16 @@ impl g::Control for Exploding {
 #[test]
 fn a_panicking_control_leaves_the_connection_usable() {
     let srv = Server::dir(testdir::standard());
-    let mut c = dial(&srv);
-    let boom: Vec<Box<dyn g::Control>> = vec![Box::new(Exploding)];
-    let r = catch_panic(|| c.search_entries(&request(BASE, "(uid=alice)", Some(boom))).map(|r| r.entries.len()));
-    assert_eq!(r.err(), Some("control exploded".to_string()));
+    let mut conn = dial(&srv);
+    let boom: Vec<Box<dyn go_ldap::Control>> = vec![Box::new(Exploding)];
+    let caught = catch_panic(|| conn.search_entries(&request(BASE, "(uid=alice)", Some(boom))).map(|caught| caught.entries.len()));
+    assert_eq!(caught.err(), Some("control exploded".to_string()));
     assert!(srv.requests().is_empty(), "the request was never sent");
 
-    let res = c.search_entries(&request(PEOPLE, "(uid=alice)", None)).expect("the connection is intact");
+    let res = conn.search_entries(&request(PEOPLE, "(uid=alice)", None)).expect("the connection is intact");
     assert_eq!(res.entries.len(), 1);
     assert_eq!(srv.requests()[0].id, 1, "no message id was used up by the failed call");
-    c.bind(SVC_DN, SVC_PW).unwrap();
+    conn.bind(SVC_DN, SVC_PW).unwrap();
 }
 
 #[test]
@@ -59,17 +59,17 @@ fn a_panic_on_one_thread_does_not_disturb_another_connection() {
     let victim = std::thread::spawn({
         let url = url;
         move || {
-            let mut c = g::dial_url(&url, vec![]).unwrap();
-            let boom: Vec<Box<dyn g::Control>> = vec![Box::new(Exploding)];
-            let _ = c.search_entries(&request(BASE, "(uid=alice)", Some(boom)));
+            let mut conn = go_ldap::dial_url(&url, vec![]).unwrap();
+            let boom: Vec<Box<dyn go_ldap::Control>> = vec![Box::new(Exploding)];
+            let _ = conn.search_entries(&request(BASE, "(uid=alice)", Some(boom)));
         }
     });
     let joined = victim.join();
     assert!(joined.is_err(), "the panic surfaces as a join error");
     let message = joined.unwrap_err().downcast_ref::<&str>().map(std::string::ToString::to_string);
     assert_eq!(message.as_deref(), Some("control exploded"));
-    let mut c = dial(&srv);
-    c.bind(SVC_DN, SVC_PW).expect("other connections are unaffected");
+    let mut conn = dial(&srv);
+    conn.bind(SVC_DN, SVC_PW).expect("other connections are unaffected");
 }
 
 // A search answer with an entry, a reference and a done message that carries controls.
@@ -88,9 +88,9 @@ fn truncated_answers_are_errors_not_panics() {
     for cut in 0..full.len() {
         let part = full[..cut].to_vec();
         let srv = Server::plain(move |_| vec![Out::Frame(part.clone()), Out::Close]);
-        let mut c = dial(&srv);
-        let r = catch_panic(|| c.search_entries(&request(BASE, "(a=b)", None)).is_err());
-        assert_eq!(r, Ok(true), "an answer cut at byte {} of {} is a failed search", cut, full.len());
+        let mut conn = dial(&srv);
+        let caught = catch_panic(|| conn.search_entries(&request(BASE, "(a=b)", None)).is_err());
+        assert_eq!(caught, Ok(true), "an answer cut at byte {} of {} is a failed search", cut, full.len());
         errors += 1;
     }
     assert_eq!(errors, full.len());
@@ -108,10 +108,10 @@ fn corrupted_answers_never_panic() {
             let mut bad = full.clone();
             bad[at] = flip;
             let srv = Server::plain(move |_| vec![Out::Frame(bad.clone()), Out::Close]);
-            let mut c = dial(&srv);
-            c.set_timeout(Duration::from_millis(500));
-            let r = catch_panic(|| c.search_entries(&request(BASE, "(a=b)", None)).is_ok());
-            assert!(r.is_ok(), "byte {} set to {:#x} made the client panic: {:?}", at, flip, r);
+            let mut conn = dial(&srv);
+            conn.set_timeout(Duration::from_millis(500));
+            let caught = catch_panic(|| conn.search_entries(&request(BASE, "(a=b)", None)).is_ok());
+            assert!(caught.is_ok(), "byte {} set to {:#x} made the client panic: {:?}", at, flip, caught);
         }
     }
 }
@@ -119,11 +119,11 @@ fn corrupted_answers_never_panic() {
 #[test]
 fn a_server_that_dies_mid_session_is_reported_not_hung() {
     let directory = testdir::standard();
-    let srv = Server::plain(move |r| match &r.op {
+    let srv = Server::plain(move |request| match &request.op {
         Op::Search { .. } => panic!("the directory crashed"),
-        _ => directory.handle(r),
+        _ => directory.handle(request),
     });
-    let mut c = Config {
+    let mut config = Config {
         enabled: true,
         server_addr: srv.addr(),
         server_insecure: true,
@@ -133,11 +133,11 @@ fn a_server_that_dies_mid_session_is_reported_not_hung() {
         user_dn_search_filter: "(uid=%s)".into(),
         ..Default::default()
     };
-    let t = Instant::now();
-    let v = c.ensure_valid();
-    assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
-    assert_eq!(v.result, ldap::USER_SEARCH_PARAMS_MISCONFIGURED);
-    assert!(v.detail.contains("could not read response"), "{}", v.detail);
+    let test_now = Instant::now();
+    let ensure_valid = config.ensure_valid();
+    assert!(test_now.elapsed() < Duration::from_secs(5), "{:?}", test_now.elapsed());
+    assert_eq!(ensure_valid.result, ldap::USER_SEARCH_PARAMS_MISCONFIGURED);
+    assert!(ensure_valid.detail.contains("could not read response"), "{}", ensure_valid.detail);
 }
 
 fn seeds() -> Vec<String> {
@@ -175,16 +175,16 @@ fn text_parsers_never_panic() {
         inputs.extend(suffixes);
     }
     assert!(inputs.len() > 300);
-    for s in &inputs {
-        let r = catch_panic(|| {
-            let _ = g::parse_dn(s);
-            let _ = ldap::normalize_dn(s);
-            let _ = ldap::decode_dn(s);
-            let _ = g::compile_filter(s);
-            (g::escape_dn(s), g::escape_filter(s))
+    for input in &inputs {
+        let caught = catch_panic(|| {
+            let _ = go_ldap::parse_dn(input);
+            let _ = ldap::normalize_dn(input);
+            let _ = ldap::decode_dn(input);
+            let _ = go_ldap::compile_filter(input);
+            (go_ldap::escape_dn(input), go_ldap::escape_filter(input))
         });
-        let (dn, filter) = r.unwrap_or_else(|m| panic!("input {:?} made a parser panic: {}", s, m));
-        assert!(dn.len() >= s.len() && filter.len() >= s.len(), "escaping never shortens");
+        let (dn, filter) = caught.unwrap_or_else(|panic_message| panic!("input {:?} made a parser panic: {}", input, panic_message));
+        assert!(dn.len() >= input.len() && filter.len() >= input.len(), "escaping never shortens");
     }
 }
 
@@ -192,12 +192,12 @@ fn text_parsers_never_panic() {
 fn escaped_values_round_trip_through_the_parsers() {
     // for every seed: EscapeDN output is accepted as a DN value and gives the original text back
     for seed in seeds() {
-        let dn = format!("cn={}", g::escape_dn(&seed));
-        let parsed = catch_panic(|| g::parse_dn(&dn)).unwrap_or_else(|m| panic!("{:?}: {}", dn, m));
+        let dn = format!("cn={}", go_ldap::escape_dn(&seed));
+        let parsed = catch_panic(|| go_ldap::parse_dn(&dn)).unwrap_or_else(|error| panic!("{:?}: {}", dn, error));
         match parsed {
-            Ok(p) => assert_eq!(p.rd_ns[0].attributes[0].value, seed, "{:?}", seed),
+            Ok(parsed_dn) => assert_eq!(parsed_dn.rd_ns[0].attributes[0].value, seed, "{:?}", seed),
             // NUL is escaped as \00, which the strict decoder rejects only when it cannot be a value: all must parse
-            Err(e) => panic!("EscapeDN({:?}) = {:?} does not parse: {}", seed, dn, e),
+            Err(parse_error) => panic!("EscapeDN({:?}) = {:?} does not parse: {}", seed, dn, parse_error),
         }
     }
 }

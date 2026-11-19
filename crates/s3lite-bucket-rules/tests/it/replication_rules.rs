@@ -28,11 +28,22 @@ fn refused(rule: &Rule, needle: &str) {
 
 #[test]
 fn rule_elements_are_validated() {
+    assert_basic_elements_are_validated();
+    assert_delete_statuses_are_validated();
+    assert_existing_and_replica_statuses_are_validated();
+    assert_tag_filter_is_validated();
+    assert_same_target_is_validated();
+}
+
+fn assert_basic_elements_are_validated() {
     valid_rule().ensure_valid("src", false).expect("the base rule is valid");
     refused(&Rule { id: "x".repeat(256), ..valid_rule() }, "ID must be less than 255 characters");
     refused(&Rule { status: String::new(), ..valid_rule() }, "Status should not be empty");
     refused(&Rule { status: "Maybe".into(), ..valid_rule() }, "Status must be set to either Enabled or Disabled");
     refused(&Rule { priority: -1, ..valid_rule() }, "Priority must be specified");
+}
+
+fn assert_delete_statuses_are_validated() {
     refused(
         &Rule { delete_marker_replication: DeleteMarkerReplication { status: String::new() }, ..valid_rule() },
         "DeleteMarkerReplication must be specified",
@@ -49,6 +60,9 @@ fn rule_elements_are_validated() {
         &Rule { delete_replication: DeleteReplication { status: "Maybe".into() }, ..valid_rule() },
         "Delete replication is either enable|disable",
     );
+}
+
+fn assert_existing_and_replica_statuses_are_validated() {
     refused(
         &Rule { existing_object_replication: ExistingObjectReplication { status: "Maybe".into() }, ..valid_rule() },
         "Existing object replication status is invalid",
@@ -60,6 +74,9 @@ fn rule_elements_are_validated() {
         },
         "Invalid ReplicaModification status",
     );
+}
+
+fn assert_tag_filter_is_validated() {
     let tagged = Rule {
         filter: Filter { tag: Tag { key: "k".into(), value: "v".into() }, ..Default::default() },
         delete_marker_replication: DeleteMarkerReplication { status: "Enabled".into() },
@@ -68,6 +85,9 @@ fn rule_elements_are_validated() {
     refused(&tagged, "not supported if any Tag filter is specified");
     let tagged_without_markers = Rule { delete_marker_replication: DeleteMarkerReplication { status: "Disabled".into() }, ..tagged };
     tagged_without_markers.ensure_valid("src", false).expect("a tag filter is fine while delete markers are not replicated");
+}
+
+fn assert_same_target_is_validated() {
     let same_bucket = Rule { destination: Destination { bucket: "src".into(), ..Default::default() }, ..valid_rule() };
     let error = same_bucket.ensure_valid("src", true).expect_err("same target");
     assert!(error.to_string().contains("cannot be the same as the source bucket"), "{error}");

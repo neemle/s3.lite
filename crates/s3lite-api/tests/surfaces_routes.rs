@@ -18,9 +18,9 @@ async fn send(router: axum::Router, method: &str, uri: &str) -> u16 {
 async fn admin_routes_answer_by_method_and_query() {
     let router = || admin_routes(fresh());
     // served: the handler answers (no object layer yet, or no credentials), never the router
-    for (m, uri) in [("GET", "/api/v1/info"), ("POST", "/api/v1/service/restart"), ("POST", "/api/v1/service/restart?dry-run=true")] {
-        let status = send(router(), m, uri).await;
-        assert!(status != 404 && status != 405, "{m} {uri}: {status}");
+    for (method, uri) in [("GET", "/api/v1/info"), ("POST", "/api/v1/service/restart"), ("POST", "/api/v1/service/restart?dry-run=true")] {
+        let status = send(router(), method, uri).await;
+        assert!(status != 404 && status != 405, "{method} {uri}: {status}");
     }
     assert_eq!(send(router(), "DELETE", "/api/v1/info").await, 405, "known path, other method");
     assert_eq!(send(router(), "GET", "/minio/admin/v3/nothing-here").await, 404, "unknown path");
@@ -32,11 +32,11 @@ async fn admin_routes_answer_by_method_and_query() {
 fn sts_surface_claims_only_its_requests() {
     let (_router, claim) = sts_routes(fresh());
     let head = |method: &str, uri: &str, ctype: &str| {
-        let mut b = http::Request::builder().method(method).uri(uri);
+        let mut test_uri = http::Request::builder().method(method).uri(uri);
         if !ctype.is_empty() {
-            b = b.header("content-type", ctype);
+            test_uri = test_uri.header("content-type", ctype);
         }
-        let (parts, _) = b.body(()).unwrap().into_parts();
+        let (parts, _) = test_uri.body(()).unwrap().into_parts();
         claim.matches(&RouteReq { method: &parts.method, uri: &parts.uri, headers: &parts.headers })
     };
     assert!(head("POST", "/", "application/x-www-form-urlencoded"), "AssumeRoleWithSSO: a form without query");

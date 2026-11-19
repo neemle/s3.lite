@@ -38,11 +38,11 @@ impl Drop for Env {
 pub fn env_with(pairs: &[(&str, &str)]) -> Env {
     let guard = env::lock_set_env();
     env::set_env_on();
-    let mut e = Env { _guard: guard, keys: Vec::new() };
-    for (k, v) in pairs {
-        e.set(k, v);
+    let mut test_env = Env { _guard: guard, keys: Vec::new() };
+    for (k, value) in pairs {
+        test_env.set(k, value);
     }
-    e
+    test_env
 }
 
 pub fn clean() -> Env {
@@ -51,13 +51,13 @@ pub fn clean() -> Env {
 
 /// A put event for `bucket/key`.
 pub fn ev(bucket: &str, key: &str) -> Event {
-    let mut e = Event::default();
-    e.event_name = s3lite_bucket_rules::internal::event::OBJECT_CREATED_PUT;
-    e.event_version = "2.0".to_string();
-    e.event_source = "aws:s3".to_string();
-    e.s3.bucket.name = bucket.to_string();
-    e.s3.object.key = key.to_string();
-    e
+    let mut test_event = Event::default();
+    test_event.event_name = s3lite_bucket_rules::internal::event::OBJECT_CREATED_PUT;
+    test_event.event_version = "2.0".to_string();
+    test_event.event_source = "aws:s3".to_string();
+    test_event.s3.bucket.name = bucket.to_string();
+    test_event.s3.object.key = key.to_string();
+    test_event
 }
 
 pub fn tid(id: &str, name: &str) -> TargetID {
@@ -84,7 +84,7 @@ impl FakeTarget {
     }
 
     pub fn saved_keys(&self) -> Vec<String> {
-        self.saved.lock().iter().map(|e| e.s3.object.key.clone()).collect()
+        self.saved.lock().iter().map(|saved| saved.s3.object.key.clone()).collect()
     }
 }
 
@@ -95,14 +95,14 @@ impl EventTarget for FakeTarget {
     fn is_active(&self) -> Result<bool> {
         Ok(true)
     }
-    fn save(&self, e: Event) -> Result<()> {
+    fn save(&self, event: Event) -> Result<()> {
         if self.panic_on_save.load(Ordering::SeqCst) {
             panic!("target {} exploded", self.id);
         }
         if self.fail.load(Ordering::SeqCst) {
             anyhow::bail!("target {} is down", self.id);
         }
-        self.saved.lock().push(e);
+        self.saved.lock().push(event);
         Ok(())
     }
     fn send_from_store(&self, _key: store::Key) -> Result<()> {
@@ -122,12 +122,12 @@ pub struct TempDir(pub PathBuf);
 
 impl TempDir {
     pub fn new(tag: &str) -> TempDir {
-        static N: AtomicUsize = AtomicUsize::new(0);
-        let n = N.fetch_add(1, Ordering::SeqCst);
-        let p = std::env::temp_dir().join(format!("s3lite-notify-{}-{}-{}", std::process::id(), tag, n));
-        let _ = std::fs::remove_dir_all(&p);
-        std::fs::create_dir_all(&p).unwrap();
-        TempDir(p)
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
+        let test_temp_dir = std::env::temp_dir().join(format!("s3lite-notify-{}-{}-{}", std::process::id(), tag, n));
+        let _ = std::fs::remove_dir_all(&test_temp_dir);
+        std::fs::create_dir_all(&test_temp_dir).unwrap();
+        TempDir(test_temp_dir)
     }
     pub fn path(&self) -> String {
         self.0.to_string_lossy().to_string()
@@ -150,7 +150,7 @@ pub struct Req {
 impl Req {
     pub fn header(&self, name: &str) -> Option<String> {
         let prefix = format!("{}:", name.to_lowercase());
-        self.head.lines().find(|l| l.to_lowercase().starts_with(&prefix)).map(|l| l[prefix.len()..].trim().to_string())
+        self.head.lines().find(|head| head.to_lowercase().starts_with(&prefix)).map(|head| head[prefix.len()..].trim().to_string())
     }
 }
 
@@ -172,14 +172,14 @@ impl Server {
 }
 
 pub fn server(status: u16) -> Server {
-    let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}/hook", l.local_addr().unwrap());
+    let tcp_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/hook", tcp_listener.local_addr().unwrap());
     let reqs = Arc::new(Mutex::new(Vec::new()));
     let state = Arc::new(AtomicU16::new(status));
     let answers: Arc<Mutex<Vec<(String, u16, String)>>> = Arc::default();
     let (r2, s2, a2) = (reqs.clone(), state.clone(), answers.clone());
     std::thread::spawn(move || {
-        for connection in l.incoming().flatten() {
+        for connection in tcp_listener.incoming().flatten() {
             let (r3, s3, a3) = (r2.clone(), s2.clone(), a2.clone());
             std::thread::spawn(move || serve(connection, r3, s3, a3));
         }
@@ -189,10 +189,10 @@ pub fn server(status: u16) -> Server {
 
 /// A local address nothing listens on (the listener is closed again).
 pub fn dead_addr() -> String {
-    let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let a = l.local_addr().unwrap().to_string();
-    drop(l);
-    a
+    let tcp_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let local_addr = tcp_listener.local_addr().unwrap().to_string();
+    drop(tcp_listener);
+    local_addr
 }
 
 fn serve(mut connection: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status: Arc<AtomicU16>, answers: Arc<Mutex<Vec<(String, u16, String)>>>) {
@@ -200,20 +200,16 @@ fn serve(mut connection: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status
     let mut chunk = [0u8; 4096];
     loop {
         let Some(split) = find(&buffer, b"\r\n\r\n") else {
-            match connection.read(&mut chunk) {
-                Ok(0) | Err(_) => return,
-                Ok(n) => {
-                    buffer.extend_from_slice(&chunk[..n]);
-                    continue;
-                }
+            if !read_more(&mut connection, &mut buffer, &mut chunk) {
+                return;
             }
+            continue;
         };
         let head = String::from_utf8_lossy(&buffer[..split]).to_string();
-        let len = head.lines().find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0))).unwrap_or(0);
+        let len = head.lines().find_map(|item| item.to_lowercase().strip_prefix("content-length:").map(|map| map.trim().parse::<usize>().unwrap_or(0))).unwrap_or(0);
         while buffer.len() < split + 4 + len {
-            match connection.read(&mut chunk) {
-                Ok(0) | Err(_) => return,
-                Ok(n) => buffer.extend_from_slice(&chunk[..n]),
+            if !read_more(&mut connection, &mut buffer, &mut chunk) {
+                return;
             }
         }
         let body = String::from_utf8_lossy(&buffer[split + 4..split + 4 + len]).to_string();
@@ -225,6 +221,17 @@ fn serve(mut connection: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status
         let response = format!("HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{text}", text.len());
         if connection.write_all(response.as_bytes()).is_err() {
             return;
+        }
+    }
+}
+
+/// Reads one more chunk from the connection into `buffer`; `false` when the peer closed or the read failed.
+fn read_more(connection: &mut std::net::TcpStream, buffer: &mut Vec<u8>, chunk: &mut [u8]) -> bool {
+    match connection.read(chunk) {
+        Ok(0) | Err(_) => false,
+        Ok(n) => {
+            buffer.extend_from_slice(&chunk[..n]);
+            true
         }
     }
 }

@@ -51,7 +51,7 @@ impl NotificationSys {
     }
 
     // GetClusterAllBucketStats - returns bucket stats for all buckets from all remote peers.
-    pub(crate) async fn get_cluster_all_bucket_stats(&self, ctx: &Ctx) -> Vec<BucketStatsMap> {
+    pub async fn get_cluster_all_bucket_stats(&self, ctx: &Ctx) -> Vec<BucketStatsMap> {
         let (mut replication_stats, errs) = self
             .collect_from_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), |client, ctx| Box::pin(async move { client.get_all_bucket_stats(&ctx).await }))
             .await;
@@ -75,7 +75,7 @@ impl NotificationSys {
     }
 
     // GetClusterBucketStats - calls GetClusterBucketStats call on all peers for a cluster statistics view.
-    pub(crate) async fn get_cluster_bucket_stats(&self, ctx: &Ctx, bucket_name: &str) -> Vec<BucketStats> {
+    pub async fn get_cluster_bucket_stats(&self, ctx: &Ctx, bucket_name: &str) -> Vec<BucketStats> {
         let peer_bucket_name = bucket_name.to_string();
         let (mut bucket_stats, errs) = self.collect_from_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), move |client, ctx| {
             let bucket_name = peer_bucket_name.clone();
@@ -94,7 +94,7 @@ impl NotificationSys {
     }
 
     // GetClusterSiteMetrics - calls GetClusterSiteMetrics call on all peers for a cluster statistics view.
-    pub(crate) async fn get_cluster_site_metrics(&self, ctx: &Ctx) -> Vec<SRMetricsSummary> {
+    pub async fn get_cluster_site_metrics(&self, ctx: &Ctx) -> Vec<SRMetricsSummary> {
         let (mut site_stats, errs) = self
             .collect_from_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), |client, ctx| Box::pin(async move { client.get_sr_metrics(&ctx).await }))
             .await;
@@ -104,14 +104,14 @@ impl NotificationSys {
     }
 
     // ReloadPoolMeta reloads on disk updates on pool metadata
-    pub(crate) async fn reload_pool_meta(&self, ctx: &Ctx) {
+    pub async fn reload_pool_meta(&self, ctx: &Ctx) {
         let errs = self.call_peers(ctx, with_n_peers(self.peer_clients.len()), |client, ctx| Box::pin(async move { client.reload_pool_meta(&ctx).await })).await;
         log_peer_errors(ctx, &errs);
     }
 
     // DeleteUploadID notifies all the s3.lite nodes to remove the
     // given uploadID from cache
-    pub(crate) async fn delete_upload_id(&self, ctx: &Ctx, upload_id: &str) {
+    pub async fn delete_upload_id(&self, ctx: &Ctx, upload_id: &str) {
         let upload_id = upload_id.to_string();
         let errs = self.call_peers(ctx, with_n_peers(self.peer_clients.len()), move |client, ctx| {
             let upload_id = upload_id.clone();

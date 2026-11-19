@@ -30,9 +30,9 @@ pub fn data(n: usize) -> Vec<u8> {
     (0..n).map(|i| (i * 31 + 7) as u8).collect()
 }
 
-pub fn seal(c: Config, plain: &[u8]) -> Vec<u8> {
+pub fn seal(config: Config, plain: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
-    encrypt(&mut out, &mut &plain[..], c).expect("encrypt");
+    encrypt(&mut out, &mut &plain[..], config).expect("encrypt");
     out
 }
 
@@ -42,16 +42,16 @@ pub fn open(ct: &[u8]) -> anyhow::Result<Vec<u8>> {
 
 /// The SioError at the root of an error: returned directly (configuration errors) or wrapped in a
 /// `std::io::Error` (stream errors).
-pub fn root(e: &anyhow::Error) -> SioError {
-    if let Some(s) = e.downcast_ref::<SioError>() {
-        return *s;
+pub fn root(error: &anyhow::Error) -> SioError {
+    if let Some(downcast_ref) = error.downcast_ref::<SioError>() {
+        return *downcast_ref;
     }
-    let io = e.downcast_ref::<std::io::Error>().expect("an io::Error or a SioError");
+    let io = error.downcast_ref::<std::io::Error>().expect("an io::Error or a SioError");
     io_root(io)
 }
 
-pub fn io_root(e: &std::io::Error) -> SioError {
-    *e.get_ref().expect("wrapped error").downcast_ref::<SioError>().expect("a SioError")
+pub fn io_root(error: &std::io::Error) -> SioError {
+    *error.get_ref().expect("wrapped error").downcast_ref::<SioError>().expect("a SioError")
 }
 
 /// One DARE package built straight from the format description with the plain AEAD crates.
@@ -66,29 +66,29 @@ pub struct Pos {
 
 pub fn reference(pos: Pos, rand: [u8; 12], payload: &[u8]) -> Vec<u8> {
     let Pos { version, cipher, seq, last } = pos;
-    let mut h = [0u8; 16];
-    h[0] = version;
-    h[1] = cipher;
-    h[2..4].copy_from_slice(&((payload.len() - 1) as u16).to_le_bytes());
+    let mut items = [0u8; 16];
+    items[0] = version;
+    items[1] = cipher;
+    items[2..4].copy_from_slice(&((payload.len() - 1) as u16).to_le_bytes());
     let mut nonce = [0u8; 12];
     if version == V20 {
-        h[4..16].copy_from_slice(&rand);
-        h[4] = if last { h[4] | 0x80 } else { h[4] & 0x7f };
-        nonce.copy_from_slice(&h[4..16]);
+        items[4..16].copy_from_slice(&rand);
+        items[4] = if last { items[4] | 0x80 } else { items[4] & 0x7f };
+        nonce.copy_from_slice(&items[4..16]);
         let n = u32::from_le_bytes([nonce[8], nonce[9], nonce[10], nonce[11]]) ^ seq;
         nonce[8..].copy_from_slice(&n.to_le_bytes());
     } else {
-        h[4..8].copy_from_slice(&seq.to_le_bytes());
-        h[8..16].copy_from_slice(&rand[..8]);
-        nonce.copy_from_slice(&h[4..16]);
+        items[4..8].copy_from_slice(&seq.to_le_bytes());
+        items[8..16].copy_from_slice(&rand[..8]);
+        nonce.copy_from_slice(&items[4..16]);
     }
-    let p = Payload { msg: payload, aad: &h[..4] };
+    let test_payload = Payload { msg: payload, aad: &items[..4] };
     let ct = if cipher == AES_GCM {
-        aes_gcm::Aes256Gcm::new_from_slice(&key()).unwrap().encrypt((&nonce).into(), p).unwrap()
+        aes_gcm::Aes256Gcm::new_from_slice(&key()).unwrap().encrypt((&nonce).into(), test_payload).unwrap()
     } else {
-        chacha20poly1305::ChaCha20Poly1305::new_from_slice(&key()).unwrap().encrypt((&nonce).into(), p).unwrap()
+        chacha20poly1305::ChaCha20Poly1305::new_from_slice(&key()).unwrap().encrypt((&nonce).into(), test_payload).unwrap()
     };
-    [h.to_vec(), ct].concat()
+    [items.to_vec(), ct].concat()
 }
 
 /// The one sync source type of the tests: serves `data` and optionally fails with

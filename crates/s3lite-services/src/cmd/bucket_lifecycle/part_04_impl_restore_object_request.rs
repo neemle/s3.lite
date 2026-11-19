@@ -56,7 +56,6 @@ impl RestoreObjectRequestValidate for RestoreObjectRequest {
 
 // postRestoreOpts returns ObjectOptions with version-id from the POST restore object request for a given bucket and object.
 pub async fn post_restore_opts(buckets: &BucketsState, ctx: &Ctx, request_head: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
-    let options = ObjectOptions::default();
     let versioned = buckets.bucket_versioning_sys.prefix_enabled(bucket, object).await;
     let version_suspended = buckets.bucket_versioning_sys.prefix_suspended(bucket, object).await;
     let vid = request_head.form().get_value(xhttp::VERSION_ID).trim().to_string();
@@ -73,7 +72,7 @@ pub async fn post_restore_opts(buckets: &BucketsState, ctx: &Ctx, request_head: 
             return Err(anyhow::Error::new(InvalidArgument {
                 bucket: bucket.to_string(),
                 object: object.to_string(),
-                err: Some(anyhow!("version-id specified {} but versioning is not enabled on {}", options.version_id, bucket).into()), ..Default::default()
+                err: Some(anyhow!("version-id specified {vid} but versioning is not enabled on {bucket}").into()), ..Default::default()
             }));
         }
     }
@@ -90,7 +89,7 @@ pub async fn post_restore_opts(buckets: &BucketsState, ctx: &Ctx, request_head: 
 // expires by its own reason: lifecycle expires the restored copy of this
 // version, its restore deadline is valid and has passed, its transition is
 // complete and no restore is running. Another rule falling due is no reason.
-pub(crate) async fn restored_copy_expires(ctx: &Ctx, lc: &lifecycle::Lifecycle, lock_retention: lock::Retention, replication_config: Option<&replication::Config>, oi: &ObjectInfo) -> bool {
+pub async fn restored_copy_expires(ctx: &Ctx, lc: &lifecycle::Lifecycle, lock_retention: lock::Retention, replication_config: Option<&replication::Config>, oi: &ObjectInfo) -> bool {
     if !eval_action_from_lifecycle(ctx, lc.clone(), lock_retention, replication_config, oi.clone()).await.action.delete_restored() {
         return false;
     }

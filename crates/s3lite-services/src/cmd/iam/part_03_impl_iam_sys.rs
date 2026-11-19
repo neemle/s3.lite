@@ -73,17 +73,8 @@ impl IAMSys {
     async fn refresh_once(&self, ctx: &Ctx) -> Timestamp {
         let refresh_start = std::time::Instant::now();
         let refresh_start_wall: Timestamp = Timestamp::now();
-        match self.load(ctx, false).await {
-            Err(error) => {
-                iam_log_if(ctx, Some(&anyhow!("Failure in periodic refresh for IAM (duration: {:?}): {}", refresh_start.elapsed(), error)), &[logger::WARNING_KIND]);
-            }
-            Ok(()) => {
-                let took = refresh_start.elapsed().as_secs_f64();
-                if took > MAX_DURATION_SECONDS_FOR_LOG {
-                    // Log if we took a lot of time to load.
-                    logger::info("IAM refresh took (duration: %.2fs)", &[&format!("{took:.2}")]);
-                }
-            }
+        if let Err(error) = self.load(ctx, false).await {
+            iam_log_if(ctx, Some(&anyhow!("Failure in periodic refresh for IAM (duration: {:?}): {}", refresh_start.elapsed(), error)), &[logger::WARNING_KIND]);
         }
         refresh_start_wall
     }

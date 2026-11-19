@@ -52,36 +52,36 @@ fn bitrot_algorithms_reproduce_the_go_self_test_checksums() {
 #[test]
 fn blake2b512_matches_the_rfc7693_vector_and_streams() {
     let want = "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923";
-    let mut h = BLAKE2B512.new();
-    assert_eq!((h.size(), h.block_size()), (64, 128));
-    h.write_from(b"a").unwrap();
-    h.write_from(b"bc").unwrap();
-    assert_eq!(hex_of(&h.sum(&[])), want);
+    let mut blake2_b512 = BLAKE2B512.new();
+    assert_eq!((blake2_b512.size(), blake2_b512.block_size()), (64, 128));
+    blake2_b512.write_from(b"a").unwrap();
+    blake2_b512.write_from(b"bc").unwrap();
+    assert_eq!(hex_of(&blake2_b512.sum(&[])), want);
     // Sum does not disturb the state and appends to the given prefix.
-    assert_eq!(hex_of(&h.sum(b"x")[1..]), want);
-    h.reset();
-    h.write_from(b"abc").unwrap();
-    assert_eq!(hex_of(&h.sum(&[])), want);
+    assert_eq!(hex_of(&blake2_b512.sum(b"x")[1..]), want);
+    blake2_b512.reset();
+    blake2_b512.write_from(b"abc").unwrap();
+    assert_eq!(hex_of(&blake2_b512.sum(&[])), want);
 }
 
 #[test]
 fn highwayhash256_is_keyed_streaming_and_little_endian() {
     let one_shot = {
-        let mut h = HIGHWAY_HASH256.new();
-        h.write_from(b"the quick brown fox jumps over the lazy dog").unwrap();
-        h.sum(&[])
+        let mut hasher = HIGHWAY_HASH256.new();
+        hasher.write_from(b"the quick brown fox jumps over the lazy dog").unwrap();
+        hasher.sum(&[])
     };
-    let mut h = HIGHWAY_HASH256_S.new();
-    assert_eq!((h.size(), h.block_size()), (32, 32));
+    let mut hasher = HIGHWAY_HASH256_S.new();
+    assert_eq!((hasher.size(), hasher.block_size()), (32, 32));
     for chunk in b"the quick brown fox jumps over the lazy dog".chunks(5) {
-        h.write_from(chunk).unwrap();
+        hasher.write_from(chunk).unwrap();
     }
-    assert_eq!(h.sum(&[]), one_shot);
+    assert_eq!(hasher.sum(&[]), one_shot);
     assert_eq!(one_shot.len(), 32);
     // The same data under the raw crate with the bitrot key gives the same four little endian words.
     let mut key = [0u64; 4];
-    for (w, c) in key.iter_mut().zip(MAGIC_HIGHWAY_HASH256_KEY.chunks_exact(8)) {
-        *w = u64::from_le_bytes(c.try_into().unwrap());
+    for (w, key_chunk) in key.iter_mut().zip(MAGIC_HIGHWAY_HASH256_KEY.chunks_exact(8)) {
+        *w = u64::from_le_bytes(key_chunk.try_into().unwrap());
     }
     let words = highway::HighwayHash::hash256(highway::HighwayHasher::new(highway::Key(key)), b"the quick brown fox jumps over the lazy dog");
     let mut want = Vec::new();
@@ -96,10 +96,10 @@ fn md5_gives_the_rfc1321_etag_bytes() {
     use md5::{Digest, Md5};
     assert_eq!(hex_of(&Md5::digest(b"")), "d41d8cd98f00b204e9800998ecf8427e");
     assert_eq!(hex_of(&Md5::digest(b"abc")), "900150983cd24fb0d6963f7d28e17f72");
-    let mut h = Md5::new();
-    h.update(b"message ");
-    h.update(b"digest");
-    assert_eq!(hex_of(&h.finalize()), "f96b697d7cb7938d525a2f31aaf161d0");
+    let mut test_md5 = Md5::new();
+    test_md5.update(b"message ");
+    test_md5.update(b"digest");
+    assert_eq!(hex_of(&test_md5.finalize()), "f96b697d7cb7938d525a2f31aaf161d0");
 }
 
 #[test]
@@ -109,10 +109,10 @@ fn xxh3_matches_the_reference_answers() {
     // streaming equals one shot across the 240 byte boundary where XXH3 changes its code path
     let data: Vec<u8> = (0..1000u32).map(|i| (i * 31 % 251) as u8).collect();
     for len in [0usize, 1, 3, 4, 8, 9, 16, 17, 128, 129, 240, 241, 1000] {
-        let mut s = xxhash_rust::xxh3::Xxh3::new();
-        s.update(&data[..len / 2]);
-        s.update(&data[len / 2..len]);
-        assert_eq!(s.digest(), xxhash_rust::xxh3::xxh3_64(&data[..len]), "len {len}");
+        let mut test_xxh3 = xxhash_rust::xxh3::Xxh3::new();
+        test_xxh3.update(&data[..len / 2]);
+        test_xxh3.update(&data[len / 2..len]);
+        assert_eq!(test_xxh3.digest(), xxhash_rust::xxh3::xxh3_64(&data[..len]), "len {len}");
     }
 }
 

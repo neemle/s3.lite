@@ -11,8 +11,8 @@ fn url(text: &str) -> xnet::URL {
     xnet::parse_url(text).unwrap()
 }
 
-fn msg<T>(r: anyhow::Result<T>) -> String {
-    r.err().expect("expected a validation error").to_string()
+fn msg<T>(result: anyhow::Result<T>) -> String {
+    result.err().expect("expected a validation error").to_string()
 }
 
 #[test]
@@ -61,7 +61,7 @@ fn elasticsearch() {
     assert_eq!(msg(ElasticsearchArgs { index: String::new(), ..ok.clone() }.ensure_valid()), "empty index value");
     assert_eq!(msg(ElasticsearchArgs { format: "bogus".into(), ..ok.clone() }.ensure_valid()), "format value unrecognized");
     for f in ["namespace", "access", "NAMESPACE", "Access"] {
-        ElasticsearchArgs { format: f.into(), ..ok.clone() }.ensure_valid().unwrap_or_else(|e| panic!("format {f}: {e}"));
+        ElasticsearchArgs { format: f.into(), ..ok.clone() }.ensure_valid().unwrap_or_else(|error| panic!("format {f}: {error}"));
     }
     let pair = "username and password should be set in pairs";
     assert_eq!(msg(ElasticsearchArgs { username: "u".into(), ..ok.clone() }.ensure_valid()), pair);
@@ -92,7 +92,7 @@ fn mqtt() {
     let ok = MQTTArgs { enable: true, broker: url("tcp://mqtt.test:1883"), topic: "t".into(), ..Default::default() };
     ok.ensure_valid().unwrap();
     for scheme in ["ws", "wss", "tcp", "ssl", "tls", "tcps"] {
-        MQTTArgs { broker: url(&format!("{scheme}://mqtt.test:1883")), ..ok.clone() }.ensure_valid().unwrap_or_else(|e| panic!("{scheme}: {e}"));
+        MQTTArgs { broker: url(&format!("{scheme}://mqtt.test:1883")), ..ok.clone() }.ensure_valid().unwrap_or_else(|error| panic!("{scheme}: {error}"));
     }
     assert_eq!(msg(MQTTArgs { broker: url("http://mqtt.test:1883"), ..ok.clone() }.ensure_valid()), "unknown protocol in broker address");
     assert_eq!(msg(MQTTArgs { queue_dir: "rel".into(), qo_s: 1, ..ok.clone() }.ensure_valid()), "queueDir path should be absolute");
@@ -164,7 +164,7 @@ fn postgresql() {
 #[test]
 fn postgresql_table_names_are_checked_as_identifiers() {
     for good in ["events", "Events1", "_t", "t$1", "\"any text, with spaces\""] {
-        validate_psql_table_name(good).unwrap_or_else(|e| panic!("{good}: {e}"));
+        validate_psql_table_name(good).unwrap_or_else(|error| panic!("{good}: {error}"));
     }
     for bad in ["", "1events", "ev ents", "events;drop table x", "my_schema.events", "ev-ents", "\"\""] {
         assert!(validate_psql_table_name(bad).is_err(), "{bad:?} must be rejected");
@@ -180,7 +180,7 @@ fn redis() {
     assert_eq!(msg(RedisArgs { key: String::new(), ..ok.clone() }.ensure_valid()), "empty key");
     assert_eq!(msg(RedisArgs { format: "x".into(), ..ok.clone() }.ensure_valid()), "unrecognized format");
     for f in ["namespace", "access", "Namespace"] {
-        RedisArgs { format: f.into(), ..ok.clone() }.ensure_valid().unwrap_or_else(|e| panic!("{f}: {e}"));
+        RedisArgs { format: f.into(), ..ok.clone() }.ensure_valid().unwrap_or_else(|error| panic!("{f}: {error}"));
     }
     assert_eq!(msg(RedisArgs { queue_dir: "rel".into(), ..ok }.ensure_valid()), "queueDir path should be absolute");
 }

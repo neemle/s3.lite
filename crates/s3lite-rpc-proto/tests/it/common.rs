@@ -3,9 +3,9 @@ use s3lite_types::reloc::usage_cache::{DataUsageCache, DataUsageEntry};
 
 /// A cache that is told apart from another by its bucket name.
 pub fn cache(name: &str) -> DataUsageCache {
-    let mut c = DataUsageCache::default();
-    c.info.name = name.to_string();
-    c
+    let mut data_usage_cache = DataUsageCache::default();
+    data_usage_cache.info.name = name.to_string();
+    data_usage_cache
 }
 
 /// An entry that is told apart from another by its object count.
@@ -14,13 +14,13 @@ pub fn entry(objects: u64) -> DataUsageEntry {
 }
 
 /// The msgp bytes of a nested cache, as the real codec writes them.
-pub fn cache_hex(c: &DataUsageCache) -> String {
-    hex(&c.marshal_msg(Vec::new()))
+pub fn cache_hex(data_usage_cache: &DataUsageCache) -> String {
+    hex(&data_usage_cache.marshal_msg(Vec::new()))
 }
 
 /// The msgp bytes of a nested entry, as the real codec writes them.
-pub fn entry_hex(e: &DataUsageEntry) -> String {
-    hex(&e.marshal_msg(Vec::new()))
+pub fn entry_hex(data_usage_entry: &DataUsageEntry) -> String {
+    hex(&data_usage_entry.marshal_msg(Vec::new()))
 }
 
 pub fn hex(bytes: &[u8]) -> String {

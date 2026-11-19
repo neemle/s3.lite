@@ -28,8 +28,7 @@ fn escape(character: char, quote: char, out: &mut String) {
         '\u{0b}' => out.push_str("\\v"),
         character if (character as u32) < 0x20 || character as u32 == 0x7f => out.push_str(&format!("\\x{:02x}", character as u32)),
         character if is_print(character) => out.push(character),
-        character if (character as u32) < 0x10000 => out.push_str(&format!("\\u{:04x}", character as u32)),
-        character => out.push_str(&format!("\\U{:08x}", character as u32)),
+        character => out.push_str(&format!("\\u{:04x}", character as u32)),
     }
 }
 

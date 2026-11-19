@@ -18,8 +18,8 @@ fn url_b64(text: &str) -> Vec<u8> {
 #[tokio::test]
 async fn put_posts_the_bucket_to_the_webhook_with_sorted_query_parameters() {
     let wh = Webhook::start().await;
-    let s = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
-    s.put("photos").await.unwrap();
+    let operator_dns = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
+    operator_dns.put("photos").await.unwrap();
     let seen = wh.requests.lock().clone();
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].0, "POST");
@@ -33,16 +33,16 @@ async fn put_posts_the_bucket_to_the_webhook_with_sorted_query_parameters() {
 #[tokio::test]
 async fn delete_posts_with_the_delete_flag_set() {
     let wh = Webhook::start().await;
-    let s = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
-    s.delete("photos").await.unwrap();
+    let operator_dns = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
+    operator_dns.delete("photos").await.unwrap();
     assert_eq!(wh.requests.lock()[0].1, "/webhook?bucket=photos&delete=true&x=1");
 }
 
 #[tokio::test]
 async fn credentials_become_an_hs512_bearer_token_signed_with_the_password() {
     let wh = Webhook::start().await;
-    let s = dns::new_operator_dns(&wh.endpoint, vec![authentication("operator".into(), "s3cr3t".into())]).unwrap();
-    s.put("b").await.unwrap();
+    let operator_dns = dns::new_operator_dns(&wh.endpoint, vec![authentication("operator".into(), "s3cr3t".into())]).unwrap();
+    operator_dns.put("b").await.unwrap();
     let auth = wh.requests.lock()[0].2.clone().expect("authorization header");
     let token = auth.strip_prefix("Bearer ").expect("bearer scheme");
     let parts: Vec<&str> = token.split('.').collect();
@@ -67,8 +67,8 @@ async fn the_token_expiry_is_fifteen_minutes_counted_in_nanoseconds_like_go() {
     // Go parity, pinned as a known quirk: `ExpiresAt: int64(15 * time.Minute)` is a duration in nanoseconds used as a
     // unix timestamp, so the token expires thousands of years from now. Changing it changes what the operator sees.
     let wh = Webhook::start().await;
-    let s = dns::new_operator_dns(&wh.endpoint, vec![authentication("u".into(), "p".into())]).unwrap();
-    s.put("b").await.unwrap();
+    let operator_dns = dns::new_operator_dns(&wh.endpoint, vec![authentication("u".into(), "p".into())]).unwrap();
+    operator_dns.put("b").await.unwrap();
     let auth = wh.requests.lock()[0].2.clone().unwrap();
     let claims: serde_json::Value = serde_json::from_slice(&url_b64(auth.split('.').nth(1).unwrap())).unwrap();
     assert_eq!(claims["exp"], 15i64 * 60 * 1_000_000_000);
@@ -77,8 +77,8 @@ async fn the_token_expiry_is_fifteen_minutes_counted_in_nanoseconds_like_go() {
 #[tokio::test]
 async fn an_incomplete_credential_pair_sends_no_token() {
     let wh = Webhook::start().await;
-    let s = dns::new_operator_dns(&wh.endpoint, vec![authentication("u".into(), String::new())]).unwrap();
-    s.put("b").await.unwrap();
+    let operator_dns = dns::new_operator_dns(&wh.endpoint, vec![authentication("u".into(), String::new())]).unwrap();
+    operator_dns.put("b").await.unwrap();
     assert_eq!(wh.requests.lock()[0].2, None);
 }
 
@@ -86,8 +86,8 @@ async fn an_incomplete_credential_pair_sends_no_token() {
 async fn a_conflict_answer_is_a_bucket_conflict_with_the_server_text() {
     let wh = Webhook::start().await;
     wh.set_reply(409, "bucket exists elsewhere");
-    let s = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
-    let error = s.put("b").await.unwrap_err();
+    let operator_dns = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
+    let error = operator_dns.put("b").await.unwrap_err();
     assert!(s3lite_errkit::find::<_, ErrBucketConflict>(&error).is_some());
     assert_eq!(error.to_string(), "b bucket conflict error: bucket exists elsewhere");
 }
@@ -96,8 +96,8 @@ async fn a_conflict_answer_is_a_bucket_conflict_with_the_server_text() {
 async fn an_invalid_bucket_name_answer_is_classified() {
     let wh = Webhook::start().await;
     wh.set_reply(400, "invalid bucket name");
-    let s = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
-    let error = s.put("B!").await.unwrap_err();
+    let operator_dns = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
+    let error = operator_dns.put("B!").await.unwrap_err();
     assert!(s3lite_errkit::find::<_, ErrInvalidBucketName>(&error).is_some(), "{error}");
 }
 
@@ -105,8 +105,8 @@ async fn an_invalid_bucket_name_answer_is_classified() {
 async fn any_other_failure_status_is_a_dns_error_with_status_and_body() {
     let wh = Webhook::start().await;
     wh.set_reply(500, "kaput");
-    let s = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
-    let err = s.put("b").await.unwrap_err();
+    let operator_dns = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
+    let err = operator_dns.put("b").await.unwrap_err();
     assert!(s3lite_errkit::find::<_, dns::Error>(&err).is_some());
     assert_eq!(
         err.to_string(),
@@ -118,8 +118,8 @@ async fn any_other_failure_status_is_a_dns_error_with_status_and_body() {
 async fn a_failed_delete_names_the_bucket_and_the_status() {
     let wh = Webhook::start().await;
     wh.set_reply(503, "");
-    let s = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
-    let error = s.delete("b").await.unwrap_err().to_string();
+    let operator_dns = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
+    let error = operator_dns.delete("b").await.unwrap_err().to_string();
     assert_eq!(
         error,
         "request to delete the service for bucket b, failed with status 503 Service Unavailable"
@@ -129,21 +129,21 @@ async fn a_failed_delete_names_the_bucket_and_the_status() {
 #[tokio::test]
 async fn an_unreachable_webhook_fails_put_and_delete() {
     let dead = crate::common::dead_endpoint() + "/webhook";
-    let s = dns::new_operator_dns(&dead, vec![]).unwrap();
+    let operator_dns = dns::new_operator_dns(&dead, vec![]).unwrap();
     // Put tries to clean up with a Delete, which fails as well: reported as a dns error of the bucket
-    let err = s.put("b").await.unwrap_err();
+    let err = operator_dns.put("b").await.unwrap_err();
     assert!(s3lite_errkit::find::<_, dns::Error>(&err).is_some(), "{err}");
-    assert!(s.delete("b").await.is_err());
+    assert!(operator_dns.delete("b").await.is_err());
 }
 
 #[tokio::test]
 async fn lookups_are_not_implemented_for_the_operator() {
     let wh = Webhook::start().await;
-    let s = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
-    assert_eq!(s.get_value("b").await.unwrap_err().to_string(), dns::DnsError::NotImplemented.to_string());
-    assert_eq!(s.list_all().await.unwrap_err().to_string(), dns::DnsError::NotImplemented.to_string());
+    let operator_dns = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
+    assert_eq!(operator_dns.get_value("b").await.unwrap_err().to_string(), dns::DnsError::NotImplemented.to_string());
+    assert_eq!(operator_dns.list_all().await.unwrap_err().to_string(), dns::DnsError::NotImplemented.to_string());
     assert_eq!(
-        s.delete_record(SrvRecord::default()).await.unwrap_err().to_string(),
+        operator_dns.delete_record(SrvRecord::default()).await.unwrap_err().to_string(),
         dns::DnsError::NotImplemented.to_string()
     );
     assert!(
@@ -156,10 +156,10 @@ async fn lookups_are_not_implemented_for_the_operator() {
 async fn string_close_and_options_describe_the_store() {
     let wh = Webhook::start().await;
     let roots = Arc::new(rustls::RootCertStore::empty());
-    let s = dns::new_operator_dns(&wh.endpoint, vec![root_c_as(roots)]).unwrap();
-    assert_eq!(s.string(), "webhookDNS");
-    s.close().await.unwrap();
-    s.put("b").await.unwrap();
+    let operator_dns = dns::new_operator_dns(&wh.endpoint, vec![root_c_as(roots)]).unwrap();
+    assert_eq!(operator_dns.string(), "webhookDNS");
+    operator_dns.close().await.unwrap();
+    operator_dns.put("b").await.unwrap();
 }
 
 #[test]
@@ -172,22 +172,22 @@ fn the_constructor_needs_an_endpoint() {
 
 #[test]
 fn a_malformed_endpoint_is_reported_before_anything_is_sent() {
-    let o = OperatorDNS {
+    let operator_dns = OperatorDNS {
         http_client: reqwest::Client::new(),
         endpoint: "not a url".into(),
         root_c_as: None,
         username: String::new(),
         password: String::new(),
     };
-    assert!(o.endpoint("b", false).is_err());
+    assert!(operator_dns.endpoint("b", false).is_err());
 }
 
 #[tokio::test]
 async fn put_with_a_malformed_endpoint_is_a_dns_error() {
-    let s = dns::new_operator_dns("not a url", vec![]).unwrap();
-    let err = s.put("b").await.unwrap_err();
+    let operator_dns = dns::new_operator_dns("not a url", vec![]).unwrap();
+    let err = operator_dns.put("b").await.unwrap_err();
     assert!(s3lite_errkit::find::<_, dns::Error>(&err).is_some(), "{err}");
-    assert!(s.delete("b").await.is_err());
+    assert!(operator_dns.delete("b").await.is_err());
 }
 
 #[test]
@@ -203,8 +203,8 @@ fn new_error_classifies_by_message() {
 async fn a_put_that_gets_no_answer_is_undone_and_reports_the_original_error() {
     let wh = Webhook::start().await;
     *wh.drop_next.lock() = 1;
-    let s = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
-    let err = s.put("b").await.unwrap_err();
+    let operator_dns = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
+    let err = operator_dns.put("b").await.unwrap_err();
     assert!(!err.to_string().contains("failed with status"), "the removal worked, so its error is not the one reported: {err}");
     let seen = wh.requests.lock().clone();
     assert_eq!(seen.len(), 1, "the clean-up delete reached the server once: {seen:?}");

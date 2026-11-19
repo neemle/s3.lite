@@ -119,9 +119,6 @@ pub fn rel(base: &str, target: &str) -> Result<String, RelError> {
     }
     let ups = std::iter::repeat_n("..", base_elems.len() - common);
     let steps: Vec<&str> = ups.chain(target_elems[common..].iter().copied()).collect();
-    if steps.is_empty() {
-        return Ok(".".to_string());
-    }
     Ok(steps.join("/"))
 }
 

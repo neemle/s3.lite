@@ -7,12 +7,12 @@ use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 
 #[test]
 fn range_headers_parse_into_start_end_and_suffix_forms() {
-    let r = parse_request_range_spec("bytes=0-9").unwrap();
-    assert_eq!((r.is_suffix_length, r.start, r.end), (false, 0, 9));
-    let r = parse_request_range_spec("bytes=5-").unwrap();
-    assert_eq!((r.is_suffix_length, r.start, r.end), (false, 5, -1));
-    let r = parse_request_range_spec("bytes=-3").unwrap();
-    assert_eq!((r.is_suffix_length, r.start, r.end), (true, -3, -1));
+    let request_range_spec = parse_request_range_spec("bytes=0-9").unwrap();
+    assert_eq!((request_range_spec.is_suffix_length, request_range_spec.start, request_range_spec.end), (false, 0, 9));
+    let request_range_spec = parse_request_range_spec("bytes=5-").unwrap();
+    assert_eq!((request_range_spec.is_suffix_length, request_range_spec.start, request_range_spec.end), (false, 5, -1));
+    let request_range_spec = parse_request_range_spec("bytes=-3").unwrap();
+    assert_eq!((request_range_spec.is_suffix_length, request_range_spec.start, request_range_spec.end), (true, -3, -1));
 }
 
 #[test]
@@ -51,16 +51,16 @@ fn erasure_and_request_errors_keep_their_wire_texts() {
 
 #[test]
 fn endpoints_parse_paths_and_urls() {
-    let p = new_endpoint("/tmp/disk1").unwrap();
-    assert_eq!(p.type_(), PATH_ENDPOINT_TYPE);
-    assert!(p.is_local);
-    assert_eq!(p.string(), "/tmp/disk1");
+    let endpoint = new_endpoint("/tmp/disk1").unwrap();
+    assert_eq!(endpoint.type_(), EndpointType::Path);
+    assert!(endpoint.is_local);
+    assert_eq!(endpoint.string(), "/tmp/disk1");
 
-    let u = new_endpoint("https://node-7:9000/data/d1").unwrap();
-    assert_eq!(u.type_(), URL_ENDPOINT_TYPE);
-    assert!(u.https());
-    assert_eq!(u.string(), "https://node-7:9000/data/d1");
-    assert_eq!(u.grid_host(), "https://node-7:9000", "the grid host is the scheme and authority of the endpoint");
+    let other_endpoint = new_endpoint("https://node-7:9000/data/d1").unwrap();
+    assert_eq!(other_endpoint.type_(), EndpointType::Url);
+    assert!(other_endpoint.https());
+    assert_eq!(other_endpoint.string(), "https://node-7:9000/data/d1");
+    assert_eq!(other_endpoint.grid_host(), "https://node-7:9000", "the grid host is the scheme and authority of the endpoint");
 }
 
 #[test]
@@ -68,18 +68,12 @@ fn endpoints_reject_empty_arguments_and_unsupported_schemes() {
     assert!(new_endpoint("").is_err());
     assert!(new_endpoint("/").is_err());
     // A URL without a host is not a URL endpoint: it is taken as a local path, as in the Go parser.
-    assert_eq!(new_endpoint("http:///path").unwrap().type_(), PATH_ENDPOINT_TYPE);
+    assert_eq!(new_endpoint("http:///path").unwrap().type_(), EndpointType::Path);
     assert!(new_endpoint("ftp://host/path").is_err());
 }
 
 #[test]
-fn set_sizes_follow_the_erasure_set_table() {
-    for ok in [2u64, 4, 8, 16] {
-        assert!(is_valid_set_size(ok), "{ok}");
-    }
-    for bad in [0u64, 1, 17, 18] {
-        assert!(!is_valid_set_size(bad), "{bad}");
-    }
+fn the_divisible_size_is_the_greatest_common_divisor_of_the_pattern_sizes() {
     assert_eq!(get_divisible_size(&[64, 32, 16]), 16);
 }
 

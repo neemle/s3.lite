@@ -83,7 +83,8 @@ fn split_authority(url: &mut URL, rest: &mut String) -> Result<()> {
         let (user, host) = parse_authority(&authority)?;
         url.user = user;
         url.host = host;
-    } else if !url.scheme.is_empty() && rest.starts_with('/') {
+    } else if !url.scheme.is_empty() {
+        // (a scheme without a rooted remainder was returned as opaque above)
         // OmitHost is set to true when rawURL has an empty host (authority).
         url.omit_host = true;
     }

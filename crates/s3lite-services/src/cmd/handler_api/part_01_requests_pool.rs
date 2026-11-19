@@ -54,7 +54,12 @@ pub(crate) const CGROUP_V1_MEM_LIMIT_FILE: &str = "/sys/fs/cgroup/memory/memory.
 pub(crate) const CGROUP_V2_MEM_LIMIT_FILE: &str = "/sys/fs/cgroup/memory.max";
 
 pub(crate) fn cgroup_mem_limit() -> u64 {
-    let Ok(buffer) = std::fs::read(CGROUP_V2_MEM_LIMIT_FILE).or_else(|_| std::fs::read(CGROUP_V1_MEM_LIMIT_FILE)) else { return 0 };
+    cgroup_limit_of(&[CGROUP_V2_MEM_LIMIT_FILE, CGROUP_V1_MEM_LIMIT_FILE])
+}
+
+// The memory limit the first readable of the files states, or 0 when none is readable or no limit is set.
+pub(crate) fn cgroup_limit_of(files: &[&str]) -> u64 {
+    let Some(buffer) = files.iter().find_map(|file| std::fs::read(file).ok()) else { return 0 };
     // The kernel can return valid but non integer values
     // but still, no need to interpret more
     let Ok(limit) = String::from_utf8_lossy(&buffer).trim().parse::<u64>() else { return 0 };
@@ -66,25 +71,24 @@ pub(crate) fn cgroup_mem_limit() -> u64 {
 }
 
 pub fn available_memory() -> u64 {
-    // Honor cgroup limits if set.
-    let limit = cgroup_mem_limit();
-    if limit > 0 {
-        // A valid value is found, return its 90%
-        return (limit * 9) / 10;
-    }
+    available_memory_of(cgroup_mem_limit(), host_stats::available_memory())
+}
 
-    // A valid value is available return its 90%, else default to 4 GiB when we can't find the limits.
-    host_stats::available_memory().map_or(2048 * (BLOCK_SIZE_V2 as u64) * 2, |mem| (mem * 9) / 10)
+// 90% of the cgroup limit when one is set, else 90% of the memory of the host, else 4 GiB when neither is known.
+pub(crate) fn available_memory_of(cgroup_limit: u64, host_memory: Option<u64>) -> u64 {
+    if cgroup_limit > 0 {
+        return (cgroup_limit * 9) / 10;
+    }
+    host_memory.map_or(2048 * (BLOCK_SIZE_V2 as u64) * 2, |memory| (memory * 9) / 10)
 }
 
 // How many API requests one node serves at once: the configured maximum shared over the nodes, or what the memory allows.
 fn requests_max_per_node(app: &AppState, cfg: &api::Config, set_drive_counts: &[isize], legacy: bool) -> i64 {
     if cfg.requests_max > 0 {
-        let node_count = total_node_count(&app.rt);
-        return if node_count > 0 { cfg.requests_max / node_count as i64 } else { cfg.requests_max };
+        return cfg.requests_max / total_node_count(&app.rt) as i64;
     }
 
-    let max_set_drives = *set_drive_counts.iter().max().unwrap() as i64; // slices.Max panics on empty
+    let max_set_drives = set_drive_counts.iter().copied().max().unwrap_or(0) as i64;
 
     // Returns 75% of max memory allowed
     let max_mem = app.rt.server_ctxt.read().mem_limit;

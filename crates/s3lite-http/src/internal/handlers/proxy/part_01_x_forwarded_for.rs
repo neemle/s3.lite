@@ -171,7 +171,7 @@ impl SourceTrust {
 #[derive(Clone, Debug, Default)]
 pub struct RemoteAddr(pub String);
 #[derive(Clone, Debug, Default)]
-pub(crate) struct TlsInfo;
+pub struct TlsInfo;
 
 /// What the source-address helpers need to know about a request: its headers, the peer address ("ip:port"), whether the
 /// connection is TLS, and the host the request was addressed to when it carries no Host header (HTTP/2's :authority).

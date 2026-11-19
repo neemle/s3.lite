@@ -205,8 +205,9 @@ impl ErasureServerPools {
 
     async fn reset_restore_status_with_retries(&self, bucket: &str, object: &str, options: &ObjectOptions) {
         let mut last_error: Option<Error> = None;
-        for delay in RESTORE_RECOVERY_DELAYS.iter() {
-            if !sleep_unless_cancelled(*delay).await {
+        let delays = self.deps.ilm.restore_recovery_delays.read().clone();
+        for delay in delays {
+            if !sleep_unless_cancelled(&GLOBAL_CONTEXT, delay).await {
                 return;
             }
             last_error = self.reset_restore_status(bucket, object, options).await.err();

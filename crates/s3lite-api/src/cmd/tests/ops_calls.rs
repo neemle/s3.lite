@@ -1,4 +1,4 @@
-//! The operational calls of the admin API: the metrics stream, locks, profiling, heal and the speed tests.
+//! The operational calls of the admin API: the metrics stream, locks, heal and the speed tests.
 use super::server::TestServer;
 use crate::cmd::*;
 use std::collections::HashMap;
@@ -78,24 +78,6 @@ async fn the_locks_are_listed_and_released_only_by_a_distributed_server() {
     assert_eq!(server.get("/api/v1/locks?count=0").await.status, 200);
     assert!(server.get("/api/v1/locks?count=many").await.status >= 400);
     assert_eq!(server.delete("/api/v1/locks?paths=bucket/a,bucket/b").await.status, 200);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn this_node_has_no_profiler_and_says_so() {
-    let server = TestServer::start("ops-profiling").await;
-    *server.app.rt.local_node_name.write() = "127.0.0.1:9000".to_string();
-    let started = server.post("/api/v1/profiling?profilerType=cpu,mem", "").await;
-    assert_eq!(started.status, 200, "{}", started.text());
-    let results = started.json();
-    let failed: Vec<&str> = results.as_array().unwrap().iter().filter(|result| result["success"] == false).map(|result| result["error"].as_str().unwrap_or_default()).collect();
-    assert_eq!(failed, ["profiler cpu is not supported by this server", "profiler mem is not supported by this server"], "{results}");
-    let unknown = server.post("/api/v1/profiling?profilerType=nonsense", "").await;
-    assert!(unknown.text().contains("profiler type unknown"), "{}", unknown.text());
-    let download = server.get("/api/v1/profiling").await;
-    assert!(download.status >= 400, "no node has a profile to download: {}", download.text());
-    assert_eq!(server.post("/api/v1/profile?profilerType=cpu&duration=nonsense", "").await.status, 400);
-    let profile = server.post("/api/v1/profile?profilerType=cpu&duration=1s", "").await;
-    assert!(profile.status >= 400, "{}", profile.text());
 }
 
 #[tokio::test(flavor = "multi_thread")]

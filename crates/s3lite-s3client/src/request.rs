@@ -49,7 +49,7 @@ pub(super) struct Signing<'a> {
 }
 
 impl<'a> Signing<'a> {
-    pub fn new(region: &'a str, creds: &'a Value) -> Signing<'a> {
+    pub(crate) fn new(region: &'a str, creds: &'a Value) -> Signing<'a> {
         Signing { region, creds }
     }
 
@@ -73,29 +73,28 @@ fn sign_request(request: &mut SignRequest, sg: &Signing<'_>, payload_hash: &str)
 pub(super) struct ClientInner {
     pub endpoint_url: URL,
     pub opts: ClientOptions,
-    pub app_name: Mutex<String>,
-    pub app_version: Mutex<String>,
+    /// Name and version of the application that uses the client (shown in the user agent).
+    pub app_info: Mutex<Option<(String, String)>>,
     pub http: Mutex<reqwest::Client>,
     pub custom: Mutex<Option<Arc<dyn s3lite_kernel::domain::kernel::roundtrip::RoundTripper>>>,
     pub bucket_loc: Mutex<HashMap<String, String>>,
 }
 
 impl ClientInner {
-    pub fn new(endpoint_url: URL, options: ClientOptions) -> Result<ClientInner> {
+    pub(crate) fn new(endpoint_url: URL, options: ClientOptions) -> Result<ClientInner> {
         let http = new_http_client()?;
         let custom = Mutex::new(options.transport.0.clone());
         Ok(ClientInner {
             endpoint_url,
             opts: options,
-            app_name: Mutex::new(String::new()),
-            app_version: Mutex::new(String::new()),
+            app_info: Mutex::new(None),
             http: Mutex::new(http),
             custom,
             bucket_loc: Mutex::new(HashMap::new()),
         })
     }
 
-    pub fn secure(&self) -> bool {
+    pub(crate) fn secure(&self) -> bool {
         self.endpoint_url.scheme == "https"
     }
 
@@ -107,11 +106,10 @@ impl ClientInner {
         }
     }
 
-    pub fn user_agent(&self) -> String {
+    pub(crate) fn user_agent(&self) -> String {
         let mut ua = format!("s3.lite ({}; {}) s3client/v{}", std::env::consts::OS, std::env::consts::ARCH, LIBRARY_VERSION);
-        let (n, version) = (self.app_name.lock().clone(), self.app_version.lock().clone());
-        if n != "" && version != "" {
-            ua.push_str(&format!(" {n}/{version}"));
+        if let Some((name, version)) = &*self.app_info.lock() {
+            ua.push_str(&format!(" {name}/{version}"));
         }
         ua
     }
@@ -119,7 +117,7 @@ impl ClientInner {
     // ---- target URL -------------------------------------------------------------------------
 
     /// Returns (host, escaped path) for the request target.
-    pub fn target(&self, bucket: &str, object: &str) -> (String, String) {
+    pub(crate) fn target(&self, bucket: &str, object: &str) -> (String, String) {
         let host = self.endpoint_url.host.clone();
         let base = self.endpoint_url.path.trim_end_matches('/').to_string();
         if bucket == "" {
@@ -138,7 +136,7 @@ impl ClientInner {
         }
     }
 
-    fn host_header(&self, host: &str) -> String {
+    pub(crate) fn host_header(&self, host: &str) -> String {
         // Strip the default port, as the signing host must match the one sent by the HTTP stack.
         let secure = self.secure();
         if let Some(i) = host.rfind(':') {
@@ -159,7 +157,7 @@ impl ClientInner {
     }
 
     /// Builds and signs a request. Returns (url, headers to send).
-    pub fn prepare(&self, method: &str, metadata: &ReqMeta, sg: &Signing<'_>, payload_hash: &str) -> (String, Vec<(String, String)>) {
+    pub(crate) fn prepare(&self, method: &str, metadata: &ReqMeta, sg: &Signing<'_>, payload_hash: &str) -> (String, Vec<(String, String)>) {
         let (host, path) = self.target(&metadata.bucket, &metadata.object);
         let mut request = self.new_sign_request(method, &host, &path, metadata);
         if metadata.md5 != "" {
@@ -237,7 +235,7 @@ impl ClientInner {
 
     // ---- sending ----------------------------------------------------------------------------
 
-    pub async fn send(&self, method: &str, url: &str, headers: &[(String, String)], body: Bytes) -> Result<reqwest::Response> {
+    pub(crate) async fn send(&self, method: &str, url: &str, headers: &[(String, String)], body: Bytes) -> Result<reqwest::Response> {
         let rb = self.request_builder(method, url, headers)?;
         let has_body = matches!(method, "PUT" | "POST") || !body.is_empty();
         let rb = if has_body { rb.body(body) } else { rb };
@@ -260,7 +258,7 @@ impl ClientInner {
         Ok(rb)
     }
 
-    pub async fn dispatch(&self, rb: reqwest::RequestBuilder) -> Result<reqwest::Response> {
+    pub(crate) async fn dispatch(&self, rb: reqwest::RequestBuilder) -> Result<reqwest::Response> {
         let custom = self.custom.lock().clone();
         match custom {
             None => rb.send().await.map_err(anyhow::Error::new),
@@ -271,9 +269,12 @@ impl ClientInner {
         }
     }
 
-    /// Region a request is signed with: the override of the request or the (cached) region of its bucket.
-    async fn signing_region(&self, metadata: &ReqMeta) -> Result<String> {
-        if metadata.location != "" { Ok(metadata.location.clone()) } else { self.bucket_region(&metadata.bucket).await }
+    /// The URL and the signed headers of a buffered request.
+    pub(crate) async fn sign_buffered(&self, method: &str, metadata: &ReqMeta) -> Result<(String, Vec<(String, String)>)> {
+        let region = self.bucket_region(&metadata.bucket).await?;
+        let creds = self.opts.creds.get_value()?;
+        let payload_hash = self.buffered_payload_hash(metadata);
+        Ok(self.prepare(method, metadata, &Signing::new(&region, &creds), &payload_hash))
     }
 
     /// Payload hash of a buffered request: the given one, `UNSIGNED-PAYLOAD` over TLS, else the SHA256 of the body.
@@ -288,7 +289,7 @@ impl ClientInner {
     }
 
     /// executeMethod for buffered requests: signs, sends, retries and converts error responses.
-    pub async fn execute(&self, method: &str, metadata: ReqMeta) -> Result<reqwest::Response> {
+    pub(crate) async fn execute(&self, method: &str, metadata: ReqMeta) -> Result<reqwest::Response> {
         let max_retries = self.max_retries();
         let mut attempt = 0;
         let mut last_err: anyhow::Error = anyhow!("retries exhausted");
@@ -313,10 +314,7 @@ impl ClientInner {
 
     /// One try of [`ClientInner::execute`]; an `Err` is final (not retryable).
     async fn attempt(&self, method: &str, metadata: &ReqMeta) -> Result<Attempt> {
-        let region = self.signing_region(metadata).await?;
-        let creds = self.opts.creds.get_value()?;
-        let payload_hash = self.buffered_payload_hash(metadata);
-        let (url, headers) = self.prepare(method, metadata, &Signing::new(&region, &creds), &payload_hash);
+        let (url, headers) = self.sign_buffered(method, metadata).await?;
         let response = match self.send(method, &url, &headers, metadata.body.clone()).await {
             Ok(response) => response,
             Err(error) if is_request_error_retryable(&error) => return Ok(Attempt::Retry(error)),
@@ -348,7 +346,7 @@ impl ClientInner {
     /// Region mismatch: remembers the right region of the bucket; true when it differs from the one used so far.
     fn learned_region(&self, err_resp: &ErrorResponse, metadata: &ReqMeta) -> bool {
         let mismatch = err_resp.code == "InvalidRegion" || err_resp.code == "AuthorizationHeaderMalformed";
-        if !mismatch || err_resp.region == "" || metadata.location != "" || self.opts.region != "" {
+        if !mismatch || err_resp.region == "" || self.opts.region != "" {
             return false;
         }
         self.bucket_loc.lock().insert(metadata.bucket.clone(), err_resp.region.clone()).map(|previous| previous != err_resp.region).unwrap_or(true)
@@ -356,7 +354,7 @@ impl ClientInner {
 
     /// Streaming PUT (single attempt, no retry): sends `size` bytes read from `reader`.
     pub(crate) async fn execute_stream<R: tokio::io::AsyncRead + Unpin + Send>(&self, metadata: ReqMeta, reader: &mut R, size: i64) -> Result<reqwest::Response> {
-        let region = self.signing_region(&metadata).await?;
+        let region = self.bucket_region(&metadata.bucket).await?;
         let creds = self.opts.creds.get_value()?;
         let sg = Signing::new(&region, &creds);
         let use_chunked = !sg.is_anonymous() && !self.secure() && metadata.sha256 == "" && !metadata.unsigned;
@@ -389,7 +387,7 @@ impl ClientInner {
         let (sender, receiver) = tokio::sync::mpsc::channel::<BodyChunk>(4);
         let stream = futures::stream::unfold(receiver, |mut receiver| async move { receiver.recv().await.map(|item| (item, receiver)) });
         let mut rb = self.request_builder("PUT", &job.url, &job.headers)?;
-        rb = rb.header("Content-Length", job.content_length.to_string()).body(reqwest::Body::wrap_stream(SyncStream(std::sync::Mutex::new(Box::pin(stream)))));
+        rb = rb.header("Content-Length", job.content_length.to_string()).body(reqwest::Body::wrap_stream(SyncStream(Mutex::new(Box::pin(stream)))));
         let pump = Pump { reader, size: job.size, chunker: job.chunker, tx: sender, bucket: metadata.bucket.clone(), object: metadata.object.clone() };
         let (sent, pumped) = futures::future::join(self.dispatch(rb), pump.run()).await;
         pumped?;
@@ -604,13 +602,12 @@ fn apply_error_headers(err_resp: &mut ErrorResponse, headers: &reqwest::header::
 }
 
 /// reqwest streaming body wrapper that is Sync (the inner stream is only ever polled by one task).
-struct SyncStream(std::sync::Mutex<std::pin::Pin<Box<dyn futures::Stream<Item = std::result::Result<Bytes, std::io::Error>> + Send>>>);
+struct SyncStream(Mutex<std::pin::Pin<Box<dyn futures::Stream<Item = std::result::Result<Bytes, std::io::Error>> + Send>>>);
 
 impl futures::Stream for SyncStream {
     type Item = std::result::Result<Bytes, std::io::Error>;
     fn poll_next(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Option<Self::Item>> {
-        let mut guard = self.0.lock().unwrap();
-        guard.as_mut().poll_next(cx)
+        self.0.lock().as_mut().poll_next(cx)
     }
 }
 
@@ -626,18 +623,16 @@ pub(super) struct ReqMeta {
     pub md5: String,
     /// hex SHA256 of the payload ("" = derive)
     pub sha256: String,
-    /// signing region override
-    pub location: String,
     /// send `UNSIGNED-PAYLOAD` instead of hashing / chunk-signing the body
     pub unsigned: bool,
 }
 
 impl ReqMeta {
-    pub fn new(bucket: &str, object: &str) -> ReqMeta {
+    pub(crate) fn new(bucket: &str, object: &str) -> ReqMeta {
         ReqMeta { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }
     }
 
-    pub fn query(mut self, key: &str, text: &str) -> ReqMeta {
+    pub(crate) fn query(mut self, key: &str, text: &str) -> ReqMeta {
         self.query.push((key.to_string(), text.to_string()));
         self
     }
@@ -649,7 +644,7 @@ impl ReqMeta {
 
     /// Sets a header (Go `Header.Set`: an earlier value of the same name is replaced; a request with the same header
     /// twice is refused by the S3 servers that parse headers into typed fields, e.g. a second Content-Type).
-    pub fn header(mut self, key: &str, text: &str) -> ReqMeta {
+    pub(crate) fn header(mut self, key: &str, text: &str) -> ReqMeta {
         self.headers.retain(|(name, _)| !name.eq_ignore_ascii_case(key));
         self.headers.push((key.to_string(), text.to_string()));
         self
@@ -940,7 +935,7 @@ pub(super) fn header_map_of(headers: &reqwest::header::HeaderMap) -> Header {
 }
 
 /// Reads up to `buf.len()` bytes; `Ok(0)` means end of stream (Go's io.EOF is folded in).
-pub(super) async fn read_some<R: tokio::io::AsyncRead + Unpin + Send + ?Sized>(reader: &mut R, buffer: &mut [u8]) -> Result<usize> {
+pub(super) async fn read_some(reader: &mut (dyn tokio::io::AsyncRead + Unpin + Send), buffer: &mut [u8]) -> Result<usize> {
     if buffer.is_empty() {
         return Ok(0);
     }

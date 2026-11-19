@@ -7,13 +7,13 @@ use std::sync::Arc;
 const NS: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
 
 fn queue(id: &str, arn: &str, events: &[&str], filter: &str) -> String {
-    let ev: String = events.iter().map(|e| format!("<Event>{e}</Event>")).collect();
+    let ev: String = events.iter().map(|event| format!("<Event>{event}</Event>")).collect();
     format!("<QueueConfiguration><Id>{id}</Id>{filter}<Queue>{arn}</Queue>{ev}</QueueConfiguration>")
 }
 
 fn filter(rules: &[(&str, &str)]) -> String {
     let rs: String =
-        rules.iter().map(|(n, v)| format!("<FilterRule><Name>{n}</Name><Value>{v}</Value></FilterRule>")).collect();
+        rules.iter().map(|(n, rule)| format!("<FilterRule><Name>{n}</Name><Value>{rule}</Value></FilterRule>")).collect();
     format!("<Filter><S3Key>{rs}</S3Key></Filter>")
 }
 

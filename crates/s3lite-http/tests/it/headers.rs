@@ -14,14 +14,18 @@ fn sse_names_extend_the_base_name() {
 }
 
 // Internode and replication names keep the legacy `x-minio-` spelling: peers of the Go build speak it.
-#[test]
-fn internode_and_replication_names() {
+fn assert_internode_names() {
     assert_eq!(x::SRV_DEPLOYMENT_ID, "x-minio-deployment-id");
     assert_eq!(x::SRV_PEER_CALL, "x-minio-from-peer");
     assert_eq!(x::SRV_SERVER_STATUS, "x-minio-server-status");
     assert_eq!(x::SRV_FORCE_DELETE, "x-minio-force-delete");
     assert_eq!(x::SRV_SOURCE_M_TIME, "x-minio-source-mtime");
     assert_eq!(x::SRV_SOURCE_E_TAG, "x-minio-source-etag");
+}
+
+#[test]
+fn internode_and_replication_names() {
+    assert_internode_names();
     assert_eq!(x::SRV_TRANSITION, "X-Minio-Transition");
     assert_eq!(x::SRV_COMPRESSED, "X-Minio-Compressed");
     assert_eq!(x::SRV_SOURCE_REPLICATION_REQUEST, "X-Minio-Source-Replication-Request");
@@ -37,16 +41,16 @@ fn server_defaults() {
 
 #[test]
 fn neutral_request_headers_are_copied_to_the_upstream_names() {
-    let mut h = http::HeaderMap::new();
-    h.insert("x-s3lite-force-create", "true".parse().unwrap());
-    h.insert("x-minio-force-delete", "false".parse().unwrap());
-    h.insert("x-s3lite-force-delete", "true".parse().unwrap());
-    x::alias_request_headers(&mut h);
-    let get = |k: &str| h.get(k).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
+    let mut dir = http::HeaderMap::new();
+    dir.insert("x-s3lite-force-create", "true".parse().unwrap());
+    dir.insert("x-minio-force-delete", "false".parse().unwrap());
+    dir.insert("x-s3lite-force-delete", "true".parse().unwrap());
+    x::alias_request_headers(&mut dir);
+    let get = |k: &str| dir.get(k).and_then(|value| value.to_str().ok()).unwrap_or_default().to_string();
     assert_eq!(get(x::SRV_FORCE_CREATE), "true");
     assert_eq!(get(x::SRV_FORCE_DELETE), "true", "the neutral spelling wins when both are sent");
     assert_eq!(get("x-s3lite-force-create"), "true", "the neutral header stays: a signed request lists it");
-    assert!(!h.contains_key("x-s3lite-extract"), "an absent header stays absent");
+    assert!(!dir.contains_key("x-s3lite-extract"), "an absent header stays absent");
     for (neutral, upstream) in x::NEUTRAL_REQUEST_HEADERS {
         assert!(neutral.starts_with("x-s3lite-") && upstream.starts_with("x-minio-"), "{neutral} -> {upstream}");
     }

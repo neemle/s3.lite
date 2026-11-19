@@ -15,7 +15,7 @@ fn tagged_object() -> ObjectInfo {
         ("X-Amz-Meta-Size", "big"),
     ]
     .into_iter()
-    .map(|(k, v)| (k.to_string(), v.to_string()))
+    .map(|(k, value)| (k.to_string(), value.to_string()))
     .collect();
     ObjectInfo {
         name: "meta".into(),

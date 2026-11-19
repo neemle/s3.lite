@@ -12,9 +12,12 @@ use super::*;
 
 
 // Keep the completed/failed job stats 3 days before removing it
-pub(crate) const OLD_JOBS_EXPIRATION: Duration = Duration::from_secs(3 * 24 * 60 * 60);
+pub const OLD_JOBS_EXPIRATION: Duration = Duration::from_secs(3 * 24 * 60 * 60);
 
-pub(crate) const REDACTED_TEXT: &str = "**REDACTED**";
+// How often the metrics of the finished jobs that are old are purged.
+pub const BATCH_METRICS_PURGE_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+
+pub const REDACTED_TEXT: &str = "**REDACTED**";
 
 // time.Since(t) as a std Duration (negative clamps to zero)
 pub fn batch_time_since(time: Timestamp) -> Duration {
@@ -77,7 +80,7 @@ impl BatchJobRequest {
     }
 }
 
-pub(crate) async fn notify_endpoint(replication: &ReplState, ctx: &Ctx, info: &BatchJobInfo, endpoint: &str, token: &str) -> Result<()> {
+pub async fn notify_endpoint(replication: &ReplState, ctx: &Ctx, info: &BatchJobInfo, endpoint: &str, token: &str) -> Result<()> {
     if endpoint.is_empty() {
         return Ok(());
     }
@@ -115,7 +118,7 @@ impl BatchJobReplicateV1 {
 
 // Which of the Object Lock values of the source a pull copies with a version.
 #[derive(Clone, Copy, Default)]
-pub(crate) struct CopiedLock {
+pub struct CopiedLock {
     pub retention: bool,
     pub legal_hold: bool,
 }
@@ -141,7 +144,7 @@ fn take_object_lock_headers(metadata: &mut HashMap<String, String>) -> ::http::H
 // destination's clock. Outside a lock-enabled bucket the metadata has no
 // meaning and is not written. It reports the retention and legal hold that
 // the pull copies from the source.
-pub(crate) async fn batch_pull_object_lock(buckets: &BucketsState, bucket: &str, metadata: &mut HashMap<String, String>) -> Result<CopiedLock> {
+pub async fn batch_pull_object_lock(buckets: &BucketsState, bucket: &str, metadata: &mut HashMap<String, String>) -> Result<CopiedLock> {
     let config = buckets.bucket_object_lock_sys.get_value(bucket).await?;
     let headers = take_object_lock_headers(metadata);
     let mut copied = CopiedLock::default();
@@ -170,7 +173,7 @@ pub(crate) async fn batch_pull_object_lock(buckets: &BucketsState, bucket: &str,
 }
 
 // The version a pull writes to the destination key, and what it copies along.
-pub(crate) struct PullWrite<'a> {
+pub struct PullWrite<'a> {
     pub bucket: &'a str,
     pub object: &'a str,
     pub version_id: &'a str,
@@ -216,7 +219,7 @@ fn add_tag_values(values: &mut HashMap<String, Vec<String>>, tag_text: &str) {
 // The pull does not encrypt what it writes, so it supplies no encryption
 // values, whatever the source reports; and it does not read the destination
 // version it may replace, so the tags of that version are unknown.
-pub(crate) fn pull_authz_requests(write: &PullWrite<'_>) -> Vec<BatchAuthzRequest> {
+pub fn pull_authz_requests(write: &PullWrite<'_>) -> Vec<BatchAuthzRequest> {
     let metadata = CaseInsensitiveMap(write.user_defined);
     let (tag_text, has_tag_header) = metadata.lookup(xhttp::AMZ_OBJECT_TAGGING);
     let has_tags = has_tag_header && !tag_text.is_empty();
@@ -235,7 +238,7 @@ pub(crate) fn pull_authz_requests(write: &PullWrite<'_>) -> Vec<BatchAuthzReques
 }
 
 // Authorizes each request of a batch job for its principal, stopping at the first denial.
-pub(crate) async fn authorize_all(principal: &BatchJobPrincipal, requests: impl IntoIterator<Item = BatchAuthzRequest>) -> Result<()> {
+pub async fn authorize_all(principal: &BatchJobPrincipal, requests: impl IntoIterator<Item = BatchAuthzRequest>) -> Result<()> {
     for request in requests {
         principal.authorize(request).await?;
     }

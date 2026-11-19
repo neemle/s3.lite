@@ -67,11 +67,7 @@ impl EventNotifier {
     }
 
     // InitBucketTargets - initializes event notification system from notification.xml of all buckets.
-    pub async fn init_bucket_targets(&self, _ctx: &Ctx, obj_api: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
-        if obj_api.is_none() {
-            return Err(PeerError::ServerNotInitialized.into());
-        }
-
+    pub fn init_bucket_targets(&self) -> Result<()> {
         self.target_list.add_entry(self.app.notify.notify_target_list.targets())?;
         let _ = self.target_list.initialize(std::thread::available_parallelism().map_or(1, std::num::NonZero::get)); // TODO: make this configurable (y4m4)
         Ok(())

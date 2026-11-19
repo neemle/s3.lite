@@ -41,7 +41,7 @@ fn kms_put_opts(headers: &::http::HeaderMap, metadata: HashMap<String, String>) 
     // string, which the receiving ParseHTTP rejects; a nil Context is a
     // typed nil there and would be sent as "{}". Pass a plain map, or
     // nothing when no context was requested.
-    let sse_kms = encrypt::new_ssekms(&key_id, context.map(|context| context.0))?;
+    let sse_kms = encrypt::new_ssekms(&key_id, context.map(|context| context.0));
     Ok(ObjectOptions { server_side_encryption: Some(sse_kms), user_defined: metadata, ..Default::default() })
 }
 

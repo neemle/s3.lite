@@ -21,9 +21,6 @@ macro_rules! static_str_newtype {
         }
 
         impl $name {
-            pub fn string(&self) -> String {
-                self.0.to_string()
-            }
             pub fn as_str(&self) -> &str {
                 self.0
             }
@@ -95,8 +92,7 @@ pub(super) mod dur_ns {
         serializer.serialize_i64(value.as_nanos() as i64)
     }
     pub fn deserialize<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<StdDuration, D::Error> {
-        let n = i64::deserialize(deserializer)?;
-        Ok(StdDuration::from_nanos(n.max(0) as u64))
+        i64::deserialize(deserializer).map(|n| StdDuration::from_nanos(n.max(0) as u64))
     }
 }
 
@@ -104,12 +100,7 @@ pub(super) mod dur_ns {
 pub(super) mod dur_ns_vec {
     use super::*;
     pub fn serialize<S: serde::Serializer>(value: &Vec<StdDuration>, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        use serde::ser::SerializeSeq;
-        let mut seq = serializer.serialize_seq(Some(value.len()))?;
-        for duration in value {
-            seq.serialize_element(&(duration.as_nanos() as i64))?;
-        }
-        seq.end()
+        serializer.collect_seq(value.iter().map(|duration| duration.as_nanos() as i64))
     }
     pub fn deserialize<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<StdDuration>, D::Error> {
         let value: Vec<i64> = Vec::deserialize(deserializer)?;

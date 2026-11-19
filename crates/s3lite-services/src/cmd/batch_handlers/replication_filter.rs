@@ -6,23 +6,23 @@ use crate::internal::http as xhttp;
 use super::*;
 
 /// The filter of a replication job: which of the objects found at the source the job takes along.
-pub(super) struct ObjectFilter(BatchReplicateFilter);
+pub struct ObjectFilter(BatchReplicateFilter);
 
 impl ObjectFilter {
-    pub(super) fn new(filter: &BatchReplicateFilter) -> Self {
+    pub fn new(filter: &BatchReplicateFilter) -> Self {
         ObjectFilter(filter.clone())
     }
 
-    pub(super) fn has_tags(&self) -> bool {
+    pub fn has_tags(&self) -> bool {
         !self.0.tags.is_empty()
     }
 
-    pub(super) fn has_metadata(&self) -> bool {
+    pub fn has_metadata(&self) -> bool {
         !self.0.metadata.is_empty()
     }
 
     /// Whether the metadata filter looks at the storage class only, which a listing reports already.
-    pub(super) fn only_storage_class(&self) -> bool {
+    pub fn only_storage_class(&self) -> bool {
         matches!(self.0.metadata.as_slice(), [only] if only.key.to_lowercase() == xhttp::AMZ_STORAGE_CLASS.to_lowercase())
     }
 
@@ -54,31 +54,29 @@ impl ObjectFilter {
         any_pair_matches(&self.0.metadata, headers)
     }
 
-    /// Whether a pull leaves the object out: its age or date is outside the bounds of the filter, or it matches the tag
-    /// or metadata filter.
-    pub(super) fn skips_pulled(&self, object: &ObjectInfo) -> bool {
-        if self.excluded_by_age(object.mod_time) {
-            return true;
-        }
+    /// The verdict of the tag or metadata filter on an object with the given encoded tags and headers; `None` when the
+    /// job has neither filter. The tag filter takes precedence over the metadata filter.
+    fn content_verdict(&self, tag_text: &str, metadata: &HashMap<String, String>) -> Option<bool> {
         if self.has_tags() {
-            return self.matches_tags(&object.user_tags);
+            return Some(self.matches_tags(tag_text));
         }
-        self.matches_metadata(&object.user_defined)
+        self.has_metadata().then(|| self.matches_metadata(metadata))
     }
 
-    /// Whether a push takes the version along. Without a tag or metadata filter, a push to or from an S3 service takes
-    /// every version and any other push mirrors the latest one only.
-    pub(super) fn selects_for_push(&self, info: &FileInfo, involves_s3: bool) -> bool {
+    /// Whether a pull takes the object along: its age and dates are inside the bounds of the filter and it matches the
+    /// tag or metadata filter, as for a push.
+    pub fn selects_for_pull(&self, object: &ObjectInfo) -> bool {
+        !self.excluded_by_age(object.mod_time) && self.content_verdict(&object.user_tags, &object.user_defined).unwrap_or(true)
+    }
+
+    /// Whether a push takes the version along. Without a tag or metadata filter, a push between two clusters takes every
+    /// version and a push to or from an S3 service mirrors the latest one only (like `mc mirror`).
+    pub fn selects_for_push(&self, info: &FileInfo, involves_s3: bool) -> bool {
         if self.excluded_by_age(info.mod_time) {
             return false;
         }
-        if self.has_tags() {
-            return self.matches_tags(info.metadata.get(xhttp::AMZ_OBJECT_TAGGING).map_or("", String::as_str));
-        }
-        if self.has_metadata() {
-            return self.matches_metadata(&info.metadata);
-        }
-        !involves_s3 || info.is_latest
+        let tag_text = info.metadata.get(xhttp::AMZ_OBJECT_TAGGING).map_or("", String::as_str);
+        self.content_verdict(tag_text, &info.metadata).unwrap_or(!involves_s3 || info.is_latest)
     }
 }
 

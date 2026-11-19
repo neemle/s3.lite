@@ -40,10 +40,6 @@ impl XlMetaV2 {
         }
         let mut destination = XlMetaV2Version::default();
         destination.unmarshal_v(x.meta_v, &x.versions[index as usize].meta)?;
-        if false
-            && x.versions[index as usize].header.version_id != destination.get_version_id() {
-                panic!("header: {:x?} != object id: {:x?}", x.versions[index as usize].header.version_id, destination.get_version_id());
-            }
         Ok(destination)
     }
 
@@ -54,23 +50,23 @@ impl XlMetaV2 {
         if index < 0 || index as usize >= x.versions.len() {
             return Err(StorageError::FileNotFound.into());
         }
-        let index = index as usize;
+        x.replace_version(index as usize, ver);
+        Ok(())
+    }
+
+    /// Replaces the version at an index that is there.
+    /// Note that versions may become re-sorted if modtime changes.
+    pub(crate) fn replace_version(&mut self, index: usize, ver: XlMetaV2Version) {
+        let x = self;
         let ver = ver.for_storage(x.settings.meta_prefix);
         let prev_mod = x.versions[index].header.mod_time;
         let mut prev_meta = std::mem::take(&mut x.versions[index].meta);
         prev_meta.clear();
-        match ver.marshal_msg(prev_meta) {
-            Ok(meta) => x.versions[index].meta = meta,
-            Err(error) => {
-                x.versions[index].meta = Vec::new();
-                return Err(error);
-            }
-        }
+        x.versions[index].meta = ver.encode_msg(prev_meta);
         x.versions[index].header = ver.header();
         if prev_mod != x.versions[index].header.mod_time {
             x.sort_by_mod_time();
         }
-        Ok(())
     }
 
     /// getDataDirs will return all data directories in the metadata
@@ -106,15 +102,7 @@ impl XlMetaV2 {
         }
 
         // We should sort.
-        x.versions.sort_by(|left, right| {
-            if left.header.sorts_before(right.header) {
-                std::cmp::Ordering::Less
-            } else if right.header.sorts_before(left.header) {
-                std::cmp::Ordering::Greater
-            } else {
-                std::cmp::Ordering::Equal
-            }
-        });
+        x.versions.sort_by(|left, right| right.header.sorts_before(left.header).cmp(&left.header.sorts_before(right.header)));
     }
 
     /// DeleteVersion deletes the version specified by version id.
@@ -177,7 +165,7 @@ impl XlMetaV2 {
             return Ok(String::new());
         }
         ver.object_v2.as_mut().unwrap().remove_restore_hdrs();
-        self.set_idx(i, ver.clone())?;
+        self.replace_version(i as usize, ver.clone());
         let o2 = ver.object_v2.as_ref().unwrap();
         if self.shared_data_dir_count(o2.version_id, o2.data_dir) > 0 {
             return Ok(String::new());
@@ -247,7 +235,7 @@ impl XlMetaV2 {
                 dm.meta_sys = msgp::Nilable::make();
             }
             set_delete_marker_replication_meta(dm, file_info);
-            self.set_idx(i as isize, ver)?;
+            self.replace_version(i, ver);
             return Ok(String::new());
         }
         self.versions.remove(i);
@@ -270,7 +258,7 @@ impl XlMetaV2 {
             o2.meta_sys.insert(k.clone(), msgp::go_string_to_bytes(value).into_owned());
         }
         let dd = uuid_string(o2.data_dir);
-        self.set_idx(i as isize, ver)?;
+        self.replace_version(i, ver);
         Ok(dd)
     }
 
@@ -293,7 +281,7 @@ impl XlMetaV2 {
         if file_info.transition_status == lifecycle::TRANSITION_COMPLETE {
             ver.object_v2.as_mut().unwrap().set_transition(file_info);
             ver.object_v2.as_mut().unwrap().reset_inline_data();
-            error = self.set_idx(i as isize, ver.clone());
+            self.replace_version(i, ver.clone());
         } else {
             self.versions.remove(i);
             // if uv has tiered content we add a

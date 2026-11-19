@@ -14,97 +14,97 @@ fn list() -> (Arc<TargetList>, CancellationToken) {
 }
 
 fn as_targets(ts: &[&Arc<FakeTarget>]) -> Vec<Arc<dyn EventTarget>> {
-    ts.iter().map(|t| (*t).clone() as Arc<dyn EventTarget>).collect()
+    ts.iter().map(|target| (*target).clone() as Arc<dyn EventTarget>).collect()
 }
 
 #[test]
 fn a_new_list_is_empty_and_has_zero_stats() {
-    let (l, _t) = list();
-    assert!(l.list_all().is_empty() && l.targets().is_empty() && l.target_map().is_empty());
-    let s = l.stats();
-    assert_eq!((s.total_events, s.events_skipped, s.current_queued_calls, s.events_errors_total, s.current_send_calls), (0, 0, 0, 0, 0));
-    assert!(s.target_stats.is_empty());
+    let (target_list, _t) = list();
+    assert!(target_list.list_all().is_empty() && target_list.targets().is_empty() && target_list.target_map().is_empty());
+    let stats = target_list.stats();
+    assert_eq!((stats.total_events, stats.events_skipped, stats.current_queued_calls, stats.events_errors_total, stats.current_send_calls), (0, 0, 0, 0, 0));
+    assert!(stats.target_stats.is_empty());
 }
 
 #[test]
 fn add_registers_targets_and_rejects_a_duplicate_id() {
-    let (l, _t) = list();
-    let (a, b) = (FakeTarget::new("1"), FakeTarget::new("2"));
-    l.add_entry(as_targets(&[&a, &b])).unwrap();
-    assert!(l.exists(&tid("1", "fake")) && l.exists(&tid("2", "fake")));
-    assert!(!l.exists(&tid("3", "fake")));
-    assert!(!l.exists(&tid("1", "other")), "the target name is part of the identity");
-    let mut ids: Vec<String> = l.list_all().iter().map(s3lite_notify::internal::event::TargetID::string).collect();
+    let (target_list, _t) = list();
+    let (fake_target, second_target) = (FakeTarget::new("1"), FakeTarget::new("2"));
+    target_list.add_entry(as_targets(&[&fake_target, &second_target])).unwrap();
+    assert!(target_list.exists(&tid("1", "fake")) && target_list.exists(&tid("2", "fake")));
+    assert!(!target_list.exists(&tid("3", "fake")));
+    assert!(!target_list.exists(&tid("1", "other")), "the target name is part of the identity");
+    let mut ids: Vec<String> = target_list.list_all().iter().map(s3lite_notify::internal::event::TargetID::string).collect();
     ids.sort();
     assert_eq!(ids, ["1:fake", "2:fake"]);
-    assert_eq!(l.targets().len(), 2);
+    assert_eq!(target_list.targets().len(), 2);
 
     let dup = FakeTarget::new("1");
-    let error = l.add_entry(as_targets(&[&dup])).unwrap_err().to_string();
+    let error = target_list.add_entry(as_targets(&[&dup])).unwrap_err().to_string();
     assert_eq!(error, "target 1:fake already exists");
-    assert_eq!(l.list_all().len(), 2, "the rejected duplicate is not registered");
+    assert_eq!(target_list.list_all().len(), 2, "the rejected duplicate is not registered");
 }
 
 #[test]
 fn add_stops_at_the_first_duplicate_but_keeps_what_came_before_it() {
-    let (l, _t) = list();
-    let (a, b, dup) = (FakeTarget::new("a"), FakeTarget::new("b"), FakeTarget::new("a"));
-    l.add_entry(as_targets(&[&a])).unwrap();
-    assert!(l.add_entry(as_targets(&[&b, &dup])).is_err());
-    assert!(l.exists(&tid("b", "fake")), "targets before the duplicate were added");
+    let (target_list, _t) = list();
+    let (fake_target, second_target, dup) = (FakeTarget::new("a"), FakeTarget::new("b"), FakeTarget::new("a"));
+    target_list.add_entry(as_targets(&[&fake_target])).unwrap();
+    assert!(target_list.add_entry(as_targets(&[&second_target, &dup])).is_err());
+    assert!(target_list.exists(&tid("b", "fake")), "targets before the duplicate were added");
 }
 
 #[test]
 fn the_list_answers_the_bucket_rules_lookup_question() {
-    let (l, _t) = list();
-    l.add_entry(as_targets(&[&FakeTarget::new("7")])).unwrap();
-    assert!(TargetLookup::exists(&*l, &tid("7", "fake")));
-    assert!(!TargetLookup::exists(&*l, &tid("8", "fake")));
-    let l2 = l;
+    let (target_list, _t) = list();
+    target_list.add_entry(as_targets(&[&FakeTarget::new("7")])).unwrap();
+    assert!(TargetLookup::exists(&*target_list, &tid("7", "fake")));
+    assert!(!TargetLookup::exists(&*target_list, &tid("8", "fake")));
+    let l2 = target_list;
     assert!(TargetLookup::exists(&l2, &tid("7", "fake")), "an Arc of the list is a lookup too");
 }
 
 #[test]
 fn remove_closes_and_forgets_the_named_targets_only() {
-    let (l, _t) = list();
-    let (a, b) = (FakeTarget::new("a"), FakeTarget::new("b"));
-    l.add_entry(as_targets(&[&a, &b])).unwrap();
-    l.remove_entries(&new_target_id_set(&[tid("a", "fake"), tid("missing", "fake")]));
-    assert_eq!(a.closes.load(Ordering::SeqCst), 1);
-    assert_eq!(b.closes.load(Ordering::SeqCst), 0);
-    assert!(!l.exists(&tid("a", "fake")) && l.exists(&tid("b", "fake")));
+    let (target_list, _t) = list();
+    let (fake_target, second_target) = (FakeTarget::new("a"), FakeTarget::new("b"));
+    target_list.add_entry(as_targets(&[&fake_target, &second_target])).unwrap();
+    target_list.remove_entries(&new_target_id_set(&[tid("a", "fake"), tid("missing", "fake")]));
+    assert_eq!(fake_target.closes.load(Ordering::SeqCst), 1);
+    assert_eq!(second_target.closes.load(Ordering::SeqCst), 0);
+    assert!(!target_list.exists(&tid("a", "fake")) && target_list.exists(&tid("b", "fake")));
 }
 
 #[test]
 fn a_sync_send_reaches_exactly_the_selected_targets() {
-    let (l, _t) = list();
-    let (a, b, c) = (FakeTarget::new("a"), FakeTarget::new("b"), FakeTarget::new("c"));
-    l.add_entry(as_targets(&[&a, &b, &c])).unwrap();
-    l.deliver_entry(ev("photos", "cat.png"), new_target_id_set(&[tid("a", "fake"), tid("b", "fake"), tid("ghost", "fake")]), true);
-    assert_eq!(a.saved_keys(), ["cat.png"]);
-    assert_eq!(b.saved_keys(), ["cat.png"]);
-    assert!(c.saved.lock().is_empty(), "an unselected target gets nothing");
-    let s = l.stats();
-    assert_eq!((s.total_events, s.events_errors_total, s.current_send_calls), (1, 0, 0), "one send call is one event, however many targets");
-    assert_eq!(s.target_stats.len(), 3, "every registered target has a stats row, selected or not");
-    assert_eq!((s.target_stats[&tid("a", "fake")].total_events, s.target_stats[&tid("a", "fake")].failed_events), (1, 0));
-    assert_eq!(s.target_stats[&tid("c", "fake")].total_events, 0);
+    let (target_list, _t) = list();
+    let (fake_target, second_target, third_target) = (FakeTarget::new("a"), FakeTarget::new("b"), FakeTarget::new("c"));
+    target_list.add_entry(as_targets(&[&fake_target, &second_target, &third_target])).unwrap();
+    target_list.deliver_entry(ev("photos", "cat.png"), new_target_id_set(&[tid("a", "fake"), tid("b", "fake"), tid("ghost", "fake")]), true);
+    assert_eq!(fake_target.saved_keys(), ["cat.png"]);
+    assert_eq!(second_target.saved_keys(), ["cat.png"]);
+    assert!(third_target.saved.lock().is_empty(), "an unselected target gets nothing");
+    let stats = target_list.stats();
+    assert_eq!((stats.total_events, stats.events_errors_total, stats.current_send_calls), (1, 0, 0), "one send call is one event, however many targets");
+    assert_eq!(stats.target_stats.len(), 3, "every registered target has a stats row, selected or not");
+    assert_eq!((stats.target_stats[&tid("a", "fake")].total_events, stats.target_stats[&tid("a", "fake")].failed_events), (1, 0));
+    assert_eq!(stats.target_stats[&tid("c", "fake")].total_events, 0);
 }
 
 #[test]
 fn a_failing_target_is_counted_and_does_not_stop_the_others() {
-    let (l, _t) = list();
+    let (target_list, _t) = list();
     let (good, bad) = (FakeTarget::new("good"), FakeTarget::new("bad"));
     bad.fail.store(true, Ordering::SeqCst);
-    l.add_entry(as_targets(&[&good, &bad])).unwrap();
-    l.deliver_entry(ev("b", "k1"), new_target_id_set(&[tid("good", "fake"), tid("bad", "fake")]), true);
-    l.deliver_entry(ev("b", "k2"), new_target_id_set(&[tid("good", "fake"), tid("bad", "fake")]), true);
+    target_list.add_entry(as_targets(&[&good, &bad])).unwrap();
+    target_list.deliver_entry(ev("b", "k1"), new_target_id_set(&[tid("good", "fake"), tid("bad", "fake")]), true);
+    target_list.deliver_entry(ev("b", "k2"), new_target_id_set(&[tid("good", "fake"), tid("bad", "fake")]), true);
     assert_eq!(good.saved_keys().len(), 2);
-    let s = l.stats();
-    assert_eq!((s.total_events, s.events_errors_total), (2, 2));
-    let bad_stat = &s.target_stats[&tid("bad", "fake")];
+    let stats = target_list.stats();
+    assert_eq!((stats.total_events, stats.events_errors_total), (2, 2));
+    let bad_stat = &stats.target_stats[&tid("bad", "fake")];
     assert_eq!((bad_stat.total_events, bad_stat.failed_events, bad_stat.current_send_calls), (2, 2, 0));
-    let good_stat = &s.target_stats[&tid("good", "fake")];
+    let good_stat = &stats.target_stats[&tid("good", "fake")];
     assert_eq!((good_stat.total_events, good_stat.failed_events), (2, 0));
 }
 
@@ -115,38 +115,38 @@ fn stats_report_the_length_of_a_targets_queue_store() {
     qs.open().unwrap();
     qs.put(ev("b", "one")).unwrap();
     qs.put(ev("b", "two")).unwrap();
-    let (l, _t) = list();
+    let (target_list, _t) = list();
     let stored = FakeTarget::with_store("stored", Arc::new(qs));
     let plain = FakeTarget::new("plain");
-    l.add_entry(as_targets(&[&stored, &plain])).unwrap();
-    let s = l.stats();
-    assert_eq!(s.target_stats[&tid("stored", "fake")].current_queue, 2);
-    assert_eq!(s.target_stats[&tid("plain", "fake")].current_queue, 0, "a target without a store has no queue");
+    target_list.add_entry(as_targets(&[&stored, &plain])).unwrap();
+    let stats = target_list.stats();
+    assert_eq!(stats.target_stats[&tid("stored", "fake")].current_queue, 2);
+    assert_eq!(stats.target_stats[&tid("plain", "fake")].current_queue, 0, "a target without a store has no queue");
 }
 
 #[test]
 fn events_queued_before_the_workers_start_are_visible_in_the_stats() {
-    let (l, _t) = list();
-    let a = FakeTarget::new("a");
-    l.add_entry(as_targets(&[&a])).unwrap();
+    let (target_list, _t) = list();
+    let fake_target = FakeTarget::new("a");
+    target_list.add_entry(as_targets(&[&fake_target])).unwrap();
     for i in 0..3 {
-        l.deliver_entry(ev("b", &format!("k{i}")), new_target_id_set(&[tid("a", "fake")]), false);
+        target_list.deliver_entry(ev("b", &format!("k{i}")), new_target_id_set(&[tid("a", "fake")]), false);
     }
-    assert_eq!(l.stats().current_queued_calls, 3);
-    assert!(a.saved.lock().is_empty(), "an async send only queues");
+    assert_eq!(target_list.stats().current_queued_calls, 3);
+    assert!(fake_target.saved.lock().is_empty(), "an async send only queues");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_send_workers_drain_the_async_queue_and_stop_with_the_list_context() {
-    let (l, token) = list();
-    let (a, b) = (FakeTarget::new("a"), FakeTarget::new("b"));
-    l.add_entry(as_targets(&[&a, &b])).unwrap();
-    let workers = tokio::spawn(l.clone().start_send_workers(3));
+    let (target_list, token) = list();
+    let (fake_target, second_target) = (FakeTarget::new("a"), FakeTarget::new("b"));
+    target_list.add_entry(as_targets(&[&fake_target, &second_target])).unwrap();
+    let workers = tokio::spawn(target_list.clone().start_send_workers(3));
     for i in 0..20 {
-        l.deliver_entry(ev("bucket", &format!("obj-{i}")), new_target_id_set(&[tid("a", "fake"), tid("b", "fake")]), false);
+        target_list.deliver_entry(ev("bucket", &format!("obj-{i}")), new_target_id_set(&[tid("a", "fake"), tid("b", "fake")]), false);
     }
-    wait_for("both targets to receive 20 events", || a.saved.lock().len() == 20 && b.saved.lock().len() == 20);
-    let mut keys = a.saved_keys();
+    wait_for("both targets to receive 20 events", || fake_target.saved.lock().len() == 20 && second_target.saved.lock().len() == 20);
+    let mut keys = fake_target.saved_keys();
     keys.sort();
     let mut want: Vec<String> = (0..20).map(|i| format!("obj-{i}")).collect();
     want.sort();
@@ -154,7 +154,7 @@ async fn the_send_workers_drain_the_async_queue_and_stop_with_the_list_context()
     // The list counts an event as sent only after every target finished saving it, and a worker takes the event off the
     // queue before that: so the last event may still be uncounted when both targets already hold it.
     wait_for("the queue to be empty and every event to be counted", || {
-        let stats = l.stats();
+        let stats = target_list.stats();
         stats.current_queued_calls == 0 && stats.total_events == 20
     });
 
@@ -164,16 +164,16 @@ async fn the_send_workers_drain_the_async_queue_and_stop_with_the_list_context()
 
 #[test]
 fn after_the_context_is_cancelled_an_async_send_is_skipped_and_counts_the_queued_backlog() {
-    let (l, token) = list();
-    let a = FakeTarget::new("a");
-    l.add_entry(as_targets(&[&a])).unwrap();
+    let (target_list, token) = list();
+    let fake_target = FakeTarget::new("a");
+    target_list.add_entry(as_targets(&[&fake_target])).unwrap();
     for i in 0..2 {
-        l.deliver_entry(ev("b", &format!("q{i}")), new_target_id_set(&[tid("a", "fake")]), false);
+        target_list.deliver_entry(ev("b", &format!("q{i}")), new_target_id_set(&[tid("a", "fake")]), false);
     }
     token.cancel();
-    l.deliver_entry(ev("b", "late"), new_target_id_set(&[tid("a", "fake")]), false);
-    let s = l.stats();
-    assert_eq!(s.events_skipped, 2, "the ported behaviour adds the length of the queue, as the Go code does");
-    assert_eq!(s.current_queued_calls, 2, "the late event was not queued");
-    assert!(a.saved.lock().is_empty());
+    target_list.deliver_entry(ev("b", "late"), new_target_id_set(&[tid("a", "fake")]), false);
+    let stats = target_list.stats();
+    assert_eq!(stats.events_skipped, 2, "the ported behaviour adds the length of the queue, as the Go code does");
+    assert_eq!(stats.current_queued_calls, 2, "the late event was not queued");
+    assert!(fake_target.saved.lock().is_empty());
 }

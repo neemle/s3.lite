@@ -3,9 +3,6 @@
 use super::*;
 use crate::prelude::*;
 
-
-use crate::internal::bpool;
-
 // http.ResponseWriter-ish error handler: (w, r, err) -> response
 pub type ForwarderErrorHandler = Arc<dyn Fn(&http::Request<Bytes>, Error) -> http::Response<Bytes> + Send + Sync>;
 
@@ -38,61 +35,6 @@ pub fn new_forwarder(mut forwarder: Forwarder) -> Forwarder {
     }
 
     forwarder
-}
-
-// httputil.BufferPool
-pub trait BufferPool: Send + Sync {
-    fn get_value(&self) -> Vec<u8>;
-    fn put(&self, buffer: Vec<u8>);
-}
-
-pub struct BufPool {
-    pub sz: usize,
-    pub pool: bpool::Pool<Option<Box<Vec<u8>>>>, // bpool.Pool[*[]byte]
-}
-
-impl BufPool {
-    pub fn put(&self, buffer: Vec<u8>) {
-        if buffer.capacity() < self.sz || buffer.capacity() > self.sz * 2 {
-            // Buffer too small or will likely leak memory after being expanded.
-            // Drop it.
-            return;
-        }
-        self.pool.put(Some(Box::new(buffer)));
-    }
-
-    pub fn get_value(&self) -> Vec<u8> {
-        let bufp = self.pool.get_value();
-        match bufp {
-            None => Vec::with_capacity(self.sz),
-            Some(mut buffer) => {
-                if buffer.capacity() < self.sz {
-                    return Vec::with_capacity(self.sz);
-                }
-                buffer.resize(self.sz, 0); // (*bufp)[:b.sz]
-                *buffer
-            }
-        }
-    }
-}
-
-impl BufferPool for BufPool {
-    fn get_value(&self) -> Vec<u8> {
-        BufPool::get_value(self)
-    }
-    fn put(&self, buffer: Vec<u8>) {
-        BufPool::put(self, buffer)
-    }
-}
-
-pub fn new_buf_pool(size: usize) -> Arc<dyn BufferPool> {
-    Arc::new(BufPool {
-        sz: size,
-        pool: bpool::Pool { new: Some(Box::new(move || {
-            let buffer = vec![0u8; size];
-            Some(Box::new(buffer))
-        })), ..Default::default() },
-    })
 }
 
 impl Forwarder {
@@ -139,59 +81,34 @@ impl Forwarder {
     //
     //	`http: proxy error: context canceled` printed by Golang
     pub(crate) fn custom_err_handler(&self, _r: &http::Request<Bytes>, err: Error) -> http::Response<Bytes> {
-        // TODO(port): `err != context.Canceled` comparison
-        if let Some(logger) = &self.logger
-            && err.to_string() != "context canceled" {
-                logger(&err);
-            }
+        if let Some(logger) = &self.logger {
+            logger(&err);
+        }
         http::Response::builder().status(http::StatusCode::BAD_GATEWAY).body(Bytes::new()).unwrap()
-    }
-
-    pub(crate) fn get_url_from_request(&self, req: &http::Request<Bytes>) -> http::Uri {
-        // If the Request was created by Go via a real HTTP request,  RequestURI will
-        // contain the original query string. If the Request was created in code, RequestURI
-        // will be empty, and we will use the URL object instead
-        // TODO(port): RequestURI vs URL distinction: http::Request has a single uri().
-        
-        req.uri().clone()
     }
 
     // Modify the request to handle the target URL
     pub(crate) fn modify_request(&self, out_req: &mut http::Request<Bytes>, target: &http::Uri) {
-        // outReq.URL = copyURL(outReq.URL)
-        let out_url = copy_url(out_req.uri());
-        let mut parts = out_url.into_parts();
+        let mut parts = out_req.uri().clone().into_parts();
         parts.scheme = target.scheme().cloned();
         parts.authority = target.authority().cloned();
-
-        let url = self.get_url_from_request(out_req);
-
-        // outReq.URL.Path = u.Path; RawPath = u.RawPath; RawQuery = u.RawQuery
-        parts.path_and_query = url.path_and_query().cloned();
-        // outReq.RequestURI = "" // Outgoing request should not have RequestURI
+        // an authority-form target (CONNECT) has no scheme: the request keeps its own target
         if let Ok(uri) = http::Uri::from_parts(parts) {
             *out_req.uri_mut() = uri;
         }
 
         // Do not pass client Host header unless requested.
-        if !self.pass_host {
-            // outReq.Host = target.Host
-            if let Some(authority) = target.authority()
-                && let Ok(header_value) = http::HeaderValue::from_str(authority.as_str()) {
-                    out_req.headers_mut().insert(http::header::HOST, header_value);
-                }
+        if !self.pass_host
+            && let Some(authority) = target.authority()
+        {
+            // an authority is always a valid header value
+            let _ = http::HeaderValue::from_str(authority.as_str()).map(|host| out_req.headers_mut().insert(http::header::HOST, host));
         }
 
         // TODO: only supports HTTP 1.1 for now.
         *out_req.version_mut() = http::Version::HTTP_11;
 
         self.rewriter.as_ref().unwrap().rewrite(out_req);
-
-        // Disable closeNotify when method GET for http pipelining
-        if out_req.method() == http::Method::GET {
-            // quietReq := outReq.WithContext(context.Background())
-            // TODO(port): no request-context in http::Request
-        }
     }
 }
 
@@ -203,11 +120,6 @@ async fn relayed(response: reqwest::Response) -> http::Response<Bytes> {
     }
     let body = response.bytes().await.unwrap_or_default();
     builder.body(body).unwrap()
-}
-
-// copyURL provides update safe copy by avoiding shallow copying User field
-pub(crate) fn copy_url(i: &http::Uri) -> http::Uri {
-    i.clone()
 }
 
 // headerRewriter is responsible for removing hop-by-hop headers and setting forwarding headers
@@ -236,10 +148,9 @@ fn view_of<'a>(req: &'a http::Request<Bytes>, peer: &'a (String, bool, String), 
 
 // setIfEmpty sets a forwarding header the request does not carry yet (or carries empty).
 fn set_if_empty(headers: &mut http::HeaderMap, key: &'static str, value: &str) {
-    if headers.get(key).is_none_or(|old| old.is_empty())
-        && let Ok(header_value) = http::HeaderValue::from_str(value)
-    {
-        headers.insert(key, header_value);
+    if headers.get(key).is_none_or(|old| old.is_empty()) {
+        // the values set here are addresses, ports and host names: valid header values
+        let _ = http::HeaderValue::from_str(value).map(|forwarded| headers.insert(key, forwarded));
     }
 }
 

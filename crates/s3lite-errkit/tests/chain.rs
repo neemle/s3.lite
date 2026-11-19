@@ -54,15 +54,15 @@ fn error_set_members_are_reachable() {
 fn err_match_works_behind_a_trait_object() {
     let list: Vec<&dyn ErrMatch> = vec![&Disk::NotFound, &Other];
     let err = anyhow::Error::new(Other).context("ctx");
-    assert!(list.iter().any(|m| m.matches(&err)));
+    assert!(list.iter().any(|matcher| matcher.matches(&err)));
     let err = anyhow::Error::new(Disk::Faulty);
-    assert!(!list.iter().any(|m| m.matches(&err)));
+    assert!(!list.iter().any(|matcher| matcher.matches(&err)));
 }
 
 #[test]
 fn wire_text_round_trips() {
-    for v in Disk::ALL {
-        assert_eq!(Disk::from_wire(&v.to_string()), Some(*v));
+    for all in Disk::ALL {
+        assert_eq!(Disk::from_wire(&all.to_string()), Some(*all));
     }
     assert_eq!(Disk::from_wire("nope"), None);
     let wrapped = Err::<(), _>(Disk::NotFound).context("ctx").unwrap_err();

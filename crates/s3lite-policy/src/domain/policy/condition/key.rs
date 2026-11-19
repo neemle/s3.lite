@@ -75,25 +75,6 @@ impl Deref for KeySet {
         &self.0
     }
 }
-impl DerefMut for KeySet {
-    fn deref_mut(&mut self) -> &mut BTreeSet<Key> {
-        &mut self.0
-    }
-}
-impl<'a> IntoIterator for &'a KeySet {
-    type Item = &'a Key;
-    type IntoIter = std::collections::btree_set::Iter<'a, Key>;
-    fn into_iter(self) -> Self::IntoIter {
-        self.0.iter()
-    }
-}
-impl IntoIterator for KeySet {
-    type Item = Key;
-    type IntoIter = std::collections::btree_set::IntoIter<Key>;
-    fn into_iter(self) -> Self::IntoIter {
-        self.0.into_iter()
-    }
-}
 
 /// NewKeySet - returns new KeySet contains given keys.
 pub fn new_key_set(keys: impl IntoIterator<Item = Key>) -> KeySet {
@@ -140,10 +121,6 @@ impl KeySet {
     /// String - fmt.Sprintf("%v", set.ToSlice()).
     pub fn string(&self) -> String {
         key_set_go_fmt(self)
-    }
-
-    pub fn duplicate(&self) -> KeySet {
-        self.clone()
     }
 }
 

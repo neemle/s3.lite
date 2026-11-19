@@ -87,6 +87,9 @@ mod trace;
 mod track;
 mod write;
 
+#[cfg(test)]
+mod tests;
+
 use s3lite_http::internal::http::FrontService;
 use s3lite_services::cmd::AppState;
 use std::sync::Arc;

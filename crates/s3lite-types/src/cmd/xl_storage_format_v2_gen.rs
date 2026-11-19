@@ -1,606 +1,443 @@
-//! PORT OF go-src/cmd/xl-storage-format-v2_gen.go (2444 lines): MarshalMsg / UnmarshalMsg bodies,
-//! transliterated 1:1 onto vendor::msgp. The streaming EncodeMsg / DecodeMsg variants and Msgsize
-//! are not ported (nothing in the port streams these types; Msgsize is only a capacity hint).
-//!
-//! Generated-port code: it mirrors the Go generator output (long straight-line bodies by design).
+//! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/xl-storage-format-v2_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
+//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 use super::*;
-use indexmap::IndexMap;
 
-// ---- scalar newtypes: AppendUint8 / ReadUint8Bytes ----
-
-macro_rules! msgp_u8_newtype {
-    ($t:ident) => {
-        impl $t {
-            pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-                Ok(msgp::append_uint8(bytes, self.0))
-            }
-            pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-                let (v, rest) = msgp::wrap(msgp::read_uint8_bytes(bytes), &[])?;
-                self.0 = v;
-                Ok(rest)
-            }
-        }
-    };
-}
-
-msgp_u8_newtype!(ChecksumAlgo);
-msgp_u8_newtype!(ErasureAlgo);
-msgp_u8_newtype!(VersionType);
-msgp_u8_newtype!(XlFlags);
-
-// ---- shared field codecs (the generator inlines these loops; factored here only to keep bodies short) ----
-
-fn append_map_str_bytes(mut o: Vec<u8>, m: &IndexMap<String, Vec<u8>>) -> Vec<u8> {
-    o = msgp::append_map_header(o, m.len() as u32);
-    for (k, v) in m.iter() {
-        o = msgp::append_string(o, k);
-        o = msgp::append_bytes(o, v);
+impl ChecksumAlgo {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let output = bytes;
+        msgp::append_uint8(output, self.0 as u8)
     }
-    o
-}
 
-fn append_map_str_str(mut o: Vec<u8>, m: &IndexMap<String, String>) -> Vec<u8> {
-    o = msgp::append_map_header(o, m.len() as u32);
-    for (k, v) in m.iter() {
-        o = msgp::append_string(o, k);
-        o = msgp::append_string(o, v);
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.0, msgp::read_uint8_bytes), &["ChecksumAlgo"])
     }
-    o
 }
 
-fn read_map_str_bytes<'a>(bytes: &'a [u8], field: &str) -> Result<(IndexMap<String, Vec<u8>>, &'a [u8])> {
-    let (size, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[field])?;
-    // an entry takes at least two bytes: the declared size alone never decides an allocation
-    let mut m = IndexMap::with_capacity((size as usize).min(bytes.len() / 2));
-    for _ in 0..size {
-        let (k, r) = msgp::wrap(msgp::read_string_bytes(bytes), &[field])?;
-        let (v, r) = msgp::wrap(msgp::read_bytes_bytes(r), &[field, &k])?;
-        m.insert(k, v);
-        bytes = r;
+impl ErasureAlgo {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let output = bytes;
+        msgp::append_uint8(output, self.0 as u8)
     }
-    Ok((m, bytes))
-}
 
-fn read_map_str_str<'a>(bytes: &'a [u8], field: &str) -> Result<(IndexMap<String, String>, &'a [u8])> {
-    let (size, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[field])?;
-    let mut m = IndexMap::with_capacity((size as usize).min(bytes.len() / 2));
-    for _ in 0..size {
-        let (k, r) = msgp::wrap(msgp::read_string_bytes(bytes), &[field])?;
-        let (v, r) = msgp::wrap(msgp::read_string_bytes(r), &[field, &k])?;
-        m.insert(k, v);
-        bytes = r;
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.0, msgp::read_uint8_bytes), &["ErasureAlgo"])
     }
-    Ok((m, bytes))
 }
 
-// ---- xlMetaV2DeleteMarker ----
+impl VersionType {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let output = bytes;
+        msgp::append_uint8(output, self.0 as u8)
+    }
+
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.0, msgp::read_uint8_bytes), &["VersionType"])
+    }
+}
+
+impl XlFlags {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let output = bytes;
+        msgp::append_uint8(output, self.0 as u8)
+    }
+
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.0, msgp::read_uint8_bytes), &["xlFlags"])
+    }
+}
 
 impl XlMetaV2DeleteMarker {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let mut output = msgp::append_map_header(bytes, self.wire_field_count());
+        output = msgp::append_string(output, "ID");
+        output = msgp::append_bytes(output, &self.version_id[..]);
+        output = msgp::append_string(output, "MTime");
+        output = msgp::append_int64(output, self.mod_time as i64);
+        if !self.meta_sys.is_nil() {
+            output = msgp::append_string(output, "MetaSys");
+            output = msgp::append_map_with(output, self.meta_sys.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_bytes(output, &value[..]));
+        }
+        output
+    }
+
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        // check for omitted fields
-        let mut zb0001_len: u32 = 3;
-        if z.meta_sys.is_nil() {
-            zb0001_len -= 1;
-        }
-        // variable map header, size zb0001Len
-        o = msgp::append_map_header(o, zb0001_len);
-        // skip if no fields are to be emitted
-        if zb0001_len != 0 {
-            o = msgp::append_string(o, "ID");
-            o = msgp::append_bytes(o, &z.version_id[..]);
-            o = msgp::append_string(o, "MTime");
-            o = msgp::append_int64(o, z.mod_time);
-            if !z.meta_sys.is_nil() {
-                o = msgp::append_string(o, "MetaSys");
-                o = append_map_str_bytes(o, &z.meta_sys);
-            }
-        }
-        Ok(o)
+        Ok(self.encode_msg(bytes))
+    }
+
+    fn wire_field_count(&self) -> u32 {
+        let omitted = [self.meta_sys.is_nil()];
+        3 - omitted.iter().filter(|flag| **flag).count() as u32
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        let mut zb0001_mask: u8 = 0;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "ID" => {
-                    bytes = msgp::wrap(msgp::read_exact_bytes(bytes, &mut z.version_id[..]), &["VersionID"])?;
-                }
-                "MTime" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ModTime"])?;
-                    z.mod_time = v;
-                    bytes = r;
-                }
-                "MetaSys" => {
-                    let (m, r) = read_map_str_bytes(bytes, "MetaSys")?;
-                    z.meta_sys = msgp::Nilable::new(m);
-                    bytes = r;
-                    zb0001_mask |= 0x1;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        // Clear omitted fields.
-        if (zb0001_mask & 0x1) == 0 {
-            z.meta_sys = msgp::Nilable::nil();
-        }
-        Ok(bytes)
+        let (rest, seen) = msgp::read_map_fields_masked(self, bytes, XL_META_V2_DELETE_MARKER_FIELDS)?;
+        self.clear_omitted_fields_1(seen);
+        Ok(rest)
+    }
+
+    fn clear_omitted_fields_1(&mut self, seen: u32) {
+        msgp::clear_unless_seen(seen, 0x1, &mut self.meta_sys);
+    }
+
+    fn decode_field_version_id<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_exact_bytes(bytes, &mut self.version_id[..]), &["VersionID"])
+    }
+
+    fn decode_field_mod_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.mod_time, msgp::read_int64_bytes), &["ModTime"])
+    }
+
+    fn decode_field_meta_sys<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_map_into(bytes, &mut *self.meta_sys, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes), |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_bytes_bytes)), &["MetaSys"])
     }
 }
 
-// ---- xlMetaV2Object ----
+const XL_META_V2_DELETE_MARKER_FIELDS: &[msgp::FieldDecoder<XlMetaV2DeleteMarker>] = &[
+    msgp::FieldDecoder { name: "ID", bit: 0, decode: XlMetaV2DeleteMarker::decode_field_version_id },
+    msgp::FieldDecoder { name: "MTime", bit: 0, decode: XlMetaV2DeleteMarker::decode_field_mod_time },
+    msgp::FieldDecoder { name: "MetaSys", bit: 0x1, decode: XlMetaV2DeleteMarker::decode_field_meta_sys },
+];
 
 impl XlMetaV2Object {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let mut output = msgp::append_map_header(bytes, self.wire_field_count());
+        output = self.encode_fields_1(output);
+        output = self.encode_fields_2(output);
+        output
+    }
+
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        // check for omitted fields
-        let mut zb0001_len: u32 = 18;
-        let omit_part_idx = z.part_indices.is_nil();
-        if omit_part_idx {
-            zb0001_len -= 1;
+        Ok(self.encode_msg(bytes))
+    }
+
+    fn encode_fields_1(&self, mut output: Vec<u8>) -> Vec<u8> {
+        output = msgp::append_string(output, "ID");
+        output = msgp::append_bytes(output, &self.version_id[..]);
+        output = msgp::append_string(output, "DDir");
+        output = msgp::append_bytes(output, &self.data_dir[..]);
+        output = msgp::append_string(output, "EcAlgo");
+        output = self.erasure_algorithm.encode_msg(output);
+        output = msgp::append_string(output, "EcM");
+        output = msgp::append_int(output, self.erasure_m as i64);
+        output = msgp::append_string(output, "EcN");
+        output = msgp::append_int(output, self.erasure_n as i64);
+        output = msgp::append_string(output, "EcBSize");
+        output = msgp::append_int64(output, self.erasure_block_size as i64);
+        output = msgp::append_string(output, "EcIndex");
+        output = msgp::append_int(output, self.erasure_index as i64);
+        output = msgp::append_string(output, "EcDist");
+        output = msgp::append_array_with(output, self.erasure_dist.iter(), |output, item| msgp::append_uint8(output, *item as u8));
+        output = msgp::append_string(output, "CSumAlgo");
+        output = self.bitrot_checksum_algo.encode_msg(output);
+        output = msgp::append_string(output, "PartNums");
+        output = msgp::append_array_with(output, self.part_numbers.iter(), |output, item| msgp::append_int(output, *item as i64));
+        output = msgp::append_string(output, "PartETags");
+        output = msgp::append_nil_when_with(output, self.part_e_tags.is_nil(), |output| msgp::append_array_with(output, self.part_e_tags.iter(), |output, item| msgp::append_string(output, item)));
+        output
+    }
+
+    fn encode_fields_2(&self, mut output: Vec<u8>) -> Vec<u8> {
+        output = msgp::append_string(output, "PartSizes");
+        output = msgp::append_array_with(output, self.part_sizes.iter(), |output, item| msgp::append_int64(output, *item as i64));
+        output = msgp::append_string(output, "PartASizes");
+        output = msgp::append_nil_when_with(output, self.part_actual_sizes.is_nil(), |output| msgp::append_array_with(output, self.part_actual_sizes.iter(), |output, item| msgp::append_int64(output, *item as i64)));
+        if !self.part_indices.is_nil() {
+            output = msgp::append_string(output, "PartIdx");
+            output = msgp::append_array_with(output, self.part_indices.iter(), |output, item| msgp::append_bytes(output, &item[..]));
         }
-        // variable map header, size zb0001Len
-        o = msgp::append_map_header(o, zb0001_len);
-        // skip if no fields are to be emitted
-        if zb0001_len != 0 {
-            o = msgp::append_string(o, "ID");
-            o = msgp::append_bytes(o, &z.version_id[..]);
-            o = msgp::append_string(o, "DDir");
-            o = msgp::append_bytes(o, &z.data_dir[..]);
-            o = msgp::append_string(o, "EcAlgo");
-            o = msgp::append_uint8(o, z.erasure_algorithm.0);
-            o = msgp::append_string(o, "EcM");
-            o = msgp::append_int(o, z.erasure_m as i64);
-            o = msgp::append_string(o, "EcN");
-            o = msgp::append_int(o, z.erasure_n as i64);
-            o = msgp::append_string(o, "EcBSize");
-            o = msgp::append_int64(o, z.erasure_block_size);
-            o = msgp::append_string(o, "EcIndex");
-            o = msgp::append_int(o, z.erasure_index as i64);
-            o = msgp::append_string(o, "EcDist");
-            o = msgp::append_array_header(o, z.erasure_dist.len() as u32);
-            for v in z.erasure_dist.iter() {
-                o = msgp::append_uint8(o, *v);
-            }
-            o = msgp::append_string(o, "CSumAlgo");
-            o = msgp::append_uint8(o, z.bitrot_checksum_algo.0);
-            o = msgp::append_string(o, "PartNums");
-            o = msgp::append_array_header(o, z.part_numbers.len() as u32);
-            for v in z.part_numbers.iter() {
-                o = msgp::append_int(o, *v as i64);
-            }
-            o = msgp::append_string(o, "PartETags");
-            if z.part_e_tags.is_nil() {
-                // allownil: if nil
-                o = msgp::append_nil(o);
-            } else {
-                o = msgp::append_array_header(o, z.part_e_tags.len() as u32);
-                for v in z.part_e_tags.iter() {
-                    o = msgp::append_string(o, v);
-                }
-            }
-            o = msgp::append_string(o, "PartSizes");
-            o = msgp::append_array_header(o, z.part_sizes.len() as u32);
-            for v in z.part_sizes.iter() {
-                o = msgp::append_int64(o, *v);
-            }
-            o = msgp::append_string(o, "PartASizes");
-            if z.part_actual_sizes.is_nil() {
-                o = msgp::append_nil(o);
-            } else {
-                o = msgp::append_array_header(o, z.part_actual_sizes.len() as u32);
-                for v in z.part_actual_sizes.iter() {
-                    o = msgp::append_int64(o, *v);
-                }
-            }
-            if !omit_part_idx {
-                o = msgp::append_string(o, "PartIdx");
-                o = msgp::append_array_header(o, z.part_indices.len() as u32);
-                for v in z.part_indices.iter() {
-                    o = msgp::append_bytes(o, v);
-                }
-            }
-            o = msgp::append_string(o, "Size");
-            o = msgp::append_int64(o, z.size);
-            o = msgp::append_string(o, "MTime");
-            o = msgp::append_int64(o, z.mod_time);
-            o = msgp::append_string(o, "MetaSys");
-            if z.meta_sys.is_nil() {
-                o = msgp::append_nil(o);
-            } else {
-                o = append_map_str_bytes(o, &z.meta_sys);
-            }
-            o = msgp::append_string(o, "MetaUsr");
-            if z.meta_user.is_nil() {
-                o = msgp::append_nil(o);
-            } else {
-                o = append_map_str_str(o, &z.meta_user);
-            }
-        }
-        Ok(o)
+        output = msgp::append_string(output, "Size");
+        output = msgp::append_int64(output, self.size as i64);
+        output = msgp::append_string(output, "MTime");
+        output = msgp::append_int64(output, self.mod_time as i64);
+        output = msgp::append_string(output, "MetaSys");
+        output = msgp::append_nil_when_with(output, self.meta_sys.is_nil(), |output| msgp::append_map_with(output, self.meta_sys.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_bytes(output, &value[..])));
+        output = msgp::append_string(output, "MetaUsr");
+        output = msgp::append_nil_when_with(output, self.meta_user.is_nil(), |output| msgp::append_map_with(output, self.meta_user.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_string(output, value)));
+        output
+    }
+
+    fn wire_field_count(&self) -> u32 {
+        let omitted = [self.part_indices.is_nil()];
+        18 - omitted.iter().filter(|flag| **flag).count() as u32
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        let mut zb0001_mask: u8 = 0;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "ID" => {
-                    bytes = msgp::wrap(msgp::read_exact_bytes(bytes, &mut z.version_id[..]), &["VersionID"])?;
-                }
-                "DDir" => {
-                    bytes = msgp::wrap(msgp::read_exact_bytes(bytes, &mut z.data_dir[..]), &["DataDir"])?;
-                }
-                "EcAlgo" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint8_bytes(bytes), &["ErasureAlgorithm"])?;
-                    z.erasure_algorithm = ErasureAlgo(v);
-                    bytes = r;
-                }
-                "EcM" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["ErasureM"])?;
-                    z.erasure_m = v as usize;
-                    bytes = r;
-                }
-                "EcN" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["ErasureN"])?;
-                    z.erasure_n = v as usize;
-                    bytes = r;
-                }
-                "EcBSize" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ErasureBlockSize"])?;
-                    z.erasure_block_size = v;
-                    bytes = r;
-                }
-                "EcIndex" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["ErasureIndex"])?;
-                    z.erasure_index = v as usize;
-                    bytes = r;
-                }
-                "EcDist" => {
-                    let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["ErasureDist"])?;
-                    bytes = r;
-                    let mut v = Vec::with_capacity((n as usize).min(1 << 16));
-                    for i in 0..n {
-                        let (e, r) = msgp::wrap(msgp::read_uint8_bytes(bytes), &["ErasureDist", &i.to_string()])?;
-                        v.push(e);
-                        bytes = r;
-                    }
-                    z.erasure_dist = v;
-                }
-                "CSumAlgo" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint8_bytes(bytes), &["BitrotChecksumAlgo"])?;
-                    z.bitrot_checksum_algo = ChecksumAlgo(v);
-                    bytes = r;
-                }
-                "PartNums" => {
-                    let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["PartNumbers"])?;
-                    bytes = r;
-                    let mut v = Vec::with_capacity((n as usize).min(1 << 16));
-                    for i in 0..n {
-                        let (e, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["PartNumbers", &i.to_string()])?;
-                        v.push(e as usize);
-                        bytes = r;
-                    }
-                    z.part_numbers = v;
-                }
-                "PartETags" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = &bytes[1..];
-                        z.part_e_tags = msgp::Nilable::nil();
-                    } else {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["PartETags"])?;
-                        bytes = r;
-                        let mut v = Vec::with_capacity((n as usize).min(1 << 16));
-                        for i in 0..n {
-                            let (e, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["PartETags", &i.to_string()])?;
-                            v.push(e);
-                            bytes = r;
-                        }
-                        z.part_e_tags = msgp::Nilable::new(v);
-                    }
-                }
-                "PartSizes" => {
-                    let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["PartSizes"])?;
-                    bytes = r;
-                    let mut v = Vec::with_capacity((n as usize).min(1 << 16));
-                    for i in 0..n {
-                        let (e, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["PartSizes", &i.to_string()])?;
-                        v.push(e);
-                        bytes = r;
-                    }
-                    z.part_sizes = v;
-                }
-                "PartASizes" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = &bytes[1..];
-                        z.part_actual_sizes = msgp::Nilable::nil();
-                    } else {
-                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["PartActualSizes"])?;
-                        bytes = r;
-                        let mut v = Vec::with_capacity((n as usize).min(1 << 16));
-                        for i in 0..n {
-                            let (e, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["PartActualSizes", &i.to_string()])?;
-                            v.push(e);
-                            bytes = r;
-                        }
-                        z.part_actual_sizes = msgp::Nilable::new(v);
-                    }
-                }
-                "PartIdx" => {
-                    let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["PartIndices"])?;
-                    bytes = r;
-                    let mut v = Vec::with_capacity((n as usize).min(1 << 16));
-                    for i in 0..n {
-                        let (e, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["PartIndices", &i.to_string()])?;
-                        v.push(e);
-                        bytes = r;
-                    }
-                    z.part_indices = msgp::Nilable::new(v);
-                    zb0001_mask |= 0x1;
-                }
-                "Size" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Size"])?;
-                    z.size = v;
-                    bytes = r;
-                }
-                "MTime" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ModTime"])?;
-                    z.mod_time = v;
-                    bytes = r;
-                }
-                "MetaSys" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = &bytes[1..];
-                        z.meta_sys = msgp::Nilable::nil();
-                    } else {
-                        let (m, r) = read_map_str_bytes(bytes, "MetaSys")?;
-                        z.meta_sys = msgp::Nilable::new(m);
-                        bytes = r;
-                    }
-                }
-                "MetaUsr" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = &bytes[1..];
-                        z.meta_user = msgp::Nilable::nil();
-                    } else {
-                        let (m, r) = read_map_str_str(bytes, "MetaUser")?;
-                        z.meta_user = msgp::Nilable::new(m);
-                        bytes = r;
-                    }
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        // Clear omitted fields.
-        if (zb0001_mask & 0x1) == 0 {
-            z.part_indices = msgp::Nilable::nil();
-        }
-        Ok(bytes)
+        let (rest, seen) = msgp::read_map_fields_masked(self, bytes, XL_META_V2_OBJECT_FIELDS)?;
+        self.clear_omitted_fields_1(seen);
+        Ok(rest)
+    }
+
+    fn clear_omitted_fields_1(&mut self, seen: u32) {
+        msgp::clear_unless_seen(seen, 0x1, &mut self.part_indices);
+    }
+
+    fn decode_field_version_id<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_exact_bytes(bytes, &mut self.version_id[..]), &["VersionID"])
+    }
+
+    fn decode_field_data_dir<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_exact_bytes(bytes, &mut self.data_dir[..]), &["DataDir"])
+    }
+
+    fn decode_field_erasure_algorithm<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.erasure_algorithm.unmarshal_msg(bytes), &["ErasureAlgorithm"])
+    }
+
+    fn decode_field_erasure_m<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.erasure_m, msgp::read_int_bytes), &["ErasureM"])
+    }
+
+    fn decode_field_erasure_n<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.erasure_n, msgp::read_int_bytes), &["ErasureN"])
+    }
+
+    fn decode_field_erasure_block_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.erasure_block_size, msgp::read_int64_bytes), &["ErasureBlockSize"])
+    }
+
+    fn decode_field_erasure_index<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.erasure_index, msgp::read_int_bytes), &["ErasureIndex"])
+    }
+
+    fn decode_field_erasure_dist<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_array_into(bytes, &mut self.erasure_dist, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_uint8_bytes)), &["ErasureDist"])
+    }
+
+    fn decode_field_bitrot_checksum_algo<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.bitrot_checksum_algo.unmarshal_msg(bytes), &["BitrotChecksumAlgo"])
+    }
+
+    fn decode_field_part_numbers<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_array_into(bytes, &mut self.part_numbers, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_int_bytes)), &["PartNumbers"])
+    }
+
+    fn decode_field_part_e_tags<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_nilable_into(bytes, &mut self.part_e_tags, |bytes, slot| msgp::read_array_into(bytes, slot, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes))), &["PartETags"])
+    }
+
+    fn decode_field_part_sizes<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_array_into(bytes, &mut self.part_sizes, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_int64_bytes)), &["PartSizes"])
+    }
+
+    fn decode_field_part_actual_sizes<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_nilable_into(bytes, &mut self.part_actual_sizes, |bytes, slot| msgp::read_array_into(bytes, slot, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_int64_bytes))), &["PartActualSizes"])
+    }
+
+    fn decode_field_part_indices<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_array_into(bytes, &mut *self.part_indices, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_bytes_bytes)), &["PartIndices"])
+    }
+
+    fn decode_field_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.size, msgp::read_int64_bytes), &["Size"])
+    }
+
+    fn decode_field_mod_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.mod_time, msgp::read_int64_bytes), &["ModTime"])
+    }
+
+    fn decode_field_meta_sys<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_nilable_into(bytes, &mut self.meta_sys, |bytes, slot| msgp::read_map_into(bytes, slot, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes), |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_bytes_bytes))), &["MetaSys"])
+    }
+
+    fn decode_field_meta_user<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_nilable_into(bytes, &mut self.meta_user, |bytes, slot| msgp::read_map_into(bytes, slot, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes), |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes))), &["MetaUser"])
     }
 }
 
-// ---- xlMetaV2Version ----
+const XL_META_V2_OBJECT_FIELDS: &[msgp::FieldDecoder<XlMetaV2Object>] = &[
+    msgp::FieldDecoder { name: "ID", bit: 0, decode: XlMetaV2Object::decode_field_version_id },
+    msgp::FieldDecoder { name: "DDir", bit: 0, decode: XlMetaV2Object::decode_field_data_dir },
+    msgp::FieldDecoder { name: "EcAlgo", bit: 0, decode: XlMetaV2Object::decode_field_erasure_algorithm },
+    msgp::FieldDecoder { name: "EcM", bit: 0, decode: XlMetaV2Object::decode_field_erasure_m },
+    msgp::FieldDecoder { name: "EcN", bit: 0, decode: XlMetaV2Object::decode_field_erasure_n },
+    msgp::FieldDecoder { name: "EcBSize", bit: 0, decode: XlMetaV2Object::decode_field_erasure_block_size },
+    msgp::FieldDecoder { name: "EcIndex", bit: 0, decode: XlMetaV2Object::decode_field_erasure_index },
+    msgp::FieldDecoder { name: "EcDist", bit: 0, decode: XlMetaV2Object::decode_field_erasure_dist },
+    msgp::FieldDecoder { name: "CSumAlgo", bit: 0, decode: XlMetaV2Object::decode_field_bitrot_checksum_algo },
+    msgp::FieldDecoder { name: "PartNums", bit: 0, decode: XlMetaV2Object::decode_field_part_numbers },
+    msgp::FieldDecoder { name: "PartETags", bit: 0, decode: XlMetaV2Object::decode_field_part_e_tags },
+    msgp::FieldDecoder { name: "PartSizes", bit: 0, decode: XlMetaV2Object::decode_field_part_sizes },
+    msgp::FieldDecoder { name: "PartASizes", bit: 0, decode: XlMetaV2Object::decode_field_part_actual_sizes },
+    msgp::FieldDecoder { name: "PartIdx", bit: 0x1, decode: XlMetaV2Object::decode_field_part_indices },
+    msgp::FieldDecoder { name: "Size", bit: 0, decode: XlMetaV2Object::decode_field_size },
+    msgp::FieldDecoder { name: "MTime", bit: 0, decode: XlMetaV2Object::decode_field_mod_time },
+    msgp::FieldDecoder { name: "MetaSys", bit: 0, decode: XlMetaV2Object::decode_field_meta_sys },
+    msgp::FieldDecoder { name: "MetaUsr", bit: 0, decode: XlMetaV2Object::decode_field_meta_user },
+];
 
 impl XlMetaV2Version {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let mut output = msgp::append_map_header(bytes, self.wire_field_count());
+        output = msgp::append_string(output, "Type");
+        output = self.type_.encode_msg(output);
+        if self.object_v1.is_some() {
+            output = msgp::append_string(output, "V1Obj");
+            output = msgp::append_option_with(output, self.object_v1.as_deref(), |output, value| value.encode_msg(output));
+        }
+        if self.object_v2.is_some() {
+            output = msgp::append_string(output, "V2Obj");
+            output = msgp::append_option_with(output, self.object_v2.as_deref(), |output, value| value.encode_msg(output));
+        }
+        if self.delete_marker.is_some() {
+            output = msgp::append_string(output, "DelObj");
+            output = msgp::append_option_with(output, self.delete_marker.as_deref(), |output, value| value.encode_msg(output));
+        }
+        output = msgp::append_string(output, "v");
+        output = msgp::append_uint64(output, self.written_by_version as u64);
+        output
+    }
+
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        // check for omitted fields
-        let mut zb0001_len: u32 = 5;
-        if z.object_v1.is_none() {
-            zb0001_len -= 1;
-        }
-        if z.object_v2.is_none() {
-            zb0001_len -= 1;
-        }
-        if z.delete_marker.is_none() {
-            zb0001_len -= 1;
-        }
-        // variable map header, size zb0001Len
-        o = msgp::append_map_header(o, zb0001_len);
-        // skip if no fields are to be emitted
-        if zb0001_len != 0 {
-            o = msgp::append_string(o, "Type");
-            o = msgp::append_uint8(o, z.type_.0);
-            if let Some(v) = z.object_v1.as_ref() {
-                o = msgp::append_string(o, "V1Obj");
-                o = msgp::wrap(v.marshal_msg(o), &["ObjectV1"])?;
-            }
-            if let Some(v) = z.object_v2.as_ref() {
-                o = msgp::append_string(o, "V2Obj");
-                o = msgp::wrap(v.marshal_msg(o), &["ObjectV2"])?;
-            }
-            if let Some(v) = z.delete_marker.as_ref() {
-                o = msgp::append_string(o, "DelObj");
-                o = msgp::wrap(v.marshal_msg(o), &["DeleteMarker"])?;
-            }
-            o = msgp::append_string(o, "v");
-            o = msgp::append_uint64(o, z.written_by_version);
-        }
-        Ok(o)
+        Ok(self.encode_msg(bytes))
+    }
+
+    fn wire_field_count(&self) -> u32 {
+        let omitted = [self.object_v1.is_none(), self.object_v2.is_none(), self.delete_marker.is_none()];
+        5 - omitted.iter().filter(|flag| **flag).count() as u32
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        let mut zb0001_mask: u8 = 0;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "Type" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint8_bytes(bytes), &["Type"])?;
-                    z.type_ = VersionType(v);
-                    bytes = r;
-                }
-                "V1Obj" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = msgp::read_nil_bytes(bytes)?;
-                        z.object_v1 = None;
-                    } else {
-                        let v = z.object_v1.get_or_insert_with(|| Box::new(XlMetaV1Object::default()));
-                        bytes = msgp::wrap(v.unmarshal_msg(bytes), &["ObjectV1"])?;
-                    }
-                    zb0001_mask |= 0x1;
-                }
-                "V2Obj" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = msgp::read_nil_bytes(bytes)?;
-                        z.object_v2 = None;
-                    } else {
-                        let v = z.object_v2.get_or_insert_with(|| Box::new(XlMetaV2Object::default()));
-                        bytes = msgp::wrap(v.unmarshal_msg(bytes), &["ObjectV2"])?;
-                    }
-                    zb0001_mask |= 0x2;
-                }
-                "DelObj" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = msgp::read_nil_bytes(bytes)?;
-                        z.delete_marker = None;
-                    } else {
-                        let v = z.delete_marker.get_or_insert_with(|| Box::new(XlMetaV2DeleteMarker::default()));
-                        bytes = msgp::wrap(v.unmarshal_msg(bytes), &["DeleteMarker"])?;
-                    }
-                    zb0001_mask |= 0x4;
-                }
-                "v" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &["WrittenByVersion"])?;
-                    z.written_by_version = v;
-                    bytes = r;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        // Clear omitted fields.
-        if zb0001_mask != 0x7 {
-            if (zb0001_mask & 0x1) == 0 {
-                z.object_v1 = None;
-            }
-            if (zb0001_mask & 0x2) == 0 {
-                z.object_v2 = None;
-            }
-            if (zb0001_mask & 0x4) == 0 {
-                z.delete_marker = None;
-            }
-        }
-        Ok(bytes)
+        let (rest, seen) = msgp::read_map_fields_masked(self, bytes, XL_META_V2_VERSION_FIELDS)?;
+        self.clear_omitted_fields_1(seen);
+        Ok(rest)
+    }
+
+    fn clear_omitted_fields_1(&mut self, seen: u32) {
+        msgp::clear_unless_seen(seen, 0x1, &mut self.object_v1);
+        msgp::clear_unless_seen(seen, 0x2, &mut self.object_v2);
+        msgp::clear_unless_seen(seen, 0x4, &mut self.delete_marker);
+    }
+
+    fn decode_field_type_<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.type_.unmarshal_msg(bytes), &["Type"])
+    }
+
+    fn decode_field_object_v1<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_boxed_option_into(bytes, &mut self.object_v1, |bytes, slot| slot.unmarshal_msg(bytes)), &["ObjectV1"])
+    }
+
+    fn decode_field_object_v2<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_boxed_option_into(bytes, &mut self.object_v2, |bytes, slot| slot.unmarshal_msg(bytes)), &["ObjectV2"])
+    }
+
+    fn decode_field_delete_marker<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_boxed_option_into(bytes, &mut self.delete_marker, |bytes, slot| slot.unmarshal_msg(bytes)), &["DeleteMarker"])
+    }
+
+    fn decode_field_written_by_version<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.written_by_version, msgp::read_uint64_bytes), &["WrittenByVersion"])
     }
 }
 
-// ---- xlMetaV2VersionHeader (msgp:tuple, 7 fields) ----
+const XL_META_V2_VERSION_FIELDS: &[msgp::FieldDecoder<XlMetaV2Version>] = &[
+    msgp::FieldDecoder { name: "Type", bit: 0, decode: XlMetaV2Version::decode_field_type_ },
+    msgp::FieldDecoder { name: "V1Obj", bit: 0x1, decode: XlMetaV2Version::decode_field_object_v1 },
+    msgp::FieldDecoder { name: "V2Obj", bit: 0x2, decode: XlMetaV2Version::decode_field_object_v2 },
+    msgp::FieldDecoder { name: "DelObj", bit: 0x4, decode: XlMetaV2Version::decode_field_delete_marker },
+    msgp::FieldDecoder { name: "v", bit: 0, decode: XlMetaV2Version::decode_field_written_by_version },
+];
 
 impl XlMetaV2VersionHeader {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let mut output = msgp::append_array_header(bytes, 7);
+        output = msgp::append_bytes(output, &self.version_id[..]);
+        output = msgp::append_int64(output, self.mod_time as i64);
+        output = msgp::append_bytes(output, &self.signature[..]);
+        output = self.type_.encode_msg(output);
+        output = self.flags.encode_msg(output);
+        output = msgp::append_uint8(output, self.ec_n as u8);
+        output = msgp::append_uint8(output, self.ec_m as u8);
+        output
+    }
+
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        // array header, size 7
-        o.push(0x97);
-        o = msgp::append_bytes(o, &z.version_id[..]);
-        o = msgp::append_int64(o, z.mod_time);
-        o = msgp::append_bytes(o, &z.signature[..]);
-        o = msgp::append_uint8(o, z.type_.0);
-        o = msgp::append_uint8(o, z.flags.0);
-        o = msgp::append_uint8(o, z.ec_n);
-        o = msgp::append_uint8(o, z.ec_m);
-        Ok(o)
+        Ok(self.encode_msg(bytes))
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (zb0001, mut bytes) = msgp::wrap(msgp::read_array_header_bytes(bytes), &[])?;
-        if zb0001 != 7 {
-            return Err(Error::new(msgp::ArrayError { wanted: 7, got: zb0001 }));
-        }
-        bytes = msgp::wrap(msgp::read_exact_bytes(bytes, &mut z.version_id[..]), &["VersionID"])?;
-        let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ModTime"])?;
-        z.mod_time = v;
-        bytes = msgp::wrap(msgp::read_exact_bytes(r, &mut z.signature[..]), &["Signature"])?;
-        let (v, r) = msgp::wrap(msgp::read_uint8_bytes(bytes), &["Type"])?;
-        z.type_ = VersionType(v);
-        let (v, r) = msgp::wrap(msgp::read_uint8_bytes(r), &["Flags"])?;
-        z.flags = XlFlags(v);
-        let (v, r) = msgp::wrap(msgp::read_uint8_bytes(r), &["EcN"])?;
-        z.ec_n = v;
-        let (v, r) = msgp::wrap(msgp::read_uint8_bytes(r), &["EcM"])?;
-        z.ec_m = v;
-        Ok(r)
-    }
-}
-
-// ---- xlMetaDataDirDecoder (shallow decoder, map of one anonymous struct) ----
-
-impl XlMetaDataDirDecoder {
-
-    /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        let mut zb0001_mask: u8 = 0;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "V2Obj" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = msgp::read_nil_bytes(bytes)?;
-                        z.object_v2 = None;
-                    } else {
-                        let v = z.object_v2.get_or_insert_with(XlMetaDataDirDecoderObjectV2::default);
-                        let (mut zb0002, r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["ObjectV2"])?;
-                        bytes = r;
-                        while zb0002 > 0 {
-                            zb0002 -= 1;
-                            let (field, r) = msgp::wrap(msgp::read_map_key_zc(bytes), &["ObjectV2"])?;
-                            bytes = r;
-                            match msgp::unsafe_string(field) {
-                                "DDir" => {
-                                    bytes = msgp::wrap(msgp::read_exact_bytes(bytes, &mut v.data_dir[..]), &["ObjectV2", "DataDir"])?;
-                                }
-                                _ => {
-                                    bytes = msgp::wrap(msgp::skip(bytes), &["ObjectV2"])?;
-                                }
-                            }
-                        }
-                    }
-                    zb0001_mask |= 0x1;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        // Clear omitted fields.
-        if (zb0001_mask & 0x1) == 0 {
-            z.object_v2 = None;
-        }
+        let mut bytes = msgp::read_tuple_header(bytes, 7)?;
+        bytes = self.decode_field_version_id(bytes)?;
+        bytes = self.decode_field_mod_time(bytes)?;
+        bytes = self.decode_field_signature(bytes)?;
+        bytes = self.decode_field_type_(bytes)?;
+        bytes = self.decode_field_flags(bytes)?;
+        bytes = self.decode_field_ec_n(bytes)?;
+        bytes = self.decode_field_ec_m(bytes)?;
         Ok(bytes)
     }
+
+    fn decode_field_version_id<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_exact_bytes(bytes, &mut self.version_id[..]), &["VersionID"])
+    }
+
+    fn decode_field_mod_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.mod_time, msgp::read_int64_bytes), &["ModTime"])
+    }
+
+    fn decode_field_signature<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_exact_bytes(bytes, &mut self.signature[..]), &["Signature"])
+    }
+
+    fn decode_field_type_<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.type_.unmarshal_msg(bytes), &["Type"])
+    }
+
+    fn decode_field_flags<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.flags.unmarshal_msg(bytes), &["Flags"])
+    }
+
+    fn decode_field_ec_n<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.ec_n, msgp::read_uint8_bytes), &["EcN"])
+    }
+
+    fn decode_field_ec_m<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.ec_m, msgp::read_uint8_bytes), &["EcM"])
+    }
 }
+
+
+// MANUAL(msgp_gen): xlMetaDataDirDecoder: decode-only helper that reads just the data dir of a version (hand written reader)
+
+// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file) =====
+
+// A shallow decoder: reads the data dir of the version object and skips everything else.
+impl XlMetaDataDirDecoder {
+    /// UnmarshalMsg implements msgp.Unmarshaler
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let (rest, seen) = msgp::read_map_fields_masked(self, bytes, DATA_DIR_DECODER_FIELDS)?;
+        msgp::clear_unless_seen(seen, 0x1, &mut self.object_v2);
+        Ok(rest)
+    }
+
+    fn decode_object_v2<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let read_object = msgp::read_option_into(bytes, &mut self.object_v2, |bytes, object| msgp::read_map_fields(object, bytes, DATA_DIR_OBJECT_FIELDS));
+        msgp::wrap(read_object, &["ObjectV2"])
+    }
+}
+
+impl XlMetaDataDirDecoderObjectV2 {
+    fn decode_data_dir<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_exact_bytes(bytes, &mut self.data_dir[..]), &["ObjectV2", "DataDir"])
+    }
+}
+
+const DATA_DIR_DECODER_FIELDS: &[msgp::FieldDecoder<XlMetaDataDirDecoder>] = &[msgp::FieldDecoder { name: "V2Obj", bit: 0x1, decode: XlMetaDataDirDecoder::decode_object_v2 }];
+
+const DATA_DIR_OBJECT_FIELDS: &[msgp::FieldDecoder<XlMetaDataDirDecoderObjectV2>] = &[msgp::FieldDecoder { name: "DDir", bit: 0, decode: XlMetaDataDirDecoderObjectV2::decode_data_dir }];

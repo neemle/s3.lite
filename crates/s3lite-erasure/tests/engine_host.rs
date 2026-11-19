@@ -31,27 +31,27 @@ fn endpoints(n: usize) -> Endpoints {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_drive_factory_is_the_host_that_was_passed() {
-    let (a, b) = (Named { name: "first", opened: AtomicUsize::new(0) }, Named { name: "second", opened: AtomicUsize::new(0) });
+    let (named, other_named) = (Named { name: "first", opened: AtomicUsize::new(0) }, Named { name: "second", opened: AtomicUsize::new(0) });
     let eps = endpoints(3);
     let options = StorageOpts { clean_up: true, health_check: false };
 
-    let (disks, errs) = init_storage_disks_with_errors(&eps, options.clone(), &a).await;
+    let (disks, errs) = init_storage_disks_with_errors(&eps, options.clone(), &named).await;
     assert!(disks.iter().all(std::option::Option::is_none));
-    assert!(errs.iter().all(|e| e.as_ref().unwrap().to_string().starts_with("first saw ")), "{errs:?}");
+    assert!(errs.iter().all(|entry| entry.as_ref().unwrap().to_string().starts_with("first saw ")), "{errs:?}");
     assert!(errs[2].as_ref().unwrap().to_string().ends_with("s3lite-er-host-2 cleanUp=true"));
-    assert_eq!(a.opened.load(Ordering::SeqCst), 3);
+    assert_eq!(named.opened.load(Ordering::SeqCst), 3);
 
     // a second host in the same process answers for itself
-    let (_, errs) = init_storage_disks_with_errors(&eps, options, &b).await;
+    let (_, errs) = init_storage_disks_with_errors(&eps, options, &other_named).await;
     assert!(errs[0].as_ref().unwrap().to_string().starts_with("second saw "));
-    assert_eq!((a.opened.load(Ordering::SeqCst), b.opened.load(Ordering::SeqCst)), (3, 3));
+    assert_eq!((named.opened.load(Ordering::SeqCst), other_named.opened.load(Ordering::SeqCst)), (3, 3));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_default_host_opens_no_drive() {
     let (disks, errs) = init_storage_disks_with_errors(&endpoints(2), StorageOpts::default(), &DefaultEngineHost).await;
     assert!(disks.iter().all(std::option::Option::is_none));
-    assert!(errs.iter().all(|e| e.as_ref().unwrap().to_string().contains("not installed")));
+    assert!(errs.iter().all(|entry| entry.as_ref().unwrap().to_string().contains("not installed")));
 }
 
 #[test]

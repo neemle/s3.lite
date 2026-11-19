@@ -48,7 +48,7 @@ async fn without_a_scanner_the_scan_fails_and_the_drive_stays_balanced() {
     let xl = new_xl_storage(new_endpoint(directory.0.to_str().unwrap()).unwrap(), false, ci_only(), SysDirs::new(".minio.sys").unwrap()).unwrap();
     let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
     let cache = DataUsageCache::default();
-    let r = xl
+    let ns_scanner = xl
         .ns_scanner(
             &Ctx::background(),
             NsScanRequest {
@@ -59,7 +59,7 @@ async fn without_a_scanner_the_scan_fails_and_the_drive_stays_balanced() {
             },
         )
         .await;
-    let error = r.unwrap_err();
+    let error = ns_scanner.unwrap_err();
     assert!(error.to_string().contains("not installed"), "{error:#}");
     assert!(receiver.recv().await.is_none(), "the updates channel is closed");
     assert_eq!(xl.scanning.load(Ordering::SeqCst), 0, "the scan count is released");

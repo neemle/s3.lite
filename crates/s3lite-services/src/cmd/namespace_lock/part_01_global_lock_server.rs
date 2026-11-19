@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::dsync;
-use crate::internal::logger;
 use crate::internal::lsync;
 use s3lite_ctx::Ctx;
 use async_trait::async_trait;
@@ -43,12 +42,10 @@ pub struct NsLockMap {
 }
 
 
-/// One request for a namespace lock: the resource, who asks for it and for how long.
+/// One request for a namespace lock: the resource, the kind of lock and for how long.
 pub(crate) struct LockRequest<'a> {
     pub(crate) volume: &'a str,
     pub(crate) path: &'a str,
-    pub(crate) lock_source: &'a str,
-    pub(crate) ops_id: &'a str,
     pub(crate) read_lock: bool,
     pub(crate) timeout: Duration,
 }
@@ -71,9 +68,6 @@ impl NsLockMap {
     fn release_entry(&self, resource: &str, ns_lock: &NsLock) {
         let mut lock_map = self.lock_map.lock();
         let remaining = ns_lock.r#ref.fetch_sub(1, Ordering::SeqCst) - 1;
-        if remaining < 0 {
-            logger::critical_if(&GLOBAL_CONTEXT, Some(&anyhow!("resource reference count was lower than 0")), &[]);
-        }
         if remaining == 0 {
             // Remove from the map if there are no more references.
             lock_map.remove(resource);
@@ -121,34 +115,40 @@ pub(crate) struct DistLockInstance {
     pub(crate) ops_id: String,
 }
 
+impl DistLockInstance {
+    /// Takes the lock on a child context of `ctx`, which is canceled when the lock is lost or released; the context is
+    /// canceled at once when the lock cannot be taken.
+    async fn acquire(&self, ctx: &Ctx, timeout: &DynamicTimeout, lock_source: &str, read_lock: bool) -> Result<LockContext> {
+        let start = utc_now();
+        let new_ctx = ctx.child();
+        let cancel = new_ctx.clone();
+        let on_lost = {
+            let cancel = cancel.clone();
+            Arc::new(move || cancel.cancel())
+        };
+        let owner = dsync::LockOwner { id: &self.ops_id, source: lock_source };
+        let options = dsync::Options { timeout: timeout.timeout(), retry_interval: timeout.retry_interval() };
+        let locked = if read_lock {
+            self.rw_mutex.get_r_lock(new_ctx.clone().into(), Some(on_lost), owner, options).await
+        } else {
+            self.rw_mutex.get_lock(new_ctx.clone().into(), Some(on_lost), owner, options).await
+        };
+        if !locked {
+            timeout.log_failure();
+            let failure = lock_failure(&new_ctx);
+            cancel.cancel();
+            return Err(failure);
+        }
+        timeout.log_success((utc_now() - start).to_std().unwrap_or_default());
+        Ok(LockContext { ctx: new_ctx, cancel: Some(Arc::new(move || cancel.cancel())) })
+    }
+}
+
 #[async_trait]
 impl RWLocker for DistLockInstance {
     /// Lock - block until write lock is taken or timeout has occurred.
     async fn get_lock(&self, ctx: &Ctx, timeout: &DynamicTimeout) -> Result<LockContext> {
-        let lock_source = get_source(2);
-        let start = utc_now();
-
-        let new_ctx = ctx.child(); let cancel = new_ctx.clone();
-        let cancel2 = cancel.clone();
-        if !self
-            .rw_mutex
-            .get_lock(
-                new_ctx.clone().into(),
-                Some(Arc::new(move || cancel2.cancel())),
-                dsync::LockOwner { id: &self.ops_id, source: &lock_source },
-                dsync::Options {
-                    timeout: timeout.timeout(),
-                    retry_interval: timeout.retry_interval(),
-                },
-            )
-            .await
-        {
-            timeout.log_failure();
-            scopeguard::defer! { cancel.cancel(); }
-            return Err(lock_failure(&new_ctx));
-        }
-        timeout.log_success((utc_now() - start).to_std().unwrap_or_default());
-        Ok(LockContext { ctx: new_ctx, cancel: Some(Arc::new(move || cancel.cancel())) })
+        self.acquire(ctx, timeout, &get_source(2), false).await
     }
 
     /// Unlock - block until write lock is released.
@@ -161,30 +161,7 @@ impl RWLocker for DistLockInstance {
 
     /// RLock - block until read lock is taken or timeout has occurred.
     async fn get_r_lock(&self, ctx: &Ctx, timeout: &DynamicTimeout) -> Result<LockContext> {
-        let lock_source = get_source(2);
-        let start = utc_now();
-
-        let new_ctx = ctx.child(); let cancel = new_ctx.clone();
-        let cancel2 = cancel.clone();
-        if !self
-            .rw_mutex
-            .get_r_lock(
-                ctx.clone().into(),
-                Some(Arc::new(move || cancel2.cancel())),
-                dsync::LockOwner { id: &self.ops_id, source: &lock_source },
-                dsync::Options {
-                    timeout: timeout.timeout(),
-                    retry_interval: timeout.retry_interval(),
-                },
-            )
-            .await
-        {
-            timeout.log_failure();
-            scopeguard::defer! { cancel.cancel(); }
-            return Err(lock_failure(&new_ctx));
-        }
-        timeout.log_success((utc_now() - start).to_std().unwrap_or_default());
-        Ok(LockContext { ctx: new_ctx, cancel: Some(Arc::new(move || cancel.cancel())) })
+        self.acquire(ctx, timeout, &get_source(2), true).await
     }
 
     /// RUnlock - block until read lock is released.
@@ -201,7 +178,6 @@ pub(crate) struct LocalLockInstance {
     pub(crate) ns: Arc<NsLockMap>,
     pub(crate) volume: String,
     pub(crate) paths: Vec<String>,
-    pub(crate) ops_id: String,
 }
 
 impl NsLockMap {
@@ -216,7 +192,6 @@ impl NsLockMap {
     ) -> Arc<dyn RWLocker> {
         let mut paths: Vec<String> = paths.ns_objects();
         paths.sort();
-        let ops_id = must_get_uuid();
         if self.is_dist_erasure {
             let path_refs: Vec<&str> = paths.iter().map(std::string::String::as_str).collect();
             let drwmutex = dsync::new_drw_mutex(
@@ -226,8 +201,8 @@ impl NsLockMap {
                 }),
                 paths_join_prefix(volume, &path_refs),
             );
-            return Arc::new(DistLockInstance { rw_mutex: drwmutex, ops_id });
+            return Arc::new(DistLockInstance { rw_mutex: drwmutex, ops_id: must_get_uuid() });
         }
-        Arc::new(LocalLockInstance { ns: self.clone(), volume: volume.to_string(), paths, ops_id })
+        Arc::new(LocalLockInstance { ns: self.clone(), volume: volume.to_string(), paths })
     }
 }

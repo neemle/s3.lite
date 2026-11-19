@@ -2,130 +2,113 @@
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
+use std::cell::RefCell;
 
 // String functions
 
 impl JSONPath {
-    // String - returns the JSONPath representation
-    pub fn string(&self) -> String {
-        if self.path_string.borrow().is_empty() {
-            let mut parts: Vec<String> = vec![String::new(); self.path_expr.len() + 1];
-            parts[0] = self.base_key.as_ref().unwrap().string();
-            for (i, pe) in self.path_expr.iter().enumerate() {
-                parts[i + 1] = pe.string();
-            }
-            *self.path_string.borrow_mut() = parts.join("");
+    pub(crate) fn new(base_key: Identifier, path_expr: Vec<Arc<JSONPathElement>>) -> JSONPath {
+        let mut path_string = base_key.0.clone();
+        for element in path_expr.iter() {
+            path_string.push_str(&element.string());
         }
-        self.path_string.borrow().clone()
+        JSONPath { base_key, path_expr, path_string, stripped: RefCell::new((String::new(), Vec::new())) }
+    }
+
+    // String - returns the JSONPath representation
+    pub fn string(&self) -> &str {
+        &self.path_string
     }
 
     // StripTableAlias removes a table alias from the path. The result is also
     // cached for repeated lookups during SQL query evaluation.
     pub(crate) fn strip_table_alias(&self, table_alias: &str) -> Vec<Arc<JSONPathElement>> {
-        if *self.stripped_table_alias.borrow() == table_alias {
-            return self.stripped_path_expr.borrow().clone();
+        let mut stripped = self.stripped.borrow_mut();
+        if stripped.0 == table_alias {
+            return stripped.1.clone();
         }
 
-        let has_table_alias = self.base_key.as_ref().unwrap().string() == table_alias
-            || self.base_key.as_ref().unwrap().string().to_lowercase() == BASE_TABLE_NAME.to_lowercase();
-        let path_expr: Vec<Arc<JSONPathElement>>;
-        if has_table_alias {
-            path_expr = self.path_expr.clone();
+        let has_table_alias = self.base_key.0 == table_alias || self.base_key.0.to_lowercase() == BASE_TABLE_NAME;
+        let path_expr = if has_table_alias {
+            self.path_expr.clone()
         } else {
-            let mut pe: Vec<Arc<JSONPathElement>> = Vec::with_capacity(self.path_expr.len() + 1);
-            pe.push(Arc::new(JSONPathElement {
-                key: Some(Box::new(ObjectKey { id: self.base_key.clone(), ..Default::default() })),
-                ..Default::default()
-            }));
-            pe.extend(self.path_expr.iter().cloned());
-            path_expr = pe;
-        }
-        *self.stripped_table_alias.borrow_mut() = table_alias.to_string();
-        *self.stripped_path_expr.borrow_mut() = path_expr;
-        self.stripped_path_expr.borrow().clone()
+            let mut elements: Vec<Arc<JSONPathElement>> = Vec::with_capacity(self.path_expr.len() + 1);
+            elements.push(Arc::new(JSONPathElement::Key(ObjectKey::Id(self.base_key.clone()))));
+            elements.extend(self.path_expr.iter().cloned());
+            elements
+        };
+        *stripped = (table_alias.to_string(), path_expr.clone());
+        path_expr
+    }
+
+    // isValid - the path is valid when it is only the table name, or starts with the table alias or the table name
+    pub(crate) fn refers_to_table(&self, table_alias: &str) -> bool {
+        self.path_expr.is_empty() || self.base_key.0 == table_alias || self.base_key.0.to_lowercase() == BASE_TABLE_NAME
     }
 }
 
 impl JSONPathElement {
     pub fn string(&self) -> String {
-        if self.key.is_some() {
-            return self.key.as_ref().unwrap().string();
-        } else if self.index.is_some() {
-            return format!("[{}]", self.index.unwrap());
-        } else if self.object_wildcard {
-            return ".*".to_string();
-        } else if self.array_wildcard {
-            return "[*]".to_string();
+        match self {
+            JSONPathElement::Key(key) => key.string(),
+            JSONPathElement::Index(index) => format!("[{index}]"),
+            JSONPathElement::ObjectWildcard => ".*".to_string(),
+            JSONPathElement::ArrayWildcard => "[*]".to_string(),
         }
-        String::new()
-    }
-}
-
-impl Identifier {
-    // String removes double quotes in quoted identifiers
-    pub fn string(&self) -> String {
-        if self.unquoted.is_some() {
-            return self.unquoted.as_ref().unwrap().clone();
-        }
-        self.quoted.as_ref().unwrap().0.clone()
     }
 }
 
 impl ObjectKey {
     pub fn string(&self) -> String {
-        if self.lit.is_some() {
-            return format!("['{}']", self.lit.as_ref().unwrap().0);
+        match self {
+            ObjectKey::Lit(lit) => format!("['{lit}']"),
+            ObjectKey::Id(id) => format!(".{}", id.0),
         }
-        format!(".{}", self.id.as_ref().unwrap().string())
     }
 
-    pub(crate) fn key_string(&self) -> String {
-        if self.lit.is_some() {
-            return self.lit.as_ref().unwrap().0.clone();
+    pub(crate) fn key_string(&self) -> &str {
+        match self {
+            ObjectKey::Lit(lit) => lit,
+            ObjectKey::Id(id) => &id.0,
         }
-        self.id.as_ref().unwrap().string()
+    }
+}
+
+impl Expression {
+    // singlePath - the path expression when the expression is nothing but one path (no operators, no comparisons)
+    pub(crate) fn single_path(&self) -> Option<&JSONPath> {
+        let [and] = self.and.as_slice() else { return None };
+        let [Condition::Operand(ConditionOperand { operand, condition_rhs: None })] = and.condition.as_slice() else {
+            return None;
+        };
+        match operand {
+            Operand { left: MultOp { left: UnaryTerm { negated: false, term: PrimaryTerm::Path(path) }, right: tail }, right: rest }
+                if tail.is_empty() && rest.is_empty() =>
+            {
+                Some(path)
+            }
+            _ => None,
+        }
     }
 }
 
 // getLastKeypathComponent checks if the given expression is a path
 // expression, and if so extracts the last dot separated component of
 // the path. Otherwise it returns false.
-pub(crate) fn get_last_keypath_component(expression: &Expression) -> (String, bool) {
-    if expression.and.len() > 1
-        || expression.and[0].condition.len() > 1
-        || expression.and[0].condition[0].not.is_some()
-        || expression.and[0].condition[0].operand.as_ref().unwrap().condition_rhs.is_some()
-    {
-        return (String::new(), false);
-    }
-
-    let operand = expression.and[0].condition[0].operand.as_ref().unwrap().operand.as_ref().unwrap();
-    if !operand.right.is_empty()
-        || !operand.left.as_ref().unwrap().right.is_empty()
-        || operand.left.as_ref().unwrap().left.as_ref().unwrap().negated.is_some()
-        || operand.left.as_ref().unwrap().left.as_ref().unwrap().primary.as_ref().unwrap().j_path_expr.is_none()
-    {
-        return (String::new(), false);
-    }
-
+pub(crate) fn get_last_keypath_component(expression: &Expression) -> Option<String> {
+    let jpath = expression.single_path()?;
     // Check if path expression ends in a key
-    let jpath = operand.left.as_ref().unwrap().left.as_ref().unwrap().primary.as_ref().unwrap().j_path_expr.as_ref().unwrap();
-    let n = jpath.path_expr.len();
-    if n > 0 && jpath.path_expr[n - 1].key.is_none() {
-        return (String::new(), false);
+    if let Some(last) = jpath.path_expr.last() {
+        let JSONPathElement::Key(_) = **last else { return None };
     }
-    let mut ps = jpath.string();
-    if let Some(index) = ps.rfind('.') {
-        // Get last part of path string.
-        ps = ps[index + 1..].to_string();
-    }
-    (ps, true)
+    let path = jpath.string();
+    Some(path.rsplit_once('.').map_or(path, |(_, last)| last).to_string())
 }
 
 impl TableExpression {
     // HasKeypath returns if the from clause has a key path -
     // e.g. S3object[*].id
     pub(crate) fn has_keypath(&self) -> bool {
-        self.table.as_ref().unwrap().path_expr.len() > 1
+        self.table.path_expr.len() > 1
     }
 }

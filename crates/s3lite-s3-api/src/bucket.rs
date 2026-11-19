@@ -25,7 +25,7 @@ const DEFAULT_REGION: &str = "us-east-1";
 
 pub(crate) async fn create_bucket(request: S3Request<CreateBucketInput>) -> S3Result<S3Response<CreateBucketOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("PutBucket", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     let lock = request.input.object_lock_enabled_for_bucket.unwrap_or(false);
     check_location(&context, &request.input)?;
     if lock {
@@ -89,7 +89,7 @@ async fn announce(context: &Cx, bucket: &str, name: event::Name) {
 }
 
 pub(crate) async fn head_bucket(request: S3Request<HeadBucketInput>) -> S3Result<S3Response<HeadBucketOutput>> {
-    let context = Cx::of("HeadBucket", &request, &request.input.bucket, "")?;
+    let context = Cx::of(&request);
     context.objects.get_bucket_info(&context.ctx, &request.input.bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
     let region = non_empty(&context.state.cfg.site.read().region()).unwrap_or_else(|| DEFAULT_REGION.to_string());
     Ok(S3Response::new(HeadBucketOutput { bucket_region: Some(region), ..Default::default() }))
@@ -99,7 +99,7 @@ pub(crate) async fn head_bucket(request: S3Request<HeadBucketInput>) -> S3Result
 pub(crate) async fn get_bucket_location(
     request: S3Request<GetBucketLocationInput>,
 ) -> S3Result<S3Response<GetBucketLocationOutput>> {
-    let context = Cx::of("GetBucketLocation", &request, &request.input.bucket, "")?;
+    let context = Cx::of(&request);
     context.objects.get_bucket_info(&context.ctx, &request.input.bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
     let region = context.state.cfg.site.read().region();
     let location_constraint = (region != GLOBAL_SRV_DEFAULT_REGION).then(|| BucketLocationConstraint::from(region));
@@ -108,7 +108,7 @@ pub(crate) async fn get_bucket_location(
 
 pub(crate) async fn delete_bucket(request: S3Request<DeleteBucketInput>) -> S3Result<S3Response<DeleteBucketOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("DeleteBucket", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.objects.get_bucket_info(&context.ctx, &bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
     let options = DeleteBucketOptions {
         sr_delete_op: get_sr_bucket_delete_op(context.state.repl.site_replication_sys.is_enabled()),

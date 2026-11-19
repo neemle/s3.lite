@@ -29,13 +29,13 @@ async fn writers_exclude_each_other_and_all_get_their_turn() {
     let ds = dsync_of(&ls);
     let probe = Arc::new(Probe { inside: AtomicUsize::new(0), max_inside: AtomicUsize::new(0), done: AtomicUsize::new(0) });
     let tasks: Vec<_> = (0..6).map(|i| tokio::spawn(writer(ds.clone(), i, probe.clone()))).collect();
-    for t in tasks {
-        t.await.unwrap();
+    for task in tasks {
+        task.await.unwrap();
     }
     assert_eq!(probe.done.load(Ordering::SeqCst), 6, "every writer finished");
     assert_eq!(probe.max_inside.load(Ordering::SeqCst), 1, "never two writers inside");
     settle().await;
-    assert!(ls.iter().all(|l| l.holders("shared") == 0), "all entries were released");
+    assert!(ls.iter().all(|locker| locker.holders("shared") == 0), "all entries were released");
 }
 
 #[tokio::test(start_paused = true)]
@@ -51,7 +51,7 @@ async fn get_lock_gives_up_when_its_timeout_elapses_and_leaves_no_partial_grants
     let took = started.elapsed();
     assert!(took >= Duration::from_millis(500) && took < Duration::from_secs(2), "took {took:?}");
     settle().await;
-    assert!(ls.iter().all(|l| l.holder_uids("k") == vec!["holder".to_string()]), "only the holder is registered");
+    assert!(ls.iter().all(|locker| locker.holder_uids("k") == vec!["holder".to_string()]), "only the holder is registered");
 }
 
 #[tokio::test(start_paused = true)]
@@ -93,7 +93,7 @@ async fn an_already_cancelled_context_never_calls_a_locker() {
     ctx.cancel();
     let dm = mutex(&dsync_of(&ls), &["k"]);
     assert!(!dm.get_lock(ctx, None, LockOwner { id: "u", source: "s" }, within(300)).await);
-    assert!(ls.iter().all(|l| l.calls("Lock") == 0));
+    assert!(ls.iter().all(|locker| locker.calls("Lock") == 0));
 }
 
 #[tokio::test(start_paused = true)]
@@ -115,11 +115,11 @@ async fn a_slow_locker_is_outvoted_and_its_late_grant_is_released() {
 #[tokio::test(start_paused = true)]
 async fn lockers_that_answer_after_the_acquire_timeout_do_not_leave_grants_behind() {
     let ls = lockers(3);
-    ls.iter().for_each(|l| l.set_delay(Duration::from_secs(3)));
+    ls.iter().for_each(|locker| locker.set_delay(Duration::from_secs(3)));
     let dm = mutex(&dsync_of(&ls), &["k"]);
     let opts = Options { timeout: Duration::from_millis(1500), retry_interval: Duration::from_secs(10) };
     assert!(!dm.get_lock(token(), None, LockOwner { id: "u", source: "s" }, opts).await, "no locker answered within the acquire timeout");
     advance(20).await; // the drain releases the late grants one after the other, 3 s per call
-    assert!(ls.iter().all(|l| l.holders("k") == 0), "every late grant was released");
-    assert!(ls.iter().all(|l| l.calls("Unlock") == 1));
+    assert!(ls.iter().all(|locker| locker.holders("k") == 0), "every late grant was released");
+    assert!(ls.iter().all(|locker| locker.calls("Unlock") == 1));
 }

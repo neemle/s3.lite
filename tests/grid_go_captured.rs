@@ -14,79 +14,81 @@ use s3lite_api::internal::grid::{Array, Bytes, RoundTripper, MSS};
 
 const FIXTURES: &str = include_str!("fixtures/go_oracle/grid_go_payloads.json");
 
-/// Canonical text of a msgpack value: maps sorted by key, bin/str distinguished, ints by value.
-fn canon(bytes: &[u8], pos: &mut usize) -> Result<String, String> {
-    fn need(bytes: &[u8], pos: usize, n: usize) -> Result<(), String> {
-        if pos + n > bytes.len() {
-            Err(format!("short msgpack at {}", pos))
-        } else {
-            Ok(())
-        }
+fn need(bytes: &[u8], pos: usize, n: usize) -> Result<(), String> {
+    if pos + n > bytes.len() {
+        Err(format!("short msgpack at {}", pos))
+    } else {
+        Ok(())
     }
-    need(bytes, *pos, 1)?;
-    let t = bytes[*pos];
-    *pos += 1;
-    let be = |bytes: &[u8], p: &mut usize, n: usize| -> Result<u64, String> {
-        need(bytes, *p, n)?;
-        let mut v = 0u64;
-        for i in 0..n {
-            v = (v << 8) | bytes[*p + i] as u64;
-        }
-        *p += n;
-        Ok(v)
-    };
-    let seq = |bytes: &[u8], p: &mut usize, n: usize, kv: bool| -> Result<String, String> {
-        let mut items = Vec::new();
-        for _ in 0..n {
-            if kv {
-                let k = canon(bytes, p)?;
-                let v = canon(bytes, p)?;
-                items.push(format!("{}:{}", k, v));
-            } else {
-                items.push(canon(bytes, p)?);
-            }
-        }
-        if kv {
-            items.sort();
-            Ok(format!("{{{}}}", items.join(",")))
-        } else {
-            Ok(format!("[{}]", items.join(",")))
-        }
-    };
-    let raw = |bytes: &[u8], p: &mut usize, n: usize, tag: &str| -> Result<String, String> {
-        need(bytes, *p, n)?;
-        let s = format!("{}({})", tag, hex::encode(&bytes[*p..*p + n]));
-        *p += n;
-        Ok(s)
-    };
-    match t {
-        0x00..=0x7f => Ok(format!("i{}", t)),
-        0x80..=0x8f => seq(bytes, pos, (t & 15) as usize, true),
-        0x90..=0x9f => seq(bytes, pos, (t & 15) as usize, false),
-        0xa0..=0xbf => raw(bytes, pos, (t & 31) as usize, "s"),
-        0xc0 => Ok("nil".into()),
-        0xc2 => Ok("false".into()),
-        0xc3 => Ok("true".into()),
-        0xc4 => {
-            let n = be(bytes, pos, 1)? as usize;
-            raw(bytes, pos, n, "b")
-        }
-        0xc5 => {
-            let n = be(bytes, pos, 2)? as usize;
-            raw(bytes, pos, n, "b")
-        }
-        0xc6 => {
-            let n = be(bytes, pos, 4)? as usize;
-            raw(bytes, pos, n, "b")
-        }
-        0xc7 => {
-            let n = be(bytes, pos, 1)? as usize;
-            raw(bytes, pos, n + 1, "ext")
-        }
-        0xc8 => {
-            let n = be(bytes, pos, 2)? as usize;
-            raw(bytes, pos, n + 1, "ext")
-        }
+}
+
+fn be(bytes: &[u8], cursor: &mut usize, n: usize) -> Result<u64, String> {
+    need(bytes, *cursor, n)?;
+    let mut acc = 0u64;
+    for i in 0..n {
+        acc = (acc << 8) | bytes[*cursor + i] as u64;
+    }
+    *cursor += n;
+    Ok(acc)
+}
+
+fn canon_item(bytes: &[u8], cursor: &mut usize, kv: bool) -> Result<String, String> {
+    if kv {
+        let k = canon(bytes, cursor)?;
+        let acc = canon(bytes, cursor)?;
+        Ok(format!("{}:{}", k, acc))
+    } else {
+        canon(bytes, cursor)
+    }
+}
+
+fn canon_seq(bytes: &[u8], cursor: &mut usize, n: usize, kv: bool) -> Result<String, String> {
+    let mut items = Vec::new();
+    for _ in 0..n {
+        items.push(canon_item(bytes, cursor, kv)?);
+    }
+    if kv {
+        items.sort();
+        Ok(format!("{{{}}}", items.join(",")))
+    } else {
+        Ok(format!("[{}]", items.join(",")))
+    }
+}
+
+fn canon_raw(bytes: &[u8], cursor: &mut usize, n: usize, tag: &str) -> Result<String, String> {
+    need(bytes, *cursor, n)?;
+    let label = format!("{}({})", tag, hex::encode(&bytes[*cursor..*cursor + n]));
+    *cursor += n;
+    Ok(label)
+}
+
+/// `width` length bytes, then that many bytes plus `extra` labelled `tag`.
+fn canon_sized_raw(bytes: &[u8], pos: &mut usize, width: usize, extra: usize, tag: &str) -> Result<String, String> {
+    let n = be(bytes, pos, width)? as usize;
+    canon_raw(bytes, pos, n + extra, tag)
+}
+
+/// `width` length bytes, then that many sequence items (map entries when `kv`).
+fn canon_sized_seq(bytes: &[u8], pos: &mut usize, width: usize, kv: bool) -> Result<String, String> {
+    let n = be(bytes, pos, width)? as usize;
+    canon_seq(bytes, pos, n, kv)
+}
+
+/// bin 8/16/32 and ext 8/16.
+fn canon_blob(bytes: &[u8], pos: &mut usize, byte: u8) -> Result<String, String> {
+    match byte {
+        0xc4 => canon_sized_raw(bytes, pos, 1, 0, "b"),
+        0xc5 => canon_sized_raw(bytes, pos, 2, 0, "b"),
+        0xc6 => canon_sized_raw(bytes, pos, 4, 0, "b"),
+        0xc7 => canon_sized_raw(bytes, pos, 1, 1, "ext"),
+        0xc8 => canon_sized_raw(bytes, pos, 2, 1, "ext"),
+        _ => Err(format!("bad msgpack type {:#x}", byte)),
+    }
+}
+
+/// float 32/64 and the unsigned / signed integers of 8 to 64 bits.
+fn canon_number(bytes: &[u8], pos: &mut usize, byte: u8) -> Result<String, String> {
+    match byte {
         0xca => Ok(format!("f32({})", be(bytes, pos, 4)?)),
         0xcb => Ok(format!("f64({})", be(bytes, pos, 8)?)),
         0xcc => Ok(format!("i{}", be(bytes, pos, 1)?)),
@@ -97,67 +99,81 @@ fn canon(bytes: &[u8], pos: &mut usize) -> Result<String, String> {
         0xd1 => Ok(format!("i{}", be(bytes, pos, 2)? as u16 as i16)),
         0xd2 => Ok(format!("i{}", be(bytes, pos, 4)? as u32 as i32)),
         0xd3 => Ok(format!("i{}", be(bytes, pos, 8)? as i64)),
-        0xd4 => raw(bytes, pos, 2, "ext"),
-        0xd5 => raw(bytes, pos, 3, "ext"),
-        0xd6 => raw(bytes, pos, 5, "ext"),
-        0xd7 => raw(bytes, pos, 9, "ext"),
-        0xd8 => raw(bytes, pos, 17, "ext"),
-        0xd9 => {
-            let n = be(bytes, pos, 1)? as usize;
-            raw(bytes, pos, n, "s")
-        }
-        0xda => {
-            let n = be(bytes, pos, 2)? as usize;
-            raw(bytes, pos, n, "s")
-        }
-        0xdb => {
-            let n = be(bytes, pos, 4)? as usize;
-            raw(bytes, pos, n, "s")
-        }
-        0xdc => {
-            let n = be(bytes, pos, 2)? as usize;
-            seq(bytes, pos, n, false)
-        }
-        0xdd => {
-            let n = be(bytes, pos, 4)? as usize;
-            seq(bytes, pos, n, false)
-        }
-        0xde => {
-            let n = be(bytes, pos, 2)? as usize;
-            seq(bytes, pos, n, true)
-        }
-        0xdf => {
-            let n = be(bytes, pos, 4)? as usize;
-            seq(bytes, pos, n, true)
-        }
-        0xe0..=0xff => Ok(format!("i{}", t as i8)),
-        _ => Err(format!("bad msgpack type {:#x}", t)),
+        _ => Err(format!("bad msgpack type {:#x}", byte)),
+    }
+}
+
+/// fixext 1/2/4/8/16.
+fn canon_fixext(bytes: &[u8], pos: &mut usize, byte: u8) -> Result<String, String> {
+    match byte {
+        0xd4 => canon_raw(bytes, pos, 2, "ext"),
+        0xd5 => canon_raw(bytes, pos, 3, "ext"),
+        0xd6 => canon_raw(bytes, pos, 5, "ext"),
+        0xd7 => canon_raw(bytes, pos, 9, "ext"),
+        0xd8 => canon_raw(bytes, pos, 17, "ext"),
+        _ => Err(format!("bad msgpack type {:#x}", byte)),
+    }
+}
+
+/// str 8/16/32, array 16/32 and map 16/32.
+fn canon_sized_container(bytes: &[u8], pos: &mut usize, byte: u8) -> Result<String, String> {
+    match byte {
+        0xd9 => canon_sized_raw(bytes, pos, 1, 0, "s"),
+        0xda => canon_sized_raw(bytes, pos, 2, 0, "s"),
+        0xdb => canon_sized_raw(bytes, pos, 4, 0, "s"),
+        0xdc => canon_sized_seq(bytes, pos, 2, false),
+        0xdd => canon_sized_seq(bytes, pos, 4, false),
+        0xde => canon_sized_seq(bytes, pos, 2, true),
+        0xdf => canon_sized_seq(bytes, pos, 4, true),
+        _ => Err(format!("bad msgpack type {:#x}", byte)),
+    }
+}
+
+/// Canonical text of a msgpack value: maps sorted by key, bin/str distinguished, ints by value.
+fn canon(bytes: &[u8], pos: &mut usize) -> Result<String, String> {
+    need(bytes, *pos, 1)?;
+    let byte = bytes[*pos];
+    *pos += 1;
+    match byte {
+        0x00..=0x7f => Ok(format!("i{}", byte)),
+        0x80..=0x8f => canon_seq(bytes, pos, (byte & 15) as usize, true),
+        0x90..=0x9f => canon_seq(bytes, pos, (byte & 15) as usize, false),
+        0xa0..=0xbf => canon_raw(bytes, pos, (byte & 31) as usize, "s"),
+        0xc0 => Ok("nil".into()),
+        0xc2 => Ok("false".into()),
+        0xc3 => Ok("true".into()),
+        0xc4..=0xc8 => canon_blob(bytes, pos, byte),
+        0xca..=0xd3 => canon_number(bytes, pos, byte),
+        0xd4..=0xd8 => canon_fixext(bytes, pos, byte),
+        0xd9..=0xdf => canon_sized_container(bytes, pos, byte),
+        0xe0..=0xff => Ok(format!("i{}", byte as i8)),
+        _ => Err(format!("bad msgpack type {:#x}", byte)),
     }
 }
 
 fn canon_all(bytes: &[u8]) -> Result<String, String> {
-    let mut p = 0;
-    let s = canon(bytes, &mut p)?;
-    if p != bytes.len() {
-        return Err(format!("{} trailing bytes", bytes.len() - p));
+    let mut pos = 0;
+    let test_canon = canon(bytes, &mut pos)?;
+    if pos != bytes.len() {
+        return Err(format!("{} trailing bytes", bytes.len() - pos));
     }
-    Ok(s)
+    Ok(test_canon)
 }
 
 /// decode with T, require everything consumed, encode again and compare with the original bytes.
 fn roundtrip<T: RoundTripper>(bytes: &[u8]) -> Result<(), String> {
-    let mut v = T::default();
-    let rest = v.unmarshal_msg(bytes).map_err(|e| format!("decode: {}", e))?;
+    let mut decoded = T::default();
+    let rest = decoded.unmarshal_msg(bytes).map_err(|error| format!("decode: {}", error))?;
     if !rest.is_empty() {
         return Err(format!("decode left {} bytes", rest.len()));
     }
-    let out = v.marshal_msg(Vec::new()).map_err(|e| format!("encode: {}", e))?;
+    let out = decoded.marshal_msg(Vec::new()).map_err(|error| format!("encode: {}", error))?;
     if out == bytes {
         return Ok(());
     }
     // same content, different map order / integer width?
-    let (a, c) = (canon_all(&out)?, canon_all(bytes)?);
-    if a == c {
+    let (test_canon_all, canon_all_again) = (canon_all(&out)?, canon_all(bytes)?);
+    if test_canon_all == canon_all_again {
         return Ok(());
     }
     Err(format!("re-encoded bytes differ\n rust {}\n go   {}", hex::encode(&out), hex::encode(bytes)))
@@ -165,8 +181,8 @@ fn roundtrip<T: RoundTripper>(bytes: &[u8]) -> Result<(), String> {
 
 /// decode only (JSON payloads: key order and number formatting are not preserved).
 fn decodes<T: RoundTripper>(bytes: &[u8]) -> Result<(), String> {
-    let mut v = T::default();
-    let rest = v.unmarshal_msg(bytes).map_err(|e| format!("decode: {}", e))?;
+    let mut decoded = T::default();
+    let rest = decoded.unmarshal_msg(bytes).map_err(|error| format!("decode: {}", error))?;
     if !rest.is_empty() {
         return Err(format!("decode left {} bytes", rest.len()));
     }
@@ -210,63 +226,85 @@ fn table(name: &str) -> Option<(Check, Check, Check)> {
 }
 
 fn walkdir_opts(bytes: &[u8]) -> Result<(), String> {
-    let mut v = WalkDirOptions::default();
-    let rest = v.unmarshal_msg(bytes).map_err(|e| format!("decode: {}", e))?;
+    let mut walk_dir_options = WalkDirOptions::default();
+    let rest = walk_dir_options.unmarshal_msg(bytes).map_err(|error| format!("decode: {}", error))?;
     if !rest.is_empty() {
         return Err(format!("decode left {} bytes", rest.len()));
     }
-    let out = v.marshal_msg(Vec::new()).map_err(|e| format!("encode: {}", e))?;
+    let out = walk_dir_options.marshal_msg(Vec::new()).map_err(|error| format!("encode: {}", error))?;
     if canon_all(&out)? != canon_all(bytes)? {
         return Err(format!("re-encoded bytes differ\n rust {}\n go   {}", hex::encode(&out), hex::encode(bytes)));
     }
     Ok(())
 }
 
-#[test]
-fn go_captured_grid_payloads_roundtrip() {
-    let all: Vec<serde_json::Value> = serde_json::from_str(FIXTURES).unwrap();
-    let mut failures = Vec::new();
-    let mut checked = 0;
-    let mut unmapped = Vec::new();
-    for e in &all {
-        let name = e["handler"].as_str().unwrap();
-        let Some((request, response, stream)) = table(name) else {
-            unmapped.push(name.to_string());
-            continue;
-        };
-        for r in e["req"].as_array().unwrap() {
-            let b = hex::decode(r.as_str().unwrap()).unwrap();
-            checked += 1;
-            if let Err(m) = request(&b) {
-                failures.push(format!("{} request: {}\n   {}", name, m, hex::encode(&b)));
-            }
+/// What the captured payloads of every handler gave: payloads checked, failure texts, handlers without a Rust mapping.
+#[derive(Default)]
+struct Tally {
+    checked: usize,
+    failures: Vec<String>,
+    unmapped: Vec<String>,
+}
+
+impl Tally {
+    fn check_frame(&mut self, name: &str, kind: &str, frame: &[u8], check: Check) {
+        self.checked += 1;
+        if let Err(error) = check(frame) {
+            self.failures.push(format!("{} {}: {}\n   {}", name, kind, error, hex::encode(frame)));
         }
-        for r in e["resp"].as_array().unwrap() {
-            let flags = r["flags"].as_u64().unwrap();
+    }
+
+    fn check_requests(&mut self, name: &str, entry: &serde_json::Value, request: Check) {
+        for req_hex in entry["req"].as_array().unwrap() {
+            let frame = hex::decode(req_hex.as_str().unwrap()).unwrap();
+            self.check_frame(name, "request", &frame, request);
+        }
+    }
+
+    fn check_responses(&mut self, name: &str, entry: &serde_json::Value, response: Check) {
+        for req_hex in entry["resp"].as_array().unwrap() {
+            let flags = req_hex["flags"].as_u64().unwrap();
             if flags & 8 != 0 {
                 continue; // PayloadIsErr: an error string, not a typed payload
             }
-            let b = hex::decode(r["payload"].as_str().unwrap()).unwrap();
-            if b.is_empty() {
+            let frame = hex::decode(req_hex["payload"].as_str().unwrap()).unwrap();
+            if frame.is_empty() {
                 continue;
             }
-            checked += 1;
-            if let Err(m) = response(&b) {
-                failures.push(format!("{} response: {}\n   {}", name, m, hex::encode(&b)));
-            }
-        }
-        for r in e["stream"].as_array().unwrap() {
-            let b = hex::decode(r["payload"].as_str().unwrap()).unwrap();
-            if b.is_empty() || r["flags"].as_u64().unwrap() & 8 != 0 {
-                continue;
-            }
-            checked += 1;
-            if let Err(m) = stream(&b) {
-                failures.push(format!("{} stream message: {}\n   {}", name, m, hex::encode(&b)));
-            }
+            self.check_frame(name, "response", &frame, response);
         }
     }
-    println!("checked {} Go payloads; handlers without a Rust mapping here: {:?}", checked, unmapped);
-    assert!(checked > 40, "fixture too small: {}", checked);
-    assert!(failures.is_empty(), "{} payloads do not round-trip:\n{}", failures.len(), failures.join("\n"));
+
+    fn check_streams(&mut self, name: &str, entry: &serde_json::Value, stream: Check) {
+        for req_hex in entry["stream"].as_array().unwrap() {
+            let frame = hex::decode(req_hex["payload"].as_str().unwrap()).unwrap();
+            if frame.is_empty() || req_hex["flags"].as_u64().unwrap() & 8 != 0 {
+                continue;
+            }
+            self.check_frame(name, "stream message", &frame, stream);
+        }
+    }
+
+    fn check_handler(&mut self, entry: &serde_json::Value) {
+        let name = entry["handler"].as_str().unwrap();
+        let Some((request, response, stream)) = table(name) else {
+            self.unmapped.push(name.to_string());
+            return;
+        };
+        self.check_requests(name, entry, request);
+        self.check_responses(name, entry, response);
+        self.check_streams(name, entry, stream);
+    }
+}
+
+#[test]
+fn go_captured_grid_payloads_roundtrip() {
+    let all: Vec<serde_json::Value> = serde_json::from_str(FIXTURES).unwrap();
+    let mut tally = Tally::default();
+    for entry in &all {
+        tally.check_handler(entry);
+    }
+    println!("checked {} Go payloads; handlers without a Rust mapping here: {:?}", tally.checked, tally.unmapped);
+    assert!(tally.checked > 40, "fixture too small: {}", tally.checked);
+    assert!(tally.failures.is_empty(), "{} payloads do not round-trip:\n{}", tally.failures.len(), tally.failures.join("\n"));
 }

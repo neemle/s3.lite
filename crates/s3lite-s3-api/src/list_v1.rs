@@ -8,7 +8,7 @@ use s3s::{S3Request, S3Response, S3Result};
 
 pub(crate) async fn list_objects(request: S3Request<ListObjectsInput>) -> S3Result<S3Response<ListObjectsOutput>> {
     let i = &request.input;
-    let context = Cx::of("ListObjectsV1", &request, &i.bucket, "")?;
+    let context = Cx::of(&request);
     let view = View::of(i.prefix.as_ref(), i.delimiter.as_ref(), i.encoding_type.as_ref(), i.max_keys);
     let marker = i.marker.clone().unwrap_or_default();
     view.check(&marker)?;

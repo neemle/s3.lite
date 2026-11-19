@@ -4,7 +4,7 @@ use s3lite_api::internal::config as cfg;
 
 #[test]
 fn default_credentials_match_auth() {
-    let c = &cfg::DEFAULT_CREDENTIAL_KVS;
-    assert_eq!(c.get_value("access_key"), s3lite_api::internal::auth::DEFAULT_ACCESS_KEY);
-    assert_eq!(c.get_value("secret_key"), s3lite_api::internal::auth::DEFAULT_SECRET_KEY);
+    let default_credential_kvs = &cfg::DEFAULT_CREDENTIAL_KVS;
+    assert_eq!(default_credential_kvs.get_value("access_key"), s3lite_api::internal::auth::DEFAULT_ACCESS_KEY);
+    assert_eq!(default_credential_kvs.get_value("secret_key"), s3lite_api::internal::auth::DEFAULT_SECRET_KEY);
 }

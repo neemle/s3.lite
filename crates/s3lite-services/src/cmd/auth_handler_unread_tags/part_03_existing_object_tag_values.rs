@@ -5,11 +5,10 @@ use crate::pkg::policy::condition;
 use super::*;
 
 // The values that conditions compare tags against: the operands with their policy variables resolved, with wildcards
-// filled, plus the empty value and a filler. None when the functions cannot be read.
-fn tag_values_to_try(tests: &condition::Functions, values: &HashMap<String, Vec<String>>) -> Option<Vec<String>> {
-    // The functions keep their values unexported; JSON exposes them.
-    let buffer = serde_json::to_vec(tests).ok()?;
-    let by_name: HashMap<String, HashMap<String, condition::ValueSet>> = serde_json::from_slice(&buffer).ok()?;
+// filled, plus the empty value and a filler.
+fn tag_values_to_try(tests: &condition::Functions, values: &HashMap<String, Vec<String>>) -> Vec<String> {
+    // The functions keep their values unexported; JSON exposes them (what JSON cannot show is not tried).
+    let by_name: HashMap<String, HashMap<String, condition::ValueSet>> = serde_json::to_vec(tests).ok().and_then(|buffer| serde_json::from_slice(&buffer).ok()).unwrap_or_default();
     let mut tried: Vec<String> = Vec::new();
     // Null is skipped: its operand says whether the tag is there, not a value
     for by_key in by_name.iter().filter(|(name, _)| *name != "Null").map(|(_, by_key)| by_key) {
@@ -23,7 +22,7 @@ fn tag_values_to_try(tests: &condition::Functions, values: &HashMap<String, Vec<
     tried.dedup();
     tried.push(String::new());
     tried.push("_".to_string());
-    Some(tried)
+    tried
 }
 
 // The search for the values of one tag: the condition key it is tested under, the tests, and the outcome they must have.
@@ -46,28 +45,23 @@ impl TagSearch<'_> {
 
 // existingObjectTagValues looks for values of tag tagKey, or its absence,
 // under which the functions that test the condition key key evaluate to want.
-pub(crate) fn existing_object_tag_values(key: &str, tag_key: &str, tests: &condition::Functions, values: &mut HashMap<String, Vec<String>>, want: bool) -> Vec<HashMap<String, String>> {
+pub fn existing_object_tag_values(key: &str, tag_key: &str, tests: &condition::Functions, values: &mut HashMap<String, Vec<String>>, want: bool) -> Vec<HashMap<String, String>> {
     values.remove(key);
     let search = TagSearch { key, tag_key, tests, want };
     let mut candidates: Vec<HashMap<String, String>> = Vec::new();
     if tests.evaluate(values) == want {
         candidates.push(HashMap::new());
     }
-    let result = match tag_values_to_try(tests, values) {
-        None => candidates,
-        Some(tried) => {
-            for value in tried.iter() {
-                let Some(tag) = search.passing_tag(value, values) else {
-                    continue;
-                };
-                candidates.push(tag);
-                if candidates.len() == MAX_EXISTING_TAG_CANDIDATES {
-                    break;
-                }
-            }
-            unique_existing_object_tag_maps(candidates)
+    for value in tag_values_to_try(tests, values).iter() {
+        let Some(tag) = search.passing_tag(value, values) else {
+            continue;
+        };
+        candidates.push(tag);
+        if candidates.len() == MAX_EXISTING_TAG_CANDIDATES {
+            break;
         }
-    };
+    }
+    let result = unique_existing_object_tag_maps(candidates);
     values.remove(key);
     result
 }
@@ -75,7 +69,7 @@ pub(crate) fn existing_object_tag_values(key: &str, tag_key: &str, tests: &condi
 // substituteConditionVariables resolves the policy variables in text from the
 // condition values as the policy engine does for the values of a condition;
 // pkg keeps its own function for this unexported.
-pub(crate) fn substitute_condition_variables(text: &str, values: &HashMap<String, Vec<String>>) -> String {
+pub fn substitute_condition_variables(text: &str, values: &HashMap<String, Vec<String>>) -> String {
     let mut resolved = text.to_string();
     for key in condition::COMMON_KEYS.iter() {
         if let Some(replacements) = values.get(&key.name())

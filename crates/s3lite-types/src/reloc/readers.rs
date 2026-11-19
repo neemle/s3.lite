@@ -143,13 +143,9 @@ impl PutObjReader {
         if let Some(checksum) = checksum_reader.content_crc() {
             return Some(checksum);
         }
-        if let Some(checksum) = checksum_reader.server_side_checksum_result()
-            && checksum.valid() {
-                let mut hash_map = HashMap::new();
-                hash_map.insert(checksum.type_.string(), checksum.encoded);
-                return Some(hash_map);
-            }
-        None
+        // A server side result only exists when it is valid.
+        let checksum = checksum_reader.server_side_checksum_result()?;
+        Some(HashMap::from([(checksum.type_.string(), checksum.encoded)]))
     }
 
     // RawServerSideChecksumResult returns the ServerSideChecksumResult from the

@@ -26,15 +26,15 @@ fn buckets(names: &[&str]) -> Vec<BucketInfo> {
 
 #[test]
 fn a_tracker_starts_from_the_identity_of_its_drive() {
-    let d = drive();
-    let h = init_healing_tracker(d, "heal-7", &sys());
-    assert_eq!(h.id, "drive-1");
-    assert_eq!(h.heal_id, "heal-7");
-    assert_eq!(h.path, "/mnt/drive1");
-    assert_eq!(h.endpoint, "/mnt/drive1");
-    assert_eq!((h.pool_index, h.set_index, h.disk_index), (0, 1, 2));
-    assert!(!h.started.is_zero());
-    assert!(h.disk.is_some());
+    let fake_storage = drive();
+    let healing_tracker = init_healing_tracker(fake_storage, "heal-7", &sys());
+    assert_eq!(healing_tracker.id, "drive-1");
+    assert_eq!(healing_tracker.heal_id, "heal-7");
+    assert_eq!(healing_tracker.path, "/mnt/drive1");
+    assert_eq!(healing_tracker.endpoint, "/mnt/drive1");
+    assert_eq!((healing_tracker.pool_index, healing_tracker.set_index, healing_tracker.disk_index), (0, 1, 2));
+    assert!(!healing_tracker.started.is_zero());
+    assert!(healing_tracker.disk.is_some());
     assert_eq!(HEALING_TRACKER_FILENAME, ".healing.bin");
     let blank = new_healing_tracker();
     assert_eq!((blank.items_healed, blank.items_failed, blank.items_skipped), (0, 0, 0));
@@ -43,102 +43,102 @@ fn a_tracker_starts_from_the_identity_of_its_drive() {
 
 #[test]
 fn progress_counts_success_skips_and_failures_separately() {
-    let mut h = new_healing_tracker();
-    h.update_progress(true, false, 100);
-    h.update_progress(true, true, 5); // success wins over skipped
-    h.update_progress(false, true, 40);
-    h.update_progress(false, false, 7);
-    assert_eq!((h.items_healed, h.bytes_done), (2, 105));
-    assert_eq!((h.items_skipped, h.bytes_skipped), (1, 40));
-    assert_eq!((h.items_failed, h.bytes_failed), (1, 7));
-    h.reset_healing();
-    assert_eq!((h.items_healed, h.bytes_done, h.items_skipped, h.bytes_skipped, h.items_failed, h.bytes_failed), (0, 0, 0, 0, 0, 0));
+    let mut healing_tracker = new_healing_tracker();
+    healing_tracker.update_progress(true, false, 100);
+    healing_tracker.update_progress(true, true, 5); // success wins over skipped
+    healing_tracker.update_progress(false, true, 40);
+    healing_tracker.update_progress(false, false, 7);
+    assert_eq!((healing_tracker.items_healed, healing_tracker.bytes_done), (2, 105));
+    assert_eq!((healing_tracker.items_skipped, healing_tracker.bytes_skipped), (1, 40));
+    assert_eq!((healing_tracker.items_failed, healing_tracker.bytes_failed), (1, 7));
+    healing_tracker.reset_healing();
+    assert_eq!((healing_tracker.items_healed, healing_tracker.bytes_done, healing_tracker.items_skipped, healing_tracker.bytes_skipped, healing_tracker.items_failed, healing_tracker.bytes_failed), (0, 0, 0, 0, 0, 0));
 }
 
 #[test]
 fn finishing_a_bucket_checkpoints_the_numbers_and_resume_returns_to_them() {
-    let mut h = new_healing_tracker();
-    h.set_queued_buckets(&buckets(&["a", "b", "c"]));
-    assert_eq!(h.queued_buckets, vec!["a", "b", "c"]);
-    h.update_progress(true, false, 10);
-    h.bucket_done("a");
-    assert_eq!(h.healed_buckets, vec!["a"]);
-    assert_eq!(h.queued_buckets, vec!["b", "c"], "a finished bucket leaves the queue");
-    assert_eq!((h.resume_items_healed, h.resume_bytes_done), (1, 10));
-    assert!(h.is_healed("a") && !h.is_healed("b"));
+    let mut healing_tracker = new_healing_tracker();
+    healing_tracker.set_queued_buckets(&buckets(&["a", "b", "c"]));
+    assert_eq!(healing_tracker.queued_buckets, vec!["a", "b", "c"]);
+    healing_tracker.update_progress(true, false, 10);
+    healing_tracker.bucket_done("a");
+    assert_eq!(healing_tracker.healed_buckets, vec!["a"]);
+    assert_eq!(healing_tracker.queued_buckets, vec!["b", "c"], "a finished bucket leaves the queue");
+    assert_eq!((healing_tracker.resume_items_healed, healing_tracker.resume_bytes_done), (1, 10));
+    assert!(healing_tracker.is_healed("a") && !healing_tracker.is_healed("b"));
 
     // work on the next bucket, then lose it: resume goes back to the checkpoint
-    h.update_progress(true, false, 90);
-    h.update_progress(false, false, 3);
-    assert_eq!((h.items_healed, h.bytes_done, h.items_failed), (2, 100, 1));
-    h.resume();
-    assert_eq!((h.items_healed, h.bytes_done, h.items_failed, h.bytes_failed), (1, 10, 0, 0));
+    healing_tracker.update_progress(true, false, 90);
+    healing_tracker.update_progress(false, false, 3);
+    assert_eq!((healing_tracker.items_healed, healing_tracker.bytes_done, healing_tracker.items_failed), (2, 100, 1));
+    healing_tracker.resume();
+    assert_eq!((healing_tracker.items_healed, healing_tracker.bytes_done, healing_tracker.items_failed, healing_tracker.bytes_failed), (1, 10, 0, 0));
 }
 
 #[test]
 fn queued_buckets_exclude_the_healed_ones_and_keep_the_order() {
-    let mut h = new_healing_tracker();
-    h.healed_buckets = vec!["b".to_string()];
-    h.set_queued_buckets(&buckets(&["c", "b", "a"]));
-    assert_eq!(h.queued_buckets, vec!["c", "a"]);
+    let mut healing_tracker = new_healing_tracker();
+    healing_tracker.healed_buckets = vec!["b".to_string()];
+    healing_tracker.set_queued_buckets(&buckets(&["c", "b", "a"]));
+    assert_eq!(healing_tracker.queued_buckets, vec!["c", "a"]);
 }
 
 #[test]
 fn bucket_and_object_cursor_accessors() {
-    let mut h = new_healing_tracker();
-    h.set_bucket("photos");
-    h.set_object("a/b.jpg");
-    assert_eq!((h.get_bucket().as_str(), h.get_object().as_str()), ("photos", "a/b.jpg"));
-    assert!(h.get_last_update().is_zero());
+    let mut healing_tracker = new_healing_tracker();
+    healing_tracker.set_bucket("photos");
+    healing_tracker.set_object("a/b.jpg");
+    assert_eq!((healing_tracker.get_bucket().as_str(), healing_tracker.get_object().as_str()), ("photos", "a/b.jpg"));
+    assert!(healing_tracker.get_last_update().is_zero());
 }
 
 #[test]
 fn update_prepare_fills_identity_and_location_only_when_missing() {
-    let d = drive();
-    let mut h = new_healing_tracker();
-    h.disk = Some(d.clone());
-    h.pool_index = -1;
-    h.set_index = -1;
-    h.disk_index = -1;
-    h.update_prepare();
-    assert_eq!(h.id, "drive-1");
-    assert_eq!((h.pool_index, h.set_index, h.disk_index), (0, 1, 2));
+    let fake_storage = drive();
+    let mut healing_tracker = new_healing_tracker();
+    healing_tracker.disk = Some(fake_storage.clone());
+    healing_tracker.pool_index = -1;
+    healing_tracker.set_index = -1;
+    healing_tracker.disk_index = -1;
+    healing_tracker.update_prepare();
+    assert_eq!(healing_tracker.id, "drive-1");
+    assert_eq!((healing_tracker.pool_index, healing_tracker.set_index, healing_tracker.disk_index), (0, 1, 2));
 
     // already complete: the drive is not asked again, even if its id changed meanwhile
-    d.set_disk_id("drive-9");
-    h.update_prepare();
-    assert_eq!(h.id, "drive-1");
+    fake_storage.set_disk_id("drive-9");
+    healing_tracker.update_prepare();
+    assert_eq!(healing_tracker.id, "drive-1");
 }
 
 #[test]
 fn the_healing_disk_view_mirrors_the_tracker() {
-    let mut h = init_healing_tracker(drive(), "heal-1", &sys());
-    h.objects_total_count = 50;
-    h.objects_total_size = 5000;
-    h.update_progress(true, false, 100);
-    h.update_progress(false, false, 8);
-    h.update_progress(false, true, 2);
-    h.set_bucket("photos");
-    h.set_object("a.jpg");
-    h.retry_attempts = 3;
-    h.finished = true;
-    h.set_queued_buckets(&buckets(&["x"]));
-    let v = h.to_healing_disk();
-    assert_eq!((v.id.as_str(), v.heal_id.as_str(), v.endpoint.as_str(), v.path.as_str()), ("drive-1", "heal-1", "/mnt/drive1", "/mnt/drive1"));
-    assert_eq!((v.pool_index, v.set_index, v.disk_index), (0, 1, 2));
-    assert_eq!((v.objects_total_count, v.objects_total_size), (50, 5000));
-    assert_eq!((v.items_healed, v.items_failed, v.items_skipped), (1, 1, 1));
-    assert_eq!((v.bytes_done, v.bytes_failed, v.bytes_skipped), (100, 8, 2));
-    assert_eq!((v.objects_healed, v.objects_failed), (1, 1), "the deprecated aliases carry the same numbers");
-    assert_eq!((v.bucket.as_str(), v.object.as_str(), v.retry_attempts, v.finished), ("photos", "a.jpg", 3, true));
-    assert_eq!(v.queued_buckets, vec!["x"]);
+    let mut healing_tracker = init_healing_tracker(drive(), "heal-1", &sys());
+    healing_tracker.objects_total_count = 50;
+    healing_tracker.objects_total_size = 5000;
+    healing_tracker.update_progress(true, false, 100);
+    healing_tracker.update_progress(false, false, 8);
+    healing_tracker.update_progress(false, true, 2);
+    healing_tracker.set_bucket("photos");
+    healing_tracker.set_object("a.jpg");
+    healing_tracker.retry_attempts = 3;
+    healing_tracker.finished = true;
+    healing_tracker.set_queued_buckets(&buckets(&["x"]));
+    let healing_disk = healing_tracker.to_healing_disk();
+    assert_eq!((healing_disk.id.as_str(), healing_disk.heal_id.as_str(), healing_disk.endpoint.as_str(), healing_disk.path.as_str()), ("drive-1", "heal-1", "/mnt/drive1", "/mnt/drive1"));
+    assert_eq!((healing_disk.pool_index, healing_disk.set_index, healing_disk.disk_index), (0, 1, 2));
+    assert_eq!((healing_disk.objects_total_count, healing_disk.objects_total_size), (50, 5000));
+    assert_eq!((healing_disk.items_healed, healing_disk.items_failed, healing_disk.items_skipped), (1, 1, 1));
+    assert_eq!((healing_disk.bytes_done, healing_disk.bytes_failed, healing_disk.bytes_skipped), (100, 8, 2));
+    assert_eq!((healing_disk.objects_healed, healing_disk.objects_failed), (1, 1), "the deprecated aliases carry the same numbers");
+    assert_eq!((healing_disk.bucket.as_str(), healing_disk.object.as_str(), healing_disk.retry_attempts, healing_disk.finished), ("photos", "a.jpg", 3, true));
+    assert_eq!(healing_disk.queued_buckets, vec!["x"]);
 }
 
 #[test]
 fn print_to_writes_the_tracker_as_indented_json() {
-    let h = init_healing_tracker(drive(), "heal-1", &sys());
+    let healing_tracker = init_healing_tracker(drive(), "heal-1", &sys());
     let mut out: Vec<u8> = Vec::new();
-    h.print_to(&mut out);
+    healing_tracker.print_to(&mut out);
     let text = String::from_utf8(out).unwrap();
     assert!(text.starts_with("{\n"), "pretty printed: {text}");
     assert!(text.contains("\"ID\": \"drive-1\""));
@@ -148,48 +148,48 @@ fn print_to_writes_the_tracker_as_indented_json() {
 
 #[tokio::test]
 async fn delete_removes_the_tracker_file_non_recursively() {
-    let d = drive();
-    let h = init_healing_tracker(d.clone(), "heal-1", &sys());
-    d.files.lock().unwrap().insert((SYS.to_string(), TRACKER_PATH.to_string()), vec![1]);
-    h.delete(&ctx()).await.unwrap();
-    assert_eq!(*d.deletes.lock().unwrap(), vec![(SYS.to_string(), TRACKER_PATH.to_string(), false)]);
-    assert!(d.file(SYS, TRACKER_PATH).is_none());
+    let fake_storage = drive();
+    let healing_tracker = init_healing_tracker(fake_storage.clone(), "heal-1", &sys());
+    fake_storage.files.lock().unwrap().insert((SYS.to_string(), TRACKER_PATH.to_string()), vec![1]);
+    healing_tracker.delete(&ctx()).await.unwrap();
+    assert_eq!(*fake_storage.deletes.lock().unwrap(), vec![(SYS.to_string(), TRACKER_PATH.to_string(), false)]);
+    assert!(fake_storage.file(SYS, TRACKER_PATH).is_none());
     // deleting a tracker that is gone is the drive's error
-    assert!(h.delete(&ctx()).await.is_err());
+    assert!(healing_tracker.delete(&ctx()).await.is_err());
 }
 
-fn saved(d: &Arc<FakeStorage>, h: &HealingTracker) {
-    let bytes = h.marshal_msg(Vec::new()).unwrap();
-    d.files.lock().unwrap().insert((SYS.to_string(), TRACKER_PATH.to_string()), bytes);
+fn saved(fake_storage: &Arc<FakeStorage>, healing_tracker: &HealingTracker) {
+    let bytes = healing_tracker.marshal_msg(Vec::new()).unwrap();
+    fake_storage.files.lock().unwrap().insert((SYS.to_string(), TRACKER_PATH.to_string()), bytes);
 }
 
 #[tokio::test]
 async fn load_returns_the_stored_tracker_bound_to_the_drive() {
-    let d = drive();
-    let mut stored = init_healing_tracker(d.clone(), "heal-1", &sys());
+    let fake_storage = drive();
+    let mut stored = init_healing_tracker(fake_storage.clone(), "heal-1", &sys());
     stored.update_progress(true, false, 77);
     stored.set_queued_buckets(&buckets(&["a", "b"]));
-    saved(&d, &stored);
+    saved(&fake_storage, &stored);
 
-    let h = load_healing_tracker(&ctx(), Some(d.clone()), &sys()).await.unwrap();
-    assert_eq!((h.id.as_str(), h.heal_id.as_str()), ("drive-1", "heal-1"));
-    assert_eq!((h.items_healed, h.bytes_done), (1, 77));
-    assert_eq!(h.queued_buckets, vec!["a", "b"]);
-    assert!(h.disk.is_some(), "the loaded tracker writes back to the drive it came from");
+    let healing_tracker = load_healing_tracker(&ctx(), Some(fake_storage.clone()), &sys()).await.unwrap();
+    assert_eq!((healing_tracker.id.as_str(), healing_tracker.heal_id.as_str()), ("drive-1", "heal-1"));
+    assert_eq!((healing_tracker.items_healed, healing_tracker.bytes_done), (1, 77));
+    assert_eq!(healing_tracker.queued_buckets, vec!["a", "b"]);
+    assert!(healing_tracker.disk.is_some(), "the loaded tracker writes back to the drive it came from");
 }
 
 #[tokio::test]
 async fn load_accepts_a_tracker_without_an_id_and_rejects_another_drives() {
-    let d = drive();
+    let fake_storage = drive();
     let mut stored = new_healing_tracker();
     stored.heal_id = "heal-2".to_string();
-    saved(&d, &stored);
-    let h = load_healing_tracker(&ctx(), Some(d.clone()), &sys()).await.unwrap();
-    assert_eq!(h.id, "drive-1", "an empty stored id is filled from the drive");
+    saved(&fake_storage, &stored);
+    let healing_tracker = load_healing_tracker(&ctx(), Some(fake_storage.clone()), &sys()).await.unwrap();
+    assert_eq!(healing_tracker.id, "drive-1", "an empty stored id is filled from the drive");
 
     stored.id = "some-other-drive".to_string();
-    saved(&d, &stored);
-    let error = load_healing_tracker(&ctx(), Some(d.clone()), &sys()).await.err().unwrap();
+    saved(&fake_storage, &stored);
+    let error = load_healing_tracker(&ctx(), Some(fake_storage.clone()), &sys()).await.err().unwrap();
     assert_eq!(error.to_string(), "loadHealingTracker: drive id mismatch expected some-other-drive, got drive-1");
 }
 
@@ -198,11 +198,11 @@ async fn load_reports_a_missing_drive_a_missing_file_and_a_corrupt_file() {
     let error = load_healing_tracker(&ctx(), None, &sys()).await.err().unwrap();
     assert_eq!(error.to_string(), "loadHealingTracker: nil drive given");
 
-    let d = drive();
-    assert!(load_healing_tracker(&ctx(), Some(d.clone()), &sys()).await.err().unwrap().to_string().contains("file not found"));
+    let fake_storage = drive();
+    assert!(load_healing_tracker(&ctx(), Some(fake_storage.clone()), &sys()).await.err().unwrap().to_string().contains("file not found"));
 
-    d.files.lock().unwrap().insert((SYS.to_string(), TRACKER_PATH.to_string()), vec![0xc1, 0x00, 0x01]);
-    assert!(load_healing_tracker(&ctx(), Some(d.clone()), &sys()).await.is_err(), "garbage is an error, not a default tracker");
+    fake_storage.files.lock().unwrap().insert((SYS.to_string(), TRACKER_PATH.to_string()), vec![0xc1, 0x00, 0x01]);
+    assert!(load_healing_tracker(&ctx(), Some(fake_storage.clone()), &sys()).await.is_err(), "garbage is an error, not a default tracker");
 }
 
 #[test]
@@ -247,8 +247,8 @@ fn each_missing_part_of_the_identity_makes_update_prepare_ask_the_drive() {
 
 #[tokio::test]
 async fn a_drive_that_cannot_tell_its_id_cannot_load_a_tracker() {
-    let d = drive();
-    *d.id_error.lock().unwrap() = Some("drive is gone".to_string());
-    let error = load_healing_tracker(&ctx(), Some(d as Arc<dyn StorageAPI>), &sys()).await.err().unwrap();
+    let fake_storage = drive();
+    *fake_storage.id_error.lock().unwrap() = Some("drive is gone".to_string());
+    let error = load_healing_tracker(&ctx(), Some(fake_storage as Arc<dyn StorageAPI>), &sys()).await.err().unwrap();
     assert!(error.to_string().contains("drive is gone"), "{error}");
 }

@@ -1,22 +1,22 @@
 //! `CompileFilter`: RFC 4515 string filters to the RFC 4511 BER `Filter`, checked against bytes built by the
 //! independent codec of `ber.rs`.
 use crate::ber::{cat, oct, tlv};
-use s3lite_ldap::pkg::go_ldap as g;
+use s3lite_ldap::pkg::go_ldap;
 
-fn pair(tag: u8, a: &str, v: &str) -> Vec<u8> {
-    tlv(tag, &cat(&[oct(0x04, a.as_bytes()), oct(0x04, v.as_bytes())]))
+fn pair(tag: u8, attribute: &str, value: &str) -> Vec<u8> {
+    tlv(tag, &cat(&[oct(0x04, attribute.as_bytes()), oct(0x04, value.as_bytes())]))
 }
 
-fn eq(a: &str, v: &str) -> Vec<u8> {
-    pair(0xa3, a, v)
+fn eq(attribute: &str, value: &str) -> Vec<u8> {
+    pair(0xa3, attribute, value)
 }
 
-fn substr(a: &str, parts: &[(u8, &str)]) -> Vec<u8> {
-    let seq = tlv(0x30, &cat(&parts.iter().map(|(t, p)| oct(*t, p.as_bytes())).collect::<Vec<_>>()));
-    tlv(0xa4, &cat(&[oct(0x04, a.as_bytes()), seq]))
+fn substr(attribute: &str, parts: &[(u8, &str)]) -> Vec<u8> {
+    let seq = tlv(0x30, &cat(&parts.iter().map(|(part_tag, part_text)| oct(*part_tag, part_text.as_bytes())).collect::<Vec<_>>()));
+    tlv(0xa4, &cat(&[oct(0x04, attribute.as_bytes()), seq]))
 }
 
-fn ext(rule: &str, attribute: &str, v: &str, dn: bool) -> Vec<u8> {
+fn ext(rule: &str, attribute: &str, match_value: &str, dn: bool) -> Vec<u8> {
     let mut kids = Vec::new();
     if !rule.is_empty() {
         kids.push(oct(0x81, rule.as_bytes()));
@@ -24,7 +24,7 @@ fn ext(rule: &str, attribute: &str, v: &str, dn: bool) -> Vec<u8> {
     if !attribute.is_empty() {
         kids.push(oct(0x82, attribute.as_bytes()));
     }
-    kids.push(oct(0x83, v.as_bytes()));
+    kids.push(oct(0x83, match_value.as_bytes()));
     if dn {
         kids.push(tlv(0x84, &[0xff]));
     }
@@ -32,7 +32,7 @@ fn ext(rule: &str, attribute: &str, v: &str, dn: bool) -> Vec<u8> {
 }
 
 fn compile(f: &str) -> Vec<u8> {
-    g::compile_filter(f).unwrap_or_else(|e| panic!("CompileFilter({:?}): {}", f, e))
+    go_ldap::compile_filter(f).unwrap_or_else(|error| panic!("CompileFilter({:?}): {}", f, error))
 }
 
 #[test]
@@ -114,9 +114,9 @@ fn syntax_errors() {
         ("(a=b\u{fffd})", "ldap: error reading rune at position 4"),
     ];
     for (f, want) in cases {
-        let e = g::compile_filter(f).expect_err(f);
-        assert!(g::is_error_with_code(&e, g::ERROR_FILTER_COMPILE), "{:?}: {}", f, e);
-        assert_eq!(e.to_string(), format!("LDAP Result Code 201 \"Filter Compile Error\": {}", want), "CompileFilter({:?})", f);
+        let error = go_ldap::compile_filter(f).expect_err(f);
+        assert!(go_ldap::is_error_with_code(&error, go_ldap::ERROR_FILTER_COMPILE), "{:?}: {}", f, error);
+        assert_eq!(error.to_string(), format!("LDAP Result Code 201 \"Filter Compile Error\": {}", want), "CompileFilter({:?})", f);
     }
 }
 
@@ -134,7 +134,7 @@ fn escape_errors() {
         ("(a:=\\zz)", format!("{}encoding/hex: invalid byte: U+007A 'z'", pre)),
     ];
     for (f, want) in cases {
-        let e = g::compile_filter(f).expect_err(f);
-        assert_eq!(e.to_string(), format!("LDAP Result Code 201 \"Filter Compile Error\": {}", want), "CompileFilter({:?})", f);
+        let error = go_ldap::compile_filter(f).expect_err(f);
+        assert_eq!(error.to_string(), format!("LDAP Result Code 201 \"Filter Compile Error\": {}", want), "CompileFilter({:?})", f);
     }
 }

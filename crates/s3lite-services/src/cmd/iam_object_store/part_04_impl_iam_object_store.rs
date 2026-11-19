@@ -10,9 +10,9 @@ use super::*;
 const IAM_LOAD_PARALLELISM: usize = 32;
 
 // Logs a load phase that took longer than the slow-load threshold; `describe` gets the seconds it took.
-fn log_if_slow(started: std::time::Instant, describe: impl FnOnce(f64) -> String) {
+fn log_if_slow(threshold: Duration, started: std::time::Instant, describe: impl FnOnce(f64) -> String) {
     let took = started.elapsed();
-    if took > MAX_IAM_LOAD_OP_TIME {
+    if took > threshold {
         logger::info(&describe(took.as_secs_f64()), &[]);
     }
 }
@@ -36,6 +36,10 @@ impl ObjectStoreLoad<'_> {
         if self.first_time {
             bootstrap_trace_msg(&self.store.auth, message);
         }
+    }
+
+    fn slow_after(&self) -> Duration {
+        self.store.slow_load_after
     }
 
     // The listed items stored under one of the `*_LIST_KEY` prefixes.
@@ -77,7 +81,7 @@ impl ObjectStoreLoad<'_> {
             let loaded = batch.iter().zip(policy_docs).filter(|(_, policy_doc)| !policy_doc.policy.version.is_empty());
             cache.iam_policy_docs_map.extend(loaded.map(|(item, policy_doc)| (pathx::dir(item), policy_doc)));
         }
-        log_if_slow(started, |seconds| format!("Policy docs load took {:.2}s (for {} items)", seconds, policies.len()));
+        log_if_slow(self.slow_after(), started, |seconds| format!("Policy docs load took {:.2}s (for {} items)", seconds, policies.len()));
         Ok(())
     }
 
@@ -90,7 +94,7 @@ impl ObjectStoreLoad<'_> {
             let loaded = batch.iter().zip(users).filter(|(_, user)| !user.credentials.access_key.is_empty());
             cache.iam_users_map.extend(loaded.map(|(item, user)| (pathx::dir(item), user)));
         }
-        log_if_slow(started, |seconds| {
+        log_if_slow(self.slow_after(), started, |seconds| {
             let expired = users_list.len() as isize - cache.iam_users_map.len() as isize;
             format!("Reg. users load took {:.2}s (for {} items with {} expired items)", seconds, users_list.len(), expired)
         });
@@ -107,7 +111,7 @@ impl ObjectStoreLoad<'_> {
                     return Err(err.context("unable to load the group"));
                 }
         }
-        log_if_slow(started, |seconds| format!("Groups load took {:.2}s (for {} items)", seconds, groups_list.len()));
+        log_if_slow(self.slow_after(), started, |seconds| format!("Groups load took {:.2}s (for {} items)", seconds, groups_list.len()));
         Ok(())
     }
 
@@ -122,7 +126,7 @@ impl ObjectStoreLoad<'_> {
                 cache.iam_user_policy_map.insert(record_name(item), mapped_policy);
             }
         }
-        log_if_slow(started, |seconds| format!("User policy mappings load took {:.2}s (for {} items)", seconds, mappings_list.len()));
+        log_if_slow(self.slow_after(), started, |seconds| format!("User policy mappings load took {:.2}s (for {} items)", seconds, mappings_list.len()));
         Ok(())
     }
 
@@ -137,7 +141,7 @@ impl ObjectStoreLoad<'_> {
                     return Err(err.context("unable to load the policy mapping for the group"));
                 }
         }
-        log_if_slow(started, |seconds| format!("Group policy mappings load took {:.2}s (for {} items)", seconds, mappings_list.len()));
+        log_if_slow(self.slow_after(), started, |seconds| format!("Group policy mappings load took {:.2}s (for {} items)", seconds, mappings_list.len()));
         Ok(())
     }
 
@@ -153,7 +157,7 @@ impl ObjectStoreLoad<'_> {
                     return Err(err.context("unable to load the service account"));
                 }
         }
-        log_if_slow(started, |seconds| {
+        log_if_slow(self.slow_after(), started, |seconds| {
             let expired = accounts_list.len() as isize - service_accounts.len() as isize;
             format!("Service accounts load took {:.2}s (for {} items with {} expired items)", seconds, accounts_list.len(), expired)
         });
@@ -183,7 +187,7 @@ impl ObjectStoreLoad<'_> {
                     return Err(err.context("unable to load the policy mapping for the STS user"));
                 }
         }
-        log_if_slow(started, |seconds| format!("STS policy mappings load took {:.2}s (for {} items)", seconds, loaded_count));
+        log_if_slow(self.slow_after(), started, |seconds| format!("STS policy mappings load took {:.2}s (for {} items)", seconds, loaded_count));
         Ok(())
     }
 
@@ -212,11 +216,7 @@ impl ObjectStoreLoad<'_> {
                 }
         }
 
-        let took = started.elapsed().as_secs_f64();
-        if took > MAX_DURATION_SECONDS_FOR_LOG {
-            // Log if we took a lot of time to load.
-            logger::info(&format!("IAM expired STS purge took {took:.2}s"), &[]);
-        }
+        log_if_slow(self.slow_after(), started, |seconds| format!("IAM expired STS purge took {seconds:.2}s"));
 
         // Store the newly populated map in the iam cache. This takes care of
         // removing stale entries from the existing map.
@@ -290,7 +290,7 @@ impl IAMObjectStore {
             Ok(listed) => listed,
             Err(err) => return Err(err.context("unable to list IAM data")),
         };
-        log_if_slow(started, |seconds| {
+        log_if_slow(self.slow_load_after, started, |seconds| {
             let contents: String = listed.iter().map(|(list_key, items)| format!("    {}: {} items\n", list_key, items.len())).collect();
             format!("listAllIAMConfigItems took {seconds:.2}s with contents:\n{contents}")
         });

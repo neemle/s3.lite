@@ -7,42 +7,42 @@ use std::sync::Arc;
 
 #[test]
 fn defaults_match_the_pre_start_statics() {
-    let e = DefaultXlStorageHost::new();
+    let default_xl_storage_host = DefaultXlStorageHost::new();
     assert!(
-        e.drive_max_timeout() > std::time::Duration::ZERO,
+        default_xl_storage_host.drive_max_timeout() > std::time::Duration::ZERO,
         "the default per-call drive timeout is positive"
     );
-    assert_eq!(e.local_node_name(), "");
-    assert!(!e.is_testing() && !e.is_cicd() && !e.is_erasure_sd() && !e.fs_osync());
-    assert_eq!(e.root_disk_threshold(), 0);
+    assert_eq!(default_xl_storage_host.local_node_name(), "");
+    assert!(!default_xl_storage_host.is_testing() && !default_xl_storage_host.is_cicd() && !default_xl_storage_host.is_erasure_sd() && !default_xl_storage_host.fs_osync());
+    assert_eq!(default_xl_storage_host.root_disk_threshold(), 0);
     assert_eq!(
-        e.inline_block(),
+        default_xl_storage_host.inline_block(),
         128 * 1024,
         "objects up to 128 KiB are inlined by default"
     );
-    assert!(!e.odirect_enabled());
-    assert!(e.scanner_should_sleep(), "the scanner is throttled by default");
+    assert!(!default_xl_storage_host.odirect_enabled());
+    assert!(default_xl_storage_host.scanner_should_sleep(), "the scanner is throttled by default");
     assert!(
-        e.drive_active_monitoring(),
+        default_xl_storage_host.drive_active_monitoring(),
         "active monitoring is on unless _S3LITE_DRIVE_ACTIVE_MONITORING says off"
     );
-    let b = e.get_byte_buffer(1000);
+    let byte_buffer = default_xl_storage_host.get_byte_buffer(1000);
     assert!(
-        b.is_empty() && b.capacity() >= 1000,
+        byte_buffer.is_empty() && byte_buffer.capacity() >= 1000,
         "a zero-length buffer with the asked capacity"
     );
 }
 
 #[test]
 fn the_default_trace_bus_belongs_to_the_host_and_has_no_subscribers() {
-    let h = DefaultXlStorageHost::new();
-    let a = h.trace();
-    let b = h.trace();
-    assert!(Arc::ptr_eq(&a, &b), "one bus per host");
-    assert!(!Arc::ptr_eq(&a, &DefaultXlStorageHost::new().trace()), "another host has its own bus");
-    assert!(!Arc::ptr_eq(&a, &DefaultXlStorageHost::default().trace()), "a defaulted host has a bus of its own as well");
-    assert_eq!(a.num_subscribers(admin_types::TRACE_STORAGE), 0);
-    assert_eq!(a.num_subscribers(admin_types::TRACE_OS), 0);
+    let default_xl_storage_host = DefaultXlStorageHost::new();
+    let trace = default_xl_storage_host.trace();
+    let other_trace = default_xl_storage_host.trace();
+    assert!(Arc::ptr_eq(&trace, &other_trace), "one bus per host");
+    assert!(!Arc::ptr_eq(&trace, &DefaultXlStorageHost::new().trace()), "another host has its own bus");
+    assert!(!Arc::ptr_eq(&trace, &DefaultXlStorageHost::default().trace()), "a defaulted host has a bus of its own as well");
+    assert_eq!(trace.num_subscribers(admin_types::TRACE_STORAGE), 0);
+    assert_eq!(trace.num_subscribers(admin_types::TRACE_OS), 0);
 }
 
 #[test]

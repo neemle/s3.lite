@@ -123,8 +123,17 @@ fn retention_documents_are_checked_against_the_clock_and_the_mode() {
 #[test]
 fn retention_dates_compare_parse_and_print() {
     let date = RetentionDate { time: Some(at(2024, 1, 1, 0, 0)) };
+    assert_retention_dates_compare(&date);
+    assert_retention_dates_parse(&date);
+    assert_lock_documents_print(date);
+}
+
+fn assert_retention_dates_compare(date: &RetentionDate) {
     assert!(!date.is_zero() && date.before(at(2025, 1, 1, 0, 0)) && !date.before(at(2023, 1, 1, 0, 0)));
     assert!(RetentionDate::default().is_zero() && RetentionDate::default().before(at(2023, 1, 1, 0, 0)));
+}
+
+fn assert_retention_dates_parse(date: &RetentionDate) {
     let mut parsed = RetentionDate::default();
     parsed.unmarshal_xml("2024-01-01T00:00:00Z").expect("a date");
     assert_eq!(parsed.time, date.time);
@@ -132,6 +141,9 @@ fn retention_dates_compare_parse_and_print() {
     assert_eq!(parsed.time, date.time, "a failed parse keeps the old value");
     assert!(parsed.marshal_xml().expect("a date prints").starts_with("2024-01-01T00:00:00"));
     assert_eq!(RetentionDate::default().marshal_xml(), None);
+}
+
+fn assert_lock_documents_print(date: RetentionDate) {
     let retention = ObjectRetention { mode: RET_GOVERNANCE.clone(), retain_until_date: date, ..Default::default() };
     let text = quick_xml::se::to_string(&retention).expect("serialize");
     assert!(text.contains("<Mode>GOVERNANCE</Mode>") && text.contains("<RetainUntilDate>2024-01-01T00:00:00"), "{text}");

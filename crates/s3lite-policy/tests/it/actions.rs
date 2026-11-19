@@ -55,7 +55,7 @@ fn kms_sts_table_and_vectors_validity() {
     assert!(kms_action_is_valid("kms:CreateKey"));
     assert!(kms_action_is_valid("kms:*"));
     assert!(!kms_action_is_valid("kms:Bogus"));
-    assert!(STSAction(ASSUME_ROLE_ACTION).is_valid());
+    assert!(STSAction(Action("sts:AssumeRole")).is_valid());
     assert!(!STSAction(GET_OBJECT_ACTION).is_valid());
     assert!(TableAction(Action("s3tables:CreateTable")).is_valid());
     assert!(!TableAction(GET_OBJECT_ACTION).is_valid());
@@ -111,7 +111,6 @@ fn action_set_operations() {
     assert!(!set.includes(DELETE_OBJECT_ACTION));
     assert_eq!(set.string(), "[s3:GetObject s3:PutObject]");
     assert_eq!(set.to_slice(), vec![GET_OBJECT_ACTION, PUT_OBJECT_ACTION]);
-    assert_eq!(set.duplicate(), set);
 
     let other = new_action_set([PUT_OBJECT_ACTION, DELETE_OBJECT_ACTION]);
     assert_eq!(set.intersection(&other), new_action_set(PUT_OBJECT_ACTION));

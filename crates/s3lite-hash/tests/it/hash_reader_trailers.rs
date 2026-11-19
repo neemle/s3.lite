@@ -20,63 +20,63 @@ fn trailer_with(pairs: &[(&str, &str)]) -> Trailer {
 
 #[test]
 fn a_trailing_checksum_is_verified_against_the_trailer_that_arrives_with_the_body() {
-    let r = reader(DIGITS);
+    let test_reader = reader(DIGITS);
     let trailer = trailer_with(&[]);
-    r.add_checksum(&announce("x-amz-checksum-crc32"), Some(trailer.clone()), false).unwrap();
-    assert_eq!(r.content_crc_type(), CHECKSUM_CRC32 | CHECKSUM_TRAILING);
-    assert_eq!(r.content_crc().unwrap()["CRC32"], "", "no trailer yet");
-    assert!(r.checksum().is_some_and(|checksum| checksum.type_.trailing()));
+    test_reader.add_checksum(&announce("x-amz-checksum-crc32"), Some(trailer.clone()), false).unwrap();
+    assert_eq!(test_reader.content_crc_type(), CHECKSUM_CRC32 | CHECKSUM_TRAILING);
+    assert_eq!(test_reader.content_crc().unwrap()["CRC32"], "", "no trailer yet");
+    assert!(test_reader.checksum().is_some_and(|checksum| checksum.type_.trailing()));
 
     // the chunked body reader fills the shared map while the body is consumed
     trailer.lock().unwrap().insert("x-amz-checksum-crc32", http::HeaderValue::from_static(DIGITS_CRC32_B64));
-    assert_eq!(read_all(&mut &r).unwrap(), DIGITS);
-    assert_eq!(r.content_crc().unwrap()["CRC32"], DIGITS_CRC32_B64);
+    assert_eq!(read_all(&mut &test_reader).unwrap(), DIGITS);
+    assert_eq!(test_reader.content_crc().unwrap()["CRC32"], DIGITS_CRC32_B64);
 }
 
 #[test]
 fn a_wrong_or_unreadable_trailer_value_fails_the_read() {
-    let r = reader(DIGITS);
+    let test_reader = reader(DIGITS);
     let trailer = trailer_with(&[("x-amz-checksum-crc32", "AAAAAA==")]);
-    r.add_checksum(&announce("x-amz-checksum-crc32"), Some(trailer), false).unwrap();
-    let error = read_all(&mut &r).expect_err("the trailer carries another CRC");
+    test_reader.add_checksum(&announce("x-amz-checksum-crc32"), Some(trailer), false).unwrap();
+    let error = read_all(&mut &test_reader).expect_err("the trailer carries another CRC");
     let mismatch = cause::<ChecksumMismatch>(&error).expect("ChecksumMismatch");
     assert_eq!((mismatch.algorithm.as_str(), mismatch.want.as_str(), mismatch.got.as_str()), ("CRC32", "AAAAAA==", DIGITS_CRC32_B64));
 
-    let r = reader(DIGITS);
+    let test_reader = reader(DIGITS);
     let trailer = trailer_with(&[("x-amz-checksum-crc32", "%%%")]);
-    r.add_checksum(&announce("x-amz-checksum-crc32"), Some(trailer), false).unwrap();
-    let error = read_all(&mut &r).expect_err("not base64");
+    test_reader.add_checksum(&announce("x-amz-checksum-crc32"), Some(trailer), false).unwrap();
+    let error = read_all(&mut &test_reader).expect_err("not base64");
     let mismatch = cause::<ChecksumMismatch>(&error).expect("ChecksumMismatch");
     assert_eq!((mismatch.want.as_str(), mismatch.got.as_str()), ("", "%%%"));
 }
 
 #[test]
 fn add_checksum_without_a_trailer_behaves_like_the_header_form() {
-    let r = reader(DIGITS);
-    r.add_checksum(&headers(&[("x-amz-checksum-crc32", DIGITS_CRC32_B64)]), None, false).unwrap();
-    assert_eq!(read_all(&mut &r).unwrap(), DIGITS);
-    assert_eq!(r.content_crc().unwrap()["CRC32"], DIGITS_CRC32_B64);
+    let test_reader = reader(DIGITS);
+    test_reader.add_checksum(&headers(&[("x-amz-checksum-crc32", DIGITS_CRC32_B64)]), None, false).unwrap();
+    assert_eq!(read_all(&mut &test_reader).unwrap(), DIGITS);
+    assert_eq!(test_reader.content_crc().unwrap()["CRC32"], DIGITS_CRC32_B64);
 
-    let r = reader(DIGITS);
-    r.add_checksum(&http::HeaderMap::new(), None, false).unwrap();
-    assert!(r.checksum().is_none() && r.content_crc().is_none());
+    let test_reader = reader(DIGITS);
+    test_reader.add_checksum(&http::HeaderMap::new(), None, false).unwrap();
+    assert!(test_reader.checksum().is_none() && test_reader.content_crc().is_none());
 
-    let r = reader(DIGITS);
-    let error = r.add_checksum(&headers(&[("x-amz-checksum-nope", "x")]), None, false).unwrap_err();
+    let test_reader = reader(DIGITS);
+    let error = test_reader.add_checksum(&headers(&[("x-amz-checksum-nope", "x")]), None, false).unwrap_err();
     assert!(s3lite_errkit::find::<_, InvalidChecksumError>(&error).is_some());
 
-    let r = reader(DIGITS);
-    r.add_checksum(&headers(&[("x-amz-checksum-crc32", "AAAAAA==")]), None, true).unwrap();
-    assert_eq!(read_all(&mut &r).unwrap(), DIGITS, "ignore_value transfers without verifying");
-    assert_eq!(r.checksum().unwrap().encoded, "AAAAAA==");
+    let test_reader = reader(DIGITS);
+    test_reader.add_checksum(&headers(&[("x-amz-checksum-crc32", "AAAAAA==")]), None, true).unwrap();
+    assert_eq!(read_all(&mut &test_reader).unwrap(), DIGITS, "ignore_value transfers without verifying");
+    assert_eq!(test_reader.checksum().unwrap().encoded, "AAAAAA==");
 }
 
 #[test]
 fn a_reader_built_from_a_cancellation_token_is_the_same_reader() {
     let options = Options { md5_hex: DIGITS_MD5.to_string(), size: 9, actual_size: 9, ..Default::default() };
-    let r = create_reader(ctx().to_token(), src(DIGITS), &options).unwrap();
-    assert_eq!(read_all(&mut &r).unwrap(), DIGITS);
-    assert_eq!(r.e_tag().string(), DIGITS_MD5);
+    let reader = create_reader(ctx().to_token(), src(DIGITS), &options).unwrap();
+    assert_eq!(read_all(&mut &reader).unwrap(), DIGITS);
+    assert_eq!(reader.e_tag().string(), DIGITS_MD5);
     let bad = Options { md5_hex: "zz".to_string(), ..options };
     assert!(create_reader(ctx().to_token(), src(DIGITS), &bad).is_err());
 }

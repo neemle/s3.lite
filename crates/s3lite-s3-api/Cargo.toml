@@ -45,5 +45,12 @@ tower = { workspace = true, features = ["util"] }
 tower-http = { workspace = true, features = ["catch-panic", "cors", "set-header"] }
 uuid = { workspace = true }
 
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }
+hex = { workspace = true }
+hmac = { workspace = true }
+sha1 = { workspace = true }
+sha2 = { workspace = true }
+
 [lints]
 workspace = true

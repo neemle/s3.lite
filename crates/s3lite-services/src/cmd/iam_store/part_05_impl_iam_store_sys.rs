@@ -173,32 +173,6 @@ impl IAMStoreSys {
         Ok(())
     }
 
-    // GetPolicy - gets the policy definition. Allows specifying multiple comma
-    // separated policies - returns a combined policy.
-    pub fn get_policy(&self, name: &str) -> Result<policy::Policy> {
-        if name.is_empty() {
-            return Err(anyhow::Error::new(RequestError::InvalidArgument));
-        }
-
-        let cache = self.rlock();
-
-        let policies = new_mapped_policy(name).to_slice();
-        let mut to_merge: Vec<policy::Policy> = Vec::new();
-        for policy in &policies {
-            if policy.is_empty() {
-                continue;
-            }
-            let Some(policy_doc) = cache.iam_policy_docs_map.get(policy) else {
-                return Err(anyhow::Error::new(IamError::NoSuchPolicy));
-            };
-            to_merge.push(policy_doc.policy.clone());
-        }
-        if to_merge.is_empty() {
-            return Err(anyhow::Error::new(IamError::NoSuchPolicy));
-        }
-        Ok(policy::merge_all_policies(to_merge))
-    }
-
     // GetPolicyDoc - gets the policy doc which has the policy and some metadata.
     // Exactly one policy must be specified here.
     pub(crate) fn get_policy_doc(&self, name: &str) -> Result<PolicyDoc> {

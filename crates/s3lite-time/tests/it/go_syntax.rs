@@ -29,20 +29,32 @@ fn the_two_limits_differ_at_the_int64_edge() {
     assert_eq!(standard("9223372036854775808ns"), Err("time: invalid duration \"9223372036854775808ns\"".to_string()));
 }
 
-#[test]
-fn malformed_numbers_and_units() {
+fn assert_zero_forms_parse() {
     assert_eq!(standard("0"), Ok(0));
     assert_eq!(standard("+0"), Ok(0));
+}
+
+fn assert_malformed_numbers_are_rejected() {
     assert_eq!(standard(""), Err("time: invalid duration \"\"".to_string()));
     assert_eq!(standard("-"), Err("time: invalid duration \"-\"".to_string()));
     assert_eq!(standard("1"), Err("time: missing unit in duration \"1\"".to_string()));
     assert_eq!(standard(".s"), Err("time: invalid duration \".s\"".to_string()));
     assert_eq!(standard("s"), Err("time: invalid duration \"s\"".to_string()));
+}
+
+fn assert_odd_but_valid_forms_parse() {
     assert_eq!(standard("1.s"), Ok(1_000_000_000));
     assert_eq!(standard(".5s"), Ok(500_000_000));
     assert_eq!(standard("1h30m"), Ok(5_400_000_000_000));
     assert_eq!(standard("1\u{b5}s"), Ok(1_000));
     assert_eq!(standard("1\u{3bc}s"), Ok(1_000));
+}
+
+#[test]
+fn malformed_numbers_and_units() {
+    assert_zero_forms_parse();
+    assert_malformed_numbers_are_rejected();
+    assert_odd_but_valid_forms_parse();
 }
 
 #[test]

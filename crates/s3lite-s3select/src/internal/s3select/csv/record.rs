@@ -26,19 +26,6 @@ pub struct Record {
 // NOTE(port): sql.Record is an interface; the trait is assumed to also carry `into_any` for the
 // `dst.(*Record)` type assertions.
 impl sql::Record for Record {
-    /// Get - gets the value for a column name. CSV fields do not have any
-    /// defined type (other than the default string). So this function
-    /// always returns fields using sql.FromBytes so that the type
-    /// specified/implied by the query can be used, or can be automatically
-    /// converted based on the query.
-    fn get_value(&self, name: &str) -> Result<Option<Box<sql::Value>>> {
-        let record = self;
-        let Some(&index) = record.name_index_map.get(name) else {
-            return record.get_by_position(name);
-        };
-        Ok(Some(record.field_at(index)))
-    }
-
     /// Set - sets the value for a column name.
     fn set(mut self: Box<Self>, name: &str, value: Box<sql::Value>) -> Result<Box<dyn sql::Record>> {
         Arc::make_mut(&mut self.column_names).push(name.to_string());
@@ -49,28 +36,17 @@ impl sql::Record for Record {
 
     /// Reset data in record.
     fn reset(&mut self) {
-        let record = self;
-        if !record.column_names.is_empty() {
-            Arc::make_mut(&mut record.column_names).truncate(0);
-        }
-        if !record.csv_record.is_empty() {
-            record.csv_record.truncate(0);
-        }
-        if !record.name_index_map.is_empty() {
-            Arc::make_mut(&mut record.name_index_map).clear();
-        }
+        // (an output record: it has columns, and no index of the names)
+        Arc::make_mut(&mut self.column_names).truncate(0);
+        self.csv_record.truncate(0);
     }
 
     /// Clone the record.
     fn duplicate(&self, destination: Option<Box<dyn sql::Record>>) -> Box<dyn sql::Record> {
         let record = self;
         let mut other = reuse_record(destination);
-        if !other.column_names.is_empty() {
-            Arc::make_mut(&mut other.column_names).truncate(0);
-        }
-        if !other.csv_record.is_empty() {
-            other.csv_record.truncate(0);
-        }
+        Arc::make_mut(&mut other.column_names).truncate(0);
+        other.csv_record.truncate(0);
         Arc::make_mut(&mut other.column_names).extend(record.column_names.iter().cloned());
         other.csv_record.extend(record.csv_record.iter().cloned());
         other
@@ -85,8 +61,7 @@ impl sql::Record for Record {
         w.quote = options.quote;
         w.quote_escape = options.quote_escape;
         w.write_from(&record.csv_record)?;
-        w.flush_pending();
-        w.error()
+        w.flush_pending()
     }
 
     /// WriteJSON - encodes to JSON data.
@@ -105,20 +80,30 @@ impl sql::Record for Record {
         Ok(())
     }
 
-    /// Raw - returns the underlying data with format info.
-    fn raw(&self) -> (sql::SelectObjectFormat, sql::Any) {
-        let record = self;
-        // TODO(port): Go returns the *Record itself, here a copy
-        (sql::SELECT_FMT_CSV, Some(Arc::new(record.clone())))
+    fn fields(&self) -> sql::Fields<'_> {
+        sql::Fields::Columns(self)
     }
 
-    /// Replace - is not supported for CSV
-    fn replace(&mut self, _: sql::Any) -> Result<()> {
-        Err(anyhow!("Replace is not supported for CSV"))
+    fn json_kvs(&self) -> Option<&jstream::KVS> {
+        None
     }
 
     fn into_any(self: Box<Self>) -> Box<dyn Any> {
         self
+    }
+}
+
+impl sql::Columns for Record {
+    /// Get - gets the value for a column name. CSV fields do not have any
+    /// defined type (other than the default string). So this function
+    /// always returns fields using sql.FromBytes so that the type
+    /// specified/implied by the query can be used, or can be automatically
+    /// converted based on the query.
+    fn get_value(&self, name: &str) -> Result<Box<sql::Value>> {
+        let Some(&index) = self.name_index_map.get(name) else {
+            return self.get_by_position(name);
+        };
+        Ok(self.field_at(index))
     }
 }
 
@@ -134,7 +119,7 @@ impl Record {
     }
 
     // a column that is not in the name index: `_N` addresses the Nth field (counting from 1)
-    fn get_by_position(&self, name: &str) -> Result<Option<Box<sql::Value>>> {
+    fn get_by_position(&self, name: &str) -> Result<Box<sql::Value>> {
         // TODO: Return Missing?
         let Some(after) = name.strip_prefix("_") else {
             return Err(anyhow!("column {name} not found"));
@@ -146,9 +131,9 @@ impl Record {
         let index = index - 1;
         if index < 0 {
             // If field index > number of columns, return null
-            return Ok(Some(sql::from_null()));
+            return Ok(sql::from_null());
         }
-        Ok(Some(self.field_at(index as i64)))
+        Ok(self.field_at(index as i64))
     }
 }
 

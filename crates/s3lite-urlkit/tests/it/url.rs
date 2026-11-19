@@ -33,13 +33,15 @@ fn the_scheme_is_lowercased_and_may_hold_plus_minus_and_dot() {
     }
 }
 
-#[test]
-fn text_that_does_not_start_with_a_scheme_is_a_relative_reference() {
+fn assert_relative_references_print_back() {
     assert_eq!(parsed("/mnt/disk1").path, "/mnt/disk1");
     assert_eq!(parsed("/mnt/disk1").string(), "/mnt/disk1");
     assert_eq!(parsed("").string(), "");
     assert_eq!(parsed("a/b:c").string(), "a/b:c");
     assert_eq!(parsed("./a:b").string(), "./a:b");
+}
+
+fn assert_text_without_a_scheme_is_refused() {
     assert_eq!(parse_error("1http://x/"), "parse \"1http://x/\": first path segment in URL cannot contain colon");
     for first in ["+", "-", "."] {
         let raw = format!("{first}x:y");
@@ -48,6 +50,12 @@ fn text_that_does_not_start_with_a_scheme_is_a_relative_reference() {
     assert_eq!(parse_error("ht tp://x"), "parse \"ht tp://x\": first path segment in URL cannot contain colon");
     assert_eq!(parse_error("[::1]:9000"), "parse \"[::1]:9000\": first path segment in URL cannot contain colon");
     assert_eq!(parse_error(":foo"), "parse \":foo\": missing protocol scheme");
+}
+
+#[test]
+fn text_that_does_not_start_with_a_scheme_is_a_relative_reference() {
+    assert_relative_references_print_back();
+    assert_text_without_a_scheme_is_refused();
 }
 
 #[test]
@@ -121,8 +129,7 @@ fn hosts_are_validated_and_decoded() {
     assert_eq!(parsed("http://h\u{e9}/").host, "h\u{e9}");
 }
 
-#[test]
-fn ip_literals_keep_their_brackets_and_zones() {
+fn assert_ip_literal_hosts() {
     let url = parsed("http://[::1]:9000/x");
     assert_eq!((url.host.as_str(), url.hostname(), url.port()), ("[::1]:9000", "::1".to_string(), "9000".to_string()));
     assert_eq!(url.string(), "http://[::1]:9000/x");
@@ -131,11 +138,20 @@ fn ip_literals_keep_their_brackets_and_zones() {
     assert_eq!(url.host, "[fe80::1%en0]:80");
     assert_eq!(url.string(), "http://[fe80::1%25en0]:80/");
     assert_eq!(parsed("http://[fe80::1%25a%20b%41]/").host, "[fe80::1%a bA]");
+}
+
+fn assert_ip_literal_errors() {
     assert_eq!(parse_error("http://[::1/x"), "parse \"http://[::1/x\": missing ']' in host");
     assert_eq!(parse_error("http://[::1]:abc/"), "parse \"http://[::1]:abc/\": invalid port \":abc\" after host");
     assert_eq!(parse_error("http://[fe80::1%25a%00]/"), "parse \"http://[fe80::1%25a%00]/\": invalid URL escape \"%00\"");
     assert_eq!(parse_error("http://[fe80::1%25a b]/"), "parse \"http://[fe80::1%25a b]/\": invalid URL escape \" \"");
     assert_eq!(parse_error("http://[a b%25z]/"), "parse \"http://[a b%25z]/\": invalid URL escape \" \"");
+}
+
+#[test]
+fn ip_literals_keep_their_brackets_and_zones() {
+    assert_ip_literal_hosts();
+    assert_ip_literal_errors();
 }
 
 #[test]
@@ -207,19 +223,27 @@ fn a_fragment_is_decoded_and_printed_escaped() {
     assert_eq!(parse_error("/p#%zz"), "parse \"/p#%zz\": invalid URL escape \"%zz\"");
 }
 
-#[test]
-fn request_targets_follow_the_request_line_rules() {
+fn assert_request_targets_parse() {
     let url = parse_request_uri("/b/o%2Fk?x").unwrap();
     assert_eq!((url.path.as_str(), url.raw_path.as_str()), ("/b/o/k", "/b/o%2Fk"));
     assert_eq!(url.request_uri(), "/b/o%2Fk?x");
     assert_eq!(parse_request_uri("*").unwrap().path, "*");
     assert_eq!(parse_request_uri("http://h/p").unwrap().host, "h");
     assert_eq!(parse_request_uri("mailto:x").unwrap().opaque, "x");
+}
+
+fn assert_request_targets_with_slashes_and_errors() {
     assert_eq!(parse_request_uri("//host/p").unwrap().path, "//host/p");
     assert_eq!(parse_request_uri("///x").unwrap().path, "///x");
     assert_eq!(parse_request_uri("").unwrap_err().to_string(), "parse \"\": empty url");
     assert_eq!(parse_request_uri("rel").unwrap_err().to_string(), "parse \"rel\": invalid URI for request");
     assert_eq!(parse_request_uri("/a%zz").unwrap_err().to_string(), "parse \"/a%zz\": invalid URL escape \"%zz\"");
+}
+
+#[test]
+fn request_targets_follow_the_request_line_rules() {
+    assert_request_targets_parse();
+    assert_request_targets_with_slashes_and_errors();
 }
 
 #[test]

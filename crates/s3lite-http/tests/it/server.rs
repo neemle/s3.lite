@@ -12,9 +12,9 @@ fn echo_handler() -> axum::Router {
     app(|request| async move {
         match request.uri().path() {
             "/created" => {
-                let mut r = reply(201, "made");
-                r.headers_mut().insert("x-test", "1".parse().unwrap());
-                r
+                let mut response = reply(201, "made");
+                response.headers_mut().insert("x-test", "1".parse().unwrap());
+                response
             }
             "/echo" => {
                 let remote_ok = peer_of(&request).starts_with("127.0.0.1:");
@@ -29,54 +29,54 @@ fn echo_handler() -> axum::Router {
 #[tokio::test]
 async fn the_handler_answer_reaches_the_client_with_status_headers_and_body() {
     let (_srv, address) = serve(echo_handler()).await;
-    let r = get(address, "/created").await;
-    assert_eq!(r.status, 201);
-    assert_eq!(r.header("x-test"), Some("1"));
-    assert_eq!(r.text(), "made");
+    let response = get(address, "/created").await;
+    assert_eq!(response.status, 201);
+    assert_eq!(response.header("x-test"), Some("1"));
+    assert_eq!(response.text(), "made");
 }
 
 #[tokio::test]
 async fn the_handler_sees_method_path_headers_and_the_peer_address() {
     let (_srv, address) = serve(echo_handler()).await;
-    let mut s = tokio::net::TcpStream::connect(address).await.unwrap();
-    s.write_all(b"GET /echo HTTP/1.1\r\nHost: h\r\nX-In: abc\r\nConnection: close\r\n\r\n").await.unwrap();
-    let r = read_reply(&mut s).await;
-    assert_eq!(r.text(), "GET /echo in=abc remote_ok=true");
+    let mut tcp_stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    tcp_stream.write_all(b"GET /echo HTTP/1.1\r\nHost: h\r\nX-In: abc\r\nConnection: close\r\n\r\n").await.unwrap();
+    let reply = read_reply(&mut tcp_stream).await;
+    assert_eq!(reply.text(), "GET /echo in=abc remote_ok=true");
 }
 
 #[tokio::test]
 async fn a_connection_is_reused_for_several_requests() {
     let (_srv, address) = serve(echo_handler()).await;
-    let mut s = tokio::net::TcpStream::connect(address).await.unwrap();
+    let mut tcp_stream = tokio::net::TcpStream::connect(address).await.unwrap();
     for i in 0..3 {
-        s.write_all(format!("GET /echo HTTP/1.1\r\nHost: h\r\nX-In: {i}\r\n\r\n").as_bytes()).await.unwrap();
-        let r = read_reply(&mut s).await;
-        assert_eq!(r.status, 200);
-        assert_eq!(r.text(), format!("GET /echo in={i} remote_ok=true"));
+        tcp_stream.write_all(format!("GET /echo HTTP/1.1\r\nHost: h\r\nX-In: {i}\r\n\r\n").as_bytes()).await.unwrap();
+        let reply = read_reply(&mut tcp_stream).await;
+        assert_eq!(reply.status, 200);
+        assert_eq!(reply.text(), format!("GET /echo in={i} remote_ok=true"));
     }
 }
 
 #[tokio::test]
 async fn an_unknown_path_is_answered_by_the_handler_not_the_server() {
     let (_srv, address) = serve(echo_handler()).await;
-    let r = get(address, "/nothing").await;
-    assert_eq!((r.status, r.text().as_str()), (404, "no"));
+    let response = get(address, "/nothing").await;
+    assert_eq!((response.status, response.text().as_str()), (404, "no"));
 }
 
 #[tokio::test]
 async fn the_in_flight_counter_follows_the_requests_being_served() {
     let gate = Arc::new(tokio::sync::Notify::new());
     let entered = Arc::new(AtomicUsize::new(0));
-    let (g, e) = (gate.clone(), entered.clone());
-    let h = app(move |_req| {
-        let (g, e) = (g.clone(), e.clone());
+    let (gate_clone, entered_clone) = (gate.clone(), entered.clone());
+    let router = app(move |_req| {
+        let (gate_clone, entered_clone) = (gate_clone.clone(), entered_clone.clone());
         async move {
-            e.fetch_add(1, Ordering::SeqCst);
-            g.notified().await;
+            entered_clone.fetch_add(1, Ordering::SeqCst);
+            gate_clone.notified().await;
             reply(200, "done")
         }
     });
-    let (server, address) = serve(h).await;
+    let (server, address) = serve(router).await;
     assert_eq!(server.get_request_count(), 0);
     let calls: Vec<_> = (0..3).map(|_| tokio::spawn(async move { get(address, "/slow").await })).collect();
     wait_until(|| entered.load(Ordering::SeqCst) == 3).await;
@@ -84,8 +84,8 @@ async fn the_in_flight_counter_follows_the_requests_being_served() {
     for _ in 0..3 {
         gate.notify_one();
     }
-    for c in calls {
-        assert_eq!(c.await.unwrap().text(), "done");
+    for call in calls {
+        assert_eq!(call.await.unwrap().text(), "done");
     }
     wait_until(|| server.get_request_count() == 0).await;
 }
@@ -101,20 +101,20 @@ async fn wait_until(mut cond: impl FnMut() -> bool) {
 #[tokio::test]
 async fn shutdown_answers_503_with_retry_after_on_existing_connections() {
     let (server, address) = serve(echo_handler()).await;
-    let mut s = tokio::net::TcpStream::connect(address).await.unwrap();
-    s.write_all(b"GET /echo HTTP/1.1\r\nHost: h\r\n\r\n").await.unwrap();
-    assert_eq!(read_reply(&mut s).await.status, 200);
+    let mut tcp_stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    tcp_stream.write_all(b"GET /echo HTTP/1.1\r\nHost: h\r\n\r\n").await.unwrap();
+    assert_eq!(read_reply(&mut tcp_stream).await.status, 200);
 
     server.shutdown().unwrap();
 
-    s.write_all(b"GET /echo HTTP/1.1\r\nHost: h\r\n\r\n").await.unwrap();
+    tcp_stream.write_all(b"GET /echo HTTP/1.1\r\nHost: h\r\n\r\n").await.unwrap();
     let mut all = Vec::new();
-    let _ = tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut all)).await;
-    let r = parse_reply(&all);
-    assert_eq!(r.status, 503);
-    assert_eq!(r.header("retry-after"), Some("60"));
-    assert_eq!(r.header("connection"), Some("close"));
-    assert_eq!(r.text(), "http: Server closed");
+    let _ = tokio::time::timeout(Duration::from_secs(5), tcp_stream.read_to_end(&mut all)).await;
+    let reply = parse_reply(&all);
+    assert_eq!(reply.status, 503);
+    assert_eq!(reply.header("retry-after"), Some("60"));
+    assert_eq!(reply.header("connection"), Some("close"));
+    assert_eq!(reply.text(), "http: Server closed");
 }
 
 #[tokio::test]
@@ -126,11 +126,11 @@ async fn shutdown_stops_accepting_new_connections() {
     loop {
         match tokio::net::TcpStream::connect(address).await {
             Err(_) => break,
-            Ok(mut s) => {
+            Ok(mut stream) => {
                 // a connection that slipped in before the close is served the 503 or dropped, never a 200
-                let _ = s.write_all(b"GET /echo HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n").await;
+                let _ = stream.write_all(b"GET /echo HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n").await;
                 let mut out = Vec::new();
-                let _ = tokio::time::timeout(Duration::from_millis(500), s.read_to_end(&mut out)).await;
+                let _ = tokio::time::timeout(Duration::from_millis(500), stream.read_to_end(&mut out)).await;
                 assert!(!String::from_utf8_lossy(&out).starts_with("HTTP/1.1 200"), "served after shutdown");
             }
         }
@@ -155,8 +155,8 @@ async fn an_address_that_cannot_be_bound_is_reported_but_the_others_are_served()
     let mut server = xhttp::new_server(vec![taken_addr.clone(), "127.0.0.1:0".into()]);
     server.use_fallback(echo_handler());
     let reported = Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
-    let r = reported.clone();
-    let run = server.initialize(&Ctx::background(), move |address: &str, _e: &anyhow::Error| r.lock().push(address.to_string())).await;
+    let test_reported = reported.clone();
+    let run = server.initialize(&Ctx::background(), move |address: &str, _e: &anyhow::Error| test_reported.lock().push(address.to_string())).await;
     assert!(run.is_ok());
     assert_eq!(*reported.lock(), vec![taken_addr]);
 }
@@ -167,9 +167,9 @@ async fn init_fails_when_no_address_can_be_bound() {
     let mut server = xhttp::new_server(vec![taken.local_addr().unwrap().to_string()]);
     server.use_fallback(echo_handler());
     let calls = Arc::new(AtomicUsize::new(0));
-    let c = calls.clone();
-    let e = server.initialize(&Ctx::background(), move |_a: &str, _e: &anyhow::Error| { c.fetch_add(1, Ordering::SeqCst); }).await.err().expect("init must fail");
-    assert_eq!(e.to_string(), "no available interface found");
+    let test_calls = calls.clone();
+    let error = server.initialize(&Ctx::background(), move |_a: &str, _e: &anyhow::Error| { test_calls.fetch_add(1, Ordering::SeqCst); }).await.err().expect("init must fail");
+    assert_eq!(error.to_string(), "no available interface found");
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
@@ -183,24 +183,24 @@ async fn a_client_that_never_finishes_the_header_is_cut_off_by_the_read_header_t
         let _ = run().await;
     });
     let address = server.listener.lock().as_ref().unwrap().addrs()[0];
-    let mut s = tokio::net::TcpStream::connect(address).await.unwrap();
-    s.write_all(b"GET /echo HTTP/1.1\r\nHost: h\r\n").await.unwrap();
-    let t = Instant::now();
+    let mut tcp_stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    tcp_stream.write_all(b"GET /echo HTTP/1.1\r\nHost: h\r\n").await.unwrap();
+    let test_now = Instant::now();
     let mut out = Vec::new();
-    let r = tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut out)).await;
-    assert!(r.is_ok(), "the server kept a half-sent header open");
-    assert!(t.elapsed() < Duration::from_secs(4));
+    let test_timeout = tokio::time::timeout(Duration::from_secs(5), tcp_stream.read_to_end(&mut out)).await;
+    assert!(test_timeout.is_ok(), "the server kept a half-sent header open");
+    assert!(test_now.elapsed() < Duration::from_secs(4));
 }
 
 #[tokio::test]
 async fn a_request_header_far_beyond_the_limit_is_refused() {
     let (_srv, address) = serve(echo_handler()).await;
-    let mut s = tokio::net::TcpStream::connect(address).await.unwrap();
+    let mut tcp_stream = tokio::net::TcpStream::connect(address).await.unwrap();
     // hyper checks the limit per read of its buffer, so a head slightly above the limit may still be parsed
     let big = "a".repeat(xhttp::DEFAULT_MAX_HEADER_BYTES * 4);
-    let _ = s.write_all(format!("GET /echo HTTP/1.1\r\nHost: h\r\nX-Big: {big}\r\n\r\n").as_bytes()).await;
+    let _ = tcp_stream.write_all(format!("GET /echo HTTP/1.1\r\nHost: h\r\nX-Big: {big}\r\n\r\n").as_bytes()).await;
     let mut out = Vec::new();
-    let _ = tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut out)).await;
+    let _ = tokio::time::timeout(Duration::from_secs(5), tcp_stream.read_to_end(&mut out)).await;
     let text = String::from_utf8_lossy(&out);
     assert!(!text.starts_with("HTTP/1.1 200"), "an oversized header was served: {}", &text[..text.len().min(80)]);
 }
@@ -234,12 +234,12 @@ fn the_use_methods_configure_the_embedded_server() {
         .use_read_timeout(Duration::from_secs(2))
         .use_read_header_timeout(Duration::from_secs(3))
         .use_write_timeout(Duration::from_secs(4));
-    let g = server.http_server.lock();
-    assert_eq!(g.idle_timeout, Duration::from_secs(1));
-    assert_eq!(g.read_timeout, Duration::from_secs(2));
-    assert_eq!(g.read_header_timeout, Duration::from_secs(3));
-    assert_eq!(g.write_timeout, Duration::from_secs(4));
-    assert_eq!(g.max_header_bytes, xhttp::DEFAULT_MAX_HEADER_BYTES);
+    let http_server = server.http_server.lock();
+    assert_eq!(http_server.idle_timeout, Duration::from_secs(1));
+    assert_eq!(http_server.read_timeout, Duration::from_secs(2));
+    assert_eq!(http_server.read_header_timeout, Duration::from_secs(3));
+    assert_eq!(http_server.write_timeout, Duration::from_secs(4));
+    assert_eq!(http_server.max_header_bytes, xhttp::DEFAULT_MAX_HEADER_BYTES);
     assert_eq!(server.addrs, vec!["a:1".to_string(), "b:2".to_string()]);
 }
 
@@ -272,26 +272,26 @@ async fn http1_on_the_same_listener_is_served_as_before_h2c_was_enabled() {
     // the HTTP/2 client first, then plain HTTP/1 requests, the one that starts like the preface ("P") and a request shorter than
     // the preface (HTTP/1.0 without headers, 22 bytes) included
     assert_eq!(h2c_get(address, "/echo", "x").await.1, 200);
-    let r = get(address, "/echo").await;
-    assert_eq!((r.status, r.text().as_str()), (200, "GET /echo in= remote_ok=true"));
-    let mut s = tokio::net::TcpStream::connect(address).await.unwrap();
-    s.write_all(b"POST /echo HTTP/1.1\r\nHost: h\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await.unwrap();
-    assert_eq!(read_reply(&mut s).await.text(), "POST /echo in= remote_ok=true");
-    let mut s = tokio::net::TcpStream::connect(address).await.unwrap();
-    s.write_all(b"GET /echo HTTP/1.0\r\n\r\n").await.unwrap();
-    assert_eq!(read_reply(&mut s).await.status, 200);
+    let response = get(address, "/echo").await;
+    assert_eq!((response.status, response.text().as_str()), (200, "GET /echo in= remote_ok=true"));
+    let mut tcp_stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    tcp_stream.write_all(b"POST /echo HTTP/1.1\r\nHost: h\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await.unwrap();
+    assert_eq!(read_reply(&mut tcp_stream).await.text(), "POST /echo in= remote_ok=true");
+    let mut tcp_stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    tcp_stream.write_all(b"GET /echo HTTP/1.0\r\n\r\n").await.unwrap();
+    assert_eq!(read_reply(&mut tcp_stream).await.status, 200);
 }
 
 #[tokio::test]
 async fn a_preface_that_arrives_in_pieces_is_still_h2c() {
     let (_srv, address) = serve(echo_handler()).await;
-    let mut s = tokio::net::TcpStream::connect(address).await.unwrap();
+    let mut tcp_stream = tokio::net::TcpStream::connect(address).await.unwrap();
     for piece in [&b"PRI * HT"[..], b"TP/2.0\r\n\r\nSM", b"\r\n\r\n"] {
-        s.write_all(piece).await.unwrap();
+        tcp_stream.write_all(piece).await.unwrap();
         tokio::time::sleep(Duration::from_millis(30)).await;
     }
     // the server answers the preface with its SETTINGS frame (type 4, no flags, stream 0)
     let mut head = [0u8; 9];
-    tokio::time::timeout(Duration::from_secs(5), s.read_exact(&mut head)).await.expect("no SETTINGS from the server").unwrap();
+    tokio::time::timeout(Duration::from_secs(5), tcp_stream.read_exact(&mut head)).await.expect("no SETTINGS from the server").unwrap();
     assert_eq!((head[3], head[5..9].to_vec()), (4, vec![0; 4]));
 }

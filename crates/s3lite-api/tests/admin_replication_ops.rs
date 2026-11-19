@@ -8,7 +8,7 @@ use s3lite_s3client::signer::{SignParams, SignRequest, sign_v4, EMPTY_SHA256};
 use s3lite_time::Timestamp;
 use tower::ServiceExt;
 
-const A: &str = "/api/v1";
+const API_ROOT: &str = "/api/v1";
 const HOST: &str = "localhost:9000";
 const ACCESS: &str = "radmroot";
 const SECRET: &str = "radmroot-secret-key";
@@ -23,7 +23,7 @@ const ROUTES: &[(&str, &str)] = &[
     ("GET", "/buckets/photos/replication/check"),
 ];
 
-/// A state with the root credentials the signatures are made with.
+/// API_ROOT state with the root credentials the signatures are made with.
 fn fresh() -> &'static AppState {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
     let mut credentials = state.iam.active_cred.write();
@@ -45,13 +45,13 @@ fn signed(method: &str, uri: &str, secret: &str) -> http::Request<Body> {
         method: method.to_string(),
         host: HOST.to_string(),
         path: path.to_string(),
-        query: pairs.map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+        query: pairs.map(|(k, value)| (k.to_string(), value.to_string())).collect(),
         headers: vec![("X-Amz-Content-Sha256".to_string(), EMPTY_SHA256.to_string())],
     };
     sign_v4(&mut sr, &SignParams::new(ACCESS, secret, "", "us-east-1"), EMPTY_SHA256, Timestamp::now());
     let mut req = unsigned(method, uri);
-    for (k, v) in &sr.headers {
-        req.headers_mut().insert(http::HeaderName::from_bytes(k.as_bytes()).unwrap(), v.parse().unwrap());
+    for (k, value) in &sr.headers {
+        req.headers_mut().insert(http::HeaderName::from_bytes(k.as_bytes()).unwrap(), value.parse().unwrap());
     }
     req
 }
@@ -60,7 +60,7 @@ fn signed(method: &str, uri: &str, secret: &str) -> http::Request<Body> {
 async fn reply(state: &'static AppState, req: http::Request<Body>) -> (u16, Option<String>, serde_json::Value) {
     let response = admin_routes(state).oneshot(req).await.unwrap();
     let status = response.status().as_u16();
-    let content_type = response.headers().get("content-type").map(|v| v.to_str().unwrap().to_string());
+    let content_type = response.headers().get("content-type").map(|header| header.to_str().unwrap().to_string());
     let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
     (status, content_type, serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null))
 }
@@ -69,7 +69,7 @@ async fn reply(state: &'static AppState, req: http::Request<Body>) -> (u16, Opti
 async fn every_route_is_served() {
     let state = fresh();
     for (method, path) in ROUTES {
-        let (status, ..) = reply(state, unsigned(method, &format!("{A}{path}"))).await;
+        let (status, ..) = reply(state, unsigned(method, &format!("{API_ROOT}{path}"))).await;
         assert!(status != 404 && status != 405, "{method} {path}: {status}");
     }
 }
@@ -86,7 +86,7 @@ async fn a_method_the_path_does_not_have_gets_405() {
         ("PUT", "/buckets/photos/replication/check"),
         ("DELETE", "/buckets/photos/replication/check"),
     ] {
-        let (status, ..) = reply(state, unsigned(method, &format!("{A}{path}"))).await;
+        let (status, ..) = reply(state, unsigned(method, &format!("{API_ROOT}{path}"))).await;
         assert_eq!(status, 405, "{method} {path}");
     }
 }
@@ -96,10 +96,10 @@ async fn a_method_the_path_does_not_have_gets_405() {
 async fn an_unsigned_call_is_denied_in_json() {
     let state = fresh();
     for (method, path) in ROUTES {
-        let (status, content_type, body) = reply(state, unsigned(method, &format!("{A}{path}"))).await;
+        let (status, content_type, body) = reply(state, unsigned(method, &format!("{API_ROOT}{path}"))).await;
         assert_eq!(status, 403, "{method} {path}: {body}");
         assert_eq!(content_type.as_deref(), Some("application/json"), "{method} {path}");
-        assert!(body["error"].as_str().is_some_and(|e| !e.contains("Server not initialized")), "{method} {path}: {body}");
+        assert!(body["error"].as_str().is_some_and(|error_text| !error_text.contains("Server not initialized")), "{method} {path}: {body}");
     }
 }
 
@@ -107,7 +107,7 @@ async fn an_unsigned_call_is_denied_in_json() {
 async fn a_call_signed_with_a_wrong_secret_is_denied_in_json() {
     let state = fresh();
     for (method, path) in ROUTES {
-        let (status, content_type, body) = reply(state, signed(method, &format!("{A}{path}"), "not-the-secret")).await;
+        let (status, content_type, body) = reply(state, signed(method, &format!("{API_ROOT}{path}"), "not-the-secret")).await;
         assert_eq!(status, 403, "{method} {path}: {body}");
         assert_eq!(content_type.as_deref(), Some("application/json"), "{method} {path}");
         assert!(body["error"].is_string(), "{method} {path}: {body}");
@@ -121,7 +121,7 @@ async fn a_call_signed_with_a_wrong_secret_is_denied_in_json() {
 async fn a_signed_call_passes_the_authentication() {
     let state = fresh();
     for (method, path) in ROUTES {
-        let call = std::panic::AssertUnwindSafe(reply(state, signed(method, &format!("{A}{path}"), SECRET)));
+        let call = std::panic::AssertUnwindSafe(reply(state, signed(method, &format!("{API_ROOT}{path}"), SECRET)));
         match futures::FutureExt::catch_unwind(call).await {
             Err(_not_initialized) => {}
             Ok((status, _, body)) => assert!(status != 403, "{method} {path}: denied: {body}"),

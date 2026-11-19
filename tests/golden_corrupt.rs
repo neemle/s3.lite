@@ -43,10 +43,10 @@ fn fuzz_one<F: Fn(&[u8]) -> bool>(name: &str, valid: &[u8], dec: F, failures: &m
         }
     }
     for pos in 0..valid.len().min(96) {
-        for m in MARKERS {
-            let mut b = valid.to_vec();
-            b[pos] = m;
-            if !run("marker replacement", &b) {
+        for marker in MARKERS {
+            let mut second = valid.to_vec();
+            second[pos] = marker;
+            if !run("marker replacement", &second) {
                 return;
             }
         }
@@ -54,8 +54,8 @@ fn fuzz_one<F: Fn(&[u8]) -> bool>(name: &str, valid: &[u8], dec: F, failures: &m
     let mut seed = 0x1234_5678_9abc_def0u64 ^ name.len() as u64;
     for _ in 0..150 {
         let n = (lcg(&mut seed) % 40) as usize;
-        let b: Vec<u8> = (0..n).map(|_| (lcg(&mut seed) & 0xff) as u8).collect();
-        if !run("random bytes", &b) {
+        let second: Vec<u8> = (0..n).map(|_| (lcg(&mut seed) & 0xff) as u8).collect();
+        if !run("random bytes", &second) {
             return;
         }
     }
@@ -67,7 +67,7 @@ macro_rules! fuzz_types {
         $(
             {
                 let valid = <$t>::default().marshal_msg(Vec::new()).into_result().unwrap();
-                fuzz_one(stringify!($t), &valid, |b| { let mut v = <$t>::default(); let _ = v.unmarshal_msg(b); true }, &mut $failures);
+                fuzz_one(stringify!($t), &valid, |input| { let mut decoded = <$t>::default(); let _ = decoded.unmarshal_msg(input); true }, &mut $failures);
                 n += 1;
             }
         )*
@@ -92,15 +92,15 @@ fn decoders_do_not_panic_on_damaged_input() {
     );
     // legacy usage caches have a decoder only
     for (name, dec) in [
-        ("dataUsageCacheV2", Box::new(|b: &[u8]| DataUsageCacheV2::default().unmarshal_msg(b).is_ok()) as Box<dyn Fn(&[u8]) -> bool>),
-        ("dataUsageCacheV7", Box::new(|b: &[u8]| DataUsageCacheV7::default().unmarshal_msg(b).is_ok())),
+        ("dataUsageCacheV2", Box::new(|second: &[u8]| DataUsageCacheV2::default().unmarshal_msg(second).is_ok()) as Box<dyn Fn(&[u8]) -> bool>),
+        ("dataUsageCacheV7", Box::new(|second: &[u8]| DataUsageCacheV7::default().unmarshal_msg(second).is_ok())),
     ] {
         fuzz_one(name, &[0x82, 0xa4, b'I', b'n', b'f', b'o', 0x80, 0xa5, b'C', b'a', b'c', b'h', b'e', 0x80], &*dec, &mut failures);
     }
     let _ = n;
     // the free-function codecs of the aliased types
-    fuzz_one("VolsInfo", &[0x91, 0x93, 0xa1, b'a', 0xc0, 0xc0], |b| { let mut v: VolsInfo = Vec::new(); let _ = vols_info_unmarshal_msg(&mut v, b); true }, &mut failures);
-    fuzz_one("rstats", &[0x91, 0xc0], |b| { let mut v: Rstats = Vec::new(); let _ = rstats_unmarshal_msg(&mut v, b); true }, &mut failures);
-    fuzz_one("localLockMap", &[0x81, 0xa1, b'k', 0x90], |b| { let mut v: LocalLockMap = Default::default(); let _ = local_lock_map_unmarshal_msg(&mut v, b); true }, &mut failures);
+    fuzz_one("VolsInfo", &[0x91, 0x93, 0xa1, b'a', 0xc0, 0xc0], |second| { let mut value: VolsInfo = Vec::new(); let _ = vols_info_unmarshal_msg(&mut value, second); true }, &mut failures);
+    fuzz_one("rstats", &[0x91, 0xc0], |second| { let mut value: Rstats = Vec::new(); let _ = rstats_unmarshal_msg(&mut value, second); true }, &mut failures);
+    fuzz_one("localLockMap", &[0x81, 0xa1, b'k', 0x90], |second| { let mut value: LocalLockMap = Default::default(); let _ = local_lock_map_unmarshal_msg(&mut value, second); true }, &mut failures);
     assert!(failures.is_empty(), "decoders that panic on damaged input:\n{}", failures.join("\n"));
 }

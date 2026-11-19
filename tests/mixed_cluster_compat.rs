@@ -4,7 +4,7 @@ use s3lite_api::cmd::*;
 use s3lite_api::pkg::ellipses;
 
 fn expand(arg: &str) -> Vec<String> {
-    ellipses::find_ellipses_patterns(arg).unwrap().expand().into_iter().map(|l| l.join("")).collect()
+    ellipses::find_ellipses_patterns(arg).unwrap().expand().into_iter().map(|test_expand| test_expand.join("")).collect()
 }
 
 /// `http://node{1...2}/data{1...2}`: the LEFT-most pattern varies fastest (pkg ellipses.argExpander appends the
@@ -52,12 +52,12 @@ fn bootstrap_declared_checksum_env() {
 /// Go compares the checksum first, then the endpoint count, the command lines and the environment.
 #[test]
 fn bootstrap_diff_order_and_messages() {
-    let a = ServerSystemConfig { n_endpoints: 4, cmd_lines: vec!["http://node{1...2}/data{1...2}".into()], srv_env: Default::default(), checksum: "aa".into() };
-    let mut b = a.clone();
-    assert!(a.diff(&b).is_ok());
-    b.checksum = "bb".into();
-    assert_eq!(a.diff(&b).unwrap_err().to_string(), "Expected s3.lite binary checksum: aa, seen: bb");
-    b.checksum = "aa".into();
-    b.n_endpoints = 3;
-    assert_eq!(a.diff(&b).unwrap_err().to_string(), "Expected number of endpoints 4, seen 3");
+    let server_system_config = ServerSystemConfig { n_endpoints: 4, cmd_lines: vec!["http://node{1...2}/data{1...2}".into()], srv_env: Default::default(), checksum: "aa".into() };
+    let mut changed = server_system_config.clone();
+    assert!(server_system_config.diff(&changed).is_ok());
+    changed.checksum = "bb".into();
+    assert_eq!(server_system_config.diff(&changed).unwrap_err().to_string(), "Expected s3.lite binary checksum: aa, seen: bb");
+    changed.checksum = "aa".into();
+    changed.n_endpoints = 3;
+    assert_eq!(server_system_config.diff(&changed).unwrap_err().to_string(), "Expected number of endpoints 4, seen 3");
 }

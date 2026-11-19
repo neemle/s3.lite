@@ -49,17 +49,17 @@ impl Flaky {
 }
 
 /// Every operation that opens its own connection, as (name, did it fail).
-fn failures(l: &ldap::Config) -> Vec<(&'static str, bool)> {
+fn failures(config: &ldap::Config) -> Vec<(&'static str, bool)> {
     let names = HashMap::from([(ALICE.to_string(), "alice".to_string())]);
     vec![
-        ("lookup_user_dn", l.lookup_user_dn("alice").is_err()),
-        ("get_validated_dn_for_username", l.get_validated_dn_for_username("alice").is_err()),
-        ("get_validated_dn_for_username (DN)", l.get_validated_dn_for_username(ALICE).is_err()),
-        ("get_validated_dn_with_groups", l.get_validated_dn_with_groups("alice").is_err()),
-        ("get_validated_group_dn", l.get_validated_group_dn(None, &format!("cn=admins,{GROUPS}")).is_err()),
-        ("bind", l.bind("alice", "alicepw").is_err()),
-        ("get_non_eligible_user_dist_names", l.get_non_eligible_user_dist_names(&[ALICE.to_string()]).is_err()),
-        ("lookup_group_memberships", l.lookup_group_memberships(&[ALICE.to_string()], &names).is_err()),
+        ("lookup_user_dn", config.lookup_user_dn("alice").is_err()),
+        ("get_validated_dn_for_username", config.get_validated_dn_for_username("alice").is_err()),
+        ("get_validated_dn_for_username (DN)", config.get_validated_dn_for_username(ALICE).is_err()),
+        ("get_validated_dn_with_groups", config.get_validated_dn_with_groups("alice").is_err()),
+        ("get_validated_group_dn", config.get_validated_group_dn(None, &format!("cn=admins,{GROUPS}")).is_err()),
+        ("bind", config.bind("alice", "alicepw").is_err()),
+        ("get_non_eligible_user_dist_names", config.get_non_eligible_user_dist_names(&[ALICE.to_string()]).is_err()),
+        ("lookup_group_memberships", config.lookup_group_memberships(&[ALICE.to_string()], &names).is_err()),
     ]
 }
 
@@ -83,16 +83,16 @@ fn every_operation_reports_an_unreachable_directory_or_a_refused_service_account
 fn a_refused_user_search_fails_the_operations_that_look_users_up_by_name() {
     let _e = clean();
     let directory = flaky(&[(PEOPLE, 2)], false);
-    let l = directory.config();
+    let config = directory.config();
     for call in [
-        l.lookup_user_dn("alice").map(|_| ()),
-        l.get_validated_dn_for_username("alice").map(|_| ()),
-        l.get_validated_dn_with_groups("alice").map(|_| ()),
-        l.bind("alice", "alicepw").map(|_| ()),
+        config.lookup_user_dn("alice").map(|_| ()),
+        config.get_validated_dn_for_username("alice").map(|_| ()),
+        config.get_validated_dn_with_groups("alice").map(|_| ()),
+        config.bind("alice", "alicepw").map(|_| ()),
     ] {
-        let e = call.unwrap_err();
-        assert!(e.to_string().contains("Unable to find user DN"), "{e}");
-        assert!(!is_auth_error(&e), "a directory error is not an authentication failure: {e}");
+        let error = call.unwrap_err();
+        assert!(error.to_string().contains("Unable to find user DN"), "{error}");
+        assert!(!is_auth_error(&error), "a directory error is not an authentication failure: {error}");
     }
 }
 
@@ -101,40 +101,40 @@ fn a_refused_dn_lookup_fails_the_validation_of_a_dn() {
     let _e = clean();
     let admins = format!("cn=admins,{GROUPS}");
     let directory = flaky(&[(ALICE, 0), (&admins, 0)], false);
-    let l = directory.config();
-    assert!(l.get_validated_dn_for_username(ALICE).unwrap_err().to_string().contains("Error looking up DN"));
-    assert!(l.get_validated_dn_with_groups(ALICE).is_err());
-    assert!(l.get_validated_group_dn(None, &admins).unwrap_err().to_string().contains("Error looking up DN"));
+    let config = directory.config();
+    assert!(config.get_validated_dn_for_username(ALICE).unwrap_err().to_string().contains("Error looking up DN"));
+    assert!(config.get_validated_dn_with_groups(ALICE).is_err());
+    assert!(config.get_validated_group_dn(None, &admins).unwrap_err().to_string().contains("Error looking up DN"));
 }
 
 #[test]
 fn a_refused_group_search_fails_the_operations_that_list_groups() {
     let _e = clean();
     let directory = flaky(&[(GROUPS, 2)], false);
-    let l = directory.config();
+    let config = directory.config();
     let names = HashMap::from([(ALICE.to_string(), "alice".to_string())]);
-    assert!(l.lookup_user_dn("alice").unwrap_err().to_string().contains("error finding groups"));
-    assert!(l.get_validated_dn_with_groups("alice").is_err());
-    assert!(l.bind("alice", "alicepw").is_err());
-    assert!(l.lookup_group_memberships(&[ALICE.to_string()], &names).is_err());
+    assert!(config.lookup_user_dn("alice").unwrap_err().to_string().contains("error finding groups"));
+    assert!(config.get_validated_dn_with_groups("alice").is_err());
+    assert!(config.bind("alice", "alicepw").is_err());
+    assert!(config.lookup_group_memberships(&[ALICE.to_string()], &names).is_err());
 }
 
 #[test]
 fn a_service_account_that_is_refused_after_the_user_bound_fails_the_bind() {
     let _e = clean();
     let directory = flaky(&[], true);
-    let l = directory.config();
-    let e = l.bind("alice", "alicepw").unwrap_err();
-    assert!(e.to_string().contains("invalid credentials"), "{e}");
-    assert!(!is_auth_error(&e), "{e}");
+    let config = directory.config();
+    let error = config.bind("alice", "alicepw").unwrap_err();
+    assert!(error.to_string().contains("invalid credentials"), "{error}");
+    assert!(!is_auth_error(&error), "{error}");
 }
 
 #[test]
 fn a_refused_existence_check_fails_the_search_for_ineligible_users() {
     let _e = clean();
     let directory = flaky(&[(ALICE, 0)], false);
-    let l = directory.config();
-    assert!(l.get_non_eligible_user_dist_names(&[ALICE.to_string()]).is_err());
+    let config = directory.config();
+    assert!(config.get_non_eligible_user_dist_names(&[ALICE.to_string()]).is_err());
     // a name that is not a DN is missing from the directory, but cannot be reported
     let srv = Server::dir(testdir::standard());
     assert!(lookup(&srv).get_non_eligible_user_dist_names(&["not a dn".to_string()]).is_err());
@@ -144,15 +144,15 @@ fn a_refused_existence_check_fails_the_search_for_ineligible_users() {
 fn group_dns_can_be_validated_on_a_connection_the_caller_holds_and_need_a_group_base() {
     let _e = clean();
     let srv = Server::dir(testdir::standard());
-    let mut l = lookup(&srv);
-    let mut connection = l.ldap.open_connection().unwrap();
-    l.ldap.lookup_bind(&mut connection).unwrap();
+    let mut test_found = lookup(&srv);
+    let mut connection = test_found.ldap.open_connection().unwrap();
+    test_found.ldap.lookup_bind(&mut connection).unwrap();
     let devs = format!("cn=devs,{GROUPS}");
-    let (found, under) = l.get_validated_group_dn(Some(&mut connection), &devs).unwrap();
+    let (found, under) = test_found.get_validated_group_dn(Some(&mut connection), &devs).unwrap();
     assert!(under && found.is_some());
     // without a group base DN no group can be under one
-    l.ldap.group_search_base_dist_names.clear();
-    assert_eq!(l.get_validated_group_dn(Some(&mut connection), &devs).unwrap_err().to_string(), "no Base DNs given");
+    test_found.ldap.group_search_base_dist_names.clear();
+    assert_eq!(test_found.get_validated_group_dn(Some(&mut connection), &devs).unwrap_err().to_string(), "no Base DNs given");
 }
 
 #[test]
@@ -160,24 +160,24 @@ fn the_lookup_refuses_values_that_are_not_boolean_and_works_without_a_ldap_secti
     let _e = clean();
     let srv = Server::dir(testdir::standard());
     for key in ["enable", "server_insecure", "server_starttls", "tls_skip_verify"] {
-        let mut c = cfg(&[&lines(&srv.addr())]);
-        c.get_mut(config::IDENTITY_LDAP_SUB_SYS).unwrap().get_mut("_").unwrap().set(key, "maybe");
-        let (_, error) = ldap::lookup(&mut c, None);
+        let mut test_cfg = cfg(&[&lines(&srv.addr())]);
+        test_cfg.get_mut(config::IDENTITY_LDAP_SUB_SYS).unwrap().get_mut("_").unwrap().set(key, "maybe");
+        let (_, error) = ldap::lookup(&mut test_cfg, None);
         assert!(error.unwrap().to_string().contains("maybe"), "{key}");
     }
     // an explicit enable=off keeps the configuration disabled, enable=on enables it
-    let mut c = cfg(&[&format!("{} enable=off", lines(&srv.addr()))]);
-    assert!(!ldap::lookup(&mut c, None).0.enabled());
-    let mut c = cfg(&[&format!("{} enable=on", lines(&srv.addr()))]);
-    assert!(ldap::lookup(&mut c, None).0.enabled());
+    let mut test_cfg = cfg(&[&format!("{} enable=off", lines(&srv.addr()))]);
+    assert!(!ldap::lookup(&mut test_cfg, None).0.enabled());
+    let mut test_cfg = cfg(&[&format!("{} enable=on", lines(&srv.addr()))]);
+    assert!(ldap::lookup(&mut test_cfg, None).0.enabled());
     // no LDAP entry in the configuration at all
-    let (l, error) = ldap::lookup(&mut config::Config::default(), None);
-    assert!(error.is_none() && !l.enabled());
+    let (value, error) = ldap::lookup(&mut config::Config::default(), None);
+    assert!(error.is_none() && !value.enabled());
     // a server address without a port: the whole address names the server of the certificate
-    let mut c = cfg(&["identity_ldap server_addr=ldap.invalid server_insecure=on"]);
-    let (l, error) = ldap::lookup(&mut c, None);
+    let mut test_cfg = cfg(&["identity_ldap server_addr=ldap.invalid server_insecure=on"]);
+    let (value, error) = ldap::lookup(&mut test_cfg, None);
     assert!(error.is_some());
-    assert_eq!(l.ldap.tls.unwrap().server_name, "ldap.invalid");
+    assert_eq!(value.ldap.tls.unwrap().server_name, "ldap.invalid");
 }
 
 #[test]
@@ -194,8 +194,8 @@ fn a_directory_that_only_the_environment_describes_is_enabled_without_an_enable_
         ("S3LITE_IDENTITY_LDAP_GROUP_SEARCH_BASE_DN", GROUPS),
         ("S3LITE_IDENTITY_LDAP_GROUP_SEARCH_FILTER", group_filter),
     ]);
-    let (l, error) = ldap::lookup(&mut cfg(&[]), None);
+    let (value, error) = ldap::lookup(&mut cfg(&[]), None);
     assert!(error.is_none(), "{error:?}");
-    assert!(l.enabled() && l.ldap.server_insecure && !l.ldap.server_start_tls);
-    assert_eq!(l.bind("alice", "alicepw").unwrap().0.actual_dn, ALICE);
+    assert!(value.enabled() && value.ldap.server_insecure && !value.ldap.server_start_tls);
+    assert_eq!(value.bind("alice", "alicepw").unwrap().0.actual_dn, ALICE);
 }

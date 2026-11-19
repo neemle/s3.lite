@@ -141,15 +141,11 @@ impl PoolDecommissionInfo {
     }
 
     pub(crate) fn bucket_push(&mut self, bucket: &DecomBucketInfo) {
-        for queued in &self.queued_buckets {
-            if self.is_bucket_decommissioned(queued) {
-                return;
-            }
-            if *queued == bucket.string() {
-                return;
-            }
+        let wanted = bucket.string();
+        if self.queued_buckets.iter().any(|queued| self.is_bucket_decommissioned(queued) || *queued == wanted) {
+            return;
         }
-        self.queued_buckets.push(bucket.string());
+        self.queued_buckets.push(wanted);
         self.bucket = bucket.name.clone();
         self.prefix = bucket.prefix.clone();
     }
@@ -204,99 +200,74 @@ impl PoolMeta {
     // A decommission resumable tells us if decommission is worth
     // resuming upon restart of a cluster.
     pub fn return_resumable_pools(&self) -> Vec<PoolStatus> {
-        let mut new_pools: Vec<PoolStatus> = Vec::new();
-        for pool in &self.pools {
-            if pool.decommission.is_none() {
-                continue;
-            }
-            if pool.decommission.as_ref().unwrap().complete || pool.decommission.as_ref().unwrap().canceled {
-                // Do not resume decommission upon startup for
-                // - decommission complete
-                // - decommission canceled
-                continue;
-            } // In all other situations we need to resume
-            new_pools.push(pool.clone());
-        }
-        new_pools
+        // Neither a complete nor a canceled decommission is resumed at startup; every other one is.
+        self.pools.iter().filter(|pool| pool.decommission.as_ref().is_some_and(|decommission| !decommission.complete && !decommission.canceled)).cloned().collect()
+    }
+
+    // Moves the decommission of a pool to a final state when `applies` accepts its current one.
+    fn finish_decommission(&mut self, index: usize, applies: impl Fn(&PoolDecommissionInfo) -> bool, finish: impl FnOnce(&mut PoolDecommissionInfo)) -> bool {
+        let pool = &mut self.pools[index];
+        let Some(decommission) = pool.decommission.as_mut().filter(|decommission| applies(decommission)) else {
+            return false;
+        };
+        pool.last_update = utc_now();
+        finish(decommission);
+        true
     }
 
     pub(crate) fn decommission_complete(&mut self, index: usize) -> bool {
-        if self.pools[index].decommission.is_some() &&
-            !self.pools[index].decommission.as_ref().unwrap().complete &&
-            !self.pools[index].decommission.as_ref().unwrap().canceled {
-            self.pools[index].last_update = utc_now();
-            self.pools[index].decommission.as_mut().unwrap().complete = true;
-            self.pools[index].decommission.as_mut().unwrap().failed = false;
-            self.pools[index].decommission.as_mut().unwrap().canceled = false;
-            return true;
-        }
-        false
+        self.finish_decommission(index, |decommission| !decommission.complete && !decommission.canceled, |decommission| {
+            decommission.complete = true;
+            decommission.failed = false;
+            decommission.canceled = false;
+        })
     }
 
     pub(crate) fn decommission_failed(&mut self, index: usize) -> bool {
-        if self.pools[index].decommission.is_some() &&
-            !self.pools[index].decommission.as_ref().unwrap().failed &&
-            !self.pools[index].decommission.as_ref().unwrap().canceled {
-            self.pools[index].last_update = utc_now();
-            self.pools[index].decommission.as_mut().unwrap().start_time = time_zero();
-            self.pools[index].decommission.as_mut().unwrap().complete = false;
-            self.pools[index].decommission.as_mut().unwrap().failed = true;
-            self.pools[index].decommission.as_mut().unwrap().canceled = false;
-            return true;
-        }
-        false
+        self.finish_decommission(index, |decommission| !decommission.failed && !decommission.canceled, |decommission| {
+            decommission.start_time = time_zero();
+            decommission.complete = false;
+            decommission.failed = true;
+            decommission.canceled = false;
+        })
     }
 
     pub fn decommission_cancel(&mut self, index: usize) -> bool {
-        if self.pools[index].decommission.is_some() && !self.pools[index].decommission.as_ref().unwrap().canceled {
-            self.pools[index].last_update = utc_now();
-            self.pools[index].decommission.as_mut().unwrap().start_time = time_zero();
-            self.pools[index].decommission.as_mut().unwrap().complete = false;
-            self.pools[index].decommission.as_mut().unwrap().failed = false;
-            self.pools[index].decommission.as_mut().unwrap().canceled = true;
-            return true;
-        }
-        false
+        self.finish_decommission(index, |decommission| !decommission.canceled, |decommission| {
+            decommission.start_time = time_zero();
+            decommission.complete = false;
+            decommission.failed = false;
+            decommission.canceled = true;
+        })
     }
 
+    // Whether the bucket is done in a pool that is being decommissioned; a pool without a decommission has none done.
     pub(crate) fn is_bucket_decommissioned(&self, index: usize, bucket: &str) -> bool {
-        self.pools[index].decommission.as_ref().unwrap().is_bucket_decommissioned(bucket)
+        self.pools[index].decommission.as_ref().is_some_and(|decommission| decommission.is_bucket_decommissioned(bucket))
     }
 
+    // Decommission not in progress: nothing is done.
     pub(crate) fn bucket_done(&mut self, index: usize, bucket: &DecomBucketInfo) -> bool {
-        if self.pools[index].decommission.is_none() {
-            // Decommission not in progress.
-            return false;
-        }
-        self.pools[index].decommission.as_mut().unwrap().bucket_pop(&bucket.string())
+        self.pools[index].decommission.as_mut().is_some_and(|decommission| decommission.bucket_pop(&bucket.string()))
     }
 
+    // Decommission not in progress: nothing is tracked.
     pub(crate) fn track_current_bucket_object(&mut self, index: usize, bucket: &str, object: &str) {
-        if self.pools[index].decommission.is_none() {
-            // Decommission not in progress.
-            return;
+        if let Some(decommission) = self.pools[index].decommission.as_mut() {
+            decommission.bucket = bucket.to_string();
+            decommission.object = object.to_string();
         }
-        self.pools[index].decommission.as_mut().unwrap().bucket = bucket.to_string();
-        self.pools[index].decommission.as_mut().unwrap().object = object.to_string();
     }
 
+    // Decommission not in progress: nothing is pending.
     pub(crate) fn pending_buckets(&self, index: usize) -> Vec<DecomBucketInfo> {
-        if self.pools[index].decommission.is_none() {
-            // Decommission not in progress.
+        let Some(decommission) = self.pools[index].decommission.as_ref() else {
             return Vec::new();
-        }
-
-        let queued = &self.pools[index].decommission.as_ref().unwrap().queued_buckets;
-        let mut decom_buckets: Vec<DecomBucketInfo> = Vec::with_capacity(queued.len());
-        for i in 0..queued.len() {
-            let (bucket, prefix) = path2_bucket_object(&queued[i]);
-            decom_buckets.push(DecomBucketInfo {
-                name: bucket,
-                prefix: prefix,
-            });
-        }
-
-        decom_buckets
+        };
+        decommission.queued_buckets.iter().map(|queued| {
+            let (name, prefix) = path2_bucket_object(queued);
+            DecomBucketInfo { name, prefix }
+        }).collect()
     }
 }
 
@@ -320,10 +291,11 @@ impl std::fmt::Display for DecomBucketInfo {
 }
 
 impl PoolMeta {
+    // Queues the buckets of a pool that is being decommissioned (the caller started its decommission).
     pub(crate) fn queue_buckets(&mut self, index: usize, buckets: &[DecomBucketInfo]) {
-        // add new queued buckets
+        let decommission = self.pools[index].decommission.as_mut().expect("a pool that queues buckets is being decommissioned");
         for bucket in buckets {
-            self.pools[index].decommission.as_mut().unwrap().bucket_push(bucket);
+            decommission.bucket_push(bucket);
         }
     }
 }

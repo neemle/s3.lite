@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 /// go_src returns the directory that carries the Go-produced golden fixtures (copied from the reference source).
 // The fixtures live in the root package; a workspace member (crates/<name>) that shares this module finds them two levels up.
 fn fixtures_root() -> PathBuf {
-    let m = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    if m.join("tests").join("fixtures").exists() { m } else { m.join("..").join("..") }
+    let path_buf = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    if path_buf.join("tests").join("fixtures").exists() { path_buf } else { path_buf.join("..").join("..") }
 }
 
 pub fn go_src() -> PathBuf {
@@ -20,8 +20,8 @@ pub fn testdata(name: &str) -> PathBuf {
     go_src().join("cmd").join("testdata").join(name)
 }
 
-pub fn read(p: &Path) -> Vec<u8> {
-    std::fs::read(p).unwrap_or_else(|e| panic!("read {}: {}", p.display(), e))
+pub fn read(path: &Path) -> Vec<u8> {
+    std::fs::read(path).unwrap_or_else(|error| panic!("read {}: {}", path.display(), error))
 }
 
 /// TempDir is a self-cleaning scratch directory (extracted fixtures are untrusted input: they
@@ -62,12 +62,75 @@ pub fn unzstd(data: &[u8]) -> Vec<u8> {
 }
 
 fn octal(bytes: &[u8]) -> u64 {
-    let s: String = bytes.iter().take_while(|c| **c != 0 && **c != b' ').map(|c| *c as char).collect();
-    u64::from_str_radix(s.trim(), 8).unwrap_or(0)
+    let take_while: String = bytes.iter().take_while(|byte| **byte != 0 && **byte != b' ').map(|byte| *byte as char).collect();
+    u64::from_str_radix(take_while.trim(), 8).unwrap_or(0)
 }
 
 fn cstr(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(&bytes[..bytes.iter().position(|c| *c == 0).unwrap_or(bytes.len())]).into_owned()
+    String::from_utf8_lossy(&bytes[..bytes.iter().position(|utf8_lossy| *utf8_lossy == 0).unwrap_or(bytes.len())]).into_owned()
+}
+
+/// The `path=` value of a pax extended header ("len key=value\n" records), if it has one.
+fn pax_path(data: &[u8]) -> Option<String> {
+    let mut path = None;
+    for rec in String::from_utf8_lossy(data).split('\n') {
+        if let Some(i) = rec.find("path=") {
+            path = Some(rec[i + 5..].to_string());
+        }
+    }
+    path
+}
+
+/// Handles the entries that only carry a name for the next entry (GNU long name, pax header, pax global header).
+/// Returns true when the entry was such a header.
+fn apply_name_header(typ: u8, data: &[u8], long_name: &mut Option<String>) -> bool {
+    match typ {
+        b'L' => {
+            *long_name = Some(cstr(data));
+            true
+        }
+        b'x' => {
+            if let Some(path) = pax_path(data) {
+                *long_name = Some(path);
+            }
+            true
+        }
+        b'g' => true,
+        _ => false,
+    }
+}
+
+/// The normalized entry name, or `None` for names that are empty or would escape the target directory.
+fn entry_name(long_name: Option<String>, header: &[u8]) -> Option<String> {
+    let mut name = long_name.unwrap_or_else(|| {
+        let prefix = cstr(&header[345..500]);
+        let n = cstr(&header[0..100]);
+        if prefix.is_empty() { n } else { format!("{prefix}/{n}") }
+    });
+    while name.starts_with("./") {
+        name = name[2..].to_string();
+    }
+    if name.is_empty() || name.contains("..") || name.starts_with('/') {
+        return None;
+    }
+    Some(name)
+}
+
+fn extract_entry(directory: &Path, typ: u8, name: &str, data: &[u8], files: &mut Vec<String>) {
+    let dest = directory.join(name);
+    match typ {
+        b'5' => {
+            std::fs::create_dir_all(&dest).unwrap();
+        }
+        b'0' | 0 => {
+            if let Some(parent) = dest.parent() {
+                std::fs::create_dir_all(parent).unwrap();
+            }
+            std::fs::write(&dest, data).unwrap();
+            files.push(name.trim_end_matches('/').to_string());
+        }
+        _ => {}
+    }
 }
 
 /// untar extracts a ustar/GNU/pax tar stream into dir. Returns the extracted regular files
@@ -77,98 +140,99 @@ pub fn untar(tar: &[u8], directory: &Path) -> Vec<String> {
     let mut off = 0usize;
     let mut long_name: Option<String> = None;
     while off + 512 <= tar.len() {
-        let h = &tar[off..off + 512];
-        if h.iter().all(|c| *c == 0) {
+        let test_tar = &tar[off..off + 512];
+        if test_tar.iter().all(|byte| *byte == 0) {
             break;
         }
-        let size = octal(&h[124..136]) as usize;
-        let typ = h[156];
+        let size = octal(&test_tar[124..136]) as usize;
+        let typ = test_tar[156];
         let data = &tar[off + 512..(off + 512 + size).min(tar.len())];
         off += 512 + size.div_ceil(512) * 512;
-        match typ {
-            b'L' => {
-                long_name = Some(cstr(data));
-                continue;
-            }
-            b'x' => {
-                // pax extended header: "len key=value\n" records
-                for rec in String::from_utf8_lossy(data).split('\n') {
-                    if let Some(i) = rec.find("path=") {
-                        long_name = Some(rec[i + 5..].to_string());
-                    }
-                }
-                continue;
-            }
-            b'g' => continue,
-            _ => {}
-        }
-        let mut name = long_name.take().unwrap_or_else(|| {
-            let prefix = cstr(&h[345..500]);
-            let n = cstr(&h[0..100]);
-            if prefix.is_empty() { n } else { format!("{prefix}/{n}") }
-        });
-        while name.starts_with("./") {
-            name = name[2..].to_string();
-        }
-        if name.is_empty() || name.contains("..") || name.starts_with('/') {
+        if apply_name_header(typ, data, &mut long_name) {
             continue;
         }
-        let dest = directory.join(&name);
-        match typ {
-            b'5' => {
-                std::fs::create_dir_all(&dest).unwrap();
-            }
-            b'0' | 0 => {
-                if let Some(p) = dest.parent() {
-                    std::fs::create_dir_all(p).unwrap();
-                }
-                std::fs::write(&dest, data).unwrap();
-                files.push(name.trim_end_matches('/').to_string());
-            }
-            _ => {}
-        }
+        let Some(name) = entry_name(long_name.take(), test_tar) else { continue };
+        extract_entry(directory, typ, &name, data, &mut files);
     }
     files
 }
 
-/// unzip returns every file of a zip archive (stored or deflated), name -> content.
-pub fn unzip(zip: &[u8]) -> Vec<(String, Vec<u8>)> {
-    let le16 = |o: usize| u16::from_le_bytes([zip[o], zip[o + 1]]) as usize;
-    let le32 = |o: usize| u32::from_le_bytes([zip[o], zip[o + 1], zip[o + 2], zip[o + 3]]) as usize;
-    let mut eocd = zip.len() - 22;
-    while le32(eocd) != 0x06054b50 {
-        eocd -= 1;
+/// Little-endian reads over the bytes of a zip archive.
+struct ZipBytes<'a> {
+    zip: &'a [u8],
+}
+
+/// One central-directory entry: name, compression method, compressed bytes and the offset of the next entry.
+struct ZipEntry<'a> {
+    name: String,
+    method: usize,
+    raw: &'a [u8],
+    next: usize,
+}
+
+impl<'a> ZipBytes<'a> {
+    fn le16(&self, offset: usize) -> usize {
+        u16::from_le_bytes([self.zip[offset], self.zip[offset + 1]]) as usize
     }
-    let n = le16(eocd + 10);
-    let mut cd = le32(eocd + 16);
-    let mut out = Vec::new();
-    for _ in 0..n {
-        assert_eq!(le32(cd), 0x02014b50, "central directory entry");
-        let method = le16(cd + 10);
-        let csize = le32(cd + 20);
-        let nlen = le16(cd + 28);
-        let elen = le16(cd + 30);
-        let clen = le16(cd + 32);
-        let lho = le32(cd + 42);
+
+    fn le32(&self, offset: usize) -> usize {
+        u32::from_le_bytes([self.zip[offset], self.zip[offset + 1], self.zip[offset + 2], self.zip[offset + 3]]) as usize
+    }
+
+    /// Offset of the end-of-central-directory record.
+    fn find_eocd(&self) -> usize {
+        let mut eocd = self.zip.len() - 22;
+        while self.le32(eocd) != 0x06054b50 {
+            eocd -= 1;
+        }
+        eocd
+    }
+
+    fn entry(&self, cd: usize) -> ZipEntry<'a> {
+        assert_eq!(self.le32(cd), 0x02014b50, "central directory entry");
+        let method = self.le16(cd + 10);
+        let csize = self.le32(cd + 20);
+        let nlen = self.le16(cd + 28);
+        let elen = self.le16(cd + 30);
+        let clen = self.le16(cd + 32);
+        let lho = self.le32(cd + 42);
+        let zip: &'a [u8] = self.zip;
         let name = String::from_utf8_lossy(&zip[cd + 46..cd + 46 + nlen]).into_owned();
-        cd += 46 + nlen + elen + clen;
-        let lnlen = le16(lho + 26);
-        let lelen = le16(lho + 28);
+        let lnlen = self.le16(lho + 26);
+        let lelen = self.le16(lho + 28);
         let start = lho + 30 + lnlen + lelen;
         let raw = &zip[start..start + csize];
-        if name.ends_with('/') {
+        ZipEntry { name, method, raw, next: cd + 46 + nlen + elen + clen }
+    }
+}
+
+fn inflate_entry(method: usize, raw: &[u8]) -> Vec<u8> {
+    match method {
+        0 => raw.to_vec(),
+        8 => {
+            let mut offset = Vec::new();
+            flate2::read::DeflateDecoder::new(raw).read_to_end(&mut offset).expect("inflate");
+            offset
+        }
+        zip_method => panic!("zip method {zip_method}"),
+    }
+}
+
+/// unzip returns every file of a zip archive (stored or deflated), name -> content.
+pub fn unzip(zip: &[u8]) -> Vec<(String, Vec<u8>)> {
+    let archive = ZipBytes { zip };
+    let eocd = archive.find_eocd();
+    let n = archive.le16(eocd + 10);
+    let mut cd = archive.le32(eocd + 16);
+    let mut out = Vec::new();
+    for _ in 0..n {
+        let entry = archive.entry(cd);
+        cd = entry.next;
+        if entry.name.ends_with('/') {
             continue;
         }
-        let data = match method {
-            0 => raw.to_vec(),
-            8 => {
-                let mut o = Vec::new();
-                flate2::read::DeflateDecoder::new(raw).read_to_end(&mut o).expect("inflate");
-                o
-            }
-            m => panic!("zip method {m}"),
-        };
-        out.push((name, data));
+        let data = inflate_entry(entry.method, entry.raw);
+        out.push((entry.name, data));
     }
     out
 }
@@ -176,14 +240,14 @@ pub fn unzip(zip: &[u8]) -> Vec<(String, Vec<u8>)> {
 /// walk lists every regular file under dir (relative '/' paths, sorted).
 pub fn walk(directory: &Path) -> Vec<String> {
     fn rec(base: &Path, current: &Path, out: &mut Vec<String>) {
-        let mut ents: Vec<_> = std::fs::read_dir(current).unwrap().map(|e| e.unwrap()).collect();
+        let mut ents: Vec<_> = std::fs::read_dir(current).unwrap().map(|entry| entry.unwrap()).collect();
         ents.sort_by_key(std::fs::DirEntry::file_name);
-        for e in ents {
-            let p = e.path();
-            if p.is_dir() {
-                rec(base, &p, out);
+        for entry in ents {
+            let path = entry.path();
+            if path.is_dir() {
+                rec(base, &path, out);
             } else {
-                out.push(p.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/"));
+                out.push(path.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/"));
             }
         }
     }

@@ -48,13 +48,12 @@ impl DateFunc {
 }
 
 fn value_to_time(n: &str, values: &ValueSet) -> std::result::Result<Rfc3339Time, String> {
-    if values.len() != 1 {
+    let Some(value) = values.only_value() else {
         return Err(format!("only one value is allowed for {} condition", n));
-    }
-    let vs = values.0.iter().next().cloned().unwrap_or(Value::Int(0));
-    match &vs {
-        Value::Str(text) => parse_rfc3339(text).map_err(|error| format!("value {} must be a time.Time string for {} condition: {}", vs, n, error)),
-        _ => Err(format!("value {} must be a time.Time for {} condition", vs, n)),
+    };
+    match value {
+        Value::Str(text) => parse_rfc3339(text).map_err(|error| format!("value {} must be a time.Time string for {} condition: {}", value, n, error)),
+        _ => Err(format!("value {} must be a time.Time for {} condition", value, n)),
     }
 }
 

@@ -197,7 +197,7 @@ impl EndpointServerPools {
         let mut local = String::new();
         let mut all_set = set::new_string_set();
         for endpoint in self.all_endpoints() {
-            if endpoint.type_() != URL_ENDPOINT_TYPE {
+            if endpoint.type_() != EndpointType::Url {
                 continue;
             }
 
@@ -256,11 +256,5 @@ pub(crate) fn host_resolve_to_localhost(endpoint: &Endpoint) -> bool {
     let Ok(host_i_ps) = get_host_ip(&endpoint.url.hostname()) else {
         return false;
     };
-    let mut loopback = 0;
-    for host_ip in host_i_ps.to_slice() {
-        if host_ip.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback()) {
-            loopback += 1;
-        }
-    }
-    loopback == host_i_ps.to_slice().len()
+    host_i_ps.to_slice().iter().all(|host_ip| host_ip.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback()))
 }

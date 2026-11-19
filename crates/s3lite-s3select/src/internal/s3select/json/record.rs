@@ -32,34 +32,23 @@ impl Default for Record {
 // NOTE(port): sql.Record is an interface; the trait is assumed to also carry `into_any` for the
 // `dst.(*Record)` type assertions.
 impl sql::Record for Record {
-    /// Get - gets the value for a column name.
-    fn get_value(&self, _name: &str) -> Result<Option<Box<sql::Value>>> {
-        // Get is implemented directly in the sql package.
-        Err(anyhow!("not implemented here"))
-    }
-
     /// Reset the record.
     fn reset(&mut self) {
-        let record = self;
-        if !record.kvs.0.is_empty() {
-            record.kvs.0.truncate(0);
-        }
+        self.kvs.0.truncate(0);
     }
 
     /// Clone the record and if possible use the destination provided.
     fn duplicate(&self, destination: Option<Box<dyn sql::Record>>) -> Box<dyn sql::Record> {
         let record = self;
         let mut other = reuse_record(destination);
-        if !other.kvs.0.is_empty() {
-            other.kvs.0.truncate(0);
-        }
+        other.kvs.0.truncate(0);
         other.kvs.0.extend(record.kvs.0.iter().cloned());
         other
     }
 
     /// Set - sets the value for a column name.
     fn set(mut self: Box<Self>, name: &str, value: Box<sql::Value>) -> Result<Box<dyn sql::Record>> {
-        let Some(value) = sql_to_json_value(&value)? else {
+        let Some(value) = sql_to_json_value(&value) else {
             // Go returns r itself.
             return Ok(self);
         };
@@ -83,14 +72,15 @@ impl sql::Record for Record {
         w.always_quote = options.always_quote;
         w.quote_escape = options.quote_escape;
         w.write_from(&csv_record)?;
-        w.flush_pending();
-        w.error()
+        w.flush_pending()
     }
 
-    /// Raw - returns the underlying representation.
-    fn raw(&self) -> (sql::SelectObjectFormat, sql::Any) {
-        let record = self;
-        (record.select_format, Some(Arc::new(record.kvs.clone())))
+    fn fields(&self) -> sql::Fields<'_> {
+        sql::Fields::Object(&self.kvs)
+    }
+
+    fn json_kvs(&self) -> Option<&jstream::KVS> {
+        (self.select_format == sql::SELECT_FMT_JSON).then_some(&self.kvs)
     }
 
     /// WriteJSON - encodes to JSON data.
@@ -101,18 +91,6 @@ impl sql::Record for Record {
         writer.write_all(&bytes)?;
         writer.write_all(b"\n")?;
         Ok(())
-    }
-
-    /// Replace the underlying buffer of json data.
-    fn replace(&mut self, k: sql::Any) -> Result<()> {
-        let record = self;
-        match k.as_ref().and_then(|k| k.downcast_ref::<jstream::KVS>()) {
-            Some(value) => {
-                record.kvs = value.clone();
-                Ok(())
-            }
-            None => Err(anyhow!("cannot replace internal data in json record with type {}", go_type_name(&k))), // %T
-        }
     }
 
     fn into_any(self: Box<Self>) -> Box<dyn Any> {
@@ -126,40 +104,18 @@ pub(crate) fn reuse_record(destination: Option<Box<dyn sql::Record>>) -> Box<Rec
 }
 
 /// sqlToJSONValue - the JSON value of a sql.Value; None for a missing value (nothing is set then).
-fn sql_to_json_value(value: &sql::Value) -> Result<Option<serde_json::Value>> {
-    if let Some(json) = scalar_to_json(value) {
-        return Ok(Some(json));
-    }
-    if value.is_missing() {
-        return Ok(None);
-    }
-    if let Some(bytes) = value.to_bytes() {
-        return Ok(Some(bytes_to_json(&bytes)));
-    }
-    if let Some(arr) = value.to_array() {
-        return Ok(Some(serde_json::Value::Array(arr.iter().map(sql_value_to_json).collect())));
-    }
-    Err(anyhow!("unsupported sql value {:?} and type {}", value, value.get_type_string()))
-}
-
-// the JSON value of the scalar sql values (bool, number, timestamp, string, null)
-fn scalar_to_json(value: &sql::Value) -> Option<serde_json::Value> {
-    if let Some(flag) = value.to_bool() {
-        return Some(serde_json::Value::Bool(flag));
-    }
-    if let Some(f) = value.to_float() {
-        return Some(serde_json::Number::from_f64(f).map_or(serde_json::Value::Null, serde_json::Value::Number));
-    }
-    if let Some(i) = value.to_int() {
-        return Some(serde_json::Value::from(i));
-    }
-    if let Some(time) = value.to_timestamp() {
-        return Some(serde_json::Value::String(sql::format_sql_timestamp(time)));
-    }
-    if let Some(text) = value.to_string() {
-        return Some(serde_json::Value::String(text));
-    }
-    value.is_null().then_some(serde_json::Value::Null)
+fn sql_to_json_value(value: &sql::Value) -> Option<serde_json::Value> {
+    Some(match &value.value {
+        sql::ValueData::Bool(flag) => serde_json::Value::Bool(*flag),
+        sql::ValueData::Float64(f) => serde_json::Number::from_f64(*f).map_or(serde_json::Value::Null, serde_json::Value::Number),
+        sql::ValueData::Int64(i) => serde_json::Value::from(*i),
+        sql::ValueData::Time(time) => serde_json::Value::String(sql::format_sql_timestamp(*time)),
+        sql::ValueData::String(text) => serde_json::Value::String(text.clone()),
+        sql::ValueData::Nil => serde_json::Value::Null,
+        sql::ValueData::Missing => return None,
+        sql::ValueData::Bytes(bytes) => bytes_to_json(bytes),
+        sql::ValueData::Array(items) => serde_json::Value::Array(items.iter().map(sql_value_to_json).collect()),
+    })
 }
 
 // Raw bytes can either be raw json or a CSV value. Only objects and arrays are treated as JSON.
@@ -190,10 +146,9 @@ pub(crate) fn new_record(f: sql::SelectObjectFormat) -> Record {
 /// nested object (jstream.KVS) is "Cannot marshal unhandled type".
 fn csv_column_value(value: &serde_json::Value) -> Result<String> {
     Ok(match value {
-        serde_json::Value::Number(val) => match (val.as_i64(), val.as_u64()) {
-            (Some(i), _) => format!("{i}"),
-            (None, Some(unsigned)) => format!("{unsigned}"),
-            _ => json_float(val.as_f64().unwrap_or(0.0)),
+        serde_json::Value::Number(val) => match val.as_i64() {
+            Some(i) => format!("{i}"),
+            None => json_float(val.as_f64().unwrap_or(0.0)),
         },
         serde_json::Value::String(val) => val.clone(),
         serde_json::Value::Bool(val) => format!("{val}"),
@@ -214,6 +169,7 @@ pub(crate) fn json_float(f: f64) -> String {
     // See golang.org/issue/6384 and golang.org/issue/14135.
     // Like fmt %g, but the exponent cutoffs are different
     // and exponents themselves are not padded to two digits.
+    // (a number of a JSON document or of a Parquet file is finite)
     let abs = f.abs();
     let mut fmt = b'f';
     if abs != 0.0
@@ -221,35 +177,17 @@ pub(crate) fn json_float(f: f64) -> String {
             fmt = b'e';
         }
     // strconv.AppendFloat(dst, f, fmt, -1, 64)
-    if f.is_nan() {
-        return "NaN".to_string();
-    }
-    if f.is_infinite() {
-        return if f > 0.0 { "+Inf".to_string() } else { "-Inf".to_string() };
-    }
     if fmt == b'e' {
         // Rust gives "1.5e-7" / "1e21"; Go gives "1.5e-07" / "1e+21" which jsonFloat then
         // cleans up from e-07 to e-7.
         let text = format!("{f:e}");
-        let (mant, exp) = text.split_once('e').unwrap();
-        let exp: i32 = exp.parse().unwrap();
+        // ({:e} always has an exponent)
+        let (mant, exp) = text.split_once('e').unwrap_or((text.as_str(), "0"));
+        let exp: i32 = exp.parse().unwrap_or_default();
         if exp < 0 {
             return format!("{}e-{}", mant, -exp);
         }
         return format!("{mant}e+{exp:02}");
     }
     format!("{f}")
-}
-
-// goTypeName - fmt's %T of the dynamic value the SQL evaluator hands to Replace
-fn go_type_name(k: &sql::Any) -> &'static str {
-    match k.as_ref() {
-        None => "<nil>",
-        Some(value) if value.is::<f64>() => "float64",
-        Some(value) if value.is::<i64>() => "int64",
-        Some(value) if value.is::<String>() => "string",
-        Some(value) if value.is::<bool>() => "bool",
-        Some(value) if value.is::<Vec<u8>>() => "[]uint8",
-        _ => "<unknown>",
-    }
 }

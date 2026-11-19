@@ -38,7 +38,7 @@ pub fn to_object_info(bucket: &str, object: &str, client_info: s3c::ObjectInfo) 
 impl BatchJobReplicateV1 {
     // pushAuthzRequests are the reads of one source version that a push copies to
     // the target: the version itself, and its tags, retention and legal hold.
-    pub(crate) fn push_authz_requests(&self, object: &ObjectInfo) -> Vec<BatchAuthzRequest> {
+    pub fn push_authz_requests(&self, object: &ObjectInfo) -> Vec<BatchAuthzRequest> {
         let version_id = if object.version_id.is_empty() { NULL_VERSION_ID.to_string() } else { object.version_id.clone() };
         let metadata = CaseInsensitiveMap(&object.user_defined);
         let has_retention = metadata.lookup(xhttp::AMZ_OBJECT_LOCK_MODE).1 || metadata.lookup(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE).1;
@@ -53,7 +53,7 @@ impl BatchJobReplicateV1 {
     }
 
     // ReplicateToTarget read from source and replicate to configured target
-    pub(crate) async fn replicate_to_target(&self, env: &ReplicationEnv<'_>, source: &ObjectInfo, retry: bool) -> Result<()> {
+    pub async fn replicate_to_target(&self, env: &ReplicationEnv<'_>, source: &ObjectInfo, retry: bool) -> Result<()> {
         let principal = env.actor.sub.principal(AuthCtx::of(env.actor.app), env.ctx).await?;
         let copy = PushCopy { replication: self, env, source, principal, retry };
         if source.delete_marker || !source.version_purge_status.empty() {

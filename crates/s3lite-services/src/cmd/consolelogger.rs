@@ -87,21 +87,14 @@ impl HTTPConsoleLoggerSys {
     }
 
     /// SetNodeName - sets the node name if any after distributed setup has initialized
-    pub fn set_node_name(&self, runtime: &RuntimeState) {
+    pub fn set_node_name(&self, runtime: &RuntimeState) -> Result<()> {
         if !runtime.is_dist_erasure.load(Ordering::SeqCst) {
             *self.node_name.lock() = String::new();
-            return;
+            return Ok(());
         }
 
-        let host = match xnet::parse_host(&runtime.local_node_name.read()) {
-            Ok(host) => host,
-            Err(error) => {
-                logger::fatal_if(Some(&error), "Unable to start console logging subsystem", &[]);
-                return;
-            }
-        };
-
-        *self.node_name.lock() = host.name;
+        *self.node_name.lock() = xnet::parse_host(&runtime.local_node_name.read())?.name;
+        Ok(())
     }
 
     /// HasLogListeners returns true if console log listeners are registered

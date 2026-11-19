@@ -84,7 +84,7 @@ impl PeerS3Client for LocalPeerS3Client {
 
 // S3PeerSys - S3 peer call system.
 pub struct S3PeerSys {
-    pub(crate) peer_clients: Vec<Option<Arc<dyn PeerS3Client>>>, // Excludes self
+    pub(crate) peer_clients: Vec<Arc<dyn PeerS3Client>>, // Excludes self
     pub(crate) pools_count: usize,
     // the heal state buckets that lost quorum are queued on
     pub(crate) heal: &'static HealState,
@@ -126,18 +126,17 @@ fn reduce_bucket_errs(ctx: &Ctx, errs: &mut [Option<Error>], quorum: usize) -> O
 
 impl S3PeerSys {
     /// Runs `call` on every peer, each on its own task, and returns what the calls produced next to their errors.
-    /// A peer that is not connected fails with `PeerOffline` and leaves its default output.
     async fn fan_out<Output, Call, Pending>(&self, call: Call) -> (Vec<Output>, Vec<Option<Error>>)
     where
         Output: Default + Send + 'static,
         Call: Fn(Arc<dyn PeerS3Client>) -> Pending,
         Pending: std::future::Future<Output = Result<Output>> + Send + 'static,
     {
-        fan_out_to(&self.peer_clients, || anyhow::Error::new(PeerOfflineError::PeerOffline), 0, call).await
+        fan_out_all(&self.peer_clients, 0, |client| call(client.clone())).await
     }
 
     fn serves_pool(&self, peer_index: usize, pool_index: usize) -> bool {
-        self.peer_clients[peer_index].as_ref().unwrap().get_pools().contains(&(pool_index as i64))
+        self.peer_clients[peer_index].get_pools().contains(&(pool_index as i64))
     }
 
     /// The errors of the peers that serve `pool_index`.
@@ -341,9 +340,9 @@ impl S3PeerSys {
 }
 
 // newPeerS3Clients creates new peer clients.
-pub(crate) fn new_peer_s3_clients(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> Vec<Option<Arc<dyn PeerS3Client>>> {
+pub(crate) fn new_peer_s3_clients(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> Vec<Arc<dyn PeerS3Client>> {
     let nodes = endpoints.get_nodes();
-    let mut peers: Vec<Option<Arc<dyn PeerS3Client>>> = Vec::with_capacity(nodes.len());
+    let mut peers: Vec<Arc<dyn PeerS3Client>> = Vec::with_capacity(nodes.len());
     for node in nodes.iter() {
         let client: Arc<dyn PeerS3Client> = if node.is_local {
             Arc::new(LocalPeerS3Client { node: node.clone(), pools: parking_lot::Mutex::new(Vec::new()), drives: deps.drives.clone(), sys: deps.sys.clone() })
@@ -351,7 +350,7 @@ pub(crate) fn new_peer_s3_clients(endpoints: &EndpointServerPools, deps: &Object
             new_peer_s3_client(node.clone(), deps.rpc.clone())
         };
         client.set_pools(node.pools.clone());
-        peers.push(Some(client));
+        peers.push(client);
     }
     peers
 }

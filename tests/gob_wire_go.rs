@@ -17,16 +17,16 @@ fn vector(name: &str) -> (Vec<u8>, Value) {
 }
 
 // Go's omitempty / nil slice / zero value differences are not under test: drop empty members before comparing.
-fn canon(v: &Value) -> Value {
-    match v {
-        Value::Object(o) => {
-            Value::Object(o.iter().map(|(k, v)| (k.to_lowercase(), canon(v))).filter(|(_, v)| !v.is_null()).collect())
+fn canon(value: &Value) -> Value {
+    match value {
+        Value::Object(object) => {
+            Value::Object(object.iter().map(|(k, value)| (k.to_lowercase(), canon(value))).filter(|(_, value)| !value.is_null()).collect())
         }
-        Value::Array(a) if a.is_empty() => Value::Null,
-        Value::Array(a) => Value::Array(a.iter().map(canon).collect()),
-        Value::String(s) if s.is_empty() => Value::Null,
+        Value::Array(array) if array.is_empty() => Value::Null,
+        Value::Array(array) => Value::Array(array.iter().map(canon).collect()),
+        Value::String(text) if text.is_empty() => Value::Null,
         Value::Number(n) if n.as_f64() == Some(0.0) => Value::Null,
-        o => o.clone(),
+        object => object.clone(),
     }
 }
 
@@ -36,9 +36,9 @@ fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
 
 fn check<T: serde::Serialize + serde::de::DeserializeOwned>(name: &str) -> T {
     let (bytes, go) = vector(name);
-    let v: T = decode(&bytes);
-    assert_eq!(canon(&serde_json::to_value(&v).unwrap()), canon(&go), "{name} decoded from Go bytes");
-    v
+    let decoded: T = decode(&bytes);
+    assert_eq!(canon(&serde_json::to_value(&decoded).unwrap()), canon(&go), "{name} decoded from Go bytes");
+    decoded
 }
 
 #[test]
@@ -56,8 +56,8 @@ fn rust_reads_what_go_writes() {
 fn encode<T: serde::Serialize>(values: &[&T]) -> Vec<u8> {
     let mut out: Vec<u8> = Vec::new();
     let mut enc = gob::new_encoder(&mut out);
-    for v in values {
-        enc.encode_value(*v).unwrap();
+    for value in values {
+        enc.encode_value(*value).unwrap();
     }
     out
 }

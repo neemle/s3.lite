@@ -16,46 +16,6 @@ static SUPPORTED_STS_SET: LazyLock<HashSet<&'static str>> = LazyLock::new(|| set
 static SUPPORTED_TABLE_SET: LazyLock<HashSet<&'static str>> = LazyLock::new(|| set_of(SUPPORTED_TABLE_ACTIONS));
 static SUPPORTED_VECTORS_SET: LazyLock<HashSet<&'static str>> = LazyLock::new(|| set_of(SUPPORTED_VECTORS_ACTIONS));
 
-/// SupportedActions - list of all supported actions.
-pub fn supported_actions() -> Vec<Action> {
-    SUPPORTED_ACTIONS.iter().map(|name| Action(name)).collect()
-}
-
-/// SupportedObjectActions - list of all supported object actions.
-pub fn supported_object_actions() -> Vec<Action> {
-    SUPPORTED_OBJECT_ACTIONS.iter().map(|name| Action(name)).collect()
-}
-
-/// SupportedAdminActions - list of all supported admin actions.
-pub fn supported_admin_actions() -> Vec<AdminAction> {
-    SUPPORTED_ADMIN_ACTIONS.iter().map(|name| AdminAction(name)).collect()
-}
-
-/// AdminActionsWithResource - admin actions that operate on a bucket resource.
-pub fn admin_actions_with_resource() -> Vec<AdminAction> {
-    ADMIN_ACTIONS_WITH_RESOURCE.iter().map(|name| AdminAction(name)).collect()
-}
-
-/// supportedKMSActions - list of all supported KMS actions.
-pub fn supported_kms_actions() -> Vec<KMSAction> {
-    SUPPORTED_KMS_ACTIONS.iter().map(|name| AdminAction(name)).collect()
-}
-
-/// supportedSTSActions - list of all supported STS actions.
-pub fn supported_sts_actions() -> Vec<Action> {
-    SUPPORTED_STS_ACTIONS.iter().map(|name| Action(name)).collect()
-}
-
-/// SupportedTableActions - list of all supported S3 Tables actions.
-pub fn supported_table_actions() -> Vec<Action> {
-    SUPPORTED_TABLE_ACTIONS.iter().map(|name| Action(name)).collect()
-}
-
-/// SupportedVectorsActions - list of all supported S3 Vectors actions.
-pub fn supported_vectors_actions() -> Vec<Action> {
-    SUPPORTED_VECTORS_ACTIONS.iter().map(|name| Action(name)).collect()
-}
-
 impl Action {
     /// Match - matches action name with action patter.
     pub fn match_(&self, action: Action) -> bool {

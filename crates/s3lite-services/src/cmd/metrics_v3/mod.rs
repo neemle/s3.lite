@@ -5,3 +5,6 @@ mod part_01_api_requests_collector_path;
 mod part_02_new_metric_groups;
 pub use part_01_api_requests_collector_path::*;
 pub use part_02_new_metric_groups::*;
+
+#[cfg(test)]
+mod tests;

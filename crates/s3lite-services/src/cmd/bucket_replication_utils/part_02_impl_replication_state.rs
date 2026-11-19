@@ -246,14 +246,14 @@ pub struct ResyncOpts {
 pub struct ResyncStatusType(pub i32);
 
 /// NoResync - no resync in progress
-pub(crate) const NO_RESYNC: ResyncStatusType = ResyncStatusType(0);
+pub const NO_RESYNC: ResyncStatusType = ResyncStatusType(0);
 /// ResyncPending - resync pending
-pub(crate) const RESYNC_PENDING: ResyncStatusType = ResyncStatusType(1);
+pub const RESYNC_PENDING: ResyncStatusType = ResyncStatusType(1);
 /// ResyncCanceled - resync canceled
-pub(crate) const RESYNC_CANCELED: ResyncStatusType = ResyncStatusType(2);
+pub const RESYNC_CANCELED: ResyncStatusType = ResyncStatusType(2);
 /// ResyncStarted -  resync in progress
-pub(crate) const RESYNC_STARTED: ResyncStatusType = ResyncStatusType(3);
+pub const RESYNC_STARTED: ResyncStatusType = ResyncStatusType(3);
 /// ResyncCompleted -  resync finished
-pub(crate) const RESYNC_COMPLETED: ResyncStatusType = ResyncStatusType(4);
+pub const RESYNC_COMPLETED: ResyncStatusType = ResyncStatusType(4);
 /// ResyncFailed -  resync failed
-pub(crate) const RESYNC_FAILED: ResyncStatusType = ResyncStatusType(5);
+pub const RESYNC_FAILED: ResyncStatusType = ResyncStatusType(5);

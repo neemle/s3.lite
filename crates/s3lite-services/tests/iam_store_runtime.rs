@@ -93,9 +93,6 @@ impl IAMStorageAPI for SlowStorage {
     async fn delete_iam_config(&self, _ctx: &Ctx, _path: &str) -> anyhow::Result<()> {
         unsupported("deleteIAMConfig")
     }
-    async fn list_iam_config_paths(&self, _ctx: &Ctx) -> anyhow::Result<Vec<String>> {
-        unsupported("listIAMConfigPaths")
-    }
 }
 
 fn store_over(storage: Arc<SlowStorage>) -> Arc<IAMStoreSys> {
@@ -111,49 +108,66 @@ struct Outcome {
     first_error: Option<String>,
 }
 
-/// WRITERS concurrent AddUsersToGroup calls (each waits `SLOW_SAVE` in storage) while READERS tasks authenticate in a loop.
-async fn scenario() -> Outcome {
-    let storage = Arc::new(SlowStorage { cache: Arc::new(parking_lot::RwLock::new(new_iam_cache())), saves: AtomicUsize::new(0) });
-    {
-        // The members of the group must be regular users of the cache.
-        let mut cache = storage.cache.write();
-        for i in 0..WRITERS {
-            cache.iam_users_map.insert(format!("user-{i}"), UserIdentity::default());
-        }
+/// The members of the group must be regular users of the cache.
+fn seed_cache_users(storage: &SlowStorage) {
+    let mut cache = storage.cache.write();
+    for i in 0..WRITERS {
+        cache.iam_users_map.insert(format!("user-{i}"), UserIdentity::default());
     }
-    let store = store_over(storage.clone());
-    let writers: Vec<_> = (0..WRITERS)
+}
+
+fn spawn_writers(store: &Arc<IAMStoreSys>) -> Vec<tokio::task::JoinHandle<Result<(), String>>> {
+    (0..WRITERS)
         .map(|i| {
             let store = store.clone();
-            tokio::spawn(async move { store.add_users_to_group(&Ctx::background(), "admins", vec![format!("user-{i}")]).await.map(|_| ()).map_err(|e| format!("{e:#}")) })
+            tokio::spawn(async move { store.add_users_to_group(&Ctx::background(), "admins", vec![format!("user-{i}")]).await.map(|_| ()).map_err(|error| format!("{error:#}")) })
         })
-        .collect();
-    let readers: Vec<_> = (0..READERS)
-        .map(|_| {
-            let store = store.clone();
-            tokio::spawn(async move {
-                let mut reads = 0;
-                for _ in 0..300 {
-                    let (_, found) = store.get_user("nobody");
-                    assert!(!found);
-                    reads += 1;
-                    tokio::task::yield_now().await;
-                }
-                reads
-            })
-        })
-        .collect();
+        .collect()
+}
+
+async fn authenticate_in_a_loop(store: Arc<IAMStoreSys>) -> usize {
+    let mut reads = 0;
+    for _ in 0..300 {
+        let (_, found) = store.get_user("nobody");
+        assert!(!found);
+        reads += 1;
+        tokio::task::yield_now().await;
+    }
+    reads
+}
+
+fn spawn_readers(store: &Arc<IAMStoreSys>) -> Vec<tokio::task::JoinHandle<usize>> {
+    (0..READERS).map(|_| tokio::spawn(authenticate_in_a_loop(store.clone()))).collect()
+}
+
+async fn join_writers(writers: Vec<tokio::task::JoinHandle<Result<(), String>>>) -> (usize, Option<String>) {
     let (mut written, mut first_error) = (0, None);
     for w in writers {
         match w.await.expect("writer task") {
             Ok(()) => written += 1,
-            Err(e) => first_error = first_error.or(Some(e)),
+            Err(error) => first_error = first_error.or(Some(error)),
         }
     }
+    (written, first_error)
+}
+
+async fn join_readers(readers: Vec<tokio::task::JoinHandle<usize>>) -> usize {
     let mut reads = 0;
-    for r in readers {
-        reads += r.await.expect("reader task");
+    for reader in readers {
+        reads += reader.await.expect("reader task");
     }
+    reads
+}
+
+/// WRITERS concurrent AddUsersToGroup calls (each waits `SLOW_SAVE` in storage) while READERS tasks authenticate in a loop.
+async fn scenario() -> Outcome {
+    let storage = Arc::new(SlowStorage { cache: Arc::new(parking_lot::RwLock::new(new_iam_cache())), saves: AtomicUsize::new(0) });
+    seed_cache_users(&storage);
+    let store = store_over(storage.clone());
+    let writers = spawn_writers(&store);
+    let readers = spawn_readers(&store);
+    let (written, first_error) = join_writers(writers).await;
+    let reads = join_readers(readers).await;
     Outcome { saves: storage.saves.load(Ordering::SeqCst), written, reads, first_error }
 }
 

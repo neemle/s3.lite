@@ -22,14 +22,14 @@ pub(super) fn error_equals(err: &Option<Error>, sentinel: &dyn s3lite_errkit::Er
 
 /// The per-entry heal callback of `listAndHeal`: Go's `healEntry func(bucket string, entry metaCacheEntry, scanMode) error`,
 /// asynchronous because healing an entry does storage I/O (the lister awaits it, nothing blocks a worker thread).
-pub(crate) type HealEntryFn = Arc<dyn Fn(String, MetaCacheEntry, admin_types::HealScanMode) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
+pub type HealEntryFn = Arc<dyn Fn(String, MetaCacheEntry, admin_types::HealScanMode) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
 
 /// What `list_and_heal` lists and how deep it heals.
-pub(crate) struct HealListing<'a> {
-    pub(crate) bucket: &'a str,
-    pub(crate) prefix: &'a str,
-    pub(crate) recursive: bool,
-    pub(crate) scan_mode: admin_types::HealScanMode,
+pub struct HealListing<'a> {
+    pub bucket: &'a str,
+    pub prefix: &'a str,
+    pub recursive: bool,
+    pub scan_mode: admin_types::HealScanMode,
 }
 
 /// Heals the entries a lister reports; a failed heal cancels the listing.
@@ -77,7 +77,7 @@ impl EntryHealer {
 
 impl ErasureObjects {
     // List a prefix or a single object versions and heal
-    pub(crate) async fn list_and_heal(&self, ctx: &Ctx, listing: HealListing<'_>, heal_entry: HealEntryFn) -> Result<()> {
+    pub async fn list_and_heal(&self, ctx: &Ctx, listing: HealListing<'_>, heal_entry: HealEntryFn) -> Result<()> {
         let ctx = ctx.child();
         let cancel = ctx.clone();
 

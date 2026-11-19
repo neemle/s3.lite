@@ -17,7 +17,7 @@ pub(crate) async fn put_bucket_encryption(
     request: S3Request<PutBucketEncryptionInput>,
 ) -> S3Result<S3Response<PutBucketEncryptionOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("PutBucketEncryption", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     let config = parsed(&request.input.server_side_encryption_configuration)?;
     check_kms(&context, &config).await?;
@@ -76,7 +76,7 @@ pub(crate) async fn get_bucket_encryption(
     request: S3Request<GetBucketEncryptionInput>,
 ) -> S3Result<S3Response<GetBucketEncryptionOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("GetBucketEncryption", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     let (config, _) = context
         .state
@@ -96,7 +96,7 @@ pub(crate) async fn delete_bucket_encryption(
     request: S3Request<DeleteBucketEncryptionInput>,
 ) -> S3Result<S3Response<DeleteBucketEncryptionOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("DeleteBucketEncryption", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     let sys = &context.state.buckets.bucket_metadata_sys;
     let updated_at = sys

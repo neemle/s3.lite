@@ -21,9 +21,6 @@ pub(crate) static BUCKET_METADATA_OP_IGNORED_ERRS: LazyLock<Vec<StorageError>> =
     errors
 });
 
-// OfflineDisk represents an unavailable disk.
-pub static OFFLINE_DISK: Option<Arc<dyn StorageAPI>> = None; // zero value is nil
-
 // erasureObjects - Implements ER object layer.
 #[derive(Clone)]
 pub struct ErasureObjects {
@@ -60,18 +57,11 @@ impl ErasureObjects {
         &self.deps.sys
     }
 
-    // The getXxx fields are Go func fields; call sites use `er.getDisks()` as well as `(er.getDisks)()`.
     pub fn get_disks(&self) -> Vec<Option<Arc<dyn StorageAPI>>> {
         (self.get_disks)()
     }
-    pub fn get_lockers(&self) -> (Vec<Arc<dyn dsync::NetLocker>>, String) {
-        (self.get_lockers)()
-    }
     pub fn get_endpoints(&self) -> Vec<Endpoint> {
         (self.get_endpoints)()
-    }
-    pub fn get_endpoint_strings(&self) -> Vec<String> {
-        (self.get_endpoint_strings)()
     }
 
     // NewNSLock - initialize a new namespace RWLocker instance.
@@ -97,7 +87,7 @@ impl ErasureObjects {
     }
 
     // defaultWQuorum write quorum based on setDriveCount and defaultParityCount
-    pub(crate) fn default_w_quorum(&self) -> usize {
+    pub fn default_w_quorum(&self) -> usize {
         let er = self;
         let data_count = er.set_drive_count - er.default_parity_count;
         if data_count == er.default_parity_count {
@@ -107,7 +97,7 @@ impl ErasureObjects {
     }
 
     // defaultRQuorum read quorum based on setDriveCount and defaultParityCount
-    pub(crate) fn default_r_quorum(&self) -> usize {
+    pub fn default_r_quorum(&self) -> usize {
         let er = self;
         er.set_drive_count - er.default_parity_count
     }

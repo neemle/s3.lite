@@ -19,30 +19,30 @@ pub fn lines(address: &str) -> String {
 }
 
 pub fn lookup(srv: &Server) -> ldap::Config {
-    let mut c = cfg(&[&lines(&srv.addr())]);
-    let (l, error) = ldap::lookup(&mut c, None);
+    let mut test_cfg = cfg(&[&lines(&srv.addr())]);
+    let (value, error) = ldap::lookup(&mut test_cfg, None);
     assert!(error.is_none(), "{error:?}");
-    l
+    value
 }
 
-fn sorted(mut v: Vec<String>) -> Vec<String> {
-    v.sort();
-    v
+fn sorted(mut texts: Vec<String>) -> Vec<String> {
+    texts.sort();
+    texts
 }
 
 #[test]
 fn lookup_builds_an_enabled_configuration_from_the_stored_values() {
     let _e = clean();
     let srv = Server::dir(testdir::standard());
-    let l = lookup(&srv);
-    assert!(l.enabled());
-    assert_eq!(l.ldap.server_addr, srv.addr());
-    assert!(l.ldap.server_insecure && !l.ldap.server_start_tls);
-    assert_eq!(l.ldap.lookup_bind_dn, SVC_DN);
-    assert_eq!(l.ldap.user_dn_search_filter, "(uid=%s)");
-    assert_eq!(l.get_expiry_duration("").unwrap(), Duration::from_secs(3600));
+    let config = lookup(&srv);
+    assert!(config.enabled());
+    assert_eq!(config.ldap.server_addr, srv.addr());
+    assert!(config.ldap.server_insecure && !config.ldap.server_start_tls);
+    assert_eq!(config.ldap.lookup_bind_dn, SVC_DN);
+    assert_eq!(config.ldap.user_dn_search_filter, "(uid=%s)");
+    assert_eq!(config.get_expiry_duration("").unwrap(), Duration::from_secs(3600));
     // the TLS settings carry the server name, the legacy-compatible cipher list and no verification bypass
-    let tls = l.ldap.tls.as_ref().unwrap();
+    let tls = config.ldap.tls.as_ref().unwrap();
     assert_eq!(tls.server_name, "127.0.0.1");
     assert_eq!(tls.cipher_suites, s3lite_tlskit::tls_ciphers_backward_compatible());
     assert!(!tls.insecure_skip_verify);
@@ -56,22 +56,22 @@ fn lookup_applies_the_environment_and_the_skip_verify_flag() {
         ("S3LITE_IDENTITY_LDAP_STS_TRUSTED_PROXIES", "10.0.0.0/8,192.168.1.5"),
         ("S3LITE_IDENTITY_LDAP_SERVER_ADDR", &srv.addr()),
     ]);
-    let mut c = cfg(&[&lines("127.0.0.1:1")]);
-    let (l, error) = ldap::lookup(&mut c, None);
+    let mut test_cfg = cfg(&[&lines("127.0.0.1:1")]);
+    let (value, error) = ldap::lookup(&mut test_cfg, None);
     assert!(error.is_none(), "{error:?}");
-    assert_eq!(l.ldap.server_addr, srv.addr(), "the environment wins over the stored address");
-    assert!(l.ldap.tls.as_ref().unwrap().insecure_skip_verify);
-    assert!(l.is_sts_trusted_proxy("10.1.2.3") && l.is_sts_trusted_proxy("192.168.1.5"));
-    assert!(!l.is_sts_trusted_proxy("192.168.1.6") && !l.is_sts_trusted_proxy("11.0.0.1"));
+    assert_eq!(value.ldap.server_addr, srv.addr(), "the environment wins over the stored address");
+    assert!(value.ldap.tls.as_ref().unwrap().insecure_skip_verify);
+    assert!(value.is_sts_trusted_proxy("10.1.2.3") && value.is_sts_trusted_proxy("192.168.1.5"));
+    assert!(!value.is_sts_trusted_proxy("192.168.1.6") && !value.is_sts_trusted_proxy("11.0.0.1"));
 }
 
 #[test]
 fn lookup_reports_invalid_values_and_disables_the_configuration() {
     let _e = clean();
     // nothing configured: disabled, no error
-    let mut c = cfg(&[]);
-    let (l, error) = ldap::lookup(&mut c, None);
-    assert!(error.is_none() && !l.enabled());
+    let mut test_cfg = cfg(&[]);
+    let (value, error) = ldap::lookup(&mut test_cfg, None);
+    assert!(error.is_none() && !value.enabled());
 
     let srv = Server::dir(testdir::standard());
     for (extra, want) in [
@@ -79,29 +79,29 @@ fn lookup_reports_invalid_values_and_disables_the_configuration() {
         ("tls_skip_verify=nah", "nah"),
         ("sts_trusted_proxies=not-an-ip", "trusted proxy"),
     ] {
-        let mut c = cfg(&[&format!("{} {extra}", lines(&srv.addr()))]);
-        let (_, error) = ldap::lookup(&mut c, None);
+        let mut test_cfg = cfg(&[&format!("{} {extra}", lines(&srv.addr()))]);
+        let (_, error) = ldap::lookup(&mut test_cfg, None);
         let message = error.unwrap_or_else(|| panic!("{extra} must fail")).to_string();
         assert!(message.contains(want), "{extra}: {message}");
     }
     // a server without the search settings does not validate: the configuration ends up disabled
-    let mut c = cfg(&[&format!("identity_ldap server_addr={} server_insecure=on", srv.addr())]);
-    let (l, error) = ldap::lookup(&mut c, None);
+    let mut test_cfg = cfg(&[&format!("identity_ldap server_addr={} server_insecure=on", srv.addr())]);
+    let (value, error) = ldap::lookup(&mut test_cfg, None);
     assert!(error.is_some());
-    assert!(!l.enabled());
+    assert!(!value.enabled());
 }
 
 #[test]
 fn removed_keys_are_dropped_silently_and_unknown_keys_fail() {
     let _e = clean();
     let srv = Server::dir(testdir::standard());
-    let mut c = cfg(&[&lines(&srv.addr())]);
-    c.get_mut(config::IDENTITY_LDAP_SUB_SYS).unwrap().get_mut("_").unwrap().set("sts_expiry", "1h");
-    let (l, error) = ldap::lookup(&mut c, None);
+    let mut test_cfg = cfg(&[&lines(&srv.addr())]);
+    test_cfg.get_mut(config::IDENTITY_LDAP_SUB_SYS).unwrap().get_mut("_").unwrap().set("sts_expiry", "1h");
+    let (value, error) = ldap::lookup(&mut test_cfg, None);
     assert!(error.is_none(), "{error:?}");
-    assert!(l.enabled());
-    c.get_mut(config::IDENTITY_LDAP_SUB_SYS).unwrap().get_mut("_").unwrap().set("bogus_key", "1");
-    let (_, error) = ldap::lookup(&mut c, None);
+    assert!(value.enabled());
+    test_cfg.get_mut(config::IDENTITY_LDAP_SUB_SYS).unwrap().get_mut("_").unwrap().set("bogus_key", "1");
+    let (_, error) = ldap::lookup(&mut test_cfg, None);
     assert!(error.unwrap().to_string().contains("bogus_key"));
 }
 
@@ -109,8 +109,8 @@ fn removed_keys_are_dropped_silently_and_unknown_keys_fail() {
 fn bind_authenticates_the_user_and_lists_the_group_dns() {
     let _e = clean();
     let srv = Server::dir(testdir::standard());
-    let l = lookup(&srv);
-    let (res, groups) = l.bind("alice", "alicepw").unwrap();
+    let config = lookup(&srv);
+    let (res, groups) = config.bind("alice", "alicepw").unwrap();
     assert_eq!(res.actual_dn, ALICE);
     assert_eq!(res.norm_dn, ALICE);
     assert_eq!(res.attributes["cn"], vec!["Alice A"]);
@@ -118,7 +118,7 @@ fn bind_authenticates_the_user_and_lists_the_group_dns() {
     // the user's own bind happened with the found DN and the given password, between two lookup binds
     let binds = srv.binds();
     // (the first bind is the one of the configuration validation done by `Lookup`)
-    let order: Vec<&str> = binds.iter().skip(1).map(|b| b.0.as_str()).collect();
+    let order: Vec<&str> = binds.iter().skip(1).map(|item| item.0.as_str()).collect();
     assert_eq!(order, vec![SVC_DN, ALICE, SVC_DN]);
     assert_eq!(binds[2].1, "alicepw");
 }
@@ -127,73 +127,73 @@ fn bind_authenticates_the_user_and_lists_the_group_dns() {
 fn bind_failures_are_marked_as_authentication_errors() {
     let _e = clean();
     let srv = Server::dir(testdir::standard());
-    let l = lookup(&srv);
-    let e = l.bind("alice", "wrong").unwrap_err();
-    assert!(is_auth_error(&e), "{e}");
-    assert!(e.to_string().contains("LDAP auth failed for DN uid=alice"), "{e}");
-    let e = l.bind("nobody", "x").unwrap_err();
-    assert!(is_auth_error(&e), "{e}");
-    assert!(e.to_string().contains("Unable to find user DN"), "{e}");
+    let config = lookup(&srv);
+    let error = config.bind("alice", "wrong").unwrap_err();
+    assert!(is_auth_error(&error), "{error}");
+    assert!(error.to_string().contains("LDAP auth failed for DN uid=alice"), "{error}");
+    let error = config.bind("nobody", "x").unwrap_err();
+    assert!(is_auth_error(&error), "{error}");
+    assert!(error.to_string().contains("Unable to find user DN"), "{error}");
     // an unreachable directory is an upstream outage, not an authentication failure
     let mut dead = lookup(&srv);
     dead.ldap.server_addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
-    let e = dead.bind("alice", "alicepw").unwrap_err();
-    assert!(!is_auth_error(&e), "{e}");
+    let error = dead.bind("alice", "alicepw").unwrap_err();
+    assert!(!is_auth_error(&error), "{error}");
 }
 
 #[test]
 fn user_dn_and_groups_are_looked_up_by_short_name() {
     let _e = clean();
     let srv = Server::dir(testdir::standard());
-    let l = lookup(&srv);
-    let (res, groups) = l.lookup_user_dn("bob").unwrap();
+    let config = lookup(&srv);
+    let (res, groups) = config.lookup_user_dn("bob").unwrap();
     assert_eq!(res.actual_dn, BOB);
     assert_eq!(sorted(groups), vec![format!("cn=Ops Team,{GROUPS}"), format!("cn=devs,{GROUPS}")]);
-    let e = l.lookup_user_dn("zed").unwrap_err().to_string();
-    assert!(e.starts_with("Unable to find user DN"), "{e}");
+    let error = config.lookup_user_dn("zed").unwrap_err().to_string();
+    assert!(error.starts_with("Unable to find user DN"), "{error}");
 }
 
 #[test]
 fn validated_dn_accepts_short_names_and_dns_under_the_base() {
     let _e = clean();
     let srv = Server::dir(testdir::standard());
-    let l = lookup(&srv);
-    assert_eq!(l.get_validated_dn_for_username("alice").unwrap().unwrap().actual_dn, ALICE);
-    assert_eq!(l.get_validated_dn_for_username(ALICE).unwrap().unwrap().actual_dn, ALICE);
-    assert!(l.get_validated_dn_for_username("nobody").unwrap().is_none());
+    let config = lookup(&srv);
+    assert_eq!(config.get_validated_dn_for_username("alice").unwrap().unwrap().actual_dn, ALICE);
+    assert_eq!(config.get_validated_dn_for_username(ALICE).unwrap().unwrap().actual_dn, ALICE);
+    assert!(config.get_validated_dn_for_username("nobody").unwrap().is_none());
     // a DN that exists but is outside the user base DN is treated as not found
-    assert!(l.get_validated_dn_for_username(&format!("cn=admins,{GROUPS}")).unwrap().is_none());
+    assert!(config.get_validated_dn_for_username(&format!("cn=admins,{GROUPS}")).unwrap().is_none());
     // a DN under the base that does not exist
-    assert!(l.get_validated_dn_for_username("uid=ghost,ou=people,dc=example,dc=org").unwrap().is_none());
+    assert!(config.get_validated_dn_for_username("uid=ghost,ou=people,dc=example,dc=org").unwrap().is_none());
 }
 
 #[test]
 fn validated_dn_with_groups_follows_the_same_rules() {
     let _e = clean();
     let srv = Server::dir(testdir::standard());
-    let l = lookup(&srv);
-    let (res, groups) = l.get_validated_dn_with_groups("alice").unwrap().unwrap();
+    let config = lookup(&srv);
+    let (res, groups) = config.get_validated_dn_with_groups("alice").unwrap().unwrap();
     assert_eq!(res.actual_dn, ALICE);
     assert_eq!(sorted(groups), vec![format!("cn=admins,{GROUPS}"), format!("cn=devs,{GROUPS}")]);
-    assert!(l.get_validated_dn_with_groups("nobody").unwrap().is_none());
+    assert!(config.get_validated_dn_with_groups("nobody").unwrap().is_none());
     // with a full DN the group filter has no username to substitute
-    let (res, groups) = l.get_validated_dn_with_groups(BOB).unwrap().unwrap();
+    let (res, groups) = config.get_validated_dn_with_groups(BOB).unwrap().unwrap();
     assert_eq!(res.actual_dn, BOB);
     assert_eq!(sorted(groups), vec![format!("cn=Ops Team,{GROUPS}"), format!("cn=devs,{GROUPS}")]);
-    let e = l.get_validated_dn_with_groups(&format!("cn=admins,{GROUPS}")).unwrap_err().to_string();
-    assert!(e.starts_with("Unable to find user DN"), "{e}");
+    let error = config.get_validated_dn_with_groups(&format!("cn=admins,{GROUPS}")).unwrap_err().to_string();
+    assert!(error.starts_with("Unable to find user DN"), "{error}");
 }
 
 #[test]
 fn group_dns_are_validated_against_the_group_base() {
     let _e = clean();
     let srv = Server::dir(testdir::standard());
-    let l = lookup(&srv);
-    let (res, under) = l.get_validated_group_dn(None, &format!("cn=admins,{GROUPS}")).unwrap();
+    let config = lookup(&srv);
+    let (res, under) = config.get_validated_group_dn(None, &format!("cn=admins,{GROUPS}")).unwrap();
     assert!(under && res.unwrap().actual_dn == format!("cn=admins,{GROUPS}"));
-    let (res, under) = l.get_validated_group_dn(None, ALICE).unwrap();
+    let (res, under) = config.get_validated_group_dn(None, ALICE).unwrap();
     assert!(!under && res.is_some(), "exists, but not under the group base DN");
-    let (res, under) = l.get_validated_group_dn(None, &format!("cn=missing,{GROUPS}")).unwrap();
+    let (res, under) = config.get_validated_group_dn(None, &format!("cn=missing,{GROUPS}")).unwrap();
     assert!(!under && res.is_none());
 }
 
@@ -201,53 +201,53 @@ fn group_dns_are_validated_against_the_group_base() {
 fn dn_helpers_classify_and_normalize() {
     let _e = clean();
     let srv = Server::dir(testdir::standard());
-    let l = lookup(&srv);
-    assert!(l.parses_as_dn(ALICE) && !l.parses_as_dn("alice"));
-    assert!(l.is_ldap_user_dn(ALICE) && !l.is_ldap_user_dn(&format!("cn=admins,{GROUPS}")) && !l.is_ldap_user_dn("alice"));
-    assert!(l.is_ldap_group_dn(&format!("cn=admins,{GROUPS}")) && !l.is_ldap_group_dn(ALICE) && !l.is_ldap_group_dn("admins"));
+    let config = lookup(&srv);
+    assert!(config.parses_as_dn(ALICE) && !config.parses_as_dn("alice"));
+    assert!(config.is_ldap_user_dn(ALICE) && !config.is_ldap_user_dn(&format!("cn=admins,{GROUPS}")) && !config.is_ldap_user_dn("alice"));
+    assert!(config.is_ldap_group_dn(&format!("cn=admins,{GROUPS}")) && !config.is_ldap_group_dn(ALICE) && !config.is_ldap_group_dn("admins"));
     // attribute types are lower-cased and blanks removed, values keep their spelling
-    assert_eq!(l.quick_normalize_dn("UID=Alice, OU=People,DC=Example,DC=Org"), "uid=Alice,ou=People,dc=Example,dc=Org");
-    assert_eq!(l.quick_normalize_dn("not a dn"), "not a dn");
-    assert_eq!(l.decode_dn("uid=al\\69ce,dc=x"), "uid=alice,dc=x");
+    assert_eq!(config.quick_normalize_dn("UID=Alice, OU=People,DC=Example,DC=Org"), "uid=Alice,ou=People,dc=Example,dc=Org");
+    assert_eq!(config.quick_normalize_dn("not a dn"), "not a dn");
+    assert_eq!(config.decode_dn("uid=al\\69ce,dc=x"), "uid=alice,dc=x");
     // an escape that no character follows cannot be decoded: the input comes back
-    assert_eq!(l.decode_dn("uid=bad\\zz,dc=x"), "uid=bad\\zz,dc=x");
+    assert_eq!(config.decode_dn("uid=bad\\zz,dc=x"), "uid=bad\\zz,dc=x");
 }
 
 #[test]
 fn users_missing_from_the_directory_are_reported_as_not_eligible() {
     let _e = clean();
     let srv = Server::dir(testdir::standard());
-    let l = lookup(&srv);
+    let config = lookup(&srv);
     let ghost = "UID=Ghost,OU=People,DC=Example,DC=Org";
-    let gone = l.get_non_eligible_user_dist_names(&[ALICE.to_string(), ghost.to_string(), BOB.to_string()]).unwrap();
+    let gone = config.get_non_eligible_user_dist_names(&[ALICE.to_string(), ghost.to_string(), BOB.to_string()]).unwrap();
     assert_eq!(gone.len(), 1);
     assert_eq!(gone[0].to_lowercase(), "uid=ghost,ou=people,dc=example,dc=org");
-    assert!(l.get_non_eligible_user_dist_names(&[]).unwrap().is_empty());
+    assert!(config.get_non_eligible_user_dist_names(&[]).unwrap().is_empty());
 }
 
 #[test]
 fn group_memberships_are_listed_per_user_dn() {
     let _e = clean();
     let srv = Server::dir(testdir::standard());
-    let l = lookup(&srv);
+    let config = lookup(&srv);
     let names = HashMap::from([(ALICE.to_string(), "alice".to_string()), (BOB.to_string(), "bob".to_string())]);
-    let m = l.lookup_group_memberships(&[ALICE.to_string(), BOB.to_string()], &names).unwrap();
-    assert_eq!(m.len(), 2);
-    assert_eq!(m[ALICE].to_slice().len(), 2);
-    assert!(m[ALICE].includes(format!("cn=admins,{GROUPS}")));
-    assert_eq!(sorted(m[BOB].to_slice()), vec![format!("cn=Ops Team,{GROUPS}"), format!("cn=devs,{GROUPS}")]);
+    let group_memberships = config.lookup_group_memberships(&[ALICE.to_string(), BOB.to_string()], &names).unwrap();
+    assert_eq!(group_memberships.len(), 2);
+    assert_eq!(group_memberships[ALICE].to_slice().len(), 2);
+    assert!(group_memberships[ALICE].includes(format!("cn=admins,{GROUPS}")));
+    assert_eq!(sorted(group_memberships[BOB].to_slice()), vec![format!("cn=Ops Team,{GROUPS}"), format!("cn=devs,{GROUPS}")]);
 }
 
 #[test]
 fn the_sts_expiry_is_bounded_between_fifteen_minutes_and_a_year() {
     let _e = clean();
     let srv = Server::dir(testdir::standard());
-    let l = lookup(&srv);
-    assert_eq!(l.get_expiry_duration("").unwrap(), Duration::from_secs(3600));
-    assert_eq!(l.get_expiry_duration("900").unwrap(), Duration::from_secs(900));
-    assert_eq!(l.get_expiry_duration("31536000").unwrap(), Duration::from_secs(31_536_000));
-    for bad in ["899", "31536001", "x", "-1", ""].iter().filter(|s| !s.is_empty()) {
-        assert!(l.get_expiry_duration(bad).is_err(), "{bad}");
+    let config = lookup(&srv);
+    assert_eq!(config.get_expiry_duration("").unwrap(), Duration::from_secs(3600));
+    assert_eq!(config.get_expiry_duration("900").unwrap(), Duration::from_secs(900));
+    assert_eq!(config.get_expiry_duration("31536000").unwrap(), Duration::from_secs(31_536_000));
+    for bad in ["899", "31536001", "x", "-1", ""].iter().filter(|item| !item.is_empty()) {
+        assert!(config.get_expiry_duration(bad).is_err(), "{bad}");
     }
 }
 
@@ -255,27 +255,27 @@ fn the_sts_expiry_is_bounded_between_fifteen_minutes_and_a_year() {
 fn config_list_and_info_describe_the_default_configuration() {
     let _e = clean();
     let srv = Server::dir(testdir::standard());
-    let s = cfg(&[&lines(&srv.addr())]);
-    let l = lookup(&srv);
-    let list = l.get_config_list(&s).unwrap();
+    let test_cfg = cfg(&[&lines(&srv.addr())]);
+    let config = lookup(&srv);
+    let list = config.get_config_list(&test_cfg).unwrap();
     assert_eq!(list.len(), 1);
     assert_eq!((list[0].type_.as_str(), list[0].name.as_str(), list[0].enabled), ("ldap", "_", true));
-    let info = l.get_config_info(&s, "_").unwrap();
+    let info = config.get_config_info(&test_cfg, "_").unwrap();
     let keys: Vec<&str> = info.iter().map(|i| i.key.as_str()).collect();
     assert!(keys.windows(2).all(|w| w[0] <= w[1]), "sorted: {keys:?}");
     let by = |k: &str| info.iter().find(|i| i.key == k).unwrap_or_else(|| panic!("missing {k}"));
     assert_eq!(by("server_addr").value, srv.addr());
     assert!(by("server_addr").is_cfg && !by("server_addr").is_env);
-    assert_eq!(l.get_config_info(&s, "other").unwrap_err().to_string(), "provider configuration not found");
+    assert_eq!(config.get_config_info(&test_cfg, "other").unwrap_err().to_string(), "provider configuration not found");
 }
 
 #[test]
 fn the_legacy_v33_settings_migrate_into_the_default_target() {
     let _e = clean();
-    let mut c = cfg(&[]);
+    let mut test_cfg = cfg(&[]);
     let old = ldap::LegacyConfig { enabled: false, server_addr: "ignored:1".into(), ..Default::default() };
-    ldap::set_identity_ldap(&mut c, old);
-    assert_eq!(c.kv(config::IDENTITY_LDAP_SUB_SYS, "_").get_value("server_addr"), "");
+    ldap::set_identity_ldap(&mut test_cfg, old);
+    assert_eq!(test_cfg.kv(config::IDENTITY_LDAP_SUB_SYS, "_").get_value("server_addr"), "");
     let old = ldap::LegacyConfig {
         enabled: true,
         server_addr: "ldap.example.org:636".into(),
@@ -284,8 +284,8 @@ fn the_legacy_v33_settings_migrate_into_the_default_target() {
         user_dn_search_filter: "(uid=%s)".into(),
         ..Default::default()
     };
-    ldap::set_identity_ldap(&mut c, old);
-    let kv = c.kv(config::IDENTITY_LDAP_SUB_SYS, "_");
+    ldap::set_identity_ldap(&mut test_cfg, old);
+    let kv = test_cfg.kv(config::IDENTITY_LDAP_SUB_SYS, "_");
     assert_eq!(kv.get_value("server_addr"), "ldap.example.org:636");
     assert_eq!(kv.get_value("group_search_filter"), "(member=%d)");
     assert_eq!(kv.get_value("group_search_base_dn"), GROUPS);
@@ -308,9 +308,9 @@ fn only_authentication_failures_of_a_bind_are_auth_errors() {
 fn describing_the_configuration_fails_without_registered_defaults() {
     let held = clean();
     let srv = Server::dir(testdir::standard());
-    let l = lookup(&srv);
-    let s = cfg(&[&lines(&srv.addr())]);
+    let test_config = lookup(&srv);
+    let test_cfg = cfg(&[&lines(&srv.addr())]);
     without_defaults(&held, config::IDENTITY_LDAP_SUB_SYS, || {
-        assert!(l.get_config_info(&s, "_").is_err());
+        assert!(test_config.get_config_info(&test_cfg, "_").is_err());
     });
 }

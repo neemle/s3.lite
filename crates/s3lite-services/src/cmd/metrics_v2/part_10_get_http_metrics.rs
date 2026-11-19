@@ -120,13 +120,13 @@ fn add_histogram(totals: &mut HashMap<String, u64>, counts: &HashMap<String, u64
 /// The totals over all buckets of a data usage scan.
 #[derive(Default)]
 pub(crate) struct ClusterUsage {
-    pub size: u64,
-    pub objects_count: u64,
-    pub versions_count: u64,
-    pub delete_markers_count: u64,
-    pub buckets_count: u64,
-    pub object_sizes_histogram: HashMap<String, u64>,
-    pub object_versions_histogram: HashMap<String, u64>,
+    pub(crate) size: u64,
+    pub(crate) objects_count: u64,
+    pub(crate) versions_count: u64,
+    pub(crate) delete_markers_count: u64,
+    pub(crate) buckets_count: u64,
+    pub(crate) object_sizes_histogram: HashMap<String, u64>,
+    pub(crate) object_versions_histogram: HashMap<String, u64>,
 }
 
 impl ClusterUsage {
@@ -165,7 +165,8 @@ pub(crate) fn get_cluster_usage_metrics(app: &'static AppState, options: Metrics
         ..Default::default()
     };
     group.register_read(app, move |ctx: Ctx| async move {
-        let Some(obj_layer) = app.infra.object_layer() else { return Vec::new() };
+        // The group depends on the object layer: it is up when this runs.
+        let obj_layer = app.infra.object_layer().unwrap();
 
         let data_usage_info = match load_data_usage_from_backend(&ctx.to_token(), obj_layer).await {
             Ok(data_usage_info) => data_usage_info,
@@ -186,3 +187,6 @@ pub(crate) fn get_cluster_usage_metrics(app: &'static AppState, options: Metrics
     });
     Arc::new(group)
 }
+
+#[cfg(test)]
+mod tests;

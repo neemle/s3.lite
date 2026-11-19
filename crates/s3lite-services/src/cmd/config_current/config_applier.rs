@@ -49,17 +49,14 @@ impl<'a> ConfigApplier<'a> {
 
     /// applyDynamicConfig will apply dynamic config values.
     /// Dynamic systems should be in config.SubSystemsDynamic as well.
-    pub async fn apply_dynamic_config(&self, ctx: &Ctx, obj_api: Option<&dyn ObjectLayer>, server_config: &config::Config) -> Result<()> {
+    pub async fn apply_dynamic_config(&self, ctx: &Ctx, obj_api: &dyn ObjectLayer, server_config: &config::Config) -> Result<()> {
         for sub_sys in config::SUB_SYSTEMS_DYNAMIC.to_slice() {
             self.apply_dynamic_config_for_sub_sys(ctx, obj_api, server_config, &sub_sys).await?;
         }
         Ok(())
     }
 
-    pub async fn apply_dynamic_config_for_sub_sys(&self, ctx: &Ctx, obj_api: Option<&dyn ObjectLayer>, server_config: &config::Config, sub_sys: &str) -> Result<()> {
-        let Some(obj_api) = obj_api else {
-            return Err(PeerError::ServerNotInitialized.into());
-        };
+    pub async fn apply_dynamic_config_for_sub_sys(&self, ctx: &Ctx, obj_api: &dyn ObjectLayer, server_config: &config::Config, sub_sys: &str) -> Result<()> {
         let args = ApplyArgs { ctx, server_config, drive_counts: obj_api.set_drive_counts(), legacy: obj_api.legacy() };
         self.apply_with(&args, sub_sys).await
     }
@@ -121,7 +118,7 @@ impl<'a> ConfigApplier<'a> {
     }
 
     /// Initial load: DNS store, etcd, site, auto-encryption, target lists, then the dynamic groups.
-    pub(crate) async fn lookup_configs(&self, server_config: &mut config::Config, obj_api: Option<&dyn ObjectLayer>) {
+    pub(crate) async fn lookup_configs(&self, server_config: &mut config::Config, obj_api: &dyn ObjectLayer) {
         let ctx = &GLOBAL_CONTEXT;
         self.lookup_dns_webhook(ctx).await;
         let etcd_cfg = self.lookup_etcd(ctx, server_config).await;
@@ -341,7 +338,7 @@ impl<'a> ConfigApplier<'a> {
         sc.scanner_cycle.store(scanner_cfg.cycle.as_nanos() as i64, Ordering::SeqCst);
         sc.scanner_excess_object_versions.store(scanner_cfg.excess_versions as i64, Ordering::SeqCst);
         sc.scanner_excess_folders.store(scanner_cfg.excess_folders as i64, Ordering::SeqCst);
-        config_log_if(apply_args.ctx, sc.scanner_sleeper.update(scanner_cfg.delay, scanner_cfg.max_wait).err().as_ref(), &[]);
+        sc.scanner_sleeper.update(scanner_cfg.delay, scanner_cfg.max_wait);
         None
     }
 

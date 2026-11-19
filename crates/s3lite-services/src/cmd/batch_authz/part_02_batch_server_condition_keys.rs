@@ -14,7 +14,7 @@ use super::*;
 // time, the addressed version and the stored tags. Keys a request takes from
 // itself are provided only when the job sets them (see batchAuthzRequest
 // values); every other key is request context the job does not have.
-pub(crate) static BATCH_SERVER_CONDITION_KEYS: LazyLock<HashMap<String, bool>> = LazyLock::new(|| {
+pub static BATCH_SERVER_CONDITION_KEYS: LazyLock<HashMap<String, bool>> = LazyLock::new(|| {
     let mut keys = HashMap::new();
     keys.insert(condition::AWS_CURRENT_TIME.to_key().string(), true);
     keys.insert(condition::AWS_EPOCH_TIME.to_key().string(), true);
@@ -28,7 +28,7 @@ pub(crate) static BATCH_SERVER_CONDITION_KEYS: LazyLock<HashMap<String, bool>> =
 });
 
 // Request keys a job may supply, by the name they have in condition values.
-pub(crate) static BATCH_REQUEST_CONDITION_KEYS: LazyLock<HashMap<String, condition::KeyName>> = LazyLock::new(|| {
+pub static BATCH_REQUEST_CONDITION_KEYS: LazyLock<HashMap<String, condition::KeyName>> = LazyLock::new(|| {
     let mut keys = HashMap::new();
     keys.insert(condition::S3_PREFIX.name(), condition::S3_PREFIX);
     keys.insert(condition::S3_X_AMZ_SERVER_SIDE_ENCRYPTION.name(), condition::S3_X_AMZ_SERVER_SIDE_ENCRYPTION);
@@ -42,7 +42,7 @@ pub(crate) static BATCH_REQUEST_CONDITION_KEYS: LazyLock<HashMap<String, conditi
 
 impl BatchAuthzRequest {
     // suppliedConditionKeys returns the condition keys whose values req provides.
-    pub(crate) fn supplied_condition_keys(&self) -> HashMap<String, bool> {
+    pub fn supplied_condition_keys(&self) -> HashMap<String, bool> {
         let mut supplied: HashMap<String, bool> = HashMap::with_capacity(BATCH_SERVER_CONDITION_KEYS.len() + self.values.len());
         for (k, _) in BATCH_SERVER_CONDITION_KEYS.iter() {
             supplied.insert(k.clone(), true);
@@ -62,7 +62,7 @@ impl BatchAuthzRequest {
     }
 }
 
-pub(crate) fn batch_key_supplied(supplied: &HashMap<String, bool>, name: &str) -> bool {
+pub fn batch_key_supplied(supplied: &HashMap<String, bool>, name: &str) -> bool {
     let mut name = name;
     if let Some(i) = name.find('/') {
         name = &name[..i];
@@ -195,7 +195,7 @@ impl BatchJobPrincipal {
 
     // authorizeArgs uses the same policy snapshot for request-context checks and
     // the decision. No boolean IAM evaluator re-reads and silently drops policies.
-    pub(crate) async fn authorize_args(&self, args: policy::Args, request: Option<&BatchAuthzRequest>) -> Result<()> {
+    pub async fn authorize_args(&self, args: policy::Args, request: Option<&BatchAuthzRequest>) -> Result<()> {
         let denied = BatchJobAuthzError { reason: request.map_or_else(|| format!("the batch job submitter is not allowed {}", args.action), batch_denied_reason) };
         let ctx = self.ctx.clone().unwrap_or_else(|| GLOBAL_CONTEXT.clone());
         let auth = self.auth_ctx();
@@ -240,7 +240,7 @@ impl BatchJobPrincipal {
 
     // sessionPolicyDecision evaluates the session policy the way IsAllowed would
     // for this credential.
-    pub(crate) fn session_policy_decision(&self, args: &policy::Args) -> (bool, bool) {
+    pub fn session_policy_decision(&self, args: &policy::Args) -> (bool, bool) {
         if self.temp {
             return is_allowed_by_session_policy(args);
         } else if self.service {
@@ -287,7 +287,7 @@ fn drop_context_dependent_statements(
 // only narrow the decision. Dropping a Deny that needs the context could
 // allow what a request with that context would not, so refuse reports one,
 // and the job refuses the action.
-pub(crate) fn batch_context_free(pol: Option<policy::Policy>, args: &policy::Args, supplied: &HashMap<String, bool>) -> (Option<policy::Policy>, bool, bool) {
+pub fn batch_context_free(pol: Option<policy::Policy>, args: &policy::Args, supplied: &HashMap<String, bool>) -> (Option<policy::Policy>, bool, bool) {
     let Some(pol) = pol else { return (None, false, false) };
     let mut dropped = false;
     let mut kept: Vec<policy::Statement> = Vec::new();
@@ -315,7 +315,7 @@ pub(crate) fn batch_context_free(pol: Option<policy::Policy>, args: &policy::Arg
     (Some(policy::Policy { id: pol.id.clone(), version: pol.version.clone(), statements: kept, ..Default::default() }), true, false)
 }
 
-pub(crate) fn batch_denied_reason(request: &BatchAuthzRequest) -> String {
+pub fn batch_denied_reason(request: &BatchAuthzRequest) -> String {
     let mut resource = request.bucket.clone();
     if !request.object.is_empty() {
         resource = path_join(&[&request.bucket, &request.object]);
@@ -328,7 +328,7 @@ pub(crate) fn batch_denied_reason(request: &BatchAuthzRequest) -> String {
 
 // batchIAMLoadTimeout bounds one storage read of a lazy IAM load during
 // batch authorization, as MergePolicies bounds a policy document load.
-pub(crate) const BATCH_IAM_LOAD_TIMEOUT: Duration = Duration::from_secs(5);
+pub const BATCH_IAM_LOAD_TIMEOUT: Duration = Duration::from_secs(5);
 
 // batchPolicySnapshot reads the mappings and policy documents of a submitter
 // at one cache revision while cached authentication and authorization
@@ -364,7 +364,7 @@ impl std::ops::Deref for BatchPolicySnapshot {
 impl IAMStoreSys {
     // batchSnapshot takes the snapshot (writeMu, then the cache read lock, which is not what
     // IAMStoreSys.lock takes); it is released when it is dropped.
-    pub(crate) async fn batch_snapshot(self: &Arc<Self>, ctx: &Ctx) -> BatchPolicySnapshot {
+    pub async fn batch_snapshot(self: &Arc<Self>, ctx: &Ctx) -> BatchPolicySnapshot {
         let write_mu = self.write_mu.clone().lock_owned().await;
         let cache = self.iam_storage_api.cache_lock().read_arc();
         BatchPolicySnapshot { iam_store_sys: self.clone(), ctx: ctx.clone(), cache, _write_mu: write_mu }

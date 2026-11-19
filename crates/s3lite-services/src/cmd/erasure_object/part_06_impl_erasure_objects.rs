@@ -87,7 +87,8 @@ impl ShardWriters {
     // Shards of small objects stay in memory and travel inside the metadata.
     fn open_inline(&mut self, index: usize, shard_file_size: i64) {
         // TODO(port): grid.GetByteBufferCap / grid.PutByteBuffer pooling is not mirrored
-        let pooled = grid::get_byte_buffer_cap(shard_file_size as usize + 64);
+        // the size of a compressed part is not known (-1)
+        let pooled = grid::get_byte_buffer_cap(usize::try_from(shard_file_size).unwrap_or(0) + 64);
         let buffer = Arc::new(Mutex::new(Vec::with_capacity(pooled.capacity())));
         self.writers[index] = Some(new_streaming_bitrot_writer_buffer(buffer.clone(), self.erasure.shard_size()));
         self.inline_buffers[index] = Some(buffer);
@@ -452,7 +453,7 @@ impl PutObject<'_> {
     fn fill_parts_metadata(&self, staged: &mut StagedObject, actual_size: i64) {
         let options = &self.options;
         let index_data = options.index_cb.as_ref().map(|callback| callback()).unwrap_or_default();
-        let mod_time = if timestamp_is_zero(&options.m_time) { utc_now() } else { options.m_time };
+        let mod_time = if options.m_time.is_zero() { utc_now() } else { options.m_time };
         let inline = !staged.inline_buffers.is_empty();
         for (index, metadata) in staged.parts_metadata.iter_mut().enumerate() {
             if staged.online_disks[index].is_some() {

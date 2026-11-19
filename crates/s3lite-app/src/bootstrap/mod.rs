@@ -75,11 +75,11 @@ fn init_internal_packages() {
 fn init_cmd_files(app: App) {
     use s3lite_services::cmd::COMPRESS_OPTS;
     use s3lite_types::cmd::XL_VERSION_CURRENT;
-    use s3lite_types::reloc::usage_cache::HASH_PATH_CUT_SET;
+
     use s3lite_xl_storage::cmd::ALIGNED_BUF;
     use s3lite_services::cmd::{metrics, metrics_resource, metrics_v2};
     crate::cmd::common_main::init(app); // common-main.go
-    let _ = &*HASH_PATH_CUT_SET; // data-usage-cache.go
+
     // metacache-set.go: gob.Register -- not applicable in Rust.
     metrics_resource::init_metrics_resource(app); // metrics-resource.go
     metrics_v2::init_metrics_v2(app); // metrics-v2.go

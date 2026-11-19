@@ -7,8 +7,8 @@ const KEY: &[u8] = b"jwt-test-secret";
 fn parse_with(token: &str, key: &'static [u8]) -> (anyhow::Result<()>, jwt::MapClaims) {
     let mut claims = *jwt::new_map_claims();
     let keyfn = move |_: &jwt::MapClaims| -> anyhow::Result<Vec<u8>> { Ok(key.to_vec()) };
-    let r = jwt::parse_with_claims(token, &mut claims, Some(&keyfn));
-    (r, claims)
+    let with_claims = jwt::parse_with_claims(token, &mut claims, Some(&keyfn));
+    (with_claims, claims)
 }
 
 fn parse(token: &str) -> anyhow::Result<()> {
@@ -29,8 +29,8 @@ fn claims_json(extra: &str) -> String {
 fn every_hmac_algorithm_verifies() {
     for alg in ["HS256", "HS384", "HS512"] {
         let token = hs_token(alg, &claims_json(r#","role":"admin""#), KEY);
-        let (r, claims) = parse_with(&token, KEY);
-        r.unwrap_or_else(|e| panic!("{alg}: {e}"));
+        let (parse_result, claims) = parse_with(&token, KEY);
+        parse_result.unwrap_or_else(|error| panic!("{alg}: {error}"));
         assert_eq!(claims.access_key, "AK", "{alg}");
         assert_eq!(claims.map_claims["role"], "admin");
     }
@@ -38,19 +38,19 @@ fn every_hmac_algorithm_verifies() {
 
 #[test]
 fn a_token_signed_by_the_credentials_module_verifies() {
-    let mut m = serde_json::Map::new();
-    m.insert("exp".into(), serde_json::json!(now() + 60));
-    let token = s3lite_auth::auth::jwt_sign_with_access_key("AKEY", &mut m, "the-secret").unwrap();
-    let (r, claims) = parse_with(&token, b"the-secret");
-    r.unwrap();
+    let mut claims_map = serde_json::Map::new();
+    claims_map.insert("exp".into(), serde_json::json!(now() + 60));
+    let token = s3lite_auth::auth::jwt_sign_with_access_key("AKEY", &mut claims_map, "the-secret").unwrap();
+    let (parse_result, claims) = parse_with(&token, b"the-secret");
+    parse_result.unwrap();
     assert_eq!(claims.access_key, "AKEY");
 }
 
 #[test]
 fn the_sub_claim_is_the_fallback_access_key() {
     let token = hs_token("HS256", &format!(r#"{{"sub":"SUBJ","exp":{}}}"#, now() + 60), KEY);
-    let (r, claims) = parse_with(&token, KEY);
-    r.unwrap();
+    let (parse_result, claims) = parse_with(&token, KEY);
+    parse_result.unwrap();
     assert_eq!(claims.access_key, "SUBJ");
 }
 
@@ -65,28 +65,28 @@ fn access_key_wins_over_sub_and_must_be_a_string() {
 #[test]
 fn missing_access_key_and_sub_is_a_claims_error() {
     let token = hs_token("HS256", r#"{"exp":4102444800}"#, KEY);
-    let e = parse(&token).unwrap_err();
-    assert_eq!(e.to_string(), "accessKey/sub missing");
-    assert_eq!(flags(&e), jwtgo::VALIDATION_ERROR_CLAIMS_INVALID);
+    let error = parse(&token).unwrap_err();
+    assert_eq!(error.to_string(), "accessKey/sub missing");
+    assert_eq!(flags(&error), jwtgo::VALIDATION_ERROR_CLAIMS_INVALID);
 }
 
 #[test]
 fn no_key_function_is_unverifiable() {
     let token = hs_token("HS256", &claims_json(""), KEY);
     let mut claims = *jwt::new_map_claims();
-    let e = jwt::parse_with_claims(&token, &mut claims, None).unwrap_err();
-    assert_eq!(e.to_string(), "no Keyfunc was provided.");
-    assert_eq!(flags(&e), jwtgo::VALIDATION_ERROR_UNVERIFIABLE);
+    let error = jwt::parse_with_claims(&token, &mut claims, None).unwrap_err();
+    assert_eq!(error.to_string(), "no Keyfunc was provided.");
+    assert_eq!(flags(&error), jwtgo::VALIDATION_ERROR_UNVERIFIABLE);
 }
 
 #[test]
 fn the_key_function_sees_the_decoded_claims_and_its_error_is_returned_as_is() {
     let token = hs_token("HS256", &claims_json(""), KEY);
     let mut claims = *jwt::new_map_claims();
-    let keyfn = |c: &jwt::MapClaims| -> anyhow::Result<Vec<u8>> { anyhow::bail!("no secret for {}", c.access_key) };
-    let e = jwt::parse_with_claims(&token, &mut claims, Some(&keyfn)).unwrap_err();
-    assert_eq!(e.to_string(), "no secret for AK");
-    assert!(e.downcast_ref::<jwtgo::ValidationError>().is_none());
+    let keyfn = |map_claims: &jwt::MapClaims| -> anyhow::Result<Vec<u8>> { anyhow::bail!("no secret for {}", map_claims.access_key) };
+    let error = jwt::parse_with_claims(&token, &mut claims, Some(&keyfn)).unwrap_err();
+    assert_eq!(error.to_string(), "no secret for AK");
+    assert!(error.downcast_ref::<jwtgo::ValidationError>().is_none());
 }
 
 #[test]
@@ -136,8 +136,8 @@ fn time_claims_are_validated_after_the_signature() {
         ),
     ];
     for (payload, flag, text) in cases {
-        let e = parse(&hs_token("HS384", &payload, KEY)).unwrap_err();
-        assert_eq!((flags(&e), e.to_string().as_str()), (flag, text));
+        let error = parse(&hs_token("HS384", &payload, KEY)).unwrap_err();
+        assert_eq!((flags(&error), error.to_string().as_str()), (flag, text));
     }
 }
 
@@ -157,8 +157,8 @@ fn malformed_tokens_are_classified() {
         format!("{}.{}.{signal}", b64(br#"{"alg":"HS256"}"#), b64(b"nope")), // payload is not JSON
     ];
     for token in bad_inputs {
-        let e = parse(&token).unwrap_err();
-        assert_eq!(flags(&e), jwtgo::VALIDATION_ERROR_MALFORMED, "{token}: {e}");
+        let error = parse(&token).unwrap_err();
+        assert_eq!(flags(&error), jwtgo::VALIDATION_ERROR_MALFORMED, "{token}: {error}");
     }
 }
 
@@ -174,9 +174,9 @@ fn unknown_algorithms_are_unverifiable() {
     for alg in ["RS256", "none", "HS999"] {
         let header = format!(r#"{{"alg":"{alg}"}}"#);
         let token = token_with_header("HS256", &header, &claims_json(""), KEY);
-        let e = parse(&token).unwrap_err();
-        assert_eq!(e.to_string(), format!("signing method ({alg}) is unavailable."));
-        assert_eq!(flags(&e), jwtgo::VALIDATION_ERROR_UNVERIFIABLE);
+        let error = parse(&token).unwrap_err();
+        assert_eq!(error.to_string(), format!("signing method ({alg}) is unavailable."));
+        assert_eq!(flags(&error), jwtgo::VALIDATION_ERROR_UNVERIFIABLE);
     }
 }
 
@@ -219,42 +219,42 @@ fn standard_claims_verify_and_fill_the_fields() {
         now() + 60
     );
     let token = hs_token("HS512", &payload, KEY);
-    let mut c = *jwt::new_standard_claims();
-    jwt::parse_with_standard_claims(&token, &mut c, Some(KEY)).unwrap();
-    assert_eq!((c.access_key.as_str(), c.standard_claims.subject.as_str()), ("AK", "S"));
+    let mut standard_claims = *jwt::new_standard_claims();
+    jwt::parse_with_standard_claims(&token, &mut standard_claims, Some(KEY)).unwrap();
+    assert_eq!((standard_claims.access_key.as_str(), standard_claims.standard_claims.subject.as_str()), ("AK", "S"));
     assert_eq!(
-        (c.standard_claims.audience.as_str(), c.standard_claims.issuer.as_str()),
+        (standard_claims.standard_claims.audience.as_str(), standard_claims.standard_claims.issuer.as_str()),
         ("A", "I")
     );
-    assert_eq!((c.standard_claims.issued_at, c.standard_claims.not_before), (1, 1));
+    assert_eq!((standard_claims.standard_claims.issued_at, standard_claims.standard_claims.not_before), (1, 1));
 }
 
 #[test]
 fn standard_claims_need_a_key_and_a_valid_signature() {
     let token = hs_token("HS256", &claims_json(""), KEY);
-    let mut c = *jwt::new_standard_claims();
-    let e = jwt::parse_with_standard_claims(&token, &mut c, None).unwrap_err();
+    let mut standard_claims = *jwt::new_standard_claims();
+    let error = jwt::parse_with_standard_claims(&token, &mut standard_claims, None).unwrap_err();
     assert_eq!(
-        (e.to_string().as_str(), flags(&e)),
+        (error.to_string().as_str(), flags(&error)),
         ("no key was provided.", jwtgo::VALIDATION_ERROR_UNVERIFIABLE)
     );
-    let e = jwt::parse_with_standard_claims(&token, &mut c, Some(b"wrong")).unwrap_err();
-    assert_eq!(e.to_string(), "signature is invalid");
-    assert!(jwt::parse_with_standard_claims("a.b", &mut c, Some(KEY)).is_err());
+    let error = jwt::parse_with_standard_claims(&token, &mut standard_claims, Some(b"wrong")).unwrap_err();
+    assert_eq!(error.to_string(), "signature is invalid");
+    assert!(jwt::parse_with_standard_claims("a.b", &mut standard_claims, Some(KEY)).is_err());
 }
 
 #[test]
 fn standard_claims_report_missing_subject_expiry_and_bad_types() {
-    let mut c = *jwt::new_standard_claims();
+    let mut standard_claims = *jwt::new_standard_claims();
     let token = hs_token("HS256", r#"{"exp":4102444800}"#, KEY);
-    let e = jwt::parse_with_standard_claims(&token, &mut c, Some(KEY)).unwrap_err();
+    let error = jwt::parse_with_standard_claims(&token, &mut standard_claims, Some(KEY)).unwrap_err();
     assert_eq!(
-        (e.to_string().as_str(), flags(&e)),
+        (error.to_string().as_str(), flags(&error)),
         ("accessKey/sub missing", jwtgo::VALIDATION_ERROR_CLAIMS_INVALID)
     );
     let token = hs_token("HS256", &format!(r#"{{"sub":"S","exp":{}}}"#, now() - 5), KEY);
-    let e = jwt::parse_with_standard_claims(&token, &mut c, Some(KEY)).unwrap_err();
-    assert_eq!(flags(&e), jwtgo::VALIDATION_ERROR_EXPIRED);
+    let error = jwt::parse_with_standard_claims(&token, &mut standard_claims, Some(KEY)).unwrap_err();
+    assert_eq!(flags(&error), jwtgo::VALIDATION_ERROR_EXPIRED);
     for (payload, text) in [
         (r#"{"accessKey":1}"#, "accessKey: Expected string"),
         (r#"{"aud":1}"#, "aud: Expected string"),
@@ -264,9 +264,9 @@ fn standard_claims_report_missing_subject_expiry_and_bad_types() {
         (r#"{"nbf":"1"}"#, "nbf: Expected number"),
         (r#"{"sub":1}"#, "sub: Expected string"),
     ] {
-        let e = jwt::parse_with_standard_claims(&hs_token("HS256", payload, KEY), &mut c, Some(KEY)).unwrap_err();
+        let error = jwt::parse_with_standard_claims(&hs_token("HS256", payload, KEY), &mut standard_claims, Some(KEY)).unwrap_err();
         assert_eq!(
-            (e.to_string().as_str(), flags(&e)),
+            (error.to_string().as_str(), flags(&error)),
             (text, jwtgo::VALIDATION_ERROR_MALFORMED),
             "{payload}"
         );
@@ -275,23 +275,23 @@ fn standard_claims_report_missing_subject_expiry_and_bad_types() {
 
 #[test]
 fn standard_claims_ignore_unknown_members_and_reject_non_objects() {
-    let mut c = *jwt::new_standard_claims();
-    c.unmarshal_json(br#"{"unknown":[1,2],"sub":"S"}"#).unwrap();
-    assert_eq!(c.standard_claims.subject, "S");
-    assert!(c.unmarshal_json(b"[]").is_err());
-    assert!(c.unmarshal_json(b"{").is_err());
+    let mut standard_claims = *jwt::new_standard_claims();
+    standard_claims.unmarshal_json(br#"{"unknown":[1,2],"sub":"S"}"#).unwrap();
+    assert_eq!(standard_claims.standard_claims.subject, "S");
+    assert!(standard_claims.unmarshal_json(b"[]").is_err());
+    assert!(standard_claims.unmarshal_json(b"{").is_err());
 }
 
 #[test]
 fn standard_claims_unverified_parse_and_unknown_algorithm() {
     let token = hs_token("HS384", &claims_json(""), b"anything");
-    let mut c = *jwt::new_standard_claims();
+    let mut standard_claims = *jwt::new_standard_claims();
     let mut buffer = vec![0u8; 4096];
-    let signer = jwt::parse_unverified_standard_claims(token.as_bytes(), &mut c, &mut buffer).unwrap();
+    let signer = jwt::parse_unverified_standard_claims(token.as_bytes(), &mut standard_claims, &mut buffer).unwrap();
     assert_eq!(signer.name, "HS384");
     let token = token_with_header("HS256", r#"{"alg":"ES256"}"#, "{}", KEY);
-    let e = jwt::parse_with_standard_claims(&token, &mut c, Some(KEY)).unwrap_err();
-    assert_eq!(flags(&e), jwtgo::VALIDATION_ERROR_UNVERIFIABLE);
+    let error = jwt::parse_with_standard_claims(&token, &mut standard_claims, Some(KEY)).unwrap_err();
+    assert_eq!(flags(&error), jwtgo::VALIDATION_ERROR_UNVERIFIABLE);
 }
 
 #[test]
@@ -303,8 +303,8 @@ fn parsing_is_safe_from_many_threads() {
             std::thread::spawn(move || (0..50).all(|_| parse(&token).is_ok()))
         })
         .collect();
-    for h in handles {
-        assert!(h.join().unwrap());
+    for join_handle in handles {
+        assert!(join_handle.join().unwrap());
     }
 }
 
@@ -313,8 +313,8 @@ fn a_panicking_key_function_leaves_the_parser_usable() {
     let token = hs_token("HS256", &claims_json(""), KEY);
     let mut claims = *jwt::new_map_claims();
     let boom = |_: &jwt::MapClaims| -> anyhow::Result<Vec<u8>> { panic!("key lookup exploded") };
-    let r = s3lite_testkit::catch_panic(|| jwt::parse_with_claims(&token, &mut claims, Some(&boom)));
-    assert_eq!(r.unwrap_err(), "key lookup exploded");
+    let caught = s3lite_testkit::catch_panic(|| jwt::parse_with_claims(&token, &mut claims, Some(&boom)));
+    assert_eq!(caught.unwrap_err(), "key lookup exploded");
     for _ in 0..4 {
         parse(&token).expect("later parses are unaffected, the pool hands out fresh buffers");
     }

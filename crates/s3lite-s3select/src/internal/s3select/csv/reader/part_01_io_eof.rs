@@ -54,7 +54,6 @@ pub(crate) struct BufioReader {
 
 /// bufio.NewReaderSize
 pub(crate) fn bufio_new_reader_size(reader: Box<dyn Read + Send>, size: usize) -> BufioReader {
-    let size = if size < 16 { 16 } else { size };
     BufioReader { buf: vec![0u8; size], rd: reader, read_pos: 0, w: 0, err: None }
 }
 
@@ -65,10 +64,6 @@ impl BufioReader {
             self.buf.copy_within(self.read_pos..self.w, 0);
             self.w -= self.read_pos;
             self.read_pos = 0;
-        }
-
-        if self.w >= self.buf.len() {
-            panic!("bufio: tried to fill full buffer");
         }
 
         // Read new data (Go retries a Read returning no data and no error; std's Ok(0) is the end of the input).
@@ -124,20 +119,9 @@ impl BufioReader {
 
 impl Read for BufioReader {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        let n = buffer.len();
-        if n == 0 {
-            return Ok(0);
-        }
+        // (the splitter reads the bytes to skip, 128 KiB, from a buffer of 256 KiB: a read of the buffer is a small one,
+        // and a pending error was taken by the search of the line before)
         if self.read_pos == self.w {
-            if let Some(error) = self.read_err() {
-                // io.EOF reads as zero bytes, any other error is returned
-                return (error.kind() == std::io::ErrorKind::UnexpectedEof).then_some(0).ok_or(error);
-            }
-            if buffer.len() >= self.buf.len() {
-                // Large read, empty buffer.
-                // Read directly into p to avoid copy.
-                return self.rd.read(buffer);
-            }
             // One read.
             self.read_pos = 0;
             self.w = 0;

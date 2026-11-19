@@ -6,7 +6,7 @@ use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 use crate::internal::logger;
-use crate::pkg::console;
+
 use super::*;
 
 //msgp:ignore decomMetrics
@@ -61,12 +61,6 @@ impl DecomMetrics {
     }
 }
 
-// Prints the message when debug logging is on.
-fn debug_decommission(message: impl FnOnce() -> String) {
-    if *SERVER_DEBUG_LOG {
-        console::debugln(&message());
-    }
-}
 
 // Remembers the first failure of the buckets of a decommission, and logs the later ones.
 #[derive(Default)]
@@ -117,11 +111,9 @@ impl ErasureServerPools {
             self.pool_meta.read().is_bucket_decommissioned(index, &bucket.string())
         };
         if is_decommissioned {
-            debug_decommission(|| format!("decommission: already done, moving on {bucket}"));
             self.retire_bucket(ctx, index, bucket).await;
             return Ok(None);
         }
-        debug_decommission(|| format!("decommission: currently on bucket {}", bucket.name));
         let stop_fn = DecomMetrics {}.log(&self.deps, DECOM_METRIC_DECOMMISSION_BUCKET, index, &[bucket.name.clone()]);
         let pool = self.server_pools[index].clone();
         // Do not retire the bucket from the resumable queue until every
@@ -358,7 +350,7 @@ impl ErasureServerPools {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct DecomError {
+pub struct DecomError {
     pub err: String,
 }
 

@@ -258,68 +258,67 @@ pub(super) fn bucket_policy_from_json(data: &[u8]) -> std::result::Result<Bucket
 
 /// raw_text - reads the next JSON value of a serde_json deserializer as raw text.
 fn raw_text<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<u8>, D::Error> {
-    let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
-    Ok(raw.get().as_bytes().to_vec())
+    Box::<serde_json::value::RawValue>::deserialize(deserializer).map(|raw| raw.get().as_bytes().to_vec())
+}
+
+/// decode_raw - the next JSON value of a serde_json deserializer, scanned like Go does it and handed to `decode`
+/// (with the node and the raw text); every failure is a custom error of the deserializer.
+pub(crate) fn decode_raw<'de, D: Deserializer<'de>, T>(
+    deserializer: D,
+    decode: impl FnOnce(&Node, &[u8]) -> std::result::Result<T, String>,
+) -> std::result::Result<T, D::Error> {
+    raw_text(deserializer)
+        .and_then(|data| unmarshal_node(&data).and_then(|node| decode(&node, &data)).map_err(serde::de::Error::custom))
 }
 
 impl<'de> serde::Deserialize<'de> for Policy {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Policy, D::Error> {
-        let data = raw_text(deserializer)?;
-        policy_from_json(&data).map_err(serde::de::Error::custom)
+        raw_text(deserializer).and_then(|data| policy_from_json(&data).map_err(serde::de::Error::custom))
     }
 }
 
 impl<'de> serde::Deserialize<'de> for BucketPolicy {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<BucketPolicy, D::Error> {
-        let data = raw_text(deserializer)?;
-        bucket_policy_from_json(&data).map_err(serde::de::Error::custom)
+        raw_text(deserializer).and_then(|data| bucket_policy_from_json(&data).map_err(serde::de::Error::custom))
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Statement {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Statement, D::Error> {
-        let data = raw_text(deserializer)?;
-        let node = unmarshal_node(&data).map_err(serde::de::Error::custom)?;
-        let mut errors = Dec::new("Statement", false);
-        let state = DocumentDecoder::new(&mut errors, &data).statement(&node);
-        errors.finish(state).map_err(|error| serde::de::Error::custom(error.text()))
+        decode_raw(deserializer, |node, data| {
+            let mut errors = Dec::new("Statement", false);
+            let state = DocumentDecoder::new(&mut errors, data).statement(node);
+            errors.finish(state).map_err(|error| error.text())
+        })
     }
 }
 
 impl<'de> serde::Deserialize<'de> for ActionSet {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<ActionSet, D::Error> {
-        let data = raw_text(deserializer)?;
-        let node = unmarshal_node(&data).map_err(serde::de::Error::custom)?;
-        Ok(actionset_from_node(&node))
+        decode_raw(deserializer, |node, _| Ok(actionset_from_node(node)))
     }
 }
 
 impl<'de> serde::Deserialize<'de> for ResourceSet {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<ResourceSet, D::Error> {
-        let data = raw_text(deserializer)?;
-        let node = unmarshal_node(&data).map_err(serde::de::Error::custom)?;
-        resourceset_from_node(&node).map_err(|error| serde::de::Error::custom(error.text()))
+        decode_raw(deserializer, |node, _| resourceset_from_node(node).map_err(|error| error.text()))
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Resource {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Resource, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        parse_resource(&text).map_err(|error| serde::de::Error::custom(error.to_string()))
+        String::deserialize(deserializer).and_then(|text| parse_resource(&text).map_err(serde::de::Error::custom))
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Principal {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Principal, D::Error> {
-        let data = raw_text(deserializer)?;
-        let node = unmarshal_node(&data).map_err(serde::de::Error::custom)?;
-        decode_principal(&node).map_err(|error| serde::de::Error::custom(error.text()))
+        decode_raw(deserializer, |node, _| decode_principal(node).map_err(|error| error.text()))
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Effect {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Effect, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        Ok(Effect(intern(&text)))
+        String::deserialize(deserializer).map(|text| Effect(intern(&text)))
     }
 }

@@ -18,10 +18,9 @@ pub(crate) const DEFAULT_MAX_RETRY: i32 = 10;
 pub const NO_RETRIES: i32 = 1;
 
 pub(crate) const ABS_MIN_PART_SIZE: i64 = 1024 * 1024 * 5;
-pub const MIN_PART_SIZE: i64 = 1024 * 1024 * 16;
-pub const MAX_PARTS_COUNT: i64 = 10000;
-pub const MAX_PART_SIZE: i64 = 1024 * 1024 * 1024 * 5;
-pub const MAX_MULTIPART_PUT_OBJECT_SIZE: i64 = 1024 * 1024 * 1024 * 1024 * 5;
+pub(crate) const MIN_PART_SIZE: i64 = 1024 * 1024 * 16;
+pub(crate) const MAX_PARTS_COUNT: i64 = 10000;
+pub(crate) const MAX_MULTIPART_PUT_OBJECT_SIZE: i64 = 1024 * 1024 * 1024 * 1024 * 5;
 
 // ---------------------------------------------------------------------------------------------
 // BucketLookupType
@@ -49,36 +48,12 @@ impl Default for ReplicationStatus {
 
 pub const REPLICATION_STATUS_REPLICA: ReplicationStatus = ReplicationStatus(Cow::Borrowed("REPLICA"));
 
-impl ReplicationStatus {
-    pub fn string(&self) -> String {
-        self.0.to_string()
-    }
-}
 
 /// RetentionMode - object retention mode.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct RetentionMode(pub String);
 
-impl RetentionMode {
-    pub fn is_valid(&self) -> bool {
-        self.0 == "GOVERNANCE" || self.0 == "COMPLIANCE"
-    }
-    pub fn string(&self) -> String {
-        self.0.clone()
-    }
-}
-
-impl From<String> for RetentionMode {
-    fn from(text: String) -> Self {
-        RetentionMode(text)
-    }
-}
-impl From<&str> for RetentionMode {
-    fn from(text: &str) -> Self {
-        RetentionMode(text.to_string())
-    }
-}
 
 /// LegalHoldStatus - object legal hold status.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -86,30 +61,6 @@ impl From<&str> for RetentionMode {
 pub struct LegalHoldStatus(pub String);
 
 
-impl LegalHoldStatus {
-    pub fn is_valid(&self) -> bool {
-        self.0 == "ON" || self.0 == "OFF"
-    }
-    pub fn string(&self) -> String {
-        self.0.clone()
-    }
-}
-
-impl From<String> for LegalHoldStatus {
-    fn from(text: String) -> Self {
-        LegalHoldStatus(text)
-    }
-}
-impl From<&str> for LegalHoldStatus {
-    fn from(text: &str) -> Self {
-        LegalHoldStatus(text.to_string())
-    }
-}
-impl From<&String> for LegalHoldStatus {
-    fn from(text: &String) -> Self {
-        LegalHoldStatus(text.clone())
-    }
-}
 
 // ---------------------------------------------------------------------------------------------
 // Errors
@@ -143,12 +94,6 @@ impl std::fmt::Display for ErrorResponse {
     }
 }
 impl std::error::Error for ErrorResponse {}
-
-impl ErrorResponse {
-    pub fn error(&self) -> String {
-        self.message.clone()
-    }
-}
 
 /// ToErrorResponse - Returns parsed ErrorResponse struct from body and
 /// http headers.
@@ -239,6 +184,15 @@ impl URL {
         }
     }
 
+}
+
+impl std::fmt::Display for URL {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.string())
+    }
+}
+
+impl URL {
     pub fn string(&self) -> String {
         let mut text = String::new();
         if self.scheme != "" {
@@ -253,19 +207,6 @@ impl URL {
         }
         text
     }
-}
-
-impl std::fmt::Display for URL {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.string())
-    }
-}
-
-impl URL {
-    /// Converts to the `url` crate's Url (used by the bucket target health checker).
-    pub fn to_std_url(&self) -> ::url::Url {
-        ::url::Url::parse(&self.string()).unwrap_or_else(|_| ::url::Url::parse("http://invalid.invalid").unwrap())
-    }
 
     /// Converts to the vendored net/url URL (Go: the same *url.URL type).
     pub fn to_net_url(&self) -> s3lite_urlkit::URL {
@@ -276,12 +217,6 @@ impl URL {
             raw_query: self.raw_query.clone(),
             ..Default::default()
         }
-    }
-}
-
-impl From<&URL> for s3lite_urlkit::URL {
-    fn from(url: &URL) -> Self {
-        url.to_net_url()
     }
 }
 

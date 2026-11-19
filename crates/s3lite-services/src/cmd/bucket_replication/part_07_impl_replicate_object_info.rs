@@ -112,7 +112,7 @@ impl<'a> MetadataCopy<'a> {
             repl_log_if(self.ctx, anyhow!("invalid tagging timestamp for object {}/{}({}): {}", self.info.bucket, self.info.name, self.source.version_id, error), &[]);
         })?;
         // use core client to avoid doing multipart on PUT
-        let core = s3c::Core { client: self.target.client.clone(), ..Default::default() };
+        let core = s3c::Core { client: self.target.client.clone() };
         let (source, destination) = (s3lite_s3client::ObjectRef::new(&self.target.bucket, &self.info.name), s3lite_s3client::ObjectRef::new(&self.target.bucket, &self.info.name));
         core.copy_object(self.ctx, source, destination, options).await.map(drop).inspect_err(|error| {
             repl_log_if(self.ctx, anyhow!("unable to replicate metadata for object {}/{}({}) to target {}: {}", self.info.bucket, self.source.name, self.source.version_id, self.target.endpoint_url(), error), &[]);

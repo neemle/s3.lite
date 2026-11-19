@@ -7,8 +7,8 @@ use std::sync::Arc;
 /// Builds `n` lockers of which only the first `online` answer `op`; returns whether `GetLock`/`GetRLock` succeeded.
 async fn attempt(n: usize, online: usize, read: bool) -> (bool, Vec<Arc<MemLocker>>) {
     let ls = lockers(n);
-    for l in ls.iter().skip(online) {
-        l.fail(if read { "RLock" } else { "Lock" });
+    for locker in ls.iter().skip(online) {
+        locker.fail(if read { "RLock" } else { "Lock" });
     }
     let dm = mutex(&dsync_of(&ls), &["bucket/object"]);
     let got = if read {
@@ -21,7 +21,7 @@ async fn attempt(n: usize, online: usize, read: bool) -> (bool, Vec<Arc<MemLocke
 }
 
 fn held(ls: &[Arc<MemLocker>]) -> usize {
-    ls.iter().filter(|l| l.holders("bucket/object") > 0).count()
+    ls.iter().filter(|locker| locker.holders("bucket/object") > 0).count()
 }
 
 #[tokio::test(start_paused = true)]
@@ -53,14 +53,14 @@ async fn read_lock_needs_a_plain_majority() {
 #[tokio::test(start_paused = true)]
 async fn missing_lockers_count_as_failures() {
     let ls = lockers(3);
-    let mut s = slots(&ls);
-    s[2] = None;
-    let dm = mutex(&dsync_slots(s.clone(), DEFAULT_TIMEOUTS), &["r"]);
+    let mut test_slots = slots(&ls);
+    test_slots[2] = None;
+    let dm = mutex(&dsync_slots(test_slots.clone(), DEFAULT_TIMEOUTS), &["r"]);
     assert!(dm.get_lock(token(), None, LockOwner { id: "u1", source: "src" }, within(300)).await, "two of three lockers are enough");
     dm.unlock_exclusive(token());
     settle().await;
-    s[1] = None;
-    let dm = mutex(&dsync_slots(s, DEFAULT_TIMEOUTS), &["r"]);
+    test_slots[1] = None;
+    let dm = mutex(&dsync_slots(test_slots, DEFAULT_TIMEOUTS), &["r"]);
     assert!(!dm.get_lock(token(), None, LockOwner { id: "u2", source: "src" }, within(300)).await, "one of three lockers is not");
     settle().await;
     assert_eq!(ls[0].holders("r"), 0, "the lone grant was released");
@@ -81,16 +81,16 @@ async fn the_request_carries_owner_source_uid_resources_and_quorum() {
     let dm = mutex(&dsync_of(&ls), &["zeta", "alpha"]);
     assert_eq!(dm.names, vec!["alpha".to_string(), "zeta".to_string()], "names are sorted");
     assert!(dm.get_lock(token(), None, LockOwner { id: "uid-7", source: "caller.rs:12" }, within(300)).await);
-    let a = ls[0].last_args("Lock").expect("the locker saw a Lock call");
-    assert_eq!(a.uid, "uid-7");
-    assert_eq!(a.owner, "owner-1");
-    assert_eq!(a.source, "caller.rs:12");
-    assert_eq!(a.resources, vec!["alpha".to_string(), "zeta".to_string()]);
-    assert_eq!(a.quorum, Some(3), "4 lockers: write quorum is majority + 1");
+    let last_args = ls[0].last_args("Lock").expect("the locker saw a Lock call");
+    assert_eq!(last_args.uid, "uid-7");
+    assert_eq!(last_args.owner, "owner-1");
+    assert_eq!(last_args.source, "caller.rs:12");
+    assert_eq!(last_args.resources, vec!["alpha".to_string(), "zeta".to_string()]);
+    assert_eq!(last_args.quorum, Some(3), "4 lockers: write quorum is majority + 1");
     dm.unlock_exclusive(token());
     settle().await;
-    let r = mutex(&dsync_of(&ls), &["alpha"]);
-    assert!(r.get_r_lock(token(), None, LockOwner { id: "uid-8", source: "src" }, within(300)).await);
+    let drw_mutex = mutex(&dsync_of(&ls), &["alpha"]);
+    assert!(drw_mutex.get_r_lock(token(), None, LockOwner { id: "uid-8", source: "src" }, within(300)).await);
     assert_eq!(ls[0].last_args("RLock").unwrap().quorum, Some(2), "4 lockers: read quorum is half");
 }
 
@@ -137,9 +137,9 @@ async fn blocking_lock_and_rlock_wait_for_the_holder() {
     assert!(!waiter.is_finished(), "Lock blocks while the first holder is in");
     first.unlock_exclusive(token());
     waiter.await.unwrap();
-    let second_holders = ls.iter().filter(|l| l.holder_uids("k") == vec!["second".to_string()]).count();
+    let second_holders = ls.iter().filter(|locker| locker.holder_uids("k") == vec!["second".to_string()]).count();
     assert!(second_holders >= 2, "the waiter holds a quorum once the first holder released");
-    assert!(ls.iter().all(|l| !l.holder_uids("k").contains(&"first".to_string())));
+    assert!(ls.iter().all(|locker| !locker.holder_uids("k").contains(&"first".to_string())));
     let reader = Arc::new(mutex(&ds, &["k"]));
     let r2 = reader.clone();
     let rw = tokio::spawn(async move { r2.r_lock("reader", "s").await });
@@ -149,5 +149,5 @@ async fn blocking_lock_and_rlock_wait_for_the_holder() {
     rw.await.unwrap();
     reader.r_unlock(token());
     settle().await;
-    assert!(ls.iter().all(|l| l.holders("k") == 0));
+    assert!(ls.iter().all(|locker| locker.holders("k") == 0));
 }

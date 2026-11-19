@@ -27,7 +27,7 @@ s3lite-config = { path = "../s3lite-config" }
 s3lite-logger = { path = "../s3lite-logger" }
 s3lite-hash = { path = "../s3lite-hash" }
 s3lite-crypto = { path = "../s3lite-crypto" }
-s3lite-s3select = { path = "../s3lite-s3select", default-features = false }
+s3lite-s3select = { path = "../s3lite-s3select" }
 s3lite-http = { path = "../s3lite-http" }
 
 anyhow = { workspace = true }

@@ -229,11 +229,6 @@ impl BucketVersioningConfiguration {
         self.status == "Enabled"
     }
 
-    /// Suspended returns true if bucket versioning is suspended
-    pub fn suspended(&self) -> bool {
-        self.status == "Suspended"
-    }
-
 }
 
 /// CommonPrefix container for prefix response.

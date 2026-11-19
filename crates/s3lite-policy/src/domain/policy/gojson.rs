@@ -94,9 +94,8 @@ fn bad_at(bytes: &[u8], i: usize, where_: &str) -> ScanErr {
     ScanErr::Syntax(bad_msg(bytes, i, where_))
 }
 
-/// invalid_escape - InvalidTextError for an escape sequence (a surrogate pair when longer than 6 bytes).
+/// invalid_escape - InvalidTextError for an escape sequence.
 fn invalid_escape(what: &[u8]) -> ScanErr {
-    let label = if what.len() > 6 { "surrogate pair" } else { "escape sequence" };
     let text = go_string_from_bytes(what);
     let need_escape = text.chars().any(|character| character == '`' || character == '\u{FFFD}' || character.is_whitespace() || !is_print(character));
     // `what` always holds a backslash and at least one more byte, so it is never a single rune
@@ -105,7 +104,7 @@ fn invalid_escape(what: &[u8]) -> ScanErr {
     } else {
         format!("`{}`", text)
     };
-    ScanErr::Syntax(format!("invalid {} {} in string", label, shown))
+    ScanErr::Syntax(format!("invalid escape sequence {} in string", shown))
 }
 
 /// has_escaped_utf16_prefix - reports whether b is possibly the truncated prefix of a ￿ escape sequence.
@@ -516,9 +515,9 @@ fn quote_rune(character: char, out: &mut String) {
         character if (character as u32) < 0x20 || character as u32 == 0x7f => {
             let _ = write!(out, "\\x{:02x}", character as u32);
         }
-        // no character above U+FFFF is unprintable by `is_print`, so the long form is only a safeguard
+        // the other unprintable characters are all below U+10000
         character => {
-            let _ = if (character as u32) < 0x10000 { write!(out, "\\u{:04x}", character as u32) } else { write!(out, "\\U{:08x}", character as u32) };
+            let _ = write!(out, "\\u{:04x}", character as u32);
         }
     }
 }
@@ -642,8 +641,8 @@ impl JsonErr {
                     return format!("json: cannot unmarshal {} into Go value of type {}", value, ty);
                 }
                 // as a heuristic, a path ending in an array index does not say "Go struct field"
-                let last = field.rsplit('.').next().unwrap_or("");
-                let into = if !last.is_empty() && last.bytes().all(|byte| byte.is_ascii_digit()) { "" } else { "Go struct field " };
+                let last = field.rsplit_once('.').map_or(field.as_str(), |(_, last)| last);
+                let into = if last.bytes().all(|byte| byte.is_ascii_digit()) { "" } else { "Go struct field " };
                 format!("json: cannot unmarshal {} into {}{}.{} of type {}", value, into, st, field, ty)
             }
         }

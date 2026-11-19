@@ -1,10 +1,10 @@
 //! PORT OF go-src/internal/s3select/sql/stringfuncs.go (199 lines)
 #![warn(unused_must_use)]
+use super::*;
 use crate::prelude::*;
 
 pub(crate) fn err_malformed_escape_sequence() -> Error { anyhow!("Malformed escape sequence in LIKE clause") }
 pub(crate) fn err_invalid_trim_arg() -> Error { anyhow!("Trim argument is invalid - this should not happen") }
-pub(crate) fn err_invalid_substring_index_len() -> Error { anyhow!("Substring start index or length falls outside the string") }
 
 pub const PERCENT: char = '%';
 pub const UNDERSCORE: char = '_';
@@ -149,62 +149,32 @@ pub(crate) fn drop_rune(text: &str) -> (String, bool) {
     (runes[1..].iter().collect(), true)
 }
 
-pub(crate) fn eval_sql_substring(text: &str, start_idx: i64, length: i64) -> Result<String> {
-    let mut start_idx = start_idx;
-    let mut length = length;
+pub(crate) fn eval_sql_substring(text: &str, start_idx: i64, length: Option<i64>) -> String {
     let rs: Vec<char> = text.chars().collect();
+    let len = rs.len() as i64;
 
-    // According to s3 document, if startIdx < 1, it is set to 1.
-    if start_idx < 1 {
-        start_idx = 1;
-    }
+    // According to s3 document, if startIdx < 1, it is set to 1; StartIdx is 1-based in the input
+    let start = start_idx.clamp(1, len + 1) - 1;
+    let end = match length {
+        // the length is not negative (the evaluation checked it)
+        Some(length) => start + length.min(len - start),
+        None => len,
+    };
 
-    if start_idx > rs.len() as i64 {
-        start_idx = rs.len() as i64 + 1;
-    }
-
-    // StartIdx is 1-based in the input
-    start_idx -= 1;
-    let mut end_idx = rs.len() as i64;
-    if length != -1 {
-        if length < 0 {
-            return Err(err_invalid_substring_index_len());
-        }
-
-        if length > (end_idx - start_idx) {
-            length = end_idx - start_idx;
-        }
-
-        end_idx = start_idx + length;
-    }
-
-    Ok(rs[start_idx as usize..end_idx as usize].iter().collect())
+    rs[start as usize..end as usize].iter().collect()
 }
 
-pub(crate) const TRIM_LEADING: &str = "LEADING";
-pub(crate) const TRIM_TRAILING: &str = "TRAILING";
-pub(crate) const TRIM_BOTH: &str = "BOTH";
-
-pub(crate) fn eval_sql_trim(r#where: Option<&str>, trim_chars: &str, text: &str) -> Result<String> {
+pub(crate) fn eval_sql_trim(trim_where: Option<TrimWhere>, trim_chars: &str, text: &str) -> Result<String> {
     let mut cut_set = " ";
     if trim_chars != "" {
         cut_set = trim_chars;
     }
 
-    // 0 = Trim, 1 = TrimLeft, 2 = TrimRight
-    let mut trim_func = 0;
-    match r#where {
-        None => {}
-        Some(w) if w == TRIM_BOTH => {}
-        Some(w) if w == TRIM_LEADING => trim_func = 1,
-        Some(w) if w == TRIM_TRAILING => trim_func = 2,
-        _ => return Err(err_invalid_trim_arg()),
-    }
-
     let in_set = |character: char| cut_set.contains(character);
-    Ok(match trim_func {
-        1 => text.trim_start_matches(in_set).to_string(),
-        2 => text.trim_end_matches(in_set).to_string(),
-        _ => text.trim_matches(in_set).to_string(),
-    })
+    match trim_where {
+        None | Some(TrimWhere::Both) => Ok(text.trim_matches(in_set).to_string()),
+        Some(TrimWhere::Leading) => Ok(text.trim_start_matches(in_set).to_string()),
+        Some(TrimWhere::Trailing) => Ok(text.trim_end_matches(in_set).to_string()),
+        Some(TrimWhere::Misspelled) => Err(err_invalid_trim_arg()),
+    }
 }

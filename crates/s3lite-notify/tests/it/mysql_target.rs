@@ -164,65 +164,99 @@ fn execute_parameters(payload: &[u8], count: usize) -> Vec<Vec<u8>> {
     values
 }
 
-fn serve(mut connection: TcpStream, statements: &Mutex<Vec<String>>, parameters: &Mutex<Vec<Vec<Vec<u8>>>>, users: &Mutex<Vec<String>>, behaviour: &Mutex<Behaviour>) {
-    if connection.write_all(&packet(0, &greeting())).is_err() {
-        return;
+/// What the fake server does after one command packet.
+enum Reply {
+    Quit,
+    Skip,
+    Send(Vec<u8>),
+}
+
+fn answer_query(payload: &[u8], statements: &Mutex<Vec<String>>) -> Vec<u8> {
+    let mut answer = Vec::new();
+    let sql = String::from_utf8_lossy(&payload[1..]).to_string();
+    statements.lock().push(sql);
+    for (sequence, part) in [column_definition("v"), eof_packet(), lenenc_string("67108864"), eof_packet()].iter().enumerate() {
+        answer.extend(packet(sequence as u8 + 2, part));
     }
-    let Some((_, response)) = read_packet(&mut connection) else { return };
+    answer.splice(0..0, packet(1, &[1]));
+    answer
+}
+
+/// The answer of a successful COM_STMT_PREPARE: the statement head, then the parameter definitions.
+fn prepare_success(count: usize, statement_id: usize) -> Vec<u8> {
+    let mut answer = Vec::new();
+    let mut head = vec![0x00];
+    head.extend_from_slice(&(statement_id as u32).to_le_bytes());
+    head.extend_from_slice(&0_u16.to_le_bytes());
+    head.extend_from_slice(&(count as u16).to_le_bytes());
+    head.extend_from_slice(&[0, 0, 0]);
+    answer.extend(packet(1, &head));
+    for index in 0..count {
+        answer.extend(packet(index as u8 + 2, &column_definition("?")));
+    }
+    if count > 0 {
+        answer.extend(packet(count as u8 + 2, &eof_packet()));
+    }
+    answer
+}
+
+fn answer_prepare(payload: &[u8], statements: &Mutex<Vec<String>>, behaviour: &Mutex<Behaviour>, prepared: &mut Vec<usize>) -> Vec<u8> {
+    let sql = String::from_utf8_lossy(&payload[1..]).to_string();
+    statements.lock().push(sql.clone());
+    let count = sql.matches('?').count();
+    if sql.starts_with("SELECT 1 FROM") && behaviour.lock().table_missing {
+        return packet(1, &error_packet(1146, "Table doesn't exist"));
+    }
+    prepared.push(count);
+    let answer = prepare_success(count, prepared.len());
+    if sql.starts_with("CREATE TABLE") {
+        behaviour.lock().table_missing = false;
+    }
+    answer
+}
+
+fn answer_execute(payload: &[u8], parameters: &Mutex<Vec<Vec<Vec<u8>>>>, behaviour: &Mutex<Behaviour>, prepared: &[usize]) -> Vec<u8> {
+    let statement = u32::from_le_bytes(payload[1..5].try_into().unwrap()) as usize;
+    let count = prepared.get(statement - 1).copied().unwrap_or(0);
+    parameters.lock().push(execute_parameters(payload, count));
+    let refusal = behaviour.lock().statement_error.clone();
+    let failing = count > 0 && refusal.is_some();
+    packet(1, &if failing { error_packet(1105, &refusal.unwrap_or_default()) } else { ok_packet() })
+}
+
+fn reply_to(payload: &[u8], statements: &Mutex<Vec<String>>, parameters: &Mutex<Vec<Vec<Vec<u8>>>>, behaviour: &Mutex<Behaviour>, prepared: &mut Vec<usize>) -> Reply {
+    match payload[0] {
+        0x01 => Reply::Quit,
+        0x03 => Reply::Send(answer_query(payload, statements)),
+        0x16 => Reply::Send(answer_prepare(payload, statements, behaviour, prepared)),
+        0x17 => Reply::Send(answer_execute(payload, parameters, behaviour, prepared)),
+        0x19 => Reply::Skip,
+        _ => Reply::Send(packet(1, &ok_packet())),
+    }
+}
+
+/// The greeting, the handshake response and the login verdict; `false` when the connection broke on the way.
+fn handshake(connection: &mut TcpStream, users: &Mutex<Vec<String>>, behaviour: &Mutex<Behaviour>) -> bool {
+    if connection.write_all(&packet(0, &greeting())).is_err() {
+        return false;
+    }
+    let Some((_, response)) = read_packet(connection) else { return false };
     users.lock().push(user_of(&response));
     let login = if behaviour.lock().refuse_login { error_packet(1045, "Access denied") } else { ok_packet() };
-    if connection.write_all(&packet(2, &login)).is_err() {
+    connection.write_all(&packet(2, &login)).is_ok()
+}
+
+fn serve(mut connection: TcpStream, statements: &Mutex<Vec<String>>, parameters: &Mutex<Vec<Vec<Vec<u8>>>>, users: &Mutex<Vec<String>>, behaviour: &Mutex<Behaviour>) {
+    if !handshake(&mut connection, users, behaviour) {
         return;
     }
     let mut prepared: Vec<usize> = Vec::new();
     while let Some((_, payload)) = read_packet(&mut connection) {
-        let mut answer = Vec::new();
-        match payload[0] {
-            0x01 => return,
-            0x03 => {
-                let sql = String::from_utf8_lossy(&payload[1..]).to_string();
-                statements.lock().push(sql);
-                for (sequence, part) in [column_definition("v"), eof_packet(), lenenc_string("67108864"), eof_packet()].iter().enumerate() {
-                    answer.extend(packet(sequence as u8 + 2, part));
-                }
-                answer.splice(0..0, packet(1, &[1]));
-            }
-            0x16 => {
-                let sql = String::from_utf8_lossy(&payload[1..]).to_string();
-                statements.lock().push(sql.clone());
-                let count = sql.matches('?').count();
-                if sql.starts_with("SELECT 1 FROM") && behaviour.lock().table_missing {
-                    answer.extend(packet(1, &error_packet(1146, "Table doesn't exist")));
-                } else {
-                    prepared.push(count);
-                    let mut head = vec![0x00];
-                    head.extend_from_slice(&(prepared.len() as u32).to_le_bytes());
-                    head.extend_from_slice(&0_u16.to_le_bytes());
-                    head.extend_from_slice(&(count as u16).to_le_bytes());
-                    head.extend_from_slice(&[0, 0, 0]);
-                    answer.extend(packet(1, &head));
-                    for index in 0..count {
-                        answer.extend(packet(index as u8 + 2, &column_definition("?")));
-                    }
-                    if count > 0 {
-                        answer.extend(packet(count as u8 + 2, &eof_packet()));
-                    }
-                    if sql.starts_with("CREATE TABLE") {
-                        behaviour.lock().table_missing = false;
-                    }
-                }
-            }
-            0x17 => {
-                let statement = u32::from_le_bytes(payload[1..5].try_into().unwrap()) as usize;
-                let count = prepared.get(statement - 1).copied().unwrap_or(0);
-                parameters.lock().push(execute_parameters(&payload, count));
-                let refusal = behaviour.lock().statement_error.clone();
-                let failing = count > 0 && refusal.is_some();
-                answer.extend(packet(1, &if failing { error_packet(1105, &refusal.unwrap_or_default()) } else { ok_packet() }));
-            }
-            0x19 => continue,
-            _ => answer.extend(packet(1, &ok_packet())),
-        }
+        let answer = match reply_to(&payload, statements, parameters, behaviour, &mut prepared) {
+            Reply::Quit => return,
+            Reply::Skip => continue,
+            Reply::Send(answer) => answer,
+        };
         if connection.write_all(&answer).is_err() {
             return;
         }

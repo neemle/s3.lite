@@ -24,7 +24,7 @@ crc32fast = { workspace = true }
 crossbeam-channel = { workspace = true }
 flate2 = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
-parquet = { workspace = true, features = ["snap", "zstd", "flate2-rust_backend"], optional = true }
+parquet = { workspace = true, features = ["snap", "zstd", "flate2-rust_backend"] }
 regex = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
@@ -40,11 +40,6 @@ s3lite-msgp = { path = "../s3lite-msgp" }
 hex = { workspace = true }
 quick-xml = { workspace = true, features = ["serialize"] }
 tokio = { workspace = true, features = ["full", "test-util"] }
-
-[features]
-# `parquet` (default on) compiles the Parquet reader and its vendor shim; without it a Parquet request is rejected.
-default = ["parquet"]
-parquet = ["dep:parquet"]
 
 [lints]
 workspace = true

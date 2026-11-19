@@ -10,9 +10,9 @@ use s3lite_ctx::Ctx;
 use s3lite_http::internal::http::ConnMeta;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_services::cmd::{authorize_request_with, extract_req_params, must_get_request_id, AppState, AuthCtx, ReqHead};
+use s3lite_services::cmd::{authorize_request_with, extract_req_params, must_get_request_id, AppState, AuthCtx, NotInitialized, ReqHead};
 use s3lite_services::pkg::policy;
-use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_NONE, ERR_SERVER_NOT_INITIALIZED};
+use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_NONE};
 use s3lite_services::internal::logger;
 use s3lite_services::internal::http as xhttp;
 use s3s::{S3Request, S3Result};
@@ -33,6 +33,13 @@ pub(crate) struct Prepared {
     pub state: &'static AppState,
 }
 
+impl Prepared {
+    /// The context the access hook (or the form of a POST) parked in the extensions of the request.
+    pub(crate) fn of(extensions: &http::Extensions) -> &Prepared {
+        extensions.get::<Prepared>().unwrap_or_else(|| std::panic::panic_any(NotInitialized::of::<Prepared>()))
+    }
+}
+
 pub(crate) struct Cx {
     pub ctx: Ctx,
     pub head: Arc<ReqHead>,
@@ -42,11 +49,12 @@ pub(crate) struct Cx {
 
 impl Cx {
     /// The context of an operation: the one the access hook prepared (with the caller in its request info and the
-    /// process state it resolved).
-    pub(crate) fn of<T>(_api: &str, request: &S3Request<T>, _bucket: &str, _object: &str) -> S3Result<Cx> {
-        let prepared = request.extensions.get::<Prepared>().ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
-        let objects = prepared.state.infra.object_layer().ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
-        Ok(Cx { ctx: prepared.ctx.clone(), head: prepared.head.clone(), objects, state: prepared.state })
+    /// process state it resolved). An operation never runs without the hook and without an object layer; a request that
+    /// did, is answered as a service that is not installed yet (see `stack::panicked`).
+    pub(crate) fn of<T>(request: &S3Request<T>) -> Cx {
+        let prepared = Prepared::of(&request.extensions);
+        let objects = prepared.state.infra.object_layer().unwrap_or_else(|| std::panic::panic_any(NotInitialized::of::<Arc<dyn ObjectLayer>>()));
+        Cx { ctx: prepared.ctx.clone(), head: prepared.head.clone(), objects, state: prepared.state }
     }
 
     /// What authentication and authorization read, over the process state of this request.
@@ -111,3 +119,6 @@ pub(crate) fn new_ctx(state: &AppState, api: &str, target: (&str, &str), head: &
     };
     logger::set_req_info(&Ctx::background(), Arc::new(info))
 }
+
+#[cfg(test)]
+mod tests;

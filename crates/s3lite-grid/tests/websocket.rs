@@ -87,9 +87,8 @@ async fn reader_over(bytes: &[u8]) -> (wsutil::Reader<'static, tokio::io::Duplex
     (reader, header)
 }
 
-#[tokio::test]
-async fn the_frame_reader_reads_across_frames_discards_and_reports_the_end_of_a_message() {
-    // a message in two frames: "hello " and "world"
+// a message in two frames: "hello " and "world"
+async fn assert_a_message_is_read_across_frames() {
     let wire = [&[0x02u8, 6][..], b"hello ", &[0x80, 5], b"world"].concat();
     let (mut reader, _header) = reader_over(&wire).await;
     let mut all = vec![];
@@ -104,37 +103,70 @@ async fn the_frame_reader_reads_across_frames_discards_and_reports_the_end_of_a_
         }
     }
     assert_eq!(all, b"hello world");
+}
 
-    // an empty buffer reads nothing
+// an empty buffer reads nothing, and what is left of a frame can be thrown away
+async fn assert_an_empty_buffer_reads_nothing_and_the_rest_is_discarded() {
+    let mut buffer = [0u8; 4];
     let (mut reader, _header) = reader_over(&[0x82, 3, 1, 2, 3]).await;
     assert_eq!(reader.read_into(&mut []).await.unwrap(), 0);
-    // what is left of a frame can be thrown away
     reader.discard().await.unwrap();
     assert!(wsutil::is_eof(&reader.read_into(&mut buffer).await.unwrap_err()));
-    // a reader that has no frame yet is at the end
+}
+
+// a reader that has no frame yet is at the end
+async fn assert_a_reader_without_a_frame_is_at_the_end() {
+    let mut buffer = [0u8; 4];
     let (_peer, source) = duplex(8);
     let mut idle = wsutil::Reader::new(source, ws::STATE_SERVER_SIDE, None);
     assert!(wsutil::is_eof(&idle.read_into(&mut buffer).await.unwrap_err()));
+}
 
-    // a frame whose payload is cut short
+// a frame whose payload is cut short
+async fn assert_a_cut_payload_is_an_error() {
+    let mut buffer = [0u8; 4];
     let (mut reader, _header) = reader_over(&[0x82, 9, 1, 2]).await;
     assert!(reader.read_into(&mut buffer).await.is_err());
     let (mut reader, _header) = reader_over(&[0x82, 9, 1, 2]).await;
     assert!(reader.discard().await.is_err());
-    // a continuation whose header is cut short
+}
+
+// a continuation whose header is cut short
+async fn assert_a_cut_continuation_header_is_an_error() {
+    let mut buffer = [0u8; 4];
     let (mut reader, _header) = reader_over(&[0x02, 1, b'a', 0x80]).await;
     assert_eq!(reader.read_into(&mut buffer).await.unwrap(), 1);
     assert!(reader.read_into(&mut buffer).await.is_err());
-    // a ping in the middle of a message is answered, a close ends the message
+}
+
+// a ping in the middle of a message is answered
+async fn assert_a_ping_in_the_middle_of_a_message_is_answered() {
+    let mut buffer = [0u8; 4];
     let (mut reader, _header) = reader_over(&[0x02, 1, b'a', 0x89, 2, b'h', b'i', 0x80, 1, b'b']).await;
     let mut collected = vec![];
     while let Ok(n) = reader.read_into(&mut buffer).await {
         collected.extend_from_slice(&buffer[..n]);
     }
     assert_eq!(collected, b"ab");
+}
+
+// a close ends the message
+async fn assert_a_close_ends_the_message() {
+    let mut buffer = [0u8; 4];
     let (mut reader, _header) = reader_over(&[0x02, 1, b'a', 0x88, 2, 0x03, 0xe8]).await;
     assert_eq!(reader.read_into(&mut buffer).await.unwrap(), 1);
     assert!(reader.read_into(&mut buffer).await.is_err());
+}
+
+#[tokio::test]
+async fn the_frame_reader_reads_across_frames_discards_and_reports_the_end_of_a_message() {
+    assert_a_message_is_read_across_frames().await;
+    assert_an_empty_buffer_reads_nothing_and_the_rest_is_discarded().await;
+    assert_a_reader_without_a_frame_is_at_the_end().await;
+    assert_a_cut_payload_is_an_error().await;
+    assert_a_cut_continuation_header_is_an_error().await;
+    assert_a_ping_in_the_middle_of_a_message_is_answered().await;
+    assert_a_close_ends_the_message().await;
 }
 
 #[tokio::test]

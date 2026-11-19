@@ -5,8 +5,8 @@ use s3lite_admin_types::*;
 use std::collections::HashMap;
 use std::time::Duration;
 
-fn json<T: serde::Serialize>(v: &T) -> String {
-    serde_json::to_string(v).unwrap()
+fn json<T: serde::Serialize>(value: &T) -> String {
+    serde_json::to_string(value).unwrap()
 }
 
 #[test]
@@ -67,31 +67,31 @@ fn go_map_nil_empty_and_sorted() {
 fn nil_vectors_are_null_on_the_wire() {
     #[derive(serde::Serialize, serde::Deserialize, Default, PartialEq, Debug)]
     struct Holder {
-        #[serde(serialize_with = "null_if_empty_vec", deserialize_with = "vec_null_ok")]
-        v: Vec<u8>,
+        #[serde(rename = "v", serialize_with = "null_if_empty_vec", deserialize_with = "vec_null_ok")]
+        bytes: Vec<u8>,
     }
     assert_eq!(json(&Holder::default()), r#"{"v":null}"#);
-    assert_eq!(json(&Holder { v: vec![1] }), r#"{"v":[1]}"#);
+    assert_eq!(json(&Holder { bytes: vec![1] }), r#"{"v":[1]}"#);
     assert_eq!(serde_json::from_str::<Holder>(r#"{"v":null}"#).unwrap(), Holder::default());
-    assert_eq!(serde_json::from_str::<Holder>(r#"{"v":[2]}"#).unwrap().v, vec![2]);
+    assert_eq!(serde_json::from_str::<Holder>(r#"{"v":[2]}"#).unwrap().bytes, vec![2]);
 }
 
 #[test]
 fn trace_types_are_a_bit_mask() {
-    let mut t = TraceType::default();
-    t.set_if(false, TRACE_S3);
-    assert_eq!(t.mask(), 0);
-    t.set_if(true, TRACE_S3);
-    t.merge(TRACE_OS);
-    t |= TRACE_KMS;
-    assert!(t.includes(TRACE_S3 | TRACE_OS) && t.overlaps(TRACE_KMS) && !t.includes(TRACE_ILM) && !t.overlaps(TRACE_ILM));
-    assert!(!t.single_type() && TRACE_S3.single_type() && !TraceType(0).single_type());
-    assert_eq!((t & TRACE_OS), TRACE_OS);
+    let mut trace_type = TraceType::default();
+    trace_type.set_if(false, TRACE_S3);
+    assert_eq!(trace_type.mask(), 0);
+    trace_type.set_if(true, TRACE_S3);
+    trace_type.merge(TRACE_OS);
+    trace_type |= TRACE_KMS;
+    assert!(trace_type.includes(TRACE_S3 | TRACE_OS) && trace_type.overlaps(TRACE_KMS) && !trace_type.includes(TRACE_ILM) && !trace_type.overlaps(TRACE_ILM));
+    assert!(!trace_type.single_type() && TRACE_S3.single_type() && !TraceType(0).single_type());
+    assert_eq!((trace_type & TRACE_OS), TRACE_OS);
     assert_eq!((!TRACE_ALL).0 & TRACE_ALL.0, 0);
     assert_eq!(TRACE_BATCH, TRACE_BATCH_REPLICATION | TRACE_BATCH_KEY_ROTATION | TRACE_BATCH_EXPIRE);
-    let mut m = TraceType::default();
-    m.from_uint64(5);
-    assert_eq!(m, TRACE_OS | TRACE_S3);
+    let mut other_trace_type = TraceType::default();
+    other_trace_type.from_uint64(5);
+    assert_eq!(other_trace_type, TRACE_OS | TRACE_S3);
     assert_eq!(TraceInfo { trace_type: TRACE_S3, ..Default::default() }.mask(), TRACE_S3.0);
     use s3lite_kernel::domain::kernel::pubsub::Maskable;
     assert_eq!(Maskable::mask(&TRACE_STORAGE), 2);
@@ -117,17 +117,16 @@ fn trace_type_names() {
         (TRACE_ILM, "ilm"),
         (TRACE_KMS, "kms"),
     ];
-    for (t, name) in all {
-        assert_eq!(t.string(), name);
-        assert_eq!(t.to_string(), name);
+    for (token, name) in all {
+        assert_eq!(token.string(), name);
+        assert_eq!(token.to_string(), name);
     }
     assert_eq!(TRACE_ALL.string(), "");
     assert_eq!(TRACE_ALL.0, (1 << 16) - 1);
 }
 
-#[test]
-fn trace_options_map_to_types_and_query_parameters() {
-    let options = ServiceTraceOpts {
+fn build_all_trace_options() -> ServiceTraceOpts {
+    ServiceTraceOpts {
         s3: true,
         internal: true,
         storage: true,
@@ -145,7 +144,12 @@ fn trace_options_map_to_types_and_query_parameters() {
         kms: true,
         only_errors: true,
         threshold: Duration::from_millis(1500),
-    };
+    }
+}
+
+#[test]
+fn trace_options_map_to_types_and_query_parameters() {
+    let options = build_all_trace_options();
     assert_eq!(options.trace_types().0, TRACE_ALL.0 & !(1 << 13), "bit 13 (the removed FTP trace) is reserved");
     let mut legacy_ftp = ServiceTraceOpts::default();
     legacy_ftp.parse_form(&|key| if key == "ftp" { "true".to_string() } else { String::new() }).unwrap();
@@ -165,11 +169,11 @@ fn trace_options_map_to_types_and_query_parameters() {
 #[test]
 fn trace_info_wire_shape_matches_go() {
     let ti = TraceInfo { trace_type: TRACE_S3, node_name: "n".into(), duration: Duration::from_nanos(7), bytes: 3, custom: HashMap::from([("b".into(), "2".into()), ("a".into(), "1".into())]), ..Default::default() };
-    let v: serde_json::Value = serde_json::to_value(&ti).unwrap();
-    assert_eq!((v["type"].as_u64(), v["dur"].as_i64(), v["bytes"].as_i64()), (Some(4), Some(7), Some(3)));
-    assert_eq!(json(&v["custom"]), r#"{"a":"1","b":"2"}"#);
-    assert!(v.get("msg").is_none() && v.get("http").is_none());
-    let back: TraceInfo = serde_json::from_value(v).unwrap();
+    let value: serde_json::Value = serde_json::to_value(&ti).unwrap();
+    assert_eq!((value["type"].as_u64(), value["dur"].as_i64(), value["bytes"].as_i64()), (Some(4), Some(7), Some(3)));
+    assert_eq!(json(&value["custom"]), r#"{"a":"1","b":"2"}"#);
+    assert!(value.get("msg").is_none() && value.get("http").is_none());
+    let back: TraceInfo = serde_json::from_value(value).unwrap();
     assert_eq!(back, ti);
     let neg: TraceCallStats = serde_json::from_str(r#"{"latency":-5}"#).unwrap();
     assert_eq!(neg.latency, Duration::ZERO);
@@ -200,8 +204,8 @@ fn log_masks_and_kinds() {
         (LOG_KIND_ALL, LOG_MASK_ALL),
         ("other", LOG_MASK_ALL),
     ];
-    for (k, m) in cases {
-        assert_eq!(LogKind::from(k).log_mask(), m, "{k}");
+    for (k, message) in cases {
+        assert_eq!(LogKind::from(k).log_mask(), message, "{k}");
     }
     assert_eq!(LogKind::from(String::from("X")).string(), "X");
     use s3lite_kernel::domain::kernel::pubsub::Maskable;
@@ -223,17 +227,17 @@ fn console_log_entries_filter_by_node_and_level() {
     assert!(!info.send_log("", LOG_MASK_INFO));
     use s3lite_kernel::domain::kernel::pubsub::Maskable;
     assert_eq!(Maskable::mask(&info), LOG_MASK_ERROR.0);
-    let e = Entry::default();
-    assert_eq!(json(&e).contains("\"level\""), true);
+    let entry = Entry::default();
+    assert_eq!(json(&entry).contains("\"level\""), true);
 }
 
 #[test]
 fn tier_type_names_roundtrip() {
-    for (t, n) in [(S3, "s3"), (AZURE, "azure"), (GCS, "gcs"), (SRV, "minio"), (UNSUPPORTED, "unsupported")] {
-        assert_eq!(t.string(), n);
-        assert_eq!(t.to_string(), n);
-        assert_eq!(json(&t), format!("\"{n}\""));
-        assert_eq!(serde_json::from_str::<TierType>(&json(&t)).unwrap(), t);
+    for (token, n) in [(S3, "s3"), (AZURE, "azure"), (GCS, "gcs"), (SRV, "minio"), (UNSUPPORTED, "unsupported")] {
+        assert_eq!(token.string(), n);
+        assert_eq!(token.to_string(), n);
+        assert_eq!(json(&token), format!("\"{n}\""));
+        assert_eq!(serde_json::from_str::<TierType>(&json(&token)).unwrap(), token);
     }
     assert_eq!(TierType::default(), UNSUPPORTED);
     for alias in ["S3", "Azure", "GCS", "MinIO"] {
@@ -242,26 +246,26 @@ fn tier_type_names_roundtrip() {
     assert_eq!(TierType::from_name("tape"), UNSUPPORTED);
 }
 
-fn tier(t: TierType, name: &str) -> TierConfig {
-    let mut c = TierConfig { version: TIER_CONFIG_VER.into(), type_: t, name: name.into(), ..Default::default() };
-    match t {
-        S3 => c.s3 = Some(TierS3 { endpoint: "e-s3".into(), bucket: "b-s3".into(), prefix: "p-s3".into(), region: "r-s3".into(), secret_key: "sk".into(), ..Default::default() }),
-        AZURE => c.azure = Some(TierAzure { endpoint: "e-az".into(), bucket: "b-az".into(), prefix: "p-az".into(), region: "r-az".into(), account_key: "ak".into(), ..Default::default() }),
-        GCS => c.gcs = Some(TierGCS { endpoint: "e-gcs".into(), bucket: "b-gcs".into(), prefix: "p-gcs".into(), region: "r-gcs".into(), creds: "creds".into(), ..Default::default() }),
-        _ => c.srv = Some(TierSrv { endpoint: "e-srv".into(), bucket: "b-srv".into(), prefix: "p-srv".into(), region: "r-srv".into(), secret_key: "sk".into(), ..Default::default() }),
+fn tier(tier_type: TierType, name: &str) -> TierConfig {
+    let mut tier_config = TierConfig { version: TIER_CONFIG_VER.into(), type_: tier_type, name: name.into(), ..Default::default() };
+    match tier_type {
+        S3 => tier_config.s3 = Some(TierS3 { endpoint: "e-s3".into(), bucket: "b-s3".into(), prefix: "p-s3".into(), region: "r-s3".into(), secret_key: "sk".into(), ..Default::default() }),
+        AZURE => tier_config.azure = Some(TierAzure { endpoint: "e-az".into(), bucket: "b-az".into(), prefix: "p-az".into(), region: "r-az".into(), account_key: "ak".into(), ..Default::default() }),
+        GCS => tier_config.gcs = Some(TierGCS { endpoint: "e-gcs".into(), bucket: "b-gcs".into(), prefix: "p-gcs".into(), region: "r-gcs".into(), creds: "creds".into(), ..Default::default() }),
+        _ => tier_config.srv = Some(TierSrv { endpoint: "e-srv".into(), bucket: "b-srv".into(), prefix: "p-srv".into(), region: "r-srv".into(), secret_key: "sk".into(), ..Default::default() }),
     }
-    c
+    tier_config
 }
 
 #[test]
 fn tier_config_accessors_pick_the_section_of_the_type() {
-    for (t, s) in [(S3, "s3"), (AZURE, "az"), (GCS, "gcs"), (SRV, "srv")] {
-        let c = tier(t, "T1");
+    for (token, text) in [(S3, "s3"), (AZURE, "az"), (GCS, "gcs"), (SRV, "srv")] {
+        let tier_config = tier(token, "T1");
         assert_eq!(
-            (c.endpoint(), c.bucket(), c.prefix(), c.region()),
-            (format!("e-{s}"), format!("b-{s}"), format!("p-{s}"), format!("r-{s}"))
+            (tier_config.endpoint(), tier_config.bucket(), tier_config.prefix(), tier_config.region()),
+            (format!("e-{text}"), format!("b-{text}"), format!("p-{text}"), format!("r-{text}"))
         );
-        c.ensure_valid().unwrap();
+        tier_config.ensure_valid().unwrap();
     }
     let none = TierConfig::default();
     assert_eq!((none.endpoint(), none.bucket(), none.prefix(), none.region()), (String::new(), String::new(), String::new(), String::new()));
@@ -271,9 +275,9 @@ fn tier_config_accessors_pick_the_section_of_the_type() {
 
 #[test]
 fn tier_config_validation_reports_the_sentinels() {
-    let mut c = tier(S3, "T");
-    c.version = "v0".into();
-    assert!(c.ensure_valid().unwrap_err().to_string().contains("version"));
+    let mut tier_config = tier(S3, "T");
+    tier_config.version = "v0".into();
+    assert!(tier_config.ensure_valid().unwrap_err().to_string().contains("version"));
     assert!(tier(S3, "").ensure_valid().unwrap_err().to_string().contains("name"));
     let mut hollow = tier(GCS, "T");
     hollow.gcs = None;
@@ -284,13 +288,13 @@ fn tier_config_validation_reports_the_sentinels() {
 
 #[test]
 fn tier_config_clone_redacts_secrets() {
-    for t in [S3, AZURE, GCS, SRV] {
-        let c = tier(t, "T").duplicate();
-        let secret = match t {
-            S3 => c.s3.unwrap().secret_key,
-            AZURE => c.azure.unwrap().account_key,
-            GCS => c.gcs.unwrap().creds,
-            _ => c.srv.unwrap().secret_key,
+    for item in [S3, AZURE, GCS, SRV] {
+        let tier_config = tier(item, "T").duplicate();
+        let secret = match item {
+            S3 => tier_config.s3.unwrap().secret_key,
+            AZURE => tier_config.azure.unwrap().account_key,
+            GCS => tier_config.gcs.unwrap().creds,
+            _ => tier_config.srv.unwrap().secret_key,
         };
         assert_eq!(secret, "REDACTED");
     }
@@ -311,11 +315,11 @@ fn tier_azure_and_gcs_helpers() {
 
 #[test]
 fn arn_parsing_and_formatting() {
-    let a = parse_arn("arn:minio:replication:us-east-1:uuid-1:dest").unwrap();
-    assert_eq!((a.type_.as_str(), a.region.as_str(), a.id.as_str(), a.bucket.as_str()), ("replication", "us-east-1", "uuid-1", "dest"));
-    assert!(a.type_.is_valid() && !a.empty());
-    assert_eq!(a.string(), "arn:minio:replication:us-east-1:uuid-1:dest");
-    assert_eq!(a.to_string(), a.string());
+    let arn = parse_arn("arn:minio:replication:us-east-1:uuid-1:dest").unwrap();
+    assert_eq!((arn.type_.as_str(), arn.region.as_str(), arn.id.as_str(), arn.bucket.as_str()), ("replication", "us-east-1", "uuid-1", "dest"));
+    assert!(arn.type_.is_valid() && !arn.empty());
+    assert_eq!(arn.string(), "arn:minio:replication:us-east-1:uuid-1:dest");
+    assert_eq!(arn.to_string(), arn.string());
     assert!(ARN::default().empty());
     for bad in ["arn:aws:replication:r:i:b", "arn:minio:replication:r:i", "arn:minio:replication:r::b", "arn:minio:replication:r:i:", "arn:minio:a:b:c:d:e"] {
         assert!(parse_arn(bad).is_err(), "{}", bad);
@@ -325,19 +329,19 @@ fn arn_parsing_and_formatting() {
 
 #[test]
 fn bucket_targets_clone_url_and_emptiness() {
-    let mut t = BucketTarget { endpoint: "h:9000".into(), target_bucket: "tb".into(), secure: true, ..Default::default() };
-    t.credentials.access_key = "ak".into();
-    assert_eq!(t.url().scheme, "https");
-    assert_eq!(BucketTarget { secure: false, ..t.clone() }.url().scheme, "http");
-    assert_eq!(t.url().host, "h:9000");
-    assert_eq!(t.string(), "h:9000 tb");
-    assert_eq!(t.to_string(), "h:9000 tb");
-    assert!(!t.empty());
+    let mut bucket_target = BucketTarget { endpoint: "h:9000".into(), target_bucket: "tb".into(), secure: true, ..Default::default() };
+    bucket_target.credentials.access_key = "ak".into();
+    assert_eq!(bucket_target.url().scheme, "https");
+    assert_eq!(BucketTarget { secure: false, ..bucket_target.clone() }.url().scheme, "http");
+    assert_eq!(bucket_target.url().host, "h:9000");
+    assert_eq!(bucket_target.string(), "h:9000 tb");
+    assert_eq!(bucket_target.to_string(), "h:9000 tb");
+    assert!(!bucket_target.empty());
     assert!(BucketTarget::default().empty());
-    assert_eq!(t.duplicate(), t);
+    assert_eq!(bucket_target.duplicate(), bucket_target);
     assert!(BucketTargets::default().empty());
     assert!(BucketTargets { targets: vec![BucketTarget::default()] }.empty());
-    assert!(!BucketTargets { targets: vec![BucketTarget::default(), t] }.empty());
+    assert!(!BucketTargets { targets: vec![BucketTarget::default(), bucket_target] }.empty());
     assert!(BucketTargets { targets: vec![BucketTarget::default(), BucketTarget::default()] }.empty());
     let nil: BucketTargets = serde_json::from_str(r#"{"targets":null}"#).unwrap();
     assert!(nil.targets.is_empty());
@@ -347,12 +351,12 @@ fn bucket_targets_clone_url_and_emptiness() {
 
 #[test]
 fn target_update_operations_come_from_the_query() {
-    let mut q = s3lite_urlkit::Values::new();
-    assert!(get_target_update_ops(&q).is_empty());
-    q.set("creds", "true");
-    q.set("path", "true");
-    q.set("sync", "false");
-    assert_eq!(get_target_update_ops(&q), vec![CREDENTIALS_UPDATE_TYPE, PATH_UPDATE_TYPE]);
+    let mut values = s3lite_urlkit::Values::new();
+    assert!(get_target_update_ops(&values).is_empty());
+    values.set("creds", "true");
+    values.set("path", "true");
+    values.set("sync", "false");
+    assert_eq!(get_target_update_ops(&values), vec![CREDENTIALS_UPDATE_TYPE, PATH_UPDATE_TYPE]);
     assert_eq!(CREDENTIALS_UPDATE_TYPE.string(), "creds");
     assert_eq!(HEALTH_CHECK_DURATION_UPDATE_TYPE.to_string(), "healthcheck");
     assert_eq!(CONFIGURATION_UPDATE_TYPE.string(), "");
@@ -369,77 +373,77 @@ fn bucket_quota_validation() {
 
 #[test]
 fn batch_job_types_intern_known_names() {
-    for (n, t) in [("replicate", BATCH_JOB_REPLICATE), ("keyrotate", BATCH_JOB_KEY_ROTATE), ("expire", BATCH_JOB_EXPIRE), ("catalog", BATCH_JOB_CATALOG)] {
-        assert_eq!(BatchJobType::from(n), t);
-        assert_eq!(BatchJobType::from(&n.to_string()), t);
-        assert_eq!(BatchJobType::from(n.to_string()), t);
-        assert_eq!(t.string(), n);
-        assert_eq!(t.as_str(), n);
-        assert_eq!(t.to_string(), n);
-        assert!(t == n && t == *n && t == n.to_string());
-        assert_eq!(json(&t), format!("\"{n}\""));
-        assert_eq!(serde_json::from_str::<BatchJobType>(&json(&t)).unwrap(), t);
+    for (n, token) in [("replicate", BATCH_JOB_REPLICATE), ("keyrotate", BATCH_JOB_KEY_ROTATE), ("expire", BATCH_JOB_EXPIRE), ("catalog", BATCH_JOB_CATALOG)] {
+        assert_eq!(BatchJobType::from(n), token);
+        assert_eq!(BatchJobType::from(&n.to_string()), token);
+        assert_eq!(BatchJobType::from(n.to_string()), token);
+        assert_eq!(token.string(), n);
+        assert_eq!(token.as_str(), n);
+        assert_eq!(token.to_string(), n);
+        assert!(token == n && token == *n && token == n.to_string());
+        assert_eq!(json(&token), format!("\"{n}\""));
+        assert_eq!(serde_json::from_str::<BatchJobType>(&json(&token)).unwrap(), token);
     }
     assert_eq!(BatchJobType::default().as_str(), "");
     assert_eq!(BatchJobType::from("").as_str(), "");
     assert_eq!(BatchJobType::from("custom").as_str(), "custom");
-    let r: ListBatchJobsResult = serde_json::from_str(r#"{"jobs":null}"#).unwrap();
-    assert_eq!(json(&r), r#"{"jobs":null}"#);
+    let parsed: ListBatchJobsResult = serde_json::from_str(r#"{"jobs":null}"#).unwrap();
+    assert_eq!(json(&parsed), r#"{"jobs":null}"#);
 }
 
 #[test]
 fn timings_are_measured_in_nanoseconds() {
     assert_eq!(TimeDurations::default().measure(), Timings::default());
-    let mut d = TimeDurations::from(vec![Duration::from_nanos(30), Duration::from_nanos(10)]);
-    d.extend([Duration::from_nanos(20), Duration::from_nanos(40)]);
-    assert_eq!(d.len(), 4);
-    let t = d.measure();
-    assert_eq!((t.min, t.max, t.avg, t.range), (10, 40, 25, 30));
+    let mut time_durations = TimeDurations::from(vec![Duration::from_nanos(30), Duration::from_nanos(10)]);
+    time_durations.extend([Duration::from_nanos(20), Duration::from_nanos(40)]);
+    assert_eq!(time_durations.len(), 4);
+    let measure = time_durations.measure();
+    assert_eq!((measure.min, measure.max, measure.avg, measure.range), (10, 40, 25, 30));
     assert_eq!(json(&TimeDurations(vec![Duration::from_nanos(5)])), "[5]");
     let back: TimeDurations = serde_json::from_str("[5,-1]").unwrap();
     assert_eq!(back.0, vec![Duration::from_nanos(5), Duration::ZERO]);
     assert!(serde_json::from_str::<TimeDurations>("null").unwrap().is_empty());
-    d.clear();
-    assert!(d.is_empty());
+    time_durations.clear();
+    assert!(time_durations.is_empty());
 }
 
 #[test]
 fn speedtest_stats_send_nil_servers_before_the_first_result() {
     assert!(json(&SpeedTestStats::default()).contains(r#""servers":null"#));
-    let s: SpeedTestStats = serde_json::from_str(r#"{"servers":null}"#).unwrap();
-    assert!(s.servers.is_empty());
-    let s = SpeedTestStats { servers: vec![SpeedTestStatServer::default()], ..Default::default() };
-    assert!(json(&s).contains(r#""servers":[{"#));
+    let text: SpeedTestStats = serde_json::from_str(r#"{"servers":null}"#).unwrap();
+    assert!(text.servers.is_empty());
+    let text = SpeedTestStats { servers: vec![SpeedTestStatServer::default()], ..Default::default() };
+    assert!(json(&text).contains(r#""servers":[{"#));
 }
 
 #[test]
 fn proxy_metrics_add_and_convert() {
-    let a = ProxyMetric { put_tag_total: 1, get_tag_total: 2, rmv_tag_total: 3, get_total: 4, head_total: 5, put_tag_failed_total: 6, get_tag_failed_total: 7, rmv_tag_failed_total: 8, get_failed_total: 9, head_failed_total: 10 };
-    let mut sum = a.clone();
-    sum.add(a.clone());
+    let proxy_metric = ProxyMetric { put_tag_total: 1, get_tag_total: 2, rmv_tag_total: 3, get_total: 4, head_total: 5, put_tag_failed_total: 6, get_tag_failed_total: 7, rmv_tag_failed_total: 8, get_failed_total: 9, head_failed_total: 10 };
+    let mut sum = proxy_metric.clone();
+    sum.add(proxy_metric.clone());
     assert_eq!((sum.put_tag_total, sum.head_failed_total, sum.get_total), (2, 20, 8));
-    let r = ReplProxyMetric::from(a);
-    assert_eq!((r.put_tag_total, r.get_tag_total, r.rmv_tag_total, r.get_total, r.head_total), (1, 2, 3, 4, 5));
-    assert_eq!((r.put_tag_failed_total, r.get_tag_failed_total, r.rmv_tag_failed_total, r.get_failed_total, r.head_failed_total), (6, 7, 8, 9, 10));
+    let repl_proxy_metric = ReplProxyMetric::from(proxy_metric);
+    assert_eq!((repl_proxy_metric.put_tag_total, repl_proxy_metric.get_tag_total, repl_proxy_metric.rmv_tag_total, repl_proxy_metric.get_total, repl_proxy_metric.head_total), (1, 2, 3, 4, 5));
+    assert_eq!((repl_proxy_metric.put_tag_failed_total, repl_proxy_metric.get_tag_failed_total, repl_proxy_metric.rmv_tag_failed_total, repl_proxy_metric.get_failed_total, repl_proxy_metric.head_failed_total), (6, 7, 8, 9, 10));
     let mut acc = ReplProxyMetric::default();
-    acc.add_entry(r.clone());
-    acc.add_entry(r);
+    acc.add_entry(repl_proxy_metric.clone());
+    acc.add_entry(repl_proxy_metric);
     assert_eq!((acc.put_tag_total, acc.head_failed_total), (2, 20));
 }
 
 #[test]
 fn proxy_metric_wire_names_and_msgp_codec() {
-    let a = ProxyMetric { put_tag_total: 1, get_tag_total: 2, rmv_tag_total: 3, get_total: 4, head_total: 5, put_tag_failed_total: 6, get_tag_failed_total: 7, rmv_tag_failed_total: 8, get_failed_total: 9, head_failed_total: 10 };
-    let v = serde_json::to_value(&a).unwrap();
-    assert_eq!(v["putTaggingProxyTotal"], 1);
-    assert_eq!(v["headProxyFailed"], 10);
+    let proxy_metric = ProxyMetric { put_tag_total: 1, get_tag_total: 2, rmv_tag_total: 3, get_total: 4, head_total: 5, put_tag_failed_total: 6, get_tag_failed_total: 7, rmv_tag_failed_total: 8, get_failed_total: 9, head_failed_total: 10 };
+    let value = serde_json::to_value(&proxy_metric).unwrap();
+    assert_eq!(value["putTaggingProxyTotal"], 1);
+    assert_eq!(value["headProxyFailed"], 10);
     // the short msgp names are accepted on input
     let short: ProxyMetric = serde_json::from_str(r#"{"ptc":1,"gtc":2,"rtc":3,"gc":4,"hc":5,"ptf":6,"gtf":7,"rtf":8,"gf":9,"hf":10}"#).unwrap();
-    assert_eq!(short, a);
-    let packed = a.marshal_msg(Vec::new()).unwrap();
+    assert_eq!(short, proxy_metric);
+    let packed = proxy_metric.marshal_msg(Vec::new()).unwrap();
     let mut back = ProxyMetric::default();
     assert!(back.unmarshal_msg(&packed).unwrap().is_empty());
-    assert_eq!(back, a);
+    assert_eq!(back, proxy_metric);
     // unknown keys are skipped, truncated input is an error
     let mut with_extra = Vec::new();
     with_extra.extend_from_slice(&[0x82, 0xa3]);
@@ -448,9 +452,9 @@ fn proxy_metric_wire_names_and_msgp_codec() {
     with_extra.extend_from_slice(&[0xa2]);
     with_extra.extend_from_slice(b"gc");
     with_extra.push(0x07);
-    let mut p = ProxyMetric::default();
-    assert!(p.unmarshal_msg(&with_extra).unwrap().is_empty());
-    assert_eq!(p.get_total, 7);
+    let mut other_proxy_metric = ProxyMetric::default();
+    assert!(other_proxy_metric.unmarshal_msg(&with_extra).unwrap().is_empty());
+    assert_eq!(other_proxy_metric.get_total, 7);
     assert!(ProxyMetric::default().unmarshal_msg(&packed[..packed.len() - 1]).is_err());
 }
 
@@ -467,13 +471,13 @@ fn trace_http_records_also_read_their_positional_form() {
 
 #[test]
 fn trace_headers_travel_as_go_writes_them() {
-    let mut h = http::HeaderMap::new();
-    h.append("x-b", http::HeaderValue::from_static("1"));
-    h.append("x-b", http::HeaderValue::from_static("2"));
-    h.append("content-type", http::HeaderValue::from_static("text/plain"));
-    let response = TraceResponseInfo { headers: h.clone(), ..Default::default() };
-    let v = serde_json::to_value(&response).unwrap();
-    assert_eq!(json(&v["headers"]), r#"{"Content-Type":["text/plain"],"X-B":["1","2"]}"#, "canonical keys, sorted");
-    assert_eq!(serde_json::from_value::<TraceResponseInfo>(v).unwrap().headers, h);
+    let mut header_map = http::HeaderMap::new();
+    header_map.append("x-b", http::HeaderValue::from_static("1"));
+    header_map.append("x-b", http::HeaderValue::from_static("2"));
+    header_map.append("content-type", http::HeaderValue::from_static("text/plain"));
+    let response = TraceResponseInfo { headers: header_map.clone(), ..Default::default() };
+    let value = serde_json::to_value(&response).unwrap();
+    assert_eq!(json(&value["headers"]), r#"{"Content-Type":["text/plain"],"X-B":["1","2"]}"#, "canonical keys, sorted");
+    assert_eq!(serde_json::from_value::<TraceResponseInfo>(value).unwrap().headers, header_map);
     assert!(serde_json::to_value(TraceResponseInfo::default()).unwrap().get("headers").is_none(), "no headers, no key");
 }

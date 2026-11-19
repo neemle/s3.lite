@@ -3,22 +3,22 @@ use super::super::*;
 use super::*;
 
 // MethodNotAllowed on the object
-generic_error_type!(MethodNotAllowed, "MethodNotAllowed", |error| "Method not allowed: ".to_string() + &error.bucket + "/" + &error.object);
+generic_error_type!(MethodNotAllowed, |error| "Method not allowed: ".to_string() + &error.bucket + "/" + &error.object);
 
 // ObjectLocked object is currently WORM protected.
-generic_error_type!(ObjectLocked, "ObjectLocked", |error| "Object is WORM protected and cannot be overwritten: ".to_string() + &error.bucket + "/" + &error.object + "(" + &error.version_id + ")");
+generic_error_type!(ObjectLocked, |error| "Object is WORM protected and cannot be overwritten: ".to_string() + &error.bucket + "/" + &error.object + "(" + &error.version_id + ")");
 
 // ObjectAlreadyExists object already exists.
-generic_error_type!(ObjectAlreadyExists, "ObjectAlreadyExists", |error| "Object: ".to_string() + &error.bucket + "/" + &error.object + " already exists");
+generic_error_type!(ObjectAlreadyExists, |error| "Object: ".to_string() + &error.bucket + "/" + &error.object + " already exists");
 
 // ObjectExistsAsDirectory object already exists as a directory.
-generic_error_type!(ObjectExistsAsDirectory, "ObjectExistsAsDirectory", |error| "Object exists on : ".to_string() + &error.bucket + " as directory " + &error.object);
+generic_error_type!(ObjectExistsAsDirectory, |error| "Object exists on : ".to_string() + &error.bucket + " as directory " + &error.object);
 
 // PrefixAccessDenied object access is denied.
-generic_error_type!(PrefixAccessDenied, "PrefixAccessDenied", |error| "Prefix access is denied: ".to_string() + &error.bucket + SLASH_SEPARATOR + &error.object);
+generic_error_type!(PrefixAccessDenied, |error| "Prefix access is denied: ".to_string() + &error.bucket + SLASH_SEPARATOR + &error.object);
 
 // BucketExists bucket exists.
-generic_error_type!(BucketExists, "BucketExists", |error| "Bucket exists: ".to_string() + &error.bucket);
+generic_error_type!(BucketExists, |error| "Bucket exists: ".to_string() + &error.bucket);
 
 // InvalidUploadIDKeyCombination - invalid upload id and key marker combination.
 #[derive(Debug, Clone, Default)]
@@ -39,34 +39,34 @@ impl std::fmt::Display for InvalidUploadIDKeyCombination {
 impl std::error::Error for InvalidUploadIDKeyCombination {}
 
 // BucketPolicyNotFound - no bucket policy found.
-generic_error_type!(BucketPolicyNotFound, "BucketPolicyNotFound", |error| "No bucket policy configuration found for bucket: ".to_string() + &error.bucket);
+generic_error_type!(BucketPolicyNotFound, |error| "No bucket policy configuration found for bucket: ".to_string() + &error.bucket);
 
 // BucketLifecycleNotFound - no bucket lifecycle found.
-generic_error_type!(BucketLifecycleNotFound, "BucketLifecycleNotFound", |error| "No bucket lifecycle configuration found for bucket : ".to_string() + &error.bucket);
+generic_error_type!(BucketLifecycleNotFound, |error| "No bucket lifecycle configuration found for bucket : ".to_string() + &error.bucket);
 
 // BucketSSEConfigNotFound - no bucket encryption found
-generic_error_type!(BucketSSEConfigNotFound, "BucketSSEConfigNotFound", |error| "No bucket encryption configuration found for bucket: ".to_string() + &error.bucket);
+generic_error_type!(BucketSSEConfigNotFound, |error| "No bucket encryption configuration found for bucket: ".to_string() + &error.bucket);
 
 // BucketTaggingNotFound - no bucket tags found
-generic_error_type!(BucketTaggingNotFound, "BucketTaggingNotFound", |error| "No bucket tags found for bucket: ".to_string() + &error.bucket);
+generic_error_type!(BucketTaggingNotFound, |error| "No bucket tags found for bucket: ".to_string() + &error.bucket);
 
 // BucketObjectLockConfigNotFound - no bucket object lock config found
-generic_error_type!(BucketObjectLockConfigNotFound, "BucketObjectLockConfigNotFound", |error| "No bucket object lock configuration found for bucket: ".to_string() + &error.bucket);
+generic_error_type!(BucketObjectLockConfigNotFound, |error| "No bucket object lock configuration found for bucket: ".to_string() + &error.bucket);
 
 // BucketQuotaConfigNotFound - no bucket quota config found.
-generic_error_type!(BucketQuotaConfigNotFound, "BucketQuotaConfigNotFound", |error| "No quota config found for bucket : ".to_string() + &error.bucket);
+generic_error_type!(BucketQuotaConfigNotFound, |error| "No quota config found for bucket : ".to_string() + &error.bucket);
 
 // BucketQuotaExceeded - bucket quota exceeded.
-generic_error_type!(BucketQuotaExceeded, "BucketQuotaExceeded", |error| "Bucket quota exceeded for bucket: ".to_string() + &error.bucket);
+generic_error_type!(BucketQuotaExceeded, |error| "Bucket quota exceeded for bucket: ".to_string() + &error.bucket);
 
 // BucketReplicationConfigNotFound - no bucket replication config found
-generic_error_type!(BucketReplicationConfigNotFound, "BucketReplicationConfigNotFound", |error| "The replication configuration was not found: ".to_string() + &error.bucket);
+generic_error_type!(BucketReplicationConfigNotFound, |error| "The replication configuration was not found: ".to_string() + &error.bucket);
 
 // BucketRemoteDestinationNotFound bucket does not exist.
-generic_error_type!(BucketRemoteDestinationNotFound, "BucketRemoteDestinationNotFound", |error| "Destination bucket does not exist: ".to_string() + &error.bucket);
+generic_error_type!(BucketRemoteDestinationNotFound, |error| "Destination bucket does not exist: ".to_string() + &error.bucket);
 
 // BucketRemoteTargetNotFound remote target does not exist.
-generic_error_type!(BucketRemoteTargetNotFound, "BucketRemoteTargetNotFound", |error| "Remote target not found: ".to_string() + &error.bucket);
+generic_error_type!(BucketRemoteTargetNotFound, |error| "Remote target not found: ".to_string() + &error.bucket);
 
 // RemoteTargetConnectionErr remote target connection failure.
 #[derive(Debug, Default, Clone)]
@@ -116,59 +116,59 @@ impl std::fmt::Display for BucketRemoteIdenticalToSource {
 impl std::error::Error for BucketRemoteIdenticalToSource {}
 
 // BucketRemoteAlreadyExists remote already exists for this target type.
-generic_error_type!(BucketRemoteAlreadyExists, "BucketRemoteAlreadyExists", |error| "Remote already exists for this bucket: ".to_string() + &error.bucket);
+generic_error_type!(BucketRemoteAlreadyExists, |error| "Remote already exists for this bucket: ".to_string() + &error.bucket);
 
 // BucketRemoteLabelInUse remote already exists for this target label.
-generic_error_type!(BucketRemoteLabelInUse, "BucketRemoteLabelInUse", |error| "Remote with this label already exists for this bucket: ".to_string() + &error.bucket);
+generic_error_type!(BucketRemoteLabelInUse, |error| "Remote with this label already exists for this bucket: ".to_string() + &error.bucket);
 
 // BucketRemoteArnTypeInvalid arn type for remote is not valid.
-generic_error_type!(BucketRemoteArnTypeInvalid, "BucketRemoteArnTypeInvalid", |error| "Remote ARN type not valid: ".to_string() + &error.bucket);
+generic_error_type!(BucketRemoteArnTypeInvalid, |error| "Remote ARN type not valid: ".to_string() + &error.bucket);
 
 // BucketRemoteArnInvalid arn needs to be specified.
-generic_error_type!(BucketRemoteArnInvalid, "BucketRemoteArnInvalid", |error| "Remote ARN has invalid format: ".to_string() + &error.bucket);
+generic_error_type!(BucketRemoteArnInvalid, |error| "Remote ARN has invalid format: ".to_string() + &error.bucket);
 
 // BucketRemoteRemoveDisallowed when replication configuration exists
-generic_error_type!(BucketRemoteRemoveDisallowed, "BucketRemoteRemoveDisallowed", |error| "Replication configuration exists with this ARN:".to_string() + &error.bucket);
+generic_error_type!(BucketRemoteRemoveDisallowed, |error| "Replication configuration exists with this ARN:".to_string() + &error.bucket);
 
 // BucketRemoteTargetNotVersioned remote target does not have versioning enabled.
-generic_error_type!(BucketRemoteTargetNotVersioned, "BucketRemoteTargetNotVersioned", |error| "Remote target does not have versioning enabled: ".to_string() + &error.bucket);
+generic_error_type!(BucketRemoteTargetNotVersioned, |error| "Remote target does not have versioning enabled: ".to_string() + &error.bucket);
 
 // BucketReplicationSourceNotVersioned replication source does not have versioning enabled.
-generic_error_type!(BucketReplicationSourceNotVersioned, "BucketReplicationSourceNotVersioned", |error| "Replication source does not have versioning enabled: ".to_string() + &error.bucket);
+generic_error_type!(BucketReplicationSourceNotVersioned, |error| "Replication source does not have versioning enabled: ".to_string() + &error.bucket);
 
 // TransitionStorageClassNotFound remote tier not configured.
-generic_error_type!(TransitionStorageClassNotFound, "TransitionStorageClassNotFound", |error| "Transition storage class not found ".to_string());
+generic_error_type!(TransitionStorageClassNotFound, |error| "Transition storage class not found ".to_string());
 
 // InvalidObjectState restore-object doesn't apply for the current state of the object.
-generic_error_type!(InvalidObjectState, "InvalidObjectState", |error| "The operation is not valid for the current state of the object ".to_string() + &error.bucket + "/" + &error.object + "(" + &error.version_id + ")");
+generic_error_type!(InvalidObjectState, |error| "The operation is not valid for the current state of the object ".to_string() + &error.bucket + "/" + &error.object + "(" + &error.version_id + ")");
 
 // Bucket related errors.
 
 // BucketNameInvalid - bucketname provided is invalid.
 // Error returns string an error formatted as the given text.
-generic_error_type!(BucketNameInvalid, "BucketNameInvalid", |error| "Bucket name invalid: ".to_string() + &error.bucket);
+generic_error_type!(BucketNameInvalid, |error| "Bucket name invalid: ".to_string() + &error.bucket);
 
 // Object related errors.
 
 // ObjectNameInvalid - object name provided is invalid.
 // Error returns string an error formatted as the given text.
-generic_error_type!(ObjectNameInvalid, "ObjectNameInvalid", |error| "Object name invalid: ".to_string() + &error.bucket + "/" + &error.object);
+generic_error_type!(ObjectNameInvalid, |error| "Object name invalid: ".to_string() + &error.bucket + "/" + &error.object);
 
 // ObjectNameTooLong - object name too long.
 // Error returns string an error formatted as the given text.
-generic_error_type!(ObjectNameTooLong, "ObjectNameTooLong", |error| "Object name too long: ".to_string() + &error.bucket + "/" + &error.object);
+generic_error_type!(ObjectNameTooLong, |error| "Object name too long: ".to_string() + &error.bucket + "/" + &error.object);
 
 // ObjectNamePrefixAsSlash - object name has a slash as prefix.
 // Error returns string an error formatted as the given text.
-generic_error_type!(ObjectNamePrefixAsSlash, "ObjectNamePrefixAsSlash", |error| "Object name contains forward slash as prefix: ".to_string() + &error.bucket + "/" + &error.object);
+generic_error_type!(ObjectNamePrefixAsSlash, |error| "Object name contains forward slash as prefix: ".to_string() + &error.bucket + "/" + &error.object);
 
 // AllAccessDisabled All access to this object has been disabled
 // Error returns string an error formatted as the given text.
-generic_error_type!(AllAccessDisabled, "AllAccessDisabled", |error| "All access to this object has been disabled".to_string());
+generic_error_type!(AllAccessDisabled, |error| "All access to this object has been disabled".to_string());
 
 // IncompleteBody You did not provide the number of bytes specified by the Content-Length HTTP header.
 // Error returns string an error formatted as the given text.
-generic_error_type!(IncompleteBody, "IncompleteBody", |error| error.bucket.clone() + "/" + &error.object + " has incomplete body");
+generic_error_type!(IncompleteBody, |error| error.bucket.clone() + "/" + &error.object + " has incomplete body");
 
 // InvalidRange - invalid range typed error.
 #[derive(Debug, Clone, Default)]
@@ -190,10 +190,10 @@ impl std::fmt::Display for InvalidRange {
 impl std::error::Error for InvalidRange {}
 
 // ObjectTooLarge error returned when the size of the object > max object size allowed (5G) per request.
-generic_error_type!(ObjectTooLarge, "ObjectTooLarge", |error| "size of the object greater than what is allowed(5G)".to_string());
+generic_error_type!(ObjectTooLarge, |error| "size of the object greater than what is allowed(5G)".to_string());
 
 // ObjectTooSmall error returned when the size of the object < what is expected.
-generic_error_type!(ObjectTooSmall, "ObjectTooSmall", |error| "size of the object less than what is expected".to_string());
+generic_error_type!(ObjectTooSmall, |error| "size of the object less than what is expected".to_string());
 
 // OperationTimedOut - a timeout occurred.
 #[derive(Debug, Clone, Default)]
@@ -276,7 +276,8 @@ pub fn complete_multipart_checksum_mismatch(algorithm: &str) -> Error {
     if algorithm != "" {
         description = format!("The {} you specified did not match the calculated checksum.", algorithm);
     }
-    anyhow!("{}: {}", MultipartChecksumError::CompleteMultipartChecksumMismatch, description)
+    // fmt.Errorf("%w: %s", MultipartChecksumError::CompleteMultipartChecksumMismatch, description): the sentinel stays reachable (errors.Is)
+    anyhow::Error::new(SentinelWrap { msg: format!("{}: {}", MultipartChecksumError::CompleteMultipartChecksumMismatch, description), err: anyhow::Error::new(MultipartChecksumError::CompleteMultipartChecksumMismatch) })
 }
 
 // completeMultipartChecksumTypeMismatch reports an explicit checksum type that

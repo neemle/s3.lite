@@ -57,47 +57,89 @@ macro_rules! serve {
     }};
 }
 
+type CallLog<T> = Arc<Mutex<Vec<T>>>;
+type Verdict = Arc<Mutex<Option<StorageError>>>;
+
+// What the far drive saw of each metadata call.
+struct MetadataLogs {
+    write: CallLog<(String, String, String, String)>,
+    update: CallLog<(String, String)>,
+    delete: CallLog<(String, String, bool)>,
+    rename: CallLog<(String, String, String, String)>,
+    part: CallLog<(String, String, Vec<u8>, String)>,
+    write_all: CallLog<(String, String, Vec<u8>)>,
+    delete_file: CallLog<(String, String, bool)>,
+}
+
+fn serve_metadata_calls(grid: &TestGrid, verdict: &Verdict) -> MetadataLogs {
+    MetadataLogs {
+        write: serve!(grid, STORAGE_WRITE_METADATA_RPC, |test_part: &mut MetadataHandlerParams| (test_part.disk_id.clone(), test_part.orig_volume.clone(), test_part.volume.clone(), test_part.file_path.clone()), verdict),
+        update: serve!(grid, STORAGE_UPDATE_METADATA_RPC, |test_part: &mut MetadataHandlerParams| (test_part.volume.clone(), test_part.file_path.clone()), verdict),
+        delete: serve!(grid, STORAGE_DELETE_VERSION_RPC, |test_part: &mut DeleteVersionHandlerParams| (test_part.volume.clone(), test_part.file_path.clone(), test_part.force_del_marker), verdict),
+        rename: serve!(grid, STORAGE_RENAME_FILE_RPC, |test_part: &mut RenameFileHandlerParams| (test_part.src_volume.clone(), test_part.src_file_path.clone(), test_part.dst_volume.clone(), test_part.dst_file_path.clone()), verdict),
+        part: serve!(grid, STORAGE_RENAME_PART_RPC, |test_part: &mut RenamePartHandlerParams| (test_part.src_volume.clone(), test_part.dst_file_path.clone(), test_part.meta.clone(), test_part.skip_parent.clone()), verdict),
+        write_all: serve!(grid, STORAGE_WRITE_ALL_RPC, |test_part: &mut WriteAllHandlerParams| (test_part.volume.clone(), test_part.file_path.clone(), test_part.buf.clone()), verdict),
+        delete_file: serve!(grid, STORAGE_DELETE_FILE_RPC, |test_part: &mut DeleteFileHandlerParams| (test_part.volume.clone(), test_part.file_path.clone(), test_part.opts.immediate), verdict),
+    }
+}
+
+async fn first_metadata_results(api: &dyn StorageAPI, ctx: &Ctx) -> Vec<anyhow::Result<()>> {
+    vec![
+        api.write_metadata(ctx, "orig".into(), StoragePath::new("vol", "obj"), FileInfo::default()).await,
+        api.update_metadata(ctx, StoragePath::new("vol", "obj"), FileInfo::default(), UpdateMetadataOpts::default()).await,
+        api.delete_version(ctx, StoragePath::new("vol", "obj"), FileInfo::default(), DeleteVersionOpts { force_del_marker: true, opts: DeleteOptions::default() }).await,
+        api.rename_file(ctx, mv()).await,
+    ]
+}
+
+async fn second_metadata_results(api: &dyn StorageAPI, ctx: &Ctx, immediate: bool) -> Vec<anyhow::Result<()>> {
+    vec![
+        api.rename_part(ctx, mv(), b"meta".to_vec(), "parent".into()).await,
+        api.write_all(ctx, "vol".into(), "file".into(), b"bytes".to_vec()).await,
+        api.delete(ctx, "vol".into(), "file".into(), DeleteOptions { immediate, ..Default::default() }).await,
+    ]
+}
+
+fn check_metadata_results(results: Vec<anyhow::Result<()>>, failing: bool) {
+    for result in results {
+        if failing {
+            assert!(typed(&result.unwrap_err(), &StorageError::FaultyDisk));
+        } else {
+            result.unwrap();
+        }
+    }
+}
+
+async fn run_metadata_rounds(api: &dyn StorageAPI, ctx: &Ctx, verdict: &Verdict) {
+    for round in 0..2 {
+        if round == 1 {
+            *verdict.lock().unwrap() = Some(StorageError::FaultyDisk);
+        }
+        let mut results = first_metadata_results(api, ctx).await;
+        results.extend(second_metadata_results(api, ctx, round == 0).await);
+        check_metadata_results(results, round == 1);
+    }
+}
+
+fn assert_metadata_logs(logs: &MetadataLogs) {
+    assert_eq!(logs.write.lock().unwrap()[0], ("disk-1".to_string(), "orig".to_string(), "vol".to_string(), "obj".to_string()));
+    assert_eq!(logs.update.lock().unwrap()[0], ("vol".to_string(), "obj".to_string()));
+    assert_eq!(logs.delete.lock().unwrap()[0], ("vol".to_string(), "obj".to_string(), true));
+    assert_eq!(logs.rename.lock().unwrap()[0], ("src-vol".to_string(), "src/path".to_string(), "dst-vol".to_string(), "dst/path".to_string()));
+    assert_eq!(logs.part.lock().unwrap()[0], ("src-vol".to_string(), "dst/path".to_string(), b"meta".to_vec(), "parent".to_string()));
+    assert_eq!(logs.write_all.lock().unwrap()[0], ("vol".to_string(), "file".to_string(), b"bytes".to_vec()));
+    assert_eq!(logs.delete_file.lock().unwrap().iter().map(|call| call.2).collect::<Vec<_>>(), vec![true, false]);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_metadata_calls_send_their_parameters_and_map_the_error_of_the_drive() {
     let (grid, client) = pair().await;
     let api: &dyn StorageAPI = &client;
     let ctx = Ctx::background();
     let verdict = Arc::new(Mutex::new(None::<StorageError>));
-    let write = serve!(grid, STORAGE_WRITE_METADATA_RPC, |p: &mut MetadataHandlerParams| (p.disk_id.clone(), p.orig_volume.clone(), p.volume.clone(), p.file_path.clone()), verdict);
-    let update = serve!(grid, STORAGE_UPDATE_METADATA_RPC, |p: &mut MetadataHandlerParams| (p.volume.clone(), p.file_path.clone()), verdict);
-    let delete = serve!(grid, STORAGE_DELETE_VERSION_RPC, |p: &mut DeleteVersionHandlerParams| (p.volume.clone(), p.file_path.clone(), p.force_del_marker), verdict);
-    let rename = serve!(grid, STORAGE_RENAME_FILE_RPC, |p: &mut RenameFileHandlerParams| (p.src_volume.clone(), p.src_file_path.clone(), p.dst_volume.clone(), p.dst_file_path.clone()), verdict);
-    let part = serve!(grid, STORAGE_RENAME_PART_RPC, |p: &mut RenamePartHandlerParams| (p.src_volume.clone(), p.dst_file_path.clone(), p.meta.clone(), p.skip_parent.clone()), verdict);
-    let write_all = serve!(grid, STORAGE_WRITE_ALL_RPC, |p: &mut WriteAllHandlerParams| (p.volume.clone(), p.file_path.clone(), p.buf.clone()), verdict);
-    let delete_file = serve!(grid, STORAGE_DELETE_FILE_RPC, |p: &mut DeleteFileHandlerParams| (p.volume.clone(), p.file_path.clone(), p.opts.immediate), verdict);
-
-    for round in 0..2 {
-        if round == 1 {
-            *verdict.lock().unwrap() = Some(StorageError::FaultyDisk);
-        }
-        let results = vec![
-            api.write_metadata(&ctx, "orig".into(), StoragePath::new("vol", "obj"), FileInfo::default()).await,
-            api.update_metadata(&ctx, StoragePath::new("vol", "obj"), FileInfo::default(), UpdateMetadataOpts::default()).await,
-            api.delete_version(&ctx, StoragePath::new("vol", "obj"), FileInfo::default(), DeleteVersionOpts { force_del_marker: true, opts: DeleteOptions::default() }).await,
-            api.rename_file(&ctx, mv()).await,
-            api.rename_part(&ctx, mv(), b"meta".to_vec(), "parent".into()).await,
-            api.write_all(&ctx, "vol".into(), "file".into(), b"bytes".to_vec()).await,
-            api.delete(&ctx, "vol".into(), "file".into(), DeleteOptions { immediate: round == 0, ..Default::default() }).await,
-        ];
-        for result in results {
-            match round {
-                0 => result.unwrap(),
-                _ => assert!(typed(&result.unwrap_err(), &StorageError::FaultyDisk)),
-            }
-        }
-    }
-    assert_eq!(write.lock().unwrap()[0], ("disk-1".to_string(), "orig".to_string(), "vol".to_string(), "obj".to_string()));
-    assert_eq!(update.lock().unwrap()[0], ("vol".to_string(), "obj".to_string()));
-    assert_eq!(delete.lock().unwrap()[0], ("vol".to_string(), "obj".to_string(), true));
-    assert_eq!(rename.lock().unwrap()[0], ("src-vol".to_string(), "src/path".to_string(), "dst-vol".to_string(), "dst/path".to_string()));
-    assert_eq!(part.lock().unwrap()[0], ("src-vol".to_string(), "dst/path".to_string(), b"meta".to_vec(), "parent".to_string()));
-    assert_eq!(write_all.lock().unwrap()[0], ("vol".to_string(), "file".to_string(), b"bytes".to_vec()));
-    assert_eq!(delete_file.lock().unwrap().iter().map(|call| call.2).collect::<Vec<_>>(), vec![true, false]);
+    let logs = serve_metadata_calls(&grid, &verdict);
+    run_metadata_rounds(api, &ctx, &verdict).await;
+    assert_metadata_logs(&logs);
     grid.cleanup();
 }
 
@@ -105,17 +147,13 @@ fn grib() -> grid::NoPayload {
     grid::NoPayload {}
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn reads_over_the_grid_return_what_the_drive_answers() {
-    let (grid, client) = pair().await;
-    let api: &dyn StorageAPI = &client;
-    let ctx = Ctx::background();
-    let verdict = Arc::new(Mutex::new(None::<StorageError>));
-    let fail = {
-        let verdict = verdict.clone();
-        move || verdict.lock().unwrap().clone().and_then(fail_with)
-    };
-    let fail_for_info = fail.clone();
+fn failer(verdict: &Verdict) -> impl Fn() -> Option<RemoteErr> + Clone + Send + Sync + 'static {
+    let verdict = verdict.clone();
+    move || verdict.lock().unwrap().clone().and_then(fail_with)
+}
+
+fn serve_file_reads(grid: &TestGrid, verdict: &Verdict) {
+    let fail = failer(verdict);
     STORAGE_READ_VERSION_RPC
         .register_handler(&grid.managers[1], Arc::new({ let fail = fail.clone(); move |mss: &mut grid::MSS| (FileInfo { volume: mss.get_value(STORAGE_REST_VERSION_ID), ..Default::default() }, fail()) }), &[DISK])
         .unwrap();
@@ -125,42 +163,196 @@ async fn reads_over_the_grid_return_what_the_drive_answers() {
     STORAGE_READ_ALL_RPC
         .register_handler(&grid.managers[1], Arc::new({ let fail = fail.clone(); move |_: &mut ReadAllHandlerParams| (grid::Bytes(Some(b"all".to_vec())), fail()) }), &[DISK])
         .unwrap();
+}
+
+fn serve_volume_and_renames(grid: &TestGrid, verdict: &Verdict) {
+    let fail = failer(verdict);
     STORAGE_STAT_VOL_RPC
-        .register_handler(&grid.managers[1], Arc::new(move |_: &mut grid::MSS| (VolInfo::default(), fail_for_info())), &[DISK])
+        .register_handler(&grid.managers[1], Arc::new({ let fail = fail.clone(); move |_: &mut grid::MSS| (VolInfo::default(), fail()) }), &[DISK])
         .unwrap();
     STORAGE_RENAME_DATA_RPC
-        .register_handler(&grid.managers[1], Arc::new({ let fail = fail.clone(); move |p: &mut RenameDataHandlerParams| (RenameDataResp { sign: p.dst_path.as_bytes().to_vec(), ..Default::default() }, fail()) }), &[DISK])
+        .register_handler(&grid.managers[1], Arc::new({ let fail = fail.clone(); move |part: &mut RenameDataHandlerParams| (RenameDataResp { sign: part.dst_path.as_bytes().to_vec(), ..Default::default() }, fail()) }), &[DISK])
         .unwrap();
     STORAGE_RENAME_DATA_INLINE_RPC
-        .register_handler(&grid.managers[1], Arc::new({ let fail = fail.clone(); move |p: &mut RenameDataInlineHandlerParams| (RenameDataResp { sign: p.rename_data_handler_params.src_path.as_bytes().to_vec(), ..Default::default() }, fail()) }), &[DISK])
+        .register_handler(&grid.managers[1], Arc::new({ let fail = fail.clone(); move |part: &mut RenameDataInlineHandlerParams| (RenameDataResp { sign: part.rename_data_handler_params.src_path.as_bytes().to_vec(), ..Default::default() }, fail()) }), &[DISK])
         .unwrap();
+}
+
+fn assert_missing<T>(result: anyhow::Result<T>) {
+    assert!(typed(&result.err().unwrap(), &StorageError::FileNotFound));
+}
+
+async fn check_read_version(api: &dyn StorageAPI, ctx: &Ctx, failing: bool) {
+    let location = VersionLoc { origvolume: String::new(), path: StoragePath::new("vol", "obj"), version_id: "v1".into() };
+    let version = api.read_version(ctx, location, ReadOptions::default()).await;
+    if failing {
+        assert_missing(version);
+    } else {
+        assert_eq!(version.unwrap().volume, "v1");
+    }
+}
+
+async fn check_read_xl_and_all(api: &dyn StorageAPI, ctx: &Ctx, failing: bool) {
+    let xl = api.read_xl(ctx, "vol".into(), "obj".into(), false).await;
+    let all = api.read_all(ctx, "vol".into(), "obj".into()).await;
+    if failing {
+        assert_missing(xl);
+        assert_missing(all);
+    } else {
+        assert_eq!(xl.unwrap().buf.as_deref(), Some(&b"xl"[..]));
+        assert_eq!(all.unwrap(), b"all");
+    }
+}
+
+async fn check_stat_vol(api: &dyn StorageAPI, ctx: &Ctx, failing: bool) {
+    let vol = api.stat_vol(ctx, "vol".into()).await;
+    if failing {
+        assert_missing(vol);
+    } else {
+        vol.unwrap();
+    }
+}
+
+async fn check_renames(api: &dyn StorageAPI, ctx: &Ctx, failing: bool) {
+    let plain = api.rename_data(ctx, mv(), FileInfo::default(), RenameOptions::default()).await;
+    let inline_info = FileInfo { data: Some(b"inline".to_vec()), ..Default::default() };
+    let inline = api.rename_data(ctx, mv(), inline_info, RenameOptions::default()).await;
+    if failing {
+        assert_missing(plain);
+        assert_missing(inline);
+    } else {
+        assert_eq!(plain.unwrap().sign, b"dst/path");
+        assert_eq!(inline.unwrap().sign, b"src/path");
+    }
+}
+
+async fn check_read_round(api: &dyn StorageAPI, ctx: &Ctx, failing: bool) {
+    check_read_version(api, ctx, failing).await;
+    check_read_xl_and_all(api, ctx, failing).await;
+    check_stat_vol(api, ctx, failing).await;
+    check_renames(api, ctx, failing).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn reads_over_the_grid_return_what_the_drive_answers() {
+    let (grid, client) = pair().await;
+    let api: &dyn StorageAPI = &client;
+    let ctx = Ctx::background();
+    let verdict = Arc::new(Mutex::new(None::<StorageError>));
+    serve_file_reads(&grid, &verdict);
+    serve_volume_and_renames(&grid, &verdict);
 
     for round in 0..2 {
         if round == 1 {
             *verdict.lock().unwrap() = Some(StorageError::FileNotFound);
         }
-        let location = VersionLoc { origvolume: String::new(), path: StoragePath::new("vol", "obj"), version_id: "v1".into() };
-        let version = api.read_version(&ctx, location, ReadOptions::default()).await;
-        let xl = api.read_xl(&ctx, "vol".into(), "obj".into(), false).await;
-        let all = api.read_all(&ctx, "vol".into(), "obj".into()).await;
-        let vol = api.stat_vol(&ctx, "vol".into()).await;
-        let plain = api.rename_data(&ctx, mv(), FileInfo::default(), RenameOptions::default()).await;
-        let inline_info = FileInfo { data: Some(b"inline".to_vec()), ..Default::default() };
-        let inline = api.rename_data(&ctx, mv(), inline_info, RenameOptions::default()).await;
-        if round == 0 {
-            assert_eq!(version.unwrap().volume, "v1");
-            assert_eq!(xl.unwrap().buf.as_deref(), Some(&b"xl"[..]));
-            assert_eq!(all.unwrap(), b"all");
-            vol.unwrap();
-            assert_eq!(plain.unwrap().sign, b"dst/path");
-            assert_eq!(inline.unwrap().sign, b"src/path");
-        } else {
-            for error in [version.err(), xl.err(), all.err(), vol.err(), plain.err(), inline.err()] {
-                assert!(typed(&error.unwrap(), &StorageError::FileNotFound));
-            }
-        }
+        check_read_round(api, &ctx, round == 1).await;
     }
     grid.cleanup();
+}
+
+async fn list_dir_answer(parameters: grid::MSS, out: mpsc::Sender<ListDirResult>, failing: bool) -> Option<RemoteErr> {
+    let _ = out.send(ListDirResult { entries: vec![parameters.get_value(STORAGE_REST_COUNT), "b/".into()], ..Default::default() }).await;
+    failing.then(|| RemoteErr(StorageError::VolumeNotFound.to_string()))
+}
+
+async fn check_parts_answer(out: mpsc::Sender<CheckPartsResp>, failing: bool) -> Option<RemoteErr> {
+    let _ = out.send(CheckPartsResp { results: vec![1, 2, 3], ..Default::default() }).await;
+    failing.then(|| RemoteErr(StorageError::FileCorrupt.to_string()))
+}
+
+async fn ns_scanner_answer(options: NsScannerOptions, out: mpsc::Sender<NsScannerResp>, failing: bool) -> Option<RemoteErr> {
+    if options.disk_id == "no-final" {
+        return None;
+    }
+    let _ = out.send(NsScannerResp { update: Some(Box::new(DataUsageEntry { size: 7, ..Default::default() })), final_: None }).await;
+    let cache = DataUsageCache { info: DataUsageCacheInfo { name: "scanned".into(), ..Default::default() }, ..Default::default() };
+    let _ = out.send(NsScannerResp { update: None, final_: Some(Box::new(cache)) }).await;
+    failing.then(|| RemoteErr(StorageError::DiskNotFound.to_string()))
+}
+
+fn register_list_dir(manager: &grid::Manager, fail_next: &Arc<Mutex<bool>>) {
+    let failing = fail_next.clone();
+    STORAGE_LIST_DIR_RPC
+        .register(
+            manager,
+            Arc::new(move |_ctx: Ctx, parameters: grid::MSS, out: mpsc::Sender<ListDirResult>| {
+                let failing = *failing.lock().unwrap();
+                Box::pin(list_dir_answer(parameters, out, failing))
+            }),
+            &[DISK],
+        )
+        .unwrap();
+}
+
+fn register_check_parts(manager: &grid::Manager, fail_next: &Arc<Mutex<bool>>) {
+    let failing = fail_next.clone();
+    STORAGE_CHECK_PARTS_RPC
+        .register(
+            manager,
+            Arc::new(move |_ctx: Ctx, _parameters: CheckPartsHandlerParams, out: mpsc::Sender<CheckPartsResp>| {
+                let failing = *failing.lock().unwrap();
+                Box::pin(check_parts_answer(out, failing))
+            }),
+            &[DISK],
+        )
+        .unwrap();
+}
+
+fn register_ns_scanner(manager: &grid::Manager, fail_next: &Arc<Mutex<bool>>) {
+    let failing = fail_next.clone();
+    STORAGE_NS_SCANNER_RPC
+        .register(
+            manager,
+            Arc::new(move |_ctx: Ctx, options: NsScannerOptions, out: mpsc::Sender<NsScannerResp>| {
+                let failing = *failing.lock().unwrap();
+                Box::pin(ns_scanner_answer(options, out, failing))
+            }),
+            &[DISK],
+        )
+        .unwrap();
+}
+
+// the caller takes the capacities of a stream from its own manager: both nodes register the handlers
+fn register_stream_handlers(grid: &TestGrid, fail_next: &Arc<Mutex<bool>>) {
+    for manager in [&grid.managers[0], &grid.managers[1]] {
+        register_list_dir(manager, fail_next);
+        register_check_parts(manager, fail_next);
+        register_ns_scanner(manager, fail_next);
+    }
+}
+
+fn scanner_options(updates: Option<mpsc::Sender<DataUsageEntry>>) -> NSScannerOpts {
+    NSScannerOpts { updates, scan_mode: s3lite_admin_types::HealScanMode(1), should_sleep: Box::new(|| false) }
+}
+
+async fn check_list_and_parts(api: &dyn StorageAPI, ctx: &Ctx) {
+    let listed = api.list_dir(ctx, "orig".into(), StoragePath::new("vol", "dir"), 5).await.unwrap();
+    assert_eq!(listed, vec!["5".to_string(), "b/".to_string()]);
+    let checked = api.check_parts(ctx, "vol".into(), "obj".into(), FileInfo::default()).await.unwrap();
+    assert_eq!(checked.results, vec![1, 2, 3]);
+}
+
+async fn check_scanner(api: &dyn StorageAPI, ctx: &Ctx) {
+    let (updates, mut seen) = mpsc::channel(4);
+    let scanned = api.ns_scanner(ctx, DataUsageCache::default(), scanner_options(Some(updates))).await.unwrap();
+    assert_eq!(scanned.info.name, "scanned");
+    assert_eq!(seen.recv().await.unwrap().size, 7);
+    // without a receiver for the updates the scan still ends with its cache
+    assert_eq!(api.ns_scanner(ctx, DataUsageCache::default(), scanner_options(None)).await.unwrap().info.name, "scanned");
+}
+
+// a drive that ends the scan without a final cache
+async fn check_scanner_without_final_cache(api: &dyn StorageAPI, client: &StorageRESTClient, ctx: &Ctx) {
+    client.set_disk_id("no-final");
+    assert_eq!(api.ns_scanner(ctx, DataUsageCache::default(), scanner_options(None)).await.unwrap_err().to_string(), "no final cache");
+    client.set_disk_id("disk-1");
+}
+
+async fn check_failing_streams(api: &dyn StorageAPI, ctx: &Ctx) {
+    assert!(typed(&api.list_dir(ctx, String::new(), StoragePath::new("vol", "dir"), 1).await.unwrap_err(), &StorageError::VolumeNotFound));
+    assert!(typed(&api.check_parts(ctx, "vol".into(), "obj".into(), FileInfo::default()).await.unwrap_err(), &StorageError::FileCorrupt));
+    assert!(typed(&api.ns_scanner(ctx, DataUsageCache::default(), scanner_options(None)).await.unwrap_err(), &StorageError::DiskNotFound));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -169,115 +361,44 @@ async fn the_listing_the_scanner_and_the_part_check_stream_their_answers() {
     let api: &dyn StorageAPI = &client;
     let ctx = Ctx::background();
     let fail_next = Arc::new(Mutex::new(false));
+    register_stream_handlers(&grid, &fail_next);
 
-    // the caller takes the capacities of a stream from its own manager: both nodes register the handlers
-    for manager in [&grid.managers[0], &grid.managers[1]] {
-        let failing = fail_next.clone();
-    STORAGE_LIST_DIR_RPC
-        .register(
-            manager,
-            Arc::new(move |_ctx: Ctx, parameters: grid::MSS, out: mpsc::Sender<ListDirResult>| {
-                let failing = *failing.lock().unwrap();
-                Box::pin(async move {
-                    let _ = out.send(ListDirResult { entries: vec![parameters.get_value(STORAGE_REST_COUNT), "b/".into()], ..Default::default() }).await;
-                    failing.then(|| RemoteErr(StorageError::VolumeNotFound.to_string()))
-                })
-            }),
-            &[DISK],
-        )
-        .unwrap();
-    }
-    for manager in [&grid.managers[0], &grid.managers[1]] {
-        let failing = fail_next.clone();
-    STORAGE_CHECK_PARTS_RPC
-        .register(
-            manager,
-            Arc::new(move |_ctx: Ctx, _parameters: CheckPartsHandlerParams, out: mpsc::Sender<CheckPartsResp>| {
-                let failing = *failing.lock().unwrap();
-                Box::pin(async move {
-                    let _ = out.send(CheckPartsResp { results: vec![1, 2, 3], ..Default::default() }).await;
-                    failing.then(|| RemoteErr(StorageError::FileCorrupt.to_string()))
-                })
-            }),
-            &[DISK],
-        )
-        .unwrap();
-    }
-    for manager in [&grid.managers[0], &grid.managers[1]] {
-        let failing = fail_next.clone();
-    STORAGE_NS_SCANNER_RPC
-        .register(
-            manager,
-            Arc::new(move |_ctx: Ctx, options: NsScannerOptions, out: mpsc::Sender<NsScannerResp>| {
-                let failing = *failing.lock().unwrap();
-                Box::pin(async move {
-                    if options.disk_id == "no-final" {
-                        return None;
-                    }
-                    let _ = out.send(NsScannerResp { update: Some(Box::new(DataUsageEntry { size: 7, ..Default::default() })), final_: None }).await;
-                    let cache = DataUsageCache { info: DataUsageCacheInfo { name: "scanned".into(), ..Default::default() }, ..Default::default() };
-                    let _ = out.send(NsScannerResp { update: None, final_: Some(Box::new(cache)) }).await;
-                    failing.then(|| RemoteErr(StorageError::DiskNotFound.to_string()))
-                })
-            }),
-            &[DISK],
-        )
-        .unwrap();
-    }
-
-    let listed = api.list_dir(&ctx, "orig".into(), StoragePath::new("vol", "dir"), 5).await.unwrap();
-    assert_eq!(listed, vec!["5".to_string(), "b/".to_string()]);
-    let checked = api.check_parts(&ctx, "vol".into(), "obj".into(), FileInfo::default()).await.unwrap();
-    assert_eq!(checked.results, vec![1, 2, 3]);
-
-    let (updates, mut seen) = mpsc::channel(4);
-    let options = NSScannerOpts { updates: Some(updates), scan_mode: s3lite_admin_types::HealScanMode(1), should_sleep: Box::new(|| false) };
-    let scanned = api.ns_scanner(&ctx, DataUsageCache::default(), options).await.unwrap();
-    assert_eq!(scanned.info.name, "scanned");
-    assert_eq!(seen.recv().await.unwrap().size, 7);
-    // without a receiver for the updates the scan still ends with its cache
-    let options = NSScannerOpts { updates: None, scan_mode: s3lite_admin_types::HealScanMode(1), should_sleep: Box::new(|| false) };
-    assert_eq!(api.ns_scanner(&ctx, DataUsageCache::default(), options).await.unwrap().info.name, "scanned");
-    // a drive that ends the scan without a final cache
-    client.set_disk_id("no-final");
-    let options = NSScannerOpts { updates: None, scan_mode: s3lite_admin_types::HealScanMode(1), should_sleep: Box::new(|| false) };
-    assert_eq!(api.ns_scanner(&ctx, DataUsageCache::default(), options).await.unwrap_err().to_string(), "no final cache");
-    client.set_disk_id("disk-1");
-
+    check_list_and_parts(api, &ctx).await;
+    check_scanner(api, &ctx).await;
+    check_scanner_without_final_cache(api, &client, &ctx).await;
     *fail_next.lock().unwrap() = true;
-    assert!(typed(&api.list_dir(&ctx, String::new(), StoragePath::new("vol", "dir"), 1).await.unwrap_err(), &StorageError::VolumeNotFound));
-    assert!(typed(&api.check_parts(&ctx, "vol".into(), "obj".into(), FileInfo::default()).await.unwrap_err(), &StorageError::FileCorrupt));
-    let options = NSScannerOpts { updates: None, scan_mode: s3lite_admin_types::HealScanMode(1), should_sleep: Box::new(|| false) };
-    assert!(typed(&api.ns_scanner(&ctx, DataUsageCache::default(), options).await.unwrap_err(), &StorageError::DiskNotFound));
+    check_failing_streams(api, &ctx).await;
     grid.cleanup();
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn walking_a_directory_streams_the_entries_into_the_writer() {
-    use tokio::io::AsyncReadExt;
-    let (grid, client) = pair().await;
-    let api: &dyn StorageAPI = &client;
-    let handle: grid::StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, out: mpsc::Sender<Vec<u8>>| {
-        Box::pin(async move {
-            let mut options = WalkDirOptions::default();
-            if options.unmarshal_msg(&payload).is_err() {
-                return Some(RemoteErr("bad options".to_string()));
-            }
-            for chunk in ["first ", "second"] {
-                let _ = out.send(chunk.as_bytes().to_vec()).await;
-            }
-            (options.base_dir == "fail").then(|| RemoteErr(StorageError::VolumeNotFound.to_string()))
-        })
-    });
+async fn walk_dir_answer(payload: Vec<u8>, out: mpsc::Sender<Vec<u8>>) -> Option<RemoteErr> {
+    let mut options = WalkDirOptions::default();
+    if options.unmarshal_msg(&payload).is_err() {
+        return Some(RemoteErr("bad options".to_string()));
+    }
+    for chunk in ["first ", "second"] {
+        let _ = out.send(chunk.as_bytes().to_vec()).await;
+    }
+    (options.base_dir == "fail").then(|| RemoteErr(StorageError::VolumeNotFound.to_string()))
+}
+
+fn register_walk_dir(grid: &TestGrid) {
+    let handle: grid::StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, out: mpsc::Sender<Vec<u8>>| Box::pin(walk_dir_answer(payload, out)));
     for manager in [&grid.managers[0], &grid.managers[1]] {
         manager.register_streaming_handler(grid::HANDLER_WALK_DIR, grid::StreamHandler { handle: handle.clone(), subroute: DISK.to_string(), out_capacity: 2 }).unwrap();
     }
+}
+
+async fn check_walk_dir_output(api: &dyn StorageAPI) {
+    use tokio::io::AsyncReadExt;
     let (writer, mut reader) = tokio::io::duplex(1024);
     api.walk_dir(&Ctx::background(), WalkDirOptions { bucket: "vol".into(), base_dir: "dir".into(), ..Default::default() }, &mut { writer }).await.unwrap();
     let mut text = String::new();
     reader.read_to_string(&mut text).await.unwrap();
     assert_eq!(text, "first second");
+}
 
+async fn check_walk_dir_failures(api: &dyn StorageAPI) {
     let (writer, _reader) = tokio::io::duplex(1024);
     let error = api.walk_dir(&Ctx::background(), WalkDirOptions { bucket: "vol".into(), base_dir: "fail".into(), ..Default::default() }, &mut { writer }).await.unwrap_err();
     assert!(typed(&error, &StorageError::VolumeNotFound), "{error:?}");
@@ -286,6 +407,15 @@ async fn walking_a_directory_streams_the_entries_into_the_writer() {
     drop(reader);
     let error = api.walk_dir(&Ctx::background(), WalkDirOptions { bucket: "vol".into(), base_dir: "dir".into(), ..Default::default() }, &mut { writer }).await.unwrap_err();
     assert!(!error.to_string().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn walking_a_directory_streams_the_entries_into_the_writer() {
+    let (grid, client) = pair().await;
+    let api: &dyn StorageAPI = &client;
+    register_walk_dir(&grid);
+    check_walk_dir_output(api).await;
+    check_walk_dir_failures(api).await;
     grid.cleanup();
 }
 
@@ -326,9 +456,8 @@ fn filled(payload: &[u8]) -> Reply {
     Reply::ok(&[&[32u8, 0][..], payload].concat())
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_rest_calls_send_their_parameters_and_decode_what_comes_back() {
-    let server = FakeServer::start(|seen| match seen.path.rsplit('/').next().unwrap() {
+fn rest_reply(seen: &Seen) -> Reply {
+    match seen.path.rsplit('/').next().unwrap() {
         name if name == STORAGE_REST_METHOD_READ_VERSION.trim_start_matches('/') => Reply::ok(&msgp(&FileInfo { volume: "read-version".into(), ..Default::default() })),
         name if name == STORAGE_REST_METHOD_READ_XL.trim_start_matches('/') => Reply::ok(&msgp(&RawFileInfo { buf: Some(b"xl-bytes".to_vec()), ..Default::default() })),
         name if name == STORAGE_REST_METHOD_VERIFY_FILE.trim_start_matches('/') => filled(&msgp(&CheckPartsResp { results: vec![4, 5], ..Default::default() })),
@@ -339,29 +468,37 @@ async fn the_rest_calls_send_their_parameters_and_decode_what_comes_back() {
         }
         name if name == STORAGE_REST_METHOD_APPEND_FILE.trim_start_matches('/') => Reply::ok(&[]),
         _ => filled(&[]),
-    })
-    .await;
-    let client = storage_client(&server, REST_DISK, true).await;
-    let api: &dyn StorageAPI = &client;
-    let ctx = Ctx::background();
+    }
+}
 
+async fn check_rest_file_reads(api: &dyn StorageAPI, ctx: &Ctx) {
     let location = VersionLoc { origvolume: "o".into(), path: StoragePath::new("vol", "obj"), version_id: "v".into() };
-    assert_eq!(api.read_version(&ctx, location, ReadOptions { read_data: true, ..Default::default() }).await.unwrap().volume, "read-version");
-    assert_eq!(api.read_xl(&ctx, "vol".into(), "obj".into(), true).await.unwrap().buf.as_deref(), Some(&b"xl-bytes"[..]));
-    assert_eq!(api.verify_file(&ctx, "vol".into(), "obj".into(), FileInfo::default()).await.unwrap().results, vec![4, 5]);
-    let parts = api.read_parts(&ctx, "vol".into(), vec!["p1".into(), "p2".into()]).await.unwrap();
+    assert_eq!(api.read_version(ctx, location, ReadOptions { read_data: true, ..Default::default() }).await.unwrap().volume, "read-version");
+    assert_eq!(api.read_xl(ctx, "vol".into(), "obj".into(), true).await.unwrap().buf.as_deref(), Some(&b"xl-bytes"[..]));
+    assert_eq!(api.verify_file(ctx, "vol".into(), "obj".into(), FileInfo::default()).await.unwrap().results, vec![4, 5]);
+}
+
+async fn check_rest_parts_and_stats(api: &dyn StorageAPI, ctx: &Ctx) {
+    let parts = api.read_parts(ctx, "vol".into(), vec!["p1".into(), "p2".into()]).await.unwrap();
     assert_eq!((parts.len(), parts[0].as_ref().unwrap().number, parts[1].is_none()), (2, 3, true));
-    let stats = api.stat_info_file(&ctx, "vol".into(), "obj*".into(), true).await.unwrap();
+    let stats = api.stat_info_file(ctx, "vol".into(), "obj*".into(), true).await.unwrap();
     assert_eq!(stats.iter().map(|stat| stat.name.as_str()).collect::<Vec<_>>(), vec!["a", "b"]);
-    api.delete_bulk(&ctx, "vol".into(), vec!["a".into(), "b".into()]).await.unwrap();
-    api.clean_abandoned_data(&ctx, "vol".into(), "obj".into()).await.unwrap();
-    api.append_file(&ctx, "vol".into(), "obj".into(), b"tail".to_vec()).await.unwrap();
+}
 
+async fn check_rest_writes(api: &dyn StorageAPI, ctx: &Ctx) {
+    api.delete_bulk(ctx, "vol".into(), vec!["a".into(), "b".into()]).await.unwrap();
+    api.clean_abandoned_data(ctx, "vol".into(), "obj".into()).await.unwrap();
+    api.append_file(ctx, "vol".into(), "obj".into(), b"tail".to_vec()).await.unwrap();
+}
+
+async fn check_rest_delete_versions(api: &dyn StorageAPI, ctx: &Ctx) {
     let versions = vec![FileInfoVersions::default(), FileInfoVersions::default()];
-    let errors = api.delete_versions(&ctx, "vol".into(), versions, DeleteOptions::default()).await;
+    let errors = api.delete_versions(ctx, "vol".into(), versions, DeleteOptions::default()).await;
     assert!(errors[0].is_none() && typed(errors[1].as_ref().unwrap(), &StorageError::FileNotFound));
-    assert!(api.delete_versions(&ctx, "vol".into(), vec![], DeleteOptions::default()).await.is_empty());
+    assert!(api.delete_versions(ctx, "vol".into(), vec![], DeleteOptions::default()).await.is_empty());
+}
 
+fn check_rest_requests(server: &FakeServer) {
     let calls = server.calls();
     let by = |method: &str| calls.iter().find(|call| call.path.ends_with(method)).unwrap().clone();
     assert_eq!(by(STORAGE_REST_METHOD_STAT_INFO_FILE).query.get(STORAGE_REST_GLOB).map(String::as_str), Some("true"));
@@ -371,42 +508,75 @@ async fn the_rest_calls_send_their_parameters_and_decode_what_comes_back() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_rest_calls_report_an_error_answer_a_broken_body_and_a_peer_that_is_gone() {
-    // error markers: the typed text after 1; bodies that do not decode
-    for (answer, label) in [
+async fn the_rest_calls_send_their_parameters_and_decode_what_comes_back() {
+    let server = FakeServer::start(rest_reply).await;
+    let client = storage_client(&server, REST_DISK, true).await;
+    let api: &dyn StorageAPI = &client;
+    let ctx = Ctx::background();
+
+    check_rest_file_reads(api, &ctx).await;
+    check_rest_parts_and_stats(api, &ctx).await;
+    check_rest_writes(api, &ctx).await;
+    check_rest_delete_versions(api, &ctx).await;
+    check_rest_requests(&server);
+}
+
+// error markers: the typed text after 1; bodies that do not decode
+fn error_answers() -> [(Reply, &'static str); 5] {
+    [
         (Reply::ok(&[&[1u8][..], StorageError::DiskFull.to_string().as_bytes()].concat()), "error text"),
         (filled(&[0xc1, 0xc1]), "garbage msgp"),
         (Reply::ok(&[32, 32]), "no answer"),
         (Reply::ok(&[9]), "unknown filler"),
         (Reply::status(500, "boom"), "http 500"),
-    ] {
-        let reply = Arc::new(Mutex::new(Some(answer)));
-        let responder = reply.clone();
-        let server = FakeServer::start(move |_| {
-            let guard = responder.lock().unwrap();
-            let reply = guard.as_ref().unwrap();
-            Reply { status: reply.status, body: reply.body.clone() }
-        })
-        .await;
-        let client = storage_client(&server, REST_DISK, false).await;
-        let api: &dyn StorageAPI = &client;
-        let ctx = Ctx::background();
-        let location = VersionLoc { origvolume: String::new(), path: StoragePath::new("vol", "obj"), version_id: String::new() };
-        assert!(api.read_version(&ctx, location, ReadOptions { read_data: true, ..Default::default() }).await.is_err(), "{label}");
-        assert!(api.read_xl(&ctx, "vol".into(), "obj".into(), true).await.is_err(), "{label}");
-        assert!(api.verify_file(&ctx, "vol".into(), "obj".into(), FileInfo::default()).await.is_err(), "{label}");
-        assert!(api.read_parts(&ctx, "vol".into(), vec!["p".into()]).await.is_err(), "{label}");
-        assert!(api.stat_info_file(&ctx, "vol".into(), "obj".into(), false).await.is_err(), "{label}");
-        // these two read no payload: garbage behind the filler protocol is fine
-        assert_eq!(api.delete_bulk(&ctx, "vol".into(), vec!["a".into()]).await.is_err(), label != "garbage msgp", "{label}");
-        assert_eq!(api.clean_abandoned_data(&ctx, "vol".into(), "obj".into()).await.is_err(), label != "garbage msgp", "{label}");
-        // an append reads no answer body: only the status of the response can fail it
-        assert_eq!(api.append_file(&ctx, "vol".into(), "obj".into(), vec![1]).await.is_err(), label == "http 500", "{label}");
-        let errors = api.delete_versions(&ctx, "vol".into(), vec![FileInfoVersions::default()], DeleteOptions::default()).await;
-        assert!(errors[0].is_some(), "{label}");
-    }
+    ]
+}
 
-    // a peer that is gone: every call fails, and a delete of several versions fails for each of them
+async fn check_failed_file_reads(api: &dyn StorageAPI, ctx: &Ctx, label: &str) {
+    let location = VersionLoc { origvolume: String::new(), path: StoragePath::new("vol", "obj"), version_id: String::new() };
+    assert!(api.read_version(ctx, location, ReadOptions { read_data: true, ..Default::default() }).await.is_err(), "{label}");
+    assert!(api.read_xl(ctx, "vol".into(), "obj".into(), true).await.is_err(), "{label}");
+    assert!(api.verify_file(ctx, "vol".into(), "obj".into(), FileInfo::default()).await.is_err(), "{label}");
+}
+
+async fn check_failed_part_reads(api: &dyn StorageAPI, ctx: &Ctx, label: &str) {
+    assert!(api.read_parts(ctx, "vol".into(), vec!["p".into()]).await.is_err(), "{label}");
+    assert!(api.stat_info_file(ctx, "vol".into(), "obj".into(), false).await.is_err(), "{label}");
+}
+
+async fn check_failed_bulk_calls(api: &dyn StorageAPI, ctx: &Ctx, label: &str) {
+    // these two read no payload: garbage behind the filler protocol is fine
+    assert_eq!(api.delete_bulk(ctx, "vol".into(), vec!["a".into()]).await.is_err(), label != "garbage msgp", "{label}");
+    assert_eq!(api.clean_abandoned_data(ctx, "vol".into(), "obj".into()).await.is_err(), label != "garbage msgp", "{label}");
+}
+
+async fn check_failed_append_and_versions(api: &dyn StorageAPI, ctx: &Ctx, label: &str) {
+    // an append reads no answer body: only the status of the response can fail it
+    assert_eq!(api.append_file(ctx, "vol".into(), "obj".into(), vec![1]).await.is_err(), label == "http 500", "{label}");
+    let errors = api.delete_versions(ctx, "vol".into(), vec![FileInfoVersions::default()], DeleteOptions::default()).await;
+    assert!(errors[0].is_some(), "{label}");
+}
+
+async fn check_error_answer(answer: Reply, label: &str) {
+    let reply = Arc::new(Mutex::new(Some(answer)));
+    let responder = reply.clone();
+    let server = FakeServer::start(move |_| {
+        let guard = responder.lock().unwrap();
+        let reply = guard.as_ref().unwrap();
+        Reply { status: reply.status, body: reply.body.clone() }
+    })
+    .await;
+    let client = storage_client(&server, REST_DISK, false).await;
+    let api: &dyn StorageAPI = &client;
+    let ctx = Ctx::background();
+    check_failed_file_reads(api, &ctx, label).await;
+    check_failed_part_reads(api, &ctx, label).await;
+    check_failed_bulk_calls(api, &ctx, label).await;
+    check_failed_append_and_versions(api, &ctx, label).await;
+}
+
+// a peer that is gone: every call fails, and a delete of several versions fails for each of them
+async fn check_gone_peer() {
     let gone = dead_addr();
     let client = storage_client_at(&gone.to_string(), REST_DISK, false).await;
     let api: &dyn StorageAPI = &client;
@@ -417,6 +587,14 @@ async fn the_rest_calls_report_an_error_answer_a_broken_body_and_a_peer_that_is_
     cancelled.cancel();
     let errors = api.delete_versions(&cancelled, "vol".into(), vec![FileInfoVersions::default()], DeleteOptions::default()).await;
     assert!(errors[0].is_some());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_rest_calls_report_an_error_answer_a_broken_body_and_a_peer_that_is_gone() {
+    for (answer, label) in error_answers() {
+        check_error_answer(answer, label).await;
+    }
+    check_gone_peer().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

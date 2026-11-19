@@ -44,7 +44,8 @@ pub(crate) fn build_server_ctxt(ctx: &StartArgs, ctxt: &mut ServerCtxt) -> Resul
     if !ctx.config.is_empty() {
         merge_server_ctxt_from_config_file(&ctx.config, ctxt)
     } else {
-        merge_disks_layout_from_args(&server_cmd_args(ctx), ctxt)
+        let set_drive_count = s3lite_api::pkg::env::get_int(ENV_ERASURE_SET_DRIVE_COUNT, 0)? as u64;
+        merge_disks_layout_from_args(&server_cmd_args(ctx), set_drive_count, ctxt)
     }
 }
 

@@ -11,15 +11,15 @@ fn an_error_becomes_one_entry_with_the_request_fields() {
     let sink = MemSink::http("h1");
     system(&[&sink]);
     let request = new_req_info(&RequestOrigin { remote_host: "10.0.0.7", user_agent: "mc/1.0", deployment_id: "dep-1", request_id: "req-1", api: "GetObject", ..Default::default() }, "photos", "a/b.jpg");
-    let c = set_req_info(&ctx(), request);
-    logger::log_if(&c, "api", anyhow!("disk failed"), &[]);
+    let test_set_req_info = set_req_info(&ctx(), request);
+    logger::log_if(&test_set_req_info, "api", anyhow!("disk failed"), &[]);
     let logs = sink.logs.lock();
     assert_eq!(logs.len(), 1);
-    let e = &logs[0];
-    assert_eq!(e.level, logger::ERROR_KIND);
-    assert_eq!((e.remote_host.as_str(), e.user_agent.as_str()), ("10.0.0.7", "mc/1.0"));
-    assert_eq!((e.deployment_id.as_str(), e.request_id.as_str()), ("dep-1", "req-1"));
-    let api = e.api.as_ref().unwrap();
+    let log = &logs[0];
+    assert_eq!(log.level, logger::ERROR_KIND);
+    assert_eq!((log.remote_host.as_str(), log.user_agent.as_str()), ("10.0.0.7", "mc/1.0"));
+    assert_eq!((log.deployment_id.as_str(), log.request_id.as_str()), ("dep-1", "req-1"));
+    let api = log.api.as_ref().unwrap();
     assert_eq!(api.name, "GetObject", "an explicit API name wins over the subsystem");
     let args = api.args.as_ref().unwrap();
     assert_eq!((args.bucket.as_str(), args.object.as_str()), ("photos", "a/b.jpg"));
@@ -44,12 +44,12 @@ fn tags_of_the_request_travel_in_the_trace_variables() {
     system(&[&sink]);
     let request = new_req_info(&RequestOrigin { api: "PutObject", ..Default::default() }, "b", "o");
     request.append_tags("pool", "2");
-    let c = set_req_info(&ctx(), request);
-    logger::log_if(&c, "api", anyhow!("boom"), &[]);
+    let test_set_req_info = set_req_info(&ctx(), request);
+    logger::log_if(&test_set_req_info, "api", anyhow!("boom"), &[]);
     let logs = sink.logs.lock();
     // a trace is only attached when stack frames are available; the tags never leak into the plain message
     match &logs[0].trace {
-        Some(t) => assert_eq!(t.variables.get("pool"), Some(&serde_json::Value::String("2".into()))),
+        Some(trace) => assert_eq!(trace.variables.get("pool"), Some(&serde_json::Value::String("2".into()))),
         None => assert!(!logs[0].message.contains("pool")),
     }
 }
@@ -88,7 +88,7 @@ fn the_error_kind_sets_the_level() {
     system(&[&sink]);
     logger::log_if(&ctx(), "s", anyhow!("w"), &[logger::WARNING_KIND]);
     logger::log_if(&ctx(), "s", anyhow!("f"), &[logger::FATAL_KIND]);
-    let levels: Vec<String> = sink.logs.lock().iter().map(|e| e.level.clone()).collect();
+    let levels: Vec<String> = sink.logs.lock().iter().map(|entry| entry.level.clone()).collect();
     assert_eq!(levels, vec![logger::WARNING_KIND.to_string(), logger::FATAL_KIND.to_string()]);
 }
 
@@ -110,9 +110,9 @@ fn the_deployment_id_comes_from_the_hook_unless_the_request_has_one() {
     system(&[&sink]);
     logger::set_http_hooks(logger::HttpHooks { deployment_id: std::sync::Arc::new(|| String::from("from-hook")), server_version: std::sync::Arc::new(String::new) });
     logger::log_if(&ctx(), "s", anyhow!("a"), &[]);
-    let c = set_req_info(&ctx(), new_req_info(&RequestOrigin { deployment_id: "own", api: "X", ..Default::default() }, "", ""));
-    logger::log_if(&c, "s", anyhow!("b"), &[]);
-    let ids: Vec<String> = sink.logs.lock().iter().map(|e| e.deployment_id.clone()).collect();
+    let test_set_req_info = set_req_info(&ctx(), new_req_info(&RequestOrigin { deployment_id: "own", api: "X", ..Default::default() }, "", ""));
+    logger::log_if(&test_set_req_info, "s", anyhow!("b"), &[]);
+    let ids: Vec<String> = sink.logs.lock().iter().map(|entry| entry.deployment_id.clone()).collect();
     assert_eq!(ids, vec!["from-hook", "own"]);
 }
 
@@ -126,23 +126,23 @@ fn anonymous_mode_hashes_the_names_and_drops_the_tag_values() {
     request.append_tags("k", "v");
     logger::log_if(&set_req_info(&ctx(), request), "s", anyhow!("boom"), &[]);
     let logs = sink.logs.lock();
-    let e = &logs[0];
-    let args = e.api.as_ref().unwrap().args.as_ref().unwrap();
+    let log = &logs[0];
+    let args = log.api.as_ref().unwrap().args.as_ref().unwrap();
     assert_eq!(args.bucket, logger::hash_string("secret-bucket"));
     assert_eq!(args.object, logger::hash_string("secret/key"));
-    assert_eq!(e.remote_host, logger::hash_string("10.1.1.1"));
+    assert_eq!(log.remote_host, logger::hash_string("10.1.1.1"));
     assert!(!args.bucket.contains("secret"));
-    assert!(e.trace.as_ref().map(|t| t.variables.is_empty()).unwrap_or(true));
+    assert!(log.trace.as_ref().map(|trace| trace.variables.is_empty()).unwrap_or(true));
 }
 
 #[test]
 fn hash_string_is_a_stable_256_bit_hex_digest() {
-    let a = logger::hash_string("abc");
-    assert_eq!(a.len(), 64);
-    assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
-    assert_eq!(a, logger::hash_string("abc"));
-    assert_ne!(a, logger::hash_string("abd"));
-    assert_ne!(logger::hash_string(""), a);
+    let test_hash_string = logger::hash_string("abc");
+    assert_eq!(test_hash_string.len(), 64);
+    assert!(test_hash_string.chars().all(|hex_char| hex_char.is_ascii_hexdigit()));
+    assert_eq!(test_hash_string, logger::hash_string("abc"));
+    assert_ne!(test_hash_string, logger::hash_string("abd"));
+    assert_ne!(logger::hash_string(""), test_hash_string);
 }
 
 #[test]
@@ -194,8 +194,8 @@ fn critical_if_logs_and_then_panics_with_err_critical() {
     system(&[&sink]);
     logger::critical_if(&ctx(), None::<&anyhow::Error>, &[]);
     assert!(sink.logs.lock().is_empty());
-    let r = std::panic::catch_unwind(|| logger::critical_if(&ctx(), anyhow!("fatal disk"), &[]));
-    let payload = r.unwrap_err();
+    let test_catch_unwind = std::panic::catch_unwind(|| logger::critical_if(&ctx(), anyhow!("fatal disk"), &[]));
+    let payload = test_catch_unwind.unwrap_err();
     assert!(payload.downcast_ref::<logger::ErrCriticalT>().is_some(), "the payload is ErrCritical");
     assert_eq!(sink.logs.lock().len(), 1);
     assert_eq!(catch_panic(|| logger::critical_if(&ctx(), anyhow!("x"), &[])), Err("non-string panic payload".to_string()));
@@ -228,7 +228,7 @@ fn the_objects_of_the_request_are_part_of_the_entry_arguments() {
     logger::log_if(&set_req_info(&ctx(), request), "api", anyhow!("failed"), &[]);
     let logs = sink.logs.lock();
     let args = logs[0].api.as_ref().unwrap().args.as_ref().unwrap();
-    assert_eq!(args.objects.iter().map(|o| (o.object_name.as_str(), o.version_id.as_str())).collect::<Vec<_>>(), [("a", "v1")]);
+    assert_eq!(args.objects.iter().map(|item| (item.object_name.as_str(), item.version_id.as_str())).collect::<Vec<_>>(), [("a", "v1")]);
 }
 
 #[test]

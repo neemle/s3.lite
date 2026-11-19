@@ -8,7 +8,7 @@ use s3lite_api::cmd::*;
 use s3lite_api::admin_types;
 use tower::ServiceExt;
 
-const A: &str = "/api/v1";
+const API_ROOT: &str = "/api/v1";
 
 /// Every route: method and a request that matches it.
 const ROUTES: &[(&str, &str)] = &[
@@ -57,7 +57,7 @@ async fn status(method: &str, uri: &str) -> u16 {
 #[tokio::test(flavor = "multi_thread")]
 async fn every_route_is_served() {
     for (method, path) in ROUTES {
-        let status = status(method, &format!("{A}{path}")).await;
+        let status = status(method, &format!("{API_ROOT}{path}")).await;
         assert!(status != 404 && status != 405, "{method} {path}: {status}");
     }
 }
@@ -65,7 +65,7 @@ async fn every_route_is_served() {
 #[tokio::test(flavor = "multi_thread")]
 async fn other_methods_get_405() {
     for (_, path) in ROUTES {
-        assert_eq!(status("PATCH", &format!("{A}{path}")).await, 405, "PATCH {path}");
+        assert_eq!(status("PATCH", &format!("{API_ROOT}{path}")).await, 405, "PATCH {path}");
     }
 }
 
@@ -78,16 +78,16 @@ async fn a_method_that_the_path_does_not_have_gets_405() {
         ("POST", "/buckets/photos/replication/mrf"),
         ("DELETE", "/bucket-metadata"),
     ] {
-        assert_eq!(status(method, &format!("{A}{path}")).await, 405, "{method} {path}");
+        assert_eq!(status(method, &format!("{API_ROOT}{path}")).await, 405, "{method} {path}");
     }
 }
 
 /// The removal of a remote target names the target in the query: without it there is no route for the call.
 #[tokio::test(flavor = "multi_thread")]
 async fn removing_a_target_needs_its_arn() {
-    let status = status("DELETE", &format!("{A}/buckets/photos/replication-targets")).await;
+    let status = status("DELETE", &format!("{API_ROOT}/buckets/photos/replication-targets")).await;
     assert!(status == 404 || status == 405, "without arn: {status}");
-    assert!(self::status("DELETE", &format!("{A}/buckets/photos/replication-targets?arn=a")).await != 404);
+    assert!(self::status("DELETE", &format!("{API_ROOT}/buckets/photos/replication-targets?arn=a")).await != 404);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -100,25 +100,25 @@ async fn the_madmin_paths_are_gone() {
 #[tokio::test(flavor = "multi_thread")]
 async fn without_an_object_layer_the_reply_is_the_json_error() {
     for (method, path) in ROUTES {
-        let response = send(fresh(), method, &format!("{A}{path}")).await;
+        let response = send(fresh(), method, &format!("{API_ROOT}{path}")).await;
         assert_eq!(response.status().as_u16(), 503, "{method} {path}");
-        assert_eq!(response.headers().get("content-type").and_then(|v| v.to_str().ok()), Some("application/json"), "{method} {path}");
+        assert_eq!(response.headers().get("content-type").and_then(|value| value.to_str().ok()), Some("application/json"), "{method} {path}");
         assert!(response.headers().contains_key("x-amz-request-id"), "{method} {path}: standard headers");
         let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap_or_else(|error| panic!("{method} {path}: {error}"));
-        assert!(json["error"].as_str().is_some_and(|e| e.contains("Server not initialized")), "{method} {path}: {json}");
+        assert!(json["error"].as_str().is_some_and(|error_text| error_text.contains("Server not initialized")), "{method} {path}: {json}");
     }
 }
 
-/// A call as the route table would hand it to a handler.
+/// API_ROOT call as the route table would hand it to a handler.
 fn call(app: &'static AppState, method: &str, uri: &str, vars: &[(&str, &str)]) -> AdminCall {
     let req = http::Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
-    AdminCall::new(app, "Test", RestReq::new(req), (s3lite_ctx::Ctx::background(), vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()))
+    AdminCall::new(app, "Test", RestReq::new(req), (s3lite_ctx::Ctx::background(), vars.iter().map(|(k, admin_call)| (k.to_string(), admin_call.to_string())).collect()))
 }
 
 /// The status and the JSON body of the error reply of a failed call.
-async fn failure<T>(r: Result<T, AdminErr>) -> (u16, serde_json::Value) {
-    let AdminErr(response) = r.err().expect("the call ends with an error reply");
+async fn failure<T>(result: Result<T, AdminErr>) -> (u16, serde_json::Value) {
+    let AdminErr(response) = result.err().expect("the call ends with an error reply");
     let status = response.status().as_u16();
     let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
     (status, serde_json::from_slice(&body).expect("a JSON error body"))
@@ -149,11 +149,11 @@ fn stored() -> admin_types::BucketTarget {
 #[test]
 fn an_update_overlays_only_the_named_operation() {
     let cases: [(admin_types::TargetUpdateType, fn(&admin_types::BucketTarget) -> bool); 5] = [
-        (admin_types::SYNC_UPDATE_TYPE, |t| t.replication_sync && t.endpoint == "old:9000" && t.path == "off"),
-        (admin_types::PROXY_UPDATE_TYPE, |t| t.disable_proxy && !t.replication_sync),
-        (admin_types::PATH_UPDATE_TYPE, |t| t.path == "auto" && t.endpoint == "old:9000"),
-        (admin_types::BANDWIDTH_LIMIT_UPDATE_TYPE, |t| t.bandwidth_limit == 7 && t.path == "off"),
-        (admin_types::CREDENTIALS_UPDATE_TYPE, |t| t.endpoint == "remote:9000" && t.target_bucket == "dst" && t.secure && t.path == "off"),
+        (admin_types::SYNC_UPDATE_TYPE, |bucket_target| bucket_target.replication_sync && bucket_target.endpoint == "old:9000" && bucket_target.path == "off"),
+        (admin_types::PROXY_UPDATE_TYPE, |bucket_target| bucket_target.disable_proxy && !bucket_target.replication_sync),
+        (admin_types::PATH_UPDATE_TYPE, |bucket_target| bucket_target.path == "auto" && bucket_target.endpoint == "old:9000"),
+        (admin_types::BANDWIDTH_LIMIT_UPDATE_TYPE, |bucket_target| bucket_target.bandwidth_limit == 7 && bucket_target.path == "off"),
+        (admin_types::CREDENTIALS_UPDATE_TYPE, |bucket_target| bucket_target.endpoint == "remote:9000" && bucket_target.target_bucket == "dst" && bucket_target.secure && bucket_target.path == "off"),
     ];
     for (op, expected) in cases {
         let mut tgt = stored();
@@ -180,15 +180,15 @@ fn an_unknown_operation_changes_nothing() {
 
 #[test]
 fn the_update_operations_are_the_true_query_keys() {
-    let c = call(fresh(), "PUT", "/api/v1/buckets/b/replication-targets?update=true&creds=true&path=true&sync=false&bogus=true", &[]);
-    assert_eq!(admin_types::get_target_update_ops(&query_values(&c)), vec![admin_types::CREDENTIALS_UPDATE_TYPE, admin_types::PATH_UPDATE_TYPE]);
+    let admin_call = call(fresh(), "PUT", "/api/v1/buckets/b/replication-targets?update=true&creds=true&path=true&sync=false&bogus=true", &[]);
+    assert_eq!(admin_types::get_target_update_ops(&query_values(&admin_call)), vec![admin_types::CREDENTIALS_UPDATE_TYPE, admin_types::PATH_UPDATE_TYPE]);
     let none = call(fresh(), "PUT", "/api/v1/buckets/b/replication-targets", &[]);
     assert!(admin_types::get_target_update_ops(&query_values(&none)).is_empty());
 }
 
 #[test]
 fn a_missing_config_is_absent_and_other_errors_stay() {
-    let absent = |e: &anyhow::Error| e.to_string() == "gone";
+    let absent = |error: &anyhow::Error| error.to_string() == "gone";
     assert_eq!(or_absent(Ok(5), absent).unwrap(), Some(5));
     assert_eq!(or_absent::<i32>(Err(anyhow::anyhow!("gone")), absent).unwrap(), None);
     assert_eq!(or_absent::<i32>(Err(anyhow::anyhow!("disk")), absent).unwrap_err().to_string(), "disk");

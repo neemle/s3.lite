@@ -13,7 +13,7 @@ use super::*;
 impl BatchJobKeyRotateV1 {
     // rotateAuthzRequests are the actions of rotating one version: it is read and
     // written again in place with the new key.
-    pub(crate) fn rotate_authz_requests(&self, object: &ObjectInfo) -> Vec<BatchAuthzRequest> {
+    pub fn rotate_authz_requests(&self, object: &ObjectInfo) -> Vec<BatchAuthzRequest> {
         let version_id = if object.version_id.is_empty() { NULL_VERSION_ID.to_string() } else { object.version_id.clone() };
         let request_for = |action: policy::Action, values: HashMap<String, Vec<String>>| BatchAuthzRequest {
             action,
@@ -60,7 +60,7 @@ impl BatchJobKeyRotateV1 {
 
     // KeyRotate rotates encryption key of an object. A version that Object Lock
     // protects is not rewritten: it returns ObjectLocked.
-    pub(crate) async fn key_rotate(&self, ctx: &Ctx, api: &dyn ObjectLayer, obj_info: ObjectInfo, who: BatchActor<'_>) -> Result<()> {
+    pub async fn key_rotate(&self, ctx: &Ctx, api: &dyn ObjectLayer, obj_info: ObjectInfo, who: BatchActor<'_>) -> Result<()> {
         let BatchActor { app, sub } = who;
         if obj_info.delete_marker || !obj_info.version_purge_status.empty() {
             return Ok(());
@@ -311,9 +311,9 @@ fn keep_tags_and_expiry(object: &mut ObjectInfo) {
 // or a rebalance is moving.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("the version is being moved to another pool; rotate it once the move is done")]
-pub(crate) struct ErrBatchRotateMovingError;
+pub struct ErrBatchRotateMovingError;
 
-pub(crate) static ERR_BATCH_ROTATE_MOVING: ErrBatchRotateMovingError = ErrBatchRotateMovingError;
+pub static ERR_BATCH_ROTATE_MOVING: ErrBatchRotateMovingError = ErrBatchRotateMovingError;
 
 // batchRotateRead reads the version that a rotation rewrites, as
 // GetObjectInfo does. With several pools it also returns the pool of the
@@ -323,7 +323,7 @@ pub(crate) static ERR_BATCH_ROTATE_MOVING: ErrBatchRotateMovingError = ErrBatchR
 // source of that move, which must not change under it, and rewriting a copy
 // in another pool would change which copy the version's metadata comes
 // from. Such a version is left to a later run (errBatchRotateMoving).
-pub(crate) async fn batch_rotate_read(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, options: ObjectOptions) -> Result<(ObjectInfo, i64)> {
+pub async fn batch_rotate_read(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, options: ObjectOptions) -> Result<(ObjectInfo, i64)> {
     let pools = match api.as_any().downcast_ref::<ErasureServerPools>() {
         Some(pools) if !pools.single_pool() => pools,
         _ => {
@@ -342,18 +342,18 @@ pub(crate) async fn batch_rotate_read(ctx: &Ctx, api: &dyn ObjectLayer, bucket: 
     Ok((info, index as i64))
 }
 
-pub(crate) const BATCH_KEY_ROTATION_NAME: &str = "batch-rotate.bin";
-pub(crate) const BATCH_KEY_ROTATION_FORMAT: u16 = 1;
-pub(crate) const BATCH_KEY_ROTATE_VERSION_V1: u16 = 1;
-pub(crate) const BATCH_KEY_ROTATE_VERSION: u16 = BATCH_KEY_ROTATE_VERSION_V1;
-pub(crate) const BATCH_KEY_ROTATE_API_VERSION: &str = "v1";
-pub(crate) const BATCH_KEY_ROTATE_JOB_DEFAULT_RETRIES: i64 = 3;
-pub(crate) const BATCH_KEY_ROTATE_JOB_DEFAULT_RETRY_DELAY: i64 = 25 * 1_000_000; // 25 * time.Millisecond (ns)
+pub const BATCH_KEY_ROTATION_NAME: &str = "batch-rotate.bin";
+pub const BATCH_KEY_ROTATION_FORMAT: u16 = 1;
+pub const BATCH_KEY_ROTATE_VERSION_V1: u16 = 1;
+pub const BATCH_KEY_ROTATE_VERSION: u16 = BATCH_KEY_ROTATE_VERSION_V1;
+pub const BATCH_KEY_ROTATE_API_VERSION: &str = "v1";
+pub const BATCH_KEY_ROTATE_JOB_DEFAULT_RETRIES: i64 = 3;
+pub const BATCH_KEY_ROTATE_JOB_DEFAULT_RETRY_DELAY: i64 = 25 * 1_000_000; // 25 * time.Millisecond (ns)
 
 // batchRotateSrcReader adapts an (async) GetObjectReader to the sync reader hash::NewReader
 // reads from; the reader is closed when the adapter is dropped (Go: defer gr.Close()).
 // TODO(port): bridge between AsyncRead and std::io::Read (sync).
-pub(crate) struct BatchRotateSrcReader(pub GetObjectReader);
+pub struct BatchRotateSrcReader(pub GetObjectReader);
 
 impl std::io::Read for BatchRotateSrcReader {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
@@ -370,7 +370,7 @@ impl Drop for BatchRotateSrcReader {
 }
 
 // batchRotateSharedHash reads through a shared *hash.Reader, as Go aliases the pointer.
-pub(crate) struct BatchRotateSharedHash(pub Arc<hash::Reader>);
+pub struct BatchRotateSharedHash(pub Arc<hash::Reader>);
 
 impl std::io::Read for BatchRotateSharedHash {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
@@ -380,7 +380,7 @@ impl std::io::Read for BatchRotateSharedHash {
 }
 
 // batchRotateTagged is etag.Wrap(inner, tag): inner's bytes, tag's ETag.
-pub(crate) struct BatchRotateTagged {
+pub struct BatchRotateTagged {
     pub inner: Box<dyn std::io::Read + Send>,
     pub tag: Arc<hash::Reader>,
 }

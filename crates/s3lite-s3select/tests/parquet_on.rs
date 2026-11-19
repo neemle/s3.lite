@@ -1,6 +1,5 @@
 //! Parquet input with the server switch on (`S3LITE_API_SELECT_PARQUET=on`). The engine reads the switch once per
 //! process, so these tests have their own test binary: the `it` binary pins the switch-off behaviour.
-#![cfg(feature = "parquet")]
 #[path = "it/support.rs"]
 mod support;
 
@@ -27,7 +26,7 @@ fn parquet_object() -> Vec<u8> {
     col.typed::<Int32Type>().write_batch(&[1, 2, 3], None, None).unwrap();
     col.close().unwrap();
     let mut col = rg.next_column().unwrap().unwrap();
-    let names: Vec<ByteArray> = ["alice", "bob", "carol"].iter().map(|s| ByteArray::from(*s)).collect();
+    let names: Vec<ByteArray> = ["alice", "bob", "carol"].iter().map(|name| ByteArray::from(*name)).collect();
     col.typed::<ByteArrayType>().write_batch(&names, None, None).unwrap();
     col.close().unwrap();
     rg.close().unwrap();
@@ -42,35 +41,35 @@ fn req(sql: &str) -> String {
 #[tokio::test]
 async fn parquet_rows_are_filtered_and_projected() {
     switch_on();
-    let o = run(&parquet_object(), &req("select s.name from s3object s where s.id > 1")).await;
-    assert_eq!(o.records, "bob\ncarol\n");
-    assert_eq!(o.stream_error, None);
+    let output = run(&parquet_object(), &req("select s.name from s3object s where s.id > 1")).await;
+    assert_eq!(output.records, "bob\ncarol\n");
+    assert_eq!(output.stream_error, None);
 }
 
 #[tokio::test]
 async fn parquet_aggregates() {
     switch_on();
-    let o = run(&parquet_object(), &req("select count(*), sum(s.id) from s3object s")).await;
-    assert_eq!(o.records, "3,6\n");
+    let output = run(&parquet_object(), &req("select count(*), sum(s.id) from s3object s")).await;
+    assert_eq!(output.records, "3,6\n");
 }
 
 #[tokio::test]
 async fn parquet_scan_ranges_are_rejected() {
     switch_on();
-    let q = req("select * from s3object").replace(
+    let replace = req("select * from s3object").replace(
         "</SelectObjectContentRequest>",
         "<ScanRange><Start>1</Start></ScanRange></SelectObjectContentRequest>",
     );
-    let o = run(&parquet_object(), &q).await;
-    assert!(o.request_error.is_some(), "{o:?}");
+    let output = run(&parquet_object(), &replace).await;
+    assert!(output.request_error.is_some(), "{output:?}");
 }
 
 #[tokio::test]
 async fn a_truncated_parquet_file_is_rejected_with_the_parsing_error() {
     switch_on();
     let good = parquet_object();
-    let o = run(&good[..good.len() - 9], &req("select * from s3object")).await;
-    let (code, message) = o.request_error.expect("the footer is gone");
+    let output = run(&good[..good.len() - 9], &req("select * from s3object")).await;
+    let (code, message) = output.request_error.expect("the footer is gone");
     assert_eq!(code, "ParquetParsingError");
     assert!(message.starts_with("Error parsing Parquet file"), "{message}");
 }
@@ -85,12 +84,39 @@ fn damaged_parquet_never_panics() {
         cases.push((format!("cut at {cut}"), good[..cut].to_vec()));
     }
     for at in (0..good.len()).step_by(7) {
-        let mut v = good.clone();
-        v[at] ^= 0xff;
-        cases.push((format!("flip {at}"), v));
+        let mut test_good = good.clone();
+        test_good[at] ^= 0xff;
+        cases.push((format!("flip {at}"), test_good));
     }
     for (label, object) in cases {
-        let r = catch_panic(|| rt.block_on(run(&object, &req("select * from s3object"))));
-        assert!(r.is_ok(), "{label}: panicked: {:?}", r.err());
+        let panic_result = catch_panic(|| rt.block_on(run(&object, &req("select * from s3object"))));
+        assert!(panic_result.is_ok(), "{label}: panicked: {:?}", panic_result.err());
     }
+}
+
+#[tokio::test]
+async fn a_scan_range_with_only_an_end_is_rejected_too() {
+    switch_on();
+    let replace = req("select * from s3object").replace("</SelectObjectContentRequest>", "<ScanRange><End>10</End></ScanRange></SelectObjectContentRequest>");
+    let output = run(&parquet_object(), &replace).await;
+    assert!(output.request_error.is_some(), "{output:?}");
+}
+
+#[tokio::test]
+async fn a_page_that_cannot_be_decoded_is_an_error_of_the_request() {
+    switch_on();
+    let good = parquet_object();
+    let mut messages = std::collections::BTreeSet::new();
+    for at in 0..good.len() {
+        for value in [0x00u8, 0xff, 0x80, 0x01, 0x7f] {
+            let mut object = good.clone();
+            object[at] = value;
+            let outcome = run(&object, &req("select * from s3object")).await;
+            if let Some((_, message)) = outcome.request_error {
+                messages.insert(message);
+            }
+        }
+    }
+    // the decoder panics on some of the files (it indexes into pages it has not checked): the request is refused like any other damaged file
+    assert_eq!(messages.len(), 1, "{messages:?}");
 }

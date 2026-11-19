@@ -120,7 +120,7 @@ pub(crate) struct RestoreCapabilityGate {
 
 pub(crate) fn notification_restore_peers(notify: &NotifyState) -> Vec<Arc<dyn RestoreCapabilityPeer>> {
     let Some(sys) = notify.notification_sys.as_ref() else { return Vec::new() };
-    sys.peer_clients.iter().flatten().map(|client| Arc::new(RestorePeerClient { peer_rest_client: client.clone() }) as Arc<dyn RestoreCapabilityPeer>).collect()
+    sys.peer_clients.iter().map(|client| Arc::new(RestorePeerClient { peer_rest_client: client.clone() }) as Arc<dyn RestoreCapabilityPeer>).collect()
 }
 
 // nativeRestoreAvailable returns an error that wraps
@@ -218,3 +218,6 @@ pub(crate) enum NativeRestoreError {
     #[error("native restore is unavailable during a rolling upgrade: not every server of the cluster supports it yet")]
     NativeRestoreUnsupported,
 }
+
+#[cfg(test)]
+mod tests;

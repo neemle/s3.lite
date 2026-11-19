@@ -77,22 +77,28 @@ fn sys_read(path: &str) -> Res<String> {
     std::fs::read_to_string(sys_path(path)).map(|text| text.trim().to_string()).map_err(|error| go_io_err("open", path, &error))
 }
 
+/// The counters of a cpufreq directory (optional) and its text files (required), in the order of `CPUFreqStats`.
+const CPUFREQ_COUNTERS: [&str; 7] = ["cpuinfo_cur_freq", "cpuinfo_max_freq", "cpuinfo_min_freq", "cpuinfo_transition_latency", "scaling_cur_freq", "scaling_max_freq", "scaling_min_freq"];
+const CPUFREQ_TEXTS: [&str; 5] = ["scaling_available_governors", "scaling_driver", "scaling_governor", "related_cpus", "scaling_setspeed"];
+
 fn parse_cpufreq(directory: &str) -> Res<CPUFreqStats> {
-    let read_uint = |f: &str| read_uint_opt(&format!("{directory}/{f}"));
-    let read_string = |f: &str| sys_read(&format!("{directory}/{f}"));
+    let uints: Vec<Option<u64>> = CPUFREQ_COUNTERS.iter().map(|file| read_uint_opt(&format!("{directory}/{file}"))).collect::<Res<_>>()?;
+    let mut strings: Vec<String> = CPUFREQ_TEXTS.iter().map(|file| sys_read(&format!("{directory}/{file}"))).collect::<Res<_>>()?;
+    strings.reverse();
+    let mut next_string = || strings.pop().unwrap_or_default();
     Ok(CPUFreqStats {
-        cpuinfo_current_frequency: read_uint("cpuinfo_cur_freq")?,
-        cpuinfo_maximum_frequency: read_uint("cpuinfo_max_freq")?,
-        cpuinfo_minimum_frequency: read_uint("cpuinfo_min_freq")?,
-        cpuinfo_transition_latency: read_uint("cpuinfo_transition_latency")?,
-        scaling_current_frequency: read_uint("scaling_cur_freq")?,
-        scaling_maximum_frequency: read_uint("scaling_max_freq")?,
-        scaling_minimum_frequency: read_uint("scaling_min_freq")?,
-        available_governors: read_string("scaling_available_governors")?,
-        driver: read_string("scaling_driver")?,
-        governor: read_string("scaling_governor")?,
-        related_cpus: read_string("related_cpus")?,
-        set_speed: read_string("scaling_setspeed")?,
+        cpuinfo_current_frequency: uints[0],
+        cpuinfo_maximum_frequency: uints[1],
+        cpuinfo_minimum_frequency: uints[2],
+        cpuinfo_transition_latency: uints[3],
+        scaling_current_frequency: uints[4],
+        scaling_maximum_frequency: uints[5],
+        scaling_minimum_frequency: uints[6],
+        available_governors: next_string(),
+        driver: next_string(),
+        governor: next_string(),
+        related_cpus: next_string(),
+        set_speed: next_string(),
         ..Default::default()
     })
 }
@@ -267,16 +273,13 @@ fn sys_services(address: &str) -> SysServices {
     ss
 }
 
-fn kauditd_running() -> Res<bool> {
-    let directory = std::fs::read_dir(sys_path("/proc")).map_err(|error| go_io_err("open", "/proc", &error))?;
-    for element in directory.flatten() {
+/// Whether a process named `kauditd` runs (an unreadable /proc has no processes to find, the caller has read
+/// /proc/cmdline already).
+fn kauditd_running() -> bool {
+    std::fs::read_dir(sys_path("/proc")).into_iter().flatten().flatten().any(|element| {
         let name = element.file_name().to_string_lossy().to_string();
-        let comm = read_trim(&format!("/proc/{name}/comm"));
-        if name.bytes().all(|byte| byte.is_ascii_digit()) && comm.as_deref() == Some("kauditd") {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+        name.bytes().all(|byte| byte.is_ascii_digit()) && read_trim(&format!("/proc/{name}/comm")).as_deref() == Some("kauditd")
+    })
 }
 
 /// Audit is enabled if either `audit=1` is present in /proc/cmdline or the `kauditd` process is running
@@ -284,7 +287,7 @@ fn audit_enabled() -> Res<bool> {
     if read_text("/proc/cmdline")?.contains("audit=1") {
         return Ok(true);
     }
-    kauditd_running()
+    Ok(kauditd_running())
 }
 
 /// Whether `bin` is a file in one of the `:` separated directories.

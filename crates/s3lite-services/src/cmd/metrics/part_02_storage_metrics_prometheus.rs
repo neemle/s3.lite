@@ -94,3 +94,6 @@ pub async fn metrics_authorize(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &Req
         .await;
     if allowed { Ok(()) } else { Err(denied()) }
 }
+
+#[cfg(test)]
+mod tests;

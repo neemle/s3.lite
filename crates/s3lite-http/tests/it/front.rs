@@ -16,7 +16,7 @@ impl xhttp::FrontService for Echo {
     fn serve(&self, req: hyper::Request<hyper::body::Incoming>) -> BoxFuture<'static, hyper::Response<xhttp::FrontBody>> {
         let metadata = req.extensions().get::<xhttp::ConnMeta>().cloned();
         let line = match metadata {
-            Some(m) => format!("front {} {} peer={} tls={}", req.method(), req.uri().path(), m.remote, m.tls.is_some()),
+            Some(facts) => format!("front {} {} peer={} tls={}", req.method(), req.uri().path(), facts.remote, facts.tls.is_some()),
             None => "front without connection facts".to_string(),
         };
         Box::pin(async move {
@@ -32,7 +32,7 @@ async fn serve_with_front(surface_prefix: &'static str) -> (Arc<xhttp::Server>, 
     srv.use_surfaces(vec![xhttp::Surface::new("test", &[surface_prefix], app(|_req| async { reply(200, "surface") }))]);
     srv.use_front_service(Arc::new(Echo));
     let srv = Arc::new(srv);
-    let run = srv.initialize(&s3lite_ctx::Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
+    let run = srv.initialize(&s3lite_ctx::Ctx::background(), |listen_address: &str, error: &anyhow::Error| panic!("listen {listen_address}: {error}")).await.unwrap();
     tokio::spawn(async move {
         let _ = run().await;
     });
@@ -43,9 +43,9 @@ async fn serve_with_front(surface_prefix: &'static str) -> (Arc<xhttp::Server>, 
 #[tokio::test]
 async fn the_front_answers_what_no_surface_claims_with_the_facts_of_the_connection() {
     let (_srv, address) = serve_with_front("/surface/").await;
-    let r = get(address, "/bucket/key?uploads").await;
-    assert_eq!(r.status, 200);
-    let text = r.text();
+    let response = get(address, "/bucket/key?uploads").await;
+    assert_eq!(response.status, 200);
+    let text = response.text();
     assert!(text.starts_with("front GET /bucket/key peer=127.0.0.1:"), "{text}");
     assert!(text.ends_with("tls=false"), "a plain connection carries no TLS state: {text}");
     // every shape goes to the front, including the ones an S3 router would call unknown
@@ -75,10 +75,10 @@ async fn a_request_of_the_front_is_counted_in_flight_and_given_back() {
 #[tokio::test]
 async fn an_expect_header_without_100_continue_is_refused_before_the_front_runs() {
     let (_srv, address) = serve_with_front("/surface/").await;
-    let mut s = tokio::net::TcpStream::connect(address).await.unwrap();
-    s.write_all(b"GET /b/k HTTP/1.1\r\nHost: h\r\nExpect: something-else\r\nConnection: close\r\n\r\n").await.unwrap();
+    let mut tcp_stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    tcp_stream.write_all(b"GET /b/k HTTP/1.1\r\nHost: h\r\nExpect: something-else\r\nConnection: close\r\n\r\n").await.unwrap();
     let mut out = Vec::new();
-    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), s.read_to_end(&mut out)).await;
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), tcp_stream.read_to_end(&mut out)).await;
     let text = String::from_utf8_lossy(&out);
     assert!(text.starts_with("HTTP/1.1 417") && !text.contains("front"), "{text}");
 }
@@ -87,14 +87,14 @@ async fn an_expect_header_without_100_continue_is_refused_before_the_front_runs(
 async fn a_server_in_shutdown_refuses_a_request_of_the_front() {
     let (server, address) = serve_with_front("/surface/").await;
     // an open connection stays after the listener closed: the request on it meets the shutdown flag
-    let mut s = tokio::net::TcpStream::connect(address).await.unwrap();
-    s.write_all(b"GET /b/k HTTP/1.1\r\nHost: h\r\n\r\n").await.unwrap();
-    let first = crate::common::read_reply(&mut s).await;
+    let mut tcp_stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    tcp_stream.write_all(b"GET /b/k HTTP/1.1\r\nHost: h\r\n\r\n").await.unwrap();
+    let first = crate::common::read_reply(&mut tcp_stream).await;
     assert_eq!(first.status, 200);
     server.shutdown().unwrap();
-    s.write_all(b"GET /b/k HTTP/1.1\r\nHost: h\r\n\r\n").await.unwrap();
+    tcp_stream.write_all(b"GET /b/k HTTP/1.1\r\nHost: h\r\n\r\n").await.unwrap();
     let mut buffer = vec![0u8; 1024];
-    let n = tokio::time::timeout(std::time::Duration::from_secs(5), s.read(&mut buffer)).await.unwrap().unwrap();
+    let n = tokio::time::timeout(std::time::Duration::from_secs(5), tcp_stream.read(&mut buffer)).await.unwrap().unwrap();
     let text = String::from_utf8_lossy(&buffer[..n]);
     assert!(text.starts_with("HTTP/1.1 503"), "{text}");
 }

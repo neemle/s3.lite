@@ -58,7 +58,7 @@ struct Run<'a> {
 /// Trust of the replication markers, the authorization they select, the probe refusal and the trust applied to the
 /// context and the request. True for a trusted replica.
 async fn admit<T>(request: &S3Request<T>, bucket: &str, key: &str) -> S3Result<(Cx, bool)> {
-    let mut context = Cx::of("DeleteObject", request, bucket, key)?;
+    let mut context = Cx::of(request);
     let (trusted, replica, error) = evaluate_replication_trust(&context.auth(), &context.ctx, &context.head, ObjRef { bucket, object: key }, policy::REPLICATE_DELETE_ACTION).await;
     if error != ERR_NONE {
         return Err(context.deny(error));

@@ -33,11 +33,11 @@ pub fn env_with(pairs: &[(&str, &str)]) -> Env {
     let guard = env::lock_set_env();
     env::set_env_on();
     register();
-    let mut e = Env { _guard: guard, keys: Vec::new() };
-    for (k, v) in pairs {
-        e.set(k, v);
+    let mut test_env = Env { _guard: guard, keys: Vec::new() };
+    for (k, value) in pairs {
+        test_env.set(k, value);
     }
-    e
+    test_env
 }
 
 /// No environment overrides, defaults registered.
@@ -140,15 +140,15 @@ fn multi_target_help() -> HashMap<String, config::HelpKVS> {
 
 /// A `KVS` from `key=value` pairs.
 pub fn kvs(pairs: &[(&str, &str)]) -> config::KVS {
-    config::KVS(pairs.iter().map(|(k, v)| config::KV { key: k.to_string(), value: v.to_string(), ..Default::default() }).collect())
+    config::KVS(pairs.iter().map(|(k, test_kvs)| config::KV { key: k.to_string(), value: test_kvs.to_string(), ..Default::default() }).collect())
 }
 
 /// A scratch directory unique to the test (removed first).
 pub fn scratch(tag: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("s3l_config_{}_{}", tag, std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
+    let test_temp_dir = std::env::temp_dir().join(format!("s3l_config_{}_{}", tag, std::process::id()));
+    let _ = std::fs::remove_dir_all(&test_temp_dir);
+    std::fs::create_dir_all(&test_temp_dir).unwrap();
+    test_temp_dir
 }
 
 /// Output of a child run of this test binary.
@@ -162,13 +162,13 @@ pub struct Child {
 /// `S3L_CASE=case`: for code that exits the process or that must run before any global hook is installed.
 pub fn run_child(test: &str, case: &str) -> Child {
     let exe = std::env::current_exe().unwrap();
-    let o = std::process::Command::new(exe)
+    let output = std::process::Command::new(exe)
         .args(["--exact", test, "--ignored", "--nocapture", "--test-threads=1"])
         .env("S3L_CASE", case)
         .env_remove("NO_COLOR")
         .output()
         .unwrap();
-    Child { code: o.status.code(), stdout: String::from_utf8_lossy(&o.stdout).to_string(), stderr: String::from_utf8_lossy(&o.stderr).to_string() }
+    Child { code: output.status.code(), stdout: String::from_utf8_lossy(&output.stdout).to_string(), stderr: String::from_utf8_lossy(&output.stderr).to_string() }
 }
 
 /// The case a child run was started for (None in a normal run).

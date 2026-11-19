@@ -75,8 +75,8 @@ fn peer_version_and_paths_compose() {
 #[test]
 fn peer_route_suffixes_are_slash_prefixed_and_unique() {
     let routes: Vec<_> = wire_table().into_iter().filter(|(n, _, _)| n.starts_with("peerRESTMethod")).collect();
-    assert!(routes.iter().all(|(_, v, _)| v.starts_with('/')));
-    let unique: std::collections::HashSet<_> = routes.iter().map(|(_, v, _)| *v).collect();
+    assert!(routes.iter().all(|(_, path, _)| path.starts_with('/')));
+    let unique: std::collections::HashSet<_> = routes.iter().map(|(_, path, _)| *path).collect();
     assert_eq!(unique.len(), routes.len());
 }
 

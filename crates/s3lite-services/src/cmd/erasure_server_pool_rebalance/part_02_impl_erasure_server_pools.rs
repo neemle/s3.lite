@@ -12,7 +12,7 @@ impl ErasureServerPools {
 
         let guard = self.rebal_meta.read();
         let Some(meta) = guard.as_ref() else { return false };
-        if !rebal_time_is_zero(&meta.stopped_at) {
+        if !meta.stopped_at.is_zero() {
             return false;
         }
         meta.pool_stats.iter().any(|stats| {
@@ -25,7 +25,7 @@ impl ErasureServerPools {
         let guard = self.rebal_meta.read();
 
         let Some(meta) = guard.as_ref() else { return false };
-        if !rebal_time_is_zero(&meta.stopped_at) {
+        if !meta.stopped_at.is_zero() {
             return false;
         }
         let stats = meta.pool_stats[pool_index].as_ref().unwrap();

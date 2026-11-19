@@ -42,8 +42,8 @@ impl<'a> Obj<'a> {
         Obj { out, first: true }
     }
 
-    /// field - writes `"name":` and lets `f` write the value.
-    fn field(&mut self, name: &str, f: impl FnOnce(&mut String) -> MR) -> MR {
+    /// member - writes `"name":` and returns the output the value is written to.
+    fn member(&mut self, name: &str) -> &mut String {
         if !self.first {
             self.out.push(',');
         }
@@ -51,26 +51,14 @@ impl<'a> Obj<'a> {
         self.out.push('"');
         self.out.push_str(name);
         self.out.push_str("\":");
-        f(self.out)
+        self.out
     }
 
     /// string_field - a string member; `omitempty` skips an empty string.
-    fn string_field(&mut self, name: &str, value: &str, omitempty: bool) -> MR {
-        if omitempty && value.is_empty() {
-            return Ok(());
+    fn string_field(&mut self, name: &str, value: &str, omitempty: bool) {
+        if !(omitempty && value.is_empty()) {
+            marshal_string(value, self.member(name));
         }
-        self.field(name, |out| {
-            marshal_string(value, out);
-            Ok(())
-        })
-    }
-
-    /// optional - a member that is omitted when `skip` is true (omitempty of an empty set).
-    fn optional(&mut self, name: &str, skip: bool, f: impl FnOnce(&mut String) -> MR) -> MR {
-        if skip {
-            return Ok(());
-        }
-        self.field(name, f)
     }
 
     fn close(self) {
@@ -98,13 +86,23 @@ fn marshal_statements<T>(items: &[T], out: &mut String, item: impl Fn(&T, &mut S
 impl Statement {
     pub(super) fn marshal(&self, out: &mut String) -> MR {
         let mut object = Obj::open(out);
-        object.string_field("Sid", &self.sid.0, true)?;
-        object.string_field("Effect", self.effect.0, false)?;
-        object.optional("Action", self.actions.is_empty(), |out| self.actions.marshal_field(out))?;
-        object.optional("NotAction", self.not_actions.is_empty(), |out| self.not_actions.marshal_field(out))?;
-        object.optional("Resource", self.resources.is_empty(), |out| self.resources.marshal_field(out))?;
-        object.optional("NotResource", self.not_resources.is_empty(), |out| self.not_resources.marshal_field(out))?;
-        object.optional("Condition", self.conditions.is_empty(), |out| marshal_conditions(&self.conditions, out))?;
+        object.string_field("Sid", &self.sid.0, true);
+        object.string_field("Effect", self.effect.0, false);
+        if !self.actions.is_empty() {
+            self.actions.write(object.member("Action"));
+        }
+        if !self.not_actions.is_empty() {
+            self.not_actions.write(object.member("NotAction"));
+        }
+        if !self.resources.is_empty() {
+            self.resources.marshal_field(object.member("Resource"))?;
+        }
+        if !self.not_resources.is_empty() {
+            self.not_resources.marshal_field(object.member("NotResource"))?;
+        }
+        if !self.conditions.is_empty() {
+            marshal_conditions(&self.conditions, object.member("Condition"))?;
+        }
         object.close();
         Ok(())
     }
@@ -114,9 +112,9 @@ impl Policy {
     /// marshal - json.Marshal(Policy): ID (omitempty), Version, Statement ("null" when there are none).
     pub(super) fn marshal(&self, out: &mut String) -> MR {
         let mut object = Obj::open(out);
-        object.string_field("ID", &self.id.0, true)?;
-        object.string_field("Version", &self.version, false)?;
-        object.field("Statement", |out| marshal_statements(&self.statements, out, super::statement::Statement::marshal))?;
+        object.string_field("ID", &self.id.0, true);
+        object.string_field("Version", &self.version, false);
+        marshal_statements(&self.statements, object.member("Statement"), super::statement::Statement::marshal)?;
         object.close();
         Ok(())
     }
@@ -125,14 +123,20 @@ impl Policy {
 impl BPStatement {
     pub(super) fn marshal(&self, out: &mut String) -> MR {
         let mut object = Obj::open(out);
-        object.string_field("Sid", &self.sid.0, true)?;
-        object.string_field("Effect", self.effect.0, false)?;
-        object.field("Principal", |out| self.principal.marshal(out).map_err(|error| marshaler_err("*policy.Principal", &error)))?;
-        object.field("Action", |out| self.actions.marshal_field(out))?;
-        object.optional("NotAction", self.not_actions.is_empty(), |out| self.not_actions.marshal_field(out))?;
-        object.field("Resource", |out| self.resources.marshal_field(out))?;
-        object.optional("NotResource", self.not_resources.is_empty(), |out| self.not_resources.marshal_field(out))?;
-        object.optional("Condition", self.conditions.is_empty(), |out| marshal_conditions(&self.conditions, out))?;
+        object.string_field("Sid", &self.sid.0, true);
+        object.string_field("Effect", self.effect.0, false);
+        self.principal.marshal(object.member("Principal")).map_err(|error| marshaler_err("*policy.Principal", &error))?;
+        self.actions.marshal_field(object.member("Action"))?;
+        if !self.not_actions.is_empty() {
+            self.not_actions.write(object.member("NotAction"));
+        }
+        self.resources.marshal_field(object.member("Resource"))?;
+        if !self.not_resources.is_empty() {
+            self.not_resources.marshal_field(object.member("NotResource"))?;
+        }
+        if !self.conditions.is_empty() {
+            marshal_conditions(&self.conditions, object.member("Condition"))?;
+        }
         object.close();
         Ok(())
     }
@@ -147,20 +151,21 @@ impl BucketPolicy {
 
     fn marshal_body(&self, out: &mut String) -> MR {
         let mut object = Obj::open(out);
-        object.string_field("ID", &self.id.0, true)?;
-        object.string_field("Version", &self.version, false)?;
-        object.field("Statement", |out| marshal_statements(&self.statements, out, super::bucket_policy::BPStatement::marshal))?;
+        object.string_field("ID", &self.id.0, true);
+        object.string_field("Version", &self.version, false);
+        marshal_statements(&self.statements, object.member("Statement"), super::bucket_policy::BPStatement::marshal)?;
         object.close();
         Ok(())
     }
 }
 
 /// serialize_with - encodes a value with `f` and emits the text through a serde_json serializer.
-fn serialize_with<S: Serializer>(serializer: S, f: impl FnOnce(&mut String) -> MR) -> std::result::Result<S::Ok, S::Error> {
+pub(super) fn serialize_with<S: Serializer>(serializer: S, f: impl FnOnce(&mut String) -> MR) -> std::result::Result<S::Ok, S::Error> {
     let mut text = String::new();
-    f(&mut text).map_err(serde::ser::Error::custom)?;
-    let raw = serde_json::value::RawValue::from_string(text).map_err(serde::ser::Error::custom)?;
-    serde::Serialize::serialize(&raw, serializer)
+    f(&mut text)
+        .map_err(serde::ser::Error::custom)
+        .and_then(|()| serde_json::value::RawValue::from_string(text).map_err(serde::ser::Error::custom))
+        .and_then(|raw| serde::Serialize::serialize(&raw, serializer))
 }
 
 macro_rules! serialize_by_marshal {

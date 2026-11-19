@@ -14,7 +14,7 @@ pub(crate) async fn put_bucket_notification_configuration(
     request: S3Request<PutBucketNotificationConfigurationInput>,
 ) -> S3Result<S3Response<PutBucketNotificationConfigurationOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("PutBucketNotification", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     let config = parsed(&context, &request.input.notification_configuration)?;
     let data = s3lite_xmlio::marshal(&config).map_err(|error| context.fail(&error))?;
@@ -47,7 +47,7 @@ pub(crate) async fn get_bucket_notification_configuration(
     request: S3Request<GetBucketNotificationConfigurationInput>,
 ) -> S3Result<S3Response<GetBucketNotificationConfigurationOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("GetBucketNotification", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     let stored = context
         .state

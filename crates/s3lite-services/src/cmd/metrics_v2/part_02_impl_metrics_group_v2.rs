@@ -171,3 +171,6 @@ pub(crate) fn get_bucket_usage_last_scan_activity_md() -> MetricDescription {
 pub(crate) fn get_bucket_usage_quota_total_bytes_md() -> MetricDescription {
     MetricDescription::new(BUCKET_METRIC_NAMESPACE, QUOTA_SUBSYSTEM, TOTAL_BYTES, "Total bucket quota size in bytes".to_string(), GAUGE_METRIC)
 }
+
+#[cfg(test)]
+mod tests;

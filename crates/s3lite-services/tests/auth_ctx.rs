@@ -23,20 +23,20 @@ fn session_token_signed_with(secret: &str) -> String {
 
 #[test]
 fn claims_are_checked_against_the_secret_of_the_given_state() {
-    let a = ctx_of(state_with_root("root-a", "secret-AAAAAAAA"));
-    let b = ctx_of(state_with_root("root-b", "secret-BBBBBBBB"));
+    let auth_ctx = ctx_of(state_with_root("root-a", "secret-AAAAAAAA"));
+    let second_auth_ctx = ctx_of(state_with_root("root-b", "secret-BBBBBBBB"));
     let token = session_token_signed_with("secret-AAAAAAAA");
     // a wrong candidate secret falls back to the active credential of the state
-    let claims = get_claims_from_token_with_secret_with(&a, &token, "not-the-secret").expect("verified by A's root secret");
+    let claims = get_claims_from_token_with_secret_with(&auth_ctx, &token, "not-the-secret").expect("verified by A's root secret");
     assert_eq!(claims.map().get("foo"), Some(&serde_json::json!("bar")));
-    assert!(get_claims_from_token_with_secret_with(&b, &token, "not-the-secret").is_err(), "B does not know A's secret");
+    assert!(get_claims_from_token_with_secret_with(&second_auth_ctx, &token, "not-the-secret").is_err(), "B does not know A's secret");
 }
 
 #[test]
 fn the_token_of_the_state_is_decoded_without_a_candidate_secret() {
-    let a = ctx_of(state_with_root("root-a", "secret-AAAAAAAA"));
+    let auth_ctx = ctx_of(state_with_root("root-a", "secret-AAAAAAAA"));
     let token = session_token_signed_with("secret-AAAAAAAA");
-    let claims = get_claims_from_token_with(&a, &token).expect("decoded");
+    let claims = get_claims_from_token_with(&auth_ctx, &token).expect("decoded");
     assert_eq!(claims.get("foo"), Some(&serde_json::json!("bar")));
 }
 
@@ -56,8 +56,8 @@ fn installed_iam(state: &'static AppState) -> IAMSys {
 
 #[tokio::test]
 async fn an_iam_system_answers_for_the_root_credential_of_its_own_state() {
-    let (a, b) = (state_with_root("root-a", "secret-AAAAAAAA"), state_with_root("root-b", "secret-BBBBBBBB"));
-    let (sa, sb) = (installed_iam(a), installed_iam(b));
+    let (test_state_with_root, root_b_state) = (state_with_root("root-a", "secret-AAAAAAAA"), state_with_root("root-b", "secret-BBBBBBBB"));
+    let (sa, sb) = (installed_iam(test_state_with_root), installed_iam(root_b_state));
     let ctx = Ctx::background();
     let (ua, oka) = sa.check_key(&ctx, "root-a").await.unwrap();
     assert!(oka);

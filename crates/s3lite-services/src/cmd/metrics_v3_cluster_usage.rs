@@ -4,6 +4,7 @@ use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
@@ -141,11 +142,19 @@ pub(crate) fn load_cluster_usage_bucket_metrics(app: &AppState, ctx: &Ctx, metri
     metrics.set(USAGE_SINCE_LAST_UPDATE_SECONDS, (Timestamp::now() - data_usage_info.last_update).to_std().unwrap_or_default().as_nanos() as f64, &[]);
 
     for (bucket, usage) in &data_usage_info.buckets_usage {
-        match s3lite_rt::block_on(app.buckets.bucket_quota_sys.get_value(ctx, bucket)) {
-            // Log and continue if we are unable to retrieve metrics for this bucket.
-            Err(error) => metrics_log_if(ctx, Some(&error), &[]),
-            Ok(quota) => set_bucket_usage_metrics(metrics, bucket, usage, get_bucket_quota_size(quota.as_deref())),
-        }
+        set_usage_of_bucket(ctx, metrics, (bucket, usage), s3lite_rt::block_on(app.buckets.bucket_quota_sys.get_value(ctx, bucket)));
     }
     Ok(())
 }
+
+/// Sets the usage metrics of a bucket given its quota; logs and goes on when the quota could not be retrieved.
+fn set_usage_of_bucket(ctx: &Ctx, metrics: &mut MetricValues, (bucket, usage): (&str, &BucketUsageInfo), quota: Result<Option<Arc<admin_types::BucketQuota>>>) {
+    match quota {
+        // Log and continue if we are unable to retrieve metrics for this bucket.
+        Err(error) => metrics_log_if(ctx, Some(&error), &[]),
+        Ok(quota) => set_bucket_usage_metrics(metrics, bucket, usage, get_bucket_quota_size(quota.as_deref())),
+    }
+}
+
+#[cfg(test)]
+mod tests;

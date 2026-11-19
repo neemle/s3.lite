@@ -18,7 +18,8 @@ fn comp_err(error: FErr) -> CompErr {
     match error {
         FErr::Eof => CompErr::Eof,
         FErr::UnexpectedEof => CompErr::UnexpectedEof,
-        other => CompErr::Flate(other.to_string()),
+        FErr::Corrupt(offset) => CompErr::Flate(format!("flate: corrupt input before offset {offset}")),
+        FErr::Io(message) => CompErr::Flate(message),
     }
 }
 

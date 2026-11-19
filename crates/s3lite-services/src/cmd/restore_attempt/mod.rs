@@ -6,3 +6,6 @@ mod part_02_impl_erasure_objects;
 mod part_03_impl_erasure_server_pools;
 pub use part_01_restore_attempt_key::*;
 pub use part_02_impl_erasure_objects::*;
+
+#[cfg(test)]
+mod tests;

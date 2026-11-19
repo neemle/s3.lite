@@ -157,30 +157,30 @@ fn only_ids_between_invalid_and_last_are_valid_and_two_of_them_are_test_handlers
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn registration_rejects_unknown_ids_and_duplicates_but_allows_distinct_subroutes() {
     let grid = setup_test_grid(2).await.unwrap();
-    let m = grid.managers[0].clone();
-    let echo: SingleHandlerFn = Arc::new(|p: Vec<u8>| (Some(p), None));
+    let manager = grid.managers[0].clone();
+    let echo: SingleHandlerFn = Arc::new(|payload: Vec<u8>| (Some(payload), None));
 
     // invalid ids
     for id in [HANDLER_INVALID, HANDLER_LAST, HandlerID(255)] {
-        let error = m.register_single_handler(id, echo.clone(), &[]).unwrap_err();
+        let error = manager.register_single_handler(id, echo.clone(), &[]).unwrap_err();
         assert!(error.to_string().contains("unknown mux handler"), "{}", error);
     }
 
     // a real id registers once
-    m.register_single_handler(HANDLER_STAT_VOL, echo.clone(), &[]).unwrap();
-    let error = m.register_single_handler(HANDLER_STAT_VOL, echo.clone(), &[]).unwrap_err();
+    manager.register_single_handler(HANDLER_STAT_VOL, echo.clone(), &[]).unwrap();
+    let error = manager.register_single_handler(HANDLER_STAT_VOL, echo.clone(), &[]).unwrap_err();
     assert!(error.to_string().contains("mux handler already exists"), "{}", error);
     assert!(error.to_string().contains("StatVol"), "{}", error);
 
     // the same id on sub-routes: distinct sub-routes coexist, the same one twice is a duplicate
-    m.register_single_handler(HANDLER_READ_ALL, echo.clone(), &["pool0", "set1"]).unwrap();
-    m.register_single_handler(HANDLER_READ_ALL, echo.clone(), &["pool0", "set2"]).unwrap();
-    let error = m.register_single_handler(HANDLER_READ_ALL, echo.clone(), &["pool0", "set1"]).unwrap_err();
+    manager.register_single_handler(HANDLER_READ_ALL, echo.clone(), &["pool0", "set1"]).unwrap();
+    manager.register_single_handler(HANDLER_READ_ALL, echo.clone(), &["pool0", "set2"]).unwrap();
+    let error = manager.register_single_handler(HANDLER_READ_ALL, echo.clone(), &["pool0", "set1"]).unwrap_err();
     assert!(error.to_string().contains("mux handler already exists") && error.to_string().contains("pool0/set1"), "{}", error);
 
     // test handlers may be re-registered (the grid tests rely on it)
-    m.register_single_handler(HANDLER_TEST, echo.clone(), &[]).unwrap();
-    m.register_single_handler(HANDLER_TEST, echo.clone(), &[]).unwrap();
+    manager.register_single_handler(HANDLER_TEST, echo.clone(), &[]).unwrap();
+    manager.register_single_handler(HANDLER_TEST, echo.clone(), &[]).unwrap();
 
     // streaming handlers follow the same rules
     let stream = || StreamHandler {
@@ -188,10 +188,10 @@ async fn registration_rejects_unknown_ids_and_duplicates_but_allows_distinct_sub
         subroute: String::new(),
         out_capacity: 1,
     };
-    m.register_streaming_handler(HANDLER_TRACE, stream()).unwrap();
-    let error = m.register_streaming_handler(HANDLER_TRACE, stream()).unwrap_err();
+    manager.register_streaming_handler(HANDLER_TRACE, stream()).unwrap();
+    let error = manager.register_streaming_handler(HANDLER_TRACE, stream()).unwrap_err();
     assert!(error.to_string().contains("mux handler already exists"), "{}", error);
-    let error = m.register_streaming_handler(HANDLER_LAST, stream()).unwrap_err();
+    let error = manager.register_streaming_handler(HANDLER_LAST, stream()).unwrap_err();
     assert!(error.to_string().contains("unknown mux handler"), "{}", error);
     grid.cleanup();
 }
@@ -200,7 +200,7 @@ async fn registration_rejects_unknown_ids_and_duplicates_but_allows_distinct_sub
 async fn an_unregistered_handler_is_refused_by_the_remote_and_the_connection_survives() {
     let grid = setup_test_grid(2).await.unwrap();
     let (local, remote) = (grid.managers[0].clone(), grid.managers[1].clone());
-    remote.register_single_handler(HANDLER_TEST, Arc::new(|p: Vec<u8>| (Some(p), None)), &[]).unwrap();
+    remote.register_single_handler(HANDLER_TEST, Arc::new(|payload: Vec<u8>| (Some(payload), None)), &[]).unwrap();
     let conn = local.connection(&grid.hosts[1]).unwrap();
     conn.wait_for_connect(Ctx::background()).await.unwrap();
 
@@ -212,7 +212,7 @@ async fn an_unregistered_handler_is_refused_by_the_remote_and_the_connection_sur
     // a stream needs the handler on the caller too (it takes its channel capacities from its own manager): refused
     // locally as an unknown handler, and (registered locally only) by the remote at connect or on the first response
     match conn.new_stream(Ctx::background(), HANDLER_TRACE, b"x").await {
-        Err(e) => assert!(e.to_string().contains("unknown mux handler"), "{}", e),
+        Err(open_error) => assert!(open_error.to_string().contains("unknown mux handler"), "{}", open_error),
         Ok(_) => panic!("a stream to a handler nobody registered must not open"),
     }
     let stream = || StreamHandler {
@@ -222,11 +222,11 @@ async fn an_unregistered_handler_is_refused_by_the_remote_and_the_connection_sur
     };
     local.register_streaming_handler(HANDLER_TRACE, stream()).unwrap();
     match conn.new_stream(Ctx::background(), HANDLER_TRACE, b"x").await {
-        Err(e) => assert!(e.to_string().contains("Invalid Handler"), "{}", e),
-        Ok(mut s) => {
-            if let Some(mut r) = s.responses.recv().await {
-                let e = r.err.take().expect("an error response");
-                assert!(e.to_string().contains("Invalid Handler"), "{}", e);
+        Err(open_error) => assert!(open_error.to_string().contains("Invalid Handler"), "{}", open_error),
+        Ok(mut opened_stream) => {
+            if let Some(mut recv) = opened_stream.responses.recv().await {
+                let open_error = recv.err.take().expect("an error response");
+                assert!(open_error.to_string().contains("Invalid Handler"), "{}", open_error);
             }
         }
     }
@@ -242,58 +242,58 @@ async fn an_unregistered_handler_is_refused_by_the_remote_and_the_connection_sur
 // ---------------------------------------------------------------------------
 
 fn corrupt_input_never_panics<T: RoundTripper>(name: &str) {
-    let full = T::default().marshal_msg(Vec::new()).unwrap_or_else(|e| panic!("{name}: default does not encode: {e}"));
+    let full = T::default().marshal_msg(Vec::new()).unwrap_or_else(|error| panic!("{name}: default does not encode: {error}"));
     // the encoding of the default value reads back and consumes everything
     let mut back = T::default();
-    let rest = back.unmarshal_msg(&full).unwrap_or_else(|e| panic!("{name}: own encoding does not decode: {e}"));
+    let rest = back.unmarshal_msg(&full).unwrap_or_else(|error| panic!("{name}: own encoding does not decode: {error}"));
     assert!(rest.is_empty(), "{}: {} bytes left over", name, rest.len());
     assert_eq!(back.marshal_msg(Vec::new()).unwrap(), full, "{name}: decode/encode is not a fixed point");
 
     // every strict prefix is an error or a complete value, never a panic
     for n in 0..full.len() {
-        let r = catch_panic(|| T::default().unmarshal_msg(&full[..n]).map(<[u8]>::len));
-        assert!(r.is_ok(), "{}: prefix {} panicked: {:?}", name, n, r.err());
+        let outcome = catch_panic(|| T::default().unmarshal_msg(&full[..n]).map(<[u8]>::len));
+        assert!(outcome.is_ok(), "{}: prefix {} panicked: {:?}", name, n, outcome.err());
     }
     // every single byte replaced by a few hostile values
     for i in 0..full.len() {
-        for v in [0x00u8, 0xc1, 0xdd, 0xff] {
-            let mut m = full.clone();
-            m[i] = v;
-            let r = catch_panic(|| T::default().unmarshal_msg(&m).map(<[u8]>::len));
-            assert!(r.is_ok(), "{}: byte {} = {:#x} panicked: {:?}", name, i, v, r.err());
+        for byte in [0x00u8, 0xc1, 0xdd, 0xff] {
+            let mut test_full = full.clone();
+            test_full[i] = byte;
+            let outcome = catch_panic(|| T::default().unmarshal_msg(&test_full).map(<[u8]>::len));
+            assert!(outcome.is_ok(), "{}: byte {} = {:#x} panicked: {:?}", name, i, byte, outcome.err());
         }
     }
     // inputs that are not msgp maps at all
     for junk in [&b""[..], &b"\xc1"[..], &b"\xdf\xff\xff\xff\xff"[..], &b"\x92\x01"[..], &b"\xa3abc"[..]] {
-        let r = catch_panic(|| T::default().unmarshal_msg(junk).map(<[u8]>::len));
-        assert!(r.is_ok(), "{}: junk {:02x?} panicked: {:?}", name, junk, r.err());
+        let outcome = catch_panic(|| T::default().unmarshal_msg(junk).map(<[u8]>::len));
+        assert!(outcome.is_ok(), "{}: junk {:02x?} panicked: {:?}", name, junk, outcome.err());
     }
 }
 
 macro_rules! each_registered_payload {
     ($f:ident) => {{
-        use s3lite_types::cmd as t;
-        $f::<t::BucketStats>("BucketStats");
-        $f::<t::BucketStatsMap>("BucketStatsMap");
-        $f::<t::bucket_options::BucketOptions>("BucketOptions");
-        $f::<t::CheckPartsHandlerParams>("CheckPartsHandlerParams");
-        $f::<t::CheckPartsResp>("CheckPartsResp");
-        $f::<t::DeleteFileHandlerParams>("DeleteFileHandlerParams");
-        $f::<t::DeleteVersionHandlerParams>("DeleteVersionHandlerParams");
-        $f::<t::DiskInfo>("DiskInfo");
-        $f::<t::DiskInfoOptions>("DiskInfoOptions");
-        $f::<t::FileInfo>("FileInfo");
-        $f::<t::ListDirResult>("ListDirResult");
-        $f::<t::MetadataHandlerParams>("MetadataHandlerParams");
-        $f::<t::RawFileInfo>("RawFileInfo");
-        $f::<t::ReadAllHandlerParams>("ReadAllHandlerParams");
-        $f::<t::RenameDataHandlerParams>("RenameDataHandlerParams");
-        $f::<t::RenameDataInlineHandlerParams>("RenameDataInlineHandlerParams");
-        $f::<t::RenameDataResp>("RenameDataResp");
-        $f::<t::RenameFileHandlerParams>("RenameFileHandlerParams");
-        $f::<t::RenamePartHandlerParams>("RenamePartHandlerParams");
-        $f::<t::VolInfo>("VolInfo");
-        $f::<t::WriteAllHandlerParams>("WriteAllHandlerParams");
+        use s3lite_types::cmd as types_cmd;
+        $f::<types_cmd::BucketStats>("BucketStats");
+        $f::<types_cmd::BucketStatsMap>("BucketStatsMap");
+        $f::<types_cmd::bucket_options::BucketOptions>("BucketOptions");
+        $f::<types_cmd::CheckPartsHandlerParams>("CheckPartsHandlerParams");
+        $f::<types_cmd::CheckPartsResp>("CheckPartsResp");
+        $f::<types_cmd::DeleteFileHandlerParams>("DeleteFileHandlerParams");
+        $f::<types_cmd::DeleteVersionHandlerParams>("DeleteVersionHandlerParams");
+        $f::<types_cmd::DiskInfo>("DiskInfo");
+        $f::<types_cmd::DiskInfoOptions>("DiskInfoOptions");
+        $f::<types_cmd::FileInfo>("FileInfo");
+        $f::<types_cmd::ListDirResult>("ListDirResult");
+        $f::<types_cmd::MetadataHandlerParams>("MetadataHandlerParams");
+        $f::<types_cmd::RawFileInfo>("RawFileInfo");
+        $f::<types_cmd::ReadAllHandlerParams>("ReadAllHandlerParams");
+        $f::<types_cmd::RenameDataHandlerParams>("RenameDataHandlerParams");
+        $f::<types_cmd::RenameDataInlineHandlerParams>("RenameDataInlineHandlerParams");
+        $f::<types_cmd::RenameDataResp>("RenameDataResp");
+        $f::<types_cmd::RenameFileHandlerParams>("RenameFileHandlerParams");
+        $f::<types_cmd::RenamePartHandlerParams>("RenamePartHandlerParams");
+        $f::<types_cmd::VolInfo>("VolInfo");
+        $f::<types_cmd::WriteAllHandlerParams>("WriteAllHandlerParams");
         $f::<s3lite_rpc_proto::cmd::NsScannerOptions>("nsScannerOptions");
         $f::<s3lite_rpc_proto::cmd::NsScannerResp>("nsScannerResp");
         $f::<MSS>("MSS");
@@ -312,21 +312,21 @@ fn registered_payload_types_survive_corrupt_input() {
 fn lock_payloads_of_dsync_are_registered_as_named_maps() {
     use s3lite_dsync::{LockArgs, LockResp};
     let args = LockArgs { uid: "u1".into(), resources: vec!["bucket/obj".into()], owner: "node1".into(), source: "src".into(), quorum: Some(3) };
-    let b = RoundTripper::marshal_msg(&args, Vec::new()).unwrap();
+    let encoded = RoundTripper::marshal_msg(&args, Vec::new()).unwrap();
     // map of 5 entries (UID, Resources, Owner, Source, Quorum), keys are the Go field names
-    assert_eq!(b[0], 0x85, "{b:02x?}");
-    assert!(b.windows(3).any(|w| w == b"UID"));
+    assert_eq!(encoded[0], 0x85, "{encoded:02x?}");
+    assert!(encoded.windows(3).any(|w| w == b"UID"));
     let mut back = LockArgs::default();
-    assert!(RoundTripper::unmarshal_msg(&mut back, &b).unwrap().is_empty());
+    assert!(RoundTripper::unmarshal_msg(&mut back, &encoded).unwrap().is_empty());
     assert_eq!(back.uid, "u1");
     assert_eq!(back.resources, vec!["bucket/obj".to_string()]);
     assert_eq!(back.quorum, Some(3));
 
     let response = LockResp { code: 1, err: "boom".into() };
-    let b = RoundTripper::marshal_msg(&response, Vec::new()).unwrap();
-    assert_eq!(b[0], 0x82, "{b:02x?}");
+    let encoded = RoundTripper::marshal_msg(&response, Vec::new()).unwrap();
+    assert_eq!(encoded[0], 0x82, "{encoded:02x?}");
     let mut back = LockResp::default();
-    assert!(RoundTripper::unmarshal_msg(&mut back, &b).unwrap().is_empty());
+    assert!(RoundTripper::unmarshal_msg(&mut back, &encoded).unwrap().is_empty());
     assert_eq!(back.err, "boom");
     corrupt_input_never_panics::<LockArgs>("LockArgs");
     corrupt_input_never_panics::<LockResp>("LockResp");

@@ -106,7 +106,7 @@
 //!
 //! # Seams
 //! The moved files keep their `crate::vendor`, `crate::admin_types`, `crate::pkg::net` and `crate::internal::{logger,
-//! pubsub, bpool, ioutil, hash, http, deadlineconn, dsync, bucket}` paths; the private re-exports at the end of this
+//! pubsub, bpool, ioutil, hash, http, dsync, bucket}` paths; the private re-exports at the end of this
 //! file and in `internal` resolve them to the lower crates.
 #![warn(unused_must_use)]
 

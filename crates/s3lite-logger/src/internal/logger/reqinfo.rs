@@ -253,7 +253,7 @@ pub fn set_req_info(ctx: &Ctx, request: impl Into<Arc<ReqInfo>>) -> Ctx {
 }
 
 // The ReqInfo of the context; a context without one carries an empty value (the entry then logs as `SYSTEM`).
-pub(crate) fn request_info(ctx: &Ctx) -> Arc<ReqInfo> {
+pub fn request_info(ctx: &Ctx) -> Arc<ReqInfo> {
     ctx.value::<Arc<ReqInfo>>().unwrap_or_default()
 }
 

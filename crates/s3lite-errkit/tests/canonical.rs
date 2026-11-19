@@ -15,34 +15,50 @@ fn some(error: anyhow::Error) -> Option<anyhow::Error> {
     Some(error)
 }
 
-#[test]
-fn find_and_has_walk_sources_sets_shared_errors_and_io_payloads() {
+fn assert_nothing_has_no_source() {
     let nothing: Option<anyhow::Error> = None;
     assert_eq!(find::<_, Disk>(&nothing), None);
     assert!(!has(&nothing, &Disk::NotFound));
     assert!(!has_where(&nothing, |_| true));
     assert!(!has_io_kind(&nothing, std::io::ErrorKind::NotFound));
+}
+
+fn assert_has_only(error: &Option<anyhow::Error>, present: Disk, absent: Disk) {
+    assert!(has(error, &present) && !has(error, &absent));
+}
+
+fn assert_io_payload_is_found() {
+    let in_io = some(anyhow::Error::new(std::io::Error::other(Disk::NotFound)));
+    assert_has_only(&in_io, Disk::NotFound, Disk::Faulty);
+    assert!(!has_io_kind(&in_io, std::io::ErrorKind::NotFound));
+    assert!(has_io_kind(&in_io, std::io::ErrorKind::Other));
+}
+
+fn assert_has_where_matches_causes(direct: &Option<anyhow::Error>) {
+    assert!(has_where(direct, |cause| cause.to_string() == "outer"));
+    assert!(!has_where(direct, |cause| cause.to_string() == "inner"));
+}
+
+#[test]
+fn find_and_has_walk_sources_sets_shared_errors_and_io_payloads() {
+    assert_nothing_has_no_source();
 
     let plain = some(anyhow!("x"));
     assert_eq!(find::<_, Disk>(&plain), None);
 
     let direct = some(anyhow::Error::new(Disk::Faulty).context("outer"));
     assert_eq!(find::<_, Disk>(&direct), Some(&Disk::Faulty));
-    assert!(has(&direct, &Disk::Faulty) && !has(&direct, &Disk::NotFound));
+    assert_has_only(&direct, Disk::Faulty, Disk::NotFound);
 
     let in_set = some(ErrorSet::join(vec![Some(anyhow!("a")), Some(anyhow::Error::new(Disk::NotFound))]).unwrap());
-    assert!(has(&in_set, &Disk::NotFound) && !has(&in_set, &Disk::Faulty));
+    assert_has_only(&in_set, Disk::NotFound, Disk::Faulty);
 
     let in_shared = some(Shared::new(anyhow::Error::new(Disk::Faulty)).error());
-    assert!(has(&in_shared, &Disk::Faulty) && !has(&in_shared, &Disk::NotFound));
+    assert_has_only(&in_shared, Disk::Faulty, Disk::NotFound);
 
-    let in_io = some(anyhow::Error::new(std::io::Error::other(Disk::NotFound)));
-    assert!(has(&in_io, &Disk::NotFound) && !has(&in_io, &Disk::Faulty));
-    assert!(!has_io_kind(&in_io, std::io::ErrorKind::NotFound));
-    assert!(has_io_kind(&in_io, std::io::ErrorKind::Other));
+    assert_io_payload_is_found();
 
-    assert!(has_where(&direct, |cause| cause.to_string() == "outer"));
-    assert!(!has_where(&direct, |cause| cause.to_string() == "inner"));
+    assert_has_where_matches_causes(&direct);
 }
 
 #[test]

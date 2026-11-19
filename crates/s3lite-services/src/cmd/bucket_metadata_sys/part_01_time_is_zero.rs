@@ -10,7 +10,7 @@ use crate::internal::bucket::lifecycle;
 // BucketMetadataSysData is the state guarded by the embedded sync.RWMutex of BucketMetadataSys.
 // TODO(port): Go embeds sync.RWMutex next to the fields; Rust folds the guarded fields into the lock.
 #[derive(Default)]
-pub(crate) struct BucketMetadataSysData {
+pub struct BucketMetadataSysData {
     pub initialized: bool,
     pub metadata_map: HashMap<String, BucketMetadata>,
     // loadFailed records real buckets whose metadata has never been loaded
@@ -25,9 +25,9 @@ pub(crate) struct BucketMetadataSysData {
 // The slot of the bucket metadata system: what the per-config views (versioning, object lock, policy, quota,
 // lifecycle) read their bucket configuration through.
 // The loads of bucket metadata in flight: concurrent readers of one bucket share the load of the first.
-pub(crate) type BucketLoads = s3lite_rt::singleflight::Group<(BucketMetadata, Option<s3lite_errkit::Shared>)>;
+pub type BucketLoads = s3lite_rt::singleflight::Group<(BucketMetadata, Option<s3lite_errkit::Shared>)>;
 
-pub(crate) type BucketMetaSlot = &'static Svc<BucketMetadataSys>;
+pub type BucketMetaSlot = &'static Svc<BucketMetadataSys>;
 
 // BucketMetadataSys captures all bucket metadata for a given cluster.
 pub struct BucketMetadataSys {
@@ -35,7 +35,7 @@ pub struct BucketMetadataSys {
     pub app: &'static AppState,
     pub obj_api: RWMutex<Option<Arc<dyn ObjectLayer>>>,
 
-    pub(crate) rw_mutex: RWMutex<BucketMetadataSysData>,
+    pub rw_mutex: RWMutex<BucketMetadataSysData>,
     pub group: Arc<BucketLoads>,
     // The notification context: the peer fan-out and the event notifier this system reports bucket changes to.
     pub notify: &'static NotifyState,
@@ -50,13 +50,13 @@ impl BucketMetadataSysData {
     // caller to hold sys.Lock. A bucket that is resident keeps its last loaded
     // metadata through a failed refresh, exactly like every other bucket
     // configuration, so the set only ever holds non-resident buckets.
-    pub(crate) fn note_load_failure(&mut self, bucket: &str) {
+    pub fn note_load_failure(&mut self, bucket: &str) {
         if !self.metadata_map.contains_key(bucket) {
             self.load_failed.insert(bucket.to_string(), ());
         }
     }
 
-    pub(crate) fn clear_load_failure(&mut self, bucket: &str) { self.load_failed.remove(bucket); }
+    pub fn clear_load_failure(&mut self, bucket: &str) { self.load_failed.remove(bucket); }
 }
 
 impl BucketMetadataSys {
@@ -80,7 +80,7 @@ impl BucketMetadataSys {
     }
 
     // RemoveStaleBuckets removes all stale buckets in memory that are not on disk.
-    pub(crate) fn remove_stale_buckets(&self, disk_buckets: &set::StringSet) {
+    pub fn remove_stale_buckets(&self, disk_buckets: &set::StringSet) {
         let mut sys = self.rw_mutex.write();
 
         let keys: Vec<String> = sys.metadata_map.keys().cloned().collect();
@@ -158,7 +158,7 @@ impl<'change> BucketConfigChange<'change> {
 }
 
 impl BucketMetadataSys {
-    pub(crate) async fn update_and_parse(&self, ctx: &Ctx, change: BucketConfigChange<'_>) -> Result<Timestamp> {
+    pub async fn update_and_parse(&self, ctx: &Ctx, change: BucketConfigChange<'_>) -> Result<Timestamp> {
         let (update, error) = self.update_and_parse_metadata(ctx, change).await;
         match error {
             Some(error) => Err(error),
@@ -210,7 +210,7 @@ impl BucketMetadataSys {
 
     // The metadata of a bucket to update it under the lock.
     // Only single drive mode falls back to new metadata when the volume of the bucket is missing.
-    pub(super) async fn load_for_update(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
+    pub async fn load_for_update(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
         match load_bucket_metadata_parse(self.app, ctx, obj_api, bucket, parse).await {
             Err(error)
                 if !self.app.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst)
@@ -224,7 +224,7 @@ impl BucketMetadataSys {
     }
 
     // The object layer, when the server is up and the bucket is not a system one.
-    pub(super) fn object_layer_for(&self, bucket: &str) -> Result<Arc<dyn ObjectLayer>> {
+    pub fn object_layer_for(&self, bucket: &str) -> Result<Arc<dyn ObjectLayer>> {
         let Some(obj_api) = self.app.infra.object_layer() else {
             return Err(PeerError::ServerNotInitialized.into());
         };
@@ -332,7 +332,7 @@ pub async fn lock_bucket_metadata(app: &AppState, ctx: &Ctx, object_api: &Arc<dy
 }
 
 
-pub(crate) async fn lock_bucket_metadata_with_timeout(buckets: &BucketsState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, bucket: &str, timeout: &DynamicTimeout) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
+pub async fn lock_bucket_metadata_with_timeout(buckets: &BucketsState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, bucket: &str, timeout: &DynamicTimeout) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
     let lock = object_api.new_ns_lock(object_api.sys_dirs().meta(), &[&path_join(&[BUCKET_META_PREFIX, bucket, "metadata.lock"])]);
     if let Some(hook) = buckets.lock_bucket_metadata_acquire_hook.load_full() {
         (*hook)(bucket);
@@ -344,9 +344,9 @@ pub(crate) async fn lock_bucket_metadata_with_timeout(buckets: &BucketsState, ct
 
 /// Context value: the bucket whose metadata lock the context holds.
 #[derive(Clone, Debug)]
-pub(crate) struct BucketMetadataLockedBucket(pub String);
+pub struct BucketMetadataLockedBucket(pub String);
 
-pub(crate) fn bucket_metadata_lock_held(ctx: &Ctx, bucket: &str) -> bool {
+pub fn bucket_metadata_lock_held(ctx: &Ctx, bucket: &str) -> bool {
     let locked_bucket = ctx.value::<BucketMetadataLockedBucket>().map_or_default(|locked| locked.0);
     locked_bucket == bucket
 }
@@ -361,7 +361,7 @@ impl BucketMetadataSys {
     }
 }
 
-pub(crate) fn lifecycle_delete_config(current: &[u8]) -> Result<Vec<u8>> {
+pub fn lifecycle_delete_config(current: &[u8]) -> Result<Vec<u8>> {
     let expiry_rule_removed = !current.is_empty() && lifecycle::Lifecycle::unmarshal_xml_bytes(current)?
         .rules
         .iter()

@@ -14,7 +14,6 @@ anyhow = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
-regex = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 

@@ -84,10 +84,7 @@ impl IAMStoreSys {
             Err(error) if s3lite_errkit::has(&error, &IamError::NoSuchPolicy) => return Ok(None),
             Err(error) => return Err(anyhow!("load IAM policy {name:?}: {error}")),
         }
-        match loaded.get(name) {
-            Some(found) => Ok(Some(found.clone())),
-            None => Err(anyhow!("load IAM policy {name:?} returned no document")),
-        }
+        Ok(loaded.get(name).cloned())
     }
 
     // GetBucketUsers - returns users (not STS or service accounts) that have access

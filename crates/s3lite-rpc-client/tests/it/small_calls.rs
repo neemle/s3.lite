@@ -2,7 +2,7 @@
 use crate::common::*;
 use s3lite_ctx::Ctx;
 use s3lite_dsync::{LockArgs, LockResp, NetLocker};
-use s3lite_grid::internal::grid::{self, setup_test_grid, RemoteErr};
+use s3lite_grid::internal::grid::{self, setup_test_grid, RemoteErr, TestGrid};
 use s3lite_rpc_client::cmd::*;
 use s3lite_rpc_client::logging::{bug_log_if, peers_log_if};
 use s3lite_rpc_client::{DefaultRpcClientHost, RpcClientHost};
@@ -13,14 +13,17 @@ fn args() -> LockArgs {
     LockArgs { uid: "u".into(), resources: vec!["bucket/obj".into()], owner: "node".into(), source: "test".into(), quorum: Some(2) }
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn every_lock_call_of_the_quorum_interface_reads_the_answer_code() {
-    env();
-    let grid = setup_test_grid(2).await.unwrap();
-    let connection = grid.managers[0].connection(&grid.hosts[1]).unwrap();
-    connection.wait_for_connect(Ctx::background()).await.unwrap();
-    let locker: Box<dyn NetLocker> = Box::new(LockRESTClient { connection: Some(connection) });
-    let code = Arc::new(Mutex::new((s3lite_dsync::RESP_OK, String::new())));
+/// The answer code the far node sends and the grant the lock calls must derive from it (`None`: an error).
+const ANSWERS: [(u8, Option<bool>); 5] = [
+    (s3lite_dsync::RESP_OK, Some(true)),
+    (s3lite_dsync::RESP_LOCK_CONFLICT, Some(false)),
+    (s3lite_dsync::RESP_LOCK_NOT_FOUND, Some(false)),
+    (s3lite_dsync::RESP_LOCK_NOT_INITIALIZED, None),
+    (99, None),
+];
+
+/// Registers on the far node a handler for every lock call that answers with the current `code`.
+fn register_code_handlers(grid: &TestGrid, code: &Arc<Mutex<(u8, String)>>) {
     for rpc in [&LOCK_RPC_LOCK, &LOCK_RPCR_LOCK, &LOCK_RPC_UNLOCK, &LOCK_RPCR_UNLOCK, &LOCK_RPC_REFRESH, &LOCK_RPC_FORCE_UNLOCK] {
         let current = code.clone();
         rpc.register_handler(
@@ -33,30 +36,49 @@ async fn every_lock_call_of_the_quorum_interface_reads_the_answer_code() {
         )
         .unwrap();
     }
+}
+
+/// The results of the six lock calls of the quorum interface.
+async fn all_lock_results(locker: &dyn NetLocker, ctx: &CancellationToken) -> Vec<anyhow::Result<bool>> {
+    vec![
+        locker.lock_exclusive(ctx.clone(), args()).await,
+        locker.r_lock(ctx.clone(), args()).await,
+        locker.unlock_exclusive(ctx.clone(), args()).await,
+        locker.r_unlock(ctx.clone(), args()).await,
+        locker.refresh(ctx.clone(), args()).await,
+        locker.force_unlock(ctx.clone(), args()).await,
+    ]
+}
+
+/// One result of a lock call for the answer code `answer`: the grant `want`, or an error.
+fn assert_lock_result(result: anyhow::Result<bool>, answer: u8, want: Option<bool>) {
+    match want {
+        Some(granted) => assert_eq!(result.unwrap(), granted),
+        None if answer == s3lite_dsync::RESP_LOCK_NOT_INITIALIZED => assert!(result.is_err()),
+        None => assert_eq!(result.unwrap_err().to_string(), "server says no"),
+    }
+}
+
+/// Makes the far node answer with `answer` and checks the result of every lock call.
+async fn assert_answer_code(locker: &dyn NetLocker, ctx: &CancellationToken, code: &Arc<Mutex<(u8, String)>>, answer: u8, want: Option<bool>) {
+    *code.lock().unwrap() = (answer, "server says no".to_string());
+    for result in all_lock_results(locker, ctx).await {
+        assert_lock_result(result, answer, want);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn every_lock_call_of_the_quorum_interface_reads_the_answer_code() {
+    env();
+    let grid = setup_test_grid(2).await.unwrap();
+    let connection = grid.managers[0].connection(&grid.hosts[1]).unwrap();
+    connection.wait_for_connect(Ctx::background()).await.unwrap();
+    let locker: Box<dyn NetLocker> = Box::new(LockRESTClient { connection: Some(connection) });
+    let code = Arc::new(Mutex::new((s3lite_dsync::RESP_OK, String::new())));
+    register_code_handlers(&grid, &code);
     let ctx = CancellationToken::new();
-    for (answer, want) in [
-        (s3lite_dsync::RESP_OK, Some(true)),
-        (s3lite_dsync::RESP_LOCK_CONFLICT, Some(false)),
-        (s3lite_dsync::RESP_LOCK_NOT_FOUND, Some(false)),
-        (s3lite_dsync::RESP_LOCK_NOT_INITIALIZED, None),
-        (99, None),
-    ] {
-        *code.lock().unwrap() = (answer, "server says no".to_string());
-        let results = vec![
-            locker.lock_exclusive(ctx.clone(), args()).await,
-            locker.r_lock(ctx.clone(), args()).await,
-            locker.unlock_exclusive(ctx.clone(), args()).await,
-            locker.r_unlock(ctx.clone(), args()).await,
-            locker.refresh(ctx.clone(), args()).await,
-            locker.force_unlock(ctx.clone(), args()).await,
-        ];
-        for result in results {
-            match want {
-                Some(granted) => assert_eq!(result.unwrap(), granted),
-                None if answer == s3lite_dsync::RESP_LOCK_NOT_INITIALIZED => assert!(result.is_err()),
-                None => assert_eq!(result.unwrap_err().to_string(), "server says no"),
-            }
-        }
+    for (answer, want) in ANSWERS {
+        assert_answer_code(&*locker, &ctx, &code, answer, want).await;
     }
     assert!(locker.is_online() && !locker.is_local());
     assert_eq!(locker.string(), grid.hosts[1]);

@@ -63,7 +63,7 @@ struct Job {
 
 pub(crate) async fn restore_object(request: S3Request<RestoreObjectInput>) -> S3Result<S3Response<RestoreObjectOutput>> {
     let i = &request.input;
-    let context = Cx::of("PostRestoreObject", &request, &i.bucket, &i.key)?;
+    let context = Cx::of(&request);
     let Some(typed) = &i.restore_request else {
         return Err(context.deny(ERR_EMPTY_REQUEST_BODY));
     };
@@ -210,8 +210,7 @@ async fn rehydrate(job: &Job) -> anyhow::Result<()> {
 /// A SELECT restore reads the transitioned object from its tier and evaluates the query over it.
 async fn select(job: &Job) -> anyhow::Result<()> {
     let parameters = job.rreq.select_parameters.as_ref().ok_or_else(|| anyhow::anyhow!(ERR_INTERNAL_ERROR.0))?;
-    let mut sel: s3select::S3Select = parameters.s3_select.new_run()?;
-    sel.open(Box::new(segment_reader(job)?))?;
+    let mut sel: s3select::S3Select = parameters.s3_select.open(Box::new(segment_reader(job)?))?;
     let sink = discard_sink();
     let evaluated = sel.evaluate(sink).await;
     let _ = sel.close();

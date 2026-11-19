@@ -1,470 +1,375 @@
-//! PORT OF go-src/cmd/xl-storage-format-v1_gen.go (1821 lines): MarshalMsg / UnmarshalMsg bodies,
-//! transliterated 1:1 onto vendor::msgp (streaming Encode/Decode and Msgsize are not ported).
-//!
-//! Generated-port code: it mirrors the Go generator output (long straight-line bodies by design).
+//! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/xl-storage-format-v1_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
+//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
-
-// BitrotAlgorithm's msgp codec lives with the type (s3lite-types reloc::erasure).
 
 impl ChecksumInfo {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let mut output = msgp::append_map_header(bytes, 3);
+        output = msgp::append_string(output, "PartNumber");
+        output = msgp::append_int(output, self.part_number as i64);
+        output = msgp::append_string(output, "Algorithm");
+        output = msgp::append_uint(output, self.algorithm.0 as u64);
+        output = msgp::append_string(output, "Hash");
+        output = msgp::append_bytes(output, &self.hash[..]);
+        output
+    }
+
+    /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 3);
-        o = msgp::append_string(o, "PartNumber");
-        o = msgp::append_int(o, z.part_number as i64);
-        o = msgp::append_string(o, "Algorithm");
-        o = msgp::append_uint(o, z.algorithm.0 as u64);
-        o = msgp::append_string(o, "Hash");
-        o = msgp::append_bytes(o, &z.hash);
-        Ok(o)
+        Ok(self.encode_msg(bytes))
     }
 
+    /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "PartNumber" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["PartNumber"])?;
-                    z.part_number = v as usize;
-                    bytes = r;
-                }
-                "Algorithm" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint_bytes(bytes), &["Algorithm"])?;
-                    z.algorithm = BitrotAlgorithm(v as u32);
-                    bytes = r;
-                }
-                "Hash" => {
-                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["Hash"])?;
-                    z.hash = v;
-                    bytes = r;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, CHECKSUM_INFO_FIELDS)
+    }
+
+    fn decode_field_part_number<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.part_number, msgp::read_int_bytes), &["PartNumber"])
+    }
+
+    fn decode_field_algorithm<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.algorithm.0, msgp::read_uint_bytes), &["Algorithm"])
+    }
+
+    fn decode_field_hash<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.hash, msgp::read_bytes_bytes), &["Hash"])
     }
 }
 
-impl ChecksumInfoJSON {
-
-}
+const CHECKSUM_INFO_FIELDS: &[msgp::FieldDecoder<ChecksumInfo>] = &[
+    msgp::FieldDecoder { name: "PartNumber", bit: 0, decode: ChecksumInfo::decode_field_part_number },
+    msgp::FieldDecoder { name: "Algorithm", bit: 0, decode: ChecksumInfo::decode_field_algorithm },
+    msgp::FieldDecoder { name: "Hash", bit: 0, decode: ChecksumInfo::decode_field_hash },
+];
 
 impl ErasureInfo {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 7);
-        o = msgp::append_string(o, "Algorithm");
-        o = msgp::append_string(o, &z.algorithm);
-        o = msgp::append_string(o, "DataBlocks");
-        o = msgp::append_int(o, z.data_blocks as i64);
-        o = msgp::append_string(o, "ParityBlocks");
-        o = msgp::append_int(o, z.parity_blocks as i64);
-        o = msgp::append_string(o, "BlockSize");
-        o = msgp::append_int64(o, z.block_size);
-        o = msgp::append_string(o, "Index");
-        o = msgp::append_int(o, z.index as i64);
-        o = msgp::append_string(o, "Distribution");
-        o = msgp::append_array_header(o, z.distribution.len() as u32);
-        for v in z.distribution.iter() {
-            o = msgp::append_int(o, *v as i64);
-        }
-        o = msgp::append_string(o, "Checksums");
-        o = msgp::append_array_header(o, z.checksums.len() as u32);
-        for (i, v) in z.checksums.iter().enumerate() {
-            o = msgp::wrap(v.marshal_msg(o), &["Checksums", &i.to_string()])?;
-        }
-        Ok(o)
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let mut output = msgp::append_map_header(bytes, 7);
+        output = msgp::append_string(output, "Algorithm");
+        output = msgp::append_string(output, &self.algorithm);
+        output = msgp::append_string(output, "DataBlocks");
+        output = msgp::append_int(output, self.data_blocks as i64);
+        output = msgp::append_string(output, "ParityBlocks");
+        output = msgp::append_int(output, self.parity_blocks as i64);
+        output = msgp::append_string(output, "BlockSize");
+        output = msgp::append_int64(output, self.block_size as i64);
+        output = msgp::append_string(output, "Index");
+        output = msgp::append_int(output, self.index as i64);
+        output = msgp::append_string(output, "Distribution");
+        output = msgp::append_array_with(output, self.distribution.iter(), |output, item| msgp::append_int(output, *item as i64));
+        output = msgp::append_string(output, "Checksums");
+        output = msgp::append_array_with(output, self.checksums.iter(), |output, item| item.encode_msg(output));
+        output
     }
 
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
+    }
+
+    /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "Algorithm" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Algorithm"])?;
-                    z.algorithm = v;
-                    bytes = r;
-                }
-                "DataBlocks" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["DataBlocks"])?;
-                    z.data_blocks = v as usize;
-                    bytes = r;
-                }
-                "ParityBlocks" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["ParityBlocks"])?;
-                    z.parity_blocks = v as usize;
-                    bytes = r;
-                }
-                "BlockSize" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["BlockSize"])?;
-                    z.block_size = v;
-                    bytes = r;
-                }
-                "Index" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["Index"])?;
-                    z.index = v as usize;
-                    bytes = r;
-                }
-                "Distribution" => {
-                    let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["Distribution"])?;
-                    bytes = r;
-                    let mut v = Vec::with_capacity((n as usize).min(1 << 16));
-                    for i in 0..n {
-                        let (e, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["Distribution", &i.to_string()])?;
-                        v.push(e as usize);
-                        bytes = r;
-                    }
-                    z.distribution = v;
-                }
-                "Checksums" => {
-                    let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["Checksums"])?;
-                    bytes = r;
-                    let mut v = Vec::with_capacity((n as usize).min(1 << 16));
-                    for i in 0..n {
-                        let mut e = ChecksumInfo::default();
-                        bytes = msgp::wrap(e.unmarshal_msg(bytes), &["Checksums", &i.to_string()])?;
-                        v.push(e);
-                    }
-                    z.checksums = v;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, ERASURE_INFO_FIELDS)
+    }
+
+    fn decode_field_algorithm<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.algorithm, msgp::read_string_bytes), &["Algorithm"])
+    }
+
+    fn decode_field_data_blocks<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.data_blocks, msgp::read_int_bytes), &["DataBlocks"])
+    }
+
+    fn decode_field_parity_blocks<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.parity_blocks, msgp::read_int_bytes), &["ParityBlocks"])
+    }
+
+    fn decode_field_block_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.block_size, msgp::read_int64_bytes), &["BlockSize"])
+    }
+
+    fn decode_field_index<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.index, msgp::read_int_bytes), &["Index"])
+    }
+
+    fn decode_field_distribution<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_array_into(bytes, &mut self.distribution, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_int_bytes)), &["Distribution"])
+    }
+
+    fn decode_field_checksums<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_array_into(bytes, &mut self.checksums, |bytes, slot| slot.unmarshal_msg(bytes)), &["Checksums"])
     }
 }
+
+const ERASURE_INFO_FIELDS: &[msgp::FieldDecoder<ErasureInfo>] = &[
+    msgp::FieldDecoder { name: "Algorithm", bit: 0, decode: ErasureInfo::decode_field_algorithm },
+    msgp::FieldDecoder { name: "DataBlocks", bit: 0, decode: ErasureInfo::decode_field_data_blocks },
+    msgp::FieldDecoder { name: "ParityBlocks", bit: 0, decode: ErasureInfo::decode_field_parity_blocks },
+    msgp::FieldDecoder { name: "BlockSize", bit: 0, decode: ErasureInfo::decode_field_block_size },
+    msgp::FieldDecoder { name: "Index", bit: 0, decode: ErasureInfo::decode_field_index },
+    msgp::FieldDecoder { name: "Distribution", bit: 0, decode: ErasureInfo::decode_field_distribution },
+    msgp::FieldDecoder { name: "Checksums", bit: 0, decode: ErasureInfo::decode_field_checksums },
+];
 
 impl ObjectPartInfo {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        // check for omitted fields
-        let mut zb0001_len: u32 = 8;
-        let omit_index = z.index.is_empty();
-        let omit_checksums = z.checksums.is_none();
-        let omit_error = z.error.is_empty();
-        if omit_index {
-            zb0001_len -= 1;
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let mut output = msgp::append_map_header(bytes, self.wire_field_count());
+        output = msgp::append_string(output, "e");
+        output = msgp::append_string(output, &self.e_tag);
+        output = msgp::append_string(output, "n");
+        output = msgp::append_int(output, self.number as i64);
+        output = msgp::append_string(output, "s");
+        output = msgp::append_int64(output, self.size as i64);
+        output = msgp::append_string(output, "as");
+        output = msgp::append_int64(output, self.actual_size as i64);
+        output = msgp::append_string(output, "mt");
+        output = msgp::append_go_time(output, self.mod_time.clone());
+        if !self.index.is_empty() {
+            output = msgp::append_string(output, "i");
+            output = msgp::append_bytes(output, &self.index[..]);
         }
-        if omit_checksums {
-            zb0001_len -= 1;
+        if let Some(value) = self.checksums.as_ref() {
+            output = msgp::append_string(output, "crc");
+            output = msgp::append_map_with(output, value.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_string(output, value));
         }
-        if omit_error {
-            zb0001_len -= 1;
+        if !self.error.is_empty() {
+            output = msgp::append_string(output, "err");
+            output = msgp::append_string(output, &self.error);
         }
-        o = msgp::append_map_header(o, zb0001_len);
-        // skip if no fields are to be emitted
-        if zb0001_len != 0 {
-            o = msgp::append_string(o, "e");
-            o = msgp::append_string(o, &z.e_tag);
-            o = msgp::append_string(o, "n");
-            o = msgp::append_int(o, z.number as i64);
-            o = msgp::append_string(o, "s");
-            o = msgp::append_int64(o, z.size);
-            o = msgp::append_string(o, "as");
-            o = msgp::append_int64(o, z.actual_size);
-            o = msgp::append_string(o, "mt");
-            o = msgp::append_go_time(o, z.mod_time);
-            if !omit_index {
-                o = msgp::append_string(o, "i");
-                o = msgp::append_bytes(o, &z.index);
-            }
-            if let Some(m) = z.checksums.as_ref() {
-                o = msgp::append_string(o, "crc");
-                o = msgp::append_map_header(o, m.len() as u32);
-                for (k, v) in m.iter() {
-                    o = msgp::append_string(o, k);
-                    o = msgp::append_string(o, v);
-                }
-            }
-            if !omit_error {
-                o = msgp::append_string(o, "err");
-                o = msgp::append_string(o, &z.error);
-            }
-        }
-        Ok(o)
+        output
     }
 
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
+    }
+
+    fn wire_field_count(&self) -> u32 {
+        let omitted = [self.index.is_empty(), self.checksums.is_none(), self.error.is_empty()];
+        8 - omitted.iter().filter(|flag| **flag).count() as u32
+    }
+
+    /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        let mut zb0001_mask: u8 = 0;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "e" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["ETag"])?;
-                    z.e_tag = v;
-                    bytes = r;
-                }
-                "n" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["Number"])?;
-                    z.number = v as usize;
-                    bytes = r;
-                }
-                "s" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Size"])?;
-                    z.size = v;
-                    bytes = r;
-                }
-                "as" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ActualSize"])?;
-                    z.actual_size = v;
-                    bytes = r;
-                }
-                "mt" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["ModTime"])?;
-                    z.mod_time = v;
-                    bytes = r;
-                }
-                "i" => {
-                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["Index"])?;
-                    z.index = v;
-                    bytes = r;
-                    zb0001_mask |= 0x1;
-                }
-                "crc" => {
-                    let (sz, r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["Checksums"])?;
-                    bytes = r;
-                    let mut m = HashMap::with_capacity((sz as usize).min(1 << 16));
-                    for _ in 0..sz {
-                        let (k, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Checksums"])?;
-                        let (v, r) = msgp::wrap(msgp::read_string_bytes(r), &["Checksums", &k])?;
-                        m.insert(k, v);
-                        bytes = r;
-                    }
-                    z.checksums = Some(m);
-                    zb0001_mask |= 0x2;
-                }
-                "err" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Error"])?;
-                    z.error = v;
-                    bytes = r;
-                    zb0001_mask |= 0x4;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        // Clear omitted fields.
-        if zb0001_mask != 0x7 {
-            if (zb0001_mask & 0x1) == 0 {
-                z.index = Vec::new();
-            }
-            if (zb0001_mask & 0x2) == 0 {
-                z.checksums = None;
-            }
-            if (zb0001_mask & 0x4) == 0 {
-                z.error = String::new();
-            }
-        }
-        Ok(bytes)
+        let (rest, seen) = msgp::read_map_fields_masked(self, bytes, OBJECT_PART_INFO_FIELDS)?;
+        self.clear_omitted_fields_1(seen);
+        Ok(rest)
+    }
+
+    fn clear_omitted_fields_1(&mut self, seen: u32) {
+        msgp::clear_unless_seen(seen, 0x1, &mut self.index);
+        msgp::clear_unless_seen(seen, 0x2, &mut self.checksums);
+        msgp::clear_unless_seen(seen, 0x4, &mut self.error);
+    }
+
+    fn decode_field_e_tag<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.e_tag, msgp::read_string_bytes), &["ETag"])
+    }
+
+    fn decode_field_number<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.number, msgp::read_int_bytes), &["Number"])
+    }
+
+    fn decode_field_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.size, msgp::read_int64_bytes), &["Size"])
+    }
+
+    fn decode_field_actual_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.actual_size, msgp::read_int64_bytes), &["ActualSize"])
+    }
+
+    fn decode_field_mod_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.mod_time, msgp::read_go_time_bytes), &["ModTime"])
+    }
+
+    fn decode_field_index<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.index, msgp::read_bytes_bytes), &["Index"])
+    }
+
+    fn decode_field_checksums<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_some_into(bytes, &mut self.checksums, |bytes, slot| msgp::read_map_into(bytes, slot, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes), |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes))), &["Checksums"])
+    }
+
+    fn decode_field_error<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.error, msgp::read_string_bytes), &["Error"])
     }
 }
+
+const OBJECT_PART_INFO_FIELDS: &[msgp::FieldDecoder<ObjectPartInfo>] = &[
+    msgp::FieldDecoder { name: "e", bit: 0, decode: ObjectPartInfo::decode_field_e_tag },
+    msgp::FieldDecoder { name: "n", bit: 0, decode: ObjectPartInfo::decode_field_number },
+    msgp::FieldDecoder { name: "s", bit: 0, decode: ObjectPartInfo::decode_field_size },
+    msgp::FieldDecoder { name: "as", bit: 0, decode: ObjectPartInfo::decode_field_actual_size },
+    msgp::FieldDecoder { name: "mt", bit: 0, decode: ObjectPartInfo::decode_field_mod_time },
+    msgp::FieldDecoder { name: "i", bit: 0x1, decode: ObjectPartInfo::decode_field_index },
+    msgp::FieldDecoder { name: "crc", bit: 0x2, decode: ObjectPartInfo::decode_field_checksums },
+    msgp::FieldDecoder { name: "err", bit: 0x4, decode: ObjectPartInfo::decode_field_error },
+];
 
 impl StatInfo {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 5);
-        o = msgp::append_string(o, "Size");
-        o = msgp::append_int64(o, z.size);
-        o = msgp::append_string(o, "ModTime");
-        o = msgp::append_go_time(o, z.mod_time);
-        o = msgp::append_string(o, "Name");
-        o = msgp::append_string(o, &z.name);
-        o = msgp::append_string(o, "Dir");
-        o = msgp::append_bool(o, z.dir);
-        o = msgp::append_string(o, "Mode");
-        o = msgp::append_uint32(o, z.mode);
-        Ok(o)
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let mut output = msgp::append_map_header(bytes, 5);
+        output = msgp::append_string(output, "Size");
+        output = msgp::append_int64(output, self.size as i64);
+        output = msgp::append_string(output, "ModTime");
+        output = msgp::append_go_time(output, self.mod_time.clone());
+        output = msgp::append_string(output, "Name");
+        output = msgp::append_string(output, &self.name);
+        output = msgp::append_string(output, "Dir");
+        output = msgp::append_bool(output, self.dir);
+        output = msgp::append_string(output, "Mode");
+        output = msgp::append_uint32(output, self.mode as u32);
+        output
     }
 
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
+    }
+
+    /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "Size" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Size"])?;
-                    z.size = v;
-                    bytes = r;
-                }
-                "ModTime" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["ModTime"])?;
-                    z.mod_time = v;
-                    bytes = r;
-                }
-                "Name" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Name"])?;
-                    z.name = v;
-                    bytes = r;
-                }
-                "Dir" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Dir"])?;
-                    z.dir = v;
-                    bytes = r;
-                }
-                "Mode" => {
-                    let (v, r) = msgp::wrap(msgp::read_uint32_bytes(bytes), &["Mode"])?;
-                    z.mode = v;
-                    bytes = r;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, STAT_INFO_FIELDS)
+    }
+
+    fn decode_field_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.size, msgp::read_int64_bytes), &["Size"])
+    }
+
+    fn decode_field_mod_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.mod_time, msgp::read_go_time_bytes), &["ModTime"])
+    }
+
+    fn decode_field_name<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.name, msgp::read_string_bytes), &["Name"])
+    }
+
+    fn decode_field_dir<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.dir, msgp::read_bool_bytes), &["Dir"])
+    }
+
+    fn decode_field_mode<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.mode, msgp::read_uint32_bytes), &["Mode"])
     }
 }
+
+const STAT_INFO_FIELDS: &[msgp::FieldDecoder<StatInfo>] = &[
+    msgp::FieldDecoder { name: "Size", bit: 0, decode: StatInfo::decode_field_size },
+    msgp::FieldDecoder { name: "ModTime", bit: 0, decode: StatInfo::decode_field_mod_time },
+    msgp::FieldDecoder { name: "Name", bit: 0, decode: StatInfo::decode_field_name },
+    msgp::FieldDecoder { name: "Dir", bit: 0, decode: StatInfo::decode_field_dir },
+    msgp::FieldDecoder { name: "Mode", bit: 0, decode: StatInfo::decode_field_mode },
+];
+
+impl XlMetaV1ObjectSrv {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let mut output = msgp::append_map_header(bytes, 1);
+        output = msgp::append_string(output, "Release");
+        output = msgp::append_string(output, &self.release);
+        output
+    }
+
+    /// UnmarshalMsg implements msgp.Unmarshaler
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::read_map_fields(self, bytes, XL_META_V1_OBJECT_SRV_FIELDS)
+    }
+
+    fn decode_field_release<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.release, msgp::read_string_bytes), &["Release"])
+    }
+}
+
+const XL_META_V1_OBJECT_SRV_FIELDS: &[msgp::FieldDecoder<XlMetaV1ObjectSrv>] = &[
+    msgp::FieldDecoder { name: "Release", bit: 0, decode: XlMetaV1ObjectSrv::decode_field_release },
+];
 
 impl XlMetaV1Object {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 9);
-        o = msgp::append_string(o, "Version");
-        o = msgp::append_string(o, &z.version);
-        o = msgp::append_string(o, "Format");
-        o = msgp::append_string(o, &z.format);
-        o = msgp::append_string(o, "Stat");
-        o = msgp::wrap(z.stat.marshal_msg(o), &["Stat"])?;
-        o = msgp::append_string(o, "Erasure");
-        o = msgp::wrap(z.erasure.marshal_msg(o), &["Erasure"])?;
-        o = msgp::append_string(o, "Minio");
-        // map header, size 1
-        o = msgp::append_map_header(o, 1);
-        o = msgp::append_string(o, "Release");
-        o = msgp::append_string(o, &z.srv.release);
-        o = msgp::append_string(o, "Meta");
-        match z.meta.as_ref() {
-            Some(m) => {
-                o = msgp::append_map_header(o, m.len() as u32);
-                for (k, v) in m.iter() {
-                    o = msgp::append_string(o, k);
-                    o = msgp::append_string(o, v);
-                }
-            }
-            None => {
-                o = msgp::append_map_header(o, 0);
-            }
-        }
-        o = msgp::append_string(o, "Parts");
-        o = msgp::append_array_header(o, z.parts.len() as u32);
-        for (i, v) in z.parts.iter().enumerate() {
-            o = msgp::wrap(v.marshal_msg(o), &["Parts", &i.to_string()])?;
-        }
-        o = msgp::append_string(o, "VersionID");
-        o = msgp::append_string(o, &z.version_id);
-        o = msgp::append_string(o, "DataDir");
-        o = msgp::append_string(o, &z.data_dir);
-        Ok(o)
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let mut output = msgp::append_map_header(bytes, 9);
+        output = msgp::append_string(output, "Version");
+        output = msgp::append_string(output, &self.version);
+        output = msgp::append_string(output, "Format");
+        output = msgp::append_string(output, &self.format);
+        output = msgp::append_string(output, "Stat");
+        output = self.stat.encode_msg(output);
+        output = msgp::append_string(output, "Erasure");
+        output = self.erasure.encode_msg(output);
+        output = msgp::append_string(output, "Minio");
+        output = self.srv.encode_msg(output);
+        output = msgp::append_string(output, "Meta");
+        output = msgp::append_option_or_with(output, self.meta.as_ref(), |output| msgp::append_map_header(output, 0), |output, value| msgp::append_map_with(output, value.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_string(output, value)));
+        output = msgp::append_string(output, "Parts");
+        output = msgp::append_array_with(output, self.parts.iter(), |output, item| item.encode_msg(output));
+        output = msgp::append_string(output, "VersionID");
+        output = msgp::append_string(output, &self.version_id);
+        output = msgp::append_string(output, "DataDir");
+        output = msgp::append_string(output, &self.data_dir);
+        output
     }
 
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
+    }
+
+    /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "Version" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Version"])?;
-                    z.version = v;
-                    bytes = r;
-                }
-                "Format" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Format"])?;
-                    z.format = v;
-                    bytes = r;
-                }
-                "Stat" => {
-                    bytes = msgp::wrap(z.stat.unmarshal_msg(bytes), &["Stat"])?;
-                }
-                "Erasure" => {
-                    bytes = msgp::wrap(z.erasure.unmarshal_msg(bytes), &["Erasure"])?;
-                }
-                "Minio" => {
-                    let (mut zb0002, r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["Minio"])?;
-                    bytes = r;
-                    while zb0002 > 0 {
-                        zb0002 -= 1;
-                        let (field, r) = msgp::wrap(msgp::read_map_key_zc(bytes), &["Minio"])?;
-                        bytes = r;
-                        match msgp::unsafe_string(field) {
-                            "Release" => {
-                                let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Minio", "Release"])?;
-                                z.srv.release = v;
-                                bytes = r;
-                            }
-                            _ => {
-                                bytes = msgp::wrap(msgp::skip(bytes), &["Minio"])?;
-                            }
-                        }
-                    }
-                }
-                "Meta" => {
-                    let (size, r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["Meta"])?;
-                    bytes = r;
-                    let mut m = HashMap::with_capacity((size as usize).min(1 << 16));
-                    for _ in 0..size {
-                        let (k, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Meta"])?;
-                        let (v, r) = msgp::wrap(msgp::read_string_bytes(r), &["Meta", &k])?;
-                        m.insert(k, v);
-                        bytes = r;
-                    }
-                    z.meta = Some(m);
-                }
-                "Parts" => {
-                    let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["Parts"])?;
-                    bytes = r;
-                    let mut v = Vec::with_capacity((n as usize).min(1 << 16));
-                    for i in 0..n {
-                        let mut e = ObjectPartInfo::default();
-                        bytes = msgp::wrap(e.unmarshal_msg(bytes), &["Parts", &i.to_string()])?;
-                        v.push(e);
-                    }
-                    z.parts = v;
-                }
-                "VersionID" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["VersionID"])?;
-                    z.version_id = v;
-                    bytes = r;
-                }
-                "DataDir" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["DataDir"])?;
-                    z.data_dir = v;
-                    bytes = r;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, XL_META_V1_OBJECT_FIELDS)
+    }
+
+    fn decode_field_version<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.version, msgp::read_string_bytes), &["Version"])
+    }
+
+    fn decode_field_format<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.format, msgp::read_string_bytes), &["Format"])
+    }
+
+    fn decode_field_stat<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.stat.unmarshal_msg(bytes), &["Stat"])
+    }
+
+    fn decode_field_erasure<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.erasure.unmarshal_msg(bytes), &["Erasure"])
+    }
+
+    fn decode_field_srv<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.srv.unmarshal_msg(bytes), &["Minio"])
+    }
+
+    fn decode_field_meta<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_some_into(bytes, &mut self.meta, |bytes, slot| msgp::read_map_into(bytes, slot, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes), |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes))), &["Meta"])
+    }
+
+    fn decode_field_parts<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_array_into(bytes, &mut self.parts, |bytes, slot| slot.unmarshal_msg(bytes)), &["Parts"])
+    }
+
+    fn decode_field_version_id<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.version_id, msgp::read_string_bytes), &["VersionID"])
+    }
+
+    fn decode_field_data_dir<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.data_dir, msgp::read_string_bytes), &["DataDir"])
     }
 }
+
+const XL_META_V1_OBJECT_FIELDS: &[msgp::FieldDecoder<XlMetaV1Object>] = &[
+    msgp::FieldDecoder { name: "Version", bit: 0, decode: XlMetaV1Object::decode_field_version },
+    msgp::FieldDecoder { name: "Format", bit: 0, decode: XlMetaV1Object::decode_field_format },
+    msgp::FieldDecoder { name: "Stat", bit: 0, decode: XlMetaV1Object::decode_field_stat },
+    msgp::FieldDecoder { name: "Erasure", bit: 0, decode: XlMetaV1Object::decode_field_erasure },
+    msgp::FieldDecoder { name: "Minio", bit: 0, decode: XlMetaV1Object::decode_field_srv },
+    msgp::FieldDecoder { name: "Meta", bit: 0, decode: XlMetaV1Object::decode_field_meta },
+    msgp::FieldDecoder { name: "Parts", bit: 0, decode: XlMetaV1Object::decode_field_parts },
+    msgp::FieldDecoder { name: "VersionID", bit: 0, decode: XlMetaV1Object::decode_field_version_id },
+    msgp::FieldDecoder { name: "DataDir", bit: 0, decode: XlMetaV1Object::decode_field_data_dir },
+];

@@ -115,7 +115,7 @@ impl BatchJobInfo {
 }
 
 impl BatchJobMetrics {
-    pub(crate) fn report(&self, job_id: &str) -> BatchJobMetricsReport {
+    pub fn report(&self, job_id: &str) -> BatchJobMetricsReport {
         let mut report = BatchJobMetricsReport { collected_at: Timestamp::now(), jobs: HashMap::new(), ..Default::default() };
         let all = self.metrics.read();
 
@@ -129,31 +129,31 @@ impl BatchJobMetrics {
 
     // keep job metrics for some time after the job is completed
     // in-case some one wants to look at the older results.
-    pub async fn purge_job_metrics(&self, infra: &InfraState) {
-        let mut ticker = tokio::time::interval(Duration::from_secs(6 * 60 * 60));
+    pub async fn purge_job_metrics(&self, ctx: &Ctx, infra: &InfraState, period: Duration) {
+        let mut ticker = tokio::time::interval(period);
         ticker.tick().await; // Go's ticker first fires after the period
 
         loop {
             tokio::select! {
-                _ = GLOBAL_CONTEXT.cancelled() => {
+                _ = ctx.cancelled() => {
                     return;
                 }
                 _ = ticker.tick() => {
-                    self.purge_old_jobs(infra).await;
+                    self.purge_old_jobs(ctx, infra).await;
                 }
             }
         }
     }
 
     // Forgets the metrics of the finished jobs that are old, and removes those jobs.
-    async fn purge_old_jobs(&self, infra: &InfraState) {
+    async fn purge_old_jobs(&self, ctx: &Ctx, infra: &InfraState) {
         let is_old = |info: &BatchJobInfo| batch_time_since(info.last_update) > OLD_JOBS_EXPIRATION && (info.complete || info.failed);
         let old_job_ids: Vec<String> = self.metrics.read().iter().filter(|(_, info)| is_old(info)).map(|(id, _)| id.clone()).collect();
         for job_id in old_job_ids {
             self.delete(&job_id);
             let job = BatchJobRequest { id: job_id, ..Default::default() };
             if let Some(object_layer) = infra.object_layer() {
-                let _ = job.delete(&GLOBAL_CONTEXT, &*object_layer).await;
+                let _ = job.delete(ctx, &*object_layer).await;
             }
         }
     }
@@ -200,7 +200,7 @@ impl BatchJobMetrics {
         self.metrics.write().insert(job_id.to_string(), info.clone());
     }
 
-    pub(crate) fn trace(&self, app: &'static AppState, metric: BatchJobMetric, job: &str, attempts: i64) -> Box<dyn Fn(&dyn ObjTraceInfoer, Option<&Error>) + Send + Sync> {
+    pub fn trace(&self, app: &'static AppState, metric: BatchJobMetric, job: &str, attempts: i64) -> Box<dyn Fn(&dyn ObjTraceInfoer, Option<&Error>) + Send + Sync> {
         let trace = BatchJobTrace { metric, job: job.to_string(), start_time: std::time::SystemTime::now(), attempts };
         Box::new(move |object: &dyn ObjTraceInfoer, error: Option<&Error>| trace.publish(app, object, error))
     }
@@ -235,7 +235,7 @@ impl ObjTraceInfoer for ObjectInfo {
     }
 }
 
-pub(crate) fn lookup_style(text: &str) -> s3c::BucketLookupType {
+pub fn lookup_style(text: &str) -> s3c::BucketLookupType {
     match text {
         "on" => s3c::BUCKET_LOOKUP_PATH,
         "off" => s3c::BUCKET_LOOKUP_DNS,
@@ -245,7 +245,7 @@ pub(crate) fn lookup_style(text: &str) -> s3c::BucketLookupType {
 
 // BatchJobPrefix - to support prefix field yaml unmarshalling with string or slice of strings
 #[derive(Debug, Clone, Default, Serialize)]
-pub(crate) struct BatchJobPrefix(pub Vec<String>);
+pub struct BatchJobPrefix(pub Vec<String>);
 
 impl BatchJobPrefix {
     // The prefix(es) as a slice

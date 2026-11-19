@@ -379,9 +379,6 @@ fn decode_quantum(source: &[u8], si: usize, out: &mut Vec<u8>) -> std::result::R
 
 /// check_valid_bucket_name - s3utils.CheckValidBucketName of S3 client (the error is its message).
 pub fn check_valid_bucket_name(bucket_name: &str) -> std::result::Result<(), String> {
-    static VALID: LazyLock<regex::Regex> =
-        LazyLock::new(|| regex::Regex::new(r"^[A-Za-z0-9][A-Za-z0-9.\-_:]{1,61}[A-Za-z0-9]$").unwrap());
-    static IP: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^([0-9]+\.){3}[0-9]+$").unwrap());
     if bucket_name.trim() == "" {
         return Err("Bucket name cannot be empty".to_string());
     }
@@ -397,14 +394,29 @@ pub fn check_valid_bucket_name(bucket_name: &str) -> std::result::Result<(), Str
     if bucket_name.len() > 63 {
         return Err("Bucket name cannot be longer than 63 characters".to_string());
     }
-    if IP.is_match(bucket_name) {
+    if is_ip_address(bucket_name) {
         return Err("Bucket name cannot be an ip address".to_string());
     }
     if bucket_name.contains("..") || bucket_name.contains(".-") || bucket_name.contains("-.") {
         return Err("Bucket name contains invalid characters".to_string());
     }
-    if !VALID.is_match(bucket_name) {
+    if !has_bucket_name_characters(bucket_name) {
         return Err("Bucket name contains invalid characters".to_string());
     }
     Ok(())
+}
+
+/// is_ip_address - four dot separated groups of decimal digits.
+fn is_ip_address(text: &str) -> bool {
+    let groups: Vec<&str> = text.split('.').collect();
+    groups.len() == 4 && groups.iter().all(|group| !group.is_empty() && group.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+/// has_bucket_name_characters - letters and digits, with '.', '-', '_' and ':' allowed between the first and the
+/// last character.
+fn has_bucket_name_characters(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.first().is_some_and(u8::is_ascii_alphanumeric)
+        && bytes.last().is_some_and(u8::is_ascii_alphanumeric)
+        && bytes.iter().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_' | b':'))
 }

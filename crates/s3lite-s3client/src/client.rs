@@ -26,12 +26,6 @@ pub struct Client {
     pub(super) inner: Arc<ClientInner>,
 }
 
-impl Default for Client {
-    fn default() -> Self {
-        Client { inner: Arc::new(ClientInner::new(URL::default(), ClientOptions::default()).expect("default client")) }
-    }
-}
-
 impl std::fmt::Debug for Client {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Client").field("endpoint", &self.inner.endpoint_url.string()).finish()
@@ -40,7 +34,10 @@ impl std::fmt::Debug for Client {
 
 /// New - instantiate s3.lite client Client, adds automatic verification of signature.
 pub fn new<O: IntoOptions>(endpoint: &str, options: O) -> Result<Client> {
-    let options = options.into_options();
+    new_with(endpoint, options.into_options())
+}
+
+fn new_with(endpoint: &str, options: ClientOptions) -> Result<Client> {
     if endpoint.trim() == "" {
         return Err(anyhow::Error::new(ErrorResponse {
             status_code: 400,
@@ -54,14 +51,11 @@ pub fn new<O: IntoOptions>(endpoint: &str, options: O) -> Result<Client> {
         Some((scheme, host)) => (scheme.to_string(), host.trim_end_matches('/').to_string()),
         None => (if options.secure { "https".to_string() } else { "http".to_string() }, endpoint.trim_end_matches('/').to_string()),
     };
-    if host.contains('/') {
-        // endpoint with a path prefix is kept in Path
-    }
     let (host, path) = match host.split_once('/') {
         Some((host, path)) => (host.to_string(), format!("/{path}")),
         None => (host, String::new()),
     };
-    let endpoint_url = URL { scheme: scheme, host: host, path: path, raw_query: String::new() };
+    let endpoint_url = URL { scheme, host, path, raw_query: String::new() };
     Ok(Client { inner: Arc::new(ClientInner::new(endpoint_url, options)?) })
 }
 
@@ -211,8 +205,7 @@ impl Client {
     pub fn set_app_info(&self, app_name: &str, app_version: &str) {
         // if app name and version are not set, we do not set a new user agent.
         if app_name != "" && app_version != "" {
-            *self.inner.app_name.lock() = app_name.to_string();
-            *self.inner.app_version.lock() = app_version.to_string();
+            *self.inner.app_info.lock() = Some((app_name.to_string(), app_version.to_string()));
         }
     }
 
@@ -418,7 +411,7 @@ impl Client {
 // Core -- low level API: no automatic multipart, raw responses.
 
 /// Core - Inherits Client and adds new methods to expose the low level S3 APIs.
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Debug)]
 pub struct Core {
     pub client: Client,
 }
@@ -435,7 +428,7 @@ impl std::ops::Deref for Core {
 /// and being able to use them to write your own wrappers.
 pub fn new_core<O: IntoOptions>(endpoint: &str, options: O) -> Result<Core> {
     let client = new(endpoint, options)?;
-    Ok(Core { client: client })
+    Ok(Core { client })
 }
 
 impl Core {
@@ -538,11 +531,6 @@ impl Core {
         check_bucket(bucket_name)?;
         check_object(object_name)?;
         self.inner.get_object(bucket_name, object_name, &options).await
-    }
-
-    /// StatObject is a lower level API implemented to support special conditions matching etag, modtime on a request.
-    pub async fn stat_object<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, options: StatObjectOptions) -> Result<ObjectInfo> {
-        self.inner.stat_object(bucket_name, object_name, &options).await
     }
 }
 
@@ -708,10 +696,7 @@ fn list_result_head(root: &xml::Node, decode: bool) -> ListBucketV2Result {
 impl ClientInner {
     async fn execute_raw(&self, method: &str, metadata: ReqMeta) -> Result<reqwest::Response> {
         // Like execute() but hands back non-2xx responses (not retried) for the caller to inspect.
-        let region = if metadata.location != "" { metadata.location.clone() } else { self.bucket_region(&metadata.bucket).await? };
-        let creds = self.opts.creds.get_value()?;
-        let payload_hash = if metadata.sha256 != "" { metadata.sha256.clone() } else { hex::encode(signer::sum256(&metadata.body)) };
-        let (url, headers) = self.prepare(method, &metadata, &Signing::new(&region, &creds), &payload_hash);
+        let (url, headers) = self.sign_buffered(method, &metadata).await?;
         self.send(method, &url, &headers, metadata.body.clone()).await
     }
 
@@ -1025,6 +1010,7 @@ fn list_request(bucket: &str, options: &ListObjectsOptions, cursor: &ListCursor)
             .query("prefix", &options.prefix)
             .query("delimiter", delimiter)
             .query("encoding-type", "url")
+            .query_if(options.with_metadata, "metadata", "true")
             .query_if(cursor.key_marker != "", "key-marker", &cursor.key_marker)
             .query_if(cursor.version_marker != "", "version-id-marker", &cursor.version_marker)
     } else {
@@ -1033,6 +1019,7 @@ fn list_request(bucket: &str, options: &ListObjectsOptions, cursor: &ListCursor)
             .query("delimiter", delimiter)
             .query("encoding-type", "url")
             .query("fetch-owner", "true")
+            .query_if(options.with_metadata, "metadata", "true")
             .query_if(cursor.token != "", "continuation-token", &cursor.token)
     }
 }

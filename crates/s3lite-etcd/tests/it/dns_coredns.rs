@@ -24,8 +24,8 @@ async fn store(gw: &Gateway, domains: &[&str], ips: &[&str]) -> Arc<dyn Store> {
 #[tokio::test]
 async fn put_writes_one_skydns_record_per_domain_and_ip() {
     let gw = Gateway::start().await;
-    let s = store(&gw, &["example.com", "example.org"], &["10.0.0.1", "10.0.0.2"]).await;
-    s.put("photos").await.unwrap();
+    let test_store = store(&gw, &["example.com", "example.org"], &["10.0.0.1", "10.0.0.2"]).await;
+    test_store.put("photos").await.unwrap();
     assert_eq!(
         gw.keys(),
         [
@@ -44,10 +44,10 @@ async fn put_writes_one_skydns_record_per_domain_and_ip() {
 #[tokio::test]
 async fn put_replaces_the_records_of_an_earlier_put() {
     let gw = Gateway::start().await;
-    let s = store(&gw, &["example.com"], &["10.0.0.1"]).await;
-    s.put("photos").await.unwrap();
+    let test_store = store(&gw, &["example.com"], &["10.0.0.1"]).await;
+    test_store.put("photos").await.unwrap();
     gw.put("/skydns/com/example/photos/10.9.9.9", "{\"host\":\"10.9.9.9\"}");
-    s.put("photos").await.unwrap();
+    test_store.put("photos").await.unwrap();
     assert_eq!(
         gw.keys(),
         ["/skydns/com/example/photos/10.0.0.1"],
@@ -58,9 +58,9 @@ async fn put_replaces_the_records_of_an_earlier_put() {
 #[tokio::test]
 async fn put_never_touches_a_bucket_whose_name_is_a_prefix_of_another() {
     let gw = Gateway::start().await;
-    let s = store(&gw, &["example.com"], &["10.0.0.1"]).await;
-    s.put("photos2").await.unwrap();
-    s.put("photos").await.unwrap();
+    let test_store = store(&gw, &["example.com"], &["10.0.0.1"]).await;
+    test_store.put("photos2").await.unwrap();
+    test_store.put("photos").await.unwrap();
     assert_eq!(
         gw.keys(),
         [
@@ -73,13 +73,13 @@ async fn put_never_touches_a_bucket_whose_name_is_a_prefix_of_another() {
 #[tokio::test]
 async fn the_coredns_path_option_moves_the_whole_tree() {
     let gw = Gateway::start().await;
-    let s = core_dns(
+    let test_core_dns = core_dns(
         &gw,
         opts(&["example.com"], &["10.0.0.1"], "/custom/dns"),
     )
     .await
     .unwrap();
-    s.put("b").await.unwrap();
+    test_core_dns.put("b").await.unwrap();
     assert_eq!(gw.keys(), ["/custom/dns/com/example/b/10.0.0.1"]);
     let none = core_dns(&gw, opts(&["example.com"], &["10.0.0.1"], ""))
         .await
@@ -91,34 +91,34 @@ async fn the_coredns_path_option_moves_the_whole_tree() {
 #[tokio::test]
 async fn get_returns_the_records_of_exactly_that_bucket() {
     let gw = Gateway::start().await;
-    let s = store(&gw, &["example.com"], &["10.0.0.1", "10.0.0.2"]).await;
-    s.put("b").await.unwrap();
-    s.put("b2").await.unwrap();
-    let mut recs = s.get_value("b").await.unwrap();
-    recs.sort_by(|a, b| a.host.cmp(&b.host));
+    let test_store = store(&gw, &["example.com"], &["10.0.0.1", "10.0.0.2"]).await;
+    test_store.put("b").await.unwrap();
+    test_store.put("b2").await.unwrap();
+    let mut recs = test_store.get_value("b").await.unwrap();
+    recs.sort_by(|rec, right_rec| rec.host.cmp(&right_rec.host));
     assert_eq!(
-        recs.iter().map(|r| r.host.as_str()).collect::<Vec<_>>(),
+        recs.iter().map(|record| record.host.as_str()).collect::<Vec<_>>(),
         ["10.0.0.1", "10.0.0.2"]
     );
-    assert!(recs.iter().all(|r| r.key.is_empty()), "an exact match has no sub-key");
+    assert!(recs.iter().all(|record| record.key.is_empty()), "an exact match has no sub-key");
 }
 
 #[tokio::test]
 async fn get_of_an_unknown_bucket_is_no_entries_found() {
     let gw = Gateway::start().await;
-    let s = store(&gw, &["example.com"], &["10.0.0.1"]).await;
-    assert_eq!(s.get_value("ghost").await.unwrap_err().to_string(), dns::DnsError::NoEntriesFound.to_string());
+    let test_store = store(&gw, &["example.com"], &["10.0.0.1"]).await;
+    assert_eq!(test_store.get_value("ghost").await.unwrap_err().to_string(), dns::DnsError::NoEntriesFound.to_string());
 }
 
 #[tokio::test]
 async fn list_groups_the_records_by_bucket_and_skips_the_server_entry() {
     let gw = Gateway::start().await;
-    let s = store(&gw, &["example.com"], &["10.0.0.1"]).await;
-    s.put("alpha").await.unwrap();
-    s.put("beta").await.unwrap();
+    let test_store = store(&gw, &["example.com"], &["10.0.0.1"]).await;
+    test_store.put("alpha").await.unwrap();
+    test_store.put("beta").await.unwrap();
     // the entry of the server itself lives directly below the domain: not a bucket
     gw.put("/skydns/com/example/10.0.0.1", "{\"host\":\"10.0.0.1\"}");
-    let all = s.list_all().await.unwrap();
+    let all = test_store.list_all().await.unwrap();
     let mut names: Vec<&String> = all.keys().collect();
     names.sort();
     assert_eq!(names, ["alpha", "beta"]);
@@ -129,35 +129,35 @@ async fn list_groups_the_records_by_bucket_and_skips_the_server_entry() {
 #[tokio::test]
 async fn list_of_an_unknown_domain_is_domain_missing() {
     let gw = Gateway::start().await;
-    let s = store(&gw, &["example.com"], &["10.0.0.1"]).await;
-    assert_eq!(s.list_all().await.unwrap_err().to_string(), dns::DnsError::DomainMissing.to_string());
+    let test_store = store(&gw, &["example.com"], &["10.0.0.1"]).await;
+    assert_eq!(test_store.list_all().await.unwrap_err().to_string(), dns::DnsError::DomainMissing.to_string());
 }
 
 #[tokio::test]
 async fn delete_removes_every_record_of_the_bucket_only() {
     let gw = Gateway::start().await;
-    let s = store(&gw, &["example.com"], &["10.0.0.1", "10.0.0.2"]).await;
-    s.put("b").await.unwrap();
-    s.put("b2").await.unwrap();
-    s.delete("b").await.unwrap();
+    let test_store = store(&gw, &["example.com"], &["10.0.0.1", "10.0.0.2"]).await;
+    test_store.put("b").await.unwrap();
+    test_store.put("b2").await.unwrap();
+    test_store.delete("b").await.unwrap();
     assert_eq!(
         gw.keys(),
         ["/skydns/com/example/b2/10.0.0.1", "/skydns/com/example/b2/10.0.0.2"]
     );
-    s.delete("b").await.unwrap();
+    test_store.delete("b").await.unwrap();
 }
 
 #[tokio::test]
 async fn delete_record_removes_a_single_ip_of_a_bucket() {
     let gw = Gateway::start().await;
-    let s = store(&gw, &["example.com"], &["10.0.0.1", "10.0.0.2"]).await;
-    s.put("b").await.unwrap();
+    let test_store = store(&gw, &["example.com"], &["10.0.0.1", "10.0.0.2"]).await;
+    test_store.put("b").await.unwrap();
     let rec = SrvRecord {
         key: "b".into(),
         host: "10.0.0.1".into(),
         ..Default::default()
     };
-    s.delete_record(rec).await.unwrap();
+    test_store.delete_record(rec).await.unwrap();
     assert_eq!(gw.keys(), ["/skydns/com/example/b/10.0.0.2"]);
 }
 
@@ -165,8 +165,8 @@ async fn delete_record_removes_a_single_ip_of_a_bucket() {
 async fn a_failed_put_removes_the_record_it_just_tried_to_write() {
     let gw = Gateway::start().await;
     gw.state.lock().fail_path = Some(("/v3/kv/put".into(), "no space".into()));
-    let s = store(&gw, &["example.com"], &["10.0.0.1"]).await;
-    let error = s.put("b").await.unwrap_err().to_string();
+    let test_store = store(&gw, &["example.com"], &["10.0.0.1"]).await;
+    let error = test_store.put("b").await.unwrap_err().to_string();
     assert_eq!(error, "no space");
     let deletes = gw.calls("/v3/kv/deleterange");
     assert_eq!(
@@ -183,8 +183,8 @@ async fn a_failed_put_removes_the_record_it_just_tried_to_write() {
 #[tokio::test]
 async fn ports_are_stripped_from_the_domain_ips() {
     let gw = Gateway::start().await;
-    let s = store(&gw, &["example.com"], &["10.0.0.1:9000", "[::1]:9000", "10.0.0.3"]).await;
-    s.put("b").await.unwrap();
+    let test_store = store(&gw, &["example.com"], &["10.0.0.1:9000", "[::1]:9000", "10.0.0.3"]).await;
+    test_store.put("b").await.unwrap();
     assert_eq!(
         gw.keys(),
         [
@@ -219,59 +219,59 @@ async fn the_constructor_needs_a_reachable_etcd() {
 #[tokio::test]
 async fn a_record_that_is_not_json_is_an_error_not_a_skipped_entry() {
     let gw = Gateway::start().await;
-    let s = store(&gw, &["example.com"], &["10.0.0.1"]).await;
+    let test_store = store(&gw, &["example.com"], &["10.0.0.1"]).await;
     gw.put("/skydns/com/example/b/10.0.0.1", "this is not json");
-    assert!(s.get_value("b").await.is_err());
-    assert!(s.list_all().await.is_err());
+    assert!(test_store.get_value("b").await.is_err());
+    assert!(test_store.list_all().await.is_err());
 }
 
 #[tokio::test]
 async fn server_errors_surface_from_every_operation() {
     let gw = Gateway::start().await;
-    let s = store(&gw, &["example.com"], &["10.0.0.1"]).await;
+    let test_store = store(&gw, &["example.com"], &["10.0.0.1"]).await;
     gw.state.lock().fail = Some("down".into());
-    assert_eq!(s.get_value("b").await.unwrap_err().to_string(), "down");
-    assert_eq!(s.list_all().await.unwrap_err().to_string(), "down");
-    assert_eq!(s.put("b").await.unwrap_err().to_string(), "down");
-    assert_eq!(s.delete("b").await.unwrap_err().to_string(), "down");
+    assert_eq!(test_store.get_value("b").await.unwrap_err().to_string(), "down");
+    assert_eq!(test_store.list_all().await.unwrap_err().to_string(), "down");
+    assert_eq!(test_store.put("b").await.unwrap_err().to_string(), "down");
+    assert_eq!(test_store.delete("b").await.unwrap_err().to_string(), "down");
     let rec = SrvRecord {
         key: "b".into(),
         host: "h".into(),
         ..Default::default()
     };
-    assert_eq!(s.delete_record(rec).await.unwrap_err().to_string(), "down");
+    assert_eq!(test_store.delete_record(rec).await.unwrap_err().to_string(), "down");
 }
 
 #[tokio::test]
 async fn string_and_close_describe_the_store() {
     let gw = Gateway::start().await;
-    let s = store(&gw, &["example.com"], &["10.0.0.1"]).await;
-    assert_eq!(s.string(), "etcdDNS");
-    s.close().await.unwrap();
+    let test_store = store(&gw, &["example.com"], &["10.0.0.1"]).await;
+    assert_eq!(test_store.string(), "etcdDNS");
+    test_store.close().await.unwrap();
 }
 
 #[tokio::test]
 async fn concurrent_puts_do_not_lose_records() {
     let gw = Gateway::start().await;
-    let s = store(&gw, &["example.com"], &["10.0.0.1"]).await;
+    let dns_store = store(&gw, &["example.com"], &["10.0.0.1"]).await;
     let mut tasks = Vec::new();
     for i in 0..12 {
-        let s = s.clone();
-        tasks.push(tokio::spawn(async move { s.put(&format!("bucket{i}")).await }));
+        let dns_store = dns_store.clone();
+        tasks.push(tokio::spawn(async move { dns_store.put(&format!("bucket{i}")).await }));
     }
-    for t in tasks {
-        t.await.unwrap().unwrap();
+    for task in tasks {
+        task.await.unwrap().unwrap();
     }
-    assert_eq!(s.list_all().await.unwrap().len(), 12);
+    assert_eq!(dns_store.list_all().await.unwrap().len(), 12);
 }
 
 #[tokio::test]
 async fn a_domain_that_holds_only_its_own_record_has_no_buckets_but_exists() {
     let gw = Gateway::start().await;
-    let s = store(&gw, &["example.com"], &["10.0.0.1"]).await;
-    assert_eq!(s.list_all().await.unwrap_err().to_string(), dns::DnsError::DomainMissing.to_string());
+    let test_store = store(&gw, &["example.com"], &["10.0.0.1"]).await;
+    assert_eq!(test_store.list_all().await.unwrap_err().to_string(), dns::DnsError::DomainMissing.to_string());
     gw.put("/skydns/com/example", r#"{"host":"10.0.0.9","port":9000}"#);
-    assert!(s.list_all().await.unwrap().is_empty(), "the record of the server itself is no bucket");
+    assert!(test_store.list_all().await.unwrap().is_empty(), "the record of the server itself is no bucket");
 }
 
 #[tokio::test]
@@ -279,7 +279,7 @@ async fn a_port_that_is_no_number_cannot_be_written() {
     let gw = Gateway::start().await;
     let mut setters = opts(&["example.com"], &["10.0.0.1"], "/skydns");
     setters.push(domain_port("http".to_string()));
-    let s = core_dns(&gw, setters).await.unwrap();
-    assert!(s.put("b").await.is_err());
+    let test_core_dns = core_dns(&gw, setters).await.unwrap();
+    assert!(test_core_dns.put("b").await.is_err());
     assert!(gw.keys().is_empty(), "nothing is written for a record that cannot be encoded");
 }

@@ -5,7 +5,7 @@ use quick_xml::events::Event;
 use quick_xml::reader::Reader;
 
 #[derive(Debug, Clone, Default)]
-pub struct Node {
+pub(crate) struct Node {
     pub name: String,
     pub text: String,
     pub children: Vec<Node>,
@@ -13,12 +13,12 @@ pub struct Node {
 
 impl Node {
     /// First child with the given name.
-    pub fn child(&self, name: &str) -> Option<&Node> {
+    pub(crate) fn child(&self, name: &str) -> Option<&Node> {
         self.children.iter().find(|child| child.name == name)
     }
 
     /// All children with the given name.
-    pub fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Node> + 'a {
+    pub(crate) fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Node> + 'a {
         self.children.iter().filter(move |child| child.name == name)
     }
 
@@ -27,13 +27,13 @@ impl Node {
         self.child(name).map(|child| child.text.clone()).unwrap_or_default()
     }
 
-    pub fn has(&self, name: &str) -> bool {
+    pub(crate) fn has(&self, name: &str) -> bool {
         self.child(name).is_some()
     }
 }
 
 /// Parse a document, returning its root element.
-pub fn parse(data: &[u8]) -> Result<Node, String> {
+pub(crate) fn parse(data: &[u8]) -> Result<Node, String> {
     let mut reader = Reader::from_reader(data);
     let mut stack: Vec<Node> = Vec::new();
     let mut root: Option<Node> = None;
@@ -93,7 +93,7 @@ fn append_text(stack: &mut [Node], text: &str) {
 }
 
 /// Escape character data / attribute values.
-pub fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for character in text.chars() {
         match character {

@@ -66,7 +66,7 @@ impl BucketMetadataSys {
     }
 
     // concurrently load bucket metadata to speed up loading bucket metadata.
-    pub(crate) async fn concurrent_load(&self, ctx: &Ctx, buckets: &[String]) {
+    pub async fn concurrent_load(&self, ctx: &Ctx, buckets: &[String]) {
         let obj_api = self.obj_api.read().clone().unwrap();
         // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
         let results = futures::future::join_all(buckets.iter().map(|bucket| self.load_staggered(ctx, &obj_api, bucket))).await;
@@ -114,13 +114,17 @@ impl BucketMetadataSys {
         load_bucket_metadata(self.app, ctx, obj_api, bucket).await
     }
 
-    pub(crate) async fn refresh_buckets_metadata_loop(&self, ctx: &Ctx) {
+    pub async fn refresh_buckets_metadata_loop(&self, ctx: &Ctx) {
         const BUCKET_METADATA_REFRESH: Duration = Duration::from_secs(15 * 60);
+        self.refresh_buckets_metadata_every(ctx, BUCKET_METADATA_REFRESH).await;
+    }
 
+    // Refreshes the metadata of all buckets once per period until the context ends.
+    pub async fn refresh_buckets_metadata_every(&self, ctx: &Ctx, period: Duration) {
         let obj_api = self.obj_api.read().clone().unwrap();
         let sleeper = new_dynamic_sleeper(2.0, Duration::from_millis(150), false);
 
-        let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + BUCKET_METADATA_REFRESH, BUCKET_METADATA_REFRESH);
+        let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
         loop {
             tokio::select! {
                 _ = ctx.cancelled() => {

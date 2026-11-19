@@ -4,8 +4,8 @@ use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use super::*;
 
-// what `any` decodes: the value, its type and the error if there is one
-type AnyValue = (serde_json::Value, ValueType, Option<Error>);
+// what `any` decodes: the value and the error if there is one
+type AnyValue = (serde_json::Value, Option<Error>);
 
 // the states of the string scanner (Go's scan / scan_esc / scan_u labels)
 enum StringState {
@@ -21,38 +21,23 @@ impl DecoderCore {
         // defer close(d.metaCh): the Sender is dropped together with the core
         self.skip_spaces();
         while self.remaining() > 0 {
-            let (_, error) = self.emit_any();
-            self.pos_shared.store(self.pos, Ordering::SeqCst);
+            // the value of the top level is streamed, decoded to its end or not
+            let (value, error) = self.any();
+            let _ = self.meta_ch.send(value);
             if let Some(error) = error {
                 *self.err.lock() = Some(s3lite_errkit::Shared::new(error));
                 break;
             }
             self.skip_spaces();
         }
-        self.pos_shared.store(self.pos, Ordering::SeqCst);
     }
 
-    pub(crate) fn emit_any(&mut self) -> (serde_json::Value, Option<Error>) {
+    /// the value of a member of an object or an array: the end of the input is an error
+    pub(crate) fn value(&mut self) -> (serde_json::Value, Option<Error>) {
         if self.pos >= self.end.load(Ordering::SeqCst) {
             return (serde_json::Value::Null, Some(self.mk_error(ERR_UNEXPECTED_EOF, None)));
         }
-        let (i, value_type, err) = self.any();
-        if self.will_emit() {
-            let _ = self.meta_ch.send(Box::new(MetaValue {
-                value: i.clone(),
-                value_type: value_type,
-            }));
-        }
-        (i, err)
-    }
-
-    /// return whether, at the current depth, the value being decoded will
-    /// be emitted to stream
-    pub(crate) fn will_emit(&self) -> bool {
-        if self.emit_recursive {
-            return self.depth >= self.emit_depth;
-        }
-        self.depth == self.emit_depth
+        self.any()
     }
 
     /// any used to decode any valid JSON value, and returns an
@@ -61,22 +46,22 @@ impl DecoderCore {
         match self.cur() {
             b'"' => {
                 let (i, error) = self.string();
-                (serde_json::Value::String(i), STRING, error)
+                (serde_json::Value::String(i), error)
             }
             b'0'..=b'9' => {
                 let (i, error) = self.number();
-                (num_value(i), NUMBER, error)
+                (num_value(i), error)
             }
             b'-' => self.negative_number(),
-            b'f' => self.literal(b"alse", serde_json::Value::Bool(false), BOOLEAN, "in literal false"),
-            b't' => self.literal(b"rue", serde_json::Value::Bool(true), BOOLEAN, "in literal true"),
-            b'n' => self.literal(b"ull", serde_json::Value::Null, NULL, "in literal null"),
+            b'f' => self.literal(b"alse", serde_json::Value::Bool(false), "in literal false"),
+            b't' => self.literal(b"rue", serde_json::Value::Bool(true), "in literal true"),
+            b'n' => self.literal(b"ull", serde_json::Value::Null, "in literal null"),
             b'[' => {
                 let (i, error) = self.array();
-                (serde_json::Value::Array(i), ARRAY, error)
+                (serde_json::Value::Array(i), error)
             }
-            b'{' => self.object_value(),
-            _ => (serde_json::Value::Null, UNKNOWN, Some(self.mk_error(ERR_SYNTAX, Some("looking for beginning of value")))),
+            b'{' => self.object(),
+            _ => (serde_json::Value::Null, Some(self.mk_error(ERR_SYNTAX, Some("looking for beginning of value")))),
         }
     }
 
@@ -84,35 +69,25 @@ impl DecoderCore {
     fn negative_number(&mut self) -> AnyValue {
         let byte = self.next();
         if !byte.is_ascii_digit() {
-            return (serde_json::Value::Null, UNKNOWN, Some(self.mk_error(ERR_SYNTAX, Some("in negative numeric literal"))));
+            return (serde_json::Value::Null, Some(self.mk_error(ERR_SYNTAX, Some("in negative numeric literal"))));
         }
         let (n, error) = self.number();
         if let Some(error) = error {
-            return (serde_json::Value::Null, UNKNOWN, Some(error));
+            return (serde_json::Value::Null, Some(error));
         }
-        (num_value(-n), NUMBER, None)
+        (num_value(-n), None)
     }
 
     // the literal `true` / `false` / `null`: its first byte was read, `rest` are the bytes that must follow
-    fn literal(&mut self, rest: &[u8], value: serde_json::Value, value_type: ValueType, what: &str) -> AnyValue {
+    fn literal(&mut self, rest: &[u8], value: serde_json::Value, what: &str) -> AnyValue {
         if self.remaining() < rest.len() as i64 {
-            return (serde_json::Value::Null, UNKNOWN, Some(self.mk_error(ERR_UNEXPECTED_EOF, None)));
+            return (serde_json::Value::Null, Some(self.mk_error(ERR_UNEXPECTED_EOF, None)));
         }
         //nolint:gocritic
         if rest.iter().all(|&byte| self.next() == byte) {
-            return (value, value_type, None);
+            return (value, None);
         }
-        (serde_json::Value::Null, UNKNOWN, Some(self.mk_error(ERR_SYNTAX, Some(what))))
-    }
-
-    // an object, kept in key order when the decoder decodes objects as KVS
-    fn object_value(&mut self) -> AnyValue {
-        if self.object_as_kvs {
-            let (object, error) = self.object_ordered();
-            return (kvs_to_value(object), OBJECT, error);
-        }
-        let (object, error) = self.object();
-        (object.map_or(serde_json::Value::Null, serde_json::Value::Object), OBJECT, error)
+        (serde_json::Value::Null, Some(self.mk_error(ERR_SYNTAX, Some(what))))
     }
 
     /// string called by `any` or `object`(for map keys) after reading `"`
@@ -253,7 +228,8 @@ impl DecoderCore {
         if *byte == b'0' {
             self.scratch.add(*byte);
             *byte = self.next();
-        } else if (b'1'..=b'9').contains(byte) {
+        } else {
+            // (a number starts with a digit)
             while byte.is_ascii_digit() {
                 n = 10.0 * n + (*byte - b'0') as f64;
                 self.scratch.add(*byte);
@@ -335,7 +311,7 @@ impl DecoderCore {
     /// array accept valid JSON array value
     pub fn array(&mut self) -> (Vec<serde_json::Value>, Option<Error>) {
         self.depth += 1;
-        if self.max_depth > 0 && self.depth > self.max_depth {
+        if self.depth > MAX_DEPTH {
             return (Vec::new(), Some(Error::new(ERR_MAX_DEPTH)));
         }
 
@@ -355,15 +331,11 @@ impl DecoderCore {
 
         loop {
             // scan:
-            let (value, error) = self.emit_any();
+            let (value, error) = self.value();
             if error.is_some() {
                 return error;
             }
-
-            if self.depth > self.emit_depth {
-                // skip alloc for array if it won't be emitted
-                array.push(value);
-            }
+            array.push(value);
 
             // next token must be ',' or ']'
             match self.skip_spaces() {

@@ -44,7 +44,7 @@ pub enum Mode {
 
 #[derive(Debug)]
 pub enum Node {
-    Strct { name: &'static str, expr: NodeId },
+    Strct { expr: NodeId },
     Group { expr: NodeId, mode: Mode },
     Disj(Vec<NodeId>),
     Seq { node: NodeId, next: Option<NodeId> },
@@ -124,17 +124,17 @@ impl<'a> Builder<'a> {
             return Ok(*id);
         }
         let mut sl = SLex::new(def)?;
-        let id = self.push(Node::Strct { name: def.name, expr: usize::MAX });
+        let id = self.push(Node::Strct { expr: usize::MAX });
         self.memo.insert(def.name, id);
-        let error = self.parse_disjunction(&mut sl, def)?.ok_or_else(|| format!("no grammar found in {name}"))?;
+        let expr = self.parse_disjunction(&mut sl, def)?;
         if sl.peek().is_some() {
             return Err(format!("unexpected input in {name}"));
         }
-        self.nodes[id] = Node::Strct { name: def.name, expr: error };
+        self.nodes[id] = Node::Strct { expr };
         Ok(id)
     }
 
-    fn parse_disjunction(&mut self, sl: &mut SLex, def: &'a StructDef) -> Result<Option<NodeId>, String> {
+    fn parse_disjunction(&mut self, sl: &mut SLex, def: &'a StructDef) -> Result<NodeId, String> {
         let mut alts = Vec::new();
         loop {
             let n = self.parse_sequence(sl, def)?.ok_or("alternative expression cannot be empty")?;
@@ -145,9 +145,9 @@ impl<'a> Builder<'a> {
             sl.next();
         }
         if alts.len() == 1 {
-            return Ok(Some(alts[0]));
+            return Ok(alts[0]);
         }
-        Ok(Some(self.push(Node::Disj(alts))))
+        Ok(self.push(Node::Disj(alts)))
     }
 
     fn parse_sequence(&mut self, sl: &mut SLex, def: &'a StructDef) -> Result<Option<NodeId>, String> {
@@ -188,11 +188,17 @@ impl<'a> Builder<'a> {
     fn parse_term_no_modifiers(&mut self, sl: &mut SLex, def: &'a StructDef) -> Result<Option<NodeId>, String> {
         match sl.peek().cloned() {
             Some(Tk::Ch('@')) => self.parse_capture(sl, def).map(Some),
-            Some(Tk::Str(_)) => self.parse_literal(sl).map(Some),
+            Some(Tk::Str(text)) => {
+                sl.next();
+                self.parse_literal(sl, text).map(Some)
+            }
             Some(Tk::Ch('[')) => self.parse_bracketed(sl, def, ']', Mode::ZeroOrOne).map(Some),
             Some(Tk::Ch('{')) => self.parse_bracketed(sl, def, '}', Mode::ZeroOrMore).map(Some),
             Some(Tk::Ch('(')) => self.parse_bracketed(sl, def, ')', Mode::Once).map(Some),
-            Some(Tk::Ident(_)) => self.parse_reference(sl).map(Some),
+            Some(Tk::Ident(name)) => {
+                sl.next();
+                self.parse_reference(&name).map(Some)
+            }
             Some(Tk::Ch('!')) => Err("negation is not supported".to_string()),
             _ => Ok(None),
         }
@@ -200,7 +206,7 @@ impl<'a> Builder<'a> {
 
     fn parse_bracketed(&mut self, sl: &mut SLex, def: &'a StructDef, close: char, mode: Mode) -> Result<NodeId, String> {
         sl.next();
-        let expr = self.parse_disjunction(sl, def)?.ok_or("empty group")?;
+        let expr = self.parse_disjunction(sl, def)?;
         if sl.next() != Some(Tk::Ch(close)) {
             return Err(format!("expected {close}"));
         }
@@ -221,22 +227,14 @@ impl<'a> Builder<'a> {
         Ok(self.push(Node::Capture { field, node }))
     }
 
-    fn parse_reference(&mut self, sl: &mut SLex) -> Result<NodeId, String> {
-        let name = match sl.next() {
-            Some(Tk::Ident(n)) => n,
-            other => return Err(format!("expected identifier but got {other:?}")),
-        };
-        if !self.symbols.contains(&name.as_str()) {
+    fn parse_reference(&mut self, name: &str) -> Result<NodeId, String> {
+        if !self.symbols.contains(&name) {
             return Err(format!("unknown token type {name:?}"));
         }
-        Ok(self.push(Node::Reference { typ: name }))
+        Ok(self.push(Node::Reference { typ: name.to_string() }))
     }
 
-    fn parse_literal(&mut self, sl: &mut SLex) -> Result<NodeId, String> {
-        let text = match sl.next() {
-            Some(Tk::Str(text)) => text,
-            other => return Err(format!("expected quoted string but got {other:?}")),
-        };
+    fn parse_literal(&mut self, sl: &mut SLex, text: String) -> Result<NodeId, String> {
         let mut token = None;
         if sl.is_ch(':') {
             sl.next();

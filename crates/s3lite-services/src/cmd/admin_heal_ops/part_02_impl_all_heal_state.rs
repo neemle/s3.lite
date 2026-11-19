@@ -10,7 +10,7 @@ use super::*;
 
 impl AllHealState {
     // getLocalHealingDisks returns local healing disks indexed by endpoint.
-    pub(crate) fn get_local_healing_disks(&self) -> HashMap<String, admin_types::HealingDisk> {
+    pub fn get_local_healing_disks(&self) -> HashMap<String, admin_types::HealingDisk> {
         let ahs = self.rw_mutex.read();
         let mut destination: HashMap<String, admin_types::HealingDisk> = HashMap::with_capacity(ahs.heal_status.len());
         for (_, value) in ahs.heal_status.iter() {
@@ -22,7 +22,7 @@ impl AllHealState {
 
     // getHealLocalDiskEndpoints() returns the list of disks that need
     // to be healed but there is no healing routine in progress on them.
-    pub(crate) fn get_heal_local_disk_endpoints(&self) -> Endpoints {
+    pub fn get_heal_local_disk_endpoints(&self) -> Endpoints {
         let ahs = self.rw_mutex.read();
 
         let mut endpoints: Endpoints = Default::default();
@@ -35,13 +35,13 @@ impl AllHealState {
     }
 
     // Set, in the memory, the state of the disk as currently healing or not
-    pub(crate) fn set_disk_healing_status(&self, ep: Endpoint, healing: bool) {
+    pub fn set_disk_healing_status(&self, ep: Endpoint, healing: bool) {
         let mut ahs = self.rw_mutex.write();
 
         ahs.heal_local_disks.insert(ep, healing);
     }
 
-    pub(crate) fn push_heal_local_disks(&self, heal_local_disks: &[Endpoint]) {
+    pub fn push_heal_local_disks(&self, heal_local_disks: &[Endpoint]) {
         let mut ahs = self.rw_mutex.write();
 
         for ep in heal_local_disks {
@@ -49,7 +49,7 @@ impl AllHealState {
         }
     }
 
-    pub(crate) async fn periodic_heal_seqs_clean(&self, ctx: Ctx) {
+    pub async fn periodic_heal_seqs_clean(&self, ctx: Ctx) {
         // Launch clean-up routine to remove this heal sequence (after
         // it ends) from the global state after timeout has elapsed.
         let periodic_timer = tokio::time::sleep(Duration::from_secs(60 * 5));
@@ -83,7 +83,7 @@ impl AllHealState {
 
     // getHealSequenceByToken - Retrieve a heal sequence by token. The second
     // argument returns if a heal sequence actually exists.
-    pub(crate) fn get_heal_sequence_by_token(&self, token: &str) -> (Option<Arc<HealSequence>>, bool) {
+    pub fn get_heal_sequence_by_token(&self, token: &str) -> (Option<Arc<HealSequence>>, bool) {
         let ahs = self.rw_mutex.read();
         for (_, heal_seq) in ahs.heal_seq_map.iter() {
             if heal_seq.client_token == token {
@@ -269,7 +269,7 @@ pub type HealLaunchResponse = (Vec<u8>, APIError, String);
 
 // healSource denotes single entity and heal option.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct HealSource {
+pub struct HealSource {
     pub bucket: String,
     pub object: String,
     pub version_id: String,
@@ -278,7 +278,7 @@ pub(crate) struct HealSource {
 }
 
 // Go chan error with close semantics (sender side may be closed once)
-pub(crate) struct HealDoneCh {
+pub struct HealDoneCh {
     pub tx: parking_lot::Mutex<Option<mpsc::Sender<Option<Error>>>>,
     pub rx: tokio::sync::Mutex<mpsc::Receiver<Option<Error>>>,
 }
@@ -305,7 +305,7 @@ pub struct HealSequence {
 
     // channel signaled by background routine when traversal has
     // completed
-    pub(crate) traverse_and_heal_done_ch: HealDoneCh,
+    pub traverse_and_heal_done_ch: HealDoneCh,
 
     // canceler to cancel heal sequence.
     pub cancel_ctx: Ctx,
@@ -362,7 +362,7 @@ impl HealSequence {
     }
 
     // lastHealActivity - time of the last scan/heal activity (None == zero time).
-    pub(crate) fn last_heal_activity(&self) -> Option<Timestamp> {
+    pub fn last_heal_activity(&self) -> Option<Timestamp> {
         self.mutex.read().last_heal_activity
     }
 }

@@ -128,7 +128,7 @@ impl StorageAPI for FakeStorage {
         Ok(())
     }
     async fn list_vols(&self, ctx: &Ctx) -> Result<Vec<VolInfo>> {
-        Ok(self.vols.lock().unwrap().iter().map(|v| VolInfo { name: v.clone(), ..Default::default() }).collect())
+        Ok(self.vols.lock().unwrap().iter().map(|volume_name| VolInfo { name: volume_name.clone(), ..Default::default() }).collect())
     }
     async fn stat_vol(&self, ctx: &Ctx, volume: String) -> Result<VolInfo> {
         if self.vols.lock().unwrap().contains(&volume) {
@@ -138,7 +138,7 @@ impl StorageAPI for FakeStorage {
         }
     }
     async fn delete_vol(&self, ctx: &Ctx, volume: String, force_delete: bool) -> Result<()> {
-        self.vols.lock().unwrap().retain(|v| *v != volume);
+        self.vols.lock().unwrap().retain(|vol| *vol != volume);
         Ok(())
     }
     async fn delete(&self, ctx: &Ctx, volume: String, path: String, options: DeleteOptions) -> Result<()> {
@@ -154,7 +154,7 @@ impl StorageAPI for FakeStorage {
     }
     async fn read_all(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
         match self.files.lock().unwrap().get(&(volume.clone(), path.clone())) {
-            Some(b) => Ok(b.clone()),
+            Some(file_bytes) => Ok(file_bytes.clone()),
             None => Err(anyhow!("file not found: {volume}/{path}")),
         }
     }
@@ -335,7 +335,7 @@ impl ObjectLayer for FakeObjectLayer {
     }
     async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
         self.record(format!("GetBucketInfo {bucket} deleted={}", options.deleted));
-        if self.buckets.lock().unwrap().iter().any(|b| b == bucket) {
+        if self.buckets.lock().unwrap().iter().any(|bucket_name| bucket_name == bucket) {
             Ok(BucketInfo { name: bucket.to_string(), ..Default::default() })
         } else {
             Err(anyhow!("bucket not found: {bucket}"))
@@ -343,11 +343,11 @@ impl ObjectLayer for FakeObjectLayer {
     }
     async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
         self.record("ListBuckets");
-        Ok(self.buckets.lock().unwrap().iter().map(|b| BucketInfo { name: b.clone(), ..Default::default() }).collect())
+        Ok(self.buckets.lock().unwrap().iter().map(|bucket_name| BucketInfo { name: bucket_name.clone(), ..Default::default() }).collect())
     }
     async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
         self.record(format!("DeleteBucket {bucket} force={}", options.force));
-        self.buckets.lock().unwrap().retain(|b| b != bucket);
+        self.buckets.lock().unwrap().retain(|test_bucket| test_bucket != bucket);
         Ok(())
     }
     async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
@@ -357,12 +357,12 @@ impl ObjectLayer for FakeObjectLayer {
     }
     async fn get_object_n_info(&self, ctx: &Ctx, obj: ObjectRef<'_>, request: ReadRequest, options: ObjectOptions) -> Result<GetObjectReader> {
         let range = match &request.rs {
-            Some(r) => format!("{}-{}", r.start, r.end),
+            Some(byte_range) => format!("{}-{}", byte_range.start, byte_range.end),
             None => "-".to_string(),
         };
-        self.record(format!("GetObjectNInfo {}/{} etag={} range={range}", obj.bucket, obj.object, request.headers.get("etag").and_then(|v| v.to_str().ok()).unwrap_or_default()));
-        if let Some(m) = self.get_error.lock().unwrap().clone() {
-            return Err(anyhow!(m));
+        self.record(format!("GetObjectNInfo {}/{} etag={} range={range}", obj.bucket, obj.object, request.headers.get("etag").and_then(|record| record.to_str().ok()).unwrap_or_default()));
+        if let Some(get_error) = self.get_error.lock().unwrap().clone() {
+            return Err(anyhow!(get_error));
         }
         let slice = self.body.lock().unwrap().clone();
         Ok(GetObjectReader {
@@ -505,31 +505,31 @@ pub struct FakeWarmBackend {
 
 #[async_trait]
 impl WarmBackend for FakeWarmBackend {
-    async fn put(&self, object: &str, r: Box<dyn AsyncRead + Unpin + Send>, length: i64) -> Result<RemoteVersionID> {
+    async fn put(&self, object: &str, body: Box<dyn AsyncRead + Unpin + Send>, length: i64) -> Result<RemoteVersionID> {
         self.calls.lock().unwrap().push(format!("Put {object} {length}"));
-        if let Some(e) = self.put_err {
-            return Err(e());
+        if let Some(put_err) = self.put_err {
+            return Err(put_err());
         }
-        let mut r = r;
+        let mut body = body;
         let mut buffer = Vec::new();
-        tokio::io::AsyncReadExt::read_to_end(&mut r, &mut buffer).await?;
+        tokio::io::AsyncReadExt::read_to_end(&mut body, &mut buffer).await?;
         *self.stored.lock().unwrap() = buffer;
         Ok(RemoteVersionID("v-1".to_string()))
     }
-    async fn put_with_meta(&self, object: &str, r: Box<dyn AsyncRead + Unpin + Send>, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
-        self.put(object, r, length).await
+    async fn put_with_meta(&self, object: &str, body: Box<dyn AsyncRead + Unpin + Send>, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
+        self.put(object, body, length).await
     }
     async fn get_value(&self, object: &str, rv: RemoteVersionID, options: WarmBackendGetOpts) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
         self.calls.lock().unwrap().push(format!("Get {object} [{rv}]"));
-        if let Some(e) = self.get_err {
-            return Err(e());
+        if let Some(get_err) = self.get_err {
+            return Err(get_err());
         }
         Ok(Box::new(std::io::Cursor::new(self.stored.lock().unwrap().clone())))
     }
     async fn remove_entries(&self, object: &str, rv: RemoteVersionID) -> Result<()> {
         self.calls.lock().unwrap().push(format!("Remove {object} [{rv}]"));
         match self.remove_err {
-            Some(e) => Err(e()),
+            Some(make_error) => Err(make_error()),
             None => Ok(()),
         }
     }
@@ -589,13 +589,13 @@ impl IAMStorageAPI for FakeIamStore {
     async fn load_groups(&self, ctx: &Ctx, map: &mut HashMap<String, GroupInfo>) -> Result<()> {
         unsupported("loadGroups")
     }
-    async fn load_mapped_policy(     &self,     ctx: &Ctx,     key: MappedPolicyKey<'_>,     m: &MappedPolicyMap,   ) -> Result<()> {
+    async fn load_mapped_policy(     &self,     ctx: &Ctx,     key: MappedPolicyKey<'_>,     mapped_policy_map: &MappedPolicyMap,   ) -> Result<()> {
         unsupported("loadMappedPolicy")
     }
-    async fn load_mapped_policy_with_retry(     &self,     ctx: &Ctx,     key: MappedPolicyKey<'_>,     m: &MappedPolicyMap,     retries: i64,   ) -> Result<()> {
+    async fn load_mapped_policy_with_retry(     &self,     ctx: &Ctx,     key: MappedPolicyKey<'_>,     mapped_policy_map: &MappedPolicyMap,     retries: i64,   ) -> Result<()> {
         unsupported("loadMappedPolicyWithRetry")
     }
-    async fn load_mapped_policies(     &self,     ctx: &Ctx,     user_type: IAMUserType,     is_group: bool,     m: &MappedPolicyMap,   ) -> Result<()> {
+    async fn load_mapped_policies(     &self,     ctx: &Ctx,     user_type: IAMUserType,     is_group: bool,     mapped_policy_map: &MappedPolicyMap,   ) -> Result<()> {
         unsupported("loadMappedPolicies")
     }
     async fn save_iam_config(     &self,     ctx: &Ctx,     item: &(dyn Any + Send + Sync),     path: &str,     opts: Vec<Options>,   ) -> Result<()> {
@@ -606,9 +606,6 @@ impl IAMStorageAPI for FakeIamStore {
     }
     async fn delete_iam_config(&self, ctx: &Ctx, path: &str) -> Result<()> {
         unsupported("deleteIAMConfig")
-    }
-    async fn list_iam_config_paths(&self, ctx: &Ctx) -> Result<Vec<String>> {
-        unsupported("listIAMConfigPaths")
     }
 }
 
@@ -628,7 +625,7 @@ impl s3lite_ports::ports::locking::NetLocker for FakeNetLocker {
     }
     async fn lock_exclusive(&self, ctx: tokio_util::sync::CancellationToken, args: s3lite_dsync::LockArgs) -> Result<bool> {
         let mut held = self.held.lock().unwrap();
-        if args.resources.iter().any(|r| held.contains(r)) {
+        if args.resources.iter().any(|resource| held.contains(resource)) {
             return Ok(false);
         }
         held.extend(args.resources.iter().cloned());
@@ -640,11 +637,11 @@ impl s3lite_ports::ports::locking::NetLocker for FakeNetLocker {
     async fn unlock_exclusive(&self, ctx: tokio_util::sync::CancellationToken, args: s3lite_dsync::LockArgs) -> Result<bool> {
         let mut held = self.held.lock().unwrap();
         let before = held.len();
-        held.retain(|r| !args.resources.contains(r));
+        held.retain(|test_held| !args.resources.contains(test_held));
         Ok(held.len() != before)
     }
     async fn refresh(&self, ctx: tokio_util::sync::CancellationToken, args: s3lite_dsync::LockArgs) -> Result<bool> {
-        Ok(args.resources.iter().all(|r| self.held.lock().unwrap().contains(r)))
+        Ok(args.resources.iter().all(|resource| self.held.lock().unwrap().contains(resource)))
     }
     async fn force_unlock(&self, ctx: tokio_util::sync::CancellationToken, args: s3lite_dsync::LockArgs) -> Result<bool> {
         self.held.lock().unwrap().clear();

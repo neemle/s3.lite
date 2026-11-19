@@ -22,9 +22,9 @@ impl<'a> HealSubject<'a> {
         Self { object, version_id, disks: (set.get_disks)(), endpoints: (set.get_endpoints)() }
     }
 
-    /// The error of an object that is gone: a missing version when a version was asked for.
+    /// The error of an object that is gone: every heal looks an object up as a version (the null version when none is named).
     pub(crate) fn not_found_error(&self) -> Error {
-        if self.version_id.is_empty() { StorageError::FileNotFound.into() } else { StorageError::FileVersionNotFound.into() }
+        StorageError::FileVersionNotFound.into()
     }
 }
 

@@ -24,15 +24,15 @@ struct Dir(PathBuf);
 
 impl Dir {
     fn new() -> Dir {
-        static N: AtomicUsize = AtomicUsize::new(0);
-        let p = std::env::temp_dir().join(format!("s3lite-http-it-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
-        std::fs::create_dir_all(&p).unwrap();
-        Dir(p)
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let test_temp_dir = std::env::temp_dir().join(format!("s3lite-http-it-{}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::SeqCst)));
+        std::fs::create_dir_all(&test_temp_dir).unwrap();
+        Dir(test_temp_dir)
     }
     fn put(&self, name: &str, data: &[u8]) -> String {
-        let p = self.0.join(name);
-        std::fs::write(&p, data).unwrap();
-        p.to_string_lossy().into_owned()
+        let path = self.0.join(name);
+        std::fs::write(&path, data).unwrap();
+        path.to_string_lossy().into_owned()
     }
     fn path(&self) -> String {
         self.0.to_string_lossy().into_owned()
@@ -54,12 +54,12 @@ fn hello(sni: &str) -> ClientHelloInfo {
 }
 
 fn manager(directory: &Dir) -> Manager {
-    let (c, k) = (directory.put("a.crt", VALID_CRT), directory.put("a.key", VALID_KEY));
-    certs::new_manager(&Ctx::background(), &c, &k, load_x509_key_pair).unwrap()
+    let (put, k) = (directory.put("a.crt", VALID_CRT), directory.put("a.key", VALID_KEY));
+    certs::new_manager(&Ctx::background(), &put, &k, load_x509_key_pair).unwrap()
 }
 
-fn leaf(m: &Manager, sni: &str) -> Vec<u8> {
-    let got = (m.get_certificate())(&hello(sni)).unwrap();
+fn leaf(manager: &Manager, sni: &str) -> Vec<u8> {
+    let got = (manager.get_certificate())(&hello(sni)).unwrap();
     got.certificate[0].as_ref().to_vec()
 }
 
@@ -100,16 +100,16 @@ fn root_cas_from_a_file_a_directory_or_nothing() {
 fn a_file_without_any_certificate_is_an_error() {
     let directory = Dir::new();
     let junk = directory.put("junk.pem", b"-----BEGIN NOTHING-----\nAAAA\n-----END NOTHING-----\n");
-    let e = certs::get_root_c_as(&junk).unwrap_err();
-    assert!(e.to_string().contains("does not contain a valid X.509 PEM-encoded certificate"), "{e}");
+    let error = certs::get_root_c_as(&junk).unwrap_err();
+    assert!(error.to_string().contains("does not contain a valid X.509 PEM-encoded certificate"), "{error}");
 }
 
 #[tokio::test]
 async fn the_manager_serves_its_first_certificate_and_a_missing_file_is_an_error() {
     let directory = Dir::new();
-    let m = manager(&directory);
-    assert_eq!(leaf(&m, ""), pem_der(VALID_CRT));
-    assert_eq!(leaf(&m, "anything"), pem_der(VALID_CRT), "one certificate answers every name");
+    let test_manager = manager(&directory);
+    assert_eq!(leaf(&test_manager, ""), pem_der(VALID_CRT));
+    assert_eq!(leaf(&test_manager, "anything"), pem_der(VALID_CRT), "one certificate answers every name");
     let none = certs::new_manager(&Ctx::background(), "/no/such.crt", "/no/such.key", load_x509_key_pair);
     assert!(none.is_err());
 }
@@ -117,42 +117,42 @@ async fn the_manager_serves_its_first_certificate_and_a_missing_file_is_an_error
 #[tokio::test]
 async fn with_several_certificates_the_server_name_picks_one_and_unknown_names_get_the_first() {
     let directory = Dir::new();
-    let m = manager(&directory);
-    m.add_certificate(&directory.put("b.crt", SAN_CRT), &directory.put("b.key", SAN_KEY)).unwrap();
-    assert_eq!(leaf(&m, "other.example"), pem_der(SAN_CRT));
-    assert_eq!(leaf(&m, "node2"), pem_der(VALID_CRT));
-    assert_eq!(leaf(&m, "unknown.example"), pem_der(VALID_CRT));
-    assert_eq!(leaf(&m, ""), pem_der(VALID_CRT));
+    let test_manager = manager(&directory);
+    test_manager.add_certificate(&directory.put("b.crt", SAN_CRT), &directory.put("b.key", SAN_KEY)).unwrap();
+    assert_eq!(leaf(&test_manager, "other.example"), pem_der(SAN_CRT));
+    assert_eq!(leaf(&test_manager, "node2"), pem_der(VALID_CRT));
+    assert_eq!(leaf(&test_manager, "unknown.example"), pem_der(VALID_CRT));
+    assert_eq!(leaf(&test_manager, ""), pem_der(VALID_CRT));
     let by_ip = ClientHelloInfo { server_name: String::new(), local_addr: "other.example".into() };
-    assert_eq!((m.get_certificate())(&by_ip).unwrap().certificate[0].as_ref(), &pem_der(SAN_CRT)[..], "without SNI the local address is matched");
+    assert_eq!((test_manager.get_certificate())(&by_ip).unwrap().certificate[0].as_ref(), &pem_der(SAN_CRT)[..], "without SNI the local address is matched");
 }
 
 #[tokio::test]
 async fn reload_picks_up_a_replaced_certificate_and_keeps_the_old_one_when_the_new_one_is_broken() {
     let directory = Dir::new();
-    let m = manager(&directory);
-    assert_eq!(leaf(&m, ""), pem_der(VALID_CRT));
+    let test_manager = manager(&directory);
+    assert_eq!(leaf(&test_manager, ""), pem_der(VALID_CRT));
 
     directory.put("a.crt", SAN_CRT);
     directory.put("a.key", SAN_KEY);
-    m.reload().unwrap();
-    assert_eq!(leaf(&m, ""), pem_der(SAN_CRT));
-    assert_eq!(m.get_client_certificate().unwrap().certificate[0].as_ref(), &pem_der(SAN_CRT)[..]);
+    test_manager.reload().unwrap();
+    assert_eq!(leaf(&test_manager, ""), pem_der(SAN_CRT));
+    assert_eq!(test_manager.get_client_certificate().unwrap().certificate[0].as_ref(), &pem_der(SAN_CRT)[..]);
 
     directory.put("a.key", b"broken");
-    assert!(m.reload().is_err());
-    assert_eq!(leaf(&m, ""), pem_der(SAN_CRT), "a failed reload must not drop the certificate in use");
+    assert!(test_manager.reload().is_err());
+    assert_eq!(leaf(&test_manager, ""), pem_der(SAN_CRT), "a failed reload must not drop the certificate in use");
 }
 
 #[tokio::test]
 async fn the_manager_reloads_by_itself_at_the_configured_interval() {
     let directory = Dir::new();
-    let m = manager(&directory);
-    m.update_reload_duration(Duration::from_millis(100));
+    let test_manager = manager(&directory);
+    test_manager.update_reload_duration(Duration::from_millis(100));
     directory.put("a.crt", SAN_CRT);
     directory.put("a.key", SAN_KEY);
     let until = Instant::now() + Duration::from_secs(10);
-    while leaf(&m, "") != pem_der(SAN_CRT) {
+    while leaf(&test_manager, "") != pem_der(SAN_CRT) {
         assert!(Instant::now() < until, "the periodic reload never happened");
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
@@ -161,31 +161,31 @@ async fn the_manager_reloads_by_itself_at_the_configured_interval() {
 #[tokio::test]
 async fn cancelling_the_context_stops_the_periodic_reload() {
     let directory = Dir::new();
-    let (c, k) = (directory.put("a.crt", VALID_CRT), directory.put("a.key", VALID_KEY));
+    let (put, k) = (directory.put("a.crt", VALID_CRT), directory.put("a.key", VALID_KEY));
     let ctx = Ctx::background().child();
-    let m = certs::new_manager(&ctx, &c, &k, load_x509_key_pair).unwrap();
-    m.update_reload_duration(Duration::from_millis(100));
+    let manager = certs::new_manager(&ctx, &put, &k, load_x509_key_pair).unwrap();
+    manager.update_reload_duration(Duration::from_millis(100));
     ctx.cancel();
     tokio::time::sleep(Duration::from_millis(700)).await;
     directory.put("a.crt", SAN_CRT);
     directory.put("a.key", SAN_KEY);
     tokio::time::sleep(Duration::from_millis(1500)).await;
-    assert_eq!(leaf(&m, ""), pem_der(VALID_CRT), "reloaded after the context was cancelled");
+    assert_eq!(leaf(&manager, ""), pem_der(VALID_CRT), "reloaded after the context was cancelled");
 }
 
 #[test]
 fn a_single_certificate_loads_through_any_loader_and_reloads_on_demand() {
     let directory = Dir::new();
-    let (c, k) = (directory.put("x.crt", b"v1"), directory.put("x.key", b"k"));
+    let (put, k) = (directory.put("x.crt", b"v1"), directory.put("x.key", b"k"));
     let loads = Arc::new(AtomicUsize::new(0));
-    let l = loads.clone();
-    let cert = certs::new_certificate(&c, &k, move |cf: &str, _k: &str| {
-        l.fetch_add(1, Ordering::SeqCst);
+    let test_loads = loads.clone();
+    let cert = certs::new_certificate(&put, &k, move |cf: &str, _k: &str| {
+        test_loads.fetch_add(1, Ordering::SeqCst);
         Ok(std::fs::read_to_string(cf)?)
     })
     .unwrap();
     assert_eq!(cert.get_value(), "v1");
-    std::fs::write(&c, b"v2").unwrap();
+    std::fs::write(&put, b"v2").unwrap();
     assert_eq!(cert.get_value(), "v1", "nothing changes until a reload");
     cert.reload().unwrap();
     assert_eq!(cert.get_value(), "v2");
@@ -199,22 +199,22 @@ fn a_single_certificate_loads_through_any_loader_and_reloads_on_demand() {
 
 fn client_config(h2: bool) -> Arc<rustls::ClientConfig> {
     let mut roots = rustls::RootCertStore::empty();
-    for c in CertificateDer::pem_slice_iter(CA1) {
-        roots.add(c.unwrap()).unwrap();
+    for test_pem_slice_iter in CertificateDer::pem_slice_iter(CA1) {
+        roots.add(test_pem_slice_iter.unwrap()).unwrap();
     }
     Arc::new(new_client_config(&TlsConfig { root_c_as: Some(roots), ..Default::default() }, h2).unwrap())
 }
 
 /// An HTTPS server on 127.0.0.1:<ephemeral> whose certificates come from `m`; every request is answered by `h`.
-pub async fn start_https(m: &Manager, h: axum::Router) -> std::net::SocketAddr {
+pub async fn start_https(manager: &Manager, router: axum::Router) -> std::net::SocketAddr {
     let mut server = xhttp::new_server(vec!["127.0.0.1:0".to_string()]);
-    server.use_fallback(h).use_tls_config(Some(ServerTlsConfig {
-        get_certificate: Some(m.get_certificate()),
+    server.use_fallback(router).use_tls_config(Some(ServerTlsConfig {
+        get_certificate: Some(manager.get_certificate()),
         alpn_protocols: vec!["http/1.1".to_string()],
         ..Default::default()
     }));
     let server = Arc::new(server);
-    let run = server.initialize(&Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
+    let run = server.initialize(&Ctx::background(), |listen_address: &str, error: &anyhow::Error| panic!("listen {listen_address}: {error}")).await.unwrap();
     let address = server.listener.lock().as_ref().unwrap().addrs()[0];
     tokio::spawn(async move {
         let _keep = server.clone();
@@ -230,41 +230,41 @@ pub fn ok_handler(body: &'static str) -> axum::Router {
 async fn https_get(address: std::net::SocketAddr, host: &str) -> anyhow::Result<crate::common::Reply> {
     let tcp = tokio::net::TcpStream::connect(address).await?;
     let name = rustls::pki_types::ServerName::try_from(host.to_string())?;
-    let mut s = tokio_rustls::TlsConnector::from(client_config(false)).connect(name, tcp).await?;
-    s.write_all(format!("GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n").as_bytes()).await?;
+    let mut test_connect = tokio_rustls::TlsConnector::from(client_config(false)).connect(name, tcp).await?;
+    test_connect.write_all(format!("GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n").as_bytes()).await?;
     let mut out = Vec::new();
-    let _ = tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut out)).await;
+    let _ = tokio::time::timeout(Duration::from_secs(5), test_connect.read_to_end(&mut out)).await;
     Ok(parse_reply(&out))
 }
 
 #[tokio::test]
 async fn https_is_served_with_the_certificate_the_manager_selects() {
     let directory = Dir::new();
-    let m = manager(&directory);
-    m.add_certificate(&directory.put("b.crt", SAN_CRT), &directory.put("b.key", SAN_KEY)).unwrap();
-    let h = app(|request| async move {
-        let tls = request.extensions().get::<s3lite_http::internal::http::ConnMeta>().is_some_and(|m| m.tls.is_some());
+    let cert_manager = manager(&directory);
+    cert_manager.add_certificate(&directory.put("b.crt", SAN_CRT), &directory.put("b.key", SAN_KEY)).unwrap();
+    let router = app(|request| async move {
+        let tls = request.extensions().get::<s3lite_http::internal::http::ConnMeta>().is_some_and(|cert_manager| cert_manager.tls.is_some());
         reply(200, &format!("tls={tls}"))
     });
-    let address = start_https(&m, h).await;
+    let address = start_https(&cert_manager, router).await;
 
-    let r = https_get(address, "node2").await.unwrap();
-    assert_eq!((r.status, r.text().as_str()), (200, "tls=true"));
-    let r = https_get(address, "other.example").await.unwrap();
-    assert_eq!((r.status, r.text().as_str()), (200, "tls=true"));
+    let test_https_get = https_get(address, "node2").await.unwrap();
+    assert_eq!((test_https_get.status, test_https_get.text().as_str()), (200, "tls=true"));
+    let test_https_get = https_get(address, "other.example").await.unwrap();
+    assert_eq!((test_https_get.status, test_https_get.text().as_str()), (200, "tls=true"));
 }
 
 #[tokio::test]
 async fn a_certificate_replaced_on_disk_is_served_to_new_connections_after_reload() {
     let directory = Dir::new();
-    let m = manager(&directory);
-    let address = start_https(&m, ok_handler("ok")).await;
+    let test_manager = manager(&directory);
+    let address = start_https(&test_manager, ok_handler("ok")).await;
 
     assert!(https_get(address, "node2").await.is_ok());
     assert!(https_get(address, "other.example").await.is_err(), "the first certificate does not cover other.example");
     directory.put("a.crt", SAN_CRT);
     directory.put("a.key", SAN_KEY);
-    m.reload().unwrap();
+    test_manager.reload().unwrap();
     assert!(https_get(address, "other.example").await.is_ok());
     assert!(https_get(address, "node2").await.is_err(), "the replaced certificate no longer covers node2");
 }
@@ -272,8 +272,8 @@ async fn a_certificate_replaced_on_disk_is_served_to_new_connections_after_reloa
 #[tokio::test]
 async fn a_client_that_trusts_another_ca_cannot_connect() {
     let directory = Dir::new();
-    let m = manager(&directory);
-    let address = start_https(&m, ok_handler("ok")).await;
+    let test_manager = manager(&directory);
+    let address = start_https(&test_manager, ok_handler("ok")).await;
     let config = Arc::new(new_client_config(&TlsConfig { root_c_as: Some(rustls::RootCertStore::empty()), ..Default::default() }, false).unwrap());
     let tcp = tokio::net::TcpStream::connect(address).await.unwrap();
     let name = rustls::pki_types::ServerName::try_from("node2".to_string()).unwrap();
@@ -290,6 +290,6 @@ fn client_configs_advertise_h2_only_when_asked() {
 
 #[test]
 fn a_server_config_needs_a_certificate_source() {
-    let e = xhttp::ServerTls::new(&ServerTlsConfig::default()).err().expect("must fail");
-    assert!(e.to_string().contains("neither certificate nor get_certificate"), "{e}");
+    let error = xhttp::ServerTls::new(&ServerTlsConfig::default()).err().expect("must fail");
+    assert!(error.to_string().contains("neither certificate nor get_certificate"), "{error}");
 }

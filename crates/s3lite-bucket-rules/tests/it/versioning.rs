@@ -28,20 +28,20 @@ fn an_unknown_or_missing_status_is_refused() {
 fn excluded_prefixes_switch_versioning_off_below_them() {
     let body = "<Status>Enabled</Status><ExcludedPrefixes><Prefix>tmp/</Prefix></ExcludedPrefixes>\
         <ExcludedPrefixes><Prefix>cache/</Prefix></ExcludedPrefixes>";
-    let v = parse(body).unwrap();
-    assert!(v.prefixes_excluded());
-    assert!(v.prefix_enabled("data/a") && v.prefix_enabled(""));
-    assert!(!v.prefix_enabled("tmp/a") && !v.prefix_enabled("cache/x/y"));
-    assert!(v.prefix_suspended("tmp/a") && !v.prefix_suspended("data/a"));
-    assert!(v.versioned("tmp/a"), "an excluded prefix is suspended, not unversioned");
+    let parsed = parse(body).unwrap();
+    assert!(parsed.prefixes_excluded());
+    assert!(parsed.prefix_enabled("data/a") && parsed.prefix_enabled(""));
+    assert!(!parsed.prefix_enabled("tmp/a") && !parsed.prefix_enabled("cache/x/y"));
+    assert!(parsed.prefix_suspended("tmp/a") && !parsed.prefix_suspended("data/a"));
+    assert!(parsed.versioned("tmp/a"), "an excluded prefix is suspended, not unversioned");
 }
 
 #[test]
 fn exclude_folders_suspends_only_directory_markers() {
-    let v = parse("<Status>Enabled</Status><ExcludeFolders>true</ExcludeFolders>").unwrap();
-    assert!(v.prefixes_excluded());
-    assert!(!v.prefix_enabled("dir/") && v.prefix_suspended("dir/"));
-    assert!(v.prefix_enabled("dir/file"));
+    let parsed = parse("<Status>Enabled</Status><ExcludeFolders>true</ExcludeFolders>").unwrap();
+    assert!(parsed.prefixes_excluded());
+    assert!(!parsed.prefix_enabled("dir/") && parsed.prefix_suspended("dir/"));
+    assert!(parsed.prefix_enabled("dir/file"));
 }
 
 #[test]
@@ -58,11 +58,11 @@ fn excluded_prefixes_need_enabled_versioning_and_are_capped_at_ten() {
 
 #[test]
 fn serialization_round_trips_with_the_s3_element_names() {
-    let v = parse("<Status>Enabled</Status><ExcludedPrefixes><Prefix>tmp/</Prefix></ExcludedPrefixes>").unwrap();
-    let xml = quick_xml::se::to_string(&v).unwrap();
+    let parsed = parse("<Status>Enabled</Status><ExcludedPrefixes><Prefix>tmp/</Prefix></ExcludedPrefixes>").unwrap();
+    let xml = quick_xml::se::to_string(&parsed).unwrap();
     assert!(xml.starts_with("<VersioningConfiguration"), "{xml}");
     assert!(xml.contains("<Status>Enabled</Status>") && xml.contains("<Prefix>tmp/</Prefix>"), "{xml}");
-    assert_eq!(parse_config(&mut xml.as_bytes()).unwrap(), v);
+    assert_eq!(parse_config(&mut xml.as_bytes()).unwrap(), parsed);
 }
 
 #[test]

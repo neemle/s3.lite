@@ -4,14 +4,14 @@ use s3lite_kernel::pkg::env::{self, get_value, is_set, list_all};
 use s3lite_kernel::pkg::envname;
 
 fn guard() -> parking_lot::MutexGuard<'static, ()> {
-    let g = env::lock_set_env();
+    let test_lock_set_env = env::lock_set_env();
     env::set_env_on();
-    g
+    test_lock_set_env
 }
 
 fn clear(stem: &str) {
     // FIXME: Audit that the environment access only happens in single-threaded code.
-    ["S3LITE_", "MINIO_", "SILO_", "_S3LITE_", "_MINIO_"].iter().for_each(|p| unsafe { std::env::remove_var(format!("{p}{stem}")) });
+    ["S3LITE_", "MINIO_", "SILO_", "_S3LITE_", "_MINIO_"].iter().for_each(|prefix| unsafe { std::env::remove_var(format!("{prefix}{stem}")) });
 }
 
 #[test]
@@ -91,14 +91,14 @@ fn a_remote_value_is_requested_under_the_spelling_that_carries_it() {
     use std::io::{Read, Write};
     let _g = guard();
     clear("ENVNAME_REMOTE");
-    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = l.local_addr().unwrap().port();
+    let tcp_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = tcp_listener.local_addr().unwrap().port();
     let server = std::thread::spawn(move || {
-        let (mut s, _) = l.accept().unwrap();
+        let (mut stream, _) = tcp_listener.accept().unwrap();
         let mut buffer = vec![0u8; 8192];
-        let n = s.read(&mut buffer).unwrap();
+        let n = stream.read(&mut buffer).unwrap();
         let body = "remote-value";
-        write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
+        write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
         String::from_utf8_lossy(&buffer[..n]).to_string()
     });
     // FIXME: Audit that the environment access only happens in single-threaded code.
@@ -135,8 +135,8 @@ fn legacy_names_seen_in_an_env_file_are_reported_as_used() {
     let _g = guard();
     clear("ENVNAME_FILE");
     envname::set_var("MINIO_ENVNAME_FILE", "v"); // stored under the primary spelling, as the env file loader does
-    let u = envname::legacy_use(&["MINIO_ENVNAME_FILE".to_string()]);
-    assert!(u.used.contains(&"MINIO_ENVNAME_FILE".to_string()), "{u:?}");
-    assert!(!u.shadowed.contains(&"MINIO_ENVNAME_FILE".to_string()));
+    let test_legacy_use = envname::legacy_use(&["MINIO_ENVNAME_FILE".to_string()]);
+    assert!(test_legacy_use.used.contains(&"MINIO_ENVNAME_FILE".to_string()), "{test_legacy_use:?}");
+    assert!(!test_legacy_use.shadowed.contains(&"MINIO_ENVNAME_FILE".to_string()));
     clear("ENVNAME_FILE");
 }

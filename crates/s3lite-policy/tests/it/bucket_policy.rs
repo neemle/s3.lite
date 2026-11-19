@@ -1,5 +1,5 @@
 //! Bucket policies: statements with principals, evaluation, validation and parsing.
-use crate::common::cv;
+use crate::common::{bool_func, cv, resource_strings};
 use s3lite_policy::domain::policy::*;
 
 fn bp_args(account: &str, action: Action, bucket: &str, object: &str) -> BucketPolicyArgs {
@@ -13,13 +13,13 @@ fn bp_args(account: &str, action: Action, bucket: &str, object: &str) -> BucketP
 }
 
 fn parse(json: &str, bucket: &str) -> BucketPolicy {
-    parse_bucket_policy_config(json.as_bytes(), bucket).unwrap_or_else(|e| panic!("rejected: {e}\n{json}"))
+    parse_bucket_policy_config(json.as_bytes(), bucket).unwrap_or_else(|error| panic!("rejected: {error}\n{json}"))
 }
 
 fn reject(json: &str, bucket: &str) -> String {
     match parse_bucket_policy_config(json.as_bytes(), bucket) {
         Ok(_) => panic!("accepted: {json}"),
-        Err(e) => e.to_string(),
+        Err(error) => error.to_string(),
     }
 }
 
@@ -32,17 +32,17 @@ fn stmt(effect: Effect, principal: Principal, actions: ActionSet, resources: Res
 
 #[test]
 fn statement_checks_principal_action_resource_and_conditions() {
-    let s = stmt(ALLOW, new_principal("alice"), new_action_set(GET_OBJECT_ACTION), new_resource_strings(&["b/*"]));
-    assert!(s.is_allowed(&bp_args("alice", GET_OBJECT_ACTION, "b", "o")));
-    assert!(s.is_allowed(&bp_args("alice", GET_OBJECT_ACTION, "b", "/o")), "a leading slash is kept as is");
-    assert!(!s.is_allowed(&bp_args("bob", GET_OBJECT_ACTION, "b", "o")), "other principal");
-    assert!(!s.is_allowed(&bp_args("alice", PUT_OBJECT_ACTION, "b", "o")), "other action");
-    assert!(!s.is_allowed(&bp_args("alice", GET_OBJECT_ACTION, "c", "o")), "other bucket");
+    let bp_statement = stmt(ALLOW, new_principal("alice"), new_action_set(GET_OBJECT_ACTION), resource_strings(&["b/*"]));
+    assert!(bp_statement.is_allowed(&bp_args("alice", GET_OBJECT_ACTION, "b", "o")));
+    assert!(bp_statement.is_allowed(&bp_args("alice", GET_OBJECT_ACTION, "b", "/o")), "a leading slash is kept as is");
+    assert!(!bp_statement.is_allowed(&bp_args("bob", GET_OBJECT_ACTION, "b", "o")), "other principal");
+    assert!(!bp_statement.is_allowed(&bp_args("alice", PUT_OBJECT_ACTION, "b", "o")), "other action");
+    assert!(!bp_statement.is_allowed(&bp_args("alice", GET_OBJECT_ACTION, "c", "o")), "other bucket");
     // a bucket level request matches "b" against "b"
-    let bucket_level = stmt(ALLOW, new_principal("*"), new_action_set(LIST_BUCKET_ACTION), new_resource_strings(&["b"]));
+    let bucket_level = stmt(ALLOW, new_principal("*"), new_action_set(LIST_BUCKET_ACTION), resource_strings(&["b"]));
     assert!(bucket_level.is_allowed(&bp_args("x", LIST_BUCKET_ACTION, "b", "")));
 
-    let deny = BPStatement { effect: DENY, ..s };
+    let deny = BPStatement { effect: DENY, ..bp_statement };
     assert!(!deny.is_allowed(&bp_args("alice", GET_OBJECT_ACTION, "b", "o")));
     assert!(deny.is_allowed(&bp_args("bob", GET_OBJECT_ACTION, "b", "o")));
 }
@@ -53,7 +53,7 @@ fn statement_not_action_not_resource_and_conditions() {
         effect: ALLOW,
         principal: new_principal("*"),
         not_actions: new_action_set(PUT_OBJECT_ACTION),
-        resources: new_resource_strings(&["b/*"]),
+        resources: resource_strings(&["b/*"]),
         ..Default::default()
     };
     assert!(not_action.is_allowed(&bp_args("x", GET_OBJECT_ACTION, "b", "o")));
@@ -63,35 +63,35 @@ fn statement_not_action_not_resource_and_conditions() {
         effect: ALLOW,
         principal: new_principal("*"),
         actions: new_action_set(GET_OBJECT_ACTION),
-        not_resources: new_resource_strings(&["b/private/*"]),
+        not_resources: resource_strings(&["b/private/*"]),
         ..Default::default()
     };
     assert!(not_resource.is_allowed(&bp_args("x", GET_OBJECT_ACTION, "b", "public/o")));
     assert!(!not_resource.is_allowed(&bp_args("x", GET_OBJECT_ACTION, "b", "private/o")));
 
-    let mut with_cond = stmt(ALLOW, new_principal("*"), new_action_set(GET_OBJECT_ACTION), new_resource_strings(&["b/*"]));
+    let mut with_cond = stmt(ALLOW, new_principal("*"), new_action_set(GET_OBJECT_ACTION), resource_strings(&["b/*"]));
     with_cond.conditions = condition::new_functions(condition::new_string_equals_func("", condition::new_key(condition::AWS_USERNAME, ""), &["al".to_string()]).unwrap());
-    let mut a = bp_args("x", GET_OBJECT_ACTION, "b", "o");
-    assert!(!with_cond.is_allowed(&a));
-    a.condition_values = cv(&[("username", &["al"])]);
-    assert!(with_cond.is_allowed(&a));
+    let mut bucket_policy_args = bp_args("x", GET_OBJECT_ACTION, "b", "o");
+    assert!(!with_cond.is_allowed(&bucket_policy_args));
+    bucket_policy_args.condition_values = cv(&[("username", &["al"])]);
+    assert!(with_cond.is_allowed(&bucket_policy_args));
 }
 
 #[test]
 fn statements_serialise_on_their_own() {
-    let mut s = stmt(ALLOW, new_principal("alice"), new_action_set(GET_OBJECT_ACTION), new_resource_strings(&["b/*"]));
+    let mut bp_statement = stmt(ALLOW, new_principal("alice"), new_action_set(GET_OBJECT_ACTION), resource_strings(&["b/*"]));
     assert_eq!(
-        serde_json::to_string(&s).unwrap(),
+        serde_json::to_string(&bp_statement).unwrap(),
         r#"{"Effect":"Allow","Principal":{"AWS":["alice"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}"#
     );
     // the serialiser does not validate: both Action and NotAction are written when both are set
-    s.not_actions = new_action_set(PUT_OBJECT_ACTION);
-    s.sid = ID::from("sid");
+    bp_statement.not_actions = new_action_set(PUT_OBJECT_ACTION);
+    bp_statement.sid = ID::from("sid");
     assert_eq!(
-        serde_json::to_string(&s).unwrap(),
+        serde_json::to_string(&bp_statement).unwrap(),
         r#"{"Sid":"sid","Effect":"Allow","Principal":{"AWS":["alice"]},"Action":["s3:GetObject"],"NotAction":["s3:PutObject"],"Resource":["arn:aws:s3:::b/*"]}"#
     );
-    let mut no_principal = s;
+    let mut no_principal = bp_statement;
     no_principal.principal = Principal::default();
     assert_eq!(
         serde_json::to_string(&no_principal).unwrap_err().to_string(),
@@ -128,7 +128,6 @@ fn parse_accepts_a_public_read_policy() {
     assert!(bp.is_allowed(&bp_args("anyone", GET_OBJECT_ACTION, "b", "o")));
     assert!(bp.ensure_valid("b").is_ok());
     assert!(bp.is_valid().is_ok());
-    assert_eq!(bp.duplicate(), bp);
 }
 
 #[test]
@@ -144,14 +143,14 @@ fn parse_rejects_malformed_documents() {
 #[test]
 fn decoding_reports_null_and_scalar_statements() {
     // a null statement decodes to an empty statement, which then fails validation
-    let e = BucketPolicy::unmarshal_json(br#"{"Statement":[null]}"#).unwrap_err().to_string();
-    assert_eq!(e, "invalid Effect ");
-    let e = BucketPolicy::unmarshal_json(br#"{"Statement":[5]}"#).unwrap_err().to_string();
-    assert_eq!(e, "json: cannot unmarshal number into subPolicy.Statement.0 of type policy.BPStatement");
-    let e = BucketPolicy::unmarshal_json(b"null").unwrap();
-    assert!(e.is_blank());
-    let e = BucketPolicy::unmarshal_json(b"[]").unwrap_err().to_string();
-    assert_eq!(e, "json: cannot unmarshal array into Go value of type policy.subPolicy");
+    let entry = BucketPolicy::unmarshal_json(br#"{"Statement":[null]}"#).unwrap_err().to_string();
+    assert_eq!(entry, "invalid Effect ");
+    let entry = BucketPolicy::unmarshal_json(br#"{"Statement":[5]}"#).unwrap_err().to_string();
+    assert_eq!(entry, "json: cannot unmarshal number into subPolicy.Statement.0 of type policy.BPStatement");
+    let entry = BucketPolicy::unmarshal_json(b"null").unwrap();
+    assert!(entry.is_blank());
+    let entry = BucketPolicy::unmarshal_json(b"[]").unwrap_err().to_string();
+    assert_eq!(entry, "json: cannot unmarshal array into Go value of type policy.subPolicy");
 }
 
 #[test]
@@ -222,35 +221,35 @@ fn duplicate_statements_are_dropped_and_equality_is_structural() {
     again.remove_duplicate_statements();
     assert_eq!(again.statements.len(), 1);
 
-    let a = parse(PUBLIC_READ, "b");
-    assert!(a.equals(&a.clone()));
-    let mut other_id = a.clone();
+    let bucket_policy = parse(PUBLIC_READ, "b");
+    assert!(bucket_policy.equals(&bucket_policy.clone()));
+    let mut other_id = bucket_policy.clone();
     other_id.id = ID::from("id");
-    assert!(!a.equals(&other_id));
-    let mut other_version = a.clone();
+    assert!(!bucket_policy.equals(&other_id));
+    let mut other_version = bucket_policy.clone();
     other_version.version = String::new();
-    assert!(!a.equals(&other_version));
-    let mut more = a.clone();
+    assert!(!bucket_policy.equals(&other_version));
+    let mut more = bucket_policy.clone();
     more.statements.push(more.statements[0].clone());
-    assert!(!a.equals(&more));
+    assert!(!bucket_policy.equals(&more));
     let write = PUBLIC_READ.replace("GetObject", "PutObject");
-    assert!(!a.equals(&parse(&write, "b")));
+    assert!(!bucket_policy.equals(&parse(&write, "b")));
 
-    let s = a.statements[0].clone();
-    assert!(s.equals(&s.duplicate()));
+    let statement = bucket_policy.statements[0].clone();
+    assert!(statement.equals(&statement.clone()));
     for changed in [
-        BPStatement { effect: DENY, ..s.clone() },
-        BPStatement { principal: new_principal("x"), ..s.clone() },
-        BPStatement { actions: new_action_set(PUT_OBJECT_ACTION), ..s.clone() },
-        BPStatement { not_actions: new_action_set(PUT_OBJECT_ACTION), ..s.clone() },
-        BPStatement { resources: new_resource_strings(&["c/*"]), ..s.clone() },
-        BPStatement { not_resources: new_resource_strings(&["c/*"]), ..s.clone() },
+        BPStatement { effect: DENY, ..statement.clone() },
+        BPStatement { principal: new_principal("x"), ..statement.clone() },
+        BPStatement { actions: new_action_set(PUT_OBJECT_ACTION), ..statement.clone() },
+        BPStatement { not_actions: new_action_set(PUT_OBJECT_ACTION), ..statement.clone() },
+        BPStatement { resources: resource_strings(&["c/*"]), ..statement.clone() },
+        BPStatement { not_resources: resource_strings(&["c/*"]), ..statement.clone() },
         BPStatement {
-            conditions: condition::new_functions(condition::new_bool_func(condition::new_key(condition::AWS_SECURE_TRANSPORT, ""), true).unwrap()),
-            ..s.clone()
+            conditions: condition::new_functions(bool_func(condition::new_key(condition::AWS_SECURE_TRANSPORT, ""), true).unwrap()),
+            ..statement.clone()
         },
     ] {
-        assert!(!s.equals(&changed));
+        assert!(!statement.equals(&changed));
     }
 }
 

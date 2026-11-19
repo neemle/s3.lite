@@ -4,7 +4,7 @@
 //!
 //! The serde attributes are unchanged: the element order and names are the S3 wire format (golden_xml pins them).
 #![warn(unused_must_use)]
-use serde::ser::{SerializeMap, Serializer};
+use serde::ser::Serializer;
 use serde::Serialize;
 
 // Limit number of parts in a listPartsResponse.
@@ -74,11 +74,7 @@ impl Metadata {
 impl Serialize for Metadata {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         // TODO(port): len(s.Items) == 0 -> emit nothing; each item is xmlKeyEntry{XMLName: {Local: item.Key}, Value}
-        let mut map = serializer.serialize_map(Some(self.items.len()))?;
-        for item in self.items.iter() {
-            map.serialize_entry(&item.key, &item.value)?;
-        }
-        map.end()
+        serializer.collect_map(self.items.iter().map(|item| (&item.key, &item.value)))
     }
 }
 

@@ -112,7 +112,7 @@ impl XlStorage {
         if inline_block <= 0 {
             inline_block = 128 * units::KIB;
         }
-        if file_info.shard_file_size(file_info.parts[0].actual_size) > inline_block {
+        if file_info.erasure.shard_file_size(file_info.parts[0].actual_size) > inline_block {
             return None;
         }
         Some(path_join(&[volume_dir, path, &file_info.data_dir, &format!("part.{}", file_info.parts[0].number)]))

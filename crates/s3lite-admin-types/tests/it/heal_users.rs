@@ -5,19 +5,19 @@ use s3lite_admin_types::*;
 fn heal_scan_modes_and_options() {
     assert_eq!(HealScanMode::from(1), HEAL_NORMAL_SCAN);
     assert_eq!(HealScanMode::from(2).to_string(), "2");
-    let a = HealOpts { recursive: true, scan_mode: HEAL_NORMAL_SCAN, ..Default::default() };
-    assert!(a.equal(&a.clone()));
+    let heal_opts = HealOpts { recursive: true, scan_mode: HEAL_NORMAL_SCAN, ..Default::default() };
+    assert!(heal_opts.equal(&heal_opts.clone()));
     for other in [
-        HealOpts { recursive: false, ..a.clone() },
-        HealOpts { dry_run: true, ..a.clone() },
-        HealOpts { remove: true, ..a.clone() },
-        HealOpts { scan_mode: HEAL_DEEP_SCAN, ..a },
+        HealOpts { recursive: false, ..heal_opts.clone() },
+        HealOpts { dry_run: true, ..heal_opts.clone() },
+        HealOpts { remove: true, ..heal_opts.clone() },
+        HealOpts { scan_mode: HEAL_DEEP_SCAN, ..heal_opts },
     ] {
-        assert!(!a.equal(&other), "{other:?}");
+        assert!(!heal_opts.equal(&other), "{other:?}");
     }
-    a.ensure_valid().unwrap();
+    heal_opts.ensure_valid().unwrap();
     HealOpts { scan_mode: HEAL_DEEP_SCAN, ..Default::default() }.ensure_valid().unwrap();
-    assert_eq!(HealOpts { scan_mode: HEAL_UNKNOWN_SCAN, ..a }.ensure_valid().unwrap_err().to_string(), "invalid scan mode");
+    assert_eq!(HealOpts { scan_mode: HEAL_UNKNOWN_SCAN, ..heal_opts }.ensure_valid().unwrap_err().to_string(), "invalid scan mode");
 }
 
 #[test]
@@ -29,36 +29,39 @@ fn heal_item_types_convert_from_text() {
 }
 
 fn drives(states: &[&str]) -> HealResultDrives {
-    HealResultDrives { drives: states.iter().map(|s| HealDriveInfo { state: s.to_string(), ..Default::default() }).collect() }
+    HealResultDrives { drives: states.iter().map(|heal_result_drive| HealDriveInfo { state: heal_result_drive.to_string(), ..Default::default() }).collect() }
 }
 
 #[test]
 fn heal_result_counts_drives_by_state() {
-    let r = HealResultItem {
+    let heal_result_item = HealResultItem {
         before: drives(&[DRIVE_STATE_MISSING, DRIVE_STATE_OK, DRIVE_STATE_OK, DRIVE_STATE_CORRUPT, DRIVE_STATE_OFFLINE]),
         after: drives(&[DRIVE_STATE_OK, DRIVE_STATE_OK, DRIVE_STATE_OK, DRIVE_STATE_OFFLINE, DRIVE_STATE_OFFLINE]),
         ..Default::default()
     };
-    assert_eq!(r.get_missing_counts(), (1, 0));
-    assert_eq!(r.get_corrupted_counts(), (1, 0));
+    assert_eq!(heal_result_item.get_missing_counts(), (1, 0));
+    assert_eq!(heal_result_item.get_corrupted_counts(), (1, 0));
 }
 
 fn disk(endpoint: &str) -> Disk {
     Disk { endpoint: endpoint.into(), ..Default::default() }
 }
 
-#[test]
-fn background_heal_states_merge() {
-    let mut a = BgHealState {
+fn base_bg_heal_state() -> BgHealState {
+    let mut bg_heal_state = BgHealState {
         scanned_items_count: 1,
         heal_disks: vec!["d1".into()],
         offline_endpoints: vec!["o1".into()],
         sets: vec![SetStatus { id: "2".into(), total_objects: 5, disks: vec![disk("e1")], ..Default::default() }],
         ..Default::default()
     };
-    a.mrf.insert("m".into(), MRFStatus { bytes_healed: 1, items_healed: 1 });
-    a.sc_parity.insert("STANDARD".into(), 4);
-    let mut b = BgHealState {
+    bg_heal_state.mrf.insert("m".into(), MRFStatus { bytes_healed: 1, items_healed: 1 });
+    bg_heal_state.sc_parity.insert("STANDARD".into(), 4);
+    bg_heal_state
+}
+
+fn other_bg_heal_state() -> BgHealState {
+    let mut other_bg_heal_state = BgHealState {
         scanned_items_count: 2,
         heal_disks: vec!["d1".into(), "d2".into()],
         offline_endpoints: vec!["o1".into(), "o2".into()],
@@ -68,24 +71,38 @@ fn background_heal_states_merge() {
         ],
         ..Default::default()
     };
-    b.mrf.insert("m".into(), MRFStatus { bytes_healed: 10, items_healed: 2 });
-    b.mrf.insert("n".into(), MRFStatus { bytes_healed: 3, items_healed: 3 });
-    b.sc_parity.insert("STANDARD".into(), 9);
-    b.sc_parity.insert("RRS".into(), 2);
-    a.merge(&[b]);
-    assert_eq!(a.scanned_items_count, 3);
-    assert_eq!(a.heal_disks, vec!["d1", "d2"]);
-    assert_eq!(a.offline_endpoints, vec!["o1", "o2"]);
-    assert_eq!((a.mrf["m"].bytes_healed, a.mrf["m"].items_healed, a.mrf["n"].items_healed), (11, 3, 3));
-    assert_eq!((a.sc_parity["STANDARD"], a.sc_parity["RRS"]), (4, 2));
-    assert_eq!(a.sets.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), vec!["1", "2"]);
-    let merged = &a.sets[1];
+    other_bg_heal_state.mrf.insert("m".into(), MRFStatus { bytes_healed: 10, items_healed: 2 });
+    other_bg_heal_state.mrf.insert("n".into(), MRFStatus { bytes_healed: 3, items_healed: 3 });
+    other_bg_heal_state.sc_parity.insert("STANDARD".into(), 9);
+    other_bg_heal_state.sc_parity.insert("RRS".into(), 2);
+    other_bg_heal_state
+}
+
+fn assert_merged_bg_heal_state(bg_heal_state: &BgHealState) {
+    assert_eq!(bg_heal_state.scanned_items_count, 3);
+    assert_eq!(bg_heal_state.heal_disks, vec!["d1", "d2"]);
+    assert_eq!(bg_heal_state.offline_endpoints, vec!["o1", "o2"]);
+    assert_eq!((bg_heal_state.mrf["m"].bytes_healed, bg_heal_state.mrf["m"].items_healed, bg_heal_state.mrf["n"].items_healed), (11, 3, 3));
+    assert_eq!((bg_heal_state.sc_parity["STANDARD"], bg_heal_state.sc_parity["RRS"]), (4, 2));
+    assert_eq!(bg_heal_state.sets.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(), vec!["1", "2"]);
+    let merged = &bg_heal_state.sets[1];
     assert_eq!((merged.total_objects, merged.heal_status.as_str(), merged.heal_priority.as_str()), (12, "healing", "high"));
     assert_eq!(merged.disks.len(), 2);
-    // a set that already has a status keeps it
+}
+
+fn assert_existing_status_is_kept() {
     let mut keep = BgHealState { sets: vec![SetStatus { id: "1".into(), heal_status: "idle".into(), ..Default::default() }], ..Default::default() };
     keep.merge(&[BgHealState { sets: vec![SetStatus { id: "1".into(), heal_status: "healing".into(), ..Default::default() }], ..Default::default() }]);
     assert_eq!(keep.sets[0].heal_status, "idle");
+}
+
+#[test]
+fn background_heal_states_merge() {
+    let mut bg_heal_state = base_bg_heal_state();
+    bg_heal_state.merge(&[other_bg_heal_state()]);
+    assert_merged_bg_heal_state(&bg_heal_state);
+    // a set that already has a status keeps it
+    assert_existing_status_is_kept();
 }
 
 #[test]
@@ -117,7 +134,7 @@ fn policy_associations_are_validated() {
     let ok = PolicyAssociationReq { policies: vec!["p".into()], user: "u".into(), ..Default::default() };
     ok.is_valid().unwrap();
     PolicyAssociationReq { policies: vec!["p".into()], group: "g".into(), ..Default::default() }.is_valid().unwrap();
-    let message = |r: PolicyAssociationReq| r.is_valid().unwrap_err().to_string();
+    let message = |policy_association_req: PolicyAssociationReq| policy_association_req.is_valid().unwrap_err().to_string();
     assert!(message(PolicyAssociationReq::default()).contains("no policy names"));
     assert!(message(PolicyAssociationReq { policies: vec![String::new()], user: "u".into(), ..Default::default() }).contains("empty policy name"));
     assert!(message(PolicyAssociationReq { policies: vec!["p".into()], ..Default::default() }).contains("no user or group"));
@@ -126,25 +143,25 @@ fn policy_associations_are_validated() {
 
 #[test]
 fn iam_error_entities_keep_their_text_on_the_wire() {
-    let e = IAMErrEntity { name: "alice".into(), error: anyhow::anyhow!("no such user").into() };
-    let c = e.clone();
-    assert!(c == e);
+    let iam_err_entity = IAMErrEntity { name: "alice".into(), error: anyhow::anyhow!("no such user").into() };
+    let value = iam_err_entity.clone();
+    assert!(value == iam_err_entity);
     assert!(IAMErrEntity::default() == IAMErrEntity::default());
-    assert!(e != IAMErrEntity::default());
-    let text = serde_json::to_string(&e).unwrap();
+    assert!(iam_err_entity != IAMErrEntity::default());
+    let text = serde_json::to_string(&iam_err_entity).unwrap();
     let wire: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let mut values: Vec<&str> = wire.as_object().unwrap().values().map(|v| v.as_str().unwrap()).collect();
+    let mut values: Vec<&str> = wire.as_object().unwrap().values().map(|object| object.as_str().unwrap()).collect();
     values.sort();
     assert_eq!(values, vec!["alice", "no such user"]);
     let back: IAMErrEntity = serde_json::from_str(&text).unwrap();
-    assert!(back == e);
+    assert!(back == iam_err_entity);
     assert_eq!(back.error.to_string(), "no such user");
 
-    let p = IAMErrPolicyEntity { name: "p".into(), policies: vec!["a".into(), "b".into()], error: anyhow::anyhow!("denied").into() };
-    let pc = p.clone();
-    assert!(pc == p && p != IAMErrPolicyEntity::default() && IAMErrPolicyEntity::default() == IAMErrPolicyEntity::default());
-    let back: IAMErrPolicyEntity = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
-    assert!(back == p);
+    let iam_err_policy_entity = IAMErrPolicyEntity { name: "p".into(), policies: vec!["a".into(), "b".into()], error: anyhow::anyhow!("denied").into() };
+    let pc = iam_err_policy_entity.clone();
+    assert!(pc == iam_err_policy_entity && iam_err_policy_entity != IAMErrPolicyEntity::default() && IAMErrPolicyEntity::default() == IAMErrPolicyEntity::default());
+    let back: IAMErrPolicyEntity = serde_json::from_str(&serde_json::to_string(&iam_err_policy_entity).unwrap()).unwrap();
+    assert!(back == iam_err_policy_entity);
     assert_eq!(back.error.to_string(), "denied");
 }
 
@@ -155,8 +172,8 @@ fn raw_json_members_follow_go_json_raw_message() {
         #[serde(with = "s3lite_admin_types::admin_rawjson")]
         raw: Vec<u8>,
     }
-    let h = Holder { raw: br#"{"a": 1}"#.to_vec() };
-    assert_eq!(serde_json::to_string(&h).unwrap(), r#"{"raw":{"a":1}}"#);
+    let holder = Holder { raw: br#"{"a": 1}"#.to_vec() };
+    assert_eq!(serde_json::to_string(&holder).unwrap(), r#"{"raw":{"a":1}}"#);
     assert_eq!(serde_json::from_str::<Holder>(r#"{"raw":[1, 2]}"#).unwrap().raw, b"[1,2]");
     assert_eq!(serde_json::to_string(&Holder::default()).unwrap(), r#"{"raw":null}"#);
     assert!(serde_json::from_str::<Holder>(r#"{"raw":null}"#).unwrap().raw.is_empty());

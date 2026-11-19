@@ -60,17 +60,16 @@ impl DynamicSleeper {
 
     // Update the current settings and cycle all waiting.
     // Parameters are the same as in the constructor.
-    pub fn update(&self, factor: f64, max_wait: Duration) -> Result<()> {
+    pub fn update(&self, factor: f64, max_wait: Duration) {
         let mut guard = self.mu.write();
         if (guard.factor - factor).abs() < 1e-10 && guard.max_sleep == max_wait {
-            return Ok(());
+            return;
         }
         // Update values and cycle waiting.
         guard.cycle.notify_waiters(); // xioutil.SafeClose(d.cycle)
         guard.factor = factor;
         guard.max_sleep = max_wait;
         guard.cycle = Arc::new(tokio::sync::Notify::new());
-        Ok(())
     }
 }
 

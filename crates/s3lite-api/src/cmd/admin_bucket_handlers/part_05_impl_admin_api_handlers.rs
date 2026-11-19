@@ -41,7 +41,7 @@ impl AdminAPIHandlers {
         let bucket = call.form("bucket");
         let (object_api, _) = call.auth(policy::REPLICATION_DIFF).await?;
         self.existing_bucket(&call, &object_api, &bucket).await?;
-        let mrf_ch = self.app.notify.notification_sys.get_replication_mrf(&call.ctx, &bucket, &call.form("node")).await.map_err(|error| call.fail_api(to_api_error(&call.ctx, error)))?;
+        let mrf_ch = self.app.notify.notification_sys.get_replication_mrf(&call.ctx, &bucket, &call.form("node")).await;
         Ok(stream_reply(&call, StreamKind::JsonLines, move |out, ctx| async move {
             pump(&out, &ctx, mrf_ch, STREAM_TICK, json_lines).await;
         }))

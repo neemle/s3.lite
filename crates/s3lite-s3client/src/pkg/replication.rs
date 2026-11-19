@@ -7,7 +7,7 @@ use crate::prelude::*;
 pub struct Error(pub String);
 
 impl Error {
-    pub fn new(message: &str) -> Error {
+    pub(crate) fn new(message: &str) -> Error {
         Error(message.to_string())
     }
 }
@@ -20,7 +20,7 @@ impl std::fmt::Display for Error {
 impl std::error::Error for Error {}
 
 // Status represents Enabled/Disabled status
-pub const ENABLED: &str = "Enabled";
+pub(crate) const ENABLED: &str = "Enabled";
 pub const DISABLED: &str = "Disabled";
 
 // MetricName represents the name of a replication metric (xfer stats key).
@@ -33,62 +33,32 @@ impl From<String> for MetricName {
         MetricName(text)
     }
 }
+
 impl From<&str> for MetricName {
     fn from(text: &str) -> Self {
         MetricName(text.to_string())
     }
 }
+
 impl From<&String> for MetricName {
     fn from(text: &String) -> Self {
         MetricName(text.clone())
     }
 }
+
 impl std::fmt::Display for MetricName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0)
     }
 }
 
-// OptionType specifies operation to be performed on config
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct OptionType(pub i32);
-
-// AddOption specifies addition of rule to config
-pub const ADD_OPTION: OptionType = OptionType(0);
-
-// Options represents options to set a replication configuration rule
+/// What a site replication rule is made of: its ID, its priority and the ARN of its destination. The rule is enabled and
+/// replicates deletes, delete markers, replica modifications and existing objects.
 #[derive(Debug, Clone, Default)]
-pub struct Options {
-    pub op: OptionType,
-    pub role_arn: String,
+pub struct RuleSpec {
     pub id: String,
-    pub prefix: String,
-    pub rule_status: String,
-    pub priority: String,
-    pub tag_string: String,
-    pub storage_class: String,
-    pub dest_bucket: String,
-    pub is_tag_set: bool,
-    pub is_sc_set: bool,
-    pub replicate_deletes: String, // replicate versioned deletes
-    pub replicate_delete_markers: String, // replicate soft deletes
-    pub replica_sync: String, // replicate replica metadata modifications
-    pub existing_object_replicate: String,
-}
-
-// Tags returns a slice of tags for a rule
-impl Options {
-    pub fn tags(&self) -> Result<Vec<Tag>> {
-        let mut tags = Vec::new();
-        let ts = self.tag_string.trim();
-        if ts == "" {
-            return Ok(tags);
-        }
-        for (k, value) in url::form_urlencoded::parse(ts.as_bytes()) {
-            tags.push(Tag { key: k.into_owned(), value: value.into_owned() });
-        }
-        Ok(tags)
-    }
+    pub priority: i32,
+    pub destination_arn: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,7 +70,7 @@ pub struct Tag {
 }
 
 impl Tag {
-    pub fn is_blank(&self) -> bool {
+    pub(crate) fn is_blank(&self) -> bool {
         self.key == ""
     }
 }
@@ -115,7 +85,7 @@ pub struct And {
 }
 
 impl And {
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.prefix == "" && self.tags.is_empty()
     }
 }
@@ -212,171 +182,58 @@ pub struct Config {
     pub role: String,
 }
 
-// ruleStatusOf maps Options.RuleStatus (S3 client: "enable" | "disable") to the status of the rule; an already spelled out
-// Enabled / Disabled is kept, an empty value means Enabled.
-fn rule_status_of(text: &str) -> Result<String> {
-    match text {
-        "" | "enable" | "Enabled" => Ok(ENABLED.to_string()),
-        "disable" | "Disabled" => Ok(DISABLED.to_string()),
-        _ => Err(Error::new("rule state should be either [enable|disable]").into()),
+impl RuleSpec {
+    /// Makes `rule` the rule of this spec: ID, priority, destination and the enabled switches (its filter and its
+    /// storage class stay as they are).
+    fn apply_to(&self, rule: &mut Rule) {
+        let enabled = || ENABLED.to_string();
+        rule.id = self.id.clone();
+        rule.priority = self.priority;
+        rule.status = enabled();
+        rule.destination.bucket = self.destination_arn.clone();
+        rule.delete_marker_replication.status = enabled();
+        rule.delete_replication.status = enabled();
+        rule.source_selection_criteria.replica_modifications.status = enabled();
+        rule.existing_object_replication.status = enabled();
     }
-}
-
-fn priority_of(text: &str) -> Result<i32> {
-    Ok(text.trim().parse::<i32>().map_err(|_| Error::new("invalid priority"))?)
-}
-
-/// The destination (bucket, optional storage class) and the ID of a new rule; a new rule without ID gets a UUID.
-fn fill_destination(rule: &mut Rule, opts: &Options) -> Result<()> {
-    if opts.dest_bucket == "" {
-        return Err(Error::new("destination bucket needed").into());
-    }
-    rule.destination.bucket = opts.dest_bucket.clone();
-    if opts.storage_class != "" {
-        rule.destination.storage_class = opts.storage_class.clone();
-    }
-    if opts.id == "" {
-        rule.id = uuid::Uuid::new_v4().to_string();
-    }
-    Ok(())
-}
-
-/// A new rule replicates neither delete markers, deletes nor existing objects, but replica modifications.
-fn set_disabled_defaults(rule: &mut Rule) {
-    rule.delete_marker_replication.status = DISABLED.to_string();
-    rule.delete_replication.status = DISABLED.to_string();
-    rule.existing_object_replication.status = DISABLED.to_string();
-    rule.source_selection_criteria.replica_modifications.status = ENABLED.to_string();
 }
 
 impl Config {
-    // AddRule adds a new rule to existing replication config right before the comparison does not match.
-    pub fn add_rule(&mut self, opts: &Options) -> Result<()> {
-        let priority = priority_of(&opts.priority)?;
-        let mut new_rule = Rule {
-            id: opts.id.clone(),
-            priority: priority,
-            status: rule_status_of(&opts.rule_status)?,
-            ..Default::default()
-        };
-        if self.rules.is_empty() && opts.role_arn != "" {
-            self.role = opts.role_arn.clone();
-        }
-        fill_destination(&mut new_rule, opts)?;
-        self.check_rule_is_new(&new_rule)?;
-        new_rule.filter = self.build_filter(opts)?;
-        new_rule.prefix = String::new();
-        set_disabled_defaults(&mut new_rule);
-        apply_toggles(&mut new_rule, opts)?;
-        self.rules.push(new_rule);
-        Ok(())
-    }
-
-    /// No other rule has the ID or the priority of the new rule.
-    fn check_rule_is_new(&self, new_rule: &Rule) -> Result<()> {
+    /// AddRule appends the rule of `spec`; neither its ID nor its priority may be in use.
+    pub fn add_rule(&mut self, spec: &RuleSpec) -> Result<()> {
         for rule in self.rules.iter() {
-            if rule.id == new_rule.id {
+            if rule.id == spec.id {
                 return Err(Error::new("a rule exists with this ID").into());
             }
-            if rule.priority == new_rule.priority {
+            if rule.priority == spec.priority {
                 return Err(Error::new("a rule exists with this priority").into());
             }
         }
+        let mut rule = Rule::default();
+        spec.apply_to(&mut rule);
+        self.rules.push(rule);
         Ok(())
     }
 
-    fn build_filter(&self, opts: &Options) -> Result<Filter> {
-        let tags = opts.tags()?;
-        let mut f = Filter::default();
-        if opts.prefix != "" && !tags.is_empty() {
-            f.and = And { prefix: opts.prefix.clone(), tags: tags };
-        } else if tags.len() > 1 {
-            f.and = And { prefix: String::new(), tags: tags };
-        } else if tags.len() == 1 {
-            f.tag = tags.into_iter().next().unwrap();
-        } else {
-            f.prefix = opts.prefix.clone();
-        }
-        Ok(f)
-    }
-
-    // EditRule modifies an existing rule in replication config
-    pub fn edit_rule(&mut self, opts: &Options) -> Result<()> {
-        if opts.id == "" {
-            return Err(Error::new("rule ID missing").into());
-        }
-        let Some(r_idx) = self.rules.iter().position(|rule| rule.id == opts.id) else {
-            return Err(Error::new(&format!("rule with ID {} not found in replication configuration", opts.id)).into());
+    /// EditRule updates the rule with the ID of `spec`; its priority may not be the one of another rule.
+    pub fn edit_rule(&mut self, spec: &RuleSpec) -> Result<()> {
+        let Some(index) = self.rules.iter().position(|rule| rule.id == spec.id) else {
+            return Err(Error::new(&format!("rule with ID {} not found in replication configuration", spec.id)).into());
         };
-        let new_priority = if opts.priority != "" { priority_of(&opts.priority)? } else { self.rules[r_idx].priority };
-        if self.rules.iter().enumerate().any(|(i, rule)| i != r_idx && rule.priority == new_priority) {
+        if self.rules.iter().enumerate().any(|(other, rule)| other != index && rule.priority == spec.priority) {
             return Err(Error::new("a rule exists with this priority").into());
         }
-        let mut rule = self.rules[r_idx].clone();
-        rule.priority = new_priority;
-        self.apply_edits(&mut rule, opts)?;
-        apply_toggles(&mut rule, opts)?;
-        self.rules[r_idx] = rule;
+        spec.apply_to(&mut self.rules[index]);
         Ok(())
     }
 
-    /// Applies the status, destination and filter changes that the options ask for.
-    fn apply_edits(&self, rule: &mut Rule, opts: &Options) -> Result<()> {
-        if opts.rule_status != "" {
-            rule.status = rule_status_of(&opts.rule_status)?;
-        }
-        if opts.dest_bucket != "" {
-            rule.destination.bucket = opts.dest_bucket.clone();
-        }
-        if opts.is_sc_set {
-            rule.destination.storage_class = opts.storage_class.clone();
-        }
-        if opts.prefix != "" || opts.is_tag_set {
-            rule.filter = self.build_filter(opts)?;
-        }
-        Ok(())
-    }
-
-    // RemoveRule removes a rule from replication config.
-    pub fn remove_rule(&mut self, opts: &Options) -> Result<()> {
-        if opts.id == "" {
-            return Err(Error::new("rule ID missing").into());
-        }
+    /// RemoveRule removes the rule with the ID.
+    pub fn remove_rule(&mut self, id: &str) -> Result<()> {
         let before = self.rules.len();
-        self.rules.retain(|rule| rule.id != opts.id);
+        self.rules.retain(|rule| rule.id != id);
         if self.rules.len() == before {
             return Err(Error::new("rule with given ID not found").into());
         }
-        if self.rules.is_empty() {
-            self.role = String::new();
-        }
         Ok(())
     }
 }
-
-fn apply_toggles(rule: &mut Rule, opts: &Options) -> Result<()> {
-    let to_status = |text: &str| -> Result<Option<String>> {
-        match text.to_lowercase().as_str() {
-            "" => Ok(None),
-            "enable" | "enabled" => Ok(Some(ENABLED.to_string())),
-            "disable" | "disabled" => Ok(Some(DISABLED.to_string())),
-            other => Err(anyhow::Error::new(Error::new(&format!("invalid value {other}: should be enable or disable")))),
-        }
-    };
-    if let Some(status) = to_status(&opts.replicate_deletes)? {
-        rule.delete_replication.status = status;
-    }
-    if let Some(status) = to_status(&opts.replicate_delete_markers)? {
-        rule.delete_marker_replication.status = status;
-    }
-    if let Some(status) = to_status(&opts.replica_sync)? {
-        rule.source_selection_criteria.replica_modifications.status = status;
-    }
-    if let Some(status) = to_status(&opts.existing_object_replicate)? {
-        rule.existing_object_replication.status = status;
-    }
-    Ok(())
-}
-
-// TODO(port): replication metrics / resync structures of S3 client pkg/replication (Metrics, Stats, ...)
-// are not ported; add when call sites need them.

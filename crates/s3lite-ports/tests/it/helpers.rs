@@ -7,24 +7,24 @@ use std::sync::Arc;
 
 #[test]
 fn address_structs_keep_the_fields_they_are_built_from() {
-    let o = ObjectRef::new("bkt", "dir/obj");
-    assert_eq!((o.bucket, o.object), ("bkt", "dir/obj"));
-    let p = BucketPrefix::new("bkt", "dir/");
-    assert_eq!((p.bucket, p.prefix), ("bkt", "dir/"));
-    let u = UploadRef::new("bkt", "obj", "up-1");
-    assert_eq!((u.bucket, u.object, u.upload_id), ("bkt", "obj", "up-1"));
+    let object_ref = ObjectRef::new("bkt", "dir/obj");
+    assert_eq!((object_ref.bucket, object_ref.object), ("bkt", "dir/obj"));
+    let bucket_prefix = BucketPrefix::new("bkt", "dir/");
+    assert_eq!((bucket_prefix.bucket, bucket_prefix.prefix), ("bkt", "dir/"));
+    let upload_ref = UploadRef::new("bkt", "obj", "up-1");
+    assert_eq!((upload_ref.bucket, upload_ref.object, upload_ref.upload_id), ("bkt", "obj", "up-1"));
     // the structs are Copy: using one twice must compile and agree
-    let part = PartRef { upload: u, part_id: 3 };
+    let part = PartRef { upload: upload_ref, part_id: 3 };
     let again = part;
     assert_eq!((part.upload.upload_id, part.part_id), (again.upload.upload_id, again.part_id));
 }
 
 #[test]
 fn storage_paths_convert_from_any_string_like() {
-    let p = StoragePath::new("vol", String::from("a/b"));
-    assert_eq!((p.volume.as_str(), p.path.as_str()), ("vol", "a/b"));
-    let d = StoragePath::default();
-    assert!(d.volume.is_empty() && d.path.is_empty());
+    let storage_path = StoragePath::new("vol", String::from("a/b"));
+    assert_eq!((storage_path.volume.as_str(), storage_path.path.as_str()), ("vol", "a/b"));
+    let default_path = StoragePath::default();
+    assert!(default_path.volume.is_empty() && default_path.path.is_empty());
     let mv = RenameMove { src: StoragePath::new("v", "s"), dst: StoragePath::new("v", "d") };
     assert_eq!((mv.src.path.as_str(), mv.dst.path.as_str()), ("s", "d"));
     let loc = VersionLoc::default();

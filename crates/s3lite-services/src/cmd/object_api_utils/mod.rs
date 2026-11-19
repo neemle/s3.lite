@@ -11,3 +11,6 @@ pub use part_02_clean_metadata_keys::*;
 pub use part_03_get_compressed_offsets::*;
 pub use part_04_impl_get_object_reader::*;
 pub(crate) use part_05_has_space_for::*;
+
+#[cfg(test)]
+mod tests;

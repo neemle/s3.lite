@@ -21,20 +21,17 @@ impl NotificationSys {
             match reply {
                 None => {}
                 Some(Ok(stats)) => merged.merge(&stats),
-                Some(Err(error)) => peers_log_once_if(ctx, Some(&anyhow!("failed to fetch last day tier stats: {error}")), &self.peer_clients[index].as_ref().unwrap().host.string(), &[]),
+                Some(Err(error)) => peers_log_once_if(ctx, Some(&anyhow!("failed to fetch last day tier stats: {error}")), &self.peer_clients[index].host.string(), &[]),
             }
         }
         merged
     }
 
     // GetReplicationMRF - Get replication MRF from all peers.
-    pub async fn get_replication_mrf(&self, ctx: &Ctx, bucket: &str, node: &str) -> Result<mpsc::Receiver<admin_types::ReplicationMRF>> {
+    pub async fn get_replication_mrf(&self, ctx: &Ctx, bucket: &str, node: &str) -> mpsc::Receiver<admin_types::ReplicationMRF> {
         let group = errgroup::with_n_errs(self.peer_clients.len());
         let peer_channels: Arc<Mutex<Vec<Option<mpsc::Receiver<admin_types::ReplicationMRF>>>>> = Arc::new(Mutex::new(default_vec(self.peer_clients.len())));
         for (index, client) in self.peer_clients.iter().enumerate() {
-            let Some(client) = client else {
-                continue;
-            };
             if client.host.string() != node && node != "all" {
                 continue;
             }
@@ -52,7 +49,7 @@ impl NotificationSys {
         let mut forwarders = self.forward_peer_streams(ctx, peer_channels, &errs, &sender);
         forwarders.spawn(local_replication_mrf(self.app, ctx.clone(), bucket.to_string(), node.to_string(), sender.clone()));
         close_when_done(forwarders, sender);
-        Ok(receiver)
+        receiver
     }
 }
 

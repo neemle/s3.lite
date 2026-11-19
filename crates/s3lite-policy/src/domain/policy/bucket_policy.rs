@@ -57,16 +57,13 @@ impl BPStatement {
     }
 
     fn check_action_resources(&self, action: Action) -> Result<()> {
-        let (what_res, what_not, exists): (&str, &str, fn(&ResourceSet) -> bool) = if action.is_object_action() {
-            ("Resource", "Resource", ResourceSet::object_resource_exists)
-        } else {
-            ("Resource", "Resource", ResourceSet::bucket_resource_exists)
-        };
+        let exists: fn(&ResourceSet) -> bool =
+            if action.is_object_action() { ResourceSet::object_resource_exists } else { ResourceSet::bucket_resource_exists };
         if !self.resources.is_empty() && !exists(&self.resources) {
-            return Err(perr!("unsupported {} found {} for action {}", what_res, self.resources.string(), action));
+            return Err(perr!("unsupported Resource found {} for action {}", self.resources.string(), action));
         }
         if !self.not_resources.is_empty() && !exists(&self.not_resources) {
-            return Err(perr!("unsupported {} found {} for action {}", what_not, self.not_resources.string(), action));
+            return Err(perr!("unsupported Resource found {} for action {}", self.not_resources.string(), action));
         }
         Ok(())
     }
@@ -102,16 +99,10 @@ impl BPStatement {
         Ok(())
     }
 
-    /// Validate - validates Statement is for given bucket or not.
-    pub fn ensure_valid(&self, bucket_name: &str) -> Result<()> {
-        self.is_valid()?;
-        if !self.resources.is_empty() {
-            self.resources.validate_bucket(bucket_name)?;
-        }
-        if !self.not_resources.is_empty() {
-            self.not_resources.validate_bucket(bucket_name)?;
-        }
-        Ok(())
+    /// validate_bucket - validates that the resources of the statement are for the given bucket.
+    fn validate_bucket(&self, bucket_name: &str) -> Result<()> {
+        self.resources.validate_bucket(bucket_name)?;
+        self.not_resources.validate_bucket(bucket_name)
     }
 
     /// Equals checks if two statements are equal
@@ -123,11 +114,6 @@ impl BPStatement {
             && self.resources.equals(&state.resources)
             && self.not_resources.equals(&state.not_resources)
             && self.conditions.equals(&state.conditions)
-    }
-
-    /// Clone clones Statement structure
-    pub fn duplicate(&self) -> BPStatement {
-        self.clone()
     }
 }
 
@@ -187,7 +173,7 @@ impl BucketPolicy {
     pub fn ensure_valid(&self, bucket_name: &str) -> Result<()> {
         self.is_valid()?;
         for statement in self.statements.iter() {
-            statement.ensure_valid(bucket_name)?;
+            statement.validate_bucket(bucket_name)?;
         }
         Ok(())
     }
@@ -198,10 +184,6 @@ impl BucketPolicy {
             return false;
         }
         self.statements.iter().zip(other.statements.iter()).all(|(ours, theirs)| theirs.equals(ours))
-    }
-
-    pub fn duplicate(&self) -> BucketPolicy {
-        self.clone()
     }
 
     /// MarshalJSON - encodes the bucket policy like Go's json.Marshal(BucketPolicy).
@@ -218,7 +200,12 @@ impl BucketPolicy {
 }
 
 /// ParseBucketPolicyConfig - parses data in given reader to Policy.
-pub fn parse_bucket_policy_config<R: Read>(reader: R, bucket_name: &str) -> Result<BucketPolicy> {
+pub fn parse_bucket_policy_config<R: Read>(mut reader: R, bucket_name: &str) -> Result<BucketPolicy> {
+    parse_bucket_policy_reader(&mut reader, bucket_name)
+}
+
+/// parse_bucket_policy_reader - ParseBucketPolicyConfig without the generic reader type.
+fn parse_bucket_policy_reader(reader: &mut dyn Read, bucket_name: &str) -> Result<BucketPolicy> {
     let buffer = read_all(reader)?;
     let (node, data) = object_document(&buffer, "bucket policy")?;
     let mut errors = Dec::new("subPolicy", true);

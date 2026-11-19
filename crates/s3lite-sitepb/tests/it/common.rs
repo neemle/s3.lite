@@ -79,8 +79,8 @@ impl SiteBackend for Fake {
     }
 }
 
-pub fn bytes_of(b: &[u8]) -> bytes::Bytes {
-    bytes::Bytes::copy_from_slice(b)
+pub fn bytes_of(test_bytes: &[u8]) -> bytes::Bytes {
+    bytes::Bytes::copy_from_slice(test_bytes)
 }
 
 /// Starts the server on one end of a pipe and returns the other end.

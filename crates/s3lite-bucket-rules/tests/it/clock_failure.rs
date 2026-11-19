@@ -35,6 +35,13 @@ fn checks_with_an_unusable_clock() {
     let one_day = Retention { validity: chrono::Duration::days(1), ..Default::default() };
     assert!(one_day.retain(at(2001, 1, 1, 0, 0)), "without a clock the object stays retained");
 
+    assert_default_retention_without_clock();
+    assert_retention_document_without_clock();
+    assert_retention_headers_without_clock();
+    assert_object_counts_as_locked_without_clock();
+}
+
+fn assert_default_retention_without_clock() {
     let config = parse_object_lock_config(
         &mut s3_doc(
             "ObjectLockConfiguration",
@@ -46,11 +53,15 @@ fn checks_with_an_unusable_clock() {
     let retention = config.to_retention();
     assert!(retention.lock_enabled && retention.mode.valid(), "the mode is kept");
     assert_eq!(retention.validity, chrono::Duration::zero(), "no validity is derived without a clock");
+}
 
+fn assert_retention_document_without_clock() {
     let document = s3_doc("Retention", "<Mode>GOVERNANCE</Mode><RetainUntilDate>2999-01-01T00:00:00Z</RetainUntilDate>");
     let error = parse_object_retention(&mut document.as_bytes()).expect_err("no clock, no retention change");
     assert!(error.to_string().contains("must be in the future"), "{error}");
+}
 
+fn assert_retention_headers_without_clock() {
     let mut headers = HeaderMap::new();
     headers.insert(HeaderName::from_static("x-amz-object-lock-mode"), HeaderValue::from_static("COMPLIANCE"));
     headers.insert(
@@ -59,7 +70,9 @@ fn checks_with_an_unusable_clock() {
     );
     let error = parse_object_lock_retention_headers(&headers, false).expect_err("no clock, no retention headers");
     assert!(error.to_string().contains("must be in the future"), "{error}");
+}
 
+fn assert_object_counts_as_locked_without_clock() {
     let evaluator = new_evaluator(Lifecycle::default()).with_lock_retention(Some(Retention { lock_enabled: true, ..Default::default() }));
     let retained_in_the_past = ObjectOpts {
         user_defined: HashMap::from([

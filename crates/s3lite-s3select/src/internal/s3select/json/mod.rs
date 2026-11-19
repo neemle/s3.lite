@@ -2,12 +2,12 @@
 #![warn(unused_must_use)]
 
 mod args;
-pub use args::*;
+pub(crate) use args::*;
 mod errors;
-pub use errors::*;
+pub(crate) use errors::*;
 mod preader;
-pub use preader::*;
+pub(crate) use preader::*;
 mod reader;
-pub use reader::*;
+pub(crate) use reader::*;
 mod record;
-pub use record::*;
+pub(crate) use record::*;

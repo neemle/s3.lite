@@ -228,25 +228,15 @@ impl PeerReplicationSetup<'_> {
         let rule_id = format!("site-repl-{}", self.deployment_id);
         let existing_rule_arn = replication_config.rules.iter().rfind(|rule| rule.id == rule_id).map(|rule| rule.destination.bucket.clone());
         let target_arn = self.ensure_target(existing_rule_arn.as_deref().unwrap_or_default()).await?;
-        let options = replication::Options {
+        let spec = replication::RuleSpec {
             // Set the ID so we can identify the rule as being created for site-replication and include the destination
             // cluster's deployment ID.
             id: rule_id,
-
             // Use a helper to generate unique priority numbers.
-            priority: format!("{}", get_priority_helper(&replication_config)),
-
-            op: replication::ADD_OPTION,
-            rule_status: "enable".to_string(),
-            dest_bucket: target_arn,
-            // Replicate everything!
-            replicate_deletes: "enable".to_string(),
-            replicate_delete_markers: "enable".to_string(),
-            replica_sync: "enable".to_string(),
-            existing_object_replicate: "enable".to_string(),
-            ..Default::default()
+            priority: get_priority_helper(&replication_config),
+            destination_arn: target_arn,
         };
-        if let Err(error) = apply_replication_rule(&mut replication_config, existing_rule_arn.as_deref(), &options) {
+        if let Err(error) = apply_replication_rule(&mut replication_config, existing_rule_arn.as_deref(), &spec) {
             return self.state.annotate_peer_err(&self.peer.name, "Error adding bucket replication rule", Err(error));
         }
         self.validate_and_save(&replication_config).await
@@ -360,19 +350,19 @@ impl PeerReplicationSetup<'_> {
 }
 
 /// Adds the replication rule to the configuration, or edits it when it exists; a rule that points to another target
-/// than the one in `options` is replaced.
-fn apply_replication_rule(config: &mut replication::Config, existing_rule_arn: Option<&str>, options: &replication::Options) -> Result<()> {
+/// than the one in `spec` is replaced.
+fn apply_replication_rule(config: &mut replication::Config, existing_rule_arn: Option<&str>, spec: &replication::RuleSpec) -> Result<()> {
     let Some(rule_arn) = existing_rule_arn else {
-        return config.add_rule(options);
+        return config.add_rule(spec);
     };
-    if rule_arn == options.dest_bucket {
-        return config.edit_rule(options);
+    if rule_arn == spec.destination_arn {
+        return config.edit_rule(spec);
     }
     // remove stale replication rule and replace rule with correct target ARN
     if config.rules.len() > 1 {
-        config.remove_rule(options)?;
+        config.remove_rule(&spec.id)?;
     } else {
         *config = replication::Config::default();
     }
-    config.add_rule(options)
+    config.add_rule(spec)
 }

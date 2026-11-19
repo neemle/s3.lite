@@ -14,11 +14,6 @@ pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
     ctx.err().map(Into::into)
 }
 
-// time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-pub(super) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
-    timestamp.is_zero()
-}
-
 // zero time.Time{}
 pub(super) fn time_zero() -> Timestamp {
     Timestamp(DateTime::<Utc>::from_timestamp(-62135596800, 0).unwrap())
@@ -377,7 +372,7 @@ impl RevisionKey {
 
 // LifecycleError - a lifecycle action that does not apply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub(crate) enum LifecycleError {
+pub enum LifecycleError {
     /// An ordinary ILM rejection is not evidence that the version is absent. In
     /// particular it must not acknowledge a pending replication purge.
     #[error("lifecycle expiry no longer applies")]

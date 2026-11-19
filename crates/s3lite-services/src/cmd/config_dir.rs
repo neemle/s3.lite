@@ -64,12 +64,7 @@ pub(crate) fn select_default_config_dir(home_dir: &str) -> (String, DefaultConfi
 
 pub(crate) fn get_default_config_dir() -> (String, DefaultConfigDirState) {
     // homedir.Dir()
-    let home_dir = match dirs::home_dir() {
-        Some(home) => home.to_string_lossy().to_string(),
-        None => return (String::new(), DefaultConfigDirNew),
-    };
-
-    select_default_config_dir(&home_dir)
+    dirs::home_dir().map_or((String::new(), DefaultConfigDirNew), |home| select_default_config_dir(&home.to_string_lossy()))
 }
 
 // var ( defaultConfigDirPath, defaultConfigDirSelection = getDefaultConfigDir() )
@@ -117,3 +112,6 @@ pub fn get_public_cert_file(runtime: &RuntimeState) -> String {
 pub fn get_private_key_file(runtime: &RuntimeState) -> String {
     filepath_join(&runtime.certs_dir.read().get_value(), PRIVATE_KEY_FILE)
 }
+
+#[cfg(test)]
+mod tests;

@@ -105,9 +105,9 @@ impl PeerRESTServer {
         let _defer = scopeguard::guard((), |_| ctx.cancel());
         let applier = ConfigApplier::new(self.app);
         let applied = if sub_sys.is_empty() {
-            applier.apply_dynamic_config(&ctx, Some(&*object_api), &server_config).await
+            applier.apply_dynamic_config(&ctx, &*object_api, &server_config).await
         } else {
-            applier.apply_dynamic_config_for_sub_sys(&ctx, Some(&*object_api), &server_config, &sub_sys).await
+            applier.apply_dynamic_config_for_sub_sys(&ctx, &*object_api, &server_config, &sub_sys).await
         };
         grid::new_remote_err(applied.as_ref().err())
     }

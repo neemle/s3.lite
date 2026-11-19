@@ -1,7 +1,7 @@
 use s3lite_kernel::domain::kernel::ellipses::*;
 
-fn seq(v: &[&str]) -> Vec<String> {
-    v.iter().map(std::string::ToString::to_string).collect()
+fn seq(texts: &[&str]) -> Vec<String> {
+    texts.iter().map(std::string::ToString::to_string).collect()
 }
 
 #[test]
@@ -17,24 +17,24 @@ fn has_ellipses_requires_every_argument_to_carry_one() {
 
 #[test]
 fn find_ellipsis_patterns_single_range() {
-    let p = find_ellipses_patterns("/data{1...4}").unwrap();
-    assert_eq!(p.len(), 1);
-    assert_eq!(p[0], Pattern { prefix: "/data".into(), suffix: String::new(), seq: seq(&["1", "2", "3", "4"]) });
-    assert!(!p[0].has_suffix());
-    assert_eq!(p.total(), 4);
-    assert_eq!(p[0].expand(), seq(&["/data1", "/data2", "/data3", "/data4"]));
+    let ellipses_patterns = find_ellipses_patterns("/data{1...4}").unwrap();
+    assert_eq!(ellipses_patterns.len(), 1);
+    assert_eq!(ellipses_patterns[0], Pattern { prefix: "/data".into(), suffix: String::new(), seq: seq(&["1", "2", "3", "4"]) });
+    assert!(!ellipses_patterns[0].has_suffix());
+    assert_eq!(ellipses_patterns.total(), 4);
+    assert_eq!(ellipses_patterns[0].expand(), seq(&["/data1", "/data2", "/data3", "/data4"]));
 }
 
 #[test]
 fn find_ellipsis_patterns_two_ranges_expand_rightmost_slowest() {
-    let p = find_ellipses_patterns("http://host{1...3}/data{1...2}").unwrap();
-    assert_eq!(p.len(), 2);
-    assert_eq!(p[0].seq, seq(&["1", "2"]));
-    assert_eq!(p[1].prefix, "http://host");
-    assert_eq!(p[1].suffix, "/data");
-    assert!(p[1].has_suffix());
-    assert_eq!(p.total(), 6);
-    let exp = p.expand();
+    let ellipses_patterns = find_ellipses_patterns("http://host{1...3}/data{1...2}").unwrap();
+    assert_eq!(ellipses_patterns.len(), 2);
+    assert_eq!(ellipses_patterns[0].seq, seq(&["1", "2"]));
+    assert_eq!(ellipses_patterns[1].prefix, "http://host");
+    assert_eq!(ellipses_patterns[1].suffix, "/data");
+    assert!(ellipses_patterns[1].has_suffix());
+    assert_eq!(ellipses_patterns.total(), 6);
+    let exp = ellipses_patterns.expand();
     assert_eq!(exp.len(), 6);
     assert_eq!(exp[0], seq(&["http://host1/data", "1"]));
     assert_eq!(exp[2], seq(&["http://host3/data", "1"]));
@@ -43,10 +43,10 @@ fn find_ellipsis_patterns_two_ranges_expand_rightmost_slowest() {
 
 #[test]
 fn ranges_support_padding_hex_and_single_values() {
-    let p = find_ellipses_patterns("d{01...10}").unwrap();
-    assert_eq!(p[0].seq.first().unwrap(), "01");
-    assert_eq!(p[0].seq.last().unwrap(), "10");
-    assert_eq!(p[0].seq.len(), 10);
+    let ellipses_patterns = find_ellipses_patterns("d{01...10}").unwrap();
+    assert_eq!(ellipses_patterns[0].seq.first().unwrap(), "01");
+    assert_eq!(ellipses_patterns[0].seq.last().unwrap(), "10");
+    assert_eq!(ellipses_patterns[0].seq.len(), 10);
     assert_eq!(find_ellipses_patterns("d{1...03}").unwrap()[0].seq, seq(&["01", "02", "03"]));
     assert_eq!(find_ellipses_patterns("d{0...3}").unwrap()[0].seq, seq(&["0", "1", "2", "3"]));
     assert_eq!(find_ellipses_patterns("d{a...c}").unwrap()[0].seq, seq(&["a", "b", "c"]));
@@ -79,10 +79,10 @@ fn list_patterns() {
     assert!(has_list("disk{a,b}"));
     assert!(!has_list("plain"));
     assert!(!has_list("{a}"));
-    let p = find_list_patterns("disk{a,b,c}x").unwrap();
-    assert_eq!(p.len(), 1);
-    assert_eq!(p[0], Pattern { prefix: "disk".into(), suffix: "x".into(), seq: seq(&["a", "b", "c"]) });
-    assert_eq!(p[0].expand(), seq(&["diskax", "diskbx", "diskcx"]));
+    let test_list_patterns = find_list_patterns("disk{a,b,c}x").unwrap();
+    assert_eq!(test_list_patterns.len(), 1);
+    assert_eq!(test_list_patterns[0], Pattern { prefix: "disk".into(), suffix: "x".into(), seq: seq(&["a", "b", "c"]) });
+    assert_eq!(test_list_patterns[0].expand(), seq(&["diskax", "diskbx", "diskcx"]));
     assert_eq!(find_list_patterns("{1,2}-{x,y}").unwrap().total(), 4);
 }
 
@@ -101,25 +101,25 @@ fn arg_expander_edge_cases() {
     assert_eq!(arg_expander(&[seq(&["a", "b"])]), vec![seq(&["a"]), seq(&["b"])]);
     let two = arg_expander(&[seq(&["a", "b"]), seq(&["1", "2"])]);
     assert_eq!(two, vec![seq(&["1", "a"]), seq(&["2", "a"]), seq(&["1", "b"]), seq(&["2", "b"])]);
-    let mut p = ArgPattern::from(vec![Pattern { prefix: "p".into(), suffix: String::new(), seq: seq(&["1"]) }]);
-    p.push(Pattern { prefix: String::new(), suffix: "s".into(), seq: seq(&["2", "3"]) });
-    assert_eq!(p.total(), 2);
+    let mut arg_pattern = ArgPattern::from(vec![Pattern { prefix: "p".into(), suffix: String::new(), seq: seq(&["1"]) }]);
+    arg_pattern.push(Pattern { prefix: String::new(), suffix: "s".into(), seq: seq(&["2", "3"]) });
+    assert_eq!(arg_pattern.total(), 2);
     assert_eq!(ArgPattern::default().total(), 1);
     assert!(ArgPattern::default().expand().is_empty());
 }
 
 #[test]
 fn three_ranges_expand_from_the_right() {
-    let p = find_ellipses_patterns("http://h{1...2}/d{a...b}/x{1...3}").unwrap();
-    assert_eq!(p.len(), 3);
-    assert_eq!(p[0], Pattern { prefix: String::new(), suffix: String::new(), seq: seq(&["1", "2", "3"]) });
-    assert_eq!(p[1], Pattern { prefix: String::new(), suffix: "/x".into(), seq: seq(&["a", "b"]) });
-    assert_eq!(p[2], Pattern { prefix: "http://h".into(), suffix: "/d".into(), seq: seq(&["1", "2"]) });
-    assert_eq!(p.total(), 12);
+    let ellipses_patterns = find_ellipses_patterns("http://h{1...2}/d{a...b}/x{1...3}").unwrap();
+    assert_eq!(ellipses_patterns.len(), 3);
+    assert_eq!(ellipses_patterns[0], Pattern { prefix: String::new(), suffix: String::new(), seq: seq(&["1", "2", "3"]) });
+    assert_eq!(ellipses_patterns[1], Pattern { prefix: String::new(), suffix: "/x".into(), seq: seq(&["a", "b"]) });
+    assert_eq!(ellipses_patterns[2], Pattern { prefix: "http://h".into(), suffix: "/d".into(), seq: seq(&["1", "2"]) });
+    assert_eq!(ellipses_patterns.total(), 12);
     // three list groups behave the same way
-    let l = find_list_patterns("{a,b}-{c,d}-{e,f}").unwrap();
-    assert_eq!(l.len(), 3);
-    assert_eq!(l.total(), 8);
+    let list_patterns = find_list_patterns("{a,b}-{c,d}-{e,f}").unwrap();
+    assert_eq!(list_patterns.len(), 3);
+    assert_eq!(list_patterns.total(), 8);
 }
 
 #[test]

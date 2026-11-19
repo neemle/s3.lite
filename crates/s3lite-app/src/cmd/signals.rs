@@ -58,16 +58,10 @@ pub(crate) async fn shutdown_heal_mrf_with_timeout(app: App) {
     }
 }
 
-// exitProcess closes the logger output and stops the profilers, then ends the process.
-fn exit_process(app: App, handles: &RootHandles, success: bool) -> ! {
+// exitProcess closes the logger output, then ends the process.
+fn exit_process(handles: &RootHandles, success: bool) -> ! {
     if let Some(out) = handles.logger_output() {
         let _ = out.close(); // Go ignores the returned error
-    }
-
-    // If global profiler is set stop before we exit.
-    let _g = app.tele.profiler_mu.lock();
-    for (_, profiler) in app.tele.profiler.lock().iter() {
-        let _ = profiler.stop(); // Go ignores the returned error
     }
 
     std::process::exit(if success { 0 } else { 1 });
@@ -131,7 +125,7 @@ async fn stop_on_http_server_error(app: App, handles: &RootHandles, err: Option<
     if let Some(err) = err {
         shutdown_log_if(&Ctx::background(), Some(&err), &[]);
     }
-    exit_process(app, handles, stop_process(app, handles).await);
+    exit_process(handles, stop_process(app, handles).await);
 }
 
 // stopOnOSSignal stops the server and ends the process on a signal of the operating system.
@@ -140,7 +134,7 @@ async fn stop_on_os_signal(app: App, handles: &RootHandles, os_signal: Option<i3
         logger::info("Exiting on signal: %s", &[&os_signal_string(os_signal).to_uppercase()]);
     }
     let _ = sd_notify::notify(&[sd_notify::NotifyState::Stopping]);
-    exit_process(app, handles, stop_process(app, handles).await);
+    exit_process(handles, stop_process(app, handles).await);
 }
 
 // restartOnServiceSignal stops the server and starts the process again.
@@ -153,14 +147,14 @@ async fn restart_on_service_signal(app: App, handles: &RootHandles) {
         let _ = sd_notify::notify(&[sd_notify::NotifyState::Ready]);
     }
     shutdown_log_if(&Ctx::background(), rerr.as_ref().err(), &[]);
-    exit_process(app, handles, stop && rerr.is_ok());
+    exit_process(handles, stop && rerr.is_ok());
 }
 
 // stopOnServiceSignal stops the server and ends the process.
 async fn stop_on_service_signal(app: App, handles: &RootHandles) {
     logger::info("Stopping on service signal", &[]);
     let _ = sd_notify::notify(&[sd_notify::NotifyState::Stopping]);
-    exit_process(app, handles, stop_process(app, handles).await);
+    exit_process(handles, stop_process(app, handles).await);
 }
 
 // os.Signal.String() for the signals delivered on globalOSSignalCh (i32 signal numbers).

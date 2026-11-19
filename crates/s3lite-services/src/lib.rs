@@ -58,7 +58,6 @@ pub mod envs;
 pub mod first_start;
 pub mod cmd;
 pub mod internal;
-pub mod vendor;
 pub mod pkg;
 pub mod ports;
 pub mod domain;

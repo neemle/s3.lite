@@ -304,11 +304,6 @@ pub fn new_resource_set<T: IntoResourceList>(resources: T) -> ResourceSet {
     ResourceSet(resources.into_resource_list().into_iter().collect())
 }
 
-/// NewResourceStrings - creates new resource set from strings.
-pub fn new_resource_strings(resources: &[&str]) -> ResourceSet {
-    ResourceSet(resources.iter().map(|pattern| new_resource(pattern)).collect())
-}
-
 impl ResourceSet {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
@@ -364,11 +359,6 @@ impl ResourceSet {
         self.0.iter().cloned().collect()
     }
 
-    /// Clone clones ResourceSet structure
-    pub fn duplicate(&self) -> ResourceSet {
-        self.clone()
-    }
-
     /// ValidateStrict rejects resources tolerated only when loading existing policies.
     pub fn validate_strict(&self) -> Result<()> {
         for resource in self.0.iter() {
@@ -411,11 +401,6 @@ impl ResourceSet {
     /// ValidateVectors - validates ResourceSet for S3 Vectors (S3 ARN format).
     pub fn validate_vectors(&self) -> Result<()> {
         self.validate_with(Resource::is_s3, "S3")
-    }
-
-    /// Validate - the S3 validation (name of the earlier port).
-    pub fn ensure_valid(&self) -> Result<()> {
-        self.validate_s3()
     }
 
     /// ValidateBucket - validates ResourceSet is for given bucket or not.

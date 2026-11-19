@@ -2,16 +2,16 @@
 use super::common::*;
 use s3lite_hash::internal::hash::*;
 
-fn digest_of(t: ChecksumType, data: &[u8]) -> Vec<u8> {
-    let mut h = t.hasher().expect("hasher");
-    h.update(data);
-    h.box_clone().finalize().to_vec()
+fn digest_of(checksum_type: ChecksumType, data: &[u8]) -> Vec<u8> {
+    let mut hasher = checksum_type.hasher().expect("hasher");
+    hasher.update(data);
+    hasher.box_clone().finalize().to_vec()
 }
 
 #[test]
 fn hashers_produce_the_published_check_values() {
     use base64::Engine as _;
-    let b64 = |t| base64::engine::general_purpose::STANDARD.encode(digest_of(t, DIGITS));
+    let b64 = |item| base64::engine::general_purpose::STANDARD.encode(digest_of(item, DIGITS));
     assert_eq!(b64(CHECKSUM_CRC32), DIGITS_CRC32_B64);
     assert_eq!(b64(CHECKSUM_CRC32_C), DIGITS_CRC32C_B64);
     assert_eq!(b64(CHECKSUM_CRC64_NVME), DIGITS_CRC64NVME_B64);
@@ -21,14 +21,14 @@ fn hashers_produce_the_published_check_values() {
 
 #[test]
 fn hashers_are_incremental_and_clone_independently() {
-    for t in BASE_CHECKSUM_TYPES {
-        let whole = digest_of(t, DIGITS);
-        let mut h = t.hasher().unwrap();
-        h.update(&DIGITS[..4]);
-        let mut fork = h.box_clone();
-        h.update(&DIGITS[4..]);
-        assert_eq!(h.finalize().to_vec(), whole, "{}", t.string());
-        assert_eq!(fork.output_size(), t.raw_byte_len());
+    for base_checksum_type in BASE_CHECKSUM_TYPES {
+        let whole = digest_of(base_checksum_type, DIGITS);
+        let mut hasher = base_checksum_type.hasher().unwrap();
+        hasher.update(&DIGITS[..4]);
+        let mut fork = hasher.box_clone();
+        hasher.update(&DIGITS[4..]);
+        assert_eq!(hasher.finalize().to_vec(), whole, "{}", base_checksum_type.string());
+        assert_eq!(fork.output_size(), base_checksum_type.raw_byte_len());
         fork.update(&DIGITS[4..]);
         assert_eq!(fork.finalize().to_vec(), whole, "a clone continues on its own state");
     }
@@ -36,20 +36,20 @@ fn hashers_are_incremental_and_clone_independently() {
 
 #[test]
 fn crc_hashers_reject_a_wrong_sized_output_buffer_and_reset() {
-    for t in [CHECKSUM_CRC32, CHECKSUM_CRC32_C, CHECKSUM_CRC64_NVME] {
-        let mut h = t.hasher().unwrap();
-        h.update(DIGITS);
-        let mut wrong = vec![0u8; t.raw_byte_len() + 1];
-        assert!(h.box_clone().finalize_into_reset(&mut wrong).is_err());
-        assert!(h.finalize_into_reset(&mut wrong).is_err());
-        let mut buffer = vec![0u8; t.raw_byte_len()];
-        h.finalize_into_reset(&mut buffer).unwrap();
-        assert_eq!(buffer, digest_of(t, DIGITS));
-        h.update(b"x");
-        assert_eq!(h.box_clone().finalize().to_vec(), digest_of(t, b"x"), "the state was reset");
-        h.reset();
-        h.update(b"y");
-        assert_eq!(h.finalize().to_vec(), digest_of(t, b"y"));
+    for item in [CHECKSUM_CRC32, CHECKSUM_CRC32_C, CHECKSUM_CRC64_NVME] {
+        let mut hasher = item.hasher().unwrap();
+        hasher.update(DIGITS);
+        let mut wrong = vec![0u8; item.raw_byte_len() + 1];
+        assert!(hasher.box_clone().finalize_into_reset(&mut wrong).is_err());
+        assert!(hasher.finalize_into_reset(&mut wrong).is_err());
+        let mut buffer = vec![0u8; item.raw_byte_len()];
+        hasher.finalize_into_reset(&mut buffer).unwrap();
+        assert_eq!(buffer, digest_of(item, DIGITS));
+        hasher.update(b"x");
+        assert_eq!(hasher.box_clone().finalize().to_vec(), digest_of(item, b"x"), "the state was reset");
+        hasher.reset();
+        hasher.update(b"y");
+        assert_eq!(hasher.finalize().to_vec(), digest_of(item, b"y"));
     }
 }
 
@@ -62,10 +62,10 @@ fn type_names_keys_and_sizes() {
         (CHECKSUM_SHA256, "SHA256", "x-amz-checksum-sha256", 32),
         (CHECKSUM_CRC64_NVME, "CRC64NVME", "x-amz-checksum-crc64nvme", 8),
     ];
-    for (t, name, key, len) in table {
-        assert_eq!((t.string(), t.key(), t.raw_byte_len()), (name.to_string(), key.to_string(), len));
-        assert_eq!(checksum_string_to_type(&name.to_lowercase()), t, "names are case insensitive");
-        assert!(t.is_set() && t.hasher().is_some());
+    for (token, name, key, len) in table {
+        assert_eq!((token.string(), token.key(), token.raw_byte_len()), (name.to_string(), key.to_string(), len));
+        assert_eq!(checksum_string_to_type(&name.to_lowercase()), token, "names are case insensitive");
+        assert!(token.is_set() && token.hasher().is_some());
     }
     assert_eq!(checksum_string_to_type(""), CHECKSUM_NONE);
     assert_eq!(checksum_string_to_type("md5"), CHECKSUM_INVALID);
@@ -94,10 +94,10 @@ fn object_type_follows_flags_and_algorithm() {
 
 #[test]
 fn string_full_lists_every_flag() {
-    let t = CHECKSUM_CRC32 | CHECKSUM_MULTIPART | CHECKSUM_INCLUDES_MULTIPART | CHECKSUM_TRAILING | CHECKSUM_FULL_OBJECT;
-    assert_eq!(t.string_full(), "CRC32|MULTIPART|INCLUDESMP|TRAILING|FULLOBJ");
-    assert!(t.trailing() && t.full_object_requested());
-    assert_eq!(t.base(), CHECKSUM_CRC32);
+    let token = CHECKSUM_CRC32 | CHECKSUM_MULTIPART | CHECKSUM_INCLUDES_MULTIPART | CHECKSUM_TRAILING | CHECKSUM_FULL_OBJECT;
+    assert_eq!(token.string_full(), "CRC32|MULTIPART|INCLUDESMP|TRAILING|FULLOBJ");
+    assert!(token.trailing() && token.full_object_requested());
+    assert_eq!(token.base(), CHECKSUM_CRC32);
     let mut x = CHECKSUM_CRC32;
     x |= CHECKSUM_TRAILING;
     x ^= CHECKSUM_TRAILING;
@@ -106,20 +106,20 @@ fn string_full_lists_every_flag() {
 
 #[test]
 fn checksum_from_data_matches_the_hasher() {
-    let c = new_checksum_from_data(CHECKSUM_CRC32_C, DIGITS).unwrap();
-    assert_eq!(c.encoded, DIGITS_CRC32C_B64);
-    assert!(c.valid() && c.matches(DIGITS, 0).is_ok());
+    let checksum_from_data = new_checksum_from_data(CHECKSUM_CRC32_C, DIGITS).unwrap();
+    assert_eq!(checksum_from_data.encoded, DIGITS_CRC32C_B64);
+    assert!(checksum_from_data.valid() && checksum_from_data.matches(DIGITS, 0).is_ok());
     assert!(new_checksum_from_data(CHECKSUM_NONE, DIGITS).is_none());
-    let error = c.matches(b"other", 0).unwrap_err();
+    let error = checksum_from_data.matches(b"other", 0).unwrap_err();
     assert!(is_checksum_mismatch(&error));
-    let m = s3lite_errkit::find::<_, ChecksumMismatch>(&error).unwrap();
-    assert_eq!((m.algorithm.as_str(), m.want.as_str()), ("CRC32C", DIGITS_CRC32C_B64));
+    let found = s3lite_errkit::find::<_, ChecksumMismatch>(&error).unwrap();
+    assert_eq!((found.algorithm.as_str(), found.want.as_str()), ("CRC32C", DIGITS_CRC32C_B64));
 }
 
 #[test]
 fn checksum_strings_validate_length_and_multipart_suffix() {
-    let c = new_checksum_string("CRC32", DIGITS_CRC32_B64).unwrap();
-    assert_eq!((c.raw.len(), c.want_parts), (4, 0));
+    let checksum_string = new_checksum_string("CRC32", DIGITS_CRC32_B64).unwrap();
+    assert_eq!((checksum_string.raw.len(), checksum_string.want_parts), (4, 0));
     assert!(new_checksum_string("CRC32", "AAAA").is_none(), "3 bytes is not a CRC32");
     assert!(new_checksum_string("CRC32", "!!!!").is_none());
     assert!(new_checksum_string("BOGUS", DIGITS_CRC32_B64).is_none());
@@ -135,10 +135,10 @@ fn checksum_strings_validate_length_and_multipart_suffix() {
 
 #[test]
 fn binary_encoding_round_trips() {
-    let mut c = new_checksum_from_data(CHECKSUM_SHA256, b"abc").unwrap();
-    let bytes = c.append_to(vec![], None);
+    let mut checksum_from_data = new_checksum_from_data(CHECKSUM_SHA256, b"abc").unwrap();
+    let bytes = checksum_from_data.append_to(vec![], None);
     let back = checksum_from_bytes(&bytes).unwrap();
-    assert_eq!(back, c);
+    assert_eq!(back, checksum_from_data);
     assert_eq!(back.as_map().unwrap().len(), 2);
     assert!(checksum_from_bytes(&[]).is_none());
     assert!(checksum_from_bytes(&bytes[..bytes.len() - 1]).is_none(), "truncated digest");
@@ -151,10 +151,10 @@ fn multipart_checksum(flags: ChecksumType, parts: i64) -> Checksum {
 
 #[test]
 fn multipart_encoding_carries_the_part_count() {
-    let b = multipart_checksum(CHECKSUM_NONE, 2).append_to(vec![], None);
-    let back = checksum_from_bytes(&b).unwrap();
+    let checksum = multipart_checksum(CHECKSUM_NONE, 2).append_to(vec![], None);
+    let back = checksum_from_bytes(&checksum).unwrap();
     assert_eq!((back.raw.clone(), back.want_parts), (vec![1, 2, 3, 4], 2));
-    let (map, is_mp) = read_check_sums(&b, 0);
+    let (map, is_mp) = read_check_sums(&checksum, 0);
     assert!(is_mp);
     assert_eq!(map.unwrap()["CRC32"], "AQIDBA==-2");
 }
@@ -162,50 +162,50 @@ fn multipart_encoding_carries_the_part_count() {
 #[test]
 fn multipart_encoding_can_carry_every_part_digest() {
     let parts = [[1u8, 1, 1, 1], [2, 2, 2, 2], [3, 3, 3, 3]].concat();
-    let b = multipart_checksum(CHECKSUM_INCLUDES_MULTIPART, 0).append_to(vec![], Some(&parts));
-    assert_eq!(checksum_from_bytes(&b).unwrap().want_parts, 3, "counted from the part digests");
-    assert_eq!(read_check_sums(&b, 2).0.unwrap()["CRC32"], "AgICAg==", "part 2");
-    assert_eq!(read_check_sums(&b, 9).0, None, "a part past the end has no checksum");
-    let all = read_part_check_sums(&b);
+    let checksum = multipart_checksum(CHECKSUM_INCLUDES_MULTIPART, 0).append_to(vec![], Some(&parts));
+    assert_eq!(checksum_from_bytes(&checksum).unwrap().want_parts, 3, "counted from the part digests");
+    assert_eq!(read_check_sums(&checksum, 2).0.unwrap()["CRC32"], "AgICAg==", "part 2");
+    assert_eq!(read_check_sums(&checksum, 9).0, None, "a part past the end has no checksum");
+    let all = read_part_check_sums(&checksum);
     assert_eq!(all.len(), 3);
     assert_eq!(all[2].as_ref().unwrap()["CRC32"], "AwMDAw==");
 }
 
 #[test]
 fn part_digests_of_the_wrong_size_are_dropped() {
-    let mut c = multipart_checksum(CHECKSUM_INCLUDES_MULTIPART, 1);
-    let b = c.append_to(vec![], Some(&[1, 2, 3]));
-    assert_eq!(checksum_from_bytes(&b).unwrap().want_parts, 0, "3 bytes cannot be whole 4 byte digests");
+    let mut checksum = multipart_checksum(CHECKSUM_INCLUDES_MULTIPART, 1);
+    let append_to = checksum.append_to(vec![], Some(&[1, 2, 3]));
+    assert_eq!(checksum_from_bytes(&append_to).unwrap().want_parts, 0, "3 bytes cannot be whole 4 byte digests");
 }
 
 #[test]
 fn append_to_skips_a_digest_of_the_wrong_size() {
-    let mut c = Checksum { type_: CHECKSUM_SHA256, raw: vec![1, 2, 3], encoded: "AQID".into(), want_parts: 0 };
-    assert_eq!(c.append_to(vec![42], None), vec![42]);
-    assert!(!c.valid());
+    let mut checksum = Checksum { type_: CHECKSUM_SHA256, raw: vec![1, 2, 3], encoded: "AQID".into(), want_parts: 0 };
+    assert_eq!(checksum.append_to(vec![42], None), vec![42]);
+    assert!(!checksum.valid());
 }
 
 #[test]
 fn corrupt_stored_counts_do_not_overflow_or_allocate() {
     // type = CRC32 | MULTIPART | INCLUDESMP, digest, then a part count of 2^62 (a 9 byte varint).
-    let mut b = vec![0u8; 0];
+    let mut items = vec![0u8; 0];
     let mut temporary = [0u8; 5];
     let n = binary_put_uvarint(&mut temporary, (CHECKSUM_CRC32 | CHECKSUM_MULTIPART | CHECKSUM_INCLUDES_MULTIPART).0 as u64);
-    b.extend_from_slice(&temporary[..n]);
-    b.extend_from_slice(&[1, 2, 3, 4]);
-    b.extend_from_slice(&[0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x40]);
-    assert!(read_part_check_sums(&b).is_empty(), "no digest follows the count");
-    let (map, is_mp) = read_check_sums(&b, 1);
+    items.extend_from_slice(&temporary[..n]);
+    items.extend_from_slice(&[1, 2, 3, 4]);
+    items.extend_from_slice(&[0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x40]);
+    assert!(read_part_check_sums(&items).is_empty(), "no digest follows the count");
+    let (map, is_mp) = read_check_sums(&items, 1);
     assert!(is_mp && map.is_none());
-    assert!(checksum_from_bytes(&b).is_none());
+    assert!(checksum_from_bytes(&items).is_none());
 }
 
 #[test]
 fn varints_round_trip_and_reject_overflow() {
     let mut buffer = [0u8; 10];
-    for v in [0u64, 1, 127, 128, 300, u32::MAX as u64, 1 << 62] {
-        let n = binary_put_uvarint(&mut buffer, v);
-        assert_eq!(binary_uvarint(&buffer[..n]), (v, n as i64), "{v}");
+    for item in [0u64, 1, 127, 128, 300, u32::MAX as u64, 1 << 62] {
+        let n = binary_put_uvarint(&mut buffer, item);
+        assert_eq!(binary_uvarint(&buffer[..n]), (item, n as i64), "{item}");
     }
     assert_eq!(binary_uvarint(&[]), (0, 0));
     assert_eq!(binary_uvarint(&[0x80]), (0, 0), "unterminated");

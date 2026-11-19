@@ -132,7 +132,7 @@
    }
   },
   {
-   "reason": "compat switch read once from MINIO_API_LEGACY_BUCKET_RESOURCE_MATCH (an env constant); the setter is only used by its own test",
+   "reason": "compat switch read once from the S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH environment variable",
    "files": {
     "crates/s3lite-policy/src/domain/policy/statement.rs": [
      "LEGACY_BUCKET_RESOURCE_MATCH"

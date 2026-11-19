@@ -7,22 +7,22 @@ use std::sync::{Arc, Mutex};
 pub type Rec = (u16, u16, u16, String); // priority, weight, port, target
 
 /// The QNAME of a query, rooted ("_ldap._tcp.example.com.").
-pub fn question_name(q: &[u8]) -> String {
+pub fn question_name(bytes: &[u8]) -> String {
     let (mut pos, mut name) = (12, String::new());
-    while q[pos] != 0 {
-        let l = q[pos] as usize;
-        name.push_str(&String::from_utf8_lossy(&q[pos + 1..pos + 1 + l]));
+    while bytes[pos] != 0 {
+        let label_len = bytes[pos] as usize;
+        name.push_str(&String::from_utf8_lossy(&bytes[pos + 1..pos + 1 + label_len]));
         name.push('.');
-        pos += 1 + l;
+        pos += 1 + label_len;
     }
     name
 }
 
 pub fn encode_name(name: &str) -> Vec<u8> {
     let mut out = Vec::new();
-    for l in name.trim_end_matches('.').split('.').filter(|l| !l.is_empty()) {
-        out.push(l.len() as u8);
-        out.extend_from_slice(l.as_bytes());
+    for part in name.trim_end_matches('.').split('.').filter(|part| !part.is_empty()) {
+        out.push(part.len() as u8);
+        out.extend_from_slice(part.as_bytes());
     }
     out.push(0);
     out
@@ -30,34 +30,34 @@ pub fn encode_name(name: &str) -> Vec<u8> {
 
 /// One SRV resource record whose owner is a pointer to the question name.
 pub fn srv_rr(prio: u16, weight: u16, port: u16, target: &str) -> Vec<u8> {
-    let mut r = vec![0xc0, 0x0c, 0, 33, 0, 1, 0, 0, 0, 60];
+    let mut record = vec![0xc0, 0x0c, 0, 33, 0, 1, 0, 0, 0, 60];
     let mut reader = Vec::new();
-    for v in [prio, weight, port] {
-        reader.extend_from_slice(&v.to_be_bytes());
+    for number in [prio, weight, port] {
+        reader.extend_from_slice(&number.to_be_bytes());
     }
     reader.extend(encode_name(target));
-    r.extend_from_slice(&(reader.len() as u16).to_be_bytes());
-    r.extend_from_slice(&reader);
-    r
+    record.extend_from_slice(&(reader.len() as u16).to_be_bytes());
+    record.extend_from_slice(&reader);
+    record
 }
 
 /// A reply to `q` with the given response code and answer section (`an` records already encoded).
-pub fn reply(q: &[u8], rcode: u8, an: &[Vec<u8>]) -> Vec<u8> {
-    let mut r = q.to_vec();
-    r[2] = 0x81;
-    r[3] = 0x80 | rcode;
-    r[6] = (an.len() >> 8) as u8;
-    r[7] = an.len() as u8;
-    for a in an {
-        r.extend_from_slice(a);
+pub fn reply(bytes: &[u8], rcode: u8, an: &[Vec<u8>]) -> Vec<u8> {
+    let mut response = bytes.to_vec();
+    response[2] = 0x81;
+    response[3] = 0x80 | rcode;
+    response[6] = (an.len() >> 8) as u8;
+    response[7] = an.len() as u8;
+    for answer in an {
+        response.extend_from_slice(answer);
     }
-    r
+    response
 }
 
 /// The answer a stub with `records` gives to `q`.
-pub fn answer(q: &[u8], records: &[Rec], rcode: u8) -> Vec<u8> {
-    let an: Vec<Vec<u8>> = if rcode == 0 { records.iter().map(|(p, w, port, t)| srv_rr(*p, *w, *port, t)).collect() } else { vec![] };
-    reply(q, rcode, &an)
+pub fn answer(bytes: &[u8], records: &[Rec], rcode: u8) -> Vec<u8> {
+    let an: Vec<Vec<u8>> = if rcode == 0 { records.iter().map(|(prio, w, port, target)| srv_rr(*prio, *w, *port, target)).collect() } else { vec![] };
+    reply(bytes, rcode, &an)
 }
 
 /// A UDP server: `f` maps a query to the datagram to send back (None: stay silent). Returns "127.0.0.1:port".
@@ -67,8 +67,8 @@ pub fn udp_server(mut f: impl FnMut(&[u8]) -> Option<Vec<u8>> + Send + 'static) 
     std::thread::spawn(move || {
         let mut buffer = [0u8; 512];
         while let Ok((n, from)) = sock.recv_from(&mut buffer) {
-            if let Some(r) = f(&buffer[..n]) {
-                let _ = sock.send_to(&r, from);
+            if let Some(response) = f(&buffer[..n]) {
+                let _ = sock.send_to(&response, from);
             }
         }
     });
@@ -77,16 +77,16 @@ pub fn udp_server(mut f: impl FnMut(&[u8]) -> Option<Vec<u8>> + Send + 'static) 
 
 /// A one-shot UDP stub answering every question with the given SRV records.
 pub fn stub(records: Vec<Rec>, rcode: u8) -> String {
-    udp_server(move |q| Some(answer(q, &records, rcode)))
+    udp_server(move |query| Some(answer(query, &records, rcode)))
 }
 
 /// Like `stub`, and it logs the question names it was asked.
 pub fn logged_stub(records: Vec<Rec>, rcode: u8) -> (String, Arc<Mutex<Vec<String>>>) {
     let log = Arc::new(Mutex::new(Vec::new()));
     let l2 = log.clone();
-    let address = udp_server(move |q| {
-        l2.lock().unwrap().push(question_name(q));
-        Some(answer(q, &records, rcode))
+    let address = udp_server(move |query| {
+        l2.lock().unwrap().push(question_name(query));
+        Some(answer(query, &records, rcode))
     });
     (address, log)
 }
@@ -105,25 +105,25 @@ pub fn truncating_stub(records: Vec<Rec>) -> String {
     std::thread::spawn(move || {
         let mut buffer = [0u8; 512];
         while let Ok((n, from)) = sock.recv_from(&mut buffer) {
-            let mut r = answer(&buffer[..n], &[], 0);
-            r[2] |= 0x02;
-            let _ = sock.send_to(&r, from);
+            let mut test_answer = answer(&buffer[..n], &[], 0);
+            test_answer[2] |= 0x02;
+            let _ = sock.send_to(&test_answer, from);
         }
     });
     std::thread::spawn(move || {
-        for mut s in tcp.incoming().flatten() {
-            let mut l = [0u8; 2];
-            if s.read_exact(&mut l).is_err() {
+        for mut incoming in tcp.incoming().flatten() {
+            let mut length_prefix = [0u8; 2];
+            if incoming.read_exact(&mut length_prefix).is_err() {
                 continue;
             }
-            let mut q = vec![0u8; u16::from_be_bytes(l) as usize];
-            if s.read_exact(&mut q).is_err() {
+            let mut query_bytes = vec![0u8; u16::from_be_bytes(length_prefix) as usize];
+            if incoming.read_exact(&mut query_bytes).is_err() {
                 continue;
             }
-            let a = answer(&q, &records, 0);
-            let mut message = (a.len() as u16).to_be_bytes().to_vec();
-            message.extend_from_slice(&a);
-            let _ = s.write_all(&message);
+            let response = answer(&query_bytes, &records, 0);
+            let mut message = (response.len() as u16).to_be_bytes().to_vec();
+            message.extend_from_slice(&response);
+            let _ = incoming.write_all(&message);
         }
     });
     address.to_string()

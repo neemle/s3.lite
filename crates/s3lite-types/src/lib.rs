@@ -29,10 +29,73 @@ pub(crate) mod internal {
 }
 pub(crate) mod pkg {
     pub use s3lite_kernel::domain::kernel::{ellipses, net, set, wildcard};
-    pub use s3lite_kernel::pkg::env;
 }
 
+#[cfg(test)]
+mod codec_check_tests;
+#[cfg(test)]
+mod endpoint_tests;
+#[cfg(test)]
+mod ellipses_tests;
+#[cfg(test)]
+mod hostnet_tests;
+#[cfg(test)]
+mod endpoint_pool_tests;
 #[cfg(test)]
 mod codec_tests;
 #[cfg(test)]
 mod logic_tests;
+#[cfg(test)]
+mod object_error_tests;
+#[cfg(test)]
+mod object_info_tests;
+#[cfg(test)]
+mod file_info_tests;
+#[cfg(test)]
+mod domain_types_tests;
+#[cfg(test)]
+mod storage_error_tests;
+#[cfg(test)]
+mod latency_tests;
+#[cfg(test)]
+mod usage_tests;
+#[cfg(test)]
+mod usage_cache_tests;
+#[cfg(test)]
+mod replication_vocab_tests;
+#[cfg(test)]
+mod reloc_vocab_tests;
+#[cfg(test)]
+mod bucket_vocab_tests;
+#[cfg(test)]
+mod erasure_vocab_tests;
+#[cfg(test)]
+mod bucket_stats_codec_tests;
+#[cfg(test)]
+mod datatype_tests;
+#[cfg(test)]
+mod replication_tests;
+#[cfg(test)]
+mod xl_meta_fixtures_tests;
+#[cfg(test)]
+mod xl_meta_header_tests;
+#[cfg(test)]
+mod xl_meta_version_tests;
+#[cfg(test)]
+mod xl_meta_v2_tests;
+#[cfg(test)]
+mod xl_meta_edit_tests;
+#[cfg(test)]
+mod xl_meta_buf_tests;
+#[cfg(test)]
+mod xl_meta_merge_tests;
+#[cfg(test)]
+mod xl_meta_inline_tests;
+#[cfg(test)]
+mod xl_meta_formats_tests;
+#[cfg(test)]
+mod xl_meta_misc_tests;
+#[cfg(test)]
+mod xl_meta_codec_tests;
+#[cfg(test)]
+mod xl_meta_damage_tests;

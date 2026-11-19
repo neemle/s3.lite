@@ -1,0 +1,27 @@
+//! Behaviour tests of the IAM subsystem, the node-local lock table and the listing code of the object layer. They run
+//! against the real services: IAM over a real erasure object layer on temporary drives (and over an in-memory etcd),
+//! the lock table directly, the listing over drives that are damaged on purpose.
+mod common;
+mod iam_accounts;
+mod iam_damage;
+mod iam_cache_locks;
+mod iam_decisions;
+mod iam_encryption;
+mod iam_entities;
+mod iam_etcd;
+mod iam_groups;
+mod iam_plugin;
+mod iam_policies;
+mod iam_protocol;
+mod iam_refresh;
+mod iam_storage;
+mod iam_replicated;
+mod iam_users;
+mod jwt;
+mod listing;
+mod listing_damage;
+mod local_locker;
+mod local_locker_codec;
+mod memory_etcd;
+mod server;
+mod walk;

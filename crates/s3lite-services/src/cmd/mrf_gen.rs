@@ -1,5 +1,5 @@
-//! PORT OF go-src/cmd/mrf_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
-//! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
+//! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/mrf_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
+//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
@@ -7,83 +7,71 @@ use crate::prelude::*;
 impl PartialOperation {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 8);
-        o = msgp::append_string(o, "Bucket");
-        o = msgp::append_string(o, &z.bucket);
-        o = msgp::append_string(o, "Object");
-        o = msgp::append_string(o, &z.object);
-        o = msgp::append_string(o, "VersionID");
-        o = msgp::append_string(o, &z.version_id);
-        o = msgp::append_string(o, "Versions");
-        o = msgp::append_bytes(o, &(&z.versions)[..]);
-        o = msgp::append_string(o, "SetIndex");
-        o = msgp::append_int(o, (*(&z.set_index)) as i64);
-        o = msgp::append_string(o, "PoolIndex");
-        o = msgp::append_int(o, (*(&z.pool_index)) as i64);
-        o = msgp::append_string(o, "Queued");
-        o = msgp::append_go_time(o, (*(&z.queued)).clone());
-        o = msgp::append_string(o, "BitrotScan");
-        o = msgp::append_bool(o, *(&z.bitrot_scan));
-        Ok(o)
+        let mut output = msgp::append_map_header(bytes, 8);
+        output = msgp::append_string(output, "Bucket");
+        output = msgp::append_string(output, &self.bucket);
+        output = msgp::append_string(output, "Object");
+        output = msgp::append_string(output, &self.object);
+        output = msgp::append_string(output, "VersionID");
+        output = msgp::append_string(output, &self.version_id);
+        output = msgp::append_string(output, "Versions");
+        output = msgp::append_bytes(output, &self.versions[..]);
+        output = msgp::append_string(output, "SetIndex");
+        output = msgp::append_int(output, self.set_index as i64);
+        output = msgp::append_string(output, "PoolIndex");
+        output = msgp::append_int(output, self.pool_index as i64);
+        output = msgp::append_string(output, "Queued");
+        output = msgp::append_go_time(output, self.queued.clone());
+        output = msgp::append_string(output, "BitrotScan");
+        output = msgp::append_bool(output, self.bitrot_scan);
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "Bucket" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Bucket"])?;
-                    z.bucket = v.into();
-                    bytes = r;
-                }
-                "Object" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Object"])?;
-                    z.object = v.into();
-                    bytes = r;
-                }
-                "VersionID" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["VersionID"])?;
-                    z.version_id = v.into();
-                    bytes = r;
-                }
-                "Versions" => {
-                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bytes), &["Versions"])?;
-                    z.versions = v;
-                    bytes = r;
-                }
-                "SetIndex" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["SetIndex"])?;
-                    z.set_index = v as _;
-                    bytes = r;
-                }
-                "PoolIndex" => {
-                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bytes), &["PoolIndex"])?;
-                    z.pool_index = v as _;
-                    bytes = r;
-                }
-                "Queued" => {
-                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["Queued"])?;
-                    z.queued = v;
-                    bytes = r;
-                }
-                "BitrotScan" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["BitrotScan"])?;
-                    z.bitrot_scan = v;
-                    bytes = r;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, PARTIAL_OPERATION_FIELDS)
+    }
+
+    fn decode_field_bucket<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.bucket, msgp::read_string_bytes), &["Bucket"])
+    }
+
+    fn decode_field_object<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.object, msgp::read_string_bytes), &["Object"])
+    }
+
+    fn decode_field_version_id<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.version_id, msgp::read_string_bytes), &["VersionID"])
+    }
+
+    fn decode_field_versions<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.versions, msgp::read_bytes_bytes), &["Versions"])
+    }
+
+    fn decode_field_set_index<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.set_index, msgp::read_int_bytes), &["SetIndex"])
+    }
+
+    fn decode_field_pool_index<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.pool_index, msgp::read_int_bytes), &["PoolIndex"])
+    }
+
+    fn decode_field_queued<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.queued, msgp::read_go_time_bytes), &["Queued"])
+    }
+
+    fn decode_field_bitrot_scan<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.bitrot_scan, msgp::read_bool_bytes), &["BitrotScan"])
     }
 }
 
+const PARTIAL_OPERATION_FIELDS: &[msgp::FieldDecoder<PartialOperation>] = &[
+    msgp::FieldDecoder { name: "Bucket", bit: 0, decode: PartialOperation::decode_field_bucket },
+    msgp::FieldDecoder { name: "Object", bit: 0, decode: PartialOperation::decode_field_object },
+    msgp::FieldDecoder { name: "VersionID", bit: 0, decode: PartialOperation::decode_field_version_id },
+    msgp::FieldDecoder { name: "Versions", bit: 0, decode: PartialOperation::decode_field_versions },
+    msgp::FieldDecoder { name: "SetIndex", bit: 0, decode: PartialOperation::decode_field_set_index },
+    msgp::FieldDecoder { name: "PoolIndex", bit: 0, decode: PartialOperation::decode_field_pool_index },
+    msgp::FieldDecoder { name: "Queued", bit: 0, decode: PartialOperation::decode_field_queued },
+    msgp::FieldDecoder { name: "BitrotScan", bit: 0, decode: PartialOperation::decode_field_bitrot_scan },
+];

@@ -4,7 +4,9 @@
 #![warn(unused_must_use)]
 use crate::cmd::*;
 use super::lower::*;
+use s3lite_config::internal::config::ENV_PUBLIC_I_PS;
 use s3lite_kernel::domain::kernel::set::StringSet;
+use s3lite_kernel::pkg::env;
 use std::sync::atomic::Ordering;
 
 /// Runs `f` with the endpoint context of `app`: the listen address and TLS flag, the orchestration flag, the OS signal
@@ -19,6 +21,10 @@ pub fn with_endpoint_ctx<R>(app: &AppState, f: impl FnOnce(&EndpointCtx) -> R) -
         orchestrated: *ORCHESTRATED,
         os_signal_pending: &signal_pending,
         set_domain_i_ps: &set_domain_i_ps,
+        server_local: env::get_value("_S3LITE_SERVER_LOCAL", ""),
+        reverse_proxy_ci: env::get_value("_S3LITE_REVERSE_PROXY", "") != ""
+            && (env::get_value("S3LITE_CI_CD", "") != "" || env::get_value("CI", "") != ""),
+        public_ips_configured: env::get_value(ENV_PUBLIC_I_PS, "") != "",
     };
     f(&ctx)
 }

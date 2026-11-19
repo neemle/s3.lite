@@ -1,5 +1,5 @@
-//! PORT OF go-src/cmd/bootstrap-peer-server_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), in
-//! the field order of the Go generator output (the wire format of the bootstrap verification).
+//! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/bootstrap-peer-server_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
+//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
@@ -7,79 +7,43 @@ use crate::prelude::*;
 impl ServerSystemConfig {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let mut out = bytes;
-        out = msgp::append_map_header(out, 4);
-        out = msgp::append_string(out, "NEndpoints");
-        out = msgp::append_int(out, self.n_endpoints);
-        out = msgp::append_string(out, "CmdLines");
-        out = msgp::append_array_header(out, self.cmd_lines.len() as u32);
-        for cmd_line in self.cmd_lines.iter() {
-            out = msgp::append_string(out, cmd_line);
-        }
-        out = msgp::append_string(out, "MinioEnv");
-        out = msgp::append_map_header(out, self.srv_env.len() as u32);
-        for (name, value) in self.srv_env.iter() {
-            out = msgp::append_string(out, name);
-            out = msgp::append_string(out, value);
-        }
-        out = msgp::append_string(out, "Checksum");
-        out = msgp::append_string(out, &self.checksum);
-        Ok(out)
+        let mut output = msgp::append_map_header(bytes, 4);
+        output = msgp::append_string(output, "NEndpoints");
+        output = msgp::append_int(output, self.n_endpoints as i64);
+        output = msgp::append_string(output, "CmdLines");
+        output = msgp::append_array_with(output, self.cmd_lines.iter(), |output, item| msgp::append_string(output, item));
+        output = msgp::append_string(output, "MinioEnv");
+        output = msgp::append_map_with(output, self.srv_env.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_string(output, value));
+        output = msgp::append_string(output, "Checksum");
+        output = msgp::append_string(output, &self.checksum);
+        Ok(output)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let (mut fields_left, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while fields_left > 0 {
-            fields_left -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = match msgp::unsafe_string(field) {
-                "NEndpoints" => self.unmarshal_n_endpoints(rest)?,
-                "CmdLines" => self.unmarshal_cmd_lines(rest)?,
-                "MinioEnv" => self.unmarshal_srv_env(rest)?,
-                "Checksum" => self.unmarshal_checksum(rest)?,
-                _ => msgp::wrap(msgp::skip(rest), &[])?,
-            };
-        }
-        Ok(bytes)
+        msgp::read_map_fields(self, bytes, SERVER_SYSTEM_CONFIG_FIELDS)
     }
 
-    fn unmarshal_n_endpoints<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let (value, rest) = msgp::wrap(msgp::read_int_bytes(bytes), &["NEndpoints"])?;
-        self.n_endpoints = value as _;
-        Ok(rest)
+    fn decode_field_n_endpoints<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.n_endpoints, msgp::read_int_bytes), &["NEndpoints"])
     }
 
-    fn unmarshal_cmd_lines<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let (count, mut bytes) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["CmdLines"])?;
-        let mut cmd_lines = std::mem::take(&mut self.cmd_lines);
-        cmd_lines.clear();
-        for index in 0..count {
-            let (cmd_line, rest) = msgp::wrap(msgp::read_string_bytes(bytes), &["CmdLines", &index.to_string()])?;
-            bytes = rest;
-            cmd_lines.push(cmd_line.into());
-        }
-        self.cmd_lines = cmd_lines;
-        Ok(bytes)
+    fn decode_field_cmd_lines<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_array_into(bytes, &mut self.cmd_lines, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes)), &["CmdLines"])
     }
 
-    fn unmarshal_srv_env<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let (count, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["MinioEnv"])?;
-        let mut srv_env = std::mem::take(&mut self.srv_env);
-        srv_env.clear();
-        for _ in 0..count {
-            let (name, rest) = msgp::wrap(msgp::read_string_bytes(bytes), &["MinioEnv"])?;
-            let (value, rest) = msgp::wrap(msgp::read_string_bytes(rest), &["MinioEnv"])?;
-            bytes = rest;
-            srv_env.insert(name.into(), value.into());
-        }
-        self.srv_env = srv_env;
-        Ok(bytes)
+    fn decode_field_srv_env<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_map_into(bytes, &mut self.srv_env, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes), |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes)), &["MinioEnv"])
     }
 
-    fn unmarshal_checksum<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let (checksum, rest) = msgp::wrap(msgp::read_string_bytes(bytes), &["Checksum"])?;
-        self.checksum = checksum.into();
-        Ok(rest)
+    fn decode_field_checksum<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.checksum, msgp::read_string_bytes), &["Checksum"])
     }
 }
+
+const SERVER_SYSTEM_CONFIG_FIELDS: &[msgp::FieldDecoder<ServerSystemConfig>] = &[
+    msgp::FieldDecoder { name: "NEndpoints", bit: 0, decode: ServerSystemConfig::decode_field_n_endpoints },
+    msgp::FieldDecoder { name: "CmdLines", bit: 0, decode: ServerSystemConfig::decode_field_cmd_lines },
+    msgp::FieldDecoder { name: "MinioEnv", bit: 0, decode: ServerSystemConfig::decode_field_srv_env },
+    msgp::FieldDecoder { name: "Checksum", bit: 0, decode: ServerSystemConfig::decode_field_checksum },
+];

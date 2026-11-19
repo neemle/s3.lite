@@ -1,8 +1,8 @@
 use s3lite_kernel::domain::kernel::net::*;
 use std::io::{Error as IoError, ErrorKind};
 
-fn err(e: impl std::error::Error + Send + Sync + 'static) -> anyhow::Error {
-    anyhow::Error::new(e)
+fn err(test_error: impl std::error::Error + Send + Sync + 'static) -> anyhow::Error {
+    anyhow::Error::new(test_error)
 }
 
 // ---- Port ----
@@ -27,12 +27,12 @@ fn parse_port_rejects_bad_values() {
 
 #[test]
 fn port_conversions_and_display() {
-    let p = Port::from(8080);
-    assert_eq!(p.string(), "8080");
-    assert_eq!(format!("{p}"), "8080");
-    assert_eq!(u16::from(p), 8080);
-    assert!(p == 8080u16);
-    assert!(p != 1u16);
+    let port = Port::from(8080);
+    assert_eq!(port.string(), "8080");
+    assert_eq!(format!("{port}"), "8080");
+    assert_eq!(u16::from(port), 8080);
+    assert!(port == 8080u16);
+    assert!(port != 1u16);
     assert!(Port(1) < Port(2));
 }
 
@@ -40,13 +40,13 @@ fn port_conversions_and_display() {
 
 #[test]
 fn split_host_port_cases() {
-    let ok = |s: &str| split_host_and_port(s).unwrap();
+    let ok = |input: &str| split_host_and_port(input).unwrap();
     assert_eq!(ok("host:80"), ("host".to_string(), "80".to_string()));
     assert_eq!(ok("host:"), ("host".to_string(), String::new()));
     assert_eq!(ok(":80"), (String::new(), "80".to_string()));
     assert_eq!(ok("[::1]:9000"), ("::1".to_string(), "9000".to_string()));
     assert_eq!(ok("[fe80::1%eth0]:1"), ("fe80::1%eth0".to_string(), "1".to_string()));
-    let bad = |s: &str| split_host_and_port(s).unwrap_err().to_string();
+    let bad = |input: &str| split_host_and_port(input).unwrap_err().to_string();
     assert_eq!(bad("host"), "address host: missing port in address");
     assert_eq!(bad("a:b:c"), "address a:b:c: too many colons in address");
     assert_eq!(bad("[::1"), "address [::1: missing ']' in address");
@@ -70,12 +70,12 @@ fn join_host_port_brackets_ipv6() {
 
 #[test]
 fn parse_host_variants() {
-    let h = parse_host("example.com").unwrap();
-    assert_eq!((h.name.as_str(), h.port, h.is_port_set), ("example.com", Port(0), false));
-    assert_eq!(h.string(), "example.com");
-    let h = parse_host("example.com:9000").unwrap();
-    assert_eq!((h.port, h.is_port_set), (Port(9000), true));
-    assert_eq!(h.string(), "example.com:9000");
+    let host = parse_host("example.com").unwrap();
+    assert_eq!((host.name.as_str(), host.port, host.is_port_set), ("example.com", Port(0), false));
+    assert_eq!(host.string(), "example.com");
+    let host = parse_host("example.com:9000").unwrap();
+    assert_eq!((host.port, host.is_port_set), (Port(9000), true));
+    assert_eq!(host.string(), "example.com:9000");
     assert_eq!(parse_host("[::1]:80").unwrap().string(), "[::1]:80");
     assert_eq!(parse_host("[::1]").unwrap().name, "::1");
     assert_eq!(parse_host("10.0.0.1").unwrap().name, "10.0.0.1");
@@ -84,12 +84,12 @@ fn parse_host_variants() {
     assert_eq!(parse_host("host.:80").unwrap().name, "host.", "a trailing dot is a valid FQDN");
     assert_eq!(parse_host(":80").unwrap().name, "");
     assert!(parse_host(":80").unwrap().is_blank());
-    assert!(!h.is_blank());
+    assert!(!host.is_blank());
 }
 
 #[test]
 fn parse_host_errors() {
-    let bad = |s: &str| parse_host(s).unwrap_err().to_string();
+    let bad = |input: &str| parse_host(input).unwrap_err().to_string();
     assert_eq!(bad(""), "invalid argument");
     assert_eq!(bad("host:99999"), "port must be between 0 to 65535");
     assert_eq!(bad("host:xyz"), "invalid port number");
@@ -113,13 +113,13 @@ fn must_parse_host_panics_with_the_parse_error() {
 
 #[test]
 fn parse_url_fills_default_ports_and_cleans_the_path() {
-    let u = parse_url("http://example.com/a/./b/../c").unwrap();
-    assert_eq!(u.scheme, "http");
-    assert_eq!(u.host, "example.com");
-    assert_eq!(u.path, "/a/c");
-    assert_eq!(u.hostname(), "example.com");
-    assert_eq!(u.port(), "");
-    assert!(u.is_abs());
+    let url = parse_url("http://example.com/a/./b/../c").unwrap();
+    assert_eq!(url.scheme, "http");
+    assert_eq!(url.host, "example.com");
+    assert_eq!(url.path, "/a/c");
+    assert_eq!(url.hostname(), "example.com");
+    assert_eq!(url.port(), "");
+    assert!(url.is_abs());
     assert_eq!(parse_url("https://h:8443/x/").unwrap().path, "/x/", "trailing slash is kept");
     assert_eq!(parse_url("https://h:8443/x/").unwrap().port(), "8443");
     assert_eq!(parse_go_url("h:9000").unwrap().opaque, "9000", "scheme:opaque form");
@@ -133,20 +133,20 @@ fn parse_url_fills_default_ports_and_cleans_the_path() {
 
 #[test]
 fn parse_url_userinfo_query_and_fragment() {
-    let u = parse_url("https://user:p%40ss@example.com:8443/p?a=1&b=2&a=3#frag%20ment").unwrap();
-    let user = u.user.clone().unwrap();
+    let url = parse_url("https://user:p%40ss@example.com:8443/p?a=1&b=2&a=3#frag%20ment").unwrap();
+    let user = url.user.clone().unwrap();
     assert_eq!(user.username(), "user");
     assert_eq!(user.password(), ("p@ss".to_string(), true));
-    assert_eq!(u.fragment, "frag ment");
-    assert_eq!(u.raw_query, "a=1&b=2&a=3");
-    let q = u.query();
-    assert_eq!(q["a"], vec!["1", "3"]);
-    assert_eq!(q["b"], vec!["2"]);
-    assert_eq!(u.string(), "https://user:p%40ss@example.com:8443/p?a=1&b=2&a=3#frag%20ment");
+    assert_eq!(url.fragment, "frag ment");
+    assert_eq!(url.raw_query, "a=1&b=2&a=3");
+    let query = url.query();
+    assert_eq!(query["a"], vec!["1", "3"]);
+    assert_eq!(query["b"], vec!["2"]);
+    assert_eq!(url.string(), "https://user:p%40ss@example.com:8443/p?a=1&b=2&a=3#frag%20ment");
     // user without password
-    let u = parse_url("http://alice@host/").unwrap();
-    assert_eq!(u.user.clone().unwrap().password(), (String::new(), false));
-    assert_eq!(u.user.unwrap().string(), "alice");
+    let url = parse_url("http://alice@host/").unwrap();
+    assert_eq!(url.user.clone().unwrap().password(), (String::new(), false));
+    assert_eq!(url.user.unwrap().string(), "alice");
 }
 
 #[test]
@@ -160,7 +160,7 @@ fn string_drops_default_ports_only() {
 
 #[test]
 fn parse_url_errors() {
-    let bad = |s: &str| parse_url(s).unwrap_err().to_string();
+    let bad = |input: &str| parse_url(input).unwrap_err().to_string();
     assert_eq!(bad("http://"), "scheme appears with empty host");
     assert_eq!(bad("http:///x"), "scheme appears with empty host");
     assert!(bad("http://bad_host/").contains("invalid hostname"));
@@ -177,25 +177,25 @@ fn parse_url_errors() {
 
 #[test]
 fn parse_go_url_is_the_raw_parser() {
-    let u = parse_go_url("*").unwrap();
-    assert_eq!(u.path, "*");
-    assert_eq!(u.escaped_path(), "*");
-    let u = parse_go_url("mailto:me@example.com").unwrap();
-    assert_eq!((u.scheme.as_str(), u.opaque.as_str()), ("mailto", "me@example.com"));
-    assert_eq!(u.string(), "mailto:me@example.com");
-    let u = parse_go_url("http://h/p?").unwrap();
-    assert!(u.force_query);
-    assert_eq!(u.request_uri(), "/p?");
-    assert_eq!(u.string(), "http://h/p?");
-    let u = parse_go_url("HTTP://H/p").unwrap();
-    assert_eq!(u.scheme, "http", "schemes are lower-cased");
-    let u = parse_go_url("file:/etc/hosts").unwrap();
-    assert!(u.omit_host);
-    assert_eq!(u.path, "/etc/hosts");
-    assert_eq!(u.string(), "file:/etc/hosts");
-    let u = parse_go_url("file:///etc/hosts").unwrap();
-    assert!(!u.omit_host);
-    assert_eq!(u.string(), "file:///etc/hosts");
+    let go_url = parse_go_url("*").unwrap();
+    assert_eq!(go_url.path, "*");
+    assert_eq!(go_url.escaped_path(), "*");
+    let go_url = parse_go_url("mailto:me@example.com").unwrap();
+    assert_eq!((go_url.scheme.as_str(), go_url.opaque.as_str()), ("mailto", "me@example.com"));
+    assert_eq!(go_url.string(), "mailto:me@example.com");
+    let go_url = parse_go_url("http://h/p?").unwrap();
+    assert!(go_url.force_query);
+    assert_eq!(go_url.request_uri(), "/p?");
+    assert_eq!(go_url.string(), "http://h/p?");
+    let go_url = parse_go_url("HTTP://H/p").unwrap();
+    assert_eq!(go_url.scheme, "http", "schemes are lower-cased");
+    let go_url = parse_go_url("file:/etc/hosts").unwrap();
+    assert!(go_url.omit_host);
+    assert_eq!(go_url.path, "/etc/hosts");
+    assert_eq!(go_url.string(), "file:/etc/hosts");
+    let go_url = parse_go_url("file:///etc/hosts").unwrap();
+    assert!(!go_url.omit_host);
+    assert_eq!(go_url.string(), "file:///etc/hosts");
     let error = parse_go_url("http://h/%zz").unwrap_err().to_string();
     assert!(error.starts_with("parse \"http://h/%zz\": "), "{error}");
     let error = parse_go_url("http://h/#%zz").unwrap_err().to_string();
@@ -204,31 +204,31 @@ fn parse_go_url_is_the_raw_parser() {
 
 #[test]
 fn escaped_path_keeps_a_canonical_raw_path() {
-    let u = parse_go_url("http://h/a%2Fb/c").unwrap();
-    assert_eq!(u.path, "/a/b/c");
-    assert_eq!(u.raw_path, "/a%2Fb/c");
-    assert_eq!(u.escaped_path(), "/a%2Fb/c");
-    let mut v = u;
-    v.raw_path = "/bogus".into();
-    assert_eq!(v.escaped_path(), "/a/b/c", "a raw path that does not decode to Path is ignored");
-    v.raw_path = String::new();
-    v.path = "/sp ace/é".into();
-    assert_eq!(v.escaped_path(), "/sp%20ace/%C3%A9");
-    v.raw_path = "/sp%ZZace".into();
-    assert_eq!(v.escaped_path(), "/sp%20ace/%C3%A9");
+    let go_url = parse_go_url("http://h/a%2Fb/c").unwrap();
+    assert_eq!(go_url.path, "/a/b/c");
+    assert_eq!(go_url.raw_path, "/a%2Fb/c");
+    assert_eq!(go_url.escaped_path(), "/a%2Fb/c");
+    let mut url = go_url;
+    url.raw_path = "/bogus".into();
+    assert_eq!(url.escaped_path(), "/a/b/c", "a raw path that does not decode to Path is ignored");
+    url.raw_path = String::new();
+    url.path = "/sp ace/é".into();
+    assert_eq!(url.escaped_path(), "/sp%20ace/%C3%A9");
+    url.raw_path = "/sp%ZZace".into();
+    assert_eq!(url.escaped_path(), "/sp%20ace/%C3%A9");
 }
 
 #[test]
 fn request_uri_forms() {
-    let mut u = URL::default();
-    assert_eq!(u.request_uri(), "/");
-    u.path = "/a b".into();
-    u.raw_query = "x=1".into();
-    assert_eq!(u.request_uri(), "/a%20b?x=1");
-    let mut o = URL { scheme: "http".into(), opaque: "//h/p".into(), ..Default::default() };
-    assert_eq!(o.request_uri(), "http://h/p");
-    o.opaque = "plain".into();
-    assert_eq!(o.request_uri(), "plain");
+    let mut url = URL::default();
+    assert_eq!(url.request_uri(), "/");
+    url.path = "/a b".into();
+    url.raw_query = "x=1".into();
+    assert_eq!(url.request_uri(), "/a%20b?x=1");
+    let mut opaque_url = URL { scheme: "http".into(), opaque: "//h/p".into(), ..Default::default() };
+    assert_eq!(opaque_url.request_uri(), "http://h/p");
+    opaque_url.opaque = "plain".into();
+    assert_eq!(opaque_url.request_uri(), "plain");
 }
 
 #[test]
@@ -257,13 +257,13 @@ fn url_string_edge_cases() {
 
 #[test]
 fn parse_query_semantics() {
-    let q = parse_query("a=1&b&c=%20x&a=2&&d=%zz&e=1;f=2&g+h=i+j");
-    assert_eq!(q["a"], vec!["1", "2"]);
-    assert_eq!(q["b"], vec![""]);
-    assert_eq!(q["c"], vec![" x"]);
-    assert!(!q.contains_key("d"), "undecodable pairs are skipped");
-    assert!(!q.contains_key("e") && !q.contains_key("f"), "semicolons are rejected like Go does");
-    assert_eq!(q["g h"], vec!["i j"]);
+    let query = parse_query("a=1&b&c=%20x&a=2&&d=%zz&e=1;f=2&g+h=i+j");
+    assert_eq!(query["a"], vec!["1", "2"]);
+    assert_eq!(query["b"], vec![""]);
+    assert_eq!(query["c"], vec![" x"]);
+    assert!(!query.contains_key("d"), "undecodable pairs are skipped");
+    assert!(!query.contains_key("e") && !query.contains_key("f"), "semicolons are rejected like Go does");
+    assert_eq!(query["g h"], vec!["i j"]);
     assert!(parse_query("").is_empty());
     let bad_key = parse_query("%zz=1&ok=2");
     assert_eq!(bad_key.len(), 1);
@@ -367,27 +367,27 @@ fn network_down_by_message() {
 #[test]
 fn canonical_raw_paths_may_contain_sub_delimiters_and_must_not_contain_unencoded_specials() {
     // sub-delims and ':' are legal in an encoded path
-    let u = parse_go_url("http://h/a%2Fb:c;d=e,f!g(h)*'$&+@").unwrap();
-    assert_eq!(u.path, "/a/b:c;d=e,f!g(h)*'$&+@");
-    assert_eq!(u.raw_path, "/a%2Fb:c;d=e,f!g(h)*'$&+@");
-    assert_eq!(u.escaped_path(), "/a%2Fb:c;d=e,f!g(h)*'$&+@");
+    let go_url = parse_go_url("http://h/a%2Fb:c;d=e,f!g(h)*'$&+@").unwrap();
+    assert_eq!(go_url.path, "/a/b:c;d=e,f!g(h)*'$&+@");
+    assert_eq!(go_url.raw_path, "/a%2Fb:c;d=e,f!g(h)*'$&+@");
+    assert_eq!(go_url.escaped_path(), "/a%2Fb:c;d=e,f!g(h)*'$&+@");
     // brackets are accepted in a raw path as well (the path itself is escaped when it is printed)
-    let mut v = u;
-    v.path = "/x[1]/y".into();
-    v.raw_path = "/x[1]/y".into();
-    assert_eq!(v.escaped_path(), "/x[1]/y");
+    let mut url = go_url;
+    url.path = "/x[1]/y".into();
+    url.raw_path = "/x[1]/y".into();
+    assert_eq!(url.escaped_path(), "/x[1]/y");
     // a raw path with a character that must be escaped is ignored
-    v.raw_path = "/x y".into();
-    v.path = "/x y".into();
-    assert_eq!(v.escaped_path(), "/x%20y");
+    url.raw_path = "/x y".into();
+    url.path = "/x y".into();
+    assert_eq!(url.escaped_path(), "/x%20y");
 }
 
 #[test]
 fn bad_ports_after_a_bracketed_host_are_rejected() {
-    let e = parse_go_url("http://[::1]x/").unwrap_err().to_string();
-    assert!(e.contains("invalid port \"x\" after host"), "{e}");
-    let e = parse_go_url("http://[::1]:8a/").unwrap_err().to_string();
-    assert!(e.contains("invalid port \":8a\" after host"), "{e}");
+    let error = parse_go_url("http://[::1]x/").unwrap_err().to_string();
+    assert!(error.contains("invalid port \"x\" after host"), "{error}");
+    let error = parse_go_url("http://[::1]:8a/").unwrap_err().to_string();
+    assert!(error.contains("invalid port \":8a\" after host"), "{error}");
     assert_eq!(parse_go_url("http://[::1]:80/").unwrap().host, "[::1]:80");
     // an IPv6 zone is unescaped piecewise
     assert_eq!(parse_go_url("http://[fe80::1%25en0]:80/").unwrap().host, "[fe80::1%en0]:80");
@@ -395,10 +395,10 @@ fn bad_ports_after_a_bracketed_host_are_rejected() {
 
 #[test]
 fn raw_fragments_are_kept_when_the_escaping_is_not_canonical() {
-    let u = parse_go_url("http://h/p#a%2Fb").unwrap();
-    assert_eq!(u.fragment, "a/b");
-    assert_eq!(u.raw_fragment, "a%2Fb");
-    assert_eq!(u.string(), "http://h/p#a%2Fb");
+    let go_url = parse_go_url("http://h/p#a%2Fb").unwrap();
+    assert_eq!(go_url.fragment, "a/b");
+    assert_eq!(go_url.raw_fragment, "a%2Fb");
+    assert_eq!(go_url.string(), "http://h/p#a%2Fb");
     let plain = parse_go_url("http://h/p#abc").unwrap();
     assert_eq!(plain.raw_fragment, "");
 }
@@ -421,8 +421,8 @@ fn urls_with_only_a_scheme_or_only_userinfo_print_without_an_authority_marker() 
 #[test]
 fn escape_errors_in_userinfo_and_ipv6_zones_are_reported() {
     for bad in ["http://%zz@h/", "http://u:%zz@h/", "http://[a%zz%25b]/", "http://[a%25%zz]/"] {
-        let e = parse_go_url(bad).unwrap_err().to_string();
-        assert!(e.contains("invalid URL escape"), "{bad}: {e}");
+        let error = parse_go_url(bad).unwrap_err().to_string();
+        assert!(error.contains("invalid URL escape"), "{bad}: {error}");
     }
 }
 

@@ -12,7 +12,6 @@ mod part_08_impl_iam_sys;
 mod part_09_impl_iam_sys;
 mod part_10_impl_iam_sys;
 pub use part_01_users_sys_type::*;
-pub(crate) use part_02_impl_iam_sys::*;
 pub use part_04_impl_iam_sys::*;
 pub use part_05_marshal_service_account_policy::*;
 pub use part_08_impl_iam_sys::*;

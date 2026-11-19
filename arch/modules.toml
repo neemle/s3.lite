@@ -460,9 +460,8 @@ zone = "inbound"
 description = "S3 surface on the s3s crate (front service, access hook, operations); response/error mapping and auth helpers still in the services crate"
 modules = [
   "cmd::api_datatypes", "cmd::api_errors", "cmd::api_headers",
-  "cmd::api_utils", "cmd::apierrorcode_string", "cmd::auth_handler",
-  "cmd::auth_handler_unread_tags", "cmd::authtype_string",
-  "cmd::bucket_federation",
+  "cmd::api_utils", "cmd::auth_handler",
+  "cmd::auth_handler_unread_tags", "cmd::bucket_federation",
   "cmd::veeam_sos_api",
 ]
 
@@ -541,7 +540,7 @@ zone = "infra"
 cargo = "s3lite-http"
 description = "server, listener, transports, deadline conn"
 modules = [
-  "internal::deadlineconn", "internal::http",
+  "internal::http",
 ]
 
 [crates.s3lite-grid]
@@ -814,13 +813,12 @@ crates = [
 ]
 presentation = [
   "cmd::api_headers", "cmd::api_errors",
-  "cmd::apierrorcode_string", "cmd::api_datatypes",
+  "cmd::api_datatypes",
   "cmd::bucket_federation",
   "cmd::veeam_sos_api",
 ]
 validation = [
-  "cmd::auth_handler", "cmd::auth_handler_unread_tags", "cmd::authtype_string",
-  "cmd::api_utils",
+  "cmd::auth_handler", "cmd::auth_handler_unread_tags", "cmd::api_utils",
 ]
 logic = [
   "cmd::object_api_common", "cmd::object_api_utils",
@@ -1428,7 +1426,7 @@ s3lite-hash = [
   "internal::etag", "internal::hash",
 ]
 s3lite-http = [
-  "internal::deadlineconn", "internal::handlers", "internal::http", "internal::mcontext", "internal::rest",
+  "internal::handlers", "internal::http", "internal::rest",
   "pkg::certs",
 ]
 s3lite-idp = [
@@ -1481,8 +1479,7 @@ s3lite-s3select = [
 ]
 s3lite-services = [
   "cmd::admin_handler_utils", "cmd::admin_heal_ops", "cmd::admin_server_info", "cmd::api_datatypes",
-  "cmd::api_errors", "cmd::api_headers", "cmd::api_utils", "cmd::apierrorcode_string",
-  "cmd::auth_handler", "cmd::auth_handler_unread_tags", "cmd::authtype_string", "cmd::background_heal_ops",
+  "cmd::api_errors", "cmd::api_headers", "cmd::api_utils", "cmd::auth_handler", "cmd::auth_handler_unread_tags", "cmd::background_heal_ops",
   "cmd::background_newdisks_heal_ops", "cmd::batch_authz", "cmd::batch_authz_gen", "cmd::batch_expire",
   "cmd::batch_expire_gen", "cmd::batch_handlers", "cmd::batch_handlers_gen", "cmd::batch_progress",
   "cmd::batch_replicate", "cmd::batch_replicate_gen", "cmd::batch_retry", "cmd::batch_rotate",

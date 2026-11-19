@@ -31,22 +31,22 @@ fn conflicting_sha256_references_are_refused() {
 #[test]
 fn conflicting_sizes_are_refused() {
     let error = new_reader(&ctx(), inner(DIGITS, 9, "", ""), Options { size: 8, actual_size: 8, ..Default::default() }).map(|_| ()).unwrap_err();
-    let m = s3lite_errkit::find::<_, SizeMismatch>(&error).expect("SizeMismatch");
-    assert_eq!((m.want, m.got), (9, 8));
+    let found = s3lite_errkit::find::<_, SizeMismatch>(&error).expect("SizeMismatch");
+    assert_eq!((found.want, found.got), (9, 8));
 }
 
 #[test]
 fn an_unknown_inner_size_adopts_the_outer_one() {
-    let mut r = new_reader(&ctx(), inner(DIGITS, -1, "", ""), Options { size: 9, actual_size: 9, ..Default::default() }).unwrap();
-    assert_eq!((r.size(), r.actual_size()), (9, 9));
-    assert_eq!(read_all(&mut r).unwrap(), DIGITS);
-    assert_eq!(r.e_tag().string(), DIGITS_MD5);
+    let mut reader = new_reader(&ctx(), inner(DIGITS, -1, "", ""), Options { size: 9, actual_size: 9, ..Default::default() }).unwrap();
+    assert_eq!((reader.size(), reader.actual_size()), (9, 9));
+    assert_eq!(read_all(&mut reader).unwrap(), DIGITS);
+    assert_eq!(reader.e_tag().string(), DIGITS_MD5);
 }
 
 #[test]
 fn an_unknown_inner_size_still_enforces_the_outer_limit() {
-    let mut r = new_reader(&ctx(), inner(DIGITS, -1, "", ""), Options { size: 4, actual_size: 4, ..Default::default() }).unwrap();
-    assert!(read_all(&mut r).is_err(), "9 bytes behind a limit of 4");
+    let mut reader = new_reader(&ctx(), inner(DIGITS, -1, "", ""), Options { size: 4, actual_size: 4, ..Default::default() }).unwrap();
+    assert!(read_all(&mut reader).is_err(), "9 bytes behind a limit of 4");
 }
 
 #[test]
@@ -124,9 +124,9 @@ fn a_source_that_computes_the_etag_is_not_hashed_twice() {
 #[test]
 fn without_md5_an_unsized_source_is_read_as_it_is() {
     let options = Options { size: -1, actual_size: -1, disable_md5: true, ..Default::default() };
-    let mut r = new_reader(&ctx(), src(DIGITS), options).unwrap();
-    assert_eq!(read_all(&mut r).unwrap(), DIGITS);
-    assert!(r.e_tag().0.is_empty());
+    let mut reader = new_reader(&ctx(), src(DIGITS), options).unwrap();
+    assert_eq!(read_all(&mut reader).unwrap(), DIGITS);
+    assert!(reader.e_tag().0.is_empty());
 }
 
 #[test]
@@ -147,7 +147,7 @@ fn a_sha256_reference_of_the_inner_reader_survives_an_outer_one_without_referenc
 #[test]
 fn an_async_source_is_read_through_the_sync_adapter() {
     let source = Box::new(PlainReader(Box::new(SyncAdapter(std::io::Cursor::new(DIGITS.to_vec())))));
-    let mut r = new_reader(&ctx(), source, Options { size: 9, actual_size: 9, ..Default::default() }).unwrap();
-    assert_eq!(read_all(&mut r).unwrap(), DIGITS);
-    assert_eq!(r.e_tag().string(), DIGITS_MD5);
+    let mut reader = new_reader(&ctx(), source, Options { size: 9, actual_size: 9, ..Default::default() }).unwrap();
+    assert_eq!(read_all(&mut reader).unwrap(), DIGITS);
+    assert_eq!(reader.e_tag().string(), DIGITS_MD5);
 }

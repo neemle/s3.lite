@@ -65,10 +65,11 @@ impl ObjectInfo {
         };
         rs.targets = replication_statuses_map(&self.replication_status_internal);
         rs.purge_targets = version_purge_statuses_map(&self.version_purge_status_internal);
-        for (k, value) in self.user_defined.iter() {
-            if k.starts_with(&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_RESET)) {
-                let pfx = format!("{}-", format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_RESET));
-                let arn = k.strip_prefix(pfx.as_str()).unwrap_or(k.as_str()).to_string();
+        let reset_prefix = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_RESET);
+        let reset_arn_prefix = format!("{}-", reset_prefix);
+        for (key, value) in self.user_defined.iter() {
+            if key.starts_with(&reset_prefix) {
+                let arn = key.strip_prefix(reset_arn_prefix.as_str()).unwrap_or(key.as_str()).to_string();
                 rs.reset_statuses_map.insert(arn, value.clone());
             }
         }
@@ -79,33 +80,25 @@ impl ObjectInfo {
 impl ObjectInfo {
     /// TargetReplicationStatus - returns replication status of a target
     pub fn target_replication_status(&self, arn: &str) -> replication::StatusType {
-        let status = replication::StatusType::default();
-        for rep_stat_match in REPL_STATUS_REGEX.captures_iter(&self.replication_status_internal) {
-            if rep_stat_match.len() != 3 {
-                return status;
-            }
-            if &rep_stat_match[1] == arn {
-                return replication::StatusType(rep_stat_match[2].to_string());
-            }
-        }
-        status
+        target_replication_status_of(&self.replication_status_internal, arn)
     }
 }
 
 impl ReplicateObjectInfo {
     /// TargetReplicationStatus - returns replication status of a target
     pub fn target_replication_status(&self, arn: &str) -> replication::StatusType {
-        let status = replication::StatusType::default();
-        for rep_stat_match in REPL_STATUS_REGEX.captures_iter(&self.replication_status_internal) {
-            if rep_stat_match.len() != 3 {
-                return status;
-            }
-            if &rep_stat_match[1] == arn {
-                return replication::StatusType(rep_stat_match[2].to_string());
-            }
-        }
-        status
+        target_replication_status_of(&self.replication_status_internal, arn)
     }
+}
+
+// The status the internal replication status text (`arn1=COMPLETED;arn2=FAILED;`) records for the target `arn`, empty when
+// the target is not in it.
+fn target_replication_status_of(replication_status_internal: &str, arn: &str) -> replication::StatusType {
+    REPL_STATUS_REGEX
+        .captures_iter(replication_status_internal)
+        .find(|target| &target[1] == arn)
+        .map(|target| replication::StatusType(target[2].to_string()))
+        .unwrap_or_default()
 }
 
 impl ObjectInfo {
@@ -146,7 +139,7 @@ impl ObjectInfo {
         for part in self.parts.iter() {
             actual_size += part.actual_size;
         }
-        if (actual_size == 0) && (actual_size != self.size) {
+        if actual_size == 0 && self.size != 0 {
             return Err(anyhow::Error::new(RequestError::InvalidDecompressedSize));
         }
         Ok(actual_size)
@@ -164,7 +157,7 @@ impl ObjectInfo {
         if let Some(error) = derr {
             return Err(error);
         }
-        if (actual_size == 0) && (actual_size != self.size) {
+        if actual_size == 0 && self.size != 0 {
             return Err(anyhow::Error::new(TamperError::ObjectTampered));
         }
         Ok(actual_size)
@@ -192,7 +185,7 @@ impl ObjectInfo {
     pub fn is_multipart(&self) -> bool {
         let object_info = self;
         let (_, encrypted) = crypto::is_encrypted(&object_info.user_defined);
-        if encrypted && !(crypto::is_multi_part(&object_info.user_defined) && object_info.has_decryptable_part_sizes()) {
+        if encrypted && object_info.decrypted_parts_size().is_none() {
             return false;
         }
 
@@ -202,9 +195,16 @@ impl ObjectInfo {
         object_info.e_tag.len() != 32
     }
 
-    // hasDecryptablePartSizes - every part size is a valid encrypted size.
-    fn has_decryptable_part_sizes(&self) -> bool {
-        self.parts.iter().all(|part| sio::decrypted_size(part.size as u64).is_ok())
+    // decryptedPartsSize - the size of the decrypted parts of an encrypted multipart object; `None` when the metadata does
+    // not mark the object as encrypted multipart or a part size is not a valid encrypted size.
+    fn decrypted_parts_size(&self) -> Option<i64> {
+        if !crypto::is_multi_part(&self.user_defined) {
+            return None;
+        }
+        self.parts.iter().try_fold(0i64, |total, part| {
+            let part_size = sio::decrypted_size(part.size as u64).ok()?;
+            Some(total + part_size as i64)
+        })
     }
 }
 
@@ -238,45 +238,37 @@ impl ObjectInfo {
             return (-1, Some(anyhow!("Cannot compute decrypted size of an unencrypted object")));
         }
 
-        if !object_info.is_multipart() {
-            return match sio::decrypted_size(object_info.size as u64) {
+        match object_info.decrypted_parts_size() {
+            Some(size) if object_info.is_multipart() => (size, None),
+            _ => match sio::decrypted_size(object_info.size as u64) {
                 Ok(size) => (size as i64, None),
                 Err(_) => (0, Some(anyhow::Error::new(TamperError::ObjectTampered))), // assign correct error type
-            };
+            },
         }
-
-        let mut size: i64 = 0;
-        for part in object_info.parts.iter() {
-            let Ok(part_size) = sio::decrypted_size(part.size as u64) else {
-                return (-1, Some(anyhow::Error::new(TamperError::ObjectTampered)));
-            };
-            size += part_size as i64;
-        }
-        (size, None)
     }
 }
 
 impl ObjectInfo {
     // decryptStoredPartsChecksumsWith decrypts the object checksum through `dec` when the object is encrypted, then saves
     // the part checksum values on the parts. A decrypter that opens nothing leaves an encrypted object's checksum sealed.
-    // `ssecKey` is the SSE-C customer key. An SSE-C object cannot be opened without it: with an empty key the sealed
-    // `Checksum` stays on the object (no doomed unseal, no log line) and `decryptPartsChecksums(headers)` of the request
-    // path fills the parts later.
-    pub fn decrypt_stored_parts_checksums_with(&mut self, dec: &dyn MetaDecrypter, ssec_key: &[u8]) {
+    // An SSE-C object cannot be opened without the customer key, which this path does not hold: its sealed `Checksum`
+    // stays on the object (no doomed unseal, no log line) and `decryptPartsChecksums(headers)` of the request path
+    // fills the parts later.
+    pub fn decrypt_stored_parts_checksums_with(&mut self, dec: &dyn MetaDecrypter) {
         let object_info = self;
         let mut data = object_info.checksum.clone();
         if data.len() == 0 {
             return;
         }
         let (_, encrypted) = crypto::is_encrypted(&object_info.user_defined);
-        if encrypted && ssec_key.is_empty() && crypto::Type::is_encrypted(&crypto::SSEC, &object_info.user_defined) {
+        if encrypted && crypto::Type::is_encrypted(&crypto::SSEC, &object_info.user_defined) {
             return;
         }
         if encrypted {
             if !dec.decrypts() {
                 return;
             }
-            data = match dec.decrypt_object_meta(object_info, ssec_key, "object-checksum", data) {
+            data = match dec.decrypt_object_meta(object_info, &[], "object-checksum", data) {
                 Ok(data) => data,
                 Err(error) => {
                     log_checksum_decrypt_error(error);

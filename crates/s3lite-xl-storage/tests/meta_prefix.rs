@@ -70,22 +70,22 @@ fn version(object: &str, secs: i64) -> FileInfo {
 }
 
 /// The drive through the storage port (the inherent methods of the wrapper have another shape).
-fn api(d: &XlStorageDiskIDCheck) -> &dyn StorageAPI {
-    d
+fn api(disk_id_check: &XlStorageDiskIDCheck) -> &dyn StorageAPI {
+    disk_id_check
 }
 
-async fn make_bucket(d: &XlStorageDiskIDCheck) {
-    api(d).make_vol(&Ctx::background(), BUCKET.to_string()).await.unwrap();
+async fn make_bucket(disk_id_check: &XlStorageDiskIDCheck) {
+    api(disk_id_check).make_vol(&Ctx::background(), BUCKET.to_string()).await.unwrap();
 }
 
-async fn write(d: &XlStorageDiskIDCheck, file_info: FileInfo) {
+async fn write(disk_id_check: &XlStorageDiskIDCheck, file_info: FileInfo) {
     let path = StoragePath::new(BUCKET, file_info.name.clone());
-    api(d).write_metadata(&Ctx::background(), String::new(), path, file_info).await.unwrap();
+    api(disk_id_check).write_metadata(&Ctx::background(), String::new(), path, file_info).await.unwrap();
 }
 
-async fn read(d: &XlStorageDiskIDCheck, object: &str, version_id: &str) -> FileInfo {
+async fn read(disk_id_check: &XlStorageDiskIDCheck, object: &str, version_id: &str) -> FileInfo {
     let loc = VersionLoc { origvolume: String::new(), path: StoragePath::new(BUCKET, object), version_id: version_id.to_string() };
-    api(d).read_version(&Ctx::background(), loc, ReadOptions::default()).await.unwrap()
+    api(disk_id_check).read_version(&Ctx::background(), loc, ReadOptions::default()).await.unwrap()
 }
 
 fn raw_xl_meta(directory: &Path, object: &str) -> Vec<u8> {
@@ -104,19 +104,19 @@ fn assert_logical(file_info: &FileInfo) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_drive_stores_the_configured_prefix_and_reads_it_back_as_the_logical_one() {
-    for p in [MetaPrefix::S3lite, MetaPrefix::Upstream] {
-        let directory = drive_dir(&format!("roundtrip-{p:?}"));
-        let d = open(&directory.0, p);
-        make_bucket(&d).await;
+    for prefix in [MetaPrefix::S3lite, MetaPrefix::Upstream] {
+        let directory = drive_dir(&format!("roundtrip-{prefix:?}"));
+        let disk_id_check = open(&directory.0, prefix);
+        make_bucket(&disk_id_check).await;
         let file_info = version("photos/cat.jpg", 1_700_000_000);
         let vid = file_info.version_id.clone();
-        write(&d, file_info).await;
+        write(&disk_id_check, file_info).await;
 
         let raw = raw_xl_meta(&directory.0, "photos/cat.jpg");
-        let other = if p == MetaPrefix::S3lite { MetaPrefix::Upstream } else { MetaPrefix::S3lite };
-        assert!(contains(&raw, &format!("{}compression", p.canonical())), "{p:?}: stored under the configured prefix");
-        assert!(!contains(&raw, other.canonical()) && !contains(&raw, other.lower()), "{p:?}: no trace of the other prefix");
-        assert_logical(&read(&d, "photos/cat.jpg", &vid).await);
+        let other = if prefix == MetaPrefix::S3lite { MetaPrefix::Upstream } else { MetaPrefix::S3lite };
+        assert!(contains(&raw, &format!("{}compression", prefix.canonical())), "{prefix:?}: stored under the configured prefix");
+        assert!(!contains(&raw, other.canonical()) && !contains(&raw, other.lower()), "{prefix:?}: no trace of the other prefix");
+        assert_logical(&read(&disk_id_check, "photos/cat.jpg", &vid).await);
     }
 }
 

@@ -32,13 +32,9 @@ impl BooleanFunc {
         format!("{}:{}:{}", BOOLEAN, self.k, self.value)
     }
 
-    /// toMap - map representation of this function.
+    /// toMap - map representation of this function (the constructor accepts the one supported key only).
     pub fn to_map(&self) -> HashMap<Key, ValueSet> {
-        let mut values = HashMap::new();
-        if self.k.is_valid() {
-            values.insert(self.k.clone(), new_value_set([Value::Str(self.value.clone())]));
-        }
-        values
+        HashMap::from([(self.k.clone(), new_value_set([Value::Str(self.value.clone())]))])
     }
 }
 
@@ -47,11 +43,10 @@ pub fn new_boolean_func(key: Key, values: &ValueSet, _q: &str) -> std::result::R
     if !key.is(AWS_SECURE_TRANSPORT) {
         return Err(format!("only {} key is allowed for {} condition", AWS_SECURE_TRANSPORT, BOOLEAN));
     }
-    if values.len() != 1 {
+    let Some(value) = values.only_value() else {
         return Err("only one value is allowed for boolean condition".to_string());
-    }
-    let value = values.0.iter().next().cloned().unwrap_or(Value::Int(0));
-    match &value {
+    };
+    match value {
         Value::Bool(_) => {}
         Value::Str(text) => {
             if go_parse_bool(text).is_none() {
@@ -61,11 +56,6 @@ pub fn new_boolean_func(key: Key, values: &ValueSet, _q: &str) -> std::result::R
         Value::Int(_) => return Err("value must be a boolean for boolean condition".to_string()),
     }
     Ok(Function::Bool(BooleanFunc { k: key, value: value.string() }))
-}
-
-/// NewBoolFunc - returns new Bool function.
-pub fn new_bool_func(key: Key, value: bool) -> std::result::Result<Function, String> {
-    new_boolean_func(key, &new_value_set([new_bool_value(value)]), "")
 }
 
 /// NullFunc - Null condition function. It checks whether the key is not present in the given values.
@@ -102,13 +92,13 @@ impl NullFunc {
 
 /// newNullFunc - returns new Null function.
 pub fn new_null_func(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
-    if values.len() != 1 {
+    let Some(value) = values.only_value() else {
         return Err("only one value is allowed for Null condition".to_string());
-    }
-    let value = match values.0.iter().next() {
-        Some(Value::Bool(flag)) => *flag,
-        Some(Value::Str(text)) => go_parse_bool(text).ok_or("value must be a boolean string for Null condition")?,
-        _ => return Err("value must be a boolean for Null condition".to_string()),
+    };
+    let value = match value {
+        Value::Bool(flag) => *flag,
+        Value::Str(text) => go_parse_bool(text).ok_or("value must be a boolean string for Null condition")?,
+        Value::Int(_) => return Err("value must be a boolean for Null condition".to_string()),
     };
     Ok(Function::Null(NullFunc { k: key, value }))
 }

@@ -3,6 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
 use crate::internal::http as xhttp;
+use s3lite_ctx::Ctx;
 
  // github.com/google/uuid
 
@@ -60,7 +61,7 @@ pub(crate) struct RestoreGeneration {
 pub(crate) static RESTORE_FIELD_KEYS: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![xhttp::AMZ_RESTORE, xhttp::AMZ_RESTORE_EXPIRY_DAYS, xhttp::AMZ_RESTORE_REQUEST_DATE, RESTORE_ATTEMPT_KEY]);
 
 /// The restore fields that the metadata of one drive holds, next to a key that tells equal sets of fields apart.
-fn restore_fields_of(meta: &FileInfo) -> (String, HashMap<String, String>) {
+pub(crate) fn restore_fields_of(meta: &FileInfo) -> (String, HashMap<String, String>) {
     let mut key = String::new();
     let mut fields: HashMap<String, String> = HashMap::new();
     for field_key in RESTORE_FIELD_KEYS.iter() {
@@ -85,10 +86,8 @@ pub(crate) fn restore_heal_meta(metas: &[FileInfo], latest: FileInfo, quorum: us
         *counts.entry(key.clone()).or_insert(0) += 1;
         fields.insert(key, meta_fields);
     }
-    if fields.values().all(HashMap::is_empty) {
-        return (latest, None);
-    }
-    let Some((best, best_count)) = counts.iter().max_by_key(|(_, count)| **count) else {
+    let some_drive_holds_restore_fields = fields.values().any(|fields| !fields.is_empty());
+    let Some((best, best_count)) = counts.iter().max_by_key(|(_, count)| **count).filter(|_| some_drive_holds_restore_fields) else {
         return (latest, None);
     };
     if *best_count < quorum {
@@ -117,10 +116,10 @@ pub(crate) fn restore_neutral_revision(ver: &XlMetaV2ShallowVersion, meta_v: u8)
     (version_revision(&XlMetaV2ShallowVersion { header: version.header(), meta: metadata }, XL_META_VERSION), true)
 }
 
-/// Waits for `delay`; false when the server shuts down meanwhile.
-pub(crate) async fn sleep_unless_cancelled(delay: Duration) -> bool {
+/// Waits for `delay`; false when `shutdown` ends (the server stops) meanwhile.
+pub(crate) async fn sleep_unless_cancelled(shutdown: &Ctx, delay: Duration) -> bool {
     tokio::select! {
-        _ = GLOBAL_CONTEXT.cancelled() => false,
+        _ = shutdown.cancelled() => false,
         _ = tokio::time::sleep(delay) => true,
     }
 }

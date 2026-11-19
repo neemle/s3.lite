@@ -39,11 +39,10 @@ pub async fn validate_admin_signature_with(auth: &AuthCtx<'_>, ctx: &Ctx, head: 
     if s3_err != ERR_NONE {
         return (cred, owner, s3_err);
     }
-    if let Some(info) = logger::get_req_info(ctx) {
-        info.set_cred(cred.clone());
-        info.set_owner(owner);
-        info.set_region(auth.cfg.site.read().region());
-    }
+    let info = logger::request_info(ctx);
+    info.set_cred(cred.clone());
+    info.set_owner(owner);
+    info.set_region(auth.cfg.site.read().region());
     (cred, owner, ERR_NONE)
 }
 

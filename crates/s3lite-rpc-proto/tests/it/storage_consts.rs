@@ -88,6 +88,6 @@ fn storage_method_and_query_names_are_unique_apart_from_the_go_aliases() {
     for (name, actual, _) in wire_table().into_iter().filter(|(n, _, _)| n.starts_with("storageRESTMethod")) {
         seen.entry(actual).or_insert_with(Vec::new).push(name);
     }
-    let dups: Vec<_> = seen.values().filter(|v| v.len() > 1).collect();
+    let dups: Vec<_> = seen.values().filter(|names| names.len() > 1).collect();
     assert_eq!(dups, vec![&vec!["storageRESTMethodReadFile", "storageRESTMethodRenameFile"]]);
 }

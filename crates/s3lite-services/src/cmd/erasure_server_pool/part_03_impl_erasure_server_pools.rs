@@ -169,20 +169,18 @@ impl ErasureServerPools {
             ..Default::default()
         }).await;
 
-        let err = match err {
-            Some(err) if !is_err_object_not_found(&err) => return Err(err),
-            other => other,
+        // An object that exists is written where it is, also when its pool cannot read it for lack of quorum.
+        let Some(err) = err else {
+            return Ok(pinfo.index as i32);
         };
-
-        let mut index = pinfo.index as i32;
-        if err.as_ref().is_some_and(is_err_object_not_found) || pinfo.err.is_none() {
-            // will generate a temp object
-            index = self.get_available_pool_idx(ctx, object.bucket, object.object, size).await;
-            if index < 0 {
-                return Err(to_object_err(anyhow::Error::new(StorageError::DiskFull), &[]));
-            }
+        if !is_err_object_not_found(&err) {
+            return Err(err);
         }
-
+        // will generate a temp object
+        let index = self.get_available_pool_idx(ctx, object.bucket, object.object, size).await;
+        if index < 0 {
+            return Err(to_object_err(anyhow::Error::new(StorageError::DiskFull), &[]));
+        }
         Ok(index)
     }
 

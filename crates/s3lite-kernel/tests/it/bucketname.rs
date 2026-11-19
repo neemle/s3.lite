@@ -102,9 +102,9 @@ fn go_spelled_wrappers_agree_with_the_idiomatic_functions() {
         assert_eq!(check_valid_bucket_name_strict(n).is_ok(), validate_strict(n).is_ok(), "{n:?}");
         assert_eq!(is_valid_bucket_name(n), is_valid(n), "{n:?}");
         assert_eq!(is_valid_bucket_name_strict(n), is_valid_strict(n), "{n:?}");
-        if let Err(e) = check_valid_bucket_name_strict(n) {
-            assert_eq!(e.to_string(), validate_strict(n).unwrap_err().to_string());
-            assert!(s3lite_errkit::find::<_, BucketNameError>(&e).is_some());
+        if let Err(error) = check_valid_bucket_name_strict(n) {
+            assert_eq!(error.to_string(), validate_strict(n).unwrap_err().to_string());
+            assert!(s3lite_errkit::find::<_, BucketNameError>(&error).is_some());
         }
     }
 }
@@ -118,11 +118,11 @@ fn matches_the_reference_regular_expressions_on_a_generated_corpus() {
     let mut frontier = corpus.clone();
     for _ in 0..4 {
         let mut next = Vec::new();
-        for s in &frontier {
-            for c in alphabet {
-                let mut t = s.clone();
-                t.push(c);
-                next.push(t);
+        for test_frontier in &frontier {
+            for test_alphabet in alphabet {
+                let mut extended = test_frontier.clone();
+                extended.push(test_alphabet);
+                next.push(extended);
             }
         }
         corpus.extend(next.iter().cloned());

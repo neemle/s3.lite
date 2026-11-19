@@ -247,7 +247,7 @@ pub(crate) async fn init_config_subsystem(app: App, ctx: Ctx, new_object: Arc<dy
 
     // Initialize config system.
     let cfg_sys = app.cfg.config_sys.read().clone().unwrap();
-    if let Err(error) = cfg_sys.initialize(Some(&*new_object)).await {
+    if let Err(error) = cfg_sys.initialize(&*new_object).await {
         // Do not use fatalServerConfigError here: existing config.Err values
         // retain the historical log-and-continue behavior at this boundary.
         let is_migration_err = s3lite_errkit::find::<_, notify::LegacyDatabaseTargetError>(&error).is_some();

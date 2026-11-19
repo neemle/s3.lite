@@ -16,11 +16,11 @@ use std::collections::HashMap;
 const FIXTURE: &str = include_str!("fixtures/go_xml/go_xml.json");
 
 fn fixture() -> HashMap<String, (String, String)> {
-    let v: serde_json::Value = serde_json::from_str(FIXTURE).unwrap();
-    v.as_object()
+    let value: serde_json::Value = serde_json::from_str(FIXTURE).unwrap();
+    value.as_object()
         .unwrap()
         .iter()
-        .map(|(k, v)| (k.clone(), (v["in"].as_str().unwrap().to_string(), v["out"].as_str().unwrap().to_string())))
+        .map(|(k, value)| (k.clone(), (value["in"].as_str().unwrap().to_string(), value["out"].as_str().unwrap().to_string())))
         .collect()
 }
 
@@ -35,7 +35,7 @@ fn show(bytes: &[u8]) -> String {
 #[track_caller]
 fn same(name: &str, rust: &[u8], go: &str) {
     if rust != go.as_bytes() {
-        let n = rust.iter().zip(go.as_bytes()).position(|(a, b)| a != b).unwrap_or(rust.len().min(go.len()));
+        let n = rust.iter().zip(go.as_bytes()).position(|(rust_byte, go_byte)| rust_byte != go_byte).unwrap_or(rust.len().min(go.len()));
         panic!(
             "{}: Rust differs from Go at byte {}\n  rust: {}\n  go:   {}",
             name,
@@ -61,9 +61,9 @@ macro_rules! config_case {
 }
 
 fn versioning_xml(input: &str) -> Vec<u8> {
-    let mut r = input.as_bytes();
-    let v = versioning::parse_config(&mut r).unwrap();
-    xml::marshal(&v).unwrap()
+    let mut input_bytes = input.as_bytes();
+    let config = versioning::parse_config(&mut input_bytes).unwrap();
+    xml::marshal(&config).unwrap()
 }
 
 config_case!(versioning_enabled, "versioning_enabled", |i| versioning_xml(&i));
@@ -73,24 +73,24 @@ config_case!(versioning_excluded, "versioning_excluded", |i| versioning_xml(&i))
 #[test]
 fn versioning_unconfigured() {
     let (_, out) = go("versioning_none");
-    let v = versioning::Versioning { xmlns: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(), ..Default::default() };
-    same("versioning_none", &xml::marshal(&v).unwrap(), &out);
+    let test_versioning = versioning::Versioning { xmlns: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(), ..Default::default() };
+    same("versioning_none", &xml::marshal(&test_versioning).unwrap(), &out);
     let (_, out) = go("versioning_zero");
     same("versioning_zero", &xml::marshal(&versioning::Versioning::default()).unwrap(), &out);
 }
 
 fn sse_xml(input: &str) -> Vec<u8> {
-    let c = encryption::parse_bucket_sse_config(input.as_bytes()).unwrap();
-    xml::marshal(&c).unwrap()
+    let bucket_sse_config = encryption::parse_bucket_sse_config(input.as_bytes()).unwrap();
+    xml::marshal(&bucket_sse_config).unwrap()
 }
 
 config_case!(sse_aes256, "sse_aes256", |i| sse_xml(&i));
 config_case!(sse_kms, "sse_kms", |i| sse_xml(&i));
 
 fn lock_xml(input: &str) -> Vec<u8> {
-    let mut r = input.as_bytes();
-    let c = objectlock::parse_object_lock_config(&mut r).unwrap();
-    xml::marshal(&c).unwrap()
+    let mut input_bytes = input.as_bytes();
+    let object_lock_config = objectlock::parse_object_lock_config(&mut input_bytes).unwrap();
+    xml::marshal(&object_lock_config).unwrap()
 }
 
 config_case!(lock_days, "lock_days", |i| lock_xml(&i));
@@ -98,24 +98,24 @@ config_case!(lock_years, "lock_years", |i| lock_xml(&i));
 config_case!(lock_norule, "lock_norule", |i| lock_xml(&i));
 
 config_case!(object_retention, "retention", |i| {
-    let mut r = i.as_bytes();
-    let c = objectlock::parse_object_retention(&mut r).unwrap();
-    encode_response(&c)
+    let mut reader = i.as_bytes();
+    let parsed = objectlock::parse_object_retention(&mut reader).unwrap();
+    encode_response(&parsed)
 });
 config_case!(object_legalhold, "legalhold", |i| {
-    let mut r = i.as_bytes();
-    let c = objectlock::parse_object_legal_hold(&mut r).unwrap();
-    encode_response(&c)
+    let mut reader = i.as_bytes();
+    let parsed = objectlock::parse_object_legal_hold(&mut reader).unwrap();
+    encode_response(&parsed)
 });
 config_case!(object_legalhold_off, "legalhold_off_nons", |i| {
-    let mut r = i.as_bytes();
-    let c = objectlock::parse_object_legal_hold(&mut r).unwrap();
-    encode_response(&c)
+    let mut reader = i.as_bytes();
+    let parsed = objectlock::parse_object_legal_hold(&mut reader).unwrap();
+    encode_response(&parsed)
 });
 
 fn lc_xml(input: &str) -> Vec<u8> {
-    let c = lifecycle::parse_lifecycle_config_with_id(input.as_bytes()).unwrap();
-    c.marshal_xml_bytes().unwrap()
+    let lifecycle_config_with_id = lifecycle::parse_lifecycle_config_with_id(input.as_bytes()).unwrap();
+    lifecycle_config_with_id.marshal_xml_bytes().unwrap()
 }
 
 config_case!(lc_prefix_days, "lc_prefix_days", |i| lc_xml(&i));
@@ -128,9 +128,9 @@ config_case!(lc_empty_filter, "lc_empty_filter", |i| lc_xml(&i));
 config_case!(lc_size_only, "lc_size_only", |i| lc_xml(&i));
 
 fn repl_xml(input: &str) -> Vec<u8> {
-    let mut r = input.as_bytes();
-    let c = replication::parse_config(&mut r).unwrap();
-    xml::marshal(&c).unwrap()
+    let mut input_bytes = input.as_bytes();
+    let config = replication::parse_config(&mut input_bytes).unwrap();
+    xml::marshal(&config).unwrap()
 }
 
 config_case!(repl_basic, "repl_basic", |i| repl_xml(&i));
@@ -140,43 +140,43 @@ config_case!(repl_and_tags, "repl_and_tags", |i| repl_xml(&i));
 fn notification_configs() {
     // the handler parses with a target list; the bytes stored are xml.Marshal(config) after SetRegion + default namespace
     let (i, out) = go("notification_queue");
-    let mut c = event::Config::default();
-    c.unmarshal_xml(&i).unwrap();
-    c.set_region("");
-    same("notification_queue", &xml::marshal(&c).unwrap(), &out);
+    let mut config = event::Config::default();
+    config.unmarshal_xml(&i).unwrap();
+    config.set_region("");
+    same("notification_queue", &xml::marshal(&config).unwrap(), &out);
 
     let (i, out) = go("notification_nofilter");
-    let mut c = event::Config::default();
-    c.unmarshal_xml(&i).unwrap();
-    c.set_region("us-east-1");
-    c.xmlns = "http://s3.amazonaws.com/doc/2006-03-01/".to_string();
-    same("notification_nofilter", &xml::marshal(&c).unwrap(), &out);
+    let mut config = event::Config::default();
+    config.unmarshal_xml(&i).unwrap();
+    config.set_region("us-east-1");
+    config.xmlns = "http://s3.amazonaws.com/doc/2006-03-01/".to_string();
+    same("notification_nofilter", &xml::marshal(&config).unwrap(), &out);
 
     let (_, out) = go("notification_empty");
     same("notification_empty", &xml::marshal(&event::Config::default()).unwrap(), &out);
     let (_, out) = go("notification_empty_ns");
-    let c = event::Config { xmlns: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(), ..Default::default() };
-    same("notification_empty_ns", &xml::marshal(&c).unwrap(), &out);
+    let config = event::Config { xmlns: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(), ..Default::default() };
+    same("notification_empty_ns", &xml::marshal(&config).unwrap(), &out);
 }
 
 #[test]
 fn tagging_configs() {
     let (i, out) = go("tagging_bucket");
-    let t = tags::parse_bucket_xml(i.as_bytes()).unwrap();
-    same("tagging_bucket", &xml::marshal(&t).unwrap(), &out);
+    let tagging = tags::parse_bucket_xml(i.as_bytes()).unwrap();
+    same("tagging_bucket", &xml::marshal(&tagging).unwrap(), &out);
     let (i, out) = go("tagging_object");
-    let t = tags::parse_object_xml(i.as_bytes()).unwrap();
-    same("tagging_object", &xml::marshal(&t).unwrap(), &out);
+    let tagging = tags::parse_object_xml(i.as_bytes()).unwrap();
+    same("tagging_object", &xml::marshal(&tagging).unwrap(), &out);
     let (i, out) = go("tagging_empty");
-    let t = tags::parse_object_xml(i.as_bytes()).unwrap();
-    same("tagging_empty", &xml::marshal(&t).unwrap(), &out);
+    let tagging = tags::parse_object_xml(i.as_bytes()).unwrap();
+    same("tagging_empty", &xml::marshal(&tagging).unwrap(), &out);
 }
 
 #[test]
 fn policy_json() {
     let (i, out) = go("policy_bucket");
-    let p = s3lite_api::pkg::policy::parse_bucket_policy_config(i.as_bytes(), "bkt").unwrap();
-    same("policy_bucket", &serde_json::to_vec(&p).unwrap(), &out);
+    let bucket_policy_config = s3lite_api::pkg::policy::parse_bucket_policy_config(i.as_bytes(), "bkt").unwrap();
+    same("policy_bucket", &serde_json::to_vec(&bucket_policy_config).unwrap(), &out);
 }
 
 // ---- API error and STS responses ----
@@ -186,8 +186,8 @@ macro_rules! resp_case {
         #[test]
         fn $test() {
             let (_, out) = go($name);
-            let v = $value;
-            same($name, &$enc(&v), &out);
+            let built = $value;
+            same($name, &$enc(&built), &out);
         }
     };
 }
@@ -220,7 +220,7 @@ resp_case!(
 #[test]
 fn object_attributes() {
     let (_, out) = go("object_attributes");
-    let v = GetObjectAttributesResponse {
+    let get_object_attributes_response = GetObjectAttributesResponse {
         e_tag: "etag".into(),
         storage_class: "STANDARD".into(),
         object_size: 5,
@@ -233,30 +233,30 @@ fn object_attributes() {
             ..Default::default()
         }),
     };
-    same("object_attributes", &encode_response(&v), &out);
+    same("object_attributes", &encode_response(&get_object_attributes_response), &out);
 }
 
 #[test]
 fn sts_responses() {
     let (_, out) = go("sts_error");
-    let mut e = STSErrorResponse::default();
-    e.error = STSErrorResponseError { type_: "Sender".into(), code: "InvalidParameterValue".into(), message: "bad".into() };
-    e.request_id = "RID".into();
-    same("sts_error", &encode_response(&e), &out);
+    let mut sts_error_response = STSErrorResponse::default();
+    sts_error_response.error = STSErrorResponseError { type_: "Sender".into(), code: "InvalidParameterValue".into(), message: "bad".into() };
+    sts_error_response.request_id = "RID".into();
+    same("sts_error", &encode_response(&sts_error_response), &out);
 
     use chrono::TimeZone;
     let (_, out) = go("sts_assume_role");
-    let mut r = AssumeRoleResponse::default();
-    r.result.credentials = s3lite_api::internal::auth::Credentials {
+    let mut assume_role_response = AssumeRoleResponse::default();
+    assume_role_response.result.credentials = s3lite_api::internal::auth::Credentials {
         access_key: "AK".into(),
         secret_key: "SK".into(),
         session_token: "ST".into(),
         expiration: chrono::Utc.with_ymd_and_hms(2030, 1, 2, 3, 4, 5).unwrap().into(),
         ..Default::default()
     };
-    r.result.assumed_role_user = AssumedRoleUser { arn: "arn".into(), assumed_role_id: "arid".into() };
-    r.response_metadata.request_id = "RID".into();
-    same("sts_assume_role", &encode_response(&r), &out);
+    assume_role_response.result.assumed_role_user = AssumedRoleUser { arn: "arn".into(), assumed_role_id: "arid".into() };
+    assume_role_response.response_metadata.request_id = "RID".into();
+    same("sts_assume_role", &encode_response(&assume_role_response), &out);
 }
 
 /// x-amz-meta-* response headers: RFC 2047 words over the raw bytes of the stored value (invalid UTF-8 included).

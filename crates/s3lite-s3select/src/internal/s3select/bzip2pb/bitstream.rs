@@ -13,9 +13,7 @@ pub(crate) fn shift_right(input: &mut [u8]) {
     for pos in (1..input.len()).rev() {
         input[pos] = (input[pos] >> 1) & 0x7f | (input[pos - 1] & 1) << 7;
     }
-    if !input.is_empty() {
-        input[0] >>= 1;
-    }
+    input[0] >>= 1;
 }
 
 fn le32(bytes: &[u8]) -> u32 {

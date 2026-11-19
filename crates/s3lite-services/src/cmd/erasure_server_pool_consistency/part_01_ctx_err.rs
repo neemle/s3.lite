@@ -27,11 +27,6 @@ pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
 }
 
 
-// time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-pub(super) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
-    timestamp.is_zero()
-}
-
 // time.Parse(time.RFC3339Nano, s)
 pub(super) fn time_parse_rfc3339_nano(text: &str) -> Result<Timestamp> {
     Ok(Timestamp(DateTime::parse_from_rfc3339(text)?.with_timezone(&Utc)))
@@ -209,7 +204,7 @@ impl ErasureServerPools {
     // reconciliation of this version from the same reads. Without opts.NoLock
     // it takes the read lock itself.
     pub(crate) async fn check_data_movement_copies(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<GetObjectInfoFn> {
-        if timestamp_is_zero(&options.m_time) {
+        if options.m_time.is_zero() {
             // The set layer would stamp the moved copy as the newest one.
             return Err(anyhow::Error::from(RequestError::InvalidArgument));
         }

@@ -2,9 +2,11 @@
 #![warn(unused_must_use)]
 
 mod decoder;
-pub use decoder::*;
+pub(crate) use decoder::*;
 mod errors;
 pub(crate) use errors::*;
-pub mod scanner;
-pub use scanner::*;
+pub(crate) mod scanner;
+pub(crate) use scanner::*;
 mod scratch;
+#[cfg(test)]
+mod corner_tests;

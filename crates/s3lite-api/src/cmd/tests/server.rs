@@ -376,15 +376,14 @@ fn apply_config_lines(app: &'static AppState, config_lines: &[String]) {
     }
     let mut server_config = app.cfg.server_config.write();
     let mut config = server_config.clone().unwrap_or_default();
-    config.read_config(&mut std::io::Cursor::new(config_lines.join("
-").into_bytes())).expect("config lines");
+    config.read_config(&mut std::io::Cursor::new(config_lines.join("\n").into_bytes())).expect("config lines");
     *server_config = Some(config);
 }
 
 /// The stages of the boot after the object layer exists: configuration, IAM, bucket metadata, tiers, site replication.
 async fn initialize(app: &'static AppState, ctx: &Ctx, objects: Arc<dyn ObjectLayer>, config_lines: &[String]) {
     let config_sys = app.cfg.config_sys.read().clone().unwrap();
-    config_sys.initialize(Some(&*objects)).await.expect("config");
+    config_sys.initialize(&*objects).await.expect("config");
     apply_config_lines(app, config_lines);
     let iam_sys = app.iam.iam_sys.read().clone().unwrap();
     iam_sys.initialize(ctx, objects.clone(), None, Duration::from_secs(3600)).await;

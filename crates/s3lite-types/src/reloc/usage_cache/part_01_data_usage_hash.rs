@@ -252,14 +252,10 @@ pub(crate) struct DataUsageEntryV7 {
     pub objects: u64,
     #[serde(rename = "vs", default)]
     pub versions: u64, // Versions that are not delete markers.
-    #[serde(rename = "dms", default)]
-    pub delete_markers: u64,
+    // The delete markers, the versions histogram and the tier statistics of version 7 are not migrated: the scanner
+    // counts them again in its next cycle.
     #[serde(rename = "szs", default)]
     pub obj_sizes: SizeHistogramV1,
-    #[serde(rename = "vh", default)]
-    pub obj_versions: VersionsHistogram,
-    #[serde(rename = "ats", default, skip_serializing_if = "Option::is_none")]
-    pub all_tier_stats: Option<Box<AllTierStats>>,
     #[serde(rename = "c", default)]
     pub compacted: bool,
 }

@@ -26,7 +26,7 @@ impl BucketTargetSys {
     }
 
     /// Probes all known endpoints and replaces the health map with what they answered.
-    async fn check_endpoints(&self, ctx: &Ctx) {
+    pub(crate) async fn check_endpoints(&self, ctx: &Ctx) {
         let endpoints: Vec<admin_types::ServerProperties> = {
             let _guard = self.h_mutex.read();
             self.hc.lock().values().map(|health| admin_types::ServerProperties { endpoint: health.endpoint.clone(), scheme: health.scheme.clone(), ..Default::default() }).collect()
@@ -45,7 +45,7 @@ impl BucketTargetSys {
         let mut refreshed: HashMap<String, EpHealth> = HashMap::with_capacity(endpoints.len());
         let start = std::time::Instant::now();
 
-        let mut receiver = self.hc_client.as_ref().unwrap().alive(&check_ctx, endpoints);
+        let mut receiver = self.hc_client.alive(&check_ctx, endpoints);
         while let Some(result) = receiver.recv().await {
             let host = url_host(&result.endpoint);
             let previous = {
@@ -223,7 +223,7 @@ impl BucketTargetSys {
         });
         let scheme = if target.secure { "https" } else { "http" };
         let server = admin_types::ServerProperties { endpoint: target.endpoint.clone(), scheme: scheme.to_string(), ..Default::default() };
-        let result = self.hc_client.as_ref().unwrap().alive(&check_ctx, vec![server]).recv().await.unwrap();
+        let result = self.hc_client.alive(&check_ctx, vec![server]).recv().await.unwrap();
 
         // cancel()
         timeout.abort();

@@ -65,6 +65,8 @@ fn cpufreq_errors() {
     fx.remove("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_cur_freq");
     assert_eq!(get_cpu_freq_stats().unwrap()[0].cpuinfo_current_frequency, None); // optional counters may be missing
     fx.remove("/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver");
+    assert!(get_cpu_freq_stats().unwrap_err().starts_with("open /sys/devices/system/cpu/cpu0/cpufreq/scaling_driver"), "a text file is required");
+    fx.remove("/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver");
     assert!(get_cpu_freq_stats().unwrap_err().contains("scaling_driver")); // required ones may not
 }
 
@@ -202,7 +204,8 @@ fn mount_table_lines_are_parsed_like_gopsutil() {
 fn partitions_combine_mounts_usage_and_drive_data() {
     let fx = Fixture::new("partitions");
     let mounts = format!(
-        "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n2 1 0:5 / /missing/dir rw - ext4 /dev/sdb1 rw\n3 1 0:6 / /proc rw - proc none rw\n4 1 7:0 / {} rw - ext4 /dev/loop0 rw\n5 1 0:7 / /sys rw - sysfs sysfs rw\n",
+        "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n2 1 0:5 / /missing/dir rw - ext4 /dev/sdb1 rw\n3 1 0:6 / /proc rw - proc none rw\n4 1 7:0 / {} rw - ext4 /dev/loop0 rw\n5 1 0:7 / /sys rw - sysfs sysfs rw\n6 1 0:8 / {} rw - ext4 scratch rw\n",
+        std::env::temp_dir().display(),
         std::env::temp_dir().display()
     );
     fx.write("/proc/1/mountinfo", &mounts).write("/proc/filesystems", "nodev\tsysfs\nnodev\tproc\n\text4\n");
@@ -210,13 +213,14 @@ fn partitions_combine_mounts_usage_and_drive_data() {
     let partitions = block_on(get_partitions(&(), "n:9000"));
     assert!(partitions.node_common.error.is_empty(), "{}", partitions.node_common.error);
     let by_dev: HashMap<&str, &Partition> = partitions.partitions.iter().map(|x| (x.device.as_str(), x)).collect();
-    assert_eq!(by_dev.len(), 3, "{:?}", partitions.partitions);
+    assert_eq!(by_dev.len(), 4, "{:?}", partitions.partitions);
     let root = by_dev["/dev/sda1"];
     assert_eq!((root.major, root.minor, root.model.as_str(), root.revision.as_str()), (8, 1, "Fixture SSD", "1.0"));
     assert_eq!((root.mountpoint.as_str(), root.fs_type.as_str()), ("/", "ext4"));
     assert!(root.space_total > 0 && root.space_free <= root.space_total && root.inode_total > 0 && root.error.is_empty());
     assert!(by_dev["/dev/sdb1"].error.contains("no such file or directory"), "{}", by_dev["/dev/sdb1"].error);
     assert_eq!(by_dev["/dev/loop0"].model, "");
+    assert_eq!(by_dev["scratch"].model, "", "a device that is not under /dev has no drive data");
 }
 
 #[test]
