@@ -317,14 +317,6 @@ mod lifecycle_vocabulary {
     use s3lite_bucket_rules::internal::bucket::lifecycle;
     use s3lite_time::Timestamp;
 
-    struct FailingReader;
-
-    impl std::io::Read for FailingReader {
-        fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
-            Err(std::io::Error::other("unreadable"))
-        }
-    }
-
     #[test]
     fn a_restore_request_is_read_with_its_select_parameters() {
         let xml = r#"<RestoreRequest><Type>SELECT</Type><Tier>Standard</Tier><Description>why</Description><SelectParameters><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV><FileHeaderInfo>USE</FileHeaderInfo></CSV></InputSerialization><OutputSerialization><CSV></CSV></OutputSerialization></SelectParameters><OutputLocation><S3><BucketName>out</BucketName><Prefix>p/</Prefix></S3></OutputLocation></RestoreRequest>"#;
@@ -342,8 +334,10 @@ mod lifecycle_vocabulary {
         assert!(SelectParameters::is_blank(&plain.select_parameters));
         assert_eq!(plain.days, 2);
 
-        let failing = parse_restore_request(FailingReader);
-        assert_eq!(failing.unwrap_err().to_string(), "unreadable");
+        let mut too_long = b"<RestoreRequest><Days>2</Days>".to_vec();
+        too_long.resize(MAX_RESTORE_OBJECT_REQUEST_SIZE as usize, b' ');
+        too_long.extend_from_slice(b"</RestoreRequest>");
+        assert!(parse_restore_request(&too_long).is_err(), "a body is read only up to the size limit, so its end tag is never seen");
         let broken = parse_restore_request(&b"<RestoreRequest><SelectParameters><Expression><x/></Expression></SelectParameters></RestoreRequest>"[..]);
         assert!(broken.is_err(), "select parameters of the wrong shape are refused");
 

@@ -10,11 +10,6 @@ impl ChecksumAlgo {
         msgp::append_uint8(output, self.0 as u8)
     }
 
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        Ok(self.encode_msg(bytes))
-    }
-
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.0, msgp::read_uint8_bytes), &["ChecksumAlgo"])
     }
@@ -25,11 +20,6 @@ impl ErasureAlgo {
     pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let output = bytes;
         msgp::append_uint8(output, self.0 as u8)
-    }
-
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        Ok(self.encode_msg(bytes))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -44,11 +34,6 @@ impl VersionType {
         msgp::append_uint8(output, self.0 as u8)
     }
 
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        Ok(self.encode_msg(bytes))
-    }
-
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.0, msgp::read_uint8_bytes), &["VersionType"])
     }
@@ -59,11 +44,6 @@ impl XlFlags {
     pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let output = bytes;
         msgp::append_uint8(output, self.0 as u8)
-    }
-
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        Ok(self.encode_msg(bytes))
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

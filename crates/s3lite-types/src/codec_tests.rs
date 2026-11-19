@@ -15,7 +15,7 @@ codec!(last_minute_latency, LastMinuteLatency, {
     latency.last_sec = 99;
     latency
 });
-codec!(last_minute_histogram, LastMinuteHistogram, LastMinuteHistogram::default(), encode_msg);
+codec!(last_minute_histogram, LastMinuteHistogram, LastMinuteHistogram::default());
 
 codec!(batch_job_kv, BatchJobKV, BatchJobKV { key: "k".into(), value: "v".into(), ..Default::default() });
 codec!(batch_job_notification, BatchJobNotification, BatchJobNotification { endpoint: "e".into(), token: "t".into(), ..Default::default() });

@@ -70,6 +70,8 @@ FOREIGN_NEWTYPE = {
 # The types of the files below this path encode without any error path: `encode_msg` returns the bytes and `marshal_msg`
 # is the `Result` wrapper the callers use (see load_model); the encoders of other crates call `encode_msg` for them.
 CANNOT_FAIL_FILES = 'crates/s3lite-types/'
+# Model flags: a struct of the set has the `marshal_msg` wrapper unless `no_marshal_msg` (nothing calls it); a scalar has it
+# only with `marshal_msg` (the callers use `encode_msg`).
 # the site replication statistics of s3lite-admin-types encode the same way (their `encode_msg` is hand written)
 CANNOT_FAIL_ENCODERS = {'madmin.RStat', 'madmin.TimedErrStats', 'madmin.LatencyStat', 'ProxyMetric'}
 INFALLIBLE_ENCODERS = {'allTierStats', 'currentScannerCycle', 'dataUsageCache', 'dataUsageCacheInfo', 'dataUsageEntry',
@@ -583,9 +585,9 @@ class StructEmitter:
 
     def with_marshal_wrapper(self, text):
         """`marshal_msg` of an encoder that cannot fail: the `Result` the callers and the golden tests expect."""
-        if not self.cannot_fail:
+        if not self.cannot_fail or self.spec.get('no_marshal_msg'):
             return text
-        return text + '\n' + fn_text('pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>>', ['Ok(self.encode_msg(bytes))'], doc='MarshalMsg implements msgp.Marshaler')
+        return text +'\n' + fn_text('pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>>', ['Ok(self.encode_msg(bytes))'], doc='MarshalMsg implements msgp.Marshaler')
 
     def wire_field_count(self):
         """The map size on the wire: all fields minus the omitted `omitempty` ones."""
@@ -683,7 +685,7 @@ def emit_scalar(gen, spec):
     decode = fn_text("pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]>", unmarshal)
     if cannot_fail:
         encode = fn_text('pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8>', ['let output = bytes;', expr], doc='EncodeMsg appends the encoding (it cannot fail)')
-        wrapper = '' if spec.get('no_marshal_msg') else fn_text('pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>>', ['Ok(self.encode_msg(bytes))'], doc='MarshalMsg implements msgp.Marshaler') + '\n'
+        wrapper = fn_text('pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>>', ['Ok(self.encode_msg(bytes))'], doc='MarshalMsg implements msgp.Marshaler') + '\n' if spec.get('marshal_msg') else ''
         return 'impl %s {\n%s\n%s%s}\n' % (rust, encode, wrapper, decode)
     marshal = ['let output = bytes;', expr if fallible else 'Ok(%s)' % expr]
     return 'impl %s {\n%s\n%s}\n' % (rust, fn_text('pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>>', marshal), decode)

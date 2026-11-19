@@ -149,10 +149,9 @@ pub struct RestoreObjectRequest {
 pub const MAX_RESTORE_OBJECT_REQUEST_SIZE: i64 = 2 << 20;
 
 // parseRestoreRequest parses RestoreObjectRequest from xml
-pub fn parse_restore_request(reader: impl std::io::Read) -> Result<RestoreObjectRequest> {
-    let mut raw = Vec::new();
-    std::io::Read::read_to_end(&mut std::io::Read::take(reader, MAX_RESTORE_OBJECT_REQUEST_SIZE as u64), &mut raw)?;
-    xml::decode_first(&raw)
+pub fn parse_restore_request(body: &[u8]) -> Result<RestoreObjectRequest> {
+    let limit = body.len().min(MAX_RESTORE_OBJECT_REQUEST_SIZE as usize);
+    xml::decode_first(&body[..limit])
 }
 
 // restoreObjStatus represents a restore-object's status. It can be either
