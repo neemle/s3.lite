@@ -3,28 +3,28 @@
  "crate": "s3lite-s3client",
  "gate": null,
  "lines": {
-  "covered": 2103,
-  "total": 3246,
-  "percent": 64.7874,
-  "uncovered": 1143
+  "covered": 2023,
+  "total": 2948,
+  "percent": 68.6228,
+  "uncovered": 925
  },
  "functions": {
-  "covered": 388,
-  "total": 604,
-  "percent": 64.2384,
-  "uncovered": 216
+  "covered": 370,
+  "total": 547,
+  "percent": 67.6417,
+  "uncovered": 177
  },
  "regions": {
-  "covered": 3045,
-  "total": 4763,
-  "percent": 63.9303,
-  "uncovered": 1718
+  "covered": 2944,
+  "total": 4382,
+  "percent": 67.1839,
+  "uncovered": 1438
  },
  "branches": {
-  "covered": 424,
-  "total": 742,
-  "percent": 57.1429,
-  "uncovered": 318
+  "covered": 409,
+  "total": 662,
+  "percent": 61.7825,
+  "uncovered": 253
  },
  "files": {
   "crates/s3lite-s3client/src/base.rs": {
@@ -40,22 +40,22 @@
    "branches": [108, 150]
   },
   "crates/s3lite-s3client/src/header.rs": {
-   "lines": [3, 38],
-   "functions": [1, 12],
-   "regions": [4, 44],
+   "lines": [3, 30],
+   "functions": [1, 10],
+   "regions": [4, 33],
    "branches": [0, 0]
   },
   "crates/s3lite-s3client/src/object.rs": {
-   "lines": [53, 82],
-   "functions": [12, 20],
-   "regions": [92, 135],
+   "lines": [49, 78],
+   "functions": [10, 18],
+   "regions": [86, 128],
    "branches": [4, 8]
   },
   "crates/s3lite-s3client/src/pkg/credentials/credentials.rs": {
-   "lines": [42, 50],
-   "functions": [8, 10],
-   "regions": [40, 49],
-   "branches": [8, 12]
+   "lines": [46, 46],
+   "functions": [8, 8],
+   "regions": [44, 44],
+   "branches": [9, 10]
   },
   "crates/s3lite-s3client/src/pkg/credentials/providers.rs": {
    "lines": [10, 193],
@@ -64,22 +64,16 @@
    "branches": [0, 72]
   },
   "crates/s3lite-s3client/src/pkg/encrypt.rs": {
-   "lines": [13, 78],
-   "functions": [3, 13],
-   "regions": [15, 94],
+   "lines": [13, 52],
+   "functions": [3, 9],
+   "regions": [15, 63],
    "branches": [0, 6]
   },
-  "crates/s3lite-s3client/src/pkg/policy.rs": {
-   "lines": [35, 50],
-   "functions": [3, 8],
-   "regions": [45, 66],
-   "branches": [12, 12]
-  },
   "crates/s3lite-s3client/src/pkg/replication.rs": {
-   "lines": [3, 174],
-   "functions": [1, 25],
-   "regions": [3, 218],
-   "branches": [0, 60]
+   "lines": [3, 68],
+   "functions": [1, 16],
+   "regions": [3, 78],
+   "branches": [0, 14]
   },
   "crates/s3lite-s3client/src/pkg/s3utils.rs": {
    "lines": [38, 64],
@@ -88,10 +82,10 @@
    "branches": [16, 28]
   },
   "crates/s3lite-s3client/src/pkg/set/part_01_string_set.rs": {
-   "lines": [81, 210],
-   "functions": [24, 54],
-   "regions": [87, 232],
-   "branches": [2, 24]
+   "lines": [52, 147],
+   "functions": [17, 33],
+   "regions": [52, 161],
+   "branches": [0, 20]
   },
   "crates/s3lite-s3client/src/pkg/set/part_02_impl_from_iterator_string_set.rs": {
    "lines": [9, 9],
@@ -100,9 +94,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-s3client/src/pkg/tags.rs": {
-   "lines": [103, 182],
-   "functions": [25, 47],
-   "regions": [130, 240],
+   "lines": [99, 172],
+   "functions": [23, 43],
+   "regions": [125, 229],
    "branches": [23, 38]
   },
   "crates/s3lite-s3client/src/request.rs": {
@@ -124,21 +118,21 @@
    "branches": [1, 4]
   },
   "crates/s3lite-s3client/src/types/part_01_header.rs": {
-   "lines": [94, 133],
-   "functions": [15, 26],
-   "regions": [108, 146],
-   "branches": [45, 50]
+   "lines": [85, 124],
+   "functions": [12, 23],
+   "regions": [97, 135],
+   "branches": [43, 46]
   },
   "crates/s3lite-s3client/src/types/part_02_impl_into_options_options.rs": {
-   "lines": [108, 136],
-   "functions": [19, 23],
-   "regions": [132, 178],
-   "branches": [24, 40]
+   "lines": [108, 121],
+   "functions": [19, 22],
+   "regions": [132, 153],
+   "branches": [24, 28]
   },
   "crates/s3lite-s3client/src/types/part_03_copy_src_options.rs": {
-   "lines": [38, 38],
-   "functions": [5, 5],
-   "regions": [36, 36],
+   "lines": [35, 35],
+   "functions": [4, 4],
+   "regions": [33, 33],
    "branches": [0, 0]
   },
   "crates/s3lite-s3client/src/xml.rs": {
@@ -150,7 +144,7 @@
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 9,
+ "unwrap_expect": 8,
  "tool": "cargo-llvm-cov 0.9.1 (stable, branch)",
  "mode": "pkg",
  "measured": "2026-11-19"
