@@ -5,6 +5,8 @@
 //! fails after the blocks before it were delivered, a bad stream CRC after the data of its last block. DOS-83.
 mod bitstream;
 mod block;
+#[cfg(test)]
+mod corner_tests;
 mod scanner;
 
 use super::comperr::CompErr;

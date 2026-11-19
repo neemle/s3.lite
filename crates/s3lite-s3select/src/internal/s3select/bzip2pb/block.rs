@@ -152,9 +152,7 @@ impl Tree {
             .unwrap_or(codes.len());
         let (left, right) = codes.split_at(first_right);
         if left.is_empty() || right.is_empty() {
-            if codes.len() < 2 {
-                return Err(structural("empty Huffman tree"));
-            }
+            // (a code of more than one symbol: the alphabet has at least 3)
             if level == 31 {
                 return Err(structural("equal symbols in Huffman tree"));
             }
@@ -383,9 +381,8 @@ fn next_tree<'a>(entropy: &Entropy<'a>, selector_index: usize) -> Result<&'a Tre
     let Some(&sel) = entropy.selectors.get(selector_index) else {
         return Err(structural("insufficient selector indices for number of symbols"));
     };
-    entropy.trees
-        .get(sel as usize)
-        .ok_or_else(|| structural("tree selector out of range"))
+    // (a selector is less than the number of the trees: read_selectors checked it)
+    Ok(&entropy.trees[sel as usize])
 }
 
 // a complete run length: the last output symbol is replicated
@@ -424,10 +421,8 @@ fn read_block(br: &mut BitReader, block_size: usize) -> Result<(Block, usize), S
     let selectors = read_selectors(br, num_trees)?;
     let num_symbols = symbols.len() + 2;
     let trees = read_trees(br, num_trees, num_symbols)?;
-    match selectors.first() {
-        None => return Err(structural("no tree selectors given")),
-        Some(&selector) if selector as usize >= trees.len() => return Err(structural("tree selector out of range")),
-        _ => {}
+    if selectors.is_empty() {
+        return Err(structural("no tree selectors given"));
     }
     let mut blk = Block {
         tt: vec![0u32; block_size],

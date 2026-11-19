@@ -45,3 +45,5 @@ mod gzip_extra_field_tests;
 mod lz4_corner_tests;
 #[cfg(test)]
 mod s2_input_tests;
+#[cfg(test)]
+mod zstd_corner_tests;

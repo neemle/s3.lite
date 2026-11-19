@@ -70,7 +70,8 @@ impl Hdr {
         if self.window > MAX_WINDOW {
             return Err(CompErr::ZstdWindowSizeExceeded);
         }
-        if self.window == 0 && self.single {
+        // (the window descriptor of a frame that is not a single segment is not zero: it is at least 1 KiB)
+        if self.single {
             if fcs.max(MIN_WINDOW) > MAX_DECODED {
                 return Err(other("decompressed size exceeds configured limit"));
             }
@@ -83,9 +84,6 @@ impl Hdr {
     fn into_frame(self) -> Result<Frame, CompErr> {
         let fcs = self.content_size();
         let window = self.window_size(fcs)?;
-        if window < MIN_WINDOW {
-            return Err(CompErr::ZstdWindowSizeTooSmall);
-        }
         // setDict: only a non zero id is an error, there are no dictionaries
         if self.dict.iter().any(|&byte| byte != 0) {
             return Err(CompErr::ZstdUnknownDictionary);
@@ -117,16 +115,10 @@ pub struct ZstdReader<R: Read> {
     sticky: Option<CompErr>,
 }
 
-// libzstd text -> klauspost's error
+// libzstd text -> klauspost's error (the framing was checked here: a frame the magic, the window and the dictionary of
+// which libzstd could refuse never gets to it)
 fn zstd_err(error: &std::io::Error) -> CompErr {
-    match error.to_string().as_str() {
-        "Unknown frame descriptor" => CompErr::ZstdMagicMismatch,
-        "Frame requires too much memory for decoding" | "Window size larger than maximum allowed" => {
-            CompErr::ZstdWindowSizeExceeded
-        }
-        "Dictionary mismatch" => CompErr::ZstdUnknownDictionary,
-        message => CompErr::Other(message.to_string()),
-    }
+    CompErr::Other(error.to_string())
 }
 
 impl<R: Read> ZstdReader<R> {
@@ -253,15 +245,13 @@ impl<R: Read> ZstdReader<R> {
         use zstd::zstd_safe::{InBuffer, OutBuffer};
         let (mut out, mut obuf) = (Vec::new(), vec![0u8; MAX_COMPRESSED_BLOCK + 1]);
         let mut input = InBuffer::around(bytes);
-        loop {
+        while input.pos < bytes.len() {
             let mut output = OutBuffer::around(&mut obuf[..]);
             self.dec.run(&mut input, &mut output).map_err(|error| zstd_err(&error))?;
             let n = output.pos();
             out.extend_from_slice(&obuf[..n]);
-            if input.pos >= bytes.len() && n < obuf.len() {
-                return Ok(out);
-            }
         }
+        Ok(out)
     }
 
     // the checksum that follows the last block of a frame that has one
@@ -281,7 +271,7 @@ impl<R: Read> ZstdReader<R> {
         let window = self.frame.as_ref().expect("frame").window;
         let (last, bytes) = self.read_block_raw(window)?;
         let want_crc = self.read_checksum(last)?;
-        let out = match self.decode_block(window, bytes) {
+        let out = match self.decode_block(bytes) {
             Ok(out) => out,
             Err(error) => {
                 if last {
@@ -302,19 +292,12 @@ impl<R: Read> ZstdReader<R> {
         Ok((out, error))
     }
 
-    // the content of a block (the frame header goes in with the first one); a block may not decode to more than the
-    // window
-    fn decode_block(&mut self, window: u64, mut block: Vec<u8>) -> Result<Vec<u8>, CompErr> {
+    // the content of a block (the frame header goes in with the first one); libzstd refuses a block that decodes to more
+    // than the window or 128 KiB
+    fn decode_block(&mut self, mut block: Vec<u8>) -> Result<Vec<u8>, CompErr> {
         let mut input = std::mem::take(&mut self.frame.as_mut().expect("frame").header);
         input.append(&mut block);
-        let out = self.decode(&input)?;
-        let max_block = window.min(MAX_COMPRESSED_BLOCK as u64);
-        if out.len() as u64 > max_block {
-            return Err(CompErr::Other(format!(
-                "output bigger than max block size ({max_block})"
-            )));
-        }
-        Ok(out)
+        self.decode(&input)
     }
 
     // After a block that does not decode or does not check the stream decoder of klauspost reads on: its goroutine

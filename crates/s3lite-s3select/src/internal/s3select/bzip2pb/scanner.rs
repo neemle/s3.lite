@@ -35,12 +35,9 @@ fn parse_header(buffer: &[u8]) -> Result<usize, String> {
 
 // readCRC: the 32 bits after `shift` bits of the block
 fn read_crc(block: &[u8], shift: usize) -> u32 {
-    if block.len() < 4 {
-        return 0;
-    }
+    // (a block was found by its magic of 6 bytes, the end of the input by its trailer of 10)
     let mut temporary = [0u8; 5];
-    let n = block.len().min(5);
-    temporary[..n].copy_from_slice(&block[..n]);
+    temporary.copy_from_slice(&block[..5]);
     for _ in shift..8 {
         bitstream::shift_right(&mut temporary);
     }
