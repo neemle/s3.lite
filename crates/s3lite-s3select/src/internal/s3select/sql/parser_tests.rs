@@ -124,3 +124,35 @@ fn mutated_sql_never_panics() {
         assert!(catch_panic(|| parse_select_statement(&query).is_ok()).is_ok(), "mutation {round}: {query:?}");
     }
 }
+
+/// What replaces a word of a statement: the words every place of the grammar either takes or refuses with a list of what it
+/// expected.
+const REPLACEMENTS: &[&str] = &[
+    ")", "(", ",", "*", "select", "from", "where", "and", "or", "not", "'x", "1", "1.5", "[", "]", ".", "as", "in", "between", "like", "is", "cast(", "-", "s3object", "year", "leading", "\"q\"", "x",
+];
+
+#[test]
+fn a_statement_cut_or_changed_at_every_word_is_refused_or_accepted_and_never_panics() {
+    let cases: Vec<serde_json::Value> = serde_json::from_str(FIXTURE).unwrap();
+    let (mut accepted, mut refused) = (0, 0);
+    for case in cases.iter().filter(|case| case["ok"].as_bool().unwrap()) {
+        let words: Vec<&str> = case["q"].as_str().unwrap().split(' ').collect();
+        let mut variants = Vec::new();
+        for at in 0..=words.len() {
+            variants.push(words[..at].join(" "));
+            for replacement in REPLACEMENTS.iter().take_while(|_| at < words.len()) {
+                let mut changed = words.clone();
+                changed[at] = replacement;
+                variants.push(changed.join(" "));
+            }
+        }
+        for query in variants {
+            match catch_panic(|| parse_select_statement(&query).is_ok()) {
+                Ok(true) => accepted += 1,
+                Ok(false) => refused += 1,
+                Err(message) => panic!("{query:?} panicked: {message}"),
+            }
+        }
+    }
+    assert!(accepted > 1000 && refused > 10_000, "{accepted} accepted, {refused} refused");
+}

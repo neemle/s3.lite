@@ -262,20 +262,22 @@ impl<'a> Decoder<'a> {
     }
 }
 
-/// procInst parses the `param="..."` or `param='...'` value out of s, "" if not found.
+/// procInst parses the `param="..."` or `param='...'` value out of s, "" if not found. (Go slices the bytes of the
+/// string where they are, characters cut in two included.)
 fn proc_inst_param(parameter: &str, text: &str) -> String {
-    let parameter = format!("{parameter}=");
+    let parameter = format!("{parameter}=").into_bytes();
+    let bytes = text.as_bytes();
     let lenp = parameter.len();
     let mut i = 0usize;
     let mut sep = 0u8;
-    while i < text.len() {
-        let sub = &text[i..];
-        let k = match sub.find(&parameter) {
+    while i < bytes.len() {
+        let sub = &bytes[i..];
+        let k = match sub.windows(lenp).position(|window| window == parameter.as_slice()) {
             Some(k) if lenp + k < sub.len() => k,
             _ => return String::new(),
         };
         i += lenp + k + 1;
-        let byte = sub.as_bytes()[lenp + k];
+        let byte = sub[lenp + k];
         if byte == b'\'' || byte == b'"' {
             sep = byte;
             break;
@@ -284,8 +286,8 @@ fn proc_inst_param(parameter: &str, text: &str) -> String {
     if sep == 0 {
         return String::new();
     }
-    match text[i..].find(sep as char) {
-        Some(j) => text[i..i + j].to_string(),
+    match bytes[i..].iter().position(|&byte| byte == sep) {
+        Some(j) => String::from_utf8_lossy(&bytes[i..i + j]).into_owned(),
         None => String::new(),
     }
 }
