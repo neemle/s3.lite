@@ -11,7 +11,7 @@ fn errno(code: i32) -> anyhow::Error {
 }
 
 fn file_error(error: anyhow::Error) -> String {
-    os_err_to_file_err(error).expect("an error stays an error").to_string()
+    os_err_to_file_err(Some(error)).expect("an error stays an error").to_string()
 }
 
 #[test]
