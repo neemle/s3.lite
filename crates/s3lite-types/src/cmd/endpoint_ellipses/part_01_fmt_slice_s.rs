@@ -47,33 +47,6 @@ pub fn get_divisible_size(total_sizes: &[u64]) -> u64 {
     result
 }
 
-// isValidSetSize - checks whether given count is a valid set size for erasure coding.
-pub fn is_valid_set_size(count: u64) -> bool {
-    count >= SET_SIZES[0] && count <= SET_SIZES[SET_SIZES.len() - 1]
-}
-
-pub(crate) fn common_set_drive_count(divisible_size: u64, set_counts: &[u64]) -> u64 {
-    let mut set_size: u64 = 0;
-    // prefers setCounts to be sorted for optimal behavior.
-    if divisible_size < set_counts[set_counts.len() - 1] {
-        return divisible_size;
-    }
-
-    // Figure out largest value of total_drives_in_erasure_set which results
-    // in least number of total_drives/total_drives_erasure_set ratio.
-    let mut prev_d = divisible_size / set_counts[0];
-    for count in set_counts.iter().copied() {
-        if divisible_size.is_multiple_of(count) {
-            let quotient = divisible_size / count;
-            if quotient <= prev_d {
-                prev_d = quotient;
-                set_size = count;
-            }
-        }
-    }
-    set_size
-}
-
 // isSymmetricSeqLen - whether a pattern of seqLen entries is spread evenly by sets of size ss.
 fn is_symmetric_seq_len(ss: u64, seq_len: u64) -> bool {
     if seq_len > ss {
@@ -86,31 +59,11 @@ fn is_symmetric_seq_len(ss: u64, seq_len: u64) -> bool {
 // possibleSetCountsWithSymmetry returns symmetrical setCounts based on the
 // input argument patterns, the symmetry calculation is to ensure that
 // we also use uniform number of drives common across all ellipses patterns.
-pub(crate) fn possible_set_counts_with_symmetry(set_counts: &[u64], arg_patterns: &[ellipses::ArgPattern]) -> Vec<u64> {
-    let mut new_set_counts: HashSet<u64> = HashSet::new();
-    for ss in set_counts.iter().copied() {
-        // The symmetry of the last pattern of the last argument decides.
-        let symmetry = arg_patterns
-            .iter()
-            .flat_map(|arg_pattern| arg_pattern.iter())
-            .fold(false, |_, pattern| is_symmetric_seq_len(ss, pattern.seq.len() as u64));
-        // With no arg patterns, it is expected that user knows
-        // the right symmetry, so either ellipses patterns are
-        // provided (recommended) or no ellipses patterns.
-        if symmetry || arg_patterns.is_empty() {
-            new_set_counts.insert(ss);
-        }
-    }
-
-    let mut set_counts: Vec<u64> = new_set_counts.into_iter().collect();
-
-    // Not necessarily needed but it ensures to the readers
-    // eyes that we prefer a sorted setCount slice for the
-    // subsequent function to figure out the right common
-    // divisor, it avoids loops.
-    set_counts.sort();
-
-    set_counts
+fn possible_set_counts_with_symmetry(set_counts: &[u64], arg_patterns: &[ellipses::ArgPattern]) -> Vec<u64> {
+    // The symmetry of the last pattern of the last argument decides. With no arg patterns, it is expected that
+    // user knows the right symmetry, so either ellipses patterns are provided (recommended) or no ellipses patterns.
+    let last_seq_len = arg_patterns.iter().flat_map(|arg_pattern| arg_pattern.iter()).last().map(|pattern| pattern.seq.len() as u64);
+    set_counts.iter().copied().filter(|&set_size| last_seq_len.is_none_or(|seq_len| is_symmetric_seq_len(set_size, seq_len))).collect()
 }
 
 // invalidNumberOfEndpoints - the config error for an endpoints count which cannot form erasure sets.
@@ -160,7 +113,8 @@ fn symmetric_set_size(
     // Returns possible set counts with symmetry.
     let set_counts = possible_set_counts_with_symmetry(set_counts, arg_patterns);
 
-    if set_counts.len() == 0 {
+    // The set counts are in ascending order and each divides the drive count, the largest one makes the fewest sets.
+    let Some(&largest) = set_counts.last() else {
         return Err(invalid_number_of_endpoints(&format!(
             "No symmetric distribution detected with input endpoints provided {}, drives {} cannot be spread \
              symmetrically by any supported erasure set sizes {}",
@@ -168,10 +122,10 @@ fn symmetric_set_size(
             common_size,
             fmt_slice_d(&SET_SIZES)
         )));
-    }
+    };
 
     // Final set size with all the symmetry accounted for.
-    Ok(common_set_drive_count(common_size, &set_counts))
+    Ok(largest)
 }
 
 // getSetIndexes returns list of indexes which provides the set size
@@ -200,11 +154,6 @@ pub(crate) fn get_set_indexes(args: &[String], total_sizes: &[u64], set_drive_co
     } else {
         symmetric_set_size(args, common_size, &set_counts, arg_patterns)?
     };
-
-    // Check whether setSize is with the supported range.
-    if !is_valid_set_size(set_size) {
-        return Err(not_divisible_by_set_sizes(args, common_size));
-    }
 
     Ok(total_sizes.iter().map(|&total_size| vec![set_size; (total_size / set_size) as usize]).collect())
 }

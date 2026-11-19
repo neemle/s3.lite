@@ -3,10 +3,12 @@ use super::super::*;
 use crate::prelude::*;
 use crate::s3_client::pkg::set;
 use crate::internal::config;
-use crate::pkg::env;
 use crate::domain::kernel::net;
 use crate::domain::kernel::roundtrip::RoundTripper;
 use super::*;
+
+// How long the locality discovery of the pool endpoints waits between two passes in an orchestrated deployment.
+const LOCALITY_RETRY_PERIOD: Duration = Duration::from_secs(1);
 
 // invalidErasureEndpoints - the config error for an invalid erasure endpoints layout.
 fn invalid_erasure_endpoints(message: &str) -> Error {
@@ -22,7 +24,7 @@ fn invalid_endpoint(message: &str) -> Error {
 fn single_drive_endpoints(pools_layout: &[PoolDisksLayout], server: &EndpointCtx) -> Result<(Vec<Endpoints>, SetupType)> {
     let mut endpoint = new_endpoint(&pools_layout[0].layout[0][0])?;
     endpoint.update_is_local(server)?;
-    if endpoint.type_() != PATH_ENDPOINT_TYPE {
+    if endpoint.type_() != EndpointType::Path {
         return Err(invalid_endpoint("use path style endpoint for single node setup"));
     }
 
@@ -94,18 +96,13 @@ fn local_endpoint_stats(endpoints: &Endpoints, server_addr_port: &str) -> LocalE
     stats
 }
 
-// hostIPsCached - the IPs a host resolves to (none for an empty host), resolving every host only once.
-fn host_i_ps_cached(host_ip_cache: &mut HashMap<String, set::StringSet>, host: &str) -> Result<set::StringSet> {
+// hostIPs - the IPs a host resolves to (none for an empty host). The locality discovery resolved every host of the
+// pool already and the resolver remembers what it found, so a lookup here has an answer.
+fn host_i_ps(host: &str) -> set::StringSet {
     if host == "" {
-        return Ok(set::StringSet::default());
+        return set::StringSet::default();
     }
-    if let Some(addresses) = host_ip_cache.get(host) {
-        return Ok(addresses.clone());
-    }
-    let host_ip_set = get_host_ip(host)
-        .map_err(|error| invalid_erasure_endpoints(&format!("host '{}' cannot resolve: {}", host, error)))?;
-    host_ip_cache.insert(host.to_string(), host_ip_set.clone());
-    Ok(host_ip_set)
+    get_host_ip(host).unwrap_or_default()
 }
 
 // recordPathIPs - remembers the IPs serving a path, failing when another address already serves it.
@@ -133,10 +130,8 @@ fn record_path_i_ps(
 // environments so we can't do much here.
 fn check_paths_not_shared_across_ports(endpoints: &Endpoints) -> Result<()> {
     let mut path_ip_map: HashMap<String, set::StringSet> = HashMap::new();
-    let mut host_ip_cache: HashMap<String, set::StringSet> = HashMap::new();
     for endpoint in endpoints.iter() {
-        let host_ip_set = host_i_ps_cached(&mut host_ip_cache, &endpoint.url.hostname())?;
-        record_path_i_ps(&mut path_ip_map, &endpoint.url.path, host_ip_set)?;
+        record_path_i_ps(&mut path_ip_map, &endpoint.url.path, host_i_ps(&endpoint.url.hostname()))?;
     }
     Ok(())
 }
@@ -169,12 +164,6 @@ fn add_missing_port(endpoint: &mut Endpoint, server_addr_port: &str) {
     }
 }
 
-// isReverseProxyCI - reverse proxy setups are only recognized in CI.
-fn is_reverse_proxy_ci() -> bool {
-    (env::get_value("_S3LITE_REVERSE_PROXY", "") != "")
-        && ((env::get_value("S3LITE_CI_CD", "") != "") || (env::get_value("CI", "") != ""))
-}
-
 // validatePoolEndpoints - validates the resolved endpoints of one pool, adds the missing ports
 // to them and records their hosts in `uniqueArgs`.
 fn validate_pool_endpoints(
@@ -188,7 +177,7 @@ fn validate_pool_endpoints(
 
     // If not orchestrated
     // and not setup in reverse proxy
-    if !server.orchestrated && !is_reverse_proxy_ci() {
+    if !server.orchestrated && !server.reverse_proxy_ci {
         check_paths_not_shared_across_ports(endpoints)?;
     }
 
@@ -220,15 +209,11 @@ fn validate_pool_endpoints(
 
 // poolSetupType - Erasure setup when all endpoints are path style, otherwise
 // Erasure on a single host and DistErasure on several.
-fn pool_setup_type(pools: &[Endpoints], erasure_type: bool) -> SetupType {
-    let Some(endpoints) = pools.first() else {
-        return SetupType::default();
-    };
-    match endpoints[0].type_() {
-        PATH_ENDPOINT_TYPE => ErasureSetupType,
-        URL_ENDPOINT_TYPE if erasure_type => ErasureSetupType,
-        URL_ENDPOINT_TYPE => DistErasureSetupType,
-        _ => SetupType::default(),
+fn pool_setup_type(first_endpoint_type: EndpointType, erasure_type: bool) -> SetupType {
+    match first_endpoint_type {
+        EndpointType::Path => ErasureSetupType,
+        EndpointType::Url if erasure_type => ErasureSetupType,
+        EndpointType::Url => DistErasureSetupType,
     }
 }
 
@@ -244,9 +229,7 @@ pub(crate) fn create_pool_endpoints(
     }
 
     // Check whether serverAddr is valid for this host.
-    check_local_server_addr(server_addr)?;
-
-    let (_, server_addr_port) = must_split_host_port(server_addr);
+    let server_addr_port = check_local_server_addr(server_addr)?.port.string();
 
     // For single arg, return single drive EC setup.
     if is_single_drive_layout(pools_layout) {
@@ -258,7 +241,7 @@ pub(crate) fn create_pool_endpoints(
         pool_endpoints[pool_idx] = pool_layout_endpoints(pool_idx, pool)?;
     }
 
-    if let Err(error) = pool_endpoints.update_is_local(server) {
+    if let Err(error) = pool_endpoints.update_is_local(server, LOCALITY_RETRY_PERIOD) {
         return Err(invalid_erasure_endpoints(&error.to_string()));
     }
 
@@ -267,13 +250,12 @@ pub(crate) fn create_pool_endpoints(
         validate_pool_endpoints(endpoints, &server_addr_port, server, &mut unique_args)?;
     }
 
-    let public_i_ps = env::get_value(config::ENV_PUBLIC_I_PS, "");
-    if public_i_ps.len() == 0 {
+    if !server.public_ips_configured {
         update_domain_i_ps(unique_args.clone(), server);
     }
 
     let erasure_type = unique_args.to_slice().len() == 1;
-    let setup_type = pool_setup_type(&pool_endpoints, erasure_type);
+    let setup_type = pool_setup_type(pool_endpoints[0][0].type_(), erasure_type);
 
     Ok((pool_endpoints.0, setup_type))
 }
@@ -287,10 +269,10 @@ pub fn get_local_peer(endpoint_server_pools: &EndpointServerPools, host: &str, p
     let mut peer_set = set::new_string_set();
     for ep in endpoint_server_pools.iter() {
         for endpoint in ep.endpoints.iter() {
-            if endpoint.type_() != URL_ENDPOINT_TYPE {
+            if endpoint.type_() != EndpointType::Url {
                 continue;
             }
-            if endpoint.is_local && endpoint.url.host != "" {
+            if endpoint.is_local {
                 peer_set.add_entry(endpoint.url.host.clone());
             }
         }
@@ -325,7 +307,7 @@ pub fn get_proxy_endpoints(endpoint_server_pools: &EndpointServerPools, transpor
 
     for ep in endpoint_server_pools.iter() {
         for endpoint in ep.endpoints.iter() {
-            if endpoint.type_() != URL_ENDPOINT_TYPE {
+            if endpoint.type_() != EndpointType::Url {
                 continue;
             }
 
@@ -357,35 +339,29 @@ fn split_endpoint_host_port(endpoint: &str, default_port: &str) -> Option<(Strin
 }
 
 // isPublicDomainIP - an address which is neither loopback nor localhost.
-fn is_public_domain_ip(ip: &str) -> bool {
-    let host = match net::split_host_port(ip) {
-        Ok((host, _)) => host.to_string(),
-        Err(_) => ip.to_string(),
-    };
+fn is_public_domain_ip(host: &str) -> bool {
     !host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback()) && host != "localhost"
 }
 
+// UpdateDomainIPs - hands the public addresses (`ip:port`) of the endpoint hosts, and of the IPs a host name resolves to,
+// to the server: a host that is neither an address nor resolvable is left out.
 pub fn update_domain_i_ps(end_points: set::StringSet, server: &EndpointCtx) {
-    let mut ip_list = set::new_string_set();
+    let mut domain_ips = set::new_string_set();
     for endpoint in end_points.to_slice() {
         let Some((host, port)) = split_endpoint_host_port(&endpoint, &server.srv_port) else {
             continue;
         };
 
+        let mut hosts = vec![host.clone()];
         if host.parse::<std::net::IpAddr>().is_err() {
             let Ok(i_ps) = get_host_ip(&host) else { continue };
-
-            let i_ps_with_port = i_ps.apply_func(|ip: &str| -> String {
-                net::join_host_port(ip, &port)
-            });
-
-            ip_list = ip_list.union(i_ps_with_port);
+            hosts.extend(i_ps.to_slice());
         }
 
-        ip_list.add_entry(net::join_host_port(&host, &port));
+        for public_host in hosts.iter().filter(|candidate| is_public_domain_ip(candidate)) {
+            domain_ips.add_entry(net::join_host_port(public_host, &port));
+        }
     }
 
-    (server.set_domain_i_ps)(crate::pkg::set::create_string_set(
-        ip_list.func_match(|ip: &str, _match_string: &str| -> bool { is_public_domain_ip(ip) }, "").to_slice(),
-    ));
+    (server.set_domain_i_ps)(crate::pkg::set::create_string_set(domain_ips.to_slice()));
 }

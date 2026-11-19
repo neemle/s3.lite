@@ -120,7 +120,7 @@ fn write_format(directory: &Path, id: &str) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_path_that_is_no_directory_or_no_path_at_all_is_no_drive() {
     let mut ep = endpoint(&fresh_dir("nopath"), 0, 0, 0);
-    ep.path = String::new();
+    ep.url.path = String::new();
     let error = new_xl_storage(ep, false, Arc::new(Knobs::new()), sys()).err().unwrap();
     assert!(error.to_string().to_lowercase().contains("invalid"), "{error:#}");
 

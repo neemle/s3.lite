@@ -27,6 +27,13 @@ pub struct EndpointCtx<'a> {
     pub os_signal_pending: &'a dyn Fn() -> bool,
     /// Stores the root-domain IPs of a distributed deployment (`globalDomainIPs`).
     pub set_domain_i_ps: &'a dyn Fn(StringSet),
+    /// `_S3LITE_SERVER_LOCAL`: the host (with its port) of this server in an orchestrated deployment, local without a DNS lookup.
+    pub server_local: String,
+    /// A reverse proxy is set up in CI (`_S3LITE_REVERSE_PROXY` together with `S3LITE_CI_CD` or `CI`): the same path may
+    /// then be served on several ports of one address.
+    pub reverse_proxy_ci: bool,
+    /// `S3LITE_PUBLIC_IPS` is set: the public IPs are configured and not discovered from the endpoints.
+    pub public_ips_configured: bool,
 }
 
 impl Default for EndpointCtx<'static> {
@@ -38,6 +45,9 @@ impl Default for EndpointCtx<'static> {
             orchestrated: false,
             os_signal_pending: &no_signal,
             set_domain_i_ps: &drop_domain_i_ps,
+            server_local: String::new(),
+            reverse_proxy_ci: false,
+            public_ips_configured: false,
         }
     }
 }

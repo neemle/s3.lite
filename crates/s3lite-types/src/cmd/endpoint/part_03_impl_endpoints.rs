@@ -5,14 +5,8 @@ use std::ops::{Deref, DerefMut};
 use crate::s3_client::pkg::set;
 use crate::internal::logger;
 use crate::internal::mountinfo;
-use crate::pkg::env;
-use crate::domain::kernel::pathx;
 use crate::domain::kernel::units;
 use super::*;
-
-impl Endpoints {
-
-}
 
 // unifyLocalityPerHost - an endpoint is local when any endpoint of the same host was found local.
 fn unify_locality_per_host(endpoints: &mut [Endpoint]) {
@@ -64,10 +58,7 @@ impl<'a, 'e> LocalityResolver<'a, 'e> {
         if self.found_local || !self.srv.orchestrated {
             return;
         }
-        let now = std::time::Instant::now();
-        if self.next_tick > now {
-            std::thread::sleep(self.next_tick - now); // <-keepAliveTicker.C
-        }
+        std::thread::sleep(self.next_tick.saturating_duration_since(std::time::Instant::now())); // <-keepAliveTicker.C
         self.next_tick = std::time::Instant::now() + self.tick_period;
     }
 
@@ -133,25 +124,21 @@ impl<'a, 'e> LocalityResolver<'a, 'e> {
 // NewEndpoints - returns new endpoint list based on input args.
 pub(crate) fn new_endpoints(args: &[String]) -> Result<Endpoints> {
     let mut endpoints = Endpoints::default();
-    let mut endpoint_type: EndpointType = 0;
-    let mut scheme = String::new();
+    let mut first: Option<(EndpointType, String)> = None;
 
     let mut unique_args = set::new_string_set();
     // Loop through args and adds to endpoint list.
-    for (i, arg) in args.iter().enumerate() {
+    for arg in args.iter() {
         let endpoint = match new_endpoint(arg) {
             Ok(endpoint) => endpoint,
             Err(error) => return Err(anyhow!("'{}': {}", arg, error.to_string())),
         };
 
         // All endpoints have to be same type and scheme if applicable.
-        //nolint:gocritic
-        if i == 0 {
-            endpoint_type = endpoint.type_();
-            scheme = endpoint.url.scheme.clone();
-        } else if endpoint.type_() != endpoint_type {
+        let (endpoint_type, scheme) = first.get_or_insert_with(|| (endpoint.type_(), endpoint.url.scheme.clone()));
+        if endpoint.type_() != *endpoint_type {
             return Err(anyhow!("mixed style endpoints are not supported"));
-        } else if endpoint.url.scheme != scheme {
+        } else if endpoint.url.scheme != *scheme {
             return Err(anyhow!("mixed scheme is not supported"));
         }
 
@@ -168,14 +155,11 @@ pub(crate) fn new_endpoints(args: &[String]) -> Result<Endpoints> {
 
 // Checks if there are any cross device mounts.
 pub(crate) fn check_cross_device_mounts(endpoints: &Endpoints) -> Result<()> {
-    let mut abs_paths: Vec<String> = Vec::new();
-    for endpoint in endpoints.iter() {
-        if endpoint.is_local {
-            let abs_path = pathx::abs(&endpoint.url.path)?;
-            abs_paths.push(abs_path);
-        }
-    }
-    mountinfo::check_cross_device(&abs_paths)
+    // The path of a local endpoint is absolute already: a path style endpoint is made absolute when it is parsed and the
+    // path of a URL style one starts with a slash.
+    let local_paths: Vec<String> =
+        endpoints.iter().filter(|endpoint| endpoint.is_local).map(|endpoint| endpoint.url.path.clone()).collect();
+    mountinfo::check_cross_device(&local_paths)
 }
 
 // PoolEndpointList is a temporary type to holds the list of endpoints
@@ -196,15 +180,15 @@ impl DerefMut for PoolEndpointList {
 
 impl PoolEndpointList {
     // UpdateIsLocal - resolves all hosts and discovers which are local
-    pub(crate) fn update_is_local(&mut self, server: &EndpointCtx) -> Result<()> {
+    pub(crate) fn update_is_local(&mut self, server: &EndpointCtx, tick_period: Duration) -> Result<()> {
         let ep_count: usize = self.iter().map(|endpoints| endpoints.len()).sum();
 
         // map[Endpoint]bool: in Go the key includes the *url.URL pointer, i.e. it identifies
         // one endpoint instance; keyed here by its (pool, endpoint) position.
         let mut resolved_list: HashSet<(usize, usize)> = HashSet::new();
 
-        // keepAliveTicker := time.NewTicker(1 * time.Second)
-        let mut resolver = LocalityResolver::new(server, Duration::from_secs(1));
+        // keepAliveTicker := time.NewTicker(tickPeriod)
+        let mut resolver = LocalityResolver::new(server, tick_period);
         while !resolver.found_local && (resolver.eps_resolved != ep_count) {
             // Break if the local endpoint is found already Or all the endpoints are resolved.
             resolver.fail_if_interrupted()?;
@@ -264,7 +248,7 @@ fn wrap_unable_to_resolve_dns(endpoint: &Endpoint, err: Error) -> Error {
 // isAssumedLocalPoolEndpoint - endpoints without a host (paths) and the explicitly configured
 // local server of an orchestrated deployment are local without any DNS lookup.
 fn is_assumed_local_pool_endpoint(server: &EndpointCtx, endpoint: &Endpoint) -> bool {
-    endpoint.url.host == "" || (server.orchestrated && env::get_value("_S3LITE_SERVER_LOCAL", "") == endpoint.url.host)
+    endpoint.url.host == "" || (server.orchestrated && server.server_local == endpoint.url.host)
 }
 
 pub(crate) fn is_empty_layout(pools_layout: &[PoolDisksLayout]) -> bool {
@@ -274,3 +258,6 @@ pub(crate) fn is_empty_layout(pools_layout: &[PoolDisksLayout]) -> bool {
 pub(crate) fn is_single_drive_layout(pools_layout: &[PoolDisksLayout]) -> bool {
     pools_layout.len() == 1 && pools_layout[0].layout.len() == 1 && pools_layout[0].layout[0].len() == 1
 }
+
+#[cfg(test)]
+mod tests;

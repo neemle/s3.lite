@@ -29,11 +29,18 @@ pub(crate) mod internal {
 }
 pub(crate) mod pkg {
     pub use s3lite_kernel::domain::kernel::{ellipses, net, set, wildcard};
-    pub use s3lite_kernel::pkg::env;
 }
 
 #[cfg(test)]
 mod codec_check_tests;
+#[cfg(test)]
+mod endpoint_tests;
+#[cfg(test)]
+mod ellipses_tests;
+#[cfg(test)]
+mod hostnet_tests;
+#[cfg(test)]
+mod endpoint_pool_tests;
 #[cfg(test)]
 mod codec_tests;
 #[cfg(test)]
