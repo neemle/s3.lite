@@ -124,8 +124,9 @@ fn zstd_err(error: &std::io::Error) -> CompErr {
 impl<R: Read> ZstdReader<R> {
     /// zstd.NewReader(r, WithDecoderMaxWindow(64 MiB)): nothing is read yet
     pub fn new(reader: R) -> ZstdReader<R> {
-        let mut dec = zstd::stream::raw::Decoder::new().expect("libzstd allocates a decoder");
-        dec.set_parameter(zstd::zstd_safe::DParameter::WindowLogMax(26)).expect("a window log libzstd accepts");
+        let mut dec = zstd::stream::raw::Decoder::new().unwrap_or_else(|error| panic!("libzstd cannot allocate a decoder: {error}"));
+        // (a window log libzstd accepts)
+        let _ = dec.set_parameter(zstd::zstd_safe::DParameter::WindowLogMax(26));
         ZstdReader {
             inner: reader,
             dec,

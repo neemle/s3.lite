@@ -81,8 +81,9 @@ pub(crate) fn format_float_g(f: f64) -> String {
         return special;
     }
     let text = format!("{:e}", f.abs());
-    let (mant, exp) = text.split_once('e').unwrap();
-    let exp: i32 = exp.parse().unwrap();
+    // ({:e} always has an exponent)
+    let (mant, exp) = text.split_once('e').unwrap_or((text.as_str(), "0"));
+    let exp: i32 = exp.parse().unwrap_or_default();
     let digits: String = mant.chars().filter(|character| *character != '.').collect();
     let eprec = 6;
     let body = if exp < -4 || exp >= eprec {

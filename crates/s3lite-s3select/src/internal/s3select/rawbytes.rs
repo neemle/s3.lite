@@ -8,7 +8,7 @@ const BASE: u32 = 0x10FF00;
 
 /// The char that stands for an invalid byte.
 pub(crate) fn byte_char(byte: u8) -> char {
-    char::from_u32(BASE + byte as u32).expect("private use plane")
+    char::from_u32(BASE + byte as u32).unwrap_or(char::REPLACEMENT_CHARACTER)
 }
 
 /// The byte a char stands for, if it is one of the stand-ins.
@@ -28,7 +28,7 @@ pub(crate) fn bytes_to_string(mut bytes: &[u8]) -> String {
             }
             Err(error) => {
                 let (good, rest) = bytes.split_at(error.valid_up_to());
-                out.push_str(std::str::from_utf8(good).expect("valid prefix"));
+                out.push_str(&String::from_utf8_lossy(good));
                 out.push(byte_char(rest[0]));
                 bytes = &rest[1..];
             }

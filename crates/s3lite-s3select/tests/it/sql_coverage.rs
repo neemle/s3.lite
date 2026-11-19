@@ -205,6 +205,8 @@ async fn functions_on_null_and_the_wrong_types() {
     let table: Table = &[
         ("select coalesce(null, 1), coalesce(null, null), coalesce(missing, 2), coalesce(3), coalesce(s.id, 4) from s3object s limit 1", "1,,,3,1\n"),
         ("select coalesce() from s3object s limit 1", "|reject InvalidQuery: COALESCE needs at least one argument"),
+        ("select s.name from s3object s where s.name liKe 'a%'", "alice\n"),
+        ("select s.name from s3object s where s.name like 'a%' eſcape '!'", "alice\n"),
         ("select nullif(null, 1), nullif(1, null), nullif(1, 2), nullif(1, 1), nullif(s.id, 1), nullif('a', 'b') from s3object s limit 1", ",1,1,1,1,a\n"),
         ("select nullif(s.name, 1) from s3object s limit 1", "|stream InternalError: Could not convert []byte{0x61, 0x6c, 0x69, 0x63, 0x65} to a number"),
         ("select nullif(1) from s3object s limit 1", "|reject InvalidQuery: NULLIF needs exactly 2 arguments"),

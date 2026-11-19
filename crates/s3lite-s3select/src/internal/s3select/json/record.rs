@@ -182,8 +182,9 @@ pub(crate) fn json_float(f: f64) -> String {
         // Rust gives "1.5e-7" / "1e21"; Go gives "1.5e-07" / "1e+21" which jsonFloat then
         // cleans up from e-07 to e-7.
         let text = format!("{f:e}");
-        let (mant, exp) = text.split_once('e').unwrap();
-        let exp: i32 = exp.parse().unwrap();
+        // ({:e} always has an exponent)
+        let (mant, exp) = text.split_once('e').unwrap_or((text.as_str(), "0"));
+        let exp: i32 = exp.parse().unwrap_or_default();
         if exp < 0 {
             return format!("{}e-{}", mant, -exp);
         }

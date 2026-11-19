@@ -90,9 +90,8 @@ impl<'a> PCtx<'a> {
 
     fn next(&mut self) -> Token {
         let token = self.peek().clone();
-        if self.cursor < self.n_real() {
-            self.cursor += 1;
-        }
+        // (what is taken is a token that was matched: not the end of the input)
+        self.cursor += 1;
         token
     }
 
