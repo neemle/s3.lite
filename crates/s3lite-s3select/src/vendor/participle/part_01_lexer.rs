@@ -62,15 +62,10 @@ pub(crate) mod lexer {
                 anyhow!("{}:{}: invalid token {}", pos.line, pos.col, engine::quote_rune(ch))
             };
             let Some(caps) = self.re.captures(rest) else { return Err(invalid()) };
-            // first matched group decides the token type.
-            let (ttype, mlen) = match (1..caps.len()).find_map(|i| caps.get(i).map(|matched| (i, matched.end()))) {
-                Some((i, end)) => ((!self.names[i].is_empty()).then(|| self.names[i].clone()), end),
-                None => (None, caps.get(0).unwrap().end()),
-            };
-            if mlen == 0 {
-                return Err(invalid());
-            }
-            Ok((ttype, mlen))
+            // first matched group decides the token type (every alternative of the pattern is a group of its own, which is
+            // not empty; the whole match, group 0, has no name)
+            let (i, mlen) = (1..caps.len()).find_map(|i| caps.get(i).map(|matched| (i, matched.end()))).unwrap_or((0, caps[0].len()));
+            Ok(((!self.names[i].is_empty()).then(|| self.names[i].clone()), mlen))
         }
     }
 

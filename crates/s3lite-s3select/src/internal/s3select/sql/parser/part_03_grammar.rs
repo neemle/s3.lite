@@ -5,13 +5,13 @@ use engine::{Conv, FieldDef, StructDef};
 
 macro_rules! f {
     ($name:expr, $tag:expr, $target:expr) => {
-        FieldDef { name: $name, tag: $tag, target: $target, conv: Conv::None }
+        FieldDef { name: $name, tag: $tag, target: $target, conv: None }
     };
 }
 
 macro_rules! fc {
     ($name:expr, $tag:expr, $conv:expr) => {
-        FieldDef { name: $name, tag: $tag, target: None, conv: $conv }
+        FieldDef { name: $name, tag: $tag, target: None, conv: Some($conv) }
     };
 }
 

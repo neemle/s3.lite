@@ -1,7 +1,7 @@
 //! The life of a request: readers closed before the end of the input (and twice), a client that stops reading, output
 //! records that are too large, the options of CSV that cannot work, records of different shapes and the XML around them.
 use crate::sql_features::{check, Table, CSV_NONE, CSV_USE, JSON_DOCUMENT, JSON_LINES, JSON_OUT};
-use crate::support::{open, request, run, run_failing, run_into, CSV_OUT};
+use crate::support::{open, request, run, run_delayed_into, run_failing, run_into, CSV_OUT};
 use s3lite_s3select::internal::s3select::new_s3_select;
 use std::io::Cursor;
 
@@ -186,5 +186,35 @@ async fn an_object_that_cannot_be_read_to_its_end_ends_the_stream_with_an_error(
             let failed = outcome.stream_error.is_some() || outcome.request_error.is_some();
             assert!(failed || label == "json documents", "{label} after {fail_after} bytes: {outcome:?}");
         }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_line_that_cannot_be_read_to_its_end_ends_the_stream_with_an_error() {
+    // one line longer than the block the lines reader takes: its end is read by the next read, which fails
+    let line = format!("{{\"id\":\"{}\"}}\n", "x".repeat(200_000));
+    let outcome = run_failing(line.as_bytes(), 150_000, &request("select count(*) from s3object", JSON_LINES, CSV_OUT)).await;
+    assert!(outcome.stream_error.is_some() || outcome.request_error.is_some(), "{outcome:?}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_client_that_goes_away_while_a_large_result_is_sent_ends_the_request() {
+    // far more output than the writer holds: it learns that the client is gone while the evaluation still has rows
+    let object: String = (0..200_000).map(|row| format!("{row},name{}\n", row % 97)).collect();
+    for sql in ["select * from s3object", "select * from s3object limit 150000", "select * from s3object where _1 > 100 limit 100000"] {
+        let finished = run_into(object.as_bytes(), &request(sql, CSV_NONE, CSV_OUT), Box::new(Failing { limit: 0, written: 0 })).await;
+        assert!(finished, "{sql}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_client_that_went_away_while_the_object_was_awaited_is_found_out_by_the_last_records() {
+    // the second block of the object comes after the staging tick of the response failed: the writer is gone when the records
+    // that end the request are sent (rows of 16 bytes: 8192 of them in the first block)
+    let object: String = (0..40_000).map(|row| format!("{row:07},abcdefg\n")).collect();
+    for sql in ["select s._2 from s3object s limit 8197", "select s._2 from s3object s", "select count(*) from s3object s"] {
+        let sink = Box::new(Failing { limit: 0, written: 0 });
+        let finished = run_delayed_into(object.as_bytes(), 128 << 10, std::time::Duration::from_millis(1500), &request(sql, CSV_NONE, CSV_OUT), sink).await;
+        assert!(finished, "{sql}");
     }
 }

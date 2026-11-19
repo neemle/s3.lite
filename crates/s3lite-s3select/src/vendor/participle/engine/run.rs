@@ -12,6 +12,10 @@ enum Val {
     Other,
 }
 
+impl Val {
+    fn token(&self) -> Option<String> { match self { Val::Tok(text) => Some(text.clone()), Val::Other => None } }
+}
+
 type Out = Option<Vec<Val>>;
 
 /// An error of the parse; `tok` is the token whose position is printed (None: no position).
@@ -44,6 +48,7 @@ struct PCtx<'a> {
 #[derive(Clone)]
 struct StdDeferred {
     field: FieldRef,
+    conv: Conv,
     values: Vec<String>,
 }
 
@@ -154,17 +159,15 @@ impl<'a> PCtx<'a> {
     }
 
     fn defer(&mut self, field: FieldRef, parts: &[Val]) {
-        if field.conv == Conv::None {
-            return;
-        }
-        let values = parts.iter().filter_map(|x| if let Val::Tok(text) = x { Some(text.clone()) } else { None }).collect();
-        self.apply.push(StdDeferred { field, values });
+        let Some(conv) = field.conv else { return };
+        let values = parts.iter().filter_map(Val::token).collect();
+        self.apply.push(StdDeferred { field, conv, values });
     }
 
     // Apply: setField of every deferred capture; the first error aborts without clearing the list.
     fn apply_all(&mut self) -> Option<PErr> {
         for deferred in &self.apply {
-            if let Err(message) = set_field(&deferred.field, &deferred.values) {
+            if let Err(message) = set_field(&deferred.field, deferred.conv, &deferred.values) {
                 return Some(PErr::Msg { msg: message, tok: None });
             }
         }
@@ -178,7 +181,7 @@ impl<'a> PCtx<'a> {
             Node::Strct { expr, .. } => self.strct(*expr),
             Node::Group { expr, mode } => self.group(id, *expr, *mode),
             Node::Disj(alts) => self.disjunction(alts),
-            Node::Seq { .. } => self.sequence(id),
+            Node::Seq(elements) => self.sequence(elements),
             Node::Capture { field, node } => self.capture(*field, *node),
             Node::Reference { typ } => self.reference(typ),
             Node::Literal { text, type_name } => self.literal(text, type_name.as_deref()),
@@ -198,21 +201,12 @@ impl<'a> PCtx<'a> {
         (Some(vec![Val::Other]), self.apply_all())
     }
 
-    fn capture(&mut self, field: FieldRef, node: Option<NodeId>) -> PR {
-        let Some(node) = node else { return (None, None) };
+    fn capture(&mut self, field: FieldRef, node: NodeId) -> PR {
         let (value, error) = self.node(node);
-        if let Some(error) = error {
-            if let Some(value) = &value {
-                self.defer(field, value);
-            }
-            return (Some(vec![Val::Other]), Some(error));
-        }
-        match value {
-            None => (None, None),
-            Some(value) => {
-                self.defer(field, &value);
-                (Some(vec![Val::Other]), None)
-            }
+        self.defer(field, value.as_deref().unwrap_or_default());
+        match (value, error) {
+            (None, None) => (None, None),
+            (_, error) => (Some(vec![Val::Other]), error),
         }
     }
 
@@ -234,35 +228,28 @@ impl<'a> PCtx<'a> {
         (None, None)
     }
 
-    fn sequence(&mut self, head: NodeId) -> PR {
-        let group = self.grammar;
+    fn sequence(&mut self, elements: &[NodeId]) -> PR {
         let mut out: Out = None;
-        let mut current = Some(head);
-        while let Some(n) = current {
-            let (node, next) = match &group.nodes[n] {
-                Node::Seq { node, next } => (*node, *next),
-                _ => return (out, None),
-            };
-            let (child, error) = self.node(node);
+        for (index, element) in elements.iter().enumerate() {
+            let (child, error) = self.node(*element);
             append(&mut out, &child);
             if error.is_some() {
                 return (out, error);
             }
             if child.is_none() {
-                return self.seq_miss(head, n, out);
+                return self.seq_miss(index, *element, out);
             }
-            current = next;
         }
         (out, None)
     }
 
-    // seq_miss - element `n` of the sequence starting at `head` did not match: the first element makes the whole sequence
+    // seq_miss - the element `element` at `index` of a sequence did not match: the first element makes the whole sequence
     // not match, a later one is an unexpected token naming what was expected
-    fn seq_miss(&self, head: NodeId, n: NodeId, out: Out) -> PR {
-        if n == head {
+    fn seq_miss(&self, index: usize, element: NodeId, out: Out) -> PR {
+        if index == 0 {
             return (None, None);
         }
-        (out, Some(PErr::Unexpected { tok: self.peek_idx(), expected: stringer(self.grammar, n) }))
+        (out, Some(PErr::Unexpected { tok: self.peek_idx(), expected: stringer(self.grammar, element) }))
     }
 
     fn disjunction(&mut self, alts: &[NodeId]) -> PR {
@@ -306,22 +293,17 @@ impl<'a> PCtx<'a> {
     }
 
     fn group(&mut self, id: NodeId, expr: NodeId, mode: Mode) -> PR {
-        let (min, max) = match mode {
+        let max = match mode {
             Mode::NonEmpty => return self.non_empty(id, expr),
             Mode::Once => return self.node(expr),
-            Mode::ZeroOrOne => (0usize, 1usize),
-            Mode::ZeroOrMore => (0, usize::MAX),
-            Mode::OneOrMore => (1, usize::MAX),
+            Mode::ZeroOrOne => 1usize,
+            Mode::ZeroOrMore => usize::MAX,
         };
-        let (mut out, matches, error) = self.repeat(expr, max);
+        let (mut out, error) = self.repeat(expr, max);
         if error.is_some() {
             return (out, error);
         }
-        if matches < min {
-            let message = format!("sub-expression {} must match at least once", stringer(self.grammar, id));
-            return (out, Some(PErr::Msg { msg: message, tok: Some(self.peek_idx()) }));
-        }
-        if min == 0 && out.is_none() {
+        if out.is_none() {
             out = Some(Vec::new());
         }
         (out, None)
@@ -329,7 +311,7 @@ impl<'a> PCtx<'a> {
 
     // repeat - the loop of group.Parse: up to `max` matches, each tried on a branch; an error that went further than the
     // lookahead allows stops the whole group
-    fn repeat(&mut self, expr: NodeId, max: usize) -> (Out, usize, Option<PErr>) {
+    fn repeat(&mut self, expr: NodeId, max: usize) -> (Out, Option<PErr>) {
         let mut out: Out = None;
         let mut matches = 0usize;
         while matches < max {
@@ -339,10 +321,10 @@ impl<'a> PCtx<'a> {
             match self.repeat_step(error, value.is_some(), branch) {
                 Step::Next => matches += 1,
                 Step::Stop => break,
-                Step::Fail(error) => return (out, matches, Some(error)),
+                Step::Fail(error) => return (out, Some(error)),
             }
         }
-        (out, matches, None)
+        (out, None)
     }
 
     fn repeat_step(&mut self, error: Option<PErr>, matched: bool, branch: PCtx<'a>) -> Step {
@@ -374,8 +356,8 @@ impl<'a> PCtx<'a> {
 // lexer.FormatError: "[line:col:] message"
 fn format_error(tok: Option<&Token>, message: &str) -> String {
     match tok {
-        Some(token) if token.line != 0 || token.column != 0 => format!("{}:{}: {}", token.line, token.column, message),
-        _ => message.to_string(),
+        Some(token) => format!("{}:{}: {}", token.line, token.column, message),
+        None => message.to_string(),
     }
 }
 
@@ -390,12 +372,11 @@ fn equal_fold(left: &str, right: &str) -> bool {
 }
 
 // setField: only the conversions that can fail (ints and floats captured from tokens)
-fn set_field(field: &FieldRef, values: &[String]) -> Result<(), String> {
+fn set_field(field: &FieldRef, conv: Conv, values: &[String]) -> Result<(), String> {
     for value in values {
-        let converted = match field.conv {
+        let converted = match conv {
             Conv::Int => parse_int_base0(value).map(|_| ()),
             Conv::Float => check_float(value),
-            Conv::None => Ok(()),
         };
         if let Err(error) = converted {
             return Err(format!("{}.{}: invalid integer {}: {}", field.strct, field.name, quote(value), error));

@@ -289,16 +289,13 @@ pub(crate) struct MessageWriter {
 
     pub payload_buffer: PMutex<Vec<u8>>,
     pub payload_buffer_index: AtomicUsize,
-    pub payload_ch: PMutex<Option<mpsc::Sender<BytesBuffer>>>,
-    // receiving half of payloadCh (owned by the `start` task)
-    pub payload_ch_rx: PMutex<Option<mpsc::Receiver<BytesBuffer>>>,
+    // the records of the caller; None tells the writer that the caller finished with success (payloadCh is closed)
+    pub payload_ch: mpsc::Sender<Option<BytesBuffer>>,
 
     pub fin_bytes_scanned: AtomicI64,
     pub fin_bytes_processed: AtomicI64,
 
     pub err_ch: mpsc::Sender<Vec<u8>>,
-    // receiving half of errCh (owned by the `start` task)
-    pub err_ch_rx: PMutex<Option<mpsc::Receiver<Vec<u8>>>>,
     // doneCh is "closed" when cancelled
     pub done_ch: CancellationToken,
 }

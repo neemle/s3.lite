@@ -7,17 +7,17 @@ pub(crate) type NodeId = usize;
 /// Conv - how setField converts the captured token (the only conversions that can fail).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Conv {
-    None,
     Int,
     Float,
 }
 
-/// FieldDef - one tagged struct field: Go name, tag text, struct type behind `@@`, token conversion.
+/// FieldDef - one tagged struct field: Go name, tag text, struct type behind `@@`, token conversion (None: the capture
+/// is not converted).
 pub struct FieldDef {
     pub name: &'static str,
     pub tag: &'static str,
     pub target: Option<&'static str>,
-    pub conv: Conv,
+    pub conv: Option<Conv>,
 }
 
 /// StructDef - a Go struct of the grammar.
@@ -30,7 +30,7 @@ pub struct StructDef {
 pub(crate) struct FieldRef {
     pub strct: &'static str,
     pub name: &'static str,
-    pub conv: Conv,
+    pub conv: Option<Conv>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -38,7 +38,6 @@ pub enum Mode {
     Once,
     ZeroOrOne,
     ZeroOrMore,
-    OneOrMore,
     NonEmpty,
 }
 
@@ -47,8 +46,9 @@ pub enum Node {
     Strct { expr: NodeId },
     Group { expr: NodeId, mode: Mode },
     Disj(Vec<NodeId>),
-    Seq { node: NodeId, next: Option<NodeId> },
-    Capture { field: FieldRef, node: Option<NodeId> },
+    // the elements of a sequence of two or more
+    Seq(Vec<NodeId>),
+    Capture { field: FieldRef, node: NodeId },
     Reference { typ: String },
     Literal { text: String, type_name: Option<String> },
 }
@@ -161,21 +161,17 @@ impl<'a> Builder<'a> {
         if terms.is_empty() {
             return Ok(None);
         }
-        let mut next: Option<NodeId> = None;
-        let mut head = 0;
-        for token in terms.iter().rev() {
-            head = self.push(Node::Seq { node: *token, next });
-            next = Some(head);
-        }
         // a single element is the node itself (grammar.go parseSequence)
-        Ok(Some(if terms.len() == 1 { terms[0] } else { head }))
+        if terms.len() == 1 {
+            return Ok(Some(terms[0]));
+        }
+        Ok(Some(self.push(Node::Seq(terms))))
     }
 
     fn parse_term(&mut self, sl: &mut SLex, def: &'a StructDef) -> Result<Option<NodeId>, String> {
         let token = self.parse_term_no_modifiers(sl, def)?;
         let mode = match sl.peek() {
             Some(Tk::Ch('!')) => Mode::NonEmpty,
-            Some(Tk::Ch('+')) => Mode::OneOrMore,
             Some(Tk::Ch('*')) => Mode::ZeroOrMore,
             Some(Tk::Ch('?')) => Mode::ZeroOrOne,
             _ => return Ok(token),
@@ -221,9 +217,9 @@ impl<'a> Builder<'a> {
             sl.next();
             let target = fd.target.ok_or_else(|| format!("{}.{}: @@ without a target", def.name, fd.name))?;
             let n = self.parse_type(target)?;
-            return Ok(self.push(Node::Capture { field, node: Some(n) }));
+            return Ok(self.push(Node::Capture { field, node: n }));
         }
-        let node = self.parse_term_no_modifiers(sl, def)?;
+        let node = self.parse_term_no_modifiers(sl, def)?.ok_or("capture without a term")?;
         Ok(self.push(Node::Capture { field, node }))
     }
 

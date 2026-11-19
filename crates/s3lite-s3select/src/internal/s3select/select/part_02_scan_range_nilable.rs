@@ -250,7 +250,7 @@ impl S3Select {
         };
         // a CSV field keeps the bytes of a string that is not UTF-8 (JSON output has written U+FFFD for them already)
         if matches!(self.output, OutputFormat::Csv(_))
-            && let Some(fixed) = rawbytes::restore(&buffer.bytes()[start..], true)
+            && let Some(fixed) = rawbytes::restore(&buffer.bytes()[start..])
         {
             buffer.truncate_to(start);
             std::io::Write::write_all(buffer, &fixed).ok();

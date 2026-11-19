@@ -82,7 +82,7 @@ pub(crate) fn go_marshal_value(value: &serde_json::Value, out: &mut Vec<u8>) -> 
 pub(crate) fn go_marshal_key(key: &str, out: &mut Vec<u8>) {
     let mut quoted = Vec::new();
     go_marshal_string_keep_bytes(key, &mut quoted);
-    match crate::internal::s3select::rawbytes::restore(&quoted, true) {
+    match crate::internal::s3select::rawbytes::restore(&quoted) {
         Some(raw) => out.extend_from_slice(&raw),
         None => out.extend_from_slice(&quoted),
     }

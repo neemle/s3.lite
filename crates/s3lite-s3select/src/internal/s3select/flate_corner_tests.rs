@@ -285,3 +285,34 @@ fn an_error_of_the_source_at_any_byte_is_the_error_of_the_read() {
     gzip_new_reader(Box::new(source)).unwrap().read_to_end(&mut out).unwrap();
     assert_eq!(out.len(), 200 + 30);
 }
+
+#[test]
+fn a_stream_with_sync_flushes_decodes_with_the_block_boundaries_inside_of_its_chunks() {
+    // a flush ends a chunk of the window early: the chunks no longer end where the blocks of the reader do
+    let data = noise(2_500_000, 256, 7);
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
+    encoder.write_all(&data[..100_000]).unwrap();
+    encoder.flush().unwrap();
+    encoder.write_all(&data[100_000..]).unwrap();
+    assert!(decode(encoder.finish().unwrap()).unwrap() == data);
+}
+
+#[test]
+fn the_decoder_gives_what_a_small_buffer_takes_and_the_end_with_the_last_of_it() {
+    use super::flate::{Br, FErr, Inflate};
+    let data = noise(100_000, 256, 5);
+    let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(&data).unwrap();
+    let mut reader: Br = std::io::BufReader::new(Box::new(Cursor::new(encoder.finish().unwrap())));
+    let mut inflate = Inflate::new();
+    let (mut out, mut piece) = (Vec::new(), [0u8; 1000]);
+    let error = loop {
+        let (n, error) = inflate.read(&mut reader, &mut piece);
+        out.extend_from_slice(&piece[..n]);
+        if let Some(error) = error {
+            break error;
+        }
+    };
+    assert_eq!(error, FErr::Eof);
+    assert!(out == data);
+}

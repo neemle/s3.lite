@@ -83,3 +83,38 @@ fn names_namespaces_and_references_of_a_request() {
         let _ = read(wrap(inner).as_bytes());
     }
 }
+
+#[test]
+fn unusual_markup_that_is_valid_is_read() {
+    for extra in [
+        // an element named like the name space attribute
+        "<xmlns>x</xmlns>",
+        // a name space prefix declared again inside of an element that declares it
+        "<a xmlns:x=\"urn:1\"><b xmlns:x=\"urn:2\"><x:c/></b><x:d/></a>",
+        // a comment with dashes inside of a directive
+        "<!DOCTYPE x <!-- a - b -- c --> >",
+        // a directive that has `<` but not a comment inside
+        "<!DOCTYPE x <!ELEMENT y> >",
+        // the processing instruction of the document with an empty encoding at its end
+        "<?xml version=\"1.0\" encoding=?>",
+        "<?xml version=\"1.0\" encoding=\"\"?>",
+    ] {
+        let request = REQUEST.replace("</SelectObjectContentRequest>", &format!("{extra}</SelectObjectContentRequest>"));
+        assert_eq!(read(request.as_bytes()), Ok(()), "{extra}");
+    }
+}
+
+#[test]
+fn markup_that_ends_inside_of_a_construct_is_refused() {
+    for cut in ["<!DOCTYPE x <!-", "<!DOCTYPE x <!-- c", "<!DOCTYPE x <!-- c -", "<a b", "<a b ", "<a b=", "<a b=\"x", "<a b='", "<a/", "<a b=\"\"/"] {
+        let request = REQUEST.replace("</SelectObjectContentRequest>", cut);
+        assert!(read(request.as_bytes()).is_err(), "{cut}");
+    }
+}
+
+#[test]
+fn a_json_type_that_is_cut_is_refused() {
+    for body in ["<SelectObjectContentRequest><InputSerialization><JSON><Type>DOCUMENT", "<SelectObjectContentRequest><InputSerialization><JSON><Type>DOC<x"] {
+        assert!(read(body.as_bytes()).is_err(), "{body}");
+    }
+}

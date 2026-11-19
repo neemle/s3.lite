@@ -3,21 +3,10 @@
 use super::decoder::{Decoder, StartElement, Token, XmlErr};
 use anyhow::Result;
 
-// maxUnmarshalDepth of read.go
-const MAX_UNMARSHAL_DEPTH: usize = 10000;
-
 impl<'a> Decoder<'a> {
-    fn check_depth(&self) -> Result<()> {
-        if self.stack_depth() > MAX_UNMARSHAL_DEPTH {
-            return Err(anyhow::anyhow!("exceeded max depth"));
-        }
-        Ok(())
-    }
-
     /// The character data directly inside the element whose start was just read, up to its end element. Child
     /// elements are skipped (there is no field to take them), comments and the like are ignored.
     pub(crate) fn decode_text(&mut self) -> Result<Vec<u8>> {
-        self.check_depth()?;
         let mut data = Vec::new();
         loop {
             match self.token()? {
@@ -59,7 +48,6 @@ impl<'a> Decoder<'a> {
     where
         F: FnMut(&mut Decoder<'a>, &StartElement) -> Result<bool>,
     {
-        self.check_depth()?;
         loop {
             match self.token()? {
                 Token::StartElement(se) => self.skip_unless_taken(&mut field, &se)?,
@@ -81,20 +69,15 @@ impl<'a> Decoder<'a> {
     }
 
     /// unmarshalInterface: runs an `Unmarshaler.UnmarshalXML` for the element whose start was just read. The decoder
-    /// reports io.EOF once the element's end tag is consumed, and the method has to have consumed all of it.
+    /// reports io.EOF once the element's end tag is consumed (the methods of the request read the whole element).
     pub(crate) fn unmarshal_interface<F>(&mut self, f: F) -> Result<()>
     where
         F: FnOnce(&mut Decoder<'a>) -> Result<()>,
     {
         self.push_eof();
-        if let Err(error) = f(self) {
-            self.pop_eof();
-            return Err(error);
-        }
-        if !self.pop_eof() {
-            return Err(anyhow::anyhow!("xml: UnmarshalXML did not consume entire element"));
-        }
-        Ok(())
+        let result = f(self);
+        self.pop_eof();
+        result
     }
 
     /// Decode: the first start element of the document, as `unmarshal` finds it when no start element is given.

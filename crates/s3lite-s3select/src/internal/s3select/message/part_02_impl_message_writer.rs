@@ -21,10 +21,7 @@ impl MessageWriter {
         true
     }
 
-    pub async fn start(self: Arc<Self>) {
-        let mut payload_rx = self.payload_ch_rx.lock().take().expect("messageWriter.start called twice");
-        let mut err_rx = self.err_ch_rx.lock().take().expect("messageWriter.start called twice");
-
+    pub async fn start(self: Arc<Self>, mut payload_rx: mpsc::Receiver<Option<BytesBuffer>>, mut err_rx: mpsc::Receiver<Vec<u8>>) {
         let mut keep_alive_ticker = interval_at(Instant::now() + Duration::from_secs(1), Duration::from_secs(1));
         let mut progress_ticker = self
             .get_progress_func
@@ -46,12 +43,14 @@ impl MessageWriter {
 
         let mut quit_flag = false;
         while !quit_flag {
+            // (the error of the caller goes first: the records that were sent before it are staged before it is written)
             quit_flag = tokio::select! {
+                biased;
                 Some(data) = err_rx.recv() => {
                     self.write_error_message(data, &mut payload_rx);
                     true
                 }
-                payload = payload_rx.recv() => self.handle_payload(payload),
+                payload = payload_rx.recv() => self.handle_payload(payload.flatten()),
                 _ = record_staging_ticker.tick() => !self.flush_records(),
                 _ = keep_alive_ticker.tick() => !self.write(CONTINUATION_MESSAGE),
                 _ = next_progress_tick(&mut progress_ticker) => !self.write_progress(),
@@ -62,20 +61,15 @@ impl MessageWriter {
         drop(record_staging_ticker);
         drop(keep_alive_ticker);
         drop(progress_ticker);
-
-        // Whatever drain the payloadCh to prevent from memory leaking.
-        while let Ok(payload) = payload_rx.try_recv() {
-            BUF_POOL.put(payload);
-        }
     }
 
     // The caller's error message (if it did send one) goes out after the records produced before it.
-    fn write_error_message(&self, data: Vec<u8>, payload_rx: &mut mpsc::Receiver<BytesBuffer>) {
+    fn write_error_message(&self, data: Vec<u8>, payload_rx: &mut mpsc::Receiver<Option<BytesBuffer>>) {
         // A record accepted by SendRecord may still be queued when the
         // error arrives, because select picks between the two channels
         // at random. Stage it first so every record produced before the
         // error precedes the error message instead of being dropped.
-        while let Ok(payload) = payload_rx.try_recv() {
+        while let Ok(Some(payload)) = payload_rx.try_recv() {
             if !self.stage_record(payload) {
                 break;
             }
@@ -154,19 +148,8 @@ impl MessageWriter {
 
     /// Sends a single whole record.
     pub(crate) async fn send_record(&self, payload: BytesBuffer) -> Result<()> {
-        let sender = self.payload_ch.lock().clone();
-        let Some(sender) = sender else { return Err(anyhow!("messageWriter is done")) };
-        tokio::select! {
-            sent = sender.send(payload) => {
-                match sent {
-                    Ok(_) => Ok(()),
-                    Err(_) => Err(anyhow!("messageWriter is done")),
-                }
-            }
-            _ = self.done_ch.cancelled() => {
-                Err(anyhow!("messageWriter is done"))
-            }
-        }
+        // (the channel is closed once the writer is done: its receiver is dropped)
+        self.payload_ch.send(Some(payload)).await.map_err(|_| anyhow!("messageWriter is done"))
     }
 
     pub(crate) fn flush_records(&self) -> bool {
@@ -195,8 +178,8 @@ impl MessageWriter {
         }
         self.fin_bytes_scanned.store(bytes_scanned, Ordering::SeqCst);
         self.fin_bytes_processed.store(bytes_processed, Ordering::SeqCst);
-        // close(writer.payloadCh)
-        self.payload_ch.lock().take();
+        // close(writer.payloadCh); the writer may have quit already
+        let _ = self.payload_ch.send(None).await;
         // Wait until the `start` go-routine is done.
         self.done_ch.cancelled().await;
         Ok(())
@@ -230,7 +213,7 @@ async fn next_progress_tick(ticker: &mut Option<tokio::time::Interval>) {
 /// newMessageWriter creates a message writer that writes to the HTTP
 /// response writer
 pub(crate) fn new_message_writer(w: Arc<PMutex<ResponseSink>>, get_progress_func: Option<Box<dyn ProgressSource>>) -> Arc<MessageWriter> {
-    let (payload_tx, payload_rx) = mpsc::channel::<BytesBuffer>(1);
+    let (payload_tx, payload_rx) = mpsc::channel::<Option<BytesBuffer>>(1);
     let (err_tx, err_rx) = mpsc::channel::<Vec<u8>>(1);
     let writer = Arc::new(MessageWriter {
         writer: w,
@@ -239,17 +222,15 @@ pub(crate) fn new_message_writer(w: Arc<PMutex<ResponseSink>>, get_progress_func
 
         payload_buffer: PMutex::new(vec![0u8; *BUF_LENGTH]),
         payload_buffer_index: AtomicUsize::new(0),
-        payload_ch: PMutex::new(Some(payload_tx)),
-        payload_ch_rx: PMutex::new(Some(payload_rx)),
+        payload_ch: payload_tx,
 
         fin_bytes_scanned: AtomicI64::new(0),
         fin_bytes_processed: AtomicI64::new(0),
 
         err_ch: err_tx,
-        err_ch_rx: PMutex::new(Some(err_rx)),
         done_ch: CancellationToken::new(),
     });
     // go writer.start()
-    tokio::spawn(writer.clone().start());
+    tokio::spawn(writer.clone().start(payload_rx, err_rx));
     writer
 }

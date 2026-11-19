@@ -94,6 +94,8 @@ fn compressed_blocks_that_overrun_or_point_outside_are_refused() {
     let (first, _) = Lz4Block::new().finish(b"abc");
     assert!(error_of(frame_of(&DEPENDENT, &[first.clone(), vec![0x00, 10, 0]])).ends_with(invalid));
     assert!(error_of(frame_of(&INDEPENDENT, &[vec![0x10, b'a', 10, 0]])).ends_with(invalid));
+    // a match whose length goes on in a byte that is not there
+    assert!(error_of(frame_of(&INDEPENDENT, &[vec![0x0f, 1, 0]])).ends_with(invalid));
     // a match with the offset zero
     assert!(error_of(frame_of(&INDEPENDENT, &[vec![0x10, b'a', 0, 0]])).ends_with(invalid));
     // a block that ends where the offset of a match starts
@@ -174,10 +176,11 @@ fn an_uncompressed_legacy_block_of_more_than_8_mib_is_refused() {
     assert!(error_of(frame).ends_with("lz4: invalid source or destination buffer too short"));
 }
 
-/// A source that is interrupted once, serves its bytes, and then fails.
+/// A source that is interrupted once, serves its bytes, and then fails (or ends when it `ends_cleanly`).
 struct Flaky {
     bytes: Cursor<Vec<u8>>,
     interrupted: bool,
+    ends_cleanly: bool,
 }
 
 impl Read for Flaky {
@@ -186,7 +189,7 @@ impl Read for Flaky {
             return Err(std::io::ErrorKind::Interrupted.into());
         }
         match self.bytes.read(buffer)? {
-            0 => Err(std::io::Error::other("the source broke")),
+            0 if !self.ends_cleanly => Err(std::io::Error::other("the source broke")),
             n => Ok(n),
         }
     }
@@ -194,7 +197,7 @@ impl Read for Flaky {
 
 #[test]
 fn an_error_of_the_source_is_the_error_of_the_read() {
-    let flaky = |bytes: Vec<u8>| Lz4Reader::new(Flaky { bytes: Cursor::new(bytes), interrupted: false });
+    let flaky = |bytes: Vec<u8>| Lz4Reader::new(Flaky { bytes: Cursor::new(bytes), interrupted: false, ends_cleanly: false });
     let read_all = |mut reader: Lz4Reader<Flaky>| {
         let mut out = Vec::new();
         reader.read_to_end(&mut out).map(|_| out)
@@ -207,4 +210,35 @@ fn an_error_of_the_source_is_the_error_of_the_read() {
     let (first, _) = Lz4Block::new().finish(b"123456789");
     let legacy = [LZ4_LEGACY_MAGIC.to_le_bytes().to_vec(), compressed_block(&first), 9u32.to_le_bytes().to_vec()].concat();
     assert_eq!(read_all(flaky(legacy)).unwrap_err().to_string(), "the source broke");
+}
+
+#[test]
+fn a_source_that_ends_before_or_inside_of_the_magic_ends_the_stream_or_is_cut() {
+    let ends = |bytes: Vec<u8>| {
+        let mut out = Vec::new();
+        Lz4Reader::new(Flaky { bytes: Cursor::new(bytes), interrupted: false, ends_cleanly: true }).read_to_end(&mut out).map(|_| out)
+    };
+    assert_eq!(ends(Vec::new()).unwrap(), b"");
+    assert_eq!(ends(LZ4_MAGIC.to_le_bytes()[..2].to_vec()).unwrap_err().kind(), std::io::ErrorKind::UnexpectedEof);
+    // the trailer of the kernel format: the size of the data so far where the next block would start
+    let (first, first_out) = Lz4Block::new().finish(b"123456789");
+    let legacy = [LZ4_LEGACY_MAGIC.to_le_bytes().to_vec(), compressed_block(&first), 9u32.to_le_bytes().to_vec()].concat();
+    assert_eq!(ends(legacy).unwrap(), first_out);
+    // a block whose size is the size of the data so far, and one byte more: it is a block and not the trailer
+    let (second, second_out) = Lz4Block::new().finish(b"abcdefgh");
+    assert_eq!(second.len(), 9);
+    let nine = [LZ4_LEGACY_MAGIC.to_le_bytes().to_vec(), compressed_block(&first), compressed_block(&second)].concat();
+    assert_eq!(ends(nine).unwrap(), [first_out.clone(), second_out.clone()].concat());
+    // frames one after the other
+    let magic = LZ4_LEGACY_MAGIC.to_le_bytes().to_vec();
+    let frames = [magic.clone(), compressed_block(&first), magic.clone(), compressed_block(&second)].concat();
+    assert_eq!(ends(frames).unwrap(), [first_out, second_out].concat());
+}
+
+#[test]
+fn a_legacy_frame_that_ends_with_the_start_of_another_one_ends_the_stream() {
+    let (first, first_out) = Lz4Block::new().finish(b"123456789");
+    let magic = LZ4_LEGACY_MAGIC.to_le_bytes().to_vec();
+    let legacy = [magic.clone(), compressed_block(&first), magic].concat();
+    assert_eq!(lz4_decode(legacy).unwrap(), first_out);
 }

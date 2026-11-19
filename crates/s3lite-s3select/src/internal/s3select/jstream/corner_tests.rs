@@ -100,3 +100,19 @@ fn an_error_of_the_decoder_names_the_character_the_position_and_the_error_of_the
     error.reader_err = Some(std::sync::Arc::new(anyhow::anyhow!("the source failed")));
     assert_eq!(error.to_string(), "invalid character after object key: '\\'' [3,14]\nreader error: the source failed");
 }
+
+/// A source that fails.
+struct Broken;
+
+impl Read for Broken {
+    fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("the source broke"))
+    }
+}
+
+#[test]
+fn a_source_that_fails_ends_the_input_and_the_error_is_kept() {
+    let mut scanner = new_scanner(Box::new(Broken));
+    assert_eq!(scanner.next(), 0);
+    assert_eq!(scanner.reader_err.lock().as_ref().map(ToString::to_string).as_deref(), Some("the source broke"));
+}

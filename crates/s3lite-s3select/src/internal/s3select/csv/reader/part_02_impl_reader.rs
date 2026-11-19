@@ -13,7 +13,7 @@ use crate::vendor::csvparser as csv;
 use super::*;
 
 /// Builds a configured csv parser for one block of input.
-pub(crate) type NewCsvReader = Arc<dyn Fn(Box<dyn Read + Send>) -> csv::Reader + Send + Sync>;
+pub(crate) type NewCsvReader = Arc<dyn Fn(Vec<u8>) -> csv::Reader + Send + Sync>;
 
 impl Reader {
     /// Read - reads single record.
@@ -144,7 +144,7 @@ impl Reader {
         if std::str::from_utf8(&block).is_err() {
             return Err(Error::new(err_invalid_text_encoding_error()));
         }
-        let mut reader = new_reader(Box::new(std::io::Cursor::new(block)));
+        let mut reader = new_reader(block);
         let record = match reader.read_into() {
             Ok(record) => record,
             Err(err) => return Err(self.fail_header_read(err)),
@@ -260,7 +260,7 @@ impl BlockParser {
 
         // TODO(port): bytes.NewBuffer(in.input) shares the buffer with the pool; here the
         // buffer is moved into the csv reader and not returned to bufferPool.
-        let mut cr = (self.new_reader)(Box::new(std::io::Cursor::new(input)));
+        let mut cr = (self.new_reader)(input);
         let mut all: Vec<Vec<String>> = Vec::with_capacity(destination.capacity());
         let err = read_all_records(&mut cr, &mut all).err();
         (all, err)
@@ -393,8 +393,8 @@ fn delimited_input(read_closer: &Arc<PMutex<Box<dyn IoReadCloser + Send>>>, args
 }
 
 fn csv_parser_factory(args: Arc<ReaderArgs>) -> NewCsvReader {
-    Arc::new(move |reader: Box<dyn Read + Send>| -> csv::Reader {
-        let mut ret = csv::new_reader(reader);
+    Arc::new(move |input: Vec<u8>| -> csv::Reader {
+        let mut ret = csv::new_reader(input);
         ret.comma = args.field_delimiter;
         ret.comment = args.comment_character;
         ret.quote = args.quote_character;

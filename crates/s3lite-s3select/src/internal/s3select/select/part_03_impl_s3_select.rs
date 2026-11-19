@@ -115,7 +115,7 @@ impl S3Select {
     }
 
     // the function that reports the bytes scanned and processed so far (None when progress is not requested)
-    fn progress_func(&self) -> Option<Box<dyn ProgressSource>> {
+    pub(super) fn progress_func(&self) -> Option<Box<dyn ProgressSource>> {
         if !self.progress_enabled {
             return None;
         }
@@ -187,10 +187,8 @@ impl S3Select {
     // finishes the response stream with the statistics so far
     async fn finish_writer(&self, queue: &mut EvalQueue) {
         let (scanned, processed) = self.get_progress();
-        if queue.writer.finish(scanned, processed).await.is_err() {
-            // FIXME: log this error.
-            queue.err = None;
-        }
+        // FIXME: log the error of Finish.
+        let _ = queue.writer.finish(scanned, processed).await;
     }
 
     // evaluates one input row: aggregates it, or adds its output record to the queue (sent once the queue is full)

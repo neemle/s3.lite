@@ -154,10 +154,12 @@ async fn a_file_without_rows_has_no_records() {
 async fn a_parquet_object_cannot_be_read_through_a_scan_range() {
     switch_on();
     let object = write_file("message m { REQUIRED INT32 id; }", |group| column::<Int32Type>(group, &[1], None, None));
-    let body = request("select * from s3object", "<Parquet/>", CSV_OUT)
-        .replace("</SelectObjectContentRequest>", "<ScanRange><End>5</End></ScanRange></SelectObjectContentRequest>");
-    let outcome = run(&object, &body).await;
-    assert_eq!(outcome.request_error.unwrap().1, "parquet format does not support offsets");
+    for range in ["<End>5</End>", "<Start>1</Start><End>5</End>", "<Start>0</Start><End>5</End>"] {
+        let body = request("select * from s3object", "<Parquet/>", CSV_OUT)
+            .replace("</SelectObjectContentRequest>", &format!("<ScanRange>{range}</ScanRange></SelectObjectContentRequest>"));
+        let outcome = run(&object, &body).await;
+        assert_eq!(outcome.request_error.unwrap().1, "parquet format does not support offsets", "{range}");
+    }
 }
 
 #[tokio::test]
