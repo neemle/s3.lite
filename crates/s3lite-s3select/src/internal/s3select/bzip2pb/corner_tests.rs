@@ -161,6 +161,17 @@ fn a_scanner_that_is_done_or_failed_has_no_more_blocks() {
     assert!(failed.err.is_some());
 }
 
+#[test]
+fn a_scanner_of_a_stream_of_several_blocks_gives_each_of_them_and_then_none() {
+    let mut scanner = Scanner::new(Cursor::new(MULTI_BLOCK.to_vec()));
+    let mut blocks = 0;
+    while scanner.scan() {
+        blocks += 1;
+    }
+    assert!(blocks >= 2, "{blocks}");
+    assert!(!scanner.scan());
+}
+
 // ---- the bit search
 
 /// Puts the bits of `bytes` (all of them) at the bit position `at` of a buffer of `len` bytes, the rest zero.

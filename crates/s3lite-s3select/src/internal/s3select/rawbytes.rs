@@ -55,8 +55,8 @@ fn stand_in_at(bytes: &[u8], i: usize) -> Option<u8> {
     }
 }
 
-/// The bytes of a written record: the stand-ins become the raw byte (`raw`, CSV) or U+FFFD (JSON).
-pub fn restore(bytes: &[u8], raw: bool) -> Option<Vec<u8>> {
+/// The bytes of a written CSV record: the stand-ins become the raw byte.
+pub fn restore(bytes: &[u8]) -> Option<Vec<u8>> {
     if !bytes.contains(&0xF4) {
         return None;
     }
@@ -65,11 +65,7 @@ pub fn restore(bytes: &[u8], raw: bool) -> Option<Vec<u8>> {
         match stand_in_at(bytes, i) {
             Some(x) => {
                 changed = true;
-                if raw {
-                    out.push(x);
-                } else {
-                    out.extend_from_slice("\u{FFFD}".as_bytes());
-                }
+                out.push(x);
                 i += 4;
             }
             None => {

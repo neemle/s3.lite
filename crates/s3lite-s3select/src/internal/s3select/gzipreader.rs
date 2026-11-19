@@ -232,11 +232,12 @@ impl GzipReader {
         if let Some(error) = &self.err {
             return Err(error.clone());
         }
-        if buffer.is_empty() || (self.last_block && self.current.is_empty()) {
+        // (the block that ends the stream has no data: the end is a block of its own)
+        if buffer.is_empty() || self.last_block {
             return Ok(0);
         }
         self.started = true;
-        if self.current.is_empty() && !self.last_block
+        if self.current.is_empty()
             && let Err(error) = self.next_message() {
                 self.err = Some(error.clone());
                 return Err(error);

@@ -245,14 +245,12 @@ impl WriterArgs {
 }
 
 // serde based decoding (used through the restore request decoder; mirrors the token stream decoding above).
-// goBool - encoding/xml's bool decoding: empty text is false, anything else goes through strconv.ParseBool
-fn go_bool<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Option<bool>, D::Error> {
-    let Some(text) = Option::<String>::deserialize(deserializer)? else {
-        return Ok(None);
-    };
+// goBool - encoding/xml's bool decoding checked for its syntax: empty text is false, anything else goes through
+// strconv.ParseBool
+fn go_bool<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<(), D::Error> {
+    let text = Option::<String>::deserialize(deserializer)?.unwrap_or_default();
     match text.trim() {
-        "" | "0" | "f" | "F" | "FALSE" | "false" | "False" => Ok(Some(false)),
-        "1" | "t" | "T" | "TRUE" | "true" | "True" => Ok(Some(true)),
+        "" | "0" | "f" | "F" | "FALSE" | "false" | "False" | "1" | "t" | "T" | "TRUE" | "true" | "True" => Ok(()),
         other => Err(<D::Error as serde::de::Error>::custom(format!("strconv.ParseBool: parsing {other:?}: invalid syntax"))),
     }
 }
@@ -275,7 +273,7 @@ struct SubReaderArgsDe {
     comments: Option<String>,
     /// read for its syntax check only: the reader does not use it
     #[serde(rename = "AllowQuotedRecordDelimiter", default, deserialize_with = "go_bool")]
-    _allow_quoted_record_delimiter: Option<bool>,
+    _allow_quoted_record_delimiter: (),
 }
 
 impl<'de> Deserialize<'de> for ReaderArgs {

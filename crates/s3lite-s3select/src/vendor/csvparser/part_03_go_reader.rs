@@ -1,8 +1,7 @@
 // Line by line port of Reader.readRecord / readLine of csvparser v1.0.0 (reader.go): the parser works on
 // bytes and runes the way the Go one does, so the quote / escape / comment / line ending rules, the errors (text, line and
 // column) and the empty-input behaviour are the same as the real library's. DOS-83.
-use anyhow::{anyhow, Error, Result};
-use std::io::BufRead;
+use anyhow::{anyhow, Result};
 use super::*;
 
 /// utf8.DecodeRune of the first rune of `b`: (RuneError, 0) for an empty slice, (RuneError, 1) for an invalid sequence.
@@ -60,23 +59,23 @@ fn index_rune(line: &[u8], character: char) -> Option<usize> {
 struct RecParse {
     line: Vec<u8>,
     pos: usize,
-    err_read: Option<Error>,
     buf: Vec<u8>,
     idx: Vec<usize>,
 }
 
 impl Reader {
-    /// readLine reads the next line; at the end of the input without data an io.EOF error, a partial last line is returned
-    /// with a trailing '\r' dropped. "\r\n" becomes "\n".
-    pub(super) fn read_line(&mut self) -> (Vec<u8>, Option<Error>) {
-        let mut line: Vec<u8> = Vec::new();
-        let err = match self.reader.read_until(b'\n', &mut line) {
-            Ok(0) => Some(io_eof()),
-            Ok(_) => None,
-            Err(error) => Some(Error::new(error)),
-        };
+    /// readLine reads the next line of the input, None at its end; a partial last line is returned with a trailing '\r'
+    /// dropped. "\r\n" becomes "\n".
+    fn read_line(&mut self) -> Option<Vec<u8>> {
+        let rest = &self.input[self.pos..];
+        if rest.is_empty() {
+            return None;
+        }
+        let length = rest.iter().position(|byte| *byte == b'\n').map_or(rest.len(), |i| i + 1);
+        let mut line = rest[..length].to_vec();
+        self.pos += length;
         // a last line without '\n' loses a trailing '\r'
-        if err.is_none() && line.last() == Some(&b'\r') {
+        if line.last() == Some(&b'\r') {
             line.pop();
         }
         let n = line.len();
@@ -84,36 +83,29 @@ impl Reader {
             line[n - 2] = b'\n';
             line.pop();
         }
-        (line, err)
+        Some(line)
     }
 
     pub(super) fn read_record(&mut self) -> Result<Vec<String>> {
         if self.comma == self.comment || !valid_delim(self.comma) || (self.comment != '\0' && !valid_delim(self.comment)) {
             return Err(anyhow!("csv: invalid field or comment delimiter"));
         }
-        let (line, err_read) = self.first_line()?;
-        let mut state = RecParse { line, pos: 0, err_read, buf: Vec::new(), idx: Vec::new() };
-        let record = self.parse_fields(&mut state);
-        match state.err_read.take() {
-            Some(error) => Err(error),
-            None => Ok(record),
-        }
+        let line = self.first_line()?;
+        let mut state = RecParse { line, pos: 0, buf: Vec::new(), idx: Vec::new() };
+        Ok(self.parse_fields(&mut state))
     }
 
     // read line (automatically skipping past empty lines and any comments); io.EOF when there is no record left
-    fn first_line(&mut self) -> Result<(Vec<u8>, Option<Error>)> {
+    fn first_line(&mut self) -> Result<Vec<u8>> {
         loop {
-            let (line, err_read) = self.read_line();
+            let Some(line) = self.read_line() else { return Err(io_eof()) };
             if self.comment != '\0' && next_rune(&line) == self.comment as u32 {
                 continue; // Skip comment lines
             }
-            if err_read.is_none() && line.len() == length_nl(&line) {
+            if line.len() == length_nl(&line) {
                 continue; // Skip empty lines
             }
-            return match err_read {
-                Some(error) if is_eof(&error) => Err(error),
-                other => Ok((line, other)),
-            };
+            return Ok(line);
         }
     }
 
@@ -175,23 +167,18 @@ impl Reader {
         if !rest.is_empty() {
             // hit end of line (copy all data so far)
             state.buf.extend_from_slice(rest);
-            if state.err_read.is_some() {
-                return Some(false);
-            }
             self.next_line(state);
             return None;
         }
-        // abrupt end of file (EOF or error)
+        // abrupt end of file
         state.idx.push(state.buf.len());
         Some(false)
     }
 
-    // line, errRead = r.readLine(); if errRead == io.EOF { errRead = nil }
+    // the next line of a quoted field that goes on; empty at the end of the input
     fn next_line(&mut self, state: &mut RecParse) {
-        let (line, error) = self.read_line();
-        state.line = line;
+        state.line = self.read_line().unwrap_or_default();
         state.pos = 0;
-        state.err_read = error.filter(|error| !is_eof(error));
     }
 
     // the rune after a quote (or an escape) inside a quoted field; None: the field goes on, else whether the record

@@ -34,7 +34,7 @@ impl<'a> Decoder<'a> {
     /// mustgetc reads a single byte; an end of input is a syntax error ("unexpected EOF").
     pub(super) fn mustgetc(&mut self) -> Option<u8> {
         let byte = self.getc();
-        if byte.is_none() && self.err == Some(XmlErr::Eof) {
+        if byte.is_none() {
             self.err = Some(self.syntax_error("unexpected EOF"));
         }
         byte
@@ -104,11 +104,9 @@ impl<'a> Decoder<'a> {
         }
     }
 
-    // the input ended inside <![CDATA[ ... ]]>: a plain EOF becomes a syntax error; no text either way
+    // the input ended inside <![CDATA[ ... ]]>: the plain EOF becomes a syntax error; no text
     fn unterminated_cdata(&mut self) -> Option<Vec<u8>> {
-        if self.err == Some(XmlErr::Eof) {
-            self.err = Some(self.syntax_error("unexpected EOF in CDATA section"));
-        }
+        self.err = Some(self.syntax_error("unexpected EOF in CDATA section"));
         None
     }
 

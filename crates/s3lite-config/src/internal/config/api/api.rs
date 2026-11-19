@@ -194,16 +194,6 @@ pub struct Config {
     pub object_max_versions: i64,
 }
 
-impl Config {
-    // UnmarshalJSON - Validate SS and RRS parity when unmarshalling JSON.
-    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        // type Alias Config; aux := &struct{ *Alias }{ Alias: (*Alias)(sCfg) }
-        // TODO(port): Go decodes into the existing struct (unset fields keep their values); here unset fields take Default.
-        *self = serde_json::from_slice::<Config>(data)?;
-        Ok(())
-    }
-}
-
 /// Keys that are tolerated in a stored config but no longer have an effect.
 const DEPRECATED_KEYS: &[&str] = &[
     API_READY_DEADLINE,

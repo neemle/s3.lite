@@ -22,7 +22,6 @@ base64 = { workspace = true }
 bytes = { workspace = true }
 bytesize = { workspace = true }
 cbc = { workspace = true, features = ["alloc"] }
-chrono = { workspace = true, features = ["serde"] }
 des = { workspace = true }
 hex = { workspace = true }
 ipnet = { workspace = true }
@@ -30,16 +29,13 @@ libc = { workspace = true }
 md-5 = { workspace = true }
 pem = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
-regex = { workspace = true }
 rustls = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
-serde_yaml_ng = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
-sha2 = { workspace = true, features = ["oid"] }
-uuid = { workspace = true, features = ["v4"] }
 x509-parser = { workspace = true, features = ["verify"] }
 
 [dev-dependencies]
+sha2 = { workspace = true, features = ["oid"] }
 s3lite-testkit = { path = "../s3lite-testkit" }
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time", "macros"] }
 

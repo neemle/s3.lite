@@ -449,28 +449,7 @@
  ],
  "save": [
   {
-   "name": "first",
-   "file": "{\n\t\"version\": \"33\",\n\t\"name\": \"\\u003cfirst\\u003e\\u0026\",\n\t\"count\": 1,\n\t\"ratio\": 2.5,\n\t\"on\": true,\n\t\"tags\": [\n\t\t\"a\",\n\t\t\"b\"\n\t],\n\t\"in\": {\n\t\t\"a\": 3,\n\t\t\"b\": [\n\t\t\t\"x\"\n\t\t]\n\t},\n\t\"m\": {\n\t\t\"a\": \"2\",\n\t\t\"z\": \"1\"\n\t}\n}",
-   "fileMode": "0600",
-   "dirMode": "0700"
-  },
-  {
-   "name": "second",
-   "file": "{\n\t\"version\": \"34\",\n\t\"name\": \"second\",\n\t\"count\": 0,\n\t\"ratio\": 0,\n\t\"on\": false,\n\t\"tags\": null,\n\t\"in\": {\n\t\t\"a\": 0,\n\t\t\"b\": null\n\t},\n\t\"m\": null\n}",
-   "old": "{\n\t\"version\": \"33\",\n\t\"name\": \"\\u003cfirst\\u003e\\u0026\",\n\t\"count\": 1,\n\t\"ratio\": 2.5,\n\t\"on\": true,\n\t\"tags\": [\n\t\t\"a\",\n\t\t\"b\"\n\t],\n\t\"in\": {\n\t\t\"a\": 3,\n\t\t\"b\": [\n\t\t\t\"x\"\n\t\t]\n\t},\n\t\"m\": {\n\t\t\"a\": \"2\",\n\t\t\"z\": \"1\"\n\t}\n}",
-   "fileMode": "0600",
-   "dirMode": "0600"
-  },
-  {
-   "name": "check_map",
-   "err": "interface must be struct type"
-  },
-  {
    "name": "check_string",
-   "err": "interface must be struct type"
-  },
-  {
-   "name": "check_int",
    "err": "interface must be struct type"
   },
   {
@@ -480,10 +459,6 @@
   {
    "name": "check_badver",
    "err": "‘Version’ field in struct ‘BadVer’ must be a string type"
-  },
-  {
-   "name": "string",
-   "file": "{\n\t\"version\": \"33\",\n\t\"name\": \"\\u003cfirst\\u003e\\u0026\",\n\t\"count\": 1,\n\t\"ratio\": 2.5,\n\t\"on\": true,\n\t\"tags\": [\n\t\t\"a\",\n\t\t\"b\"\n\t],\n\t\"in\": {\n\t\t\"a\": 3,\n\t\t\"b\": [\n\t\t\t\"x\"\n\t\t]\n\t},\n\t\"m\": {\n\t\t\"a\": \"2\",\n\t\t\"z\": \"1\"\n\t}\n}"
   }
  ]
 }

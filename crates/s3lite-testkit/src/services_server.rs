@@ -1,14 +1,19 @@
 //! A server of the services layer in the test process: one pool of four temporary drives under a real object layer, the
 //! service shells the boot wires (IAM, bucket metadata, config, notification, replication, tiers, batch pool) and the root
 //! credentials. The integration tests of the services drive them through the same entry points the handlers use.
+use crate::drive_faults::{DriveFaults, FaultyDrive};
 use s3lite_ctx::Ctx;
+use s3lite_erasure::env::EngineHost;
+use s3lite_ports::cmd::HealingTracker;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_services::domain::kernel::sysdirs::SysDirs;
 use s3lite_ports::cmd::{MakeBucketOptions, ObjectLayer, ObjectOptions, ObjectRef};
 use s3lite_services::cmd::*;
 use s3lite_services::internal::{auth, hash};
 use s3lite_types::cmd::{EndpointCtx, ObjectInfo, create_server_endpoints};
 use s3lite_types::reloc::iam::REG_USER;
 use s3lite_types::reloc::layout::PoolDisksLayout;
-use s3lite_types::reloc::readers::new_put_obj_reader;
+use s3lite_types::reloc::readers::{PutObjReader, new_put_obj_reader};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -39,6 +44,21 @@ impl TestServer {
 
     /// The same server with the given number of pools of four drives each.
     pub async fn start_pools(tag: &str, pool_count: usize) -> TestServer {
+        TestServer::start_with(tag, pool_count, None).await
+    }
+
+    /// A single-node server whose drives fail as the returned rules say (none to begin with).
+    pub async fn start_faulty(tag: &str) -> (TestServer, Arc<DriveFaults>) {
+        TestServer::start_faulty_pools(tag, 1).await
+    }
+
+    /// The same with the given number of pools.
+    pub async fn start_faulty_pools(tag: &str, pool_count: usize) -> (TestServer, Arc<DriveFaults>) {
+        let faults = Arc::new(DriveFaults::default());
+        (TestServer::start_with(tag, pool_count, Some(faults.clone())).await, faults)
+    }
+
+    async fn start_with(tag: &str, pool_count: usize, faults: Option<Arc<DriveFaults>>) -> TestServer {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
         let directories: Vec<PathBuf> = (0..pool_count * DRIVES).map(|drive| std::env::temp_dir().join(format!("s3lite-svc-{tag}-{}-{nanos}-{drive}", std::process::id()))).collect();
         for directory in &directories {
@@ -55,7 +75,8 @@ impl TestServer {
         *app.iam.active_cred.write() = credentials;
         wire(app);
         let ctx = Ctx::background();
-        let parts = new_erasure_server_pools(&ctx, pools, ObjectLayerDeps::from_state(app)).await.expect("object layer");
+        let deps = faulty_deps(ObjectLayerDeps::from_state(app), faults, &paths);
+        let parts = new_erasure_server_pools(&ctx, pools, deps).await.expect("object layer");
         let objects = parts.install(app);
         tokio::time::timeout(Duration::from_secs(120), initialize(app, &ctx, objects)).await.expect("the services of the server did not come up in two minutes");
         TestServer { app, directories }
@@ -101,11 +122,59 @@ impl TestServer {
 
     /// Stores an object with the given options (user metadata, versioning, ...).
     pub async fn put_object_with(&self, bucket: &str, object: &str, data: &[u8], options: ObjectOptions) -> ObjectInfo {
-        let ctx = Ctx::background();
-        let size = data.len() as i64;
-        let source = Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data.to_vec()))));
-        let reader = hash::new_reader(&ctx, source, hash::Options { size, actual_size: size, ..Default::default() }).expect("reader");
-        ObjectLayer::put_object(&*self.objects(), &ctx, ObjectRef::new(bucket, object), new_put_obj_reader(Arc::new(reader)), options).await.expect("object")
+        ObjectLayer::put_object(&*self.objects(), &Ctx::background(), ObjectRef::new(bucket, object), reader_of(data), options).await.expect("object")
+    }
+}
+
+/// The body of a write: `data` with its size and no checksum.
+pub fn reader_of(data: &[u8]) -> PutObjReader {
+    stored_reader_of(data, data.len() as i64)
+}
+
+/// The body of a write whose stored bytes (compressed, encrypted) stand for `actual_size` bytes of the object.
+pub fn stored_reader_of(stored: &[u8], actual_size: i64) -> PutObjReader {
+    let size = stored.len() as i64;
+    let source = Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(stored.to_vec()))));
+    let reader = hash::new_reader(&Ctx::background(), source, hash::Options { size, actual_size, ..Default::default() }).expect("reader");
+    new_put_obj_reader(Arc::new(reader))
+}
+
+/// The dependencies of the object layer with the drives wrapped in [`FaultyDrive`]s of `faults`, when there are any.
+fn faulty_deps(deps: Arc<ObjectLayerDeps>, faults: Option<Arc<DriveFaults>>, paths: &[String]) -> Arc<ObjectLayerDeps> {
+    let Some(faults) = faults else { return deps };
+    let engine = Arc::new(FaultyEngine { inner: deps.engine.clone(), faults, paths: paths.to_vec() });
+    Arc::new(ObjectLayerDeps { engine, ..(*deps).clone() })
+}
+
+/// The engine host of the server, opening every drive behind a [`FaultyDrive`].
+struct FaultyEngine {
+    inner: Arc<dyn EngineHost>,
+    faults: Arc<DriveFaults>,
+    paths: Vec<String>,
+}
+
+#[async_trait::async_trait]
+impl EngineHost for FaultyEngine {
+    fn drive_max_timeout(&self) -> Duration {
+        self.inner.drive_max_timeout()
+    }
+
+    fn sys_dirs(&self) -> SysDirs {
+        self.inner.sys_dirs()
+    }
+
+    fn rename_all(&self, source: &str, destination: &str, base_dir: &str) -> anyhow::Result<()> {
+        self.inner.rename_all(source, destination, base_dir)
+    }
+
+    async fn save_healing_tracker(&self, ctx: &Ctx, tracker: &mut HealingTracker) -> anyhow::Result<()> {
+        self.inner.save_healing_tracker(ctx, tracker).await
+    }
+
+    fn new_storage_api(&self, endpoint: s3lite_types::cmd::Endpoint, options: StorageOpts) -> anyhow::Result<Arc<dyn StorageAPI>> {
+        let index = self.paths.iter().position(|path| *path == endpoint.url.path).expect("a drive of the server");
+        let inner = self.inner.new_storage_api(endpoint, options)?;
+        Ok(Arc::new(FaultyDrive { inner, index, faults: self.faults.clone() }))
     }
 }
 

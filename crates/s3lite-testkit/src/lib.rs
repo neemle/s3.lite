@@ -17,6 +17,9 @@ pub mod oidc_provider;
 pub mod scripted_http;
 
 #[cfg(feature = "services-server")]
+pub mod drive_faults;
+
+#[cfg(feature = "services-server")]
 pub mod services_server;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};

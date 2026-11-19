@@ -165,10 +165,7 @@ impl<'a> Ctx<'a> {
     pub(super) fn p_extract_func(&mut self) -> Option<ExtractFunc> {
         self.lit("EXTRACT")?;
         self.lit("(")?;
-        let word = self.lit_any_t(
-            &["YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND", "TIMEZONE_HOUR", "TIMEZONE_MINUTE"],
-            "Timeword",
-        )?;
+        let word = self.lit_any(&["YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND", "TIMEZONE_HOUR", "TIMEZONE_MINUTE"])?;
         self.lit("FROM")?;
         let from = self.p_primary_term()?;
         self.lit(")")?;
@@ -211,7 +208,7 @@ impl<'a> Ctx<'a> {
     pub(super) fn p_date_add_func(&mut self) -> Option<DateAddFunc> {
         self.lit("DATE_ADD")?;
         self.lit("(")?;
-        let part = self.lit_any_t(&["YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND"], "Timeword")?;
+        let part = self.lit_any(&["YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND"])?;
         self.lit(",")?;
         let quantity = self.p_operand()?;
         self.lit(",")?;
@@ -224,7 +221,7 @@ impl<'a> Ctx<'a> {
     pub(super) fn p_date_diff_func(&mut self) -> Option<DateDiffFunc> {
         self.lit("DATE_DIFF")?;
         self.lit("(")?;
-        let part = self.lit_any_t(&["YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND"], "Timeword")?;
+        let part = self.lit_any(&["YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND"])?;
         self.lit(",")?;
         let timestamp1 = self.p_primary_term()?;
         self.lit(",")?;

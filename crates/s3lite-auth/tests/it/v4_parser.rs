@@ -46,18 +46,18 @@ fn key_fn() -> KeyFn {
     Box::new(|_| Ok(KEY.to_vec()))
 }
 
-fn parse_with(parser: &Parser, tok: &str, kf: KeyFn) -> (anyhow::Result<Token>, TestClaims) {
-    let mut claims = TestClaims::default();
-    let with_claims = parser.parse_with_claims(tok, &mut claims, kf);
-    (with_claims, claims)
+fn parse_with(p: &Parser, tok: &str, kf: KeyFn) -> (anyhow::Result<Token>, TestClaims) {
+    let mut c = TestClaims::default();
+    let r = p.parse_with_claims(tok, &mut c, kf);
+    (r, c)
 }
 
 fn parse(tok: &str) -> anyhow::Result<Token> {
     parse_with(&Parser::default(), tok, key_fn()).0
 }
 
-fn flags(error: &anyhow::Error) -> u32 {
-    error.downcast_ref::<jwt::ValidationError>()
+fn flags(e: &anyhow::Error) -> u32 {
+    e.downcast_ref::<jwt::ValidationError>()
         .expect("a ValidationError")
         .errors
 }
@@ -68,10 +68,10 @@ fn signed(payload: &str) -> String {
 
 #[test]
 fn tokens_signed_by_the_library_match_an_independent_builder() {
-    let test_jwt = jwt::new(&*hs256());
-    let got = test_jwt.signed_string(KEY.to_vec()).unwrap();
+    let t = jwt::new(&*hs256());
+    let got = t.signed_string(KEY.to_vec()).unwrap();
     assert_eq!(got, hs_token("HS256", "{}", KEY));
-    assert_eq!(test_jwt.signing_string().unwrap(), got.rsplit_once('.').unwrap().0);
+    assert_eq!(t.signing_string(), got.rsplit_once('.').unwrap().0);
     assert_eq!(
         b64(br#"{"alg":"HS256","typ":"JWT"}"#),
         got.split('.').next().unwrap(),
@@ -81,16 +81,16 @@ fn tokens_signed_by_the_library_match_an_independent_builder() {
 
 #[test]
 fn new_with_claims_embeds_the_claims_json() {
-    let claims = TestClaims {
+    let c = TestClaims {
         mode: "ok".into(),
         sub: "me".into(),
     };
-    let test_jwt = jwt::new_with_claims(&*hs256(), &claims);
-    assert_eq!(test_jwt.claims, json!({"mode": "ok", "sub": "me"}));
-    assert!(!test_jwt.valid && test_jwt.raw.is_empty() && test_jwt.signature.is_empty());
-    assert_eq!(test_jwt.header["alg"], "HS256");
-    assert_eq!(test_jwt.header["typ"], "JWT");
-    let token = test_jwt.signed_string(KEY).unwrap();
+    let t = jwt::new_with_claims(&*hs256(), &c);
+    assert_eq!(t.claims, json!({"mode": "ok", "sub": "me"}));
+    assert!(!t.valid && t.raw.is_empty() && t.signature.is_empty());
+    assert_eq!(t.header["alg"], "HS256");
+    assert_eq!(t.header["typ"], "JWT");
+    let token = t.signed_string(KEY).unwrap();
     assert_eq!(token, hs_token("HS256", r#"{"mode":"ok","sub":"me"}"#, KEY));
 }
 
@@ -113,8 +113,8 @@ impl Claims for Broken {
 
 #[test]
 fn claims_that_cannot_be_encoded_become_an_empty_object() {
-    let test_jwt = jwt::new_with_claims(&*hs256(), &Broken(Vec::new()));
-    assert_eq!(test_jwt.signed_string(KEY).unwrap(), hs_token("HS256", "{}", KEY));
+    let t = jwt::new_with_claims(&*hs256(), &Broken(Vec::new()));
+    assert_eq!(t.signed_string(KEY).unwrap(), hs_token("HS256", "{}", KEY));
 }
 
 #[test]
@@ -131,28 +131,23 @@ fn claims_that_encode_to_nothing_are_signed_as_null() {
             Ok(())
         }
     }
-    let test_jwt = jwt::new_with_claims(&*hs256(), &Nothing);
-    assert_eq!(test_jwt.claims, Value::Null);
-    assert_eq!(test_jwt.signed_string(KEY).unwrap(), hs_token("HS256", "null", KEY));
+    let t = jwt::new_with_claims(&*hs256(), &Nothing);
+    assert_eq!(t.claims, Value::Null);
+    assert_eq!(t.signed_string(KEY).unwrap(), hs_token("HS256", "null", KEY));
 }
 
 #[test]
-fn signing_needs_a_method_and_a_matching_key() {
-    let mut test_jwt = jwt::new(&*hs256());
+fn signing_needs_a_matching_key() {
+    let t = jwt::new(&*hs256());
     let wrong: Box<dyn std::any::Any + Send + Sync> = Box::new(5u8);
-    assert_eq!(test_jwt.signed_string(wrong).unwrap_err().to_string(), "key is of invalid type");
-    test_jwt.method = None;
-    assert_eq!(
-        test_jwt.signed_string(KEY.to_vec()).unwrap_err().to_string(),
-        "jwt: token has no signing method"
-    );
+    assert_eq!(t.signed_string(wrong).unwrap_err().to_string(), "key is of invalid type");
 }
 
 #[test]
 fn token_debug_shows_raw_and_valid() {
     let token = signed(r#"{"sub":"x"}"#);
-    let parsed = parse(&token).unwrap();
-    let dbg = format!("{parsed:?}");
+    let t = parse(&token).unwrap();
+    let dbg = format!("{t:?}");
     assert!(
         dbg.contains("Raw") && dbg.contains(&token) && dbg.contains("Valid: true"),
         "{dbg}"
@@ -162,27 +157,27 @@ fn token_debug_shows_raw_and_valid() {
 #[test]
 fn a_valid_token_is_parsed_verified_and_marked() {
     let token = signed(&format!(r#"{{"sub":"me","exp":{}}}"#, now() + 60));
-    let (parse_result, claims) = parse_with(&Parser::default(), &token, key_fn());
-    let parsed_token = parse_result.unwrap();
-    assert!(parsed_token.valid);
-    assert_eq!((parsed_token.raw.as_str(), claims.sub.as_str()), (token.as_str(), "me"));
-    assert_eq!(parsed_token.header["alg"], "HS256");
-    assert_eq!(parsed_token.claims["sub"], "me");
-    assert_eq!(parsed_token.signature, token.rsplit_once('.').unwrap().1);
-    assert_eq!(parsed_token.method.unwrap().alg(), "HS256");
+    let (r, claims) = parse_with(&Parser::default(), &token, key_fn());
+    let t = r.unwrap();
+    assert!(t.valid);
+    assert_eq!((t.raw.as_str(), claims.sub.as_str()), (token.as_str(), "me"));
+    assert_eq!(t.header["alg"], "HS256");
+    assert_eq!(t.claims["sub"], "me");
+    assert_eq!(t.signature, token.rsplit_once('.').unwrap().1);
+    assert_eq!(t.method.alg(), "HS256");
 }
 
 #[test]
 fn parse_returns_map_claims() {
     let tok = signed(r#"{"a":1,"b":["x"]}"#);
-    let (parsed_token, claims): (Token, MapClaims) = jwt::parse_text(&tok, |_| Ok(KEY.to_vec())).unwrap();
-    assert!(parsed_token.valid);
+    let (t, claims): (Token, MapClaims) = jwt::parse_text(&tok, |_| Ok(KEY.to_vec())).unwrap();
+    assert!(t.valid);
     assert_eq!(Value::Object(claims), json!({"a": 1, "b": ["x"]}));
     assert!(jwt::parse_text(&tok, |_| Ok(b"wrong".to_vec())).is_err());
-    let mut map_claims = MapClaims::new();
-    assert!(jwt::parse_with_claims(&tok, &mut map_claims, |_| Ok(KEY.to_vec())).unwrap().valid);
-    assert_eq!(map_claims["a"], 1);
-    let (unverified, parts) = jwt::parse_unverified(&tok, &mut map_claims).unwrap();
+    let mut c = MapClaims::new();
+    assert!(jwt::parse_with_claims(&tok, &mut c, |_| Ok(KEY.to_vec())).unwrap().valid);
+    assert_eq!(c["a"], 1);
+    let (unverified, parts) = jwt::parse_unverified(&tok, &mut c).unwrap();
     assert!(!unverified.valid);
     assert_eq!(parts.len(), 3);
 }
@@ -190,16 +185,16 @@ fn parse_returns_map_claims() {
 #[test]
 fn signature_failures_carry_the_flag_and_the_inner_error() {
     let token = signed("{}");
-    let error = parse_with(&Parser::default(), &token, Box::new(|_| Ok(b"other".to_vec())))
+    let e = parse_with(&Parser::default(), &token, Box::new(|_| Ok(b"other".to_vec())))
         .0
         .unwrap_err();
-    assert_eq!(flags(&error), jwt::VALIDATION_ERROR_SIGNATURE_INVALID);
-    assert_eq!(error.to_string(), "signature is invalid");
+    assert_eq!(flags(&e), jwt::VALIDATION_ERROR_SIGNATURE_INVALID);
+    assert_eq!(e.to_string(), "signature is invalid");
     let empty_key = parse_with(&Parser::default(), &token, Box::new(|_| Ok(Vec::new()))).0;
     assert_eq!(empty_key.unwrap_err().to_string(), "signature is invalid");
-    let error = jwt::parse_text(&token, |_| Ok(5u8)).unwrap_err();
+    let e = jwt::parse_text(&token, |_| Ok(5u8)).unwrap_err();
     assert_eq!(
-        (flags(&error), error.to_string().as_str()),
+        (flags(&e), e.to_string().as_str()),
         (jwt::VALIDATION_ERROR_SIGNATURE_INVALID, "key is of invalid type")
     );
 }
@@ -207,26 +202,26 @@ fn signature_failures_carry_the_flag_and_the_inner_error() {
 #[test]
 fn claim_validation_errors_are_collected_with_signature_errors() {
     let token = signed(r#"{"mode":"validation"}"#);
-    let error = parse(&token).unwrap_err();
+    let e = parse(&token).unwrap_err();
     assert_eq!(
-        (flags(&error), error.to_string().as_str()),
+        (flags(&e), e.to_string().as_str()),
         (jwt::VALIDATION_ERROR_ISSUER, "custom validation")
     );
-    let error = parse_with(&Parser::default(), &token, Box::new(|_| Ok(b"bad".to_vec())))
+    let e = parse_with(&Parser::default(), &token, Box::new(|_| Ok(b"bad".to_vec())))
         .0
         .unwrap_err();
     assert_eq!(
-        flags(&error),
+        flags(&e),
         jwt::VALIDATION_ERROR_ISSUER | jwt::VALIDATION_ERROR_SIGNATURE_INVALID
     );
-    assert_eq!(error.to_string(), "signature is invalid", "the inner error is shown first");
+    assert_eq!(e.to_string(), "signature is invalid", "the inner error is shown first");
 }
 
 #[test]
 fn a_plain_claims_error_is_flagged_as_claims_invalid() {
-    let error = parse(&signed(r#"{"mode":"plain"}"#)).unwrap_err();
+    let e = parse(&signed(r#"{"mode":"plain"}"#)).unwrap_err();
     assert_eq!(
-        (flags(&error), error.to_string().as_str()),
+        (flags(&e), e.to_string().as_str()),
         (jwt::VALIDATION_ERROR_CLAIMS_INVALID, "plain failure")
     );
 }
@@ -234,19 +229,19 @@ fn a_plain_claims_error_is_flagged_as_claims_invalid() {
 #[test]
 fn key_function_errors_are_unverifiable_unless_already_validation_errors() {
     let token = signed("{}");
-    let error = parse_with(&Parser::default(), &token, Box::new(|_| anyhow::bail!("no such key")))
+    let e = parse_with(&Parser::default(), &token, Box::new(|_| anyhow::bail!("no such key")))
         .0
         .unwrap_err();
     assert_eq!(
-        (flags(&error), error.to_string().as_str()),
+        (flags(&e), e.to_string().as_str()),
         (jwt::VALIDATION_ERROR_UNVERIFIABLE, "no such key")
     );
     let own = || anyhow::Error::new(jwt::new_validation_error("mine", jwt::VALIDATION_ERROR_AUDIENCE));
-    let error = parse_with(&Parser::default(), &token, Box::new(move |_| Err(own())))
+    let e = parse_with(&Parser::default(), &token, Box::new(move |_| Err(own())))
         .0
         .unwrap_err();
     assert_eq!(
-        (flags(&error), error.to_string().as_str()),
+        (flags(&e), e.to_string().as_str()),
         (jwt::VALIDATION_ERROR_AUDIENCE, "mine")
     );
 }
@@ -255,13 +250,13 @@ fn key_function_errors_are_unverifiable_unless_already_validation_errors() {
 fn the_key_function_sees_the_unverified_token() {
     let tok = hs_token("HS256", r#"{"sub":"x"}"#, KEY);
     let seen = std::cell::RefCell::new(String::new());
-    let kf = |token: &Token| -> anyhow::Result<Vec<u8>> {
-        seen.borrow_mut().push_str(token.header["alg"].as_str().unwrap());
-        assert!(!token.valid);
+    let kf = |t: &Token| -> anyhow::Result<Vec<u8>> {
+        seen.borrow_mut().push_str(t.header["alg"].as_str().unwrap());
+        assert!(!t.valid);
         Ok(KEY.to_vec())
     };
-    let mut claims = TestClaims::default();
-    Parser::default().parse_with_claims(&tok, &mut claims, kf).unwrap();
+    let mut c = TestClaims::default();
+    Parser::default().parse_with_claims(&tok, &mut c, kf).unwrap();
     assert_eq!(seen.borrow().as_str(), "HS256");
 }
 
@@ -269,39 +264,39 @@ fn the_key_function_sees_the_unverified_token() {
 fn malformed_tokens_are_flagged() {
     let good = signed("{}");
     let signal = good.rsplit_once('.').unwrap().1;
-    let test_b64 = b64(br#"{"alg":"HS256"}"#);
+    let h = b64(br#"{"alg":"HS256"}"#);
     let cases: Vec<String> = vec![
         String::new(),
         "a.b".into(),
         "a.b.c.d".into(),
         format!("!!!.{}.{signal}", b64(b"{}")),
         format!("{}.{}.{signal}", b64(b"junk"), b64(b"{}")),
-        format!("{test_b64}.!!!.{signal}"),
-        format!("{test_b64}.{}.{signal}", b64(b"junk")),
-        format!("{test_b64}.{}.{signal}", b64(b"[1]")),
+        format!("{h}.!!!.{signal}"),
+        format!("{h}.{}.{signal}", b64(b"junk")),
+        format!("{h}.{}.{signal}", b64(b"[1]")),
     ];
     for token in cases {
-        let error = parse(&token).unwrap_err();
-        assert_eq!(flags(&error), jwt::VALIDATION_ERROR_MALFORMED, "{token}: {error}");
+        let e = parse(&token).unwrap_err();
+        assert_eq!(flags(&e), jwt::VALIDATION_ERROR_MALFORMED, "{token}: {e}");
     }
-    let error = parse("a.b").unwrap_err();
-    assert_eq!(error.to_string(), "token contains an invalid number of segments");
+    let e = parse("a.b").unwrap_err();
+    assert_eq!(e.to_string(), "token contains an invalid number of segments");
 }
 
 #[test]
 fn a_bearer_prefix_gets_a_specific_message() {
-    let error = parse(&format!("Bearer {}", signed("{}"))).unwrap_err();
+    let e = parse(&format!("Bearer {}", signed("{}"))).unwrap_err();
     assert_eq!(
-        (flags(&error), error.to_string().as_str()),
+        (flags(&e), e.to_string().as_str()),
         (
             jwt::VALIDATION_ERROR_MALFORMED,
             "tokenstring should not contain 'bearer '"
         )
     );
-    let error = parse("Bearer !!!.e30.sig").unwrap_err();
-    assert_eq!(error.to_string(), "tokenstring should not contain 'bearer '");
-    let error = parse("Xearer !!!.e30.sig").unwrap_err();
-    assert_ne!(error.to_string(), "tokenstring should not contain 'bearer '");
+    let e = parse("Bearer !!!.e30.sig").unwrap_err();
+    assert_eq!(e.to_string(), "tokenstring should not contain 'bearer '");
+    let e = parse("Xearer !!!.e30.sig").unwrap_err();
+    assert_ne!(e.to_string(), "tokenstring should not contain 'bearer '");
 }
 
 #[test]
@@ -313,9 +308,9 @@ fn the_algorithm_header_must_name_a_registered_method() {
         (r#"{"alg":"none"}"#, "signing method (alg) is unavailable."),
     ] {
         let token = token_with_header("HS256", header, "{}", KEY);
-        let error = parse(&token).unwrap_err();
+        let e = parse(&token).unwrap_err();
         assert_eq!(
-            (flags(&error), error.to_string().as_str()),
+            (flags(&e), e.to_string().as_str()),
             (jwt::VALIDATION_ERROR_UNVERIFIABLE, text),
             "{header}"
         );
@@ -324,58 +319,55 @@ fn the_algorithm_header_must_name_a_registered_method() {
 
 #[test]
 fn unverified_parsing_returns_the_segments_without_checking_anything() {
-    let encoded_token = hs_token("HS512", r#"{"sub":"z"}"#, b"some other key");
-    let mut claims = TestClaims::default();
-    let (test_token, parts) = Parser::default().parse_unverified(&encoded_token, &mut claims).unwrap();
-    assert_eq!(claims.sub, "z");
-    assert_eq!(parts.join("."), encoded_token);
-    assert!(!test_token.valid && test_token.signature.is_empty());
-    assert_eq!(test_token.method.unwrap().alg(), "HS512");
-    let mut map_claims = MapClaims::new();
-    assert!(Parser::default().parse_unverified("x", &mut map_claims).is_err());
+    let token = hs_token("HS512", r#"{"sub":"z"}"#, b"some other key");
+    let mut c = TestClaims::default();
+    let (t, parts) = Parser::default().parse_unverified(&token, &mut c).unwrap();
+    assert_eq!(c.sub, "z");
+    assert_eq!(parts.join("."), token);
+    assert!(!t.valid && t.signature.is_empty());
+    assert_eq!(t.method.alg(), "HS512");
+    let mut m = MapClaims::new();
+    assert!(Parser::default().parse_unverified("x", &mut m).is_err());
     assert!(Parser::default()
-        .parse_unverified(&format!("{}.{}.", b64(br#"{"alg":"HS256"}"#), ""), &mut claims)
+        .parse_unverified(&format!("{}.{}.", b64(br#"{"alg":"HS256"}"#), ""), &mut c)
         .is_err());
 }
 
 #[test]
-fn registered_claims_parse_through_the_generic_entry_point() {
+fn map_claims_parse_through_the_generic_entry_point() {
     let token = hs_token(
         "HS256",
         &format!(r#"{{"iss":"me","aud":"you","exp":{}}}"#, now() + 60),
         KEY,
     );
-    let mut registered_claims = jwt::RegisteredClaims::default();
-    let with_claims = jwt::parse_with_claims(&token, &mut registered_claims, |_| Ok(KEY.to_vec())).unwrap();
-    assert!(with_claims.valid);
-    assert_eq!(
-        (registered_claims.issuer.as_str(), registered_claims.audience.0.as_slice()),
-        ("me", &["you".to_string()][..])
-    );
+    let mut c = MapClaims::new();
+    let t = jwt::parse_with_claims(&token, &mut c, |_| Ok(KEY.to_vec())).unwrap();
+    assert!(t.valid);
+    assert_eq!((c["iss"].as_str(), c["aud"].as_str()), (Some("me"), Some("you")));
     let expired = hs_token("HS256", &format!(r#"{{"exp":{}}}"#, now() - 60), KEY);
-    let error = jwt::parse_with_claims(&expired, &mut registered_claims, |_| Ok(KEY.to_vec())).unwrap_err();
-    assert_eq!(flags(&error), jwt::VALIDATION_ERROR_EXPIRED);
+    let e = jwt::parse_with_claims(&expired, &mut c, |_| Ok(KEY.to_vec())).unwrap_err();
+    assert_eq!(flags(&e), jwt::VALIDATION_ERROR_EXPIRED);
 }
 
 #[test]
 fn asymmetric_tokens_round_trip_through_the_parser() {
     let rsa = crate::keys::rsa_a();
-    let encoded_token = jwt::new(&*jwt::get_signing_method("RS256").unwrap())
+    let token = jwt::new(&*jwt::get_signing_method("RS256").unwrap())
         .signed_string(rsa.clone())
         .unwrap();
     let public = jwt::PublicKey::Rsa(rsa::RsaPublicKey::from(rsa));
-    let (test_token, _) = jwt::parse_text(&encoded_token, |_| Ok(public.clone())).unwrap();
-    assert!(test_token.valid);
+    let (t, _) = jwt::parse_text(&token, |_| Ok(public.clone())).unwrap();
+    assert!(t.valid);
     let other = jwt::PublicKey::Rsa(rsa::RsaPublicKey::from(crate::keys::rsa_b()));
-    let error = jwt::parse_text(&encoded_token, |_| Ok(other.clone())).unwrap_err();
-    assert_eq!(flags(&error), jwt::VALIDATION_ERROR_SIGNATURE_INVALID);
+    let e = jwt::parse_text(&token, |_| Ok(other.clone())).unwrap_err();
+    assert_eq!(flags(&e), jwt::VALIDATION_ERROR_SIGNATURE_INVALID);
 }
 
 #[test]
 fn a_panicking_key_function_unwinds_without_poisoning_the_registry() {
     let token = signed("{}");
-    let caught = s3lite_testkit::catch_panic(|| jwt::parse_text(&token, |_| -> anyhow::Result<Vec<u8>> { panic!("kms down") }));
-    assert_eq!(caught.unwrap_err(), "kms down");
+    let r = s3lite_testkit::catch_panic(|| jwt::parse_text(&token, |_| -> anyhow::Result<Vec<u8>> { panic!("kms down") }));
+    assert_eq!(r.unwrap_err(), "kms down");
     assert!(parse(&token).is_ok());
     assert!(jwt::get_signing_method("HS256").is_some());
 }
@@ -386,8 +378,8 @@ fn a_panicking_signing_method_factory_does_not_lock_up_the_registry() {
         "X-PANICS",
         Box::new(|| -> Arc<dyn SigningMethod> { panic!("factory exploded") }),
     );
-    let caught = s3lite_testkit::catch_panic(|| jwt::get_signing_method("X-PANICS").map(|signing_method| signing_method.alg()));
-    assert_eq!(caught.unwrap_err(), "factory exploded");
+    let r = s3lite_testkit::catch_panic(|| jwt::get_signing_method("X-PANICS").map(|m| m.alg()));
+    assert_eq!(r.unwrap_err(), "factory exploded");
     assert!(
         jwt::get_signing_method("HS512").is_some(),
         "the read lock was released by the unwind"
@@ -400,4 +392,16 @@ fn a_panicking_signing_method_factory_does_not_lock_up_the_registry() {
     };
     jwt::register_signing_method("X-PANICS", Box::new(hs));
     assert_eq!(jwt::get_signing_method("X-PANICS").unwrap().alg(), "HS256");
+}
+
+#[test]
+fn valid_methods_restrict_the_accepted_algorithms() {
+    let only_hs512 = Parser { valid_methods: vec!["HS512".into()] };
+    let e = parse_with(&only_hs512, &signed("{}"), key_fn()).0.unwrap_err();
+    assert_eq!(
+        (flags(&e), e.to_string().as_str()),
+        (jwt::VALIDATION_ERROR_SIGNATURE_INVALID, "signing method HS256 is invalid")
+    );
+    let either = Parser { valid_methods: vec!["HS512".into(), "HS256".into()] };
+    assert!(parse_with(&either, &signed("{}"), key_fn()).0.unwrap().valid);
 }

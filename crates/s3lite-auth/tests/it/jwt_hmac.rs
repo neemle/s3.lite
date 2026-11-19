@@ -40,7 +40,7 @@ fn every_hmac_algorithm_verifies() {
 fn a_token_signed_by_the_credentials_module_verifies() {
     let mut claims_map = serde_json::Map::new();
     claims_map.insert("exp".into(), serde_json::json!(now() + 60));
-    let token = s3lite_auth::auth::jwt_sign_with_access_key("AKEY", &mut claims_map, "the-secret").unwrap();
+    let token = s3lite_auth::auth::jwt_sign_with_access_key("AKEY", &mut claims_map, "the-secret");
     let (parse_result, claims) = parse_with(&token, b"the-secret");
     parse_result.unwrap();
     assert_eq!(claims.access_key, "AKEY");
@@ -241,6 +241,26 @@ fn standard_claims_need_a_key_and_a_valid_signature() {
     let error = jwt::parse_with_standard_claims(&token, &mut standard_claims, Some(b"wrong")).unwrap_err();
     assert_eq!(error.to_string(), "signature is invalid");
     assert!(jwt::parse_with_standard_claims("a.b", &mut standard_claims, Some(KEY)).is_err());
+}
+
+#[test]
+fn unverified_standard_claims_need_a_token_of_three_segments() {
+    let mut standard_claims = *jwt::new_standard_claims();
+    let mut buffer = [0u8; 256];
+    assert!(jwt::parse_unverified_standard_claims(b"only.two", &mut standard_claims, &mut buffer).is_err());
+    let token = hs_token("HS256", &claims_json(""), KEY);
+    let signer = jwt::parse_unverified_standard_claims(token.as_bytes(), &mut standard_claims, &mut buffer).unwrap();
+    assert_eq!(signer.name, "HS256");
+    assert_eq!(standard_claims.access_key, "AK");
+}
+
+#[test]
+fn a_standard_claims_token_whose_signature_is_not_base64_is_rejected() {
+    let token = hs_token("HS256", &claims_json(""), KEY);
+    let (signed_part, _) = token.rsplit_once('.').unwrap();
+    let mut standard_claims = *jwt::new_standard_claims();
+    let error = jwt::parse_with_standard_claims(&format!("{signed_part}.!!!"), &mut standard_claims, Some(KEY)).unwrap_err();
+    assert!(error.to_string().contains("Invalid symbol"), "{error}");
 }
 
 #[test]

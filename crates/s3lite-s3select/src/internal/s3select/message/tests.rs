@@ -194,3 +194,15 @@ fn a_buffer_reads_what_was_written_and_forgets_it_when_asked() {
     assert_eq!(buffer.bytes(), b"ab");
     assert_eq!(std::io::Write::flush(&mut buffer).ok(), Some(()));
 }
+
+#[tokio::test(start_paused = true)]
+async fn records_that_cannot_be_written_stop_the_writer_before_the_error_of_the_caller() {
+    let sink = Sink::failing_after(0);
+    let message_writer = writer(&sink, None);
+    // the writer has not run yet: the records and the error wait for it together, the error is taken first
+    let too_large = vec![b'x'; *BUF_LENGTH + 10];
+    message_writer.send_record(record(&too_large)).await.unwrap();
+    assert!(message_writer.finish_with_error("Code", "text").await.is_ok());
+    assert!(sink.written().is_empty());
+    assert!(message_writer.send_record(record(b"late")).await.is_err());
+}

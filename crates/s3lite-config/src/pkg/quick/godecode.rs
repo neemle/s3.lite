@@ -10,6 +10,9 @@ use serde::de::{self, DeserializeSeed, Deserializer, IntoDeserializer, MapAccess
 use serde_json::Value;
 use std::cell::RefCell;
 
+#[cfg(test)]
+mod tests;
+
 /// The error of the decoder: the final message (Go's text for type errors).
 #[derive(Debug)]
 pub(crate) struct DeErr(pub String);
@@ -28,31 +31,28 @@ impl de::Error for DeErr {
     }
 }
 
-/// How struct types are named in messages: the Go package, and the Go type of the outermost value when it is not a named struct.
+/// How struct types are named in messages: the Go package.
 pub struct Names {
     pub pkg: String,
-    pub top: Option<String>,
 }
 
 impl Names {
     /// The package a Rust type belongs to in the Go tree: `crate::cmd::file::T` is `cmd.T`, `crate::internal::config::T` is
     /// `config.T`, a type at the root of a crate (a test binary) is `main.T`.
-    pub(crate) fn for_type<T: ?Sized>(top: Option<&str>) -> Names {
+    pub(crate) fn for_type<T: ?Sized>() -> Names {
         let path = std::any::type_name::<T>();
         let segs: Vec<&str> = path.split("::").collect();
-        let pkg = match segs.len() {
-            0..=2 => "main".to_string(),
-            _ if matches!(segs[1], "internal" | "pkg" | "vendor") && segs.len() > 3 => segs[2].to_string(),
-            _ => segs[1].to_string(),
+        let pkg = match segs.as_slice() {
+            // crate::internal::config::T: the package is the module below `internal`
+            [_, "internal" | "pkg" | "vendor", package, _, ..] => (*package).to_string(),
+            [_, package, _, ..] => (*package).to_string(),
+            _ => "main".to_string(),
         };
-        Names { pkg, top: top.map(std::string::ToString::to_string) }
+        Names { pkg }
     }
 
-    fn struct_name(&self, name: &str, top: bool) -> String {
-        match (&self.top, top) {
-            (Some(token), true) => token.clone(),
-            _ => format!("{}.{}", self.pkg, name),
-        }
+    fn struct_name(&self, name: &str) -> String {
+        format!("{}.{}", self.pkg, name)
     }
 }
 
@@ -79,39 +79,55 @@ fn type_err(value: &str, ty: &str) -> DeErr {
     DeErr(format!("unable to parse JSON, type '{}' cannot be converted into the Go '{}' type", value, ty))
 }
 
-/// Decode `v` into T the way encoding/json decodes into a Go value.
+/// Decode `value` into T the way encoding/json decodes into a Go value.
 pub fn decode<T: de::DeserializeOwned>(value: Value, names: &Names) -> Result<T, DeErr> {
-    T::deserialize(GoDe { value, names, top: true })
+    T::deserialize(GoDe { value, names })
 }
 
 struct GoDe<'n> {
     value: Value,
     names: &'n Names,
-    top: bool,
 }
 
 impl<'n> GoDe<'n> {
-    fn int<'de, V: Visitor<'de>>(self, visitor: V, go_type: &str, signed: bool) -> Result<V::Value, DeErr> {
-        let n = match &self.value {
-            Value::Number(n) => n.clone(),
-            // a null leaves the zero value
-            Value::Null => return visitor.visit_i64(0),
-            other => return Err(type_err(kind_of(other), go_type)),
-        };
-        let visited: Result<V::Value, DeErr> = match (n.as_i64(), n.as_u64()) {
-            (Some(i), _) if signed || i >= 0 => visitor.visit_i64(i),
-            (Some(_), _) => return Err(type_err(&format!("number {}", n), go_type)),
-            (None, Some(unsigned)) if !signed || go_type == "uint64" || go_type == "uint" => visitor.visit_u64(unsigned),
-            _ => return Err(type_err(&format!("number {}", n), go_type)),
-        };
-        visited.map_err(|error| if error.0.starts_with("invalid value: integer") { type_err(&format!("number {}", n), go_type) } else { error })
+    /// The signed integer of the Go type `go_type` this JSON value is (a null leaves the zero value); the JSON number has to
+    /// be an integer within `min..=max`.
+    fn go_signed(&self, go_type: &str, min: i64, max: i64) -> Result<i64, DeErr> {
+        match &self.value {
+            Value::Number(number) => match number.as_i64() {
+                Some(integer) if (min..=max).contains(&integer) => Ok(integer),
+                _ => Err(type_err(&format!("number {}", number), go_type)),
+            },
+            Value::Null => Ok(0),
+            other => Err(type_err(kind_of(other), go_type)),
+        }
+    }
+
+    /// The unsigned integer of the Go type `go_type` this JSON value is: an integer within `0..=max`.
+    fn go_unsigned(&self, go_type: &str, max: u64) -> Result<u64, DeErr> {
+        match &self.value {
+            Value::Number(number) => match number.as_u64() {
+                Some(integer) if integer <= max => Ok(integer),
+                _ => Err(type_err(&format!("number {}", number), go_type)),
+            },
+            Value::Null => Ok(0),
+            other => Err(type_err(kind_of(other), go_type)),
+        }
     }
 }
 
-macro_rules! ints {
-    ($($method:ident => ($go:expr_2021, $signed:expr_2021)),* $(,)?) => {$(
+macro_rules! signed_ints {
+    ($($method:ident => ($go:expr_2021, $primitive:ty)),* $(,)?) => {$(
         fn $method<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
-            self.int(visitor, $go, $signed)
+            self.go_signed($go, i64::from(<$primitive>::MIN), i64::from(<$primitive>::MAX)).and_then(|number| visitor.visit_i64(number))
+        }
+    )*};
+}
+
+macro_rules! unsigned_ints {
+    ($($method:ident => ($go:expr_2021, $primitive:ty)),* $(,)?) => {$(
+        fn $method<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
+            self.go_unsigned($go, u64::from(<$primitive>::MAX)).and_then(|number| visitor.visit_u64(number))
         }
     )*};
 }
@@ -120,7 +136,7 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
     type Error = DeErr;
 
     fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
-        let GoDe { value, names, .. } = self;
+        let GoDe { value, names } = self;
         match value {
             Value::Null => visitor.visit_unit(),
             Value::Bool(flag) => visitor.visit_bool(flag),
@@ -135,10 +151,12 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
         }
     }
 
-    ints! {
-        deserialize_i8 => ("int8", true), deserialize_i16 => ("int16", true), deserialize_i32 => ("int32", true),
-        deserialize_i64 => ("int", true), deserialize_u8 => ("uint8", false), deserialize_u16 => ("uint16", false),
-        deserialize_u32 => ("uint32", false), deserialize_u64 => ("uint64", false),
+    signed_ints! {
+        deserialize_i8 => ("int8", i8), deserialize_i16 => ("int16", i16), deserialize_i32 => ("int32", i32), deserialize_i64 => ("int", i64),
+    }
+
+    unsigned_ints! {
+        deserialize_u8 => ("uint8", u8), deserialize_u16 => ("uint16", u16), deserialize_u32 => ("uint32", u32), deserialize_u64 => ("uint64", u64),
     }
 
     fn deserialize_bool<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
@@ -204,7 +222,7 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
     }
 
     fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
-        let GoDe { value, names, .. } = self;
+        let GoDe { value, names } = self;
         match value {
             Value::Array(array) => visitor.visit_seq(GoSeq { it: array.into_iter(), names }),
             Value::Null => visitor.visit_seq(GoSeq { it: Vec::new().into_iter(), names }),
@@ -226,7 +244,7 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
     }
 
     fn deserialize_map<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
-        let GoDe { value, names, .. } = self;
+        let GoDe { value, names } = self;
         match value {
             Value::Object(object) => visitor.visit_map(GoMap::new(object.into_iter().collect(), names)),
             Value::Null => visitor.visit_map(GoMap::new(Vec::new(), names)),
@@ -240,7 +258,7 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
     }
 
     fn deserialize_struct<V: Visitor<'de>>(self, name: &'static str, fields: &'static [&'static str], visitor: V) -> Result<V::Value, DeErr> {
-        let GoDe { value, names, top } = self;
+        let GoDe { value, names } = self;
         match value {
             Value::Object(object) => {
                 // a null leaves a struct field alone (it keeps its zero value); in a map or a slice it is stored as the zero value
@@ -248,7 +266,7 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
                 visitor.visit_map(GoMap::new(merge_duplicates(entries), names))
             }
             Value::Null => visitor.visit_map(GoMap::new(Vec::new(), names)),
-            other => Err(type_err(kind_of(&other), &names.struct_name(name, top))),
+            other => Err(type_err(kind_of(&other), &names.struct_name(name))),
         }
     }
 
@@ -312,7 +330,7 @@ impl<'de, 'n> SeqAccess<'de> for GoSeq<'n> {
 
     fn next_element_seed<T: DeserializeSeed<'de>>(&mut self, seed: T) -> Result<Option<T::Value>, DeErr> {
         match self.it.next() {
-            Some(value) => seed.deserialize(GoDe { value, names: self.names, top: false }).map(Some),
+            Some(value) => seed.deserialize(GoDe { value, names: self.names }).map(Some),
             None => Ok(None),
         }
     }
@@ -345,7 +363,7 @@ impl<'de, 'n> MapAccess<'de> for GoMap<'n> {
 
     fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, DeErr> {
         let pending = self.pending.take().unwrap_or(Value::Null);
-        seed.deserialize(GoDe { value: pending, names: self.names, top: false })
+        seed.deserialize(GoDe { value: pending, names: self.names })
     }
 }
 

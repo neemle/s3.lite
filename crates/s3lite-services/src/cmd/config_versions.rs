@@ -10,7 +10,6 @@ use crate::internal::config::notify;
 use crate::internal::config::policy::opa;
 use crate::internal::config::storageclass;
 use crate::internal::logger;
-use crate::pkg::quick;
 
 // anonymous struct in serverConfigV33.Policy
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -29,9 +28,6 @@ pub(crate) struct ServerConfigV33Policy {
 #[serde(default)]
 #[serde(rename = "serverConfigV33")]
 pub struct ServerConfigV33 {
-    #[serde(skip)]
-    pub config: quick::Config, // ignore interfaces
-
     #[serde(rename = "version")]
     pub version: String,
 

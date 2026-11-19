@@ -14,6 +14,7 @@ mod certs;
 mod common;
 mod godecode;
 mod console;
+mod edges;
 mod kvs;
 mod misc;
 mod more;
@@ -23,6 +24,7 @@ mod quick_ext;
 mod setkvs;
 mod storageclass;
 mod subsystems;
+mod ui_errors;
 
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
 #[serde(default)]
@@ -48,12 +50,12 @@ pub struct Cfg {
     pub entries: Option<BTreeMap<String, String>>,
 }
 
-#[derive(Serialize, Default)]
+#[derive(Serialize, Deserialize, Default)]
 pub struct NoVer {
     pub name: String,
 }
 
-#[derive(Serialize, Default)]
+#[derive(Serialize, Deserialize, Default)]
 pub struct BadVer {
     pub version: i64,
 }

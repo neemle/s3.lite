@@ -36,7 +36,6 @@ pub const ERR_INVALID_KEY_TYPE: JwtError = JwtError("key is of invalid type");
 pub const ERR_HASH_UNAVAILABLE: JwtError = JwtError("the requested hash function is unavailable");
 pub const ERR_SIGNATURE_INVALID: JwtError = JwtError("signature is invalid");
 pub const ERR_ECDSA_VERIFICATION: JwtError = JwtError("crypto/ecdsa: verification error");
-pub const ERR_TOKEN_EXPIRED: JwtError = JwtError("token is expired");
 
 /// A ValidationError is returned for the jwt parsing/validation failures.
 #[derive(Debug)]
@@ -108,59 +107,35 @@ pub(super) fn v_err(text: &str, flags: u32) -> anyhow::Error {
 // crypto.Hash
 
 pub mod crypto {
-    /// Hash identifies a cryptographic hash function (Go: crypto.Hash).
+    /// Hash identifies a cryptographic hash function (Go: crypto.Hash): the ones JWT signatures use.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-    pub struct Hash(pub u8);
+    pub enum Hash {
+        Sha256,
+        Sha384,
+        Sha512,
+        Sha3_256,
+        Sha3_384,
+        Sha3_512,
+    }
 
-    pub const SHA1: Hash = Hash(1);
-    pub const SHA256: Hash = Hash(2);
-    pub const SHA384: Hash = Hash(3);
-    pub const SHA512: Hash = Hash(4);
-    pub const SHA3_256: Hash = Hash(5);
-    pub const SHA3_384: Hash = Hash(6);
-    pub const SHA3_512: Hash = Hash(7);
+    pub const SHA256: Hash = Hash::Sha256;
+    pub const SHA384: Hash = Hash::Sha384;
+    pub const SHA512: Hash = Hash::Sha512;
+    pub const SHA3_256: Hash = Hash::Sha3_256;
+    pub const SHA3_384: Hash = Hash::Sha3_384;
+    pub const SHA3_512: Hash = Hash::Sha3_512;
 
     impl Hash {
-        /// Available reports whether the given hash function is linked into the binary.
-        pub fn available(&self) -> bool {
-            matches!(self.0, 1..=7)
-        }
-
-        /// Size returns the length, in bytes, of a digest resulting from the given hash function.
-        pub fn size(&self) -> usize {
-            match self.0 {
-                1 => 20,
-                2 | 5 => 32,
-                3 | 6 => 48,
-                4 | 7 => 64,
-                _ => 0,
-            }
-        }
-
         /// Sum hashes data.
-        pub fn sum(&self, data: &[u8]) -> Option<Vec<u8>> {
-            use sha2::Digest;
-            match self.0 {
-                1 => {
-                    use sha1::Digest as _;
-                    Some(sha1::Sha1::digest(data).to_vec())
-                }
-                2 => Some(sha2::Sha256::digest(data).to_vec()),
-                3 => Some(sha2::Sha384::digest(data).to_vec()),
-                4 => Some(sha2::Sha512::digest(data).to_vec()),
-                5 => {
-                    use sha3::Digest as _;
-                    Some(sha3::Sha3_256::digest(data).to_vec())
-                }
-                6 => {
-                    use sha3::Digest as _;
-                    Some(sha3::Sha3_384::digest(data).to_vec())
-                }
-                7 => {
-                    use sha3::Digest as _;
-                    Some(sha3::Sha3_512::digest(data).to_vec())
-                }
-                _ => None,
+        pub fn sum(&self, data: &[u8]) -> Vec<u8> {
+            use sha2::Digest as _;
+            match self {
+                Hash::Sha256 => sha2::Sha256::digest(data).to_vec(),
+                Hash::Sha384 => sha2::Sha384::digest(data).to_vec(),
+                Hash::Sha512 => sha2::Sha512::digest(data).to_vec(),
+                Hash::Sha3_256 => sha3::Sha3_256::digest(data).to_vec(),
+                Hash::Sha3_384 => sha3::Sha3_384::digest(data).to_vec(),
+                Hash::Sha3_512 => sha3::Sha3_512::digest(data).to_vec(),
             }
         }
     }
@@ -321,13 +296,6 @@ pub fn get_signing_method(alg: &str) -> Option<Arc<dyn SigningMethod>> {
     SIGNING_METHODS.read().get(alg).map(|f| f())
 }
 
-/// GetAlgorithms returns a list of registered "alg" names
-pub fn get_algorithms() -> Vec<String> {
-    let mut names: Vec<String> = SIGNING_METHODS.read().keys().cloned().collect();
-    names.sort();
-    names
-}
-
 // ---- HMAC -----------------------------------------------------------------------------------
 
 /// SigningMethodHMAC implements the HMAC-SHA family of signing methods.
@@ -338,15 +306,9 @@ pub struct SigningMethodHMAC {
     pub hash: crypto::Hash,
 }
 
-pub static SIGNING_METHOD_HS512: LazyLock<SigningMethodHMAC> = LazyLock::new(|| SigningMethodHMAC {
-    name: "HS512".to_string(),
-    hash: crypto::SHA512,
-});
-
-/// mac_of - the HMAC of `data` under `key` with the MAC type `M`.
+/// mac_of - the HMAC of `data` under `key` with the MAC type `M` (HMAC takes keys of any length).
 fn mac_of<M: hmac::Mac + hmac::digest::KeyInit>(key: &[u8], data: &[u8]) -> Vec<u8> {
-    // HMAC accepts keys of any length: new_from_slice cannot fail.
-    let mut mac = <M as hmac::KeyInit>::new_from_slice(key).expect("HMAC accepts keys of any length");
+    let mut mac = crate::mac::keyed_mac::<M>(key);
     mac.update(data);
     mac.finalize().into_bytes().to_vec()
 }
@@ -374,10 +336,6 @@ impl SigningMethod for SigningMethodHMAC {
         };
         // Decode signature, for comparison
         let signal = decode_segment(signature)?;
-        // Can we use the specified hashing method?
-        if !self.hash.available() {
-            return Err(anyhow::Error::new(ERR_HASH_UNAVAILABLE));
-        }
         let expected = hmac_sum(self.hash, key_bytes, signing_string.as_bytes())?;
         use subtle::ConstantTimeEq;
         if signal.len() == expected.len() && bool::from(signal.ct_eq(&expected)) {
@@ -391,9 +349,6 @@ impl SigningMethod for SigningMethodHMAC {
         let Some(key_bytes) = hmac_key(key) else {
             return Err(anyhow::Error::new(ERR_INVALID_KEY_TYPE));
         };
-        if !self.hash.available() {
-            return Err(anyhow::Error::new(ERR_HASH_UNAVAILABLE));
-        }
         let sum = hmac_sum(self.hash, key_bytes, signing_string.as_bytes())?;
         Ok(encode_segment(&sum))
     }

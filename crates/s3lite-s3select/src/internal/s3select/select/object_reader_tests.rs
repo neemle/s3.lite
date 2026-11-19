@@ -92,3 +92,30 @@ fn a_segment_that_cannot_be_opened_is_an_error_of_the_read() {
     assert_eq!(error.to_string(), "the object is gone");
     assert_eq!(error.kind(), std::io::ErrorKind::Other);
 }
+
+#[test]
+fn closing_a_reader_that_was_never_read_closes_nothing() {
+    let closes = Arc::new(AtomicUsize::new(0));
+    let mut reader = object(b"abc", &closes, false);
+    reader.close().unwrap();
+    reader.close().unwrap();
+    assert_eq!(closes.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn the_progress_of_a_run_is_the_bytes_scanned_and_processed() {
+    let request = concat!(
+        "<SelectObjectContentRequest><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType>",
+        "<InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization>",
+        "<RequestProgress><Enabled>TRUE</Enabled></RequestProgress></SelectObjectContentRequest>"
+    );
+    let parsed = new_s3_select(&mut Cursor::new(request.as_bytes().to_vec())).unwrap();
+    let closes = Arc::new(AtomicUsize::new(0));
+    let mut select = parsed.open(Box::new(object(b"a,b\n1,2\n", &closes, false))).unwrap();
+    let source = select.progress_func().expect("progress was asked for");
+    let sink: crate::internal::ResponseSink = Box::new(std::io::sink());
+    select.evaluate(Arc::new(parking_lot::Mutex::new(sink))).await.unwrap();
+    let (scanned, processed) = source.bytes();
+    assert_eq!((scanned, processed), select.get_progress());
+    assert!(scanned > 0 && processed > 0, "{scanned} {processed}");
+}

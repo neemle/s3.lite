@@ -22,13 +22,13 @@ fn extract_claims_requires_a_token_and_a_secret() {
 fn extract_claims_rejects_wrong_secrets_and_expired_tokens() {
     let mut claims = serde_json::Map::new();
     claims.insert("exp".into(), json!(Timestamp::now().timestamp() - 10));
-    let expired = jwt_sign_with_access_key("AKEY", &mut claims, "the-secret").unwrap();
+    let expired = jwt_sign_with_access_key("AKEY", &mut claims, "the-secret");
     assert_eq!(
         extract_claims(&expired, "the-secret").unwrap_err().to_string(),
         "Token is expired"
     );
     let mut claims = serde_json::Map::new();
-    let token = jwt_sign_with_access_key("AKEY", &mut claims, "the-secret").unwrap();
+    let token = jwt_sign_with_access_key("AKEY", &mut claims, "the-secret");
     assert_eq!(extract_claims(&token, "the-secret").unwrap().access_key, "AKEY");
     assert_eq!(
         extract_claims(&token, "other").unwrap_err().to_string(),
@@ -41,7 +41,7 @@ fn session_token_claims_are_sorted_and_escaped_like_go() {
     let mut claims = serde_json::Map::new();
     claims.insert("z".into(), json!({"b": 1, "a": ["<&>"]}));
     claims.insert("a".into(), json!("x\u{2028}y"));
-    let token = jwt_sign_with_access_key("AK", &mut claims, "s").unwrap();
+    let token = jwt_sign_with_access_key("AK", &mut claims, "s");
     // '@' stands for the backslash of the JSON escapes
     let want = r#"{"a":"x@u2028y","accessKey":"AK","z":{"a":["@u003c@u0026@u003e"],"b":1}}"#.replace('@', "\\");
     assert_eq!(payload_of(&token), want);
@@ -49,7 +49,7 @@ fn session_token_claims_are_sorted_and_escaped_like_go() {
 
 #[test]
 fn session_tokens_use_the_hs512_header() {
-    let token = jwt_sign_with_access_key("AK", &mut serde_json::Map::new(), "s").unwrap();
+    let token = jwt_sign_with_access_key("AK", &mut serde_json::Map::new(), "s");
     let header = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(token.split('.').next().unwrap())
         .unwrap();

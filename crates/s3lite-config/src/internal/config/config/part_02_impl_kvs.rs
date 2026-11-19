@@ -3,9 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::io::{BufRead, Read};
 use std::sync::LazyLock;
-use regex::Regex;
 use crate::consts;
-use crate::internal::auth;
 use crate::pkg::env;
 use super::*;
 
@@ -258,22 +256,7 @@ fn redact_key(targets: &mut HashMap<String, KVS>, key: &str) {
     }
 }
 
-// Default KV configs for worm and region
-pub static DEFAULT_CREDENTIAL_KVS: LazyLock<KVS> = LazyLock::new(|| {
-    KVS(vec![
-        KV {
-            key: ACCESS_KEY.to_string(),
-            value: auth::DEFAULT_ACCESS_KEY.to_string(),
-            ..Default::default()
-        },
-        KV {
-            key: SECRET_KEY.to_string(),
-            value: auth::DEFAULT_SECRET_KEY.to_string(),
-            ..Default::default()
-        },
-    ])
-});
-
+// Default KV configs for site and region
 pub static DEFAULT_SITE_KVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KV {
@@ -324,11 +307,31 @@ impl Site {
     }
 }
 
-pub(crate) static VALID_REGION_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-zA-Z][a-zA-Z0-9-_-]+$").unwrap());
+/// The shape of a site or region name: a first character and at least one more, each of its own class.
+struct NamePattern {
+    first: fn(char) -> bool,
+    rest: fn(char) -> bool,
+}
 
-/// validSiteNameRegex - allows lowercase letters, digits and '-', starts with
+impl NamePattern {
+    fn matches(&self, name: &str) -> bool {
+        let mut characters = name.chars();
+        characters.next().is_some_and(self.first) && !characters.as_str().is_empty() && characters.all(self.rest)
+    }
+}
+
+/// A region starts with a letter and goes on with letters, digits, '-' and '_'.
+const VALID_REGION: NamePattern = NamePattern {
+    first: |character| character.is_ascii_alphabetic(),
+    rest: |character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'),
+};
+
+/// A site name allows lowercase letters, digits and '-', starts with
 /// letter. At least 2 characters long.
-pub(crate) static VALID_SITE_NAME_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-z][a-z0-9-]+$").unwrap());
+const VALID_SITE_NAME: NamePattern = NamePattern {
+    first: |character| character.is_ascii_lowercase(),
+    rest: |character| character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-',
+};
 
 /// LookupSite - get site related configuration. Loads configuration from legacy
 /// region sub-system as well.
@@ -337,7 +340,7 @@ pub fn lookup_site(site_kv: &KVS, region_kv: &KVS) -> Result<Site> {
     check_valid_keys(SITE_SUB_SYS, site_kv, &DEFAULT_SITE_KVS, &[])?;
     let region = lookup_region(site_kv, region_kv)?;
     if region != "" {
-        if !VALID_REGION_REGEX.is_match(&region) {
+        if !VALID_REGION.matches(&region) {
             return Err(errorf(format!(
                 "region '{}' is invalid, expected simple characters such as [us-east-1, myregion...]",
                 region)).into());
@@ -347,7 +350,7 @@ pub fn lookup_site(site_kv: &KVS, region_kv: &KVS) -> Result<Site> {
 
     let name = env::get_value(ENV_SITE_NAME, &site_kv.get_value(NAME_KEY));
     if name != "" {
-        if !VALID_SITE_NAME_REGEX.is_match(&name) {
+        if !VALID_SITE_NAME.matches(&name) {
             return Err(errorf(format!(
                 "site name '{}' is invalid, expected simple characters such as [cal-rack0, myname...]",
                 name)).into());

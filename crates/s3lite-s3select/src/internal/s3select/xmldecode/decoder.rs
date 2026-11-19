@@ -89,7 +89,6 @@ pub struct Decoder<'a> {
     pub(super) pos: usize,
     pub(super) buf: Vec<u8>,
     pub(super) stk: Vec<Frame>,
-    pub(super) depth: usize,
     pub(super) need_close: bool,
     pub(super) to_close: Name,
     pub(super) ns: HashMap<String, String>,
@@ -109,18 +108,12 @@ impl<'a> Decoder<'a> {
             pos: 0,
             buf: Vec::new(),
             stk: Vec::new(),
-            depth: 0,
             need_close: false,
             to_close: Name::default(),
             ns: HashMap::new(),
             err: None,
             line: 1,
         }
-    }
-
-    /// Depth of the open element stack (xml.Decoder.stkDepth).
-    pub(crate) fn stack_depth(&self) -> usize {
-        self.depth
     }
 
     pub(super) fn syntax_error(&self, message: &str) -> XmlErr {
@@ -159,7 +152,6 @@ impl<'a> Decoder<'a> {
             }
         }
         self.stk.push(Frame::Start(t1.name.clone()));
-        self.depth += 1;
         self.translate(&mut t1.name, true);
         for i in 0..t1.attr.len() {
             let mut n = std::mem::take(&mut t1.attr[i].name);
@@ -201,18 +193,12 @@ impl<'a> Decoder<'a> {
     // Record that we are ending an element: it must match the element on top of the stack; afterwards the name space
     // translations from before that element are restored.
     fn pop_element(&mut self, end: &mut EndElement) -> bool {
-        let top = self.stk.pop();
-        let open = match top {
-            Some(Frame::Start(n)) => n,
-            other => {
-                if let Some(f) = other {
-                    self.stk.push(f);
-                }
-                self.err = Some(self.syntax_error(&format!("unexpected end element </{}>", end.name.local)));
-                return false;
-            }
+        // (the frame on top of an open element is its start: the name space frames lie below it, the end of the input
+        // is reported before any frame of it is looked at)
+        let Some(Frame::Start(open)) = self.stk.pop() else {
+            self.err = Some(self.syntax_error(&format!("unexpected end element </{}>", end.name.local)));
+            return false;
         };
-        self.depth -= 1;
         if let Some(mismatch) = self.mismatch(&open, &end.name) {
             self.err = Some(mismatch);
             return false;
@@ -235,8 +221,7 @@ impl<'a> Decoder<'a> {
     }
 
     fn undo_ns(&mut self) {
-        while let Some(Frame::Ns { .. }) = self.stk.last() {
-            let Some(Frame::Ns { local, url, ok }) = self.stk.pop() else { break };
+        while let Some(Frame::Ns { local, url, ok }) = self.stk.pop_if(|frame| matches!(frame, Frame::Ns { .. })) {
             if ok {
                 self.ns.insert(local, url);
             } else {
@@ -255,12 +240,10 @@ impl<'a> Decoder<'a> {
     }
 
     /// popEOF undoes a PushEOF: the element must have been finished, so the EOF is on top of the stack.
-    pub(crate) fn pop_eof(&mut self) -> bool {
+    pub(crate) fn pop_eof(&mut self) {
         if self.eof_on_top() {
             self.stk.pop();
-            return true;
         }
-        false
     }
 
     /// Skip reads tokens until it has consumed the end element matching the most recent start element already consumed.

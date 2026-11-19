@@ -17,7 +17,7 @@ use crate::pkg::net as xnet;
 use crate::pkg::quick;
 use crate::domain::kernel::pathx;
 
-pub(crate) fn load_with<T: Serialize + serde::de::DeserializeOwned>(cfg: &ConfigState, config_file: &str, data: &mut T) -> Result<quick::Config> {
+pub(crate) fn load_with<T: Serialize + serde::de::DeserializeOwned>(cfg: &ConfigState, config_file: &str, data: &mut T) -> Result<()> {
     quick::load_config(config_file, &cfg.etcd_client.read().clone(), data)
 }
 

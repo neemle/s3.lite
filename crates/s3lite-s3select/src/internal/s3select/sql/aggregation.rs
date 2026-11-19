@@ -173,7 +173,8 @@ impl ConditionOperand {
     fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
         self.operand.aggregate_row(record, table_alias)?;
         match &self.condition_rhs {
-            None => Ok(()),
+            // (a path in a statement that aggregates is refused by the analysis)
+            None | Some(ConditionRHS::In(In::Path(_))) => Ok(()),
             Some(ConditionRHS::Compare(compare)) => compare.operand.aggregate_row(record, table_alias),
             Some(ConditionRHS::Between(between)) => {
                 between.start.aggregate_row(record, table_alias)?;
@@ -187,8 +188,6 @@ impl ConditionOperand {
                     None => Ok(()),
                 }
             }
-            // nothing else to aggregate (a path in a statement that aggregates is refused by the analysis)
-            _ => Ok(()),
         }
     }
 }

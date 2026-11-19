@@ -290,6 +290,7 @@ fn scanner_deprecated_settings_are_validated() {
     let _e = clean();
     // deprecated delay/max_wait/cycle are read (and validated) while the speed is the default one
     scanner_with(&[("delay", "3"), ("max_wait", "2s"), ("cycle", "5m")]).unwrap();
+    scanner_with(&[("delay", "x")]).unwrap();
     assert!(scanner_with(&[("delay", "x"), ("max_wait", "2s")]).is_err());
     assert!(scanner_with(&[("delay", "3"), ("max_wait", "x")]).is_err());
     assert!(scanner_with(&[("delay", "3"), ("max_wait", "2s"), ("cycle", "x")]).is_err());

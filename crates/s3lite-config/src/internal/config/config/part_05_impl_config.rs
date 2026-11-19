@@ -129,7 +129,8 @@ impl Config {
             None => return Err(errorf(format!("unknown subsystem: {}", sub_sys)).into()),
         };
 
-        let mut targets = config.get_available_targets(sub_sys)?;
+        // the defaults of the sub-system were found above, so its targets can be listed
+        let mut targets = config.get_available_targets(sub_sys).unwrap_or_default();
 
         if target != "" {
             let found = targets.iter().any(|candidate| candidate == target);

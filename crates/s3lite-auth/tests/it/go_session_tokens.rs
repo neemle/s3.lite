@@ -37,8 +37,7 @@ fn session_tokens_match_go() {
             case["accessKey"].as_str().unwrap(),
             &mut claims,
             case["secret"].as_str().unwrap(),
-        )
-        .unwrap();
+        );
         assert_eq!(got, case["token"].as_str().unwrap(), "claims {}", case["claims"]);
     }
 }

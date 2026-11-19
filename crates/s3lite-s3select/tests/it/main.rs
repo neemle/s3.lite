@@ -7,6 +7,7 @@ mod go_time_native;
 mod json_syntax;
 mod json_values;
 mod large_input;
+mod odd_values;
 mod panics;
 mod pipelines;
 mod request_diff;

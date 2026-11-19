@@ -14,8 +14,6 @@ mod bool_flag;
 pub use bool_flag::*;
 mod certs;
 pub use certs::*;
-mod certsinfo;
-pub use certsinfo::*;
 mod config;
 pub use config::*;
 mod constants;

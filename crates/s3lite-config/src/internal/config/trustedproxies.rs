@@ -25,10 +25,6 @@ pub fn parse_trusted_proxies(value: &str, what: &str) -> Result<TrustedProxies> 
         .split(|character: char| matches!(character, ',' | ';' | ' ' | '\n' | '\r' | '\t'))
         .filter(|part| !part.is_empty())
         .collect();
-    if fields.len() == 0 {
-        return Ok(TrustedProxies::default());
-    }
-
     let mut prefixes = TrustedProxies(Vec::with_capacity(fields.len()));
     for field in fields.iter() {
         if let Ok(prefix) = field.parse::<IpNet>() {
@@ -43,11 +39,8 @@ pub fn parse_trusted_proxies(value: &str, what: &str) -> Result<TrustedProxies> 
         let Ok(address) = field.parse::<IpAddr>() else {
             return Err(errorf(format!("invalid {} {:?}", what, field)).into());
         };
-        let mut bits = 32;
-        if address.is_ipv6() {
-            bits = 128;
-        }
-        prefixes.0.push(IpNet::new(address, bits).unwrap());
+        // a bare address is a single-host prefix
+        prefixes.0.push(IpNet::from(address));
     }
 
     Ok(prefixes)
@@ -71,20 +64,9 @@ impl TrustedProxies {
     /// request and served only to change what this shared function means for the
     /// LDAP STS allow-list that was using it first. Write entries in plain form.
     pub fn includes(&self, ip: &str) -> bool {
-        let trusted_proxies = self;
-        if trusted_proxies.0.len() == 0 {
-            return false;
-        }
-
         let Ok(address) = ip.parse::<IpAddr>() else {
             return false;
         };
-
-        for prefix in trusted_proxies.0.iter() {
-            if prefix.contains(&address) {
-                return true;
-            }
-        }
-        false
+        self.0.iter().any(|prefix| prefix.contains(&address))
     }
 }

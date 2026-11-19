@@ -25,7 +25,6 @@ rand = { workspace = true }
 rsa = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
-sha1 = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 sha3 = { workspace = true }
 subtle = { workspace = true }

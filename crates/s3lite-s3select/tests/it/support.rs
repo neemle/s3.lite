@@ -212,3 +212,47 @@ pub async fn run_failing(object: &[u8], fail_after: usize, request: &str) -> Out
     let bytes = out.lock().clone();
     summarize(&bytes)
 }
+
+/// An object whose reads wait once, when they reach `at`.
+struct Delayed {
+    inner: Cursor<Vec<u8>>,
+    at: usize,
+    delay: Option<std::time::Duration>,
+}
+
+impl Read for Delayed {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if self.inner.position() as usize >= self.at
+            && let Some(delay) = self.delay.take()
+        {
+            std::thread::sleep(delay);
+        }
+        self.inner.read(buffer)
+    }
+}
+
+impl IoCloser for Delayed {
+    fn close(&mut self) -> anyhow::Result<()> {
+        Ok(())
+    }
+}
+
+/// Runs a request over an object whose reading waits `delay` once it reached the byte `at`, the stream going to `sink`:
+/// whether the evaluation ended without a panic of the Go server.
+pub async fn run_delayed_into(object: &[u8], at: usize, delay: std::time::Duration, request: &str, sink: Box<dyn std::io::Write + Send>) -> bool {
+    let parsed = new_s3_select(&mut Cursor::new(request.as_bytes().to_vec())).expect("the request is accepted");
+    let data = object.to_vec();
+    let size = data.len() as i64;
+    let reader = new_object_read_seek_closer(
+        Box::new(move |off: i64| {
+            let rc: Box<dyn IoReadCloser + Send> = Box::new(Delayed { inner: Cursor::new(data[off as usize..].to_vec()), at, delay: Some(delay) });
+            Ok(rc)
+        }),
+        size,
+    );
+    let mut sel = parsed.open(Box::new(reader)).expect("the object is opened");
+    let w: Arc<Mutex<Box<dyn std::io::Write + Send>>> = Arc::new(Mutex::new(sink));
+    let result = sel.evaluate(w).await;
+    let _ = sel.close();
+    result.is_ok()
+}

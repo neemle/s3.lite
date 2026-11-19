@@ -27,7 +27,7 @@ pub(crate) fn updated_service_account_credentials(auth: &AuthCtx, ctx: &Ctx, acc
 
     apply_session_policy_edit(&mut claims, options)?;
 
-    credentials.session_token = auth::jwt_sign_with_access_key(access_key, &mut claims.map(), &credentials.secret_key)?;
+    credentials.session_token = auth::jwt_sign_with_access_key(access_key, &mut claims.map(), &credentials.secret_key);
     // The stored claims are those of the new token; the save extracts them.
     credentials.claims = Default::default();
     Ok(credentials)

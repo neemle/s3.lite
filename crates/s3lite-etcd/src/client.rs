@@ -225,15 +225,11 @@ impl EtcdWatch {
     }
 }
 
-// the config files of `pkg::quick` can live in etcd
+// the legacy config files `pkg::quick` loads can live in etcd
 #[async_trait::async_trait]
 impl s3lite_config::pkg::quick::ConfigStore for EtcdClient {
     async fn get(&self, key: &str) -> Result<Option<Vec<u8>>> {
         EtcdClient::get(self, key).await
-    }
-
-    async fn put(&self, key: &str, value: &[u8]) -> Result<()> {
-        EtcdClient::put(self, key, value, None).await
     }
 
     fn endpoints(&self) -> Vec<String> {

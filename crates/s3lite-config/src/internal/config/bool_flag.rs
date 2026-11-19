@@ -15,25 +15,6 @@ impl BoolFlag {
 
         "off".to_string()
     }
-
-    /// MarshalJSON - converts BoolFlag into JSON data.
-    pub fn marshal_json(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.string())?)
-    }
-
-    /// UnmarshalJSON - parses given data into BoolFlag.
-    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        let text: String = serde_json::from_slice(data)?;
-        if text == "" {
-            // Empty string is treated as valid.
-            *self = BoolFlag(true);
-        } else {
-            let flag = parse_bool_flag(&text)?;
-            *self = flag;
-        }
-
-        Ok(())
-    }
 }
 
 impl std::fmt::Display for BoolFlag {

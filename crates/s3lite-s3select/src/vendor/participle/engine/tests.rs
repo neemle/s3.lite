@@ -1,12 +1,15 @@
 //! The grammar compiler and the strconv texts of the engine, on small grammars of their own.
-use super::build::{Conv, FieldDef, Grammar, StructDef};
+use super::build::{FieldDef, Grammar, StructDef};
 use super::goquote::{check_float, parse_int_base0, quote, quote_rune};
+use super::run::parse;
 use super::tags::{lex_tag, Tk};
+use crate::vendor::participle::lexer::Token;
+use std::collections::HashSet;
 
 /// A grammar of one struct `S` with one field `F` tagged `tag`, the field of the struct `Other` named `target` if given.
 fn grammar(tag: &'static str, target: Option<&'static str>, symbols: &[&str]) -> Result<Grammar, String> {
-    let fields: &'static [FieldDef] = Box::leak(Box::new([FieldDef { name: "F", tag, target, conv: Conv::None }]));
-    let other: &'static [FieldDef] = Box::leak(Box::new([FieldDef { name: "G", tag: "\"x\"", target: None, conv: Conv::None }]));
+    let fields: &'static [FieldDef] = Box::leak(Box::new([FieldDef { name: "F", tag, target, conv: None }]));
+    let other: &'static [FieldDef] = Box::leak(Box::new([FieldDef { name: "G", tag: "\"x\"", target: None, conv: None }]));
     let defs = [StructDef { name: "S", fields }, StructDef { name: "Other", fields: other }];
     Grammar::build("S", &defs, symbols)
 }
@@ -17,7 +20,7 @@ fn error_of(tag: &'static str) -> String {
 
 #[test]
 fn a_tag_of_every_kind_of_term_compiles() {
-    for tag in ["\"a\"", "\"a\" \"b\"", "\"a\" | \"b\"", "\"a\"?", "\"a\"*", "\"a\"+", "\"a\"!", "[\"a\"]", "{\"a\"}", "(\"a\" | \"b\") \"c\"", "@Ident", "@\"a\"", "@(\"a\")", "Int", "\"a\":Ident"] {
+    for tag in ["\"a\"", "\"a\" \"b\"", "\"a\" | \"b\"", "\"a\"?", "\"a\"*", "\"a\"!", "[\"a\"]", "{\"a\"}", "(\"a\" | \"b\") \"c\"", "@Ident", "@\"a\"", "@(\"a\")", "Int", "\"a\":Ident"] {
         assert!(grammar(tag, None, &["Ident", "Int"]).is_ok(), "{tag}");
     }
     assert!(grammar("@@", Some("Other"), &[]).is_ok());
@@ -25,7 +28,7 @@ fn a_tag_of_every_kind_of_term_compiles() {
 
 #[test]
 fn a_grammar_names_the_struct_it_cannot_find() {
-    let fields: &'static [FieldDef] = Box::leak(Box::new([FieldDef { name: "F", tag: "@@", target: Some("Nowhere"), conv: Conv::None }]));
+    let fields: &'static [FieldDef] = Box::leak(Box::new([FieldDef { name: "F", tag: "@@", target: Some("Nowhere"), conv: None }]));
     let defs = [StructDef { name: "S", fields }];
     assert_eq!(Grammar::build("S", &defs, &[]).unwrap_err(), "unknown struct Nowhere");
     assert_eq!(Grammar::build("Missing", &[], &[]).unwrap_err(), "unknown struct Missing");
@@ -39,6 +42,8 @@ fn malformed_tags_are_rejected_with_a_reason() {
     assert_eq!(error_of("\"a\" |"), "alternative expression cannot be empty");
     assert_eq!(error_of("\"a\" )"), "unexpected input in S");
     assert_eq!(error_of("*"), "modifier without a term");
+    assert_eq!(error_of("\"a\"+"), "unexpected input in S");
+    assert_eq!(error_of("@"), "capture without a term");
     assert_eq!(error_of("!\"a\""), "negation is not supported");
     assert_eq!(error_of("(\"a\""), "expected )");
     assert_eq!(error_of("[\"a\""), "expected ]");
@@ -56,6 +61,7 @@ fn tags_are_split_into_strings_names_and_characters() {
         vec![Tk::Ch('@'), Tk::Str("a\"b".to_string()), Tk::Ch('|'), Tk::Ident("Ident_1".to_string()), Tk::Ch('?')]
     );
     assert_eq!(lex_tag("  ").unwrap(), vec![]);
+    assert_eq!(lex_tag("_a1 b").unwrap(), vec![Tk::Ident("_a1".to_string()), Tk::Ident("b".to_string())]);
     assert!(lex_tag("\"open").unwrap_err().contains("unterminated string"));
     assert!(lex_tag("\"trailing escape\\").is_err());
 }
@@ -68,6 +74,7 @@ fn quoting_follows_strconv() {
     assert_eq!(quote("\u{e9}\u{20ac}"), "\"\u{e9}\u{20ac}\"");
     assert_eq!(quote("\u{ad}\u{200b}\u{feff}\u{e000}"), "\"\\u00ad\\u200b\\ufeff\\ue000\"");
     assert_eq!(quote("\u{a0}\u{2028}"), "\"\\u00a0\\u2028\"");
+    assert_eq!(quote("\u{80}\u{9f}"), "\"\\u0080\\u009f\"");
     assert_eq!(quote("\u{1f600}"), "\"\u{1f600}\"");
     assert_eq!(quote_rune('\''), "'\\''");
     assert_eq!(quote_rune('"'), "'\"'");
@@ -88,4 +95,29 @@ fn integers_are_read_in_base_zero_and_floats_checked_for_overflow() {
     assert_eq!(check_float("1.5e3"), Ok(()));
     assert_eq!(check_float("1e999"), Err("strconv.ParseFloat: parsing \"1e999\": value out of range".to_string()));
     assert_eq!(check_float("1.2.3"), Err("strconv.ParseFloat: parsing \"1.2.3\": invalid syntax".to_string()));
+}
+
+/// The tokens of `(type, text)` pairs on one line, and the end of the input.
+fn tokens(words: &[(&str, &str)]) -> Vec<Token> {
+    let mut out: Vec<Token> =
+        words.iter().enumerate().map(|(i, (type_, value))| Token { type_: type_.to_string(), value: value.to_string(), line: 1, column: i + 1 }).collect();
+    out.push(Token { type_: "EOF".to_string(), value: String::new(), line: 1, column: words.len() + 1 });
+    out
+}
+
+fn parsed(tag: &'static str, words: &[(&str, &str)]) -> Result<(), String> {
+    let grammar = grammar(tag, None, &["Ident", "Int"]).expect("the tag compiles");
+    parse(&grammar, &tokens(words), &HashSet::new())
+}
+
+#[test]
+fn a_literal_with_a_token_type_matches_only_tokens_of_that_type() {
+    assert_eq!(parsed("\"a\":Ident", &[("Ident", "a")]), Ok(()));
+    assert_eq!(parsed("\"a\":Ident", &[("Int", "a")]), Err("1:1: unexpected token \"a\"".to_string()));
+}
+
+#[test]
+fn a_group_that_must_not_be_empty_is_named_by_its_content() {
+    assert_eq!(parsed("(\"a\"*)!", &[]), Err("1:1: sub-expression \"a\"*! cannot be empty".to_string()));
+    assert_eq!(parsed("(\"a\" | \"b\")!", &[]), Err("1:1: sub-expression \"a\" | \"b\"! cannot be empty".to_string()));
 }

@@ -1,63 +1,7 @@
-//! `pkg::console`: theme colors, tagged lines, the printing helpers and the exiting `Fatal*` forms (run in a child
-//! process so that `process::exit` does not end the test run).
-use s3lite_config::pkg::console as con;
+//! `pkg::console`: the printing helpers, run in a child process of this test binary because they write to the real
+//! stdout and stderr of the process.
 use crate::common::{child_case, run_child, Child};
-
-#[test]
-fn colorize_if_uses_the_theme() {
-    assert_eq!(con::colorize_if("Error", "bad", true), "\x1b[31mbad\x1b[0m");
-    assert_eq!(con::colorize_if("Info", 42, true), "\x1b[36m42\x1b[0m");
-    assert_eq!(con::colorize_if("Print", "plain", true), "plain", "an uncolored key is left alone");
-    assert_eq!(con::colorize_if("NoSuchKey", "x", true), "x");
-    assert_eq!(con::colorize_if("Error", "bad", false), "bad");
-}
-
-#[test]
-fn set_color_replaces_a_theme_entry() {
-    con::set_color("Custom1", "\x1b[1;35m");
-    assert_eq!(con::colorize_if("Custom1", "x", true), "\x1b[1;35mx\x1b[0m");
-    con::set_color("Custom1", con::Color("\x1b[33m".to_string()));
-    assert_eq!(con::colorize_if("Custom1", "x", true), "\x1b[33mx\x1b[0m");
-    con::set_color("Custom1", con::Color("\x1b[34m".to_string()));
-    assert_eq!(con::colorize_if("Custom1", "x", true), "\x1b[34mx\x1b[0m");
-    con::set_color("Custom1", "\x1b[35m".to_string());
-    assert_eq!(con::colorize_if("Custom1", "x", true), "\x1b[35mx\x1b[0m");
-    con::set_color("Custom1", "");
-    assert_eq!(con::colorize_if("Custom1", "x", true), "x");
-}
-
-#[test]
-fn colorize_follows_the_terminal_state() {
-    // under the test harness stdout is a pipe, so color is off
-    assert_eq!(con::is_color_on(), std::io::IsTerminal::is_terminal(&std::io::stdout()) && std::env::var_os("NO_COLOR").is_none());
-    let expect = if con::is_color_on() { "\x1b[31mx\x1b[0m" } else { "x" };
-    assert_eq!(con::colorize("Error", "x"), expect);
-}
-
-#[test]
-fn tagged_lines_name_the_program_and_the_stream() {
-    let prog = con::program_name();
-    assert!(!prog.is_empty() && !prog.contains('/') && !prog.contains('\\'));
-    assert_eq!(con::tagged_line("Info", "hello", false), (true, format!("{prog}: hello")));
-    assert_eq!(con::tagged_line("Debug", "d", false), (false, format!("{prog}: <DEBUG> d")));
-    assert_eq!(con::tagged_line("Error", "e", false), (false, format!("{prog}: <ERROR> e")));
-    assert_eq!(con::tagged_line("Fatal", "f", false), (false, format!("{prog}: <ERROR> f")));
-    let (to_out, colored) = con::tagged_line("Info", "c", true);
-    if std::env::var_os("NO_COLOR").is_none() {
-        assert!(to_out && colored == format!("\x1b[36m{prog}: c\x1b[0m"), "{colored:?}");
-    }
-    let (_, red) = con::tagged_line("Error", "c", true);
-    if std::env::var_os("NO_COLOR").is_none() {
-        assert!(red.starts_with("\x1b[31m") && red.ends_with("\x1b[0m"), "{red:?}");
-    }
-}
-
-#[test]
-fn sprintf_style_formatting_in_debugf() {
-    // `Debugf_` fills one verb per argument; checked through the child process output below
-    let out = child("debugf");
-    assert!(out.stderr.contains("<DEBUG> a=1 b=2 % 3 %!v(MISSING) end"), "{}", out.stderr);
-}
+use s3lite_config::pkg::console as con;
 
 fn child(case: &str) -> Child {
     run_child("console::child_entry", case)
@@ -69,40 +13,64 @@ fn child(case: &str) -> Child {
 fn child_entry() {
     let Some(case) = child_case() else { return };
     match case.as_str() {
-        "debugf" => con::debugf_("a=%v b=%d %% %5.2f %s end", &[&1, &2, &3]),
-        "info" => {
-            con::info("one");
-            con::infoln(&["two", "three"]);
-            con::println("plain");
+        "debugf_" => con::debugf_("a=%v b=%d %% %5.2f %s end\n", &[&1, &2, &3]),
+        "debugf_empty" => con::debugf_("never printed %v", &[]),
+        "debugf" => con::debugf("plain debug text\n"),
+        "debugln" => {
+            con::debugln("one");
+            con::debugln(&["two", "three"]);
+            con::debugln(&"four".to_string());
+            con::debugln(&[0u8; 0]);
         }
-        "error" => con::errorln("bad thing"),
-        "fatal" => con::log_fatal("fatal text"),
-        "fatalf" => con::fatalf("fatalf text"),
-        "fatalln" => con::fatalln(&["fatal", "ln"]),
+        "debug_color" => {
+            con::set_debug_color("");
+            con::debugln("after the color was switched off");
+        }
+        "print" => {
+            con::printf("formatted\n");
+            con::println("plain");
+            con::println(&["a", "b"]);
+        }
         other => panic!("unknown case {other}"),
     }
 }
 
 #[test]
-fn info_goes_to_stdout_without_color_on_a_pipe() {
-    let out = child("info");
-    assert!(out.stdout.contains("one"), "{}", out.stdout);
-    assert!(out.stdout.contains(": two three\n"), "{}", out.stdout);
-    assert!(out.stdout.contains("plain\n"));
-    assert!(!out.stdout.contains('\x1b'), "pipes get no colors");
+fn debugf_fills_one_verb_per_argument_and_goes_to_stderr() {
+    let out = child("debugf_");
+    assert!(out.stderr.contains("<DEBUG> a=1 b=2 % 3 %!v(MISSING) end\n"), "{}", out.stderr);
+    assert!(!out.stdout.contains("<DEBUG>"), "debug lines never go to stdout");
+    assert!(!out.stderr.contains('\x1b'), "a pipe gets no colors");
 }
 
 #[test]
-fn error_goes_to_stderr() {
-    let out = child("error");
-    assert!(out.stderr.contains("<ERROR> bad thing\n"), "{}", out.stderr);
+fn debugf_without_arguments_prints_nothing() {
+    let out = child("debugf_empty");
+    assert!(!out.stderr.contains("never printed"), "{}", out.stderr);
 }
 
 #[test]
-fn fatal_forms_print_and_exit_with_status_one() {
-    for (case, want) in [("fatal", "fatal text"), ("fatalf", "fatalf text"), ("fatalln", "fatal ln\n")] {
-        let out = child(case);
-        assert_eq!(out.code, Some(1), "{case}");
-        assert!(out.stderr.contains(&format!("<ERROR> {want}")), "{case}: {}", out.stderr);
-    }
+fn debugf_prints_the_text_as_it_is() {
+    assert!(child("debugf").stderr.contains("<DEBUG> plain debug text\n"));
+}
+
+#[test]
+fn debugln_prints_each_operand_list_on_a_line_and_nothing_for_an_empty_one() {
+    let out = child("debugln");
+    let lines: Vec<&str> = out.stderr.lines().filter(|line| line.contains("<DEBUG>")).collect();
+    assert_eq!(lines.len(), 3, "{}", out.stderr);
+    assert!(lines[0].ends_with("<DEBUG> one"), "{}", lines[0]);
+    assert!(lines[1].ends_with("<DEBUG> two three"), "{}", lines[1]);
+    assert!(lines[2].ends_with("<DEBUG> four"), "{}", lines[2]);
+}
+
+#[test]
+fn the_debug_color_can_be_switched_off() {
+    assert!(child("debug_color").stderr.contains("<DEBUG> after the color was switched off\n"));
+}
+
+#[test]
+fn printing_goes_to_stdout() {
+    let out = child("print");
+    assert!(out.stdout.contains("formatted\nplain\na b\n"), "{}", out.stdout);
 }

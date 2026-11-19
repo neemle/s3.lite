@@ -40,29 +40,10 @@ impl<'a> Ctx<'a> {
         None
     }
 
-    // literal "s":Type
-    pub(super) fn lit_t(&mut self, text: &str, ty: &str) -> Option<String> {
-        let token = self.peek().clone();
-        if !token.eof() && token.type_ == ty && self.lit_eq(&token, text) {
-            self.pos += 1;
-            return Some(token.value);
-        }
-        None
-    }
-
     // @( "a" | "b" | ... ) -- first alternative that matches
     pub(super) fn lit_any(&mut self, alts: &[&str]) -> Option<String> {
         for alternative in alts {
             if let Some(value) = self.lit(alternative) {
-                return Some(value);
-            }
-        }
-        None
-    }
-
-    pub(super) fn lit_any_t(&mut self, alts: &[&str], ty: &str) -> Option<String> {
-        for alternative in alts {
-            if let Some(value) = self.lit_t(alternative, ty) {
                 return Some(value);
             }
         }

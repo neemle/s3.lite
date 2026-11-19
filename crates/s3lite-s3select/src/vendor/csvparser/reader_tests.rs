@@ -1,10 +1,13 @@
 //! The CSV reader as S3 Select configures it: lazy quotes, any number of fields per record, no trimming; comment lines,
 //! empty lines, custom delimiters, quote and escape characters, the line endings and the errors of the source.
-use super::{is_eof, new_reader, Reader};
-use std::io::{Cursor, Read};
+use super::{new_reader, Reader};
+
+fn is_eof(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<std::io::Error>().is_some_and(|error| error.kind() == std::io::ErrorKind::UnexpectedEof)
+}
 
 fn reader(input: &[u8]) -> Reader {
-    new_reader(Box::new(Cursor::new(input.to_vec())))
+    new_reader(input.to_vec())
 }
 
 /// All records up to the end of the input; the error that ends the reading is returned with them.
@@ -35,6 +38,8 @@ fn records_are_split_at_the_delimiter_and_empty_lines_are_skipped() {
     assert_eq!(rows(reader(b"a,b\r")), vec![row(&["a", "b"])]);
     assert_eq!(rows(reader(b"\r")), Vec::<Vec<String>>::new());
     assert_eq!(rows(reader(b"a,,b,\n,\n")), vec![row(&["a", "", "b", ""]), row(&["", ""])]);
+    // a quoted field that ends the input
+    assert_eq!(rows(reader(b"\"a\"")), vec![row(&["a"])]);
 }
 
 #[test]
@@ -108,45 +113,12 @@ fn invalid_utf8_becomes_the_replacement_character() {
 #[test]
 fn delimiters_that_cannot_be_told_apart_are_rejected() {
     let message = "csv: invalid field or comment delimiter";
-    for (comma, comment) in [('"', '\0'), ('\n', '\0'), ('\r', '\0'), ('\0', '\0'), ('\u{fffd}', '\0'), (',', ','), (',', '\n'), (',', '"')] {
+    for (comma, comment) in [('"', '\0'), ('\n', '\0'), ('\r', '\0'), ('\0', '\0'), ('\u{fffd}', '\0'), (',', ','), (',', '\n'), (',', '"'), ('\0', '#')] {
         let mut csv = reader(b"a,b\n");
         csv.comma = comma;
         csv.comment = comment;
         assert_eq!(csv.read_into().unwrap_err().to_string(), message, "{comma:?} {comment:?}");
     }
-}
-
-/// A source that gives its text and then fails.
-struct Failing {
-    text: Cursor<Vec<u8>>,
-}
-
-impl Read for Failing {
-    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        match self.text.read(buffer)? {
-            0 => Err(std::io::Error::other("the source broke")),
-            count => Ok(count),
-        }
-    }
-}
-
-fn failing(text: &[u8]) -> Reader {
-    new_reader(Box::new(Failing { text: Cursor::new(text.to_vec()) }))
-}
-
-#[test]
-fn an_error_of_the_source_ends_the_reading() {
-    let (rows, error) = records(failing(b"a,b\n"));
-    assert_eq!(rows, vec![row(&["a", "b"])]);
-    assert_eq!(error.to_string(), "the source broke");
-    // the record that was cut by the error is reported with the error, not as data
-    let (rows, error) = records(failing(b"a,b\nc,d"));
-    assert_eq!(rows, vec![row(&["a", "b"])]);
-    assert_eq!(error.to_string(), "the source broke");
-    // inside a quoted field
-    let (rows, error) = records(failing(b"\"abc\n"));
-    assert!(rows.is_empty());
-    assert_eq!(error.to_string(), "the source broke");
 }
 
 #[test]
