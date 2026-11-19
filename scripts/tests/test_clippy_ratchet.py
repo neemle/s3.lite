@@ -60,11 +60,13 @@ class CountTest(unittest.TestCase):
         path = self.write([d, d, diag("clippy::too_many_lines", "src/cmd/x_gen.rs")])
         self.assertEqual(dict(C.count(path)), {"src/cmd/x|clippy::too_many_lines": 1, "src/cmd/x_gen.rs|clippy::too_many_lines": 1})
 
-    def test_integration_test_files_are_excluded_and_reported(self):
+    def test_integration_tests_are_counted_and_src_test_modules_and_build_output_are_not(self):
         path = self.write([diag("clippy::too_many_lines", "tests/golden_xml.rs"), diag("clippy::too_many_lines", "crates/s3lite-x/tests/it/a.rs"),
-                           diag("clippy::too_many_lines", "crates/s3lite-x/src/a/b.rs")])
+                           diag("clippy::too_many_lines", "crates/s3lite-x/src/a/b.rs"), diag("clippy::min_ident_chars", "crates/s3lite-x/src/a/tests/c.rs"),
+                           diag("clippy::min_ident_chars", "/cargo-target/debug/build/x/out/gen.rs")])
         stats = {}
-        self.assertEqual(dict(C.count(path, stats)), {"crates/s3lite-x/src/a/b.rs|clippy::too_many_lines": 1})
+        self.assertEqual(dict(C.count(path, stats)), {"tests/golden_xml.rs|clippy::too_many_lines": 1, "crates/s3lite-x/tests/it/a.rs|clippy::too_many_lines": 1,
+                                                       "crates/s3lite-x/src/a/b.rs|clippy::too_many_lines": 1})
         self.assertEqual(stats["excluded"], 2)
 
     def test_by_crate_totals(self):
