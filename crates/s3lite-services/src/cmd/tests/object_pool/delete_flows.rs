@@ -91,9 +91,10 @@ async fn all_versions_of_a_key_are_purged_oldest_first_and_the_latest_last() {
     server.delete_object("bucket", "key", versioned()).await.unwrap();
     server.put_object_with("bucket", "other", b"stays", versioned()).await;
 
+    let latest = latest_of(&server, "bucket", "key").await;
     let result = Arc::new(parking_lot::Mutex::new(DeleteAllResult::default()));
     let authorized = Arc::new(parking_lot::Mutex::new(Vec::new()));
-    let authorize: Arc<dyn Fn(Vec<ObjectInfo>) -> futures::future::BoxFuture<'static, crate::prelude::Result<()>> + Send + Sync> = {
+    let authorize: Authorize = {
         let authorized = authorized.clone();
         Arc::new(move |versions: Vec<ObjectInfo>| {
             let authorized = authorized.clone();
@@ -104,7 +105,21 @@ async fn all_versions_of_a_key_are_purged_oldest_first_and_the_latest_last() {
             .boxed()
         })
     };
-    let purged = server.delete_object("bucket", "key", ObjectOptions { delete_all_versions: true, delete_all_result: Some(result.clone()), delete_all_authorize: Some(authorize), ..Default::default() }).await.unwrap();
+    let batch = |latest: &DeleteAllMatch, authorize: &Authorize, result: &Arc<parking_lot::Mutex<DeleteAllResult>>| ObjectOptions {
+        delete_all_versions: true,
+        delete_all_latest: Some(Arc::new(latest.clone())),
+        delete_all_authorize: Some(authorize.clone()),
+        delete_all_result: Some(result.clone()),
+        ..Default::default()
+    };
+
+    // a purge of a version that is no longer the latest is refused before anything is deleted
+    let stale = DeleteAllMatch { version_id: "11111111-1111-1111-1111-111111111111".to_string(), mod_time: latest.mod_time };
+    let changed = server.delete_object("bucket", "key", batch(&stale, &authorize, &result)).await.unwrap_err();
+    assert!(s3lite_errkit::has(&changed, &DeleteAllError::DeleteAllChanged), "{changed}");
+    assert!(!result.lock().started);
+
+    let purged = server.delete_object("bucket", "key", batch(&latest, &authorize, &result)).await.unwrap();
     assert_eq!(purged.name, "key");
     let finished = result.lock().clone();
     assert!(finished.complete && finished.started);
@@ -115,11 +130,25 @@ async fn all_versions_of_a_key_are_purged_oldest_first_and_the_latest_last() {
 
     // nothing to purge is complete at once; an authorization that refuses stops before anything is deleted
     let empty = Arc::new(parking_lot::Mutex::new(DeleteAllResult::default()));
-    server.delete_object("bucket", "key", ObjectOptions { delete_all_versions: true, delete_all_result: Some(empty.clone()), ..Default::default() }).await.unwrap();
+    server.delete_object("bucket", "key", batch(&latest, &authorize, &empty)).await.unwrap();
     assert!(empty.lock().complete);
     server.put_object_with("bucket", "refused", b"data", versioned()).await;
-    let refuse: Arc<dyn Fn(Vec<ObjectInfo>) -> futures::future::BoxFuture<'static, crate::prelude::Result<()>> + Send + Sync> = Arc::new(|_versions| async { Err(anyhow::anyhow!("not allowed")) }.boxed());
-    let error = server.delete_object("bucket", "refused", ObjectOptions { delete_all_versions: true, delete_all_authorize: Some(refuse), ..Default::default() }).await.unwrap_err();
+    let refuse: Authorize = Arc::new(|_versions| async { Err(anyhow::anyhow!("not allowed")) }.boxed());
+    let target = latest_of(&server, "bucket", "refused").await;
+    let error = server.delete_object("bucket", "refused", batch(&target, &refuse, &Arc::new(parking_lot::Mutex::new(DeleteAllResult::default())))).await.unwrap_err();
     assert!(error.to_string().contains("not allowed"), "{error}");
     assert_eq!(server.read_object("bucket", "refused").await.unwrap(), b"data");
+
+    // a purge needs exactly one approval
+    let unapproved = server.delete_object("bucket", "refused", ObjectOptions { delete_all_versions: true, ..Default::default() }).await.unwrap_err();
+    assert!(unapproved.to_string().contains("exactly one approval"), "{unapproved}");
+}
+
+type Authorize = Arc<dyn Fn(Vec<ObjectInfo>) -> futures::future::BoxFuture<'static, crate::prelude::Result<()>> + Send + Sync>;
+
+// The latest version of a key as a batch expiry names it.
+async fn latest_of(server: &TestServer, bucket: &str, object: &str) -> DeleteAllMatch {
+    let listed = server.objects().list_object_versions(&Ctx::background(), ListVersionsArgs { bucket, prefix: object, marker: "", version_marker: "", delimiter: "", max_keys: 100 }).await.unwrap();
+    let latest = listed.objects.iter().find(|version| version.name == object && version.is_latest).expect("a latest version");
+    DeleteAllMatch { version_id: latest.version_id.clone(), mod_time: latest.mod_time }
 }
