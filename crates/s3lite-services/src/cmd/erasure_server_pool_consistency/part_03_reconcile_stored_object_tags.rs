@@ -366,7 +366,8 @@ impl<'a> ReconciledBatchDelete<'a> {
     async fn delete_tiered_objects(&mut self) {
         let batch = self.batch;
         for (index, object) in batch.objects.iter().enumerate() {
-            if !self.lookups[index].tiered || self.errs[index].is_some() {
+            // Only an object that was found can be tiered, and the passes above set the error of the objects they delete.
+            if !self.lookups[index].tiered {
                 continue;
             }
             let result = self.pools.delete_object_reconciled(self.ctx, batch.bucket, &object.object_name, self.tiered_delete_options(index, object)).await;
