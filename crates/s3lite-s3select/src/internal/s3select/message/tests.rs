@@ -43,7 +43,7 @@ impl Write for Sink {
     }
 }
 
-fn writer(sink: &Sink, progress: Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>>) -> Arc<MessageWriter> {
+fn writer(sink: &Sink, progress: Option<Box<dyn ProgressSource>>) -> Arc<MessageWriter> {
     let response: ResponseSink = Box::new(sink.clone());
     new_message_writer(Arc::new(PMutex::new(response)), progress)
 }

@@ -115,12 +115,11 @@ impl S3Select {
     }
 
     // the function that reports the bytes scanned and processed so far (None when progress is not requested)
-    fn progress_func(&self) -> Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>> {
+    fn progress_func(&self) -> Option<Box<dyn ProgressSource>> {
         if !self.progress_enabled {
             return None;
         }
-        let progress_reader = self.progress_reader.clone();
-        Some(Box::new(move || stats_of(&progress_reader)))
+        Some(Box::new(self.progress_reader.clone()))
     }
 
     // one pass of the evaluation loop: reads a record, evaluates it and sends the output when the queue is full

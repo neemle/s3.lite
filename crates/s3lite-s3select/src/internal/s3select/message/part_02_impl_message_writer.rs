@@ -117,7 +117,7 @@ impl MessageWriter {
 
     // writes a Progress message; false when the write failed
     fn write_progress(&self) -> bool {
-        let (bytes_scanned, bytes_processed) = (self.get_progress_func.as_ref().unwrap())();
+        let (bytes_scanned, bytes_processed) = self.get_progress_func.as_ref().unwrap().bytes();
         let bytes_returned = self.bytes_returned.load(Ordering::SeqCst);
         self.write(&new_progress_message(bytes_scanned, bytes_processed, bytes_returned))
     }
@@ -229,7 +229,7 @@ async fn next_progress_tick(ticker: &mut Option<tokio::time::Interval>) {
 
 /// newMessageWriter creates a message writer that writes to the HTTP
 /// response writer
-pub(crate) fn new_message_writer(w: Arc<PMutex<ResponseSink>>, get_progress_func: Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>>) -> Arc<MessageWriter> {
+pub(crate) fn new_message_writer(w: Arc<PMutex<ResponseSink>>, get_progress_func: Option<Box<dyn ProgressSource>>) -> Arc<MessageWriter> {
     let (payload_tx, payload_rx) = mpsc::channel::<BytesBuffer>(1);
     let (err_tx, err_rx) = mpsc::channel::<Vec<u8>>(1);
     let writer = Arc::new(MessageWriter {

@@ -203,6 +203,12 @@ impl SelectRequest {
     }
 }
 
+impl ProgressSource for Option<Arc<ProgressReader>> {
+    fn bytes(&self) -> (i64, i64) {
+        stats_of(self)
+    }
+}
+
 /// The bytes scanned and processed so far, (-1, -1) when the input does not count them.
 pub(crate) fn stats_of(progress_reader: &Option<Arc<ProgressReader>>) -> (i64, i64) {
     match progress_reader {

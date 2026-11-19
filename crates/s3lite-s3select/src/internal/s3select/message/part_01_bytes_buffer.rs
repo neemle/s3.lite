@@ -271,9 +271,20 @@ pub(crate) fn new_error_message(error_code: &[u8], error_message: &[u8]) -> Vec<
     gen_message(&buffer, &[])
 }
 
+/// Where the writer reads the bytes scanned and processed so far (a function of the statistics of the object).
+pub(crate) trait ProgressSource: Send + Sync {
+    fn bytes(&self) -> (i64, i64);
+}
+
+impl<F: Fn() -> (i64, i64) + Send + Sync> ProgressSource for F {
+    fn bytes(&self) -> (i64, i64) {
+        self()
+    }
+}
+
 pub(crate) struct MessageWriter {
     pub writer: Arc<PMutex<ResponseSink>>,
-    pub get_progress_func: Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>>,
+    pub get_progress_func: Option<Box<dyn ProgressSource>>,
     pub bytes_returned: AtomicI64,
 
     pub payload_buffer: PMutex<Vec<u8>>,
