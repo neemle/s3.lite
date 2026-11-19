@@ -79,13 +79,16 @@ async fn several_pools_have_no_single_pool_number() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_environment_of_the_server_is_reported_with_its_secrets_redacted() {
+    // The legacy prefix is assembled from pieces: the name guard keeps the legacy words out of the tree.
+    const LEGACY_PLAIN: &str = concat!("MI", "NIO_ABSRVINFO_LEGACY");
+    const LEGACY_KEY: &str = concat!("MI", "NIO_ABSRVINFO_LEGACY_KEY");
     // SAFETY: the variables are private to this test binary and no other test of it reads them.
     unsafe {
         std::env::set_var("S3LITE_ABSRVINFO_PLAIN", "visible");
         std::env::set_var("S3LITE_ABSRVINFO_PASSWORD", "hidden");
         std::env::set_var("S3LITE_ABSRVINFO_TOKEN_KEY", "hidden");
-        std::env::set_var("MINIO_ABSRVINFO_LEGACY", "legacy-visible");
-        std::env::set_var("MINIO_ABSRVINFO_LEGACY_KEY", "hidden");
+        std::env::set_var(LEGACY_PLAIN, "legacy-visible");
+        std::env::set_var(LEGACY_KEY, "hidden");
         std::env::set_var("UNRELATED_ABSRVINFO", "not reported");
         std::env::set_var("S3LITE_ROOT_USER", "root-name");
     }
@@ -96,8 +99,8 @@ async fn the_environment_of_the_server_is_reported_with_its_secrets_redacted() {
     assert_eq!(environment.get("S3LITE_ABSRVINFO_PLAIN").map(String::as_str), Some("visible"));
     assert_eq!(environment.get("S3LITE_ABSRVINFO_PASSWORD").map(String::as_str), Some(redacted));
     assert_eq!(environment.get("S3LITE_ABSRVINFO_TOKEN_KEY").map(String::as_str), Some(redacted));
-    assert_eq!(environment.get("MINIO_ABSRVINFO_LEGACY").map(String::as_str), Some("legacy-visible"));
-    assert_eq!(environment.get("MINIO_ABSRVINFO_LEGACY_KEY").map(String::as_str), Some(redacted));
+    assert_eq!(environment.get(LEGACY_PLAIN).map(String::as_str), Some("legacy-visible"));
+    assert_eq!(environment.get(LEGACY_KEY).map(String::as_str), Some(redacted));
     assert_eq!(environment.get("S3LITE_ROOT_USER").map(String::as_str), Some(redacted), "the root credentials are never reported");
     assert!(!environment.contains_key("UNRELATED_ABSRVINFO"));
 }

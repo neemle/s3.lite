@@ -4,7 +4,7 @@ use crate::prelude::*;
 use crate::memory_s3::ObjectSpec;
 use std::collections::HashMap;
 
-const MINIO: BatchJobReplicateResourceType = BATCH_JOB_REPLICATE_RESOURCE_REMOTE;
+const REMOTE_TYPE: BatchJobReplicateResourceType = BATCH_JOB_REPLICATE_RESOURCE_REMOTE;
 
 async fn locked_pair(tag: &str) -> Env {
     let env = Env::start(tag).await;
@@ -30,7 +30,7 @@ async fn the_retention_and_the_hold_of_a_pulled_version_are_kept() {
             .header("x-amz-object-lock-legal-hold", "ON"),
     );
     env.remote.put("src", "plain", ObjectSpec::new(b"plain").version(&version(2)));
-    run(&env, "locked-copy", &Plan::pull(MINIO, "src", "dest")).await.unwrap();
+    run(&env, "locked-copy", &Plan::pull(REMOTE_TYPE, "src", "dest")).await.unwrap();
     let outcome = report(&env, "locked-copy");
     assert_eq!((outcome.objects, outcome.objects_failed), (2, 0), "{outcome:?}");
     let copied = env.local_info("dest", "a").await.unwrap();
@@ -48,7 +48,7 @@ async fn a_locked_version_of_the_target_is_left_as_it_is_and_counted_as_skipped(
     env.server.put_object_with("dest", "a", b"original", held).await;
     env.remote.put("src", "a", ObjectSpec::new(b"replacement").version(&version(1)));
     env.remote.put("src", "b", ObjectSpec::new(b"free").version(&version(2)));
-    run(&env, "locked-skip", &Plan::pull(MINIO, "src", "dest")).await.unwrap();
+    run(&env, "locked-skip", &Plan::pull(REMOTE_TYPE, "src", "dest")).await.unwrap();
     let outcome = report(&env, "locked-skip");
     assert_eq!(outcome.versions_skipped_locked, 1, "{outcome:?}");
     assert_eq!(outcome.objects_failed, 0);
@@ -64,7 +64,7 @@ async fn a_pull_without_a_lock_takes_the_default_retention_of_the_bucket() {
     let sys = env.server.app.buckets.bucket_metadata_sys.read().clone().unwrap();
     sys.update(&s3lite_ctx::Ctx::background(), "dest", OBJECT_LOCK_CONFIG, document.as_bytes().to_vec()).await.unwrap();
     env.remote.put("src", "a", ObjectSpec::new(b"data").version(&version(1)));
-    run(&env, "locked-default", &Plan::pull(MINIO, "src", "dest")).await.unwrap();
+    run(&env, "locked-default", &Plan::pull(REMOTE_TYPE, "src", "dest")).await.unwrap();
     let copied = env.local_info("dest", "a").await.unwrap();
     assert_eq!(entry_of(&copied, "x-amz-object-lock-mode").as_deref(), Some("GOVERNANCE"));
     assert!(entry_of(&copied, "x-amz-object-lock-retain-until-date").is_some());
