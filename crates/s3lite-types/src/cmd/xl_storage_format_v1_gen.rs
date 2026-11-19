@@ -10,7 +10,7 @@ impl ChecksumInfo {
         output = msgp::append_string(output, "PartNumber");
         output = msgp::append_int(output, self.part_number as i64);
         output = msgp::append_string(output, "Algorithm");
-        output = self.algorithm.marshal_msg(output)?;
+        output = msgp::append_uint(output, self.algorithm.0 as u64);
         output = msgp::append_string(output, "Hash");
         output = msgp::append_bytes(output, &self.hash[..]);
         Ok(output)
@@ -26,7 +26,7 @@ impl ChecksumInfo {
     }
 
     fn decode_field_algorithm<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(self.algorithm.unmarshal_msg(bytes), &["Algorithm"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.algorithm.0, msgp::read_uint_bytes), &["Algorithm"])
     }
 
     fn decode_field_hash<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

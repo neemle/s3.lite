@@ -63,6 +63,7 @@ FOREIGN_NEWTYPE = {
     'replication.VersionPurgeStatusType': ('string', 'String'),
     'replication.Type': ('int32', 'i32'),
     'VersionPurgeStatusType': ('string', 'String'),
+    'BitrotAlgorithm': ('uint', 'u32'),
 }
 
 # Go types whose Rust `marshal_msg` cannot fail (it returns the bytes, not a Result): the hand written usage cache codecs
