@@ -85,35 +85,18 @@ impl Value {
         }
     }
 
-    // ToArray returns the value if it is a slice of values.
-    pub(crate) fn to_array(&self) -> Option<Vec<Value>> {
-        match &self.value {
-            ValueData::Array(x) => Some(x.clone()),
-            _ => None,
-        }
-    }
-
     // IsNull - checks if value is missing.
     pub fn is_null(&self) -> bool {
-        match &self.value {
-            ValueData::Nil => true,
-            _ => false,
-        }
+        matches!(self.value, ValueData::Nil)
     }
 
     // IsMissing - checks if value is missing.
     pub(crate) fn is_missing(&self) -> bool {
-        match &self.value {
-            ValueData::Missing => true,
-            _ => false,
-        }
+        matches!(self.value, ValueData::Missing)
     }
 
     pub(crate) fn is_numeric(&self) -> bool {
-        match &self.value {
-            ValueData::Int64(_) | ValueData::Float64(_) => true,
-            _ => false,
-        }
+        matches!(self.value, ValueData::Int64(_) | ValueData::Float64(_))
     }
 
     // setters used internally to mutate values

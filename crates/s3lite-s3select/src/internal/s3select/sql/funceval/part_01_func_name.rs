@@ -12,7 +12,7 @@ impl FuncExpr {
     // evalNode of a function call: the aggregations return their result, the others are evaluated on the row
     pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
         match self {
-            FuncExpr::CountStar(count) => Ok(from_int(*count.borrow())),
+            FuncExpr::CountStar(count) | FuncExpr::Count(_, count) => Ok(from_int(*count.borrow())),
             FuncExpr::Aggregate(aggregate) => aggregate.get_aggregate(),
             // For all simple argument functions, we evaluate the arguments here
             FuncExpr::Simple(func, args) => {

@@ -53,7 +53,7 @@ impl sql::Record for Record {
 
     /// Set - sets the value for a column name.
     fn set(mut self: Box<Self>, name: &str, value: Box<sql::Value>) -> Result<Box<dyn sql::Record>> {
-        let Some(value) = sql_to_json_value(&value)? else {
+        let Some(value) = sql_to_json_value(&value) else {
             // Go returns r itself.
             return Ok(self);
         };
@@ -110,40 +110,18 @@ pub(crate) fn reuse_record(destination: Option<Box<dyn sql::Record>>) -> Box<Rec
 }
 
 /// sqlToJSONValue - the JSON value of a sql.Value; None for a missing value (nothing is set then).
-fn sql_to_json_value(value: &sql::Value) -> Result<Option<serde_json::Value>> {
-    if let Some(json) = scalar_to_json(value) {
-        return Ok(Some(json));
-    }
-    if value.is_missing() {
-        return Ok(None);
-    }
-    if let Some(bytes) = value.to_bytes() {
-        return Ok(Some(bytes_to_json(&bytes)));
-    }
-    if let Some(arr) = value.to_array() {
-        return Ok(Some(serde_json::Value::Array(arr.iter().map(sql_value_to_json).collect())));
-    }
-    Err(anyhow!("unsupported sql value {:?} and type {}", value, value.get_type_string()))
-}
-
-// the JSON value of the scalar sql values (bool, number, timestamp, string, null)
-fn scalar_to_json(value: &sql::Value) -> Option<serde_json::Value> {
-    if let Some(flag) = value.to_bool() {
-        return Some(serde_json::Value::Bool(flag));
-    }
-    if let Some(f) = value.to_float() {
-        return Some(serde_json::Number::from_f64(f).map_or(serde_json::Value::Null, serde_json::Value::Number));
-    }
-    if let Some(i) = value.to_int() {
-        return Some(serde_json::Value::from(i));
-    }
-    if let Some(time) = value.to_timestamp() {
-        return Some(serde_json::Value::String(sql::format_sql_timestamp(time)));
-    }
-    if let Some(text) = value.to_string() {
-        return Some(serde_json::Value::String(text));
-    }
-    value.is_null().then_some(serde_json::Value::Null)
+fn sql_to_json_value(value: &sql::Value) -> Option<serde_json::Value> {
+    Some(match &value.value {
+        sql::ValueData::Bool(flag) => serde_json::Value::Bool(*flag),
+        sql::ValueData::Float64(f) => serde_json::Number::from_f64(*f).map_or(serde_json::Value::Null, serde_json::Value::Number),
+        sql::ValueData::Int64(i) => serde_json::Value::from(*i),
+        sql::ValueData::Time(time) => serde_json::Value::String(sql::format_sql_timestamp(*time)),
+        sql::ValueData::String(text) => serde_json::Value::String(text.clone()),
+        sql::ValueData::Nil => serde_json::Value::Null,
+        sql::ValueData::Missing => return None,
+        sql::ValueData::Bytes(bytes) => bytes_to_json(bytes),
+        sql::ValueData::Array(items) => serde_json::Value::Array(items.iter().map(sql_value_to_json).collect()),
+    })
 }
 
 // Raw bytes can either be raw json or a CSV value. Only objects and arrays are treated as JSON.

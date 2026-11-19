@@ -41,17 +41,9 @@ impl<'a> Ctx<'a> {
         if let Some(path) = self.attempt(super::part_01_lexer::Ctx::p_json_path) {
             return Some(PrimaryTerm::Path(path));
         }
-        // ListExpr precedes the parenthesised sub-expression in the grammar (and subsumes it).
+        // ListExpr precedes the parenthesised sub-expression in the grammar and subsumes it.
         if let Some(list) = self.attempt(super::part_01_lexer::Ctx::p_list_expr) {
             return Some(PrimaryTerm::List(list));
-        }
-        if let Some(expression) = self.attempt(|ctx| {
-            ctx.lit("(")?;
-            let expression = ctx.p_expression()?;
-            ctx.lit(")")?;
-            Some(expression)
-        }) {
-            return Some(PrimaryTerm::Sub(expression));
         }
         let function = self.attempt(super::part_01_lexer::Ctx::p_func_expr)?;
         Some(PrimaryTerm::Func(Box::new(function)))
@@ -114,7 +106,7 @@ impl<'a> Ctx<'a> {
         self.lit(")")?;
         // COUNT(* x) counts the rows: Go looks at the star first
         Some(match expression {
-            Some(expression) if !star => FuncExpr::Aggregate(Aggregate::count(expression)),
+            Some(expression) if !star => FuncExpr::Count(expression, std::cell::RefCell::new(0)),
             _ => FuncExpr::CountStar(std::cell::RefCell::new(0)),
         })
     }

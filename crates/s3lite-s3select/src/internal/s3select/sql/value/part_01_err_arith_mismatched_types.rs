@@ -35,12 +35,6 @@ pub struct Value {
     pub(crate) value: ValueData,
 }
 
-impl Default for Value {
-    fn default() -> Self {
-        Value { value: ValueData::Nil }
-    }
-}
-
 // formatFloatSpecial formats NaN, the infinities and the zeros; None for every other float.
 fn format_float_special(f: f64) -> Option<String> {
     if f.is_nan() {

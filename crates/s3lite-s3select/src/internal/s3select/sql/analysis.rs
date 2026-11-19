@@ -179,7 +179,6 @@ impl PrimaryTerm {
             PrimaryTerm::Value(_) => QProp::default(),
             PrimaryTerm::Path(path) => path.analyze(select),
             PrimaryTerm::List(list) => list.analyze(select),
-            PrimaryTerm::Sub(expression) => expression.analyze(select),
             PrimaryTerm::Func(function) => function.analyze(select),
         }
     }
@@ -204,6 +203,7 @@ impl FuncExpr {
             }
             // Handle aggregation function calls
             FuncExpr::CountStar(_) => QProp { is_aggregation: true, ..Default::default() },
+            FuncExpr::Count(argument, _) => analyze_aggregated(argument, select),
             FuncExpr::Aggregate(aggregate) => aggregate.analyze(select),
             FuncExpr::Simple(func, args) => analyze_simple_func(*func, args, select),
             FuncExpr::Trim(trim) => {
@@ -220,16 +220,17 @@ impl FuncExpr {
 }
 
 fn analyze_simple_func(func: SimpleFunc, args: &[Expression], select: &Select) -> QProp {
-    let (requirement, count_ok): (&str, fn(usize) -> bool) = match func {
-        SimpleFunc::Coalesce => ("needs at least one argument", |n| n != 0),
-        SimpleFunc::NullIf => ("needs exactly 2 arguments", |n| n == 2),
-        SimpleFunc::CharLength | SimpleFunc::CharacterLength | SimpleFunc::Lower | SimpleFunc::Upper => {
-            ("needs exactly 2 arguments", |n| n == 1)
-        }
+    let (name, requirement, count_ok): (&str, &str, fn(usize) -> bool) = match func {
+        SimpleFunc::Coalesce => ("COALESCE", "needs at least one argument", |n| n != 0),
+        SimpleFunc::NullIf => ("NULLIF", "needs exactly 2 arguments", |n| n == 2),
+        SimpleFunc::CharLength => ("CHAR_LENGTH", "needs exactly 2 arguments", |n| n == 1),
+        SimpleFunc::CharacterLength => ("CHARACTER_LENGTH", "needs exactly 2 arguments", |n| n == 1),
+        SimpleFunc::Lower => ("LOWER", "needs exactly 2 arguments", |n| n == 1),
+        SimpleFunc::Upper => ("UPPER", "needs exactly 2 arguments", |n| n == 1),
         SimpleFunc::UtcNow => {
             // UTCNOW takes no arguments
             if !args.is_empty() {
-                return QProp::err(anyhow!("{}() takes no arguments", func.name()));
+                return QProp::err(anyhow!("UTCNOW() takes no arguments"));
             }
             return QProp::default();
         }
@@ -238,7 +239,7 @@ fn analyze_simple_func(func: SimpleFunc, args: &[Expression], select: &Select) -
     };
     // all arguments of a function whose argument count must satisfy `countOk`
     if !count_ok(args.len()) {
-        return QProp::err(anyhow!("{} {requirement}", func.name()));
+        return QProp::err(anyhow!("{name} {requirement}"));
     }
     QProp::of(args, |arg| arg.analyze(select))
 }
@@ -249,15 +250,20 @@ impl Aggregate {
         if self.args.len() != 1 {
             return QProp::err(anyhow!("{} takes exactly one argument", self.kind.name()));
         }
-        let argument = self.args[0].analyze(select);
-        if argument.err.is_some() {
-            return argument;
-        }
-        if argument.is_aggregation {
-            return QProp::err(err_nested_aggregation());
-        }
-        QProp { is_aggregation: true, ..Default::default() }
+        analyze_aggregated(&self.args[0], select)
     }
+}
+
+// the analysis of an aggregation of an expression: the expression must not aggregate itself
+fn analyze_aggregated(argument: &Expression, select: &Select) -> QProp {
+    let argument = argument.analyze(select);
+    if argument.err.is_some() {
+        return argument;
+    }
+    if argument.is_aggregation {
+        return QProp::err(err_nested_aggregation());
+    }
+    QProp { is_aggregation: true, ..Default::default() }
 }
 
 fn analyze_substring(substring: &SubstringFunc, select: &Select) -> QProp {

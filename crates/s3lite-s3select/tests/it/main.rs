@@ -9,6 +9,7 @@ mod large_input;
 mod panics;
 mod request_diff;
 mod restore_request;
+mod sql_coverage;
 mod sql_features;
 mod sql_features_more;
 mod support;

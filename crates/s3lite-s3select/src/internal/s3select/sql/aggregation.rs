@@ -12,7 +12,6 @@ pub(crate) fn err_non_numeric_arg(fn_str: &str) -> Error {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AggKind {
     Avg,
-    Count,
     Max,
     Min,
     Sum,
@@ -22,7 +21,6 @@ impl AggKind {
     pub(crate) fn name(self) -> &'static str {
         match self {
             AggKind::Avg => "AVG",
-            AggKind::Count => "COUNT",
             AggKind::Max => "MAX",
             AggKind::Min => "MIN",
             AggKind::Sum => "SUM",
@@ -33,8 +31,6 @@ impl AggKind {
 // AggVal is the running state of an aggregation.
 #[derive(Debug, Clone)]
 pub(crate) enum AggVal {
-    // the number of the rows with a value
-    Count(i64),
     // the sum of the values (AVG divides it by the number of them)
     Sum { sum: Box<Value>, count: i64 },
     // the minimum or the maximum of the values and whether there was one at all
@@ -53,7 +49,6 @@ pub(crate) struct Aggregate {
 impl Aggregate {
     fn new(kind: AggKind, args: Vec<Expression>) -> Aggregate {
         let state = match kind {
-            AggKind::Count => AggVal::Count(0),
             AggKind::Avg | AggKind::Sum => AggVal::Sum { sum: from_float(0.0), count: 0 },
             AggKind::Min | AggKind::Max => AggVal::Extreme { value: from_int(0), seen: false },
         };
@@ -62,10 +57,6 @@ impl Aggregate {
 
     pub(crate) fn avg(args: Vec<Expression>) -> Aggregate {
         Aggregate::new(AggKind::Avg, args)
-    }
-
-    pub(crate) fn count(arg: Expression) -> Aggregate {
-        Aggregate::new(AggKind::Count, vec![arg])
     }
 
     pub(crate) fn max(args: Vec<Expression>) -> Aggregate {
@@ -91,12 +82,8 @@ impl Aggregate {
         }
         // All aggregation functions, except COUNT require a numeric argument.
         // Here, we diverge from Amazon S3 behavior by inferring untyped values are numbers.
-        if self.kind != AggKind::Count {
-            self.infer_numeric_arg(&mut arg_val)?;
-        }
+        self.infer_numeric_arg(&mut arg_val)?;
         match &mut *self.state.borrow_mut() {
-            // For all non-null values, the count is incremented.
-            AggVal::Count(count) => *count += 1,
             AggVal::Sum { sum, count } => {
                 *count += 1;
                 // Convert to float.
@@ -130,7 +117,6 @@ impl Aggregate {
     // getAggregate - called after calling aggregateRow() on each input row, to calculate the final aggregate result.
     pub(crate) fn get_aggregate(&self) -> Result<Box<Value>> {
         match &*self.state.borrow() {
-            AggVal::Count(count) => Ok(from_int(*count)),
             // No rows were seen by AVG.
             AggVal::Sum { count: 0, .. } if self.kind == AggKind::Avg => Ok(from_null()),
             AggVal::Sum { sum, count } if self.kind == AggKind::Avg => {
@@ -194,7 +180,6 @@ impl ConditionOperand {
                 between.end.aggregate_row(record, table_alias)
             }
             Some(ConditionRHS::In(In::List(list))) => list.aggregate_row(record, table_alias),
-            Some(ConditionRHS::In(In::Path(_))) => Ok(()),
             Some(ConditionRHS::Like(like)) => {
                 like.pattern.aggregate_row(record, table_alias)?;
                 match &like.escape_char {
@@ -202,6 +187,8 @@ impl ConditionOperand {
                     None => Ok(()),
                 }
             }
+            // (a path in a statement that aggregates is refused by the analysis)
+            Some(ConditionRHS::In(In::Path(_))) => Ok(()),
         }
     }
 }
@@ -231,7 +218,6 @@ impl PrimaryTerm {
         match self {
             PrimaryTerm::Value(_) | PrimaryTerm::Path(_) => Ok(()),
             PrimaryTerm::List(list) => list.aggregate_row(record, table_alias),
-            PrimaryTerm::Sub(expression) => expression.aggregate_row(record, table_alias),
             PrimaryTerm::Func(function) => function.aggregate_row(record, table_alias),
         }
     }
@@ -242,6 +228,14 @@ impl FuncExpr {
         match self {
             FuncExpr::CountStar(count) => {
                 *count.borrow_mut() += 1;
+                Ok(())
+            }
+            FuncExpr::Count(argument, count) => {
+                // the rows with a value (e.g. the column or field does not exist in the record - in all such cases
+                // the aggregation is not updated)
+                if !argument.eval_node(record, table_alias)?.is_null() {
+                    *count.borrow_mut() += 1;
+                }
                 Ok(())
             }
             FuncExpr::Aggregate(aggregate) => aggregate.eval_aggregation_node(record, table_alias),

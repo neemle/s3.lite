@@ -37,7 +37,6 @@ impl PrimaryTerm {
             PrimaryTerm::Value(value) => Ok(value.eval_node()),
             PrimaryTerm::Path(path) => path.eval_node(record, table_alias),
             PrimaryTerm::List(list) => list.eval_node(record, table_alias),
-            PrimaryTerm::Sub(expression) => expression.eval_node(record, table_alias),
             PrimaryTerm::Func(function) => function.eval_node(record, table_alias),
         }
     }

@@ -201,8 +201,8 @@ pub(crate) struct UnaryTerm {
 pub(crate) enum PrimaryTerm {
     Value(LitValue),
     Path(JSONPath),
+    // a parenthesized expression is a list of one element
     List(ListExpr),
-    Sub(Expression),
     Func(Box<FuncExpr>),
 }
 
@@ -211,9 +211,11 @@ pub(crate) enum PrimaryTerm {
 pub(crate) enum FuncExpr {
     // the functions with simple expression arguments (any number of them: the analysis checks the count)
     Simple(SimpleFunc, Vec<Expression>),
-    // COUNT(*)
+    // COUNT(*) and the number of the rows it has counted
     CountStar(RefCell<i64>),
-    // AVG, COUNT, MAX, MIN and SUM of an expression
+    // COUNT(expression) and the number of the rows with a value
+    Count(Expression, RefCell<i64>),
+    // AVG, MAX, MIN and SUM of an expression
     Aggregate(Aggregate),
     Cast(CastFunc),
     Substring(SubstringFunc),
@@ -235,22 +237,6 @@ pub(crate) enum SimpleFunc {
     CharacterLength,
     Lower,
     Upper,
-}
-
-impl SimpleFunc {
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            SimpleFunc::Coalesce => "COALESCE",
-            SimpleFunc::NullIf => "NULLIF",
-            SimpleFunc::ToString => "TO_STRING",
-            SimpleFunc::ToTimestamp => "TO_TIMESTAMP",
-            SimpleFunc::UtcNow => "UTCNOW",
-            SimpleFunc::CharLength => "CHAR_LENGTH",
-            SimpleFunc::CharacterLength => "CHARACTER_LENGTH",
-            SimpleFunc::Lower => "LOWER",
-            SimpleFunc::Upper => "UPPER",
-        }
-    }
 }
 
 // CastFunc represents CAST sql function
