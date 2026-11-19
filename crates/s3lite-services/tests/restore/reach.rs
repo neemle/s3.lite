@@ -276,3 +276,25 @@ async fn an_entry_that_keeps_inline_data_keeps_it_in_the_status_update() {
     let (status, _) = node.post("o", 1).await.expect("post");
     assert!(status.attempt.is_some());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restore_that_loses_its_lock_while_it_waits_for_the_object_lock_is_abandoned() {
+    let (node, _) = node_with_object("reach-object-lock").await;
+    let (status, posted) = node.post("o", 1).await.expect("post");
+    let owner = status.owner.clone().expect("owner");
+    let objects = node.objects();
+    *node.tier.on_get.lock() = Some(Arc::new(move || {
+        let (objects, owner) = (objects.clone(), owner.clone());
+        Box::pin(async move {
+            let lock = objects.new_object_ns_lock(BUCKET, "o");
+            let wait = s3lite_services::domain::kernel::dynamic_timeouts::new_dynamic_timeout(Duration::from_secs(30), Duration::from_secs(30));
+            let context = lock.get_lock(&Ctx::background(), &wait).await.expect("lock");
+            std::mem::forget((lock, context));
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                owner.release();
+            });
+        })
+    }));
+    node.rehydrate("o", &status, &posted).await.expect_err("the restore lock was lost while the object lock was awaited");
+}

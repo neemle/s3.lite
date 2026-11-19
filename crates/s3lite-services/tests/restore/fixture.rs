@@ -111,6 +111,19 @@ impl Node {
         Node { server, tier, faults, versioned }
     }
 
+    /// An object on the pool `pool` of a node with several pools (the pool of a write is chosen by the free space).
+    pub async fn transitioned_in_pool(&self, pool: usize) -> String {
+        let paths = self.server.app.rt.endpoints.read().local_disks_paths();
+        for attempt in 0..40 {
+            let name = format!("in-pool-{pool}-{attempt}");
+            self.transitioned(&name, &payload(70_000)).await;
+            if std::path::Path::new(&paths[pool * 4]).join(BUCKET).join(&name).exists() {
+                return name;
+            }
+        }
+        panic!("no object landed in pool {pool}");
+    }
+
     pub fn objects(&self) -> Arc<dyn ObjectLayer> {
         self.server.objects()
     }

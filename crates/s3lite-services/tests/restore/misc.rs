@@ -59,6 +59,16 @@ async fn a_restore_over_several_pools_finds_the_pool_of_the_version() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_post_over_several_pools_finds_the_restore_that_runs_in_the_second_pool() {
+    let node = Node::start_pools("misc-pools-second", 2).await;
+    let object = node.transitioned_in_pool(1).await;
+    let (first, posted) = node.post(&object, 1).await.expect("first post");
+    let error = node.post(&object, 1).await.err().expect("busy");
+    assert!(has(&error, &RestoreError::RestoreInProgress), "{error:#}");
+    node.rehydrate(&object, &first, &posted).await.expect("restore");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_second_post_over_several_pools_is_told_that_a_restore_runs() {
     let node = Node::start_pools("misc-pools-busy", 2).await;
     node.transitioned("o", &payload(70_000)).await;
