@@ -52,6 +52,16 @@ fn a_version_that_does_not_decode_fails_the_listing_of_the_versions() {
     assert!(is(&not_there, &StorageError::FileVersionNotFound), "{not_there:#}");
 }
 
+/// The walk over the versions of `bytes` (the headers and what follows) with the callback answering `outcome`.
+fn walk(bytes: &[u8], outcome: u8) -> anyhow::Result<()> {
+    let (versions, _, _, rest) = decode_xl_headers(bytes)?;
+    decode_versions(rest, versions, |_, _, _| match outcome {
+        0 => Ok(()),
+        1 => Err(anyhow::anyhow!("stop")),
+        _ => Err(StorageError::DoneForNow.into()),
+    })
+}
+
 #[test]
 fn the_metadata_of_a_file_is_read_to_its_end_or_refused() {
     assert!(decode_xl_headers(&[]).is_err());
@@ -62,25 +72,16 @@ fn the_metadata_of_a_file_is_read_to_its_end_or_refused() {
     with_count = msgp::append_int(with_count, 1);
     let mut broken_header = with_count.clone();
     broken_header.extend_from_slice(&[0xc1; 4]);
-    let (versions, _, _, rest) = decode_xl_headers(&broken_header).unwrap();
-    assert!(decode_versions(rest, versions, |_, _, _| Ok(())).is_err(), "the header is no bin");
+    assert!(walk(&broken_header, 0).is_err(), "the header is no bin");
     let mut broken_meta = with_count;
     broken_meta = msgp::append_bytes(broken_meta, &[1, 2]);
     broken_meta.extend_from_slice(&[0xc1; 3]);
-    let (versions, _, _, rest) = decode_xl_headers(&broken_meta).unwrap();
-    assert!(decode_versions(rest, versions, |_, _, _| Ok(())).is_err(), "the metadata is no bin");
+    assert!(walk(&broken_meta, 0).is_err(), "the metadata is no bin");
     // The callback decides: an error ends the walk and is returned, the sentinel ends it without one.
-    let walk = |outcome: u8| {
-        let (versions, _, _, rest) = decode_xl_headers(&[3, 3, 1, 0xc4, 0, 0xc4, 0, 0, 0, 0]).unwrap();
-        decode_versions(rest, versions, |_, _, _| match outcome {
-            0 => Ok(()),
-            1 => Err(anyhow::anyhow!("stop")),
-            _ => Err(StorageError::DoneForNow.into()),
-        })
-    };
-    assert!(walk(0).is_ok());
-    assert_eq!(walk(1).unwrap_err().to_string(), "stop");
-    assert!(walk(2).is_ok());
+    let fine = [3, 3, 1, 0xc4, 0, 0xc4, 0, 0, 0, 0];
+    assert!(walk(&fine, 0).is_ok());
+    assert_eq!(walk(&fine, 1).unwrap_err().to_string(), "stop");
+    assert!(walk(&fine, 2).is_ok());
 }
 
 #[test]
