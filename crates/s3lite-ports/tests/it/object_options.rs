@@ -75,11 +75,8 @@ fn put_replication_state_reads_the_reserved_status_header_only() {
     assert!(state.targets.contains_key(ARN));
 }
 
-#[test]
-fn version_purge_is_physical_removal_of_one_real_version() {
-    let base = ObjectOptions { version_id: VID.to_string(), ..Default::default() };
-    assert!(base.is_version_purge(), "a real version id without replication state is a purge");
-    let variants = vec![
+fn not_a_purge_variants() -> Vec<ObjectOptions> {
+    vec![
         ObjectOptions::default(),
         ObjectOptions { version_id: NULL_VERSION_ID.to_string(), ..Default::default() },
         ObjectOptions { version_id: "not-a-uuid".to_string(), ..Default::default() },
@@ -98,7 +95,14 @@ fn version_purge_is_physical_removal_of_one_real_version() {
             transition: TransitionOptions { tier: "COLD".to_string(), ..Default::default() },
             ..Default::default()
         },
-    ];
+    ]
+}
+
+#[test]
+fn version_purge_is_physical_removal_of_one_real_version() {
+    let base = ObjectOptions { version_id: VID.to_string(), ..Default::default() };
+    assert!(base.is_version_purge(), "a real version id without replication state is a purge");
+    let variants = not_a_purge_variants();
     for (i, not_a_purge) in variants.iter().enumerate() {
         assert!(!not_a_purge.is_version_purge(), "variant {i}");
     }
@@ -119,49 +123,43 @@ fn reason(object_options: ObjectOptions) -> String {
     object_options.delete_all_invalid().unwrap_err().to_string()
 }
 
-#[test]
-fn delete_all_versions_options_are_validated_one_rule_at_a_time() {
-    assert!(expiry_purge().delete_all_invalid().is_ok());
-    assert!(reason(ObjectOptions::default()).contains("only a purge of all versions"));
+fn assert_invalid_with(set: fn(&mut ObjectOptions), expected: &str) {
+    let mut value = expiry_purge();
+    set(&mut value);
+    assert!(reason(value).contains(expected));
+}
 
-    let mut value = expiry_purge();
-    value.delete_prefix = true;
-    assert!(reason(value).contains("not a prefix delete"));
-    let mut value = expiry_purge();
-    value.delete_prefix_object = true;
-    assert!(reason(value).contains("not a prefix delete"));
-    let mut value = expiry_purge();
-    value.version_id = "v".to_string();
-    assert!(reason(value).contains("no single version"));
-    let mut value = expiry_purge();
-    value.data_movement = true;
-    assert!(reason(value).contains("moves no data"));
-    for set in [
-        (|value: &mut ObjectOptions| value.delete_marker = true) as fn(&mut ObjectOptions),
+fn assert_single_option_rules() {
+    assert_invalid_with(|value| value.delete_prefix = true, "not a prefix delete");
+    assert_invalid_with(|value| value.delete_prefix_object = true, "not a prefix delete");
+    assert_invalid_with(|value| value.version_id = "v".to_string(), "no single version");
+    assert_invalid_with(|value| value.data_movement = true, "moves no data");
+}
+
+fn assert_option_group_rules() {
+    let delete_marker_setters: [fn(&mut ObjectOptions); 3] = [
+        |value| value.delete_marker = true,
         |value| value.versioned = true,
         |value| value.version_suspended = true,
-    ] {
-        let mut value = expiry_purge();
-        set(&mut value);
-        assert!(reason(value).contains("no delete marker"));
+    ];
+    for set in delete_marker_setters {
+        assert_invalid_with(set, "no delete marker");
     }
-    for set in [
-        (|value: &mut ObjectOptions| value.replication_request = true) as fn(&mut ObjectOptions),
+    let other_delete_setters: [fn(&mut ObjectOptions); 4] = [
+        |value| value.replication_request = true,
         |value| value.expiration.checked_all_pools = true,
         |value| value.transition.tier = "T".to_string(),
         |value| value.incl_free_versions = true,
-    ] {
-        let mut value = expiry_purge();
-        set(&mut value);
-        assert!(reason(value).contains("options of other deletes"));
+    ];
+    for set in other_delete_setters {
+        assert_invalid_with(set, "options of other deletes");
     }
+}
+
+fn assert_approval_rules() {
     // exactly one approval: either the ILM expiry or a batch match
-    let mut value = expiry_purge();
-    value.expiration.expire = false;
-    assert!(reason(value).contains("exactly one approval"));
-    let mut value = expiry_purge();
-    value.delete_all_latest = Some(Arc::new(DeleteAllMatch::default()));
-    assert!(reason(value).contains("exactly one approval"));
+    assert_invalid_with(|value| value.expiration.expire = false, "exactly one approval");
+    assert_invalid_with(|value| value.delete_all_latest = Some(Arc::new(DeleteAllMatch::default())), "exactly one approval");
     // a batch purge must come with its authorizer, and only a batch purge
     let batch_without_authorizer = ObjectOptions {
         delete_all_versions: true,
@@ -169,6 +167,16 @@ fn delete_all_versions_options_are_validated_one_rule_at_a_time() {
         ..Default::default()
     };
     assert!(reason(batch_without_authorizer).contains("authorizes the versions it deletes"));
+}
+
+#[test]
+fn delete_all_versions_options_are_validated_one_rule_at_a_time() {
+    assert!(expiry_purge().delete_all_invalid().is_ok());
+    assert!(reason(ObjectOptions::default()).contains("only a purge of all versions"));
+
+    assert_single_option_rules();
+    assert_option_group_rules();
+    assert_approval_rules();
 }
 
 #[test]

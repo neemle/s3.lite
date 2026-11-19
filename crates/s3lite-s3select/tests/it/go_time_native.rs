@@ -141,7 +141,7 @@ fn since_the_zero_time_saturates_like_go() {
 #[serde(rename = "X")]
 struct XmlDoc {
     #[serde(rename = "T")]
-    t: Timestamp,
+    timestamp: Timestamp,
 }
 
 /// What Go's `time`, `encoding/json`, `encoding/xml` and tinylib/msgp make of each instant of the table is what the
@@ -150,27 +150,27 @@ struct XmlDoc {
 fn wire_forms_match_go() {
     let fx: serde_json::Value = serde_json::from_str(FIXTURE).unwrap();
     let mut bad: Vec<String> = Vec::new();
-    for c in fx["cases"].as_array().unwrap() {
-        let name = c["name"].as_str().unwrap();
-        let t = build(&c["spec"]);
+    for array in fx["cases"].as_array().unwrap() {
+        let name = array["name"].as_str().unwrap();
+        let timestamp = build(&array["spec"]);
         let mut chk = |what: &str, got: String, want: String| {
             if got != want {
                 bad.push(format!("{name} {what}: rust {got:?} go {want:?}"));
             }
         };
-        chk("isZero", t.is_zero().to_string(), c["isZero"].to_string());
-        chk("Unix", t.unix().to_string(), c["unix"].to_string());
-        chk("UnixNano", t.unix_nanos().to_string(), c["unixNano"].to_string());
-        if !c["jsonErr"].as_bool().unwrap() {
-            chk("serde_json", serde_json::to_string(&t).unwrap(), c["json"].as_str().unwrap().to_string());
-            chk("xml", quick_xml::se::to_string(&XmlDoc { t }).unwrap(), c["xml"].as_str().unwrap().to_string());
-            let back: Timestamp = serde_json::from_str(c["json"].as_str().unwrap()).unwrap();
-            chk("serde_json_back", format!("{:?}", pair(back)), format!("{:?}", pair(t)));
+        chk("isZero", timestamp.is_zero().to_string(), array["isZero"].to_string());
+        chk("Unix", timestamp.unix().to_string(), array["unix"].to_string());
+        chk("UnixNano", timestamp.unix_nanos().to_string(), array["unixNano"].to_string());
+        if !array["jsonErr"].as_bool().unwrap() {
+            chk("serde_json", serde_json::to_string(&timestamp).unwrap(), array["json"].as_str().unwrap().to_string());
+            chk("xml", quick_xml::se::to_string(&XmlDoc { timestamp }).unwrap(), array["xml"].as_str().unwrap().to_string());
+            let back: Timestamp = serde_json::from_str(array["json"].as_str().unwrap()).unwrap();
+            chk("serde_json_back", format!("{:?}", pair(back)), format!("{:?}", pair(timestamp)));
         }
-        chk("msgp", hex::encode(s3lite_msgp::append_time(Vec::new(), t)), c["msgp"].as_str().unwrap().to_string());
-        let raw = hex::decode(c["msgp"].as_str().unwrap()).unwrap();
+        chk("msgp", hex::encode(s3lite_msgp::append_time(Vec::new(), timestamp)), array["msgp"].as_str().unwrap().to_string());
+        let raw = hex::decode(array["msgp"].as_str().unwrap()).unwrap();
         let (back, rest) = s3lite_msgp::read_time_bytes(&raw).unwrap();
-        chk("msgp_back", format!("{:?}{}", pair(back), rest.len()), format!("{:?}0", pair(t)));
+        chk("msgp_back", format!("{:?}{}", pair(back), rest.len()), format!("{:?}0", pair(timestamp)));
     }
     assert!(bad.is_empty(), "{} differences from Go:\n{}", bad.len(), bad.join("\n"));
 }

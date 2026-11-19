@@ -27,13 +27,14 @@ fn names(result: &ListMultipartsInfo) -> Vec<String> {
     result.uploads.iter().map(|upload| format!("{}#{}", upload.object, upload.initiated.timestamp_nanos_opt().unwrap())).chain(result.common_prefixes.iter().map(|prefix| format!("{prefix} (prefix)"))).collect()
 }
 
-#[test]
-fn a_merged_listing_of_uploads_is_cut_into_pages_by_the_s3_rules() {
-    let first = upload_id_at('a', 1_000);
-    let second = upload_id_at('b', 2_000);
-    let uploads = vec![listed("dir/b", &second, 2_000), listed("dir/a", &first, 1_000), listed("dir/a", &first, 1_000), listed("dir/a", &second, 2_000), listed("top", &first, 1_000)];
-    let page = |prefix: &str, key_marker: &str, upload_id_marker: &str, delimiter: &str, max_uploads: i32| UploadsPagination { prefix, key_marker, upload_id_marker, delimiter, max_uploads }.paginate(uploads.clone());
+type Pager = dyn Fn(&str, &str, &str, &str, i32) -> ListMultipartsInfo;
 
+/// The pagination of a fixed set of uploads: (prefix, key marker, upload ID marker, delimiter, max uploads).
+fn pager(uploads: Vec<MultipartInfo>) -> Box<Pager> {
+    Box::new(move |prefix, key_marker, upload_id_marker, delimiter, max_uploads| UploadsPagination { prefix, key_marker, upload_id_marker, delimiter, max_uploads }.paginate(uploads.clone()))
+}
+
+fn assert_pages_are_cut_by_size(page: &Pager, second: &str) {
     assert!(page("", "", "", "", 0).uploads.is_empty(), "no room for any upload");
     let everything = page("", "", "", "", 100);
     assert_eq!(names(&everything), ["dir/a#1000", "dir/a#2000", "dir/b#2000", "top#1000"], "sorted, without the duplicate");
@@ -41,15 +42,20 @@ fn a_merged_listing_of_uploads_is_cut_into_pages_by_the_s3_rules() {
 
     let first_page = page("", "", "", "", 2);
     assert!(first_page.is_truncated);
-    assert_eq!((first_page.next_key_marker.as_str(), first_page.next_upload_id_marker.as_str()), ("dir/a", second.as_str()));
+    assert_eq!((first_page.next_key_marker.as_str(), first_page.next_upload_id_marker.as_str()), ("dir/a", second));
     let rest = page("", &first_page.next_key_marker, &first_page.next_upload_id_marker, "", 100);
     assert_eq!(names(&rest), ["dir/b#2000", "top#1000"]);
+}
+
+fn assert_markers_skip_what_was_listed(page: &Pager, first: &str) {
     assert_eq!(names(&page("", "dir/a", "", "", 100)), ["dir/b#2000", "top#1000"], "a key marker without an upload ID skips the whole key");
-    assert_eq!(names(&page("", "dir/a", &first, "", 100)), ["dir/a#2000", "dir/b#2000", "top#1000"]);
+    assert_eq!(names(&page("", "dir/a", first, "", 100)), ["dir/a#2000", "dir/b#2000", "top#1000"]);
     assert_eq!(names(&page("", "dir/a", &upload_id_at('c', 1_500), "", 100)), ["dir/a#2000", "dir/b#2000", "top#1000"], "an upload that began before the marker was passed");
     assert_eq!(names(&page("", "dir/a", &upload_id_at('d', 3_000), "", 100)), ["dir/b#2000", "top#1000"]);
     assert_eq!(names(&page("", "dir/a", "not-an-upload-id", "", 100)).first().map(String::as_str), Some("dir/a#1000"), "an unreadable marker orders nothing before it");
+}
 
+fn assert_delimiter_groups_prefixes(page: &Pager) {
     let grouped = page("", "", "", "/", 100);
     assert_eq!(names(&grouped), ["top#1000", "dir/ (prefix)"]);
     let below = page("dir/", "", "", "/", 100);
@@ -59,6 +65,18 @@ fn a_merged_listing_of_uploads_is_cut_into_pages_by_the_s3_rules() {
     assert_eq!(cut_inside.next_key_marker, "dir/", "a page that ends with a common prefix continues after it");
     assert_eq!(names(&page("", "dir/", "", "/", 100)), ["top#1000"], "the prefix that was listed is not listed again");
     assert_eq!(names(&page("dir", "", "", "", 100)), ["dir/a#1000", "dir/a#2000", "dir/b#2000"]);
+}
+
+#[test]
+fn a_merged_listing_of_uploads_is_cut_into_pages_by_the_s3_rules() {
+    let first = upload_id_at('a', 1_000);
+    let second = upload_id_at('b', 2_000);
+    let uploads = vec![listed("dir/b", &second, 2_000), listed("dir/a", &first, 1_000), listed("dir/a", &first, 1_000), listed("dir/a", &second, 2_000), listed("top", &first, 1_000)];
+    let page = pager(uploads);
+
+    assert_pages_are_cut_by_size(&page, &second);
+    assert_markers_skip_what_was_listed(&page, &first);
+    assert_delimiter_groups_prefixes(&page);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -61,9 +61,9 @@ fn operator_names_and_qualifiers() {
     assert_eq!(plain.string(), "StringEquals");
     assert_eq!(plain.to_string(), "StringEquals");
     assert!(plain.is_valid());
-    let q = Name { qualifier: FOR_ALL_VALUES.into(), name: STRING_LIKE.into() };
-    assert_eq!(q.string(), "ForAllValues:StringLike");
-    assert!(q.is_valid());
+    let name = Name { qualifier: FOR_ALL_VALUES.into(), name: STRING_LIKE.into() };
+    assert_eq!(name.string(), "ForAllValues:StringLike");
+    assert!(name.is_valid());
     assert!(!Name { qualifier: "ForSome".into(), name: STRING_LIKE.into() }.is_valid());
     assert!(!Name::plain("Nope").is_valid());
     assert_eq!(Name::default().string(), "");
@@ -84,10 +84,10 @@ fn values_serialise_by_type() {
     assert_eq!(serde_json::from_str::<Value>("null").unwrap(), Value::Bool(false), "null is the zero bool, like Go");
     assert_eq!(serde_json::from_str::<Value>("12").unwrap(), Value::Int(12));
     assert_eq!(serde_json::from_str::<Value>(r#""x""#).unwrap(), Value::Str("x".into()));
-    let e = serde_json::from_str::<Value>("1.5").unwrap_err().to_string();
-    assert!(e.contains("unknown json data '[49 46 53]'"), "{e}");
-    let e = serde_json::from_str::<Value>(r#"{"a":1}"#).unwrap_err().to_string();
-    assert!(e.contains("unknown json data"), "{e}");
+    let error = serde_json::from_str::<Value>("1.5").unwrap_err().to_string();
+    assert!(error.contains("unknown json data '[49 46 53]'"), "{error}");
+    let error = serde_json::from_str::<Value>(r#"{"a":1}"#).unwrap_err().to_string();
+    assert!(error.contains("unknown json data"), "{error}");
 }
 
 #[test]
@@ -99,16 +99,16 @@ fn only_string_values_can_be_read_as_strings() {
 
 #[test]
 fn value_sets() {
-    let mut s = new_value_set([new_string_value("b"), new_string_value("a"), new_string_value("a")]);
-    assert_eq!(s.len(), 2);
-    assert!(!s.is_blank());
-    s.add_entry(Value::Int(3));
-    assert_eq!(s.to_slice(), vec![Value::Str("a".into()), Value::Str("b".into()), Value::Int(3)]);
+    let mut value_set = new_value_set([new_string_value("b"), new_string_value("a"), new_string_value("a")]);
+    assert_eq!(value_set.len(), 2);
+    assert!(!value_set.is_blank());
+    value_set.add_entry(Value::Int(3));
+    assert_eq!(value_set.to_slice(), vec![Value::Str("a".into()), Value::Str("b".into()), Value::Int(3)]);
 
-    assert_eq!((&s).into_iter().count(), 3);
-    s.clear(); // DerefMut
-    assert!(s.is_blank());
-    assert_eq!(serde_json::to_string(&s).unwrap_err().to_string(), "invalid value set map[]");
+    assert_eq!((&value_set).into_iter().count(), 3);
+    value_set.clear(); // DerefMut
+    assert!(value_set.is_blank());
+    assert_eq!(serde_json::to_string(&value_set).unwrap_err().to_string(), "invalid value set map[]");
     let two = new_value_set([new_string_value("a"), Value::Bool(true)]);
     assert_eq!(serde_json::to_string(&two).unwrap(), r#"["a",true]"#);
 }
@@ -119,14 +119,14 @@ fn value_set_decoding() {
     assert_eq!(one, new_value_set([new_string_value("x")]));
     let three: ValueSet = serde_json::from_str(r#"["x", 2, false]"#).unwrap();
     assert_eq!(three.len(), 3);
-    let e = serde_json::from_str::<ValueSet>(r#"["x","x"]"#).unwrap_err().to_string();
-    assert!(e.contains("duplicate value found 'x'"), "{e}");
-    let e = serde_json::from_str::<ValueSet>("[]").unwrap_err().to_string();
-    assert!(e.contains("invalid value"), "{e}");
-    let e = serde_json::from_str::<ValueSet>(r#"{"a":1}"#).unwrap_err().to_string();
-    assert!(e.contains("cannot unmarshal object into Go value of type []condition.Value"), "{e}");
-    let e = serde_json::from_str::<ValueSet>(r#"["x", 1.5, 2.5]"#).unwrap_err().to_string();
-    assert!(e.contains("unknown json data '[49 46 53]'"), "the first bad element is reported: {e}");
+    let error = serde_json::from_str::<ValueSet>(r#"["x","x"]"#).unwrap_err().to_string();
+    assert!(error.contains("duplicate value found 'x'"), "{error}");
+    let error = serde_json::from_str::<ValueSet>("[]").unwrap_err().to_string();
+    assert!(error.contains("invalid value"), "{error}");
+    let error = serde_json::from_str::<ValueSet>(r#"{"a":1}"#).unwrap_err().to_string();
+    assert!(error.contains("cannot unmarshal object into Go value of type []condition.Value"), "{error}");
+    let error = serde_json::from_str::<ValueSet>(r#"["x", 1.5, 2.5]"#).unwrap_err().to_string();
+    assert!(error.contains("unknown json data '[49 46 53]'"), "the first bad element is reported: {error}");
 }
 
 #[test]
@@ -149,8 +149,8 @@ fn paths_split_into_bucket_and_object() {
 
 #[test]
 fn go_style_scalar_parsers() {
-    for t in ["1", "t", "T", "TRUE", "true", "True"] {
-        assert_eq!(go_parse_bool(t), Some(true), "{t}");
+    for item in ["1", "t", "T", "TRUE", "true", "True"] {
+        assert_eq!(go_parse_bool(item), Some(true), "{item}");
     }
     for f in ["0", "f", "F", "FALSE", "false", "False"] {
         assert_eq!(go_parse_bool(f), Some(false), "{f}");

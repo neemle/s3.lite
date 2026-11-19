@@ -6,7 +6,7 @@ fn err(input: &str) -> String {
 }
 
 fn ok(input: &str) -> Node {
-    unmarshal_node(input.as_bytes()).unwrap_or_else(|e| panic!("{input}: {e}"))
+    unmarshal_node(input.as_bytes()).unwrap_or_else(|error| panic!("{input}: {error}"))
 }
 
 #[test]
@@ -99,28 +99,28 @@ fn scanner_error_texts() {
 #[test]
 fn scanner_escape_of_an_invalid_byte_is_quoted() {
     // a backslash followed by a byte that is no escape letter: the replacement character forces quoting
-    let e = unmarshal_node(b"\"\\\xff\"").unwrap_err();
-    assert_eq!(e, "invalid escape sequence \"\\\\\u{FFFD}\" in string");
+    let error = unmarshal_node(b"\"\\\xff\"").unwrap_err();
+    assert_eq!(error, "invalid escape sequence \"\\\\\u{FFFD}\" in string");
     // a backslash followed by a multi-byte character reports the cut-off lead byte the same way
-    let e = unmarshal_node("\"\\\u{e9}\"".as_bytes()).unwrap_err();
-    assert_eq!(e, "invalid escape sequence \"\\\\\u{FFFD}\" in string");
+    let error = unmarshal_node("\"\\\u{e9}\"".as_bytes()).unwrap_err();
+    assert_eq!(error, "invalid escape sequence \"\\\\\u{FFFD}\" in string");
 }
 
 #[test]
 fn scanner_invalid_utf8_in_error_text() {
-    let e = unmarshal_node(b"\xff").unwrap_err();
-    assert_eq!(e, "invalid character '\\xff' looking for beginning of value");
-    let e = unmarshal_node(b"\xef\xbf\xbd").unwrap_err();
-    assert_eq!(e, "invalid character '\u{FFFD}' looking for beginning of value", "a real replacement character is printed as is");
-    let e = unmarshal_node(b"\xef").unwrap_err();
-    assert_eq!(e, "invalid character '\u{FFFD}' looking for beginning of value", "a cut-off three byte sequence shows the replacement character");
+    let error = unmarshal_node(b"\xff").unwrap_err();
+    assert_eq!(error, "invalid character '\\xff' looking for beginning of value");
+    let error = unmarshal_node(b"\xef\xbf\xbd").unwrap_err();
+    assert_eq!(error, "invalid character '\u{FFFD}' looking for beginning of value", "a real replacement character is printed as is");
+    let error = unmarshal_node(b"\xef").unwrap_err();
+    assert_eq!(error, "invalid character '\u{FFFD}' looking for beginning of value", "a cut-off three byte sequence shows the replacement character");
 }
 
 #[test]
 fn scanner_truncated_low_surrogate_escape() {
     // a high surrogate followed by an escape that is cut off: the lone surrogate is replaced, the cut-off escape is the error
-    let e = unmarshal_node(br#""\ud83d\u12""#).unwrap_err();
-    assert!(e.starts_with("invalid escape sequence"), "{e}");
+    let error = unmarshal_node(br#""\ud83d\u12""#).unwrap_err();
+    assert!(error.starts_with("invalid escape sequence"), "{error}");
 }
 
 #[test]
@@ -168,9 +168,9 @@ fn quoting_like_strconv() {
 
 #[test]
 fn json_string_escaping_like_marshal() {
-    let enc = |s: &str| {
+    let enc = |text: &str| {
         let mut out = String::new();
-        marshal_string(s, &mut out);
+        marshal_string(text, &mut out);
         out
     };
     assert_eq!(enc("plain"), "\"plain\"");
@@ -184,13 +184,13 @@ fn json_string_escaping_like_marshal() {
 
 #[test]
 fn percent_v_formatting_of_decoded_values() {
-    let v = |s: &str| sprint_node(&ok(s));
-    assert_eq!(v("null"), "<nil>");
-    assert_eq!(v("true"), "true");
-    assert_eq!(v("\"s\""), "s");
-    assert_eq!(v("[1,\"a\",[true]]"), "[1 a [true]]");
-    assert_eq!(v(r#"{"b":2,"a":{"c":null}}"#), "map[a:map[c:<nil>] b:2]");
-    assert_eq!(v(r#"{"a":1,"a":2}"#), "map[a:2]", "the last duplicate wins");
+    let value = |text: &str| sprint_node(&ok(text));
+    assert_eq!(value("null"), "<nil>");
+    assert_eq!(value("true"), "true");
+    assert_eq!(value("\"s\""), "s");
+    assert_eq!(value("[1,\"a\",[true]]"), "[1 a [true]]");
+    assert_eq!(value(r#"{"b":2,"a":{"c":null}}"#), "map[a:map[c:<nil>] b:2]");
+    assert_eq!(value(r#"{"a":1,"a":2}"#), "map[a:2]", "the last duplicate wins");
     for (count, want) in [
         ("0", "0"),
         ("-0", "-0"),
@@ -209,10 +209,10 @@ fn percent_v_formatting_of_decoded_values() {
         ("1.5e-7", "1.5e-07"),
         ("12.375", "12.375"),
     ] {
-        assert_eq!(v(count), want, "number {count}");
+        assert_eq!(value(count), want, "number {count}");
     }
-    assert_eq!(v("1e999"), "+Inf", "an overflowing literal is infinite");
-    assert_eq!(v("-1e999"), "-Inf");
+    assert_eq!(value("1e999"), "+Inf", "an overflowing literal is infinite");
+    assert_eq!(value("-1e999"), "-Inf");
     assert_eq!(sprint_float(f64::INFINITY), "+Inf");
     assert_eq!(sprint_float(f64::NEG_INFINITY), "-Inf");
     assert_eq!(sprint_float(0.0), "0");
@@ -237,8 +237,8 @@ fn type_errors_render_with_their_path() {
     dec.push("0");
     dec.push("Effect");
     dec.type_err("number", "policy.Effect");
-    let e = dec.finish(()).unwrap_err().text();
-    assert_eq!(e, "json: cannot unmarshal number into Go struct field root.Statement.0.Effect of type policy.Effect");
+    let text = dec.finish(()).unwrap_err().text();
+    assert_eq!(text, "json: cannot unmarshal number into Go struct field root.Statement.0.Effect of type policy.Effect");
 
     // a path that ends in an array index does not say "struct field"
     let mut dec = Dec::new("root", false);

@@ -10,6 +10,15 @@ fn states(info: &StorageInfo) -> Vec<String> {
     disks.sort_by_key(|disk| disk.disk_index);
     disks.iter().map(|disk| disk.state.clone()).collect()
 }
+/// The last message of a channel, once every sender is gone.
+async fn last_received<T>(mut received: mpsc::Receiver<T>) -> Option<T> {
+    let mut last = None;
+    while let Some(message) = received.recv().await {
+        last = Some(message);
+    }
+    last
+}
+
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_storage_report_names_the_state_of_every_drive() {
@@ -106,16 +115,10 @@ async fn a_scan_of_a_set_publishes_the_usage_of_its_buckets_and_keeps_the_cache_
     let ctx = Ctx::background();
 
     for want_cycle in [1, 2] {
-        let (updates, mut received) = mpsc::channel(64);
+        let (updates, received) = mpsc::channel(64);
         let cycle = ScanCycle { want_cycle, heal_scan_mode: admin_types::HEAL_NORMAL_SCAN };
         let scan = set.set.ns_scanner(&ctx, buckets.clone(), updates, cycle);
-        let collect = async {
-            let mut last = None;
-            while let Some(cache) = received.recv().await {
-                last = Some(cache);
-            }
-            last
-        };
+        let collect = last_received(received);
         let (scanned, last) = tokio::join!(scan, collect);
         scanned.expect("scan");
         let cache = last.expect("the final cache is published");

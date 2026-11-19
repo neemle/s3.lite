@@ -26,22 +26,22 @@ fn decide_distinguishes_allow_deny_and_no_decision() {
 #[test]
 fn owner_and_deny_only_requests() {
     let read = policy(READ_B);
-    let mut a = args(PUT_OBJECT_ACTION, "b", "o");
-    a.is_owner = true;
-    assert_eq!(read.decide(&a), AllowDecision, "the owner is allowed by default");
-    a.deny_only = true;
-    assert_eq!(read.decide(&a), AllowDecision);
-    let mut b = args(PUT_OBJECT_ACTION, "b", "o");
-    b.deny_only = true;
-    assert_eq!(read.decide(&b), AllowDecision, "deny-only requests only look at Deny statements");
+    let mut test_args = args(PUT_OBJECT_ACTION, "b", "o");
+    test_args.is_owner = true;
+    assert_eq!(read.decide(&test_args), AllowDecision, "the owner is allowed by default");
+    test_args.deny_only = true;
+    assert_eq!(read.decide(&test_args), AllowDecision);
+    let mut other_args = args(PUT_OBJECT_ACTION, "b", "o");
+    other_args.deny_only = true;
+    assert_eq!(read.decide(&other_args), AllowDecision, "deny-only requests only look at Deny statements");
     // an explicit Deny beats ownership and deny-only
     let deny = policy(DENY_SECRET);
-    let mut c = args(GET_OBJECT_ACTION, "b", "secret/x");
-    c.is_owner = true;
-    assert_eq!(deny.decide(&c), DenyDecision);
-    c.is_owner = false;
-    c.deny_only = true;
-    assert_eq!(deny.decide(&c), DenyDecision);
+    let mut third_args = args(GET_OBJECT_ACTION, "b", "secret/x");
+    third_args.is_owner = true;
+    assert_eq!(deny.decide(&third_args), DenyDecision);
+    third_args.is_owner = false;
+    third_args.deny_only = true;
+    assert_eq!(deny.decide(&third_args), DenyDecision);
 }
 
 #[test]
@@ -57,39 +57,39 @@ fn policy_predicates() {
 
 #[test]
 fn version_is_validated() {
-    let mut p = policy(READ_B);
-    p.version = "2008-10-17".to_string();
-    assert_eq!(p.ensure_valid().unwrap_err().to_string(), "invalid version '2008-10-17'");
-    assert_eq!(p.validate_strict().unwrap_err().to_string(), "invalid version '2008-10-17'");
-    p.version = String::new();
-    assert!(p.ensure_valid().is_ok(), "an empty version is accepted");
-    assert!(p.validate_strict().is_ok());
+    let mut test_policy = policy(READ_B);
+    test_policy.version = "2008-10-17".to_string();
+    assert_eq!(test_policy.ensure_valid().unwrap_err().to_string(), "invalid version '2008-10-17'");
+    assert_eq!(test_policy.validate_strict().unwrap_err().to_string(), "invalid version '2008-10-17'");
+    test_policy.version = String::new();
+    assert!(test_policy.ensure_valid().is_ok(), "an empty version is accepted");
+    assert!(test_policy.validate_strict().is_ok());
 }
 
 #[test]
 fn equality_considers_id_version_and_statements() {
-    let a = policy(READ_B);
-    let mut b = a.clone();
-    assert!(a.equals(&b));
-    b.id = ID::from("other");
-    assert!(!a.equals(&b));
-    let mut c = a.clone();
-    c.version = String::new();
-    assert!(!a.equals(&c));
-    assert!(!a.equals(&policy(WRITE_B)));
-    let mut d = a.clone();
-    d.statements.push(d.statements[0].clone());
-    assert!(!a.equals(&d), "different statement counts");
+    let test_policy = policy(READ_B);
+    let mut second = test_policy.clone();
+    assert!(test_policy.equals(&second));
+    second.id = ID::from("other");
+    assert!(!test_policy.equals(&second));
+    let mut value = test_policy.clone();
+    value.version = String::new();
+    assert!(!test_policy.equals(&value));
+    assert!(!test_policy.equals(&policy(WRITE_B)));
+    let mut data = test_policy.clone();
+    data.statements.push(data.statements[0].clone());
+    assert!(!test_policy.equals(&data), "different statement counts");
 }
 
 #[test]
 fn removing_duplicate_statements_keeps_the_first() {
-    let mut p = policy(READ_B);
-    p.statements.push(p.statements[0].clone());
-    p.statements.push(policy(WRITE_B).statements[0].clone());
-    p.statements.push(p.statements[1].clone());
-    p.remove_duplicate_statements();
-    assert_eq!(p.statements.len(), 2);
+    let mut test_policy = policy(READ_B);
+    test_policy.statements.push(test_policy.statements[0].clone());
+    test_policy.statements.push(policy(WRITE_B).statements[0].clone());
+    test_policy.statements.push(test_policy.statements[1].clone());
+    test_policy.remove_duplicate_statements();
+    assert_eq!(test_policy.statements.len(), 2);
 }
 
 #[test]
@@ -110,8 +110,8 @@ fn merging_policies() {
     // the version of the first policy that has one wins
     let mut no_version = read;
     no_version.version = String::new();
-    let m = merge_all_policies([no_version, write]);
-    assert_eq!(m.version, DEFAULT_VERSION);
+    let test_merge_all_policies = merge_all_policies([no_version, write]);
+    assert_eq!(test_merge_all_policies.version, DEFAULT_VERSION);
 }
 
 #[test]
@@ -144,31 +144,31 @@ fn claims_lookup_over_the_three_map_types() {
 
 #[test]
 fn args_expose_policies_and_the_role_arn_from_claims() {
-    let mut a = args(GET_OBJECT_ACTION, "b", "o");
-    a.claims.insert(POLICY_NAME.to_string(), json!("readonly,writeonly"));
-    a.claims.insert("roleArn".to_string(), json!("arn:aws:iam::1:role/r"));
-    let (policies, ok) = a.get_policies(POLICY_NAME);
+    let mut test_args = args(GET_OBJECT_ACTION, "b", "o");
+    test_args.claims.insert(POLICY_NAME.to_string(), json!("readonly,writeonly"));
+    test_args.claims.insert("roleArn".to_string(), json!("arn:aws:iam::1:role/r"));
+    let (policies, ok) = test_args.get_policies(POLICY_NAME);
     assert!(ok);
     assert_eq!(policies.to_slice(), vec!["readonly", "writeonly"]);
-    assert_eq!(a.get_role_arn(), "arn:aws:iam::1:role/r");
+    assert_eq!(test_args.get_role_arn(), "arn:aws:iam::1:role/r");
     assert_eq!(args(GET_OBJECT_ACTION, "b", "o").get_role_arn(), "");
-    a.claims.insert("roleArn".to_string(), json!(12));
-    assert_eq!(a.get_role_arn(), "", "a non-string role ARN is ignored");
+    test_args.claims.insert("roleArn".to_string(), json!(12));
+    assert_eq!(test_args.get_role_arn(), "", "a non-string role ARN is ignored");
     assert_eq!(SESSION_POLICY_NAME, "sessionPolicy");
 }
 
 #[test]
 fn args_serialise_with_the_go_field_names() {
-    let mut a = args_cv(GET_OBJECT_ACTION, "b", "o", cv(&[("username", &["al"])]));
-    a.account_name = "acct".into();
-    a.groups = vec!["g1".into()];
-    a.original_action = PUT_OBJECT_ACTION;
-    a.is_owner = true;
-    a.deny_only = true;
-    a.claims.insert("k".into(), json!("v"));
-    let v = serde_json::to_value(&a).unwrap();
+    let mut test_args_cv = args_cv(GET_OBJECT_ACTION, "b", "o", cv(&[("username", &["al"])]));
+    test_args_cv.account_name = "acct".into();
+    test_args_cv.groups = vec!["g1".into()];
+    test_args_cv.original_action = PUT_OBJECT_ACTION;
+    test_args_cv.is_owner = true;
+    test_args_cv.deny_only = true;
+    test_args_cv.claims.insert("k".into(), json!("v"));
+    let value = serde_json::to_value(&test_args_cv).unwrap();
     assert_eq!(
-        v,
+        value,
         json!({
             "account": "acct", "groups": ["g1"], "action": "s3:GetObject", "originalAction": "s3:PutObject",
             "bucket": "b", "conditions": {"username": ["al"]}, "owner": true, "object": "o",
@@ -179,15 +179,15 @@ fn args_serialise_with_the_go_field_names() {
 
 #[test]
 fn canned_policies_are_valid_and_behave() {
-    let names: Vec<&str> = DEFAULT_POLICIES.iter().map(|p| p.name.as_str()).collect();
+    let names: Vec<&str> = DEFAULT_POLICIES.iter().map(|part| part.name.as_str()).collect();
     for expected in ["readwrite", "readonly", "writeonly", "diagnostics", "consoleAdmin", "tablesAdmin", "iamAdmin", "infraAdmin"] {
         assert!(names.contains(&expected), "missing canned policy {expected}: {names:?}");
     }
-    for p in DEFAULT_POLICIES.iter() {
-        assert!(p.definition.ensure_valid().is_ok(), "{} must validate: {:?}", p.name, p.definition.ensure_valid());
-        assert_eq!(p.definition.version, DEFAULT_VERSION);
+    for part in DEFAULT_POLICIES.iter() {
+        assert!(part.definition.ensure_valid().is_ok(), "{} must validate: {:?}", part.name, part.definition.ensure_valid());
+        assert_eq!(part.definition.version, DEFAULT_VERSION);
     }
-    let get = |n: &str| DEFAULT_POLICIES.iter().find(|p| p.name == n).unwrap().definition.clone();
+    let get = |n: &str| DEFAULT_POLICIES.iter().find(|part| part.name == n).unwrap().definition.clone();
     let readonly = get("readonly");
     assert!(readonly.is_allowed(&args(GET_OBJECT_ACTION, "any", "o")));
     assert!(!readonly.is_allowed(&args(PUT_OBJECT_ACTION, "any", "o")));
@@ -202,16 +202,16 @@ fn canned_policies_are_valid_and_behave() {
 
 #[test]
 fn parse_config_accepts_and_validates() {
-    let p = parse_config(READ_B.as_bytes()).unwrap();
-    assert_eq!(p.statements.len(), 1);
-    assert_eq!(p.version, DEFAULT_VERSION);
+    let part = parse_config(READ_B.as_bytes()).unwrap();
+    assert_eq!(part.statements.len(), 1);
+    assert_eq!(part.version, DEFAULT_VERSION);
     // duplicates collapse and the ID survives
     let dup = r#"{"ID":"pid","Version":"2012-10-17","Statement":[
         {"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::b/*"},
         {"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}]}"#;
-    let p = policy(dup);
-    assert_eq!(p.id, "pid");
-    assert_eq!(p.statements.len(), 1);
+    let part = policy(dup);
+    assert_eq!(part.id, "pid");
+    assert_eq!(part.statements.len(), 1);
 }
 
 #[test]

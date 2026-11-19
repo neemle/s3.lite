@@ -57,6 +57,19 @@ async fn scalars_and_arrays_at_the_top_become_the_first_column() {
     assert_eq!(outcome.records, "\"[1,2,3]\"\n");
 }
 
+// the damaged texts of one layout that ended without any error and without any record
+async fn silent_failures(layout: &str, damaged: &[&str]) -> Vec<String> {
+    let mut silent = Vec::new();
+    for object in damaged {
+        let outcome = select(object, layout, "select s.a from s3object s").await;
+        let failed = outcome.stream_error.is_some() || outcome.request_error.is_some();
+        if !failed && outcome.records.is_empty() && object.len() > 1 {
+            silent.push(format!("{object} as {}", if layout == LINES { "lines" } else { "document" }));
+        }
+    }
+    silent
+}
+
 #[tokio::test]
 async fn damaged_json_ends_in_an_error_and_never_in_a_panic() {
     let damaged = [
@@ -70,13 +83,7 @@ async fn damaged_json_ends_in_an_error_and_never_in_a_panic() {
     // race between its read-ahead thread and the decoder, in the Go server as well. Every longer text ends in an error.
     let mut silent = Vec::new();
     for layout in [LINES, DOCUMENT] {
-        for object in damaged {
-            let outcome = select(object, layout, "select s.a from s3object s").await;
-            let failed = outcome.stream_error.is_some() || outcome.request_error.is_some();
-            if !failed && outcome.records.is_empty() && object.len() > 1 {
-                silent.push(format!("{object} as {}", if layout == LINES { "lines" } else { "document" }));
-            }
-        }
+        silent.extend(silent_failures(layout, &damaged).await);
     }
     assert_eq!(silent, Vec::<String>::new());
 }

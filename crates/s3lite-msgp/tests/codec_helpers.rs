@@ -312,17 +312,35 @@ fn nil_resets_nilable_and_defaulted_slots() {
 // ---- wire conversions ----
 
 macro_rules! numbers_convert {
-    ($($primitive:ty),*) => {$(
-        assert_eq!(<$primitive as FromWire<i64>>::from_wire(5), 5 as $primitive);
-        assert_eq!(<$primitive as FromWire<f64>>::from_wire(5.0), 5 as $primitive);
-        assert_eq!(<$primitive as Number>::narrow(Wide::Int(7)), 7 as $primitive);
-        assert!(matches!(<$primitive as Number>::widen(7 as $primitive), Wide::Int(7) | Wide::Float(_)));
+    ($($name:ident: $primitive:ty),*) => {$(
+        fn $name() {
+            assert_eq!(<$primitive as FromWire<i64>>::from_wire(5), 5 as $primitive);
+            assert_eq!(<$primitive as FromWire<f64>>::from_wire(5.0), 5 as $primitive);
+            assert_eq!(<$primitive as Number>::narrow(Wide::Int(7)), 7 as $primitive);
+            assert!(matches!(<$primitive as Number>::widen(7 as $primitive), Wide::Int(7) | Wide::Float(_)));
+        }
     )*};
 }
 
+numbers_convert!(
+    convert_i8: i8, convert_i16: i16, convert_i32: i32, convert_i64: i64, convert_isize: isize, convert_u8: u8,
+    convert_u16: u16, convert_u32: u32, convert_u64: u64, convert_usize: usize, convert_f32: f32, convert_f64: f64
+);
+
 #[test]
 fn numbers_convert_between_every_primitive_like_an_as_cast() {
-    numbers_convert!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64);
+    convert_i8();
+    convert_i16();
+    convert_i32();
+    convert_i64();
+    convert_isize();
+    convert_u8();
+    convert_u16();
+    convert_u32();
+    convert_u64();
+    convert_usize();
+    convert_f32();
+    convert_f64();
     assert_eq!(<u8 as FromWire<i64>>::from_wire(300), 300_i64 as u8);
     assert_eq!(<i32 as FromWire<u64>>::from_wire(u64::MAX), u64::MAX as i32);
     assert_eq!(<f32 as FromWire<f64>>::from_wire(0.5), 0.5_f32);

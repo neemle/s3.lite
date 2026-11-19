@@ -23,12 +23,15 @@ pub async fn start_tls(handler: impl Fn(&Req) -> Resp + Send + Sync + 'static) -
         loop {
             let Ok((connection, _)) = listener.accept().await else { return };
             let (handler, served_log, acceptor) = (handler.clone(), served_log.clone(), acceptor.clone());
-            tokio::spawn(async move {
-                if let Ok(tls) = acceptor.accept(connection).await {
-                    let _ = serve(tls, handler, served_log).await;
-                }
-            });
+            tokio::spawn(accept_tls(acceptor, connection, handler, served_log));
         }
     });
     Fake::from_parts(address, log, task)
+}
+
+/// Completes the TLS handshake of one accepted connection and serves it.
+async fn accept_tls(acceptor: tokio_rustls::TlsAcceptor, connection: tokio::net::TcpStream, handler: Arc<Handler>, served_log: RequestLog) {
+    if let Ok(tls) = acceptor.accept(connection).await {
+        let _ = serve(tls, handler, served_log).await;
+    }
 }

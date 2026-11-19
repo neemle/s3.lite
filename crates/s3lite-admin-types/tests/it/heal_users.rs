@@ -47,8 +47,7 @@ fn disk(endpoint: &str) -> Disk {
     Disk { endpoint: endpoint.into(), ..Default::default() }
 }
 
-#[test]
-fn background_heal_states_merge() {
+fn base_bg_heal_state() -> BgHealState {
     let mut bg_heal_state = BgHealState {
         scanned_items_count: 1,
         heal_disks: vec!["d1".into()],
@@ -58,6 +57,10 @@ fn background_heal_states_merge() {
     };
     bg_heal_state.mrf.insert("m".into(), MRFStatus { bytes_healed: 1, items_healed: 1 });
     bg_heal_state.sc_parity.insert("STANDARD".into(), 4);
+    bg_heal_state
+}
+
+fn other_bg_heal_state() -> BgHealState {
     let mut other_bg_heal_state = BgHealState {
         scanned_items_count: 2,
         heal_disks: vec!["d1".into(), "d2".into()],
@@ -72,7 +75,10 @@ fn background_heal_states_merge() {
     other_bg_heal_state.mrf.insert("n".into(), MRFStatus { bytes_healed: 3, items_healed: 3 });
     other_bg_heal_state.sc_parity.insert("STANDARD".into(), 9);
     other_bg_heal_state.sc_parity.insert("RRS".into(), 2);
-    bg_heal_state.merge(&[other_bg_heal_state]);
+    other_bg_heal_state
+}
+
+fn assert_merged_bg_heal_state(bg_heal_state: &BgHealState) {
     assert_eq!(bg_heal_state.scanned_items_count, 3);
     assert_eq!(bg_heal_state.heal_disks, vec!["d1", "d2"]);
     assert_eq!(bg_heal_state.offline_endpoints, vec!["o1", "o2"]);
@@ -82,10 +88,21 @@ fn background_heal_states_merge() {
     let merged = &bg_heal_state.sets[1];
     assert_eq!((merged.total_objects, merged.heal_status.as_str(), merged.heal_priority.as_str()), (12, "healing", "high"));
     assert_eq!(merged.disks.len(), 2);
-    // a set that already has a status keeps it
+}
+
+fn assert_existing_status_is_kept() {
     let mut keep = BgHealState { sets: vec![SetStatus { id: "1".into(), heal_status: "idle".into(), ..Default::default() }], ..Default::default() };
     keep.merge(&[BgHealState { sets: vec![SetStatus { id: "1".into(), heal_status: "healing".into(), ..Default::default() }], ..Default::default() }]);
     assert_eq!(keep.sets[0].heal_status, "idle");
+}
+
+#[test]
+fn background_heal_states_merge() {
+    let mut bg_heal_state = base_bg_heal_state();
+    bg_heal_state.merge(&[other_bg_heal_state()]);
+    assert_merged_bg_heal_state(&bg_heal_state);
+    // a set that already has a status keeps it
+    assert_existing_status_is_kept();
 }
 
 #[test]

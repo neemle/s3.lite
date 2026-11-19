@@ -18,13 +18,13 @@ fn adding_an_existing_tag_with_fail_on_exist_is_a_duplicate_error() {
 
 #[test]
 fn metric_names_hash_and_order() {
-    let a = MetricName::from("a");
-    let b = MetricName::from("b");
-    assert!(a < b);
-    assert_eq!(a.cmp(&b), std::cmp::Ordering::Less);
-    let hs: HashSet<MetricName> = [a.clone(), b.clone(), a.clone()].into_iter().collect();
+    let metric_name = MetricName::from("a");
+    let other_metric_name = MetricName::from("b");
+    assert!(metric_name < other_metric_name);
+    assert_eq!(metric_name.cmp(&other_metric_name), std::cmp::Ordering::Less);
+    let hs: HashSet<MetricName> = [metric_name.clone(), other_metric_name.clone(), metric_name.clone()].into_iter().collect();
     assert_eq!(hs.len(), 2);
-    let bs: BTreeSet<MetricName> = [b, a].into_iter().collect();
+    let bs: BTreeSet<MetricName> = [other_metric_name, metric_name].into_iter().collect();
     assert_eq!(bs.iter().next().unwrap().0, "a");
     assert_eq!(MetricName::default().0, "");
     assert_eq!(serde_json::from_str::<MetricName>("\"Total\"").unwrap(), MetricName::from("Total"));
@@ -39,8 +39,8 @@ impl<'de, 'a> Deserializer<'de> for OptionLike<'a> {
     fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
         match self.0 {
             None => visitor.visit_none(),
-            Some(s) => {
-                let inner: serde::de::value::StrDeserializer<'_, Self::Error> = serde::de::IntoDeserializer::into_deserializer(s);
+            Some(text) => {
+                let inner: serde::de::value::StrDeserializer<'_, Self::Error> = serde::de::IntoDeserializer::into_deserializer(text);
                 visitor.visit_some(inner)
             }
         }
@@ -60,7 +60,7 @@ fn string_sets_accept_option_like_inputs() {
 
 #[test]
 fn an_unterminated_ipv6_host_is_returned_as_is() {
-    let u = URL { host: "[::1".into(), ..Default::default() };
-    assert_eq!(u.hostname(), "[::1");
-    assert_eq!(u.port(), "");
+    let url = URL { host: "[::1".into(), ..Default::default() };
+    assert_eq!(url.hostname(), "[::1");
+    assert_eq!(url.port(), "");
 }

@@ -4,21 +4,21 @@ use s3lite_policy::domain::policy::condition::*;
 use std::collections::HashMap;
 
 fn strs(values: &[&str]) -> ValueSet {
-    new_value_set(values.iter().map(|v| new_string_value(v)))
+    new_value_set(values.iter().map(|value_set| new_string_value(value_set)))
 }
 
 fn owned(values: &[&str]) -> Vec<String> {
     values.iter().map(std::string::ToString::to_string).collect()
 }
 
-fn func(r: Result<Function, String>) -> Function {
-    r.unwrap_or_else(|e| panic!("function rejected: {e}"))
+fn func(value: Result<Function, String>) -> Function {
+    value.unwrap_or_else(|error| panic!("function rejected: {error}"))
 }
 
-fn rejected(r: Result<Function, String>) -> String {
-    match r {
+fn rejected(value: Result<Function, String>) -> String {
+    match value {
         Ok(f) => panic!("function accepted: {f}"),
-        Err(e) => e,
+        Err(error) => error,
     }
 }
 
@@ -289,8 +289,8 @@ fn now_key() -> Key {
     new_key(AWS_CURRENT_TIME, "")
 }
 
-fn date(ctor: fn(Key, &ValueSet, &str) -> Result<Function, String>, v: &str) -> Function {
-    func(ctor(now_key(), &strs(&[v]), ""))
+fn date(ctor: fn(Key, &ValueSet, &str) -> Result<Function, String>, text: &str) -> Function {
+    func(ctor(now_key(), &strs(&[text]), ""))
 }
 
 #[test]
@@ -351,8 +351,8 @@ fn date_zones_and_fractions() {
 
 #[test]
 fn date_parse_errors_use_go_wording() {
-    let error = |v: &str| rejected(new_date_equals_func(now_key(), &strs(&[v]), ""));
-    let prefix = |v: &str| format!("value {v} must be a time.Time string for DateEquals condition: parsing time ");
+    let error = |text: &str| rejected(new_date_equals_func(now_key(), &strs(&[text]), ""));
+    let prefix = |text: &str| format!("value {text} must be a time.Time string for DateEquals condition: parsing time ");
     for (input, needle) in [
         ("2020-13-01T00:00:00Z", "month out of range"),
         ("2020-00-01T00:00:00Z", "month out of range"),
@@ -382,13 +382,13 @@ fn date_parse_errors_use_go_wording() {
         ("2020-01-01T00:00:00Z\"", "extra text: \"\\\"\""),
         ("2020-01-01T00:00:00Z\\", "extra text: \"\\\\\""),
     ] {
-        let e = error(input);
-        assert!(e.starts_with(&prefix(input)), "{input}: {e}");
-        assert!(e.contains(needle), "{input}: {e} lacks {needle}");
+        let test_error = error(input);
+        assert!(test_error.starts_with(&prefix(input)), "{input}: {test_error}");
+        assert!(test_error.contains(needle), "{input}: {test_error} lacks {needle}");
     }
     // non ASCII bytes are shown as \x escapes in the quoted text
-    let e = error("2020-01-01T00:00:00\u{e9}");
-    assert!(e.contains("\\xc3\\xa9"), "{e}");
+    let test_error = error("2020-01-01T00:00:00\u{e9}");
+    assert!(test_error.contains("\\xc3\\xa9"), "{test_error}");
 }
 
 #[test]
@@ -490,9 +490,9 @@ fn null_function_construction_errors() {
 
 #[test]
 fn functions_are_a_conjunction() {
-    let a = func(new_string_equals_func("", user(), &owned(&["alice"])));
-    let b = func(bool_func(secure(), true));
-    let all = new_functions([a, b]);
+    let function = func(new_string_equals_func("", user(), &owned(&["alice"])));
+    let other_function = func(bool_func(secure(), true));
+    let all = new_functions([function, other_function]);
     assert!(all.evaluate(&cv(&[("username", &["alice"]), ("SecureTransport", &["true"])])));
     assert!(!all.evaluate(&cv(&[("username", &["alice"]), ("SecureTransport", &["false"])])));
     assert!(!all.evaluate(&cv(&[("SecureTransport", &["true"])])));
@@ -503,38 +503,38 @@ fn functions_are_a_conjunction() {
 
 #[test]
 fn functions_constructors_and_collection_traits() {
-    let a = func(new_string_equals_func("", user(), &owned(&["a"])));
-    let b = func(bool_func(secure(), true));
-    assert_eq!(new_functions(a.clone()).len(), 1);
-    assert_eq!(new_functions(vec![a.clone(), b.clone()]).len(), 2);
-    assert_eq!(new_functions(new_functions([a.clone(), b.clone()])).len(), 2);
+    let function = func(new_string_equals_func("", user(), &owned(&["a"])));
+    let other_function = func(bool_func(secure(), true));
+    assert_eq!(new_functions(function.clone()).len(), 1);
+    assert_eq!(new_functions(vec![function.clone(), other_function.clone()]).len(), 2);
+    assert_eq!(new_functions(new_functions([function.clone(), other_function.clone()])).len(), 2);
     let mut fs = new_functions(());
-    fs.add_entry(a.clone());
-    fs.add_entry(b.clone());
+    fs.add_entry(function.clone());
+    fs.add_entry(other_function.clone());
     assert_eq!(fs.len(), 2);
     
     assert_eq!((&fs).into_iter().count(), 2);
     let owned_fns: Vec<Function> = fs.clone().into_iter().collect();
-    assert_eq!(owned_fns, vec![a, b]);
+    assert_eq!(owned_fns, vec![function, other_function]);
     fs.clear(); // DerefMut
     assert!(fs.is_empty());
 }
 
 #[test]
 fn functions_equality_ignores_order() {
-    let a = func(new_string_equals_func("", user(), &owned(&["a"])));
-    let b = func(bool_func(secure(), true));
-    let c = func(bool_func(secure(), false));
-    assert!(new_functions([a.clone(), b.clone()]).equals(&new_functions([b.clone(), a.clone()])));
-    assert!(!new_functions([a.clone(), b.clone()]).equals(&new_functions([a.clone(), c])));
-    assert!(!new_functions([a.clone()]).equals(&new_functions([a.clone(), b.clone()])), "different sizes");
-    assert_eq!(new_functions([a.clone(), b.clone()]).string(), format!("[{} {}]", b.string(), a.string()), "sorted by text");
-    assert_eq!(new_functions([b.clone(), a.clone()]).string(), new_functions([a, b]).string());
+    let function = func(new_string_equals_func("", user(), &owned(&["a"])));
+    let other_function = func(bool_func(secure(), true));
+    let third_function = func(bool_func(secure(), false));
+    assert!(new_functions([function.clone(), other_function.clone()]).equals(&new_functions([other_function.clone(), function.clone()])));
+    assert!(!new_functions([function.clone(), other_function.clone()]).equals(&new_functions([function.clone(), third_function])));
+    assert!(!new_functions([function.clone()]).equals(&new_functions([function.clone(), other_function.clone()])), "different sizes");
+    assert_eq!(new_functions([function.clone(), other_function.clone()]).string(), format!("[{} {}]", other_function.string(), function.string()), "sorted by text");
+    assert_eq!(new_functions([other_function.clone(), function.clone()]).string(), new_functions([function, other_function]).string());
 }
 
 #[test]
 fn functions_json_decoding_errors() {
-    let error = |s: &str| serde_json::from_str::<Functions>(s).unwrap_err().to_string();
+    let error = |text: &str| serde_json::from_str::<Functions>(text).unwrap_err().to_string();
     assert!(error("{}").contains("condition must not be empty"));
     assert!(error("null").contains("condition must not be empty"));
     assert!(error(r#"{"Nope":{"aws:username":["a"]}}"#).contains("invalid condition name 'Nope'"));
@@ -542,8 +542,8 @@ fn functions_json_decoding_errors() {
     assert!(error(r#"{"StringEquals":{"aws:username":[1]}}"#).contains("value must be a string for StringEquals condition"));
     assert!(error(r#"{"StringEquals":{"aws:username":[]}}"#).contains("invalid value"));
     assert!(error("[]").contains("cannot unmarshal array into Go value of type map[string]map[string]condition.ValueSet"));
-    let e = error(r#"{"StringEquals":[]}"#);
-    assert!(e.contains("cannot unmarshal array into") && e.contains("of type map[string]condition.ValueSet"), "{e}");
+    let test_error = error(r#"{"StringEquals":[]}"#);
+    assert!(test_error.contains("cannot unmarshal array into") && test_error.contains("of type map[string]condition.ValueSet"), "{test_error}");
     assert!(error(r#"{"StringEquals":{"aws:username":{"a":1}}}"#).contains("cannot unmarshal object into Go value of type []condition.Value"));
     assert!(error("{").contains("EOF") || error("{").contains("unexpected end"));
     // a null inner map is an empty set of keys: no function results

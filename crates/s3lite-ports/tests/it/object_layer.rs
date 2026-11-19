@@ -12,14 +12,16 @@ use s3lite_types::reloc::erasure::HealObjectFn;
 use s3lite_types::reloc::readers::PutObjReader;
 use std::sync::Arc;
 
-/// Drives a fixed sequence of calls through whatever `ObjectLayer` it is given and returns what came back.
-async fn exercise<L: ObjectLayer + ?Sized>(value: &L) -> Vec<String> {
+async fn exercise_buckets<L: ObjectLayer + ?Sized>(value: &L, out: &mut Vec<String>) {
     let test_ctx = ctx();
-    let mut out = Vec::new();
     value.make_bucket(&test_ctx, "photos", MakeBucketOptions { lock_enabled: true, ..Default::default() }).await.unwrap();
     out.push(format!("info={}", value.get_bucket_info(&test_ctx, "photos", BucketOptions::default()).await.unwrap().name));
     out.push(format!("missing={}", value.get_bucket_info(&test_ctx, "nope", BucketOptions { deleted: true, ..Default::default() }).await.unwrap_err()));
     out.push(format!("buckets={}", value.list_buckets(&test_ctx, BucketOptions::default()).await.unwrap().len()));
+}
+
+async fn exercise_object_calls<L: ObjectLayer + ?Sized>(value: &L, out: &mut Vec<String>) {
+    let test_ctx = ctx();
     let object_info = value
         .get_object_info(&test_ctx, "photos", "a.jpg", ObjectOptions { version_id: "v1".to_string(), ..Default::default() })
         .await
@@ -29,6 +31,10 @@ async fn exercise<L: ObjectLayer + ?Sized>(value: &L) -> Vec<String> {
     out.push(format!("delete_marker={}", del.delete_marker));
     let (deleted, errs) = value.delete_objects(&test_ctx, "photos", vec![Default::default(), Default::default()], ObjectOptions::default()).await;
     out.push(format!("deleted={} errs={}", deleted.len(), errs.iter().filter(|entry| entry.is_some()).count()));
+}
+
+async fn exercise_infrastructure<L: ObjectLayer + ?Sized>(value: &L, out: &mut Vec<String>) {
+    let test_ctx = ctx();
     out.push(format!("legacy={} counts={:?} disks={}", value.legacy(), value.set_drive_counts(), value.get_disks(1, 2).unwrap().len()));
     let _ = value.backend_info();
     let _ = value.storage_info(&test_ctx, true).await;
@@ -39,6 +45,15 @@ async fn exercise<L: ObjectLayer + ?Sized>(value: &L) -> Vec<String> {
     let _lock = value.new_ns_lock("photos", &["x", "y"]);
     let _lock = value.new_object_ns_lock("photos", "a.jpg");
     value.delete_bucket(&test_ctx, "photos", DeleteBucketOptions { force: true, ..Default::default() }).await.unwrap();
+}
+
+/// Drives a fixed sequence of calls through whatever `ObjectLayer` it is given and returns what came back.
+async fn exercise<L: ObjectLayer + ?Sized>(value: &L) -> Vec<String> {
+    let test_ctx = ctx();
+    let mut out = Vec::new();
+    exercise_buckets(value, &mut out).await;
+    exercise_object_calls(value, &mut out).await;
+    exercise_infrastructure(value, &mut out).await;
     // a method the double does not implement must surface its error through every layer of forwarding
     let unsupported = value
         .list_objects(&test_ctx, ListObjectsArgs { bucket: "photos", prefix: "", marker: "", delimiter: "/", max_keys: 10 })
@@ -77,11 +92,17 @@ fn put_reader() -> PutObjReader {
 /// Calls every method of the port that `exercise` leaves out. The double answers them with `unsupported`, so what
 /// comes back is the proof that the call reached the inner layer and its answer travelled back unchanged.
 async fn exercise_remaining<L: ObjectLayer + ?Sized>(value: &L) -> Vec<String> {
-    let test_ctx = ctx();
-    let opts = ObjectOptions::default;
-    let object = ObjectRef::new("photos", "a.jpg");
-    let upload = UploadRef::new("photos", "a.jpg", "up-1");
     let mut out = Vec::new();
+    remaining_listing(value, &mut out).await;
+    remaining_object_calls(value, &mut out).await;
+    remaining_multipart(value, &mut out).await;
+    remaining_heal(value, &mut out).await;
+    remaining_metadata(value, &mut out).await;
+    out
+}
+
+async fn remaining_listing<L: ObjectLayer + ?Sized>(value: &L, out: &mut Vec<String>) {
+    let test_ctx = ctx();
     out.push(outcome("lock_objects", value.lock_objects(&test_ctx, &[]).await));
     out.push(outcome("prepare_copy_object", value.prepare_copy_object(&test_ctx, copy_spec()).await));
     let (updates, _updates_rx) = tokio::sync::mpsc::channel(1);
@@ -90,12 +111,24 @@ async fn exercise_remaining<L: ObjectLayer + ?Sized>(value: &L) -> Vec<String> {
     out.push(outcome("walk", value.walk(&test_ctx, BucketPrefix::new("photos", ""), results, WalkOptions::default()).await));
     out.push(outcome("list_objects_v2", value.list_objects_v2(&test_ctx, ListObjectsV2Args { bucket: "photos", prefix: "", continuation_token: "", delimiter: "/", max_keys: 10, fetch_owner: false, start_after: "" }).await));
     out.push(outcome("list_object_versions", value.list_object_versions(&test_ctx, ListVersionsArgs { bucket: "photos", prefix: "", marker: "", version_marker: "", delimiter: "/", max_keys: 10 }).await));
+}
+
+async fn remaining_object_calls<L: ObjectLayer + ?Sized>(value: &L, out: &mut Vec<String>) {
+    let test_ctx = ctx();
+    let opts = ObjectOptions::default;
+    let object = ObjectRef::new("photos", "a.jpg");
     out.push(outcome("get_object_n_info", value.get_object_n_info(&test_ctx, object, ReadRequest { rs: None, headers: ::http::HeaderMap::new() }, opts()).await));
     out.push(outcome("put_object", value.put_object(&test_ctx, object, put_reader(), opts()).await));
     out.push(outcome("copy_object", value.copy_object(&test_ctx, copy_spec()).await));
     out.push(outcome("transition_object", value.transition_object(&test_ctx, "photos", "a.jpg", opts()).await));
     out.push(outcome("restore_transitioned_object", value.restore_transitioned_object(&test_ctx, "photos", "a.jpg", opts()).await));
     out.push(outcome("restore_request", value.restore_request(&test_ctx, object, opts(), Default::default()).await));
+}
+
+async fn remaining_multipart<L: ObjectLayer + ?Sized>(value: &L, out: &mut Vec<String>) {
+    let test_ctx = ctx();
+    let opts = ObjectOptions::default;
+    let upload = UploadRef::new("photos", "a.jpg", "up-1");
     out.push(outcome("list_multipart_uploads", value.list_multipart_uploads(&test_ctx, ListUploadsArgs { bucket: "photos", prefix: "", key_marker: "", upload_id_marker: "", delimiter: "", max_uploads: 10 }).await));
     out.push(outcome("new_multipart_upload", value.new_multipart_upload(&test_ctx, "photos", "a.jpg", opts()).await));
     out.push(outcome("copy_object_part", value.copy_object_part(&test_ctx, CopyPartSpec { copy: copy_spec(), upload_id: "up-1", part_id: 1, start_offset: 0, length: 1 }).await));
@@ -104,11 +137,21 @@ async fn exercise_remaining<L: ObjectLayer + ?Sized>(value: &L) -> Vec<String> {
     out.push(outcome("list_object_parts", value.list_object_parts(&test_ctx, upload, PartsPage { part_number_marker: 0, max_parts: 10 }, opts()).await));
     out.push(outcome("abort_multipart_upload", value.abort_multipart_upload(&test_ctx, upload, opts()).await));
     out.push(outcome("complete_multipart_upload", value.complete_multipart_upload(&test_ctx, upload, vec![Default::default()], opts()).await));
+}
+
+async fn remaining_heal<L: ObjectLayer + ?Sized>(value: &L, out: &mut Vec<String>) {
+    let test_ctx = ctx();
     out.push(outcome("heal_format", value.heal_format(&test_ctx, true).await));
     out.push(outcome("heal_bucket", value.heal_bucket(&test_ctx, "photos", Default::default()).await));
     let heal_object: HealObjectFn = Arc::new(|_, _, _, _| Box::pin(async { Ok(()) }));
     out.push(outcome("heal_objects", value.heal_objects(&test_ctx, BucketPrefix::new("photos", ""), Default::default(), heal_object).await));
     out.push(outcome("check_abandoned_parts", value.check_abandoned_parts(&test_ctx, "photos", "a.jpg", Default::default()).await));
+}
+
+async fn remaining_metadata<L: ObjectLayer + ?Sized>(value: &L, out: &mut Vec<String>) {
+    let test_ctx = ctx();
+    let opts = ObjectOptions::default;
+    let object = ObjectRef::new("photos", "a.jpg");
     out.push(outcome("put_object_metadata", value.put_object_metadata(&test_ctx, "photos", "a.jpg", opts()).await));
     out.push(outcome("decom_tiered_object", value.decom_tiered_object(&test_ctx, object, Default::default(), opts()).await));
     out.push(outcome("put_object_tags", value.put_object_tags(&test_ctx, object, "k=v", opts()).await));
@@ -116,7 +159,6 @@ async fn exercise_remaining<L: ObjectLayer + ?Sized>(value: &L) -> Vec<String> {
     out.push(outcome("delete_object_tags", value.delete_object_tags(&test_ctx, "photos", "a.jpg", opts()).await));
     out.push(format!("sys_dirs={}", value.sys_dirs().meta()));
     out.push(format!("as_any_is_the_fake={}", value.as_any().is::<FakeObjectLayer>()));
-    out
 }
 
 #[tokio::test]

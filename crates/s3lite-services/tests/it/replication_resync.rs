@@ -154,6 +154,17 @@ async fn a_resync_that_was_running_at_shutdown_goes_on_after_the_object_it_had_r
     assert!(pool.init_resync(&ctx, Vec::new(), None).is_err(), "without an object layer there is nothing to load");
 }
 
+/// The replication difference of the source bucket, sorted by object name.
+async fn sorted_diff(replication: &Replication, ctx: &Ctx, opts: admin_types::ReplDiffOpts) -> Vec<admin_types::DiffInfo> {
+    let mut receiver = get_replication_diff(replication.server.app, ctx, replication.server.objects(), SOURCE, opts).await.expect("the difference");
+    let mut found = Vec::new();
+    while let Some(info) = receiver.recv().await {
+        found.push(info);
+    }
+    found.sort_by(|left, right| left.object.cmp(&right.object));
+    found
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_difference_lists_the_objects_the_target_does_not_have_and_those_it_refused() {
     let replication = Replication::start("diff").await;
@@ -164,28 +175,15 @@ async fn the_difference_lists_the_objects_the_target_does_not_have_and_those_it_
     replication.wait_for_status("failed", "FAILED").await;
     store_unreplicated(&replication, &["waiting", "dir/waiting-too"]).await;
     let (ctx, objects) = (Ctx::background(), replication.server.objects());
-    let diff = |opts: admin_types::ReplDiffOpts| {
-        let (ctx, objects) = (ctx.clone(), objects.clone());
-        let app = replication.server.app;
-        async move {
-            let mut receiver = get_replication_diff(app, &ctx, objects, SOURCE, opts).await.expect("the difference");
-            let mut found = Vec::new();
-            while let Some(info) = receiver.recv().await {
-                found.push(info);
-            }
-            found.sort_by(|left, right| left.object.cmp(&right.object));
-            found
-        }
-    };
 
-    let missing = diff(admin_types::ReplDiffOpts::default()).await;
+    let missing = sorted_diff(&replication, &ctx, admin_types::ReplDiffOpts::default()).await;
     assert_eq!(missing.iter().map(|info| info.object.as_str()).collect::<Vec<_>>(), ["dir/waiting-too", "failed", "waiting"]);
     assert_eq!(missing[1].targets[&replication.arn].replication_status, "FAILED");
-    let verbose = diff(admin_types::ReplDiffOpts { verbose: true, ..Default::default() }).await;
+    let verbose = sorted_diff(&replication, &ctx, admin_types::ReplDiffOpts { verbose: true, ..Default::default() }).await;
     assert!(verbose.len() >= missing.len());
-    let under_prefix = diff(admin_types::ReplDiffOpts { prefix: "dir/".to_string(), ..Default::default() }).await;
+    let under_prefix = sorted_diff(&replication, &ctx, admin_types::ReplDiffOpts { prefix: "dir/".to_string(), ..Default::default() }).await;
     assert_eq!(under_prefix.len(), 1);
-    let other_target = diff(admin_types::ReplDiffOpts { arn: "arn:minio:replication::other:dst".to_string(), ..Default::default() }).await;
+    let other_target = sorted_diff(&replication, &ctx, admin_types::ReplDiffOpts { arn: "arn:minio:replication::other:dst".to_string(), ..Default::default() }).await;
     assert!(other_target.iter().all(|info| info.targets.is_empty()), "only the targets asked for are reported");
 
     replication.server.make_bucket("plain").await;

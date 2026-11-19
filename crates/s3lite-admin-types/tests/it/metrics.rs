@@ -38,8 +38,7 @@ fn system_time_uses_the_go_time_encoding() {
     assert!(serde_json::from_str::<Holder>(r#"{"t":"yesterday"}"#).is_err());
 }
 
-#[test]
-fn scanner_metrics_merge_keeps_the_newest_cycle() {
+fn base_scanner_metrics() -> ScannerMetrics {
     let mut scanner_metrics = ScannerMetrics {
         collected_at: at("2024-01-01T00:00:00Z"),
         current_cycle: 4,
@@ -50,6 +49,10 @@ fn scanner_metrics_merge_keeps_the_newest_cycle() {
     };
     scanner_metrics.life_time_ops.insert("scan".into(), 1);
     scanner_metrics.last_minute.actions.insert("read".into(), ta(1, 10, 5, 5, 100));
+    scanner_metrics
+}
+
+fn other_scanner_metrics() -> ScannerMetrics {
     let mut other_scanner_metrics = ScannerMetrics {
         collected_at: at("2024-02-01T00:00:00Z"),
         current_cycle: 5,
@@ -63,16 +66,27 @@ fn scanner_metrics_merge_keeps_the_newest_cycle() {
     other_scanner_metrics.life_time_ilm.insert("expire".into(), 3);
     other_scanner_metrics.last_minute.actions.insert("read".into(), ta(2, 30, 3, 20, 50));
     other_scanner_metrics.last_minute.ilm.insert("transition".into(), ta(1, 1, 1, 1, 0));
-    scanner_metrics.merge(&other_scanner_metrics);
+    other_scanner_metrics
+}
+
+fn assert_scanner_metrics_merged(scanner_metrics: &ScannerMetrics) {
     assert_eq!((scanner_metrics.current_cycle, scanner_metrics.ongoing_buckets), (5, 7));
     assert_eq!(scanner_metrics.collected_at, at("2024-02-01T00:00:00Z"));
     assert_eq!(scanner_metrics.current_started, at("2024-02-01T00:00:00Z"));
     assert_eq!(scanner_metrics.cycles_completed_at.len(), 2);
-    assert!(serde_json::to_string(&scanner_metrics).unwrap().contains("cycle_complete_times\":[\"2024-01-15T00:00:00Z\""));
+    assert!(serde_json::to_string(scanner_metrics).unwrap().contains("cycle_complete_times\":[\"2024-01-15T00:00:00Z\""));
     assert_eq!((scanner_metrics.life_time_ops["scan"], scanner_metrics.life_time_ilm["expire"]), (3, 3));
     assert_eq!(scanner_metrics.last_minute.actions["read"], ta(3, 40, 3, 20, 150));
     assert_eq!(scanner_metrics.last_minute.ilm["transition"].count, 1);
     assert_eq!(scanner_metrics.active_paths, vec!["b/1", "b/2"]);
+}
+
+#[test]
+fn scanner_metrics_merge_keeps_the_newest_cycle() {
+    let mut scanner_metrics = base_scanner_metrics();
+    let other_scanner_metrics = other_scanner_metrics();
+    scanner_metrics.merge(&other_scanner_metrics);
+    assert_scanner_metrics_merged(&scanner_metrics);
     // same cycle: the longer completion history wins, older data does not move the clock back
     let mut third_scanner_metrics = ScannerMetrics { current_cycle: 5, collected_at: at("2024-03-01T00:00:00Z"), ..Default::default() };
     third_scanner_metrics.merge(&other_scanner_metrics);
@@ -153,27 +167,34 @@ fn site_resync_metrics_follow_the_newest_report() {
     assert_eq!(site_resync_metrics.resync_id, "new");
 }
 
-#[test]
-fn net_mem_and_cpu_metrics_merge() {
+fn assert_net_metrics_merge() {
     let line = |receiver: u64| NetDevLine { name: "eth0".into(), rx_bytes: receiver, ..Default::default() };
     let mut n = NetMetrics { collected_at: at("2024-01-01T00:00:00Z"), interface_name: "eth0".into(), net_stats: line(1) };
     n.merge(&NetMetrics { collected_at: at("2024-01-02T00:00:00Z"), interface_name: "eth1".into(), net_stats: line(2) });
     assert_eq!((n.net_stats.rx_bytes, n.collected_at), (3, at("2024-01-02T00:00:00Z")));
+}
 
+fn assert_mem_metrics_merge() {
     let mem = |token: u64, at_: &str| MemMetrics { collected_at: at(at_), info: MemInfo { total: token, used: token, free: token, available: token, shared: token, cache: token, buffers: token, ..Default::default() } };
     let mut test_mem = mem(10, "2024-01-01T00:00:00Z");
     test_mem.merge(&mem(5, "2024-01-03T00:00:00Z"));
     test_mem.merge(&mem(1, "2023-01-03T00:00:00Z"));
     assert_eq!((test_mem.info.total, test_mem.info.used, test_mem.info.free, test_mem.info.available, test_mem.info.shared, test_mem.info.cache, test_mem.info.buffers), (16, 16, 16, 16, 16, 16, 16));
     assert_eq!(test_mem.collected_at, at("2024-01-03T00:00:00Z"));
+}
 
+fn cpu_metrics(number: f64, load: f64, count: i32, with: bool) -> CPUMetrics {
     let times = |number: f64| TimesStat { user: number, system: number, idle: number, nice: number, iowait: number, irq: number, softirq: number, steal: number, guest: number, guest_nice: number, ..Default::default() };
-    let cpu = |number: f64, load: f64, count: i32, with: bool| CPUMetrics {
+    CPUMetrics {
         collected_at: at("2024-01-01T00:00:00Z"),
         times_stat: with.then(|| times(number)),
         load_stat: with.then_some(AvgStat { load1: load, load5: load, load15: load }),
         cpu_count: count,
-    };
+    }
+}
+
+fn assert_cpu_metrics_merge() {
+    let cpu = cpu_metrics;
     let mut test_cpu = cpu(0.0, 0.0, 0, false);
     test_cpu.merge(&cpu(1.5, 0.5, 4, true));
     assert_eq!((test_cpu.times_stat.as_ref().unwrap().user, test_cpu.load_stat.as_ref().unwrap().load5, test_cpu.cpu_count), (1.5, 0.5, 4));
@@ -189,6 +210,13 @@ fn net_mem_and_cpu_metrics_merge() {
     test_cpu.merge(&later);
     assert_eq!(test_cpu.collected_at, at("2024-05-05T00:00:00Z"));
     assert_eq!(test_cpu.times_stat.as_ref().unwrap().user, 3.5);
+}
+
+#[test]
+fn net_mem_and_cpu_metrics_merge() {
+    assert_net_metrics_merge();
+    assert_mem_metrics_merge();
+    assert_cpu_metrics_merge();
 }
 
 fn rpc(at_: SystemTime, connected: i32, ping_at: SystemTime, ping: f64, max: f64) -> RPCMetrics {
@@ -262,11 +290,14 @@ fn runtime_metrics_merge_adds_values_and_histograms() {
     assert!(wire.find("\"gc\"").unwrap() < wire.find("\"heap\"").unwrap(), "{}", wire);
 }
 
-#[test]
-fn realtime_metrics_merge_everything() {
+fn base_realtime_metrics() -> RealtimeMetrics {
     let mut realtime_metrics = RealtimeMetrics { hosts: vec!["h1".into()], errors: vec!["e1".into()], ..Default::default() };
     realtime_metrics.aggregated.disk = Some(disk_metric("2024-01-01T00:00:00Z", 1, 1, 1));
     realtime_metrics.by_disk.insert("sda".into(), disk_metric("2024-01-01T00:00:00Z", 1, 1, 1));
+    realtime_metrics
+}
+
+fn other_realtime_metrics() -> RealtimeMetrics {
     let mut other_realtime_metrics = RealtimeMetrics { hosts: vec!["h2".into()], errors: vec!["e2".into()], final_: true, ..Default::default() };
     other_realtime_metrics.aggregated.disk = Some(disk_metric("2024-01-02T00:00:00Z", 2, 2, 2));
     other_realtime_metrics.aggregated.scanner = Some(ScannerMetrics { current_cycle: 3, ..Default::default() });
@@ -281,10 +312,10 @@ fn realtime_metrics_merge_everything() {
     other_realtime_metrics.by_host.insert("h2".into(), Metrics::default());
     other_realtime_metrics.by_disk.insert("sda".into(), disk_metric("2024-01-02T00:00:00Z", 1, 5, 5));
     other_realtime_metrics.by_disk.insert("sdb".into(), disk_metric("2024-01-02T00:00:00Z", 1, 5, 5));
-    let before = realtime_metrics.clone().aggregated.disk.unwrap().n_disks;
-    realtime_metrics.merge(&RealtimeMetrics::default()); // sections the other side does not have are kept
-    assert_eq!(realtime_metrics.aggregated.disk.as_ref().unwrap().n_disks, before);
-    realtime_metrics.merge(&other_realtime_metrics);
+    other_realtime_metrics
+}
+
+fn assert_realtime_merged(realtime_metrics: &RealtimeMetrics) {
     assert_eq!((realtime_metrics.hosts.len(), realtime_metrics.errors.len(), realtime_metrics.final_), (2, 2, true));
     let agg = &realtime_metrics.aggregated;
     assert_eq!(agg.disk.as_ref().unwrap().n_disks, 3);
@@ -294,6 +325,17 @@ fn realtime_metrics_merge_everything() {
     assert_eq!(realtime_metrics.by_disk["sda"].n_disks, 2);
     assert_eq!(realtime_metrics.by_disk["sdb"].n_disks, 1);
     assert!(realtime_metrics.by_host.contains_key("h2"));
+}
+
+#[test]
+fn realtime_metrics_merge_everything() {
+    let mut realtime_metrics = base_realtime_metrics();
+    let other_realtime_metrics = other_realtime_metrics();
+    let before = realtime_metrics.clone().aggregated.disk.unwrap().n_disks;
+    realtime_metrics.merge(&RealtimeMetrics::default()); // sections the other side does not have are kept
+    assert_eq!(realtime_metrics.aggregated.disk.as_ref().unwrap().n_disks, before);
+    realtime_metrics.merge(&other_realtime_metrics);
+    assert_realtime_merged(&realtime_metrics);
     // merging into existing sections combines them
     realtime_metrics.merge(&other_realtime_metrics);
     assert_eq!(realtime_metrics.aggregated.disk.as_ref().unwrap().n_disks, 5);

@@ -50,25 +50,40 @@ async fn refused_connections_fail_immediately_and_read_as_network_errors() {
     assert!(is_network_or_host_down(&error, true));
 }
 
-#[test]
-fn network_error_classification() {
-    let io = |k| anyhow::Error::new(std::io::Error::new(k, "x"));
+fn io_error(kind: std::io::ErrorKind) -> anyhow::Error {
+    anyhow::Error::new(std::io::Error::new(kind, "x"))
+}
+
+fn assert_io_error_classification() {
     use std::io::ErrorKind::*;
-    for k in [ConnectionRefused, ConnectionReset, ConnectionAborted, NotConnected, BrokenPipe, AddrNotAvailable] {
-        assert!(is_network_or_host_down(&io(k), false), "{k:?}");
+    for kind in [ConnectionRefused, ConnectionReset, ConnectionAborted, NotConnected, BrokenPipe, AddrNotAvailable] {
+        assert!(is_network_or_host_down(&io_error(kind), false), "{kind:?}");
     }
-    assert!(is_network_or_host_down(&io(TimedOut), false));
-    assert!(!is_network_or_host_down(&io(TimedOut), true), "timeouts are expected");
-    assert!(!is_network_or_host_down(&io(NotFound), false));
+    assert!(is_network_or_host_down(&io_error(TimedOut), false));
+    assert!(!is_network_or_host_down(&io_error(TimedOut), true), "timeouts are expected");
+    assert!(!is_network_or_host_down(&io_error(NotFound), false));
+}
+
+fn assert_network_texts() {
     for item in ["dial tcp 1.2.3.4: connection refused", "no such host", "read: connection reset by peer", "write: broken pipe", "network is unreachable", "no route to host", "lookup foo on 1.1.1.1"] {
         assert!(is_network_or_host_down(&anyhow::anyhow!(item), false), "{}", item);
     }
     assert!(is_network_or_host_down(&anyhow::anyhow!("i/o timeout"), false));
     assert!(!is_network_or_host_down(&anyhow::anyhow!("i/o timeout"), true));
     assert!(is_network_or_host_down(&anyhow::anyhow!("operation timed out"), false));
+}
+
+fn assert_other_texts() {
     assert!(!is_network_or_host_down(&anyhow::anyhow!("context canceled"), false));
     assert!(!is_network_or_host_down(&anyhow::anyhow!("context deadline exceeded: dial tcp"), false));
     assert!(!is_network_or_host_down(&anyhow::anyhow!("something else"), false));
+}
+
+#[test]
+fn network_error_classification() {
+    assert_io_error_classification();
+    assert_network_texts();
+    assert_other_texts();
 }
 
 #[tokio::test]

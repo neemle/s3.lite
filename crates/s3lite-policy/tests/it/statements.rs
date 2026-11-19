@@ -3,8 +3,8 @@ use crate::common::{args, args_cv, cv, invalid, statement};
 use s3lite_policy::domain::policy::condition::*;
 use s3lite_policy::domain::policy::*;
 
-fn allows(body: &str, a: &Args) -> bool {
-    statement(body).is_allowed(a)
+fn allows(body: &str, args: &Args) -> bool {
+    statement(body).is_allowed(args)
 }
 
 const GET_IN_B: &str = r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}"#;
@@ -271,22 +271,22 @@ fn table_and_vectors_validation_errors() {
 
 #[test]
 fn statement_equality_and_clone() {
-    let a = statement(GET_IN_B);
-    let b = statement(GET_IN_B);
-    assert!(a.equals(&b));
-    assert_eq!(a, b);
+    let test_statement = statement(GET_IN_B);
+    let other_statement = statement(GET_IN_B);
+    assert!(test_statement.equals(&other_statement));
+    assert_eq!(test_statement, other_statement);
     let other = statement(r#"{"Effect":"Allow","Action":["s3:PutObject"],"Resource":["arn:aws:s3:::b/*"]}"#);
-    assert!(!a.equals(&other));
+    assert!(!test_statement.equals(&other));
     let deny = statement(r#"{"Effect":"Deny","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}"#);
-    assert!(!a.equals(&deny), "the effect is part of the identity");
+    assert!(!test_statement.equals(&deny), "the effect is part of the identity");
     let with_cond = statement(
         r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"],"Condition":{"Bool":{"aws:SecureTransport":["true"]}}}"#,
     );
-    assert!(!a.equals(&with_cond));
+    assert!(!test_statement.equals(&with_cond));
     let not_res = statement(r#"{"Effect":"Allow","Action":["s3:GetObject"],"NotResource":["arn:aws:s3:::b/*"]}"#);
-    assert!(!a.equals(&not_res));
+    assert!(!test_statement.equals(&not_res));
     let not_act = statement(r#"{"Effect":"Allow","NotAction":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}"#);
-    assert!(!a.equals(&not_act));
+    assert!(!test_statement.equals(&not_act));
 }
 
 #[test]

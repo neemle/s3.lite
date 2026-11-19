@@ -4,7 +4,7 @@ use anyhow::anyhow;
 use s3lite_kernel::domain::kernel::cachevalue::{new, new_from_func, AsyncUpdateFn, Opts};
 use s3lite_kernel::domain::kernel::{amztime, net, parse, pathx};
 use s3lite_kernel::internal::bucket::bandwidth::new_bucket_measurement;
-use s3lite_kernel::internal::ioutil::{io_pipe, os_same_file};
+use s3lite_kernel::internal::ioutil::{io_pipe, os_same_file, IoPipeWriter};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -127,21 +127,28 @@ async fn an_async_error_without_last_good_is_returned_whatever_the_options() {
     assert_eq!(cache.get_async().await.unwrap_err().to_string(), "source down");
 }
 
+type WriteHandle = std::thread::JoinHandle<std::io::Result<usize>>;
+
+fn spawn_write(writer: &Arc<IoPipeWriter>, bytes: &'static [u8]) -> WriteHandle {
+    let writer = writer.clone();
+    std::thread::spawn(move || writer.write_from(bytes))
+}
+
+/// Starts two writers on the pipe; the second one has to wait for the first one's data.
+fn spawn_two_writers(writer: &Arc<IoPipeWriter>) -> (WriteHandle, WriteHandle) {
+    let first = spawn_write(writer, b"one");
+    std::thread::sleep(Duration::from_millis(60));
+    let second = spawn_write(writer, b"two");
+    std::thread::sleep(Duration::from_millis(60));
+    (first, second)
+}
+
 #[test]
 fn a_pending_writer_fails_when_the_reader_closes_or_the_writer_is_closed_under_it() {
     // reader side: the second writer waits for the first one's data, then the reader goes away
     let (reader, writer) = io_pipe();
     let writer = Arc::new(writer);
-    let first = {
-        let writer = writer.clone();
-        std::thread::spawn(move || writer.write_from(b"one"))
-    };
-    std::thread::sleep(Duration::from_millis(60));
-    let second = {
-        let writer = writer.clone();
-        std::thread::spawn(move || writer.write_from(b"two"))
-    };
-    std::thread::sleep(Duration::from_millis(60));
+    let (first, second) = spawn_two_writers(&writer);
     reader.close_with_error(Some(anyhow!("reader gone"))).unwrap();
     assert_eq!(second.join().unwrap().unwrap_err().to_string(), "reader gone");
     assert_eq!(first.join().unwrap().unwrap_err().to_string(), "reader gone");
@@ -149,16 +156,7 @@ fn a_pending_writer_fails_when_the_reader_closes_or_the_writer_is_closed_under_i
     // writer side: the second writer waits, the pipe is closed from the writer end
     let (reader, writer) = io_pipe();
     let writer = Arc::new(writer);
-    let first = {
-        let writer = writer.clone();
-        std::thread::spawn(move || writer.write_from(b"one"))
-    };
-    std::thread::sleep(Duration::from_millis(60));
-    let second = {
-        let writer = writer.clone();
-        std::thread::spawn(move || writer.write_from(b"two"))
-    };
-    std::thread::sleep(Duration::from_millis(60));
+    let (first, second) = spawn_two_writers(&writer);
     writer.close().unwrap();
     assert_eq!(second.join().unwrap().unwrap_err().to_string(), "io: read/write on closed pipe");
     let mut buffer = [0u8; 8];

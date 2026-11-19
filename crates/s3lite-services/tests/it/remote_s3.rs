@@ -175,25 +175,56 @@ fn bucket_call(state: &RemoteState, request: &Req) -> Resp {
     }
 }
 
+fn not_served() -> Resp {
+    error(405, "MethodNotAllowed", "not served by the remote")
+}
+
 fn object_call(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
     match request.method.as_str() {
-        "POST" if request.has_query("uploads") => start_upload(state, request, key),
-        "POST" if request.has_query("uploadId") => complete_upload(state, request, key),
-        "DELETE" if request.has_query("uploadId") => {
-            state.uploads.remove(request.q("uploadId").unwrap_or_default());
-            Resp::new(204)
-        }
-        "PUT" if request.has_query("uploadId") => put_part(state, request),
-        "PUT" if request.has_query("tagging") => put_tagging(state, request, key),
+        "POST" => post_object_call(state, request, key),
+        "PUT" => put_object_call(state, request, key),
         "GET" if request.has_query("tagging") => get_tagging(state, request, key),
-        "DELETE" if request.has_query("tagging") => set_tags(state, request, key, Vec::new()),
-        "PUT" if request.has_query("retention") || request.has_query("legal-hold") => Resp::ok(),
-        "PUT" if request.header("x-amz-copy-source").is_some() => copy_over_itself(state, request, key),
-        "PUT" => put_object(state, request, key),
         "GET" | "HEAD" => read_object(state, request, key),
-        "DELETE" => delete_object(state, request, key),
-        _ => error(405, "MethodNotAllowed", "not served by the remote"),
+        "DELETE" => delete_object_call(state, request, key),
+        _ => not_served(),
     }
+}
+
+fn post_object_call(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
+    if request.has_query("uploads") {
+        return start_upload(state, request, key);
+    }
+    if request.has_query("uploadId") {
+        return complete_upload(state, request, key);
+    }
+    not_served()
+}
+
+fn put_object_call(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
+    if request.has_query("uploadId") {
+        return put_part(state, request);
+    }
+    if request.has_query("tagging") {
+        return put_tagging(state, request, key);
+    }
+    if request.has_query("retention") || request.has_query("legal-hold") {
+        return Resp::ok();
+    }
+    if request.header("x-amz-copy-source").is_some() {
+        return copy_over_itself(state, request, key);
+    }
+    put_object(state, request, key)
+}
+
+fn delete_object_call(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
+    if request.has_query("uploadId") {
+        state.uploads.remove(request.q("uploadId").unwrap_or_default());
+        return Resp::new(204);
+    }
+    if request.has_query("tagging") {
+        return set_tags(state, request, key, Vec::new());
+    }
+    delete_object(state, request, key)
 }
 
 fn put_object(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
@@ -212,6 +243,34 @@ fn find_version<'a>(state: &'a mut RemoteState, request: &Req, key: &str) -> Opt
     }
 }
 
+/// The `(first, last)` byte range of a `Range: bytes=first-[last]` header.
+fn requested_range(request: &Req) -> Option<(usize, Option<usize>)> {
+    request.header("range").and_then(|value| value.strip_prefix("bytes=")).and_then(|value| value.split_once('-')).map(|(start, end)| (start.parse::<usize>().unwrap_or(0), end.parse::<usize>().ok()))
+}
+
+/// The body of the answer and the response that starts it (a full or a partial one).
+fn ranged_response(version: &RemoteVersion, range: Option<(usize, Option<usize>)>) -> (Vec<u8>, Resp) {
+    let total = version.data.len();
+    match range {
+        Some((first, last)) => {
+            let last = last.map_or(total - 1, |last| last.min(total - 1));
+            (version.data[first..=last].to_vec(), Resp::new(206).header("Content-Range", &format!("bytes {first}-{last}/{total}")))
+        }
+        None => (version.data.clone(), Resp::ok()),
+    }
+}
+
+fn with_object_headers(response: Resp, version: &RemoteVersion, length: usize) -> Resp {
+    let mut response = response.header("ETag", &format!("\"{}\"", version.etag())).header("Last-Modified", "Tue, 02 Jan 2024 03:04:05 GMT").header("x-amz-version-id", &version.version_id).header("Content-Length", &length.to_string());
+    for (name, value) in &version.headers {
+        response = response.header(name, value);
+    }
+    if !version.tags.is_empty() {
+        response = response.header("x-amz-tagging-count", &version.tags.len().to_string());
+    }
+    response
+}
+
 fn read_object(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
     let head = request.method == "HEAD";
     let missing = || if head { Resp::new(404) } else { error(404, "NoSuchKey", "the key does not exist") };
@@ -221,27 +280,14 @@ fn read_object(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
     if version.delete_marker {
         return Resp::new(if request.has_query("versionId") { 405 } else { 404 }).header("x-amz-delete-marker", "true").header("x-amz-version-id", &version.version_id);
     }
-    let total = version.data.len();
-    let range = request.header("range").and_then(|value| value.strip_prefix("bytes=")).and_then(|value| value.split_once('-')).map(|(start, end)| (start.parse::<usize>().unwrap_or(0), end.parse::<usize>().ok()));
+    let range = requested_range(request);
     if let Some((first, _)) = range
-        && first >= total
+        && first >= version.data.len()
     {
         return if head { Resp::new(416) } else { error(416, "InvalidRange", "the requested range is not satisfiable") };
     }
-    let (body, response) = match range {
-        Some((first, last)) => {
-            let last = last.map_or(total - 1, |last| last.min(total - 1));
-            (version.data[first..=last].to_vec(), Resp::new(206).header("Content-Range", &format!("bytes {first}-{last}/{total}")))
-        }
-        None => (version.data.clone(), Resp::ok()),
-    };
-    let mut response = response.header("ETag", &format!("\"{}\"", version.etag())).header("Last-Modified", "Tue, 02 Jan 2024 03:04:05 GMT").header("x-amz-version-id", &version.version_id).header("Content-Length", &body.len().to_string());
-    for (name, value) in &version.headers {
-        response = response.header(name, value);
-    }
-    if !version.tags.is_empty() {
-        response = response.header("x-amz-tagging-count", &version.tags.len().to_string());
-    }
+    let (body, response) = ranged_response(&version, range);
+    let response = with_object_headers(response, &version, body.len());
     if head {
         return response;
     }

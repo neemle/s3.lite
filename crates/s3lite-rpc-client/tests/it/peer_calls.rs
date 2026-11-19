@@ -297,8 +297,16 @@ async fn check_broken_bodies(client: &PeerRESTClient, ctx: &grid::Ctx) {
 
 // a peer that answers 500
 async fn check_status_errors(client: &PeerRESTClient, ctx: &grid::Ctx, release: &BinaryRelease<'_>) {
+    check_status_errors_of_plain_calls(client, ctx).await;
+    check_status_errors_of_body_calls(client, ctx, release).await;
+}
+
+async fn check_status_errors_of_plain_calls(client: &PeerRESTClient, ctx: &grid::Ctx) {
     assert!(client.start_profiling(ctx, "cpu").await.is_err());
     assert!(client.commit_binary(ctx).await.is_err());
+}
+
+async fn check_status_errors_of_body_calls(client: &PeerRESTClient, ctx: &grid::Ctx, release: &BinaryRelease<'_>) {
     assert!(client.dev_null(ctx, rest::RequestBody::Buffer(bytes::Bytes::new())).await.is_err());
     assert!(client.get_replication_mrf(ctx, "b").await.is_err());
     assert!(client.verify_binary(ctx, release, rest::RequestBody::Buffer(bytes::Bytes::new())).await.is_err());

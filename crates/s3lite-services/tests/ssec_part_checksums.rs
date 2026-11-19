@@ -29,7 +29,7 @@ fn ssec_object() -> FileInfo {
 }
 
 fn part_crc(oi: &ObjectInfo, i: usize) -> Option<String> {
-    oi.parts[i].checksums.as_ref().and_then(|m| m.get("CRC32")).cloned()
+    oi.parts[i].checksums.as_ref().and_then(|part| part.get("CRC32")).cloned()
 }
 
 #[test]

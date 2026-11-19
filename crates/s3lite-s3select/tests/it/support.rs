@@ -23,8 +23,8 @@ pub struct Outcome {
 struct Mem(Cursor<Vec<u8>>);
 
 impl Read for Mem {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.0.read(p)
+    fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(bytes)
     }
 }
 
@@ -80,29 +80,29 @@ fn headers(hb: &[u8]) -> HashMap<String, String> {
         let k = String::from_utf8_lossy(&hb[j + 1..j + 1 + n]).to_string();
         j += 1 + n;
         assert_eq!(hb[j], 7, "string header value type");
-        let l = u16::from_be_bytes([hb[j + 1], hb[j + 2]]) as usize;
-        hd.insert(k, String::from_utf8_lossy(&hb[j + 3..j + 3 + l]).to_string());
-        j += 3 + l;
+        let value = u16::from_be_bytes([hb[j + 1], hb[j + 2]]) as usize;
+        hd.insert(k, String::from_utf8_lossy(&hb[j + 3..j + 3 + value]).to_string());
+        j += 3 + value;
     }
     hd
 }
 
 fn summarize(stream: &[u8]) -> Outcome {
-    let mut o = Outcome::default();
+    let mut outcome = Outcome::default();
     for (hd, payload) in frames(stream) {
         let kind = hd.get(":event-type").or(hd.get(":error-code")).cloned().unwrap_or_default();
-        o.messages.push(kind.clone());
+        outcome.messages.push(kind.clone());
         match kind.as_str() {
-            "Records" => o.records.push_str(&String::from_utf8_lossy(&payload)),
-            "Stats" => o.stats = Some(String::from_utf8_lossy(&payload).to_string()),
+            "Records" => outcome.records.push_str(&String::from_utf8_lossy(&payload)),
+            "Stats" => outcome.stats = Some(String::from_utf8_lossy(&payload).to_string()),
             _ if hd.get(":message-type").map(String::as_str) == Some("error") => {
                 let message = hd.get(":error-message").cloned().unwrap_or_default();
-                o.stream_error = Some((kind, message));
+                outcome.stream_error = Some((kind, message));
             }
             _ => {}
         }
     }
-    o
+    outcome
 }
 
 fn object_reader(object: Vec<u8>) -> NewReader {
@@ -144,10 +144,10 @@ pub async fn run_parsed(object: &[u8], request: &SelectRequest) -> Outcome {
     Outcome { go_panic: panic, ..summarize(&bytes) }
 }
 
-fn rejected(e: &anyhow::Error) -> Outcome {
-    let (code, message) = match as_select_error(e) {
+fn rejected(error: &anyhow::Error) -> Outcome {
+    let (code, message) = match as_select_error(error) {
         Some((code, message, _)) => (code, message),
-        None => ("?".to_string(), e.to_string()),
+        None => ("?".to_string(), error.to_string()),
     };
     Outcome { request_error: Some((code, message)), ..Outcome::default() }
 }

@@ -11,7 +11,7 @@ fn run_sync(object: &[u8], request: &str) -> Outcome {
 
 fn assert_no_panic(label: &str, object: &[u8], request: &str) -> Outcome {
     match catch_panic(|| run_sync(object, request)) {
-        Ok(o) => o,
+        Ok(value) => value,
         Err(message) => panic!("{label}: panicked: {message}"),
     }
 }
@@ -29,26 +29,26 @@ impl Rng {
 }
 
 fn mutate(source: &[u8], rng: &mut Rng) -> Vec<u8> {
-    let mut v = source.to_vec();
+    let mut source_bytes = source.to_vec();
     for _ in 0..1 + rng.next() % 4 {
-        let at = (rng.next() as usize) % v.len().max(1);
+        let at = (rng.next() as usize) % source_bytes.len().max(1);
         match rng.next() % 4 {
-            0 if !v.is_empty() => v[at] = rng.next() as u8,
-            1 if !v.is_empty() => {
-                v.remove(at);
+            0 if !source_bytes.is_empty() => source_bytes[at] = rng.next() as u8,
+            1 if !source_bytes.is_empty() => {
+                source_bytes.remove(at);
             }
-            2 => v.insert(at.min(v.len()), rng.next() as u8),
-            _ => v.truncate(at),
+            2 => source_bytes.insert(at.min(source_bytes.len()), rng.next() as u8),
+            _ => source_bytes.truncate(at),
         }
     }
-    v
+    source_bytes
 }
 
 #[test]
 fn a_query_at_the_nesting_limit_evaluates_without_overflowing_the_stack() {
     let sql = format!("select s.id from s3object s where {}s.id = '2'{}", "(".repeat(30), ")".repeat(30));
-    let o = assert_no_panic("deep but legal", CSV_OBJECT.as_bytes(), &request(&sql, CSV_IN, CSV_OUT));
-    assert_eq!(o.records, "2
+    let outcome = assert_no_panic("deep but legal", CSV_OBJECT.as_bytes(), &request(&sql, CSV_IN, CSV_OUT));
+    assert_eq!(outcome.records, "2
 ");
 }
 
@@ -75,8 +75,8 @@ fn an_oversized_csv_record_is_an_error_event() {
     let mut object = b"a,b\n".to_vec();
     object.extend(std::iter::repeat_n(b'x', 2 << 20));
     object.extend_from_slice(b",1\n");
-    let o = assert_no_panic("2 MiB field", &object, &request("select * from s3object", CSV_IN, CSV_OUT));
-    assert!(o.stream_error.is_some() || o.request_error.is_some(), "{:?}", o.messages);
+    let outcome = assert_no_panic("2 MiB field", &object, &request("select * from s3object", CSV_IN, CSV_OUT));
+    assert!(outcome.stream_error.is_some() || outcome.request_error.is_some(), "{:?}", outcome.messages);
 }
 
 #[test]
@@ -132,7 +132,7 @@ fn mutated_csv_and_json_objects_never_panic() {
 
 #[test]
 fn a_parquet_request_without_the_server_switch_is_rejected() {
-    let q = request("select * from s3object", "<Parquet/>", CSV_OUT);
-    let o = assert_no_panic("parquet off", b"PAR1garbagePAR1", &q);
-    assert!(o.request_error.is_some(), "{o:?}");
+    let test_request = request("select * from s3object", "<Parquet/>", CSV_OUT);
+    let outcome = assert_no_panic("parquet off", b"PAR1garbagePAR1", &test_request);
+    assert!(outcome.request_error.is_some(), "{outcome:?}");
 }
