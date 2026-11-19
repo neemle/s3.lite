@@ -47,6 +47,7 @@ fn a_retry_policy_takes_a_duration_as_text_or_number_and_refuses_negative_values
     assert_eq!(retry(r#"{"delay":null}"#).unwrap().delay, 0);
     assert_eq!(retry("{}").unwrap().attempts, 0);
     assert!(retry(r#"{"delay":"soon"}"#).is_err());
+    assert!(retry(r#"{"delay":[1]}"#).is_err(), "a duration is a number or a text");
     assert_eq!(serde_json::to_value(retry(r#"{"attempts":2,"delay":"2ns"}"#).unwrap()).unwrap(), serde_json::json!({"attempts": 2, "delay": 2}));
 
     let invalid = |attempts: i64, delay: i64| BatchJobRetry { line: 1, col: 5, attempts, delay };
@@ -92,6 +93,7 @@ fn a_size_of_a_job_is_a_number_or_a_humanized_text() {
     assert_eq!(size("\"5MiB\"").unwrap(), BatchJobSize(5 * 1024 * 1024));
     assert_eq!(size("\"2KB\"").unwrap(), BatchJobSize(2000));
     assert!(size("\"large\"").is_err());
+    assert!(size("[1]").is_err(), "a size is a number or a text");
     assert_eq!(serde_json::to_string(&BatchJobSize(77)).unwrap(), "77");
     let filter: BatchJobSizeFilter = serde_json::from_str(r#"{"lessThan":"1MiB","greaterThan":10}"#).unwrap();
     assert_eq!((filter.upper_bound, filter.lower_bound), (BatchJobSize(1 << 20), BatchJobSize(10)));
@@ -131,6 +133,9 @@ fn the_latency_of_the_last_minute_goes_through_json_with_its_sixty_elements() {
     let back: LastMinuteLatency = serde_json::from_value(json.clone()).unwrap();
     assert_eq!((back.totals[59].total, back.totals[59].n, back.last_sec), (9, 7, 123));
 
+    let mut not_a_list = json.clone();
+    not_a_list["Totals"] = serde_json::json!("sixty");
+    assert!(serde_json::from_value::<LastMinuteLatency>(not_a_list).is_err());
     let mut short = json;
     short["Totals"].as_array_mut().unwrap().pop();
     assert!(serde_json::from_value::<LastMinuteLatency>(short).unwrap_err().to_string().contains("expected 60 elements"));
