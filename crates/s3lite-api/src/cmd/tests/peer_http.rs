@@ -1,4 +1,4 @@
-//! The HTTP half of the peer REST server: the calls that stream or run long (binary update, profiling, speed tests,
+//! The HTTP half of the peer REST server: the calls that stream or run long (speed tests,
 //! replication backlog, network sink), against a running node.
 use super::server::TestServer;
 use crate::cmd::*;

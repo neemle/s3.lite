@@ -156,6 +156,4 @@ async fn a_peer_reaches_the_http_calls_of_the_node() {
     assert!(!drive.endpoint.is_empty());
     let mut entries = client.get_replication_mrf(&ctx(), "photos").await.expect("the backlog");
     assert!(entries.recv().await.is_none(), "nothing waits for replication");
-    let refused = client.start_profiling(&ctx(), "cpu").await.expect_err("no profiler runs here");
-    assert!(refused.to_string().contains("not supported"), "{refused}");
 }

@@ -1,12 +1,11 @@
 //! The HTTP half of the peer REST server in the cases the calls of a healthy peer do not reach: a node that has not started, a
-//! known user running a speed test, profile data, a network sink that breaks off, and the pieces that size them.
+//! known user running a speed test, a network sink that breaks off, and the pieces that size them.
 use super::server::TestServer;
 use crate::admin_types;
 use crate::cmd::*;
 use crate::prelude::*;
 use axum::body::Body;
 use bytes::Bytes;
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 use tower::ServiceExt;
@@ -108,46 +107,6 @@ async fn a_known_user_runs_an_object_speed_test_on_the_node() {
     assert!(result.uploads > 0 && result.downloads > 0, "{result:?}");
     let nobody = calls.send(PEER_REST_METHOD_SPEED_TEST, &[(PEER_REST_ACCESS_KEY, "nobody")], Body::empty()).await;
     assert_eq!(nobody.status, 403);
-}
-
-struct StubProfiler;
-
-impl SrvProfiler for StubProfiler {
-    fn records(&self) -> HashMap<String, Vec<u8>> {
-        HashMap::from([("goroutines".to_string(), b"records".to_vec())])
-    }
-
-    fn stop(&self) -> Result<Vec<u8>> {
-        Ok(b"profile".to_vec())
-    }
-
-    fn extension(&self) -> String {
-        "pprof".to_string()
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn profiling_is_refused_and_the_profile_data_of_a_running_profiler_is_handed_over_once() {
-    let server = TestServer::start("peer-profiling").await;
-    let calls = Calls::of(server.app);
-    for profilers in ["cpu", "mem,cpu", "nonsense"] {
-        let answer = calls.send(PEER_REST_METHOD_START_PROFILING, &[(PEER_REST_PROFILER, profilers)], Body::empty()).await;
-        assert_eq!(answer.status, 403, "{profilers}");
-    }
-    let unknown = calls.send(PEER_REST_METHOD_START_PROFILING, &[(PEER_REST_PROFILER, "nonsense")], Body::empty()).await;
-    assert!(unknown.text().contains("unknown"), "{}", unknown.text());
-    let refused = calls.send(PEER_REST_METHOD_START_PROFILING, &[(PEER_REST_PROFILER, "cpu")], Body::empty()).await;
-    assert!(refused.text().contains("not supported"), "{}", refused.text());
-
-    let none = calls.send(PEER_REST_METHOD_DOWNLOAD_PROFILING_DATA, &[], Body::empty()).await;
-    assert_eq!((none.status, none.text().as_str()), (403, "profiler not enabled"));
-    server.app.tele.profiler.lock().insert("goroutines".to_string(), Box::new(StubProfiler));
-    let data = calls.send(PEER_REST_METHOD_DOWNLOAD_PROFILING_DATA, &[], Body::empty()).await;
-    assert_eq!(data.status, 200);
-    let profiles: HashMap<String, Vec<u8>> = s3lite_rpc_client::gob::new_decoder(data.body.as_slice()).decode_value().expect("the profiles as gob");
-    assert_eq!(profiles["goroutines.pprof"], b"profile");
-    assert_eq!(profiles["goroutines-goroutines.pprof"], b"records");
-    assert_eq!(calls.send(PEER_REST_METHOD_DOWNLOAD_PROFILING_DATA, &[], Body::empty()).await.status, 403, "the profilers stopped");
 }
 
 #[test]

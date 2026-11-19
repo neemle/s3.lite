@@ -53,7 +53,7 @@ mod ldap_admin_flows;
 mod ldap_flows;
 mod listener_flows;
 mod lock_server;
-mod locks_profiling;
+mod lock_calls;
 mod metrics_edges;
 mod metrics_endpoints;
 mod openid_admin_flows;
