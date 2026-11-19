@@ -43,3 +43,5 @@ mod set_topology;
 mod delete_flows;
 
 mod ilm_pools;
+
+mod tiering;

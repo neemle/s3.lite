@@ -340,7 +340,7 @@ def cmd_update_files(args, out=sys.stdout):
         fresh = {k: [kinds[k]["covered"], kinds[k]["total"]] for k in FILE_KINDS}
         before = entries.get(rel)
         if before and not args.force:
-            lowered = [k for k in FILE_KINDS if (fresh[k][1] - fresh[k][0]) > (before[k][1] - before[k][0])]
+            lowered = [k for k in FILE_KINDS if before[k][1] and fresh[k][1] and fresh[k][0] * before[k][1] < before[k][0] * fresh[k][1]]
             if lowered:
                 refused.append("%s: uncovered rose in %s" % (rel, ", ".join(lowered)))
                 continue
