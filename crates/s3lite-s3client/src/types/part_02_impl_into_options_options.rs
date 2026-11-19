@@ -264,6 +264,8 @@ pub struct ListObjectsOptions {
     pub prefix: String,
     // Ignore '/' delimiter
     pub recursive: bool,
+    // Ask a server that can (an s3.lite one) to report the user metadata of each entry
+    pub with_metadata: bool,
 }
 
 #[derive(Debug, Clone, Default)]

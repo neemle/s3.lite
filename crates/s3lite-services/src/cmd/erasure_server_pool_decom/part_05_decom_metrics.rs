@@ -350,7 +350,7 @@ impl ErasureServerPools {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct DecomError {
+pub struct DecomError {
     pub err: String,
 }
 

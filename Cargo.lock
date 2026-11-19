@@ -5701,6 +5701,10 @@ name = "s3lite-testkit"
 version = "0.0.1"
 dependencies = [
  "rustls",
+ "s3lite-ctx",
+ "s3lite-ports",
+ "s3lite-services",
+ "s3lite-types",
  "tokio",
  "tokio-rustls",
 ]

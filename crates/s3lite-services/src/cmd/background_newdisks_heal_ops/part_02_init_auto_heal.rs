@@ -14,7 +14,7 @@ fn error_chain_has(error: &Error, sentinel: impl std::fmt::Display) -> bool {
     error.chain().any(|cause| cause.to_string() == sentinel_message)
 }
 
-pub(crate) async fn init_auto_heal(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
+pub async fn init_auto_heal(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
     let Some(pools) = obj_api.as_any().downcast_ref::<ErasureServerPools>() else {
         return;
     };
@@ -52,7 +52,7 @@ fn spawn_mrf_routines(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, pools: &ErasureS
     });
 }
 
-pub(crate) async fn get_local_disks_to_heal(drives: &LocalDrives, runtime: &RuntimeState) -> Endpoints {
+pub async fn get_local_disks_to_heal(drives: &LocalDrives, runtime: &RuntimeState) -> Endpoints {
     let mut disks_to_heal: Vec<Endpoint> = Vec::new();
     let local_drives = drives.snapshot();
     for disk in local_drives.iter().flatten() {
@@ -90,7 +90,7 @@ async fn check_drive_healable(ctx: &Ctx, disk: &Arc<dyn StorageAPI>) -> Result<b
     Ok(true)
 }
 
-pub(crate) async fn heal_fresh_disk(ctx: &Ctx, erasure_server_pools: &ErasureServerPools, endpoint: Endpoint) -> Result<()> {
+pub async fn heal_fresh_disk(ctx: &Ctx, erasure_server_pools: &ErasureServerPools, endpoint: Endpoint) -> Result<()> {
     let (pool_idx, set_idx) = (endpoint.pool_idx, endpoint.set_idx);
     let Some(disk) = get_storage_via_endpoint(&erasure_server_pools.deps.drives, &endpoint) else {
         return Err(anyhow!("Unexpected error disk must be initialized by now after formatting: {endpoint}"));
@@ -270,7 +270,7 @@ impl FreshDiskHealing<'_> {
 }
 
 // One tick of the monitor: the replaced disks are formatted and a heal is started for each.
-async fn heal_replaced_disks(ctx: &Ctx, erasure_server_pools: &ErasureServerPools) {
+pub async fn heal_replaced_disks(ctx: &Ctx, erasure_server_pools: &ErasureServerPools) {
     let heal_disks = erasure_server_pools.deps.heal.background_heal_state.get_heal_local_disk_endpoints();
     if heal_disks.is_empty() {
         return;
@@ -310,7 +310,7 @@ fn spawn_fresh_disk_healing(ctx: Ctx, erasure_server_pools: Arc<ErasureServerPoo
 // monitorLocalDisksAndHeal - ensures that detected new disks are healed
 //  1. Only the concerned erasure set will be listed and healed
 //  2. Only the node hosting the disk is responsible to perform the heal
-pub(crate) async fn monitor_local_disks_and_heal(ctx: &Ctx, erasure_server_pools: &ErasureServerPools) {
+pub async fn monitor_local_disks_and_heal(ctx: &Ctx, erasure_server_pools: &ErasureServerPools) {
     // Perform automatic disk healing when a disk is replaced locally.
     // (Go timer Reset after each fire == sleep per loop iteration)
     loop {
@@ -327,7 +327,7 @@ pub(crate) async fn monitor_local_disks_and_heal(ctx: &Ctx, erasure_server_pools
 
 // Auto heal failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub(crate) enum AutoHealError {
+pub enum AutoHealError {
     #[error("some items failed to heal, we will retry healing this drive again")]
     RetryHealing,
 }

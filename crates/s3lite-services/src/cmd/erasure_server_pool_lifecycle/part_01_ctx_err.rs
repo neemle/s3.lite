@@ -372,7 +372,7 @@ impl RevisionKey {
 
 // LifecycleError - a lifecycle action that does not apply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub(crate) enum LifecycleError {
+pub enum LifecycleError {
     /// An ordinary ILM rejection is not evidence that the version is absent. In
     /// particular it must not acknowledge a pending replication purge.
     #[error("lifecycle expiry no longer applies")]

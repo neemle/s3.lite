@@ -23,7 +23,7 @@ impl std::fmt::Display for BatchExpireJobError {
 impl std::error::Error for BatchExpireJobError {}
 
 // maxBatchRules maximum number of rules a batch-expiry job supports
-pub(crate) const MAX_BATCH_RULES: usize = 50;
+pub const MAX_BATCH_RULES: usize = 50;
 
 impl BatchJobExpire {
     // Validate validates the job definition input
@@ -37,7 +37,7 @@ impl BatchJobExpire {
         }
         self.ensure_bucket_exists(ctx, object_layer).await?;
         if self.rules.len() > MAX_BATCH_RULES {
-            return Err(BatchExpireJobError::new("Too many rules. Batch expire job can't have more than 100 rules").into());
+            return Err(BatchExpireJobError::new(format!("Too many rules. Batch expire job can't have more than {MAX_BATCH_RULES} rules")).into());
         }
         for rule in self.rules.iter() {
             rule.ensure_valid().map_err(|error| BatchExpireJobError::new(format!("Invalid batch expire rule: {error}")))?;

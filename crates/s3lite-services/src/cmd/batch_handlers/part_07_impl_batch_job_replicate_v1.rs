@@ -20,17 +20,17 @@ impl BatchJobReplicateV1 {
 
 /// Walks the source bucket of a push in this cluster and hands the objects that pass the filter to the workers.
 #[derive(Clone)]
-pub(super) struct SourceWalk {
+pub struct SourceWalk {
     run: Arc<ReplicationRun>,
     ctx: Ctx,
 }
 
 impl SourceWalk {
-    pub(super) fn new(run: &Arc<ReplicationRun>, ctx: &Ctx) -> Self {
+    pub fn new(run: &Arc<ReplicationRun>, ctx: &Ctx) -> Self {
         SourceWalk { run: run.clone(), ctx: ctx.clone() }
     }
 
-    pub(super) async fn feed(&self, dispatch: &mut Dispatch) {
+    pub async fn feed(&self, dispatch: &mut Dispatch) {
         let (sender, mut receiver) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(100);
         tokio::spawn(self.clone().walk_prefixes(sender));
         while let Some(item) = receiver.recv().await {

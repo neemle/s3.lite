@@ -140,7 +140,7 @@ impl ObjSweeper {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Jentry {
+pub struct Jentry {
     pub bucket: String,
     pub object: String,
     pub remote_object: String,

@@ -17,15 +17,15 @@ use crate::internal::event;
 use crate::internal::logger;
 use crate::pkg::policy;
 
-pub(crate) const LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG_FILE: &str = "object-lock-enabled.json";
-pub(crate) const LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG: &str = r#"{"x-amz-bucket-object-lock-enabled":true}"#;
+pub const LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG_FILE: &str = "object-lock-enabled.json";
+pub const LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG: &str = r#"{"x-amz-bucket-object-lock-enabled":true}"#;
 
-pub(crate) const BUCKET_METADATA_FILE: &str = ".metadata.bin";
-pub(crate) const BUCKET_METADATA_FORMAT: u16 = 1;
-pub(crate) const BUCKET_METADATA_VERSION: u16 = 1;
+pub const BUCKET_METADATA_FILE: &str = ".metadata.bin";
+pub const BUCKET_METADATA_FORMAT: u16 = 1;
+pub const BUCKET_METADATA_VERSION: u16 = 1;
 
-pub(crate) static ENABLED_BUCKET_OBJECT_LOCK_CONFIG: LazyLock<Vec<u8>> = LazyLock::new(|| br#"<ObjectLockConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><ObjectLockEnabled>Enabled</ObjectLockEnabled></ObjectLockConfiguration>"#.to_vec());
-pub(crate) static ENABLED_BUCKET_VERSIONING_CONFIG: LazyLock<Vec<u8>> = LazyLock::new(|| br#"<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>"#.to_vec());
+pub static ENABLED_BUCKET_OBJECT_LOCK_CONFIG: LazyLock<Vec<u8>> = LazyLock::new(|| br#"<ObjectLockConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><ObjectLockEnabled>Enabled</ObjectLockEnabled></ObjectLockConfiguration>"#.to_vec());
+pub static ENABLED_BUCKET_VERSIONING_CONFIG: LazyLock<Vec<u8>> = LazyLock::new(|| br#"<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>"#.to_vec());
 
 // Bucket CORS configuration file.
 pub const BUCKET_CORS_CONFIG: &str = "cors.xml";
@@ -127,7 +127,7 @@ pub struct BucketMetadata {
 }
 
 // newBucketMetadata creates BucketMetadata with the supplied name and Created to Now.
-pub(crate) fn new_bucket_metadata(name: &str) -> BucketMetadata {
+pub fn new_bucket_metadata(name: &str) -> BucketMetadata {
     BucketMetadata {
         name: name.to_string(),
         notification_config: Some(Arc::new(event::Config {
@@ -187,7 +187,7 @@ impl BucketMetadata {
 
     // SetCreatedAt preserves the CreatedAt time for bucket across sites in site replication. It defaults to
     // creation time of bucket on this cluster in all other cases.
-    pub(crate) fn set_created_at(&mut self, created_at: Timestamp) {
+    pub fn set_created_at(&mut self, created_at: Timestamp) {
         if self.created.is_zero() {
             self.created = utc_now();
         }
@@ -326,8 +326,8 @@ impl BucketMetadataLoad<'_> {
         let timeout = &self.app.buckets.bucket_metadata_migration_timeout;
         let (ctx, unlock) = lock_bucket_metadata_with_timeout(&self.app.buckets, self.ctx, self.object_api, self.bucket, timeout)
             .await
-            // TODO(port): Go wraps with %w: errors.Is(err, BucketMetadataError::BucketMetadataMigrationLockUnavailable) must hold
-            .map_err(|error| anyhow!("{}: {}", BucketMetadataError::BucketMetadataMigrationLockUnavailable, error))?;
+            // The caller tells this failure by its type (`reload_under_lock`): any failure of the lock is the same one.
+            .map_err(|_| Error::from(BucketMetadataError::BucketMetadataMigrationLockUnavailable))?;
         let _unlock = scopeguard::guard(unlock, |release| release());
         self.object_api.get_bucket_info(&ctx, self.bucket, BucketOptions { no_metadata: true, ..Default::default() }).await?;
         Box::pin(load_bucket_metadata_parse(self.app, &ctx, self.object_api, self.bucket, self.parse)).await
@@ -336,7 +336,7 @@ impl BucketMetadataLoad<'_> {
 
 // BucketMetadataError - the bucket metadata system cannot answer yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub(crate) enum BucketMetadataError {
+pub enum BucketMetadataError {
     #[error("bucket metadata migration lock unavailable")]
     BucketMetadataMigrationLockUnavailable,
     #[error("bucket metadata not initialized yet")]

@@ -51,7 +51,7 @@ pub fn encode_response<T: Serialize>(response: &T) -> Vec<u8> {
 // The STS responses carry the namespace of the STS API on their root element (`xml:"https://sts.amazonaws.com/doc/2011-06-15/
 // AssumeRole...Response"` in Go); serde/quick-xml cannot express that on the struct, so it is injected here for the same set of
 // root elements. S3 clients refuse an STS response without it.
-pub(crate) fn add_stsxmlns(text: &str) -> std::borrow::Cow<'_, str> {
+pub fn add_stsxmlns(text: &str) -> std::borrow::Cow<'_, str> {
     const STS_ROOTS: &[&str] = &[
         "AssumeRoleResponse", "AssumeRoleWithWebIdentityResponse", "AssumeRoleWithClientGrantsResponse",
         "AssumeRoleWithLDAPIdentityResponse", "AssumeRoleWithCertificateResponse", "AssumeRoleWithCustomTokenResponse", "ErrorResponse",
@@ -267,6 +267,6 @@ pub async fn set_object_headers(env: &HeaderEnv<'_>, headers: &mut ::http::Heade
 
 // needsEncoding reports whether s contains any bytes that need to be encoded.
 // see mime.needsEncoding
-pub(crate) fn needs_mime_encoding(text: &str) -> bool {
+pub fn needs_mime_encoding(text: &str) -> bool {
     text.chars().any(|character| (character < ' ' || character > '~') && character != '\t')
 }

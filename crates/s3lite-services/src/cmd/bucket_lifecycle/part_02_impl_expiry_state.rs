@@ -10,12 +10,12 @@ use crate::pkg::net as xnet;
 use super::*;
 
 impl ExpiryState {
-    pub(crate) fn get_worker_ch(&self, hash: u64) -> Option<mpsc::Sender<ExpiryOpMsg>> {
+    pub fn get_worker_ch(&self, hash: u64) -> Option<mpsc::Sender<ExpiryOpMsg>> {
         let workers = self.workers.read().clone().filter(|workers| !workers.is_empty())?;
         Some(workers[(hash % (workers.len() as u64)) as usize].clone())
     }
 
-    pub(crate) fn resize_workers(self: &Arc<Self>, worker_count: i32) {
+    pub fn resize_workers(self: &Arc<Self>, worker_count: i32) {
         let worker_count = if worker_count == 0 { 100 } else { worker_count };
 
         // Lock to avoid multiple resizes to happen at the same time.
@@ -55,7 +55,7 @@ impl ExpiryState {
     // 3. Expiry of free-versions, for remote objects of transitioned object which have been expired since.
     // 4. Expiry of remote objects corresponding to objects in a
     // non-versioned/version suspended buckets
-    pub(crate) async fn worker(self: Arc<Self>, input: Arc<tokio::sync::Mutex<mpsc::Receiver<ExpiryOpMsg>>>) {
+    pub async fn worker(self: Arc<Self>, input: Arc<tokio::sync::Mutex<mpsc::Receiver<ExpiryOpMsg>>>) {
         loop {
             tokio::select! {
                 _ = self.ctx.cancelled() => {
@@ -147,22 +147,22 @@ pub fn init_background_expiry(app: &'static AppState, ctx: Ctx, object_api: Arc<
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct NoncurrentVersionsTask {
+pub struct NoncurrentVersionsTask {
     pub bucket: String,
     pub versions: Vec<ObjectToDelete>,
     pub events: Vec<lifecycle::Event>,
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct TransitionTask {
+pub struct TransitionTask {
     pub obj_info: ObjectInfo,
     pub src: LcEventSrc,
     pub event: lifecycle::Event,
 }
 
 pub struct TransitionState {
-    pub(crate) transition_ch: mpsc::Sender<TransitionTask>,
-    pub(crate) transition_ch_rx: Arc<tokio::sync::Mutex<mpsc::Receiver<TransitionTask>>>,
+    pub transition_ch: mpsc::Sender<TransitionTask>,
+    pub transition_ch_rx: Arc<tokio::sync::Mutex<mpsc::Receiver<TransitionTask>>>,
 
     pub ctx: Ctx,
     pub obj_api: parking_lot::RwLock<Option<Arc<dyn ObjectLayer>>>,
@@ -181,7 +181,7 @@ pub struct TransitionState {
 }
 
 impl TransitionState {
-    pub(crate) fn queue_transition_task(&self, object_info: ObjectInfo, event: lifecycle::Event, source: LcEventSrc) {
+    pub fn queue_transition_task(&self, object_info: ObjectInfo, event: lifecycle::Event, source: LcEventSrc) {
         let task = TransitionTask { obj_info: object_info, event, src: source };
         if self.ctx.is_cancelled() {
         } else if self.transition_ch.try_send(task).is_err()
@@ -233,18 +233,18 @@ impl TransitionState {
 
     // PendingTasks returns the number of ILM transition tasks waiting for a worker
     // goroutine.
-    pub(crate) fn pending_tasks(&self) -> usize {
+    pub fn pending_tasks(&self) -> usize {
         self.transition_ch.max_capacity() - self.transition_ch.capacity()
     }
 
     // ActiveTasks returns the number of active (ongoing) ILM transition tasks.
-    pub(crate) fn active_tasks(&self) -> i64 {
+    pub fn active_tasks(&self) -> i64 {
         self.active_tasks.load(Ordering::SeqCst)
     }
 
     // MissedImmediateTasks returns the number of tasks - deferred to scanner due
     // to tasks channel being backlogged.
-    pub(crate) fn missed_immediate_tasks(&self) -> i64 {
+    pub fn missed_immediate_tasks(&self) -> i64 {
         self.missed_immediate_tasks.load(Ordering::SeqCst)
     }
 
@@ -304,7 +304,7 @@ impl TransitionState {
         transition_log_if(&self.ctx, Err::<(), Error>(failure), &[]);
     }
 
-    pub(crate) fn add_last_day_stats(&self, tier: &str, tier_stats: TierStats) {
+    pub fn add_last_day_stats(&self, tier: &str, tier_stats: TierStats) {
         let _guard = self.last_day_mu.write();
         self.last_day_stats.lock().entry(tier.to_string()).or_default().add_stats(tier_stats);
     }
@@ -316,7 +316,7 @@ impl TransitionState {
 
     // UpdateWorkers at the end of this function leaves n goroutines waiting for
     // transition tasks
-    pub(crate) fn update_workers(self: &Arc<Self>, worker_count: i32) {
+    pub fn update_workers(self: &Arc<Self>, worker_count: i32) {
         let _guard = self.mu.lock();
         if self.obj_api.read().is_none() { // Init hasn't been called yet.
             return;
@@ -324,7 +324,7 @@ impl TransitionState {
         self.resize_workers(worker_count);
     }
 
-    pub(crate) fn resize_workers(self: &Arc<Self>, worker_count: i32) {
+    pub fn resize_workers(self: &Arc<Self>, worker_count: i32) {
         let worker_count = if worker_count == 0 { 100 } else { worker_count };
 
         while self.num_workers.load(Ordering::SeqCst) < worker_count {

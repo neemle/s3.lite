@@ -13,7 +13,14 @@ kafka-broker = ["dep:tokio", "dep:rustls", "dep:tokio-rustls"]
 # A scripted HTTP/1.1 endpoint (src/scripted_http.rs): a handler closure answers every request, the requests are recorded.
 scripted-http = ["dep:tokio"]
 
+# A running erasure server of the services layer in the test process (src/services_server.rs): four temporary drives under a real object layer and the service shells the boot wires.
+services-server = ["dep:s3lite-services", "dep:s3lite-ctx", "dep:s3lite-types", "dep:s3lite-ports", "dep:tokio"]
+
 [dependencies]
+s3lite-services = { path = "../s3lite-services", optional = true }
+s3lite-ctx = { path = "../s3lite-ctx", optional = true }
+s3lite-types = { path = "../s3lite-types", optional = true }
+s3lite-ports = { path = "../s3lite-ports", optional = true }
 tokio = { workspace = true, features = ["net", "io-util", "rt", "macros", "time"], optional = true }
 rustls = { workspace = true, optional = true }
 tokio-rustls = { workspace = true, optional = true }

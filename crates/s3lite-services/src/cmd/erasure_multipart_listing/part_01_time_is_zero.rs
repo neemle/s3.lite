@@ -146,7 +146,7 @@ pub(crate) fn multipart_legacy_identity(file_info: &FileInfo) -> bool {
 
 // Multipart listing failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub(crate) enum MultipartListingError {
+pub enum MultipartListingError {
     #[error("multipart upload identity is invalid")]
     MultipartListingIdentity,
 }

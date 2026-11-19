@@ -9,7 +9,7 @@ use super::replication_run::RemoteEndpoint;
 
 //msgp:ignore batchReplicationJobError
 #[derive(Debug, Clone, Default)]
-pub(crate) struct BatchReplicationJobError {
+pub struct BatchReplicationJobError {
     pub code: String,
     pub description: String,
     pub http_status_code: i64,
@@ -163,7 +163,7 @@ impl BatchJobRequest {
         }
     }
 
-    pub(crate) fn get_job_report_path(&self) -> Result<String> {
+    pub fn get_job_report_path(&self) -> Result<String> {
         let file_name = if self.replicate.is_some() {
             BATCH_REPL_NAME
         } else if self.key_rotate.is_some() {
@@ -227,7 +227,7 @@ fn invalid_manifest(detail: impl std::fmt::Display) -> Error {
     Error::from(BatchError::InvalidBatchJobManifest).context(format!("{}: {}", BatchError::InvalidBatchJobManifest, detail))
 }
 
-pub(crate) async fn batch_replication_opts(config: &'static ConfigState, ctx: &Ctx, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
+pub async fn batch_replication_opts(config: &'static ConfigState, ctx: &Ctx, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     // TODO: support custom storage class for remote replication
     let (mut put_opts, is_mp) = put_replication_opts(config, ctx, "", obj_info).await?;
     put_opts.internal = s3c::AdvancedPutOptions {
@@ -241,7 +241,7 @@ pub(crate) async fn batch_replication_opts(config: &'static ConfigState, ctx: &C
 }
 
 #[derive(Default)]
-pub(crate) struct BatchJobPoolState {
+pub struct BatchJobPoolState {
     pub job_owners: HashMap<String, BatchJobOwner>,
     pub discovery_done: bool,
 }

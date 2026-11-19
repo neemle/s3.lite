@@ -341,7 +341,7 @@ async fn version_listings_return_versions_delete_markers_and_prefixes() {
         }
     })
     .await;
-    let items = collect(client(&fake).list_objects(&(), "bucket", ListObjectsOptions { with_versions: true, prefix: "p/".into(), recursive: false })).await;
+    let items = collect(client(&fake).list_objects(&(), "bucket", ListObjectsOptions { with_versions: true, prefix: "p/".into(), recursive: false, with_metadata: false })).await;
     // the second page is truncated without markers: the listing stops there
     assert_eq!(pages.load(std::sync::atomic::Ordering::SeqCst), 2);
     assert_eq!(items.len(), 6);

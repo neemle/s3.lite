@@ -15,7 +15,7 @@ impl BatchJobReplicateV1 {
     // ReplicateFromSource copies one version from the remote source to the local
     // target. A write that would replace a version protected by Object Lock
     // returns ObjectLocked and leaves it.
-    pub(crate) async fn replicate_from_source(&self, env: &ReplicationEnv<'_>, source: &ObjectInfo) -> Result<()> {
+    pub async fn replicate_from_source(&self, env: &ReplicationEnv<'_>, source: &ObjectInfo) -> Result<()> {
         let target_object = if self.target.prefix.is_empty() { source.name.clone() } else { path_join(&[&self.target.prefix, &source.name]) };
         let version_id = if self.involves_s3() { String::new() } else { source.version_id.clone() };
         let principal = env.actor.sub.principal(AuthCtx::of(env.actor.app), env.ctx).await?;

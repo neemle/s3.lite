@@ -18,25 +18,25 @@ type StopFn = Arc<dyn Fn(Error) + Send + Sync>;
 
 /// The remote end of a replication job: where its client connects and how it signs in.
 #[derive(Clone, Copy)]
-pub(crate) struct RemoteEndpoint<'a> {
+pub struct RemoteEndpoint<'a> {
     endpoint: &'a str,
     credentials: &'a BatchJobReplicateCredentials,
     path_style: &'a str,
 }
 
 impl<'a> RemoteEndpoint<'a> {
-    pub(crate) fn of_source(source: &'a BatchJobReplicateSource) -> Self {
+    pub fn of_source(source: &'a BatchJobReplicateSource) -> Self {
         RemoteEndpoint { endpoint: &source.endpoint, credentials: &source.creds, path_style: &source.path }
     }
 
-    pub(crate) fn of_target(target: &'a BatchJobReplicateTarget) -> Self {
+    pub fn of_target(target: &'a BatchJobReplicateTarget) -> Self {
         RemoteEndpoint { endpoint: &target.endpoint, credentials: &target.creds, path_style: &target.path }
     }
 }
 
 impl BatchJobReplicateV1 {
     /// A client for the remote end of the job; its requests name the job in the application info.
-    pub(crate) fn connect(&self, remote: RemoteEndpoint<'_>, replication: &ReplState, job_id: &str) -> Result<s3c::Core> {
+    pub fn connect(&self, remote: RemoteEndpoint<'_>, replication: &ReplState, job_id: &str) -> Result<s3c::Core> {
         let parsed = url::parse_text(remote.endpoint)?;
         let credentials = remote.credentials;
         let core = s3c::new_core(
@@ -55,12 +55,12 @@ impl BatchJobReplicateV1 {
     }
 
     /// Whether the source or the target of the job is an S3 service rather than an s3.lite cluster.
-    pub(crate) fn involves_s3(&self) -> bool {
+    pub fn involves_s3(&self) -> bool {
         self.target.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3 || self.source.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3
     }
 
     /// The prefixes of the source to copy; the whole bucket when the job names none.
-    pub(super) fn listing_prefixes(&self) -> Vec<String> {
+    pub fn listing_prefixes(&self) -> Vec<String> {
         let prefixes = self.source.prefix.prefixes();
         if prefixes.is_empty() { vec![String::new()] } else { prefixes }
     }
@@ -68,7 +68,7 @@ impl BatchJobReplicateV1 {
 
 /// What the copy of one object works with.
 #[derive(Clone, Copy)]
-pub(crate) struct ReplicationEnv<'a> {
+pub struct ReplicationEnv<'a> {
     pub ctx: &'a Ctx,
     pub api: &'a dyn ObjectLayer,
     pub core: &'a s3c::Core,
@@ -77,7 +77,7 @@ pub(crate) struct ReplicationEnv<'a> {
 
 /// Which way a replication job copies.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Direction {
+pub enum Direction {
     /// From the remote source into a bucket of this cluster.
     Pull,
     /// From a bucket of this cluster to the remote target.
@@ -171,13 +171,13 @@ impl Drop for OwnedProgress {
 }
 
 /// One run of a replication job: the attempts that copy its objects, with the progress they report.
-pub(super) struct ReplicationRun {
-    pub(super) replication: Arc<BatchJobReplicateV1>,
-    pub(super) job: Arc<BatchJobRequest>,
-    pub(super) api: Arc<dyn ObjectLayer>,
-    pub(super) core: Arc<s3c::Core>,
-    pub(super) filter: Arc<ObjectFilter>,
-    pub(super) direction: Direction,
+pub struct ReplicationRun {
+    pub replication: Arc<BatchJobReplicateV1>,
+    pub job: Arc<BatchJobRequest>,
+    pub api: Arc<dyn ObjectLayer>,
+    pub core: Arc<s3c::Core>,
+    pub filter: Arc<ObjectFilter>,
+    pub direction: Direction,
     app: &'static AppState,
     progress: OwnedProgress,
     retry_attempts: i64,
@@ -186,7 +186,7 @@ pub(super) struct ReplicationRun {
 
 impl ReplicationRun {
     /// Prepares the run of a job, resuming its saved progress. `None` when the job has nothing left to run.
-    pub(super) async fn begin(replication: &BatchJobReplicateV1, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: Arc<BatchJobRequest>, app: &'static AppState) -> Result<Option<Self>> {
+    pub async fn begin(replication: &BatchJobReplicateV1, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: Arc<BatchJobRequest>, app: &'static AppState) -> Result<Option<Self>> {
         let progress = OwnedProgress::new(&job);
         if !progress.prepare(ctx, &*api, &job, app).await? {
             return Ok(None);
@@ -213,7 +213,7 @@ impl ReplicationRun {
     }
 
     /// Runs the attempts until one completes the job, or the retries are used up.
-    pub(super) async fn run(self: &Arc<Self>, ctx: &Ctx) -> Result<()> {
+    pub async fn run(self: &Arc<Self>, ctx: &Ctx) -> Result<()> {
         for attempt in 1..=self.retry_attempts {
             let attempt_ctx = ctx.child();
             self.forget_locked_skips();
@@ -233,7 +233,7 @@ impl ReplicationRun {
     }
 
     /// Logs an error of the run; a push logs each distinct error of a job site once.
-    pub(super) fn log(&self, ctx: &Ctx, error: Option<&Error>, site: &str) {
+    pub fn log(&self, ctx: &Ctx, error: Option<&Error>, site: &str) {
         match self.direction {
             Direction::Push => batch_log_once_if(ctx, error, &format!("{}{}", self.job.id, site), &[]),
             Direction::Pull => batch_log_if(ctx, error, &[]),
@@ -353,7 +353,7 @@ impl ReplicationRun {
 }
 
 /// Hands the objects found by a scan of the source to the workers of one attempt.
-pub(super) struct Dispatch {
+pub struct Dispatch {
     run: Arc<ReplicationRun>,
     ctx: Ctx,
     stop: StopFn,
@@ -379,17 +379,17 @@ impl Dispatch {
     }
 
     /// Ends the attempt after the scan of the source failed.
-    pub(super) fn fail_listing(&self, error: Error) {
+    pub fn fail_listing(&self, error: Error) {
         self.ctx.cancel_with_cause(batch_listing_error(error));
     }
 
     /// Ends the attempt on `error`; a denial of the submitter refuses the job.
-    pub(super) fn stop(&self, error: Error) {
+    pub fn stop(&self, error: Error) {
         (self.stop)(error);
     }
 
     /// Copies the object on a worker, as soon as one is free.
-    pub(super) async fn submit(&mut self, is_delete_marker: bool, object: ObjectInfo) {
+    pub async fn submit(&mut self, is_delete_marker: bool, object: ObjectInfo) {
         if object.name != self.current_name {
             self.current_name = object.name.clone();
             // One of source/target is s3: skip a delete marker and all versions under the same object name.

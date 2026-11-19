@@ -304,7 +304,7 @@ fn moving_as_unavailable(error: Error) -> Error {
 
 //msgp:ignore batchKeyRotationJobError
 #[derive(Debug, Clone, Default)]
-pub(crate) struct BatchKeyRotationJobError {
+pub struct BatchKeyRotationJobError {
     pub description: String,
 }
 

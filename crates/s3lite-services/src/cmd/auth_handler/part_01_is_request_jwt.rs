@@ -47,7 +47,7 @@ use super::*;
 
 
 // Fetch the security token set by the client.
-pub(crate) fn get_session_token(request_head: &ReqHead) -> String {
+pub fn get_session_token(request_head: &ReqHead) -> String {
     let token = xhttp::hdr::get(&request_head.headers, xhttp::AMZ_SECURITY_TOKEN);
     if !token.is_empty() {
         return token;

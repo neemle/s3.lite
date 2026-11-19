@@ -1010,6 +1010,7 @@ fn list_request(bucket: &str, options: &ListObjectsOptions, cursor: &ListCursor)
             .query("prefix", &options.prefix)
             .query("delimiter", delimiter)
             .query("encoding-type", "url")
+            .query_if(options.with_metadata, "metadata", "true")
             .query_if(cursor.key_marker != "", "key-marker", &cursor.key_marker)
             .query_if(cursor.version_marker != "", "version-id-marker", &cursor.version_marker)
     } else {
@@ -1018,6 +1019,7 @@ fn list_request(bucket: &str, options: &ListObjectsOptions, cursor: &ListCursor)
             .query("delimiter", delimiter)
             .query("encoding-type", "url")
             .query("fetch-owner", "true")
+            .query_if(options.with_metadata, "metadata", "true")
             .query_if(cursor.token != "", "continuation-token", &cursor.token)
     }
 }

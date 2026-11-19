@@ -276,7 +276,8 @@ pub fn complete_multipart_checksum_mismatch(algorithm: &str) -> Error {
     if algorithm != "" {
         description = format!("The {} you specified did not match the calculated checksum.", algorithm);
     }
-    anyhow!("{}: {}", MultipartChecksumError::CompleteMultipartChecksumMismatch, description)
+    // fmt.Errorf("%w: %s", MultipartChecksumError::CompleteMultipartChecksumMismatch, description): the sentinel stays reachable (errors.Is)
+    anyhow::Error::new(SentinelWrap { msg: format!("{}: {}", MultipartChecksumError::CompleteMultipartChecksumMismatch, description), err: anyhow::Error::new(MultipartChecksumError::CompleteMultipartChecksumMismatch) })
 }
 
 // completeMultipartChecksumTypeMismatch reports an explicit checksum type that

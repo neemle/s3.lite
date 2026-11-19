@@ -125,7 +125,7 @@ impl ErasureServerPools {
 
 // PoolObjInfo represents the state of current object version per pool
 #[derive(Clone)]
-pub(crate) struct PoolObjInfo {
+pub struct PoolObjInfo {
     pub index: usize,
     pub obj_info: ObjectInfo,
     pub err: Option<s3lite_errkit::Shared>,

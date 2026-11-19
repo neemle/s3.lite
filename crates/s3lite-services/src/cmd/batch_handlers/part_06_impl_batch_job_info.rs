@@ -55,7 +55,7 @@ fn report_layout_of(job_type: &admin_types::BatchJobType) -> Option<(u16, u16, i
 }
 
 impl BatchJobInfo {
-    pub(crate) fn get_job_report_path(&self) -> Result<String> {
+    pub fn get_job_report_path(&self) -> Result<String> {
         let job_type = admin_types::BatchJobType::from(self.job_type.clone());
         let file_name = if job_type == admin_types::BATCH_JOB_REPLICATE {
             BATCH_REPL_NAME
@@ -69,7 +69,7 @@ impl BatchJobInfo {
         Ok(path_join(&[BATCH_JOB_REPORTS_PREFIX, &self.job_id, file_name]))
     }
 
-    pub(crate) async fn load_or_init(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> Result<()> {
+    pub async fn load_or_init(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> Result<()> {
         let loaded = self.load(ctx, api, job).await;
         if let Err(error) = &loaded
             && s3lite_errkit::has(error, &BatchError::NoSuchJob)
@@ -87,7 +87,7 @@ impl BatchJobInfo {
         self.load_by_path(ctx, api, &path).await
     }
 
-    pub(crate) async fn load_by_path(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, path: &str) -> Result<()> {
+    pub async fn load_by_path(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, path: &str) -> Result<()> {
         let (format, version) = report_header_of(path)?;
         let data = match read_config(ctx, &api, path).await {
             Ok(data) => data,
@@ -98,10 +98,7 @@ impl BatchJobInfo {
                 return Err(error);
             }
         };
-        if data.is_empty() {
-            // Seems to be empty create a new batchRepl object.
-            return Ok(());
-        }
+        // An empty file reads as a missing one, so `data` is never empty here.
         if data.len() <= 4 {
             return Err(anyhow!("{}: no data", self.job_type));
         }
@@ -169,7 +166,7 @@ impl BatchJobInfo {
 
     // countItem counts the outcome of one item in the current attempt of a
     // replicate job, which resets its counters before it retries.
-    pub(crate) fn count_item(&mut self, size: i64, delete_marker: bool, success: bool) {
+    pub fn count_item(&mut self, size: i64, delete_marker: bool, success: bool) {
         self.attempts += 1;
         if success && delete_marker {
             self.delete_markers += 1;
@@ -185,7 +182,7 @@ impl BatchJobInfo {
     }
 
     // Saves the report of the job unless it was saved less than `duration` ago.
-    pub(crate) async fn update_after(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, duration: Duration, job: &BatchJobRequest) -> Result<()> {
+    pub async fn update_after(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, duration: Duration, job: &BatchJobRequest) -> Result<()> {
         let now = utc_now();
         let mutex = self.mu.clone();
         let guard = mutex.write();
@@ -218,11 +215,11 @@ impl BatchJobInfo {
 
     // expireFailures reports whether an expiration job failed to remove an
     // object or a delete marker it matched.
-    pub(crate) fn expire_failures(&self) -> bool {
+    pub fn expire_failures(&self) -> bool {
         self.objects_failed > 0 || self.delete_markers_failed > 0
     }
 
-    pub(crate) fn track_current_bucket_object(&mut self, bucket: &str, object: &ObjectInfo, success: bool) {
+    pub fn track_current_bucket_object(&mut self, bucket: &str, object: &ObjectInfo, success: bool) {
         let mutex = self.mu.clone();
         let _guard = mutex.write();
 
@@ -233,7 +230,7 @@ impl BatchJobInfo {
         self.count_item(object.size, object.delete_marker, success);
     }
 
-    pub(crate) fn reset_replication_attempt(&mut self) {
+    pub fn reset_replication_attempt(&mut self) {
         let mutex = self.mu.clone();
         let _guard = mutex.write();
         self.complete = false;

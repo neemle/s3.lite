@@ -144,7 +144,7 @@ pub fn to_api_error(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError
     let err: &Error = std::borrow::Borrow::borrow(&err);
     // TODO(port): `if err == nil { return noError }` -- err is never nil in Rust
 
-    let region = logger::get_req_info(ctx).map(|info| info.site_region.clone()).unwrap_or_default();
+    let region = logger::request_info(ctx).site_region.clone();
     let mut api_err = ERROR_CODES.to_api_err_with_region(to_api_error_code(ctx, err), None, &region);
     if let Some(description) = multipart_checksum_description(err) {
         api_err.description = description;
@@ -194,7 +194,7 @@ pub fn get_api_error(code: APIErrorCode) -> APIError {
 // getAPIErrorResponse gets in standard error and resource value and
 // provides a encodable populated response values
 pub fn get_api_error_response(ctx: &Ctx, error: APIError, resource: &str, request_id: &str, host_id: &str) -> APIErrorResponse {
-    let req_info = logger::get_req_info(ctx).unwrap_or_default();
+    let req_info = logger::request_info(ctx);
     APIErrorResponse {
         code: error.code.clone(),
         message: error.description.clone(),

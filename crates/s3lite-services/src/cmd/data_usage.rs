@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 pub use s3lite_types::reloc::usage_cache::DATA_USAGE_ROOT;
 
 pub(crate) const DATA_USAGE_OBJ_NAME: &str = ".usage.json";
-pub(crate) const DATA_USAGE_OBJ_NAME_PATH: &str = const_format::concatcp!(BUCKET_META_PREFIX, SLASH_SEPARATOR, DATA_USAGE_OBJ_NAME);
+pub const DATA_USAGE_OBJ_NAME_PATH: &str = const_format::concatcp!(BUCKET_META_PREFIX, SLASH_SEPARATOR, DATA_USAGE_OBJ_NAME);
 pub(crate) const DATA_USAGE_BLOOM_NAME: &str = ".bloomcycle.bin";
 pub(crate) const DATA_USAGE_BLOOM_NAME_PATH: &str = const_format::concatcp!(BUCKET_META_PREFIX, SLASH_SEPARATOR, DATA_USAGE_BLOOM_NAME);
 

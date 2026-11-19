@@ -13,11 +13,7 @@ use s3lite_ctx::Ctx;
 use super::*;
 
 pub async fn can_return_object_tags_header(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, version_id: &str, existing_tags: &str) -> bool {
-    let req_info = logger::get_req_info(ctx);
-    if req_info.is_none() {
-        return false;
-    }
-    let req_info = req_info.unwrap();
+    let req_info = logger::request_info(ctx);
     let prev_vid = req_info.version_id.get();
     req_info.set_version_id(version_id.to_string());
     scopeguard::defer! { req_info.set_version_id(prev_vid); }
@@ -57,7 +53,7 @@ pub async fn authorize_request_with_unread_tags(auth: &AuthCtx<'_>, ctx: &Ctx, r
     authorize_request_with_tag_candidates(auth, ctx, request_head, action, s3_err).await
 }
 
-pub(crate) async fn authorize_request_with_tag_candidates(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action, s3_err: APIErrorCode) -> APIErrorCode {
+pub async fn authorize_request_with_tag_candidates(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action, s3_err: APIErrorCode) -> APIErrorCode {
     for existing_tags in policy_existing_object_tags_with(auth, ctx, request_head, action).await.iter() {
         if authorize_request_with_existing_tags_with(auth, ctx, request_head, action, existing_tags).await == ERR_NONE {
             return ERR_NONE;
@@ -68,7 +64,7 @@ pub(crate) async fn authorize_request_with_tag_candidates(auth: &AuthCtx<'_>, ct
 
 // maxExistingTagCandidates bounds the tag sets tried for one request; each
 // one costs an authorization.
-pub(crate) const MAX_EXISTING_TAG_CANDIDATES: usize = 64;
+pub const MAX_EXISTING_TAG_CANDIDATES: usize = 64;
 
 // The tag sets that the statements of the policies ask for, collected while the policies are walked.
 #[derive(Default)]
@@ -130,10 +126,8 @@ impl TagDemands {
 // as far as the same tags allow, keeps the Deny statements that test tags from
 // matching. The tag sets are only candidates; the regular authorization
 // decides what they allow.
-pub(crate) async fn policy_existing_object_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action) -> Vec<String> {
-    let Some(req_info) = logger::get_req_info(ctx) else {
-        return Vec::new();
-    };
+pub async fn policy_existing_object_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action) -> Vec<String> {
+    let req_info = logger::request_info(ctx);
     let (bucket, object) = (req_info.bucket_name.get(), req_info.object_name.get());
     let mut demands = TagDemands::default();
     if req_info.cred.read().access_key.is_empty() {
@@ -156,7 +150,7 @@ pub(crate) async fn policy_existing_object_tags_with(auth: &AuthCtx<'_>, ctx: &C
 // unreadTagMappings reuses the normal user/group mapping lookup without lazy
 // storage reads. Missing cache entries contribute no candidates; the regular
 // authorization still decides whether any candidate is allowed.
-pub(crate) struct UnreadTagMappings {
+pub struct UnreadTagMappings {
     pub iam_store_sys: Arc<IAMStoreSys>,
 }
 
@@ -211,7 +205,7 @@ impl IAMSys {
     // and session policies remain separate because both must allow the request.
     // This only supplies candidates, so identity, claims and policy validity are
     // left to the normal authorization on each candidate.
-    pub(crate) async fn unread_tag_policy_sets(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>> {
+    pub async fn unread_tag_policy_sets(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>> {
         let derived = cred.is_temp() || cred.is_service_account();
         let Some(mut names) = self.unread_tag_policy_names(cred, derived).await else {
             return Vec::new();
@@ -272,7 +266,7 @@ fn extend_tag_combinations(combos: &[HashMap<String, String>], from_set: Vec<Has
 // Allow set and each tag-dependent Deny. A set may also contribute no tags:
 // another statement or another set may already supply what it needs. First
 // values win conflicts; the normal authorization decides whether they work.
-pub(crate) fn combine_existing_object_tags(sets: Vec<Vec<HashMap<String, String>>>) -> Vec<String> {
+pub fn combine_existing_object_tags(sets: Vec<Vec<HashMap<String, String>>>) -> Vec<String> {
     let mut combos: Vec<HashMap<String, String>> = vec![HashMap::new()];
     for from_set in sets {
         combos = extend_tag_combinations(&combos, from_set);
@@ -309,7 +303,7 @@ fn tag_candidates_for_key(key: &str, tests: &condition::Functions, values: &Hash
 // one failing key. It tries the values named in the conditions, with policy
 // variables resolved, wildcard fillers, and absence, then lets the policy
 // engine decide whether each candidate really satisfies the conditions.
-pub(crate) fn existing_object_tags_candidates_for(effect: policy::Effect, conditions: &condition::Functions, values: &HashMap<String, Vec<String>>) -> Vec<HashMap<String, String>> {
+pub fn existing_object_tags_candidates_for(effect: policy::Effect, conditions: &condition::Functions, values: &HashMap<String, Vec<String>>) -> Vec<HashMap<String, String>> {
     let by_key = existing_object_tag_tests_by_key(conditions);
     if by_key.is_empty() {
         return Vec::new();
@@ -347,7 +341,7 @@ fn cross_tag_candidates(bases: &[HashMap<String, String>], key_candidates: &[Has
         .collect()
 }
 
-pub(crate) fn unique_existing_object_tag_maps(candidates: Vec<HashMap<String, String>>) -> Vec<HashMap<String, String>> {
+pub fn unique_existing_object_tag_maps(candidates: Vec<HashMap<String, String>>) -> Vec<HashMap<String, String>> {
     let mut seen = set::new_string_set();
     let mut unique: Vec<HashMap<String, String>> = Vec::with_capacity(candidates.len());
     for candidate in candidates {

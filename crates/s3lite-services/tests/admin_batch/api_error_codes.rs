@@ -1,0 +1,202 @@
+//! The S3 error code of every error the layers below report: one row per entry of the sentinel and typed tables, the order
+//! of the tables, the time-out and cancellation rules and the answers an `InternalError` is interpreted into.
+use s3lite_ctx::Ctx;
+use crate::prelude::*;
+use s3lite_services::internal::auth;
+use s3lite_services::internal::bucket::object::lock as objectlock;
+use s3lite_services::internal::config::dns;
+use s3lite_services::internal::crypto;
+use s3lite_services::internal::event;
+use s3lite_services::internal::hash;
+use s3lite_services::internal::ioutil;
+
+fn error_of<Source: std::error::Error + Send + Sync + 'static>(source: Source) -> Error {
+    Error::new(source)
+}
+
+macro_rules! sentinel_rows {
+    ($($sentinel:expr => $code:expr),* $(,)?) => {
+        vec![$((error_of($sentinel), $code, stringify!($sentinel))),*]
+    };
+}
+
+macro_rules! typed_rows {
+    ($($typed:expr => $code:expr),* $(,)?) => {
+        vec![$((error_of($typed), $code, stringify!($typed))),*]
+    };
+}
+
+#[test]
+fn every_sentinel_error_has_its_s3_error_code() {
+    let rows: Vec<(Error, APIErrorCode, &str)> = sentinel_rows![
+        MultipartListingError::MultipartListingIdentity => ERR_MULTIPART_LISTING_IDENTITY,
+        MultipartChecksumError::CompleteMultipartChecksumMismatch => ERR_BAD_DIGEST,
+        MultipartChecksumError::CompleteMultipartChecksumTypeMismatch => ERR_BAD_DIGEST,
+        MultipartChecksumError::MissingPartChecksum => ERR_INVALID_REQUEST,
+        RequestError::InvalidArgument => ERR_ADMIN_INVALID_ARGUMENT,
+        IamError::NoSuchPolicy => ERR_ADMIN_NO_SUCH_POLICY,
+        IamError::NoSuchUser => ERR_ADMIN_NO_SUCH_USER,
+        IamError::NoSuchUserLDAPWarn => ERR_ADMIN_NO_SUCH_USER_LDAP_WARN,
+        IamError::NoSuchServiceAccount => ERR_ADMIN_SERVICE_ACCOUNT_NOT_FOUND,
+        IamError::NoSuchAccessKey => ERR_ADMIN_NO_SUCH_ACCESS_KEY,
+        IamError::NoSuchGroup => ERR_ADMIN_NO_SUCH_GROUP,
+        IamError::GroupNotEmpty => ERR_ADMIN_GROUP_NOT_EMPTY,
+        IamError::GroupNameContainsReservedChars => ERR_ADMIN_INVALID_GROUP_NAME,
+        BatchError::NoSuchJob => ERR_ADMIN_NO_SUCH_JOB,
+        IamError::NoPolicyToAttachOrDetach => ERR_ADMIN_POLICY_CHANGE_ALREADY_APPLIED,
+        RequestError::SignatureMismatch => ERR_SIGNATURE_DOES_NOT_MATCH,
+        RequestError::InvalidRange => ERR_INVALID_RANGE,
+        RequestError::DataTooLarge => ERR_ENTITY_TOO_LARGE,
+        RequestError::DataTooSmall => ERR_ENTITY_TOO_SMALL,
+        AuthTokenError::Authentication => ERR_ACCESS_DENIED,
+        auth::CredentialError::ContainsReservedChars => ERR_ADMIN_INVALID_ACCESS_KEY,
+        auth::CredentialError::InvalidAccessKeyLength => ERR_ADMIN_INVALID_ACCESS_KEY,
+        auth::CredentialError::InvalidSecretKeyLength => ERR_ADMIN_INVALID_SECRET_KEY,
+        auth::CredentialError::NoAccessKeyWithSecretKey => ERR_ADMIN_NO_ACCESS_KEY,
+        auth::CredentialError::NoSecretKeyWithAccessKey => ERR_ADMIN_NO_SECRET_KEY,
+        LifecycleError::InvalidStorageClass => ERR_INVALID_STORAGE_CLASS,
+        ErasureError::ReadQuorum => ERR_SLOW_DOWN_READ,
+        ErasureError::WriteQuorum => ERR_SLOW_DOWN_WRITE,
+        StorageError::MaxVersionsExceeded => ERR_MAX_VERSIONS_EXCEEDED,
+        EncryptionError::InvalidEncryptionParameters => ERR_INVALID_ENCRYPTION_PARAMETERS,
+        EncryptionError::InvalidEncryptionParametersSSEC => ERR_INVALID_ENCRYPTION_PARAMETERS_SSEC,
+        crypto::SseError::InvalidEncryptionMethod => ERR_INVALID_ENCRYPTION_METHOD,
+        crypto::SseError::InvalidEncryptionKeyID => ERR_INVALID_ENCRYPTION_KEY_ID,
+        crypto::SseError::InvalidCustomerAlgorithm => ERR_INVALID_SSE_CUSTOMER_ALGORITHM,
+        crypto::SseError::MissingCustomerKey => ERR_MISSING_SSE_CUSTOMER_KEY,
+        crypto::SseError::MissingCustomerKeyMD5 => ERR_MISSING_SSE_CUSTOMER_KEY_MD5,
+        crypto::SseError::CustomerKeyMD5Mismatch => ERR_SSE_CUSTOMER_KEY_MD5_MISMATCH,
+        TamperError::ObjectTampered => ERR_OBJECT_TAMPERED,
+        EncryptionError::EncryptedObject => ERR_SSE_ENCRYPTED_OBJECT,
+        EncryptionError::InvalidSSEParameters => ERR_INVALID_SSE_CUSTOMER_PARAMETERS,
+        crypto::SseError::InvalidCustomerKey => ERR_ACCESS_DENIED,
+        crypto::SseError::SecretKeyMismatch => ERR_ACCESS_DENIED,
+        crypto::SseError::IncompatibleEncryptionMethod => ERR_INCOMPATIBLE_ENCRYPTION_METHOD,
+        EncryptionError::KMSNotConfigured => ERR_KMS_NOT_CONFIGURED,
+        EncryptionError::KMSKeyNotFound => ERR_KMS_KEY_NOT_FOUND_EXCEPTION,
+        EncryptionError::KMSDefaultKeyAlreadyConfigured => ERR_KMS_DEFAULT_KEY_ALREADY_CONFIGURED,
+        objectlock::ObjectLockError::InvalidRetentionDate => ERR_INVALID_RETENTION_DATE,
+        objectlock::ObjectLockError::PastObjectLockRetainDate => ERR_PAST_OBJECT_LOCK_RETAIN_DATE,
+        objectlock::ObjectLockError::UnknownWORMModeDirective => ERR_UNKNOWN_WORM_MODE_DIRECTIVE,
+        objectlock::ObjectLockError::ObjectLockInvalidHeaders => ERR_OBJECT_LOCK_INVALID_HEADERS,
+        objectlock::ObjectLockError::MalformedXML => ERR_MALFORMED_XML,
+        RequestError::InvalidMaxParts => ERR_INVALID_MAX_PARTS,
+        ioutil::HardLimitError::Overread => ERR_EXCESS_DATA,
+        PeerError::ServerNotInitialized => ERR_SERVER_NOT_INITIALIZED,
+        BucketMetadataError::BucketMetadataNotInitialized => ERR_BUCKET_METADATA_NOT_INITIALIZED,
+        RequestError::InvalidDecompressedSize => ERR_INVALID_DECOMPRESSED_SIZE,
+        dns::DnsError::NoEntriesFound => ERR_NO_SUCH_BUCKET,
+    ];
+    let ctx = Ctx::background();
+    for (error, expected, name) in rows {
+        assert_eq!(to_api_error_code(&ctx, &error), expected, "{name}");
+    }
+    let invalid_checksum = Error::from(hash::ERR_INVALID_CHECKSUM.clone());
+    assert_eq!(to_api_error_code(&ctx, &invalid_checksum), ERR_INVALID_CHECKSUM);
+}
+
+#[test]
+fn every_typed_error_has_its_s3_error_code() {
+    let rows: Vec<(Error, APIErrorCode, &str)> = typed_rows![
+        SlowDown::default() => ERR_SLOW_DOWN,
+        StorageFull::default() => ERR_STORAGE_FULL,
+        hash::BadDigest::default() => ERR_BAD_DIGEST,
+        AllAccessDisabled::default() => ERR_ALL_ACCESS_DISABLED,
+        IncompleteBody::default() => ERR_INCOMPLETE_BODY,
+        ObjectExistsAsDirectory::default() => ERR_OBJECT_EXISTS_AS_DIRECTORY,
+        PrefixAccessDenied::default() => ERR_ACCESS_DENIED,
+        BucketNameInvalid::default() => ERR_INVALID_BUCKET_NAME,
+        BucketNotFound::default() => ERR_NO_SUCH_BUCKET,
+        BucketAlreadyOwnedByYou::default() => ERR_BUCKET_ALREADY_OWNED_BY_YOU,
+        BucketNotEmpty::default() => ERR_BUCKET_NOT_EMPTY,
+        BucketAlreadyExists::default() => ERR_BUCKET_ALREADY_EXISTS,
+        BucketExists::default() => ERR_BUCKET_ALREADY_OWNED_BY_YOU,
+        ObjectNotFound::default() => ERR_NO_SUCH_KEY,
+        MethodNotAllowed::default() => ERR_METHOD_NOT_ALLOWED,
+        ObjectLocked::default() => ERR_OBJECT_LOCKED,
+        InvalidVersionID::default() => ERR_INVALID_VERSION_ID,
+        VersionNotFound::default() => ERR_NO_SUCH_VERSION,
+        ObjectAlreadyExists::default() => ERR_METHOD_NOT_ALLOWED,
+        ObjectNameInvalid::default() => ERR_INVALID_OBJECT_NAME,
+        ObjectNamePrefixAsSlash::default() => ERR_INVALID_OBJECT_NAME_PREFIX_SLASH,
+        InvalidUploadID::default() => ERR_NO_SUCH_UPLOAD,
+        InvalidPart::default() => ERR_INVALID_PART,
+        InsufficientWriteQuorum::default() => ERR_SLOW_DOWN_WRITE,
+        InsufficientReadQuorum::default() => ERR_SLOW_DOWN_READ,
+        InvalidUploadIDKeyCombination::default() => ERR_NOT_IMPLEMENTED,
+        MalformedUploadID::default() => ERR_NO_SUCH_UPLOAD,
+        PartTooSmall::default() => ERR_ENTITY_TOO_SMALL,
+        SignatureDoesNotMatch::default() => ERR_SIGNATURE_DOES_NOT_MATCH,
+        hash::SHA256Mismatch::default() => ERR_CONTENT_SHA256_MISMATCH,
+        hash::ChecksumMismatch::default() => ERR_CONTENT_CHECKSUM_MISMATCH,
+        hash::SizeTooSmall::default() => ERR_ENTITY_TOO_SMALL,
+        hash::SizeTooLarge::default() => ERR_ENTITY_TOO_LARGE,
+        NotImplemented::default() => ERR_NOT_IMPLEMENTED,
+        PartTooBig::default() => ERR_ENTITY_TOO_LARGE,
+        UnsupportedMetadata::default() => ERR_UNSUPPORTED_METADATA,
+        BucketPolicyNotFound::default() => ERR_NO_SUCH_BUCKET_POLICY,
+        BucketLifecycleNotFound::default() => ERR_NO_SUCH_LIFECYCLE_CONFIGURATION,
+        BucketSSEConfigNotFound::default() => ERR_NO_SUCH_BUCKET_SSE_CONFIG,
+        BucketTaggingNotFound::default() => ERR_BUCKET_TAGGING_NOT_FOUND,
+        BucketObjectLockConfigNotFound::default() => ERR_OBJECT_LOCK_CONFIGURATION_NOT_FOUND,
+        BucketQuotaConfigNotFound::default() => ERR_ADMIN_NO_SUCH_QUOTA_CONFIGURATION,
+        BucketReplicationConfigNotFound::default() => ERR_REPLICATION_CONFIGURATION_NOT_FOUND_ERROR,
+        BucketRemoteDestinationNotFound::default() => ERR_REMOTE_DESTINATION_NOT_FOUND_ERROR,
+        BucketRemoteTargetNotFound::default() => ERR_REMOTE_TARGET_NOT_FOUND_ERROR,
+        RemoteTargetConnectionErr::default() => ERR_REPLICATION_REMOTE_CONNECTION_ERROR,
+        BucketRemoteAlreadyExists::default() => ERR_BUCKET_REMOTE_ALREADY_EXISTS,
+        BucketRemoteLabelInUse::default() => ERR_BUCKET_REMOTE_LABEL_IN_USE,
+        BucketRemoteArnTypeInvalid::default() => ERR_BUCKET_REMOTE_ARN_TYPE_INVALID,
+        BucketRemoteArnInvalid::default() => ERR_BUCKET_REMOTE_ARN_INVALID,
+        BucketRemoteRemoveDisallowed::default() => ERR_BUCKET_REMOTE_REMOVE_DISALLOWED,
+        BucketRemoteTargetNotVersioned::default() => ERR_REMOTE_TARGET_NOT_VERSIONED_ERROR,
+        BucketReplicationSourceNotVersioned::default() => ERR_REPLICATION_SOURCE_NOT_VERSIONED_ERROR,
+        TransitionStorageClassNotFound::default() => ERR_TRANSITION_STORAGE_CLASS_NOT_FOUND_ERROR,
+        InvalidObjectState::default() => ERR_INVALID_OBJECT_STATE,
+        PreConditionFailed::default() => ERR_PRECONDITION_FAILED,
+        BucketQuotaExceeded::default() => ERR_ADMIN_BUCKET_QUOTA_EXCEEDED,
+        event::ErrInvalidEventName::default() => ERR_EVENT_NOTIFICATION,
+        event::ErrInvalidARN::default() => ERR_ARN_NOTIFICATION,
+        event::ErrARNNotFound { arn: Default::default() } => ERR_ARN_NOTIFICATION,
+        event::ErrUnknownRegion::default() => ERR_REGION_NOTIFICATION,
+        event::ErrInvalidFilterName::default() => ERR_FILTER_NAME_INVALID,
+        event::ErrFilterNamePrefix::default() => ERR_FILTER_NAME_PREFIX,
+        event::ErrFilterNameSuffix::default() => ERR_FILTER_NAME_SUFFIX,
+        event::ErrInvalidFilterValue::default() => ERR_FILTER_VALUE_INVALID,
+        event::ErrDuplicateEventName { event_name: Default::default() } => ERR_OVERLAPPING_CONFIGS,
+        event::ErrDuplicateQueueConfiguration { queue: Default::default() } => ERR_OVERLAPPING_FILTER_NOTIFICATION,
+        event::ErrUnsupportedConfiguration::default() => ERR_UNSUPPORTED_NOTIFICATION,
+        OperationTimedOut::default() => ERR_REQUEST_TIMEDOUT,
+        BackendDown::default() => ERR_BACKEND_DOWN,
+        ObjectNameTooLong::default() => ERR_KEY_TOO_LONG_ERROR,
+        dns::ErrInvalidBucketName(dns::Error { bucket: "b".into(), err: anyhow!("name") }) => ERR_INVALID_BUCKET_NAME,
+        dns::ErrBucketConflict(dns::Error { bucket: "b".into(), err: anyhow!("conflict") }) => ERR_BUCKET_ALREADY_EXISTS,
+    ];
+    let ctx = Ctx::background();
+    for (error, expected, name) in rows {
+        assert_eq!(to_api_error_code(&ctx, &error), expected, "{name}");
+    }
+}
+
+#[test]
+fn an_error_nobody_knows_is_an_internal_error_and_a_declared_content_length_an_incomplete_body() {
+    let ctx = Ctx::background();
+    assert_eq!(to_api_error_code(&ctx, anyhow!("a broken thing")), ERR_INTERNAL_ERROR);
+    assert_eq!(to_api_error_code(&ctx, anyhow!("request declared a Content-Length of 10 but only 4 bytes were sent")), ERR_INCOMPLETE_BODY);
+}
+
+#[test]
+fn a_time_out_is_a_request_time_out_and_only_a_cancelled_context_is_a_disconnected_client() {
+    let ctx = Ctx::background();
+    let timed_out = Error::new(std::io::Error::new(std::io::ErrorKind::TimedOut, "slow peer"));
+    assert_eq!(to_api_error_code(&ctx, &timed_out), ERR_REQUEST_TIMEDOUT);
+
+    let cancelled = ctx.child();
+    cancelled.cancel();
+    assert_eq!(to_api_error_code(&cancelled, anyhow!("whatever")), ERR_CLIENT_DISCONNECTED);
+    // a cancellation that arrives from below while the request is alive is not the client leaving
+    let from_below = Error::from(s3lite_ctx::CtxError::Canceled);
+    assert_eq!(to_api_error_code(&ctx, &from_below), ERR_CLIENT_DISCONNECTED);
+    let expired = Error::from(s3lite_ctx::CtxError::DeadlineExceeded);
+    assert_eq!(to_api_error_code(&ctx, &expired), ERR_REQUEST_TIMEDOUT);
+}

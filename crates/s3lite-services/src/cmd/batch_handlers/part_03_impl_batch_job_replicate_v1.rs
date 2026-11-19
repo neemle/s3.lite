@@ -8,17 +8,17 @@ use super::replication_run::{Dispatch, ReplicationRun};
 
 /// Lists the bucket of the remote source of a pull and hands the objects that pass the filter to the workers.
 #[derive(Clone)]
-pub(super) struct SourceListing {
+pub struct SourceListing {
     run: Arc<ReplicationRun>,
     ctx: Ctx,
 }
 
 impl SourceListing {
-    pub(super) fn new(run: &Arc<ReplicationRun>, ctx: &Ctx) -> Self {
+    pub fn new(run: &Arc<ReplicationRun>, ctx: &Ctx) -> Self {
         SourceListing { run: run.clone(), ctx: ctx.clone() }
     }
 
-    pub(super) async fn feed(&self, dispatch: &mut Dispatch) {
+    pub async fn feed(&self, dispatch: &mut Dispatch) {
         let mut listing = self.list();
         while let Some(listed) = listing.recv().await {
             let is_delete_marker = listed.is_delete_marker;
@@ -45,7 +45,7 @@ impl SourceListing {
     // Forwards the objects under the prefix. Returns false when the receiver is gone.
     async fn forward_prefix(&self, prefix: String, sender: &tokio::sync::mpsc::Sender<s3c::ObjectInfo>) -> bool {
         let source = &self.run.replication.source;
-        let options = s3c::ListObjectsOptions { prefix, with_versions: source.type_ == BATCH_JOB_REPLICATE_RESOURCE_REMOTE, recursive: true, ..Default::default() };
+        let options = s3c::ListObjectsOptions { prefix, with_versions: source.type_ == BATCH_JOB_REPLICATE_RESOURCE_REMOTE, recursive: true, with_metadata: true };
         let mut listed = self.run.core.client.list_objects(&self.ctx, &source.bucket, options);
         while let Some(object) = listed.recv().await {
             if sender.send(object).await.is_err() {
@@ -66,7 +66,7 @@ impl SourceListing {
             return None;
         }
         let object = self.describe(&listed).await?;
-        (!self.run.filter.skips_pulled(&object)).then_some(object)
+        self.run.filter.selects_for_pull(&object).then_some(object)
     }
 
     fn fail_listing(dispatch: &Dispatch, error: Error) {

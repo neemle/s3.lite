@@ -8,24 +8,15 @@ use crate::admin_types;
 use crate::internal::config;
 use crate::pkg::policy;
 
-// Go variadic `actions ...policy.AdminAction`: accept a single action, an array, a slice or a Vec.
+// Go variadic `actions ...policy.AdminAction`: accept a single action or an array.
 pub trait IntoAdminActions {
     fn into_actions(self) -> Vec<policy::AdminAction>;
 }
 impl IntoAdminActions for policy::AdminAction {
     fn into_actions(self) -> Vec<policy::AdminAction> { vec![self] }
 }
-impl IntoAdminActions for Vec<policy::AdminAction> {
-    fn into_actions(self) -> Vec<policy::AdminAction> { self }
-}
 impl<const N: usize> IntoAdminActions for [policy::AdminAction; N] {
     fn into_actions(self) -> Vec<policy::AdminAction> { self.into_iter().collect() }
-}
-impl<const N: usize> IntoAdminActions for &[policy::AdminAction; N] {
-    fn into_actions(self) -> Vec<policy::AdminAction> { self.to_vec() }
-}
-impl IntoAdminActions for &[policy::AdminAction] {
-    fn into_actions(self) -> Vec<policy::AdminAction> { self.to_vec() }
 }
 
 pub use s3lite_types::reloc::usage::AdminError;
@@ -141,7 +132,7 @@ pub fn to_admin_api_err(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIE
 
 // toAdminAPIErrCode - converts ErasureError::WriteQuorum error to admin API
 // specific error.
-pub(crate) fn to_admin_api_err_code(ctx: &Ctx, err: &Error) -> APIErrorCode {
+pub fn to_admin_api_err_code(ctx: &Ctx, err: &Error) -> APIErrorCode {
     if s3lite_errkit::has(err, &ErasureError::WriteQuorum) {
         return ERR_ADMIN_CONFIG_NO_QUORUM;
     }

@@ -32,7 +32,7 @@ pub(super) fn format_rfc3339_nano(timestamp: &Timestamp) -> String {
 
 // The NTP clock, or None (and a log entry) when it cannot be read: callers treat that as "cannot prove that the
 // retention expired".
-pub(super) fn clock_now(ctx: &Ctx) -> Option<Timestamp> {
+pub fn clock_now(ctx: &Ctx) -> Option<Timestamp> {
     match objectlock::utc_now_ntp() {
         Ok(now) => Some(now),
         Err(error) => {
@@ -43,12 +43,12 @@ pub(super) fn clock_now(ctx: &Ctx) -> Option<Timestamp> {
 }
 
 // Whether the retention of a stored version protects it from deletion or overwrite at `now`.
-pub(super) fn retention_active_at(retention: &objectlock::ObjectRetention, now: Timestamp) -> bool {
+pub fn retention_active_at(retention: &objectlock::ObjectRetention, now: Timestamp) -> bool {
     (retention.mode == *objectlock::RET_COMPLIANCE || retention.mode == *objectlock::RET_GOVERNANCE) && retention.retain_until_date.time > Some(now)
 }
 
 // Whether the retention of a stored version still protects it; an unreadable clock cannot prove it expired.
-pub(super) fn retention_protects(ctx: &Ctx, retention: &objectlock::ObjectRetention) -> bool {
+pub fn retention_protects(ctx: &Ctx, retention: &objectlock::ObjectRetention) -> bool {
     if retention.mode != *objectlock::RET_COMPLIANCE && retention.mode != *objectlock::RET_GOVERNANCE {
         return false;
     }
@@ -57,7 +57,7 @@ pub(super) fn retention_protects(ctx: &Ctx, retention: &objectlock::ObjectRetent
 
 // Whether reading a version failed because there is nothing to protect: the object or version does not exist, or the
 // version is a delete marker.
-pub(super) fn is_not_found_or_marker(error: &Error) -> bool {
+pub fn is_not_found_or_marker(error: &Error) -> bool {
     is_err_object_not_found(error) || is_err_version_not_found(error) || s3lite_errkit::find::<_, MethodNotAllowed>(error).is_some()
 }
 
@@ -165,10 +165,9 @@ impl DeleteRetentionCheck<'_> {
         if !objectlock::is_object_lock_governance_bypass_set(&self.request_head.headers) {
             return self.require_expired(retention);
         }
-        if let Some(req_info) = logger::get_req_info(self.ctx) {
-            req_info.set_bucket_name(self.bucket.to_string());
-            req_info.set_object_name(self.object.object_name.clone());
-        }
+        let req_info = logger::request_info(self.ctx);
+        req_info.set_bucket_name(self.bucket.to_string());
+        req_info.set_object_name(self.object.object_name.clone());
         if authorize_request_with(self.auth, self.ctx, self.request_head, policy::BYPASS_GOVERNANCE_RETENTION_ACTION).await != ERR_NONE {
             return Err(AuthTokenError::Authentication.into());
         }
@@ -282,7 +281,7 @@ async fn read_stored_version(ctx: &Ctx, get_object_info_fn: &GetObjectInfoFn, ob
 // checkObjectLockedForOverwrite re-checks under the object write lock whether an
 // in-place write to the null version (such as a directory object) would
 // overwrite a locked version in an Object Lock bucket.
-pub(crate) async fn check_object_locked_for_overwrite(buckets: &BucketsState, ctx: &Ctx, obj: (&SysDirs, &str, &str), get_object_info_fn: &GetObjectInfoFn) -> Result<()> {
+pub async fn check_object_locked_for_overwrite(buckets: &BucketsState, ctx: &Ctx, obj: (&SysDirs, &str, &str), get_object_info_fn: &GetObjectInfoFn) -> Result<()> {
     let (sys, bucket, object) = obj;
     if sys.is_meta_bucket(bucket) {
         return Ok(());
@@ -306,7 +305,7 @@ pub(crate) async fn check_object_locked_for_overwrite(buckets: &BucketsState, ct
 // whether a write would replace the stored version versionID (the null
 // version if empty) while Object Lock protects it. It reads the version's own
 // metadata, whatever the bucket configuration, and a failed read is an error.
-pub(crate) async fn check_version_locked_for_overwrite(ctx: &Ctx, sys_dirs: &SysDirs, obj: (&str, &str, &str), get_object_info_fn: &GetObjectInfoFn, transition: TransitionOptions) -> Result<()> {
+pub async fn check_version_locked_for_overwrite(ctx: &Ctx, sys_dirs: &SysDirs, obj: (&str, &str, &str), get_object_info_fn: &GetObjectInfoFn, transition: TransitionOptions) -> Result<()> {
     let (bucket, object, version_id) = obj;
     if sys_dirs.is_meta_bucket(bucket) {
         return Ok(());
@@ -327,7 +326,7 @@ pub(crate) async fn check_version_locked_for_overwrite(ctx: &Ctx, sys_dirs: &Sys
 // the stored version it names while Object Lock protects it. `stored` and `read_error` are
 // that version as read under the write lock. A new marker, or one replacing a
 // marker, is allowed.
-pub(crate) fn refuse_locked_marker_overwrite(ctx: &Ctx, object: ObjectRef<'_>, version_id: &str, stored: &ObjectInfo, read_error: Option<&s3lite_errkit::Shared>) -> Result<()> {
+pub fn refuse_locked_marker_overwrite(ctx: &Ctx, object: ObjectRef<'_>, version_id: &str, stored: &ObjectInfo, read_error: Option<&s3lite_errkit::Shared>) -> Result<()> {
     if let Some(read_error) = read_error {
         if is_not_found_or_marker(read_error) {
             return Ok(());

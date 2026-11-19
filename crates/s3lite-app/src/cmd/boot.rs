@@ -650,7 +650,7 @@ async fn init_batch_jobs(app: App, new_object: &Obj) {
             tokio::spawn(async move { app.batch.batch_jobs_metrics.init(&GLOBAL_CONTEXT, &*new_object).await });
         }
         spawn_supervised("batch job metrics purge", GLOBAL_CONTEXT.to_token(), move || async move {
-            app.batch.batch_jobs_metrics.purge_job_metrics(&app.infra).await
+            app.batch.batch_jobs_metrics.purge_job_metrics(&GLOBAL_CONTEXT, &app.infra, BATCH_METRICS_PURGE_INTERVAL).await
         });
     }).await;
 }

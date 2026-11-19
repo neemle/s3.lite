@@ -4,20 +4,17 @@ use crate::admin_types;
 use s3lite_ctx::Ctx;
 use crate::internal::pubsub;
 
-pub(crate) const BOOTSTRAP_TRACE_LIMIT: usize = 4 << 10;
+pub const BOOTSTRAP_TRACE_LIMIT: usize = 4 << 10;
 
+/// The trace events of the start of the node, kept until a trace subscriber asks for them.
 #[derive(Default)]
 pub struct BootstrapTracer {
-    pub mu: parking_lot::RwLock<()>,
-    pub info: parking_lot::RwLock<Vec<admin_types::TraceInfo>>,
+    recorded: parking_lot::RwLock<Vec<admin_types::TraceInfo>>,
 }
-
 
 impl BootstrapTracer {
     pub fn record(&self, info: admin_types::TraceInfo) {
-        let _guard = self.mu.write();
-        let mut recorded = self.info.write();
-
+        let mut recorded = self.recorded.write();
         if recorded.len() > BOOTSTRAP_TRACE_LIMIT {
             return;
         }
@@ -25,12 +22,7 @@ impl BootstrapTracer {
     }
 
     pub fn events(&self) -> Vec<admin_types::TraceInfo> {
-        let mut trace_info: Vec<admin_types::TraceInfo> = Vec::with_capacity(BOOTSTRAP_TRACE_LIMIT);
-
-        let _guard = self.mu.read();
-        trace_info.extend(self.info.read().iter().cloned());
-
-        trace_info
+        self.recorded.read().clone()
     }
 
     pub fn publish(&self, ctx: &Ctx, trace: &pubsub::PubSub<admin_types::TraceInfo, admin_types::TraceType>) {

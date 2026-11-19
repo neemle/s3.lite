@@ -43,16 +43,16 @@ use crate::internal::kms;
 
 // BatchKeyRotationType defines key rotation type
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct BatchKeyRotationType(pub Cow<'static, str>);
+pub struct BatchKeyRotationType(pub Cow<'static, str>);
 
-pub(crate) const SSES3: BatchKeyRotationType = BatchKeyRotationType(Cow::Borrowed("sse-s3"));
-pub(crate) const SSEKMS: BatchKeyRotationType = BatchKeyRotationType(Cow::Borrowed("sse-kms"));
+pub const SSES3: BatchKeyRotationType = BatchKeyRotationType(Cow::Borrowed("sse-s3"));
+pub const SSEKMS: BatchKeyRotationType = BatchKeyRotationType(Cow::Borrowed("sse-kms"));
 
 // BatchJobKeyRotateEncryption defines key rotation encryption options passed
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BatchJobKeyRotateEncryption {
     #[serde(rename = "type", default)]
-    pub(crate) type_: BatchKeyRotationType,
+    pub type_: BatchKeyRotationType,
     #[serde(rename = "key", default)]
     pub key: String,
     #[serde(rename = "context", default)]
@@ -61,7 +61,7 @@ pub struct BatchJobKeyRotateEncryption {
 
 // batchKeyRotateContext decodes the persisted configuration on every run. It
 // must not depend on unpersisted derived state or mutate shared job options.
-pub(crate) fn batch_key_rotate_context(encoded: &str) -> Result<kms::Context> {
+pub fn batch_key_rotate_context(encoded: &str) -> Result<kms::Context> {
     if encoded.is_empty() {
         return Ok(kms::Context::default());
     }
@@ -167,7 +167,7 @@ pub struct BatchJobKeyRotateV1 {
 impl BatchKeyRotateFilter {
     /// Whether the walk lists the object for rotation: its age and its dates are within the bounds of the filter, and
     /// it matches the tag filter or else the metadata filter or else the KMS key filter, the first of them that is set.
-    pub(super) fn selects(&self, info: &FileInfo) -> bool {
+    pub fn selects(&self, info: &FileInfo) -> bool {
         if self.excluded_by_age(info.mod_time) || self.excluded_by_date(info.mod_time) {
             return false;
         }
@@ -188,7 +188,7 @@ impl BatchKeyRotateFilter {
 
     /// Whether the object was created before `created_after` or after `created_before`.
     fn excluded_by_date(&self, mod_time: Timestamp) -> bool {
-        (!is_unset(&self.created_after) && self.created_after < mod_time) || (!is_unset(&self.created_before) && self.created_before > mod_time)
+        (!is_unset(&self.created_after) && self.created_after > mod_time) || (!is_unset(&self.created_before) && self.created_before < mod_time)
     }
 
     /// Whether the object has one of the tags of the filter.
@@ -237,7 +237,7 @@ impl BatchJobKeyRotateV1 {
 // describe it. With several pools a version can have copies in more than one
 // pool, and a read returns one of them; the merged copy carries the newest
 // Object Lock and tag state. The caller holds the object's write lock.
-pub(crate) async fn batch_authoritative_version(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, version: ObjectInfo) -> Result<ObjectInfo> {
+pub async fn batch_authoritative_version(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, version: ObjectInfo) -> Result<ObjectInfo> {
     let pools = match api.as_any().downcast_ref::<ErasureServerPools>() {
         Some(pools) if !pools.single_pool() => pools,
         _ => return Ok(version),
@@ -249,7 +249,7 @@ pub(crate) async fn batch_authoritative_version(ctx: &Ctx, api: &dyn ObjectLayer
 // batchAuthoritativeRead is batchAuthoritativeVersion for a version that has
 // been opened for reading. It takes the object's read lock itself, since an
 // opened reader may hold none.
-pub(crate) async fn batch_authoritative_read(infra: &InfraState, ctx: &Ctx, api: &dyn ObjectLayer, at: ObjRef<'_>, version: ObjectInfo) -> Result<ObjectInfo> {
+pub async fn batch_authoritative_read(infra: &InfraState, ctx: &Ctx, api: &dyn ObjectLayer, at: ObjRef<'_>, version: ObjectInfo) -> Result<ObjectInfo> {
     let pools = match api.as_any().downcast_ref::<ErasureServerPools>() {
         Some(pools) if !pools.single_pool() => pools,
         _ => return Ok(version),

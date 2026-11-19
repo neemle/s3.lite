@@ -31,7 +31,7 @@ impl BucketMetadataSys {
     // (issue #105). Lock order stays <bucket>.lck -> metadata.lock -> .metadata.bin;
     // the merge and save run under metadata.lock and the peer fan-out runs after it
     // is released.
-    pub(crate) async fn update_expiry_lc_config(&self, ctx: &Ctx, bucket: &str, exp_lc_config: Option<&str>, updated_at: Timestamp) -> Result<()> {
+    pub async fn update_expiry_lc_config(&self, ctx: &Ctx, bucket: &str, exp_lc_config: Option<&str>, updated_at: Timestamp) -> Result<()> {
         let obj_api = self.object_layer_for(bucket)?;
         let (lock_ctx, unlock) = lock_bucket_metadata(self.app, ctx, &obj_api, bucket).await?;
         {

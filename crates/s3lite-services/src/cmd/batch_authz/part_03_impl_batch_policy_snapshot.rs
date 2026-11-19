@@ -30,7 +30,7 @@ impl BatchPolicySnapshot {
     }
 
     // mappedPolicies returns the policies mapped to name and to the groups.
-    pub(crate) async fn mapped_policies(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
+    pub async fn mapped_policies(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
         let cache = self.cache();
         let (mut names, _) = cache.policy_db_get(self, name, false, false).await?;
         let group_policies = cache.policy_db_get_groups(self, !names.is_empty(), groups).await?;
@@ -137,7 +137,7 @@ impl IAMSys {
     // decision on args: mapped, the mapped policies merged as IsAllowed would
     // merge them, when withMapped is set (no authorization plugin), and session,
     // the session policy. Each is nil when it takes no part.
-    pub(crate) async fn batch_local_policies(&self, principal: &BatchJobPrincipal, args: &policy::Args, with_mapped: bool, snapshot: Option<&BatchPolicySnapshot>) -> Result<(Option<policy::Policy>, Option<policy::Policy>)> {
+    pub async fn batch_local_policies(&self, principal: &BatchJobPrincipal, args: &policy::Args, with_mapped: bool, snapshot: Option<&BatchPolicySnapshot>) -> Result<(Option<policy::Policy>, Option<policy::Policy>)> {
         if with_mapped && args.is_owner {
             // IsAllowed does not evaluate any policy for the owner.
             return Ok((None, None));
@@ -168,7 +168,7 @@ impl IAMSys {
 // to apply whenever it might. A statement whose resources rule args out
 // does not apply, whatever its conditions need. One whose resources hold a
 // variable the job does not supply might match, so it may apply.
-pub(crate) fn batch_statement_needs_request(statement: &policy::Statement, args: &policy::Args, supplied: &HashMap<String, bool>) -> bool {
+pub fn batch_statement_needs_request(statement: &policy::Statement, args: &policy::Args, supplied: &HashMap<String, bool>) -> bool {
     if (!statement.actions.match_(args.action) && !statement.actions.is_blank()) || statement.not_actions.match_(args.action) {
         return false;
     }
@@ -191,7 +191,7 @@ pub(crate) fn batch_statement_needs_request(statement: &policy::Statement, args:
 
 // batchUnsuppliedVariable follows Resource.Match: only CommonKeys are expanded,
 // and an unsupported ${...} sequence (including its nested text) stays literal.
-pub(crate) fn batch_unsupplied_variable(text: &str, supplied: &HashMap<String, bool>) -> bool {
+pub fn batch_unsupplied_variable(text: &str, supplied: &HashMap<String, bool>) -> bool {
     let mut text = text;
     loop {
         let Some(start) = text.find("${") else { return false };
@@ -218,7 +218,7 @@ fn batch_condition_value_needs_variables(operator: &str, value: &condition::Valu
 // Conditions replace each recognized variable wherever it occurs in a string
 // value, unlike the resource parser. Inspect values only, not condition keys,
 // and decode BinaryEquals as the policy evaluator does before substitution.
-pub(crate) fn batch_conditions_need_variables(data: &[u8], supplied: &HashMap<String, bool>) -> bool {
+pub fn batch_conditions_need_variables(data: &[u8], supplied: &HashMap<String, bool>) -> bool {
     let Ok(conditions) = serde_json::from_slice::<HashMap<String, HashMap<String, condition::ValueSet>>>(data) else {
         return true;
     };
@@ -238,7 +238,7 @@ fn batch_operator_needs_variables(operator: &str, keys: &HashMap<String, conditi
 // a bucket request can take. A statement whose resources the evaluator
 // translates (S3 Tables and vectors actions cover S3 data actions) is taken
 // to apply.
-pub(crate) fn batch_statement_may_apply(statement: &policy::Statement, args: &policy::Args) -> bool {
+pub fn batch_statement_may_apply(statement: &policy::Statement, args: &policy::Args) -> bool {
     let translated_action = [&statement.actions, &statement.not_actions]
         .into_iter()
         .flat_map(|actions| actions.iter())

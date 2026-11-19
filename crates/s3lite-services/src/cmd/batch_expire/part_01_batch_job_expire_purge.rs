@@ -229,7 +229,7 @@ impl BatchJobExpireFilter {
 }
 
 /// The tags of an encoded tag string as a map, or `None` when the string does not parse.
-pub(crate) fn parse_tag_map(encoded: &str) -> Option<HashMap<String, String>> {
+pub fn parse_tag_map(encoded: &str) -> Option<HashMap<String, String>> {
     if encoded.is_empty() {
         return Some(HashMap::new());
     }
@@ -242,9 +242,9 @@ fn every_filter_matches<'a>(filters: &[BatchJobKV], pairs: impl Iterator<Item = 
 }
 
 // BatchJobExpireObject - object type
-pub(crate) const BATCH_JOB_EXPIRE_OBJECT: &str = "object";
+pub const BATCH_JOB_EXPIRE_OBJECT: &str = "object";
 // BatchJobExpireDeleted - delete marker type
-pub(crate) const BATCH_JOB_EXPIRE_DELETED: &str = "deleted";
+pub const BATCH_JOB_EXPIRE_DELETED: &str = "deleted";
 
 // BatchJobExpire represents configuration parameters for a batch expiration
 // job typically supplied in yaml form
@@ -259,7 +259,7 @@ pub struct BatchJobExpire {
     #[serde(rename = "bucket", default)]
     pub bucket: String,
     #[serde(rename = "prefix", default)]
-    pub(crate) prefix: BatchJobPrefix,
+    pub prefix: BatchJobPrefix,
     #[serde(rename = "notify", default)]
     pub notification_cfg: BatchJobNotification,
     #[serde(rename = "retry", default)]
@@ -302,16 +302,16 @@ impl BatchJobExpire {
     }
 }
 
-pub(crate) const BATCH_EXPIRE_NAME: &str = "batch-expire.bin";
-pub(crate) const BATCH_EXPIRE_FORMAT: u16 = 1;
-pub(crate) const BATCH_EXPIRE_VERSION_V1: u16 = 1;
-pub(crate) const BATCH_EXPIRE_VERSION: u16 = BATCH_EXPIRE_VERSION_V1;
-pub(crate) const BATCH_EXPIRE_API_VERSION: &str = "v1";
-pub(crate) const BATCH_EXPIRE_JOB_DEFAULT_RETRIES: i64 = 3;
-pub(crate) const BATCH_EXPIRE_JOB_DEFAULT_RETRY_DELAY: Duration = Duration::from_millis(250);
+pub const BATCH_EXPIRE_NAME: &str = "batch-expire.bin";
+pub const BATCH_EXPIRE_FORMAT: u16 = 1;
+pub const BATCH_EXPIRE_VERSION_V1: u16 = 1;
+pub const BATCH_EXPIRE_VERSION: u16 = BATCH_EXPIRE_VERSION_V1;
+pub const BATCH_EXPIRE_API_VERSION: &str = "v1";
+pub const BATCH_EXPIRE_JOB_DEFAULT_RETRIES: i64 = 3;
+pub const BATCH_EXPIRE_JOB_DEFAULT_RETRY_DELAY: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Default)]
-pub(crate) struct ExpireObjInfo {
+pub struct ExpireObjInfo {
     pub object_info: ObjectInfo,
     pub expire_all: bool,
     pub delete_marker_count: i64,

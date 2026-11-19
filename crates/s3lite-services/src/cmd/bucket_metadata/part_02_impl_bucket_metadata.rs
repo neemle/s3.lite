@@ -43,14 +43,14 @@ fn parse_present<T>(document: &[u8], parse: impl FnOnce(&[u8]) -> Result<T>) -> 
 }
 
 // The context the remote targets of a bucket are encrypted with.
-pub(crate) fn bucket_targets_kms_context(bucket: &str) -> kms::Context {
+pub fn bucket_targets_kms_context(bucket: &str) -> kms::Context {
     kms::Context::from([(bucket.to_string(), bucket.to_string()), (BUCKET_TARGETS_FILE.to_string(), BUCKET_TARGETS_FILE.to_string())])
 }
 
 impl BucketMetadata {
     // parseAllConfigs will parse all configs and populate the private fields.
     // The first error encountered is returned.
-    pub(crate) async fn parse_all_configs(&mut self, cfg: &ConfigState) -> Result<()> {
+    pub async fn parse_all_configs(&mut self, cfg: &ConfigState) -> Result<()> {
         self.parse_policy_to_cors()?;
         self.parse_object_lock_to_replication()?;
 
@@ -120,11 +120,11 @@ impl BucketMetadata {
     }
 
     // Whether the remote targets are stored without encryption although a key service is configured.
-    pub(crate) fn targets_need_encryption(&self, app: &AppState) -> bool {
+    pub fn targets_need_encryption(&self, app: &AppState) -> bool {
         !self.bucket_targets_config_json.is_empty() && app.cfg.kms.is_some() && self.bucket_targets_config_meta_json.is_empty()
     }
 
-    pub(crate) async fn get_all_legacy_configs(&mut self, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>) -> Result<HashMap<String, Vec<u8>>> {
+    pub async fn get_all_legacy_configs(&mut self, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>) -> Result<HashMap<String, Vec<u8>>> {
         let mut configs: HashMap<String, Vec<u8>> = HashMap::with_capacity(LEGACY_CONFIG_FILES.len());
 
         // Handle migration from lockEnabled to newer format.
@@ -178,7 +178,7 @@ impl BucketMetadata {
         self.default_timestamps();
     }
 
-    pub(crate) async fn convert_legacy_configs(&mut self, config: &ConfigState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, configs: &HashMap<String, Vec<u8>>) -> Result<()> {
+    pub async fn convert_legacy_configs(&mut self, config: &ConfigState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, configs: &HashMap<String, Vec<u8>>) -> Result<()> {
         self.apply_legacy_configs(configs);
 
         self.save(config, ctx, object_api).await?;
@@ -196,7 +196,7 @@ impl BucketMetadata {
     }
 
     // default timestamps to metadata Created timestamp if unset.
-    pub(crate) fn default_timestamps(&mut self) {
+    pub fn default_timestamps(&mut self) {
         let created = self.created;
         let updated_at_times = [
             &mut self.policy_config_updated_at,
@@ -238,7 +238,7 @@ impl BucketMetadata {
     }
 
     // migrate config for remote targets by encrypting data if currently unencrypted and kms is configured.
-    pub(crate) async fn migrate_target_config(&mut self, app: &AppState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub async fn migrate_target_config(&mut self, app: &AppState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>) -> Result<()> {
         // early return if no targets or already encrypted
         if !self.targets_need_encryption(app) {
             return Ok(());
@@ -254,7 +254,7 @@ impl BucketMetadata {
 }
 
 // encrypt bucket metadata if kms is configured.
-pub(crate) async fn encrypt_bucket_metadata(state: &AppState, bucket: &str, input: &[u8], kms_context: kms::Context) -> Result<(Vec<u8>, Vec<u8>)> {
+pub async fn encrypt_bucket_metadata(state: &AppState, bucket: &str, input: &[u8], kms_context: kms::Context) -> Result<(Vec<u8>, Vec<u8>)> {
     let Some(kms_service) = state.cfg.kms.as_ref() else {
         return Ok((input.to_vec(), Vec::new()));
     };

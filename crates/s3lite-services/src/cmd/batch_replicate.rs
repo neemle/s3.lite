@@ -79,7 +79,7 @@ pub struct BatchJobReplicateFlags {
 
 // BatchJobReplicateResourceType defines the type of batch jobs
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct BatchJobReplicateResourceType(pub Cow<'static, str>);
+pub struct BatchJobReplicateResourceType(pub Cow<'static, str>);
 
 impl BatchJobReplicateResourceType {
     // Validate validates if the replicate resource type is recognized and supported
@@ -92,15 +92,15 @@ impl BatchJobReplicateResourceType {
         Ok(())
     }
 
-    pub(crate) fn is_srv(&self) -> bool {
+    pub fn is_srv(&self) -> bool {
         *self == BATCH_JOB_REPLICATE_RESOURCE_REMOTE
     }
 }
 
 // Different types of batch jobs..
-pub(crate) const BATCH_JOB_REPLICATE_RESOURCE_REMOTE: BatchJobReplicateResourceType =
+pub const BATCH_JOB_REPLICATE_RESOURCE_REMOTE: BatchJobReplicateResourceType =
     BatchJobReplicateResourceType(Cow::Borrowed("minio"));
-pub(crate) const BATCH_JOB_REPLICATE_RESOURCE_S3: BatchJobReplicateResourceType =
+pub const BATCH_JOB_REPLICATE_RESOURCE_S3: BatchJobReplicateResourceType =
     BatchJobReplicateResourceType(Cow::Borrowed("s3"));
 
 // add future targets
@@ -137,7 +137,7 @@ impl BatchJobReplicateCredentials {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BatchJobReplicateTarget {
     #[serde(rename = "type", default)]
-    pub(crate) type_: BatchJobReplicateResourceType,
+    pub type_: BatchJobReplicateResourceType,
     #[serde(rename = "bucket", default)]
     pub bucket: String,
     #[serde(rename = "prefix", default)]
@@ -152,7 +152,7 @@ pub struct BatchJobReplicateTarget {
 
 impl BatchJobReplicateTarget {
     // ValidPath returns true if path is valid
-    pub(crate) fn valid_path(&self) -> bool {
+    pub fn valid_path(&self) -> bool {
         self.path == "on" || self.path == "off" || self.path == "auto" || self.path.is_empty()
     }
 }
@@ -162,11 +162,11 @@ impl BatchJobReplicateTarget {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BatchJobReplicateSource {
     #[serde(rename = "type", default)]
-    pub(crate) type_: BatchJobReplicateResourceType,
+    pub type_: BatchJobReplicateResourceType,
     #[serde(rename = "bucket", default)]
     pub bucket: String,
     #[serde(rename = "prefix", default)]
-    pub(crate) prefix: BatchJobPrefix,
+    pub prefix: BatchJobPrefix,
     #[serde(rename = "endpoint", default)]
     pub endpoint: String,
     #[serde(rename = "path", default)]
@@ -179,7 +179,7 @@ pub struct BatchJobReplicateSource {
 
 impl BatchJobReplicateSource {
     // ValidPath returns true if path is valid
-    pub(crate) fn valid_path(&self) -> bool {
+    pub fn valid_path(&self) -> bool {
         matches!(self.path.as_str(), "on" | "off" | "auto" | "")
     }
 }
@@ -202,7 +202,7 @@ pub struct BatchJobReplicateV1 {
 
 impl BatchJobReplicateV1 {
     // RemoteToLocal returns true if source is remote and target is local
-    pub(crate) fn remote_to_local(&self) -> bool {
+    pub fn remote_to_local(&self) -> bool {
         !self.source.creds.empty()
     }
 }

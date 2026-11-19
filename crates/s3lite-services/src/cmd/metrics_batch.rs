@@ -102,12 +102,12 @@ pub struct RealtimeMetricGroups {
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "batchJobMetricsReport")]
-pub(crate) struct BatchJobMetricsReport {
+pub struct BatchJobMetricsReport {
     #[serde(rename = "collected")]
-    pub(crate) collected_at: Timestamp,
+    pub collected_at: Timestamp,
     #[serde(rename = "Jobs")]
     #[serde(serialize_with = "sorted_jobs")]
-    pub(crate) jobs: HashMap<String, BatchJobStatusMetric>,
+    pub jobs: HashMap<String, BatchJobStatusMetric>,
 }
 
 impl BatchJobMetricsReport {

@@ -34,7 +34,7 @@ impl BatchJobExpire {
 
 /// Loads the progress of a batch job and checks its submitter. `Ok(false)` when there is nothing to run: the job is
 /// complete or refused.
-pub(crate) async fn batch_load_and_authorize(info: BatchJobInfoRef, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest, app: &'static AppState) -> Result<bool> {
+pub async fn batch_load_and_authorize(info: BatchJobInfoRef, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest, app: &'static AppState) -> Result<bool> {
     if let Err(err) = info.get().load_or_init(ctx, api, job).await {
         return Err(batch_unavailable("loading job progress", Some(err)).unwrap());
     }
@@ -45,7 +45,7 @@ pub(crate) async fn batch_load_and_authorize(info: BatchJobInfoRef, ctx: &Ctx, a
         return Ok(false);
     }
     let (done, err) = info.get().start_authorized(app, ctx, api, job).await;
-    if done || err.is_some() {
+    if done {
         return err.map_or(Ok(false), Err);
     }
     Ok(true)
@@ -348,6 +348,6 @@ impl<'run> ExpireBatcher<'run> {
 
 //msgp:ignore batchExpireJobError
 #[derive(Clone, Debug, Default)]
-pub(crate) struct BatchExpireJobError {
+pub struct BatchExpireJobError {
     pub description: String,
 }

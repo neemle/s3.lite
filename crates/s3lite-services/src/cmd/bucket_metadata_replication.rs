@@ -34,17 +34,17 @@ pub fn replicated_bucket_config<'a>(metadata: &'a mut BucketMetadata, file: &str
 
 // Callers that only need to know whether a file is under the contract must not
 // probe replicatedBucketConfig with a throwaway BucketMetadata.
-pub(crate) fn is_replicated_bucket_config(file: &str) -> bool {
+pub fn is_replicated_bucket_config(file: &str) -> bool {
     REPLICATED_BUCKET_CONFIGS.contains(&file)
 }
 
-pub(crate) fn bucket_config_update_only(file: &str) -> bool {
+pub fn bucket_config_update_only(file: &str) -> bool {
     file == BUCKET_VERSIONING_CONFIG || file == OBJECT_LOCK_CONFIG
 }
 
 // Reuse the persistence rule before comparison, so an accepted Versioning
 // event and the document Save actually writes have the same comparison key.
-pub(crate) fn effective_bucket_versioning(data: &[u8], lock_enabled: bool) -> Vec<u8> {
+pub fn effective_bucket_versioning(data: &[u8], lock_enabled: bool) -> Vec<u8> {
     let keeps_versioning = |config: versioning::Versioning| config.enabled() && !config.prefixes_excluded();
     if lock_enabled && !versioning::parse_config(&mut std::io::Cursor::new(data)).is_ok_and(keeps_versioning) {
         return ENABLED_BUCKET_VERSIONING_CONFIG.to_vec();
@@ -55,44 +55,47 @@ pub(crate) fn effective_bucket_versioning(data: &[u8], lock_enabled: bool) -> Ve
 // A parsed policy still contains map-backed sets with nondeterministic Marshal
 // order. Sort every set array recursively, including statements and conditions.
 // RawMessage keeps integer values intact; decoding through float64 would not.
-pub(crate) fn canonical_bucket_policy_json(data: &[u8]) -> Result<Option<Vec<u8>>> {
+pub fn canonical_bucket_policy_json(data: &[u8]) -> Result<Option<Vec<u8>>> {
     let data = data.trim_ascii();
     if data.is_empty() {
         return Ok(None);
     }
-    match data[0] {
-        b'{' => canonical_object(data).map(Some),
-        b'[' => canonical_array(data).map(Some),
+    canonical_json(data).map(|canonical| Some(canonical.into_bytes()))
+}
+
+// The canonical form of one JSON value.
+fn canonical_json(data: &[u8]) -> Result<String> {
+    match data.first() {
+        Some(b'{') => canonical_object(data),
+        Some(b'[') => canonical_array(data),
         _ => {
             // a scalar: validate and keep the (already trimmed) token
             serde_json::from_slice::<serde::de::IgnoredAny>(data)?;
-            Ok(Some(data.to_vec()))
+            Ok(String::from_utf8_lossy(data).into_owned())
         }
     }
 }
 
-fn canonical_object(data: &[u8]) -> Result<Vec<u8>> {
+fn canonical_object(data: &[u8]) -> Result<String> {
     let mut object: BTreeMap<String, Box<RawValue>> = serde_json::from_slice(data)?;
     for value in object.values_mut() {
         *value = canonical_raw(value)?;
     }
-    Ok(gojson::to_vec(&object)?)
+    Ok(String::from_utf8_lossy(&gojson::to_vec(&object)?).into_owned())
 }
 
-fn canonical_array(data: &[u8]) -> Result<Vec<u8>> {
+fn canonical_array(data: &[u8]) -> Result<String> {
     let mut elements: Vec<Box<RawValue>> = serde_json::from_slice(data)?;
     for value in elements.iter_mut() {
         *value = canonical_raw(value)?;
     }
     elements.sort_by(|left, right| left.get().cmp(right.get()));
-    Ok(gojson::to_vec(&elements)?)
+    Ok(String::from_utf8_lossy(&gojson::to_vec(&elements)?).into_owned())
 }
 
-// canonicalRaw canonicalizes one raw element; an empty result stands for null.
+// canonicalRaw canonicalizes one raw element of a document.
 fn canonical_raw(value: &RawValue) -> Result<Box<RawValue>> {
-    let canonical = canonical_bucket_policy_json(value.get().as_bytes())?;
-    let text = String::from_utf8(canonical.unwrap_or_default())?;
-    Ok(RawValue::from_string(if text.is_empty() { "null".to_string() } else { text })?)
+    Ok(RawValue::from_string(canonical_json(value.get().as_bytes())?)?)
 }
 
 // Encode the validated policy fields explicitly: BPStatement's required
@@ -185,7 +188,7 @@ pub fn bucket_config_payload(bucket: &str, file: &str, data: Vec<u8>, lock_enabl
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct BucketConfigState {
+pub struct BucketConfigState {
     pub data: Vec<u8>,
     pub key: Vec<u8>,
     pub at: Timestamp,
@@ -195,13 +198,13 @@ pub(crate) struct BucketConfigState {
 
 /// One configuration file of a bucket, and whether the bucket has object lock (it decides how versioning is normalized).
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct BucketConfigFile<'file> {
+pub struct BucketConfigFile<'file> {
     pub bucket: &'file str,
     pub file: &'file str,
     pub lock_enabled: bool,
 }
 
-pub(crate) fn new_bucket_config_state(config: BucketConfigFile<'_>, data: Vec<u8>, at: Timestamp, created: Timestamp) -> Result<BucketConfigState> {
+pub fn new_bucket_config_state(config: BucketConfigFile<'_>, data: Vec<u8>, at: Timestamp, created: Timestamp) -> Result<BucketConfigState> {
     let (data, key) = bucket_config_payload(config.bucket, config.file, data, config.lock_enabled)?;
     let at = if at.is_zero() { created } else { at };
     let valid = !created.is_zero() && !at.is_before(created);
@@ -224,7 +227,7 @@ impl BucketConfigState {
     }
 }
 
-pub(crate) fn compare_bucket_config_states(left: &BucketConfigState, right: &BucketConfigState) -> i32 {
+pub fn compare_bucket_config_states(left: &BucketConfigState, right: &BucketConfigState) -> i32 {
     left.ordering(right) as i32
 }
 
@@ -242,19 +245,7 @@ pub fn local_bucket_config_updated_at(metadata: impl std::borrow::Borrow<BucketM
     now
 }
 
-// Accepts `&dyn ObjectLayer` as well as `&Arc<dyn ObjectLayer>` (Go: one interface value).
-pub trait AsObjLayer {
-    fn as_obj_layer(&self) -> &dyn ObjectLayer;
-}
-impl AsObjLayer for dyn ObjectLayer {
-    fn as_obj_layer(&self) -> &dyn ObjectLayer { self }
-}
-impl AsObjLayer for Arc<dyn ObjectLayer> {
-    fn as_obj_layer(&self) -> &dyn ObjectLayer { &**self }
-}
-
-pub async fn ensure_bucket_metadata_created(ctx: &Ctx, object: &(impl AsObjLayer + ?Sized), metadata: &mut BucketMetadata) -> Result<()> {
-    let object = object.as_obj_layer();
+pub async fn ensure_bucket_metadata_created(ctx: &Ctx, object: &dyn ObjectLayer, metadata: &mut BucketMetadata) -> Result<()> {
     if !metadata.created.is_zero() {
         return Ok(());
     }
@@ -268,7 +259,7 @@ pub async fn ensure_bucket_metadata_created(ctx: &Ctx, object: &(impl AsObjLayer
 
 // applyBucketConfig runs under metadata.lock, on freshly loaded metadata. It
 // changes only the selected field; the caller persists once after all checks.
-pub(crate) fn apply_bucket_config(metadata: &mut BucketMetadata, file: &str, data: impl AsRef<[u8]>, at: Timestamp) -> Result<bool> {
+pub fn apply_bucket_config(metadata: &mut BucketMetadata, file: &str, data: impl AsRef<[u8]>, at: Timestamp) -> Result<bool> {
     let data: Vec<u8> = data.as_ref().to_vec();
     if bucket_config_update_only(file) && data.is_empty() {
         return Ok(false);
@@ -292,7 +283,7 @@ pub(crate) fn apply_bucket_config(metadata: &mut BucketMetadata, file: &str, dat
     Ok(true)
 }
 
-pub(crate) fn rebase_bucket_config_defaults(metadata: &mut BucketMetadata, old_created: Timestamp) {
+pub fn rebase_bucket_config_defaults(metadata: &mut BucketMetadata, old_created: Timestamp) {
     if metadata.created.is_equal(old_created) {
         return;
     }

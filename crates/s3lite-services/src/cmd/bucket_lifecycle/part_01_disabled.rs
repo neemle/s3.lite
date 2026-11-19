@@ -85,7 +85,7 @@ impl LifecycleSys {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct ExpiryTask {
+pub struct ExpiryTask {
     pub obj_info: ObjectInfo,
     pub event: lifecycle::Event,
     pub src: LcEventSrc,
@@ -93,7 +93,7 @@ pub(crate) struct ExpiryTask {
 
 // expiryStats records metrics related to ILM expiry activities
 #[derive(Debug, Default)]
-pub(crate) struct ExpiryStats {
+pub struct ExpiryStats {
     pub missed_expiry_tasks: AtomicI64,
     pub missed_free_vers_tasks: AtomicI64,
     pub missed_tier_journal_tasks: AtomicI64,
@@ -103,25 +103,25 @@ pub(crate) struct ExpiryStats {
 impl ExpiryStats {
     // MissedTasks returns the number of ILM expiry tasks that were missed since
     // there were no available workers.
-    pub(crate) fn missed_tasks(&self) -> i64 {
+    pub fn missed_tasks(&self) -> i64 {
         self.missed_expiry_tasks.load(Ordering::SeqCst)
     }
 
     // MissedFreeVersTasks returns the number of free version collection tasks that
     // were missed since there were no available workers.
-    pub(crate) fn missed_free_vers_tasks(&self) -> i64 {
+    pub fn missed_free_vers_tasks(&self) -> i64 {
         self.missed_free_vers_tasks.load(Ordering::SeqCst)
     }
 
     // MissedTierJournalTasks returns the number of tasks to remove tiered objects
     // that were missed since there were no available workers.
-    pub(crate) fn missed_tier_journal_tasks(&self) -> i64 {
+    pub fn missed_tier_journal_tasks(&self) -> i64 {
         self.missed_tier_journal_tasks.load(Ordering::SeqCst)
     }
 
     // NumWorkers returns the number of active workers executing one of ILM expiry
     // tasks or free version collection tasks.
-    pub(crate) fn num_workers(&self) -> i32 {
+    pub fn num_workers(&self) -> i32 {
         self.workers.load(Ordering::SeqCst)
     }
 }
@@ -132,7 +132,7 @@ pub trait ExpiryOp: Send + Sync + std::fmt::Debug {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct FreeVersionTask {
+pub struct FreeVersionTask {
     // embedded ObjectInfo
     pub object_info: ObjectInfo,
 }
@@ -163,10 +163,10 @@ impl ExpiryOp for ExpiryTask {
 }
 
 // nil expiryOp is None
-pub(crate) type ExpiryOpMsg = Option<Box<dyn ExpiryOp>>;
+pub type ExpiryOpMsg = Option<Box<dyn ExpiryOp>>;
 
 // expiryState manages all ILM related expiration activities.
-pub(crate) struct ExpiryState {
+pub struct ExpiryState {
     pub mu: parking_lot::RwLock<()>,
     // atomic.Pointer[[]chan expiryOp]
     pub workers: parking_lot::RwLock<Option<Arc<Vec<mpsc::Sender<ExpiryOpMsg>>>>>,
@@ -182,7 +182,7 @@ pub(crate) struct ExpiryState {
 
 impl ExpiryState {
     // PendingTasks returns the number of pending ILM expiry tasks.
-    pub(crate) fn pending_tasks(&self) -> usize {
+    pub fn pending_tasks(&self) -> usize {
         let Some(workers) = self.workers.read().clone() else { return 0 };
         workers.iter().map(|worker| worker.max_capacity() - worker.capacity()).sum() // len(worker)
     }
@@ -203,21 +203,21 @@ impl ExpiryState {
     // enqueueTierJournalEntry enqueues a tier journal entry referring to a remote
     // object corresponding to a 'replaced' object versions. This applies only to
     // non-versioned or version suspended buckets.
-    pub(crate) fn enqueue_tier_journal_entry(&self, entry: Jentry) {
+    pub fn enqueue_tier_journal_entry(&self, entry: Jentry) {
         self.dispatch(entry, &self.stats.missed_tier_journal_tasks);
     }
 
     // enqueueFreeVersion enqueues a free version to be deleted
-    pub(crate) fn enqueue_free_version(&self, object_info: ObjectInfo) {
+    pub fn enqueue_free_version(&self, object_info: ObjectInfo) {
         self.dispatch(FreeVersionTask { object_info }, &self.stats.missed_free_vers_tasks);
     }
 
     // enqueueByDays enqueues object versions expired by days for expiry.
-    pub(crate) fn enqueue_by_days(&self, object_info: ObjectInfo, event: lifecycle::Event, source: LcEventSrc) {
+    pub fn enqueue_by_days(&self, object_info: ObjectInfo, event: lifecycle::Event, source: LcEventSrc) {
         self.dispatch(ExpiryTask { obj_info: object_info, event, src: source }, &self.stats.missed_expiry_tasks);
     }
 
-    pub(crate) fn enqueue_noncurrent_versions(&self, bucket: &str, versions: Vec<ObjectToDelete>, events: Vec<lifecycle::Event>) {
+    pub fn enqueue_noncurrent_versions(&self, bucket: &str, versions: Vec<ObjectToDelete>, events: Vec<lifecycle::Event>) {
         if versions.is_empty() {
             return;
         }
@@ -228,7 +228,7 @@ impl ExpiryState {
 
 // newExpiryState creates an expiryState with buffered channels allocated for
 // each ILM expiry task type.
-pub(crate) fn new_expiry_state(ctx: Ctx, obj_api: Arc<dyn ObjectLayer>, n: i32, app: &'static AppState) -> Arc<ExpiryState> {
+pub fn new_expiry_state(ctx: Ctx, obj_api: Arc<dyn ObjectLayer>, n: i32, app: &'static AppState) -> Arc<ExpiryState> {
     let state = Arc::new(ExpiryState {
         mu: parking_lot::RwLock::new(()),
         workers: parking_lot::RwLock::new(None),
