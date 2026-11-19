@@ -49,7 +49,7 @@ impl<'a> PathNode<'a> {
     pub(crate) fn shape(self) -> Shape<'a> {
         match self {
             PathNode::Record(kvs) => Shape::Object(kvs.clone()),
-            PathNode::Value(value @ serde_json::Value::Object(_)) => Shape::Object(jstream::kvs_from_value(value)),
+            PathNode::Value(serde_json::Value::Object(map)) => Shape::Object(jstream::kvs_from_map(map)),
             PathNode::Value(serde_json::Value::Array(items)) => Shape::Items(items.iter().map(PathNode::of).collect()),
             PathNode::Each(items) => Shape::Items(items),
             PathNode::Value(scalar) => Shape::Scalar(scalar.clone()),

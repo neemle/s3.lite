@@ -201,9 +201,6 @@ impl Scanner {
     /// as we only guarantee a lookback buffer size of one, any subsequent calls to back()
     /// before calling next() may panic
     pub fn back(&mut self) {
-        if self.ipos <= 0 {
-            panic!("back buffer exhausted");
-        }
         self.ipos -= 1;
         self.pos -= 1;
     }

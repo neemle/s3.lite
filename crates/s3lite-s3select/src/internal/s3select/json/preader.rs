@@ -222,27 +222,13 @@ impl BlockParser {
 
         // TODO(port): bytes.NewBuffer(in.input) shares the buffer with the pool; here the
         // buffer is moved into the decoder and not returned to bufferPool.
-        let mut decoder = jstream::new_decoder(Box::new(std::io::Cursor::new(input)), 0).settle_fills().object_as_kvs().max_depth(100);
+        let mut decoder = jstream::new_decoder(Box::new(std::io::Cursor::new(input))).settle_fills();
         let stream = decoder.stream();
         let mut all: Vec<jstream::KVS> = Vec::with_capacity(destination.capacity());
-        all.extend(stream.iter().map(|mv| kvs_of_value(&mv)));
+        all.extend(stream.iter().map(jstream::document_kvs));
         let err = decoder.err().map(|err| Error::new(err_json_parsing_error(err)));
         (all, err)
     }
-}
-
-// the record of one decoded JSON value
-fn kvs_of_value(mv: &jstream::MetaValue) -> jstream::KVS {
-    if mv.value_type == jstream::OBJECT {
-        // This is a JSON object type (that preserves key
-        // order)
-        return jstream::kvs_from_value(&mv.value);
-    }
-    // To be AWS S3 compatible Select for JSON needs to
-    // output non-object JSON as single column value
-    // i.e. a map with `_1` as key and value as the
-    // non-object.
-    jstream::KVS(vec![jstream::KV { key: "_1".to_string(), value: mv.value.clone() }])
 }
 
 /// nextSplit (free function form of PReader.nextSplit so that the splitter thread can call it).

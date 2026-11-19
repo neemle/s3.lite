@@ -10,32 +10,10 @@ use parking_lot::Mutex as PMutex;
 // NOTE(port): Go's `any` is serde_json::Value here. Objects (both map[string]any and KVS) become
 // serde_json::Value::Object; this needs serde_json's `preserve_order` feature to keep the KVS key order.
 
-/// ValueType - defines the type of each JSON value
-pub type ValueType = isize;
-
-/// Different types of JSON value
-pub const UNKNOWN: ValueType = 0;
-pub const NULL: ValueType = 1;
-pub const STRING: ValueType = 2;
-pub const NUMBER: ValueType = 3;
-pub const BOOLEAN: ValueType = 4;
-pub const ARRAY: ValueType = 5;
-pub const OBJECT: ValueType = 6;
-
-/// MetaValue wraps a decoded interface value with the document
-/// position and depth at which the value was parsed
-#[derive(Debug, Clone)]
-pub(crate) struct MetaValue {
-    pub value: serde_json::Value,
-    pub value_type: ValueType,
-}
-
 /// KV contains a key and value pair parsed from a decoded object
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct KV {
-    #[serde(rename = "key")]
     pub key: std::string::String,
-    #[serde(rename = "value")]
     pub value: serde_json::Value,
 }
 
@@ -132,33 +110,17 @@ fn go_marshal_string_keep_bytes(state: &str, out: &mut Vec<u8>) {
     }
 }
 
-impl serde::Serialize for KVS {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        let bytes = self.marshal_json().map_err(serde::ser::Error::custom)?;
-        let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(serde::ser::Error::custom)?;
-        value.serialize(serializer)
-    }
+/// The fields of a decoded JSON object, in the order of the input.
+pub(crate) fn kvs_from_map(map: &serde_json::Map<std::string::String, serde_json::Value>) -> KVS {
+    KVS(map.iter().map(|(k, value)| KV { key: k.clone(), value: value.clone() }).collect())
 }
 
-/// KVSFromValue - stand-in for the `v.(jstream.KVS)` type assertion: the Object value of an
-/// ObjectAsKVS decoder is a serde_json::Value::Object. Anything else yields a nil (empty) KVS.
-pub(crate) fn kvs_from_value(value: &serde_json::Value) -> KVS {
+/// The record a decoded JSON value makes: the fields of an object; to be AWS S3 compatible Select for JSON outputs
+/// non-object JSON as a single column value, i.e. a record with `_1` as key and the value as its value.
+pub(crate) fn document_kvs(value: serde_json::Value) -> KVS {
     match value {
-        serde_json::Value::Object(map) => KVS(map.iter().map(|(k, value)| KV { key: k.clone(), value: value.clone() }).collect()),
-        _ => KVS(Vec::new()),
-    }
-}
-
-pub(super) fn kvs_to_value(obj: Option<KVS>) -> serde_json::Value {
-    match obj {
-        None => serde_json::Value::Null,
-        Some(kvs) => {
-            let mut map = serde_json::Map::new();
-            for kv in kvs.0 {
-                map.insert(kv.key, kv.value);
-            }
-            serde_json::Value::Object(map)
-        }
+        serde_json::Value::Object(map) => kvs_from_map(&map),
+        other => KVS(vec![KV { key: "_1".to_string(), value: other }]),
     }
 }
 
@@ -169,28 +131,23 @@ pub(super) fn num_value(f: f64) -> serde_json::Value {
     }
 }
 
-/// Decoder wraps an io.Reader to provide incremental decoding of
-/// JSON values
+/// Decoder wraps an io.Reader to provide incremental decoding of JSON values: the values of the top level are streamed,
+/// objects keep the order of their keys, and nesting is limited to 100 levels.
 ///
 /// NOTE(port): in Go the Decoder is shared between the caller and the decoding goroutine; here the
 /// internals live in decoderCore, which moves into the goroutine on Stream(). err is shared.
 pub struct Decoder {
     pub(super) core: Option<Box<DecoderCore>>,
-    pub(super) meta_ch: Receiver<Box<MetaValue>>,
+    pub(super) meta_ch: Receiver<serde_json::Value>,
     pub(super) err: Arc<PMutex<Option<s3lite_errkit::Shared>>>,
 }
 
 pub(crate) struct DecoderCore {
     pub(super) scanner: Scanner,
-    pub(super) emit_depth: isize,
-    pub(super) max_depth: isize,
-    pub(super) emit_kv: bool,
-    pub(super) emit_recursive: bool,
-    pub(super) object_as_kvs: bool,
 
     pub(super) depth: isize,
     pub(super) scratch: Scratch,
-    pub(super) meta_ch: Sender<Box<MetaValue>>,
+    pub(super) meta_ch: Sender<serde_json::Value>,
     pub(super) err: Arc<PMutex<Option<s3lite_errkit::Shared>>>,
 
     // follow line position to add context to errors
@@ -211,19 +168,12 @@ impl std::ops::DerefMut for DecoderCore {
     }
 }
 
-/// NewDecoder creates new Decoder to read JSON values at the provided
-/// emitDepth from the provider io.Reader.
-/// If emitDepth is < 0, values at every depth will be emitted.
-pub fn new_decoder(reader: Box<dyn Read + Send>, emit_depth: isize) -> Decoder {
-    let (meta_tx, meta_rx) = bounded::<Box<MetaValue>>(128);
+/// NewDecoder creates new Decoder to read the JSON values of the top level from the provider io.Reader.
+pub fn new_decoder(reader: Box<dyn Read + Send>) -> Decoder {
+    let (meta_tx, meta_rx) = bounded::<serde_json::Value>(128);
     let error = Arc::new(PMutex::new(None));
-    let mut core = DecoderCore {
+    let core = DecoderCore {
         scanner: new_scanner(reader),
-        emit_depth: emit_depth,
-        max_depth: 0,
-        emit_kv: false,
-        emit_recursive: false,
-        object_as_kvs: false,
         depth: 0,
         scratch: Scratch { data: vec![0u8; 1024], fill: 0 },
         meta_ch: meta_tx,
@@ -231,18 +181,10 @@ pub fn new_decoder(reader: Box<dyn Read + Send>, emit_depth: isize) -> Decoder {
         line_no: 0,
         line_start: 0,
     };
-    if emit_depth < 0 {
-        core.emit_depth = 0;
-        core.emit_recursive = true;
-    }
     Decoder { core: Some(Box::new(core)), meta_ch: meta_rx, err: error }
 }
 
 impl Decoder {
-    /// ObjectAsKVS - by default JSON returns map[string]interface{} this
-    /// is usually fine in most cases, but when you need to preserve the
-    /// input order its not a right data structure. To preserve input
-    /// order please use this option.
     /// SettleFills makes the decoder wait for the read-ahead thread after every fill request, so that the end of a short in-memory
     /// input is known when it is asked for, as in Go where the fill goroutine runs to its EOF before the decoder goroutine
     /// continues. (Decoders over a progress reader keep the race: there Go's decoder usually wins it.)
@@ -251,14 +193,9 @@ impl Decoder {
         self
     }
 
-    pub(crate) fn object_as_kvs(mut self) -> Self {
-        self.core.as_mut().unwrap().object_as_kvs = true;
-        self
-    }
-
     /// Stream begins decoding from the underlying reader and returns a
-    /// streaming MetaValue channel for JSON values at the configured emitDepth.
-    pub(crate) fn stream(&mut self) -> Receiver<Box<MetaValue>> {
+    /// streaming channel for the JSON values of the top level.
+    pub(crate) fn stream(&mut self) -> Receiver<serde_json::Value> {
         let mut core = self.core.take().expect("Stream called twice");
         std::thread::spawn(move || core.decode());
         self.meta_ch.clone()
@@ -270,13 +207,5 @@ impl Decoder {
                 Some(de) => Error::new(de.clone()),
                 None => error.error(),
             })
-    }
-
-    /// MaxDepth will set the maximum recursion depth.
-    /// If the maximum depth is exceeded, ErrMaxDepth is returned.
-    /// Less than or 0 means no limit (default).
-    pub(crate) fn max_depth(mut self, n: isize) -> Self {
-        self.core.as_mut().unwrap().max_depth = n;
-        self
     }
 }

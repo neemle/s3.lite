@@ -271,7 +271,7 @@ impl<R: Read> ZstdReader<R> {
         let window = self.frame.as_ref().expect("frame").window;
         let (last, bytes) = self.read_block_raw(window)?;
         let want_crc = self.read_checksum(last)?;
-        let out = match self.decode_block(bytes) {
+        let out = match self.decode_block(window, bytes) {
             Ok(out) => out,
             Err(error) => {
                 if last {
@@ -292,12 +292,19 @@ impl<R: Read> ZstdReader<R> {
         Ok((out, error))
     }
 
-    // the content of a block (the frame header goes in with the first one); libzstd refuses a block that decodes to more
-    // than the window or 128 KiB
-    fn decode_block(&mut self, mut block: Vec<u8>) -> Result<Vec<u8>, CompErr> {
+    // the content of a block (the frame header goes in with the first one); a block may not decode to more than the
+    // window
+    fn decode_block(&mut self, window: u64, mut block: Vec<u8>) -> Result<Vec<u8>, CompErr> {
         let mut input = std::mem::take(&mut self.frame.as_mut().expect("frame").header);
         input.append(&mut block);
-        self.decode(&input)
+        let out = self.decode(&input)?;
+        let max_block = window.min(MAX_COMPRESSED_BLOCK as u64);
+        if out.len() as u64 > max_block {
+            return Err(CompErr::Other(format!(
+                "output bigger than max block size ({max_block})"
+            )));
+        }
+        Ok(out)
     }
 
     // After a block that does not decode or does not check the stream decoder of klauspost reads on: its goroutine

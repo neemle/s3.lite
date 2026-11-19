@@ -4,49 +4,28 @@ use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use super::*;
 
+/// the deepest nesting of arrays and objects the decoder decodes
+pub(super) const MAX_DEPTH: isize = 100;
+
 impl DecoderCore {
 
-    /// object accept valid JSON array value
-    pub fn object(&mut self) -> (Option<serde_json::Map<std::string::String, serde_json::Value>>, Option<Error>) {
+    /// object accept valid JSON array value (an object keeps the order of its keys); the object decoded so far comes
+    /// with the error that stopped decoding
+    pub(crate) fn object(&mut self) -> (serde_json::Value, Option<Error>) {
         self.depth += 1;
-        if self.max_depth > 0 && self.depth > self.max_depth {
-            return (None, Some(Error::new(ERR_MAX_DEPTH)));
+        if self.depth > MAX_DEPTH {
+            return (serde_json::Value::Null, Some(Error::new(ERR_MAX_DEPTH)));
         }
 
-        // skip allocating map if it will not be emitted
-        let mut obj = (self.depth > self.emit_depth).then(serde_json::Map::new);
-        let err = self.object_members(|k, value| {
-            if let Some(obj) = obj.as_mut() {
-                obj.insert(k, value);
-            }
-        });
+        let mut object = serde_json::Map::new();
+        let err = self.object_members(&mut object);
 
         self.depth -= 1;
-        (obj, err)
+        (serde_json::Value::Object(object), err)
     }
 
-    /// object (ordered) accept valid JSON array value
-    pub(crate) fn object_ordered(&mut self) -> (Option<KVS>, Option<Error>) {
-        self.depth += 1;
-        if self.max_depth > 0 && self.depth > self.max_depth {
-            return (None, Some(Error::new(ERR_MAX_DEPTH)));
-        }
-
-        // skip allocating map if it will not be emitted
-        let mut object = (self.depth > self.emit_depth).then(|| KVS(Vec::new()));
-        let err = self.object_members(|k, value| {
-            if let Some(object) = object.as_mut() {
-                object.0.push(KV { key: k, value: value });
-            }
-        });
-
-        self.depth -= 1;
-        (object, err)
-    }
-
-    // the key:value pairs of an object up to the closing `}`, each handed to `insert`;
-    // the error that stopped decoding, if any
-    fn object_members(&mut self, mut insert: impl FnMut(std::string::String, serde_json::Value)) -> Option<Error> {
+    // the key:value pairs of an object up to the closing `}`; the error that stopped decoding, if any
+    fn object_members(&mut self, object: &mut serde_json::Map<std::string::String, serde_json::Value>) -> Option<Error> {
         // if the object has no keys
         let mut byte = self.skip_spaces();
         if byte == b'}' {
@@ -58,7 +37,7 @@ impl DecoderCore {
                 Ok(member) => member,
                 Err(err) => return Some(err),
             };
-            insert(k, value);
+            object.insert(k, value);
 
             // next token must be ',' or '}'
             match self.skip_spaces() {
@@ -87,31 +66,11 @@ impl DecoderCore {
 
         // read value
         self.skip_spaces();
-        let value = if self.emit_kv {
-            self.emit_key_value(&k)?
-        } else {
-            let (value, error) = self.emit_any();
-            if let Some(error) = error {
-                return Err(error);
-            }
-            value
-        };
-        Ok((k, value))
-    }
-
-    // decodes the value of key `k` and emits the pair (KV{k, v}) when the depth asks for it
-    fn emit_key_value(&mut self, key: &str) -> Result<serde_json::Value> {
-        let (value, value_type, error) = self.any();
-        if let Some(error) = error {
-            return Err(error);
+        let (value, error) = self.value();
+        match error {
+            Some(error) => Err(error),
+            None => Ok((k, value)),
         }
-        if self.will_emit() {
-            let _ = self.meta_ch.send(Box::new(MetaValue {
-                value: serde_json::json!({"key": key, "value": value.clone()}), // KV{k, v}
-                value_type: value_type,
-            }));
-        }
-        Ok(value)
     }
 
     /// returns the next char after white spaces
