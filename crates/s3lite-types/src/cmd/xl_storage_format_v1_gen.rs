@@ -133,9 +133,9 @@ impl ObjectPartInfo {
             output = msgp::append_string(output, "i");
             output = msgp::append_bytes(output, &self.index[..]);
         }
-        if self.checksums.is_some() {
+        if let Some(value) = self.checksums.as_ref() {
             output = msgp::append_string(output, "crc");
-            output = msgp::append_option_or_with(output, self.checksums.as_ref(), |output| msgp::append_map_header(output, 0), |output, value| msgp::append_map_with(output, value.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_string(output, value)));
+            output = msgp::append_map_with(output, value.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_string(output, value));
         }
         if !self.error.is_empty() {
             output = msgp::append_string(output, "err");

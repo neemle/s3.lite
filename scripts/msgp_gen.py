@@ -461,6 +461,13 @@ class Gen:
             return '|output| msgp::append_map_header(output, 0)'
         raise Manual('Option<..> Rust field for Go type %s' % go)
 
+    def present_value_encode(self, field):
+        """Statement lines that append the value `value` of an omitempty Option field that is present (None is omitted, so
+        there is no encoder for it)."""
+        inner = self.unbox(self.opt_inner(field))
+        _, expr, fallible = self.enc_closure(field['go_type'], inner, 'value')
+        return ['output = %s%s;' % (expr, '?' if fallible else '')]
+
     def field_value_encode(self, field):
         """Statement lines that append the value of a field to `output`."""
         go, rs = field['go_type'], self.strip_ty(field['rust_type'])
@@ -545,9 +552,12 @@ class StructEmitter:
     def encode_items(self):
         items = []
         for field in self.fields:
-            value_lines = self.gen.field_value_encode(field)
             key_line = [] if self.tuple_mode else ['output = msgp::append_string(output, "%s");' % field['wire']]
-            lines = key_line + value_lines
+            if field['omitempty'] and not self.tuple_mode and self.gen.opt_inner(field) is not None:
+                lines = key_line + self.gen.present_value_encode(field)
+                items.append((['if let Some(value) = self.%s.as_ref() {' % field['rust']] + ['    ' + line for line in lines] + ['}'], 1))
+                continue
+            lines = key_line + self.gen.field_value_encode(field)
             if field['omitempty'] and not self.tuple_mode:
                 _, present = self.gen.omit_condition(field)
                 items.append((['if %s {' % present] + ['    ' + line for line in lines] + ['}'], 1))

@@ -253,8 +253,9 @@ fn the_containers_of_encoders_that_cannot_fail_write_the_bytes_of_their_twins() 
     let empty_array = |option: Option<&String>| msgp::append_option_or_with(Vec::new(), option, |output| msgp::append_array_header(output, 0), plain_text);
     assert_eq!(empty_array(none.as_ref()), [0x90]);
     assert_eq!(empty_array(some.as_ref()), [0xa1, b'x']);
-    assert_eq!(msgp::append_nil_when_with(Vec::new(), true, |output| msgp::append_bool(output, true)), [0xc0]);
-    assert_eq!(msgp::append_nil_when_with(Vec::new(), false, |output| msgp::append_bool(output, true)), [0xc3]);
+    let write_true = |output: Vec<u8>| msgp::append_bool(output, true);
+    assert_eq!(msgp::append_nil_when_with(Vec::new(), true, write_true), [0xc0]);
+    assert_eq!(msgp::append_nil_when_with(Vec::new(), false, write_true), [0xc3]);
 }
 
 #[test]
@@ -360,9 +361,10 @@ fn wire_values_convert_to_the_field_type() {
 #[test]
 fn a_mapped_value_is_stored_by_the_caller() {
     let mut pair = (0_i64, 0_i64);
-    msgp::read_mapped_into(&msgp::append_int64(Vec::new(), 4), &mut pair, msgp::read_int64_bytes, |target, value| target.1 = value * 2).unwrap();
+    let store_doubled = |target: &mut (i64, i64), value: i64| target.1 = value * 2;
+    msgp::read_mapped_into(&msgp::append_int64(Vec::new(), 4), &mut pair, msgp::read_int64_bytes, store_doubled).unwrap();
     assert_eq!(pair, (0, 8));
-    assert!(msgp::read_mapped_into(&text("x"), &mut pair, msgp::read_int64_bytes, |target, value| target.1 = value).is_err());
+    assert!(msgp::read_mapped_into(&text("x"), &mut pair, msgp::read_int64_bytes, store_doubled).is_err());
 }
 
 // ---- messages decoded field by field ----
