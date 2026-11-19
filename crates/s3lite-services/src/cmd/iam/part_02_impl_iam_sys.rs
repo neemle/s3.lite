@@ -391,5 +391,3 @@ impl<'a> ProviderInit<'a> {
         }
     }
 }
-
-pub(crate) const MAX_DURATION_SECONDS_FOR_LOG: f64 = 5.0;

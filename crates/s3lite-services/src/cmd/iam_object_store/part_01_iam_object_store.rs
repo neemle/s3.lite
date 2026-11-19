@@ -22,6 +22,9 @@ pub struct IAMObjectStore {
 
     pub obj_api: Option<Arc<dyn ObjectLayer>>,
 
+    // A phase of a cache load that takes longer than this is logged.
+    pub slow_load_after: Duration,
+
     pub auth: AuthCtx<'static>,
 }
 
@@ -35,6 +38,7 @@ pub fn new_iam_object_store(obj_api: Option<Arc<dyn ObjectLayer>>, users_sys_typ
         iam_cache: Arc::new(parking_lot::RwLock::new(cache)),
         index: index,
         obj_api: obj_api,
+        slow_load_after: MAX_IAM_LOAD_OP_TIME,
         users_sys_type: users_sys_type,
         auth,
     }

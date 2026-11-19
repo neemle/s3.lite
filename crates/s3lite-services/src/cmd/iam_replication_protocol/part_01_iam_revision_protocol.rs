@@ -7,17 +7,17 @@ use std::sync::LazyLock;
 use crate::admin_types;
 use s3lite_ctx::Ctx;
 
-pub(crate) const IAM_REVISION_PROTOCOL: i64 = 1;
-pub(crate) const IAM_USER_BOUNDARY_TYPE: &str = "silo-user-revocation";
-pub(crate) const IAM_GROUP_BOUNDARY_TYPE: &str = "silo-group-revocation";
-pub(crate) const IAM_STS_DELETE_TYPE: &str = "silo-sts-revocation";
-pub(crate) const MAX_IAM_REVISION_BATCH: usize = 128;
+pub const IAM_REVISION_PROTOCOL: i64 = 1;
+pub const IAM_USER_BOUNDARY_TYPE: &str = "silo-user-revocation";
+pub const IAM_GROUP_BOUNDARY_TYPE: &str = "silo-group-revocation";
+pub const IAM_STS_DELETE_TYPE: &str = "silo-sts-revocation";
+pub const MAX_IAM_REVISION_BATCH: usize = 128;
 
 pub(crate) static IAM_REVISION_INSTANCE: LazyLock<String> = LazyLock::new(must_get_uuid);
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "iamUserBoundary")]
-pub(crate) struct IamUserBoundary {
+pub struct IamUserBoundary {
     #[serde(rename = "user")]
     pub user: String,
     #[serde(rename = "before")]
@@ -26,7 +26,7 @@ pub(crate) struct IamUserBoundary {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "iamGroupBoundary")]
-pub(crate) struct IamGroupBoundary {
+pub struct IamGroupBoundary {
     #[serde(rename = "group")]
     pub group: String,
     #[serde(rename = "before")]
@@ -38,7 +38,7 @@ pub(crate) struct IamGroupBoundary {
 // before applying any change that would lose revocation or member metadata.
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "iamReplicationItem")]
-pub(crate) struct IamReplicationItem {
+pub struct IamReplicationItem {
     #[serde(flatten)]
     pub sriam_item: admin_types::SRIAMItem, // embedded
     #[serde(rename = "stsExpiresAt", default)]
@@ -66,7 +66,7 @@ impl std::ops::DerefMut for IamReplicationItem {
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "iamRevisionBatch")]
-pub(crate) struct IamRevisionBatch {
+pub struct IamRevisionBatch {
     #[serde(rename = "version")]
     pub version: i64,
     #[serde(rename = "items")]
@@ -75,7 +75,7 @@ pub(crate) struct IamRevisionBatch {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "iamRevisionStatus")]
-pub(crate) struct IamRevisionStatus {
+pub struct IamRevisionStatus {
     #[serde(rename = "version")]
     pub version: i64,
     #[serde(rename = "node")]
@@ -87,7 +87,7 @@ pub(crate) struct IamRevisionStatus {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct IamRevisionBatchError {
+pub struct IamRevisionBatchError {
     pub failures: Vec<String>,
 }
 
@@ -103,7 +103,7 @@ impl std::fmt::Display for IamRevisionBatchError {
 impl std::error::Error for IamRevisionBatchError {}
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct IamRevisionProgress {
+pub struct IamRevisionProgress {
     pub instances: HashMap<String, String>,
     pub acknowledged: HashMap<String, String>,
 }
@@ -116,7 +116,7 @@ pub(crate) struct IamRevisionMetrics {
 }
 
 impl IAMStoreSys {
-    pub(crate) fn iam_revision_status(&self) -> IamRevisionStatus {
+    pub fn iam_revision_status(&self) -> IamRevisionStatus {
         let mut node = self.auth.rt.local_node_name.read().clone();
         if node.is_empty() {
             node = "local".to_string();
@@ -127,7 +127,7 @@ impl IAMStoreSys {
 
 /// One call of the IAM revision protocol to a peer: its status (and, with a batch, the application of the items). The error is
 /// the failure of the call, a peer that does not speak the protocol, or the failures of the items of the batch.
-pub(crate) async fn execute_iam_revision_request(client: &SiteClient, batch: Option<&IamRevisionBatch>) -> (IamRevisionStatus, Result<()>) {
+pub async fn execute_iam_revision_request(client: &SiteClient, batch: Option<&IamRevisionBatch>) -> (IamRevisionStatus, Result<()>) {
     let reply = match client.iam_revisions(batch).await {
         Ok(reply) => reply,
         Err(error) => return (IamRevisionStatus::default(), Err(error)),
@@ -292,7 +292,7 @@ impl<'a> ReplicationItemBuilder<'a> {
 }
 
 impl SiteReplicationSys {
-    pub(crate) async fn replication_item(&self, ctx: &Ctx, item: admin_types::SRIAMItem) -> (IamReplicationItem, Result<()>) {
+    pub async fn replication_item(&self, ctx: &Ctx, item: admin_types::SRIAMItem) -> (IamReplicationItem, Result<()>) {
         let store = self.deps().iam.iam_sys.read().as_ref().unwrap().store();
         ReplicationItemBuilder::new(ctx, store, &item).build().await
     }
@@ -365,7 +365,7 @@ async fn apply_policy(auth: &AuthCtx<'_>, item: &IamReplicationItem) -> Result<(
     site.peer_add_policy_handler(&item.name, policy, item.updated_at.clone()).await
 }
 
-pub(crate) async fn apply_iam_replication_item(auth: &AuthCtx<'_>, ctx: &Ctx, item: IamReplicationItem) -> Result<()> {
+pub async fn apply_iam_replication_item(auth: &AuthCtx<'_>, ctx: &Ctx, item: IamReplicationItem) -> Result<()> {
     let ctx = replication_context(ctx, &item)?;
     let iam_sys = auth.iam.iam_sys.read().as_ref().unwrap().clone();
     match item.type_.as_str() {

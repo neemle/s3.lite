@@ -94,6 +94,5 @@ impl IAMStorageAPI for IAMEtcdStore {
     async fn save_iam_config(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), path: &str, opts: Vec<Options>) -> Result<()> { IAMEtcdStore::save_iam_config(self, ctx, item, path, opts).await }
     async fn load_iam_config(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> { IAMEtcdStore::load_iam_config(self, ctx, item, path).await }
     async fn delete_iam_config(&self, ctx: &Ctx, path: &str) -> Result<()> { IAMEtcdStore::delete_iam_config(self, ctx, path).await }
-    async fn list_iam_config_paths(&self, ctx: &Ctx) -> Result<Vec<String>> { IAMEtcdStore::list_iam_config_paths(self, ctx).await }
     fn revision_index(&self) -> Arc<IamRevisionIndex> { IAMEtcdStore::revision_index(self) }
 }

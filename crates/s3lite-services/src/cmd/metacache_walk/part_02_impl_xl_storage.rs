@@ -35,8 +35,9 @@ pub(crate) async fn xl_storage_walk_dir(storage: &XlStorage, ctx: &Ctx, options:
     };
     // defer xioutil.SafeClose(out) -- out is closed when the walk state is dropped.
     let walked = WalkDirState::new(storage, ctx, &options, out, volume_dir).walk().await;
-    let _ = cache_writer.close().await;
-    walked
+    // A stream that could not be delivered is an error of the walk, whatever the walk itself found.
+    let closed = cache_writer.close().await;
+    walked.and(closed)
 }
 
 // `impl storageRESTClient { WalkDir }` lives in s3lite-rpc-client (cmd::storage_rest_client): the client half of the walk.

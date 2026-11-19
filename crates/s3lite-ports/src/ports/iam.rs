@@ -84,7 +84,6 @@ pub trait IAMStorageAPI: Send + Sync {
     ) -> Result<()>;
     async fn load_iam_config(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()>;
     async fn delete_iam_config(&self, ctx: &Ctx, path: &str) -> Result<()>;
-    async fn list_iam_config_paths(&self, ctx: &Ctx) -> Result<Vec<String>>;
     fn revision_index(&self) -> Arc<IamRevisionIndex>;
     // as_watcher stands in for Go's `.(iamStorageWatcher)` type assertion (only the etcd store watches).
     fn as_watcher(self: Arc<Self>) -> Option<Arc<dyn IamConfigWatcher>> {

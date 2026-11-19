@@ -93,9 +93,6 @@ impl IAMStorageAPI for SlowStorage {
     async fn delete_iam_config(&self, _ctx: &Ctx, _path: &str) -> anyhow::Result<()> {
         unsupported("deleteIAMConfig")
     }
-    async fn list_iam_config_paths(&self, _ctx: &Ctx) -> anyhow::Result<Vec<String>> {
-        unsupported("listIAMConfigPaths")
-    }
 }
 
 fn store_over(storage: Arc<SlowStorage>) -> Arc<IAMStoreSys> {

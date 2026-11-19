@@ -14,7 +14,7 @@ fn trim_iam_key<'a>(path: &'a str, prefix: &str, suffix: &str) -> &'a str {
     rest.strip_suffix(suffix).unwrap_or(rest)
 }
 
-pub(crate) fn iam_deletion_item(iam: &IamState, path: &str, revision: IamRevision) -> (admin_types::SRIAMItem, bool) {
+pub fn iam_deletion_item(iam: &IamState, path: &str, revision: IamRevision) -> (admin_types::SRIAMItem, bool) {
     let mut revision = revision;
     let mut item = admin_types::SRIAMItem::default();
     if (path.starts_with(IAM_CONFIG_USERS_PREFIX) || path.starts_with(IAM_CONFIG_GROUPS_PREFIX)) && !revision.revoked_before.is_zero() {
@@ -101,7 +101,7 @@ fn describe_mapping_deletion(path: &str, item: &mut admin_types::SRIAMItem) -> b
     true
 }
 
-pub(crate) fn iam_deletion_path(item: &admin_types::SRIAMItem) -> String {
+pub fn iam_deletion_path(item: &admin_types::SRIAMItem) -> String {
     let path = match item.type_.as_str() {
         IAM_STS_DELETE_TYPE => Some(get_user_identity_path(&item.name, STS_USER)),
         admin_types::SRIAM_ITEM_IAM_USER => item.iam_user.as_ref().filter(|user| user.is_delete_req).map(|user| get_user_identity_path(&user.access_key, REG_USER)),
@@ -144,7 +144,7 @@ fn deletion_replication_item(item: admin_types::SRIAMItem, revision: &IamRevisio
 }
 
 // The deletions the revision index remembers, as replication items in replay order.
-fn deletion_replication_items(iam: &IamState, snapshot: &HashMap<String, IamRevision>) -> Vec<IamReplicationItem> {
+pub fn deletion_replication_items(iam: &IamState, snapshot: &HashMap<String, IamRevision>) -> Vec<IamReplicationItem> {
     let mut paths: Vec<&String> = snapshot.keys().collect();
     paths.sort();
     let mut by_type: HashMap<String, Vec<IamReplicationItem>> = HashMap::new();
@@ -252,7 +252,7 @@ impl SiteReplicationSys {
     }
 }
 
-pub(crate) fn iam_replication_marker(item: &IamReplicationItem) -> (String, String) {
+pub fn iam_replication_marker(item: &IamReplicationItem) -> (String, String) {
     let mut path = iam_deletion_path(&item.sriam_item);
     if let Some(boundary) = &item.user_revocation {
         path = get_user_identity_path(&boundary.user, REG_USER);

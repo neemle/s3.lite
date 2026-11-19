@@ -3,28 +3,28 @@
  "crate": "s3lite-services",
  "gate": null,
  "lines": {
-  "covered": 19867,
-  "total": 71264,
-  "percent": 27.878,
-  "uncovered": 51397
+  "covered": 25737,
+  "total": 70019,
+  "percent": 36.7572,
+  "uncovered": 44282
  },
  "functions": {
-  "covered": 3116,
-  "total": 7756,
-  "percent": 40.1753,
-  "uncovered": 4640
+  "covered": 4204,
+  "total": 8324,
+  "percent": 50.5046,
+  "uncovered": 4120
  },
  "regions": {
-  "covered": 26085,
-  "total": 64873,
-  "percent": 40.2093,
-  "uncovered": 38788
+  "covered": 34704,
+  "total": 69316,
+  "percent": 50.0664,
+  "uncovered": 34612
  },
  "branches": {
-  "covered": 3306,
-  "total": 6155,
-  "percent": 53.7124,
-  "uncovered": 2849
+  "covered": 4821,
+  "total": 8373,
+  "percent": 57.5779,
+  "uncovered": 3552
  },
  "files": {
   "crates/s3lite-services/src/cmd/admin_handler_utils.rs": {
@@ -1312,208 +1312,208 @@
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/iam/part_01_users_sys_type.rs": {
-   "lines": [0, 6],
-   "functions": [0, 2],
-   "regions": [0, 2],
-   "branches": [0, 0]
+   "lines": [11, 13],
+   "functions": [3, 3],
+   "regions": [11, 16],
+   "branches": [1, 2]
   },
   "crates/s3lite-services/src/cmd/iam/part_02_impl_iam_sys.rs": {
-   "lines": [0, 281],
-   "functions": [0, 20],
-   "regions": [0, 163],
-   "branches": [0, 0]
+   "lines": [205, 260],
+   "functions": [42, 47],
+   "regions": [306, 398],
+   "branches": [30, 60]
   },
   "crates/s3lite-services/src/cmd/iam/part_03_impl_iam_sys.rs": {
-   "lines": [0, 306],
-   "functions": [0, 35],
-   "regions": [0, 270],
-   "branches": [0, 0]
+   "lines": [184, 227],
+   "functions": [40, 43],
+   "regions": [284, 348],
+   "branches": [41, 54]
   },
   "crates/s3lite-services/src/cmd/iam/part_04_impl_iam_sys.rs": {
-   "lines": [0, 232],
-   "functions": [0, 31],
-   "regions": [0, 194],
-   "branches": [0, 0]
+   "lines": [104, 161],
+   "functions": [23, 38],
+   "regions": [151, 251],
+   "branches": [18, 30]
   },
   "crates/s3lite-services/src/cmd/iam/part_05_marshal_service_account_policy.rs": {
-   "lines": [0, 228],
-   "functions": [0, 20],
-   "regions": [0, 204],
-   "branches": [0, 0]
+   "lines": [171, 195],
+   "functions": [24, 25],
+   "regions": [232, 284],
+   "branches": [51, 74]
   },
   "crates/s3lite-services/src/cmd/iam/part_06_impl_iam_sys.rs": {
-   "lines": [0, 245],
-   "functions": [0, 18],
-   "regions": [0, 181],
-   "branches": [0, 0]
+   "lines": [65, 169],
+   "functions": [10, 23],
+   "regions": [100, 254],
+   "branches": [25, 56]
   },
   "crates/s3lite-services/src/cmd/iam/part_07_impl_iam_sys.rs": {
-   "lines": [0, 274],
-   "functions": [0, 28],
-   "regions": [0, 227],
-   "branches": [0, 0]
+   "lines": [73, 220],
+   "functions": [15, 33],
+   "regions": [108, 326],
+   "branches": [23, 50]
   },
   "crates/s3lite-services/src/cmd/iam/part_08_impl_iam_sys.rs": {
-   "lines": [0, 171],
-   "functions": [0, 11],
-   "regions": [0, 124],
-   "branches": [0, 0]
+   "lines": [71, 112],
+   "functions": [15, 19],
+   "regions": [114, 195],
+   "branches": [12, 22]
   },
   "crates/s3lite-services/src/cmd/iam/part_09_impl_iam_sys.rs": {
-   "lines": [0, 213],
-   "functions": [0, 8],
-   "regions": [0, 136],
-   "branches": [0, 0]
+   "lines": [122, 133],
+   "functions": [18, 19],
+   "regions": [162, 187],
+   "branches": [49, 54]
   },
   "crates/s3lite-services/src/cmd/iam/part_10_impl_iam_sys.rs": {
-   "lines": [0, 81],
-   "functions": [0, 11],
-   "regions": [0, 64],
-   "branches": [0, 0]
+   "lines": [68, 75],
+   "functions": [13, 14],
+   "regions": [82, 92],
+   "branches": [14, 16]
   },
   "crates/s3lite-services/src/cmd/iam_etcd_store/part_01_default_context_timeout.rs": {
-   "lines": [0, 27],
-   "functions": [0, 3],
-   "regions": [0, 7],
+   "lines": [25, 25],
+   "functions": [3, 3],
+   "regions": [26, 26],
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/iam_etcd_store/part_02_impl_iam_etcd_store.rs": {
-   "lines": [0, 291],
-   "functions": [0, 46],
-   "regions": [0, 263],
-   "branches": [0, 0]
+   "lines": [230, 239],
+   "functions": [56, 58],
+   "regions": [405, 433],
+   "branches": [47, 54]
   },
   "crates/s3lite-services/src/cmd/iam_etcd_store/part_03_impl_iam_etcd_store.rs": {
-   "lines": [0, 74],
-   "functions": [0, 23],
-   "regions": [0, 51],
-   "branches": [0, 0]
+   "lines": [59, 63],
+   "functions": [26, 26],
+   "regions": [96, 101],
+   "branches": [4, 6]
   },
   "crates/s3lite-services/src/cmd/iam_group_revision.rs": {
-   "lines": [0, 33],
-   "functions": [0, 2],
-   "regions": [0, 27],
-   "branches": [0, 0]
+   "lines": [34, 34],
+   "functions": [4, 4],
+   "regions": [40, 40],
+   "branches": [9, 10]
   },
   "crates/s3lite-services/src/cmd/iam_object_store/part_01_iam_object_store.rs": {
-   "lines": [9, 59],
-   "functions": [2, 5],
-   "regions": [8, 43],
-   "branches": [0, 0]
+   "lines": [69, 74],
+   "functions": [8, 8],
+   "regions": [86, 91],
+   "branches": [25, 30]
   },
   "crates/s3lite-services/src/cmd/iam_object_store/part_02_impl_iam_object_store.rs": {
-   "lines": [0, 326],
-   "functions": [0, 40],
-   "regions": [0, 272],
-   "branches": [0, 0]
+   "lines": [248, 260],
+   "functions": [50, 51],
+   "regions": [416, 431],
+   "branches": [62, 74]
   },
   "crates/s3lite-services/src/cmd/iam_object_store/part_03_impl_iam_object_store.rs": {
-   "lines": [0, 104],
-   "functions": [0, 13],
-   "regions": [0, 91],
-   "branches": [0, 0]
+   "lines": [75, 78],
+   "functions": [13, 13],
+   "regions": [122, 126],
+   "branches": [21, 26]
   },
   "crates/s3lite-services/src/cmd/iam_object_store/part_04_impl_iam_object_store.rs": {
-   "lines": [0, 296],
-   "functions": [0, 13],
-   "regions": [0, 253],
-   "branches": [0, 0]
+   "lines": [242, 275],
+   "functions": [42, 52],
+   "regions": [360, 423],
+   "branches": [40, 56]
   },
   "crates/s3lite-services/src/cmd/iam_object_store/part_05_impl_iam_storage_api_iam_object_store.rs": {
-   "lines": [0, 25],
-   "functions": [0, 19],
-   "regions": [0, 19],
+   "lines": [18, 18],
+   "functions": [18, 18],
+   "regions": [40, 40],
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/iam_replication_protocol/part_01_iam_revision_protocol.rs": {
-   "lines": [0, 242],
-   "functions": [0, 17],
-   "regions": [0, 231],
-   "branches": [0, 0]
+   "lines": [201, 246],
+   "functions": [46, 52],
+   "regions": [321, 399],
+   "branches": [65, 94]
   },
   "crates/s3lite-services/src/cmd/iam_revision/part_01_err_iam_stale_update.rs": {
-   "lines": [0, 128],
-   "functions": [0, 29],
-   "regions": [0, 104],
-   "branches": [0, 0]
+   "lines": [101, 119],
+   "functions": [23, 27],
+   "regions": [144, 169],
+   "branches": [30, 40]
   },
   "crates/s3lite-services/src/cmd/iam_revision/part_02_save_iam_revision.rs": {
-   "lines": [0, 375],
-   "functions": [0, 15],
-   "regions": [0, 342],
-   "branches": [0, 0]
+   "lines": [333, 386],
+   "functions": [42, 46],
+   "regions": [472, 563],
+   "branches": [150, 200]
   },
   "crates/s3lite-services/src/cmd/iam_revision/part_03_iam_deletion_item.rs": {
-   "lines": [0, 294],
-   "functions": [0, 31],
-   "regions": [0, 241],
-   "branches": [0, 0]
+   "lines": [195, 275],
+   "functions": [42, 55],
+   "regions": [318, 430],
+   "branches": [53, 72]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_01_iam_config_prefix.rs": {
-   "lines": [12, 38],
-   "functions": [2, 8],
-   "regions": [4, 20],
-   "branches": [0, 0]
+   "lines": [30, 31],
+   "functions": [8, 8],
+   "regions": [42, 43],
+   "branches": [5, 6]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_02_impl_iam_cache.rs": {
-   "lines": [0, 15],
-   "functions": [0, 2],
-   "regions": [0, 15],
-   "branches": [0, 0]
+   "lines": [11, 14],
+   "functions": [3, 3],
+   "regions": [14, 19],
+   "branches": [2, 4]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_03_impl_iam_store_sys.rs": {
-   "lines": [0, 272],
-   "functions": [0, 29],
-   "regions": [0, 166],
-   "branches": [0, 0]
+   "lines": [214, 232],
+   "functions": [40, 42],
+   "regions": [325, 353],
+   "branches": [35, 50]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_04_impl_iam_store_sys.rs": {
-   "lines": [0, 288],
-   "functions": [0, 17],
-   "regions": [0, 209],
-   "branches": [0, 0]
+   "lines": [182, 227],
+   "functions": [25, 30],
+   "regions": [277, 341],
+   "branches": [60, 88]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_05_impl_iam_store_sys.rs": {
-   "lines": [0, 302],
-   "functions": [0, 22],
-   "regions": [0, 206],
-   "branches": [0, 0]
+   "lines": [163, 186],
+   "functions": [24, 29],
+   "regions": [236, 271],
+   "branches": [43, 58]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_06_filter_policies.rs": {
-   "lines": [0, 289],
-   "functions": [0, 18],
-   "regions": [0, 188],
-   "branches": [0, 0]
+   "lines": [170, 204],
+   "functions": [19, 27],
+   "regions": [214, 274],
+   "branches": [46, 62]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_07_impl_iam_store_sys.rs": {
-   "lines": [0, 293],
-   "functions": [0, 23],
-   "regions": [0, 266],
-   "branches": [0, 0]
+   "lines": [222, 263],
+   "functions": [35, 42],
+   "regions": [362, 437],
+   "branches": [62, 94]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_08_impl_iam_store_sys.rs": {
-   "lines": [0, 201],
-   "functions": [0, 13],
-   "regions": [0, 143],
-   "branches": [0, 0]
+   "lines": [71, 132],
+   "functions": [12, 24],
+   "regions": [94, 184],
+   "branches": [10, 30]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_09_impl_iam_store_sys.rs": {
-   "lines": [0, 267],
-   "functions": [0, 17],
-   "regions": [0, 222],
-   "branches": [0, 0]
+   "lines": [164, 184],
+   "functions": [25, 25],
+   "regions": [256, 283],
+   "branches": [52, 72]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_10_updated_service_account_credentials.rs": {
-   "lines": [0, 272],
-   "functions": [0, 23],
-   "regions": [0, 202],
-   "branches": [0, 0]
+   "lines": [142, 183],
+   "functions": [27, 33],
+   "regions": [195, 258],
+   "branches": [46, 68]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_11_impl_iam_store_sys.rs": {
-   "lines": [0, 188],
-   "functions": [0, 15],
-   "regions": [0, 145],
-   "branches": [0, 0]
+   "lines": [143, 162],
+   "functions": [24, 26],
+   "regions": [217, 256],
+   "branches": [32, 44]
   },
   "crates/s3lite-services/src/cmd/ilm_config.rs": {
    "lines": [0, 23],
@@ -1522,16 +1522,16 @@
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/jwt.rs": {
-   "lines": [0, 87],
-   "functions": [0, 10],
-   "regions": [0, 67],
-   "branches": [0, 0]
+   "lines": [86, 86],
+   "functions": [18, 18],
+   "regions": [129, 129],
+   "branches": [30, 30]
   },
   "crates/s3lite-services/src/cmd/local_locker/part_01_lock_mutex_wait_limit.rs": {
-   "lines": [0, 257],
-   "functions": [0, 19],
-   "regions": [0, 138],
-   "branches": [0, 0]
+   "lines": [360, 360],
+   "functions": [71, 71],
+   "regions": [402, 402],
+   "branches": [84, 84]
   },
   "crates/s3lite-services/src/cmd/local_locker/part_02_impl_local_locker.rs": {
    "lines": [0, 184],
@@ -1557,53 +1557,59 @@
    "regions": [0, 65],
    "branches": [0, 0]
   },
+  "crates/s3lite-services/src/cmd/metacache_host.rs": {
+   "lines": [35, 37],
+   "functions": [12, 13],
+   "regions": [40, 42],
+   "branches": [1, 2]
+  },
   "crates/s3lite-services/src/cmd/metacache_peer.rs": {
-   "lines": [0, 10],
-   "functions": [0, 4],
-   "regions": [0, 5],
+   "lines": [4, 9],
+   "functions": [2, 5],
+   "regions": [4, 10],
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/metacache_server_pool/part_01_rename_all_bucket_metacache.rs": {
-   "lines": [0, 264],
-   "functions": [0, 19],
-   "regions": [0, 195],
-   "branches": [0, 0]
+   "lines": [150, 244],
+   "functions": [23, 38],
+   "regions": [241, 387],
+   "branches": [60, 102]
   },
   "crates/s3lite-services/src/cmd/metacache_server_pool/part_02_impl_erasure_server_pools.rs": {
-   "lines": [0, 264],
-   "functions": [0, 18],
-   "regions": [0, 222],
-   "branches": [0, 0]
+   "lines": [116, 261],
+   "functions": [18, 46],
+   "regions": [176, 391],
+   "branches": [30, 70]
   },
   "crates/s3lite-services/src/cmd/metacache_server_pool/part_03_impl_erasure_server_pools.rs": {
-   "lines": [0, 147],
-   "functions": [0, 8],
-   "regions": [0, 81],
-   "branches": [0, 0]
+   "lines": [118, 136],
+   "functions": [20, 22],
+   "regions": [170, 191],
+   "branches": [18, 26]
   },
   "crates/s3lite-services/src/cmd/metacache_set/part_03_impl_erasure_objects.rs": {
-   "lines": [0, 260],
-   "functions": [0, 15],
-   "regions": [0, 199],
-   "branches": [0, 0]
+   "lines": [178, 243],
+   "functions": [33, 41],
+   "regions": [243, 340],
+   "branches": [33, 74]
   },
   "crates/s3lite-services/src/cmd/metacache_set/part_04_impl_erasure_objects.rs": {
-   "lines": [0, 325],
-   "functions": [0, 19],
-   "regions": [0, 193],
-   "branches": [0, 0]
+   "lines": [176, 260],
+   "functions": [30, 41],
+   "regions": [239, 359],
+   "branches": [24, 68]
   },
   "crates/s3lite-services/src/cmd/metacache_walk/part_01_walk_dir_writer.rs": {
-   "lines": [0, 261],
-   "functions": [0, 9],
-   "regions": [0, 198],
-   "branches": [0, 0]
+   "lines": [236, 300],
+   "functions": [45, 56],
+   "regions": [332, 451],
+   "branches": [68, 102]
   },
   "crates/s3lite-services/src/cmd/metacache_walk/part_02_impl_xl_storage.rs": {
-   "lines": [0, 63],
-   "functions": [0, 3],
-   "regions": [0, 43],
-   "branches": [0, 0]
+   "lines": [16, 18],
+   "functions": [2, 2],
+   "regions": [27, 31],
+   "branches": [4, 4]
   },
   "crates/s3lite-services/src/cmd/metrics/part_01_http_requests_duration.rs": {
    "lines": [0, 315],
@@ -2462,6 +2468,10 @@
   "crates/s3lite-services/src/cmd/erasure_server_pool_decom/part_01_ctx_err.rs",
   "crates/s3lite-services/src/cmd/handler_api/part_02_impl_api_config.rs",
   "crates/s3lite-services/src/cmd/http_stats/part_01_conn_stats.rs",
-  "crates/s3lite-services/src/cmd/http_stats/part_02_impl_http_stats.rs"
+  "crates/s3lite-services/src/cmd/http_stats/part_02_impl_http_stats.rs",
+  "crates/s3lite-services/src/cmd/iam_etcd_store/part_01_default_context_timeout.rs",
+  "crates/s3lite-services/src/cmd/iam_object_store/part_05_impl_iam_storage_api_iam_object_store.rs",
+  "crates/s3lite-services/src/cmd/jwt.rs",
+  "crates/s3lite-services/src/cmd/local_locker/part_01_lock_mutex_wait_limit.rs"
  ]
 }

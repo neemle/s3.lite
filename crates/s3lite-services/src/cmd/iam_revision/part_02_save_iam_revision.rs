@@ -479,26 +479,3 @@ impl RevisionWrite<'_> {
         Ok(())
     }
 }
-
-impl IAMObjectStore {
-    pub async fn list_iam_config_paths(&self, ctx: &Ctx) -> Result<Vec<String>> {
-        let ctx = ctx.child();
-        let _cancel = scopeguard::guard((), |_| ctx.cancel());
-        let mut paths: Vec<String> = Vec::new();
-        let mut items = list_iam_config_items(&ctx, self.obj_api.clone().unwrap(), &(IAM_CONFIG_PREFIX.to_string() + "/"));
-        while let Some(item) = items.recv().await {
-            if let Some(error) = item.err {
-                return Err(error);
-            }
-            paths.push(IAM_CONFIG_PREFIX.to_string() + "/" + &item.item);
-        }
-        Ok(paths)
-    }
-}
-
-impl IAMEtcdStore {
-    pub async fn list_iam_config_paths(&self, _ctx: &Ctx) -> Result<Vec<String>> {
-        let entries = self.client.get_prefix(&(IAM_CONFIG_PREFIX.to_string() + "/"), true).await?;
-        Ok(entries.into_iter().map(|entry| entry.key).collect())
-    }
-}

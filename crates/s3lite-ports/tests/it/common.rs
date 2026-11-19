@@ -607,9 +607,6 @@ impl IAMStorageAPI for FakeIamStore {
     async fn delete_iam_config(&self, ctx: &Ctx, path: &str) -> Result<()> {
         unsupported("deleteIAMConfig")
     }
-    async fn list_iam_config_paths(&self, ctx: &Ctx) -> Result<Vec<String>> {
-        unsupported("listIAMConfigPaths")
-    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
