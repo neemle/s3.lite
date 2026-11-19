@@ -47,8 +47,8 @@ impl<'a> Sign<'a> {
             method: self.method.to_string(),
             host: HOST.to_string(),
             path: path.to_string(),
-            query: pairs.map(|(k, v)| (k.to_string(), v.to_string())).collect(),
-            headers: extra.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            query: pairs.map(|(k, value)| (k.to_string(), value.to_string())).collect(),
+            headers: extra.iter().map(|(k, value)| (k.to_string(), value.to_string())).collect(),
         };
         let hash = hex::encode(sha2::Sha256::digest(self.body));
         if self.service == "s3" && !request.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("x-amz-content-sha256")) {
@@ -91,7 +91,7 @@ async fn an_admin_request_signed_with_the_root_secret_is_the_root_caller() {
 async fn the_path_and_the_query_are_signed_as_the_client_encodes_them() {
     let uri = "/api/v1/buckets/a%20b/obj%2B1?prefix=a/b&x=1&x=2&empty=";
     assert_eq!(admin(&Sign::admin(uri).head(&[]), "").await.2, ERR_NONE);
-    let tampered = head_of("GET", "/api/v1/buckets/a%20c/obj%2B1?prefix=a/b&x=1&x=2&empty=", &Sign::admin(uri).head(&[]).headers.iter().map(|(k, v)| (k.to_string(), v.to_str().unwrap().to_string())).collect::<Vec<_>>());
+    let tampered = head_of("GET", "/api/v1/buckets/a%20c/obj%2B1?prefix=a/b&x=1&x=2&empty=", &Sign::admin(uri).head(&[]).headers.iter().map(|(k, header_value)| (k.to_string(), header_value.to_str().unwrap().to_string())).collect::<Vec<_>>());
     assert_eq!(admin(&tampered, "").await.2, ERR_SIGNATURE_DOES_NOT_MATCH);
 }
 
@@ -100,22 +100,22 @@ async fn a_wrong_secret_or_method_or_a_tampered_header_does_not_verify() {
     let wrong = Sign { secret: "not-the-secret-1234", ..Sign::admin("/api/v1/info") };
     assert_eq!(admin(&wrong.head(&[]), "").await.2, ERR_SIGNATURE_DOES_NOT_MATCH);
     let put = Sign { method: "PUT", ..Sign::admin("/api/v1/info") }.head(&[]);
-    let as_get = head_of("GET", "/api/v1/info", &put.headers.iter().map(|(k, v)| (k.to_string(), v.to_str().unwrap().to_string())).collect::<Vec<_>>());
+    let as_get = head_of("GET", "/api/v1/info", &put.headers.iter().map(|(k, header_value)| (k.to_string(), header_value.to_str().unwrap().to_string())).collect::<Vec<_>>());
     assert_eq!(admin(&as_get, "").await.2, ERR_SIGNATURE_DOES_NOT_MATCH);
 }
 
 #[tokio::test]
 async fn what_is_not_a_header_signed_sigv4_request_is_denied() {
     let signed = Sign::admin("/api/v1/info").head(&[]);
-    let headers = |drop: &str| -> Vec<(String, String)> { signed.headers.iter().filter(|(k, _)| k.as_str() != drop).map(|(k, v)| (k.to_string(), v.to_str().unwrap().to_string())).collect() };
+    let headers = |drop: &str| -> Vec<(String, String)> { signed.headers.iter().filter(|(k, _)| k.as_str() != drop).map(|(k, header_value)| (k.to_string(), header_value.to_str().unwrap().to_string())).collect() };
     // anonymous, no payload hash declared
     assert_eq!(admin(&head_of("GET", "/api/v1/info", &headers("authorization")), "").await.2, ERR_ACCESS_DENIED);
     assert_eq!(admin(&head_of("GET", "/api/v1/info", &headers("x-amz-content-sha256")), "").await.2, ERR_ACCESS_DENIED);
     // SigV2 and a bearer token
     for other in ["AWS sigroot:c2lnbmF0dXJl", "Bearer abc"] {
-        let mut h = headers("authorization");
-        h.push(("Authorization".to_string(), other.to_string()));
-        assert_eq!(admin(&head_of("GET", "/api/v1/info", &h), "").await.2, ERR_ACCESS_DENIED, "{other}");
+        let mut test_headers = headers("authorization");
+        test_headers.push(("Authorization".to_string(), other.to_string()));
+        assert_eq!(admin(&head_of("GET", "/api/v1/info", &test_headers), "").await.2, ERR_ACCESS_DENIED, "{other}");
     }
     // a streaming payload is not a body of the admin API
     let streaming = Sign::admin("/api/v1/info").head(&[("X-Amz-Content-Sha256", "STREAMING-AWS4-HMAC-SHA256-PAYLOAD")]);
@@ -125,7 +125,7 @@ async fn what_is_not_a_header_signed_sigv4_request_is_denied() {
 #[tokio::test]
 async fn an_unsigned_amz_header_and_a_stale_clock_are_refused() {
     let signed = Sign::admin("/api/v1/info").head(&[]);
-    let mut extra: Vec<(String, String)> = signed.headers.iter().map(|(k, v)| (k.to_string(), v.to_str().unwrap().to_string())).collect();
+    let mut extra: Vec<(String, String)> = signed.headers.iter().map(|(k, header_value)| (k.to_string(), header_value.to_str().unwrap().to_string())).collect();
     extra.push(("x-amz-copy-source".to_string(), "/a/b".to_string()));
     assert_eq!(admin(&head_of("GET", "/api/v1/info", &extra), "").await.2, ERR_UNSIGNED_HEADERS);
     let now = Timestamp::now().timestamp();

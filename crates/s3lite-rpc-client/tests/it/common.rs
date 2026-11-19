@@ -60,27 +60,21 @@ pub struct FakeServer {
 
 impl FakeServer {
     pub async fn start(responder: impl Fn(&Seen) -> Reply + Send + Sync + 'static) -> FakeServer {
-        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        FakeServer::serve(l, Arc::new(responder))
+        let tcp_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        FakeServer::serve(tcp_listener, Arc::new(responder))
     }
 
     /// Starts a peer on a port that was reserved earlier (the "node comes back" half of the offline / online tests).
     pub async fn start_on(address: SocketAddr, responder: impl Fn(&Seen) -> Reply + Send + Sync + 'static) -> FakeServer {
-        let l = TcpListener::bind(address).await.unwrap();
-        FakeServer::serve(l, Arc::new(responder))
+        let tcp_listener = TcpListener::bind(address).await.unwrap();
+        FakeServer::serve(tcp_listener, Arc::new(responder))
     }
 
-    fn serve(l: TcpListener, responder: Responder) -> FakeServer {
-        let address = l.local_addr().unwrap();
+    fn serve(tcp_listener: TcpListener, responder: Responder) -> FakeServer {
+        let address = tcp_listener.local_addr().unwrap();
         let seen = Arc::new(Mutex::new(Vec::new()));
         let log = seen.clone();
-        let task = tokio::spawn(async move {
-            loop {
-                let Ok((s, _)) = l.accept().await else { return };
-                let (log, responder) = (log.clone(), responder.clone());
-                tokio::spawn(async move { handle(s, log, responder).await });
-            }
-        });
+        let task = tokio::spawn(accept_loop(tcp_listener, log, responder));
         FakeServer { addr: address, seen, task }
     }
 
@@ -96,7 +90,7 @@ impl FakeServer {
     pub fn calls(&self) -> Vec<Seen> {
         self.seen()
             .into_iter()
-            .filter(|s| !s.path.ends_with("/health") && !s.path.contains("/grid/"))
+            .filter(|request| !request.path.ends_with("/health") && !request.path.contains("/grid/"))
             .collect()
     }
 }
@@ -107,14 +101,22 @@ impl Drop for FakeServer {
     }
 }
 
-/// A port nobody listens on: bind, remember, drop.
-pub fn dead_addr() -> SocketAddr {
-    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    l.local_addr().unwrap()
+async fn accept_loop(tcp_listener: TcpListener, log: Arc<Mutex<Vec<Seen>>>, responder: Responder) {
+    loop {
+        let Ok((stream, _)) = tcp_listener.accept().await else { return };
+        let (log, responder) = (log.clone(), responder.clone());
+        tokio::spawn(async move { handle(stream, log, responder).await });
+    }
 }
 
-async fn handle(mut s: TcpStream, log: Arc<Mutex<Vec<Seen>>>, responder: Responder) {
-    let Some(seen) = read_request(&mut s).await else { return };
+/// A port nobody listens on: bind, remember, drop.
+pub fn dead_addr() -> SocketAddr {
+    let tcp_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    tcp_listener.local_addr().unwrap()
+}
+
+async fn handle(mut tcp_stream: TcpStream, log: Arc<Mutex<Vec<Seen>>>, responder: Responder) {
+    let Some(seen) = read_request(&mut tcp_stream).await else { return };
     let reply = responder(&seen);
     log.lock().unwrap().push(seen);
     let head = format!(
@@ -122,16 +124,16 @@ async fn handle(mut s: TcpStream, log: Arc<Mutex<Vec<Seen>>>, responder: Respond
         reply.status,
         reply.body.len()
     );
-    let _ = s.write_all(head.as_bytes()).await;
-    let _ = s.write_all(&reply.body).await;
-    let _ = s.shutdown().await;
+    let _ = tcp_stream.write_all(head.as_bytes()).await;
+    let _ = tcp_stream.write_all(&reply.body).await;
+    let _ = tcp_stream.shutdown().await;
 }
 
 /// Reads until `more(buf)` says the buffer is complete; false when the peer closed first.
-async fn fill(s: &mut TcpStream, buffer: &mut Vec<u8>, done: impl Fn(&[u8]) -> bool) -> bool {
+async fn fill(tcp_stream: &mut TcpStream, buffer: &mut Vec<u8>, done: impl Fn(&[u8]) -> bool) -> bool {
     while !done(buffer) {
         let mut chunk = [0u8; 4096];
-        match s.read(&mut chunk).await {
+        match tcp_stream.read(&mut chunk).await {
             Ok(0) | Err(_) => return false,
             Ok(n) => buffer.extend_from_slice(&chunk[..n]),
         }
@@ -143,9 +145,9 @@ fn head_end(buffer: &[u8]) -> Option<usize> {
     buffer.windows(4).position(|w| w == b"\r\n\r\n")
 }
 
-async fn read_request(s: &mut TcpStream) -> Option<Seen> {
+async fn read_request(tcp_stream: &mut TcpStream) -> Option<Seen> {
     let mut buffer = Vec::new();
-    if !fill(s, &mut buffer, |b| head_end(b).is_some()).await {
+    if !fill(tcp_stream, &mut buffer, |head| head_end(head).is_some()).await {
         return None;
     }
     let end = head_end(&buffer)?;
@@ -154,17 +156,17 @@ async fn read_request(s: &mut TcpStream) -> Option<Seen> {
     seen.body = if seen
         .headers
         .get("transfer-encoding")
-        .is_some_and(|v| v.contains("chunked"))
+        .is_some_and(|transfer_encoding| transfer_encoding.contains("chunked"))
     {
-        read_chunked(s, rest).await
+        read_chunked(tcp_stream, rest).await
     } else {
         let want: usize = seen
             .headers
             .get("content-length")
-            .and_then(|v| v.parse().ok())
+            .and_then(|transfer_encoding| transfer_encoding.parse().ok())
             .unwrap_or(0);
         let mut body = rest;
-        fill(s, &mut body, |b| b.len() >= want).await;
+        fill(tcp_stream, &mut body, |head| head.len() >= want).await;
         body
     };
     Some(seen)
@@ -177,11 +179,11 @@ fn parse_head(head: &str) -> Seen {
     let target = first.next().unwrap_or("");
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
     let query = url::form_urlencoded::parse(query.as_bytes())
-        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .map(|(k, header_value)| (k.to_string(), header_value.to_string()))
         .collect();
     let headers = lines
-        .filter_map(|l| l.split_once(':'))
-        .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string()))
+        .filter_map(|line| line.split_once(':'))
+        .map(|(k, header_value)| (k.trim().to_ascii_lowercase(), header_value.trim().to_string()))
         .collect();
     Seen {
         method,
@@ -193,16 +195,16 @@ fn parse_head(head: &str) -> Seen {
 }
 
 /// Decodes a chunked request body (the clients stream bodies of unknown length).
-async fn read_chunked(s: &mut TcpStream, mut raw: Vec<u8>) -> Vec<u8> {
+async fn read_chunked(tcp_stream: &mut TcpStream, mut raw: Vec<u8>) -> Vec<u8> {
     let mut out = Vec::new();
     loop {
-        if !fill(s, &mut raw, |b| b.windows(2).any(|w| w == b"\r\n")).await {
+        if !fill(tcp_stream, &mut raw, |bytes| bytes.windows(2).any(|w| w == b"\r\n")).await {
             return out;
         }
         let line_end = raw.windows(2).position(|w| w == b"\r\n").unwrap();
         let size = usize::from_str_radix(String::from_utf8_lossy(&raw[..line_end]).trim(), 16).unwrap_or(0);
         raw.drain(..line_end + 2);
-        if size == 0 || !fill(s, &mut raw, |b| b.len() >= size + 2).await {
+        if size == 0 || !fill(tcp_stream, &mut raw, |bytes| bytes.len() >= size + 2).await {
             return out;
         }
         out.extend_from_slice(&raw[..size]);

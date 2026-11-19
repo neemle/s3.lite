@@ -45,8 +45,8 @@ fn cause_is_kept_and_shared() {
     let child = ctx.child();
     ctx.cancel_with_cause(Some(anyhow::anyhow!("resync stopped")));
     ctx.cancel();
-    for c in [&ctx, &child] {
-        let cause = c.cause().expect("cause");
+    for context in [&ctx, &child] {
+        let cause = context.cause().expect("cause");
         assert_eq!(cause.to_string(), "resync stopped");
     }
 }

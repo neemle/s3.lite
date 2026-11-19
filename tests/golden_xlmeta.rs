@@ -7,63 +7,95 @@ use s3lite_types::cmd::*;
 use s3lite_types::reloc::erasure::*;
 use s3lite_erasure::cmd::*;
 use s3lite_ctx::Ctx;
+use std::path::Path;
 
 /// Reads the corpus object back from the five drives: bitrot-verify every shard block, Reed-Solomon
 /// reconstruct, check the parity shards the Go writer produced, and compare md5 with the stored ETag.
 #[test]
 fn golden_cicd_corpus_read_object_through_erasure() {
     let root = go_src().join("buildscripts").join("cicd-corpus");
+    let file_info = corpus_file_info(&root);
+    assert_corpus_file_info(&file_info);
+    let erasure = new_erasure(&Ctx::background(), file_info.erasure.data_blocks, file_info.erasure.parity_blocks, file_info.erasure.block_size).unwrap();
+    let shard_size = erasure.shard_size() as usize;
+    let expected_file_size = bitrot_shard_file_size(erasure.shard_file_size(file_info.size), shard_size as i64, HIGHWAY_HASH256_S);
+    // disk i (1-based) holds shard Distribution[i-1] (1-based).
+    let all = read_corpus_shards(&root, &file_info, shard_size, expected_file_size);
+    // Lose the two shards RS can lose and reconstruct the data from the remaining three.
+    let mut lossy = all.clone();
+    lossy[0].clear();
+    lossy[2].clear();
+    erasure.decode_data_blocks(&mut lossy).unwrap();
+    assert_data_shards_reconstructed(&lossy, &all);
+    // Parity written by Go must equal parity computed by Rust from the data.
+    let mut object: Vec<u8> = all[..3].concat();
+    object.truncate(file_info.size as usize);
+    let reenc = erasure.encode_data(&Ctx::background(), &object).unwrap();
+    assert_parity_matches_go(&reenc, &all);
+    assert_object_md5_matches_etag(&object, &file_info);
+}
+
+fn corpus_file_info(root: &Path) -> FileInfo {
     // Use the two-version drive's latest version as the reference metadata (all drives agree on the object).
     let meta = read(&root.join("disk2/bucket/testobj/xl.meta"));
     let mut x = XlMetaV2::default();
     x.load(&meta).unwrap();
-    let file_info = x.to_file_info_for(&FileInfoRequest { volume: "bucket", path: "testobj", version_id: "", incl_free_vers: false, all_parts: true }).unwrap();
-    let dd = file_info.data_dir.clone();
+    x.to_file_info_for(&FileInfoRequest { volume: "bucket", path: "testobj", version_id: "", incl_free_vers: false, all_parts: true }).unwrap()
+}
+
+fn assert_corpus_file_info(file_info: &FileInfo) {
     assert_eq!(file_info.erasure.data_blocks, 3);
     assert_eq!(file_info.erasure.parity_blocks, 2);
     assert_eq!(file_info.size, 644520);
-    let e = new_erasure(&Ctx::background(), file_info.erasure.data_blocks, file_info.erasure.parity_blocks, file_info.erasure.block_size).unwrap();
-    let shard_size = e.shard_size() as usize;
+}
+
+/// bitrot-verifies every block of one shard file and returns the concatenated shard data
+fn verified_shard_data(raw: &[u8], shard_size: usize, test_index: usize) -> Vec<u8> {
     let algo = HIGHWAY_HASH256_S;
-    // disk i (1-based) holds shard Distribution[i-1] (1-based).
+    let mut data = Vec::new();
+    let mut off = 0;
+    while off < raw.len() {
+        let sum = &raw[off..off + 32];
+        let end = (off + 32 + shard_size).min(raw.len());
+        let block = &raw[off + 32..end];
+        let mut test_algo = algo.new();
+        test_algo.write_from(block).unwrap();
+        assert_eq!(test_algo.sum(&[]), sum, "bitrot hash mismatch disk{} at offset {}", test_index, off);
+        data.extend_from_slice(block);
+        off = end;
+    }
+    data
+}
+
+fn read_corpus_shards(root: &Path, file_info: &FileInfo, shard_size: usize, expected_file_size: i64) -> Vec<Vec<u8>> {
+    let dd = file_info.data_dir.clone();
     let mut shards: Vec<Vec<u8>> = vec![Vec::new(); 5];
-    for d in 1..=5usize {
-        let p = root.join(format!("disk{}/bucket/testobj/{}/part.1", d, dd));
-        let raw = read(&p);
-        assert_eq!(raw.len() as i64, bitrot_shard_file_size(e.shard_file_size(file_info.size), shard_size as i64, algo), "shard file size on disk{}", d);
-        let mut data = Vec::new();
-        let mut off = 0;
-        while off < raw.len() {
-            let sum = &raw[off..off + 32];
-            let end = (off + 32 + shard_size).min(raw.len());
-            let block = &raw[off + 32..end];
-            let mut h = algo.new();
-            h.write_from(block).unwrap();
-            assert_eq!(h.sum(&[]), sum, "bitrot hash mismatch disk{} at offset {}", d, off);
-            data.extend_from_slice(block);
-            off = end;
-        }
-        let index = file_info.erasure.distribution[d - 1] - 1;
+    for test_index in 1..=5usize {
+        let test_root = root.join(format!("disk{}/bucket/testobj/{}/part.1", test_index, dd));
+        let raw = read(&test_root);
+        assert_eq!(raw.len() as i64, expected_file_size, "shard file size on disk{}", test_index);
+        let data = verified_shard_data(&raw, shard_size, test_index);
+        let index = file_info.erasure.distribution[test_index - 1] - 1;
         shards[index] = data;
     }
-    let all = shards.clone();
-    // Lose the two shards RS can lose and reconstruct the data from the remaining three.
-    let mut lossy = shards.clone();
-    lossy[0].clear();
-    lossy[2].clear();
-    e.decode_data_blocks(&mut lossy).unwrap();
+    shards
+}
+
+fn assert_data_shards_reconstructed(lossy: &[Vec<u8>], all: &[Vec<u8>]) {
     for i in 0..3 {
         assert_eq!(lossy[i], all[i], "reconstructed data shard {}", i);
     }
-    // Parity written by Go must equal parity computed by Rust from the data.
-    let mut object: Vec<u8> = all[..3].concat();
-    object.truncate(file_info.size as usize);
-    let reenc = e.encode_data(&Ctx::background(), &object).unwrap();
+}
+
+fn assert_parity_matches_go(reenc: &[Vec<u8>], all: &[Vec<u8>]) {
     for i in 0..5 {
         assert_eq!(reenc[i], all[i], "shard {} (RS encode of the decoded object) differs from Go's shard", i);
     }
+}
+
+fn assert_object_md5_matches_etag(object: &[u8], file_info: &FileInfo) {
     use md5::{Digest, Md5};
-    let md5 = hex::encode(Md5::digest(&object));
+    let md5 = hex::encode(Md5::digest(object));
     let etag = file_info.metadata.get("etag").cloned().unwrap_or_default();
     assert_eq!(md5, etag, "object md5 must equal the ETag stored by Go");
     eprintln!("ok corpus object read through erasure+bitrot: {} bytes, etag {}", object.len(), etag);
@@ -76,10 +108,10 @@ fn golden_undeleteable_object_read_through_erasure() {
     let temporary = TempDir::new("undeleteable-read");
     untar(&gunzip(&read(&testdata("undeleteable-object.tgz"))), temporary.path());
     let base = temporary.path().join("multisitea").join("data").join("disterasure");
-    let dirs: Vec<std::path::PathBuf> = (1..=12).map(|i| base.join(format!("xl{}", i)).join("bucket").join("2")).filter(|p| p.join("xl.meta").exists()).collect();
+    let dirs: Vec<std::path::PathBuf> = (1..=12).map(|i| base.join(format!("xl{}", i)).join("bucket").join("2")).filter(|dir| dir.join("xl.meta").exists()).collect();
     assert!(dirs.len() >= 6, "object present on {} drives", dirs.len());
     let (file_info, data) = match golden_common::read_erasure_object("bucket", "2", &dirs) {
-        Ok(r) => r,
+        Ok(object) => object,
         Err(why) => {
             // This tree is Go's "undeleteable object" fixture: the object is damaged on purpose. Report it and
             // check what can be checked (xl.meta agrees across drives, erasure parameters are sane).

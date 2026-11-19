@@ -8,13 +8,13 @@ use s3lite_metacache::cmd::*;
 use s3lite_s2 as s2;
 
 fn read_all(bytes: Vec<u8>) -> Vec<(String, Vec<u8>)> {
-    let mut r = new_metacache_reader(Box::new(std::io::Cursor::new(bytes)));
+    let mut metacache_reader = new_metacache_reader(Box::new(std::io::Cursor::new(bytes)));
     let mut out = Vec::new();
     loop {
-        match r.next() {
-            Ok(e) => out.push((e.name.clone(), e.metadata.clone())),
-            Err(e) => {
-                assert!(format!("{:#}", e).contains("EOF"), "stream must end with EOF, got: {:#}", e);
+        match metacache_reader.next() {
+            Ok(error) => out.push((error.name.clone(), error.metadata.clone())),
+            Err(error) => {
+                assert!(format!("{:#}", error).contains("EOF"), "stream must end with EOF, got: {:#}", error);
                 break;
             }
         }
@@ -35,7 +35,7 @@ fn metacache_go_stream_reads_and_rust_rewrite_is_s2() {
     let sink = BytesBufferWriter::default();
     rt.block_on(async {
         let mut w = new_metacache_writer(Box::new(sink.clone()), 0);
-        let objs: Vec<MetaCacheEntry> = entries.iter().map(|(n, m)| MetaCacheEntry { name: n.clone(), metadata: m.clone(), ..Default::default() }).collect();
+        let objs: Vec<MetaCacheEntry> = entries.iter().map(|(n, metadata)| MetaCacheEntry { name: n.clone(), metadata: metadata.clone(), ..Default::default() }).collect();
         w.write(objs).await.expect("write");
         w.close().await.expect("close");
     });

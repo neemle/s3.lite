@@ -4,9 +4,9 @@ use s3lite_crypto::internal::crypto::*;
 use http::HeaderMap;
 use s3lite_http::internal::http as xhttp;
 
-fn md5_b64(d: &[u8]) -> String {
+fn md5_b64(bytes: &[u8]) -> String {
     use md5::{Digest, Md5};
-    b64(&Md5::digest(d))
+    b64(&Md5::digest(bytes))
 }
 
 fn ssec_headers(key: &[u8], md5_of: &[u8]) -> HeaderMap {
@@ -64,8 +64,8 @@ fn sse_c_rejects_each_malformed_header_with_its_own_error() {
         (no_md5, "missing the customer key MD5"),
         (short, "client key is invalid"),
     ];
-    for (h, want) in cases {
-        let got = text(&SSEC.parse_http(&h).err_of());
+    for (headers, want) in cases {
+        let got = text(&SSEC.parse_http(&headers).err_of());
         assert!(got.contains(want), "{want} vs {got}");
     }
 }
@@ -73,25 +73,25 @@ fn sse_c_rejects_each_malformed_header_with_its_own_error() {
 #[test]
 fn sse_copy_uses_the_copy_source_headers() {
     let key = [7u8; 32];
-    let h = hdr(&[
+    let header_map = hdr(&[
         (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_ALGORITHM, "AES256"),
         (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY, &b64(&key)),
         (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY_MD5, &md5_b64(&key)),
     ]);
-    assert!(SSE_COPY.is_requested(&h) && !SSEC.is_requested(&h));
-    assert_eq!(SSE_COPY.parse_http(&h).unwrap(), key);
+    assert!(SSE_COPY.is_requested(&header_map) && !SSEC.is_requested(&header_map));
+    assert_eq!(SSE_COPY.parse_http(&header_map).unwrap(), key);
     assert!(SSE_COPY.parse_http(&hdr(&[])).is_err());
 }
 
 #[test]
 fn sse_kms_parses_key_id_arn_prefix_and_context() {
     let ctx = b64(br#"{"project":"x"}"#);
-    let h = hdr(&[
+    let header_map = hdr(&[
         (xhttp::AMZ_SERVER_SIDE_ENCRYPTION, "aws:kms"),
         (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID, "arn:aws:kms:my-key"),
         (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT, &ctx),
     ]);
-    let (id, context) = S3KMS.parse_http(Some(&h)).unwrap();
+    let (id, context) = S3KMS.parse_http(Some(&header_map)).unwrap();
     assert_eq!(id, "my-key");
     assert_eq!(context.unwrap().get("project").map(String::as_str), Some("x"));
 }
@@ -104,18 +104,18 @@ fn sse_kms_rejects_bad_requests() {
     let spaced = hdr(&[base, (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID, " key")]);
     assert!(text(&S3KMS.parse_http(Some(&spaced)).err_of()).contains("unsupported characters"));
     for ctx in ["!!not base64!!".to_string(), b64(b"not json"), b64(&[0xff, 0xfe])] {
-        let h = hdr(&[base, (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT, &ctx)]);
-        let error = S3KMS.parse_http(Some(&h)).err_of();
+        let header_map = hdr(&[base, (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT, &ctx)]);
+        let error = S3KMS.parse_http(Some(&header_map)).err_of();
         assert!(text(&error).contains("KMS context must be valid"), "{ctx}: {}", text(&error));
     }
 }
 
 #[test]
 fn sensitive_headers_are_removed() {
-    let mut h = hdr(&[(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY, "k"), (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY, "k"), ("X-Keep", "1")]);
-    remove_sensitive_headers(&mut h);
-    assert!(!h.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY) && !h.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY));
-    assert_eq!(h.get("X-Keep").unwrap(), "1");
+    let mut header_map = hdr(&[(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY, "k"), (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY, "k"), ("X-Keep", "1")]);
+    remove_sensitive_headers(&mut header_map);
+    assert!(!header_map.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY) && !header_map.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY));
+    assert_eq!(header_map.get("X-Keep").unwrap(), "1");
 }
 
 /// The three SSE-C key headers of a request and of a copy source, as (is_requested, parse_http) pairs.

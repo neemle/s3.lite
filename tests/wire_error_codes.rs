@@ -59,7 +59,7 @@ fn every_storage_error_has_its_frozen_wire_text() {
 
 #[test]
 fn to_storage_err_restores_the_typed_error_from_its_text() {
-    for want in StorageError::ALL.iter().filter(|v| **v != StorageError::DiskStale) {
+    for want in StorageError::ALL.iter().filter(|error| **error != StorageError::DiskStale) {
         let got = to_storage_err(anyhow::anyhow!("{want}"));
         assert!(has(&got, want), "{want:?} was not restored from {:?}", want.to_string());
     }

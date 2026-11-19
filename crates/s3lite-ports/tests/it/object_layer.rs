@@ -13,41 +13,41 @@ use s3lite_types::reloc::readers::PutObjReader;
 use std::sync::Arc;
 
 /// Drives a fixed sequence of calls through whatever `ObjectLayer` it is given and returns what came back.
-async fn exercise<L: ObjectLayer + ?Sized>(l: &L) -> Vec<String> {
-    let c = ctx();
+async fn exercise<L: ObjectLayer + ?Sized>(value: &L) -> Vec<String> {
+    let test_ctx = ctx();
     let mut out = Vec::new();
-    l.make_bucket(&c, "photos", MakeBucketOptions { lock_enabled: true, ..Default::default() }).await.unwrap();
-    out.push(format!("info={}", l.get_bucket_info(&c, "photos", BucketOptions::default()).await.unwrap().name));
-    out.push(format!("missing={}", l.get_bucket_info(&c, "nope", BucketOptions { deleted: true, ..Default::default() }).await.unwrap_err()));
-    out.push(format!("buckets={}", l.list_buckets(&c, BucketOptions::default()).await.unwrap().len()));
-    let object_info = l
-        .get_object_info(&c, "photos", "a.jpg", ObjectOptions { version_id: "v1".to_string(), ..Default::default() })
+    value.make_bucket(&test_ctx, "photos", MakeBucketOptions { lock_enabled: true, ..Default::default() }).await.unwrap();
+    out.push(format!("info={}", value.get_bucket_info(&test_ctx, "photos", BucketOptions::default()).await.unwrap().name));
+    out.push(format!("missing={}", value.get_bucket_info(&test_ctx, "nope", BucketOptions { deleted: true, ..Default::default() }).await.unwrap_err()));
+    out.push(format!("buckets={}", value.list_buckets(&test_ctx, BucketOptions::default()).await.unwrap().len()));
+    let object_info = value
+        .get_object_info(&test_ctx, "photos", "a.jpg", ObjectOptions { version_id: "v1".to_string(), ..Default::default() })
         .await
         .unwrap();
     out.push(format!("object={}/{}", object_info.bucket, object_info.name));
-    let del = l.delete_object(&c, "photos", "a.jpg", ObjectOptions { versioned: true, ..Default::default() }).await.unwrap();
+    let del = value.delete_object(&test_ctx, "photos", "a.jpg", ObjectOptions { versioned: true, ..Default::default() }).await.unwrap();
     out.push(format!("delete_marker={}", del.delete_marker));
-    let (deleted, errs) = l.delete_objects(&c, "photos", vec![Default::default(), Default::default()], ObjectOptions::default()).await;
-    out.push(format!("deleted={} errs={}", deleted.len(), errs.iter().filter(|e| e.is_some()).count()));
-    out.push(format!("legacy={} counts={:?} disks={}", l.legacy(), l.set_drive_counts(), l.get_disks(1, 2).unwrap().len()));
-    let _ = l.backend_info();
-    let _ = l.storage_info(&c, true).await;
-    let _ = l.local_storage_info(&c, false).await;
-    let (item, error) = l.heal_object(&c, ObjectRef::new("photos", "a.jpg"), "v1", Default::default()).await;
+    let (deleted, errs) = value.delete_objects(&test_ctx, "photos", vec![Default::default(), Default::default()], ObjectOptions::default()).await;
+    out.push(format!("deleted={} errs={}", deleted.len(), errs.iter().filter(|entry| entry.is_some()).count()));
+    out.push(format!("legacy={} counts={:?} disks={}", value.legacy(), value.set_drive_counts(), value.get_disks(1, 2).unwrap().len()));
+    let _ = value.backend_info();
+    let _ = value.storage_info(&test_ctx, true).await;
+    let _ = value.local_storage_info(&test_ctx, false).await;
+    let (item, error) = value.heal_object(&test_ctx, ObjectRef::new("photos", "a.jpg"), "v1", Default::default()).await;
     out.push(format!("heal={}/{} err={}", item.bucket, item.object, error.unwrap()));
-    let _ = l.health(&c, Default::default()).await;
-    let _lock = l.new_ns_lock("photos", &["x", "y"]);
-    let _lock = l.new_object_ns_lock("photos", "a.jpg");
-    l.delete_bucket(&c, "photos", DeleteBucketOptions { force: true, ..Default::default() }).await.unwrap();
+    let _ = value.health(&test_ctx, Default::default()).await;
+    let _lock = value.new_ns_lock("photos", &["x", "y"]);
+    let _lock = value.new_object_ns_lock("photos", "a.jpg");
+    value.delete_bucket(&test_ctx, "photos", DeleteBucketOptions { force: true, ..Default::default() }).await.unwrap();
     // a method the double does not implement must surface its error through every layer of forwarding
-    let unsupported = l
-        .list_objects(&c, ListObjectsArgs { bucket: "photos", prefix: "", marker: "", delimiter: "/", max_keys: 10 })
+    let unsupported = value
+        .list_objects(&test_ctx, ListObjectsArgs { bucket: "photos", prefix: "", marker: "", delimiter: "/", max_keys: 10 })
         .await
         .err()
-        .map(|e| e.to_string());
+        .map(|entry| entry.to_string());
     out.push(format!("unsupported={}", unsupported.unwrap()));
-    l.shutdown(&c).await.unwrap();
-    out.extend(exercise_remaining(l).await);
+    value.shutdown(&test_ctx).await.unwrap();
+    out.extend(exercise_remaining(value).await);
     out
 }
 
@@ -76,46 +76,46 @@ fn put_reader() -> PutObjReader {
 
 /// Calls every method of the port that `exercise` leaves out. The double answers them with `unsupported`, so what
 /// comes back is the proof that the call reached the inner layer and its answer travelled back unchanged.
-async fn exercise_remaining<L: ObjectLayer + ?Sized>(l: &L) -> Vec<String> {
-    let c = ctx();
+async fn exercise_remaining<L: ObjectLayer + ?Sized>(value: &L) -> Vec<String> {
+    let test_ctx = ctx();
     let opts = ObjectOptions::default;
     let object = ObjectRef::new("photos", "a.jpg");
     let upload = UploadRef::new("photos", "a.jpg", "up-1");
     let mut out = Vec::new();
-    out.push(outcome("lock_objects", l.lock_objects(&c, &[]).await));
-    out.push(outcome("prepare_copy_object", l.prepare_copy_object(&c, copy_spec()).await));
+    out.push(outcome("lock_objects", value.lock_objects(&test_ctx, &[]).await));
+    out.push(outcome("prepare_copy_object", value.prepare_copy_object(&test_ctx, copy_spec()).await));
     let (updates, _updates_rx) = tokio::sync::mpsc::channel(1);
-    out.push(outcome("ns_scanner", l.ns_scanner(&c, updates, 1, admin_types::HealScanMode(0)).await));
+    out.push(outcome("ns_scanner", value.ns_scanner(&test_ctx, updates, 1, admin_types::HealScanMode(0)).await));
     let (results, _results_rx) = tokio::sync::mpsc::channel(1);
-    out.push(outcome("walk", l.walk(&c, BucketPrefix::new("photos", ""), results, WalkOptions::default()).await));
-    out.push(outcome("list_objects_v2", l.list_objects_v2(&c, ListObjectsV2Args { bucket: "photos", prefix: "", continuation_token: "", delimiter: "/", max_keys: 10, fetch_owner: false, start_after: "" }).await));
-    out.push(outcome("list_object_versions", l.list_object_versions(&c, ListVersionsArgs { bucket: "photos", prefix: "", marker: "", version_marker: "", delimiter: "/", max_keys: 10 }).await));
-    out.push(outcome("get_object_n_info", l.get_object_n_info(&c, object, ReadRequest { rs: None, headers: ::http::HeaderMap::new() }, opts()).await));
-    out.push(outcome("put_object", l.put_object(&c, object, put_reader(), opts()).await));
-    out.push(outcome("copy_object", l.copy_object(&c, copy_spec()).await));
-    out.push(outcome("transition_object", l.transition_object(&c, "photos", "a.jpg", opts()).await));
-    out.push(outcome("restore_transitioned_object", l.restore_transitioned_object(&c, "photos", "a.jpg", opts()).await));
-    out.push(outcome("restore_request", l.restore_request(&c, object, opts(), Default::default()).await));
-    out.push(outcome("list_multipart_uploads", l.list_multipart_uploads(&c, ListUploadsArgs { bucket: "photos", prefix: "", key_marker: "", upload_id_marker: "", delimiter: "", max_uploads: 10 }).await));
-    out.push(outcome("new_multipart_upload", l.new_multipart_upload(&c, "photos", "a.jpg", opts()).await));
-    out.push(outcome("copy_object_part", l.copy_object_part(&c, CopyPartSpec { copy: copy_spec(), upload_id: "up-1", part_id: 1, start_offset: 0, length: 1 }).await));
-    out.push(outcome("put_object_part", l.put_object_part(&c, PartRef { upload, part_id: 1 }, put_reader(), opts()).await));
-    out.push(outcome("get_multipart_info", l.get_multipart_info(&c, upload, opts()).await));
-    out.push(outcome("list_object_parts", l.list_object_parts(&c, upload, PartsPage { part_number_marker: 0, max_parts: 10 }, opts()).await));
-    out.push(outcome("abort_multipart_upload", l.abort_multipart_upload(&c, upload, opts()).await));
-    out.push(outcome("complete_multipart_upload", l.complete_multipart_upload(&c, upload, vec![Default::default()], opts()).await));
-    out.push(outcome("heal_format", l.heal_format(&c, true).await));
-    out.push(outcome("heal_bucket", l.heal_bucket(&c, "photos", Default::default()).await));
+    out.push(outcome("walk", value.walk(&test_ctx, BucketPrefix::new("photos", ""), results, WalkOptions::default()).await));
+    out.push(outcome("list_objects_v2", value.list_objects_v2(&test_ctx, ListObjectsV2Args { bucket: "photos", prefix: "", continuation_token: "", delimiter: "/", max_keys: 10, fetch_owner: false, start_after: "" }).await));
+    out.push(outcome("list_object_versions", value.list_object_versions(&test_ctx, ListVersionsArgs { bucket: "photos", prefix: "", marker: "", version_marker: "", delimiter: "/", max_keys: 10 }).await));
+    out.push(outcome("get_object_n_info", value.get_object_n_info(&test_ctx, object, ReadRequest { rs: None, headers: ::http::HeaderMap::new() }, opts()).await));
+    out.push(outcome("put_object", value.put_object(&test_ctx, object, put_reader(), opts()).await));
+    out.push(outcome("copy_object", value.copy_object(&test_ctx, copy_spec()).await));
+    out.push(outcome("transition_object", value.transition_object(&test_ctx, "photos", "a.jpg", opts()).await));
+    out.push(outcome("restore_transitioned_object", value.restore_transitioned_object(&test_ctx, "photos", "a.jpg", opts()).await));
+    out.push(outcome("restore_request", value.restore_request(&test_ctx, object, opts(), Default::default()).await));
+    out.push(outcome("list_multipart_uploads", value.list_multipart_uploads(&test_ctx, ListUploadsArgs { bucket: "photos", prefix: "", key_marker: "", upload_id_marker: "", delimiter: "", max_uploads: 10 }).await));
+    out.push(outcome("new_multipart_upload", value.new_multipart_upload(&test_ctx, "photos", "a.jpg", opts()).await));
+    out.push(outcome("copy_object_part", value.copy_object_part(&test_ctx, CopyPartSpec { copy: copy_spec(), upload_id: "up-1", part_id: 1, start_offset: 0, length: 1 }).await));
+    out.push(outcome("put_object_part", value.put_object_part(&test_ctx, PartRef { upload, part_id: 1 }, put_reader(), opts()).await));
+    out.push(outcome("get_multipart_info", value.get_multipart_info(&test_ctx, upload, opts()).await));
+    out.push(outcome("list_object_parts", value.list_object_parts(&test_ctx, upload, PartsPage { part_number_marker: 0, max_parts: 10 }, opts()).await));
+    out.push(outcome("abort_multipart_upload", value.abort_multipart_upload(&test_ctx, upload, opts()).await));
+    out.push(outcome("complete_multipart_upload", value.complete_multipart_upload(&test_ctx, upload, vec![Default::default()], opts()).await));
+    out.push(outcome("heal_format", value.heal_format(&test_ctx, true).await));
+    out.push(outcome("heal_bucket", value.heal_bucket(&test_ctx, "photos", Default::default()).await));
     let heal_object: HealObjectFn = Arc::new(|_, _, _, _| Box::pin(async { Ok(()) }));
-    out.push(outcome("heal_objects", l.heal_objects(&c, BucketPrefix::new("photos", ""), Default::default(), heal_object).await));
-    out.push(outcome("check_abandoned_parts", l.check_abandoned_parts(&c, "photos", "a.jpg", Default::default()).await));
-    out.push(outcome("put_object_metadata", l.put_object_metadata(&c, "photos", "a.jpg", opts()).await));
-    out.push(outcome("decom_tiered_object", l.decom_tiered_object(&c, object, Default::default(), opts()).await));
-    out.push(outcome("put_object_tags", l.put_object_tags(&c, object, "k=v", opts()).await));
-    out.push(outcome("get_object_tags", l.get_object_tags(&c, "photos", "a.jpg", opts()).await));
-    out.push(outcome("delete_object_tags", l.delete_object_tags(&c, "photos", "a.jpg", opts()).await));
-    out.push(format!("sys_dirs={}", l.sys_dirs().meta()));
-    out.push(format!("as_any_is_the_fake={}", l.as_any().is::<FakeObjectLayer>()));
+    out.push(outcome("heal_objects", value.heal_objects(&test_ctx, BucketPrefix::new("photos", ""), Default::default(), heal_object).await));
+    out.push(outcome("check_abandoned_parts", value.check_abandoned_parts(&test_ctx, "photos", "a.jpg", Default::default()).await));
+    out.push(outcome("put_object_metadata", value.put_object_metadata(&test_ctx, "photos", "a.jpg", opts()).await));
+    out.push(outcome("decom_tiered_object", value.decom_tiered_object(&test_ctx, object, Default::default(), opts()).await));
+    out.push(outcome("put_object_tags", value.put_object_tags(&test_ctx, object, "k=v", opts()).await));
+    out.push(outcome("get_object_tags", value.get_object_tags(&test_ctx, "photos", "a.jpg", opts()).await));
+    out.push(outcome("delete_object_tags", value.delete_object_tags(&test_ctx, "photos", "a.jpg", opts()).await));
+    out.push(format!("sys_dirs={}", value.sys_dirs().meta()));
+    out.push(format!("as_any_is_the_fake={}", value.as_any().is::<FakeObjectLayer>()));
     out
 }
 
@@ -149,7 +149,7 @@ async fn forwarding_impls_reach_the_inner_layer_with_the_same_arguments_and_resu
     assert!(calls.contains(&"Shutdown".to_string()));
     assert!(direct_out.contains(&"delete_marker=true".to_string()));
     assert!(direct_out.contains(&"deleted=2 errs=0".to_string()));
-    assert!(direct_out.iter().any(|l| l.starts_with("unsupported=fake: ListObjects")));
+    assert!(direct_out.iter().any(|item| item.starts_with("unsupported=fake: ListObjects")));
 }
 
 #[tokio::test]

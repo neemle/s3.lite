@@ -15,7 +15,7 @@ pub struct Req {
 
 impl Req {
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, test_header)| test_header.as_str())
     }
 
     pub fn path(&self) -> &str {
@@ -23,8 +23,8 @@ impl Req {
     }
 
     pub fn query(&self, key: &str) -> Option<String> {
-        let q = self.target.split_once('?')?.1;
-        q.split('&').filter_map(|p| p.split_once('=')).find(|(k, _)| *k == key).map(|(_, v)| v.to_string())
+        let query_string = self.target.split_once('?')?.1;
+        query_string.split('&').filter_map(|pair| pair.split_once('=')).find(|(k, _)| *k == key).map(|(_, filter_map)| filter_map.to_string())
     }
 }
 
@@ -78,7 +78,7 @@ impl HttpServer {
     }
 
     pub fn requests_to(&self, path: &str) -> Vec<Req> {
-        self.requests().into_iter().filter(|r| r.path() == path).collect()
+        self.requests().into_iter().filter(|request| request.path() == path).collect()
     }
 }
 
@@ -90,47 +90,47 @@ impl Drop for HttpServer {
     }
 }
 
-fn accept_loop(l: TcpListener, port: u16, h: Arc<Handler>, log: Arc<Mutex<Vec<Req>>>, stop: Arc<AtomicBool>) {
-    for connection in l.incoming() {
+fn accept_loop(tcp_listener: TcpListener, port: u16, handler: Arc<Handler>, log: Arc<Mutex<Vec<Req>>>, stop: Arc<AtomicBool>) {
+    for connection in tcp_listener.incoming() {
         if stop.load(Ordering::SeqCst) {
             return;
         }
         let Ok(connection) = connection else { continue };
-        let (h, log) = (h.clone(), log.clone());
-        std::thread::spawn(move || serve(connection, port, &*h, &log));
+        let (handler, log) = (handler.clone(), log.clone());
+        std::thread::spawn(move || serve(connection, port, &*handler, &log));
     }
 }
 
 fn read_request(connection: &TcpStream) -> Option<Req> {
-    let mut r = BufReader::new(connection.try_clone().ok()?);
+    let mut buf_reader = BufReader::new(connection.try_clone().ok()?);
     let mut line = String::new();
-    r.read_line(&mut line).ok()?;
+    buf_reader.read_line(&mut line).ok()?;
     let mut parts = line.split_whitespace();
     let (method, target) = (parts.next()?.to_string(), parts.next()?.to_string());
     let mut headers = Vec::new();
     loop {
-        let mut l = String::new();
-        r.read_line(&mut l).ok()?;
-        let l = l.trim_end();
-        if l.is_empty() {
+        let mut request_line = String::new();
+        buf_reader.read_line(&mut request_line).ok()?;
+        let request_line = request_line.trim_end();
+        if request_line.is_empty() {
             break;
         }
-        let (k, v) = l.split_once(':')?;
-        headers.push((k.trim().to_string(), v.trim().to_string()));
+        let (k, header_value) = request_line.split_once(':')?;
+        headers.push((k.trim().to_string(), header_value.trim().to_string()));
     }
-    let len: usize = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-length")).and_then(|(_, v)| v.parse().ok()).unwrap_or(0);
+    let len: usize = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-length")).and_then(|(_, header_value)| header_value.parse().ok()).unwrap_or(0);
     let mut body = vec![0u8; len];
-    r.read_exact(&mut body).ok()?;
+    buf_reader.read_exact(&mut body).ok()?;
     Some(Req { method, target, headers, body })
 }
 
-fn serve(mut connection: TcpStream, port: u16, h: &Handler, log: &Mutex<Vec<Req>>) {
+fn serve(mut connection: TcpStream, port: u16, handler: &Handler, log: &Mutex<Vec<Req>>) {
     let Some(request) = read_request(&connection) else { return };
     log.lock().unwrap().push(request.clone());
-    let response = h(&format!("http://127.0.0.1:{}", port), &request);
+    let response = handler(&format!("http://127.0.0.1:{}", port), &request);
     let mut out = format!("HTTP/1.1 {} X\r\nContent-Length: {}\r\nConnection: close\r\n", response.status, response.body.len());
-    for (k, v) in &response.headers {
-        out.push_str(&format!("{}: {}\r\n", k, v));
+    for (k, value) in &response.headers {
+        out.push_str(&format!("{}: {}\r\n", k, value));
     }
     out.push_str("\r\n");
     let _ = connection.write_all(out.as_bytes());

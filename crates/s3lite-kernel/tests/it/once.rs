@@ -23,9 +23,9 @@ fn counted(calls: &Arc<AtomicUsize>, result: Option<&'static str>) -> DoFn {
 
 fn counted_ctx(calls: &Arc<AtomicUsize>, result: Option<&'static str>, expect_cancelled: bool) -> CtxFn {
     let calls = calls.clone();
-    Box::new(move |c: CancellationToken| {
+    Box::new(move |cancellation_token: CancellationToken| {
         Box::pin(async move {
-            assert_eq!(c.is_cancelled(), expect_cancelled);
+            assert_eq!(cancellation_token.is_cancelled(), expect_cancelled);
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
             calls.fetch_add(1, Ordering::SeqCst);
             match result {
@@ -57,18 +57,18 @@ fn init_do_is_single_flight_across_threads() {
         .map(|_| {
             let (init, calls) = (init.clone(), calls.clone());
             std::thread::spawn(move || {
-                let c = calls.clone();
+                let test_calls = calls.clone();
                 let slow: DoFn = Box::new(move || {
                     std::thread::sleep(std::time::Duration::from_millis(10));
-                    c.fetch_add(1, Ordering::SeqCst);
+                    test_calls.fetch_add(1, Ordering::SeqCst);
                     Ok(())
                 });
                 init.execute(slow).unwrap();
             })
         })
         .collect();
-    for h in hs {
-        h.join().unwrap();
+    for join_handle in hs {
+        join_handle.join().unwrap();
     }
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
@@ -98,44 +98,44 @@ async fn concurrent_do_with_context_runs_the_function_once() {
             tokio::spawn(async move { init.do_with_context(CancellationToken::new(), counted_ctx(&calls, None, false)).await })
         })
         .collect();
-    for h in hs {
-        h.await.unwrap().unwrap();
+    for join_handle in hs {
+        join_handle.await.unwrap().unwrap();
     }
     assert_eq!(calls.load(Ordering::SeqCst), 1, "the callers that waited on the lock saw it done");
 }
 
 #[tokio::test]
 async fn singleton_blocks_get_until_set() {
-    let s = Arc::new(new_singleton::<String>());
-    assert!(!s.is_set());
-    assert!(s.get_non_blocking().is_none());
+    let singleton = Arc::new(new_singleton::<String>());
+    assert!(!singleton.is_set());
+    assert!(singleton.get_non_blocking().is_none());
     let waiter = {
-        let s = s.clone();
-        tokio::spawn(async move { s.get_value().await })
+        let singleton = singleton.clone();
+        tokio::spawn(async move { singleton.get_value().await })
     };
     tokio::task::yield_now().await;
     assert!(!waiter.is_finished());
-    s.set(Some(Arc::new("v".to_string())));
+    singleton.set(Some(Arc::new("v".to_string())));
     assert_eq!(waiter.await.unwrap().as_deref().map(String::as_str), Some("v"));
-    assert!(s.is_set());
-    assert_eq!(s.get_non_blocking().unwrap().as_str(), "v");
-    assert_eq!(s.get_value().await.unwrap().as_str(), "v");
+    assert!(singleton.is_set());
+    assert_eq!(singleton.get_non_blocking().unwrap().as_str(), "v");
+    assert_eq!(singleton.get_value().await.unwrap().as_str(), "v");
 }
 
 #[tokio::test]
 async fn singleton_can_be_set_to_none() {
-    let s = new_singleton::<String>();
-    s.set(None);
-    assert!(s.is_set());
-    assert!(s.get_value().await.is_none());
-    assert!(s.get_non_blocking().is_none());
+    let singleton = new_singleton::<String>();
+    singleton.set(None);
+    assert!(singleton.is_set());
+    assert!(singleton.get_value().await.is_none());
+    assert!(singleton.get_non_blocking().is_none());
 }
 
 #[test]
 fn singleton_second_set_panics() {
-    let s = new_singleton::<String>();
-    s.set(Some(Arc::new("one".to_string())));
-    let message = s3lite_testkit::catch_panic(|| s.set(Some(Arc::new("two".to_string())))).unwrap_err();
+    let singleton = new_singleton::<String>();
+    singleton.set(Some(Arc::new("one".to_string())));
+    let message = s3lite_testkit::catch_panic(|| singleton.set(Some(Arc::new("two".to_string())))).unwrap_err();
     assert_eq!(message, "close of closed channel");
-    assert!(s.is_set());
+    assert!(singleton.is_set());
 }

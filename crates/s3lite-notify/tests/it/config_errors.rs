@@ -19,8 +19,7 @@ const NSQ: &[(&str, &str)] = &[("nsqd_address", "nsqd.test:4150"), ("topic", "t"
 const POSTGRES: &[(&str, &str)] = &[("connection_string", "host=db.test dbname=events"), ("table", "events")];
 const REDIS: &[(&str, &str)] = &[("address", "redis.test:6379"), ("key", "events")];
 
-fn rows() -> Vec<Row> {
-    vec![
+const ROWS: &[Row] = &[
         (config::NOTIFY_AMQP_SUB_SYS, AMQP, ("url", "::bad")),
         (config::NOTIFY_AMQP_SUB_SYS, AMQP, ("delivery_mode", "fast")),
         (config::NOTIFY_AMQP_SUB_SYS, AMQP, ("queue_limit", "many")),
@@ -57,8 +56,7 @@ fn rows() -> Vec<Row> {
         (config::NOTIFY_REDIS_SUB_SYS, REDIS, ("address", "a b")),
         (config::NOTIFY_REDIS_SUB_SYS, REDIS, ("queue_limit", "many")),
         (config::NOTIFY_REDIS_SUB_SYS, REDIS, ("key", "")),
-    ]
-}
+];
 
 fn config_of(sub_sys: &str, good: &[(&str, &str)], bad: (&str, &str)) -> config::Config {
     let mut kvs: KVS = notify::DEFAULT_NOTIFICATION_KVS[sub_sys].clone();
@@ -76,7 +74,7 @@ fn config_of(sub_sys: &str, good: &[(&str, &str)], bad: (&str, &str)) -> config:
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn one_bad_setting_fails_the_fetch_of_its_sub_system() {
     let _e = clean();
-    for (sub_sys, good, bad) in rows() {
+    for (sub_sys, good, bad) in ROWS.iter().copied() {
         let config = config_of(sub_sys, good, bad);
         let result = notify::fetch_sub_sys_targets(&CancellationToken::new(), &config, sub_sys, None).await;
         assert!(result.is_err(), "{sub_sys} accepted {bad:?}");

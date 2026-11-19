@@ -80,11 +80,11 @@ impl Idp {
 
     /// An ES256 ID token with the given claims, `kid` header `kid`.
     pub fn token_with_kid(&self, claims: Value, kid: &str) -> String {
-        let m = jwt::get_signing_method("ES256").unwrap();
+        let signing_method = jwt::get_signing_method("ES256").unwrap();
         let claims: jwt::MapClaims = claims.as_object().unwrap().clone();
-        let mut t = jwt::new_with_claims(&*m, &claims);
-        t.header.insert("kid".into(), json!(kid));
-        t.signed_string(Box::new(jwt::EcdsaPrivateKey::P256(self.sk.clone())) as Box<dyn std::any::Any + Send + Sync>).unwrap()
+        let mut test_jwt = jwt::new_with_claims(&*signing_method, &claims);
+        test_jwt.header.insert("kid".into(), json!(kid));
+        test_jwt.signed_string(Box::new(jwt::EcdsaPrivateKey::P256(self.sk.clone())) as Box<dyn std::any::Any + Send + Sync>).unwrap()
     }
 
     pub fn token(&self, claims: Value) -> String {
@@ -93,46 +93,46 @@ impl Idp {
 }
 
 fn respond(st: &Mutex<State>, base: &str, request: &Req) -> Resp {
-    let s = st.lock().unwrap();
+    let test_text = st.lock().unwrap();
     match (request.method.as_str(), request.path()) {
-        ("GET", "/.well-known/openid-configuration") if s.discovery_status != 200 => Resp::text(s.discovery_status, "no discovery"),
-        ("GET", "/.well-known/openid-configuration") if s.discovery_body.is_some() => Resp::text(200, s.discovery_body.as_deref().unwrap_or_default()),
-        ("GET", "/.well-known/openid-configuration") => Resp::json(200, &discovery(&s, base)),
-        ("GET", "/keys") if s.jwks_status != 200 => Resp::text(s.jwks_status, "no keys"),
-        ("GET", "/keys") if s.jwks_body.is_some() => Resp::text(200, s.jwks_body.as_deref().unwrap_or_default()),
-        ("GET", "/keys") => Resp::json(200, &json!({ "keys": s.keys })),
-        ("POST", "/userinfo") if s.userinfo_status != 200 => Resp::text(s.userinfo_status, "denied"),
-        ("POST", "/userinfo") => Resp::json(200, &s.userinfo),
-        ("POST", "/token") => match &s.kc_login_body {
+        ("GET", "/.well-known/openid-configuration") if test_text.discovery_status != 200 => Resp::text(test_text.discovery_status, "no discovery"),
+        ("GET", "/.well-known/openid-configuration") if test_text.discovery_body.is_some() => Resp::text(200, test_text.discovery_body.as_deref().unwrap_or_default()),
+        ("GET", "/.well-known/openid-configuration") => Resp::json(200, &discovery(&test_text, base)),
+        ("GET", "/keys") if test_text.jwks_status != 200 => Resp::text(test_text.jwks_status, "no keys"),
+        ("GET", "/keys") if test_text.jwks_body.is_some() => Resp::text(200, test_text.jwks_body.as_deref().unwrap_or_default()),
+        ("GET", "/keys") => Resp::json(200, &json!({ "keys": test_text.keys })),
+        ("POST", "/userinfo") if test_text.userinfo_status != 200 => Resp::text(test_text.userinfo_status, "denied"),
+        ("POST", "/userinfo") => Resp::json(200, &test_text.userinfo),
+        ("POST", "/token") => match &test_text.kc_login_body {
             Some(body) => Resp::text(200, body),
-            None => Resp::json(200, &json!({"access_token": s.kc_token, "expires_in": 60})),
+            None => Resp::json(200, &json!({"access_token": test_text.kc_token, "expires_in": 60})),
         },
-        ("GET", p) if p.starts_with("/admin/realms/") => keycloak_user(&s, request),
+        ("GET", part) if part.starts_with("/admin/realms/") => keycloak_user(&test_text, request),
         _ => Resp::text(404, "not found"),
     }
 }
 
-fn discovery(s: &State, base: &str) -> Value {
-    let mut d = json!({
+fn discovery(state: &State, base: &str) -> Value {
+    let mut data = json!({
         "issuer": base,
         "authorization_endpoint": format!("{base}/auth"),
-        "scopes_supported": s.scopes,
+        "scopes_supported": state.scopes,
         "id_token_signing_alg_values_supported": ["ES256"],
     });
-    if let Some(endpoint) = s.token_endpoint.clone().or_else(|| Some(format!("{base}/token"))).filter(|endpoint| !endpoint.is_empty()) {
-        d["token_endpoint"] = json!(endpoint);
+    if let Some(endpoint) = state.token_endpoint.clone().or_else(|| Some(format!("{base}/token"))).filter(|endpoint| !endpoint.is_empty()) {
+        data["token_endpoint"] = json!(endpoint);
     }
-    if s.userinfo_endpoint {
-        d["userinfo_endpoint"] = json!(format!("{base}/userinfo"));
+    if state.userinfo_endpoint {
+        data["userinfo_endpoint"] = json!(format!("{base}/userinfo"));
     }
-    if s.jwks_uri {
-        d["jwks_uri"] = json!(format!("{}/keys", s.jwks_base.as_deref().unwrap_or(base)));
+    if state.jwks_uri {
+        data["jwks_uri"] = json!(format!("{}/keys", state.jwks_base.as_deref().unwrap_or(base)));
     }
-    d
+    data
 }
 
-fn keycloak_user(s: &State, request: &Req) -> Resp {
-    let want = format!("Bearer {}", s.kc_valid_token);
+fn keycloak_user(state: &State, request: &Req) -> Resp {
+    let want = format!("Bearer {}", state.kc_valid_token);
     if request.header("authorization") != Some(want.as_str()) {
         return Resp::empty(401);
     }
@@ -143,7 +143,7 @@ fn keycloak_user(s: &State, request: &Req) -> Resp {
         return Resp::empty(404);
     }
     if request.path().ends_with("/users/partial") {
-        return Resp::json(206, &s.kc_user);
+        return Resp::json(206, &state.kc_user);
     }
-    Resp::json(200, &s.kc_user)
+    Resp::json(200, &state.kc_user)
 }

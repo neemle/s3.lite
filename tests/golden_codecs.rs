@@ -22,20 +22,29 @@ impl IntoResult for anyhow::Result<Vec<u8>> {
     }
 }
 
+fn assert_default_roundtrip<T, O, E, M, U>(type_name: &str, marshal: M, unmarshal: U)
+where
+    T: Default,
+    O: IntoResult,
+    E: std::fmt::Debug + std::fmt::Display,
+    M: Fn(&T, Vec<u8>) -> O,
+    U: for<'a> Fn(&mut T, &'a [u8]) -> Result<&'a [u8], E>,
+{
+    let empty = T::default();
+    let encoded = marshal(&empty, Vec::new()).into_result().unwrap_or_else(|error| panic!("{} marshal: {:#}", type_name, error));
+    let mut decoded = T::default();
+    let rest = unmarshal(&mut decoded, &encoded).unwrap_or_else(|error| panic!("{} unmarshal: {:#}", type_name, error));
+    assert!(rest.is_empty(), "{}: {} trailing bytes", type_name, rest.len());
+    let reencoded = marshal(&decoded, Vec::new()).into_result().unwrap();
+    assert_eq!(encoded, reencoded, "{}: default value re-encode", type_name);
+}
+
 macro_rules! roundtrip_default {
     ($($t:ty),* $(,)?) => {{
         let mut n = 0;
         $(
-            {
-                let v = <$t>::default();
-                let b = v.marshal_msg(Vec::new()).into_result().unwrap_or_else(|e| panic!("{} marshal: {:#}", stringify!($t), e));
-                let mut w = <$t>::default();
-                let rest = w.unmarshal_msg(&b).unwrap_or_else(|e| panic!("{} unmarshal: {:#}", stringify!($t), e));
-                assert!(rest.is_empty(), "{}: {} trailing bytes", stringify!($t), rest.len());
-                let b2 = w.marshal_msg(Vec::new()).into_result().unwrap();
-                assert_eq!(b, b2, "{}: default value re-encode", stringify!($t));
-                n += 1;
-            }
+            assert_default_roundtrip(stringify!($t), <$t>::marshal_msg, <$t>::unmarshal_msg);
+            n += 1;
         )*
         n
     }};
@@ -71,8 +80,7 @@ fn generated_codecs_roundtrip_default_values() {
     eprintln!("{n} generated types round-tripped (default values)");
 }
 
-#[test]
-fn file_info_populated_roundtrip() {
+fn build_populated_file_info() -> FileInfo {
     use chrono::TimeZone;
     let mut file_info = FileInfo::default();
     file_info.volume = "bucket".into();
@@ -95,16 +103,26 @@ fn file_info_populated_roundtrip() {
     file_info.data = Some(vec![1, 2, 3]);
     file_info.checksum = Some(vec![9, 9]);
     file_info.num_versions = 2;
-    let b = file_info.marshal_msg(Vec::new()).unwrap();
-    // msgp:tuple FileInfo -> array of 28
-    assert_eq!(b[0], 0xdc);
-    assert_eq!(u16::from_be_bytes([b[1], b[2]]), 28);
+    file_info
+}
+
+fn assert_populated_decodes(file_info: &FileInfo, encoded: &[u8]) {
     let mut back = FileInfo::default();
-    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
+    assert!(back.unmarshal_msg(encoded).unwrap().is_empty());
     assert_eq!(back.name, file_info.name);
     assert_eq!(back.parts.len(), 1);
     assert_eq!(back.metadata.len(), 2);
     assert_eq!(back.data, Some(vec![1, 2, 3]));
     assert_eq!(back.mod_time, file_info.mod_time);
-    assert_eq!(back.marshal_msg(Vec::new()).unwrap().len(), b.len());
+    assert_eq!(back.marshal_msg(Vec::new()).unwrap().len(), encoded.len());
+}
+
+#[test]
+fn file_info_populated_roundtrip() {
+    let file_info = build_populated_file_info();
+    let encoded = file_info.marshal_msg(Vec::new()).unwrap();
+    // msgp:tuple FileInfo -> array of 28
+    assert_eq!(encoded[0], 0xdc);
+    assert_eq!(u16::from_be_bytes([encoded[1], encoded[2]]), 28);
+    assert_populated_decodes(&file_info, &encoded);
 }

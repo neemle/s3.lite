@@ -14,7 +14,7 @@ fn secret_value() -> String {
 
 fn present(pairs: &[(&str, &str)]) -> Result<bool, String> {
     let _env = env_with(pairs);
-    kms::is_present().map_err(|e| text(&e))
+    kms::is_present().map_err(|error| text(&error))
 }
 
 #[test]
@@ -136,8 +136,8 @@ async fn kes_errors_map_to_kms_errors_and_count_in_the_metrics() {
     let k = kms::open_connection(cancel.clone(), None).await.unwrap();
     let err = k.generate_key(&mut GenerateKeyRequest::default()).await.unwrap_err();
     assert_eq!(s3lite_errkit::find::<_, kms::Error>(&err), Some(&kms::ERR_KEY_NOT_FOUND), "{}", text(&err));
-    let m = k.metrics().await.unwrap();
-    assert_eq!((m.req_ok, m.req_err, m.req_fail), (0, 1, 0));
+    let metrics = k.metrics().await.unwrap();
+    assert_eq!((metrics.req_ok, metrics.req_err, metrics.req_fail), (0, 1, 0));
     cancel.cancel();
 }
 
@@ -187,8 +187,8 @@ async fn kes_api_listing_maps_the_server_apis_and_fills_missing_members() {
 async fn kes_api_listing_failure_is_an_internal_kms_error() {
     let endpoint = serve(axum::Router::new()).await;
     let err = connect_kes(&endpoint).await.ap_is().await.unwrap_err();
-    let e = s3lite_errkit::find::<_, kms::Error>(&err).expect("a kms::Error");
-    assert_eq!((e.code, e.api_code), (500, "kms:InternalError"), "{}", text(&err));
+    let found = s3lite_errkit::find::<_, kms::Error>(&err).expect("a kms::Error");
+    assert_eq!((found.code, found.api_code), (500, "kms:InternalError"), "{}", text(&err));
 }
 
 #[test]

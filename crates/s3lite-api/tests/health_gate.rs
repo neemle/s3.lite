@@ -18,7 +18,7 @@ fn probe(method: &str, path: &str, peer: bool) -> (u16, String) {
         req = req.header("x-minio-from-peer", "1");
     }
     let response = s3lite_rt::block_on(health_check_router(fresh()).oneshot(req.body(Body::empty()).unwrap())).unwrap();
-    let status = response.headers().get("x-minio-server-status").and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
+    let status = response.headers().get("x-minio-server-status").and_then(|headers| headers.to_str().ok()).unwrap_or_default().to_string();
     (response.status().as_u16(), status)
 }
 

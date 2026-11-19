@@ -15,8 +15,8 @@ fn a_panicking_target_surfaces_to_the_caller_and_the_registry_stays_usable() {
     let bad = MemSink::http("bad");
     bad.set_mode(Mode::Panic);
     system(&[&bad]);
-    let r = catch_panic(|| logger::log_if(&ctx(), "s", anyhow!("boom"), &[]));
-    assert_eq!(r.unwrap_err(), "sink bad exploded");
+    let caught = catch_panic(|| logger::log_if(&ctx(), "s", anyhow!("boom"), &[]));
+    assert_eq!(caught.unwrap_err(), "sink bad exploded");
     // not poisoned: registry reads and writes work, and a replacement target gets the next entry
     assert_eq!(logger::system_targets().len(), 1);
     let good = MemSink::http("good");
@@ -28,14 +28,14 @@ fn a_panicking_target_surfaces_to_the_caller_and_the_registry_stays_usable() {
 #[test]
 fn a_panicking_target_that_recovers_is_used_again() {
     let _e = env();
-    let t = MemSink::http("flaky");
-    system(&[&t]);
-    t.set_mode(Mode::Panic);
+    let mem_sink = MemSink::http("flaky");
+    system(&[&mem_sink]);
+    mem_sink.set_mode(Mode::Panic);
     assert!(catch_panic(|| logger::log_if(&ctx(), "s", anyhow!("1"), &[])).is_err());
-    t.set_mode(Mode::Ok);
+    mem_sink.set_mode(Mode::Ok);
     logger::log_if(&ctx(), "s", anyhow!("2"), &[]);
-    assert_eq!(t.messages().len(), 1);
-    assert!(t.messages()[0].contains('2'));
+    assert_eq!(mem_sink.messages().len(), 1);
+    assert!(mem_sink.messages()[0].contains('2'));
 }
 
 #[test]
@@ -58,8 +58,8 @@ fn a_panicking_audit_target_does_not_poison_the_audit_registry() {
     let bad = MemSink::http("audit");
     bad.set_mode(Mode::Panic);
     audit_targets(&[&bad]);
-    let r = catch_panic(|| logger::audit_log_with(&ctx(), None, (HashMap::new(), &[]), None));
-    assert_eq!(r.unwrap_err(), "sink audit exploded");
+    let caught = catch_panic(|| logger::audit_log_with(&ctx(), None, (HashMap::new(), &[]), None));
+    assert_eq!(caught.unwrap_err(), "sink audit exploded");
     bad.set_mode(Mode::Ok);
     logger::audit_log_with(&ctx(), None, (HashMap::new(), &[]), None);
     assert_eq!(bad.audits.lock().len(), 1);
@@ -108,34 +108,34 @@ impl Write for PanicWriter {
 
 #[test]
 fn a_panicking_output_writer_does_not_poison_the_console_output() {
-    let e = env();
+    let test_env = env();
     let armed = Arc::new(std::sync::atomic::AtomicBool::new(true));
     *logger::OUTPUT.lock() = Box::new(PanicWriter(armed.clone()));
     assert_eq!(catch_panic(|| logger::info("a", &[])).unwrap_err(), "writer failed");
     armed.store(false, Ordering::SeqCst);
-    *logger::OUTPUT.lock() = Box::new(e.out.clone());
+    *logger::OUTPUT.lock() = Box::new(test_env.out.clone());
     logger::info("b", &[]);
-    assert_eq!(e.out.text(), "INFO: b\n");
+    assert_eq!(test_env.out.text(), "INFO: b\n");
 }
 
 #[test]
 fn a_panicking_exit_function_leaves_the_message_printed_and_the_logger_usable() {
-    let e = env();
+    let test_env = env();
     *logger::EXIT_FUNC.write() = Arc::new(|_| panic!("exit refused"));
-    let r = catch_panic(|| logger::log_fatal(anyhow!("bad"), "stop", &[]));
-    assert_eq!(r.unwrap_err(), "exit refused");
-    assert!(e.out.text().contains("FATAL"));
+    let caught = catch_panic(|| logger::log_fatal(anyhow!("bad"), "stop", &[]));
+    assert_eq!(caught.unwrap_err(), "exit refused");
+    assert!(test_env.out.text().contains("FATAL"));
     logger::info("still works", &[]);
-    assert!(e.out.text().contains("INFO: still works"));
+    assert!(test_env.out.text().contains("INFO: still works"));
 }
 
 #[test]
 fn a_panicking_error_renderer_does_not_poison_the_renderer_registration() {
-    let e = env();
+    let test_env = env();
     logger::register_error(Arc::new(|_, _, _| panic!("render failed")));
     assert_eq!(catch_panic(|| logger::log_fatal(anyhow!("x"), "m", &[])).unwrap_err(), "render failed");
     logger::register_error(Arc::new(|i, er, _| format!("{i}/{er}")));
     logger::log_fatal(anyhow!("x"), "m", &[]);
-    assert!(e.out.text().contains("m/x"), "{}", e.out.text());
+    assert!(test_env.out.text().contains("m/x"), "{}", test_env.out.text());
     logger::register_error(Arc::new(|intro, error, _| format!("msg: {intro}\n err:{error}")));
 }

@@ -7,11 +7,11 @@ pub const EXT_KEY: [u8; 32] = [9u8; 32];
 
 /// A header with the given (name, value) pairs, set the way the HTTP server stores request headers.
 pub fn hdr(pairs: &[(&str, &str)]) -> HeaderMap {
-    let mut h = HeaderMap::new();
-    for (k, v) in pairs {
-        h.insert(HeaderName::from_bytes(k.as_bytes()).unwrap(), HeaderValue::from_str(v).unwrap());
+    let mut header_map = HeaderMap::new();
+    for (k, value) in pairs {
+        header_map.insert(HeaderName::from_bytes(k.as_bytes()).unwrap(), HeaderValue::from_str(value).unwrap());
     }
-    h
+    header_map
 }
 
 /// A static-key KMS with the default key `my-key`.
@@ -20,17 +20,17 @@ pub fn builtin() -> Box<KMS> {
 }
 
 pub fn meta(pairs: &[(&str, &str)]) -> HashMap<String, String> {
-    pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    pairs.iter().map(|(k, pair)| (k.to_string(), pair.to_string())).collect()
 }
 
-pub fn b64(d: &[u8]) -> String {
+pub fn b64(bytes: &[u8]) -> String {
     use base64::Engine as _;
-    base64::engine::general_purpose::STANDARD.encode(d)
+    base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
 /// The message chain of an error, for substring checks.
-pub fn text(e: &anyhow::Error) -> String {
-    format!("{:#}", e)
+pub fn text(error: &anyhow::Error) -> String {
+    format!("{:#}", error)
 }
 
 const KMS_VARS: &[&str] = &[
@@ -57,9 +57,9 @@ pub fn env_with(pairs: &[(&str, &str)]) -> Env {
     let guard = s3lite_kernel::pkg::env::lock_set_env();
     s3lite_kernel::pkg::env::set_env_on();
     clear();
-    for (k, v) in pairs {
+    for (k, value) in pairs {
         // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::set_var(k, v) };
+        unsafe { std::env::set_var(k, value) };
     }
     Env { _guard: guard }
 }
@@ -72,9 +72,9 @@ impl Drop for Env {
 
 /// A fresh file in the temp dir holding `content`; the caller removes it.
 pub fn temp_file(tag: &str, content: &str) -> std::path::PathBuf {
-    let p = std::env::temp_dir().join(format!("s3lite-crypto-{}-{}", std::process::id(), tag));
-    std::fs::write(&p, content).unwrap();
-    p
+    let test_temp_dir = std::env::temp_dir().join(format!("s3lite-crypto-{}-{}", std::process::id(), tag));
+    std::fs::write(&test_temp_dir, content).unwrap();
+    test_temp_dir
 }
 
 /// `unwrap_err` for results whose value type is secret key material and therefore has no `Debug`.
@@ -85,7 +85,7 @@ pub trait ErrOf {
 impl<T> ErrOf for anyhow::Result<T> {
     fn err_of(self) -> anyhow::Error {
         match self {
-            Err(e) => e,
+            Err(error) => error,
             Ok(_) => panic!("expected an error"),
         }
     }

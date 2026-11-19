@@ -12,35 +12,35 @@ fn write(comma: char, quote: char, escape: char, always: bool, rec: &[&str]) -> 
         w.quote_escape = escape;
         w.always_quote = always;
         let rec: Vec<String> = rec.iter().map(std::string::ToString::to_string).collect();
-        let r = w.write_from(&rec).is_ok();
+        let is_ok = w.write_from(&rec).is_ok();
         w.flush_pending();
-        r
+        is_ok
     };
     (String::from_utf8(out).unwrap(), ok)
 }
 
 #[test]
 fn nul_quote_character_quotes_like_any_other() {
-    let (s, ok) = write(',', '\0', '"', false, &["a", "q,1", "b"]);
+    let (written, ok) = write(',', '\0', '"', false, &["a", "q,1", "b"]);
     assert!(ok);
-    assert_eq!(s, "a,\0q,1\0,b\n");
-    let (s, _) = write(',', '\0', '"', true, &["x"]);
-    assert_eq!(s, "\0x\0\n");
+    assert_eq!(written, "a,\0q,1\0,b\n");
+    let (written, _) = write(',', '\0', '"', true, &["x"]);
+    assert_eq!(written, "\0x\0\n");
 }
 
 #[test]
 fn quote_inside_a_quoted_field_is_escaped_with_the_escape_character() {
-    let (s, _) = write(',', '"', '\\', false, &["say \"hi\""]);
-    assert_eq!(s, "\"say \\\"hi\\\"\"\n");
-    let (s, _) = write(',', '"', '"', false, &["say \"hi\""]);
-    assert_eq!(s, "\"say \"\"hi\"\"\"\n");
+    let (written, _) = write(',', '"', '\\', false, &["say \"hi\""]);
+    assert_eq!(written, "\"say \\\"hi\\\"\"\n");
+    let (written, _) = write(',', '"', '"', false, &["say \"hi\""]);
+    assert_eq!(written, "\"say \"\"hi\"\"\"\n");
 }
 
 #[test]
 fn invalid_delimiters_are_rejected() {
     for bad in ['\0', '"', '\r', '\n', '\u{FFFD}'] {
-        let (s, ok) = write(bad, '"', '"', false, &["a", "b"]);
+        let (written, ok) = write(bad, '"', '"', false, &["a", "b"]);
         assert!(!ok, "{bad:?}");
-        assert_eq!(s, "");
+        assert_eq!(written, "");
     }
 }

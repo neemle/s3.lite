@@ -35,6 +35,6 @@ fn tls_cipher_lists_are_the_tlskit_ones_and_modern_first() {
     assert!(!modern.contains(&u16::from(suite::TLS_RSA_WITH_AES_128_CBC_SHA)), "no CBC and no RSA key exchange in the strict list");
     let compat = crypto::tls_ciphers_backward_compatible();
     assert_eq!(compat.len(), 17);
-    assert!(modern.iter().all(|c| compat.contains(c)), "the compatible list extends the strict one");
+    assert!(modern.iter().all(|cipher_suite| compat.contains(cipher_suite)), "the compatible list extends the strict one");
     assert!(compat.contains(&u16::from(suite::TLS_RSA_WITH_AES_256_CBC_SHA)));
 }

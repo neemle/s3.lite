@@ -19,14 +19,14 @@ fn pending_marker() -> ObjectInfo {
 
 #[test]
 fn an_expiry_delete_marker_pending_replication_becomes_a_marker_task() {
-    let t = ilm_expiry_replication_task("b", "k", &pending_marker()).expect("pending marker is queued");
-    assert_eq!(t.bucket, "b");
-    assert_eq!(t.deleted_object.object_name, "k");
-    assert_eq!(t.deleted_object.delete_marker_version_id, "dm-1");
-    assert_eq!(t.deleted_object.version_id, "", "a marker task names the marker, not a purged version");
-    assert!(t.deleted_object.delete_marker);
-    assert!(!t.is_version_purge());
-    assert_eq!(t.event_type, REPLICATE_ILM_DELETE);
+    let test_ilm_expiry_replication_task = ilm_expiry_replication_task("b", "k", &pending_marker()).expect("pending marker is queued");
+    assert_eq!(test_ilm_expiry_replication_task.bucket, "b");
+    assert_eq!(test_ilm_expiry_replication_task.deleted_object.object_name, "k");
+    assert_eq!(test_ilm_expiry_replication_task.deleted_object.delete_marker_version_id, "dm-1");
+    assert_eq!(test_ilm_expiry_replication_task.deleted_object.version_id, "", "a marker task names the marker, not a purged version");
+    assert!(test_ilm_expiry_replication_task.deleted_object.delete_marker);
+    assert!(!test_ilm_expiry_replication_task.is_version_purge());
+    assert_eq!(test_ilm_expiry_replication_task.event_type, REPLICATE_ILM_DELETE);
 }
 
 #[test]
@@ -37,10 +37,10 @@ fn a_noncurrent_version_expiry_pending_purge_becomes_a_purge_task() {
         version_purge_status: replication::VERSION_PURGE_PENDING.clone(),
         ..Default::default()
     };
-    let t = ilm_expiry_replication_task("b", "k", &oi).expect("pending purge is queued");
-    assert_eq!(t.deleted_object.version_id, "v-7");
-    assert_eq!(t.deleted_object.delete_marker_version_id, "");
-    assert!(t.is_version_purge());
+    let test_ilm_expiry_replication_task = ilm_expiry_replication_task("b", "k", &oi).expect("pending purge is queued");
+    assert_eq!(test_ilm_expiry_replication_task.deleted_object.version_id, "v-7");
+    assert_eq!(test_ilm_expiry_replication_task.deleted_object.delete_marker_version_id, "");
+    assert!(test_ilm_expiry_replication_task.is_version_purge());
 }
 
 #[test]

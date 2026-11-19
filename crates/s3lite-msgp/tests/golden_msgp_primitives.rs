@@ -29,11 +29,11 @@ fn int_markers_are_signed_and_smallest() {
         (-2147483648, "d280000000"),
         (-2147483649, "d3ffffffff7fffffff"),
     ];
-    for (v, want) in cases {
-        assert_eq!(hex(&msgp::append_int64(Vec::new(), *v)), *want, "AppendInt64({v})");
-        let b = msgp::append_int64(Vec::new(), *v);
-        let (back, rest) = msgp::read_int64_bytes(&b).unwrap();
-        assert_eq!((back, rest.len()), (*v, 0));
+    for (value, want) in cases {
+        assert_eq!(hex(&msgp::append_int64(Vec::new(), *value)), *want, "AppendInt64({value})");
+        let test_append_int64 = msgp::append_int64(Vec::new(), *value);
+        let (back, rest) = msgp::read_int64_bytes(&test_append_int64).unwrap();
+        assert_eq!((back, rest.len()), (*value, 0));
     }
 }
 
@@ -51,10 +51,10 @@ fn uint_markers_are_unsigned_and_smallest() {
         (4294967296, "cf0000000100000000"),
         (u64::MAX, "cfffffffffffffffff"),
     ];
-    for (v, want) in cases {
-        assert_eq!(hex(&msgp::append_uint64(Vec::new(), *v)), *want, "AppendUint64({v})");
-        let b = msgp::append_uint64(Vec::new(), *v);
-        assert_eq!(msgp::read_uint64_bytes(&b).unwrap().0, *v);
+    for (value, want) in cases {
+        assert_eq!(hex(&msgp::append_uint64(Vec::new(), *value)), *want, "AppendUint64({value})");
+        let test_append_uint64 = msgp::append_uint64(Vec::new(), *value);
+        assert_eq!(msgp::read_uint64_bytes(&test_append_uint64).unwrap().0, *value);
     }
 }
 
@@ -68,26 +68,38 @@ fn readers_accept_both_int_families_like_tinylib() {
     assert!(msgp::read_int32_bytes(&[0xd3, 0, 0, 0, 1, 0, 0, 0, 0]).is_err(), "int32 overflow");
 }
 
-#[test]
-fn string_bin_and_headers_thresholds() {
-    let s = |n: usize| msgp::append_string(Vec::new(), &"a".repeat(n));
-    assert_eq!(hex(&s(0)), "a0");
-    assert_eq!(s(31)[0], 0xbf);
-    assert_eq!(&s(32)[..2], &[0xd9, 32]);
-    assert_eq!(&s(255)[..2], &[0xd9, 255]);
-    assert_eq!(&s(256)[..3], &[0xda, 1, 0]);
-    assert_eq!(&s(65536)[..5], &[0xdb, 0, 1, 0, 0]);
+fn assert_string_thresholds() {
+    let text = |n: usize| msgp::append_string(Vec::new(), &"a".repeat(n));
+    assert_eq!(hex(&text(0)), "a0");
+    assert_eq!(text(31)[0], 0xbf);
+    assert_eq!(&text(32)[..2], &[0xd9, 32]);
+    assert_eq!(&text(255)[..2], &[0xd9, 255]);
+    assert_eq!(&text(256)[..3], &[0xda, 1, 0]);
+    assert_eq!(&text(65536)[..5], &[0xdb, 0, 1, 0, 0]);
+}
+
+fn assert_bin_thresholds() {
     let bn = |n: usize| msgp::append_bytes(Vec::new(), &vec![7u8; n]);
     assert_eq!(hex(&bn(0)), "c400");
     assert_eq!(&bn(255)[..2], &[0xc4, 255]);
     assert_eq!(&bn(256)[..3], &[0xc5, 1, 0]);
     assert_eq!(&bn(65536)[..5], &[0xc6, 0, 1, 0, 0]);
+}
+
+fn assert_collection_header_thresholds() {
     assert_eq!(hex(&msgp::append_map_header(Vec::new(), 15)), "8f");
     assert_eq!(hex(&msgp::append_map_header(Vec::new(), 16)), "de0010");
     assert_eq!(hex(&msgp::append_map_header(Vec::new(), 65536)), "df00010000");
     assert_eq!(hex(&msgp::append_array_header(Vec::new(), 15)), "9f");
     assert_eq!(hex(&msgp::append_array_header(Vec::new(), 16)), "dc0010");
     assert_eq!(hex(&msgp::append_array_header(Vec::new(), 65536)), "dd00010000");
+}
+
+#[test]
+fn string_bin_and_headers_thresholds() {
+    assert_string_thresholds();
+    assert_bin_thresholds();
+    assert_collection_header_thresholds();
 }
 
 #[test]
@@ -123,14 +135,14 @@ fn time_is_extension_5_with_go_zero_semantics() {
     assert_eq!(hex(&msgp::append_go_time(Vec::new(), Timestamp::default())), zero);
     assert_eq!(hex(&msgp::append_go_time(Vec::new(), epoch)), format!("c70c05{}", "00".repeat(12)));
     let zero_bytes = hex_to_bytes(zero);
-    let (t, rest) = msgp::read_go_time_bytes(&zero_bytes).unwrap();
-    assert_eq!((t, rest.len()), (Timestamp::default(), 0));
+    let (token, rest) = msgp::read_go_time_bytes(&zero_bytes).unwrap();
+    assert_eq!((token, rest.len()), (Timestamp::default(), 0));
     assert_eq!(msgp::read_time_bytes(&hex_to_bytes(zero)).unwrap().0, Timestamp::default());
     // a real timestamp keeps seconds and nanoseconds: 1_700_000_000 = 0x6553F100, 123_456_789 = 0x075BCD15
     let ts: Timestamp = Utc.timestamp_opt(1_700_000_000, 123_456_789).unwrap().into();
-    let b = msgp::append_go_time(Vec::new(), ts);
-    assert_eq!(hex(&b), "c70c0500000000" .to_string() + "6553f100" + "075bcd15");
-    assert_eq!(msgp::read_go_time_bytes(&b).unwrap().0, ts);
+    let test_append_go_time = msgp::append_go_time(Vec::new(), ts);
+    assert_eq!(hex(&test_append_go_time), "c70c0500000000" .to_string() + "6553f100" + "075bcd15");
+    assert_eq!(msgp::read_go_time_bytes(&test_append_go_time).unwrap().0, ts);
     // other extension types are rejected
     assert!(msgp::read_time_bytes(&hex_to_bytes("c70c06000000000000000000000000")).is_err());
 }
@@ -152,30 +164,30 @@ fn floats_and_bools_and_nil() {
 
 #[test]
 fn skip_handles_every_family() {
-    let mut b = Vec::new();
-    b = msgp::append_map_header(b, 2);
-    b = msgp::append_string(b, "a");
-    b = msgp::append_array_header(b, 3);
-    b = msgp::append_int64(b, -5);
-    b = msgp::append_bytes(b, b"xyz");
-    b = msgp::append_time(b, Timestamp::default());
-    b = msgp::append_string(b, "f");
-    b = msgp::append_float64(b, 2.0);
-    let n = b.len();
-    b.extend_from_slice(&[0xc3]);
-    let rest = msgp::skip(&b).unwrap();
+    let mut items = Vec::new();
+    items = msgp::append_map_header(items, 2);
+    items = msgp::append_string(items, "a");
+    items = msgp::append_array_header(items, 3);
+    items = msgp::append_int64(items, -5);
+    items = msgp::append_bytes(items, b"xyz");
+    items = msgp::append_time(items, Timestamp::default());
+    items = msgp::append_string(items, "f");
+    items = msgp::append_float64(items, 2.0);
+    let n = items.len();
+    items.extend_from_slice(&[0xc3]);
+    let rest = msgp::skip(&items).unwrap();
     assert_eq!(rest, &[0xc3], "Skip consumed exactly the first object (len {n})");
-    assert!(msgp::skip(&b[..n - 1]).is_err(), "truncated input is an error");
+    assert!(msgp::skip(&items[..n - 1]).is_err(), "truncated input is an error");
 }
 
 #[test]
 fn nilable_tracks_go_nil_semantics() {
-    let mut v: msgp::Nilable<Vec<u8>> = Default::default();
-    assert!(v.is_nil() && v.is_empty());
-    v.push(1);
-    assert!(!v.is_nil(), "append makes it non-nil");
-    let e = msgp::Nilable::<Vec<u8>>::make();
-    assert!(!e.is_nil() && e.is_empty());
+    let mut nilable: msgp::Nilable<Vec<u8>> = Default::default();
+    assert!(nilable.is_nil() && nilable.is_empty());
+    nilable.push(1);
+    assert!(!nilable.is_nil(), "append makes it non-nil");
+    let entry = msgp::Nilable::<Vec<u8>>::make();
+    assert!(!entry.is_nil() && entry.is_empty());
     assert!(msgp::Nilable::<Vec<u8>>::nil().is_nil());
     assert_eq!(msgp::Nilable::<Vec<u8>>::nil(), msgp::Nilable::<Vec<u8>>::make(), "equality ignores nil-ness");
 }

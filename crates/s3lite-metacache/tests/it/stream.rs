@@ -10,12 +10,12 @@ fn filter(incl_deleted: bool, incl_dirs: bool, incl_versions: bool, prefix: &str
     ReadFilter { incl_deleted, incl_dirs, incl_versions, prefix }
 }
 
-fn read_to_end(r: &mut MetacacheReader) -> (Vec<(String, Vec<u8>)>, anyhow::Error) {
+fn read_to_end(metacache_reader: &mut MetacacheReader) -> (Vec<(String, Vec<u8>)>, anyhow::Error) {
     let mut out = Vec::new();
     loop {
-        match r.next() {
-            Ok(e) => out.push((e.name, e.metadata)),
-            Err(e) => return (out, e),
+        match metacache_reader.next() {
+            Ok(entry) => out.push((entry.name, entry.metadata)),
+            Err(entry) => return (out, entry),
         }
     }
 }
@@ -24,7 +24,7 @@ fn read_to_end(r: &mut MetacacheReader) -> (Vec<(String, Vec<u8>)>, anyhow::Erro
 async fn a_written_stream_reads_back_entry_for_entry() {
     env();
     let entries = vec![dir("a/"), live("a/b"), deleted("c"), live("d")];
-    let want: Vec<(String, Vec<u8>)> = entries.iter().map(|e| (e.name.clone(), e.metadata.clone())).collect();
+    let want: Vec<(String, Vec<u8>)> = entries.iter().map(|entry| (entry.name.clone(), entry.metadata.clone())).collect();
     let bytes = write_stream(entries).await;
     let (got, end) = read_to_end(&mut reader(bytes));
     assert_eq!(got, want);
@@ -69,11 +69,11 @@ async fn an_empty_listing_writes_nothing_and_reads_as_eof() {
 async fn the_writer_refuses_nameless_and_unresolved_entries() {
     let sink = BytesBufferWriter::default();
     let mut w = new_metacache_writer(Box::new(sink.clone()), 0);
-    let e = w.write(vec![MetaCacheEntry::default()]).await.unwrap_err();
-    assert!(format!("{e:#}").contains("no name provided"), "{e:#}");
+    let error = w.write(vec![MetaCacheEntry::default()]).await.unwrap_err();
+    assert!(format!("{error:#}").contains("no name provided"), "{error:#}");
     let pending = MetaCacheEntry { name: "p".to_string(), listing_set: Some(Arc::new(1u8)), ..Default::default() };
-    let e = w.write(vec![pending]).await.unwrap_err();
-    assert!(format!("{e:#}").contains("unresolved listing entry"), "{e:#}");
+    let error = w.write(vec![pending]).await.unwrap_err();
+    assert!(format!("{error:#}").contains("unresolved listing entry"), "{error:#}");
     w.write(vec![]).await.expect("an empty batch is a no-op");
     w.close().await.unwrap();
 }
@@ -103,8 +103,8 @@ async fn the_channel_writer_streams_entries_and_reports_an_unresolved_one_on_clo
     let sender = w.stream().await.unwrap();
     sender.send(MetaCacheEntry { name: "p".to_string(), listing_set: Some(Arc::new(1u8)), ..Default::default() }).await.unwrap();
     drop(sender);
-    let e = w.close().await.unwrap_err();
-    assert!(format!("{e:#}").contains("unresolved listing entry"), "{e:#}");
+    let error = w.close().await.unwrap_err();
+    assert!(format!("{error:#}").contains("unresolved listing entry"), "{error:#}");
 }
 
 #[test]
@@ -133,11 +133,11 @@ fn a_stream_cut_inside_an_entry_is_an_unexpected_eof() {
 
 #[test]
 fn an_unknown_stream_version_is_refused_and_stays_refused() {
-    for v in [0u8, 3, 9] {
-        let mut r = reader(s2_of(&[v, FALSE]));
-        let e = r.next().err().expect("an error");
-        assert!(format!("{e:#}").contains(&format!("Unknown version: {v}")), "{e:#}");
-        let again = r.peek().err().expect("an error");
+    for item in [0u8, 3, 9] {
+        let mut metacache_reader = reader(s2_of(&[item, FALSE]));
+        let error = metacache_reader.next().err().expect("an error");
+        assert!(format!("{error:#}").contains(&format!("Unknown version: {item}")), "{error:#}");
+        let again = metacache_reader.peek().err().expect("an error");
         assert!(format!("{again:#}").contains("Unknown version"), "the error is sticky");
     }
     // version 1 streams are still read
@@ -149,28 +149,28 @@ fn an_unknown_stream_version_is_refused_and_stays_refused() {
 #[test]
 fn a_wrong_element_type_is_an_error_not_a_panic() {
     // after the version the reader expects a bool
-    let mut r = reader(s2_of(&[VERSION2, 0xa1, b'x']));
-    assert!(r.next().is_err());
+    let mut metacache_reader = reader(s2_of(&[VERSION2, 0xa1, b'x']));
+    assert!(metacache_reader.next().is_err());
     // a name that is not a string
-    let mut r = reader(s2_of(&[VERSION2, TRUE, 0x05]));
-    assert!(r.next().is_err());
+    let mut metacache_reader = reader(s2_of(&[VERSION2, TRUE, 0x05]));
+    assert!(metacache_reader.next().is_err());
 }
 
 #[test]
 fn a_huge_declared_length_on_a_short_stream_fails_cleanly() {
     // str32 / bin32 headers announcing 4 GiB - 1 with a few bytes behind them
     let mut name = vec![VERSION2, TRUE, 0xdb, 0xff, 0xff, 0xff, 0xff, 1, 2, 3];
-    let r = catch_panic(|| {
+    let outcome = catch_panic(|| {
         let mut rd = reader(s2_of(&name));
         rd.next()
     });
-    assert!(r.expect("no panic").is_err());
+    assert!(outcome.expect("no panic").is_err());
     name = vec![VERSION2, TRUE, 0xa1, b'a', 0xc6, 0xff, 0xff, 0xff, 0xff, 9];
-    let r = catch_panic(|| {
+    let outcome = catch_panic(|| {
         let mut rd = reader(s2_of(&name));
         rd.next()
     });
-    assert!(r.expect("no panic").is_err());
+    assert!(outcome.expect("no panic").is_err());
 }
 
 #[test]
@@ -179,89 +179,89 @@ fn every_prefix_and_every_byte_mutation_of_a_stream_ends_in_an_error_or_entries_
     // prefixes of the decompressed stream
     for n in 0..raw.len() {
         let cut = raw[..n].to_vec();
-        let r = catch_panic(|| {
+        let outcome = catch_panic(|| {
             let mut rd = reader(s2_of(&cut));
             let (got, end) = read_to_end(&mut rd);
             (got.len(), end.to_string())
         });
-        let (count, end) = r.unwrap_or_else(|p| panic!("prefix {n} panicked: {p}"));
+        let (count, end) = outcome.unwrap_or_else(|part| panic!("prefix {n} panicked: {part}"));
         assert!(count <= 3);
         assert!(!end.is_empty());
     }
     // every single byte replaced by 0x00 / 0xff / 0xc1 (reserved marker)
     for i in 0..raw.len() {
-        for b in [0x00u8, 0xff, 0xc1] {
-            let mut m = raw.clone();
-            m[i] = b;
-            let r = catch_panic(|| {
-                let mut rd = reader(s2_of(&m));
+        for item in [0x00u8, 0xff, 0xc1] {
+            let mut test_raw = raw.clone();
+            test_raw[i] = item;
+            let outcome = catch_panic(|| {
+                let mut rd = reader(s2_of(&test_raw));
                 let (got, _) = read_to_end(&mut rd);
                 got.len()
             });
-            assert!(r.is_ok(), "mutation of byte {} to {:#x} panicked: {:?}", i, b, r.err());
+            assert!(outcome.is_ok(), "mutation of byte {} to {:#x} panicked: {:?}", i, item, outcome.err());
         }
     }
 }
 
 #[test]
 fn compressed_garbage_is_an_error() {
-    let r = catch_panic(|| {
+    let outcome = catch_panic(|| {
         let mut rd = reader(b"not an s2 stream at all".to_vec());
         rd.next().is_err()
     });
-    assert_eq!(r, Ok(true));
+    assert_eq!(outcome, Ok(true));
 }
 
 #[tokio::test]
 async fn peek_shows_the_next_entry_without_consuming_it() {
-    let mut r = reader(write_stream(vec![live("a"), live("b")]).await);
-    assert_eq!(r.peek().unwrap().name, "a");
-    assert_eq!(r.peek().unwrap().name, "a", "peek is repeatable");
-    assert_eq!(r.next().unwrap().name, "a");
-    assert_eq!(r.next().unwrap().name, "b");
-    assert!(is_eof(&r.peek().err().expect("an error")));
-    assert!(r.next_eof(), "at the end of the stream");
+    let mut metacache_reader = reader(write_stream(vec![live("a"), live("b")]).await);
+    assert_eq!(metacache_reader.peek().unwrap().name, "a");
+    assert_eq!(metacache_reader.peek().unwrap().name, "a", "peek is repeatable");
+    assert_eq!(metacache_reader.next().unwrap().name, "a");
+    assert_eq!(metacache_reader.next().unwrap().name, "b");
+    assert!(is_eof(&metacache_reader.peek().err().expect("an error")));
+    assert!(metacache_reader.next_eof(), "at the end of the stream");
 }
 
 #[tokio::test]
 async fn next_eof_is_false_while_entries_remain() {
-    let mut r = reader(write_stream(vec![live("a")]).await);
-    assert!(!r.next_eof());
-    assert_eq!(r.next().unwrap().name, "a");
-    assert!(r.next_eof());
+    let mut metacache_reader = reader(write_stream(vec![live("a")]).await);
+    assert!(!metacache_reader.next_eof());
+    assert_eq!(metacache_reader.next().unwrap().name, "a");
+    assert!(metacache_reader.next_eof());
 }
 
 #[tokio::test]
 async fn forward_to_stops_at_the_first_name_at_or_after_the_target() {
     let bytes = write_stream(vec![live("a"), live("c"), live("e")]).await;
-    let mut r = reader(bytes.clone());
-    r.forward_to("b").unwrap();
-    assert_eq!(r.next().unwrap().name, "c");
-    assert_eq!(r.next().unwrap().name, "e");
+    let mut metacache_reader = reader(bytes.clone());
+    metacache_reader.forward_to("b").unwrap();
+    assert_eq!(metacache_reader.next().unwrap().name, "c");
+    assert_eq!(metacache_reader.next().unwrap().name, "e");
 
-    let mut r = reader(bytes.clone());
-    r.forward_to("c").unwrap();
-    assert_eq!(r.next().unwrap().name, "c", "an exact match is returned");
+    let mut metacache_reader = reader(bytes.clone());
+    metacache_reader.forward_to("c").unwrap();
+    assert_eq!(metacache_reader.next().unwrap().name, "c", "an exact match is returned");
 
-    let mut r = reader(bytes.clone());
-    r.forward_to("").unwrap();
-    assert_eq!(r.next().unwrap().name, "a", "an empty target does not move");
+    let mut metacache_reader = reader(bytes.clone());
+    metacache_reader.forward_to("").unwrap();
+    assert_eq!(metacache_reader.next().unwrap().name, "a", "an empty target does not move");
 
-    let mut r = reader(bytes);
-    let e = r.forward_to("z").unwrap_err();
-    assert!(is_eof(&e), "past the last entry: EOF");
+    let mut metacache_reader = reader(bytes);
+    let error = metacache_reader.forward_to("z").unwrap_err();
+    assert!(is_eof(&error), "past the last entry: EOF");
 }
 
 #[tokio::test]
 async fn forward_to_after_a_peek_drops_the_peeked_entry_when_it_sorts_before() {
-    let mut r = reader(write_stream(vec![live("a"), live("c")]).await);
-    assert_eq!(r.peek().unwrap().name, "a");
-    r.forward_to("b").unwrap();
-    assert_eq!(r.next().unwrap().name, "c");
-    let mut r = reader(write_stream(vec![live("a"), live("c")]).await);
-    r.peek().unwrap();
-    r.forward_to("a").unwrap();
-    assert_eq!(r.next().unwrap().name, "a", "the peeked entry already qualifies");
+    let mut metacache_reader = reader(write_stream(vec![live("a"), live("c")]).await);
+    assert_eq!(metacache_reader.peek().unwrap().name, "a");
+    metacache_reader.forward_to("b").unwrap();
+    assert_eq!(metacache_reader.next().unwrap().name, "c");
+    let mut metacache_reader = reader(write_stream(vec![live("a"), live("c")]).await);
+    metacache_reader.peek().unwrap();
+    metacache_reader.forward_to("a").unwrap();
+    assert_eq!(metacache_reader.next().unwrap().name, "a", "the peeked entry already qualifies");
 }
 
 #[tokio::test]
@@ -300,23 +300,23 @@ async fn read_n_with_a_prefix_stops_at_the_end_of_the_prefix_range() {
 
 #[tokio::test]
 async fn read_fn_visits_entries_until_the_callback_says_stop() {
-    let mut r = reader(write_stream(vec![live("a"), live("b"), live("c")]).await);
+    let mut metacache_reader = reader(write_stream(vec![live("a"), live("b"), live("c")]).await);
     let mut seen = Vec::new();
-    r.read_fn(&mut |e| {
-        seen.push(e.name.clone());
-        e.name != "b"
+    metacache_reader.read_fn(&mut |entry| {
+        seen.push(entry.name.clone());
+        entry.name != "b"
     })
     .ok();
     assert_eq!(seen, ["a", "b"]);
-    assert_eq!(r.next().unwrap().name, "c", "the entry after the stop is still readable");
+    assert_eq!(metacache_reader.next().unwrap().name, "c", "the entry after the stop is still readable");
 }
 
 #[tokio::test]
 async fn close_releases_the_reader_and_is_idempotent() {
-    let mut r = reader(write_stream(vec![live("a")]).await);
-    r.next().unwrap();
-    r.close().unwrap();
-    r.close().unwrap();
+    let mut metacache_reader = reader(write_stream(vec![live("a")]).await);
+    metacache_reader.next().unwrap();
+    metacache_reader.close().unwrap();
+    metacache_reader.close().unwrap();
 }
 
 #[tokio::test]
@@ -328,9 +328,9 @@ async fn the_block_writer_cuts_blocks_by_channel_capacity_and_names_their_range(
     let b2 = blocks.clone();
     let mut bw = new_metacache_block_writer(
         receiver,
-        Box::new(move |b: &mut MetacacheBlock| {
+        Box::new(move |second: &mut MetacacheBlock| {
             let b2 = b2.clone();
-            let item = (b.n, b.first.clone(), b.last.clone(), b.eos, b.data.clone());
+            let item = (second.n, second.first.clone(), second.last.clone(), second.eos, second.data.clone());
             Box::pin(async move {
                 b2.lock().unwrap().push(item);
                 Ok(())
@@ -343,7 +343,7 @@ async fn the_block_writer_cuts_blocks_by_channel_capacity_and_names_their_range(
     drop(sender);
     bw.close().await.unwrap();
     let got = blocks.lock().unwrap().clone();
-    let ranges: Vec<(i32, &str, &str, bool)> = got.iter().map(|b| (b.0, b.1.as_str(), b.2.as_str(), b.3)).collect();
+    let ranges: Vec<(i32, &str, &str, bool)> = got.iter().map(|second| (second.0, second.1.as_str(), second.2.as_str(), second.3)).collect();
     // pinned (same in the Go source): the entry that triggers a cut is written into the NEW block but the first-name
     // register was cleared by the cut, so every later block names its SECOND entry as `First` (block 1 holds d,e,f but
     // says First = "e") and the final block has an empty `First`. Marker lookups still land on the right block because
@@ -367,9 +367,9 @@ async fn the_block_writer_with_no_entries_writes_one_empty_end_of_stream_block()
     let b2 = blocks.clone();
     let mut bw = new_metacache_block_writer(
         receiver,
-        Box::new(move |b: &mut MetacacheBlock| {
+        Box::new(move |metacache_block: &mut MetacacheBlock| {
             let b2 = b2.clone();
-            let item = (b.n, b.eos, b.data.len());
+            let item = (metacache_block.n, metacache_block.eos, metacache_block.data.len());
             Box::pin(async move {
                 b2.lock().unwrap().push(item);
                 Ok(())
@@ -402,14 +402,14 @@ async fn the_block_writer_reports_the_error_of_the_store_callback() {
     let mut bw = new_metacache_block_writer(receiver, Box::new(|_b: &mut MetacacheBlock| Box::pin(async { Err(anyhow::anyhow!("disk full")) })));
     sender.send(live("a")).await.unwrap();
     drop(sender);
-    let e = bw.close().await.unwrap_err();
-    assert!(format!("{e:#}").contains("disk full"), "{e:#}");
+    let error = bw.close().await.unwrap_err();
+    assert!(format!("{error:#}").contains("disk full"), "{error:#}");
 }
 
 #[test]
 fn the_go_written_golden_stream_reads_and_the_rust_rewrite_reads_back_identically() {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/go_golden/cmd/testdata/metacache.s2");
-    let go = std::fs::read(&p).unwrap_or_else(|e| panic!("read {}: {}", p.display(), e));
+    let test_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/go_golden/cmd/testdata/metacache.s2");
+    let go = std::fs::read(&test_path).unwrap_or_else(|error| panic!("read {}: {}", test_path.display(), error));
     assert_eq!(&go[..10], b"\xff\x06\x00\x00S2sTwO", "Go writes the S2 stream identifier");
     let (entries, end) = read_to_end(&mut reader(go));
     assert!(entries.len() > 10, "only {} entries decoded", entries.len());
@@ -417,7 +417,7 @@ fn the_go_written_golden_stream_reads_and_the_rust_rewrite_reads_back_identicall
     assert!(entries.windows(2).all(|w| w[0].0 <= w[1].0), "the stream is sorted");
 
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let out = rt.block_on(write_stream(entries.iter().map(|(n, m)| MetaCacheEntry { name: n.clone(), metadata: m.clone(), ..Default::default() }).collect()));
+    let out = rt.block_on(write_stream(entries.iter().map(|(n, block_on)| MetaCacheEntry { name: n.clone(), metadata: block_on.clone(), ..Default::default() }).collect()));
     let (again, end) = read_to_end(&mut reader(out));
     assert_eq!(again, entries, "the Rust rewrite reads back entry for entry");
     assert!(!format!("{end:#}").contains("unexpected"));
@@ -450,7 +450,7 @@ async fn the_in_memory_output_can_be_shut_down() {
 
 #[tokio::test]
 async fn next_eof_is_false_while_an_entry_is_peeked() {
-    let mut r = reader(write_stream(vec![live("a")]).await);
-    r.peek().unwrap();
-    assert!(!r.next_eof(), "the peeked entry is still to be read");
+    let mut metacache_reader = reader(write_stream(vec![live("a")]).await);
+    metacache_reader.peek().unwrap();
+    assert!(!metacache_reader.next_eof(), "the peeked entry is still to be read");
 }

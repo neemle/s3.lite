@@ -13,9 +13,9 @@ fn an_etag_that_is_no_header_value_is_not_set() {
     // 16 digest bytes followed by a suffix with a control character: multipart shaped, but not printable
     let mut raw = hex::decode(DIGITS_MD5).unwrap();
     raw.extend_from_slice(b"-\n3");
-    let mut h = headers(&[("ETag", "\"old\"")]);
-    etag::set(&ETag(raw), &mut h);
-    assert_eq!(h["etag"], "\"old\"", "the header keeps what it had");
+    let mut test_headers = headers(&[("ETag", "\"old\"")]);
+    etag::set(&ETag(raw), &mut test_headers);
+    assert_eq!(test_headers["etag"], "\"old\"", "the header keeps what it had");
 }
 
 #[test]
@@ -29,8 +29,8 @@ fn quotes_are_only_stripped_in_pairs() {
 #[test]
 fn strict_parsing_accepts_part_numbers_in_range() {
     for part in [1, 10000] {
-        let e = etag::get_value(&headers(&[("ETag", &format!("{DIGITS_MD5}-{part}"))])).unwrap();
-        assert_eq!(e.parts(), part);
+        let value = etag::get_value(&headers(&[("ETag", &format!("{DIGITS_MD5}-{part}"))])).unwrap();
+        assert_eq!(value.parts(), part);
     }
 }
 

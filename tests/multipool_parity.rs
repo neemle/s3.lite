@@ -29,11 +29,11 @@ fn decommission_status_json_has_the_go_fields_only() {
         ..Default::default()
     };
     let state = PoolStatus { id: 1, cmd_line: "/data/p{1...4}".into(), last_update: info.start_time, decommission: Some(info) };
-    let v = serde_json::to_value(&state).unwrap();
-    let mut top: Vec<&str> = v.as_object().unwrap().keys().map(std::string::String::as_str).collect();
+    let value = serde_json::to_value(&state).unwrap();
+    let mut top: Vec<&str> = value.as_object().unwrap().keys().map(std::string::String::as_str).collect();
     top.sort();
     assert_eq!(top, ["cmdline", "decommissionInfo", "id", "lastUpdate"]);
-    let mut keys: Vec<&str> = v["decommissionInfo"].as_object().unwrap().keys().map(std::string::String::as_str).collect();
+    let mut keys: Vec<&str> = value["decommissionInfo"].as_object().unwrap().keys().map(std::string::String::as_str).collect();
     keys.sort();
     assert_eq!(
         keys,
@@ -47,9 +47,28 @@ fn decommission_status_json_has_the_go_fields_only() {
 #[test]
 fn pool_without_decommission_reports_go_zero_time() {
     let state = PoolStatus { decommission: Some(PoolDecommissionInfo::default()), ..Default::default() };
-    let v = serde_json::to_value(&state).unwrap();
-    assert_eq!(v["lastUpdate"], "0001-01-01T00:00:00Z");
-    assert_eq!(v["decommissionInfo"]["startTime"], "0001-01-01T00:00:00Z");
+    let value = serde_json::to_value(&state).unwrap();
+    assert_eq!(value["lastUpdate"], "0001-01-01T00:00:00Z");
+    assert_eq!(value["decommissionInfo"]["startTime"], "0001-01-01T00:00:00Z");
+}
+
+fn spawn_entry_worker(wk: Arc<workers::Workers>, done: Arc<AtomicUsize>) {
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        done.fetch_add(1, Ordering::SeqCst);
+        wk.give();
+    });
+}
+
+fn spawn_lister(wk: Arc<workers::Workers>, done: Arc<AtomicUsize>) {
+    tokio::spawn(async move {
+        for _ in 0..6 {
+            tokio::time::sleep(Duration::from_millis(15)).await; // Wait() is parked before the first Take()
+            wk.take().await;
+            spawn_entry_worker(wk.clone(), done.clone());
+        }
+        wk.give();
+    });
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -58,22 +77,7 @@ async fn workers_wait_does_not_queue_ahead_of_take() {
     let done = Arc::new(AtomicUsize::new(0));
     // the "lister": one ticket for itself, one more per entry, taken from inside the loop
     wk.take().await;
-    {
-        let (wk, done) = (wk.clone(), done.clone());
-        tokio::spawn(async move {
-            for _ in 0..6 {
-                tokio::time::sleep(Duration::from_millis(15)).await; // Wait() is parked before the first Take()
-                wk.take().await;
-                let (wk, done) = (wk.clone(), done.clone());
-                tokio::spawn(async move {
-                    tokio::time::sleep(Duration::from_millis(10)).await;
-                    done.fetch_add(1, Ordering::SeqCst);
-                    wk.give();
-                });
-            }
-            wk.give();
-        });
-    }
+    spawn_lister(wk.clone(), done.clone());
     tokio::time::timeout(Duration::from_secs(10), wk.wait()).await.expect("Wait() deadlocked against Take()");
     assert_eq!(done.load(Ordering::SeqCst), 6, "Wait() returned before every entry was processed");
     // Wait() does not consume tickets: both are available again

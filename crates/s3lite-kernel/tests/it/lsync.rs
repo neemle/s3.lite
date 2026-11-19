@@ -7,51 +7,51 @@ const SHORT: Duration = Duration::from_millis(120);
 
 #[tokio::test]
 async fn write_lock_is_exclusive() {
-    let m = new_lrw_mutex();
-    assert!(m.get_lock(CancellationToken::new(), Duration::MAX).await);
-    assert!(!m.get_lock(CancellationToken::new(), SHORT).await, "second writer times out");
-    assert!(!m.get_r_lock(CancellationToken::new(), SHORT).await, "reader blocked by writer");
-    m.unlock_exclusive();
-    assert!(m.get_lock(CancellationToken::new(), SHORT).await);
-    m.unlock_exclusive();
+    let lrw_mutex = new_lrw_mutex();
+    assert!(lrw_mutex.get_lock(CancellationToken::new(), Duration::MAX).await);
+    assert!(!lrw_mutex.get_lock(CancellationToken::new(), SHORT).await, "second writer times out");
+    assert!(!lrw_mutex.get_r_lock(CancellationToken::new(), SHORT).await, "reader blocked by writer");
+    lrw_mutex.unlock_exclusive();
+    assert!(lrw_mutex.get_lock(CancellationToken::new(), SHORT).await);
+    lrw_mutex.unlock_exclusive();
 }
 
 #[tokio::test]
 async fn read_locks_are_shared_and_block_writers() {
-    let m = new_lrw_mutex();
-    assert!(m.get_r_lock(CancellationToken::new(), Duration::MAX).await);
-    assert!(m.get_r_lock(CancellationToken::new(), SHORT).await);
-    assert!(!m.get_lock(CancellationToken::new(), SHORT).await, "writer waits for both readers");
-    m.r_unlock();
-    assert!(!m.get_lock(CancellationToken::new(), SHORT).await, "one reader left");
-    m.r_unlock();
-    assert!(m.get_lock(CancellationToken::new(), SHORT).await);
-    m.unlock_exclusive();
+    let lrw_mutex = new_lrw_mutex();
+    assert!(lrw_mutex.get_r_lock(CancellationToken::new(), Duration::MAX).await);
+    assert!(lrw_mutex.get_r_lock(CancellationToken::new(), SHORT).await);
+    assert!(!lrw_mutex.get_lock(CancellationToken::new(), SHORT).await, "writer waits for both readers");
+    lrw_mutex.r_unlock();
+    assert!(!lrw_mutex.get_lock(CancellationToken::new(), SHORT).await, "one reader left");
+    lrw_mutex.r_unlock();
+    assert!(lrw_mutex.get_lock(CancellationToken::new(), SHORT).await);
+    lrw_mutex.unlock_exclusive();
 }
 
 #[tokio::test]
 async fn a_waiting_writer_gets_the_lock_when_it_is_released() {
-    let m = Arc::new(new_lrw_mutex());
-    assert!(m.get_lock(CancellationToken::new(), Duration::MAX).await);
+    let message = Arc::new(new_lrw_mutex());
+    assert!(message.get_lock(CancellationToken::new(), Duration::MAX).await);
     let waiter = {
-        let m = m.clone();
-        tokio::spawn(async move { m.get_lock(CancellationToken::new(), Duration::from_secs(10)).await })
+        let message = message.clone();
+        tokio::spawn(async move { message.get_lock(CancellationToken::new(), Duration::from_secs(10)).await })
     };
     tokio::time::sleep(Duration::from_millis(80)).await;
     assert!(!waiter.is_finished());
-    m.unlock_exclusive();
+    message.unlock_exclusive();
     assert!(waiter.await.unwrap());
-    m.unlock_exclusive();
+    message.unlock_exclusive();
 }
 
 #[tokio::test]
 async fn cancellation_stops_the_wait() {
-    let m = Arc::new(new_lrw_mutex());
-    assert!(m.get_lock(CancellationToken::new(), Duration::MAX).await);
+    let message = Arc::new(new_lrw_mutex());
+    assert!(message.get_lock(CancellationToken::new(), Duration::MAX).await);
     let ctx = CancellationToken::new();
     let waiter = {
-        let (m, ctx) = (m.clone(), ctx.clone());
-        tokio::spawn(async move { m.get_lock(ctx, Duration::from_secs(30)).await })
+        let (message, ctx) = (message.clone(), ctx.clone());
+        tokio::spawn(async move { message.get_lock(ctx, Duration::from_secs(30)).await })
     };
     tokio::time::sleep(Duration::from_millis(60)).await;
     ctx.cancel();
@@ -66,66 +66,66 @@ async fn cancellation_stops_the_wait() {
 
 #[tokio::test]
 async fn zero_timeout_fails_even_when_the_lock_is_free() {
-    let m = new_lrw_mutex();
-    assert!(!m.get_lock(CancellationToken::new(), Duration::ZERO).await);
+    let lrw_mutex = new_lrw_mutex();
+    assert!(!lrw_mutex.get_lock(CancellationToken::new(), Duration::ZERO).await);
 }
 
 #[tokio::test]
 async fn huge_timeouts_do_not_overflow() {
-    let m = new_lrw_mutex();
-    assert!(m.get_lock(CancellationToken::new(), Duration::MAX).await);
-    m.unlock_exclusive();
+    let lrw_mutex = new_lrw_mutex();
+    assert!(lrw_mutex.get_lock(CancellationToken::new(), Duration::MAX).await);
+    lrw_mutex.unlock_exclusive();
 }
 
 #[test]
 fn unlock_without_lock_panics_with_the_documented_messages() {
-    let m = new_lrw_mutex();
-    assert_eq!(s3lite_testkit::catch_panic(|| m.unlock_exclusive()).unwrap_err(), "Trying to Unlock() while no Lock() is active");
-    assert_eq!(s3lite_testkit::catch_panic(|| m.r_unlock()).unwrap_err(), "Trying to RUnlock() while no RLock() is active");
+    let lrw_mutex = new_lrw_mutex();
+    assert_eq!(s3lite_testkit::catch_panic(|| lrw_mutex.unlock_exclusive()).unwrap_err(), "Trying to Unlock() while no Lock() is active");
+    assert_eq!(s3lite_testkit::catch_panic(|| lrw_mutex.r_unlock()).unwrap_err(), "Trying to RUnlock() while no RLock() is active");
 }
 
 #[tokio::test]
 async fn unlock_kind_must_match_the_lock_kind() {
-    let m = new_lrw_mutex();
-    assert!(m.get_lock(CancellationToken::new(), Duration::MAX).await);
-    assert!(s3lite_testkit::catch_panic(|| m.r_unlock()).is_err(), "a writer cannot be released as a reader");
-    m.unlock_exclusive();
-    assert!(m.get_r_lock(CancellationToken::new(), Duration::MAX).await);
-    assert!(s3lite_testkit::catch_panic(|| m.unlock_exclusive()).is_err(), "a reader cannot be released as a writer");
-    m.r_unlock();
+    let lrw_mutex = new_lrw_mutex();
+    assert!(lrw_mutex.get_lock(CancellationToken::new(), Duration::MAX).await);
+    assert!(s3lite_testkit::catch_panic(|| lrw_mutex.r_unlock()).is_err(), "a writer cannot be released as a reader");
+    lrw_mutex.unlock_exclusive();
+    assert!(lrw_mutex.get_r_lock(CancellationToken::new(), Duration::MAX).await);
+    assert!(s3lite_testkit::catch_panic(|| lrw_mutex.unlock_exclusive()).is_err(), "a reader cannot be released as a writer");
+    lrw_mutex.r_unlock();
 }
 
 #[tokio::test]
 async fn a_panic_while_unlocking_does_not_poison_the_state() {
-    let m = new_lrw_mutex();
-    assert!(s3lite_testkit::catch_panic(|| m.unlock_exclusive()).is_err());
+    let lrw_mutex = new_lrw_mutex();
+    assert!(s3lite_testkit::catch_panic(|| lrw_mutex.unlock_exclusive()).is_err());
     // parking_lot mutexes do not poison: the lock is still usable
-    assert!(m.get_lock(CancellationToken::new(), SHORT).await);
-    m.unlock_exclusive();
+    assert!(lrw_mutex.get_lock(CancellationToken::new(), SHORT).await);
+    lrw_mutex.unlock_exclusive();
 }
 
 /// ten read-modify-write rounds under the write lock (the yield between read and write would lose updates without it)
-async fn bump(m: Arc<LRWMutex>, counter: Arc<parking_lot::Mutex<u32>>) {
+async fn bump(lrw_mutex: Arc<LRWMutex>, counter: Arc<parking_lot::Mutex<u32>>) {
     for _ in 0..10 {
-        assert!(m.get_lock(CancellationToken::new(), Duration::MAX).await);
-        let v = *counter.lock();
+        assert!(lrw_mutex.get_lock(CancellationToken::new(), Duration::MAX).await);
+        let test_counter = *counter.lock();
         tokio::task::yield_now().await;
-        *counter.lock() = v + 1;
-        m.unlock_exclusive();
+        *counter.lock() = test_counter + 1;
+        lrw_mutex.unlock_exclusive();
     }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn many_tasks_increment_a_counter_under_the_write_lock() {
-    let m = Arc::new(new_lrw_mutex());
+    let message = Arc::new(new_lrw_mutex());
     let counter = Arc::new(parking_lot::Mutex::new(0u32));
     let mut hs = Vec::new();
     for _ in 0..8 {
-        let (m, counter) = (m.clone(), counter.clone());
-        hs.push(tokio::spawn(bump(m, counter)));
+        let (message, counter) = (message.clone(), counter.clone());
+        hs.push(tokio::spawn(bump(message, counter)));
     }
-    for h in hs {
-        h.await.unwrap();
+    for handle in hs {
+        handle.await.unwrap();
     }
     assert_eq!(*counter.lock(), 80, "no lost updates");
 }

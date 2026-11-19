@@ -17,9 +17,9 @@ fn rsa_keys_need_a_modulus_and_an_exponent() {
         CryptoPublicKey::Rsa { n, public_exponent } => assert_eq!((n.to_bytes_be(), public_exponent), (vec![0xc3, 1, 0x23], 65_537)),
         other => panic!("{other:?}"),
     }
-    for (n, e) in [("", "AQAB"), ("AQAB", ""), ("!", "AQAB"), ("AQAB", "!")] {
-        let broken = JWKS { n: n.into(), public_exponent: e.into(), ..self::key("RSA") };
-        assert_eq!(broken.decode_public_key().unwrap_err().to_string(), "malformed JWK RSA key", "n={n:?} e={e:?}");
+    for (n, entry) in [("", "AQAB"), ("AQAB", ""), ("!", "AQAB"), ("AQAB", "!")] {
+        let broken = JWKS { n: n.into(), public_exponent: entry.into(), ..self::key("RSA") };
+        assert_eq!(broken.decode_public_key().unwrap_err().to_string(), "malformed JWK RSA key", "n={n:?} e={entry:?}");
     }
 }
 

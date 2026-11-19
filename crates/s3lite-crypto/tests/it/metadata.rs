@@ -6,18 +6,22 @@ use s3lite_http::internal::http as xhttp;
 use std::collections::HashMap;
 
 fn sealed() -> SealedKey {
-    let mut s = SealedKey { iv: [4u8; 32], algorithm: SEAL_ALGORITHM.into(), ..Default::default() };
-    s.key = [5u8; 64];
-    s
+    let mut sealed_key = SealedKey { iv: [4u8; 32], algorithm: SEAL_ALGORITHM.into(), ..Default::default() };
+    sealed_key.key = [5u8; 64];
+    sealed_key
 }
 
-#[test]
-fn metadata_keys_are_the_persisted_names() {
+fn assert_sealed_key_names() {
     assert_eq!(META_IV, "X-S3lite-Internal-Server-Side-Encryption-Iv");
     assert_eq!(META_ALGORITHM, "X-S3lite-Internal-Server-Side-Encryption-Seal-Algorithm");
     assert_eq!(META_SEALED_KEY_SSEC, "X-S3lite-Internal-Server-Side-Encryption-Sealed-Key");
     assert_eq!(META_SEALED_KEY_S3, "X-S3lite-Internal-Server-Side-Encryption-S3-Sealed-Key");
     assert_eq!(META_SEALED_KEY_KMS, "X-S3lite-Internal-Server-Side-Encryption-Kms-Sealed-Key");
+}
+
+#[test]
+fn metadata_keys_are_the_persisted_names() {
+    assert_sealed_key_names();
     assert_eq!(META_KEY_ID, "X-S3lite-Internal-Server-Side-Encryption-S3-Kms-Key-Id");
     assert_eq!(META_DATA_ENCRYPTION_KEY, "X-S3lite-Internal-Server-Side-Encryption-S3-Kms-Sealed-Key");
     assert_eq!(META_CONTEXT, "X-S3lite-Internal-Server-Side-Encryption-Context");
@@ -67,9 +71,9 @@ fn sse_c_metadata_round_trips_and_accepts_the_legacy_algorithm() {
     assert!(text(&SSEC.parse_metadata(&md).err_of()).contains("seal algorithm is invalid"));
 }
 
-fn kind(m: &HashMap<String, String>) -> (Option<String>, bool) {
-    let (t, encrypted) = is_encrypted(m);
-    (t.map(s3lite_crypto::internal::crypto::Type::string), encrypted)
+fn kind(map: &HashMap<String, String>) -> (Option<String>, bool) {
+    let (crypto_type, encrypted) = is_encrypted(map);
+    (crypto_type.map(s3lite_crypto::internal::crypto::Type::string), encrypted)
 }
 
 fn base_s3() -> HashMap<String, String> {
@@ -92,7 +96,7 @@ fn sse_s3_parse_reports_every_missing_or_malformed_entry() {
         let mut md = base_s3();
         match value {
             None => md.remove(key),
-            Some(v) => md.insert(key.into(), v.into()),
+            Some(new_value) => md.insert(key.into(), new_value.into()),
         };
         let got = text(&S3.parse_metadata(&md).err_of());
         assert!(got.contains(want), "{key}: wanted `{want}`, got `{got}`");
@@ -111,7 +115,7 @@ fn sse_kms_parse_rejects_a_broken_context_entry() {
 
 #[test]
 fn encrypted_type_is_detected_from_the_metadata() {
-    let name = |m: &HashMap<String, String>| kind(m).0;
+    let name = |map: &HashMap<String, String>| kind(map).0;
     assert_eq!(kind(&HashMap::new()), (None, false));
     assert_eq!(name(&base_s3()), Some("SSE-S3".to_string()));
     assert_eq!(name(&SSEC.create_metadata(None, &sealed())), Some("SSE-C".to_string()));
@@ -172,7 +176,7 @@ fn sse_c_parse_reports_every_missing_or_malformed_entry() {
         let mut md = base();
         match value {
             None => md.remove(key),
-            Some(v) => md.insert(key.into(), v.into()),
+            Some(test_value) => md.insert(key.into(), test_value.into()),
         };
         let got = text(&SSEC.parse_metadata(&md).err_of());
         assert!(got.contains(want), "{key}: wanted `{want}`, got `{got}`");

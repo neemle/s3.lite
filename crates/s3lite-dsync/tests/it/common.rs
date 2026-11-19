@@ -67,8 +67,8 @@ impl MemLocker {
         self.faults.lock().unwrap().panics.remove(op);
     }
 
-    pub fn set_delay(&self, d: Duration) {
-        self.faults.lock().unwrap().delay = d;
+    pub fn set_delay(&self, duration: Duration) {
+        self.faults.lock().unwrap().delay = duration;
     }
 
     /// The locker keeps working on a call whose context was cancelled (like a request already on the wire).
@@ -77,24 +77,24 @@ impl MemLocker {
     }
 
     pub fn calls(&self, op: &str) -> usize {
-        self.calls.lock().unwrap().iter().filter(|(o, _)| *o == op).count()
+        self.calls.lock().unwrap().iter().filter(|(call, _)| *call == op).count()
     }
 
     pub fn last_args(&self, op: &str) -> Option<LockArgs> {
-        self.calls.lock().unwrap().iter().rev().find(|(o, _)| *o == op).map(|(_, a)| a.clone())
+        self.calls.lock().unwrap().iter().rev().find(|(recorded_op, _)| *recorded_op == op).map(|(_, call)| call.clone())
     }
 
     /// Number of holders (readers + writers) of `resource` right now, expired entries excluded.
     pub fn holders(&self, resource: &str) -> usize {
-        let mut m = self.held.lock().unwrap();
-        self.purge(&mut m);
-        m.get(resource).map_or(0, std::vec::Vec::len)
+        let mut held = self.held.lock().unwrap();
+        self.purge(&mut held);
+        held.get(resource).map_or(0, std::vec::Vec::len)
     }
 
     pub fn holder_uids(&self, resource: &str) -> Vec<String> {
-        let mut m = self.held.lock().unwrap();
-        self.purge(&mut m);
-        m.get(resource).map_or(vec![], |h| h.iter().map(|x| x.uid.clone()).collect())
+        let mut held = self.held.lock().unwrap();
+        self.purge(&mut held);
+        held.get(resource).map_or(vec![], |holders| holders.iter().map(|x| x.uid.clone()).collect())
     }
 
     /// Simulates the locker losing every entry of `uid` (restart, expiry).
@@ -106,40 +106,40 @@ impl MemLocker {
         let Some(ttl) = self.ttl else { return };
         let now = Instant::now();
         for hs in map.values_mut() {
-            hs.retain(|h| now.duration_since(h.at) <= ttl);
+            hs.retain(|holder| now.duration_since(holder.at) <= ttl);
         }
     }
 
     fn remove(&self, uid: &str, write: Option<bool>) -> bool {
-        let mut m = self.held.lock().unwrap();
+        let mut held = self.held.lock().unwrap();
         let mut found = false;
-        for hs in m.values_mut() {
+        for hs in held.values_mut() {
             let before = hs.len();
-            hs.retain(|h| !(h.uid == uid && write.is_none_or(|w| w == h.write)));
+            hs.retain(|item| !(item.uid == uid && write.is_none_or(|w| w == item.write)));
             found |= hs.len() != before;
         }
         found
     }
 
     fn acquire(&self, args: &LockArgs, write: bool) -> bool {
-        let mut m = self.held.lock().unwrap();
-        self.purge(&mut m);
-        let free = |hs: Option<&Vec<Holder>>| hs.is_none_or(|h| if write { h.is_empty() } else { h.iter().all(|x| !x.write) });
-        if !args.resources.iter().all(|r| free(m.get(r))) {
+        let mut held = self.held.lock().unwrap();
+        self.purge(&mut held);
+        let free = |hs: Option<&Vec<Holder>>| hs.is_none_or(|holder_list| if write { holder_list.is_empty() } else { holder_list.iter().all(|x| !x.write) });
+        if !args.resources.iter().all(|resource| free(held.get(resource))) {
             return false;
         }
-        for r in &args.resources {
-            m.entry(r.clone()).or_default().push(Holder { uid: args.uid.clone(), write, at: Instant::now() });
+        for resource in &args.resources {
+            held.entry(resource.clone()).or_default().push(Holder { uid: args.uid.clone(), write, at: Instant::now() });
         }
         true
     }
 
     fn touch(&self, uid: &str) -> bool {
-        let mut m = self.held.lock().unwrap();
-        self.purge(&mut m);
+        let mut held = self.held.lock().unwrap();
+        self.purge(&mut held);
         let mut found = false;
-        for h in m.values_mut().flat_map(|hs| hs.iter_mut()).filter(|h| h.uid == uid) {
-            h.at = Instant::now();
+        for flat_map in held.values_mut().flat_map(|hs| hs.iter_mut()).filter(|flat_map| flat_map.uid == uid) {
+            flat_map.at = Instant::now();
             found = true;
         }
         found
@@ -229,7 +229,7 @@ pub fn lockers_ttl(n: usize, ttl: Duration) -> Vec<Arc<MemLocker>> {
 }
 
 pub fn slots(ls: &[Arc<MemLocker>]) -> Vec<Slot> {
-    ls.iter().map(|l| Some(l.clone() as Arc<dyn NetLocker>)).collect()
+    ls.iter().map(|locker| Some(locker.clone() as Arc<dyn NetLocker>)).collect()
 }
 
 pub fn dsync_slots(slots: Vec<Slot>, timeouts: Timeouts) -> Arc<Dsync> {

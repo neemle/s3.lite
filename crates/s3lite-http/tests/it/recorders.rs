@@ -46,16 +46,16 @@ fn request_body_is_kept_when_logging_is_on_and_only_from_that_point() {
 fn request_recorder_close_is_a_no_op() {
     let mut rr = request_recorder(b"x");
     rr.close().unwrap();
-    let mut b = [0u8; 1];
-    assert_eq!(rr.read(&mut b).unwrap(), 1, "the wrapped reader is not closed");
+    let mut buf = [0u8; 1];
+    assert_eq!(rr.read(&mut buf).unwrap(), 1, "the wrapped reader is not closed");
 }
 
 /// The statistics of a response whose writer reported `code`, the `(name, value)` header fields and `chunks` of body.
 fn stats_of(code: u16, fields: &[(&str, &str)], chunks: &[&[u8]]) -> xhttp::ResponseStats {
     let state = xhttp::ResponseStats::new();
-    state.note_header(code, fields.iter().map(|(k, v)| (*k, v.to_string())));
-    for c in chunks {
-        state.note_write(c, c.len());
+    state.note_header(code, fields.iter().map(|(k, note_header)| (*k, note_header.to_string())));
+    for chunk in chunks {
+        state.note_write(chunk, chunk.len());
     }
     state
 }
@@ -109,9 +109,9 @@ fn log_all_body_keeps_every_response_body() {
 }
 
 fn gzip_header() -> http::HeaderMap {
-    let mut h = http::HeaderMap::new();
-    h.insert(http::header::CONTENT_ENCODING, "gzip".parse().unwrap());
-    h
+    let mut dir = http::HeaderMap::new();
+    dir.insert(http::header::CONTENT_ENCODING, "gzip".parse().unwrap());
+    dir
 }
 
 #[test]

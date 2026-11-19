@@ -2,8 +2,8 @@
 use s3lite_admin_types::*;
 use std::borrow::Cow;
 
-fn text<T: serde::Serialize>(v: &T) -> String {
-    serde_json::to_string(v).unwrap()
+fn text<T: serde::Serialize>(value: &T) -> String {
+    serde_json::to_string(value).unwrap()
 }
 
 /// One owned-string newtype: every conversion and comparison the contract offers.
@@ -45,7 +45,7 @@ fn owned_string_newtypes() {
 
 #[test]
 fn profiler_types_convert_from_names() {
-    for (n, p) in [
+    for (n, profiler) in [
         ("cpu", PROFILER_CPU),
         ("cpuio", PROFILER_CPUIO),
         ("mem", PROFILER_MEM),
@@ -55,9 +55,9 @@ fn profiler_types_convert_from_names() {
         ("threads", PROFILER_THREADS),
         ("goroutines", PROFILER_GOROUTINES),
     ] {
-        assert_eq!(ProfilerType::from(n), p);
-        assert_eq!(ProfilerType::from(n.to_string()), p);
-        assert_eq!(serde_json::from_str::<ProfilerType>(&format!("\"{n}\"")).unwrap(), p);
+        assert_eq!(ProfilerType::from(n), profiler);
+        assert_eq!(ProfilerType::from(n.to_string()), profiler);
+        assert_eq!(serde_json::from_str::<ProfilerType>(&format!("\"{n}\"")).unwrap(), profiler);
     }
     assert_eq!(ProfilerType::from("heap").as_str(), "heap");
     assert_eq!(ProfilerType::from(String::from("heap2")).as_str(), "heap2");

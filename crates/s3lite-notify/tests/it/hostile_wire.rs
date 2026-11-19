@@ -10,11 +10,11 @@ use std::time::Duration;
 
 /// A one-shot fake server: accepts one connection, lets `serve` talk to it, returns its address.
 fn fake_server(serve: impl FnOnce(std::net::TcpStream) + Send + 'static) -> String {
-    let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = l.local_addr().unwrap().to_string();
+    let tcp_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = tcp_listener.local_addr().unwrap().to_string();
     thread::spawn(move || {
-        if let Ok((s, _)) = l.accept() {
-            serve(s);
+        if let Ok((stream, _)) = tcp_listener.accept() {
+            serve(stream);
         }
     });
     address
@@ -27,23 +27,23 @@ mod nsq {
 
     /// An nsqd that answers the first PUB with a frame header of `size` bytes and then `sent` bytes.
     fn nsqd(size: u32, sent: usize) -> String {
-        fake_server(move |mut s| {
+        fake_server(move |mut stream| {
             let mut magic = [0u8; 4];
-            s.read_exact(&mut magic).unwrap();
+            stream.read_exact(&mut magic).unwrap();
             let mut cmd = Vec::new();
-            let mut b = [0u8; 1];
-            while b[0] != b'\n' {
-                s.read_exact(&mut b).unwrap();
-                cmd.push(b[0]);
+            let mut byte_buf = [0u8; 1];
+            while byte_buf[0] != b'\n' {
+                stream.read_exact(&mut byte_buf).unwrap();
+                cmd.push(byte_buf[0]);
             }
-            let mut l = [0u8; 4];
-            s.read_exact(&mut l).unwrap();
-            let mut body = vec![0u8; u32::from_be_bytes(l) as usize];
-            s.read_exact(&mut body).unwrap();
+            let mut len_buf = [0u8; 4];
+            stream.read_exact(&mut len_buf).unwrap();
+            let mut body = vec![0u8; u32::from_be_bytes(len_buf) as usize];
+            stream.read_exact(&mut body).unwrap();
             let mut out = size.to_be_bytes().to_vec();
             out.extend_from_slice(&0u32.to_be_bytes());
             out.extend(std::iter::repeat_n(b'x', sent));
-            let _ = s.write_all(&out);
+            let _ = stream.write_all(&out);
             thread::sleep(Duration::from_millis(300));
         })
     }

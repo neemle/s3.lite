@@ -29,13 +29,13 @@ fn gctx() -> grid::Ctx {
 
 #[test]
 fn the_default_host_is_a_node_that_has_not_started() {
-    let e = DefaultRpcClientHost;
-    assert!(!e.is_tls(), "plain http");
-    assert!(e.internode_transport().is_none(), "no transport before the server started");
-    assert_eq!((e.cached_auth_token())(), "", "no token");
-    assert_eq!(e.drive_max_timeout(), Duration::from_secs(30), "the config/drive default");
-    assert!(e.grid().is_none() && e.lock_grid().is_none(), "no grid before it started");
-    assert!(!e.is_dist_erasure(), "single node");
+    let default_rpc_client_host = DefaultRpcClientHost;
+    assert!(!default_rpc_client_host.is_tls(), "plain http");
+    assert!(default_rpc_client_host.internode_transport().is_none(), "no transport before the server started");
+    assert_eq!((default_rpc_client_host.cached_auth_token())(), "", "no token");
+    assert_eq!(default_rpc_client_host.drive_max_timeout(), Duration::from_secs(30), "the config/drive default");
+    assert!(default_rpc_client_host.grid().is_none() && default_rpc_client_host.lock_grid().is_none(), "no grid before it started");
+    assert!(!default_rpc_client_host.is_dist_erasure(), "single node");
 }
 
 #[tokio::test]

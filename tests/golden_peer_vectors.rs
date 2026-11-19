@@ -14,12 +14,12 @@ use std::collections::HashMap;
 const VECTORS: &str = include_str!("fixtures/go_oracle/peer_vectors.json");
 
 fn vec_bytes(name: &str) -> Vec<u8> {
-    let v: Value = serde_json::from_str(VECTORS).unwrap();
-    hex::decode(v[name].as_str().unwrap_or_else(|| panic!("vector {} missing", name))).unwrap()
+    let vectors: Value = serde_json::from_str(VECTORS).unwrap();
+    hex::decode(vectors[name].as_str().unwrap_or_else(|| panic!("vector {} missing", name))).unwrap()
 }
 
 fn metric() -> MetricV2 {
-    let s = |k: &str, v: &str| (k.to_string(), v.to_string());
+    let pair = |k: &str, pair_value: &str| (k.to_string(), pair_value.to_string());
     MetricV2 {
         description: MetricDescription {
             namespace: Cow::Borrowed("minio"),
@@ -28,9 +28,9 @@ fn metric() -> MetricV2 {
             help: "Total user and system CPU time spent in seconds.".to_string(),
             type_: COUNTER_METRIC,
         },
-        static_labels: HashMap::from([s("server", "node1:9000")]),
+        static_labels: HashMap::from([pair("server", "node1:9000")]),
         value: 12.5,
-        variable_labels: HashMap::from([s("drive", "/data1")]),
+        variable_labels: HashMap::from([pair("drive", "/data1")]),
         histogram_bucket_label: "range".to_string(),
         histogram: HashMap::from([("0-1024".to_string(), 7u64)]),
     }
@@ -44,8 +44,8 @@ fn bucket_bandwidth_report_is_the_empty_msgp_map_of_go() {
         BucketOptions { name: "bkt".into(), replication_arn: "arn:minio:replication::id:bkt".into() },
         Details { limit_in_bytes_per_second: 1_048_576, current_bandwidth_in_bytes_per_second: 12345.5 },
     );
-    for (name, r) in [("BucketBandwidthReport", &rpt), ("BucketBandwidthReport_empty", &BucketReport::default())] {
-        assert_eq!(RoundTripper::marshal_msg(r, Vec::new()).unwrap(), vec_bytes(name), "{}", name);
+    for (name, report) in [("BucketBandwidthReport", &rpt), ("BucketBandwidthReport_empty", &BucketReport::default())] {
+        assert_eq!(RoundTripper::marshal_msg(report, Vec::new()).unwrap(), vec_bytes(name), "{}", name);
     }
     // a Go payload (and a map a future Go writes) decodes without error and leaves the trailing bytes alone
     let mut dec = BucketReport::default();
@@ -95,7 +95,7 @@ fn array_of_metric_v2_matches_go() {
 #[test]
 fn realtime_metrics_json_is_the_go_text() {
     let go = String::from_utf8(vec_bytes("realtimeMetrics_json")).unwrap();
-    let m: RealtimeMetrics = serde_json::from_str(&go).unwrap();
-    let rust = serde_json::to_string(&m).unwrap();
+    let metrics: RealtimeMetrics = serde_json::from_str(&go).unwrap();
+    let rust = serde_json::to_string(&metrics).unwrap();
     assert_eq!(rust, go);
 }

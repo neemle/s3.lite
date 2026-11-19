@@ -92,14 +92,14 @@ fn the_remaining_grid_texts_keep_their_type() {
 #[test]
 fn the_mapping_is_total_over_the_typed_families() {
     use s3lite_grid::internal::grid::{GridCtxError, MuxProtoError, StreamError};
-    fn typed(e: &anyhow::Error) -> bool {
-        s3lite_errkit::find::<_, StorageError>(e).is_some()
-            || s3lite_errkit::find::<_, PeerError>(e).is_some()
-            || s3lite_errkit::find::<_, AuthTokenError>(e).is_some()
-            || s3lite_errkit::find::<_, MuxProtoError>(e).is_some()
-            || s3lite_errkit::find::<_, GridCtxError>(e).is_some()
-            || s3lite_errkit::find::<_, StreamError>(e).is_some()
-            || e.downcast_ref::<std::io::Error>().is_some()
+    fn typed(error: &anyhow::Error) -> bool {
+        s3lite_errkit::find::<_, StorageError>(error).is_some()
+            || s3lite_errkit::find::<_, PeerError>(error).is_some()
+            || s3lite_errkit::find::<_, AuthTokenError>(error).is_some()
+            || s3lite_errkit::find::<_, MuxProtoError>(error).is_some()
+            || s3lite_errkit::find::<_, GridCtxError>(error).is_some()
+            || s3lite_errkit::find::<_, StreamError>(error).is_some()
+            || error.downcast_ref::<std::io::Error>().is_some()
     }
     let texts = StorageError::ALL.iter().map(std::string::ToString::to_string)
         .chain(PeerError::ALL.iter().map(std::string::ToString::to_string))

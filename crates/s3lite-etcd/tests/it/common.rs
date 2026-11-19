@@ -25,16 +25,16 @@ impl Drop for Env {
 pub fn env_with(pairs: &[(&str, &str)]) -> Env {
     let guard = env::lock_set_env();
     env::set_env_on();
-    let mut e = Env {
+    let mut test_env = Env {
         _guard: guard,
         keys: Vec::new(),
     };
-    for (k, v) in pairs {
+    for (k, value) in pairs {
         // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::set_var(k, v) };
-        e.keys.push(k.to_string());
+        unsafe { std::env::set_var(k, value) };
+        test_env.keys.push(k.to_string());
     }
-    e
+    test_env
 }
 
 pub fn cfg_for(endpoint: &str) -> EtcdConfig {
@@ -48,8 +48,8 @@ pub async fn core_dns(gw: &Gateway, setters: Vec<EtcdOption>) -> anyhow::Result<
 
 /// An address that refuses connections.
 pub fn dead_endpoint() -> String {
-    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let a = l.local_addr().unwrap();
-    drop(l);
-    format!("http://{a}")
+    let tcp_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let local_addr = tcp_listener.local_addr().unwrap();
+    drop(tcp_listener);
+    format!("http://{local_addr}")
 }

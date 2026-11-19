@@ -59,16 +59,16 @@ fn error_entry() -> log::Entry {
 
 #[test]
 fn identity_of_the_sink() {
-    let (t, _) = target();
-    assert_eq!((t.string().as_str(), t.endpoint().as_str()), ("console", ""));
-    t.ensure_valid().unwrap();
+    let (test_target, _) = target();
+    assert_eq!((test_target.string().as_str(), test_target.endpoint().as_str()), ("console", ""));
+    test_target.ensure_valid().unwrap();
 }
 
 #[test]
 fn an_error_entry_prints_api_request_fields_message_tags_and_numbered_trace() {
     let _e = clean();
-    let (t, buffer) = target();
-    t.deliver_entry(&error_entry()).unwrap();
+    let (test_target, buffer) = target();
+    test_target.deliver_entry(&error_entry()).unwrap();
     let out = buffer.text();
     assert!(out.contains("API: PutObject(bucket=b, object=o, versionId=v1)"), "{out}");
     assert!(out.contains("\nDeploymentID: dep-1\nRequestID: req-1\nRemoteHost: 10.0.0.2\nHost: node1\nUserAgent: mc/1\n"), "{out}");
@@ -80,10 +80,10 @@ fn an_error_entry_prints_api_request_fields_message_tags_and_numbered_trace() {
 #[test]
 fn an_entry_without_api_is_internal() {
     let _e = clean();
-    let (t, buffer) = target();
-    let mut e = error_entry();
-    e.api = None;
-    t.deliver_entry(&e).unwrap();
+    let (test_target, buffer) = target();
+    let mut entry = error_entry();
+    entry.api = None;
+    test_target.deliver_entry(&entry).unwrap();
     assert!(buffer.text().contains("\nINTERNAL\n"), "{}", buffer.text());
 }
 
@@ -92,20 +92,20 @@ fn an_entry_without_api_is_internal() {
 #[test]
 fn an_entry_without_a_trace_is_printed_instead_of_rejected() {
     let _e = clean();
-    let (t, buffer) = target();
-    let mut e = error_entry();
-    e.trace = None;
-    e.message = "plain failure".into();
-    t.deliver_entry(&e).unwrap();
+    let (test_target, buffer) = target();
+    let mut entry = error_entry();
+    entry.trace = None;
+    entry.message = "plain failure".into();
+    test_target.deliver_entry(&entry).unwrap();
     assert!(buffer.text().contains("plain failure"), "{}", buffer.text());
 }
 
 #[test]
 fn an_event_entry_is_just_the_message() {
     let _e = clean();
-    let (t, buffer) = target();
-    let e = log::Entry { level: logger::EVENT_KIND.to_string(), message: "healed 3 objects".into(), ..Default::default() };
-    t.deliver_entry(&e).unwrap();
+    let (test_target, buffer) = target();
+    let entry = log::Entry { level: logger::EVENT_KIND.to_string(), message: "healed 3 objects".into(), ..Default::default() };
+    test_target.deliver_entry(&entry).unwrap();
     assert_eq!(buffer.text(), "healed 3 objects\n");
 }
 
@@ -113,21 +113,21 @@ fn an_event_entry_is_just_the_message() {
 fn json_mode_prints_the_entry_as_one_json_line() {
     let _e = clean();
     logger::enable_json();
-    let (t, buffer) = target();
-    t.deliver_entry(&error_entry()).unwrap();
+    let (test_target, buffer) = target();
+    test_target.deliver_entry(&error_entry()).unwrap();
     logger::JSON_FLAG.store(false, Ordering::SeqCst);
     logger::QUIET_FLAG.store(false, Ordering::SeqCst);
     let text = buffer.text();
     assert_eq!(text.lines().count(), 1);
-    let v: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
-    assert_eq!((v["level"].as_str(), v["deploymentid"].as_str()), (Some("ERROR"), Some("dep-1")));
-    assert_eq!(v["api"]["args"]["bucket"], "b");
+    let parsed: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
+    assert_eq!((parsed["level"].as_str(), parsed["deploymentid"].as_str()), (Some("ERROR"), Some("dep-1")));
+    assert_eq!(parsed["api"]["args"]["bucket"], "b");
 }
 
 #[test]
 fn anything_but_a_log_entry_is_rejected() {
-    let (t, buffer) = target();
-    let error = t.deliver_entry(&"not an entry").unwrap_err();
+    let (test_target, buffer) = target();
+    let error = test_target.deliver_entry(&"not an entry").unwrap_err();
     assert!(error.to_string().contains("Uexpected log entry structure"), "{error}");
     assert_eq!(buffer.text(), "");
 }
@@ -151,10 +151,10 @@ impl Write for FailingWriter {
 fn a_panicking_writer_does_not_poison_the_console_target() {
     let _e = clean();
     let armed = Arc::new(AtomicBool::new(true));
-    let t = console::new(Box::new(FailingWriter(armed.clone())));
-    let e = log::Entry { level: logger::EVENT_KIND.to_string(), message: "x".into(), ..Default::default() };
-    assert_eq!(catch_panic(|| t.deliver_entry(&e)).unwrap_err(), "tty vanished");
+    let mem_sink = console::new(Box::new(FailingWriter(armed.clone())));
+    let entry = log::Entry { level: logger::EVENT_KIND.to_string(), message: "x".into(), ..Default::default() };
+    assert_eq!(catch_panic(|| mem_sink.deliver_entry(&entry)).unwrap_err(), "tty vanished");
     armed.store(false, Ordering::SeqCst);
-    t.deliver_entry(&e).unwrap();
+    mem_sink.deliver_entry(&entry).unwrap();
     let _ = Timestamp::now().is_zero();
 }

@@ -6,18 +6,26 @@ use s3lite_ctx::Ctx;
 use s3lite_services::cmd::*;
 use s3lite_types::cmd::StorageError;
 
-#[test]
-fn bucket_config_file_names_are_the_on_disk_names() {
+fn assert_policy_and_notification_names() {
     assert_eq!(BUCKET_POLICY_CONFIG, "policy.json");
     assert_eq!(BUCKET_NOTIFICATION_CONFIG, "notification.xml");
     assert_eq!(BUCKET_LIFECYCLE_CONFIG, "lifecycle.xml");
     assert_eq!(BUCKET_SSE_CONFIG, "bucket-encryption.xml");
     assert_eq!(BUCKET_VERSIONING_CONFIG, "versioning.xml");
+}
+
+fn assert_object_lock_and_replication_names() {
     assert_eq!(OBJECT_LOCK_CONFIG, "object-lock.xml");
     assert_eq!(BUCKET_TAGGING_CONFIG, "tagging.xml");
     assert_eq!(BUCKET_REPLICATION_CONFIG, "replication.xml");
     assert_eq!(BUCKET_QUOTA_CONFIG_FILE, "quota.json");
     assert_eq!(BUCKET_TARGETS_FILE, "bucket-targets.json");
+}
+
+#[test]
+fn bucket_config_file_names_are_the_on_disk_names() {
+    assert_policy_and_notification_names();
+    assert_object_lock_and_replication_names();
 }
 
 #[test]

@@ -20,15 +20,15 @@ fn extract_claims_requires_a_token_and_a_secret() {
 
 #[test]
 fn extract_claims_rejects_wrong_secrets_and_expired_tokens() {
-    let mut m = serde_json::Map::new();
-    m.insert("exp".into(), json!(Timestamp::now().timestamp() - 10));
-    let expired = jwt_sign_with_access_key("AKEY", &mut m, "the-secret").unwrap();
+    let mut claims = serde_json::Map::new();
+    claims.insert("exp".into(), json!(Timestamp::now().timestamp() - 10));
+    let expired = jwt_sign_with_access_key("AKEY", &mut claims, "the-secret").unwrap();
     assert_eq!(
         extract_claims(&expired, "the-secret").unwrap_err().to_string(),
         "Token is expired"
     );
-    let mut m = serde_json::Map::new();
-    let token = jwt_sign_with_access_key("AKEY", &mut m, "the-secret").unwrap();
+    let mut claims = serde_json::Map::new();
+    let token = jwt_sign_with_access_key("AKEY", &mut claims, "the-secret").unwrap();
     assert_eq!(extract_claims(&token, "the-secret").unwrap().access_key, "AKEY");
     assert_eq!(
         extract_claims(&token, "other").unwrap_err().to_string(),
@@ -38,10 +38,10 @@ fn extract_claims_rejects_wrong_secrets_and_expired_tokens() {
 
 #[test]
 fn session_token_claims_are_sorted_and_escaped_like_go() {
-    let mut m = serde_json::Map::new();
-    m.insert("z".into(), json!({"b": 1, "a": ["<&>"]}));
-    m.insert("a".into(), json!("x\u{2028}y"));
-    let token = jwt_sign_with_access_key("AK", &mut m, "s").unwrap();
+    let mut claims = serde_json::Map::new();
+    claims.insert("z".into(), json!({"b": 1, "a": ["<&>"]}));
+    claims.insert("a".into(), json!("x\u{2028}y"));
+    let token = jwt_sign_with_access_key("AK", &mut claims, "s").unwrap();
     // '@' stands for the backslash of the JSON escapes
     let want = r#"{"a":"x@u2028y","accessKey":"AK","z":{"a":["@u003c@u0026@u003e"],"b":1}}"#.replace('@', "\\");
     assert_eq!(payload_of(&token), want);
@@ -58,6 +58,6 @@ fn session_tokens_use_the_hs512_header() {
 
 #[test]
 fn a_huge_duration_saturates_instead_of_overflowing() {
-    let d = exp_to_int64(ExpAny::Duration(std::time::Duration::from_secs(u64::MAX))).unwrap();
-    assert_eq!(d, i64::MAX);
+    let test_exp_to_int64 = exp_to_int64(ExpAny::Duration(std::time::Duration::from_secs(u64::MAX))).unwrap();
+    assert_eq!(test_exp_to_int64, i64::MAX);
 }

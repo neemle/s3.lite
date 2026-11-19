@@ -136,11 +136,11 @@ async fn without_an_object_layer_the_reply_is_the_json_error() {
         for (method, path) in ROUTES {
             let response = send(admin_routes(state), method, &format!("{BASE}{path}")).await;
             assert_eq!(response.status().as_u16(), 503, "{method} {path}");
-            assert_eq!(response.headers().get("content-type").and_then(|v| v.to_str().ok()), Some("application/json"), "{method} {path}");
+            assert_eq!(response.headers().get("content-type").and_then(|value| value.to_str().ok()), Some("application/json"), "{method} {path}");
             assert!(response.headers().contains_key("x-amz-request-id"), "{method} {path}: standard headers");
             let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
             let json: serde_json::Value = serde_json::from_slice(&body).unwrap_or_else(|error| panic!("{method} {path}: {error}"));
-            assert!(json["error"].as_str().is_some_and(|e| e.contains("Server not initialized")), "{method} {path}: {json}");
+            assert!(json["error"].as_str().is_some_and(|error_text| error_text.contains("Server not initialized")), "{method} {path}: {json}");
         }
     }
 }
@@ -148,12 +148,12 @@ async fn without_an_object_layer_the_reply_is_the_json_error() {
 /// A call as the route table would hand it to a handler.
 fn call(method: &str, uri: &str, vars: &[(&str, &str)], body: &str) -> AdminCall {
     let req = http::Request::builder().method(method).uri(uri).header("content-length", body.len()).body(Body::from(body.to_string())).unwrap();
-    AdminCall::new(fresh(), "Test", RestReq::new(req), (s3lite_ctx::Ctx::background(), vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()))
+    AdminCall::new(fresh(), "Test", RestReq::new(req), (s3lite_ctx::Ctx::background(), vars.iter().map(|(k, admin_call)| (k.to_string(), admin_call.to_string())).collect()))
 }
 
 /// The status and the JSON body of the error reply of a failed call.
-async fn failure<T>(r: Result<T, AdminErr>) -> (u16, serde_json::Value) {
-    let AdminErr(response) = r.err().expect("the call ends with an error reply");
+async fn failure<T>(result: Result<T, AdminErr>) -> (u16, serde_json::Value) {
+    let AdminErr(response) = result.err().expect("the call ends with an error reply");
     let status = response.status().as_u16();
     let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
     (status, serde_json::from_slice(&body).expect("a JSON error body"))
@@ -161,38 +161,38 @@ async fn failure<T>(r: Result<T, AdminErr>) -> (u16, serde_json::Value) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_json_body_that_is_no_json_is_a_bad_request() {
-    let mut c = call("PUT", "/api/v1/groups/staff/members", &[("group", "staff")], "not json at all");
-    let (status, body) = failure(c.json_body::<admin_types::GroupAddRemove>(1 << 20).await).await;
+    let mut admin_call = call("PUT", "/api/v1/groups/staff/members", &[("group", "staff")], "not json at all");
+    let (status, body) = failure(admin_call.json_body::<admin_types::GroupAddRemove>(1 << 20).await).await;
     assert_eq!(status, 400);
     assert!(body["error"].is_string(), "{body}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_body_above_the_limit_is_too_large() {
-    let mut c = call("PUT", "/api/v1/users/alice", &[("accessKey", "alice")], &"x".repeat(100));
-    let (status, body) = failure(c.json_body::<admin_types::AddOrUpdateUserReq>(10).await).await;
+    let mut admin_call = call("PUT", "/api/v1/users/alice", &[("accessKey", "alice")], &"x".repeat(100));
+    let (status, body) = failure(admin_call.json_body::<admin_types::AddOrUpdateUserReq>(10).await).await;
     assert_eq!(status, 400);
-    assert!(body["error"].as_str().is_some_and(|e| e.contains("exceeds the allowed maximum")), "{body}");
+    assert!(body["error"].as_str().is_some_and(|error_text| error_text.contains("exceeds the allowed maximum")), "{body}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn plain_json_is_decoded() {
-    let mut c = call("PUT", "/api/v1/groups/staff/members", &[("group", "staff")], r#"{"members":["alice","bob"],"isRemove":true}"#);
-    let request: admin_types::GroupAddRemove = c.json_body(1 << 20).await.map_err(|_| "bad body").unwrap();
+    let mut admin_call = call("PUT", "/api/v1/groups/staff/members", &[("group", "staff")], r#"{"members":["alice","bob"],"isRemove":true}"#);
+    let request: admin_types::GroupAddRemove = admin_call.json_body(1 << 20).await.map_err(|_| "bad body").unwrap();
     assert_eq!(request.members, ["alice", "bob"]);
     assert!(request.is_remove);
-    let mut c = call("PUT", "/api/v1/users/alice", &[("accessKey", "alice")], r#"{"secretKey":"s3cr3tkey","status":"enabled"}"#);
-    let user: admin_types::AddOrUpdateUserReq = c.json_body(1 << 20).await.map_err(|_| "bad body").unwrap();
+    let mut admin_call = call("PUT", "/api/v1/users/alice", &[("accessKey", "alice")], r#"{"secretKey":"s3cr3tkey","status":"enabled"}"#);
+    let user: admin_types::AddOrUpdateUserReq = admin_call.json_body(1 << 20).await.map_err(|_| "bad body").unwrap();
     assert_eq!(user.secret_key, "s3cr3tkey");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_query_value_wins_over_the_route_variable() {
-    let c = call("GET", "/api/v1/users?bucket=photos", &[("bucket", "other")], "");
-    assert_eq!(c.form("bucket"), "photos");
-    assert_eq!(c.form("accessKey"), "");
-    let c = call("GET", "/api/v1/users/alice", &[("accessKey", "alice")], "");
-    assert_eq!(c.form("accessKey"), "alice");
+    let admin_call = call("GET", "/api/v1/users?bucket=photos", &[("bucket", "other")], "");
+    assert_eq!(admin_call.form("bucket"), "photos");
+    assert_eq!(admin_call.form("accessKey"), "");
+    let admin_call = call("GET", "/api/v1/users/alice", &[("accessKey", "alice")], "");
+    assert_eq!(admin_call.form("accessKey"), "alice");
 }
 
 #[tokio::test(flavor = "multi_thread")]

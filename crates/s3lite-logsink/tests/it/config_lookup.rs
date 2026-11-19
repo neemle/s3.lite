@@ -9,16 +9,16 @@ fn pairs(kvs: &config::KVS) -> Vec<(String, String)> {
 }
 
 fn webhook<'a>(extra: &[(&'a str, &str)]) -> Vec<(&'a str, String)> {
-    let mut v: Vec<(&'a str, String)> = vec![("enable", "on".into()), ("endpoint", "http://logs.local:8080/ingest".into())];
+    let mut settings: Vec<(&'a str, String)> = vec![("enable", "on".into()), ("endpoint", "http://logs.local:8080/ingest".into())];
     for (k, value) in extra {
-        v.retain(|(kk, _)| kk != k);
-        v.push((k, value.to_string()));
+        settings.retain(|(kk, _)| kk != k);
+        settings.push((k, value.to_string()));
     }
-    v
+    settings
 }
 
 fn lookup(sub: &str, kv: &[(&str, String)]) -> anyhow::Result<logger::Config> {
-    let owned: Vec<(&str, &str)> = kv.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let owned: Vec<(&str, &str)> = kv.iter().map(|(k, value)| (*k, value.as_str())).collect();
     logger::lookup_config_for_sub_sys(&ctx(), &scfg(sub, config::DEFAULT, &owned), sub)
 }
 
@@ -40,23 +40,23 @@ fn the_default_key_value_sets_list_every_key_with_its_default() {
 
 #[test]
 fn new_config_has_the_console_target_on_and_nothing_else() {
-    let c = logger::new_config();
-    assert!(c.console.enabled);
-    assert!(c.http.is_empty() && c.audit_webhook.is_empty() && c.audit_kafka.is_empty());
+    let config = logger::new_config();
+    assert!(config.console.enabled);
+    assert!(config.http.is_empty() && config.audit_webhook.is_empty() && config.audit_kafka.is_empty());
 }
 
 #[test]
 fn an_enabled_webhook_becomes_a_logger_target_with_the_defaults_filled_in() {
     let _e = clean();
-    let c = lookup(config::LOGGER_WEBHOOK_SUB_SYS, &webhook(&[("auth_token", "Bearer t".into())])).unwrap();
-    let t = &c.http["_"];
-    assert!(t.enabled);
-    assert_eq!(t.name, "logger-_");
-    assert_eq!(t.endpoint.as_ref().unwrap().string(), "http://logs.local:8080/ingest");
-    assert_eq!(t.auth_token, "Bearer t");
-    assert_eq!((t.batch_size, t.queue_size, t.max_retry), (1, 100000, 0));
-    assert_eq!((t.retry_intvl, t.http_timeout), (Duration::from_secs(3), Duration::from_secs(5)));
-    assert!(c.audit_webhook.is_empty() && c.audit_kafka.is_empty());
+    let resolved = lookup(config::LOGGER_WEBHOOK_SUB_SYS, &webhook(&[("auth_token", "Bearer t".into())])).unwrap();
+    let http = &resolved.http["_"];
+    assert!(http.enabled);
+    assert_eq!(http.name, "logger-_");
+    assert_eq!(http.endpoint.as_ref().unwrap().string(), "http://logs.local:8080/ingest");
+    assert_eq!(http.auth_token, "Bearer t");
+    assert_eq!((http.batch_size, http.queue_size, http.max_retry), (1, 100000, 0));
+    assert_eq!((http.retry_intvl, http.http_timeout), (Duration::from_secs(3), Duration::from_secs(5)));
+    assert!(resolved.audit_webhook.is_empty() && resolved.audit_kafka.is_empty());
 }
 
 #[test]
@@ -73,48 +73,48 @@ fn environment_variables_override_the_stored_values() {
         ("S3LITE_LOGGER_WEBHOOK_BATCH_SIZE", "10"),
         ("S3LITE_LOGGER_WEBHOOK_HTTP_TIMEOUT", "9s"),
     ]);
-    let c = lookup(config::LOGGER_WEBHOOK_SUB_SYS, &webhook(&[])).unwrap();
-    let t = &c.http["_"];
-    assert_eq!(t.endpoint.as_ref().unwrap().string(), "http://env.local/in");
-    assert_eq!((t.batch_size, t.http_timeout), (10, Duration::from_secs(9)));
+    let resolved = lookup(config::LOGGER_WEBHOOK_SUB_SYS, &webhook(&[])).unwrap();
+    let http = &resolved.http["_"];
+    assert_eq!(http.endpoint.as_ref().unwrap().string(), "http://env.local/in");
+    assert_eq!((http.batch_size, http.http_timeout), (10, Duration::from_secs(9)));
 }
 
 #[test]
 fn a_target_that_only_exists_in_the_environment_is_found() {
     let _e = env_with(&[("S3LITE_LOGGER_WEBHOOK_ENABLE_T1", "on"), ("S3LITE_LOGGER_WEBHOOK_ENDPOINT_T1", "http://t1.local/x")]);
-    let c = logger::lookup_config_for_sub_sys(&ctx(), &config::Config::default(), config::LOGGER_WEBHOOK_SUB_SYS).unwrap();
-    assert_eq!(c.http.keys().collect::<Vec<_>>(), vec!["T1"]);
-    assert_eq!(c.http["T1"].name, "logger-T1");
+    let config_for_sub_sys = logger::lookup_config_for_sub_sys(&ctx(), &config::Config::default(), config::LOGGER_WEBHOOK_SUB_SYS).unwrap();
+    assert_eq!(config_for_sub_sys.http.keys().collect::<Vec<_>>(), vec!["T1"]);
+    assert_eq!(config_for_sub_sys.http["T1"].name, "logger-T1");
 }
 
 #[test]
 fn the_legacy_endpoint_variables_enable_a_default_and_a_named_target() {
     let _e = env_with(&[("S3LITE_LOGGER_HTTP_ENDPOINT", "http://legacy.local/a"), ("S3LITE_LOGGER_HTTP_ENDPOINT_NAMED", "http://legacy.local/b")]);
-    let c = logger::lookup_config_for_sub_sys(&ctx(), &config::Config::default(), config::LOGGER_WEBHOOK_SUB_SYS).unwrap();
-    assert_eq!(c.http["_"].endpoint.as_ref().unwrap().string(), "http://legacy.local/a");
-    assert_eq!(c.http["NAMED"].endpoint.as_ref().unwrap().string(), "http://legacy.local/b");
-    assert!(c.http["_"].enabled && c.http["NAMED"].enabled);
+    let config_for_sub_sys = logger::lookup_config_for_sub_sys(&ctx(), &config::Config::default(), config::LOGGER_WEBHOOK_SUB_SYS).unwrap();
+    assert_eq!(config_for_sub_sys.http["_"].endpoint.as_ref().unwrap().string(), "http://legacy.local/a");
+    assert_eq!(config_for_sub_sys.http["NAMED"].endpoint.as_ref().unwrap().string(), "http://legacy.local/b");
+    assert!(config_for_sub_sys.http["_"].enabled && config_for_sub_sys.http["NAMED"].enabled);
 }
 
 #[test]
 fn a_legacy_target_wins_over_the_stored_one_of_the_same_name() {
     let _e = env_with(&[("S3LITE_LOGGER_HTTP_ENDPOINT", "http://legacy.local/a")]);
-    let c = lookup(config::LOGGER_WEBHOOK_SUB_SYS, &webhook(&[("endpoint", "http://stored.local/x".into())])).unwrap();
-    assert_eq!(c.http["_"].endpoint.as_ref().unwrap().string(), "http://legacy.local/a");
+    let resolved = lookup(config::LOGGER_WEBHOOK_SUB_SYS, &webhook(&[("endpoint", "http://stored.local/x".into())])).unwrap();
+    assert_eq!(resolved.http["_"].endpoint.as_ref().unwrap().string(), "http://legacy.local/a");
 }
 
 #[test]
 fn an_unparsable_legacy_endpoint_is_skipped_and_reported_once() {
     let _e = env_with(&[("S3LITE_AUDIT_LOGGER_HTTP_ENDPOINT", "ftp://nope")]);
-    let c = logger::lookup_config_for_sub_sys(&ctx(), &config::Config::default(), config::AUDIT_WEBHOOK_SUB_SYS).unwrap();
-    assert!(c.audit_webhook.is_empty());
+    let config_for_sub_sys = logger::lookup_config_for_sub_sys(&ctx(), &config::Config::default(), config::AUDIT_WEBHOOK_SUB_SYS).unwrap();
+    assert!(config_for_sub_sys.audit_webhook.is_empty());
 }
 
 #[test]
 fn invalid_values_are_rejected_with_a_named_error() {
     let _e = clean();
     let sub = config::LOGGER_WEBHOOK_SUB_SYS;
-    let bad = |k: &str, v: &str| lookup(sub, &webhook(&[(k, v.into())])).err().map(|e| e.to_string()).unwrap_or_default();
+    let bad = |k: &str, raw: &str| lookup(sub, &webhook(&[(k, raw.into())])).err().map(|error| error.to_string()).unwrap_or_default();
     assert_eq!(bad("queue_size", "0"), "invalid queue_size value");
     assert_eq!(bad("batch_size", "0"), "invalid batch_size value");
     assert!(bad("max_retry", "-1").contains("invalid -1 max_retry"));
@@ -135,11 +135,11 @@ fn an_unknown_key_is_rejected() {
 #[test]
 fn the_audit_webhook_has_its_own_names_and_environment() {
     let _e = env_with(&[("S3LITE_AUDIT_WEBHOOK_QUEUE_SIZE", "50")]);
-    let c = lookup(config::AUDIT_WEBHOOK_SUB_SYS, &webhook(&[])).unwrap();
-    let t = &c.audit_webhook["_"];
-    assert_eq!(t.name, "audit-_");
-    assert_eq!(t.queue_size, 50);
-    assert!(c.http.is_empty());
+    let resolved = lookup(config::AUDIT_WEBHOOK_SUB_SYS, &webhook(&[])).unwrap();
+    let audit_webhook = &resolved.audit_webhook["_"];
+    assert_eq!(audit_webhook.name, "audit-_");
+    assert_eq!(audit_webhook.queue_size, 50);
+    assert!(resolved.http.is_empty());
 }
 
 #[test]
@@ -160,8 +160,8 @@ fn the_audit_kafka_target_collects_brokers_credentials_and_flags() {
         ("queue_size", "77"),
         ("queue_dir", "/tmp/q"),
     ];
-    let c = logger::lookup_config_for_sub_sys(&ctx(), &scfg(config::AUDIT_KAFKA_SUB_SYS, config::DEFAULT, &kv), config::AUDIT_KAFKA_SUB_SYS).unwrap();
-    let k = &c.audit_kafka["_"];
+    let config_for_sub_sys = logger::lookup_config_for_sub_sys(&ctx(), &scfg(config::AUDIT_KAFKA_SUB_SYS, config::DEFAULT, &kv), config::AUDIT_KAFKA_SUB_SYS).unwrap();
+    let k = &config_for_sub_sys.audit_kafka["_"];
     assert!(k.enabled);
     assert_eq!(k.brokers.iter().map(s3lite_kernel::domain::kernel::net::Host::string).collect::<Vec<_>>(), ["k1.local:9092", "k2.local:9093"]);
     assert_eq!((k.topic.as_str(), k.version.as_str(), k.queue_size, k.queue_dir.as_str()), ("audit", "2.8.0", 77, "/tmp/q"));

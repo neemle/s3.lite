@@ -31,30 +31,30 @@ fn kinds() -> Vec<Kind> {
 fn enabled(k: &Kind) -> config::Config {
     let mut kvs: KVS = notify::DEFAULT_NOTIFICATION_KVS[k.subsys].clone();
     kvs.set("enable", "on");
-    for (key, v) in &k.pairs {
-        kvs.set(key, v);
+    for (key, value) in &k.pairs {
+        kvs.set(key, value);
     }
-    let mut c = config::Config::default();
-    let mut m = HashMap::new();
-    m.insert("1".to_string(), kvs);
-    c.insert(k.subsys.to_string(), m);
-    c
+    let mut test_config = config::Config::default();
+    let mut map = HashMap::new();
+    map.insert("1".to_string(), kvs);
+    test_config.insert(k.subsys.to_string(), map);
+    test_config
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_kind_without_its_client_is_rejected_and_a_kind_with_it_is_not() {
     let _e = clean();
     for k in kinds() {
-        let r = notify::fetch_sub_sys_targets(&CancellationToken::new(), &enabled(&k), k.subsys, None).await;
+        let sub_sys_targets = notify::fetch_sub_sys_targets(&CancellationToken::new(), &enabled(&k), k.subsys, None).await;
         let marker = format!("(cargo feature `{}` of s3lite-notify is off)", k.feature);
-        match (k.built, r) {
+        match (k.built, sub_sys_targets) {
             (false, Ok(_)) => panic!("{}: built without its client but the target was created", k.feature),
-            (false, Err(e)) => {
-                let e = e.to_string();
-                assert!(e.contains(&marker) && e.contains("notification target `1`"), "{}: {e}", k.feature);
+            (false, Err(error)) => {
+                let error = error.to_string();
+                assert!(error.contains(&marker) && error.contains("notification target `1`"), "{}: {error}", k.feature);
             }
             (true, Ok(ts)) => assert_eq!(ts.len(), 1, "{}", k.feature),
-            (true, Err(e)) => assert!(!e.to_string().contains(&marker), "{}: rejected although built: {e}", k.feature),
+            (true, Err(error)) => assert!(!error.to_string().contains(&marker), "{}: rejected although built: {error}", k.feature),
         }
     }
 }
@@ -63,9 +63,9 @@ async fn a_kind_without_its_client_is_rejected_and_a_kind_with_it_is_not() {
 async fn a_disabled_target_of_a_missing_kind_is_not_an_error() {
     let _e = clean();
     for k in kinds() {
-        let mut c = enabled(&k);
-        c.get_mut(k.subsys).unwrap().get_mut("1").unwrap().set("enable", "off");
-        let ts = notify::fetch_sub_sys_targets(&CancellationToken::new(), &c, k.subsys, None).await.unwrap();
+        let mut config = enabled(&k);
+        config.get_mut(k.subsys).unwrap().get_mut("1").unwrap().set("enable", "off");
+        let ts = notify::fetch_sub_sys_targets(&CancellationToken::new(), &config, k.subsys, None).await.unwrap();
         assert!(ts.is_empty(), "{}", k.feature);
     }
 }

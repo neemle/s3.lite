@@ -89,8 +89,7 @@ fn connect_resp_round_trips_skips_unknown_fields_and_survives_damage() {
     assert_eq!(connect_resp().op(), OP_CONNECT_RESPONSE);
 }
 
-#[test]
-fn mux_connect_error_and_ping_round_trip_skip_unknown_fields_and_survive_damage() {
+fn assert_mux_connect_error_codec() {
     let error = MuxConnectError { error: "no such handler".into() };
     let wire = error.marshal_msg(Vec::new()).unwrap();
     assert!(error.msgsize() >= wire.len());
@@ -102,7 +101,9 @@ fn mux_connect_error_and_ping_round_trip_skip_unknown_fields_and_survive_damage(
     }
     survives_damage("MuxConnectError", &wire, |bytes| MuxConnectError::default().unmarshal_msg(bytes).map(<[u8]>::len));
     assert_eq!(error.op(), OP_MUX_CONNECT_ERROR);
+}
 
+fn assert_ping_codec() {
     let ping = PingMsg { time: time() };
     let wire = ping.marshal_msg(Vec::new()).unwrap();
     assert!(ping.msgsize() >= wire.len());
@@ -114,6 +115,12 @@ fn mux_connect_error_and_ping_round_trip_skip_unknown_fields_and_survive_damage(
     }
     survives_damage("PingMsg", &wire, |bytes| PingMsg::default().unmarshal_msg(bytes).map(<[u8]>::len));
     assert_eq!(ping.op(), OP_PING);
+}
+
+#[test]
+fn mux_connect_error_and_ping_round_trip_skip_unknown_fields_and_survive_damage() {
+    assert_mux_connect_error_codec();
+    assert_ping_codec();
 }
 
 #[test]
@@ -191,8 +198,7 @@ fn an_unknown_field_that_is_cut_or_not_msgpack_is_an_error_in_every_message() {
     }
 }
 
-#[test]
-fn times_before_the_epoch_keep_their_nanoseconds_and_flag_codes_are_one_byte() {
+fn assert_times_before_the_epoch_round_trip() {
     // Go keeps seconds and positive nanoseconds: 1.5 s before the epoch is -2 s + 0.5 s
     for before in [Duration::new(1, 500_000_000), Duration::new(2, 0), Duration::new(86_400, 1)] {
         let ping = PingMsg { time: SystemTime::UNIX_EPOCH - before };
@@ -200,6 +206,9 @@ fn times_before_the_epoch_keep_their_nanoseconds_and_flag_codes_are_one_byte() {
         assert!(back.unmarshal_msg(&ping.marshal_msg(Vec::new()).unwrap()).unwrap().is_empty());
         assert_eq!(back.time, ping.time, "{before:?}");
     }
+}
+
+fn assert_flag_codes_are_one_byte() {
     let flags = Flags(200);
     let wire = flags.marshal_msg(Vec::new()).unwrap();
     assert_eq!(wire, vec![0xcc, 200]);
@@ -210,4 +219,10 @@ fn times_before_the_epoch_keep_their_nanoseconds_and_flag_codes_are_one_byte() {
     assert!(Op::default().unmarshal_msg(&[0xa0]).is_err());
     assert_eq!(Op(7).marshal_msg(Vec::new()).unwrap(), vec![7]);
     assert_eq!(HandlerID(200).msgsize(), 2);
+}
+
+#[test]
+fn times_before_the_epoch_keep_their_nanoseconds_and_flag_codes_are_one_byte() {
+    assert_times_before_the_epoch_round_trip();
+    assert_flag_codes_are_one_byte();
 }

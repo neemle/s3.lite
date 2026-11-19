@@ -17,8 +17,8 @@ use std::time::{Duration, Instant};
 const SLOW: Duration = Duration::from_millis(600);
 const CALLS: usize = 8;
 
-fn register_slow(m: &Manager, running: Arc<AtomicUsize>, peak: Arc<AtomicUsize>) {
-    let h: SingleHandlerFn = Arc::new(move |payload: Vec<u8>| {
+fn register_slow(manager: &Manager, running: Arc<AtomicUsize>, peak: Arc<AtomicUsize>) {
+    let single_handler_fn: SingleHandlerFn = Arc::new(move |payload: Vec<u8>| {
         if payload != b"slow" {
             return (Some(payload), None);
         }
@@ -28,7 +28,7 @@ fn register_slow(m: &Manager, running: Arc<AtomicUsize>, peak: Arc<AtomicUsize>)
         running.fetch_sub(1, Ordering::SeqCst);
         (Some(payload), None)
     });
-    m.register_single_handler(HANDLER_TEST, h, &[]).unwrap();
+    manager.register_single_handler(HANDLER_TEST, single_handler_fn, &[]).unwrap();
 }
 
 /// The longest gap between two ticks of a 10 ms interval until `stop` is set.
@@ -64,8 +64,8 @@ async fn run_batch(conn: &Arc<Connection>) -> Outcome {
     let quick = Instant::now();
     assert_eq!(conn.request(Ctx::background(), HANDLER_TEST, b"fast").await.unwrap(), b"fast");
     let quick = quick.elapsed();
-    for c in calls {
-        assert_eq!(c.await.unwrap().unwrap(), b"slow");
+    for call in calls {
+        assert_eq!(call.await.unwrap().unwrap(), b"slow");
     }
     let total = started.elapsed();
     stop.store(true, Ordering::SeqCst);
@@ -81,11 +81,11 @@ async fn concurrent_slow_sync_handlers_do_not_starve_the_runtime() {
     let conn = grid.managers[0].connection(&grid.hosts[1]).unwrap();
     conn.wait_for_connect(Ctx::background()).await.unwrap();
 
-    let o = run_batch(&conn).await;
+    let batch = run_batch(&conn).await;
 
-    assert!(o.quick < SLOW / 2, "a quick request waited {:?} behind slow handlers", o.quick);
-    assert!(o.worst_tick < SLOW / 2, "the runtime stalled for {:?} while handlers were blocking", o.worst_tick);
+    assert!(batch.quick < SLOW / 2, "a quick request waited {:?} behind slow handlers", batch.quick);
+    assert!(batch.worst_tick < SLOW / 2, "the runtime stalled for {:?} while handlers were blocking", batch.worst_tick);
     assert!(peak.load(Ordering::SeqCst) > 2, "handlers never overlapped beyond the 2 workers: peak {peak:?}");
-    assert!(o.total < SLOW * 3, "{CALLS} slow handlers took {:?}, they were serialised on the workers", o.total);
+    assert!(batch.total < SLOW * 3, "{CALLS} slow handlers took {:?}, they were serialised on the workers", batch.total);
     grid.cleanup();
 }

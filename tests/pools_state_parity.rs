@@ -12,8 +12,8 @@ use s3lite_api::cmd::*;
 use std::path::PathBuf;
 
 fn fx(name: &str) -> Vec<u8> {
-    let p: PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "fixtures", "go_pools", name].iter().collect();
-    std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {}", p.display(), e))
+    let path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "fixtures", "go_pools", name].iter().collect();
+    std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {}", path.display(), error))
 }
 
 fn value(bytes: &[u8]) -> rmpv::Value {
@@ -22,17 +22,17 @@ fn value(bytes: &[u8]) -> rmpv::Value {
 
 /// shape replaces every leaf by its msgp type and keeps map keys and nesting: two writers have the same layout when
 /// the shapes are equal, whatever the values.
-fn shape(v: &rmpv::Value) -> String {
+fn shape(value: &rmpv::Value) -> String {
     use rmpv::Value::*;
-    match v {
-        Map(m) => format!("{{{}}}", m.iter().map(|(k, v)| format!("{}:{}", k, shape(v))).collect::<Vec<_>>().join(",")),
-        Array(a) => format!("[{}]", a.first().map(shape).unwrap_or_default()),
+    match value {
+        Map(map) => format!("{{{}}}", map.iter().map(|(k, value)| format!("{}:{}", k, shape(value))).collect::<Vec<_>>().join(",")),
+        Array(array) => format!("[{}]", array.first().map(shape).unwrap_or_default()),
         Integer(_) => "int".into(),
         F32(_) | F64(_) => "float".into(),
         String(_) => "str".into(),
         Binary(_) => "bin".into(),
         Boolean(_) => "bool".into(),
-        Ext(t, d) => format!("ext{}/{}", t, d.len()),
+        Ext(ext_type, payload) => format!("ext{}/{}", ext_type, payload.len()),
         Nil => "nil".into(),
     }
 }
@@ -41,7 +41,7 @@ fn pool_meta(name: &str) -> (PoolMeta, Vec<u8>) {
     let data = fx(name);
     assert_eq!((u16::from_le_bytes([data[0], data[1]]), u16::from_le_bytes([data[2], data[3]])), (1, 1), "poolMetaFormat/Version");
     let mut pm = PoolMeta::default();
-    let rest = pm.unmarshal_msg(&data[4..]).unwrap_or_else(|e| panic!("{} decode: {:#}", name, e));
+    let rest = pm.unmarshal_msg(&data[4..]).unwrap_or_else(|error| panic!("{} decode: {:#}", name, error));
     assert!(rest.is_empty(), "{}: trailing bytes", name);
     (pm, data[4..].to_vec())
 }
@@ -52,9 +52,9 @@ fn pool_bin_of_a_killed_pool_2_decommission_is_read_and_rewritten_identically() 
         let (pm, body) = pool_meta(name);
         assert_eq!(pm.pools.len(), 2, "{}", name);
         assert!(pm.pools[0].decommission.is_none(), "{}: pool 1 must not decommission", name);
-        let d = pm.pools[1].decommission.as_ref().unwrap_or_else(|| panic!("{}: no decommission info for pool 2", name));
-        assert!(!d.complete && !d.failed && !d.canceled, "{}", name);
-        assert!(!d.queued_buckets.is_empty(), "{}: killed with buckets queued", name);
+        let pool = pm.pools[1].decommission.as_ref().unwrap_or_else(|| panic!("{}: no decommission info for pool 2", name));
+        assert!(!pool.complete && !pool.failed && !pool.canceled, "{}", name);
+        assert!(!pool.queued_buckets.is_empty(), "{}: killed with buckets queued", name);
         assert_eq!(pm.pools[1].cmd_line, "/data/p2/d{1...4}");
         assert_eq!(pm.marshal_msg(Vec::new()).unwrap(), body, "{}: re-encode must be byte identical", name);
     }
@@ -71,7 +71,7 @@ fn rebal(name: &str) -> (RebalanceMeta, Vec<u8>) {
     let data = fx(name);
     assert_eq!((u16::from_le_bytes([data[0], data[1]]), u16::from_le_bytes([data[2], data[3]])), (1, 1), "rebalMetaFmt/Version");
     let mut rm = RebalanceMeta::default();
-    let rest = rm.unmarshal_msg(&data[4..]).unwrap_or_else(|e| panic!("{} decode: {:#}", name, e));
+    let rest = rm.unmarshal_msg(&data[4..]).unwrap_or_else(|error| panic!("{} decode: {:#}", name, error));
     assert!(rest.is_empty(), "{}: trailing bytes", name);
     (rm, data[4..].to_vec())
 }
@@ -100,7 +100,7 @@ fn mrf_ops(name: &str) -> Vec<(PartialOperation, Vec<u8>)> {
     let mut ops = Vec::new();
     while !rest.is_empty() {
         let mut op = PartialOperation::default();
-        let next = op.unmarshal_msg(rest).unwrap_or_else(|e| panic!("{} op {}: {:#}", name, ops.len(), e));
+        let next = op.unmarshal_msg(rest).unwrap_or_else(|error| panic!("{} op {}: {:#}", name, ops.len(), error));
         ops.push((op, rest[..rest.len() - next.len()].to_vec()));
         rest = next;
     }
@@ -132,10 +132,10 @@ fn pool_bin_of_a_canceled_decommission_is_read_and_rewritten_identically() {
     for name in ["pool_go_decom_p2_canceled.bin", "pool_rust_decom_p2_canceled.bin"] {
         let (pm, body) = pool_meta(name);
         assert!(pm.pools[0].decommission.is_none(), "{}", name);
-        let d = pm.pools[1].decommission.as_ref().unwrap_or_else(|| panic!("{}: no decommission info", name));
-        assert!(d.canceled && !d.complete && !d.failed, "{}: canceled only", name);
-        assert!(d.start_time.is_zero(), "{}: cancel resets the start time", name);
-        assert!(!d.queued_buckets.is_empty(), "{}: the bucket queue is kept", name);
+        let pool = pm.pools[1].decommission.as_ref().unwrap_or_else(|| panic!("{}: no decommission info", name));
+        assert!(pool.canceled && !pool.complete && !pool.failed, "{}: canceled only", name);
+        assert!(pool.start_time.is_zero(), "{}: cancel resets the start time", name);
+        assert!(!pool.queued_buckets.is_empty(), "{}: the bucket queue is kept", name);
         assert!(pm.return_resumable_pools().is_empty(), "{}: a canceled decommission is not resumed at startup", name);
         assert_eq!(pm.marshal_msg(Vec::new()).unwrap(), body, "{}: re-encode must be byte identical", name);
     }
@@ -155,8 +155,8 @@ fn canceling_a_killed_decommission_gives_the_state_both_sides_wrote() {
     for name in ["pool_go_decom_p2_killed.bin", "pool_rust_decom_p2_killed.bin"] {
         let (mut pm, _) = pool_meta(name);
         assert!(pm.decommission_cancel(1), "{}", name);
-        let d = pm.pools[1].decommission.as_ref().unwrap();
-        assert!(d.canceled && !d.complete && !d.failed && d.start_time.is_zero(), "{}", name);
+        let pool = pm.pools[1].decommission.as_ref().unwrap();
+        assert!(pool.canceled && !pool.complete && !pool.failed && pool.start_time.is_zero(), "{}", name);
         assert!(!pm.decommission_cancel(1), "{}: a second cancel changes nothing", name);
         assert!(!pm.decommission_cancel(0), "{}: pool 1 has no decommission to cancel", name);
         assert_eq!(shape(&value(&pm.marshal_msg(Vec::new()).unwrap())), shape(&value(&pool_meta("pool_go_decom_p2_canceled.bin").1)));

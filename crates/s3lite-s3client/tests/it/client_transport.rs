@@ -16,10 +16,10 @@ struct Tagging {
 
 #[async_trait::async_trait]
 impl RoundTripper for Tagging {
-    async fn round_trip_streaming(&self, mut r: http::Request<ReqBody>) -> anyhow::Result<http::Response<ReqBody>> {
+    async fn round_trip_streaming(&self, mut request: http::Request<ReqBody>) -> anyhow::Result<http::Response<ReqBody>> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        r.headers_mut().insert("x-forwarded-for", http::HeaderValue::from_static("203.0.113.7"));
-        self.inner.round_trip_streaming(r).await
+        request.headers_mut().insert("x-forwarded-for", http::HeaderValue::from_static("203.0.113.7"));
+        self.inner.round_trip_streaming(request).await
     }
 }
 
@@ -33,14 +33,14 @@ fn tagging() -> (Arc<dyn RoundTripper>, Arc<AtomicUsize>) {
 async fn a_transport_in_the_options_sees_every_request() {
     let fake = constant(Resp::ok()).await;
     let (tr, calls) = tagging();
-    let o = Options::<Option<Arc<dyn RoundTripper>>> {
+    let options = Options::<Option<Arc<dyn RoundTripper>>> {
         creds: credentials::new_static_v4(AK, SK, ""),
         region: "us-east-1".into(),
         transport: Some(tr),
         ..Default::default()
     };
-    let c = s3lite_s3client::new(&fake.host(), o).unwrap();
-    c.bucket_exists(&(), "bucket").await.unwrap();
+    let resp = s3lite_s3client::new(&fake.host(), options).unwrap();
+    resp.bucket_exists(&(), "bucket").await.unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert_eq!(fake.last().header("x-forwarded-for"), Some("203.0.113.7"), "the wrapper's header reached the server");
 }
@@ -49,18 +49,18 @@ async fn a_transport_in_the_options_sees_every_request() {
 async fn a_streaming_put_goes_through_the_transport_with_its_body() {
     let fake = constant(Resp::ok()).await;
     let (tr, calls) = tagging();
-    let o = Options::<Option<Arc<dyn RoundTripper>>> {
+    let options = Options::<Option<Arc<dyn RoundTripper>>> {
         creds: credentials::new_static_v4(AK, SK, ""),
         region: "us-east-1".into(),
         transport: Some(tr),
         ..Default::default()
     };
-    let c = s3lite_s3client::new(&fake.host(), o).unwrap();
+    let resp = s3lite_s3client::new(&fake.host(), options).unwrap();
     let data = vec![7u8; 300_000];
-    let mut r = std::io::Cursor::new(data.clone());
-    c.put_object(&(), ObjectUpload::new("bucket", "key", &mut r, data.len() as i64), Default::default()).await.unwrap();
+    let mut cursor = std::io::Cursor::new(data.clone());
+    resp.put_object(&(), ObjectUpload::new("bucket", "key", &mut cursor, data.len() as i64), Default::default()).await.unwrap();
     assert!(calls.load(Ordering::SeqCst) >= 1);
-    let put = fake.requests().into_iter().find(|q| q.method == "PUT").expect("put");
+    let put = fake.requests().into_iter().find(|request| request.method == "PUT").expect("put");
     assert_eq!(put.header("x-forwarded-for"), Some("203.0.113.7"));
     assert!(!put.body.is_empty(), "the streamed body arrived");
 }

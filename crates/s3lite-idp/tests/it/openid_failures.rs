@@ -15,8 +15,8 @@ async fn lookup_with_hook(lines: &[&str]) -> (anyhow::Result<openid::Config>, us
     let hook: CloseRespFn = Arc::new(move || {
         counted.fetch_add(1, Ordering::SeqCst);
     });
-    let mut c = cfg(lines);
-    let result = openid::lookup_config(&mut c, Some(client()), Some(hook), "").await;
+    let mut test_cfg = cfg(lines);
+    let result = openid::lookup_config(&mut test_cfg, Some(client()), Some(hook), "").await;
     (result, closed.load(Ordering::SeqCst))
 }
 
@@ -105,8 +105,8 @@ async fn a_role_provider_needs_a_client_id() {
     let idp = Idp::start();
     // only the URL and the role policy are set: the entry is a provider (not by an explicit enable flag, but by its URL)
     let server_config = with_raw(with_raw(cfg(&[]), "config_url", &idp.config_url()), "role_policy", "rw");
-    let e = lookup_config_with(server_config).await.err().unwrap().to_string();
-    assert_eq!(e, "client ID must not be empty");
+    let error = lookup_config_with(server_config).await.err().unwrap().to_string();
+    assert_eq!(error, "client ID must not be empty");
 }
 
 #[tokio::test]
@@ -119,14 +119,14 @@ async fn the_enable_entry_of_a_provider_follows_the_live_configuration() {
         ("S3LITE_IDENTITY_OPENID_CLIENT_SECRET", "sec"),
     ]);
     let server_config = cfg(&[]);
-    let mut c = lookup_config_with(cfg(&[])).await.unwrap();
-    let enabled = |c: &openid::Config| c.get_config_info(&server_config, "_").unwrap().into_iter().find(|info| info.key == "enable").unwrap().value;
-    assert_eq!(enabled(&c), "on");
-    c.enabled = false;
-    assert_eq!(enabled(&c), "off");
+    let mut value = lookup_config_with(cfg(&[])).await.unwrap();
+    let enabled = |value: &openid::Config| value.get_config_info(&server_config, "_").unwrap().into_iter().find(|info| info.key == "enable").unwrap().value;
+    assert_eq!(enabled(&value), "on");
+    value.enabled = false;
+    assert_eq!(enabled(&value), "off");
     // a stored value is reported as it is, even when no provider runs under the name
     let other = cfg(&["identity_openid:ghost config_url=http://127.0.0.1:1/x client_id=x enable=off"]);
-    assert_eq!(c.get_config_info(&other, "ghost").unwrap().iter().find(|info| info.key == "enable").unwrap().value, "off");
+    assert_eq!(value.get_config_info(&other, "ghost").unwrap().iter().find(|info| info.key == "enable").unwrap().value, "off");
 }
 
 #[tokio::test]
@@ -149,8 +149,8 @@ async fn keys_that_the_sub_system_does_not_know_fail_the_lookup() {
     let idp = Idp::start();
     let mut server_config = cfg(&[&claim_line(&idp.config_url())]);
     server_config.get_mut(config::IDENTITY_OPEN_ID_SUB_SYS).unwrap().get_mut("_").unwrap().set("bogus_key", "1");
-    let e = openid::lookup_config(&mut server_config, Some(client()), None, "").await.err().unwrap().to_string();
-    assert!(e.contains("bogus_key"), "{e}");
+    let error = openid::lookup_config(&mut server_config, Some(client()), None, "").await.err().unwrap().to_string();
+    assert!(error.contains("bogus_key"), "{error}");
 }
 
 #[test]

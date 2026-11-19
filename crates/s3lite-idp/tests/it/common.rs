@@ -36,11 +36,11 @@ pub fn env_with(pairs: &[(&str, &str)]) -> Env {
     let guard = env::lock_set_env();
     env::set_env_on();
     register();
-    let mut e = Env { _guard: guard, keys: Vec::new() };
-    for (k, v) in pairs {
-        e.set(k, v);
+    let mut test_env = Env { _guard: guard, keys: Vec::new() };
+    for (k, value) in pairs {
+        test_env.set(k, value);
     }
-    e
+    test_env
 }
 
 pub fn clean() -> Env {
@@ -73,12 +73,12 @@ fn register() {
 
 /// A configuration with the given `subsys[:target] key=value ...` lines applied on top of the defaults.
 pub fn cfg(lines: &[&str]) -> Config {
-    let mut c = config::new();
+    let mut test_config = config::new();
     let defaults: HashMap<String, KVS> = config::DEFAULT_KVS.read().clone();
-    for l in lines {
-        c.set_kvs(l, &defaults).unwrap_or_else(|e| panic!("SetKVS({l}): {e}"));
+    for line in lines {
+        test_config.set_kvs(line, &defaults).unwrap_or_else(|error| panic!("SetKVS({line}): {error}"));
     }
-    c
+    test_config
 }
 
 /// A reqwest client that never goes through a proxy (the host may define HTTP(S)_PROXY).

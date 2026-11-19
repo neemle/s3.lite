@@ -12,25 +12,25 @@ fn gz_with_extra(extra: &[u8], payload: &[u8]) -> Vec<u8> {
 }
 
 fn open(bytes: Vec<u8>) -> Result<Vec<u8>, CompErr> {
-    let mut r = gzip_new_reader(Box::new(Cursor::new(bytes)))?;
+    let mut test_gzip_new_reader = gzip_new_reader(Box::new(Cursor::new(bytes)))?;
     let mut out = Vec::new();
-    r.read_to_end(&mut out).map_err(|e| CompErr::from_io(&e).cloned().unwrap_or(CompErr::Flate(e.to_string())))?;
+    test_gzip_new_reader.read_to_end(&mut out).map_err(|error| CompErr::from_io(&error).cloned().unwrap_or(CompErr::Flate(error.to_string())))?;
     Ok(out)
 }
 
 /// The 10 byte gzip header with FEXTRA set and an extra length of `xlen`, followed by `body`.
 fn header_with_xlen(xlen: u16, body: &[u8]) -> Vec<u8> {
-    let mut b = vec![0x1f, 0x8b, 8, 4, 0, 0, 0, 0, 0, 0xff];
-    b.extend_from_slice(&xlen.to_le_bytes());
-    b.extend_from_slice(body);
-    b
+    let mut gzip_bytes = vec![0x1f, 0x8b, 8, 4, 0, 0, 0, 0, 0, 0xff];
+    gzip_bytes.extend_from_slice(&xlen.to_le_bytes());
+    gzip_bytes.extend_from_slice(body);
+    gzip_bytes
 }
 
 #[test]
 fn a_maximal_extra_field_is_skipped_and_the_payload_decodes() {
     let payload = b"payload after a 65535 byte extra field".repeat(50);
     for xlen in [0usize, 1, 4095, 4096, 4097, 65535] {
-        let got = open(gz_with_extra(&vec![7u8; xlen], &payload)).unwrap_or_else(|e| panic!("xlen {xlen}: {e:?}"));
+        let got = open(gz_with_extra(&vec![7u8; xlen], &payload)).unwrap_or_else(|error| panic!("xlen {xlen}: {error:?}"));
         assert_eq!(got, payload, "xlen {xlen}");
     }
 }

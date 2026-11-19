@@ -73,8 +73,8 @@ async fn control_binding_inline_stalls_the_runtime() {
     assert_eq!(ticks.load(Ordering::SeqCst), held_at, "the probe ticked although both workers were blocked inline");
 
     release.wait();
-    for b in binds {
-        b.await.expect("bind");
+    for bind in binds {
+        bind.await.expect("bind");
     }
     wait_for_ticks(&ticks, held_at + 1).await; // the runtime is alive again once the binds are done
     probe.abort();
@@ -106,8 +106,8 @@ async fn slow_binds_do_not_stall_other_tasks_of_the_runtime() {
     wait_for_ticks(&ticks, held_at + 3).await; // the probe ticks while all the binds are blocked
 
     release.wait();
-    for b in binds {
-        b.await.expect("bind task").expect("bind");
+    for bind in binds {
+        bind.await.expect("bind task").expect("bind");
     }
     probe.abort();
 }
@@ -115,8 +115,8 @@ async fn slow_binds_do_not_stall_other_tasks_of_the_runtime() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_bind_result_and_the_read_lock_reach_the_closure() {
     let config = directory();
-    let v = ldap_off_runtime(config, |c| Ok(c.enabled())).await.expect("bind");
-    assert!(!v);
+    let test_ldap_off_runtime = ldap_off_runtime(config, |ldap_config| Ok(ldap_config.enabled())).await.expect("bind");
+    assert!(!test_ldap_off_runtime);
     let error = ldap_off_runtime(config, |_c| -> anyhow::Result<()> { Err(anyhow::anyhow!("auth failed")) }).await.unwrap_err();
     assert_eq!(error.to_string(), "auth failed");
     let panicked = ldap_off_runtime(config, |_c| -> anyhow::Result<()> { panic!("directory driver bug") }).await.unwrap_err();

@@ -79,28 +79,28 @@ async fn async_reader_errors_are_reported_and_sticky() {
     let mut source = Trickle::new(data(10), 100);
     source.fail_at_end = true;
     let mut enc: DareReader<Trickle> = encrypt_reader(source, cfg(V20, AES_GCM)).unwrap();
-    let e = enc.read_to_end(&mut Vec::new()).await.unwrap_err();
-    assert_eq!(e.to_string(), "boom");
+    let error = enc.read_to_end(&mut Vec::new()).await.unwrap_err();
+    assert_eq!(error.to_string(), "boom");
 
     let mut bad = seal(cfg(V20, AES_GCM), &data(100));
     bad[20] ^= 1;
     let mut dec: DareReader<Trickle> = decrypt_reader(Trickle::new(bad.clone(), 64), open_cfg()).unwrap();
     for _ in 0..2 {
-        let e = dec.read(&mut [0u8; 16]).await.unwrap_err();
-        assert_eq!(io_root(&e), NOT_AUTHENTIC);
+        let error = dec.read(&mut [0u8; 16]).await.unwrap_err();
+        assert_eq!(io_root(&error), NOT_AUTHENTIC);
     }
     let cut = seal(cfg(V20, AES_GCM), &data(100));
     let mut dec: DareReader<Trickle> = decrypt_reader(Trickle::new(cut[..40].to_vec(), 64), open_cfg()).unwrap();
-    let e = dec.read_to_end(&mut Vec::new()).await.unwrap_err();
-    assert_eq!((e.kind(), io_root(&e)), (std::io::ErrorKind::UnexpectedEof, ERR_UNEXPECTED_EOF));
+    let error = dec.read_to_end(&mut Vec::new()).await.unwrap_err();
+    assert_eq!((error.kind(), io_root(&error)), (std::io::ErrorKind::UnexpectedEof, ERR_UNEXPECTED_EOF));
     assert_eq!(dec.read(&mut [0u8; 4]).await.unwrap_err().kind(), std::io::ErrorKind::UnexpectedEof);
 }
 
 #[tokio::test]
 async fn async_reader_returns_eof_repeatedly_after_the_end() {
-    let mut r: DareReader<Trickle> = encrypt_reader(Trickle::new(Vec::new(), 1), open_cfg()).unwrap();
-    assert_eq!(r.read(&mut [0u8; 8]).await.unwrap(), 0);
-    assert_eq!(r.read(&mut [0u8; 8]).await.unwrap(), 0);
+    let mut test_encrypt_reader: DareReader<Trickle> = encrypt_reader(Trickle::new(Vec::new(), 1), open_cfg()).unwrap();
+    assert_eq!(test_encrypt_reader.read(&mut [0u8; 8]).await.unwrap(), 0);
+    assert_eq!(test_encrypt_reader.read(&mut [0u8; 8]).await.unwrap(), 0);
 }
 
 #[tokio::test]
@@ -139,8 +139,8 @@ async fn async_writer_destination_failures_are_reported() {
     let (sink, _, _) = SlowSink::new(Mode::ZeroWrite, 10);
     let mut writer = decrypting(sink);
     writer.write_all(&ct).await.unwrap();
-    let e = writer.shutdown().await.unwrap_err();
-    assert_eq!((e.kind(), e.to_string().as_str()), (std::io::ErrorKind::WriteZero, "failed to write"));
+    let test_error = writer.shutdown().await.unwrap_err();
+    assert_eq!((test_error.kind(), test_error.to_string().as_str()), (std::io::ErrorKind::WriteZero, "failed to write"));
 
     let (sink, _, _) = SlowSink::new(Mode::FailFlush, 1000);
     assert_eq!(decrypting(sink).flush().await.unwrap_err().to_string(), "flush failed");
@@ -152,8 +152,8 @@ async fn a_failing_destination_is_reported_by_a_following_write() {
     let mut writer = decrypting(sink);
     // the first package decrypts to 65536 bytes at once; the next write has to drain them first
     writer.write_all(&seal(cfg(V20, AES_GCM), &data(70000))).await.unwrap();
-    let e = writer.write_all(b"more").await.unwrap_err();
-    assert_eq!(e.to_string(), "disk full");
+    let error = writer.write_all(b"more").await.unwrap_err();
+    assert_eq!(error.to_string(), "disk full");
 }
 
 #[tokio::test]
@@ -161,22 +161,22 @@ async fn async_writer_rejects_writes_after_shutdown_and_bad_input() {
     let (sink, _, _) = SlowSink::new(Mode::Slow, 4096);
     let mut writer = decrypting(sink);
     writer.shutdown().await.unwrap();
-    let e = writer.write(b"late").await.unwrap_err();
-    assert_eq!((e.kind(), e.to_string().as_str()), (std::io::ErrorKind::Other, "sio: write on closed writer"));
+    let error = writer.write(b"late").await.unwrap_err();
+    assert_eq!((error.kind(), error.to_string().as_str()), (std::io::ErrorKind::Other, "sio: write on closed writer"));
 
     let ct = seal(cfg(V20, AES_GCM), &data(100));
     let mut bad = ct.clone();
     bad[20] ^= 1;
     let (sink, _, _) = SlowSink::new(Mode::Slow, 4096);
     let mut rejecting = decrypting(sink);
-    let e = rejecting.write(&bad).await.unwrap_err();
-    assert_eq!((e.kind(), io_root(&e)), (std::io::ErrorKind::InvalidData, NOT_AUTHENTIC));
-    let e = rejecting.shutdown().await.unwrap_err();
-    assert_eq!(io_root(&e), NOT_AUTHENTIC, "shutdown after a rejected write reports the same error");
+    let error = rejecting.write(&bad).await.unwrap_err();
+    assert_eq!((error.kind(), io_root(&error)), (std::io::ErrorKind::InvalidData, NOT_AUTHENTIC));
+    let error = rejecting.shutdown().await.unwrap_err();
+    assert_eq!(io_root(&error), NOT_AUTHENTIC, "shutdown after a rejected write reports the same error");
 
     let (sink, _, _) = SlowSink::new(Mode::Slow, 4096);
     let mut truncated = decrypting(sink);
     truncated.write_all(&ct[..50]).await.unwrap();
-    let e = truncated.shutdown().await.unwrap_err();
-    assert_eq!((e.kind(), io_root(&e)), (std::io::ErrorKind::UnexpectedEof, ERR_UNEXPECTED_EOF));
+    let error = truncated.shutdown().await.unwrap_err();
+    assert_eq!((error.kind(), io_root(&error)), (std::io::ErrorKind::UnexpectedEof, ERR_UNEXPECTED_EOF));
 }

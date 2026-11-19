@@ -68,6 +68,11 @@ async fn a_single_handler_panic_reaches_the_caller_with_its_message() {
     grid.cleanup();
 }
 
+async fn call_alternating(conn: Arc<Connection>, i: i32) -> (i32, anyhow::Result<Vec<u8>>) {
+    let req: &[u8] = if i % 2 == 0 { b"literal" } else { b"fine" };
+    (i, conn.request(Ctx::background(), HANDLER_TEST, req).await)
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_panicking_and_healthy_calls_do_not_disturb_each_other() {
     let grid = setup_test_grid(2).await.unwrap();
@@ -78,14 +83,10 @@ async fn concurrent_panicking_and_healthy_calls_do_not_disturb_each_other() {
 
     let mut calls = Vec::new();
     for i in 0..40 {
-        let c = conn.clone();
-        calls.push(tokio::spawn(async move {
-            let req: &[u8] = if i % 2 == 0 { b"literal" } else { b"fine" };
-            (i, c.request(Ctx::background(), HANDLER_TEST, req).await)
-        }));
+        calls.push(tokio::spawn(call_alternating(conn.clone(), i)));
     }
-    for c in calls {
-        let (i, res) = c.await.unwrap();
+    for value in calls {
+        let (i, res) = value.await.unwrap();
         if i % 2 == 0 {
             assert!(res.unwrap_err().to_string().contains("boom: literal message"), "call {i}");
         } else {
@@ -98,22 +99,24 @@ async fn concurrent_panicking_and_healthy_calls_do_not_disturb_each_other() {
     grid.cleanup();
 }
 
+async fn echo_or_panic(payload: Vec<u8>, response: mpsc::Sender<Vec<u8>>) -> Option<RemoteErr> {
+    if payload == b"panic" {
+        panic!("boom: stream message");
+    }
+    let _ = response.send(payload).await;
+    None
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stream_handler_panic_ends_the_stream_with_its_message() {
     let grid = setup_test_grid(2).await.unwrap();
     let (local, remote) = (grid.managers[0].clone(), grid.managers[1].clone());
-    let h: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, response: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
-        Box::pin(async move {
-            if payload == b"panic" {
-                panic!("boom: stream message");
-            }
-            let _ = response.send(payload).await;
-            None
-        })
+    let stream_handler_fn: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, response: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+        Box::pin(echo_or_panic(payload, response))
     });
     // the caller needs the registration too: it takes the channel capacities of the stream from its own manager
-    for m in [&local, &remote] {
-        m.register_streaming_handler(HANDLER_TEST, StreamHandler { handle: h.clone(), subroute: String::new(), out_capacity: 1 }).unwrap();
+    for item in [&local, &remote] {
+        item.register_streaming_handler(HANDLER_TEST, StreamHandler { handle: stream_handler_fn.clone(), subroute: String::new(), out_capacity: 1 }).unwrap();
     }
     let conn = local.connection(&grid.hosts[1]).unwrap();
     conn.wait_for_connect(Ctx::background()).await.unwrap();
@@ -141,11 +144,11 @@ struct Pair {
 
 impl Pair {
     fn close(&self) {
-        for m in &self.managers {
-            m.debug_msg(DEBUG_SHUTDOWN, &[]);
+        for manager in &self.managers {
+            manager.debug_msg(DEBUG_SHUTDOWN, &[]);
         }
-        for s in &self.servers {
-            s.close();
+        for server in &self.servers {
+            server.close();
         }
     }
 }
@@ -158,7 +161,7 @@ async fn pair(tweak: impl Fn(usize, &mut ManagerOptions)) -> Pair {
     std::mem::forget(ready_tx);
     let mut managers = vec![];
     let mut servers = vec![];
-    for (i, l) in listeners.into_iter().enumerate() {
+    for (i, value) in listeners.into_iter().enumerate() {
         let mut options = ManagerOptions {
             dialer: Some(connect_ws(Some(dialer.dial_context()), Arc::new(dummy_new_token), None)),
             local: hosts[i].clone(),
@@ -170,42 +173,74 @@ async fn pair(tweak: impl Fn(usize, &mut ManagerOptions)) -> Pair {
             ..Default::default()
         };
         tweak(i, &mut options);
-        let m = new_manager(Ctx::background(), options).unwrap();
-        let r = MuxRouter::new();
-        r.handle(ROUTE_PATH, m.handler(Arc::new(dummy_request_validate)));
-        servers.push(start_http_server(l, &r));
-        managers.push(m);
+        let manager = new_manager(Ctx::background(), options).unwrap();
+        let mux_router = MuxRouter::new();
+        mux_router.handle(ROUTE_PATH, manager.handler(Arc::new(dummy_request_validate)));
+        servers.push(start_http_server(value, &mux_router));
+        managers.push(manager);
     }
     Pair { managers, servers, hosts }
 }
 
-async fn wait_connected(p: &Pair, secs: u64) {
+async fn wait_connected(pair: &Pair, secs: u64) {
     let ctx = Ctx::background().with_timeout(Duration::from_secs(secs));
-    for (i, m) in p.managers.iter().enumerate() {
-        let other = &p.hosts[1 - i];
-        m.connection(other).unwrap().wait_for_connect(ctx.clone()).await.unwrap();
+    for (i, message) in pair.managers.iter().enumerate() {
+        let other = &pair.hosts[1 - i];
+        message.connection(other).unwrap().wait_for_connect(ctx.clone()).await.unwrap();
     }
+}
+
+/// Panics with `message` the first time `armed` is set (and clears it), counting the trip in `counter`.
+fn trip_once(armed: &AtomicBool, counter: &AtomicUsize, message: &str) {
+    if armed.swap(false, Ordering::SeqCst) {
+        counter.fetch_add(1, Ordering::SeqCst);
+        panic!("{message}");
+    }
+}
+
+fn panicking_byte_counter(armed: Arc<AtomicBool>, fired: Arc<AtomicUsize>) -> Arc<dyn Fn(i64) + Send + Sync> {
+    Arc::new(move |_n: i64| trip_once(&armed, &fired, "boom: byte counter"))
+}
+
+fn panicking_token_validator(armed: Arc<AtomicBool>, tripped: Arc<AtomicUsize>) -> Arc<dyn Fn(&str) -> anyhow::Result<()> + Send + Sync> {
+    Arc::new(move |token: &str| {
+        trip_once(&armed, &tripped, "boom: token validator");
+        dummy_token_validate(token)
+    })
+}
+
+async fn answers_after_recovery(conn: &Arc<Connection>) -> bool {
+    let timed = Ctx::background().with_timeout(Duration::from_secs(2));
+    if let Ok(second) = conn.request(timed, HANDLER_TEST, b"after").await {
+        assert_eq!(second, b"after");
+        return true;
+    }
+    false
+}
+
+async fn wait_until_answered(conn: &Arc<Connection>) -> bool {
+    for _ in 0..200 {
+        if answers_after_recovery(conn).await {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    false
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_panicking_byte_counter_costs_one_connection_not_the_node() {
     let armed = Arc::new(AtomicBool::new(false));
     let fired = Arc::new(AtomicUsize::new(0));
-    let p = pair(|_, o| {
-        let (armed, fired) = (armed.clone(), fired.clone());
-        o.incoming = Some(Arc::new(move |_n: i64| {
-            if armed.swap(false, Ordering::SeqCst) {
-                fired.fetch_add(1, Ordering::SeqCst);
-                panic!("boom: byte counter");
-            }
-        }));
+    let test_pair = pair(|_, item| {
+        item.incoming = Some(panicking_byte_counter(armed.clone(), fired.clone()));
     })
     .await;
-    for m in &p.managers {
-        m.register_single_handler(HANDLER_TEST, Arc::new(|b: Vec<u8>| (Some(b), None)), &[]).unwrap();
+    for manager in &test_pair.managers {
+        manager.register_single_handler(HANDLER_TEST, Arc::new(|second: Vec<u8>| (Some(second), None)), &[]).unwrap();
     }
-    wait_connected(&p, 10).await;
-    let conn = p.managers[0].connection(&p.hosts[1]).unwrap();
+    wait_connected(&test_pair, 10).await;
+    let conn = test_pair.managers[0].connection(&test_pair.hosts[1]).unwrap();
     assert_eq!(conn.request(Ctx::background(), HANDLER_TEST, b"before").await.unwrap(), b"before");
 
     // the next frame read on either side trips the counter once
@@ -216,41 +251,25 @@ async fn a_panicking_byte_counter_costs_one_connection_not_the_node() {
     // the panic was caught in the read loop: the pair finds its way back and serves again
     let ctx = Ctx::background().with_timeout(Duration::from_secs(20));
     conn.wait_for_connect(ctx).await.unwrap();
-    let mut answered = false;
-    for _ in 0..200 {
-        if let Ok(b) = conn.request(Ctx::background().with_timeout(Duration::from_secs(2)), HANDLER_TEST, b"after").await {
-            assert_eq!(b, b"after");
-            answered = true;
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert!(answered, "the connection never recovered from the panicking counter");
-    p.close();
+    assert!(wait_until_answered(&conn).await, "the connection never recovered from the panicking counter");
+    test_pair.close();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_panicking_token_validator_is_answered_not_fatal_and_the_next_connect_succeeds() {
     let armed = Arc::new(AtomicBool::new(true));
     let tripped = Arc::new(AtomicUsize::new(0));
-    let p = pair(|_, o| {
-        let (armed, tripped) = (armed.clone(), tripped.clone());
-        o.auth_token = Some(Arc::new(move |token: &str| {
-            if armed.swap(false, Ordering::SeqCst) {
-                tripped.fetch_add(1, Ordering::SeqCst);
-                panic!("boom: token validator");
-            }
-            dummy_token_validate(token)
-        }));
+    let test_pair = pair(|_, item| {
+        item.auth_token = Some(panicking_token_validator(armed.clone(), tripped.clone()));
     })
     .await;
     // the first connect attempt hits the panic inside the guarded upgrade handler; the dialer retries by itself
-    wait_connected(&p, 30).await;
+    wait_connected(&test_pair, 30).await;
     assert_eq!(tripped.load(Ordering::SeqCst), 1);
-    for m in &p.managers {
-        m.register_single_handler(HANDLER_TEST, Arc::new(|b: Vec<u8>| (Some(b), None)), &[]).unwrap();
+    for manager in &test_pair.managers {
+        manager.register_single_handler(HANDLER_TEST, Arc::new(|bytes: Vec<u8>| (Some(bytes), None)), &[]).unwrap();
     }
-    let conn = p.managers[0].connection(&p.hosts[1]).unwrap();
+    let conn = test_pair.managers[0].connection(&test_pair.hosts[1]).unwrap();
     assert_eq!(conn.request(Ctx::background(), HANDLER_TEST, b"ok").await.unwrap(), b"ok");
-    p.close();
+    test_pair.close();
 }

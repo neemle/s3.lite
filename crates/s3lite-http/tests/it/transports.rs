@@ -59,17 +59,17 @@ fn the_default_transport_has_the_internode_tuning() {
 
 #[test]
 fn explicit_settings_override_the_defaults() {
-    let s = ConnSettings { enable_http2: true, ..settings() };
-    let tr = s.get_default_transport(7);
+    let conn_settings = ConnSettings { enable_http2: true, ..settings() };
+    let tr = conn_settings.get_default_transport(7);
     assert_eq!(tr.max_idle_conns_per_host, 7);
     assert!(tr.force_attempt_http2);
-    assert_eq!(s.new_http_transport_with_timeout(Duration::from_secs(9)).response_header_timeout, Duration::from_secs(9));
+    assert_eq!(conn_settings.new_http_transport_with_timeout(Duration::from_secs(9)).response_header_timeout, Duration::from_secs(9));
 }
 
 #[test]
 fn the_proxy_transport_never_uses_http2_and_waits_half_an_hour_for_headers() {
-    let s = ConnSettings { enable_http2: true, ..settings() };
-    let tr = s.new_custom_http_proxy_transport()();
+    let conn_settings = ConnSettings { enable_http2: true, ..settings() };
+    let tr = conn_settings.new_custom_http_proxy_transport()();
     assert!(!tr.force_attempt_http2);
     assert_eq!(tr.response_header_timeout, Duration::from_secs(30 * 60));
 }
@@ -87,10 +87,10 @@ fn the_remote_target_transport_has_no_header_timeout_and_honours_insecure() {
 async fn a_client_certificate_pair_wires_a_certificate_provider_into_the_transport() {
     let directory = std::env::temp_dir().join(format!("s3lite-http-tr-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
-    let (c, k) = (directory.join("c.crt"), directory.join("c.key"));
-    std::fs::write(&c, include_bytes!("../fixtures/go_tls/valid.crt")).unwrap();
+    let (test_directory, k) = (directory.join("c.crt"), directory.join("c.key"));
+    std::fs::write(&test_directory, include_bytes!("../fixtures/go_tls/valid.crt")).unwrap();
     std::fs::write(&k, include_bytes!("../fixtures/go_tls/valid.key")).unwrap();
-    let tr = settings().new_http_transport_with_client_certs(CancellationToken::new(), &c.to_string_lossy(), &k.to_string_lossy()).await.unwrap();
+    let tr = settings().new_http_transport_with_client_certs(CancellationToken::new(), &test_directory.to_string_lossy(), &k.to_string_lossy()).await.unwrap();
     let provider = tr.tls_client_config.as_ref().unwrap().get_client_certificate.clone().expect("a provider");
     assert!(!provider().unwrap().certificate.is_empty());
     assert_eq!(tr.response_header_timeout, Duration::from_secs(60));
@@ -116,9 +116,9 @@ async fn the_configured_dial_function_is_used_for_every_connection() {
     let dialed = Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
     let log = dialed.clone();
     let real = x::new_internode_dial_context(Duration::from_secs(5), x::TCPOptions::default());
-    let dial: x::DialContext = Arc::new(move |ctx, net, a: String| {
-        log.lock().push(a.clone());
-        real(ctx, net, a)
+    let dial: x::DialContext = Arc::new(move |ctx, net, dial_address: String| {
+        log.lock().push(dial_address.clone());
+        real(ctx, net, dial_address)
     });
     let tr = ConnSettings { dial_context: Some(dial), ..settings() }.get_default_transport(0);
     tr.round_trip(get(address, "/")).await.unwrap();
@@ -138,10 +138,10 @@ async fn the_user_agent_wrapper_sets_the_header_on_every_request() {
 async fn a_slow_server_hits_the_response_header_timeout() {
     let (_srv, address) = serve(echo()).await;
     let tr = settings().new_http_transport_with_timeout(Duration::from_millis(300));
-    let t = std::time::Instant::now();
-    let e = tr.round_trip(get(address, "/slow")).await.unwrap_err();
-    assert_eq!(e.to_string(), "net/http: timeout awaiting response headers");
-    assert!(t.elapsed() < Duration::from_secs(2));
+    let test_now = std::time::Instant::now();
+    let error = tr.round_trip(get(address, "/slow")).await.unwrap_err();
+    assert_eq!(error.to_string(), "net/http: timeout awaiting response headers");
+    assert!(test_now.elapsed() < Duration::from_secs(2));
 }
 
 #[tokio::test]
@@ -160,8 +160,8 @@ async fn gzip_is_requested_and_decoded_transparently_unless_compression_is_disab
 #[tokio::test]
 async fn a_refused_connection_is_an_error() {
     let dead = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        l.local_addr().unwrap()
+        let tcp_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        tcp_listener.local_addr().unwrap()
     };
     assert!(settings().get_default_transport(0).round_trip(get(dead, "/")).await.is_err());
 }
@@ -170,11 +170,11 @@ async fn a_refused_connection_is_an_error() {
 async fn insecure_remote_targets_accept_an_untrusted_certificate_and_secure_ones_do_not() {
     let directory = std::env::temp_dir().join(format!("s3lite-http-tr2-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
-    let (c, k) = (directory.join("s.crt"), directory.join("s.key"));
-    std::fs::write(&c, include_bytes!("../fixtures/go_tls/valid.crt")).unwrap();
+    let (test_directory, k) = (directory.join("s.crt"), directory.join("s.key"));
+    std::fs::write(&test_directory, include_bytes!("../fixtures/go_tls/valid.crt")).unwrap();
     std::fs::write(&k, include_bytes!("../fixtures/go_tls/valid.key")).unwrap();
-    let m = s3lite_http::pkg::certs::new_manager(&Ctx::background(), &c.to_string_lossy(), &k.to_string_lossy(), s3lite_config::internal::config::load_x509_key_pair).unwrap();
-    let address = start_https(&m, ok_handler("secret")).await;
+    let manager = s3lite_http::pkg::certs::new_manager(&Ctx::background(), &test_directory.to_string_lossy(), &k.to_string_lossy(), s3lite_config::internal::config::load_x509_key_pair).unwrap();
+    let address = start_https(&manager, ok_handler("secret")).await;
     let url = format!("https://{address}/");
     let req = || http::Request::builder().uri(url.clone()).body(Bytes::new()).unwrap();
 
@@ -188,19 +188,19 @@ async fn insecure_remote_targets_accept_an_untrusted_certificate_and_secure_ones
 
 #[tokio::test]
 async fn the_rest_adapter_carries_an_rpc_through_a_real_transport() {
-    let h = app(|request| async move {
+    let router = app(|request| async move {
         let (method, path) = (request.method().clone(), request.uri().path().to_string());
         let body = axum::body::to_bytes(request.into_body(), usize::MAX).await.unwrap_or_default();
         reply(200, &format!("{method} {path} body={}", String::from_utf8_lossy(&body)))
     });
-    let (_srv, address) = serve(h).await;
+    let (_srv, address) = serve(router).await;
     let tr: Arc<dyn RoundTripper> = Arc::new(settings().get_default_transport(0));
     let client = Arc::new(rest::new_client(&url::Url::parse(&format!("http://{address}")).unwrap(), Arc::new(x::RestAdapter(tr)), None));
     let body = rest::RequestBody::Buffer(Bytes::from_static(b"abc"));
     let mut out = client.call(&CancellationToken::new(), RestCall::new("v1/rpc", &Default::default()).with_body(Some(body), -1)).await.unwrap();
-    let mut s = String::new();
-    out.read_to_string(&mut s).unwrap();
-    assert_eq!(s, "POST /v1/rpc body=abc");
+    let mut dir = String::new();
+    out.read_to_string(&mut dir).unwrap();
+    assert_eq!(dir, "POST /v1/rpc body=abc");
 }
 
 #[tokio::test]

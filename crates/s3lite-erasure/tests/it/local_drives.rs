@@ -14,24 +14,24 @@ fn pos(set: usize, drive: usize) -> DrivePos {
 #[test]
 fn an_empty_registry_has_no_drive() {
     let drives = LocalDrives::new();
-    let d = open_drive("ld-empty", 0);
+    let drive = open_drive("ld-empty", 0);
     assert!(drives.snapshot().is_empty());
-    assert!(!drives.contains(&d.api().endpoint().string()));
-    assert!(drives.get(&d.api().endpoint().string()).is_none());
-    assert!(drives.via_endpoint(&d.api().endpoint()).is_none());
+    assert!(!drives.contains(&drive.api().endpoint().string()));
+    assert!(drives.get(&drive.api().endpoint().string()).is_none());
+    assert!(drives.via_endpoint(&drive.api().endpoint()).is_none());
 }
 
 #[test]
 fn register_without_a_set_matrix_fills_only_the_map() {
     let drives = LocalDrives::new();
-    let d = open_drive("ld-map", 0);
-    drives.register(pos(0, 0), &d.api(), false);
-    let key = d.api().endpoint().string();
+    let drive = open_drive("ld-map", 0);
+    drives.register(pos(0, 0), &drive.api(), false);
+    let key = drive.api().endpoint().string();
     assert!(drives.contains(&key));
     assert_eq!(drives.snapshot().len(), 1);
     assert_eq!(drives.get(&key).unwrap().endpoint().string(), key);
     // no set matrix: a local caller is answered from the map
-    assert_eq!(drives.via_endpoint(&d.api().endpoint()).unwrap().endpoint().string(), key);
+    assert_eq!(drives.via_endpoint(&drive.api().endpoint()).unwrap().endpoint().string(), key);
     assert!(drives.at(pos(0, 0)).is_none());
 }
 
@@ -56,20 +56,20 @@ fn register_in_distributed_mode_fills_the_set_matrix_and_the_matrix_answers_loca
 #[test]
 fn replace_map_swaps_the_whole_map() {
     let drives = LocalDrives::new();
-    let (a, b) = (open_drive("ld-replace", 0), open_drive("ld-replace", 1));
-    drives.register(pos(0, 0), &a.api(), false);
-    let mut m: HashMap<String, Arc<dyn StorageAPI>> = HashMap::new();
-    m.insert(b.api().endpoint().string(), b.api());
-    drives.replace_map(m);
-    assert!(!drives.contains(&a.api().endpoint().string()));
-    assert!(drives.contains(&b.api().endpoint().string()));
+    let (drive, other_drive) = (open_drive("ld-replace", 0), open_drive("ld-replace", 1));
+    drives.register(pos(0, 0), &drive.api(), false);
+    let mut map: HashMap<String, Arc<dyn StorageAPI>> = HashMap::new();
+    map.insert(other_drive.api().endpoint().string(), other_drive.api());
+    drives.replace_map(map);
+    assert!(!drives.contains(&drive.api().endpoint().string()));
+    assert!(drives.contains(&other_drive.api().endpoint().string()));
 }
 
 #[test]
 fn registries_are_independent() {
     let (one, two) = (LocalDrives::new(), LocalDrives::new());
-    let d = open_drive("ld-indep", 0);
-    one.register(pos(0, 0), &d.api(), false);
+    let drive = open_drive("ld-indep", 0);
+    one.register(pos(0, 0), &drive.api(), false);
     assert_eq!(one.snapshot().len(), 1);
     assert!(two.snapshot().is_empty());
 }
@@ -77,8 +77,8 @@ fn registries_are_independent() {
 #[test]
 fn reset_empties_the_map_and_sizes_the_set_matrix_to_the_pool_layout() {
     let drives = LocalDrives::new();
-    let d = open_drive("ld-reset", 0);
-    drives.register(pos(0, 0), &d.api(), false);
+    let drive = open_drive("ld-reset", 0);
+    drives.register(pos(0, 0), &drive.api(), false);
     assert_eq!(drives.snapshot().len(), 1);
 
     // two pools: 2 sets of 3 drives, 1 set of 4 drives
@@ -88,7 +88,7 @@ fn reset_empties_the_map_and_sizes_the_set_matrix_to_the_pool_layout() {
     let last_places = [DrivePos { pool: 0, set: 1, drive: 2 }, DrivePos { pool: 1, set: 0, drive: 3 }];
     assert!(last_places.iter().all(|place| drives.at(*place).is_none()), "every slot is empty");
     for place in last_places {
-        drives.register(place, &d.api(), true);
+        drives.register(place, &drive.api(), true);
         assert!(drives.at(place).is_some());
     }
 }

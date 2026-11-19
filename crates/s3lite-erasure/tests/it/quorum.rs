@@ -11,11 +11,11 @@ use s3lite_time::Timestamp;
 use s3lite_types::cmd::{new_file_info, FileInfo, StorageError as SE};
 use s3lite_types::domain::types::ErasureError;
 
-fn some(e: SE) -> Option<anyhow::Error> {
-    Some(anyhow::Error::new(e))
+fn some(entry: SE) -> Option<anyhow::Error> {
+    Some(anyhow::Error::new(entry))
 }
 
-fn t(sec: i64) -> Timestamp {
+fn timestamp_at(sec: i64) -> Timestamp {
     Timestamp::from_unix(sec, 0).unwrap()
 }
 
@@ -28,14 +28,14 @@ fn reduce_errs_picks_the_most_frequent_answer_and_prefers_success_on_ties() {
         None,
         some(SE::FileNotFound),
     ];
-    let (n, e) = reduce_errs(&mut errs, &[]);
+    let (n, entry) = reduce_errs(&mut errs, &[]);
     assert_eq!(n, 2);
-    assert!(e.is_none(), "a tie between success and an error is resolved to success");
+    assert!(entry.is_none(), "a tie between success and an error is resolved to success");
 
     let mut errs = vec![some(SE::DiskNotFound), some(SE::DiskNotFound), None];
-    let (n, e) = reduce_errs(&mut errs, &[]);
+    let (n, entry) = reduce_errs(&mut errs, &[]);
     assert_eq!(n, 2);
-    assert!(SE::DiskNotFound.matches(&e.unwrap()));
+    assert!(SE::DiskNotFound.matches(&entry.unwrap()));
 }
 
 #[test]
@@ -46,8 +46,8 @@ fn reduce_errs_skips_ignored_errors() {
         some(SE::DiskNotFound),
         None,
     ];
-    let (n, e) = reduce_errs(&mut errs, &OBJECT_OP_IGNORED_ERRS);
-    assert_eq!((n, e.is_none()), (1, true), "offline drives do not vote");
+    let (n, entry) = reduce_errs(&mut errs, &OBJECT_OP_IGNORED_ERRS);
+    assert_eq!((n, entry.is_none()), (1, true), "offline drives do not vote");
 }
 
 #[test]
@@ -59,10 +59,10 @@ fn quorum_reducers_return_the_quorum_error_when_the_vote_is_too_thin() {
         some(SE::FileNotFound),
         some(SE::DiskNotFound),
     ];
-    let e = reduce_read_quorum_errs(&ctx(), &mut errs, &[], 3).expect("2 votes are below quorum 3");
-    assert!(ErasureError::ReadQuorum.matches(&e), "{e:?}");
-    let e = reduce_write_quorum_errs(&ctx(), &mut errs, &[], 3).expect("below write quorum");
-    assert!(ErasureError::WriteQuorum.matches(&e), "{e:?}");
+    let entry = reduce_read_quorum_errs(&ctx(), &mut errs, &[], 3).expect("2 votes are below quorum 3");
+    assert!(ErasureError::ReadQuorum.matches(&entry), "{entry:?}");
+    let entry = reduce_write_quorum_errs(&ctx(), &mut errs, &[], 3).expect("below write quorum");
+    assert!(ErasureError::WriteQuorum.matches(&entry), "{entry:?}");
     assert!(
         reduce_read_quorum_errs(&ctx(), &mut errs, &[], 2).is_none(),
         "success wins a tie at quorum 2"
@@ -71,24 +71,24 @@ fn quorum_reducers_return_the_quorum_error_when_the_vote_is_too_thin() {
 
 #[test]
 fn a_cancelled_context_beats_the_vote() {
-    let c = ctx();
-    c.cancel();
-    let e = reduce_read_quorum_errs(&c, &mut [None, None, None], &[], 1).expect("cancelled");
-    assert!(s3lite_ctx::is_canceled(&e), "{e:?}");
+    let test_ctx = ctx();
+    test_ctx.cancel();
+    let test_reduce_read_quorum_errs = reduce_read_quorum_errs(&test_ctx, &mut [None, None, None], &[], 1).expect("cancelled");
+    assert!(s3lite_ctx::is_canceled(&test_reduce_read_quorum_errs), "{test_reduce_read_quorum_errs:?}");
 }
 
 #[test]
 fn common_time_needs_quorum_ignores_the_sentinel_and_prefers_the_latest_of_a_tie() {
-    let times = vec![t(100), t(100), t(100), t(200), TIME_SENTINEL.clone()];
-    assert_eq!(common_time(&times, 3), t(100));
+    let times = vec![timestamp_at(100), timestamp_at(100), timestamp_at(100), timestamp_at(200), TIME_SENTINEL.clone()];
+    assert_eq!(common_time(&times, 3), timestamp_at(100));
     assert_eq!(common_time(&times, 4), *TIME_SENTINEL, "no time occurs 4 times");
     assert_eq!(
         common_time(&vec![TIME_SENTINEL.clone(); 4], 1),
         *TIME_SENTINEL,
         "only sentinels: nothing common"
     );
-    assert_eq!(common_time(&[t(100), t(200), t(100), t(200)], 2), t(200), "equally frequent: the latest wins");
-    assert_eq!(common_time(&[t(300), t(100), t(100), t(200), t(200)], 2), t(200), "the latest of the most frequent, not the latest overall");
+    assert_eq!(common_time(&[timestamp_at(100), timestamp_at(200), timestamp_at(100), timestamp_at(200)], 2), timestamp_at(200), "equally frequent: the latest wins");
+    assert_eq!(common_time(&[timestamp_at(300), timestamp_at(100), timestamp_at(100), timestamp_at(200), timestamp_at(200)], 2), timestamp_at(200), "the latest of the most frequent, not the latest overall");
 }
 
 #[test]
@@ -205,8 +205,8 @@ fn eval_disks_drops_drives_with_errors_and_counts_the_rest() {
 fn eval_disks_with_mismatched_lengths_does_not_panic() {
     let ds = open_drives("evalm", 3);
     let disks = apis(&ds);
-    let r = catch_panic(|| eval_disks(&disks, &[None]).len());
-    assert!(r.is_ok(), "mismatched lengths must not panic");
+    let outcome = catch_panic(|| eval_disks(&disks, &[None]).len());
+    assert!(outcome.is_ok(), "mismatched lengths must not panic");
 }
 
 #[test]

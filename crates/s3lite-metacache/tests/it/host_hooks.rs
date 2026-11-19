@@ -27,9 +27,9 @@ fn the_host_is_not_part_of_the_wire_format() {
 
 #[tokio::test]
 async fn deleting_a_cache_removes_its_block_prefix_through_the_env() {
-    let m = Metacache { bucket: "eh-del".to_string(), id: "idx".to_string(), ..Default::default() };
-    m.delete(&ctx(), env()).await;
-    let got: Vec<(String, String)> = env().deleted.lock().unwrap().iter().filter(|(_, p)| p.contains("eh-del")).cloned().collect();
+    let metacache = Metacache { bucket: "eh-del".to_string(), id: "idx".to_string(), ..Default::default() };
+    metacache.delete(&ctx(), env()).await;
+    let got: Vec<(String, String)> = env().deleted.lock().unwrap().iter().filter(|(_, path)| path.contains("eh-del")).cloned().collect();
     assert_eq!(got, [(".minio.sys".to_string(), metacache_prefix_for_id("eh-del", "idx"))]);
 }
 
@@ -40,5 +40,5 @@ async fn a_cache_without_bucket_or_id_deletes_nothing() {
     Metacache { bucket: "eh-noid".to_string(), id: String::new(), ..Default::default() }.delete(&ctx(), env()).await;
     let deleted = env().deleted.lock().unwrap().clone();
     let bad = [metacache_prefix_for_id("", "x"), metacache_prefix_for_id("eh-noid", "")];
-    assert!(deleted.iter().all(|(_, p)| !bad.contains(p)), "a nameless cache must never turn into a delete of a whole prefix: {deleted:?}");
+    assert!(deleted.iter().all(|(_, path)| !bad.contains(path)), "a nameless cache must never turn into a delete of a whole prefix: {deleted:?}");
 }

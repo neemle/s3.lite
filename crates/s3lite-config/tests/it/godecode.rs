@@ -46,18 +46,18 @@ impl<'de> Visitor<'de> for Any {
     fn visit_newtype_struct<D: Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
         IgnoredAny::deserialize(deserializer).map(|_| ())
     }
-    fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<(), A::Error> {
-        while a.next_element::<IgnoredAny>()?.is_some() {}
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
+        while seq.next_element::<IgnoredAny>()?.is_some() {}
         Ok(())
     }
-    fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<(), A::Error> {
-        while a.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
+    fn visit_map<A: MapAccess<'de>>(self, mut map_access: A) -> Result<(), A::Error> {
+        while map_access.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
         Ok(())
     }
-    fn visit_enum<A: de::EnumAccess<'de>>(self, a: A) -> Result<(), A::Error> {
+    fn visit_enum<A: de::EnumAccess<'de>>(self, access: A) -> Result<(), A::Error> {
         use de::VariantAccess;
-        let (_, v) = a.variant::<IgnoredAny>()?;
-        v.unit_variant()
+        let (_, variant) = access.variant::<IgnoredAny>()?;
+        variant.unit_variant()
     }
 }
 
@@ -84,8 +84,8 @@ impl<'de> Visitor<'de> for KeysOnly {
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str("a map")
     }
-    fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<(), A::Error> {
-        while a.next_key::<IgnoredAny>()?.is_some() {}
+    fn visit_map<A: MapAccess<'de>>(self, mut map_access: A) -> Result<(), A::Error> {
+        while map_access.next_key::<IgnoredAny>()?.is_some() {}
         Ok(())
     }
 }
@@ -95,8 +95,8 @@ macro_rules! kind {
         #[derive(Debug, Default, PartialEq)]
         pub struct $name;
         impl Serialize for $name {
-            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-                s.serialize_unit()
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_unit()
             }
         }
         impl<'de> Deserialize<'de> for $name {
@@ -107,37 +107,37 @@ macro_rules! kind {
     };
 }
 
-kind!(KAny, |d| d.deserialize_any(Any));
-kind!(KBool, |d| d.deserialize_bool(Any));
-kind!(KI8, |d| d.deserialize_i8(Any));
-kind!(KI16, |d| d.deserialize_i16(Any));
-kind!(KI32, |d| d.deserialize_i32(Any));
-kind!(KI64, |d| d.deserialize_i64(Any));
-kind!(KU8, |d| d.deserialize_u8(Any));
-kind!(KU16, |d| d.deserialize_u16(Any));
-kind!(KU32, |d| d.deserialize_u32(Any));
-kind!(KU64, |d| d.deserialize_u64(Any));
-kind!(KF32, |d| d.deserialize_f32(Any));
-kind!(KF64, |d| d.deserialize_f64(Any));
-kind!(KChar, |d| d.deserialize_char(Any));
-kind!(KStr, |d| d.deserialize_str(Any));
-kind!(KString, |d| d.deserialize_string(Any));
-kind!(KBytes, |d| d.deserialize_bytes(Any));
-kind!(KByteBuf, |d| d.deserialize_byte_buf(Any));
-kind!(KOption, |d| d.deserialize_option(Any));
-kind!(KUnit, |d| d.deserialize_unit(Any));
-kind!(KUnitStruct, |d| d.deserialize_unit_struct("Marker", Any));
-kind!(KNewtype, |d| d.deserialize_newtype_struct("Wrapper", Any));
-kind!(KSeq, |d| d.deserialize_seq(Any));
-kind!(KLazySeq, |d| d.deserialize_seq(Lazy));
-kind!(KTuple, |d| d.deserialize_tuple(2, Any));
-kind!(KTupleStruct, |d| d.deserialize_tuple_struct("Pair", 2, Any));
-kind!(KMap, |d| d.deserialize_map(Any));
-kind!(KMapKeys, |d| d.deserialize_map(KeysOnly));
-kind!(KStruct, |d| d.deserialize_struct("Inner", &["a"], Any));
-kind!(KEnum, |d| d.deserialize_enum("Color", &["Red"], Any));
-kind!(KIdentifier, |d| d.deserialize_identifier(Any));
-kind!(KIgnored, |d| d.deserialize_ignored_any(Any));
+kind!(KAny, |deserializer| deserializer.deserialize_any(Any));
+kind!(KBool, |deserializer| deserializer.deserialize_bool(Any));
+kind!(KI8, |deserializer| deserializer.deserialize_i8(Any));
+kind!(KI16, |deserializer| deserializer.deserialize_i16(Any));
+kind!(KI32, |deserializer| deserializer.deserialize_i32(Any));
+kind!(KI64, |deserializer| deserializer.deserialize_i64(Any));
+kind!(KU8, |deserializer| deserializer.deserialize_u8(Any));
+kind!(KU16, |deserializer| deserializer.deserialize_u16(Any));
+kind!(KU32, |deserializer| deserializer.deserialize_u32(Any));
+kind!(KU64, |deserializer| deserializer.deserialize_u64(Any));
+kind!(KF32, |deserializer| deserializer.deserialize_f32(Any));
+kind!(KF64, |deserializer| deserializer.deserialize_f64(Any));
+kind!(KChar, |deserializer| deserializer.deserialize_char(Any));
+kind!(KStr, |deserializer| deserializer.deserialize_str(Any));
+kind!(KString, |deserializer| deserializer.deserialize_string(Any));
+kind!(KBytes, |deserializer| deserializer.deserialize_bytes(Any));
+kind!(KByteBuf, |deserializer| deserializer.deserialize_byte_buf(Any));
+kind!(KOption, |deserializer| deserializer.deserialize_option(Any));
+kind!(KUnit, |deserializer| deserializer.deserialize_unit(Any));
+kind!(KUnitStruct, |deserializer| deserializer.deserialize_unit_struct("Marker", Any));
+kind!(KNewtype, |deserializer| deserializer.deserialize_newtype_struct("Wrapper", Any));
+kind!(KSeq, |deserializer| deserializer.deserialize_seq(Any));
+kind!(KLazySeq, |deserializer| deserializer.deserialize_seq(Lazy));
+kind!(KTuple, |deserializer| deserializer.deserialize_tuple(2, Any));
+kind!(KTupleStruct, |deserializer| deserializer.deserialize_tuple_struct("Pair", 2, Any));
+kind!(KMap, |deserializer| deserializer.deserialize_map(Any));
+kind!(KMapKeys, |deserializer| deserializer.deserialize_map(KeysOnly));
+kind!(KStruct, |deserializer| deserializer.deserialize_struct("Inner", &["a"], Any));
+kind!(KEnum, |deserializer| deserializer.deserialize_enum("Color", &["Red"], Any));
+kind!(KIdentifier, |deserializer| deserializer.deserialize_identifier(Any));
+kind!(KIgnored, |deserializer| deserializer.deserialize_ignored_any(Any));
 
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -147,18 +147,18 @@ struct Holder<K> {
 }
 
 fn load<K: Serialize + DeserializeOwned + Default>(field_json: &str) -> Result<(), String> {
-    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let directory = std::env::temp_dir().join(format!("s3l_godecode_{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
-    let file = directory.join(format!("case{}.json", N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+    let file = directory.join(format!("case{}.json", COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
     std::fs::write(&file, format!(r#"{{"version":"1","f":{field_json}}}"#)).unwrap();
-    let mut h: Holder<K> = Holder::default();
-    quick::load_config(&file.to_string_lossy(), &NoEtcd::None, &mut h).map(|_| ()).map_err(|e| e.to_string())
+    let mut holder: Holder<K> = Holder::default();
+    quick::load_config(&file.to_string_lossy(), &NoEtcd::None, &mut holder).map(|_| ()).map_err(|error| error.to_string())
 }
 
 fn wants(error: Result<(), String>, go_type: &str) {
-    let e = error.unwrap_err();
-    assert!(e.contains(&format!("Go '{go_type}' type")), "want {go_type}: {e}");
+    let test_error = error.unwrap_err();
+    assert!(test_error.contains(&format!("Go '{go_type}' type")), "want {go_type}: {test_error}");
 }
 
 #[test]
@@ -211,20 +211,21 @@ fn numbers_out_of_range_are_type_errors() {
     wants(load::<KI64>("18446744073709551615"), "int");
     wants(load::<KI64>("1.5"), "int");
     assert!(load::<KU64>("18446744073709551615").is_ok());
-    let h: Result<(), String> = {
+    let holder: Result<(), String> = {
         let directory = scratch("godecode_range");
         let f = directory.join("c.json");
         std::fs::write(&f, r#"{"version":"1","f":300}"#).unwrap();
-        let mut h: Holder<i8> = Holder::default();
-        quick::load_config(&f.to_string_lossy(), &NoEtcd::None, &mut h).map(|_| ()).map_err(|e| e.to_string())
+        let mut holder: Holder<i8> = Holder::default();
+        quick::load_config(&f.to_string_lossy(), &NoEtcd::None, &mut holder).map(|_| ()).map_err(|error| error.to_string())
     };
-    wants(h, "int8");
+    wants(holder, "int8");
 }
 
-#[test]
-fn slices_name_the_element_type_the_visitor_asks_for() {
-    // the document holds an object where a slice is expected: the error names `[]<element>`
-    let cases: Vec<(Result<(), String>, &str)> = vec![
+type SliceCase = (Result<(), String>, &'static str);
+
+/// Slices of the scalar kinds, then of the kinds that learn nothing more specific.
+fn scalar_slice_cases() -> Vec<SliceCase> {
+    vec![
         (load::<Vec<KBool>>("{}"), "[]bool"),
         (load::<Vec<KI8>>("{}"), "[]int8"),
         (load::<Vec<KI16>>("{}"), "[]int16"),
@@ -245,6 +246,12 @@ fn slices_name_the_element_type_the_visitor_asks_for() {
         (load::<Vec<KIdentifier>>("{}"), "[]string"),
         (load::<Vec<KIgnored>>("{}"), "[]interface {}"),
         (load::<Vec<KAny>>("{}"), "[]interface {}"),
+    ]
+}
+
+/// Slices of the enum, option, newtype, sequence, tuple, map and struct kinds.
+fn composite_slice_cases() -> Vec<SliceCase> {
+    vec![
         (load::<Vec<KEnum>>("{}"), "[]interface {}"),
         (load::<Vec<KOption>>("{}"), "[]interface {}"),
         (load::<Vec<KNewtype>>("{}"), "[]interface {}"),
@@ -256,10 +263,17 @@ fn slices_name_the_element_type_the_visitor_asks_for() {
         (load::<Vec<KLazySeq>>("{}"), "[][]interface {}"),
         (load::<Vec<KUnitStruct>>("{}"), "[]godecode.Marker"),
         (load::<Vec<KStruct>>("{}"), "[]godecode.Inner"),
-    ];
-    for (i, (r, want)) in cases.into_iter().enumerate() {
-        let e = r.unwrap_err();
-        assert!(e.contains(&format!("Go '{want}' type")) || e.contains(want), "case {i}: want {want}: {e}");
+    ]
+}
+
+#[test]
+fn slices_name_the_element_type_the_visitor_asks_for() {
+    // the document holds an object where a slice is expected: the error names `[]<element>`
+    let mut cases = scalar_slice_cases();
+    cases.extend(composite_slice_cases());
+    for (i, (result, want)) in cases.into_iter().enumerate() {
+        let error = result.unwrap_err();
+        assert!(error.contains(&format!("Go '{want}' type")) || error.contains(want), "case {i}: want {want}: {error}");
     }
 }
 
@@ -272,6 +286,29 @@ fn options_and_newtypes_are_named_after_what_they_hold() {
     wants(load::<Vec<Id>>("{}"), "[]int");
 }
 
+/// A map visitor that does not read anything: the probe learns nothing about the value type.
+#[derive(Serialize, Default)]
+struct Quiet;
+
+struct QuietVisitor;
+
+impl<'de> Visitor<'de> for QuietVisitor {
+    type Value = Quiet;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("a map")
+    }
+    fn visit_map<A: MapAccess<'de>>(self, _: A) -> Result<Quiet, A::Error> {
+        Ok(Quiet)
+    }
+}
+
+impl<'de> Deserialize<'de> for Quiet {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_map(QuietVisitor)
+    }
+}
+
 #[test]
 fn maps_name_the_value_type() {
     wants(load::<BTreeMap<String, bool>>("[]"), "map[string]bool");
@@ -280,23 +317,6 @@ fn maps_name_the_value_type() {
     wants(load::<BTreeMap<String, KAny>>("[]"), "map[string]interface {}");
     wants(load::<BTreeMap<String, KMap>>("5"), "map[string]map[string]interface {}");
     // an empty visitor learns nothing
-    #[derive(Serialize, Default)]
-    struct Quiet;
-    impl<'de> Deserialize<'de> for Quiet {
-        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-            struct V;
-            impl<'de> Visitor<'de> for V {
-                type Value = Quiet;
-                fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                    f.write_str("a map")
-                }
-                fn visit_map<A: MapAccess<'de>>(self, _: A) -> Result<Quiet, A::Error> {
-                    Ok(Quiet)
-                }
-            }
-            deserializer.deserialize_map(V)
-        }
-    }
     wants(load::<Quiet>("5"), "map[string]interface {}");
 }
 
@@ -337,12 +357,12 @@ fn field_names_match_case_insensitively_and_duplicates_merge() {
     let directory = scratch("godecode_names");
     let f = directory.join("c.json");
     std::fs::write(&f, r#"{"version":"1","NAME":"x","name":"y","INNER":{"a":1},"inner":{"b":2},"N":3,"n":4}"#).unwrap();
-    let mut v = Names::default();
-    quick::load_config(&f.to_string_lossy(), &NoEtcd::None, &mut v).unwrap();
-    assert_eq!(v.version, "1");
-    assert_eq!(v.n, 4, "the later duplicate replaces a scalar");
-    assert_eq!(v.inner.len(), 2, "objects merge");
-    assert_eq!(v.name, "y");
+    let mut names = Names::default();
+    quick::load_config(&f.to_string_lossy(), &NoEtcd::None, &mut names).unwrap();
+    assert_eq!(names.version, "1");
+    assert_eq!(names.n, 4, "the later duplicate replaces a scalar");
+    assert_eq!(names.inner.len(), 2, "objects merge");
+    assert_eq!(names.name, "y");
 }
 
 #[test]
@@ -350,16 +370,16 @@ fn enum_values_and_tuple_lengths_report_serde_errors() {
     wants_any(load::<KEnumBad>("\"Blue\""), "Blue");
     #[derive(Serialize, Deserialize, Default)]
     struct Pair(i64, i64);
-    let e = load::<Pair>("[1]").unwrap_err();
-    assert!(e.contains("invalid length"), "{e}");
+    let error = load::<Pair>("[1]").unwrap_err();
+    assert!(error.contains("invalid length"), "{error}");
     #[derive(Serialize, Deserialize, Default)]
     struct Unit;
     assert!(load::<Unit>("null").is_ok());
 }
 
-fn wants_any(r: Result<(), String>, text: &str) {
-    let e = r.unwrap_err();
-    assert!(e.contains(text), "{text}: {e}");
+fn wants_any(result: Result<(), String>, text: &str) {
+    let error = result.unwrap_err();
+    assert!(error.contains(text), "{text}: {error}");
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -382,10 +402,10 @@ impl<'de> Visitor<'de> for Fails {
     }
 }
 
-kind!(KFailing, |d| d.deserialize_i64(Fails));
+kind!(KFailing, |deserializer| deserializer.deserialize_i64(Fails));
 
 #[test]
 fn visitor_errors_other_than_range_errors_pass_through() {
-    let e = load::<KFailing>("5").unwrap_err();
-    assert!(e.contains("the visitor refused the number"), "{e}");
+    let error = load::<KFailing>("5").unwrap_err();
+    assert!(error.contains("the visitor refused the number"), "{error}");
 }

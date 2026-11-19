@@ -6,7 +6,7 @@
 //! a panic after the reply started), and require that a normal request is still answered afterwards.
 //! Further families: panics inside callbacks the crate invokes (log hooks, certificate loaders, health checks,
 //! lookups).
-use crate::common::{app, get, get_raw, reply, serve};
+use crate::common::{app, get, get_raw, reply, serve, Reply};
 use axum::body::Body;
 use std::net::SocketAddr;
 use std::task::{Context, Poll};
@@ -64,7 +64,7 @@ async fn start(service: PanicsInCall) -> (std::sync::Arc<s3lite_http::internal::
     let mut srv = s3lite_http::internal::http::new_server(vec!["127.0.0.1:0".to_string()]);
     srv.use_fallback(service);
     let srv = std::sync::Arc::new(srv);
-    let run = srv.initialize(&s3lite_ctx::Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
+    let run = srv.initialize(&s3lite_ctx::Ctx::background(), |listen_address: &str, error: &anyhow::Error| panic!("listen {listen_address}: {error}")).await.unwrap();
     tokio::spawn(async move {
         let _ = run().await;
     });
@@ -73,24 +73,34 @@ async fn start(service: PanicsInCall) -> (std::sync::Arc<s3lite_http::internal::
 }
 
 async fn assert_serves(address: SocketAddr) {
-    let r = get(address, "/healthy").await;
-    assert!(r.status == 200 && r.text() == "ok", "server stopped answering after a panic: {r:?}");
+    let response = get(address, "/healthy").await;
+    assert!(response.status == 200 && response.text() == "ok", "server stopped answering after a panic: {response:?}");
+}
+
+async fn assert_panic_round(address: SocketAddr, round: i32) {
+    for path in ["/panic-async", "/panic-block-on", "/panic-sync"] {
+        let response = get(address, path).await;
+        assert_eq!(response.status, 500, "round {round} {path}: {response:?}");
+        assert_serves(address).await;
+    }
+    // The reply had started: the status line is out, the connection is cut, the server keeps serving.
+    let raw = get_raw(address, "/panic-late").await;
+    assert!(raw.starts_with(b"HTTP/1.1 200") || raw.is_empty(), "round {round} late panic: {:?}", String::from_utf8_lossy(&raw));
+    assert_serves(address).await;
 }
 
 async fn panics_keep_the_server_up() {
     let (_srv, address) = start(PanicsInCall(router())).await;
     assert_serves(address).await;
     for round in 0..3 {
-        for path in ["/panic-async", "/panic-block-on", "/panic-sync"] {
-            let r = get(address, path).await;
-            assert_eq!(r.status, 500, "round {round} {path}: {r:?}");
-            assert_serves(address).await;
-        }
-        // The reply had started: the status line is out, the connection is cut, the server keeps serving.
-        let raw = get_raw(address, "/panic-late").await;
-        assert!(raw.starts_with(b"HTTP/1.1 200") || raw.is_empty(), "round {round} late panic: {:?}", String::from_utf8_lossy(&raw));
-        assert_serves(address).await;
+        assert_panic_round(address, round).await;
     }
+}
+
+/// Request number `index`: even ones hit a panicking handler, odd ones the plain one.
+async fn alternating_call(address: SocketAddr, index: i32) -> (&'static str, Reply) {
+    let path = if index % 2 == 0 { "/panic-async" } else { "/ok" };
+    (path, get(address, path).await)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -107,18 +117,11 @@ async fn single_worker_runtime_survives_repeated_panics() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_panics_do_not_stop_other_requests() {
     let (_srv, address) = serve(router()).await;
-    let calls: Vec<_> = (0..24)
-        .map(|i| {
-            tokio::spawn(async move {
-                let path = if i % 2 == 0 { "/panic-async" } else { "/ok" };
-                (path, get(address, path).await)
-            })
-        })
-        .collect();
-    for c in calls {
-        let (path, r) = c.await.unwrap();
+    let calls: Vec<_> = (0..24).map(|index| tokio::spawn(alternating_call(address, index))).collect();
+    for call in calls {
+        let (path, response) = call.await.unwrap();
         let want = if path == "/ok" { 200 } else { 500 };
-        assert_eq!(r.status, want, "{path}: {r:?}");
+        assert_eq!(response.status, want, "{path}: {response:?}");
     }
     assert_serves(address).await;
 }
@@ -141,14 +144,14 @@ async fn a_panic_is_reported_to_the_error_log_with_the_request() {
     let lines = std::sync::Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
     let sink = lines.clone();
     let mut server = s3lite_http::internal::http::new_server(vec!["127.0.0.1:0".to_string()]);
-    server.use_fallback(router()).use_custom_logger(std::sync::Arc::new(move |l: &str| sink.lock().push(l.to_string())));
+    server.use_fallback(router()).use_custom_logger(std::sync::Arc::new(move |line: &str| sink.lock().push(line.to_string())));
     let server = std::sync::Arc::new(server);
-    let run = server.initialize(&s3lite_ctx::Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
+    let run = server.initialize(&s3lite_ctx::Ctx::background(), |listen_address: &str, error: &anyhow::Error| panic!("listen {listen_address}: {error}")).await.unwrap();
     tokio::spawn(async move {
         let _ = run().await;
     });
     let address = server.listener.lock().as_ref().unwrap().addrs()[0];
     assert_eq!(get(address, "/panic-async").await.status, 500);
     let got = lines.lock().clone();
-    assert!(got.iter().any(|l| l.contains("panic serving") && l.contains("GET /panic-async") && l.contains("boom: async handler")), "{got:?}");
+    assert!(got.iter().any(|line| line.contains("panic serving") && line.contains("GET /panic-async") && line.contains("boom: async handler")), "{got:?}");
 }

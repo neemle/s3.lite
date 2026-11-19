@@ -4,8 +4,8 @@ use s3lite_config::internal::config::{self, BoolFlag};
 
 #[test]
 fn parse_bool_accepts_the_go_forms_plus_on_off_enabled() {
-    for t in ["1", "t", "T", "true", "TRUE", "True", "on", "ON", "On", "enabled", "Enabled"] {
-        assert!(config::parse_bool(t).unwrap(), "{t}");
+    for input in ["1", "t", "T", "true", "TRUE", "True", "on", "ON", "On", "enabled", "Enabled"] {
+        assert!(config::parse_bool(input).unwrap(), "{input}");
     }
     for f in ["0", "f", "F", "false", "FALSE", "False", "off", "OFF", "Off", "disabled", "DISABLED"] {
         assert!(!config::parse_bool(f).unwrap(), "{f}");
@@ -44,19 +44,19 @@ fn bool_flag_text_and_json() {
 
 #[test]
 fn trusted_proxies_parse_and_match() {
-    let p = config::parse_trusted_proxies("10.0.0.0/8, 192.168.1.5;::1\n2001:db8::/32\t172.16.0.9", "proxy list").unwrap();
-    assert_eq!(p.len(), 5);
-    assert!(p.includes("10.1.2.3"));
-    assert!(p.includes("192.168.1.5"));
-    assert!(!p.includes("192.168.1.6"));
-    assert!(p.includes("::1"));
-    assert!(p.includes("2001:db8::7"));
-    assert!(!p.includes("2001:db9::1"));
-    assert!(!p.includes("not an ip"));
-    assert!(!p.includes(""));
+    let trusted_proxies = config::parse_trusted_proxies("10.0.0.0/8, 192.168.1.5;::1\n2001:db8::/32\t172.16.0.9", "proxy list").unwrap();
+    assert_eq!(trusted_proxies.len(), 5);
+    assert!(trusted_proxies.includes("10.1.2.3"));
+    assert!(trusted_proxies.includes("192.168.1.5"));
+    assert!(!trusted_proxies.includes("192.168.1.6"));
+    assert!(trusted_proxies.includes("::1"));
+    assert!(trusted_proxies.includes("2001:db8::7"));
+    assert!(!trusted_proxies.includes("2001:db9::1"));
+    assert!(!trusted_proxies.includes("not an ip"));
+    assert!(!trusted_proxies.includes(""));
     // host bits of a prefix are masked
-    let q = config::parse_trusted_proxies("10.1.2.3/8", "x").unwrap();
-    assert!(q.includes("10.9.9.9"));
+    let wide_trusted_proxies = config::parse_trusted_proxies("10.1.2.3/8", "x").unwrap();
+    assert!(wide_trusted_proxies.includes("10.9.9.9"));
 }
 
 #[test]
@@ -73,19 +73,19 @@ fn trusted_proxies_reject_catch_all_and_garbage() {
 
 #[test]
 fn help_lookup_and_postfix() {
-    let h = config::SITE_HELP.clone();
-    let (kv, ok) = h.lookup("name");
+    let site_help = config::SITE_HELP.clone();
+    let (kv, ok) = site_help.lookup("name");
     assert!(ok);
     assert_eq!(kv.type_, "string");
     assert!(kv.optional);
-    assert!(!h.lookup("nope").1);
-    assert_eq!(h.lookup("comment").0.description, config::DEFAULT_COMMENT);
-    let d = kvs(&[("a", "v"), ("b", "")]);
-    assert_eq!(config::default_help_postfix(&d, "a"), " (default: 'v')");
-    assert_eq!(config::default_help_postfix(&d, "b"), "");
-    assert_eq!(config::default_help_postfix(&d, "missing"), "");
+    assert!(!site_help.lookup("nope").1);
+    assert_eq!(site_help.lookup("comment").0.description, config::DEFAULT_COMMENT);
+    let test_kvs = kvs(&[("a", "v"), ("b", "")]);
+    assert_eq!(config::default_help_postfix(&test_kvs, "a"), " (default: 'v')");
+    assert_eq!(config::default_help_postfix(&test_kvs, "b"), "");
+    assert_eq!(config::default_help_postfix(&test_kvs, "missing"), "");
     assert_eq!(config::REGION_HELP.len(), 2);
-    let json = serde_json::to_value(&h).unwrap();
+    let json = serde_json::to_value(&site_help).unwrap();
     assert_eq!(json[0]["key"], "name");
     assert_eq!(json[0]["optional"], true);
     assert!(json[0].get("Sensitive").is_none(), "sensitive/secret flags never leave the process");
@@ -94,13 +94,13 @@ fn help_lookup_and_postfix() {
 #[test]
 fn site_lookup_defaults_and_validation() {
     let _e = clean();
-    let s = config::lookup_site(&kvs(&[("name", ""), ("region", "")]), &kvs(&[("name", "")])).unwrap();
-    assert_eq!((s.name().as_str(), s.region().as_str()), ("", ""));
-    let s = config::lookup_site(&kvs(&[("name", "rack-0"), ("region", "us-west-1")]), &config::KVS::default()).unwrap();
-    assert_eq!((s.name().as_str(), s.region().as_str()), ("rack-0", "us-west-1"));
+    let site = config::lookup_site(&kvs(&[("name", ""), ("region", "")]), &kvs(&[("name", "")])).unwrap();
+    assert_eq!((site.name().as_str(), site.region().as_str()), ("", ""));
+    let site = config::lookup_site(&kvs(&[("name", "rack-0"), ("region", "us-west-1")]), &config::KVS::default()).unwrap();
+    assert_eq!((site.name().as_str(), site.region().as_str()), ("rack-0", "us-west-1"));
     // the legacy region sub-system is consulted when the site has none
-    let s = config::lookup_site(&kvs(&[]), &kvs(&[("name", "legacy-region")])).unwrap();
-    assert_eq!(s.region(), "legacy-region");
+    let site = config::lookup_site(&kvs(&[]), &kvs(&[("name", "legacy-region")])).unwrap();
+    assert_eq!(site.region(), "legacy-region");
 }
 
 #[test]
@@ -119,8 +119,8 @@ fn site_lookup_rejects_invalid_values() {
 #[test]
 fn site_lookup_reads_the_env_overrides() {
     let _e = env_with(&[("S3LITE_SITE_NAME", "from-env"), ("S3LITE_SITE_REGION", "eu-north-1")]);
-    let s = config::lookup_site(&kvs(&[("name", "stored"), ("region", "stored-region")]), &kvs(&[])).unwrap();
-    assert_eq!((s.name().as_str(), s.region().as_str()), ("from-env", "eu-north-1"));
+    let site = config::lookup_site(&kvs(&[("name", "stored"), ("region", "stored-region")]), &kvs(&[])).unwrap();
+    assert_eq!((site.name().as_str(), site.region().as_str()), ("from-env", "eu-north-1"));
     drop(_e);
     // S3LITE_REGION and the legacy S3LITE_REGION_NAME win over the site region
     let _e = env_with(&[("S3LITE_REGION", "us-east-2")]);
@@ -132,9 +132,9 @@ fn site_lookup_reads_the_env_overrides() {
 
 #[test]
 fn site_update_replaces_name_and_region() {
-    let mut s = config::Site::default();
-    s.update(config::Site { name: "n".into(), region: "r".into() });
-    assert_eq!((s.name().as_str(), s.region().as_str()), ("n", "r"));
+    let mut site = config::Site::default();
+    site.update(config::Site { name: "n".into(), region: "r".into() });
+    assert_eq!((site.name().as_str(), site.region().as_str()), ("n", "r"));
 }
 
 #[test]
@@ -151,11 +151,11 @@ fn worm_lookup_reads_env() {
 
 #[test]
 fn set_region_migrates_the_legacy_region() {
-    let mut c = config::Config::default();
-    config::set_region(&mut c, "");
-    assert!(c.is_empty(), "an empty name is no migration");
-    config::set_region(&mut c, "us-west-2");
-    assert_eq!(c.kv("region", "_").get_value("name"), "us-west-2");
+    let mut test_config = config::Config::default();
+    config::set_region(&mut test_config, "");
+    assert!(test_config.is_empty(), "an empty name is no migration");
+    config::set_region(&mut test_config, "us-west-2");
+    assert_eq!(test_config.kv("region", "_").get_value("name"), "us-west-2");
 }
 
 #[test]
@@ -186,8 +186,8 @@ fn constants_are_the_contract_with_mc() {
 #[test]
 fn sub_system_sets() {
     assert_eq!(config::SUB_SYSTEMS.length(), 33);
-    for s in ["api", "storage_class", "identity_openid", "notify_webhook", "audit_kafka", "ilm"] {
-        assert!(config::SUB_SYSTEMS.includes(s), "{s}");
+    for sub_system in ["api", "storage_class", "identity_openid", "notify_webhook", "audit_kafka", "ilm"] {
+        assert!(config::SUB_SYSTEMS.includes(sub_system), "{sub_system}");
     }
     assert!(config::SUB_SYSTEMS_DYNAMIC.includes("api") && !config::SUB_SYSTEMS_DYNAMIC.includes("site"));
     assert!(config::SUB_SYSTEMS_SINGLE_TARGETS.includes("site") && !config::SUB_SYSTEMS_SINGLE_TARGETS.includes("notify_webhook"));
@@ -207,26 +207,26 @@ fn registering_help_and_defaults_extends_the_registry() {
 
 #[test]
 fn ui_errors_carry_message_action_and_hint() {
-    let e = config::err_invalid_fso_sync_value(None);
-    assert_eq!(e.msg, "Invalid O_SYNC value");
-    assert!(e.hint.contains("`on` and `off`"));
-    assert_eq!(e.error(), "Invalid O_SYNC value", "without a detail the message is the text");
+    let config_error = config::err_invalid_fso_sync_value(None);
+    assert_eq!(config_error.msg, "Invalid O_SYNC value");
+    assert!(config_error.hint.contains("`on` and `off`"));
+    assert_eq!(config_error.error(), "Invalid O_SYNC value", "without a detail the message is the text");
     let cause = anyhow::anyhow!("underlying");
-    let e = config::err_invalid_credentials(Some(&cause));
-    assert_eq!(e.error(), "underlying", "the detail wins when there is one");
-    assert_eq!(e.to_string(), "underlying");
+    let config_error = config::err_invalid_credentials(Some(&cause));
+    assert_eq!(config_error.error(), "underlying", "the detail wins when there is one");
+    assert_eq!(config_error.to_string(), "underlying");
     assert_eq!(config::Err::default().error(), "<nil>");
-    let m = config::Err::default().msg("replaced").hint("h".to_string());
-    assert_eq!((m.msg.as_str(), m.hint.as_str()), ("replaced", "h"));
+    let hint = config::Err::default().msg("replaced").hint("h".to_string());
+    assert_eq!((hint.msg.as_str(), hint.hint.as_str()), ("replaced", "h"));
     assert_eq!(config::Err::default().msgf(format!("{}-{}", 1, 2)).msg, "1-2");
-    assert_eq!(e.duplicate().detail, e.detail);
+    assert_eq!(config_error.duplicate().detail, config_error.detail);
 }
 
 #[test]
 fn err_fn_builders() {
     let f = config::new_err_fn("msg", "act", "hint");
-    let e = f(None);
-    assert_eq!((e.msg.as_str(), e.action.as_str(), e.hint.as_str(), e.detail.as_str()), ("msg", "act", "hint", ""));
+    let config_error = f(None);
+    assert_eq!((config_error.msg.as_str(), config_error.action.as_str(), config_error.hint.as_str(), config_error.detail.as_str()), ("msg", "act", "hint", ""));
     let cause = anyhow::anyhow!("why");
     assert_eq!(f(Some(&cause)).detail, "why");
 }

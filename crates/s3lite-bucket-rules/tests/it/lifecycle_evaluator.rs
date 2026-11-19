@@ -84,21 +84,34 @@ fn lock_metadata(pairs: &[(&str, &str)]) -> HashMap<String, String> {
     pairs.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect()
 }
 
+fn is_locked(evaluator: &Evaluator, pairs: &[(&str, &str)]) -> bool {
+    evaluator.is_object_locked(&ObjectOpts { user_defined: lock_metadata(pairs), ..noncurrent("v1", 1) })
+}
+
+fn assert_legal_hold_locks(evaluator: &Evaluator) {
+    assert!(is_locked(evaluator, &[("x-amz-object-lock-legal-hold", "ON")]), "a lower case key");
+    assert!(is_locked(evaluator, &[(AMZ_OBJECT_LOCK_LEGAL_HOLD, "on")]), "the exact key, any case of the value");
+    assert!(!is_locked(evaluator, &[(AMZ_OBJECT_LOCK_LEGAL_HOLD, "OFF")]));
+}
+
+fn assert_retention_locks(evaluator: &Evaluator) {
+    let future = "2999-01-01T00:00:00Z";
+    assert!(is_locked(evaluator, &[(AMZ_OBJECT_LOCK_MODE, "GOVERNANCE"), (AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, future)]));
+    assert!(is_locked(evaluator, &[("X-AMZ-OBJECT-LOCK-MODE", "COMPLIANCE"), ("X-AMZ-OBJECT-LOCK-RETAIN-UNTIL-DATE", future)]));
+    assert!(
+        !is_locked(evaluator, &[(AMZ_OBJECT_LOCK_MODE, "GOVERNANCE"), (AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, "2001-01-01T00:00:00Z")]),
+        "expired"
+    );
+    assert!(!is_locked(evaluator, &[(AMZ_OBJECT_LOCK_MODE, "GOVERNANCE")]), "no date");
+    assert!(!is_locked(evaluator, &[(AMZ_OBJECT_LOCK_MODE, "NONE"), (AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, future)]), "unknown mode");
+    assert!(!is_locked(evaluator, &[]));
+}
+
 #[test]
 fn objects_under_legal_hold_or_retention_are_locked() {
     let evaluator = locked_evaluator(Lifecycle::default());
-    let locked = |pairs: &[(&str, &str)]| {
-        evaluator.is_object_locked(&ObjectOpts { user_defined: lock_metadata(pairs), ..noncurrent("v1", 1) })
-    };
-    assert!(locked(&[("x-amz-object-lock-legal-hold", "ON")]), "a lower case key");
-    assert!(locked(&[(AMZ_OBJECT_LOCK_LEGAL_HOLD, "on")]), "the exact key, any case of the value");
-    assert!(!locked(&[(AMZ_OBJECT_LOCK_LEGAL_HOLD, "OFF")]));
-    assert!(locked(&[(AMZ_OBJECT_LOCK_MODE, "GOVERNANCE"), (AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, "2999-01-01T00:00:00Z")]));
-    assert!(locked(&[("X-AMZ-OBJECT-LOCK-MODE", "COMPLIANCE"), ("X-AMZ-OBJECT-LOCK-RETAIN-UNTIL-DATE", "2999-01-01T00:00:00Z")]));
-    assert!(!locked(&[(AMZ_OBJECT_LOCK_MODE, "GOVERNANCE"), (AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, "2001-01-01T00:00:00Z")]), "expired");
-    assert!(!locked(&[(AMZ_OBJECT_LOCK_MODE, "GOVERNANCE")]), "no date");
-    assert!(!locked(&[(AMZ_OBJECT_LOCK_MODE, "NONE"), (AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, "2999-01-01T00:00:00Z")]), "unknown mode");
-    assert!(!locked(&[]));
+    assert_legal_hold_locks(&evaluator);
+    assert_retention_locks(&evaluator);
     let marker = ObjectOpts {
         delete_marker: true,
         user_defined: lock_metadata(&[(AMZ_OBJECT_LOCK_LEGAL_HOLD, "ON")]),

@@ -78,41 +78,43 @@ fn unknown_elements_inside_known_ones_are_skipped() {
     assert_eq!(lifecycle.rules[1].del_marker_expiration.days, 4);
 }
 
+const ALL_ELEMENTS_DOCUMENT: &str = "<Rule><ID>a</ID><Filter><And><Prefix>p/</Prefix><ObjectSizeGreaterThan>100</ObjectSizeGreaterThan>\
+     <ObjectSizeLessThan>1000</ObjectSizeLessThan></And></Filter><Status>Enabled</Status>\
+     <Expiration><Days>5</Days></Expiration><Transition><Days>3</Days><StorageClass>COLD</StorageClass></Transition>\
+     <NoncurrentVersionExpiration><NoncurrentDays>2</NoncurrentDays><NewerNoncurrentVersions>4</NewerNoncurrentVersions>\
+     </NoncurrentVersionExpiration><NoncurrentVersionTransition><NoncurrentDays>7</NoncurrentDays>\
+     <StorageClass>ARCH</StorageClass></NoncurrentVersionTransition></Rule>\
+     <Rule><ID>b</ID><Filter><Tag><Key>k</Key><Value>v</Value></Tag></Filter><Status>Enabled</Status>\
+     <Expiration><ExpiredObjectDeleteMarker>true</ExpiredObjectDeleteMarker></Expiration>\
+     <Transition><Date>2030-01-01T00:00:00Z</Date><StorageClass>COLD</StorageClass></Transition></Rule>\
+     <Rule><ID>c</ID><Filter><ObjectSizeLessThan>500</ObjectSizeLessThan></Filter><Status>Enabled</Status>\
+     <Expiration><Date>2030-06-01T00:00:00Z</Date></Expiration></Rule>\
+     <Rule><ID>d</ID><Prefix>old/</Prefix><Status>Enabled</Status><DelMarkerExpiration><Days>9</Days></DelMarkerExpiration></Rule>\
+     <Rule><Status>Enabled</Status><Expiration><Days>1</Days><ExpiredObjectAllVersions>true</ExpiredObjectAllVersions></Expiration></Rule>\
+     <ExpiryUpdatedAt>2024-03-05T10:00:00Z</ExpiryUpdatedAt>";
+
+const MARSHALLED_PARTS: [&str; 12] = [
+    "<And><ObjectSizeGreaterThan>100</ObjectSizeGreaterThan><ObjectSizeLessThan>1000</ObjectSizeLessThan><Prefix>p/</Prefix></And>",
+    "<Tag><Key>k</Key><Value>v</Value></Tag>",
+    "<NoncurrentDays>2</NoncurrentDays><NewerNoncurrentVersions>4</NewerNoncurrentVersions>",
+    "<NoncurrentVersionTransition><NoncurrentDays>7</NoncurrentDays><StorageClass>ARCH</StorageClass>",
+    "<ExpiredObjectDeleteMarker>true</ExpiredObjectDeleteMarker>",
+    "<Transition><Date>2030-01-01T00:00:00Z</Date><StorageClass>COLD</StorageClass></Transition>",
+    "<Filter><ObjectSizeLessThan>500</ObjectSizeLessThan></Filter>",
+    "<Date>2030-06-01T00:00:00Z</Date>",
+    "<DelMarkerExpiration><Days>9</Days></DelMarkerExpiration>",
+    "<Prefix>old/</Prefix>",
+    "<ExpiredObjectAllVersions>true</ExpiredObjectAllVersions>",
+    "<ExpiryUpdatedAt>2024-03-05T10:00:00Z</ExpiryUpdatedAt>",
+];
+
 #[test]
 fn marshalling_writes_every_element_back() {
-    let lifecycle = accepted(
-        "<Rule><ID>a</ID><Filter><And><Prefix>p/</Prefix><ObjectSizeGreaterThan>100</ObjectSizeGreaterThan>\
-         <ObjectSizeLessThan>1000</ObjectSizeLessThan></And></Filter><Status>Enabled</Status>\
-         <Expiration><Days>5</Days></Expiration><Transition><Days>3</Days><StorageClass>COLD</StorageClass></Transition>\
-         <NoncurrentVersionExpiration><NoncurrentDays>2</NoncurrentDays><NewerNoncurrentVersions>4</NewerNoncurrentVersions>\
-         </NoncurrentVersionExpiration><NoncurrentVersionTransition><NoncurrentDays>7</NoncurrentDays>\
-         <StorageClass>ARCH</StorageClass></NoncurrentVersionTransition></Rule>\
-         <Rule><ID>b</ID><Filter><Tag><Key>k</Key><Value>v</Value></Tag></Filter><Status>Enabled</Status>\
-         <Expiration><ExpiredObjectDeleteMarker>true</ExpiredObjectDeleteMarker></Expiration>\
-         <Transition><Date>2030-01-01T00:00:00Z</Date><StorageClass>COLD</StorageClass></Transition></Rule>\
-         <Rule><ID>c</ID><Filter><ObjectSizeLessThan>500</ObjectSizeLessThan></Filter><Status>Enabled</Status>\
-         <Expiration><Date>2030-06-01T00:00:00Z</Date></Expiration></Rule>\
-         <Rule><ID>d</ID><Prefix>old/</Prefix><Status>Enabled</Status><DelMarkerExpiration><Days>9</Days></DelMarkerExpiration></Rule>\
-         <Rule><Status>Enabled</Status><Expiration><Days>1</Days><ExpiredObjectAllVersions>true</ExpiredObjectAllVersions></Expiration></Rule>\
-         <ExpiryUpdatedAt>2024-03-05T10:00:00Z</ExpiryUpdatedAt>",
-    );
+    let lifecycle = accepted(ALL_ELEMENTS_DOCUMENT);
     assert_eq!(lifecycle.expiry_updated_at, Some(at(2024, 3, 5, 10, 0)));
     let bytes = lifecycle.marshal_xml_bytes().expect("marshal");
     let text = String::from_utf8(bytes.clone()).expect("utf-8");
-    for part in [
-        "<And><ObjectSizeGreaterThan>100</ObjectSizeGreaterThan><ObjectSizeLessThan>1000</ObjectSizeLessThan><Prefix>p/</Prefix></And>",
-        "<Tag><Key>k</Key><Value>v</Value></Tag>",
-        "<NoncurrentDays>2</NoncurrentDays><NewerNoncurrentVersions>4</NewerNoncurrentVersions>",
-        "<NoncurrentVersionTransition><NoncurrentDays>7</NoncurrentDays><StorageClass>ARCH</StorageClass>",
-        "<ExpiredObjectDeleteMarker>true</ExpiredObjectDeleteMarker>",
-        "<Transition><Date>2030-01-01T00:00:00Z</Date><StorageClass>COLD</StorageClass></Transition>",
-        "<Filter><ObjectSizeLessThan>500</ObjectSizeLessThan></Filter>",
-        "<Date>2030-06-01T00:00:00Z</Date>",
-        "<DelMarkerExpiration><Days>9</Days></DelMarkerExpiration>",
-        "<Prefix>old/</Prefix>",
-        "<ExpiredObjectAllVersions>true</ExpiredObjectAllVersions>",
-        "<ExpiryUpdatedAt>2024-03-05T10:00:00Z</ExpiryUpdatedAt>",
-    ] {
+    for part in MARSHALLED_PARTS {
         assert!(text.contains(part), "{part} in {text}");
     }
     let again = Lifecycle::unmarshal_xml_bytes(&bytes).expect("what was written reads back");
@@ -129,37 +131,40 @@ fn xml_special_characters_are_escaped_when_written() {
     assert!(text.contains("<ID>a&amp;b&lt;c&gt;d&#34;e&#39;f&#x9;g&#xA;h&#xD;i</ID>"), "{text}");
 }
 
+const EXPIRATION_REFUSALS: [(&str, &str); 15] = [
+    ("<Expiration><Days>1</Days><Date>2030-01-01T00:00:00Z</Date></Expiration>", "Exactly one of Days"),
+    ("<Expiration><ExpiredObjectAllVersions>true</ExpiredObjectAllVersions></Expiration>", "ExpiredObjectAllVersions"),
+    ("<Expiration><Days>1</Days><ExpiredObjectDeleteMarker>true</ExpiredObjectDeleteMarker></Expiration>", "Delete marker"),
+    (
+        "<Expiration><Date>2030-01-01T00:00:00Z</Date><ExpiredObjectDeleteMarker>true</ExpiredObjectDeleteMarker></Expiration>",
+        "Delete marker",
+    ),
+    ("<Expiration></Expiration>", "not well-formed"),
+    ("<Expiration><Date>junk</Date></Expiration>", "ISO 8601"),
+    ("<Expiration><Date>2030-01-01T01:00:00Z</Date></Expiration>", "midnight"),
+    ("<Expiration><Date>2030-01-01T00:30:00Z</Date></Expiration>", "midnight"),
+    ("<Expiration><Date>2030-01-01T00:00:30Z</Date></Expiration>", "midnight"),
+    ("<Expiration><Date>2030-01-01T00:00:00.5Z</Date></Expiration>", "midnight"),
+    ("<Expiration><Date>2030-01-01T00:00:00+00:00</Date></Expiration>", "midnight"),
+    ("<Expiration><Days>x</Days></Expiration>", "invalid digit"),
+    ("<Expiration><Days>-3</Days></Expiration>", "Days must be positive integer"),
+    ("<Expiration><Days></Days></Expiration>", "Days must be positive integer"),
+    ("<Expiration><ExpiredObjectDeleteMarker>maybe</ExpiredObjectDeleteMarker></Expiration>", "strconv.ParseBool"),
+];
+
+const EXPIRATIONS_ALLOWED: [&str; 4] = [
+    "<Expiration><ExpiredObjectDeleteMarker>true</ExpiredObjectDeleteMarker></Expiration>",
+    "<Expiration><Date>2030-01-01T00:00:00z</Date></Expiration>",
+    "<Expiration><Date>2030-01-01T00:00:00Z</Date></Expiration>",
+    "<Expiration><Days>7</Days><ExpiredObjectAllVersions>1</ExpiredObjectAllVersions></Expiration>",
+];
+
 #[test]
 fn expiration_elements_are_validated() {
-    let cases = [
-        ("<Expiration><Days>1</Days><Date>2030-01-01T00:00:00Z</Date></Expiration>", "Exactly one of Days"),
-        ("<Expiration><ExpiredObjectAllVersions>true</ExpiredObjectAllVersions></Expiration>", "ExpiredObjectAllVersions"),
-        ("<Expiration><Days>1</Days><ExpiredObjectDeleteMarker>true</ExpiredObjectDeleteMarker></Expiration>", "Delete marker"),
-        (
-            "<Expiration><Date>2030-01-01T00:00:00Z</Date><ExpiredObjectDeleteMarker>true</ExpiredObjectDeleteMarker></Expiration>",
-            "Delete marker",
-        ),
-        ("<Expiration></Expiration>", "not well-formed"),
-        ("<Expiration><Date>junk</Date></Expiration>", "ISO 8601"),
-        ("<Expiration><Date>2030-01-01T01:00:00Z</Date></Expiration>", "midnight"),
-        ("<Expiration><Date>2030-01-01T00:30:00Z</Date></Expiration>", "midnight"),
-        ("<Expiration><Date>2030-01-01T00:00:30Z</Date></Expiration>", "midnight"),
-        ("<Expiration><Date>2030-01-01T00:00:00.5Z</Date></Expiration>", "midnight"),
-        ("<Expiration><Date>2030-01-01T00:00:00+00:00</Date></Expiration>", "midnight"),
-        ("<Expiration><Days>x</Days></Expiration>", "invalid digit"),
-        ("<Expiration><Days>-3</Days></Expiration>", "Days must be positive integer"),
-        ("<Expiration><Days></Days></Expiration>", "Days must be positive integer"),
-        ("<Expiration><ExpiredObjectDeleteMarker>maybe</ExpiredObjectDeleteMarker></Expiration>", "strconv.ParseBool"),
-    ];
-    for (expiration, needle) in cases {
+    for (expiration, needle) in EXPIRATION_REFUSALS {
         refused(&rule_with(expiration), needle);
     }
-    for allowed in [
-        "<Expiration><ExpiredObjectDeleteMarker>true</ExpiredObjectDeleteMarker></Expiration>",
-        "<Expiration><Date>2030-01-01T00:00:00z</Date></Expiration>",
-        "<Expiration><Date>2030-01-01T00:00:00Z</Date></Expiration>",
-        "<Expiration><Days>7</Days><ExpiredObjectAllVersions>1</ExpiredObjectAllVersions></Expiration>",
-    ] {
+    for allowed in EXPIRATIONS_ALLOWED {
         accepted(&rule_with(allowed));
     }
 }
@@ -288,9 +293,26 @@ fn a_rule_finds_its_prefix_wherever_it_is_written() {
 
 #[test]
 fn filters_are_validated() {
+    for (parts, needle) in invalid_filter_cases() {
+        refused(&rule_with(&parts), needle);
+    }
+    for allowed in valid_filter_documents() {
+        accepted(&rule_with(&allowed));
+    }
+    assert!(Filter::default().ensure_valid().is_err(), "an absent filter is no filter");
+}
+
+fn invalid_filter_cases() -> Vec<(String, &'static str)> {
+    let mut cases = invalid_top_level_filters();
+    cases.extend(invalid_and_filters());
+    cases.extend(invalid_and_filters_with_tags());
+    cases
+}
+
+fn invalid_top_level_filters() -> Vec<(String, &'static str)> {
     let oversized_key = "k".repeat(129);
     let oversized_value = "v".repeat(257);
-    let cases = [
+    vec![
         (format!("<Filter><Prefix>a</Prefix><Tag><Key>k</Key><Value>v</Value></Tag></Filter>{EXPIRE}"), "exactly one of Prefix, Tag, or And"),
         (format!("<Filter><ObjectSizeLessThan>-5</ObjectSizeLessThan></Filter>{EXPIRE}"), "not well-formed"),
         (format!("<Filter><ObjectSizeGreaterThan>-5</ObjectSizeGreaterThan></Filter>{EXPIRE}"), "not well-formed"),
@@ -300,10 +322,21 @@ fn filters_are_validated() {
         (format!("<Filter><Tag><Key>k</Key><Bogus>1</Bogus></Tag></Filter>{EXPIRE}"), "unknown XML Tag"),
         (format!("<Filter><Tag><Key>a</Key><Key>b</Key></Tag></Filter>{EXPIRE}"), "duplicated XML Tag"),
         (format!("<Filter><ObjectSizeLessThan>big</ObjectSizeLessThan></Filter>{EXPIRE}"), "invalid digit"),
+    ]
+}
+
+fn invalid_and_filters() -> Vec<(String, &'static str)> {
+    vec![
         (format!("<Filter><And><Prefix>p</Prefix></And></Filter>{EXPIRE}"), "not well-formed"),
         (format!("<Filter><And><ObjectSizeGreaterThan>5</ObjectSizeGreaterThan></And></Filter>{EXPIRE}"), "not well-formed"),
         (format!("<Filter><And><ObjectSizeLessThan>5</ObjectSizeLessThan></And></Filter>{EXPIRE}"), "not well-formed"),
         (format!("<Filter><And><Prefix>p</Prefix><Tag><Value>v</Value></Tag></And></Filter>{EXPIRE}"), "TagKey you have provided is invalid"),
+    ]
+}
+
+fn invalid_and_filters_with_tags() -> Vec<(String, &'static str)> {
+    let oversized_key = "k".repeat(129);
+    vec![
         (
             format!("<Filter><And><Tag><Key>k</Key><Value>1</Value></Tag><Tag><Key>k</Key><Value>2</Value></Tag></And></Filter>{EXPIRE}"),
             "Duplicate Tag Keys",
@@ -320,11 +353,11 @@ fn filters_are_validated() {
             format!("<Filter><And><Prefix>p</Prefix><Tag><Key>k</Key><Value>v</Value></Tag><ObjectSizeGreaterThan>-1</ObjectSizeGreaterThan></And></Filter>{EXPIRE}"),
             "not well-formed",
         ),
-    ];
-    for (parts, needle) in cases {
-        refused(&rule_with(&parts), needle);
-    }
-    for allowed in [
+    ]
+}
+
+fn valid_filter_documents() -> Vec<String> {
+    vec![
         format!("<Filter></Filter>{EXPIRE}"),
         format!("<Filter><ObjectSizeLessThan>10</ObjectSizeLessThan></Filter>{EXPIRE}"),
         format!("<Filter><ObjectSizeGreaterThan>10</ObjectSizeGreaterThan></Filter>{EXPIRE}"),
@@ -333,10 +366,7 @@ fn filters_are_validated() {
         format!(
             "<Filter><And><Prefix>p</Prefix><ObjectSizeGreaterThan>1</ObjectSizeGreaterThan><ObjectSizeLessThan>9</ObjectSizeLessThan></And></Filter>{EXPIRE}"
         ),
-    ] {
-        accepted(&rule_with(&allowed));
-    }
-    assert!(Filter::default().ensure_valid().is_err(), "an absent filter is no filter");
+    ]
 }
 
 #[test]
@@ -458,16 +488,24 @@ fn live_object(tags: &str, size: i64) -> ObjectOpts {
 
 #[test]
 fn filters_match_object_tags_and_sizes_through_the_rule_selection() {
+    let now = at(2024, 1, 1, 0, 0);
+    assert_tag_filters_select_objects(now);
+    assert_size_filters_select_objects(now);
+    assert_single_size_bounds_select_objects(now);
+}
+
+fn assert_tag_filters_select_objects(now: Timestamp) {
     let two_tags = format!(
         "<Filter><And><Prefix>p/</Prefix><Tag><Key>a</Key><Value>1</Value></Tag><Tag><Key>b</Key><Value>2</Value></Tag></And></Filter>{EXPIRE}"
     );
     let tagged = accepted(&rule_with(&two_tags));
-    let now = at(2024, 1, 1, 0, 0);
     assert_eq!(tagged.eval(&live_object("a=1&b=2", 0), now, 0).action, DELETE_ACTION);
     assert_eq!(tagged.eval(&live_object("a=1", 0), now, 0).action, NONE_ACTION, "fewer tags than the filter names");
     assert_eq!(tagged.eval(&live_object("a=1&b=3", 0), now, 0).action, NONE_ACTION, "a tag with another value");
     assert_eq!(tagged.eval(&live_object("", 0), now, 0).action, NONE_ACTION);
+}
 
+fn assert_size_filters_select_objects(now: Timestamp) {
     let both_sizes = format!(
         "<Filter><And><Prefix>p/</Prefix><ObjectSizeGreaterThan>100</ObjectSizeGreaterThan><ObjectSizeLessThan>1000</ObjectSizeLessThan></And></Filter>{EXPIRE}"
     );
@@ -477,6 +515,9 @@ fn filters_match_object_tags_and_sizes_through_the_rule_selection() {
     }
     let marker = ObjectOpts { delete_marker: true, ..live_object("", 1) };
     assert_eq!(sized.eval(&marker, now, 0).action, DELETE_VERSION_ACTION, "delete markers are not filtered by size");
+}
+
+fn assert_single_size_bounds_select_objects(now: Timestamp) {
     let bigger = accepted(&rule_with(&format!("<Filter><ObjectSizeGreaterThan>100</ObjectSizeGreaterThan></Filter>{EXPIRE}")));
     assert_eq!(bigger.eval(&live_object("", 50), now, 0).action, NONE_ACTION);
     assert_eq!(bigger.eval(&live_object("", 150), now, 0).action, DELETE_ACTION);

@@ -35,11 +35,11 @@ async fn nothing_is_deleted_and_the_index_is_kept_when_the_layer_cannot_delete_p
     let host = Arc::new(NoDelete { deletes: AtomicUsize::new(0) });
     let ctx = Ctx::background();
     Metacache { bucket: "b".to_string(), id: "i".to_string(), ..Default::default() }.delete(&ctx, &*host).await;
-    let b = new_bucket_metacache("unsup", true, host.clone()).await;
-    b.find_cache(opts("unsup", "x"));
-    b.delete_all().await;
-    assert_eq!(b.mu.read().caches.len(), 1, "the early return keeps the index (Go parity)");
-    b.delete_cache("x").await;
-    assert!(b.mu.read().caches.is_empty(), "the entry itself is forgotten");
+    let bucket_metacache = new_bucket_metacache("unsup", true, host.clone()).await;
+    bucket_metacache.find_cache(opts("unsup", "x"));
+    bucket_metacache.delete_all().await;
+    assert_eq!(bucket_metacache.mu.read().caches.len(), 1, "the early return keeps the index (Go parity)");
+    bucket_metacache.delete_cache("x").await;
+    assert!(bucket_metacache.mu.read().caches.is_empty(), "the entry itself is forgotten");
     assert_eq!(host.deletes.load(Ordering::SeqCst), 0, "no delete was issued on an object layer that cannot do it");
 }

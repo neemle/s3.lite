@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 const BUCKET: &str = "bucket";
 
-fn t(secs: i64) -> Timestamp {
+fn timestamp_at(secs: i64) -> Timestamp {
     Timestamp::from_unix(secs, 0).unwrap()
 }
 
@@ -41,7 +41,7 @@ fn read_quorum_type(error: &anyhow::Error) -> RQErrType {
 
 #[test]
 fn a_read_quorum_below_one_is_refused() {
-    let error = pick_valid_file_info(&ctx(), &copies(), t(1000), "", 0).unwrap_err();
+    let error = pick_valid_file_info(&ctx(), &copies(), timestamp_at(1000), "", 0).unwrap_err();
     assert_eq!(read_quorum_type(&error), RQ_INSUFFICIENT_ONLINE_DRIVES);
     assert!(s3lite_errkit::has(&error, &ErasureError::ReadQuorum), "{error:?}");
 }
@@ -51,13 +51,13 @@ fn copies_that_agree_in_quorum_decide_and_invalid_or_different_ones_do_not_vote(
     let mut metas = copies();
     metas[0] = FileInfo::default();
     metas[1].parts[0].size = 999;
-    let picked = pick_valid_file_info(&ctx(), &metas, t(1000), "", 4).unwrap();
+    let picked = pick_valid_file_info(&ctx(), &metas, timestamp_at(1000), "", 4).unwrap();
     assert_eq!(picked.parts[0].size, 100, "the four that agree");
-    let error = pick_valid_file_info(&ctx(), &metas, t(1000), "", 5).unwrap_err();
+    let error = pick_valid_file_info(&ctx(), &metas, timestamp_at(1000), "", 5).unwrap_err();
     assert_eq!(read_quorum_type(&error), RQ_INCONSISTENT_META);
-    let error = pick_valid_file_info(&ctx(), &metas, t(2000), "", 1).unwrap_err();
+    let error = pick_valid_file_info(&ctx(), &metas, timestamp_at(2000), "", 1).unwrap_err();
     assert_eq!(read_quorum_type(&error), RQ_INCONSISTENT_META, "no copy has the wanted mod time");
-    let error = pick_valid_file_info(&ctx(), &[], t(1000), "", 1).unwrap_err();
+    let error = pick_valid_file_info(&ctx(), &[], timestamp_at(1000), "", 1).unwrap_err();
     assert_eq!(read_quorum_type(&error), RQ_INCONSISTENT_META, "no copy at all");
 }
 
@@ -65,14 +65,14 @@ fn copies_that_agree_in_quorum_decide_and_invalid_or_different_ones_do_not_vote(
 fn an_etag_selects_the_copies_when_the_mod_times_are_unknown() {
     let mut metas = copies();
     for (index, copy) in metas.iter_mut().enumerate() {
-        copy.mod_time = t(1000 + index as i64);
+        copy.mod_time = timestamp_at(1000 + index as i64);
     }
     assert!(pick_valid_file_info(&ctx(), &metas, TIME_SENTINEL.clone(), "etag-1", 4).is_ok(), "the etag matches all of them");
     for etag in ["other", ""] {
         let error = pick_valid_file_info(&ctx(), &metas, TIME_SENTINEL.clone(), etag, 1).unwrap_err();
         assert_eq!(read_quorum_type(&error), RQ_INCONSISTENT_META, "etag {etag:?}");
     }
-    let error = pick_valid_file_info(&ctx(), &metas, t(1000), "etag-1", 2).unwrap_err();
+    let error = pick_valid_file_info(&ctx(), &metas, timestamp_at(1000), "etag-1", 2).unwrap_err();
     assert_eq!(read_quorum_type(&error), RQ_INCONSISTENT_META, "only one copy has that mod time");
 }
 
@@ -81,23 +81,23 @@ fn the_successor_and_the_version_count_follow_the_copies_in_quorum() {
     let mut metas = copies();
     for (index, copy) in metas.iter_mut().enumerate() {
         copy.num_versions = if index < 4 { 7 } else { 9 };
-        copy.successor_mod_time = t(5000);
+        copy.successor_mod_time = timestamp_at(5000);
     }
-    let picked = pick_valid_file_info(&ctx(), &metas, t(1000), "", 4).unwrap();
-    assert_eq!((picked.num_versions, picked.is_latest, picked.successor_mod_time), (7, false, t(5000)));
+    let picked = pick_valid_file_info(&ctx(), &metas, timestamp_at(1000), "", 4).unwrap();
+    assert_eq!((picked.num_versions, picked.is_latest, picked.successor_mod_time), (7, false, timestamp_at(5000)));
 
     // without a successor the version is the latest one
     for copy in &mut metas {
         copy.successor_mod_time = Timestamp::default();
     }
-    assert!(pick_valid_file_info(&ctx(), &metas, t(1000), "", 4).unwrap().is_latest);
+    assert!(pick_valid_file_info(&ctx(), &metas, timestamp_at(1000), "", 4).unwrap().is_latest);
 
     // nothing in quorum: the first copy stays as it is found
     for (index, copy) in metas.iter_mut().enumerate() {
         copy.num_versions = if index < 3 { 7 } else { 9 };
-        copy.successor_mod_time = t(5000);
+        copy.successor_mod_time = timestamp_at(5000);
     }
-    let picked = pick_valid_file_info(&ctx(), &metas, t(1000), "", 4).unwrap();
+    let picked = pick_valid_file_info(&ctx(), &metas, timestamp_at(1000), "", 4).unwrap();
     assert_eq!((picked.num_versions, picked.is_latest), (7, false));
 }
 
@@ -125,12 +125,12 @@ fn copies_that_differ_in_what_must_agree_do_not_vote_together() {
     for (name, mutate) in mutations {
         let mut split = copies();
         split[..3].iter_mut().for_each(&mutate);
-        let error = pick_valid_file_info(&ctx(), &split, t(1000), "", 4).unwrap_err();
+        let error = pick_valid_file_info(&ctx(), &split, timestamp_at(1000), "", 4).unwrap_err();
         assert_eq!(read_quorum_type(&error), RQ_INCONSISTENT_META, "{name}: three and three");
-        assert!(pick_valid_file_info(&ctx(), &split, t(1000), "", 3).is_ok(), "{name}: either half is in quorum 3");
+        assert!(pick_valid_file_info(&ctx(), &split, timestamp_at(1000), "", 3).is_ok(), "{name}: either half is in quorum 3");
         let mut all = copies();
         all.iter_mut().for_each(&mutate);
-        assert!(pick_valid_file_info(&ctx(), &all, t(1000), "", 4).is_ok(), "{name}: all six agree");
+        assert!(pick_valid_file_info(&ctx(), &all, timestamp_at(1000), "", 4).is_ok(), "{name}: all six agree");
     }
 }
 
@@ -248,7 +248,7 @@ fn trio(tag: &str) -> Trio {
             let mut meta = new_file_info("obj", 2, 1);
             meta.erasure.distribution = distribution.clone();
             meta.erasure.index = *slot;
-            meta.mod_time = t(1000);
+            meta.mod_time = timestamp_at(1000);
             meta
         })
         .collect();

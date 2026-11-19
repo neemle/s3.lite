@@ -4,81 +4,81 @@ use std::io::Read;
 
 #[test]
 fn trie_insert_counts_unique_keys_and_matches_prefixes_in_order() {
-    let mut t = trie::new_trie();
-    assert_eq!(t.size(), 0);
-    assert!(t.prefix_match("a").is_empty());
+    let mut test_trie = trie::new_trie();
+    assert_eq!(test_trie.size(), 0);
+    assert!(test_trie.prefix_match("a").is_empty());
     for k in ["apple", "app", "apricot", "banana", "app", ""] {
-        t.insert(k);
+        test_trie.insert(k);
     }
     // duplicate "app" does not count twice; the empty key is a real key
-    assert_eq!(t.size(), 5);
-    assert_eq!(t.prefix_match("app"), vec!["app", "apple"]);
-    assert_eq!(t.prefix_match("ap"), vec!["app", "apple", "apricot"]);
-    assert_eq!(t.prefix_match("b"), vec!["banana"]);
-    assert_eq!(t.prefix_match("c"), Vec::<String>::new());
-    assert_eq!(t.prefix_match("banana!"), Vec::<String>::new());
+    assert_eq!(test_trie.size(), 5);
+    assert_eq!(test_trie.prefix_match("app"), vec!["app", "apple"]);
+    assert_eq!(test_trie.prefix_match("ap"), vec!["app", "apple", "apricot"]);
+    assert_eq!(test_trie.prefix_match("b"), vec!["banana"]);
+    assert_eq!(test_trie.prefix_match("c"), Vec::<String>::new());
+    assert_eq!(test_trie.prefix_match("banana!"), Vec::<String>::new());
     // empty prefix walks everything, the empty key first
-    assert_eq!(t.prefix_match(""), vec!["", "app", "apple", "apricot", "banana"]);
-    assert!(t.find_node("zzz").is_none());
+    assert_eq!(test_trie.prefix_match(""), vec!["", "app", "apple", "apricot", "banana"]);
+    assert!(test_trie.find_node("zzz").is_none());
 }
 
 #[test]
 fn trie_handles_multibyte_keys_by_char() {
-    let mut t = trie::new_trie();
-    t.insert("héllo");
-    t.insert("hé");
-    assert_eq!(t.prefix_match("hé"), vec!["hé", "héllo"]);
-    assert_eq!(t.walk(t.root()).len(), 2);
-    let d = trie::Node::new_node();
-    assert!(t.walk(&d).is_empty());
+    let mut test_trie = trie::new_trie();
+    test_trie.insert("héllo");
+    test_trie.insert("hé");
+    assert_eq!(test_trie.prefix_match("hé"), vec!["hé", "héllo"]);
+    assert_eq!(test_trie.walk(test_trie.root()).len(), 2);
+    let node = trie::Node::new_node();
+    assert!(test_trie.walk(&node).is_empty());
 }
 
 #[test]
 fn damerau_levenshtein_distances() {
-    use words::damerau_levenshtein_distance as d;
-    assert_eq!(d("", ""), 0);
-    assert_eq!(d("abc", ""), 3);
-    assert_eq!(d("", "abcd"), 4);
-    assert_eq!(d("kitten", "sitting"), 3);
-    assert_eq!(d("same", "same"), 0);
+    use words::damerau_levenshtein_distance as data;
+    assert_eq!(data("", ""), 0);
+    assert_eq!(data("abc", ""), 3);
+    assert_eq!(data("", "abcd"), 4);
+    assert_eq!(data("kitten", "sitting"), 3);
+    assert_eq!(data("same", "same"), 0);
     // a transposition costs one edit
-    assert_eq!(d("ab", "ba"), 1);
-    assert_eq!(d("ca", "abc"), 2); // unrestricted variant: ca -> ac -> abc
-    assert_eq!(d("héllo", "hello"), 1);
+    assert_eq!(data("ab", "ba"), 1);
+    assert_eq!(data("ca", "abc"), 2); // unrestricted variant: ca -> ac -> abc
+    assert_eq!(data("héllo", "hello"), 1);
     // symmetric
-    assert_eq!(d("listt", "sitl"), d("sitl", "listt"));
+    assert_eq!(data("listt", "sitl"), data("sitl", "listt"));
 }
 
 #[test]
 fn randreader_fills_any_length_and_is_not_constant() {
-    let mut r = randreader::new();
+    let mut test_randreader = randreader::new();
     for n in [0usize, 1, 7, 8, 9, 100, 4096] {
         let mut buffer = vec![0u8; n];
-        assert_eq!(r.read(&mut buffer).unwrap(), n);
+        assert_eq!(test_randreader.read(&mut buffer).unwrap(), n);
     }
-    let mut a = vec![0u8; 64];
-    let mut b = vec![0u8; 64];
-    r.read_exact(&mut a).unwrap();
-    r.read_exact(&mut b).unwrap();
-    assert_ne!(a, b);
-    assert!(a.iter().any(|x| *x != 0));
+    let mut items = vec![0u8; 64];
+    let mut other_items = vec![0u8; 64];
+    test_randreader.read_exact(&mut items).unwrap();
+    test_randreader.read_exact(&mut other_items).unwrap();
+    assert_ne!(items, other_items);
+    assert!(items.iter().any(|x| *x != 0));
     // a clone continues with the same stream
-    let mut c = r.clone();
+    let mut value = test_randreader.clone();
     let mut x = vec![0u8; 33];
     let mut y = vec![0u8; 33];
-    r.read_exact(&mut x).unwrap();
-    c.read_exact(&mut y).unwrap();
+    test_randreader.read_exact(&mut x).unwrap();
+    value.read_exact(&mut y).unwrap();
     assert_eq!(x, y);
 }
 
 #[tokio::test]
 async fn randreader_async_read_fills_the_buffer() {
-    let mut r = randreader::new();
+    let mut test_randreader = randreader::new();
     let mut buffer = vec![0u8; 1000];
-    tokio::io::AsyncReadExt::read_exact(&mut r, &mut buffer).await.unwrap();
+    tokio::io::AsyncReadExt::read_exact(&mut test_randreader, &mut buffer).await.unwrap();
     assert!(buffer.iter().any(|x| *x != 0));
     let mut empty: [u8; 0] = [];
-    assert_eq!(tokio::io::AsyncReadExt::read(&mut r, &mut empty).await.unwrap(), 0);
+    assert_eq!(tokio::io::AsyncReadExt::read(&mut test_randreader, &mut empty).await.unwrap(), 0);
 }
 
 #[test]
@@ -156,45 +156,45 @@ fn mimedb_resolves_extensions() {
 
 #[test]
 fn xtime_parses_std_and_extended_units() {
-    use xtime::parse_duration as p;
-    assert_eq!(p("90s").unwrap().std_duration(), std::time::Duration::from_secs(90));
-    assert_eq!(p("1h30m").unwrap().std_duration(), std::time::Duration::from_secs(5400));
-    assert_eq!(p("1d").unwrap().std_duration(), std::time::Duration::from_secs(86_400));
-    assert_eq!(p("2w").unwrap().std_duration(), std::time::Duration::from_secs(14 * 86_400));
-    assert_eq!(p("1d12h").unwrap().std_duration(), std::time::Duration::from_secs(36 * 3600));
-    assert_eq!(p("0").unwrap().std_duration(), std::time::Duration::ZERO);
-    assert!(p("0").unwrap().is_zero());
-    assert!(!p("1ns").unwrap().is_zero());
+    use xtime::parse_duration as part;
+    assert_eq!(part("90s").unwrap().std_duration(), std::time::Duration::from_secs(90));
+    assert_eq!(part("1h30m").unwrap().std_duration(), std::time::Duration::from_secs(5400));
+    assert_eq!(part("1d").unwrap().std_duration(), std::time::Duration::from_secs(86_400));
+    assert_eq!(part("2w").unwrap().std_duration(), std::time::Duration::from_secs(14 * 86_400));
+    assert_eq!(part("1d12h").unwrap().std_duration(), std::time::Duration::from_secs(36 * 3600));
+    assert_eq!(part("0").unwrap().std_duration(), std::time::Duration::ZERO);
+    assert!(part("0").unwrap().is_zero());
+    assert!(!part("1ns").unwrap().is_zero());
 }
 
 #[test]
 fn xtime_rejects_invalid_and_negative_durations() {
-    use xtime::parse_duration as p;
-    assert!(p("").is_err());
-    assert!(p("abc").is_err());
-    assert!(p("1y").is_err(), "there is no year unit");
-    assert!(p("5").is_err(), "unit missing");
-    let neg = p("-1d").unwrap_err().to_string();
+    use xtime::parse_duration as part;
+    assert!(part("").is_err());
+    assert!(part("abc").is_err());
+    assert!(part("1y").is_err(), "there is no year unit");
+    assert!(part("5").is_err(), "unit missing");
+    let neg = part("-1d").unwrap_err().to_string();
     assert!(neg.contains("negative duration"), "{neg}");
-    assert!(p("-1s").unwrap_err().to_string().contains("negative duration"));
+    assert!(part("-1s").unwrap_err().to_string().contains("negative duration"));
 }
 
 #[test]
 fn seeded_readers_are_deterministic_and_a_zero_seed_is_replaced() {
-    let (mut a, mut b) = (randreader::new_seeded(42), randreader::new_seeded(42));
+    let (mut seeded, mut second) = (randreader::new_seeded(42), randreader::new_seeded(42));
     let (mut x, mut y) = (vec![0u8; 100], vec![0u8; 100]);
-    a.read_exact(&mut x).unwrap();
-    b.read_exact(&mut y).unwrap();
+    seeded.read_exact(&mut x).unwrap();
+    second.read_exact(&mut y).unwrap();
     assert_eq!(x, y);
-    let mut c = randreader::new_seeded(43);
+    let mut other_seeded = randreader::new_seeded(43);
     let mut z = vec![0u8; 100];
-    c.read_exact(&mut z).unwrap();
+    other_seeded.read_exact(&mut z).unwrap();
     assert_ne!(x, z);
     // seed 0 would be a fixed point of xorshift: the stream must still move, and be the same every time
     let mut zero = randreader::new_seeded(0);
     let mut out = vec![0u8; 64];
     zero.read_exact(&mut out).unwrap();
-    assert!(out.iter().any(|b| *b != 0));
+    assert!(out.iter().any(|second| *second != 0));
     let mut again = randreader::new_seeded(0);
     let mut out2 = vec![0u8; 64];
     again.read_exact(&mut out2).unwrap();

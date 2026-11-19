@@ -31,16 +31,16 @@ impl NetConn for Fake {
         self.0.lock().closed = true;
         Ok(())
     }
-    fn set_deadline(&mut self, t: Option<SystemTime>) -> Result<()> {
-        self.0.lock().both.push(t);
+    fn set_deadline(&mut self, system_time: Option<SystemTime>) -> Result<()> {
+        self.0.lock().both.push(system_time);
         Ok(())
     }
-    fn set_read_deadline(&mut self, t: Option<SystemTime>) -> Result<()> {
-        self.0.lock().read_deadlines.push(t);
+    fn set_read_deadline(&mut self, system_time: Option<SystemTime>) -> Result<()> {
+        self.0.lock().read_deadlines.push(system_time);
         Ok(())
     }
-    fn set_write_deadline(&mut self, t: Option<SystemTime>) -> Result<()> {
-        self.0.lock().write_deadlines.push(t);
+    fn set_write_deadline(&mut self, system_time: Option<SystemTime>) -> Result<()> {
+        self.0.lock().write_deadlines.push(system_time);
         Ok(())
     }
 }
@@ -52,116 +52,116 @@ fn conn() -> (DeadlineConn, Arc<parking_lot::Mutex<Log>>) {
 
 #[test]
 fn without_configured_deadlines_the_wrapped_conn_is_never_touched() {
-    let (mut c, log) = conn();
-    let mut b = [0u8; 4];
-    assert_eq!(c.read_into(&mut b).unwrap(), 1);
-    assert_eq!(c.write_from(b"hi").unwrap(), 2);
-    let l = log.lock();
-    assert!(l.read_deadlines.is_empty() && l.write_deadlines.is_empty());
-    assert_eq!(l.writes, vec![b"hi".to_vec()]);
+    let (mut deadline_conn, log) = conn();
+    let mut buf = [0u8; 4];
+    assert_eq!(deadline_conn.read_into(&mut buf).unwrap(), 1);
+    assert_eq!(deadline_conn.write_from(b"hi").unwrap(), 2);
+    let test_log = log.lock();
+    assert!(test_log.read_deadlines.is_empty() && test_log.write_deadlines.is_empty());
+    assert_eq!(test_log.writes, vec![b"hi".to_vec()]);
 }
 
 #[test]
 fn a_read_sets_a_deadline_of_now_plus_the_configured_time_and_the_update_interval() {
-    let (c, log) = conn();
-    let mut c = c.with_read_deadline(Duration::from_secs(10));
+    let (deadline_conn, log) = conn();
+    let mut deadline_conn = deadline_conn.with_read_deadline(Duration::from_secs(10));
     let before = SystemTime::now();
-    c.read_into(&mut [0u8; 1]).unwrap();
-    let d = log.lock().read_deadlines[0].expect("a deadline");
-    assert!(d >= before + Duration::from_secs(10) + dc::UPDATE_INTERVAL);
-    assert!(d <= SystemTime::now() + Duration::from_secs(10) + dc::UPDATE_INTERVAL);
+    deadline_conn.read_into(&mut [0u8; 1]).unwrap();
+    let deadline = log.lock().read_deadlines[0].expect("a deadline");
+    assert!(deadline >= before + Duration::from_secs(10) + dc::UPDATE_INTERVAL);
+    assert!(deadline <= SystemTime::now() + Duration::from_secs(10) + dc::UPDATE_INTERVAL);
 }
 
 #[test]
 fn deadline_updates_are_rate_limited_to_one_per_interval() {
-    let (c, log) = conn();
-    let mut c = c.with_read_deadline(Duration::from_secs(10)).with_write_deadline(Duration::from_secs(10));
+    let (deadline_conn, log) = conn();
+    let mut deadline_conn = deadline_conn.with_read_deadline(Duration::from_secs(10)).with_write_deadline(Duration::from_secs(10));
     for _ in 0..50 {
-        c.read_into(&mut [0u8; 1]).unwrap();
-        c.write_from(b"x").unwrap();
+        deadline_conn.read_into(&mut [0u8; 1]).unwrap();
+        deadline_conn.write_from(b"x").unwrap();
     }
-    let l = log.lock();
-    assert_eq!(l.read_deadlines.len(), 1);
-    assert_eq!(l.write_deadlines.len(), 1);
-    assert_eq!(l.reads, 50);
+    let test_log = log.lock();
+    assert_eq!(test_log.read_deadlines.len(), 1);
+    assert_eq!(test_log.write_deadlines.len(), 1);
+    assert_eq!(test_log.reads, 50);
 }
 
 #[test]
 fn strict_mode_clamps_the_rolling_deadline_to_the_explicit_one() {
-    let (c, log) = conn();
-    let mut c = c.with_read_deadline(Duration::from_secs(60));
+    let (deadline_conn, log) = conn();
+    let mut deadline_conn = deadline_conn.with_read_deadline(Duration::from_secs(60));
     let explicit = SystemTime::now() + Duration::from_secs(5);
-    c.set_read_deadline(Some(explicit)).unwrap();
-    c.set_read_deadline_strict(true);
-    c.read_into(&mut [0u8; 1]).unwrap();
-    let l = log.lock();
-    assert_eq!(l.read_deadlines.len(), 2, "the explicit set and one renewal");
-    assert_eq!(l.read_deadlines[1], Some(explicit), "idle renewal must not extend an explicit deadline");
+    deadline_conn.set_read_deadline(Some(explicit)).unwrap();
+    deadline_conn.set_read_deadline_strict(true);
+    deadline_conn.read_into(&mut [0u8; 1]).unwrap();
+    let test_log = log.lock();
+    assert_eq!(test_log.read_deadlines.len(), 2, "the explicit set and one renewal");
+    assert_eq!(test_log.read_deadlines[1], Some(explicit), "idle renewal must not extend an explicit deadline");
 }
 
 #[test]
 fn non_strict_mode_lets_the_rolling_deadline_extend_past_the_explicit_one() {
-    let (c, log) = conn();
-    let mut c = c.with_read_deadline(Duration::from_secs(60));
+    let (deadline_conn, log) = conn();
+    let mut deadline_conn = deadline_conn.with_read_deadline(Duration::from_secs(60));
     let explicit = SystemTime::now() + Duration::from_secs(5);
-    c.set_read_deadline(Some(explicit)).unwrap();
-    c.read_into(&mut [0u8; 1]).unwrap();
-    let l = log.lock();
-    assert!(l.read_deadlines.last().copied().flatten().unwrap() > explicit + Duration::from_secs(30));
+    deadline_conn.set_read_deadline(Some(explicit)).unwrap();
+    deadline_conn.read_into(&mut [0u8; 1]).unwrap();
+    let test_log = log.lock();
+    assert!(test_log.read_deadlines.last().copied().flatten().unwrap() > explicit + Duration::from_secs(30));
 }
 
 #[test]
 fn a_past_deadline_aborts_reads_and_writes_without_calling_the_conn() {
-    let (mut c, log) = conn();
-    c.set_deadline(Some(SystemTime::now() - Duration::from_secs(1))).unwrap();
-    let e = c.read_into(&mut [0u8; 1]).unwrap_err();
-    assert_eq!(e.to_string(), dc::deadline_exceeded().to_string());
-    assert!(c.write_from(b"x").is_err());
-    let l = log.lock();
-    assert_eq!(l.reads, 0);
-    assert!(l.writes.is_empty());
-    assert_eq!(l.both.len(), 1, "the explicit deadline is forwarded");
+    let (mut deadline_conn, log) = conn();
+    deadline_conn.set_deadline(Some(SystemTime::now() - Duration::from_secs(1))).unwrap();
+    let error = deadline_conn.read_into(&mut [0u8; 1]).unwrap_err();
+    assert_eq!(error.to_string(), dc::deadline_exceeded().to_string());
+    assert!(deadline_conn.write_from(b"x").is_err());
+    let test_log = log.lock();
+    assert_eq!(test_log.reads, 0);
+    assert!(test_log.writes.is_empty());
+    assert_eq!(test_log.both.len(), 1, "the explicit deadline is forwarded");
 }
 
 #[test]
 fn a_read_deadline_in_the_past_leaves_writes_alone() {
-    let (mut c, _log) = conn();
-    c.set_read_deadline(Some(SystemTime::now() - Duration::from_secs(1))).unwrap();
-    assert!(c.read_into(&mut [0u8; 1]).is_err());
-    assert_eq!(c.write_from(b"ok").unwrap(), 2);
+    let (mut deadline_conn, _log) = conn();
+    deadline_conn.set_read_deadline(Some(SystemTime::now() - Duration::from_secs(1))).unwrap();
+    assert!(deadline_conn.read_into(&mut [0u8; 1]).is_err());
+    assert_eq!(deadline_conn.write_from(b"ok").unwrap(), 2);
 }
 
 #[test]
 fn a_write_deadline_in_the_past_leaves_reads_alone() {
-    let (mut c, _log) = conn();
-    c.set_write_deadline(Some(SystemTime::now() - Duration::from_secs(1))).unwrap();
-    assert!(c.write_from(b"no").is_err());
-    assert_eq!(c.read_into(&mut [0u8; 1]).unwrap(), 1);
+    let (mut deadline_conn, _log) = conn();
+    deadline_conn.set_write_deadline(Some(SystemTime::now() - Duration::from_secs(1))).unwrap();
+    assert!(deadline_conn.write_from(b"no").is_err());
+    assert_eq!(deadline_conn.read_into(&mut [0u8; 1]).unwrap(), 1);
 }
 
 #[test]
 fn clearing_the_deadline_stops_the_rolling_renewal() {
-    let (c, log) = conn();
-    let mut c = c.with_read_deadline(Duration::from_secs(10));
-    c.set_read_deadline(None).unwrap();
-    c.read_into(&mut [0u8; 1]).unwrap();
-    let l = log.lock();
-    assert_eq!(l.read_deadlines, vec![None], "only the explicit clear reached the conn");
+    let (deadline_conn, log) = conn();
+    let mut deadline_conn = deadline_conn.with_read_deadline(Duration::from_secs(10));
+    deadline_conn.set_read_deadline(None).unwrap();
+    deadline_conn.read_into(&mut [0u8; 1]).unwrap();
+    let test_log = log.lock();
+    assert_eq!(test_log.read_deadlines, vec![None], "only the explicit clear reached the conn");
 }
 
 #[test]
 fn close_closes_the_conn_and_aborts_later_io() {
-    let (mut c, log) = conn();
-    c.close().unwrap();
+    let (mut deadline_conn, log) = conn();
+    deadline_conn.close().unwrap();
     assert!(log.lock().closed);
-    assert!(c.read_into(&mut [0u8; 1]).is_err());
-    assert!(c.write_from(b"x").is_err());
+    assert!(deadline_conn.read_into(&mut [0u8; 1]).is_err());
+    assert!(deadline_conn.write_from(b"x").is_err());
 }
 
 #[test]
 fn unwrap_hands_back_the_inner_conn() {
-    let (c, log) = conn();
-    let mut inner = dc::unwrap(c);
+    let (deadline_conn, log) = conn();
+    let mut inner = dc::unwrap(deadline_conn);
     inner.write_from(b"direct").unwrap();
     assert_eq!(log.lock().writes, vec![b"direct".to_vec()]);
 }

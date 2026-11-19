@@ -9,14 +9,14 @@ fn fresh() -> &'static AppState {
 
 #[test]
 fn service_freeze_gate_is_per_state_and_counted() {
-    let (a, b) = (fresh(), fresh());
-    a.life.freeze_services();
-    a.life.freeze_services();
-    assert!(a.life.service_freeze.read().is_some());
-    assert!(b.life.service_freeze.read().is_none(), "another state is not frozen");
-    a.life.unfreeze_services();
-    assert!(a.life.service_freeze.read().is_some(), "one unfreeze of two leaves the gate closed");
-    a.life.unfreeze_services();
-    assert!(a.life.service_freeze.read().is_none());
-    assert_eq!(a.life.service_freeze_cnt.load(Ordering::SeqCst), 0);
+    let (test_fresh, second_state) = (fresh(), fresh());
+    test_fresh.life.freeze_services();
+    test_fresh.life.freeze_services();
+    assert!(test_fresh.life.service_freeze.read().is_some());
+    assert!(second_state.life.service_freeze.read().is_none(), "another state is not frozen");
+    test_fresh.life.unfreeze_services();
+    assert!(test_fresh.life.service_freeze.read().is_some(), "one unfreeze of two leaves the gate closed");
+    test_fresh.life.unfreeze_services();
+    assert!(test_fresh.life.service_freeze.read().is_none());
+    assert_eq!(test_fresh.life.service_freeze_cnt.load(Ordering::SeqCst), 0);
 }

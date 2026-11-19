@@ -15,7 +15,7 @@ const GO_USAGE_JSON: &str = r#"{"lastUpdate":"2026-11-13T21:50:00.123456789Z","o
 
 #[test]
 fn go_usage_json_with_null_maps_loads() {
-    let dui: DataUsageInfo = serde_json::from_str(GO_USAGE_JSON).unwrap_or_else(|e| panic!("decode Go .usage.json: {e}"));
+    let dui: DataUsageInfo = serde_json::from_str(GO_USAGE_JSON).unwrap_or_else(|error| panic!("decode Go .usage.json: {error}"));
     assert_eq!(dui.buckets_usage.len(), 2);
     assert_eq!(dui.buckets_usage["quota-bucket"].size, 1024);
     assert_eq!(dui.buckets_usage["quota-bucket"].object_sizes_histogram["LESS_THAN_1024_B"], 2);

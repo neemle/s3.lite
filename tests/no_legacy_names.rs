@@ -39,7 +39,7 @@ struct Allow {
 }
 
 fn parse_allow(text: &str) -> Allow {
-    let mut a = Allow { rules: Vec::new(), exempt: Vec::new() };
+    let mut allow = Allow { rules: Vec::new(), exempt: Vec::new() };
     for (n, line) in text.lines().enumerate() {
         let line = line.trim_end_matches('\r');
         if line.trim().is_empty() || line.starts_with('#') {
@@ -47,15 +47,15 @@ fn parse_allow(text: &str) -> Allow {
         }
         let f: Vec<&str> = line.split(" ## ").collect();
         assert!(f.len() == 4 && !f[3].trim().is_empty(), "allowlist line {}: need `ID ## path ## token ## reason`", n + 1);
-        let path = Regex::new(f[1]).unwrap_or_else(|e| panic!("allowlist line {} path regex: {}", n + 1, e));
+        let path = Regex::new(f[1]).unwrap_or_else(|error| panic!("allowlist line {} path regex: {}", n + 1, error));
         if f[0] == "EXEMPT" {
-            a.exempt.push(path);
+            allow.exempt.push(path);
             continue;
         }
-        let token = Regex::new(f[2]).unwrap_or_else(|e| panic!("allowlist line {} token regex: {}", n + 1, e));
-        a.rules.push(Rule { id: f[0].to_string(), path, token, reason: f[3].to_string() });
+        let token = Regex::new(f[2]).unwrap_or_else(|error| panic!("allowlist line {} token regex: {}", n + 1, error));
+        allow.rules.push(Rule { id: f[0].to_string(), path, token, reason: f[3].to_string() });
     }
-    a
+    allow
 }
 
 fn load_allow() -> Allow {
@@ -73,13 +73,13 @@ fn git_files(root: &Path) -> Option<Vec<String>> {
         return None;
     }
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
-    Some(text.split('\0').filter(|s| !s.is_empty()).map(str::to_string).collect())
+    Some(text.split('\0').filter(|part| !part.is_empty()).map(str::to_string).collect())
 }
 
 /// Minimal `.gitignore` reader for the walk fallback: `/path`, `dir/`, `*.ext`.
 fn ignore_patterns(root: &Path) -> Vec<String> {
-    let text = std::fs::read_to_string(root.join(".gitignore")).unwrap_or_default();
-    text.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with('#')).collect()
+    let gitignore = std::fs::read_to_string(root.join(".gitignore")).unwrap_or_default();
+    gitignore.lines().map(|test_text| test_text.trim().to_string()).filter(|test_text| !test_text.is_empty() && !test_text.starts_with('#')).collect()
 }
 
 fn glob(path: &str) -> Regex {
@@ -87,31 +87,31 @@ fn glob(path: &str) -> Regex {
 }
 
 fn ignored(rel: &str, pats: &[String]) -> bool {
-    pats.iter().any(|p| match p.strip_prefix('/') {
+    pats.iter().any(|pat| match pat.strip_prefix('/') {
         // anchored at the root: the path or one of its parent directories matches
         Some(abs) => {
-            let g = glob(abs.trim_end_matches('/'));
+            let regex = glob(abs.trim_end_matches('/'));
             let parts: Vec<&str> = rel.split('/').collect();
-            (1..=parts.len()).any(|n| g.is_match(&parts[..n].join("/")))
+            (1..=parts.len()).any(|n| regex.is_match(&parts[..n].join("/")))
         }
         // `*.ext` / `name` / `dir/`: any path component matches
         None => {
-            let g = glob(p.trim_end_matches('/'));
-            rel.split('/').any(|c| g.is_match(c))
+            let regex = glob(pat.trim_end_matches('/'));
+            rel.split('/').any(|test_rel| regex.is_match(test_rel))
         }
     })
 }
 
 fn walk(root: &Path, directory: &Path, pats: &[String], out: &mut Vec<String>) {
-    for e in std::fs::read_dir(directory).unwrap().flatten() {
-        let p = e.path();
-        let rel = p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
-        let name = e.file_name().to_string_lossy().into_owned();
-        if ignored(&rel, pats) || (p.is_dir() && (SKIP_DIRS.contains(&name.as_str()) || name.starts_with("target"))) {
+    for dir in std::fs::read_dir(directory).unwrap().flatten() {
+        let path = dir.path();
+        let rel = path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
+        let name = dir.file_name().to_string_lossy().into_owned();
+        if ignored(&rel, pats) || (path.is_dir() && (SKIP_DIRS.contains(&name.as_str()) || name.starts_with("target"))) {
             continue;
         }
-        if p.is_dir() {
-            walk(root, &p, pats, out);
+        if path.is_dir() {
+            walk(root, &path, pats, out);
         } else {
             out.push(rel);
         }
@@ -121,9 +121,9 @@ fn walk(root: &Path, directory: &Path, pats: &[String], out: &mut Vec<String>) {
 fn list_files() -> Vec<String> {
     let root = root();
     let mut files = git_files(&root).unwrap_or_else(|| {
-        let mut v = Vec::new();
-        walk(&root, &root, &ignore_patterns(&root), &mut v);
-        v
+        let mut walked = Vec::new();
+        walk(&root, &root, &ignore_patterns(&root), &mut walked);
+        walked
     });
     files.retain(|f| root.join(f).is_file());
     files.sort();
@@ -137,8 +137,8 @@ fn residual(line: &str, rules: &[&Rule], w: &Regex) -> usize {
         return 0;
     }
     let mut rest = line.to_string();
-    for r in rules {
-        rest = r.token.replace_all(&rest, " ").into_owned();
+    for rule in rules {
+        rest = rule.token.replace_all(&rest, " ").into_owned();
     }
     w.find_iter(&rest).count()
 }
@@ -151,50 +151,50 @@ struct Scan {
     scanned: usize,
 }
 
-fn scan_text(path: &str, text: &str, rules: &[&Rule], w: &Regex, s: &mut Scan) {
+fn scan_text(path: &str, text: &str, rules: &[&Rule], w: &Regex, scan: &mut Scan) {
     let mut n = 0;
     for (i, line) in text.lines().enumerate() {
-        let c = residual(line, rules, w);
-        if c > 0 {
-            n += c;
-            s.lines.entry(path.to_string()).or_default().push((i + 1, line.trim().chars().take(160).collect()));
+        let test_residual = residual(line, rules, w);
+        if test_residual > 0 {
+            n += test_residual;
+            scan.lines.entry(path.to_string()).or_default().push((i + 1, line.trim().chars().take(160).collect()));
         }
     }
     if n > 0 {
-        s.files.insert(path.to_string(), n);
+        scan.files.insert(path.to_string(), n);
     }
 }
 
-fn count_rule_hits(text: &str, rules: &[&Rule], s: &mut Scan) {
-    for r in rules {
-        let k = r.token.find_iter(text).count();
+fn count_rule_hits(text: &str, rules: &[&Rule], scan: &mut Scan) {
+    for rule in rules {
+        let k = rule.token.find_iter(text).count();
         if k > 0 {
-            *s.hits.entry(r.id.clone()).or_default() += k;
+            *scan.hits.entry(rule.id.clone()).or_default() += k;
         }
     }
 }
 
 fn scan_all(allow: &Allow) -> Scan {
     let w = words();
-    let mut s = Scan { files: BTreeMap::new(), paths: Vec::new(), lines: BTreeMap::new(), hits: BTreeMap::new(), scanned: 0 };
+    let mut scan = Scan { files: BTreeMap::new(), paths: Vec::new(), lines: BTreeMap::new(), hits: BTreeMap::new(), scanned: 0 };
     for path in list_files() {
-        if allow.exempt.iter().any(|e| e.is_match(&path)) {
+        if allow.exempt.iter().any(|entry| entry.is_match(&path)) {
             continue;
         }
         if w.is_match(&path) {
-            s.paths.push(path.clone());
+            scan.paths.push(path.clone());
         }
         let Ok(bytes) = std::fs::read(root().join(&path)) else { continue };
         if bytes.len() > MAX_FILE_BYTES || bytes.contains(&0) {
             continue;
         }
         let Ok(text) = String::from_utf8(bytes) else { continue };
-        s.scanned += 1;
-        let rules: Vec<&Rule> = allow.rules.iter().filter(|r| r.path.is_match(&path)).collect();
-        count_rule_hits(&text, &rules, &mut s);
-        scan_text(&path, &text, &rules, &w, &mut s);
+        scan.scanned += 1;
+        let rules: Vec<&Rule> = allow.rules.iter().filter(|rule| rule.path.is_match(&path)).collect();
+        count_rule_hits(&text, &rules, &mut scan);
+        scan_text(&path, &text, &rules, &w, &mut scan);
     }
-    s
+    scan
 }
 
 fn baseline_path() -> PathBuf {
@@ -203,77 +203,77 @@ fn baseline_path() -> PathBuf {
 
 fn read_baseline() -> Option<(BTreeMap<String, usize>, Vec<String>)> {
     let text = std::fs::read_to_string(baseline_path()).ok()?;
-    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let files = v["files"].as_object().unwrap().iter().map(|(k, n)| (k.clone(), n.as_u64().unwrap() as usize)).collect();
-    let paths = v["paths"].as_array().unwrap().iter().map(|p| p.as_str().unwrap().to_string()).collect();
+    let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let files = parsed["files"].as_object().unwrap().iter().map(|(k, n)| (k.clone(), n.as_u64().unwrap() as usize)).collect();
+    let paths = parsed["paths"].as_array().unwrap().iter().map(|path| path.as_str().unwrap().to_string()).collect();
     Some((files, paths))
 }
 
-fn write_baseline(s: &Scan) {
-    let v = serde_json::json!({ "files": s.files, "paths": s.paths });
-    let mut text = serde_json::to_string_pretty(&v).unwrap();
+fn write_baseline(scan: &Scan) {
+    let value = serde_json::json!({ "files": scan.files, "paths": scan.paths });
+    let mut text = serde_json::to_string_pretty(&value).unwrap();
     text.push('\n');
     std::fs::write(baseline_path(), text).unwrap();
 }
 
-fn strict_report(s: &Scan) -> Vec<String> {
-    let mut bad: Vec<String> = s.paths.iter().map(|p| format!("path name: {}", p)).collect();
-    for (p, ls) in &s.lines {
-        bad.extend(ls.iter().take(3).map(|(i, l)| format!("{}:{}: {}", p, i, l)));
+fn strict_report(scan: &Scan) -> Vec<String> {
+    let mut bad: Vec<String> = scan.paths.iter().map(|path| format!("path name: {}", path)).collect();
+    for (path, ls) in &scan.lines {
+        bad.extend(ls.iter().take(3).map(|(i, extend)| format!("{}:{}: {}", path, i, extend)));
     }
     bad
 }
 
-fn ratchet_report(s: &Scan, files: &BTreeMap<String, usize>, paths: &[String]) -> Vec<String> {
+fn ratchet_report(scan: &Scan, files: &BTreeMap<String, usize>, paths: &[String]) -> Vec<String> {
     let mut bad = Vec::new();
-    for (p, n) in &s.files {
-        let allowed = files.get(p).copied().unwrap_or(0);
+    for (file, n) in &scan.files {
+        let allowed = files.get(file).copied().unwrap_or(0);
         if *n > allowed {
-            let first = s.lines[p].first().map(|(i, l)| format!("{}:{}: {}", p, i, l)).unwrap_or_default();
-            bad.push(format!("{} has {} legacy-name occurrences, baseline {}; first: {}", p, n, allowed, first));
+            let first = scan.lines[file].first().map(|(i, line_text)| format!("{}:{}: {}", file, i, line_text)).unwrap_or_default();
+            bad.push(format!("{} has {} legacy-name occurrences, baseline {}; first: {}", file, n, allowed, first));
         }
     }
-    bad.extend(s.paths.iter().filter(|p| !paths.contains(p)).map(|p| format!("new path name with a legacy name: {}", p)));
+    bad.extend(scan.paths.iter().filter(|file| !paths.contains(file)).map(|file| format!("new path name with a legacy name: {}", file)));
     bad
 }
 
 #[test]
 fn legacy_names_stay_out_of_the_tree() {
     let allow = load_allow();
-    let s = scan_all(&allow);
-    assert!(s.scanned > 1000, "scan found only {} text files", s.scanned);
-    let total: usize = s.files.values().sum();
+    let scan = scan_all(&allow);
+    assert!(scan.scanned > 1000, "scan found only {} text files", scan.scanned);
+    let total: usize = scan.files.values().sum();
     if std::env::var("LEGACY_NAMES_WRITE_BASELINE").is_ok() && baseline_path().exists() {
         let old: usize = read_baseline().map(|(f, _)| f.values().sum()).unwrap_or(usize::MAX);
         assert!(total <= old || std::env::var("LEGACY_NAMES_ALLOW_GROWTH").is_ok(), "baseline would grow: {} > {}", total, old);
-        write_baseline(&s);
+        write_baseline(&scan);
         return;
     }
     let bad = match read_baseline() {
-        Some((files, paths)) => ratchet_report(&s, &files, &paths),
-        None => strict_report(&s),
+        Some((files, paths)) => ratchet_report(&scan, &files, &paths),
+        None => strict_report(&scan),
     };
-    assert!(bad.is_empty(), "legacy names found ({} occurrences in {} files):\n{}", total, s.files.len(), bad.join("\n"));
+    assert!(bad.is_empty(), "legacy names found ({} occurrences in {} files):\n{}", total, scan.files.len(), bad.join("\n"));
 }
 
 #[test]
 fn allowlist_has_no_stale_or_duplicate_rules() {
     let allow = load_allow();
-    let s = scan_all(&allow);
+    let scan = scan_all(&allow);
     let mut seen = std::collections::BTreeSet::new();
-    for r in &allow.rules {
-        assert!(seen.insert(r.id.clone()), "duplicate rule id {}", r.id);
-        assert!(!r.id.starts_with('T') || r.reason.contains("expiry"), "temporary rule {} needs an `expiry` in its reason", r.id);
-        assert!(s.hits.contains_key(&r.id), "rule {} ({}) matches nothing: remove it", r.id, r.reason);
+    for rule in &allow.rules {
+        assert!(seen.insert(rule.id.clone()), "duplicate rule id {}", rule.id);
+        assert!(!rule.id.starts_with('T') || rule.reason.contains("expiry"), "temporary rule {} needs an `expiry` in its reason", rule.id);
+        assert!(scan.hits.contains_key(&rule.id), "rule {} ({}) matches nothing: remove it", rule.id, rule.reason);
     }
 }
 
 #[test]
 fn ratchet_baseline_reports_improvements() {
     let Some((files, paths)) = read_baseline() else { return };
-    let s = scan_all(&load_allow());
-    let better = s.files.iter().filter(|(p, n)| files.get(*p).is_some_and(|b| *n < b)).count();
-    let gone = files.keys().filter(|p| !s.files.contains_key(*p)).count() + paths.iter().filter(|p| !s.paths.contains(p)).count();
+    let scan = scan_all(&load_allow());
+    let better = scan.files.iter().filter(|(file, n)| files.get(*file).is_some_and(|baseline| *n < baseline)).count();
+    let gone = files.keys().filter(|file| !scan.files.contains_key(*file)).count() + paths.iter().filter(|file| !scan.paths.contains(file)).count();
     if better + gone > 0 {
         println!("improved: {} files fewer occurrences, {} files or paths clean; ratchet down with LEGACY_NAMES_WRITE_BASELINE=1", better, gone);
     }
@@ -283,30 +283,30 @@ fn ratchet_baseline_reports_improvements() {
 fn allowlist_accepts_contracts_and_rejects_brand_text() {
     let allow = load_allow();
     let w = words();
-    let m = concat!("mi", "nio");
-    let s = concat!("si", "lo");
-    let rules_for = |p: &str| allow.rules.iter().filter(|r| r.path.is_match(p)).collect::<Vec<_>>();
+    let legacy_word = concat!("mi", "nio");
+    let other_word = concat!("si", "lo");
+    let rules_for = |path: &str| allow.rules.iter().filter(|rule| rule.path.is_match(path)).collect::<Vec<_>>();
     let good = [
-        format!("x-{m}-source-mtime"),
-        format!("GET /{m}/admin/v3/info"),
-        format!(".{m}.sys/format.json"),
-        format!("arn:{m}:sqs::1:webhook"),
+        format!("x-{legacy_word}-source-mtime"),
+        format!("GET /{legacy_word}/admin/v3/info"),
+        format!(".{legacy_word}.sys/format.json"),
+        format!("arn:{legacy_word}:sqs::1:webhook"),
         format!("// Copyright (c) 2015-2024 {}, Inc.", concat!("Mi", "nIO")),
     ];
     for line in &good {
         assert_eq!(residual(line, &rules_for("src/cmd/x.rs"), &w), 0, "{} must pass", line);
     }
     // the legacy variable names are an allowed contract in the ops scripts only, never in the sources
-    let var = format!("{}_ROOT_USER", m.to_uppercase());
+    let var = format!("{}_ROOT_USER", legacy_word.to_uppercase());
     assert_eq!(residual(&var, &rules_for("scripts/ops_smoke.sh"), &w), 0, "{} must pass in scripts", var);
     assert!(residual(&var, &rules_for("crates/s3lite-api/src/x.rs"), &w) > 0, "{} must fail in sources", var);
     let bad = [
         format!("// {} server", concat!("Mi", "nIO")),
-        format!("{m}MetaBucket"),
-        format!("let c = {m}::Core::new();"),
-        format!("use crate::{m}_go as {m};"),
-        format!("the {s} crate"),
-        format!("{}::bootstrap", s),
+        format!("{legacy_word}MetaBucket"),
+        format!("let c = {legacy_word}::Core::new();"),
+        format!("use crate::{legacy_word}_go as {legacy_word};"),
+        format!("the {other_word} crate"),
+        format!("{}::bootstrap", other_word),
     ];
     for line in &bad {
         assert!(residual(line, &rules_for("src/cmd/x.rs"), &w) > 0, "{} must fail", line);
@@ -315,11 +315,11 @@ fn allowlist_accepts_contracts_and_rejects_brand_text() {
 
 #[test]
 fn rule_parser_rejects_incomplete_lines() {
-    let r = std::panic::catch_unwind(|| parse_allow("K99 ## .* ## x"));
-    assert!(r.is_err());
-    let a = parse_allow("# comment\n\nEXEMPT ## ^a/ ## - ## why\nK01 ## .* ## foo ## why\n");
-    assert_eq!((a.rules.len(), a.exempt.len()), (1, 1));
-    assert_eq!(a.rules[0].id, "K01");
+    let test_catch_unwind = std::panic::catch_unwind(|| parse_allow("K99 ## .* ## x"));
+    assert!(test_catch_unwind.is_err());
+    let allow = parse_allow("# comment\n\nEXEMPT ## ^a/ ## - ## why\nK01 ## .* ## foo ## why\n");
+    assert_eq!((allow.rules.len(), allow.exempt.len()), (1, 1));
+    assert_eq!(allow.rules[0].id, "K01");
 }
 
 #[test]
@@ -338,14 +338,14 @@ fn ignore_patterns_cover_the_walk_fallback() {
 #[ignore]
 fn legacy_names_report() {
     let allow = load_allow();
-    let s = scan_all(&allow);
-    for r in &allow.rules {
-        println!("{:5} {:7} {}", r.id, s.hits.get(&r.id).copied().unwrap_or(0), r.reason);
+    let scan = scan_all(&allow);
+    for rule in &allow.rules {
+        println!("{:5} {:7} {}", rule.id, scan.hits.get(&rule.id).copied().unwrap_or(0), rule.reason);
     }
-    let mut top: Vec<_> = s.files.iter().collect();
-    top.sort_by(|a, b| b.1.cmp(a.1));
-    for (p, n) in top.iter().take(40) {
-        println!("{:6} {}", n, p);
+    let mut top: Vec<_> = scan.files.iter().collect();
+    top.sort_by(|test_top, rhs| rhs.1.cmp(test_top.1));
+    for (file, n) in top.iter().take(40) {
+        println!("{:6} {}", n, file);
     }
-    println!("total {} in {} files, {} path names", s.files.values().sum::<usize>(), s.files.len(), s.paths.len());
+    println!("total {} in {} files, {} path names", scan.files.values().sum::<usize>(), scan.files.len(), scan.paths.len());
 }

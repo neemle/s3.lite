@@ -10,12 +10,12 @@ use s3lite_admin_types::{
 const FIXTURE: &str = include_str!("../fixtures/go_sr/cases.json");
 
 fn want(name: &str) -> String {
-    let v: serde_json::Value = serde_json::from_str(FIXTURE).unwrap();
-    v[name].as_str().unwrap_or_else(|| panic!("no case {name}")).to_string()
+    let parsed: serde_json::Value = serde_json::from_str(FIXTURE).unwrap();
+    parsed[name].as_str().unwrap_or_else(|| panic!("no case {name}")).to_string()
 }
 
-fn eq<T: serde::Serialize>(name: &str, v: &T) {
-    assert_eq!(serde_json::to_string(v).unwrap(), want(name), "case {name}");
+fn eq<T: serde::Serialize>(name: &str, value: &T) {
+    assert_eq!(serde_json::to_string(value).unwrap(), want(name), "case {name}");
 }
 
 fn made_status() -> SRStatusInfo {
@@ -36,16 +36,16 @@ fn status_info_nil_and_made_maps() {
     eq("status_zero", &SRStatusInfo::default());
     eq("status_made", &made_status());
     // the handler sends a nil ILMExpiryStats when no site replicates ILM expiry
-    let mut s = made_status();
-    s.ilm_expiry_stats = GoMap::nil();
-    eq("status_nil_ilm", &s);
+    let mut sr_status_info = made_status();
+    sr_status_info.ilm_expiry_stats = GoMap::nil();
+    eq("status_nil_ilm", &sr_status_info);
 }
 
 #[test]
 fn status_info_with_data() {
     // as in the Go fixture: only Sites, StatsSummary and BucketStats are made, the other maps stay nil
-    let mut s = SRStatusInfo { enabled: true, max_buckets: 2, sites: GoMap::make(), stats_summary: GoMap::make(), bucket_stats: GoMap::make(), ..Default::default() };
-    s.sites.insert(
+    let mut sr_status_info = SRStatusInfo { enabled: true, max_buckets: 2, sites: GoMap::make(), stats_summary: GoMap::make(), bucket_stats: GoMap::make(), ..Default::default() };
+    sr_status_info.sites.insert(
         "d1".into(),
         PeerInfo {
             endpoint: "http://a:9000".into(),
@@ -56,15 +56,15 @@ fn status_info_with_data() {
             ..Default::default()
         },
     );
-    s.stats_summary.insert("d1".into(), SRSiteSummary { replicated_buckets: 1, total_buckets_count: 2, ..Default::default() });
+    sr_status_info.stats_summary.insert("d1".into(), SRSiteSummary { replicated_buckets: 1, total_buckets_count: 2, ..Default::default() });
     let state = SRBucketStatsSummary { deployment_id: "d1".into(), has_bucket: true, tag_mismatch: true, ..Default::default() };
-    s.bucket_stats.insert("b".into(), [("d1".to_string(), state)].into_iter().collect());
-    s.metrics = SRMetricsSummary { uptime: 9, ..Default::default() };
-    s.metrics.metrics.insert(
+    sr_status_info.bucket_stats.insert("b".into(), [("d1".to_string(), state)].into_iter().collect());
+    sr_status_info.metrics = SRMetricsSummary { uptime: 9, ..Default::default() };
+    sr_status_info.metrics.metrics.insert(
         "d1".into(),
         SRMetric { deployment_id: "d1".into(), endpoint: "http://a:9000".into(), online: true, replicated_size: 5, ..Default::default() },
     );
-    eq("status_full", &s);
+    eq("status_full", &sr_status_info);
 }
 
 #[test]
@@ -113,8 +113,8 @@ fn go_map_distinguishes_nil_from_empty_and_sorts_keys() {
 // ("invalid type: null, expected a sequence").
 #[test]
 fn remove_request_accepts_a_nil_site_list() {
-    let r: s3lite_admin_types::SRRemoveReq = serde_json::from_str(r#"{"requestingDepID":"","sites":null,"all":true}"#).unwrap();
-    assert!(r.remove_all && r.site_names.is_empty());
-    let r: s3lite_admin_types::SRRemoveReq = serde_json::from_str(r#"{"requestingDepID":"d","sites":["a","b"],"all":false}"#).unwrap();
-    assert_eq!(r.site_names, ["a", "b"]);
+    let parsed: s3lite_admin_types::SRRemoveReq = serde_json::from_str(r#"{"requestingDepID":"","sites":null,"all":true}"#).unwrap();
+    assert!(parsed.remove_all && parsed.site_names.is_empty());
+    let parsed: s3lite_admin_types::SRRemoveReq = serde_json::from_str(r#"{"requestingDepID":"d","sites":["a","b"],"all":false}"#).unwrap();
+    assert_eq!(parsed.site_names, ["a", "b"]);
 }

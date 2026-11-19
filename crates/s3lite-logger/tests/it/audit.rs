@@ -8,19 +8,19 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 fn request_headers() -> HeaderMap {
-    let mut h = HeaderMap::new();
-    h.insert("user-agent", HeaderValue::from_static("mc/2"));
-    h.append("x-custom", HeaderValue::from_static("one"));
-    h.append("x-custom", HeaderValue::from_static("two"));
-    h
+    let mut dir = HeaderMap::new();
+    dir.insert("user-agent", HeaderValue::from_static("mc/2"));
+    dir.append("x-custom", HeaderValue::from_static("one"));
+    dir.append("x-custom", HeaderValue::from_static("two"));
+    dir
 }
 
 fn response_headers(pairs: &[(&'static str, &'static str)]) -> HeaderMap {
-    let mut h = HeaderMap::new();
-    for (k, v) in pairs {
-        h.insert(*k, HeaderValue::from_static(v));
+    let mut dir = HeaderMap::new();
+    for (k, value) in pairs {
+        dir.insert(*k, HeaderValue::from_static(value));
     }
-    h
+    dir
 }
 
 fn call<'a>(request_headers: &'a HeaderMap, response_headers: &'a HeaderMap) -> AuditCall<'a> {
@@ -56,24 +56,24 @@ fn to_entry_reads_the_request_and_the_response_headers() {
     // the ETag is quoted on the wire, the entry shows it without the quotes
     response.insert("etag", HeaderValue::from_static("\"abc\""));
     let claims = HashMap::from([("sub".to_string(), serde_json::json!("u1"))]);
-    let e = message::to_entry(&call(&request, &response), claims, "dep-1");
-    assert_eq!((e.version.as_str(), e.deployment_id.as_str()), ("1", "dep-1"));
-    assert_eq!(e.remote_host, "203.0.113.5", "the client address is the one the caller resolved");
-    assert_eq!((e.req_host.as_str(), e.req_path.as_str()), ("s3.local", "/photos/cat.jpg"));
-    assert_eq!(e.user_agent, "mc/2");
-    assert_eq!(e.request_id, "REQ1");
-    assert_eq!((e.req_query["versionId"].as_str(), e.req_query["tag"].as_str()), ("7", "a"));
-    assert_eq!(e.req_header["X-Custom"], "one,two", "repeated headers are joined with a comma");
-    assert_eq!(e.resp_header["ETag"], "abc", "the ETag loses its quotes");
-    assert_eq!(e.resp_header["Content-Type"], "image/jpeg");
-    assert_eq!(e.req_claims["sub"], "u1");
+    let entry = message::to_entry(&call(&request, &response), claims, "dep-1");
+    assert_eq!((entry.version.as_str(), entry.deployment_id.as_str()), ("1", "dep-1"));
+    assert_eq!(entry.remote_host, "203.0.113.5", "the client address is the one the caller resolved");
+    assert_eq!((entry.req_host.as_str(), entry.req_path.as_str()), ("s3.local", "/photos/cat.jpg"));
+    assert_eq!(entry.user_agent, "mc/2");
+    assert_eq!(entry.request_id, "REQ1");
+    assert_eq!((entry.req_query["versionId"].as_str(), entry.req_query["tag"].as_str()), ("7", "a"));
+    assert_eq!(entry.req_header["X-Custom"], "one,two", "repeated headers are joined with a comma");
+    assert_eq!(entry.resp_header["ETag"], "abc", "the ETag loses its quotes");
+    assert_eq!(entry.resp_header["Content-Type"], "image/jpeg");
+    assert_eq!(entry.req_claims["sub"], "u1");
 }
 
 #[test]
 fn the_entry_constructors_stamp_the_version_and_deployment() {
-    let e = message::new_entry("dep-2");
-    assert_eq!((e.version.as_str(), e.deployment_id.as_str()), (message::VERSION, "dep-2"));
-    assert!(e.event.is_empty() && e.trigger.is_empty());
+    let entry = message::new_entry("dep-2");
+    assert_eq!((entry.version.as_str(), entry.deployment_id.as_str()), (message::VERSION, "dep-2"));
+    assert!(entry.event.is_empty() && entry.trigger.is_empty());
 }
 
 #[test]
@@ -84,19 +84,19 @@ fn audit_log_sends_an_incoming_entry_with_the_response_statistics() {
     audit_targets(&[&sink]);
     let (request, response) = (request_headers(), response_headers(&[("x-amz-request-id", "R2")]));
     logger::audit_log_with(&ctx_with_request_info(), Some(&call(&request, &response)), (HashMap::new(), &[]), response_info());
-    let a = sink.audits.lock();
-    assert_eq!(a.len(), 1);
-    let e = &a[0];
-    assert_eq!((e.trigger.as_str(), e.deployment_id.as_str()), ("incoming", "dep-9"));
-    assert_eq!(e.remote_host, "203.0.113.5");
-    assert_eq!(e.request_id, "R2");
-    assert_eq!((e.api.name.as_str(), e.api.bucket.as_str(), e.api.object.as_str()), ("GetObject", "photos", "cat.jpg"));
-    assert_eq!((e.api.status_code, e.api.status.as_str()), (404, "Not Found"));
-    assert_eq!((e.api.input_bytes, e.api.output_bytes, e.api.header_bytes), (11, 120, 30));
-    assert_eq!(e.api.time_to_first_byte_in_ns, "2000000");
-    assert_eq!(e.api.time_to_first_byte, "2000000ns");
-    assert!(e.api.time_to_response_in_ns.parse::<i64>().unwrap() >= 0);
-    assert_eq!(e.tags["pool"], "1");
+    let audits = sink.audits.lock();
+    assert_eq!(audits.len(), 1);
+    let entry = &audits[0];
+    assert_eq!((entry.trigger.as_str(), entry.deployment_id.as_str()), ("incoming", "dep-9"));
+    assert_eq!(entry.remote_host, "203.0.113.5");
+    assert_eq!(entry.request_id, "R2");
+    assert_eq!((entry.api.name.as_str(), entry.api.bucket.as_str(), entry.api.object.as_str()), ("GetObject", "photos", "cat.jpg"));
+    assert_eq!((entry.api.status_code, entry.api.status.as_str()), (404, "Not Found"));
+    assert_eq!((entry.api.input_bytes, entry.api.output_bytes, entry.api.header_bytes), (11, 120, 30));
+    assert_eq!(entry.api.time_to_first_byte_in_ns, "2000000");
+    assert_eq!(entry.api.time_to_first_byte, "2000000ns");
+    assert!(entry.api.time_to_response_in_ns.parse::<i64>().unwrap() >= 0);
+    assert_eq!(entry.tags["pool"], "1");
 }
 
 #[test]
@@ -109,8 +109,8 @@ fn the_status_text_is_the_one_go_prints() {
         let info = ResponseInfo { status_code: code, ..response_info().unwrap() };
         logger::audit_log_with(&ctx_with_request_info(), Some(&call(&request, &response)), (HashMap::new(), &[]), Some(info));
     }
-    let a = sink.audits.lock();
-    let texts: Vec<&str> = a.iter().map(|e| e.api.status.as_str()).collect();
+    let audits = sink.audits.lock();
+    let texts: Vec<&str> = audits.iter().map(|entry| entry.api.status.as_str()).collect();
     assert_eq!(texts, ["OK", "Request Entity Too Large", "Request URI Too Long", "Requested Range Not Satisfiable", ""]);
 }
 
@@ -121,10 +121,10 @@ fn without_response_statistics_the_status_is_empty_and_the_output_unknown() {
     audit_targets(&[&sink]);
     let (request, response) = (request_headers(), HeaderMap::new());
     logger::audit_log_with(&ctx_with_request_info(), Some(&call(&request, &response)), (HashMap::new(), &[]), None);
-    let a = sink.audits.lock();
-    assert_eq!(a[0].api.output_bytes, -1, "-1 marks unknown output bytes");
-    assert_eq!(a[0].api.status_code, 0);
-    assert!(a[0].api.time_to_first_byte.is_empty(), "a zero TTFB is not reported");
+    let audits = sink.audits.lock();
+    assert_eq!(audits[0].api.output_bytes, -1, "-1 marks unknown output bytes");
+    assert_eq!(audits[0].api.status_code, 0);
+    assert!(audits[0].api.time_to_first_byte.is_empty(), "a zero TTFB is not reported");
 }
 
 #[test]
@@ -137,10 +137,10 @@ fn filter_keys_are_removed_from_every_map() {
     request.insert("secret", HeaderValue::from_static("x"));
     let response = response_headers(&[("secret", "y")]);
     logger::audit_log_with(&ctx_with_request_info(), Some(&call(&request, &response)), (claims, &["secret", "Secret"]), None);
-    let a = sink.audits.lock();
-    assert!(!a[0].req_claims.contains_key("secret") && a[0].req_claims.contains_key("keep"));
-    assert!(!a[0].req_header.contains_key("Secret"));
-    assert!(!a[0].resp_header.contains_key("Secret"));
+    let audits = sink.audits.lock();
+    assert!(!audits[0].req_claims.contains_key("secret") && audits[0].req_claims.contains_key("keep"));
+    assert!(!audits[0].req_header.contains_key("Secret"));
+    assert!(!audits[0].resp_header.contains_key("Secret"));
 }
 
 #[test]
@@ -152,12 +152,12 @@ fn audit_log_without_a_call_sends_the_context_entry() {
     logger::audit_log_with(&ctx(), None, (HashMap::new(), &[]), None);
     let mut entry = message::new_entry("custom");
     entry.event = "internal".into();
-    let c = logger::set_audit_entry(&ctx(), std::sync::Arc::new(entry));
-    logger::audit_log_with(&c, None, (HashMap::new(), &[]), None);
-    let a = sink.audits.lock();
-    assert_eq!((a[0].version.as_str(), a[0].deployment_id.as_str()), ("1", "dep-9"), "the default entry takes the hook's deployment ID");
-    assert_eq!((a[1].deployment_id.as_str(), a[1].event.as_str()), ("custom", "internal"));
-    assert_eq!(logger::get_audit_entry(&c).event, "internal");
+    let test_set_audit_entry = logger::set_audit_entry(&ctx(), std::sync::Arc::new(entry));
+    logger::audit_log_with(&test_set_audit_entry, None, (HashMap::new(), &[]), None);
+    let audits = sink.audits.lock();
+    assert_eq!((audits[0].version.as_str(), audits[0].deployment_id.as_str()), ("1", "dep-9"), "the default entry takes the hook's deployment ID");
+    assert_eq!((audits[1].deployment_id.as_str(), audits[1].event.as_str()), ("custom", "internal"));
+    assert_eq!(logger::get_audit_entry(&test_set_audit_entry).event, "internal");
 }
 
 #[test]
@@ -192,9 +192,9 @@ fn a_reply_without_a_first_byte_time_leaves_the_time_to_first_byte_empty() {
     let (request, response) = (request_headers(), HeaderMap::new());
     let info = ResponseInfo { ttfb: Duration::ZERO, ..response_info().unwrap() };
     logger::audit_log_with(&ctx_with_request_info(), Some(&call(&request, &response)), (HashMap::new(), &[]), Some(info));
-    let a = sink.audits.lock();
-    assert_eq!((a[0].api.time_to_first_byte.as_str(), a[0].api.time_to_first_byte_in_ns.as_str()), ("", ""));
-    assert!(a[0].api.time_to_response.ends_with("ns"));
+    let audits = sink.audits.lock();
+    assert_eq!((audits[0].api.time_to_first_byte.as_str(), audits[0].api.time_to_first_byte_in_ns.as_str()), ("", ""));
+    assert!(audits[0].api.time_to_response.ends_with("ns"));
 }
 
 #[test]
@@ -211,7 +211,7 @@ fn the_objects_of_a_multi_object_request_are_listed_in_the_entry() {
     };
     let (request, response) = (request_headers(), HeaderMap::new());
     logger::audit_log_with(&set_req_info(&ctx(), request_info), Some(&call(&request, &response)), (HashMap::new(), &[]), None);
-    let a = sink.audits.lock();
-    let objects: Vec<(&str, &str)> = a[0].api.objects.iter().map(|o| (o.object_name.as_str(), o.version_id.as_str())).collect();
+    let audits = sink.audits.lock();
+    let objects: Vec<(&str, &str)> = audits[0].api.objects.iter().map(|item| (item.object_name.as_str(), item.version_id.as_str())).collect();
     assert_eq!(objects, [("a", "v1"), ("b", "")]);
 }

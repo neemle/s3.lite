@@ -46,7 +46,7 @@ K27 ## ^(?:crates/s3lite-api/src/cmd/bootstrap_peer_server(?:_gen)?\.rs|crates/s
 K28 ## ^(?:src/admin_types/users/part_02_ldap_specific_access_key_info\.rs|crates/s3lite-admin-types/src/users/part_02_ldap_specific_access_key_info\.rs|crates/s3lite-api/tests/serde_wire_names\.rs)$ ## "minioAccessKey" ## admin_types OpenIDUserAccessKeys JSON key; go-src madmin-go
 K29 ## ^(?:src/admin_types/info/|crates/s3lite-admin-types/src/info/|crates/s3lite-api/tests/serde_wire_names\.rs) ## "minio_version" ## admin_types ClusterInfo JSON key; go-src madmin-go cluster registration
 K30 ## ^crates/s3lite-api/tests/serde_wire_names\.rs$ ## "(?:minio|MinIO)" ## wire keys pinned by the test: admin_types HealthInfo section, TierConfig section, xl.json v1 release section
-K31 ## ^tests/golden_manual\.rs$ ## s\("(?:minio|MinIO)"\) ## msgp field values pinned by the golden: metric namespace and tier section name
+K31 ## ^tests/golden_manual\.rs$ ## msgp_str\("(?:minio|MinIO)"\) ## msgp field values pinned by the golden: metric namespace and tier section name
 
 # ---------------------------------------------------------------- I: infrastructure names that stay (owner decision)
 I01 ## ^(?:scripts|docker|tests|examples)/ ## \bsilo-(?:dev|target[a-z-]*|cargo|gomod|gocache|go)\b|\bSILO_TARGET_VOL\b ## infrastructure names that stay by owner decision: docker image, cache volumes, the Go reference binary .check/go_bin/silo-go, and the old volume variable still accepted by scripts/dk.sh

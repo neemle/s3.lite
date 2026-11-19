@@ -25,29 +25,43 @@ struct Nats {
     accepting: Arc<std::sync::atomic::AtomicBool>,
 }
 
+/// The state a connection thread of the fake server shares with the test.
+#[derive(Clone)]
+struct Shared {
+    connects: Arc<Mutex<Vec<serde_json::Value>>>,
+    published: Arc<Mutex<Vec<(String, Vec<u8>)>>>,
+    ack: Arc<Mutex<String>>,
+    connections: Arc<Mutex<Vec<TcpStream>>>,
+    accepting: Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// What the fake server does after one protocol line.
+enum Outcome {
+    Hangup,
+    Nothing,
+    Answer(String),
+}
+
 impl Nats {
     fn start() -> Nats {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let nats = Nats {
-            address: listener.local_addr().unwrap().to_string(),
+        let shared = Shared {
             connects: Arc::default(),
             published: Arc::default(),
             ack: Arc::new(Mutex::new(r#"{"stream":"EVENTS","seq":1}"#.to_string())),
             connections: Arc::default(),
             accepting: Arc::new(std::sync::atomic::AtomicBool::new(true)),
         };
-        let (connects, published, ack, connections, accepting) = (nats.connects.clone(), nats.published.clone(), nats.ack.clone(), nats.connections.clone(), nats.accepting.clone());
+        let nats = Nats {
+            address: listener.local_addr().unwrap().to_string(),
+            connects: shared.connects.clone(),
+            published: shared.published.clone(),
+            ack: shared.ack.clone(),
+            connections: shared.connections.clone(),
+            accepting: shared.accepting.clone(),
+        };
         let port = listener.local_addr().unwrap().port();
-        std::thread::spawn(move || {
-            for connection in listener.incoming().flatten() {
-                if !accepting.load(std::sync::atomic::Ordering::SeqCst) {
-                    continue;
-                }
-                connections.lock().push(connection.try_clone().unwrap());
-                let (connects, published, ack) = (connects.clone(), published.clone(), ack.clone());
-                std::thread::spawn(move || serve(connection, port, &connects, &published, &ack));
-            }
-        });
+        std::thread::spawn(move || accept_loop(&listener, port, &shared));
         nats
     }
 
@@ -60,6 +74,17 @@ impl Nats {
     }
 }
 
+fn accept_loop(listener: &TcpListener, port: u16, shared: &Shared) {
+    for connection in listener.incoming().flatten() {
+        if !shared.accepting.load(std::sync::atomic::Ordering::SeqCst) {
+            continue;
+        }
+        shared.connections.lock().push(connection.try_clone().unwrap());
+        let shared = shared.clone();
+        std::thread::spawn(move || serve(connection, port, &shared));
+    }
+}
+
 fn read_payload(reader: &mut BufReader<TcpStream>, length: usize) -> Option<Vec<u8>> {
     let mut payload = vec![0_u8; length + 2];
     reader.read_exact(&mut payload).ok()?;
@@ -67,7 +92,43 @@ fn read_payload(reader: &mut BufReader<TcpStream>, length: usize) -> Option<Vec<
     Some(payload)
 }
 
-fn serve(connection: TcpStream, port: u16, connects: &Mutex<Vec<serde_json::Value>>, published: &Mutex<Vec<(String, Vec<u8>)>>, ack: &Mutex<String>) {
+/// The `MSG` that answers a request published with a reply subject, when somebody subscribed to it.
+fn answer_for_reply(reply: &str, subscriptions: &[(String, String)], ack: &Mutex<String>) -> Option<String> {
+    let (_, sid) = subscriptions.iter().find(|(pattern, _)| pattern.strip_suffix(".*").is_some_and(|prefix| reply.starts_with(prefix)) || *pattern == reply)?;
+    let body = ack.lock().clone();
+    Some(format!("MSG {reply} {sid} {}\r\n{body}\r\n", body.len()))
+}
+
+fn handle_publish(words: &[&str], reader: &mut BufReader<TcpStream>, subscriptions: &[(String, String)], shared: &Shared) -> Outcome {
+    let total: usize = words[words.len() - 1].parse().unwrap();
+    let header_length: usize = if words[0] == "HPUB" { words[words.len() - 2].parse().unwrap() } else { 0 };
+    let reply = (words.len() == if words[0] == "HPUB" { 5 } else { 4 }).then(|| words[2].to_string());
+    let Some(payload) = read_payload(reader, total) else { return Outcome::Hangup };
+    shared.published.lock().push((words[1].to_string(), payload[header_length..].to_vec()));
+    match reply.and_then(|reply| answer_for_reply(&reply, subscriptions, &shared.ack)) {
+        Some(answer) => Outcome::Answer(answer),
+        None => Outcome::Nothing,
+    }
+}
+
+fn handle_line(line: &str, reader: &mut BufReader<TcpStream>, subscriptions: &mut Vec<(String, String)>, shared: &Shared) -> Outcome {
+    let words: Vec<&str> = line.trim_end().split(' ').collect();
+    match words[0] {
+        "CONNECT" => {
+            shared.connects.lock().push(serde_json::from_str(&line.trim_end()["CONNECT ".len()..]).unwrap());
+            Outcome::Nothing
+        }
+        "PING" => Outcome::Answer("PONG\r\n".to_string()),
+        "SUB" => {
+            subscriptions.push((words[1].to_string(), words[words.len() - 1].to_string()));
+            Outcome::Nothing
+        }
+        "PUB" | "HPUB" => handle_publish(&words, reader, subscriptions, shared),
+        _ => Outcome::Nothing,
+    }
+}
+
+fn serve(connection: TcpStream, port: u16, shared: &Shared) {
     let Ok(mut writer) = connection.try_clone() else { return };
     let info = format!(r#"INFO {{"server_id":"fake","server_name":"fake","version":"2.10.0","proto":1,"host":"127.0.0.1","port":{port},"max_payload":1048576,"headers":true,"jetstream":true}}"#);
     if writer.write_all(format!("{info}\r\n").as_bytes()).is_err() {
@@ -81,35 +142,11 @@ fn serve(connection: TcpStream, port: u16, connects: &Mutex<Vec<serde_json::Valu
         if reader.read_line(&mut line).unwrap_or(0) == 0 {
             return;
         }
-        let words: Vec<&str> = line.trim_end().split(' ').collect();
-        let answer = match words[0] {
-            "CONNECT" => {
-                connects.lock().push(serde_json::from_str(&line.trim_end()["CONNECT ".len()..]).unwrap());
-                None
-            }
-            "PING" => Some("PONG\r\n".to_string()),
-            "SUB" => {
-                subscriptions.push((words[1].to_string(), words[words.len() - 1].to_string()));
-                None
-            }
-            "PUB" | "HPUB" => {
-                let total: usize = words[words.len() - 1].parse().unwrap();
-                let header_length: usize = if words[0] == "HPUB" { words[words.len() - 2].parse().unwrap() } else { 0 };
-                let reply = (words.len() == if words[0] == "HPUB" { 5 } else { 4 }).then(|| words[2].to_string());
-                let Some(payload) = read_payload(&mut reader, total) else { return };
-                published.lock().push((words[1].to_string(), payload[header_length..].to_vec()));
-                reply.and_then(|reply| {
-                    let (_, sid) = subscriptions.iter().find(|(pattern, _)| pattern.strip_suffix(".*").is_some_and(|prefix| reply.starts_with(prefix)) || *pattern == reply)?;
-                    let body = ack.lock().clone();
-                    Some(format!("MSG {reply} {sid} {}\r\n{body}\r\n", body.len()))
-                })
-            }
-            _ => None,
-        };
-        if let Some(answer) = answer {
-            if writer.write_all(answer.as_bytes()).is_err() {
-                return;
-            }
+        match handle_line(&line, &mut reader, &mut subscriptions, shared) {
+            Outcome::Hangup => return,
+            Outcome::Nothing => {}
+            Outcome::Answer(answer) if writer.write_all(answer.as_bytes()).is_err() => return,
+            Outcome::Answer(_) => {}
         }
     }
 }

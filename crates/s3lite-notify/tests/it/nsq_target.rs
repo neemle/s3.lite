@@ -55,6 +55,22 @@ fn read_line(connection: &mut TcpStream) -> Option<String> {
     Some(String::from_utf8_lossy(&line).to_string())
 }
 
+/// The body of a PUB: a length and that many bytes.
+fn read_body(connection: &mut TcpStream) -> Option<Vec<u8>> {
+    let mut length = [0_u8; 4];
+    connection.read_exact(&mut length).ok()?;
+    let mut body = vec![0_u8; u32::from_be_bytes(length) as usize];
+    connection.read_exact(&mut body).ok()?;
+    Some(body)
+}
+
+fn reply_frame(frame_type: u32, text: &str) -> Vec<u8> {
+    let mut frame = ((text.len() + 4) as u32).to_be_bytes().to_vec();
+    frame.extend_from_slice(&frame_type.to_be_bytes());
+    frame.extend_from_slice(text.as_bytes());
+    frame
+}
+
 fn serve(mut connection: TcpStream, commands: &Mutex<Vec<String>>, bodies: &Mutex<Vec<Vec<u8>>>, reply: &Mutex<Reply>) {
     let mut magic = [0_u8; 4];
     if connection.read_exact(&mut magic).is_err() {
@@ -65,25 +81,14 @@ fn serve(mut connection: TcpStream, commands: &Mutex<Vec<String>>, bodies: &Mute
         if !line.starts_with("PUB ") {
             continue;
         }
-        let mut length = [0_u8; 4];
-        let mut body = Vec::new();
-        if connection.read_exact(&mut length).is_err() {
-            return;
-        }
-        body.resize(u32::from_be_bytes(length) as usize, 0);
-        if connection.read_exact(&mut body).is_err() {
-            return;
-        }
+        let Some(body) = read_body(&mut connection) else { return };
         bodies.lock().push(body);
         let (frame_type, text) = match *reply.lock() {
             Reply::Ok => (0_u32, "OK"),
             Reply::Error(text) => (1, text),
             Reply::HangUp => return,
         };
-        let mut frame = ((text.len() + 4) as u32).to_be_bytes().to_vec();
-        frame.extend_from_slice(&frame_type.to_be_bytes());
-        frame.extend_from_slice(text.as_bytes());
-        if connection.write_all(&frame).is_err() {
+        if connection.write_all(&reply_frame(frame_type, text)).is_err() {
             return;
         }
     }

@@ -3,9 +3,9 @@ use super::common::s3_doc;
 use s3lite_bucket_rules::domain::bucket_rules::cors::*;
 
 fn rule(origins: &[&str], methods: &[&str], extra: &str) -> String {
-    let o: String = origins.iter().map(|v| format!("<AllowedOrigin>{v}</AllowedOrigin>")).collect();
-    let m: String = methods.iter().map(|v| format!("<AllowedMethod>{v}</AllowedMethod>")).collect();
-    format!("<CORSRule>{o}{m}{extra}</CORSRule>")
+    let test_origins: String = origins.iter().map(|origin| format!("<AllowedOrigin>{origin}</AllowedOrigin>")).collect();
+    let test_methods: String = methods.iter().map(|origin| format!("<AllowedMethod>{origin}</AllowedMethod>")).collect();
+    format!("<CORSRule>{test_origins}{test_methods}{extra}</CORSRule>")
 }
 
 fn parse(body: &str) -> anyhow::Result<Config> {
@@ -20,11 +20,11 @@ const FULL: &str = "<ID>web</ID><AllowedHeader>x-amz-*</AllowedHeader><AllowedHe
 #[test]
 fn an_aws_document_parses_into_rules() {
     let config = parse(&rule(&["https://example.com", "https://*.example.org"], &["GET", "PUT"], FULL)).unwrap();
-    let r = &config.cors_rules[0];
-    assert_eq!(r.id, "web");
-    assert_eq!(r.allowed_origins, vec!["https://example.com", "https://*.example.org"]);
-    assert_eq!(r.allowed_methods, vec!["GET", "PUT"]);
-    assert_eq!((r.allowed_headers.len(), r.expose_headers.clone(), r.max_age_seconds), (2, vec!["ETag".to_string()], 3000));
+    let cors_rule = &config.cors_rules[0];
+    assert_eq!(cors_rule.id, "web");
+    assert_eq!(cors_rule.allowed_origins, vec!["https://example.com", "https://*.example.org"]);
+    assert_eq!(cors_rule.allowed_methods, vec!["GET", "PUT"]);
+    assert_eq!((cors_rule.allowed_headers.len(), cors_rule.expose_headers.clone(), cors_rule.max_age_seconds), (2, vec!["ETag".to_string()], 3000));
 }
 
 #[test]
@@ -35,12 +35,12 @@ fn the_first_rule_with_matching_origin_and_method_wins() {
         rule(&["https://*.example"], &["GET", "DELETE"], "<ID>two</ID>")
     );
     let config = parse(&body).unwrap();
-    let (r, origin, ok) = config.match_rule("https://a.example", "GET");
-    assert!(ok && r.unwrap().id == "one" && origin == "https://a.example");
-    let (r, origin, ok) = config.match_rule("https://b.example", "GET");
-    assert!(ok && r.unwrap().id == "two" && origin == "https://*.example");
-    let (r, _, ok) = config.match_rule("https://a.example", "DELETE");
-    assert!(ok && r.unwrap().id == "two", "rule one does not allow DELETE, rule two matches the wildcard");
+    let (matched_rule, origin, ok) = config.match_rule("https://a.example", "GET");
+    assert!(ok && matched_rule.unwrap().id == "one" && origin == "https://a.example");
+    let (matched_rule, origin, ok) = config.match_rule("https://b.example", "GET");
+    assert!(ok && matched_rule.unwrap().id == "two" && origin == "https://*.example");
+    let (matched_rule, _, ok) = config.match_rule("https://a.example", "DELETE");
+    assert!(ok && matched_rule.unwrap().id == "two", "rule one does not allow DELETE, rule two matches the wildcard");
     assert!(!config.match_rule("https://other.test", "GET").2);
     assert!(!config.match_rule("https://a.example", "HEAD").2);
 }
@@ -54,14 +54,14 @@ fn preflight_requires_every_requested_header_to_be_allowed() {
         "<ID>open</ID><AllowedHeader>*</AllowedHeader><MaxAgeSeconds>60</MaxAgeSeconds>",
     );
     let config = parse(&format!("{strict}{open}")).unwrap();
-    let ask = |h: &[&str]| {
-        config.match_preflight("https://a.example", "PUT", &h.iter().map(std::string::ToString::to_string).collect::<Vec<_>>())
+    let ask = |texts: &[&str]| {
+        config.match_preflight("https://a.example", "PUT", &texts.iter().map(std::string::ToString::to_string).collect::<Vec<_>>())
     };
-    let (r, _, allowed, age, ok) = ask(&["Content-Type"]);
-    assert!(ok && r.unwrap().id == "strict" && allowed == Some(vec!["Content-Type".to_string()]) && age.is_none());
-    let (r, _, allowed, age, ok) = ask(&["Content-Type", "X-Custom"]);
-    assert!(ok && r.unwrap().id == "open", "the stricter earlier rule must not shadow the later one");
-    assert_eq!((allowed.map(|a| a.len()), age), (Some(2), Some(60)));
+    let (matched_rule, _, allowed, age, ok) = ask(&["Content-Type"]);
+    assert!(ok && matched_rule.unwrap().id == "strict" && allowed == Some(vec!["Content-Type".to_string()]) && age.is_none());
+    let (matched_rule, _, allowed, age, ok) = ask(&["Content-Type", "X-Custom"]);
+    assert!(ok && matched_rule.unwrap().id == "open", "the stricter earlier rule must not shadow the later one");
+    assert_eq!((allowed.map(|headers| headers.len()), age), (Some(2), Some(60)));
     let (_, _, allowed, _, ok) = ask(&[]);
     assert!(ok && allowed.is_none(), "no request headers, nothing to echo");
 }
@@ -69,12 +69,12 @@ fn preflight_requires_every_requested_header_to_be_allowed() {
 #[test]
 fn header_patterns_are_case_insensitive_with_one_wildcard() {
     let config = parse(&rule(&["*"], &["GET"], "<AllowedHeader>X-Amz-*</AllowedHeader>")).unwrap();
-    let r = &config.cors_rules[0];
+    let cors_rule = &config.cors_rules[0];
     let (allowed, ok) =
-        r.filter_allowed_headers(&["x-amz-meta-a".to_string(), " X-AMZ-Date ".to_string(), String::new()]);
+        cors_rule.filter_allowed_headers(&["x-amz-meta-a".to_string(), " X-AMZ-Date ".to_string(), String::new()]);
     assert!(ok);
     assert_eq!(allowed.unwrap(), vec!["x-amz-meta-a", "X-AMZ-Date"]);
-    assert_eq!(r.filter_allowed_headers(&["authorization".to_string()]), (None, false));
+    assert_eq!(cors_rule.filter_allowed_headers(&["authorization".to_string()]), (None, false));
 }
 
 #[test]
@@ -94,29 +94,29 @@ fn wildcard_matching_is_prefix_and_suffix() {
 
 #[test]
 fn validation_applies_the_s3_limits() {
-    let m = "GET";
+    let method = "GET";
     let long_id = "x".repeat(256);
     let cases: Vec<(&str, String)> = vec![
         ("no rules", String::new()),
-        ("no origin", rule(&[], &[m], "")),
+        ("no origin", rule(&[], &[method], "")),
         ("no method", rule(&["*"], &[], "")),
         ("bad method", rule(&["*"], &["PATCH"], "")),
-        ("two origin wildcards", rule(&["https://*.*.example"], &[m], "")),
-        ("question mark", rule(&["https://a?.example"], &[m], "")),
-        ("empty origin", rule(&[""], &[m], "")),
-        ("long id", rule(&["*"], &[m], &format!("<ID>{long_id}</ID>"))),
-        ("negative age", rule(&["*"], &[m], "<MaxAgeSeconds>-1</MaxAgeSeconds>")),
-        ("age not a number", rule(&["*"], &[m], "<MaxAgeSeconds>soon</MaxAgeSeconds>")),
-        ("age over i32", rule(&["*"], &[m], "<MaxAgeSeconds>2147483648</MaxAgeSeconds>")),
-        ("empty expose header", rule(&["*"], &[m], "<ExposeHeader></ExposeHeader>")),
-        ("two header wildcards", rule(&["*"], &[m], "<AllowedHeader>a*b*c</AllowedHeader>")),
+        ("two origin wildcards", rule(&["https://*.*.example"], &[method], "")),
+        ("question mark", rule(&["https://a?.example"], &[method], "")),
+        ("empty origin", rule(&[""], &[method], "")),
+        ("long id", rule(&["*"], &[method], &format!("<ID>{long_id}</ID>"))),
+        ("negative age", rule(&["*"], &[method], "<MaxAgeSeconds>-1</MaxAgeSeconds>")),
+        ("age not a number", rule(&["*"], &[method], "<MaxAgeSeconds>soon</MaxAgeSeconds>")),
+        ("age over i32", rule(&["*"], &[method], "<MaxAgeSeconds>2147483648</MaxAgeSeconds>")),
+        ("empty expose header", rule(&["*"], &[method], "<ExposeHeader></ExposeHeader>")),
+        ("two header wildcards", rule(&["*"], &[method], "<AllowedHeader>a*b*c</AllowedHeader>")),
     ];
     for (name, body) in cases {
         assert!(parse(&body).is_err(), "{name} must be refused");
     }
-    let hundred = rule(&["*"], &[m], "").repeat(100);
+    let hundred = rule(&["*"], &[method], "").repeat(100);
     assert_eq!(parse(&hundred).unwrap().cors_rules.len(), 100);
-    assert!(parse(&rule(&["*"], &[m], "").repeat(101)).is_err(), "more than 100 rules");
+    assert!(parse(&rule(&["*"], &[method], "").repeat(101)).is_err(), "more than 100 rules");
 }
 
 #[test]

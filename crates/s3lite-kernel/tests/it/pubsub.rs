@@ -14,12 +14,12 @@ struct Ev {
 }
 
 impl Serialize for Ev {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+    fn serialize<S: serde::Serializer>(&self, text: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
         if self.msg == "poison" {
             return Err(serde::ser::Error::custom("cannot serialize"));
         }
-        let mut state = s.serialize_struct("Ev", 2)?;
+        let mut state = text.serialize_struct("Ev", 2)?;
         state.serialize_field("kind", &self.kind)?;
         state.serialize_field("msg", &self.msg)?;
         state.end()
@@ -46,17 +46,17 @@ async fn eventually(what: &str, mut cond: impl FnMut() -> bool) {
 
 #[test]
 fn mask_bit_algebra() {
-    let (a, b) = (Mask(0b0110), Mask(0b0011));
-    assert_eq!(a & b, Mask(0b0010));
-    assert_eq!(a | b, Mask(0b0111));
-    let mut c = Mask::default();
-    c |= a;
-    assert_eq!(c, a);
+    let (mask, other_mask) = (Mask(0b0110), Mask(0b0011));
+    assert_eq!(mask & other_mask, Mask(0b0010));
+    assert_eq!(mask | other_mask, Mask(0b0111));
+    let mut third_mask = Mask::default();
+    third_mask |= mask;
+    assert_eq!(third_mask, mask);
     assert!(Mask(0b0111).includes(Mask(0b0101)));
     assert!(!Mask(0b0101).includes(Mask(0b0111)));
     assert!(Mask(1).includes(Mask(0)), "every mask contains the empty mask");
-    assert!(a.overlaps(b));
-    assert!(!Mask(0b1000).overlaps(b));
+    assert!(mask.overlaps(other_mask));
+    assert!(!Mask(0b1000).overlaps(other_mask));
     assert!(!Mask(0).overlaps(MASK_ALL));
     assert!(Mask(8).single_type());
     assert!(!Mask(0).single_type());
@@ -66,17 +66,17 @@ fn mask_bit_algebra() {
 
 #[test]
 fn mask_mutators() {
-    let mut m = Mask::default();
-    m.from_uint64(0b100);
-    assert_eq!(m, Mask(4));
-    m.merge(Mask(1));
-    assert_eq!(m, Mask(5));
-    m.merge(Mask(2));
-    assert_eq!(m, Mask(7));
-    m.set_if(false, Mask(8));
-    assert_eq!(m, Mask(7));
-    m.set_if(true, Mask(8));
-    assert_eq!(m, Mask(15));
+    let mut mask = Mask::default();
+    mask.from_uint64(0b100);
+    assert_eq!(mask, Mask(4));
+    mask.merge(Mask(1));
+    assert_eq!(mask, Mask(5));
+    mask.merge(Mask(2));
+    assert_eq!(mask, Mask(7));
+    mask.set_if(false, Mask(8));
+    assert_eq!(mask, Mask(7));
+    mask.set_if(true, Mask(8));
+    assert_eq!(mask, Mask(15));
 }
 
 #[tokio::test]
@@ -105,7 +105,7 @@ async fn publish_reaches_only_matching_subscribers() {
 async fn filters_are_applied_per_subscriber() {
     let ps = new::<Ev, Mask>(0);
     let (sender, mut receiver) = mpsc::channel(8);
-    let filter: SubFilter<Ev> = Some(Arc::new(|e: &Ev| e.msg.starts_with("keep")));
+    let filter: SubFilter<Ev> = Some(Arc::new(|entry: &Ev| entry.msg.starts_with("keep")));
     ps.subscribe(MASK_ALL, sender, CancellationToken::new(), filter).unwrap();
     ps.publish(ev(1, "drop me"));
     ps.publish(ev(1, "keep me"));
@@ -167,7 +167,7 @@ async fn subscribe_json_pumps_newline_terminated_json_and_releases_the_tracker()
     let (sender, mut receiver) = mpsc::channel(8);
     let done = CancellationToken::new();
     let tracker = TaskTracker::new();
-    let filter: SubFilter<Ev> = Some(Arc::new(|e: &Ev| e.msg != "skip"));
+    let filter: SubFilter<Ev> = Some(Arc::new(|entry: &Ev| entry.msg != "skip"));
     ps.subscribe_json(Mask(1), sender, done.clone(), SubscribeJSONOpts { filter, tracker: Some(tracker.clone()), byte_buffer: None }).unwrap();
     assert_eq!(ps.subscribers(), 1);
     ps.publish(ev(1, "skip"));

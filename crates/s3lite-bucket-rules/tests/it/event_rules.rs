@@ -3,9 +3,9 @@ use super::common::tid;
 use s3lite_bucket_rules::internal::event::*;
 
 fn ids(set: &TargetIDSet) -> Vec<String> {
-    let mut v: Vec<String> = set.iter().map(s3lite_bucket_rules::internal::event::TargetID::string).collect();
-    v.sort();
-    v
+    let mut test_set: Vec<String> = set.iter().map(s3lite_bucket_rules::internal::event::TargetID::string).collect();
+    test_set.sort();
+    test_set
 }
 
 #[test]
@@ -38,20 +38,20 @@ fn rules_collect_targets_per_pattern_and_match_object_names() {
 
 #[test]
 fn rules_union_and_difference_are_set_operations_per_pattern() {
-    let mut a = Rules::new();
-    a.add_entry("p/*", tid("1", "x"));
-    a.add_entry("p/*", tid("2", "x"));
-    let mut b = Rules::new();
-    b.add_entry("p/*", tid("2", "x"));
-    b.add_entry("q/*", tid("3", "x"));
-    let union = a.union(&b);
+    let mut rules = Rules::new();
+    rules.add_entry("p/*", tid("1", "x"));
+    rules.add_entry("p/*", tid("2", "x"));
+    let mut second_rules = Rules::new();
+    second_rules.add_entry("p/*", tid("2", "x"));
+    second_rules.add_entry("q/*", tid("3", "x"));
+    let union = rules.union(&second_rules);
     assert_eq!(union.len(), 2);
     assert_eq!(ids(&union["p/*"]), vec!["1:x", "2:x"]);
-    let diff = a.difference(&b);
+    let diff = rules.difference(&second_rules);
     assert_eq!(diff.len(), 1);
     assert_eq!(ids(&diff["p/*"]), vec!["1:x"]);
-    assert!(a.difference(&a).is_empty(), "patterns whose set becomes empty are dropped");
-    assert_eq!(a.duplicate(), a);
+    assert!(rules.difference(&rules).is_empty(), "patterns whose set becomes empty are dropped");
+    assert_eq!(rules.duplicate(), rules);
 }
 
 #[test]

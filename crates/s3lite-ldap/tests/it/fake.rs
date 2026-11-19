@@ -32,57 +32,57 @@ pub enum Filter {
 }
 
 impl Filter {
-    pub fn decode(e: &El) -> Filter {
+    pub fn decode(element: &El) -> Filter {
         // primitive elements (present) carry text, not children
-        let k = if e.tag & 0x20 != 0 { e.kids() } else { Vec::new() };
+        let k = if element.tag & 0x20 != 0 { element.kids() } else { Vec::new() };
         let pair = |k: &[El]| (k[0].text(), k[1].text());
-        match e.tag {
+        match element.tag {
             0xa0 => Filter::And(k.iter().map(Filter::decode).collect()),
             0xa1 => Filter::Or(k.iter().map(Filter::decode).collect()),
             0xa2 => Filter::Not(Box::new(Filter::decode(&k[0]))),
             0xa3 => Filter::Eq(pair(&k).0, pair(&k).1),
-            0xa4 => Filter::Substr(k[0].text(), k[1].kids().iter().map(|p| (p.tag, p.text())).collect()),
+            0xa4 => Filter::Substr(k[0].text(), k[1].kids().iter().map(|kid| (kid.tag, kid.text())).collect()),
             0xa5 => Filter::Ge(pair(&k).0, pair(&k).1),
             0xa6 => Filter::Le(pair(&k).0, pair(&k).1),
-            0x87 => Filter::Present(e.text()),
+            0x87 => Filter::Present(element.text()),
             0xa8 => Filter::Approx(pair(&k).0, pair(&k).1),
             0xa9 => {
-                let get = |t: u8| k.iter().find(|x| x.tag == t).map(super::ber::El::text).unwrap_or_default();
+                let get = |tag: u8| k.iter().find(|x| x.tag == tag).map(super::ber::El::text).unwrap_or_default();
                 Filter::Ext(get(0x81), get(0x82), get(0x83), k.iter().any(|x| x.tag == 0x84 && x.content == [0xff]))
             }
-            t => panic!("fake server: unknown filter tag {:#x}", t),
+            tag => panic!("fake server: unknown filter tag {:#x}", tag),
         }
     }
 
     /// Does the entry match? Attribute names and values compare case-insensitively (like caseIgnoreMatch).
-    pub fn matches(&self, e: &Entry) -> bool {
-        let vals = |a: &str| e.values(a);
+    pub fn matches(&self, entry: &Entry) -> bool {
+        let vals = |attr: &str| entry.values(attr);
         match self {
-            Filter::And(f) => f.iter().all(|x| x.matches(e)),
-            Filter::Or(f) => f.iter().any(|x| x.matches(e)),
-            Filter::Not(f) => !f.matches(e),
-            Filter::Eq(a, v) | Filter::Approx(a, v) => vals(a).iter().any(|x| x.eq_ignore_ascii_case(v)),
-            Filter::Ge(a, v) => vals(a).iter().any(|x| x.to_lowercase() >= v.to_lowercase()),
-            Filter::Le(a, v) => vals(a).iter().any(|x| x.to_lowercase() <= v.to_lowercase()),
-            Filter::Present(a) => a.eq_ignore_ascii_case("objectclass") || !vals(a).is_empty(),
-            Filter::Substr(a, parts) => vals(a).iter().any(|x| substr_match(&x.to_lowercase(), parts)),
+            Filter::And(f) => f.iter().all(|x| x.matches(entry)),
+            Filter::Or(f) => f.iter().any(|x| x.matches(entry)),
+            Filter::Not(f) => !f.matches(entry),
+            Filter::Eq(attr, value) | Filter::Approx(attr, value) => vals(attr).iter().any(|x| x.eq_ignore_ascii_case(value)),
+            Filter::Ge(attr, value) => vals(attr).iter().any(|x| x.to_lowercase() >= value.to_lowercase()),
+            Filter::Le(attr, value) => vals(attr).iter().any(|x| x.to_lowercase() <= value.to_lowercase()),
+            Filter::Present(attr) => attr.eq_ignore_ascii_case("objectclass") || !vals(attr).is_empty(),
+            Filter::Substr(attr, parts) => vals(attr).iter().any(|x| substr_match(&x.to_lowercase(), parts)),
             Filter::Ext(..) => false,
         }
     }
 }
 
-fn substr_match(v: &str, parts: &[(u8, String)]) -> bool {
-    let mut rest = v;
-    for (tag, p) in parts {
-        let p = p.to_lowercase();
+fn substr_match(subject: &str, parts: &[(u8, String)]) -> bool {
+    let mut rest = subject;
+    for (tag, part) in parts {
+        let part = part.to_lowercase();
         match tag {
-            0x80 => match rest.strip_prefix(&p) {
-                Some(r) => rest = r,
+            0x80 => match rest.strip_prefix(&part) {
+                Some(tail) => rest = tail,
                 None => return false,
             },
-            0x82 => return rest.ends_with(&p),
-            _ => match rest.find(&p) {
-                Some(i) => rest = &rest[i + p.len()..],
+            0x82 => return rest.ends_with(&part),
+            _ => match rest.find(&part) {
+                Some(i) => rest = &rest[i + part.len()..],
                 None => return false,
             },
         }
@@ -97,27 +97,27 @@ impl std::fmt::Display for Filter {
             Filter::And(x) => write!(f, "(&{})", list(x)),
             Filter::Or(x) => write!(f, "(|{})", list(x)),
             Filter::Not(x) => write!(f, "(!{})", x),
-            Filter::Eq(a, v) => write!(f, "({}={})", a, v),
-            Filter::Ge(a, v) => write!(f, "({}>={})", a, v),
-            Filter::Le(a, v) => write!(f, "({}<={})", a, v),
-            Filter::Approx(a, v) => write!(f, "({}~={})", a, v),
-            Filter::Present(a) => write!(f, "({}=*)", a),
-            Filter::Substr(a, parts) => {
-                let mut s = String::new();
-                if parts.first().is_none_or(|p| p.0 != 0x80) {
-                    s.push('*');
+            Filter::Eq(attr, value) => write!(f, "({}={})", attr, value),
+            Filter::Ge(attr, value) => write!(f, "({}>={})", attr, value),
+            Filter::Le(attr, value) => write!(f, "({}<={})", attr, value),
+            Filter::Approx(attr, value) => write!(f, "({}~={})", attr, value),
+            Filter::Present(attr) => write!(f, "({}=*)", attr),
+            Filter::Substr(attr, parts) => {
+                let mut rendered = String::new();
+                if parts.first().is_none_or(|part| part.0 != 0x80) {
+                    rendered.push('*');
                 }
-                for (tag, p) in parts {
-                    s.push_str(p);
+                for (tag, part) in parts {
+                    rendered.push_str(part);
                     if *tag != 0x82 {
-                        s.push('*');
+                        rendered.push('*');
                     }
                 }
-                write!(f, "({}={})", a, s)
+                write!(f, "({}={})", attr, rendered)
             }
-            Filter::Ext(rule, attribute, v, dn) => {
+            Filter::Ext(rule, attribute, value, dn) => {
                 let rule = if rule.is_empty() { String::new() } else { format!(":{}", rule) };
-                write!(f, "({}{}{}:={})", attribute, if *dn { ":dn" } else { "" }, rule, v)
+                write!(f, "({}{}{}:={})", attribute, if *dn { ":dn" } else { "" }, rule, value)
             }
         }
     }
@@ -150,8 +150,8 @@ pub struct Req {
     pub controls: Vec<Ctl>,
 }
 
-fn decode_controls(c: &El) -> Vec<Ctl> {
-    c.kids()
+fn decode_controls(element: &El) -> Vec<Ctl> {
+    element.kids()
         .iter()
         .map(|ctl| {
             let f = ctl.kids();
@@ -167,7 +167,7 @@ pub fn decode_req(frame: &[u8]) -> Req {
     let k = top.kids();
     let op = &k[1];
     let ok = op.kids();
-    let controls = k.get(2).filter(|c| c.tag == 0xa0).map(decode_controls).unwrap_or_default();
+    let controls = k.get(2).filter(|ctl| ctl.tag == 0xa0).map(decode_controls).unwrap_or_default();
     let op = match op.tag {
         0x60 => Op::Bind { dn: ok[1].text(), pw: ok[2].text() },
         0x42 => Op::Unbind,
@@ -178,7 +178,7 @@ pub fn decode_req(frame: &[u8]) -> Req {
             attrs: ok[7].kids().iter().map(super::ber::El::text).collect(),
         },
         0x77 => Op::Extended { oid: ok[0].text() },
-        t => Op::Other(t),
+        other => Op::Other(other),
     };
     Req { id: k[0].int(), op, controls }
 }
@@ -213,11 +213,11 @@ pub fn done(id: i64, code: i64, message: &str) -> Out {
 }
 
 pub fn entry(id: i64, dn: &str, attributes: &[(&str, Vec<&str>)]) -> Out {
-    let a: Vec<Vec<u8>> = attributes
+    let test_attributes: Vec<Vec<u8>> = attributes
         .iter()
-        .map(|(n, vs)| seq(&[oct(0x04, n.as_bytes()), tlv(0x31, &cat(&vs.iter().map(|v| oct(0x04, v.as_bytes())).collect::<Vec<_>>()))]))
+        .map(|(n, vs)| seq(&[oct(0x04, n.as_bytes()), tlv(0x31, &cat(&vs.iter().map(|value| oct(0x04, value.as_bytes())).collect::<Vec<_>>()))]))
         .collect();
-    Out::Frame(message(id, tlv(0x64, &cat(&[oct(0x04, dn.as_bytes()), seq(&a)])), vec![]))
+    Out::Frame(message(id, tlv(0x64, &cat(&[oct(0x04, dn.as_bytes()), seq(&test_attributes)])), vec![]))
 }
 
 pub fn paging_control(cookie: &[u8]) -> Vec<u8> {
@@ -237,16 +237,16 @@ pub struct Entry {
 
 impl Entry {
     pub fn new(dn: &str, attributes: &[(&str, &[&str])]) -> Entry {
-        Entry { dn: dn.to_string(), attrs: attributes.iter().map(|(n, v)| (n.to_string(), v.iter().map(std::string::ToString::to_string).collect())).collect() }
+        Entry { dn: dn.to_string(), attrs: attributes.iter().map(|(n, values)| (n.to_string(), values.iter().map(std::string::ToString::to_string).collect())).collect() }
     }
     pub fn values(&self, name: &str) -> Vec<String> {
-        self.attrs.iter().filter(|(n, _)| n.eq_ignore_ascii_case(name)).flat_map(|(_, v)| v.clone()).collect()
+        self.attrs.iter().filter(|(n, _)| n.eq_ignore_ascii_case(name)).flat_map(|(_, attr)| attr.clone()).collect()
     }
 }
 
 /// The key under which DNs are compared: lower case, spaces around separators removed.
 pub fn norm_dn(dn: &str) -> String {
-    dn.split(',').map(|p| p.trim().to_lowercase()).collect::<Vec<_>>().join(",")
+    dn.split(',').map(|part| part.trim().to_lowercase()).collect::<Vec<_>>().join(",")
 }
 
 #[derive(Clone, Debug, Default)]
@@ -270,31 +270,31 @@ impl Dir {
         self.search_errors.insert((norm_dn(base), scope), code);
         self
     }
-    pub fn with(mut self, e: Entry) -> Dir {
-        self.entries.push(e);
+    pub fn with(mut self, entry: Entry) -> Dir {
+        self.entries.push(entry);
         self
     }
 
     fn in_scope(&self, base: &str, scope: i64) -> Vec<&Entry> {
-        let b = norm_dn(base);
+        let test_norm_dn = norm_dn(base);
         self.entries
             .iter()
-            .filter(|e| {
-                let d = norm_dn(&e.dn);
+            .filter(|entry| {
+                let entry_dn = norm_dn(&entry.dn);
                 match scope {
-                    0 => d == b,
-                    1 => d.split_once(',').is_some_and(|(_, parent)| parent == b),
-                    _ => d == b || d.ends_with(&format!(",{}", b)),
+                    0 => entry_dn == test_norm_dn,
+                    1 => entry_dn.split_once(',').is_some_and(|(_, parent)| parent == test_norm_dn),
+                    _ => entry_dn == test_norm_dn || entry_dn.ends_with(&format!(",{}", test_norm_dn)),
                 }
             })
             .collect()
     }
 
-    pub fn handle(&self, r: &Req) -> Vec<Out> {
-        match &r.op {
-            Op::Bind { dn, pw } => vec![self.bind(r.id, dn, pw)],
-            Op::Search { base, scope, filter, attrs, .. } => self.search(r, base, *scope, filter, attrs),
-            Op::Extended { .. } => vec![result(r.id, 0x78, 2, "unsupported extended operation")],
+    pub fn handle(&self, req: &Req) -> Vec<Out> {
+        match &req.op {
+            Op::Bind { dn, pw } => vec![self.bind(req.id, dn, pw)],
+            Op::Search { base, scope, filter, attrs, .. } => self.search(req, &SearchParams { base, scope: *scope, filter, attributes: attrs }),
+            Op::Extended { .. } => vec![result(req.id, 0x78, 2, "unsupported extended operation")],
             _ => vec![],
         }
     }
@@ -303,46 +303,55 @@ impl Dir {
         if pw.is_empty() {
             return match (dn.is_empty(), self.unauth_bind_code) {
                 (true, _) | (_, None) => bind_result(id, 0, ""),
-                (_, Some(c)) => bind_result(id, c, "unauthenticated bind refused"),
+                (_, Some(code)) => bind_result(id, code, "unauthenticated bind refused"),
             };
         }
         match self.passwords.get(&norm_dn(dn)) {
-            Some(p) if p == pw => bind_result(id, 0, ""),
+            Some(expected_pw) if expected_pw == pw => bind_result(id, 0, ""),
             _ => bind_result(id, 49, "invalid credentials"),
         }
     }
 
-    fn search(&self, r: &Req, base: &str, scope: i64, filter: &Filter, attributes: &[String]) -> Vec<Out> {
+    fn search(&self, req: &Req, params: &SearchParams) -> Vec<Out> {
+        let SearchParams { base, scope, filter, attributes } = *params;
         if let Some(code) = self.search_errors.get(&(norm_dn(base), scope)) {
-            return vec![done(r.id, *code, "search failed")];
+            return vec![done(req.id, *code, "search failed")];
         }
         if scope == 0 && self.in_scope(base, 0).is_empty() {
-            return vec![done(r.id, 32, "no such object")];
+            return vec![done(req.id, 32, "no such object")];
         }
-        let hits: Vec<&Entry> = self.in_scope(base, scope).into_iter().filter(|e| filter.matches(e)).collect();
-        let (page, ctl) = match r.controls.iter().find(|c| c.oid == PAGING_OID) {
-            Some(c) => paged(&hits, &c.value),
+        let hits: Vec<&Entry> = self.in_scope(base, scope).into_iter().filter(|candidate| filter.matches(candidate)).collect();
+        let (page, ctl) = match req.controls.iter().find(|control| control.oid == PAGING_OID) {
+            Some(control) => paged(&hits, &control.value),
             None => (hits.clone(), vec![]),
         };
-        let mut out: Vec<Out> = page.iter().map(|e| entry(r.id, &e.dn, &select(e, attributes))).collect();
-        out.push(Out::Frame(message(r.id, result_op(0x65, 0, "", ""), ctl)));
+        let mut out: Vec<Out> = page.iter().map(|candidate| entry(req.id, &candidate.dn, &select(candidate, attributes))).collect();
+        out.push(Out::Frame(message(req.id, result_op(0x65, 0, "", ""), ctl)));
         out
     }
 }
 
-fn select<'a>(e: &'a Entry, attributes: &[String]) -> Vec<(&'a str, Vec<&'a str>)> {
-    let want_all = attributes.is_empty() || attributes.iter().any(|a| a == "*");
-    e.attrs
+/// The arguments of one search request.
+struct SearchParams<'a> {
+    base: &'a str,
+    scope: i64,
+    filter: &'a Filter,
+    attributes: &'a [String],
+}
+
+fn select<'a>(entry: &'a Entry, attributes: &[String]) -> Vec<(&'a str, Vec<&'a str>)> {
+    let want_all = attributes.is_empty() || attributes.iter().any(|attr| attr == "*");
+    entry.attrs
         .iter()
-        .filter(|(n, _)| want_all || attributes.iter().any(|a| a.eq_ignore_ascii_case(n)))
-        .map(|(n, v)| (n.as_str(), v.iter().map(std::string::String::as_str).collect()))
+        .filter(|(n, _)| want_all || attributes.iter().any(|attr| attr.eq_ignore_ascii_case(n)))
+        .map(|(n, values)| (n.as_str(), values.iter().map(std::string::String::as_str).collect()))
         .collect()
 }
 
 // returns the page and the response control; the cookie is the decimal offset of the next page
-fn paged<'a>(hits: &[&'a Entry], value: &[u8]) -> (Vec<&'a Entry>, Vec<u8>) {
-    let (v, _) = ber::parse(value).expect("paging control value");
-    let k = v.kids();
+fn paged<'a>(hits: &[&'a Entry], element: &[u8]) -> (Vec<&'a Entry>, Vec<u8>) {
+    let (test_value, _) = ber::parse(element).expect("paging control value");
+    let k = test_value.kids();
     let size = k[0].int() as usize;
     let offset: usize = k[1].text().parse().unwrap_or(0);
     let end = if size == 0 { hits.len() } else { (offset + size).min(hits.len()) };
@@ -377,8 +386,8 @@ impl Stream {
 impl Read for Stream {
     fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
         match self {
-            Stream::Plain(s) => s.read(bytes),
-            Stream::Tls(s) => s.read(bytes),
+            Stream::Plain(stream) => stream.read(bytes),
+            Stream::Tls(stream) => stream.read(bytes),
         }
     }
 }
@@ -386,14 +395,14 @@ impl Read for Stream {
 impl Write for Stream {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         match self {
-            Stream::Plain(s) => s.write(bytes),
-            Stream::Tls(s) => s.write(bytes),
+            Stream::Plain(stream) => stream.write(bytes),
+            Stream::Tls(stream) => stream.write(bytes),
         }
     }
     fn flush(&mut self) -> std::io::Result<()> {
         match self {
-            Stream::Plain(s) => s.flush(),
-            Stream::Tls(s) => s.flush(),
+            Stream::Plain(stream) => stream.flush(),
+            Stream::Tls(stream) => stream.flush(),
         }
     }
 }
@@ -411,57 +420,57 @@ impl Server {
 
     /// A plain server in front of a directory (Bind / Search answered from `dir`).
     pub fn dir(directory: Dir) -> Server {
-        Server::plain(move |r| directory.handle(r))
+        Server::plain(move |request| directory.handle(request))
     }
 
     /// A server that upgrades to TLS on the StartTLS request and then serves `dir`.
     pub fn dir_starttls(directory: Dir) -> Server {
-        Server::plain(move |r| match &r.op {
-            Op::Extended { oid } if oid == START_TLS_OID => vec![result(r.id, 0x78, 0, ""), Out::StartTls],
-            _ => directory.handle(r),
+        Server::plain(move |request| match &request.op {
+            Op::Extended { oid } if oid == START_TLS_OID => vec![result(request.id, 0x78, 0, ""), Out::StartTls],
+            _ => directory.handle(request),
         })
     }
 
     /// Like `dir`, but the listener is closed after `n` connections: later dials are refused.
     pub fn dir_limited(directory: Dir, n: usize) -> Server {
-        Server::spawn(None, Box::new(move |r| directory.handle(r)), Some(n))
+        Server::spawn(None, Box::new(move |request| directory.handle(request)), Some(n))
     }
 
     /// An ldaps server that only speaks TLS 1.2.
     pub fn dir_ldaps_tls12(directory: Dir) -> Server {
-        Server::spawn(Some(crate::tls::server_config_tls12()), Box::new(move |r| directory.handle(r)), None)
+        Server::spawn(Some(crate::tls::server_config_tls12()), Box::new(move |request| directory.handle(request)), None)
     }
 
     pub fn dir_ldaps(directory: Dir) -> Server {
-        Server::ldaps(move |r| directory.handle(r))
+        Server::ldaps(move |request| directory.handle(request))
     }
 
     /// A directory server on a fixed port; None when the port cannot be bound (privileged or taken).
     pub fn dir_on(port: u16, directory: Dir) -> Option<Server> {
-        let l = TcpListener::bind(("127.0.0.1", port)).ok()?;
-        Some(Server::spawn_on(l, None, Box::new(move |r| directory.handle(r)), None))
+        let out = TcpListener::bind(("127.0.0.1", port)).ok()?;
+        Some(Server::spawn_on(out, None, Box::new(move |request| directory.handle(request)), None))
     }
 
     fn spawn(tls: Option<Arc<rustls::ServerConfig>>, handler: Handler, limit: Option<usize>) -> Server {
         Server::spawn_on(TcpListener::bind("127.0.0.1:0").unwrap(), tls, handler, limit)
     }
 
-    fn spawn_on(l: TcpListener, tls: Option<Arc<rustls::ServerConfig>>, handler: Handler, limit: Option<usize>) -> Server {
-        let port = l.local_addr().unwrap().port();
+    fn spawn_on(tcp_listener: TcpListener, tls: Option<Arc<rustls::ServerConfig>>, handler: Handler, limit: Option<usize>) -> Server {
+        let port = tcp_listener.local_addr().unwrap().port();
         let log = Arc::new(Mutex::new(Vec::new()));
         let connections = Arc::new(Mutex::new(0usize));
         let handler = Arc::new(Mutex::new(handler));
         let (log2, conns2) = (log.clone(), connections.clone());
         std::thread::spawn(move || {
-            for connection in l.incoming().flatten() {
+            for connection in tcp_listener.incoming().flatten() {
                 let n = {
-                    let mut c = conns2.lock().unwrap();
-                    *c += 1;
-                    *c
+                    let mut test_conns2 = conns2.lock().unwrap();
+                    *test_conns2 += 1;
+                    *test_conns2
                 };
-                let (h, lg, config) = (handler.clone(), log2.clone(), tls.clone());
-                std::thread::spawn(move || serve(connection, config, h, lg));
-                if limit.is_some_and(|m| n >= m) {
+                let (test_handler, lg, config) = (handler.clone(), log2.clone(), tls.clone());
+                std::thread::spawn(move || serve(connection, config, test_handler, lg));
+                if limit.is_some_and(|max_conns| n >= max_conns) {
                     break; // dropping the listener refuses every later dial
                 }
             }
@@ -482,13 +491,13 @@ impl Server {
     }
 
     pub fn searches(&self) -> Vec<Op> {
-        self.requests().into_iter().map(|r| r.op).filter(|o| matches!(o, Op::Search { .. })).collect()
+        self.requests().into_iter().map(|recorded| recorded.op).filter(|request| matches!(request, Op::Search { .. })).collect()
     }
 
     pub fn binds(&self) -> Vec<(String, String)> {
         self.requests()
             .into_iter()
-            .filter_map(|r| match r.op {
+            .filter_map(|request| match request.op {
                 Op::Bind { dn, pw } => Some((dn, pw)),
                 _ => None,
             })
@@ -497,11 +506,11 @@ impl Server {
 }
 
 // Runs one out-action; false ends the connection.
-fn perform(stream: &mut Option<Stream>, o: Out) -> bool {
-    match o {
-        Out::Frame(b) => stream.as_mut().is_some_and(|s| s.write_all(&b).and_then(|_| s.flush()).is_ok()),
-        Out::Sleep(d) => {
-            std::thread::sleep(d);
+fn perform(stream: &mut Option<Stream>, out: Out) -> bool {
+    match out {
+        Out::Frame(frame) => stream.as_mut().is_some_and(|socket| socket.write_all(&frame).and_then(|_| socket.flush()).is_ok()),
+        Out::Sleep(test_sleep) => {
+            std::thread::sleep(test_sleep);
             true
         }
         Out::Close => false,
@@ -521,13 +530,13 @@ fn serve(tcp: TcpStream, tls: Option<Arc<rustls::ServerConfig>>, handler: Arc<Mu
         None => Stream::Plain(tcp),
     });
     loop {
-        let Some(s) = stream.as_mut() else { return };
-        let Ok(frame) = ber::read_frame(s) else { return };
+        let Some(conn) = stream.as_mut() else { return };
+        let Ok(frame) = ber::read_frame(conn) else { return };
         let request = decode_req(&frame);
         log.lock().unwrap().push(request.clone());
         let outs = (handler.lock().unwrap())(&request);
-        for o in outs {
-            if !perform(&mut stream, o) {
+        for out in outs {
+            if !perform(&mut stream, out) {
                 return;
             }
         }

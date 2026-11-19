@@ -3,13 +3,13 @@
 use s3lite_grid::internal::grid::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 fn map(pairs: &[(&str, &str)]) -> HashMap<String, String> {
     pairs.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect()
 }
 
-#[test]
-fn mss_holds_strings_by_key_and_round_trips_with_nil_and_empty() {
+fn assert_mss_holds_strings_by_key() -> MSS {
     let mut values = new_mss();
     assert_eq!(values.get_value("missing"), "");
     values.set("b key", "v&1");
@@ -19,12 +19,15 @@ fn mss_holds_strings_by_key_and_round_trips_with_nil_and_empty() {
     assert_eq!(MSS(None).to_query(), "");
     assert_eq!(new_mss_with(HashMap::new()).to_query(), "");
     assert_eq!(MSS(None).get_value("a"), "");
+    values
+}
 
+fn assert_mss_round_trips_and_takes_nil(values: &MSS) {
     let wire = values.marshal_msg(Vec::new()).unwrap();
     assert!(values.msgsize() >= wire.len());
     let mut back = MSS(Some(map(&[("stale", "entry")])));
     assert!(back.unmarshal_msg(&wire).unwrap().is_empty());
-    assert_eq!(back, values);
+    assert_eq!(back, *values);
 
     let nil = MSS(None).marshal_msg(Vec::new()).unwrap();
     assert_eq!(nil, vec![0xc0]);
@@ -32,12 +35,22 @@ fn mss_holds_strings_by_key_and_round_trips_with_nil_and_empty() {
     let mut taken = values.clone();
     assert!(taken.unmarshal_msg(&nil).unwrap().is_empty());
     assert_eq!(taken, MSS(None));
+}
+
+fn assert_mss_recycles() {
     let mut empty = MSS(None);
     empty.set("k", "v");
     assert_eq!(empty.get_value("k"), "v");
     empty.recycle();
     assert_eq!(empty, MSS(None));
     empty.recycle();
+}
+
+#[test]
+fn mss_holds_strings_by_key_and_round_trips_with_nil_and_empty() {
+    let values = assert_mss_holds_strings_by_key();
+    assert_mss_round_trips_and_takes_nil(&values);
+    assert_mss_recycles();
 }
 
 #[test]
@@ -57,22 +70,31 @@ fn mss_refuses_what_is_not_a_map_of_strings() {
     assert!(target.unmarshal_msg(&[0x81, 0xa5, b'k']).is_err());
 }
 
-#[test]
-fn bytes_round_trip_nil_empty_and_buffers_of_every_size() {
+fn assert_bytes_constructors() {
     assert_eq!(new_bytes().0, Some(vec![]));
     assert_eq!(new_bytes_with_copy_of(None), Bytes(None));
     let copy = new_bytes_with_copy_of(Some(b"abc"));
     assert_eq!(copy.0.as_deref(), Some(&b"abc"[..]));
+}
+
+fn assert_bytes_unmarshal_into_every_target(wire: &[u8], length: usize) {
+    // into nothing, into a buffer that is too small, into one that is big enough
+    for mut target in [Bytes(None), new_bytes_with(Vec::new()), new_bytes_with(Vec::with_capacity(length + 8)), new_bytes()] {
+        assert!(target.unmarshal_msg(wire).unwrap().is_empty());
+        assert_eq!(target.0.as_deref(), Some(&vec![7u8; length][..]));
+    }
+}
+
+fn assert_bytes_of_every_size_round_trip() {
     for length in [0usize, 3, 4096, 3 << 20] {
         let value = new_bytes_with(vec![7u8; length]);
         let wire = value.marshal_msg(Vec::new()).unwrap();
         assert!(value.msgsize() >= length);
-        // into nothing, into a buffer that is too small, into one that is big enough
-        for mut target in [Bytes(None), new_bytes_with(Vec::new()), new_bytes_with(Vec::with_capacity(length + 8)), new_bytes()] {
-            assert!(target.unmarshal_msg(&wire).unwrap().is_empty());
-            assert_eq!(target.0.as_deref(), Some(&vec![7u8; length][..]));
-        }
+        assert_bytes_unmarshal_into_every_target(&wire, length);
     }
+}
+
+fn assert_bytes_nil_recycle_and_garbage() {
     let nil = Bytes(None).marshal_msg(Vec::new()).unwrap();
     assert_eq!((nil.as_slice(), Bytes(None).msgsize()), (&[0xc0u8][..], 1));
     let mut target = new_bytes_with(vec![1, 2, 3]);
@@ -87,13 +109,28 @@ fn bytes_round_trip_nil_empty_and_buffers_of_every_size() {
 }
 
 #[test]
-fn url_values_round_trip_and_refuse_garbage() {
+fn bytes_round_trip_nil_empty_and_buffers_of_every_size() {
+    assert_bytes_constructors();
+    assert_bytes_of_every_size_round_trip();
+    assert_bytes_nil_recycle_and_garbage();
+}
+
+fn url_values_sample() -> HashMap<String, Vec<String>> {
+    HashMap::from([("a".to_string(), vec!["1".to_string(), "2".to_string()]), ("b".to_string(), vec![])])
+}
+
+fn assert_url_values_hold_maps() {
     let values = new_url_values();
     assert!(values.get_all_values().0.is_empty());
-    let all = HashMap::from([("a".to_string(), vec!["1".to_string(), "2".to_string()]), ("b".to_string(), vec![])]);
-    let mut values = new_url_values_with(all.clone());
+    let all = url_values_sample();
+    let values = new_url_values_with(all.clone());
     assert_eq!(values.get_all_values().0, all);
     assert_eq!(URLValues(None).get_all_values().0, HashMap::new());
+}
+
+fn assert_url_values_round_trip() {
+    let all = url_values_sample();
+    let mut values = new_url_values_with(all.clone());
     let wire = values.marshal_msg(Vec::new()).unwrap();
     assert!(values.msgsize() >= wire.len());
     let mut back = URLValues(Some(HashMap::from([("stale".to_string(), vec![])])));
@@ -106,7 +143,9 @@ fn url_values_round_trip_and_refuse_garbage() {
     values.recycle();
     assert_eq!(values.0, None);
     values.recycle();
+}
 
+fn assert_url_values_refuse_garbage() {
     let mut target = URLValues(None);
     assert!(target.unmarshal_msg(&[]).is_err());
     assert!(target.unmarshal_msg(&[0x81, 0x01]).is_err());
@@ -115,15 +154,20 @@ fn url_values_round_trip_and_refuse_garbage() {
     assert!(target.unmarshal_msg(&[0x81, 0xa1, b'k', 0x92, 0xa1, b'v']).is_err());
 }
 
+#[test]
+fn url_values_round_trip_and_refuse_garbage() {
+    assert_url_values_hold_maps();
+    assert_url_values_round_trip();
+    assert_url_values_refuse_garbage();
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Document {
     name: String,
     count: u32,
 }
 
-#[test]
-fn json_values_are_json_in_a_msgp_bin_and_recycle_into_their_pool() {
-    let pool = new_json_pool::<Document>();
+fn assert_json_value_holds_and_writes(pool: &Arc<JSONPool<Document>>) -> (JSON<Document>, Vec<u8>) {
     let mut value = pool.new_json();
     assert_eq!(value.value_or_zero(), Document::default());
     value.value().name = "doc".to_string();
@@ -134,12 +178,15 @@ fn json_values_are_json_in_a_msgp_bin_and_recycle_into_their_pool() {
     // the JSON text with the newline Go's Encoder appends
     let text = msgpack_bin(&wire);
     assert_eq!(text, b"{\"name\":\"doc\",\"count\":3}\n");
+    (value, wire)
+}
 
+fn assert_json_value_reads_and_recycles(pool: &Arc<JSONPool<Document>>, value: &JSON<Document>, wire: &[u8]) {
     let mut back = pool.new_json();
-    assert!(back.unmarshal_msg(&wire).unwrap().is_empty());
+    assert!(back.unmarshal_msg(wire).unwrap().is_empty());
     assert_eq!(back.value_or_zero(), value.value_or_zero());
     // into a value that is set already
-    assert!(back.unmarshal_msg(&wire).unwrap().is_empty());
+    assert!(back.unmarshal_msg(wire).unwrap().is_empty());
     back.set(Some(Box::new(Document { name: "set".into(), count: 1 })));
     assert_eq!(back.value_or_zero().name, "set");
     back.recycle();
@@ -147,7 +194,9 @@ fn json_values_are_json_in_a_msgp_bin_and_recycle_into_their_pool() {
     assert_eq!(back.value_or_zero(), Document::default());
     let recycled = pool.new_json_with(Box::new(Document { name: "x".into(), count: 9 }));
     assert_eq!(recycled.value_or_zero().count, 9);
+}
 
+fn assert_json_value_reads_nil_and_refuses_broken(pool: &Arc<JSONPool<Document>>) {
     let nil = pool.new_json().marshal_msg(Vec::new()).unwrap();
     assert_eq!(nil, vec![0xc0]);
     let mut set = pool.new_json_with(Box::new(Document::default()));
@@ -161,6 +210,14 @@ fn json_values_are_json_in_a_msgp_bin_and_recycle_into_their_pool() {
     let mut default_value: JSON<Document> = JSON::default();
     assert_eq!(default_value.value().count, 0);
     recycles_through_the_trait::<JSON<Document>>();
+}
+
+#[test]
+fn json_values_are_json_in_a_msgp_bin_and_recycle_into_their_pool() {
+    let pool = new_json_pool::<Document>();
+    let (value, wire) = assert_json_value_holds_and_writes(&pool);
+    assert_json_value_reads_and_recycles(&pool, &value, &wire);
+    assert_json_value_reads_nil_and_refuses_broken(&pool);
 }
 
 // Every payload container can hand itself to a typed handler as a `Recycler`.
@@ -216,9 +273,7 @@ fn a_json_value_that_cannot_be_written_is_an_error_and_its_pool_expects_no_bytes
     assert!(value.marshal_msg(Vec::new()).unwrap_err().to_string().contains("cannot be written"));
 }
 
-#[test]
-fn arrays_hold_round_tripper_elements_and_round_trip_with_nil() {
-    let of = new_array_of(new_mss);
+fn assert_array_builds_and_encodes(of: &Arc<ArrayOf<MSS>>) -> Vec<u8> {
     let mut array = of.new();
     assert_eq!(array.msgsize(), 1);
     assert_eq!(array.marshal_msg(Vec::new()).unwrap(), vec![0xc0]);
@@ -227,12 +282,15 @@ fn arrays_hold_round_tripper_elements_and_round_trip_with_nil() {
     assert_eq!(array.value().len(), 2);
     let wire = array.marshal_msg(Vec::new()).unwrap();
     assert!(array.msgsize() >= 5);
+    wire
+}
 
+fn assert_array_reads_into_fresh_and_filled(of: &Arc<ArrayOf<MSS>>, wire: &[u8]) {
     let mut back = of.new();
-    assert!(back.unmarshal_msg(&wire).unwrap().is_empty());
+    assert!(back.unmarshal_msg(wire).unwrap().is_empty());
     assert_eq!(back.val.as_ref().unwrap().len(), 2);
     // into an array that holds elements already
-    assert!(back.unmarshal_msg(&wire).unwrap().is_empty());
+    assert!(back.unmarshal_msg(wire).unwrap().is_empty());
     assert_eq!(back.val.as_ref().unwrap()[1].get_value("b"), "2");
     back.recycle();
     assert!(back.val.is_none());
@@ -240,7 +298,9 @@ fn arrays_hold_round_tripper_elements_and_round_trip_with_nil() {
     let mut appended = of.new();
     appended.append(vec![new_mss()]);
     assert_eq!(appended.val.as_ref().unwrap().len(), 1);
+}
 
+fn assert_array_reads_nil_and_sets(of: &Arc<ArrayOf<MSS>>) {
     let nil = [0xc0u8];
     let mut target = of.new_with(vec![new_mss()]);
     assert!(target.unmarshal_msg(&nil).unwrap().is_empty());
@@ -248,7 +308,9 @@ fn arrays_hold_round_tripper_elements_and_round_trip_with_nil() {
     target.set(Some(vec![]));
     assert_eq!(target.msgsize(), 5);
     target.set(None);
+}
 
+fn assert_array_refuses_broken_input(of: &Arc<ArrayOf<MSS>>) {
     let mut broken = of.new();
     assert!(broken.unmarshal_msg(&[]).is_err());
     assert!(broken.unmarshal_msg(&[0x92, 0x80]).is_err());
@@ -256,6 +318,15 @@ fn arrays_hold_round_tripper_elements_and_round_trip_with_nil() {
     let mut default_array: Array<MSS> = Array::default();
     assert!(default_array.value().is_empty());
     recycles_through_the_trait::<Array<MSS>>();
+}
+
+#[test]
+fn arrays_hold_round_tripper_elements_and_round_trip_with_nil() {
+    let of = new_array_of(new_mss);
+    let wire = assert_array_builds_and_encodes(&of);
+    assert_array_reads_into_fresh_and_filled(&of, &wire);
+    assert_array_reads_nil_and_sets(&of);
+    assert_array_refuses_broken_input(&of);
 }
 
 #[test]
@@ -271,8 +342,7 @@ fn no_payload_writes_and_reads_nothing() {
     recycles_through_the_trait::<URLValues>();
 }
 
-#[test]
-fn serde_payloads_and_maps_round_trip_and_report_bad_input() {
+fn assert_serde_document_round_trips() {
     let document = Document { name: "n".into(), count: 2 };
     let wire = rt_serde_marshal(&document, vec![0xee]).unwrap();
     assert_eq!(wire[0], 0xee);
@@ -285,7 +355,9 @@ fn serde_payloads_and_maps_round_trip_and_report_bad_input() {
     assert!(rt_serde_unmarshal(&mut back, &[0xc1]).is_err());
     assert_eq!(rt_serde_size(&Unserializable), 0);
     assert!(rt_serde_marshal(&Unserializable, vec![]).is_err());
+}
 
+fn assert_string_map_round_trips() {
     let mut counts: HashMap<String, u32> = HashMap::from([("a".to_string(), 1)]);
     let wire = RoundTripper::marshal_msg(&counts, Vec::new()).unwrap();
     assert_eq!(RoundTripper::msgsize(&counts), wire.len());
@@ -294,6 +366,12 @@ fn serde_payloads_and_maps_round_trip_and_report_bad_input() {
     assert_eq!(back, counts);
     counts.clear();
     assert!(RoundTripper::unmarshal_msg(&mut counts, &[0xc1]).is_err());
+}
+
+#[test]
+fn serde_payloads_and_maps_round_trip_and_report_bad_input() {
+    assert_serde_document_round_trips();
+    assert_string_map_round_trips();
 }
 
 #[test]

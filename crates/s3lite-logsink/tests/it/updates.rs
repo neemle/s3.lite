@@ -23,14 +23,14 @@ fn cfg(srv: &Server, name: &str) -> http::Config {
     }
 }
 
-fn names(t: &[Arc<dyn LogSink>]) -> Vec<String> {
-    let mut v: Vec<String> = t.iter().map(|t| t.string()).collect();
-    v.sort();
-    v
+fn names(sinks: &[Arc<dyn LogSink>]) -> Vec<String> {
+    let mut texts: Vec<String> = sinks.iter().map(|sinks| sinks.string()).collect();
+    texts.sort();
+    texts
 }
 
 async fn stop_all(ts: Vec<Arc<dyn LogSink>>) {
-    tokio::task::spawn_blocking(move || ts.iter().for_each(|t| t.cancel())).await.unwrap();
+    tokio::task::spawn_blocking(move || ts.iter().for_each(|blocking| blocking.cancel())).await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -44,7 +44,7 @@ async fn enabled_webhooks_are_registered_initialized_and_other_sinks_are_kept() 
     assert!(errs.is_empty(), "{errs:?}");
     let now = logger::system_targets();
     assert_eq!(names(&now), vec!["a", "kafka-ish"], "the disabled one is not created, the foreign one stays");
-    let hook = now.iter().find(|t| t.type_() == TARGET_HTTP).unwrap().clone();
+    let hook = now.iter().find(|sink| sink.type_() == TARGET_HTTP).unwrap().clone();
     hook.deliver_entry(&ctx(), &s3lite_admin_types::logger::log::Entry { message: "m".into(), ..Default::default() }).unwrap();
     wait_for("delivery", || !srv.reqs.lock().is_empty());
     assert!(logger::audit_targets().is_empty());
@@ -96,7 +96,7 @@ async fn an_audit_kafka_target_whose_init_fails_is_still_registered_and_webhooks
     assert!(errs[0].to_string().contains("no broker address found"), "{}", errs[0]);
     let audit = logger::audit_targets();
     assert_eq!(names(&audit), vec!["kafka", "keep"]);
-    assert_eq!(audit.iter().filter(|t| t.type_() == TARGET_KAFKA).count(), 1);
+    assert_eq!(audit.iter().filter(|sink| sink.type_() == TARGET_KAFKA).count(), 1);
     // a second update replaces the kafka target and keeps the webhook
     let errs = logger::update_audit_kafka_targets(&ctx(), &logger::new_config()).await;
     assert!(errs.is_empty());

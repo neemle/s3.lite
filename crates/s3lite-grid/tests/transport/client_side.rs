@@ -101,70 +101,115 @@ async fn a_server_that_is_not_a_websocket_server_is_dialled_again() {
     manager.debug_msg(DEBUG_SHUTDOWN, &[]);
 }
 
+// the plain answer
+async fn assert_plain_answer(connection: &Arc<Connection>, fake: &mut FakeConnection) {
+    let (task, request) = call(connection, fake, b"one").await;
+    assert_eq!(request.payload.as_deref(), Some(&b"one"[..]));
+    fake.send(answer(&request, b"1")).await;
+    assert_eq!(task.await.unwrap().unwrap(), b"1");
+}
+
+// the answer is an error of the remote handler
+async fn assert_remote_error_answer(connection: &Arc<Connection>, fake: &mut FakeConnection) {
+    let (task, request) = call(connection, fake, b"two").await;
+    fake.send(Message { flags: FLAG_EOF | FLAG_PAYLOAD_IS_ERR, ..answer(&request, b"handler failed") }).await;
+    let error = task.await.unwrap().unwrap_err();
+    assert_eq!(is_remote_err(&error), Some(RemoteErr("handler failed".to_string())));
+}
+
+// an answer with the wrong sequence number
+async fn assert_wrong_sequence_answer(connection: &Arc<Connection>, fake: &mut FakeConnection) {
+    let (task, request) = call(connection, fake, b"three").await;
+    fake.send(Message { seq: 5, ..answer(&request, b"x") }).await;
+    assert_eq!(task.await.unwrap().unwrap_err().to_string(), MuxProtoError::IncorrectSequence.to_string());
+}
+
+async fn assert_answer_kinds(connection: &Arc<Connection>, fake: &mut FakeConnection) {
+    assert_plain_answer(connection, fake).await;
+    assert_remote_error_answer(connection, fake).await;
+    assert_wrong_sequence_answer(connection, fake).await;
+}
+
+// the server rejects the mux
+async fn assert_mux_connect_error_answer(connection: &Arc<Connection>, fake: &mut FakeConnection) {
+    let (task, request) = call(connection, fake, b"four").await;
+    let refusal = MuxConnectError { error: "no such handler".to_string() }.marshal_msg(Vec::new()).unwrap();
+    fake.send(Message { op: OP_MUX_CONNECT_ERROR, mux_id: request.mux_id, payload: Some(refusal), ..Default::default() }).await;
+    assert_eq!(task.await.unwrap().unwrap_err().to_string(), "no such handler");
+}
+
+// the server disconnects the mux with a reason
+async fn assert_disconnect_with_reason(connection: &Arc<Connection>, fake: &mut FakeConnection) {
+    let (task, request) = call(connection, fake, b"five").await;
+    fake.send(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: request.mux_id, flags: FLAG_PAYLOAD_IS_ERR, payload: Some(b"shutting down".to_vec()), ..Default::default() }).await;
+    assert_eq!(task.await.unwrap().unwrap_err().to_string(), "shutting down");
+}
+
+// the server disconnects the mux without a reason
+async fn assert_disconnect_without_reason(connection: &Arc<Connection>, fake: &mut FakeConnection) {
+    let (task, request) = call(connection, fake, b"six").await;
+    fake.send(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: request.mux_id, ..Default::default() }).await;
+    assert_eq!(task.await.unwrap().unwrap_err().to_string(), ERR_DISCONNECTED.to_string());
+}
+
+async fn assert_mux_refusals(connection: &Arc<Connection>, fake: &mut FakeConnection) {
+    assert_mux_connect_error_answer(connection, fake).await;
+    assert_disconnect_with_reason(connection, fake).await;
+    assert_disconnect_without_reason(connection, fake).await;
+}
+
+// two answers in one merged message
+async fn assert_merged_answers(connection: &Arc<Connection>, fake: &mut FakeConnection) {
+    let (first_task, first) = call(connection, fake, b"seven").await;
+    let (second_task, second) = call(connection, fake, b"eight").await;
+    fake.send_bytes(RawPeer::merged(&[answer(&first, b"7"), answer(&second, b"8")])).await;
+    assert_eq!((first_task.await.unwrap().unwrap(), second_task.await.unwrap().unwrap()), (b"7".to_vec(), b"8".to_vec()));
+}
+
+// one answer in three fragments with a ping in between
+async fn assert_fragmented_answer(connection: &Arc<Connection>, fake: &mut FakeConnection) {
+    let (task, request) = call(connection, fake, b"nine").await;
+    let wire = answer(&request, b"nine fragments").marshal_msg(Vec::new()).unwrap();
+    let (test_first, rest) = wire.split_at(4);
+    let (test_second, value) = rest.split_at(7);
+    fake.send_raw(&server_frame(0x02, test_first)).await;
+    fake.send_raw(&server_frame(0x09, b"p")).await;
+    fake.send_raw(&server_frame(0x00, test_second)).await;
+    fake.send_raw(&server_frame(0x80, value)).await;
+    assert_eq!(task.await.unwrap().unwrap(), b"nine fragments");
+}
+
+async fn assert_merged_and_fragmented_answers(connection: &Arc<Connection>, fake: &mut FakeConnection) {
+    assert_merged_answers(connection, fake).await;
+    assert_fragmented_answer(connection, fake).await;
+}
+
+// a request nobody answers ends with its deadline, and the answer that comes too late is dropped
+async fn assert_late_answer_is_dropped(connection: &Arc<Connection>, fake: &mut FakeConnection) {
+    let started = tokio::time::Instant::now();
+    let error = connection.request(Ctx::background().with_timeout(Duration::from_millis(300)), HANDLER_TEST, b"late").await.unwrap_err();
+    assert!(started.elapsed() < Duration::from_secs(3), "{error}");
+    let late = fake.next(|message| message.op == OP_REQUEST && message.payload.as_deref() == Some(&b"late"[..])).await;
+    fake.send(answer(&late, b"too late")).await;
+}
+
+// the connection goes on after the late answer
+async fn assert_connection_goes_on_after_late_answer(connection: &Arc<Connection>, fake: &mut FakeConnection) {
+    let (task, request) = call(connection, fake, b"ten").await;
+    fake.send(answer(&request, b"10")).await;
+    assert_eq!(task.await.unwrap().unwrap(), b"10");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn answers_arrive_as_errors_out_of_order_merged_or_in_fragments() {
     let server = FakeServer::start().await;
     let manager = server.manager_dialing(|_| {});
     let (connection, mut fake) = connected(&server, &manager).await;
-
-    // the plain answer
-    let (task, request) = call(&connection, &mut fake, b"one").await;
-    assert_eq!(request.payload.as_deref(), Some(&b"one"[..]));
-    fake.send(answer(&request, b"1")).await;
-    assert_eq!(task.await.unwrap().unwrap(), b"1");
-
-    // the answer is an error of the remote handler
-    let (task, request) = call(&connection, &mut fake, b"two").await;
-    fake.send(Message { flags: FLAG_EOF | FLAG_PAYLOAD_IS_ERR, ..answer(&request, b"handler failed") }).await;
-    let error = task.await.unwrap().unwrap_err();
-    assert_eq!(is_remote_err(&error), Some(RemoteErr("handler failed".to_string())));
-
-    // an answer with the wrong sequence number
-    let (task, request) = call(&connection, &mut fake, b"three").await;
-    fake.send(Message { seq: 5, ..answer(&request, b"x") }).await;
-    assert_eq!(task.await.unwrap().unwrap_err().to_string(), MuxProtoError::IncorrectSequence.to_string());
-
-    // the server rejects the mux
-    let (task, request) = call(&connection, &mut fake, b"four").await;
-    let refusal = MuxConnectError { error: "no such handler".to_string() }.marshal_msg(Vec::new()).unwrap();
-    fake.send(Message { op: OP_MUX_CONNECT_ERROR, mux_id: request.mux_id, payload: Some(refusal), ..Default::default() }).await;
-    assert_eq!(task.await.unwrap().unwrap_err().to_string(), "no such handler");
-
-    // the server disconnects the mux with and without a reason
-    let (task, request) = call(&connection, &mut fake, b"five").await;
-    fake.send(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: request.mux_id, flags: FLAG_PAYLOAD_IS_ERR, payload: Some(b"shutting down".to_vec()), ..Default::default() }).await;
-    assert_eq!(task.await.unwrap().unwrap_err().to_string(), "shutting down");
-    let (task, request) = call(&connection, &mut fake, b"six").await;
-    fake.send(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: request.mux_id, ..Default::default() }).await;
-    assert_eq!(task.await.unwrap().unwrap_err().to_string(), ERR_DISCONNECTED.to_string());
-
-    // two answers in one merged message
-    let (first_task, first) = call(&connection, &mut fake, b"seven").await;
-    let (second_task, second) = call(&connection, &mut fake, b"eight").await;
-    fake.send_bytes(RawPeer::merged(&[answer(&first, b"7"), answer(&second, b"8")])).await;
-    assert_eq!((first_task.await.unwrap().unwrap(), second_task.await.unwrap().unwrap()), (b"7".to_vec(), b"8".to_vec()));
-
-    // one answer in three fragments with a ping in between
-    let (task, request) = call(&connection, &mut fake, b"nine").await;
-    let wire = answer(&request, b"nine fragments").marshal_msg(Vec::new()).unwrap();
-    let (a, rest) = wire.split_at(4);
-    let (b, c) = rest.split_at(7);
-    fake.send_raw(&server_frame(0x02, a)).await;
-    fake.send_raw(&server_frame(0x09, b"p")).await;
-    fake.send_raw(&server_frame(0x00, b)).await;
-    fake.send_raw(&server_frame(0x80, c)).await;
-    assert_eq!(task.await.unwrap().unwrap(), b"nine fragments");
-
-    // a request nobody answers ends with its deadline
-    let started = tokio::time::Instant::now();
-    let error = connection.request(Ctx::background().with_timeout(Duration::from_millis(300)), HANDLER_TEST, b"late").await.unwrap_err();
-    assert!(started.elapsed() < Duration::from_secs(3), "{error}");
-    // and the answer that comes too late is dropped, the connection goes on
-    let late = fake.next(|message| message.op == OP_REQUEST && message.payload.as_deref() == Some(&b"late"[..])).await;
-    fake.send(answer(&late, b"too late")).await;
-    let (task, request) = call(&connection, &mut fake, b"ten").await;
-    fake.send(answer(&request, b"10")).await;
-    assert_eq!(task.await.unwrap().unwrap(), b"10");
+    assert_answer_kinds(&connection, &mut fake).await;
+    assert_mux_refusals(&connection, &mut fake).await;
+    assert_merged_and_fragmented_answers(&connection, &mut fake).await;
+    assert_late_answer_is_dropped(&connection, &mut fake).await;
+    assert_connection_goes_on_after_late_answer(&connection, &mut fake).await;
     manager.debug_msg(DEBUG_SHUTDOWN, &[]);
 }
 
@@ -269,38 +314,37 @@ async fn a_caller_that_gives_up_or_fails_in_its_callback_tells_the_server() {
     manager.debug_msg(DEBUG_SHUTDOWN, &[]);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_idle_stream_pings_and_ends_when_the_pongs_stop_or_report_a_failure() {
-    let server = FakeServer::start().await;
-    let manager = server.manager_dialing(|_| {});
-    register_stream(&manager);
-    let (connection, mut fake) = connected(&server, &manager).await;
-    connection.debug_msg(DEBUG_SET_CLIENT_PING_DURATION, &[DebugArg::Duration(Duration::from_millis(100))]);
-
-    // the pongs report the mux unknown
-    let mut stream = connection.new_stream(Ctx::background(), HANDLER_TEST, b"go").await.unwrap();
+// Opens a stream whose mux is acknowledged and returns it with its mux id.
+async fn open_idle_stream(connection: &Arc<Connection>, fake: &mut FakeConnection) -> (Stream, u64) {
+    let stream = connection.new_stream(Ctx::background(), HANDLER_TEST, b"go").await.unwrap();
     let id = fake.next(|message| message.op == OP_CONNECT_MUX).await.mux_id;
     fake.send(Message { op: OP_ACK_MUX, mux_id: id, seq: 0, ..Default::default() }).await;
+    (stream, id)
+}
+
+// the pongs report the mux unknown
+async fn assert_pongs_report_the_mux_unknown(connection: &Arc<Connection>, fake: &mut FakeConnection) {
+    let (mut stream, id) = open_idle_stream(connection, fake).await;
     let ping = fake.next(|message| message.op == OP_PING && message.mux_id == id).await;
     let pong = PongMsg { not_found: true, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
     fake.send(Message { op: OP_PONG, mux_id: id, seq: ping.seq, payload: Some(pong), ..Default::default() }).await;
     let error = stream.results(|_| Ok(())).await.unwrap_err();
     assert_eq!(error.to_string(), "remote terminated call");
+}
 
-    // the pongs carry an error
-    let mut stream = connection.new_stream(Ctx::background(), HANDLER_TEST, b"go").await.unwrap();
-    let id = fake.next(|message| message.op == OP_CONNECT_MUX).await.mux_id;
-    fake.send(Message { op: OP_ACK_MUX, mux_id: id, seq: 0, ..Default::default() }).await;
+// the pongs carry an error
+async fn assert_pongs_carry_an_error(connection: &Arc<Connection>, fake: &mut FakeConnection) {
+    let (mut stream, id) = open_idle_stream(connection, fake).await;
     fake.next(|message| message.op == OP_PING && message.mux_id == id).await;
     let pong = PongMsg { err: Some("mux is sick".to_string()), ..Default::default() }.marshal_msg(Vec::new()).unwrap();
     fake.send(Message { op: OP_PONG, mux_id: id, payload: Some(pong), ..Default::default() }).await;
     let error = stream.results(|_| Ok(())).await.unwrap_err();
     assert!(error.to_string().contains("mux is sick"), "{error}");
+}
 
-    // a good pong keeps it alive, silence does not
-    let mut stream = connection.new_stream(Ctx::background(), HANDLER_TEST, b"go").await.unwrap();
-    let id = fake.next(|message| message.op == OP_CONNECT_MUX).await.mux_id;
-    fake.send(Message { op: OP_ACK_MUX, mux_id: id, seq: 0, ..Default::default() }).await;
+// a good pong keeps it alive, silence does not
+async fn assert_a_good_pong_keeps_the_stream_alive_until_silence(connection: &Arc<Connection>, fake: &mut FakeConnection) {
+    let (mut stream, id) = open_idle_stream(connection, fake).await;
     fake.next(|message| message.op == OP_PING && message.mux_id == id).await;
     let pong = PongMsg::default().marshal_msg(Vec::new()).unwrap();
     fake.send(Message { op: OP_PONG, mux_id: id, payload: Some(pong), ..Default::default() }).await;
@@ -308,6 +352,18 @@ async fn an_idle_stream_pings_and_ends_when_the_pongs_stop_or_report_a_failure()
     let error = stream.results(|_| Ok(())).await.unwrap_err();
     assert_eq!(error.to_string(), ERR_DISCONNECTED.to_string());
     assert!(started.elapsed() < Duration::from_secs(3));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_idle_stream_pings_and_ends_when_the_pongs_stop_or_report_a_failure() {
+    let server = FakeServer::start().await;
+    let manager = server.manager_dialing(|_| {});
+    register_stream(&manager);
+    let (connection, mut fake) = connected(&server, &manager).await;
+    connection.debug_msg(DEBUG_SET_CLIENT_PING_DURATION, &[DebugArg::Duration(Duration::from_millis(100))]);
+    assert_pongs_report_the_mux_unknown(&connection, &mut fake).await;
+    assert_pongs_carry_an_error(&connection, &mut fake).await;
+    assert_a_good_pong_keeps_the_stream_alive_until_silence(&connection, &mut fake).await;
     manager.debug_msg(DEBUG_SHUTDOWN, &[]);
 }
 

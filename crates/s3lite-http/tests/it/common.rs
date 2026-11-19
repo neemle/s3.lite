@@ -30,7 +30,7 @@ pub struct Reply {
 
 impl Reply {
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, test_header)| test_header.as_str())
     }
     pub fn text(&self) -> String {
         String::from_utf8_lossy(&self.body).into_owned()
@@ -44,13 +44,13 @@ pub fn parse_reply(raw: &[u8]) -> Reply {
     let mut lines = head.split("\r\n");
     let status = lines.next().unwrap().split(' ').nth(1).unwrap().parse().unwrap();
     let headers: Vec<(String, String)> = lines
-        .filter(|l| !l.is_empty())
-        .map(|l| {
-            let (k, v) = l.split_once(':').unwrap();
-            (k.trim().to_string(), v.trim().to_string())
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            let (k, value) = line.split_once(':').unwrap();
+            (k.trim().to_string(), value.trim().to_string())
         })
         .collect();
-    let chunked = headers.iter().any(|(k, v)| k.eq_ignore_ascii_case("transfer-encoding") && v.contains("chunked"));
+    let chunked = headers.iter().any(|(k, value)| k.eq_ignore_ascii_case("transfer-encoding") && value.contains("chunked"));
     let rest = &raw[head_end..];
     let body = if chunked { dechunk(rest) } else { rest.to_vec() };
     Reply { status, headers, body }
@@ -74,10 +74,10 @@ fn dechunk(mut rest: &[u8]) -> Vec<u8> {
 
 /// One request on its own connection (`Connection: close`); the whole answer up to EOF.
 pub async fn get_raw(address: SocketAddr, path: &str) -> Vec<u8> {
-    let mut s = tokio::net::TcpStream::connect(address).await.unwrap();
-    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+    let mut tcp_stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    tcp_stream.write_all(format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
     let mut out = Vec::new();
-    let _ = tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut out)).await;
+    let _ = tokio::time::timeout(Duration::from_secs(5), tcp_stream.read_to_end(&mut out)).await;
     out
 }
 
@@ -86,16 +86,16 @@ pub async fn get(address: SocketAddr, path: &str) -> Reply {
 }
 
 /// Reads from `s` until the buffer holds a whole reply with a Content-Length body (keep-alive connections).
-pub async fn read_reply(s: &mut tokio::net::TcpStream) -> Reply {
+pub async fn read_reply(tcp_stream: &mut tokio::net::TcpStream) -> Reply {
     let mut buffer = Vec::new();
     let mut temporary = [0u8; 4096];
     loop {
-        let n = tokio::time::timeout(Duration::from_secs(5), s.read(&mut temporary)).await.expect("reply timed out").unwrap();
+        let n = tokio::time::timeout(Duration::from_secs(5), tcp_stream.read(&mut temporary)).await.expect("reply timed out").unwrap();
         assert!(n > 0, "connection closed before a whole reply: {:?}", String::from_utf8_lossy(&buffer));
         buffer.extend_from_slice(&temporary[..n]);
         if let Some(end) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
-            let r = parse_reply(&buffer[..end + 4]);
-            let want: usize = r.header("content-length").map(|v| v.parse().unwrap()).unwrap_or(0);
+            let reply = parse_reply(&buffer[..end + 4]);
+            let want: usize = reply.header("content-length").map(|header| header.parse().unwrap()).unwrap_or(0);
             if buffer.len() >= end + 4 + want {
                 return parse_reply(&buffer[..end + 4 + want]);
             }
@@ -119,10 +119,10 @@ where
 
 /// The peer address the server recorded for a request.
 pub fn peer_of(req: &axum::extract::Request) -> String {
-    req.extensions().get::<xhttp::ConnMeta>().map(|m| m.remote.clone()).unwrap_or_default()
+    req.extensions().get::<xhttp::ConnMeta>().map(|extension| extension.remote.clone()).unwrap_or_default()
 }
 
 /// A header of a request ("" when absent).
 pub fn header_of(req: &axum::extract::Request, name: &str) -> String {
-    req.headers().get(name).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string()
+    req.headers().get(name).and_then(|headers| headers.to_str().ok()).unwrap_or_default().to_string()
 }

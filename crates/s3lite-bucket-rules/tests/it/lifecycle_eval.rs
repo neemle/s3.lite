@@ -55,11 +55,11 @@ fn expiration_days_expire_at_the_midnight_after_modtime_plus_days() {
         (at(2024, 2, 1, 0, 1), DELETE_ACTION),
     ];
     for (now, want) in rows {
-        let e = check(&lc, &latest(), now, 0);
-        assert_eq!(e.action, want, "now {now:?}");
+        let event = check(&lc, &latest(), now, 0);
+        assert_eq!(event.action, want, "now {now:?}");
     }
-    let e = check(&lc, &latest(), at(2024, 3, 1, 0, 0), 0);
-    assert_eq!((e.rule_id.as_str(), e.due), ("exp", at(2024, 2, 1, 0, 0)));
+    let event = check(&lc, &latest(), at(2024, 3, 1, 0, 0), 0);
+    assert_eq!((event.rule_id.as_str(), event.due), ("exp", at(2024, 2, 1, 0, 0)));
 }
 
 #[test]
@@ -67,15 +67,15 @@ fn an_expiration_date_fires_after_that_date_whatever_the_age() {
     let actions = "<Expiration><Date>2024-06-01T00:00:00Z</Date></Expiration>";
     let lc = lifecycle(&rule("d", "<Prefix></Prefix>", "Enabled", actions));
     assert_eq!(check(&lc, &latest(), at(2024, 5, 31, 0, 0), 0).action, NONE_ACTION);
-    let e = check(&lc, &latest(), at(2024, 6, 2, 0, 0), 0);
-    assert_eq!((e.action, e.due), (DELETE_ACTION, at(2024, 6, 1, 0, 0)));
+    let event = check(&lc, &latest(), at(2024, 6, 2, 0, 0), 0);
+    assert_eq!((event.action, event.due), (DELETE_ACTION, at(2024, 6, 1, 0, 0)));
 }
 
 #[test]
 fn the_zero_now_asks_for_the_upcoming_event() {
     let lc = lifecycle(&expire_days(30));
-    let e = check(&lc, &latest(), zero_time(), 0);
-    assert_eq!((e.action, e.due), (DELETE_ACTION, at(2024, 2, 1, 0, 0)));
+    let event = check(&lc, &latest(), zero_time(), 0);
+    assert_eq!((event.action, event.due), (DELETE_ACTION, at(2024, 2, 1, 0, 0)));
 }
 
 #[test]
@@ -118,8 +118,8 @@ fn transition_days_pick_a_storage_class_and_stop_once_complete() {
     let actions = "<Transition><Days>10</Days><StorageClass>COLD</StorageClass></Transition>";
     let lc = lifecycle(&rule("tier", "<Prefix>logs/</Prefix>", "Enabled", actions));
     assert_eq!(check(&lc, &latest(), at(2024, 1, 11, 0, 0), 0).action, NONE_ACTION);
-    let e = check(&lc, &latest(), at(2024, 1, 13, 0, 0), 0);
-    assert_eq!((e.action, e.storage_class.as_str(), e.due), (TRANSITION_ACTION, "COLD", at(2024, 1, 12, 0, 0)));
+    let event = check(&lc, &latest(), at(2024, 1, 13, 0, 0), 0);
+    assert_eq!((event.action, event.storage_class.as_str(), event.due), (TRANSITION_ACTION, "COLD", at(2024, 1, 12, 0, 0)));
     let done = ObjectOpts { transition_status: TRANSITION_COMPLETE.into(), ..latest() };
     assert_eq!(check(&lc, &done, at(2024, 3, 1, 0, 0), 0).action, NONE_ACTION);
 }
@@ -138,8 +138,8 @@ fn noncurrent_versions_expire_relative_to_their_successor() {
     let lc = lifecycle(&rule("nc", "<Prefix>logs/</Prefix>", "Enabled", nve));
     // successor 2024-01-01 10:00 + 8 days truncated = 2024-01-09 00:00
     assert_eq!(check(&lc, &noncurrent(), at(2024, 1, 8, 12, 0), 0).action, NONE_ACTION);
-    let e = check(&lc, &noncurrent(), at(2024, 1, 9, 0, 1), 0);
-    assert_eq!((e.action, e.due), (DELETE_VERSION_ACTION, at(2024, 1, 9, 0, 0)));
+    let event = check(&lc, &noncurrent(), at(2024, 1, 9, 0, 1), 0);
+    assert_eq!((event.action, event.due), (DELETE_VERSION_ACTION, at(2024, 1, 9, 0, 0)));
     assert_eq!(check(&lc, &latest(), at(2024, 1, 9, 0, 1), 0).action, NONE_ACTION, "the latest version is untouched");
 }
 
@@ -148,8 +148,8 @@ fn noncurrent_transition_moves_old_versions_to_the_storage_class() {
     let nvt = "<NoncurrentVersionTransition><NoncurrentDays>3</NoncurrentDays><StorageClass>COLD</StorageClass>\
         </NoncurrentVersionTransition>";
     let lc = lifecycle(&rule("nct", "<Prefix>logs/</Prefix>", "Enabled", nvt));
-    let e = check(&lc, &noncurrent(), at(2024, 1, 6, 0, 0), 0);
-    assert_eq!((e.action, e.storage_class.as_str()), (TRANSITION_VERSION_ACTION, "COLD"));
+    let event = check(&lc, &noncurrent(), at(2024, 1, 6, 0, 0), 0);
+    assert_eq!((event.action, event.storage_class.as_str()), (TRANSITION_VERSION_ACTION, "COLD"));
     let as_marker = ObjectOpts { delete_marker: true, ..noncurrent() };
     assert_eq!(check(&lc, &as_marker, at(2024, 1, 6, 0, 0), 0).action, NONE_ACTION, "markers are not transitioned");
 }
@@ -158,8 +158,8 @@ fn noncurrent_transition_moves_old_versions_to_the_storage_class() {
 fn a_lone_expired_delete_marker_is_removed_by_the_marker_rule() {
     let actions = "<Expiration><ExpiredObjectDeleteMarker>true</ExpiredObjectDeleteMarker></Expiration>";
     let lc = lifecycle(&rule("m", "<Prefix>logs/</Prefix>", "Enabled", actions));
-    let e = check(&lc, &marker(), at(2024, 1, 2, 0, 0), 0);
-    assert_eq!(e.action, DELETE_VERSION_ACTION);
+    let event = check(&lc, &marker(), at(2024, 1, 2, 0, 0), 0);
+    assert_eq!(event.action, DELETE_VERSION_ACTION);
     let two_versions = ObjectOpts { num_versions: 2, ..marker() };
     assert_eq!(check(&lc, &two_versions, at(2024, 1, 2, 0, 0), 0).action, NONE_ACTION, "not the only version");
 }
@@ -175,10 +175,10 @@ fn expiration_days_also_clean_up_old_lone_delete_markers() {
 fn delete_marker_expiration_removes_the_marker_with_all_versions() {
     let actions = "<DelMarkerExpiration><Days>2</Days></DelMarkerExpiration>";
     let lc = lifecycle(&rule("dm", "<Prefix>logs/</Prefix>", "Enabled", actions));
-    let m = ObjectOpts { num_versions: 3, ..marker() };
-    assert_eq!(check(&lc, &m, at(2024, 1, 2, 0, 0), 0).action, NONE_ACTION);
-    let e = check(&lc, &m, at(2024, 1, 5, 0, 0), 0);
-    assert_eq!((e.action, e.rule_id.as_str()), (DEL_MARKER_DELETE_ALL_VERSIONS_ACTION, "dm"));
+    let object_opts = ObjectOpts { num_versions: 3, ..marker() };
+    assert_eq!(check(&lc, &object_opts, at(2024, 1, 2, 0, 0), 0).action, NONE_ACTION);
+    let event = check(&lc, &object_opts, at(2024, 1, 5, 0, 0), 0);
+    assert_eq!((event.action, event.rule_id.as_str()), (DEL_MARKER_DELETE_ALL_VERSIONS_ACTION, "dm"));
 }
 
 #[test]
@@ -203,7 +203,7 @@ fn action_predicates_classify_every_action() {
 fn version(id: &str, mod_time: Timestamp, successor: Option<Timestamp>) -> ObjectOpts {
     let base = ObjectOpts { version_id: id.into(), mod_time: mod_time, num_versions: 3, ..latest() };
     match successor {
-        Some(s) => ObjectOpts { is_latest: false, successor_mod_time: s, ..base },
+        Some(successor_time) => ObjectOpts { is_latest: false, successor_mod_time: successor_time, ..base },
         None => base,
     }
 }
@@ -216,17 +216,17 @@ fn the_evaluator_returns_one_event_per_version_with_the_noncurrent_budget() {
     let (t1, t2, t3) = (at(2024, 1, 1, 0, 0), at(2024, 2, 1, 0, 0), at(2024, 3, 1, 0, 0));
     let versions = [version("v3", t3, None), version("v2", t2, Some(t3)), version("v1", t1, Some(t2))];
     let events = new_evaluator(lc).eval(&versions, at(2025, 1, 1, 0, 0));
-    let actions: Vec<Action> = events.iter().map(|e| e.action).collect();
+    let actions: Vec<Action> = events.iter().map(|event| event.action).collect();
     assert_eq!(actions, vec![NONE_ACTION, NONE_ACTION, DELETE_VERSION_ACTION], "one newer noncurrent version is kept");
 }
 
 #[test]
 fn prediction_headers_report_the_expiry_date_and_rule() {
     let lc = lifecycle(&expire_days(30));
-    let mut h = http::HeaderMap::new();
-    lc.set_prediction_headers(&mut h, &latest());
-    let v = h.get("x-amz-expiration").unwrap().to_str().unwrap();
-    assert_eq!(v, r#"expiry-date="Thu, 01 Feb 2024 00:00:00 GMT", rule-id="exp""#);
+    let mut header_map = http::HeaderMap::new();
+    lc.set_prediction_headers(&mut header_map, &latest());
+    let expiration = header_map.get("x-amz-expiration").unwrap().to_str().unwrap();
+    assert_eq!(expiration, r#"expiry-date="Thu, 01 Feb 2024 00:00:00 GMT", rule-id="exp""#);
 }
 
 #[test]

@@ -16,8 +16,8 @@ fn sample() -> Cfg {
         ratio: 2.5,
         on: true,
         tags: Some(vec!["a".into(), "b".into()]),
-        inner: Inner { a: 7, b: None },
-        m: Some(BTreeMap::from([("k".to_string(), "v".to_string())])),
+        inner: Inner { count: 7, tags: None },
+        entries: Some(BTreeMap::from([("k".to_string(), "v".to_string())])),
     }
 }
 
@@ -25,8 +25,8 @@ fn sample() -> Cfg {
 
 #[test]
 fn marshal_indent_matches_go_formatting() {
-    let v = json!({"a": [1, 2.5, true, null, "x"], "b": {}, "c": [], "d": {"e": "q<>&"}});
-    let text = String::from_utf8(quick::go_marshal_indent(&v).unwrap()).unwrap();
+    let value = json!({"a": [1, 2.5, true, null, "x"], "b": {}, "c": [], "d": {"e": "q<>&"}});
+    let text = String::from_utf8(quick::go_marshal_indent(&value).unwrap()).unwrap();
     let want = "{\n\t\"a\": [\n\t\t1,\n\t\t2.5,\n\t\ttrue,\n\t\tnull,\n\t\t\"x\"\n\t],\n\t\"b\": {},\n\t\"c\": [],\n\t\"d\": {\n\t\t\"e\": \"q\\u003c\\u003e\\u0026\"\n\t}\n}";
     assert_eq!(text, want);
     assert_eq!(quick::go_marshal_indent(&json!("\u{2028}\u{2029}")).unwrap(), b"\"\\u2028\\u2029\"");
@@ -47,19 +47,19 @@ fn marshal_indent_formats_floats_like_go() {
         (json!(i64::MIN), "-9223372036854775808"),
         (json!(u64::MAX), "18446744073709551615"),
     ];
-    for (v, want) in cases {
-        let got = String::from_utf8(quick::go_marshal_indent(&v).unwrap()).unwrap();
-        assert_eq!(got, want, "{v}");
+    for (value, want) in cases {
+        let got = String::from_utf8(quick::go_marshal_indent(&value).unwrap()).unwrap();
+        assert_eq!(got, want, "{value}");
     }
 }
 
 #[test]
 fn new_requires_a_struct_with_a_string_version() {
-    let c = quick::new(&sample()).unwrap();
-    assert_eq!(c.version(), "1");
-    assert_eq!(c.data()["name"], "n <&> \u{2028}");
-    assert!(c.string().contains("\n\t\"count\": 3"), "{}", c.string());
-    assert!(format!("{c:?}").starts_with("Config {"));
+    let test_quick = quick::new(&sample()).unwrap();
+    assert_eq!(test_quick.version(), "1");
+    assert_eq!(test_quick.data()["name"], "n <&> \u{2028}");
+    assert!(test_quick.string().contains("\n\t\"count\": 3"), "{}", test_quick.string());
+    assert!(format!("{test_quick:?}").starts_with("Config {"));
     assert!(quick::new(&vec![1, 2]).unwrap_err().to_string().contains("must be struct type"));
     assert!(quick::new(&crate::NoVer::default()).unwrap_err().to_string().contains("must have field"));
     assert!(quick::new(&crate::BadVer { version: 1 }).unwrap_err().to_string().contains("must be a string"));
@@ -71,24 +71,24 @@ fn new_requires_a_struct_with_a_string_version() {
 
 #[test]
 fn diff_compares_names_and_deep_diff_compares_values() {
-    let a = quick::new(&sample()).unwrap();
+    let test_quick = quick::new(&sample()).unwrap();
     let mut other = sample();
     other.name = "different".into();
-    let b = quick::new(&other).unwrap();
-    assert!(a.diff(&b).unwrap().is_empty(), "the same fields");
-    let deep = a.deep_diff(&b).unwrap();
+    let second_quick = quick::new(&other).unwrap();
+    assert!(test_quick.diff(&second_quick).unwrap().is_empty(), "the same fields");
+    let deep = test_quick.deep_diff(&second_quick).unwrap();
     let names: Vec<_> = deep.iter().map(s3lite_config::pkg::quick::Field::name).collect();
     assert_eq!(names, vec!["name"]);
     assert_eq!(deep[0].value(), &json!("n <&> \u{2028}"));
     let small = quick::new(&crate::Cfg { version: "1".into(), ..Default::default() }).unwrap();
-    let only_in_a = a.diff(&quick::new(&json!({"version": "1"})).unwrap()).unwrap();
+    let only_in_a = test_quick.diff(&quick::new(&json!({"version": "1"})).unwrap()).unwrap();
     assert!(only_in_a.iter().any(|f| f.name() == "tags"));
-    assert!(small.diff(&a).unwrap().is_empty());
+    assert!(small.diff(&test_quick).unwrap().is_empty());
     let empty = quick::Config::default();
-    assert!(empty.diff(&a).is_err());
-    assert!(a.diff(&empty).is_err());
-    assert!(empty.deep_diff(&a).is_err());
-    assert!(a.deep_diff(&empty).is_err());
+    assert!(empty.diff(&test_quick).is_err());
+    assert!(test_quick.diff(&empty).is_err());
+    assert!(empty.deep_diff(&test_quick).is_err());
+    assert!(test_quick.deep_diff(&empty).is_err());
 }
 
 // ---- files ----
@@ -99,10 +99,10 @@ fn save_then_load_round_trips_json_and_keeps_a_backup() {
     let f = directory.join("sub/dir/config.json").to_string_lossy().to_string();
     quick::save_config(&sample(), &f, &NoEtcd::None).unwrap();
     let mut back = Cfg::default();
-    let c = quick::load_config(&f, &NoEtcd::None, &mut back).unwrap();
-    assert_eq!(c.version(), "1");
-    assert_eq!((back.name.as_str(), back.count, back.ratio, back.inner.a), ("n <&> \u{2028}", 3, 2.5, 7));
-    assert_eq!(back.m.unwrap()["k"], "v");
+    let config = quick::load_config(&f, &NoEtcd::None, &mut back).unwrap();
+    assert_eq!(config.version(), "1");
+    assert_eq!((back.name.as_str(), back.count, back.ratio, back.inner.count), ("n <&> \u{2028}", 3, 2.5, 7));
+    assert_eq!(back.entries.unwrap()["k"], "v");
     assert!(!std::path::Path::new(&format!("{f}.old")).exists(), "no backup for the first save");
     let mut second = sample();
     second.count = 4;
@@ -136,12 +136,12 @@ fn save_and_load_yaml_by_extension() {
 fn load_failures_and_null_documents() {
     let directory = scratch("quick_fail");
     let missing = directory.join("nope.json").to_string_lossy().to_string();
-    let mut c = Cfg::default();
-    let err = quick::load_config(&missing, &NoEtcd::None, &mut c).unwrap_err();
+    let mut cfg = Cfg::default();
+    let err = quick::load_config(&missing, &NoEtcd::None, &mut cfg).unwrap_err();
     assert!(err.to_string().starts_with("open "), "{err}");
     assert_eq!(err.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::NotFound);
     // a directory cannot be read as a file: the OS error text is lower-cased like Go's
-    let err = quick::load_config(&directory.to_string_lossy(), &NoEtcd::None, &mut c).unwrap_err().to_string();
+    let err = quick::load_config(&directory.to_string_lossy(), &NoEtcd::None, &mut cfg).unwrap_err().to_string();
     assert!(err.starts_with("open ") && !err.contains("(os error"), "{err}");
     // a null document leaves the value alone (and then fails the version check on the untouched struct)
     let f = directory.join("null.json");
@@ -150,18 +150,18 @@ fn load_failures_and_null_documents() {
     quick::load_config(&f.to_string_lossy(), &NoEtcd::None, &mut keep).unwrap();
     assert_eq!(keep.count, 3);
     // Config::Load replaces the data; nulls inside leave members out
-    let g = directory.join("load.json");
-    std::fs::write(&g, r#"{"version":"2","gone":null,"nested":{"x":null,"y":1},"list":[{"z":null}]}"#).unwrap();
+    let test_directory = directory.join("load.json");
+    std::fs::write(&test_directory, r#"{"version":"2","gone":null,"nested":{"x":null,"y":1},"list":[{"z":null}]}"#).unwrap();
     let mut config = quick::new(&sample()).unwrap();
-    config.load(&g.to_string_lossy()).unwrap();
+    config.load(&test_directory.to_string_lossy()).unwrap();
     assert_eq!(config.version(), "2");
     assert_eq!(config.data(), &json!({"version":"2","nested":{"y":1},"list":[{}]}));
-    std::fs::write(&g, "null").unwrap();
-    config.load(&g.to_string_lossy()).unwrap();
+    std::fs::write(&test_directory, "null").unwrap();
+    config.load(&test_directory.to_string_lossy()).unwrap();
     assert_eq!(config.version(), "2", "a null document is a no-op");
     assert!(config.load(&missing).is_err());
-    std::fs::write(&g, "{broken").unwrap();
-    assert!(config.load(&g.to_string_lossy()).unwrap_err().to_string().contains("syntax error"));
+    std::fs::write(&test_directory, "{broken").unwrap();
+    assert!(config.load(&test_directory.to_string_lossy()).unwrap_err().to_string().contains("syntax error"));
 }
 
 #[test]
@@ -169,22 +169,22 @@ fn config_load_reads_yaml_files() {
     let directory = scratch("quick_yaml_load");
     let f = directory.join("held.yaml");
     std::fs::write(&f, "version: '3'\nlist:\n  - 1\n  - 2\n").unwrap();
-    let mut c = quick::new(&json!({"version": "0"})).unwrap();
-    c.load(&f.to_string_lossy()).unwrap();
-    assert_eq!(c.data(), &json!({"version": "3", "list": [1, 2]}));
+    let mut test_quick = quick::new(&json!({"version": "0"})).unwrap();
+    test_quick.load(&f.to_string_lossy()).unwrap();
+    assert_eq!(test_quick.data(), &json!({"version": "3", "list": [1, 2]}));
 }
 
 #[test]
 fn config_save_writes_the_held_data() {
     let directory = scratch("quick_save");
     let f = directory.join("held.json").to_string_lossy().to_string();
-    let c = quick::new(&json!({"version": "9", "k": [1, 2]})).unwrap();
-    c.save(&f).unwrap();
-    c.save(&f).unwrap();
+    let test_quick = quick::new(&json!({"version": "9", "k": [1, 2]})).unwrap();
+    test_quick.save(&f).unwrap();
+    test_quick.save(&f).unwrap();
     assert!(std::path::Path::new(&format!("{f}.old")).exists());
     let mut again = quick::new(&json!({"version": "0"})).unwrap();
     again.load(&f).unwrap();
-    assert_eq!(again.data(), c.data());
+    assert_eq!(again.data(), test_quick.data());
 }
 
 #[test]
@@ -208,9 +208,9 @@ fn save_reports_unwritable_locations() {
     // the target is a directory: the rename fails and the temporary file is removed
     let target = directory.join("isdir");
     std::fs::create_dir_all(target.join("child")).unwrap();
-    let t = target.to_string_lossy().to_string();
-    assert!(quick::save_config(&sample(), &t, &NoEtcd::None).is_err());
-    let leftovers: Vec<_> = std::fs::read_dir(&directory).unwrap().filter_map(std::result::Result::ok).filter(|e| e.file_name().to_string_lossy().starts_with("$tmpfile")).collect();
+    let string_lossy = target.to_string_lossy().to_string();
+    assert!(quick::save_config(&sample(), &string_lossy, &NoEtcd::None).is_err());
+    let leftovers: Vec<_> = std::fs::read_dir(&directory).unwrap().filter_map(std::result::Result::ok).filter(|filter_map| filter_map.file_name().to_string_lossy().starts_with("$tmpfile")).collect();
     assert!(leftovers.is_empty(), "temporary files are cleaned up");
     // an unreadable existing file stops the backup step
     let unreadable = directory.join("dirfile.json");
@@ -225,7 +225,7 @@ fn a_failing_backup_write_leaves_no_temporary_file() {
     std::fs::write(&f, "{}").unwrap();
     std::fs::create_dir(directory.join("c.json.old")).unwrap(); // the backup cannot replace a directory
     assert!(quick::save_config(&sample(), &f.to_string_lossy(), &NoEtcd::None).is_err());
-    let leftovers: Vec<_> = std::fs::read_dir(&directory).unwrap().filter_map(std::result::Result::ok).filter(|e| e.file_name().to_string_lossy().starts_with("$tmpfile")).collect();
+    let leftovers: Vec<_> = std::fs::read_dir(&directory).unwrap().filter_map(std::result::Result::ok).filter(|filter_map| filter_map.file_name().to_string_lossy().starts_with("$tmpfile")).collect();
     assert!(leftovers.is_empty());
     assert_eq!(std::fs::read_to_string(&f).unwrap(), "{}", "the config itself is untouched");
 }
@@ -337,86 +337,86 @@ mod etcd_store {
 
     #[test]
     fn save_and_load_through_etcd() {
-        let r = rig(false);
-        let c = r.client.clone();
-        let loaded = r.run(move || {
-            quick::save_config(&sample(), "/config/config.json", &c).unwrap();
+        let test_rig = rig(false);
+        let client = test_rig.client.clone();
+        let loaded = test_rig.run(move || {
+            quick::save_config(&sample(), "/config/config.json", &client).unwrap();
             let mut back = Cfg::default();
-            let config = quick::load_config("/config/config.json", &c, &mut back).unwrap();
-            (config.version(), back.count, quick::get_version("/config/config.json", &c).unwrap())
+            let config = quick::load_config("/config/config.json", &client, &mut back).unwrap();
+            (config.version(), back.count, quick::get_version("/config/config.json", &client).unwrap())
         });
         assert_eq!(loaded, ("1".to_string(), 3, "1".to_string()));
-        let stored = String::from_utf8(r.client.keys.lock().get("/config/config.json").cloned().unwrap()).unwrap();
+        let stored = String::from_utf8(test_rig.client.keys.lock().get("/config/config.json").cloned().unwrap()).unwrap();
         assert!(stored.contains("\"version\": \"1\""), "{stored}");
     }
 
     #[test]
     fn every_client_holder_form_is_accepted() {
-        let r = rig(false);
-        let c = r.client.clone();
-        r.run(move || {
-            let shared: Option<Arc<Mem>> = Some(c.clone());
-            let locked = parking_lot::RwLock::new(Some(c.clone()));
+        let test_rig = rig(false);
+        let client = test_rig.client.clone();
+        test_rig.run(move || {
+            let shared: Option<Arc<Mem>> = Some(client.clone());
+            let locked = parking_lot::RwLock::new(Some(client.clone()));
             let lazy = std::sync::LazyLock::new({
-                let c = c.clone();
-                move || Some(c)
+                let client = client.clone();
+                move || Some(client)
             });
             quick::save_config(&sample(), "/k1", &shared).unwrap();
             quick::save_config(&sample(), "/k2", &locked).unwrap();
             quick::save_config(&sample(), "/k3", &lazy).unwrap();
-            quick::save_config(&sample(), "/k4", &c).unwrap();
+            quick::save_config(&sample(), "/k4", &client).unwrap();
             assert_eq!(quick::get_version("/k4", &locked).unwrap(), "1");
             // without a client the same path is a local file, which does not exist
             let none: parking_lot::RwLock<Option<Arc<Mem>>> = parking_lot::RwLock::new(None);
             assert!(quick::get_version("/k4", &none).is_err());
         });
-        assert_eq!(r.client.keys.lock().len(), 4);
+        assert_eq!(test_rig.client.keys.lock().len(), 4);
     }
 
     #[test]
     fn a_missing_key_is_not_exist() {
-        let r = rig(false);
-        let c = r.client.clone();
-        let err = r.run(move || quick::get_version("/absent", &c).unwrap_err());
+        let test_rig = rig(false);
+        let client = test_rig.client.clone();
+        let err = test_rig.run(move || quick::get_version("/absent", &client).unwrap_err());
         assert_eq!(err.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::NotFound);
     }
 
     #[test]
     fn config_load_and_save_use_the_client_of_the_config() {
-        let r = rig(false);
-        let c = r.client.clone();
-        let data = r.run(move || {
+        let test_rig = rig(false);
+        let client = test_rig.client.clone();
+        let data = test_rig.run(move || {
             let mut config = quick::new(&sample()).unwrap();
             let mut back = Cfg::default();
             // LoadConfig hands the client on to the returned Config
-            quick::save_config(&sample(), "/cfg", &c).unwrap();
-            let mut held = quick::load_config("/cfg", &c, &mut back).unwrap();
+            quick::save_config(&sample(), "/cfg", &client).unwrap();
+            let mut held = quick::load_config("/cfg", &client, &mut back).unwrap();
             held.save("/cfg2").unwrap();
             held.load("/cfg2").unwrap();
             config.load("/cfg2").ok();
             held.data().clone()
         });
         assert_eq!(data["version"], "1");
-        assert!(r.client.keys.lock().contains_key("/cfg2"));
+        assert!(test_rig.client.keys.lock().contains_key("/cfg2"));
     }
 
     #[test]
     fn store_failures_are_reported_with_the_endpoints() {
-        let r = rig(true);
-        let c = r.client.clone();
-        let error = r.run(move || quick::save_config(&sample(), "/x", &c).unwrap_err().to_string());
+        let test_rig = rig(true);
+        let client = test_rig.client.clone();
+        let error = test_rig.run(move || quick::save_config(&sample(), "/x", &client).unwrap_err().to_string());
         assert!(error.contains("unexpected error") && error.contains("please check your endpoints [http://127.0.0.1:"), "{error}");
-        let c = r.client.clone();
-        let error = r.run(move || quick::get_version("/x", &c).unwrap_err().to_string());
+        let client = test_rig.client.clone();
+        let error = test_rig.run(move || quick::get_version("/x", &client).unwrap_err().to_string());
         assert!(error.contains("unexpected error"), "{error}");
     }
 
     #[test]
     fn etcd_error_texts() {
         let eps = vec!["http://a:2379".to_string(), "http://b:2379".to_string()];
-        let e = quick::etcd_error_for(&eps, anyhow::anyhow!("context deadline exceeded")).to_string();
-        assert_eq!(e, "etcd setup is unreachable, please check your endpoints [http://a:2379 http://b:2379]");
-        let e = quick::etcd_error_for(&eps[..1], anyhow::anyhow!("denied")).to_string();
-        assert_eq!(e, "unexpected error denied returned by etcd setup, please check your endpoints [http://a:2379]");
+        let test_etcd_error_for = quick::etcd_error_for(&eps, anyhow::anyhow!("context deadline exceeded")).to_string();
+        assert_eq!(test_etcd_error_for, "etcd setup is unreachable, please check your endpoints [http://a:2379 http://b:2379]");
+        let test_etcd_error_for = quick::etcd_error_for(&eps[..1], anyhow::anyhow!("denied")).to_string();
+        assert_eq!(test_etcd_error_for, "unexpected error denied returned by etcd setup, please check your endpoints [http://a:2379]");
     }
 }

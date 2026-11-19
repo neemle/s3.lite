@@ -7,14 +7,14 @@ use tokio::sync::mpsc;
 
 async fn collect(mut receiver: mpsc::Receiver<ObjectInfo>) -> Vec<ObjectInfo> {
     let mut out = Vec::new();
-    while let Some(o) = receiver.recv().await {
-        out.push(o);
+    while let Some(recv) = receiver.recv().await {
+        out.push(recv);
     }
     out
 }
 
-fn keys(v: &[ObjectInfo]) -> Vec<String> {
-    v.iter().map(|o| o.key.clone()).collect()
+fn keys(object_infos: &[ObjectInfo]) -> Vec<String> {
+    object_infos.iter().map(|item| item.key.clone()).collect()
 }
 
 async fn populated() -> MemS3 {
@@ -29,10 +29,10 @@ async fn populated() -> MemS3 {
 async fn recursive_listing_pages_through_all_keys() {
     let s3 = populated().await;
     s3.state.lock().unwrap().page_size = 2;
-    let c = client(&s3.fake);
-    let got = collect(c.list_objects(&(), "bucket", ListObjectsOptions { recursive: true, ..Default::default() })).await;
+    let test_client = client(&s3.fake);
+    let got = collect(test_client.list_objects(&(), "bucket", ListObjectsOptions { recursive: true, ..Default::default() })).await;
     assert_eq!(keys(&got), ["a.txt", "dir/b.txt", "dir/c.txt", "dir/sub/d.txt", "e.txt", "space key.txt", "z/"]);
-    assert!(got.iter().all(|o| o.err.is_none()));
+    assert!(got.iter().all(|item| item.err.is_none()));
     assert_eq!(got[0].size, 5);
     assert_eq!(got[0].storage_class, "STANDARD");
     assert_eq!(got[0].e_tag.len(), 32);
@@ -48,13 +48,13 @@ async fn recursive_listing_pages_through_all_keys() {
 #[tokio::test]
 async fn listing_errors_arrive_as_a_final_item() {
     let fake = constant(Resp::error(403, "AccessDenied", "denied")).await;
-    let c = client(&fake);
-    let got = collect(c.list_objects(&(), "bucket", ListObjectsOptions::default())).await;
+    let test_client = client(&fake);
+    let got = collect(test_client.list_objects(&(), "bucket", ListObjectsOptions::default())).await;
     assert_eq!(got.len(), 1);
     assert_eq!(to_error_response(got[0].err.as_ref().unwrap()).code, "AccessDenied");
-    let bad = collect(c.list_objects(&(), "x", ListObjectsOptions::default())).await;
+    let bad = collect(test_client.list_objects(&(), "x", ListObjectsOptions::default())).await;
     assert_eq!(to_error_response(bad[0].err.as_ref().unwrap()).code, "InvalidBucketName");
-    let long = collect(c.list_objects(&(), "bucket", ListObjectsOptions { prefix: "p".repeat(1025), ..Default::default() })).await;
+    let long = collect(test_client.list_objects(&(), "bucket", ListObjectsOptions { prefix: "p".repeat(1025), ..Default::default() })).await;
     assert!(long[0].err.is_some());
     // malformed bodies
     let junk = constant(Resp::ok().body(b"<<")).await;
@@ -65,8 +65,8 @@ async fn listing_errors_arrive_as_a_final_item() {
     // an error document with status 200
     let inline = constant(Resp::xml(200, "<Error><Code>SlowDown</Code><Message>later</Message></Error>")).await;
     let got = collect(client(&inline).list_objects(&(), "bucket", ListObjectsOptions::default())).await;
-    let e = to_error_response(got[0].err.as_ref().unwrap());
-    assert_eq!((e.code.as_str(), e.status_code), ("SlowDown", 200));
+    let error_response = to_error_response(got[0].err.as_ref().unwrap());
+    assert_eq!((error_response.code.as_str(), error_response.status_code), ("SlowDown", 200));
     // a truncated response body
     let cut = constant(Resp { truncate: true, ..Resp::xml(200, "<ListBucketResult>") }).await;
     let got = collect(client(&cut).list_objects(&(), "bucket", ListObjectsOptions::default())).await;
@@ -77,8 +77,8 @@ async fn listing_errors_arrive_as_a_final_item() {
 async fn dropping_the_receiver_stops_the_listing_task() {
     let s3 = populated().await;
     s3.state.lock().unwrap().page_size = 1;
-    let c = client(&s3.fake);
-    let mut receiver = c.list_objects(&(), "bucket", ListObjectsOptions { recursive: true, ..Default::default() });
+    let test_client = client(&s3.fake);
+    let mut receiver = test_client.list_objects(&(), "bucket", ListObjectsOptions { recursive: true, ..Default::default() });
     assert!(receiver.recv().await.is_some());
     drop(receiver);
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;

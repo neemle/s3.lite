@@ -16,9 +16,9 @@ fn the_runtime_state_records_the_system_directory_once() {
 
 #[test]
 fn the_object_layer_dependencies_carry_the_name_and_its_derived_volumes() {
-    let d = ObjectLayerDeps::standalone();
-    assert_eq!(d.sys.meta(), ".s3lite.sys");
-    assert_eq!(d.sys.multipart(), ".s3lite.sys/multipart");
+    let test_standalone = ObjectLayerDeps::standalone();
+    assert_eq!(test_standalone.sys.meta(), ".s3lite.sys");
+    assert_eq!(test_standalone.sys.multipart(), ".s3lite.sys/multipart");
     let legacy = ObjectLayerDeps::standalone_with(SysDirs::new(".minio.sys").unwrap());
     assert_eq!(legacy.sys.tmp(), ".minio.sys/tmp");
     assert_eq!(legacy.sys.trash(), ".minio.sys/tmp/.trash");

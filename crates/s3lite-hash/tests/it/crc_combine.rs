@@ -2,19 +2,19 @@
 use super::common::*;
 use s3lite_hash::internal::hash::*;
 
-fn of(t: ChecksumType, data: &[u8]) -> Checksum {
-    new_checksum_from_data(t, data).expect("checksum")
+fn of(checksum_type: ChecksumType, data: &[u8]) -> Checksum {
+    new_checksum_from_data(checksum_type, data).expect("checksum")
 }
 
 #[test]
 fn merged_part_checksums_equal_the_checksum_of_the_whole() {
-    for t in [CHECKSUM_CRC32, CHECKSUM_CRC32_C, CHECKSUM_CRC64_NVME] {
+    for checksum_type in [CHECKSUM_CRC32, CHECKSUM_CRC32_C, CHECKSUM_CRC64_NVME] {
         for split in 0..=DIGITS.len() {
-            let (a, b) = DIGITS.split_at(split);
-            let mut acc = of(t, a);
-            acc.add_part(of(t, b), b.len() as i64).unwrap();
-            let whole = of(t, DIGITS);
-            assert_eq!(acc.raw, whole.raw, "{} split at {split}", t.string());
+            let (left_part, right_part) = DIGITS.split_at(split);
+            let mut acc = of(checksum_type, left_part);
+            acc.add_part(of(checksum_type, right_part), right_part.len() as i64).unwrap();
+            let whole = of(checksum_type, DIGITS);
+            assert_eq!(acc.raw, whole.raw, "{} split at {split}", checksum_type.string());
             assert_eq!(acc.encoded, whole.encoded);
         }
     }

@@ -76,17 +76,17 @@ impl kms::Kms for Exploding {
     async fn list_keys(&self, _: &kms::ListRequest) -> anyhow::Result<(Vec<s3lite_admin_types::KMSKeyInfo>, String)> {
         Ok((Vec::new(), String::new()))
     }
-    async fn generate_key(&self, r: &GenerateKeyRequest) -> anyhow::Result<kms::DEK> {
+    async fn generate_key(&self, generate_key_request: &GenerateKeyRequest) -> anyhow::Result<kms::DEK> {
         if self.0.swap(false, std::sync::atomic::Ordering::SeqCst) {
             panic!("kms backend exploded");
         }
-        Ok(kms::DEK { key_id: r.name.clone(), plaintext: vec![1; 32], ciphertext: vec![2; 4], version: 0 })
+        Ok(kms::DEK { key_id: generate_key_request.name.clone(), plaintext: vec![1; 32], ciphertext: vec![2; 4], version: 0 })
     }
-    async fn decrypt(&self, r: &kms::DecryptRequest) -> anyhow::Result<Vec<u8>> {
-        Ok(r.ciphertext.clone())
+    async fn decrypt(&self, decrypt_request: &kms::DecryptRequest) -> anyhow::Result<Vec<u8>> {
+        Ok(decrypt_request.ciphertext.clone())
     }
-    async fn mac(&self, r: &kms::MACRequest) -> anyhow::Result<Vec<u8>> {
-        Ok(r.message.clone())
+    async fn mac(&self, mac_request: &kms::MACRequest) -> anyhow::Result<Vec<u8>> {
+        Ok(mac_request.message.clone())
     }
 }
 
@@ -109,6 +109,6 @@ async fn a_panicking_kms_backend_fails_one_request_and_the_wrapper_keeps_working
     assert!(first.err().expect("the task panicked").is_panic());
     let dek = k.generate_key(&mut GenerateKeyRequest::default()).await.expect("the next request is served");
     assert_eq!(dek.key_id, "d");
-    let m = k.metrics().await.unwrap();
-    assert_eq!((m.req_ok, m.req_err, m.req_fail), (1, 0, 0), "the panicked request was not counted, nothing is poisoned");
+    let metrics = k.metrics().await.unwrap();
+    assert_eq!((metrics.req_ok, metrics.req_err, metrics.req_fail), (1, 0, 0), "the panicked request was not counted, nothing is poisoned");
 }

@@ -62,8 +62,8 @@ fn the_fakes_coerce_to_the_trait_objects_the_root_crate_uses() {
     let iam: Arc<dyn IAMStorageAPI> = Arc::new(FakeIamStore::new());
     let wb: Box<dyn WarmBackend> = Box::new(FakeWarmBackend::default());
     // an Arc<dyn ObjectLayer> is itself an ObjectLayer (forwarding impl), so generic code accepts both
-    fn takes_layer<L: ObjectLayer + ?Sized>(l: &L) -> bool {
-        l.legacy()
+    fn takes_layer<L: ObjectLayer + ?Sized>(layer: &L) -> bool {
+        layer.legacy()
     }
     assert!(takes_layer(&ol));
     assert!(takes_layer(&*ol));

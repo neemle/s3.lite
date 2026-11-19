@@ -9,17 +9,17 @@ use std::sync::Arc;
 
 #[test]
 fn bucket_options_are_a_three_key_map_in_field_order() {
-    let o = BucketOptions { deleted: true, cached: false, no_metadata: true };
-    let b = o.marshal_msg(Vec::new()).unwrap();
+    let bucket_options = BucketOptions { deleted: true, cached: false, no_metadata: true };
+    let encoded = bucket_options.marshal_msg(Vec::new()).unwrap();
     let mut want = vec![0x83]; // fixmap(3)
     for (key, value) in [("Deleted", 0xc3u8), ("Cached", 0xc2), ("NoMetadata", 0xc3)] {
         want.push(0xa0 | key.len() as u8);
         want.extend_from_slice(key.as_bytes());
         want.push(value);
     }
-    assert_eq!(b, want);
+    assert_eq!(encoded, want);
     let mut back = BucketOptions::default();
-    let rest = back.unmarshal_msg(&b).unwrap();
+    let rest = back.unmarshal_msg(&encoded).unwrap();
     assert!(rest.is_empty());
     assert_eq!((back.deleted, back.cached, back.no_metadata), (true, false, true));
 }
@@ -27,18 +27,18 @@ fn bucket_options_are_a_three_key_map_in_field_order() {
 #[test]
 fn decoders_ignore_unknown_keys_and_keep_absent_ones() {
     // {"Cached": true, "Zzz": 7}  (keys in another order, an unknown key, "Deleted" absent)
-    let mut b = vec![0x82];
-    b.push(0xa6);
-    b.extend_from_slice(b"Cached");
-    b.push(0xc3);
-    b.push(0xa3);
-    b.extend_from_slice(b"Zzz");
-    b.push(0x07);
-    b.extend_from_slice(&[0xde, 0xad]); // trailing bytes are returned, not consumed
-    let mut o = BucketOptions { deleted: true, ..Default::default() };
-    let rest = o.unmarshal_msg(&b).unwrap();
+    let mut encoded_map = vec![0x82];
+    encoded_map.push(0xa6);
+    encoded_map.extend_from_slice(b"Cached");
+    encoded_map.push(0xc3);
+    encoded_map.push(0xa3);
+    encoded_map.extend_from_slice(b"Zzz");
+    encoded_map.push(0x07);
+    encoded_map.extend_from_slice(&[0xde, 0xad]); // trailing bytes are returned, not consumed
+    let mut bucket_options = BucketOptions { deleted: true, ..Default::default() };
+    let rest = bucket_options.unmarshal_msg(&encoded_map).unwrap();
     assert_eq!(rest, &[0xde, 0xad]);
-    assert!(o.cached && o.deleted, "an absent key leaves the previous value");
+    assert!(bucket_options.cached && bucket_options.deleted, "an absent key leaves the previous value");
 }
 
 fn every_prefix_is_an_error_not_a_panic<T>(full: &[u8], mut decode: impl FnMut(&[u8]) -> bool) {
@@ -50,32 +50,32 @@ fn every_prefix_is_an_error_not_a_panic<T>(full: &[u8], mut decode: impl FnMut(&
 
 #[test]
 fn truncated_input_is_an_error_for_every_option_codec() {
-    let b = BucketOptions { deleted: true, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
-    every_prefix_is_an_error_not_a_panic::<BucketOptions>(&b, |p| BucketOptions::default().unmarshal_msg(p).is_ok());
+    let bucket_options = BucketOptions { deleted: true, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
+    every_prefix_is_an_error_not_a_panic::<BucketOptions>(&bucket_options, |prefix| BucketOptions::default().unmarshal_msg(prefix).is_ok());
 
-    let m = MakeBucketOptions { lock_enabled: true, force_create: true, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
-    every_prefix_is_an_error_not_a_panic::<MakeBucketOptions>(&m, |p| MakeBucketOptions::default().unmarshal_msg(p).is_ok());
+    let make_bucket_options = MakeBucketOptions { lock_enabled: true, force_create: true, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
+    every_prefix_is_an_error_not_a_panic::<MakeBucketOptions>(&make_bucket_options, |prefix| MakeBucketOptions::default().unmarshal_msg(prefix).is_ok());
 
-    let e = ExpirationOptions { expire: true, checked_all_pools: true, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
-    every_prefix_is_an_error_not_a_panic::<ExpirationOptions>(&e, |p| ExpirationOptions::default().unmarshal_msg(p).is_ok());
+    let expiration_options = ExpirationOptions { expire: true, checked_all_pools: true, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
+    every_prefix_is_an_error_not_a_panic::<ExpirationOptions>(&expiration_options, |prefix| ExpirationOptions::default().unmarshal_msg(prefix).is_ok());
 
     let w = WalkOptions { marker: "m".to_string(), limit: 5, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
-    every_prefix_is_an_error_not_a_panic::<WalkOptions>(&w, |p| WalkOptions::default().unmarshal_msg(p).is_ok());
+    every_prefix_is_an_error_not_a_panic::<WalkOptions>(&w, |prefix| WalkOptions::default().unmarshal_msg(prefix).is_ok());
 }
 
 #[test]
 fn make_bucket_and_expiration_options_round_trip() {
-    let m = MakeBucketOptions { lock_enabled: true, versioning_enabled: true, force_create: false, created_at: Timestamp::now(), no_lock: true };
-    let b = m.marshal_msg(Vec::new()).unwrap();
+    let make_bucket_options = MakeBucketOptions { lock_enabled: true, versioning_enabled: true, force_create: false, created_at: Timestamp::now(), no_lock: true };
+    let encoded = make_bucket_options.marshal_msg(Vec::new()).unwrap();
     let mut back = MakeBucketOptions::default();
-    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
+    assert!(back.unmarshal_msg(&encoded).unwrap().is_empty());
     assert_eq!((back.lock_enabled, back.versioning_enabled, back.force_create, back.no_lock), (true, true, false, true));
-    assert_eq!(back.created_at, m.created_at);
+    assert_eq!(back.created_at, make_bucket_options.created_at);
 
-    let e = ExpirationOptions { expire: true, checked_all_pools: false, ..Default::default() };
-    let b = e.marshal_msg(Vec::new()).unwrap();
+    let expiration_options = ExpirationOptions { expire: true, checked_all_pools: false, ..Default::default() };
+    let encoded = expiration_options.marshal_msg(Vec::new()).unwrap();
     let mut back = ExpirationOptions::default();
-    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
+    assert!(back.unmarshal_msg(&encoded).unwrap().is_empty());
     assert_eq!((back.expire, back.checked_all_pools), (true, false));
 }
 
@@ -89,9 +89,9 @@ fn walk_options_keep_their_fields_but_not_the_filter_callback() {
         versions_sort: WALK_VERSIONS_SORT_DESC,
         limit: 25,
     };
-    let b = w.marshal_msg(Vec::new()).unwrap();
+    let encoded = w.marshal_msg(Vec::new()).unwrap();
     let mut back = WalkOptions::default();
-    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
+    assert!(back.unmarshal_msg(&encoded).unwrap().is_empty());
     assert_eq!((back.marker.as_str(), back.latest_only, back.ask_disks.as_str(), back.versions_sort, back.limit), ("after/this", true, "strict", WALK_VERSIONS_SORT_DESC, 25));
     assert!(back.filter.is_none(), "a callback cannot cross the wire");
     // the JSON form (used by the admin API) skips it as well
@@ -102,43 +102,43 @@ fn walk_options_keep_their_fields_but_not_the_filter_callback() {
 
 #[test]
 fn the_sort_order_is_a_single_msgp_integer() {
-    let b = walk_versions_sort_order_marshal_msg(&WALK_VERSIONS_SORT_DESC, Vec::new()).unwrap();
-    assert_eq!(b, vec![0x01]);
-    let mut v = 0u8;
-    assert!(walk_versions_sort_order_unmarshal_msg(&mut v, &b).unwrap().is_empty());
-    assert_eq!(v, WALK_VERSIONS_SORT_DESC);
-    assert!(walk_versions_sort_order_unmarshal_msg(&mut v, &[]).is_err());
+    let order_marshal_msg = walk_versions_sort_order_marshal_msg(&WALK_VERSIONS_SORT_DESC, Vec::new()).unwrap();
+    assert_eq!(order_marshal_msg, vec![0x01]);
+    let mut order = 0u8;
+    assert!(walk_versions_sort_order_unmarshal_msg(&mut order, &order_marshal_msg).unwrap().is_empty());
+    assert_eq!(order, WALK_VERSIONS_SORT_DESC);
+    assert!(walk_versions_sort_order_unmarshal_msg(&mut order, &[]).is_err());
 }
 
 #[test]
 fn the_healing_tracker_is_a_29_key_map16_and_round_trips() {
-    let d = Arc::new(FakeStorage::new("/mnt/drive1"));
-    let mut h = init_healing_tracker(d, "heal-1", &s3lite_kernel::domain::kernel::sysdirs::SysDirs::standard());
-    h.update_progress(true, false, 1234);
-    h.set_queued_buckets(&[]);
-    h.healed_buckets = vec!["done".to_string()];
-    h.finished = true;
-    let b = h.marshal_msg(Vec::new()).unwrap();
-    assert_eq!(&b[..3], &[0xde, 0x00, 29], "map16 with the 29 keys of the Go struct");
-    assert_eq!(&b[3..6], &[0xa2, b'I', b'D'], "the first key is ID");
+    let storage = Arc::new(FakeStorage::new("/mnt/drive1"));
+    let mut healing_tracker = init_healing_tracker(storage, "heal-1", &s3lite_kernel::domain::kernel::sysdirs::SysDirs::standard());
+    healing_tracker.update_progress(true, false, 1234);
+    healing_tracker.set_queued_buckets(&[]);
+    healing_tracker.healed_buckets = vec!["done".to_string()];
+    healing_tracker.finished = true;
+    let encoded = healing_tracker.marshal_msg(Vec::new()).unwrap();
+    assert_eq!(&encoded[..3], &[0xde, 0x00, 29], "map16 with the 29 keys of the Go struct");
+    assert_eq!(&encoded[3..6], &[0xa2, b'I', b'D'], "the first key is ID");
 
     let mut back = new_healing_tracker();
-    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
+    assert!(back.unmarshal_msg(&encoded).unwrap().is_empty());
     assert_eq!((back.id.as_str(), back.heal_id.as_str(), back.path.as_str()), ("drive-1", "heal-1", "/mnt/drive1"));
     assert_eq!((back.items_healed, back.bytes_done, back.finished), (1, 1234, true));
     assert_eq!(back.healed_buckets, vec!["done"]);
-    assert_eq!(back.started, h.started);
+    assert_eq!(back.started, healing_tracker.started);
     assert!(back.disk.is_none(), "the drive handle is never serialized");
 }
 
 #[test]
 fn healing_tracker_decoding_never_panics_on_prefixes_or_garbage() {
-    let mut h = new_healing_tracker();
-    h.id = "x".to_string();
-    h.queued_buckets = vec!["a".to_string(), "b".to_string()];
-    let b = h.marshal_msg(Vec::new()).unwrap();
-    for n in 0..b.len() {
-        assert!(new_healing_tracker().unmarshal_msg(&b[..n]).is_err(), "prefix of {n} bytes");
+    let mut healing_tracker = new_healing_tracker();
+    healing_tracker.id = "x".to_string();
+    healing_tracker.queued_buckets = vec!["a".to_string(), "b".to_string()];
+    let encoded = healing_tracker.marshal_msg(Vec::new()).unwrap();
+    for n in 0..encoded.len() {
+        assert!(new_healing_tracker().unmarshal_msg(&encoded[..n]).is_err(), "prefix of {n} bytes");
     }
     for garbage in [&[0xc1u8][..], &[0x90], &[0xa1, b'x'], &[0xde, 0xff, 0xff], &[0x81, 0xa2, b'I', b'D', 0x05]] {
         assert!(new_healing_tracker().unmarshal_msg(garbage).is_err(), "{garbage:?}");

@@ -1,8 +1,8 @@
 //! `pkg::set::StringSet`: construction from every accepted input, set algebra, matching, JSON.
 use s3lite_s3client::set::*;
 
-fn s(v: &[&str]) -> StringSet {
-    create_string_set(v.to_vec())
+fn s(texts: &[&str]) -> StringSet {
+    create_string_set(texts.to_vec())
 }
 
 #[test]

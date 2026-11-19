@@ -1,15 +1,15 @@
 //! DN parsing, comparison and escaping (RFC 4514 / 4515), the entry/search value types and the error helpers of
 //! `go_ldap` and `ldap`.
 use crate::codes::NAMES;
-use s3lite_ldap::pkg::go_ldap as g;
+use s3lite_ldap::pkg::go_ldap;
 use s3lite_ldap::pkg::ldap;
 
-fn parse(text: &str) -> g::DN {
-    g::parse_dn(text).unwrap_or_else(|e| panic!("ParseDN({:?}) failed: {}", text, e))
+fn parse(text: &str) -> go_ldap::DN {
+    go_ldap::parse_dn(text).unwrap_or_else(|error| panic!("ParseDN({:?}) failed: {}", text, error))
 }
 
 fn err(text: &str) -> String {
-    g::parse_dn(text).expect_err(text).to_string()
+    go_ldap::parse_dn(text).expect_err(text).to_string()
 }
 
 #[test]
@@ -103,15 +103,15 @@ fn parse_dn_ber_value_errors() {
 
 #[test]
 fn dn_equality_and_ancestry() {
-    let a = parse("CN=Bob,DC=Example");
-    let b = parse("cn=Bob,dc=Example");
-    let c = parse("cn=bob,dc=example");
-    assert!(a.equal(&b), "attribute types compare case-insensitively");
-    assert!(!a.equal(&c), "values compare exactly");
-    assert!(a.equal_fold(&c), "EqualFold ignores the case of values too");
-    assert!(!a.equal(&parse("dc=Example")), "different RDN counts");
-    assert!(!a.equal_fold(&parse("dc=Example")));
-    assert!(!a.equal_fold(&parse("cn=Bob,dc=Other")));
+    let upper_types = parse("CN=Bob,DC=Example");
+    let lower_types = parse("cn=Bob,dc=Example");
+    let lower_values = parse("cn=bob,dc=example");
+    assert!(upper_types.equal(&lower_types), "attribute types compare case-insensitively");
+    assert!(!upper_types.equal(&lower_values), "values compare exactly");
+    assert!(upper_types.equal_fold(&lower_values), "EqualFold ignores the case of values too");
+    assert!(!upper_types.equal(&parse("dc=Example")), "different RDN counts");
+    assert!(!upper_types.equal_fold(&parse("dc=Example")));
+    assert!(!upper_types.equal_fold(&parse("cn=Bob,dc=Other")));
 
     // multi-valued RDNs: the order of the attributes does not matter
     assert!(parse("cn=a+sn=b,dc=x").equal(&parse("sn=b+cn=a,dc=x")));
@@ -136,7 +136,7 @@ fn dn_equality_and_ancestry() {
 
 #[test]
 fn attribute_equality_folds_unicode() {
-    let atv = |t: &str, v: &str| g::AttributeTypeAndValue { type_: t.to_string(), value: v.to_string() };
+    let atv = |attr_type: &str, attr_value: &str| go_ldap::AttributeTypeAndValue { type_: attr_type.to_string(), value: attr_value.to_string() };
     assert!(atv("k", "1").equal(&atv("\u{212a}", "1")), "KELVIN SIGN folds to k");
     assert!(atv("s", "1").equal(&atv("\u{17f}", "1")), "LONG S folds to s");
     assert!(atv("cn", "\u{c9}").equal_fold(&atv("CN", "\u{e9}")));
@@ -151,7 +151,7 @@ fn attribute_equality_folds_unicode() {
 
 #[test]
 fn attribute_values_are_escaped_when_written() {
-    let atv = |t: &str, v: &str| g::AttributeTypeAndValue { type_: t.to_string(), value: v.to_string() }.string();
+    let atv = |attr_type: &str, attr_value: &str| go_ldap::AttributeTypeAndValue { type_: attr_type.to_string(), value: attr_value.to_string() }.string();
     assert_eq!(atv("cn", " lead"), "cn=\\ lead");
     assert_eq!(atv("cn", "trail "), "cn=trail\\ ");
     assert_eq!(atv("cn", "#hash"), "cn=\\#hash");
@@ -163,28 +163,28 @@ fn attribute_values_are_escaped_when_written() {
 
 #[test]
 fn escape_dn_and_filter() {
-    assert_eq!(g::escape_dn(""), "");
-    assert_eq!(g::escape_dn("plain"), "plain");
-    assert_eq!(g::escape_dn(" a "), "\\ a\\ ");
-    assert_eq!(g::escape_dn(" "), "\\ ");
-    assert_eq!(g::escape_dn("#a#"), "\\#a#");
-    assert_eq!(g::escape_dn("a\"+,;<>\\b"), "a\\\"\\+\\,\\;\\<\\>\\\\b");
-    assert_eq!(g::escape_dn("a\0b"), "a\\00b");
-    assert_eq!(g::escape_dn("caf\u{e9}"), "caf\u{e9}");
+    assert_eq!(go_ldap::escape_dn(""), "");
+    assert_eq!(go_ldap::escape_dn("plain"), "plain");
+    assert_eq!(go_ldap::escape_dn(" a "), "\\ a\\ ");
+    assert_eq!(go_ldap::escape_dn(" "), "\\ ");
+    assert_eq!(go_ldap::escape_dn("#a#"), "\\#a#");
+    assert_eq!(go_ldap::escape_dn("a\"+,;<>\\b"), "a\\\"\\+\\,\\;\\<\\>\\\\b");
+    assert_eq!(go_ldap::escape_dn("a\0b"), "a\\00b");
+    assert_eq!(go_ldap::escape_dn("caf\u{e9}"), "caf\u{e9}");
 
-    assert_eq!(g::escape_filter(""), "");
-    assert_eq!(g::escape_filter("a(b)c*d\\e"), "a\\28b\\29c\\2ad\\5ce");
-    assert_eq!(g::escape_filter("a\0b"), "a\\00b");
-    assert_eq!(g::escape_filter("caf\u{e9}"), "caf\\c3\\a9");
-    assert_eq!(g::escape_filter("\u{20ac}"), "\\e2\\82\\ac");
+    assert_eq!(go_ldap::escape_filter(""), "");
+    assert_eq!(go_ldap::escape_filter("a(b)c*d\\e"), "a\\28b\\29c\\2ad\\5ce");
+    assert_eq!(go_ldap::escape_filter("a\0b"), "a\\00b");
+    assert_eq!(go_ldap::escape_filter("caf\u{e9}"), "caf\\c3\\a9");
+    assert_eq!(go_ldap::escape_filter("\u{20ac}"), "\\e2\\82\\ac");
 }
 
 #[test]
 fn escaped_filter_text_survives_the_compiler() {
     // EscapeFilter output must always be accepted by CompileFilter and decode back to the original bytes
     for raw in ["a(b)", "x*y", "back\\slash", "caf\u{e9}", "\0nul", "plain"] {
-        let f = format!("(cn={})", g::escape_filter(raw));
-        let packet = g::compile_filter(&f).unwrap_or_else(|e| panic!("{}: {}", f, e));
+        let f = format!("(cn={})", go_ldap::escape_filter(raw));
+        let packet = go_ldap::compile_filter(&f).unwrap_or_else(|error| panic!("{}: {}", f, error));
         let (top, _) = crate::ber::parse(&packet).unwrap();
         assert_eq!(top.tag, 0xa3);
         assert_eq!(top.kids()[1].content, raw.as_bytes(), "{}", f);
@@ -195,8 +195,8 @@ fn escaped_filter_text_survives_the_compiler() {
 fn normalize_and_decode_dn() {
     assert_eq!(ldap::normalize_dn("CN=Bob , DC=Example").unwrap(), "cn=Bob,dc=Example");
     assert_eq!(ldap::normalize_dn("").unwrap(), "");
-    let e = ldap::normalize_dn("cn").unwrap_err().to_string();
-    assert_eq!(e, "DN (cn) parse failure: DN ended with incomplete type, value pair");
+    let error = ldap::normalize_dn("cn").unwrap_err().to_string();
+    assert_eq!(error, "DN (cn) parse failure: DN ended with incomplete type, value pair");
 
     assert_eq!(ldap::decode_dn("cn=Jo\\, Doe\\41").unwrap(), "cn=Jo, DoeA");
     assert_eq!(ldap::decode_dn("  cn=x  ").unwrap(), "cn=x");
@@ -211,9 +211,9 @@ fn normalize_and_decode_dn() {
         ("\\\u{e9}x", "LDAP Result Code 34 \"Invalid DN Syntax\": unable to decode escaped character: invalid byte: \u{e9}x"),
     ];
     for (input, want) in cases {
-        let e = ldap::decode_dn(input).expect_err(input);
-        assert_eq!(e.to_string(), want, "DecodeDN({:?})", input);
-        assert!(g::is_error_with_code(&e, g::LDAP_RESULT_INVALID_DN_SYNTAX));
+        let error = ldap::decode_dn(input).expect_err(input);
+        assert_eq!(error.to_string(), want, "DecodeDN({:?})", input);
+        assert!(go_ldap::is_error_with_code(&error, go_ldap::LDAP_RESULT_INVALID_DN_SYNTAX));
     }
 }
 
@@ -221,7 +221,7 @@ fn normalize_and_decode_dn() {
 fn result_code_names_are_complete() {
     let mut seen = Vec::new();
     for code in 0..=u16::MAX {
-        if let Some(name) = g::ldap_result_code_map(code) {
+        if let Some(name) = go_ldap::ldap_result_code_map(code) {
             seen.push((code, name));
         }
     }
@@ -230,34 +230,34 @@ fn result_code_names_are_complete() {
     assert_eq!(seen, want, "exactly the named codes");
     // codes without a name
     for code in [9, 15, 60, 61, 70, 76, 117, 207, 5000] {
-        assert_eq!(g::ldap_result_code_map(code), None, "{}", code);
+        assert_eq!(go_ldap::ldap_result_code_map(code), None, "{}", code);
     }
 }
 
 #[test]
 fn ldap_errors() {
-    let e = g::new_error(g::LDAP_RESULT_INVALID_CREDENTIALS, "bad password");
-    assert_eq!(e.to_string(), "LDAP Result Code 49 \"Invalid Credentials\": bad password");
-    let inner = g::get_ldap_error(&e).expect("an ldap::Error inside");
+    let error = go_ldap::new_error(go_ldap::LDAP_RESULT_INVALID_CREDENTIALS, "bad password");
+    assert_eq!(error.to_string(), "LDAP Result Code 49 \"Invalid Credentials\": bad password");
+    let inner = go_ldap::get_ldap_error(&error).expect("an ldap::Error inside");
     assert_eq!(inner.result_code, 49);
     assert_eq!(inner.unwrap(), Some("bad password"));
     assert_eq!(inner.matched_dn, "");
-    assert!(g::is_error_with_code(&e, 49));
-    assert!(!g::is_error_with_code(&e, 32));
-    assert!(g::is_error_any_of(&e, &[32, 49]));
-    assert!(!g::is_error_any_of(&e, &[]));
-    assert!(!g::is_error_any_of(&e, &[1, 2]));
+    assert!(go_ldap::is_error_with_code(&error, 49));
+    assert!(!go_ldap::is_error_with_code(&error, 32));
+    assert!(go_ldap::is_error_any_of(&error, &[32, 49]));
+    assert!(!go_ldap::is_error_any_of(&error, &[]));
+    assert!(!go_ldap::is_error_any_of(&error, &[1, 2]));
 
     let plain = anyhow::anyhow!("not an ldap error");
-    assert!(g::get_ldap_error(&plain).is_none());
-    assert!(!g::is_error_with_code(&plain, 49));
-    assert!(!g::is_error_any_of(&plain, &[49]));
+    assert!(go_ldap::get_ldap_error(&plain).is_none());
+    assert!(!go_ldap::is_error_with_code(&plain, 49));
+    assert!(!go_ldap::is_error_any_of(&plain, &[49]));
 
-    let bare = g::Error { err: None, result_code: 32, matched_dn: "dc=x".into() };
+    let bare = go_ldap::Error { err: None, result_code: 32, matched_dn: "dc=x".into() };
     assert_eq!(bare.to_string(), "LDAP Result Code 32 \"No Such Object\"");
     assert_eq!(bare.unwrap(), None);
-    let unknown = g::Error { err: Some("x".into()), result_code: 999, matched_dn: String::new() };
+    let unknown = go_ldap::Error { err: Some("x".into()), result_code: 999, matched_dn: String::new() };
     assert_eq!(unknown.to_string(), "LDAP Result Code 999 \"\": x");
-    assert_eq!(g::Error::default().result_code, 0);
+    assert_eq!(go_ldap::Error::default().result_code, 0);
 }
 

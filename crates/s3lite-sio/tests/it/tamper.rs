@@ -50,9 +50,9 @@ fn unknown_cipher_ids_are_rejected_before_any_decryption() {
 #[test]
 fn a_wrong_key_is_not_authentic() {
     for ct in [v2(10), v1(10)] {
-        let mut c = open_cfg();
-        c.key[31] ^= 1;
-        let error = decrypt_buffer(Vec::new(), &ct, c).unwrap_err();
+        let mut config = open_cfg();
+        config.key[31] ^= 1;
+        let error = decrypt_buffer(Vec::new(), &ct, config).unwrap_err();
         assert_eq!(root(&error), NOT_AUTHENTIC);
     }
 }
@@ -61,8 +61,8 @@ fn a_wrong_key_is_not_authentic() {
 fn the_version_range_of_the_config_is_enforced() {
     let (old, new) = (v1(10), v2(10));
     let only = |min: u8, max: u8| Config { key: key(), min_version: min, max_version: max, ..Default::default() };
-    for (ct, c) in [(&old, only(V20, V20)), (&new, only(V10, V10))] {
-        let error = decrypt_buffer(Vec::new(), ct, c).unwrap_err();
+    for (ct, config) in [(&old, only(V20, V20)), (&new, only(V10, V10))] {
+        let error = decrypt_buffer(Vec::new(), ct, config).unwrap_err();
         assert_eq!(root(&error), ERR_UNSUPPORTED_VERSION);
     }
     assert_eq!(decrypt_buffer(Vec::new(), &old, only(V10, V10)).unwrap(), data(10));
@@ -71,19 +71,19 @@ fn the_version_range_of_the_config_is_enforced() {
 
 #[test]
 fn a_different_first_sequence_number_is_not_authentic_for_v2_and_out_of_order_for_v1() {
-    let mut c = open_cfg();
-    c.sequence_number = 3;
-    let error = decrypt_buffer(Vec::new(), v2(10), c.clone()).unwrap_err();
+    let mut config = open_cfg();
+    config.sequence_number = 3;
+    let error = decrypt_buffer(Vec::new(), v2(10), config.clone()).unwrap_err();
     assert_eq!(root(&error), NOT_AUTHENTIC);
-    let error = decrypt_buffer(Vec::new(), v1(10), c).unwrap_err();
+    let error = decrypt_buffer(Vec::new(), v1(10), config).unwrap_err();
     assert_eq!(root(&error), ERR_PACKAGE_OUT_OF_ORDER);
 }
 
 #[test]
 fn swapped_packages_are_detected() {
     for (ct, want) in [(v2(150000), NOT_AUTHENTIC), (v1(150000), ERR_PACKAGE_OUT_OF_ORDER)] {
-        let (a, b) = (PKG, 2 * PKG);
-        let mut packages = [ct[..a].to_vec(), ct[a..b].to_vec(), ct[b..].to_vec()];
+        let (pkg, double_pkg) = (PKG, 2 * PKG);
+        let mut packages = [ct[..pkg].to_vec(), ct[pkg..double_pkg].to_vec(), ct[double_pkg..].to_vec()];
         packages.swap(0, 1);
         fails_with(&packages.concat(), want);
     }
@@ -91,11 +91,11 @@ fn swapped_packages_are_detected() {
 
 #[test]
 fn a_package_of_another_stream_is_out_of_order() {
-    let a = seal(cfg(V20, AES_GCM), &data(150000));
-    let mut c = cfg(V20, AES_GCM);
-    c.nonce = Some([9; 12]);
-    let b = seal(c, &data(150000));
-    let spliced = [&a[..PKG], &b[PKG..2 * PKG], &a[2 * PKG..]].concat();
+    let test_seal = seal(cfg(V20, AES_GCM), &data(150000));
+    let mut config = cfg(V20, AES_GCM);
+    config.nonce = Some([9; 12]);
+    let second_seal = seal(config, &data(150000));
+    let spliced = [&test_seal[..PKG], &second_seal[PKG..2 * PKG], &test_seal[2 * PKG..]].concat();
     fails_with(&spliced, ERR_PACKAGE_OUT_OF_ORDER);
 }
 
@@ -159,12 +159,12 @@ fn setting_the_final_flag_on_a_middle_package_is_detected() {
 fn errors_are_sticky_for_readers() {
     use std::io::Read;
     let ct = flipped(v2(1000), 20, 1);
-    let mut r: DareReader<Src> = decrypt_reader(Src::new(&ct), open_cfg()).unwrap();
+    let mut test_decrypt_reader: DareReader<Src> = decrypt_reader(Src::new(&ct), open_cfg()).unwrap();
     let mut buffer = [0u8; 64];
     for _ in 0..3 {
-        let e = r.read(&mut buffer).unwrap_err();
-        assert_eq!(e.kind(), std::io::ErrorKind::InvalidData);
-        assert_eq!(io_root(&e), NOT_AUTHENTIC);
+        let error = test_decrypt_reader.read(&mut buffer).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+        assert_eq!(io_root(&error), NOT_AUTHENTIC);
     }
 }
 
@@ -175,9 +175,9 @@ fn nothing_of_a_failing_package_is_released() {
     let mut ct = v2(65536 * 2 + 5);
     let last = ct.len() - 1;
     ct[last] ^= 1;
-    let mut r: DareReader<Src> = decrypt_reader(Src::new(&ct), open_cfg()).unwrap();
+    let mut test_decrypt_reader: DareReader<Src> = decrypt_reader(Src::new(&ct), open_cfg()).unwrap();
     let mut got = Vec::new();
-    let error = r.read_to_end(&mut got).unwrap_err();
+    let error = test_decrypt_reader.read_to_end(&mut got).unwrap_err();
     assert_eq!(io_root(&error), NOT_AUTHENTIC);
     assert_eq!(got, data(65536 * 2));
 }

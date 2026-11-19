@@ -18,9 +18,9 @@ fn context_json_is_canonical_sorted_and_escaped() {
 
 #[test]
 fn context_canonical_form_is_independent_of_insertion_order() {
-    let a = marshal(&[("x", "1"), ("y", "2"), ("z", "3")]);
-    let b = marshal(&[("z", "3"), ("x", "1"), ("y", "2")]);
-    assert_eq!(a, b);
+    let encoded = marshal(&[("x", "1"), ("y", "2"), ("z", "3")]);
+    let other_encoded = marshal(&[("z", "3"), ("x", "1"), ("y", "2")]);
+    assert_eq!(encoded, other_encoded);
 }
 
 #[test]
@@ -40,9 +40,9 @@ fn dek_text_form_keeps_key_id_and_ciphertext_only() {
 fn kms_errors_carry_http_status_api_code_and_cause() {
     assert_eq!((kms::ERR_PERMISSION.code, kms::ERR_KEY_NOT_FOUND.code, kms::ERR_KEY_EXISTS.code, kms::ERR_DECRYPT.code), (403, 404, 409, 400));
     assert_eq!(kms::ERR_NOT_SUPPORTED.code, 501);
-    let e = kms::err_key_creation_failed("disk full");
-    assert_eq!((e.code, e.api_code), (500, "kms:KeyCreationFailed"));
-    assert!(e.error().contains("disk full") && e.to_string() == e.error());
+    let test_err_key_creation_failed = kms::err_key_creation_failed("disk full");
+    assert_eq!((test_err_key_creation_failed.code, test_err_key_creation_failed.api_code), (500, "kms:KeyCreationFailed"));
+    assert!(test_err_key_creation_failed.error().contains("disk full") && test_err_key_creation_failed.to_string() == test_err_key_creation_failed.error());
     assert!(s3lite_errkit::has(&anyhow::Error::new(kms::ERR_KEY_NOT_FOUND), &kms::ERR_KEY_NOT_FOUND));
     assert!(!s3lite_errkit::has(&anyhow::Error::new(kms::ERR_KEY_NOT_FOUND), &kms::ERR_DECRYPT));
 }
@@ -67,14 +67,14 @@ impl kms::Kms for Fixed {
     async fn list_keys(&self, _: &ListRequest) -> anyhow::Result<(Vec<s3lite_admin_types::KMSKeyInfo>, String)> {
         Ok((Vec::new(), String::new()))
     }
-    async fn generate_key(&self, r: &GenerateKeyRequest) -> anyhow::Result<kms::DEK> {
-        Ok(kms::DEK { key_id: r.name.clone(), plaintext: vec![1; 32], ciphertext: vec![2; 8], version: 0 })
+    async fn generate_key(&self, generate_key_request: &GenerateKeyRequest) -> anyhow::Result<kms::DEK> {
+        Ok(kms::DEK { key_id: generate_key_request.name.clone(), plaintext: vec![1; 32], ciphertext: vec![2; 8], version: 0 })
     }
-    async fn decrypt(&self, r: &DecryptRequest) -> anyhow::Result<Vec<u8>> {
-        Ok(r.ciphertext.clone())
+    async fn decrypt(&self, decrypt_request: &DecryptRequest) -> anyhow::Result<Vec<u8>> {
+        Ok(decrypt_request.ciphertext.clone())
     }
-    async fn mac(&self, r: &MACRequest) -> anyhow::Result<Vec<u8>> {
-        Ok(r.message.clone())
+    async fn mac(&self, mac_request: &MACRequest) -> anyhow::Result<Vec<u8>> {
+        Ok(mac_request.message.clone())
     }
 }
 
@@ -90,8 +90,8 @@ async fn a_custom_kms_implementation_plugs_into_the_kms_wrapper() {
         latency_buckets: vec![std::time::Duration::from_millis(10)],
         latency: vec![Default::default()],
     };
-    let d = k.generate_key(&mut GenerateKeyRequest::default()).await.unwrap();
-    assert_eq!(d.key_id, "dflt", "the default key is used when the request names none");
+    let generate_key = k.generate_key(&mut GenerateKeyRequest::default()).await.unwrap();
+    assert_eq!(generate_key.key_id, "dflt", "the default key is used when the request names none");
     assert_eq!(k.metrics().await.unwrap().req_ok, 1);
     assert_eq!(k.version().await.unwrap(), "fixed");
 }
@@ -183,6 +183,6 @@ async fn metrics_count_server_errors_as_failures_and_everything_else_as_defined_
     assert!(k.generate_key(&mut GenerateKeyRequest::default()).await.is_err(), "an error of no known kind");
     assert!(k.decrypt(&DecryptRequest::default()).await.is_err(), "a server error (500)");
     assert!(k.mac(&mut MACRequest::default()).await.is_err(), "a defined error (404)");
-    let m = k.metrics().await.unwrap();
-    assert_eq!((m.req_ok, m.req_err, m.req_fail), (0, 2, 1));
+    let metrics = k.metrics().await.unwrap();
+    assert_eq!((metrics.req_ok, metrics.req_err, metrics.req_fail), (0, 2, 1));
 }

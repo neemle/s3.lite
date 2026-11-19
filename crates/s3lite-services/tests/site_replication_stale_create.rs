@@ -40,7 +40,7 @@ fn without_a_tombstone_every_create_is_accepted() {
 
 #[test]
 fn the_error_is_a_site_replication_invalid_request() {
-    let e = anyhow::Error::new(ERR_SR_STALE_BUCKET_CREATE.clone());
-    assert!(e.to_string().contains("older than the bucket deletion"), "{e}");
+    let error = anyhow::Error::new(ERR_SR_STALE_BUCKET_CREATE.clone());
+    assert!(error.to_string().contains("older than the bucket deletion"), "{error}");
     assert_eq!(ERR_SR_STALE_BUCKET_CREATE.code, ERR_SITE_REPLICATION_INVALID_REQUEST);
 }

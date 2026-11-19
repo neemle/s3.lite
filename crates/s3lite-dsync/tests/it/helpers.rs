@@ -43,12 +43,12 @@ fn backoff_grows_linearly_and_is_capped() {
 fn backoff_subtracts_a_random_share_of_the_delay() {
     let f = backoff_wait(MS(100), MS(50), MS(1000));
     let mut top = ConstRng(u64::MAX); // a draw just below 1: almost everything is subtracted
-    let d = f(&mut top, 0);
-    assert!(d <= Duration::from_nanos(2), "left {d:?}");
+    let data = f(&mut top, 0);
+    assert!(data <= Duration::from_nanos(2), "left {data:?}");
     let mut real = StdRng::seed_from_u64(42);
     for attempt in 0..50 {
-        let d = f(&mut real, attempt);
-        assert!(d <= MS(1000) && d <= MS(100 + 50 * attempt as u64), "attempt {attempt}: {d:?}");
+        let data = f(&mut real, attempt);
+        assert!(data <= MS(1000) && data <= MS(100 + 50 * attempt as u64), "attempt {attempt}: {data:?}");
     }
 }
 
@@ -105,16 +105,24 @@ async fn with_timeout_follows_the_parent_and_the_cancel_func() {
 
 #[test]
 fn defaults_match_the_documented_timeouts() {
+    assert_documented_timeout_constants();
+    assert_default_timeouts_and_zero_values();
+}
+
+fn assert_documented_timeout_constants() {
     assert_eq!(DRW_MUTEX_ACQUIRE_TIMEOUT, Duration::from_secs(1));
     assert_eq!(DRW_MUTEX_REFRESH_CALL_TIMEOUT, Duration::from_secs(5));
     assert_eq!(DRW_MUTEX_UNLOCK_CALL_TIMEOUT, Duration::from_secs(30));
     assert_eq!(DRW_MUTEX_FORCE_UNLOCK_CALL_TIMEOUT, Duration::from_secs(30));
     assert_eq!(DRW_MUTEX_REFRESH_INTERVAL, Duration::from_secs(10));
     assert_eq!(DRW_MUTEX_INFINITE.as_nanos(), i64::MAX as u128);
+}
+
+fn assert_default_timeouts_and_zero_values() {
     assert_eq!(DEFAULT_TIMEOUTS.acquire, DRW_MUTEX_ACQUIRE_TIMEOUT);
     assert_eq!(DEFAULT_TIMEOUTS.refresh_call, DRW_MUTEX_REFRESH_CALL_TIMEOUT);
     assert_eq!(DEFAULT_TIMEOUTS.unlock_call, DRW_MUTEX_UNLOCK_CALL_TIMEOUT);
     assert_eq!(DEFAULT_TIMEOUTS.force_unlock_call, DRW_MUTEX_FORCE_UNLOCK_CALL_TIMEOUT);
-    let (t, o) = (Timeouts::default(), Options::default());
-    assert_eq!((t.acquire, t.unlock_call, o.timeout, o.retry_interval), (Duration::ZERO, Duration::ZERO, Duration::ZERO, Duration::ZERO));
+    let (timeouts, options) = (Timeouts::default(), Options::default());
+    assert_eq!((timeouts.acquire, timeouts.unlock_call, options.timeout, options.retry_interval), (Duration::ZERO, Duration::ZERO, Duration::ZERO, Duration::ZERO));
 }

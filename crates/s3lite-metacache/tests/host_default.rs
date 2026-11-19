@@ -10,34 +10,34 @@ use std::sync::Arc;
 
 #[tokio::test]
 async fn the_default_host_answers_safe_defaults_and_the_cache_survives_it() {
-    let e = DefaultMetacacheHost;
+    let default_metacache_host = DefaultMetacacheHost;
     let host: Arc<dyn MetacacheHost> = Arc::new(DefaultMetacacheHost);
-    let options = |b: &str| ListPathOptions { bucket: b.to_string(), recursive: true, host: Some(host.clone()), ..Default::default() };
-    assert!(!e.debug_log());
-    assert_eq!(e.sys_dirs().meta(), s3lite_kernel::domain::kernel::sysdirs::SysDirs::standard().meta());
-    assert!(!e.object_layer_ready());
-    assert_eq!(e.delete_all_support(), DeleteAllSupport::NoObjectLayer);
-    let metadata = e.bucket_listing_meta(&ctx(), "b").await;
+    let options = |second: &str| ListPathOptions { bucket: second.to_string(), recursive: true, host: Some(host.clone()), ..Default::default() };
+    assert!(!default_metacache_host.debug_log());
+    assert_eq!(default_metacache_host.sys_dirs().meta(), s3lite_kernel::domain::kernel::sysdirs::SysDirs::standard().meta());
+    assert!(!default_metacache_host.object_layer_ready());
+    assert_eq!(default_metacache_host.delete_all_support(), DeleteAllSupport::NoObjectLayer);
+    let metadata = default_metacache_host.bucket_listing_meta(&ctx(), "b").await;
     assert!(metadata.lifecycle.is_none() && metadata.versioning.is_none() && metadata.replication.config.is_none());
-    assert!(e.bucket_versioning("b").await.is_none());
+    assert!(default_metacache_host.bucket_versioning("b").await.is_none());
     let mut entry = live("a");
-    assert!(!e.trigger_expiry_and_repl(&ctx(), &options("b"), &mut entry), "no lifecycle or replication action before start");
-    e.delete_all(&ctx(), "b", "p").await; // a no-op, not a panic
+    assert!(!default_metacache_host.trigger_expiry_and_repl(&ctx(), &options("b"), &mut entry), "no lifecycle or replication action before start");
+    default_metacache_host.delete_all(&ctx(), "b", "p").await; // a no-op, not a panic
 
     // the stems that call the hooks do nothing harmful with them
-    Metacache { bucket: "b".to_string(), id: "i".to_string(), ..Default::default() }.delete(&ctx(), &e).await;
-    let b = new_bucket_metacache("nolayer", true, host.clone()).await;
-    let mut o = options("nolayer");
-    o.id = "x".to_string();
-    o.create = true;
-    b.find_cache(o);
-    b.delete_all().await;
-    assert_eq!(b.mu.read().caches.len(), 1, "without an object layer deleteAll leaves the index alone (Go returns early)");
+    Metacache { bucket: "b".to_string(), id: "i".to_string(), ..Default::default() }.delete(&ctx(), &default_metacache_host).await;
+    let second = new_bucket_metacache("nolayer", true, host.clone()).await;
+    let mut list_path_options = options("nolayer");
+    list_path_options.id = "x".to_string();
+    list_path_options.create = true;
+    second.find_cache(list_path_options);
+    second.delete_all().await;
+    assert_eq!(second.mu.read().caches.len(), 1, "without an object layer deleteAll leaves the index alone (Go returns early)");
     let mut lp = options("b");
     lp.lifecycle = Some(std::sync::Arc::new(Default::default()));
     lp.set_bucket_meta(&ctx()).await;
     assert!(lp.lifecycle.is_none());
     let mut entries = MetaCacheEntries(vec![dir("d/"), live("d/x")]).sort();
-    let infos = entries.file_infos(&ListScope { host: &e, bucket: "b", prefix: "", delimiter: "/" }).await;
+    let infos = entries.file_infos(&ListScope { host: &default_metacache_host, bucket: "b", prefix: "", delimiter: "/" }).await;
     assert_eq!(infos.len(), 1, "one common prefix");
 }

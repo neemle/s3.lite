@@ -58,16 +58,16 @@ impl Drop for Dir {
     }
 }
 
-fn open(d: &Dir, limit: u64) -> store::QueueStore<Item> {
-    let s = new_queue_store::<Item>(d.path(), limit, ".test");
-    s.open().unwrap();
-    s
+fn open(dir: &Dir, limit: u64) -> store::QueueStore<Item> {
+    let queue_store = new_queue_store::<Item>(dir.path(), limit, ".test");
+    queue_store.open().unwrap();
+    queue_store
 }
 
 /// Writes a file the way an earlier run (or another tool) left it and returns its key.
-fn plant(d: &Dir, file_name: &str, bytes: &[u8]) -> Key {
-    std::fs::create_dir_all(&d.0).unwrap();
-    std::fs::write(d.0.join(file_name), bytes).unwrap();
+fn plant(dir: &Dir, file_name: &str, bytes: &[u8]) -> Key {
+    std::fs::create_dir_all(&dir.0).unwrap();
+    std::fs::write(dir.0.join(file_name), bytes).unwrap();
     store::parse_key(file_name)
 }
 
@@ -102,69 +102,69 @@ fn parse_key_reads_the_count_the_extension_and_the_compression_independently() {
 
 #[test]
 fn put_get_list_and_del_round_trip_one_item() {
-    let d = Dir::new();
-    let s = open(&d, 10);
-    let k = s.put("hello".into()).unwrap();
+    let dir = Dir::new();
+    let queue_store = open(&dir, 10);
+    let k = queue_store.put("hello".into()).unwrap();
     assert_eq!((k.item_count, k.compress, k.extension.as_str()), (1, false, ".test"));
-    assert_eq!(s.length(), 1);
-    assert_eq!(s.get_value(&k).unwrap(), "hello");
-    assert_eq!(s.list_all(), vec![k.clone()]);
-    s.delete_key(&k).unwrap();
-    assert_eq!((s.length(), s.list_all().len()), (0, 0));
-    assert!(s.get_value(&k).is_err(), "the file is gone");
+    assert_eq!(queue_store.length(), 1);
+    assert_eq!(queue_store.get_value(&k).unwrap(), "hello");
+    assert_eq!(queue_store.list_all(), vec![k.clone()]);
+    queue_store.delete_key(&k).unwrap();
+    assert_eq!((queue_store.length(), queue_store.list_all().len()), (0, 0));
+    assert!(queue_store.get_value(&k).is_err(), "the file is gone");
 }
 
 #[test]
 fn several_items_are_stored_compressed_in_one_file() {
-    let d = Dir::new();
-    let s = open(&d, 10);
-    let k = s.put_multiple(["a", "b", "c"].map(Item::from).to_vec()).unwrap();
+    let dir = Dir::new();
+    let queue_store = open(&dir, 10);
+    let k = queue_store.put_multiple(["a", "b", "c"].map(Item::from).to_vec()).unwrap();
     assert_eq!((k.item_count, k.compress), (3, true));
-    assert_eq!(s.length(), 1, "one file, three items");
-    assert_eq!(s.get_multiple(&k).unwrap(), vec!["a", "b", "c"]);
-    assert_eq!(s.get_value(&k).unwrap(), "a", "Get returns the first item");
+    assert_eq!(queue_store.length(), 1, "one file, three items");
+    assert_eq!(queue_store.get_multiple(&k).unwrap(), vec!["a", "b", "c"]);
+    assert_eq!(queue_store.get_value(&k).unwrap(), "a", "Get returns the first item");
 }
 
 #[test]
 fn the_default_limit_and_extension_apply_when_none_is_given() {
-    let d = Dir::new();
-    let s = new_queue_store::<Item>(d.path(), 0, "");
-    s.open().unwrap();
-    let k = s.put("x".into()).unwrap();
+    let dir = Dir::new();
+    let queue_store = new_queue_store::<Item>(dir.path(), 0, "");
+    queue_store.open().unwrap();
+    let k = queue_store.put("x".into()).unwrap();
     assert_eq!(k.extension, ".unknown");
-    assert!(d.0.join(k.string()).exists());
+    assert!(dir.0.join(k.string()).exists());
 }
 
 #[test]
 fn the_entry_limit_is_enforced_for_every_put_variant() {
-    let d = Dir::new();
-    let s = open(&d, 2);
-    s.put("1".into()).unwrap();
-    s.put("2".into()).unwrap();
-    for r in [s.put("3".into()).map(|_| ()), s.put_multiple(vec!["4".into()]).map(|_| ())] {
-        assert_eq!(r.unwrap_err().to_string(), store::ERR_LIMIT_EXCEEDED);
+    let dir = Dir::new();
+    let queue_store = open(&dir, 2);
+    queue_store.put("1".into()).unwrap();
+    queue_store.put("2".into()).unwrap();
+    for item in [queue_store.put("3".into()).map(|_| ()), queue_store.put_multiple(vec!["4".into()]).map(|_| ())] {
+        assert_eq!(item.unwrap_err().to_string(), store::ERR_LIMIT_EXCEEDED);
     }
-    assert_eq!(s.length(), 2);
+    assert_eq!(queue_store.length(), 2);
 }
 
 #[test]
 fn open_picks_up_the_entries_of_an_earlier_run_oldest_first() {
-    let d = Dir::new();
-    let first = open(&d, 10);
+    let dir = Dir::new();
+    let first = open(&dir, 10);
     let k1 = first.put("one".into()).unwrap();
     std::thread::sleep(Duration::from_millis(30));
     let k2 = first.put("two".into()).unwrap();
-    let second = open(&d, 10);
+    let second = open(&dir, 10);
     assert_eq!(second.length(), 2);
     assert_eq!(second.list_all(), vec![k1, k2]);
 }
 
 #[test]
 fn open_skips_directories_and_fails_where_the_directory_cannot_exist() {
-    let d = Dir::new();
-    std::fs::create_dir_all(d.0.join("subdirectory")).unwrap();
-    let s = open(&d, 10);
-    assert_eq!(s.length(), 0, "a directory is no entry");
+    let dir = Dir::new();
+    std::fs::create_dir_all(dir.0.join("subdirectory")).unwrap();
+    let queue_store = open(&dir, 10);
+    assert_eq!(queue_store.length(), 0, "a directory is no entry");
 
     let under_a_file = Dir::new();
     std::fs::write(&under_a_file.0, b"not a directory").unwrap();
@@ -175,81 +175,81 @@ fn open_skips_directories_and_fails_where_the_directory_cannot_exist() {
 /// A store whose directory does not exist (it was never opened) reports the failing write.
 #[test]
 fn a_store_whose_directory_is_missing_fails_to_write_either_kind_of_entry() {
-    let d = Dir::new();
-    let s = new_queue_store::<Item>(d.path(), 10, ".test");
-    assert!(s.put("x".into()).is_err());
-    assert!(s.put_multiple(vec!["x".into()]).is_err());
-    assert_eq!(s.length(), 0, "a failed write registers nothing");
+    let dir = Dir::new();
+    let queue_store = new_queue_store::<Item>(dir.path(), 10, ".test");
+    assert!(queue_store.put("x".into()).is_err());
+    assert!(queue_store.put_multiple(vec!["x".into()]).is_err());
+    assert_eq!(queue_store.length(), 0, "a failed write registers nothing");
 }
 
 #[test]
 fn a_value_that_cannot_be_serialized_is_an_error_and_leaves_no_entry() {
-    let d = Dir::new();
-    let s = open(&d, 10);
-    assert!(s.put(Item::from(POISON)).unwrap_err().to_string().contains("cannot be written"));
-    assert!(s.put_multiple(vec![Item::from(POISON)]).unwrap_err().to_string().contains("cannot be written"));
-    assert_eq!(s.length(), 0);
+    let dir = Dir::new();
+    let queue_store = open(&dir, 10);
+    assert!(queue_store.put(Item::from(POISON)).unwrap_err().to_string().contains("cannot be written"));
+    assert!(queue_store.put_multiple(vec![Item::from(POISON)]).unwrap_err().to_string().contains("cannot be written"));
+    assert_eq!(queue_store.length(), 0);
 }
 
 #[test]
 fn deleting_an_entry_forgets_it_even_when_its_file_is_already_gone() {
-    let d = Dir::new();
-    let s = open(&d, 10);
-    let k = s.put("x".into()).unwrap();
-    std::fs::remove_file(d.0.join(k.string())).unwrap();
-    assert!(s.delete_key(&k).is_err(), "the removal of the file is reported");
-    assert_eq!(s.length(), 0, "the entry is forgotten anyway");
+    let dir = Dir::new();
+    let queue_store = open(&dir, 10);
+    let k = queue_store.put("x".into()).unwrap();
+    std::fs::remove_file(dir.0.join(k.string())).unwrap();
+    assert!(queue_store.delete_key(&k).is_err(), "the removal of the file is reported");
+    assert_eq!(queue_store.length(), 0, "the entry is forgotten anyway");
 }
 
 #[test]
 fn raw_values_are_returned_as_stored() {
-    let d = Dir::new();
-    let key = plant(&d, "raw.test", b"\"raw\"");
-    let s = open(&d, 10);
-    assert_eq!(s.get_raw(&key).unwrap(), b"\"raw\"");
-    assert_eq!(s.get_value(&key).unwrap(), "raw");
+    let dir = Dir::new();
+    let key = plant(&dir, "raw.test", b"\"raw\"");
+    let queue_store = open(&dir, 10);
+    assert_eq!(queue_store.get_raw(&key).unwrap(), b"\"raw\"");
+    assert_eq!(queue_store.get_value(&key).unwrap(), "raw");
 }
 
 /// Go indexes the first decoded value and would panic on a file that holds no value; the port reports an error.
 #[test]
 fn a_file_without_any_item_is_an_error_not_a_panic() {
-    let d = Dir::new();
-    let key = plant(&d, "blank.test", b" \n");
-    let s = open(&d, 10);
-    let error = s.get_value(&key).unwrap_err();
+    let dir = Dir::new();
+    let key = plant(&dir, "blank.test", b" \n");
+    let queue_store = open(&dir, 10);
+    let error = queue_store.get_value(&key).unwrap_err();
     assert!(error.to_string().contains("no item"), "{error}");
-    assert_eq!(s.length(), 1, "no item is not an I/O failure: the file stays");
+    assert_eq!(queue_store.length(), 1, "no item is not an I/O failure: the file stays");
 }
 
 #[test]
 fn a_corrupt_file_is_an_error_and_stays_for_inspection() {
-    let d = Dir::new();
-    let key = plant(&d, "corrupt.test", b"{not json");
-    let s = open(&d, 10);
-    assert!(s.get_value(&key).is_err());
-    assert_eq!(s.length(), 1, "a parse error keeps the file for inspection");
+    let dir = Dir::new();
+    let key = plant(&dir, "corrupt.test", b"{not json");
+    let queue_store = open(&dir, 10);
+    assert!(queue_store.get_value(&key).is_err());
+    assert_eq!(queue_store.length(), 1, "a parse error keeps the file for inspection");
     let missing = Key { name: "gone".into(), extension: ".test".into(), item_count: 1, compress: true };
-    assert!(s.get_raw(&missing).is_err());
+    assert!(queue_store.get_raw(&missing).is_err());
 }
 
 #[test]
 fn an_empty_file_counts_as_missing_and_is_kept() {
-    let d = Dir::new();
-    let key = plant(&d, "empty.test", b"");
-    let s = open(&d, 10);
-    let error = s.get_raw(&key).unwrap_err();
+    let dir = Dir::new();
+    let key = plant(&dir, "empty.test", b"");
+    let queue_store = open(&dir, 10);
+    let error = queue_store.get_raw(&key).unwrap_err();
     assert!(error.downcast_ref::<std::io::Error>().is_some_and(|io| io.kind() == std::io::ErrorKind::NotFound));
-    assert_eq!(s.length(), 1);
+    assert_eq!(queue_store.length(), 1);
 }
 
 #[test]
 fn a_compressed_file_that_does_not_decode_is_removed_from_the_store() {
-    let d = Dir::new();
-    let key = plant(&d, "2:garbage.test.snappy", b"definitely not a block");
-    let s = open(&d, 10);
-    assert_eq!(s.length(), 1);
-    assert!(s.get_multiple(&key).is_err());
-    assert_eq!(s.length(), 0, "an entry that cannot be read is dropped");
+    let dir = Dir::new();
+    let key = plant(&dir, "2:garbage.test.snappy", b"definitely not a block");
+    let queue_store = open(&dir, 10);
+    assert_eq!(queue_store.length(), 1);
+    assert!(queue_store.get_multiple(&key).is_err());
+    assert_eq!(queue_store.length(), 0, "an entry that cannot be read is dropped");
 }
 
 struct Flaky {
@@ -276,11 +276,11 @@ async fn send_items_retries_a_key_until_the_target_takes_it() {
     let target = Arc::new(Flaky { fail_first: 2, calls: AtomicUsize::new(0), sent: Default::default() });
     let logged = Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
     let l2 = logged.clone();
-    let log: store::Logger = Arc::new(move |_c, e, id, _| l2.lock().push(format!("{}: {}", id, e.unwrap())));
+    let log: store::Logger = Arc::new(move |_c, entry, id, _| l2.lock().push(format!("{}: {}", id, entry.unwrap())));
     let (sender, receiver) = tokio::sync::mpsc::channel(1);
     let done = tokio_util::sync::CancellationToken::new();
-    let t: Arc<dyn StoreTarget> = target.clone();
-    let task = tokio::spawn(store::send_items(t, receiver, done.clone(), log));
+    let test_target: Arc<dyn StoreTarget> = target.clone();
+    let task = tokio::spawn(store::send_items(test_target, receiver, done.clone(), log));
     let key = Key { name: "k1".into(), extension: ".x".into(), item_count: 1, compress: false };
     sender.send(key).await.unwrap();
     drop(sender);
@@ -299,8 +299,8 @@ async fn send_items_stops_when_cancelled_while_a_key_cannot_be_sent() {
     let log: store::Logger = Arc::new(|_c, _e, _id, _| {});
     let (sender, receiver) = tokio::sync::mpsc::channel(1);
     let done = tokio_util::sync::CancellationToken::new();
-    let t: Arc<dyn StoreTarget> = target.clone();
-    let task = tokio::spawn(store::send_items(t, receiver, done.clone(), log));
+    let test_target: Arc<dyn StoreTarget> = target.clone();
+    let task = tokio::spawn(store::send_items(test_target, receiver, done.clone(), log));
     sender.send(Key::default()).await.unwrap();
     tokio::time::sleep(Duration::from_secs(7)).await;
     done.cancel();
@@ -315,8 +315,8 @@ async fn send_items_stops_when_cancelled_while_waiting_for_a_key() {
     let log: store::Logger = Arc::new(|_c, _e, _id, _| {});
     let (_sender, receiver) = tokio::sync::mpsc::channel::<Key>(1);
     let done = tokio_util::sync::CancellationToken::new();
-    let t: Arc<dyn StoreTarget> = target.clone();
-    let task = tokio::spawn(store::send_items(t, receiver, done.clone(), log));
+    let test_target: Arc<dyn StoreTarget> = target.clone();
+    let task = tokio::spawn(store::send_items(test_target, receiver, done.clone(), log));
     done.cancel();
     task.await.unwrap();
     assert_eq!(target.calls.load(Ordering::SeqCst), 0);
@@ -324,11 +324,11 @@ async fn send_items_stops_when_cancelled_while_waiting_for_a_key() {
 
 #[tokio::test(start_paused = true)]
 async fn replay_items_lists_the_store_again_after_every_retry_interval() {
-    let d = Dir::new();
-    let s: Arc<dyn Store<Item>> = Arc::new(open(&d, 10));
-    let k = s.put("v".into()).unwrap();
+    let dir = Dir::new();
+    let other_dir: Arc<dyn Store<Item>> = Arc::new(open(&dir, 10));
+    let k = other_dir.put("v".into()).unwrap();
     let done = tokio_util::sync::CancellationToken::new();
-    let mut receiver = store::replay_items(s.clone(), done.clone());
+    let mut receiver = store::replay_items(other_dir.clone(), done.clone());
     assert_eq!(receiver.recv().await.unwrap(), k);
     assert_eq!(receiver.recv().await.unwrap(), k, "an unremoved key is offered again after the retry interval");
     done.cancel();
@@ -337,12 +337,12 @@ async fn replay_items_lists_the_store_again_after_every_retry_interval() {
 
 #[tokio::test(start_paused = true)]
 async fn replay_items_stops_when_cancelled_while_a_key_is_waiting_to_be_taken() {
-    let d = Dir::new();
-    let s: Arc<dyn Store<Item>> = Arc::new(open(&d, 10));
-    s.put("one".into()).unwrap();
-    s.put("two".into()).unwrap();
+    let dir = Dir::new();
+    let other_dir: Arc<dyn Store<Item>> = Arc::new(open(&dir, 10));
+    other_dir.put("one".into()).unwrap();
+    other_dir.put("two".into()).unwrap();
     let done = tokio_util::sync::CancellationToken::new();
-    let mut receiver = store::replay_items(s.clone(), done.clone());
+    let mut receiver = store::replay_items(other_dir.clone(), done.clone());
     // the channel holds one key: the second one blocks the replay until it is cancelled
     tokio::time::sleep(Duration::from_millis(10)).await;
     done.cancel();
@@ -353,14 +353,14 @@ async fn replay_items_stops_when_cancelled_while_a_key_is_waiting_to_be_taken() 
 
 #[tokio::test(start_paused = true)]
 async fn stream_items_hands_every_stored_key_to_the_target() {
-    let d = Dir::new();
-    let s: Arc<dyn Store<Item>> = Arc::new(open(&d, 10));
-    let k = s.put("v".into()).unwrap();
+    let dir = Dir::new();
+    let other_dir: Arc<dyn Store<Item>> = Arc::new(open(&dir, 10));
+    let k = other_dir.put("v".into()).unwrap();
     let target = Arc::new(Flaky { fail_first: 0, calls: AtomicUsize::new(0), sent: Default::default() });
     let done = tokio_util::sync::CancellationToken::new();
     let log: store::Logger = Arc::new(|_c, _e, _id, _| {});
-    let t: Arc<dyn StoreTarget> = target.clone();
-    store::stream_items(s, t, done.clone(), log);
+    let test_target: Arc<dyn StoreTarget> = target.clone();
+    store::stream_items(other_dir, test_target, done.clone(), log);
     while target.sent.lock().is_empty() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
@@ -371,59 +371,59 @@ async fn stream_items_hands_every_stored_key_to_the_target() {
 
 #[test]
 fn a_full_batch_without_a_store_rejects_new_items() {
-    let b = new_batch::<Item>(BatchConfig { limit: 2, store: None, commit_timeout: Duration::ZERO, log: None });
-    b.add_entry("1".into()).unwrap();
-    b.add_entry("2".into()).unwrap();
-    assert_eq!(b.add_entry("3".into()).unwrap_err().to_string(), store::ERR_BATCH_FULL);
-    assert_eq!(b.length(), 2);
+    let batch = new_batch::<Item>(BatchConfig { limit: 2, store: None, commit_timeout: Duration::ZERO, log: None });
+    batch.add_entry("1".into()).unwrap();
+    batch.add_entry("2".into()).unwrap();
+    assert_eq!(batch.add_entry("3".into()).unwrap_err().to_string(), store::ERR_BATCH_FULL);
+    assert_eq!(batch.length(), 2);
     // Go dereferences the nil store here and panics; there is nothing to persist, so closing succeeds
-    b.close().unwrap();
+    batch.close().unwrap();
 }
 
 #[test]
 fn a_full_batch_is_committed_to_the_store_and_close_commits_the_rest() {
-    let d = Dir::new();
-    let s: Arc<dyn Store<Item>> = Arc::new(open(&d, 10));
-    let b = new_batch::<Item>(BatchConfig { limit: 2, store: Some(s.clone()), commit_timeout: Duration::from_hours(1), log: None });
+    let dir = Dir::new();
+    let other_dir: Arc<dyn Store<Item>> = Arc::new(open(&dir, 10));
+    let batch = new_batch::<Item>(BatchConfig { limit: 2, store: Some(other_dir.clone()), commit_timeout: Duration::from_hours(1), log: None });
     for i in 0..3 {
-        b.add_entry(Item(format!("item{i}"))).unwrap();
+        batch.add_entry(Item(format!("item{i}"))).unwrap();
     }
-    assert_eq!((b.length(), s.length()), (1, 1), "two items were committed as one entry when the third arrived");
-    b.close().unwrap();
-    assert_eq!(s.length(), 2);
-    let all: Vec<Item> = s.list_all().iter().flat_map(|k| s.get_multiple(k).unwrap()).collect();
+    assert_eq!((batch.length(), other_dir.length()), (1, 1), "two items were committed as one entry when the third arrived");
+    batch.close().unwrap();
+    assert_eq!(other_dir.length(), 2);
+    let all: Vec<Item> = other_dir.list_all().iter().flat_map(|k| other_dir.get_multiple(k).unwrap()).collect();
     assert_eq!(all, vec!["item0", "item1", "item2"]);
 }
 
 #[test]
 fn closing_an_empty_batch_commits_nothing() {
-    let d = Dir::new();
-    let s: Arc<dyn Store<Item>> = Arc::new(open(&d, 10));
-    let b = new_batch::<Item>(BatchConfig { limit: 2, store: Some(s.clone()), commit_timeout: Duration::from_hours(1), log: None });
-    b.close().unwrap();
-    assert_eq!(s.length(), 0);
+    let dir = Dir::new();
+    let other_dir: Arc<dyn Store<Item>> = Arc::new(open(&dir, 10));
+    let batch = new_batch::<Item>(BatchConfig { limit: 2, store: Some(other_dir.clone()), commit_timeout: Duration::from_hours(1), log: None });
+    batch.close().unwrap();
+    assert_eq!(other_dir.length(), 0);
 }
 
 #[test]
 fn a_single_pending_item_is_committed_as_a_plain_entry() {
-    let d = Dir::new();
-    let s: Arc<dyn Store<Item>> = Arc::new(open(&d, 10));
-    let b = new_batch::<Item>(BatchConfig { limit: 5, store: Some(s.clone()), commit_timeout: Duration::from_hours(1), log: None });
-    b.add_entry("only".into()).unwrap();
-    b.close().unwrap();
-    let keys = s.list_all();
+    let dir = Dir::new();
+    let other_dir: Arc<dyn Store<Item>> = Arc::new(open(&dir, 10));
+    let batch = new_batch::<Item>(BatchConfig { limit: 5, store: Some(other_dir.clone()), commit_timeout: Duration::from_hours(1), log: None });
+    batch.add_entry("only".into()).unwrap();
+    batch.close().unwrap();
+    let keys = other_dir.list_all();
     assert_eq!(keys.len(), 1);
     assert_eq!((keys[0].item_count, keys[0].compress), (1, false));
 }
 
 #[test]
 fn the_committer_stores_pending_items_every_timeout_and_reports_failures() {
-    let d = Dir::new();
-    let s: Arc<dyn Store<Item>> = Arc::new(open(&d, 10));
-    let b = new_batch::<Item>(BatchConfig { limit: 5, store: Some(s.clone()), commit_timeout: Duration::from_millis(10), log: None });
-    b.add_entry("a".into()).unwrap();
+    let dir = Dir::new();
+    let other_dir: Arc<dyn Store<Item>> = Arc::new(open(&dir, 10));
+    let batch = new_batch::<Item>(BatchConfig { limit: 5, store: Some(other_dir.clone()), commit_timeout: Duration::from_millis(10), log: None });
+    batch.add_entry("a".into()).unwrap();
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while s.length() == 0 {
+    while other_dir.length() == 0 {
         assert!(std::time::Instant::now() < deadline, "the committer never stored the item");
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -447,19 +447,19 @@ fn the_committer_stores_pending_items_every_timeout_and_reports_failures() {
     }
     assert!(logging.close().is_err(), "the last commit fails too");
     assert!(silent.close().is_err());
-    b.close().unwrap();
+    batch.close().unwrap();
 }
 
 #[test]
 fn a_full_batch_whose_store_fails_hands_its_items_to_the_store_anyway() {
     let missing = Dir::new();
     let broken: Arc<dyn Store<Item>> = Arc::new(new_queue_store::<Item>(missing.path(), 10, ".test"));
-    let b = new_batch::<Item>(BatchConfig { limit: 2, store: Some(broken), commit_timeout: Duration::from_hours(1), log: None });
-    b.add_entry("a".into()).unwrap();
-    b.add_entry("b".into()).unwrap();
-    assert!(b.add_entry("c".into()).is_err());
-    assert_eq!(b.length(), 0, "the failed commit took the items out of the batch");
-    b.close().unwrap();
+    let batch = new_batch::<Item>(BatchConfig { limit: 2, store: Some(broken), commit_timeout: Duration::from_hours(1), log: None });
+    batch.add_entry("a".into()).unwrap();
+    batch.add_entry("b".into()).unwrap();
+    assert!(batch.add_entry("c".into()).is_err());
+    assert_eq!(batch.length(), 0, "the failed commit took the items out of the batch");
+    batch.close().unwrap();
 }
 
 #[test]

@@ -30,15 +30,15 @@ async fn unlock_is_retried_until_the_lockers_answer(read: bool) {
     let ls = lockers(3);
     let dm = mutex(&dsync_of(&ls), &["r"]);
     acquire(&dm, read).await;
-    ls.iter().for_each(|l| l.fail(op));
+    ls.iter().for_each(|locker| locker.fail(op));
     release(&dm, read);
     advance(3).await;
-    assert!(ls.iter().all(|l| l.holders("r") == 1), "nothing could be released yet");
+    assert!(ls.iter().all(|locker| locker.holders("r") == 1), "nothing could be released yet");
     let attempts = ls[0].calls(op);
     assert!(attempts >= 2, "the release is retried, saw {attempts}");
-    ls.iter().for_each(|l| l.heal(op));
+    ls.iter().for_each(|locker| locker.heal(op));
     advance(3).await;
-    assert!(ls.iter().all(|l| l.holders("r") == 0), "released as soon as the lockers answer");
+    assert!(ls.iter().all(|locker| locker.holders("r") == 0), "released as soon as the lockers answer");
 }
 
 async fn unlock_is_abandoned_after_the_unlock_timeout(read: bool) {
@@ -46,14 +46,14 @@ async fn unlock_is_abandoned_after_the_unlock_timeout(read: bool) {
     let ls = lockers(3);
     let dm = mutex(&dsync_slots(slots(&ls), short_unlock()), &["r"]);
     acquire(&dm, read).await;
-    ls.iter().for_each(|l| l.fail(op));
+    ls.iter().for_each(|locker| locker.fail(op));
     release(&dm, read);
     advance(10).await;
     let seen = ls[0].calls(op);
     assert!((2..60).contains(&seen), "retried a bounded number of times, saw {seen}");
     advance(60).await;
     assert_eq!(ls[0].calls(op), seen, "no attempts after UnlockCall elapsed");
-    assert!(ls.iter().all(|l| l.holders("r") == 1), "the stale entries are left to expire");
+    assert!(ls.iter().all(|locker| locker.holders("r") == 1), "the stale entries are left to expire");
 }
 
 #[tokio::test(start_paused = true)]

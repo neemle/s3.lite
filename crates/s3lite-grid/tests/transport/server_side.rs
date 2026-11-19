@@ -124,12 +124,12 @@ async fn a_message_in_fragments_with_a_ping_in_between_is_one_message() {
     register_echo(&sut.manager);
     let mut peer = RawPeer::connect(&sut).await;
     let wire = Message { op: OP_REQUEST, mux_id: 1, handler: HANDLER_TEST, flags: FLAG_EOF, payload: Some(b"in three parts".to_vec()), ..Default::default() }.marshal_msg(Vec::new()).unwrap();
-    let (a, rest) = wire.split_at(5);
-    let (b, c) = rest.split_at(6);
-    peer.send_raw(&client_frame(0x02, a)).await; // binary, not final
+    let (test_first, rest) = wire.split_at(5);
+    let (second, value) = rest.split_at(6);
+    peer.send_raw(&client_frame(0x02, test_first)).await; // binary, not final
     peer.send_raw(&client_frame(0x09, b"are you there")).await; // ping between fragments
-    peer.send_raw(&client_frame(0x00, b)).await; // continuation
-    peer.send_raw(&client_frame(0x80, c)).await; // final continuation
+    peer.send_raw(&client_frame(0x00, second)).await; // continuation
+    peer.send_raw(&client_frame(0x80, value)).await; // final continuation
     // a pong comes back before the answer
     let (first, payload) = read_raw_frame(&mut peer.stream).await;
     assert_eq!((first, payload.as_slice()), (0x8a, &b"are you there"[..]));
@@ -234,14 +234,8 @@ async fn requests_and_streams_to_handlers_that_do_not_exist_are_refused_with_a_r
     sut.stop();
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_stream_is_acknowledged_answers_and_ends_a_mux_that_sends_input_or_skips_a_sequence_number() {
-    let (canceled_tx, mut canceled) = mpsc::unbounded_channel();
-    let sut = ServerUnderTest::start().await;
-    register_counting_stream(&sut.manager, canceled_tx);
-    let mut peer = RawPeer::connect(&sut).await;
-
-    // the stream: acknowledge, one response, end of stream
+// the stream: acknowledge, one response, end of stream
+async fn assert_stream_acknowledges_answers_and_ends(peer: &mut RawPeer) {
     peer.connect_mux(1, HANDLER_TEST2, b"hello").await;
     peer.next(|message| message.op == OP_ACK_MUX && message.mux_id == 1).await;
     let answer = peer.next(|message| message.op == OP_MUX_SERVER_MSG && message.mux_id == 1 && message.payload.is_some()).await;
@@ -250,16 +244,20 @@ async fn a_stream_is_acknowledged_answers_and_ends_a_mux_that_sends_input_or_ski
     peer.send(Message { op: OP_UNBLOCK_SRV_MUX, mux_id: 1, seq: 1, ..Default::default() }).await;
     let end = peer.next(|message| message.op == OP_MUX_SERVER_MSG && message.mux_id == 1 && message.flags & FLAG_EOF != Flags(0)).await;
     assert_eq!(end.flags & FLAG_PAYLOAD_IS_ERR, Flags(0));
+}
 
-    // input on a stream that takes none
+// input on a stream that takes none
+async fn assert_input_on_a_stream_that_takes_none_is_refused(peer: &mut RawPeer, canceled: &mut mpsc::UnboundedReceiver<()>) {
     peer.connect_mux(2, HANDLER_TEST2, b"hold").await;
     peer.next(|message| message.op == OP_ACK_MUX && message.mux_id == 2).await;
     peer.send(Message { op: OP_MUX_CLIENT_MSG, mux_id: 2, seq: 1, payload: Some(b"input".to_vec()), ..Default::default() }).await;
     let refusal = peer.next(|message| message.op == OP_MUX_SERVER_MSG && message.mux_id == 2 && message.flags & FLAG_PAYLOAD_IS_ERR != Flags(0)).await;
     assert_eq!(refusal.payload.as_deref(), Some(&b"did not expect inbound message"[..]));
     tokio::time::timeout(Duration::from_secs(5), canceled.recv()).await.expect("the handler is canceled").unwrap();
+}
 
-    // a ping with the wrong sequence number
+// a ping with the wrong sequence number
+async fn assert_ping_with_the_wrong_sequence_number_ends_the_mux(peer: &mut RawPeer) {
     peer.connect_mux(3, HANDLER_TEST2, b"hold").await;
     peer.next(|message| message.op == OP_ACK_MUX && message.mux_id == 3).await;
     peer.send(Message { op: OP_PING, mux_id: 3, seq: 9, payload: Some(PingMsg::default().marshal_msg(Vec::new()).unwrap()), ..Default::default() }).await;
@@ -268,8 +266,10 @@ async fn a_stream_is_acknowledged_answers_and_ends_a_mux_that_sends_input_or_ski
     body.unmarshal_msg(pong.payload.as_deref().unwrap()).unwrap();
     assert!(body.err.unwrap().contains("sequence number mismatch"));
     peer.next(|message| message.op == OP_MUX_SERVER_MSG && message.mux_id == 3 && message.flags & FLAG_PAYLOAD_IS_ERR != Flags(0)).await;
+}
 
-    // a ping in sequence keeps the stream alive; an unblock and a disconnect of the mux follow
+// a ping in sequence keeps the stream alive
+async fn assert_ping_in_sequence_keeps_the_stream_alive(peer: &mut RawPeer) {
     peer.connect_mux(4, HANDLER_TEST2, b"hold").await;
     peer.next(|message| message.op == OP_ACK_MUX && message.mux_id == 4).await;
     peer.send(Message { op: OP_PING, mux_id: 4, seq: 1, payload: Some(PingMsg::default().marshal_msg(Vec::new()).unwrap()), ..Default::default() }).await;
@@ -277,9 +277,27 @@ async fn a_stream_is_acknowledged_answers_and_ends_a_mux_that_sends_input_or_ski
     let mut body = PongMsg::default();
     body.unmarshal_msg(pong.payload.as_deref().unwrap()).unwrap();
     assert!(body.err.is_none() && !body.not_found);
+}
+
+// an unblock and a disconnect of the mux follow
+async fn assert_unblock_out_of_sequence_ends_the_mux(peer: &mut RawPeer) {
     peer.send(Message { op: OP_UNBLOCK_SRV_MUX, mux_id: 4, seq: 2, ..Default::default() }).await;
     peer.send(Message { op: OP_UNBLOCK_SRV_MUX, mux_id: 4, seq: 7, ..Default::default() }).await;
     peer.next(|message| message.op == OP_MUX_SERVER_MSG && message.mux_id == 4 && message.flags & FLAG_PAYLOAD_IS_ERR != Flags(0)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stream_is_acknowledged_answers_and_ends_a_mux_that_sends_input_or_skips_a_sequence_number() {
+    let (canceled_tx, mut canceled) = mpsc::unbounded_channel();
+    let sut = ServerUnderTest::start().await;
+    register_counting_stream(&sut.manager, canceled_tx);
+    let mut peer = RawPeer::connect(&sut).await;
+
+    assert_stream_acknowledges_answers_and_ends(&mut peer).await;
+    assert_input_on_a_stream_that_takes_none_is_refused(&mut peer, &mut canceled).await;
+    assert_ping_with_the_wrong_sequence_number_ends_the_mux(&mut peer).await;
+    assert_ping_in_sequence_keeps_the_stream_alive(&mut peer).await;
+    assert_unblock_out_of_sequence_ends_the_mux(&mut peer).await;
     sut.stop();
 }
 
@@ -296,42 +314,31 @@ async fn disconnecting_a_server_mux_cancels_its_handler() {
     sut.stop();
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_connect_that_is_not_a_connect_is_rejected_with_the_reason() {
-    let sut = ServerUnderTest::start().await;
-    let reason = |stream: tokio::net::TcpStream| async move {
-        let mut peer = RawPeer::from_stream(stream);
-        let answer = peer.next(|message| message.op == OP_CONNECT_RESPONSE).await;
-        let mut response = ConnectResp::default();
-        response.unmarshal_msg(answer.payload.as_deref().unwrap()).unwrap();
-        assert!(!response.accepted);
-        response.rejected_reason
-    };
+async fn rejection_reason(stream: tokio::net::TcpStream) -> String {
+    let mut peer = RawPeer::from_stream(stream);
+    let answer = peer.next(|message| message.op == OP_CONNECT_RESPONSE).await;
+    let mut response = ConnectResp::default();
+    response.unmarshal_msg(answer.payload.as_deref().unwrap()).unwrap();
+    assert!(!response.accepted);
+    response.rejected_reason
+}
 
-    // the first message is not OpConnect
-    let mut stream = RawPeer::upgraded(&sut).await;
-    let wire = Message { op: OP_PING, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
-    s3lite_grid::internal::grid::wsutil::write_message(&mut stream, ws::STATE_CLIENT_SIDE, ws::OP_BINARY, wire).await.unwrap();
-    assert!(reason(stream).await.contains("unexpected connect op"));
+// Sends `first_message` as the first websocket message of a fresh upgraded peer and expects a rejection naming `expected`.
+async fn assert_first_message_is_rejected(sut: &ServerUnderTest, first_message: Vec<u8>, expected: &str) {
+    let mut stream = RawPeer::upgraded(sut).await;
+    s3lite_grid::internal::grid::wsutil::write_message(&mut stream, ws::STATE_CLIENT_SIDE, ws::OP_BINARY, first_message).await.unwrap();
+    assert!(rejection_reason(stream).await.contains(expected));
+}
 
-    // the first message is no message
-    let mut stream = RawPeer::upgraded(&sut).await;
-    s3lite_grid::internal::grid::wsutil::write_message(&mut stream, ws::STATE_CLIENT_SIDE, ws::OP_BINARY, vec![0xc1, 0xc1]).await.unwrap();
-    assert!(reason(stream).await.contains("error parsing grid connect"));
-
-    // the connect request is garbage
-    let mut stream = RawPeer::upgraded(&sut).await;
-    let wire = Message { op: OP_CONNECT, payload: Some(vec![0xc1]), ..Default::default() }.marshal_msg(Vec::new()).unwrap();
-    s3lite_grid::internal::grid::wsutil::write_message(&mut stream, ws::STATE_CLIENT_SIDE, ws::OP_BINARY, wire).await.unwrap();
-    assert!(reason(stream).await.contains("error parsing connectReq"));
-
-    // a close frame instead of the connect: the peer is just dropped
-    let mut stream = RawPeer::upgraded(&sut).await;
+// a close frame instead of the connect: the peer is just dropped
+async fn assert_close_frame_instead_of_connect_drops_the_peer(sut: &ServerUnderTest) {
+    let mut stream = RawPeer::upgraded(sut).await;
     tokio::io::AsyncWriteExt::write_all(&mut stream, &client_frame(0x88, &[])).await.unwrap();
     assert!(RawPeer::from_stream(stream).closed_by_server().await);
-    sut.stop();
+}
 
-    // a peer that this node is the one to dial may not dial it
+// a peer that this node is the one to dial may not dial it
+async fn assert_a_peer_that_this_node_dials_is_rejected() {
     let sut = ServerUnderTest::start_with_peer(true, |_| {}).await;
     let stream = RawPeer::upgraded(&sut).await;
     let mut peer = RawPeer::from_stream(stream);
@@ -343,6 +350,27 @@ async fn a_connect_that_is_not_a_connect_is_rejected_with_the_reason() {
     response.unmarshal_msg(answer.payload.as_deref().unwrap()).unwrap();
     assert!(response.rejected_reason.contains("expected to be client side"), "{}", response.rejected_reason);
     sut.stop();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_connect_that_is_not_a_connect_is_rejected_with_the_reason() {
+    let sut = ServerUnderTest::start().await;
+
+    // the first message is not OpConnect
+    let wire = Message { op: OP_PING, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
+    assert_first_message_is_rejected(&sut, wire, "unexpected connect op").await;
+
+    // the first message is no message
+    assert_first_message_is_rejected(&sut, vec![0xc1, 0xc1], "error parsing grid connect").await;
+
+    // the connect request is garbage
+    let wire = Message { op: OP_CONNECT, payload: Some(vec![0xc1]), ..Default::default() }.marshal_msg(Vec::new()).unwrap();
+    assert_first_message_is_rejected(&sut, wire, "error parsing connectReq").await;
+
+    assert_close_frame_instead_of_connect_drops_the_peer(&sut).await;
+    sut.stop();
+
+    assert_a_peer_that_this_node_dials_is_rejected().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

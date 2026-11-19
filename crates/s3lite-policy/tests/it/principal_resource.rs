@@ -31,17 +31,17 @@ fn principal_equality_intersection_and_match() {
 
 #[test]
 fn parse_resource_recognises_every_prefix() {
-    let r = parse_resource("arn:aws:s3:::bucket/*").unwrap();
-    assert_eq!((r.type_, r.pattern.as_str()), (RESOURCE_ARNS3, "bucket/*"));
-    let r = parse_resource("arn:aws:s3tables:::bucket/wh/table/*").unwrap();
-    assert_eq!((r.type_, r.pattern.as_str()), (RESOURCE_ARNS3_TABLES, "bucket/wh/table/*"));
-    let r = parse_resource("arn:minio:kms:::key-1").unwrap();
-    assert_eq!((r.type_, r.pattern.as_str()), (RESOURCE_ARNKMS, "key-1"));
-    let r = parse_resource("*").unwrap();
-    assert_eq!((r.type_, r.pattern.as_str()), (RESOURCE_ARN_ALL, "*"));
+    let resource = parse_resource("arn:aws:s3:::bucket/*").unwrap();
+    assert_eq!((resource.type_, resource.pattern.as_str()), (RESOURCE_ARNS3, "bucket/*"));
+    let resource = parse_resource("arn:aws:s3tables:::bucket/wh/table/*").unwrap();
+    assert_eq!((resource.type_, resource.pattern.as_str()), (RESOURCE_ARNS3_TABLES, "bucket/wh/table/*"));
+    let resource = parse_resource("arn:minio:kms:::key-1").unwrap();
+    assert_eq!((resource.type_, resource.pattern.as_str()), (RESOURCE_ARNKMS, "key-1"));
+    let resource = parse_resource("*").unwrap();
+    assert_eq!((resource.type_, resource.pattern.as_str()), (RESOURCE_ARN_ALL, "*"));
     // a bare prefix keeps its text as an "all" pattern
-    let r = parse_resource("arn:aws:s3:::").unwrap();
-    assert_eq!((r.type_, r.pattern.as_str()), (RESOURCE_ARN_ALL, "arn:aws:s3:::"));
+    let resource = parse_resource("arn:aws:s3:::").unwrap();
+    assert_eq!((resource.type_, resource.pattern.as_str()), (RESOURCE_ARN_ALL, "arn:aws:s3:::"));
 }
 
 #[test]
@@ -75,10 +75,10 @@ fn bare_arn_detection() {
 
 #[test]
 fn resource_match_wildcards_and_clean_paths() {
-    let r = new_resource("bucket/*");
-    assert!(r.match_resource("bucket/object"));
-    assert!(r.match_resource("bucket/a/b/c"));
-    assert!(!r.match_resource("other/object"));
+    let resource = new_resource("bucket/*");
+    assert!(resource.match_resource("bucket/object"));
+    assert!(resource.match_resource("bucket/a/b/c"));
+    assert!(!resource.match_resource("other/object"));
     assert!(new_resource("bucket/obj").match_resource("bucket//obj"), "a path that cleans to the pattern matches");
     assert!(!new_resource("bucket/obj").match_resource("bucket/obj2"));
     assert!(new_resource("b?cket").match_resource("bucket"));
@@ -95,17 +95,17 @@ fn resource_match_wildcards_and_clean_paths() {
 
 #[test]
 fn resource_match_substitutes_policy_variables() {
-    let r = new_resource("bucket/${aws:username}/*");
+    let resource = new_resource("bucket/${aws:username}/*");
     let alice = cv(&[("username", &["alice"])]);
-    assert!(r.match_("bucket/alice/file", &alice));
-    assert!(!r.match_("bucket/bob/file", &alice));
+    assert!(resource.match_("bucket/alice/file", &alice));
+    assert!(!resource.match_("bucket/bob/file", &alice));
     // an empty first value, a missing key and an empty value list leave the variable unexpanded
     let empty = cv(&[("username", &[""])]);
-    assert!(!r.match_("bucket/alice/file", &empty));
-    assert!(r.match_("bucket/${aws:username}/file", &empty), "the literal variable text is what is left");
-    assert!(!r.match_("bucket/alice/file", &cv(&[])));
+    assert!(!resource.match_("bucket/alice/file", &empty));
+    assert!(resource.match_("bucket/${aws:username}/file", &empty), "the literal variable text is what is left");
+    assert!(!resource.match_("bucket/alice/file", &cv(&[])));
     // only the first value counts
-    assert!(r.match_("bucket/alice/x", &cv(&[("username", &["alice", "bob"])])));
+    assert!(resource.match_("bucket/alice/x", &cv(&[("username", &["alice", "bob"])])));
     // keys that are not common keys are not substituted
     let unknown = new_resource("bucket/${foo}/*");
     assert!(!unknown.match_("bucket/bar/x", &cv(&[("foo", &["bar"])])));

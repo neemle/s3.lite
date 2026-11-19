@@ -16,40 +16,40 @@ const FUZZ: &str = include_str!("../../../tests/fixtures/go_s3select_codecs/fuzz
 const GAPS: &str = include_str!("../../../tests/fixtures/go_s3select_codecs/zstd_text_gaps.txt");
 
 struct Counter<R> {
-    r: R,
+    reader: R,
     n: Arc<AtomicUsize>,
 }
 
 impl<R: Read> Read for Counter<R> {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        let k = self.r.read(p)?;
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let k = self.reader.read(buf)?;
         self.n.fetch_add(k, Ordering::SeqCst);
         Ok(k)
     }
 }
 
-fn drain(r: &mut dyn Read) -> (usize, u32, String) {
+fn drain(read: &mut dyn Read) -> (usize, u32, String) {
     let mut buffer = vec![0u8; 4096];
     let mut crc = flate2::Crc::new();
     let mut total = 0;
     loop {
-        match r.read(&mut buffer) {
+        match read.read(&mut buffer) {
             Ok(0) => return (total, crc.sum(), "EOF".to_string()),
             Ok(n) => {
                 crc.update(&buffer[..n]);
                 total += n;
             }
-            Err(e) => return (total, crc.sum(), CompErr::from_io(&e).map(std::string::ToString::to_string).unwrap_or_else(|| e.to_string())),
+            Err(error) => return (total, crc.sum(), CompErr::from_io(&error).map(std::string::ToString::to_string).unwrap_or_else(|| error.to_string())),
         }
     }
 }
 
-fn answer(c: &str, data: Vec<u8>) -> String {
+fn answer(codec: &str, data: Vec<u8>) -> String {
     let n = Arc::new(AtomicUsize::new(0));
-    let source = Counter { r: std::io::Cursor::new(data), n: n.clone() };
-    let (total, sum, errs) = match c {
+    let source = Counter { reader: std::io::Cursor::new(data), n: n.clone() };
+    let (total, sum, errs) = match codec {
         "gz" => match gzip_new_reader(Box::new(source)) {
-            Err(e) => (0, 0, format!("NEW:{e}")),
+            Err(error) => (0, 0, format!("NEW:{error}")),
             Ok(mut z) => drain(&mut z),
         },
         "lz4" => drain(&mut Lz4Reader::new(source)),
@@ -63,8 +63,8 @@ fn answer(c: &str, data: Vec<u8>) -> String {
 // klauspost words them differently (huff0 / fse / sequence decoder). What is delivered and what is read from the source must
 // still be the same.
 fn text_gap(name: &str, go: &str, rs: &str) -> bool {
-    let cut = |s: &str| s.splitn(4, '\t').take(3).collect::<Vec<_>>().join("\t");
-    GAPS.lines().any(|g| g == name) && cut(go) == cut(rs)
+    let cut = |line: &str| line.splitn(4, '\t').take(3).collect::<Vec<_>>().join("\t");
+    GAPS.lines().any(|gap| gap == name) && cut(go) == cut(rs)
 }
 
 #[test]
@@ -76,10 +76,10 @@ fn codecs_match_go() {
     let (mut checked, mut gaps) = (0, 0);
     for line in ANSWERS.lines() {
         let (name, rest) = line.split_once('\t').unwrap();
-        let (c, want) = rest.split_once('\t').unwrap();
+        let (codec, want) = rest.split_once('\t').unwrap();
         let object = fx["objects"][name].as_str().or_else(|| fuzz["objects"][name].as_str());
         let data = b64.decode(object.unwrap_or_else(|| panic!("object {name}"))).unwrap();
-        let got = answer(c, data);
+        let got = answer(codec, data);
         checked += 1;
         if got != want {
             if text_gap(name, want, &got) {

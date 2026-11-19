@@ -371,11 +371,11 @@ async fn missing_writers_below_the_write_quorum_fail_with_the_offline_count() {
 
 /// A shard writer for a drive without the bucket and with a ring of 64 bytes: the drive refuses the file at once and the
 /// second block of the stream finds the ring closed with that error.
-fn doomed_writer(d: &Drive) -> ShardWriter {
+fn doomed_writer(drive: &Drive) -> ShardWriter {
     let pool = Arc::new(s3lite_kernel::domain::kernel::bpool::new_byte_pool_cap(1, 64, 64));
     let io = ShardIo { drive_timeout: std::time::Duration::from_secs(30), pool };
     let spec = ShardFileSpec { origvolume: "no-such-bucket", volume: "no-such-bucket", file_path: "obj/part.1", length: 300, shard_size: SHARD as i64 };
-    new_bitrot_writer(d.api(), &spec, io)
+    new_bitrot_writer(drive.api(), &spec, io)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

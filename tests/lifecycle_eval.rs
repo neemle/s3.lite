@@ -20,8 +20,8 @@ fn parse(rules: &str) -> Lifecycle {
     lc
 }
 
-fn days_ago(d: i64) -> Timestamp {
-    Timestamp::now() - Duration::days(d)
+fn days_ago(day_count: i64) -> Timestamp {
+    Timestamp::now() - Duration::days(day_count)
 }
 
 /// What getFileInfoVersions + FileInfo::ToObjectInfo hand to the scanner: versions newest first, the
@@ -36,14 +36,14 @@ struct V {
 
 fn versions(vs: &[V]) -> Vec<ObjectInfo> {
     let mut out: Vec<ObjectInfo> = Vec::new();
-    for (i, v) in vs.iter().enumerate() {
+    for (i, version) in vs.iter().enumerate() {
         let mut file_info = FileInfo {
             volume: "bkt".into(),
-            name: v.name.into(),
-            version_id: v.id.into(),
-            deleted: v.delete_marker,
+            name: version.name.into(),
+            version_id: version.id.into(),
+            deleted: version.delete_marker,
             is_latest: i == 0,
-            mod_time: days_ago(v.age_days),
+            mod_time: days_ago(version.age_days),
             num_versions: vs.len() as isize,
             size: 3,
             ..Default::default()
@@ -51,17 +51,17 @@ fn versions(vs: &[V]) -> Vec<ObjectInfo> {
         if i > 0 {
             file_info.successor_mod_time = days_ago(vs[i - 1].age_days);
         }
-        if v.tags != "" {
-            file_info.metadata.insert("X-Amz-Tagging".into(), v.tags.into());
+        if version.tags != "" {
+            file_info.metadata.insert("X-Amz-Tagging".into(), version.tags.into());
         }
-        out.push(file_info.to_object_info(&s3lite_types::cmd::NoDecrypter, "bkt", v.name, true));
+        out.push(file_info.to_object_info(&s3lite_types::cmd::NoDecrypter, "bkt", version.name, true));
     }
     out
 }
 
 fn eval(lc: &Lifecycle, objs: &[ObjectInfo]) -> Vec<Action> {
     let options: Vec<ObjectOpts> = objs.iter().map(s3lite_types::cmd::ObjectInfo::to_lifecycle_opts).collect();
-    new_evaluator(lc.clone()).evaluate(&options).expect("eval").iter().map(|e| e.action).collect()
+    new_evaluator(lc.clone()).evaluate(&options).expect("eval").iter().map(|evaluate| evaluate.action).collect()
 }
 
 fn single(name: &'static str, age: i64) -> Vec<ObjectInfo> {
@@ -72,17 +72,17 @@ const PREFIX_DAYS: &str = r#"<Rule><ID>a</ID><Filter><Prefix>logs/</Prefix></Fil
 
 #[test]
 fn unset_times_reach_the_lifecycle_package_as_go_zero() {
-    let o = single("other", 1)[0].to_lifecycle_opts();
-    assert!(is_zero_time(&o.restore_expires), "RestoreExpires {:?}", o.restore_expires);
-    assert!(is_zero_time(&o.successor_mod_time), "SuccessorModTime {:?}", o.successor_mod_time);
+    let opts = single("other", 1)[0].to_lifecycle_opts();
+    assert!(is_zero_time(&opts.restore_expires), "RestoreExpires {:?}", opts.restore_expires);
+    assert!(is_zero_time(&opts.successor_mod_time), "SuccessorModTime {:?}", opts.successor_mod_time);
     // noncurrent: the successor is a real time and must be kept
     let vs = versions(&[
         V { name: "k", id: "v2", age_days: 1, delete_marker: false, tags: "" },
         V { name: "k", id: "v1", age_days: 50, delete_marker: false, tags: "" },
     ]);
-    let o = vs[1].to_lifecycle_opts();
-    assert!(!is_zero_time(&o.successor_mod_time));
-    assert!(is_zero_time(&o.restore_expires));
+    let opts = vs[1].to_lifecycle_opts();
+    assert!(!is_zero_time(&opts.successor_mod_time));
+    assert!(is_zero_time(&opts.restore_expires));
 }
 
 #[test]
@@ -209,23 +209,23 @@ fn tag_filter() {
 #[test]
 fn restored_object_expiry_only_when_restore_expires_is_set_and_past() {
     let lc = parse(PREFIX_DAYS);
-    let mut o = single("other", 1).remove(0);
-    o.restore_expires = Timestamp::now() - Duration::hours(1);
-    assert_eq!(eval(&lc, &[o.clone()]), vec![DELETE_RESTORED_ACTION]);
-    o.restore_expires = Timestamp::now() + Duration::hours(1);
-    assert_eq!(eval(&lc, &[o]), vec![NONE_ACTION]);
+    let mut object_infos = single("other", 1).remove(0);
+    object_infos.restore_expires = Timestamp::now() - Duration::hours(1);
+    assert_eq!(eval(&lc, &[object_infos.clone()]), vec![DELETE_RESTORED_ACTION]);
+    object_infos.restore_expires = Timestamp::now() + Duration::hours(1);
+    assert_eq!(eval(&lc, &[object_infos]), vec![NONE_ACTION]);
 }
 
 #[test]
 fn prediction_headers_of_the_latest_version() {
     // x-amz-expiration for a latest version is its Expiration.Days date, not a noncurrent expiry
     let lc = parse(PREFIX_DAYS);
-    let o = single("logs/a", 10).remove(0);
-    let ev = lc.eval(&o.to_lifecycle_opts(), zero_time(), 0);
+    let object_infos = single("logs/a", 10).remove(0);
+    let ev = lc.eval(&object_infos.to_lifecycle_opts(), zero_time(), 0);
     assert_eq!(ev.action, DELETE_ACTION);
-    let want = expected_expiry_time(o.mod_time, 365);
+    let want = expected_expiry_time(object_infos.mod_time, 365);
     assert_eq!(ev.due, want);
     // outside the prefix: no header at all
-    let o = single("other", 10).remove(0);
-    assert_eq!(lc.eval(&o.to_lifecycle_opts(), zero_time(), 0).action, NONE_ACTION);
+    let object_infos = single("other", 10).remove(0);
+    assert_eq!(lc.eval(&object_infos.to_lifecycle_opts(), zero_time(), 0).action, NONE_ACTION);
 }

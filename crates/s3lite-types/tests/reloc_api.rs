@@ -4,27 +4,27 @@ use s3lite_types::reloc::api_shapes::*;
 
 #[test]
 fn metadata_set_adds_new_keys_and_replaces_duplicates_in_place() {
-    let mut m = Metadata::default();
-    m.set("a", "1");
-    m.set("b", "2");
-    m.set("a", "3");
-    let items: Vec<(&str, &str)> = m.items.iter().map(|i| (i.key.as_str(), i.value.as_str())).collect();
+    let mut metadata = Metadata::default();
+    metadata.set("a", "1");
+    metadata.set("b", "2");
+    metadata.set("a", "3");
+    let items: Vec<(&str, &str)> = metadata.items.iter().map(|i| (i.key.as_str(), i.value.as_str())).collect();
     assert_eq!(items, vec![("a", "3"), ("b", "2")]);
 }
 
 #[test]
 fn metadata_serializes_as_a_map_in_item_order() {
-    let mut m = Metadata::default();
-    m.set("z", "1");
-    m.set("a", "2");
-    assert_eq!(serde_json::to_string(&m).unwrap(), r#"{"z":"1","a":"2"}"#);
+    let mut metadata = Metadata::default();
+    metadata.set("z", "1");
+    metadata.set("a", "2");
+    assert_eq!(serde_json::to_string(&metadata).unwrap(), r#"{"z":"1","a":"2"}"#);
 }
 
 #[test]
 fn object_skips_absent_owner_empty_metadata_empty_tags_and_internal_info() {
-    let o = Object { key: "k".into(), size: 3, ..Default::default() };
-    let v = serde_json::to_value(&o).unwrap();
-    let keys: Vec<&str> = v.as_object().unwrap().keys().map(std::string::String::as_str).collect();
+    let object = Object { key: "k".into(), size: 3, ..Default::default() };
+    let value = serde_json::to_value(&object).unwrap();
+    let keys: Vec<&str> = value.as_object().unwrap().keys().map(std::string::String::as_str).collect();
     assert_eq!(keys, vec!["Key", "LastModified", "ETag", "Size", "StorageClass"]);
 
     let full = Object {
@@ -34,10 +34,10 @@ fn object_skips_absent_owner_empty_metadata_empty_tags_and_internal_info() {
         internal: Some(ObjectInternalInfo { k: 4, parity_blocks: 2 }),
         ..Default::default()
     };
-    let v = serde_json::to_value(&full).unwrap();
-    assert_eq!(v["UserMetadata"]["x"], "y");
-    assert_eq!((v["Internal"]["K"].as_i64(), v["Internal"]["M"].as_i64()), (Some(4), Some(2)));
-    assert_eq!((v["Owner"]["ID"].as_str(), v["UserTags"].as_str()), (Some("i"), Some("t=1")));
+    let value = serde_json::to_value(&full).unwrap();
+    assert_eq!(value["UserMetadata"]["x"], "y");
+    assert_eq!((value["Internal"]["K"].as_i64(), value["Internal"]["M"].as_i64()), (Some(4), Some(2)));
+    assert_eq!((value["Owner"]["ID"].as_str(), value["UserTags"].as_str()), (Some("i"), Some("t=1")));
 
     let empty_meta = Object { user_metadata: Some(Metadata::default()), ..Default::default() };
     assert!(serde_json::to_value(&empty_meta).unwrap().get("UserMetadata").is_none(), "an empty metadata map is not emitted");
@@ -45,14 +45,14 @@ fn object_skips_absent_owner_empty_metadata_empty_tags_and_internal_info() {
 
 #[test]
 fn owner_deserializes_with_missing_fields_defaulted() {
-    let o: Owner = serde_json::from_str(r#"{"ID":"abc"}"#).unwrap();
-    assert_eq!((o.id.as_str(), o.display_name.as_str()), ("abc", ""));
+    let owner: Owner = serde_json::from_str(r#"{"ID":"abc"}"#).unwrap();
+    assert_eq!((owner.id.as_str(), owner.display_name.as_str()), ("abc", ""));
 }
 
 #[test]
 fn bucket_serializes_name_and_creation_date() {
-    let b = Bucket { name: "photos".into(), creation_date: "2024-01-02T03:04:05.000Z".into() };
-    assert_eq!(serde_json::to_string(&b).unwrap(), r#"{"Name":"photos","CreationDate":"2024-01-02T03:04:05.000Z"}"#);
+    let bucket = Bucket { name: "photos".into(), creation_date: "2024-01-02T03:04:05.000Z".into() };
+    assert_eq!(serde_json::to_string(&bucket).unwrap(), r#"{"Name":"photos","CreationDate":"2024-01-02T03:04:05.000Z"}"#);
 }
 
 #[test]
@@ -76,25 +76,25 @@ fn every_code_below_the_end_marker_has_a_name_and_a_table_entry_except_none() {
     for n in 1..API_ERR_CODE_END.0 {
         let code = APIErrorCode(n);
         assert!(!code.string().starts_with("APIErrorCode("), "code {n} has no stringer name");
-        let e = ERROR_CODES.get(&code).unwrap_or_else(|| panic!("code {n} ({}) has no table entry", code.string()));
-        assert!(!e.code.is_empty(), "{}", code.string());
+        let error_codes = ERROR_CODES.get(&code).unwrap_or_else(|| panic!("code {n} ({}) has no table entry", code.string()));
+        assert!(!error_codes.code.is_empty(), "{}", code.string());
         // as in the Go table, the two heal codes have an empty description (the admin API fills it per request)
-        assert_eq!(e.description.is_empty(), [ERR_HEAL_ALREADY_RUNNING, ERR_HEAL_OVERLAPPING_PATHS].contains(&code), "{}", code.string());
-        assert!((400..600).contains(&e.http_status_code), "{} -> {}", code.string(), e.http_status_code);
+        assert_eq!(error_codes.description.is_empty(), [ERR_HEAL_ALREADY_RUNNING, ERR_HEAL_OVERLAPPING_PATHS].contains(&code), "{}", code.string());
+        assert!((400..600).contains(&error_codes.http_status_code), "{} -> {}", code.string(), error_codes.http_status_code);
     }
     assert!(ERROR_CODES.get(&ERR_NONE).is_none(), "ErrNone has no entry: a lookup falls back to the internal error");
 }
 
 #[test]
 fn table_entries_carry_the_s3_codes_and_http_statuses() {
-    let e = &ERROR_CODES[&ERR_INVALID_COPY_SOURCE];
-    assert_eq!((e.code.as_str(), e.http_status_code), ("InvalidArgument", 400));
-    let e = &ERROR_CODES[&ERR_ACCESS_DENIED];
-    assert_eq!((e.code.as_str(), e.http_status_code), ("AccessDenied", 403));
-    let e = &ERROR_CODES[&ERR_NO_SUCH_BUCKET];
-    assert_eq!((e.code.as_str(), e.http_status_code), ("NoSuchBucket", 404));
-    let e = &ERROR_CODES[&ERR_SLOW_DOWN];
-    assert_eq!(e.http_status_code, 503);
+    let error_codes = &ERROR_CODES[&ERR_INVALID_COPY_SOURCE];
+    assert_eq!((error_codes.code.as_str(), error_codes.http_status_code), ("InvalidArgument", 400));
+    let error_codes = &ERROR_CODES[&ERR_ACCESS_DENIED];
+    assert_eq!((error_codes.code.as_str(), error_codes.http_status_code), ("AccessDenied", 403));
+    let error_codes = &ERROR_CODES[&ERR_NO_SUCH_BUCKET];
+    assert_eq!((error_codes.code.as_str(), error_codes.http_status_code), ("NoSuchBucket", 404));
+    let error_codes = &ERROR_CODES[&ERR_SLOW_DOWN];
+    assert_eq!(error_codes.http_status_code, 503);
 }
 
 #[test]
@@ -130,23 +130,23 @@ fn only_the_malformed_authorization_header_names_the_region() {
 
 #[test]
 fn error_response_body_has_the_s3_field_names_and_omits_empty_optionals() {
-    let r = APIErrorResponse { code: "NoSuchKey".into(), message: "gone".into(), resource: "/b/o".into(), request_id: "r1".into(), host_id: "h1".into(), ..Default::default() };
-    let v = serde_json::to_value(&r).unwrap();
-    let keys: Vec<&str> = v.as_object().unwrap().keys().map(std::string::String::as_str).collect();
+    let api_error_response = APIErrorResponse { code: "NoSuchKey".into(), message: "gone".into(), resource: "/b/o".into(), request_id: "r1".into(), host_id: "h1".into(), ..Default::default() };
+    let value = serde_json::to_value(&api_error_response).unwrap();
+    let keys: Vec<&str> = value.as_object().unwrap().keys().map(std::string::String::as_str).collect();
     assert_eq!(keys, vec!["Code", "Message", "Resource", "RequestId", "HostId"]);
-    let full = APIErrorResponse { key: "k".into(), bucket_name: "b".into(), region: "r".into(), actual_object_size: "5".into(), range_requested: "0-1".into(), ..r };
-    let v = serde_json::to_value(&full).unwrap();
+    let full = APIErrorResponse { key: "k".into(), bucket_name: "b".into(), region: "r".into(), actual_object_size: "5".into(), range_requested: "0-1".into(), ..api_error_response };
+    let value = serde_json::to_value(&full).unwrap();
     for k in ["Key", "BucketName", "Region", "ActualObjectSize", "RangeRequested"] {
-        assert!(v.get(k).is_some(), "{k}");
+        assert!(value.get(k).is_some(), "{k}");
     }
-    let back: APIErrorResponse = serde_json::from_value(v).unwrap();
+    let back: APIErrorResponse = serde_json::from_value(value).unwrap();
     assert_eq!((back.code.as_str(), back.request_id.as_str(), back.bucket_name.as_str()), ("NoSuchKey", "r1", "b"));
 }
 
 #[test]
 fn idp_type_error_description_lists_the_valid_types() {
-    let d = &ERROR_CODES[&ERR_ADMIN_CONFIG_INVALID_IDP_TYPE].description;
-    assert!(d.starts_with("Invalid IDP configuration type - must be one of "));
-    assert!(d.contains("ldap") && d.contains("openid"), "{d}");
-    assert!(!d.contains("Lazy"), "{d}");
+    let error_codes = &ERROR_CODES[&ERR_ADMIN_CONFIG_INVALID_IDP_TYPE].description;
+    assert!(error_codes.starts_with("Invalid IDP configuration type - must be one of "));
+    assert!(error_codes.contains("ldap") && error_codes.contains("openid"), "{error_codes}");
+    assert!(!error_codes.contains("Lazy"), "{error_codes}");
 }

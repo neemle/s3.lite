@@ -12,15 +12,15 @@ use s3lite_testkit::catch_panic;
 use s3lite_types::cmd::StorageError as SE;
 use std::collections::HashSet;
 
-fn some(e: SE) -> Option<anyhow::Error> {
-    Some(anyhow::Error::new(e))
+fn some(entry: SE) -> Option<anyhow::Error> {
+    Some(anyhow::Error::new(entry))
 }
 
 #[test]
 fn a_new_format_has_unique_drive_ids_in_the_requested_layout() {
     let f = new_format_erasure_v3(2, 4);
     assert_eq!(f.erasure.sets.len(), 2);
-    assert!(f.erasure.sets.iter().all(|s| s.len() == 4));
+    assert!(f.erasure.sets.iter().all(|item| item.len() == 4));
     assert_eq!(f.drives(), 8);
     let ids: HashSet<&String> = f.erasure.sets.iter().flatten().collect();
     assert_eq!(ids.len(), 8, "every drive id is unique");
@@ -38,16 +38,16 @@ fn a_new_format_has_unique_drive_ids_in_the_requested_layout() {
 fn the_wire_shape_is_the_go_format_json() {
     let mut f = new_format_erasure_v3(1, 2);
     f.erasure.this = f.erasure.sets[0][1].clone();
-    let v: serde_json::Value = serde_json::from_slice(&serde_json::to_vec(&f).unwrap()).unwrap();
-    let top: HashSet<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
+    let parsed: serde_json::Value = serde_json::from_slice(&serde_json::to_vec(&f).unwrap()).unwrap();
+    let top: HashSet<&str> = parsed.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(top, HashSet::from(["version", "format", "id", "xl"]));
-    assert_eq!(v["version"], "1");
-    let xl = v["xl"].as_object().unwrap();
+    assert_eq!(parsed["version"], "1");
+    let xl = parsed["xl"].as_object().unwrap();
     let keys: HashSet<&str> = xl.keys().map(String::as_str).collect();
     assert_eq!(keys, HashSet::from(["version", "this", "sets", "distributionAlgo"]));
-    assert_eq!(v["xl"]["this"], f.erasure.sets[0][1]);
+    assert_eq!(parsed["xl"]["this"], f.erasure.sets[0][1]);
     // and it reads back
-    let back: s3lite_erasure::cmd::FormatErasureV3 = serde_json::from_value(v).unwrap();
+    let back: s3lite_erasure::cmd::FormatErasureV3 = serde_json::from_value(parsed).unwrap();
     assert_eq!(back.erasure.sets, f.erasure.sets);
     assert_eq!(back.erasure.this, f.erasure.this);
 }
@@ -65,6 +65,22 @@ fn the_backend_version_is_read_from_the_file() {
         format_get_backend_erasure_version(br#"{"version":"1","format":"fs","xl":{"version":"3"}}"#).is_err(),
         "backend"
     );
+}
+
+fn assert_formats_match_reference(
+    formats: &[Option<s3lite_erasure::cmd::FormatErasureV3>],
+    reference: &s3lite_erasure::cmd::FormatErasureV3,
+    disks: &[Option<std::sync::Arc<dyn s3lite_ports::ports::storage::StorageAPI>>],
+) {
+    for (i, f) in formats.iter().enumerate() {
+        let f = f.as_ref().unwrap();
+        assert_eq!(
+            f.erasure.this, reference.erasure.sets[0][i],
+            "drive {i} sits at its endpoint position"
+        );
+        format_erasure_v3_check(reference, f).unwrap();
+        check_format_erasure_value(f, disks[i].as_ref()).unwrap();
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -85,15 +101,7 @@ async fn init_writes_one_distinct_format_per_drive_and_loads_back_in_quorum() {
         .map(|f| f.as_ref().unwrap().erasure.this.clone())
         .collect();
     assert_eq!(this.len(), 4, "each drive knows its own id");
-    for (i, f) in formats.iter().enumerate() {
-        let f = f.as_ref().unwrap();
-        assert_eq!(
-            f.erasure.this, reference.erasure.sets[0][i],
-            "drive {i} sits at its endpoint position"
-        );
-        format_erasure_v3_check(&reference, f).unwrap();
-        check_format_erasure_value(f, disks[i].as_ref()).unwrap();
-    }
+    assert_formats_match_reference(&formats, &reference, &disks);
     check_format_erasure_values(&formats, &disks, 4).unwrap();
     assert_eq!(
         get_format_erasure_in_quorum(&formats).unwrap().erasure.sets,
@@ -108,10 +116,10 @@ async fn init_writes_one_distinct_format_per_drive_and_loads_back_in_quorum() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_unformatted_drive_loads_as_unformatted() {
-    let d = open_drive("fmt-un", 0);
-    let r = load_format_erasure(&d.api(), false, &sys()).await;
-    assert!(is_err(&r, &SE::UnformattedDisk), "{r:?}");
-    let (formats, errs) = load_format_erasure_all(&[Some(d.api()), None], false, &sys()).await;
+    let drive = open_drive("fmt-un", 0);
+    let format_erasure = load_format_erasure(&drive.api(), false, &sys()).await;
+    assert!(is_err(&format_erasure, &SE::UnformattedDisk), "{format_erasure:?}");
+    let (formats, errs) = load_format_erasure_all(&[Some(drive.api()), None], false, &sys()).await;
     assert!(formats.iter().all(Option::is_none));
     assert!(s3lite_errkit::has(errs[0].as_ref().unwrap(), &SE::UnformattedDisk));
     assert!(
@@ -148,41 +156,41 @@ impl s3lite_erasure::env::EngineHost for TrackerHost {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn saving_writes_format_json_and_a_heal_id_also_stores_the_healing_tracker() {
-    let d = open_drive("fmt-sv", 0);
+    let drive = open_drive("fmt-sv", 0);
     let mut f = new_format_erasure_v3(1, 1);
     f.erasure.this = f.erasure.sets[0][0].clone();
-    save_format_erasure(&d.api(), &f, "", &LegacyHost).await.unwrap();
-    let back = load_format_erasure(&d.api(), false, &sys()).await.unwrap();
+    save_format_erasure(&drive.api(), &f, "", &LegacyHost).await.unwrap();
+    let back = load_format_erasure(&drive.api(), false, &sys()).await.unwrap();
     assert_eq!(back.erasure.this, f.erasure.this);
-    assert!(d.path(".minio.sys/format.json").exists());
-    assert!(d.path(".minio.sys").read_dir().unwrap().all(|entry| entry.unwrap().file_name() != "tmp-format"), "no stray temporary file");
+    assert!(drive.path(".minio.sys/format.json").exists());
+    assert!(drive.path(".minio.sys").read_dir().unwrap().all(|entry| entry.unwrap().file_name() != "tmp-format"), "no stray temporary file");
 
     let host = TrackerHost(Default::default());
-    save_format_erasure(&d.api(), &f, "", &host).await.unwrap();
+    save_format_erasure(&drive.api(), &f, "", &host).await.unwrap();
     assert!(host.0.lock().unwrap().is_empty(), "without a heal id there is no tracker");
-    save_format_erasure(&d.api(), &f, "heal-7", &host).await.unwrap();
+    save_format_erasure(&drive.api(), &f, "heal-7", &host).await.unwrap();
     assert_eq!(*host.0.lock().unwrap(), vec!["heal-7".to_string()]);
 
     // the default host has no tracker store: the save of the format is done, the tracker is the failure
-    let error = save_format_erasure(&d.api(), &f, "heal-8", &LegacyHost).await.unwrap_err();
+    let error = save_format_erasure(&drive.api(), &f, "heal-8", &LegacyHost).await.unwrap_err();
     assert!(error.to_string().contains("not installed"), "{error}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_drive_that_cannot_take_the_format_fails_the_save() {
-    let d = open_drive("fmt-sv-gone", 0);
+    let drive = open_drive("fmt-sv-gone", 0);
     let f = new_format_erasure_v3(1, 1);
-    std::fs::remove_dir_all(&d.dir).unwrap();
-    assert!(save_format_erasure(&d.api(), &f, "", &LegacyHost).await.is_err());
+    std::fs::remove_dir_all(&drive.dir).unwrap();
+    assert!(save_format_erasure(&drive.api(), &f, "", &LegacyHost).await.is_err());
 }
 
 #[test]
 fn drives_of_another_deployment_or_layout_are_refused() {
-    let a = new_format_erasure_v3(1, 4);
-    let b = new_format_erasure_v3(1, 4);
-    assert!(format_erasure_v3_check(&a, &b).is_err(), "different drive ids");
-    let c = new_format_erasure_v3(2, 2);
-    assert!(format_erasure_v3_check(&a, &c).is_err(), "different set count");
+    let format_erasure_v3 = new_format_erasure_v3(1, 4);
+    let other_format_erasure_v3 = new_format_erasure_v3(1, 4);
+    assert!(format_erasure_v3_check(&format_erasure_v3, &other_format_erasure_v3).is_err(), "different drive ids");
+    let third_format_erasure_v3 = new_format_erasure_v3(2, 2);
+    assert!(format_erasure_v3_check(&format_erasure_v3, &third_format_erasure_v3).is_err(), "different set count");
 
     let mut f = new_format_erasure_v3(1, 4);
     f.erasure.this = f.erasure.sets[0][0].clone();
@@ -202,16 +210,16 @@ fn drives_of_another_deployment_or_layout_are_refused() {
 fn a_format_without_sets_is_an_error_not_a_panic() {
     let mut f = new_format_erasure_v3(1, 4);
     f.erasure.sets = Vec::new();
-    let r = catch_panic(|| check_format_erasure_values(&[Some(f.clone())], &[None], 4));
-    assert!(matches!(r, Ok(Err(_))), "{r:?}");
+    let outcome = catch_panic(|| check_format_erasure_values(&[Some(f.clone())], &[None], 4));
+    assert!(matches!(outcome, Ok(Err(_))), "{outcome:?}");
 }
 
 #[test]
 fn quorum_needs_agreement_on_the_drive_count() {
     assert!(get_format_erasure_in_quorum(&[None, None]).is_err(), "nothing readable");
-    let a = new_format_erasure_v3(1, 4);
-    let b = new_format_erasure_v3(1, 8);
-    let got = get_format_erasure_in_quorum(&[Some(a.clone()), Some(a), Some(b), None]).unwrap();
+    let format_erasure_v3 = new_format_erasure_v3(1, 4);
+    let other_format_erasure_v3 = new_format_erasure_v3(1, 8);
+    let got = get_format_erasure_in_quorum(&[Some(format_erasure_v3.clone()), Some(format_erasure_v3), Some(other_format_erasure_v3), None]).unwrap();
     assert_eq!(got.drives(), 4);
 }
 
@@ -228,15 +236,15 @@ fn write_format(directory: &std::path::Path, json: &str) {
 }
 
 fn tmpdir(tag: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!(
+    let test_temp_dir = std::env::temp_dir().join(format!(
         "s3lite-er-fmt-{}-{}-{:?}",
         tag,
         std::process::id(),
         std::thread::current().id()
     ));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
+    let _ = std::fs::remove_dir_all(&test_temp_dir);
+    std::fs::create_dir_all(&test_temp_dir).unwrap();
+    test_temp_dir
 }
 
 #[test]
@@ -307,12 +315,12 @@ fn hostile_format_files_are_errors_not_panics() {
         r#"{"version":"1","format":"xl","xl":{"version":"2","this":"a","sets":[],"distributionAlgo":"CRCMOD"}}"#,
         r#"{"version":"1","format":"xl","xl":{"version":"3","this":"a","sets":[[]],"distributionAlgo":"SIPMOD"}}"#,
     ];
-    for c in cases {
-        write_format(&directory, c);
-        let r = catch_panic(|| format_erasure_migrate(directory.to_str().unwrap(), &LegacyHost).is_err());
-        assert!(r.is_ok(), "format.json {c:?} must not panic: {r:?}");
-        let g = catch_panic(|| format_get_backend_erasure_version(c.as_bytes()).is_err());
-        assert!(g.is_ok(), "version probe of {c:?}: {g:?}");
+    for case in cases {
+        write_format(&directory, case);
+        let outcome = catch_panic(|| format_erasure_migrate(directory.to_str().unwrap(), &LegacyHost).is_err());
+        assert!(outcome.is_ok(), "format.json {case:?} must not panic: {outcome:?}");
+        let other_outcome = catch_panic(|| format_get_backend_erasure_version(case.as_bytes()).is_err());
+        assert!(other_outcome.is_ok(), "version probe of {case:?}: {other_outcome:?}");
     }
     let _ = std::fs::remove_dir_all(&directory);
 }
@@ -326,18 +334,18 @@ fn migrating_a_missing_format_is_an_error() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_format_file_that_cannot_be_decoded_is_no_unformatted_drive() {
-    let d = open_drive("fmt-garbage", 0);
-    std::fs::write(d.path(".minio.sys/format.json"), b"{ not json").unwrap();
-    let r = load_format_erasure(&d.api(), false, &sys()).await;
-    assert!(r.is_err() && !is_err(&r, &SE::UnformattedDisk), "{r:?}");
+    let drive = open_drive("fmt-garbage", 0);
+    std::fs::write(drive.path(".minio.sys/format.json"), b"{ not json").unwrap();
+    let format_erasure = load_format_erasure(&drive.api(), false, &sys()).await;
+    assert!(format_erasure.is_err() && !is_err(&format_erasure, &SE::UnformattedDisk), "{format_erasure:?}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_drive_that_cannot_be_read_at_all_reports_its_own_error() {
-    let d = open_drive("fmt-gone", 0);
-    std::fs::remove_dir_all(&d.dir).unwrap();
-    let r = load_format_erasure(&d.api(), false, &sys()).await;
-    assert!(r.is_err(), "{r:?}");
+    let drive = open_drive("fmt-gone", 0);
+    std::fs::remove_dir_all(&drive.dir).unwrap();
+    let format_erasure = load_format_erasure(&drive.api(), false, &sys()).await;
+    assert!(format_erasure.is_err(), "{format_erasure:?}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -444,12 +452,12 @@ async fn the_layout_of_a_new_deployment_must_fit_the_drives_it_is_given() {
     let mut disks = apis(&ds);
     let layout = |set_count, set_drive_count| FormatLayout { set_count, set_drive_count, deployment_id: "" };
     for (set_count, set_drive_count) in [(2, 2), (1, 0)] {
-        let r = init_format_erasure(&ctx(), &disks, &layout(set_count, set_drive_count), &sys()).await;
-        assert!(r.is_err(), "{set_count} sets of {set_drive_count} on three drives");
+        let format_erasure = init_format_erasure(&ctx(), &disks, &layout(set_count, set_drive_count), &sys()).await;
+        assert!(format_erasure.is_err(), "{set_count} sets of {set_drive_count} on three drives");
     }
     disks[1] = None;
-    let r = init_format_erasure(&ctx(), &disks, &layout(1, 3), &sys()).await;
-    assert!(is_err(&r, &SE::DiskNotFound), "a drive that is not there cannot be formatted: {r:?}");
+    let format_erasure = init_format_erasure(&ctx(), &disks, &layout(1, 3), &sys()).await;
+    assert!(is_err(&format_erasure, &SE::DiskNotFound), "a drive that is not there cannot be formatted: {format_erasure:?}");
     assert!(!ds[0].path(".minio.sys/format.json").exists(), "nothing was written");
 }
 
@@ -477,8 +485,8 @@ async fn a_format_that_most_drives_refuse_is_not_a_deployment() {
     std::fs::remove_dir_all(&ds[2].dir).unwrap();
     std::fs::remove_dir_all(&ds[3].dir).unwrap();
     let layout = FormatLayout { set_count: 1, set_drive_count: 4, deployment_id: "" };
-    let r = init_format_erasure(&ctx(), &disks, &layout, &sys()).await;
-    assert!(r.is_err(), "two of four drives took the format, the write quorum is four: {r:?}");
+    let format_erasure = init_format_erasure(&ctx(), &disks, &layout, &sys()).await;
+    assert!(format_erasure.is_err(), "two of four drives took the format, the write quorum is four: {format_erasure:?}");
 }
 
 #[test]
@@ -577,10 +585,10 @@ fn a_drive_that_loaded_without_info_keeps_the_info_it_had() {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_format_file_the_drive_cannot_read_is_an_error_of_the_drive_not_an_unformatted_one() {
-    let d = open_drive("fmt-loop", 0);
-    std::os::unix::fs::symlink("format.json", d.path(".minio.sys/format.json")).unwrap(); // a link to itself
-    let r = load_format_erasure(&d.api(), false, &sys()).await;
-    assert!(r.is_err() && !is_err(&r, &SE::UnformattedDisk), "{r:?}");
+    let drive = open_drive("fmt-loop", 0);
+    std::os::unix::fs::symlink("format.json", drive.path(".minio.sys/format.json")).unwrap(); // a link to itself
+    let format_erasure = load_format_erasure(&drive.api(), false, &sys()).await;
+    assert!(format_erasure.is_err() && !is_err(&format_erasure, &SE::UnformattedDisk), "{format_erasure:?}");
 }
 
 /// A host that hands the same drive out for every endpoint.
@@ -598,18 +606,18 @@ impl s3lite_erasure::env::EngineHost for OneDrive {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_drives_the_host_opens_are_returned_with_no_error() {
-    let d = open_drive("fmt-opened", 0);
-    let endpoints = s3lite_types::cmd::Endpoints(vec![d.api().endpoint(), d.api().endpoint()]);
-    let (disks, errs) = s3lite_erasure::cmd::init_storage_disks_with_errors(&endpoints, Default::default(), &OneDrive(d.api())).await;
+    let drive = open_drive("fmt-opened", 0);
+    let endpoints = s3lite_types::cmd::Endpoints(vec![drive.api().endpoint(), drive.api().endpoint()]);
+    let (disks, errs) = s3lite_erasure::cmd::init_storage_disks_with_errors(&endpoints, Default::default(), &OneDrive(drive.api())).await;
     assert!(disks.iter().all(Option::is_some) && errs.iter().all(Option::is_none));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_drive_without_the_system_volume_is_unformatted() {
-    let d = open_drive("fmt-no-sys", 0);
-    std::fs::remove_dir_all(d.path(".minio.sys")).unwrap();
-    let r = load_format_erasure(&d.api(), false, &sys()).await;
-    assert!(is_err(&r, &SE::UnformattedDisk), "{r:?}");
+    let drive = open_drive("fmt-no-sys", 0);
+    std::fs::remove_dir_all(drive.path(".minio.sys")).unwrap();
+    let format_erasure = load_format_erasure(&drive.api(), false, &sys()).await;
+    assert!(is_err(&format_erasure, &SE::UnformattedDisk), "{format_erasure:?}");
 }
 
 #[test]
@@ -635,9 +643,9 @@ fn a_drive_format_of_another_version_is_refused_whatever_the_other_drives_say() 
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_format_that_cannot_replace_the_old_one_fails_the_save() {
-    let d = open_drive("fmt-rename", 0);
-    std::fs::create_dir_all(d.path(".minio.sys/format.json/occupied")).unwrap();
+    let drive = open_drive("fmt-rename", 0);
+    std::fs::create_dir_all(drive.path(".minio.sys/format.json/occupied")).unwrap();
     let mut f = new_format_erasure_v3(1, 1);
     f.erasure.this = f.erasure.sets[0][0].clone();
-    assert!(save_format_erasure(&d.api(), &f, "", &LegacyHost).await.is_err());
+    assert!(save_format_erasure(&drive.api(), &f, "", &LegacyHost).await.is_err());
 }

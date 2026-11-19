@@ -28,8 +28,8 @@ fn authn_kv(url: &str, extra: &str) -> config::KVS {
     let mut kv = authn::DEFAULT_KVS.clone();
     kv.set("url", url);
     for pair in extra.split_whitespace() {
-        let (k, v) = pair.split_once('=').unwrap();
-        kv.set(k, v.trim_matches('"'));
+        let (k, value) = pair.split_once('=').unwrap();
+        kv.set(k, value.trim_matches('"'));
     }
     kv
 }
@@ -50,8 +50,8 @@ async fn authn_lookup_validates_the_endpoint_and_derives_a_stable_role_arn() {
     let url = format!("{}/auth", server.base());
     let (closed, hook) = counter();
     let kv = authn_kv(&url, "role_policy=readwrite auth_token=tok");
-    let (args, r) = authn::lookup_config(&kv, Some(client()), Some(hook), "us-east-1").await;
-    r.unwrap();
+    let (args, value) = authn::lookup_config(&kv, Some(client()), Some(hook), "us-east-1").await;
+    value.unwrap();
     assert_eq!(args.role_policy, "readwrite");
     assert_eq!(args.role_arn, arn::new_iam_role_arn(&format!("idmp-{}", sha1_id(&url)), "us-east-1").unwrap());
     let probe = &server.requests()[0];
@@ -61,8 +61,8 @@ async fn authn_lookup_validates_the_endpoint_and_derives_a_stable_role_arn() {
     assert_eq!(closed.load(Ordering::SeqCst), 1, "the response is handed to the close hook");
 
     // an explicit role id wins over the URL hash
-    let (args, r) = authn::lookup_config(&authn_kv(&url, "role_policy=rw role_id=my_role-1"), Some(client()), None, "").await;
-    r.unwrap();
+    let (args, value) = authn::lookup_config(&authn_kv(&url, "role_policy=rw role_id=my_role-1"), Some(client()), None, "").await;
+    value.unwrap();
     assert_eq!(args.role_arn, arn::new_iam_role_arn("idmp-my_role-1", "").unwrap());
 }
 
@@ -71,29 +71,29 @@ async fn authn_lookup_rejects_bad_settings() {
     let _e = clean();
     let server = HttpServer::start(|_, _| Resp::empty(200));
     let url = server.base();
-    let (_, r) = authn::lookup_config(&authn_kv(&url, ""), Some(client()), None, "").await;
-    assert_eq!(r.unwrap_err().to_string(), "A role policy must be specified for Identity Management Plugin");
-    let (_, r) = authn::lookup_config(&authn_kv(&url, "role_policy=rw role_id=bad!id"), Some(client()), None, "").await;
-    assert!(r.unwrap_err().to_string().contains("Role ID must match"));
+    let (_, value) = authn::lookup_config(&authn_kv(&url, ""), Some(client()), None, "").await;
+    assert_eq!(value.unwrap_err().to_string(), "A role policy must be specified for Identity Management Plugin");
+    let (_, value) = authn::lookup_config(&authn_kv(&url, "role_policy=rw role_id=bad!id"), Some(client()), None, "").await;
+    assert!(value.unwrap_err().to_string().contains("Role ID must match"));
     // nothing configured is fine and yields empty args
-    let (args, r) = authn::lookup_config(&cfg(&[]).kv(config::IDENTITY_PLUGIN_SUB_SYS, "_").clone(), None, None, "").await;
-    r.unwrap();
+    let (args, value) = authn::lookup_config(&cfg(&[]).kv(config::IDENTITY_PLUGIN_SUB_SYS, "_").clone(), None, None, "").await;
+    value.unwrap();
     assert!(args.url.is_none());
     // an unreachable endpoint fails the validation request
     let dead = {
-        let s = HttpServer::start(|_, _| Resp::empty(200));
-        s.base()
+        let idp = HttpServer::start(|_, _| Resp::empty(200));
+        idp.base()
     };
-    let (_, r) = authn::lookup_config(&authn_kv(&dead, "role_policy=rw"), Some(client()), None, "").await;
-    assert!(r.is_err());
+    let (_, value) = authn::lookup_config(&authn_kv(&dead, "role_policy=rw"), Some(client()), None, "").await;
+    assert!(value.is_err());
     // only http(s) endpoints are accepted
-    let (_, r) = authn::lookup_config(&authn_kv("ftp://127.0.0.1/hook", "role_policy=rw"), Some(client()), None, "").await;
-    assert!(r.is_err());
+    let (_, value) = authn::lookup_config(&authn_kv("ftp://127.0.0.1/hook", "role_policy=rw"), Some(client()), None, "").await;
+    assert!(value.is_err());
     // keys other than the plugin's are rejected
     let mut bad = authn_kv(&url, "role_policy=rw");
     bad.set("nonsense", "1");
-    let (_, r) = authn::lookup_config(&bad, Some(client()), None, "").await;
-    assert!(r.unwrap_err().to_string().contains("nonsense"));
+    let (_, value) = authn::lookup_config(&bad, Some(client()), None, "").await;
+    assert!(value.unwrap_err().to_string().contains("nonsense"));
 }
 
 #[tokio::test]
@@ -102,8 +102,8 @@ async fn authn_lookup_reads_the_environment_first() {
     let url = format!("{}/env", server.base());
     let _e = env_with(&[("S3LITE_IDENTITY_PLUGIN_URL", &url), ("S3LITE_IDENTITY_PLUGIN_ROLE_POLICY", "envpol"), ("S3LITE_IDENTITY_PLUGIN_AUTH_TOKEN", "envtok")]);
     let kv = authn_kv("http://127.0.0.1:1/stored", "role_policy=stored");
-    let (args, r) = authn::lookup_config(&kv, Some(client()), None, "").await;
-    r.unwrap();
+    let (args, value) = authn::lookup_config(&kv, Some(client()), None, "").await;
+    value.unwrap();
     assert_eq!((args.role_policy.as_str(), args.auth_token.as_str()), ("envpol", "envtok"));
     assert_eq!(args.url.unwrap().string(), url);
 }
@@ -116,11 +116,11 @@ struct Authn {
 }
 
 async fn authn_plugin(handler: impl Fn(&crate::http::Req) -> Resp + Send + Sync + 'static, token: &str) -> Authn {
-    let server = HttpServer::start(move |_, r| handler(r));
+    let server = HttpServer::start(move |_, item| handler(item));
     let url = format!("{}/authn?keep=1", server.base());
     let kv = authn_kv(&url, &format!("role_policy=rw auth_token={token}"));
-    let (args, r) = authn::lookup_config(&kv, Some(client()), None, "us-east-1").await;
-    r.unwrap();
+    let (args, item) = authn::lookup_config(&kv, Some(client()), None, "us-east-1").await;
+    item.unwrap();
     let arn = args.role_arn.clone();
     let stop = CancellationToken::new();
     let plugin = authn::new(stop.clone(), args).expect("configured");
@@ -130,8 +130,8 @@ async fn authn_plugin(handler: impl Fn(&crate::http::Req) -> Resp + Send + Sync 
 #[tokio::test]
 async fn authn_authenticate_sends_the_token_and_parses_success_and_failure() {
     let _e = clean();
-    let a = authn_plugin(
-        |r| match r.query("token").as_deref() {
+    let resp = authn_plugin(
+        |value| match value.query("token").as_deref() {
             Some("good") => Resp::json(200, &json!({"user": "alice", "maxValiditySeconds": 3600, "claims": {"dept": "eng"}})),
             Some("denied") => Resp::json(403, &json!({"reason": "no entry"})),
             Some("short") => Resp::json(200, &json!({"user": "a", "maxValiditySeconds": 899, "claims": {}})),
@@ -142,89 +142,89 @@ async fn authn_authenticate_sends_the_token_and_parses_success_and_failure() {
         "plugin-token",
     )
     .await;
-    let ok = a.plugin.authenticate(a.arn.clone(), "good").await.unwrap();
-    let s = ok.success.expect("success");
-    assert_eq!((s.user.as_str(), s.max_validity_seconds), ("alice", 3600));
-    assert_eq!(s.claims["dept"], json!("eng"));
+    let ok = resp.plugin.authenticate(resp.arn.clone(), "good").await.unwrap();
+    let success = ok.success.expect("success");
+    assert_eq!((success.user.as_str(), success.max_validity_seconds), ("alice", 3600));
+    assert_eq!(success.claims["dept"], json!("eng"));
     assert!(ok.failure.is_none());
-    let sent = a.srv.requests().into_iter().find(|r| r.query("token").as_deref() == Some("good")).unwrap();
+    let sent = resp.srv.requests().into_iter().find(|value| value.query("token").as_deref() == Some("good")).unwrap();
     assert_eq!(sent.method, "POST");
     assert_eq!(sent.query("keep").as_deref(), Some("1"), "existing query parameters survive");
     assert_eq!(sent.header("authorization"), Some("plugin-token"));
 
-    let denied = a.plugin.authenticate(a.arn.clone(), "denied").await.unwrap();
+    let denied = resp.plugin.authenticate(resp.arn.clone(), "denied").await.unwrap();
     assert_eq!(denied.failure.unwrap().reason, "no entry");
     assert!(denied.success.is_none());
 
-    for t in ["short", "long"] {
-        let e = a.plugin.authenticate(a.arn.clone(), t).await.err().unwrap().to_string();
-        assert!(e.contains("invalid validity duration"), "{t}: {e}");
+    for item in ["short", "long"] {
+        let error = resp.plugin.authenticate(resp.arn.clone(), item).await.err().unwrap().to_string();
+        assert!(error.contains("invalid validity duration"), "{item}: {error}");
     }
-    let e = a.plugin.authenticate(a.arn.clone(), "boom").await.err().unwrap().to_string();
-    assert_eq!(e, "Invalid status code 500 from auth plugin");
+    let error = resp.plugin.authenticate(resp.arn.clone(), "boom").await.err().unwrap().to_string();
+    assert_eq!(error, "Invalid status code 500 from auth plugin");
     // a 200 without a JSON body is a decode error
-    assert!(a.plugin.authenticate(a.arn.clone(), "empty").await.is_err());
-    a.stop.cancel();
+    assert!(resp.plugin.authenticate(resp.arn.clone(), "empty").await.is_err());
+    resp.stop.cancel();
 }
 
 #[tokio::test]
 async fn authn_authenticate_checks_the_role_arn_and_reports_the_role_policy() {
     let _e = clean();
-    let a = authn_plugin(|_| Resp::empty(200), "").await;
+    let resp = authn_plugin(|_| Resp::empty(200), "").await;
     let other = arn::new_iam_role_arn("other", "us-east-1").unwrap();
-    let e = a.plugin.authenticate(other.clone(), "t").await.err().unwrap().to_string();
-    assert_eq!(e, format!("Invalid role ARN value: {}", other.string()));
-    assert!(a.srv.requests().len() == 1, "only the validation request reached the endpoint");
-    let info = a.plugin.get_role_info();
+    let error = resp.plugin.authenticate(other.clone(), "t").await.err().unwrap().to_string();
+    assert_eq!(error, format!("Invalid role ARN value: {}", other.string()));
+    assert!(resp.srv.requests().len() == 1, "only the validation request reached the endpoint");
+    let info = resp.plugin.get_role_info();
     assert_eq!(info.len(), 1);
-    assert_eq!(info[&a.arn], "rw");
-    a.stop.cancel();
+    assert_eq!(info[&resp.arn], "rw");
+    resp.stop.cancel();
 }
 
 #[tokio::test]
 async fn authn_request_statistics_cover_the_last_whole_minute() {
     let _e = clean();
-    let a = authn_plugin(|_| Resp::empty(200), "").await;
+    let resp = authn_plugin(|_| Resp::empty(200), "").await;
     let now = Timestamp::now();
-    let ago = |s: i64| Timestamp(now.0 - chrono::Duration::seconds(s));
-    let m = &a.plugin.service_metrics;
-    m.accum_request_rtt(ago(130), 10.0, true);
-    m.accum_request_rtt(ago(130), 30.0, true);
-    m.accum_request_rtt(ago(130), 0.0, false);
-    m.accum_request_rtt(ago(130), 20.0, true);
+    let ago = |number: i64| Timestamp(now.0 - chrono::Duration::seconds(number));
+    let service_metrics = &resp.plugin.service_metrics;
+    service_metrics.accum_request_rtt(ago(130), 10.0, true);
+    service_metrics.accum_request_rtt(ago(130), 30.0, true);
+    service_metrics.accum_request_rtt(ago(130), 0.0, false);
+    service_metrics.accum_request_rtt(ago(130), 20.0, true);
     // nothing is "last full minute" yet
-    assert_eq!(a.plugin.metrics().total_requests, 0);
+    assert_eq!(resp.plugin.metrics().total_requests, 0);
     // a request in a later minute rolls the earlier minute into the report
-    m.accum_request_rtt(now.clone(), 5.0, true);
-    let r = a.plugin.metrics();
-    assert_eq!((r.total_requests, r.failed_requests), (4, 1));
-    assert!((r.avg_succ_rtt_ms - 20.0).abs() < 1e-9 && (r.max_succ_rtt_ms - 30.0).abs() < 1e-9, "{} {}", r.avg_succ_rtt_ms, r.max_succ_rtt_ms);
+    service_metrics.accum_request_rtt(now.clone(), 5.0, true);
+    let metrics = resp.plugin.metrics();
+    assert_eq!((metrics.total_requests, metrics.failed_requests), (4, 1));
+    assert!((metrics.avg_succ_rtt_ms - 20.0).abs() < 1e-9 && (metrics.max_succ_rtt_ms - 30.0).abs() < 1e-9, "{} {}", metrics.avg_succ_rtt_ms, metrics.max_succ_rtt_ms);
     // a late request of the reported minute still counts
-    m.accum_request_rtt(ago(130), 0.0, false);
-    assert_eq!((a.plugin.metrics().total_requests, a.plugin.metrics().failed_requests), (5, 2));
+    service_metrics.accum_request_rtt(ago(130), 0.0, false);
+    assert_eq!((resp.plugin.metrics().total_requests, resp.plugin.metrics().failed_requests), (5, 2));
     // a request older than the two tracked minutes is ignored
-    m.accum_request_rtt(ago(3600), 99.0, true);
-    assert_eq!(a.plugin.metrics().total_requests, 5);
+    service_metrics.accum_request_rtt(ago(3600), 99.0, true);
+    assert_eq!(resp.plugin.metrics().total_requests, 5);
     // connectivity timestamps: the last success is the latest successful request
-    assert!(r.last_reachable_secs < 5.0, "{}", r.last_reachable_secs);
-    a.stop.cancel();
+    assert!(metrics.last_reachable_secs < 5.0, "{}", metrics.last_reachable_secs);
+    resp.stop.cancel();
 }
 
 #[tokio::test]
 async fn authn_connectivity_check_and_shutdown() {
     let _e = clean();
-    let a = authn_plugin(|r| if r.method == "HEAD" { Resp::empty(200) } else { Resp::empty(200) }, "t").await;
+    let resp = authn_plugin(|item| if item.method == "HEAD" { Resp::empty(200) } else { Resp::empty(200) }, "t").await;
     let ctx = CancellationToken::new();
-    assert!(a.plugin.check_connectivity(&ctx).await);
-    assert!(a.srv.requests().iter().any(|r| r.method == "HEAD" && r.header("authorization") == Some("t")));
+    assert!(resp.plugin.check_connectivity(&ctx).await);
+    assert!(resp.srv.requests().iter().any(|item| item.method == "HEAD" && item.header("authorization") == Some("t")));
     let cancelled = CancellationToken::new();
     cancelled.cancel();
-    assert!(!a.plugin.check_connectivity(&cancelled).await);
+    assert!(!resp.plugin.check_connectivity(&cancelled).await);
 
     // the periodic health check ends when the plugin is shut down
-    let p = a.plugin.clone();
-    let task = tokio::spawn(async move { p.do_periodic_health_check().await });
-    a.stop.cancel();
+    let part = resp.plugin.clone();
+    let task = tokio::spawn(async move { part.do_periodic_health_check().await });
+    resp.stop.cancel();
     tokio::time::timeout(Duration::from_secs(5), task).await.expect("health check stops on shutdown").unwrap();
 
     let dead = authn_plugin(|_| Resp::empty(200), "").await;
@@ -232,8 +232,8 @@ async fn authn_connectivity_check_and_shutdown() {
     drop(dead.srv);
     let mut args = authn::Args::default();
     args.url = Some(s3lite_kernel::domain::kernel::net::parse_httpurl(&url).unwrap());
-    let p = authn::new(CancellationToken::new(), args).unwrap();
-    assert!(!p.check_connectivity(&CancellationToken::new()).await, "an unreachable endpoint is reported");
+    let part = authn::new(CancellationToken::new(), args).unwrap();
+    assert!(!part.check_connectivity(&CancellationToken::new()).await, "an unreachable endpoint is reported");
 }
 
 #[test]
@@ -254,7 +254,7 @@ fn pol_args() -> policy::Args {
 #[tokio::test]
 async fn authz_lookup_validates_and_the_decision_formats_are_understood() {
     let _e = clean();
-    let server = HttpServer::start(|_, r| match r.path() {
+    let server = HttpServer::start(|_, value| match value.path() {
         "/bool" => Resp::json(200, &json!({"result": true})),
         "/nested" => Resp::json(200, &json!({"result": {"allow": false}})),
         "/nested_without_allow" => Resp::json(200, &json!({"result": {"deny": true}})),
@@ -268,10 +268,10 @@ async fn authz_lookup_validates_and_the_decision_formats_are_understood() {
     let decide = |path: &str| {
         let url = format!("{}{path}", server.base());
         async move {
-            let s = cfg(&[&format!("policy_plugin url={url} auth_token=tok")]);
-            let args = authz::lookup_config(&s, None).await.unwrap();
-            let p = authz::new(authz::Args { transport: Some(client()), ..args }).expect("configured");
-            p.is_allowed(pol_args()).await
+            let test_cfg = cfg(&[&format!("policy_plugin url={url} auth_token=tok")]);
+            let args = authz::lookup_config(&test_cfg, None).await.unwrap();
+            let test_authz = authz::new(authz::Args { transport: Some(client()), ..args }).expect("configured");
+            test_authz.is_allowed(pol_args()).await
         }
     };
     assert!(decide("/bool").await.unwrap());
@@ -284,7 +284,7 @@ async fn authz_lookup_validates_and_the_decision_formats_are_understood() {
     assert!(decide("/big").await.unwrap_err().to_string().contains("too large"));
 
     // the request: JSON body {"input": args} with the bearer-less token header
-    let request = server.requests_to("/bool").into_iter().find(|r| !r.body.is_empty()).expect("decision request");
+    let request = server.requests_to("/bool").into_iter().find(|value| !value.body.is_empty()).expect("decision request");
     assert_eq!(request.header("authorization"), Some("tok"));
     let body: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
     assert_eq!(body["input"]["account"], json!("alice"));
@@ -299,12 +299,12 @@ async fn authz_lookup_needs_no_http_settings_and_honours_enable_http2() {
     // without a URL nothing is configured
     let args = authz::lookup_config(&cfg(&[]), None).await.unwrap();
     assert!(args.url.is_none() && authz::new(args).is_none());
-    let s = cfg(&[&format!("policy_plugin url={} enable_http2=on", server.base())]);
-    let args = authz::lookup_config(&s, None).await.unwrap();
+    let test_cfg = cfg(&[&format!("policy_plugin url={} enable_http2=on", server.base())]);
+    let args = authz::lookup_config(&test_cfg, None).await.unwrap();
     assert!(args.transport.is_some());
     assert_eq!(server.requests().len(), 1, "validated once");
-    let s = cfg(&[&format!("policy_plugin url={} enable_http2=maybe", server.base())]);
-    assert!(authz::lookup_config(&s, None).await.is_err());
+    let test_cfg = cfg(&[&format!("policy_plugin url={} enable_http2=maybe", server.base())]);
+    assert!(authz::lookup_config(&test_cfg, None).await.is_err());
     assert!(authz::enabled(cfg(&[&format!("policy_plugin url={}", server.base())]).kv(config::POLICY_PLUGIN_SUB_SYS, "_")));
 }
 
@@ -360,21 +360,21 @@ async fn opa_environment_variables_win_and_the_legacy_ones_win_over_those() {
     let old = format!("{}/legacy", server.base());
     let _e = env_with(&[("S3LITE_POLICY_OPA_URL", &current), ("S3LITE_POLICY_OPA_AUTH_TOKEN", "cur-tok")]);
     let kv = cfg(&["policy_opa url=http://127.0.0.1:1/stored"]).kv(config::POLICY_OPA_SUB_SYS, "_").clone();
-    let a = opa::lookup_config(&kv, Some(client()), None).await.unwrap();
-    assert_eq!((a.url.as_ref().unwrap().string(), a.auth_token.as_str()), (current.clone(), "cur-tok"));
+    let test_config = opa::lookup_config(&kv, Some(client()), None).await.unwrap();
+    assert_eq!((test_config.url.as_ref().unwrap().string(), test_config.auth_token.as_str()), (current.clone(), "cur-tok"));
     drop(_e);
     let _e = env_with(&[("S3LITE_POLICY_OPA_URL", &current), ("S3LITE_IAM_OPA_URL", &old), ("S3LITE_IAM_OPA_AUTHTOKEN", "old-tok")]);
-    let a = opa::lookup_config(&kv, Some(client()), None).await.unwrap();
-    assert_eq!((a.url.unwrap().string(), a.auth_token.as_str()), (old, "old-tok"));
+    let test_config = opa::lookup_config(&kv, Some(client()), None).await.unwrap();
+    assert_eq!((test_config.url.unwrap().string(), test_config.auth_token.as_str()), (old, "old-tok"));
 }
 
 #[test]
 fn opa_legacy_settings_are_written_into_the_policy_opa_sub_system() {
     let _e = clean();
-    let mut s = cfg(&[]);
+    let mut test_cfg = cfg(&[]);
     let args = opa::Args { url: Some(s3lite_kernel::domain::kernel::net::parse_httpurl("http://opa:8181/v1/data/x").unwrap()), auth_token: "t".into(), ..Default::default() };
-    opa::set_policy_opa_config(&mut s, &args);
-    let kv = s.kv(config::POLICY_OPA_SUB_SYS, "_");
+    opa::set_policy_opa_config(&mut test_cfg, &args);
+    let kv = test_cfg.kv(config::POLICY_OPA_SUB_SYS, "_");
     assert_eq!(kv.get_value("url"), "http://opa:8181/v1/data/x");
     assert_eq!(kv.get_value("auth_token"), "t");
     assert!(opa::enabled(kv));
@@ -393,13 +393,13 @@ fn opa_legacy_settings_are_written_into_the_policy_opa_sub_system() {
 fn tls_identity_is_off_unless_the_enable_variable_is_set() {
     {
         let _e = clean();
-        let c = tls::lookup(&tls::DEFAULT_KVS).unwrap();
-        assert!(!c.enabled && !c.insecure_skip_verify);
+        let found = tls::lookup(&tls::DEFAULT_KVS).unwrap();
+        assert!(!found.enabled && !found.insecure_skip_verify);
     }
     {
         let _e = env_with(&[("S3LITE_IDENTITY_TLS_ENABLE", "on")]);
-        let c = tls::lookup(&tls::DEFAULT_KVS).unwrap();
-        assert!(c.enabled && !c.insecure_skip_verify);
+        let found = tls::lookup(&tls::DEFAULT_KVS).unwrap();
+        assert!(found.enabled && !found.insecure_skip_verify);
     }
     {
         let _e = env_with(&[("S3LITE_IDENTITY_TLS_ENABLE", "on"), ("S3LITE_IDENTITY_TLS_SKIP_VERIFY", "on")]);
@@ -423,12 +423,12 @@ fn tls_identity_is_off_unless_the_enable_variable_is_set() {
 
 #[test]
 fn tls_identity_expiry_is_bounded() {
-    let c = tls::Config::default();
-    assert_eq!(c.get_expiry_duration("").unwrap(), Duration::from_secs(3600));
-    assert_eq!(c.get_expiry_duration("900").unwrap(), Duration::from_secs(900));
-    assert_eq!(c.get_expiry_duration("31536000").unwrap(), Duration::from_secs(31_536_000));
+    let config = tls::Config::default();
+    assert_eq!(config.get_expiry_duration("").unwrap(), Duration::from_secs(3600));
+    assert_eq!(config.get_expiry_duration("900").unwrap(), Duration::from_secs(900));
+    assert_eq!(config.get_expiry_duration("31536000").unwrap(), Duration::from_secs(31_536_000));
     for bad in ["899", "31536001", "-1", "x"] {
-        assert!(c.get_expiry_duration(bad).is_err(), "{bad}");
+        assert!(config.get_expiry_duration(bad).is_err(), "{bad}");
     }
 }
 

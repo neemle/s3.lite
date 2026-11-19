@@ -9,9 +9,9 @@ use uuid::Uuid;
 const BUCKET: &str = "bucket-a";
 
 async fn drive(tag: &str) -> Drive {
-    let d = open_drive(tag);
-    d.api().make_vol(&ctx(), BUCKET.to_string()).await.unwrap();
-    d
+    let test_drive = open_drive(tag);
+    test_drive.api().make_vol(&ctx(), BUCKET.to_string()).await.unwrap();
+    test_drive
 }
 
 /// A version of `object` with one 1000-byte part (not inline), written at `secs` seconds after the epoch.
@@ -35,34 +35,34 @@ fn version(object: &str, version_id: &str, secs: i64) -> FileInfo {
     file_info
 }
 
-async fn write(d: &Drive, object: &str, file_info: FileInfo) {
-    d.api()
+async fn write(drive: &Drive, object: &str, file_info: FileInfo) {
+    drive.api()
         .write_metadata(&ctx(), String::new(), StoragePath::new(BUCKET, object), file_info)
         .await
         .unwrap();
 }
 
-async fn read(d: &Drive, object: &str, version_id: &str) -> anyhow::Result<FileInfo> {
+async fn read(drive: &Drive, object: &str, version_id: &str) -> anyhow::Result<FileInfo> {
     let loc = VersionLoc {
         origvolume: String::new(),
         path: StoragePath::new(BUCKET, object),
         version_id: version_id.to_string(),
     };
-    d.api().read_version(&ctx(), loc, ReadOptions::default()).await
+    drive.api().read_version(&ctx(), loc, ReadOptions::default()).await
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn write_metadata_produces_an_xl2_file_that_reads_back() {
-    let d = drive("meta").await;
+    let test_drive = drive("meta").await;
     let v1 = Uuid::new_v4().to_string();
     let file_info = version("photos/cat.jpg", &v1, 1_700_000_000);
     let want_dd = file_info.data_dir.clone();
-    write(&d, "photos/cat.jpg", file_info).await;
+    write(&test_drive, "photos/cat.jpg", file_info).await;
 
-    let raw = std::fs::read(d.path("bucket-a/photos/cat.jpg/xl.meta")).unwrap();
+    let raw = std::fs::read(test_drive.path("bucket-a/photos/cat.jpg/xl.meta")).unwrap();
     assert_eq!(&raw[..4], b"XL2 ", "xl.meta starts with the v2 magic");
 
-    let got = read(&d, "photos/cat.jpg", "").await.unwrap();
+    let got = read(&test_drive, "photos/cat.jpg", "").await.unwrap();
     assert_eq!(got.version_id, v1);
     assert_eq!(got.data_dir, want_dd);
     assert_eq!(got.size, 1000);
@@ -77,100 +77,100 @@ async fn write_metadata_produces_an_xl2_file_that_reads_back() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn read_xl_returns_the_bytes_on_disk() {
-    let d = drive("readxl").await;
-    write(&d, "obj", version("obj", &Uuid::new_v4().to_string(), 1_700_000_000)).await;
-    let raw = d
+    let test_drive = drive("readxl").await;
+    write(&test_drive, "obj", version("obj", &Uuid::new_v4().to_string(), 1_700_000_000)).await;
+    let raw = test_drive
         .api()
         .read_xl(&ctx(), BUCKET.into(), "obj".into(), false)
         .await
         .unwrap();
-    assert_eq!(raw.buf.unwrap(), std::fs::read(d.path("bucket-a/obj/xl.meta")).unwrap());
+    assert_eq!(raw.buf.unwrap(), std::fs::read(test_drive.path("bucket-a/obj/xl.meta")).unwrap());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn several_versions_are_ordered_newest_first_and_individually_readable() {
-    let d = drive("multiver").await;
-    let (a, b, c) = (
+    let test_drive = drive("multiver").await;
+    let (oldest_id, middle_id, newest_id) = (
         Uuid::new_v4().to_string(),
         Uuid::new_v4().to_string(),
         Uuid::new_v4().to_string(),
     );
-    write(&d, "obj", version("obj", &a, 1_700_000_100)).await;
-    write(&d, "obj", version("obj", &c, 1_700_000_300)).await;
-    write(&d, "obj", version("obj", &b, 1_700_000_200)).await;
+    write(&test_drive, "obj", version("obj", &oldest_id, 1_700_000_100)).await;
+    write(&test_drive, "obj", version("obj", &newest_id, 1_700_000_300)).await;
+    write(&test_drive, "obj", version("obj", &middle_id, 1_700_000_200)).await;
 
-    let latest = read(&d, "obj", "").await.unwrap();
+    let latest = read(&test_drive, "obj", "").await.unwrap();
     assert_eq!(
-        latest.version_id, c,
+        latest.version_id, newest_id,
         "the newest ModTime is the latest version regardless of write order"
     );
     assert_eq!(latest.num_versions, 3);
-    for (id, secs) in [(&a, 1_700_000_100), (&b, 1_700_000_200), (&c, 1_700_000_300)] {
-        let file_info = read(&d, "obj", id).await.unwrap();
+    for (id, secs) in [(&oldest_id, 1_700_000_100), (&middle_id, 1_700_000_200), (&newest_id, 1_700_000_300)] {
+        let file_info = read(&test_drive, "obj", id).await.unwrap();
         assert_eq!(
             (file_info.version_id.as_str(), file_info.mod_time.unix_nanos() / 1_000_000_000),
             (id.as_str(), secs)
         );
     }
-    let error = read(&d, "obj", &Uuid::new_v4().to_string()).await.unwrap_err();
+    let error = read(&test_drive, "obj", &Uuid::new_v4().to_string()).await.unwrap_err();
     assert!(is_storage_err(&error, &SE::FileVersionNotFound), "{error:#}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_delete_marker_is_a_version_of_its_own() {
-    let d = drive("marker").await;
-    let (a, m) = (Uuid::new_v4().to_string(), Uuid::new_v4().to_string());
-    write(&d, "obj", version("obj", &a, 1_700_000_100)).await;
+    let test_drive = drive("marker").await;
+    let (test_new_v4, second_version_id) = (Uuid::new_v4().to_string(), Uuid::new_v4().to_string());
+    write(&test_drive, "obj", version("obj", &test_new_v4, 1_700_000_100)).await;
     let mut marker = FileInfo::default();
     marker.volume = BUCKET.into();
     marker.name = "obj".into();
-    marker.version_id = m.clone();
+    marker.version_id = second_version_id.clone();
     marker.deleted = true;
     marker.mod_time = Timestamp::from_secs_nanos(1_700_000_200, 0);
-    write(&d, "obj", marker).await;
+    write(&test_drive, "obj", marker).await;
 
-    let latest = read(&d, "obj", "").await.unwrap();
+    let latest = read(&test_drive, "obj", "").await.unwrap();
     assert!(latest.deleted, "the delete marker hides the object");
-    assert_eq!(latest.version_id, m);
+    assert_eq!(latest.version_id, second_version_id);
     assert!(
-        !read(&d, "obj", &a).await.unwrap().deleted,
+        !read(&test_drive, "obj", &test_new_v4).await.unwrap().deleted,
         "the older version is still readable by id"
     );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn deleting_versions_rewrites_xl_meta_and_the_last_one_removes_the_object() {
-    let d = drive("delver").await;
-    let (a, b) = (Uuid::new_v4().to_string(), Uuid::new_v4().to_string());
-    let fa = version("obj", &a, 1_700_000_100);
-    let fb = version("obj", &b, 1_700_000_200);
-    write(&d, "obj", fa.clone()).await;
-    write(&d, "obj", fb.clone()).await;
-    let before = std::fs::metadata(d.path("bucket-a/obj/xl.meta")).unwrap().len();
+    let test_drive = drive("delver").await;
+    let (test_new_v4, second_version_id) = (Uuid::new_v4().to_string(), Uuid::new_v4().to_string());
+    let fa = version("obj", &test_new_v4, 1_700_000_100);
+    let fb = version("obj", &second_version_id, 1_700_000_200);
+    write(&test_drive, "obj", fa.clone()).await;
+    write(&test_drive, "obj", fb.clone()).await;
+    let before = std::fs::metadata(test_drive.path("bucket-a/obj/xl.meta")).unwrap().len();
 
-    d.api()
+    test_drive.api()
         .delete_version(&ctx(), StoragePath::new(BUCKET, "obj"), fb, del_opts())
         .await
         .unwrap();
-    let latest = read(&d, "obj", "").await.unwrap();
+    let latest = read(&test_drive, "obj", "").await.unwrap();
     assert_eq!(
-        latest.version_id, a,
+        latest.version_id, test_new_v4,
         "after the newest is deleted the older one is the latest"
     );
     assert!(
-        std::fs::metadata(d.path("bucket-a/obj/xl.meta")).unwrap().len() < before,
+        std::fs::metadata(test_drive.path("bucket-a/obj/xl.meta")).unwrap().len() < before,
         "xl.meta lost an entry"
     );
 
-    d.api()
+    test_drive.api()
         .delete_version(&ctx(), StoragePath::new(BUCKET, "obj"), fa, del_opts())
         .await
         .unwrap();
     assert!(
-        !d.path("bucket-a/obj").exists(),
+        !test_drive.path("bucket-a/obj").exists(),
         "the last version takes the object directory with it"
     );
-    let error = read(&d, "obj", "").await.unwrap_err();
+    let error = read(&test_drive, "obj", "").await.unwrap_err();
     assert!(is_storage_err(&error, &SE::FileNotFound), "{error:#}");
 }
 
@@ -183,12 +183,12 @@ fn del_opts() -> DeleteVersionOpts {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn update_metadata_changes_user_metadata_of_one_version() {
-    let d = drive("updmeta").await;
-    let a = Uuid::new_v4().to_string();
-    let mut file_info = version("obj", &a, 1_700_000_100);
-    write(&d, "obj", file_info.clone()).await;
+    let test_drive = drive("updmeta").await;
+    let test_new_v4 = Uuid::new_v4().to_string();
+    let mut file_info = version("obj", &test_new_v4, 1_700_000_100);
+    write(&test_drive, "obj", file_info.clone()).await;
     file_info.metadata.insert("x-amz-meta-color".to_string(), "blue".to_string());
-    d.api()
+    test_drive.api()
         .update_metadata(
             &ctx(),
             StoragePath::new(BUCKET, "obj"),
@@ -197,82 +197,82 @@ async fn update_metadata_changes_user_metadata_of_one_version() {
         )
         .await
         .unwrap();
-    let got = read(&d, "obj", &a).await.unwrap();
+    let got = read(&test_drive, "obj", &test_new_v4).await.unwrap();
     assert_eq!(got.metadata.get("x-amz-meta-color").map(String::as_str), Some("blue"));
     assert_eq!(got.size, 1000, "the rest of the version is untouched");
 }
 
-async fn stage_part(d: &Drive, tmp_path: &str, data_dir: &str, bytes: &[u8]) {
+async fn stage_part(drive: &Drive, tmp_path: &str, data_dir: &str, bytes: &[u8]) {
     let mut rd = bytes;
     let source = FileSource {
         size: bytes.len() as i64,
         reader: &mut rd,
     };
-    let p = StoragePath::new(".minio.sys/tmp", format!("{tmp_path}/{data_dir}/part.1"));
-    d.api().create_file(&ctx(), String::new(), p, source).await.unwrap();
+    let storage_path = StoragePath::new(".minio.sys/tmp", format!("{tmp_path}/{data_dir}/part.1"));
+    drive.api().create_file(&ctx(), String::new(), storage_path, source).await.unwrap();
+}
+
+fn staged_move(stage: &str) -> RenameMove {
+    RenameMove {
+        src: StoragePath::new(".minio.sys/tmp", stage),
+        dst: StoragePath::new(BUCKET, "obj"),
+    }
+}
+
+fn assert_part_on_disk(drive: &Drive, file_info: &FileInfo, expected: &[u8]) {
+    assert_eq!(
+        std::fs::read(drive.path(&format!("bucket-a/obj/{}/part.1", file_info.data_dir))).unwrap(),
+        expected
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn rename_data_commits_a_staged_object_and_replaces_the_old_data_dir() {
-    let d = drive("renamedata").await;
+    let test_drive = drive("renamedata").await;
     let bytes1 = vec![1u8; 1000];
     let bytes2 = vec![2u8; 1000];
 
     let fi1 = version("obj", "", 1_700_000_100);
-    stage_part(&d, "stage-1", &fi1.data_dir, &bytes1).await;
-    let mv = RenameMove {
-        src: StoragePath::new(".minio.sys/tmp", "stage-1"),
-        dst: StoragePath::new(BUCKET, "obj"),
-    };
-    d.api()
-        .rename_data(&ctx(), mv, fi1.clone(), RenameOptions::default())
+    stage_part(&test_drive, "stage-1", &fi1.data_dir, &bytes1).await;
+    test_drive.api()
+        .rename_data(&ctx(), staged_move("stage-1"), fi1.clone(), RenameOptions::default())
         .await
         .unwrap();
-    assert_eq!(
-        std::fs::read(d.path(&format!("bucket-a/obj/{}/part.1", fi1.data_dir))).unwrap(),
-        bytes1
-    );
-    assert!(d.path("bucket-a/obj/xl.meta").is_file());
+    assert_part_on_disk(&test_drive, &fi1, &bytes1);
+    assert!(test_drive.path("bucket-a/obj/xl.meta").is_file());
     assert!(
-        !d.path(".minio.sys/tmp/stage-1").exists(),
+        !test_drive.path(".minio.sys/tmp/stage-1").exists(),
         "the staging directory is consumed"
     );
 
     // Overwrite of the null version with a new data dir: the old data is replaced.
     let fi2 = version("obj", "", 1_700_000_200);
-    stage_part(&d, "stage-2", &fi2.data_dir, &bytes2).await;
-    let mv = RenameMove {
-        src: StoragePath::new(".minio.sys/tmp", "stage-2"),
-        dst: StoragePath::new(BUCKET, "obj"),
-    };
-    let response = d
+    stage_part(&test_drive, "stage-2", &fi2.data_dir, &bytes2).await;
+    let response = test_drive
         .api()
-        .rename_data(&ctx(), mv, fi2.clone(), RenameOptions::default())
+        .rename_data(&ctx(), staged_move("stage-2"), fi2.clone(), RenameOptions::default())
         .await
         .unwrap();
     assert_eq!(
         response.old_data_dir, fi1.data_dir,
         "the response names the data dir that was replaced"
     );
-    assert_eq!(
-        std::fs::read(d.path(&format!("bucket-a/obj/{}/part.1", fi2.data_dir))).unwrap(),
-        bytes2
-    );
-    assert_eq!(read(&d, "obj", "").await.unwrap().data_dir, fi2.data_dir);
+    assert_part_on_disk(&test_drive, &fi2, &bytes2);
+    assert_eq!(read(&test_drive, "obj", "").await.unwrap().data_dir, fi2.data_dir);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn write_metadata_over_a_corrupt_xl_meta_starts_a_fresh_one() {
     // Pinned (Go parity): an xl.meta that fails to load is replaced, not repaired: the versions it held are gone.
-    let d = drive("corruptwrite").await;
-    let a = Uuid::new_v4().to_string();
-    write(&d, "obj", version("obj", &a, 1_700_000_100)).await;
-    std::fs::write(d.path("bucket-a/obj/xl.meta"), b"XL2 \x01\x00garbage garbage garbage").unwrap();
+    let test_drive = drive("corruptwrite").await;
+    let test_new_v4 = Uuid::new_v4().to_string();
+    write(&test_drive, "obj", version("obj", &test_new_v4, 1_700_000_100)).await;
+    std::fs::write(test_drive.path("bucket-a/obj/xl.meta"), b"XL2 \x01\x00garbage garbage garbage").unwrap();
 
-    let b = Uuid::new_v4().to_string();
-    write(&d, "obj", version("obj", &b, 1_700_000_200)).await;
-    assert_eq!(read(&d, "obj", "").await.unwrap().num_versions, 1);
-    let error = read(&d, "obj", &a).await.unwrap_err();
+    let second_version_id = Uuid::new_v4().to_string();
+    write(&test_drive, "obj", version("obj", &second_version_id, 1_700_000_200)).await;
+    assert_eq!(read(&test_drive, "obj", "").await.unwrap().num_versions, 1);
+    let error = read(&test_drive, "obj", &test_new_v4).await.unwrap_err();
     assert!(
         is_storage_err(&error, &SE::FileVersionNotFound),
         "the old version is lost: {error:#}"
@@ -281,17 +281,17 @@ async fn write_metadata_over_a_corrupt_xl_meta_starts_a_fresh_one() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn reading_a_corrupt_xl_meta_is_an_error_not_a_panic() {
-    let d = drive("corruptread").await;
-    write(&d, "obj", version("obj", &Uuid::new_v4().to_string(), 1_700_000_100)).await;
-    let good = std::fs::read(d.path("bucket-a/obj/xl.meta")).unwrap();
+    let test_drive = drive("corruptread").await;
+    write(&test_drive, "obj", version("obj", &Uuid::new_v4().to_string(), 1_700_000_100)).await;
+    let good = std::fs::read(test_drive.path("bucket-a/obj/xl.meta")).unwrap();
     for cut in (0..good.len()).step_by(7) {
-        std::fs::write(d.path("bucket-a/obj/xl.meta"), &good[..cut]).unwrap();
-        let r = s3lite_testkit::catch_panic(|| {
-            tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(read(&d, "obj", "")))
+        std::fs::write(test_drive.path("bucket-a/obj/xl.meta"), &good[..cut]).unwrap();
+        let panic_result = s3lite_testkit::catch_panic(|| {
+            tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(read(&test_drive, "obj", "")))
         });
-        let r = r.unwrap_or_else(|p| panic!("ReadVersion panicked on a {cut}-byte prefix: {p}"));
+        let panic_result = panic_result.unwrap_or_else(|error| panic!("ReadVersion panicked on a {cut}-byte prefix: {error}"));
         assert!(
-            r.is_err(),
+            panic_result.is_err(),
             "a truncated xl.meta ({cut} of {} bytes) is not a valid version",
             good.len()
         );

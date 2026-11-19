@@ -15,32 +15,32 @@ async fn listen(addrs: &[&str]) -> (Option<Arc<x::HttpListener>>, Vec<Option<any
 
 #[tokio::test]
 async fn a_listener_serves_several_addresses_and_reports_them() {
-    let (l, errs) = listen(&["127.0.0.1:0", "127.0.0.1:0"]).await;
-    let l = l.unwrap();
+    let (listener, errs) = listen(&["127.0.0.1:0", "127.0.0.1:0"]).await;
+    let listener = listener.unwrap();
     assert!(errs.iter().all(std::option::Option::is_none));
-    let addrs = l.addrs();
+    let addrs = listener.addrs();
     assert_eq!(addrs.len(), 2);
     assert_ne!(addrs[0].port(), addrs[1].port());
-    let one = l.addr();
+    let one = listener.addr();
     assert!(one.ip().is_unspecified(), "several listeners are reported as the wildcard address");
     assert_eq!(one.port(), addrs[0].port());
 }
 
 #[tokio::test]
 async fn a_single_address_listener_reports_that_address() {
-    let (l, _) = listen(&["127.0.0.1:0"]).await;
-    let l = l.unwrap();
-    assert_eq!(l.addr(), l.addrs()[0]);
-    assert!(l.addr().ip().is_loopback());
+    let (listener, _) = listen(&["127.0.0.1:0"]).await;
+    let listener = listener.unwrap();
+    assert_eq!(listener.addr(), listener.addrs()[0]);
+    assert!(listener.addr().ip().is_loopback());
 }
 
 #[tokio::test]
 async fn accepted_connections_carry_both_ends_and_move_data() {
-    let (l, _) = listen(&["127.0.0.1:0"]).await;
-    let l = l.unwrap();
-    let address = l.addr();
+    let (listener, _) = listen(&["127.0.0.1:0"]).await;
+    let listener = listener.unwrap();
+    let address = listener.addr();
     let mut client = tokio::net::TcpStream::connect(address).await.unwrap();
-    let accepted = l.accept_conn().await.unwrap();
+    let accepted = listener.accept_conn().await.unwrap();
     assert_eq!(accepted.remote, Some(client.local_addr().unwrap()));
     assert_eq!(accepted.local, Some(address));
     let mut connection = accepted.conn;
@@ -55,12 +55,12 @@ async fn accepted_connections_carry_both_ends_and_move_data() {
 
 #[tokio::test]
 async fn connections_to_any_of_the_addresses_are_accepted() {
-    let (l, _) = listen(&["127.0.0.1:0", "127.0.0.1:0"]).await;
-    let l = l.unwrap();
-    for a in l.addrs() {
-        let _c = tokio::net::TcpStream::connect(a).await.unwrap();
-        let acc = l.accept_conn().await.unwrap();
-        assert_eq!(acc.local, Some(a));
+    let (listener, _) = listen(&["127.0.0.1:0", "127.0.0.1:0"]).await;
+    let listener = listener.unwrap();
+    for addr in listener.addrs() {
+        let _c = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let acc = listener.accept_conn().await.unwrap();
+        assert_eq!(acc.local, Some(addr));
     }
 }
 
@@ -68,16 +68,16 @@ async fn connections_to_any_of_the_addresses_are_accepted() {
 async fn an_address_that_cannot_be_bound_is_an_error_at_its_index() {
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let taken_addr = taken.local_addr().unwrap().to_string();
-    let (l, errs) = listen(&[&taken_addr, "127.0.0.1:0"]).await;
-    assert!(l.is_some());
+    let (http_listener, errs) = listen(&[&taken_addr, "127.0.0.1:0"]).await;
+    assert!(http_listener.is_some());
     assert!(errs[0].is_some() && errs[1].is_none());
 }
 
 #[tokio::test]
 async fn without_a_usable_address_there_is_no_listener() {
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let (l, errs) = listen(&[&taken.local_addr().unwrap().to_string()]).await;
-    assert!(l.is_none());
+    let (http_listener, errs) = listen(&[&taken.local_addr().unwrap().to_string()]).await;
+    assert!(http_listener.is_none());
     assert_eq!(errs.len(), 1);
     assert!(errs[0].is_some());
 }
@@ -86,48 +86,48 @@ async fn without_a_usable_address_there_is_no_listener() {
 async fn the_trace_callback_sees_every_listener_that_was_added() {
     let lines = Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
     let sink = lines.clone();
-    let options = x::TCPOptions { trace: Some(Arc::new(move |m: &str| sink.lock().push(m.to_string()))), ..Default::default() };
-    let (l, _) = x::new_http_listener(CancellationToken::new(), &["127.0.0.1:0".to_string()], options).await;
-    let l = l.unwrap();
+    let options = x::TCPOptions { trace: Some(Arc::new(move |message: &str| sink.lock().push(message.to_string()))), ..Default::default() };
+    let (listener, _) = x::new_http_listener(CancellationToken::new(), &["127.0.0.1:0".to_string()], options).await;
+    let listener = listener.unwrap();
     let got = lines.lock().clone();
     assert_eq!(got.len(), 2, "{got:?}");
-    assert_eq!(got[0], format!("adding listener to {}", l.addr()));
+    assert_eq!(got[0], format!("adding listener to {}", listener.addr()));
     assert_eq!(got[1], "opening 1 listeners");
 }
 
 #[tokio::test]
 async fn closing_the_listener_stops_accept_and_refuses_new_connections() {
-    let (l, _) = listen(&["127.0.0.1:0"]).await;
-    let l = l.unwrap();
-    let address = l.addr();
-    l.close().unwrap();
-    assert_eq!(l.accept_conn().await.err().unwrap().to_string(), "invalid argument");
+    let (listener, _) = listen(&["127.0.0.1:0"]).await;
+    let listener = listener.unwrap();
+    let address = listener.addr();
+    listener.close().unwrap();
+    assert_eq!(listener.accept_conn().await.err().unwrap().to_string(), "invalid argument");
     let until = Instant::now() + Duration::from_secs(5);
     while tokio::net::TcpStream::connect(address).await.is_ok() {
         assert!(Instant::now() < until, "the port still accepts connections after Close");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    assert_eq!(l.addr(), address, "the address stays readable after Close");
+    assert_eq!(listener.addr(), address, "the address stays readable after Close");
 }
 
 #[tokio::test]
 async fn cancelling_the_parent_context_ends_accepting() {
     let ctx = CancellationToken::new();
-    let (l, _) = x::new_http_listener(ctx.clone(), &["127.0.0.1:0".to_string()], x::TCPOptions::default()).await;
-    let l = l.unwrap();
+    let (listener, _) = x::new_http_listener(ctx.clone(), &["127.0.0.1:0".to_string()], x::TCPOptions::default()).await;
+    let listener = listener.unwrap();
     let waiter = tokio::spawn({
-        let l = l.clone();
-        async move { l.accept_conn().await.err().map(|e| e.to_string()) }
+        let listener = listener.clone();
+        async move { listener.accept_conn().await.err().map(|error| error.to_string()) }
     });
     tokio::time::sleep(Duration::from_millis(50)).await;
     ctx.cancel();
-    let r = tokio::time::timeout(Duration::from_secs(5), waiter).await.expect("accept did not wake up").unwrap();
-    assert_eq!(r.as_deref(), Some("invalid argument"));
+    let test_timeout = tokio::time::timeout(Duration::from_secs(5), waiter).await.expect("accept did not wake up").unwrap();
+    assert_eq!(test_timeout.as_deref(), Some("invalid argument"));
 }
 
 #[test]
 fn websocket_options_keep_the_socket_tuning_and_force_no_delay() {
-    let o = x::TCPOptions {
+    let tcp_options = x::TCPOptions {
         user_timeout: 10_000,
         send_buf_size: 1 << 16,
         recv_buf_size: 1 << 15,
@@ -136,7 +136,7 @@ fn websocket_options_keep_the_socket_tuning_and_force_no_delay() {
         no_delay: false,
         ..Default::default()
     };
-    let w = o.for_websocket();
+    let w = tcp_options.for_websocket();
     assert_eq!((w.user_timeout, w.send_buf_size, w.recv_buf_size), (10_000, 1 << 16, 1 << 15));
     assert_eq!(w.interface, "eth9");
     assert!(w.no_delay);
@@ -148,48 +148,48 @@ fn websocket_options_keep_the_socket_tuning_and_force_no_delay() {
 // ---------------------------------------------------------------------------------------------------------------
 
 async fn tcp_pair() -> (tokio::net::TcpStream, tokio::net::TcpStream) {
-    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let c = tokio::net::TcpStream::connect(l.local_addr().unwrap()).await.unwrap();
-    let (s, _) = l.accept().await.unwrap();
-    (c, s)
+    let tcp_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let tcp_stream = tokio::net::TcpStream::connect(tcp_listener.local_addr().unwrap()).await.unwrap();
+    let (server_stream, _) = tcp_listener.accept().await.unwrap();
+    (tcp_stream, server_stream)
 }
 
 #[tokio::test]
 async fn a_silent_peer_times_a_read_out_with_the_go_error_text() {
     let (client, _server) = tcp_pair().await;
-    let mut c = x::IdleConn::new(Box::new(client), Duration::from_millis(150), Duration::ZERO);
-    let e = c.read(&mut [0u8; 1]).await.unwrap_err();
-    assert_eq!(e.kind(), std::io::ErrorKind::TimedOut);
-    assert_eq!(e.to_string(), "i/o timeout");
+    let mut dir = x::IdleConn::new(Box::new(client), Duration::from_millis(150), Duration::ZERO);
+    let error = dir.read(&mut [0u8; 1]).await.unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+    assert_eq!(error.to_string(), "i/o timeout");
 }
 
 #[tokio::test]
 async fn data_arriving_in_time_is_read_without_error() {
     let (client, mut server) = tcp_pair().await;
-    let mut c = x::IdleConn::new(Box::new(client), Duration::from_millis(500), Duration::ZERO);
+    let mut dir = x::IdleConn::new(Box::new(client), Duration::from_millis(500), Duration::ZERO);
     server.write_all(b"x").await.unwrap();
-    assert_eq!(c.read(&mut [0u8; 1]).await.unwrap(), 1);
+    assert_eq!(dir.read(&mut [0u8; 1]).await.unwrap(), 1);
 }
 
 #[tokio::test]
 async fn clearing_the_timeouts_lets_a_read_wait_indefinitely() {
     let (client, _server) = tcp_pair().await;
-    let c = x::IdleConn::new(Box::new(client), Duration::from_millis(100), Duration::ZERO);
-    c.handle().clear_timeouts();
-    let mut c = c;
-    let r = tokio::time::timeout(Duration::from_millis(400), c.read(&mut [0u8; 1])).await;
-    assert!(r.is_err(), "the read ended although the timeouts were cleared: {r:?}");
+    let idle_conn = x::IdleConn::new(Box::new(client), Duration::from_millis(100), Duration::ZERO);
+    idle_conn.handle().clear_timeouts();
+    let mut idle_conn = idle_conn;
+    let test_timeout = tokio::time::timeout(Duration::from_millis(400), idle_conn.read(&mut [0u8; 1])).await;
+    assert!(test_timeout.is_err(), "the read ended although the timeouts were cleared: {test_timeout:?}");
 }
 
 #[tokio::test]
 async fn the_rolling_read_limit_applies_when_not_strict_and_can_be_changed() {
     let (client, _server) = tcp_pair().await;
-    let mut c = x::IdleConn::new(Box::new(client), Duration::from_secs(60), Duration::ZERO);
-    let h = c.handle();
-    h.set_read_deadline_strict(false);
-    h.set_timeouts(Duration::from_secs(60), Duration::from_millis(120), Duration::ZERO);
-    let e = tokio::time::timeout(Duration::from_secs(5), c.read(&mut [0u8; 1])).await.expect("limit not applied").unwrap_err();
-    assert_eq!(e.kind(), std::io::ErrorKind::TimedOut);
+    let mut dir = x::IdleConn::new(Box::new(client), Duration::from_secs(60), Duration::ZERO);
+    let handle = dir.handle();
+    handle.set_read_deadline_strict(false);
+    handle.set_timeouts(Duration::from_secs(60), Duration::from_millis(120), Duration::ZERO);
+    let error = tokio::time::timeout(Duration::from_secs(5), dir.read(&mut [0u8; 1])).await.expect("limit not applied").unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -227,8 +227,8 @@ fn base_dialer(log: Arc<parking_lot::Mutex<Vec<String>>>, ok_for: &'static str) 
         async move {
             log.lock().push(address.clone());
             if address.starts_with(ok_for) {
-                let (a, _b) = tokio::io::duplex(64);
-                Ok(Box::new(a) as x::Conn)
+                let (duplex_end, _b) = tokio::io::duplex(64);
+                Ok(Box::new(duplex_end) as x::Conn)
             } else {
                 Err(anyhow!("dial {address}: refused"))
             }
@@ -249,8 +249,8 @@ async fn names_are_resolved_through_the_lookup_and_ips_are_tried_in_order_until_
 async fn when_every_address_fails_the_last_error_is_returned() {
     let log = Arc::new(parking_lot::Mutex::new(Vec::new()));
     let dial = x::dial_context_with_lookup_host(Some(lookup(&["10.0.0.1", "10.0.0.2"])), Some(base_dialer(log.clone(), "none")));
-    let e = dial(CancellationToken::new(), "tcp".into(), "node.example:9000".into()).await.err().unwrap();
-    assert_eq!(e.to_string(), "dial 10.0.0.2:9000: refused");
+    let error = dial(CancellationToken::new(), "tcp".into(), "node.example:9000".into()).await.err().unwrap();
+    assert_eq!(error.to_string(), "dial 10.0.0.2:9000: refused");
     assert_eq!(log.lock().len(), 2);
 }
 
@@ -258,8 +258,8 @@ async fn when_every_address_fails_the_last_error_is_returned() {
 async fn an_empty_lookup_result_is_an_error_not_a_hang() {
     let log = Arc::new(parking_lot::Mutex::new(Vec::new()));
     let dial = x::dial_context_with_lookup_host(Some(lookup(&[])), Some(base_dialer(log.clone(), "")));
-    let e = dial(CancellationToken::new(), "tcp".into(), "node.example:9000".into()).await.err().unwrap();
-    assert_eq!(e.to_string(), "no addresses to dial");
+    let error = dial(CancellationToken::new(), "tcp".into(), "node.example:9000".into()).await.err().unwrap();
+    assert_eq!(error.to_string(), "no addresses to dial");
     assert!(log.lock().is_empty());
 }
 
@@ -281,48 +281,48 @@ async fn a_lookup_error_is_passed_on() {
 
 #[tokio::test]
 async fn the_default_dialer_connects_to_a_local_listener_by_name() {
-    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = l.local_addr().unwrap().port();
+    let tcp_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = tcp_listener.local_addr().unwrap().port();
     let dial = x::dial_context_with_lookup_host(Some(lookup(&["127.0.0.1"])), None);
-    let mut c = dial(CancellationToken::new(), "tcp".into(), format!("anything.example:{port}")).await.unwrap();
-    let (mut s, _) = l.accept().await.unwrap();
-    c.write_all(b"hi").await.unwrap();
-    let mut b = [0u8; 2];
-    s.read_exact(&mut b).await.unwrap();
-    assert_eq!(&b, b"hi");
+    let mut connection = dial(CancellationToken::new(), "tcp".into(), format!("anything.example:{port}")).await.unwrap();
+    let (mut server_stream, _) = tcp_listener.accept().await.unwrap();
+    connection.write_all(b"hi").await.unwrap();
+    let mut buf = [0u8; 2];
+    server_stream.read_exact(&mut buf).await.unwrap();
+    assert_eq!(&buf, b"hi");
 }
 
 #[tokio::test]
 async fn dialing_a_closed_port_fails_and_a_cancelled_context_aborts() {
     let dead = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        l.local_addr().unwrap()
+        let tcp_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        tcp_listener.local_addr().unwrap()
     };
-    let d = x::NetDialer { timeout: Duration::from_secs(5), ..Default::default() };
-    assert!(d.dial_context(CancellationToken::new(), "tcp", &dead.to_string()).await.is_err());
+    let net_dialer = x::NetDialer { timeout: Duration::from_secs(5), ..Default::default() };
+    assert!(net_dialer.dial_context(CancellationToken::new(), "tcp", &dead.to_string()).await.is_err());
     let ctx = CancellationToken::new();
     ctx.cancel();
-    let e = d.dial_context(ctx, "tcp", &dead.to_string()).await.err().unwrap();
-    assert!(e.to_string().contains("canceled") || e.to_string().contains("refused") || e.to_string().contains("Connection"), "{e}");
+    let error = net_dialer.dial_context(ctx, "tcp", &dead.to_string()).await.err().unwrap();
+    assert!(error.to_string().contains("canceled") || error.to_string().contains("refused") || error.to_string().contains("Connection"), "{error}");
 }
 
 #[tokio::test]
 async fn the_internode_dialer_connects_and_applies_the_drive_timeout_to_reads() {
-    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = l.local_addr().unwrap().to_string();
+    let tcp_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = tcp_listener.local_addr().unwrap().to_string();
     let options = x::TCPOptions { drive_op_timeout: Some(Arc::new(|| Duration::from_millis(150))), no_delay: true, ..Default::default() };
     let dial = x::new_internode_dial_context(Duration::from_secs(5), options);
-    let mut c = dial(CancellationToken::new(), "tcp".into(), address).await.unwrap();
-    let (_peer, _) = l.accept().await.unwrap();
-    let e = c.read(&mut [0u8; 1]).await.unwrap_err();
-    assert_eq!(e.kind(), std::io::ErrorKind::TimedOut, "a silent drive peer must not block a read forever");
+    let mut connection = dial(CancellationToken::new(), "tcp".into(), address).await.unwrap();
+    let (_peer, _) = tcp_listener.accept().await.unwrap();
+    let error = connection.read(&mut [0u8; 1]).await.unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::TimedOut, "a silent drive peer must not block a read forever");
 }
 
 #[tokio::test]
 async fn the_internode_dialer_reports_a_refused_connection() {
     let dead = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        l.local_addr().unwrap().to_string()
+        let tcp_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        tcp_listener.local_addr().unwrap().to_string()
     };
     let dial = x::new_internode_dial_context(Duration::from_secs(5), x::TCPOptions::default());
     assert!(dial(CancellationToken::new(), "tcp".into(), dead).await.is_err());

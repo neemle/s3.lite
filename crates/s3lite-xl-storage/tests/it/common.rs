@@ -43,9 +43,9 @@ impl XlStorageHost for TestEnv {
         &self.os
     }
     fn get_byte_buffer(&self, cap: usize) -> Vec<u8> {
-        let mut b = Vec::with_capacity(cap.max(64));
-        b.push(0xAB); // a recycled pool buffer may hold stale bytes; callers must clear it
-        b
+        let mut buffer = Vec::with_capacity(cap.max(64));
+        buffer.push(0xAB); // a recycled pool buffer may hold stale bytes; callers must clear it
+        buffer
     }
     async fn ns_scanner(
         &self,
@@ -141,8 +141,8 @@ impl Drive {
 }
 
 fn unique_dir(tag: &str) -> PathBuf {
-    static N: AtomicUsize = AtomicUsize::new(0);
-    let n = N.fetch_add(1, Ordering::SeqCst);
+    static COUNTER: AtomicUsize = AtomicUsize::new(0);
+    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -164,6 +164,14 @@ pub fn sys() -> SysDirs {
     SysDirs::new(".minio.sys").unwrap()
 }
 
+/// Where a drive sits in the pool / set / drive layout of a deployment.
+#[derive(Clone, Copy, Debug)]
+pub struct DrivePosition {
+    pub pool: i64,
+    pub set: i64,
+    pub disk: i64,
+}
+
 /// Opens an unformatted drive (no `format.json`).
 pub fn open_drive(tag: &str) -> Drive {
     open_drive_on(&TEST_ENV, tag)
@@ -171,16 +179,16 @@ pub fn open_drive(tag: &str) -> Drive {
 
 /// [`open_drive`] on the given host instead of the shared one.
 pub fn open_drive_on(host: &Arc<TestEnv>, tag: &str) -> Drive {
-    open_at_on(host, unique_dir(tag), 0, 0, 0, false)
+    open_at_on(host, unique_dir(tag), DrivePosition { pool: 0, set: 0, disk: 0 }, false)
 }
 
 pub fn open_at(directory: PathBuf, pool: i64, set: i64, disk: i64, cleanup: bool) -> Drive {
-    open_at_on(&TEST_ENV, directory, pool, set, disk, cleanup)
+    open_at_on(&TEST_ENV, directory, DrivePosition { pool, set, disk }, cleanup)
 }
 
 /// [`open_at`] on the given host instead of the shared one.
-pub fn open_at_on(host: &Arc<TestEnv>, directory: PathBuf, pool: i64, set: i64, disk: i64, cleanup: bool) -> Drive {
-    let xl = new_xl_storage(endpoint(&directory, pool, set, disk), cleanup, host.clone(), sys()).expect("newXLStorage");
+pub fn open_at_on(host: &Arc<TestEnv>, directory: PathBuf, position: DrivePosition, cleanup: bool) -> Drive {
+    let xl = new_xl_storage(endpoint(&directory, position.pool, position.set, position.disk), cleanup, host.clone(), sys()).expect("newXLStorage");
     let disk = new_xl_storage_disk_id_check(xl.clone(), false);
     Drive { dir: directory, xl, disk }
 }
@@ -189,10 +197,10 @@ pub fn open_at_on(host: &Arc<TestEnv>, directory: PathBuf, pool: i64, set: i64, 
 pub fn format_json(this: &str, sets: &[&[&str]], algo: &str) -> String {
     let sets_json: Vec<String> = sets
         .iter()
-        .map(|s| {
+        .map(|set| {
             format!(
                 "[{}]",
-                s.iter().map(|d| format!("\"{d}\"")).collect::<Vec<_>>().join(",")
+                set.iter().map(|drive| format!("\"{drive}\"")).collect::<Vec<_>>().join(",")
             )
         })
         .collect();
@@ -209,23 +217,23 @@ pub fn format_json(this: &str, sets: &[&[&str]], algo: &str) -> String {
 
 /// Opens a drive whose `format.json` was written before the open (as after a restart).
 pub fn open_formatted(tag: &str, format: &str, pool: i64, set: i64, disk: i64) -> anyhow::Result<Drive> {
-    open_formatted_on(&TEST_ENV, tag, format, pool, set, disk)
+    open_formatted_on(&TEST_ENV, tag, format, DrivePosition { pool, set, disk })
 }
 
 /// [`open_formatted`] on the given host instead of the shared one.
-pub fn open_formatted_on(host: &Arc<TestEnv>, tag: &str, format: &str, pool: i64, set: i64, disk: i64) -> anyhow::Result<Drive> {
+pub fn open_formatted_on(host: &Arc<TestEnv>, tag: &str, format: &str, position: DrivePosition) -> anyhow::Result<Drive> {
     let directory = unique_dir(tag);
     std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
     std::fs::write(directory.join(".minio.sys").join("format.json"), format).unwrap();
-    let ep = endpoint(&directory, pool, set, disk);
+    let ep = endpoint(&directory, position.pool, position.set, position.disk);
     match new_xl_storage(ep, false, host.clone(), sys()) {
         Ok(xl) => {
             let disk = new_xl_storage_disk_id_check(xl.clone(), false);
             Ok(Drive { dir: directory, xl, disk })
         }
-        Err(e) => {
+        Err(error) => {
             let _ = std::fs::remove_dir_all(&directory);
-            Err(e)
+            Err(error)
         }
     }
 }
@@ -241,9 +249,9 @@ pub const BUCKET: &str = "bucket-a";
 
 /// An opened drive that has the volume [`BUCKET`].
 pub async fn bucket_drive(tag: &str) -> Drive {
-    let d = open_drive(tag);
-    d.api().make_vol(&ctx(), BUCKET.to_string()).await.unwrap();
-    d
+    let drive = open_drive(tag);
+    drive.api().make_vol(&ctx(), BUCKET.to_string()).await.unwrap();
+    drive
 }
 
 /// A version of `object` with one 1000-byte part (not inline), written at `secs` seconds after the epoch.
@@ -268,29 +276,29 @@ pub fn object_version(object: &str, version_id: &str, secs: i64) -> s3lite_types
 }
 
 /// Writes the version through `WriteMetadata`.
-pub async fn put_version(d: &Drive, object: &str, file_info: s3lite_types::cmd::FileInfo) {
-    d.api()
+pub async fn put_version(drive: &Drive, object: &str, file_info: s3lite_types::cmd::FileInfo) {
+    drive.api()
         .write_metadata(&ctx(), String::new(), s3lite_ports::ports::storage::StoragePath::new(BUCKET, object), file_info)
         .await
         .unwrap();
 }
 
 /// Reads a version of `object` (empty ID: the latest) through `ReadVersion`.
-pub async fn get_version(d: &Drive, object: &str, version_id: &str) -> anyhow::Result<s3lite_types::cmd::FileInfo> {
+pub async fn get_version(drive: &Drive, object: &str, version_id: &str) -> anyhow::Result<s3lite_types::cmd::FileInfo> {
     let loc = s3lite_ports::ports::storage::VersionLoc {
         origvolume: String::new(),
         path: s3lite_ports::ports::storage::StoragePath::new(BUCKET, object),
         version_id: version_id.to_string(),
     };
-    d.api().read_version(&ctx(), loc, s3lite_types::reloc::xl_consts::ReadOptions::default()).await
+    drive.api().read_version(&ctx(), loc, s3lite_types::reloc::xl_consts::ReadOptions::default()).await
 }
 
 /// Stages `bytes` as part 1 of the data dir of `file_info` below `.minio.sys/tmp/<stage>`.
-pub async fn stage_data(d: &Drive, stage: &str, file_info: &s3lite_types::cmd::FileInfo, bytes: &[u8]) {
+pub async fn stage_data(drive: &Drive, stage: &str, file_info: &s3lite_types::cmd::FileInfo, bytes: &[u8]) {
     let mut reader = bytes;
     let source = s3lite_ports::ports::storage::FileSource { size: bytes.len() as i64, reader: &mut reader };
     let path = s3lite_ports::ports::storage::StoragePath::new(".minio.sys/tmp", format!("{stage}/{}/part.1", file_info.data_dir));
-    d.api().create_file(&ctx(), String::new(), path, source).await.unwrap();
+    drive.api().create_file(&ctx(), String::new(), path, source).await.unwrap();
 }
 
 /// The move of the staged object `stage` to `object` of [`BUCKET`].
@@ -300,7 +308,7 @@ pub fn staged_move(stage: &str, object: &str) -> s3lite_ports::ports::storage::R
 }
 
 /// Stages and commits `file_info` (with 1000 bytes of data) as `object`.
-pub async fn rename_in(d: &Drive, stage: &str, object: &str, file_info: &s3lite_types::cmd::FileInfo) -> anyhow::Result<s3lite_types::cmd::RenameDataResp> {
-    stage_data(d, stage, file_info, &[7u8; 1000]).await;
-    d.api().rename_data(&ctx(), staged_move(stage, object), file_info.clone(), Default::default()).await
+pub async fn rename_in(drive: &Drive, stage: &str, object: &str, file_info: &s3lite_types::cmd::FileInfo) -> anyhow::Result<s3lite_types::cmd::RenameDataResp> {
+    stage_data(drive, stage, file_info, &[7u8; 1000]).await;
+    drive.api().rename_data(&ctx(), staged_move(stage, object), file_info.clone(), Default::default()).await
 }

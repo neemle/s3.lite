@@ -7,9 +7,9 @@ use s3lite_etcd::internal::config::etcd::{self, Config};
 fn kvs(pairs: &[(&str, &str)]) -> KVS {
     KVS(pairs
         .iter()
-        .map(|(k, v)| KV {
+        .map(|(k, value)| KV {
             key: k.to_string(),
-            value: v.to_string(),
+            value: value.to_string(),
             ..Default::default()
         })
         .collect())
@@ -28,7 +28,7 @@ fn the_default_kvs_list_the_five_keys_with_the_coredns_default_path() {
         ("client_cert", ""),
         ("client_cert_key", ""),
     ];
-    assert_eq!(got, want.map(|(k, v)| (k.to_string(), v.to_string())));
+    assert_eq!(got, want.map(|(k, value)| (k.to_string(), value.to_string())));
 }
 
 #[test]
@@ -43,7 +43,7 @@ fn the_environment_variable_names_are_the_documented_ones() {
 #[test]
 fn help_describes_every_key_and_marks_the_secrets_sensitive() {
     let help = &*etcd::HELP;
-    let keys: Vec<&str> = help.iter().map(|h| h.key.as_str()).collect();
+    let keys: Vec<&str> = help.iter().map(|help_entry| help_entry.key.as_str()).collect();
     assert_eq!(
         keys,
         [
@@ -55,7 +55,7 @@ fn help_describes_every_key_and_marks_the_secrets_sensitive() {
             "comment"
         ]
     );
-    let by = |k: &str| help.iter().find(|h| h.key == k).unwrap();
+    let by = |k: &str| help.iter().find(|help_entry| help_entry.key == k).unwrap();
     assert!(by("endpoints").sensitive && !by("endpoints").optional);
     assert_eq!(by("endpoints").type_, "csv");
     assert!(by("client_cert").sensitive && by("client_cert_key").sensitive);
@@ -208,7 +208,7 @@ fn root_cas_travel_as_a_pem_bundle() {
     let pem = String::from_utf8(cfg.config.tls.unwrap().ca_pem).unwrap();
     assert_eq!(pem.matches("-----BEGIN CERTIFICATE-----").count(), 2);
     assert!(pem.contains("AQID\n"), "{pem}");
-    assert!(pem.lines().all(|l| l.len() <= 64 || l.starts_with("-----")));
+    assert!(pem.lines().all(|line| line.len() <= 64 || line.starts_with("-----")));
 }
 
 #[test]

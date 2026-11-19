@@ -12,9 +12,9 @@ pub fn client(fake: &Fake) -> Client {
 }
 
 pub fn client_with(fake: &Fake, tweak: impl FnOnce(&mut Options<()>)) -> Client {
-    let mut o = Options::<()> { creds: credentials::new_static_v4(AK, SK, ""), region: "us-east-1".into(), max_retries: 2, ..Default::default() };
-    tweak(&mut o);
-    s3lite_s3client::new(&fake.host(), o).expect("client")
+    let mut options = Options::<()> { creds: credentials::new_static_v4(AK, SK, ""), region: "us-east-1".into(), max_retries: 2, ..Default::default() };
+    tweak(&mut options);
+    s3lite_s3client::new(&fake.host(), options).expect("client")
 }
 
 /// A server that answers every request with the same canned response.
@@ -23,30 +23,30 @@ pub async fn constant(response: Resp) -> Fake {
 }
 
 pub fn list_v2_xml(keys: &[&str], prefixes: &[&str], truncated: bool, next: &str) -> String {
-    let mut s = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Name>bucket</Name><Prefix></Prefix><KeyCount>1</KeyCount><MaxKeys>1000</MaxKeys><EncodingType>url</EncodingType>");
-    s.push_str(&format!("<IsTruncated>{truncated}</IsTruncated>"));
+    let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Name>bucket</Name><Prefix></Prefix><KeyCount>1</KeyCount><MaxKeys>1000</MaxKeys><EncodingType>url</EncodingType>");
+    xml.push_str(&format!("<IsTruncated>{truncated}</IsTruncated>"));
     if next != "" {
-        s.push_str(&format!("<NextContinuationToken>{next}</NextContinuationToken>"));
+        xml.push_str(&format!("<NextContinuationToken>{next}</NextContinuationToken>"));
     }
     for k in keys {
-        s.push_str(&format!(
+        xml.push_str(&format!(
             "<Contents><Key>{}</Key><LastModified>2024-01-02T03:04:05.000Z</LastModified><ETag>&quot;etag-{}&quot;</ETag><Size>{}</Size><StorageClass>STANDARD</StorageClass><Owner><ID>oid</ID><DisplayName>owner</DisplayName></Owner></Contents>",
             k,
             k,
             k.len()
         ));
     }
-    for p in prefixes {
-        s.push_str(&format!("<CommonPrefixes><Prefix>{p}</Prefix></CommonPrefixes>"));
+    for prefix in prefixes {
+        xml.push_str(&format!("<CommonPrefixes><Prefix>{prefix}</Prefix></CommonPrefixes>"));
     }
-    s.push_str("</ListBucketResult>");
-    s
+    xml.push_str("</ListBucketResult>");
+    xml
 }
 
 /// Low level client (copy, multipart primitives, raw listings) against the fake endpoint.
 pub fn core(fake: &Fake) -> Core {
-    let o = Options::<()> { creds: credentials::new_static_v4(AK, SK, ""), region: "us-east-1".into(), max_retries: 2, ..Default::default() };
-    s3lite_s3client::new_core(&fake.host(), o).expect("core")
+    let options = Options::<()> { creds: credentials::new_static_v4(AK, SK, ""), region: "us-east-1".into(), max_retries: 2, ..Default::default() };
+    s3lite_s3client::new_core(&fake.host(), options).expect("core")
 }
 
 /// Every upload of the tests reads from this one reader type so that the generic upload code of the client is
@@ -58,6 +58,6 @@ pub fn rd(data: Vec<u8>) -> Rd {
 }
 
 /// Erases the type of a custom reader (see [`Rd`]).
-pub fn boxed(r: impl tokio::io::AsyncRead + Send + Unpin + 'static) -> Rd {
-    Box::new(r)
+pub fn boxed(async_read: impl tokio::io::AsyncRead + Send + Unpin + 'static) -> Rd {
+    Box::new(async_read)
 }

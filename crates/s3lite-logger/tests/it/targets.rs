@@ -6,17 +6,17 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-fn dynarc(s: &Arc<MemSink>) -> Arc<dyn LogSink> {
-    s.clone()
+fn dynarc(mem_sink: &Arc<MemSink>) -> Arc<dyn LogSink> {
+    mem_sink.clone()
 }
 
 #[tokio::test]
 async fn add_system_target_initializes_once_and_ignores_duplicates() {
     let _e = env();
-    let t = MemSink::http("h1");
-    logger::add_system_target(&ctx(), dynarc(&t)).await.unwrap();
-    logger::add_system_target(&ctx(), dynarc(&t)).await.unwrap();
-    assert_eq!(t.inits.load(Ordering::SeqCst), 1, "a registered target is not initialized again");
+    let test_http = MemSink::http("h1");
+    logger::add_system_target(&ctx(), dynarc(&test_http)).await.unwrap();
+    logger::add_system_target(&ctx(), dynarc(&test_http)).await.unwrap();
+    assert_eq!(test_http.inits.load(Ordering::SeqCst), 1, "a registered target is not initialized again");
     assert_eq!(logger::system_targets().len(), 1);
     assert!(logger::audit_targets().is_empty());
 }
@@ -36,13 +36,13 @@ async fn the_first_console_target_becomes_the_console_target() {
 #[tokio::test]
 async fn a_target_that_fails_to_initialize_is_not_registered() {
     let _e = env();
-    let t = MemSink::http("h1");
-    t.init_fails.store(true, Ordering::SeqCst);
-    let error = logger::add_system_target(&ctx(), dynarc(&t)).await.unwrap_err();
+    let test_http = MemSink::http("h1");
+    test_http.init_fails.store(true, Ordering::SeqCst);
+    let error = logger::add_system_target(&ctx(), dynarc(&test_http)).await.unwrap_err();
     assert!(error.to_string().contains("cannot connect"));
     assert!(logger::system_targets().is_empty());
-    t.init_fails.store(false, Ordering::SeqCst);
-    logger::add_system_target(&ctx(), dynarc(&t)).await.unwrap();
+    test_http.init_fails.store(false, Ordering::SeqCst);
+    logger::add_system_target(&ctx(), dynarc(&test_http)).await.unwrap();
     assert_eq!(logger::system_targets().len(), 1, "a retry works");
 }
 
@@ -50,14 +50,14 @@ async fn a_target_that_fails_to_initialize_is_not_registered() {
 fn the_list_helpers_compare_targets_by_identity() {
     let _e = env();
     let list = logger::new_targets_list();
-    let a = dynarc(&MemSink::http("same-name"));
-    let b = dynarc(&MemSink::http("same-name"));
-    assert!(list.add_if_absent(a.clone()));
-    assert!(!list.add_if_absent(a.clone()));
-    assert!(list.add_if_absent(b.clone()), "an equal-looking but different target is another target");
-    assert!(list.contains(&a) && list.contains(&b));
-    list.set(vec![b.clone()]);
-    assert!(!list.contains(&a));
+    let log_sink = dynarc(&MemSink::http("same-name"));
+    let other_log_sink = dynarc(&MemSink::http("same-name"));
+    assert!(list.add_if_absent(log_sink.clone()));
+    assert!(!list.add_if_absent(log_sink.clone()));
+    assert!(list.add_if_absent(other_log_sink.clone()), "an equal-looking but different target is another target");
+    assert!(list.contains(&log_sink) && list.contains(&other_log_sink));
+    list.set(vec![other_log_sink.clone()]);
+    assert!(!list.contains(&log_sink));
 }
 
 #[test]
@@ -77,28 +77,28 @@ fn current_stats_numbers_the_targets_per_type_across_both_lists() {
 
 #[test]
 fn split_targets_partitions_by_type() {
-    let a = dynarc(&MemSink::http("a"));
-    let b = dynarc(&MemSink::new("b", TARGET_KAFKA));
-    let c = dynarc(&MemSink::http("c"));
-    let (http, rest) = logger::split_targets(&vec![a.clone(), b.clone(), c.clone()], TARGET_HTTP);
-    assert_eq!(http.iter().map(|t| t.string()).collect::<Vec<_>>(), vec!["a", "c"]);
-    assert_eq!(rest.iter().map(|t| t.string()).collect::<Vec<_>>(), vec!["b"]);
-    let (none, all) = logger::split_targets(&vec![a, b], TargetType(9));
+    let log_sink = dynarc(&MemSink::http("a"));
+    let other_log_sink = dynarc(&MemSink::new("b", TARGET_KAFKA));
+    let third_log_sink = dynarc(&MemSink::http("c"));
+    let (http, rest) = logger::split_targets(&vec![log_sink.clone(), other_log_sink.clone(), third_log_sink.clone()], TARGET_HTTP);
+    assert_eq!(http.iter().map(|item| item.string()).collect::<Vec<_>>(), vec!["a", "c"]);
+    assert_eq!(rest.iter().map(|item| item.string()).collect::<Vec<_>>(), vec!["b"]);
+    let (none, all) = logger::split_targets(&vec![log_sink, other_log_sink], TargetType(9));
     assert!(none.is_empty());
     assert_eq!(all.len(), 2);
 }
 
 #[test]
 fn cancel_targets_cancels_every_target_in_the_background() {
-    let a = MemSink::http("a");
-    let b = MemSink::http("b");
-    logger::cancel_targets(&vec![dynarc(&a), dynarc(&b)]);
+    let test_http = MemSink::http("a");
+    let other_http = MemSink::http("b");
+    logger::cancel_targets(&vec![dynarc(&test_http), dynarc(&other_http)]);
     let deadline = Instant::now() + Duration::from_secs(5);
-    while a.cancels.load(Ordering::SeqCst) + b.cancels.load(Ordering::SeqCst) < 2 {
+    while test_http.cancels.load(Ordering::SeqCst) + other_http.cancels.load(Ordering::SeqCst) < 2 {
         assert!(Instant::now() < deadline, "targets were not cancelled in time");
         std::thread::sleep(Duration::from_millis(5));
     }
-    assert_eq!((a.cancels.load(Ordering::SeqCst), b.cancels.load(Ordering::SeqCst)), (1, 1));
+    assert_eq!((test_http.cancels.load(Ordering::SeqCst), other_http.cancels.load(Ordering::SeqCst)), (1, 1));
 }
 
 #[test]

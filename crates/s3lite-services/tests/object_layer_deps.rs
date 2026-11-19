@@ -25,35 +25,35 @@ fn the_shard_buffer_count_depends_on_the_deployment_the_memory_and_the_environme
 #[test]
 fn standalone_deps_share_nothing_with_each_other_or_with_the_process_state() {
     let state = own_state();
-    let (a, b) = (ObjectLayerDeps::standalone(), ObjectLayerDeps::standalone());
-    assert!(!Arc::ptr_eq(&a.drives, &b.drives));
-    assert!(!Arc::ptr_eq(&a.operation_timeout, &b.operation_timeout));
-    assert!(!Arc::ptr_eq(&a.byte_pool, &b.byte_pool));
-    assert!(!Arc::ptr_eq(&a.drives, &state.infra.drives), "the registry of another state is not touched");
-    assert!(a.drives.snapshot().is_empty());
+    let (test_standalone, second_standalone) = (ObjectLayerDeps::standalone(), ObjectLayerDeps::standalone());
+    assert!(!Arc::ptr_eq(&test_standalone.drives, &second_standalone.drives));
+    assert!(!Arc::ptr_eq(&test_standalone.operation_timeout, &second_standalone.operation_timeout));
+    assert!(!Arc::ptr_eq(&test_standalone.byte_pool, &second_standalone.byte_pool));
+    assert!(!Arc::ptr_eq(&test_standalone.drives, &state.infra.drives), "the registry of another state is not touched");
+    assert!(test_standalone.drives.snapshot().is_empty());
     assert!(state.infra.object_layer().is_none(), "building deps publishes no object layer");
 }
 
 #[test]
 fn the_lock_timeouts_have_their_documented_defaults() {
     use std::time::Duration;
-    let d = ObjectLayerDeps::standalone();
-    assert_eq!(d.operation_timeout.timeout(), Duration::from_secs(10 * 60));
-    assert_eq!(d.delete_operation_timeout.timeout(), Duration::from_secs(5 * 60));
-    assert_eq!(d.listing_operation_timeout.timeout(), Duration::from_secs(5));
+    let test_standalone = ObjectLayerDeps::standalone();
+    assert_eq!(test_standalone.operation_timeout.timeout(), Duration::from_secs(10 * 60));
+    assert_eq!(test_standalone.delete_operation_timeout.timeout(), Duration::from_secs(5 * 60));
+    assert_eq!(test_standalone.listing_operation_timeout.timeout(), Duration::from_secs(5));
 }
 
 #[test]
 fn the_deps_of_a_state_share_its_handles() {
     let state = own_state();
-    let d = ObjectLayerDeps::from_state(state);
-    assert!(Arc::ptr_eq(&d.drives, &state.infra.drives));
-    assert!(Arc::ptr_eq(&d.operation_timeout, &state.infra.operation_timeout));
-    assert!(Arc::ptr_eq(&d.delete_operation_timeout, &state.infra.delete_operation_timeout));
-    assert!(Arc::ptr_eq(&d.listing_operation_timeout, &state.infra.listing_operation_timeout));
+    let test_state = ObjectLayerDeps::from_state(state);
+    assert!(Arc::ptr_eq(&test_state.drives, &state.infra.drives));
+    assert!(Arc::ptr_eq(&test_state.operation_timeout, &state.infra.operation_timeout));
+    assert!(Arc::ptr_eq(&test_state.delete_operation_timeout, &state.infra.delete_operation_timeout));
+    assert!(Arc::ptr_eq(&test_state.listing_operation_timeout, &state.infra.listing_operation_timeout));
     // the coders of the object layer take the pool of the deps; a bare coder has a pool of its own
-    let e = s3lite_erasure::cmd::new_erasure(&s3lite_ctx::Ctx::background(), 2, 2, 1 << 20).unwrap();
-    assert!(!Arc::ptr_eq(&d.byte_pool, &e.pool));
-    let e = e.with_pool(d.byte_pool.clone());
-    assert!(Arc::ptr_eq(&d.byte_pool, &e.pool));
+    let erasure = s3lite_erasure::cmd::new_erasure(&s3lite_ctx::Ctx::background(), 2, 2, 1 << 20).unwrap();
+    assert!(!Arc::ptr_eq(&test_state.byte_pool, &erasure.pool));
+    let erasure = erasure.with_pool(test_state.byte_pool.clone());
+    assert!(Arc::ptr_eq(&test_state.byte_pool, &erasure.pool));
 }

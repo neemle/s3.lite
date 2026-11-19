@@ -18,59 +18,59 @@ const ARN: &str = "arn:minio:replication::id:dest";
 const VID: &str = "7f1c9a0e-0000-4000-8000-000000000001";
 
 fn decision(replicate: bool) -> ReplicateDecision {
-    let mut d = ReplicateDecision::default();
-    d.set(new_replicate_target_decision(ARN, replicate, false));
-    d
+    let mut replicate_decision = ReplicateDecision::default();
+    replicate_decision.set(new_replicate_target_decision(ARN, replicate, false));
+    replicate_decision
 }
 
 #[test]
 fn set_replica_status_records_status_and_a_timestamp() {
-    let mut o = ObjectOptions::default();
-    assert!(o.delete_replication.replica_time_stamp.is_zero());
-    o.set_replica_status(replication::REPLICA.clone());
-    assert_eq!(o.delete_replication.replica_status, *replication::REPLICA);
-    assert!(!o.delete_replication.replica_time_stamp.is_zero(), "the timestamp is set together with the status");
+    let mut object_options = ObjectOptions::default();
+    assert!(object_options.delete_replication.replica_time_stamp.is_zero());
+    object_options.set_replica_status(replication::REPLICA.clone());
+    assert_eq!(object_options.delete_replication.replica_status, *replication::REPLICA);
+    assert!(!object_options.delete_replication.replica_time_stamp.is_zero(), "the timestamp is set together with the status");
 }
 
 #[test]
 fn a_delete_without_version_id_marks_the_delete_marker_pending() {
-    let mut o = ObjectOptions::default();
-    o.set_delete_replication_state(decision(true), "");
+    let mut object_options = ObjectOptions::default();
+    object_options.set_delete_replication_state(decision(true), "");
     // no version id: the delete marker is what replicates
-    assert_eq!(o.delete_replication.replication_status_internal, format!("{ARN}=PENDING;"));
-    assert!(o.delete_replication.targets.contains_key(ARN));
-    assert_eq!(o.delete_replication.version_purge_status_internal, "");
-    assert_eq!(o.delete_marker_replication_status(), *replication::PENDING);
-    assert!(o.version_purge_status().empty());
+    assert_eq!(object_options.delete_replication.replication_status_internal, format!("{ARN}=PENDING;"));
+    assert!(object_options.delete_replication.targets.contains_key(ARN));
+    assert_eq!(object_options.delete_replication.version_purge_status_internal, "");
+    assert_eq!(object_options.delete_marker_replication_status(), *replication::PENDING);
+    assert!(object_options.version_purge_status().empty());
 }
 
 #[test]
 fn a_delete_of_a_version_marks_the_purge_pending() {
-    let mut o = ObjectOptions { version_id: VID.to_string(), ..Default::default() };
-    o.set_delete_replication_state(decision(true), VID);
-    assert_eq!(o.delete_replication.version_purge_status_internal, format!("{ARN}=PENDING;"));
-    assert!(o.delete_replication.purge_targets.contains_key(ARN));
-    assert_eq!(o.delete_replication.replication_status_internal, "");
-    assert!(!o.version_purge_status().empty());
+    let mut object_options = ObjectOptions { version_id: VID.to_string(), ..Default::default() };
+    object_options.set_delete_replication_state(decision(true), VID);
+    assert_eq!(object_options.delete_replication.version_purge_status_internal, format!("{ARN}=PENDING;"));
+    assert!(object_options.delete_replication.purge_targets.contains_key(ARN));
+    assert_eq!(object_options.delete_replication.replication_status_internal, "");
+    assert!(!object_options.version_purge_status().empty());
 }
 
 #[test]
 fn a_target_that_does_not_replicate_leaves_the_state_empty() {
-    let mut o = ObjectOptions::default();
-    o.set_delete_replication_state(decision(false), "");
-    assert_eq!(o.delete_replication.replication_status_internal, "");
-    assert!(o.delete_marker_replication_status().empty());
+    let mut object_options = ObjectOptions::default();
+    object_options.set_delete_replication_state(decision(false), "");
+    assert_eq!(object_options.delete_replication.replication_status_internal, "");
+    assert!(object_options.delete_marker_replication_status().empty());
 }
 
 #[test]
 fn put_replication_state_reads_the_reserved_status_header_only() {
-    let mut o = ObjectOptions::default();
-    assert_eq!(o.put_replication_state().replication_status_internal, "", "no header, no state");
-    o.user_defined.insert("x-amz-meta-other".to_string(), "v".to_string());
-    assert_eq!(o.put_replication_state().replication_status_internal, "");
+    let mut object_options = ObjectOptions::default();
+    assert_eq!(object_options.put_replication_state().replication_status_internal, "", "no header, no state");
+    object_options.user_defined.insert("x-amz-meta-other".to_string(), "v".to_string());
+    assert_eq!(object_options.put_replication_state().replication_status_internal, "");
     let key = format!("{}replication-status", s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER);
-    o.user_defined.insert(key, format!("{ARN}=COMPLETED;"));
-    let state = o.put_replication_state();
+    object_options.user_defined.insert(key, format!("{ARN}=COMPLETED;"));
+    let state = object_options.put_replication_state();
     assert_eq!(state.replication_status_internal, format!("{ARN}=COMPLETED;"));
     assert!(state.targets.contains_key(ARN));
 }
@@ -115,8 +115,8 @@ fn expiry_purge() -> ObjectOptions {
     ObjectOptions { delete_all_versions: true, expiration: ExpirationOptions { expire: true, ..Default::default() }, ..Default::default() }
 }
 
-fn reason(o: ObjectOptions) -> String {
-    o.delete_all_invalid().unwrap_err().to_string()
+fn reason(object_options: ObjectOptions) -> String {
+    object_options.delete_all_invalid().unwrap_err().to_string()
 }
 
 #[test]
@@ -124,44 +124,44 @@ fn delete_all_versions_options_are_validated_one_rule_at_a_time() {
     assert!(expiry_purge().delete_all_invalid().is_ok());
     assert!(reason(ObjectOptions::default()).contains("only a purge of all versions"));
 
-    let mut o = expiry_purge();
-    o.delete_prefix = true;
-    assert!(reason(o).contains("not a prefix delete"));
-    let mut o = expiry_purge();
-    o.delete_prefix_object = true;
-    assert!(reason(o).contains("not a prefix delete"));
-    let mut o = expiry_purge();
-    o.version_id = "v".to_string();
-    assert!(reason(o).contains("no single version"));
-    let mut o = expiry_purge();
-    o.data_movement = true;
-    assert!(reason(o).contains("moves no data"));
+    let mut value = expiry_purge();
+    value.delete_prefix = true;
+    assert!(reason(value).contains("not a prefix delete"));
+    let mut value = expiry_purge();
+    value.delete_prefix_object = true;
+    assert!(reason(value).contains("not a prefix delete"));
+    let mut value = expiry_purge();
+    value.version_id = "v".to_string();
+    assert!(reason(value).contains("no single version"));
+    let mut value = expiry_purge();
+    value.data_movement = true;
+    assert!(reason(value).contains("moves no data"));
     for set in [
-        (|o: &mut ObjectOptions| o.delete_marker = true) as fn(&mut ObjectOptions),
-        |o| o.versioned = true,
-        |o| o.version_suspended = true,
+        (|value: &mut ObjectOptions| value.delete_marker = true) as fn(&mut ObjectOptions),
+        |value| value.versioned = true,
+        |value| value.version_suspended = true,
     ] {
-        let mut o = expiry_purge();
-        set(&mut o);
-        assert!(reason(o).contains("no delete marker"));
+        let mut value = expiry_purge();
+        set(&mut value);
+        assert!(reason(value).contains("no delete marker"));
     }
     for set in [
-        (|o: &mut ObjectOptions| o.replication_request = true) as fn(&mut ObjectOptions),
-        |o| o.expiration.checked_all_pools = true,
-        |o| o.transition.tier = "T".to_string(),
-        |o| o.incl_free_versions = true,
+        (|value: &mut ObjectOptions| value.replication_request = true) as fn(&mut ObjectOptions),
+        |value| value.expiration.checked_all_pools = true,
+        |value| value.transition.tier = "T".to_string(),
+        |value| value.incl_free_versions = true,
     ] {
-        let mut o = expiry_purge();
-        set(&mut o);
-        assert!(reason(o).contains("options of other deletes"));
+        let mut value = expiry_purge();
+        set(&mut value);
+        assert!(reason(value).contains("options of other deletes"));
     }
     // exactly one approval: either the ILM expiry or a batch match
-    let mut o = expiry_purge();
-    o.expiration.expire = false;
-    assert!(reason(o).contains("exactly one approval"));
-    let mut o = expiry_purge();
-    o.delete_all_latest = Some(Arc::new(DeleteAllMatch::default()));
-    assert!(reason(o).contains("exactly one approval"));
+    let mut value = expiry_purge();
+    value.expiration.expire = false;
+    assert!(reason(value).contains("exactly one approval"));
+    let mut value = expiry_purge();
+    value.delete_all_latest = Some(Arc::new(DeleteAllMatch::default()));
+    assert!(reason(value).contains("exactly one approval"));
     // a batch purge must come with its authorizer, and only a batch purge
     let batch_without_authorizer = ObjectOptions {
         delete_all_versions: true,
@@ -175,17 +175,17 @@ fn delete_all_versions_options_are_validated_one_rule_at_a_time() {
 fn transition_options_are_zero_only_when_every_field_is() {
     assert!(TransitionOptions::default().is_zero());
     let setters: Vec<Box<dyn Fn(&mut TransitionOptions)>> = vec![
-        Box::new(|t| t.status = "complete".to_string()),
-        Box::new(|t| t.tier = "COLD".to_string()),
-        Box::new(|t| t.e_tag = "e".to_string()),
-        Box::new(|t| t.expire_restored = true),
-        Box::new(|t| t.restore_date = "d".to_string()),
-        Box::new(|t| t.restore_expiry = Timestamp::now()),
-        Box::new(|t| t.restore_request = Some(Arc::new(Default::default()))),
-        Box::new(|t| t.attempt = Some(Arc::new(Default::default()))),
-        Box::new(|t| {
+        Box::new(|token| token.status = "complete".to_string()),
+        Box::new(|token| token.tier = "COLD".to_string()),
+        Box::new(|token| token.e_tag = "e".to_string()),
+        Box::new(|token| token.expire_restored = true),
+        Box::new(|token| token.restore_date = "d".to_string()),
+        Box::new(|token| token.restore_expiry = Timestamp::now()),
+        Box::new(|token| token.restore_request = Some(Arc::new(Default::default()))),
+        Box::new(|token| token.attempt = Some(Arc::new(Default::default()))),
+        Box::new(|token| {
             let owner_ctx = ctx().child();
-            t.owner = Some(Arc::new(s3lite_ports::cmd::engine_vocab::RestoreOwner::new(
+            token.owner = Some(Arc::new(s3lite_ports::cmd::engine_vocab::RestoreOwner::new(
                 Arc::new(FakeRWLocker::default()),
                 Default::default(),
                 owner_ctx.clone(),
@@ -194,9 +194,9 @@ fn transition_options_are_zero_only_when_every_field_is() {
         }),
     ];
     for (i, f) in setters.iter().enumerate() {
-        let mut t = TransitionOptions::default();
-        f(&mut t);
-        assert!(!t.is_zero(), "setter {i}");
+        let mut token = TransitionOptions::default();
+        f(&mut token);
+        assert!(!token.is_zero(), "setter {i}");
     }
 }
 
@@ -212,28 +212,28 @@ async fn a_synchronous_metadata_evaluation_becomes_an_async_callback() {
     assert!(error.is_none());
     let (_, _, error) = f(ObjectInfo::default(), Some(anyhow::anyhow!("boom"))).await;
     assert_eq!(error.unwrap().to_string(), "boom");
-    let mut o = ObjectOptions::default();
-    assert!(o.eval_metadata_fn.is_none());
-    o.set_eval_metadata_fn(f);
-    assert!(o.eval_metadata_fn.is_some());
+    let mut object_options = ObjectOptions::default();
+    assert!(object_options.eval_metadata_fn.is_none());
+    object_options.set_eval_metadata_fn(f);
+    assert!(object_options.eval_metadata_fn.is_some());
 }
 
 #[test]
 fn delete_all_match_compares_null_version_and_mod_time() {
-    let t = Timestamp::now();
-    let m = DeleteAllMatch { version_id: String::new(), mod_time: t };
-    let null_fi = FileInfo { version_id: NULL_VERSION_ID.to_string(), mod_time: t, ..Default::default() };
-    assert!(m.matches(&null_fi), "the empty id and the literal null version are the same version");
-    let empty_fi = FileInfo { version_id: String::new(), mod_time: t, ..Default::default() };
-    assert!(m.matches(&empty_fi));
-    let other_version = FileInfo { version_id: "v2".to_string(), mod_time: t, ..Default::default() };
-    assert!(!m.matches(&other_version));
+    let test_now = Timestamp::now();
+    let delete_all_match = DeleteAllMatch { version_id: String::new(), mod_time: test_now };
+    let null_fi = FileInfo { version_id: NULL_VERSION_ID.to_string(), mod_time: test_now, ..Default::default() };
+    assert!(delete_all_match.matches(&null_fi), "the empty id and the literal null version are the same version");
+    let empty_fi = FileInfo { version_id: String::new(), mod_time: test_now, ..Default::default() };
+    assert!(delete_all_match.matches(&empty_fi));
+    let other_version = FileInfo { version_id: "v2".to_string(), mod_time: test_now, ..Default::default() };
+    assert!(!delete_all_match.matches(&other_version));
     let other_time = FileInfo { version_id: String::new(), mod_time: Timestamp::default(), ..Default::default() };
-    assert!(!m.matches(&other_time));
+    assert!(!delete_all_match.matches(&other_time));
     assert_eq!(delete_all_version_id(""), NULL_VERSION_ID);
     assert_eq!(delete_all_version_id("abc"), "abc");
-    let r = DeleteAllResult::default();
-    assert_eq!((r.removed, r.markers, r.started, r.complete), (0, 0, false, false));
+    let delete_all_result = DeleteAllResult::default();
+    assert_eq!((delete_all_result.removed, delete_all_result.markers, delete_all_result.started, delete_all_result.complete), (0, 0, false, false));
 }
 
 #[test]
@@ -253,16 +253,16 @@ fn site_replication_bucket_delete_ops() {
 
 #[test]
 fn defaults_of_the_option_structs() {
-    let s = ObjectLockState::default();
-    assert!(s.mode.is_empty() && s.retain_until.is_empty() && s.legal_hold.is_empty());
+    let object_lock_state = ObjectLockState::default();
+    assert!(object_lock_state.mode.is_empty() && object_lock_state.retain_until.is_empty() && object_lock_state.legal_hold.is_empty());
     assert_eq!((WALK_VERSIONS_SORT_ASC, WALK_VERSIONS_SORT_DESC), (0, 1));
     let w = WalkOptions::default();
     assert_eq!((w.limit, w.latest_only, w.versions_sort), (0, false, WALK_VERSIONS_SORT_ASC));
     assert!(w.filter.is_none());
-    let m = MakeBucketOptions::default();
-    assert!(!m.lock_enabled && !m.versioning_enabled && !m.force_create);
-    let b = BucketOptions::default();
-    assert!(!b.deleted && !b.cached && !b.no_metadata);
+    let make_bucket_options = MakeBucketOptions::default();
+    assert!(!make_bucket_options.lock_enabled && !make_bucket_options.versioning_enabled && !make_bucket_options.force_create);
+    let bucket_options = BucketOptions::default();
+    assert!(!bucket_options.deleted && !bucket_options.cached && !bucket_options.no_metadata);
 }
 
 #[test]

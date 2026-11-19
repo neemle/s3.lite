@@ -30,9 +30,9 @@ fn malformed_arns_are_refused() {
         "arn:minio:sqs:us-east-1:1:webhook:extra",
         "arn:minio:sqs",
     ];
-    for s in bad {
-        let error = parse_arn(s).expect_err(s);
-        assert!(is_event_error(&error) && error.to_string().contains(s), "{s}: {error}");
+    for test_bad in bad {
+        let error = parse_arn(test_bad).expect_err(test_bad);
+        assert!(is_event_error(&error) && error.to_string().contains(test_bad), "{test_bad}: {error}");
     }
 }
 
@@ -67,13 +67,13 @@ fn target_id_json_round_trips() {
 
 #[test]
 fn target_id_sets_union_and_subtract() {
-    let (a, b, c) = (tid("1", "x"), tid("2", "x"), tid("3", "x"));
-    let left = new_target_id_set(&[a.clone(), b.clone()]);
-    let right = new_target_id_set(&[b, c]);
+    let (test_tid, second_tid, third_tid) = (tid("1", "x"), tid("2", "x"), tid("3", "x"));
+    let left = new_target_id_set(&[test_tid.clone(), second_tid.clone()]);
+    let right = new_target_id_set(&[second_tid, third_tid]);
     let union = left.union(&right);
     assert_eq!(union.len(), 3);
     let diff = left.difference(&right);
-    assert!(diff.len() == 1 && diff.contains(&a));
+    assert!(diff.len() == 1 && diff.contains(&test_tid));
     let copy = left.duplicate();
     assert_eq!(copy, left);
     assert!(new_target_id_set(&[]).is_empty());

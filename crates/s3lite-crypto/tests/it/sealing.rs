@@ -20,8 +20,8 @@ fn generate_key_is_hmac_of_the_label_and_the_nonce() {
 
 #[test]
 fn generate_key_from_the_system_source_is_unique() {
-    let (a, b) = (generate_key(&EXT_KEY, None), generate_key(&EXT_KEY, None));
-    assert!(a != b);
+    let (test_generate_key, second_key) = (generate_key(&EXT_KEY, None), generate_key(&EXT_KEY, None));
+    assert!(test_generate_key != second_key);
     assert_ne!(generate_iv(None), generate_iv(None));
 }
 

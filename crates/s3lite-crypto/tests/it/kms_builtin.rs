@@ -11,16 +11,16 @@ fn ctx(pairs: &[(&str, &str)]) -> Context {
     Context(meta(pairs))
 }
 
-async fn dek(k: &KMS, c: Context) -> kms::DEK {
-    k.generate_key(&mut GenerateKeyRequest { associated_data: c, ..Default::default() }).await.unwrap()
+async fn dek(k: &KMS, context: Context) -> kms::DEK {
+    k.generate_key(&mut GenerateKeyRequest { associated_data: context, ..Default::default() }).await.unwrap()
 }
 
-async fn decrypt(k: &KMS, ciphertext: &[u8], c: Context) -> anyhow::Result<Vec<u8>> {
-    k.decrypt(&DecryptRequest { name: "my-key".into(), ciphertext: ciphertext.to_vec(), associated_data: c, ..Default::default() }).await
+async fn decrypt(k: &KMS, ciphertext: &[u8], context: Context) -> anyhow::Result<Vec<u8>> {
+    k.decrypt(&DecryptRequest { name: "my-key".into(), ciphertext: ciphertext.to_vec(), associated_data: context, ..Default::default() }).await
 }
 
-fn kms_err(e: &anyhow::Error) -> kms::Error {
-    s3lite_errkit::find::<_, kms::Error>(&e).expect("a kms::Error").clone()
+fn kms_err(error: &anyhow::Error) -> kms::Error {
+    s3lite_errkit::find::<_, kms::Error>(&error).expect("a kms::Error").clone()
 }
 
 #[test]
@@ -36,21 +36,21 @@ fn constructors_validate_the_key() {
 #[tokio::test]
 async fn data_keys_round_trip_and_bind_the_context() {
     let k = builtin();
-    let c = ctx(&[("bucket", "bucket/object")]);
-    let d = dek(&k, c.clone()).await;
-    assert_eq!((d.key_id.as_str(), d.plaintext.len(), d.version), ("my-key", 32, 0));
-    assert_eq!(decrypt(&k, &d.ciphertext, c).await.unwrap(), d.plaintext);
-    let error = decrypt(&k, &d.ciphertext, ctx(&[("bucket", "other")])).await.unwrap_err();
+    let context = ctx(&[("bucket", "bucket/object")]);
+    let test_dek = dek(&k, context.clone()).await;
+    assert_eq!((test_dek.key_id.as_str(), test_dek.plaintext.len(), test_dek.version), ("my-key", 32, 0));
+    assert_eq!(decrypt(&k, &test_dek.ciphertext, context).await.unwrap(), test_dek.plaintext);
+    let error = decrypt(&k, &test_dek.ciphertext, ctx(&[("bucket", "other")])).await.unwrap_err();
     assert_eq!(kms_err(&error), kms::ERR_DECRYPT);
-    assert_ne!(dek(&k, Context::default()).await.plaintext, d.plaintext, "every data key is fresh");
+    assert_ne!(dek(&k, Context::default()).await.plaintext, test_dek.plaintext, "every data key is fresh");
 }
 
 #[tokio::test]
 async fn a_tampered_or_truncated_ciphertext_is_refused() {
     let k = builtin();
-    let d = dek(&k, Context::default()).await;
-    for i in [0, d.ciphertext.len() / 2, d.ciphertext.len() - 1] {
-        let mut bad = d.ciphertext.clone();
+    let test_dek = dek(&k, Context::default()).await;
+    for i in [0, test_dek.ciphertext.len() / 2, test_dek.ciphertext.len() - 1] {
+        let mut bad = test_dek.ciphertext.clone();
         bad[i] ^= 1;
         assert_eq!(kms_err(&decrypt(&k, &bad, Context::default()).await.unwrap_err()), kms::ERR_DECRYPT, "byte {i}");
     }
@@ -136,8 +136,8 @@ async fn key_management_is_limited_to_the_single_key() {
 #[tokio::test]
 async fn list_keys_filters_by_prefix_and_resolves_the_wildcard() {
     let k = builtin();
-    let list = |p: &str, c: &str| ListRequest { prefix: p.into(), continue_at: c.into(), limit: 0 };
-    let names = |r: (Vec<s3lite_admin_types::KMSKeyInfo>, String)| r.0.into_iter().map(|i| i.name).collect::<Vec<_>>();
+    let list = |prefix: &str, continue_at: &str| ListRequest { prefix: prefix.into(), continue_at: continue_at.into(), limit: 0 };
+    let names = |listing: (Vec<s3lite_admin_types::KMSKeyInfo>, String)| listing.0.into_iter().map(|i| i.name).collect::<Vec<_>>();
     assert_eq!(names(k.list_keys(&mut list("*", "")).await.unwrap()), vec!["my-key"]);
     assert_eq!(names(k.list_keys(&mut list("my", "")).await.unwrap()), vec!["my-key"]);
     assert!(names(k.list_keys(&mut list("zzz", "")).await.unwrap()).is_empty());
@@ -154,24 +154,24 @@ async fn status_reports_the_builtin_endpoint_online() {
 #[tokio::test]
 async fn metrics_count_successes_and_defined_errors() {
     let k = builtin();
-    let d = dek(&k, Context::default()).await;
-    decrypt(&k, &d.ciphertext, Context::default()).await.unwrap();
-    decrypt(&k, &d.ciphertext, ctx(&[("x", "y")])).await.unwrap_err();
-    let m = k.metrics().await.unwrap();
-    assert_eq!((m.req_ok, m.req_err, m.req_fail), (2, 1, 0));
-    let slowest = *m.latency.keys().max().unwrap();
-    assert_eq!(m.latency[&slowest], 3, "the cumulative histogram ends with every request");
+    let test_dek = dek(&k, Context::default()).await;
+    decrypt(&k, &test_dek.ciphertext, Context::default()).await.unwrap();
+    decrypt(&k, &test_dek.ciphertext, ctx(&[("x", "y")])).await.unwrap_err();
+    let metrics = k.metrics().await.unwrap();
+    assert_eq!((metrics.req_ok, metrics.req_err, metrics.req_fail), (2, 1, 0));
+    let slowest = *metrics.latency.keys().max().unwrap();
+    assert_eq!(metrics.latency[&slowest], 3, "the cumulative histogram ends with every request");
 }
 
 #[tokio::test]
 async fn an_opening_brace_alone_does_not_make_a_legacy_ciphertext() {
     let k = builtin();
-    let d = dek(&k, Context::default()).await;
-    let mut starts_like_json = d.ciphertext.clone();
+    let test_dek = dek(&k, Context::default()).await;
+    let mut starts_like_json = test_dek.ciphertext.clone();
     starts_like_json[0] = b'{';
     *starts_like_json.last_mut().unwrap() = b'x';
     assert_eq!(kms_err(&decrypt(&k, &starts_like_json, Context::default()).await.unwrap_err()), kms::ERR_DECRYPT, "read as a binary ciphertext, which does not authenticate");
-    let mut ends_like_json = d.ciphertext.clone();
+    let mut ends_like_json = test_dek.ciphertext.clone();
     ends_like_json[0] = b'x';
     *ends_like_json.last_mut().unwrap() = b'}';
     assert_eq!(kms_err(&decrypt(&k, &ends_like_json, Context::default()).await.unwrap_err()), kms::ERR_DECRYPT);

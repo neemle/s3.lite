@@ -16,11 +16,11 @@ pub const DIGITS_CRC64NVME_B64: &str = "rosUhgp5mIg=";
 
 /// A header map with the given (name, value) pairs; a repeated name appends.
 pub fn headers(pairs: &[(&str, &str)]) -> http::HeaderMap {
-    let mut h = http::HeaderMap::new();
-    for (k, v) in pairs {
-        h.append(http::HeaderName::from_bytes(k.as_bytes()).unwrap(), http::HeaderValue::from_str(v).unwrap());
+    let mut header_map = http::HeaderMap::new();
+    for (k, value) in pairs {
+        header_map.append(http::HeaderName::from_bytes(k.as_bytes()).unwrap(), http::HeaderValue::from_str(value).unwrap());
     }
-    h
+    header_map
 }
 
 pub fn ctx() -> Ctx {
@@ -32,11 +32,11 @@ pub fn src(data: &[u8]) -> Box<dyn AnyReader> {
 }
 
 /// Reads to the end in 7 byte steps (odd step on purpose: it never lines up with block sizes).
-pub fn read_all(r: &mut dyn Read) -> std::io::Result<Vec<u8>> {
+pub fn read_all(read: &mut dyn Read) -> std::io::Result<Vec<u8>> {
     let mut out = Vec::new();
     let mut buffer = [0u8; 7];
     loop {
-        match r.read(&mut buffer)? {
+        match read.read(&mut buffer)? {
             0 => return Ok(out),
             n => out.extend_from_slice(&buffer[..n]),
         }
@@ -44,6 +44,6 @@ pub fn read_all(r: &mut dyn Read) -> std::io::Result<Vec<u8>> {
 }
 
 /// The typed cause carried inside an `io::Error` (the way the readers report verification failures).
-pub fn cause<T: std::error::Error + 'static>(e: &std::io::Error) -> Option<&T> {
-    e.get_ref().and_then(|inner| inner.downcast_ref::<T>())
+pub fn cause<T: std::error::Error + 'static>(test_error: &std::io::Error) -> Option<&T> {
+    test_error.get_ref().and_then(|inner| inner.downcast_ref::<T>())
 }

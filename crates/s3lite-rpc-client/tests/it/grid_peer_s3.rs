@@ -11,10 +11,10 @@ use std::sync::{Arc, Mutex};
 
 async fn pair() -> (TestGrid, RemotePeerS3Client) {
     env();
-    let g = setup_test_grid(2).await.unwrap();
-    let conn = g.managers[0].connection(&g.hosts[1]).unwrap();
+    let test_setup_test_grid = setup_test_grid(2).await.unwrap();
+    let conn = test_setup_test_grid.managers[0].connection(&test_setup_test_grid.hosts[1]).unwrap();
     conn.wait_for_connect(Ctx::background()).await.unwrap();
-    (g, client_with(Some(conn)))
+    (test_setup_test_grid, client_with(Some(conn)))
 }
 
 fn client_with(conn: Option<Arc<grid::Connection>>) -> RemotePeerS3Client {
@@ -33,26 +33,26 @@ fn client_with(conn: Option<Arc<grid::Connection>>) -> RemotePeerS3Client {
 }
 
 fn recorded() -> (Arc<Mutex<Vec<grid::MSS>>>, Arc<Mutex<Vec<grid::MSS>>>) {
-    let a = Arc::new(Mutex::new(Vec::new()));
-    (a.clone(), a)
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    (calls.clone(), calls)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn make_bucket_sends_the_bucket_and_the_force_flag() {
-    let (g, c) = pair().await;
+    let (peer_grid, remote_peer_s3_client) = pair().await;
     let (log, seen) = recorded();
     MAKE_BUCKET_RPC
         .register_handler(
-            &g.managers[1],
-            Arc::new(move |m: &mut grid::MSS| {
-                seen.lock().unwrap().push(m.clone());
+            &peer_grid.managers[1],
+            Arc::new(move |mss: &mut grid::MSS| {
+                seen.lock().unwrap().push(mss.clone());
                 (grid::new_no_payload(), None)
             }),
             &[],
         )
         .unwrap();
 
-    c.make_bucket(
+    remote_peer_s3_client.make_bucket(
         &Ctx::background(),
         "photos",
         MakeBucketOptions {
@@ -67,26 +67,31 @@ async fn make_bucket_sends_the_bucket_and_the_force_flag() {
     assert_eq!(got.len(), 1);
     assert_eq!(got[0].get_value(PEER_S3_BUCKET), "photos");
     assert_eq!(got[0].get_value(PEER_S3_BUCKET_FORCE_CREATE), "true");
-    g.cleanup();
+    peer_grid.cleanup();
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn delete_bucket_sends_the_force_flag_and_maps_the_remote_error() {
-    let (g, c) = pair().await;
-    let (log, seen) = recorded();
+/// The far node records the request and answers the delete call with the remote error "volume not empty".
+fn register_delete_bucket_failing(peer_grid: &TestGrid, seen: Arc<Mutex<Vec<grid::MSS>>>) {
     let text = StorageError::VolumeNotEmpty.to_string();
     DELETE_BUCKET_RPC
         .register_handler(
-            &g.managers[1],
-            Arc::new(move |m: &mut grid::MSS| {
-                seen.lock().unwrap().push(m.clone());
+            &peer_grid.managers[1],
+            Arc::new(move |mss: &mut grid::MSS| {
+                seen.lock().unwrap().push(mss.clone());
                 (grid::new_no_payload(), Some(RemoteErr(text.clone())))
             }),
             &[],
         )
         .unwrap();
+}
 
-    let error = c
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn delete_bucket_sends_the_force_flag_and_maps_the_remote_error() {
+    let (peer_grid, remote_peer_s3_client) = pair().await;
+    let (log, seen) = recorded();
+    register_delete_bucket_failing(&peer_grid, seen);
+
+    let error = remote_peer_s3_client
         .delete_bucket(
             &Ctx::background(),
             "photos",
@@ -104,18 +109,16 @@ async fn delete_bucket_sends_the_force_flag_and_maps_the_remote_error() {
         "{error:?}"
     );
     assert_eq!(log.lock().unwrap()[0].get_value(PEER_S3_BUCKET_FORCE_DELETE), "true");
-    g.cleanup();
+    peer_grid.cleanup();
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn get_bucket_info_keeps_name_created_and_deleted_of_the_peer_answer() {
-    let (g, c) = pair().await;
-    let (log, seen) = recorded();
+/// The far node records the request and answers the head call with the volume `photos`.
+fn register_head_bucket_recording(peer_grid: &TestGrid, seen: Arc<Mutex<Vec<grid::MSS>>>) {
     HEAD_BUCKET_RPC
         .register_handler(
-            &g.managers[1],
-            Arc::new(move |m: &mut grid::MSS| {
-                seen.lock().unwrap().push(m.clone());
+            &peer_grid.managers[1],
+            Arc::new(move |mss: &mut grid::MSS| {
+                seen.lock().unwrap().push(mss.clone());
                 (
                     VolInfo {
                         name: "photos".into(),
@@ -127,8 +130,15 @@ async fn get_bucket_info_keeps_name_created_and_deleted_of_the_peer_answer() {
             &[],
         )
         .unwrap();
+}
 
-    let bi = c
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn get_bucket_info_keeps_name_created_and_deleted_of_the_peer_answer() {
+    let (peer_grid, remote_peer_s3_client) = pair().await;
+    let (log, seen) = recorded();
+    register_head_bucket_recording(&peer_grid, seen);
+
+    let bi = remote_peer_s3_client
         .get_bucket_info(
             &Ctx::background(),
             "photos",
@@ -146,15 +156,14 @@ async fn get_bucket_info_keeps_name_created_and_deleted_of_the_peer_answer() {
         (got[0].get_value(PEER_S3_BUCKET), got[0].get_value(PEER_S3_BUCKET_DELETED)),
         ("photos".to_string(), "true".to_string())
     );
-    g.cleanup();
+    peer_grid.cleanup();
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn list_buckets_returns_every_bucket_of_the_peer() {
-    let (g, c) = pair().await;
+/// The far node answers every bucket list request with the buckets `a`, `b` and `c`.
+fn register_three_buckets(peer_grid: &TestGrid) {
     LIST_BUCKETS_RPC
         .register_handler(
-            &g.managers[1],
+            &peer_grid.managers[1],
             Arc::new(|_: &mut BucketOptions| {
                 let names = ["a", "b", "c"];
                 (
@@ -173,33 +182,39 @@ async fn list_buckets_returns_every_bucket_of_the_peer() {
             &[],
         )
         .unwrap();
+}
 
-    let list = c
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn list_buckets_returns_every_bucket_of_the_peer() {
+    let (peer_grid, remote_peer_s3_client) = pair().await;
+    register_three_buckets(&peer_grid);
+
+    let bucket = remote_peer_s3_client
         .list_buckets(&Ctx::background(), BucketOptions::default())
         .await
         .unwrap();
 
     assert_eq!(
-        list.iter().map(|b| b.name.as_str()).collect::<Vec<_>>(),
+        bucket.iter().map(|test_list| test_list.name.as_str()).collect::<Vec<_>>(),
         ["a", "b", "c"]
     );
-    g.cleanup();
+    peer_grid.cleanup();
 }
 
 #[tokio::test]
 async fn while_the_grid_connection_is_not_up_the_mutating_calls_succeed_and_the_reads_answer_empty() {
     env();
-    let c = client_with(None);
+    let remote_peer_s3_client = client_with(None);
     let ctx = Ctx::background();
 
-    c.make_bucket(&ctx, "b", MakeBucketOptions::default()).await.unwrap();
-    c.delete_bucket(&ctx, "b", DeleteBucketOptions::default()).await.unwrap();
+    remote_peer_s3_client.make_bucket(&ctx, "b", MakeBucketOptions::default()).await.unwrap();
+    remote_peer_s3_client.delete_bucket(&ctx, "b", DeleteBucketOptions::default()).await.unwrap();
     assert_eq!(
-        c.get_bucket_info(&ctx, "b", BucketOptions::default()).await.unwrap().name,
+        remote_peer_s3_client.get_bucket_info(&ctx, "b", BucketOptions::default()).await.unwrap().name,
         ""
     );
-    assert_eq!(c.heal_bucket(&ctx, "b", Default::default()).await.unwrap().bucket, "");
-    let error = c.list_buckets(&ctx, BucketOptions::default()).await.unwrap_err();
+    assert_eq!(remote_peer_s3_client.heal_bucket(&ctx, "b", Default::default()).await.unwrap().bucket, "");
+    let error = remote_peer_s3_client.list_buckets(&ctx, BucketOptions::default()).await.unwrap_err();
     assert!(
         s3lite_errkit::find::<_, StorageError>(&error).is_some() || !error.to_string().is_empty(),
         "{error:?}"
@@ -208,11 +223,11 @@ async fn while_the_grid_connection_is_not_up_the_mutating_calls_succeed_and_the_
 
 #[test]
 fn the_pools_of_a_peer_are_what_set_pools_stored_and_the_host_is_the_node_host() {
-    let c = client_with(None);
+    let remote_peer_s3_client = client_with(None);
 
-    assert!(c.get_pools().is_empty());
-    c.set_pools(vec![2, 0, 1]);
+    assert!(remote_peer_s3_client.get_pools().is_empty());
+    remote_peer_s3_client.set_pools(vec![2, 0, 1]);
 
-    assert_eq!(c.get_pools(), vec![2, 0, 1]);
-    assert_eq!(c.get_host(), "peer-1:9000");
+    assert_eq!(remote_peer_s3_client.get_pools(), vec![2, 0, 1]);
+    assert_eq!(remote_peer_s3_client.get_host(), "peer-1:9000");
 }

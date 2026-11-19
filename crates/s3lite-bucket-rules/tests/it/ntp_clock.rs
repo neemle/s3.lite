@@ -13,18 +13,20 @@ pub struct ScriptedServer {
     pub address: String,
 }
 
+fn answer_every_datagram(socket: &UdpSocket, reply: &[u8]) {
+    let mut request = [0u8; 48];
+    while let Ok((_, client)) = socket.recv_from(&mut request) {
+        if socket.send_to(reply, client).is_err() {
+            break;
+        }
+    }
+}
+
 impl ScriptedServer {
     pub fn answering(reply: Vec<u8>) -> ScriptedServer {
         let socket = UdpSocket::bind("127.0.0.1:0").expect("bind");
         let address = socket.local_addr().expect("address").to_string();
-        std::thread::spawn(move || {
-            let mut request = [0u8; 48];
-            while let Ok((_, client)) = socket.recv_from(&mut request) {
-                if socket.send_to(&reply, client).is_err() {
-                    break;
-                }
-            }
-        });
+        std::thread::spawn(move || answer_every_datagram(&socket, &reply));
         ScriptedServer { address }
     }
 

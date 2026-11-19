@@ -5,7 +5,7 @@ use axum::body::Body;
 use s3lite_api::cmd::*;
 use tower::ServiceExt;
 
-const A: &str = "/api/v1";
+const API_ROOT: &str = "/api/v1";
 
 async fn send(app: &'static AppState, method: &str, uri: &str) -> axum::response::Response {
     let req = http::Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
@@ -16,7 +16,7 @@ async fn status(app: &'static AppState, method: &str, uri: &str) -> u16 {
     send(app, method, uri).await.status().as_u16()
 }
 
-/// A state of its own; the pool and rebalance routes exist on erasure setups only.
+/// API_ROOT state of its own; the pool and rebalance routes exist on erasure setups only.
 fn fresh(erasure: bool) -> &'static AppState {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
     state.rt.is_erasure.store(erasure, std::sync::atomic::Ordering::SeqCst);
@@ -51,15 +51,15 @@ const OTHERS: &[(&str, &str, &str)] = &[
 ];
 
 fn all() -> Vec<(&'static str, String, &'static str)> {
-    POOLS.iter().chain(OTHERS).map(|(m, p, other)| (*m, format!("{A}{p}"), *other)).collect()
+    POOLS.iter().chain(OTHERS).map(|(pool, path, other)| (*pool, format!("{API_ROOT}{path}"), *other)).collect()
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn every_route_of_the_family_is_served_for_its_method_only() {
     let state = fresh(true);
-    for (m, uri, other) in all() {
-        let served = status(state, m, &uri).await;
-        assert!(served != 404 && served != 405, "{m} {uri}: {served}");
+    for (method, uri, other) in all() {
+        let served = status(state, method, &uri).await;
+        assert!(served != 404 && served != 405, "{method} {uri}: {served}");
         assert_eq!(status(state, other, &uri).await, 405, "{other} {uri}: known path, other method");
     }
 }
@@ -67,18 +67,18 @@ async fn every_route_of_the_family_is_served_for_its_method_only() {
 #[tokio::test(flavor = "multi_thread")]
 async fn pools_and_rebalance_exist_only_on_erasure_setups() {
     let state = fresh(false);
-    for (m, path, _) in POOLS {
-        assert_eq!(status(state, m, &format!("{A}{path}")).await, 404, "{m} {path}");
+    for (method, path, _) in POOLS {
+        assert_eq!(status(state, method, &format!("{API_ROOT}{path}")).await, 404, "{method} {path}");
     }
-    for (m, path, _) in OTHERS {
-        assert!(status(state, m, &format!("{A}{path}")).await != 404, "{m} {path}: served on every setup");
+    for (method, path, _) in OTHERS {
+        assert!(status(state, method, &format!("{API_ROOT}{path}")).await != 404, "{method} {path}: served on every setup");
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_old_routes_are_gone() {
     let state = fresh(true);
-    for (m, path) in [
+    for (method, path) in [
         ("GET", "/minio/admin/v3/pools/list"),
         ("POST", "/minio/admin/v3/pools/decommission?pool=p"),
         ("POST", "/minio/admin/v3/rebalance/start"),
@@ -87,17 +87,17 @@ async fn the_old_routes_are_gone() {
         ("GET", "/minio/admin/v3/list-jobs"),
         ("POST", "/minio/admin/v3/start-job"),
     ] {
-        assert_eq!(status(state, m, path).await, 404, "{m} {path}");
+        assert_eq!(status(state, method, path).await, 404, "{method} {path}");
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
     let state = fresh(true);
-    for (m, uri, _) in all() {
-        let response = send(state, m, &uri).await;
-        assert_eq!(response.status().as_u16(), 503, "{m} {uri}");
-        assert_eq!(response.headers().get("content-type").map(|v| v.to_str().unwrap()), Some("application/json"), "{uri}");
+    for (method, uri, _) in all() {
+        let response = send(state, method, &uri).await;
+        assert_eq!(response.status().as_u16(), 503, "{method} {uri}");
+        assert_eq!(response.headers().get("content-type").map(|value| value.to_str().unwrap()), Some("application/json"), "{uri}");
         assert!(response.headers().contains_key("x-amz-request-id"), "{uri}: standard headers");
         let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
         let body = String::from_utf8_lossy(&body);
@@ -121,9 +121,9 @@ fn replicate_jobs_get_the_snowball_defaults_unless_set() {
     let mut rep = BatchJobReplicateV1::default();
     rep.source.snowball.batch = Some(7);
     fill_snowball_defaults(&mut rep);
-    let s = &rep.source.snowball;
-    assert_eq!((s.disable, s.batch, s.in_memory, s.compress, s.skip_errs), (Some(false), Some(7), Some(true), Some(false), Some(true)));
-    assert_eq!(s.smaller_than.as_deref(), Some("5MiB"));
+    let snowball = &rep.source.snowball;
+    assert_eq!((snowball.disable, snowball.batch, snowball.in_memory, snowball.compress, snowball.skip_errs), (Some(false), Some(7), Some(true), Some(false), Some(true)));
+    assert_eq!(snowball.smaller_than.as_deref(), Some("5MiB"));
 }
 
 #[test]

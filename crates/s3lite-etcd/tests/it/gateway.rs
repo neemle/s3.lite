@@ -80,11 +80,11 @@ impl Gateway {
     }
 
     pub fn get(&self, key: &str) -> Option<String> {
-        self.state.lock().kv.get(key.as_bytes()).map(|e| String::from_utf8_lossy(&e.value).to_string())
+        self.state.lock().kv.get(key.as_bytes()).map(|entry| String::from_utf8_lossy(&entry.value).to_string())
     }
 
     pub fn lease_of(&self, key: &str) -> Option<i64> {
-        self.state.lock().kv.get(key.as_bytes()).map(|e| e.lease)
+        self.state.lock().kv.get(key.as_bytes()).map(|entry| entry.lease)
     }
 
     pub fn keys(&self) -> Vec<String> {
@@ -92,11 +92,11 @@ impl Gateway {
     }
 
     pub fn paths(&self) -> Vec<String> {
-        self.state.lock().log.iter().map(|l| l.path.clone()).collect()
+        self.state.lock().log.iter().map(|item| item.path.clone()).collect()
     }
 
     pub fn calls(&self, path: &str) -> Vec<Logged> {
-        self.state.lock().log.iter().filter(|l| l.path == path).cloned().collect()
+        self.state.lock().log.iter().filter(|item| item.path == path).cloned().collect()
     }
 }
 
@@ -113,19 +113,19 @@ impl Mem {
     fn enter(&self, path: &str, body: Value) -> Result<()> {
         let mut st = self.state.lock();
         st.log.push(Logged { path: path.to_string(), body });
-        if let Some(m) = &st.fail {
-            return Err(anyhow!("{m}"));
+        if let Some(message) = &st.fail {
+            return Err(anyhow!("{message}"));
         }
         match &st.fail_path {
-            Some((p, m)) if p == path => Err(anyhow!("{m}")),
+            Some((part, message)) if part == path => Err(anyhow!("{message}")),
             _ => Ok(()),
         }
     }
 }
 
 // the keys a range selects: the key itself, or every key below it
-fn select(s: &State, key: &[u8], prefix: bool) -> Vec<Vec<u8>> {
-    s.kv.keys().filter(|k| if prefix { k.starts_with(key) } else { k.as_slice() == key }).cloned().collect()
+fn select(state: &State, key: &[u8], prefix: bool) -> Vec<Vec<u8>> {
+    state.kv.keys().filter(|k| if prefix { k.starts_with(key) } else { k.as_slice() == key }).cloned().collect()
 }
 
 // the end of the range of every key below `key`
@@ -189,8 +189,8 @@ impl KvBackend for Mem {
         self.enter("/v3/lease/revoke", json!({"ID": lease.to_string()}))?;
         let mut st = self.state.lock();
         st.leases.remove(&lease);
-        st.kv.retain(|_, e| e.lease != lease);
-        st.locks.retain(|_, l| *l != lease);
+        st.kv.retain(|_, entry| entry.lease != lease);
+        st.locks.retain(|_, lock| *lock != lease);
         self.released.notify_waiters();
         Ok(())
     }
@@ -266,26 +266,13 @@ pub struct Webhook {
 
 impl Webhook {
     pub async fn start() -> Webhook {
-        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let endpoint = format!("http://{}/webhook?x=1", l.local_addr().unwrap());
+        let tcp_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}/webhook?x=1", tcp_listener.local_addr().unwrap());
         let requests = Arc::new(Mutex::new(Vec::new()));
         let reply = Arc::new(Mutex::new((200u16, String::new())));
         let drop_next = Arc::new(Mutex::new(0usize));
         let (rq, rp, dropping) = (requests.clone(), reply.clone(), drop_next.clone());
-        tokio::spawn(async move {
-            loop {
-                let Ok((mut s, _)) = l.accept().await else { return };
-                {
-                    let mut remaining = dropping.lock();
-                    if *remaining > 0 {
-                        *remaining -= 1;
-                        continue;
-                    }
-                }
-                let (rq, rp) = (rq.clone(), rp.clone());
-                tokio::spawn(async move { serve_webhook(&mut s, &rq, &rp).await });
-            }
-        });
+        tokio::spawn(accept_webhook_connections(tcp_listener, rq, rp, dropping));
         Webhook {
             endpoint,
             requests,
@@ -299,9 +286,35 @@ impl Webhook {
     }
 }
 
-async fn serve_webhook(s: &mut tokio::net::TcpStream, rq: &Mutex<Vec<Seen>>, rp: &Mutex<(u16, String)>) {
+/// Whether the next connection is one of those the webhook has to close without an answer (and counts it).
+fn drop_this_connection(dropping: &Mutex<usize>) -> bool {
+    let mut remaining = dropping.lock();
+    if *remaining == 0 {
+        return false;
+    }
+    *remaining -= 1;
+    true
+}
+
+async fn accept_webhook_connections(
+    tcp_listener: tokio::net::TcpListener,
+    rq: Arc<Mutex<Vec<Seen>>>,
+    rp: Arc<Mutex<(u16, String)>>,
+    dropping: Arc<Mutex<usize>>,
+) {
+    loop {
+        let Ok((mut text, _)) = tcp_listener.accept().await else { return };
+        if drop_this_connection(&dropping) {
+            continue;
+        }
+        let (rq, rp) = (rq.clone(), rp.clone());
+        tokio::spawn(async move { serve_webhook(&mut text, &rq, &rp).await });
+    }
+}
+
+async fn serve_webhook(tcp_stream: &mut tokio::net::TcpStream, rq: &Mutex<Vec<Seen>>, rp: &Mutex<(u16, String)>) {
     let mut buffer = vec![0u8; 8192];
-    let n = s.read(&mut buffer).await.unwrap_or(0);
+    let n = tcp_stream.read(&mut buffer).await.unwrap_or(0);
     let head = String::from_utf8_lossy(&buffer[..n]).to_string();
     let mut first = head.lines().next().unwrap_or("").split_whitespace();
     let (method, target) = (
@@ -310,13 +323,13 @@ async fn serve_webhook(s: &mut tokio::net::TcpStream, rq: &Mutex<Vec<Seen>>, rp:
     );
     let auth = head
         .lines()
-        .find(|l| l.to_ascii_lowercase().starts_with("authorization:"))
-        .map(|l| l[14..].trim().to_string());
+        .find(|item| item.to_ascii_lowercase().starts_with("authorization:"))
+        .map(|item| item[14..].trim().to_string());
     rq.lock().push((method, target, auth));
     let (status, body) = rp.lock().clone();
     let message = format!(
         "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
-    let _ = s.write_all(message.as_bytes()).await;
+    let _ = tcp_stream.write_all(message.as_bytes()).await;
 }

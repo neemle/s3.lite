@@ -70,13 +70,13 @@ fn the_constants_keep_their_documented_values() {
 #[test]
 fn a_core_dns_message_is_the_skydns_json_record() {
     let message = dns::new_core_dns_msg("10.0.0.1", "9000", 30, Timestamp::now()).unwrap();
-    let v: serde_json::Value = serde_json::from_slice(&message).unwrap();
-    assert_eq!(v["host"], "10.0.0.1");
-    assert_eq!(v["port"], 9000, "the port is a JSON number, not a string");
-    assert_eq!(v["ttl"], 30);
-    assert!(v["creationDate"].is_string());
+    let json: serde_json::Value = serde_json::from_slice(&message).unwrap();
+    assert_eq!(json["host"], "10.0.0.1");
+    assert_eq!(json["port"], 9000, "the port is a JSON number, not a string");
+    assert_eq!(json["ttl"], 30);
+    assert!(json["creationDate"].is_string());
     for omitted in ["priority", "weight", "text", "mail", "targetstrip", "group", "Key"] {
-        assert!(v.get(omitted).is_none(), "{omitted} must be omitted when empty");
+        assert!(json.get(omitted).is_none(), "{omitted} must be omitted when empty");
     }
 }
 
@@ -92,14 +92,14 @@ fn an_srv_record_round_trips_and_never_serialises_its_key() {
         r#"{"host":"h","port":80,"priority":2,"weight":3,"text":"t","mail":true,"ttl":9,"#,
         r#""creationDate":"2020-01-02T03:04:05Z","targetstrip":1,"group":"g"}"#
     );
-    let r: SrvRecord = serde_json::from_str(json).unwrap();
+    let record: SrvRecord = serde_json::from_str(json).unwrap();
     assert_eq!(
-        (r.host.as_str(), r.priority, r.weight, r.text.as_str(), r.mail, r.ttl),
+        (record.host.as_str(), record.priority, record.weight, record.text.as_str(), record.mail, record.ttl),
         ("h", 2, 3, "t", true, 9)
     );
-    assert_eq!((r.target_strip, r.group.as_str()), (1, "g"));
-    assert_eq!(r.port.as_ref().unwrap().as_i64(), Some(80));
-    let mut keyed = r;
+    assert_eq!((record.target_strip, record.group.as_str()), (1, "g"));
+    assert_eq!(record.port.as_ref().unwrap().as_i64(), Some(80));
+    let mut keyed = record;
     keyed.key = "ignored".into();
     let back: serde_json::Value = serde_json::to_value(&keyed).unwrap();
     assert!(back.get("Key").is_none() && back.get("key").is_none());
@@ -109,9 +109,9 @@ fn an_srv_record_round_trips_and_never_serialises_its_key() {
 
 #[test]
 fn an_srv_record_tolerates_missing_fields() {
-    let r: SrvRecord = serde_json::from_str("{}").unwrap();
-    assert_eq!((r.host.as_str(), r.ttl, r.priority), ("", 0, 0));
-    assert!(r.port.is_none());
+    let record: SrvRecord = serde_json::from_str("{}").unwrap();
+    assert_eq!((record.host.as_str(), record.ttl, record.priority), ("", 0, 0));
+    assert!(record.port.is_none());
     assert!(serde_json::from_str::<SrvRecord>("\"x\"").is_err());
     assert!(
         serde_json::from_str::<SrvRecord>("{\"ttl\":-1}").is_err(),
@@ -121,16 +121,16 @@ fn an_srv_record_tolerates_missing_fields() {
 
 #[test]
 fn the_error_types_read_like_the_go_ones() {
-    let e = dns::Error {
+    let error = dns::Error {
         bucket: "b".into(),
         err: anyhow::anyhow!("boom"),
     };
-    assert_eq!(e.to_string(), "dns related error: boom");
-    let c = dns::ErrBucketConflict(dns::Error {
+    assert_eq!(error.to_string(), "dns related error: boom");
+    let err_bucket_conflict = dns::ErrBucketConflict(dns::Error {
         bucket: "b".into(),
         err: anyhow::anyhow!("taken"),
     });
-    assert_eq!(c.to_string(), "b bucket conflict error: taken");
+    assert_eq!(err_bucket_conflict.to_string(), "b bucket conflict error: taken");
     let i = dns::ErrInvalidBucketName(dns::Error {
         bucket: "b".into(),
         err: anyhow::anyhow!("bad"),

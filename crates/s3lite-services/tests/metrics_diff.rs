@@ -9,12 +9,12 @@ fn stats(n: u64) -> DiskIOStats {
 
 #[test]
 fn growing_counters_give_the_difference() {
-    let d = get_diff_stats(&stats(10), &stats(25));
-    assert_eq!((d.read_i_os, d.write_i_os, d.read_sectors, d.write_sectors, d.read_ticks, d.write_ticks, d.total_ticks), (15, 15, 15, 15, 15, 15, 15));
+    let diff_stats = get_diff_stats(&stats(10), &stats(25));
+    assert_eq!((diff_stats.read_i_os, diff_stats.write_i_os, diff_stats.read_sectors, diff_stats.write_sectors, diff_stats.read_ticks, diff_stats.write_ticks, diff_stats.total_ticks), (15, 15, 15, 15, 15, 15, 15));
 }
 
 #[test]
 fn counters_that_restarted_are_no_activity_not_a_panic() {
-    let d = get_diff_stats(&stats(1_000), &stats(3));
-    assert_eq!((d.read_i_os, d.write_i_os, d.read_sectors, d.write_sectors, d.read_ticks, d.write_ticks, d.total_ticks), (0, 0, 0, 0, 0, 0, 0));
+    let diff_stats = get_diff_stats(&stats(1_000), &stats(3));
+    assert_eq!((diff_stats.read_i_os, diff_stats.write_i_os, diff_stats.read_sectors, diff_stats.write_sectors, diff_stats.read_ticks, diff_stats.write_ticks, diff_stats.total_ticks), (0, 0, 0, 0, 0, 0, 0));
 }

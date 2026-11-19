@@ -32,10 +32,10 @@ struct Fake {
 impl RoundTripper for Fake {
     async fn round_trip(&self, mut request: HttpRequest) -> Result<HttpResponse> {
         let mut body = Vec::new();
-        if let Some(b) = request.body.as_mut() {
-            b.read_to_end(&mut body)?;
+        if let Some(test_body) = request.body.as_mut() {
+            test_body.read_to_end(&mut body)?;
         }
-        let hdr = |k: &str| request.header.get(k).map(|v| v.to_str().unwrap().to_string());
+        let hdr = |k: &str| request.header.get(k).map(|value| value.to_str().unwrap().to_string());
         let n = {
             let mut seen = self.seen.lock();
             seen.push(Seen {
@@ -70,20 +70,20 @@ fn no_values() -> HashMap<String, Vec<String>> {
     HashMap::new()
 }
 
-fn read_all(mut r: Box<dyn s3lite_kernel::internal::ioutil::IoReadCloser + Send>) -> String {
-    let mut s = String::new();
-    r.read_to_string(&mut s).unwrap();
-    s
+fn read_all(mut body: Box<dyn s3lite_kernel::internal::ioutil::IoReadCloser + Send>) -> String {
+    let mut dir = String::new();
+    body.read_to_string(&mut dir).unwrap();
+    dir
 }
 
 #[tokio::test]
 async fn call_posts_to_the_joined_path_with_the_sorted_query() {
     let f = fake(|_| Ok((200, b"pong".to_vec())));
-    let c = Arc::new(client(&f, "http://node1:9000/base/"));
-    let mut v = no_values();
-    v.insert("b".into(), vec!["x y".into()]);
-    v.insert("a".into(), vec!["1".into(), "2".into()]);
-    let out = c.call(&CancellationToken::new(), RestCall::new("v1/ping", &v)).await.unwrap();
+    let dir = Arc::new(client(&f, "http://node1:9000/base/"));
+    let mut test_no_values = no_values();
+    test_no_values.insert("b".into(), vec!["x y".into()]);
+    test_no_values.insert("a".into(), vec!["1".into(), "2".into()]);
+    let out = dir.call(&CancellationToken::new(), RestCall::new("v1/ping", &test_no_values)).await.unwrap();
     assert_eq!(read_all(out), "pong");
     let seen = f.seen.lock()[0].clone();
     assert_eq!(seen.method, "POST");
@@ -93,9 +93,9 @@ async fn call_posts_to_the_joined_path_with_the_sorted_query() {
 #[tokio::test]
 async fn call_with_http_method_uses_the_given_verb_and_sends_the_body() {
     let f = fake(|_| Ok((200, Vec::new())));
-    let c = Arc::new(client(&f, "http://node1:9000"));
+    let dir = Arc::new(client(&f, "http://node1:9000"));
     let body = RequestBody::Buffer(bytes::Bytes::from_static(b"payload"));
-    c.call_with_http_method(&CancellationToken::new(), "PUT", RestCall::new("/obj", &no_values()).with_body(Some(body), -1)).await.unwrap();
+    dir.call_with_http_method(&CancellationToken::new(), "PUT", RestCall::new("/obj", &no_values()).with_body(Some(body), -1)).await.unwrap();
     let seen = f.seen.lock()[0].clone();
     assert_eq!((seen.method.as_str(), seen.url.as_str()), ("PUT", "http://node1:9000/obj"));
     assert_eq!(seen.body, b"payload");
@@ -105,9 +105,9 @@ async fn call_with_http_method_uses_the_given_verb_and_sends_the_body() {
 #[tokio::test]
 async fn an_explicit_length_overrides_the_buffer_length_for_streams() {
     let f = fake(|_| Ok((200, Vec::new())));
-    let c = Arc::new(client(&f, "http://node1:9000"));
+    let dir = Arc::new(client(&f, "http://node1:9000"));
     let stream = RequestBody::Reader(Box::new(rest::NopCloser(Cursor::new(b"0123456789".to_vec()))));
-    c.call(&CancellationToken::new(), RestCall::new("/up", &no_values()).with_body(Some(stream), 10)).await.unwrap();
+    dir.call(&CancellationToken::new(), RestCall::new("/up", &no_values()).with_body(Some(stream), 10)).await.unwrap();
     let seen = f.seen.lock()[0].clone();
     assert_eq!(seen.content_length, 10);
     assert_eq!(seen.body, b"0123456789");
@@ -117,8 +117,8 @@ async fn an_explicit_length_overrides_the_buffer_length_for_streams() {
 async fn requests_carry_a_bearer_token_from_the_auth_callback_and_a_nanosecond_timestamp() {
     let f = fake(|_| Ok((200, Vec::new())));
     let auth: Arc<dyn Fn() -> String + Send + Sync> = Arc::new(|| "tok-123".to_string());
-    let c = Arc::new(rest::new_client(&url::Url::parse("http://n:1").unwrap(), f.clone(), Some(auth)));
-    c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.unwrap();
+    let dir = Arc::new(rest::new_client(&url::Url::parse("http://n:1").unwrap(), f.clone(), Some(auth)));
+    dir.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.unwrap();
     let seen = f.seen.lock()[0].clone();
     assert_eq!(seen.auth.as_deref(), Some("Bearer tok-123"));
     let ns: i64 = seen.stamp.unwrap().parse().unwrap();
@@ -129,45 +129,45 @@ async fn requests_carry_a_bearer_token_from_the_auth_callback_and_a_nanosecond_t
 #[tokio::test]
 async fn no_auth_callback_means_no_authorization_header() {
     let f = fake(|_| Ok((200, Vec::new())));
-    let c = Arc::new(client(&f, "http://n:1"));
-    c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.unwrap();
+    let dir = Arc::new(client(&f, "http://n:1"));
+    dir.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.unwrap();
     assert_eq!(f.seen.lock()[0].auth, None);
 }
 
 #[tokio::test]
 async fn a_non_200_answer_becomes_an_error_carrying_the_body() {
     let f = fake(|_| Ok((403, b"access denied".to_vec())));
-    let c = Arc::new(client(&f, "http://n:1"));
-    let e = c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
-    assert_eq!(e.to_string(), "access denied");
-    assert!(c.is_online(), "an application error does not take the peer offline");
+    let dir = Arc::new(client(&f, "http://n:1"));
+    let error = dir.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
+    assert_eq!(error.to_string(), "access denied");
+    assert!(dir.is_online(), "an application error does not take the peer offline");
 }
 
 #[tokio::test]
 async fn a_non_200_answer_without_a_body_reports_the_status_line() {
     let f = fake(|_| Ok((500, Vec::new())));
-    let c = Arc::new(client(&f, "http://n:1"));
-    let e = c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
-    assert_eq!(e.to_string(), "500 status");
+    let dir = Arc::new(client(&f, "http://n:1"));
+    let error = dir.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
+    assert_eq!(error.to_string(), "500 status");
 }
 
 #[tokio::test]
 async fn an_error_body_is_cut_at_max_err_response_size() {
     let f = fake(|_| Ok((400, b"0123456789".to_vec())));
-    let mut c = client(&f, "http://n:1");
-    c.max_err_response_size = 4;
-    let e = Arc::new(c).call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
-    assert_eq!(e.to_string(), "0123");
+    let mut test_client = client(&f, "http://n:1");
+    test_client.max_err_response_size = 4;
+    let error = Arc::new(test_client).call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
+    assert_eq!(error.to_string(), "0123");
 }
 
 #[tokio::test]
 async fn a_closed_client_refuses_calls_without_touching_the_transport() {
     let f = fake(|_| Ok((200, Vec::new())));
-    let c = Arc::new(client(&f, "http://n:1"));
-    c.close();
-    assert!(!c.is_online());
-    let e = c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
-    let ne = e.downcast_ref::<rest::NetworkError>().expect("a NetworkError");
+    let dir = Arc::new(client(&f, "http://n:1"));
+    dir.close();
+    assert!(!dir.is_online());
+    let error = dir.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
+    let ne = error.downcast_ref::<rest::NetworkError>().expect("a NetworkError");
     assert_eq!(ne.error(), rest::ERR_CLIENT_CLOSED);
     assert!(f.seen.lock().is_empty());
 }
@@ -175,20 +175,20 @@ async fn a_closed_client_refuses_calls_without_touching_the_transport() {
 #[tokio::test]
 async fn a_transport_error_is_a_network_error_and_without_health_check_the_client_stays_online() {
     let f = fake(|_| Err(anyhow!("connection refused")));
-    let c = Arc::new(client(&f, "http://n:1"));
-    let e = c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
-    let ne = e.downcast_ref::<rest::NetworkError>().expect("a NetworkError");
+    let dir = Arc::new(client(&f, "http://n:1"));
+    let error = dir.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
+    let ne = error.downcast_ref::<rest::NetworkError>().expect("a NetworkError");
     assert!(ne.unwrap().to_string().contains("connection refused"));
-    assert!(c.is_online(), "without HealthCheckFn there is no offline state");
+    assert!(dir.is_online(), "without HealthCheckFn there is no offline state");
 }
 
 fn health_client(f: &Arc<Fake>, checks: Arc<AtomicUsize>, succeed_from: usize) -> Arc<rest::Client> {
-    let mut c = client(f, "http://deadnode:9000");
-    c.health_check_fn = Some(Arc::new(move || {
+    let mut test_client = client(f, "http://deadnode:9000");
+    test_client.health_check_fn = Some(Arc::new(move || {
         let n = checks.fetch_add(1, Ordering::SeqCst) + 1;
         Box::pin(async move { n >= succeed_from })
     }));
-    Arc::new(c)
+    Arc::new(test_client)
 }
 
 async fn wait_until(mut cond: impl FnMut() -> bool) {
@@ -203,44 +203,44 @@ async fn wait_until(mut cond: impl FnMut() -> bool) {
 async fn a_network_failure_marks_the_client_offline_and_the_health_check_brings_it_back() {
     let f = fake(|_| Err(anyhow!("connection refused")));
     let checks = Arc::new(AtomicUsize::new(0));
-    let c = health_client(&f, checks.clone(), 3);
+    let client = health_client(&f, checks.clone(), 3);
     let before = rest::get_rpc_stats().errs;
-    assert!(c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.is_err());
-    assert!(!c.is_online());
+    assert!(client.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.is_err());
+    assert!(!client.is_online());
     assert!(rest::get_rpc_stats().errs > before, "the failure is counted in the RPC stats");
 
     // while offline, calls fail fast with the recorded cause and never reach the transport
-    let e = c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
-    let ne = e.downcast_ref::<rest::NetworkError>().expect("a NetworkError");
+    let error = client.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
+    let ne = error.downcast_ref::<rest::NetworkError>().expect("a NetworkError");
     assert!(ne.unwrap().to_string().contains("connection refused"), "{}", ne.unwrap());
     assert_eq!(f.seen.lock().len(), 1);
 
-    wait_until(|| c.is_online()).await;
+    wait_until(|| client.is_online()).await;
     assert!(checks.load(Ordering::SeqCst) >= 3, "reconnected only after the check succeeded");
-    assert!(c.last_conn() <= std::time::SystemTime::now());
+    assert!(client.last_conn() <= std::time::SystemTime::now());
 }
 
 #[tokio::test]
 async fn a_precondition_failed_answer_marks_the_client_offline() {
     let f = fake(|_| Ok((412, b"drive id mismatch".to_vec())));
     let checks = Arc::new(AtomicUsize::new(0));
-    let c = health_client(&f, checks, usize::MAX);
-    let e = c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
-    assert_eq!(e.to_string(), "drive id mismatch");
-    assert!(!c.is_online());
-    c.close();
+    let client = health_client(&f, checks, usize::MAX);
+    let error = client.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
+    assert_eq!(error.to_string(), "drive id mismatch");
+    assert!(!client.is_online());
+    client.close();
 }
 
 #[tokio::test]
 async fn mark_offline_reports_whether_it_started_a_health_check() {
     let f = fake(|_| Ok((200, Vec::new())));
     let checks = Arc::new(AtomicUsize::new(0));
-    let c = health_client(&f, checks, usize::MAX);
-    assert!(c.mark_offline(&anyhow!("first")), "online -> offline");
-    assert!(!c.mark_offline(&anyhow!("second")), "already offline: no second health check");
-    let e = c.last_error().to_string();
-    assert!(e.ends_with("second"), "{e}");
-    c.close();
+    let test_client = health_client(&f, checks, usize::MAX);
+    assert!(test_client.mark_offline(&anyhow!("first")), "online -> offline");
+    assert!(!test_client.mark_offline(&anyhow!("second")), "already offline: no second health check");
+    let last_error = test_client.last_error().to_string();
+    assert!(last_error.ends_with("second"), "{last_error}");
+    test_client.close();
 
     let plain = Arc::new(client(&f, "http://n:1"));
     assert!(!plain.mark_offline(&anyhow!("x")), "no HealthCheckFn: nothing to start");
@@ -251,15 +251,15 @@ async fn mark_offline_reports_whether_it_started_a_health_check() {
 async fn closing_the_client_stops_the_health_check_loop() {
     let f = fake(|_| Ok((200, Vec::new())));
     let checks = Arc::new(AtomicUsize::new(0));
-    let c = health_client(&f, checks.clone(), usize::MAX);
-    c.mark_offline(&anyhow!("down"));
+    let client = health_client(&f, checks.clone(), usize::MAX);
+    client.mark_offline(&anyhow!("down"));
     wait_until(|| checks.load(Ordering::SeqCst) >= 2).await;
-    c.close();
+    client.close();
     tokio::time::sleep(Duration::from_millis(300)).await;
     let settled = checks.load(Ordering::SeqCst);
     tokio::time::sleep(Duration::from_millis(1500)).await;
     assert_eq!(checks.load(Ordering::SeqCst), settled, "the loop kept probing after Close");
-    assert!(!c.is_online());
+    assert!(!client.is_online());
 }
 
 #[test]
@@ -269,8 +269,8 @@ fn backoff_stays_between_the_unit_and_the_cap_and_grows_to_the_cap() {
     let cap = Duration::from_secs(30);
     let mut wait = rest::exponential_backoff_wait(rand::rngs::StdRng::seed_from_u64(7), unit, cap);
     for attempt in 0..40 {
-        let d = wait(attempt);
-        assert!(d >= unit && d <= cap, "attempt {attempt}: {d:?}");
+        let test_wait = wait(attempt);
+        assert!(test_wait >= unit && test_wait <= cap, "attempt {attempt}: {test_wait:?}");
     }
     let mut wait = rest::exponential_backoff_wait(rand::rngs::StdRng::seed_from_u64(7), unit, cap);
     assert!(wait(0) <= unit, "attempt 0 sleeps exactly one unit at most");
@@ -279,10 +279,10 @@ fn backoff_stays_between_the_unit_and_the_cap_and_grows_to_the_cap() {
 #[test]
 fn backoff_rejects_units_above_one_hour() {
     use rand::SeedableRng;
-    let r = s3lite_testkit::catch_panic(|| {
+    let panic_result = s3lite_testkit::catch_panic(|| {
         rest::exponential_backoff_wait(rand::rngs::StdRng::seed_from_u64(1), Duration::from_secs(3601), Duration::from_secs(7200))
     });
-    assert_eq!(r.err().as_deref(), Some("unit cannot exceed one hour"));
+    assert_eq!(panic_result.err().as_deref(), Some("unit cannot exceed one hour"));
 }
 
 #[test]
@@ -298,33 +298,33 @@ fn host_port_helpers() {
 
 #[test]
 fn rest_error_is_a_timeout_with_its_text() {
-    let e = rest::RestError("rest: slow".into());
-    assert!(e.timeout());
-    assert_eq!(e.to_string(), "rest: slow");
+    let rest_error = rest::RestError("rest: slow".into());
+    assert!(rest_error.timeout());
+    assert_eq!(rest_error.to_string(), "rest: slow");
 }
 
 #[tokio::test]
 async fn the_reqwest_adapter_round_trips_through_a_real_server() {
-    let h = app(|request| async move {
+    let router = app(|request| async move {
         let line = format!("{} {} {}", request.method(), request.uri().path(), header_of(&request, "authorization"));
         reply(200, &line)
     });
-    let (_srv, address) = serve(h).await;
+    let (_srv, address) = serve(router).await;
     let auth: Arc<dyn Fn() -> String + Send + Sync> = Arc::new(|| "t".to_string());
     let tr: Arc<dyn RoundTripper> = Arc::new(reqwest::Client::new());
-    let c = Arc::new(rest::new_client(&url::Url::parse(&format!("http://{address}")).unwrap(), tr, Some(auth)));
-    let out = c.call(&CancellationToken::new(), RestCall::new("v1/echo", &no_values()).with_body(Some(RequestBody::Buffer(bytes::Bytes::from_static(b"b"))), -1)).await.unwrap();
+    let dir = Arc::new(rest::new_client(&url::Url::parse(&format!("http://{address}")).unwrap(), tr, Some(auth)));
+    let out = dir.call(&CancellationToken::new(), RestCall::new("v1/echo", &no_values()).with_body(Some(RequestBody::Buffer(bytes::Bytes::from_static(b"b"))), -1)).await.unwrap();
     assert_eq!(read_all(out), "POST /v1/echo Bearer t");
 }
 
 #[tokio::test]
 async fn the_reqwest_adapter_reports_a_dead_peer_as_a_network_error() {
     let dead = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        l.local_addr().unwrap()
+        let tcp_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        tcp_listener.local_addr().unwrap()
     };
     let tr: Arc<dyn RoundTripper> = Arc::new(reqwest::Client::new());
-    let c = Arc::new(rest::new_client(&url::Url::parse(&format!("http://{dead}")).unwrap(), tr, None));
-    let e = c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
-    assert!(e.downcast_ref::<rest::NetworkError>().is_some(), "{e:#}");
+    let dir = Arc::new(rest::new_client(&url::Url::parse(&format!("http://{dead}")).unwrap(), tr, None));
+    let error = dir.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
+    assert!(error.downcast_ref::<rest::NetworkError>().is_some(), "{error:#}");
 }

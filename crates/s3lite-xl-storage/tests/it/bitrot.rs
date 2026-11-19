@@ -16,16 +16,16 @@ const BUCKET: &str = "bucket-a";
 const OBJECT: &str = "obj";
 
 async fn drive(tag: &str) -> Drive {
-    let d = open_drive(tag);
-    d.api().make_vol(&ctx(), BUCKET.to_string()).await.unwrap();
-    d
+    let test_drive = open_drive(tag);
+    test_drive.api().make_vol(&ctx(), BUCKET.to_string()).await.unwrap();
+    test_drive
 }
 
 /// The file a streaming-bitrot writer produces for one shard that fits into a single bitrot block: hash, then data.
 fn streaming_file(payload: &[u8]) -> Vec<u8> {
-    let mut h = HIGHWAY_HASH256_S.new();
-    h.write_from(payload).unwrap();
-    let mut out = h.sum(&[]);
+    let mut highway_hash256_s = HIGHWAY_HASH256_S.new();
+    highway_hash256_s.write_from(payload).unwrap();
+    let mut out = highway_hash256_s.sum(&[]);
     out.extend_from_slice(payload);
     out
 }
@@ -53,9 +53,9 @@ fn object_info(part_size: i64) -> FileInfo {
 }
 
 /// Writes the shard file of `fi`'s first part with the given payload (as a drive would hold it) and returns its path.
-async fn put_part(d: &Drive, file_info: &FileInfo, file: Vec<u8>) -> String {
+async fn put_part(drive: &Drive, file_info: &FileInfo, file: Vec<u8>) -> String {
     let rel = format!("{OBJECT}/{}/part.1", file_info.data_dir);
-    d.api()
+    drive.api()
         .write_all(&ctx(), BUCKET.into(), rel.clone(), file)
         .await
         .unwrap();
@@ -69,33 +69,33 @@ fn shard_payload(file_info: &FileInfo) -> Vec<u8> {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn verify_file_accepts_an_intact_streaming_part() {
-    let d = drive("bitok").await;
+    let test_drive = drive("bitok").await;
     let file_info = object_info(1000);
-    put_part(&d, &file_info, streaming_file(&shard_payload(&file_info))).await;
-    let r = d
+    put_part(&test_drive, &file_info, streaming_file(&shard_payload(&file_info))).await;
+    let verify_file = test_drive
         .api()
         .verify_file(&ctx(), BUCKET.into(), OBJECT.into(), file_info)
         .await
         .unwrap();
-    assert_eq!(r.results, vec![CHECK_PART_SUCCESS]);
+    assert_eq!(verify_file.results, vec![CHECK_PART_SUCCESS]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn verify_file_flags_every_single_flipped_byte() {
-    let d = drive("bitflip").await;
+    let test_drive = drive("bitflip").await;
     let file_info = object_info(64);
     let good = streaming_file(&shard_payload(&file_info));
     for i in 0..good.len() {
         let mut bad = good.clone();
         bad[i] ^= 0x01;
-        put_part(&d, &file_info, bad).await;
-        let r = d
+        put_part(&test_drive, &file_info, bad).await;
+        let verify_file = test_drive
             .api()
             .verify_file(&ctx(), BUCKET.into(), OBJECT.into(), file_info.clone())
             .await
             .unwrap();
         assert_eq!(
-            r.results,
+            verify_file.results,
             vec![CHECK_PART_FILE_CORRUPT],
             "flipping byte {i} of {} must be detected",
             good.len()
@@ -105,18 +105,18 @@ async fn verify_file_flags_every_single_flipped_byte() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn verify_file_flags_truncated_and_extended_files() {
-    let d = drive("bitsize").await;
+    let test_drive = drive("bitsize").await;
     let file_info = object_info(1000);
     let good = streaming_file(&shard_payload(&file_info));
     for len in [0, 1, 31, 32, 33, good.len() - 1] {
-        put_part(&d, &file_info, good[..len].to_vec()).await;
-        let r = d
+        put_part(&test_drive, &file_info, good[..len].to_vec()).await;
+        let verify_file = test_drive
             .api()
             .verify_file(&ctx(), BUCKET.into(), OBJECT.into(), file_info.clone())
             .await
             .unwrap();
         assert_eq!(
-            r.results,
+            verify_file.results,
             vec![CHECK_PART_FILE_CORRUPT],
             "a {len}-byte file is not a valid {}-byte shard file",
             good.len()
@@ -124,14 +124,14 @@ async fn verify_file_flags_truncated_and_extended_files() {
     }
     let mut longer = good.clone();
     longer.push(0);
-    put_part(&d, &file_info, longer).await;
-    let r = d
+    put_part(&test_drive, &file_info, longer).await;
+    let verify_file = test_drive
         .api()
         .verify_file(&ctx(), BUCKET.into(), OBJECT.into(), file_info)
         .await
         .unwrap();
     assert_eq!(
-        r.results,
+        verify_file.results,
         vec![CHECK_PART_FILE_CORRUPT],
         "trailing bytes are corruption too"
     );
@@ -139,93 +139,59 @@ async fn verify_file_flags_truncated_and_extended_files() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn verify_file_reports_a_missing_part() {
-    let d = drive("bitmiss").await;
+    let test_drive = drive("bitmiss").await;
     let file_info = object_info(1000);
-    let r = d
+    let verify_file = test_drive
         .api()
         .verify_file(&ctx(), BUCKET.into(), OBJECT.into(), file_info)
         .await
         .unwrap();
-    assert_eq!(r.results, vec![CHECK_PART_FILE_NOT_FOUND]);
+    assert_eq!(verify_file.results, vec![CHECK_PART_FILE_NOT_FOUND]);
+}
+
+async fn assert_check_parts(test_drive: &Drive, file_info: &FileInfo, want: i32, message: &str) {
+    let check_parts = test_drive
+        .api()
+        .check_parts(&ctx(), BUCKET.into(), OBJECT.into(), file_info.clone())
+        .await
+        .unwrap();
+    assert_eq!(check_parts.results, vec![want], "{message}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn check_parts_compares_sizes_only() {
-    let d = drive("checkparts").await;
+    let test_drive = drive("checkparts").await;
     let file_info = object_info(1000);
     let file = streaming_file(&shard_payload(&file_info));
-    let r = d
-        .api()
-        .check_parts(&ctx(), BUCKET.into(), OBJECT.into(), file_info.clone())
-        .await
-        .unwrap();
-    assert_eq!(r.results, vec![CHECK_PART_FILE_NOT_FOUND], "no part file yet");
+    assert_check_parts(&test_drive, &file_info, CHECK_PART_FILE_NOT_FOUND, "no part file yet").await;
 
     // The expected size is the shard payload size (without the 32-byte bitrot hash): a file that lost only a few
     // bytes of its last block still passes, a file shorter than the payload does not (pinned, Go parity).
-    put_part(&d, &file_info, file[..file.len() - 1].to_vec()).await;
-    let r = d
-        .api()
-        .check_parts(&ctx(), BUCKET.into(), OBJECT.into(), file_info.clone())
-        .await
-        .unwrap();
-    assert_eq!(
-        r.results,
-        vec![CHECK_PART_SUCCESS],
-        "one byte short is within the hash header's slack"
-    );
-    put_part(&d, &file_info, file[..file.len() - 33].to_vec()).await;
-    let r = d
-        .api()
-        .check_parts(&ctx(), BUCKET.into(), OBJECT.into(), file_info.clone())
-        .await
-        .unwrap();
-    assert_eq!(
-        r.results,
-        vec![CHECK_PART_FILE_CORRUPT],
-        "a file shorter than the shard payload is reported"
-    );
+    put_part(&test_drive, &file_info, file[..file.len() - 1].to_vec()).await;
+    assert_check_parts(&test_drive, &file_info, CHECK_PART_SUCCESS, "one byte short is within the hash header's slack").await;
+    put_part(&test_drive, &file_info, file[..file.len() - 33].to_vec()).await;
+    assert_check_parts(&test_drive, &file_info, CHECK_PART_FILE_CORRUPT, "a file shorter than the shard payload is reported").await;
 
     let mut flipped = file.clone();
     flipped[40] ^= 0xff;
-    put_part(&d, &file_info, flipped).await;
-    let r = d
-        .api()
-        .check_parts(&ctx(), BUCKET.into(), OBJECT.into(), file_info)
-        .await
-        .unwrap();
-    assert_eq!(
-        r.results,
-        vec![CHECK_PART_SUCCESS],
-        "CheckParts does not read content: only VerifyFile catches flips"
-    );
+    put_part(&test_drive, &file_info, flipped).await;
+    assert_check_parts(&test_drive, &file_info, CHECK_PART_SUCCESS, "CheckParts does not read content: only VerifyFile catches flips").await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn check_parts_on_a_missing_volume_reports_volume_not_found() {
-    let d = drive("checkvol").await;
-    let r = d
+    let test_drive = drive("checkvol").await;
+    let check_parts = test_drive
         .api()
         .check_parts(&ctx(), "no-such-volume".into(), OBJECT.into(), object_info(10))
         .await;
-    assert!(r.is_err() || r.unwrap().results[0] != CHECK_PART_SUCCESS);
+    assert!(check_parts.is_err() || check_parts.unwrap().results[0] != CHECK_PART_SUCCESS);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn read_file_verifies_a_whole_file_checksum() {
-    let d = drive("wholesum").await;
-    let data: Vec<u8> = (0..4096u32).map(|i| (i % 253) as u8).collect();
-    d.api()
-        .write_all(&ctx(), BUCKET.into(), "whole".into(), data.clone())
-        .await
-        .unwrap();
-    let mut h = SHA256.new();
-    h.write_from(&data).unwrap();
-    let sum = h.sum(&[]);
-
+async fn assert_whole_file_read_verifies(test_drive: &Drive, data: &[u8], sum: Vec<u8>) {
     let mut buffer = vec![0u8; data.len()];
-    let mut ok = new_bitrot_verifier(SHA256, sum.clone());
-    let n = d
+    let mut ok = new_bitrot_verifier(SHA256, sum);
+    let n = test_drive
         .api()
         .read_file(
             &ctx(),
@@ -240,12 +206,14 @@ async fn read_file_verifies_a_whole_file_checksum() {
         .unwrap();
     assert_eq!(n as usize, data.len());
     assert_eq!(buffer, data);
+}
 
+async fn assert_whole_file_checksum_mismatch(test_drive: &Drive, data_len: usize, sum: Vec<u8>) {
     let mut wrong = sum;
     wrong[0] ^= 1;
     let mut bad = new_bitrot_verifier(SHA256, wrong);
-    let mut buf2 = vec![0u8; data.len()];
-    let error = d
+    let mut buf2 = vec![0u8; data_len];
+    let error = test_drive
         .api()
         .read_file(
             &ctx(),
@@ -259,6 +227,22 @@ async fn read_file_verifies_a_whole_file_checksum() {
         .await
         .unwrap_err();
     assert!(is_storage_err(&error, &SE::FileCorrupt), "{error:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn read_file_verifies_a_whole_file_checksum() {
+    let test_drive = drive("wholesum").await;
+    let data: Vec<u8> = (0..4096u32).map(|i| (i % 253) as u8).collect();
+    test_drive.api()
+        .write_all(&ctx(), BUCKET.into(), "whole".into(), data.clone())
+        .await
+        .unwrap();
+    let mut sha256 = SHA256.new();
+    sha256.write_from(&data).unwrap();
+    let sum = sha256.sum(&[]);
+
+    assert_whole_file_read_verifies(&test_drive, &data, sum.clone()).await;
+    assert_whole_file_checksum_mismatch(&test_drive, data.len(), sum).await;
 }
 
 /// The streaming-bitrot stream spec the shared verify tests use: 500-byte parts, 512 KiB shards.

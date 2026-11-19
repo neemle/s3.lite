@@ -6,14 +6,14 @@ use std::net::TcpListener;
 use std::time::Duration;
 
 fn guard() -> parking_lot::MutexGuard<'static, ()> {
-    let g = lock_set_env();
+    let test_lock_set_env = lock_set_env();
     set_env_on();
-    g
+    test_lock_set_env
 }
 
-fn set(key: &str, v: &str) {
+fn set(key: &str, text: &str) {
     // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var(key, v) };
+    unsafe { std::env::set_var(key, text) };
 }
 
 #[test]
@@ -56,19 +56,19 @@ fn set_env_off_ignores_the_process_environment() {
 fn get_int_parses_like_atoi() {
     let _g = guard();
     assert_eq!(get_int("S3L_ENV_INT_UNSET", 7).unwrap(), 7);
-    for (v, want) in [("42", 42), ("-42", -42), ("+5", 5), ("0", 0), ("9223372036854775807", i64::MAX), ("-9223372036854775808", i64::MIN)] {
-        set("S3L_ENV_INT", v);
-        assert_eq!(get_int("S3L_ENV_INT", 1).unwrap(), want, "{v}");
+    for (value, want) in [("42", 42), ("-42", -42), ("+5", 5), ("0", 0), ("9223372036854775807", i64::MAX), ("-9223372036854775808", i64::MIN)] {
+        set("S3L_ENV_INT", value);
+        assert_eq!(get_int("S3L_ENV_INT", 1).unwrap(), want, "{value}");
     }
-    for v in ["x", "1.5", "+", "-", "12a", "0x10", "1 2"] {
-        set("S3L_ENV_INT", v);
-        let e = get_int("S3L_ENV_INT", 1).unwrap_err().to_string();
-        assert_eq!(e, format!("strconv.Atoi: parsing {:?}: invalid syntax", v.trim()), "{v}");
+    for value in ["x", "1.5", "+", "-", "12a", "0x10", "1 2"] {
+        set("S3L_ENV_INT", value);
+        let error = get_int("S3L_ENV_INT", 1).unwrap_err().to_string();
+        assert_eq!(error, format!("strconv.Atoi: parsing {:?}: invalid syntax", value.trim()), "{value}");
     }
-    for v in ["9223372036854775808", "-9223372036854775809", "99999999999999999999999999999999999999999999"] {
-        set("S3L_ENV_INT", v);
-        let e = get_int("S3L_ENV_INT", 1).unwrap_err().to_string();
-        assert!(e.ends_with(": value out of range"), "{v}: {e}");
+    for value in ["9223372036854775808", "-9223372036854775809", "99999999999999999999999999999999999999999999"] {
+        set("S3L_ENV_INT", value);
+        let error = get_int("S3L_ENV_INT", 1).unwrap_err().to_string();
+        assert!(error.ends_with(": value out of range"), "{value}: {error}");
     }
 }
 
@@ -87,24 +87,24 @@ fn list_and_environ() {
 
 /// One-shot HTTP server; returns the port and a handle that yields the raw request text.
 fn serve(status: &'static str, body: &'static str) -> (u16, std::thread::JoinHandle<String>) {
-    let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = l.local_addr().unwrap().port();
-    let h = std::thread::spawn(move || {
-        let (mut s, _) = l.accept().unwrap();
-        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let tcp_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = tcp_listener.local_addr().unwrap().port();
+    let test_thread = std::thread::spawn(move || {
+        let (mut text, _) = tcp_listener.accept().unwrap();
+        text.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         let mut request = Vec::new();
-        let mut b = [0u8; 1024];
+        let mut items = [0u8; 1024];
         while !request.windows(4).any(|w| w == b"\r\n\r\n") {
-            let n = s.read(&mut b).unwrap();
+            let n = text.read(&mut items).unwrap();
             if n == 0 {
                 break;
             }
-            request.extend_from_slice(&b[..n]);
+            request.extend_from_slice(&items[..n]);
         }
-        write!(s, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+        write!(text, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
         String::from_utf8_lossy(&request).into_owned()
     });
-    (port, h)
+    (port, test_thread)
 }
 
 fn closed_port() -> u16 {
@@ -124,16 +124,16 @@ fn lookup_env_fetches_remote_values_with_a_signed_bearer_token_and_caches_them()
     let _g = guard();
     let (port, request) = serve("200 OK", "remote-secret");
     set("S3L_ENV_REMOTE", &format!("env://alice:s3cr3t@127.0.0.1:{port}/vars"));
-    let (v, user, pass) = lookup_env("S3L_ENV_REMOTE").unwrap();
-    assert_eq!((v.as_str(), user.as_str(), pass.as_str()), ("remote-secret", "alice", "s3cr3t"));
+    let (value, user, pass) = lookup_env("S3L_ENV_REMOTE").unwrap();
+    assert_eq!((value.as_str(), user.as_str(), pass.as_str()), ("remote-secret", "alice", "s3cr3t"));
     let request = request.join().unwrap();
     assert!(request.starts_with("GET /vars?key=S3L_ENV_REMOTE HTTP/1.1"), "{request}");
-    let auth = request.lines().find(|l| l.to_ascii_lowercase().starts_with("authorization:")).expect("authorization header");
+    let auth = request.lines().find(|item| item.to_ascii_lowercase().starts_with("authorization:")).expect("authorization header");
     let token = auth.split("Bearer ").nth(1).unwrap().trim();
     let parts: Vec<&str> = token.split('.').collect();
     assert_eq!(parts.len(), 3, "compact JWT");
     use base64::Engine;
-    let dec = |s: &str| String::from_utf8(base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(s).unwrap()).unwrap();
+    let dec = |text: &str| String::from_utf8(base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(text).unwrap()).unwrap();
     assert_eq!(dec(parts[0]), r#"{"alg":"HS512","kid":"minio","typ":"JWT"}"#);
     let claims: serde_json::Value = serde_json::from_str(&dec(parts[1])).unwrap();
     assert_eq!(claims["iss"], "alice");
@@ -165,27 +165,27 @@ fn remote_lookup_supports_the_tls_scheme_and_global_cas() {
     // an invalid DER is ignored, a valid one is added; the connection then fails (nothing speaks TLS there)
     let pem = include_str!("../../../../tests/fixtures/go_tls/ca1.pem");
     use base64::Engine;
-    let body: String = pem.lines().filter(|l| !l.starts_with("-----")).collect();
+    let body: String = pem.lines().filter(|item| !item.starts_with("-----")).collect();
     let der = base64::engine::general_purpose::STANDARD.decode(body.trim()).unwrap();
     register_global_c_as(&[b"not a certificate".to_vec(), der]);
     let port = closed_port();
-    let e = get_env_value_from_http(&format!("env+tls://u:p@127.0.0.1:{port}/x"), "K").unwrap_err();
-    assert!(!e.to_string().is_empty());
+    let error = get_env_value_from_http(&format!("env+tls://u:p@127.0.0.1:{port}/x"), "K").unwrap_err();
+    assert!(!error.to_string().is_empty());
     register_global_c_as(&[]);
 }
 
 #[test]
 fn remote_lookup_without_userinfo_and_with_an_http_error_body() {
     let _g = guard();
-    let (port, h) = serve("500 Internal Server Error", "boom");
-    let (v, user, pass) = get_env_value_from_http(&format!("env://127.0.0.1:{port}/p"), "K").unwrap();
-    assert_eq!((v.as_str(), user.as_str(), pass.as_str()), ("boom", "", ""), "the body is returned whatever the status");
-    h.join().unwrap();
+    let (port, join_handle) = serve("500 Internal Server Error", "boom");
+    let (value, user, pass) = get_env_value_from_http(&format!("env://127.0.0.1:{port}/p"), "K").unwrap();
+    assert_eq!((value.as_str(), user.as_str(), pass.as_str()), ("boom", "", ""), "the body is returned whatever the status");
+    join_handle.join().unwrap();
     // userinfo with an empty password is read through the URL parser
-    let (port, h) = serve("200 OK", "v");
+    let (port, join_handle) = serve("200 OK", "v");
     let (_, user, pass) = get_env_value_from_http(&format!("env://bob@127.0.0.1:{port}/p"), "K").unwrap();
     assert_eq!((user.as_str(), pass.as_str()), ("bob", ""));
-    h.join().unwrap();
+    join_handle.join().unwrap();
 }
 
 #[test]
@@ -199,16 +199,16 @@ fn remote_lookup_rejects_bad_urls() {
 #[test]
 fn a_response_cut_short_is_an_error_not_a_partial_value() {
     let _g = guard();
-    let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = l.local_addr().unwrap().port();
-    let h = std::thread::spawn(move || {
-        let (mut s, _) = l.accept().unwrap();
-        let mut b = [0u8; 1024];
-        let _ = s.read(&mut b);
+    let tcp_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = tcp_listener.local_addr().unwrap().port();
+    let test_thread = std::thread::spawn(move || {
+        let (mut text, _) = tcp_listener.accept().unwrap();
+        let mut items = [0u8; 1024];
+        let _ = text.read(&mut items);
         // promises 100 bytes, delivers 5, then hangs up
-        write!(s, "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nhello").unwrap();
+        write!(text, "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nhello").unwrap();
     });
-    let e = get_env_value_from_http(&format!("env://u:p@127.0.0.1:{port}/x"), "K").unwrap_err();
-    assert!(!e.to_string().is_empty());
-    h.join().unwrap();
+    let error = get_env_value_from_http(&format!("env://u:p@127.0.0.1:{port}/x"), "K").unwrap_err();
+    assert!(!error.to_string().is_empty());
+    test_thread.join().unwrap();
 }

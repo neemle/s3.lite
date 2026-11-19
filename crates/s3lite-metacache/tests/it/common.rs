@@ -69,10 +69,10 @@ static MGR: OnceLock<Arc<MetacacheManager>> = OnceLock::new();
 
 fn shared() -> &'static Arc<FakeEnv> {
     ENV.get_or_init(|| {
-        let e = Arc::new(FakeEnv::default());
-        e.ready.store(true, Ordering::SeqCst);
-        *e.support.lock().unwrap() = Some(DeleteAllSupport::Supported);
-        e
+        let entry = Arc::new(FakeEnv::default());
+        entry.ready.store(true, Ordering::SeqCst);
+        *entry.support.lock().unwrap() = Some(DeleteAllSupport::Supported);
+        entry
     })
 }
 
@@ -102,18 +102,18 @@ pub struct FakePeer {
 
 #[async_trait]
 impl MetacachePeer for FakePeer {
-    async fn update_metacache_listing(&self, _ctx: &Ctx, m: Metacache) -> anyhow::Result<Metacache> {
+    async fn update_metacache_listing(&self, _ctx: &Ctx, metacache: Metacache) -> anyhow::Result<Metacache> {
         if self.fail.load(Ordering::SeqCst) {
             return Err(anyhow::anyhow!("peer down"));
         }
-        self.updates.lock().unwrap().push(m.clone());
-        Ok(self.answer.lock().unwrap().clone().unwrap_or(m))
+        self.updates.lock().unwrap().push(metacache.clone());
+        Ok(self.answer.lock().unwrap().clone().unwrap_or(metacache))
     }
-    async fn get_metacache_listing(&self, _ctx: &Ctx, o: ListPathOptions) -> anyhow::Result<Metacache> {
+    async fn get_metacache_listing(&self, _ctx: &Ctx, list_path_options: ListPathOptions) -> anyhow::Result<Metacache> {
         if self.fail.load(Ordering::SeqCst) {
             return Err(anyhow::anyhow!("peer down"));
         }
-        self.gets.lock().unwrap().push(o.id);
+        self.gets.lock().unwrap().push(list_path_options.id);
         Ok(self.answer.lock().unwrap().clone().unwrap_or_default())
     }
 }
@@ -125,8 +125,8 @@ pub fn vid(n: u128) -> String {
 /// One xl.meta version: (version number, mod time in seconds, delete marker).
 pub type Ver = (u128, i64, bool);
 
-pub fn file_info(name: &str, v: Ver) -> FileInfo {
-    let (n, mt, del) = v;
+pub fn file_info(name: &str, ver: Ver) -> FileInfo {
+    let (n, mt, del) = ver;
     let mut fi = FileInfo {
         volume: "bucket".to_string(),
         name: name.to_string(),
@@ -155,8 +155,8 @@ pub fn file_info(name: &str, v: Ver) -> FileInfo {
 /// xl.meta bytes with the given versions.
 pub fn xl_bytes(name: &str, versions: &[Ver]) -> Vec<u8> {
     let mut xl = XlMetaV2::default();
-    for v in versions {
-        xl.add_version(file_info(name, *v)).expect("AddVersion");
+    for version in versions {
+        xl.add_version(file_info(name, *version)).expect("AddVersion");
     }
     xl.append_to(Vec::new()).expect("AppendTo")
 }
@@ -164,8 +164,8 @@ pub fn xl_bytes(name: &str, versions: &[Ver]) -> Vec<u8> {
 /// An object entry whose xl.meta carries version headers that `edit` changed (called with the position of the version).
 pub fn obj_edited(name: &str, versions: &[Ver], edit: impl Fn(usize, &mut XlMetaV2VersionHeader)) -> MetaCacheEntry {
     let mut xl = XlMetaV2::default();
-    for v in versions {
-        xl.add_version(file_info(name, *v)).expect("AddVersion");
+    for test_version in versions {
+        xl.add_version(file_info(name, *test_version)).expect("AddVersion");
     }
     for (index, version) in xl.versions.iter_mut().enumerate() {
         edit(index, &mut version.header);
@@ -204,7 +204,7 @@ pub fn dir(name: &str) -> MetaCacheEntry {
 }
 
 pub fn names(es: &[MetaCacheEntry]) -> Vec<String> {
-    es.iter().map(|e| e.name.clone()).collect()
+    es.iter().map(|entry| entry.name.clone()).collect()
 }
 
 pub fn sorted(entries: Vec<MetaCacheEntry>) -> MetaCacheEntriesSorted {
@@ -229,16 +229,16 @@ pub fn opts(bucket: &str) -> ListPathOptions {
     ListPathOptions { bucket: bucket.to_string(), recursive: true, host: Some(host()), ..Default::default() }
 }
 
-pub fn is_eof(e: &anyhow::Error) -> bool {
-    format!("{e:#}").contains("EOF")
+pub fn is_eof(error: &anyhow::Error) -> bool {
+    format!("{error:#}").contains("EOF")
 }
 
 pub fn ctx() -> Ctx {
     Ctx::background()
 }
 
-pub fn arc<T>(t: T) -> Arc<T> {
-    Arc::new(t)
+pub fn arc<T>(token: T) -> Arc<T> {
+    Arc::new(token)
 }
 
 /// The S2 compressed form of raw msgp bytes (its own thread and runtime: callable from sync and async tests alike).
@@ -265,26 +265,26 @@ pub const TRUE: u8 = 0xc3;
 pub const FALSE: u8 = 0xc2;
 
 pub fn str_(text: &str) -> Vec<u8> {
-    let mut v = vec![0xa0 | text.len() as u8];
-    v.extend_from_slice(text.as_bytes());
-    v
+    let mut items = vec![0xa0 | text.len() as u8];
+    items.extend_from_slice(text.as_bytes());
+    items
 }
 
 pub fn bin(bytes: &[u8]) -> Vec<u8> {
-    let mut v = match u8::try_from(bytes.len()) {
+    let mut value = match u8::try_from(bytes.len()) {
         Ok(size) => vec![0xc4, size],
         Err(_) => [&[0xc5][..], &u16::try_from(bytes.len()).expect("a short blob").to_be_bytes()].concat(),
     };
-    v.extend_from_slice(bytes);
-    v
+    value.extend_from_slice(bytes);
+    value
 }
 
 pub fn raw_stream(entries: &[(&str, &[u8])], terminated: bool) -> Vec<u8> {
     let mut raw = vec![VERSION2];
-    for (n, m) in entries {
+    for (n, message) in entries {
         raw.push(TRUE);
         raw.extend(str_(n));
-        raw.extend(bin(m));
+        raw.extend(bin(message));
     }
     if terminated {
         raw.push(FALSE);

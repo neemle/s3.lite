@@ -17,48 +17,48 @@ fn kv_string_quotes_values_with_spaces_only() {
 
 #[test]
 fn kvs_set_get_delete_lookup() {
-    let mut s = KVS::default();
-    assert!(s.empty());
-    s.set("a", "1");
-    s.set("b", "2");
-    s.set("a", "3"); // replaces in place, keeps the position
-    assert_eq!(s.len(), 2);
-    assert_eq!(s.get_value("a"), "3");
-    assert_eq!(s.get_value("missing"), "");
-    assert_eq!(s.lookup("b"), ("2".to_string(), true));
-    assert_eq!(s.lookup("c"), (String::new(), false));
-    let (kv, ok) = s.lookup_kv("b");
+    let mut kvs = KVS::default();
+    assert!(kvs.empty());
+    kvs.set("a", "1");
+    kvs.set("b", "2");
+    kvs.set("a", "3"); // replaces in place, keeps the position
+    assert_eq!(kvs.len(), 2);
+    assert_eq!(kvs.get_value("a"), "3");
+    assert_eq!(kvs.get_value("missing"), "");
+    assert_eq!(kvs.lookup("b"), ("2".to_string(), true));
+    assert_eq!(kvs.lookup("c"), (String::new(), false));
+    let (kv, ok) = kvs.lookup_kv("b");
     assert!(ok);
     assert_eq!(kv.value, "2");
-    assert!(!s.lookup_kv("c").1);
-    s.delete("missing");
-    assert_eq!(s.len(), 2);
-    s.delete("a");
-    assert_eq!(s.string(), "b=2 ");
-    assert!(!s.empty());
-    assert_eq!(s.duplicate(), s);
+    assert!(!kvs.lookup_kv("c").1);
+    kvs.delete("missing");
+    assert_eq!(kvs.len(), 2);
+    kvs.delete("a");
+    assert_eq!(kvs.string(), "b=2 ");
+    assert!(!kvs.empty());
+    assert_eq!(kvs.duplicate(), kvs);
 }
 
 #[test]
 fn kvs_get_with_default_and_keys() {
     let defaults = kvs(&[("x", "dx"), ("y", "dy")]);
-    let s = kvs(&[("x", ""), ("y", "set")]);
-    assert_eq!(s.get_with_default("x", &defaults), "dx");
-    assert_eq!(s.get_with_default("y", &defaults), "set");
-    assert_eq!(s.get_with_default("z", &defaults), "");
-    assert_eq!(s.key_list(), vec!["x", "y", "comment"], "the comment key is appended when absent");
+    let test_kvs = kvs(&[("x", ""), ("y", "set")]);
+    assert_eq!(test_kvs.get_with_default("x", &defaults), "dx");
+    assert_eq!(test_kvs.get_with_default("y", &defaults), "set");
+    assert_eq!(test_kvs.get_with_default("z", &defaults), "");
+    assert_eq!(test_kvs.key_list(), vec!["x", "y", "comment"], "the comment key is appended when absent");
     let with_comment = kvs(&[("comment", "c"), ("x", "1")]);
     assert_eq!(with_comment.key_list(), vec!["comment", "x"]);
-    assert_eq!(s.to_string(), "x= y=set ");
+    assert_eq!(test_kvs.to_string(), "x= y=set ");
 }
 
 #[test]
 fn kvs_json_round_trip_and_null_forms() {
-    let s = kvs(&[("a", "1"), ("b", "two words")]);
-    let json = serde_json::to_string(&s).unwrap();
+    let test_kvs = kvs(&[("a", "1"), ("b", "two words")]);
+    let json = serde_json::to_string(&test_kvs).unwrap();
     assert_eq!(json, r#"[{"key":"a","value":"1"},{"key":"b","value":"two words"}]"#);
     let back: KVS = serde_json::from_str(&json).unwrap();
-    assert_eq!(back, s);
+    assert_eq!(back, test_kvs);
     // Go writes a nil KVS as null and reads null as an empty list
     assert_eq!(serde_json::to_string(&KVS::default()).unwrap(), "null");
     let empty: KVS = serde_json::from_str("null").unwrap();
@@ -71,24 +71,24 @@ fn kvs_json_round_trip_and_null_forms() {
 #[test]
 fn config_json_round_trip() {
     let _e = clean();
-    let mut c = Config::default();
-    c.insert("api".into(), HashMap::from([("_".to_string(), kvs(&[("requests_max", "5")]))]));
-    c.insert("heal".into(), HashMap::from([("_".to_string(), KVS::default())]));
-    let json = serde_json::to_string(&c).unwrap();
+    let mut config = Config::default();
+    config.insert("api".into(), HashMap::from([("_".to_string(), kvs(&[("requests_max", "5")]))]));
+    config.insert("heal".into(), HashMap::from([("_".to_string(), KVS::default())]));
+    let json = serde_json::to_string(&config).unwrap();
     assert!(json.contains(r#""heal":{"_":null}"#), "{json}");
     let back: Config = serde_json::from_str(&json).unwrap();
-    assert_eq!(back, c);
+    assert_eq!(back, config);
 }
 
 #[test]
 fn config_kv_and_sub_default_to_empty() {
-    let mut c = Config::default();
-    c.insert("api".into(), HashMap::from([("_".to_string(), kvs(&[("a", "1")]))]));
-    assert_eq!(c.kv("api", "_").get_value("a"), "1");
-    assert!(c.kv("api", "other").empty());
-    assert!(c.kv("nope", "_").empty());
-    assert_eq!(c.sub("api").len(), 1);
-    assert!(c.sub("nope").is_empty());
+    let mut config = Config::default();
+    config.insert("api".into(), HashMap::from([("_".to_string(), kvs(&[("a", "1")]))]));
+    assert_eq!(config.kv("api", "_").get_value("a"), "1");
+    assert!(config.kv("api", "other").empty());
+    assert!(config.kv("nope", "_").empty());
+    assert_eq!(config.sub("api").len(), 1);
+    assert!(config.sub("nope").is_empty());
 }
 
 #[test]
@@ -113,29 +113,29 @@ fn merge_maps_the_bare_env_name_to_the_default_target() {
 #[test]
 fn del_from_and_read_config_skip_comments_and_blank_lines() {
     let _e = clean();
-    let mut c = config::new();
+    let mut test_config = config::new();
     let text = "# a comment\n\napi requests_max=7\ncompression enable=on extensions=.txt\n";
-    let dyn_only = c.read_config(&mut text.as_bytes()).unwrap();
+    let dyn_only = test_config.read_config(&mut text.as_bytes()).unwrap();
     assert!(dyn_only, "api and compression are dynamic sub-systems");
-    assert_eq!(c.kv("api", "_").get_value("requests_max"), "7");
-    assert_eq!(c.kv("compression", "_").get_value("extensions"), ".txt");
-    c.del_from(&mut "# skip\n\napi requests_max\n".as_bytes()).unwrap();
-    assert_eq!(c.kv("api", "_").get_value("requests_max"), "0", "a deleted key falls back to its default");
-    let error = c.del_from(&mut "api nokey\n".as_bytes()).unwrap_err();
+    assert_eq!(test_config.kv("api", "_").get_value("requests_max"), "7");
+    assert_eq!(test_config.kv("compression", "_").get_value("extensions"), ".txt");
+    test_config.del_from(&mut "# skip\n\napi requests_max\n".as_bytes()).unwrap();
+    assert_eq!(test_config.kv("api", "_").get_value("requests_max"), "0", "a deleted key falls back to its default");
+    let error = test_config.del_from(&mut "api nokey\n".as_bytes()).unwrap_err();
     assert!(error.to_string().contains("doesn't exist"), "{error}");
 }
 
 #[test]
 fn read_config_reports_non_dynamic_sub_systems() {
     let _e = clean();
-    let mut c = config::new();
-    assert!(!c.read_config(&mut "site name=abc\n".as_bytes()).unwrap());
-    assert_eq!(c.kv("site", "_").get_value("name"), "abc");
-    assert!(c.read_config(&mut "bogus x=1\n".as_bytes()).is_err());
+    let mut test_config = config::new();
+    assert!(!test_config.read_config(&mut "site name=abc\n".as_bytes()).unwrap());
+    assert_eq!(test_config.kv("site", "_").get_value("name"), "abc");
+    assert!(test_config.read_config(&mut "bogus x=1\n".as_bytes()).is_err());
     let mut broken: &[u8] = &[0xff, 0xfe, b'\n'];
-    assert!(c.read_config(&mut broken).is_err(), "invalid utf-8 is an io error");
+    assert!(test_config.read_config(&mut broken).is_err(), "invalid utf-8 is an io error");
     let mut broken: &[u8] = &[0xff, 0xfe, b'\n'];
-    assert!(c.del_from(&mut broken).is_err());
+    assert!(test_config.del_from(&mut broken).is_err());
     let mut broken: &[u8] = &[0xff, 0xfe, b'\n'];
     assert!(config::parse_config_target_id(&mut broken).is_err());
 }
@@ -185,16 +185,16 @@ fn invalid_key_names_lists_names_never_values() {
 
 #[test]
 fn config_error_types() {
-    let g: config::ErrConfigGeneric = config::error("boom".to_string());
-    assert_eq!(g.error(), "boom");
-    assert_eq!(g.to_string(), "boom");
+    let test_error: config::ErrConfigGeneric = config::error("boom".to_string());
+    assert_eq!(test_error.error(), "boom");
+    assert_eq!(test_error.to_string(), "boom");
     let n: config::ErrConfigNotFound = config::error("missing".to_string());
     assert_eq!(n.error(), "missing");
     assert_eq!(n.to_string(), "missing");
     let mut g2 = config::ErrConfigGeneric::default();
     g2.set_msg("later".to_string());
     assert_eq!(g2.msg, "later");
-    let e = config::errorf("formatted");
-    assert_eq!(e.to_string(), "formatted");
-    assert!(e.downcast_ref::<config::ErrConfigGeneric>().is_some());
+    let test_errorf = config::errorf("formatted");
+    assert_eq!(test_errorf.to_string(), "formatted");
+    assert!(test_errorf.downcast_ref::<config::ErrConfigGeneric>().is_some());
 }

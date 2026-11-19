@@ -22,12 +22,12 @@ fn wildcard_matches_go() {
     // [pattern, text, Match, MatchSimple, MatchAsPatternPrefix, Has]
     let rows = fixture(include_str!("../fixtures/go_pkgdiff/wildcard.json"));
     let mut bad = Vec::new();
-    for r in rows.as_array().unwrap() {
-        let (p, t) = (r[0].as_str().unwrap(), r[1].as_str().unwrap());
-        let want = (r[2].as_bool().unwrap(), r[3].as_bool().unwrap(), r[4].as_bool().unwrap(), r[5].as_bool().unwrap());
-        let got = (wildcard::match_(p, t), wildcard::match_simple(p, t), wildcard::match_as_pattern_prefix(p, t), wildcard::has(p));
+    for row in rows.as_array().unwrap() {
+        let (pattern, subject) = (row[0].as_str().unwrap(), row[1].as_str().unwrap());
+        let want = (row[2].as_bool().unwrap(), row[3].as_bool().unwrap(), row[4].as_bool().unwrap(), row[5].as_bool().unwrap());
+        let got = (wildcard::match_(pattern, subject), wildcard::match_simple(pattern, subject), wildcard::match_as_pattern_prefix(pattern, subject), wildcard::has(pattern));
         if got != want {
-            bad.push(format!("pattern {:?} text {:?}: rust {:?} go {:?}", p, t, got, want));
+            bad.push(format!("pattern {:?} text {:?}: rust {:?} go {:?}", pattern, subject, got, want));
         }
     }
     report("wildcard", bad);
@@ -36,13 +36,13 @@ fn wildcard_matches_go() {
 #[test]
 fn wildcard_go_table_cases() {
     // From match_test.go of pkg (a selection that exercises '?' and the trailing '*?' forms).
-    let t = |p: &str, s: &str, want: bool| assert_eq!(wildcard::match_(p, s), want, "Match({:?},{:?})", p, s);
-    t("a?", "a", false);
-    t("my-bucket/mnop*?", "my-bucket/mnop", false);
-    t("my-bucket/mnop*?and", "my-bucket/mnopqand", true);
-    t("my-bucket/mnop*?and?", "my-bucket/mnopqanda", true);
-    t("my-bucket/abc????", "my-bucket/abcde", false);
-    t("my-bucket/In*/Ka*/Ban", "my-bucket/India/State1/State2/Karnataka/Area1/Area2/Area3/Ban", true);
+    let check_match = |pattern: &str, subject: &str, want: bool| assert_eq!(wildcard::match_(pattern, subject), want, "Match({:?},{:?})", pattern, subject);
+    check_match("a?", "a", false);
+    check_match("my-bucket/mnop*?", "my-bucket/mnop", false);
+    check_match("my-bucket/mnop*?and", "my-bucket/mnopqand", true);
+    check_match("my-bucket/mnop*?and?", "my-bucket/mnopqanda", true);
+    check_match("my-bucket/abc????", "my-bucket/abcde", false);
+    check_match("my-bucket/In*/Ka*/Ban", "my-bucket/India/State1/State2/Karnataka/Area1/Area2/Area3/Ban", true);
     // MatchSimple supports '?' too and accepts the rest of the pattern once the name is exhausted.
     assert!(wildcard::match_simple("a?", "a"));
     assert!(wildcard::match_simple("a?b", "a"));
@@ -51,17 +51,17 @@ fn wildcard_go_table_cases() {
     assert!(wildcard::match_("??", "é"));
 }
 
-fn host_row(h: &Result<net::Host, anyhow::Error>) -> Value {
-    match h {
-        Err(e) => serde_json::json!(["err", e.to_string()]),
-        Ok(h) => serde_json::json!(["ok", h.name, h.port.0, h.is_port_set, h.string()]),
+fn host_row(parsed: &Result<net::Host, anyhow::Error>) -> Value {
+    match parsed {
+        Err(error) => serde_json::json!(["err", error.to_string()]),
+        Ok(parsed) => serde_json::json!(["ok", parsed.name, parsed.port.0, parsed.is_port_set, parsed.string()]),
     }
 }
 
-fn url_row(u: &Result<net::URL, anyhow::Error>) -> Value {
-    match u {
-        Err(e) => serde_json::json!(["err", e.to_string()]),
-        Ok(u) => serde_json::json!(["ok", u.scheme, u.host, u.path, u.raw_path, u.raw_query, u.opaque, u.hostname(), u.port(), u.string()]),
+fn url_row(parsed: &Result<net::URL, anyhow::Error>) -> Value {
+    match parsed {
+        Err(error) => serde_json::json!(["err", error.to_string()]),
+        Ok(parsed) => serde_json::json!(["ok", parsed.scheme, parsed.host, parsed.path, parsed.raw_path, parsed.raw_query, parsed.opaque, parsed.hostname(), parsed.port(), parsed.string()]),
     }
 }
 
@@ -69,25 +69,25 @@ fn url_row(u: &Result<net::URL, anyhow::Error>) -> Value {
 fn net_parse_host_and_url_match_go() {
     let rows = fixture(include_str!("../fixtures/go_pkgdiff/net.json"));
     let (mut bad_host, mut bad_url, mut bad_http) = (Vec::new(), Vec::new(), Vec::new());
-    for r in rows.as_array().unwrap() {
-        let s = r["in"].as_str().unwrap();
-        let got = host_row(&net::parse_host(s));
-        if got != r["host"] {
-            bad_host.push(format!("ParseHost({:?}): rust {} go {}", s, got, r["host"]));
+    for row in rows.as_array().unwrap() {
+        let input = row["in"].as_str().unwrap();
+        let got = host_row(&net::parse_host(input));
+        if got != row["host"] {
+            bad_host.push(format!("ParseHost({:?}): rust {} go {}", input, got, row["host"]));
         }
-        if r["url"][0] != "panic" {
-            let got = url_row(&net::parse_url(s));
-            if got != r["url"] {
-                bad_url.push(format!("ParseURL({:?}): rust {} go {}", s, got, r["url"]));
+        if row["url"][0] != "panic" {
+            let got = url_row(&net::parse_url(input));
+            if got != row["url"] {
+                bad_url.push(format!("ParseURL({:?}): rust {} go {}", input, got, row["url"]));
             }
         }
-        if r["http"][0] != "panic" {
-            let got = match net::parse_httpurl(s) {
-                Err(e) => serde_json::json!(["err", e.to_string()]),
-                Ok(u) => serde_json::json!(["ok", u.string()]),
+        if row["http"][0] != "panic" {
+            let got = match net::parse_httpurl(input) {
+                Err(error) => serde_json::json!(["err", error.to_string()]),
+                Ok(url) => serde_json::json!(["ok", url.string()]),
             };
-            if got != r["http"] {
-                bad_http.push(format!("ParseHTTPURL({:?}): rust {} go {}", s, got, r["http"]));
+            if got != row["http"] {
+                bad_http.push(format!("ParseHTTPURL({:?}): rust {} go {}", input, got, row["http"]));
             }
         }
     }
@@ -96,12 +96,12 @@ fn net_parse_host_and_url_match_go() {
     report("net.ParseHTTPURL", bad_http);
 }
 
-fn patterns_row(p: Result<ellipses::ArgPattern, anyhow::Error>) -> Value {
-    match p {
-        Err(e) => serde_json::json!(["err", e.to_string()]),
-        Ok(p) => {
-            let ps: Vec<Value> = p.iter().map(|x| serde_json::json!([x.prefix, x.suffix, x.seq])).collect();
-            let exp: Vec<Vec<String>> = p.expand().into_iter().take(40).collect();
+fn patterns_row(parsed: Result<ellipses::ArgPattern, anyhow::Error>) -> Value {
+    match parsed {
+        Err(error) => serde_json::json!(["err", error.to_string()]),
+        Ok(parsed) => {
+            let ps: Vec<Value> = parsed.iter().map(|x| serde_json::json!([x.prefix, x.suffix, x.seq])).collect();
+            let exp: Vec<Vec<String>> = parsed.expand().into_iter().take(40).collect();
             serde_json::json!(["ok", ps, exp])
         }
     }
@@ -111,21 +111,21 @@ fn patterns_row(p: Result<ellipses::ArgPattern, anyhow::Error>) -> Value {
 fn ellipses_match_go() {
     let rows = fixture(include_str!("../fixtures/go_pkgdiff/ellipses.json"));
     let mut bad = Vec::new();
-    for r in rows.as_array().unwrap() {
-        let s = r["in"].as_str().unwrap();
-        if ellipses::has_ellipses(&[s]) != r["hasE"].as_bool().unwrap() {
-            bad.push(format!("HasEllipses({:?})", s));
+    for row in rows.as_array().unwrap() {
+        let input = row["in"].as_str().unwrap();
+        if ellipses::has_ellipses(&[input]) != row["hasE"].as_bool().unwrap() {
+            bad.push(format!("HasEllipses({:?})", input));
         }
-        if ellipses::has_list(s) != r["hasL"].as_bool().unwrap() {
-            bad.push(format!("HasList({:?})", s));
+        if ellipses::has_list(input) != row["hasL"].as_bool().unwrap() {
+            bad.push(format!("HasList({:?})", input));
         }
-        let e = patterns_row(ellipses::find_ellipses_patterns(s));
-        if e != r["e"] {
-            bad.push(format!("FindEllipsesPatterns({:?}): rust {} go {}", s, e, r["e"]));
+        let test_patterns_row = patterns_row(ellipses::find_ellipses_patterns(input));
+        if test_patterns_row != row["e"] {
+            bad.push(format!("FindEllipsesPatterns({:?}): rust {} go {}", input, test_patterns_row, row["e"]));
         }
-        let l = patterns_row(ellipses::find_list_patterns(s));
-        if l != r["l"] {
-            bad.push(format!("FindListPatterns({:?}): rust {} go {}", s, l, r["l"]));
+        let patterns = patterns_row(ellipses::find_list_patterns(input));
+        if patterns != row["l"] {
+            bad.push(format!("FindListPatterns({:?}): rust {} go {}", input, patterns, row["l"]));
         }
     }
     report("ellipses", bad);
@@ -165,40 +165,40 @@ fn durations_match_go() {
     use s3lite_kernel::domain::kernel::xtime;
     let fx = fixture(include_str!("../fixtures/go_pkgdiff/duration.json"));
     let mut bad = Vec::new();
-    for r in fx["parse"].as_array().unwrap() {
-        let s = r["in"].as_str().unwrap();
+    for row in fx["parse"].as_array().unwrap() {
+        let text = row["in"].as_str().unwrap();
         // std::time::Duration is unsigned: negative Go results are errors in Rust.
         let norm = |res: Result<std::time::Duration, anyhow::Error>, want: &Value| -> Option<String> {
             let want_neg = want[0] == "ok" && want[1].as_i64().unwrap() < 0;
             match res {
-                Ok(d) => {
-                    let got = serde_json::json!(["ok", d.as_nanos() as i64]);
+                Ok(duration) => {
+                    let got = serde_json::json!(["ok", duration.as_nanos() as i64]);
                     (got != *want).then(|| format!("rust {} go {}", got, want))
                 }
-                Err(e) if want_neg => (!e.to_string().contains("negative")).then(|| format!("rust err {} go {}", e, want)),
-                Err(e) => {
-                    let got = serde_json::json!(["err", e.to_string()]);
+                Err(error) if want_neg => (!error.to_string().contains("negative")).then(|| format!("rust err {} go {}", error, want)),
+                Err(error) => {
+                    let got = serde_json::json!(["err", error.to_string()]);
                     (got != *want).then(|| format!("rust {} go {}", got, want))
                 }
             }
         };
-        if let Some(m) = norm(s3lite_time::parse_duration(s), &r["std"]) {
-            bad.push(format!("time.ParseDuration({:?}): {}", s, m));
+        if let Some(test_norm) = norm(s3lite_time::parse_duration(text), &row["std"]) {
+            bad.push(format!("time.ParseDuration({:?}): {}", text, test_norm));
         }
-        if let Some(m) = norm(xtime::parse_duration(s).map(|d| d.std_duration()), &r["xt"]) {
-            bad.push(format!("xtime.ParseDuration({:?}): {}", s, m));
+        if let Some(test_norm) = norm(xtime::parse_duration(text).map(|duration| duration.std_duration()), &row["xt"]) {
+            bad.push(format!("xtime.ParseDuration({:?}): {}", text, test_norm));
         }
     }
-    for r in fx["string"].as_array().unwrap() {
-        let n = r[0].as_i64().unwrap() as u64;
-        let d = std::time::Duration::from_nanos(n);
-        let got = s3lite_time::duration_string(d);
-        if got != r[1].as_str().unwrap() {
-            bad.push(format!("Duration({}).String(): rust {} go {}", n, got, r[1]));
+    for row in fx["string"].as_array().unwrap() {
+        let n = row[0].as_i64().unwrap() as u64;
+        let duration = std::time::Duration::from_nanos(n);
+        let got = s3lite_time::duration_string(duration);
+        if got != row[1].as_str().unwrap() {
+            bad.push(format!("Duration({}).String(): rust {} go {}", n, got, row[1]));
         }
-        let j = String::from_utf8(xtime::Duration(d).marshal_json().unwrap()).unwrap();
-        if j != r[2].as_str().unwrap() {
-            bad.push(format!("xtime.Duration({}).MarshalJSON(): rust {} go {}", n, j, r[2]));
+        let j = String::from_utf8(xtime::Duration(duration).marshal_json().unwrap()).unwrap();
+        if j != row[2].as_str().unwrap() {
+            bad.push(format!("xtime.Duration({}).MarshalJSON(): rust {} go {}", n, j, row[2]));
         }
     }
     report("durations", bad);
@@ -236,32 +236,32 @@ fn env_semantics_match_s3lite_pkg_env() {
     unsafe { std::env::set_var("PKGDIFF_ENV_LIST_1", "") };
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("PKGDIFF_ENV_LIST_2", "v") };
-    let mut l = env::list_all("PKGDIFF_ENV_LIST_");
-    l.sort();
-    assert_eq!(l, vec!["PKGDIFF_ENV_LIST_1".to_string(), "PKGDIFF_ENV_LIST_2".to_string()]);
+    let mut names = env::list_all("PKGDIFF_ENV_LIST_");
+    names.sort();
+    assert_eq!(names, vec!["PKGDIFF_ENV_LIST_1".to_string(), "PKGDIFF_ENV_LIST_2".to_string()]);
 
     // env://user:pass@host/path is fetched from the web (JWT HS512 signed with the password), cached in _KEY.
-    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = l.local_addr().unwrap().port();
+    let names = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = names.local_addr().unwrap().port();
     let server = std::thread::spawn(move || {
-        let (mut s, _) = l.accept().unwrap();
+        let (mut stream, _) = names.accept().unwrap();
         let mut buffer = vec![0u8; 8192];
-        let n = s.read(&mut buffer).unwrap();
+        let n = stream.read(&mut buffer).unwrap();
         let request = String::from_utf8_lossy(&buffer[..n]).to_string();
         let body = "http://127.0.0.{1..4}:9000/data{1...4}";
-        let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
+        let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
         request
     });
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("PKGDIFF_ENV_WEB", format!("env://s3.lite:srv123@127.0.0.1:{}/webhook/v1/getenv/default/s3.lite", port)) };
-    let (v, user, pwd) = env::lookup_env("PKGDIFF_ENV_WEB").unwrap();
-    assert_eq!((v.as_str(), user.as_str(), pwd.as_str()), ("http://127.0.0.{1..4}:9000/data{1...4}", "s3.lite", "srv123"));
+    let (remote_value, user, pwd) = env::lookup_env("PKGDIFF_ENV_WEB").unwrap();
+    assert_eq!((remote_value.as_str(), user.as_str(), pwd.as_str()), ("http://127.0.0.{1..4}:9000/data{1...4}", "s3.lite", "srv123"));
     let request = server.join().unwrap();
     assert!(request.starts_with("GET /webhook/v1/getenv/default/s3.lite?key=PKGDIFF_ENV_WEB HTTP/1.1"), "{}", request);
-    let token = request.lines().find_map(|l| l.strip_prefix("authorization: Bearer ").or_else(|| l.strip_prefix("Authorization: Bearer "))).expect("bearer token").trim().to_string();
+    let token = request.lines().find_map(|names| names.strip_prefix("authorization: Bearer ").or_else(|| names.strip_prefix("Authorization: Bearer "))).expect("bearer token").trim().to_string();
     let parts: Vec<&str> = token.split('.').collect();
     use base64::Engine;
-    let dec = |s: &str| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(s).unwrap();
+    let dec = |stream: &str| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(stream).unwrap();
     let hdr: Value = serde_json::from_slice(&dec(parts[0])).unwrap();
     let claims: Value = serde_json::from_slice(&dec(parts[1])).unwrap();
     assert_eq!(hdr["alg"], "HS512");
@@ -269,8 +269,8 @@ fn env_semantics_match_s3lite_pkg_env() {
     assert_eq!(claims["sub"], "PKGDIFF_ENV_WEB");
     // the value is cached in _KEY for when the server is down
     assert_eq!(std::env::var("_PKGDIFF_ENV_WEB").unwrap(), "http://127.0.0.{1..4}:9000/data{1...4}");
-    let (v, user, pwd) = env::lookup_env("PKGDIFF_ENV_WEB").unwrap(); // server is gone now
-    assert_eq!((v.as_str(), user.as_str(), pwd.as_str()), ("http://127.0.0.{1..4}:9000/data{1...4}", "", ""));
+    let (remote_value, user, pwd) = env::lookup_env("PKGDIFF_ENV_WEB").unwrap(); // server is gone now
+    assert_eq!((remote_value.as_str(), user.as_str(), pwd.as_str()), ("http://127.0.0.{1..4}:9000/data{1...4}", "", ""));
     // no cache and no server: error
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("PKGDIFF_ENV_WEB2", format!("env://s3.lite:srv123@127.0.0.1:{}/x", port)) };

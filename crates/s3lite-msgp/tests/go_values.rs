@@ -89,14 +89,15 @@ fn error_context_collects_the_field_path_outermost_first() {
     msgp::wrap(Ok(()), &["Size"]).unwrap();
 }
 
-#[test]
-fn nilable_tells_nil_from_empty_and_ignores_it_in_comparisons() {
+fn assert_mutable_access_makes_a_nilable_non_nil() {
     let mut value: msgp::Nilable<Vec<u8>> = Default::default();
     assert!(value.is_nil() && value.is_empty());
     value.push(1);
     assert!(!value.is_nil(), "mutable access makes it non-nil");
     assert_eq!(value.into_inner(), vec![1]);
+}
 
+fn assert_nil_and_made_nilables_compare_equal() {
     assert!(msgp::Nilable::<Vec<u8>>::nil().is_nil());
     assert!(!msgp::Nilable::<Vec<u8>>::make().is_nil());
     assert_eq!(msgp::Nilable::<Vec<u8>>::nil(), msgp::Nilable::<Vec<u8>>::make());
@@ -105,6 +106,12 @@ fn nilable_tells_nil_from_empty_and_ignores_it_in_comparisons() {
     assert_eq!(*wrapped, vec![9]);
     assert_eq!(wrapped, msgp::Nilable::new(vec![9]));
     assert_ne!(wrapped, msgp::Nilable::nil());
+}
+
+#[test]
+fn nilable_tells_nil_from_empty_and_ignores_it_in_comparisons() {
+    assert_mutable_access_makes_a_nilable_non_nil();
+    assert_nil_and_made_nilables_compare_equal();
 }
 
 #[test]

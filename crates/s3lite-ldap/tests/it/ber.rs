@@ -6,10 +6,10 @@ pub fn len_bytes(n: usize) -> Vec<u8> {
     if n < 0x80 {
         return vec![n as u8];
     }
-    let b = (n as u64).to_be_bytes();
-    let skip = b.iter().take_while(|x| **x == 0).count();
+    let be_bytes = (n as u64).to_be_bytes();
+    let skip = be_bytes.iter().take_while(|x| **x == 0).count();
     let mut out = vec![0x80 | (8 - skip) as u8];
-    out.extend_from_slice(&b[skip..]);
+    out.extend_from_slice(&be_bytes[skip..]);
     out
 }
 
@@ -20,21 +20,21 @@ pub fn tlv(tag: u8, content: &[u8]) -> Vec<u8> {
     out
 }
 
-pub fn int(tag: u8, v: i64) -> Vec<u8> {
-    let b = v.to_be_bytes();
+pub fn int(tag: u8, value: i64) -> Vec<u8> {
+    let be_bytes = value.to_be_bytes();
     let mut start = 0;
-    while start < 7 && ((b[start] == 0 && b[start + 1] & 0x80 == 0) || (b[start] == 0xff && b[start + 1] & 0x80 != 0)) {
+    while start < 7 && ((be_bytes[start] == 0 && be_bytes[start + 1] & 0x80 == 0) || (be_bytes[start] == 0xff && be_bytes[start + 1] & 0x80 != 0)) {
         start += 1;
     }
-    tlv(tag, &b[start..])
+    tlv(tag, &be_bytes[start..])
 }
 
 pub fn oct(tag: u8, bytes: &[u8]) -> Vec<u8> {
     tlv(tag, bytes)
 }
 
-pub fn boolean(v: bool) -> Vec<u8> {
-    tlv(0x01, &[if v { 0xff } else { 0 }])
+pub fn boolean(flag: bool) -> Vec<u8> {
+    tlv(0x01, &[if flag { 0xff } else { 0 }])
 }
 
 pub fn cat(parts: &[Vec<u8>]) -> Vec<u8> {
@@ -57,18 +57,18 @@ impl El {
         let mut rest = &self.content[..];
         let mut out = Vec::new();
         while !rest.is_empty() {
-            let (e, n) = parse(rest).expect("well-formed child element");
-            out.push(e);
+            let (child, n) = parse(rest).expect("well-formed child element");
+            out.push(child);
             rest = &rest[n..];
         }
         out
     }
     pub fn int(&self) -> i64 {
-        let mut v: i64 = if self.content.first().is_some_and(|b| b & 0x80 != 0) { -1 } else { 0 };
-        for b in &self.content {
-            v = (v << 8) | *b as i64;
+        let mut value: i64 = if self.content.first().is_some_and(|first_byte| first_byte & 0x80 != 0) { -1 } else { 0 };
+        for first_byte in &self.content {
+            value = (value << 8) | *first_byte as i64;
         }
-        v
+        value
     }
     pub fn text(&self) -> String {
         String::from_utf8_lossy(&self.content).into_owned()
@@ -84,7 +84,7 @@ pub fn parse(buffer: &[u8]) -> Option<(El, usize)> {
     } else {
         let n = l0 & 0x7f;
         let lb = buffer.get(2..2 + n)?;
-        (lb.iter().fold(0usize, |a, b| (a << 8) | *b as usize), 2 + n)
+        (lb.iter().fold(0usize, |acc, byte| (acc << 8) | *byte as usize), 2 + n)
     };
     let content = buffer.get(hdr..hdr + len)?.to_vec();
     Some((El { tag, content }, hdr + len))
@@ -101,7 +101,7 @@ pub fn read_frame<R: Read>(reader: &mut R) -> io::Result<Vec<u8>> {
         let mut lb = vec![0u8; n];
         reader.read_exact(&mut lb)?;
         raw.extend_from_slice(&lb);
-        lb.iter().fold(0usize, |a, b| (a << 8) | *b as usize)
+        lb.iter().fold(0usize, |acc, byte| (acc << 8) | *byte as usize)
     };
     let at = raw.len();
     raw.resize(at + len, 0);

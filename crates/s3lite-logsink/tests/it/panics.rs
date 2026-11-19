@@ -16,8 +16,8 @@ async fn a_panicking_sink_does_not_poison_the_registry_for_the_next_update() {
     let bad = MemSink::new("bad", TARGET_KAFKA);
     bad.panic_on_send.store(true, Ordering::SeqCst);
     logger::SYSTEM_TARGETS.set(vec![bad.clone() as Arc<dyn LogSink>]);
-    let r = catch_panic(|| logger::log_if(&ctx(), "s", anyhow::anyhow!("boom"), &[]));
-    assert_eq!(r.unwrap_err(), "sink bad exploded");
+    let caught = catch_panic(|| logger::log_if(&ctx(), "s", anyhow::anyhow!("boom"), &[]));
+    assert_eq!(caught.unwrap_err(), "sink bad exploded");
     // the registry is still readable and an update can replace the broken sink
     assert_eq!(logger::system_targets().len(), 1);
     let srv = server(200);
@@ -35,7 +35,7 @@ async fn a_panicking_sink_does_not_poison_the_registry_for_the_next_update() {
     let all = logger::system_targets();
     let count = all.len();
     // stop the worker before asserting: a failed assertion must not leave a blocking task behind
-    tokio::task::spawn_blocking(move || all.iter().filter(|t| t.string() == "fresh").for_each(|t| t.cancel())).await.unwrap();
+    tokio::task::spawn_blocking(move || all.iter().filter(|blocking| blocking.string() == "fresh").for_each(|blocking| blocking.cancel())).await.unwrap();
     assert!(errs.is_empty());
     assert_eq!(count, 2);
 }

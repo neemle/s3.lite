@@ -9,14 +9,14 @@ use s3lite_grid::internal::grid::*;
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
-fn register_panicking(m: &Manager) {
+fn register_panicking(manager: &Manager) {
     let single: SingleHandlerFn = Arc::new(|payload: Vec<u8>| {
         if payload == b"panic" {
             panic!("boom: grid single handler");
         }
         (Some(payload), None)
     });
-    m.register_single_handler(HANDLER_TEST, single, &[]).unwrap();
+    manager.register_single_handler(HANDLER_TEST, single, &[]).unwrap();
     let stream: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, response: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         Box::pin(async move {
             if payload == b"panic" {
@@ -26,7 +26,7 @@ fn register_panicking(m: &Manager) {
             None
         })
     });
-    m.register_streaming_handler(HANDLER_TEST2, StreamHandler { handle: stream, subroute: String::new(), out_capacity: 1 }).unwrap();
+    manager.register_streaming_handler(HANDLER_TEST2, StreamHandler { handle: stream, subroute: String::new(), out_capacity: 1 }).unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

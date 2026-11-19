@@ -25,13 +25,13 @@ fn the_compatible_list_extends_the_strict_one() {
 
 #[test]
 fn configs_default_to_the_safe_side() {
-    let s = ServerTlsConfig::default();
-    assert_eq!(s.client_auth, ClientAuth::None);
-    assert_eq!(s.min_version, TlsVersion::Tls12);
+    let server_tls_config = ServerTlsConfig::default();
+    assert_eq!(server_tls_config.client_auth, ClientAuth::None);
+    assert_eq!(server_tls_config.min_version, TlsVersion::Tls12);
     assert!(TlsVersion::Tls12 < TlsVersion::Tls13);
-    assert!(s.certificate.is_none() && s.get_certificate.is_none());
-    assert!(format!("{s:?}").contains("client_auth: None"));
-    let c = TlsConfig::default();
-    assert!(!c.insecure_skip_verify && c.root_c_as.is_none() && c.client_session_cache == 0);
-    assert!(format!("{c:?}").contains("InsecureSkipVerify: false"));
+    assert!(server_tls_config.certificate.is_none() && server_tls_config.get_certificate.is_none());
+    assert!(format!("{server_tls_config:?}").contains("client_auth: None"));
+    let tls_config = TlsConfig::default();
+    assert!(!tls_config.insecure_skip_verify && tls_config.root_c_as.is_none() && tls_config.client_session_cache == 0);
+    assert!(format!("{tls_config:?}").contains("InsecureSkipVerify: false"));
 }
