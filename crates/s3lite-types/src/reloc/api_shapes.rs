@@ -4,7 +4,7 @@
 //!
 //! The serde attributes are unchanged: the element order and names are the S3 wire format (golden_xml pins them).
 #![warn(unused_must_use)]
-use serde::ser::{SerializeMap, Serializer};
+use serde::ser::Serializer;
 use serde::Serialize;
 
 // Limit number of parts in a listPartsResponse.
