@@ -2,10 +2,9 @@
 use crate::prelude::*;
 use std::sync::Arc as StdArc;
 use crate::internal::s3select::sql::{
-    AliasedExpression, AndCondition, Between, Compare, Condition, ConditionOperand,
-    ConditionRHS, Expression, In,
-    JSONPath, JSONPathElement, Like, ListExpr, LiteralString, ObjectKey,
-    OpFactor, Operand, Select, SelectExpression, TableExpression,
+    AliasedExpression, AndCondition, ArithOp, Between, Compare, CompareOperator, Condition, ConditionOperand, ConditionRHS,
+    Expression, Identifier, In, JSONPath, JSONPathElement, Like, ListExpr, MultOp, ObjectKey, Operand, Select,
+    SelectExpression, TableExpression,
 };
 use super::*;
 
@@ -104,7 +103,7 @@ impl<'a> Ctx<'a> {
         let expression = self.p_select_expression()?;
         self.lit("FROM")?;
         let from = self.p_table_expression()?;
-        let wh = self.attempt(|ctx| {
+        let where_ = self.attempt(|ctx| {
             ctx.lit("WHERE")?;
             ctx.p_expression()
         });
@@ -112,28 +111,22 @@ impl<'a> Ctx<'a> {
             ctx.lit("LIMIT")?;
             ctx.p_lit_value()
         });
-        Some(Select {
-            expression: Some(Box::new(expression)),
-            from: Some(Box::new(from)),
-            where_: wh.map(Box::new),
-            limit: limit.map(Box::new),
-        })
+        Some(Select { expression, from, where_, limit })
     }
 
     // @"*" | @@ { "," @@ }
     pub(super) fn p_select_expression(&mut self) -> Option<SelectExpression> {
-        if let Some(_) = self.attempt(|ctx| ctx.lit("*")) {
+        if self.attempt(|ctx| ctx.lit("*")).is_some() {
             return Some(SelectExpression { all: true, expressions: Vec::new() });
         }
-        let first = self.p_aliased_expression()?;
-        let mut exprs = vec![Box::new(first)];
+        let mut expressions = vec![self.p_aliased_expression()?];
         while let Some(expression) = self.attempt(|ctx| {
             ctx.lit(",")?;
             ctx.p_aliased_expression()
         }) {
-            exprs.push(Box::new(expression));
+            expressions.push(expression);
         }
-        Some(SelectExpression { all: false, expressions: exprs })
+        Some(SelectExpression { all: false, expressions })
     }
 
     // @@ ( "AS"? @Ident )?
@@ -143,43 +136,38 @@ impl<'a> Ctx<'a> {
             let _ = ctx.lit("AS");
             ctx.tok("Ident")
         });
-        Some(TableExpression { table: Some(Box::new(table)), as_: as_.unwrap_or_default() })
+        Some(TableExpression { table, as_: as_.unwrap_or_default() })
     }
 
     // ---- JSON path ---------------------------------------------------------------------------
     // @@ (@@)*
     pub(super) fn p_json_path(&mut self) -> Option<JSONPath> {
-        let base = self.p_identifier()?;
-        let mut elems: Vec<StdArc<JSONPathElement>> = Vec::new();
-        loop {
-            match self.attempt(super::part_01_lexer::Ctx::p_json_path_element) {
-                Some(expression) => elems.push(StdArc::new(expression)),
-                None => break,
-            }
+        let base_key = self.p_identifier()?;
+        let mut elements: Vec<StdArc<JSONPathElement>> = Vec::new();
+        while let Some(element) = self.attempt(super::part_01_lexer::Ctx::p_json_path_element) {
+            elements.push(StdArc::new(element));
         }
-        Some(JSONPath { base_key: Some(Box::new(base)), path_expr: elems, ..Default::default() })
+        Some(JSONPath::new(base_key, elements))
     }
 
     //   @@ | "[" @Int "]" | @".*" | @"[*]"
     pub(super) fn p_json_path_element(&mut self) -> Option<JSONPathElement> {
-        if let Some(k) = self.attempt(super::part_01_lexer::Ctx::p_object_key) {
-            return Some(JSONPathElement { key: Some(Box::new(k)), ..Default::default() });
+        if let Some(key) = self.attempt(super::part_01_lexer::Ctx::p_object_key) {
+            return Some(JSONPathElement::Key(key));
         }
-        if let Some(i) = self.attempt(|ctx| {
+        if let Some(index) = self.attempt(|ctx| {
             ctx.lit("[")?;
             let token = ctx.tok("Int")?;
             ctx.lit("]")?;
             engine::parse_int_base0(&token).ok()
         }) {
-            return Some(JSONPathElement { index: Some(i), ..Default::default() });
+            return Some(JSONPathElement::Index(index));
         }
         if self.attempt(|ctx| ctx.lit(".*")).is_some() {
-            return Some(JSONPathElement { object_wildcard: true, ..Default::default() });
+            return Some(JSONPathElement::ObjectWildcard);
         }
-        if self.attempt(|ctx| ctx.lit("[*]")).is_some() {
-            return Some(JSONPathElement { array_wildcard: true, ..Default::default() });
-        }
-        None
+        self.attempt(|ctx| ctx.lit("[*]"))?;
+        Some(JSONPathElement::ArrayWildcard)
     }
 
     //   "[" @LitString "]" | "." @@
@@ -190,15 +178,13 @@ impl<'a> Ctx<'a> {
             ctx.lit("]")?;
             Some(token)
         }) {
-            let mut literal = LiteralString::default();
-            literal.capture(&[string]).ok()?;
-            return Some(ObjectKey { lit: Some(literal), id: None });
+            return Some(ObjectKey::Lit(unquote(&string, "'")));
         }
         let id = self.attempt(|ctx| {
             ctx.lit(".")?;
             ctx.p_identifier()
         })?;
-        Some(ObjectKey { lit: None, id: Some(Box::new(id)) })
+        Some(ObjectKey::Id(id))
     }
 
     // @@ [ "AS" @Ident | "AS" @LitString ]
@@ -215,138 +201,139 @@ impl<'a> Ctx<'a> {
                 ctx.tok("LitString")
             }),
         };
-        Some(AliasedExpression { expression: Some(Box::new(expression)), as_: as_.unwrap_or_default() })
+        Some(AliasedExpression { expression, as_: as_.unwrap_or_default() })
+    }
+
+    //   @Ident | @QuotIdent
+    pub(super) fn p_identifier(&mut self) -> Option<Identifier> {
+        if let Some(token) = self.tok("Ident") {
+            return Some(Identifier(token));
+        }
+        let token = self.tok("QuotIdent")?;
+        Some(Identifier(unquote(&token, "\"")))
     }
 
     // ---- conditions --------------------------------------------------------------------------
     // @@ ( "OR" @@ )*
     pub(super) fn p_expression(&mut self) -> Option<Expression> {
-        let first = self.p_and_condition()?;
-        let mut and = vec![Box::new(first)];
-        loop {
-            let n = self.attempt(|ctx| {
-                ctx.lit("OR")?;
-                ctx.p_and_condition()
-            });
-            match n {
-                Some(term) => and.push(Box::new(term)),
-                None => break,
-            }
+        let mut and = vec![self.p_and_condition()?];
+        while let Some(term) = self.attempt(|ctx| {
+            ctx.lit("OR")?;
+            ctx.p_and_condition()
+        }) {
+            and.push(term);
         }
-        Some(Expression { and: and })
+        Some(Expression { and })
     }
 
     // "(" @@ ( "," @@ )* ")" | "[" @@ ( "," @@ )* "]"
     pub(super) fn p_list_expr(&mut self) -> Option<ListExpr> {
         for (open, close) in [("(", ")"), ("[", "]")] {
-            if let Some(elems) = self.attempt(|ctx| ctx.p_bracketed_expressions(open, close)) {
-                return Some(ListExpr { elements: elems });
+            if let Some(elements) = self.attempt(|ctx| ctx.p_bracketed_expressions(open, close)) {
+                return Some(ListExpr { elements });
             }
         }
         None
     }
 
     // open @@ ( "," @@ )* close
-    fn p_bracketed_expressions(&mut self, open: &str, close: &str) -> Option<Vec<Box<Expression>>> {
+    fn p_bracketed_expressions(&mut self, open: &str, close: &str) -> Option<Vec<Expression>> {
         self.lit(open)?;
-        let first = self.p_expression()?;
-        let mut elems = vec![Box::new(first)];
-        self.p_comma_expressions(&mut elems);
+        let mut elements = vec![self.p_expression()?];
+        self.p_comma_expressions(&mut elements);
         self.lit(close)?;
-        Some(elems)
+        Some(elements)
     }
 
-    // ( "," @@ )* appended to `dst`
-    pub(super) fn p_comma_expressions(&mut self, destination: &mut Vec<Box<Expression>>) {
+    // ( "," @@ )* appended to `destination`
+    pub(super) fn p_comma_expressions(&mut self, destination: &mut Vec<Expression>) {
         while let Some(expression) = self.attempt(|ctx| {
             ctx.lit(",")?;
             ctx.p_expression()
         }) {
-            destination.push(Box::new(expression));
+            destination.push(expression);
         }
     }
 
     // @@ ( "AND" @@ )*
     pub(super) fn p_and_condition(&mut self) -> Option<AndCondition> {
-        let first = self.p_condition()?;
-        let mut cs = vec![Box::new(first)];
-        loop {
-            let n = self.attempt(|ctx| {
-                ctx.lit("AND")?;
-                ctx.p_condition()
-            });
-            match n {
-                Some(condition) => cs.push(Box::new(condition)),
-                None => break,
-            }
+        let mut condition = vec![self.p_condition()?];
+        while let Some(next) = self.attempt(|ctx| {
+            ctx.lit("AND")?;
+            ctx.p_condition()
+        }) {
+            condition.push(next);
         }
-        Some(AndCondition { condition: cs })
+        Some(AndCondition { condition })
     }
 
     //   @@ | "NOT" @@
     pub(super) fn p_condition(&mut self) -> Option<Condition> {
         if let Some(operand) = self.attempt(super::part_01_lexer::Ctx::p_condition_operand) {
-            return Some(Condition { operand: Some(Box::new(operand)), not: None });
+            return Some(Condition::Operand(operand));
         }
-        let n = self.attempt(|ctx| {
+        let negated = self.attempt(|ctx| {
             ctx.lit("NOT")?;
             ctx.p_condition()
         })?;
-        Some(Condition { operand: None, not: Some(Box::new(n)) })
+        Some(Condition::Not(Box::new(negated)))
     }
 
     // @@ @@?
     pub(super) fn p_condition_operand(&mut self) -> Option<ConditionOperand> {
         let operand = self.p_operand()?;
-        let rhs = self.attempt(super::part_01_lexer::Ctx::p_condition_rhs);
-        Some(ConditionOperand { operand: Some(Box::new(operand)), condition_rhs: rhs.map(Box::new) })
+        let condition_rhs = self.attempt(super::part_01_lexer::Ctx::p_condition_rhs);
+        Some(ConditionOperand { operand, condition_rhs })
     }
 
     //   @@ | @@ | "IN" @@ | @@
     pub(super) fn p_condition_rhs(&mut self) -> Option<ConditionRHS> {
-        if let Some(x) = self.attempt(super::part_01_lexer::Ctx::p_compare) {
-            return Some(ConditionRHS { compare: Some(Box::new(x)), ..Default::default() });
+        if let Some(compare) = self.attempt(super::part_01_lexer::Ctx::p_compare) {
+            return Some(ConditionRHS::Compare(compare));
         }
-        if let Some(x) = self.attempt(super::part_01_lexer::Ctx::p_between) {
-            return Some(ConditionRHS { between: Some(Box::new(x)), ..Default::default() });
+        if let Some(between) = self.attempt(super::part_01_lexer::Ctx::p_between) {
+            return Some(ConditionRHS::Between(between));
         }
-        if let Some(x) = self.attempt(|ctx| {
+        if let Some(in_) = self.attempt(|ctx| {
             ctx.lit("IN")?;
             ctx.p_in()
         }) {
-            return Some(ConditionRHS { in_: Some(Box::new(x)), ..Default::default() });
+            return Some(ConditionRHS::In(in_));
         }
-        let x = self.attempt(super::part_01_lexer::Ctx::p_like)?;
-        Some(ConditionRHS { like: Some(Box::new(x)), ..Default::default() })
+        let like = self.attempt(super::part_01_lexer::Ctx::p_like)?;
+        Some(ConditionRHS::Like(like))
     }
 
     // @( "<>" | "<=" | ">=" | "=" | "<" | ">" | "!=" | "IS" "NOT" | "IS" ) @@
     pub(super) fn p_compare(&mut self) -> Option<Compare> {
-        let op = if let Some(operator) = self.lit_any(&["<>", "<=", ">=", "=", "<", ">", "!="]) {
-            operator
-        } else if let Some(operator) = self.attempt(|ctx| {
-            let is_word = ctx.lit("IS")?;
-            let not_word = ctx.lit("NOT")?;
-            Some(format!("{is_word}{not_word}")) // participle concatenates multiple captured tokens
-        }) {
-            operator
+        let operator = if let Some(symbol) = self.lit_any(&["<>", "<=", ">=", "=", "<", ">", "!="]) {
+            CompareOperator::from_symbol(&symbol)
+        } else if self
+            .attempt(|ctx| {
+                ctx.lit("IS")?;
+                ctx.lit("NOT")
+            })
+            .is_some()
+        {
+            CompareOperator::IsNot
         } else {
-            self.lit("IS")?
+            self.lit("IS")?;
+            CompareOperator::Is
         };
         let operand = self.p_operand()?;
-        Some(Compare { operator: op, operand: Some(Box::new(operand)) })
+        Some(Compare { operator, operand })
     }
 
     // "NOT"? "LIKE" @@ ( "ESCAPE" @@ )?
     pub(super) fn p_like(&mut self) -> Option<Like> {
         let not = self.attempt(|ctx| ctx.lit("NOT")).is_some();
         self.lit("LIKE")?;
-        let pat = self.p_operand()?;
-        let esc = self.attempt(|ctx| {
+        let pattern = self.p_operand()?;
+        let escape_char = self.attempt(|ctx| {
             ctx.lit("ESCAPE")?;
             ctx.p_operand()
         });
-        Some(Like { not: not, pattern: Some(Box::new(pat)), escape_char: esc.map(Box::new) })
+        Some(Like { not, pattern, escape_char })
     }
 
     // "NOT"? "BETWEEN" @@ "AND" @@
@@ -356,34 +343,35 @@ impl<'a> Ctx<'a> {
         let start = self.p_operand()?;
         self.lit("AND")?;
         let end = self.p_operand()?;
-        Some(Between { not: not, start: Some(Box::new(start)), end: Some(Box::new(end)) })
+        Some(Between { not, start, end })
     }
 
     //   @@ | @@
     pub(super) fn p_in(&mut self) -> Option<In> {
-        if let Some(j) = self.attempt(super::part_01_lexer::Ctx::p_json_path) {
-            return Some(In { j_path_expr: Some(Box::new(j)), list_expr: None });
+        if let Some(path) = self.attempt(super::part_01_lexer::Ctx::p_json_path) {
+            return Some(In::Path(path));
         }
         let list = self.attempt(super::part_01_lexer::Ctx::p_list_expr)?;
-        Some(In { j_path_expr: None, list_expr: Some(Box::new(list)) })
+        Some(In::List(list))
     }
 
     // ---- operands ----------------------------------------------------------------------------
     // @@ (@@)*
     pub(super) fn p_operand(&mut self) -> Option<Operand> {
         let left = self.p_mult_op()?;
-        let mut right: Vec<Box<OpFactor>> = Vec::new();
-        loop {
-            let n = self.attempt(|ctx| {
-                let op = ctx.lit_any(&["+", "-"])?;
-                let term = ctx.p_mult_op()?;
-                Some(OpFactor { op: op, right: Some(Box::new(term)) })
-            });
-            match n {
-                Some(f) => right.push(Box::new(f)),
-                None => break,
-            }
+        let mut right: Vec<(ArithOp, MultOp)> = Vec::new();
+        while let Some(factor) = self.attempt(|ctx| {
+            let symbol = ctx.lit_any(&["+", "-"])?;
+            let term = ctx.p_mult_op()?;
+            Some((ArithOp::from_symbol(&symbol), term))
+        }) {
+            right.push(factor);
         }
-        Some(Operand { left: Some(Box::new(left)), right: right })
+        Some(Operand { left, right })
     }
+}
+
+// unquote removes the enclosing quote characters of a literal token and translates the doubled quotes inside.
+pub(super) fn unquote(token: &str, quote: &str) -> String {
+    token[1..token.len() - 1].replace(&format!("{quote}{quote}"), quote)
 }

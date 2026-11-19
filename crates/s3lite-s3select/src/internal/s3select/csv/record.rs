@@ -26,19 +26,6 @@ pub struct Record {
 // NOTE(port): sql.Record is an interface; the trait is assumed to also carry `into_any` for the
 // `dst.(*Record)` type assertions.
 impl sql::Record for Record {
-    /// Get - gets the value for a column name. CSV fields do not have any
-    /// defined type (other than the default string). So this function
-    /// always returns fields using sql.FromBytes so that the type
-    /// specified/implied by the query can be used, or can be automatically
-    /// converted based on the query.
-    fn get_value(&self, name: &str) -> Result<Option<Box<sql::Value>>> {
-        let record = self;
-        let Some(&index) = record.name_index_map.get(name) else {
-            return record.get_by_position(name);
-        };
-        Ok(Some(record.field_at(index)))
-    }
-
     /// Set - sets the value for a column name.
     fn set(mut self: Box<Self>, name: &str, value: Box<sql::Value>) -> Result<Box<dyn sql::Record>> {
         Arc::make_mut(&mut self.column_names).push(name.to_string());
@@ -105,8 +92,8 @@ impl sql::Record for Record {
         Ok(())
     }
 
-    fn kvs(&self) -> Option<&jstream::KVS> {
-        None
+    fn fields(&self) -> sql::Fields<'_> {
+        sql::Fields::Columns(self)
     }
 
     fn json_kvs(&self) -> Option<&jstream::KVS> {
@@ -115,6 +102,20 @@ impl sql::Record for Record {
 
     fn into_any(self: Box<Self>) -> Box<dyn Any> {
         self
+    }
+}
+
+impl sql::Columns for Record {
+    /// Get - gets the value for a column name. CSV fields do not have any
+    /// defined type (other than the default string). So this function
+    /// always returns fields using sql.FromBytes so that the type
+    /// specified/implied by the query can be used, or can be automatically
+    /// converted based on the query.
+    fn get_value(&self, name: &str) -> Result<Box<sql::Value>> {
+        let Some(&index) = self.name_index_map.get(name) else {
+            return self.get_by_position(name);
+        };
+        Ok(self.field_at(index))
     }
 }
 
@@ -130,7 +131,7 @@ impl Record {
     }
 
     // a column that is not in the name index: `_N` addresses the Nth field (counting from 1)
-    fn get_by_position(&self, name: &str) -> Result<Option<Box<sql::Value>>> {
+    fn get_by_position(&self, name: &str) -> Result<Box<sql::Value>> {
         // TODO: Return Missing?
         let Some(after) = name.strip_prefix("_") else {
             return Err(anyhow!("column {name} not found"));
@@ -142,9 +143,9 @@ impl Record {
         let index = index - 1;
         if index < 0 {
             // If field index > number of columns, return null
-            return Ok(Some(sql::from_null()));
+            return Ok(sql::from_null());
         }
-        Ok(Some(self.field_at(index as i64)))
+        Ok(self.field_at(index as i64))
     }
 }
 

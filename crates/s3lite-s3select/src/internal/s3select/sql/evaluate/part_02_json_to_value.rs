@@ -33,24 +33,12 @@ fn json_scalar_to_value(scalar: &serde_json::Value) -> Box<Value> {
 
 impl PrimaryTerm {
     pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
-        if self.value.is_some() {
-            return self.value.as_ref().unwrap().eval_node(record);
-        } else if self.j_path_expr.is_some() {
-            return self.j_path_expr.as_ref().unwrap().eval_node(record, table_alias);
-        } else if self.list_expr.is_some() {
-            return self.list_expr.as_ref().unwrap().eval_node(record, table_alias);
-        } else if self.sub_expression.is_some() {
-            return self.sub_expression.as_ref().unwrap().eval_node(record, table_alias);
-        }
-        self.func_call.as_ref().unwrap().eval_node(record, table_alias)
-    }
-}
-
-impl FuncExpr {
-    pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
-        match self.get_function_name().as_str() {
-            AGG_FN_COUNT | AGG_FN_AVG | AGG_FN_MAX | AGG_FN_MIN | AGG_FN_SUM => self.get_aggregate(),
-            _ => self.eval_sql_fn_node(record, table_alias),
+        match self {
+            PrimaryTerm::Value(value) => Ok(value.eval_node()),
+            PrimaryTerm::Path(path) => path.eval_node(record, table_alias),
+            PrimaryTerm::List(list) => list.eval_node(record, table_alias),
+            PrimaryTerm::Sub(expression) => expression.eval_node(record, table_alias),
+            PrimaryTerm::Func(function) => function.eval_node(record, table_alias),
         }
     }
 }
@@ -58,22 +46,16 @@ impl FuncExpr {
 impl LitValue {
     // evalNode on a literal value is independent of the node being an
     // aggregation or a row function - it always returns a value.
-    pub(crate) fn eval_node(&self, _: Option<&dyn Record>) -> Result<Box<Value>> {
-        if self.int.is_some() {
-            let i = self.int.unwrap();
-            if i < i64::MAX as f64 && i > i64::MIN as f64 {
-                return Ok(from_int(i as i64));
-            }
-            return Ok(from_float(i));
-        } else if self.float.is_some() {
-            return Ok(from_float(self.float.unwrap()));
-        } else if self.string.is_some() {
-            return Ok(from_string(&self.string.as_ref().unwrap().0));
-        } else if self.boolean.is_some() {
-            return Ok(from_bool(self.boolean.unwrap().0));
-        } else if self.missing {
-            return Ok(from_missing());
+    fn eval_node(&self) -> Box<Value> {
+        match self {
+            // integers are the digits of a literal: never negative
+            LitValue::Int(i) if *i < i64::MAX as f64 => from_int(*i as i64),
+            LitValue::Int(i) => from_float(*i),
+            LitValue::Float(f) => from_float(*f),
+            LitValue::String(text) => from_string(text),
+            LitValue::Boolean(flag) => from_bool(*flag),
+            LitValue::Missing => from_missing(),
+            LitValue::Null => from_null(),
         }
-        Ok(from_null())
     }
 }

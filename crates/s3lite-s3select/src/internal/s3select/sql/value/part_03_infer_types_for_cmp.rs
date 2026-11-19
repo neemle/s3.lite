@@ -26,9 +26,7 @@ fn infer_both_untyped(left: &mut Value, right: &mut Value) {
     // Not numeric types at this point.
 
     // Check for bool inference
-    let b_a = left.bytes_to_bool();
-    let b_b = right.bytes_to_bool();
-    if let (Some(b_a), Some(b_b)) = (b_a, b_b) {
+    if let (Some(b_a), Some(b_b)) = (left.bytes_to_bool(), right.bytes_to_bool()) {
         left.set_bool(b_a);
         right.set_bool(b_b);
         return;
@@ -41,40 +39,25 @@ fn infer_both_untyped(left: &mut Value, right: &mut Value) {
     right.set_string(s_b);
 }
 
-// inferNumericPair infers numbers for two untyped values; false if they are not both numeric.
+// inferNumericPair infers numbers for two untyped values; false if they are not both numeric. (Go also has the
+// combination of an int and a float: it is never reached, as everything that is an int is a float too.)
 fn infer_numeric_pair(left: &mut Value, right: &mut Value) -> bool {
     // Check for numeric inference
-    let i_a = left.bytes_to_int();
-    let i_b = right.bytes_to_int();
-    if let (Some(i_a), Some(i_b)) = (i_a, i_b) {
+    if let (Some(i_a), Some(i_b)) = (left.bytes_to_int(), right.bytes_to_int()) {
         left.set_int(i_a);
         right.set_int(i_b);
         return true;
     }
 
-    let f_a = left.bytes_to_float();
-    let f_b = right.bytes_to_float();
-    if let (Some(f_a), Some(f_b)) = (f_a, f_b) {
+    if let (Some(f_a), Some(f_b)) = (left.bytes_to_float(), right.bytes_to_float()) {
         left.set_float(f_a);
         right.set_float(f_b);
-        return true;
-    }
-
-    // Check if they int and float combination.
-    if let (Some(i_a), Some(_)) = (i_a, f_b) {
-        left.set_int(i_a);
-        right.set_float(f_a.unwrap_or(0.0));
-        return true;
-    }
-    if let (Some(i_b), Some(f_a)) = (i_b, f_a) {
-        left.set_float(f_a);
-        right.set_int(i_b);
         return true;
     }
     false
 }
 
-// inferUntypedAgainst - `a` is untyped, but `b` has a fixed type.
+// inferUntypedAgainst - `a` is untyped (bytes), but `b` has a fixed type.
 fn infer_untyped_against(left: &mut Value, right: &Value) -> Result<()> {
     match &right.value {
         ValueData::String(_) => {
@@ -88,13 +71,13 @@ fn infer_untyped_against(left: &mut Value, right: &Value) -> Result<()> {
             } else if let Some(f_a) = left.bytes_to_float() {
                 left.set_float(f_a);
             } else {
-                return Err(anyhow!("Could not convert {} to a number", left.string()));
+                return Err(anyhow!("Could not convert {} to a number", go_bytes_string(&left.to_bytes().unwrap_or_default())));
             }
         }
 
         ValueData::Bool(_) => {
             let Some(b_a) = left.bytes_to_bool() else {
-                return Err(anyhow!("Could not convert {} to a boolean", left.string()));
+                return Err(anyhow!("Could not convert {} to a boolean", go_bytes_string(&left.to_bytes().unwrap_or_default())));
             };
             left.set_bool(b_a);
         }
@@ -104,23 +87,45 @@ fn infer_untyped_against(left: &mut Value, right: &Value) -> Result<()> {
     Ok(())
 }
 
+// goBytesString - fmt.Sprintf("%#v", []byte(text)).
+fn go_bytes_string(bytes: &[u8]) -> String {
+    let parts: Vec<String> = bytes.iter().map(|byte| format!("0x{byte:x}")).collect();
+    format!("[]byte{{{}}}", parts.join(", "))
+}
+
 // Value arithmetic functions: we do not expose them outside the
 // module. All arithmetic works only on numeric values with automatic
 // promotion to the "larger" type that can represent the value. TODO:
 // Add support for large number arithmetic.
 
 // Supported arithmetic operators
-pub(crate) const OP_PLUS: &str = "+";
-pub(crate) const OP_MINUS: &str = "-";
-pub(crate) const OP_DIVIDE: &str = "/";
-pub(crate) const OP_MULTIPLY: &str = "*";
-pub(crate) const OP_MODULO: &str = "%";
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ArithOp {
+    Plus,
+    Minus,
+    Divide,
+    Multiply,
+    Modulo,
+}
+
+impl ArithOp {
+    // the operator of one of the arithmetic symbols of the grammar
+    pub(crate) fn from_symbol(symbol: &str) -> ArithOp {
+        match symbol {
+            "+" => ArithOp::Plus,
+            "-" => ArithOp::Minus,
+            "/" => ArithOp::Divide,
+            "*" => ArithOp::Multiply,
+            _ => ArithOp::Modulo,
+        }
+    }
+}
 
 impl Value {
     // For arithmetic operations, if both values are numeric then the
     // operation shall succeed. If the types are unknown automatic type
     // conversion to a number is attempted.
-    pub(crate) fn arith_op(&mut self, op: &str, other: &mut Value) -> Result<()> {
+    pub(crate) fn arith_op(&mut self, op: ArithOp, other: &mut Value) -> Result<()> {
         infer_type_for_arith_op(self)?;
 
         infer_type_for_arith_op(other)?;
@@ -129,37 +134,21 @@ impl Value {
             return Err(err_invalid_data_type(err_arith_mismatched_types()).into());
         }
 
-        if !is_valid_arith_operator(op) {
-            return Err(err_invalid_data_type(err_arith_mismatched_types()).into());
-        }
-
-        let int_v = self.to_int();
-        let int_a = other.to_int();
-        if let (Some(int_v), Some(int_a)) = (int_v, int_a) {
-            let (res, error) = int_arith_op(op, int_v, int_a);
+        if let (ValueData::Int64(int_v), ValueData::Int64(int_a)) = (&self.value, &other.value) {
+            let res = int_arith_op(op, *int_v, *int_a)?;
             self.set_int(res);
-            match error {
-                Some(error) => Err(error),
-                None => Ok(()),
-            }
         } else {
             // Convert arguments to float
-            let fl_v = self.to_float().unwrap_or(0.0);
-            let fl_a = other.to_float().unwrap_or(0.0);
-            let (res, error) = float_arith_op(op, fl_v, fl_a);
+            let res = float_arith_op(op, self.to_float().unwrap_or(0.0), other.to_float().unwrap_or(0.0))?;
             self.set_float(res);
-            match error {
-                Some(error) => Err(error),
-                None => Ok(()),
-            }
         }
+        Ok(())
     }
 }
 
 pub(crate) fn infer_type_for_arith_op(value: &mut Value) -> Result<()> {
-    if value.to_bytes().is_none() {
-        return Ok(());
-    }
+    let ValueData::Bytes(bytes) = &value.value else { return Ok(()) };
+    let text = String::from_utf8_lossy(bytes).into_owned();
 
     if let Some(i) = value.bytes_to_int() {
         value.set_int(i);
@@ -170,12 +159,6 @@ pub(crate) fn infer_type_for_arith_op(value: &mut Value) -> Result<()> {
         value.set_float(f);
         return Ok(());
     }
-    let text: String;
-    if let ValueData::Bytes(bytes) = &value.value {
-        text = String::from_utf8_lossy(bytes).into_owned();
-    } else {
-        text = format!("{:?}", value.value);
-    }
     let error = anyhow!("Could not convert {text:?} to a number");
     Err(err_invalid_data_type(error).into())
 }
@@ -183,25 +166,19 @@ pub(crate) fn infer_type_for_arith_op(value: &mut Value) -> Result<()> {
 // All the bytesTo* functions defined below assume the value is a byte-slice.
 
 impl Value {
-    // Converts untyped value into int. The bool return implies success -
-    // it returns false only if there is a conversion failure.
+    // Converts untyped value into int. None only if there is a conversion failure.
     pub(crate) fn bytes_to_int(&self) -> Option<i64> {
-        let bytes = self.to_bytes().unwrap_or_default();
-        String::from_utf8_lossy(&bytes).trim().parse::<i64>().ok()
+        self.bytes_to_string().trim().parse::<i64>().ok()
     }
 
-    // Converts untyped value into float. The bool return implies success
-    // - it returns false only if there is a conversion failure.
+    // Converts untyped value into float. None only if there is a conversion failure.
     pub(crate) fn bytes_to_float(&self) -> Option<f64> {
-        let bytes = self.to_bytes().unwrap_or_default();
-        String::from_utf8_lossy(&bytes).trim().parse::<f64>().ok()
+        self.bytes_to_string().trim().parse::<f64>().ok()
     }
 
-    // Converts untyped value into bool. The second bool return implies
-    // success - it returns false in case of a conversion failure.
+    // Converts untyped value into bool. None only if there is a conversion failure.
     pub(crate) fn bytes_to_bool(&self) -> Option<bool> {
-        let bytes = self.to_bytes().unwrap_or_default();
-        match String::from_utf8_lossy(&bytes).trim().to_lowercase().as_str() {
+        match self.bytes_to_string().trim().to_lowercase().as_str() {
             "t" | "true" | "1" => Some(true),
             "f" | "false" | "0" => Some(false),
             _ => None,
@@ -210,132 +187,109 @@ impl Value {
 
     // bytesToString - never fails, but returns empty string if value is not bytes.
     pub(crate) fn bytes_to_string(&self) -> String {
-        let bytes = self.to_bytes().unwrap_or_default();
-        String::from_utf8_lossy(&bytes).into_owned()
+        match &self.value {
+            ValueData::Bytes(bytes) => String::from_utf8_lossy(bytes).into_owned(),
+            _ => String::new(),
+        }
     }
 
     // Calculates minimum or maximum of v and a and assigns the result to
     // v - it works only on numeric arguments, where `v` is already
-    // assumed to be numeric. Attempts conversion to numeric type for `a`
-    // (first int, then float) only if the underlying values do not have a
-    // type.
-    pub(crate) fn minmax(&mut self, other: &mut Value, is_max: bool, is_first_row: bool) -> Result<()> {
-        infer_type_for_arith_op(other)?;
-
-        if !other.is_numeric() {
-            return Err(err_arith_mismatched_types());
-        }
-
+    // assumed to be numeric and `a` is numeric (the aggregation converted
+    // it).
+    pub(crate) fn minmax(&mut self, other: &Value, is_max: bool, is_first_row: bool) {
         // In case of first row, set v to a.
         if is_first_row {
-            match other.to_int() {
-                Some(int_a) => self.set_int(int_a),
-                None => self.set_float(other.to_float().unwrap_or(0.0)),
+            match &other.value {
+                ValueData::Int64(int_a) => self.set_int(*int_a),
+                _ => self.set_float(other.to_float().unwrap_or(0.0)),
             }
-            return Ok(());
+            return;
         }
 
-        if let (Some(int_v), Some(int_a)) = (self.to_int(), other.to_int()) {
-            self.set_int(if is_max { int_v.max(int_a) } else { int_v.min(int_a) });
-            return Ok(());
+        if let (ValueData::Int64(int_v), ValueData::Int64(int_a)) = (&self.value, &other.value) {
+            self.set_int(if is_max { *int_v.max(int_a) } else { *int_v.min(int_a) });
+            return;
         }
 
         let float_v = self.to_float().unwrap_or(0.0);
         let float_a = other.to_float().unwrap_or(0.0);
         self.set_float(if is_max { float_v.max(float_a) } else { float_v.min(float_a) });
-        Ok(())
     }
 }
 
 pub(crate) fn infer_type_as_timestamp(value: &mut Value) -> Result<()> {
-    if let Some(text) = value.to_string() {
-        let time = parse_sql_timestamp(&text)?;
-        value.set_timestamp(time);
-    } else if let Some(bytes) = value.to_bytes() {
-        let text = String::from_utf8_lossy(&bytes).into_owned();
-        let time = parse_sql_timestamp(&text)?;
-        value.set_timestamp(time);
-    }
+    let text = match &value.value {
+        ValueData::String(text) => text.clone(),
+        ValueData::Bytes(_) => value.bytes_to_string(),
+        _ => return Ok(()),
+    };
+    let time = parse_sql_timestamp(&text)?;
+    value.set_timestamp(time);
     Ok(())
 }
 
 // inferTypeAsString is used to convert untyped values to string - it
 // is called when the caller requires a string context to proceed.
 pub(crate) fn infer_type_as_string(value: &mut Value) {
-    let Some(bytes) = value.to_bytes() else { return };
-
-    value.set_string(String::from_utf8_lossy(&bytes).into_owned());
-}
-
-pub(crate) fn is_valid_comparison_operator(op: &str) -> bool {
-    match op {
-        OP_LT | OP_LTE | OP_GT | OP_GTE | OP_EQ | OP_INEQ | OP_IS | OP_IS_NOT => {}
-        _ => return false,
+    if let ValueData::Bytes(_) = &value.value {
+        let text = value.bytes_to_string();
+        value.set_string(text);
     }
-    true
 }
 
-pub(crate) fn int_compare(op: &str, left: i64, right: i64) -> bool {
+pub(crate) fn int_compare(op: CmpOp, left: i64, right: i64) -> bool {
     match op {
-        OP_LT => return left < right,
-        OP_LTE => return left <= right,
-        OP_GT => return left > right,
-        OP_GTE => return left >= right,
-        OP_EQ => return left == right,
-        OP_INEQ => return left != right,
-        _ => {}
+        CmpOp::Lt => left < right,
+        CmpOp::Lte => left <= right,
+        CmpOp::Gt => left > right,
+        CmpOp::Gte => left >= right,
+        CmpOp::Eq => left == right,
+        CmpOp::Ineq => left != right,
     }
-    // This case does not happen
-    false
 }
 
-pub(crate) fn float_compare(op: &str, left: f64, right: f64) -> bool {
+pub(crate) fn float_compare(op: CmpOp, left: f64, right: f64) -> bool {
     let diff = (left - right).abs();
     match op {
-        OP_LT => return left < right,
-        OP_LTE => return left <= right,
-        OP_GT => return left > right,
-        OP_GTE => return left >= right,
-        OP_EQ => return diff < FLOAT_CMP_TOLERANCE,
-        OP_INEQ => return diff > FLOAT_CMP_TOLERANCE,
-        _ => {}
+        CmpOp::Lt => left < right,
+        CmpOp::Lte => left <= right,
+        CmpOp::Gt => left > right,
+        CmpOp::Gte => left >= right,
+        CmpOp::Eq => diff < FLOAT_CMP_TOLERANCE,
+        CmpOp::Ineq => diff > FLOAT_CMP_TOLERANCE,
     }
-    // This case does not happen
-    false
 }
 
-pub(crate) fn string_compare(op: &str, left: &str, right: &str) -> bool {
+pub(crate) fn string_compare(op: CmpOp, left: &str, right: &str) -> bool {
     match op {
-        OP_LT => return left < right,
-        OP_LTE => return left <= right,
-        OP_GT => return left > right,
-        OP_GTE => return left >= right,
-        OP_EQ => return left == right,
-        OP_INEQ => return left != right,
-        _ => {}
+        CmpOp::Lt => left < right,
+        CmpOp::Lte => left <= right,
+        CmpOp::Gt => left > right,
+        CmpOp::Gte => left >= right,
+        CmpOp::Eq => left == right,
+        CmpOp::Ineq => left != right,
     }
-    // This case does not happen
-    false
 }
 
-pub(crate) fn bool_compare(op: &str, left: bool, right: bool) -> Result<bool> {
+pub(crate) fn bool_compare(op: CmpOp, left: bool, right: bool) -> Result<bool> {
     match op {
-        OP_EQ => Ok(left == right),
-        OP_INEQ => Ok(left != right),
+        CmpOp::Eq => Ok(left == right),
+        CmpOp::Ineq => Ok(left != right),
         _ => Err(err_cmp_invalid_bool_operator()),
     }
 }
 
 // elementCompare compares two array elements with `op`.
-fn element_compare(op: &str, left: &Value, right: &Value) -> Result<bool> {
+fn element_compare(op: CmpOp, left: &Value, right: &Value) -> Result<bool> {
     let mut left = left.clone();
     let mut right = right.clone();
-    left.compare_op(op, &mut right)
+    left.compare_cmp(op, &mut right)
 }
 
-pub(crate) fn array_compare(op: &str, left: &[Value], right: &[Value]) -> Result<bool> {
+pub(crate) fn array_compare(op: CmpOp, left: &[Value], right: &[Value]) -> Result<bool> {
     match op {
-        OP_EQ => {
+        CmpOp::Eq => {
             if left.len() != right.len() {
                 return Ok(false);
             }
@@ -346,7 +300,7 @@ pub(crate) fn array_compare(op: &str, left: &[Value], right: &[Value]) -> Result
             }
             Ok(true)
         }
-        OP_INEQ => {
+        CmpOp::Ineq => {
             for (i, item) in left.iter().enumerate() {
                 if element_compare(op, item, &right[i])? {
                     return Ok(true);
@@ -356,16 +310,4 @@ pub(crate) fn array_compare(op: &str, left: &[Value], right: &[Value]) -> Result
         }
         _ => Err(err_cmp_invalid_bool_operator()),
     }
-}
-
-pub(crate) fn is_valid_arith_operator(op: &str) -> bool {
-    match op {
-        OP_PLUS => {}
-        OP_MINUS => {}
-        OP_DIVIDE => {}
-        OP_MULTIPLY => {}
-        OP_MODULO => {}
-        _ => return false,
-    }
-    true
 }

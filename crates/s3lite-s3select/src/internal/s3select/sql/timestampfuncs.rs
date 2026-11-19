@@ -5,80 +5,65 @@ use crate::prelude::*;
 
 use chrono::{Datelike, TimeZone, Timelike};
 
-pub(crate) const TIME_PART_YEAR: &str = "YEAR";
-pub(crate) const TIME_PART_MONTH: &str = "MONTH";
-pub(crate) const TIME_PART_DAY: &str = "DAY";
-pub(crate) const TIME_PART_HOUR: &str = "HOUR";
-pub(crate) const TIME_PART_MINUTE: &str = "MINUTE";
-pub(crate) const TIME_PART_SECOND: &str = "SECOND";
-pub(crate) const TIME_PART_TIMEZONE_HOUR: &str = "TIMEZONE_HOUR";
-
-pub fn extract(what: &str, timestamp: Time) -> Result<Box<Value>> {
-    match what {
-        TIME_PART_YEAR => Ok(from_int(timestamp.year() as i64)),
-        TIME_PART_MONTH => Ok(from_int(timestamp.month() as i64)),
-        TIME_PART_DAY => Ok(from_int(timestamp.day() as i64)),
-        TIME_PART_HOUR => Ok(from_int(timestamp.hour() as i64)),
-        TIME_PART_MINUTE => Ok(from_int(timestamp.minute() as i64)),
-        TIME_PART_SECOND => Ok(from_int(timestamp.second() as i64)),
-        TIME_PART_TIMEZONE_HOUR => {
-            let zone_offset = timestamp.offset().local_minus_utc();
-            Ok(from_int((zone_offset / 3600) as i64))
-        }
-        // the grammar has no other time word: TIMEZONE_MINUTE
-        _ => {
-            let zone_offset = timestamp.offset().local_minus_utc();
-            Ok(from_int(((zone_offset % 3600) / 60) as i64))
-        }
-    }
+pub(crate) fn extract(what: ExtractPart, timestamp: Time) -> Box<Value> {
+    let zone_offset = timestamp.offset().local_minus_utc();
+    from_int(match what {
+        ExtractPart::Part(TimePart::Year) => timestamp.year() as i64,
+        ExtractPart::Part(TimePart::Month) => timestamp.month() as i64,
+        ExtractPart::Part(TimePart::Day) => timestamp.day() as i64,
+        ExtractPart::Part(TimePart::Hour) => timestamp.hour() as i64,
+        ExtractPart::Part(TimePart::Minute) => timestamp.minute() as i64,
+        ExtractPart::Part(TimePart::Second) => timestamp.second() as i64,
+        ExtractPart::TimezoneHour => (zone_offset / 3600) as i64,
+        ExtractPart::TimezoneMinute => ((zone_offset % 3600) / 60) as i64,
+    })
 }
 
-// goAddDate - Go's t.AddDate(years, months, days) (normalizing overflow like Go).
-fn go_add_date(timestamp: Time, years: i32, months: i32, days: i32) -> Time {
-    let total = (timestamp.year() + years) as i64 * 12 + (timestamp.month0() as i64) + months as i64;
-    let y = total.div_euclid(12) as i32;
+// goAddDate - Go's t.AddDate(years, months, days) (normalizing overflow like Go); None when the date is out of the
+// range of the dates.
+fn go_add_date(timestamp: Time, years: i32, months: i32, days: i32) -> Option<Time> {
+    let total = (timestamp.year() as i64 + years as i64) * 12 + (timestamp.month0() as i64) + months as i64;
+    let y = i32::try_from(total.div_euclid(12)).ok()?;
     let month = total.rem_euclid(12) as u32;
-    let first = chrono::NaiveDate::from_ymd_opt(y, month + 1, 1).unwrap();
-    let date = first + chrono::Duration::days(timestamp.day() as i64 - 1 + days as i64);
+    let first = chrono::NaiveDate::from_ymd_opt(y, month + 1, 1)?;
+    let date = first.checked_add_signed(chrono::Duration::days(timestamp.day() as i64 - 1 + days as i64))?;
     let naive = date.and_time(timestamp.time());
-    timestamp.timezone().from_local_datetime(&naive).single().unwrap()
+    timestamp.timezone().from_local_datetime(&naive).single()
 }
 
-pub(crate) fn date_add(time_part: &str, qty: f64, timestamp: Time) -> Result<Box<Value>> {
-    let duration: chrono::Duration;
-    match time_part {
-        TIME_PART_YEAR => return Ok(from_timestamp(go_add_date(timestamp, qty as i32, 0, 0))),
-        TIME_PART_MONTH => return Ok(from_timestamp(go_add_date(timestamp, 0, qty as i32, 0))),
-        TIME_PART_DAY => return Ok(from_timestamp(go_add_date(timestamp, 0, 0, qty as i32))),
-        TIME_PART_HOUR => duration = chrono::Duration::hours(qty as i64),
-        TIME_PART_MINUTE => duration = chrono::Duration::minutes(qty as i64),
-        TIME_PART_SECOND => duration = chrono::Duration::seconds(qty as i64),
-        _ => return Err(err_not_implemented()),
-    }
-    Ok(from_timestamp(timestamp + duration))
+pub(crate) fn date_add(time_part: TimePart, qty: f64, timestamp: Time) -> Result<Box<Value>> {
+    let out_of_range = || anyhow!("DATE_ADD() result is out of the range of timestamps");
+    let shifted = match time_part {
+        TimePart::Year => go_add_date(timestamp, qty as i32, 0, 0),
+        TimePart::Month => go_add_date(timestamp, 0, qty as i32, 0),
+        TimePart::Day => go_add_date(timestamp, 0, 0, qty as i32),
+        TimePart::Hour => chrono::Duration::try_hours(qty as i64).and_then(|duration| timestamp.checked_add_signed(duration)),
+        TimePart::Minute => chrono::Duration::try_minutes(qty as i64).and_then(|duration| timestamp.checked_add_signed(duration)),
+        TimePart::Second => chrono::Duration::try_seconds(qty as i64).and_then(|duration| timestamp.checked_add_signed(duration)),
+    };
+    shifted.map(from_timestamp).ok_or_else(out_of_range)
 }
 
 // dateDiff computes the difference between two times in terms of the
 // `timePart` which can be years, months, days, hours, minutes or
 // seconds. For difference in years, months or days, the time part,
 // including timezone is ignored.
-pub(crate) fn date_diff(time_part: &str, ts1: Time, ts2: Time) -> Result<Box<Value>> {
+pub(crate) fn date_diff(time_part: TimePart, ts1: Time, ts2: Time) -> Box<Value> {
     if ts2 < ts1 {
-        let mut difference = date_diff(time_part, ts2, ts1)?;
+        let mut difference = date_diff(time_part, ts2, ts1);
         difference.negate();
-        return Ok(difference);
+        return difference;
     }
 
     let duration = ts2.signed_duration_since(ts1);
-    match time_part {
-        TIME_PART_YEAR => Ok(from_int(whole_years_between(ts1, ts2))),
-        TIME_PART_MONTH => Ok(from_int(months_since_epoch_year0(ts2) - months_since_epoch_year0(ts1))),
-        TIME_PART_DAY => Ok(from_int(duration.num_days())),
-        TIME_PART_HOUR => Ok(from_int(duration.num_hours())),
-        TIME_PART_MINUTE => Ok(from_int(duration.num_minutes())),
-        TIME_PART_SECOND => Ok(from_int(duration.num_seconds())),
-        _ => Err(err_not_implemented()),
-    }
+    from_int(match time_part {
+        TimePart::Year => whole_years_between(ts1, ts2),
+        TimePart::Month => months_since_epoch_year0(ts2) - months_since_epoch_year0(ts1),
+        TimePart::Day => duration.num_days(),
+        TimePart::Hour => duration.num_hours(),
+        TimePart::Minute => duration.num_minutes(),
+        TimePart::Second => duration.num_seconds(),
+    })
 }
 
 // wholeYearsBetween - completed years from ts1 to ts2 (ts1 <= ts2), ignoring the time part.

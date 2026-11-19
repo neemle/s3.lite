@@ -88,15 +88,11 @@ pub(crate) fn jsonpath_eval<'a>(path: &[Arc<JSONPathElement>], node: PathNode<'a
     }
     let rest = &path[1..];
 
-    if let Some(key) = path[0].key.as_ref() {
-        jsonpath_key_eval(&key.key_string(), rest, node)
-    } else if let Some(idx) = path[0].index {
-        jsonpath_index_eval(idx as usize, rest, node)
-    } else if path[0].object_wildcard {
-        jsonpath_object_wildcard_eval(rest, node)
-    } else {
-        // the one element left of the grammar: the array wildcard
-        jsonpath_array_wildcard_eval(rest, node)
+    match &*path[0] {
+        JSONPathElement::Key(key) => jsonpath_key_eval(key.key_string(), rest, node),
+        JSONPathElement::Index(index) => jsonpath_index_eval(*index as usize, rest, node),
+        JSONPathElement::ObjectWildcard => jsonpath_object_wildcard_eval(rest, node),
+        JSONPathElement::ArrayWildcard => jsonpath_array_wildcard_eval(rest, node),
     }
 }
 

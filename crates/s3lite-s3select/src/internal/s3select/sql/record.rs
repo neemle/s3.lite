@@ -32,9 +32,6 @@ pub struct WriteCSVOpts {
 
 // Record - is a type containing columns and their values.
 pub trait Record: std::any::Any + Send {
-    // Get returns Ok(None) for Go's (nil, nil).
-    fn get_value(&self, name: &str) -> Result<Option<Box<Value>>>;
-
     // Set a value.
     // Can return a different record type.
     fn set(self: Box<Self>, name: &str, value: Box<Value>) -> Result<Box<dyn Record>>;
@@ -45,12 +42,27 @@ pub trait Record: std::any::Any + Send {
     fn duplicate(&self, destination: Option<Box<dyn Record>>) -> Box<dyn Record>;
     fn reset(&mut self);
 
-    // The fields of the record when it is an object: JSON and Parquet records (None for CSV)
-    fn kvs(&self) -> Option<&jstream::KVS>;
+    // How the columns of the record are found: by key in the object of a JSON or Parquet record, by name or position
+    // in a CSV record
+    fn fields(&self) -> Fields<'_>;
 
     // The fields of the record when it comes from JSON input (the only input with a FROM path)
     fn json_kvs(&self) -> Option<&jstream::KVS>;
 
     // Rust-only helper to emulate Go's `dst.(*T)` type assertions.
     fn into_any(self: Box<Self>) -> Box<dyn std::any::Any>;
+}
+
+// The columns of a record, as the paths of an expression find them.
+pub(crate) enum Fields<'a> {
+    // the fields of an object
+    Object(&'a jstream::KVS),
+    // the columns of a record that has no structure
+    Columns(&'a dyn Columns),
+}
+
+// The record of a CSV object: its columns are found by name, or by position (_1, _2, ...).
+pub(crate) trait Columns {
+    // the value of a column: null when the record has no such field
+    fn get_value(&self, name: &str) -> Result<Box<Value>>;
 }

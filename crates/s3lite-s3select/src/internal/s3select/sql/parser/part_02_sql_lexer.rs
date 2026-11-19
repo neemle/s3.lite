@@ -20,7 +20,7 @@ pub(crate) static SQL_LEXER: std::sync::LazyLock<lexer::Definition> = std::sync:
 });
 
 // SQLParser is used to parse SQL statements
-pub(crate) static SQL_PARSER: std::sync::LazyLock<participle::Parser<Select>> = std::sync::LazyLock::new(|| {
+pub(crate) static SQL_PARSER: std::sync::LazyLock<participle::Parser> = std::sync::LazyLock::new(|| {
     let symbols = SQL_LEXER.symbols();
     let names: Vec<&str> = symbols.iter().map(std::string::String::as_str).collect();
     let grammar = participle::engine::Grammar::build("Select", GRAMMAR, &names).expect("the SQL grammar compiles");

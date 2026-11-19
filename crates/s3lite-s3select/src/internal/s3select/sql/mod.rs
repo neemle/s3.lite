@@ -10,7 +10,6 @@ pub(crate) use errors::*;
 mod evaluate;
 pub(crate) use evaluate::*;
 mod funceval;
-pub(crate) use funceval::*;
 mod jsonpath;
 pub(crate) use jsonpath::*;
 mod parser;

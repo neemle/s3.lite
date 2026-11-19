@@ -32,12 +32,6 @@ impl Default for Record {
 // NOTE(port): sql.Record is an interface; the trait is assumed to also carry `into_any` for the
 // `dst.(*Record)` type assertions.
 impl sql::Record for Record {
-    /// Get - gets the value for a column name.
-    fn get_value(&self, _name: &str) -> Result<Option<Box<sql::Value>>> {
-        // Get is implemented directly in the sql package.
-        Err(anyhow!("not implemented here"))
-    }
-
     /// Reset the record.
     fn reset(&mut self) {
         let record = self;
@@ -87,8 +81,8 @@ impl sql::Record for Record {
         w.error()
     }
 
-    fn kvs(&self) -> Option<&jstream::KVS> {
-        Some(&self.kvs)
+    fn fields(&self) -> sql::Fields<'_> {
+        sql::Fields::Object(&self.kvs)
     }
 
     fn json_kvs(&self) -> Option<&jstream::KVS> {
