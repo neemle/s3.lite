@@ -113,14 +113,10 @@ impl IAMSys {
             // we can safely remove credentials for this parent user
             // associated with any of the provider configurations.
             //
-            // If there is no roleARN mapped to the user, the user may be
-            // coming from a policy claim based openid provider.
-            let role_arns = parent_info.role_arns.to_slice();
-            if role_arns.is_empty() {
-                iam_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("parentUser: {parent_user} had no roleArns mapped!")), &[]);
-                continue;
-            }
-            let role_arn = role_arns[0].clone();
+            // A user that comes from a policy claim based openid provider is
+            // mapped to the dummy roleARN: get_parent_users always maps at
+            // least one roleARN to a parent user.
+            let role_arn = parent_info.role_arns.to_slice().swap_remove(0);
             let open_id_config = self.open_id_config.read().duplicate();
             let user = match open_id_config.lookup_user(&role_arn, &parent_info.sub_claim_value).await {
                 Ok(user) => user,

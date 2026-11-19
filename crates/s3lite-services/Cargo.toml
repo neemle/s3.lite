@@ -96,7 +96,7 @@ procfs = { workspace = true }
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }
 s3lite-msgp = { path = "../s3lite-msgp" }
-s3lite-testkit = { path = "../s3lite-testkit", features = ["scripted-http", "site-pair"] }
+s3lite-testkit = { path = "../s3lite-testkit", features = ["scripted-http", "site-pair", "ldap-server", "oidc-provider"] }
 md-5 = { workspace = true }
 percent-encoding = { workspace = true }
 
