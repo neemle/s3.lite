@@ -299,10 +299,9 @@ impl XlMetaV1Object {
         let mut crc = hash_deterministic_string(copy.meta.iter().flatten());
         copy.meta = None;
 
-        if let Ok(bytes) = copy.marshal_msg(meta_data_pool_get()) {
-            crc ^= xxhash_rust::xxh64::xxh64(&bytes, 0);
-            meta_data_pool_put(bytes);
-        }
+        let bytes = copy.encode_msg(meta_data_pool_get());
+        crc ^= xxhash_rust::xxh64::xxh64(&bytes, 0);
+        meta_data_pool_put(bytes);
 
         // Combine upper and lower part
         let temporary: [u8; 4] = ((crc ^ (crc >> 32)) as u32).to_le_bytes();

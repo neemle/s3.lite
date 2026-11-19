@@ -211,3 +211,10 @@ fn the_bytes_of_the_data_are_reachable_through_the_vector_it_wraps() {
     assert!(data.version_ok(), "no data has no version to be wrong");
     assert!(data.after_version().is_empty());
 }
+
+#[test]
+fn many_keys_are_removed_from_few_entries() {
+    let mut data = data_of(&[("a", &[1]), ("b", &[2]), ("c", &[3])]);
+    assert!(data.remove(&["a", "c", "x", "y", "z", "w"]));
+    assert_eq!(data.list().0, ["b"]);
+}

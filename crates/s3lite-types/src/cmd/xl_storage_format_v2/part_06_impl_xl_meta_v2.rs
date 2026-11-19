@@ -329,7 +329,7 @@ pub(super) fn requested_version_bytes(version_id: &str) -> Result<[u8; 16]> {
 
 /// The 16 bytes of a version id; zero for the empty and the "null" id.
 fn version_id_bytes(version_id: &str) -> Result<[u8; 16]> {
-    if version_id == "" || version_id == NULL_VERSION_ID {
+    if version_id == NULL_VERSION_ID {
         return Ok([0u8; 16]);
     }
     Ok(*uuid::Uuid::parse_str(version_id)?.as_bytes())

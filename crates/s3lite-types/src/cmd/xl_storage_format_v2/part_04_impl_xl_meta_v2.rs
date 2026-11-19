@@ -55,10 +55,6 @@ impl XlMetaV2 {
         x.versions.resize(versions, XlMetaV2ShallowVersion::default());
         x.data = data;
         x.meta_v = meta_v;
-        if let Err(error) = x.data.validate() {
-            x.data.repair();
-            storage_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("xlMetaV2.loadIndexed: data validation failed: {}. {} entries after repair", error, x.data.entries())), &[]);
-        }
         decode_versions(buffer, versions, |i: usize, hdr: &[u8], metadata: &[u8]| -> Result<()> {
             x.versions[i].header.unmarshal_v(header_v, hdr)?;
             x.versions[i].meta = metadata.to_vec();
@@ -82,11 +78,8 @@ impl XlMetaV2 {
     fn reindex_version(&mut self, index: usize, version: XlMetaV2Version) {
         let meta_len = self.versions[index].meta.len();
         let version = version.for_storage(self.settings.meta_prefix);
-        if let Ok(metadata) = version.marshal_msg(Vec::with_capacity(meta_len + 10)) {
-            // Override both if fine.
-            self.versions[index].header = version.header();
-            self.versions[index].meta = metadata;
-        }
+        self.versions[index].meta = version.encode_msg(Vec::with_capacity(meta_len + 10));
+        self.versions[index].header = version.header();
     }
 
     /// Clears the compression indexes written by the releases between 2023-12-02 and 2024-10-29 (upstream issue
@@ -237,7 +230,7 @@ impl XlMetaV2 {
         if !ver.valid() {
             return Err(anyhow!("attempted to add invalid version"));
         }
-        let encoded = ver.marshal_msg(Vec::new())?;
+        let encoded = ver.encode_msg(Vec::new());
 
         // returns error if we have exceeded configured object max versions
         if (x.versions.len() + 1) as i64 > x.settings.max_versions {
@@ -277,7 +270,7 @@ impl XlMetaV2 {
         for ver in x.versions.iter() {
             // Add header
             temporary.clear();
-            temporary = ver.header.marshal_msg(temporary)?;
+            temporary = ver.header.encode_msg(temporary);
             destination = msgp::append_bytes(destination, &temporary);
 
             // Add full meta
@@ -360,10 +353,7 @@ fn skip_verified_legacy_crc<'a>(metadata: &[u8], buffer: &'a [u8], minor: u16) -
 
 // bytes.Contains
 pub(super) fn bytes_contains(haystack: &[u8], n: &[u8]) -> bool {
-    if n.len() == 0 {
-        return true;
-    }
-    haystack.windows(n.len()).any(|w| w == n)
+    haystack.windows(n.len()).any(|window| window == n)
 }
 
 pub(crate) const EMPTY_UUID: &str = "00000000-0000-0000-0000-000000000000";

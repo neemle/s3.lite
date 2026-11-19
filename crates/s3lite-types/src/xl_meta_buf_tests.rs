@@ -74,7 +74,7 @@ fn the_indexed_list_gives_every_version_and_refuses_one_that_is_not_valid() {
     let mut invalid = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
     let mut stored = stored_version(&invalid, 0);
     stored.object_v2.as_mut().unwrap().mod_time = 0;
-    invalid.versions[0].meta = stored.marshal_msg(Vec::new()).unwrap();
+    invalid.versions[0].meta = stored.encode_msg(Vec::new());
     assert!(is(&indexed(&invalid).0.list_versions("bucket", "object", true).unwrap_err(), &StorageError::FileCorrupt));
 
     let mut garbage = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
@@ -371,4 +371,64 @@ fn a_buffer_that_is_too_short_for_its_metadata_is_corrupt() {
     let cut = &buffer[..13 + length - 1];
     let error = read_xl_meta_no_data(&mut &cut[..], cut.len() as i64).unwrap_err();
     assert!(!error.to_string().is_empty(), "{error}");
+}
+
+/// An indexed xl.meta of one version whose header is `header` and whose metadata is empty.
+fn buf_with_header_bytes(header: &[u8]) -> XlMetaBuf {
+    let mut bytes = s3lite_msgp::append_uint(Vec::new(), XL_HEADER_VERSION as u64);
+    bytes = s3lite_msgp::append_uint(bytes, XL_META_VERSION as u64);
+    bytes = s3lite_msgp::append_int(bytes, 1);
+    bytes = s3lite_msgp::append_bytes(bytes, header);
+    XlMetaBuf(s3lite_msgp::append_bytes(bytes, &[0xc0]))
+}
+
+#[test]
+fn a_header_that_does_not_decode_ends_the_header_scans_without_an_answer() {
+    let broken = buf_with_header_bytes(&[0xc1, 0xc1]);
+    assert!(!broken.is_latest_delete_marker(), "no answer is no delete marker");
+    assert!(broken.all_hidden(true), "the listing finds nothing it could show before the damage");
+    assert!(file_info_of_buf(&broken).is_err());
+    let valid_header = XlMetaV2VersionHeader { version_id: version_bytes(FIRST_VERSION), mod_time: SECOND, type_: DELETE_TYPE, ..Default::default() }.encode_msg(Vec::new());
+    let fine = buf_with_header_bytes(&valid_header);
+    assert!(fine.is_latest_delete_marker());
+    assert!(fine.all_hidden(true) && !fine.all_hidden(false));
+}
+
+fn file_info_of_buf(buffer: &XlMetaBuf) -> anyhow::Result<FileInfo> {
+    buffer.to_file_info("bucket", "object", "", true)
+}
+
+#[test]
+fn a_metadata_length_beyond_the_file_is_an_error_for_the_layouts_with_and_without_a_checksum() {
+    let meta = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
+    for minor in [1u8, 2] {
+        let mut buffer = legacy_layout(&meta, minor);
+        // The metadata is a bin 8 or 16: claim 60000 bytes in a bin 32.
+        let payload = legacy_payload(&meta);
+        let header_length = s3lite_msgp::append_bytes(Vec::new(), &payload).len() - payload.len();
+        let mut claimed = buffer[..8].to_vec();
+        claimed.extend_from_slice(&[0xc6, 0, 0, 0xea, 0x60]);
+        claimed.extend_from_slice(&buffer[8 + header_length..]);
+        buffer = claimed;
+        let error = read_metadata(&buffer).unwrap_err();
+        if minor == 1 {
+            assert_eq!(error.to_string(), "unexpected end of file");
+        } else {
+            let message = error.to_string();
+            assert!(message.starts_with("buffer shorter than expected (buflen: ") && message.ends_with("want: 60013): file is corrupted"), "{message}");
+        }
+    }
+}
+
+#[test]
+fn a_file_of_the_older_layout_with_only_free_versions_lists_none() {
+    let mut meta = with_free_version();
+    meta.versions.retain(|version| version.header.free_version());
+    for buffer in [encoded(&meta), legacy_layout(&meta, 2)] {
+        let listing = get_file_info_versions(&buffer, "bucket", "object", false).unwrap();
+        assert!(listing.versions.is_empty());
+        assert_eq!(listing.free_versions.len(), 1);
+    }
+    let all = get_all_file_info_versions(&legacy_layout(&with_free_version(), 2), "bucket", "object", true).unwrap();
+    assert_eq!(all.versions.len(), 3);
 }

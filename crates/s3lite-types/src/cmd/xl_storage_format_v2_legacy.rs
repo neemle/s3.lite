@@ -5,18 +5,6 @@ use super::*;
 use s3lite_msgp as msgp;
 use indexmap::IndexMap;
 
-/// t.UTC().Format(time.RFC3339Nano): the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
-fn go_rfc3339_nano(time: &Timestamp) -> String {
-    let text = time.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
-    match text.find('.') {
-        Some(dot) => {
-            let frac = text[dot + 1..text.len() - 1].trim_end_matches('0');
-            if frac.is_empty() { format!("{}Z", &text[..dot]) } else { format!("{}.{}Z", &text[..dot], frac) }
-        }
-        None => text,
-    }
-}
-
 /// Rewrites the RFC 3339 timestamp stored under `key` (logical spelling; the upstream spelling is found as well) to UTC.
 fn utc_timestamp_key(sys: &mut msgp::Nilable<IndexMap<String, Vec<u8>>>, key: &str) {
     let stored = [key.to_string(), MetaPrefix::Upstream.to_stored(key).into_owned()];
@@ -25,7 +13,7 @@ fn utc_timestamp_key(sys: &mut msgp::Nilable<IndexMap<String, Vec<u8>>>, key: &s
     };
     let value = sys[&key].clone();
     if let Ok(tm) = chrono::DateTime::parse_from_rfc3339(&String::from_utf8_lossy(&value)) {
-        sys.insert(key, go_rfc3339_nano(&Timestamp(tm.with_timezone(&chrono::Utc))).into_bytes());
+        sys.insert(key, rfc3339_nano(&Timestamp(tm.with_timezone(&chrono::Utc))).into_bytes());
     }
 }
 

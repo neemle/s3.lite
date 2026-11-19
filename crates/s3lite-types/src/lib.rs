@@ -81,3 +81,7 @@ mod xl_meta_merge_tests;
 mod xl_meta_inline_tests;
 #[cfg(test)]
 mod xl_meta_formats_tests;
+#[cfg(test)]
+mod xl_meta_misc_tests;
+#[cfg(test)]
+mod xl_meta_codec_tests;

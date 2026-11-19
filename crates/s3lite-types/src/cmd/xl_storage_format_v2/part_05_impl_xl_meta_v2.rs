@@ -55,13 +55,7 @@ impl XlMetaV2 {
         let prev_mod = x.versions[index].header.mod_time;
         let mut prev_meta = std::mem::take(&mut x.versions[index].meta);
         prev_meta.clear();
-        match ver.marshal_msg(prev_meta) {
-            Ok(meta) => x.versions[index].meta = meta,
-            Err(error) => {
-                x.versions[index].meta = Vec::new();
-                return Err(error);
-            }
-        }
+        x.versions[index].meta = ver.encode_msg(prev_meta);
         x.versions[index].header = ver.header();
         if prev_mod != x.versions[index].header.mod_time {
             x.sort_by_mod_time();
@@ -102,15 +96,7 @@ impl XlMetaV2 {
         }
 
         // We should sort.
-        x.versions.sort_by(|left, right| {
-            if left.header.sorts_before(right.header) {
-                std::cmp::Ordering::Less
-            } else if right.header.sorts_before(left.header) {
-                std::cmp::Ordering::Greater
-            } else {
-                std::cmp::Ordering::Equal
-            }
-        });
+        x.versions.sort_by(|left, right| right.header.sorts_before(left.header).cmp(&left.header.sorts_before(right.header)));
     }
 
     /// DeleteVersion deletes the version specified by version id.

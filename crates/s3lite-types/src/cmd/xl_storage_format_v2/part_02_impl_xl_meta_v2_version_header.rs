@@ -98,24 +98,17 @@ impl XlMetaV2Version {
 
     /// Valid xl meta xlMetaV2Version is valid
     pub fn valid(&self) -> bool {
-        let j = self;
-        if !j.type_.valid() {
-            return false;
+        match self.type_ {
+            LEGACY_TYPE => self.object_v1.as_ref().is_some_and(|object| object.valid()),
+            OBJECT_TYPE => self.object_v2.as_ref().is_some_and(|object| {
+                object.erasure_algorithm.valid()
+                    && object.bitrot_checksum_algo.valid()
+                    && is_xl_meta_erasure_info_valid(object.erasure_m, object.erasure_n)
+                    && object.mod_time > 0
+            }),
+            DELETE_TYPE => self.delete_marker.as_ref().is_some_and(|marker| marker.mod_time > 0),
+            _ => false,
         }
-        if j.type_ == LEGACY_TYPE {
-            return j.object_v1.is_some() &&
-                j.object_v1.as_ref().unwrap().valid();
-        } else if j.type_ == OBJECT_TYPE {
-            return j.object_v2.is_some() &&
-                j.object_v2.as_ref().unwrap().erasure_algorithm.valid() &&
-                j.object_v2.as_ref().unwrap().bitrot_checksum_algo.valid() &&
-                is_xl_meta_erasure_info_valid(j.object_v2.as_ref().unwrap().erasure_m, j.object_v2.as_ref().unwrap().erasure_n) &&
-                j.object_v2.as_ref().unwrap().mod_time > 0;
-        } else if j.type_ == DELETE_TYPE {
-            return j.delete_marker.is_some() &&
-                j.delete_marker.as_ref().unwrap().mod_time > 0;
-        }
-        false
     }
 
     /// header will return a shallow header of the version.
@@ -125,17 +118,15 @@ impl XlMetaV2Version {
         if j.free_version() {
             flags |= XL_FLAG_FREE_VERSION;
         }
-        if j.type_ == OBJECT_TYPE && j.object_v2.as_ref().unwrap().uses_data_dir() {
+        // The signature below needs the object of an object version as well: one without it is no version to index.
+        let object = if j.type_ == OBJECT_TYPE { Some(j.object_v2.as_ref().unwrap()) } else { None };
+        if object.is_some_and(|object| object.uses_data_dir()) {
             flags |= XL_FLAG_USES_DATA_DIR;
         }
-        if j.type_ == OBJECT_TYPE && j.object_v2.as_ref().unwrap().inline_data() {
+        if object.is_some_and(|object| object.inline_data()) {
             flags |= XL_FLAG_INLINE_DATA;
         }
-        let (mut ec_m, mut ec_n): (u8, u8) = (0, 0);
-        if j.type_ == OBJECT_TYPE && j.object_v2.is_some() {
-            ec_m = j.object_v2.as_ref().unwrap().erasure_m as u8;
-            ec_n = j.object_v2.as_ref().unwrap().erasure_n as u8;
-        }
+        let (ec_m, ec_n) = object.map_or((0, 0), |object| (object.erasure_m as u8, object.erasure_n as u8));
         XlMetaV2VersionHeader {
             version_id: j.get_version_id(),
             mod_time: j.get_mod_time().unix_nanos(),
@@ -257,10 +248,9 @@ impl XlMetaV2DeleteMarker {
         // Marshal metadata
         let mut crc = hash_deterministic_bytes(copy.meta_sys.iter());
         copy.meta_sys = msgp::Nilable::nil();
-        if let Ok(bytes) = copy.marshal_msg(meta_data_pool_get()) {
-            crc ^= xxhash_rust::xxh64::xxh64(&bytes, 0);
-            meta_data_pool_put(bytes);
-        }
+        let bytes = copy.encode_msg(meta_data_pool_get());
+        crc ^= xxhash_rust::xxh64::xxh64(&bytes, 0);
+        meta_data_pool_put(bytes);
 
         // Combine upper and lower part
         let temporary: [u8; 4] = ((crc ^ (crc >> 32)) as u32).to_le_bytes();

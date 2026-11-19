@@ -42,7 +42,7 @@ fn header_v1(header: &XlMetaV2VersionHeader) -> Vec<u8> {
 #[test]
 fn a_version_header_of_each_format_version_decodes_what_that_version_stored() {
     let header = sample_header();
-    let current = header.marshal_msg(Vec::new()).unwrap();
+    let current = header.encode_msg(Vec::new());
     let mut decoded = XlMetaV2VersionHeader::default();
     assert!(decoded.unmarshal_v(XL_HEADER_VERSION, &current).unwrap().is_empty());
     assert_eq!(decoded, header);
@@ -61,14 +61,14 @@ fn a_version_header_of_each_format_version_decodes_what_that_version_stored() {
 
 #[test]
 fn a_version_header_of_an_unknown_format_version_is_refused() {
-    let error = XlMetaV2VersionHeader::default().unmarshal_v(4, &sample_header().marshal_msg(Vec::new()).unwrap()).unwrap_err();
+    let error = XlMetaV2VersionHeader::default().unmarshal_v(4, &sample_header().encode_msg(Vec::new())).unwrap_err();
     assert_eq!(error.to_string(), "unknown xlHeaderVersion: 4");
 }
 
 #[test]
 fn a_cut_or_mismatching_version_header_is_an_error_in_every_format_version() {
     let header = sample_header();
-    for (version, encoded) in [(1u8, header_v1(&header)), (2, header_v2(&header)), (XL_HEADER_VERSION, header.marshal_msg(Vec::new()).unwrap())] {
+    for (version, encoded) in [(1u8, header_v1(&header)), (2, header_v2(&header)), (XL_HEADER_VERSION, header.encode_msg(Vec::new()))] {
         for length in 0..encoded.len() {
             assert!(XlMetaV2VersionHeader::default().unmarshal_v(version, &encoded[..length]).is_err(), "format {version}, {length} bytes");
         }
@@ -98,7 +98,7 @@ fn the_replication_timestamps_of_a_marker_of_metadata_version_one_are_converted_
     let replica = key("replica-timestamp");
     let upstream = "x-minio-internal-replication-timestamp";
     let stored = marker_with(&[(&timestamp, "2024-01-02T03:04:05+02:00"), (&replica, "2024-01-02T03:04:05.120+01:00"), ("other", "2024-01-02T03:04:05+02:00")]);
-    let bytes = stored.marshal_msg(Vec::new()).unwrap();
+    let bytes = stored.encode_msg(Vec::new());
 
     let mut converted = XlMetaV2Version::default();
     converted.unmarshal_v(1, &bytes).unwrap();
@@ -113,13 +113,13 @@ fn the_replication_timestamps_of_a_marker_of_metadata_version_one_are_converted_
     // The upstream spelling is found, and a value that is no time stays.
     let upstream_marker = marker_with(&[(upstream, "2024-01-02T03:04:05+02:00"), (&replica, "yesterday")]);
     let mut converted = XlMetaV2Version::default();
-    converted.unmarshal_v(0, &upstream_marker.marshal_msg(Vec::new()).unwrap()).unwrap();
+    converted.unmarshal_v(0, &upstream_marker.encode_msg(Vec::new())).unwrap();
     assert_eq!(sys_text(&converted, &timestamp).as_deref(), Some("2024-01-02T01:04:05Z"), "read in the logical spelling");
     assert_eq!(sys_text(&converted, &replica).as_deref(), Some("yesterday"));
 
     // A marker without them, and a version that does not decode.
     let mut plain = XlMetaV2Version::default();
-    plain.unmarshal_v(1, &marker_with(&[("other", "v")]).marshal_msg(Vec::new()).unwrap()).unwrap();
+    plain.unmarshal_v(1, &marker_with(&[("other", "v")]).encode_msg(Vec::new())).unwrap();
     assert!(XlMetaV2Version::default().unmarshal_v(1, &bytes[..bytes.len() - 3]).is_err());
     let error = XlMetaV2Version::default().unmarshal_v(XL_META_VERSION + 1, &bytes).unwrap_err();
     assert_eq!(error.to_string(), "unknown xlMetaVersion: 4");
@@ -133,23 +133,23 @@ fn a_decoded_object_has_no_empty_part_tags_and_does_not_keep_the_indexes_of_the_
     meta.add_version(tagless).unwrap();
     let mut version = stored_version(&meta, 0);
     version.object_v2.as_mut().unwrap().part_e_tags = msgp::Nilable::new(vec![String::new(), String::new()]);
-    let bytes = version.marshal_msg(Vec::new()).unwrap();
+    let bytes = version.encode_msg(Vec::new());
     let mut decoded = XlMetaV2Version::default();
     decoded.unmarshal_v(XL_META_VERSION, &bytes).unwrap();
     assert!(decoded.object_v2.as_ref().unwrap().part_e_tags.is_nil(), "tags that are all empty are none");
 
     version.object_v2.as_mut().unwrap().part_e_tags = msgp::Nilable::new(vec!["t".to_string(), String::new()]);
     let mut decoded = XlMetaV2Version::default();
-    decoded.unmarshal_v(XL_META_VERSION, &version.marshal_msg(Vec::new()).unwrap()).unwrap();
+    decoded.unmarshal_v(XL_META_VERSION, &version.encode_msg(Vec::new())).unwrap();
     assert_eq!(decoded.object_v2.as_ref().unwrap().part_e_tags.len(), 2);
 
     // Decoding over a version that had indexes: the omitted field is cleared.
     let mut with_indexes = version.clone();
     with_indexes.object_v2.as_mut().unwrap().part_indices = msgp::Nilable::new(vec![vec![1], vec![2]]);
     let mut reused = XlMetaV2Version::default();
-    reused.unmarshal_v(XL_META_VERSION, &with_indexes.marshal_msg(Vec::new()).unwrap()).unwrap();
+    reused.unmarshal_v(XL_META_VERSION, &with_indexes.encode_msg(Vec::new())).unwrap();
     assert_eq!(reused.object_v2.as_ref().unwrap().part_indices.len(), 2);
-    reused.unmarshal_v(XL_META_VERSION, &version.marshal_msg(Vec::new()).unwrap()).unwrap();
+    reused.unmarshal_v(XL_META_VERSION, &version.encode_msg(Vec::new())).unwrap();
     assert!(reused.object_v2.as_ref().unwrap().part_indices.is_empty());
 }
 
@@ -330,4 +330,33 @@ fn the_older_object_is_read_from_its_json_with_missing_keys_as_zero() {
     assert!(object.meta.is_none() && object.parts.is_empty() && object.erasure.checksums.is_empty());
     let json = serde_json::to_value(&object).unwrap();
     assert!(json.get("meta").is_none() && json.get("parts").is_none() && json.get("versionId").is_none(), "empty values are not written");
+}
+
+#[test]
+fn the_indexes_of_a_file_written_with_the_upstream_prefix_are_repaired_as_well() {
+    let mut meta = XlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::Upstream);
+    meta.insert_version(compressed_object(WINDOW, &[1 << 20, 1 << 20], vec![vec![1], vec![2]])).unwrap();
+    let needle = b"\xbcX-Minio-Internal-compression";
+    assert!(meta.versions[0].meta.windows(needle.len()).any(|window| window == needle), "stored with the upstream prefix");
+    let mut loaded = XlMetaV2::default();
+    loaded.load(&with_meta_version(&encoded(&meta), 2)).unwrap();
+    assert!(stored_version(&loaded, 0).object_v2.unwrap().part_indices.is_empty());
+}
+
+#[test]
+fn indexes_that_are_fewer_than_the_parts_are_cleared_as_far_as_they_go() {
+    assert!(indexes_after_load(compressed_object(WINDOW, &[1 << 20, 1 << 20], vec![vec![1]]), 2).is_empty());
+    assert_eq!(indexes_after_load(compressed_object(WINDOW, &[1 << 20, 9 << 20], vec![vec![1], vec![2]]), 2), [vec![], vec![2u8]]);
+}
+
+#[test]
+fn a_version_header_that_is_decoded_again_loses_the_state_of_the_first_decode_in_every_field() {
+    let mut reused = XlMetaV2Version::default();
+    let first = XlMetaV2Version { type_: OBJECT_TYPE, object_v2: Some(Box::new(XlMetaV2Object { part_indices: msgp::Nilable::new(vec![vec![1]]), ..Default::default() })), ..Default::default() };
+    reused.unmarshal_v(XL_META_VERSION, &first.encode_msg(Vec::new())).unwrap();
+    let second = XlMetaV2Version { type_: OBJECT_TYPE, object_v2: Some(Box::new(XlMetaV2Object::default())), ..Default::default() };
+    reused.unmarshal_v(XL_META_VERSION, &second.encode_msg(Vec::new())).unwrap();
+    assert!(reused.object_v2.as_ref().unwrap().part_indices.is_empty());
+    reused.unmarshal_v(XL_META_VERSION, &second.encode_msg(Vec::new())).unwrap();
+    assert!(reused.object_v2.as_ref().unwrap().part_indices.is_empty(), "nothing to clear");
 }

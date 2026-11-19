@@ -3,6 +3,7 @@
 use crate::cmd::*;
 use crate::internal::bucket::replication;
 use crate::internal::http as xhttp;
+use crate::reloc::erasure::{X_SRV_DATA_MOV, X_SRV_HEALING};
 use crate::domain::types::RequestError;
 use crate::xl_meta_fixtures_tests::*;
 use s3lite_time::Timestamp;
@@ -399,7 +400,7 @@ fn a_free_version_over_an_object_with_no_time_cannot_be_inserted() {
     let mut meta = tiered_meta();
     let mut version = stored_version(&meta, 1);
     version.object_v2.as_mut().unwrap().mod_time = 0;
-    meta.versions[1].meta = version.marshal_msg(Vec::new()).unwrap();
+    meta.versions[1].meta = version.encode_msg(Vec::new());
     let mut change = FileInfo { version_id: FIRST_VERSION.into(), ..Default::default() };
     change.set_tier_free_version_id(FREE_VERSION_ID);
     let error = meta.add_free_version(change).unwrap_err();
@@ -432,4 +433,145 @@ fn versions_share_a_data_directory_unless_the_data_is_inline_or_tiered() {
     let mut damaged = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000), object(SECOND_VERSION, FIRST_DIR, 2_000)]);
     damaged.versions[0].meta = vec![0xc1];
     assert_eq!(damaged.shared_data_dir_count_str(FIRST_VERSION, FIRST_DIR), 0, "a version that does not decode shares nothing");
+}
+
+#[test]
+fn a_free_version_is_skipped_by_the_latest_request_and_found_by_its_id_or_when_nothing_else_is_left() {
+    let meta = with_free_version();
+    let latest = meta.to_file_info_for(&request("")).unwrap();
+    assert_eq!((latest.version_id.as_str(), latest.num_versions), (SECOND_VERSION, 2));
+    let wanting_free = FileInfoRequest { incl_free_vers: true, ..request("") };
+    let latest = meta.to_file_info_for(&wanting_free).unwrap();
+    assert_eq!(latest.version_id, SECOND_VERSION, "free versions are the last resort");
+    let free = meta.to_file_info_for(&request(FREE_VERSION_ID)).unwrap();
+    assert!(free.tier_free_version());
+    assert_eq!(meta.to_file_info_for(&request(FIRST_VERSION)).unwrap().num_versions, 2);
+
+    let mut only_free = meta.clone();
+    only_free.versions.retain(|version| version.header.free_version());
+    assert!(is(&only_free.to_file_info_for(&request("")).unwrap_err(), &StorageError::FileNotFound));
+    let last_resort = only_free.to_file_info_for(&wanting_free).unwrap();
+    assert!(last_resort.tier_free_version() && last_resort.is_latest);
+    assert_eq!(last_resort.version_id, FREE_VERSION_ID);
+
+    // A free version that does not decode is not there.
+    let mut damaged = only_free.clone();
+    damaged.versions[0].meta = vec![0xc1];
+    assert!(is(&damaged.to_file_info_for(&wanting_free).unwrap_err(), &StorageError::FileNotFound));
+    // One that decodes to something that is no file info.
+    let mut undecodable = only_free;
+    undecodable.versions[0].meta = XlMetaV2Version::default().encode_msg(Vec::new());
+    assert!(is(&undecodable.to_file_info_for(&wanting_free).unwrap_err(), &StorageError::FileNotFound));
+}
+
+fn legacy_object_for_dirs() -> XlMetaV1Object {
+    XlMetaV1Object {
+        version: "1.0.1".into(),
+        format: "xl".into(),
+        stat: StatInfo { size: 1, mod_time: Timestamp::from_secs_nanos(500, 0), ..Default::default() },
+        erasure: ErasureInfo { algorithm: "ReedSolomon".into(), data_blocks: 2, parity_blocks: 2, block_size: 1 << 20, distribution: vec![1, 2, 3, 4], ..Default::default() },
+        data_dir: "legacy".into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_data_directories_and_inline_keys_of_every_version_are_listed() {
+    let mut legacy = XlMetaV2::default();
+    legacy.load_or_convert(&serde_json::to_vec(&legacy_object_for_dirs()).unwrap()).unwrap();
+    assert_eq!(legacy.get_data_dirs().unwrap(), ["legacy"]);
+
+    let mut broken_object = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
+    broken_object.versions[0].meta = XlMetaV2Version { type_: OBJECT_TYPE, ..Default::default() }.encode_msg(Vec::new());
+    assert_eq!(broken_object.get_data_dirs().unwrap_err().to_string(), "obj.ObjectV2 unexpectedly nil");
+    let mut broken_legacy = legacy;
+    broken_legacy.versions[0].meta = XlMetaV2Version { type_: LEGACY_TYPE, ..Default::default() }.encode_msg(Vec::new());
+    assert_eq!(broken_legacy.get_data_dirs().unwrap_err().to_string(), "obj.ObjectV1 unexpectedly nil");
+    let mut garbage = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
+    garbage.versions[0].meta = vec![0xc1];
+    assert!(garbage.get_data_dirs().is_err());
+}
+
+#[test]
+fn an_object_of_no_size_is_stored_with_an_empty_inline_entry() {
+    let mut empty = object(FIRST_VERSION, FIRST_DIR, 1_000);
+    empty.size = 0;
+    empty.parts.clear();
+    let meta = meta_of([empty]);
+    assert_eq!(meta.data.find(FIRST_VERSION), Some([].as_slice()));
+    let sized = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
+    assert!(sized.data.is_empty(), "an object with data on the drives has no inline entry");
+}
+
+#[test]
+fn the_parts_and_the_metadata_of_a_version_are_stored_as_they_are_given() {
+    let mut stored = object(FIRST_VERSION, FIRST_DIR, 1_000);
+    stored.parts = vec![
+        ObjectPartInfo { number: 1, size: 6, actual_size: 6, e_tag: "tag".into(), index: vec![1], ..Default::default() },
+        ObjectPartInfo { number: 2, size: 4, actual_size: 4, ..Default::default() },
+    ];
+    stored.checksum = Some(vec![5, 6]);
+    for (name, value) in [
+        ("custom", "user"),
+        (key("kept").as_str(), "internal"),
+        (X_SRV_HEALING.as_str(), "true"),
+        (X_SRV_DATA_MOV.as_str(), "true"),
+    ] {
+        stored.metadata.insert(name.to_string(), value.to_string());
+    }
+    stored.set_tier_free_version_id(FREE_VERSION_ID);
+    stored.set_tier_free_version();
+    let meta = meta_of([stored]);
+    let read = meta.to_file_info_for(&request(FIRST_VERSION)).unwrap();
+    assert_eq!((read.parts[0].e_tag.as_str(), read.parts[1].e_tag.as_str()), ("tag", ""));
+    assert_eq!((read.parts[0].index.clone(), read.parts[1].index.clone()), (vec![1], Vec::new()));
+    assert_eq!(read.checksum, Some(vec![5, 6]));
+    assert_eq!(read.metadata["custom"], "user");
+    assert_eq!(read.metadata[&key("kept")], "internal");
+    for skipped in [X_SRV_HEALING.as_str(), X_SRV_DATA_MOV.as_str()] {
+        assert!(!read.metadata.contains_key(skipped), "{skipped}");
+    }
+    assert!(!read.tier_free_version() && read.tier_free_version_id().is_empty(), "the free version bookkeeping is not stored");
+}
+
+#[test]
+fn a_version_of_an_unknown_type_is_neither_deleted_nor_updated() {
+    let mut meta = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
+    meta.versions[0].header.type_ = VersionType(9);
+    assert!(is(&meta.delete_version(deletion(FIRST_VERSION)).unwrap_err(), &StorageError::FileVersionNotFound));
+    let update = FileInfo { version_id: FIRST_VERSION.into(), ..Default::default() };
+    assert!(is(&meta.update_object_version(update).unwrap_err(), &StorageError::FileVersionNotFound));
+}
+
+#[test]
+fn a_delete_that_follows_a_pending_purge_removes_the_object_and_adds_the_marker() {
+    let mut meta = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
+    let change = with_purge(delete_marker_request(FIRST_VERSION), &replication::VERSION_PURGE_PENDING);
+    assert_eq!(meta.delete_version(change).unwrap(), FIRST_DIR);
+    assert_eq!(ids(&meta), [FIRST_VERSION]);
+    assert!(meta.is_latest_delete_marker(), "the object is replaced by a marker of the same id");
+}
+
+#[test]
+fn a_tiered_version_is_found_behind_the_other_versions() {
+    let mut meta = meta_of([transitioned(FIRST_VERSION, FIRST_DIR, 1_000), marker(MARKER_VERSION, 2_000)]);
+    assert_eq!(meta.delete_version(tier_deletion(FIRST_VERSION)).unwrap(), FIRST_DIR);
+    assert_eq!(ids(&meta), [MARKER_VERSION, FREE_VERSION_ID]);
+}
+
+#[test]
+fn a_marker_that_carries_state_is_updated_and_a_completed_purge_removes_it() {
+    let mut stored = marker(MARKER_VERSION, 2_000);
+    stored.metadata.insert(key("replica-status"), "REPLICA".to_string());
+    let mut meta = meta_of([stored]);
+    let mut change = FileInfo { mark_deleted: true, ..delete_marker_request(MARKER_VERSION) };
+    change.replication_state.reset_statuses_map = HashMap::from([("arn".to_string(), "reset-id".to_string())]);
+    meta.delete_version(change).unwrap();
+    assert_eq!(meta_text(&meta, 0, &key("replica-status")).as_deref(), Some("REPLICA"), "what was there stays");
+    assert_eq!(meta_text(&meta, 0, "arn").as_deref(), Some("reset-id"));
+
+    let mut completed = meta_of([marker(MARKER_VERSION, 2_000)]);
+    let finished = FileInfo { mark_deleted: true, ..with_purge(delete_marker_request(MARKER_VERSION), &replication::VERSION_PURGE_COMPLETE) };
+    completed.delete_version(finished).unwrap();
+    assert!(completed.versions.is_empty());
 }

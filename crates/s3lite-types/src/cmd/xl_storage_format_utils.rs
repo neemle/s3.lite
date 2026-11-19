@@ -171,7 +171,7 @@ fn file_info_from_indexed(buffer: &XlMetaBuf, volume: &str, path_: &str, version
     match buffer.to_file_info(volume, path_, version_id, true) {
         Ok(f) => Ok(f),
         // This special case is needed to handle len(xlMeta.versions) == 0
-        Err(error) if buffer.0.len() != 0 && error.to_string() == StorageError::FileNotFound.to_string() => {
+        Err(error) if error.to_string() == StorageError::FileNotFound.to_string() => {
             Ok(no_versions_file_info(volume, path_, version_id))
         }
         Err(error) => Err(error),

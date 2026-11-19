@@ -41,16 +41,15 @@ pub(super) fn time_unix_nano(ns: i64) -> Timestamp {
 }
 
 // t.UTC().Format(time.RFC3339Nano)
-pub(super) fn rfc3339_nano(time: &Timestamp) -> String {
-    // Go's time.RFC3339Nano: the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
-    let text = time.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
-    match text.find('.') {
-        Some(dot) => {
-            let frac = text[dot + 1..text.len() - 1].trim_end_matches('0');
-            if frac.is_empty() { format!("{}Z", &text[..dot]) } else { format!("{}.{}Z", &text[..dot], frac) }
-        }
-        None => text,
+pub(crate) fn rfc3339_nano(time: &Timestamp) -> String {
+    // Go's time.RFC3339Nano: the fraction has no trailing zeros
+    let utc = time.with_timezone(&chrono::Utc);
+    let seconds = utc.format("%Y-%m-%dT%H:%M:%S");
+    let nanoseconds = utc.timestamp_subsec_nanos();
+    if nanoseconds == 0 {
+        return format!("{seconds}Z");
     }
+    format!("{seconds}.{}Z", format!("{nanoseconds:09}").trim_end_matches('0'))
 }
 
 // uuid.UUID(b).String()
