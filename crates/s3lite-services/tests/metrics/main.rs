@@ -2,6 +2,7 @@
 //! groups, the realtime metrics of the admin API and the authorization of a scrape.
 #![recursion_limit = "512"]
 mod authorize;
+mod bare_node;
 mod drive_faults;
 mod fake_target;
 mod heal_metrics;

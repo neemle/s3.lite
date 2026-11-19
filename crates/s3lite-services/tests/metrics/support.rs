@@ -129,7 +129,11 @@ pub struct V3Scrape {
 
 impl V3Scrape {
     pub fn of(server: &TestServer) -> V3Scrape {
-        V3Scrape { collection: new_metric_groups(server.app) }
+        V3Scrape::of_app(server.app)
+    }
+
+    pub fn of_app(app: &'static AppState) -> V3Scrape {
+        V3Scrape { collection: new_metric_groups(app) }
     }
 
     /// The exposition of the metrics below `path`, none when no group matches.
