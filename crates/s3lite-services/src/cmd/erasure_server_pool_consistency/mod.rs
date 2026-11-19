@@ -7,3 +7,6 @@ mod part_03_reconcile_stored_object_tags;
 pub(crate) use part_01_ctx_err::*;
 pub use part_02_impl_erasure_server_pools::*;
 pub use part_03_reconcile_stored_object_tags::*;
+
+#[cfg(test)]
+mod tests;
