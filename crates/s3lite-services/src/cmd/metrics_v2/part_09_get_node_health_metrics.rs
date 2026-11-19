@@ -2,7 +2,6 @@
 use s3lite_ctx::Ctx;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::atomic::Ordering;
 use crate::internal::logger;
 use std::borrow::Cow;
 use super::*;
@@ -81,10 +80,6 @@ pub(crate) fn get_dist_lock_metrics(app: &'static AppState, options: MetricsGrou
         ..Default::default()
     };
     mg.register_read(app, move |_ctx: Ctx| async move {
-        if !app.rt.is_dist_erasure.load(Ordering::SeqCst) {
-            return vec![];
-        }
-
         let state = app.infra.lock_server.read().clone().unwrap().stats();
 
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(3);
@@ -150,3 +145,6 @@ pub(crate) fn get_notification_metrics(app: &'static AppState, options: MetricsG
     });
     Arc::new(group)
 }
+
+#[cfg(test)]
+mod tests;

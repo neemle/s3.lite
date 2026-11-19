@@ -163,3 +163,6 @@ impl RealtimeMetrics {
         legacy
     }
 }
+
+#[cfg(test)]
+mod tests;

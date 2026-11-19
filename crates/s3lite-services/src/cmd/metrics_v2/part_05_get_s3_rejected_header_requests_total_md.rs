@@ -102,7 +102,7 @@ pub(crate) fn get_srv_process_resident_memory() -> MetricDescription {
 }
 
 pub(crate) fn get_srv_process_virtual_memory() -> MetricDescription {
-    MetricDescription::new(NODE_METRIC_NAMESPACE, PROCESS_SUBSYSTEM, MEMORY, "Virtual memory size in bytes".to_string(), GAUGE_METRIC)
+    MetricDescription::new(NODE_METRIC_NAMESPACE, PROCESS_SUBSYSTEM, VIRTUAL_MEMORY, "Virtual memory size in bytes".to_string(), GAUGE_METRIC)
 }
 
 pub(crate) fn get_srv_process_cpu_time() -> MetricDescription {

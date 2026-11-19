@@ -165,7 +165,8 @@ pub(crate) fn get_cluster_usage_metrics(app: &'static AppState, options: Metrics
         ..Default::default()
     };
     group.register_read(app, move |ctx: Ctx| async move {
-        let Some(obj_layer) = app.infra.object_layer() else { return Vec::new() };
+        // The group depends on the object layer: it is up when this runs.
+        let obj_layer = app.infra.object_layer().unwrap();
 
         let data_usage_info = match load_data_usage_from_backend(&ctx.to_token(), obj_layer).await {
             Ok(data_usage_info) => data_usage_info,
@@ -186,3 +187,6 @@ pub(crate) fn get_cluster_usage_metrics(app: &'static AppState, options: Metrics
     });
     Arc::new(group)
 }
+
+#[cfg(test)]
+mod tests;

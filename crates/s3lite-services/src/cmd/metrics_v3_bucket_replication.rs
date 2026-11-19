@@ -120,6 +120,14 @@ fn set_target_replication_metrics(metrics: &mut MetricValues, bucket: &str, targ
     set_histogram_values(metrics, BUCKET_REPL_LATENCY_MS, &latency, &[BUCKET_L, bucket, OPERATION_L, "upload", TARGET_ARN_L, target_arn]);
 }
 
+/// Sets the replication metrics of a bucket for each of its targets, when it replicated anything.
+fn set_bucket_replication_metrics(metrics: &mut MetricValues, bucket: &str, bucket_stats: &BucketStats) {
+    let replication = &bucket_stats.replication_stats;
+    for (arn, stat) in replication.stats.iter().filter(|_| replication.has_replication_usage()) {
+        set_target_replication_metrics(metrics, bucket, arn, bucket_stats, stat);
+    }
+}
+
 pub(crate) fn load_bucket_replication_metrics(app: &AppState, ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache, buckets: &[String]) -> Result<()> {
     if app.repl.site_replication_sys.is_enabled() {
         return Ok(());
@@ -135,14 +143,11 @@ pub(crate) fn load_bucket_replication_metrics(app: &AppState, ctx: &Ctx, metrics
 
     let bucket_repl_stats = s3lite_rt::block_on(current_replication_stats(&app.repl).get_all_latest(&data_usage_info.buckets_usage)).unwrap_or_default();
     for bucket in buckets.iter() {
-        let Some(bucket_stats) = bucket_repl_stats.get(bucket) else { continue };
-        let replication = &bucket_stats.replication_stats;
-        if replication.has_replication_usage() {
-            for (arn, stat) in replication.stats.iter() {
-                set_target_replication_metrics(metrics, bucket, arn, bucket_stats, stat);
-            }
-        }
+        bucket_repl_stats.get(bucket).iter().for_each(|bucket_stats| set_bucket_replication_metrics(metrics, bucket, bucket_stats));
     }
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

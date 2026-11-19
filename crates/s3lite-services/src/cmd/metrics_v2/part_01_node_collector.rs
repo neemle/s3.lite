@@ -236,6 +236,7 @@ pub(crate) const LAST_ACTIVITY_TIME: MetricName = Cow::Borrowed("last_activity_n
 pub(crate) const START_TIME_METRIC: MetricName = Cow::Borrowed("starttime_seconds");
 pub(crate) const UP_TIME: MetricName = Cow::Borrowed("uptime_seconds");
 pub(crate) const MEMORY: MetricName = Cow::Borrowed("resident_memory_bytes");
+pub(crate) const VIRTUAL_MEMORY: MetricName = Cow::Borrowed("virtual_memory_bytes");
 pub(crate) const CPU_METRIC: MetricName = Cow::Borrowed("cpu_total_seconds");
 
 pub(crate) const EXPIRY_MISSED_TASKS: MetricName = Cow::Borrowed("expiry_missed_tasks");

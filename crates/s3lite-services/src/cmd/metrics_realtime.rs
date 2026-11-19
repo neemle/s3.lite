@@ -72,11 +72,16 @@ impl LocalCollector<'_> {
     }
 
     fn collect_cpu(&mut self) {
+        self.record_cpu(host_stats::cpu_times());
+    }
+
+    /// The CPU metrics of the host given the CPU times it reported (or why it could not).
+    fn record_cpu(&mut self, times: Result<admin_types::TimesStat>) {
         let mut cpu_metrics = admin_types::CPUMetrics {
             collected_at: utc_now(),
             ..Default::default()
         };
-        match host_stats::cpu_times() {
+        match times {
             Err(error) => self.report.realtime_metrics.errors.push(format!("{}: {} (cpuTimes)", self.host_name, error)),
             // not collecting per-cpu stats: the total of all CPUs
             Ok(times) => cpu_metrics.times_stat = Some(times),
@@ -92,9 +97,14 @@ impl LocalCollector<'_> {
     }
 
     fn collect_rpc(&mut self) {
-        match &*self.app.infra.grid.load() {
+        self.record_rpc(self.app.infra.grid.load().as_ref().map(|grid| grid.conn_stats()));
+    }
+
+    /// The RPC metrics of the host given the connection statistics of its grid (none while there is no grid).
+    fn record_rpc(&mut self, grid_stats: Option<admin_types::RPCMetrics>) {
+        match grid_stats {
             None => self.report.realtime_metrics.errors.push(format!("{}: Grid not initialized", self.host_name)),
-            Some(grid) => self.report.aggregated.metrics.rpc = Some(grid.conn_stats()),
+            Some(stats) => self.report.aggregated.metrics.rpc = Some(stats),
         }
     }
 
@@ -162,9 +172,13 @@ pub async fn collect_local_metrics(app: &AppState, types: admin_types::MetricTyp
 
 /// The I/O counters of a drive; none when they cannot be read.
 fn drive_io_stats(drive: &admin_types::Disk) -> Option<admin_types::DiskIOStats> {
-    // The call can fail. Keep the shared cross-platform error handling.
-    let stats = disk::get_drive_stats(drive.major, drive.minor).ok()?;
-    Some(admin_types::DiskIOStats {
+    // The call can fail: a drive that is not a device of its own (a tmpfs, a network mount) has no counters.
+    disk::get_drive_stats(drive.major, drive.minor).ok().map(|stats| io_stats_of(&stats))
+}
+
+/// The I/O counters the kernel keeps of a device, as the admin API reports them.
+fn io_stats_of(stats: &disk::IOStats) -> admin_types::DiskIOStats {
+    admin_types::DiskIOStats {
         read_i_os: stats.read_i_os,
         read_merges: stats.read_merges,
         read_sectors: stats.read_sectors,
@@ -183,19 +197,17 @@ fn drive_io_stats(drive: &admin_types::Disk) -> Option<admin_types::DiskIOStats>
         flush_i_os: stats.flush_i_os,
         flush_ticks: stats.flush_ticks,
         ..Default::default()
-    })
+    }
 }
 
-/// The metric of an online drive: its operation counts and its I/O counters.
-fn online_drive_metric(drive: &admin_types::Disk) -> admin_types::DiskMetric {
+/// The metric of an online drive: its operation counts and its I/O counters (when it has any).
+fn online_drive_metric(drive: &admin_types::Disk, io_stats: Option<admin_types::DiskIOStats>) -> admin_types::DiskMetric {
     let mut metric = admin_types::DiskMetric { n_disks: 1, healing: if drive.healing { 1 } else { 0 }, ..Default::default() };
     if let Some(drive_metrics) = &drive.metrics {
         metric.life_time_ops = drive_metrics.api_calls.iter().filter(|(_, calls)| **calls != 0).map(|(api, calls)| (api.clone(), *calls)).collect();
         metric.last_minute.operations = drive_metrics.last_minute.iter().filter(|(_, latency)| latency.count != 0).map(|(api, latency)| (api.clone(), latency.clone())).collect();
     }
-    if let Some(io_stats) = drive_io_stats(drive) {
-        metric.io_stats = io_stats;
-    }
+    metric.io_stats = io_stats.unwrap_or_default();
     metric
 }
 
@@ -206,20 +218,26 @@ pub(crate) async fn collect_local_disks_metrics(app: &AppState, disks: &HashSet<
     let mut metrics: HashMap<String, admin_types::DiskMetric> = HashMap::new();
     for drive in storage_info.disks.iter().filter(|drive| disks.is_empty() || disks.contains(&drive.endpoint)) {
         let online = drive.state == admin_types::DRIVE_STATE_OK || drive.state == admin_types::DRIVE_STATE_UNFORMATTED;
-        let metric = if online { online_drive_metric(drive) } else { admin_types::DiskMetric { n_disks: 1, offline: 1, ..Default::default() } };
+        let metric = if online { online_drive_metric(drive, drive_io_stats(drive)) } else { admin_types::DiskMetric { n_disks: 1, offline: 1, ..Default::default() } };
         metrics.insert(drive.endpoint.clone(), metric);
     }
     metrics
 }
 
 pub async fn collect_remote_metrics(app: &AppState, ctx: &Ctx, types: admin_types::MetricType, options: &CollectMetricsOpts) -> RealtimeMetrics {
-    let mut merged = RealtimeMetrics::default();
     if !app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-        return merged;
+        return RealtimeMetrics::default();
     }
     let all = app.notify.notification_sys.get_metrics(ctx, types, options.clone()).await;
-    for remote in all.iter() {
-        merged.merge(Some(remote));
-    }
+    merge_reports(&all)
+}
+
+/// The reports of the peers as one.
+fn merge_reports(reports: &[RealtimeMetrics]) -> RealtimeMetrics {
+    let mut merged = RealtimeMetrics::default();
+    reports.iter().for_each(|report| merged.merge(Some(report)));
     merged
 }
+
+#[cfg(test)]
+mod tests;

@@ -253,3 +253,6 @@ pub(crate) fn new_cluster_storage_info_cache(app: &'static AppState) -> Arc<cach
         Arc::new(load_storage_info),
     )
 }
+
+#[cfg(test)]
+mod tests;

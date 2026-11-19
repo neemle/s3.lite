@@ -23,7 +23,7 @@ fn process_metrics(app: &AppState, stat: &proc_self::ProcStat) -> Vec<MetricV2> 
         (io.rchar > 0, get_srv_process_io_read_cached_bytes_md(), io.rchar as f64),
         (io.wchar > 0, get_srv_process_io_write_cached_bytes_md(), io.wchar as f64),
         (stat.start_time > 0.0, get_srv_process_start_time_md(), stat.start_time),
-        (*app.life.boot_time != SystemTime::UNIX_EPOCH, get_srv_process_uptime_md(), uptime),
+        (true, get_srv_process_uptime_md(), uptime),
         (stat.resident_bytes > 0, get_srv_process_resident_memory(), stat.resident_bytes as f64),
         (stat.virtual_bytes > 0, get_srv_process_virtual_memory(), stat.virtual_bytes as f64),
         (stat.cpu_seconds > 0.0, get_srv_process_cpu_time(), stat.cpu_seconds),
@@ -36,16 +36,19 @@ pub(crate) fn get_srv_proc_metrics(app: &'static AppState) -> Arc<MetricsGroupV2
         cache_interval: Duration::from_secs(10),
         ..Default::default()
     };
-    group.register_read(app, move |ctx: Ctx| async move {
-        match proc_self::stat() {
-            Ok(stat) => process_metrics(app, &stat),
-            Err(error) => {
-                internal_log_once_if(&ctx, error, NODE_METRIC_NAMESPACE.as_ref(), &[]);
-                Vec::new()
-            }
-        }
-    });
+    group.register_read(app, move |ctx: Ctx| async move { process_metrics_or_log(app, &ctx, proc_self::stat()) });
     Arc::new(group)
+}
+
+/// The metrics of this process given its stat; when /proc could not be read, nothing and the reason in the log.
+fn process_metrics_or_log(app: &AppState, ctx: &Ctx, stat: Result<proc_self::ProcStat>) -> Vec<MetricV2> {
+    match stat {
+        Ok(stat) => process_metrics(app, &stat),
+        Err(error) => {
+            internal_log_once_if(ctx, error, NODE_METRIC_NAMESPACE.as_ref(), &[]);
+            Vec::new()
+        }
+    }
 }
 
 pub(crate) fn get_go_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
@@ -180,3 +183,6 @@ pub(crate) fn get_bucket_s3_requests4xx_errors_md() -> MetricDescription {
 pub(crate) fn get_bucket_s3_requests5xx_errors_md() -> MetricDescription {
     MetricDescription::new(BUCKET_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, Cow::Owned(format!("5xx_{ERRORS_TOTAL}")), "Total number of S3 requests with (5xx) errors on a bucket".to_string(), COUNTER_METRIC)
 }
+
+#[cfg(test)]
+mod tests;

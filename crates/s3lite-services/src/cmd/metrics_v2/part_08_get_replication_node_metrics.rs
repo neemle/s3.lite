@@ -8,10 +8,11 @@ use super::*;
 //// The queue, worker and transfer metrics of the replication of this node (published at cluster level, common to bucket
 /// replication and site replication).
 fn replication_queue_metrics(app: &AppState) -> Vec<MetricV2> {
-    let Some(replication_stats) = app.repl.replication_stats.load_full() else {
-        return Vec::new();
-    };
-    let queue = replication_stats.get_node_queue_stats_summary();
+    app.repl.replication_stats.load_full().map(|replication_stats| queue_metrics(&replication_stats.get_node_queue_stats_summary())).unwrap_or_default()
+}
+
+/// The metrics of the replication queue of a node: workers, queued and transferred volume, the most recent failures.
+fn queue_metrics(queue: &ReplQNodeStats) -> Vec<MetricV2> {
     let queued = &queue.q_stats;
     let has_queue = queued.avg.count > 0.0 || queued.curr.count > 0.0;
     let (current, average, maximum) = if has_queue { (queued.curr.clone(), queued.avg.clone(), queued.max.clone()) } else { Default::default() };
@@ -37,8 +38,13 @@ fn replication_queue_metrics(app: &AppState) -> Vec<MetricV2> {
 
 /// The metrics of the links to the replication targets, one set per endpoint.
 fn replication_link_metrics(app: &AppState) -> Vec<MetricV2> {
+    link_metrics(&app.repl.bucket_target_sys.read().clone().unwrap().health_stats())
+}
+
+/// The metrics of the links given what the health checks found of each endpoint.
+fn link_metrics(health_of_endpoints: &HashMap<String, EpHealth>) -> Vec<MetricV2> {
     let mut metrics = Vec::new();
-    for (endpoint, health) in app.repl.bucket_target_sys.read().clone().unwrap().health_stats().iter() {
+    for (endpoint, health) in health_of_endpoints {
         let mut current_downtime = Duration::from_secs(0);
         if !health.online && !health.last_online.is_zero() {
             current_downtime = (utc_now() - health.last_online).to_std().unwrap_or_default();
@@ -117,28 +123,25 @@ pub(crate) fn get_replication_site_metrics(app: &'static AppState, options: Metr
         ..Default::default()
     };
     group.register_read(app, move |_ctx: Ctx| async move {
-        // metrics pertinent to site replication - overall roll up.
-        if !app.repl.site_replication_sys.is_enabled() {
-            return Vec::new();
-        }
-        let summary = match app.repl.site_replication_sys.get_site_metrics().await {
-            Ok(summary) => summary,
-            Err(error) => {
-                metrics_log_if(&GLOBAL_CONTEXT, error, &[]);
-                return Vec::new();
-            }
-        };
-        let mut metrics = vec![
-            MetricV2::of(get_rep_received_bytes_md(CLUSTER_METRIC_NAMESPACE), summary.replica_size as f64),
-            MetricV2::of(get_rep_received_operations_md(CLUSTER_METRIC_NAMESPACE), summary.replica_count as f64),
-        ];
-        for stat in summary.metrics.values() {
-            metrics.extend(site_target_metrics(stat));
-        }
-        metrics.extend(site_proxied_metrics(&summary.proxied));
-        metrics
+        // metrics pertinent to site replication - overall roll up. The group depends on site replication being enabled,
+        // which is all that makes the summary fail: a site that was disabled meanwhile reports an empty summary.
+        let summary = app.repl.site_replication_sys.get_site_metrics().await.unwrap_or_default();
+        site_summary_metrics(&summary)
     });
     Arc::new(group)
+}
+
+/// The metrics of the site replication of this site: what it received, what it sent to each peer and what it proxied.
+fn site_summary_metrics(summary: &admin_types::SRMetricsSummary) -> Vec<MetricV2> {
+    let mut metrics = vec![
+        MetricV2::of(get_rep_received_bytes_md(CLUSTER_METRIC_NAMESPACE), summary.replica_size as f64),
+        MetricV2::of(get_rep_received_operations_md(CLUSTER_METRIC_NAMESPACE), summary.replica_count as f64),
+    ];
+    for stat in summary.metrics.values() {
+        metrics.extend(site_target_metrics(stat));
+    }
+    metrics.extend(site_proxied_metrics(&summary.proxied));
+    metrics
 }
 
 pub(crate) fn get_srv_version_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
@@ -162,3 +165,6 @@ pub(crate) fn get_srv_version_metrics(app: &'static AppState) -> Arc<MetricsGrou
     });
     Arc::new(mg)
 }
+
+#[cfg(test)]
+mod tests;

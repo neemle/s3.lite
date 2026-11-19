@@ -4,7 +4,6 @@ use super::super::*;
 use crate::prelude::*;
 use std::borrow::Cow;
 use async_trait::async_trait;
-use tokio::sync::mpsc;
 use s3lite_promkit as prom;
 use super::*;
 
@@ -13,12 +12,11 @@ impl prom::SampleSource for SrvResourceCollector {
     // samples is called on every scrape.
     async fn samples(&self) -> Vec<prom::Sample> {
         // Call peer api to fetch metrics
-        let notif_sys = self.app.notify.notification_sys.read().clone().unwrap();
-        let peer_rx = notif_sys.get_resource_metrics(&GLOBAL_CONTEXT).await.unwrap_or_else(|| mpsc::channel::<MetricV2>(1).1);
-        let (local, peers) = tokio::join!(
-            drain_samples(Some(report_metrics(self.app, &GLOBAL_CONTEXT.clone(), self.metrics_groups.clone()))),
-            drain_samples(Some(peer_rx)),
-        );
+        let peers = async {
+            let Some(notif_sys) = self.app.notify.notification_sys.read().clone() else { return Vec::new() };
+            drain_samples(notif_sys.get_resource_metrics(&GLOBAL_CONTEXT).await).await
+        };
+        let (local, peers) = tokio::join!(drain_samples(Some(report_metrics(self.app, &GLOBAL_CONTEXT.clone(), self.metrics_groups.clone()))), peers);
         [local, peers].concat()
     }
 }
@@ -93,3 +91,6 @@ pub(crate) fn get_resource_metrics(app: &'static AppState) -> Arc<MetricsGroupV2
 pub fn metrics_resource_handler(tele: &'static TeleState) -> ScrapeSource {
     metrics_http_handler(tele, |tele_state| tele_state.resource_collector.read().clone().map(|collector| collector as Arc<dyn prom::SampleSource>), "handler.MetricsResource")
 }
+
+#[cfg(test)]
+mod tests;

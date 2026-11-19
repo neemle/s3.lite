@@ -153,3 +153,6 @@ pub(crate) fn get_cluster_repl_avg_active_workers_count_md() -> MetricDescriptio
 pub(crate) fn get_cluster_repl_max_active_workers_count_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, REPLICATION_SUBSYSTEM, MAX_ACTIVE_WORKERS, "Maximum number of active replication workers seen since server uptime".to_string(), GAUGE_METRIC)
 }
+
+#[cfg(test)]
+mod tests;

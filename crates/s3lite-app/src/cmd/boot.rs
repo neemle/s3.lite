@@ -87,7 +87,7 @@ impl AppRunner {
         spawn_background_init(app, new_object.clone(), warnings, error);
         init_server_client(app).await;
         spawn_supervised("resource metrics collection", GLOBAL_CONTEXT.to_token(), move || async move {
-            bootstrap_trace(app, "startResourceMetricsCollection", async { start_resource_metrics_collection(app).await }).await
+            bootstrap_trace(app, "startResourceMetricsCollection", async { collect_resource_metrics_every(app, &GLOBAL_CONTEXT, RESOURCE_METRICS_COLLECTION_INTERVAL).await }).await
         });
         // Add User-Agent to differentiate the requests.
         app.rt.srv_client.read().as_ref().unwrap().set_app_info("s3lite-perf-test", RELEASE_TAG);

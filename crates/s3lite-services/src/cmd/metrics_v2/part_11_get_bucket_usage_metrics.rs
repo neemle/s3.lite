@@ -171,3 +171,6 @@ pub(crate) fn get_cluster_tier_metrics(app: &'static AppState, options: MetricsG
     });
     Arc::new(mg)
 }
+
+#[cfg(test)]
+mod tests;

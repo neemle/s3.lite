@@ -10,20 +10,7 @@ use super::*;
 ///
 /// The `loader` function loads metrics from the cache and the system.
 pub(crate) fn new_metrics_group(path: CollectorPath, descriptors: Vec<MetricDescriptor>, loader: MetricsLoaderFn) -> MetricsGroup {
-    let mut mg = MetricsGroup {
-        collector_path: path,
-        descriptors: descriptors,
-        extra_labels: HashMap::new(),
-        loader: Some(loader),
-        bucket_loader: None,
-        cache: None,
-        descriptor_map: HashMap::new(),
-        buckets_lock: parking_lot::Mutex::new(()),
-        buckets: parking_lot::RwLock::new(Vec::new()),
-        descs: std::sync::OnceLock::new(),
-    };
-    mg.validate();
-    mg
+    MetricsGroup::new(path, descriptors, Loader::Plain(loader))
 }
 
 /// NewBucketMetricsGroup creates a new MetricsGroup for metrics with a `bucket`
@@ -32,23 +19,27 @@ pub(crate) fn new_metrics_group(path: CollectorPath, descriptors: Vec<MetricDesc
 /// The `loader` function loads metrics from the cache and the system for a given
 /// list of buckets.
 pub(crate) fn new_bucket_metrics_group(path: CollectorPath, descriptors: Vec<MetricDescriptor>, loader: BucketMetricsLoaderFn) -> MetricsGroup {
-    let mut mg = MetricsGroup {
-        collector_path: path,
-        descriptors: descriptors,
-        extra_labels: HashMap::new(),
-        loader: None,
-        bucket_loader: Some(loader),
-        cache: None,
-        descriptor_map: HashMap::new(),
-        buckets_lock: parking_lot::Mutex::new(()),
-        buckets: parking_lot::RwLock::new(Vec::new()),
-        descs: std::sync::OnceLock::new(),
-    };
-    mg.validate();
-    mg
+    MetricsGroup::new(path, descriptors, Loader::Bucket(loader))
 }
 
 impl MetricsGroup {
+    /// A group of the given descriptors, which the loader must not exceed; there is at least one.
+    fn new(path: CollectorPath, descriptors: Vec<MetricDescriptor>, loader: Loader) -> MetricsGroup {
+        assert!(!descriptors.is_empty(), "Descriptors must be set");
+        let descriptor_map = descriptors.iter().map(|descriptor| (descriptor.name.clone(), descriptor.clone())).collect();
+        MetricsGroup {
+            collector_path: path,
+            descriptors,
+            extra_labels: HashMap::new(),
+            loader,
+            cache: None,
+            descriptor_map,
+            buckets_lock: parking_lot::Mutex::new(()),
+            buckets: parking_lot::RwLock::new(Vec::new()),
+            descs: std::sync::OnceLock::new(),
+        }
+    }
+
     /// AddExtraLabels - adds extra (constant) label KV pairs to the metrics group.
     /// This is a helper to initialize the `ExtraLabels` field. The argument is a
     /// list of ordered label name and value pairs.
@@ -66,7 +57,7 @@ impl MetricsGroup {
     /// IsBucketMetricsGroup - returns true if the given MetricsGroup is a bucket
     /// metrics group.
     pub(crate) fn is_bucket_metrics_group(&self) -> bool {
-        self.bucket_loader.is_some()
+        matches!(self.loader, Loader::Bucket(_))
     }
 
     /// Describe - the descriptors of all metrics of the group.
@@ -80,10 +71,9 @@ impl MetricsGroup {
         let mut metric_values = new_metric_values(self.descriptor_map.clone());
 
         let cache = self.cache.as_ref().expect("metrics cache not set");
-        let error: Result<()> = if self.is_bucket_metrics_group() {
-            (self.bucket_loader.as_ref().unwrap())(&GLOBAL_CONTEXT, &mut metric_values, cache, &self.buckets.read())
-        } else {
-            (self.loader.as_ref().unwrap())(&GLOBAL_CONTEXT, &mut metric_values, cache)
+        let error: Result<()> = match &self.loader {
+            Loader::Bucket(load) => load(&GLOBAL_CONTEXT, &mut metric_values, cache, &self.buckets.read()),
+            Loader::Plain(load) => load(&GLOBAL_CONTEXT, &mut metric_values, cache),
         };
 
         // There is no way to handle errors here, so we panic the current goroutine
@@ -117,23 +107,6 @@ impl MetricsGroup {
         descriptor.to_prom_name(&self.collector_path.metric_prefix())
     }
 
-    pub(crate) fn validate(&mut self) {
-        if self.descriptors.is_empty() {
-            panic!("Descriptors must be set");
-        }
-
-        // For bools A and B, A XOR B <=> A != B.
-        let is_exactly_one_set = self.loader.is_none() != self.bucket_loader.is_none();
-        if !is_exactly_one_set {
-            panic!("Exactly one Loader function must be set");
-        }
-
-        self.descriptor_map = HashMap::with_capacity(self.descriptors.len());
-        for desc in &self.descriptors {
-            self.descriptor_map.insert(desc.name.clone(), desc.clone());
-        }
-    }
-
     /// SetCache is a helper to initialize MetricsGroup. It sets the cache object.
     pub(crate) fn set_cache(&mut self, cache: Arc<MetricsCache>) {
         self.cache = Some(cache);
@@ -152,3 +125,6 @@ impl prom::Collector for MetricsGroup {
         prom::families(self.collect_samples())
     }
 }
+
+#[cfg(test)]
+mod tests;

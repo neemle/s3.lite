@@ -196,3 +196,6 @@ pub(crate) fn bucket_usage_metrics_prometheus(app: &AppState, out: &mut Vec<prom
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

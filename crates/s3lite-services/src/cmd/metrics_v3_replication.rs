@@ -71,10 +71,12 @@ pub(crate) static REPLICATION_MRF_DROPPED_BYTES_MD: LazyLock<MetricDescriptor> =
 /// loadClusterReplicationMetrics - `MetricsLoaderFn` for cluster replication metrics
 /// such as transfer rate and objects queued.
 pub(crate) fn load_cluster_replication_metrics(app: &AppState, _ctx: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
-    let Some(state) = app.repl.replication_stats.load_full() else { return Ok(()) };
+    app.repl.replication_stats.load_full().iter().for_each(|state| set_queue_metrics(metrics, &state.get_node_queue_stats_summary()));
+    Ok(())
+}
 
-    let qs = state.get_node_queue_stats_summary();
-
+/// Sets the metrics of the replication queue of a node.
+fn set_queue_metrics(metrics: &mut MetricValues, qs: &ReplQNodeStats) {
     let qt = &qs.q_stats;
     metrics.set(REPLICATION_AVERAGE_QUEUED_BYTES, qt.avg.bytes, &[]);
     metrics.set(REPLICATION_AVERAGE_QUEUED_COUNT, qt.avg.count, &[]);
@@ -97,6 +99,7 @@ pub(crate) fn load_cluster_replication_metrics(app: &AppState, _ctx: &Ctx, metri
     metrics.set(REPLICATION_RECENT_BACKLOG_COUNT, qs.mrf_stats.last_failed_count as f64, &[]);
     metrics.set(REPLICATION_MRF_DROPPED_OPERATIONS, qs.mrf_stats.total_dropped_count as f64, &[]);
     metrics.set(REPLICATION_MRF_DROPPED_BYTES, qs.mrf_stats.total_dropped_bytes as f64, &[]);
-
-    Ok(())
 }
+
+#[cfg(test)]
+mod tests;

@@ -5,7 +5,6 @@ use crate::prelude::*;
 use std::future::Future;
 use async_trait::async_trait;
 use tokio::sync::mpsc;
-use crate::internal::logger;
 use s3lite_promkit as prom;
 use super::*;
 
@@ -134,35 +133,24 @@ pub fn metrics_server_handler(tele: &'static TeleState) -> ScrapeSource {
 pub fn metrics_node_handler(tele: &'static TeleState) -> ScrapeSource {
     // The node endpoint adds the process metrics (cpu, memory, file descriptors, threads) under the server metric namespace (`srvNamespace`).
     let registry = prom::Registry::new();
-    if let Err(err) = registry.register(prom::process_collector(SRV_NAMESPACE)) {
-        logger::critical_if(&GLOBAL_CONTEXT, Err::<(), _>(anyhow::Error::new(err)), &[]);
-    }
+    registry.register(prom::process_collector(SRV_NAMESPACE)).expect("the process collector registers in a new registry");
     ScrapeSource { tele, slot: |tele_state| tele_state.node_collector.read().clone().map(|collector| collector as Arc<dyn prom::SampleSource>), extra: Some(Arc::new(registry)), func_name: "handler.MetricsNode" }
 }
 
+/// A camel case name in snake case: an underscore goes before a capital letter that follows a lower case letter or precedes one.
 pub(crate) fn to_snake(camel: &str) -> String {
-    let mut snake = String::new();
-    let _chars: Vec<char> = camel.chars().collect();
-    let bytes = camel.as_bytes();
-    let length = camel.len() as isize;
-    // Go ranges over runes with byte offsets (i); camel[i-1] / camel[i+1] index bytes.
-    for (i, character) in camel.char_indices() {
-        let i = i as isize;
-        // A is 65, a is 97
-        if character >= 'a' {
-            snake.push(character);
-            continue;
-        }
-        // v is capital letter here
-        // disregard first letter
-        // add underscore if last letter is capital letter
-        // add underscore when previous letter is lowercase
-        // add underscore when next letter is lowercase
-        if (i != 0 || i == length - 1) && ((i > 0 && (bytes[(i - 1) as usize] as char) >= 'a') ||
-            (i < length - 1 && (bytes[(i + 1) as usize] as char) >= 'a')) {
+    let characters: Vec<char> = camel.chars().collect();
+    let is_lower = |position: usize| characters.get(position).is_some_and(|character| *character >= 'a');
+    let mut snake = String::with_capacity(camel.len() + 4);
+    for (position, character) in characters.iter().enumerate() {
+        let starts_word = *character < 'a' && position > 0 && (is_lower(position - 1) || is_lower(position + 1));
+        if starts_word {
             snake.push('_');
         }
-        snake.push(char::from_u32(character as u32 + 'a' as u32 - 'A' as u32).unwrap_or(character));
+        snake.push(character.to_ascii_lowercase());
     }
     snake
 }
+
+#[cfg(test)]
+mod tests;
