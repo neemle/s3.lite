@@ -138,7 +138,7 @@ impl S3Select {
         };
         queue.err = None;
 
-        let input_records = match self.statement.get_mut().eval_from(self.json_input, rec) {
+        let input_records = match self.statement.get_mut().eval_from(rec) {
             Ok(records) => records,
             Err(error) => {
                 queue.err = Some(error);

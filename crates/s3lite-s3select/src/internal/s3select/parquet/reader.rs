@@ -45,19 +45,19 @@ enum Meaning {
 impl Meaning {
     /// LogicalType annotations if present override the deprecated ConvertedType annotations. Ref:
     /// https://github.com/apache/parquet-format/blob/master/LogicalTypes.md
+    /// (The parquet crate derives a logical type of a UTC-less timestamp from the converted type of a legacy
+    /// column, so that a converted type is read when the logical type does not say better.)
     fn of(info: &BasicTypeInfo) -> Meaning {
         match info.logical_type_ref() {
             Some(LogicalType::Date) => Meaning::Date,
             // only UTC normalized timestamps are supported, others stay integers
             Some(LogicalType::Timestamp(timestamp)) if timestamp.is_adjusted_to_u_t_c => Meaning::Timestamp(Unit::of(&timestamp.unit)),
-            Some(LogicalType::Timestamp(_)) => Meaning::Plain,
-            Some(_) => match info.converted_type() {
+            _ => match info.converted_type() {
+                ConvertedType::DATE => Meaning::Date,
                 ConvertedType::TIMESTAMP_MILLIS => Meaning::Timestamp(Unit::Millis),
                 ConvertedType::TIMESTAMP_MICROS => Meaning::Timestamp(Unit::Micros),
                 _ => Meaning::Plain,
             },
-            None if info.converted_type() == ConvertedType::DATE => Meaning::Date,
-            None => Meaning::Plain,
         }
     }
 }
@@ -210,7 +210,7 @@ fn day_or_number(value: i64, meaning: Meaning) -> serde_json::Value {
 fn time_or_number(value: i64, meaning: Meaning) -> serde_json::Value {
     let duration = match meaning {
         Meaning::Timestamp(Unit::Millis) => chrono::Duration::try_milliseconds(value),
-        Meaning::Timestamp(Unit::Micros) => chrono::Duration::try_microseconds(value),
+        Meaning::Timestamp(Unit::Micros) => Some(chrono::Duration::microseconds(value)),
         Meaning::Timestamp(Unit::Nanos) => Some(chrono::Duration::nanoseconds(value)),
         _ => None,
     };

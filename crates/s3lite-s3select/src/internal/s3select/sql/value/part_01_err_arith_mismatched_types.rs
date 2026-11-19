@@ -41,10 +41,6 @@ impl Default for Value {
     }
 }
 
-// Missing is used to indicate a non-existing value.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct Missing {}
-
 // formatFloatSpecial formats NaN, the infinities and the zeros; None for every other float.
 fn format_float_special(f: f64) -> Option<String> {
     if f.is_nan() {

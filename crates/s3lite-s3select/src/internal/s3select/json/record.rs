@@ -87,10 +87,12 @@ impl sql::Record for Record {
         w.error()
     }
 
-    /// Raw - returns the underlying representation.
-    fn raw(&self) -> (sql::SelectObjectFormat, sql::Any) {
-        let record = self;
-        (record.select_format, Some(Arc::new(record.kvs.clone())))
+    fn kvs(&self) -> Option<&jstream::KVS> {
+        Some(&self.kvs)
+    }
+
+    fn json_kvs(&self) -> Option<&jstream::KVS> {
+        (self.select_format == sql::SELECT_FMT_JSON).then_some(&self.kvs)
     }
 
     /// WriteJSON - encodes to JSON data.
@@ -101,18 +103,6 @@ impl sql::Record for Record {
         writer.write_all(&bytes)?;
         writer.write_all(b"\n")?;
         Ok(())
-    }
-
-    /// Replace the underlying buffer of json data.
-    fn replace(&mut self, k: sql::Any) -> Result<()> {
-        let record = self;
-        match k.as_ref().and_then(|k| k.downcast_ref::<jstream::KVS>()) {
-            Some(value) => {
-                record.kvs = value.clone();
-                Ok(())
-            }
-            None => Err(anyhow!("cannot replace internal data in json record with type {}", go_type_name(&k))), // %T
-        }
     }
 
     fn into_any(self: Box<Self>) -> Box<dyn Any> {
@@ -239,17 +229,4 @@ pub(crate) fn json_float(f: f64) -> String {
         return format!("{mant}e+{exp:02}");
     }
     format!("{f}")
-}
-
-// goTypeName - fmt's %T of the dynamic value the SQL evaluator hands to Replace
-fn go_type_name(k: &sql::Any) -> &'static str {
-    match k.as_ref() {
-        None => "<nil>",
-        Some(value) if value.is::<f64>() => "float64",
-        Some(value) if value.is::<i64>() => "int64",
-        Some(value) if value.is::<String>() => "string",
-        Some(value) if value.is::<bool>() => "bool",
-        Some(value) if value.is::<Vec<u8>>() => "[]uint8",
-        _ => "<unknown>",
-    }
 }

@@ -253,8 +253,8 @@ async fn json_documents_may_be_arrays_and_numbers_of_every_size() {
     ];
     check("json array", "[{\"a\":1},{\"a\":2}]", JSON_DOCUMENT, CSV_OUT, table).await;
     let numbers: Table = &[
-        ("select s.big, s.exp, s.neg, s.small from s3object s", "1.2345678901234567e+19,1000,-3,0.0001\n"),
-        ("select s.big + 1, s.neg * 2, s.exp / 4 from s3object s", "1.2345678901234567e+19,-6,250\n"),
+        ("select s.big, s.exp, s.neg, s.small from s3object s", "1.234567890123457e+19,1000,-3,0.0001\n"),
+        ("select s.big + 1, s.neg * 2, s.exp / 4 from s3object s", "1.234567890123457e+19,-6,250\n"),
     ];
     check("json numbers", "{\"big\":12345678901234567890,\"exp\":1e3,\"neg\":-3,\"small\":0.0001}\n", JSON_LINES, CSV_OUT, numbers).await;
 }

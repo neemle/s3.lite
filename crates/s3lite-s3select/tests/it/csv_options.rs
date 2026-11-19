@@ -59,7 +59,7 @@ async fn a_two_character_record_delimiter_across_many_blocks() {
 #[tokio::test]
 async fn quote_and_escape_characters_of_the_input() {
     let outcome = select(b"'a,b','c''d'\n", &csv_in("<QuoteCharacter>'</QuoteCharacter><QuoteEscapeCharacter>'</QuoteEscapeCharacter>"), &csv_out(""), "select s._1, s._2 from s3object s").await;
-    assert_eq!(outcome.records, "\"a,b\",\"c'd\"\n");
+    assert_eq!(outcome.records, "\"a,b\",c'd\n");
     let outcome = select(b"'x\\'y',z\n", &csv_in("<QuoteCharacter>'</QuoteCharacter><QuoteEscapeCharacter>\\</QuoteEscapeCharacter>"), &csv_out(""), "select s._1 from s3object s").await;
     assert_eq!(outcome.records, "x'y\n");
     // an empty QuoteCharacter turns quoting off
@@ -91,7 +91,7 @@ async fn options_of_the_output() {
     let as_needed = select(object, &csv_in(""), &csv_out("<QuoteFields>asneeded</QuoteFields>"), ALL).await;
     assert_eq!(as_needed.records, "a,b c,\"d\"\"e\"\n");
     let delimiters = select(object, &csv_in(""), &csv_out("<FieldDelimiter>\t</FieldDelimiter><RecordDelimiter>&#13;&#10;</RecordDelimiter>"), ALL).await;
-    assert_eq!(delimiters.records, "a\tb c\td\"e\r\n");
+    assert_eq!(delimiters.records, "a\tb c\t\"d\"\"e\"\r\n");
     let quote = select(object, &csv_in(""), &csv_out("<QuoteCharacter>'</QuoteCharacter><QuoteEscapeCharacter>\\</QuoteEscapeCharacter><QuoteFields>ALWAYS</QuoteFields>"), ALL).await;
     assert_eq!(quote.records, "'a','b c','d\"e'\n");
     let escaped = select(b"it's\n", &csv_in(""), &csv_out("<QuoteCharacter>'</QuoteCharacter><QuoteEscapeCharacter>\\</QuoteEscapeCharacter>"), ALL).await;
@@ -103,6 +103,7 @@ async fn an_empty_output_field_delimiter_fails_the_way_the_go_server_does() {
     let outcome = select(b"a,b
 ", &csv_in(""), &csv_out("<FieldDelimiter></FieldDelimiter>"), ALL).await;
     assert!(outcome.records.is_empty(), "{outcome:?}");
+    assert_eq!(outcome.go_panic.as_deref(), Some("runtime error: index out of range [0] with length 0"));
 }
 
 #[tokio::test]

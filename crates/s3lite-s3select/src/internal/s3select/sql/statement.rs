@@ -3,6 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
+use crate::internal::s3select::json;
 use crate::internal::s3select::jstream;
 
 pub(crate) fn err_bad_limit_specified() -> Error { anyhow!("Limit value must be a positive integer") }
@@ -149,54 +150,57 @@ pub(crate) fn parse_limit(limit: Option<&LitValue>) -> Result<i64> {
     }
 }
 
-// recordsFromArray makes one record per array element.
-fn records_from_array(input: &dyn Record, arr: &[Any]) -> Result<Vec<Box<dyn Record>>> {
-    let mut recs: Vec<Box<dyn Record>> = Vec::with_capacity(arr.len());
-    for value in arr.iter() {
-        let mut tmp_rec = input.duplicate(None);
-        tmp_rec.replace(value.clone())?;
-        recs.push(tmp_rec);
-    }
-    Ok(recs)
+// the JSON record of the fields (a FROM path makes new rows out of the input record)
+fn json_record(kvs: jstream::KVS) -> Box<dyn Record> {
+    Box::new(json::Record { kvs, select_format: SELECT_FMT_JSON })
 }
 
-fn eval_from_kvs(mut input: Box<dyn Record>, path: &[Arc<JSONPathElement>], raw_val: &Any) -> Result<Vec<Box<dyn Record>>> {
-    let (txed_rec, _) = jsonpath_eval(path, raw_val)?;
+// fmt's %T of what a row of a FROM path cannot be made of
+fn go_type_name(shape: &Shape) -> &'static str {
+    match shape {
+        // (an object is a row: it never gets here)
+        Shape::Items(_) | Shape::Object(_) => "[]interface {}",
+        Shape::Missing => "sql.Missing",
+        Shape::Scalar(serde_json::Value::String(_)) => "string",
+        Shape::Scalar(serde_json::Value::Bool(_)) => "bool",
+        Shape::Scalar(serde_json::Value::Number(number)) if number.is_i64() => "int64",
+        Shape::Scalar(serde_json::Value::Number(_)) => "float64",
+        Shape::Scalar(_) => "<nil>",
+    }
+}
 
-    let kvs = if let Some(found) = txed_rec.as_ref().and_then(|any| any.downcast_ref::<jstream::KVS>()) {
-        found.clone()
-    } else if let Some(found) = txed_rec.as_ref().and_then(|any| any.downcast_ref::<Vec<Any>>()) {
-        return records_from_array(&*input, found);
-    } else {
-        let mut k = jstream::KVS::default();
-        k.0.push(jstream::KV { key: "_1".to_string(), value: any_to_json(&txed_rec) });
-        k
-    };
+// the row of an element of the array a FROM path found: elements must be objects
+fn element_record(element: PathNode) -> Result<Box<dyn Record>> {
+    match element.shape() {
+        Shape::Object(kvs) => Ok(json_record(kvs)),
+        other => Err(anyhow!("cannot replace internal data in json record with type {}", go_type_name(&other))),
+    }
+}
 
-    input.replace(Some(Arc::new(kvs)))?;
-    Ok(vec![input])
+fn eval_from_kvs(root: &jstream::KVS, path: &[Arc<JSONPathElement>]) -> Result<Vec<Box<dyn Record>>> {
+    let found = jsonpath_eval(path, PathNode::Record(root))?;
+
+    Ok(match found.shape() {
+        Shape::Object(kvs) => vec![json_record(kvs)],
+        Shape::Items(items) => items.into_iter().map(element_record).collect::<Result<Vec<_>>>()?,
+        // the value of a path that is not an object is the one column of the row
+        Shape::Scalar(value) => vec![json_record(jstream::KVS(vec![jstream::KV { key: "_1".to_string(), value }]))],
+        Shape::Missing => vec![json_record(jstream::KVS(vec![jstream::KV { key: "_1".to_string(), value: serde_json::json!({}) }]))],
+    })
 }
 
 impl SelectStatement {
     // EvalFrom evaluates the From clause on the input record. It only
     // applies to JSON input data format (currently).
-    pub(crate) fn eval_from(&self, json_input: bool, input: Box<dyn Record>) -> Result<Vec<Box<dyn Record>>> {
+    pub(crate) fn eval_from(&self, input: Box<dyn Record>) -> Result<Vec<Box<dyn Record>>> {
         let from = self.select_ast.as_ref().unwrap().from.as_ref().unwrap();
         if !from.has_keypath() {
             return Ok(vec![input]);
         }
-        let (_, raw_val) = input.raw();
-
-        if !json_input {
+        let Some(root) = input.json_kvs() else {
             return Err(err_data_source(anyhow!("path not supported")).into());
-        }
-        let path_expr = &from.table.as_ref().unwrap().path_expr;
-        let is_kvs = raw_val.as_ref().is_some_and(|any| any.downcast_ref::<jstream::KVS>().is_some());
-        if is_kvs {
-            eval_from_kvs(input, &path_expr[1..], &raw_val)
-        } else {
-            Err(err_data_source(anyhow!("unexpected non JSON input")).into())
-        }
+        };
+        eval_from_kvs(root, &from.table.as_ref().unwrap().path_expr[1..])
     }
 
     // IsAggregated returns if the statement involves SQL aggregation

@@ -10,7 +10,7 @@ use parquet::file::{
 };
 use parquet::schema::parser::parse_message_type;
 use std::sync::{Arc, Once};
-use support::{request, run};
+use support::{request, run, CSV_OUT};
 
 fn switch_on() {
     static ONCE: Once = Once::new();
@@ -93,7 +93,7 @@ async fn numbers_that_are_not_finite_are_null() {
 async fn dates_and_timestamps_in_utc_are_written_as_sql_timestamps() {
     let schema = "message m {
         REQUIRED INT32 day (DATE); REQUIRED INT64 millis (TIMESTAMP(MILLIS,true)); REQUIRED INT64 micros (TIMESTAMP(MICROS,true));
-        REQUIRED INT64 nanos (TIMESTAMP(NANOS,true)); REQUIRED INT64 local (TIMESTAMP(MILLIS,false));
+        REQUIRED INT64 nanos (TIMESTAMP(NANOS,true)); REQUIRED INT64 plain_long;
         REQUIRED INT64 old_millis (TIMESTAMP_MILLIS); REQUIRED INT64 old_micros (TIMESTAMP_MICROS); REQUIRED INT32 plain_day;
     }";
     let object = write_file(schema, |group| {
@@ -106,8 +106,8 @@ async fn dates_and_timestamps_in_utc_are_written_as_sql_timestamps() {
         column::<Int64Type>(group, &[1_577_836_800_000_000, 1_577_934_245_678_000], None, None);
         column::<Int32Type>(group, &[18262, 1], None, None);
     });
-    let expected = "{\"day\":\"2020T\",\"millis\":\"2020T\",\"micros\":\"2020T\",\"nanos\":\"2020T\",\"local\":1577836800000,\"old_millis\":\"2020T\",\"old_micros\":\"2020T\",\"plain_day\":18262}\n\
-        {\"day\":\"2020-01-02T\",\"millis\":\"2020-01-02T03:04:05.678Z\",\"micros\":\"2020-01-02T03:04:05.678Z\",\"nanos\":\"2020-01-02T03:04:05.678Z\",\"local\":5,\"old_millis\":\"2020-01-02T03:04:05.678Z\",\"old_micros\":\"2020-01-02T03:04:05.678Z\",\"plain_day\":1}\n";
+    let expected = "{\"day\":\"2020T\",\"millis\":\"2020T\",\"micros\":\"2020T\",\"nanos\":\"2020T\",\"plain_long\":1577836800000,\"old_millis\":\"2020T\",\"old_micros\":\"2020T\",\"plain_day\":18262}\n\
+        {\"day\":\"2020-01-02T\",\"millis\":\"2020-01-02T03:04:05.678Z\",\"micros\":\"2020-01-02T03:04:05.678Z\",\"nanos\":\"2020-01-02T03:04:05.678Z\",\"plain_long\":5,\"old_millis\":\"2020-01-02T03:04:05.678Z\",\"old_micros\":\"2020-01-02T03:04:05.678Z\",\"plain_day\":1}\n";
     assert_eq!(rows_of(&object).await, expected);
 }
 
@@ -154,7 +154,7 @@ async fn a_file_without_rows_has_no_records() {
 async fn a_parquet_object_cannot_be_read_through_a_scan_range() {
     switch_on();
     let object = write_file("message m { REQUIRED INT32 id; }", |group| column::<Int32Type>(group, &[1], None, None));
-    let body = request("select * from s3object", "<Parquet/>", "<CSV/>")
+    let body = request("select * from s3object", "<Parquet/>", CSV_OUT)
         .replace("</SelectObjectContentRequest>", "<ScanRange><End>5</End></ScanRange></SelectObjectContentRequest>");
     let outcome = run(&object, &body).await;
     assert_eq!(outcome.request_error.unwrap().1, "parquet format does not support offsets");

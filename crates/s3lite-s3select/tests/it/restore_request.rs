@@ -127,7 +127,7 @@ fn json_and_parquet_input_options_are_checked() {
     assert!(contains(refuse("<JSON/>"), "The JsonType is invalid"));
     assert!(contains(refuse("<CompressionType>RAR</CompressionType><CSV/>"), "supported compression format"));
     assert!(contains(refuse("<CompressionType>GZIP</CompressionType><Parquet/>"), "The value of a parameter in SelectRequest element is invalid"));
-    assert!(contains(refuse("<CSV/><JSON/>"), "Invalid data source type"));
+    assert!(contains(refuse("<CSV/><JSON><Type>LINES</Type></JSON>"), "Invalid data source type"));
     assert!(contains(refuse(""), "Invalid data source type"));
     assert!(parse(&parameters(ALL, "<Parquet><Ignored>1</Ignored></Parquet>", "<CSV/>", "")).is_ok());
 }
@@ -139,7 +139,7 @@ fn invalid_output_options_are_refused() {
     assert!(contains(refuse("<CSV><QuoteEscapeCharacter>ab</QuoteEscapeCharacter></CSV>"), "unsupported QuoteCharacter 'ab'"));
     assert!(contains(refuse("<CSV><Bogus>1</Bogus></CSV>"), "unknown field"));
     assert!(contains(refuse("<JSON><RecordDelimiter>abc</RecordDelimiter></JSON>"), "invalid RecordDelimiter 'abc'"));
-    assert!(contains(refuse("<CSV/><JSON/>"), "more than one format"));
+    assert!(contains(refuse("<CSV/><JSON><Type>LINES</Type></JSON>"), "more than one format"));
     assert!(contains(refuse(""), "more than one format"));
 }
 

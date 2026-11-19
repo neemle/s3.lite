@@ -105,16 +105,12 @@ impl sql::Record for Record {
         Ok(())
     }
 
-    /// Raw - returns the underlying data with format info.
-    fn raw(&self) -> (sql::SelectObjectFormat, sql::Any) {
-        let record = self;
-        // TODO(port): Go returns the *Record itself, here a copy
-        (sql::SELECT_FMT_CSV, Some(Arc::new(record.clone())))
+    fn kvs(&self) -> Option<&jstream::KVS> {
+        None
     }
 
-    /// Replace - is not supported for CSV
-    fn replace(&mut self, _: sql::Any) -> Result<()> {
-        Err(anyhow!("Replace is not supported for CSV"))
+    fn json_kvs(&self) -> Option<&jstream::KVS> {
+        None
     }
 
     fn into_any(self: Box<Self>) -> Box<dyn Any> {

@@ -12,74 +12,133 @@ pub(crate) fn err_wildcard_object_lookup() -> Error { anyhow!("Object wildcard u
 pub(crate) fn err_wildcard_array_lookup() -> Error { anyhow!("Array wildcard used on non-array value") }
 pub(crate) fn err_wildcard_object_usage_invalid() -> Error { anyhow!("Invalid usage of object wildcard") }
 
-type AnyVal = Arc<dyn std::any::Any + Send + Sync>;
+/// Where a JSON path is: the record, a value of it, or what the path found.
+pub(crate) enum PathNode<'a> {
+    /// the record itself
+    Record(&'a jstream::KVS),
+    /// a value of the record (never a JSON null: that is `Null`)
+    Value(&'a serde_json::Value),
+    /// null
+    Null,
+    /// the key is not there
+    Missing,
+    /// the result of an array wildcard: what the rest of the path found in every element
+    Each(Vec<PathNode<'a>>),
+}
 
-// jsonpathEval evaluates a JSON path and returns the value at the path.
-// If the value should be considered flat (from wildcards) any array returned should be considered individual values.
-pub(crate) fn jsonpath_eval(path: &[Arc<JSONPathElement>], value: &Any) -> Result<(Any, bool)> {
-    // fmt.Printf("JPATHexpr: %v jsonobj: %v\n\n", p, v)
-    if path.is_empty() || value.is_none() {
-        return Ok((value.clone(), false));
+/// What a path found, as the FROM clause and the expressions use it.
+pub(crate) enum Shape<'a> {
+    /// an object: the fields are columns
+    Object(jstream::KVS),
+    /// an array (or the result of a wildcard): the elements are the rows
+    Items(Vec<PathNode<'a>>),
+    /// a key that is not there
+    Missing,
+    /// null, string, number or bool
+    Scalar(serde_json::Value),
+}
+
+impl<'a> PathNode<'a> {
+    pub(crate) fn of(value: &'a serde_json::Value) -> PathNode<'a> {
+        match value {
+            serde_json::Value::Null => PathNode::Null,
+            other => PathNode::Value(other),
+        }
     }
-    let va = value.as_ref().unwrap();
+
+    pub(crate) fn shape(self) -> Shape<'a> {
+        match self {
+            PathNode::Record(kvs) => Shape::Object(kvs.clone()),
+            PathNode::Value(value @ serde_json::Value::Object(_)) => Shape::Object(jstream::kvs_from_value(value)),
+            PathNode::Value(serde_json::Value::Array(items)) => Shape::Items(items.iter().map(PathNode::of).collect()),
+            PathNode::Each(items) => Shape::Items(items),
+            PathNode::Value(scalar) => Shape::Scalar(scalar.clone()),
+            PathNode::Null => Shape::Scalar(serde_json::Value::Null),
+            PathNode::Missing => Shape::Missing,
+        }
+    }
+
+    /// The value of the key of an object.
+    fn member(&self, key: &str) -> Option<Option<PathNode<'a>>> {
+        match self {
+            PathNode::Record(kvs) => Some(kvs.0.iter().find(|kv| kv.key == key).map(|kv| PathNode::of(&kv.value))),
+            PathNode::Value(serde_json::Value::Object(map)) => Some(map.get(key).map(PathNode::of)),
+            _ => None,
+        }
+    }
+
+    fn is_object(&self) -> bool {
+        matches!(self, PathNode::Record(_) | PathNode::Value(serde_json::Value::Object(_)))
+    }
+
+    /// The elements of an array.
+    fn elements(self) -> Option<Vec<PathNode<'a>>> {
+        match self.shape() {
+            Shape::Items(items) => Some(items),
+            _ => None,
+        }
+    }
+}
+
+// jsonpathEval evaluates a JSON path and returns the node at the path.
+// What a wildcard found is flat: the array returned is the individual values.
+pub(crate) fn jsonpath_eval<'a>(path: &[Arc<JSONPathElement>], node: PathNode<'a>) -> Result<PathNode<'a>> {
+    if path.is_empty() || matches!(node, PathNode::Null) {
+        return Ok(node);
+    }
     let rest = &path[1..];
 
     if let Some(key) = path[0].key.as_ref() {
-        jsonpath_key_eval(&key.key_string(), rest, va)
+        jsonpath_key_eval(&key.key_string(), rest, node)
     } else if let Some(idx) = path[0].index {
-        jsonpath_index_eval(idx as usize, rest, va)
+        jsonpath_index_eval(idx as usize, rest, node)
     } else if path[0].object_wildcard {
-        jsonpath_object_wildcard_eval(rest, value, va)
-    } else if path[0].array_wildcard {
-        jsonpath_array_wildcard_eval(rest, va)
+        jsonpath_object_wildcard_eval(rest, node)
     } else {
-        panic!("cannot reach here")
+        // the one element left of the grammar: the array wildcard
+        jsonpath_array_wildcard_eval(rest, node)
     }
 }
 
-fn jsonpath_key_eval(key: &str, rest: &[Arc<JSONPathElement>], va: &AnyVal) -> Result<(Any, bool)> {
-    if let Some(kvs) = va.downcast_ref::<jstream::KVS>() {
-        return match kvs.0.iter().find(|kv| kv.key == key) {
-            Some(kv) => jsonpath_eval(rest, &json_to_any(&kv.value)),
-            // Key not found - return nil result
-            None => Ok((Some(Arc::new(Missing {})), false)),
-        };
+fn jsonpath_key_eval<'a>(key: &str, rest: &[Arc<JSONPathElement>], node: PathNode<'a>) -> Result<PathNode<'a>> {
+    match node.member(key) {
+        Some(Some(member)) => jsonpath_eval(rest, member),
+        // Key not found - return nil result
+        Some(None) => Ok(PathNode::Missing),
+        None => Err(err_key_lookup()),
     }
-    Err(err_key_lookup())
 }
 
-fn jsonpath_index_eval(index: usize, rest: &[Arc<JSONPathElement>], va: &AnyVal) -> Result<(Any, bool)> {
-    let Some(arr) = va.downcast_ref::<Vec<Any>>() else { return Err(err_index_lookup()) };
-    match arr.get(index) {
+fn jsonpath_index_eval<'a>(index: usize, rest: &[Arc<JSONPathElement>], node: PathNode<'a>) -> Result<PathNode<'a>> {
+    let Some(elements) = node.elements() else { return Err(err_index_lookup()) };
+    match elements.into_iter().nth(index) {
         Some(element) => jsonpath_eval(rest, element),
-        None => Ok((None, false)),
+        None => Ok(PathNode::Null),
     }
 }
 
-fn jsonpath_object_wildcard_eval(rest: &[Arc<JSONPathElement>], value: &Any, va: &AnyVal) -> Result<(Any, bool)> {
-    if va.downcast_ref::<jstream::KVS>().is_none() {
+fn jsonpath_object_wildcard_eval<'a>(rest: &[Arc<JSONPathElement>], node: PathNode<'a>) -> Result<PathNode<'a>> {
+    if !node.is_object() {
         return Err(err_wildcard_object_lookup());
     }
     if !rest.is_empty() {
         return Err(err_wildcard_object_usage_invalid());
     }
-    Ok((value.clone(), false))
+    Ok(node)
 }
 
-fn jsonpath_array_wildcard_eval(rest: &[Arc<JSONPathElement>], va: &AnyVal) -> Result<(Any, bool)> {
-    let Some(arr) = va.downcast_ref::<Vec<Any>>() else { return Err(err_wildcard_array_lookup()) };
+fn jsonpath_array_wildcard_eval<'a>(rest: &[Arc<JSONPathElement>], node: PathNode<'a>) -> Result<PathNode<'a>> {
+    let Some(elements) = node.elements() else { return Err(err_wildcard_array_lookup()) };
 
     // Lookup remainder of path in each array element and
     // make result array.
-    let mut result: Vec<Any> = Vec::new();
-    for element in arr.iter() {
-        let (rval, flatten) = jsonpath_eval(rest, element)?;
-        // Flatten if array.
-        if flatten && let Some(inner) = rval.as_ref().and_then(|value| value.downcast_ref::<Vec<Any>>()) {
-            result.extend(inner.iter().cloned());
-            continue;
+    let mut result: Vec<PathNode<'a>> = Vec::new();
+    for element in elements {
+        // Flatten what a wildcard found.
+        match jsonpath_eval(rest, element)? {
+            PathNode::Each(inner) => result.extend(inner),
+            other => result.push(other),
         }
-        result.push(rval);
     }
-    Ok((Some(Arc::new(result)), true))
+    Ok(PathNode::Each(result))
 }

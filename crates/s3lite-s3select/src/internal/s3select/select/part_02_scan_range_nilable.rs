@@ -137,7 +137,6 @@ impl SelectRequest {
         };
         Ok(S3Select {
             statement: PMutex::new(statement),
-            json_input: matches!(self.input.format, InputFormat::Json(_)),
             output: self.output.format.clone(),
             progress_enabled: self.progress.enabled,
             progress_reader,
@@ -218,7 +217,6 @@ pub struct S3Select {
     // reader is `Send` only: both sit behind a Mutex, which is `Sync` for any `Send` value. They are only used through
     // `&mut S3Select` (`Mutex::get_mut`, no locking).
     pub(super) statement: PMutex<sql::SelectStatement>,
-    pub(super) json_input: bool,
     output: OutputFormat,
     pub(super) progress_enabled: bool,
     /// None for Parquet, which is read whole
