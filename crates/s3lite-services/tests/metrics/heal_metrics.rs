@@ -6,7 +6,8 @@ use std::time::Duration;
 
 /// Gives the background heal of the node the activity of a heal that scanned, healed and failed some items.
 pub fn record_heal_activity(server: &TestServer) {
-    let sequence = ["minio/", "minio", "/minio", "/minio/"]
+    let root = s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
+    let sequence = [format!("{root}/"), root.to_string(), format!("/{root}"), format!("/{root}/")]
         .iter()
         .find_map(|path| server.app.heal.background_heal_state.get_heal_sequence(path).0)
         .expect("the node runs a background heal");

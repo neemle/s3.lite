@@ -371,7 +371,7 @@ fn assert_wire_value_errors() {
     assert!(msgp::read_value_into(&garbage, &mut false, msgp::read_bool_bytes).is_err());
     assert!(msgp::read_value_into(&garbage, &mut Vec::<u8>::new(), msgp::read_bytes_bytes).is_err());
     assert!(msgp::read_value_into(&garbage, &mut Timestamp::default(), msgp::read_go_time_bytes).is_err());
-    assert!(msgp::read_value_into(&garbage, &mut std::time::Duration::ZERO, msgp::read_duration_bytes).is_err());
+    assert!(msgp::read_value_into(&garbage, &mut std::time::Duration::default(), msgp::read_duration_bytes).is_err());
     assert!(msgp::read_value_into(&msgp::append_int64(Vec::new(), 1), &mut String::new(), msgp::read_string_bytes).is_err());
 }
 

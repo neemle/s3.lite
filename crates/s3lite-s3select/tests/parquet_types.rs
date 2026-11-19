@@ -1,6 +1,7 @@
 //! Parquet input of every column type, with the server switch on (`S3LITE_API_SELECT_PARQUET=on`): what the annotations
 //! of a column turn its values into. The engine reads the switch once per process, so this is a test binary of its own.
 #[path = "it/support.rs"]
+#[allow(dead_code)] // the shared harness serves several test binaries, each uses part of it
 mod support;
 
 use parquet::data_type::{BoolType, ByteArray, ByteArrayType, DataType, DoubleType, FixedLenByteArray, FixedLenByteArrayType, FloatType, Int32Type, Int64Type};

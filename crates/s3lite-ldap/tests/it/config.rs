@@ -32,8 +32,12 @@ fn trusting() -> TlsConfig {
     TlsConfig { root_c_as: Some(Arc::new(tls::roots())), ..Default::default() }
 }
 
+/// An address nothing listens on, a different one on every call. Ports below 1024 are never handed out as ephemeral ports,
+/// so no parallel test (they all bind port 0) can take the address between this call and the connect, which a port that was
+/// bound and released here could be.
 fn closed_addr() -> String {
-    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string()
+    static NEXT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(1);
+    format!("127.0.0.1:{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst))
 }
 
 fn code_of(error: &anyhow::Error) -> u16 {

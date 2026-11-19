@@ -1,6 +1,7 @@
 //! Parquet input with the server switch on (`S3LITE_API_SELECT_PARQUET=on`). The engine reads the switch once per
 //! process, so these tests have their own test binary: the `it` binary pins the switch-off behaviour.
 #[path = "it/support.rs"]
+#[allow(dead_code)] // the shared harness serves several test binaries, each uses part of it
 mod support;
 
 use parquet::data_type::{ByteArray, ByteArrayType, Int32Type};
