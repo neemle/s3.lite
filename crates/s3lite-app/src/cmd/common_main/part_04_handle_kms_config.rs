@@ -8,44 +8,48 @@ use s3lite_api::pkg::certs;
 
 /// Initialize KMS global variable after valiadating and loading the configuration.
 /// It depends on KMS env variables and global cli flags.
-pub(crate) async fn handle_kms_config(app: App) {
-    let present = match kms::is_present() {
-        Ok(is_present) => is_present,
-        Err(error) => {
-            logger::log_fatal(&error, "Invalid KMS configuration specified", &[]);
-            unreachable!()
-        }
-    };
-    if !present {
-        return;
+pub(crate) async fn handle_kms_config(app: App) -> BootResult<()> {
+    if !kms::is_present().or_boot_error("Invalid KMS configuration specified")? {
+        return Ok(());
     }
 
-    let kms = match kms::open_connection(GLOBAL_CONTEXT.to_token().clone(), Some(&kms::ConnectionOptions {
-        ca_dir: app.rt.certs_ca_dir.read().get_value(),
-        ..Default::default()
-    })).await {
-        Ok(k) => k,
-        Err(error) => {
-            logger::log_fatal(&error, "Failed to connect to KMS", &[]);
-            unreachable!()
-        }
-    };
+    let options = kms::ConnectionOptions { ca_dir: app.rt.certs_ca_dir.read().get_value(), ..Default::default() };
+    let kms = kms::open_connection(GLOBAL_CONTEXT.to_token().clone(), Some(&options)).await.or_boot_error("Failed to connect to KMS")?;
 
-    ensure_kms_default_key(&kms).await;
+    ensure_default_key(&*kms).await?;
     *app.cfg.kms.write() = Some(Arc::new(*kms));
+    Ok(())
 }
 
-/// Checks that the KMS can generate keys and creates its default key when it does not exist yet.
-async fn ensure_kms_default_key(kms: &kms::KMS) {
-    let mut error = kms.generate_key(&mut kms::GenerateKeyRequest::default()).await.err();
-    if let Some(config_error) = &error
-        && s3lite_errkit::has(config_error, &kms::ERR_KEY_NOT_FOUND) {
-            error = kms.create_key(&kms::CreateKeyRequest { name: kms.default_key.clone(), ..Default::default() }).await.err();
-        }
-    if let Some(config_error) = &error
-        && !s3lite_errkit::has(config_error, &kms::ERR_KEY_EXISTS) && !s3lite_errkit::has(config_error, &kms::ERR_PERMISSION) {
-            logger::log_fatal(config_error, "Failed to connect to KMS", &[]);
-        }
+/// What the check of the default key needs of the KMS.
+pub(crate) trait DefaultKeyStore {
+    /// Asks the KMS for a data key under its default key; the error when it cannot give one.
+    async fn probe_default_key(&self) -> Option<Error>;
+    /// Creates the default key; the error when it cannot.
+    async fn create_default_key(&self) -> Option<Error>;
+}
+
+impl DefaultKeyStore for kms::KMS {
+    async fn probe_default_key(&self) -> Option<Error> {
+        self.generate_key(&mut kms::GenerateKeyRequest::default()).await.err()
+    }
+
+    async fn create_default_key(&self) -> Option<Error> {
+        self.create_key(&kms::CreateKeyRequest { name: self.default_key.clone(), ..Default::default() }).await.err()
+    }
+}
+
+/// Checks that the KMS can generate keys and creates its default key when it does not exist yet. A key that exists already or
+/// a KMS that does not let this server create keys is fine; any other error stops the boot.
+pub(crate) async fn ensure_default_key(store: &impl DefaultKeyStore) -> BootResult<()> {
+    let mut error = store.probe_default_key().await;
+    if error.as_ref().is_some_and(|probe_error| s3lite_errkit::has(probe_error, &kms::ERR_KEY_NOT_FOUND)) {
+        error = store.create_default_key().await;
+    }
+    match error {
+        Some(failure) if !s3lite_errkit::has(&failure, &kms::ERR_KEY_EXISTS) && !s3lite_errkit::has(&failure, &kms::ERR_PERMISSION) => Err(BootError::fatal("Failed to connect to KMS", failure)),
+        _ => Ok(()),
+    }
 }
 
 pub(crate) fn get_tls_config(app: App) -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, bool)> {
@@ -123,3 +127,6 @@ fn add_cert_directory(manager: &certs::Manager, root_name: &str, fname: &str) {
 }
 
 
+
+#[cfg(test)]
+mod tests;

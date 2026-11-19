@@ -1,4 +1,5 @@
 use super::*;
+use crate::testkit::{fresh_app, Environment, TempDir};
 
 #[test]
 fn an_environment_name_has_no_blank_equal_sign_or_control_character() {
@@ -80,36 +81,137 @@ fn the_memory_limit_is_the_flag_capped_by_the_available_memory() {
     assert!(set_server_ctxt_mem_limit(&StartArgs { memlimit: Some("lots".to_string()), ..Default::default() }, &mut ctxt).is_err());
 }
 
+fn without_argument_variables() -> Environment {
+    let mut environment = Environment::lock();
+    for name in ["S3LITE_ARGS", "S3LITE_VOLUMES", "S3LITE_ERASURE_SET_DRIVE_COUNT", "MINIO_ARGS", "MINIO_VOLUMES", "SILO_ARGS", "SILO_VOLUMES"] {
+        environment.remove(name);
+    }
+    environment
+}
+
 #[test]
-fn the_server_context_takes_the_flags_the_files_and_the_arguments() {
-    let directory = std::env::temp_dir().join(format!("s3lite-app-ctxt-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).unwrap();
-    let xml = directory.join("crossdomain.xml");
-    std::fs::write(&xml, "<cross-domain-policy/>").unwrap();
-    let drives = directory.join("drive");
+fn the_server_context_takes_the_flags_and_the_arguments() {
+    let _environment = without_argument_variables();
+    let directory = TempDir::new("ctxt");
     let start = StartArgs {
-        crossdomain_xml: xml.to_string_lossy().to_string(),
-        no_compat: true,
-        config_dir: Some("/etc/s3lite".to_string()),
-        certs_dir: Some("/etc/s3lite/certs".to_string()),
+        certs_dir: Some(directory.join("certs")),
         interface: "eth0".to_string(),
         conn_user_timeout: Duration::from_secs(1),
         idle_timeout: Duration::from_secs(2),
         read_header_timeout: Duration::from_secs(3),
         send_buf_size: 4096,
         recv_buf_size: 8192,
-        dirs: vec![drives.to_string_lossy().to_string()],
+        dirs: vec![directory.join("drive")],
         ..Default::default()
     };
     let mut ctxt = ServerCtxt::default();
     build_server_ctxt(&start, &mut ctxt).unwrap();
-    assert_eq!(ctxt.cross_domain_xml, "<cross-domain-policy/>");
-    assert!(!ctxt.strict_s3_compat);
-    assert_eq!((ctxt.config_dir.as_str(), ctxt.config_dir_set, ctxt.certs_dir.as_str(), ctxt.certs_dir_set), ("/etc/s3lite", true, "/etc/s3lite/certs", true));
+    assert!(ctxt.strict_s3_compat);
+    assert_eq!((ctxt.certs_dir.clone(), ctxt.certs_dir_set), (directory.join("certs"), true));
     assert_eq!((ctxt.interface.as_str(), ctxt.send_buf_size, ctxt.recv_buf_size), ("eth0", 4096, 8192));
     assert_eq!((ctxt.user_timeout, ctxt.idle_timeout, ctxt.read_header_timeout), (Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(3)));
+    assert_eq!(ctxt.layout.pools.len(), 1);
 
-    let missing = StartArgs { crossdomain_xml: directory.join("missing.xml").to_string_lossy().to_string(), ..start };
-    assert!(build_server_ctxt(&missing, &mut ServerCtxt::default()).is_err());
-    std::fs::remove_dir_all(&directory).unwrap();
+    let without_certs_dir = StartArgs { certs_dir: None, ..start.clone() };
+    let mut ctxt = ServerCtxt::default();
+    build_server_ctxt(&without_certs_dir, &mut ctxt).unwrap();
+    assert!(!ctxt.certs_dir_set);
+}
+
+#[test]
+fn the_server_context_can_come_from_a_config_file_and_every_failure_is_a_boot_error() {
+    let _environment = without_argument_variables();
+    let directory = TempDir::new("ctxt-file");
+    let drive = directory.join("drive");
+    let config = directory.join("config.yaml");
+    std::fs::write(&config, format!("version: v1
+pools:
+  - - {drive}
+")).unwrap();
+    let mut ctxt = ServerCtxt::default();
+    build_server_ctxt(&StartArgs { config: config.clone(), ..Default::default() }, &mut ctxt).unwrap();
+    assert_eq!(ctxt.layout.pools.len(), 1);
+
+    let missing = StartArgs { config: directory.join("missing.yaml"), ..Default::default() };
+    assert!(build_server_ctxt(&missing, &mut ServerCtxt::default()).unwrap_err().to_string().starts_with("Unable to prepare the list of endpoints"));
+    let bad_limit = StartArgs { memlimit: Some("lots".to_string()), ..Default::default() };
+    assert!(build_server_ctxt(&bad_limit, &mut ServerCtxt::default()).unwrap_err().to_string().starts_with("Unable to prepare the list of endpoints"));
+    assert!(matches!(build_server_ctxt(&StartArgs::default(), &mut ServerCtxt::default()).unwrap_err(), BootError::Usage(_)));
+    let bad_drives = StartArgs { dirs: vec!["relative/{1...x}".to_string()], ..Default::default() };
+    assert!(build_server_ctxt(&bad_drives, &mut ServerCtxt::default()).is_err());
+}
+
+#[test]
+fn the_dns_cache_is_refreshed_as_often_as_asked_else_by_the_kind_of_deployment() {
+    assert_eq!(dns_refresh_interval(Duration::from_secs(5), true), Duration::from_secs(5));
+    assert_eq!(dns_refresh_interval(Duration::ZERO, true), Duration::from_secs(30));
+    assert_eq!(dns_refresh_interval(Duration::ZERO, false), Duration::from_mins(10));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_dns_cache_refresh_runs_every_interval_until_it_is_cancelled() {
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let task = tokio::spawn(refresh_dns_cache(Duration::from_secs(10), cancel.clone()));
+    tokio::time::sleep(Duration::from_secs(35)).await;
+    assert!(!task.is_finished());
+    cancel.cancel();
+    tokio::time::timeout(Duration::from_secs(5), task).await.expect("the refresh ends when it is cancelled").unwrap();
+}
+
+#[tokio::test]
+async fn the_dns_cache_refresh_of_the_server_ends_with_the_process_context() {
+    // the supervised task is only started: the context of the process is never cancelled by a test
+    run_dns_cache(&StartArgs { dns_cache_ttl: Duration::from_secs(3600), ..Default::default() });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+}
+
+#[test]
+fn the_common_arguments_set_the_logger_the_address_and_the_directories() {
+    let mut environment = Environment::lock();
+    let app = fresh_app();
+    let directory = TempDir::new("common-args");
+    environment.set("HOME", &directory.join("home"));
+    let ctxt = ServerCtxt { addr: "127.0.0.1:0".to_string(), certs_dir: directory.join("certs"), json: true, quiet: true, anonymous: true, ..Default::default() };
+    handle_common_args(app, ctxt).unwrap();
+    assert!(app.rt.dynamic_api_port.load(std::sync::atomic::Ordering::SeqCst), "port 0 selects a free port");
+    assert_ne!(*app.rt.srv_port.read(), "0");
+    assert_eq!(*app.rt.srv_host.read(), "127.0.0.1");
+    assert_eq!(app.rt.certs_dir.read().get_value(), directory.join("certs"));
+    assert!(std::path::Path::new(&app.rt.certs_ca_dir.read().get_value()).is_dir());
+
+    let fixed = fresh_app();
+    handle_common_args(fixed, ServerCtxt { addr: "127.0.0.1:9555".to_string(), certs_dir: directory.join("certs2"), ..Default::default() }).unwrap();
+    assert_eq!(*fixed.rt.srv_port.read(), "9555");
+    assert!(!fixed.rt.dynamic_api_port.load(std::sync::atomic::Ordering::SeqCst));
+}
+
+#[test]
+fn the_default_certs_directory_is_used_when_the_context_names_none() {
+    let _environment = Environment::lock();
+    let app = fresh_app();
+    init_certs_dirs(app, "").unwrap();
+    assert_eq!(app.rt.certs_dir.read().get_value(), app.rt.default_certs_dir.get_value());
+}
+
+#[test]
+fn a_directory_that_cannot_be_created_is_a_boot_error() {
+    let directory = TempDir::new("blocked-dirs");
+    let blocked = directory.join("blocked");
+    std::fs::write(&blocked, "a file").unwrap();
+    let inside = format!("{blocked}/inside");
+    let app = fresh_app();
+    assert!(init_certs_dirs(app, &inside).unwrap_err().to_string().starts_with("Unable to initialize the certs directory"));
+    let error = handle_common_args(fresh_app(), ServerCtxt { addr: "127.0.0.1:9556".to_string(), certs_dir: inside, ..Default::default() }).unwrap_err();
+    assert!(error.to_string().starts_with("Unable to initialize the certs directory"), "{error}");
+}
+
+#[test]
+fn a_config_directory_has_a_name_and_is_made_absolute() {
+    assert!(new_config_dir("").unwrap_err().to_string().contains("cannot be empty"));
+    let directory = TempDir::new("config-dir");
+    let created = new_config_dir(&directory.join("nested/dir")).unwrap();
+    assert!(std::path::Path::new(&created.get_value()).is_dir());
+    let blocked = directory.join("file");
+    std::fs::write(&blocked, "x").unwrap();
+    assert!(new_config_dir(&format!("{blocked}/sub")).unwrap_err().to_string().contains("unable to create the directory"));
 }

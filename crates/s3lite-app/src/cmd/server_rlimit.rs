@@ -1,80 +1,46 @@
 //! PORT OF go-src/cmd/server-rlimit.go (96 lines)
+//!
+//! The limits of the process the server raises at start: the open file limit goes to its maximum, with a warning when even the
+//! maximum is below what a production server needs. (The Go runtime knobs of the original, its maximum thread count, its
+//! memory limit and the old-kernel warning, have no counterpart in this server.)
 #![warn(unused_must_use)]
-use super::*;
 use s3lite_api::prelude::*;
 
 use s3lite_api::internal::logger;
-use s3lite_api::admin_types::kernel;
 use s3lite_api::pkg::sys;
-use s3lite_api::domain::kernel::units;
 
-// Copyright (c) 2015-2021 MinIO, Inc.
-//
-// This file is part of the s3.lite object storage server
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Affero General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU Affero General Public License for more details.
-//
-// You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+/// The open file limit below which a production server is warned about.
+const RECOMMENDED_OPEN_FILES: u64 = 4096;
 
-pub(crate) fn old_linux() -> bool {
-    let current_kernel = kernel::current_kernel_version();
-
-    if current_kernel == 0 {
-        // We could not get any valid value return false
-        return false;
-    }
-
-    // legacy linux indicator for printing warnings
-    // about older Linux kernels and Go runtime.
-    current_kernel < kernel::version_from_release("4.0.0")
+/// The maximum of the open file limit of the process (unknown when the system does not tell).
+pub(crate) struct OpenFileLimit {
+    maximum: Option<u64>,
 }
 
-pub(crate) fn set_max_resources(ctx: &ServerCtxt) -> Result<()> {
-    // Set the Go runtime max threads threshold to 90% of kernel setting.
-    //nolint:staticcheck // The setrlimit call can fail.
-    let sys_max_threads = sys::get_max_threads();
-    //nolint:staticcheck // Keep the shared cross-platform error handling.
-    if let Ok(sys_max_threads) = sys_max_threads {
-        let srv_max_threads = (sys_max_threads * 90) / 100;
-        // Only set max threads if it is greater than the default one
-        if srv_max_threads > 10000 {
-            // TODO(port): debug.SetMaxThreads(srvMaxThreads) has no Rust equivalent
-        }
+impl OpenFileLimit {
+    pub(crate) fn read() -> OpenFileLimit {
+        OpenFileLimit { maximum: sys::get_max_open_file_limit().ok().map(|(_, maximum)| maximum) }
     }
 
-    // Set open files limit to maximum.
-    let (_, max_limit) = sys::get_max_open_file_limit()?;
-
-    if max_limit < 4096 {
-        logger::info(&format!("WARNING: maximum file descriptor limit {max_limit} is too low for production servers. At least 4096 is recommended. Fix with \"ulimit -n 4096\""), &[]);
+    /// The warning about a maximum that is too low for a production server.
+    pub(crate) fn warning(&self) -> Option<String> {
+        self.maximum.filter(|maximum| *maximum < RECOMMENDED_OPEN_FILES).map(|maximum| {
+            format!("WARNING: maximum file descriptor limit {maximum} is too low for production servers. At least {RECOMMENDED_OPEN_FILES} is recommended. Fix with \"ulimit -n {RECOMMENDED_OPEN_FILES}\"")
+        })
     }
 
-    sys::set_max_open_file_limit(max_limit, max_limit)?;
-
-    let (_, vss_limit) = sys::get_max_memory_limit()?;
-
-    if vss_limit > 0 && vss_limit < units::GIB as u64 {
-        logger::info(&format!("WARNING: maximum virtual memory limit ({}) is too small for 'go runtime', please consider setting `ulimit -v` to unlimited",
-            units::ibytes(vss_limit)), &[]);
+    pub(crate) fn report(&self) {
+        self.warning().iter().for_each(|warning| logger::info(warning, &[]));
     }
 
-    if ctx.mem_limit > 0 {
-        // TODO(port): debug.SetMemoryLimit(int64(ctx.MemLimit)) has no Rust equivalent
+    /// Sets the limit of the process to its maximum.
+    pub(crate) fn raise(&self) -> Result<()> {
+        self.maximum.map_or(Ok(()), |maximum| sys::set_max_open_file_limit(maximum, maximum))
     }
+}
 
-    // Do not use RLIMIT_AS as that is not useful and at times on systems < 4Gi
-    // this can crash the Go runtime if the value is smaller refer
-    // - https://github.com/golang/go/issues/38010
-    // - https://github.com/golang/go/issues/43699
-    // So do not add `sys.SetMaxMemoryLimit()` this is not useful for any practical purposes.
-    Ok(())
+pub(crate) fn set_max_resources() -> Result<()> {
+    let limit = OpenFileLimit::read();
+    limit.report();
+    limit.raise()
 }

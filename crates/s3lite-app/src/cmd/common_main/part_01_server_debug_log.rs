@@ -35,54 +35,47 @@ use s3lite_api::pkg::env;
 
 
 
+/// Whether the console output of the process is colored: both outputs are terminals, `NO_COLOR` is not set and the terminal is
+/// not `dumb`.
+fn color_enabled(stdout_is_terminal: bool, stderr_is_terminal: bool, no_color: &str, term: &str) -> bool {
+    stdout_is_terminal && stderr_is_terminal && no_color.is_empty() && term != "dumb"
+}
+
+/// Whether the process runs in a CI/CD pipeline: either variable is set.
+fn is_ci_cd(ci_cd: &str, ci: &str) -> bool {
+    !ci_cd.is_empty() || !ci.is_empty()
+}
+
+/// Colors stay on only where they are wanted.
+fn apply_color_choice(enabled: bool) {
+    if !enabled {
+        color::turn_off();
+    }
+}
+
 // func init()
 pub fn init(app: App) {
-    if !std::io::stdout().is_terminal() || !std::io::stderr().is_terminal() {
-        color::turn_off();
-    }
-    if env::get_value("NO_COLOR", "") != "" || env::get_value("TERM", "") == "dumb" {
-        color::turn_off();
-    }
+    apply_color_choice(color_enabled(std::io::stdout().is_terminal(), std::io::stderr().is_terminal(), &env::get_value("NO_COLOR", ""), &env::get_value("TERM", "")));
 
     logger::register_error(Arc::new(|intro_msg: &str, err: &Error, json_flag: bool| config::fmt_error(intro_msg, Some(err), json_flag)));
 
-    // t, _ := srvVersionToReleaseTime(Version); if !t.IsZero()
-    if let Ok(release_time) = srv_version_to_release_time(VERSION) {
-        app.rt.version_unix.store(release_time.timestamp() as u64, Ordering::SeqCst);
-    }
-
-    app.rt.is_cicd.store(env::get_value("S3LITE_CI_CD", "") != "" || env::get_value("CI", "") != "", Ordering::SeqCst);
+    app.rt.is_cicd.store(is_ci_cd(&env::get_value("S3LITE_CI_CD", ""), &env::get_value("CI", "")), Ordering::SeqCst);
 
     console::set_debug_color(""); // fcolor.New() (no attributes) == empty SGR prefix
-
-    // TODO(port): gob.Register(StorageErr(""))
-    // TODO(port): gob.Register(admin_types.TimeInfo{})
-    // TODO(port): gob.Register(admin_types.XFSErrorConfigs{})
-    // TODO(port): gob.Register(map[string]string{})
-    // TODO(port): gob.Register(map[string]any{})
-
-    // All S3 client and madmin-go API operations shall be performed only once, another way to look at this is we
-    // are turning off retries: every s3c client is built with `MaxRetries: s3c::NoRetries` (admin_types has no retries).
 }
 
-pub(crate) fn new_config_dir(directory: &str, dir_set: bool, get_default_dir: impl Fn() -> String) -> Result<Arc<ConfigDir>> {
-    let mut directory = directory.to_string();
-    if directory == "" {
-        directory = get_default_dir();
-    }
-
-    if directory == "" {
-        if !dir_set {
-            return Err(anyhow!("missing option must be provided"));
-        }
+/// The directory `directory` (made absolute and created when it does not exist).
+pub(crate) fn new_config_dir(directory: &str) -> Result<Arc<ConfigDir>> {
+    if directory.is_empty() {
         return Err(anyhow!("provided option cannot be empty"));
     }
 
     // Disallow relative paths, figure out absolute paths.
-    let dir_abs = std::path::absolute(&directory)?.to_string_lossy().to_string();
-    if let Err(error) = mkdir_all_ignore_perm(&dir_abs) {
-        return Err(anyhow!("unable to create the directory `{dir_abs}`: {error}"));
-    }
+    let dir_abs = std::path::absolute(directory)?.to_string_lossy().to_string();
+    mkdir_all_ignore_perm(&dir_abs).map_err(|error| anyhow!("unable to create the directory `{dir_abs}`: {error}"))?;
 
     Ok(Arc::new(ConfigDir { path: dir_abs }))
 }
+
+#[cfg(test)]
+mod tests;

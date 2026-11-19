@@ -10,29 +10,19 @@ use s3lite_api::internal::logger;
 use s3lite_api::pkg::net as xnet;
 use super::*;
 
-pub(crate) fn build_server_ctxt(ctx: &StartArgs, ctxt: &mut ServerCtxt) -> Result<()> {
+/// The server context the command line selects: the output mode, the listen addresses, the timeouts and the drives.
+pub(crate) fn build_server_ctxt(ctx: &StartArgs, ctxt: &mut ServerCtxt) -> BootResult<()> {
     set_server_ctxt_addrs(ctx, ctxt);
 
-    let cxml = ctx.crossdomain_xml.clone();
-    if cxml != "" {
-        let buffer = std::fs::read(&cxml)?;
-        ctxt.cross_domain_xml = String::from_utf8_lossy(&buffer).to_string();
-    }
-
-    // Check "no-compat" flag from command line argument.
-    ctxt.strict_s3_compat = !ctx.no_compat;
-
-    if let Some(directory) = &ctx.config_dir {
-        ctxt.config_dir = directory.clone();
-        ctxt.config_dir_set = true;
-    }
+    // Strict S3 compatibility of the incoming PUT and POST payload validation.
+    ctxt.strict_s3_compat = true;
 
     if let Some(directory) = &ctx.certs_dir {
         ctxt.certs_dir = directory.clone();
         ctxt.certs_dir_set = true;
     }
 
-    set_server_ctxt_mem_limit(ctx, ctxt)?;
+    set_server_ctxt_mem_limit(ctx, ctxt).or_boot_error("Unable to prepare the list of endpoints")?;
 
     ctxt.interface = ctx.interface.clone();
     ctxt.user_timeout = ctx.conn_user_timeout;
@@ -41,11 +31,11 @@ pub(crate) fn build_server_ctxt(ctx: &StartArgs, ctxt: &mut ServerCtxt) -> Resul
     ctxt.idle_timeout = ctx.idle_timeout;
     ctxt.read_header_timeout = ctx.read_header_timeout;
 
-    if !ctx.config.is_empty() {
-        merge_server_ctxt_from_config_file(&ctx.config, ctxt)
+    if ctx.config.is_empty() {
+        let set_drive_count = s3lite_api::pkg::env::get_int(ENV_ERASURE_SET_DRIVE_COUNT, 0).or_boot_error("Unable to read the erasure set drive count")? as u64;
+        merge_disks_layout_from_args(&server_cmd_args(ctx)?, set_drive_count, ctxt).or_boot_error("Unable to prepare the list of endpoints")
     } else {
-        let set_drive_count = s3lite_api::pkg::env::get_int(ENV_ERASURE_SET_DRIVE_COUNT, 0)? as u64;
-        merge_disks_layout_from_args(&server_cmd_args(ctx), set_drive_count, ctxt)
+        merge_server_ctxt_from_config_file(&ctx.config, ctxt).or_boot_error("Unable to prepare the list of endpoints")
     }
 }
 
@@ -86,7 +76,7 @@ fn set_server_ctxt_mem_limit(ctx: &StartArgs, ctxt: &mut ServerCtxt) -> Result<(
     Ok(())
 }
 
-pub(crate) fn handle_common_args(app: App, ctxt: ServerCtxt) {
+pub(crate) fn handle_common_args(app: App, ctxt: ServerCtxt) -> BootResult<()> {
     if ctxt.json {
         logger::enable_json();
     }
@@ -99,122 +89,68 @@ pub(crate) fn handle_common_args(app: App, ctxt: ServerCtxt) {
 
     let address = ctxt.addr.clone();
 
-    set_server_host_port(app, &address);
+    set_server_host_port(app, &address)?;
 
     *app.rt.srv_addr.write() = address;
 
-    init_config_dir(app, &ctxt.config_dir, ctxt.config_dir_set);
-    init_certs_dirs(app, &ctxt.certs_dir, ctxt.certs_dir_set, ctxt.config_dir_set);
+    *app.rt.config_dir.write() = new_config_dir(&app.rt.default_config_dir.get_value()).or_boot_error("Unable to initialize the config directory")?;
+    init_certs_dirs(app, &ctxt.certs_dir)?;
 
-    let caerr = mkdir_all_ignore_perm(&app.rt.certs_ca_dir.read().get_value());
-    logger::fatal_if(caerr.as_ref().err(), "Unable to create certs CA directory at %s", &[&app.rt.certs_ca_dir.read().get_value()]);
+    mkdir_all_ignore_perm(&app.rt.certs_ca_dir.read().get_value()).or_boot_error(format!("Unable to create certs CA directory at {}", app.rt.certs_ca_dir.read().get_value()).as_str())
 }
 
 /// The host and the port of the S3 address; port 0 selects a free port.
-fn set_server_host_port(app: App, address: &str) {
+fn set_server_host_port(app: App, address: &str) -> BootResult<()> {
     let (host, port) = must_split_host_port(address);
     *app.rt.srv_host.write() = host;
     *app.rt.srv_port.write() = port;
     if *app.rt.srv_port.read() == "0" {
-        *app.rt.srv_port.write() = must_get_free_port("Unable to get free port for S3 API on the host");
+        *app.rt.srv_port.write() = xnet::get_free_port().or_boot_error("Unable to get free port for S3 API on the host")?.string();
         app.rt.dynamic_api_port.store(true, Ordering::SeqCst);
     }
-}
-
-/// A free port of the host; none stops the server with `failure`.
-fn must_get_free_port(failure: &str) -> String {
-    match xnet::get_free_port() {
-        Ok(port) => port.string(),
-        Err(error) => {
-            logger::log_fatal(&error, failure, &[]);
-            unreachable!()
-        }
-    }
-}
-
-/// Set the config directory.
-fn init_config_dir(app: App, config_dir: &str, config_set: bool) {
-    let dir_result = new_config_dir(config_dir, config_set, || app.rt.default_config_dir.get_value());
-    match dir_result {
-        Ok(directory) => {
-            *app.rt.config_dir.write() = directory;
-        }
-        Err(error) => {
-            logger::fatal_if(Some(&error), "Unable to initialize the (deprecated) config directory", &[]);
-        }
-    }
-    if !config_set {
-        app.rt.default_config_dir_warning_once.call_once(|| warn_default_config_dir_selection(app));
-    }
-}
-
-/// Tells which of the s3.lite and the legacy configuration directories the default selection fell on.
-fn warn_default_config_dir_selection(app: App) {
-    match *DEFAULT_CONFIG_DIR_SELECTION {
-        DefaultConfigDirLegacy => {
-            logger::info(
-                "Using legacy s3.lite configuration directory %s because %s does not exist; no files were moved",
-                &[&app.rt.default_config_dir.get_value(), &std::path::Path::new(&std::path::Path::new(&app.rt.default_config_dir.get_value()).parent().map(|parent| parent.to_string_lossy().to_string()).unwrap_or_default()).join(DEFAULT_NATIVE_CONFIG_DIR).to_string_lossy().to_string()],
-            );
-        }
-        DefaultConfigDirAmbiguous => {
-            logger::warning(
-                "Both s3.lite and legacy s3.lite configuration directories exist; using %s. Set --config-dir explicitly before changing either directory",
-                &[&app.rt.default_config_dir.get_value()],
-            );
-        }
-        _ => {}
-    }
+    Ok(())
 }
 
 /// Set the certs and CAs directories.
-fn init_certs_dirs(app: App, certs_dir_: &str, certs_set: bool, config_set: bool) {
-    match new_config_dir(certs_dir_, certs_set, || app.rt.default_certs_dir.get_value()) {
-        Ok(directory) => {
-            *app.rt.certs_dir.write() = directory;
-        }
-        Err(error) => {
-            logger::fatal_if(Some(&error), "Unable to initialize the certs directory", &[]);
-        }
-    }
-
-    // Remove this code when we deprecate and remove config-dir.
-    // This code is to make sure we inherit from the config-dir
-    // option if certs-dir is not provided.
-    if !certs_set && config_set {
-        *app.rt.certs_dir.write() = Arc::new(ConfigDir { path: std::path::Path::new(&app.rt.config_dir.read().get_value()).join(certs_dir_).to_string_lossy().to_string() });
-    }
-
+fn init_certs_dirs(app: App, certs_dir: &str) -> BootResult<()> {
+    let directory = if certs_dir.is_empty() { app.rt.default_certs_dir.get_value() } else { certs_dir.to_string() };
+    *app.rt.certs_dir.write() = new_config_dir(&directory).or_boot_error("Unable to initialize the certs directory")?;
     *app.rt.certs_ca_dir.write() = Arc::new(ConfigDir { path: std::path::Path::new(&app.rt.certs_dir.read().get_value()).join(CERTS_CA_DIR).to_string_lossy().to_string() });
+    Ok(())
+}
+
+/// How often the DNS cache is refreshed: the TTL of the command line, else 30 seconds in an orchestrated deployment (its DNS
+/// changes fast) and 10 minutes on bare metal.
+pub(crate) fn dns_refresh_interval(requested: Duration, orchestrated: bool) -> Duration {
+    if requested > Duration::ZERO {
+        requested
+    } else if orchestrated {
+        Duration::from_secs(30)
+    } else {
+        Duration::from_mins(10)
+    }
 }
 
 pub(crate) fn run_dns_cache(ctx: &StartArgs) {
-    let mut dns_ttl = ctx.dns_cache_ttl;
-    // Check if we have configured a custom DNS cache TTL.
-    if dns_ttl <= Duration::ZERO {
-        if *ORCHESTRATED {
-            dns_ttl = Duration::from_secs(30);
-        } else {
-            dns_ttl = Duration::from_mins(10);
-        }
-    }
-
+    let interval = dns_refresh_interval(ctx.dns_cache_ttl, *ORCHESTRATED);
     // Call to refresh will refresh names in cache.
-    spawn_supervised("DNS cache refresh", GLOBAL_CONTEXT.to_token(), move || async move {
-        // Baremetal setups set DNS refresh window up to dnsTTL duration.
-        let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + dns_ttl, dns_ttl);
-        loop {
-            tokio::select! {
-                _ = ticker.tick() => {
-                    GLOBAL_DNS_CACHE.refresh().await;
-                }
+    spawn_supervised("DNS cache refresh", GLOBAL_CONTEXT.to_token(), move || refresh_dns_cache(interval, GLOBAL_CONTEXT.to_token()));
+}
 
-                _ = GLOBAL_CONTEXT.cancelled() => {
-                    return;
-                }
+/// Refreshes the names of the DNS cache every `interval` until `cancel` is cancelled.
+pub(crate) async fn refresh_dns_cache(interval: Duration, cancel: tokio_util::sync::CancellationToken) {
+    let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
+    loop {
+        tokio::select! {
+            _ = ticker.tick() => {
+                GLOBAL_DNS_CACHE.refresh().await;
+            }
+
+            _ = cancel.cancelled() => {
+                return;
             }
         }
-    });
+    }
 }
 
 #[derive(Clone, Default, Debug)]

@@ -1,11 +1,16 @@
 use super::*;
+use crate::testkit::{fresh_app, Environment, RecordedExits};
 
 fn command_line(text: &str) -> Vec<String> {
     std::iter::once("/usr/bin/s3lite").chain(text.split_whitespace()).map(String::from).collect()
 }
 
-fn state() -> App {
-    Box::leak(Box::new(AppState::new()))
+fn restarted() -> anyhow::Result<()> {
+    Ok(())
+}
+
+fn run_main(line: &str) -> i32 {
+    main(fresh_app(), restarted, &command_line(line))
 }
 
 #[test]
@@ -18,37 +23,47 @@ fn a_mistyped_command_is_matched_with_the_commands_that_are_close_to_it() {
 
 #[test]
 fn an_unknown_command_exits_with_status_one_and_help_and_version_with_zero() {
-    let app = state();
-    assert_eq!(main(app, &command_line("frobnicate")), 1);
-    assert_eq!(main(app, &command_line("serv")), 1, "the suggestions are printed for a near miss");
-    assert_eq!(main(app, &command_line("--help")), 0);
-    assert_eq!(main(app, &command_line("--version")), 0);
-    assert_eq!(main(app, &command_line("")), 0, "no command prints the help");
-    assert_eq!(main(app, &command_line("--no-such-flag")), 1, "a command line clap rejects");
+    let _environment = Environment::lock();
+    assert_eq!(run_main("frobnicate"), 1);
+    assert_eq!(run_main("serv"), 1, "the suggestions are printed for a near miss");
+    assert_eq!(run_main("--help"), 0);
+    assert_eq!(run_main("--version"), 0);
+    assert_eq!(run_main(""), 0, "no command prints the help");
+    assert_eq!(run_main("--no-such-flag"), 1, "a command line clap rejects");
 }
 
 #[test]
 fn a_healthcheck_with_a_bad_command_line_fails_before_any_probe() {
-    let app = state();
-    assert_eq!(main(app, &command_line("healthcheck bogus")), 1);
-    assert_eq!(main(app, &command_line("healthcheck --address nonsense")), 1, "the address cannot be split");
+    let _environment = Environment::lock();
+    assert_eq!(run_main("healthcheck bogus"), 1);
+    assert_eq!(run_main("healthcheck --address nonsense"), 1, "the address cannot be split");
 }
 
 #[test]
 fn the_name_of_the_program_is_the_name_of_the_file_it_was_started_as() {
-    let app = state();
+    let _environment = Environment::lock();
     // the program name decides what the help says, an empty argument list has no name at all
-    assert_eq!(main(app, &["/opt/bin/other-name".to_string(), "--help".to_string()]), 0);
+    assert_eq!(main(fresh_app(), restarted, &["/opt/bin/other-name".to_string(), "--help".to_string()]), 0);
+    assert_eq!(main(fresh_app(), restarted, &[]), 0);
 }
 
 #[test]
-fn the_banners_name_the_version_and_the_license() {
-    let mut banner: Vec<u8> = Vec::new();
-    startup_banner(&mut banner);
-    let text = String::from_utf8(banner).unwrap();
-    assert!(text.contains("Copyright:") && text.contains("Modifications:") && text.contains("License:") && text.contains("Version:"), "{text}");
-
-    let version = String::from_utf8(version_banner("s3lite").into_inner()).unwrap();
-    assert!(version.contains("s3lite version") && version.contains("Runtime:") && version.contains("Source compatibility:"), "{version}");
+fn the_version_text_names_the_version_and_the_license() {
+    let version = version_banner("s3lite");
+    assert!(version.contains("s3lite version") && version.contains("Runtime:") && version.contains("Source compatibility:") && version.contains("License:"), "{version}");
+    assert!(version.contains("Copyright:") && version.contains("Modifications:"), "{version}");
     print_srv_version("s3lite");
+}
+
+#[test]
+fn a_server_without_drives_prints_its_usage_and_exits_with_status_one() {
+    let mut environment = Environment::lock();
+    for name in ["S3LITE_ARGS", "S3LITE_VOLUMES", "MINIO_ARGS", "MINIO_VOLUMES", "SILO_ARGS", "SILO_VOLUMES"] {
+        environment.remove(name);
+    }
+    let _exits = RecordedExits::install(&environment);
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let _enter = runtime.enter();
+    let status = runtime.block_on(async { tokio::task::spawn_blocking(|| run_main("server")).await.unwrap() });
+    assert_eq!(status, 1);
 }

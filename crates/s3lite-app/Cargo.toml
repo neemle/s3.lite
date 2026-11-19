@@ -45,3 +45,6 @@ sd-notify = { workspace = true }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit" }

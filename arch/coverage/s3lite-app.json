@@ -3,161 +3,161 @@
  "crate": "s3lite-app",
  "gate": null,
  "lines": {
-  "covered": 656,
-  "total": 2185,
-  "percent": 30.0229,
-  "uncovered": 1529
+  "covered": 1883,
+  "total": 1940,
+  "percent": 97.0619,
+  "uncovered": 57
  },
  "functions": {
-  "covered": 83,
-  "total": 332,
-  "percent": 25.0,
-  "uncovered": 249
+  "covered": 371,
+  "total": 378,
+  "percent": 98.1481,
+  "uncovered": 7
  },
  "regions": {
-  "covered": 870,
-  "total": 3211,
-  "percent": 27.0944,
-  "uncovered": 2341
+  "covered": 2710,
+  "total": 2854,
+  "percent": 94.9544,
+  "uncovered": 144
  },
  "branches": {
-  "covered": 145,
-  "total": 510,
-  "percent": 28.4314,
-  "uncovered": 365
+  "covered": 299,
+  "total": 330,
+  "percent": 90.6061,
+  "uncovered": 31
  },
  "files": {
   "crates/s3lite-app/src/bootstrap/mod.rs": {
-   "lines": [0, 57],
-   "functions": [0, 11],
-   "regions": [0, 68],
-   "branches": [0, 0]
+   "lines": [60, 60],
+   "functions": [11, 11],
+   "regions": [69, 69],
+   "branches": [2, 2]
   },
   "crates/s3lite-app/src/cmd/boot.rs": {
-   "lines": [0, 570],
-   "functions": [0, 117],
-   "regions": [0, 902],
-   "branches": [0, 84]
+   "lines": [520, 546],
+   "functions": [132, 136],
+   "regions": [793, 846],
+   "branches": [36, 44]
+  },
+  "crates/s3lite-app/src/cmd/boot_error.rs": {
+   "lines": [17, 17],
+   "functions": [5, 5],
+   "regions": [25, 25],
+   "branches": [0, 0]
   },
   "crates/s3lite-app/src/cmd/cli.rs": {
-   "lines": [63, 78],
-   "functions": [9, 15],
-   "regions": [66, 85],
+   "lines": [70, 70],
+   "functions": [13, 13],
+   "regions": [73, 74],
    "branches": [6, 6]
   },
   "crates/s3lite-app/src/cmd/common_main/part_01_server_debug_log.rs": {
-   "lines": [0, 33],
-   "functions": [0, 3],
-   "regions": [0, 50],
-   "branches": [0, 8]
+   "lines": [27, 27],
+   "functions": [7, 7],
+   "regions": [51, 52],
+   "branches": [12, 12]
   },
   "crates/s3lite-app/src/cmd/common_main/part_02_build_server_ctxt.rs": {
-   "lines": [122, 210],
-   "functions": [9, 22],
-   "regions": [136, 259],
-   "branches": [42, 64]
+   "lines": [172, 172],
+   "functions": [17, 17],
+   "regions": [211, 215],
+   "branches": [56, 56]
   },
   "crates/s3lite-app/src/cmd/common_main/part_03_read_from_secret.rs": {
-   "lines": [0, 264],
-   "functions": [0, 32],
-   "regions": [0, 400],
-   "branches": [0, 102]
+   "lines": [203, 205],
+   "functions": [35, 35],
+   "regions": [302, 317],
+   "branches": [49, 54]
   },
   "crates/s3lite-app/src/cmd/common_main/part_04_handle_kms_config.rs": {
-   "lines": [0, 68],
-   "functions": [0, 8],
-   "regions": [0, 112],
-   "branches": [0, 32]
-  },
-  "crates/s3lite-app/src/cmd/fmt_gen.rs": {
-   "lines": [0, 40],
-   "functions": [0, 4],
-   "regions": [0, 59],
-   "branches": [0, 4]
+   "lines": [67, 67],
+   "functions": [13, 13],
+   "regions": [112, 116],
+   "branches": [26, 28]
   },
   "crates/s3lite-app/src/cmd/healthcheck_main.rs": {
-   "lines": [171, 177],
+   "lines": [171, 171],
    "functions": [24, 24],
-   "regions": [232, 244],
-   "branches": [48, 50]
+   "regions": [238, 239],
+   "branches": [46, 48]
   },
   "crates/s3lite-app/src/cmd/main.rs": {
-   "lines": [73, 77],
-   "functions": [11, 11],
-   "regions": [134, 145],
+   "lines": [67, 67],
+   "functions": [10, 10],
+   "regions": [117, 117],
    "branches": [8, 8]
   },
   "crates/s3lite-app/src/cmd/process_handles.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [6, 6],
+   "lines": [12, 12],
+   "functions": [4, 4],
+   "regions": [13, 13],
    "branches": [0, 0]
   },
   "crates/s3lite-app/src/cmd/server_main/part_01_server_flags.rs": {
-   "lines": [26, 35],
-   "functions": [3, 3],
-   "regions": [29, 43],
-   "branches": [9, 14]
+   "lines": [29, 29],
+   "functions": [5, 5],
+   "regions": [37, 38],
+   "branches": [10, 10]
   },
   "crates/s3lite-app/src/cmd/server_main/part_02_merge_server_ctxt_from_config_file.rs": {
-   "lines": [45, 153],
-   "functions": [4, 14],
-   "regions": [49, 219],
-   "branches": [3, 26]
+   "lines": [128, 149],
+   "functions": [14, 15],
+   "regions": [171, 215],
+   "branches": [14, 26]
   },
   "crates/s3lite-app/src/cmd/server_main/part_03_set_global_internode_interface.rs": {
-   "lines": [0, 92],
-   "functions": [0, 13],
-   "regions": [0, 111],
-   "branches": [0, 18]
+   "lines": [86, 86],
+   "functions": [20, 20],
+   "regions": [110, 111],
+   "branches": [10, 10]
   },
   "crates/s3lite-app/src/cmd/server_main/part_04_server_main.rs": {
-   "lines": [0, 4],
-   "functions": [0, 2],
-   "regions": [0, 7],
+   "lines": [19, 19],
+   "functions": [6, 6],
+   "regions": [39, 40],
    "branches": [0, 0]
   },
   "crates/s3lite-app/src/cmd/server_main/part_05_new_object_layer.rs": {
-   "lines": [0, 15],
-   "functions": [0, 3],
-   "regions": [0, 25],
-   "branches": [0, 2]
+   "lines": [15, 15],
+   "functions": [3, 3],
+   "regions": [24, 25],
+   "branches": [2, 2]
   },
   "crates/s3lite-app/src/cmd/server_rlimit.rs": {
-   "lines": [0, 30],
-   "functions": [0, 2],
-   "regions": [0, 38],
-   "branches": [0, 14]
+   "lines": [19, 23],
+   "functions": [7, 9],
+   "regions": [23, 31],
+   "branches": [0, 0]
   },
   "crates/s3lite-app/src/cmd/server_startup_msg.rs": {
-   "lines": [89, 109],
-   "functions": [10, 11],
-   "regions": [113, 160],
-   "branches": [26, 50]
+   "lines": [12, 12],
+   "functions": [4, 4],
+   "regions": [21, 21],
+   "branches": [0, 0]
   },
   "crates/s3lite-app/src/cmd/signals.rs": {
-   "lines": [23, 107],
-   "functions": [5, 25],
-   "regions": [23, 167],
-   "branches": [0, 22]
+   "lines": [131, 135],
+   "functions": [30, 30],
+   "regions": [169, 178],
+   "branches": [16, 18]
   },
   "crates/s3lite-app/src/cmd/wire.rs": {
-   "lines": [38, 41],
+   "lines": [41, 41],
    "functions": [6, 6],
-   "regions": [82, 85],
-   "branches": [3, 6]
+   "regions": [85, 85],
+   "branches": [6, 6]
   },
   "crates/s3lite-app/src/lib.rs": {
-   "lines": [0, 19],
-   "functions": [0, 4],
-   "regions": [0, 26],
+   "lines": [17, 17],
+   "functions": [5, 5],
+   "regions": [27, 27],
    "branches": [0, 0]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 22,
+ "unwrap_expect": 3,
  "tool": "cargo-llvm-cov 0.9.1 (stable, RUSTC_BOOTSTRAP branch)",
  "mode": "pkg",
- "measured": "2026-11-18"
+ "measured": "2026-11-19"
 }

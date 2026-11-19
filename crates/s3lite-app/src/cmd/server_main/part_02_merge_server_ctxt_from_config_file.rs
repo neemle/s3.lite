@@ -74,13 +74,13 @@ fn pools_of_config_v2(reader: &[u8], set_drive_count: u64) -> Result<Vec<PoolArg
     Ok(pools)
 }
 
-pub(crate) fn server_handle_cmd_args(app: App, ctxt: ServerCtxt) {
-    handle_common_args(app, ctxt.clone());
+pub(crate) fn server_handle_cmd_args(app: App, ctxt: ServerCtxt) -> BootResult<()> {
+    handle_common_args(app, ctxt.clone())?;
 
-    logger::fatal_if(check_local_server_addr(&app.rt.srv_addr.read()).err().as_ref(), "Unable to validate passed arguments", &[]);
+    check_local_server_addr(&app.rt.srv_addr.read()).or_boot_error("Unable to validate passed arguments")?;
 
-    load_tls_and_root_c_as(app);
-    setup_server_endpoints(app, &ctxt);
+    load_tls_and_root_c_as(app)?;
+    setup_server_endpoints(app, &ctxt)?;
 
     *app.rt.local_node_name.write() = get_local_peer(&app.rt.endpoints.read(), &app.rt.srv_host.read(), &app.rt.srv_port.read());
     let node_name_sum = Sha256::digest(app.rt.local_node_name.read().as_bytes());
@@ -106,31 +106,19 @@ pub(crate) fn server_handle_cmd_args(app: App, ctxt: ServerCtxt) {
     // to IPv6 address ie s3.lite will start listening on IPv6 address whereas another
     // (non-)s3.lite process is listening on IPv4 of given port.
     // To avoid this error situation we check for port availability.
-    logger::fatal_if(xhttp::check_port_availability(&app.rt.srv_host.read(), &app.rt.srv_port.read(), app.rt.tcp_options.read().clone()).err().as_ref(), "Unable to start the server", &[]);
+    xhttp::check_port_availability(&app.rt.srv_host.read(), &app.rt.srv_port.read(), app.rt.tcp_options.read().clone()).or_boot_error("Unable to start the server")
 }
 
 /// Check and load the TLS certificates and the Root CAs.
-fn load_tls_and_root_c_as(app: App) {
+fn load_tls_and_root_c_as(app: App) -> BootResult<()> {
     // Check and load TLS certificates.
-    match get_tls_config(app) {
-        Ok((public_certs, tls_certs, is_tls)) => {
-            *app.rt.public_certs.write() = public_certs;
-            *app.rt.tls_certs.write() = tls_certs.map(Arc::new);
-            app.rt.is_tls.store(is_tls, Ordering::SeqCst);
-        }
-        Err(error) => {
-            logger::fatal_if(Some(&error), "Unable to load the TLS configuration", &[]);
-        }
-    }
+    let (public_certs, tls_certs, is_tls) = get_tls_config(app).or_boot_error("Unable to load the TLS configuration")?;
+    *app.rt.public_certs.write() = public_certs;
+    *app.rt.tls_certs.write() = tls_certs.map(Arc::new);
+    app.rt.is_tls.store(is_tls, Ordering::SeqCst);
 
     // Check and load Root CAs.
-    let mut root_c_as = match certs::get_root_c_as(&app.rt.certs_ca_dir.read().get_value()) {
-        Ok(certificates) => certificates,
-        Err(error) => {
-            logger::fatal_if(Some(&error), "Failed to read root CAs (%v)", &[&error]);
-            unreachable!()
-        }
-    };
+    let mut root_c_as = certs::get_root_c_as(&app.rt.certs_ca_dir.read().get_value()).or_boot_error("Failed to read root CAs")?;
 
     // Add the global public crts as part of global root CAs
     for public_crt in app.rt.public_certs.read().iter() {
@@ -140,32 +128,28 @@ fn load_tls_and_root_c_as(app: App) {
 
     // Register root CAs for remote ENVs
     env::register_global_c_as(&root_c_as.0);
+    Ok(())
 }
 
 /// Create the endpoints of the layout and record the setup type they make.
-fn setup_server_endpoints(app: App, ctxt: &ServerCtxt) {
-    let setup_type: SetupType;
-    match s3lite_services::envs::types_env::with_endpoint_ctx(app, |server| create_server_endpoints(&app.rt.srv_addr.read(), &ctxt.layout.pools, ctxt.layout.legacy, server)) {
-        Ok((endpoints, state)) => {
-            *app.rt.endpoints.write() = endpoints;
-            setup_type = state;
-        }
-        Err(err) => {
-            logger::fatal_if(Some(&err), "Invalid command line arguments", &[]);
-            unreachable!()
-        }
-    }
+fn setup_server_endpoints(app: App, ctxt: &ServerCtxt) -> BootResult<()> {
+    let (endpoints, setup_type) = s3lite_services::envs::types_env::with_endpoint_ctx(app, |server| create_server_endpoints(&app.rt.srv_addr.read(), &ctxt.layout.pools, ctxt.layout.legacy, server))
+        .or_boot_error("Invalid command line arguments")?;
+    *app.rt.endpoints.write() = endpoints;
     *app.rt.nodes.write() = app.rt.endpoints.read().get_nodes();
 
-    app.rt.is_erasure.store(setup_type == ErasureSetupType, Ordering::SeqCst);
+    app.rt.is_erasure.store(setup_type == ErasureSetupType || setup_type == DistErasureSetupType, Ordering::SeqCst);
     app.rt.is_dist_erasure.store(setup_type == DistErasureSetupType, Ordering::SeqCst);
-    if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
-        app.rt.is_erasure.store(true, Ordering::SeqCst);
-    }
     app.rt.is_erasure_sd.store(setup_type == ErasureSDSetupType, Ordering::SeqCst);
-    if app.rt.dynamic_api_port.load(Ordering::SeqCst) && app.rt.is_dist_erasure.load(Ordering::SeqCst) {
-        logger::fatal_if(Some(&anyhow::Error::new(RequestError::InvalidArgument)), "Invalid --address=\"%s\", port '0' is not allowed in a distributed erasure coded setup", &[&ctxt.addr]);
+    require_fixed_port(app.rt.dynamic_api_port.load(Ordering::SeqCst), setup_type == DistErasureSetupType, &ctxt.addr)
+}
+
+/// A distributed setup cannot let the system choose the port of the server (the other nodes could not find it).
+fn require_fixed_port(dynamic_port: bool, distributed: bool, address: &str) -> BootResult<()> {
+    if dynamic_port && distributed {
+        return Err(BootError::fatal(format!("Invalid --address=\"{address}\", port '0' is not allowed in a distributed erasure coded setup"), RequestError::InvalidArgument));
     }
+    Ok(())
 }
 
 /// The transports to the other nodes and to the remote targets, the proxy endpoints and the forwarder over them.

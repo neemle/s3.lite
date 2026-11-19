@@ -1,4 +1,8 @@
 use super::*;
+use crate::testkit::{fresh_app, Environment, TempDir};
+
+const PUBLIC_CERTIFICATE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/public.crt"));
+const PRIVATE_KEY: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/private.key"));
 
 fn config_file(name: &str, content: &str) -> String {
     let path = std::env::temp_dir().join(format!("s3lite-app-{name}-{}.yaml", std::process::id()));
@@ -54,4 +58,130 @@ fn a_file_that_cannot_be_used_is_an_error() {
 #[test]
 fn only_the_errors_of_the_configuration_itself_are_fatal() {
     assert!(!fatal_server_config_error(&anyhow!("storage offline")));
+}
+
+fn layout_of(arguments: &[String]) -> ServerCtxt {
+    let mut ctxt = ServerCtxt::default();
+    merge_disks_layout_from_args(arguments, 0, &mut ctxt).unwrap();
+    ctxt
+}
+
+fn app_with_certs(directory: &TempDir) -> App {
+    let app = fresh_app();
+    *app.rt.certs_dir.write() = Arc::new(ConfigDir { path: directory.join("certs") });
+    *app.rt.certs_ca_dir.write() = Arc::new(ConfigDir { path: directory.join("certs/CAs") });
+    app
+}
+
+#[test]
+fn the_tls_configuration_and_the_root_cas_of_the_certs_directory_are_loaded() {
+    let directory = TempDir::new("tls-load");
+    let app = app_with_certs(&directory);
+    std::fs::create_dir_all(directory.join("certs/CAs")).unwrap();
+    load_tls_and_root_c_as(app).unwrap();
+    assert!(!app.rt.is_tls.load(Ordering::SeqCst) && app.rt.tls_certs.read().is_none());
+    assert!(app.rt.root_c_as.read().is_some());
+
+    std::fs::write(directory.join("certs/public.crt"), PUBLIC_CERTIFICATE).unwrap();
+    std::fs::write(directory.join("certs/private.key"), PRIVATE_KEY).unwrap();
+    load_tls_and_root_c_as(app).unwrap();
+    assert!(app.rt.is_tls.load(Ordering::SeqCst) && app.rt.tls_certs.read().is_some());
+    assert_eq!(app.rt.public_certs.read().len(), 1);
+}
+
+#[test]
+fn a_certs_directory_that_cannot_be_used_stops_the_boot() {
+    let directory = TempDir::new("tls-broken");
+    let app = app_with_certs(&directory);
+    std::fs::create_dir_all(directory.join("certs")).unwrap();
+    std::fs::write(directory.join("certs/public.crt"), "not a certificate").unwrap();
+    std::fs::write(directory.join("certs/private.key"), "not a key").unwrap();
+    assert!(load_tls_and_root_c_as(app).unwrap_err().to_string().starts_with("Unable to load the TLS configuration"));
+
+    // an authority file that is not a certificate
+    let authorities = TempDir::new("tls-authorities");
+    let app = app_with_certs(&authorities);
+    std::fs::create_dir_all(authorities.join("certs/CAs")).unwrap();
+    std::fs::write(authorities.join("certs/CAs/ca.crt"), "not a certificate").unwrap();
+    let outcome = load_tls_and_root_c_as(app);
+    assert!(outcome.is_ok() || outcome.unwrap_err().to_string().starts_with("Failed to read root CAs"));
+}
+
+#[test]
+fn the_endpoints_are_made_of_the_layout_and_the_setup_type_is_recorded() {
+    let directory = TempDir::new("endpoints");
+    let drives: Vec<String> = (1..=4).map(|number| directory.join(&format!("drive{number}"))).collect();
+    let ctxt = layout_of(&drives);
+    let app = fresh_app();
+    *app.rt.srv_addr.write() = "127.0.0.1:9000".to_string();
+    setup_server_endpoints(app, &ctxt).unwrap();
+    assert!(app.rt.is_erasure.load(Ordering::SeqCst) && !app.rt.is_dist_erasure.load(Ordering::SeqCst) && !app.rt.is_erasure_sd.load(Ordering::SeqCst));
+    assert_eq!(app.rt.endpoints.read().len(), 1);
+
+    let single = layout_of(&[directory.join("single")]);
+    let app = fresh_app();
+    *app.rt.srv_addr.write() = "127.0.0.1:9000".to_string();
+    setup_server_endpoints(app, &single).unwrap();
+    assert!(app.rt.is_erasure_sd.load(Ordering::SeqCst) && !app.rt.is_erasure.load(Ordering::SeqCst));
+
+    let without_layout = fresh_app();
+    *without_layout.rt.srv_addr.write() = "127.0.0.1:9000".to_string();
+    assert!(setup_server_endpoints(without_layout, &ServerCtxt::default()).unwrap_err().to_string().starts_with("Invalid command line arguments"));
+}
+
+#[test]
+fn a_distributed_setup_cannot_let_the_system_choose_the_port() {
+    let error = require_fixed_port(true, true, ":0").unwrap_err().to_string();
+    assert!(error.contains("port '0' is not allowed in a distributed erasure coded setup"), "{error}");
+    require_fixed_port(true, false, ":0").unwrap();
+    require_fixed_port(false, true, ":9000").unwrap();
+}
+
+#[test]
+fn the_transports_and_the_forwarder_are_created_from_the_context() {
+    let app = fresh_app();
+    setup_transports(app, &ServerCtxt { max_idle_conns_per_host: 16, ..Default::default() });
+    assert!(app.infra.internode_transport.read().is_some());
+    assert!(app.repl.remote_target_transport.read().is_some());
+    assert!(app.infra.forwarder.read().is_some());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_command_line_arguments_set_up_the_node_the_tcp_options_and_the_port_check() {
+    let mut environment = Environment::lock();
+    environment.remove("S3LITE_ROOT_USER");
+    let directory = TempDir::new("cmd-args");
+    let app = fresh_app();
+    let ctxt = ServerCtxt {
+        addr: "127.0.0.1:0".to_string(),
+        certs_dir: directory.join("certs"),
+        interface: "lo".to_string(),
+        user_timeout: Duration::from_secs(3),
+        send_buf_size: 4096,
+        recv_buf_size: 8192,
+        idle_timeout: Duration::from_secs(30),
+        max_idle_conns_per_host: 8,
+        layout: layout_of(&[directory.join("only-drive")]).layout,
+        ..Default::default()
+    };
+    server_handle_cmd_args(app, ctxt).unwrap();
+    assert_eq!(app.rt.tcp_options.read().user_timeout, 3000);
+    assert_eq!(app.rt.tcp_options.read().send_buf_size, 4096);
+    assert!(!app.rt.local_node_name.read().is_empty());
+    assert_eq!(app.rt.local_node_name_hex.read().len(), 64);
+    assert_eq!(*app.infra.internode_interface.read(), "lo");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_address_that_is_not_local_or_a_port_that_is_taken_stops_the_boot() {
+    let directory = TempDir::new("cmd-args-fail");
+    let arguments = ServerCtxt { addr: "203.0.113.5:9000".to_string(), certs_dir: directory.join("certs"), layout: layout_of(&[directory.join("drive")]).layout, ..Default::default() };
+    let error = server_handle_cmd_args(fresh_app(), arguments).unwrap_err().to_string();
+    assert!(error.starts_with("Unable to validate passed arguments"), "{error}");
+
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = taken.local_addr().unwrap().port();
+    let arguments = ServerCtxt { addr: format!("127.0.0.1:{port}"), certs_dir: directory.join("certs"), layout: layout_of(&[directory.join("drive")]).layout, ..Default::default() };
+    let error = server_handle_cmd_args(fresh_app(), arguments).unwrap_err().to_string();
+    assert!(error.starts_with("Unable to start the server"), "{error}");
 }

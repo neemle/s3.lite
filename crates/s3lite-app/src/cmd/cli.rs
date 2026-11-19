@@ -1,4 +1,4 @@
-//! The command line of the `s3lite` binary (clap): the global flags, the `server`, `fmt-gen` (hidden) and `healthcheck`
+//! The command line of the `s3lite` binary (clap): the global flags, the `server` and `healthcheck`
 //! sub-commands, the `S3LITE_*` environment fallbacks of their flags (the legacy `MINIO_*` and `SILO_*` spellings are accepted too) and the [`StartArgs`] the boot code reads.
 //!
 //! Surface kept from the Go server: global flags are accepted before and after the sub-command, long flags take
@@ -12,7 +12,7 @@ use std::time::Duration;
 const DEFAULT_ADDRESS: &str = ":9000";
 
 /// The names of the sub-commands (what a mistyped command is compared with).
-pub(crate) const COMMAND_NAMES: [&str; 3] = ["server", "fmt-gen", "healthcheck"];
+pub(crate) const COMMAND_NAMES: [&str; 2] = ["server", "healthcheck"];
 
 fn go_duration(text: &str) -> Result<Duration, String> {
     s3lite_time::parse_duration(text).map_err(|error| error.to_string())
@@ -21,9 +21,6 @@ fn go_duration(text: &str) -> Result<Duration, String> {
 /// The flags every command accepts, before or after the command name.
 #[derive(Args, Debug, Clone, Default)]
 pub(crate) struct GlobalArgs {
-    /// [DEPRECATED] path to legacy configuration directory
-    #[arg(short = 'C', long = "config-dir", global = true, hide = true, value_name = "PATH")]
-    pub config_dir: Option<String>,
     /// path to certs directory
     #[arg(short = 'S', long = "certs-dir", global = true, value_name = "PATH")]
     pub certs_dir: Option<String>,
@@ -36,9 +33,6 @@ pub(crate) struct GlobalArgs {
     /// output logs in JSON format
     #[arg(long, global = true)]
     pub json: bool,
-    /// disable strict S3 compatibility by turning on certain performance optimizations
-    #[arg(long = "no-compat", global = true, hide = true)]
-    pub no_compat: bool,
 }
 
 /// The flags and arguments of `s3lite server`.
@@ -68,9 +62,6 @@ pub(crate) struct ServerArgs {
     /// custom DNS cache TTL
     #[arg(long = "dns-cache-ttl", env = "S3LITE_DNS_CACHE_TTL", hide = true, value_parser = go_duration)]
     pub dns_cache_ttl: Option<Duration>,
-    /// provide a custom crossdomain-xml configuration to report at http://endpoint/crossdomain.xml
-    #[arg(long = "crossdomain-xml", env = "S3LITE_CROSSDOMAIN_XML", hide = true)]
-    pub crossdomain_xml: Option<String>,
     /// set global memory limit per server
     #[arg(long, env = "S3LITE_MEMLIMIT", hide = true)]
     pub memlimit: Option<String>,
@@ -90,23 +81,6 @@ pub(crate) struct ServerArgs {
     /// specify the log prefix name for the server log
     #[arg(long = "log-prefix", env = "S3LITE_LOG_PREFIX", hide = true)]
     pub log_prefix: Option<String>,
-    /// directories (or endpoints) of the drives
-    #[arg(value_name = "DIR")]
-    pub dirs: Vec<String>,
-}
-
-/// The flags and arguments of `s3lite fmt-gen`.
-#[derive(Args, Debug, Clone)]
-pub(crate) struct FmtGenArgs {
-    /// specify erasure code parity
-    #[arg(long)]
-    pub parity: Option<i64>,
-    /// deployment-id of the s3.lite cluster for which format.json is needed
-    #[arg(long = "deployment-id", default_value = "")]
-    pub deployment_id: String,
-    /// bind to a specific ADDRESS:PORT, ADDRESS can be an IP or hostname
-    #[arg(long, env = "S3LITE_ADDRESS", default_value = DEFAULT_ADDRESS)]
-    pub address: String,
     /// directories (or endpoints) of the drives
     #[arg(value_name = "DIR")]
     pub dirs: Vec<String>,
@@ -137,9 +111,6 @@ pub(crate) enum Commands {
     /// start object storage server
     #[command(after_help = SERVER_EXAMPLES)]
     Server(ServerArgs),
-    /// Generate format.json files for an erasure server pool
-    #[command(name = "fmt-gen", hide = true, after_help = FMT_GEN_EXAMPLES)]
-    FmtGen(FmtGenArgs),
     /// Probe the health of a s3.lite server and report it as the exit code
     #[command(after_help = HEALTHCHECK_EXAMPLES)]
     Healthcheck(HealthcheckArgs),
@@ -182,10 +153,6 @@ EXAMPLES:
      $ s3lite server http://node{1...16}.example.com/mnt/export{1...32} \\
             http://node{17...64}.example.com/mnt/export{1...64}";
 
-const FMT_GEN_EXAMPLES: &str = "EXAMPLES:
-  1. Generate format.json.zip containing format.json files for all drives in a distributed s3.lite server pool of 32 nodes with 32 drives each.
-     $ s3lite fmt-gen http://node{1...32}.example.com/mnt/export{1...32}";
-
 const HEALTHCHECK_EXAMPLES: &str = "CHECK:
   live          the process is serving requests (default); touches no external system
   ready         live, plus KMS and etcd reachability when they are configured
@@ -204,23 +171,18 @@ EXAMPLES:
   3. Ask whether this node can be taken down without losing HA:
      $ s3lite healthcheck --maintenance cluster";
 
-/// What the boot code reads of the command line of `server` and `fmt-gen`: the values with the Go zero value for a flag
+/// What the boot code reads of the command line of `server`: the values with the Go zero value for a flag
 /// the command does not have (a duration or size of 0 means "the default of the server").
 #[derive(Debug, Clone, Default)]
 pub struct StartArgs {
-    /// The name of the sub-command (for its help).
-    pub command: &'static str,
     pub json: bool,
     pub quiet: bool,
     pub anonymous: bool,
-    pub no_compat: bool,
-    pub config_dir: Option<String>,
     pub certs_dir: Option<String>,
     pub memlimit: Option<String>,
     pub config: String,
     pub address: String,
     pub admin_address: String,
-    pub crossdomain_xml: String,
     pub interface: String,
     pub conn_user_timeout: Duration,
     pub idle_timeout: Duration,
@@ -236,14 +198,11 @@ pub struct StartArgs {
 }
 
 impl StartArgs {
-    fn with_global(command: &'static str, global_args: &GlobalArgs) -> StartArgs {
+    fn with_global(global_args: &GlobalArgs) -> StartArgs {
         StartArgs {
-            command,
             json: global_args.json,
             quiet: global_args.quiet,
             anonymous: global_args.anonymous,
-            no_compat: global_args.no_compat,
-            config_dir: global_args.config_dir.clone(),
             certs_dir: global_args.certs_dir.clone(),
             ..Default::default()
         }
@@ -257,7 +216,6 @@ impl StartArgs {
             config: server_args.config.unwrap_or_default(),
             address: server_args.address,
             admin_address: server_args.admin_address.unwrap_or_default(),
-            crossdomain_xml: server_args.crossdomain_xml.unwrap_or_default(),
             interface: server_args.interface.unwrap_or_default(),
             conn_user_timeout: server_args.conn_user_timeout.unwrap_or(Duration::from_mins(10)),
             idle_timeout: server_args.idle_timeout.unwrap_or(s3lite_http::internal::http::DEFAULT_IDLE_TIMEOUT),
@@ -270,19 +228,14 @@ impl StartArgs {
             log_prefix: server_args.log_prefix,
             log_compress: server_args.log_compress,
             dirs: server_args.dirs,
-            ..StartArgs::with_global("server", global_args)
+            ..StartArgs::with_global(global_args)
         }
-    }
-
-    /// The arguments of `s3lite fmt-gen`: no server flags beyond the address.
-    pub fn fmt_gen(global_args: &GlobalArgs, f: &FmtGenArgs) -> StartArgs {
-        StartArgs { address: f.address.clone(), dirs: f.dirs.clone(), ..StartArgs::with_global("fmt-gen", global_args) }
     }
 }
 
 /// The name the binary was started as (the program name of the command line).
 pub(crate) fn app_binary_name() -> String {
-    std::env::args().next().and_then(|program| std::path::Path::new(&program).file_name().map(|name| name.to_string_lossy().to_string())).unwrap_or_else(|| "s3lite".to_string())
+    std::env::args().next().and_then(|program| std::path::Path::new(&program).file_name().map(|name| name.to_string_lossy().to_string())).unwrap_or("s3lite".to_string())
 }
 
 /// An environment variable that is never set: the stand-in for the variable of a flag whose variable is empty.

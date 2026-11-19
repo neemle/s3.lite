@@ -8,6 +8,8 @@
 #![warn(unused_must_use)]
 
 use s3lite_api::internal;
+use s3lite_api::prelude::Error;
+use s3lite_ctx::Ctx;
 
 use crate::cmd::App;
 
@@ -39,16 +41,31 @@ fn install_process_hooks() {
     s3lite_tlskit::install_default_crypto_provider();
 }
 
+/// What the supervisor of the runtime reports (a panic of a background task, a restart).
+fn log_supervisor_message(message: &str) {
+    internal::logger::error("%s", &[&message]);
+}
+
+/// What the REST client of the HTTP crate reports once per distinct error.
+fn log_rest_error_once(ctx: &Ctx, subsystem: &str, err: &Error, id: &str) {
+    internal::logger::log_once_if(ctx, subsystem, err, id, &[]);
+}
+
+/// What the hash crate reports about a failure it cannot return.
+fn log_hash_error(err: Error) {
+    internal::logger::error("%s", &[&format!("hash: {err:#}")]);
+}
+
 /// The lower crates sit below the logger: hand each the sink it reports through.
 fn install_log_sinks(app: App) {
-    s3lite_rt::supervisor::set_log_sink(|message| internal::logger::error("%s", &[&message]));
+    s3lite_rt::supervisor::set_log_sink(log_supervisor_message);
     // s3lite-config cannot see the logger (it sits above it): hand it the "log once" sink.
     internal::config::install_hooks();
     // s3lite-http sits below the logger: hand its REST client the "log once" and event sinks.
-    s3lite_http::internal::rest::set_log_once_hook(|ctx, subsystem, err, id| internal::logger::log_once_if(ctx, subsystem, err, id, &[]));
+    s3lite_http::internal::rest::set_log_once_hook(log_rest_error_once);
     s3lite_http::internal::rest::set_log_event_hook(internal::logger::event);
     // s3lite-hash sits at the logger's rank: hand it the sink for its internal errors.
-    internal::hash::set_log_if_hook(|err| internal::logger::error("%s", &[&format!("hash: {err:#}")]));
+    internal::hash::set_log_if_hook(log_hash_error);
     // s3lite-logger cannot see the HTTP layer: hand it the deployment ID, source IP and response statistics readers.
     internal::logger::install_hooks(&app.rt);
 }
@@ -88,3 +105,6 @@ fn init_cmd_files(app: App) {
     let _ = &*XL_VERSION_CURRENT; // xl-storage-format-v2.go
     let _ = &*ALIGNED_BUF; // xl-storage.go
 }
+
+#[cfg(test)]
+mod tests;

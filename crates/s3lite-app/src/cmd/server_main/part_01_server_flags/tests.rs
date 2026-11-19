@@ -1,4 +1,13 @@
 use super::*;
+use crate::testkit::Environment;
+
+fn without_argument_variables() -> Environment {
+    let mut environment = Environment::lock();
+    for name in ["S3LITE_ARGS", "S3LITE_VOLUMES", "MINIO_ARGS", "MINIO_VOLUMES", "SILO_ARGS", "SILO_VOLUMES"] {
+        environment.remove(name);
+    }
+    environment
+}
 
 #[test]
 fn the_flags_of_the_common_configuration_replace_the_context_only_where_they_are_set() {
@@ -14,6 +23,37 @@ fn the_flags_of_the_common_configuration_replace_the_context_only_where_they_are
 
 #[test]
 fn the_drive_arguments_come_from_the_command_line_when_no_variable_names_them() {
-    let start = StartArgs { dirs: vec!["/tmp/d1".to_string(), "/tmp/d2".to_string()], command: "server", ..Default::default() };
-    assert_eq!(server_cmd_args(&start), vec!["/tmp/d1", "/tmp/d2"]);
+    let _environment = without_argument_variables();
+    let start = StartArgs { dirs: vec!["/tmp/d1".to_string(), "/tmp/d2".to_string()], ..Default::default() };
+    assert_eq!(server_cmd_args(&start).unwrap(), vec!["/tmp/d1", "/tmp/d2"]);
+}
+
+#[test]
+fn the_arguments_variable_wins_over_the_volumes_variable_and_the_command_line() {
+    let mut environment = without_argument_variables();
+    let start = StartArgs { dirs: vec!["/tmp/d1".to_string()], ..Default::default() };
+    environment.set("S3LITE_VOLUMES", "/vol/a /vol/b");
+    assert_eq!(server_cmd_args(&start).unwrap(), vec!["/vol/a", "/vol/b"]);
+    environment.set("S3LITE_ARGS", "/arg/a\t/arg/b  /arg/c");
+    assert_eq!(server_cmd_args(&start).unwrap(), vec!["/arg/a", "/arg/b", "/arg/c"]);
+}
+
+#[test]
+fn a_command_line_without_drives_or_asking_for_help_is_a_usage_error() {
+    let _environment = without_argument_variables();
+    for dirs in [Vec::new(), vec!["help".to_string()]] {
+        match server_cmd_args(&StartArgs { dirs, ..Default::default() }).unwrap_err() {
+            BootError::Usage(help) => assert!(help.contains("EXAMPLES:") && help.contains("s3lite server"), "{help}"),
+            other => panic!("{other}"),
+        }
+    }
+}
+
+#[test]
+fn a_variable_that_cannot_be_read_names_itself_in_the_error() {
+    let mut environment = without_argument_variables();
+    // a value that is fetched from a web server that is not there
+    environment.set("S3LITE_ARGS", "env://http://127.0.0.1:1/arguments");
+    let error = server_cmd_args(&StartArgs::default()).unwrap_err().to_string();
+    assert!(error.contains("Unable to validate passed arguments in S3LITE_ARGS:"), "{error}");
 }

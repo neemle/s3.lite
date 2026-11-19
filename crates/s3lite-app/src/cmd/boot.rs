@@ -1,11 +1,12 @@
-//! The boot sequence of the server (`serverMain` of the Go port) as explicit stages. `build` runs S0-S14 (signals, logger,
-//! environment and command line, `RuntimeInfo`, KMS, root credentials, service shells, grids, the HTTP listener) and
+//! The boot sequence of the server (`serverMain` of the Go port) as explicit stages. `build` runs S1-S14 (logger,
+//! environment and command line, self tests, KMS, root credentials, service shells, grids, the HTTP listener) and
 //! returns an [`AppRunner`]; `AppRunner::run` runs S15-S21 (object layer, quorum, config, IAM,
-//! background services, the internal S3 client) and then waits for the termination signal. The stage numbers are those
+//! background services, the internal S3 client). The stage numbers are those
 //! of the AppState design (spec node ad933013): the order is the Go order, it encodes real constraints (the HTTP listener
 //! is up before the object layer exists; services are shells until `Init(objAPI)`).
 //!
-//! Every stage takes the process state explicitly ([`App`]); nothing below `main` reaches for a process-wide accessor.
+//! Every stage takes the process state explicitly ([`App`]); nothing below `main` reaches for a process-wide accessor. A stage
+//! that cannot go on returns a [`BootError`]; the stages never end the process.
 #![warn(unused_must_use)]
 use super::*;
 use parking_lot::Mutex as PLMutex;
@@ -24,284 +25,309 @@ use s3lite_ctx::Ctx;
 use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_services::first_start::spec::BootstrapSpec;
 use sha2::{Digest, Sha256};
+use std::cell::RefCell;
 use std::sync::atomic::Ordering;
 
 type Obj = Arc<dyn ObjectLayer>;
-type Warnings = Arc<PLMutex<Vec<String>>>;
 
-/// What the process was started with: the parsed `server` sub-command (flags and endpoint arguments).
-pub(crate) struct BootArgs<'a> {
-    pub server: &'a StartArgs,
+/// The warnings collected during boot, printed at the end of the startup so they are more noticeable. Clones share the list.
+#[derive(Clone, Default)]
+pub(crate) struct BootWarnings(Arc<PLMutex<Vec<String>>>);
+
+impl BootWarnings {
+    pub(crate) fn push(&self, warning: &str) {
+        self.0.lock().push(color::yellow_bold(warning));
+    }
+
+    pub(crate) fn print(&self) {
+        for warning in self.0.lock().iter() {
+            logger::warning(warning, &[]);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn texts(&self) -> Vec<String> {
+        self.0.lock().clone()
+    }
 }
 
-/// The booted server before the object layer exists (S0-S14); [`AppRunner::run`] performs S15-S21.
+/// The booted server before the object layer exists (S1-S14); [`AppRunner::run`] performs S15-S21.
 pub(crate) struct AppRunner {
     app: App,
-    warnings: Warnings,
+    warnings: BootWarnings,
     env_bootstrap: Option<BootstrapSpec>,
 }
 
-/// Stages S0-S14: everything up to and including the HTTP listener (the object layer does not exist yet).
-pub async fn build(app: App, args: BootArgs<'_>) -> AppRunner {
-    let warnings: Warnings = Arc::new(PLMutex::new(Vec::new()));
-    let handles = RootHandles::default();
-    start_signals(app, &handles);
-    let env_bootstrap = boot_configuration(app, args.server, &handles).await;
-    boot_listener(app, &warnings).await;
-    AppRunner { app, warnings, env_bootstrap }
+/// The service shell `slot` holds. The shells are created by `wire` (S9) before any stage that reads them runs, so an empty
+/// slot is a bug of the boot order and stops the boot with the name of the service.
+pub(crate) fn wired<T>(slot: Option<T>, name: &str) -> T {
+    match slot {
+        Some(service) => service,
+        None => panic!("the service {name} is not wired: a boot stage runs before wire"),
+    }
+}
+
+/// A stage of the boot that has not started: the future is lazy, nothing runs before it is awaited.
+type Stage<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = BootResult<()>> + 'a>>;
+
+/// Runs the stages one after the other; the first that fails ends the boot and the stages after it never start.
+async fn in_order(stages: Vec<Stage<'_>>) -> BootResult<()> {
+    for stage in stages {
+        stage.await?;
+    }
+    Ok(())
+}
+
+/// Stages S1-S14: everything up to and including the HTTP listener (the object layer does not exist yet).
+pub(crate) async fn build(app: App, server: &StartArgs, handles: &RootHandles) -> BootResult<AppRunner> {
+    let env_bootstrap = RefCell::new(None);
+    in_order(vec![Box::pin(boot_configuration(app, server, handles, &env_bootstrap)), Box::pin(boot_listener(app))]).await?;
+    Ok(AppRunner { app, warnings: BootWarnings::default(), env_bootstrap: env_bootstrap.into_inner() })
 }
 
 /// Stages S1-S7: the logger, the environment and arguments, the self tests, the KMS and the root credentials; the
-/// bootstrap spec the environment asks for on the first start.
-async fn boot_configuration(app: App, server: &StartArgs, handles: &RootHandles) -> Option<BootstrapSpec> {
-    init_console_logger(app, server, handles).await;
-    handle_env_and_args(app, server).await;
-    run_self_tests(app).await;
-    bootstrap_trace(app, "handleKMSConfig", handle_kms_config(app)).await;
-    init_root_credentials(app).await;
-    first_start_spec(app)
+/// bootstrap spec the environment asks for on the first start goes to `env_bootstrap`.
+async fn boot_configuration(app: App, server: &StartArgs, handles: &RootHandles, env_bootstrap: &RefCell<Option<BootstrapSpec>>) -> BootResult<()> {
+    in_order(vec![
+        Box::pin(init_console_logger(app, server, handles)),
+        Box::pin(handle_env_and_args(app, server)),
+        Box::pin(run_self_tests(app)),
+        Box::pin(bootstrap_trace(app, "handleKMSConfig", handle_kms_config(app))),
+        Box::pin(init_root_credentials(app)),
+        Box::pin(async {
+            *env_bootstrap.borrow_mut() = first_start_spec(app)?;
+            Ok(())
+        }),
+    ])
+    .await
 }
 
 /// Stages S8-S14: the subsystems, the host, the grids and the HTTP listener.
-async fn boot_listener(app: App, warnings: &Warnings) {
-    init_subsystems(app).await;
-    check_tls_consistency(app);
-    let get_cert = app.rt.tls_certs.read().clone().map(|tls_certs| tls_certs.get_certificate());
-    prepare_host(app, warnings).await;
-    init_grids(app).await;
-    configure_server(app, get_cert).await;
-    verify_system_config(app).await;
-    freeze_for_sync_boot(app).await;
+async fn boot_listener(app: App) -> BootResult<()> {
+    in_order(vec![
+        Box::pin(init_subsystems(app)),
+        Box::pin(async { check_tls_consistency(app) }),
+        Box::pin(prepare_host(app)),
+        Box::pin(init_grids(app)),
+        Box::pin(configure_server(app)),
+        Box::pin(verify_system_config(app)),
+    ])
+    .await
 }
 
-impl AppRunner {
-    /// Stages S15-S21; returns when a termination signal arrives.
-    pub async fn run(self) {
-        let AppRunner { app, warnings, env_bootstrap } = self;
-        let new_object = new_object_layer(app).await;
-        set_node_names_hex(app);
-        wait_for_quorum(app, &new_object).await;
-        let error = init_server_config(app, &new_object, &warnings).await;
-        warn_default_credentials(app, &warnings);
-        spawn_iam(app, new_object.clone(), env_bootstrap);
-        spawn_background_init(app, new_object.clone(), warnings, error);
-        init_server_client(app).await;
+/// What the stages after the object layer share.
+struct ObjectBoot {
+    app: App,
+    warnings: BootWarnings,
+    env_bootstrap: RefCell<Option<BootstrapSpec>>,
+    object: RefCell<Option<Obj>>,
+    config_error: RefCell<Option<Error>>,
+}
+
+impl ObjectBoot {
+    /// The object layer of the server; the stages that need it run after the stage that creates it.
+    fn object(&self) -> Obj {
+        match self.object.borrow().clone() {
+            Some(object) => object,
+            None => panic!("a boot stage needs the object layer before the stage that creates it has run"),
+        }
+    }
+
+    /// S15-S16: the object layer, the hashed node names.
+    async fn create_object_layer(&self) -> BootResult<()> {
+        let created = new_object_layer(self.app).await?;
+        *self.object.borrow_mut() = Some(created);
+        set_node_names_hex(self.app);
+        Ok(())
+    }
+
+    /// S17-S18: the read quorum, the server configuration (a retriable failure is kept for the startup message).
+    async fn load_configuration(&self) -> BootResult<()> {
+        wait_for_quorum(self.app, &self.object()).await;
+        init_server_config(self.app, &self.object()).await.map(|error| *self.config_error.borrow_mut() = error)
+    }
+
+    /// S19-S20: users and policies, and the background services, in the background.
+    async fn start_background_services(&self) -> BootResult<()> {
+        warn_default_credentials(self.app, &self.warnings);
+        spawn_iam(self.app, self.object(), self.env_bootstrap.take());
+        spawn_background_init(self.app, self.object(), self.warnings.clone(), self.config_error.take());
+        Ok(())
+    }
+
+    /// The metrics of the resources and the readiness message to systemd.
+    async fn start_metrics(&self) -> BootResult<()> {
+        let app = self.app;
         spawn_supervised("resource metrics collection", GLOBAL_CONTEXT.to_token(), move || async move {
             bootstrap_trace(app, "startResourceMetricsCollection", async { collect_resource_metrics_every(app, &GLOBAL_CONTEXT, RESOURCE_METRICS_COLLECTION_INTERVAL).await }).await
         });
-        // Add User-Agent to differentiate the requests.
-        app.rt.srv_client.read().as_ref().unwrap().set_app_info("s3lite-perf-test", RELEASE_TAG);
-        print_debug_environment();
-        let _ = crate::cmd::signals::sd_notify::notify(&[crate::cmd::signals::sd_notify::NotifyState::Ready]);
-        let _ = app.life.os_signal_ch.1.lock().await.recv().await;
+        let _ = sd_notify::notify(&[sd_notify::NotifyState::Ready]);
+        Ok(())
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------- S0-S4
-
-/// S0: the OS signal listener (signal.Notify(globalOSSignalCh, ...)) and the supervised signal handler.
-fn start_signals(app: App, handles: &RootHandles) {
-    tokio::spawn(listen_os_signals(app));
-    let handles = handles.clone();
-    spawn_supervised("signal handler", GLOBAL_CONTEXT.to_token(), move || handle_signals(app, handles.clone()));
-}
-
-async fn listen_os_signals(app: App) {
-    use tokio::signal::unix::{signal, SignalKind};
-    let mut sigint = signal(SignalKind::interrupt()).unwrap();
-    let mut sigterm = signal(SignalKind::terminate()).unwrap();
-    let mut sigquit = signal(SignalKind::quit()).unwrap();
-    // Go leaves SIGHUP at its default action (the process dies, exit status 129). As PID 1 of a container the
-    // kernel drops signals that have no handler, so there SIGHUP must be turned into the same exit. Elsewhere
-    // the default action (or a `nohup` SIG_IGN) stays untouched.
-    if std::process::id() == 1 {
-        tokio::spawn(exit_on_sighup());
-    }
-    loop {
-        let signal_number = tokio::select! {
-            _ = sigint.recv() => 2,
-            _ = sigterm.recv() => 15,
-            _ = sigquit.recv() => 3,
+impl AppRunner {
+    /// Stages S15-S21; returns when the services are initialising in the background.
+    pub(crate) async fn run(self) -> BootResult<()> {
+        let boot = ObjectBoot {
+            app: self.app,
+            warnings: self.warnings,
+            env_bootstrap: RefCell::new(self.env_bootstrap),
+            object: RefCell::new(None),
+            config_error: RefCell::new(None),
         };
-        let _ = app.life.os_signal_ch.0.try_send(signal_number);
+        in_order(vec![
+            Box::pin(boot.create_object_layer()),
+            Box::pin(boot.load_configuration()),
+            Box::pin(init_server_client(boot.app)),
+            Box::pin(boot.start_background_services()),
+            Box::pin(boot.start_metrics()),
+        ])
+        .await
     }
 }
 
-async fn exit_on_sighup() {
-    use tokio::signal::unix::{signal, SignalKind};
-    let mut sighup = signal(SignalKind::hangup()).unwrap();
-    // With TLS certificates loaded, certs.Manager.ReloadOnSignal(SIGHUP) takes the signal: reload, no exit.
-    while sighup.recv().await.is_some() {
-        if !s3lite_api::pkg::certs::sighup_reloads_certs() {
-            std::process::exit(128 + 1);
-        }
-    }
-}
+
 
 /// S1: the console logger (log rotation output) and its system target.
-async fn init_console_logger(app: App, ctx: &StartArgs, handles: &RootHandles) {
+async fn init_console_logger(app: App, ctx: &StartArgs, handles: &RootHandles) -> BootResult<()> {
     bootstrap_trace(app, "newConsoleLogger", async {
-        let output = initialize_log_rotate(ctx);
-        match &output {
-            Ok(output) => {
-                *logger::OUTPUT.lock() = Box::new(WriteCloserWriter(output.clone()));
-                *app.tele.console_sys.write() = Some(new_console_logger(&GLOBAL_CONTEXT, Box::new(WriteCloserWriter(output.clone()))));
-                handles.set_logger_output(Some(output.clone()));
-            }
-            Err(_) => {
-                *logger::OUTPUT.lock() = Box::new(std::io::stderr());
-                *app.tele.console_sys.write() = Some(new_console_logger(&GLOBAL_CONTEXT, Box::new(std::io::stderr())));
-            }
-        }
-        let _ = logger::add_system_target(&GLOBAL_CONTEXT, app.tele.console_sys.read().clone().unwrap()).await;
+        let output = initialize_log_rotate(ctx).or_boot_error("invalid --log-dir option")?;
+        *logger::OUTPUT.lock() = Box::new(WriteCloserWriter(output.clone()));
+        let console_sys = new_console_logger(&GLOBAL_CONTEXT, Box::new(WriteCloserWriter(output.clone())));
+        *app.tele.console_sys.write() = Some(console_sys.clone());
+        handles.set_logger_output(output);
+        let _ = logger::add_system_target(&GLOBAL_CONTEXT, console_sys.clone()).await;
 
         // Set node name, only set for distributed setup.
-        let named = app.tele.console_sys.read().as_ref().unwrap().set_node_name(&app.rt);
-        logger::fatal_if(named.err().as_ref(), "Unable to start console logging subsystem", &[]);
-        if let Err(error) = &output {
-            // We can only log here since we need globalConsoleSys initialized
-            logger::log_fatal(error, "invalid --logrorate-dir option", &[]);
-        }
-    }).await;
+        console_sys.set_node_name(&app.rt).or_boot_error("Unable to start console logging subsystem")?;
+        Ok(())
+    }).await
 }
 
 /// S2-S4: environment files, early and regular environment variables, the command line (disk layout, endpoints, TLS)
 /// and the DNS cache.
-async fn handle_env_and_args(app: App, ctx: &StartArgs) {
-    // Always load ENV variables from files first.
-    let file_keys = load_env_vars_from_files();
-    warn_legacy_env_names(&file_keys);
-    // Handle early server environment vars
-    server_handle_early_env_vars(app);
-
-    // Handle all server command args and build the disks layout
-    bootstrap_trace(app, "serverHandleCmdArgs", async {
-        let error = build_server_ctxt(ctx, &mut app.rt.server_ctxt.write());
-        logger::fatal_if(error.as_ref().err(), "Unable to prepare the list of endpoints", &[]);
-
-        server_handle_cmd_args(app, app.rt.server_ctxt.read().clone());
-    }).await;
-
-    // DNS cache subsystem to reduce outgoing DNS requests
-    run_dns_cache(ctx);
-    // Handle all server environment vars.
-    server_handle_env_vars(app).await;
+async fn handle_env_and_args(app: App, ctx: &StartArgs) -> BootResult<()> {
+    in_order(vec![
+        // Always load ENV variables from files first.
+        Box::pin(async { load_env_vars_from_files().map(|file_keys| warn_legacy_env_names(&file_keys)) }),
+        // Handle early server environment vars
+        Box::pin(async { server_handle_early_env_vars(app) }),
+        // Handle all server command args and build the disks layout
+        Box::pin(bootstrap_trace(app, "serverHandleCmdArgs", async { handle_command_line(app, ctx) })),
+        // DNS cache subsystem to reduce outgoing DNS requests
+        Box::pin(async {
+            run_dns_cache(ctx);
+            Ok(())
+        }),
+        // Handle all server environment vars.
+        Box::pin(server_handle_env_vars(app)),
+    ])
+    .await
 }
 
-// ---------------------------------------------------------------------------------------------------------------- S5-S9
+/// The command line: the server context (the disk layout among others), then the endpoints, the TLS and the node it makes.
+fn handle_command_line(app: App, ctx: &StartArgs) -> BootResult<()> {
+    let built = build_server_ctxt(ctx, &mut app.rt.server_ctxt.write());
+    built.and_then(|()| server_handle_cmd_args(app, app.rt.server_ctxt.read().clone()))
+}
+
+
 
 /// S5: self-tests of the bitrot, erasure and compression implementations.
-async fn run_self_tests(app: App) {
+async fn run_self_tests(app: App) -> BootResult<()> {
     bootstrap_trace(app, "selftests", async {
-        for outcome in [bitrot_self_test(), erasure_self_test(), compress_self_test().await] {
-            if let Err(error) = outcome {
-                logger::log_fatal(anyhow::Error::new(SelfTestError::Failure), format!("{error:#}"), &[]);
-            }
-        }
-    }).await;
+        first_failed_self_test([bitrot_self_test(), erasure_self_test(), compress_self_test().await])
+    }).await
+}
+
+/// The first self test that failed stops the boot.
+fn first_failed_self_test(outcomes: impl IntoIterator<Item = Result<()>>) -> BootResult<()> {
+    outcomes.into_iter().try_for_each(|outcome| outcome.map_err(|error| BootError::fatal(error.to_string(), SelfTestError::Failure)))
 }
 
 /// S7: the root credentials from the environment (or generated), and the internode token derived from them.
-async fn init_root_credentials(app: App) {
+async fn init_root_credentials(app: App) -> BootResult<()> {
     bootstrap_trace(app, "rootCredentials", async {
-        let mut credentials = load_root_credentials(app);
+        let mut credentials = load_root_credentials(app)?;
         if !credentials.is_valid() && (env::get_value(api::ENV_API_ROOT_ACCESS, config::ENABLE_ON) == config::ENABLE_OFF) {
             // Generate KMS based credentials if root access is disabled
             // and no ENV is set.
-            credentials = auto_generate_root_credentials(app).await;
+            credentials = auto_generate_root_credentials(app).await?;
         }
 
         if !credentials.is_valid() {
             credentials = auth::default_credentials();
         }
 
-        match authenticate_node(&credentials.access_key, &credentials.secret_key) {
-            Ok(token) => {
-                *app.iam.node_auth_token.write() = token;
-            }
-            Err(error) => {
-                logger::log_fatal(&error, "Unable to generate internode credentials", &[]);
-            }
-        }
-
-        *app.iam.active_cred.write() = credentials;
-    }).await;
+        authenticate_node(&credentials.access_key, &credentials.secret_key).or_boot_error("Unable to generate internode credentials").map(|token| {
+            *app.iam.node_auth_token.write() = token;
+            *app.iam.active_cred.write() = credentials;
+        })
+    }).await
 }
 
 /// First-start bootstrap (DOS-81): validate S3LITE_DEFAULT_BUCKETS / S3LITE_DEFAULT_ACCESS_KEY / _SECRET_KEY now so a bad
 /// value fails the startup, and hold S3 requests until the buckets and the key exist (released by `run`).
-fn first_start_spec(app: App) -> Option<BootstrapSpec> {
-    let spec = s3lite_services::first_start::server::spec_from_process_env(&app.iam.active_cred.read().access_key).unwrap_or_else(|error| fatal_first_start(&error));
+fn first_start_spec(app: App) -> BootResult<Option<BootstrapSpec>> {
+    let spec = s3lite_services::first_start::server::spec_from_process_env(&app.iam.active_cred.read().access_key).or_boot_error(FIRST_START_MESSAGE)?;
     if spec.is_some() {
         app.life.freeze_services();
     }
-    spec
+    Ok(spec)
 }
 
-/// An invalid or failed first-start bootstrap aborts the startup with the reason.
-fn fatal_first_start(error: &Error) -> ! {
-    logger::log_fatal(error, "Invalid first-start bootstrap configuration", &[]);
-    std::process::exit(1)
-}
+/// What the operator is told when the first-start bootstrap is invalid or fails.
+const FIRST_START_MESSAGE: &str = "Invalid first-start bootstrap configuration";
 
 /// S8-S9: the help registry and the service shells (`wire`).
-async fn init_subsystems(app: App) {
+async fn init_subsystems(app: App) -> BootResult<()> {
     bootstrap_trace(app, "initHelp", async { init_help(&app.rt); }).await;
     bootstrap_trace(app, "initAllSubsystems", async {
         wire(app, GLOBAL_CONTEXT.clone());
     }).await;
+    Ok(())
 }
 
 // --------------------------------------------------------------------------------------------------------------- S10-S14
 
 /// S10: a distributed setup needs certificates exactly when its endpoints are HTTPS.
-fn check_tls_consistency(app: App) {
+fn check_tls_consistency(app: App) -> BootResult<()> {
     if !app.rt.is_dist_erasure.load(Ordering::SeqCst) {
-        return;
+        return Ok(());
     }
     let https = app.rt.endpoints.read().https();
     let tls = app.rt.is_tls.load(Ordering::SeqCst);
-    if https && !tls {
-        logger::log_fatal(&Error::from(config::err_no_certs_and_https_endpoints(None)), "Unable to start the server", &[]);
-    }
-    if !https && tls {
-        logger::log_fatal(&Error::from(config::err_certs_and_http_endpoints(None)), "Unable to start the server", &[]);
+    match (https, tls) {
+        (true, false) => Err(BootError::fatal("Unable to start the server", config::err_no_certs_and_https_endpoints(None))),
+        (false, true) => Err(BootError::fatal("Unable to start the server", config::err_certs_and_http_endpoints(None))),
+        _ => Ok(()),
     }
 }
 
-/// S10: system resource limits and the warnings about the host (kernel, processors).
-async fn prepare_host(app: App, warnings: &Warnings) {
+/// S10: system resource limits.
+async fn prepare_host(app: App) -> BootResult<()> {
     // Set system resources to maximum.
     bootstrap_trace(app, "setMaxResources", async {
-        let _ = set_max_resources(&app.rt.server_ctxt.read());
-    }).await;
-
-    // Verify kernel release and version.
-    if old_linux() {
-        warnings.lock().push(color::yellow_bold("Detected a Linux kernel older than 4.0; s3.lite recommends kernel 4.x or newer to avoid known performance problems"));
-    }
-
-    // runtime.GOMAXPROCS(0) / runtime.NumCPU()
-    let cpu_procs = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1);
-    let max_procs = cpu_procs;
-    if max_procs < cpu_procs {
-        warnings.lock().push(color::yellow_bold(&format!("Detected GOMAXPROCS({max_procs}) < NumCPU({cpu_procs}); provide all processors to s3.lite for optimal performance")));
-    }
+        let _ = set_max_resources();
+        Ok(())
+    }).await
 }
 
 /// S11: the internode grid and the lock grid.
-async fn init_grids(app: App) {
+async fn init_grids(app: App) -> BootResult<()> {
     bootstrap_trace(app, "initGrid", async {
-        logger::fatal_if(init_global_grid(app, &GLOBAL_CONTEXT, &app.rt.endpoints.read()).await.err().as_ref(), "Unable to configure server grid RPC services", &[]);
-    }).await;
+        init_global_grid(app, &GLOBAL_CONTEXT, &app.rt.endpoints.read()).await.or_boot_error("Unable to configure server grid RPC services")
+    }).await?;
     bootstrap_trace(app, "initLockGrid", async {
-        logger::fatal_if(init_global_lock_grid(app, &GLOBAL_CONTEXT, &app.rt.endpoints.read()).await.err().as_ref(), "Unable to configure server lock grid RPC services", &[]);
-    }).await;
+        init_global_lock_grid(app, &GLOBAL_CONTEXT, &app.rt.endpoints.read()).await.or_boot_error("Unable to configure server lock grid RPC services")
+    }).await
 }
 
 /// S12: the router, the grid start gates and the HTTP(S) listener.
-async fn configure_server(app: App, get_cert: Option<certs::GetCertificateFunc>) {
+async fn configure_server(app: App) -> BootResult<()> {
     bootstrap_trace(app, "configureServer", async {
+        let get_cert: Option<certs::GetCertificateFunc> = app.rt.tls_certs.read().clone().map(|tls_certs| tls_certs.get_certificate());
         // The surfaces first: they register the internode handlers on the grids before the grids start.
         let (mut surfaces, management) = configure_surfaces(app, app.rt.endpoints.read().clone());
         // The management APIs share the S3 listener unless they got an address of their own.
@@ -320,7 +346,8 @@ async fn configure_server(app: App, get_cert: Option<certs::GetCertificateFunc>)
         if let Some(admin_server) = admin_server {
             tokio::spawn(serve_http(app, admin_server));
         }
-    }).await;
+        Ok(())
+    }).await
 }
 
 /// The listener of the management APIs (admin, KMS) when they have an address of their own: no S3 on it.
@@ -351,64 +378,42 @@ fn new_http_server(app: App, surfaces: Vec<xhttp::Surface>, get_cert: Option<cer
 
     http_server.tcp_options.trace = Some(Arc::new(move |message: &str| bootstrap_trace_msg(app, message)));
     if s3 {
-        install_s3s_front(app, &mut http_server);
+        http_server.use_front_service(s3lite_s3_api::front(app));
     }
     http_server
 }
 
-/// The S3 surface is answered by the s3s service: it takes every request that no surface claimed.
-fn install_s3s_front(app: App, http_server: &mut xhttp::Server) {
-    http_server.use_front_service(s3lite_s3_api::front(app));
-}
-
 /// Serves until the listener ends; a listener error is sent to the signal handler, which shuts the process down.
 async fn serve_http(app: App, http_server: Arc<xhttp::Server>) {
-    let serve_fn = http_server.initialize(&GLOBAL_CONTEXT, |listen_addr: &str, err: &Error| {
+    let started = http_server.initialize(&GLOBAL_CONTEXT, |listen_addr: &str, err: &Error| {
         boot_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("Unable to listen on `{listen_addr}`: {err}")), &[]);
     }).await;
-    let serve_fn = match serve_fn {
-        Ok(f) => f,
-        Err(err) => {
-            let _ = app.life.http_server_error_ch.0.send(err);
-            return;
-        }
+    let ended = match started {
+        Ok(serve_fn) => serve_fn().await,
+        Err(error) => Err(error),
     };
-    if let Err(error) = serve_fn().await {
+    if let Err(error) = ended {
         let _ = app.life.http_server_error_ch.0.send(error);
     }
 }
 
 /// S13: in a distributed setup, validate the setup and configuration against the peers.
-async fn verify_system_config(app: App) {
+async fn verify_system_config(app: App) -> BootResult<()> {
     if !app.rt.is_dist_erasure.load(Ordering::SeqCst) {
-        return;
+        return Ok(());
     }
     bootstrap_trace(app, "verifying system configuration", async {
-        if let Err(error) = verify_server_system_config(app, &GLOBAL_CONTEXT, &app.rt.endpoints.read(), app.infra.grid.load_full().as_ref().unwrap()).await {
-            logger::log_fatal(&error, "Unable to start the server", &[]);
-        }
-    }).await;
-}
-
-/// S14: freeze the services until the bucket notification subsystem gets initialized (S3LITE_SYNC_BOOT).
-async fn freeze_for_sync_boot(app: App) {
-    if app.rt.enable_sync_boot.load(Ordering::SeqCst) {
-        bootstrap_trace(app, "freezeServices", async { app.life.freeze_services(); }).await;
-    }
+        let grid = app.infra.grid.load_full().unwrap_or_else(|| panic!("the grid is not initialized: verify_system_config runs after init_grids"));
+        verify_server_system_config(app, &GLOBAL_CONTEXT, &app.rt.endpoints.read(), &grid).await.or_boot_error("Unable to start the server")
+    }).await
 }
 
 // --------------------------------------------------------------------------------------------------------------- S15-S18
 
 /// S15: the object layer over the configured endpoints (fatal on error).
-async fn new_object_layer(app: App) -> Obj {
+async fn new_object_layer(app: App) -> BootResult<Obj> {
     bootstrap_trace(app, "newObjectLayer", async {
-        match create_object_layer(app, &GLOBAL_CONTEXT, app.rt.endpoints.read().clone()).await {
-            Ok(object_layer) => object_layer,
-            Err(error) => {
-                log_fatal_errs(&error, &Endpoint::default(), true);
-                unreachable!()
-            }
-        }
+        create_object_layer(app, &GLOBAL_CONTEXT, app.rt.endpoints.read().clone()).await.or_boot_error("Unable to initialize the object layer")
     }).await
 }
 
@@ -426,55 +431,57 @@ fn set_node_names_hex(app: App) {
 
 /// S17: wait until the object layer reports read quorum.
 async fn wait_for_quorum(app: App, new_object: &Obj) {
-    bootstrap_trace(app, "waitForQuorum", async {
-        let mut result = new_object.health(&Ctx::background(), HealthOptions { no_logging: true, ..Default::default() }).await;
-        while !result.healthy_read {
-            let duration = Duration::from_secs_f64(rand::random::<f64>());
-            logger::info("Waiting for quorum READ healthcheck to succeed retrying in %s.. possible cause unhealthy sets", &[&format!("{duration:?}")]);
-            logger::info(&result.string(), &[]);
-            tokio::time::sleep(duration).await;
-            result = new_object.health(&Ctx::background(), HealthOptions { no_logging: true, ..Default::default() }).await;
-        }
-    }).await;
+    let probe = || async { new_object.health(&Ctx::background(), HealthOptions { no_logging: true, ..Default::default() }).await };
+    bootstrap_trace(app, "waitForQuorum", until_read_healthy(probe)).await;
 }
 
-/// S18: load the server configuration from the object layer; a retriable failure is returned for the startup banner.
-async fn init_server_config(app: App, new_object: &Obj, warnings: &Warnings) -> Option<Error> {
-    let err = bootstrap_trace(app, "initServerConfig", async {
-        let mut err: Option<Error> = None;
-        if let Err(error) = initialize_server_config(app, GLOBAL_CONTEXT.clone(), new_object.clone()).await {
-            err = Some(config_init_failure(error));
+/// Probes the object layer until it reports read quorum, with a random pause of less than a second between the probes.
+async fn until_read_healthy<Probe, Outcome>(mut probe: Probe)
+where
+    Probe: FnMut() -> Outcome,
+    Outcome: std::future::Future<Output = HealthResult>,
+{
+    loop {
+        let result = probe().await;
+        if result.healthy_read {
+            return;
         }
-        err
-    }).await;
-    if !app.rt.server_ctxt.read().strict_s3_compat {
-        warnings.lock().push(color::yellow_bold("Strict AWS S3 compatible incoming PUT, POST content payload validation is turned off, caution is advised do not use in production"));
+        let duration = Duration::from_secs_f64(rand::random::<f64>());
+        logger::info("Waiting for quorum READ healthcheck to succeed retrying in %s.. possible cause unhealthy sets", &[&format!("{duration:?}")]);
+        logger::info(&result.string(), &[]);
+        tokio::time::sleep(duration).await;
     }
-    err
+}
+
+/// S18: load the server configuration from the object layer; a retriable failure is returned for the startup message.
+async fn init_server_config(app: App, new_object: &Obj) -> BootResult<Option<Error>> {
+    let error = bootstrap_trace(app, "initServerConfig", async {
+        initialize_server_config(app, GLOBAL_CONTEXT.clone(), new_object.clone()).await.err()
+    }).await;
+    error.map(config_init_failure).transpose()
 }
 
 /// A config error that is the user's to fix ends the server; anything else is logged and carried on.
-fn config_init_failure(error: Error) -> Error {
+fn config_init_failure(error: Error) -> BootResult<Error> {
     // For any config error, we don't need to drop into safe-mode
     // instead its a user error and should be fixed by user.
     if fatal_server_config_error(&error) {
-        logger::fatal_if(Some(&error), "Unable to initialize the server", &[]);
+        return Err(BootError::fatal("Unable to initialize the server", error));
     }
 
     // If context was canceled
     if logger::errors_is_msg(&error, "context canceled") {
-        logger::fatal_if(Some(&error), "Server startup canceled upon user request", &[]);
+        return Err(BootError::fatal("Server startup canceled upon user request", error));
     }
 
     boot_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
-    error
+    Ok(error)
 }
 
-fn warn_default_credentials(app: App, warnings: &Warnings) {
+fn warn_default_credentials(app: App, warnings: &BootWarnings) {
     if app.iam.active_cred.read().equal(&auth::default_credentials()) {
-        let message = format!("Detected default credentials '{}', we recommend that you change these values with 'S3LITE_ROOT_USER' and 'S3LITE_ROOT_PASSWORD' environment variables",
-            app.iam.active_cred.read());
-        warnings.lock().push(color::yellow_bold(&message));
+        warnings.push(&format!("Detected default credentials '{}', we recommend that you change these values with 'S3LITE_ROOT_USER' and 'S3LITE_ROOT_PASSWORD' environment variables",
+            app.iam.active_cred.read()));
     }
 }
 
@@ -489,7 +496,7 @@ fn spawn_iam(app: App, new_object: Obj, env_bootstrap: Option<BootstrapSpec>) {
 
 async fn init_iam(app: App, new_object: &Obj, env_bootstrap: Option<BootstrapSpec>) {
     bootstrap_trace(app, "globalIAMSys.Init", async {
-        let iam_sys = app.iam.iam_sys.read().clone().unwrap();
+        let iam_sys = wired(app.iam.iam_sys.as_ref(), "IAM");
         let etcd_cli = app.cfg.etcd_client.read().clone();
         iam_sys.initialize(&GLOBAL_CONTEXT, new_object.clone(), etcd_cli, GLOBAL_REFRESH_IAM_INTERVAL).await;
     }).await;
@@ -497,10 +504,10 @@ async fn init_iam(app: App, new_object: &Obj, env_bootstrap: Option<BootstrapSpe
     // Apply the first-start bootstrap (DOS-81) once IAM is initialised, then release the held S3 requests.
     if let Some(spec) = env_bootstrap {
         bootstrap_trace(app, "envBootstrap", async {
-            let iam_sys = app.iam.iam_sys.read().clone().unwrap();
+            let iam_sys = wired(app.iam.iam_sys.as_ref(), "IAM");
             let env = s3lite_services::first_start::server::BootstrapEnv::of(app);
             if let Err(error) = s3lite_services::first_start::server::run_server_bootstrap(&spec, new_object.clone(), iam_sys, env).await {
-                fatal_first_start(&error);
+                BootError::fatal(FIRST_START_MESSAGE, error).report();
             }
         }).await;
         app.life.unfreeze_services();
@@ -508,9 +515,8 @@ async fn init_iam(app: App, new_object: &Obj, env_bootstrap: Option<BootstrapSpe
 }
 
 /// S20: scanner, replication, ILM, tiers, bucket metadata, site replication, batch jobs; then the startup banner.
-fn spawn_background_init(app: App, new_object: Obj, warnings: Warnings, err: Option<Error>) {
+fn spawn_background_init(app: App, new_object: Obj, warnings: BootWarnings, err: Option<Error>) {
     tokio::spawn(async move {
-        let sync_boot_warning = sync_boot_warning_timer(app, &warnings);
         init_background_services(app, &new_object).await;
         let buckets = list_buckets_for_init(app, &new_object).await;
         init_bucket_services(app, &new_object, &buckets).await;
@@ -518,38 +524,15 @@ fn spawn_background_init(app: App, new_object: Obj, warnings: Warnings, err: Opt
 
         // Prints the formatted startup message, if err is not nil then it prints additional information as well.
         print_startup_message(app, get_api_endpoints(app), err);
-        print_warnings(app, &new_object, &warnings);
-
-        // deferred (reverse order): t.Stop(); bootstrapTrace(app, "unfreezeServices", unfreezeServices)
-        if let Some(token) = sync_boot_warning {
-            token.abort();
-        }
-        if app.rt.enable_sync_boot.load(Ordering::SeqCst) {
-            bootstrap_trace(app, "unfreezeServices", async { app.life.unfreeze_services(); }).await;
-        }
+        warn_standard_parity(app, new_object.backend_info().standard_sc_parity, &warnings);
+        warnings.print();
     });
-}
-
-/// With S3LITE_SYNC_BOOT the APIs stay frozen until the config subsystem is up; warn after five minutes.
-fn sync_boot_warning_timer(app: App, warnings: &Warnings) -> Option<tokio::task::JoinHandle<()>> {
-    if !app.rt.enable_sync_boot.load(Ordering::SeqCst) {
-        return None;
-    }
-    let warnings = warnings.clone();
-    Some(tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_mins(5)).await;
-        warnings.lock().push(
-            color::yellow_bold("- Initializing the config subsystem is taking longer than 5 minutes. Please remove 'S3LITE_SYNC_BOOT=on' to not freeze the APIs"));
-    }))
 }
 
 /// Data scanner, background replication, the ILM worker pool, transition state and tier configuration.
 async fn init_background_services(app: App, new_object: &Obj) {
     bootstrap_trace(app, "initDataScanner", async {
-        let scanner_mode = env::get_value("_S3LITE_SCANNER", config::ENABLE_ON);
-        if scanner_mode == config::ENABLE_ON {
-            init_data_scanner(ScannerService::of(app), GLOBAL_CONTEXT.clone(), new_object.clone());
-        }
+        init_data_scanner(ScannerService::of(app), GLOBAL_CONTEXT.clone(), new_object.clone());
     }).await;
 
     bootstrap_trace(app, "initBackgroundReplication", async {
@@ -561,7 +544,7 @@ async fn init_background_services(app: App, new_object: &Obj) {
     }).await;
 
     bootstrap_trace(app, "globalTransitionState.Init", async {
-        app.ilm.transition_state.read().clone().unwrap().initialize(new_object.clone());
+        wired(app.ilm.transition_state.read().clone(), "transition state").initialize(new_object.clone());
     }).await;
 
     spawn_tier_config_init(app, new_object.clone());
@@ -571,10 +554,8 @@ async fn init_background_services(app: App, new_object: &Obj) {
 fn spawn_tier_config_init(app: App, new_object: Obj) {
     tokio::spawn(async move {
         bootstrap_trace(app, "globalTierConfigMgr.Init", async {
-            let mgr = app.tiers.tier_config_mgr.read().clone().unwrap();
-            if let Err(error) = mgr.initialize(&GLOBAL_CONTEXT, new_object.clone()).await {
-                boot_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
-            }
+            let mgr = wired(app.tiers.tier_config_mgr.as_ref(), "tier configuration");
+            boot_log_if(&GLOBAL_CONTEXT, mgr.initialize(&GLOBAL_CONTEXT, new_object.clone()).await.as_ref().err(), &[]);
         }).await;
     });
 }
@@ -582,7 +563,7 @@ fn spawn_tier_config_init(app: App, new_object: Obj) {
 /// Initialize the bucket notification targets, then list the buckets for the bucket-bound services.
 async fn list_buckets_for_init(app: App, new_object: &Obj) -> Vec<String> {
     bootstrap_trace(app, "initBucketTargets", async {
-        let event_notifier = app.notify.event_notifier.read().clone().unwrap();
+        let event_notifier = wired(app.notify.event_notifier.as_ref(), "event notifier");
         let init_result = event_notifier.init_bucket_targets();
         boot_log_if(&GLOBAL_CONTEXT, init_result.as_ref().err(), &[]);
     }).await;
@@ -615,13 +596,13 @@ async fn list_bucket_names(new_object: &Obj) -> Vec<String> {
 async fn init_bucket_services(app: App, new_object: &Obj, buckets: &[String]) {
     // Initialize bucket metadata sub-system.
     bootstrap_trace(app, "globalBucketMetadataSys.Init", async {
-        let bucket_metadata_sys = app.buckets.bucket_metadata_sys.read().clone().unwrap();
+        let bucket_metadata_sys = wired(app.buckets.bucket_metadata_sys.as_ref(), "bucket metadata");
         let _ = bucket_metadata_sys.initialize(&GLOBAL_CONTEXT, buckets.to_vec(), Some(new_object.clone())).await; // Go ignores the returned error
     }).await;
 
     // initialize replication resync state.
     bootstrap_trace(app, "initResync", async {
-        let _ = app.repl.replication_pool.get_value().await.unwrap().init_resync(&GLOBAL_CONTEXT, buckets.to_vec(), Some(new_object.clone()));
+        let _ = app.repl.replication_pool.get_value().await.map(|replication_pool| replication_pool.init_resync(&GLOBAL_CONTEXT, buckets.to_vec(), Some(new_object.clone())));
     }).await;
 
     // Initialize site replication manager after bucket metadata
@@ -654,56 +635,32 @@ async fn init_batch_jobs(app: App, new_object: &Obj) {
     }).await;
 }
 
-/// The warnings collected during boot, printed at the end of the startup banner so they are more noticeable.
-fn print_warnings(app: App, new_object: &Obj, warnings: &Warnings) {
-    if new_object.backend_info().standard_sc_parity == 0 && !app.rt.is_erasure_sd.load(Ordering::SeqCst) {
-        warnings.lock().push(color::yellow_bold("The standard parity is set to 0. This can lead to data loss."));
-    }
-
-    for warn in warnings.lock().iter() {
-        logger::warning(warn, &[]);
+/// A standard parity of 0 outside of a single-drive setup loses data on the first failed drive.
+fn warn_standard_parity(app: App, standard_parity: i32, warnings: &BootWarnings) {
+    if standard_parity == 0 && !app.rt.is_erasure_sd.load(Ordering::SeqCst) {
+        warnings.push("The standard parity is set to 0. This can lead to data loss.");
     }
 }
 
 /// S21: the internal S3 client of the server (signed with the root credentials, over the remote-target transport).
-async fn init_server_client(app: App) {
-    let mut region = app.cfg.site.read().region();
-    if region == "" {
-        region = "us-east-1".to_string();
-    }
+async fn init_server_client(app: App) -> BootResult<()> {
+    let site_region = app.cfg.site.read().region();
+    let region = if site_region.is_empty() { "us-east-1".to_string() } else { site_region };
     bootstrap_trace(app, "globalSrvClient", async {
-        let client_result = s3c::new(&app.rt.local_node_name.read(), s3c::Options {
+        let client = s3c::new(&app.rt.local_node_name.read(), s3c::Options {
             creds: credentials::new_static_v4(&app.iam.active_cred.read().access_key, &app.iam.active_cred.read().secret_key, ""),
             secure: app.rt.is_tls.load(Ordering::SeqCst),
             transport: app.repl.remote_target_transport.read().clone(),
-            region: region.clone(),
+            region,
             max_retries: s3c::NO_RETRIES,
             ..Default::default()
-        });
-        logger::fatal_if(client_result.as_ref().err(), "Unable to initialize the internal S3 client", &[]);
-        *app.rt.srv_client.write() = client_result.ok().map(Arc::new);
-    }).await;
+        }).or_boot_error("Unable to initialize the internal S3 client")?;
+        // Add User-Agent to differentiate the requests.
+        client.set_app_info("s3lite-perf-test", RELEASE_TAG);
+        *app.rt.srv_client.write() = Some(Arc::new(client));
+        Ok(())
+    }).await
 }
 
-/// With the server debug log on, print the environment (credentials excluded).
-fn print_debug_environment() {
-    if !*SERVER_DEBUG_LOG {
-        return;
-    }
-    println!("== DEBUG Mode enabled ==");
-    println!("Currently set environment settings:");
-    let ks = vec![
-        config::ENV_ACCESS_KEY,
-        config::ENV_SECRET_KEY,
-        config::ENV_ROOT_USER,
-        config::ENV_ROOT_PASSWORD,
-    ];
-    for (k, value) in std::env::vars() {
-        // Do not print sensitive creds in debug, under whichever spelling they are set.
-        if ks.contains(&s3lite_kernel::pkg::envname::canonical(&k).as_ref()) {
-            continue;
-        }
-        println!("{k}={value}");
-    }
-    println!("======");
-}
+#[cfg(test)]
+mod tests;

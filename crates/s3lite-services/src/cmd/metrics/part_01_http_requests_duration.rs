@@ -35,10 +35,14 @@ pub(crate) const INTER_NODE_NAMESPACE: &str = "internode";
 
 // Go `func init()` of metrics.go. TODO(port): must be called once at startup.
 pub fn init_metrics(app: &'static AppState) {
-    let reg = prom::prometheus::default_registry();
-    reg.register(Box::new(HTTP_REQUESTS_DURATION.clone())).expect("register s3_ttfb_seconds");
-    reg.register(Box::new(new_srv_collector(app))).expect("register minio_stats");
-    reg.register(Box::new(SRV_VERSION_INFO.clone())).expect("register version_info");
+    // The default registry is process-wide: a process that boots a server again (a test) registers once.
+    static REGISTERED: std::sync::Once = std::sync::Once::new();
+    REGISTERED.call_once(|| {
+        let reg = prom::prometheus::default_registry();
+        reg.register(Box::new(HTTP_REQUESTS_DURATION.clone())).expect("register s3_ttfb_seconds");
+        reg.register(Box::new(new_srv_collector(app))).expect("register minio_stats");
+        reg.register(Box::new(SRV_VERSION_INFO.clone())).expect("register version_info");
+    });
 }
 
 // newSrvCollector describes the collector: one placeholder descriptor, the samples are produced on every scrape.

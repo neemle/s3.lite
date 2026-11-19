@@ -5,7 +5,6 @@
 
 // Names of the library crates the entry files use (private `use`: visible to the child modules through their
 // `use super::*`, not re-exported); the layered `cmd` namespace of the crates is the same technique.
-use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::*;
 use s3lite_types::domain::types::*;
 use s3lite_ports::cmd::*;
@@ -25,16 +24,17 @@ pub type App = &'static AppState;
 
 pub mod cli;
 pub use cli::StartArgs;
+pub mod boot_error;
+pub(crate) use boot_error::*;
 pub mod boot;
-pub use boot::*;
+pub(crate) use boot::*;
 pub mod wire;
 pub use wire::*;
 pub mod common_main;
 pub use common_main::*;
 pub(crate) mod process_handles;
 pub(crate) use process_handles::*;
-pub mod fmt_gen;
-pub(crate) use fmt_gen::*;
+pub use process_handles::RestartFn;
 pub mod healthcheck_main;
 pub use healthcheck_main::*;
 pub mod main;

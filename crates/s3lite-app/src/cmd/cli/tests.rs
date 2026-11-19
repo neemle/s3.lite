@@ -42,8 +42,8 @@ fn global_flags_work_before_and_after_the_command() {
         assert_eq!(cli.global.certs_dir.as_deref(), Some("/c"), "{line}");
         assert!(cli.global.json && !cli.global.quiet, "{line}");
     }
-    assert_eq!(parsed("server /d -C /legacy").global.config_dir.as_deref(), Some("/legacy"));
-    assert!(parsed("server /d --no-compat").global.no_compat);
+    assert!(locked_parse("server /d -C /legacy").is_err(), "the deprecated flag of the configuration directory is gone");
+    assert!(locked_parse("server /d --no-compat").is_err(), "so is the flag of the relaxed S3 compatibility");
 }
 
 #[test]
@@ -68,7 +68,7 @@ fn start_args_carry_the_defaults_of_the_server() {
     assert_eq!((start_args.address.as_str(), start_args.dirs.len(), start_args.log_size, start_args.send_buf_size), (":9000", 1, 10 * 4 * 1024 * 1024, 4 * 1024 * 1024));
     assert_eq!(start_args.idle_timeout, s3lite_http::internal::http::DEFAULT_IDLE_TIMEOUT);
     assert_eq!(start_args.dns_cache_ttl, Duration::ZERO, "zero selects the default of runDNSCache");
-    assert!(start_args.memlimit.is_none() && start_args.config_dir.is_none() && start_args.log_prefix.is_none());
+    assert!(start_args.memlimit.is_none() && start_args.certs_dir.is_none() && start_args.log_prefix.is_none());
 }
 
 #[test]
@@ -158,3 +158,11 @@ impl<const N: usize> Drop for UnsetOnDrop<N> {
 }
 
 static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[test]
+fn the_long_help_of_a_command_is_found_by_its_name_and_an_unknown_command_has_none() {
+    assert!(command_help("s3lite", "server").contains("EXAMPLES:"));
+    assert!(command_help("s3lite", "healthcheck").contains("EXIT CODE:"));
+    assert_eq!(command_help("s3lite", "no-such-command"), "");
+    assert!(!app_binary_name().is_empty());
+}

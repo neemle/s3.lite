@@ -23,3 +23,6 @@ pub(crate) fn refuse_foreign_volumes(pools: &EndpointServerPools, sys_dirs: &Sys
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

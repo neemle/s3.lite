@@ -119,13 +119,33 @@ fn the_output_follows_the_flags() {
 }
 
 #[test]
-fn the_certs_dir_comes_from_the_flag_then_the_config_dir_then_the_default() {
+fn the_certs_dir_comes_from_the_flag_then_the_default() {
     let app: App = Box::leak(Box::new(AppState::new()));
-    let flagged = GlobalArgs { certs_dir: Some("/etc/certs".to_string()), config_dir: Some("/etc/config".to_string()), ..Default::default() };
+    let flagged = GlobalArgs { certs_dir: Some("/etc/certs".to_string()), ..Default::default() };
     assert_eq!(healthcheck_certs_dir(app, &flagged), "/etc/certs");
-    let configured = GlobalArgs { config_dir: Some("/etc/config".to_string()), ..Default::default() };
-    assert_eq!(healthcheck_certs_dir(app, &configured), s3lite_api::domain::kernel::pathx::join(&["/etc/config", CERTS_DIR]));
     assert_eq!(healthcheck_certs_dir(app, &GlobalArgs::default()), app.rt.default_certs_dir.get_value());
+}
+
+#[tokio::test]
+async fn a_client_that_could_not_be_built_is_reported_like_a_server_that_cannot_be_reached() {
+    let build_error = reqwest::get("not a url").await.unwrap_err();
+    let mut outcome = result("live");
+    fetch_probe(Err(build_error), "http://127.0.0.1:1/", &mut outcome).await;
+    assert!(!outcome.healthy && !outcome.err.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_command_ends_with_zero_for_a_healthy_server_and_with_one_for_one_that_is_not_there() {
+    let (address, server) = serve_once(200, vec![]).await;
+    let healthy = HealthcheckArgs { address: ":9000".to_string(), url: address, maintenance: false, timeout: Some(Duration::from_secs(5)), check: vec!["live".to_string()] };
+    let app: App = Box::leak(Box::new(AppState::new()));
+    assert_eq!(healthcheck_main(app, &GlobalArgs::default(), &healthy), 0);
+    server.await.unwrap();
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let gone = HealthcheckArgs { url: format!("http://{}", listener.local_addr().unwrap()), ..healthy };
+    drop(listener);
+    assert_eq!(healthcheck_main(app, &GlobalArgs { json: true, ..Default::default() }, &gone), 1);
 }
 
 /// Answers one request with `status` and the given headers; returns the address and the request line it saw.

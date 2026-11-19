@@ -8,36 +8,29 @@ use s3lite_api::internal::logger;
 
 pub(crate) fn set_global_internode_interface(app: App, interface_name: &str) {
     app.infra.internode_interface_once.call_once(|| {
-        if interface_name != "" {
-            *app.infra.internode_interface.write() = interface_name.to_string();
-            return;
-        }
-        let ip = local_node_ip(app);
-        // TODO(port): net.Interfaces() / interf.Addrs() -- needs a crate such as `if-addrs`
-        let ifs = if_addrs::get_if_addrs().unwrap_or_default();
-        for interf in ifs.iter() {
-            if interf.ip().to_string() == ip {
-                *app.infra.internode_interface.write() = interf.name.clone();
-            }
-        }
+        let name = if interface_name.is_empty() { interface_of_ip(&local_node_ip(app)) } else { Some(interface_name.to_string()) };
+        *app.infra.internode_interface.write() = name.unwrap_or_default();
     });
 }
 
-/// The IP address of the local node: its host when that is an address, else the first address the host resolves to.
+/// The name of the last network interface that has the address `ip`.
+fn interface_of_ip(ip: &str) -> Option<String> {
+    let interfaces = if_addrs::get_if_addrs().unwrap_or_default();
+    interfaces.into_iter().rfind(|interface| interface.ip().to_string() == ip).map(|interface| interface.name)
+}
+
+/// The IP address of the local node: its host when that is an address, else the first address the host resolves to
+/// (the loopback when the node has no host or it does not resolve).
 fn local_node_ip(app: App) -> String {
-    let mut ip = "127.0.0.1".to_string();
     let (host, _) = must_split_host_port(&app.rt.local_node_name.read());
-    if host == "" {
-        return ip;
+    if host.is_empty() {
+        return "127.0.0.1".to_string();
     }
     if host.parse::<std::net::IpAddr>().is_ok() {
         return host;
     }
-    let haddrs = s3lite_rt::block_on(GLOBAL_DNS_CACHE.lookup_host_within(&host, Duration::from_secs(2)));
-    if let Ok(haddrs) = haddrs {
-        ip = haddrs[0].clone();
-    }
-    ip
+    let resolved = s3lite_rt::block_on(GLOBAL_DNS_CACHE.lookup_host_within(&host, Duration::from_secs(2)));
+    resolved.ok().and_then(|addresses| addresses.into_iter().next()).unwrap_or("127.0.0.1".to_string())
 }
 
 // Return the list of address that s3.lite server needs to listen on:
@@ -45,28 +38,28 @@ fn local_node_ip(app: App) -> String {
 //     requests to its own local S3 API.
 //   - The returned List needs to be deduplicated as well.
 pub(crate) fn get_server_listen_addrs(app: App) -> Vec<String> {
-    // Use a string set to avoid duplication
+    let srv_addr = app.rt.srv_addr.read().clone();
+    let (host, _) = must_split_host_port(&srv_addr);
+    // Unable to lookup host in 2-secs, let it fail later anyways.
+    let resolved = (!host.is_empty()).then(|| s3lite_rt::block_on(GLOBAL_DNS_CACHE.lookup_host_within(&host, Duration::from_secs(2)))).and_then(Result::ok);
+    listen_addresses(&LOCAL_LOOPBACKS.to_slice(), &app.rt.srv_port.read(), &srv_addr, resolved.as_deref())
+}
+
+/// The addresses to listen on, without duplicates: the port on every loopback address (the server calls its own S3 API through
+/// them), then the port on every address the host of the server address resolves to, or the server address itself when it has no
+/// host or the host did not resolve.
+pub(crate) fn listen_addresses(loopbacks: &[String], port: &str, srv_addr: &str, resolved_host: Option<&[String]>) -> Vec<String> {
     let mut addrs = set::new_string_set();
-    // Listen on local interface to receive requests from the server itself
-    for ip in LOCAL_LOOPBACKS.to_slice() {
-        addrs.add_entry(&net_join_host_port(&ip, &app.rt.srv_port.read()));
+    for loopback in loopbacks {
+        addrs.add_entry(&net_join_host_port(loopback, port));
     }
-    let (host, _) = must_split_host_port(&app.rt.srv_addr.read());
-    if host != "" {
-        let haddrs = s3lite_rt::block_on(GLOBAL_DNS_CACHE.lookup_host_within(&host, Duration::from_secs(2)));
-        match haddrs {
-            Ok(haddrs) => {
-                for address in haddrs.iter() {
-                    addrs.add_entry(&net_join_host_port(address, &app.rt.srv_port.read()));
-                }
-            }
-            Err(_) => {
-                // Unable to lookup host in 2-secs, let it fail later anyways.
-                addrs.add_entry(app.rt.srv_addr.read().clone());
+    match resolved_host {
+        Some(addresses) => {
+            for address in addresses {
+                addrs.add_entry(&net_join_host_port(address, port));
             }
         }
-    } else {
-        addrs.add_entry(app.rt.srv_addr.read().clone());
+        None => addrs.add_entry(srv_addr.to_string()),
     }
     addrs.to_slice()
 }
@@ -118,28 +111,26 @@ impl std::io::Write for WriteCloserWriter {
     }
 }
 
+/// The log output of the server: standard error, or rotating files in the directory of `--log-dir`.
 pub(crate) fn initialize_log_rotate(ctx: &StartArgs) -> Result<Arc<dyn IoWriteCloser>> {
-    let lg_dir = ctx.log_dir.clone();
-    if lg_dir == "" {
+    if ctx.log_dir.is_empty() {
         return Ok(Arc::new(OsStderr));
     }
-    let lg_dir_abs = std::path::absolute(&lg_dir)?.to_string_lossy().to_string();
-    let lg_size = ctx.log_size;
-
-    let mut file_name_func: Option<Arc<dyn Fn() -> String + Send + Sync>> = None;
-    if let Some(prefix) = ctx.log_prefix.clone() {
-        file_name_func = Some(Arc::new(move || {
-            format!("{}-{}.log", prefix, format!("{:X}", Timestamp::now().timestamp_nanos_opt().unwrap_or(0)))
-        }));
-    }
+    let directory = std::path::absolute(&ctx.log_dir)?.to_string_lossy().to_string();
+    let file_name_func = ctx.log_prefix.clone().map(|prefix| -> Arc<dyn Fn() -> String + Send + Sync> {
+        Arc::new(move || format!("{prefix}-{:X}.log", Timestamp::now().timestamp_nanos_opt().unwrap_or(0)))
+    });
 
     let output = logger::new_dir(logger::Options {
-        directory: lg_dir_abs,
-        maximum_file_size: lg_size as i64,
+        directory,
+        maximum_file_size: ctx.log_size,
         compress: ctx.log_compress,
-        file_name_func: file_name_func,
+        file_name_func,
         ..Default::default()
     })?;
     logger::enable_json();
     Ok(output)
 }
+
+#[cfg(test)]
+mod tests;

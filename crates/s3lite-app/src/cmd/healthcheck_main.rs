@@ -153,30 +153,25 @@ pub async fn probe_health(base_url: &str, check: &str, maintenance: bool, timeou
     // Proxy is nil on purpose: a loopback probe must never be routed through
     // an HTTP_PROXY inherited from the container environment. Certificate
     // verification is skipped to match the kubelet's HTTPS probe behavior.
-    let client = match reqwest::Client::builder()
+    let client = reqwest::Client::builder()
         .no_proxy()
         .danger_accept_invalid_certs(true)
         .pool_max_idle_per_host(0)
         .timeout(timeout)
-        .build() {
-        Ok(built_client) => built_client,
-        Err(error) => {
-            res.err = error.to_string();
-            return res;
-        }
-    };
+        .build();
 
     // ctx, cancel := context.WithTimeout(context.Background(), timeout) -> client timeout above
-    fetch_probe(&client, &probe_url, &mut res).await;
+    fetch_probe(client, &probe_url, &mut res).await;
     res
 }
 
-// fetchProbe sends the probe request and records the answer of the server in res.
-async fn fetch_probe(client: &reqwest::Client, probe_url: &str, res: &mut HealthcheckResult) {
+// fetchProbe sends the probe request (when the client could be built) and records the answer of the server in res.
+async fn fetch_probe(client: reqwest::Result<reqwest::Client>, probe_url: &str, res: &mut HealthcheckResult) {
     let started = std::time::Instant::now();
-    let response = client.get(probe_url)
-        .header("User-Agent", format!("s3lite-healthcheck/{RELEASE_TAG}"))
-        .send().await;
+    let response = match client {
+        Ok(client) => client.get(probe_url).header("User-Agent", format!("s3lite-healthcheck/{RELEASE_TAG}")).send().await,
+        Err(error) => Err(error),
+    };
     res.duration_ms = started.elapsed().as_millis() as i64;
     let response = match response {
         Ok(reply) => reply,
@@ -198,14 +193,10 @@ async fn fetch_probe(client: &reqwest::Client, probe_url: &str, res: &mut Health
 }
 
 // healthcheckCertsDir mirrors the server's certs-dir resolution without its
-// side effects: an explicit --certs-dir wins, an explicit --config-dir
-// implies <config-dir>/certs, and the shared default applies otherwise.
+// side effects: an explicit --certs-dir wins and the shared default applies otherwise.
 pub(crate) fn healthcheck_certs_dir(app: App, global: &GlobalArgs) -> String {
     if let Some(directory) = &global.certs_dir {
         return directory.clone();
-    }
-    if let Some(directory) = &global.config_dir {
-        return s3lite_api::domain::kernel::pathx::join(&[directory.as_str(), CERTS_DIR]);
     }
     app.rt.default_certs_dir.get_value()
 }
