@@ -99,16 +99,10 @@ impl BPStatement {
         Ok(())
     }
 
-    /// Validate - validates Statement is for given bucket or not.
-    pub fn ensure_valid(&self, bucket_name: &str) -> Result<()> {
-        self.is_valid()?;
-        if !self.resources.is_empty() {
-            self.resources.validate_bucket(bucket_name)?;
-        }
-        if !self.not_resources.is_empty() {
-            self.not_resources.validate_bucket(bucket_name)?;
-        }
-        Ok(())
+    /// validate_bucket - validates that the resources of the statement are for the given bucket.
+    fn validate_bucket(&self, bucket_name: &str) -> Result<()> {
+        self.resources.validate_bucket(bucket_name)?;
+        self.not_resources.validate_bucket(bucket_name)
     }
 
     /// Equals checks if two statements are equal
@@ -179,7 +173,7 @@ impl BucketPolicy {
     pub fn ensure_valid(&self, bucket_name: &str) -> Result<()> {
         self.is_valid()?;
         for statement in self.statements.iter() {
-            statement.ensure_valid(bucket_name)?;
+            statement.validate_bucket(bucket_name)?;
         }
         Ok(())
     }

@@ -149,13 +149,13 @@ impl<'a> LayoutParser<'a> {
     }
 
     /// fraction - the fractional second the layout does not mention: ".ddd" or ",ddd" after the seconds.
-    fn fraction(&mut self) -> std::result::Result<u32, String> {
+    fn fraction(&mut self) -> u32 {
         let bytes = self.value.as_bytes();
         let [b'.' | b',', first_digit, ..] = bytes else {
-            return Ok(0);
+            return 0;
         };
         if !first_digit.is_ascii_digit() {
-            return Ok(0);
+            return 0;
         }
         let digits = bytes[1..].iter().take_while(|byte| byte.is_ascii_digit()).count();
         // at most nine digits count; a shorter fraction is scaled up to nanoseconds
@@ -165,7 +165,7 @@ impl<'a> LayoutParser<'a> {
             nanos *= 10;
         }
         self.value = &self.value[1 + digits..];
-        Ok(nanos as u32)
+        nanos as u32
     }
 
     /// zone - the Z07:00 element; the offset in seconds.
@@ -233,7 +233,7 @@ impl<'a> LayoutParser<'a> {
         let min = self.ranged("04", "minute", true, 59)?;
         self.literal(":")?;
         let sec = self.ranged("05", "second", true, 59)?;
-        let nanos = self.fraction()?;
+        let nanos = self.fraction();
         Ok((hour * 3600 + min * 60 + sec, nanos))
     }
 }

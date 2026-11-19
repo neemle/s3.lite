@@ -43,6 +43,13 @@ fn id_accessors_and_comparisons() {
 }
 
 #[test]
+fn an_admin_action_converts_to_an_action() {
+    let action: Action = HEAL_ADMIN_ACTION.into();
+    assert_eq!(action, Action("admin:Heal"));
+    assert_eq!(Action::from(KMS_STATUS_ACTION), Action("kms:Status"));
+}
+
+#[test]
 fn effect_decides_allow_and_deny() {
     assert!(ALLOW.is_allowed(true));
     assert!(!ALLOW.is_allowed(false));

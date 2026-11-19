@@ -118,6 +118,46 @@ fn field_names_are_case_insensitive_and_nulls_are_tolerated() {
 }
 
 #[test]
+fn statements_with_unwritable_parts_cannot_be_serialised() {
+    let unwritable_resources = ResourceSet(std::iter::once(Resource::default()).collect());
+    let empty_condition = new_functions(new_ip_address_func(new_key(AWS_SOURCE_IP, ""), Vec::new()).unwrap());
+    let statement = |resources: ResourceSet, not_resources: ResourceSet, conditions: Functions| Statement {
+        effect: ALLOW,
+        actions: new_action_set(GET_OBJECT_ACTION),
+        resources,
+        not_resources,
+        conditions,
+        ..Default::default()
+    };
+    let error = |statement: &Statement| serde_json::to_string(statement).unwrap_err().to_string();
+    let none = ResourceSet::default;
+    assert!(error(&statement(unwritable_resources.clone(), none(), Functions::default())).contains("invalid resource"));
+    assert!(error(&statement(none(), unwritable_resources.clone(), Functions::default())).contains("invalid resource"));
+    assert!(error(&statement(none(), none(), empty_condition.clone())).contains("invalid value set map[]"));
+    let bucket_statement = |resources: ResourceSet, not_resources: ResourceSet, conditions: Functions| BPStatement {
+        effect: ALLOW,
+        principal: new_principal("*"),
+        actions: new_action_set(GET_OBJECT_ACTION),
+        resources,
+        not_resources,
+        conditions,
+        ..Default::default()
+    };
+    let bucket_error = |statement: &BPStatement| serde_json::to_string(statement).unwrap_err().to_string();
+    assert!(bucket_error(&bucket_statement(unwritable_resources.clone(), none(), Functions::default())).contains("invalid resource"));
+    assert!(bucket_error(&bucket_statement(resource_strings(&["b/*"]), unwritable_resources, Functions::default())).contains("invalid resource"));
+    assert!(bucket_error(&bucket_statement(resource_strings(&["b/*"]), none(), empty_condition)).contains("invalid value set map[]"));
+}
+
+#[test]
+fn a_null_sid_leaves_the_bucket_statement_without_one() {
+    let doc = br#"{"Version":"2012-10-17","Statement":[{"Sid":null,"Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::b/*"}]}"#;
+    let policy = BucketPolicy::unmarshal_json(doc).unwrap();
+    assert_eq!(policy.statements.len(), 1);
+    assert!(policy.statements[0].sid.is_empty());
+}
+
+#[test]
 fn action_lists_are_lenient_sets() {
     let state = statement(r#"{"Effect":"Allow","Action":[1,true,null,"s3:GetObject","s3:GetObject",{"a":1},[2,"x"]]}"#);
     let got: Vec<&str> = state.actions.iter().map(|a| a.0).collect();

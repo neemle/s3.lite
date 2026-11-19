@@ -403,11 +403,6 @@ impl ResourceSet {
         self.validate_with(Resource::is_s3, "S3")
     }
 
-    /// Validate - the S3 validation (name of the earlier port).
-    pub fn ensure_valid(&self) -> Result<()> {
-        self.validate_s3()
-    }
-
     /// ValidateBucket - validates ResourceSet is for given bucket or not.
     pub fn validate_bucket(&self, bucket_name: &str) -> Result<()> {
         for resource in self.0.iter() {

@@ -91,6 +91,13 @@ fn values_serialise_by_type() {
 }
 
 #[test]
+fn only_string_values_can_be_read_as_strings() {
+    assert_eq!(new_string_value("a").get_string().unwrap(), "a");
+    assert_eq!(Value::Int(1).get_string().unwrap_err().to_string(), "not a string Value");
+    assert_eq!(Value::Bool(true).get_string().unwrap_err().to_string(), "not a string Value");
+}
+
+#[test]
 fn value_sets() {
     let mut s = new_value_set([new_string_value("b"), new_string_value("a"), new_string_value("a")]);
     assert_eq!(s.len(), 2);
@@ -178,6 +185,11 @@ fn base64_decoding_reports_the_go_error_offset() {
     assert_eq!(go_base64_decode("aA=x").unwrap_err(), 2, "garbage where the second pad belongs");
     assert_eq!(go_base64_decode("aA==\nx").unwrap_err(), 5, "garbage after the padding");
     assert_eq!(go_base64_decode("aGk=\n").unwrap(), b"hi");
+    assert_eq!(go_base64_decode("aGk=\r\n").unwrap(), b"hi", "line breaks after the padding");
+    assert_eq!(go_base64_decode("aA=\r=").unwrap(), b"h", "a carriage return between the two pad characters");
+    assert_eq!(go_base64_decode("aA=\n=").unwrap(), b"h", "a line feed between the two pad characters");
+    assert_eq!(go_base64_decode("++++").unwrap(), [0xfb, 0xef, 0xbe], "plus is symbol 62");
+    assert_eq!(go_base64_decode("////").unwrap(), [0xff, 0xff, 0xff], "slash is symbol 63");
     assert_eq!(go_base64_decode("\n\r\n").unwrap(), b"", "an input of line breaks only decodes to nothing");
 }
 

@@ -169,7 +169,6 @@ impl Statement {
     }
 
     fn validate_sts(&self) -> Result<()> {
-        self.actions.validate_sts()?;
         for action in self.actions.iter() {
             self.check_keys(*action, &sts_action_keys(action.0))?;
         }
@@ -177,7 +176,6 @@ impl Statement {
     }
 
     fn validate_kms(&self) -> Result<()> {
-        self.actions.validate_kms()?;
         self.resources.validate_kms()?;
         self.not_resources.validate_kms()
     }
@@ -189,17 +187,14 @@ impl Statement {
         }
         self.check_resource_presence()?;
         validate_res(&self.resources)?;
-        validate_res(&self.not_resources)?;
-        Ok(())
+        validate_res(&self.not_resources)
     }
 
     fn validate_table(&self) -> Result<()> {
-        self.actions.validate_table()?;
         self.validate_tabular(table_action_keys, ResourceSet::validate_table)
     }
 
     fn validate_vectors(&self) -> Result<()> {
-        self.actions.validate_vectors()?;
         self.validate_tabular(vectors_action_keys, ResourceSet::validate_vectors)
     }
 
@@ -264,7 +259,6 @@ impl Statement {
     /// validateAdmin validates an admin statement. When strict is true, Resource and NotResource in the same
     /// statement is rejected, and Resources on bucket-scoped actions are validated as S3 ARNs.
     pub(super) fn validate_admin(&self, strict: bool) -> Result<()> {
-        self.actions.validate_admin()?;
         for action in self.actions.iter() {
             self.check_keys(*action, &admin_action_keys(action.0))?;
         }
@@ -276,7 +270,7 @@ impl Statement {
         }
         if self.has_admin_resource() {
             self.resources.validate_s3()?;
-            self.not_resources.validate_s3()?;
+            return self.not_resources.validate_s3();
         }
         Ok(())
     }

@@ -12,39 +12,28 @@ pub const POLICY_NAME: &str = "policy";
 /// SessionPolicyName - claim name of the (base64 encoded) session policy.
 pub const SESSION_POLICY_NAME: &str = "sessionPolicy";
 
-/// Args - arguments to policy to check whether it is allowed
-#[derive(Clone, Debug, Default)]
+/// Args - arguments to policy to check whether it is allowed. The JSON form (Go json tags) is what is sent to OPA and
+/// authorization plugins.
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct Args {
+    #[serde(rename = "account")]
     pub account_name: String,
     pub groups: Vec<String>,
     pub action: Action,
+    #[serde(rename = "originalAction")]
     pub original_action: Action,
+    #[serde(rename = "bucket")]
     pub bucket_name: String,
+    #[serde(rename = "conditions")]
     pub condition_values: HashMap<String, Vec<String>>,
+    #[serde(rename = "owner")]
     pub is_owner: bool,
+    #[serde(rename = "object")]
     pub object_name: String,
     pub claims: HashMap<String, serde_json::Value>,
     /// only applies deny
+    #[serde(rename = "denyOnly")]
     pub deny_only: bool,
-}
-
-// JSON form of Args (Go json tags), sent to OPA / authorization plugins.
-impl serde::Serialize for Args {
-    fn serialize<S: serde::ser::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        use serde::ser::SerializeMap;
-        let mut map = serializer.serialize_map(Some(10))?;
-        map.serialize_entry("account", &self.account_name)?;
-        map.serialize_entry("groups", &self.groups)?;
-        map.serialize_entry("action", &self.action)?;
-        map.serialize_entry("originalAction", &self.original_action)?;
-        map.serialize_entry("bucket", &self.bucket_name)?;
-        map.serialize_entry("conditions", &self.condition_values)?;
-        map.serialize_entry("owner", &self.is_owner)?;
-        map.serialize_entry("object", &self.object_name)?;
-        map.serialize_entry("claims", &self.claims)?;
-        map.serialize_entry("denyOnly", &self.deny_only)?;
-        map.end()
-    }
 }
 
 /// ClaimsLookup - read access to a claims map (HashMap or serde_json::Map).

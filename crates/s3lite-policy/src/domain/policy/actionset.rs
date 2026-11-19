@@ -33,11 +33,6 @@ impl IntoIterator for ActionSet {
         self.0.into_iter()
     }
 }
-impl FromIterator<Action> for ActionSet {
-    fn from_iter<I: IntoIterator<Item = Action>>(iter: I) -> Self {
-        ActionSet(iter.into_iter().collect())
-    }
-}
 
 /// IntoActionList - variadic helper for `NewActionSet`.
 pub trait IntoActionList {
@@ -48,21 +43,6 @@ impl IntoActionList for Action {
         vec![self]
     }
 }
-impl IntoActionList for AdminAction {
-    fn into_action_list(self) -> Vec<Action> {
-        vec![Action(self.0)]
-    }
-}
-impl IntoActionList for Vec<Action> {
-    fn into_action_list(self) -> Vec<Action> {
-        self
-    }
-}
-impl IntoActionList for &[Action] {
-    fn into_action_list(self) -> Vec<Action> {
-        self.to_vec()
-    }
-}
 impl<const N: usize> IntoActionList for [Action; N] {
     fn into_action_list(self) -> Vec<Action> {
         self.into_iter().collect()
@@ -71,16 +51,6 @@ impl<const N: usize> IntoActionList for [Action; N] {
 impl<const N: usize> IntoActionList for [AdminAction; N] {
     fn into_action_list(self) -> Vec<Action> {
         self.into_iter().map(|action| Action(action.0)).collect()
-    }
-}
-impl IntoActionList for Vec<AdminAction> {
-    fn into_action_list(self) -> Vec<Action> {
-        self.into_iter().map(|action| Action(action.0)).collect()
-    }
-}
-impl IntoActionList for () {
-    fn into_action_list(self) -> Vec<Action> {
-        Vec::new()
     }
 }
 
@@ -141,56 +111,6 @@ impl ActionSet {
         self.0.iter().copied().collect()
     }
 
-    /// ValidateAdmin checks if all actions are valid Admin actions
-    pub(crate) fn validate_admin(&self) -> Result<()> {
-        for action in self.0.iter() {
-            if !AdminAction(action.0).is_valid() {
-                return Err(perr!("unsupported admin action '{}'", action));
-            }
-        }
-        Ok(())
-    }
-
-    /// ValidateSTS checks if all actions are valid STS actions
-    pub(crate) fn validate_sts(&self) -> Result<()> {
-        for action in self.0.iter() {
-            if !STSAction(*action).is_valid() {
-                return Err(perr!("unsupported STS action '{}'", action));
-            }
-        }
-        Ok(())
-    }
-
-    /// ValidateKMS checks if all actions are valid KMS actions
-    pub fn validate_kms(&self) -> Result<()> {
-        for action in self.0.iter() {
-            if !kms_action_is_valid(action.0) {
-                return Err(perr!("unsupported KMS action '{}'", action));
-            }
-        }
-        Ok(())
-    }
-
-    /// ValidateTable checks if all actions are valid Table actions
-    pub fn validate_table(&self) -> Result<()> {
-        for action in self.0.iter() {
-            if !TableAction(*action).is_valid() {
-                return Err(perr!("unsupported table action '{}'", action));
-            }
-        }
-        Ok(())
-    }
-
-    /// ValidateVectors checks if all actions are valid Vectors actions
-    pub fn validate_vectors(&self) -> Result<()> {
-        for action in self.0.iter() {
-            if !VectorsAction(*action).is_valid() {
-                return Err(perr!("unsupported vectors action '{}'", action));
-            }
-        }
-        Ok(())
-    }
-
     /// Validate checks if all actions are valid
     pub fn ensure_valid(&self) -> Result<()> {
         for action in self.0.iter() {
@@ -201,11 +121,8 @@ impl ActionSet {
         Ok(())
     }
 
-    /// marshal - MarshalJSON: an empty set is an error.
-    pub(super) fn marshal(&self, out: &mut String) -> std::result::Result<(), String> {
-        if self.0.is_empty() {
-            return Err("empty actions not allowed".to_string());
-        }
+    /// write - the JSON array of the actions.
+    pub(super) fn write(&self, out: &mut String) {
         out.push('[');
         for (i, action) in self.0.iter().enumerate() {
             if i > 0 {
@@ -214,6 +131,14 @@ impl ActionSet {
             marshal_string(action.0, out);
         }
         out.push(']');
+    }
+
+    /// marshal - MarshalJSON: an empty set is an error.
+    pub(super) fn marshal(&self, out: &mut String) -> std::result::Result<(), String> {
+        if self.0.is_empty() {
+            return Err("empty actions not allowed".to_string());
+        }
+        self.write(out);
         Ok(())
     }
 }

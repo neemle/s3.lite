@@ -140,13 +140,9 @@ impl IpAddrFunc {
         format!("{}:{}:[{}]", self.n, self.k, texts.join(" "))
     }
 
-    /// toMap - map representation of this function.
+    /// toMap - map representation of this function (the constructor accepts the one supported key only).
     pub fn to_map(&self) -> HashMap<Key, ValueSet> {
-        let mut values = HashMap::new();
-        if self.k.is_valid() {
-            values.insert(self.k.clone(), new_value_set(self.values.iter().map(|network| Value::Str(network.string()))));
-        }
-        values
+        HashMap::from([(self.k.clone(), new_value_set(self.values.iter().map(|network| Value::Str(network.string()))))])
     }
 }
 

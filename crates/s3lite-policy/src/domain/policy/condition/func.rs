@@ -215,13 +215,6 @@ impl Functions {
         out.push('}');
         Ok(())
     }
-
-    /// MarshalJSON - encodes Functions to JSON data.
-    pub fn marshal_json(&self) -> Result<Vec<u8>> {
-        let mut text = String::new();
-        self.marshal(&mut text).map_err(|error| anyhow!("{}", error))?;
-        Ok(text.into_bytes())
-    }
 }
 
 fn marshal_keys(keys: &BTreeMap<String, ValueSet>, out: &mut String) -> std::result::Result<(), String> {
@@ -240,17 +233,13 @@ fn marshal_keys(keys: &BTreeMap<String, ValueSet>, out: &mut String) -> std::res
 
 impl serde::Serialize for Functions {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        let mut text = String::new();
-        self.marshal(&mut text).map_err(serde::ser::Error::custom)?;
-        let raw = serde_json::value::RawValue::from_string(text).map_err(serde::ser::Error::custom)?;
-        serde::Serialize::serialize(&raw, serializer)
+        crate::domain::policy::encode::serialize_with(serializer, |text| self.marshal(text))
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Functions {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Functions, D::Error> {
-        let (node, data) = raw_node::<D>(deserializer)?;
-        functions_from_node(&node, &data).map_err(|error| serde::de::Error::custom(error.text()))
+        crate::domain::policy::decode::decode_raw(deserializer, |node, data| functions_from_node(node, data).map_err(|error| error.text()))
     }
 }
 

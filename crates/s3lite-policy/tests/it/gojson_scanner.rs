@@ -112,6 +112,15 @@ fn scanner_invalid_utf8_in_error_text() {
     assert_eq!(e, "invalid character '\\xff' looking for beginning of value");
     let e = unmarshal_node(b"\xef\xbf\xbd").unwrap_err();
     assert_eq!(e, "invalid character '\u{FFFD}' looking for beginning of value", "a real replacement character is printed as is");
+    let e = unmarshal_node(b"\xef").unwrap_err();
+    assert_eq!(e, "invalid character '\u{FFFD}' looking for beginning of value", "a cut-off three byte sequence shows the replacement character");
+}
+
+#[test]
+fn scanner_truncated_low_surrogate_escape() {
+    // a high surrogate followed by an escape that is cut off: the lone surrogate is replaced, the cut-off escape is the error
+    let e = unmarshal_node(br#""\ud83d\u12""#).unwrap_err();
+    assert!(e.starts_with("invalid escape sequence"), "{e}");
 }
 
 #[test]

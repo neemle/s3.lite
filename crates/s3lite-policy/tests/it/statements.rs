@@ -124,6 +124,11 @@ fn table_statements_map_data_path_requests_to_table_resources() {
     // a request that already names a table resource is used as is
     assert!(allows(body, &args(GET_OBJECT_ACTION, "bucket", "wh/table/t1")));
     assert!(allows(body, &args(Action("s3tables:GetTableData"), "bucket", "wh/table/t1")));
+    // a view is named like a table; any other second segment is no table resource
+    let view = r#"{"Effect":"Allow","Action":["s3tables:GetTableData"],"Resource":["arn:aws:s3tables:::bucket/wh/view/*"]}"#;
+    assert!(allows(view, &args(GET_OBJECT_ACTION, "bucket", "wh/view/v1")));
+    assert!(!allows(body, &args(GET_OBJECT_ACTION, "bucket", "wh/other/x")));
+    assert!(!allows(body, &args(GET_OBJECT_ACTION, "bucket/", "table")), "an empty bucket segment is no table resource");
 }
 
 #[test]

@@ -2,7 +2,6 @@
 //! http.CanonicalHeaderKey) the policy engine needs.
 use super::*;
 use std::sync::LazyLock;
-use serde::de::Deserializer;
 use serde::ser::Serializer;
 use std::fmt;
 
@@ -15,14 +14,6 @@ macro_rules! str_newtype {
         #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default)]
         pub struct $name(pub &'static str);
 
-        impl $name {
-            pub fn string(&self) -> String {
-                self.0.to_string()
-            }
-            pub fn as_str(&self) -> &'static str {
-                self.0
-            }
-        }
         impl fmt::Display for $name {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 write!(f, "{}", self.0)
@@ -33,30 +24,9 @@ macro_rules! str_newtype {
                 $name(intern(text))
             }
         }
-        impl From<String> for $name {
-            fn from(text: String) -> $name {
-                $name(intern(&text))
-            }
-        }
-        impl PartialEq<str> for $name {
-            fn eq(&self, other: &str) -> bool {
-                self.0 == other
-            }
-        }
-        impl<'a> PartialEq<&'a str> for $name {
-            fn eq(&self, other: &&'a str) -> bool {
-                self.0 == *other
-            }
-        }
         impl serde::Serialize for $name {
             fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
                 serializer.serialize_str(self.0)
-            }
-        }
-        impl<'de> serde::Deserialize<'de> for $name {
-            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<$name, D::Error> {
-                let text = String::deserialize(deserializer)?;
-                Ok($name(intern(&text)))
             }
         }
     };
@@ -122,8 +92,7 @@ fn is_token_byte(byte: u8) -> bool {
 
 /// canonical_header_key - Go net/http.CanonicalHeaderKey.
 pub(super) fn canonical_header_key(text: &str) -> String {
-    let valid = !text.is_empty() && text.bytes().all(is_token_byte);
-    if !valid {
+    if !text.bytes().all(is_token_byte) {
         return text.to_string();
     }
     let mut upper = true;
@@ -289,10 +258,5 @@ pub type KMSAction = AdminAction;
 impl From<AdminAction> for Action {
     fn from(admin_action: AdminAction) -> Action {
         Action(admin_action.0)
-    }
-}
-impl From<Action> for AdminAction {
-    fn from(action: Action) -> AdminAction {
-        AdminAction(action.0)
     }
 }

@@ -50,13 +50,6 @@ impl Value {
             _ => Err(anyhow!("not a string Value")),
         }
     }
-    /// GetInt - gets stored int value.
-    pub fn get_int(&self) -> Result<i64> {
-        match self {
-            Value::Int(i) => Ok(*i),
-            _ => Err(anyhow!("not a int Value")),
-        }
-    }
     /// MarshalJSON - encodes the value.
     pub(crate) fn marshal(&self, out: &mut String) {
         match self {
@@ -73,27 +66,6 @@ impl fmt::Display for Value {
     }
 }
 
-impl From<&str> for Value {
-    fn from(text: &str) -> Value {
-        Value::Str(text.to_string())
-    }
-}
-impl From<String> for Value {
-    fn from(text: String) -> Value {
-        Value::Str(text)
-    }
-}
-impl From<bool> for Value {
-    fn from(flag: bool) -> Value {
-        Value::Bool(flag)
-    }
-}
-impl From<i64> for Value {
-    fn from(i: i64) -> Value {
-        Value::Int(i)
-    }
-}
-
 impl serde::Serialize for Value {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         match self {
@@ -106,18 +78,7 @@ impl serde::Serialize for Value {
 
 impl<'de> serde::Deserialize<'de> for Value {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Value, D::Error> {
-        let (node, data) = raw_node::<D>(deserializer)?;
-        decode::value_from_node(&node, &data).map_err(|error| serde::de::Error::custom(error.text()))
-    }
-}
-
-/// raw_node - reads the next JSON value of a serde_json deserializer as raw text and scans it like Go.
-pub(crate) fn raw_node<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<(Node, Vec<u8>), D::Error> {
-    let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
-    let data = raw.get().as_bytes().to_vec();
-    match unmarshal_node(&data) {
-        Ok(n) => Ok((n, data)),
-        Err(message) => Err(serde::de::Error::custom(message)),
+        crate::domain::policy::decode::decode_raw(deserializer, |node, data| decode::value_from_node(node, data).map_err(|error| error.text()))
     }
 }
 
@@ -188,16 +149,12 @@ impl ValueSet {
 
 impl serde::Serialize for ValueSet {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        let mut text = String::new();
-        self.marshal(&mut text).map_err(serde::ser::Error::custom)?;
-        let raw = serde_json::value::RawValue::from_string(text).map_err(serde::ser::Error::custom)?;
-        serde::Serialize::serialize(&raw, serializer)
+        crate::domain::policy::encode::serialize_with(serializer, |text| self.marshal(text))
     }
 }
 
 impl<'de> serde::Deserialize<'de> for ValueSet {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<ValueSet, D::Error> {
-        let (node, data) = raw_node::<D>(deserializer)?;
-        decode::valueset_from_node(&node, &data).map_err(|error| serde::de::Error::custom(error.text()))
+        crate::domain::policy::decode::decode_raw(deserializer, |node, data| decode::valueset_from_node(node, data).map_err(|error| error.text()))
     }
 }

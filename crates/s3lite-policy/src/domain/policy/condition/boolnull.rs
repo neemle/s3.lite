@@ -32,13 +32,9 @@ impl BooleanFunc {
         format!("{}:{}:{}", BOOLEAN, self.k, self.value)
     }
 
-    /// toMap - map representation of this function.
+    /// toMap - map representation of this function (the constructor accepts the one supported key only).
     pub fn to_map(&self) -> HashMap<Key, ValueSet> {
-        let mut values = HashMap::new();
-        if self.k.is_valid() {
-            values.insert(self.k.clone(), new_value_set([Value::Str(self.value.clone())]));
-        }
-        values
+        HashMap::from([(self.k.clone(), new_value_set([Value::Str(self.value.clone())]))])
     }
 }
 

@@ -377,6 +377,10 @@ fn date_parse_errors_use_go_wording() {
         ("2020-01-01T00:0:00Z", "as \"04\""),
         ("2020-01-01T00:00:0Z", "as \"05\""),
         ("", "cannot parse \"\" as \"2006\""),
+        ("2020-01-01T", "cannot parse \"\" as \"15\""),
+        ("2020-01-01T1", "cannot parse \"\" as \":\""),
+        ("2020-01-01T00:00:00Z\"", "extra text: \"\\\"\""),
+        ("2020-01-01T00:00:00Z\\", "extra text: \"\\\\\""),
     ] {
         let e = error(input);
         assert!(e.starts_with(&prefix(input)), "{input}: {e}");
@@ -398,6 +402,34 @@ fn date_construction_errors() {
         "only one value is allowed for DateEquals condition"
     );
     assert!(new_date_not_equals_func(now_key(), &strs(&["2020-01-01T00:00:00Z"]), "").is_ok());
+}
+
+#[test]
+fn functions_serialise_as_a_condition_block() {
+    let prefix = func(new_string_equals_func("", new_key(S3_PREFIX, ""), &owned(&["a"])));
+    let nets = func(parse_ip_address_func(ip_key(), &strs(&["10.0.0.0/8"]), ""));
+    let functions = new_functions(vec![prefix, nets]);
+    assert_eq!(serde_json::to_string(&functions).unwrap(), r#"{"IpAddress":{"aws:SourceIp":["10.0.0.0/8"]},"StringEquals":{"s3:prefix":["a"]}}"#);
+    assert_eq!(serde_json::to_string(&Functions::default()).unwrap(), "{}");
+    // a function without any value cannot be written
+    let empty = new_functions(func(new_ip_address_func(ip_key(), Vec::new())));
+    assert_eq!(serde_json::to_string(&empty).unwrap_err().to_string(), "invalid value set map[]");
+}
+
+#[test]
+fn a_function_over_an_unsupported_key_maps_to_nothing() {
+    let key = new_key(KeyName::from("aws:bogus"), "");
+    let one = |value: Value| new_value_set([value]);
+    let functions = [
+        func(new_null_func(key.clone(), &one(Value::Bool(true)), "")),
+        func(new_numeric_equals_func(key.clone(), &one(Value::Int(1)), "")),
+        func(new_date_equals_func(key.clone(), &strs(&["2020-01-01T00:00:00Z"]), "")),
+        func(new_string_equals_func("", key.clone(), &owned(&["a"]))),
+    ];
+    for function in functions {
+        assert!(function.to_map().is_empty(), "{function}");
+        assert_eq!(function.to_string(), function.string());
+    }
 }
 
 // ---- Bool and Null ---------------------------------------------------------------------------------------
@@ -432,6 +464,26 @@ fn bool_function_construction_errors() {
     assert_eq!(rejected(new_boolean_func(secure(), &new_value_set([Value::Int(1)]), "")), "value must be a boolean for boolean condition");
     assert!(new_boolean_func(secure(), &new_value_set([Value::Bool(false)]), "").is_ok());
     assert!(bool_func(user(), true).is_err());
+}
+
+#[test]
+fn null_function_checks_the_presence_of_the_key() {
+    let must_be_absent = func(new_null_func(user(), &new_value_set([Value::Bool(true)]), ""));
+    assert!(ev(&must_be_absent, &[]));
+    assert!(!ev(&must_be_absent, &[("username", &["a"])]));
+    let must_be_present = func(new_null_func(user(), &strs(&["false"]), ""));
+    assert!(!ev(&must_be_present, &[]));
+    assert!(ev(&must_be_present, &[("username", &["a"])]));
+    assert_eq!(must_be_absent.string(), "Null:aws:username:true");
+    assert_eq!(must_be_absent.name().string(), "Null");
+    assert_eq!(must_be_absent.to_map()[&user()], new_value_set([Value::Bool(true)]));
+}
+
+#[test]
+fn null_function_construction_errors() {
+    assert_eq!(rejected(new_null_func(user(), &strs(&["true", "false"]), "")), "only one value is allowed for Null condition");
+    assert_eq!(rejected(new_null_func(user(), &strs(&["maybe"]), "")), "value must be a boolean string for Null condition");
+    assert_eq!(rejected(new_null_func(user(), &new_value_set([Value::Int(1)]), "")), "value must be a boolean for Null condition");
 }
 
 // ---- Functions -------------------------------------------------------------------------------------------

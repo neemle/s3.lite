@@ -56,6 +56,14 @@ fn parse_resource_rejects_unknown_and_slash_led_patterns() {
 }
 
 #[test]
+fn a_resource_without_an_arn_type_is_invalid() {
+    let unknown = Resource::default();
+    assert!(!unknown.is_valid());
+    assert_eq!(unknown.ensure_valid().unwrap_err().to_string(), "invalid resource");
+    assert_eq!(unknown.validate_bucket("b").unwrap_err().to_string(), "invalid resource");
+}
+
+#[test]
 fn bare_arn_detection() {
     assert!(parse_resource("arn:aws:s3:::").unwrap().is_bare_arn());
     assert!(parse_resource("arn:aws:s3tables:::").unwrap().is_bare_arn());
