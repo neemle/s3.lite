@@ -12,8 +12,8 @@ fn first_node_elsewhere(server: &TestServer, answer: &'static str) -> HttpServer
     let node = HttpServer::start(move |_, _| Resp::text(202, answer));
     super::admin_support::proxy_to(server.app, &node);
     let mut pools = server.app.rt.endpoints.write();
-    pools[0].endpoints[0].url.host = host_of(&node);
-    pools[0].endpoints[0].is_local = false;
+    pools.0[0].endpoints[0].url.host = host_of(&node);
+    pools.0[0].endpoints[0].is_local = false;
     node
 }
 
@@ -62,7 +62,7 @@ fn a_pool_of_a_rebalance_shows_its_progress_until_the_rebalance_stops() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_pool_calls_are_not_served_with_the_legacy_arguments() {
     let server = TestServer::start("pools-legacy").await;
-    server.app.rt.endpoints.write()[0].legacy = true;
+    server.app.rt.endpoints.write().0[0].legacy = true;
     let mut seen = Vec::new();
     for (method, path) in [("GET", "/api/v1/pools"), ("GET", "/api/v1/pools/0?by-id=true"), ("POST", "/api/v1/pools/0/decommission?by-id=true"), ("DELETE", "/api/v1/pools/0/decommission?by-id=true")] {
         seen.push((path, server.send(server.call(method, path)).await.status));
