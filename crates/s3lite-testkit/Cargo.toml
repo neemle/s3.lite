@@ -14,13 +14,19 @@ kafka-broker = ["dep:tokio", "dep:rustls", "dep:tokio-rustls"]
 scripted-http = ["dep:tokio"]
 
 # A running erasure server of the services layer in the test process (src/services_server.rs): four temporary drives under a real object layer and the service shells the boot wires.
-services-server = ["dep:s3lite-services", "dep:s3lite-ctx", "dep:s3lite-types", "dep:s3lite-ports", "dep:tokio"]
+services-server = ["dep:s3lite-services", "dep:s3lite-ctx", "dep:s3lite-types", "dep:s3lite-ports", "dep:s3lite-erasure", "dep:s3lite-time", "dep:async-trait", "dep:anyhow", "dep:parking_lot", "dep:futures", "dep:tokio"]
 
 [dependencies]
 s3lite-services = { path = "../s3lite-services", optional = true }
 s3lite-ctx = { path = "../s3lite-ctx", optional = true }
 s3lite-types = { path = "../s3lite-types", optional = true }
 s3lite-ports = { path = "../s3lite-ports", optional = true }
+s3lite-erasure = { path = "../s3lite-erasure", optional = true }
+s3lite-time = { path = "../s3lite-time", optional = true }
+async-trait = { workspace = true, optional = true }
+anyhow = { workspace = true, optional = true }
+parking_lot = { workspace = true, optional = true }
+futures = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["net", "io-util", "rt", "macros", "time"], optional = true }
 rustls = { workspace = true, optional = true }
 tokio-rustls = { workspace = true, optional = true }
