@@ -263,3 +263,201 @@ mod readers {
         assert_eq!(client.content_checksum().unwrap()["CRC32"], "AAAAAA==");
     }
 }
+
+// ---- IAM documents ----
+
+mod iam_documents {
+    use crate::reloc::iam::*;
+    use s3lite_time::Timestamp;
+    use std::collections::HashMap;
+
+    #[test]
+    fn a_group_lists_the_grants_of_its_members_sorted_and_reads_them_back() {
+        let first = Timestamp::from_secs_nanos(1_700_000_000, 0);
+        let second = Timestamp::from_secs_nanos(1_700_000_100, 0);
+        let group = GroupInfo {
+            member_grants: HashMap::from([("zed".to_string(), second), ("amy".to_string(), first)]),
+            members: vec!["amy".into(), "zed".into()],
+            ..new_group_info(Vec::new())
+        };
+        let json = serde_json::to_string(&group).unwrap();
+        assert!(json.find("\"amy\"").unwrap() < json.find("\"zed\"").unwrap(), "map keys are sorted like encoding/json: {json}");
+        let back: GroupInfo = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.member_grants["amy"], first);
+        assert_eq!(back.member_grants["zed"], second);
+        assert_eq!(back.members, ["amy", "zed"]);
+
+        let without = serde_json::to_string(&new_group_info(Vec::new())).unwrap();
+        assert!(!without.contains("memberGrants"), "no grants, no key");
+        let nulls: GroupInfo = serde_json::from_str(r#"{"memberGrants":null,"members":null}"#).unwrap();
+        assert!(nulls.member_grants.is_empty() && nulls.members.is_empty(), "Go writes nil maps and slices as null");
+    }
+
+    #[test]
+    fn a_policy_document_leaves_out_a_version_it_does_not_have() {
+        let versioned = serde_json::to_value(default_policy_doc(Default::default())).unwrap();
+        assert_eq!(versioned["Version"], 1);
+        let unversioned = serde_json::to_value(PolicyDoc::default()).unwrap();
+        assert!(unversioned.get("Version").is_none());
+    }
+
+    #[test]
+    fn a_mapped_policy_is_a_set_of_distinct_names() {
+        let set = new_mapped_policy("readonly,writeonly, ,readonly").policy_set();
+        assert_eq!(set.len(), 2);
+        assert!(set.contains("readonly") && set.contains("writeonly"));
+        assert!(MappedPolicy::default().policy_set().is_empty());
+    }
+}
+
+// ---- lifecycle and restore vocabulary ----
+
+mod lifecycle_vocabulary {
+    use crate::reloc::ilm::*;
+    use s3lite_bucket_rules::internal::bucket::lifecycle;
+    use s3lite_time::Timestamp;
+
+    struct FailingReader;
+
+    impl std::io::Read for FailingReader {
+        fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("unreadable"))
+        }
+    }
+
+    #[test]
+    fn a_restore_request_is_read_with_its_select_parameters() {
+        let xml = r#"<RestoreRequest><Type>SELECT</Type><Tier>Standard</Tier><Description>why</Description><SelectParameters><Expression>select * from s3object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV><FileHeaderInfo>USE</FileHeaderInfo></CSV></InputSerialization><OutputSerialization><CSV></CSV></OutputSerialization></SelectParameters><OutputLocation><S3><BucketName>out</BucketName><Prefix>p/</Prefix></S3></OutputLocation></RestoreRequest>"#;
+        let request = parse_restore_request(xml.as_bytes()).unwrap();
+        assert_eq!((request.days, request.type_.as_str()), (0, SELECT_RESTORE_REQUEST));
+        assert!(!request.output_location.is_blank());
+        assert_eq!(request.output_location.s3.bucket_name, "out");
+        let parameters = request.select_parameters.as_ref().unwrap();
+        assert!(!SelectParameters::is_blank(&request.select_parameters));
+        assert_eq!((parameters.expression.as_str(), parameters.expression_type.as_str()), ("select * from s3object", "sql"), "the parameters reach the select through deref, the expression type is lower-cased");
+        assert!(format!("{parameters:?}").contains("select * from s3object"));
+
+        let plain = parse_restore_request(&b"<RestoreRequest><Days>2</Days></RestoreRequest>"[..]).unwrap();
+        assert!(plain.output_location.is_blank());
+        assert!(SelectParameters::is_blank(&plain.select_parameters));
+        assert_eq!(plain.days, 2);
+
+        let failing = parse_restore_request(FailingReader);
+        assert_eq!(failing.unwrap_err().to_string(), "unreadable");
+        let broken = parse_restore_request(&b"<RestoreRequest><SelectParameters><Expression><x/></Expression></SelectParameters></RestoreRequest>"[..]);
+        assert!(broken.is_err(), "select parameters of the wrong shape are refused");
+
+        let invalid = parse_restore_request(&b"<RestoreRequest><SelectParameters><Expression></Expression><ExpressionType>NOT SQL</ExpressionType></SelectParameters></RestoreRequest>"[..]);
+        assert!(invalid.is_err(), "select parameters that cannot be set up are refused");
+    }
+
+    #[test]
+    fn a_lifecycle_audit_event_tells_where_it_came_from_and_what_it_did() {
+        let due = Timestamp::from_secs_nanos(1_700_000_000, 0);
+        let event = lifecycle::Event {
+            action: lifecycle::TRANSITION_ACTION,
+            rule_id: "rule".into(),
+            due,
+            noncurrent_days: 3,
+            newer_noncurrent_versions: 2,
+            storage_class: "COLD".into(),
+        };
+        let audit = new_lifecycle_audit_event(LC_EVENT_SRC_SCANNER, event);
+        assert_eq!(audit.rule_id, "rule", "the event is reachable through deref");
+        let tags = audit.tags();
+        assert_eq!(tags["ilm-src"], "Scanner");
+        assert_eq!(tags["ilm-action"], lifecycle::TRANSITION_ACTION.string());
+        assert_eq!(tags["ilm-rule-id"], "rule");
+        assert_eq!(tags["ilm-due"], "20231114T221320Z");
+        assert_eq!(tags["ilm-tier"], "COLD");
+        assert_eq!(tags["ilm-newer-noncurrent-versions"], "2");
+        assert_eq!(tags["ilm-noncurrent-days"], "3");
+
+        let bare = LcAuditEvent { source: LC_EVENT_SRC_NONE, event: lifecycle::Event { due: Timestamp::default(), ..Default::default() } }.tags();
+        let mut names: Vec<&str> = bare.keys().map(String::as_str).collect();
+        names.sort();
+        assert_eq!(names, ["ilm-action", "ilm-rule-id"], "what is not set is not told");
+    }
+}
+
+mod iam_revision_index {
+    use crate::reloc::iam::*;
+    use s3lite_time::Timestamp;
+    use std::time::Duration;
+
+    const USER_PATH: &str = "config/iam/users/alice/identity.json";
+
+    fn live(updated: &str) -> Vec<u8> {
+        format!(r#"{{"updatedAt":"{updated}"}}"#).into_bytes()
+    }
+
+    fn revoked(updated: &str, before: &str) -> Vec<u8> {
+        format!(r#"{{"updatedAt":"{updated}","revokedBefore":"{before}"}}"#).into_bytes()
+    }
+
+    fn deleted(updated: &str) -> Vec<u8> {
+        format!(r#"{{"deleted":true,"updatedAt":"{updated}"}}"#).into_bytes()
+    }
+
+    #[test]
+    fn a_floor_remembers_how_fresh_a_live_record_was_even_when_nothing_is_tracked() {
+        let index = IamRevisionIndex::default();
+        index.observe(USER_PATH, &deleted("2024-01-01T00:00:00Z"));
+        index.observe(USER_PATH, &live("2024-03-01T00:00:00Z"));
+        assert_eq!(index.count(), 0, "a newer live record ends the deletion and leaves a floor");
+        index.observe(USER_PATH, &live("2024-04-01T00:00:00Z"));
+        index.observe(USER_PATH, &deleted("2024-03-15T00:00:00Z"));
+        assert_eq!(index.count(), 0, "the floor moved up to the newest live record: the older deletion is stale");
+        index.observe(USER_PATH, &deleted("2024-05-01T00:00:00Z"));
+        assert_eq!(index.count(), 1);
+    }
+
+    #[test]
+    fn a_live_record_with_the_time_of_a_deletion_does_not_undelete() {
+        let index = IamRevisionIndex::default();
+        index.observe(USER_PATH, &deleted("2024-01-01T00:00:00Z"));
+        index.observe(USER_PATH, &live("2024-01-01T00:00:00Z"));
+        assert!(index.get(USER_PATH).deleted, "the deletion wins a tie");
+    }
+
+    #[test]
+    fn a_newer_live_record_keeps_the_revocation_of_the_one_before() {
+        let index = IamRevisionIndex::default();
+        index.observe(USER_PATH, &revoked("2024-01-01T00:00:00Z", "2024-02-01T00:00:00Z"));
+        index.observe(USER_PATH, &live("2024-03-01T00:00:00Z"));
+        assert_eq!(index.count(), 1, "a revocation is not undone by a newer record");
+    }
+
+    #[test]
+    fn a_deletion_replaces_a_revocation_that_it_follows() {
+        let index = IamRevisionIndex::default();
+        index.observe(USER_PATH, &revoked("2024-01-01T00:00:00Z", "2024-02-01T00:00:00Z"));
+        let before = index.digest();
+        index.observe(USER_PATH, &deleted("2024-01-02T00:00:00Z"));
+        assert_ne!(index.digest(), before);
+        let tracked = index.get(USER_PATH);
+        assert!(tracked.deleted);
+        assert_eq!(tracked.revoked_before, Timestamp::parse_rfc3339("2024-02-01T00:00:00Z").unwrap(), "the revocation is kept");
+    }
+
+    #[test]
+    fn a_deletion_of_the_same_moment_replaces_a_revocation() {
+        let index = IamRevisionIndex::default();
+        index.observe(USER_PATH, &revoked("2024-01-01T00:00:00Z", "2024-02-01T00:00:00Z"));
+        index.observe(USER_PATH, &deleted("2024-01-01T00:00:00Z"));
+        assert!(index.get(USER_PATH).deleted, "a record that differs in being deleted is news, whatever its time");
+    }
+
+    #[test]
+    fn the_snapshot_drops_the_tombstones_that_have_expired_since() {
+        let index = IamRevisionIndex::default();
+        let expires = (Timestamp::now() + Duration::from_millis(600)).to_rfc3339();
+        index.observe(USER_PATH, format!(r#"{{"deleted":true,"updatedAt":"2024-01-01T00:00:00Z","expiresAt":"{expires}"}}"#).as_bytes());
+        index.observe("config/iam/users/bob/identity.json", &deleted("2024-01-01T00:00:00Z"));
+        assert_eq!(index.snapshot().len(), 2, "nothing has expired yet");
+        std::thread::sleep(Duration::from_millis(900));
+        let snapshot = index.snapshot();
+        assert_eq!(snapshot.keys().collect::<Vec<_>>(), ["config/iam/users/bob/identity.json"]);
+        assert_eq!(index.count(), 1, "the expired tombstone is gone from the index itself");
+    }
+}

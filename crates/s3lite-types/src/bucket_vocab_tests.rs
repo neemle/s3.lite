@@ -1,5 +1,6 @@
 //! The bucket vocabulary: usage JSON, restore attempts, bucket options and the buffer pool.
 use crate::cmd::*;
+use crate::codec_check_tests::codec;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 use s3lite_time::Timestamp;
@@ -79,6 +80,9 @@ fn a_restore_attempt_owns_the_version_it_marked_ongoing() {
     object.user_defined.insert(RESTORE_ATTEMPT_KEY.into(), attempt.id.clone());
     object.restore_ongoing = false;
     assert!(!attempt.owns(&object), "a finished restore is nobody's");
+    object.restore_ongoing = true;
+    object.e_tag = "replaced".into();
+    assert!(!attempt.owns(&object), "a replaced version is not the one the attempt marked");
 }
 
 #[test]
@@ -98,11 +102,14 @@ fn the_restore_outcomes_have_their_messages_and_the_recovery_is_paced() {
     assert!(RESTORE_RESET_ATTEMPT_TIMEOUT < RESTORE_TAKEOVER_WAIT && RESTORE_TAKEOVER_WAIT < RESTORE_CLEANUP_TIMEOUT);
 }
 
+codec!(bucket_options, BucketOptions, BucketOptions { deleted: true, cached: false, no_metadata: true });
+
 #[test]
-fn bucket_options_travel_as_a_msgp_map() {
-    let options = BucketOptions { deleted: true, cached: false, no_metadata: true };
-    let bytes = options.marshal_msg(Vec::new()).unwrap();
-    let mut read = BucketOptions::default();
-    assert!(read.unmarshal_msg(&bytes).unwrap().is_empty());
-    assert_eq!((read.deleted, read.cached, read.no_metadata), (true, false, true));
+fn the_hour_of_replication_counters_has_one_slot_per_minute() {
+    let mut bytes = s3lite_msgp::append_map_header(Vec::new(), 1);
+    bytes = s3lite_msgp::append_string(bytes, "Totals");
+    bytes = s3lite_msgp::append_array_header(bytes, 2);
+    bytes = s3lite_msgp::append_nil(s3lite_msgp::append_nil(bytes));
+    let error = crate::reloc::replication::ReplicationLastHour::default().unmarshal_msg(&bytes).unwrap_err();
+    assert!(format!("{error:#}").contains("60"), "the wrong number of minutes is refused: {error:#}");
 }

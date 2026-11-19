@@ -140,9 +140,6 @@ pub fn multipart_upload_time(upload_uuid: &str) -> Option<Timestamp> {
     if upload_uuid.len() < 38 || upload_uuid.as_bytes()[36] != b'x' {
         return None;
     }
-    if !upload_uuid.is_char_boundary(36) || !upload_uuid.is_char_boundary(37) {
-        return None;
-    }
     if uuid::Uuid::parse_str(&upload_uuid[..36]).is_err() {
         return None;
     }
@@ -276,12 +273,12 @@ pub static MAGIC_HIGHWAY_HASH256_KEY: &[u8] = b"\x4b\xe7\x34\xfa\x8e\x23\x8a\xcd
 /// HighwayHash-256 keyed with `magicHighwayHash256Key`; the sum is the four little endian u64 words
 /// (the on-disk bitrot contract, pinned by `bitrotSelfTest`).
 #[derive(Clone)]
-struct HighwayBitrot {
+pub(crate) struct HighwayBitrot {
     hasher: highway::HighwayHasher,
 }
 
 impl HighwayBitrot {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let mut words = [0u64; 4];
         for (w, chunk) in words.iter_mut().zip(MAGIC_HIGHWAY_HASH256_KEY.chunks_exact(8)) {
             *w = u64::from_le_bytes(chunk.try_into().unwrap());
@@ -376,21 +373,21 @@ pub static BITROT_ALGORITHMS: LazyLock<HashMap<BitrotAlgorithm, &'static str>> =
     map
 });
 
+// Only the four algorithms of BITROT_ALGORITHMS exist; any other number comes from a corrupt xl.meta or a bug and fails
+// the task like `logger.CriticalIf` (the error is logged, then ErrCritical is raised).
+fn unsupported_bitrot_algorithm() -> ! {
+    logger::log_if(&GLOBAL_CONTEXT, "", anyhow!("Unsupported bitrot algorithm"), &[]);
+    std::panic::panic_any(logger::ERR_CRITICAL)
+}
+
 impl BitrotAlgorithm {
     // New returns a new hash.Hash calculating the given bitrot algorithm.
     pub fn new(&self) -> BitrotHash {
-        let bitrot_algorithm = *self;
-        if bitrot_algorithm == SHA256 {
-            BitrotHash::new(Box::new(sha2::Sha256::default()), 64)
-        } else if bitrot_algorithm == BLAKE2B512 {
-            BitrotHash::new(Box::new(blake2::Blake2b512::default()), 128)
-        } else if bitrot_algorithm == HIGHWAY_HASH256 {
-            BitrotHash::new(Box::new(HighwayBitrot::new()), 32)
-        } else if bitrot_algorithm == HIGHWAY_HASH256_S {
-            BitrotHash::new(Box::new(HighwayBitrot::new()), 32)
-        } else {
-            logger::critical_if(&GLOBAL_CONTEXT, Some(anyhow!("Unsupported bitrot algorithm")), &[]);
-            unreachable!() // Go returns nil here
+        match *self {
+            SHA256 => BitrotHash::new(Box::new(sha2::Sha256::default()), 64),
+            BLAKE2B512 => BitrotHash::new(Box::new(blake2::Blake2b512::default()), 128),
+            HIGHWAY_HASH256 | HIGHWAY_HASH256_S => BitrotHash::new(Box::new(HighwayBitrot::new()), 32),
+            _ => unsupported_bitrot_algorithm(),
         }
     }
 
@@ -404,10 +401,7 @@ impl BitrotAlgorithm {
     pub fn string(&self) -> String {
         match BITROT_ALGORITHMS.get(self) {
             Some(name) => name.to_string(),
-            None => {
-                logger::critical_if(&GLOBAL_CONTEXT, Some(anyhow!("Unsupported bitrot algorithm")), &[]);
-                String::new()
-            }
+            None => unsupported_bitrot_algorithm(),
         }
     }
 }
@@ -474,7 +468,7 @@ pub fn bitrot_shard_file_size(size: i64, shard_size: i64, algo: BitrotAlgorithm)
 }
 
 // hashStream feeds everything `r` yields into `h`: the number of bytes read.
-async fn hash_stream<R: AsyncRead + Unpin + ?Sized>(hash: &mut BitrotHash, reader: &mut R, buffer: &mut [u8]) -> std::io::Result<i64> {
+async fn hash_stream(hash: &mut BitrotHash, reader: &mut (dyn AsyncRead + Unpin + Send), buffer: &mut [u8]) -> std::io::Result<i64> {
     let mut total: i64 = 0;
     loop {
         match reader.read(buffer).await? {
@@ -497,7 +491,7 @@ pub struct BitrotStreamSpec {
 }
 
 // bitrotVerify a single stream of data.
-pub async fn bitrot_verify<R: AsyncRead + Unpin + ?Sized>(reader: &mut R, spec: BitrotStreamSpec, want: &[u8]) -> Result<()> {
+pub async fn bitrot_verify(reader: &mut (dyn AsyncRead + Unpin + Send), spec: BitrotStreamSpec, want: &[u8]) -> Result<()> {
     if spec.algo != HIGHWAY_HASH256_S {
         return bitrot_verify_whole_file(reader, spec.algo, spec.want_size, want).await;
     }
@@ -519,8 +513,8 @@ pub async fn bitrot_verify<R: AsyncRead + Unpin + ?Sized>(reader: &mut R, spec: 
 }
 
 // bitrotVerifyWholeFile verifies a stream of a whole-file algorithm: one hash over all `wantSize` bytes.
-async fn bitrot_verify_whole_file<R: AsyncRead + Unpin + ?Sized>(
-    reader: &mut R,
+async fn bitrot_verify_whole_file(
+    reader: &mut (dyn AsyncRead + Unpin + Send),
     algo: BitrotAlgorithm,
     want_size: i64,
     want: &[u8],
@@ -540,8 +534,8 @@ async fn bitrot_verify_whole_file<R: AsyncRead + Unpin + ?Sized>(
 }
 
 // bitrotVerifyShards verifies a streaming-bitrot stream: every shard is preceded by its hash.
-async fn bitrot_verify_shards<R: AsyncRead + Unpin + ?Sized>(
-    reader: &mut R,
+async fn bitrot_verify_shards(
+    reader: &mut (dyn AsyncRead + Unpin + Send),
     hash: &mut BitrotHash,
     bufp: &mut [u8],
     mut left: i64,

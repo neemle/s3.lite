@@ -56,25 +56,20 @@ mod go_time_map {
     struct GoTimestamp(#[serde(with = "s3lite_time::go_json")] Timestamp);
 
     pub fn serialize<S: Serializer>(map: &HashMap<String, Timestamp>, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        use serde::ser::SerializeMap;
         let mut sorted: Vec<(&String, &Timestamp)> = map.iter().collect();
         sorted.sort_by(|left, right| left.0.cmp(right.0)); // encoding/json sorts map keys
-        let mut out = serializer.serialize_map(Some(sorted.len()))?;
-        for (k, value) in sorted {
-            out.serialize_entry(k, &GoTimestamp(*value))?;
-        }
-        out.end()
+        serializer.collect_map(sorted.into_iter().map(|(key, value)| (key, GoTimestamp(*value))))
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<HashMap<String, Timestamp>, D::Error> {
-        let map: Option<HashMap<String, GoTimestamp>> = Option::deserialize(deserializer)?;
-        Ok(map.unwrap_or_default().into_iter().map(|(k, value)| (k, value.0)).collect())
+        Option::<HashMap<String, GoTimestamp>>::deserialize(deserializer)
+            .map(|map| map.unwrap_or_default().into_iter().map(|(key, value)| (key, value.0)).collect())
     }
 }
 
 fn go_null_vec<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<String>, D::Error> {
     use serde::Deserialize;
-    Ok(Option::<Vec<String>>::deserialize(deserializer)?.unwrap_or_default())
+    Option::<Vec<String>>::deserialize(deserializer).map(Option::unwrap_or_default)
 }
 
 // UserIdentity represents a user's secret key and their status

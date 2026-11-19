@@ -68,6 +68,10 @@ mod reloc_vocab_tests;
 #[cfg(test)]
 mod bucket_vocab_tests;
 #[cfg(test)]
+mod erasure_vocab_tests;
+#[cfg(test)]
+mod bucket_stats_codec_tests;
+#[cfg(test)]
 mod datatype_tests;
 #[cfg(test)]
 mod replication_tests;

@@ -1,5 +1,6 @@
 //! The data-usage cache the scanner keeps per bucket: entries and their tier statistics, the tree operations (replace,
 //! copy, compact, flatten, merge) and the cache file with its older versions.
+use crate::codec_check_tests::codec;
 use crate::reloc::usage_cache::*;
 use s3lite_msgp as msgp;
 use s3lite_time::Timestamp;
@@ -520,9 +521,11 @@ fn a_cache_file_that_cannot_be_read_is_an_error() {
     assert!(error(&[DATA_USAGE_CACHE_VER_V1]).contains("deprecated"));
     assert_eq!(error(&[0xee]), "dataUsageCache: unknown version: 238");
     assert!(!error(&file[..file.len() - 3]).is_empty(), "a cut compressed stream");
-    assert!(!error(&[DATA_USAGE_CACHE_VER_CURRENT, 1, 2, 3]).is_empty(), "not compressed at all");
+    for version in [DATA_USAGE_CACHE_VER_CURRENT, DATA_USAGE_CACHE_VER_V2, DATA_USAGE_CACHE_VER_V9] {
+        assert!(!error(&[version, 1, 2, 3]).is_empty(), "version {version}: not compressed at all");
+    }
     let not_msgp = zstd::stream::encode_all(&[0xc1_u8][..], 1).unwrap();
-    for version in [DATA_USAGE_CACHE_VER_CURRENT, DATA_USAGE_CACHE_VER_V2, DATA_USAGE_CACHE_VER_V7] {
+    for version in [DATA_USAGE_CACHE_VER_CURRENT, DATA_USAGE_CACHE_VER_V2, DATA_USAGE_CACHE_VER_V3, DATA_USAGE_CACHE_VER_V4, DATA_USAGE_CACHE_VER_V5, DATA_USAGE_CACHE_VER_V6, DATA_USAGE_CACHE_VER_V7] {
         let mut broken = vec![version];
         broken.extend_from_slice(&not_msgp);
         assert!(!error(&broken).is_empty(), "version {version} with bytes that are no cache");
@@ -550,7 +553,24 @@ fn a_failing_destination_is_a_failed_save() {
     assert!(cache.serialize_to(&mut Failing(1)).unwrap_err().to_string().contains("disk full"), "the compressed body");
 }
 
+/// Whether a cache of `version` decodes `bytes`.
+fn decodes(version: u8, bytes: &[u8]) -> bool {
+    match version {
+        DATA_USAGE_CACHE_VER_V2 => DataUsageCacheV2::default().unmarshal_msg(bytes).is_ok(),
+        DATA_USAGE_CACHE_VER_V3 => DataUsageCacheV3::default().unmarshal_msg(bytes).is_ok(),
+        DATA_USAGE_CACHE_VER_V4 => DataUsageCacheV4::default().unmarshal_msg(bytes).is_ok(),
+        DATA_USAGE_CACHE_VER_V5 => DataUsageCacheV5::default().unmarshal_msg(bytes).is_ok(),
+        DATA_USAGE_CACHE_VER_V6 => DataUsageCacheV6::default().unmarshal_msg(bytes).is_ok(),
+        DATA_USAGE_CACHE_VER_V7 => DataUsageCacheV7::default().unmarshal_msg(bytes).is_ok(),
+        other => panic!("no legacy cache of version {other}"),
+    }
+}
+
+/// The payload of a cache file of an older version, compressed. A decoder must refuse every strict prefix of it.
 fn compressed(version: u8, payload: Vec<u8>) -> Vec<u8> {
+    for length in 0..payload.len() {
+        assert!(!decodes(version, &payload[..length]), "version {version}: a prefix of {length} bytes must not decode");
+    }
     let mut file = vec![version];
     file.extend(zstd::stream::encode_all(&payload[..], 1).unwrap());
     file
@@ -787,3 +807,21 @@ fn a_cache_file_with_a_key_it_does_not_know_still_reads() {
     cache.deserialize(&mut &file[..]).unwrap();
     assert_eq!(cache.info.name, "bucket");
 }
+
+fn busy_entry() -> DataUsageEntry {
+    let mut busy = entry(1 << 20, 4);
+    busy.children = ["bucket/a".to_string()].into_iter().collect(); // one child: the order of a set is not part of the bytes
+    busy.delete_markers = 2;
+    busy.compacted = true;
+    busy.add_sizes(&SizeSummary { total_size: 3000, versions: 3, tiers: tiers("COLD", 9, 2, 1), ..Default::default() });
+    busy
+}
+
+codec!(data_usage_entry_busy, DataUsageEntry, busy_entry());
+codec!(data_usage_cache_busy, DataUsageCache, {
+    let mut cache = DataUsageCache { info: full_cache().info, ..Default::default() };
+    cache.replace("bucket", "", busy_entry());
+    cache
+});
+codec!(tier_stats_busy, TierStats, TierStats { total_size: 1 << 40, num_versions: -3, num_objects: 7 });
+codec!(all_tier_stats_busy, AllTierStats, AllTierStats { tiers: tiers("COLD", 1, 2, 3) });

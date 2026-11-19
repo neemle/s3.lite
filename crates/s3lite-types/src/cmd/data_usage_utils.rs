@@ -131,7 +131,7 @@ where
     D: serde::Deserializer<'de>,
     T: Deserialize<'de> + Default,
 {
-    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+    Option::<T>::deserialize(deserializer).map(Option::unwrap_or_default)
 }
 
 // Go only allocates the replication map when a target exists: an empty (nil) map is encoded as `null`, never `{}`.
