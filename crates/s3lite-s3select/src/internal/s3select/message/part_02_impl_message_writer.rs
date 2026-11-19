@@ -47,7 +47,7 @@ impl MessageWriter {
         let mut quit_flag = false;
         while !quit_flag {
             quit_flag = tokio::select! {
-                data = err_rx.recv() => {
+                Some(data) = err_rx.recv() => {
                     self.write_error_message(data, &mut payload_rx);
                     true
                 }
@@ -70,8 +70,7 @@ impl MessageWriter {
     }
 
     // The caller's error message (if it did send one) goes out after the records produced before it.
-    fn write_error_message(&self, data: Option<Vec<u8>>, payload_rx: &mut mpsc::Receiver<BytesBuffer>) {
-        let Some(data) = data else { return };
+    fn write_error_message(&self, data: Vec<u8>, payload_rx: &mut mpsc::Receiver<BytesBuffer>) {
         // A record accepted by SendRecord may still be queued when the
         // error arrives, because select picks between the two channels
         // at random. Stage it first so every record produced before the

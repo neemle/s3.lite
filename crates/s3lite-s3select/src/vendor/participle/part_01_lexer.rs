@@ -132,15 +132,9 @@ impl Parser {
         let toks = self.lexer.lex(text)?;
         check_nesting(&toks)?;
         engine::parse(&self.engine, &toks, &self.case_insensitive).map_err(|message| anyhow!("{message}"))?;
-        let mut ctx = Ctx { toks: &toks, pos: 0, far: 0, ci: &self.case_insensitive };
-        match ctx.p_select() {
-            Some(result) if ctx.peek().eof() => Ok(result),
-            Some(_) => {
-                ctx.note_fail();
-                Err(ctx.error())
-            }
-            None => Err(ctx.error()),
-        }
+        let mut ctx = Ctx { toks: &toks, pos: 0, ci: &self.case_insensitive };
+        // (the engine accepted the statement: the parser of the AST reads all of it)
+        Ok(ctx.p_select().expect("the statement the engine accepted is parsed"))
     }
 }
 
@@ -150,7 +144,6 @@ impl Parser {
 pub struct Ctx<'a> {
     pub(super) toks: &'a [lexer::Token],
     pub(super) pos: usize,
-    pub(super) far: usize,
     pub(super) ci: &'a HashSet<String>,
 }
 

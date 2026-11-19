@@ -13,19 +13,6 @@ impl<'a> Ctx<'a> {
         &self.toks[self.pos.min(self.toks.len() - 1)]
     }
 
-    pub(super) fn note_fail(&mut self) {
-        if self.pos > self.far {
-            self.far = self.pos;
-        }
-    }
-
-    pub(super) fn error(&self) -> anyhow::Error {
-        let position = self.far.max(self.pos).min(self.toks.len() - 1);
-        let token = &self.toks[position];
-        let shown = if token.eof() { "<EOF>".to_string() } else { token.value.clone() };
-        anyhow!("{}:{}: unexpected token {:?}", token.line, token.column, shown)
-    }
-
     // run f; on failure restore the position (ordered-choice / optional / repetition branch).
     pub(super) fn attempt<T>(&mut self, f: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
         let save = self.pos;
@@ -51,7 +38,6 @@ impl<'a> Ctx<'a> {
             self.pos += 1;
             return Some(token.value);
         }
-        self.note_fail();
         None
     }
 
@@ -62,7 +48,6 @@ impl<'a> Ctx<'a> {
             self.pos += 1;
             return Some(token.value);
         }
-        self.note_fail();
         None
     }
 
@@ -92,7 +77,6 @@ impl<'a> Ctx<'a> {
             self.pos += 1;
             return Some(token.value);
         }
-        self.note_fail();
         None
     }
 

@@ -92,15 +92,23 @@ async fn an_output_record_over_one_mebibyte_ends_the_stream_with_an_error() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn blocks_of_a_thousand_records_are_reused() {
-    let object: String = (0..600_000).map(|row| format!("{},{}\n", row % 10, row % 7)).collect();
-    assert!(object.len() > 4 * (128 << 10));
-    let outcome = run(object.as_bytes(), &request("select count(*), max(cast(s._2 as int)) from s3object s", CSV_NONE, CSV_OUT)).await;
+async fn blocks_of_thousands_of_records_are_reused() {
+    // more blocks than the readers can have in flight: the buffers and the record vectors of the first are used again
+    let blocks = 3 * blocks_in_flight();
+    let csv = big(|i| format!("{},{}
+", i % 10, i % 7), blocks);
+    let rows = csv.lines().count();
+    assert!(csv.len() >= blocks * (128 << 10));
+    let outcome = run(csv.as_bytes(), &request("select count(*), max(cast(s._2 as int)) from s3object s", CSV_NONE, CSV_OUT)).await;
     assert_eq!(outcome.stream_error, None);
-    assert_eq!(outcome.records, "600000,6\n");
-    let lines: String = (0..200_000).map(|row| format!("{{\"v\":{}}}\n", row % 10)).collect();
-    let outcome = run(lines.as_bytes(), &request("select count(*), sum(s.v) from s3object s", JSON_LINES, CSV_OUT)).await;
-    assert_eq!(outcome.records, "200000,900000\n");
+    assert_eq!(outcome.records, format!("{rows},6
+"));
+    let lines = big(|i| format!("{{\"v\":{}}}
+", i % 10), blocks);
+    let rows = lines.lines().count();
+    let outcome = run(lines.as_bytes(), &request("select count(*), max(s.v) from s3object s", JSON_LINES, CSV_OUT)).await;
+    assert_eq!(outcome.records, format!("{rows},9
+"));
 }
 
 #[tokio::test]

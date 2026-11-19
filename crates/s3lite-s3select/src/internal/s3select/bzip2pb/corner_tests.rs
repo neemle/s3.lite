@@ -247,3 +247,58 @@ fn bits_shift_to_the_right_across_bytes() {
     shift_right(&mut bytes);
     assert_eq!(bytes, [0b0100_0000, 0b1000_0001, 0b1100_0000]);
 }
+
+// ---- streams that end inside of a byte, a scan that fails after many blocks, what looks like the start of a block
+
+const ODD_EQUAL: &[u8] = include_bytes!("../../../../tests/fixtures/bzip2/odd_equal.bz2");
+const ODD_DIFFER: &[u8] = include_bytes!("../../../../tests/fixtures/bzip2/odd_differ.bz2");
+
+// the two streams are periodic texts (of 910 and of 900 bytes) of about 250 KB, in three blocks of 100 KB: the last block
+// of each starts inside of a byte, and their end of stream starts at the same bit of its byte or at another one
+fn periodic(stream: &[u8], period: usize) -> Vec<u8> {
+    let text = decode(stream.to_vec()).unwrap();
+    assert!(text.len() > 250_000 && text.len() % period == 0);
+    assert!(text.iter().enumerate().all(|(i, byte)| *byte == text[i % period]));
+    text
+}
+
+#[test]
+fn a_stream_whose_last_block_starts_inside_of_a_byte_is_followed_by_the_next_stream() {
+    for (stream, period) in [(ODD_EQUAL, 910), (ODD_DIFFER, 900)] {
+        let text = periodic(stream, period);
+        for (follower, follower_text) in [(SMALL, small_text()), (EMPTY, Vec::new()), (RUNS, runs_text()), (stream, text.clone())] {
+            let both = [stream, follower].concat();
+            assert_eq!(decode(both).unwrap(), [text.clone(), follower_text].concat(), "period {period}");
+        }
+    }
+}
+
+#[test]
+fn a_scan_that_fails_after_many_blocks_ends_the_stream_before_their_data() {
+    let mut stream = ODD_EQUAL.repeat(6);
+    stream.extend_from_slice(b"BZh9");
+    stream.extend(std::iter::repeat_n(0xaau8, 1_000_000));
+    let error = error_of(stream);
+    assert_eq!(error, "failed to find next block within expected max buffer size of 930720");
+}
+
+#[test]
+fn an_empty_stream_that_is_not_preceded_by_a_header_is_not_cut_off() {
+    // header, 5 bytes that are not a header, the end of stream with a zero checksum
+    let stream = [b"BZh9".to_vec(), vec![1, 2, 3, 4, 5], EOS_MAGIC.to_vec(), vec![0, 0, 0, 0]].concat();
+    assert!(decode(stream).is_err());
+}
+
+#[test]
+fn the_first_word_of_the_block_magic_at_any_shift_followed_by_other_bits_is_not_the_magic() {
+    for shift in 1..8usize {
+        let mut word = [BLOCK_MAGIC[0], BLOCK_MAGIC[1], BLOCK_MAGIC[2], BLOCK_MAGIC[3], 0, 0];
+        for _ in 0..shift {
+            shift_right(&mut word);
+        }
+        // the bits before the magic are whatever they are; then what the magic would be at shift 0
+        let mut buffer = word[..4].to_vec();
+        buffer.extend_from_slice(&[0x53, 0x59, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(scan(&buffer), (-1, -1), "shift {shift}");
+    }
+}

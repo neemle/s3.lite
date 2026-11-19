@@ -98,11 +98,6 @@ impl<'a> Ctx<'a> {
         self.lit("(")?;
         let star = self.attempt(|ctx| ctx.lit("*")).is_some();
         let expression = self.attempt(super::part_01_lexer::Ctx::p_expression);
-        if !star && expression.is_none() {
-            // non-empty group required
-            self.note_fail();
-            return None;
-        }
         self.lit(")")?;
         // COUNT(* x) counts the rows: Go looks at the star first
         Some(match expression {
