@@ -79,23 +79,28 @@ fn nil(mut bytes: Vec<u8>, key: &str) -> Vec<u8> {
 }
 
 #[test]
-fn a_target_statistic_that_writes_nil_transfer_rates_reads_zero_rates() {
+fn a_target_statistic_reads_a_latency_with_a_field_it_does_not_know_but_not_a_nil_transfer_rate() {
     let histogram = LastMinuteHistogram::default().marshal_msg(Vec::new()).unwrap();
-    let mut bytes = msgp::append_map_header(Vec::new(), 4);
-    bytes = msgp::append_string(bytes, "Latency");
-    bytes = msgp::append_map_header(bytes, 2);
-    bytes = msgp::append_string(bytes, "UploadHistogram");
-    bytes.extend(histogram);
-    bytes = msgp::append_string(bytes, "FromTheFuture");
-    bytes = msgp::append_uint64(bytes, 1);
-    bytes = nil(bytes, "lt");
-    bytes = nil(bytes, "st");
-    bytes = msgp::append_string(bytes, "Unknown");
-    bytes = msgp::append_bool(bytes, true);
+    let latency = |histogram: &[u8]| {
+        let mut bytes = msgp::append_map_header(Vec::new(), 2);
+        bytes = msgp::append_string(bytes, "Latency");
+        bytes = msgp::append_map_header(bytes, 2);
+        bytes = msgp::append_string(bytes, "UploadHistogram");
+        bytes.extend(histogram);
+        bytes = msgp::append_string(bytes, "FromTheFuture");
+        bytes = msgp::append_uint64(bytes, 1);
+        bytes
+    };
+    let mut known = latency(&histogram);
+    known = msgp::append_string(known, "Unknown");
+    known = msgp::append_bool(known, true);
+    let mut stat = target_stat();
+    assert!(stat.unmarshal_msg(&known).unwrap().is_empty());
 
-    let mut stat = BucketReplicationStat { xfer_rate_lrg: Box::new(xfer(5.0)), xfer_rate_sml: Box::new(xfer(6.0)), ..Default::default() };
-    assert!(stat.unmarshal_msg(&bytes).unwrap().is_empty());
-    assert_eq!((stat.xfer_rate_lrg.curr, stat.xfer_rate_sml.n), (0.0, 0), "nil resets the rate");
+    let mut nil_rate = latency(&histogram);
+    nil_rate = nil(nil_rate, "lt");
+    let error = BucketReplicationStat::default().unmarshal_msg(&nil_rate).unwrap_err();
+    assert!(format!("{error:#}").contains("XferRateLrg"), "{error:#}");
 }
 
 #[test]
