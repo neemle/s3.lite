@@ -8,3 +8,6 @@ pub use part_01_restore_owner_prefix::*;
 pub(crate) use part_02_restore_published::*;
 
 pub(crate) use RestoreConvergence::*;
+
+#[cfg(test)]
+mod tests;

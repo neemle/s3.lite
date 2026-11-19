@@ -207,7 +207,7 @@ impl ErasureServerPools {
         let mut last_error: Option<Error> = None;
         let delays = self.deps.ilm.restore_recovery_delays.read().clone();
         for delay in delays {
-            if !sleep_unless_cancelled(delay).await {
+            if !sleep_unless_cancelled(&GLOBAL_CONTEXT, delay).await {
                 return;
             }
             last_error = self.reset_restore_status(bucket, object, options).await.err();

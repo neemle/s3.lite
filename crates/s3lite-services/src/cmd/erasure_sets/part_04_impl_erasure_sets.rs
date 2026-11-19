@@ -218,11 +218,6 @@ impl ErasureSets {
         self.get_hashed_set(object).transition_object(bucket, object, options).await
     }
 
-    // RestoreTransitionedObject - restore transitioned object content locally on this cluster.
-    pub async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
-        self.get_hashed_set(object).restore_transitioned_object(ctx, bucket, object, options).await
-    }
-
     // CheckAbandonedParts - check object for abandoned parts.
     pub async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, options: admin_types::HealOpts) -> Result<()> {
         self.get_hashed_set(object).check_abandoned_parts(ctx, bucket, object, &options).await

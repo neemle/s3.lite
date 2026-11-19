@@ -11,10 +11,10 @@ pub(crate) struct RestoreHooks {
     // object's writes, and returns its release.
     pub(crate) lock: RestoreLockFn,
     // placed tells, under O, whether the version still lives in this set.
-    pub(crate) placed: Option<RestorePlacedFn>,
+    pub(crate) placed: RestorePlacedFn,
     // clear clears the attempt's ongoing marker after a failure that
     // published nothing, taking O itself, and retries in the background.
-    pub(crate) clear: Option<Arc<dyn Fn() + Send + Sync>>,
+    pub(crate) clear: Arc<dyn Fn() + Send + Sync>,
 }
 
 /// A hook that takes the lock `new_lock` makes, waiting for it as long as `timeout` says, and returns its release.
@@ -87,83 +87,8 @@ pub(crate) fn restore_abandon(error: Error, hooks: &RestoreHooks) -> Result<()> 
     if s3lite_errkit::has(&error, &RestoreError::RestoreSuperseded) {
         return Err(error);
     }
-    if let Some(clear) = &hooks.clear {
-        clear();
-    }
+    (hooks.clear)();
     Err(error)
-}
-
-/// Clears the ongoing marker of a restore attempt on one erasure set, in bounded retries.
-struct MarkerClearer {
-    erasure_objects: ErasureObjects,
-    lock: RestoreLockFn,
-    bucket: String,
-    object: String,
-    options: ObjectOptions,
-}
-
-impl MarkerClearer {
-    async fn try_clear(&self, ctx: Ctx) -> Result<()> {
-        let (lock_context, unlock) = (self.lock)(ctx).await?;
-        let attempt = self.options.transition.attempt.as_deref();
-        let version_id = attempt.map_or_else(|| self.options.version_id.clone(), |attempt| attempt.version_id.clone());
-        let version = VersionRef { bucket: &self.bucket, object: &self.object, version_id: &version_id };
-        let cleared = self.erasure_objects.clear_restore_status(&lock_context.context(), version, attempt).await;
-        unlock();
-        match cleared {
-            Err(error) if is_err_object_not_found(&error) || is_err_version_not_found(&error) || is_err_method_not_allowed(&error) => Ok(()),
-            cleared => cleared,
-        }
-    }
-
-    async fn run(&self) {
-        let ctx = GLOBAL_CONTEXT.with_timeout(RESTORE_RESET_ATTEMPT_TIMEOUT);
-        let first_try = self.try_clear(ctx.clone()).await;
-        ctx.cancel();
-        if first_try.is_ok() {
-            return;
-        }
-
-        let mut last_error: Option<Error> = None;
-        let delays = self.erasure_objects.deps.ilm.restore_recovery_delays.read().clone();
-        for delay in delays {
-            if !sleep_unless_cancelled(delay).await {
-                return;
-            }
-            let ctx = GLOBAL_CONTEXT.with_timeout(RESTORE_CLEANUP_TIMEOUT);
-            last_error = self.try_clear(ctx.clone()).await.err();
-            ctx.cancel();
-            if last_error.is_none() {
-                return;
-            }
-        }
-        storage_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("Unable to clear the restore status of {}/{}({}): {}", self.bucket, self.object, self.options.version_id, last_error.unwrap())), &[]);
-    }
-}
-
-impl ErasureObjects {
-    // RestoreTransitionedObject - restore transitioned object content locally on
-    // this cluster. This is similar to PostObjectRestore from AWS GLACIER storage
-    // class. When PostObjectRestore API is called, a temporary copy of the object
-    // is restored locally to the bucket on source cluster until the restore
-    // expiry date. The copy that was transitioned continues to reside in the
-    // transitioned tier.
-    //
-    // The set entry serves direct callers of one set. It takes the object lock in
-    // the set's own domain and no restore lock; native restores of a cluster go
-    // through erasureServerPools.
-    pub(crate) async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
-        let lock = {
-            let (erasure_objects, bucket, object) = (self.clone(), bucket.to_string(), object.to_string());
-            restore_lock_fn(move || erasure_objects.new_ns_lock(&bucket, &[&object]), self.deps.operation_timeout.clone())
-        };
-        let clearer = Arc::new(MarkerClearer { erasure_objects: self.clone(), lock: lock.clone(), bucket: bucket.to_string(), object: object.to_string(), options: options.clone() });
-        let clear_marker: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
-            let clearer = clearer.clone();
-            tokio::spawn(async move { clearer.run().await });
-        });
-        self.restore_version(ctx, ObjRef { bucket, object }, options, RestoreHooks { lock, placed: None, clear: Some(clear_marker) }).await
-    }
 }
 
 impl ErasureServerPools {
@@ -282,7 +207,7 @@ impl ErasureServerPools {
         if owner.is_none() {
             *owner = Some(self.take_owner_of_latest(ctx, obj, options, &set).await?);
         }
-        let hooks = RestoreHooks { lock: self.pool_lock_fn(obj), placed: Some(self.pool_placed_fn(obj, options, index)), clear: Some(clear_marker) };
+        let hooks = RestoreHooks { lock: self.pool_lock_fn(obj), placed: self.pool_placed_fn(obj, options, index), clear: clear_marker };
         set.restore_version(&owner.as_ref().unwrap().ctx, obj, options.clone(), hooks).await
     }
 }

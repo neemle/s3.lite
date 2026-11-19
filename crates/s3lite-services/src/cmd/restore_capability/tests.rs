@@ -1,6 +1,7 @@
 //! The gate of native restore: every other server of the cluster must answer that it speaks the protocol, on the connection
 //! it was asked on, before a restore may start.
 use super::*;
+use crate::internal::grid::{TestGrid, setup_test_grid};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// A server of the cluster that the test scripts: its connection, its answer and what happens while it is asked.
@@ -200,4 +201,82 @@ async fn a_caller_that_gives_up_while_the_servers_are_asked_ends_the_check() {
     let gate = gate_over(vec![Arc::new(peer)]);
     let error = gate.check(&AppState::new().notify, &caller).await.unwrap_err();
     assert!(error.to_string().contains("context deadline exceeded"), "{error:#}");
+}
+
+fn leaked_state() -> &'static AppState {
+    Box::leak(Box::new(AppState::new()))
+}
+
+fn client_of(state: &'static AppState, connection: Option<Arc<grid::Connection>>) -> Arc<PeerRESTClient> {
+    let host = rpc_host_of(state);
+    let url = url::Url::parse("http://127.0.0.1:9/peer-test").unwrap();
+    Arc::new(PeerRESTClient {
+        host: crate::domain::kernel::net::must_parse_host("127.0.0.1:9"),
+        rest_client: Arc::new(crate::internal::rest::new_client(&url, s3lite_rpc_client::env::internode_transport(&*host), None)),
+        grid_host: "http://127.0.0.1:9".to_string(),
+        grid_conn: Box::new(move || connection.clone()),
+    })
+}
+
+/// A grid of two nodes; the second one answers the restore capability question when `answering`.
+async fn grid_with_peer(answering: bool) -> (TestGrid, Arc<grid::Connection>) {
+    let grid = setup_test_grid(2).await.expect("grid");
+    if answering {
+        RESTORE_CAPABILITY_RPC.register_handler(&grid.managers[1], Arc::new(|params: &mut grid::MSS| restore_capability_handler(params)), &[]).expect("handler");
+    }
+    let connection = grid.managers[0].connection(&grid.hosts[1]).expect("connection");
+    connection.wait_for_connect(Ctx::background()).await.expect("connected");
+    (grid, connection)
+}
+
+#[tokio::test]
+async fn a_peer_without_a_grid_connection_is_not_connected_and_cannot_be_asked() {
+    let peer = RestorePeerClient { peer_rest_client: client_of(leaked_state(), None) };
+    assert_eq!(peer.restore_server(), "127.0.0.1:9");
+    assert_eq!(peer.restore_connection(), (String::new(), false));
+    let error = peer.restore_capability(&Ctx::background()).await.unwrap_err();
+    assert!(s3lite_errkit::has(&error, &PeerOfflineError::PeerOffline), "{error:#}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connected_peer_answers_with_its_version_and_names_its_connection() {
+    let (grid, connection) = grid_with_peer(true).await;
+    let peer = RestorePeerClient { peer_rest_client: client_of(leaked_state(), Some(connection)) };
+    let (key, connected) = peer.restore_connection();
+    assert!(connected && key.contains('/'), "{key}");
+    assert_eq!(peer.restore_capability(&Ctx::background()).await.unwrap(), NATIVE_RESTORE_CAPABILITY);
+    grid.cleanup();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_peer_that_does_not_know_the_question_returns_an_error() {
+    let (grid, connection) = grid_with_peer(false).await;
+    let peer = RestorePeerClient { peer_rest_client: client_of(leaked_state(), Some(connection)) };
+    assert!(peer.restore_capability(&Ctx::background()).await.is_err());
+    grid.cleanup();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_peer_whose_connection_dropped_is_not_connected() {
+    let (grid, connection) = grid_with_peer(true).await;
+    let peer = RestorePeerClient { peer_rest_client: client_of(leaked_state(), Some(connection.clone())) };
+    grid.cleanup();
+    for _ in 0..100 {
+        if connection.stats().connected == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(peer.restore_connection(), (String::new(), false));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_servers_of_the_notification_system_are_the_peers_of_the_gate() {
+    let (grid, connection) = grid_with_peer(true).await;
+    let state = leaked_state();
+    let client = client_of(state, Some(connection));
+    *state.notify.notification_sys.write() = Some(Arc::new(NotificationSys { peer_clients: vec![client], all_peer_clients: Vec::new(), app: state }));
+    assert_eq!(notification_restore_peers(&state.notify).len(), 1);
+    native_restore_available(&state.ilm, &state.notify, &Ctx::background()).await.expect("the peer supports it");
+    grid.cleanup();
 }

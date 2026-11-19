@@ -122,14 +122,17 @@ struct StagePlan<'a> {
     state: RestoreStage,
 }
 
+//// Whether the distribution names every slot of a set of `drive_count` drives once.
+pub(crate) fn distribution_covers(distribution: &[usize], drive_count: usize) -> bool {
+    let mut seen = vec![false; drive_count];
+    distribution.len() == drive_count && distribution.iter().all(|slot| (1..=drive_count).contains(slot) && !std::mem::replace(&mut seen[slot - 1], true))
+}
+
 /// Checks that the transitioned version can be restored: its parts add up and its erasure layout fits the set.
-fn check_stageable(file_info: &FileInfo, drive_count: usize, bucket: &str, object: &str) -> Result<()> {
-    if file_info.parts.iter().any(|part| part.size < 0) {
-        return Err(to_object_err(StorageError::FileCorrupt.into(), &[bucket, object]));
-    }
+pub(crate) fn check_stageable(file_info: &FileInfo, drive_count: usize, bucket: &str, object: &str) -> Result<()> {
     let total_size: i64 = file_info.parts.iter().map(|part| part.size).sum();
     if file_info.transition_status != lifecycle::TRANSITION_COMPLETE || file_info.parts.is_empty() || total_size != file_info.size ||
-        file_info.erasure.distribution.len() != drive_count {
+        !distribution_covers(&file_info.erasure.distribution, drive_count) {
         return Err(InvalidObjectState { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into());
     }
     Ok(())
@@ -184,16 +187,9 @@ impl<'a> StagePlan<'a> {
         if file_info.deleted {
             return Err(to_object_err(RequestError::MethodNotAllowed.into(), &[bucket, object]));
         }
-        if let Some(attempt) = &options.transition.attempt
-            && !attempt.owns_generation(&generation, bucket, object) {
-                // A later POST took the version over, or it was replaced.
-                return Err(anyhow::Error::new(RestoreError::RestoreSuperseded));
-            }
         let disks = erasure_objects.get_disks();
         check_stageable(&file_info, disks.len(), bucket, object)?;
-        let erasure = new_erasure(ctx, file_info.erasure.data_blocks as usize, file_info.erasure.parity_blocks as usize, file_info.erasure.block_size)
-            .map(|erasure| erasure.with_pool(erasure_objects.deps.byte_pool.clone()))
-            .map_err(|error| to_object_err(error, &[bucket, object]))?;
+        let erasure = new_erasure(ctx, file_info.erasure.data_blocks as usize, file_info.erasure.parity_blocks as usize, file_info.erasure.block_size)?.with_pool(erasure_objects.deps.byte_pool.clone());
         let write_quorum = file_info.write_quorum(erasure_objects.default_w_quorum() as isize) as usize;
         let state = RestoreStage::new(&file_info, &request, options);
         Ok(StagePlan { erasure_objects, ctx, bucket, object, file_info, disks, erasure, write_quorum, state })
@@ -329,21 +325,17 @@ impl ErasureObjects {
     }
 }
 
-// fileInfoRevisions are the revisions the entry that writing fi creates can
-// have, as readRestoreGeneration and the convergence identify the entries
+// fileInfoRevision is the revision the entry that writing fi creates has, as readRestoreGeneration and the convergence identify the entries
 // they read. versionRevision normalizes the time-derived UsesDataDir flag;
 // the stored data directory and restore metadata still have to match.
-pub(crate) fn file_info_revisions(file_info: &FileInfo) -> Result<Vec<RevisionKey>> {
-    let mut x = XlMetaV2::default();
-    x.add_version(file_info.clone())?;
-    let buffer = x.append_to(Vec::new())?;
-    let mut y = XlMetaV2::default();
-    y.load(&buffer)?;
-    if y.versions.len() != 1 {
-        return Err(StorageError::FileCorrupt.into());
-    }
-    let ver = &y.versions[0];
-    Ok(vec![version_revision(ver, y.meta_v)])
+pub(crate) fn file_info_revision(file_info: &FileInfo) -> Result<RevisionKey> {
+    let mut written = XlMetaV2::default();
+    written.add_version(file_info.clone())?;
+    let buffer = written.append_to(Vec::new())?;
+    let mut read = XlMetaV2::default();
+    read.load(&buffer)?;
+    // The entry that was just written is the only version of the buffer.
+    Ok(version_revision(&read.versions[0], read.meta_v))
 }
 
 // restorePublication remembers, for a commit that published the staged copy
