@@ -76,7 +76,7 @@ impl ErasureServerPools {
         let owner = match self.take_restore_owner(ctx, version, Some(new_dynamic_timeout(RESTORE_TAKEOVER_WAIT, RESTORE_TAKEOVER_WAIT))).await {
             Ok(owner) => owner,
             Err(error) => {
-                if s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some() && !ctx.is_cancelled() && self.restore_running(ctx, version).await? {
+                if s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some() && self.restore_running(ctx, version).await? {
                     return Err(anyhow::Error::new(RestoreError::RestoreInProgress));
                 }
                 return Err(error);
@@ -149,12 +149,12 @@ impl ErasureServerPools {
     async fn restore_running_in_pools(&self, ctx: &Ctx, version: VersionRef<'_>) -> Result<bool> {
         for pool in self.server_pools.iter() {
             let generation = match pool.get_hashed_set(version.object).read_restore_generation(ctx, version).await {
-                Err(error) if s3lite_errkit::has(&error, &StorageError::FileVersionNotFound) || s3lite_errkit::has(&error, &StorageError::FileNotFound) => continue,
+                Err(error) if version_is_absent(&error) => continue,
                 Err(error) => return Err(version.object_err(error)),
-                Ok(_) if ctx.is_cancelled() => return Err(version.object_err(anyhow!("context deadline exceeded"))),
                 Ok(generation) => generation,
             };
-            if !generation.ongoing.is_empty() || !generation.split && generation.fi.to_object_info(self.deps.cfg, version.bucket, version.object, false).restore_ongoing {
+            // A generation whose drives disagree has no restore fields in fi: its markers are the ongoing ones.
+            if !generation.ongoing.is_empty() || generation.fi.to_object_info(self.deps.cfg, version.bucket, version.object, false).restore_ongoing {
                 return Ok(true);
             }
         }
@@ -169,7 +169,7 @@ impl ErasureServerPools {
             let mut lookup_opts = options.clone();
             lookup_opts.metadata_chg = true;
             return match self.get_pool_idx_existing_with_opts(ctx, bucket, object, lookup_opts).await {
-                Err(error) if is_err_object_not_found(&error) || is_err_version_not_found(&error) => (-1, Some(error)),
+                Err(error) if is_err_object_not_found(&error) | is_err_version_not_found(&error) => (-1, Some(error)),
                 Err(error) => (-1, Some(RestoreResetError { error }.into())),
                 Ok(index) => (index as i64, None),
             };
@@ -178,7 +178,7 @@ impl ErasureServerPools {
         let mut found = false;
         for (index, pool) in self.server_pools.iter().enumerate() {
             let generation = match pool.get_hashed_set(object).read_restore_generation(ctx, version).await {
-                Err(error) if s3lite_errkit::has(&error, &StorageError::FileVersionNotFound) || s3lite_errkit::has(&error, &StorageError::FileNotFound) => continue,
+                Err(error) if version_is_absent(&error) => continue,
                 Err(error) => return (-1, Some(RestoreResetError { error: version.object_err(error) }.into())),
                 Ok(generation) => generation,
             };
@@ -207,7 +207,7 @@ impl ErasureServerPools {
         let mut last_error: Option<Error> = None;
         let delays = self.deps.ilm.restore_recovery_delays.read().clone();
         for delay in delays {
-            if !sleep_unless_cancelled(&GLOBAL_CONTEXT, delay).await {
+            if !sleep_unless_cancelled(&self.deps.ilm.restore_shutdown, delay).await {
                 return;
             }
             last_error = self.reset_restore_status(bucket, object, options).await.err();
@@ -220,7 +220,7 @@ impl ErasureServerPools {
 
     // resetRestoreStatus is one try of recoverRestoreStatus.
     pub(crate) async fn reset_restore_status(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
-        let ctx = GLOBAL_CONTEXT.with_timeout(RESTORE_CLEANUP_TIMEOUT);
+        let ctx = GLOBAL_CONTEXT.with_timeout(*self.deps.ilm.restore_cleanup_timeout.read());
         let reset = self.reset_restore_status_with_context(&ctx, bucket, object, options).await;
         ctx.cancel();
         reset
@@ -239,7 +239,7 @@ impl ErasureServerPools {
         for pool in self.server_pools.iter() {
             let cleared = pool.get_hashed_set(object).clear_restore_status(&ctx, version, attempt.as_deref()).await;
             if let Err(error) = cleared
-                && !is_err_object_not_found(&error) && !is_err_version_not_found(&error) && !is_err_method_not_allowed(&error) && !is_err_bucket_not_found(&error) {
+                && !version_is_gone(&error) {
                     reset = Err(error);
                     break;
                 }

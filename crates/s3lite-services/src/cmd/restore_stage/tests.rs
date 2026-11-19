@@ -166,3 +166,41 @@ fn the_revision_of_an_entry_changes_with_its_restore_status_and_not_with_a_copy(
     assert!(first == file_info_revision(&entry.clone()).unwrap());
     assert!(first != file_info_revision(&restore_unrestored(&entry, 0)).unwrap());
 }
+
+fn revision_of(marker: &str) -> RevisionKey {
+    let mut entry = drive_entry();
+    entry.volume = "b".to_string();
+    entry.name = "o".to_string();
+    entry.data_dir = "6c1a2f64-8f6e-4bd2-9b1e-0c7a8d9e1f24".to_string();
+    entry.mod_time = s3lite_time::Timestamp(chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap());
+    entry.metadata.insert("x-amz-meta-marker".to_string(), marker.to_string());
+    file_info_revision(&entry).expect("revision")
+}
+
+fn publication() -> RestorePublication {
+    RestorePublication {
+        before: vec![Some(revision_of("before-0")), None],
+        any_before: HashSet::from([revision_of("before-0"), revision_of("before-1")]),
+        published: HashSet::from([revision_of("published")]),
+        conv_keys: HashSet::from([revision_of("converged")]),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_drive_may_hold_what_the_commit_wrote_what_a_convergence_wrote_or_what_it_held_before() {
+    let known = publication();
+    assert!(matches!(known.known_entry(&revision_of("published"), 0), Ok(KnownEntry::Published)));
+    assert!(matches!(known.known_entry(&revision_of("converged"), 1), Ok(KnownEntry::Converged)));
+    assert!(matches!(known.known_entry(&revision_of("before-0"), 0), Ok(KnownEntry::Before)));
+}
+
+#[test]
+fn a_drive_without_an_entry_before_may_hold_the_entry_of_another_drive_and_nothing_else() {
+    let known = publication();
+    assert!(matches!(known.known_entry(&revision_of("before-1"), 1), Ok(KnownEntry::Before)));
+    for (marker, slot) in [("before-1", 0), ("stranger", 0), ("stranger", 1)] {
+        let error = known.known_entry(&revision_of(marker), slot).err().expect("unknown entry");
+        assert!(s3lite_errkit::has(&error, &RestoreError::RestoreSuperseded), "{marker} on slot {slot}");
+    }
+}

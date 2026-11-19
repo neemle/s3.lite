@@ -20,12 +20,16 @@ s3lite_state::state_struct! {
         pub lifecycle_sys: Svc<LifecycleSys> = Svc::new();
         /// Queued restores retry this wait; keep their failures out of delete timeouts.
         /// Was `static globalRestoreLockTimeout`.
-        pub restore_lock_timeout: LazyLock<Arc<DynamicTimeout>> = LazyLock::new(|| new_dynamic_timeout(Duration::from_secs(5 * 60), Duration::from_secs(1 * 60)));
+        pub restore_lock_timeout: LazyLock<PLRwLock<Arc<DynamicTimeout>>> = LazyLock::new(|| PLRwLock::new(new_dynamic_timeout(Duration::from_secs(5 * 60), Duration::from_secs(1 * 60))));
         /// The waits between the in-memory retries that clear the ongoing marker of a failed restore (the delays of a restart-proof
         /// recovery are not kept: a later POST takes the marker over).
         pub restore_recovery_delays: LazyLock<PLRwLock<Vec<Duration>>> = LazyLock::new(|| PLRwLock::new(RESTORE_RECOVERY_DELAYS.clone()));
         /// The waits between the in-memory retries that settle a restore publication which reached some drives only.
         pub restore_publication_delays: LazyLock<PLRwLock<Vec<Duration>>> = LazyLock::new(|| PLRwLock::new(RESTORE_PUBLICATION_DELAYS.clone()));
+        /// How long one status reset or convergence pass of a failed restore may take (restoreCleanupTimeout).
+        pub restore_cleanup_timeout: LazyLock<PLRwLock<Duration>> = LazyLock::new(|| PLRwLock::new(RESTORE_CLEANUP_TIMEOUT));
+        /// Ends when the server stops: the retries of a failed restore stop with it.
+        pub restore_shutdown: LazyLock<s3lite_ctx::Ctx> = LazyLock::new(|| GLOBAL_CONTEXT.child());
         /// Was `static globalILMConfig`.
         pub ilm_config: LazyLock<IlmConfig> = LazyLock::new(|| IlmConfig {
     mu: PLRwLock::new(()),

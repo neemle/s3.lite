@@ -100,20 +100,20 @@ pub(crate) fn restore_heal_meta(metas: &[FileInfo], latest: FileInfo, quorum: us
     (latest, None)
 }
 
-// restoreNeutralRevision is the revision of ver without its restore fields.
-pub(crate) fn restore_neutral_revision(ver: &XlMetaV2ShallowVersion, meta_v: u8) -> (RevisionKey, bool) {
+// restoreNeutralRevision is the revision of ver without its restore fields; none for an entry that is no object version.
+pub(crate) fn restore_neutral_revision(ver: &XlMetaV2ShallowVersion, meta_v: u8) -> Option<RevisionKey> {
     let mut version = XlMetaV2Version::default();
-    if version.unmarshal_v(meta_v, &ver.meta).is_err() || version.type_ != OBJECT_TYPE || version.object_v2.is_none() {
-        return (RevisionKey::default(), false);
-    }
-    let mut object = (**version.object_v2.as_ref().unwrap()).clone();
+    version.unmarshal_v(meta_v, &ver.meta).ok()?;
+    // Only an object version has a body.
+    let mut object = version.object_v2.as_deref().cloned().filter(|_| version.type_ == OBJECT_TYPE)?;
     for field_key in RESTORE_FIELD_KEYS.iter() {
         object.meta_user.swap_remove(*field_key);
         object.meta_sys.shift_remove(*field_key);
     }
     version.object_v2 = Some(Box::new(object));
-    let Ok(metadata) = version.marshal_msg(Vec::new()) else { return (RevisionKey::default(), false) };
-    (version_revision(&XlMetaV2ShallowVersion { header: version.header(), meta: metadata }, XL_META_VERSION), true)
+    // Encoding a version that decoded cannot fail.
+    let metadata = version.marshal_msg(Vec::new()).ok()?;
+    Some(version_revision(&XlMetaV2ShallowVersion { header: version.header(), meta: metadata }, XL_META_VERSION))
 }
 
 /// Waits for `delay`; false when `shutdown` ends (the server stops) meanwhile.

@@ -13,6 +13,16 @@ pub(crate) struct VersionRef<'a> {
     pub(crate) version_id: &'a str,
 }
 
+/// The drives of a pool do not hold the version at all.
+pub(crate) fn version_is_absent(error: &Error) -> bool {
+    [StorageError::FileVersionNotFound, StorageError::FileNotFound].iter().any(|absent| s3lite_errkit::has(error, absent))
+}
+
+/// The object, its version or its bucket is gone: there is no marker to clear (no short circuit: every kind is asked).
+pub(crate) fn version_is_gone(error: &Error) -> bool {
+    is_err_object_not_found(error) | is_err_version_not_found(error) | is_err_method_not_allowed(error) | is_err_bucket_not_found(error)
+}
+
 impl VersionRef<'_> {
     /// `error` as the S3 API reports it for this version.
     pub(crate) fn object_err(&self, error: Error) -> Error {
@@ -85,8 +95,7 @@ impl GenerationReader<'_> {
                 continue;
             };
             full.record(index, version, xl.meta_v, version_revision(version, xl.meta_v));
-            let (neutral_key, ok) = restore_neutral_revision(version, xl.meta_v);
-            if ok {
+            if let Some(neutral_key) = restore_neutral_revision(version, xl.meta_v) {
                 neutral.record(index, version, xl.meta_v, neutral_key);
             }
         }
@@ -95,23 +104,21 @@ impl GenerationReader<'_> {
 
     /// Notes the attempt whose ongoing marker the drive holds.
     fn note_ongoing(generation: &mut RestoreGeneration, file_info: &FileInfo) {
-        if let Ok(state) = parse_restore_obj_status(&file_info.metadata.get(xhttp::AMZ_RESTORE).cloned().unwrap_or_default())
-            && state.ongoing() {
-                generation.ongoing.insert(file_info.metadata.get(RESTORE_ATTEMPT_KEY).cloned().unwrap_or_default(), true);
-            }
+        let marker = file_info.metadata.get(xhttp::AMZ_RESTORE).cloned().unwrap_or_default();
+        if parse_restore_obj_status(&marker).is_ok_and(|state| state.ongoing()) {
+            generation.ongoing.insert(file_info.metadata.get(RESTORE_ATTEMPT_KEY).cloned().unwrap_or_default(), true);
+        }
     }
 
     /// The generation that the drives holding `best_key` agree on.
     fn assemble(&self, best_key: &RevisionKey, held: &[Option<RevisionKey>], mut generation: RestoreGeneration) -> Result<RestoreGeneration> {
         let VersionRef { bucket, object, version_id } = self.version;
-        for (index, drive_key) in held.iter().enumerate() {
-            if drive_key.as_ref() != Some(best_key) {
-                continue;
-            }
+        // A drive that holds the revision has an entry that parsed when the drives were scanned.
+        let holders = held.iter().enumerate().filter(|(_, drive_key)| drive_key.as_ref() == Some(best_key)).filter_map(|(index, _)| {
             let options = FileInfoOpts { data: true, ..Default::default() };
-            let Ok(file_info) = get_file_info(self.raws[index].buf.as_deref().unwrap_or(&[]), bucket, object, version_id, options) else {
-                continue;
-            };
+            get_file_info(self.raws[index].buf.as_deref().unwrap_or(&[]), bucket, object, version_id, options).ok().map(|file_info| (index, file_info))
+        });
+        for (index, file_info) in holders {
             generation.drives[index] = file_info.clone();
             generation.disks[index] = self.disks[index].clone();
             if generation.split {
@@ -121,9 +128,8 @@ impl GenerationReader<'_> {
                 generation.fi = file_info;
             }
         }
-        if !generation.fi.is_valid() && !generation.fi.deleted {
-            return Err(ErasureError::ReadQuorum.into());
-        }
+        // A delete marker is valid as it is.
+        generation.fi.is_valid().then_some(()).ok_or(ErasureError::ReadQuorum)?;
         if generation.split {
             for key in RESTORE_FIELD_KEYS.iter() {
                 generation.fi.metadata.remove(*key);
@@ -157,10 +163,7 @@ impl ErasureObjects {
         let version = VersionRef { version_id: &version_id, ..version };
         let mut version_uuid: [u8; 16] = [0u8; 16];
         if version_id != NULL_VERSION_ID {
-            version_uuid = match uuid::Uuid::parse_str(&version_id) {
-                Err(_) => return Err(StorageError::FileVersionNotFound.into()),
-                Ok(id) => *id.as_bytes(),
-            };
+            version_uuid = uuid::Uuid::parse_str(&version_id).ok().map(|id| *id.as_bytes()).ok_or(StorageError::FileVersionNotFound)?;
         }
         let disks = self.get_disks();
         let drive_count = disks.len();
@@ -237,7 +240,7 @@ impl ErasureObjects {
             // Clear only this attempt's marker. Where drives disagree, another
             // attempt's marker may be the acknowledged one: leave that to it,
             // or to a later POST, which takes it over under the lock.
-            if !ongoing.get(&attempt_id).copied().unwrap_or(false) || ongoing.len() != 1 {
+            if *ongoing != HashMap::from([(attempt_id, true)]) {
                 return Err(anyhow::Error::new(RestoreError::RestoreUnchanged));
             }
             for key in [xhttp::AMZ_RESTORE, xhttp::AMZ_RESTORE_EXPIRY_DAYS, xhttp::AMZ_RESTORE_REQUEST_DATE, RESTORE_ATTEMPT_KEY] {
@@ -272,9 +275,8 @@ impl GenerationWriter<'_> {
                 continue;
             }
             let mut drive = drive.clone();
-            if !drive.inline_data() {
-                drive.data = Default::default();
-            }
+            // A version that is restored lives in the tier: its entry never carries inline data.
+            drive.data = Default::default();
             drive.metadata = metadata_of(&drive);
             metadata_per_drive[index] = drive;
         }

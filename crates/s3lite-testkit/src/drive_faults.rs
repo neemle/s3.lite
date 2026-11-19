@@ -53,12 +53,16 @@ pub struct Rule {
     pub apply_first: bool,
     pub error: StorageError,
     pub hook: Option<DriveHook>,
+    /// Whether the call is refused at all; a rule that does not refuse only runs its hook.
+    pub refuses: bool,
+    /// The hook runs after the call, which went through, instead of before it.
+    pub after_call: bool,
 }
 
 impl Rule {
     /// Every call of `op` on `drive` fails, for good.
     pub fn failing(op: Op, drive: usize) -> Rule {
-        Rule { op, drive: Some(drive), skip: 0, count: usize::MAX, apply_first: false, error: StorageError::FaultyDisk, hook: None }
+        Rule { op, drive: Some(drive), skip: 0, count: usize::MAX, apply_first: false, error: StorageError::FaultyDisk, hook: None, refuses: true, after_call: false }
     }
 
     /// Every call of `op` on `drive` is applied and reported as failed.
@@ -72,6 +76,16 @@ impl Rule {
 
     pub fn times(self, count: usize) -> Rule {
         Rule { count, ..self }
+    }
+
+    /// Only the hook runs, once, before the next call of `op` on `drive`; the call goes through.
+    pub fn observing(op: Op, drive: usize, hook: DriveHook) -> Rule {
+        Rule { refuses: false, hook: Some(hook), ..Rule::failing(op, drive).times(1) }
+    }
+
+    /// Only the hook runs, once, after the next call of `op` on `drive`; the answer is held back until the hook is done.
+    pub fn answering_late(op: Op, drive: usize, hook: DriveHook) -> Rule {
+        Rule { after_call: true, ..Rule::observing(op, drive, hook) }
     }
 
     /// The hook runs on the drive the rule fires on, before the call.
@@ -99,6 +113,11 @@ impl DriveFaults {
     /// How many calls of `op` the drives of the server have seen.
     pub fn calls(&self, op: Op) -> usize {
         self.calls.lock().iter().filter(|(_, called)| *called == op).count()
+    }
+
+    /// How many calls of `op` the drive has seen.
+    pub fn calls_on(&self, drive: usize, op: Op) -> usize {
+        self.calls.lock().iter().filter(|(called_drive, called)| *called_drive == drive && *called == op).count()
     }
 
     /// The outcome of a call: none to let it through, otherwise the rule that fires.
@@ -129,8 +148,18 @@ impl FaultyDrive {
         Call: std::future::Future<Output = Result<Value>>,
     {
         let Some(rule) = self.faults.fire(self.index, op) else { return call.await };
+        if rule.after_call {
+            let answer = call.await;
+            if let Some(hook) = &rule.hook {
+                hook(self.inner.clone()).await;
+            }
+            return answer;
+        }
         if let Some(hook) = &rule.hook {
             hook(self.inner.clone()).await;
+        }
+        if !rule.refuses {
+            return call.await;
         }
         if rule.apply_first {
             let _ = call.await;

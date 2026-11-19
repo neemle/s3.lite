@@ -147,7 +147,10 @@ impl ErasureServerPools {
     async fn check_placed(&self, ctx: &Ctx, obj: ObjRef<'_>, options: &ObjectOptions, index: i64) -> Result<()> {
         let (found, error) = self.restore_pool_idx(ctx, obj.bucket, obj.object, options).await;
         if let Some(error) = error {
-            return Err(error.downcast::<RestoreResetError>().map_or_else(|error| error, |reset| reset.error));
+            return Err(match error.downcast::<RestoreResetError>() {
+                Ok(reset) => reset.error,
+                Err(error) => error,
+            });
         }
         if found != index {
             return Err(anyhow::Error::new(RestoreError::RestoreMoved));
@@ -169,7 +172,7 @@ impl ErasureServerPools {
         let ObjRef { bucket, object } = obj;
         if options.version_id.is_empty() {
             // Restore the version that is latest now, by its own ID.
-            let generation = set.read_restore_generation(ctx, VersionRef { bucket, object, version_id: "" }).await.map_err(|error| to_object_err(error, &[bucket, object]))?;
+            let generation = set.read_restore_generation(ctx, VersionRef { bucket, object, version_id: "" }).await?;
             options.version_id = restore_version_id(&generation.fi.version_id);
         }
         self.take_restore_owner(ctx, VersionRef { bucket, object, version_id: &options.version_id }, None).await

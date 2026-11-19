@@ -111,11 +111,6 @@ pub(crate) fn paths_join_prefix(prefix: &str, element: &[&str]) -> Vec<String> {
     element.iter().map(|part| path_join(&[prefix, part])).collect()
 }
 
-// string concat alternative to s1 + s2 with low overhead.
-pub(crate) fn concat(ss: &[&str]) -> String {
-    ss.concat()
-}
-
 pub use s3lite_kernel::domain::kernel::pathjoin::{has_suffix_byte, path_join};
 
 // Create an s3 compatible MD5sum for complete multipart transaction.

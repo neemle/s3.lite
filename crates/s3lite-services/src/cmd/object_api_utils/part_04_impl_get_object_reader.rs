@@ -5,10 +5,10 @@ use std::sync::Arc;
 use std::sync::LazyLock;
 use rand::{RngExt, SeedableRng};
 use crate::internal::crypto;
-use crate::internal::logger;
 use s3lite_rt::io;
 use s3lite_s2 as s2;
 use super::*;
+use anyhow::Context;
 
 // compressionIndexEncrypter returns a function that will read data from input,
 // encrypt it using the provided key and return the result.
@@ -40,14 +40,18 @@ impl ObjectInfoCompressionIndex for ObjectInfo {
 
 // compressOpts are the options for writing compressed data.
 // func init(): on amd64 we have assembly and can use stronger compression.
-pub static COMPRESS_OPTS: LazyLock<Vec<s2::WriterOption>> = LazyLock::new(|| {
-    let mut options: Vec<s2::WriterOption> = Vec::new();
-    if std::env::consts::ARCH == "x86_64" {
-        // On amd64 we have assembly and can use stronger compression.
-        options.push(s2::writer_better_compression());
-    }
-    options
-});
+pub static COMPRESS_OPTS: LazyLock<Vec<s2::WriterOption>> = LazyLock::new(platform_compress_options);
+
+// On amd64 we have assembly and can use stronger compression.
+#[cfg(target_arch = "x86_64")]
+fn platform_compress_options() -> Vec<s2::WriterOption> {
+    vec![s2::writer_better_compression()]
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+fn platform_compress_options() -> Vec<s2::WriterOption> {
+    Vec::new()
+}
 
 // (The S2 stream aliases and constructors of the persisted listings moved with cmd/metacache-stream.go to s3lite-metacache.)
 
@@ -163,7 +167,9 @@ pub fn new_s2_compress_reader(
 //
 // compressSelfTest tries to catch any issue in the compression implementation
 // early instead of silently corrupting data.
-pub async fn compress_self_test() {
+const SELF_TEST_ERROR: &str = "compress: error on self-test";
+
+pub async fn compress_self_test() -> Result<()> {
     // 4 MB block.
     // Approx runtime ~30ms
     let mut data = vec![0u8; 4 << 20];
@@ -172,39 +178,30 @@ pub async fn compress_self_test() {
         // Generate compressible stream...
         data[i] = (rng.random::<u64>() & 3) as u8;
     }
-    let fail_on_err = |err: Option<&Error>| {
-        if let Some(err) = err {
-            logger::log_fatal(anyhow::Error::new(SelfTestError::Failure), &format!("compress: error on self-test: {err}"), &[]);
-        }
-    };
     const SKIP: usize = (2 << 20) + 511;
     let mut stream = new_s2_compress_stream(Box::new(std::io::Cursor::new(data.clone())), data.len() as i64, true);
-    let bytes = s3lite_rt::io::read_all(&mut stream.reader).await.map_err(anyhow::Error::from);
-    fail_on_err(bytes.as_ref().err());
-    let bytes = bytes.unwrap_or_default();
+    let bytes = s3lite_rt::io::read_all(&mut stream.reader).await.context(SELF_TEST_ERROR);
     stream.pipe.close();
     // Decompression reader.
-    let mut s2_reader = s2::new_reader(Box::new(std::io::Cursor::new(bytes)), Vec::new());
+    let mut s2_reader = s2::new_reader(Box::new(std::io::Cursor::new(bytes?)), Vec::new());
     // Apply the skipLen on the decompressed stream.
-    fail_on_err(s2_reader.skip(SKIP as i64).err().as_ref());
-    let got = s3lite_rt::io::read_all(&mut s2_reader).await.map_err(anyhow::Error::from);
-    fail_on_err(got.as_ref().err());
-    let got = got.unwrap_or_default();
-    if got != data[SKIP..] {
-        logger::log_fatal(anyhow::Error::new(SelfTestError::Failure), "compress: self-test roundtrip mismatch.", &[]);
+    s2_reader.skip(SKIP as i64).context(SELF_TEST_ERROR)?;
+    let got = s3lite_rt::io::read_all(&mut s2_reader).await.context(SELF_TEST_ERROR);
+    check_roundtrip(&got?, &data[SKIP..])
+}
+
+/// The decompressed bytes must be what was compressed.
+pub(crate) fn check_roundtrip(got: &[u8], expected: &[u8]) -> Result<()> {
+    if got != expected {
+        return Err(anyhow!("compress: self-test roundtrip mismatch."));
     }
+    Ok(())
 }
 
 // getDiskInfos returns the disk information for the provided disks.
 // If a disk is nil or an error is returned the result will be nil as well.
 pub(crate) async fn get_disk_infos(disks: &[Option<Arc<dyn StorageAPI>>]) -> Vec<Option<DiskInfo>> {
-    let mut res: Vec<Option<DiskInfo>> = vec![None; disks.len()];
     let options = DiskInfoOptions::default();
-    for (i, disk) in disks.iter().enumerate() {
-        let Some(disk) = disk else { continue };
-        if let Ok(di) = disk.disk_info(&GLOBAL_CONTEXT, options.clone()).await {
-            res[i] = Some(di);
-        }
-    }
-    res
+    let infos = futures::future::join_all(disks.iter().map(|disk| futures::future::OptionFuture::from(disk.as_ref().map(|disk| disk.disk_info(&GLOBAL_CONTEXT, options.clone()))))).await;
+    infos.into_iter().map(|info| info.and_then(Result::ok)).collect()
 }

@@ -180,21 +180,16 @@ impl ErasureObjects {
     // directory stays everywhere. It goes only from the drives that reported
     // it.
     async fn remove_replaced_data_dir(&self, commit: &RestoreCommit<'_>, plan: &PublishPlan, errs: &[Option<Error>], replaced: &[String]) {
-        let mut old = String::new();
-        let mut cleanup: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; plan.targets.len()];
-        for (slot, target) in plan.targets.iter().enumerate() {
-            if errs[slot].is_some() {
-                continue;
+        let published: Vec<usize> = (0..plan.targets.len()).filter(|slot| errs[*slot].is_none()).collect();
+        let reported: HashSet<&String> = published.iter().map(|slot| &replaced[*slot]).collect();
+        // One directory that all agree on, a former one (no short circuit in the test of the name).
+        let agreed = reported.iter().next().filter(|_| reported.len() == 1).filter(|old| !old.is_empty() & (old.as_str() != commit.state.data_dir));
+        for old in agreed {
+            let mut cleanup: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; plan.targets.len()];
+            for slot in &published {
+                cleanup[*slot] = plan.targets[*slot].clone();
             }
-            if replaced[slot].is_empty() || (!old.is_empty() && replaced[slot] != old) {
-                old = String::new();
-                break;
-            }
-            old = replaced[slot].clone();
-            cleanup[slot] = target.clone();
-        }
-        if !old.is_empty() && old != commit.state.data_dir {
-            let _ = self.commit_rename_data_dir(ObjectRef::new(commit.obj.bucket, commit.obj.object), &old, &cleanup, 1).await;
+            let _ = self.commit_rename_data_dir(ObjectRef::new(commit.obj.bucket, commit.obj.object), old, &cleanup, 1).await;
         }
     }
 
@@ -203,7 +198,7 @@ impl ErasureObjects {
         let ObjRef { bucket, object } = commit.obj;
         (commit.placed)(ctx.clone()).await?;
         let version = VersionRef { bucket, object, version_id: &commit.state.version_id };
-        let generation = self.read_restore_generation(ctx, version).await.map_err(|error| version.object_err(error))?;
+        let generation = self.read_restore_generation(ctx, version).await?;
         self.check_commit_allowed(&generation, commit)?;
         let plan = self.plan_publication(commit, &generation)?;
         if count_online_disks(&plan.targets) < plan.publication.quorum {
@@ -226,7 +221,7 @@ impl ErasureObjects {
     pub(crate) async fn commit_restore(&self, ctx: &Ctx, commit: &RestoreCommit<'_>) -> (Option<RestorePublication>, Option<Error>) {
         let ObjRef { bucket, object } = commit.obj;
         let plan = match self.prepare_commit(ctx, commit).await {
-            Err(error) => return (None, Some(error)),
+            Err(error) => return (None, Some(VersionRef { bucket, object, version_id: &commit.state.version_id }.object_err(error))),
             Ok(plan) => plan,
         };
         let (errs, replaced) = self.rename_staged(ctx, commit, &plan).await;
@@ -258,7 +253,7 @@ pub(crate) enum RestoreConvergence {
 }
 
 /// What a publication knows about an entry that a drive holds.
-enum KnownEntry {
+pub(crate) enum KnownEntry {
     Published,
     Converged,
     Before,
@@ -266,18 +261,29 @@ enum KnownEntry {
 
 impl RestorePublication {
     /// Sorts an entry of the drive in `slot` into what this publication knows; any other entry stops it.
-    fn known_entry(&self, key: &RevisionKey, slot: usize) -> Result<KnownEntry> {
+    pub(crate) fn known_entry(&self, key: &RevisionKey, slot: usize) -> Result<KnownEntry> {
         if self.published.contains(key) {
             return Ok(KnownEntry::Published);
         }
         if self.conv_keys.contains(key) {
             return Ok(KnownEntry::Converged);
         }
-        let before = self.before[slot].as_ref();
-        if before.is_some_and(|before| before == key) || (before.is_none() && self.any_before.contains(key)) {
-            return Ok(KnownEntry::Before);
-        }
-        Err(anyhow::Error::new(RestoreError::RestoreSuperseded))
+        // A drive that held no entry before the commit may hold one that the other drives held.
+        let held_before = match self.before[slot].as_ref() {
+            Some(before) => before == key,
+            None => self.any_before.contains(key),
+        };
+        held_before.then_some(KnownEntry::Before).ok_or_else(|| anyhow::Error::new(RestoreError::RestoreSuperseded))
+    }
+
+    /// The revision of the entry that a drive holds of the version; none for a drive that cannot be read, holds no
+    /// readable entry or does not hold the version.
+    fn drive_revision(&self, raw: &RawFileInfo, error: &Option<Error>) -> Option<RevisionKey> {
+        error.is_none().then_some(())?;
+        let mut xl = XlMetaV2::default();
+        xl.load_or_convert(raw.buf.as_deref().unwrap_or(&[])).ok()?;
+        let version = xl.versions.iter().find(|version| (version.header.version_id == self.uv) & !version.header.free_version())?;
+        Some(version_revision(version, xl.meta_v))
     }
 
     // classify reads the entry of the version on every drive and sorts it into
@@ -291,18 +297,9 @@ impl RestorePublication {
         let mut published = 0usize;
         let mut converged = 0usize;
         for (drive_index, (raw, error)) in raws.iter().zip(&errs).enumerate() {
-            if error.is_some() || drive_index >= self.dist.len() {
-                continue;
-            }
-            let mut xl = XlMetaV2::default();
-            if xl.load_or_convert(raw.buf.as_deref().unwrap_or(&[])).is_err() {
-                continue;
-            }
+            let Some(revision) = self.drive_revision(raw, error) else { continue };
             let slot = self.dist[drive_index] - 1;
-            let Some(version) = xl.versions.iter().find(|version| version.header.version_id == self.uv && !version.header.free_version()) else {
-                continue;
-            };
-            match self.known_entry(&version_revision(version, xl.meta_v), slot)? {
+            match self.known_entry(&revision, slot)? {
                 KnownEntry::Published => published += 1,
                 KnownEntry::Converged => converged += 1,
                 KnownEntry::Before => {}
@@ -322,14 +319,19 @@ impl ErasureObjects {
     // directory is left to abandoned-data cleanup. Any other entry stops it, so
     // that it never overwrites what someone else wrote between two passes.
     pub(crate) async fn converge_restore(&self, ctx: &Ctx, publication: &RestorePublication) -> (RestoreConvergence, Option<Error>) {
+        match self.converge_checked(ctx, publication).await {
+            Ok(settled) => settled,
+            Err(error) => (RestoreStopped, Some(error)),
+        }
+    }
+
+    /// One pass; an error means that a drive holds an entry the publication does not know.
+    async fn converge_checked(&self, ctx: &Ctx, publication: &RestorePublication) -> Result<(RestoreConvergence, Option<Error>)> {
         let disks = self.get_disks();
-        let (held, published, _) = match publication.classify(ctx, &disks).await {
-            Err(error) => return (RestoreStopped, Some(error)),
-            Ok(classified) => classified,
-        };
+        let (held, published, _) = publication.classify(ctx, &disks).await?;
         if published >= publication.quorum {
             self.add_partial(&publication.bucket, &publication.object, &publication.version_id);
-            return (RestoreCommitted, None);
+            return Ok((RestoreCommitted, None));
         }
         let mut slots = shuffle_disks(&disks, &publication.dist);
         let mut files: Vec<FileInfo> = vec![FileInfo::default(); slots.len()];
@@ -342,20 +344,17 @@ impl ErasureObjects {
         }
         let (_, write_error) = write_unique_file_info(ctx, &slots, MetaTarget { origbucket: "", bucket: &publication.bucket, prefix: &publication.object, quorum: publication.quorum as i64 }, &files).await;
 
-        let (held, published, converged) = match publication.classify(ctx, &disks).await {
-            Err(error) => return (RestoreStopped, Some(error)),
-            Ok(classified) => classified,
-        };
+        let (held, published, converged) = publication.classify(ctx, &disks).await?;
         let holding = held.iter().filter(|drive_held| **drive_held).count();
-        if published == 0 && converged == holding && converged >= publication.quorum {
-            return (RestoreConverged, None);
+        if published == 0 && ((converged == holding) & (converged >= publication.quorum)) {
+            return Ok((RestoreConverged, None));
         }
-        (RestoreIncomplete, Some(write_error.unwrap_or_else(|| ErasureError::WriteQuorum.into())))
+        Ok((RestoreIncomplete, Some(write_error.unwrap_or(ErasureError::WriteQuorum.into()))))
     }
 
     /// One convergence pass under the object lock, taken afresh.
     async fn converge_under_lock(&self, publication: &RestorePublication, lock: &RestoreLockFn) -> Result<(RestoreConvergence, Option<Error>)> {
-        let ctx = GLOBAL_CONTEXT.with_timeout(RESTORE_CLEANUP_TIMEOUT);
+        let ctx = GLOBAL_CONTEXT.with_timeout(*self.deps.ilm.restore_cleanup_timeout.read());
         let pass = match lock(ctx.clone()).await {
             Err(error) => Err(error),
             Ok((lock_context, unlock)) => {
@@ -381,7 +380,7 @@ impl ErasureObjects {
         let mut last_error: Option<Error> = Some(anyhow::Error::new(RestoreError::RestoreNotConverged));
         let delays = self.deps.ilm.restore_publication_delays.read().clone();
         for delay in delays {
-            if !sleep_unless_cancelled(&GLOBAL_CONTEXT, delay).await {
+            if !sleep_unless_cancelled(&self.deps.ilm.restore_shutdown, delay).await {
                 return;
             }
             let (outcome, error) = match self.converge_under_lock(publication, lock).await {
@@ -406,6 +405,6 @@ impl ErasureObjects {
         let attempt = publication.attempt.as_ref().map(|attempt| attempt.id.clone()).unwrap_or_default();
         storage_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("{}: {}/{}({}), attempt {:?}, data dir {}: {}",
             RestoreError::RestoreNotConverged, publication.bucket, publication.object, publication.version_id, attempt, publication.data_dir,
-            error.map_or_else(|| "<nil>".to_string(), std::string::ToString::to_string))), &[]);
+            error.map(ToString::to_string).unwrap_or("<nil>".to_string()))), &[]);
     }
 }

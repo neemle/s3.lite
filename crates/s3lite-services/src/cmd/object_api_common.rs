@@ -47,8 +47,9 @@ pub(crate) fn new_storage_api_impl(endpoint: Endpoint, options: StorageOpts, hos
         return Ok(new_xl_storage_disk_id_check(storage, options.health_check));
     }
 
-    let gm = hosts.grid.load();
-    new_storage_rest_client(endpoint, options.health_check, gm.as_deref().expect("grid manager not initialized"), hosts.rpc)
-        .map(|client| Arc::new(client) as Arc<dyn StorageAPI>)
+    // The grid is up before the first remote drive is opened.
+    let manager = hosts.grid.load_full().ok_or_else(|| anyhow!("grid manager not initialized"))?;
+    let client = new_storage_rest_client(endpoint, options.health_check, &manager, hosts.rpc)?;
+    Ok(Arc::new(client))
 }
 
