@@ -40,7 +40,11 @@ impl Names {
     /// The package a Rust type belongs to in the Go tree: `crate::cmd::file::T` is `cmd.T`, `crate::internal::config::T` is
     /// `config.T`, a type at the root of a crate (a test binary) is `main.T`.
     pub(crate) fn for_type<T: ?Sized>() -> Names {
-        let path = std::any::type_name::<T>();
+        Names::of_path(std::any::type_name::<T>())
+    }
+
+    /// The package of the type with the (module) path `path`.
+    fn of_path(path: &str) -> Names {
         let segs: Vec<&str> = path.split("::").collect();
         let pkg = match segs.as_slice() {
             // crate::internal::config::T: the package is the module below `internal`
@@ -284,12 +288,17 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
 }
 
 impl<'n> GoDe<'n> {
-    fn float<'de, V: Visitor<'de>>(self, visitor: V, go_type: &str) -> Result<V::Value, DeErr> {
-        match self.value {
-            Value::Number(n) => visitor.visit_f64(n.as_f64().unwrap_or(0.0)),
-            Value::Null => visitor.visit_f64(0.0),
-            other => Err(type_err(kind_of(&other), go_type)),
+    /// The float of the Go type `go_type` this JSON value is (a null leaves the zero value).
+    fn go_float(&self, go_type: &str) -> Result<f64, DeErr> {
+        match &self.value {
+            Value::Number(number) => Ok(number.as_f64().unwrap_or(0.0)),
+            Value::Null => Ok(0.0),
+            other => Err(type_err(kind_of(other), go_type)),
         }
+    }
+
+    fn float<'de, V: Visitor<'de>>(self, visitor: V, go_type: &str) -> Result<V::Value, DeErr> {
+        self.go_float(go_type).and_then(|number| visitor.visit_f64(number))
     }
 }
 
