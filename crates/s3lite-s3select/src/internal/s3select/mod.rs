@@ -38,6 +38,10 @@ mod codec_robustness_tests;
 #[cfg(test)]
 mod codecs_go_tests;
 #[cfg(test)]
+mod flate_corner_tests;
+#[cfg(test)]
 mod gzip_extra_field_tests;
+#[cfg(test)]
+mod lz4_corner_tests;
 #[cfg(test)]
 mod s2_input_tests;

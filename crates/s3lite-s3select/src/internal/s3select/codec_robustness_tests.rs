@@ -8,7 +8,7 @@ use std::io::{Cursor, Read, Write};
 
 type Decode<'a> = &'a dyn Fn(Vec<u8>) -> std::io::Result<Vec<u8>>;
 
-fn read_all(mut reader: impl Read) -> std::io::Result<Vec<u8>> {
+pub(super) fn read_all(mut reader: impl Read) -> std::io::Result<Vec<u8>> {
     let mut out = Vec::new();
     reader.read_to_end(&mut out)?;
     Ok(out)
@@ -124,9 +124,9 @@ fn zstd_frames_of_every_shape() {
 
 // ---- lz4
 
-const LZ4_MAGIC: u32 = 0x184D_2204;
-const LZ4_LEGACY_MAGIC: u32 = 0x184C_2102;
-const LZ4_SKIPPABLE_MAGIC: u32 = 0x184D_2A50;
+pub(super) const LZ4_MAGIC: u32 = 0x184D_2204;
+pub(super) const LZ4_LEGACY_MAGIC: u32 = 0x184C_2102;
+pub(super) const LZ4_SKIPPABLE_MAGIC: u32 = 0x184D_2A50;
 
 fn lz4_length_extension(out: &mut Vec<u8>, length: usize) {
     if length >= 15 {
@@ -140,18 +140,18 @@ fn lz4_length_extension(out: &mut Vec<u8>, length: usize) {
 }
 
 /// An LZ4 block under construction: its bytes and what it decodes to.
-struct Lz4Block {
-    bytes: Vec<u8>,
-    produced: Vec<u8>,
+pub(super) struct Lz4Block {
+    pub(super) bytes: Vec<u8>,
+    pub(super) produced: Vec<u8>,
 }
 
 impl Lz4Block {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Lz4Block { bytes: Vec::new(), produced: Vec::new() }
     }
 
     /// `literals`, then `length` bytes copied from `offset` bytes back (the bytes before this block are `history`).
-    fn sequence(mut self, history: &[u8], literals: &[u8], offset: usize, length: usize) -> Self {
+    pub(super) fn sequence(mut self, history: &[u8], literals: &[u8], offset: usize, length: usize) -> Self {
         self.bytes.push((literals.len().min(15) as u8) << 4 | (length - 4).min(15) as u8);
         lz4_length_extension(&mut self.bytes, literals.len());
         self.bytes.extend_from_slice(literals);
@@ -167,7 +167,7 @@ impl Lz4Block {
     }
 
     /// The closing sequence: literals only. Returns (block, what it decodes to).
-    fn finish(mut self, literals: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    pub(super) fn finish(mut self, literals: &[u8]) -> (Vec<u8>, Vec<u8>) {
         self.bytes.push((literals.len().min(15) as u8) << 4);
         lz4_length_extension(&mut self.bytes, literals.len());
         self.bytes.extend_from_slice(literals);
@@ -176,15 +176,15 @@ impl Lz4Block {
     }
 }
 
-struct Lz4Options {
-    independent: bool,
-    block_checksum: bool,
-    content_checksum: bool,
-    content_size: bool,
+pub(super) struct Lz4Options {
+    pub(super) independent: bool,
+    pub(super) block_checksum: bool,
+    pub(super) content_checksum: bool,
+    pub(super) content_size: bool,
 }
 
 /// A frame of the given blocks, each (is it compressed, its bytes).
-fn lz4_frame(options: &Lz4Options, blocks: &[(bool, Vec<u8>)], original: &[u8]) -> Vec<u8> {
+pub(super) fn lz4_frame(options: &Lz4Options, blocks: &[(bool, Vec<u8>)], original: &[u8]) -> Vec<u8> {
     let flags = 0b0100_0000
         | u8::from(options.independent) << 5
         | u8::from(options.block_checksum) << 4
@@ -212,7 +212,7 @@ fn lz4_frame(options: &Lz4Options, blocks: &[(bool, Vec<u8>)], original: &[u8]) 
     frame
 }
 
-fn lz4_decode(bytes: Vec<u8>) -> std::io::Result<Vec<u8>> {
+pub(super) fn lz4_decode(bytes: Vec<u8>) -> std::io::Result<Vec<u8>> {
     read_all(Lz4Reader::new(Cursor::new(bytes)))
 }
 
