@@ -74,6 +74,7 @@ fn an_array_is_a_header_and_its_items() {
 #[test]
 fn an_array_fails_on_a_failing_item_and_on_a_bad_header() {
     assert!(msgp::append_array_of(Vec::new(), ["poison".to_string()].iter(), encode_text).is_err());
+    assert!(msgp::append_array_of(Vec::new(), [-1_i64].iter(), encode_number).is_err());
     let mut back: Vec<String> = Vec::new();
     assert!(msgp::read_array_into(&array_of_one_number(), &mut back, decode_text).is_err());
     assert!(msgp::read_array_into(&text("not an array"), &mut back, decode_text).is_err());
@@ -274,6 +275,8 @@ fn pointers_read_nil_as_none_and_a_value_as_a_fresh_one() {
     msgp::read_shared_option_into(&nil(), &mut shared, decode_text).unwrap();
     assert!(shared.is_none());
     assert!(msgp::read_option_into(&msgp::append_int64(Vec::new(), 1), &mut plain, decode_text).is_err());
+    assert!(msgp::read_boxed_option_into(&msgp::append_int64(Vec::new(), 1), &mut boxed, decode_text).is_err());
+    assert!(msgp::read_shared_option_into(&msgp::append_int64(Vec::new(), 1), &mut shared, decode_text).is_err());
 }
 
 #[test]
@@ -331,6 +334,12 @@ fn wire_values_convert_to_the_field_type() {
     msgp::read_value_into(&msgp::append_int64(Vec::new(), 300), &mut small, msgp::read_int64_bytes).unwrap();
     assert_eq!(small, 300_i64 as u8);
     assert!(msgp::read_value_into(&text("x"), &mut small, msgp::read_int64_bytes).is_err());
+    let garbage = text("x");
+    assert!(msgp::read_value_into(&garbage, &mut false, msgp::read_bool_bytes).is_err());
+    assert!(msgp::read_value_into(&garbage, &mut Vec::<u8>::new(), msgp::read_bytes_bytes).is_err());
+    assert!(msgp::read_value_into(&garbage, &mut Timestamp::default(), msgp::read_go_time_bytes).is_err());
+    assert!(msgp::read_value_into(&garbage, &mut std::time::Duration::ZERO, msgp::read_duration_bytes).is_err());
+    assert!(msgp::read_value_into(&msgp::append_int64(Vec::new(), 1), &mut String::new(), msgp::read_string_bytes).is_err());
     let mut flag = false;
     msgp::read_value_into(&msgp::append_bool(Vec::new(), true), &mut flag, msgp::read_bool_bytes).unwrap();
     assert!(flag);
