@@ -27,7 +27,7 @@ fn fixture(name: &str) -> String {
 
 type Res = Result<(), String>;
 
-fn s<'a>(value: &'a Value, key: &str) -> &'a str {
+fn string_field<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(|x| x.as_str()).unwrap_or("")
 }
 
@@ -51,14 +51,14 @@ fn args_of(value: &Value) -> pol::Args {
         _ => HashMap::new(),
     };
     pol::Args {
-        account_name: s(value, "account").to_string(),
+        account_name: string_field(value, "account").to_string(),
         groups: strings(value.get("groups").unwrap_or(&Value::Null)),
-        action: pol::Action::from(s(value, "action")),
-        original_action: pol::Action::from(s(value, "originalAction")),
-        bucket_name: s(value, "bucket").to_string(),
+        action: pol::Action::from(string_field(value, "action")),
+        original_action: pol::Action::from(string_field(value, "originalAction")),
+        bucket_name: string_field(value, "bucket").to_string(),
         condition_values: cond_map(value.get("conditions")),
         is_owner: value.get("owner").and_then(serde_json::Value::as_bool).unwrap_or(false),
-        object_name: s(value, "object").to_string(),
+        object_name: string_field(value, "object").to_string(),
         claims: claims,
         deny_only: value.get("denyOnly").and_then(serde_json::Value::as_bool).unwrap_or(false),
     }
@@ -66,13 +66,13 @@ fn args_of(value: &Value) -> pol::Args {
 
 fn bp_args_of(value: &Value) -> pol::BucketPolicyArgs {
     pol::BucketPolicyArgs {
-        account_name: s(value, "account").to_string(),
+        account_name: string_field(value, "account").to_string(),
         groups: strings(value.get("groups").unwrap_or(&Value::Null)),
-        action: pol::Action::from(s(value, "action")),
-        bucket_name: s(value, "bucket").to_string(),
+        action: pol::Action::from(string_field(value, "action")),
+        bucket_name: string_field(value, "bucket").to_string(),
         condition_values: cond_map(value.get("conditions")),
         is_owner: value.get("owner").and_then(serde_json::Value::as_bool).unwrap_or(false),
-        object_name: s(value, "object").to_string(),
+        object_name: string_field(value, "object").to_string(),
     }
 }
 
@@ -215,7 +215,7 @@ fn check_marshal(want: &Value, got: anyhow::Result<Vec<u8>>) -> Res {
 // ---- ops ----
 
 fn op_policy(value: &Value, w: &Value) -> Res {
-    let text = s(value, "policy");
+    let text = string_field(value, "policy");
     expect_one_of("ParseConfig", &outcome(&pol::parse_config(text.as_bytes())), &w["cfg"])?;
     expect_one_of("ParseConfigStrict", &outcome(&pol::parse_config_strict(text.as_bytes())), &w["strict"])?;
     let part = match pol::Policy::unmarshal_json(text.as_bytes()) {
@@ -256,8 +256,8 @@ fn op_merge(value: &Value, w: &Value) -> Res {
 }
 
 fn op_bucketpolicy(value: &Value, w: &Value) -> Res {
-    let text = s(value, "policy");
-    let bucket = s(value, "bucket");
+    let text = string_field(value, "policy");
+    let bucket = string_field(value, "bucket");
     expect_one_of("ParseBucketPolicyConfig", &outcome(&pol::parse_bucket_policy_config(text.as_bytes(), bucket)), &w["cfg"])?;
     let part = match pol::BucketPolicy::unmarshal_json(text.as_bytes()) {
         Ok(part) => {
@@ -296,7 +296,7 @@ fn op_claims(value: &Value, w: &Value) -> Res {
         Value::Object(object) => object.iter().map(|(k, other_value)| (k.clone(), other_value.clone())).collect(),
         _ => HashMap::new(),
     };
-    let (set, ok) = pol::get_values_from_claims(&claims, s(value, "name"));
+    let (set, ok) = pol::get_values_from_claims(&claims, string_field(value, "name"));
     let got: Vec<String> = set.to_slice();
     if got != strings(&w["set"]) || Some(ok) != w["ok"].as_bool() {
         return Err(format!("claims {}: rust {:?}/{}, go {}/{}", value["claims"], got, ok, w["set"], w["ok"]));
@@ -305,12 +305,12 @@ fn op_claims(value: &Value, w: &Value) -> Res {
 }
 
 fn op_resource(value: &Value, w: &Value) -> Res {
-    let other_value = match pol::parse_resource(s(value, "policy")) {
+    let other_value = match pol::parse_resource(string_field(value, "policy")) {
         Ok(other_value) => other_value,
         Err(error) => return expect_one_of("ParseResource", &format!("err:{}", error), &w["parse"]),
     };
     expect_one_of("ParseResource", "ok", &w["parse"])?;
-    let bucket = s(value, "bucket");
+    let bucket = string_field(value, "bucket");
     let facts = [
         ("type", Value::from(other_value.type_.0)),
         ("pattern", Value::from(other_value.pattern.clone())),
@@ -320,13 +320,13 @@ fn op_resource(value: &Value, w: &Value) -> Res {
     ];
     for (k, third_value) in facts {
         if w[k] != third_value {
-            return Err(format!("resource {:?} {}: rust {}, go {}", s(value, "policy"), k, third_value, w[k]));
+            return Err(format!("resource {:?} {}: rust {}, go {}", string_field(value, "policy"), k, third_value, w[k]));
         }
     }
     expect_one_of("Resource.ValidateBucket", &outcome(&other_value.validate_bucket(bucket)), &w["validateBucket"])?;
     let cv = cond_map(value.get("cond"));
     let got: Vec<Option<bool>> = value["actions"].as_array().unwrap().iter().map(|array| guard(|| other_value.match_(array.as_str().unwrap(), &cv))).collect();
-    check_decisions(&format!("Resource {:?} Match", s(value, "policy")), &w["match"], got)
+    check_decisions(&format!("Resource {:?} Match", string_field(value, "policy")), &w["match"], got)
 }
 
 fn op_probe(value: &Value, w: &Value) -> Res {
@@ -437,8 +437,8 @@ fn op_static_consts(w: &Value) -> Res {
         ("sessionPolicyName", pol::SESSION_POLICY_NAME.to_string()),
     ];
     for (k, value) in facts {
-        if s(w, k) != value {
-            return Err(format!("{}: rust {:?}, go {:?}", k, value, s(w, k)));
+        if string_field(w, k) != value {
+            return Err(format!("{}: rust {:?}, go {:?}", k, value, string_field(w, k)));
         }
     }
     let prefixes = vec![pol::RESOURCE_ARN_PREFIX.to_string(), pol::RESOURCE_ARNS3_TABLES_PREFIX.to_string(), pol::RESOURCE_ARNKMS_PREFIX.to_string()];
@@ -467,7 +467,7 @@ fn op_static_implicit(w: &Value) -> Res {
 fn op_static_canned(w: &Value) -> Res {
     let canned = w["canned"].as_array().unwrap();
     let rust = &*pol::DEFAULT_POLICIES;
-    let want_names: Vec<String> = canned.iter().map(|item| s(item, "name").to_string()).collect();
+    let want_names: Vec<String> = canned.iter().map(|item| string_field(item, "name").to_string()).collect();
     let got_names: Vec<String> = rust.iter().map(|other_item| other_item.name.clone()).collect();
     if want_names != got_names {
         return Err(format!("DefaultPolicies names: rust {:?}, go {:?}", got_names, want_names));
@@ -491,7 +491,7 @@ fn op_sprint(value: &Value, w: &Value) -> Res {
 }
 
 fn run_case(value: &Value, w: &Value) -> Res {
-    match s(value, "op") {
+    match string_field(value, "op") {
         "policy" => op_policy(value, w),
         "merge" => op_merge(value, w),
         "bucketpolicy" => op_bucketpolicy(value, w),
@@ -517,8 +517,8 @@ fn policy_engine_matches_go() {
         let (value, w): (Value, Value) = (serde_json::from_str(value).unwrap(), serde_json::from_str(w).unwrap());
         let test_catch_unwind = catch_unwind(AssertUnwindSafe(|| run_case(&value, &w))).unwrap_or_else(|_| Err("rust panicked".to_string()));
         if let Err(error) = test_catch_unwind {
-            let input = s(&value, "policy");
-            fails.push(format!("case {} ({}): {}\n    input: {}", n + 1, s(&value, "op"), error, input.chars().take(300).collect::<String>()));
+            let input = string_field(&value, "policy");
+            fails.push(format!("case {} ({}): {}\n    input: {}", n + 1, string_field(&value, "op"), error, input.chars().take(300).collect::<String>()));
         }
     }
     let _ = std::panic::take_hook();
