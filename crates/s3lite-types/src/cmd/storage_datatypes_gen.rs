@@ -1792,10 +1792,6 @@ pub fn vols_info_marshal_msg(vols_info: &VolsInfo, bytes: Vec<u8>) -> Result<Vec
 
 pub fn vols_info_unmarshal_msg<'a>(vols_info: &mut VolsInfo, bytes: &'a [u8]) -> Result<&'a [u8]> {
     let (n, mut bytes) = msgp::wrap(msgp::read_array_header_bytes(bytes), &[])?;
-    // every element takes at least one byte: a length larger than the input is a truncated message
-    if n as usize > bytes.len() {
-        return Err(msgp::err_short_bytes());
-    }
     vols_info.clear();
     for i in 0..n {
         let (size, r) = msgp::wrap(msgp::read_array_header_bytes(bytes), &[&i.to_string()])?;

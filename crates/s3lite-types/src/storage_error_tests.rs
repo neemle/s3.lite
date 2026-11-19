@@ -2,6 +2,7 @@
 //! the tuple codecs of the storage options that leave a field out.
 use crate::cmd::*;
 use crate::codec_check_tests::codec;
+use crate::domain::types::AccElem;
 use crate::reloc::misc::RenameError;
 use s3lite_errkit::Shared;
 
@@ -123,3 +124,13 @@ fn a_write_quorum_error_is_the_same_failure_whatever_its_cause() {
 // ---- tuple codecs that leave a field out ----
 
 codec!(delete_options_without_an_old_data_dir, DeleteOptions, DeleteOptions { recursive: true, immediate: true, undo_write: true, ..Default::default() });
+
+codec!(disk_metrics, DiskMetrics, DiskMetrics {
+    last_minute: std::collections::HashMap::from([("PutObject".to_string(), AccElem { total: 5, size: 6, n: 7 })]),
+    api_calls: std::collections::HashMap::from([("PutObject".to_string(), 3)]),
+    total_waiting: 2,
+    total_errors_availability: 1,
+    total_errors_timeout: 2,
+    total_writes: 3,
+    total_deletes: 4,
+});

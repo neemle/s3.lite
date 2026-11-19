@@ -32,40 +32,53 @@ pub(crate) fn check_codec<T: Default>(
         let mut unreadable = with_unknown.clone();
         *unreadable.last_mut().unwrap() = 0xc1;
         assert!(unmarshal(&mut T::default(), &unreadable).is_err(), "{name}: an unknown field that cannot be skipped must not decode");
+        for length in bytes.len()..with_unknown.len() {
+            assert!(unmarshal(&mut T::default(), &with_unknown[..length]).is_err(), "{name}: a cut unknown field must not decode ({length} bytes)");
+        }
         let mut skipped = T::default();
         assert!(unmarshal(&mut skipped, &with_unknown).unwrap().is_empty(), "{name}: an unknown field is skipped");
         assert_eq!(marshal(&skipped, Vec::new()).unwrap(), bytes, "{name}: the unknown field leaves no trace");
     }
 }
 
-/// `bytes` (a msgpack map or array) once per value of its top level: with that value replaced by `0xc1`, the byte that starts
-/// no msgpack value, so that the reader of the value, whatever its type, has to refuse it. Empty for any other value.
+/// `bytes` once per value of its msgpack tree (every key, every value, at every depth below the root): with that value
+/// replaced by `0xc1`, the byte that starts no msgpack value, so that whatever reads it, whatever its type, has to refuse it.
 fn with_each_value_corrupted(bytes: &[u8]) -> Vec<Vec<u8>> {
-    let (count, mut rest, keyed) = match bytes.first() {
-        Some(0x80..=0x8f | 0xde | 0xdf) => {
-            let (count, rest) = s3lite_msgp::read_map_header_bytes(bytes).unwrap();
-            (count, rest, true)
+    let mut spans = Vec::new();
+    collect_children(bytes, 0, &mut spans);
+    spans
+        .into_iter()
+        .map(|(start, end)| {
+            let mut changed = bytes[..start].to_vec();
+            changed.push(0xc1);
+            changed.extend_from_slice(&bytes[end..]);
+            changed
+        })
+        .collect()
+}
+
+/// The byte spans of every value below the map or array that starts at `bytes[at]` (none for a scalar), and the offset
+/// where that value ends.
+fn collect_children(bytes: &[u8], at: usize, spans: &mut Vec<(usize, usize)>) -> usize {
+    let rest = &bytes[at..];
+    let (count, per_entry, after_header) = match rest[0] {
+        0x80..=0x8f | 0xde | 0xdf => {
+            let (count, after) = s3lite_msgp::read_map_header_bytes(rest).unwrap();
+            (count, 2, after)
         }
-        Some(0x90..=0x9f | 0xdc | 0xdd) => {
-            let (count, rest) = s3lite_msgp::read_array_header_bytes(bytes).unwrap();
-            (count, rest, false)
+        0x90..=0x9f | 0xdc | 0xdd => {
+            let (count, after) = s3lite_msgp::read_array_header_bytes(rest).unwrap();
+            (count, 1, after)
         }
-        _ => return Vec::new(),
+        _ => return bytes.len() - s3lite_msgp::skip(rest).unwrap().len(),
     };
-    let mut corrupted = Vec::new();
-    for _ in 0..count {
-        if keyed {
-            rest = s3lite_msgp::read_map_key_zc(rest).unwrap().1;
-        }
-        let value_start = bytes.len() - rest.len();
-        rest = s3lite_msgp::skip(rest).unwrap();
-        let value_end = bytes.len() - rest.len();
-        let mut changed = bytes[..value_start].to_vec();
-        changed.push(0xc1);
-        changed.extend_from_slice(&bytes[value_end..]);
-        corrupted.push(changed);
+    let mut position = bytes.len() - after_header.len();
+    for _ in 0..count * per_entry {
+        let start = position;
+        position = collect_children(bytes, start, spans);
+        spans.push((start, position));
     }
-    corrupted
+    position
 }
 
 /// `bytes` (a msgpack map) with one more entry, `"zz": 1`, that no codec knows; `None` when `bytes` is not a map.
