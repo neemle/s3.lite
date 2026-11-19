@@ -11,7 +11,7 @@ mod server;
 mod site;
 mod site_rpc;
 
-pub use site_rpc::{SiteRpc, action_of, document, site_rpc_routes, status_of};
+pub use site_rpc::{SiteRpc, action_of, site_rpc_routes, status_of};
 
 /// The path prefix of the API.
 pub(crate) const API_V1_PREFIX: &str = "/api/v1";
