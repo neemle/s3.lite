@@ -72,7 +72,7 @@ pub struct StorageClass {
     pub parity: i32,
 }
 
-// text (de)serialization, mirrors MarshalText/UnmarshalText used by encoding/json
+// text (de)serialization of the storage class: "EC:<parity>", empty without parity
 impl Serialize for StorageClass {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         serializer.serialize_str(&self.string())
@@ -81,10 +81,12 @@ impl Serialize for StorageClass {
 
 impl<'de> Deserialize<'de> for StorageClass {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        let mut sc = StorageClass::default();
-        sc.unmarshal_text(text.as_bytes()).map_err(serde::de::Error::custom)?;
-        Ok(sc)
+        String::deserialize(deserializer).and_then(|text| {
+            if text.is_empty() {
+                return Ok(StorageClass::default());
+            }
+            parse_storage_class(&text).map_err(serde::de::Error::custom)
+        })
     }
 }
 
@@ -105,33 +107,6 @@ pub struct Config {
     pub(super) initialized: bool,
 }
 
-impl Config {
-    // UnmarshalJSON - Validate SS and RRS parity when unmarshalling JSON.
-    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        // type Alias Config; aux embeds *Alias so absent fields keep their current value.
-        #[derive(Deserialize)]
-        struct Alias {
-            #[serde(rename = "standard")]
-            standard: Option<StorageClass>,
-            #[serde(rename = "rrs")]
-            rrs: Option<StorageClass>,
-            #[serde(rename = "optimize")]
-            optimize: Option<String>,
-        }
-        let aux: Alias = serde_json::from_slice(data)?;
-        if let Some(value) = aux.standard {
-            self.standard = value;
-        }
-        if let Some(value) = aux.rrs {
-            self.rrs = value;
-        }
-        if let Some(value) = aux.optimize {
-            self.optimize = value;
-        }
-        Ok(())
-    }
-}
-
 // IsValid - returns true if input string is a valid
 // storage class kind supported.
 pub fn is_valid(sc: &str) -> bool {
@@ -139,26 +114,6 @@ pub fn is_valid(sc: &str) -> bool {
 }
 
 impl StorageClass {
-    // UnmarshalText unmarshals storage class from its textual form into
-    // storageClass structure.
-    pub fn unmarshal_text(&mut self, bytes: &[u8]) -> Result<()> {
-        let sc_str = String::from_utf8_lossy(bytes).to_string();
-        if sc_str == "" {
-            return Ok(());
-        }
-        let storage_class = parse_storage_class(&sc_str)?;
-        self.parity = storage_class.parity;
-        Ok(())
-    }
-
-    // MarshalText - marshals storage class string.
-    pub fn marshal_text(&self) -> Result<Vec<u8>> {
-        if self.parity != 0 {
-            return Ok(format!("{}:{}", SCHEME_PREFIX, self.parity).into_bytes());
-        }
-        Ok(vec![])
-    }
-
     pub fn string(&self) -> String {
         if self.parity != 0 {
             return format!("{}:{}", SCHEME_PREFIX, self.parity);
@@ -249,20 +204,10 @@ impl Config {
     //	is returned, the caller is expected to choose the right parity
     //	at that point.
     pub fn get_parity_for_sc(&self, sc: &str) -> i32 {
-        match sc.trim() {
-            RRS => {
-                if !self.initialized {
-                    return -1;
-                }
-                self.rrs.parity
-            }
-            _ => {
-                if !self.initialized {
-                    return -1;
-                }
-                self.standard.parity
-            }
+        if !self.initialized {
+            return -1;
         }
+        if sc.trim() == RRS { self.rrs.parity } else { self.standard.parity }
     }
 
     // ShouldInline returns true if the shardSize is worthy of inline
@@ -296,17 +241,6 @@ impl Config {
             return (128 * KI_BYTE) as i64;
         }
         self.inline_block
-    }
-
-    // CapacityOptimized - returns true if the storage-class is capacity optimized
-    // meaning we will not use additional parities when drives are offline.
-    //
-    // Default is "availability" optimized, unless this is configured.
-    pub fn capacity_optimized(&self) -> bool {
-        if !self.initialized {
-            return false;
-        }
-        self.optimize == "capacity"
     }
 
     // AvailabilityOptimized - returns true if the storage-class is availability

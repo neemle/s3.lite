@@ -20,9 +20,8 @@ pub fn parse_with_claims(
 
     let (mut bufp, mut token_buf) = borrow_hasher_bufs();
     let res = verify_map_claims_token(token_str, claims, fn_, &mut bufp, &mut token_buf);
-    let pool = BASE64_BUF_POOL.get().unwrap();
-    pool.put(bufp);
-    pool.put(token_buf);
+    BASE64_BUF_POOL.put(bufp);
+    BASE64_BUF_POOL.put(token_buf);
     res
 }
 
@@ -35,8 +34,8 @@ fn verify_map_claims_token(
     token_buf: &mut [u8],
 ) -> Result<()> {
     let token = truncated_token(token_str, token_buf);
-    let signer = parse_unverified_map_claims(&token, claims, bufp)?;
     let [signing_input, signature] = split_signature(&token)?;
+    let signer = parse_unverified_map_claims(&token, claims, bufp)?;
     let n = base64_decode_bytes(signature, bufp)?;
     resolve_access_key(claims)?;
 
@@ -78,13 +77,9 @@ pub(super) fn truncated_token(token_str: &str, token_buf: &mut [u8]) -> Vec<u8> 
 
 /// hmac_matches - `sig` is the HMAC (hash `M`) of `signing_input` under `key`, compared in constant time.
 fn hmac_matches<M: hmac::Mac + hmac::digest::KeyInit>(key: &[u8], signing_input: &[u8], signal: &[u8]) -> bool {
-    match <M as hmac::KeyInit>::new_from_slice(key) {
-        Ok(mut mac) => {
-            mac.update(signing_input);
-            mac.verify_slice(signal).is_ok()
-        }
-        Err(_) => false,
-    }
+    let mut mac = crate::mac::keyed_mac::<M>(key);
+    mac.update(signing_input);
+    mac.verify_slice(signal).is_ok()
 }
 
 /// verify_hmac - checks that `sig` is the HMAC of `signing_input` under `key`.
@@ -139,17 +134,12 @@ pub(super) fn decode_unverified_parts<'a>(token: &[u8], buffer: &'a mut [u8]) ->
 
 /// find_signer - the HMAC signing method registered under the algorithm name `alg`.
 pub(super) fn find_signer(alg: &[u8]) -> Result<&'static SigningMethodHMAC> {
-    ensure_init();
-    for signer in HMAC_SIGNERS.get().unwrap().iter() {
-        if alg == signer.name.as_bytes() {
-            return Ok(signer);
-        }
-    }
-
-    Err(anyhow::Error::new(jwtgo::new_validation_error(
-        &format!("signing method ({}) is unavailable.", String::from_utf8_lossy(alg)),
-        jwtgo::VALIDATION_ERROR_UNVERIFIABLE,
-    )))
+    HMAC_SIGNERS.iter().find(|signer| alg == signer.name.as_bytes()).ok_or_else(|| {
+        anyhow::Error::new(jwtgo::new_validation_error(
+            &format!("signing method ({}) is unavailable.", String::from_utf8_lossy(alg)),
+            jwtgo::VALIDATION_ERROR_UNVERIFIABLE,
+        ))
+    })
 }
 
 // base64DecodeBytes returns the bytes represented by the base64 string s.

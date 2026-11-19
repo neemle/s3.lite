@@ -42,7 +42,6 @@ pub const ENV_SRV_STS_DURATION: &str = "S3LITE_STS_DURATION";
 pub const ENV_UPDATE: &str = "S3LITE_UPDATE";
 
 pub const ENV_ENDPOINTS: &str = "S3LITE_ENDPOINTS"; // legacy
-pub(crate) const ENV_WORM: &str = "S3LITE_WORM"; // legacy
 pub(crate) const ENV_REGION: &str = "S3LITE_REGION"; // legacy
 pub(crate) const ENV_REGION_NAME: &str = "S3LITE_REGION_NAME"; // legacy
 

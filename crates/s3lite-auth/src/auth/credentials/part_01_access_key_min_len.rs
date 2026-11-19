@@ -4,7 +4,7 @@ use subtle::ConstantTimeEq;
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-use chrono::{TimeZone, Utc};
+use chrono::Utc;
 use std::io::Read;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
@@ -81,7 +81,8 @@ pub const ACCOUNT_OFF: &str = "off";
 
 /// Go zero time.Time{} (0001-01-01T00:00:00Z)
 pub fn zero_time() -> Timestamp {
-    Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
+    // 62135596800 seconds before the Unix epoch
+    Timestamp(chrono::DateTime::<Utc>::UNIX_EPOCH - chrono::TimeDelta::seconds(62_135_596_800))
 }
 
 pub(super) fn is_zero(timestamp: &Timestamp) -> bool {
@@ -280,8 +281,14 @@ pub fn exp_to_int64(exp_i: ExpAny) -> Result<i64> {
 /// GenerateCredentials - creates randomly generated credentials of maximum
 /// allowed length.
 pub fn generate_credentials() -> Result<(String, String)> {
-    let access_key = generate_access_key(ACCESS_KEY_MAX_LEN as isize, None)?;
-    let secret_key = generate_secret_key(SECRET_KEY_MAX_LEN as isize, None)?;
+    generate_credentials_from(&mut RandReader)
+}
+
+/// generate_credentials_from - the same with the random bytes read from `random`; the lengths are valid, so only the reader can
+/// fail.
+pub fn generate_credentials_from(random: &mut dyn Read) -> Result<(String, String)> {
+    let access_key = generate_access_key(ACCESS_KEY_MAX_LEN as isize, Some(&mut *random))?;
+    let secret_key = generate_secret_key(SECRET_KEY_MAX_LEN as isize, Some(random))?;
     Ok((access_key, secret_key))
 }
 
@@ -307,10 +314,7 @@ pub fn generate_access_key(mut length: isize, random: Option<&mut dyn Read>) -> 
     let mut key = vec![0u8; length as usize];
     random.read_exact(&mut key)?;
     let table = ALPHA_NUMERIC_TABLE.as_bytes();
-    for i in 0..key.len() {
-        key[i] = table[(key[i] % ALPHA_NUMERIC_TABLE_LEN) as usize];
-    }
-    Ok(String::from_utf8(key)?)
+    Ok(key.iter().map(|byte| char::from(table[(byte % ALPHA_NUMERIC_TABLE_LEN) as usize])).collect())
 }
 
 /// GenerateSecretKey returns a new secret key generated randomly using
@@ -345,9 +349,7 @@ pub fn generate_secret_key(mut length: isize, random: Option<&mut dyn Read>) -> 
 pub(super) struct RandReader;
 impl Read for RandReader {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        
-        rand::rngs::SysRng.try_fill_bytes(buffer).expect("operating system randomness");
-        Ok(buffer.len())
+        rand::rngs::SysRng.try_fill_bytes(buffer).map(|()| buffer.len()).map_err(std::io::Error::other)
     }
 }
 
@@ -356,7 +358,16 @@ pub fn get_new_credentials_with_metadata(
     claims: &mut serde_json::Map<String, serde_json::Value>,
     token_secret: &str,
 ) -> Result<Credentials> {
-    let (access_key, secret_key) = generate_credentials()?;
+    get_new_credentials_with_metadata_from(&mut RandReader, claims, token_secret)
+}
+
+/// get_new_credentials_with_metadata_from - the same with the random bytes read from `random`.
+pub fn get_new_credentials_with_metadata_from(
+    random: &mut dyn Read,
+    claims: &mut serde_json::Map<String, serde_json::Value>,
+    token_secret: &str,
+) -> Result<Credentials> {
+    let (access_key, secret_key) = generate_credentials_from(random)?;
     create_new_credentials_with_metadata(&access_key, &secret_key, claims, token_secret)
 }
 

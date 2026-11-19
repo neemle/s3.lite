@@ -3,6 +3,5 @@
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
-mod auth;
 pub mod config;
 pub(crate) use s3lite_kernel::domain::kernel::color;

@@ -100,7 +100,6 @@ pub(crate) const REGION_NAME: &str = "name";
 pub const ACCESS_KEY: &str = "access_key";
 pub const SECRET_KEY: &str = "secret_key";
 pub const LICENSE: &str = "license"; // Deprecated Dec 2021
-pub const API_KEY: &str = "api_key";
 pub const PROXY: &str = "proxy";
 
 // Top level config constants.
@@ -309,7 +308,7 @@ fn kvs_to_json<S: serde::Serializer>(kvs: &[KV], serializer: S) -> std::result::
 /// defaults); read it as an empty list.
 fn kvs_from_json<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<KV>, D::Error> {
     use serde::Deserialize;
-    Ok(Option::<Vec<KV>>::deserialize(deserializer)?.unwrap_or_default())
+    Option::<Vec<KV>>::deserialize(deserializer).map(Option::unwrap_or_default)
 }
 
 impl std::ops::Deref for KVS {

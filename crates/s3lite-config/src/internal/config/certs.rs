@@ -18,7 +18,7 @@ pub use s3lite_tlskit::TlsCertificate;
 
 /// ParsePublicCertFile - parses public cert into its *x509.Certificate equivalent.
 /// TODO(port): returns DER bytes of each certificate (x509.Certificate -> parse with
-/// `x509_parser::parse_x509_certificate(&der)` where a parsed form is needed, see CertificateText).
+/// `x509_parser::parse_x509_certificate(&der)` where a parsed form is needed).
 pub fn parse_public_cert_file(cert_file: &str) -> Result<Vec<Vec<u8>>> {
     let mut x509_certs: Vec<Vec<u8>> = Vec::new();
     // Read certificate file.
@@ -60,10 +60,8 @@ fn pem_decode(data: &[u8]) -> Option<(Vec<u8>, &[u8])> {
     let end_line = text[end_idx..].find("-----\n").map(|i| end_idx + i + 6)
         .or_else(|| text[end_idx + end_marker.len()..].find("-----").map(|i| end_idx + end_marker.len() + i + 5))?;
     let block = &text[begin..end_line];
-    let mut lines = block.lines();
-    lines.next()?; // BEGIN line
     let mut b64 = String::new();
-    for line in lines {
+    for line in block.lines().skip(1) { // the BEGIN line is the first
         if line.starts_with("-----END ") {
             break;
         }
@@ -158,25 +156,16 @@ pub fn decrypt_legacy_pem(block: &pem::Pem, password: &[u8]) -> Result<Vec<u8>> 
     let (mode, hex_iv) = dek.split_once(',').ok_or_else(|| anyhow!("x509: malformed DEK-Info header"))?;
     let (key_size, block_size) = legacy_cipher_sizes(mode)?;
     let iv = hex::decode(hex_iv.trim()).map_err(|_| anyhow!("x509: malformed IV: {}", hex_iv))?;
-    if iv.len() != block_size {
-        return Err(anyhow!("x509: incorrect IV size"));
-    }
-    let data = block.contents();
-    if !data.len().is_multiple_of(block_size) {
-        return Err(anyhow!("x509: encrypted PEM data is not a multiple of the block size"));
-    }
-    if data.is_empty() {
-        return Err(anyhow!("x509: decryption password incorrect"));
-    }
     let key = evp_bytes_to_key(password, &iv, key_size);
-    let mut buffer = data.to_vec();
+    let mut buffer = block.contents().to_vec();
     cbc_decrypt_in_place(mode, &key, &iv, &mut buffer)?;
-    // PKCS#7-like padding: N bytes of value N
-    let last = *buffer.last().unwrap() as usize;
-    if last == 0 || last > block_size || last > buffer.len() || buffer[buffer.len() - last..].iter().any(|byte| *byte as usize != last) {
+    // PKCS#7-like padding: N bytes of value N, N at most one block (the buffer is a whole number of blocks, so it
+    // holds at least N bytes unless it is empty, which has no padding byte and counts as a wrong password)
+    let padding = buffer.last().map_or(0, |byte| usize::from(*byte));
+    if padding == 0 || padding > block_size || buffer[buffer.len() - padding..].iter().any(|byte| usize::from(*byte) != padding) {
         return Err(anyhow!("x509: decryption password incorrect"));
     }
-    buffer.truncate(buffer.len() - last);
+    buffer.truncate(buffer.len() - padding);
     Ok(buffer)
 }
 
@@ -201,12 +190,20 @@ fn evp_bytes_to_key(password: &[u8], iv: &[u8], key_size: usize) -> Vec<u8> {
         let mut hasher = md5::Md5::new();
         hasher.update(&digest);
         hasher.update(password);
-        hasher.update(&iv[..8]);
+        hasher.update(&iv[..iv.len().min(8)]);
         digest = hasher.finalize().to_vec();
         key.extend_from_slice(&digest);
     }
     key.truncate(key_size);
     key
+}
+
+fn incorrect_iv_size<E>(_: E) -> anyhow::Error {
+    anyhow!("x509: incorrect IV size")
+}
+
+fn ragged_pem_data<E>(_: E) -> anyhow::Error {
+    anyhow!("x509: encrypted PEM data is not a multiple of the block size")
 }
 
 /// Decrypts `buf` in place with the CBC cipher the legacy PEM mode names (the padding is checked by the caller).
@@ -216,10 +213,10 @@ fn cbc_decrypt_in_place(mode: &str, key: &[u8], iv: &[u8], buffer: &mut [u8]) ->
     macro_rules! dec {
         ($c:ty) => {
             cbc::Decryptor::<$c>::new_from_slices(key, iv)
-                .map_err(anyhow::Error::msg)?
+                .map_err(incorrect_iv_size)?
                 .decrypt_padded::<NoPadding>(buffer)
                 .map(|_| ())
-                .map_err(anyhow::Error::msg)?
+                .map_err(ragged_pem_data)?
         };
     }
     match mode {

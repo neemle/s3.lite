@@ -1,4 +1,4 @@
-//! TLS material: public certificate chains, key pairs (plain and legacy-encrypted PEM) and the certificate text.
+//! TLS material: public certificate chains, key pairs (plain and legacy-encrypted PEM).
 use crate::common::{clean, env_with, scratch};
 use cbc::cipher::block_padding::{NoPadding, Pkcs7};
 use cbc::cipher::{BlockModeEncrypt, KeyIvInit};
@@ -170,9 +170,6 @@ fn public_cert_chain_parses() {
     let two = cfg::parse_public_cert_file(&chain).unwrap();
     assert_eq!(two.len(), 2);
     assert_eq!(two[0], one[0]);
-    // the DER bytes parse as certificates and describe themselves
-    let text = cfg::certificate_text(&two[1]);
-    assert!(text.contains("Certificate:") && text.contains("CN=s3lite test ca"), "{text}");
 }
 
 #[test]
@@ -185,6 +182,10 @@ fn public_cert_chain_failures() {
     assert!(cfg::parse_public_cert_file(&empty).unwrap_err().to_string().contains("Empty public certificate file"));
     let junk = write(&directory, "junk.pem", "this is not pem at all");
     assert!(cfg::parse_public_cert_file(&junk).unwrap_err().to_string().contains("Could not read PEM block"));
+    let cut = write(&directory, "cut.pem", "-----BEGIN CERTIFICATE-----
+AAAA
+-----END CERTIFICATE");
+    assert!(cfg::parse_public_cert_file(&cut).unwrap_err().to_string().contains("Could not read PEM block"));
     let not_cert = write(&directory, "notcert.pem", "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n");
     assert!(cfg::parse_public_cert_file(&not_cert).unwrap_err().to_string().contains("Failed to parse"));
     let bad_b64 = write(&directory, "b64.pem", "-----BEGIN CERTIFICATE-----\n!!!!\n-----END CERTIFICATE-----\n");
@@ -277,32 +278,4 @@ fn cert_and_key_must_come_as_a_pair() {
     assert!(cfg::ensure_cert_and_key("c", "").is_err());
     assert!(cfg::ensure_cert_and_key("", "k").is_err());
     assert_eq!(cfg::ENV_CERT_PASSWORD, "S3LITE_CERT_PASSWD");
-}
-
-#[test]
-fn certificate_text_prints_every_name_attribute() {
-    let der = cfg::parse_public_cert_file(&fixture("names.crt")).unwrap().remove(0);
-    let text = cfg::certificate_text(&der);
-    for want in ["C=US", "ST=California", "O=Test Org", "OU=Unit", "CN=names.test", "emailAddress=ops@example.test", "Springfield", "Not Before", "Not After", "GMT"] {
-        // L is not one of the names the printer knows: it prints the OID
-        let want = if want == "Springfield" { "UnknownOID=2.5.4.7" } else { want };
-        assert!(text.contains(want), "{want} in {text}");
-    }
-    assert!(text.contains("UnknownOID=0.9.2342.19200300.100.1.25"), "domainComponent is not a known name: {text}");
-    assert_eq!(cfg::certificate_text(b"not a certificate"), "");
-}
-
-#[test]
-fn print_name_returns_the_attribute_values() {
-    use x509_parser::prelude::*;
-    let der = cfg::parse_public_cert_file(&fixture("leaf.crt")).unwrap().remove(0);
-    let (_, cert) = parse_x509_certificate(&der).unwrap();
-    let mut buffer = String::new();
-    let values = cfg::print_name(cert.subject(), &mut buffer);
-    assert!(!values.is_empty());
-    assert_eq!(buffer, format!("{}\n", values.join(", ")));
-    let mut none = String::new();
-    let empty = cfg::print_name(&X509Name::new(vec![], &[]), &mut none);
-    assert!(empty.is_empty() && none.is_empty());
-    assert_eq!(cfg::OID_EMAIL_ADDRESS, [1, 2, 840, 113549, 1, 9, 1]);
 }

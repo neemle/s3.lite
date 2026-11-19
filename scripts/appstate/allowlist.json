@@ -61,15 +61,10 @@
    }
   },
   {
-   "reason": "registry filled once at start (help text of deprecated sub-systems, JWT/OpenID signing methods) and the buffer pool of the JWT parser (design section 7)",
+   "reason": "registry filled once at start (help text of deprecated sub-systems, JWT/OpenID signing methods) (design section 7)",
    "files": {
     "crates/s3lite-config/src/internal/config/config/part_01_error_config.rs": [
      "HELP_DEPRECATED_SUB_SYS_MAP"
-    ],
-    "crates/s3lite-auth/src/jwt/parser/part_01_jwtgo.rs": [
-     "SIGNING_METHOD_HS512",
-     "BASE64_BUF_POOL",
-     "HMAC_SIGNERS"
     ],
     "crates/s3lite-auth/src/jwt_v4/part_01_validation_error_malformed.rs": [
      "SIGNING_METHODS"

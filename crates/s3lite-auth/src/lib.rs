@@ -16,7 +16,7 @@
 //!   `parentUser`, `groups`, `claims`, `name`, `description`, `comment`; empty values are omitted).
 //!   Methods: `IsValid`, `IsExpired`, `IsTemp`, `IsServiceAccount`, `IsImpliedPolicy`, `Equal`
 //!   (constant-time secret comparison), `String`/`Display`.
-//! * Constructors: `CreateCredentials`, `GetNewCredentials`, `GetNewCredentialsWithMetadata`,
+//! * Constructors: `CreateCredentials`, `GetNewCredentialsWithMetadata`,
 //!   `CreateNewCredentialsWithMetadata` (with a session token when a token secret is given),
 //!   `AnonymousCredentials`, `DefaultCredentials`, `GenerateCredentials`, `GenerateAccessKey`,
 //!   `GenerateSecretKey` (accept any `io::Read` as the random source).
@@ -36,9 +36,9 @@
 //! ## [`jwt_v4`] (stand-in for `golang-jwt/jwt/v4`)
 //! The general purpose JWT library used for OpenID Connect and plugin tokens: `Parser` /
 //! `Parse` / `ParseWithClaims` / `ParseUnverified`, `Token` (`SignedString`, `SigningString`), the claims
-//! types (`MapClaims`, `RegisteredClaims`, `StandardClaims`, trait `Claims`), the signing methods HS*, RS*,
-//! ES* (P-256/P-384/P-521), `EdDSA` and the registry (`RegisterSigningMethod`, `GetSigningMethod`,
-//! `GetAlgorithms`) through which downstream crates add their own methods (the SHA3 variants are
+//! (`MapClaims`, trait `Claims`), the signing methods HS*, RS*,
+//! ES* (P-256/P-384/P-521), `EdDSA` and the registry (`RegisterSigningMethod`, `GetSigningMethod`)
+//! through which downstream crates add their own methods (the SHA3 variants are
 //! registered by the OpenID configuration). Keys travel as `&dyn Any`: HMAC takes `Vec<u8>`, `String`,
 //! `Box<[u8]>` or `&'static [u8]`; RSA takes `rsa::RsaPublicKey`/`RsaPrivateKey`; ECDSA takes
 //! [`jwt_v4::EcdsaPublicKey`]/[`jwt_v4::EcdsaPrivateKey`]; EdDSA takes `ed25519_dalek` keys;
@@ -59,6 +59,7 @@
 #![warn(unused_must_use)]
 
 pub(crate) use s3lite_kernel::domain;
+mod mac;
 mod prelude;
 
 pub mod auth;

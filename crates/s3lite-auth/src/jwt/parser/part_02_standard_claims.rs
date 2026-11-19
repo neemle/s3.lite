@@ -67,31 +67,12 @@ pub struct MapClaims {
     pub map_claims: jwtgo::MapClaims,
 }
 
-impl MapClaims {
-    // GetAccessKey will return the access key.
-    // If nil an empty string will be returned.
-    pub fn get_access_key(claims: Option<&MapClaims>) -> String {
-        let Some(claims) = claims else { return String::new() };
-        claims.access_key.clone()
-    }
-}
-
 // NewStandardClaims - initializes standard claims
 pub fn new_standard_claims() -> Box<StandardClaims> {
     Box::new(StandardClaims::default())
 }
 
 impl StandardClaims {
-    // SetIssuer sets issuer for these claims
-    pub fn set_issuer(&mut self, issuer: &str) {
-        self.standard_claims.issuer = issuer.to_string();
-    }
-
-    // SetAudience sets audience for these claims
-    pub fn set_audience(&mut self, aud: &str) {
-        self.standard_claims.audience = aud.to_string();
-    }
-
     // SetExpiry sets expiry in unix epoch secs
     pub fn set_expiry(&mut self, expiry: SystemTime) {
         self.standard_claims.expires_at = expiry
@@ -196,14 +177,12 @@ impl MapClaims {
 
     // MarshalJSON marshals the MapClaims struct
     pub fn marshal_json(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.map_claims)?)
+        Ok(serde_json::to_vec(&self.map_claims).unwrap_or_default())
     }
 }
 
 pub(super) fn borrow_hasher_bufs() -> (Box<Vec<u8>>, Box<Vec<u8>>) {
-    ensure_init();
-    let pool = BASE64_BUF_POOL.get().unwrap();
-    (pool.get_value(), pool.get_value())
+    (BASE64_BUF_POOL.get_value(), BASE64_BUF_POOL.get_value())
 }
 
 // ParseWithStandardClaims - parse the token string, valid methods.
@@ -217,13 +196,11 @@ pub fn parse_with_standard_claims(token_str: &str, claims: &mut StandardClaims, 
         )));
     };
 
-    ensure_init();
     let (mut bufp, mut token_buf) = borrow_hasher_bufs();
     // defer base64BufPool.Put(bufp); defer base64BufPool.Put(tokenBuf)
     let res = verify_standard_claims_token(token_str, claims, key, &mut bufp, &mut token_buf);
-    let pool = BASE64_BUF_POOL.get().unwrap();
-    pool.put(bufp);
-    pool.put(token_buf);
+    BASE64_BUF_POOL.put(bufp);
+    BASE64_BUF_POOL.put(token_buf);
     res
 }
 
@@ -236,8 +213,8 @@ fn verify_standard_claims_token(
     token_buf: &mut [u8],
 ) -> Result<()> {
     let token = truncated_token(token_str, token_buf);
-    let signer = parse_unverified_standard_claims(&token, claims, bufp)?;
     let [signing_input, signature] = split_signature(&token)?;
+    let signer = parse_unverified_standard_claims(&token, claims, bufp)?;
     let n = base64_decode_bytes(signature, bufp)?;
     verify_hmac(signer, key, signing_input, &bufp[..n])?;
 

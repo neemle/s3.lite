@@ -25,21 +25,10 @@ fn bool_flag_text_and_json() {
     assert_eq!(config::parse_bool_flag("off").unwrap(), BoolFlag(false));
     assert!(config::parse_bool_flag("maybe").is_err());
     assert_eq!(serde_json::to_string(&BoolFlag(true)).unwrap(), "\"on\"");
-    assert_eq!(BoolFlag(false).marshal_json().unwrap(), b"\"off\"");
     assert_eq!(serde_json::from_str::<BoolFlag>("\"disabled\"").unwrap(), BoolFlag(false));
     assert_eq!(serde_json::from_str::<BoolFlag>("\"\"").unwrap(), BoolFlag(true), "an empty string is valid and means on");
     assert!(serde_json::from_str::<BoolFlag>("\"nope\"").is_err());
     assert!(serde_json::from_str::<BoolFlag>("true").is_err(), "only strings are accepted");
-    let mut f = BoolFlag(false);
-    f.unmarshal_json(b"\"on\"").unwrap();
-    assert_eq!(f, BoolFlag(true));
-    f.unmarshal_json(b"\"off\"").unwrap();
-    assert_eq!(f, BoolFlag(false));
-    f.unmarshal_json(b"\"\"").unwrap();
-    assert_eq!(f, BoolFlag(true));
-    assert!(f.unmarshal_json(b"\"bad\"").is_err());
-    assert!(f.unmarshal_json(b"12").is_err());
-    assert_eq!(f, BoolFlag(true), "a failed update leaves the value");
 }
 
 #[test]
@@ -117,6 +106,27 @@ fn site_lookup_rejects_invalid_values() {
 }
 
 #[test]
+fn region_and_site_names_follow_their_patterns() {
+    let _e = clean();
+    let region = |text: &str| config::lookup_site(&kvs(&[("region", text)]), &kvs(&[])).map(|site| site.region());
+    let site = |text: &str| config::lookup_site(&kvs(&[("name", text)]), &kvs(&[])).map(|site| site.name());
+    // a region: a letter, then letters, digits, '-' and '_'; two characters at least
+    for valid in ["us", "US-east_1", "a9", "zz-"] {
+        assert_eq!(region(valid).unwrap(), valid);
+    }
+    for invalid in ["a", "1a", "-a", "a b", "a.b", "a\u{e9}"] {
+        assert!(region(invalid).unwrap_err().to_string().contains("is invalid"), "{invalid:?}");
+    }
+    // a site name: a lowercase letter, then lowercase letters, digits and '-'; two characters at least
+    for valid in ["ab", "rack-0", "a9-"] {
+        assert_eq!(site(valid).unwrap(), valid);
+    }
+    for invalid in ["a", "Ab", "1a", "aB", "a_b", "a b"] {
+        assert!(site(invalid).unwrap_err().to_string().contains("is invalid"), "{invalid:?}");
+    }
+}
+
+#[test]
 fn site_lookup_reads_the_env_overrides() {
     let _e = env_with(&[("S3LITE_SITE_NAME", "from-env"), ("S3LITE_SITE_REGION", "eu-north-1")]);
     let site = config::lookup_site(&kvs(&[("name", "stored"), ("region", "stored-region")]), &kvs(&[])).unwrap();
@@ -138,30 +148,12 @@ fn site_update_replaces_name_and_region() {
 }
 
 #[test]
-fn worm_lookup_reads_env() {
-    let _e = clean();
-    assert!(!config::lookup_worm().unwrap());
-    drop(_e);
-    let _e = env_with(&[("S3LITE_WORM", "on")]);
-    assert!(config::lookup_worm().unwrap());
-    drop(_e);
-    let _e = env_with(&[("S3LITE_WORM", "sometimes")]);
-    assert!(config::lookup_worm().is_err());
-}
-
-#[test]
 fn set_region_migrates_the_legacy_region() {
     let mut test_config = config::Config::default();
     config::set_region(&mut test_config, "");
     assert!(test_config.is_empty(), "an empty name is no migration");
     config::set_region(&mut test_config, "us-west-2");
     assert_eq!(test_config.kv("region", "_").get_value("name"), "us-west-2");
-}
-
-#[test]
-fn credential_defaults() {
-    assert_eq!(config::DEFAULT_CREDENTIAL_KVS.get_value("access_key"), "minioadmin");
-    assert_eq!(config::DEFAULT_CREDENTIAL_KVS.get_value("secret_key"), "minioadmin");
 }
 
 #[test]

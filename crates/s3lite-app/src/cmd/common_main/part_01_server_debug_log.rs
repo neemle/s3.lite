@@ -53,7 +53,7 @@ pub fn init(app: App) {
 
     app.rt.is_cicd.store(env::get_value("S3LITE_CI_CD", "") != "" || env::get_value("CI", "") != "", Ordering::SeqCst);
 
-    console::set_color("Debug", ""); // fcolor.New() (no attributes) == empty SGR prefix
+    console::set_debug_color(""); // fcolor.New() (no attributes) == empty SGR prefix
 
     // TODO(port): gob.Register(StorageErr(""))
     // TODO(port): gob.Register(admin_types.TimeInfo{})

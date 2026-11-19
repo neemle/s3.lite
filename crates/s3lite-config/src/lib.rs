@@ -17,17 +17,17 @@
 //!   `Delete`, `Keys`, `String` in the `k=v k2="two words"` text form; JSON `[{"key","value"}]`, an empty list is
 //!   `null` like Go's nil slice) and [`Config`](internal::config::Config) (`sub-system -> target -> KVS`).
 //! * Parsing and printing: `SetKVS` (the config set text, quoting, implicit `enable=on`, non-optional keys),
-//!   `GetKVS`, `DelKVS`, `ReadConfig`, `DelFrom`, `GetSubSys`, `ParseConfigTargetID`, `Merge`/`MergeWith` (defaults,
+//!   `DelKVS`, `ReadConfig`, `DelFrom`, `GetSubSys`, `ParseConfigTargetID`, `Merge`/`MergeWith` (defaults,
 //!   renamed sub-systems, deleted keys), `New`, `Clone`, `RedactSensitiveInfo`, `GetSubsysInfo` with
 //!   `SubsysInfo::{WriteTo, AddEnvString}`, `ResolveConfigParam` / `GetResolvedConfigParams` (env > store > default)
 //!   and `GetAvailableTargets` (store plus `S3LITE_<SUBSYS>_<KEY>_<target>` environment variables).
-//! * Validation: `CheckValidKeys` (function and method), `LookupSite`, `LookupWorm`, `ParseBool`/`BoolFlag`,
+//! * Validation: `CheckValidKeys` (function and method), `LookupSite`, `ParseBool`/`BoolFlag`,
 //!   `ParseTrustedProxies`, the UI errors `Err*` with `ErrorToErr` / `FmtError`.
 //! * Registries (process-wide, written once at start-up by the server): `RegisterDefaultKVS` / `DefaultKVS`,
 //!   `RegisterHelpSubSys` / `HelpSubSysMap`, `RegisterHelpDeprecatedSubSys`; the sub-system name sets `SubSystems`,
 //!   `SubSystemsDynamic`, `SubSystemsSingleTargets`, `NotifySubSystems`, `LoggerSubSystems`.
 //! * TLS material: `ParsePublicCertFile`, `LoadX509KeyPair` (legacy encrypted PEM keys via `S3LITE_CERT_PASSWD`),
-//!   `DecryptLegacyPEM`, `EnsureCertAndKey`, `CertificateText`.
+//!   `DecryptLegacyPEM`, `EnsureCertAndKey`.
 //! * File shapes: `ServerConfig`, `ServerConfigV1`, `ServerConfigCommon`, `Opts`.
 //!
 //! ## `internal::config::{api, batch, compress, drive, heal, ilm, scanner, storageclass}`
@@ -38,11 +38,10 @@
 //! `compress` owns `SetCompressionConfig`.
 //!
 //! ## `pkg`
-//! * [`quick`](pkg::quick): versioned JSON/YAML config files on disk (tab indented, HTML-escaped like Go, `.old`
-//!   backup, 0600 files in 0700 directories, Go-style decode errors) or in etcd (`LoadConfig`, `SaveConfig`,
-//!   `GetVersion`, `New`, `Config::{Load, Save, Diff, DeepDiff}`, `FormatJSONSyntaxError`).
-//! * [`console`](pkg::console): colored console printing (`Print*`, `Info*`, `Error*`, `Debug*`, `Fatal*`,
-//!   `SetColor`, `Colorize`); `Fatal*` exits the process with status 1.
+//! * [`quick`](pkg::quick): the legacy `config.json` of the server, read from disk or from etcd (`LoadConfig`,
+//!   `ConfigStore`): Go-style decode errors, the highlighted line of a JSON syntax error, a required string `version`.
+//! * [`console`](pkg::console): the printing helpers of the command line (`Printf`, `Println`, `Debugf`, `Debugf_`,
+//!   `Debugln`, `SetDebugColor`); debug lines go to stderr, colored only on a terminal.
 //!
 //! # What stayed in the root crate, and why
 //! `internal::config::{dns, etcd, identity, notify, policy}` and `internal::config::crypto` import higher
@@ -55,12 +54,10 @@
 //!   [`SetLogOnceHook`](internal::config::storageclass::SetLogOnceHook) is the injection point: the root installs the
 //!   logger's `LogOnceIf` in `bootstrap::init_all`; without a hook the message goes to stderr.
 //! * The sub-system name constants, `SanitizeValue` and `HasSpace` are defined here (`consts.rs`, re-exported by
-//!   `s3lite-admin-types`); the two default credential constants (from `s3lite-auth`) are a private copy in
-//!   `internal/auth.rs`, pinned by the root test `tests/config_auth_defaults.rs`. The public names are
-//!   `config::Default`, `config::SubSystems`, ... as before.
+//!   `s3lite-admin-types`). The public names are `config::Default`, `config::SubSystems`, ... as before.
 //!
 //! # Global state
-//! The registries named above, the console theme and color switch, and the storage-class log hook. (The Go
+//! The registries named above, the console debug color, and the storage-class log hook. (The Go
 //! per-sub-system locks `configLock`, `configMu`, ... and `siteLK` guarded no data of their own; `Update` takes
 //! `&mut self`, so the borrow rules replace them and they are gone.) None of it is reachable from another crate except
 //! through the items named here. Tests that read the environment hold `s3lite_kernel::pkg::env::LockSetEnv()`.

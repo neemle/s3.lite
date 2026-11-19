@@ -2,19 +2,8 @@
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-use chrono::{TimeZone, Utc};
 use serde_json::{Map, Value};
 use std::any::Any;
-
-/// digest_of - the digest of `data` under `hash`; a hash that is not linked in is ErrHashUnavailable.
-pub(super) fn digest_of(hash: crypto::Hash, data: &[u8]) -> Result<Vec<u8>> {
-    hash.sum(data).ok_or_else(|| anyhow::Error::new(ERR_HASH_UNAVAILABLE))
-}
-
-/// sign_err - a failed ECDSA prehash signature (the digest is shorter than half the field size).
-fn sign_err(error: p256::ecdsa::signature::Error) -> anyhow::Error {
-    anyhow!("{}", error)
-}
 
 /// refuse_short_digest - RustCrypto ecdsa 0.17 pads short digests; a signature is still refused below half the field size.
 fn refuse_short_digest(key: &EcdsaPrivateKey, hashed: &[u8]) -> Result<()> {
@@ -29,27 +18,18 @@ fn refuse_short_digest(key: &EcdsaPrivateKey, hashed: &[u8]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn pkcs1v15_scheme(hash: crypto::Hash) -> Option<rsa::Pkcs1v15Sign> {
+/// pkcs1v15_scheme - the PKCS#1 v1.5 signature scheme of a hash: its DER encoded DigestInfo prefix and digest length.
+pub(super) fn pkcs1v15_scheme(hash: crypto::Hash) -> rsa::Pkcs1v15Sign {
     // DER encoded DigestInfo prefixes (RFC 8017, section 9.2 note 1)
-    let (prefix, len): (Vec<u8>, usize) = if hash == crypto::SHA256 {
-        (DIGEST_INFO_SHA256.to_vec(), 32)
-    } else if hash == crypto::SHA384 {
-        (DIGEST_INFO_SHA384.to_vec(), 48)
-    } else if hash == crypto::SHA512 {
-        (DIGEST_INFO_SHA512.to_vec(), 64)
-    } else if hash == crypto::SHA3_256 {
-        (DIGEST_INFO_SHA3_256.to_vec(), 32)
-    } else if hash == crypto::SHA3_384 {
-        (DIGEST_INFO_SHA3_384.to_vec(), 48)
-    } else if hash == crypto::SHA3_512 {
-        (DIGEST_INFO_SHA3_512.to_vec(), 64)
-    } else {
-        return None;
+    let (prefix, len): (&[u8], usize) = match hash {
+        crypto::Hash::Sha256 => (&DIGEST_INFO_SHA256, 32),
+        crypto::Hash::Sha384 => (&DIGEST_INFO_SHA384, 48),
+        crypto::Hash::Sha512 => (&DIGEST_INFO_SHA512, 64),
+        crypto::Hash::Sha3_256 => (&DIGEST_INFO_SHA3_256, 32),
+        crypto::Hash::Sha3_384 => (&DIGEST_INFO_SHA3_384, 48),
+        crypto::Hash::Sha3_512 => (&DIGEST_INFO_SHA3_512, 64),
     };
-    Some(rsa::Pkcs1v15Sign {
-        hash_len: Some(len),
-        prefix: prefix.into_boxed_slice(),
-    })
+    rsa::Pkcs1v15Sign { hash_len: Some(len), prefix: prefix.to_vec().into_boxed_slice() }
 }
 
 impl SigningMethodRSA {
@@ -70,15 +50,10 @@ impl SigningMethod for SigningMethodRSA {
         } else {
             return Err(anyhow::Error::new(ERR_INVALID_KEY_TYPE));
         };
-        // Create hasher
-        let Some(scheme) = pkcs1v15_scheme(self.hash) else {
-            return Err(anyhow::Error::new(ERR_HASH_UNAVAILABLE));
-        };
-        let hashed = digest_of(self.hash, signing_string.as_bytes())?;
         // Verify the signature
         // golang-jwt v4 returns rsa.VerifyPKCS1v15's error as is
         pubkey
-            .verify(scheme, &hashed, &signal)
+            .verify(pkcs1v15_scheme(self.hash), &self.hash.sum(signing_string.as_bytes()), &signal)
             .map_err(|_| anyhow!("crypto/rsa: verification error"))
     }
 
@@ -86,11 +61,8 @@ impl SigningMethod for SigningMethodRSA {
         let Some(privkey) = key.downcast_ref::<rsa::RsaPrivateKey>() else {
             return Err(anyhow::Error::new(ERR_INVALID_KEY));
         };
-        let Some(scheme) = pkcs1v15_scheme(self.hash) else {
-            return Err(anyhow::Error::new(ERR_HASH_UNAVAILABLE));
-        };
-        let hashed = digest_of(self.hash, signing_string.as_bytes())?;
-        let sig_bytes = privkey.sign(scheme, &hashed).map_err(|error| anyhow!("{}", error))?;
+        let hashed = self.hash.sum(signing_string.as_bytes());
+        let sig_bytes = privkey.sign(pkcs1v15_scheme(self.hash), &hashed).map_err(|error| anyhow!("{}", error))?;
         Ok(encode_segment(&sig_bytes))
     }
 
@@ -251,7 +223,7 @@ impl SigningMethod for SigningMethodECDSA {
         }
         let (r_component, s_component) = signal.split_at(self.key_size);
         // Create hasher
-        let hashed = digest_of(self.hash, signing_string.as_bytes())?;
+        let hashed = self.hash.sum(signing_string.as_bytes());
         // Verify the signature
         if ecdsa_key.verify_prehash(&hashed, r_component, s_component) {
             Ok(())
@@ -265,21 +237,19 @@ impl SigningMethod for SigningMethodECDSA {
         let Some(ecdsa_key) = key.downcast_ref::<EcdsaPrivateKey>() else {
             return Err(anyhow::Error::new(ERR_INVALID_KEY_TYPE));
         };
-        let hashed = digest_of(self.hash, signing_string.as_bytes())?;
+        let hashed = self.hash.sum(signing_string.as_bytes());
         refuse_short_digest(ecdsa_key, &hashed)?;
-        // r || s, each left padded to the curve size (the curve must match the method, like Go's CurveBits check).
+        // r || s, each left padded to the curve size (the curve must match the method, like Go's CurveBits check). A digest that
+        // is long enough always signs; if signing failed nonetheless the signature is empty and the length check below refuses it.
         let raw: Vec<u8> = match ecdsa_key {
             EcdsaPrivateKey::P256(k) => {
-                let signal: p256::ecdsa::Signature = k.sign_prehash(&hashed).map_err(sign_err)?;
-                signal.to_bytes().to_vec()
+                k.sign_prehash(&hashed).map(|signal: p256::ecdsa::Signature| signal.to_bytes().to_vec()).unwrap_or_default()
             }
             EcdsaPrivateKey::P384(k) => {
-                let signal: p384::ecdsa::Signature = k.sign_prehash(&hashed).map_err(sign_err)?;
-                signal.to_bytes().to_vec()
+                k.sign_prehash(&hashed).map(|signal: p384::ecdsa::Signature| signal.to_bytes().to_vec()).unwrap_or_default()
             }
             EcdsaPrivateKey::P521(k) => {
-                let signal: p521::ecdsa::Signature = k.sign_prehash(&hashed).map_err(sign_err)?;
-                signal.to_bytes().to_vec()
+                k.sign_prehash(&hashed).map(|signal: p521::ecdsa::Signature| signal.to_bytes().to_vec()).unwrap_or_default()
             }
         };
         if raw.len() != 2 * self.key_size {
@@ -394,8 +364,6 @@ pub trait MapClaimsExt {
     fn verify_expires_at(&self, cmp: i64, request: bool) -> bool;
     fn verify_issued_at(&self, cmp: i64, request: bool) -> bool;
     fn verify_not_before(&self, cmp: i64, request: bool) -> bool;
-    fn verify_audience(&self, cmp: &str, request: bool) -> bool;
-    fn verify_issuer(&self, cmp: &str, request: bool) -> bool;
 }
 
 impl MapClaimsExt for MapClaims {
@@ -412,21 +380,6 @@ impl MapClaimsExt for MapClaims {
     // VerifyNotBefore compares the nbf claim against cmp (cmp >= nbf).
     fn verify_not_before(&self, cmp: i64, request: bool) -> bool {
         self.get("nbf").and_then(number_of).map_or(!request, |nbf| cmp as f64 >= nbf)
-    }
-
-    fn verify_audience(&self, cmp: &str, request: bool) -> bool {
-        match self.get("aud") {
-            Some(Value::String(text)) => text == cmp,
-            Some(Value::Array(audiences)) => audiences.iter().any(|audience| audience.as_str() == Some(cmp)),
-            _ => !request,
-        }
-    }
-
-    fn verify_issuer(&self, cmp: &str, request: bool) -> bool {
-        match self.get("iss") {
-            Some(Value::String(text)) => text == cmp,
-            _ => !request,
-        }
     }
 }
 
@@ -458,128 +411,10 @@ impl Claims for MapClaims {
     }
 
     fn to_json(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(self)?)
+        serde_json::to_vec(self).map_err(anyhow::Error::from)
     }
 
     fn from_json(&mut self, data: &[u8]) -> Result<()> {
-        *self = serde_json::from_slice(data)?;
-        Ok(())
-    }
-}
-
-/// NumericDate represents a JSON numeric date value (seconds since the Unix epoch, fractions allowed).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct NumericDate(pub Timestamp);
-
-impl NumericDate {
-    pub fn time(&self) -> Timestamp {
-        self.0
-    }
-}
-
-impl Serialize for NumericDate {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        let secs = self.0.timestamp();
-        let nanos = self.0.timestamp_subsec_nanos();
-        if nanos == 0 {
-            serializer.serialize_i64(secs)
-        } else {
-            serializer.serialize_f64(secs as f64 + (nanos as f64) / 1e9)
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for NumericDate {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let value = Value::deserialize(deserializer)?;
-        let f = number_of(&value).ok_or_else(|| serde::de::Error::custom("invalid numeric date"))?;
-        let secs = f.floor() as i64;
-        let nanos = ((f - f.floor()) * 1e9) as u32;
-        Utc.timestamp_opt(secs, nanos)
-            .single()
-            .map(|time| NumericDate(Timestamp(time)))
-            .ok_or_else(|| serde::de::Error::custom("numeric date out of range"))
-    }
-}
-
-/// ClaimStrings is basically just a slice of strings, but it can be either serialized from a string array or just a
-/// string.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ClaimStrings(pub Vec<String>);
-
-impl Serialize for ClaimStrings {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        if self.0.len() == 1 {
-            serializer.serialize_str(&self.0[0])
-        } else {
-            self.0.serialize(serializer)
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for ClaimStrings {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        match Value::deserialize(deserializer)? {
-            Value::Null => Ok(ClaimStrings(Vec::new())),
-            Value::String(text) => Ok(ClaimStrings(vec![text])),
-            Value::Array(array) => {
-                let mut strings = Vec::with_capacity(array.len());
-                for element in array {
-                    match element {
-                        Value::String(text) => strings.push(text),
-                        _ => return Err(serde::de::Error::custom("invalid audience value")),
-                    }
-                }
-                Ok(ClaimStrings(strings))
-            }
-            _ => Err(serde::de::Error::custom("invalid audience type")),
-        }
-    }
-}
-
-/// RegisteredClaims are a structured version of the JWT Claims Set, restricted to Registered Claim names.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct RegisteredClaims {
-    #[serde(rename = "iss", default, skip_serializing_if = "String::is_empty")]
-    pub issuer: String,
-    #[serde(rename = "sub", default, skip_serializing_if = "String::is_empty")]
-    pub subject: String,
-    #[serde(rename = "aud", default, skip_serializing_if = "claim_strings_is_empty")]
-    pub audience: ClaimStrings,
-    #[serde(rename = "exp", default, skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<NumericDate>,
-    #[serde(rename = "nbf", default, skip_serializing_if = "Option::is_none")]
-    pub not_before: Option<NumericDate>,
-    #[serde(rename = "iat", default, skip_serializing_if = "Option::is_none")]
-    pub issued_at: Option<NumericDate>,
-    #[serde(rename = "jti", default, skip_serializing_if = "String::is_empty")]
-    pub id: String,
-}
-
-pub(super) fn claim_strings_is_empty(claim_strings: &ClaimStrings) -> bool {
-    claim_strings.0.is_empty()
-}
-
-impl RegisteredClaims {
-    pub fn verify_audience(&self, cmp: &str, request: bool) -> bool {
-        if self.audience.0.is_empty() {
-            return !request;
-        }
-        self.audience.0.iter().any(|audience| audience == cmp)
-    }
-    pub fn verify_expires_at(&self, cmp: Timestamp, request: bool) -> bool {
-        self.expires_at.map_or(!request, |deadline| cmp < deadline.0)
-    }
-    pub fn verify_issued_at(&self, cmp: Timestamp, request: bool) -> bool {
-        self.issued_at.map_or(!request, |deadline| cmp >= deadline.0)
-    }
-    pub fn verify_not_before(&self, cmp: Timestamp, request: bool) -> bool {
-        self.not_before.map_or(!request, |deadline| cmp >= deadline.0)
-    }
-    pub fn verify_issuer(&self, cmp: &str, request: bool) -> bool {
-        if self.issuer == "" {
-            return !request;
-        }
-        self.issuer == cmp
+        serde_json::from_slice(data).map(|claims| *self = claims).map_err(anyhow::Error::from)
     }
 }
