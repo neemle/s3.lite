@@ -45,3 +45,5 @@ mod delete_flows;
 mod ilm_pools;
 
 mod tiering;
+
+mod locks_and_heal_status;
