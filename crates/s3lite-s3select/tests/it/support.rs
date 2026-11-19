@@ -151,3 +151,18 @@ fn rejected(e: &anyhow::Error) -> Outcome {
     };
     Outcome { request_error: Some((code, message)), ..Outcome::default() }
 }
+
+/// Opens a request over `object` (the request must be accepted).
+pub fn open(object: &[u8], request: &str) -> s3lite_s3select::internal::s3select::S3Select {
+    let parsed = new_s3_select(&mut Cursor::new(request.as_bytes().to_vec())).expect("the request is accepted");
+    parsed.open(Box::new(object_reader(object.to_vec()))).expect("the object is opened")
+}
+
+/// Runs a request over `object`, the stream going to `sink`: whether the evaluation ended without a panic of the Go server.
+pub async fn run_into(object: &[u8], request: &str, sink: Box<dyn std::io::Write + Send>) -> bool {
+    let mut sel = open(object, request);
+    let w: Arc<Mutex<Box<dyn std::io::Write + Send>>> = Arc::new(Mutex::new(sink));
+    let result = sel.evaluate(w).await;
+    let _ = sel.close();
+    result.is_ok()
+}
