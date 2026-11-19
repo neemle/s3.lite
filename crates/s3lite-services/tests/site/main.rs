@@ -15,6 +15,7 @@ mod peer_ops;
 mod perf;
 mod resync;
 mod rpc;
+mod state;
 mod status;
 mod targets;
 mod topology;
