@@ -7,7 +7,7 @@ use crate::prelude::*;
 pub struct Error(pub String);
 
 impl Error {
-    pub fn new(message: &str) -> Error {
+    pub(crate) fn new(message: &str) -> Error {
         Error(message.to_string())
     }
 }
@@ -33,16 +33,19 @@ impl From<String> for MetricName {
         MetricName(text)
     }
 }
+
 impl From<&str> for MetricName {
     fn from(text: &str) -> Self {
         MetricName(text.to_string())
     }
 }
+
 impl From<&String> for MetricName {
     fn from(text: &String) -> Self {
         MetricName(text.clone())
     }
 }
+
 impl std::fmt::Display for MetricName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0)
@@ -67,7 +70,7 @@ pub struct Tag {
 }
 
 impl Tag {
-    pub fn is_blank(&self) -> bool {
+    pub(crate) fn is_blank(&self) -> bool {
         self.key == ""
     }
 }

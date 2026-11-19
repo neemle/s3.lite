@@ -3,28 +3,28 @@
  "crate": "s3lite-s3client",
  "gate": null,
  "lines": {
-  "covered": 2023,
-  "total": 2948,
-  "percent": 68.6228,
-  "uncovered": 925
+  "covered": 2645,
+  "total": 2847,
+  "percent": 92.9048,
+  "uncovered": 202
  },
  "functions": {
-  "covered": 370,
-  "total": 547,
-  "percent": 67.6417,
-  "uncovered": 177
+  "covered": 472,
+  "total": 517,
+  "percent": 91.2959,
+  "uncovered": 45
  },
  "regions": {
-  "covered": 2944,
-  "total": 4382,
-  "percent": 67.1839,
-  "uncovered": 1438
+  "covered": 3938,
+  "total": 4254,
+  "percent": 92.5717,
+  "uncovered": 316
  },
  "branches": {
-  "covered": 409,
-  "total": 662,
-  "percent": 61.7825,
-  "uncovered": 253
+  "covered": 590,
+  "total": 650,
+  "percent": 90.7692,
+  "uncovered": 60
  },
  "files": {
   "crates/s3lite-s3client/src/base.rs": {
@@ -34,22 +34,22 @@
    "branches": [0, 0]
   },
   "crates/s3lite-s3client/src/client.rs": {
-   "lines": [592, 850],
-   "functions": [104, 142],
-   "regions": [963, 1475],
-   "branches": [108, 150]
+   "lines": [842, 845],
+   "functions": [138, 141],
+   "regions": [1424, 1468],
+   "branches": [157, 166]
   },
   "crates/s3lite-s3client/src/header.rs": {
-   "lines": [3, 30],
-   "functions": [1, 10],
-   "regions": [4, 33],
+   "lines": [6, 9],
+   "functions": [2, 3],
+   "regions": [7, 10],
    "branches": [0, 0]
   },
   "crates/s3lite-s3client/src/object.rs": {
-   "lines": [49, 78],
-   "functions": [10, 18],
-   "regions": [86, 128],
-   "branches": [4, 8]
+   "lines": [78, 78],
+   "functions": [18, 18],
+   "regions": [125, 128],
+   "branches": [8, 8]
   },
   "crates/s3lite-s3client/src/pkg/credentials/credentials.rs": {
    "lines": [46, 46],
@@ -58,52 +58,46 @@
    "branches": [9, 10]
   },
   "crates/s3lite-s3client/src/pkg/credentials/providers.rs": {
-   "lines": [10, 193],
-   "functions": [1, 30],
-   "regions": [10, 307],
-   "branches": [0, 72]
+   "lines": [212, 214],
+   "functions": [35, 35],
+   "regions": [315, 325],
+   "branches": [61, 68]
   },
   "crates/s3lite-s3client/src/pkg/encrypt.rs": {
    "lines": [13, 52],
    "functions": [3, 9],
    "regions": [15, 63],
-   "branches": [0, 6]
+   "branches": [0, 4]
   },
   "crates/s3lite-s3client/src/pkg/replication.rs": {
-   "lines": [3, 68],
-   "functions": [1, 16],
-   "regions": [3, 78],
-   "branches": [0, 14]
+   "lines": [56, 68],
+   "functions": [12, 16],
+   "regions": [64, 78],
+   "branches": [14, 14]
   },
   "crates/s3lite-s3client/src/pkg/s3utils.rs": {
-   "lines": [38, 64],
-   "functions": [9, 15],
-   "regions": [44, 72],
-   "branches": [16, 28]
+   "lines": [64, 64],
+   "functions": [15, 15],
+   "regions": [72, 72],
+   "branches": [27, 28]
   },
   "crates/s3lite-s3client/src/pkg/set/part_01_string_set.rs": {
-   "lines": [52, 147],
-   "functions": [17, 33],
-   "regions": [52, 161],
-   "branches": [0, 20]
-  },
-  "crates/s3lite-s3client/src/pkg/set/part_02_impl_from_iterator_string_set.rs": {
-   "lines": [9, 9],
-   "functions": [3, 3],
-   "regions": [9, 9],
+   "lines": [43, 109],
+   "functions": [14, 26],
+   "regions": [40, 111],
    "branches": [0, 0]
   },
   "crates/s3lite-s3client/src/pkg/tags.rs": {
-   "lines": [99, 172],
-   "functions": [23, 43],
-   "regions": [125, 229],
-   "branches": [23, 38]
+   "lines": [116, 150],
+   "functions": [26, 35],
+   "regions": [146, 199],
+   "branches": [25, 38]
   },
   "crates/s3lite-s3client/src/request.rs": {
-   "lines": [647, 696],
-   "functions": [103, 113],
-   "regions": [988, 1080],
-   "branches": [156, 206]
+   "lines": [692, 696],
+   "functions": [112, 113],
+   "regions": [1066, 1080],
+   "branches": [194, 206]
   },
   "crates/s3lite-s3client/src/signer.rs": {
    "lines": [152, 154],
@@ -115,12 +109,12 @@
    "lines": [19, 31],
    "functions": [6, 10],
    "regions": [25, 45],
-   "branches": [1, 4]
+   "branches": [1, 2]
   },
   "crates/s3lite-s3client/src/types/part_01_header.rs": {
-   "lines": [85, 124],
-   "functions": [12, 23],
-   "regions": [97, 135],
+   "lines": [85, 97],
+   "functions": [12, 14],
+   "regions": [97, 108],
    "branches": [43, 46]
   },
   "crates/s3lite-s3client/src/types/part_02_impl_into_options_options.rs": {
@@ -136,10 +130,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-s3client/src/xml.rs": {
-   "lines": [60, 75],
-   "functions": [14, 16],
-   "regions": [75, 94],
-   "branches": [2, 4]
+   "lines": [75, 75],
+   "functions": [16, 16],
+   "regions": [94, 94],
+   "branches": [4, 4]
   }
  },
  "exempt": [],

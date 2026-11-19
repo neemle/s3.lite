@@ -1,34 +1,34 @@
 //! Client construction, presigning, user agent, health check and process wide knobs.
-use crate::common::*;
-use crate::fake::{Fake, Resp};
-use s3lite_s3client::{Client, Options, to_error_response};
+use super::common::*;
+use super::fake::{Fake, Resp};
+use crate::{Client, Options, to_error_response};
 
 #[test]
 fn endpoint_is_split_into_scheme_host_and_path_prefix() {
-    let test_s3lite_s3client = s3lite_s3client::new("http://example.com:9000/some/prefix/", Options::<()>::default()).unwrap();
+    let test_s3lite_s3client = crate::new("http://example.com:9000/some/prefix/", Options::<()>::default()).unwrap();
     let endpoint_url = test_s3lite_s3client.endpoint_url();
     assert_eq!((endpoint_url.scheme.as_str(), endpoint_url.host.as_str(), endpoint_url.path.as_str()), ("http", "example.com:9000", "/some/prefix"));
     assert_eq!((endpoint_url.hostname().as_str(), endpoint_url.port().as_str()), ("example.com", "9000"));
     assert_eq!(endpoint_url.string(), "http://example.com:9000/some/prefix");
     // no scheme: derived from Secure
-    let plain = s3lite_s3client::new("example.com", Options::<()>::default()).unwrap();
+    let plain = crate::new("example.com", Options::<()>::default()).unwrap();
     assert_eq!(plain.endpoint_url().scheme, "http");
-    let secure = s3lite_s3client::new("example.com", Options::<()> { secure: true, ..Default::default() }).unwrap();
+    let secure = crate::new("example.com", Options::<()> { secure: true, ..Default::default() }).unwrap();
     assert_eq!(secure.endpoint_url().scheme, "https");
     // options by reference
     let opts = Options::<()> { region: "eu-west-1".into(), ..Default::default() };
-    assert!(s3lite_s3client::new("example.com", &opts).is_ok());
+    assert!(crate::new("example.com", &opts).is_ok());
     assert!(format!("{plain:?}").contains("example.com"));
     assert!(Client::default().endpoint_url().host.is_empty());
 }
 
 #[test]
 fn empty_endpoint_is_an_error_response() {
-    let error = s3lite_s3client::new("  ", Options::<()>::default()).unwrap_err();
+    let error = crate::new("  ", Options::<()>::default()).unwrap_err();
     let er = to_error_response(&error);
     assert_eq!((er.code.as_str(), er.status_code, er.message.as_str()), ("InvalidEndpoint", 400, "Endpoint url cannot be empty"));
-    assert!(s3lite_s3client::new_core("", Options::<()>::default()).is_err());
-    let core = s3lite_s3client::new_core("example.com", Options::<()>::default()).unwrap();
+    assert!(crate::new_core("", Options::<()>::default()).is_err());
+    let core = crate::new_core("example.com", Options::<()>::default()).unwrap();
     assert_eq!(core.endpoint_url().host, "example.com", "Core derefs to the client");
 }
 

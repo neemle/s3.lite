@@ -10,7 +10,7 @@ pub struct Error {
 }
 
 impl Error {
-    pub fn new(code: &str, message: &str) -> Error {
+    pub(crate) fn new(code: &str, message: &str) -> Error {
         Error { code: code.to_string(), message: message.to_string() }
     }
 
@@ -78,19 +78,9 @@ pub struct Tag {
 }
 
 impl Tag {
-    pub fn is_blank(&self) -> bool {
-        self.key == ""
-    }
-
     pub(crate) fn ensure_valid(&self) -> std::result::Result<(), Error> {
         check_key(&self.key)?;
         check_value(&self.value)
-    }
-}
-
-impl std::fmt::Display for Tag {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}={}", self.key, self.value)
     }
 }
 
@@ -105,9 +95,6 @@ pub struct TagSet {
 }
 
 impl TagSet {
-    pub(crate) fn remove(&mut self, key: &str) {
-        self.tags.retain(|tag| tag.key != key);
-    }
 
     pub fn set(&mut self, key: &str, value: &str, fail_on_exist: bool) -> std::result::Result<(), Error> {
         if fail_on_exist && self.tags.iter().any(|tag| tag.key == key) {
@@ -173,20 +160,6 @@ impl Tags {
         self.tag_set.to_map()
     }
 
-    // Set sets a tag.
-    pub fn set(&mut self, key: &str, value: &str) -> std::result::Result<(), Error> {
-        self.tag_set.set(key, value, false)
-    }
-
-    // Remove removes a tag.
-    pub fn remove_entries(&mut self, key: &str) {
-        self.tag_set.remove(key)
-    }
-
-    pub fn is_blank(&self) -> bool {
-        self.tag_set.tags.is_empty()
-    }
-
     // MarshalXML encodes to XML (root element Tagging).
     pub(crate) fn marshal_xml(&self) -> Result<Vec<u8>> {
         Ok(quick_xml::se::to_string(self)?.into_bytes())
@@ -205,12 +178,6 @@ impl Tags {
             }
         }
         Ok(())
-    }
-}
-
-impl std::fmt::Display for Tags {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.to_query())
     }
 }
 

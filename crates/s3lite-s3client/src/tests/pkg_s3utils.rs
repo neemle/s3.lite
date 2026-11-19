@@ -1,5 +1,5 @@
 //! `pkg::s3utils`: endpoint classification, bucket and object name validation, path/query encoding.
-use s3lite_s3client::s3utils::*;
+use crate::s3utils::*;
 
 const INVALID_BUCKET_CASES: [(&str, &str); 7] = [
     ("", "Bucket name cannot be empty"),

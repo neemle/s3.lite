@@ -159,20 +159,45 @@ pub struct EKSIdentity {
     pub role_session_name: String,
 }
 
-/// A IAM retrieves credentials from the EC2 service, and keeps track if
-/// those credentials are expired.
-pub struct IAM {
-    /// Custom endpoint to fetch IAM role credentials.
-    pub endpoint: String,
-    /// Support for EKS web identity
-    pub eks_identity: EKSIdentity,
-    pub expiry: Expiry,
+/// The process environment the IAM provider reads: where the web identity token is, which role to assume and how the
+/// container credentials endpoint is reached.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct IamEnvironment {
+    pub region: String,
+    pub web_identity_token_file: String,
+    pub role_arn: String,
+    pub role_session_name: String,
+    pub container_relative_uri: Option<String>,
+    pub container_full_uri: Option<String>,
+    pub container_token: String,
+    pub container_token_file: String,
 }
 
-impl Default for IAM {
-    fn default() -> Self {
-        IAM { endpoint: String::new(), eks_identity: EKSIdentity::default(), expiry: Expiry::default() }
+impl IamEnvironment {
+    pub(crate) fn from_process() -> IamEnvironment {
+        let text = |name: &str| std::env::var(name).unwrap_or_default();
+        IamEnvironment {
+            region: text("AWS_REGION"),
+            web_identity_token_file: text("AWS_WEB_IDENTITY_TOKEN_FILE"),
+            role_arn: text("AWS_ROLE_ARN"),
+            role_session_name: text("AWS_ROLE_SESSION_NAME"),
+            container_relative_uri: std::env::var("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI").ok(),
+            container_full_uri: std::env::var("AWS_CONTAINER_CREDENTIALS_FULL_URI").ok(),
+            container_token: text("AWS_CONTAINER_AUTHORIZATION_TOKEN"),
+            container_token_file: text("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE"),
+        }
     }
+}
+
+/// A IAM retrieves credentials from the EC2 service, and keeps track if
+/// those credentials are expired.
+#[derive(Default)]
+pub struct IAM {
+    /// Custom endpoint of the instance metadata and token services (empty: the endpoints of AWS).
+    pub(crate) endpoint: String,
+    /// Support for EKS web identity
+    pub(crate) eks_identity: EKSIdentity,
+    pub(crate) expiry: Expiry,
 }
 
 fn json_credentials(body: &[u8]) -> Result<(Value, Timestamp)> {
@@ -188,11 +213,16 @@ fn json_credentials(body: &[u8]) -> Result<(Value, Timestamp)> {
 }
 
 impl IAM {
-    fn sts_endpoint(&self) -> String {
+    /// Credentials of the web identity token of `identity` (a file the platform rotates), exchanged at STS.
+    pub fn web_identity(identity: EKSIdentity) -> IAM {
+        IAM { eks_identity: identity, ..Default::default() }
+    }
+
+    pub(crate) fn sts_endpoint(&self, environment: &IamEnvironment) -> String {
         if self.endpoint != "" {
             return self.endpoint.trim_end_matches('/').to_string();
         }
-        let region = std::env::var("AWS_REGION").unwrap_or_default();
+        let region = &environment.region;
         if region.starts_with("cn-") {
             format!("https://sts.{region}.amazonaws.com.cn")
         } else if region != "" {
@@ -202,7 +232,7 @@ impl IAM {
         }
     }
 
-    fn retrieve_eks(&self, token_file: &str, role_arn: &str, session_name: &str) -> Result<(Value, Timestamp)> {
+    fn retrieve_eks(&self, environment: &IamEnvironment, (token_file, role_arn, session_name): (&str, &str, &str)) -> Result<(Value, Timestamp)> {
         let token = std::fs::read_to_string(token_file)?;
         let name = if session_name != "" { session_name.to_string() } else { format!("{}", Timestamp::now().timestamp_nanos_opt().unwrap_or(0)) };
         let pairs: Vec<(&str, String)> = vec![
@@ -212,18 +242,25 @@ impl IAM {
             ("RoleArn", role_arn.to_string()),
             ("RoleSessionName", name),
         ];
-        sts_token_request(&self.sts_endpoint(), pairs)
+        sts_token_request(&self.sts_endpoint(environment), pairs)
     }
 
-    fn retrieve_container(&self) -> Result<(Value, Timestamp)> {
-        let rel = std::env::var("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI").unwrap_or_default();
-        let full = std::env::var("AWS_CONTAINER_CREDENTIALS_FULL_URI").unwrap_or_default();
-        let url = if rel != "" { format!("http://169.254.170.2{rel}") } else { full };
+    /// The container credentials endpoint: the relative URI (served at the fixed address of the container
+    /// host) or the full URI.
+    pub(crate) fn container_url(&self, environment: &IamEnvironment) -> String {
+        match (&environment.container_relative_uri, &environment.container_full_uri) {
+            (Some(relative), _) if relative != "" => format!("http://169.254.170.2{relative}"),
+            (_, Some(full)) => full.clone(),
+            _ => String::new(),
+        }
+    }
+
+    fn retrieve_container(&self, environment: &IamEnvironment) -> Result<(Value, Timestamp)> {
+        let url = self.container_url(environment);
         let mut headers = Vec::new();
-        let mut token = std::env::var("AWS_CONTAINER_AUTHORIZATION_TOKEN").unwrap_or_default();
-        let tok_file = std::env::var("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE").unwrap_or_default();
-        if token == "" && tok_file != "" {
-            token = std::fs::read_to_string(&tok_file)?.trim().to_string();
+        let mut token = environment.container_token.clone();
+        if token == "" && environment.container_token_file != "" {
+            token = std::fs::read_to_string(&environment.container_token_file)?.trim().to_string();
         }
         if token != "" {
             headers.push(("Authorization".to_string(), token));
@@ -259,21 +296,31 @@ impl IAM {
     }
 }
 
-impl Provider for IAM {
-    fn retrieve(&self) -> Result<Value> {
-        let eks_file = if self.eks_identity.token_file != "" { self.eks_identity.token_file.clone() } else { std::env::var("AWS_WEB_IDENTITY_TOKEN_FILE").unwrap_or_default() };
-        let eks_role = if self.eks_identity.role_arn != "" { self.eks_identity.role_arn.clone() } else { std::env::var("AWS_ROLE_ARN").unwrap_or_default() };
-        let eks_session = if self.eks_identity.role_session_name != "" { self.eks_identity.role_session_name.clone() } else { std::env::var("AWS_ROLE_SESSION_NAME").unwrap_or_default() };
-        let has_container = std::env::var("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI").is_ok() || std::env::var("AWS_CONTAINER_CREDENTIALS_FULL_URI").is_ok();
-        let (credentials, exp) = if eks_file != "" && eks_role != "" {
-            self.retrieve_eks(&eks_file, &eks_role, &eks_session)?
+impl IAM {
+    /// Retrieves the credentials the way the environment says: the web identity (of the provider or of the
+    /// environment), the container credentials endpoint, else the instance metadata service.
+    pub(crate) fn retrieve_in(&self, environment: &IamEnvironment) -> Result<Value> {
+        let identity = &self.eks_identity;
+        let pick = |own: &str, inherited: &str| if own != "" { own.to_string() } else { inherited.to_string() };
+        let token_file = pick(&identity.token_file, &environment.web_identity_token_file);
+        let role_arn = pick(&identity.role_arn, &environment.role_arn);
+        let session_name = pick(&identity.role_session_name, &environment.role_session_name);
+        let has_container = environment.container_relative_uri.is_some() || environment.container_full_uri.is_some();
+        let (credentials, exp) = if token_file != "" && role_arn != "" {
+            self.retrieve_eks(environment, (&token_file, &role_arn, &session_name))?
         } else if has_container {
-            self.retrieve_container()?
+            self.retrieve_container(environment)?
         } else {
             self.retrieve_ec2()?
         };
         self.expiry.set_expiration(exp, DEFAULT_EXPIRY_WINDOW);
         Ok(credentials)
+    }
+}
+
+impl Provider for IAM {
+    fn retrieve(&self) -> Result<Value> {
+        self.retrieve_in(&IamEnvironment::from_process())
     }
 
     fn is_expired(&self) -> bool {

@@ -49,7 +49,7 @@ pub(super) struct Signing<'a> {
 }
 
 impl<'a> Signing<'a> {
-    pub fn new(region: &'a str, creds: &'a Value) -> Signing<'a> {
+    pub(crate) fn new(region: &'a str, creds: &'a Value) -> Signing<'a> {
         Signing { region, creds }
     }
 
@@ -81,7 +81,7 @@ pub(super) struct ClientInner {
 }
 
 impl ClientInner {
-    pub fn new(endpoint_url: URL, options: ClientOptions) -> Result<ClientInner> {
+    pub(crate) fn new(endpoint_url: URL, options: ClientOptions) -> Result<ClientInner> {
         let http = new_http_client()?;
         let custom = Mutex::new(options.transport.0.clone());
         Ok(ClientInner {
@@ -138,7 +138,7 @@ impl ClientInner {
         }
     }
 
-    fn host_header(&self, host: &str) -> String {
+    pub(crate) fn host_header(&self, host: &str) -> String {
         // Strip the default port, as the signing host must match the one sent by the HTTP stack.
         let secure = self.secure();
         if let Some(i) = host.rfind(':') {
@@ -633,7 +633,7 @@ pub(super) struct ReqMeta {
 }
 
 impl ReqMeta {
-    pub fn new(bucket: &str, object: &str) -> ReqMeta {
+    pub(crate) fn new(bucket: &str, object: &str) -> ReqMeta {
         ReqMeta { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }
     }
 
@@ -649,7 +649,7 @@ impl ReqMeta {
 
     /// Sets a header (Go `Header.Set`: an earlier value of the same name is replaced; a request with the same header
     /// twice is refused by the S3 servers that parse headers into typed fields, e.g. a second Content-Type).
-    pub fn header(mut self, key: &str, text: &str) -> ReqMeta {
+    pub(crate) fn header(mut self, key: &str, text: &str) -> ReqMeta {
         self.headers.retain(|(name, _)| !name.eq_ignore_ascii_case(key));
         self.headers.push((key.to_string(), text.to_string()));
         self

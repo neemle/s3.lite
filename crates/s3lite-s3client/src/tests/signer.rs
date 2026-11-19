@@ -1,7 +1,7 @@
 //! Signature checks of the `s3_client` signer against the examples of the AWS documentation.
 use s3lite_time::Timestamp;
 use chrono::{DateTime, Utc};
-use s3lite_s3client::signer::*;
+use crate::signer::*;
 
 const AK: &str = "AKIAIOSFODNN7EXAMPLE";
 const SK: &str = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";

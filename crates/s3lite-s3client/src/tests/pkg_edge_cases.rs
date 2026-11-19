@@ -1,8 +1,8 @@
 //! Small contract corners of the helper packages and data types.
-use s3lite_s3client::replication::MetricName;
-use s3lite_s3client::set::{create_string_set, StringSet};
-use s3lite_s3client::tags;
-use s3lite_s3client::{URL};
+use crate::replication::MetricName;
+use crate::set::{create_string_set, StringSet};
+use crate::tags;
+use crate::{URL};
 use serde::de::{Deserialize, Deserializer, Visitor};
 use std::collections::{BTreeSet, HashSet};
 

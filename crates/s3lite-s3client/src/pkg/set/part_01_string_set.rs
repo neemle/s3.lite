@@ -74,12 +74,6 @@ impl StringSet {
         nset
     }
 
-    /// Match - returns new set of the elements matching the glob-like pattern `matchString`
-    /// (`*` matches any sequence, `?` any single character).
-    pub fn match_(&self, match_string: &str) -> StringSet {
-        self.func_match(|set_elem, pat| wildcard_match(pat, set_elem), match_string)
-    }
-
     /// ApplyFunc - returns new set containing each value processed by 'applyFn'.
     /// A 'applyFn' should accept element in a set as an argument and return
     /// a processed string. The function can do any logic to return a processed
@@ -136,49 +130,6 @@ impl StringSet {
         self.0.iter().cloned().collect()
     }
 
-    /// String - returns printable string of the set (Go: fmt.Sprintf("%s", set.ToSlice())).
-    pub fn string(&self) -> String {
-        format!("[{}]", self.to_slice().join(" "))
-    }
-
-    /// Clone (Go: CopyStringSet).
-    pub fn duplicate(&self) -> StringSet {
-        self.clone()
-    }
-
-}
-
-pub(super) fn wildcard_match(pattern: &str, name: &str) -> bool {
-    let pattern_chars: Vec<char> = pattern.chars().collect();
-    let n: Vec<char> = name.chars().collect();
-    let (mut pi, mut ni) = (0usize, 0usize);
-    let (mut star, mut mark) = (usize::MAX, 0usize);
-    while ni < n.len() {
-        if pi < pattern_chars.len() && (pattern_chars[pi] == '?' || pattern_chars[pi] == n[ni]) {
-            pi += 1;
-            ni += 1;
-        } else if pi < pattern_chars.len() && pattern_chars[pi] == '*' {
-            star = pi;
-            mark = ni;
-            pi += 1;
-        } else if star != usize::MAX {
-            pi = star + 1;
-            mark += 1;
-            ni = mark;
-        } else {
-            return false;
-        }
-    }
-    while pi < pattern_chars.len() && pattern_chars[pi] == '*' {
-        pi += 1;
-    }
-    pi == pattern_chars.len()
-}
-
-impl std::fmt::Display for StringSet {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.string())
-    }
 }
 
 impl Serialize for StringSet {
@@ -227,11 +178,5 @@ impl<'de> serde::de::Visitor<'de> for StringSetVisitor {
 impl<'de> Deserialize<'de> for StringSet {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         deserializer.deserialize_any(StringSetVisitor)
-    }
-}
-
-impl FromIterator<String> for StringSet {
-    fn from_iter<I: IntoIterator<Item = String>>(iter: I) -> Self {
-        StringSet(iter.into_iter().collect())
     }
 }

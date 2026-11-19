@@ -48,33 +48,12 @@ impl Default for ReplicationStatus {
 
 pub const REPLICATION_STATUS_REPLICA: ReplicationStatus = ReplicationStatus(Cow::Borrowed("REPLICA"));
 
-impl ReplicationStatus {
-    pub fn string(&self) -> String {
-        self.0.to_string()
-    }
-}
 
 /// RetentionMode - object retention mode.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct RetentionMode(pub String);
 
-impl RetentionMode {
-    pub fn string(&self) -> String {
-        self.0.clone()
-    }
-}
-
-impl From<String> for RetentionMode {
-    fn from(text: String) -> Self {
-        RetentionMode(text)
-    }
-}
-impl From<&str> for RetentionMode {
-    fn from(text: &str) -> Self {
-        RetentionMode(text.to_string())
-    }
-}
 
 /// LegalHoldStatus - object legal hold status.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -82,27 +61,6 @@ impl From<&str> for RetentionMode {
 pub struct LegalHoldStatus(pub String);
 
 
-impl LegalHoldStatus {
-    pub fn string(&self) -> String {
-        self.0.clone()
-    }
-}
-
-impl From<String> for LegalHoldStatus {
-    fn from(text: String) -> Self {
-        LegalHoldStatus(text)
-    }
-}
-impl From<&str> for LegalHoldStatus {
-    fn from(text: &str) -> Self {
-        LegalHoldStatus(text.to_string())
-    }
-}
-impl From<&String> for LegalHoldStatus {
-    fn from(text: &String) -> Self {
-        LegalHoldStatus(text.clone())
-    }
-}
 
 // ---------------------------------------------------------------------------------------------
 // Errors
@@ -226,6 +184,15 @@ impl URL {
         }
     }
 
+}
+
+impl std::fmt::Display for URL {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.string())
+    }
+}
+
+impl URL {
     pub fn string(&self) -> String {
         let mut text = String::new();
         if self.scheme != "" {
@@ -240,15 +207,7 @@ impl URL {
         }
         text
     }
-}
 
-impl std::fmt::Display for URL {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.string())
-    }
-}
-
-impl URL {
     /// Converts to the `url` crate's Url (used by the bucket target health checker).
     pub fn to_std_url(&self) -> ::url::Url {
         ::url::Url::parse(&self.string()).unwrap_or_else(|_| ::url::Url::parse("http://invalid.invalid").unwrap())
@@ -263,12 +222,6 @@ impl URL {
             raw_query: self.raw_query.clone(),
             ..Default::default()
         }
-    }
-}
-
-impl From<&URL> for s3lite_urlkit::URL {
-    fn from(url: &URL) -> Self {
-        url.to_net_url()
     }
 }
 

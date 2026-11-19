@@ -1,10 +1,10 @@
 //! `Options.Transport` (a `RoundTripper`) is honoured: every request of the client goes through it. It used to be
 //! dropped on the floor, so a transport wrapper of the caller never ran.
-use s3lite_s3client::{ObjectUpload};
-use crate::common::*;
-use crate::fake::Resp;
+use crate::{ObjectUpload};
+use super::common::*;
+use super::fake::Resp;
 use s3lite_kernel::domain::kernel::roundtrip::{ReqBody, RoundTripper};
-use s3lite_s3client::{credentials, Options};
+use crate::{credentials, Options};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -39,7 +39,7 @@ async fn a_transport_in_the_options_sees_every_request() {
         transport: Some(tr),
         ..Default::default()
     };
-    let resp = s3lite_s3client::new(&fake.host(), options).unwrap();
+    let resp = crate::new(&fake.host(), options).unwrap();
     resp.bucket_exists(&(), "bucket").await.unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert_eq!(fake.last().header("x-forwarded-for"), Some("203.0.113.7"), "the wrapper's header reached the server");
@@ -55,10 +55,9 @@ async fn a_streaming_put_goes_through_the_transport_with_its_body() {
         transport: Some(tr),
         ..Default::default()
     };
-    let resp = s3lite_s3client::new(&fake.host(), options).unwrap();
+    let resp = crate::new(&fake.host(), options).unwrap();
     let data = vec![7u8; 300_000];
-    let mut cursor = std::io::Cursor::new(data.clone());
-    resp.put_object(&(), ObjectUpload::new("bucket", "key", &mut cursor, data.len() as i64), Default::default()).await.unwrap();
+    resp.put_object(&(), ObjectUpload::new("bucket", "key", rd(data.clone()), data.len() as i64), Default::default()).await.unwrap();
     assert!(calls.load(Ordering::SeqCst) >= 1);
     let put = fake.requests().into_iter().find(|request| request.method == "PUT").expect("put");
     assert_eq!(put.header("x-forwarded-for"), Some("203.0.113.7"));

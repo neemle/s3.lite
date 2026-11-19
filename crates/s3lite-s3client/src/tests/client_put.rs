@@ -1,11 +1,11 @@
 //! Uploads: single PUT (streaming signature, unsigned, buffered), multipart, unknown size and the low level Core API.
-use s3lite_s3client::{ObjectUpload};
-use crate::common::*;
-use crate::fake::{Req, Resp};
-use crate::memstore::{md5_hex, MemS3};
+use crate::{ObjectUpload};
+use super::common::*;
+use super::fake::{Req, Resp};
+use super::memstore::{md5_hex, MemS3};
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};
-use s3lite_s3client::{encrypt, PutObjectOptions, to_error_response};
+use crate::{encrypt, PutObjectOptions, to_error_response};
 
 fn sample(n: usize) -> Vec<u8> {
     (0..n).map(|i| ((i * 7) % 253) as u8).collect()
@@ -210,13 +210,13 @@ async fn failing_part_aborts_the_multipart_upload() {
 async fn replicated_multipart_validates_the_source_version_id() {
     let s3 = MemS3::start().await;
     let test_core = core(&s3.fake);
-    let bad = PutObjectOptions { internal: s3lite_s3client::AdvancedPutOptions { source_version_id: "not-a-uuid".into(), ..Default::default() }, ..Default::default() };
+    let bad = PutObjectOptions { internal: crate::AdvancedPutOptions { source_version_id: "not-a-uuid".into(), ..Default::default() }, ..Default::default() };
     let error = test_core.new_multipart_upload(&(), "bucket", "o", bad.clone()).await.unwrap_err();
     assert!(to_error_response(&error).message.contains("invalid versionId"), "{}", error);
     let error = client(&s3.fake).put_object(&(), ObjectUpload::new("bucket", "o", rd(Vec::<u8>::new()), -1), bad).await.unwrap_err();
     assert_eq!(to_error_response(&error).code, "InvalidArgument");
     for item in ["null", "6f1d8f44-2a1f-4a6e-9c8c-0d6a3c1c8a11"] {
-        let ok = PutObjectOptions { internal: s3lite_s3client::AdvancedPutOptions { source_version_id: item.into(), ..Default::default() }, ..Default::default() };
+        let ok = PutObjectOptions { internal: crate::AdvancedPutOptions { source_version_id: item.into(), ..Default::default() }, ..Default::default() };
         test_core.new_multipart_upload(&(), "bucket", "o", ok).await.unwrap();
         assert_eq!(s3.fake.last().q("versionId"), Some(item));
     }

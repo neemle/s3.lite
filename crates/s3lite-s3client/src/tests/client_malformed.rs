@@ -1,7 +1,7 @@
 //! Malformed or unusual server answers: every parser reports garbage as an error, optional parts may be missing.
-use crate::common::*;
-use crate::fake::{Resp};
-use s3lite_s3client::{ListObjectsOptions};
+use super::common::*;
+use super::fake::{Resp};
+use crate::{ListObjectsOptions};
 
 #[tokio::test]
 async fn versioning_without_excluded_prefixes() {

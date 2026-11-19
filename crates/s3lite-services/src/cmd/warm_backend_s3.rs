@@ -108,14 +108,11 @@ fn s3_tier_credentials(conf: &admin_types::TierS3) -> Result<credentials::Creden
             // RoleSessionName has a limited set of characters (https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html)
             session_name = "minio-tier-".to_string() + &must_get_uuid();
         }
-        let web_identity = credentials::IAM {
-            eks_identity: credentials::EKSIdentity {
-                token_file: conf.aws_role_web_identity_token_file.clone(),
-                role_arn: conf.aws_role_arn.clone(),
-                role_session_name: session_name,
-            },
-            ..Default::default()
-        };
+        let web_identity = credentials::IAM::web_identity(credentials::EKSIdentity {
+            token_file: conf.aws_role_web_identity_token_file.clone(),
+            role_arn: conf.aws_role_arn.clone(),
+            role_session_name: session_name,
+        });
         return Ok(credentials::new(Box::new(web_identity)));
     }
     if !conf.access_key.is_empty() && !conf.secret_key.is_empty() {

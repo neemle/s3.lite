@@ -40,7 +40,10 @@ impl std::fmt::Debug for Client {
 
 /// New - instantiate s3.lite client Client, adds automatic verification of signature.
 pub fn new<O: IntoOptions>(endpoint: &str, options: O) -> Result<Client> {
-    let options = options.into_options();
+    new_with(endpoint, options.into_options())
+}
+
+fn new_with(endpoint: &str, options: ClientOptions) -> Result<Client> {
     if endpoint.trim() == "" {
         return Err(anyhow::Error::new(ErrorResponse {
             status_code: 400,
@@ -54,14 +57,11 @@ pub fn new<O: IntoOptions>(endpoint: &str, options: O) -> Result<Client> {
         Some((scheme, host)) => (scheme.to_string(), host.trim_end_matches('/').to_string()),
         None => (if options.secure { "https".to_string() } else { "http".to_string() }, endpoint.trim_end_matches('/').to_string()),
     };
-    if host.contains('/') {
-        // endpoint with a path prefix is kept in Path
-    }
     let (host, path) = match host.split_once('/') {
         Some((host, path)) => (host.to_string(), format!("/{path}")),
         None => (host, String::new()),
     };
-    let endpoint_url = URL { scheme: scheme, host: host, path: path, raw_query: String::new() };
+    let endpoint_url = URL { scheme, host, path, raw_query: String::new() };
     Ok(Client { inner: Arc::new(ClientInner::new(endpoint_url, options)?) })
 }
 
@@ -538,11 +538,6 @@ impl Core {
         check_bucket(bucket_name)?;
         check_object(object_name)?;
         self.inner.get_object(bucket_name, object_name, &options).await
-    }
-
-    /// StatObject is a lower level API implemented to support special conditions matching etag, modtime on a request.
-    pub async fn stat_object<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, options: StatObjectOptions) -> Result<ObjectInfo> {
-        self.inner.stat_object(bucket_name, object_name, &options).await
     }
 }
 

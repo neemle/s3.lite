@@ -1,8 +1,8 @@
 //! Remaining client paths: signature flavours of streaming uploads and the health check probe outcomes.
-use s3lite_s3client::{ObjectUpload};
-use crate::common::*;
-use crate::memstore::MemS3;
-use s3lite_s3client::{credentials, PutObjectOptions};
+use crate::{ObjectUpload};
+use super::common::*;
+use super::memstore::MemS3;
+use crate::{credentials, PutObjectOptions};
 
 #[tokio::test]
 async fn anonymous_clients_send_unsigned_requests() {
