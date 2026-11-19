@@ -24,7 +24,21 @@ scripted-http = ["dep:tokio"]
 # A running erasure server of the services layer in the test process (src/services_server.rs): four temporary drives under a real object layer and the service shells the boot wires.
 services-server = ["dep:s3lite-services", "dep:s3lite-ctx", "dep:s3lite-types", "dep:s3lite-ports", "dep:s3lite-erasure", "dep:s3lite-time", "dep:async-trait", "dep:anyhow", "dep:parking_lot", "dep:futures", "dep:tokio"]
 
+# Sites of a site replication setup in one process (src/site_pair.rs): loopback listeners that serve the site RPC and the S3 calls site replication makes.
+site-pair = ["services-server", "dep:s3lite-sitepb", "dep:s3lite-admin-types", "dep:s3lite-s3client", "dep:hyper", "dep:hyper-util", "dep:http", "dep:http-body-util", "dep:tonic", "dep:tower", "dep:chrono", "dep:bytes"]
+
 [dependencies]
+s3lite-sitepb = { path = "../s3lite-sitepb", optional = true }
+s3lite-admin-types = { path = "../s3lite-admin-types", optional = true }
+s3lite-s3client = { path = "../s3lite-s3client", optional = true }
+hyper = { workspace = true, features = ["http1", "http2", "server"], optional = true }
+hyper-util = { workspace = true, features = ["tokio", "server-auto", "http1", "http2"], optional = true }
+http = { workspace = true, optional = true }
+http-body-util = { workspace = true, optional = true }
+tonic = { workspace = true, optional = true }
+tower = { workspace = true, optional = true }
+chrono = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
 s3lite-s3-api = { path = "../s3lite-s3-api", optional = true }
 s3lite-services = { path = "../s3lite-services", optional = true }
 s3lite-ctx = { path = "../s3lite-ctx", optional = true }

@@ -2,6 +2,8 @@
 //! `s3lite-testkit = { path = "../s3lite-testkit" }` under `[dev-dependencies]` only; it must never
 //! appear in a normal `[dependencies]` table (archlint --cargo rejects that).
 
+#[cfg(feature = "site-pair")]
+pub mod site_pair;
 #[cfg(feature = "kafka-broker")]
 pub mod kafka_broker;
 #[cfg(feature = "oidc-provider")]
