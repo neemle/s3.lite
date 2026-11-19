@@ -59,7 +59,7 @@ impl Calls {
 }
 
 /// Every call of the peer server with the keys of its query it cannot go without.
-const CALLS: [(&str, &[&str]); 10] = [
+const CALLS: [(&str, &[&str]); 8] = [
     (PEER_REST_METHOD_HEALTH, &[]),
     (PEER_REST_METHOD_VERIFY_BINARY, &[PEER_RESTURL, PEER_REST_SHA256_SUM, PEER_REST_RELEASE_INFO]),
     (PEER_REST_METHOD_COMMIT_BINARY, &[]),
