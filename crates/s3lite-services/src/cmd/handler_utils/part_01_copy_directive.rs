@@ -224,10 +224,9 @@ pub(crate) fn extract_metadata_from_mime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap
             if !strings_has_prefix_fold(key, prefix) {
                 continue;
             }
-            if let Some(value) = nv.get(&xhttp::hdr::canonical_key(key)) {
-                map.insert(key.clone(), value.join(","));
-                break;
-            }
+            // `nv` holds every key of `v` in its canonical spelling, so the lookup always finds it.
+            map.insert(key.clone(), nv[&xhttp::hdr::canonical_key(key)].join(","));
+            break;
         }
     }
     Ok(())

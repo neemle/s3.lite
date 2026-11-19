@@ -9,3 +9,6 @@ pub use part_01_slash_separator::*;
 pub use part_02_profiler_wrapper::*;
 pub use part_03_new_http_transport::*;
 pub use part_04_open_id_client_app_params::*;
+
+#[cfg(test)]
+mod tests;

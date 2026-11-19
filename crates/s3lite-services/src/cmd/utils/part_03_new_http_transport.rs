@@ -84,22 +84,12 @@ pub(crate) fn likely_unescape_generic(path: &str, escape_fn: impl Fn(&str) -> Re
 }
 
 pub fn update_req_context(ctx: &Ctx, objects: &[ObjectV]) -> Ctx {
-    let ctx = ctx.clone();
-    let ctx = &ctx;
-    let request = logger::get_req_info(ctx);
-    if let Some(request) = request {
-        // TODO(port): Go mutates req under req.Lock() and re-sets it; ReqInfo is immutable behind an Arc here, so clone-and-replace.
-        let mut request = (*request).clone();
-        request.objects = Vec::with_capacity(objects.len());
-        for ov in objects.iter() {
-            request.objects.push(logger::ObjectVersion {
-                object_name: ov.object_name.clone(),
-                version_id: ov.version_id.clone(),
-            });
-        }
-        return logger::set_req_info(ctx, Arc::new(request));
-    }
-    ctx.clone()
+    // The request info of a context is always there (a context without one carries an empty value), so the objects are always set.
+    let request = logger::request_info(ctx);
+    // TODO(port): Go mutates req under req.Lock() and re-sets it; ReqInfo is immutable behind an Arc here, so clone-and-replace.
+    let mut request = (*request).clone();
+    request.objects = objects.iter().map(|ov| logger::ObjectVersion { object_name: ov.object_name.clone(), version_id: ov.version_id.clone() }).collect();
+    logger::set_req_info(ctx, Arc::new(request))
 }
 
 // Returns context with ReqInfo details set in the context: the request info of a call of the head with the route variables
@@ -230,9 +220,7 @@ pub fn audit_log_internal(runtime: &RuntimeState, ctx: &Ctx, mut options: AuditL
 
     // Merge tag information if found - this is currently needed for tags
     // set during decommissioning.
-    if let Some(req_info) = logger::get_req_info(ctx) {
-        req_info.populate_tags_map(Some(&mut options.tags));
-    }
+    logger::request_info(ctx).populate_tags_map(Some(&mut options.tags));
     let ctx = logger::set_audit_entry(ctx, Arc::new(entry));
     logger::audit_log(&ctx);
 }
