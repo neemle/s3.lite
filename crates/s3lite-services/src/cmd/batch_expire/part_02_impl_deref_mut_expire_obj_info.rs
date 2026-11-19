@@ -159,8 +159,6 @@ pub struct PurgedCounts {
 enum PurgeStep {
     /// Nothing more: the key is expired, or left as it is.
     Done,
-    /// The job is stopped for its submitter.
-    Stop,
     /// The purge stopped at its budget after it removed versions: continue without spending an attempt.
     Progress,
     /// The attempt failed: try again.
@@ -169,9 +167,6 @@ enum PurgeStep {
 
 impl PurgeStep {
     fn after_failure(error: &Error, progressed: bool, counts: &mut BatchCounts) -> PurgeStep {
-        if is_batch_job_stopped(error) {
-            return PurgeStep::Stop;
-        }
         // Changed since the walk matched it: not expired.
         if errors_is(error, &DeleteAllError::DeleteAllChanged) {
             return PurgeStep::Done;
@@ -408,7 +403,7 @@ impl ExpireRun {
             match self.try_purge(entry, attempt, &mut purged, counts).await? {
                 PurgeStep::Done => return Ok(()),
                 PurgeStep::Progress => continue,
-                PurgeStep::Stop | PurgeStep::Retry => attempt += 1,
+                PurgeStep::Retry => attempt += 1,
             }
         }
         counts.expire_all_failed(entry, purged);
@@ -432,8 +427,10 @@ impl ExpireRun {
         let Err(error) = result else {
             return Ok(PurgeStep::Done);
         };
+        if is_batch_job_stopped(&error) {
+            return Err(error);
+        }
         match PurgeStep::after_failure(&error, outcome.removed > 0, counts) {
-            PurgeStep::Stop => Err(error),
             PurgeStep::Retry => {
                 self.ensure_running()?;
                 batch_log_if(&self.ctx, anyhow!("Failed to expire {}/{} due to {} (attempts={})", entry.bucket, entry.name, error, attempt), &[]);

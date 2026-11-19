@@ -1,0 +1,36 @@
+//! The reply headers of objects whose metadata is odd: sizes that cannot be told, tags that were not asked for, and the
+//! metadata the server never sends back.
+use crate::prelude::*;
+use s3lite_ctx::Ctx;
+use s3lite_services::internal::http as xhttp;
+
+async fn headers_of(object: ObjectInfo, options: ObjectOptions) -> (Result<()>, ::http::HeaderMap) {
+    let server = s3lite_testkit::services_server::TestServer::start("header-gaps").await;
+    let ctx = Ctx::background();
+    let env = HeaderEnv { app: server.app, ctx: &ctx };
+    let mut headers = ::http::HeaderMap::new();
+    let outcome = set_object_headers(&env, &mut headers, object, None, options).await;
+    (outcome, headers)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_object_whose_original_size_cannot_be_told_is_an_error() {
+    let mut object = ObjectInfo { bucket: "bucket".into(), name: "key".into(), size: 5, ..Default::default() };
+    object.user_defined.insert(format!("{}compression", RESERVED_METADATA_PREFIX), "klauspost/compress/s2".into());
+    let (outcome, _) = headers_of(object, ObjectOptions::default()).await;
+    assert!(outcome.is_err(), "a compressed object without a recorded size and parts has no original size");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn tags_are_not_reported_for_an_object_without_tags_and_empty_metadata_is_sent_as_it_is() {
+    let mut object = ObjectInfo { bucket: "bucket".into(), name: "key".into(), size: 1, ..Default::default() };
+    object.user_defined.insert("x-amz-meta-empty".into(), String::new());
+    object.user_defined.insert(xhttp::AMZ_META_UNENCRYPTED_CONTENT_LENGTH.into(), "12".into());
+    object.user_defined.insert(xhttp::AMZ_META_UNENCRYPTED_CONTENT_MD5.into(), "abc".into());
+    let options = ObjectOptions { tagging_count: true, tagging: true, ..Default::default() };
+    let (outcome, headers) = headers_of(object, options).await;
+    outcome.unwrap();
+    assert!(headers.get("x-amz-tagging-count").is_none(), "no tags, no count");
+    assert_eq!(headers.get("x-amz-meta-empty").map(|value| value.as_bytes().to_vec()), Some(Vec::new()));
+    assert!(headers.keys().all(|name| !name.as_str().contains("unencrypted")), "the sizes and hashes of the plain text stay on the server");
+}

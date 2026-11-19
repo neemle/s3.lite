@@ -195,7 +195,7 @@ impl ExpiryState {
             return;
         };
         // select { case <-GlobalContext.Done(): case worker <- operation: default: ... }
-        if !GLOBAL_CONTEXT.is_cancelled() && worker.try_send(Some(Box::new(operation))).is_err() {
+        if !self.ctx.is_cancelled() && worker.try_send(Some(Box::new(operation))).is_err() {
             missed.fetch_add(1, Ordering::SeqCst);
         }
     }

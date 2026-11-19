@@ -89,12 +89,7 @@ pub async fn wait_for_low_io(max_io: i64, max_wait: Duration, current_io: impl F
 }
 
 pub fn current_httpio(app: &AppState) -> i64 {
-    let http_server = new_http_server_of(app);
-    if http_server.is_none() {
-        return 0;
-    }
-
-    http_server.unwrap().get_request_count() as i64 - active_listeners(app)
+    new_http_server_of(app).map_or(0, |http_server| http_server.get_request_count() as i64 - active_listeners(app))
 }
 
 pub async fn wait_for_low_http_req(app: &AppState) {

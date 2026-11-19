@@ -337,15 +337,17 @@ async fn an_item_that_lost_the_quorum_says_so_in_its_detail() {
         after: admin_types::HealResultDrives { drives: vec![drive(admin_types::DRIVE_STATE_OK), drive(admin_types::DRIVE_STATE_OK), drive("offline")] },
         ..Default::default()
     };
-    let replies = Arc::new(parking_lot::Mutex::new(vec![enough, lost]));
+    let no_parity = HealResultItem { parity_blocks: 0, data_blocks: 4, ..Default::default() };
+    let not_more_data = HealResultItem { parity_blocks: 2, data_blocks: 2, ..Default::default() };
+    let replies = Arc::new(parking_lot::Mutex::new(vec![no_parity, not_more_data, enough, lost]));
     let worker = serve_heal_tasks(app, move |_| HealResult { result: replies.lock().pop().unwrap(), err: None });
     let sequence = sequence_of(app, "bucket", "", "token", true);
-    for object in ["lost", "enough"] {
+    for object in ["lost", "enough", "equal", "none"] {
         sequence.queue_heal_task(HealSource { bucket: "bucket".into(), object: object.into(), ..Default::default() }, admin_types::HEAL_ITEM_OBJECT).await.unwrap();
     }
     let items = status_of(&sequence).items;
     assert_eq!(items[0].detail, "quorum loss - expected 2 minimum, got drive states in OK 1");
-    assert!(items[1].detail.is_empty());
+    assert!(items[1].detail.is_empty() && items[2].detail.is_empty() && items[3].detail.is_empty());
     worker.abort();
 }
 
@@ -471,8 +473,9 @@ async fn a_sequence_that_cannot_traverse_ends_stopped_with_the_failure() {
 async fn a_sequence_that_is_stopped_while_it_runs_finishes() {
     let server = TestServer::start("heal-stop").await;
     server.make_bucket("alpha").await;
-    // nobody answers the tasks, so the traversal waits
-    let sequence = new_heal_sequence(server.app, Ctx::background(), request("alpha", "", false));
+    // the heal routine of a state of its own has no worker, so the traversal waits for an answer
+    let routine_state = bare_app();
+    let sequence = sequence_of(routine_state, "alpha", "", "token", true);
     let running = tokio::spawn({
         let (sequence, objects) = (sequence.clone(), server.objects());
         async move { sequence.heal_sequence_start(objects).await }
@@ -481,9 +484,26 @@ async fn a_sequence_that_is_stopped_while_it_runs_finishes() {
     sequence.stop();
     tokio::time::timeout(Duration::from_secs(30), running).await.expect("the sequence stops").unwrap();
     assert!(sequence.has_ended());
-    // the traversal ends with the stop signal as well: whichever the sequence notices first, it ended
-    let summary = status_of(&sequence).summary;
-    assert!(summary == "finished" || summary == "stopped", "{summary}");
+    assert_eq!(status_of(&sequence).summary, "finished");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_end_of_a_traversal_is_signaled_once() {
+    let app = bare_app();
+    let sequence = sequence_of(app, "", "", BACKGROUND_HEAL_TOKEN, true);
+    let objects = TestServer::start("heal-twice").await.objects();
+    sequence.traverse_and_heal(objects.clone()).await;
+    // the sender is gone after the first end: a second traversal has nobody to tell
+    sequence.traverse_and_heal(objects).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_meta_data_of_a_stopped_sequence_is_not_queued() {
+    let app = bare_app();
+    let sequence = sequence_of(app, "", "", "token", true);
+    sequence.stop();
+    let refused = sequence.queue_meta_heal_task("bucket".into(), "object".into(), String::new()).await.unwrap_err();
+    assert!(s3lite_errkit::has(&refused, &HealOpsError::HealStopSignalled));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -35,7 +35,7 @@ impl HealSequence {
     }
 
     // Queues the heal of one meta entry, unless the sequence is being stopped.
-    async fn queue_meta_heal_task(&self, bucket: String, object: String, version_id: String) -> Result<()> {
+    pub async fn queue_meta_heal_task(&self, bucket: String, object: String, version_id: String) -> Result<()> {
         if self.is_quitting() {
             return Err(anyhow::Error::new(HealOpsError::HealStopSignalled));
         }

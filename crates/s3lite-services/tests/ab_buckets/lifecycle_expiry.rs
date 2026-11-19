@@ -141,14 +141,23 @@ async fn a_task_that_finds_no_worker_or_a_stopped_one_is_counted_as_missed() {
     *state.workers.write() = Some(Arc::new(Vec::new()));
     assert!(state.get_worker_ch(1).is_none(), "an empty set of workers is no worker");
 
-    // workers that have stopped take nothing
-    let stopped = state_of(&server, 1);
-    stopped.ctx.cancel();
-    eventually("the worker stopped", async || {
-        stopped.enqueue_by_days(info.clone(), lifecycle::Event::default(), LC_EVENT_SRC_SCANNER);
-        stopped.stats.missed_tasks() > 0
-    })
-    .await;
+    // a worker that has quit takes nothing more: the task is missed
+    let quit = state_of(&server, 1);
+    let worker = quit.get_worker_ch(0).unwrap();
+    worker.send(None).await.unwrap();
+    eventually("the worker quit", async || worker.is_closed()).await;
+    quit.enqueue_by_days(info.clone(), lifecycle::Event::default(), LC_EVENT_SRC_SCANNER);
+    assert_eq!(quit.stats.missed_tasks(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_state_that_is_shut_down_takes_no_task_and_counts_none_as_missed() {
+    let server = server_with_bucket("lcx-shutdown").await;
+    let state = state_of(&server, 1);
+    state.ctx.cancel();
+    let info = ObjectInfo { bucket: BUCKET.into(), name: "k".into(), ..Default::default() };
+    state.enqueue_by_days(info, lifecycle::Event::default(), LC_EVENT_SRC_SCANNER);
+    assert_eq!(state.stats.missed_tasks(), 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

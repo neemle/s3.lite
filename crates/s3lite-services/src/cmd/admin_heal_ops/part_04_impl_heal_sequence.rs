@@ -214,8 +214,8 @@ impl HealSequence {
         tokio::select! {
             outcome = receiver.recv() => {
                 // err, ok := <-h.traverseAndHealDoneCh
-                let Some(traversal_error) = outcome else { return }; // !ok
-                self.record_traversal_end(traversal_error);
+                // a closed channel without a message cannot happen: the traversal sends its end before it closes
+                self.record_traversal_end(outcome.flatten());
             }
             _ = self.ctx.cancelled() => self.finish_stopped(),
         }
@@ -241,9 +241,7 @@ impl HealSequence {
     // Puts the task in the queue without waiting for room or for the result.
     fn try_queue_heal_task(&self, task: HealTask) {
         // Err: task queue is full, no more workers, we shall move on and heal later.
-        if self.heal.background_heal_routine.tasks.try_send(task.clone()).is_ok() && *SERVER_DEBUG_LOG {
-            println!("Task in the queue: {task:?}");
-        }
+        let _ = self.heal.background_heal_routine.tasks.try_send(task);
     }
 
     // The heal result of a task becomes a result item for the client: failures and quorum loss are described in its detail.
@@ -307,11 +305,7 @@ impl HealSequence {
         let (response_sender, response_receiver) = mpsc::channel::<HealResult>(1);
         task.resp_ch = Some(response_sender);
         tokio::select! {
-            _queued = self.heal.background_heal_routine.tasks.send(task.clone()) => {
-                if *SERVER_DEBUG_LOG {
-                    println!("Task in the queue: {task:?}");
-                }
-            }
+            _queued = self.heal.background_heal_routine.tasks.send(task) => {}
             _ = self.ctx.cancelled() => {
                 return Ok(());
             }

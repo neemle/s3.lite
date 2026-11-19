@@ -62,10 +62,7 @@ impl SourceWalk {
     }
 
     fn walk_options(&self) -> WalkOptions {
-        let mut quorum = env::get_value(WALK_QUORUM_ENV, "strict");
-        if quorum.is_empty() {
-            quorum = "strict".to_string();
-        }
+        let quorum = env::get_value(WALK_QUORUM_ENV, "strict");
         let (filter, involves_s3) = (self.run.filter.clone(), self.run.replication.involves_s3());
         WalkOptions { filter: Some(Arc::new(move |info: FileInfo| filter.selects_for_push(&info, involves_s3))), ask_disks: quorum, ..Default::default() }
     }

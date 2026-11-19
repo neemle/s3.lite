@@ -162,19 +162,22 @@ impl RotateRun {
 
     /// The counts of the object once it is done, or `None` when it is not: the job is stopped or its run ended.
     async fn rotate_with_retries(&self, object: &ObjectInfo) -> Option<BatchCounts> {
-        for attempt in 1..=self.retry_attempts {
+        let mut attempt = 1;
+        loop {
             match self.rotate_attempt(object, attempt).await {
                 RotateAttempt::Rotated => return Some(BatchCounts { objects: 1, ..Default::default() }),
                 RotateAttempt::Locked => return Some(BatchCounts { versions_skipped: 1, ..Default::default() }),
                 RotateAttempt::Abandoned => return None,
-                RotateAttempt::Failed(_) if attempt < self.retry_attempts => self.pause_before_retry().await,
-                RotateAttempt::Failed(error) => {
+                RotateAttempt::Failed(error) if attempt >= self.retry_attempts => {
                     self.audit_failure(object, &error);
                     return Some(BatchCounts { objects_failed: 1, ..Default::default() });
                 }
+                RotateAttempt::Failed(_) => {
+                    self.pause_before_retry().await;
+                    attempt += 1;
+                }
             }
         }
-        Some(BatchCounts::default())
     }
 
     async fn rotate_attempt(&self, object: &ObjectInfo, attempt: i64) -> RotateAttempt {

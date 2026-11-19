@@ -36,23 +36,18 @@ impl SourceListing {
 
     async fn list_prefixes(self, sender: tokio::sync::mpsc::Sender<s3c::ObjectInfo>) {
         for prefix in self.run.replication.listing_prefixes() {
-            if !self.forward_prefix(prefix, &sender).await {
-                return;
-            }
+            self.forward_prefix(prefix, &sender).await;
         }
     }
 
-    // Forwards the objects under the prefix. Returns false when the receiver is gone.
-    async fn forward_prefix(&self, prefix: String, sender: &tokio::sync::mpsc::Sender<s3c::ObjectInfo>) -> bool {
+    // Forwards the objects under the prefix. The feed reads the listing to its end, so the receiver is there until then.
+    async fn forward_prefix(&self, prefix: String, sender: &tokio::sync::mpsc::Sender<s3c::ObjectInfo>) {
         let source = &self.run.replication.source;
         let options = s3c::ListObjectsOptions { prefix, with_versions: source.type_ == BATCH_JOB_REPLICATE_RESOURCE_REMOTE, recursive: true, with_metadata: true };
         let mut listed = self.run.core.client.list_objects(&self.ctx, &source.bucket, options);
         while let Some(object) = listed.recv().await {
-            if sender.send(object).await.is_err() {
-                return false;
-            }
+            let _ = sender.send(object).await;
         }
-        true
     }
 
     /// The object to replicate for a listed one, or `None` when it is left out or the attempt does not take more.

@@ -231,7 +231,7 @@ impl BucketMetadata {
         header.extend_from_slice(&BUCKET_METADATA_VERSION.to_le_bytes());
 
         // Marshal the bucket metadata
-        let data = self.marshal_msg(header)?;
+        let data = self.encode_msg(header);
 
         let config_file = pathx::join(&[BUCKET_META_PREFIX, &self.name, BUCKET_METADATA_FILE]);
         save_config(ctx, api, &config_file, &data).await

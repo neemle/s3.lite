@@ -146,7 +146,11 @@ pub async fn run(env: &Env, id: &str, plan: &Plan) -> Result<()> {
 }
 
 pub async fn run_as(env: &Env, id: &str, plan: &Plan, submitter: BatchJobSubmitter) -> Result<()> {
-    let definition = plan.definition(env);
+    run_definition(env, id, plan.definition(env), submitter).await
+}
+
+/// Runs a job of a definition the plan does not describe.
+pub async fn run_definition(env: &Env, id: &str, definition: BatchJobReplicateV1, submitter: BatchJobSubmitter) -> Result<()> {
     let job = Arc::new(request_of(id, &definition, submitter));
     definition.start(&Ctx::background(), env.server.objects(), job, env.server.app).await
 }

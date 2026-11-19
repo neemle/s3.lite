@@ -5,16 +5,21 @@ use super::*;
 use crate::prelude::*;
 
 impl BucketMetadata {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 27);
-        output = self.encode_fields_1(output)?;
-        output = self.encode_fields_2(output)?;
-        output = self.encode_fields_3(output)?;
-        Ok(output)
+        output = self.encode_fields_1(output);
+        output = self.encode_fields_2(output);
+        output = self.encode_fields_3(output);
+        output
     }
 
-    fn encode_fields_1(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
+    }
+
+    fn encode_fields_1(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "Name");
         output = msgp::append_string(output, &self.name);
         output = msgp::append_string(output, "Created");
@@ -37,10 +42,10 @@ impl BucketMetadata {
         output = msgp::append_bytes(output, &self.tagging_config_xml[..]);
         output = msgp::append_string(output, "QuotaConfigJSON");
         output = msgp::append_bytes(output, &self.quota_config_json[..]);
-        Ok(output)
+        output
     }
 
-    fn encode_fields_2(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    fn encode_fields_2(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "ReplicationConfigXML");
         output = msgp::append_bytes(output, &self.replication_config_xml[..]);
         output = msgp::append_string(output, "BucketTargetsConfigJSON");
@@ -63,10 +68,10 @@ impl BucketMetadata {
         output = msgp::append_go_time(output, self.replication_config_updated_at.clone());
         output = msgp::append_string(output, "VersioningConfigUpdatedAt");
         output = msgp::append_go_time(output, self.versioning_config_updated_at.clone());
-        Ok(output)
+        output
     }
 
-    fn encode_fields_3(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    fn encode_fields_3(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "LifecycleConfigUpdatedAt");
         output = msgp::append_go_time(output, self.lifecycle_config_updated_at.clone());
         output = msgp::append_string(output, "NotificationConfigUpdatedAt");
@@ -77,7 +82,7 @@ impl BucketMetadata {
         output = msgp::append_go_time(output, self.bucket_targets_config_meta_updated_at.clone());
         output = msgp::append_string(output, "CorsConfigUpdatedAt");
         output = msgp::append_go_time(output, self.cors_config_updated_at.clone());
-        Ok(output)
+        output
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

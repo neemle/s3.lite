@@ -4,8 +4,10 @@ mod prelude;
 
 mod common;
 mod definitions;
+mod direct;
 mod locked_pull;
 mod memory_s3;
+mod more;
 mod pull;
 mod push;
 mod validation;

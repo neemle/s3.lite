@@ -376,3 +376,9 @@ async fn the_metadata_of_a_missing_volume_is_new_only_on_a_single_drive_server()
     server.app.rt.is_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     assert!(single.is_ok());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_server_without_a_quota_system_enforces_no_quota() {
+    let bare: &'static AppState = Box::leak(Box::new(AppState::new()));
+    enforce_bucket_quota_hard(&bare.buckets, &ctx(), BUCKET, 1 << 40).await.unwrap();
+}

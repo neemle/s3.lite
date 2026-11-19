@@ -5,7 +5,6 @@ use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::gojson;
-use serde_json::value::RawValue;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::encryption as bucketsse;
 use crate::internal::bucket::object::lock as objectlock;
@@ -54,85 +53,79 @@ pub fn effective_bucket_versioning(data: &[u8], lock_enabled: bool) -> Vec<u8> {
 
 // A parsed policy still contains map-backed sets with nondeterministic Marshal
 // order. Sort every set array recursively, including statements and conditions.
-// RawMessage keeps integer values intact; decoding through float64 would not.
+// The value keeps integers as they are (serde_json holds them as i64 or u64).
 pub fn canonical_bucket_policy_json(data: &[u8]) -> Result<Option<Vec<u8>>> {
     let data = data.trim_ascii();
     if data.is_empty() {
         return Ok(None);
     }
-    canonical_json(data).map(|canonical| Some(canonical.into_bytes()))
+    let value: serde_json::Value = serde_json::from_slice(data)?;
+    Ok(Some(canonical_text(&value).into_bytes()))
 }
 
-// The canonical form of one JSON value.
-fn canonical_json(data: &[u8]) -> Result<String> {
-    match data.first() {
-        Some(b'{') => canonical_object(data),
-        Some(b'[') => canonical_array(data),
-        _ => {
-            // a scalar: validate and keep the (already trimmed) token
-            serde_json::from_slice::<serde::de::IgnoredAny>(data)?;
-            Ok(String::from_utf8_lossy(data).into_owned())
+// The canonical text of a JSON value: object keys in order, arrays sorted by the text of their canonical elements.
+fn canonical_text(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::Array(elements) => {
+            let mut texts: Vec<String> = elements.iter().map(canonical_text).collect();
+            texts.sort();
+            format!("[{}]", texts.join(","))
         }
+        serde_json::Value::Object(fields) => {
+            let sorted: BTreeMap<&String, &serde_json::Value> = fields.iter().collect();
+            let texts: Vec<String> = sorted.iter().map(|(name, field)| format!("{}:{}", serde_json::Value::String((*name).clone()), canonical_text(field))).collect();
+            format!("{{{}}}", texts.join(","))
+        }
+        scalar => scalar.to_string(),
     }
 }
 
-fn canonical_object(data: &[u8]) -> Result<String> {
-    let mut object: BTreeMap<String, Box<RawValue>> = serde_json::from_slice(data)?;
-    for value in object.values_mut() {
-        *value = canonical_raw(value)?;
-    }
-    Ok(String::from_utf8_lossy(&gojson::to_vec(&object)?).into_owned())
-}
-
-fn canonical_array(data: &[u8]) -> Result<String> {
-    let mut elements: Vec<Box<RawValue>> = serde_json::from_slice(data)?;
-    for value in elements.iter_mut() {
-        *value = canonical_raw(value)?;
-    }
-    elements.sort_by(|left, right| left.get().cmp(right.get()));
-    Ok(String::from_utf8_lossy(&gojson::to_vec(&elements)?).into_owned())
-}
-
-// canonicalRaw canonicalizes one raw element of a document.
-fn canonical_raw(value: &RawValue) -> Result<Box<RawValue>> {
-    Ok(RawValue::from_string(canonical_json(value.get().as_bytes())?)?)
+// The value of a plain data type (strings, sets, maps of strings) as JSON; such a type always serializes.
+fn json_of<Data: Serialize>(data: &Data) -> serde_json::Value {
+    serde_json::to_value(data).unwrap_or_default()
 }
 
 // Encode the validated policy fields explicitly: BPStatement's required
 // Action/Resource tags otherwise try to marshal empty sets for the supported
 // NotAction/NotResource alternatives. This stays within the existing schema.
 pub fn canonical_bucket_policy(config: &policy::BucketPolicy) -> Result<Option<Vec<u8>>> {
+    Ok(canonical_policy_key(config))
+}
+
+// The canonical form of a policy; none for a blank policy.
+fn canonical_policy_key(config: &policy::BucketPolicy) -> Option<Vec<u8>> {
     if config.is_blank() {
-        return Ok(None);
+        return None;
     }
-    let mut doc: BTreeMap<String, serde_json::Value> = BTreeMap::new();
-    doc.insert("Version".to_string(), serde_json::to_value(&config.version)?);
+    let mut document = serde_json::Map::new();
+    document.insert("Version".to_string(), json_of(&config.version));
     if !config.id.is_empty() {
-        doc.insert("ID".to_string(), serde_json::to_value(&config.id)?);
+        document.insert("ID".to_string(), json_of(&config.id));
     }
-    let statements = config.statements.iter().map(canonical_statement).collect::<Result<Vec<_>>>()?;
-    doc.insert("Statement".to_string(), serde_json::to_value(&statements)?);
-    canonical_bucket_policy_json(&gojson::to_vec(&doc)?)
+    let statements: Vec<serde_json::Value> = config.statements.iter().map(|statement| serde_json::Value::Object(canonical_statement(statement))).collect();
+    document.insert("Statement".to_string(), serde_json::Value::Array(statements));
+    Some(canonical_text(&serde_json::Value::Object(document)).into_bytes())
 }
 
 // The fields of one policy statement by their document names; the optional ones only when they are set.
-fn canonical_statement(statement: &policy::BPStatement) -> Result<BTreeMap<String, serde_json::Value>> {
-    let mut fields: BTreeMap<String, serde_json::Value> = BTreeMap::new();
-    fields.insert("Effect".to_string(), serde_json::to_value(&statement.effect)?);
-    fields.insert("Principal".to_string(), serde_json::to_value(&statement.principal)?);
-    let mut put_unless_empty = |name: &str, is_empty: bool, value: std::result::Result<serde_json::Value, serde_json::Error>| -> Result<()> {
+fn canonical_statement(statement: &policy::BPStatement) -> serde_json::Map<String, serde_json::Value> {
+    let mut fields = serde_json::Map::new();
+    fields.insert("Effect".to_string(), json_of(&statement.effect));
+    fields.insert("Principal".to_string(), json_of(&statement.principal));
+    let optional = [
+        ("Sid", statement.sid.is_empty(), json_of(&statement.sid)),
+        ("Action", statement.actions.is_empty(), json_of(&statement.actions)),
+        ("NotAction", statement.not_actions.is_empty(), json_of(&statement.not_actions)),
+        ("Resource", statement.resources.is_empty(), json_of(&statement.resources)),
+        ("NotResource", statement.not_resources.is_empty(), json_of(&statement.not_resources)),
+        ("Condition", statement.conditions.is_empty(), json_of(&statement.conditions)),
+    ];
+    for (name, is_empty, value) in optional {
         if !is_empty {
-            fields.insert(name.to_string(), value?);
+            fields.insert(name.to_string(), value);
         }
-        Ok(())
-    };
-    put_unless_empty("Sid", statement.sid.is_empty(), serde_json::to_value(&statement.sid))?;
-    put_unless_empty("Action", statement.actions.is_empty(), serde_json::to_value(&statement.actions))?;
-    put_unless_empty("NotAction", statement.not_actions.is_empty(), serde_json::to_value(&statement.not_actions))?;
-    put_unless_empty("Resource", statement.resources.is_empty(), serde_json::to_value(&statement.resources))?;
-    put_unless_empty("NotResource", statement.not_resources.is_empty(), serde_json::to_value(&statement.not_resources))?;
-    put_unless_empty("Condition", statement.conditions.is_empty(), serde_json::to_value(&statement.conditions))?;
-    Ok(fields)
+    }
+    fields
 }
 
 // A document with itself as its comparison key.
@@ -150,7 +143,7 @@ fn policy_payload(bucket: &str, data: Vec<u8>) -> Result<(Vec<u8>, Vec<u8>)> {
     if config.is_blank() {
         return Ok((Vec::new(), Vec::new()));
     }
-    let key = canonical_bucket_policy(&config)?.unwrap_or_default();
+    let key = canonical_policy_key(&config).unwrap_or_default();
     Ok((data, key))
 }
 

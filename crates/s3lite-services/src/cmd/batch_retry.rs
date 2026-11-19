@@ -139,7 +139,6 @@ async fn authorize_batch_start(app: &'static AppState, ctx: &Ctx, head: &ReqHead
 #[derive(Clone, Default)]
 pub struct BatchJobOwner {
     pub req: Option<Arc<BatchJobRequest>>,
-    pub cancel: Option<Ctx>,
     pub state: String,
     pub retries: u32,
     pub due: Option<Instant>,
@@ -155,7 +154,7 @@ impl BatchJobPool {
             Some(request) => Arc::ptr_eq(request, job),
             None => false,
         };
-        if !same || owner.state != "queued" || job.ctx.err().is_some() || self.ctx.err().is_some() {
+        if !same || owner.state != "queued" || job.ctx.err().is_some() {
             return false;
         }
         owner.state = "running".to_string();
@@ -173,15 +172,13 @@ impl BatchJobPool {
         if !same || owner.state != "running" {
             return;
         }
-        if err.is_some_and(is_batch_job_unavailable) && job.ctx.err().is_none() && self.ctx.err().is_none() {
+        if err.is_some_and(is_batch_job_unavailable) && job.ctx.err().is_none() {
             owner.due = Some(Instant::now() + batch_job_retry_delay(owner.retries));
             owner.retries += 1;
             owner.state = "paused".to_string();
             return;
         }
-        if let Some(cancel) = &owner.cancel {
-            cancel.cancel();
-        }
+        job.ctx.cancel();
         if discovery_done {
             st.job_owners.remove(&job.id);
         } else {

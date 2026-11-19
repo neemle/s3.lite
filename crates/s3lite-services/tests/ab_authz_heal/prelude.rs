@@ -3,3 +3,4 @@ pub use anyhow::{Error, Result, anyhow};
 pub use s3lite_ports::cmd::*;
 pub use s3lite_services::cmd::*;
 pub use s3lite_types::cmd::*;
+pub use s3lite_types::reloc::reserved::*;

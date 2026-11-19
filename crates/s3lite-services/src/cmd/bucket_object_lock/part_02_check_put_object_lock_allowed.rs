@@ -62,12 +62,14 @@ impl PutLockCheck<'_> {
         if !options.version_id.is_empty() && !self.replica_trusted {
             lock = self.stored_lock(options).await?;
         }
+        let mut requested_hold = objectlock::ObjectLegalHold::default();
         if legal_hold_requested {
-            lock.legal_hold = self.requested_legal_hold()?;
+            requested_hold = self.requested_legal_hold()?;
+            lock.legal_hold = requested_hold.clone();
             Self::granted(self.legal_hold_perm_err)?;
         }
         if retention_requested {
-            return self.requested_lock();
+            return self.requested_lock(requested_hold);
         }
         if self.replica_trusted { // replica inherits retention metadata only from source
             return Ok(PutObjectLock { legal_hold: lock.legal_hold, ..Default::default() });
@@ -123,9 +125,8 @@ impl PutLockCheck<'_> {
         objectlock::parse_object_lock_legal_hold_headers(&self.request_head.headers).map_err(|error| to_api_error_code(self.ctx, error))
     }
 
-    // The retention of the headers, with the legal hold of the headers.
-    fn requested_lock(&self) -> LockResult<PutObjectLock> {
-        let legal_hold = self.requested_legal_hold()?;
+    // The retention of the headers, with the legal hold of the headers (parsed by the caller).
+    fn requested_lock(&self, legal_hold: objectlock::ObjectLegalHold) -> LockResult<PutObjectLock> {
         // With replicaTrusted only the "headers missing" error is tolerated.
         let (mode, retain_until) = match objectlock::parse_object_lock_retention_headers(&self.request_head.headers, self.replica_trusted) {
             Ok(parsed) => parsed,

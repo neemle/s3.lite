@@ -322,12 +322,10 @@ impl BatchJobPool {
             }
             return Ok(());
         }
-        let job_ctx = self.ctx.child();
-        let cancel = job_ctx.clone();
-        request.ctx = job_ctx;
+        request.ctx = self.ctx.child();
         let id = request.id.clone();
         let request = Arc::new(request);
-        let mut owner = BatchJobOwner { req: Some(request.clone()), cancel: Some(cancel), state: "queued".to_string(), ..Default::default() };
+        let mut owner = BatchJobOwner { req: Some(request.clone()), state: "queued".to_string(), ..Default::default() };
         // A full channel retains explicit pending work owned by the scheduler.
         // The durable submission still succeeds and cannot become ownerless.
         if self.job_ch.try_send(request).is_err() {
@@ -343,8 +341,8 @@ impl BatchJobPool {
             return Ok(());
         } // Worker completion uses its generation token.
         if let Some(owner) = state.job_owners.get(job_id) {
-            if let Some(cancel_job) = &owner.cancel {
-                cancel_job.cancel();
+            if let Some(request) = &owner.req {
+                request.ctx.cancel();
             }
             state.job_owners.insert(job_id.to_string(), BatchJobOwner { state: "canceled".to_string(), ..Default::default() });
             return Ok(());

@@ -209,18 +209,8 @@ impl BucketMetadataSys {
     }
 
     // The metadata of a bucket to update it under the lock.
-    // Only single drive mode falls back to new metadata when the volume of the bucket is missing.
     pub async fn load_for_update(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
-        match load_bucket_metadata_parse(self.app, ctx, obj_api, bucket, parse).await {
-            Err(error)
-                if !self.app.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst)
-                    && !self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst)
-                    && s3lite_errkit::has(&error, &StorageError::VolumeNotFound) =>
-            {
-                Ok(new_bucket_metadata(bucket))
-            }
-            loaded => loaded,
-        }
+        load_bucket_metadata_parse(self.app, ctx, obj_api, bucket, parse).await
     }
 
     // The object layer, when the server is up and the bucket is not a system one.

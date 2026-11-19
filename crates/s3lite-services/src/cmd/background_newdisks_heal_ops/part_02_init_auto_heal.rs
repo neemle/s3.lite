@@ -144,10 +144,6 @@ impl FreshDiskHealing<'_> {
             return Err(AutoHealError::RetryHealing.into());
         }
         self.log_outcome(&tracker);
-        if *SERVER_DEBUG_LOG {
-            tracker.print_to(&mut std::io::stdout());
-            print!("\n");
-        }
         self.remove_trackers(&mut tracker).await
     }
 

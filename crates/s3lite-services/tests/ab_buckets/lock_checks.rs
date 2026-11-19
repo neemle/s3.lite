@@ -414,3 +414,18 @@ fn a_delete_marker_may_not_replace_a_protected_version() {
     let broken = s3lite_errkit::Shared::new(anyhow!("disk gone"));
     assert!(refuse_locked_marker_overwrite(&ctx, object, VERSION, &free, Some(&broken)).failure().to_string().contains("disk gone"));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_directory_object_with_a_version_of_its_own_is_looked_at_as_that_version_and_bad_headers_are_refused() {
+    let server = locked_server("olk-dir-version").await;
+    let mut directory = Case::new(&server, head(&format!("/docs/dir/?versionId={VERSION}"), &[]));
+    directory.object = "dir/";
+    directory.stored = stored_with(&[("x-amz-object-lock-legal-hold", "ON")]);
+    assert_eq!(directory.run().await.err(), Some(ERR_OBJECT_LOCKED));
+
+    let bad_hold = Case::new(&server, head("/docs/obj", &[("x-amz-object-lock-legal-hold", "MAYBE")]));
+    assert!(bad_hold.run().await.is_err(), "a legal hold that is neither ON nor OFF");
+    let mut bad_date = Case::new(&server, head("/docs/obj", &[RETENTION[0], ("x-amz-object-lock-retain-until-date", "tomorrow")]));
+    bad_date.trusted = true;
+    assert!(bad_date.run().await.is_err(), "a replica tolerates only retention headers that are missing, not wrong");
+}

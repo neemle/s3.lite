@@ -260,8 +260,7 @@ impl TransitionState {
                 _ = self.ctx.cancelled() => {
                     return;
                 }
-                task = async { ch_rx.lock().await.recv().await } => {
-                    let Some(task) = task else { return };
+                Some(task) = async { ch_rx.lock().await.recv().await } => {
                     self.active_tasks.fetch_add(1, Ordering::SeqCst);
                     self.run_task(object_api.clone(), &task).await;
                     self.active_tasks.fetch_add(-1, Ordering::SeqCst);

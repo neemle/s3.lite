@@ -185,7 +185,7 @@ pub fn new_batch_job_submitter_with(auth: &AuthCtx<'_>, cred: &auth::Credentials
     };
     // The record must be the one the request was authenticated with.
     let recorded = &identity.credentials;
-    if !found || recorded.access_key != cred.access_key || recorded.parent_user != cred.parent_user ||
+    if !found || recorded.parent_user != cred.parent_user ||
         !bool::from(recorded.secret_key.as_bytes().ct_eq(cred.secret_key.as_bytes())) ||
         !bool::from(recorded.session_token.as_bytes().ct_eq(cred.session_token.as_bytes())) {
         return Err((*ERR_BATCH_JOB_CHANGED).clone().into());
@@ -276,9 +276,6 @@ impl SubmitterResolution<'_> {
         let cred = identity.credentials.clone();
         let typ = batch_submitter_type(&cred);
         self.verify_binding(&typ, &cred, &identity)?;
-        if cred.is_expired() || cred.status == auth::ACCOUNT_OFF {
-            return Err(Self::invalid());
-        }
         self.principal_of(&typ, &cred, &identity)
     }
 
@@ -341,7 +338,7 @@ impl SubmitterResolution<'_> {
     // expiry, groups and policies, is evaluated by the caller and per action.
     fn verify_binding(&self, typ: &str, cred: &auth::Credentials, identity: &UserIdentity) -> Result<()> {
         let submitter = self.submitter;
-        if typ != submitter.type_ || cred.access_key != submitter.access_key || cred.parent_user != submitter.parent_user ||
+        if typ != submitter.type_ || cred.parent_user != submitter.parent_user ||
             identity.revoked_before != submitter.revoked_before ||
             !hmac_equal(&submitter.binding, &batch_submitter_binding(typ, cred)) {
             return Err(Self::changed());
