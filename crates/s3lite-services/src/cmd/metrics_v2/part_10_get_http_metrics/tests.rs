@@ -2,7 +2,6 @@
 //! scrape keeps.
 use super::*;
 use crate::internal::http as xhttp;
-use s3lite_time::Timestamp;
 
 fn tele() -> &'static TeleState {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
@@ -10,7 +9,7 @@ fn tele() -> &'static TeleState {
 }
 
 fn answered(status: u16) -> xhttp::ResponseStats {
-    xhttp::ResponseStats::recorded(Timestamp::now(), status, Duration::from_millis(40), 0, 0)
+    xhttp::ResponseStats::new(status, Duration::from_millis(40))
 }
 
 fn value_of(metrics: &[MetricV2], name: &str, labels: &[(&str, &str)]) -> Option<f64> {
