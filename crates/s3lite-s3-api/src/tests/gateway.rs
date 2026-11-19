@@ -112,7 +112,7 @@ impl Gateway {
         let base: PathBuf = std::env::temp_dir().join(format!("s3lite-s3api-{}-{serial}", std::process::id()));
         let drives: Vec<String> = (0..DRIVES).map(|drive| base.join(format!("drive{drive}")).to_str().expect("utf-8 path").to_string()).collect();
         let mut context = ServerCtxt::default();
-        merge_disks_layout_from_args(&drives, &mut context).expect("disk layout");
+        merge_disks_layout_from_args(&drives, 0, &mut context).expect("disk layout");
         let (endpoints, _) =
             create_server_endpoints("127.0.0.1:9000", &context.layout.pools, context.layout.legacy, &EndpointCtx::default()).expect("endpoints");
         *state.rt.endpoints.write() = endpoints.clone();
