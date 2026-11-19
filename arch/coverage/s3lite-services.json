@@ -3,28 +3,28 @@
  "crate": "s3lite-services",
  "gate": null,
  "lines": {
-  "covered": 19800,
-  "total": 70961,
-  "percent": 27.9027,
-  "uncovered": 51161
+  "covered": 19867,
+  "total": 71264,
+  "percent": 27.878,
+  "uncovered": 51397
  },
  "functions": {
-  "covered": 3013,
-  "total": 7673,
-  "percent": 39.2676,
-  "uncovered": 4660
+  "covered": 3116,
+  "total": 7756,
+  "percent": 40.1753,
+  "uncovered": 4640
  },
  "regions": {
-  "covered": 25915,
-  "total": 64190,
-  "percent": 40.3723,
-  "uncovered": 38275
+  "covered": 26085,
+  "total": 64873,
+  "percent": 40.2093,
+  "uncovered": 38788
  },
  "branches": {
-  "covered": 3287,
+  "covered": 3306,
   "total": 6155,
-  "percent": 53.4037,
-  "uncovered": 2868
+  "percent": 53.7124,
+  "uncovered": 2849
  },
  "files": {
   "crates/s3lite-services/src/cmd/admin_handler_utils.rs": {
@@ -946,10 +946,10 @@
    "branches": [24, 58]
   },
   "crates/s3lite-services/src/cmd/erasure_object/part_08_impl_erasure_objects.rs": {
-   "lines": [161, 293],
+   "lines": [164, 293],
    "functions": [31, 46],
-   "regions": [229, 487],
-   "branches": [65, 184]
+   "regions": [236, 487],
+   "branches": [72, 184]
   },
   "crates/s3lite-services/src/cmd/erasure_object/part_09_impl_erasure_objects.rs": {
    "lines": [148, 227],
@@ -976,9 +976,9 @@
    "branches": [15, 18]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_03_impl_erasure_server_pools.rs": {
-   "lines": [145, 165],
+   "lines": [146, 165],
    "functions": [27, 30],
-   "regions": [207, 240],
+   "regions": [208, 240],
    "branches": [40, 58]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_04_impl_erasure_server_pools.rs": {
@@ -994,10 +994,10 @@
    "branches": [39, 68]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_06_impl_erasure_server_pools.rs": {
-   "lines": [145, 230],
-   "functions": [30, 38],
-   "regions": [215, 396],
-   "branches": [60, 142]
+   "lines": [158, 230],
+   "functions": [33, 38],
+   "regions": [242, 396],
+   "branches": [62, 142]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_07_impl_erasure_server_pools.rs": {
    "lines": [99, 204],
@@ -1048,16 +1048,16 @@
    "branches": [44, 92]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_15_impl_object_layer.rs": {
-   "lines": [92, 109],
-   "functions": [42, 50],
-   "regions": [95, 113],
+   "lines": [97, 109],
+   "functions": [44, 50],
+   "regions": [101, 113],
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_consistency/part_01_ctx_err.rs": {
-   "lines": [94, 149],
+   "lines": [95, 149],
    "functions": [20, 26],
-   "regions": [133, 231],
-   "branches": [22, 62]
+   "regions": [138, 231],
+   "branches": [25, 62]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_consistency/part_02_impl_erasure_server_pools.rs": {
    "lines": [154, 346],
@@ -1090,10 +1090,10 @@
    "branches": [8, 12]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_decom/part_04_impl_erasure_server_pools.rs": {
-   "lines": [182, 312],
-   "functions": [35, 46],
-   "regions": [291, 502],
-   "branches": [18, 78]
+   "lines": [213, 312],
+   "functions": [37, 46],
+   "regions": [336, 502],
+   "branches": [21, 78]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_decom/part_05_decom_metrics.rs": {
    "lines": [162, 231],
@@ -1108,10 +1108,10 @@
    "branches": [24, 32]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_decom_gen.rs": {
-   "lines": [225, 226],
-   "functions": [8, 8],
-   "regions": [417, 434],
-   "branches": [10, 10]
+   "lines": [169, 386],
+   "functions": [43, 49],
+   "regions": [378, 801],
+   "branches": [0, 10]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_delete_all/part_01_ctx_err.rs": {
    "lines": [41, 63],
@@ -1144,10 +1144,10 @@
    "branches": [66, 82]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_locks/part_01_ctx_err.rs": {
-   "lines": [21, 187],
-   "functions": [5, 40],
-   "regions": [34, 266],
-   "branches": [5, 60]
+   "lines": [128, 187],
+   "functions": [31, 40],
+   "regions": [187, 266],
+   "branches": [27, 60]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_locks/part_02_delete_set_groups_limit_value.rs": {
    "lines": [0, 75],
@@ -1186,10 +1186,10 @@
    "branches": [17, 26]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_rebalance_gen.rs": {
-   "lines": [224, 225],
-   "functions": [12, 12],
-   "regions": [394, 410],
-   "branches": [13, 14]
+   "lines": [143, 368],
+   "functions": [42, 54],
+   "regions": [311, 726],
+   "branches": [0, 14]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_tier_ownership.rs": {
    "lines": [46, 142],
@@ -1234,10 +1234,10 @@
    "branches": [25, 26]
   },
   "crates/s3lite-services/src/cmd/global_heal/part_01_bg_healing_uuid.rs": {
-   "lines": [48, 101],
-   "functions": [4, 13],
-   "regions": [39, 98],
-   "branches": [0, 6]
+   "lines": [91, 101],
+   "functions": [9, 13],
+   "regions": [87, 98],
+   "branches": [5, 6]
   },
   "crates/s3lite-services/src/cmd/global_heal/part_02_impl_erasure_objects.rs": {
    "lines": [269, 385],
