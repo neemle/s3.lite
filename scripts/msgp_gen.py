@@ -683,8 +683,8 @@ def emit_scalar(gen, spec):
     decode = fn_text("pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]>", unmarshal)
     if cannot_fail:
         encode = fn_text('pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8>', ['let output = bytes;', expr], doc='EncodeMsg appends the encoding (it cannot fail)')
-        wrapper = fn_text('pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>>', ['Ok(self.encode_msg(bytes))'], doc='MarshalMsg implements msgp.Marshaler')
-        return 'impl %s {\n%s\n%s\n%s}\n' % (rust, encode, wrapper, decode)
+        wrapper = '' if spec.get('no_marshal_msg') else fn_text('pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>>', ['Ok(self.encode_msg(bytes))'], doc='MarshalMsg implements msgp.Marshaler') + '\n'
+        return 'impl %s {\n%s\n%s%s}\n' % (rust, encode, wrapper, decode)
     marshal = ['let output = bytes;', expr if fallible else 'Ok(%s)' % expr]
     return 'impl %s {\n%s\n%s}\n' % (rust, fn_text('pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>>', marshal), decode)
 

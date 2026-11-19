@@ -80,7 +80,7 @@ fn nil(mut bytes: Vec<u8>, key: &str) -> Vec<u8> {
 
 #[test]
 fn a_target_statistic_reads_a_latency_with_a_field_it_does_not_know_but_not_a_nil_transfer_rate() {
-    let histogram = LastMinuteHistogram::default().marshal_msg(Vec::new()).unwrap();
+    let histogram = LastMinuteHistogram::default().encode_msg(Vec::new());
     let latency = |histogram: &[u8]| {
         let mut bytes = msgp::append_map_header(Vec::new(), 2);
         bytes = msgp::append_string(bytes, "Latency");

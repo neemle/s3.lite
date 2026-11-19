@@ -117,11 +117,6 @@ impl BatchJobSize {
         msgp::append_int64(output, self.0 as i64)
     }
 
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        Ok(self.encode_msg(bytes))
-    }
-
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.0, msgp::read_int64_bytes), &["BatchJobSize"])
     }

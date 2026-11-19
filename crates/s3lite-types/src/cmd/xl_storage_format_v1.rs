@@ -317,20 +317,3 @@ pub(crate) const XL_META_VERSION100: &str = "1.0.0";
 
 // XL meta format string.
 pub(crate) const XL_META_FORMAT: &str = "xl";
-
-/// `encode_msg` of the xl.meta types: their generated `marshal_msg` is a `Result` for the sake of the codec combinators, but
-/// nothing in the encoding of these types can fail (every leaf is an append to a vector).
-macro_rules! encode_msg {
-    ($($type:ty),* $(,)?) => {
-        $(
-            impl $type {
-                /// The encoding of the value appended to `bytes`.
-                pub(crate) fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
-                    self.marshal_msg(bytes).unwrap_or_default()
-                }
-            }
-        )*
-    };
-}
-
-encode_msg!(XlMetaV1Object, XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version, XlMetaV2VersionHeader);

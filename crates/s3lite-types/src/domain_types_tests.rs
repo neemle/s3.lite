@@ -149,7 +149,7 @@ fn array_error(error: &anyhow::Error) -> Option<msgp::ArrayError> {
 fn the_msgp_arrays_of_the_last_minute_types_must_have_their_length() {
     // LastMinuteHistogram: an array of 6 latencies
     let mut histogram = LastMinuteHistogram::default();
-    let encoded = histogram.marshal_msg(Vec::new()).unwrap();
+    let encoded = histogram.encode_msg(Vec::new());
     assert_eq!(encoded[0], 0x96);
     let mut shorter = encoded.clone();
     shorter[0] = 0x95;

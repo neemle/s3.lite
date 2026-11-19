@@ -113,7 +113,20 @@ impl Encoded for anyhow::Result<Vec<u8>> {
     }
 }
 
+/// A codec test; the form with `encode_msg` is for the scalar types, whose encoder cannot fail and has no `marshal_msg`.
 macro_rules! codec {
+    ($test:ident, $type:ty, $sample:expr, encode_msg) => {
+        #[test]
+        fn $test() {
+            let sample: $type = $sample;
+            $crate::codec_check_tests::check_codec(
+                stringify!($type),
+                &sample,
+                |value: &$type, bytes| Ok(value.encode_msg(bytes)),
+                |value: &mut $type, bytes| value.unmarshal_msg(bytes),
+            );
+        }
+    };
     ($test:ident, $type:ty, $sample:expr) => {
         #[test]
         fn $test() {
