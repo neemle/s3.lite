@@ -300,7 +300,7 @@ impl ScannerItem {
 }
 
 /// Counts an object of the given size in the replication status of a target, both for the target and for the total.
-fn count_replication_status(status: &replication::StatusType, size: i64, target_summary: &mut ReplTargetSizeSummary, summary: &mut SizeSummary) {
+pub(crate) fn count_replication_status(status: &replication::StatusType, size: i64, target_summary: &mut ReplTargetSizeSummary, summary: &mut SizeSummary) {
     if *status == *replication::PENDING {
         target_summary.pending_count += 1;
         target_summary.pending_size += size;

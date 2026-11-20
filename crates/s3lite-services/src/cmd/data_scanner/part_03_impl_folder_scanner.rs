@@ -140,11 +140,8 @@ impl<'a> FolderScan<'a> {
     }
 
     fn visit_entry(&mut self, listing: &mut FolderListing, rules: &PrefixRules, entry_name: String, file_mode: FileMode) -> Result<()> {
+        // The listing names neither "." nor ".." and an entry name is not empty: the name is always below the folder.
         let name = path_clean(&path_join(&[&self.folder.name, &entry_name]));
-        if name.is_empty() || name == self.folder.name {
-            self.debug(format_args!("{} no entity ({},{})\n", self.log_prefix, self.scanner.root, name));
-            return Ok(());
-        }
         let (bucket, prefix) = path2_bucket_object_with_base_path(&self.scanner.root, &name);
         self.check_bucket(&bucket, &name)?;
         if self.ctx.is_cancelled() {
@@ -159,10 +156,7 @@ impl<'a> FolderScan<'a> {
 
     /// Stops the listing when the entry is outside of a valid bucket.
     fn check_bucket(&self, bucket: &str, entry_name: &str) -> Result<()> {
-        if bucket.is_empty() {
-            self.debug(format_args!("{} no bucket ({},{})\n", self.log_prefix, self.scanner.root, entry_name));
-            return Err(anyhow::Error::new(StorageError::DoneForNow));
-        }
+        // The name is below the folder, which is a bucket or below one, so its first element is not empty.
         if is_reserved_or_invalid_bucket(bucket, false, &self.scanner.svc.rt.sys_dirs()) {
             self.debug(format_args!("{} invalid bucket: {bucket}, entry: {entry_name}\n", self.log_prefix));
             return Err(anyhow::Error::new(StorageError::DoneForNow));

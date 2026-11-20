@@ -257,3 +257,7 @@ impl MrfState {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "mrf_tests.rs"]
+mod tests;

@@ -15,3 +15,6 @@ pub(crate) use part_06_impl_dynamic_sleeper::*;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod gaps_tests;
