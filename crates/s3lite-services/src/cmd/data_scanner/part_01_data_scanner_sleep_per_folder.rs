@@ -118,7 +118,7 @@ pub(crate) async fn save_background_heal_info(runtime: &RuntimeState, ctx: &Ctx,
     }
 
     // A record of a timestamp, a count and a scan mode: the encoder has nothing to refuse.
-    let bytes = serde_json::to_vec(&info).expect("the heal record is encodable");
+    let bytes = serde_json::to_vec(&info).unwrap_or_default();
     // Get last healing information
     let err = save_config(ctx, &obj_api, BACKGROUND_HEAL_INFO_PATH, &bytes).await;
     if let Err(err) = err {

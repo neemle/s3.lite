@@ -13,28 +13,28 @@
   "crates/s3lite-services/src/cmd/local_locker/part_01_lock_mutex_wait_limit.rs"
  ],
  "lines": {
-  "covered": 50160,
-  "total": 59701,
-  "percent": 84.0187,
-  "uncovered": 9541
+  "covered": 54631,
+  "total": 61469,
+  "percent": 88.8757,
+  "uncovered": 6838
  },
  "functions": {
-  "covered": 9371,
-  "total": 10712,
-  "percent": 87.4813,
-  "uncovered": 1341
+  "covered": 10053,
+  "total": 10967,
+  "percent": 91.6659,
+  "uncovered": 914
  },
  "regions": {
-  "covered": 73459,
-  "total": 89610,
-  "percent": 81.9763,
-  "uncovered": 16151
+  "covered": 80656,
+  "total": 92291,
+  "percent": 87.3931,
+  "uncovered": 11635
  },
  "branches": {
-  "covered": 9886,
-  "total": 14427,
-  "percent": 68.5243,
-  "uncovered": 4541
+  "covered": 11338,
+  "total": 14947,
+  "percent": 75.8547,
+  "uncovered": 3609
  },
  "files": {
   "crates/s3lite-services/src/cmd/admin_handler_utils.rs": {
@@ -170,9 +170,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/app_state/rt.rs": {
-   "lines": [35, 50],
-   "functions": [20, 28],
-   "regions": [51, 76],
+   "lines": [36, 50],
+   "functions": [21, 28],
+   "regions": [53, 76],
    "branches": [2, 4]
   },
   "crates/s3lite-services/src/cmd/app_state/scanner.rs": {
@@ -266,10 +266,10 @@
    "branches": [7, 10]
   },
   "crates/s3lite-services/src/cmd/background_newdisks_heal_ops/part_02_init_auto_heal.rs": {
-   "lines": [191, 238],
+   "lines": [200, 238],
    "functions": [44, 44],
-   "regions": [296, 396],
-   "branches": [25, 62]
+   "regions": [316, 396],
+   "branches": [29, 62]
   },
   "crates/s3lite-services/src/cmd/batch_authz/part_01_batch_job_submitter.rs": {
    "lines": [234, 237],
@@ -380,10 +380,10 @@
    "branches": [88, 98]
   },
   "crates/s3lite-services/src/cmd/batch_handlers/part_10_batch_job_pool.rs": {
-   "lines": [237, 263],
+   "lines": [239, 263],
    "functions": [38, 38],
-   "regions": [333, 381],
-   "branches": [60, 78]
+   "regions": [337, 381],
+   "branches": [61, 78]
   },
   "crates/s3lite-services/src/cmd/batch_handlers/part_11_batch_job_trace.rs": {
    "lines": [180, 182],
@@ -440,10 +440,10 @@
    "branches": [47, 50]
   },
   "crates/s3lite-services/src/cmd/batch_rotate/part_02_impl_batch_job_key_rotate_v1.rs": {
-   "lines": [165, 254],
+   "lines": [169, 254],
    "functions": [25, 40],
-   "regions": [278, 434],
-   "branches": [44, 70]
+   "regions": [285, 434],
+   "branches": [49, 70]
   },
   "crates/s3lite-services/src/cmd/batch_rotate/part_03_impl_batch_job_key_rotate_v1.rs": {
    "lines": [219, 247],
@@ -542,10 +542,10 @@
    "branches": [21, 22]
   },
   "crates/s3lite-services/src/cmd/bucket_metadata_sys/part_03_impl_bucket_metadata_sys.rs": {
-   "lines": [160, 162],
+   "lines": [159, 162],
    "functions": [29, 29],
-   "regions": [241, 243],
-   "branches": [16, 18]
+   "regions": [239, 243],
+   "branches": [15, 18]
   },
   "crates/s3lite-services/src/cmd/bucket_object_lock/part_01_go_zero_time.rs": {
    "lines": [209, 209],
@@ -584,22 +584,22 @@
    "branches": [23, 24]
   },
   "crates/s3lite-services/src/cmd/bucket_replication/part_01_throttle_deadline.rs": {
-   "lines": [186, 240],
-   "functions": [35, 50],
-   "regions": [233, 331],
+   "lines": [189, 240],
+   "functions": [36, 50],
+   "regions": [239, 331],
    "branches": [28, 52]
   },
   "crates/s3lite-services/src/cmd/bucket_replication/part_02_check_replicate_delete.rs": {
    "lines": [156, 220],
    "functions": [30, 39],
-   "regions": [222, 329],
-   "branches": [20, 54]
+   "regions": [223, 329],
+   "branches": [21, 54]
   },
   "crates/s3lite-services/src/cmd/bucket_replication/part_03_replicate_delete_to_target.rs": {
-   "lines": [239, 299],
-   "functions": [40, 44],
-   "regions": [307, 430],
-   "branches": [58, 120]
+   "lines": [246, 299],
+   "functions": [41, 44],
+   "regions": [328, 430],
+   "branches": [68, 120]
   },
   "crates/s3lite-services/src/cmd/bucket_replication/part_04_replicate_none.rs": {
    "lines": [97, 99],
@@ -608,51 +608,51 @@
    "branches": [50, 52]
   },
   "crates/s3lite-services/src/cmd/bucket_replication/part_05_replicate_object.rs": {
-   "lines": [119, 138],
+   "lines": [120, 138],
    "functions": [29, 31],
-   "regions": [179, 214],
-   "branches": [12, 22]
+   "regions": [183, 214],
+   "branches": [16, 22]
   },
   "crates/s3lite-services/src/cmd/bucket_replication/part_06_impl_replicate_object_info.rs": {
-   "lines": [147, 206],
-   "functions": [23, 25],
-   "regions": [208, 319],
-   "branches": [30, 66]
+   "lines": [174, 206],
+   "functions": [25, 25],
+   "regions": [260, 319],
+   "branches": [38, 66]
   },
   "crates/s3lite-services/src/cmd/bucket_replication/part_07_impl_replicate_object_info.rs": {
-   "lines": [25, 97],
-   "functions": [4, 13],
-   "regions": [33, 158],
-   "branches": [3, 28]
+   "lines": [96, 97],
+   "functions": [13, 13],
+   "regions": [155, 158],
+   "branches": [25, 28]
   },
   "crates/s3lite-services/src/cmd/bucket_replication/part_08_replicate_object_with_multipart.rs": {
-   "lines": [164, 230],
-   "functions": [29, 39],
-   "regions": [230, 312],
-   "branches": [23, 50]
+   "lines": [173, 230],
+   "functions": [30, 39],
+   "regions": [237, 312],
+   "branches": [24, 50]
   },
   "crates/s3lite-services/src/cmd/bucket_replication/part_09_new_replication_pool.rs": {
-   "lines": [161, 182],
-   "functions": [29, 32],
-   "regions": [271, 308],
-   "branches": [32, 50]
+   "lines": [167, 182],
+   "functions": [31, 32],
+   "regions": [281, 308],
+   "branches": [35, 50]
   },
   "crates/s3lite-services/src/cmd/bucket_replication/part_10_impl_replication_pool.rs": {
-   "lines": [86, 161],
-   "functions": [15, 22],
-   "regions": [143, 256],
-   "branches": [21, 48]
+   "lines": [156, 161],
+   "functions": [21, 22],
+   "regions": [241, 256],
+   "branches": [45, 48]
   },
   "crates/s3lite-services/src/cmd/bucket_replication/part_11_proxy_head_to_rep_target.rs": {
-   "lines": [135, 294],
-   "functions": [21, 53],
-   "regions": [167, 423],
-   "branches": [16, 64]
+   "lines": [290, 350],
+   "functions": [53, 65],
+   "regions": [414, 521],
+   "branches": [59, 82]
   },
   "crates/s3lite-services/src/cmd/bucket_replication/part_12_impl_replication_config.rs": {
    "lines": [188, 231],
-   "functions": [29, 31],
-   "regions": [242, 306],
+   "functions": [28, 31],
+   "regions": [240, 306],
    "branches": [23, 60]
   },
   "crates/s3lite-services/src/cmd/bucket_replication/part_13_impl_replication_resyncer.rs": {
@@ -668,22 +668,22 @@
    "branches": [47, 68]
   },
   "crates/s3lite-services/src/cmd/bucket_replication/part_15_impl_replication_pool.rs": {
-   "lines": [161, 200],
-   "functions": [32, 35],
-   "regions": [262, 331],
-   "branches": [33, 58]
+   "lines": [183, 370],
+   "functions": [33, 63],
+   "regions": [296, 615],
+   "branches": [48, 102]
   },
   "crates/s3lite-services/src/cmd/bucket_replication/part_16_queue_replication_heal.rs": {
-   "lines": [30, 61],
-   "functions": [6, 8],
-   "regions": [45, 83],
-   "branches": [16, 44]
+   "lines": [57, 61],
+   "functions": [8, 8],
+   "regions": [74, 83],
+   "branches": [26, 44]
   },
   "crates/s3lite-services/src/cmd/bucket_replication/part_17_impl_replication_pool.rs": {
-   "lines": [64, 265],
-   "functions": [15, 42],
-   "regions": [77, 377],
-   "branches": [9, 80]
+   "lines": [185, 486],
+   "functions": [32, 78],
+   "regions": [258, 700],
+   "branches": [50, 152]
   },
   "crates/s3lite-services/src/cmd/bucket_replication/part_18_ilm_expiry_replication.rs": {
    "lines": [41, 42],
@@ -704,10 +704,10 @@
    "branches": [16, 16]
   },
   "crates/s3lite-services/src/cmd/bucket_replication_stats/part_01_clone_err.rs": {
-   "lines": [204, 217],
+   "lines": [211, 217],
    "functions": [31, 32],
-   "regions": [231, 254],
-   "branches": [22, 38]
+   "regions": [240, 254],
+   "branches": [25, 38]
   },
   "crates/s3lite-services/src/cmd/bucket_replication_stats/part_02_impl_replication_stats.rs": {
    "lines": [169, 185],
@@ -728,15 +728,15 @@
    "branches": [11, 18]
   },
   "crates/s3lite-services/src/cmd/bucket_replication_utils/part_03_impl_resync_status_type.rs": {
-   "lines": [42, 50],
-   "functions": [8, 10],
-   "regions": [45, 60],
+   "lines": [43, 50],
+   "functions": [9, 10],
+   "regions": [50, 60],
    "branches": [6, 6]
   },
   "crates/s3lite-services/src/cmd/bucket_replication_utils_gen.rs": {
-   "lines": [100, 219],
-   "functions": [25, 56],
-   "regions": [220, 486],
+   "lines": [219, 219],
+   "functions": [56, 56],
+   "regions": [482, 486],
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/bucket_targets/part_01_default_health_check_duration.rs": {
@@ -746,10 +746,10 @@
    "branches": [6, 6]
   },
   "crates/s3lite-services/src/cmd/bucket_targets/part_02_impl_bucket_target_sys.rs": {
-   "lines": [211, 220],
+   "lines": [212, 220],
    "functions": [30, 30],
-   "regions": [290, 307],
-   "branches": [57, 68]
+   "regions": [292, 307],
+   "branches": [59, 68]
   },
   "crates/s3lite-services/src/cmd/bucket_targets/part_03_impl_bucket_target_sys.rs": {
    "lines": [222, 250],
@@ -836,34 +836,34 @@
    "branches": [22, 22]
   },
   "crates/s3lite-services/src/cmd/data_scanner/part_01_data_scanner_sleep_per_folder.rs": {
-   "lines": [147, 159],
-   "functions": [24, 24],
-   "regions": [216, 240],
-   "branches": [23, 32]
+   "lines": [153, 258],
+   "functions": [24, 40],
+   "regions": [230, 397],
+   "branches": [29, 32]
   },
   "crates/s3lite-services/src/cmd/data_scanner/part_02_scan_data_folder.rs": {
    "lines": [61, 67],
    "functions": [6, 6],
    "regions": [76, 86],
-   "branches": [10, 18]
+   "branches": [11, 18]
   },
   "crates/s3lite-services/src/cmd/data_scanner/part_03_impl_folder_scanner.rs": {
-   "lines": [352, 534],
-   "functions": [49, 77],
-   "regions": [466, 742],
-   "branches": [78, 156]
+   "lines": [478, 966],
+   "functions": [70, 139],
+   "regions": [648, 1322],
+   "branches": [110, 278]
   },
   "crates/s3lite-services/src/cmd/data_scanner/part_04_scanner_item.rs": {
-   "lines": [145, 218],
-   "functions": [22, 27],
-   "regions": [203, 309],
-   "branches": [26, 49]
+   "lines": [198, 218],
+   "functions": [25, 27],
+   "regions": [269, 309],
+   "branches": [37, 49]
   },
   "crates/s3lite-services/src/cmd/data_scanner/part_05_eval_action_from_lifecycle.rs": {
-   "lines": [120, 237],
-   "functions": [23, 30],
-   "regions": [185, 366],
-   "branches": [17, 72]
+   "lines": [225, 237],
+   "functions": [30, 30],
+   "regions": [346, 366],
+   "branches": [64, 72]
   },
   "crates/s3lite-services/src/cmd/data_scanner/part_06_impl_dynamic_sleeper.rs": {
    "lines": [66, 67],
@@ -878,28 +878,28 @@
    "branches": [41, 46]
   },
   "crates/s3lite-services/src/cmd/data_usage.rs": {
-   "lines": [81, 117],
+   "lines": [82, 117],
    "functions": [21, 24],
-   "regions": [130, 183],
-   "branches": [18, 34]
+   "regions": [134, 183],
+   "branches": [19, 34]
   },
   "crates/s3lite-services/src/cmd/data_usage_cache/part_03_impl_size_histogram.rs": {
-   "lines": [103, 111],
+   "lines": [105, 111],
    "functions": [14, 16],
-   "regions": [123, 138],
-   "branches": [9, 18]
+   "regions": [127, 138],
+   "branches": [12, 18]
   },
   "crates/s3lite-services/src/cmd/data_usage_utils.rs": {
-   "lines": [49, 54],
+   "lines": [52, 54],
    "functions": [3, 3],
-   "regions": [45, 50],
-   "branches": [7, 10]
+   "regions": [48, 50],
+   "branches": [9, 10]
   },
   "crates/s3lite-services/src/cmd/decommetric_string.rs": {
-   "lines": [0, 15],
-   "functions": [0, 2],
-   "regions": [0, 20],
-   "branches": [0, 4]
+   "lines": [8, 15],
+   "functions": [1, 2],
+   "regions": [13, 20],
+   "branches": [2, 4]
   },
   "crates/s3lite-services/src/cmd/encryption_v1/part_01_err_encrypted_object.rs": {
    "lines": [183, 185],
@@ -920,9 +920,9 @@
    "branches": [77, 86]
   },
   "crates/s3lite-services/src/cmd/encryption_v1/part_04_impl_object_info.rs": {
-   "lines": [48, 52],
-   "functions": [15, 16],
-   "regions": [78, 88],
+   "lines": [51, 52],
+   "functions": [16, 16],
+   "regions": [85, 88],
    "branches": [5, 6]
   },
   "crates/s3lite-services/src/cmd/erasure/namespace_scan.rs": {
@@ -932,9 +932,9 @@
    "branches": [15, 16]
   },
   "crates/s3lite-services/src/cmd/erasure/part_01_bucket_op_ignored_errs.rs": {
-   "lines": [161, 164],
-   "functions": [31, 32],
-   "regions": [193, 196],
+   "lines": [164, 164],
+   "functions": [32, 32],
+   "regions": [196, 196],
    "branches": [28, 28]
   },
   "crates/s3lite-services/src/cmd/erasure/part_02_impl_erasure_objects.rs": {
@@ -950,34 +950,34 @@
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/erasure_healing/object_heal.rs": {
-   "lines": [381, 398],
+   "lines": [384, 398],
    "functions": [52, 55],
-   "regions": [601, 648],
+   "regions": [610, 648],
    "branches": [75, 88]
   },
   "crates/s3lite-services/src/cmd/erasure_healing/part_01_healing_metric.rs": {
-   "lines": [126, 159],
+   "lines": [149, 159],
    "functions": [24, 26],
-   "regions": [178, 220],
-   "branches": [28, 44]
+   "regions": [201, 220],
+   "branches": [33, 44]
   },
   "crates/s3lite-services/src/cmd/erasure_healing/part_03_impl_erasure_objects.rs": {
-   "lines": [227, 243],
+   "lines": [230, 243],
    "functions": [31, 31],
-   "regions": [322, 346],
-   "branches": [75, 102]
+   "regions": [326, 346],
+   "branches": [78, 102]
   },
   "crates/s3lite-services/src/cmd/erasure_healing/part_04_impl_erasure_objects.rs": {
-   "lines": [31, 34],
+   "lines": [33, 34],
    "functions": [6, 6],
-   "regions": [76, 89],
-   "branches": [9, 12]
+   "regions": [85, 89],
+   "branches": [11, 12]
   },
   "crates/s3lite-services/src/cmd/erasure_multipart/complete_upload.rs": {
-   "lines": [299, 417],
-   "functions": [44, 53],
-   "regions": [455, 670],
-   "branches": [73, 146]
+   "lines": [388, 731],
+   "functions": [51, 97],
+   "regions": [618, 1193],
+   "branches": [131, 248]
   },
   "crates/s3lite-services/src/cmd/erasure_multipart/part_01_io_writer.rs": {
    "lines": [204, 227],
@@ -992,94 +992,94 @@
    "branches": [25, 26]
   },
   "crates/s3lite-services/src/cmd/erasure_multipart/part_03_impl_erasure_objects.rs": {
-   "lines": [219, 233],
+   "lines": [223, 233],
    "functions": [36, 36],
-   "regions": [370, 397],
-   "branches": [62, 76]
+   "regions": [375, 397],
+   "branches": [64, 76]
   },
   "crates/s3lite-services/src/cmd/erasure_multipart/part_04_impl_erasure_objects.rs": {
-   "lines": [205, 251],
-   "functions": [30, 37],
-   "regions": [300, 406],
-   "branches": [33, 70]
+   "lines": [213, 251],
+   "functions": [32, 37],
+   "regions": [312, 406],
+   "branches": [42, 70]
   },
   "crates/s3lite-services/src/cmd/erasure_multipart/part_05_impl_erasure_objects.rs": {
-   "lines": [160, 174],
-   "functions": [26, 28],
-   "regions": [208, 238],
-   "branches": [22, 34]
+   "lines": [162, 174],
+   "functions": [27, 28],
+   "regions": [213, 238],
+   "branches": [24, 34]
   },
   "crates/s3lite-services/src/cmd/erasure_multipart/part_07_impl_erasure_objects.rs": {
-   "lines": [30, 31],
+   "lines": [31, 31],
    "functions": [5, 5],
-   "regions": [61, 63],
-   "branches": [11, 16]
+   "regions": [62, 63],
+   "branches": [12, 16]
   },
   "crates/s3lite-services/src/cmd/erasure_multipart_listing/part_01_time_is_zero.rs": {
-   "lines": [59, 73],
-   "functions": [11, 12],
-   "regions": [86, 104],
-   "branches": [8, 20]
+   "lines": [66, 73],
+   "functions": [12, 12],
+   "regions": [96, 104],
+   "branches": [12, 20]
   },
   "crates/s3lite-services/src/cmd/erasure_multipart_listing/part_02_impl_erasure_objects.rs": {
-   "lines": [172, 245],
-   "functions": [32, 38],
-   "regions": [291, 406],
-   "branches": [40, 104]
+   "lines": [239, 245],
+   "functions": [38, 38],
+   "regions": [394, 406],
+   "branches": [89, 104]
   },
   "crates/s3lite-services/src/cmd/erasure_object/part_01_io_writer.rs": {
-   "lines": [238, 305],
-   "functions": [49, 57],
-   "regions": [362, 505],
-   "branches": [44, 84]
+   "lines": [265, 305],
+   "functions": [52, 57],
+   "regions": [416, 505],
+   "branches": [57, 84]
   },
   "crates/s3lite-services/src/cmd/erasure_object/part_02_impl_erasure_objects.rs": {
-   "lines": [229, 255],
+   "lines": [230, 255],
    "functions": [49, 54],
-   "regions": [373, 418],
-   "branches": [32, 48]
+   "regions": [374, 418],
+   "branches": [33, 48]
   },
   "crates/s3lite-services/src/cmd/erasure_object/part_03_pick_latest_quorum_files_info.rs": {
-   "lines": [83, 123],
-   "functions": [19, 30],
-   "regions": [137, 213],
-   "branches": [23, 38]
+   "lines": [115, 123],
+   "functions": [28, 30],
+   "regions": [202, 213],
+   "branches": [30, 38]
   },
   "crates/s3lite-services/src/cmd/erasure_object/part_04_impl_erasure_objects.rs": {
    "lines": [230, 252],
    "functions": [36, 41],
    "regions": [365, 416],
-   "branches": [59, 86]
+   "branches": [60, 86]
   },
   "crates/s3lite-services/src/cmd/erasure_object/part_05_rename_data.rs": {
-   "lines": [159, 179],
-   "functions": [39, 45],
-   "regions": [268, 309],
-   "branches": [17, 30]
+   "lines": [163, 179],
+   "functions": [40, 45],
+   "regions": [274, 309],
+   "branches": [18, 30]
   },
   "crates/s3lite-services/src/cmd/erasure_object/part_06_impl_erasure_objects.rs": {
-   "lines": [374, 434],
-   "functions": [72, 81],
-   "regions": [588, 689],
-   "branches": [94, 132]
+   "lines": [377, 434],
+   "functions": [74, 81],
+   "regions": [595, 689],
+   "branches": [96, 132]
   },
   "crates/s3lite-services/src/cmd/erasure_object/part_07_impl_erasure_objects.rs": {
-   "lines": [161, 199],
-   "functions": [34, 40],
-   "regions": [234, 285],
-   "branches": [27, 58]
+   "lines": [192, 199],
+   "functions": [38, 40],
+   "regions": [273, 285],
+   "branches": [45, 58]
   },
   "crates/s3lite-services/src/cmd/erasure_object/part_08_impl_erasure_objects.rs": {
-   "lines": [215, 293],
-   "functions": [38, 46],
-   "regions": [324, 487],
-   "branches": [103, 184]
+   "lines": [228, 293],
+   "functions": [39, 46],
+   "regions": [364, 487],
+   "branches": [119, 184]
   },
   "crates/s3lite-services/src/cmd/erasure_object/part_09_impl_erasure_objects.rs": {
-   "lines": [185, 226],
+   "lines": [189, 226],
    "functions": [37, 46],
-   "regions": [343, 437],
-   "branches": [27, 50]
+   "regions": [355, 437],
+   "branches": [31, 50]
   },
   "crates/s3lite-services/src/cmd/erasure_object/part_10_impl_erasure_objects.rs": {
    "lines": [23, 26],
@@ -1094,22 +1094,22 @@
    "branches": [29, 48]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_01_macro_method_value.rs": {
-   "lines": [148, 171],
-   "functions": [30, 33],
-   "regions": [201, 250],
+   "lines": [153, 171],
+   "functions": [32, 33],
+   "regions": [209, 250],
    "branches": [14, 22]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_02_server_pools_available_space_filter_max_.rs": {
-   "lines": [73, 76],
+   "lines": [74, 76],
    "functions": [19, 19],
-   "regions": [103, 106],
-   "branches": [15, 18]
+   "regions": [104, 106],
+   "branches": [16, 18]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_03_impl_erasure_server_pools.rs": {
-   "lines": [146, 165],
+   "lines": [150, 165],
    "functions": [27, 30],
-   "regions": [211, 240],
-   "branches": [45, 58]
+   "regions": [218, 240],
+   "branches": [49, 58]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_04_impl_erasure_server_pools.rs": {
    "lines": [202, 233],
@@ -1118,40 +1118,40 @@
    "branches": [42, 62]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_05_impl_erasure_server_pools.rs": {
-   "lines": [140, 159],
+   "lines": [146, 159],
    "functions": [20, 20],
-   "regions": [239, 287],
-   "branches": [44, 68]
+   "regions": [257, 287],
+   "branches": [54, 68]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_06_impl_erasure_server_pools.rs": {
-   "lines": [147, 230],
-   "functions": [31, 38],
-   "regions": [221, 396],
-   "branches": [67, 142]
+   "lines": [207, 230],
+   "functions": [38, 38],
+   "regions": [354, 396],
+   "branches": [103, 142]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_07_impl_erasure_server_pools.rs": {
-   "lines": [99, 204],
-   "functions": [17, 33],
-   "regions": [159, 322],
-   "branches": [18, 54]
+   "lines": [187, 204],
+   "functions": [30, 33],
+   "regions": [297, 322],
+   "branches": [45, 54]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_08_impl_erasure_server_pools.rs": {
-   "lines": [154, 233],
-   "functions": [19, 23],
-   "regions": [225, 375],
-   "branches": [40, 102]
+   "lines": [229, 233],
+   "functions": [23, 23],
+   "regions": [361, 375],
+   "branches": [82, 102]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_09_impl_erasure_server_pools.rs": {
-   "lines": [111, 240],
-   "functions": [16, 30],
-   "regions": [177, 402],
-   "branches": [30, 110]
+   "lines": [233, 424],
+   "functions": [30, 51],
+   "regions": [382, 717],
+   "branches": [91, 182]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_10_impl_erasure_server_pools.rs": {
-   "lines": [194, 228],
+   "lines": [200, 228],
    "functions": [31, 34],
-   "regions": [304, 388],
-   "branches": [47, 68]
+   "regions": [315, 388],
+   "branches": [54, 68]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_11_impl_erasure_server_pools.rs": {
    "lines": [118, 159],
@@ -1160,10 +1160,10 @@
    "branches": [19, 34]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_12_impl_erasure_server_pools.rs": {
-   "lines": [216, 256],
+   "lines": [219, 256],
    "functions": [35, 40],
-   "regions": [270, 330],
-   "branches": [36, 46]
+   "regions": [274, 330],
+   "branches": [38, 46]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_13_impl_erasure_server_pools.rs": {
    "lines": [90, 103],
@@ -1172,34 +1172,34 @@
    "branches": [13, 30]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_14_impl_erasure_server_pools.rs": {
-   "lines": [208, 288],
-   "functions": [31, 34],
-   "regions": [309, 453],
-   "branches": [45, 92]
+   "lines": [281, 288],
+   "functions": [33, 34],
+   "regions": [432, 453],
+   "branches": [75, 92]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool/part_15_impl_object_layer.rs": {
-   "lines": [103, 109],
-   "functions": [47, 50],
-   "regions": [107, 113],
+   "lines": [105, 109],
+   "functions": [48, 50],
+   "regions": [109, 113],
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_consistency/part_01_ctx_err.rs": {
-   "lines": [95, 149],
-   "functions": [20, 26],
-   "regions": [138, 231],
-   "branches": [24, 62]
+   "lines": [140, 149],
+   "functions": [24, 26],
+   "regions": [204, 231],
+   "branches": [40, 62]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_consistency/part_02_impl_erasure_server_pools.rs": {
-   "lines": [164, 346],
-   "functions": [33, 57],
-   "regions": [285, 578],
-   "branches": [24, 98]
+   "lines": [344, 346],
+   "functions": [57, 57],
+   "regions": [569, 578],
+   "branches": [88, 98]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_consistency/part_03_reconcile_stored_object_tags.rs": {
-   "lines": [107, 316],
-   "functions": [24, 61],
-   "regions": [148, 511],
-   "branches": [26, 138]
+   "lines": [314, 367],
+   "functions": [61, 69],
+   "regions": [502, 607],
+   "branches": [120, 162]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_decom/part_01_ctx_err.rs": {
    "lines": [163, 163],
@@ -1208,34 +1208,34 @@
    "branches": [22, 22]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_decom/part_02_impl_pool_meta.rs": {
-   "lines": [207, 226],
-   "functions": [34, 36],
-   "regions": [281, 321],
-   "branches": [59, 72]
+   "lines": [212, 226],
+   "functions": [35, 36],
+   "regions": [291, 321],
+   "branches": [60, 72]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_decom/part_03_impl_erasure_server_pools.rs": {
-   "lines": [39, 42],
+   "lines": [41, 42],
    "functions": [11, 11],
-   "regions": [67, 72],
-   "branches": [8, 12]
+   "regions": [71, 72],
+   "branches": [10, 12]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_decom/part_04_impl_erasure_server_pools.rs": {
-   "lines": [182, 312],
-   "functions": [35, 46],
-   "regions": [291, 502],
-   "branches": [18, 78]
+   "lines": [292, 312],
+   "functions": [45, 46],
+   "regions": [461, 502],
+   "branches": [59, 78]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_decom/part_05_decom_metrics.rs": {
-   "lines": [162, 231],
-   "functions": [29, 35],
-   "regions": [248, 361],
-   "branches": [31, 66]
+   "lines": [214, 231],
+   "functions": [34, 35],
+   "regions": [335, 361],
+   "branches": [47, 66]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_decom/part_06_impl_erasure_server_pools.rs": {
-   "lines": [153, 164],
-   "functions": [25, 27],
-   "regions": [188, 209],
-   "branches": [24, 32]
+   "lines": [158, 164],
+   "functions": [27, 27],
+   "regions": [197, 209],
+   "branches": [25, 32]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_decom_gen.rs": {
    "lines": [169, 169],
@@ -1244,16 +1244,16 @@
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_delete_all/part_01_ctx_err.rs": {
-   "lines": [41, 63],
-   "functions": [9, 12],
-   "regions": [54, 88],
-   "branches": [3, 18]
+   "lines": [56, 63],
+   "functions": [11, 12],
+   "regions": [77, 88],
+   "branches": [10, 18]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_delete_all/part_02_impl_erasure_server_pools.rs": {
-   "lines": [198, 251],
+   "lines": [212, 251],
    "functions": [40, 45],
-   "regions": [304, 399],
-   "branches": [35, 78]
+   "regions": [339, 399],
+   "branches": [48, 78]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_lifecycle/part_01_ctx_err.rs": {
    "lines": [146, 208],
@@ -1262,16 +1262,16 @@
    "branches": [20, 46]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_lifecycle/part_02_authoritative_history.rs": {
-   "lines": [194, 240],
-   "functions": [35, 37],
-   "regions": [268, 340],
-   "branches": [28, 60]
+   "lines": [215, 240],
+   "functions": [36, 37],
+   "regions": [294, 340],
+   "branches": [35, 60]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_lifecycle/part_03_lock_revisions_ordered.rs": {
    "lines": [172, 183],
    "functions": [35, 35],
-   "regions": [255, 272],
-   "branches": [66, 82]
+   "regions": [257, 272],
+   "branches": [68, 82]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_locks/part_01_ctx_err.rs": {
    "lines": [128, 187],
@@ -1286,10 +1286,10 @@
    "branches": [0, 10]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_migration.rs": {
-   "lines": [171, 298],
-   "functions": [32, 50],
-   "regions": [233, 444],
-   "branches": [26, 60]
+   "lines": [274, 298],
+   "functions": [45, 50],
+   "regions": [396, 444],
+   "branches": [42, 60]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_rebalance/part_01_rebalance_stats.rs": {
    "lines": [162, 172],
@@ -1298,34 +1298,34 @@
    "branches": [40, 48]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_rebalance/part_02_impl_erasure_server_pools.rs": {
-   "lines": [121, 138],
-   "functions": [20, 22],
-   "regions": [179, 212],
-   "branches": [28, 42]
+   "lines": [132, 138],
+   "functions": [21, 22],
+   "regions": [203, 212],
+   "branches": [35, 42]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_rebalance/part_03_impl_erasure_server_pools.rs": {
-   "lines": [129, 227],
-   "functions": [29, 35],
-   "regions": [207, 359],
-   "branches": [13, 56]
+   "lines": [216, 227],
+   "functions": [34, 35],
+   "regions": [344, 359],
+   "branches": [46, 56]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_rebalance/part_04_impl_erasure_server_pools.rs": {
-   "lines": [109, 135],
-   "functions": [20, 21],
-   "regions": [156, 195],
-   "branches": [17, 26]
+   "lines": [128, 135],
+   "functions": [21, 21],
+   "regions": [183, 195],
+   "branches": [22, 26]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_rebalance_gen.rs": {
-   "lines": [143, 150],
-   "functions": [42, 44],
-   "regions": [313, 327],
+   "lines": [150, 150],
+   "functions": [44, 44],
+   "regions": [324, 327],
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/erasure_server_pool_tier_ownership.rs": {
    "lines": [111, 142],
    "functions": [16, 21],
-   "regions": [155, 206],
-   "branches": [25, 50]
+   "regions": [156, 206],
+   "branches": [26, 50]
   },
   "crates/s3lite-services/src/cmd/erasure_sets/part_01_sets_dsync_lockers.rs": {
    "lines": [141, 193],
@@ -1340,10 +1340,10 @@
    "branches": [15, 20]
   },
   "crates/s3lite-services/src/cmd/erasure_sets/part_03_list_deleted_buckets.rs": {
-   "lines": [163, 214],
+   "lines": [166, 214],
    "functions": [46, 52],
-   "regions": [260, 327],
-   "branches": [21, 44]
+   "regions": [267, 327],
+   "branches": [26, 44]
   },
   "crates/s3lite-services/src/cmd/erasure_sets/part_04_impl_erasure_sets.rs": {
    "lines": [124, 157],
@@ -1352,10 +1352,10 @@
    "branches": [19, 32]
   },
   "crates/s3lite-services/src/cmd/erasure_version_purge.rs": {
-   "lines": [21, 31],
-   "functions": [4, 6],
-   "regions": [38, 55],
-   "branches": [4, 8]
+   "lines": [31, 31],
+   "functions": [6, 6],
+   "regions": [55, 55],
+   "branches": [7, 8]
   },
   "crates/s3lite-services/src/cmd/event_notification.rs": {
    "lines": [145, 146],
@@ -1364,22 +1364,22 @@
    "branches": [25, 26]
   },
   "crates/s3lite-services/src/cmd/global_heal/part_01_bg_healing_uuid.rs": {
-   "lines": [91, 101],
-   "functions": [9, 13],
-   "regions": [87, 98],
+   "lines": [97, 101],
+   "functions": [11, 13],
+   "regions": [94, 98],
    "branches": [5, 6]
   },
   "crates/s3lite-services/src/cmd/global_heal/part_02_impl_erasure_objects.rs": {
-   "lines": [269, 385],
-   "functions": [47, 58],
-   "regions": [378, 584],
-   "branches": [44, 104]
+   "lines": [331, 385],
+   "functions": [54, 58],
+   "regions": [485, 584],
+   "branches": [65, 104]
   },
   "crates/s3lite-services/src/cmd/global_heal/part_03_heal_bucket.rs": {
-   "lines": [5, 14],
-   "functions": [2, 4],
-   "regions": [9, 20],
-   "branches": [1, 4]
+   "lines": [10, 14],
+   "functions": [4, 4],
+   "regions": [16, 20],
+   "branches": [2, 4]
   },
   "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs": {
    "lines": [18, 18],
@@ -1400,16 +1400,16 @@
    "branches": [6, 6]
   },
   "crates/s3lite-services/src/cmd/handler_utils/part_01_copy_directive.rs": {
-   "lines": [40, 190],
-   "functions": [4, 18],
-   "regions": [55, 258],
-   "branches": [11, 58]
+   "lines": [188, 242],
+   "functions": [18, 22],
+   "regions": [254, 322],
+   "branches": [56, 56]
   },
   "crates/s3lite-services/src/cmd/handler_utils/part_02_collect_api_stats.rs": {
-   "lines": [39, 66],
-   "functions": [7, 9],
-   "regions": [76, 117],
-   "branches": [8, 26]
+   "lines": [45, 66],
+   "functions": [8, 9],
+   "regions": [82, 117],
+   "branches": [10, 26]
   },
   "crates/s3lite-services/src/cmd/healingmetric_string.rs": {
    "lines": [7, 10],
@@ -1442,22 +1442,22 @@
    "branches": [0, 4]
   },
   "crates/s3lite-services/src/cmd/iam/part_01_users_sys_type.rs": {
-   "lines": [11, 13],
+   "lines": [13, 13],
    "functions": [3, 3],
-   "regions": [11, 16],
-   "branches": [1, 2]
+   "regions": [16, 16],
+   "branches": [2, 2]
   },
   "crates/s3lite-services/src/cmd/iam/part_02_impl_iam_sys.rs": {
-   "lines": [206, 260],
-   "functions": [42, 47],
-   "regions": [307, 398],
-   "branches": [31, 60]
+   "lines": [210, 260],
+   "functions": [43, 47],
+   "regions": [312, 398],
+   "branches": [33, 60]
   },
   "crates/s3lite-services/src/cmd/iam/part_03_impl_iam_sys.rs": {
-   "lines": [191, 227],
+   "lines": [203, 227],
    "functions": [42, 43],
-   "regions": [294, 348],
-   "branches": [43, 56]
+   "regions": [312, 348],
+   "branches": [46, 56]
   },
   "crates/s3lite-services/src/cmd/iam/part_04_impl_iam_sys.rs": {
    "lines": [109, 161],
@@ -1472,16 +1472,16 @@
    "branches": [57, 74]
   },
   "crates/s3lite-services/src/cmd/iam/part_06_impl_iam_sys.rs": {
-   "lines": [65, 169],
-   "functions": [10, 23],
-   "regions": [100, 254],
-   "branches": [25, 56]
+   "lines": [161, 251],
+   "functions": [23, 34],
+   "regions": [235, 368],
+   "branches": [51, 82]
   },
   "crates/s3lite-services/src/cmd/iam/part_07_impl_iam_sys.rs": {
-   "lines": [73, 220],
-   "functions": [15, 33],
-   "regions": [108, 326],
-   "branches": [23, 50]
+   "lines": [218, 220],
+   "functions": [33, 33],
+   "regions": [318, 326],
+   "branches": [60, 64]
   },
   "crates/s3lite-services/src/cmd/iam/part_08_impl_iam_sys.rs": {
    "lines": [71, 112],
@@ -1496,9 +1496,9 @@
    "branches": [49, 54]
   },
   "crates/s3lite-services/src/cmd/iam/part_10_impl_iam_sys.rs": {
-   "lines": [68, 75],
-   "functions": [13, 14],
-   "regions": [82, 92],
+   "lines": [71, 75],
+   "functions": [14, 14],
+   "regions": [85, 92],
    "branches": [14, 16]
   },
   "crates/s3lite-services/src/cmd/iam_etcd_store/part_01_default_context_timeout.rs": {
@@ -1544,10 +1544,10 @@
    "branches": [21, 26]
   },
   "crates/s3lite-services/src/cmd/iam_object_store/part_04_impl_iam_object_store.rs": {
-   "lines": [242, 275],
+   "lines": [243, 275],
    "functions": [42, 52],
-   "regions": [360, 423],
-   "branches": [40, 56]
+   "regions": [361, 423],
+   "branches": [41, 56]
   },
   "crates/s3lite-services/src/cmd/iam_object_store/part_05_impl_iam_storage_api_iam_object_store.rs": {
    "lines": [18, 18],
@@ -1568,10 +1568,10 @@
    "branches": [31, 40]
   },
   "crates/s3lite-services/src/cmd/iam_revision/part_02_save_iam_revision.rs": {
-   "lines": [333, 386],
+   "lines": [335, 386],
    "functions": [42, 46],
-   "regions": [472, 563],
-   "branches": [151, 200]
+   "regions": [477, 563],
+   "branches": [153, 200]
   },
   "crates/s3lite-services/src/cmd/iam_revision/part_03_iam_deletion_item.rs": {
    "lines": [216, 275],
@@ -1592,10 +1592,10 @@
    "branches": [2, 4]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_03_impl_iam_store_sys.rs": {
-   "lines": [218, 232],
+   "lines": [220, 232],
    "functions": [41, 42],
-   "regions": [331, 353],
-   "branches": [36, 50]
+   "regions": [335, 353],
+   "branches": [37, 50]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_04_impl_iam_store_sys.rs": {
    "lines": [192, 227],
@@ -1604,10 +1604,10 @@
    "branches": [62, 88]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_05_impl_iam_store_sys.rs": {
-   "lines": [173, 186],
+   "lines": [176, 186],
    "functions": [28, 29],
-   "regions": [249, 271],
-   "branches": [43, 58]
+   "regions": [259, 271],
+   "branches": [46, 58]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_06_filter_policies.rs": {
    "lines": [170, 204],
@@ -1616,16 +1616,16 @@
    "branches": [47, 62]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_07_impl_iam_store_sys.rs": {
-   "lines": [223, 263],
-   "functions": [35, 42],
-   "regions": [366, 437],
-   "branches": [61, 94]
+   "lines": [246, 263],
+   "functions": [41, 42],
+   "regions": [397, 437],
+   "branches": [67, 94]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_08_impl_iam_store_sys.rs": {
-   "lines": [71, 132],
-   "functions": [12, 24],
-   "regions": [94, 184],
-   "branches": [10, 30]
+   "lines": [104, 132],
+   "functions": [19, 24],
+   "regions": [140, 184],
+   "branches": [16, 30]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_09_impl_iam_store_sys.rs": {
    "lines": [164, 184],
@@ -1634,16 +1634,16 @@
    "branches": [52, 72]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_10_updated_service_account_credentials.rs": {
-   "lines": [143, 183],
-   "functions": [27, 33],
-   "regions": [196, 257],
-   "branches": [48, 68]
+   "lines": [172, 183],
+   "functions": [31, 33],
+   "regions": [237, 257],
+   "branches": [57, 68]
   },
   "crates/s3lite-services/src/cmd/iam_store/part_11_impl_iam_store_sys.rs": {
-   "lines": [146, 162],
+   "lines": [147, 162],
    "functions": [24, 26],
-   "regions": [219, 256],
-   "branches": [34, 44]
+   "regions": [225, 256],
+   "branches": [37, 44]
   },
   "crates/s3lite-services/src/cmd/ilm_config.rs": {
    "lines": [12, 12],
@@ -1676,10 +1676,10 @@
    "branches": [1, 2]
   },
   "crates/s3lite-services/src/cmd/logging.rs": {
-   "lines": [123, 184],
-   "functions": [33, 48],
-   "regions": [224, 337],
-   "branches": [2, 8]
+   "lines": [139, 184],
+   "functions": [37, 48],
+   "regions": [255, 337],
+   "branches": [3, 8]
   },
   "crates/s3lite-services/src/cmd/metacache_host.rs": {
    "lines": [35, 37],
@@ -1694,40 +1694,40 @@
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/metacache_server_pool/part_01_rename_all_bucket_metacache.rs": {
-   "lines": [152, 244],
-   "functions": [24, 38],
-   "regions": [243, 387],
-   "branches": [64, 102]
+   "lines": [199, 244],
+   "functions": [32, 38],
+   "regions": [312, 387],
+   "branches": [82, 102]
   },
   "crates/s3lite-services/src/cmd/metacache_server_pool/part_02_impl_erasure_server_pools.rs": {
-   "lines": [116, 261],
-   "functions": [18, 46],
-   "regions": [176, 391],
-   "branches": [30, 70]
+   "lines": [214, 261],
+   "functions": [40, 46],
+   "regions": [315, 391],
+   "branches": [43, 70]
   },
   "crates/s3lite-services/src/cmd/metacache_server_pool/part_03_impl_erasure_server_pools.rs": {
-   "lines": [117, 136],
+   "lines": [125, 136],
    "functions": [20, 22],
-   "regions": [169, 191],
-   "branches": [17, 26]
+   "regions": [178, 191],
+   "branches": [20, 26]
   },
   "crates/s3lite-services/src/cmd/metacache_set/part_03_impl_erasure_objects.rs": {
-   "lines": [185, 243],
+   "lines": [193, 243],
    "functions": [36, 41],
-   "regions": [254, 340],
-   "branches": [33, 74]
+   "regions": [264, 340],
+   "branches": [40, 74]
   },
   "crates/s3lite-services/src/cmd/metacache_set/part_04_impl_erasure_objects.rs": {
-   "lines": [176, 260],
-   "functions": [30, 41],
-   "regions": [239, 359],
-   "branches": [24, 68]
+   "lines": [222, 260],
+   "functions": [36, 41],
+   "regions": [299, 359],
+   "branches": [43, 68]
   },
   "crates/s3lite-services/src/cmd/metacache_walk/part_01_walk_dir_writer.rs": {
-   "lines": [237, 300],
-   "functions": [45, 56],
-   "regions": [334, 451],
-   "branches": [70, 102]
+   "lines": [252, 300],
+   "functions": [48, 56],
+   "regions": [363, 451],
+   "branches": [71, 102]
   },
   "crates/s3lite-services/src/cmd/metacache_walk/part_02_impl_xl_storage.rs": {
    "lines": [16, 18],
@@ -2000,15 +2000,15 @@
    "branches": [25, 46]
   },
   "crates/s3lite-services/src/cmd/mrf.rs": {
-   "lines": [72, 136],
-   "functions": [19, 24],
-   "regions": [110, 214],
-   "branches": [13, 26]
+   "lines": [133, 136],
+   "functions": [24, 24],
+   "regions": [207, 214],
+   "branches": [31, 34]
   },
   "crates/s3lite-services/src/cmd/mrf_gen.rs": {
-   "lines": [0, 47],
-   "functions": [0, 10],
-   "regions": [0, 107],
+   "lines": [47, 47],
+   "functions": [10, 10],
+   "regions": [107, 107],
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/namespace_lock/part_01_global_lock_server.rs": {
@@ -2030,46 +2030,46 @@
    "branches": [2, 4]
   },
   "crates/s3lite-services/src/cmd/notification/part_01_notification_sys.rs": {
-   "lines": [60, 153],
-   "functions": [14, 29],
-   "regions": [63, 204],
-   "branches": [2, 16]
+   "lines": [153, 153],
+   "functions": [29, 29],
+   "regions": [203, 204],
+   "branches": [16, 18]
   },
   "crates/s3lite-services/src/cmd/notification/part_02_impl_notification_sys.rs": {
-   "lines": [48, 105],
-   "functions": [16, 40],
-   "regions": [64, 170],
+   "lines": [105, 105],
+   "functions": [40, 40],
+   "regions": [170, 170],
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/notification/part_03_impl_notification_sys.rs": {
-   "lines": [0, 10],
-   "functions": [0, 4],
-   "regions": [0, 18],
+   "lines": [10, 10],
+   "functions": [4, 4],
+   "regions": [18, 18],
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/notification/part_04_impl_notification_sys.rs": {
-   "lines": [82, 155],
-   "functions": [16, 48],
-   "regions": [103, 230],
-   "branches": [1, 2]
+   "lines": [154, 155],
+   "functions": [48, 48],
+   "regions": [229, 230],
+   "branches": [5, 6]
   },
   "crates/s3lite-services/src/cmd/notification/part_05_impl_notification_sys.rs": {
-   "lines": [28, 101],
-   "functions": [5, 41],
-   "regions": [33, 163],
-   "branches": [4, 12]
+   "lines": [101, 101],
+   "functions": [41, 41],
+   "regions": [163, 163],
+   "branches": [12, 12]
   },
   "crates/s3lite-services/src/cmd/notification/part_06_impl_notification_sys.rs": {
-   "lines": [31, 72],
-   "functions": [8, 19],
-   "regions": [40, 89],
+   "lines": [56, 72],
+   "functions": [13, 19],
+   "regions": [67, 89],
    "branches": [1, 2]
   },
   "crates/s3lite-services/src/cmd/notification/part_07_impl_notification_sys.rs": {
-   "lines": [58, 188],
-   "functions": [15, 49],
-   "regions": [81, 296],
-   "branches": [1, 6]
+   "lines": [187, 188],
+   "functions": [49, 49],
+   "regions": [295, 296],
+   "branches": [11, 12]
   },
   "crates/s3lite-services/src/cmd/notification/part_08_impl_notification_sys.rs": {
    "lines": [0, 55],
@@ -2123,7 +2123,7 @@
    "lines": [247, 247],
    "functions": [38, 38],
    "regions": [342, 348],
-   "branches": [53, 54]
+   "branches": [54, 54]
   },
   "crates/s3lite-services/src/cmd/object_api_utils/part_04_impl_get_object_reader.rs": {
    "lines": [119, 119],
@@ -2144,10 +2144,10 @@
    "branches": [6, 8]
   },
   "crates/s3lite-services/src/cmd/peer_rest_client.rs": {
-   "lines": [114, 141],
-   "functions": [23, 25],
-   "regions": [160, 207],
-   "branches": [8, 10]
+   "lines": [138, 141],
+   "functions": [25, 25],
+   "regions": [202, 207],
+   "branches": [9, 10]
   },
   "crates/s3lite-services/src/cmd/peer_s3_client.rs": {
    "lines": [232, 252],
@@ -2156,16 +2156,16 @@
    "branches": [14, 22]
   },
   "crates/s3lite-services/src/cmd/perf_tests/part_01_speed_test_result.rs": {
-   "lines": [191, 230],
-   "functions": [33, 36],
-   "regions": [256, 306],
-   "branches": [22, 36]
+   "lines": [199, 230],
+   "functions": [34, 36],
+   "regions": [267, 306],
+   "branches": [23, 36]
   },
   "crates/s3lite-services/src/cmd/perf_tests/part_02_netperf.rs": {
-   "lines": [102, 126],
-   "functions": [17, 21],
-   "regions": [135, 179],
-   "branches": [10, 18]
+   "lines": [115, 126],
+   "functions": [20, 21],
+   "regions": [161, 179],
+   "branches": [11, 18]
   },
   "crates/s3lite-services/src/cmd/policy_strict.rs": {
    "lines": [61, 77],
@@ -2186,10 +2186,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/rebalancemetric_string.rs": {
-   "lines": [0, 12],
-   "functions": [0, 2],
-   "regions": [0, 19],
-   "branches": [0, 4]
+   "lines": [8, 12],
+   "functions": [1, 2],
+   "regions": [13, 19],
+   "branches": [2, 4]
   },
   "crates/s3lite-services/src/cmd/rebalstatus_string.rs": {
    "lines": [0, 12],
@@ -2198,16 +2198,16 @@
    "branches": [0, 4]
   },
   "crates/s3lite-services/src/cmd/replica_content.rs": {
-   "lines": [63, 210],
-   "functions": [15, 45],
-   "regions": [97, 352],
-   "branches": [11, 54]
+   "lines": [207, 210],
+   "functions": [45, 45],
+   "regions": [346, 352],
+   "branches": [46, 54]
   },
   "crates/s3lite-services/src/cmd/replication_trust.rs": {
-   "lines": [19, 113],
-   "functions": [6, 21],
-   "regions": [23, 142],
-   "branches": [2, 34]
+   "lines": [113, 115],
+   "functions": [21, 23],
+   "regions": [141, 144],
+   "branches": [33, 34]
   },
   "crates/s3lite-services/src/cmd/restore_attempt/part_01_restore_attempt_key.rs": {
    "lines": [58, 58],
@@ -2270,22 +2270,22 @@
    "branches": [2, 4]
   },
   "crates/s3lite-services/src/cmd/service.rs": {
-   "lines": [0, 36],
-   "functions": [0, 8],
-   "regions": [0, 46],
-   "branches": [0, 6]
+   "lines": [17, 36],
+   "functions": [3, 8],
+   "regions": [20, 46],
+   "branches": [3, 6]
   },
   "crates/s3lite-services/src/cmd/shared_lock.rs": {
-   "lines": [44, 47],
+   "lines": [46, 47],
    "functions": [9, 9],
-   "regions": [57, 62],
+   "regions": [60, 62],
    "branches": [1, 2]
   },
   "crates/s3lite-services/src/cmd/shared_with_handlers.rs": {
-   "lines": [504, 680],
-   "functions": [111, 130],
-   "regions": [691, 937],
-   "branches": [74, 156]
+   "lines": [518, 680],
+   "functions": [112, 130],
+   "regions": [710, 937],
+   "branches": [84, 156]
   },
   "crates/s3lite-services/src/cmd/sigv4_verify/credentials.rs": {
    "lines": [70, 76],
@@ -2294,10 +2294,10 @@
    "branches": [40, 46]
   },
   "crates/s3lite-services/src/cmd/sigv4_verify/header.rs": {
-   "lines": [110, 123],
+   "lines": [111, 123],
    "functions": [28, 29],
-   "regions": [164, 182],
-   "branches": [21, 26]
+   "regions": [165, 182],
+   "branches": [22, 26]
   },
   "crates/s3lite-services/src/cmd/sigv4_verify/region.rs": {
    "lines": [18, 18],
@@ -2408,22 +2408,22 @@
    "branches": [77, 88]
   },
   "crates/s3lite-services/src/cmd/site_replication/part_16_impl_site_replication_sys.rs": {
-   "lines": [146, 167],
+   "lines": [148, 167],
    "functions": [32, 36],
-   "regions": [225, 255],
-   "branches": [23, 34]
+   "regions": [227, 255],
+   "branches": [24, 34]
   },
   "crates/s3lite-services/src/cmd/site_replication/part_17_impl_site_replication_sys.rs": {
-   "lines": [97, 103],
+   "lines": [96, 103],
    "functions": [22, 23],
-   "regions": [133, 150],
-   "branches": [19, 28]
+   "regions": [131, 150],
+   "branches": [18, 28]
   },
   "crates/s3lite-services/src/cmd/site_replication/part_18_impl_site_replication_sys.rs": {
    "lines": [221, 275],
    "functions": [48, 60],
    "regions": [328, 427],
-   "branches": [47, 68]
+   "branches": [48, 68]
   },
   "crates/s3lite-services/src/cmd/site_replication/part_19_impl_site_replication_sys.rs": {
    "lines": [116, 144],
@@ -2462,9 +2462,9 @@
    "branches": [31, 52]
   },
   "crates/s3lite-services/src/cmd/site_replication_metrics.rs": {
-   "lines": [88, 92],
+   "lines": [90, 92],
    "functions": [12, 13],
-   "regions": [102, 110],
+   "regions": [105, 110],
    "branches": [10, 12]
   },
   "crates/s3lite-services/src/cmd/site_replication_metrics_gen.rs": {
@@ -2474,9 +2474,9 @@
    "branches": [0, 6]
   },
   "crates/s3lite-services/src/cmd/site_replication_utils/part_01_site_resync_status.rs": {
-   "lines": [193, 206],
+   "lines": [195, 206],
    "functions": [29, 29],
-   "regions": [225, 252],
+   "regions": [228, 252],
    "branches": [39, 46]
   },
   "crates/s3lite-services/src/cmd/site_replication_utils/part_02_impl_site_resync_metrics.rs": {
@@ -2498,9 +2498,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/speedtest.rs": {
-   "lines": [204, 210],
+   "lines": [202, 210],
    "functions": [31, 32],
-   "regions": [292, 307],
+   "regions": [290, 307],
    "branches": [33, 44]
   },
   "crates/s3lite-services/src/cmd/tier/part_01_err_tier_missing_credentials.rs": {
@@ -2564,10 +2564,10 @@
    "branches": [0, 8]
   },
   "crates/s3lite-services/src/cmd/utils/part_03_new_http_transport.rs": {
-   "lines": [30, 159],
-   "functions": [5, 16],
-   "regions": [27, 180],
-   "branches": [5, 36]
+   "lines": [148, 264],
+   "functions": [17, 27],
+   "regions": [173, 305],
+   "branches": [32, 44]
   },
   "crates/s3lite-services/src/cmd/utils/part_04_open_id_client_app_params.rs": {
    "lines": [25, 29],
@@ -2689,5 +2689,5 @@
  "unwrap_expect": 282,
  "tool": "cargo-llvm-cov 0.9.1 (stable), whole package test run of s3lite-services (--branch)",
  "mode": "pkg",
- "measured": "2026-11-19"
+ "measured": "2026-11-20"
 }
