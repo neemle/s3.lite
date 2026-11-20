@@ -136,11 +136,9 @@ impl CompletionChecksum {
             if wanted.encoded != self.checksum.encoded {
                 return Err(complete_multipart_checksum_mismatch(&self.checksum_type.string()));
             }
-        } else if let Err(err) = wanted.matches(&self.combined, part_count as i64) {
-            if hash::is_checksum_mismatch(&err) {
-                return Err(complete_multipart_checksum_mismatch(&self.checksum_type.string()));
-            }
-            return Err(err);
+        } else if wanted.matches(&self.combined, part_count as i64).is_err() {
+            // `matches` answers a mismatch of the value or of the number of parts, and nothing else.
+            return Err(complete_multipart_checksum_mismatch(&self.checksum_type.string()));
         }
         Ok(())
     }
@@ -210,9 +208,9 @@ impl<'a> CompleteUpload<'a> {
         stored.online_disks = online_disks;
         stored.parts_metadata = parts_metadata;
 
-        // Save current erasure metadata for validation.
+        // The parts the upload holds, for the cleanup of the files the request leaves out.
         let current = stored.file_info.clone();
-        let (final_parts, totals) = self.validate_parts(&current, &mut checksum, &encryption)?;
+        let (final_parts, totals) = self.validate_parts(&stored_parts, &mut checksum, &encryption)?;
         stored.file_info.parts = final_parts;
         checksum.verify_wanted(&self.options, self.parts.len())?;
 
@@ -275,14 +273,8 @@ impl<'a> CompleteUpload<'a> {
         let part_dir = path_join(&[&stored.upload_id_path, &stored.file_info.data_dir]) + SLASH_SEPARATOR;
         let part_meta_paths: Vec<String> = self.parts.iter().map(|part| path_join(&[&part_dir, &format!("part.{}.meta", part.part_number)])).collect();
         let part_numbers: Vec<i32> = self.parts.iter().map(|part| part.part_number).collect();
-        let stored_parts = read_parts(&stored.online_disks, self.set.sys().multipart(), &part_meta_paths, &part_numbers, stored.read_quorum).await?;
-        if stored_parts.len() != self.parts.len() {
-            // Should only happen through internal error
-            let err = anyhow!("unexpected part result count: {}, want {}", stored_parts.len(), self.parts.len());
-            bug_log_if(&GLOBAL_CONTEXT, &err, &[]);
-            return Err(to_object_err(err, &[self.upload.bucket, self.upload.object]));
-        }
-        Ok(stored_parts)
+        // One answer for each path, in the order of the paths.
+        read_parts(&stored.online_disks, self.set.sys().multipart(), &part_meta_paths, &part_numbers, stored.read_quorum).await
     }
 
     /// In case of encryption, the persisted part ETags don't match
@@ -357,12 +349,12 @@ impl<'a> CompleteUpload<'a> {
     }
 
     /// Validates each part the client names and returns the parts of the final object with their sizes added up.
-    fn validate_parts(&self, current: &FileInfo, checksum: &mut CompletionChecksum, encryption: &UploadEncryption) -> Result<(Vec<ObjectPartInfo>, PartTotals)> {
+    fn validate_parts(&self, stored_parts: &[ObjectPartInfo], checksum: &mut CompletionChecksum, encryption: &UploadEncryption) -> Result<(Vec<ObjectPartInfo>, PartTotals)> {
         let mut final_parts = Vec::with_capacity(self.parts.len());
         let mut totals = PartTotals { size: 0, actual_size: 0 };
-        for (index, part) in self.parts.iter().enumerate() {
+        for (index, (part, expected)) in self.parts.iter().zip(stored_parts).enumerate() {
             let is_last = index + 1 == self.parts.len();
-            let validated = Self::validate_part(part, is_last, current, checksum, encryption)?;
+            let validated = Self::validate_part(part, expected, is_last, checksum, encryption)?;
             // Save for total object size and the consolidated actual size.
             totals.size += validated.size;
             totals.actual_size += validated.actual_size;
@@ -371,15 +363,10 @@ impl<'a> CompleteUpload<'a> {
         Ok((final_parts, totals))
     }
 
-    /// Checks one part the client names against the stored part; returns the part the final object keeps.
-    fn validate_part(part: &CompletePart, is_last: bool, current: &FileInfo, checksum: &mut CompletionChecksum, encryption: &UploadEncryption) -> Result<ObjectPartInfo> {
+    /// Checks one part the client names against the stored part (the one `record_stored_parts` found under the same number);
+    /// returns the part the final object keeps.
+    fn validate_part(part: &CompletePart, expected: &ObjectPartInfo, is_last: bool, checksum: &mut CompletionChecksum, encryption: &UploadEncryption) -> Result<ObjectPartInfo> {
         let mut part = part.clone();
-        // All parts should have same part number.
-        let stored_index = object_part_index(&current.parts, part.part_number as i64);
-        if stored_index == -1 {
-            return Err(InvalidPart { part_number: part.part_number, got_e_tag: part.e_tag, ..Default::default() }.into());
-        }
-        let expected = current.parts[stored_index as usize].clone();
 
         // ensure that part ETag is canonicalized to strip off extraneous quotes
         part.e_tag = canonicalize_e_tag(&part.e_tag);
@@ -388,7 +375,7 @@ impl<'a> CompleteUpload<'a> {
             return Err(InvalidPart { part_number: part.part_number, exp_e_tag: expected_e_tag, got_e_tag: part.e_tag, ..Default::default() }.into());
         }
 
-        checksum.check_part(&part, &expected)?;
+        checksum.check_part(&part, expected)?;
 
         // All parts except the last part has to be at least 5MB.
         if !is_last && !is_min_allowed_part_size(expected.actual_size) {
@@ -400,7 +387,7 @@ impl<'a> CompleteUpload<'a> {
             size: expected.size,
             actual_size: expected.actual_size,
             mod_time: expected.mod_time,
-            index: expected.index,
+            index: expected.index.clone(),
             checksums: Default::default(), // Not transferred since we do not need it.
             ..Default::default()
         })

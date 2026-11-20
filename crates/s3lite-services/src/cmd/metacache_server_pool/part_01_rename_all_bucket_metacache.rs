@@ -9,7 +9,7 @@ use futures::future::BoxFuture;
 use std::ops::ControlFlow;
 
 // Moves the listing caches of one bucket of a drive to the trash directory, to be deleted there.
-fn trash_bucket_metacache(host: &RootXlStorageHost, ep_path: &str, sys_dirs: &SysDirs, bucket: &str) -> Result<()> {
+pub(super) fn trash_bucket_metacache(host: &RootXlStorageHost, ep_path: &str, sys_dirs: &SysDirs, bucket: &str) -> Result<()> {
     let tmp_metacache_old = pathx::join(&[ep_path, sys_dirs.trash(), &must_get_uuid()]);
     let Err(error) = rename_all(host, &path_join(&[ep_path, sys_dirs.meta(), &metacache_prefix_for_id(bucket, SLASH_PATH_SEPARATOR)]), &tmp_metacache_old, ep_path) else {
         return Ok(());

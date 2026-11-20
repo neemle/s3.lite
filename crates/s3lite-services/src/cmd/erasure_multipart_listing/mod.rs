@@ -5,3 +5,5 @@ mod part_01_time_is_zero;
 mod part_02_impl_erasure_objects;
 pub use part_01_time_is_zero::*;
 pub use part_02_impl_erasure_objects::*;
+#[cfg(test)]
+mod scan_tests;
