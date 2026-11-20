@@ -391,6 +391,11 @@ impl ExpiryBatch<'_> {
             ..Default::default()
         };
         let (deleted, errs) = object_layer.delete_objects(&GLOBAL_CONTEXT, self.bucket, targets.to_vec(), options).await;
+        self.settle(targets, &deleted, &errs);
+    }
+
+    /// Reports what the object layer answered for each version of a chunk: a removal, or one that is not done.
+    fn settle(&self, targets: &[ObjectToDelete], deleted: &[DeletedObject], errs: &[Option<Error>]) {
         for (index, deleted_object) in deleted.iter().enumerate() {
             match errs[index].as_ref() {
                 Some(error) if !is_err_object_not_found(error) && !is_err_version_not_found(error) => self.report_not_done(index, &targets[index], error),
@@ -460,15 +465,15 @@ impl UserAgent {
         }
     }
 
-    /// The versions of the orchestration that deployed s3.lite.
-    fn push_orchestration_versions(&mut self) {
+    /// The versions of the orchestration that deployed s3.lite (`helm_info_file` holds the labels of the pod).
+    fn push_orchestration_versions(&mut self, helm_info_file: &str) {
         if is_dcos() {
             // On DC/OS environment try to the get universe package version.
             self.push_env(" universe-", "MARATHON_APP_LABEL_DCOS_PACKAGE_VERSION");
         }
         if is_kubernetes() {
             // In Kubernetes environment, try to fetch the helm package version
-            let helm_chart_version = get_helm_version("/podinfo/labels");
+            let helm_chart_version = get_helm_version(helm_info_file);
             if !helm_chart_version.is_empty() {
                 self.push(" helm-", &helm_chart_version);
             }
@@ -481,8 +486,8 @@ impl UserAgent {
         }
     }
 
-    fn push_cpu(&mut self) {
-        if let Some(cpu) = host_stats::cpu_model() {
+    fn push_cpu(&mut self, cpu: Option<host_stats::CpuModel>) {
+        if let Some(cpu) = cpu {
             self.push(
                 " CPU ",
                 &format!(
@@ -504,9 +509,9 @@ pub fn get_user_agent(mode: impl AsRef<str>) -> String {
     user_agent.push(" ", VERSION);
     user_agent.push(" ", RELEASE_TAG);
     user_agent.push(" ", COMMIT_ID);
-    user_agent.push_orchestration_versions();
+    user_agent.push_orchestration_versions("/podinfo/labels");
     user_agent.push("; ", "");
-    user_agent.push_cpu();
+    user_agent.push_cpu(host_stats::cpu_model());
     user_agent.push(")", "");
     user_agent.text
 }
@@ -1043,8 +1048,14 @@ pub(crate) async fn proxy_request_by_node_index(pc: &ProxyCtx<'_>, call: (&ReqHe
 //	"/.dockerenv":        "file",
 //	"/run/.containerenv": "file",
 pub fn is_docker() -> bool {
+    container_marker_present(&["/.dockerenv", "/run/.containerenv"])
+}
+
+// Whether one of the files that a container runtime creates exists; with none of them the container specific environment
+// decides. An error other than a missing file is logged and counts as no container.
+fn container_marker_present(env_files: &[&str]) -> bool {
     let mut err: Option<Error> = None;
-    for envfile in ["/.dockerenv", "/run/.containerenv"] {
+    for envfile in env_files {
         match std::fs::metadata(envfile) {
             Ok(_) => {
                 return true;
@@ -1086,7 +1097,12 @@ pub fn is_kubernetes() -> bool {
 // IsBOSH returns true if s3.lite is deployed from a bosh package
 pub(crate) fn is_bosh() -> bool {
     // "/var/vcap/bosh" exists in BOSH deployed instance.
-    let res = std::fs::metadata("/var/vcap/bosh");
+    bosh_marker_present("/var/vcap/bosh")
+}
+
+// Whether the marker file of a BOSH deployed instance exists; an error other than a missing file is logged and counts as no.
+fn bosh_marker_present(marker: &str) -> bool {
+    let res = std::fs::metadata(marker);
     let err: Option<Error> = res.err().map(std::convert::Into::into);
     if err.as_ref().is_some_and(os_is_not_exist) {
         return false;
@@ -1193,3 +1209,6 @@ crate::impl_round_tripper_serde!(RealtimeMetrics);
 pub use s3lite_types::reloc::misc::get_url_scheme;
 
 pub static ORCHESTRATED: LazyLock<bool> = LazyLock::new(|| is_kubernetes() || is_docker());
+
+#[cfg(test)]
+mod tests;

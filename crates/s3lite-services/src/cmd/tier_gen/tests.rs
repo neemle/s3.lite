@@ -58,3 +58,23 @@ fn damaged_input_is_reported() {
     let nameless = msgp::append_map_header(msgp::append_string(msgp::append_map_header(Vec::new(), 1), "Tiers"), 1);
     assert!(manager().unmarshal_msg(&nameless).is_err(), "a tier without name");
 }
+
+#[test]
+fn a_message_without_tiers_keeps_the_tiers_the_reader_holds() {
+    let reader = manager();
+    reader.tiers.write().insert("COLD".to_string(), s3_tier("COLD"));
+    // {"Future": 1}
+    let mut bytes = msgp::append_map_header(Vec::new(), 1);
+    bytes = msgp::append_string(bytes, "Future");
+    bytes = msgp::append_int64(bytes, 1);
+    assert!(reader.unmarshal_msg(&bytes).unwrap().is_empty());
+    assert_eq!(reader.tiers.read().keys().cloned().collect::<Vec<_>>(), ["COLD"]);
+    // {}: a map of no fields
+    assert!(reader.unmarshal_msg(&msgp::append_map_header(Vec::new(), 0)).unwrap().is_empty());
+    assert_eq!(reader.tiers.read().len(), 1);
+    // {"Tiers": {}}: the manager of a node that has no tiers empties the reader
+    let mut empty = msgp::append_string(msgp::append_map_header(Vec::new(), 1), "Tiers");
+    empty = msgp::append_map_header(empty, 0);
+    assert!(reader.unmarshal_msg(&empty).unwrap().is_empty());
+    assert!(reader.tiers.read().is_empty());
+}
