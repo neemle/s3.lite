@@ -4,6 +4,16 @@
 # Drop-in for the s3.lite / s3.lite (Go) image: same port, same /data volume, same MINIO_* environment, same
 # `server /data` arguments. Build context: the repository root (docker/Dockerfile.dockerignore trims it).
 
+# ---- web console (the Angular front end that the server serves under /_console/) ----
+FROM node:22-bookworm-slim AS console
+WORKDIR /web
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/angular.json frontend/tsconfig*.json ./
+COPY frontend/public public
+COPY frontend/src src
+RUN npm run build
+
 # ---- server binary ----
 FROM rust:1.87-bookworm AS build
 RUN apt-get update \
@@ -40,9 +50,11 @@ ENV MINIO_ACCESS_KEY_FILE=access_key \
     MINIO_ROOT_PASSWORD_FILE=secret_key \
     MINIO_KMS_SECRET_KEY_FILE=kms_master_key \
     MINIO_CONFIG_ENV_FILE=config.env \
+    S3LITE_CONSOLE_DIR=/usr/share/s3lite/console \
     HOME=/tmp
 
 COPY --from=build /out/s3lite /usr/bin/s3lite
+COPY --from=console /web/dist /usr/share/s3lite/console
 COPY LICENSE NOTICE /licenses/
 
 EXPOSE 9000
