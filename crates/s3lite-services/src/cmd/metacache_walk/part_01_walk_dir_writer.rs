@@ -60,9 +60,9 @@ impl DirectoryListing {
         if self.forward.is_empty() {
             return;
         }
-        if let Some(first) = entries.iter().position(|entry| *entry >= self.forward || self.forward.starts_with(entry.as_str())) {
-            entries.drain(..first);
-        }
+        // The first name that is not before the marker; an emptied name (one that the walk dropped) is a prefix of any marker.
+        let first = entries.iter().position(|entry| *entry >= self.forward || self.forward.starts_with(entry.as_str())).unwrap_or(0);
+        entries.drain(..first);
     }
 }
 

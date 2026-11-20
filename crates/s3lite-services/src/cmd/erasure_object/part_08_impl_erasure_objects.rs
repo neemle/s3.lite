@@ -138,8 +138,9 @@ impl<'a> ObjectDeletion<'a> {
     }
 
     async fn delete_prefix(&self) -> Result<ObjectInfo> {
-        if self.options.expiration.expire {
-            self.verify_prefix_expiry().await?;
+        // The rules are loaded for an expiry only, and an expiry without rules is refused when the deletion is made.
+        if let Some(rules) = &self.rules {
+            self.verify_prefix_expiry(rules).await?;
         } // Delete marker and any latest that qualifies shall be expired permanently.
         match self.erasure_objects.delete_prefix(self.bucket, self.object).await {
             Ok(()) => Ok(ObjectInfo::default()),
@@ -151,7 +152,7 @@ impl<'a> ObjectDeletion<'a> {
     // via a getObjectInfo() call as follows, any read quorum issues we
     // must not proceed further for safety reasons. attempt a MRF heal
     // while we see such quorum errors.
-    async fn verify_prefix_expiry(&self) -> Result<()> {
+    async fn verify_prefix_expiry(&self, rules: &ExpiryRules) -> Result<()> {
         let (info, _, error) = self.erasure_objects.get_object_info_and_quorum(self.bucket, self.object, &self.options).await;
         if let Some(error) = error {
             return if info.name.is_empty() { Err(self.prefix_lookup_error(error)) } else { Ok(()) };
@@ -159,9 +160,6 @@ impl<'a> ObjectDeletion<'a> {
         // Add protection and re-verify the ILM rules for qualification
         // based on the latest objectInfo and see if the object still
         // qualifies for deletion.
-        let Some(rules) = &self.rules else {
-            return Ok(());
-        };
         let action = rules.evaluate(&info).await.action;
         // opts.DeletePrefix is used only in the lifecycle Expiration actions of all versions;
         // otherwise the object has been modified since lifecycle action was previously evaluated.

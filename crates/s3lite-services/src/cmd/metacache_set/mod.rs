@@ -8,3 +8,5 @@ mod part_03_impl_erasure_objects;
 mod part_04_impl_erasure_objects;
 pub(crate) use part_03_impl_erasure_objects::*;
 pub(crate) use part_04_impl_erasure_objects::*;
+#[cfg(test)]
+mod set_tests;
