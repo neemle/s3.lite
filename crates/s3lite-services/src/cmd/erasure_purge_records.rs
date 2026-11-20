@@ -230,3 +230,7 @@ async fn verify_purged(ctx: &Ctx, erasure_server_pools: &ErasureServerPools, buc
     }
     lk.unlock_exclusive(lkctx);
 }
+
+#[cfg(test)]
+#[path = "erasure_purge_records_tests.rs"]
+mod erasure_purge_records_tests;

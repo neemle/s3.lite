@@ -328,3 +328,7 @@ pub(crate) enum FormatInitError {
     #[error("Erasure format version 3 has This field empty")]
     ErasureV3ThisEmpty,
 }
+
+#[cfg(test)]
+#[path = "prepare_storage_tests.rs"]
+mod prepare_storage_tests;
