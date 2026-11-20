@@ -297,12 +297,3 @@ impl ErasureServerPools {
         Ok(plan)
     }
 }
-
-// Go's path.Dir (local helper)
-pub(super) fn path_dir(path: &str) -> String {
-    match path.rfind('/') {
-        None => ".".to_string(),
-        Some(0) => "/".to_string(),
-        Some(position) => path[..position].trim_end_matches('/').to_string(),
-    }
-}

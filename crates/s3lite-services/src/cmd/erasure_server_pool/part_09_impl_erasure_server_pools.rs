@@ -108,7 +108,9 @@ impl ObjectListing<'_> {
     // An empty page when the directory is an object, none when the listing has to answer.
     async fn directory_object_probe(&self) -> Result<Option<ListObjectsInfo>> {
         let bucket = self.args.bucket;
-        let read = self.pools.get_object_info(self.ctx, bucket, &path_dir(self.args.prefix), ObjectOptions { no_lock: true, ..Default::default() }).await;
+        // The prefix of an s3a directory object ends with a slash; the object is named without it.
+        let object = self.args.prefix.trim_end_matches(SLASH_SEPARATOR);
+        let read = self.pools.get_object_info(self.ctx, bucket, object, ObjectOptions { no_lock: true, ..Default::default() }).await;
         // Go reads objInfo.IsLatest && objInfo.DeleteMarker together with a non-nil err
         let (obj_info, err) = match read {
             Ok(object_info) => (object_info, None),
