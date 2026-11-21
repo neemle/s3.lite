@@ -1,0 +1,23 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Copyright (c) the s3.lite authors. -->
+<main class="about">
+  <header>
+    <mat-icon>info</mat-icon>
+    <h1>About s3.lite Console</h1>
+  </header>
+  <p>
+    This console and the server behind it are free software under the
+    {{ offer.licence }}.
+    <a [href]="offer.licenceUrl" target="_blank" rel="noopener">Read the licence</a>.
+  </p>
+  <h2>Source code</h2>
+  <p>{{ offer.where }}</p>
+  <h2>Notices</h2>
+  <dl>
+    @for (notice of notices; track notice.name) {
+      <dt>{{ notice.name }}</dt>
+      <dd>{{ notice.text }}</dd>
+    }
+  </dl>
+  <button matButton="outlined" (click)="back()">Back</button>
+</main>

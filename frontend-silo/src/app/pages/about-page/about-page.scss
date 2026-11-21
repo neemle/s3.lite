@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) the s3.lite authors.
+.about {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 48px 24px;
+  font: var(--mat-sys-body-large);
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  h1 {
+    margin: 0;
+    font: var(--mat-sys-headline-medium);
+  }
+
+  h2 {
+    font: var(--mat-sys-title-large);
+  }
+
+  dt {
+    margin-top: 12px;
+    font-weight: 500;
+  }
+
+  dd {
+    margin: 4px 0 0;
+  }
+
+  a {
+    color: var(--s3l-link);
+  }
+}

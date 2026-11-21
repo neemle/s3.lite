@@ -10,3 +10,11 @@ parsing and response XML, S3 error documents) is provided by the s3s crates, use
 s3s, s3s-sigv2, s3s-sigv4, s3s-multipart and s3s-rfc2047 (github.com/Nugine/s3s, Copyright (c) 2023-2026 The s3s Authors),
 licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). No source of these crates is
 copied into this repository; Apache-2.0 is combinable into an AGPL-3.0-or-later work (one way) and is allowed in deny.toml.
+
+The Angular console in frontend-silo/ is derived from MinIO Console (Copyright (c) 2023 MinIO, Inc., licensed under the
+GNU Affero General Public License, version 3 or later; source: github.com/OpenMaxIO/openmaxio-object-browser, tag v1.7.6). The
+screens, flows and texts follow that console; the TypeScript code was written again for Angular and changed to talk to this
+server (the adapter in frontend-silo/src/app/adapter replaces the console backend). Files ported from it carry the original
+copyright lines, the AGPL notice and a modification line; see frontend-silo/NOTICE and frontend-silo/SOURCE.txt. The MinIO name and
+logo are trademarks of MinIO, Inc. and are not used by this console. The licences of the libraries in the browser bundle are
+listed in 3rdpartylicenses.txt, which `npm run build` writes next to the console.

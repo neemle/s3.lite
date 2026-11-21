@@ -108,7 +108,27 @@
           }
         },
         "test": {
-          "builder": "@angular/build:unit-test"
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "coverageInclude": [
+              "src/app/adapter/**/*.ts"
+            ],
+            "coverageExclude": [
+              "src/app/adapter/**/*.spec.ts",
+              "src/app/adapter/testing/**",
+              "src/app/adapter/signing/s3-api.ts"
+            ],
+            "coverageReporters": [
+              "text-summary",
+              "text"
+            ],
+            "coverageThresholds": {
+              "statements": 100,
+              "branches": 100,
+              "functions": 100,
+              "lines": 100
+            }
+          }
         }
       }
     }

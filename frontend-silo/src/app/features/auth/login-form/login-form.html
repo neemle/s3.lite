@@ -1,72 +1,57 @@
-@if (rules().length > 0) {
-  <app-sso-selector [rules]="rules()" />
-}
+<!--
+This file is part of MinIO Console Server
+Copyright (c) 2023 MinIO, Inc.
 
-@if (showCredentials()) {
-  <form class="form" (ngSubmit)="submit()" novalidate>
-    <mat-form-field appearance="outline">
-      <mat-label>{{ useSts() ? "STS Username" : "Username" }}</mat-label>
-      <mat-icon matPrefix>person</mat-icon>
-      <input
-        matInput
-        id="accessKey"
-        name="accessKey"
-        autocomplete="username"
-        [disabled]="sending()"
-        [ngModel]="accessKey()"
-        (ngModelChange)="accessKey.set($event)"
-      />
-    </mat-form-field>
-    <mat-form-field appearance="outline">
-      <mat-label>{{ useSts() ? "STS Secret" : "Password" }}</mat-label>
-      <mat-icon matPrefix>lock</mat-icon>
-      <input
-        matInput
-        id="secretKey"
-        name="secretKey"
-        type="password"
-        autocomplete="current-password"
-        [disabled]="sending()"
-        [ngModel]="secretKey()"
-        (ngModelChange)="secretKey.set($event)"
-      />
-    </mat-form-field>
-    @if (useSts()) {
-      <mat-form-field appearance="outline">
-        <mat-label>STS Token</mat-label>
-        <mat-icon matPrefix>vpn_key</mat-icon>
-        <input
-          matInput
-          id="sts"
-          name="sts"
-          autocomplete="off"
-          [disabled]="sending()"
-          [ngModel]="sts()"
-          (ngModelChange)="sts.set($event)"
-        />
-      </mat-form-field>
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public
+License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty
+of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+You should have received a copy of the GNU Affero General Public License along with this program. If not, see
+<http://www.gnu.org/licenses/>.
+
+Modified (AGPL-3.0 section 5(a)): ported from React to Angular and adapted to the s3.lite server by the s3.lite authors,
+last changed 2026-11-21.
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<form class="form" (ngSubmit)="submit()" novalidate>
+  <mat-form-field appearance="outline">
+    <mat-label>Access key</mat-label>
+    <mat-icon matPrefix>person</mat-icon>
+    <input
+      matInput
+      id="accessKey"
+      name="accessKey"
+      autocomplete="username"
+      [disabled]="sending()"
+      [ngModel]="accessKey()"
+      (ngModelChange)="accessKey.set($event)"
+    />
+  </mat-form-field>
+  <mat-form-field appearance="outline">
+    <mat-label>Secret key</mat-label>
+    <mat-icon matPrefix>lock</mat-icon>
+    <input
+      matInput
+      id="secretKey"
+      name="secretKey"
+      type="password"
+      autocomplete="current-password"
+      [disabled]="sending()"
+      [ngModel]="secretKey()"
+      (ngModelChange)="secretKey.set($event)"
+    />
+  </mat-form-field>
+  <button
+    matButton="filled"
+    type="submit"
+    id="do-login"
+    [disabled]="!canSubmit()"
+  >
+    Login
+  </button>
+  <div class="progress">
+    @if (sending()) {
+      <mat-progress-bar mode="indeterminate" />
     }
-    <button
-      matButton="filled"
-      type="submit"
-      id="do-login"
-      [disabled]="!canSubmit()"
-    >
-      Login
-    </button>
-    <div class="progress">
-      @if (sending()) {
-        <mat-progress-bar mode="indeterminate" />
-      }
-    </div>
-  </form>
-}
-
-<button matButton class="other" [matMenuTriggerFor]="methods">
-  Other Authentication Methods
-</button>
-<mat-menu #methods="matMenu">
-  @for (method of otherMethods(); track method.label) {
-    <button mat-menu-item (click)="choose(method)">{{ method.label }}</button>
-  }
-</mat-menu>
+  </div>
+</form>

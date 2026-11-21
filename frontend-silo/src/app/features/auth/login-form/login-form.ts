@@ -1,9 +1,21 @@
+// This file is part of MinIO Console Server
+// Copyright (c) 2023 MinIO, Inc.
+//
+// This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public
+// License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty
+// of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+// You should have received a copy of the GNU Affero General Public License along with this program. If not, see
+// <http://www.gnu.org/licenses/>.
+//
+// Modified (AGPL-3.0 section 5(a)): ported from React to Angular and adapted to the s3.lite server by the s3.lite authors,
+// last changed 2026-11-21.
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
   inject,
-  input,
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -15,27 +27,13 @@ import {
 } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
-import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { Router } from '@angular/router';
-import { LoginRequest } from '../../../api/models/login-request';
-import { RedirectRule } from '../../../api/models/redirect-rule';
 import { Authenticator } from '../../../core/auth/authenticator';
 import { RedirectPath } from '../../../core/auth/redirect-path';
 import { NotificationService } from '../../../core/layout/notification.service';
-import { SsoSelector } from '../sso-selector/sso-selector';
 
-interface Method {
-  readonly label: string;
-  readonly sts: boolean;
-}
-
-const METHODS: readonly Method[] = [
-  { label: 'Use Credentials', sts: false },
-  { label: 'Use STS', sts: true },
-];
-
-/** Access key / secret (optionally STS) login plus the SSO buttons of the login strategy. */
+/** Access key and secret key login. */
 @Component({
   selector: 'app-login-form',
   imports: [
@@ -45,20 +43,14 @@ const METHODS: readonly Method[] = [
     MatIcon,
     MatInput,
     MatLabel,
-    MatMenu,
-    MatMenuItem,
-    MatMenuTrigger,
     MatPrefix,
     MatProgressBar,
-    SsoSelector,
   ],
   templateUrl: './login-form.html',
   styleUrl: './login-form.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LoginForm {
-  readonly rules = input<readonly RedirectRule[]>([]);
-
   private readonly authenticator = inject(Authenticator);
   private readonly router = inject(Router);
   private readonly redirect = inject(RedirectPath);
@@ -66,30 +58,10 @@ export class LoginForm {
 
   protected readonly accessKey = signal('');
   protected readonly secretKey = signal('');
-  protected readonly sts = signal('');
-  protected readonly useSts = signal(false);
   protected readonly sending = signal(false);
-  private readonly credentialsChosen = signal(false);
-
-  /** With SSO available the credential form stays hidden until a method is picked. */
-  protected readonly showCredentials = computed(
-    () => this.rules().length === 0 || this.credentialsChosen(),
-  );
-  protected readonly otherMethods = computed(() =>
-    METHODS.filter((m) => this.rules().length > 0 || m.sts !== this.useSts()),
-  );
   protected readonly canSubmit = computed(
-    () =>
-      !this.sending() &&
-      !!this.accessKey() &&
-      !!this.secretKey() &&
-      (!this.useSts() || !!this.sts()),
+    () => !this.sending() && !!this.accessKey() && !!this.secretKey(),
   );
-
-  protected choose(method: Method): void {
-    this.useSts.set(method.sts);
-    this.credentialsChosen.set(true);
-  }
 
   protected async submit(): Promise<void> {
     if (!this.canSubmit()) {
@@ -97,17 +69,15 @@ export class LoginForm {
     }
     this.sending.set(true);
     try {
-      await this.authenticator.login(this.request());
+      await this.authenticator.login({
+        accessKey: this.accessKey(),
+        secretKey: this.secretKey(),
+      });
       await this.router.navigateByUrl(this.redirect.consume());
     } catch (error) {
       this.notify.error(error);
     } finally {
       this.sending.set(false);
     }
-  }
-
-  private request(): LoginRequest {
-    const base = { accessKey: this.accessKey(), secretKey: this.secretKey() };
-    return this.useSts() ? { ...base, sts: this.sts() } : base;
   }
 }

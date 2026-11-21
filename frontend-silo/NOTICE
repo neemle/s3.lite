@@ -13,3 +13,8 @@ GNU Affero General Public License for more details.
 
 You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+----
+This directory (frontend-silo/) is covered by the GNU Affero General Public License, version 3 or later: the text is the LICENSE
+file at the root of the repository. The files under src/app/adapter are new for s3.lite and carry an SPDX line; every other
+source file was ported from MinIO Console 1.7.6 and carries the header above plus a modification line (scripts/add-license-headers.mjs).
