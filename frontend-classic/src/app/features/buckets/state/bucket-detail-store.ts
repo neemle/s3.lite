@@ -15,9 +15,11 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Bucket } from '../../../api/models/bucket';
 import { BucketAccess } from '../../../api/models/bucket-access';
 import { BucketEncryptionInfo } from '../../../api/models/bucket-encryption-info';
+import { BucketEncryptionRequest } from '../../../api/models/bucket-encryption-request';
 import { BucketQuota } from '../../../api/models/bucket-quota';
 import { BucketVersioningResponse } from '../../../api/models/bucket-versioning-response';
 import { GetBucketRetentionConfigBody } from '../../../api/models/get-bucket-retention-config-body';
+import { PutBucketRetentionRequest } from '../../../api/models/put-bucket-retention-request';
 import { BucketService } from '../../../api/services/bucket.service';
 import { toApiFailure } from '../../../core/http/api-failure';
 
@@ -116,6 +118,31 @@ export class BucketDetailStore {
   async setQuota(enabled: boolean, amount: number): Promise<void> {
     const body = { enabled, amount, quota_type: 'hard' as const };
     await this.api.setBucketQuota({ name: this.nameState(), body });
+    await this.reload();
+  }
+
+  async setTags(tags: Record<string, string>): Promise<void> {
+    await this.api.putBucketTags({
+      bucket_name: this.nameState(),
+      body: { tags },
+    });
+    await this.reload();
+  }
+
+  async setRetention(retention: PutBucketRetentionRequest): Promise<void> {
+    await this.api.setBucketRetentionConfig({
+      bucket_name: this.nameState(),
+      body: retention,
+    });
+    await this.reload();
+  }
+
+  /** Turns the default encryption on with this setting, or off when there is none. */
+  async setEncryption(request: BucketEncryptionRequest | null): Promise<void> {
+    const bucket_name = this.nameState();
+    await (request
+      ? this.api.enableBucketEncryption({ bucket_name, body: request })
+      : this.api.disableBucketEncryption({ bucket_name }));
     await this.reload();
   }
 

@@ -1,0 +1,39 @@
+<h2 mat-dialog-title>Bucket encryption</h2>
+<form [formGroup]="form" (ngSubmit)="submit()">
+  <mat-dialog-content class="content">
+    <mat-slide-toggle formControlName="enabled"
+      >Encrypt new objects by default</mat-slide-toggle
+    >
+    @if (state().enabled) {
+      <mat-form-field>
+        <mat-label>Keys</mat-label>
+        <mat-select formControlName="type">
+          <mat-option value="sse-s3">Keys managed by the server</mat-option>
+          <mat-option value="sse-kms"
+            >A key of the key management service</mat-option
+          >
+        </mat-select>
+      </mat-form-field>
+      @if (state().type === "sse-kms") {
+        <mat-form-field>
+          <mat-label>Key name</mat-label>
+          <input matInput formControlName="key" autocomplete="off" />
+          <mat-hint>Leave it empty to use the default key.</mat-hint>
+        </mat-form-field>
+      }
+    }
+    <p class="hint">
+      Objects that are already in the bucket stay as they are. The server needs
+      a key management service for encryption.
+    </p>
+    @if (error(); as message) {
+      <app-error-banner [message]="message" />
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" mat-dialog-close [disabled]="busy()">
+      Cancel
+    </button>
+    <button mat-flat-button type="submit" [disabled]="busy()">Save</button>
+  </mat-dialog-actions>
+</form>

@@ -75,7 +75,10 @@ export class BucketAccess {
   protected addRule(): void {
     const bucket = this.detail.name();
     const data: AccessRuleDialogData = {
-      save: (prefix, access) => this.store.setRule(bucket, prefix, access),
+      save: async (prefix, access) => {
+        await this.store.setRule(bucket, prefix, access);
+        await this.detail.reload();
+      },
     };
     this.dialog
       .open<AccessRuleDialog, AccessRuleDialogData, boolean>(AccessRuleDialog, {
@@ -91,6 +94,8 @@ export class BucketAccess {
   protected async removeRule(prefix: string): Promise<void> {
     try {
       await this.store.deleteRule(this.detail.name(), prefix);
+      // The header shows the access of the bucket as a whole: private, public or custom.
+      await this.detail.reload();
       this.notification.info('Access rule removed');
     } catch (error) {
       this.notification.error(error);

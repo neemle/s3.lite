@@ -1,0 +1,41 @@
+<h2 mat-dialog-title>Default retention</h2>
+<form [formGroup]="form" (ngSubmit)="submit()">
+  <mat-dialog-content class="content">
+    <p class="hint">
+      New objects are protected from deletion and overwriting for this long.
+      Governance can be bypassed by users who are allowed to; compliance cannot
+      be bypassed by anyone.
+    </p>
+    <mat-form-field>
+      <mat-label>Mode</mat-label>
+      <mat-select formControlName="mode">
+        <mat-option value="governance">Governance</mat-option>
+        <mat-option value="compliance">Compliance</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <div class="row">
+      <mat-form-field>
+        <mat-label>Keep for</mat-label>
+        <input matInput type="number" min="1" formControlName="validity" />
+      </mat-form-field>
+      <mat-form-field>
+        <mat-label>Unit</mat-label>
+        <mat-select formControlName="unit">
+          <mat-option value="days">Days</mat-option>
+          <mat-option value="years">Years</mat-option>
+        </mat-select>
+      </mat-form-field>
+    </div>
+    @if (error(); as message) {
+      <app-error-banner [message]="message" />
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" mat-dialog-close [disabled]="busy()">
+      Cancel
+    </button>
+    <button mat-flat-button type="submit" [disabled]="form.invalid || busy()">
+      Save
+    </button>
+  </mat-dialog-actions>
+</form>

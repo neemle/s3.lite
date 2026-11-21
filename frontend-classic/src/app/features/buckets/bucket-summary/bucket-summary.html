@@ -67,6 +67,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <dt>Encryption</dt>
         <dd>{{ encryption() }}</dd>
       </dl>
+      @if (canEditRetention()) {
+        <button mat-button (click)="editRetention()">Default retention</button>
+      }
+      @if (canEditEncryption()) {
+        <button mat-button (click)="editEncryption()">Encryption</button>
+      }
       @if (canEditVersioning()) {
         <button
           mat-button
@@ -92,6 +98,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </mat-chip-set>
       } @else {
         <p class="muted">No tags.</p>
+      }
+      @if (canEditTags()) {
+        <button mat-button (click)="editTags()">Edit tags</button>
       }
     </section>
 

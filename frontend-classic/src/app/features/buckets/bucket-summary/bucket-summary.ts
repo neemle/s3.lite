@@ -21,6 +21,7 @@ import {
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatChip, MatChipSet } from '@angular/material/chips';
+import { ComponentType } from '@angular/cdk/portal';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import {
@@ -37,6 +38,18 @@ import {
   BucketQuotaDialogData,
 } from '../bucket-quota-dialog/bucket-quota-dialog';
 import { formatBytes, usagePercent } from '../../../shared/bucket-format';
+import {
+  BucketEncryptionDialog,
+  BucketEncryptionDialogData,
+} from '../bucket-encryption-dialog/bucket-encryption-dialog';
+import {
+  BucketRetentionDialog,
+  BucketRetentionDialogData,
+} from '../bucket-retention-dialog/bucket-retention-dialog';
+import {
+  BucketTagsDialog,
+  BucketTagsDialogData,
+} from '../bucket-tags-dialog/bucket-tags-dialog';
 import { BUCKET_SCOPES, BucketPermissions } from '../bucket-permissions';
 import { BucketDetailStore } from '../state/bucket-detail-store';
 import {
@@ -93,6 +106,16 @@ export class BucketSummary {
   );
   protected readonly canEditQuota = computed(() =>
     this.allows(BUCKET_SCOPES.putQuota),
+  );
+  protected readonly canEditTags = computed(() =>
+    this.allows(BUCKET_SCOPES.putTags),
+  );
+  protected readonly canEditRetention = computed(
+    () =>
+      this.store.lockingEnabled() && this.allows(BUCKET_SCOPES.putRetention),
+  );
+  protected readonly canEditEncryption = computed(() =>
+    this.allows(BUCKET_SCOPES.putEncryption),
   );
 
   protected readonly quota = computed(
@@ -173,6 +196,52 @@ export class BucketSummary {
       )
       .afterClosed()
       .subscribe((saved) => saved && this.notification.info('Quota updated'));
+  }
+
+  protected editTags(): void {
+    const data: BucketTagsDialogData = {
+      tags: this.store.info()?.details?.tags ?? {},
+      save: (tags) => this.store.setTags(tags),
+    };
+    this.openDialog(BucketTagsDialog, data, '520px', 'Tags updated');
+  }
+
+  protected editRetention(): void {
+    const data: BucketRetentionDialogData = {
+      retention: this.store.settings().retention,
+      save: (retention) => this.store.setRetention(retention),
+    };
+    this.openDialog(
+      BucketRetentionDialog,
+      data,
+      '460px',
+      'Default retention updated',
+    );
+  }
+
+  protected editEncryption(): void {
+    const data: BucketEncryptionDialogData = {
+      encryption: this.store.settings().encryption,
+      save: (request) => this.store.setEncryption(request),
+    };
+    this.openDialog(
+      BucketEncryptionDialog,
+      data,
+      '460px',
+      'Encryption updated',
+    );
+  }
+
+  private openDialog<C, D>(
+    component: ComponentType<C>,
+    data: D,
+    width: string,
+    success: string,
+  ): void {
+    this.dialog
+      .open<C, D, boolean>(component, { data, width })
+      .afterClosed()
+      .subscribe((saved) => saved && this.notification.info(success));
   }
 
   private allows(scopes: readonly string[]): boolean {

@@ -13,7 +13,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Injectable, inject } from '@angular/core';
 import { PermissionService } from '../../core/permissions/permission.service';
-import { SCOPES } from '../../core/permissions/scopes';
+import { CONSOLE_UI_RESOURCE, SCOPES } from '../../core/permissions/scopes';
 
 /** Scope groups the bucket screens gate on (ported from the React console permission lists). */
 export const BUCKET_SCOPES = {
@@ -22,6 +22,9 @@ export const BUCKET_SCOPES = {
   getPolicy: ['s3:GetBucketPolicy', 's3:Get*'],
   putPolicy: ['s3:PutBucketPolicy', 's3:Put*'],
   putVersioning: ['s3:PutBucketVersioning', 's3:Put*'],
+  putTags: ['s3:PutBucketTagging', 's3:Put*'],
+  putRetention: ['s3:PutBucketObjectLockConfiguration', 's3:Put*'],
+  putEncryption: ['s3:PutEncryptionConfiguration', 's3:Put*'],
   putQuota: ['admin:SetBucketQuota'],
   getQuota: ['admin:GetBucketQuota'],
   events: [
@@ -63,9 +66,17 @@ export class BucketPermissions {
     return this.permissions.has('*', BUCKET_SCOPES.list);
   }
 
-  /** Does the user hold any of the scopes on the bucket? */
+  /**
+   * Does the user hold any of the scopes on the bucket? Actions of the admin API (`admin:`) are not tied to a resource: the
+   * session lists them under the console key only.
+   */
   allows(bucket: string, scopes: readonly string[]): boolean {
-    return this.permissions.has(bucket, scopes);
+    const admin = scopes.filter((scope) => scope.startsWith('admin:'));
+    const others = scopes.filter((scope) => !scope.startsWith('admin:'));
+    return (
+      (others.length > 0 && this.permissions.has(bucket, others)) ||
+      (admin.length > 0 && this.permissions.has(CONSOLE_UI_RESOURCE, admin))
+    );
   }
 
   canDelete(bucket: string): boolean {
