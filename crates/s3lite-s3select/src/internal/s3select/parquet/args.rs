@@ -13,15 +13,13 @@ pub(crate) struct ReaderArgs;
 
 impl<'de> Deserialize<'de> for ReaderArgs {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        serde::de::IgnoredAny::deserialize(deserializer)?;
-        Ok(ReaderArgs)
+        serde::de::IgnoredAny::deserialize(deserializer).map(|_| ReaderArgs)
     }
 }
 
 impl ReaderArgs {
     // UnmarshalXML - decodes the element from the token stream: a struct without fields, every child element is skipped.
     pub(crate) fn from_tokens(decoder: &mut Decoder) -> Result<ReaderArgs> {
-        decoder.decode_struct(|_, _| Ok(false))?;
-        Ok(ReaderArgs)
+        decoder.decode_struct(|_, _| Ok(false)).map(|()| ReaderArgs)
     }
 }

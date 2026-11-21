@@ -188,6 +188,7 @@ impl MessageWriter {
     pub(crate) async fn finish_with_error(&self, error_code: &str, error_message: &str) -> Result<()> {
         let message = new_error_message(error_code.as_bytes(), error_message.as_bytes());
         tokio::select! {
+            biased;
             _ = self.done_ch.cancelled() => {
                 Err(anyhow!("messageWriter is done"))
             }

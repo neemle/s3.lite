@@ -10,7 +10,7 @@ use std::cell::RefCell;
 // parse cannot produce is representable.
 
 // Select is the top level AST node type
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Select {
     pub(crate) expression: SelectExpression,
     pub(crate) from: TableExpression,
@@ -20,14 +20,14 @@ pub struct Select {
 
 // SelectExpression represents the items requested in the select statement (`all` is `*`, then there are no
 // expressions)
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct SelectExpression {
     pub all: bool,
     pub expressions: Vec<AliasedExpression>,
 }
 
 // TableExpression represents the FROM clause
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct TableExpression {
     pub table: JSONPath,
     pub as_: String,
@@ -61,7 +61,7 @@ pub(crate) enum JSONPathElement {
 
 // JSONPath represents a keypath.
 // Instances should be treated idempotent and not change once created.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct JSONPath {
     pub base_key: Identifier,
     pub path_expr: Vec<Arc<JSONPathElement>>,
@@ -73,7 +73,7 @@ pub(crate) struct JSONPath {
 }
 
 // AliasedExpression is an expression that can be optionally named
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct AliasedExpression {
     pub expression: Expression,
     pub as_: String,
@@ -94,39 +94,39 @@ pub(crate) struct AliasedExpression {
 // Operand grammar follows below
 
 // Expression represents a logical disjunction of clauses
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Expression {
     pub and: Vec<AndCondition>,
 }
 
 // ListExpr represents a literal list with elements as expressions.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct ListExpr {
     pub elements: Vec<Expression>,
 }
 
 // AndCondition represents logical conjunction of clauses
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct AndCondition {
     pub condition: Vec<Condition>,
 }
 
 // Condition represents a negation or a condition operand
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) enum Condition {
     Operand(ConditionOperand),
     Not(Box<Condition>),
 }
 
 // ConditionOperand is a operand followed by an optional operation expression.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct ConditionOperand {
     pub operand: Operand,
     pub condition_rhs: Option<ConditionRHS>,
 }
 
 // ConditionRHS represents the right-hand-side of Compare, Between, In or Like expressions.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) enum ConditionRHS {
     Compare(Compare),
     Between(Between),
@@ -135,14 +135,14 @@ pub(crate) enum ConditionRHS {
 }
 
 // Compare represents the RHS of a comparison expression
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Compare {
     pub operator: CompareOperator,
     pub operand: Operand,
 }
 
 // Like represents the RHS of a LIKE expression
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Like {
     pub not: bool,
     pub pattern: Operand,
@@ -150,7 +150,7 @@ pub(crate) struct Like {
 }
 
 // Between represents the RHS of a BETWEEN expression
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Between {
     pub not: bool,
     pub start: Operand,
@@ -161,7 +161,7 @@ pub(crate) struct Between {
 // (i.e. enclosed in parentheses like `IN (1,2,4)`) or it could be a JSON path
 // expression (as in `8.5 IN s.nested[*][*]`). Specifically, it cannot be an
 // `Expression` as an expression can never evaluate to a list.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) enum In {
     Path(JSONPath),
     List(ListExpr),
@@ -176,28 +176,28 @@ pub(crate) enum In {
 //
 
 // An Operand is a single term followed by an optional sequence of terms separated by +/-
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Operand {
     pub left: MultOp,
     pub right: Vec<(ArithOp, MultOp)>,
 }
 
 // MultOp represents a single term followed by an optional sequence of terms separated by *, / or % operators.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct MultOp {
     pub left: UnaryTerm,
     pub right: Vec<(ArithOp, UnaryTerm)>,
 }
 
 // UnaryTerm represents a single negated term (a leading minus sign) or a primary term
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct UnaryTerm {
     pub negated: bool,
     pub term: PrimaryTerm,
 }
 
 // PrimaryTerm represents a Value, Path expression, a Sub-expression or a function call.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) enum PrimaryTerm {
     Value(LitValue),
     Path(JSONPath),
@@ -207,7 +207,7 @@ pub(crate) enum PrimaryTerm {
 }
 
 // FuncExpr represents a function call
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) enum FuncExpr {
     // the functions with simple expression arguments (any number of them: the analysis checks the count)
     Simple(SimpleFunc, Vec<Expression>),
@@ -240,7 +240,7 @@ pub(crate) enum SimpleFunc {
 }
 
 // CastFunc represents CAST sql function
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct CastFunc {
     pub expr: Expression,
     pub cast_type: CastType,
@@ -259,7 +259,7 @@ pub(crate) enum CastType {
 
 // SubstringFunc represents SUBSTRING sql function: SUBSTRING(expr FROM start [FOR length]) or
 // SUBSTRING(expr, start [, length])
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct SubstringFunc {
     pub expr: PrimaryTerm,
     pub from_form: bool,
@@ -268,7 +268,7 @@ pub(crate) struct SubstringFunc {
 }
 
 // ExtractFunc represents EXTRACT sql function
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct ExtractFunc {
     pub part: ExtractPart,
     pub from: PrimaryTerm,
@@ -294,7 +294,7 @@ pub(crate) enum TimePart {
 }
 
 // TrimFunc represents TRIM sql function
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct TrimFunc {
     pub trim_where: Option<TrimWhere>,
     pub trim_chars: Option<PrimaryTerm>,
@@ -312,7 +312,7 @@ pub(crate) enum TrimWhere {
 }
 
 // DateAddFunc represents the DATE_ADD function
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct DateAddFunc {
     pub date_part: TimePart,
     pub quantity: Operand,
@@ -320,7 +320,7 @@ pub(crate) struct DateAddFunc {
 }
 
 // DateDiffFunc represents the DATE_DIFF function
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct DateDiffFunc {
     pub date_part: TimePart,
     pub timestamp1: PrimaryTerm,
@@ -328,7 +328,7 @@ pub(crate) struct DateDiffFunc {
 }
 
 // LitValue represents a literal value parsed from the sql
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) enum LitValue {
     Float(f64),
     // integers are floats too (to avoid value out of range): a literal that does not fit an int64 is a float

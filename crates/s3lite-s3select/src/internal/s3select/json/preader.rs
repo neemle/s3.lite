@@ -161,15 +161,15 @@ impl Splitter {
 
     // sends the block to the ordered queue and to the workers; false when the reader was closed meanwhile
     fn publish(&self, item: Arc<QueueItem>) -> bool {
+        self.send_unless_closed(&self.queue_tx, item.clone()) && self.send_unless_closed(&self.input_tx, item)
+    }
+
+    // sends the block to one of the queues; false when the reader was closed first
+    fn send_unless_closed(&self, queue: &Sender<Arc<QueueItem>>, item: Arc<QueueItem>) -> bool {
         select! {
-            recv(self.close_rx) -> _ => { return false; }
-            send(self.queue_tx, item.clone()) -> _ => {}
+            recv(self.close_rx) -> _ => false,
+            send(queue, item) -> _ => true,
         }
-        select! {
-            recv(self.close_rx) -> _ => { return false; }
-            send(self.input_tx, item) -> _ => {}
-        }
-        true
     }
 }
 

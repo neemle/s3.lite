@@ -253,7 +253,7 @@ impl JSONPath {
 
                 let result = jsonpath_eval(&path_expr, PathNode::Record(kvs))?;
 
-                json_to_value(result)
+                Ok(json_to_value(result))
             }
             Fields::Columns(columns) => {
                 // Go indexes the last element of the path: a path of nothing but the table name is a runtime panic

@@ -32,13 +32,13 @@ impl AggKind {
 #[derive(Debug, Clone)]
 pub(crate) enum AggVal {
     // the sum of the values (AVG divides it by the number of them)
-    Sum { sum: Box<Value>, count: i64 },
+    Sum { sum: f64, count: i64 },
     // the minimum or the maximum of the values and whether there was one at all
     Extreme { value: Box<Value>, seen: bool },
 }
 
 // Aggregate is the call of an aggregation function with its running state.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Aggregate {
     pub kind: AggKind,
     // the arguments of the call (the analysis checks that there is exactly one)
@@ -49,7 +49,7 @@ pub(crate) struct Aggregate {
 impl Aggregate {
     fn new(kind: AggKind, args: Vec<Expression>) -> Aggregate {
         let state = match kind {
-            AggKind::Avg | AggKind::Sum => AggVal::Sum { sum: from_float(0.0), count: 0 },
+            AggKind::Avg | AggKind::Sum => AggVal::Sum { sum: 0.0, count: 0 },
             AggKind::Min | AggKind::Max => AggVal::Extreme { value: from_int(0), seen: false },
         };
         Aggregate { kind, args, state: RefCell::new(state) }
@@ -87,9 +87,7 @@ impl Aggregate {
             AggVal::Sum { sum, count } => {
                 *count += 1;
                 // Convert to float.
-                let value = arg_val.to_float().unwrap_or(0.0);
-                arg_val.set_float(value);
-                sum.arith_op(ArithOp::Plus, &mut arg_val)?;
+                *sum += arg_val.to_float().unwrap_or(0.0);
             }
             AggVal::Extreme { value, seen } => {
                 // Mark that we have seen one non-null value.
@@ -115,19 +113,15 @@ impl Aggregate {
     }
 
     // getAggregate - called after calling aggregateRow() on each input row, to calculate the final aggregate result.
-    pub(crate) fn get_aggregate(&self) -> Result<Box<Value>> {
+    pub(crate) fn get_aggregate(&self) -> Box<Value> {
         match &*self.state.borrow() {
             // No rows were seen by AVG.
-            AggVal::Sum { count: 0, .. } if self.kind == AggKind::Avg => Ok(from_null()),
-            AggVal::Sum { sum, count } if self.kind == AggKind::Avg => {
-                let mut average = sum.clone();
-                average.arith_op(ArithOp::Divide, &mut from_int(*count))?;
-                Ok(average)
-            }
+            AggVal::Sum { count: 0, .. } if self.kind == AggKind::Avg => from_null(),
+            AggVal::Sum { sum, count } if self.kind == AggKind::Avg => from_float(sum / *count as f64),
             // TODO: check if returning 0 when no rows were seen by SUM is expected behavior.
-            AggVal::Sum { sum, .. } => Ok(sum.clone()),
+            AggVal::Sum { sum, .. } => from_float(*sum),
             // No rows seen by MIN/MAX yields null.
-            AggVal::Extreme { value, seen } => Ok(if *seen { value.clone() } else { from_null() }),
+            AggVal::Extreme { value, seen } => if *seen { value.clone() } else { from_null() },
         }
     }
 }
@@ -153,10 +147,7 @@ impl Expression {
 
 impl ListExpr {
     fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
-        for element in self.elements.iter() {
-            element.aggregate_row(record, table_alias)?;
-        }
-        Ok(())
+        self.elements.iter().try_for_each(|element| element.aggregate_row(record, table_alias))
     }
 }
 
@@ -171,44 +162,29 @@ impl Condition {
 
 impl ConditionOperand {
     fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
-        self.operand.aggregate_row(record, table_alias)?;
-        match &self.condition_rhs {
+        self.operand.aggregate_row(record, table_alias).and_then(|()| match &self.condition_rhs {
             // (a path in a statement that aggregates is refused by the analysis)
             None | Some(ConditionRHS::In(In::Path(_))) => Ok(()),
             Some(ConditionRHS::Compare(compare)) => compare.operand.aggregate_row(record, table_alias),
-            Some(ConditionRHS::Between(between)) => {
-                between.start.aggregate_row(record, table_alias)?;
-                between.end.aggregate_row(record, table_alias)
-            }
+            Some(ConditionRHS::Between(between)) => between.start.aggregate_row(record, table_alias).and_then(|()| between.end.aggregate_row(record, table_alias)),
             Some(ConditionRHS::In(In::List(list))) => list.aggregate_row(record, table_alias),
-            Some(ConditionRHS::Like(like)) => {
-                like.pattern.aggregate_row(record, table_alias)?;
-                match &like.escape_char {
-                    Some(escape) => escape.aggregate_row(record, table_alias),
-                    None => Ok(()),
-                }
-            }
-        }
+            Some(ConditionRHS::Like(like)) => like.pattern.aggregate_row(record, table_alias).and_then(|()| match &like.escape_char {
+                Some(escape) => escape.aggregate_row(record, table_alias),
+                None => Ok(()),
+            }),
+        })
     }
 }
 
 impl Operand {
     fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
-        self.left.aggregate_row(record, table_alias)?;
-        for (_, term) in self.right.iter() {
-            term.aggregate_row(record, table_alias)?;
-        }
-        Ok(())
+        self.left.aggregate_row(record, table_alias).and_then(|()| self.right.iter().try_for_each(|(_, term)| term.aggregate_row(record, table_alias)))
     }
 }
 
 impl MultOp {
     fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
-        self.left.term.aggregate_row(record, table_alias)?;
-        for (_, term) in self.right.iter() {
-            term.term.aggregate_row(record, table_alias)?;
-        }
-        Ok(())
+        self.left.term.aggregate_row(record, table_alias).and_then(|()| self.right.iter().try_for_each(|(_, term)| term.term.aggregate_row(record, table_alias)))
     }
 }
 

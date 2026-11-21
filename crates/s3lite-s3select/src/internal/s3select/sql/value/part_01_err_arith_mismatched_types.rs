@@ -98,15 +98,12 @@ pub(crate) fn format_float_g(f: f64) -> String {
 
 // marshalArrayJSON marshals the elements as a JSON array.
 fn marshal_array_json(items: &[Value]) -> Result<Vec<u8>> {
-    let mut out = vec![b'['];
-    for (i, element) in items.iter().enumerate() {
-        if i > 0 {
-            out.push(b',');
-        }
-        out.extend(element.marshal_json()?);
-    }
-    out.push(b']');
-    Ok(out)
+    items.iter().map(Value::marshal_json).collect::<Result<Vec<_>>>().map(|elements| {
+        let mut out = vec![b'['];
+        out.extend(elements.join(&b','));
+        out.push(b']');
+        out
+    })
 }
 
 impl Value {
@@ -115,17 +112,17 @@ impl Value {
         // json.Marshal(v.value)
         match &self.value {
             ValueData::Nil => Ok(b"null".to_vec()),
-            ValueData::Bool(byte) => Ok(serde_json::to_vec(byte)?),
+            ValueData::Bool(flag) => Ok(flag.to_string().into_bytes()),
             ValueData::String(text) => {
                 let mut out = Vec::new();
                 crate::internal::s3select::jstream::go_marshal_string(text, &mut out);
                 Ok(out)
             }
-            ValueData::Int64(i) => Ok(serde_json::to_vec(i)?),
+            ValueData::Int64(i) => Ok(i.to_string().into_bytes()),
             // json.Marshal refuses NaN and the infinities
             ValueData::Float64(f) if !f.is_finite() => Err(anyhow!("json: unsupported value: {}", if f.is_nan() { "NaN" } else if *f > 0.0 { "+Inf" } else { "-Inf" })),
             ValueData::Float64(f) => Ok(crate::internal::s3select::json::json_float(*f).into_bytes()),
-            ValueData::Time(time) => Ok(serde_json::to_vec(&time.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true))?),
+            ValueData::Time(time) => Ok(serde_json::Value::String(time.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)).to_string().into_bytes()),
             ValueData::Bytes(byte) => Ok(byte.clone()),
             ValueData::Array(items) => marshal_array_json(items),
             ValueData::Missing => Ok(b"{}".to_vec()),

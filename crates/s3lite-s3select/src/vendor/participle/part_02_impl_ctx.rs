@@ -63,19 +63,19 @@ impl<'a> Ctx<'a> {
     // ---- Select ------------------------------------------------------------------------------
     // "SELECT" @@ "FROM" @@ ( "WHERE" @@ )? ( "LIMIT" @@ )?
     pub(super) fn p_select(&mut self) -> Option<Select> {
-        self.lit("SELECT")?;
-        let expression = self.p_select_expression()?;
-        self.lit("FROM")?;
-        let from = self.p_table_expression()?;
-        let where_ = self.attempt(|ctx| {
-            ctx.lit("WHERE")?;
-            ctx.p_expression()
-        });
-        let limit = self.attempt(|ctx| {
-            ctx.lit("LIMIT")?;
-            ctx.p_lit_value()
-        });
-        Some(Select { expression, from, where_, limit })
+        self.lit("SELECT").and_then(|_| self.p_select_expression()).and_then(|expression| {
+            self.lit("FROM").and_then(|_| self.p_table_expression()).map(|from| {
+                let where_ = self.attempt(|ctx| {
+                    ctx.lit("WHERE")?;
+                    ctx.p_expression()
+                });
+                let limit = self.attempt(|ctx| {
+                    ctx.lit("LIMIT")?;
+                    ctx.p_lit_value()
+                });
+                Select { expression, from, where_, limit }
+            })
+        })
     }
 
     // @"*" | @@ { "," @@ }
@@ -83,24 +83,27 @@ impl<'a> Ctx<'a> {
         if self.attempt(|ctx| ctx.lit("*")).is_some() {
             return Some(SelectExpression { all: true, expressions: Vec::new() });
         }
-        let mut expressions = vec![self.p_aliased_expression()?];
-        while let Some(expression) = self.attempt(|ctx| {
-            ctx.lit(",")?;
-            ctx.p_aliased_expression()
-        }) {
-            expressions.push(expression);
-        }
-        Some(SelectExpression { all: false, expressions })
+        self.p_aliased_expression().map(|first| {
+            let mut expressions = vec![first];
+            while let Some(expression) = self.attempt(|ctx| {
+                ctx.lit(",")?;
+                ctx.p_aliased_expression()
+            }) {
+                expressions.push(expression);
+            }
+            SelectExpression { all: false, expressions }
+        })
     }
 
     // @@ ( "AS"? @Ident )?
     pub(super) fn p_table_expression(&mut self) -> Option<TableExpression> {
-        let table = self.p_json_path()?;
-        let as_ = self.attempt(|ctx| {
-            let _ = ctx.lit("AS");
-            ctx.tok("Ident")
-        });
-        Some(TableExpression { table, as_: as_.unwrap_or_default() })
+        self.p_json_path().map(|table| {
+            let as_ = self.attempt(|ctx| {
+                let _ = ctx.lit("AS");
+                ctx.tok("Ident")
+            });
+            TableExpression { table, as_: as_.unwrap_or_default() }
+        })
     }
 
     // ---- JSON path ---------------------------------------------------------------------------
@@ -120,10 +123,7 @@ impl<'a> Ctx<'a> {
             return Some(JSONPathElement::Key(key));
         }
         if let Some(index) = self.attempt(|ctx| {
-            ctx.lit("[")?;
-            let token = ctx.tok("Int")?;
-            ctx.lit("]")?;
-            engine::parse_int_base0(&token).ok()
+            ctx.lit("[").and_then(|_| ctx.tok("Int")).and_then(|token| ctx.lit("]").and_then(|_| engine::parse_int_base0(&token).ok()))
         }) {
             return Some(JSONPathElement::Index(index));
         }
@@ -136,12 +136,7 @@ impl<'a> Ctx<'a> {
 
     //   "[" @LitString "]" | "." @@
     pub(super) fn p_object_key(&mut self) -> Option<ObjectKey> {
-        if let Some(string) = self.attempt(|ctx| {
-            ctx.lit("[")?;
-            let token = ctx.tok("LitString")?;
-            ctx.lit("]")?;
-            Some(token)
-        }) {
+        if let Some(string) = self.attempt(|ctx| ctx.lit("[").and_then(|_| ctx.tok("LitString")).and_then(|token| ctx.lit("]").map(|_| token))) {
             return Some(ObjectKey::Lit(unquote(&string, "'")));
         }
         let id = self.attempt(|ctx| {
@@ -153,19 +148,20 @@ impl<'a> Ctx<'a> {
 
     // @@ [ "AS" @Ident | "AS" @LitString ]
     pub(super) fn p_aliased_expression(&mut self) -> Option<AliasedExpression> {
-        let expression = self.p_expression()?;
-        let a1 = self.attempt(|ctx| {
-            ctx.lit("AS")?;
-            ctx.tok("Ident")
-        });
-        let as_ = match a1 {
-            Some(alias) => Some(alias),
-            None => self.attempt(|ctx| {
+        self.p_expression().map(|expression| {
+            let a1 = self.attempt(|ctx| {
                 ctx.lit("AS")?;
-                ctx.tok("LitString")
-            }),
-        };
-        Some(AliasedExpression { expression, as_: as_.unwrap_or_default() })
+                ctx.tok("Ident")
+            });
+            let as_ = match a1 {
+                Some(alias) => Some(alias),
+                None => self.attempt(|ctx| {
+                    ctx.lit("AS")?;
+                    ctx.tok("LitString")
+                }),
+            };
+            AliasedExpression { expression, as_: as_.unwrap_or_default() }
+        })
     }
 
     //   @Ident | @QuotIdent
@@ -202,11 +198,11 @@ impl<'a> Ctx<'a> {
 
     // open @@ ( "," @@ )* close
     fn p_bracketed_expressions(&mut self, open: &str, close: &str) -> Option<Vec<Expression>> {
-        self.lit(open)?;
-        let mut elements = vec![self.p_expression()?];
-        self.p_comma_expressions(&mut elements);
-        self.lit(close)?;
-        Some(elements)
+        self.lit(open).and_then(|_| self.p_expression()).and_then(|first| {
+            let mut elements = vec![first];
+            self.p_comma_expressions(&mut elements);
+            self.lit(close).map(|_| elements)
+        })
     }
 
     // ( "," @@ )* appended to `destination`
@@ -284,30 +280,27 @@ impl<'a> Ctx<'a> {
             self.lit("IS")?;
             CompareOperator::Is
         };
-        let operand = self.p_operand()?;
-        Some(Compare { operator, operand })
+        self.p_operand().map(|operand| Compare { operator, operand })
     }
 
     // "NOT"? "LIKE" @@ ( "ESCAPE" @@ )?
     pub(super) fn p_like(&mut self) -> Option<Like> {
         let not = self.attempt(|ctx| ctx.lit("NOT")).is_some();
         self.lit("LIKE")?;
-        let pattern = self.p_operand()?;
-        let escape_char = self.attempt(|ctx| {
-            ctx.lit("ESCAPE")?;
-            ctx.p_operand()
-        });
-        Some(Like { not, pattern, escape_char })
+        self.p_operand().map(|pattern| {
+            let escape_char = self.attempt(|ctx| {
+                ctx.lit("ESCAPE")?;
+                ctx.p_operand()
+            });
+            Like { not, pattern, escape_char }
+        })
     }
 
     // "NOT"? "BETWEEN" @@ "AND" @@
     pub(super) fn p_between(&mut self) -> Option<Between> {
         let not = self.attempt(|ctx| ctx.lit("NOT")).is_some();
         self.lit("BETWEEN")?;
-        let start = self.p_operand()?;
-        self.lit("AND")?;
-        let end = self.p_operand()?;
-        Some(Between { not, start, end })
+        self.p_operand().and_then(|start| self.lit("AND").and_then(|_| self.p_operand()).map(|end| Between { not, start, end }))
     }
 
     //   @@ | @@
@@ -315,8 +308,7 @@ impl<'a> Ctx<'a> {
         if let Some(path) = self.attempt(super::part_01_lexer::Ctx::p_json_path) {
             return Some(In::Path(path));
         }
-        let list = self.attempt(super::part_01_lexer::Ctx::p_list_expr)?;
-        Some(In::List(list))
+        self.attempt(super::part_01_lexer::Ctx::p_list_expr).map(In::List)
     }
 
     // ---- operands ----------------------------------------------------------------------------
@@ -325,9 +317,7 @@ impl<'a> Ctx<'a> {
         let left = self.p_mult_op()?;
         let mut right: Vec<(ArithOp, MultOp)> = Vec::new();
         while let Some(factor) = self.attempt(|ctx| {
-            let symbol = ctx.lit_any(&["+", "-"])?;
-            let term = ctx.p_mult_op()?;
-            Some((ArithOp::from_symbol(&symbol), term))
+            ctx.lit_any(&["+", "-"]).and_then(|symbol| ctx.p_mult_op().map(|term| (ArithOp::from_symbol(&symbol), term)))
         }) {
             right.push(factor);
         }

@@ -47,3 +47,11 @@ fn an_extra_field_longer_than_the_stream_is_an_unexpected_eof() {
 fn a_stream_that_ends_right_after_the_extra_length_is_an_eof() {
     assert_eq!(open(header_with_xlen(10, &[])).unwrap_err(), CompErr::Eof);
 }
+
+#[test]
+fn a_header_that_ends_before_its_own_checksum_is_cut() {
+    // FHCRC is set: two bytes of checksum follow the fixed header
+    let fixed = vec![0x1f, 0x8b, 8, 2, 0, 0, 0, 0, 0, 0xff];
+    assert_eq!(open(fixed.clone()).unwrap_err(), CompErr::Eof);
+    assert_eq!(open([fixed, vec![0x12]].concat()).unwrap_err(), CompErr::UnexpectedEof);
+}

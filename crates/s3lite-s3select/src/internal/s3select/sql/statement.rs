@@ -11,7 +11,7 @@ pub(crate) fn err_bad_limit_specified() -> Error { anyhow!("Limit value must be 
 pub(crate) const BASE_TABLE_NAME: &str = "s3object";
 
 // SelectStatement is the top level parsed and analyzed structure
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct SelectStatement {
     select_ast: Select,
 
@@ -170,9 +170,9 @@ impl SelectStatement {
         for (i, expr) in self.select_ast.expression.expressions.iter().enumerate() {
             let value = expr.eval_node(None, &self.table_alias)?;
             if expr.as_.is_empty() {
-                output = output.set(&format!("_{}", i + 1), value)?;
+                output = output.set(&format!("_{}", i + 1), value);
             } else {
-                output = output.set(&expr.as_, value)?;
+                output = output.set(&expr.as_, value);
             }
         }
         Ok(output)
@@ -230,7 +230,7 @@ impl SelectStatement {
             } else {
                 get_last_keypath_component(&expr.expression).unwrap_or_else(|| format!("_{}", i + 1))
             };
-            output = output.set(&name, value)?;
+            output = output.set(&name, value);
         }
 
         // Update count of records output.

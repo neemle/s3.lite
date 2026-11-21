@@ -34,9 +34,11 @@ pub struct WriteCSVOpts {
 pub trait Record: std::any::Any + Send {
     // Set a value.
     // Can return a different record type.
-    fn set(self: Box<Self>, name: &str, value: Box<Value>) -> Result<Box<dyn Record>>;
-    fn write_csv(&self, writer: &mut dyn std::io::Write, options: WriteCSVOpts) -> Result<()>;
-    fn write_json(&self, writer: &mut dyn std::io::Write) -> Result<()>;
+    fn set(self: Box<Self>, name: &str, value: Box<Value>) -> Box<dyn Record>;
+    // appends the record as a CSV line to `out`; the error is a field delimiter that csv cannot write
+    fn write_csv(&self, out: &mut Vec<u8>, options: WriteCSVOpts) -> Result<()>;
+    // appends the record as a JSON object and a newline to `out`
+    fn write_json(&self, out: &mut Vec<u8>);
 
     // Clone the record and if possible use the destination provided.
     fn duplicate(&self, destination: Option<Box<dyn Record>>) -> Box<dyn Record>;

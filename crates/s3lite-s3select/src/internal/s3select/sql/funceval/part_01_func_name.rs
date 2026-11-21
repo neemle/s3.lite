@@ -13,7 +13,7 @@ impl FuncExpr {
     pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
         match self {
             FuncExpr::CountStar(count) | FuncExpr::Count(_, count) => Ok(from_int(*count.borrow())),
-            FuncExpr::Aggregate(aggregate) => aggregate.get_aggregate(),
+            FuncExpr::Aggregate(aggregate) => Ok(aggregate.get_aggregate()),
             // For all simple argument functions, we evaluate the arguments here
             FuncExpr::Simple(func, args) => {
                 let mut arg_vals: Vec<Box<Value>> = Vec::with_capacity(args.len());

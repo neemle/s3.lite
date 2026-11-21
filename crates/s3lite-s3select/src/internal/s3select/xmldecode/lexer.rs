@@ -247,24 +247,29 @@ impl<'a> Decoder<'a> {
         if !self.read_name() && self.err.is_some() {
             return Err(());
         }
-        let byte = self.mustgetc().ok_or(())?;
+        // (the byte that ended the name was unread: it is there to be read again)
+        self.mustgetc().ok_or(()).map(|byte| self.named_ref_end(byte, before))
+    }
+
+    // the byte after the name of `&name;`: the name is a predefined entity when it is `;`
+    fn named_ref_end(&mut self, byte: u8, before: usize) -> Option<String> {
         if byte != b';' {
             self.ungetc(byte);
-            return Ok(None);
+            return None;
         }
         let name = self.buf[before + 1..].to_vec();
         self.buf.push(b';');
         if !is_name(&name) {
-            return Ok(None);
+            return None;
         }
-        Ok(match name.as_slice() {
+        match name.as_slice() {
             b"lt" => Some("<".to_string()),
             b"gt" => Some(">".to_string()),
             b"amp" => Some("&".to_string()),
             b"apos" => Some("'".to_string()),
             b"quot" => Some("\"".to_string()),
             _ => None,
-        })
+        }
     }
 }
 

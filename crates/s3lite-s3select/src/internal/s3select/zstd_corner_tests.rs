@@ -213,3 +213,9 @@ fn an_error_of_the_source_at_any_byte_is_the_error_of_the_read() {
     }
     assert!(failed > stream.len() / 2, "{failed} of {}", stream.len());
 }
+
+#[test]
+fn a_frame_header_that_ends_inside_of_the_dictionary_id_is_cut() {
+    // a single segment frame whose descriptor announces a dictionary id of four bytes, and the stream ends
+    assert_eq!(error_of([MAGIC.to_vec(), vec![0x23]].concat()), "unexpected EOF");
+}

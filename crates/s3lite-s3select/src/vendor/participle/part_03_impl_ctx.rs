@@ -12,9 +12,7 @@ impl<'a> Ctx<'a> {
         let left = self.p_unary_term()?;
         let mut right: Vec<(ArithOp, UnaryTerm)> = Vec::new();
         while let Some(factor) = self.attempt(|ctx| {
-            let symbol = ctx.lit_any(&["*", "/", "%"])?;
-            let term = ctx.p_unary_term()?;
-            Some((ArithOp::from_symbol(&symbol), term))
+            ctx.lit_any(&["*", "/", "%"]).and_then(|symbol| ctx.p_unary_term().map(|term| (ArithOp::from_symbol(&symbol), term)))
         }) {
             right.push(factor);
         }
@@ -82,152 +80,154 @@ impl<'a> Ctx<'a> {
             "AVG", "MAX", "MIN", "SUM", "COALESCE", "NULLIF", "TO_STRING", "TO_TIMESTAMP", "UTCNOW",
             "CHAR_LENGTH", "CHARACTER_LENGTH", "LOWER", "UPPER",
         ])?;
-        self.lit("(")?;
-        let mut args: Vec<Expression> = Vec::new();
-        if let Some(first) = self.attempt(super::part_01_lexer::Ctx::p_expression) {
-            args.push(first);
-            self.p_comma_expressions(&mut args);
-        }
-        self.lit(")")?;
-        Some(simple_function(&name, args))
+        self.lit("(").and_then(|_| {
+            let mut args: Vec<Expression> = Vec::new();
+            if let Some(first) = self.attempt(super::part_01_lexer::Ctx::p_expression) {
+                args.push(first);
+                self.p_comma_expressions(&mut args);
+            }
+            self.lit(")").map(|_| simple_function(&name, args))
+        })
     }
 
     // "COUNT" "(" ( @"*"? @@? )! ")"
     pub(super) fn p_count_func(&mut self) -> Option<FuncExpr> {
         self.lit("COUNT")?;
-        self.lit("(")?;
-        let star = self.attempt(|ctx| ctx.lit("*")).is_some();
-        let expression = self.attempt(super::part_01_lexer::Ctx::p_expression);
-        self.lit(")")?;
-        // COUNT(* x) counts the rows: Go looks at the star first
-        Some(match expression {
-            Some(expression) if !star => FuncExpr::Count(expression, std::cell::RefCell::new(0)),
-            _ => FuncExpr::CountStar(std::cell::RefCell::new(0)),
+        self.lit("(").and_then(|_| {
+            let star = self.attempt(|ctx| ctx.lit("*")).is_some();
+            let expression = self.attempt(super::part_01_lexer::Ctx::p_expression);
+            // COUNT(* x) counts the rows: Go looks at the star first
+            self.lit(")").map(|_| match expression {
+                Some(expression) if !star => FuncExpr::Count(expression, std::cell::RefCell::new(0)),
+                _ => FuncExpr::CountStar(std::cell::RefCell::new(0)),
+            })
         })
     }
 
     // "CAST" "(" @@ "AS" @( "BOOL" | ... ) ")"
     pub(super) fn p_cast_func(&mut self) -> Option<CastFunc> {
         self.lit("CAST")?;
-        self.lit("(")?;
-        let expr = self.p_expression()?;
-        self.lit("AS")?;
-        let type_name = self.lit_any(&["BOOL", "INT", "INTEGER", "STRING", "FLOAT", "DECIMAL", "NUMERIC", "TIMESTAMP"])?;
-        self.lit(")")?;
-        let cast_type = match type_name.to_uppercase().as_str() {
-            "BOOL" => CastType::Bool,
-            "INT" | "INTEGER" => CastType::Int,
-            "STRING" => CastType::String,
-            "FLOAT" => CastType::Float,
-            "TIMESTAMP" => CastType::Timestamp,
-            _ => CastType::Unimplemented,
-        };
-        Some(CastFunc { expr, cast_type })
+        self.lit("(").and_then(|_| self.p_expression()).and_then(|expr| {
+            let type_names = ["BOOL", "INT", "INTEGER", "STRING", "FLOAT", "DECIMAL", "NUMERIC", "TIMESTAMP"];
+            self.lit("AS").and_then(|_| self.lit_any(&type_names)).and_then(|type_name| {
+                self.lit(")").map(|_| {
+                    let cast_type = match type_name.to_uppercase().as_str() {
+                        "BOOL" => CastType::Bool,
+                        "INT" | "INTEGER" => CastType::Int,
+                        "STRING" => CastType::String,
+                        "FLOAT" => CastType::Float,
+                        "TIMESTAMP" => CastType::Timestamp,
+                        _ => CastType::Unimplemented,
+                    };
+                    CastFunc { expr, cast_type }
+                })
+            })
+        })
     }
 
     // "SUBSTRING" "(" @@ ( "FROM" @@ ("FOR" @@)? ")" | "," @@ ("," @@)? ")" )
     pub(super) fn p_substring_func(&mut self) -> Option<SubstringFunc> {
         self.lit("SUBSTRING")?;
-        self.lit("(")?;
-        let expr = self.p_primary_term()?;
-        if let Some((start, length)) = self.attempt(Self::p_substring_from_form) {
-            return Some(SubstringFunc { expr, from_form: true, start, length });
-        }
-        let (start, length) = self.attempt(Self::p_substring_args_form)?;
-        Some(SubstringFunc { expr, from_form: false, start, length })
+        self.lit("(").and_then(|_| self.p_primary_term()).and_then(|expr| match self.attempt(Self::p_substring_from_form) {
+            Some((start, length)) => Some(SubstringFunc { expr, from_form: true, start, length }),
+            None => self.attempt(Self::p_substring_args_form).map(|(start, length)| SubstringFunc { expr, from_form: false, start, length }),
+        })
     }
 
     // "FROM" @@ ("FOR" @@)? ")"
     fn p_substring_from_form(&mut self) -> Option<(Operand, Option<Operand>)> {
         self.lit("FROM")?;
-        let from = self.p_operand()?;
-        let for_ = self.attempt(|ctx| {
-            ctx.lit("FOR")?;
-            ctx.p_operand()
-        });
-        self.lit(")")?;
-        Some((from, for_))
+        self.p_operand().and_then(|from| {
+            let for_ = self.attempt(|ctx| {
+                ctx.lit("FOR")?;
+                ctx.p_operand()
+            });
+            self.lit(")").map(|_| (from, for_))
+        })
     }
 
     // "," @@ ("," @@)? ")"
     fn p_substring_args_form(&mut self) -> Option<(Operand, Option<Operand>)> {
-        self.lit(",")?;
-        let a2 = self.p_operand()?;
-        let a3 = self.attempt(|ctx| {
-            ctx.lit(",")?;
-            ctx.p_operand()
-        });
-        self.lit(")")?;
-        Some((a2, a3))
+        self.lit(",").and_then(|_| self.p_operand()).and_then(|a2| {
+            let a3 = self.attempt(|ctx| {
+                ctx.lit(",")?;
+                ctx.p_operand()
+            });
+            self.lit(")").map(|_| (a2, a3))
+        })
     }
 
     // "EXTRACT" "(" @( "YEAR":Timeword | ... ) "FROM" @@ ")"
     pub(super) fn p_extract_func(&mut self) -> Option<ExtractFunc> {
         self.lit("EXTRACT")?;
-        self.lit("(")?;
-        let word = self.lit_any(&["YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND", "TIMEZONE_HOUR", "TIMEZONE_MINUTE"])?;
-        self.lit("FROM")?;
-        let from = self.p_primary_term()?;
-        self.lit(")")?;
-        let part = match word.to_uppercase().as_str() {
-            "TIMEZONE_HOUR" => ExtractPart::TimezoneHour,
-            "TIMEZONE_MINUTE" => ExtractPart::TimezoneMinute,
-            other => ExtractPart::Part(time_part(other)),
-        };
-        Some(ExtractFunc { part, from })
+        let words = ["YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND", "TIMEZONE_HOUR", "TIMEZONE_MINUTE"];
+        self.lit("(").and_then(|_| self.lit_any(&words)).and_then(|word| {
+            self.lit("FROM").and_then(|_| self.p_primary_term()).and_then(|from| {
+                self.lit(")").map(|_| {
+                    let part = match word.to_uppercase().as_str() {
+                        "TIMEZONE_HOUR" => ExtractPart::TimezoneHour,
+                        "TIMEZONE_MINUTE" => ExtractPart::TimezoneMinute,
+                        other => ExtractPart::Part(time_part(other)),
+                    };
+                    ExtractFunc { part, from }
+                })
+            })
+        })
     }
 
     // "TRIM" "(" ( @( "LEADING" | "TRAILING" | "BOTH" ) @@? "FROM" )? @@ ")"
     pub(super) fn p_trim_func(&mut self) -> Option<TrimFunc> {
         self.lit("TRIM")?;
-        self.lit("(")?;
-        let group = self.attempt(|ctx| {
-            let word = ctx.lit_any(&["LEADING", "TRAILING", "BOTH"])?;
-            let chars = ctx.attempt(super::part_01_lexer::Ctx::p_primary_term);
-            ctx.lit("FROM")?;
-            Some((word, chars))
-        });
-        let trim_from = self.p_primary_term()?;
-        self.lit(")")?;
-        let (trim_where, trim_chars) = match group {
-            Some((word, chars)) => {
-                let side = match word.as_str() {
-                    "LEADING" => TrimWhere::Leading,
-                    "TRAILING" => TrimWhere::Trailing,
-                    "BOTH" => TrimWhere::Both,
-                    _ => TrimWhere::Misspelled,
-                };
-                (Some(side), chars)
-            }
-            None => (None, None),
-        };
-        Some(TrimFunc { trim_where, trim_chars, trim_from })
+        self.lit("(").and_then(|_| {
+            let group = self.attempt(|ctx| {
+                let word = ctx.lit_any(&["LEADING", "TRAILING", "BOTH"])?;
+                let chars = ctx.attempt(super::part_01_lexer::Ctx::p_primary_term);
+                ctx.lit("FROM").map(|_| (word, chars))
+            });
+            self.p_primary_term().and_then(|trim_from| {
+                self.lit(")").map(|_| {
+                    let (trim_where, trim_chars) = match group {
+                        Some((word, chars)) => {
+                            let side = match word.as_str() {
+                                "LEADING" => TrimWhere::Leading,
+                                "TRAILING" => TrimWhere::Trailing,
+                                "BOTH" => TrimWhere::Both,
+                                _ => TrimWhere::Misspelled,
+                            };
+                            (Some(side), chars)
+                        }
+                        None => (None, None),
+                    };
+                    TrimFunc { trim_where, trim_chars, trim_from }
+                })
+            })
+        })
     }
 
     // "DATE_ADD" "(" @( "YEAR":Timeword | ... ) "," @@ "," @@ ")"
     pub(super) fn p_date_add_func(&mut self) -> Option<DateAddFunc> {
         self.lit("DATE_ADD")?;
-        self.lit("(")?;
-        let part = self.lit_any(&["YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND"])?;
-        self.lit(",")?;
-        let quantity = self.p_operand()?;
-        self.lit(",")?;
-        let timestamp = self.p_primary_term()?;
-        self.lit(")")?;
-        Some(DateAddFunc { date_part: time_part(&part.to_uppercase()), quantity, timestamp })
+        let parts = ["YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND"];
+        self.lit("(").and_then(|_| self.lit_any(&parts)).and_then(|part| {
+            self.lit(",").and_then(|_| self.p_operand()).and_then(|quantity| {
+                self.lit(",").and_then(|_| self.p_primary_term()).and_then(|timestamp| {
+                    self.lit(")").map(|_| DateAddFunc { date_part: time_part(&part.to_uppercase()), quantity, timestamp })
+                })
+            })
+        })
     }
 
     // "DATE_DIFF" "(" @( "YEAR":Timeword | ... ) "," @@ "," @@ ")"
     pub(super) fn p_date_diff_func(&mut self) -> Option<DateDiffFunc> {
         self.lit("DATE_DIFF")?;
-        self.lit("(")?;
-        let part = self.lit_any(&["YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND"])?;
-        self.lit(",")?;
-        let timestamp1 = self.p_primary_term()?;
-        self.lit(",")?;
-        let timestamp2 = self.p_primary_term()?;
-        self.lit(")")?;
-        Some(DateDiffFunc { date_part: time_part(&part.to_uppercase()), timestamp1, timestamp2 })
+        let parts = ["YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND"];
+        self.lit("(").and_then(|_| self.lit_any(&parts)).and_then(|part| {
+            self.lit(",").and_then(|_| self.p_primary_term()).and_then(|timestamp1| {
+                self.lit(",").and_then(|_| self.p_primary_term()).and_then(|timestamp2| {
+                    self.lit(")").map(|_| DateDiffFunc { date_part: time_part(&part.to_uppercase()), timestamp1, timestamp2 })
+                })
+            })
+        })
     }
 
     // ---- literals ----------------------------------------------------------------------------

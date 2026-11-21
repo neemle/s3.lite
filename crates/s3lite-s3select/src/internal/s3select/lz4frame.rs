@@ -286,8 +286,8 @@ impl From<CompErr> for Blk {
 }
 
 /// lz4.NewReader(r) with the default (non concurrent) options.
-pub struct Lz4Reader<R: Read> {
-    src: R,
+pub struct Lz4Reader {
+    src: Box<dyn Read + Send>,
     st: St,
     sticky: Option<CompErr>,
     frame: Frame,
@@ -304,8 +304,8 @@ pub struct Lz4Reader<R: Read> {
     pending: Option<CompErr>,
 }
 
-impl<R: Read> Lz4Reader<R> {
-    pub fn new(source: R) -> Lz4Reader<R> {
+impl Lz4Reader {
+    pub fn new(source: impl Read + Send + 'static) -> Lz4Reader {
         let frame = Frame {
             magic: 0,
             flags: 0,
@@ -314,7 +314,7 @@ impl<R: Read> Lz4Reader<R> {
             size: 0,
         };
         Lz4Reader {
-            src: source,
+            src: Box::new(source),
             st: St::New,
             sticky: None,
             frame,
@@ -531,7 +531,7 @@ impl<R: Read> Lz4Reader<R> {
         };
         let decoded: &[u8] = if direct { &buffer[..n] } else { &self.data };
         if !self.frame.independent() {
-            Lz4Reader::<R>::keep_dict(&mut self.dict, decoded);
+            Lz4Reader::keep_dict(&mut self.dict, decoded);
         }
         self.cum = self.cum.wrapping_add(n as u32);
         if direct {
@@ -676,7 +676,7 @@ impl<R: Read> Lz4Reader<R> {
     }
 }
 
-impl<R: Read> Read for Lz4Reader<R> {
+impl Read for Lz4Reader {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         if let Some(error) = self.pending.take() {
             return if error == CompErr::Eof { Ok(0) } else { Err(error.into_io()) };

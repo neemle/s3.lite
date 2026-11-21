@@ -63,6 +63,8 @@ impl ScanRange {
 pub struct SelectRequest {
     pub expression: String,
     pub expression_type: String,
+    /// the parsed expression: the statement keeps the state of its evaluation, so a run starts from a copy of it
+    statement: sql::SelectStatement,
     input: InputSerialization,
     output: OutputSerialization,
     progress: RequestProgress,
@@ -108,11 +110,12 @@ impl SelectRequest {
             return Err(err_missing_required_parameter(Some(anyhow!("OutputSerialization must be provided"))).into());
         };
 
-        sql::parse_select_statement(&parsed_s3_select.expression)?;
+        let statement = sql::parse_select_statement(&parsed_s3_select.expression)?;
 
         Ok(SelectRequest {
             expression: parsed_s3_select.expression,
             expression_type,
+            statement,
             input,
             output,
             progress: parsed_s3_select.progress,
@@ -123,8 +126,8 @@ impl SelectRequest {
     /// Open - opens S3 object by using callback for SQL selection query: one run of the request over the object.
     /// Currently CSV, JSON and Apache Parquet formats are supported.
     pub fn open(&self, rsc: Box<dyn ReadSeekCloser>) -> Result<S3Select> {
-        // The statement keeps the state of its evaluation, so every run parses its own.
-        let statement = sql::parse_select_statement(&self.expression)?;
+        // The statement keeps the state of its evaluation, so every run has its own.
+        let statement = self.statement.clone();
         let (offset, length) = match &self.scan_range {
             Some(range) => range.start_len()?,
             None => (0, -1),
@@ -246,7 +249,10 @@ impl S3Select {
         let start = buffer.length();
         let res = match &self.output {
             OutputFormat::Csv(args) => Self::marshal_csv(buffer, record, args),
-            OutputFormat::Json(args) => Self::marshal_json(buffer, record, args),
+            OutputFormat::Json(args) => {
+                Self::marshal_json(buffer, record, args);
+                Ok(())
+            }
         };
         // a CSV field keeps the bytes of a string that is not UTF-8 (JSON output has written U+FFFD for them already)
         if matches!(self.output, OutputFormat::Csv(_))
@@ -259,18 +265,7 @@ impl S3Select {
     }
 
     fn marshal_csv(buffer: &mut BytesBuffer, record: &dyn sql::Record, args: &csv::WriterArgs) -> Result<()> {
-        // Use bufio Writer to prevent csv.Writer from allocating a new buffer.
-        let mut bufio_writer = BUFIO_WRITER_POOL.get_value();
-        let res = Self::write_csv_record(&mut bufio_writer, buffer, record, args);
-        bufio_writer.reset();
-        BUFIO_WRITER_POOL.put(bufio_writer);
-        res
-    }
-
-    fn write_csv_record(bufio_writer: &mut BufioWriter, buffer: &mut BytesBuffer, record: &dyn sql::Record, args: &csv::WriterArgs) -> Result<()> {
-        bufio_writer.reset();
-        record.write_csv(bufio_writer, Self::csv_write_opts(args)?)?;
-        bufio_writer.flush_pending(buffer)?;
+        record.write_csv(&mut buffer.buf, Self::csv_write_opts(args)?)?;
         // the record ends with a newline: the delimiter of the output takes its place
         buffer.truncate_to(buffer.length() - 1);
         buffer.write_string(&args.record_delimiter);
@@ -291,12 +286,10 @@ impl S3Select {
         })
     }
 
-    fn marshal_json(buffer: &mut BytesBuffer, record: &dyn sql::Record, args: &json::WriterArgs) -> Result<()> {
-        record.write_json(buffer)?;
+    fn marshal_json(buffer: &mut BytesBuffer, record: &dyn sql::Record, args: &json::WriterArgs) {
+        record.write_json(&mut buffer.buf);
         // Trim trailing newline from non-simd output
         buffer.truncate_to(buffer.length() - 1);
         buffer.write_string(&args.record_delimiter);
-
-        Ok(())
     }
 }

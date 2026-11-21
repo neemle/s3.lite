@@ -12,9 +12,7 @@ fn write(comma: char, quote: char, escape: char, always: bool, rec: &[&str]) -> 
         w.quote_escape = escape;
         w.always_quote = always;
         let rec: Vec<String> = rec.iter().map(std::string::ToString::to_string).collect();
-        let is_ok = w.write_from(&rec).is_ok();
-        w.flush_pending().unwrap();
-        is_ok
+        w.write_from(&rec).is_ok()
     };
     (String::from_utf8(out).unwrap(), ok)
 }

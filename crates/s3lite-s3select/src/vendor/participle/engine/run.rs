@@ -7,13 +7,15 @@ use std::collections::HashSet;
 
 /// A value flowing out of a node; only its presence / token text matters to the recognizer.
 #[derive(Clone, Debug)]
-enum Val {
-    Tok(String),
-    Other,
-}
+struct Val(Option<String>);
 
 impl Val {
-    fn token(&self) -> Option<String> { match self { Val::Tok(text) => Some(text.clone()), Val::Other => None } }
+    /// What a node that is not a token produces.
+    const OTHER: Val = Val(None);
+
+    fn tok(text: String) -> Val { Val(Some(text)) }
+
+    fn token(&self) -> Option<String> { self.0.clone() }
 }
 
 type Out = Option<Vec<Val>>;
@@ -193,12 +195,12 @@ impl<'a> PCtx<'a> {
         if let Some(error) = error {
             let _ = self.apply_all();
             self.maybe_update_error(&error);
-            return (Some(vec![Val::Other]), Some(error));
+            return (Some(vec![Val::OTHER]), Some(error));
         }
         if out.is_none() {
             return (None, None);
         }
-        (Some(vec![Val::Other]), self.apply_all())
+        (Some(vec![Val::OTHER]), self.apply_all())
     }
 
     fn capture(&mut self, field: FieldRef, node: NodeId) -> PR {
@@ -206,7 +208,7 @@ impl<'a> PCtx<'a> {
         self.defer(field, value.as_deref().unwrap_or_default());
         match (value, error) {
             (None, None) => (None, None),
-            (_, error) => (Some(vec![Val::Other]), error),
+            (_, error) => (Some(vec![Val::OTHER]), error),
         }
     }
 
@@ -215,7 +217,7 @@ impl<'a> PCtx<'a> {
             return (None, None);
         }
         let token = self.next();
-        (Some(vec![Val::Tok(token.value)]), None)
+        (Some(vec![Val::tok(token.value)]), None)
     }
 
     fn literal(&mut self, text: &str, token_type: Option<&str>) -> PR {
@@ -223,7 +225,7 @@ impl<'a> PCtx<'a> {
         let equal = if self.ci.contains(&token.type_) { equal_fold(&token.value, text) } else { token.value == text };
         if equal && token_type.is_none_or(|wanted| wanted == token.type_) {
             let token = self.next();
-            return (Some(vec![Val::Tok(token.value)]), None);
+            return (Some(vec![Val::tok(token.value)]), None);
         }
         (None, None)
     }

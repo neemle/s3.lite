@@ -5,10 +5,10 @@ use super::*;
 impl<'a> Writer<'a> {
     pub(super) fn put(&mut self, character: char) {
         let mut buffer = [0u8; 4];
-        self.buf.extend_from_slice(character.encode_utf8(&mut buffer).as_bytes());
+        self.out.extend_from_slice(character.encode_utf8(&mut buffer).as_bytes());
     }
 
-    /// Write writes a single CSV record to w along with any necessary quoting.
+    /// Write appends a single CSV record along with any necessary quoting; nothing is written when the delimiter is not valid.
     pub fn write_from(&mut self, record: &[String]) -> Result<()> {
         // validDelim: not NUL, `"`, CR, LF or the replacement character
         if matches!(self.comma, '\0' | '"' | '\r' | '\n' | '\u{FFFD}') {
@@ -22,12 +22,12 @@ impl<'a> Writer<'a> {
             // If we don't have to have a quoted field then just write out the field and
             // continue to the next field.
             if !self.always_quote && !self.field_needs_quotes(field) {
-                self.buf.extend_from_slice(field.as_bytes());
+                self.out.extend_from_slice(field.as_bytes());
                 continue;
             }
             self.write_quoted(field);
         }
-        self.buf.push(b'\n');
+        self.out.push(b'\n');
         Ok(())
     }
 
@@ -48,14 +48,6 @@ impl<'a> Writer<'a> {
         } else {
             self.put(character);
         }
-    }
-
-    /// Flush writes any buffered data to the underlying writer.
-    pub fn flush_pending(&mut self) -> Result<()> {
-        self.w.write_all(&self.buf)?;
-        self.w.flush()?;
-        self.buf.clear();
-        Ok(())
     }
 
     /// fieldNeedsQuotes reports whether our field must be enclosed in quotes.

@@ -24,26 +24,26 @@ pub struct KVS(pub Vec<KV>);
 impl KVS {
     /// MarshalJSON - implements converting a KVS datastructure into a JSON
     /// object with multiple keys and values.
-    pub fn marshal_json(&self) -> Result<Vec<u8>> {
+    pub fn marshal_json(&self) -> Vec<u8> {
         let kvs = &self.0;
         let mut bytes: Vec<u8> = Vec::new();
         bytes.extend_from_slice(b"{");
         for (i, kv) in kvs.iter().enumerate() {
             go_marshal_key(&kv.key, &mut bytes);
             bytes.push(b':');
-            go_marshal_value(&kv.value, &mut bytes)?;
+            go_marshal_value(&kv.value, &mut bytes);
             if i < kvs.len() - 1 {
                 bytes.extend_from_slice(b",");
             }
         }
         bytes.extend_from_slice(b"}");
-        Ok(bytes)
+        bytes
     }
 }
 
 /// goMarshalValue appends the encoding/json encoding of v: float64 numbers are printed the way Go does
 /// (`1`, not serde_json's `1.0`), everything else is delegated to serde_json.
-pub(crate) fn go_marshal_value(value: &serde_json::Value, out: &mut Vec<u8>) -> Result<()> {
+pub(crate) fn go_marshal_value(value: &serde_json::Value, out: &mut Vec<u8>) {
     match value {
         serde_json::Value::String(state) => go_marshal_string(state, out),
         serde_json::Value::Number(n) if n.is_f64() => {
@@ -55,7 +55,7 @@ pub(crate) fn go_marshal_value(value: &serde_json::Value, out: &mut Vec<u8>) -> 
                 if i > 0 {
                     out.push(b',');
                 }
-                go_marshal_value(x, out)?;
+                go_marshal_value(x, out);
             }
             out.push(b']');
         }
@@ -67,13 +67,12 @@ pub(crate) fn go_marshal_value(value: &serde_json::Value, out: &mut Vec<u8>) -> 
                 }
                 go_marshal_key(k, out);
                 out.push(b':');
-                go_marshal_value(x, out)?;
+                go_marshal_value(x, out);
             }
             out.push(b'}');
         }
-        other => out.extend_from_slice(&serde_json::to_vec(other)?),
+        other => out.extend_from_slice(other.to_string().as_bytes()),
     }
-    Ok(())
 }
 
 /// goMarshalKey writes the key of an object the way KVS.MarshalJSON does: `"` + key + `"`. Nothing is escaped there, but

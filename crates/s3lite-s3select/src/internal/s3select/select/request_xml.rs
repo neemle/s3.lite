@@ -97,10 +97,10 @@ impl InputSerialization {
 
 fn input_field(decoder: &mut Decoder, start: &StartElement, out: &mut SubInputSerialization) -> Result<bool> {
     match start.name.local.as_str() {
-        "CompressionType" => decoder.unmarshal_interface(|decoder| Ok(out.compression_type = Some(CompressionType::from_tokens(decoder)?)))?,
-        "CSV" => decoder.unmarshal_interface(|decoder| Ok(out.csv = Some(csv::ReaderArgs::from_tokens(decoder)?)))?,
-        "JSON" => decoder.unmarshal_interface(|decoder| Ok(out.json = Some(json::ReaderArgs::from_tokens(decoder)?)))?,
-        "Parquet" => decoder.unmarshal_interface(|decoder| Ok(out.parquet = Some(parquet::ReaderArgs::from_tokens(decoder)?)))?,
+        "CompressionType" => decoder.unmarshal_interface(|decoder| CompressionType::from_tokens(decoder).map(|value| out.compression_type = Some(value)))?,
+        "CSV" => decoder.unmarshal_interface(|decoder| csv::ReaderArgs::from_tokens(decoder).map(|value| out.csv = Some(value)))?,
+        "JSON" => decoder.unmarshal_interface(|decoder| json::ReaderArgs::from_tokens(decoder).map(|value| out.json = Some(value)))?,
+        "Parquet" => decoder.unmarshal_interface(|decoder| parquet::ReaderArgs::from_tokens(decoder).map(|value| out.parquet = Some(value)))?,
         _ => return Ok(false),
     }
     Ok(true)

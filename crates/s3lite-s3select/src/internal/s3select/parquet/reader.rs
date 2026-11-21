@@ -87,8 +87,7 @@ pub(crate) fn new_parquet_reader(rsc: Box<dyn crate::internal::s3select::ReadSee
         .and_then(|_| {
             // Load the whole content (the parquet reader works on an in-memory buffer).
             let mut buffer: Vec<u8> = Vec::new();
-            std::io::Read::read_to_end(&mut *rsc, &mut buffer)?;
-            load(buffer)
+            std::io::Read::read_to_end(&mut *rsc, &mut buffer).map_err(Error::new).and_then(|_| load(buffer))
         });
     match loaded {
         Ok((columns, rows)) => Ok(Reader { closer: rsc, columns, rows }),
@@ -106,28 +105,31 @@ fn load(buffer: Vec<u8>) -> Result<(Vec<Column>, Rows)> {
 }
 
 fn read_file(buffer: Vec<u8>) -> Result<(Vec<Column>, Rows)> {
-    let reader = SerializedFileReader::new(bytes::Bytes::from(buffer))?;
-    let columns = reader
-        .metadata()
-        .file_metadata()
-        .schema_descr()
-        .columns()
-        .iter()
-        .map(|column| Column {
-            name: column.path().parts().join("."),
-            path: column.path().parts().to_vec(),
-            meaning: Meaning::of(column.self_type().get_basic_info()),
+    SerializedFileReader::new(bytes::Bytes::from(buffer)).map_err(Error::from).and_then(|reader| {
+        let columns = reader
+            .metadata()
+            .file_metadata()
+            .schema_descr()
+            .columns()
+            .iter()
+            .map(|column| Column {
+                name: column.path().parts().join("."),
+                path: column.path().parts().to_vec(),
+                meaning: Meaning::of(column.self_type().get_basic_info()),
+            })
+            .collect();
+        reader.get_row_iter(None).map_err(Error::from).map(|iter| {
+            let mut rows = Vec::new();
+            for row in iter {
+                let failed = row.is_err();
+                rows.push(row.map_err(Error::from));
+                if failed {
+                    break;
+                }
+            }
+            (columns, rows.into_iter())
         })
-        .collect();
-    let mut rows = Vec::new();
-    for row in reader.get_row_iter(None)? {
-        let failed = row.is_err();
-        rows.push(row.map_err(Error::from));
-        if failed {
-            break;
-        }
-    }
-    Ok((columns, rows.into_iter()))
+    })
 }
 
 impl Reader {
@@ -146,7 +148,7 @@ impl Reader {
         // every column in schema order, null for the columns the row has no value for
         let mut kvs = jstream::KVS::default();
         for column in &self.columns {
-            let value = field_of(&row, &column.path).map_or(serde_json::Value::Null, |field| convert(field, column.meaning));
+            let value = column.path.split_first().and_then(|(first, rest)| field_of(&row, first, rest)).map_or(serde_json::Value::Null, |field| convert(field, column.meaning));
             kvs.0.push(jstream::KV { key: column.name.clone(), value });
         }
 
@@ -157,15 +159,13 @@ impl Reader {
     }
 }
 
-/// The field of the leaf at `path`: down through the groups of the row.
-fn field_of<'row>(row: &'row Row, path: &[String]) -> Option<&'row Field> {
-    let (first, rest) = path.split_first()?;
-    let field = row.get_column_iter().find(|(name, _)| name.as_str() == first.as_str()).map(|(_, field)| field)?;
-    match (field, rest.is_empty()) {
-        (field, true) => Some(field),
-        (Field::Group(group), false) => field_of(group, rest),
+/// The field of the leaf at the path `first` and `rest`: down through the groups of the row.
+fn field_of<'row>(row: &'row Row, first: &str, rest: &[String]) -> Option<&'row Field> {
+    row.get_column_iter().find(|(name, _)| name.as_str() == first).and_then(|(_, field)| match (field, rest.split_first()) {
+        (field, None) => Some(field),
+        (Field::Group(group), Some((next, deeper))) => field_of(group, next, deeper),
         _ => None,
-    }
+    })
 }
 
 /// The value of a field. The integers are what `meaning` says they are; the unsigned ones wrap like the Go reader's.

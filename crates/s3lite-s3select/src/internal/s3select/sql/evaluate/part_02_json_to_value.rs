@@ -3,19 +3,13 @@ use super::super::*;
 use crate::prelude::*;
 
 // jsonToValue will convert the json value to an internal value.
-pub(crate) fn json_to_value(node: PathNode) -> Result<Box<Value>> {
-    Ok(match node.shape() {
-        Shape::Object(kvs) => from_bytes(kvs.marshal_json()?),
-        Shape::Items(items) => {
-            let mut destination: Vec<Value> = Vec::with_capacity(items.len());
-            for item in items {
-                destination.push(*json_to_value(item)?);
-            }
-            from_array(destination)
-        }
+pub(crate) fn json_to_value(node: PathNode) -> Box<Value> {
+    match node.shape() {
+        Shape::Object(kvs) => from_bytes(kvs.marshal_json()),
+        Shape::Items(items) => from_array(items.into_iter().map(|item| *json_to_value(item)).collect()),
         Shape::Missing => from_missing(),
         Shape::Scalar(scalar) => json_scalar_to_value(&scalar),
-    })
+    }
 }
 
 // jsonScalarToValue converts null and the scalar json types (string, numbers, bool).

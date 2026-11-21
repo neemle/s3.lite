@@ -198,7 +198,7 @@ impl Read for Flaky {
 #[test]
 fn an_error_of_the_source_is_the_error_of_the_read() {
     let flaky = |bytes: Vec<u8>| Lz4Reader::new(Flaky { bytes: Cursor::new(bytes), interrupted: false, ends_cleanly: false });
-    let read_all = |mut reader: Lz4Reader<Flaky>| {
+    let read_all = |mut reader: Lz4Reader| {
         let mut out = Vec::new();
         reader.read_to_end(&mut out).map(|_| out)
     };

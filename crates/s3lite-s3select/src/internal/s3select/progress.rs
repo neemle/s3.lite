@@ -128,7 +128,8 @@ fn decompress_reader(source: CountUpReaderHandle, compression_type: CompressionT
         CompressionType::None => Box::new(source),
         CompressionType::Gzip => gzip_reader(source)?,
         CompressionType::Bzip2 => Box::new(Bzip2Reader::new(Box::new(source))),
-        CompressionType::Zstd => zstd_reader(source)?,
+        // Set a max window of 64MB. More than reasonable.
+        CompressionType::Zstd => Box::new(ZstdReader::new(source)),
         CompressionType::Lz4 => Box::new(Lz4Reader::new(source)),
         // s2.NewReader(scannedReader): decodes both S2 and Snappy framed streams.
         CompressionType::S2 => Box::new(s2::new_reader_sync(source)),
@@ -146,7 +147,3 @@ fn gzip_reader(source: CountUpReaderHandle) -> Result<Box<dyn Read + Send>> {
     }
 }
 
-fn zstd_reader(source: CountUpReaderHandle) -> Result<Box<dyn Read + Send>> {
-    // Set a max window of 64MB. More than reasonable.
-    Ok(Box::new(ZstdReader::new(source)))
-}

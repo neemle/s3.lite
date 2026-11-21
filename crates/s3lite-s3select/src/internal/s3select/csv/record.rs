@@ -3,7 +3,6 @@
 use crate::prelude::*;
 
 use std::any::Any;
-use std::io::Write;
 
 use crate::internal::s3select::jstream;
 use crate::internal::s3select::sql;
@@ -27,11 +26,11 @@ pub struct Record {
 // `dst.(*Record)` type assertions.
 impl sql::Record for Record {
     /// Set - sets the value for a column name.
-    fn set(mut self: Box<Self>, name: &str, value: Box<sql::Value>) -> Result<Box<dyn sql::Record>> {
+    fn set(mut self: Box<Self>, name: &str, value: Box<sql::Value>) -> Box<dyn sql::Record> {
         Arc::make_mut(&mut self.column_names).push(name.to_string());
         self.csv_record.push(value.csv_string());
         // Go returns r itself.
-        Ok(self)
+        self
     }
 
     /// Reset data in record.
@@ -53,19 +52,18 @@ impl sql::Record for Record {
     }
 
     /// WriteCSV - encodes to CSV data.
-    fn write_csv(&self, writer: &mut dyn Write, options: sql::WriteCSVOpts) -> Result<()> {
+    fn write_csv(&self, out: &mut Vec<u8>, options: sql::WriteCSVOpts) -> Result<()> {
         let record = self;
-        let mut w = csv::new_writer(writer);
+        let mut w = csv::new_writer(out);
         w.comma = options.field_delimiter;
         w.always_quote = options.always_quote;
         w.quote = options.quote;
         w.quote_escape = options.quote_escape;
-        w.write_from(&record.csv_record)?;
-        w.flush_pending()
+        w.write_from(&record.csv_record)
     }
 
     /// WriteJSON - encodes to JSON data.
-    fn write_json(&self, writer: &mut dyn Write) -> Result<()> {
+    fn write_json(&self, out: &mut Vec<u8>) {
         let record = self;
         let mut kvs: jstream::KVS = jstream::KVS(Vec::with_capacity(record.column_names.len()));
         for (i, cn) in record.column_names.iter().enumerate() {
@@ -74,10 +72,8 @@ impl sql::Record for Record {
             }
         }
         // json.NewEncoder(writer).Encode(kvs) - KVS has a custom MarshalJSON; Encode appends '\n'.
-        let bytes = kvs.marshal_json()?;
-        writer.write_all(&bytes)?;
-        writer.write_all(b"\n")?;
-        Ok(())
+        out.extend_from_slice(&kvs.marshal_json());
+        out.push(b'\n');
     }
 
     fn fields(&self) -> sql::Fields<'_> {

@@ -212,9 +212,9 @@ impl WriterArgs {
 
     fn element(&mut self, tag: &str, text: &str) -> Result<()> {
         match tag {
-            "QuoteFields" => self.always_quote = text.eq_ignore_ascii_case("always"),
+            "QuoteFields" => self.set_quote_fields(text),
             "RecordDelimiter" => self.record_delimiter = text.to_string(),
-            "FieldDelimiter" => self.field_delimiter = text.chars().next(),
+            "FieldDelimiter" => self.set_field_delimiter(text),
             "QuoteCharacter" => self.quote_character = single_char_or(text, NO_QUOTE_CHARACTER, "QuoteCharacter")?,
             // the message names QuoteCharacter for the escape option too (as the original does)
             "QuoteEscapeCharacter" => self.quote_escape_character = single_char_or(text, DEFAULT_QUOTE_CHARACTER, "QuoteCharacter")?,
@@ -223,16 +223,24 @@ impl WriterArgs {
         Ok(())
     }
 
+    fn set_quote_fields(&mut self, policy: &str) {
+        self.always_quote = policy.eq_ignore_ascii_case("always");
+    }
+
+    fn set_field_delimiter(&mut self, text: &str) {
+        self.field_delimiter = text.chars().next();
+    }
+
     // applies the options of a serde-decoded <CSV> element on top of the defaults
     fn apply_sub(&mut self, sub: SubWriterArgsDe) -> Result<()> {
         if let Some(policy) = sub.quote_fields {
-            self.element("QuoteFields", &policy)?;
+            self.set_quote_fields(&policy);
         }
         if let Some(delimiter) = sub.record_delimiter {
-            self.element("RecordDelimiter", &delimiter)?;
+            self.record_delimiter = delimiter;
         }
         if let Some(delimiter) = sub.field_delimiter {
-            self.element("FieldDelimiter", &delimiter)?;
+            self.set_field_delimiter(&delimiter);
         }
         if let Some(quote) = sub.quote_character {
             self.element("QuoteCharacter", &quote)?;
@@ -248,11 +256,10 @@ impl WriterArgs {
 // goBool - encoding/xml's bool decoding checked for its syntax: empty text is false, anything else goes through
 // strconv.ParseBool
 fn go_bool<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<(), D::Error> {
-    let text = Option::<String>::deserialize(deserializer)?.unwrap_or_default();
-    match text.trim() {
+    Option::<String>::deserialize(deserializer).and_then(|text| match text.unwrap_or_default().trim() {
         "" | "0" | "f" | "F" | "FALSE" | "false" | "False" | "1" | "t" | "T" | "TRUE" | "true" | "True" => Ok(()),
         other => Err(<D::Error as serde::de::Error>::custom(format!("strconv.ParseBool: parsing {other:?}: invalid syntax"))),
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -278,10 +285,10 @@ struct SubReaderArgsDe {
 
 impl<'de> Deserialize<'de> for ReaderArgs {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let sub = SubReaderArgsDe::deserialize(deserializer)?;
-        let mut args = ReaderArgs::default();
-        args.apply_sub(sub).map_err(|error| <D::Error as serde::de::Error>::custom(error.to_string()))?;
-        Ok(args)
+        SubReaderArgsDe::deserialize(deserializer).and_then(|sub| {
+            let mut args = ReaderArgs::default();
+            args.apply_sub(sub).map(|()| args).map_err(|error| <D::Error as serde::de::Error>::custom(error.to_string()))
+        })
     }
 }
 
@@ -303,9 +310,9 @@ struct SubWriterArgsDe {
 
 impl<'de> Deserialize<'de> for WriterArgs {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let sub = SubWriterArgsDe::deserialize(deserializer)?;
-        let mut args = WriterArgs::default();
-        args.apply_sub(sub).map_err(|error| <D::Error as serde::de::Error>::custom(error.to_string()))?;
-        Ok(args)
+        SubWriterArgsDe::deserialize(deserializer).and_then(|sub| {
+            let mut args = WriterArgs::default();
+            args.apply_sub(sub).map(|()| args).map_err(|error| <D::Error as serde::de::Error>::custom(error.to_string()))
+        })
     }
 }

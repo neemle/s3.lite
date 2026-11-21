@@ -57,7 +57,7 @@ impl RecordTransform {
         }
         buffer[0] = self.one_byte[0];
         self.use_one_byte = false;
-        Ok(self.reader.read(&mut buffer[1..])? + 1)
+        self.reader.read(&mut buffer[1..]).map(|count| count + 1)
     }
 
     // A two-byte delimiter may be cut in half at the end of the block: look at the next byte to find out.

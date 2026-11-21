@@ -104,8 +104,8 @@ impl Hdr {
 }
 
 /// A zstd stream reader with klauspost's framing.
-pub struct ZstdReader<R: Read> {
-    inner: R,
+pub struct ZstdReader {
+    inner: Box<dyn Read + Send>,
     dec: zstd::stream::raw::Decoder<'static>,
     frame: Option<Frame>,
     out: Vec<u8>,
@@ -121,14 +121,14 @@ fn zstd_err(error: &std::io::Error) -> CompErr {
     CompErr::Other(error.to_string())
 }
 
-impl<R: Read> ZstdReader<R> {
+impl ZstdReader {
     /// zstd.NewReader(r, WithDecoderMaxWindow(64 MiB)): nothing is read yet
-    pub fn new(reader: R) -> ZstdReader<R> {
+    pub fn new(reader: impl Read + Send + 'static) -> ZstdReader {
         let mut dec = zstd::stream::raw::Decoder::new().expect("libzstd allocates a decoder");
         // (a window log libzstd accepts)
         let _ = dec.set_parameter(zstd::zstd_safe::DParameter::WindowLogMax(26));
         ZstdReader {
-            inner: reader,
+            inner: Box::new(reader),
             dec,
             frame: None,
             out: Vec::new(),
@@ -360,7 +360,7 @@ impl<R: Read> ZstdReader<R> {
     }
 }
 
-impl<R: Read> ZstdReader<R> {
+impl ZstdReader {
     // what the reader says once the data is used up: the error that follows it (kept from then on), or the end of the
     // input
     fn finish(&mut self, error: CompErr) -> std::io::Result<usize> {
@@ -373,7 +373,7 @@ impl<R: Read> ZstdReader<R> {
     }
 }
 
-impl<R: Read> Read for ZstdReader<R> {
+impl Read for ZstdReader {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         if buffer.is_empty() {
             return Ok(0);

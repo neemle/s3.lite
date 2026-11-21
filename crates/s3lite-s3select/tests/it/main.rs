@@ -2,6 +2,7 @@
 mod contract;
 mod csv_options;
 mod e2e_go;
+mod error_arms;
 mod from_paths;
 mod go_time_native;
 mod json_syntax;

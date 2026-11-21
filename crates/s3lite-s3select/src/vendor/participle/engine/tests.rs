@@ -48,6 +48,7 @@ fn tags_with_a_misplaced_modifier_capture_or_negation_or_an_unclosed_group_are_r
     assert_eq!(error_of("*"), "modifier without a term");
     assert_eq!(error_of("\"a\"+"), "unexpected input in S");
     assert_eq!(error_of("@"), "capture without a term");
+    assert_eq!(error_of("@Unknown"), "unknown token type \"Unknown\"");
     assert_eq!(error_of("!\"a\""), "negation is not supported");
     assert_eq!(error_of("(\"a\""), "expected )");
     assert_eq!(error_of("[\"a\""), "expected ]");

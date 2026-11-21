@@ -3,7 +3,6 @@
 use crate::prelude::*;
 
 use std::any::Any;
-use std::io::Write;
 
 use crate::internal::s3select::jstream;
 use crate::internal::s3select::sql;
@@ -47,32 +46,31 @@ impl sql::Record for Record {
     }
 
     /// Set - sets the value for a column name.
-    fn set(mut self: Box<Self>, name: &str, value: Box<sql::Value>) -> Result<Box<dyn sql::Record>> {
+    fn set(mut self: Box<Self>, name: &str, value: Box<sql::Value>) -> Box<dyn sql::Record> {
         let Some(value) = sql_to_json_value(&value) else {
             // Go returns r itself.
-            return Ok(self);
+            return self;
         };
 
         let name = name.replace('*', "__ALL__");
         self.kvs.0.push(jstream::KV { key: name, value: value });
-        Ok(self)
+        self
     }
 
     /// WriteCSV - encodes to CSV data.
-    fn write_csv(&self, writer: &mut dyn Write, options: sql::WriteCSVOpts) -> Result<()> {
+    fn write_csv(&self, out: &mut Vec<u8>, options: sql::WriteCSVOpts) -> Result<()> {
         let record = self;
         let mut csv_record: Vec<String> = Vec::new();
         for kv in record.kvs.0.iter() {
             csv_record.push(csv_column_value(&kv.value)?);
         }
 
-        let mut w = csv::new_writer(writer);
+        let mut w = csv::new_writer(out);
         w.comma = options.field_delimiter;
         w.quote = options.quote;
         w.always_quote = options.always_quote;
         w.quote_escape = options.quote_escape;
-        w.write_from(&csv_record)?;
-        w.flush_pending()
+        w.write_from(&csv_record)
     }
 
     fn fields(&self) -> sql::Fields<'_> {
@@ -84,13 +82,11 @@ impl sql::Record for Record {
     }
 
     /// WriteJSON - encodes to JSON data.
-    fn write_json(&self, writer: &mut dyn Write) -> Result<()> {
+    fn write_json(&self, out: &mut Vec<u8>) {
         let record = self;
         // json.NewEncoder(writer).Encode(r.KVS): KVS has MarshalJSON; Encode appends '\n'.
-        let bytes = record.kvs.marshal_json()?;
-        writer.write_all(&bytes)?;
-        writer.write_all(b"\n")?;
-        Ok(())
+        out.extend_from_slice(&record.kvs.marshal_json());
+        out.push(b'\n');
     }
 
     fn into_any(self: Box<Self>) -> Box<dyn Any> {
@@ -155,7 +151,7 @@ fn csv_column_value(value: &serde_json::Value) -> Result<String> {
         serde_json::Value::Null => String::new(),
         serde_json::Value::Array(_) => {
             let mut bytes = Vec::new();
-            jstream::go_marshal_value(value, &mut bytes)?;
+            jstream::go_marshal_value(value, &mut bytes);
             String::from_utf8_lossy(&bytes).into_owned()
         }
         serde_json::Value::Object(_) => return Err(anyhow!("Cannot marshal unhandled type: jstream.KVS")),

@@ -125,7 +125,8 @@ impl S3Select {
     // one pass of the evaluation loop: reads a record, evaluates it and sends the output when the queue is full
     async fn eval_step(&mut self, queue: &mut EvalQueue) -> Result<Step> {
         if self.statement.lock().limit_reached() {
-            if queue.flush(self).await? {
+            // (the records of the queue were marshaled where the limit was reached, a Go panic would have ended the evaluation there: this flush cannot carry one)
+            if queue.flush(self).await.is_ok_and(|sent| sent) {
                 self.finish_writer(queue).await;
             }
             return Ok(Step::Break);

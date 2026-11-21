@@ -92,10 +92,11 @@ struct SubReaderArgsDe {
 
 impl<'de> Deserialize<'de> for ReaderArgs {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let sub = SubReaderArgsDe::deserialize(deserializer)?;
-        let content_type = JsonType::from_text(&sub.content_type.unwrap_or_default())
-            .map_err(|error| <D::Error as serde::de::Error>::custom(error.to_string()))?;
-        Ok(ReaderArgs { content_type })
+        SubReaderArgsDe::deserialize(deserializer).and_then(|sub| {
+            JsonType::from_text(&sub.content_type.unwrap_or_default())
+                .map(|content_type| ReaderArgs { content_type })
+                .map_err(|error| <D::Error as serde::de::Error>::custom(error.to_string()))
+        })
     }
 }
 
@@ -108,7 +109,6 @@ struct SubWriterArgsDe {
 
 impl<'de> Deserialize<'de> for WriterArgs {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let sub = SubWriterArgsDe::deserialize(deserializer)?;
-        WriterArgs::with_record_delimiter(sub.record_delimiter.unwrap_or_default()).map_err(<D::Error as serde::de::Error>::custom)
+        SubWriterArgsDe::deserialize(deserializer).and_then(|sub| WriterArgs::with_record_delimiter(sub.record_delimiter.unwrap_or_default()).map_err(<D::Error as serde::de::Error>::custom))
     }
 }
