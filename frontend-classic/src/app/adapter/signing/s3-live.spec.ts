@@ -10,7 +10,7 @@ import { S3ObjectApi } from './s3-object-api';
 import { SignedHttp } from './signed-http';
 
 /**
- * Round trip of the XML builders and parsers against a LIVE throw-away server (scripts/console_silo_dev.sh start and tunnel):
+ * Round trip of the XML builders and parsers against a LIVE throw-away server (scripts/console_classic_dev.sh start and tunnel):
  *   S3LITE_LIVE_ENDPOINT=http://localhost:9000 S3LITE_LIVE_USER=admin S3LITE_LIVE_PASSWORD=... npm test
  * Without the endpoint the suite is skipped: the unit tests of the same code run on recorded answers.
  */

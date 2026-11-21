@@ -12,7 +12,7 @@ export interface Session extends Credentials {
 
 export const DEFAULT_REGION = 'us-east-1';
 /** Not the key of the console in frontend/: both consoles are served from one origin and must not share a login. */
-export const STORAGE_KEY = 's3lite-console-silo-session';
+export const STORAGE_KEY = 's3lite-console-classic-session';
 
 function load(): Session | null {
   try {

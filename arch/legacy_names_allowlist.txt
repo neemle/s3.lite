@@ -61,6 +61,8 @@ K14e ## ^scripts/smoke/ ## \bminio_(?:cluster|node|bucket|s3)_[a-z_]*|"minio_" #
 # ---------------------------------------------------------------- L: licence / attribution
 L01 ## .* ## MinIO, Inc\. ## "Copyright (c) 2015-20xx MinIO, Inc." notices and the --version banner credit (AGPL-3.0 s.5a requires keeping them); ~96 src files carry the header
 L02 ## ^(?:NOTICE|LICENSE|web/(?:NOTICE|LICENSE|CREDITS|SOURCE\.txt))$ ## (?i:minio|silo) ## attribution files, whole file allowed
+L03 ## ^frontend-classic/(?:NOTICE|README\.md|SOURCE\.txt|src/app/pages/about-page/source-offer\.ts)$ ## (?i:minio|silo) ## attribution files and the public About page of the ported console (AGPL-3.0 s.5a, source offer): whole file allowed
+L04 ## ^frontend-classic/ ## This file is part of MinIO Console Server|MinIO Console 1\.7\.6 ## the original AGPL header line carried by every file ported from the upstream console (scripts/add-license-headers.mjs writes it) and the version of the upstream console it names
 
 # ---------------------------------------------------------------- EXEMPT: not scanned
 EXEMPT ## ^(?:crates/s3lite-(?:kernel|auth)/)?tests/fixtures/go_(?:oracle|legacy|xml|pkgdiff|iam|jwtclaims)/[^/]+\.json$ ## - ## recorded output of the Go reference build (golden vectors and manifests), bit-identical by design
@@ -71,3 +73,5 @@ EXEMPT ## ^arch/legacy_names_(?:allowlist\.txt|baseline\.json)$|^tests/no_legacy
 EXEMPT ## ^tests/fixtures/go_[a-z0-9_]+/gen/ ## - ## Go generator programs compiled against go-src (use upstream package names); revisit if the generators are re-aliased
 K35 ## ^crates/s3lite-metacache/(?:src|tests)/|^crates/s3lite-services/tests/list_gaps/listing_caches\.rs$ ## minio_cache ## continuation-marker tag `[minio_cache:v2,id:..,p:..,s:..]` that S3 clients carry between list pages and that Go nodes write and parse (go-src cmd/metacache-marker.go markerTagVersion); documented in the crate doc and pinned by tests/it/markers.rs
 K36 ## ^crates/s3lite-s3-api/Cargo\.toml$ ## features = \["minio"\] ## cargo feature of the s3s crate (its name, not ours) that adds the upstream extension fields to the DTOs: DeleteReplication of the replication rule, the version id of a replicated write
+K37 ## ^frontend-classic/src/app/features/monitoring/logs-page/logs-page\.ts$ ## value: 'minio' ## value of the log kind query parameter of the admin log API (LogKind \"minio\", K15)
+K38 ## ^frontend-classic/src/app/adapter/fixtures/ ## \bMINIO_[A-Z0-9_]+|\[minio_cache:v2,return:\] ## recorded server answers: the redacted environment variable names of the admin info and the listing continuation marker of the metacache (K35)

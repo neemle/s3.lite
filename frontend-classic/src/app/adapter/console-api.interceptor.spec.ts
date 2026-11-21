@@ -88,7 +88,7 @@ describe('the console API interceptor with the generated client', () => {
 
   it('says the backend cannot be reached when the network fails', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))));
-    sessionStorage.setItem('s3lite-console-silo-session', JSON.stringify({ accessKey: 'admin', secretKey: 'x' }));
+    sessionStorage.setItem('s3lite-console-classic-session', JSON.stringify({ accessKey: 'admin', secretKey: 'x' }));
     const failure = await TestBed.inject(AuthService)
       .sessionCheck()
       .catch((error: unknown) => error as HttpErrorResponse);

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Records golden fixtures of the S3 calls of the object browser from a LIVE server with `curl --aws-sigv4` (no mc).
 #
-#   S3LITE_ENDPOINT=http://localhost:9000 S3LITE_ROOT_USER=admin S3LITE_ROOT_PASSWORD=... frontend-silo/scripts/record-s3-fixtures.sh
+#   S3LITE_ENDPOINT=http://localhost:9000 S3LITE_ROOT_USER=admin S3LITE_ROOT_PASSWORD=... frontend-classic/scripts/record-s3-fixtures.sh
 #
 # Creates the buckets fx-ver (versioned), fx-lock (object lock) and fx-plain on the throw-away server and writes
 # src/app/adapter/fixtures/s3/*.json: {"status":..,"body":"<the XML or JSON the server answered>"} per call. Reviewed and

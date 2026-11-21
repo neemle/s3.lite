@@ -6,7 +6,7 @@
   },
   "newProjectRoot": "projects",
   "projects": {
-    "s3lite-console-silo": {
+    "s3lite-console-classic": {
       "projectType": "application",
       "schematics": {
         "@schematics/angular:component": {
@@ -96,10 +96,10 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "s3lite-console-silo:build:production"
+              "buildTarget": "s3lite-console-classic:build:production"
             },
             "development": {
-              "buildTarget": "s3lite-console-silo:build:development"
+              "buildTarget": "s3lite-console-classic:build:development"
             }
           },
           "defaultConfiguration": "development",

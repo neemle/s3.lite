@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# CI check of the Angular console in frontend-silo/ (for the nightly job): clean install, tests with the coverage gate of the
+# CI check of the Angular console in frontend-classic/ (for the nightly job): clean install, tests with the coverage gate of the
 # adapter, production build (CSP-safe styles, base href /_console/), and a look at the result.
-#   scripts/console_silo_ci.sh
+#   scripts/console_classic_ci.sh
 # Needs Node 22 and, for the install, npm 11 (npm 10 fails on this lock file): `npx npm@11` is used.
 set -euo pipefail
-cd "$(dirname "$0")/../frontend-silo"
+cd "$(dirname "$0")/../frontend-classic"
 npx --yes npm@11 ci --no-audit --no-fund
 npm run test:coverage
 npm run build

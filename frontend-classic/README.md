@@ -27,7 +27,7 @@ here. The `ConsoleApiInterceptor` (`src/app/adapter`) is the backend, in the bro
 npx npm@11 ci            # npm 10 fails on this lock file; Node 22
 npm run test:coverage    # Vitest, 100% gate on src/app/adapter
 npm run build            # dist/ (index.html, base href /_console/, 3rdpartylicenses.txt)
-scripts/console_silo_ci.sh   # all of the above plus checks of the build, from the repository root
+scripts/console_classic_ci.sh   # all of the above plus checks of the build, from the repository root
 ```
 
 The production build keeps `optimization.styles.inlineCritical=false`: the strict CSP of the console server forbids the inline
@@ -35,8 +35,8 @@ The production build keeps `optimization.styles.inlineCritical=false`: the stric
 
 ## Look at it
 
-`scripts/console_silo_dev.sh start` ships `dist/` to the build server and starts a throw-away server in Docker there (drives are
-tmpfs, nothing on the SSD). `scripts/console_silo_dev.sh tunnel` forwards the port; open `http://localhost:9000/_console/`, user
+`scripts/console_classic_dev.sh start` ships `dist/` to the build server and starts a throw-away server in Docker there (drives are
+tmpfs, nothing on the SSD). `scripts/console_classic_dev.sh tunnel` forwards the port; open `http://localhost:9000/_console/`, user
 `admin`, password `adminadmin1234`. `stop` removes everything.
 
 ## Fixtures
