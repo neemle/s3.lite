@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AdminService, PoolInfo } from '../../core/admin.service';
+import { AdminService, PoolInfo, tierConfig } from '../../core/admin.service';
 import { SessionService } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
 import { Config } from './config';
@@ -321,28 +321,110 @@ describe('Pools', () => {
   });
 });
 
+describe('tierConfig', () => {
+  const form = { kind: 's3' as const, name: ' COLD ', endpoint: ' https://remote ', accessKey: ' AK ', secretKey: 'SK', accountName: '', accountKey: '', credentials: '', bucket: ' archive ', prefix: '', region: 'eu', storageClass: '' };
+
+  it('describes an S3 tier and leaves out what the form leaves empty', () => {
+    expect(tierConfig(form)).toEqual({ Version: 'v1', Type: 's3', Name: 'COLD', S3: { Name: 'COLD', Endpoint: 'https://remote', Bucket: 'archive', Region: 'eu', AccessKey: 'AK', SecretKey: 'SK' } });
+  });
+
+  it('describes an Azure tier by its account', () => {
+    const config = tierConfig({ ...form, kind: 'azure', accountName: 'acct', accountKey: 'key', accessKey: 'ignored' });
+    expect(config.Type).toBe('azure');
+    expect(config.Azure).toEqual({ Name: 'COLD', Endpoint: 'https://remote', Bucket: 'archive', Region: 'eu', AccountName: 'acct', AccountKey: 'key' });
+    expect(config.S3).toBeUndefined();
+  });
+
+  it('sends the credentials file of a Google tier as base64 of its text, whatever the characters', () => {
+    const config = tierConfig({ ...form, kind: 'gcs', credentials: '{"k":"é"}' });
+    expect(config.GCS?.Creds).toBe(btoa(String.fromCharCode(...new TextEncoder().encode('{"k":"é"}'))));
+    expect(tierConfig({ ...form, kind: 'gcs', credentials: '  ' }).GCS?.Creds).toBeUndefined();
+  });
+});
+
 describe('Tiers', () => {
-  it('lists the tiers with the place each one points at and deletes one', async () => {
-    const admin = {
-      tiers: vi.fn(async () => [
-        { name: 'COLD', type: 's3', s3: { endpoint: 'https://remote', bucket: 'archive' } },
-        { name: 'PLAIN', type: 'gcs' },
-      ]),
+  const cold = { Version: 'v1', Type: 's3', Name: 'COLD', S3: { Endpoint: 'https://remote', Bucket: 'archive', Prefix: 'tier/' }, Azure: {}, GCS: {} };
+
+  function admin(): Record<string, ReturnType<typeof vi.fn>> {
+    const api = {
+      tiers: vi.fn(async () => [cold, { Version: 'v1', Type: 'gcs', Name: 'PLAIN', GCS: { Bucket: 'only-bucket' } }, { Version: 'v1', Type: 'azure', Name: 'BARE' }]),
+      addTier: vi.fn(async () => undefined),
+      verifyTier: vi.fn(async () => undefined),
       removeTier: vi.fn(async () => undefined),
     };
-    provide(admin);
+    provide(api);
+    return api;
+  }
+
+  it('lists the tiers with the place each one points at', async () => {
+    admin();
     const fixture = TestBed.createComponent(Tiers);
     fixture.detectChanges();
     await settle(fixture);
     const rows = [...fixture.nativeElement.querySelectorAll('tbody tr')] as HTMLTableRowElement[];
-    expect(rows.map((row) => [row.cells[0].textContent?.trim(), row.cells[2].textContent?.trim()])).toEqual([['COLD', 'https://remote / archive'], ['PLAIN', '–']]);
-    button(rows[0] as unknown as HTMLElement, 'Delete').click();
+    expect(rows.map((row) => [row.cells[0].textContent?.trim(), row.cells[1].textContent?.trim(), row.cells[2].textContent?.trim(), row.cells[3].textContent?.trim()])).toEqual([
+      ['COLD', 's3', 'https://remote / archive', 'tier/'],
+      ['PLAIN', 'gcs', 'only-bucket', '–'],
+      ['BARE', 'azure', '–', '–'],
+    ]);
+  });
+
+  it('verifies and deletes a tier', async () => {
+    const api = admin();
+    const fixture = TestBed.createComponent(Tiers);
+    fixture.detectChanges();
     await settle(fixture);
-    expect(admin.removeTier).toHaveBeenCalledWith('COLD');
+    const rows = () => [...fixture.nativeElement.querySelectorAll('tbody tr')] as HTMLElement[];
+    button(rows()[0], 'Verify').click();
+    await settle(fixture);
+    expect(api['verifyTier']).toHaveBeenCalledWith('COLD');
+    button(rows()[0], 'Delete').click();
+    await settle(fixture);
+    expect(api['removeTier']).toHaveBeenCalledWith('COLD');
+  });
+
+  it('adds a tier from the form and shows what the server refuses', async () => {
+    const api = admin();
+    const fixture = TestBed.createComponent(Tiers);
+    fixture.detectChanges();
+    await settle(fixture);
+    expect((fixture.nativeElement.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(true);
+    await type(fixture, 'input[name=name]', 'WARM');
+    await type(fixture, 'input[name=bucket]', 'warm-bucket');
+    await type(fixture, 'input[name=accessKey]', 'AK');
+    await type(fixture, 'input[name=secretKey]', 'SK');
+    (fixture.nativeElement.querySelector('button[type=submit]') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(api['addTier']).toHaveBeenCalledWith({ Version: 'v1', Type: 's3', Name: 'WARM', S3: { Name: 'WARM', Bucket: 'warm-bucket', AccessKey: 'AK', SecretKey: 'SK' } });
+
+    api['addTier'].mockRejectedValueOnce(new Error('the backend cannot be reached'));
+    await type(fixture, 'input[name=name]', 'BAD');
+    await type(fixture, 'input[name=bucket]', 'b');
+    (fixture.nativeElement.querySelector('button[type=submit]') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain('cannot be reached');
+  });
+
+  it('shows the fields of the chosen type', async () => {
+    admin();
+    const fixture = TestBed.createComponent(Tiers);
+    fixture.detectChanges();
+    await settle(fixture);
+    const select = fixture.nativeElement.querySelector('select[name=kind]') as HTMLSelectElement;
+    expect(fixture.nativeElement.querySelector('input[name=accessKey]')).not.toBeNull();
+    select.value = 'azure';
+    select.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('input[name=accountName]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('input[name=accessKey]')).toBeNull();
+    select.value = 'gcs';
+    select.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('textarea[name=credentials]')).not.toBeNull();
   });
 
   it('says there are no tiers', async () => {
-    provide({ tiers: vi.fn(async () => []), removeTier: vi.fn() });
+    provide({ tiers: vi.fn(async () => []) });
     const fixture = TestBed.createComponent(Tiers);
     fixture.detectChanges();
     await settle(fixture);

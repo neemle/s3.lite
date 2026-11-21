@@ -84,6 +84,66 @@ export interface PoolInfo {
   decommissionInfo?: { startTime: string; totalSize: number; currentSize: number; complete: boolean; failed: boolean; canceled: boolean; objectsDecommissioned: number };
 }
 
+/** The place and the settings of one backend of a tier. */
+export interface TierBackend {
+  Endpoint?: string;
+  AccessKey?: string;
+  SecretKey?: string;
+  AccountName?: string;
+  AccountKey?: string;
+  Creds?: string;
+  Bucket?: string;
+  Prefix?: string;
+  Region?: string;
+  StorageClass?: string;
+}
+
+/** A tier as the server lists it and takes it: the settings are under the key of the type. */
+export interface TierConfig {
+  Version: string;
+  Type: string;
+  Name: string;
+  S3?: TierBackend;
+  Azure?: TierBackend;
+  GCS?: TierBackend;
+}
+
+export type TierKind = 's3' | 'azure' | 'gcs';
+
+/** What the form of a new tier holds. */
+export interface TierForm {
+  kind: TierKind;
+  name: string;
+  endpoint: string;
+  accessKey: string;
+  secretKey: string;
+  accountName: string;
+  accountKey: string;
+  /** The text of the credentials file of the cloud storage. */
+  credentials: string;
+  bucket: string;
+  prefix: string;
+  region: string;
+  storageClass: string;
+}
+
+function base64Utf8(text: string): string {
+  return btoa(Array.from(new TextEncoder().encode(text), (byte) => String.fromCharCode(byte)).join(''));
+}
+
+/** The tier a form describes; what the form leaves empty is left out. */
+export function tierConfig(form: TierForm): TierConfig {
+  const common = { Bucket: form.bucket.trim(), Prefix: form.prefix.trim(), Region: form.region.trim(), StorageClass: form.storageClass.trim(), Endpoint: form.endpoint.trim() };
+  const specific: Record<TierKind, TierBackend> = {
+    s3: { AccessKey: form.accessKey.trim(), SecretKey: form.secretKey },
+    azure: { AccountName: form.accountName.trim(), AccountKey: form.accountKey },
+    gcs: { Creds: form.credentials.trim() ? base64Utf8(form.credentials.trim()) : '' },
+  };
+  const backend = Object.fromEntries(Object.entries({ ...common, ...specific[form.kind] }).filter(([, value]) => value !== '')) as TierBackend;
+  const key = { s3: 'S3', azure: 'Azure', gcs: 'GCS' }[form.kind] as 'S3' | 'Azure' | 'GCS';
+  return { Version: 'v1', Type: form.kind, Name: form.name.trim(), [key]: { Name: form.name.trim(), ...backend } };
+}
+
 export interface ConfigHistoryEntry {
   restoreId: string;
   createTime: string;
@@ -210,8 +270,17 @@ export class AdminService {
     return this.http.json('DELETE', `${API}/pools/${pool}/decommission`);
   }
 
-  tiers(): Promise<{ name: string; type?: string; [key: string]: unknown }[]> {
+  tiers(): Promise<TierConfig[]> {
     return this.http.json('GET', `${API}/tiers`);
+  }
+
+  addTier(config: TierConfig): Promise<void> {
+    return this.http.json('PUT', `${API}/tiers`, { body: config });
+  }
+
+  /** Asks the server to reach the backend of a tier with its settings. */
+  verifyTier(name: string): Promise<void> {
+    return this.http.json('GET', `${API}/tiers/${name}/verify`);
   }
 
   removeTier(name: string): Promise<void> {
