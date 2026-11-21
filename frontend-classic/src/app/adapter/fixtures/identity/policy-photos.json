@@ -1,0 +1,1 @@
+{"status":200,"body":"{\n \"Version\": \"2012-10-17\",\n \"Statement\": [\n  {\n   \"Effect\": \"Allow\",\n   \"Action\": [\n    \"s3:GetObject\",\n    \"s3:ListBucket\"\n   ],\n   \"Resource\": [\n    \"arn:aws:s3:::photos\",\n    \"arn:aws:s3:::photos/*\"\n   ]\n  }\n ]\n}"}

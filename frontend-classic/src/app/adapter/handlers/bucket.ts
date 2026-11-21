@@ -13,6 +13,7 @@ import { Handler, Route } from '../console-call';
 import { MAX_LINK_SECONDS } from '../signing/s3-object-api';
 import { ApiError } from '../signing/signed-http';
 import { unsupported } from '../unsupported';
+import { listPoliciesOf } from './policy';
 
 /** One bucket of `/api/v1/account` in the shape the console shows. */
 export function bucketOf(entry: AccountBucket): Bucket {
@@ -102,10 +103,16 @@ const getBucketRetentionConfig: Handler = async (call, client): Promise<GetBucke
 
 const getMaxShareLinkExp: Handler = (): Promise<MaxShareLinkExpResponse> => Promise.resolve({ exp: MAX_LINK_SECONDS });
 
+/** The policies that give access to the bucket. */
+const listPoliciesWithBucket: Handler = (call, client) => listPoliciesOf(client, call.params['bucket']);
+
+/** The users that have access to the bucket. */
+const listUsersWithAccessToBucket: Handler = async (call, client): Promise<string[]> => Object.keys(await client.identity.users(call.params['bucket']));
+
 /** The operations of the "bucket" tag of the console API. */
 export const bucketRoutes: readonly Route[] = [
-  unsupported('ListPoliciesWithBucket', 'GET', '/bucket-policy/{bucket}'),
-  unsupported('ListUsersWithAccessToBucket', 'GET', '/bucket-users/{bucket}'),
+  { operation: 'ListPoliciesWithBucket', method: 'GET', pattern: '/bucket-policy/{bucket}', handler: listPoliciesWithBucket },
+  { operation: 'ListUsersWithAccessToBucket', method: 'GET', pattern: '/bucket-users/{bucket}', handler: listUsersWithAccessToBucket },
   unsupported('DeleteAccessRuleWithBucket', 'DELETE', '/bucket/{bucket}/access-rules'),
   unsupported('ListAccessRulesWithBucket', 'GET', '/bucket/{bucket}/access-rules'),
   unsupported('SetAccessRuleWithBucket', 'PUT', '/bucket/{bucket}/access-rules'),

@@ -1,0 +1,1 @@
+{"status":200,"body":"{\"alice\":{\"policyName\":\"readwrite,fx-photos\",\"status\":\"enabled\",\"memberOf\":[\"devs\",\"staff\"],\"updatedAt\":\"2026-11-21T17:49:19.96585518Z\"},\"bob\":{\"status\":\"enabled\",\"memberOf\":[\"devs\",\"ops\"],\"updatedAt\":\"0001-01-01T00:00:00Z\"},\"carol\":{\"status\":\"disabled\",\"updatedAt\":\"0001-01-01T00:00:00Z\"}}"}

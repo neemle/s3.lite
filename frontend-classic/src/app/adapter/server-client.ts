@@ -3,6 +3,9 @@
 import { Injectable, inject } from '@angular/core';
 import { AdminApi } from './admin-api';
 import { GrantsBuilder } from './grants-builder';
+import { EffectivePolicy } from './identity/effective-policy';
+import { GroupMemberships } from './identity/group-memberships';
+import { IdentityApi } from './identity/identity-api';
 import { CredentialStore } from './signing/credential-store';
 import { ObjectDeleter } from './objects/object-deleter';
 import { ObjectDetailsReader } from './objects/object-details-reader';
@@ -15,6 +18,9 @@ import { S3ObjectApi } from './signing/s3-object-api';
 @Injectable({ providedIn: 'root' })
 export class ServerClient {
   readonly admin = inject(AdminApi);
+  readonly identity = inject(IdentityApi);
+  readonly memberships = inject(GroupMemberships);
+  readonly effectivePolicy = inject(EffectivePolicy);
   readonly s3 = inject(S3Api);
   readonly objects = inject(S3ObjectApi);
   readonly lister = inject(ObjectLister);
