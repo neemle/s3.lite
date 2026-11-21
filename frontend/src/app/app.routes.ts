@@ -1,31 +1,39 @@
 import { Routes } from '@angular/router';
-import { authGuard } from './core/auth.guard';
+import { adminGuard, authGuard } from './core/auth.guard';
 
+/**
+ * Two areas, each with a frame of its own. `/files` is where a person works with their files; `/admin` is where an
+ * administrator runs the storage. The login page is outside of both.
+ */
 export const routes: Routes = [
-  { path: 'login', loadComponent: () => import('./pages/login').then((m) => m.Login), title: 'Sign in' },
+  { path: 'login', loadComponent: () => import('./login/login').then((m) => m.Login), title: 'Sign in' },
   {
-    path: '',
+    path: 'files',
     canActivate: [authGuard],
-    loadComponent: () => import('./pages/shell').then((m) => m.Shell),
+    loadComponent: () => import('./shell/user-shell').then((m) => m.UserShell),
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'objects' },
-      { path: 'objects', loadComponent: () => import('./pages/buckets').then((m) => m.Buckets), title: 'Buckets' },
-      { path: 'objects/:bucket', loadComponent: () => import('./pages/objects').then((m) => m.Objects), title: 'Objects' },
-      {
-        path: 'admin',
-        children: [
-          { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
-          { path: 'dashboard', loadComponent: () => import('./pages/admin/dashboard').then((m) => m.Dashboard), title: 'Dashboard' },
-          { path: 'users', loadComponent: () => import('./pages/admin/users').then((m) => m.Users), title: 'Users' },
-          { path: 'groups', loadComponent: () => import('./pages/admin/groups').then((m) => m.Groups), title: 'Groups' },
-          { path: 'policies', loadComponent: () => import('./pages/admin/policies').then((m) => m.Policies), title: 'Policies' },
-          { path: 'service-accounts', loadComponent: () => import('./pages/admin/service-accounts').then((m) => m.ServiceAccounts), title: 'Service accounts' },
-          { path: 'pools', loadComponent: () => import('./pages/admin/pools').then((m) => m.Pools), title: 'Pools' },
-          { path: 'tiers', loadComponent: () => import('./pages/admin/tiers').then((m) => m.Tiers), title: 'Tiers' },
-          { path: 'config', loadComponent: () => import('./pages/admin/config').then((m) => m.Config), title: 'Configuration' },
-        ],
-      },
+      { path: '', pathMatch: 'full', loadComponent: () => import('./files/buckets-page').then((m) => m.BucketsPage), title: 'Files' },
+      { path: ':bucket', loadComponent: () => import('./files/browser-page').then((m) => m.BrowserPage), title: 'Files' },
     ],
   },
-  { path: '**', redirectTo: '' },
+  {
+    path: 'admin',
+    canActivate: [authGuard, adminGuard],
+    loadComponent: () => import('./shell/admin-shell').then((m) => m.AdminShell),
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'overview' },
+      { path: 'overview', loadComponent: () => import('./pages/admin/dashboard').then((m) => m.Dashboard), title: 'Overview' },
+      { path: 'buckets', loadComponent: () => import('./pages/admin/dashboard').then((m) => m.Dashboard), title: 'Buckets' },
+      { path: 'drives', loadComponent: () => import('./pages/admin/pools').then((m) => m.Pools), title: 'Drives and pools' },
+      { path: 'tiers', loadComponent: () => import('./pages/admin/tiers').then((m) => m.Tiers), title: 'Remote tiers' },
+      { path: 'users', loadComponent: () => import('./pages/admin/users').then((m) => m.Users), title: 'Users' },
+      { path: 'groups', loadComponent: () => import('./pages/admin/groups').then((m) => m.Groups), title: 'Groups' },
+      { path: 'policies', loadComponent: () => import('./pages/admin/policies').then((m) => m.Policies), title: 'Permissions' },
+      { path: 'keys', loadComponent: () => import('./pages/admin/service-accounts').then((m) => m.ServiceAccounts), title: 'Access keys' },
+      { path: 'settings', loadComponent: () => import('./pages/admin/config').then((m) => m.Config), title: 'Settings' },
+      { path: 'health', loadComponent: () => import('./pages/admin/dashboard').then((m) => m.Dashboard), title: 'Health and healing' },
+    ],
+  },
+  { path: '', pathMatch: 'full', redirectTo: 'files' },
+  { path: '**', redirectTo: 'files' },
 ];

@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { SessionService } from './session.service';
 import { SignedHttp } from './signed-http.service';
-import { presignUrl } from './sigv4';
+import { encodePath, presignUrl } from './sigv4';
 
 export interface BucketInfo {
   name: string;
@@ -22,6 +22,18 @@ export interface Listing {
   objects: ObjectInfo[];
   /** The token of the next page, when the listing is cut. */
   next?: string;
+}
+
+/** What a HEAD of an object tells. */
+export interface ObjectHead {
+  contentType: string;
+  size: number;
+  etag: string;
+  modified: Date | null;
+  storageClass: string;
+  versionId: string;
+  /** The custom information of the object, by the name without the `x-amz-meta-` prefix. */
+  metadata: Record<string, string>;
 }
 
 export const PAGE_SIZE = 200;
@@ -99,6 +111,48 @@ export class S3Service {
     return parseListing(await response.text());
   }
 
+  async head(bucket: string, key: string): Promise<ObjectHead> {
+    const response = await this.http.send('HEAD', `/${bucket}/${key}`);
+    const metadata: Record<string, string> = {};
+    response.headers.forEach((value, name) => {
+      if (name.startsWith('x-amz-meta-')) {
+        metadata[name.slice('x-amz-meta-'.length)] = value;
+      }
+    });
+    return {
+      contentType: response.headers.get('content-type') ?? '',
+      size: Number(response.headers.get('content-length')) || 0,
+      etag: (response.headers.get('etag') ?? '').replaceAll('"', ''),
+      modified: toDate(response.headers.get('last-modified') ?? ''),
+      storageClass: response.headers.get('x-amz-storage-class') ?? 'STANDARD',
+      versionId: response.headers.get('x-amz-version-id') ?? '',
+      metadata,
+    };
+  }
+
+  /** Copies an object inside a bucket; with a delete of the old one it is a rename. */
+  async copy(bucket: string, from: string, to: string): Promise<void> {
+    await this.http.send('PUT', `/${bucket}/${to}`, { headers: { 'x-amz-copy-source': encodePath(`/${bucket}/${from}`) } });
+  }
+
+  /** Whether the bucket keeps every version of its objects. */
+  async versioning(bucket: string): Promise<'Enabled' | 'Suspended' | ''> {
+    const response = await this.http.send('GET', `/${bucket}`, { query: { versioning: '' } });
+    const status = parse(await response.text()).getElementsByTagName('Status')[0]?.textContent ?? '';
+    return status === 'Enabled' || status === 'Suspended' ? status : '';
+  }
+
+  async setVersioning(bucket: string, enabled: boolean): Promise<void> {
+    const body = `<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>${enabled ? 'Enabled' : 'Suspended'}</Status></VersioningConfiguration>`;
+    await this.http.send('PUT', `/${bucket}`, { query: { versioning: '' }, body, headers: { 'content-type': 'application/xml' } });
+  }
+
+  /** The bytes of an object, for a preview. */
+  async read(bucket: string, key: string): Promise<Blob> {
+    const response = await this.http.send('GET', `/${bucket}/${key}`);
+    return response.blob();
+  }
+
   async put(bucket: string, key: string, body: Blob | string, contentType?: string): Promise<void> {
     const type = contentType || (typeof body === 'string' ? undefined : body.type) || undefined;
     await this.http.send('PUT', `/${bucket}/${key}`, { body, headers: type ? { 'content-type': type } : undefined });
@@ -126,12 +180,16 @@ export class S3Service {
     return keys;
   }
 
-  /** A link that downloads an object for `seconds` with no further sign in: the browser streams the file itself. */
-  async link(bucket: string, key: string, seconds: number): Promise<string> {
+  /**
+   * A link to an object that works for `seconds` with no further sign in: the browser streams the file itself. With a file
+   * name the link makes the browser save the file under that name instead of showing it.
+   */
+  async link(bucket: string, key: string, seconds: number, saveAs?: string): Promise<string> {
     const session = this.session.session();
     if (!session) {
       throw new Error('not signed in');
     }
-    return presignUrl({ method: 'GET', url: this.http.url(`/${bucket}/${key}`), credentials: session, region: session.region, service: 's3', expires: seconds });
+    const query = saveAs ? { 'response-content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(saveAs)}` } : undefined;
+    return presignUrl({ method: 'GET', url: this.http.url(`/${bucket}/${key}`, query), credentials: session, region: session.region, service: 's3', expires: seconds });
   }
 }

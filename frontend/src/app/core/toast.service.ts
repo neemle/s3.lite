@@ -7,6 +7,7 @@ export interface Toast {
 }
 
 const LIFETIME_MS = 6000;
+const ERROR_LIFETIME_MS = 10000;
 
 /** Short messages that fade away: what was done, or why a call failed. */
 @Injectable({ providedIn: 'root' })
@@ -17,7 +18,11 @@ export class ToastService {
   show(kind: Toast['kind'], text: string): void {
     const id = this.next++;
     this.toasts.update((list) => [...list, { id, kind, text }]);
-    setTimeout(() => this.dismiss(id), LIFETIME_MS);
+    setTimeout(() => this.dismiss(id), kind === 'error' ? ERROR_LIFETIME_MS : LIFETIME_MS);
+  }
+
+  info(text: string): void {
+    this.show('info', text);
   }
 
   success(text: string): void {

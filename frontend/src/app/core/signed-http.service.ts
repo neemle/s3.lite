@@ -70,7 +70,8 @@ export class SignedHttp {
     return new URL(this.session.origin() + encodePath(path) + (qs ? `?${qs}` : ''));
   }
 
-  async send(method: string, path: string, options: SendOptions = {}): Promise<Response> {
+  /** The URL and the signed headers of a call: for a transport of the caller's own (an upload that reports its progress). */
+  async prepare(method: string, path: string, options: SendOptions = {}): Promise<{ url: URL; headers: Record<string, string> }> {
     const session = this.session.session();
     if (!session) {
       throw new ApiError(401, 'not signed in');
@@ -85,6 +86,11 @@ export class SignedHttp {
       region: session.region,
       service: 's3',
     });
+    return { url, headers };
+  }
+
+  async send(method: string, path: string, options: SendOptions = {}): Promise<Response> {
+    const { url, headers } = await this.prepare(method, path, options);
     const response = await fetch(url, { method, headers, body: options.body, signal: options.signal, cache: 'no-store' });
     if (!response.ok) {
       throw describeError(response.status, await response.text());
