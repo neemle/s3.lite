@@ -28,6 +28,11 @@ impl SiteReplicationSys {
             self.sync_bucket(replication, &obj_api, &bucket_info.name, &add_opts).await?;
         }
 
+        self.sync_iam_to_all_peers().await
+    }
+
+    /// Syncs the IAM data to all remote peers, in the order the peers need it.
+    async fn sync_iam_to_all_peers(&self) -> Result<()> {
         // Order matters from now on how the information is synced to remote sites.
         // Policies should be synced first.
         self.sync_policies().await?;

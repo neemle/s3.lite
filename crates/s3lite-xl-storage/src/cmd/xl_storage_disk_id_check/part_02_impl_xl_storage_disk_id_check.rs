@@ -97,6 +97,13 @@ impl TrackedCall<'_> {
     }
 }
 
+/// When a storage call started, how long it took and which call it was.
+struct FinishedCall {
+    metric: StorageMetric,
+    start_time: std::time::SystemTime,
+    duration: Duration,
+}
+
 impl XlStorageDiskIDCheck {
     /// Starts a tracked call: refused when the context is canceled, the drive is faulty or was replaced. A call that is
     /// made while a tracked call of the drive is on the way (by an engine hook, for example) is counted in the metrics
@@ -146,15 +153,13 @@ impl XlStorageDiskIDCheck {
             self.api_latencies[metric as usize].add(duration);
 
             if trace {
-                self.storage.host.trace().publish(self.storage_trace(metric, start_time, duration, size, err, &paths));
+                self.storage.host.trace().publish(self.storage_trace(&FinishedCall { metric, start_time, duration }, size, err, &paths));
             }
         })
     }
 
     /// The trace event of one finished call: the drive and the paths of the call, the error counters of the drive.
-    fn storage_trace(
-        &self, metric: StorageMetric, start_time: std::time::SystemTime, duration: Duration, size: i64, err: Option<&Error>, paths: &[String],
-    ) -> admin_types::TraceInfo {
+    fn storage_trace(&self, call: &FinishedCall, size: i64, err: Option<&Error>, paths: &[String]) -> admin_types::TraceInfo {
         let mut trace_path = vec![self.storage.string()];
         trace_path.extend(paths.iter().cloned());
         let custom = HashMap::from([
@@ -163,10 +168,10 @@ impl XlStorageDiskIDCheck {
         ]);
         admin_types::TraceInfo {
             trace_type: admin_types::TRACE_STORAGE,
-            time: start_time.into(),
+            time: call.start_time.into(),
             node_name: self.storage.host.local_node_name(),
-            func_name: "storage.".to_string() + metric.name(),
-            duration,
+            func_name: "storage.".to_string() + call.metric.name(),
+            duration: call.duration,
             bytes: size,
             path: trace_path.join(" "),
             error: err.map(std::string::ToString::to_string).unwrap_or_default(),

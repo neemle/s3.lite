@@ -148,16 +148,21 @@ pub fn truncated_body_base() -> String {
     std::thread::spawn(move || {
         for connection in listener.incoming().flatten() {
             let mut connection = connection;
-            let mut head = Vec::new();
-            let mut byte = [0u8; 1];
-            while !head.ends_with(b"\r\n\r\n") {
-                if connection.read(&mut byte).unwrap_or(0) == 0 {
-                    break;
-                }
-                head.push(byte[0]);
-            }
+            read_request_head(&mut connection);
             let _ = connection.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nshort..");
         }
     });
     base
+}
+
+/// Reads (and drops) the head of a request: up to the empty line, or to the end of the connection.
+fn read_request_head(connection: &mut TcpStream) {
+    let mut head = Vec::new();
+    let mut byte = [0u8; 1];
+    while !head.ends_with(b"\r\n\r\n") {
+        if connection.read(&mut byte).unwrap_or(0) == 0 {
+            break;
+        }
+        head.push(byte[0]);
+    }
 }

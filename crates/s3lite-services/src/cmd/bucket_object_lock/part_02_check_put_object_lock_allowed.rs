@@ -71,6 +71,12 @@ impl PutLockCheck<'_> {
         if retention_requested {
             return self.requested_lock(requested_hold);
         }
+        self.unrequested_lock(retention_cfg, lock)
+    }
+
+    // The lock of a write that asks for no retention: a replica keeps the legal hold only, any other write inherits the
+    // default retention of the bucket when it has one.
+    fn unrequested_lock(&self, retention_cfg: objectlock::Retention, lock: PutObjectLock) -> LockResult<PutObjectLock> {
         if self.replica_trusted { // replica inherits retention metadata only from source
             return Ok(PutObjectLock { legal_hold: lock.legal_hold, ..Default::default() });
         }

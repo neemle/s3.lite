@@ -123,11 +123,22 @@ impl AdminAPIHandlers {
             ExportedConfig::Tagging => self.export_tagging(bucket).await,
             // The stored document verbatim: the archive round-trips the bytes that were PUT.
             ExportedConfig::Cors => self.export_cors(bucket).await,
+            ExportedConfig::Quota | ExportedConfig::ObjectLock | ExportedConfig::Versioning | ExportedConfig::Replication | ExportedConfig::Targets => {
+                self.exported_later_config(ctx, bucket, config).await
+            }
+        }
+    }
+
+    /// The configs of the second half of the archive order (see `exported_config`, the only caller, which sends no other config here).
+    async fn exported_later_config(&self, ctx: &Ctx, bucket: &str, config: ExportedConfig) -> Result<Option<Vec<u8>>> {
+        match config {
             ExportedConfig::Quota => self.export_quota(ctx, bucket).await,
             ExportedConfig::ObjectLock => self.export_object_lock(bucket).await,
             ExportedConfig::Versioning => self.export_versioning(bucket).await,
             ExportedConfig::Replication => self.export_replication(ctx, bucket).await,
             ExportedConfig::Targets => self.export_targets(bucket).await,
+            // answered by `exported_config` itself
+            ExportedConfig::Policy | ExportedConfig::Notification | ExportedConfig::Lifecycle | ExportedConfig::Sse | ExportedConfig::Tagging | ExportedConfig::Cors => Ok(None),
         }
     }
 

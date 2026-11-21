@@ -53,14 +53,17 @@ impl LogOnceType {
     pub fn start(interval: Duration) -> (Arc<LogOnceType>, std::thread::JoinHandle<()>) {
         let once = Arc::new(LogOnceType { id_map: parking_lot::Mutex::new(HashMap::new()) });
         let weak = Arc::downgrade(&once);
-        let cleanup = std::thread::spawn(move || {
-            loop {
-                std::thread::sleep(interval);
-                let Some(once) = weak.upgrade() else { return };
-                once.id_map.lock().clear();
-            }
-        }); // go l.cleanupRoutine()
+        let cleanup = std::thread::spawn(move || Self::forget_every(&weak, interval)); // go l.cleanupRoutine()
         (once, cleanup)
+    }
+
+    // The cleanup loop: clears the map every `interval` and ends once the map has no other owner.
+    fn forget_every(weak: &std::sync::Weak<LogOnceType>, interval: Duration) {
+        loop {
+            std::thread::sleep(interval);
+            let Some(once) = weak.upgrade() else { return };
+            once.id_map.lock().clear();
+        }
     }
 }
 

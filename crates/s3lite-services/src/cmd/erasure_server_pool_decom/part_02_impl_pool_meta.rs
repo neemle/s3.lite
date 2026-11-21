@@ -271,6 +271,13 @@ impl ErasureServerPools {
         });
     }
 
+    // Restarts the decommission routine of each pool, one after the other.
+    async fn restart_in_routines(&self, ctx: &Ctx, pool_indices: &[i32]) {
+        for index in pool_indices {
+            self.do_decommission_in_routine(ctx, *index as usize).await;
+        }
+    }
+
     // Resumes the decommission of the pools after `settle`, the time the cluster gets to stabilize.
     pub(crate) async fn resume_decommission(self: Arc<Self>, ctx: Ctx, pool_indices: Vec<i32>, pools: Vec<PoolStatus>, settle: Duration) {
         if sleep_context(&ctx, settle).await.is_err() {
@@ -282,9 +289,7 @@ impl ErasureServerPools {
             };
             if s3lite_errkit::has(&error, &PoolOpError::DecommissionAlreadyRunning) {
                 // A previous decommission running found restart it.
-                for index in &pool_indices {
-                    self.do_decommission_in_routine(&ctx, *index as usize).await;
-                }
+                self.restart_in_routines(&ctx, &pool_indices).await;
                 return;
             }
             if !config_retriable_errors(Some(&error)) {

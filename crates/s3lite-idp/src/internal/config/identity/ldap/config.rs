@@ -198,6 +198,11 @@ pub fn lookup(server_config: &mut config::Config, root_c_as: Option<Arc<rustls::
         Err(err) => return (config, Some(err)),
     };
 
+    validated(config, is_enable_flag_explicitly_set)
+}
+
+/// The settings once they are read: enabled when they are complete (unless the enable flag said otherwise), disabled when they do not validate.
+fn validated(mut config: Config, is_enable_flag_explicitly_set: bool) -> (Config, Option<Error>) {
     // If enable flag was not explicitly set, we treat it as implicitly set at
     // this point as necessary configuration is available.
     if !is_enable_flag_explicitly_set {

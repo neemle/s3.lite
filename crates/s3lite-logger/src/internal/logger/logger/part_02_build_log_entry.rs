@@ -14,24 +14,12 @@ pub(crate) fn build_log_entry(ctx: &Ctx, subsystem: &str, message: &str, trace: 
     let request = request_info(ctx);
     let anonymous = ANON_FLAG.load(Ordering::SeqCst);
 
-    // Copy tags (the read lock is held while they are copied); anonymous mode drops the tag values.
-    let tags: HashMap<String, serde_json::Value> = if anonymous {
-        HashMap::new()
-    } else {
-        request.r_lock().iter().map(|entry| (entry.key.clone(), serde_json::Value::String(entry.val.clone()))).collect()
-    };
+    let tags = request_tags(&request, anonymous);
 
     // Get the cause for the Error
     let deployment_id = if request.deployment_id == "" { deployment_id() } else { request.deployment_id.clone() };
 
-    // Anonymous mode hashes what identifies the caller.
-    let mut args = request_args(&request);
-    let mut remote_host = request.remote_host.clone();
-    if anonymous {
-        args.bucket = hash_string(&args.bucket);
-        args.object = hash_string(&args.object);
-        remote_host = hash_string(&remote_host);
-    }
+    let (args, remote_host) = caller_identity(&request, anonymous);
 
     let mut entry = log::Entry {
         deployment_id,
@@ -52,6 +40,27 @@ pub(crate) fn build_log_entry(ctx: &Ctx, subsystem: &str, message: &str, trace: 
     }
 
     entry
+}
+
+// Copy tags (the read lock is held while they are copied); anonymous mode drops the tag values.
+fn request_tags(request: &ReqInfo, anonymous: bool) -> HashMap<String, serde_json::Value> {
+    if anonymous {
+        HashMap::new()
+    } else {
+        request.r_lock().iter().map(|entry| (entry.key.clone(), serde_json::Value::String(entry.val.clone()))).collect()
+    }
+}
+
+// The arguments of the request and the remote host. Anonymous mode hashes what identifies the caller.
+fn caller_identity(request: &ReqInfo, anonymous: bool) -> (log::Args, String) {
+    let mut args = request_args(request);
+    let mut remote_host = request.remote_host.clone();
+    if anonymous {
+        args.bucket = hash_string(&args.bucket);
+        args.object = hash_string(&args.object);
+        remote_host = hash_string(&remote_host);
+    }
+    (args, remote_host)
 }
 
 // entryAPIName is the API of the request, or SYSTEM (qualified by the subsystem) when it has none.

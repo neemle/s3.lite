@@ -72,13 +72,7 @@ impl KeycloakProvider {
         let mut segments: Vec<&str> = Vec::new();
         for part in [self.admin_url.path(), "realms", self.realm.as_str(), "users", user_id] {
             for segment in part.split('/') {
-                match segment {
-                    "" | "." => {}
-                    ".." => {
-                        segments.pop();
-                    }
-                    name => segments.push(name),
-                }
+                push_clean_segment(&mut segments, segment);
             }
         }
         let mut user_url = self.admin_url.clone();
@@ -103,5 +97,16 @@ impl KeycloakProvider {
             401 => Err(err_access_token_expired()),
             _ => Err(anyhow!("Unable to lookup - keycloak user lookup returned {}", status)),
         }
+    }
+}
+
+// One segment of an admin path, cleaned like Go's path.Join: empty and `.` vanish, `..` removes the segment before it.
+fn push_clean_segment<'a>(segments: &mut Vec<&'a str>, segment: &'a str) {
+    match segment {
+        "" | "." => {}
+        ".." => {
+            segments.pop();
+        }
+        name => segments.push(name),
     }
 }

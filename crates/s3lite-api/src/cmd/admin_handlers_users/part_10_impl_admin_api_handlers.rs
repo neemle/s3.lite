@@ -44,16 +44,7 @@ impl AdminAPIHandlers {
     /// The built-in users with their secret keys and the status the credential has now.
     async fn exported_users(&self, ctx: &Ctx) -> Result<HashMap<String, admin_types::AddOrUpdateUserReq>> {
         let mut user_identities: HashMap<String, UserIdentity> = HashMap::new();
-        self.app.iam.iam_sys.store().load_users(ctx, REG_USER, &mut user_identities).await.map(|()| {
-            user_identities
-                .iter()
-                .map(|(user, uid)| {
-                    // Export current credential status
-                    let status = if uid.credentials.status == auth::ACCOUNT_OFF { admin_types::ACCOUNT_DISABLED } else { admin_types::ACCOUNT_ENABLED };
-                    (user.clone(), admin_types::AddOrUpdateUserReq { secret_key: uid.credentials.secret_key.clone(), status: status, ..Default::default() })
-                })
-                .collect()
-        })
+        self.app.iam.iam_sys.store().load_users(ctx, REG_USER, &mut user_identities).await.map(|()| user_identities.iter().map(|(user, uid)| (user.clone(), exported_user(uid))).collect())
     }
 
     /// The service accounts as the site replication creation requests, without the account of the replication itself.
@@ -74,6 +65,13 @@ impl AdminAPIHandlers {
         let policy_map = MappedPolicyMap::new();
         self.app.iam.iam_sys.store().load_mapped_policies(ctx, user_type, is_group, &policy_map).await.map(|()| mapped_policies_to_map(&policy_map))
     }
+}
+
+/// The export record of a built-in user: the secret key and the status the credential has now.
+fn exported_user(uid: &UserIdentity) -> admin_types::AddOrUpdateUserReq {
+    // Export current credential status
+    let status = if uid.credentials.status == auth::ACCOUNT_OFF { admin_types::ACCOUNT_DISABLED } else { admin_types::ACCOUNT_ENABLED };
+    admin_types::AddOrUpdateUserReq { secret_key: uid.credentials.secret_key.clone(), status, ..Default::default() }
 }
 
 /// The JSON of an IAM document: maps of strings to records, which always serialize.

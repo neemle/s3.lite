@@ -41,10 +41,7 @@ impl StackTrace {
         let mut current: Option<String> = None;
         for line in text.lines().map(str::trim) {
             if let Some(location) = line.strip_prefix("at ") {
-                if let Some(function) = current.take() {
-                    let (file, line) = Self::split_location(location);
-                    frames.push(StackFrame { function, file, line });
-                }
+                Self::push_located(&mut frames, current.take(), location);
             } else if let Some((index, function)) = line.split_once(": ")
                 && !index.is_empty()
                 && index.chars().all(|character| character.is_ascii_digit())
@@ -54,6 +51,14 @@ impl StackTrace {
         }
         frames.extend(current.map(|function| StackFrame { function, file: String::new(), line: 0 }));
         StackTrace { frames }
+    }
+
+    // The frame of `function` (when one is open) at `location`.
+    fn push_located(frames: &mut Vec<StackFrame>, function: Option<String>, location: &str) {
+        if let Some(function) = function {
+            let (file, line) = Self::split_location(location);
+            frames.push(StackFrame { function, file, line });
+        }
     }
 
     // `file:line:column` into the file and the line; a location without both stays unknown.

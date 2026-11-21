@@ -135,34 +135,12 @@ impl<'a> TextParser<'a> {
             Year => {
                 self.fields.year = self.digits(4, 4, "2006")? as i32;
             }
-            Month => {
-                let month = self.digits(2, 2, "01")?;
-                if !(1..=12).contains(&month) {
-                    return Err(self.out_of_range("month"));
-                }
-                self.fields.month = month;
-            }
+            Month => self.fields.month = self.ranged_digits("01", "month", 1..=12)?,
             Day => self.fields.day = self.digits(2, 2, "02")?,
-            Hour => {
-                let hour = self.digits(2, 2, "15")?;
-                if hour >= 24 {
-                    return Err(self.out_of_range("hour"));
-                }
-                self.fields.hour = hour;
-            }
-            Minute => {
-                let minute = self.digits(2, 2, "04")?;
-                if minute >= 60 {
-                    return Err(self.out_of_range("minute"));
-                }
-                self.fields.minute = minute;
-            }
+            Hour => self.fields.hour = self.ranged_digits("15", "hour", 0..=23)?,
+            Minute => self.fields.minute = self.ranged_digits("04", "minute", 0..=59)?,
             Second | SecondBeforeFraction => {
-                let second = self.digits(2, 2, "05")?;
-                if second >= 60 {
-                    return Err(self.out_of_range("second"));
-                }
-                self.fields.second = second;
+                self.fields.second = self.ranged_digits("05", "second", 0..=59)?;
                 if matches!(part, Second) {
                     self.read_fraction();
                 }
@@ -175,6 +153,16 @@ impl<'a> TextParser<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Reads two digits that must lie in `allowed`; `element` names the layout element in the cannot-parse error and
+    /// `field` the value in the out-of-range error.
+    fn ranged_digits(&mut self, element: &str, field: &str, allowed: std::ops::RangeInclusive<u32>) -> Result<u32> {
+        let number = self.digits(2, 2, element)?;
+        if !allowed.contains(&number) {
+            return Err(self.out_of_range(field));
+        }
+        Ok(number)
     }
 
     /// Reads `min..=max` digits; `element` names the layout element in the error.
@@ -289,10 +277,10 @@ fn go_quote(text: &str) -> String {
     quoted
 }
 
-// FormatSQLTimestamp - returns the string representation of the timestamp as used in S3 Select
-pub(crate) fn format_sql_timestamp(timestamp: Time) -> String {
+// The shortest layout that keeps every field of the timestamp that is not the default (January, the 1st, midnight, UTC).
+fn shortest_layout(timestamp: &Time) -> &'static str {
     let has_zone = timestamp.offset().local_minus_utc() != 0;
-    let layout = if timestamp.nanosecond() != 0 {
+    if timestamp.nanosecond() != 0 {
         LAYOUT_NANOSECOND
     } else if timestamp.second() != 0 {
         LAYOUT_SECOND
@@ -304,7 +292,12 @@ pub(crate) fn format_sql_timestamp(timestamp: Time) -> String {
         LAYOUT_MONTH
     } else {
         LAYOUT_YEAR
-    };
+    }
+}
+
+// FormatSQLTimestamp - returns the string representation of the timestamp as used in S3 Select
+pub(crate) fn format_sql_timestamp(timestamp: Time) -> String {
+    let layout = shortest_layout(&timestamp);
     let date = format!("{:04}-{:02}-{:02}", timestamp.year(), timestamp.month(), timestamp.day());
     let clock = format!("{:02}:{:02}", timestamp.hour(), timestamp.minute());
     let seconds = format!("{:02}", timestamp.second());
