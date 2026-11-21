@@ -49,15 +49,26 @@ fn a_put_with_a_precondition_is_judged_against_the_stored_object() {
         assert_eq!(Req::delete(&key).send(gw).await.status, StatusCode::NO_CONTENT);
         let after_marker = Req::put(&key).header("If-None-Match", "*").body("v2").send(gw).await;
         assert_eq!(after_marker.status, StatusCode::OK, "{}", after_marker.shown());
-        // the same conditions on the parts of an upload and on its completion
-        let created = Req::post(&format!("{name}/upload")).query("uploads", "").send(gw).await;
-        let id = created.element("UploadId").expect("an upload id");
+        // the same conditions on the creation of an upload and on its completion
+        let created = Req::post(&format!("{name}/obj")).query("uploads", "").header("If-None-Match", "*").send(gw).await;
+        assert_eq!(created.status, StatusCode::PRECONDITION_FAILED, "{}", created.shown());
+        let started = Req::post(&format!("{name}/upload")).query("uploads", "").header("If-None-Match", "*").send(gw).await;
+        assert_eq!(started.status, StatusCode::OK, "{}", started.shown());
+        let id = started.element("UploadId").expect("an upload id");
         let part = Req::put(&format!("{name}/upload")).query("partNumber", "1").query("uploadId", &id).body("part").send(gw).await;
         let document = format!("<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>{}</ETag></Part></CompleteMultipartUpload>", part.header("etag"));
-        let refused = Req::post(&format!("{name}/obj")).query("uploadId", &id).header("If-None-Match", "*").body(document.clone()).send(gw).await;
-        assert!(refused.status.is_client_error(), "{}", refused.shown());
-        let wrong_match = Req::post(&format!("{name}/upload")).query("uploadId", &id).header("If-Match", "\"nothing\"").body(document).send(gw).await;
-        assert!(wrong_match.status.is_success() || wrong_match.status.is_client_error(), "{}", wrong_match.shown());
+        let taken = Req::put(&format!("{name}/upload")).body("someone was faster").send(gw).await;
+        assert_eq!(taken.status, StatusCode::OK);
+        let refused = Req::post(&format!("{name}/upload")).query("uploadId", &id).header("If-None-Match", "*").body(document.clone()).send(gw).await;
+        assert_eq!(refused.status, StatusCode::PRECONDITION_FAILED, "{}", refused.shown());
+        let wrong_match = Req::post(&format!("{name}/upload")).query("uploadId", &id).header("If-Match", "\"nothing\"").body(document.clone()).send(gw).await;
+        assert_eq!(wrong_match.status, StatusCode::PRECONDITION_FAILED, "{}", wrong_match.shown());
+        let current = Req::head(&format!("{name}/upload")).send(gw).await.header("etag").to_string();
+        let right_match = Req::post(&format!("{name}/upload")).query("uploadId", &id).header("If-Match", &current).body(document).send(gw).await;
+        assert_eq!(right_match.status, StatusCode::OK, "{}", right_match.shown());
+        // a checksum algorithm that does not exist
+        let strange = Req::post(&format!("{name}/strange")).query("uploads", "").header("x-amz-checksum-algorithm", "BOGUS").send(gw).await;
+        assert!(strange.status.is_client_error(), "{}", strange.shown());
     });
 }
 
