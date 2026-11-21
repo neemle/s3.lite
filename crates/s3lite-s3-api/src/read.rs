@@ -21,7 +21,6 @@ use s3lite_services::internal::crypto::Type;
 use s3lite_services::internal::{auth, crypto, event, handlers, hash};
 use s3lite_services::pkg::policy;
 use s3lite_types::cmd::{parse_request_range_spec, HTTPRangeSpec, ObjectInfo};
-use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::reloc::api_errors::APIErrorCode;
 use s3lite_types::reloc::api_errors::{ERR_BAD_REQUEST, ERR_INVALID_RANGE, ERR_INVALID_RANGE_PART_NUMBER, ERR_NO_SUCH_KEY, ERR_NONE};
 use s3s::{S3Error, S3Request, S3Result};
@@ -123,8 +122,8 @@ impl Read {
         Ok(())
     }
 
-    /// The `Range` header: refused together with a part number, a malformed one is ignored like S3 does, a range with the
-    /// first byte after the last one is InvalidRange.
+    /// The `Range` header: refused together with a part number; s3s has refused a malformed one already, and a range that cannot be
+    /// satisfied (a suffix of no bytes) is InvalidRange.
     fn range(&self) -> S3Result<Option<HTTPRangeSpec>> {
         let header = self.cx.head.value(xhttp::RANGE);
         if header.is_empty() {
@@ -133,11 +132,7 @@ impl Read {
         if self.opts.part_number > 0 {
             return Err(self.cx.deny(ERR_INVALID_RANGE_PART_NUMBER));
         }
-        match parse_request_range_spec(&header) {
-            Ok(rs) => Ok(Some(rs)),
-            Err(error) if s3lite_errkit::has(&error, &RequestError::InvalidRange) => Err(self.cx.deny(ERR_INVALID_RANGE)),
-            Err(_) => Ok(None),
-        }
+        parse_request_range_spec(&header).map(Some).map_err(|_| self.cx.deny(ERR_INVALID_RANGE))
     }
 
     /// Authorizes the read against the tags the stored object carries.
