@@ -129,19 +129,29 @@ async fn a_listing_cache_that_failed_to_be_written_is_not_used_by_the_next_page(
     }
     let second = page(&cluster, &first.next_marker, 2).await;
     assert_eq!(names(&second), ["k03", "k04"], "the page does not depend on the cache that is written behind it");
-    let id = second.next_marker.split("id:").nth(1).and_then(|rest| rest.split(',').next()).expect("the id of the cache").to_string();
+    // The cache is written behind the page. When the page is made before the write fails its marker names the cache; on a loaded
+    // machine the failure comes first and the marker names none (the listing goes on in place): both are right, and the cache is
+    // recorded as failed either way.
     let caches = cluster.pools().deps.metacache.clone();
+    let mut failed = None;
     for _ in 0..400 {
         let known = caches.get_bucket(&Ctx::background(), BUCKET).await.clone_caches();
-        if known.get(&id).is_some_and(|cache| cache.status == s3lite_metacache::cmd::SCAN_STATE_ERROR) {
+        failed = known.values().find(|cache| cache.status == s3lite_metacache::cmd::SCAN_STATE_ERROR).map(|cache| cache.id.clone());
+        if failed.is_some() {
             break;
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
     let known = caches.get_bucket(&Ctx::background(), BUCKET).await.clone_caches();
-    assert!(known.get(&id).is_some_and(|cache| cache.status == s3lite_metacache::cmd::SCAN_STATE_ERROR), "the failure of the write is recorded in the cache: {id} in {:?}", known.values().map(|cache| (cache.id.clone(), cache.status, cache.error.clone())).collect::<Vec<_>>());
+    let id = failed.unwrap_or_else(|| panic!("the failure of the write is recorded in a cache: {:?}", known.values().map(|cache| (cache.id.clone(), cache.status, cache.error.clone())).collect::<Vec<_>>()));
     cluster.faults.clear();
 
-    let third = page(&cluster, &second.next_marker, 2).await;
+    // the marker that names the failed cache, as the second page gives it when it was made first
+    let marker = format!("k04[minio_cache:v2,id:{id},p:0,s:0]");
+    let third = page(&cluster, &marker, 2).await;
     assert_eq!((names(&third), third.is_truncated), (vec!["k05", "k06"], false), "a cache that failed is left aside");
+    if second.next_marker.contains("id:") {
+        let next = page(&cluster, &second.next_marker, 2).await;
+        assert_eq!((names(&next), next.is_truncated), (vec!["k05", "k06"], false), "the marker of the page names the failed cache");
+    }
 }
