@@ -216,36 +216,44 @@ impl std::io::Write for OneByteWriter {
     }
 }
 
+/// Runs `action` and tells whether it moved the last-success mark of the tracker.
+fn marked(tracker: &HealthDiskCtxValue, action: &dyn Fn()) -> bool {
+    let before = tracker.last_success_nanos();
+    std::thread::sleep(Duration::from_millis(2));
+    action();
+    tracker.last_success_nanos() != before
+}
+
 #[test]
 fn readers_and_writers_of_a_tracked_call_mark_the_drive_alive_on_progress_only() {
     use std::io::{Read, Write};
     let tracker = Arc::new(HealthDiskCtxValue::new());
     let tracked = Ctx::background().with_value(tracker.clone());
     let plain = Ctx::background();
-    let marked = |action: &dyn Fn()| {
-        let before = tracker.last_success_nanos();
-        std::thread::sleep(Duration::from_millis(2));
-        action();
-        tracker.last_success_nanos() != before
-    };
     let read_one = |ctx: &Ctx, data: Vec<u8>| {
         disk_health_reader(ctx, std::io::Cursor::new(data)).read(&mut [0u8; 4]).unwrap();
     };
 
-    assert!(marked(&|| read_one(&tracked, vec![1u8; 8])));
-    assert!(!marked(&|| read_one(&tracked, Vec::new())), "the end of the file is no progress");
-    assert!(!marked(&|| read_one(&plain, vec![1u8; 8])));
+    assert!(marked(&tracker, &|| read_one(&tracked, vec![1u8; 8])));
+    assert!(!marked(&tracker, &|| read_one(&tracked, Vec::new())), "the end of the file is no progress");
+    assert!(!marked(&tracker, &|| read_one(&plain, vec![1u8; 8])));
 
-    assert!(marked(&|| disk_health_writer(&tracked, Vec::new()).write_all(b"data").unwrap()));
-    assert!(!marked(&|| {
+    assert!(marked(&tracker, &|| disk_health_writer(&tracked, Vec::new()).write_all(b"data").unwrap()));
+    assert!(!marked(&tracker, &|| {
         disk_health_writer(&tracked, OneByteWriter(Vec::new())).write(b"data").unwrap();
     }), "a short write is no progress");
-    assert!(!marked(&|| disk_health_writer(&plain, Vec::new()).write_all(b"data").unwrap()));
+    assert!(!marked(&tracker, &|| disk_health_writer(&plain, Vec::new()).write_all(b"data").unwrap()));
     disk_health_writer(&tracked, Vec::new()).flush().unwrap();
+}
 
-    assert!(marked(&|| disk_health_check_ok(&tracked, None)));
+#[test]
+fn a_health_check_that_is_ok_or_ends_at_the_end_of_the_file_marks_the_drive_alive() {
+    let tracker = Arc::new(HealthDiskCtxValue::new());
+    let tracked = Ctx::background().with_value(tracker.clone());
+    let plain = Ctx::background();
+    assert!(marked(&tracker, &|| disk_health_check_ok(&tracked, None)));
     let end: Error = std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into();
-    assert!(marked(&|| disk_health_check_ok(&tracked, Some(&end))));
-    assert!(!marked(&|| disk_health_check_ok(&tracked, Some(&anyhow!("a failure")))));
-    assert!(!marked(&|| disk_health_check_ok(&plain, None)));
+    assert!(marked(&tracker, &|| disk_health_check_ok(&tracked, Some(&end))));
+    assert!(!marked(&tracker, &|| disk_health_check_ok(&tracked, Some(&anyhow!("a failure")))));
+    assert!(!marked(&tracker, &|| disk_health_check_ok(&plain, None)));
 }

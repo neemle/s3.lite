@@ -7,20 +7,20 @@ use std::collections::HashMap;
 #[test]
 fn reading_a_dynamic_line_after_a_static_one_keeps_the_config_static() {
     let _e = clean();
-    let mut c = config::new();
-    assert!(!c.read_config(&mut "site name=abc\napi requests_max=2\n".as_bytes()).unwrap());
-    assert_eq!(c.kv("api", "_").get_value("requests_max"), "2", "the later line is still applied");
+    let mut cfg = config::new();
+    assert!(!cfg.read_config(&mut "site name=abc\napi requests_max=2\n".as_bytes()).unwrap());
+    assert_eq!(cfg.kv("api", "_").get_value("requests_max"), "2", "the later line is still applied");
 }
 
 #[test]
 fn deleting_from_an_unknown_or_single_target_sub_system_fails() {
     let _e = clean();
-    let mut c = config::new();
+    let mut cfg = config::new();
     // an unknown sub-system with keys cannot be removed as a whole
-    let error = c.del_kvs("nosuch key=value").unwrap_err().to_string();
+    let error = cfg.del_kvs("nosuch key=value").unwrap_err().to_string();
     assert!(error.contains("unknown sub-system"), "{error}");
     // a known single target sub-system has no named targets
-    let error = c.del_kvs("site:other").unwrap_err().to_string();
+    let error = cfg.del_kvs("site:other").unwrap_err().to_string();
     assert!(error.contains("only supports single target"), "{error}");
 }
 
@@ -28,21 +28,21 @@ fn deleting_from_an_unknown_or_single_target_sub_system_fails() {
 fn environment_variables_that_only_look_like_a_target_are_unknown() {
     // shorter than any `<prefix><target>`, and long enough but with another parameter name
     let _e = env_with(&[("S3LITE_NOTIFY_WEBHOOK_X", "1"), ("S3LITE_NOTIFY_WEBHOOK_NOSUCHPARAMETER_T1", "1")]);
-    let c = config::new();
-    let error = c.check_valid_keys(MULTI, &[]).unwrap_err().to_string();
+    let cfg = config::new();
+    let error = cfg.check_valid_keys(MULTI, &[]).unwrap_err().to_string();
     assert!(error.contains("S3LITE_NOTIFY_WEBHOOK_X") && error.contains("S3LITE_NOTIFY_WEBHOOK_NOSUCHPARAMETER_T1"), "{error}");
 }
 
 #[test]
 fn a_comment_from_the_environment_is_a_resolved_parameter() {
     let _e = env_with(&[("S3LITE_IDENTITY_OPENID_COMMENT", "from the environment")]);
-    let c = config::new();
-    let rows = c.get_resolved_config_params(SECRETS, "_", false).unwrap();
+    let cfg = config::new();
+    let rows = cfg.get_resolved_config_params(SECRETS, "_", false).unwrap();
     let comment = rows.iter().find(|row| row.key == "comment").expect("a comment from the environment is listed");
     assert_eq!((comment.value.as_str(), comment.src), ("from the environment", config::VALUE_SOURCE_ENV));
     drop(_e);
     let _e = clean();
-    let rows = c.get_resolved_config_params(SECRETS, "_", false).unwrap();
+    let rows = cfg.get_resolved_config_params(SECRETS, "_", false).unwrap();
     assert!(rows.iter().all(|row| row.key != "comment"), "an unset comment is not listed");
 }
 

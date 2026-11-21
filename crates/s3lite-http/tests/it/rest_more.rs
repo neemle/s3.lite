@@ -119,7 +119,7 @@ async fn an_error_answer_whose_body_cannot_be_read_is_the_network_error_of_the_r
 async fn the_request_carries_its_context_and_bodies_that_can_be_read_again() {
     let seen: Arc<parking_lot::Mutex<Vec<(String, String, String)>>> = Arc::default();
     let log = seen.clone();
-    let c = Arc::new(client(move |request| {
+    let rest_client = Arc::new(client(move |request| {
         let mut again = String::new();
         if let Some(get_body) = &request.get_body {
             let mut first = String::new();
@@ -133,10 +133,10 @@ async fn the_request_carries_its_context_and_bodies_that_can_be_read_again() {
     }));
     let token = CancellationToken::new();
     let buffered = RequestBody::Buffer(bytes::Bytes::from_static(b"data"));
-    c.call(&token, RestCall::new("../up/./load", &no_values()).with_body(Some(buffered), -1)).await.unwrap();
+    rest_client.call(&token, RestCall::new("../up/./load", &no_values()).with_body(Some(buffered), -1)).await.unwrap();
     let empty = RequestBody::Buffer(bytes::Bytes::new());
-    c.call(&token, RestCall::new("/", &no_values()).with_body(Some(empty), -1)).await.unwrap();
-    c.call(&token, RestCall::new("../../../../escape", &no_values())).await.unwrap();
+    rest_client.call(&token, RestCall::new("/", &no_values()).with_body(Some(empty), -1)).await.unwrap();
+    rest_client.call(&token, RestCall::new("../../../../escape", &no_values())).await.unwrap();
     let seen = seen.lock().clone();
     assert_eq!(seen[0], ("/up/load".to_string(), "data".to_string(), "4".to_string()), "`..` removes the segment before it and `.` drops out");
     assert_eq!(seen[1], ("/base".to_string(), String::new(), "0".to_string()));
@@ -151,15 +151,15 @@ async fn a_token_that_is_no_header_value_fails_the_call_before_it_is_sent() {
         counter.fetch_add(1, Ordering::SeqCst);
         Ok((200, plain(b"")))
     })));
-    let c = Arc::new(rest::new_client(&url::Url::parse("http://node1:9000").unwrap(), transport, Some(Arc::new(|| "bad\nvalue".to_string()))));
-    let error = c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
+    let rest_client = Arc::new(rest::new_client(&url::Url::parse("http://node1:9000").unwrap(), transport, Some(Arc::new(|| "bad\nvalue".to_string()))));
+    let error = rest_client.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
     assert!(error.downcast_ref::<rest::NetworkError>().is_some(), "{error}");
     assert_eq!(sent.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
 async fn a_client_closed_while_its_health_check_runs_stays_closed() {
-    let c = {
+    let rest_client = {
         let mut inner = client(|_| Err(anyhow::Error::new(std::io::Error::new(std::io::ErrorKind::ConnectionRefused, "refused"))));
         inner.health_check_fn = Some(Arc::new(|| Box::pin(async {
             tokio::time::sleep(Duration::from_millis(150)).await;
@@ -167,25 +167,25 @@ async fn a_client_closed_while_its_health_check_runs_stays_closed() {
         })));
         Arc::new(inner)
     };
-    assert!(c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.is_err());
-    assert!(!c.is_online());
-    c.close();
+    assert!(rest_client.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.is_err());
+    assert!(!rest_client.is_online());
+    rest_client.close();
     tokio::time::sleep(Duration::from_millis(600)).await;
-    assert!(!c.is_online(), "the probe that succeeds after close does not bring a closed client back");
-    assert!(c.health_check_fn().await, "the check itself answers");
+    assert!(!rest_client.is_online(), "the probe that succeeds after close does not bring a closed client back");
+    assert!(rest_client.health_check_fn().await, "the check itself answers");
     let plain_client = client(|_| Ok((200, plain(b""))));
     assert!(!plain_client.health_check_fn().await, "without a check the answer is no");
 }
 
 #[test]
 fn the_clock_and_the_last_error_of_a_client_that_never_failed() {
-    let c = client(|_| Ok((200, plain(b""))));
-    let age = SystemTime::now().duration_since(c.last_conn()).unwrap_or_default();
+    let rest_client = client(|_| Ok((200, plain(b""))));
+    let age = SystemTime::now().duration_since(rest_client.last_conn()).unwrap_or_default();
     assert!(age < Duration::from_secs(5), "{age:?}");
-    let text = c.last_error().to_string();
+    let text = rest_client.last_error().to_string();
     assert!(text.ends_with("%!w(<nil>)"), "{text}");
-    c.last_conn.store(1_500_000_000_000_000_000, Ordering::SeqCst);
-    assert_eq!(c.last_conn(), SystemTime::UNIX_EPOCH + Duration::from_secs(1_500_000_000));
+    rest_client.last_conn.store(1_500_000_000_000_000_000, Ordering::SeqCst);
+    assert_eq!(rest_client.last_conn(), SystemTime::UNIX_EPOCH + Duration::from_secs(1_500_000_000));
     let started = Instant::now();
     assert!(started.elapsed() < Duration::from_secs(5));
 }

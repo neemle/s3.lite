@@ -361,8 +361,8 @@ fn ipv6_zones_are_dropped_from_client_addresses() {
 #[tokio::test]
 async fn a_dead_upstream_without_a_logger_is_still_a_502() {
     let dead = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        l.local_addr().unwrap()
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap()
     };
     let forwarder = handlers::new_forwarder(handlers::Forwarder::default());
     let resp = forwarder.serve_http(proxied(dead, "203.0.113.5:1", &[])).await;

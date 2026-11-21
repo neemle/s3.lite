@@ -6,12 +6,21 @@ type Constructor = fn(Option<&anyhow::Error>) -> Err;
 
 /// (constructor, message, action): the text an operator reads, so it is pinned.
 fn catalog() -> Vec<(&'static str, Constructor, &'static str, &'static str)> {
+    [catalog_start(), catalog_credentials(), catalog_endpoints(), catalog_backend()].concat()
+}
+
+fn catalog_start() -> Vec<(&'static str, Constructor, &'static str, &'static str)> {
     vec![
         ("err_invalid_xl_value", config::err_invalid_xl_value, "Invalid drive path", "Please provide a fresh drive for a single-drive s3.lite setup"),
         ("err_overlapping_domain_value", config::err_overlapping_domain_value, "Overlapping domain values", "Please check the passed value"),
         ("err_invalid_domain_value", config::err_invalid_domain_value, "Invalid domain value", "Please check the passed value"),
         ("err_invalid_erasure_set_size", config::err_invalid_erasure_set_size, "Invalid erasure set size", "Please check the passed value"),
         ("err_invalid_root_user_credentials", config::err_invalid_root_user_credentials, "Invalid credentials", "Please provide correct credentials"),
+    ]
+}
+
+fn catalog_credentials() -> Vec<(&'static str, Constructor, &'static str, &'static str)> {
+    vec![
         (
             "err_missing_env_credential_root_user",
             config::err_missing_env_credential_root_user,
@@ -36,6 +45,11 @@ fn catalog() -> Vec<(&'static str, Constructor, &'static str, &'static str)> {
             "Missing credential environment variable, \"S3LITE_SECRET_KEY\"",
             "Environment variables \"S3LITE_SECRET_KEY\" and \"S3LITE_ACCESS_KEY\" are deprecated",
         ),
+    ]
+}
+
+fn catalog_endpoints() -> Vec<(&'static str, Constructor, &'static str, &'static str)> {
+    vec![
         (
             "err_invalid_erasure_endpoints",
             config::err_invalid_erasure_endpoints,
@@ -48,6 +62,11 @@ fn catalog() -> Vec<(&'static str, Constructor, &'static str, &'static str)> {
             "Invalid total number of endpoints for erasure mode",
             "Please provide number of endpoints greater or equal to 2",
         ),
+    ]
+}
+
+fn catalog_backend() -> Vec<(&'static str, Constructor, &'static str, &'static str)> {
+    vec![
         ("err_invalid_address_flag", config::err_invalid_address_flag, "--address input is invalid", "Please check --address parameter"),
         ("err_invalid_endpoint", config::err_invalid_endpoint, "Invalid endpoint for single drive mode", "Please check the endpoint"),
         ("err_unsupported_backend", config::err_unsupported_backend, "Unable to write to the backend", "Please ensure your drive supports O_DIRECT"),

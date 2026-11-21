@@ -223,9 +223,19 @@ async fn a_configuration_stage_that_fails_ends_the_boot_with_its_error() {
     environment.set("S3LITE_ROOT_PASSWORD", "p");
     assert!(build(fresh_app(), &plain, &handles).await.err().unwrap().to_string().starts_with("Unable to validate credentials"));
 
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_configuration_stage_refuses_a_secret_file_that_is_a_directory_a_bad_system_directory_no_drives_and_bad_proxies() {
+    let mut environment = Environment::lock();
+    unconfigured(&mut environment);
+    let directory = TempDir::new("boot-configuration-fails-files");
+    let drive = directory.join("drive");
+    let certs = directory.join("certs");
+    let handles = RootHandles::new(restarted);
+    let plain = server_arguments(&format!("server --address 127.0.0.1:0 --certs-dir {certs} {drive}"));
+
     // the secret file of the user is a directory, the system directory is not a name, the command line has no drives
-    environment.remove("S3LITE_ROOT_USER");
-    environment.remove("S3LITE_ROOT_PASSWORD");
     environment.set("S3LITE_ROOT_USER_FILE", &directory.join("certs"));
     std::fs::create_dir_all(directory.join("certs")).unwrap();
     assert!(build(fresh_app(), &plain, &handles).await.err().unwrap().to_string().starts_with("Unable to validate credentials inherited from the secret file(s)"));

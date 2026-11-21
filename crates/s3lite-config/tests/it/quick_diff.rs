@@ -22,14 +22,36 @@ fn known_gap(input: &str) -> bool {
     input.starts_with(char::from_u32(0xfeff).unwrap())
 }
 
-fn nullish(v: &serde_json::Value) -> serde_json::Value {
-    match v {
-        serde_json::Value::Array(a) if a.is_empty() => serde_json::Value::Null,
-        serde_json::Value::Object(o) if o.is_empty() => serde_json::Value::Null,
-        serde_json::Value::Object(o) => serde_json::Value::Object(o.iter().map(|(k, v)| (k.clone(), nullish(v))).collect()),
+fn nullish(value: &serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Array(array) if array.is_empty() => serde_json::Value::Null,
+        serde_json::Value::Object(object) if object.is_empty() => serde_json::Value::Null,
+        serde_json::Value::Object(object) => serde_json::Value::Object(object.iter().map(|(k, child)| (k.clone(), nullish(child))).collect()),
         // Go prints 0 where serde prints 0.0 and the fixture parses them back as integers: compare numbers as floats
         serde_json::Value::Number(n) => serde_json::Number::from_f64(n.as_f64().unwrap_or(0.0)).map_or(serde_json::Value::Null, serde_json::Value::Number),
         other => other.clone(),
+    }
+}
+
+/// Loads the input of one fixture case and returns the description of a difference to Go, if any.
+fn load_case(directory: &std::path::Path, index: usize, case: &serde_json::Value, input: &str) -> Option<String> {
+    let path = directory.join(format!("load{:03}.json", index));
+    std::fs::write(&path, input.as_bytes()).unwrap();
+    let path = path.to_str().unwrap();
+    let mut config = Cfg::default();
+    let result = quick::load_config(path, &NoEtcd::None, &mut config);
+    let want_ok = case["ok"].as_bool().unwrap();
+    match (&result, want_ok) {
+        (Ok(_), true) => {
+            let got = nullish(&serde_json::to_value(&config).unwrap());
+            let want = nullish(&serde_json::from_str::<serde_json::Value>(case["remarshal"].as_str().unwrap()).unwrap());
+            (got != want).then(|| format!("{:?}: remarshal rust {} go {}", input, got, want))
+        }
+        (Err(error), false) => {
+            let (got, want) = (error.to_string(), case["err"].as_str().unwrap().to_string());
+            (got != want).then(|| format!("{:?}: error\n   rust {:?}\n   go   {:?}", input, got, want))
+        }
+        _ => Some(format!("{:?}: ok rust {} go {} ({:?})", input, result.is_ok(), want_ok, result.err().map(|error| error.to_string()))),
     }
 }
 
@@ -38,33 +60,12 @@ fn load_config_matches_go() {
     let fx = fixture();
     let directory = tempfile_dir("load");
     let mut bad: Vec<String> = Vec::new();
-    for (i, c) in fx["load"].as_array().unwrap().iter().enumerate() {
-        let input = c["input"].as_str().unwrap();
+    for (index, case) in fx["load"].as_array().unwrap().iter().enumerate() {
+        let input = case["input"].as_str().unwrap();
         if input == "<missing file>" || known_gap(input) {
             continue;
         }
-        let path = directory.join(format!("load{:03}.json", i));
-        std::fs::write(&path, input.as_bytes()).unwrap();
-        let p = path.to_str().unwrap();
-        let mut config = Cfg::default();
-        let r = quick::load_config(p, &NoEtcd::None, &mut config);
-        let want_ok = c["ok"].as_bool().unwrap();
-        match (&r, want_ok) {
-            (Ok(_), true) => {
-                let got = nullish(&serde_json::to_value(&config).unwrap());
-                let want = nullish(&serde_json::from_str::<serde_json::Value>(c["remarshal"].as_str().unwrap()).unwrap());
-                if got != want {
-                    bad.push(format!("{:?}: remarshal rust {} go {}", input, got, want));
-                }
-            }
-            (Err(e), false) => {
-                let (g, w) = (e.to_string(), c["err"].as_str().unwrap().to_string());
-                if g != w {
-                    bad.push(format!("{:?}: error\n   rust {:?}\n   go   {:?}", input, g, w));
-                }
-            }
-            _ => bad.push(format!("{:?}: ok rust {} go {} ({:?})", input, r.is_ok(), want_ok, r.err().map(|e| e.to_string()))),
-        }
+        bad.extend(load_case(&directory, index, case, input));
     }
     let shown: Vec<_> = bad.iter().take(20).cloned().collect();
     assert!(bad.is_empty(), "{} differences:\n{}", bad.len(), shown.join("\n"));
@@ -73,16 +74,16 @@ fn load_config_matches_go() {
 #[test]
 fn missing_file_is_not_exist() {
     let mut config = Cfg::default();
-    let e = quick::load_config("/nonexistent-dir-zz/c.json", &NoEtcd::None, &mut config).unwrap_err();
-    assert!(s3lite_kernel::pkg::os::is_not_exist(&e));
-    assert_eq!(e.to_string(), "open /nonexistent-dir-zz/c.json: no such file or directory");
+    let error = quick::load_config("/nonexistent-dir-zz/c.json", &NoEtcd::None, &mut config).unwrap_err();
+    assert!(s3lite_kernel::pkg::os::is_not_exist(&error));
+    assert_eq!(error.to_string(), "open /nonexistent-dir-zz/c.json: no such file or directory");
 }
 
 #[test]
 fn check_data_rejections_match_go() {
     let fx = fixture();
     let save = fx["save"].as_array().unwrap();
-    let want = |n: &str| save.iter().find(|c| c["name"] == format!("check_{}", n)).unwrap()["err"].as_str().unwrap().to_string();
+    let want = |n: &str| save.iter().find(|case| case["name"] == format!("check_{}", n)).unwrap()["err"].as_str().unwrap().to_string();
     let directory = tempfile_dir("check");
     let path = directory.join("doc.json");
     let path = path.to_str().unwrap();
@@ -98,8 +99,8 @@ fn check_data_rejections_match_go() {
 }
 
 fn tempfile_dir(tag: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("quick_diff_{}_{}", tag, std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
+    let dir = std::env::temp_dir().join(format!("quick_diff_{}_{}", tag, std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
 }

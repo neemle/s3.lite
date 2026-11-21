@@ -27,6 +27,10 @@ fn a_line_of_an_environment_file_is_a_pair_a_comment_or_an_error() {
     assert_eq!(pars_env_entry("A=\"unbalanced").unwrap().value, "\"unbalanced");
     assert_eq!(pars_env_entry("A=\"").unwrap().value, "\"", "a lone quote stays");
     assert_eq!(pars_env_entry("A=x=y").unwrap().value, "x=y", "only the first equal sign separates");
+}
+
+#[test]
+fn a_blank_or_comment_line_of_an_environment_file_is_skipped_and_a_malformed_one_is_refused() {
     assert!(pars_env_entry("").unwrap().skip && pars_env_entry("   ").unwrap().skip);
     assert!(pars_env_entry("# a comment").unwrap().skip);
     assert!(pars_env_entry("no equal sign").unwrap_err().to_string().contains("missing '='"));

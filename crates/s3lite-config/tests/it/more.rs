@@ -7,8 +7,8 @@ use std::time::Duration;
 
 fn with(base: &KVS, pairs: &[(&str, &str)]) -> KVS {
     let mut k = base.clone();
-    for (key, v) in pairs {
-        k.set(key, v);
+    for (key, value) in pairs {
+        k.set(key, value);
     }
     k
 }
@@ -16,25 +16,25 @@ fn with(base: &KVS, pairs: &[(&str, &str)]) -> KVS {
 #[test]
 fn api_object_max_versions_defaults_to_unlimited_when_unset() {
     let _e = clean();
-    let c = api::lookup_config(&with(&api::DEFAULT_KVS, &[("object_max_versions", "")])).unwrap();
-    assert_eq!(c.object_max_versions, i64::MAX);
+    let cfg = api::lookup_config(&with(&api::DEFAULT_KVS, &[("object_max_versions", "")])).unwrap();
+    assert_eq!(cfg.object_max_versions, i64::MAX);
 }
 
 #[test]
 fn compress_empty_lists_keep_the_defaults_out_of_the_config() {
     let _e = clean();
-    let c = compress::lookup_config(&with(&compress::DEFAULT_KVS, &[("enable", "on"), ("extensions", ""), ("mime_types", "")])).unwrap();
-    assert!(c.enabled && c.extensions.is_empty() && c.mime_types.is_empty());
+    let cfg = compress::lookup_config(&with(&compress::DEFAULT_KVS, &[("enable", "on"), ("extensions", ""), ("mime_types", "")])).unwrap();
+    assert!(cfg.enabled && cfg.extensions.is_empty() && cfg.mime_types.is_empty());
 }
 
 #[test]
 fn drive_without_any_value_uses_thirty_seconds() {
     let _e = clean();
-    let c = drive::lookup_config(&KVS::default()).unwrap();
-    assert_eq!(c.max_timeout, Duration::from_secs(30));
+    let cfg = drive::lookup_config(&KVS::default()).unwrap();
+    assert_eq!(cfg.max_timeout, Duration::from_secs(30));
     // a blank value is trimmed away by the env lookup and counts as unset
-    let c = drive::lookup_config(&with(&drive::DEFAULT_KVS, &[("max_timeout", "   ")])).unwrap();
-    assert_eq!(c.max_timeout, Duration::from_secs(30));
+    let cfg = drive::lookup_config(&with(&drive::DEFAULT_KVS, &[("max_timeout", "   ")])).unwrap();
+    assert_eq!(cfg.max_timeout, Duration::from_secs(30));
 }
 
 #[test]
@@ -50,13 +50,13 @@ fn storage_class_defaults_without_settings() {
 
 #[test]
 fn help_kvs_json_and_mutation() {
-    let mut h: HelpKVS = serde_json::from_str(r#"[{"key":"a","type":"string","description":"d","optional":true,"multipleTargets":true}]"#).unwrap();
-    assert_eq!(h.len(), 1);
-    assert_eq!((h[0].key.as_str(), h[0].optional, h[0].multiple_targets), ("a", true, true));
-    h.push(HelpKV { key: "b".into(), ..Default::default() });
-    assert_eq!(h.lookup("b").0.key, "b");
-    h[0].description = "changed".into();
-    let json = serde_json::to_value(&h).unwrap();
+    let mut help: HelpKVS = serde_json::from_str(r#"[{"key":"a","type":"string","description":"d","optional":true,"multipleTargets":true}]"#).unwrap();
+    assert_eq!(help.len(), 1);
+    assert_eq!((help[0].key.as_str(), help[0].optional, help[0].multiple_targets), ("a", true, true));
+    help.push(HelpKV { key: "b".into(), ..Default::default() });
+    assert_eq!(help.lookup("b").0.key, "b");
+    help[0].description = "changed".into();
+    let json = serde_json::to_value(&help).unwrap();
     assert_eq!(json[0]["description"], "changed");
     assert_eq!(json[1]["optional"], false);
     let one: HelpKV = serde_json::from_str(r#"{"key":"k"}"#).unwrap();
@@ -66,10 +66,10 @@ fn help_kvs_json_and_mutation() {
 #[test]
 fn methods_on_a_config_without_the_sub_system() {
     let _e = clean();
-    let c = Config::default();
-    c.check_valid_keys("api", &[]).unwrap();
-    assert_eq!(c.get_available_targets(MULTI).unwrap(), vec!["_"]);
-    let info = c.get_subsys_info(MULTI, "", false).unwrap();
+    let cfg = Config::default();
+    cfg.check_valid_keys("api", &[]).unwrap();
+    assert_eq!(cfg.get_available_targets(MULTI).unwrap(), vec!["_"]);
+    let info = cfg.get_subsys_info(MULTI, "", false).unwrap();
     assert_eq!(info.len(), 1);
     assert!(info[0].config.empty(), "no stored values for a sub-system the config lacks");
 }
@@ -88,26 +88,26 @@ fn env_targets_with_overlapping_prefixes_pick_the_longest_one() {
 #[test]
 fn resolving_for_sub_systems_without_registered_defaults() {
     let _e = clean();
-    let c = Config::default();
+    let cfg = Config::default();
     // identity_ldap is resolvable but this crate registers no defaults for it
-    assert_eq!(c.resolve_config_param("identity_ldap", "_", "server_addr", false).1, config::VALUE_SOURCE_ABSENT);
-    let error = c.get_resolved_config_params("identity_ldap", "_", false).unwrap_err().to_string();
+    assert_eq!(cfg.resolve_config_param("identity_ldap", "_", "server_addr", false).1, config::VALUE_SOURCE_ABSENT);
+    let error = cfg.get_resolved_config_params("identity_ldap", "_", false).unwrap_err().to_string();
     assert!(error.contains("unknown subsystem"), "{error}");
     // a stored sub-system whose target is missing resolves to the default
-    let mut c = Config::default();
-    c.insert(SECRETS.into(), HashMap::from([("_".to_string(), kvs(&[("client_id", "x")]))]));
-    let (v, source, _) = c.resolve_config_param(SECRETS, "other", "client_id", false);
-    assert_eq!((v.as_str(), source), ("", config::VALUE_SOURCE_DEF));
+    let mut cfg = Config::default();
+    cfg.insert(SECRETS.into(), HashMap::from([("_".to_string(), kvs(&[("client_id", "x")]))]));
+    let (value, source, _) = cfg.resolve_config_param(SECRETS, "other", "client_id", false);
+    assert_eq!((value.as_str(), source), ("", config::VALUE_SOURCE_DEF));
 }
 
 #[test]
 fn resolving_a_secret_that_was_set() {
     let _e = clean();
-    let mut c = Config::default();
-    c.insert(SECRETS.into(), HashMap::from([("_".to_string(), kvs(&[("client_secret", "s3cr3t")]))]));
-    assert_eq!(c.resolve_config_param(SECRETS, "_", "client_secret", false).0, "s3cr3t");
-    let (v, source, red) = c.resolve_config_param(SECRETS, "_", "client_secret", true);
-    assert_eq!((v.as_str(), source, red), ("", config::VALUE_SOURCE_CFG, true));
+    let mut cfg = Config::default();
+    cfg.insert(SECRETS.into(), HashMap::from([("_".to_string(), kvs(&[("client_secret", "s3cr3t")]))]));
+    assert_eq!(cfg.resolve_config_param(SECRETS, "_", "client_secret", false).0, "s3cr3t");
+    let (value, source, red) = cfg.resolve_config_param(SECRETS, "_", "client_secret", true);
+    assert_eq!((value.as_str(), source, red), ("", config::VALUE_SOURCE_CFG, true));
 }
 
 /// A `config.json` written before the `lambda_webhook` sub-system was deleted still loads: the section is a stored one that
