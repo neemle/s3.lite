@@ -1,5 +1,6 @@
 import type { Message } from '../core/i18n';
 import type { EN } from './en';
+import { UK_ADMIN } from './uk-admin';
 
 /** Ukrainian texts. A key missing here does not compile. */
 export const UK: Record<keyof typeof EN, Message> = {
@@ -184,4 +185,5 @@ export const UK: Record<keyof typeof EN, Message> = {
   'browser.rename.label': 'Нова назва',
   'browser.nameInvalid': 'Назва не може містити скісної риски.',
   'browser.nameExists': 'Елемент із такою назвою тут уже є.',
+  ...UK_ADMIN,
 };

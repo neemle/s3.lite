@@ -44,6 +44,31 @@ export interface DataUsage {
   objectsTotalSize: number;
   bucketsCount: number;
   bucketsSizes?: Record<string, number>;
+  bucketsUsageInfo?: Record<string, BucketUsage>;
+}
+
+export interface BucketUsage {
+  size: number;
+  objectsCount: number;
+  versionsCount?: number;
+  /** The number of objects in each range of sizes, under the names the server gives the ranges. */
+  objectsSizesHistogram?: Record<string, number>;
+}
+
+export interface HealSet {
+  id: string;
+  pool_index: number;
+  set_index: number;
+  heal_status: string;
+  heal_priority: string;
+  total_objects: number;
+}
+
+export interface HealStatus {
+  offline_nodes?: string[] | null;
+  ScannedItemsCount?: number;
+  sets?: HealSet[];
+  sc_parity?: Record<string, number>;
 }
 
 export interface UserInfo {
@@ -195,12 +220,17 @@ export class AdminService {
     return this.http.json('GET', `${API}/usage`);
   }
 
+  healStatus(): Promise<HealStatus> {
+    return this.http.json('GET', `${API}/heal-status`);
+  }
+
   users(): Promise<Record<string, UserInfo>> {
     return this.http.json('GET', `${API}/users`);
   }
 
-  addUser(accessKey: string, secretKey: string): Promise<void> {
-    return this.http.json('PUT', `${API}/users/${accessKey}`, { body: { secretKey, status: 'enabled' } });
+  /** Adds a user, or sets a new password for one that exists (the status is kept as given). */
+  addUser(accessKey: string, secretKey: string, enabled = true): Promise<void> {
+    return this.http.json('PUT', `${API}/users/${accessKey}`, { body: { secretKey, status: enabled ? 'enabled' : 'disabled' } });
   }
 
   removeUser(accessKey: string): Promise<void> {
@@ -249,8 +279,8 @@ export class AdminService {
     return answer?.accounts ?? [];
   }
 
-  async addServiceAccount(targetUser: string, name: string, description: string): Promise<NewCredentials> {
-    const answer = await this.http.json<{ credentials: NewCredentials }>('PUT', `${API}/service-accounts`, { body: { targetUser, name: name || undefined, description: description || undefined } });
+  async addServiceAccount(targetUser: string, name: string, description: string, expiration?: Date): Promise<NewCredentials> {
+    const answer = await this.http.json<{ credentials: NewCredentials }>('PUT', `${API}/service-accounts`, { body: { targetUser, name: name || undefined, description: description || undefined, expiration: expiration?.toISOString() } });
     return answer.credentials;
   }
 

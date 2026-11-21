@@ -108,7 +108,8 @@
   color: var(--text-2);
 }
 
-.field .error {
+.field .error,
+.field .hint.error {
   font-size: var(--fs-sm);
   color: var(--bad);
 }

@@ -1,4 +1,5 @@
 import type { Message } from '../core/i18n';
+import { EN_ADMIN } from './en-admin';
 
 /** English texts. The other languages have the same keys (the compiler and a test check it). */
 export const EN = {
@@ -183,4 +184,5 @@ export const EN = {
   'browser.rename.label': 'New name',
   'browser.nameInvalid': 'A name cannot contain a slash.',
   'browser.nameExists': 'There is already an item with this name here.',
+  ...EN_ADMIN,
 } satisfies Record<string, Message>;

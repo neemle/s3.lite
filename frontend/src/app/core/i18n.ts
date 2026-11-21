@@ -118,6 +118,15 @@ export class I18n {
     return new Intl.DateTimeFormat(this.lang(), style === 'long' ? { dateStyle: 'long', timeStyle: 'short' } : { dateStyle: 'medium', timeStyle: 'short' }).format(date);
   }
 
+  /** A length of time in the two biggest units that matter: "2 days 3 hours", "5 minutes". */
+  duration(totalSeconds: number): string {
+    const seconds = Math.max(0, Math.floor(totalSeconds));
+    const parts: [MessageKey, number][] = [['duration.days', Math.floor(seconds / 86400)], ['duration.hours', Math.floor((seconds % 86400) / 3600)], ['duration.minutes', Math.floor((seconds % 3600) / 60)], ['duration.seconds', seconds % 60]];
+    const first = parts.findIndex(([, count]) => count > 0);
+    const shown = first < 0 ? [parts[3]] : parts.slice(first, first + 2).filter(([, count]) => count > 0);
+    return shown.map(([key, count]) => this.t(key, { count })).join(' ');
+  }
+
   /** "3 hours ago": how long ago a time was, for a list; the full time goes in the tooltip. */
   ago(value: Date | string | null | undefined, now = Date.now()): string {
     const date = value instanceof Date ? value : value ? new Date(value) : null;
