@@ -6,7 +6,7 @@ use s3lite_ports::ports::iam::MappedPolicyKey;
 use http::StatusCode;
 
 /// An IAM user with a canned policy (`readonly`, `readwrite`, `writeonly`, `diagnostics`, ...); the secret is `<name>-secret-key`.
-async fn user(gw: &Gateway, name: &str, policy: &str, status: AccountStatus) -> (String, String) {
+pub(super) async fn user(gw: &Gateway, name: &str, policy: &str, status: AccountStatus) -> (String, String) {
     let iam = gw.state.iam.iam_sys.read().clone().expect("iam");
     let secret = format!("{name}-secret-key");
     let request = AddOrUpdateUserReq { secret_key: secret.clone(), policy: String::new(), status };
@@ -16,6 +16,15 @@ async fn user(gw: &Gateway, name: &str, policy: &str, status: AccountStatus) -> 
         iam.policy_db_set(&Ctx::background(), key, policy).await.expect("attach policy");
     }
     (name.to_string(), secret)
+}
+
+/// An IAM user whose only policy is the given document (the secret is `<name>-secret-key`).
+pub(super) async fn user_with_document(gw: &Gateway, name: &str, document: &str) -> (String, String) {
+    let iam = gw.state.iam.iam_sys.read().clone().expect("iam");
+    let policy_name = format!("{name}-policy");
+    let parsed = s3lite_services::pkg::policy::parse_config(document.as_bytes()).expect("a policy document");
+    iam.set_policy(&Ctx::background(), &policy_name, parsed).await.expect("policy");
+    user(gw, name, &policy_name, ACCOUNT_ENABLED).await
 }
 
 #[test]

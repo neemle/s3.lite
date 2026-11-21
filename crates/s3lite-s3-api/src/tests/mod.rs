@@ -23,6 +23,7 @@ mod multipart;
 mod object_config;
 mod objects;
 mod protocol;
+mod reads;
 mod remote;
 mod replica;
 mod replication;
