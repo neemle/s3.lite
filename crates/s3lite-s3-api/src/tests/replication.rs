@@ -63,3 +63,94 @@ fn an_object_the_source_does_not_hold_is_read_from_the_target() {
         assert_eq!(Req::put(&pair.key("nowhere.txt")).query("tagging", "").body(TAGS).send(pair.source).await.error_code(), "NoSuchKey");
     });
 }
+
+#[test]
+fn a_deleted_version_and_a_removed_delete_marker_are_purged_on_the_target() {
+    super::run(async {
+        let pair = Pair::start("purge").await;
+        let first = Req::put(&pair.key("k")).body("first").send(pair.source).await;
+        let first_version = first.header("x-amz-version-id").to_string();
+        assert!(!first_version.is_empty());
+        let second = Req::put(&pair.key("k")).body("second").send(pair.source).await;
+        let second_version = second.header("x-amz-version-id").to_string();
+        pair.wait_for_status("k", "COMPLETED").await;
+        pair.wait_for_remote("k", &first_version, StatusCode::OK).await;
+        let purged = Req::delete(&pair.key("k")).query("versionId", &first_version).send(pair.source).await;
+        assert_eq!(purged.status, StatusCode::NO_CONTENT, "{}", purged.shown());
+        assert_eq!(purged.header("x-amz-version-id"), first_version);
+        pair.wait_for_remote("k", &first_version, StatusCode::NOT_FOUND).await;
+        let marker = Req::delete(&pair.key("k")).send(pair.source).await;
+        let marker_version = marker.header("x-amz-version-id").to_string();
+        assert_eq!(marker.header("x-amz-delete-marker"), "true");
+        let hidden = Req::get(&pair.key("k")).send(pair.source).await;
+        assert_eq!(hidden.status, StatusCode::NOT_FOUND, "{}", hidden.shown());
+        assert_eq!(hidden.header("x-amz-delete-marker"), "true");
+        assert_eq!(hidden.header("x-amz-version-id"), marker_version);
+        let head = Req::head(&pair.key("k")).query("versionId", &marker_version).send(pair.source).await;
+        assert_eq!(head.status, StatusCode::METHOD_NOT_ALLOWED, "{}", head.shown());
+        assert_eq!(head.header("x-amz-delete-marker"), "true");
+        let removed = Req::delete(&pair.key("k")).query("versionId", &marker_version).send(pair.source).await;
+        assert_eq!(removed.status, StatusCode::NO_CONTENT, "{}", removed.shown());
+        let back = Req::get(&pair.key("k")).send(pair.source).await;
+        assert_eq!(back.body.as_ref(), b"second", "{}", back.shown());
+        pair.wait_for_remote("k", &second_version, StatusCode::OK).await;
+    });
+}
+
+#[test]
+fn several_objects_are_deleted_in_one_request_and_the_deletes_are_replicated() {
+    super::run(async {
+        let pair = Pair::start("multi").await;
+        assert_eq!(Req::put(&pair.key("a")).body("a").send(pair.source).await.status, StatusCode::OK);
+        let b = Req::put(&pair.key("b")).body("b").send(pair.source).await;
+        let b_version = b.header("x-amz-version-id").to_string();
+        assert_eq!(Req::put(&pair.key("d/")).body("").send(pair.source).await.status, StatusCode::OK);
+        pair.wait_for_status("a", "COMPLETED").await;
+        pair.wait_for_status("b", "COMPLETED").await;
+        pair.wait_for_status("d/", "COMPLETED").await;
+        let document = format!(
+            "<Delete><Object><Key>a</Key></Object><Object><Key>b</Key><VersionId>{b_version}</VersionId></Object><Object><Key>d/</Key></Object><Object><Key>never-existed</Key></Object></Delete>"
+        );
+        let deleted = Req::post(&pair.bucket).query("delete", "").body(document).with_md5().send(pair.source).await;
+        assert_eq!(deleted.status, StatusCode::OK, "{}", deleted.shown());
+        assert!(deleted.text().contains("<DeleteMarker>true</DeleteMarker>"), "{}", deleted.shown());
+        assert!(deleted.text().contains(&format!("<VersionId>{b_version}</VersionId>")), "{}", deleted.shown());
+        pair.wait_for_remote("b", &b_version, StatusCode::NOT_FOUND).await;
+        super::remote::eventually("the delete marker of a reaches the target", || async {
+            Req::get(&pair.remote_key("a")).send(pair.remote.gateway).await.status == StatusCode::NOT_FOUND
+        })
+        .await;
+    });
+}
+
+#[test]
+fn metadata_changes_and_copies_of_a_replicated_object_follow_it_to_the_target() {
+    super::run(async {
+        let pair = Pair::start("meta").await;
+        assert_eq!(Req::put(&pair.key("k")).body("data").send(pair.source).await.status, StatusCode::OK);
+        pair.wait_for_status("k", "COMPLETED").await;
+        let tagged = Req::put(&pair.key("k")).query("tagging", "").body(TAGS).send(pair.source).await;
+        assert_eq!(tagged.status, StatusCode::OK, "{}", tagged.shown());
+        super::remote::eventually("the tags reach the target", || async {
+            Req::get(&pair.remote_key("k")).query("tagging", "").send(pair.remote.gateway).await.text().contains("<Key>k</Key>")
+        })
+        .await;
+        let copied = Req::put(&pair.key("copy")).header("x-amz-copy-source", &format!("/{}/k", pair.bucket)).send(pair.source).await;
+        assert_eq!(copied.status, StatusCode::OK, "{}", copied.shown());
+        pair.wait_for_status("copy", "COMPLETED").await;
+        let upload = Req::post(&pair.key("big")).query("uploads", "").send(pair.source).await;
+        let id = upload.element("UploadId").expect("an upload id");
+        let part = Req::put(&pair.key("big")).query("partNumber", "1").query("uploadId", &id).body("part one").send(pair.source).await;
+        let etag = part.header("etag").to_string();
+        let done = Req::post(&pair.key("big"))
+            .query("uploadId", &id)
+            .body(format!("<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>{etag}</ETag></Part></CompleteMultipartUpload>"))
+            .send(pair.source)
+            .await;
+        assert_eq!(done.status, StatusCode::OK, "{}", done.shown());
+        pair.wait_for_status("big", "COMPLETED").await;
+        assert_eq!(Req::get(&pair.remote_key("big")).send(pair.remote.gateway).await.body.as_ref(), b"part one");
+        let untagged = Req::delete(&pair.key("k")).query("tagging", "").send(pair.source).await;
+        assert_eq!(untagged.status, StatusCode::NO_CONTENT, "{}", untagged.shown());
+    });
+}

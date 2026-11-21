@@ -104,16 +104,22 @@ impl Pair {
 
     /// Waits until the source says the replication status of the object is `wanted` (at most twenty seconds).
     pub(crate) async fn wait_for_status(&self, object: &str, wanted: &str) {
-        let mut seen = String::new();
-        for _ in 0..400 {
-            let head = Req::head(&self.key(object)).send(self.source).await;
-            seen = head.header("x-amz-replication-status").to_string();
-            if seen == wanted {
-                return;
+        eventually(&format!("the replication status of {object} is {wanted}"), || async {
+            Req::head(&self.key(object)).send(self.source).await.header("x-amz-replication-status") == wanted
+        })
+        .await;
+    }
+
+    /// Waits until the object of the target bucket is read with this status (a version is named with `version`).
+    pub(crate) async fn wait_for_remote(&self, object: &str, version: &str, wanted: StatusCode) {
+        eventually(&format!("{object} {version} answers {wanted} on the target"), || async {
+            let mut request = Req::head(&self.remote_key(object));
+            if !version.is_empty() {
+                request = request.query("versionId", version);
             }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-        panic!("the replication status of {object} is {seen:?}, not {wanted:?}");
+            request.send(self.remote.gateway).await.status == wanted
+        })
+        .await;
     }
 }
 
@@ -122,6 +128,8 @@ pub(crate) struct Tier {
     pub source: &'static Gateway,
     pub remote: Remote,
     pub name: &'static str,
+    /// The bucket of the remote that holds the data.
+    pub bucket: String,
 }
 
 impl Tier {
@@ -143,7 +151,7 @@ impl Tier {
                 endpoint: format!("http://{}", remote.endpoint),
                 access_key: ROOT_ACCESS.to_string(),
                 secret_key: ROOT_SECRET.to_string(),
-                bucket,
+                bucket: bucket.clone(),
                 prefix: "tier".to_string(),
                 region: "us-east-1".to_string(),
                 ..Default::default()
@@ -152,7 +160,13 @@ impl Tier {
         };
         let tiers = source.state.tiers.tier_config_mgr.read().clone().expect("tier config manager");
         tiers.add_entry(&Ctx::background(), tier, false).await.expect("the tier");
-        Tier { source, remote, name: "COLD" }
+        Tier { source, remote, name: "COLD", bucket }
+    }
+
+    /// How many objects the tier holds.
+    pub(crate) async fn stored(&self) -> usize {
+        let listed = Req::get(&self.bucket).query("list-type", "2").send(self.remote.gateway).await;
+        listed.text().matches("<Key>").count()
     }
 
     /// Moves the data of a stored object to the tier.
@@ -166,4 +180,19 @@ impl Tier {
         };
         objects.transition_object(&Ctx::background(), bucket, key, options).await.expect("transition");
     }
+}
+
+/// Polls `condition` until it holds (at most twenty seconds).
+pub(crate) async fn eventually<F, Fut>(what: &str, mut condition: F)
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = bool>,
+{
+    for _ in 0..400 {
+        if condition().await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("{what}: still not so after twenty seconds");
 }

@@ -144,3 +144,114 @@ fn a_select_restore_reads_the_tier_and_names_where_the_result_goes() {
         assert!(!head.header("x-amz-restore").contains("ongoing-request=\"false\""), "a select restore leaves the object in its tier: {:?}", head.headers);
     });
 }
+
+const TRANSITION_NOW: &str = "<LifecycleConfiguration><Rule><ID>cold</ID><Status>Enabled</Status><Filter><Prefix>cold/</Prefix></Filter><Transition><Days>0</Days><StorageClass>COLD</StorageClass></Transition></Rule></LifecycleConfiguration>";
+
+async fn versioned_bucket(gw: &super::Gateway, stem: &str, state: &str) -> String {
+    let name = gw.bucket_name(stem);
+    assert_eq!(Req::put(&name).send(gw).await.status, StatusCode::OK);
+    let versioning = format!("<VersioningConfiguration><Status>{state}</Status></VersioningConfiguration>");
+    assert_eq!(Req::put(&name).query("versioning", "").body(versioning).send(gw).await.status, StatusCode::OK);
+    name
+}
+
+#[test]
+fn deleting_a_transitioned_object_removes_its_data_from_the_tier() {
+    super::run(async {
+        let tier = Tier::start().await;
+        let gw = tier.source;
+        for state in ["", "Enabled", "Suspended"] {
+            let name = if state.is_empty() { gw.bucket_name("tier-delete") } else { versioned_bucket(gw, "tier-delete", state).await };
+            if state.is_empty() {
+                assert_eq!(Req::put(&name).send(gw).await.status, StatusCode::OK);
+            }
+            let before = tier.stored().await;
+            for key in ["one", "two"] {
+                assert_eq!(Req::put(&format!("{name}/{key}")).body(format!("data of {key}")).send(gw).await.status, StatusCode::OK);
+                tier.transition(&name, key).await;
+            }
+            assert_eq!(tier.stored().await, before + 2, "{state}: the data went to the tier");
+            let one = Req::delete(&format!("{name}/one")).send(gw).await;
+            assert_eq!(one.status, StatusCode::NO_CONTENT, "{state}: {}", one.shown());
+            let multi = Req::post(&name).query("delete", "").body("<Delete><Object><Key>two</Key></Object></Delete>").with_md5().send(gw).await;
+            assert_eq!(multi.status, StatusCode::OK, "{state}: {}", multi.shown());
+            if state == "Enabled" {
+                // a delete marker keeps the versions, and with them their data in the tier
+                assert_eq!(tier.stored().await, before + 2);
+                continue;
+            }
+            super::remote::eventually(&format!("{state}: the tier is emptied"), || async { tier.stored().await == before }).await;
+        }
+    });
+}
+
+#[test]
+fn a_version_that_is_deleted_by_its_id_takes_its_tier_data_with_it() {
+    super::run(async {
+        let tier = Tier::start().await;
+        let gw = tier.source;
+        let name = versioned_bucket(gw, "tier-version", "Enabled").await;
+        let before = tier.stored().await;
+        let mut versions = Vec::new();
+        for key in ["a", "b"] {
+            let put = Req::put(&format!("{name}/{key}")).body(format!("data of {key}")).send(gw).await;
+            versions.push((key, put.header("x-amz-version-id").to_string()));
+            tier.transition(&name, key).await;
+        }
+        let (a, a_version) = &versions[0];
+        let deleted = Req::delete(&format!("{name}/{a}")).query("versionId", a_version).send(gw).await;
+        assert_eq!(deleted.status, StatusCode::NO_CONTENT, "{}", deleted.shown());
+        super::remote::eventually("the data of the version leaves the tier", || async { tier.stored().await == before + 1 }).await;
+        let (b, b_version) = &versions[1];
+        let multi = Req::post(&name)
+            .query("delete", "")
+            .body(format!("<Delete><Object><Key>{b}</Key><VersionId>{b_version}</VersionId></Object></Delete>"))
+            .with_md5()
+            .send(gw)
+            .await;
+        assert_eq!(multi.status, StatusCode::OK, "{}", multi.shown());
+        super::remote::eventually("the data of the second version leaves the tier", || async { tier.stored().await == before }).await;
+    });
+}
+
+#[test]
+fn writing_over_a_transitioned_object_frees_its_data_in_the_tier() {
+    super::run(async {
+        let tier = Tier::start().await;
+        let gw = tier.source;
+        let name = gw.bucket_name("tier-overwrite");
+        assert_eq!(Req::put(&name).send(gw).await.status, StatusCode::OK);
+        let before = tier.stored().await;
+        for key in ["put", "copy-target"] {
+            assert_eq!(Req::put(&format!("{name}/{key}")).body("old data").send(gw).await.status, StatusCode::OK);
+            tier.transition(&name, key).await;
+        }
+        assert_eq!(tier.stored().await, before + 2);
+        assert_eq!(Req::put(&format!("{name}/put")).body("new data").send(gw).await.status, StatusCode::OK);
+        assert_eq!(Req::put(&format!("{name}/source")).body("copied").send(gw).await.status, StatusCode::OK);
+        let copied = Req::put(&format!("{name}/copy-target")).header("x-amz-copy-source", &format!("/{name}/source")).send(gw).await;
+        assert_eq!(copied.status, StatusCode::OK, "{}", copied.shown());
+        super::remote::eventually("the old data leaves the tier", || async { tier.stored().await == before }).await;
+        assert_eq!(Req::get(&format!("{name}/put")).send(gw).await.body.as_ref(), b"new data");
+        assert_eq!(Req::get(&format!("{name}/copy-target")).send(gw).await.body.as_ref(), b"copied");
+    });
+}
+
+#[test]
+fn an_object_written_under_a_transition_rule_moves_to_the_tier() {
+    super::run(async {
+        let tier = Tier::start().await;
+        let gw = tier.source;
+        let name = gw.bucket_name("tier-rule");
+        assert_eq!(Req::put(&name).send(gw).await.status, StatusCode::OK);
+        let rule = Req::put(&name).query("lifecycle", "").body(TRANSITION_NOW).with_md5().send(gw).await;
+        assert_eq!(rule.status, StatusCode::OK, "{}", rule.shown());
+        let before = tier.stored().await;
+        assert_eq!(Req::put(&format!("{name}/cold/file")).body("cold data").send(gw).await.status, StatusCode::OK);
+        assert_eq!(Req::put(&format!("{name}/warm")).body("warm data").send(gw).await.status, StatusCode::OK);
+        super::remote::eventually("the object matching the rule moves", || async { tier.stored().await == before + 1 }).await;
+        let head = Req::head(&format!("{name}/cold/file")).send(gw).await;
+        assert_eq!(head.header("x-amz-storage-class"), "COLD", "{:?}", head.headers);
+        assert_eq!(Req::get(&format!("{name}/cold/file")).send(gw).await.body.as_ref(), b"cold data");
+    });
+}
