@@ -7,6 +7,7 @@ mod federation;
 mod forwarding;
 mod gateway;
 mod request;
+mod selects;
 mod signer;
 
 mod access;

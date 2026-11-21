@@ -40,3 +40,19 @@ fn stats_and_error() {
     assert_eq!((details.bytes_scanned, details.bytes_processed, details.bytes_returned), (Some(7), Some(8), Some(9)));
     assert!(matches!(events.get(1), Some(Err(error)) if error.message() == Some("boom")));
 }
+
+#[test]
+fn progress_continuation_and_frames_nobody_knows() {
+    let xml = b"<Progress><BytesScanned>1</BytesScanned><BytesProcessed>2</BytesProcessed><BytesReturned>3</BytesReturned></Progress>";
+    let mut bytes = frame(&[(":message-type", "event"), (":event-type", "Progress")], xml);
+    bytes.extend(frame(&[(":message-type", "event"), (":event-type", "Cont")], b""));
+    bytes.extend(frame(&[(":message-type", "event"), (":event-type", "Surprise")], b"?"));
+    bytes.extend(frame(&[(":message-type", "event"), (":event-type", "End")], b""));
+    let events = FrameDecoder::default().push(&bytes);
+    let Some(Ok(SelectObjectContentEvent::Progress(progress))) = events.first() else { panic!("progress expected") };
+    let details = progress.details.as_ref().expect("details");
+    assert_eq!((details.bytes_scanned, details.bytes_processed, details.bytes_returned), (Some(1), Some(2), Some(3)));
+    assert!(matches!(events.get(1), Some(Ok(SelectObjectContentEvent::Cont(_)))));
+    assert!(matches!(events.get(2), Some(Ok(SelectObjectContentEvent::End(_)))), "a frame of an unknown kind is dropped: {}", events.len());
+    assert_eq!(events.len(), 3);
+}

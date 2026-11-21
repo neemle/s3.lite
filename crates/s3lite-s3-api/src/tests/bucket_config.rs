@@ -1,7 +1,9 @@
 //! The bucket sub-resources: versioning, tagging, policy, lifecycle, CORS, object lock, encryption, notification,
 //! replication and the fixed answers (ACL, website, accelerate, payer, logging, location).
 use super::{gateway, run, Gateway, Req, Setup};
+use base64::Engine as _;
 use http::StatusCode;
+use sha2::Digest as _;
 
 const VERSIONING_ON: &str = "<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>";
 const VERSIONING_OFF: &str = "<VersioningConfiguration><Status>Suspended</Status></VersioningConfiguration>";
@@ -316,5 +318,30 @@ fn a_lifecycle_configuration_is_replaced_by_the_next_one() {
         assert!(stored.text().contains("<ID>second</ID>") && !stored.text().contains("<ID>first</ID>"), "{}", stored.shown());
         let empty = Req::put(&name).query("lifecycle", "").with_md5().send(gw).await;
         assert!(empty.status.is_client_error(), "{}", empty.shown());
+    });
+}
+
+#[test]
+fn a_configuration_document_is_checked_against_the_digest_the_request_promises() {
+    run(async {
+        let gw = gateway().await;
+        let name = gw.bucket_name("digests");
+        assert_eq!(Req::put(&name).send(gw).await.status, StatusCode::OK);
+        let document = "<CORSConfiguration><CORSRule><AllowedOrigin>*</AllowedOrigin><AllowedMethod>GET</AllowedMethod></CORSRule></CORSConfiguration>";
+        let digest = |body: &str| base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(body.as_bytes()));
+        let put = |header: &str, value: &str| Req::put(&name).query("cors", "").header(header, value).body(document);
+        let matching = put("x-amz-checksum-sha256", &digest(document)).send(gw).await;
+        assert_eq!(matching.status, StatusCode::OK, "{}", matching.shown());
+        let wrong = put("x-amz-checksum-sha256", &digest("another document")).send(gw).await;
+        assert_eq!(wrong.error_code(), "BadDigest", "{}", wrong.shown());
+        let not_base64 = put("Content-MD5", "this is not base64!").send(gw).await;
+        assert_eq!(not_base64.error_code(), "MissingContentMD5", "{}", not_base64.shown());
+        let unknown_algorithm = put("x-amz-sdk-checksum-algorithm", "SHA256").send(gw).await;
+        assert_eq!(unknown_algorithm.error_code(), "MissingContentMD5", "{}", unknown_algorithm.shown());
+        let none = Req::put(&name).query("cors", "").body(document).send(gw).await;
+        assert_eq!(none.error_code(), "MissingContentMD5", "{}", none.shown());
+        // a checksum value that is no checksum is no digest
+        let malformed = put("x-amz-checksum-sha256", "not-a-checksum").send(gw).await;
+        assert_eq!(malformed.error_code(), "MissingContentMD5", "{}", malformed.shown());
     });
 }

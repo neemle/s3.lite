@@ -84,22 +84,20 @@ fn error_of(code: &str, message: &str) -> S3Error {
     S3Error::with_message(code, message.to_string())
 }
 
-fn stats_of(payload: &[u8]) -> Stats {
+/// The scanned, processed and returned bytes of the document of a stats or a progress message.
+fn counters(payload: &[u8]) -> (Option<i64>, Option<i64>, Option<i64>) {
     let xml = String::from_utf8_lossy(payload);
-    Stats {
-        bytes_scanned: number(&xml, "BytesScanned"),
-        bytes_processed: number(&xml, "BytesProcessed"),
-        bytes_returned: number(&xml, "BytesReturned"),
-    }
+    (number(&xml, "BytesScanned"), number(&xml, "BytesProcessed"), number(&xml, "BytesReturned"))
+}
+
+fn stats_of(payload: &[u8]) -> Stats {
+    let (bytes_scanned, bytes_processed, bytes_returned) = counters(payload);
+    Stats { bytes_scanned, bytes_processed, bytes_returned }
 }
 
 fn progress_of(payload: &[u8]) -> Progress {
-    let xml = String::from_utf8_lossy(payload);
-    Progress {
-        bytes_scanned: number(&xml, "BytesScanned"),
-        bytes_processed: number(&xml, "BytesProcessed"),
-        bytes_returned: number(&xml, "BytesReturned"),
-    }
+    let (bytes_scanned, bytes_processed, bytes_returned) = counters(payload);
+    Progress { bytes_scanned, bytes_processed, bytes_returned }
 }
 
 /// The number inside `<tag>..</tag>` of the small, flat documents of the stats and progress messages.
