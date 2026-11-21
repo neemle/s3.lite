@@ -15,6 +15,7 @@ mod buckets;
 mod compression;
 mod copies;
 mod depth;
+mod edges;
 mod errors;
 mod encryption;
 mod guard;
