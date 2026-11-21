@@ -65,7 +65,7 @@ export const ADMIN_MENU: Group[] = [
     .link:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
     .link.active { background: var(--accent-soft); color: var(--accent); }
     .back { margin-top: auto; }
-    .content { display: grid; grid-template-rows: auto 1fr; min-width: 0; }
+    .content { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); min-width: 0; }
     header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--s3); height: var(--bar-h); padding: 0 var(--s5); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
     header .menu-button { display: none; }
     .scrim { display: none; }

@@ -136,15 +136,18 @@ export interface Column {
   selector: 'app-columns',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
-    .plot { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--s2); align-items: end; height: 9rem; border-bottom: 1px solid var(--line-strong); }
+    .scroller { overflow-x: auto; }
+    .inner { min-width: 26rem; }
+    .plot { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s2); align-items: end; height: 9rem; border-bottom: 1px solid var(--line-strong); }
     .col { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 2px; min-width: 0; }
     .col .bar { flex: none; width: 100%; max-width: 3rem; border-radius: 4px 4px 0 0; background: var(--c1); min-height: 2px; transition: height var(--t) var(--ease); }
     .col.empty .bar { background: var(--track); }
     .col .n { font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
-    .labels { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--s2); margin-top: var(--s2); }
+    .labels { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s2); margin-top: var(--s2); }
     .labels span { text-align: center; font-size: var(--fs-xs); color: var(--text-3); overflow-wrap: anywhere; line-height: 1.2; }
   `,
   template: `
+    <div class="scroller"><div class="inner">
     <div class="plot" role="img" [attr.aria-label]="summary()">
       @for (column of rows(); track column.label) {
         <div class="col" [class.empty]="column.value === 0" [title]="column.label + ': ' + column.value">
@@ -158,6 +161,7 @@ export interface Column {
         <span>{{ column.label }}</span>
       }
     </div>
+    </div></div>
   `,
 })
 export class Columns {

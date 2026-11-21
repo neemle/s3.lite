@@ -744,6 +744,7 @@ dialog.dlg[open] {
   margin: 0 auto;
   padding: var(--s5) var(--s5) var(--s7);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s5);
   align-content: start;
 }

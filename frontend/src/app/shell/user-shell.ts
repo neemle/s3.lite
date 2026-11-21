@@ -13,7 +13,7 @@ import { UserMenu } from './user-menu';
   imports: [Appearance, Brand, Icon, RouterLink, RouterLinkActive, RouterOutlet, TranslatePipe, UploadQueuePanel, UserMenu],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
-    :host { display: grid; grid-template-rows: auto 1fr; min-height: 100dvh; }
+    :host { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); min-height: 100dvh; }
     header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--s4); height: var(--bar-h); padding: 0 var(--s5); background: var(--surface); border-bottom: 1px solid var(--line); }
     header a.brand-link { color: inherit; text-decoration: none; }
     nav { display: flex; gap: var(--s1); }
@@ -24,6 +24,7 @@ import { UserMenu } from './user-menu';
     .skip { position: absolute; left: var(--s3); top: -3rem; z-index: 50; padding: var(--s2) var(--s3); background: var(--surface); border-radius: var(--r-sm); }
     .skip:focus { top: var(--s2); }
     @media (max-width: 720px) { header { padding: 0 var(--s3); gap: var(--s2); } }
+    @media (max-width: 520px) { nav { display: none; } }
   `,
   template: `
     <a class="skip" href="#main">{{ 'skip.content' | t }}</a>
