@@ -28,7 +28,7 @@ static GATEWAY: tokio::sync::OnceCell<Gateway> = tokio::sync::OnceCell::const_ne
 static SERIAL: AtomicUsize = AtomicUsize::new(0);
 
 fn runtime() -> &'static tokio::runtime::Runtime {
-    RUNTIME.get_or_init(|| tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build().expect("test runtime"))
+    RUNTIME.get_or_init(|| tokio::runtime::Builder::new_multi_thread().worker_threads(16).enable_all().build().expect("test runtime"))
 }
 
 /// Runs a test body on the shared runtime.

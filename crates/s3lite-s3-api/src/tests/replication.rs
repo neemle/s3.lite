@@ -154,3 +154,78 @@ fn metadata_changes_and_copies_of_a_replicated_object_follow_it_to_the_target() 
         assert_eq!(untagged.status, StatusCode::NO_CONTENT, "{}", untagged.shown());
     });
 }
+
+#[test]
+fn a_target_that_fails_is_reported_for_what_the_source_does_not_hold() {
+    super::run(async {
+        let pair = Pair::start("proxy-fails").await;
+        let faults = pair.remote.gateway.faulty.clone().expect("a faulty target");
+        let stored = Req::put(&pair.remote_key("there.txt")).body("held by the target").send(pair.remote.gateway).await;
+        assert_eq!(stored.status, StatusCode::OK, "{}", stored.shown());
+        // each failing call of the target makes the source retry for a while: what can go on together does
+        let key = pair.key("there.txt");
+        faults.fail("get_object_n_info");
+        let (read, tags_failed) = tokio::join!(Req::get(&key).send(pair.source), async {
+            // another call of the target fails meanwhile
+            faults.fail("get_object_tags");
+            Req::get(&key).query("tagging", "").send(pair.source).await
+        });
+        // a read that the target could not serve is the miss of the source
+        assert_eq!(read.error_code(), "NoSuchKey", "{}", read.shown());
+        assert_eq!(tags_failed.status, StatusCode::INTERNAL_SERVER_ERROR, "{}", tags_failed.shown());
+        faults.heal("get_object_n_info");
+        faults.heal("get_object_tags");
+        for method in ["get_object_info", "put_object_tags", "delete_object_tags"] {
+            faults.fail(method);
+        }
+        let (read, head, tagged, untagged) = tokio::join!(
+            Req::get(&key).send(pair.source),
+            Req::head(&key).send(pair.source),
+            Req::put(&key).query("tagging", "").body(TAGS).send(pair.source),
+            Req::delete(&key).query("tagging", "").send(pair.source),
+        );
+        for (what, reply) in [("get", read), ("head", head), ("put tagging", tagged), ("delete tagging", untagged)] {
+            assert_eq!(reply.status, StatusCode::INTERNAL_SERVER_ERROR, "{what}: {}", reply.shown());
+        }
+        for method in ["get_object_info", "put_object_tags", "delete_object_tags"] {
+            faults.heal(method);
+        }
+        // a caller that may not read the object is not served from the target either
+        let (access, secret) = super::access::user_with_document(
+            pair.source,
+            "proxy-writer",
+            &format!(r#"{{"Version":"2012-10-17","Statement":[{{"Effect":"Allow","Action":["s3:PutObject"],"Resource":["arn:aws:s3:::{}/*"]}}]}}"#, pair.bucket),
+        )
+        .await;
+        let refused = Req::get(&pair.key("there.txt")).user(&access, &secret).send(pair.source).await;
+        assert_eq!(refused.error_code(), "AccessDenied", "{}", refused.shown());
+        let refused_tags = Req::get(&pair.key("there.txt")).query("tagging", "").user(&access, &secret).send(pair.source).await;
+        assert_eq!(refused_tags.error_code(), "AccessDenied", "{}", refused_tags.shown());
+        let refused_tagging = Req::put(&pair.key("there.txt")).query("tagging", "").body(TAGS).user(&access, &secret).send(pair.source).await;
+        assert_eq!(refused_tagging.error_code(), "AccessDenied", "{}", refused_tagging.shown());
+    });
+}
+
+#[test]
+fn a_bucket_without_a_replication_target_proxies_nothing() {
+    super::run(async {
+        let pair = Pair::start("no-proxy").await;
+        // a request that is itself a proxied one is not proxied again
+        let stored = Req::put(&pair.remote_key("there.txt")).body("held by the target").send(pair.remote.gateway).await;
+        assert_eq!(stored.status, StatusCode::OK);
+        let again = Req::get(&pair.key("there.txt")).header("x-minio-source-proxy-request", "true").send(pair.source).await;
+        assert_eq!(again.error_code(), "NoSuchKey", "{}", again.shown());
+        let marked = Req::head(&pair.key("there.txt")).header("x-minio-source-proxy-request", "true").send(pair.source).await;
+        assert_eq!(marked.status, StatusCode::NOT_FOUND, "{}", marked.shown());
+        // the replication configuration is read back and removed with its targets
+        let config = Req::get(&pair.bucket).query("replication", "").send(pair.source).await;
+        assert_eq!(config.status, StatusCode::OK, "{}", config.shown());
+        assert!(config.text().contains("<Status>Enabled</Status>") && config.text().contains(&pair.arn), "{}", config.shown());
+        let removed = Req::delete(&pair.bucket).query("replication", "").send(pair.source).await;
+        assert_eq!(removed.status, StatusCode::NO_CONTENT, "{}", removed.shown());
+        let gone = Req::get(&pair.bucket).query("replication", "").send(pair.source).await;
+        assert_eq!(gone.error_code(), "ReplicationConfigurationNotFoundError", "{}", gone.shown());
+        let unproxied = Req::get(&pair.key("there.txt")).send(pair.source).await;
+        assert_eq!(unproxied.error_code(), "NoSuchKey", "{}", unproxied.shown());
+    });
+}

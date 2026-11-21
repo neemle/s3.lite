@@ -66,7 +66,7 @@ impl Pair {
     /// The same with the target adjusted before it is set.
     pub(crate) async fn start_with(stem: &str, adjust: impl FnOnce(&mut admin_types::BucketTarget)) -> Pair {
         let source: &'static Gateway = Box::leak(Box::new(Gateway::start(Setup::bare()).await));
-        let remote = Remote::start(Setup::bare()).await;
+        let remote = Remote::start(Setup { faulty: true, ..Setup::bare() }).await;
         let bucket = source.bucket_name(stem);
         assert_eq!(Req::put(&bucket).send(source).await.status, StatusCode::OK);
         let on = Req::put(&bucket).query("versioning", "").body(VERSIONING_ON).send(source).await;
@@ -104,10 +104,17 @@ impl Pair {
 
     /// Waits until the source says the replication status of the object is `wanted` (at most twenty seconds).
     pub(crate) async fn wait_for_status(&self, object: &str, wanted: &str) {
-        eventually(&format!("the replication status of {object} is {wanted}"), || async {
-            Req::head(&self.key(object)).send(self.source).await.header("x-amz-replication-status") == wanted
-        })
-        .await;
+        let mut last = String::new();
+        for _ in 0..400 {
+            last = Req::head(&self.key(object)).send(self.source).await.header("x-amz-replication-status").to_string();
+            if last == wanted {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let head = Req::head(&self.key(object)).send(self.source).await;
+        let on_target = Req::head(&self.remote_key(object)).send(self.remote.gateway).await;
+        panic!("the replication status of {object} is {last:?}, not {wanted:?}: {:?}; the target answers {}", head.headers, on_target.status);
     }
 
     /// Waits until the object of the target bucket is read with this status (a version is named with `version`).
