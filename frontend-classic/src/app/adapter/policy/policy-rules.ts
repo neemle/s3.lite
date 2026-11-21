@@ -130,7 +130,7 @@ class StatementSorter {
 }
 
 /**
- * The anonymous access rules of a bucket policy, in the way `mc anonymous` and the MinIO console knew them: per prefix
+ * The anonymous access rules of a bucket policy, in the way `mc anonymous` and the classic console knew them: per prefix
  * read only, write only or read and write. A rule is the object statement of its prefix together with the bucket level
  * statements that make it usable (`GetBucketLocation`, `ListBucket` for a reader, `ListBucketMultipartUploads` for a
  * writer). Statements that are not part of such a rule (denials, other principals, conditions, other actions) are kept
