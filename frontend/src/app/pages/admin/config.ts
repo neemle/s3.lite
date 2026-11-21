@@ -113,12 +113,14 @@ export class Config implements OnInit {
   }
 
   protected async restore(entry: ConfigHistoryEntry): Promise<void> {
-    if (!confirm('Restore the configuration as it was after this change?')) {
+    if (!confirm('Restore the configuration with this change? It is saved at once and used after the next restart of the server.')) {
       return;
     }
     try {
       await this.admin.restoreConfig(entry.restoreId);
-      this.toasts.success('Configuration restored');
+      // A restored configuration is saved, and the server uses it from its next start.
+      this.restart.set(true);
+      this.toasts.success('Configuration restored. Restart the server to apply it.');
       await this.load();
     } catch (error) {
       this.toasts.error(error);
