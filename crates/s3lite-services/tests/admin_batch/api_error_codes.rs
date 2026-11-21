@@ -26,9 +26,17 @@ macro_rules! typed_rows {
     };
 }
 
+/// Asserts that every error of the table maps to its S3 error code.
+fn assert_codes(rows: Vec<(Error, APIErrorCode, &str)>) {
+    let ctx = Ctx::background();
+    for (error, expected, name) in rows {
+        assert_eq!(to_api_error_code(&ctx, &error), expected, "{name}");
+    }
+}
+
 #[test]
-fn every_sentinel_error_has_its_s3_error_code() {
-    let rows: Vec<(Error, APIErrorCode, &str)> = sentinel_rows![
+fn the_sentinel_errors_of_requests_iam_and_credentials_have_their_s3_error_codes() {
+    assert_codes(sentinel_rows![
         MultipartListingError::MultipartListingIdentity => ERR_MULTIPART_LISTING_IDENTITY,
         MultipartChecksumError::CompleteMultipartChecksumMismatch => ERR_BAD_DIGEST,
         MultipartChecksumError::CompleteMultipartChecksumTypeMismatch => ERR_BAD_DIGEST,
@@ -54,6 +62,12 @@ fn every_sentinel_error_has_its_s3_error_code() {
         auth::CredentialError::InvalidSecretKeyLength => ERR_ADMIN_INVALID_SECRET_KEY,
         auth::CredentialError::NoAccessKeyWithSecretKey => ERR_ADMIN_NO_ACCESS_KEY,
         auth::CredentialError::NoSecretKeyWithAccessKey => ERR_ADMIN_NO_SECRET_KEY,
+    ]);
+}
+
+#[test]
+fn the_sentinel_errors_of_storage_and_encryption_have_their_s3_error_codes() {
+    assert_codes(sentinel_rows![
         LifecycleError::InvalidStorageClass => ERR_INVALID_STORAGE_CLASS,
         ErasureError::ReadQuorum => ERR_SLOW_DOWN_READ,
         ErasureError::WriteQuorum => ERR_SLOW_DOWN_WRITE,
@@ -75,6 +89,12 @@ fn every_sentinel_error_has_its_s3_error_code() {
         EncryptionError::KMSNotConfigured => ERR_KMS_NOT_CONFIGURED,
         EncryptionError::KMSKeyNotFound => ERR_KMS_KEY_NOT_FOUND_EXCEPTION,
         EncryptionError::KMSDefaultKeyAlreadyConfigured => ERR_KMS_DEFAULT_KEY_ALREADY_CONFIGURED,
+    ]);
+}
+
+#[test]
+fn the_sentinel_errors_of_object_lock_and_the_server_state_have_their_s3_error_codes() {
+    assert_codes(sentinel_rows![
         objectlock::ObjectLockError::InvalidRetentionDate => ERR_INVALID_RETENTION_DATE,
         objectlock::ObjectLockError::PastObjectLockRetainDate => ERR_PAST_OBJECT_LOCK_RETAIN_DATE,
         objectlock::ObjectLockError::UnknownWORMModeDirective => ERR_UNKNOWN_WORM_MODE_DIRECTIVE,
@@ -86,18 +106,14 @@ fn every_sentinel_error_has_its_s3_error_code() {
         BucketMetadataError::BucketMetadataNotInitialized => ERR_BUCKET_METADATA_NOT_INITIALIZED,
         RequestError::InvalidDecompressedSize => ERR_INVALID_DECOMPRESSED_SIZE,
         dns::DnsError::NoEntriesFound => ERR_NO_SUCH_BUCKET,
-    ];
-    let ctx = Ctx::background();
-    for (error, expected, name) in rows {
-        assert_eq!(to_api_error_code(&ctx, &error), expected, "{name}");
-    }
+    ]);
     let invalid_checksum = Error::from(hash::ERR_INVALID_CHECKSUM.clone());
-    assert_eq!(to_api_error_code(&ctx, &invalid_checksum), ERR_INVALID_CHECKSUM);
+    assert_eq!(to_api_error_code(&Ctx::background(), &invalid_checksum), ERR_INVALID_CHECKSUM);
 }
 
 #[test]
-fn every_typed_error_has_its_s3_error_code() {
-    let rows: Vec<(Error, APIErrorCode, &str)> = typed_rows![
+fn the_typed_errors_of_buckets_and_objects_have_their_s3_error_codes() {
+    assert_codes(typed_rows![
         SlowDown::default() => ERR_SLOW_DOWN,
         StorageFull::default() => ERR_STORAGE_FULL,
         hash::BadDigest::default() => ERR_BAD_DIGEST,
@@ -119,6 +135,12 @@ fn every_typed_error_has_its_s3_error_code() {
         ObjectAlreadyExists::default() => ERR_METHOD_NOT_ALLOWED,
         ObjectNameInvalid::default() => ERR_INVALID_OBJECT_NAME,
         ObjectNamePrefixAsSlash::default() => ERR_INVALID_OBJECT_NAME_PREFIX_SLASH,
+    ]);
+}
+
+#[test]
+fn the_typed_errors_of_uploads_and_hashes_have_their_s3_error_codes() {
+    assert_codes(typed_rows![
         InvalidUploadID::default() => ERR_NO_SUCH_UPLOAD,
         InvalidPart::default() => ERR_INVALID_PART,
         InsufficientWriteQuorum::default() => ERR_SLOW_DOWN_WRITE,
@@ -134,6 +156,12 @@ fn every_typed_error_has_its_s3_error_code() {
         NotImplemented::default() => ERR_NOT_IMPLEMENTED,
         PartTooBig::default() => ERR_ENTITY_TOO_LARGE,
         UnsupportedMetadata::default() => ERR_UNSUPPORTED_METADATA,
+    ]);
+}
+
+#[test]
+fn the_typed_errors_of_bucket_configurations_and_remote_targets_have_their_s3_error_codes() {
+    assert_codes(typed_rows![
         BucketPolicyNotFound::default() => ERR_NO_SUCH_BUCKET_POLICY,
         BucketLifecycleNotFound::default() => ERR_NO_SUCH_LIFECYCLE_CONFIGURATION,
         BucketSSEConfigNotFound::default() => ERR_NO_SUCH_BUCKET_SSE_CONFIG,
@@ -154,6 +182,12 @@ fn every_typed_error_has_its_s3_error_code() {
         TransitionStorageClassNotFound::default() => ERR_TRANSITION_STORAGE_CLASS_NOT_FOUND_ERROR,
         InvalidObjectState::default() => ERR_INVALID_OBJECT_STATE,
         PreConditionFailed::default() => ERR_PRECONDITION_FAILED,
+    ]);
+}
+
+#[test]
+fn the_typed_errors_of_notifications_and_the_backend_have_their_s3_error_codes() {
+    assert_codes(typed_rows![
         BucketQuotaExceeded::default() => ERR_ADMIN_BUCKET_QUOTA_EXCEEDED,
         event::ErrInvalidEventName::default() => ERR_EVENT_NOTIFICATION,
         event::ErrInvalidARN::default() => ERR_ARN_NOTIFICATION,
@@ -171,11 +205,7 @@ fn every_typed_error_has_its_s3_error_code() {
         ObjectNameTooLong::default() => ERR_KEY_TOO_LONG_ERROR,
         dns::ErrInvalidBucketName(dns::Error { bucket: "b".into(), err: anyhow!("name") }) => ERR_INVALID_BUCKET_NAME,
         dns::ErrBucketConflict(dns::Error { bucket: "b".into(), err: anyhow!("conflict") }) => ERR_BUCKET_ALREADY_EXISTS,
-    ];
-    let ctx = Ctx::background();
-    for (error, expected, name) in rows {
-        assert_eq!(to_api_error_code(&ctx, &error), expected, "{name}");
-    }
+    ]);
 }
 
 #[test]

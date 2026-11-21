@@ -21,15 +21,27 @@ async fn configure(site: &SiteNode, bucket: &str, file: &str, document: &[u8]) {
 /// A site with a locked bucket that has every kind of configuration, and IAM entities of every kind a site keeps.
 async fn site_with_data(tag: &str) -> SiteNode {
     let site = SiteNode::start(tag).await;
+    add_a_configured_bucket(&site).await;
+    add_iam_entities(&site).await;
+    site
+}
+
+/// Makes the locked and versioned bucket "photos" with every kind of configuration.
+async fn add_a_configured_bucket(site: &SiteNode) {
     let ctx = Ctx::background();
     let options = MakeBucketOptions { lock_enabled: true, versioning_enabled: true, ..Default::default() };
     site.server.objects().make_bucket(&ctx, "photos", options).await.unwrap();
-    configure(&site, "photos", BUCKET_TAGGING_CONFIG, TAGS).await;
-    configure(&site, "photos", BUCKET_POLICY_CONFIG, BUCKET_POLICY).await;
-    configure(&site, "photos", BUCKET_QUOTA_CONFIG_FILE, br#"{"quota":1048576,"quotatype":"hard"}"#).await;
-    configure(&site, "photos", BUCKET_SSE_CONFIG, SSE).await;
-    configure(&site, "photos", BUCKET_LIFECYCLE_CONFIG, EXPIRY).await;
+    configure(site, "photos", BUCKET_TAGGING_CONFIG, TAGS).await;
+    configure(site, "photos", BUCKET_POLICY_CONFIG, BUCKET_POLICY).await;
+    configure(site, "photos", BUCKET_QUOTA_CONFIG_FILE, br#"{"quota":1048576,"quotatype":"hard"}"#).await;
+    configure(site, "photos", BUCKET_SSE_CONFIG, SSE).await;
+    configure(site, "photos", BUCKET_LIFECYCLE_CONFIG, EXPIRY).await;
     update_local_bucket_cors_metadata(SrDeps::of(site.server.app), &site.server.objects(), "photos", Some(CORS.to_vec())).await.unwrap();
+}
+
+/// Adds a policy, a user in a group, the mappings of both and a service account of the user.
+async fn add_iam_entities(site: &SiteNode) {
+    let ctx = Ctx::background();
     let iam = &site.server.app.iam.iam_sys;
     iam.set_policy(&ctx, "reader", parse_policy_strict_bytes(READ_POLICY).unwrap()).await.unwrap();
     let request = AddOrUpdateUserReq { secret_key: "alice-secret-key".to_string(), status: "enabled".to_string().into(), ..Default::default() };
@@ -39,7 +51,6 @@ async fn site_with_data(tag: &str) -> SiteNode {
     iam.policy_db_set(&ctx, MappedPolicyKey { name: "alice-key", user_type: REG_USER, is_group: false }, "reader").await.unwrap();
     let svc = NewServiceAccountOpts { access_key: "alice-svc".to_string(), secret_key: "alice-svc-secret".to_string(), ..Default::default() };
     iam.new_service_account(&ctx, "alice-key", Vec::new(), svc).await.unwrap();
-    site
 }
 
 #[tokio::test(flavor = "multi_thread")]

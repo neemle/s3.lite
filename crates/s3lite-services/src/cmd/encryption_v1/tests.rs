@@ -274,6 +274,16 @@ async fn the_etag_of_an_encrypted_object_is_unsealed_when_the_key_is_known_and_k
     for broken in ["0123456789abcdef0123456789abcdef-3-4", "0123456789abcdef-3", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-3", "0123456789abcdef0123456789abcdef-x"] {
         assert!(s3lite_errkit::has(&decrypt_e_tag(&key, &multipart(broken)).unwrap_err(), &TamperError::ObjectTampered), "{broken}");
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_etag_of_an_encrypted_object_is_read_back_by_the_headers_of_the_request_and_the_key_it_is_sealed_with() {
+    let config = config();
+    let mut metadata = HashMap::new();
+    let key = sealing_key(config, &crypto::S3, &mut metadata).await;
+    let md5 = [0xabu8; 16];
+    let sealed = hex::encode(key.seal_e_tag(&md5));
+    let object = ObjectInfo { e_tag: sealed.clone(), user_defined: metadata.clone(), bucket: BUCKET.to_string(), name: OBJECT.to_string(), ..Default::default() };
 
     let headers = no_headers();
     assert_eq!(get_decrypted_e_tag(config, &headers, &object, false).await, hex::encode(md5), "an SSE-S3 object");
@@ -344,6 +354,19 @@ async fn sealed_object(config: &'static ConfigState, plain_sizes: &[usize]) -> (
     (info, stream, plain)
 }
 
+/// Reads with a buffer of `chunk` bytes until the end; a byte at a time stops after the first thousand bytes.
+fn read_in_chunks(mut reader: impl Read, chunk: usize) -> Vec<u8> {
+    let (mut read, mut buffer) = (Vec::new(), vec![0u8; chunk]);
+    loop {
+        let count = reader.read(&mut buffer).unwrap();
+        if count == 0 || (chunk == 1 && read.len() > 1000) {
+            break; // a byte at a time: the first thousand bytes are enough
+        }
+        read.extend_from_slice(&buffer[..count]);
+    }
+    read
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_multipart_object_is_decrypted_part_by_part_whatever_the_size_of_the_reads() {
     fn blocks(info: &ObjectInfo) -> BlocksRequest<'_> {
@@ -356,15 +379,8 @@ async fn a_multipart_object_is_decrypted_part_by_part_whatever_the_size_of_the_r
     assert_eq!(read_all(reader).unwrap(), plain);
 
     for chunk in [1usize, 777, 65_536, 100_000] {
-        let mut reader = decrypt_blocks_request_r(config, Box::new(Cursor::new(stream.clone())), &no_headers(), blocks(&info)).await.unwrap();
-        let (mut read, mut buffer) = (Vec::new(), vec![0u8; chunk]);
-        loop {
-            let count = reader.read(&mut buffer).unwrap();
-            if count == 0 || (chunk == 1 && read.len() > 1000) {
-                break; // a byte at a time: the first thousand bytes are enough
-            }
-            read.extend_from_slice(&buffer[..count]);
-        }
+        let reader = decrypt_blocks_request_r(config, Box::new(Cursor::new(stream.clone())), &no_headers(), blocks(&info)).await.unwrap();
+        let read = read_in_chunks(reader, chunk);
         assert_eq!(read, plain[..read.len()], "reads of {chunk} bytes");
         if chunk != 1 {
             assert_eq!(read.len(), plain.len());
@@ -446,6 +462,13 @@ async fn the_range_of_the_encrypted_stream_that_holds_a_range_of_the_object_is_c
     assert!(error.is_none());
     assert_eq!(part_start, 1);
     assert!(length > 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_object_that_no_encryption_could_have_produced_has_no_encrypted_range() {
+    let config = config();
+    let (info, _, _) = sealed_object(config, &[200_000, 100_000]).await;
+    let range = HTTPRangeSpec { is_suffix_length: false, start: 140_000, end: 150_000 };
 
     let (_, _, _, _, _, error) = ObjectInfo { size: 100, ..Default::default() }.get_decrypted_range(None);
     assert!(error.is_some(), "an object that is not encrypted has no encrypted range");
@@ -488,6 +511,17 @@ async fn a_request_for_an_encrypted_object_needs_the_keys_the_object_was_sealed_
     copy_headers.insert(::http::HeaderName::from_static("x-amz-copy-source"), "/bkt/obj".parse().unwrap());
     assert!(decrypt_object_info(env, &mut copied, Some(&request(::http::Method::PUT, copy_headers, 0))).await.1.is_none(), "a copy may carry keys for the destination");
     assert!(!decrypt_object_info(env, &mut plain, Some(&get(no_headers()))).await.0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_object_sealed_with_a_key_is_opened_only_by_the_request_that_brings_the_key() {
+    let (config, key) = (config(), [3u8; 32]);
+    let ctx = Ctx::background();
+    let env = (config, &ctx);
+    let (ssec_metadata, ssec_data) = stored(config, customer_headers(&key), &[5u8; 1000]).await;
+    let mut ssec = info_of(ssec_metadata, &ssec_data);
+    ssec.e_tag = "0123456789abcdef0123456789abcdef-99".to_string();
+    let get = |headers: ::http::HeaderMap| request(::http::Method::GET, headers, 0);
 
     let (encrypted, error) = decrypt_object_info(env, &mut ssec.clone(), Some(&get(no_headers()))).await;
     assert!(encrypted && s3lite_errkit::has(&error.unwrap(), &EncryptionError::EncryptedObject), "an SSE-C object without a key");
@@ -528,6 +562,22 @@ async fn the_checksums_of_an_encrypted_object_are_sealed_with_its_key_and_opened
     let plain = ObjectInfo { checksum: b"plain".to_vec(), ..ObjectInfo::default() };
     assert_eq!(plain.decrypt_checksum(config, &headers).await.unwrap(), b"plain");
     assert!(plain.metadata_encrypt_fn(config, &headers).await.unwrap().is_none(), "an object that is not encrypted has no metadata key");
+}
+
+/// An object sealed by the server (SSE-S3) with a short payload.
+async fn checksummed_object() -> ObjectInfo {
+    let (metadata, data) = stored(config(), s3_headers(), b"checksummed").await;
+    info_of(metadata, &data)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_opened_checksums_are_read_from_the_bytes_or_not_at_all_when_they_cannot_be_opened() {
+    let config = config();
+    let object = checksummed_object().await;
+    let headers = no_headers();
+    let encrypt = object.metadata_encrypt_fn(config, &headers).await.unwrap().expect("a server sealed object has a key for its metadata");
+    let with_checksum = ObjectInfo { checksum: encrypt("object-checksum", b"checksum bytes"), ..object.clone() };
+    let broken = ObjectInfo { checksum: vec![1, 2, 3], ..object.clone() };
 
     // the opened checksums are read from the bytes, or not at all when they cannot be opened
     assert_eq!(object.decrypt_checksums(config, 0, &headers).await, (None, false), "no checksum");
@@ -542,6 +592,11 @@ async fn the_checksums_of_an_encrypted_object_are_sealed_with_its_key_and_opened
     parts_object.decrypt_parts_checksums(config, &headers).await;
     ObjectInfo::default().decrypt_parts_checksums(config, &headers).await;
     broken.clone().decrypt_parts_checksums(config, &headers).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_key_of_a_client_sealed_object_comes_from_the_headers_of_the_request() {
+    let config = config();
 
     // the key of a client sealed object comes from the headers of the request
     let key = [8u8; 32];

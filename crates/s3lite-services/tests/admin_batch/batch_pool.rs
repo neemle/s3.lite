@@ -195,10 +195,7 @@ async fn the_retry_loop_hands_due_jobs_back_until_the_pool_stops() {
     pool.finish_job(&job, Some(&outage));
     pool.jmu.lock().job_owners.get_mut("job-l").unwrap().due = Some(Instant::now());
     let handed = tokio::time::timeout(Duration::from_secs(10), async {
-        loop {
-            if state_of(&pool, "job-l").as_deref() == Some("queued") {
-                return;
-            }
+        while state_of(&pool, "job-l").as_deref() != Some("queued") {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     })

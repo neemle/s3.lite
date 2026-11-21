@@ -21,6 +21,52 @@ struct PluginServer {
     broken: Arc<parking_lot::Mutex<Option<Answer>>>,
 }
 
+/// Whether the bytes received so far hold a whole request: the head and the body it announces.
+fn request_complete(received: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(received).to_string();
+    let Some(end) = text.find("\r\n\r\n") else { return false };
+    let announced = text.to_ascii_lowercase().lines().find_map(|line| line.strip_prefix("content-length:").map(|value| value.trim().parse::<usize>().unwrap_or(0))).unwrap_or(0);
+    received.len() >= end + 4 + announced
+}
+
+/// Reads one whole request; false when the connection ended before it was complete.
+async fn read_whole_request(stream: &mut tokio::net::TcpStream) -> bool {
+    let mut received = Vec::new();
+    let mut chunk = [0u8; 4096];
+    loop {
+        let Ok(read) = stream.read(&mut chunk).await else { return false };
+        if read == 0 {
+            return false;
+        }
+        received.extend_from_slice(&chunk[..read]);
+        if request_complete(&received) {
+            return true;
+        }
+    }
+}
+
+/// Accepts connections until the listener fails and answers each on a task of its own.
+async fn answer_connections(listener: tokio::net::TcpListener, deny: Arc<AtomicBool>, requests: Arc<AtomicUsize>, broken: Arc<parking_lot::Mutex<Option<Answer>>>) {
+    loop {
+        let Ok((stream, _)) = listener.accept().await else { return };
+        tokio::spawn(answer_connection(stream, deny.clone(), requests.clone(), broken.clone()));
+    }
+}
+
+/// Answers the one request of a connection: the decision of the plugin, or the broken answer when one is set.
+async fn answer_connection(mut stream: tokio::net::TcpStream, deny: Arc<AtomicBool>, requests: Arc<AtomicUsize>, broken: Arc<parking_lot::Mutex<Option<Answer>>>) {
+    if !read_whole_request(&mut stream).await {
+        return;
+    }
+    requests.fetch_add(1, Ordering::SeqCst);
+    let (status, body) = match broken.lock().as_ref() {
+        Some(answer) => (answer.status, answer.body.to_string()),
+        None => (200, format!("{{\"result\":{{\"allow\":{}}}}}", !deny.load(Ordering::SeqCst))),
+    };
+    let reply = format!("HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+    let _ = stream.write_all(reply.as_bytes()).await;
+}
+
 impl PluginServer {
     async fn start() -> PluginServer {
         PluginServer::start_on("127.0.0.1:0").await
@@ -31,38 +77,7 @@ impl PluginServer {
         let address = listener.local_addr().unwrap();
         let server = PluginServer { address, deny: Arc::new(AtomicBool::new(false)), requests: Arc::new(AtomicUsize::new(0)), broken: Arc::new(parking_lot::Mutex::new(None)) };
         let (deny, requests, broken) = (server.deny.clone(), server.requests.clone(), server.broken.clone());
-        tokio::spawn(async move {
-            loop {
-                let Ok((mut stream, _)) = listener.accept().await else { return };
-                let (deny, requests, broken) = (deny.clone(), requests.clone(), broken.clone());
-                tokio::spawn(async move {
-                    let mut received = Vec::new();
-                    let mut chunk = [0u8; 4096];
-                    // the head, then the body the head announces
-                    loop {
-                        let Ok(read) = stream.read(&mut chunk).await else { return };
-                        if read == 0 {
-                            return;
-                        }
-                        received.extend_from_slice(&chunk[..read]);
-                        let text = String::from_utf8_lossy(&received).to_string();
-                        if let Some(end) = text.find("\r\n\r\n") {
-                            let announced = text.to_ascii_lowercase().lines().find_map(|line| line.strip_prefix("content-length:").map(|value| value.trim().parse::<usize>().unwrap_or(0))).unwrap_or(0);
-                            if received.len() >= end + 4 + announced {
-                                break;
-                            }
-                        }
-                    }
-                    requests.fetch_add(1, Ordering::SeqCst);
-                    let (status, body) = match broken.lock().as_ref() {
-                        Some(answer) => (answer.status, answer.body.to_string()),
-                        None => (200, format!("{{\"result\":{{\"allow\":{}}}}}", !deny.load(Ordering::SeqCst))),
-                    };
-                    let reply = format!("HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
-                    let _ = stream.write_all(reply.as_bytes()).await;
-                });
-            }
-        });
+        tokio::spawn(answer_connections(listener, deny, requests, broken));
         server
     }
 

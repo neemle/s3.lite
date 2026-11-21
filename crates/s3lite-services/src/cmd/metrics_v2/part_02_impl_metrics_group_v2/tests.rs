@@ -91,14 +91,29 @@ fn a_copy_of_a_metric_is_independent_of_the_original() {
     assert!(!original.variable_labels.contains_key("server"));
 }
 
+/// Asserts that every description is fully named as expected and has a help text.
+fn assert_named(cases: Vec<(MetricDescription, &str)>) {
+    for (description, expected) in cases {
+        let name = s3lite_promkit::fq_name(&description.namespace, &description.subsystem, &description.name);
+        assert_eq!(name, expected);
+        assert!(!description.help.is_empty(), "{expected} has a help text");
+    }
+}
+
 #[test]
-fn the_descriptions_are_named_by_their_cluster_or_node_namespace() {
-    let cases = [
+fn the_cluster_capacity_descriptions_are_named_by_their_cluster_namespace() {
+    assert_named(vec![
         (get_cluster_buckets_total_md(), "minio_cluster_bucket_total"),
         (get_cluster_capacity_total_bytes_md(), "minio_cluster_capacity_raw_total_bytes"),
         (get_cluster_capacity_free_bytes_md(), "minio_cluster_capacity_raw_free_bytes"),
         (get_cluster_capacity_usage_bytes_md(), "minio_cluster_capacity_usable_total_bytes"),
         (get_cluster_capacity_usage_free_bytes_md(), "minio_cluster_capacity_usable_free_bytes"),
+    ]);
+}
+
+#[test]
+fn the_drive_descriptions_are_named_by_their_cluster_or_node_namespace() {
+    assert_named(vec![
         (get_node_drive_api_latency_md(), "minio_node_drive_latency_us"),
         (get_node_drive_used_bytes_md(), "minio_node_drive_used_bytes"),
         (get_node_drive_timeout_errors_md(), "minio_node_drive_errors_timeout"),
@@ -112,17 +127,18 @@ fn the_descriptions_are_named_by_their_cluster_or_node_namespace() {
         (get_node_drives_offline_total_md(), "minio_node_drive_offline_total"),
         (get_node_drives_online_total_md(), "minio_node_drive_online_total"),
         (get_node_drives_total_md(), "minio_node_drive_total"),
-        (get_node_standard_parity_md(), "minio_node_storage_class_standard_parity"),
-        (get_node_rrs_parity_md(), "minio_node_storage_class_rrs_parity"),
         (get_node_drives_free_inodes_md(), "minio_node_drive_free_inodes"),
         (get_node_drive_total_bytes_md(), "minio_node_drive_total_bytes"),
+    ]);
+}
+
+#[test]
+fn the_parity_and_usage_descriptions_are_named_by_their_node_or_bucket_namespace() {
+    assert_named(vec![
+        (get_node_standard_parity_md(), "minio_node_storage_class_standard_parity"),
+        (get_node_rrs_parity_md(), "minio_node_storage_class_rrs_parity"),
         (get_usage_last_scan_activity_md(), "minio_usage_last_activity_nano_seconds"),
         (get_bucket_usage_last_scan_activity_md(), "minio_bucket_usage_last_activity_nano_seconds"),
         (get_bucket_usage_quota_total_bytes_md(), "minio_bucket_quota_total_bytes"),
-    ];
-    for (description, expected) in cases {
-        let name = s3lite_promkit::fq_name(&description.namespace, &description.subsystem, &description.name);
-        assert_eq!(name, expected);
-        assert!(!description.help.is_empty(), "{expected} has a help text");
-    }
+    ]);
 }

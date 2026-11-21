@@ -2,6 +2,7 @@
 //! apply, the load at start and the refresh, and what it answers before the server is up.
 use crate::common::*;
 use crate::prelude::*;
+use s3lite_ctx::Ctx;
 use s3lite_services::s3_client::pkg::set;
 use s3lite_testkit::services_server::TestServer;
 use s3lite_time::Timestamp;
@@ -72,12 +73,9 @@ async fn a_name_that_is_no_bucket_has_no_resident_metadata() {
     assert!(s3lite_errkit::has(&sys.get_resident_cors_config("neverloaded").failure(), &BucketMetadataError::BucketMetadataNotInitialized), "a bucket whose load failed has no CORS answer either");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn every_kind_of_configuration_is_stored_and_read_back() {
-    let server = server_with_bucket("bms-update").await;
-    let sys = metadata_sys(&server);
-    let ctx = ctx();
-    let documents: Vec<(&str, String)> = vec![
+/// A document of every kind of configuration: (file name, content).
+fn config_documents() -> Vec<(&'static str, String)> {
+    vec![
         (BUCKET_POLICY_CONFIG, POLICY_DOCUMENT.to_string()),
         (BUCKET_LIFECYCLE_CONFIG, lifecycle_document()),
         (BUCKET_SSE_CONFIG, sse_document()),
@@ -87,8 +85,15 @@ async fn every_kind_of_configuration_is_stored_and_read_back() {
         (BUCKET_VERSIONING_CONFIG, versioning_document("Enabled")),
         (BUCKET_NOTIFICATION_CONFIG, format!(r#"<NotificationConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"></NotificationConfiguration>"#)),
         (BUCKET_TARGETS_FILE, r#"{"Targets":[]}"#.to_string()),
-    ];
-    for (file, document) in &documents {
+    ]
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn every_kind_of_configuration_is_stored_and_read_back() {
+    let server = server_with_bucket("bms-update").await;
+    let sys = metadata_sys(&server);
+    let ctx = ctx();
+    for (file, document) in &config_documents() {
         let updated_at = sys.update(&ctx, BUCKET, file, document.clone().into_bytes()).await.unwrap_or_else(|error| panic!("{file}: {error:#}"));
         assert!(!updated_at.is_zero(), "{file}");
     }
@@ -268,28 +273,40 @@ async fn a_metadata_that_does_not_load_is_reported_as_not_initialized_until_the_
     assert_eq!(sys.count(), 0, "a failed load leaves nothing resident");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_start_loads_all_buckets_in_batches_and_remembers_the_ones_that_failed() {
-    let server = TestServer::start("bms-init").await;
-    let objects = server.objects();
-    let sys = metadata_sys(&server);
+/// Twelve buckets, the first with a tagging document and the second with corrupt metadata, started from an empty system.
+async fn started_with_a_corrupt_bucket(server: &TestServer) -> (Arc<BucketMetadataSys>, Vec<String>) {
+    let sys = metadata_sys(server);
     let names: Vec<String> = (0..12).map(|index| format!("bucket-{index:02}")).collect();
     for name in &names {
         server.make_bucket(name).await;
     }
     sys.update(&ctx(), &names[0], BUCKET_TAGGING_CONFIG, tagging_document().into_bytes()).await.unwrap();
-    put_system_file(&server, &metadata_file(&names[1]), b"corrupt").await;
+    put_system_file(server, &metadata_file(&names[1]), b"corrupt").await;
 
     sys.reset();
     assert_eq!(sys.count(), 0);
     let shared = Arc::clone(&sys);
-    shared.initialize(&ctx(), names.clone(), Some(objects.clone())).await.unwrap();
+    shared.initialize(&ctx(), names.clone(), Some(server.objects())).await.unwrap();
+    (sys, names)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_start_loads_all_buckets_in_batches_and_remembers_the_ones_that_failed() {
+    let server = TestServer::start("bms-init").await;
+    let (sys, names) = started_with_a_corrupt_bucket(&server).await;
     assert!(sys.initialized());
     assert_eq!(sys.count(), 11, "every bucket but the one whose metadata is corrupt");
     assert!(sys.rw_mutex.read().load_failed.contains_key(&names[1]));
     assert!(s3lite_errkit::has(&sys.get_resident_cors_config(&names[1]).failure(), &BucketMetadataError::BucketMetadataNotInitialized));
     assert!(has_config_not_found(&sys.get_resident_cors_config(&names[0]).failure()), "a resident bucket without CORS has none");
     assert!(sys.get_value(&names[0]).0.tagging_config.is_some());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn memory_the_disk_no_longer_backs_is_dropped_and_metadata_set_by_hand_is_kept() {
+    let server = TestServer::start("bms-stale").await;
+    let objects = server.objects();
+    let (sys, names) = started_with_a_corrupt_bucket(&server).await;
 
     // memory the disk no longer backs is dropped
     let mut on_disk = set::create_string_set(vec![names[0].clone()]);
@@ -321,6 +338,30 @@ async fn a_distributed_start_runs_the_refresh_loop_until_the_context_ends() {
     server.app.rt.is_dist_erasure.store(false, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// Whether the refresh brought the newer tagging document of the test bucket in and dropped the bucket "gone".
+fn refreshed(sys: &BucketMetadataSys) -> bool {
+    sys.get_value(BUCKET).0.tagging_config.is_some() && sys.get_value("gone").1.is_err()
+}
+
+/// Runs the refresh loop (every 50 ms) until the memory is refreshed, then stops it.
+async fn refresh_until_the_newer_metadata_is_in(sys: &Arc<BucketMetadataSys>, ctx: &Ctx) {
+    let looping = ctx.child();
+    let stop = looping.clone();
+    let task = {
+        let sys = Arc::clone(sys);
+        tokio::spawn(async move { sys.refresh_buckets_metadata_every(&looping, Duration::from_millis(50)).await })
+    };
+    tokio::time::timeout(Duration::from_secs(60), async {
+        while !refreshed(sys) {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("the refresh brought the newer metadata in and dropped the vanished bucket");
+    stop.cancel();
+    task.await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_refresh_replaces_stale_memory_with_newer_metadata_and_drops_buckets_that_are_gone() {
     let server = server_with_bucket("bms-refresh").await;
@@ -340,25 +381,7 @@ async fn the_refresh_replaces_stale_memory_with_newer_metadata_and_drops_buckets
     put_system_file(&server, &metadata_file(BUCKET), &encoded_metadata(&newer)).await;
     assert!(sys.get_value(BUCKET).0.tagging_config.is_none());
 
-    let looping = ctx.child();
-    let stop = looping.clone();
-    let task = {
-        let sys = Arc::clone(&sys);
-        tokio::spawn(async move { sys.refresh_buckets_metadata_every(&looping, Duration::from_millis(50)).await })
-    };
-    tokio::time::timeout(Duration::from_secs(60), async {
-        loop {
-            let refreshed = sys.get_value(BUCKET).0.tagging_config.is_some() && sys.get_value("gone").1.is_err();
-            if refreshed {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    })
-    .await
-    .expect("the refresh brought the newer metadata in and dropped the vanished bucket");
-    stop.cancel();
-    task.await.unwrap();
+    refresh_until_the_newer_metadata_is_in(&sys, &ctx).await;
     assert!(sys.get_value("other").1.is_ok(), "a resident bucket keeps its metadata through a failed refresh");
 }
 

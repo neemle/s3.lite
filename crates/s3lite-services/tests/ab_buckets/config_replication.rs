@@ -110,6 +110,10 @@ fn a_document_is_validated_the_way_the_save_of_the_metadata_validates_it() {
     assert_eq!(key, bucket_config_payload("b", BUCKET_POLICY_CONFIG, POLICY_REORDERED.as_bytes().to_vec(), false).unwrap().1, "reordered sets share the comparison key");
     assert!(bucket_config_payload("b", BUCKET_POLICY_CONFIG, b"{broken".to_vec(), false).is_err());
     assert_eq!(bucket_config_payload("b", BUCKET_POLICY_CONFIG, br#"{"Version":"2012-10-17","Statement":[]}"#.to_vec(), false).unwrap(), (Vec::new(), Vec::new()));
+}
+
+#[test]
+fn a_quota_and_the_xml_documents_are_validated_the_way_the_save_of_the_metadata_validates_them() {
     // quota
     let (data, key) = bucket_config_payload("b", BUCKET_QUOTA_CONFIG_FILE, br#"{"quota":10,"quotatype":"hard"}"#.to_vec(), false).unwrap();
     assert!(!data.is_empty() && !key.is_empty());
@@ -120,6 +124,10 @@ fn a_document_is_validated_the_way_the_save_of_the_metadata_validates_it() {
     assert!(bucket_config_payload("b", BUCKET_SSE_CONFIG, b"<x/>".to_vec(), false).is_err());
     assert_eq!(bucket_config_payload("b", OBJECT_LOCK_CONFIG, LOCK_ENABLED.as_bytes().to_vec(), false).unwrap().1, LOCK_ENABLED.as_bytes());
     assert!(bucket_config_payload("b", OBJECT_LOCK_CONFIG, b"<x/>".to_vec(), false).is_err());
+}
+
+#[test]
+fn the_versioning_document_and_any_other_file_are_validated_the_way_the_save_of_the_metadata_validates_them() {
     // versioning of a bucket with object lock stays enabled; a suspended document of a bucket without lock stays as it is
     assert_eq!(bucket_config_payload("b", BUCKET_VERSIONING_CONFIG, VERSIONING_SUSPENDED.as_bytes().to_vec(), true).unwrap().0, ENABLED_BUCKET_VERSIONING_CONFIG.as_slice());
     assert_eq!(bucket_config_payload("b", BUCKET_VERSIONING_CONFIG, VERSIONING_SUSPENDED.as_bytes().to_vec(), false).unwrap().0, VERSIONING_SUSPENDED.as_bytes());
@@ -132,11 +140,14 @@ fn file(name: &str) -> BucketConfigFile<'_> {
     BucketConfigFile { bucket: "b", file: name, lock_enabled: false }
 }
 
+/// The state of a file of the bucket created at the moment 1000.
+fn state(data: &[u8], at: Timestamp, name: &str) -> BucketConfigState {
+    new_bucket_config_state(file(name), data.to_vec(), at, moment(1_000)).unwrap()
+}
+
 #[test]
 fn a_state_is_valid_from_the_creation_of_the_bucket_and_real_when_it_came_after_it() {
     let created = moment(1_000);
-    let state = |data: &[u8], at: Timestamp, name: &str| new_bucket_config_state(file(name), data.to_vec(), at, created).unwrap();
-
     let after = state(b"data", moment(2_000), "other.xml");
     assert!(after.valid && after.real && after.candidate());
     assert_eq!(after.at, moment(2_000));
@@ -147,6 +158,11 @@ fn a_state_is_valid_from_the_creation_of_the_bucket_and_real_when_it_came_after_
     assert!(baseline.valid && !baseline.real && baseline.candidate(), "a baseline with content is a candidate");
     let empty_baseline = state(b"", Timestamp::zero(), "other.xml");
     assert!(!empty_baseline.candidate());
+}
+
+#[test]
+fn a_state_is_not_valid_before_the_creation_of_the_bucket_and_a_deletion_is_not_always_a_change() {
+    let created = moment(1_000);
 
     // before the bucket existed: not valid
     let early = state(b"data", moment(500), "other.xml");

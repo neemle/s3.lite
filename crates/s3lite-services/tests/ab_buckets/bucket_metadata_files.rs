@@ -3,6 +3,7 @@
 use crate::common::*;
 use crate::prelude::*;
 use s3lite_services::internal::kms;
+use s3lite_testkit::services_server::TestServer;
 use s3lite_time::Timestamp;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -161,7 +162,7 @@ async fn a_cors_document_that_does_not_parse_leaves_the_rest_of_the_metadata_usa
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn every_configuration_kind_is_parsed_and_the_first_error_is_returned() {
+async fn every_configuration_kind_is_parsed() {
     let server = server_with_bucket("bmf-parse").await;
     let cfg = &server.app.cfg;
     let mut metadata = BucketMetadata {
@@ -188,8 +189,12 @@ async fn every_configuration_kind_is_parsed_and_the_first_error_is_returned() {
     legacy_sse.parse_all_configs(cfg).await.unwrap();
     assert!(legacy_sse.sse_config.is_some());
     assert!(String::from_utf8_lossy(&legacy_sse.encryption_config_xml).contains("ServerSideEncryptionConfiguration"));
+}
 
-    // one broken document of each kind
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_broken_document_of_any_kind_is_an_error() {
+    let server = server_with_bucket("bmf-parse-broken").await;
+    let cfg = &server.app.cfg;
     let broken: Vec<(&str, Box<dyn Fn(&mut BucketMetadata)>)> = vec![
         ("policy", Box::new(|metadata: &mut BucketMetadata| metadata.policy_config_json = b"{broken".to_vec())),
         ("notification", Box::new(|metadata: &mut BucketMetadata| metadata.notification_config_xml = b"<NotificationConfiguration>".to_vec())),
@@ -209,12 +214,9 @@ async fn every_configuration_kind_is_parsed_and_the_first_error_is_returned() {
     }
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_configuration_files_of_older_releases_move_into_the_metadata_file() {
-    let server = server_with_bucket("bmf-legacy").await;
-    let ctx = ctx();
-    let objects = server.objects();
-    let files: Vec<(&str, String)> = vec![
+/// The configuration files of older releases: (file name, content).
+fn legacy_files() -> Vec<(&'static str, String)> {
+    vec![
         (BUCKET_POLICY_CONFIG, POLICY_DOCUMENT.to_string()),
         (BUCKET_LIFECYCLE_CONFIG, lifecycle_document()),
         (BUCKET_SSE_CONFIG, sse_document()),
@@ -225,19 +227,41 @@ async fn the_configuration_files_of_older_releases_move_into_the_metadata_file()
         (BUCKET_TARGETS_FILE, r#"{"Targets":[]}"#.to_string()),
         (LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG_FILE, LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG.to_string()),
         (BUCKET_REPLICATION_CONFIG, "<unreadable>".to_string()),
-    ];
-    let mut metadata = BucketMetadata { name: BUCKET.into(), ..Default::default() };
-    for (file, document) in &files {
-        put_system_file(&server, &format!("{BUCKET_META_PREFIX}/{BUCKET}/{file}"), document.as_bytes()).await;
+    ]
+}
+
+/// Puts the legacy configuration files of the test bucket into the system directory.
+async fn store_legacy_files(server: &TestServer) {
+    for (file, document) in &legacy_files() {
+        put_system_file(server, &format!("{BUCKET_META_PREFIX}/{BUCKET}/{file}"), document.as_bytes()).await;
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_configuration_files_of_older_releases_are_found_with_their_creation_time() {
+    let server = server_with_bucket("bmf-legacy-found").await;
+    let ctx = ctx();
+    let objects = server.objects();
+    store_legacy_files(&server).await;
+    let mut metadata = BucketMetadata { name: BUCKET.into(), ..Default::default() };
     let found = metadata.get_all_legacy_configs(&ctx, &objects).await.unwrap();
-    assert_eq!(found.len(), files.len());
+    assert_eq!(found.len(), legacy_files().len());
     assert!(!metadata.created.is_zero(), "the creation of the bucket is the time of its oldest legacy file");
 
     // the legacy flag of the metadata itself counts as an object lock document
     let mut flagged = BucketMetadata { name: "flagged".into(), lock_enabled: true, ..Default::default() };
     let flagged_configs = flagged.get_all_legacy_configs(&ctx, &objects).await.unwrap();
     assert!(!flagged.lock_enabled && flagged_configs.contains_key(OBJECT_LOCK_CONFIG));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_configuration_files_of_older_releases_move_into_the_metadata_file() {
+    let server = server_with_bucket("bmf-legacy").await;
+    let ctx = ctx();
+    let objects = server.objects();
+    store_legacy_files(&server).await;
+    let mut metadata = BucketMetadata { name: BUCKET.into(), ..Default::default() };
+    let found = metadata.get_all_legacy_configs(&ctx, &objects).await.unwrap();
 
     metadata.apply_legacy_configs(&found);
     assert_eq!(metadata.policy_config_json, POLICY_DOCUMENT.as_bytes());
@@ -250,8 +274,11 @@ async fn the_configuration_files_of_older_releases_move_into_the_metadata_file()
     assert_eq!(metadata.object_lock_config_xml, lock_document().as_bytes());
     assert_eq!(metadata.versioning_config_xml, ENABLED_BUCKET_VERSIONING_CONFIG.as_slice());
     assert!(!metadata.policy_config_updated_at.is_zero(), "the times follow the creation");
+}
 
-    // the object-lock marker file counts only with its exact content, other names are ignored
+#[test]
+fn the_object_lock_marker_file_counts_only_with_its_exact_content() {
+    // other names are ignored
     let mut other = BucketMetadata::default();
     other.apply_legacy_configs(&HashMap::from([(LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG_FILE.to_string(), b"{}".to_vec()), ("unknown".to_string(), b"x".to_vec())]));
     assert!(other.object_lock_config_xml.is_empty());
@@ -311,7 +338,6 @@ async fn the_remote_targets_are_stored_encrypted_when_a_key_service_is_configure
     *server.app.cfg.kms.write() = Some(builtin_kms());
     let sys = metadata_sys(&server);
     let ctx = ctx();
-    let objects = server.objects();
 
     sys.update(&ctx, BUCKET, BUCKET_TARGETS_FILE, br#"{"Targets":[]}"#.to_vec()).await.unwrap();
     let stored = sys.get_value(BUCKET).0;
@@ -321,6 +347,14 @@ async fn the_remote_targets_are_stored_encrypted_when_a_key_service_is_configure
     assert_eq!(sys.get_bucket_targets_config(BUCKET).await.unwrap().targets.len(), 0);
     sys.reset();
     assert_eq!(sys.get_bucket_targets_config(BUCKET).await.unwrap().targets.len(), 0, "the encrypted targets are read back");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_targets_stored_in_the_clear_are_encrypted_by_the_next_load() {
+    let server = server_with_bucket("bmf-targets-migrate").await;
+    *server.app.cfg.kms.write() = Some(builtin_kms());
+    let ctx = ctx();
+    let objects = server.objects();
 
     // targets that were stored in the clear before the key service was configured are encrypted by the next load
     let mut plain = new_bucket_metadata(BUCKET);

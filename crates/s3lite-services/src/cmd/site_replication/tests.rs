@@ -127,6 +127,12 @@ fn the_state_of_cors_is_ordered_by_time_then_kind_then_content() {
     assert_eq!(compare_cors_replication_states(&live(b"x", 5), &live(b"", 5)), -1);
     assert_eq!(compare_cors_replication_states(&live(b"a", 5), &live(b"b", 5)), -1);
     assert_eq!(compare_cors_replication_states(&live(b"b", 5), &live(b"a", 5)), 1);
+}
+
+#[test]
+fn the_states_of_cors_are_equal_when_their_time_kind_and_content_are() {
+    let at = |secs: i64| Timestamp::from_unix(secs, 0).unwrap();
+    let live = |payload: &[u8], secs: i64| new_cors_replication_state(payload, at(secs));
     assert!(equal_cors_replication_states(&live(b"a", 5), &live(b"a", 5)));
     assert!(equal_cors_replication_states(&live(b"", 5), &live(b"", 5)));
     assert!(live(b"x", 5).encoded_payload().is_some() && live(b"", 5).encoded_payload().is_none());

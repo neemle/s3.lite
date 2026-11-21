@@ -55,6 +55,17 @@ async fn the_endpoints_of_the_targets_are_probed_and_the_time_they_were_down_add
     sys.check_endpoints(&ctx).await;
     let back = sys.health_stats();
     assert!(back[&remote.host()].online && back[&remote.host()].offline_duration > Duration::ZERO, "the time it was down is kept");
+    ctx.cancel();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_listed_targets_tell_their_endpoints_online_and_a_rebuilt_map_keeps_what_is_known() {
+    let ctx = Ctx::background().child();
+    let (_app, sys) = system(&ctx);
+    let remote = Fake::start(|_| Resp::new(200)).await;
+    sys.targets_map.lock().insert("src".to_string(), vec![target(&remote.host(), "dst"), target("127.0.0.1:1", "dst")]);
+    sys.reload_health_checkers(&ctx);
+    sys.check_endpoints(&ctx).await;
 
     let listed = sys.list_targets(&ctx, "src", "replication");
     assert!(listed.iter().find(|listed| listed.endpoint == remote.host()).unwrap().online);

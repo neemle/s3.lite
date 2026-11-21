@@ -160,11 +160,9 @@ async fn a_user_without_a_mapping_or_an_unknown_one_has_nothing_to_deny_with() {
     assert!(iam_sys.policy_sets_for_explicit_deny(&stranger).await[0].is_empty());
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_tags_an_unread_object_might_carry_are_derived_from_the_conditions_of_the_policies() {
-    let server = TestServer::start("derived-tags").await;
-    let auth = AuthCtx::of(server.app);
-    let text = serde_json::json!({"Version": "2012-10-17", "Statement": [
+/// The policy of the user whose tag candidates the tests below derive: two grants that need tags and a deny on a tag.
+fn tag_conditions_policy() -> String {
+    serde_json::json!({"Version": "2012-10-17", "Statement": [
         {"Effect": "Allow", "Action": ["s3:GetObject"], "Resource": BUCKET_OBJECTS,
          "Condition": {"StringEquals": {"s3:ExistingObjectTag/team": "blue", "s3:ExistingObjectTag/tier": "gold"}}},
         {"Effect": "Allow", "Action": ["s3:GetObject"], "Resource": BUCKET_OBJECTS,
@@ -172,7 +170,14 @@ async fn the_tags_an_unread_object_might_carry_are_derived_from_the_conditions_o
         {"Effect": "Deny", "Action": ["s3:GetObject"], "Resource": BUCKET_OBJECTS,
          "Condition": {"StringEquals": {"s3:ExistingObjectTag/legal": "hold"}}},
     ]})
-    .to_string();
+    .to_string()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_tags_an_unread_object_might_carry_are_derived_from_the_conditions_of_the_policies() {
+    let server = TestServer::start("derived-tags").await;
+    let auth = AuthCtx::of(server.app);
+    let text = tag_conditions_policy();
     let user = server.add_user("tagger", "taggersecret1234567", Some(&text)).await;
     let head = request_head("GET", "/bucket/key");
     let ctx = request_ctx(&user, false, ObjectScope::new("bucket", "key"));
@@ -192,6 +197,16 @@ async fn the_tags_an_unread_object_might_carry_are_derived_from_the_conditions_o
     assert_eq!(authorize_request_with_unread_tags(&auth, &ctx, &head, policy::GET_OBJECT_ACTION, &missing).await, ERR_ACCESS_DENIED, "a client error is not a reason to guess");
     let allowed_head = request_head("PUT", "/bucket/key");
     assert_eq!(authorize_request_with_tag_candidates(&auth, &ctx, &allowed_head, policy::PUT_OBJECT_ACTION, ERR_ACCESS_DENIED).await, ERR_ACCESS_DENIED);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_tags_of_an_object_are_returned_only_to_a_caller_who_may_read_them() {
+    let server = TestServer::start("derived-tags-header").await;
+    let auth = AuthCtx::of(server.app);
+    let text = tag_conditions_policy();
+    let user = server.add_user("tagger", "taggersecret1234567", Some(&text)).await;
+    let head = request_head("GET", "/bucket/key");
+    let ctx = request_ctx(&user, false, ObjectScope::new("bucket", "key"));
 
     // whether the tags of an object may be returned to this caller
     assert!(!can_return_object_tags_header(&auth, &ctx, &head, "", "team=blue&tier=gold").await, "this caller may not read tags");

@@ -76,7 +76,7 @@ fn the_paths_the_drives_are_scanning_come_and_go_with_their_updaters() {
 }
 
 #[test]
-fn the_report_lists_the_cycle_the_active_paths_and_the_operations_that_happened() {
+fn the_report_lists_the_cycle() {
     let app = AppState::new();
     let metrics = ScannerMetrics::default();
     assert!(metrics.get_cycle().is_none());
@@ -85,20 +85,28 @@ fn the_report_lists_the_cycle_the_active_paths_and_the_operations_that_happened(
     let cycle = CurrentScannerCycle { current: 4, next: 5, started: Timestamp::now(), cycle_completed: vec![Timestamp::now()] };
     metrics.set_cycle(Some(&cycle));
     assert_eq!(metrics.get_cycle().unwrap().current, 4);
+
+    let report = metrics.report(&app.rt);
+    assert_eq!(report.current_cycle, 4);
+    assert_eq!(report.cycles_completed_at.len(), 1);
+    metrics.set_cycle(None);
+    assert!(metrics.get_cycle().is_none());
+}
+
+#[test]
+fn the_report_lists_the_active_paths_and_the_operations_that_happened() {
+    let app = AppState::new();
+    let metrics = ScannerMetrics::default();
     metrics.time(ScannerMetricApplyAll)();
     metrics.time_ilm(lifecycle::DELETE_ACTION)(3);
     let (update, _finish) = metrics.current_path_updater("/drive1", "bucket");
     update("bucket/dir");
 
     let report = metrics.report(&app.rt);
-    assert_eq!(report.current_cycle, 4);
-    assert_eq!(report.cycles_completed_at.len(), 1);
     assert_eq!(report.life_time_ops.get("ApplyAll"), Some(&1));
     assert!(report.last_minute.actions.contains_key("ApplyAll"));
     assert_eq!(report.life_time_ilm.values().copied().sum::<u64>(), 3);
     assert_eq!(report.last_minute.ilm.len(), 1);
     assert_eq!(report.active_paths.len(), 1);
-    metrics.set_cycle(None);
-    assert!(metrics.get_cycle().is_none());
     assert_eq!(metrics.operations[ScannerMetricApplyAll as usize].load(Ordering::SeqCst), 1);
 }

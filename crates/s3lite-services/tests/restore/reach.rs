@@ -3,7 +3,7 @@ use crate::fixture::{BUCKET, Node, eventually, has_restored_copy, payload, rewri
 use s3lite_ctx::Ctx;
 use s3lite_errkit::{find, has};
 use s3lite_ports::cmd::{ObjectLayer, ObjectOptions, ObjectRef};
-use s3lite_testkit::drive_faults::{DriveHook, Op, Rule};
+use s3lite_testkit::drive_faults::{DriveFaults, DriveHook, Op, Rule};
 use s3lite_types::cmd::{EndpointCtx, InsufficientWriteQuorum, RestoreError, create_server_endpoints};
 use s3lite_types::reloc::layout::PoolDisksLayout;
 use std::sync::Arc;
@@ -59,6 +59,15 @@ async fn a_restore_is_refused_while_a_server_of_the_cluster_cannot_be_reached() 
     eventually("the marker is cleared", || async { node.try_info("o").await.is_some_and(|info| !info.restore_ongoing) }).await;
 }
 
+/// Moves the directory of the object "o" on each of the four drives of the pool `from` to the same drive of the pool `to`.
+async fn move_the_object_between_pools(paths: Vec<String>, from: usize, to: usize) {
+    for drive in 0..4 {
+        let source = std::path::Path::new(&paths[from * 4 + drive]).join(BUCKET).join("o");
+        copy_tree(&source, &std::path::Path::new(&paths[to * 4 + drive]).join(BUCKET).join("o"));
+        std::fs::remove_dir_all(&source).expect("moved away");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_version_that_moved_to_another_pool_meanwhile_is_not_published() {
     let node = Node::start_pools("reach-moved", 2).await;
@@ -66,18 +75,16 @@ async fn a_version_that_moved_to_another_pool_meanwhile_is_not_published() {
     let paths = drive_paths(&node);
     let from = if std::path::Path::new(&paths[0]).join(BUCKET).join("o").exists() { 0 } else { 1 };
     let to = 1 - from;
-    *node.tier.on_get.lock() = Some(Arc::new(move || {
-        let paths = paths.clone();
-        Box::pin(async move {
-            for drive in 0..4 {
-                let source = std::path::Path::new(&paths[from * 4 + drive]).join(BUCKET).join("o");
-                copy_tree(&source, &std::path::Path::new(&paths[to * 4 + drive]).join(BUCKET).join("o"));
-                std::fs::remove_dir_all(&source).expect("moved away");
-            }
-        })
-    }));
+    *node.tier.on_get.lock() = Some(Arc::new(move || Box::pin(move_the_object_between_pools(paths.clone(), from, to))));
     let error = node.restore("o", 1).await.expect_err("the version lives in the other pool now");
     assert!(has(&error, &RestoreError::RestoreMoved), "{error:#}");
+}
+
+/// Makes the reads of the entries fail on the first three drives.
+async fn fail_the_reads_on_three_drives(faults: Arc<DriveFaults>) {
+    for drive in 0..3 {
+        faults.inject(Rule::failing(Op::ReadXl, drive));
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -85,14 +92,7 @@ async fn a_version_that_cannot_be_read_when_the_copy_is_published_fails_the_rest
     let (node, _) = node_with_object("reach-unreadable-at-commit").await;
     *node.server.app.ilm.restore_recovery_delays.write() = vec![Duration::from_millis(50); 2];
     let faults = node.faults.clone();
-    *node.tier.on_get.lock() = Some(Arc::new(move || {
-        let faults = faults.clone();
-        Box::pin(async move {
-            for drive in 0..3 {
-                faults.inject(Rule::failing(Op::ReadXl, drive));
-            }
-        })
-    }));
+    *node.tier.on_get.lock() = Some(Arc::new(move || Box::pin(fail_the_reads_on_three_drives(faults.clone()))));
     let error = node.restore("o", 1).await.expect_err("the drives cannot be read");
     assert!(!has(&error, &RestoreError::RestoreMoved), "{error:#}");
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -277,6 +277,18 @@ async fn an_entry_that_keeps_inline_data_keeps_it_in_the_status_update() {
     assert!(status.attempt.is_some());
 }
 
+/// Takes the object lock of "o" and never lets it go; `release` runs 300 ms later.
+async fn hold_the_object_lock_and_release_later(objects: Arc<dyn ObjectLayer>, release: impl FnOnce() + Send + 'static) {
+    let lock = objects.new_object_ns_lock(BUCKET, "o");
+    let wait = s3lite_services::domain::kernel::dynamic_timeouts::new_dynamic_timeout(Duration::from_secs(30), Duration::from_secs(30));
+    let context = lock.get_lock(&Ctx::background(), &wait).await.expect("lock");
+    std::mem::forget((lock, context));
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        release();
+    });
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_restore_that_loses_its_lock_while_it_waits_for_the_object_lock_is_abandoned() {
     let (node, _) = node_with_object("reach-object-lock").await;
@@ -284,17 +296,8 @@ async fn a_restore_that_loses_its_lock_while_it_waits_for_the_object_lock_is_aba
     let owner = status.owner.clone().expect("owner");
     let objects = node.objects();
     *node.tier.on_get.lock() = Some(Arc::new(move || {
-        let (objects, owner) = (objects.clone(), owner.clone());
-        Box::pin(async move {
-            let lock = objects.new_object_ns_lock(BUCKET, "o");
-            let wait = s3lite_services::domain::kernel::dynamic_timeouts::new_dynamic_timeout(Duration::from_secs(30), Duration::from_secs(30));
-            let context = lock.get_lock(&Ctx::background(), &wait).await.expect("lock");
-            std::mem::forget((lock, context));
-            tokio::spawn(async move {
-                tokio::time::sleep(Duration::from_millis(300)).await;
-                owner.release();
-            });
-        })
+        let owner = owner.clone();
+        Box::pin(hold_the_object_lock_and_release_later(objects.clone(), move || owner.release()))
     }));
     node.rehydrate("o", &status, &posted).await.expect_err("the restore lock was lost while the object lock was awaited");
 }

@@ -63,7 +63,7 @@ fn sealed_key(info: &ObjectInfo) -> Option<String> {
     info.user_defined.get(crypto::META_SEALED_KEY_S3).cloned()
 }
 
-fn rewrite_of<'a>(rotate: &'a BatchJobKeyRotateV1, ctx: &'a Ctx, server: &TestServer, objects: &'a Arc<dyn ObjectLayer>, sse_kms: bool, versioned: bool) -> ObjectRewrite<'a> {
+fn rewrite_of<'a>(rotate: &'a BatchJobKeyRotateV1, ctx: &'a Ctx, server: &TestServer, objects: &'a Arc<dyn ObjectLayer>, (sse_kms, versioned): (bool, bool)) -> ObjectRewrite<'a> {
     ObjectRewrite { rotate, ctx, api: &**objects, app: server.app, sse_kms, versioned, version_suspended: false }
 }
 
@@ -82,7 +82,7 @@ async fn a_version_with_legacy_data_is_read_and_written_again_with_a_new_key() {
     server.make_bucket(BUCKET).await;
     let before = put_encrypted(&server, "old", &[5u8; 300]).await;
     let (objects, ctx, rotate) = (server.objects(), Ctx::background(), rotation(SSES3));
-    let rewrite = rewrite_of(&rotate, &ctx, &server, &objects, false, false);
+    let rewrite = rewrite_of(&rotate, &ctx, &server, &objects, (false, false));
 
     rewrite_legacy(&rewrite, &before, -1).await.expect("the rewrite");
 
@@ -98,7 +98,7 @@ async fn the_copy_that_was_read_in_a_pool_is_the_one_that_is_written_again() {
     server.make_bucket(BUCKET).await;
     let before = put_encrypted(&server, "pooled", &[6u8; 200]).await;
     let (objects, ctx, rotate) = (server.objects(), Ctx::background(), rotation(SSES3));
-    let rewrite = rewrite_of(&rotate, &ctx, &server, &objects, false, false);
+    let rewrite = rewrite_of(&rotate, &ctx, &server, &objects, (false, false));
 
     rewrite_legacy(&rewrite, &before, 0).await.expect("the rewrite in the pool");
 
@@ -112,7 +112,7 @@ async fn a_kms_version_keeps_its_context_and_a_versioned_bucket_gets_the_null_ve
     server.make_bucket(BUCKET).await;
     let before = put_sealed(&server, "kms", &[7u8; 100], &sse_kms_with_context()).await;
     let (objects, ctx, rotate) = (server.objects(), Ctx::background(), rotation(SSEKMS));
-    let rewrite = rewrite_of(&rotate, &ctx, &server, &objects, true, true);
+    let rewrite = rewrite_of(&rotate, &ctx, &server, &objects, (true, true));
 
     let mut plan = RewritePlan { destination: rewrite.options_of(""), object: before.duplicate(), pool: -1, encryption: rewrite.new_encryption().await.expect("encryption") };
     assert!(plan.encryption.context.0.is_empty(), "the job gives no context");
@@ -131,7 +131,7 @@ async fn a_version_whose_source_is_gone_fails_the_rewrite() {
     server.make_bucket(BUCKET).await;
     let before = put_encrypted(&server, "gone", &[8u8; 100]).await;
     let (objects, ctx, rotate) = (server.objects(), Ctx::background(), rotation(SSES3));
-    let rewrite = rewrite_of(&rotate, &ctx, &server, &objects, false, false);
+    let rewrite = rewrite_of(&rotate, &ctx, &server, &objects, (false, false));
     server.delete_object(BUCKET, "gone", ObjectOptions::default()).await.expect("deleted");
     assert!(rewrite_legacy(&rewrite, &before, -1).await.is_err());
 }

@@ -23,7 +23,7 @@ fn the_counters_count_the_known_reasons_and_ignore_the_others() {
 }
 
 #[test]
-fn an_error_of_an_expiry_is_classified_by_what_it_says_about_the_version() {
+fn an_error_of_an_expiry_that_found_nothing_to_expire_or_stopped_the_delete_of_all_versions_is_classified() {
     let classified = |error: Error| ilm_expiry_not_done(Some(&error));
     assert_eq!(ilm_expiry_not_done(None), (String::new(), false));
     assert_eq!(classified(Error::new(ObjectNotFound::default())), (String::new(), false));
@@ -31,6 +31,11 @@ fn an_error_of_an_expiry_is_classified_by_what_it_says_about_the_version() {
     assert_eq!(classified(DeleteAllError::DeleteAllTiered.into()), (ILM_INCOMPLETE_TIER_UNSUPPORTED.to_string(), true));
     assert_eq!(classified(DeleteAllError::DeleteAllChanged.into()), (ILM_INCOMPLETE_CHANGED.to_string(), true));
     assert_eq!(classified(DeleteAllError::DeleteAllBudget.into()), (ILM_INCOMPLETE_BUDGET.to_string(), true));
+}
+
+#[test]
+fn an_error_of_an_expiry_that_the_version_refuses_or_the_storage_fails_is_classified() {
+    let classified = |error: Error| ilm_expiry_not_done(Some(&error));
     assert_eq!(classified(LifecycleError::LifecycleNotApplicable.into()), (ILM_INCOMPLETE_NOT_APPLICABLE.to_string(), true));
     assert_eq!(classified(Error::new(ObjectLocked::default())), (ILM_INCOMPLETE_LOCKED.to_string(), true));
     assert_eq!(classified(Error::new(InsufficientReadQuorum::default())), (ILM_INCOMPLETE_HISTORY_UNAVAILABLE.to_string(), true));

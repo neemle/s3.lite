@@ -104,13 +104,17 @@ fn tag_maps_are_parsed_from_encoded_tags() {
 }
 
 #[test]
-fn a_rule_is_valid_when_its_type_filters_and_purge_make_sense() {
+fn a_rule_is_valid_when_its_type_and_filters_make_sense() {
     assert!(rule("object").ensure_valid().is_ok());
     assert!(rule("deleted").ensure_valid().is_ok());
     assert!(rule("weird").ensure_valid().failure().to_string().contains("invalid batch-expire type"));
     assert!(BatchJobExpireFilter { tags: vec![pair("a", "b")], ..rule("deleted") }.ensure_valid().failure().to_string().contains("can't have tags or metadata"));
     assert!(BatchJobExpireFilter { metadata: vec![pair("a", "b")], ..rule("deleted") }.ensure_valid().is_err());
     assert!(BatchJobExpireFilter { tags: vec![pair("", "b")], ..rule("object") }.ensure_valid().failure().to_string().contains("key can't be empty"));
+}
+
+#[test]
+fn a_rule_is_valid_when_its_purge_size_and_dates_make_sense() {
     assert!(BatchJobExpireFilter { purge: BatchJobExpirePurge { retain_versions: -1, ..Default::default() }, ..rule("object") }.ensure_valid().is_err());
     assert!(BatchJobExpirePurge { retain_versions: 3, ..Default::default() }.ensure_valid().is_ok());
     assert!(BatchJobExpireFilter { size: sized(serde_json::json!({"lessThan": 10, "greaterThan": 20})), ..rule("object") }.ensure_valid().is_err());

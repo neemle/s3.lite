@@ -15,27 +15,30 @@ pub(crate) enum Answer {
     Silent,
 }
 
+/// One connection of a node: it reads the request and answers it as `answer` says (or never does).
+async fn serve_connection(mut connection: tokio::net::TcpStream, answer: Answer) {
+    let mut request = [0u8; 4096];
+    let _ = connection.read(&mut request).await;
+    let reply: &[u8] = match answer {
+        Answer::Live => b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        Answer::Broken => b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        Answer::Silent => {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            return;
+        }
+    };
+    let _ = connection.write_all(reply).await;
+    let _ = connection.shutdown().await;
+}
+
 /// A node on a port of its own; every connection is served as `answer` says.
 pub(crate) async fn node(answer: Answer) -> (String, tokio::task::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap().to_string();
     let serving = tokio::spawn(async move {
         loop {
-            let Ok((mut connection, _)) = listener.accept().await else { return };
-            tokio::spawn(async move {
-                let mut request = [0u8; 4096];
-                let _ = connection.read(&mut request).await;
-                let reply: &[u8] = match answer {
-                    Answer::Live => b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                    Answer::Broken => b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                    Answer::Silent => {
-                        tokio::time::sleep(Duration::from_secs(30)).await;
-                        return;
-                    }
-                };
-                let _ = connection.write_all(reply).await;
-                let _ = connection.shutdown().await;
-            });
+            let Ok((connection, _)) = listener.accept().await else { return };
+            tokio::spawn(serve_connection(connection, answer));
         }
     });
     (address, serving)

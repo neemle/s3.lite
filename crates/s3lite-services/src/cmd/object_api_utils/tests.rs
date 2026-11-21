@@ -343,25 +343,26 @@ async fn the_index_of_a_compress_stream_is_the_same_for_every_caller() {
     assert_eq!((stream.index)(), (stream.index)());
 }
 
+/// Reads the whole blocking reader, then closes it.
+fn drain_and_close(reader: Box<dyn s3lite_rt::io::ReadCloser>) -> Vec<u8> {
+    let mut stored = Vec::new();
+    let mut buffer = [0u8; 4096];
+    loop {
+        let count = reader.read_into(&mut buffer).expect("read");
+        if count == 0 {
+            break;
+        }
+        stored.extend_from_slice(&buffer[..count]);
+    }
+    reader.close().expect("close");
+    stored
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_blocking_compress_reader_hands_out_the_stream_and_closes_it() {
     let data = vec![b'z'; 100_000];
     let (reader, mut index) = new_s2_compress_reader(Box::new(std::io::Cursor::new(data.clone())), data.len() as i64, false);
-    let stored = tokio::task::spawn_blocking(move || {
-        let mut stored = Vec::new();
-        let mut buffer = [0u8; 4096];
-        loop {
-            let count = reader.read_into(&mut buffer).expect("read");
-            if count == 0 {
-                break;
-            }
-            stored.extend_from_slice(&buffer[..count]);
-        }
-        reader.close().expect("close");
-        stored
-    })
-    .await
-    .expect("blocking task");
+    let stored = tokio::task::spawn_blocking(move || drain_and_close(reader)).await.expect("blocking task");
     assert!(!stored.is_empty() && stored.len() < data.len());
     assert!(index().is_empty(), "no index below the minimum size");
 }

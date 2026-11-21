@@ -18,8 +18,8 @@ fn sorted(map_keys: impl Iterator<Item = String>) -> Vec<String> {
     keys
 }
 
-async fn populate(server: &TestServer) -> Arc<dyn IAMStorageAPI> {
-    let iam = server.iam();
+/// Stores a policy that stays, one that is deleted again, a user that stays and one that is deleted again.
+async fn populate_policies_and_users(iam: &Arc<IAMSys>) {
     let ctx = ctx();
     iam.set_policy(&ctx, "read-data", policy_of(READ_DATA_POLICY)).await.unwrap();
     iam.set_policy(&ctx, "write-data", policy_of(WRITE_DATA_POLICY)).await.unwrap();
@@ -28,6 +28,11 @@ async fn populate(server: &TestServer) -> Arc<dyn IAMStorageAPI> {
         iam.create_user(&ctx, user, user_request(&format!("{user}-secret-key"))).await.unwrap();
     }
     iam.delete_user(&ctx, "bob", true).await.unwrap();
+}
+
+/// Stores a group that stays and one whose last member leaves, and the mappings of a user, a group and a federated user.
+async fn populate_groups_and_mappings(iam: &Arc<IAMSys>) {
+    let ctx = ctx();
     iam.add_users_to_group(&ctx, "devs", names(&["alice"])).await.unwrap();
     iam.add_users_to_group(&ctx, "gone", names(&["alice"])).await.unwrap();
     iam.remove_users_from_group(&ctx, "gone", names(&["alice"])).await.1.unwrap();
@@ -35,14 +40,20 @@ async fn populate(server: &TestServer) -> Arc<dyn IAMStorageAPI> {
     iam.policy_db_set(&ctx, MappedPolicyKey { name: "alice", user_type: REG_USER, is_group: false }, "read-data").await.unwrap();
     iam.policy_db_set(&ctx, MappedPolicyKey { name: "devs", user_type: REG_USER, is_group: true }, "read-data").await.unwrap();
     iam.policy_db_set(&ctx, MappedPolicyKey { name: "cn=virtual", user_type: STS_USER, is_group: false }, "read-data").await.unwrap();
+}
+
+async fn populate(server: &TestServer) -> Arc<dyn IAMStorageAPI> {
+    let iam = server.iam();
+    populate_policies_and_users(&iam).await;
+    populate_groups_and_mappings(&iam).await;
+    let ctx = ctx();
     iam.new_service_account(&ctx, "alice", Vec::new(), NewServiceAccountOpts { access_key: "svcacct1".into(), secret_key: "svcacct1-secret".into(), ..Default::default() }).await.unwrap();
     iam.store().iam_storage_api.clone()
 }
 
-async fn check_the_contract(store: Arc<dyn IAMStorageAPI>) {
+/// The contract of the store for the users: the tombstone of a deleted user and a name that never existed are absent.
+async fn check_the_user_records(store: &Arc<dyn IAMStorageAPI>) {
     let ctx = ctx();
-
-    // users: the tombstone of a deleted user and a name that never existed are absent
     let mut users: HashMap<String, UserIdentity> = HashMap::new();
     store.load_users(&ctx, REG_USER, &mut users).await.unwrap();
     assert_eq!(sorted(users.keys().cloned()), names(&["alice"]), "bob was deleted");
@@ -53,6 +64,11 @@ async fn check_the_contract(store: Arc<dyn IAMStorageAPI>) {
         assert!(text(store.load_user(&ctx, missing, REG_USER, &mut one).await).contains("user does not exist"), "{missing}");
         assert!(text(store.load_secret_key(&ctx, missing, REG_USER).await).contains("user does not exist"), "{missing}");
     }
+}
+
+/// The contract of the store for the secret keys and the kinds of accounts.
+async fn check_the_secret_keys_and_kinds_of_accounts(store: &Arc<dyn IAMStorageAPI>) {
+    let ctx = ctx();
     assert_eq!(store.load_secret_key(&ctx, "alice", REG_USER).await.unwrap(), "alice-secret-key");
     let mut service_accounts: HashMap<String, UserIdentity> = HashMap::new();
     store.load_users(&ctx, SVC_USER, &mut service_accounts).await.unwrap();
@@ -60,7 +76,11 @@ async fn check_the_contract(store: Arc<dyn IAMStorageAPI>) {
     let mut temporary: HashMap<String, UserIdentity> = HashMap::new();
     store.load_users(&ctx, STS_USER, &mut temporary).await.unwrap();
     assert!(temporary.is_empty());
+}
 
+/// The contract of the store for the groups.
+async fn check_the_group_records(store: &Arc<dyn IAMStorageAPI>) {
+    let ctx = ctx();
     // groups: a group whose last member left and that was deleted is absent
     let mut groups: HashMap<String, GroupInfo> = HashMap::new();
     store.load_groups(&ctx, &mut groups).await.unwrap();
@@ -69,7 +89,11 @@ async fn check_the_contract(store: Arc<dyn IAMStorageAPI>) {
     for missing in ["gone", "nobody"] {
         assert!(text(store.load_group(&ctx, missing, &mut groups).await).contains("group does not exist"), "{missing}");
     }
+}
 
+/// The contract of the store for the policies.
+async fn check_the_policy_records(store: &Arc<dyn IAMStorageAPI>) {
+    let ctx = ctx();
     // policies
     let mut policies: HashMap<String, PolicyDoc> = HashMap::new();
     store.load_policy_docs(&ctx, &mut policies).await.unwrap();
@@ -80,7 +104,11 @@ async fn check_the_contract(store: Arc<dyn IAMStorageAPI>) {
         assert!(text(store.load_policy_doc(&ctx, missing, &mut policies).await).contains("canned policy does not exist"), "{missing}");
         assert!(text(store.load_policy_doc_with_retry(&ctx, missing, &mut policies, 3).await).contains("canned policy does not exist"), "{missing}");
     }
+}
 
+/// The contract of the store for the mappings.
+async fn check_the_mappings(store: &Arc<dyn IAMStorageAPI>) {
+    let ctx = ctx();
     // mappings
     let users_map = MappedPolicyMap::new();
     store.load_mapped_policies(&ctx, REG_USER, false, &users_map).await.unwrap();
@@ -91,12 +119,23 @@ async fn check_the_contract(store: Arc<dyn IAMStorageAPI>) {
     let sts_map = MappedPolicyMap::new();
     store.load_mapped_policies(&ctx, STS_USER, false, &sts_map).await.unwrap();
     assert_eq!(sorted(sts_map.iter().map(|entry| entry.key().clone())), names(&["cn=virtual"]));
+}
+
+/// The contract of the store for the lookup of one mapping, with and without the retries.
+async fn check_the_mapping_lookups(store: &Arc<dyn IAMStorageAPI>) {
+    let ctx = ctx();
+    let users_map = MappedPolicyMap::new();
+    store.load_mapped_policies(&ctx, REG_USER, false, &users_map).await.unwrap();
     let key = |name| MappedPolicyKey { name, user_type: REG_USER, is_group: false };
     store.load_mapped_policy(&ctx, key("alice"), &users_map).await.unwrap();
     store.load_mapped_policy_with_retry(&ctx, key("alice"), &users_map, 3).await.unwrap();
     assert!(text(store.load_mapped_policy(&ctx, key("nobody"), &users_map).await).contains("canned policy does not exist"));
     assert!(text(store.load_mapped_policy_with_retry(&ctx, key("nobody"), &users_map, 3).await).contains("canned policy does not exist"));
+}
 
+/// The contract of the store for the raw records.
+async fn check_the_raw_records(store: &Arc<dyn IAMStorageAPI>) {
+    let ctx = ctx();
     // raw records
     let path = "config/iam/custom-record.json";
     let record = serde_json::json!({"hello": "world"});
@@ -107,8 +146,27 @@ async fn check_the_contract(store: Arc<dyn IAMStorageAPI>) {
     let mut wrong_kind = 5_u8;
     assert!(store.load_iam_config(&ctx, &mut wrong_kind, path).await.is_err(), "a record type the store does not know");
     assert!(store.save_iam_config(&ctx, &5_u8, path, Vec::new()).await.is_err());
+}
+
+/// The contract of the store for the deletion of a raw record.
+async fn check_the_raw_record_deletion(store: &Arc<dyn IAMStorageAPI>) {
+    let ctx = ctx();
+    let path = "config/iam/custom-record.json";
+    store.save_iam_config(&ctx, &serde_json::json!({"hello": "world"}), path, Vec::new()).await.unwrap();
     store.delete_iam_config(&ctx, path).await.unwrap();
+    let mut read = serde_json::Value::Null;
     assert!(store.load_iam_config(&ctx, &mut read, path).await.is_err(), "deleted");
+}
+
+async fn check_the_contract(store: Arc<dyn IAMStorageAPI>) {
+    check_the_user_records(&store).await;
+    check_the_secret_keys_and_kinds_of_accounts(&store).await;
+    check_the_group_records(&store).await;
+    check_the_policy_records(&store).await;
+    check_the_mappings(&store).await;
+    check_the_mapping_lookups(&store).await;
+    check_the_raw_records(&store).await;
+    check_the_raw_record_deletion(&store).await;
     assert_eq!(store.get_users_sys_type(), SRV_USERS_SYS_TYPE);
 }
 

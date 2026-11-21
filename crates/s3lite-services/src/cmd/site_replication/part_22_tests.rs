@@ -53,6 +53,14 @@ fn the_metrics_of_the_peers_are_added_up_and_the_longest_online_endpoint_wins() 
     assert_eq!(summary.proxied.get_total, 8);
     assert_eq!(summary.active_workers.max, 12, "a larger maximum is added, as the original does");
     assert_eq!(summary.queued.max.count, 5.0, "the larger queue is the one that is kept");
+}
+
+#[test]
+fn the_target_reported_by_both_peers_is_merged_and_the_longest_online_endpoint_wins() {
+    let mut summary = admin_types::SRMetricsSummary::default();
+    add_peer_metrics(&mut summary, &peer(3, 5.0, vec![("dep-b", reported("https://b", 200, 2))]));
+    add_peer_metrics(&mut summary, &peer(9, 4.0, vec![("dep-b", reported("https://b-other", 100, 3)), ("dep-c", reported("https://c", 50, 1))]));
+
     let merged = summary.metrics.get(&"dep-b".to_string()).expect("the target reported by both peers");
     assert_eq!(merged.replicated_count, 5);
     assert_eq!(merged.replicated_size, 50);

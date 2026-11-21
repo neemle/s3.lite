@@ -20,7 +20,7 @@ fn value_of(metrics: &[MetricV2], name: &str, labels: &[(&str, &str)]) -> Option
 }
 
 #[test]
-fn the_requests_of_a_node_are_reported_per_api_with_the_rejections_and_the_queue() {
+fn the_rejections_the_queue_and_the_incoming_requests_of_a_node_are_reported() {
     let tele = tele();
     tele.http_stats.rejected_requests_auth.store(2, std::sync::atomic::Ordering::SeqCst);
     tele.http_stats.rejected_requests_time.store(3, std::sync::atomic::Ordering::SeqCst);
@@ -29,11 +29,6 @@ fn the_requests_of_a_node_are_reported_per_api_with_the_rejections_and_the_queue
     tele.http_stats.add_requests_in_queue(6);
     tele.http_stats.inc_s3_requests_incoming();
     tele.http_stats.inc_s3_requests_incoming();
-    tele.http_stats.current_s3_requests.inc("PutObject");
-    tele.http_stats.update_stats("GetObject", &answered(200));
-    tele.http_stats.update_stats("GetObject", &answered(404));
-    tele.http_stats.update_stats("GetObject", &answered(503));
-    tele.http_stats.update_stats("GetObject", &answered(499));
     let metrics = server_http_metrics(tele);
     let value = |name: &str, labels: &[(&str, &str)]| value_of(&metrics, name, labels).unwrap_or_else(|| panic!("no {name}{labels:?}"));
     assert_eq!(value("auth_total", &[]), 2.0);
@@ -42,6 +37,18 @@ fn the_requests_of_a_node_are_reported_per_api_with_the_rejections_and_the_queue
     assert_eq!(value("invalid_total", &[]), 5.0);
     assert_eq!(value("waiting_total", &[]), 6.0);
     assert_eq!(value("incoming_total", &[]), 2.0);
+}
+
+#[test]
+fn the_requests_of_a_node_are_reported_per_api_with_their_errors() {
+    let tele = tele();
+    tele.http_stats.current_s3_requests.inc("PutObject");
+    tele.http_stats.update_stats("GetObject", &answered(200));
+    tele.http_stats.update_stats("GetObject", &answered(404));
+    tele.http_stats.update_stats("GetObject", &answered(503));
+    tele.http_stats.update_stats("GetObject", &answered(499));
+    let metrics = server_http_metrics(tele);
+    let value = |name: &str, labels: &[(&str, &str)]| value_of(&metrics, name, labels).unwrap_or_else(|| panic!("no {name}{labels:?}"));
     assert_eq!(value("inflight_total", &[("api", "putobject")]), 1.0);
     assert_eq!(value("total", &[("api", "getobject")]), 4.0);
     assert_eq!(value("errors_total", &[("api", "getobject")]), 2.0);
@@ -104,7 +111,8 @@ fn no_bucket_traffic_gives_no_bucket_metrics() {
     assert!(bucket_http_metrics(tele()).is_empty());
 }
 
-fn usage(size: u64, objects: u64, versions: u64, markers: u64, sizes: &[(&str, u64)], version_counts: &[(&str, u64)]) -> BucketUsageInfo {
+/// The usage of a bucket: (size, objects, versions, delete markers), then the histograms of the object sizes and version counts.
+fn usage((size, objects, versions, markers): (u64, u64, u64, u64), sizes: &[(&str, u64)], version_counts: &[(&str, u64)]) -> BucketUsageInfo {
     let histogram = |entries: &[(&str, u64)]| entries.iter().map(|(range, count)| (range.to_string(), *count)).collect();
     BucketUsageInfo {
         size,
@@ -119,8 +127,8 @@ fn usage(size: u64, objects: u64, versions: u64, markers: u64, sizes: &[(&str, u
 
 fn two_buckets() -> DataUsageInfo {
     let mut info = DataUsageInfo::default();
-    info.buckets_usage.insert("alpha".to_string(), usage(100, 3, 4, 1, &[("LESS_THAN_1024_B", 2), ("1_MB", 1)], &[("SINGLE_VERSION", 3)]));
-    info.buckets_usage.insert("beta".to_string(), usage(50, 2, 2, 0, &[("LESS_THAN_1024_B", 5)], &[("SINGLE_VERSION", 1), ("2_10", 4)]));
+    info.buckets_usage.insert("alpha".to_string(), usage((100, 3, 4, 1), &[("LESS_THAN_1024_B", 2), ("1_MB", 1)], &[("SINGLE_VERSION", 3)]));
+    info.buckets_usage.insert("beta".to_string(), usage((50, 2, 2, 0), &[("LESS_THAN_1024_B", 5)], &[("SINGLE_VERSION", 1), ("2_10", 4)]));
     info
 }
 

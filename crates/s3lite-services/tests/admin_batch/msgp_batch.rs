@@ -251,9 +251,9 @@ fn the_resource_type_of_a_replication_job_is_a_valid_name_or_refused() {
     assert!(!BATCH_JOB_REPLICATE_RESOURCE_S3.is_srv());
 }
 
-#[test]
-fn the_metadata_of_a_bucket_round_trips_with_every_field_filled() {
-    let metadata = BucketMetadata {
+/// Bucket metadata with a name, a creation time and every document filled.
+fn metadata_with_documents() -> BucketMetadata {
+    BucketMetadata {
         name: "bucket".into(),
         created: moment(1_700_000_000),
         lock_enabled: true,
@@ -269,6 +269,13 @@ fn the_metadata_of_a_bucket_round_trips_with_every_field_filled() {
         bucket_targets_config_json: b"targets".to_vec(),
         bucket_targets_config_meta_json: b"targets-meta".to_vec(),
         cors_config_xml: b"cors".to_vec(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_metadata_of_a_bucket_round_trips_with_every_field_filled() {
+    let metadata = BucketMetadata {
         policy_config_updated_at: moment(1_700_000_001),
         object_lock_config_updated_at: moment(1_700_000_002),
         encryption_config_updated_at: moment(1_700_000_003),
@@ -281,7 +288,7 @@ fn the_metadata_of_a_bucket_round_trips_with_every_field_filled() {
         bucket_targets_config_updated_at: moment(1_700_000_010),
         bucket_targets_config_meta_updated_at: moment(1_700_000_011),
         cors_config_updated_at: moment(1_700_000_012),
-        ..Default::default()
+        ..metadata_with_documents()
     };
     check_codec(metadata);
 }

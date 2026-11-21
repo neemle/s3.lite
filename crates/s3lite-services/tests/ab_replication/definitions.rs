@@ -65,7 +65,10 @@ fn a_pull_asks_for_the_write_and_for_what_it_copies_along() {
     assert_eq!(values["RequestObjectTag/team"], vec!["blue".to_string()]);
     assert_eq!(values["RequestObjectTag/env"], vec!["prod".to_string()]);
     assert_eq!(requests[0].version_id, "v1");
+}
 
+#[test]
+fn a_pull_asks_for_no_values_of_tags_that_do_not_parse() {
     // tags that do not parse add the tagging permission but no values; an empty tag header adds neither
     let mut broken = HashMap::new();
     broken.insert("X-Amz-Tagging".to_string(), "%%%".to_string());

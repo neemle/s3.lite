@@ -53,8 +53,8 @@ async fn iam_records_live_in_the_etcd_below_the_namespace_of_the_client() {
     assert!(iam.get_user(&ctx, "svcacct1").await.0.credentials.access_key.is_empty(), "the service account went with its parent");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_second_server_over_the_same_etcd_loads_what_the_first_stored_and_follows_its_changes() {
+/// A server that stored two users, a group, a policy and their mappings in an etcd, and a second server started over it.
+async fn two_servers_over_one_etcd() -> (MemoryEtcd, TestServer, TestServer) {
     let etcd = MemoryEtcd::new();
     let first = TestServer::start_over_etcd("etcd-first", &etcd).await;
     let ctx = ctx();
@@ -66,6 +66,13 @@ async fn a_second_server_over_the_same_etcd_loads_what_the_first_stored_and_foll
     first.iam().policy_db_set(&ctx, MappedPolicyKey { name: "devs", user_type: REG_USER, is_group: true }, "read-data").await.unwrap();
 
     let second = TestServer::start_over_etcd("etcd-second", &etcd).await;
+    (etcd, first, second)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_second_server_over_the_same_etcd_loads_what_the_first_stored_and_follows_its_changes() {
+    let (_etcd, first, second) = two_servers_over_one_etcd().await;
+    let ctx = ctx();
     let iam = second.iam();
     assert!(iam.get_user(&ctx, "alice").await.1, "loaded at start");
     assert_eq!(iam.get_group_description("devs").await.unwrap().members, names(&["alice", "bob"]));
@@ -88,7 +95,13 @@ async fn a_second_server_over_the_same_etcd_loads_what_the_first_stored_and_foll
     eventually("the policy deletion reaches the second server", || async { iam.info_policy("write-data").is_err() }).await;
     first.iam().delete_user(&ctx, "carol", true).await.unwrap();
     eventually("the user deletion reaches the second server", || async { !iam.get_user(&ctx, "carol").await.1 }).await;
+}
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_temporary_credentials_and_service_accounts_of_the_first_server_reach_the_second() {
+    let (_etcd, first, second) = two_servers_over_one_etcd().await;
+    let ctx = ctx();
+    let iam = second.iam();
     let temporary = crate::iam_accounts::temporary_credentials("alice", &[]);
     first.iam().set_temp_user(&ctx, &temporary.access_key, temporary.clone(), "").await.unwrap();
     eventually("the temporary credential reaches the second server", || async { iam.get_user(&ctx, &temporary.access_key).await.1 }).await;

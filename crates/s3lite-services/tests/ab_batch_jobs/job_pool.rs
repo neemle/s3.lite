@@ -144,6 +144,29 @@ fn old_report(id: &str, complete: bool, age: Duration) -> Vec<u8> {
     bytes
 }
 
+/// Waits (up to 30 s) until the cleanup has removed the report of the old job and the one without an ID.
+async fn old_reports_are_removed_in_time(ctx: &Ctx, api: &Arc<dyn ObjectLayer>) -> bool {
+    let removed = tokio::time::timeout(Duration::from_secs(30), async {
+        while read_config(ctx, api, "batch-jobs/reports/old-done/batch-expire.bin").await.is_ok() || read_config(ctx, api, "batch-jobs/reports/nameless/batch-expire.bin").await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await;
+    removed.is_ok()
+}
+
+/// Runs the cleanup of the reports of a pool without workers until it has removed the old ones, then stops the pool.
+async fn clean_up_until_the_old_reports_are_gone(server: &TestServer, ctx: &Ctx, api: &Arc<dyn ObjectLayer>) {
+    let pool = pool_of(server, 0);
+    let cleaning = {
+        let pool = pool.clone();
+        tokio::spawn(async move { pool.cleanup_reports(&quick()).await })
+    };
+    assert!(old_reports_are_removed_in_time(ctx, api).await, "the cleanup removed the old reports");
+    pool.ctx.cancel();
+    cleaning.await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_reports_of_jobs_that_finished_long_ago_are_removed_with_their_jobs() {
     let server = TestServer::start("pool-cleanup").await;
@@ -161,23 +184,7 @@ async fn the_reports_of_jobs_that_finished_long_ago_are_removed_with_their_jobs(
     // the report of a job without an ID has no job to remove, and is removed alone
     save_config(&ctx, &api, "batch-jobs/reports/nameless/batch-expire.bin", &old_report("", true, long_ago)).await.unwrap();
 
-    let pool = pool_of(&server, 0);
-    let cleaning = {
-        let pool = pool.clone();
-        tokio::spawn(async move { pool.cleanup_reports(&quick()).await })
-    };
-    let removed = tokio::time::timeout(Duration::from_secs(30), async {
-        loop {
-            if read_config(&ctx, &api, "batch-jobs/reports/old-done/batch-expire.bin").await.is_err() && read_config(&ctx, &api, "batch-jobs/reports/nameless/batch-expire.bin").await.is_err() {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    })
-    .await;
-    assert!(removed.is_ok(), "the cleanup removed the old reports");
-    pool.ctx.cancel();
-    cleaning.await.unwrap();
+    clean_up_until_the_old_reports_are_gone(&server, &ctx, &api).await;
 
     let exists = |path: &'static str| {
         let api = server.objects();

@@ -16,6 +16,36 @@ fn pools_of(server: &TestServer) -> Arc<dyn ObjectLayer> {
     server.objects()
 }
 
+/// A heal sequence of the whole server that nothing started: the background routine counts its results.
+fn idle_sequence(app: &'static AppState) -> Arc<HealSequence> {
+    let ctx = Ctx::background().child();
+    let (sender, receiver) = tokio::sync::mpsc::channel(1);
+    Arc::new(HealSequence {
+        bucket: String::new(),
+        object: String::new(),
+        report_progress: true,
+        start_time: s3lite_time::Timestamp::now(),
+        client_token: "0000-0000-0000-0000".to_string(),
+        client_address: String::new(),
+        force_started: false,
+        traverse_and_heal_done_ch: HealDoneCh { tx: parking_lot::Mutex::new(Some(sender)), rx: tokio::sync::Mutex::new(receiver) },
+        cancel_ctx: ctx.clone(),
+        ctx,
+        mutex: parking_lot::RwLock::new(HealSequenceState {
+            end_time: None,
+            settings: HealOpts::default(),
+            current_status: HealSequenceStatus::default(),
+            last_sent_result_index: 0,
+            scanned_items_map: Default::default(),
+            healed_items_map: Default::default(),
+            heal_failed_items_map: Default::default(),
+            last_heal_activity: None,
+        }),
+        heal: &app.heal,
+        app,
+    })
+}
+
 fn erasure_pools(objects: &Arc<dyn ObjectLayer>) -> &ErasureServerPools {
     objects.as_any().downcast_ref::<ErasureServerPools>().expect("erasure server pools")
 }
@@ -128,34 +158,7 @@ async fn a_task_without_a_receiver_is_counted_in_the_background_sequence() {
     server.make_bucket("alpha").await;
     let routine = Arc::new(new_heal_routine());
     let app = server.app;
-    let sequence = {
-        let ctx = Ctx::background().child();
-        let (sender, receiver) = tokio::sync::mpsc::channel(1);
-        Arc::new(HealSequence {
-            bucket: String::new(),
-            object: String::new(),
-            report_progress: true,
-            start_time: s3lite_time::Timestamp::now(),
-            client_token: "0000-0000-0000-0000".to_string(),
-            client_address: String::new(),
-            force_started: false,
-            traverse_and_heal_done_ch: HealDoneCh { tx: parking_lot::Mutex::new(Some(sender)), rx: tokio::sync::Mutex::new(receiver) },
-            cancel_ctx: ctx.clone(),
-            ctx,
-            mutex: parking_lot::RwLock::new(HealSequenceState {
-                end_time: None,
-                settings: HealOpts::default(),
-                current_status: HealSequenceStatus::default(),
-                last_sent_result_index: 0,
-                scanned_items_map: Default::default(),
-                healed_items_map: Default::default(),
-                heal_failed_items_map: Default::default(),
-                last_heal_activity: None,
-            }),
-            heal: &app.heal,
-            app,
-        })
-    };
+    let sequence = idle_sequence(app);
     let ctx = Ctx::background().child();
     let worker = tokio::spawn({
         let (routine, objects, ctx, sequence) = (routine.clone(), server.objects(), ctx.clone(), sequence.clone());

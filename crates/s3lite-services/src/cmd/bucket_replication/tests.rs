@@ -41,7 +41,7 @@ fn a_replica_that_equals_the_source_needs_nothing_and_a_different_version_needs_
 }
 
 #[test]
-fn a_replica_with_other_metadata_than_the_source_needs_the_metadata_only() {
+fn a_replica_with_another_content_type_or_encoding_than_the_source_needs_the_metadata_only() {
     let mut other_type = replica();
     other_type.content_type = "application/json".to_string();
     assert_eq!(action(&source(), &other_type), REPLICATE_METADATA);
@@ -57,7 +57,10 @@ fn a_replica_with_other_metadata_than_the_source_needs_the_metadata_only() {
     let mut different = replica();
     different.metadata.insert("Content-Encoding".to_string(), vec!["br".to_string()]);
     assert_eq!(action(&encoded, &different), REPLICATE_METADATA);
+}
 
+#[test]
+fn a_replica_with_other_tags_than_the_source_needs_the_metadata_only() {
     // tags
     let tagged = ObjectInfo { user_tags: "color=blue".to_string(), ..source() };
     assert_eq!(action(&tagged, &replica()), REPLICATE_METADATA, "the replica has no tags");

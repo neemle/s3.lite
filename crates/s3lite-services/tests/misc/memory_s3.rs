@@ -147,15 +147,7 @@ impl MemoryS3 {
         let address = listener.local_addr().expect("address");
         let state = Arc::new(Mutex::new(State { page_size: 1000, ..Default::default() }));
         let shared = state.clone();
-        let task = tokio::spawn(async move {
-            loop {
-                let Ok((socket, _)) = listener.accept().await else { return };
-                let connection_state = shared.clone();
-                tokio::spawn(async move {
-                    let _ = serve(socket, connection_state).await;
-                });
-            }
-        });
+        let task = tokio::spawn(accept_loop(listener, shared));
         MemoryS3 { address, state, task }
     }
 
@@ -262,7 +254,19 @@ impl Reply {
 // ---------------------------------------------------------------------------------------------------------------------
 // the server
 
-async fn serve(mut socket: tokio::net::TcpStream, state: Arc<Mutex<State>>) -> std::io::Result<()> {
+/// Accepts connections until the listener fails; every connection is served on a task of its own.
+async fn accept_loop(listener: TcpListener, shared: Arc<Mutex<State>>) {
+    loop {
+        let Ok((socket, _)) = listener.accept().await else { return };
+        let connection_state = shared.clone();
+        tokio::spawn(async move {
+            let _ = serve(socket, connection_state).await;
+        });
+    }
+}
+
+/// Reads up to the blank line after the head of a request; returns the head and the bytes of the body that came along.
+async fn read_head(socket: &mut tokio::net::TcpStream) -> std::io::Result<Option<(String, Vec<u8>)>> {
     let mut buffer: Vec<u8> = Vec::new();
     let mut chunk = [0u8; 16 * 1024];
     let head_end = loop {
@@ -271,18 +275,23 @@ async fn serve(mut socket: tokio::net::TcpStream, state: Arc<Mutex<State>>) -> s
         }
         let read = socket.read(&mut chunk).await?;
         if read == 0 {
-            return Ok(());
+            return Ok(None);
         }
         buffer.extend_from_slice(&chunk[..read]);
     };
-    let head = String::from_utf8_lossy(&buffer[..head_end]).to_string();
+    Ok(Some((String::from_utf8_lossy(&buffer[..head_end]).to_string(), buffer[head_end + 4..].to_vec())))
+}
+
+/// Reads one request; `None` when the peer closed the connection before the head was complete.
+async fn read_request(socket: &mut tokio::net::TcpStream) -> std::io::Result<Option<Request>> {
+    let Some((head, mut body)) = read_head(socket).await? else { return Ok(None) };
     let mut lines = head.split("\r\n");
     let mut first = lines.next().unwrap_or("").split(' ');
     let method = first.next().unwrap_or("").to_string();
     let target = first.next().unwrap_or("").to_string();
     let headers: Vec<(String, String)> = lines.filter_map(|line| line.split_once(':').map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_string()))).collect();
     let length: usize = headers.iter().find(|(name, _)| name == "content-length").and_then(|(_, value)| value.parse().ok()).unwrap_or(0);
-    let mut body = buffer[head_end + 4..].to_vec();
+    let mut chunk = [0u8; 16 * 1024];
     while body.len() < length {
         let read = socket.read(&mut chunk).await?;
         if read == 0 {
@@ -296,9 +305,11 @@ async fn serve(mut socket: tokio::net::TcpStream, state: Arc<Mutex<State>>) -> s
         .filter(|pair| !pair.is_empty())
         .map(|pair| pair.split_once('=').map_or_else(|| (percent_decode(pair), String::new()), |(key, value)| (percent_decode(key), percent_decode(value))))
         .collect();
-    let request = Request { method: method.clone(), path, query, headers, body };
-    let reply = handle(&state, request);
+    Ok(Some(Request { method, path, query, headers, body }))
+}
 
+/// Writes the reply (without its body for a HEAD) and closes the connection.
+async fn write_reply(socket: &mut tokio::net::TcpStream, method: &str, reply: Reply) -> std::io::Result<()> {
     let announced = reply.announce.unwrap_or(reply.body.len());
     let mut out = format!("HTTP/1.1 {} Status\r\n", reply.status);
     for (name, value) in &reply.headers {
@@ -312,6 +323,13 @@ async fn serve(mut socket: tokio::net::TcpStream, state: Arc<Mutex<State>>) -> s
     socket.flush().await?;
     let _ = socket.shutdown().await;
     Ok(())
+}
+
+async fn serve(mut socket: tokio::net::TcpStream, state: Arc<Mutex<State>>) -> std::io::Result<()> {
+    let Some(request) = read_request(&mut socket).await? else { return Ok(()) };
+    let method = request.method.clone();
+    let reply = handle(&state, request);
+    write_reply(&mut socket, &method, reply).await
 }
 
 fn handle(state: &Arc<Mutex<State>>, request: Request) -> Reply {
@@ -354,38 +372,44 @@ fn bucket_level(state: &mut State, request: &Request, bucket: &str) -> Reply {
 
 fn object_level(state: &mut State, request: &Request, bucket: &str, key: &str) -> Reply {
     match request.method.as_str() {
-        "POST" if request.has_query("uploads") => {
-            state.next_id += 1;
-            let upload_id = format!("upload-{}", state.next_id);
-            let (content_type, headers) = stored_headers(request);
-            state.uploads.insert(upload_id.clone(), Upload { parts: BTreeMap::new(), content_type, headers });
-            Reply::xml(200, &format!("<InitiateMultipartUploadResult><Bucket>{bucket}</Bucket><Key>{key}</Key><UploadId>{upload_id}</UploadId></InitiateMultipartUploadResult>"))
-        }
+        "POST" if request.has_query("uploads") => start_upload(state, request, bucket, key),
         "POST" if request.has_query("uploadId") => complete_upload(state, request, bucket, key),
-        "DELETE" if request.has_query("uploadId") => {
-            let upload_id = request.query_value("uploadId").unwrap_or_default().to_string();
-            state.uploads.remove(&upload_id);
-            state.aborted_uploads.push(upload_id);
-            Reply::new(204)
-        }
-        "PUT" if request.has_query("uploadId") && request.has_query("partNumber") => {
-            let number: u32 = request.query_value("partNumber").and_then(|value| value.parse().ok()).unwrap_or(0);
-            let data = payload(request);
-            let etag = fingerprint(&data);
-            match state.uploads.get_mut(request.query_value("uploadId").unwrap_or_default()) {
-                Some(upload) => {
-                    upload.parts.insert(number, data);
-                    Reply::new(200).header("ETag", &format!("\"{etag}\""))
-                }
-                None => Reply::error(404, "NoSuchUpload", "no such upload"),
-            }
-        }
+        "DELETE" if request.has_query("uploadId") => abort_upload(state, request),
+        "PUT" if request.has_query("uploadId") && request.has_query("partNumber") => upload_part(state, request),
         "PUT" => put_object(state, request, bucket, key),
         "POST" => Reply::new(200),
         "GET" if request.has_query("tagging") => get_tagging(state, request, bucket, key),
         "GET" | "HEAD" => get_object(state, request, bucket, key),
         "DELETE" => delete_object(state, request, bucket, key),
         _ => Reply::error(405, "MethodNotAllowed", "unsupported by the fake"),
+    }
+}
+
+fn start_upload(state: &mut State, request: &Request, bucket: &str, key: &str) -> Reply {
+    state.next_id += 1;
+    let upload_id = format!("upload-{}", state.next_id);
+    let (content_type, headers) = stored_headers(request);
+    state.uploads.insert(upload_id.clone(), Upload { parts: BTreeMap::new(), content_type, headers });
+    Reply::xml(200, &format!("<InitiateMultipartUploadResult><Bucket>{bucket}</Bucket><Key>{key}</Key><UploadId>{upload_id}</UploadId></InitiateMultipartUploadResult>"))
+}
+
+fn abort_upload(state: &mut State, request: &Request) -> Reply {
+    let upload_id = request.query_value("uploadId").unwrap_or_default().to_string();
+    state.uploads.remove(&upload_id);
+    state.aborted_uploads.push(upload_id);
+    Reply::new(204)
+}
+
+fn upload_part(state: &mut State, request: &Request) -> Reply {
+    let number: u32 = request.query_value("partNumber").and_then(|value| value.parse().ok()).unwrap_or(0);
+    let data = payload(request);
+    let etag = fingerprint(&data);
+    match state.uploads.get_mut(request.query_value("uploadId").unwrap_or_default()) {
+        Some(upload) => {
+            upload.parts.insert(number, data);
+            Reply::new(200).header("ETag", &format!("\"{etag}\""))
+        }
+        None => Reply::error(404, "NoSuchUpload", "no such upload"),
     }
 }
 
@@ -467,6 +491,45 @@ fn find_version<'a>(state: &'a State, bucket: &str, key: &str, version_id: Optio
     }
 }
 
+/// The bytes a read returns before its range applies: the whole object, or the part the part number names.
+fn selected_data(request: &Request, version: &StoredVersion) -> Result<Vec<u8>, Reply> {
+    let Some(number) = request.query_value("partNumber").and_then(|number| number.parse::<usize>().ok()) else {
+        return Ok(version.data());
+    };
+    version.parts.get(number.wrapping_sub(1)).cloned().ok_or_else(|| Reply::error(416, "InvalidPart", "the part does not exist"))
+}
+
+/// The reply of a successful read of the version, without its body.
+fn version_reply(version: &StoredVersion, etag: &str) -> Reply {
+    let mut reply = Reply::new(200)
+        .header("ETag", &format!("\"{etag}\""))
+        .header("Content-Type", &version.content_type)
+        .header("Last-Modified", &http_date(version.modified_unix));
+    if !version.version_id.is_empty() {
+        reply = reply.header("x-amz-version-id", &version.version_id);
+    }
+    for (name, value) in &version.headers {
+        reply = reply.header(name, value);
+    }
+    if !version.tags.is_empty() {
+        reply = reply.header("x-amz-tagging-count", &version.tags.split('&').count().to_string());
+    }
+    reply
+}
+
+/// Applies the range of the request to the data: the partial reply and its body, or the refusal of an unsatisfiable range.
+fn ranged(request: &Request, mut reply: Reply, data: Vec<u8>) -> Result<(Reply, Vec<u8>), Reply> {
+    let Some(range) = request.header("range") else {
+        return Ok((reply, data));
+    };
+    let Some((start, end)) = parse_range(range, data.len()) else {
+        return Err(Reply::error(416, "InvalidRange", "The requested range is not satisfiable"));
+    };
+    reply.status = 206;
+    reply = reply.header("Content-Range", &format!("bytes {start}-{end}/{}", data.len()));
+    Ok((reply, data[start..=end].to_vec()))
+}
+
 fn get_object(state: &State, request: &Request, bucket: &str, key: &str) -> Reply {
     let head = request.method == "HEAD";
     let missing = || if head { Reply::new(404) } else { Reply::error(404, "NoSuchKey", "The specified key does not exist.") };
@@ -485,36 +548,13 @@ fn get_object(state: &State, request: &Request, bucket: &str, key: &str) -> Repl
     {
         return Reply::error(412, "PreconditionFailed", "At least one of the pre-conditions you specified did not hold");
     }
-    let data = match request.query_value("partNumber").and_then(|number| number.parse::<usize>().ok()) {
-        Some(number) => match version.parts.get(number.wrapping_sub(1)) {
-            Some(part) => part.clone(),
-            None => return Reply::error(416, "InvalidPart", "the part does not exist"),
-        },
-        None => version.data(),
+    let data = match selected_data(request, version) {
+        Ok(data) => data,
+        Err(refusal) => return refusal,
     };
-    let mut reply = Reply::new(200)
-        .header("ETag", &format!("\"{etag}\""))
-        .header("Content-Type", &version.content_type)
-        .header("Last-Modified", &http_date(version.modified_unix));
-    if !version.version_id.is_empty() {
-        reply = reply.header("x-amz-version-id", &version.version_id);
-    }
-    for (name, value) in &version.headers {
-        reply = reply.header(name, value);
-    }
-    if !version.tags.is_empty() {
-        reply = reply.header("x-amz-tagging-count", &version.tags.split('&').count().to_string());
-    }
-    let body = match request.header("range") {
-        Some(range) => match parse_range(range, data.len()) {
-            Some((start, end)) => {
-                reply.status = 206;
-                reply = reply.header("Content-Range", &format!("bytes {start}-{end}/{}", data.len()));
-                data[start..=end].to_vec()
-            }
-            None => return Reply::error(416, "InvalidRange", "The requested range is not satisfiable"),
-        },
-        None => data,
+    let (mut reply, body) = match ranged(request, version_reply(version, &etag), data) {
+        Ok(done) => done,
+        Err(refusal) => return refusal,
     };
     if head {
         reply.announce = Some(body.len());
@@ -568,11 +608,8 @@ fn delete_object(state: &mut State, request: &Request, bucket: &str, key: &str) 
     }
 }
 
-fn list_objects(state: &State, request: &Request, bucket: &str) -> Reply {
-    let prefix = request.query_value("prefix").unwrap_or("");
-    let delimiter = request.query_value("delimiter").unwrap_or("");
-    let after = request.query_value("continuation-token").unwrap_or("");
-    let found = &state.buckets[bucket];
+/// The keys of the bucket a listing of the prefix shows: objects, and the common prefixes the delimiter folds the rest into.
+fn listed_entries<'a>(found: &'a Bucket, prefix: &str, delimiter: &str) -> Vec<(String, Option<&'a StoredVersion>)> {
     let mut entries: Vec<(String, Option<&StoredVersion>)> = Vec::new();
     for (key, versions) in &found.objects {
         let Some(latest) = versions.first() else { continue };
@@ -590,6 +627,15 @@ fn list_objects(state: &State, request: &Request, bucket: &str) -> Reply {
         }
         entries.push((key.clone(), Some(latest)));
     }
+    entries
+}
+
+fn list_objects(state: &State, request: &Request, bucket: &str) -> Reply {
+    let prefix = request.query_value("prefix").unwrap_or("");
+    let delimiter = request.query_value("delimiter").unwrap_or("");
+    let after = request.query_value("continuation-token").unwrap_or("");
+    let found = &state.buckets[bucket];
+    let mut entries = listed_entries(found, prefix, delimiter);
     entries.retain(|(key, _)| after.is_empty() || key.as_str() > after);
     let truncated = entries.len() > state.page_size;
     entries.truncate(state.page_size);
@@ -608,11 +654,8 @@ fn list_objects(state: &State, request: &Request, bucket: &str) -> Reply {
     Reply::xml(200, &document)
 }
 
-fn list_versions(state: &State, request: &Request, bucket: &str) -> Reply {
-    let prefix = request.query_value("prefix").unwrap_or("");
-    let key_marker = request.query_value("key-marker").unwrap_or("");
-    let version_marker = request.query_value("version-id-marker").unwrap_or("");
-    let found = &state.buckets[bucket];
+/// Every version of every key with the prefix; the flag tells the latest version of its key.
+fn version_entries<'a>(found: &'a Bucket, prefix: &str) -> Vec<(&'a String, &'a StoredVersion, bool)> {
     let mut entries: Vec<(&String, &StoredVersion, bool)> = Vec::new();
     for (key, versions) in &found.objects {
         if !key.starts_with(prefix) {
@@ -622,6 +665,15 @@ fn list_versions(state: &State, request: &Request, bucket: &str) -> Reply {
             entries.push((key, version, index == 0));
         }
     }
+    entries
+}
+
+fn list_versions(state: &State, request: &Request, bucket: &str) -> Reply {
+    let prefix = request.query_value("prefix").unwrap_or("");
+    let key_marker = request.query_value("key-marker").unwrap_or("");
+    let version_marker = request.query_value("version-id-marker").unwrap_or("");
+    let found = &state.buckets[bucket];
+    let mut entries = version_entries(found, prefix);
     if !key_marker.is_empty() {
         let resume = entries.iter().position(|(key, version, _)| key.as_str() == key_marker && version.version_id == version_marker).map_or(0, |position| position + 1);
         entries.drain(..resume);

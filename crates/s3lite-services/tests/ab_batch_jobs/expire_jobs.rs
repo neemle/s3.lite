@@ -298,6 +298,12 @@ async fn the_outcome_of_a_job_is_sent_to_its_notification_endpoint() {
     outcome.unwrap();
 }
 
+/// The object of the pooled job is gone and the pool no longer lists the job as running.
+async fn job_pooled_has_expired(server: &TestServer, pool: &BatchJobPool) -> bool {
+    let state = pool.jmu.lock().job_owners.get("job-pooled").map(|owner| owner.state.clone()).unwrap_or_default();
+    !exists(server, "bucket", "a.log").await && state != "running"
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_job_pool_runs_a_queued_expire_job_to_its_end() {
     let server = TestServer::start("expire-pool").await;
@@ -309,10 +315,7 @@ async fn the_job_pool_runs_a_queued_expire_job_to_its_end() {
     request.save(server.app, &Ctx::background(), &*server.objects()).await.unwrap();
     pool.queue_job(request).unwrap();
     let finished = tokio::time::timeout(Duration::from_secs(60), async {
-        loop {
-            if !exists(&server, "bucket", "a.log").await && pool.jmu.lock().job_owners.get("job-pooled").map(|owner| owner.state.clone()).unwrap_or_default() != "running" {
-                return;
-            }
+        while !job_pooled_has_expired(&server, &pool).await {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     })

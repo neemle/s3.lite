@@ -58,6 +58,24 @@ async fn the_metrics_of_stored_jobs_are_loaded_when_the_server_starts() {
     assert_eq!(report.jobs["first"].job_metric.expired.as_ref().unwrap().objects, 5);
 }
 
+/// Runs the purge of the job metrics (every 50 ms) for 400 ms and stops it.
+async fn purge_for_a_while(server: &TestServer, ctx: &Ctx, metrics: &BatchJobMetrics) {
+    let stop = ctx.child();
+    let purging = {
+        let stop = stop.clone();
+        let infra = &server.app.infra;
+        async move { metrics.purge_job_metrics(&stop, infra, Duration::from_millis(50)).await }
+    };
+    let watcher = {
+        let stop = stop.clone();
+        async move {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            stop.cancel();
+        }
+    };
+    tokio::join!(purging, watcher);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn finished_jobs_that_are_old_are_forgotten_and_removed() {
     let server = TestServer::start("metrics-purge").await;
@@ -73,21 +91,7 @@ async fn finished_jobs_that_are_old_are_forgotten_and_removed() {
     server.make_bucket("bucket").await;
     request.save(server.app, &ctx, &*server.objects()).await.unwrap();
 
-    let stop = ctx.child();
-    let purging = {
-        let stop = stop.clone();
-        let infra = &server.app.infra;
-        let metrics = &metrics;
-        async move { metrics.purge_job_metrics(&stop, infra, Duration::from_millis(50)).await }
-    };
-    let watcher = {
-        let stop = stop.clone();
-        async move {
-            tokio::time::sleep(Duration::from_millis(400)).await;
-            stop.cancel();
-        }
-    };
-    tokio::join!(purging, watcher);
+    purge_for_a_while(&server, &ctx, &metrics).await;
 
     let left: Vec<String> = metrics.report("").jobs.keys().cloned().collect();
     assert!(left.contains(&"old-running".to_string()) && left.contains(&"young-complete".to_string()), "{left:?}");
