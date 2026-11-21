@@ -11,7 +11,9 @@ export const authGuard: CanActivateFn = () => (inject(SessionService).signedIn()
  * server (see AccessService), asked once per sign in.
  */
 export const adminGuard: CanActivateFn = async () => {
+  // Everything that needs the injection context is taken before the first await.
   const access = inject(AccessService);
+  const router = inject(Router);
   const isAdmin = access.isAdmin() ?? (await access.probe());
-  return isAdmin ? true : inject(Router).createUrlTree(['/files']);
+  return isAdmin ? true : router.createUrlTree(['/files']);
 };
