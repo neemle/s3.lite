@@ -96,121 +96,121 @@ fn zero_time_is_year_one_and_sentinel_is_the_epoch() {
 
 #[test]
 fn string_joins_keys_token_and_expiry() {
-    let mut c = valid_creds();
-    assert_eq!(c.string(), "AKEY:secretkey");
-    c.session_token = "tok".into();
-    assert_eq!(c.string(), "AKEY:secretkey\ntok");
-    c.expiration = Timestamp::from_unix(1_700_000_000, 0).unwrap();
-    assert_eq!(c.to_string(), format!("AKEY:secretkey\ntok\n{}", c.expiration));
-    assert!(c.to_string().ends_with("2023-11-14 22:13:20 UTC"));
-    c.expiration = time_sentinel();
-    assert_eq!(c.string(), "AKEY:secretkey\ntok", "the sentinel expiry is not printed");
+    let mut creds = valid_creds();
+    assert_eq!(creds.string(), "AKEY:secretkey");
+    creds.session_token = "tok".into();
+    assert_eq!(creds.string(), "AKEY:secretkey\ntok");
+    creds.expiration = Timestamp::from_unix(1_700_000_000, 0).unwrap();
+    assert_eq!(creds.to_string(), format!("AKEY:secretkey\ntok\n{}", creds.expiration));
+    assert!(creds.to_string().ends_with("2023-11-14 22:13:20 UTC"));
+    creds.expiration = time_sentinel();
+    assert_eq!(creds.string(), "AKEY:secretkey\ntok", "the sentinel expiry is not printed");
 }
 
 #[test]
 fn expiry_semantics() {
-    let mut c = valid_creds();
-    assert!(!c.is_expired() && !c.is_temp(), "zero expiry never expires");
-    c.expiration = time_sentinel();
-    assert!(!c.is_expired(), "sentinel expiry never expires");
-    c.expiration = past();
-    assert!(c.is_expired());
-    c.expiration = future();
-    assert!(!c.is_expired());
+    let mut creds = valid_creds();
+    assert!(!creds.is_expired() && !creds.is_temp(), "zero expiry never expires");
+    creds.expiration = time_sentinel();
+    assert!(!creds.is_expired(), "sentinel expiry never expires");
+    creds.expiration = past();
+    assert!(creds.is_expired());
+    creds.expiration = future();
+    assert!(!creds.is_expired());
 }
 
 #[test]
 fn temporary_needs_token_and_real_expiry() {
-    let mut c = valid_creds();
-    c.session_token = "tok".into();
-    assert!(!c.is_temp(), "no expiry");
-    c.expiration = time_sentinel();
-    assert!(!c.is_temp(), "sentinel expiry");
-    c.expiration = future();
-    assert!(c.is_temp());
-    c.session_token.clear();
-    assert!(!c.is_temp(), "no token");
+    let mut creds = valid_creds();
+    creds.session_token = "tok".into();
+    assert!(!creds.is_temp(), "no expiry");
+    creds.expiration = time_sentinel();
+    assert!(!creds.is_temp(), "sentinel expiry");
+    creds.expiration = future();
+    assert!(creds.is_temp());
+    creds.session_token.clear();
+    assert!(!creds.is_temp(), "no token");
 }
 
 #[test]
 fn service_account_and_implied_policy() {
-    let mut c = valid_creds();
-    assert!(!c.is_service_account() && !c.is_implied_policy());
-    c.claims.insert("sa-policy".into(), json!("inherited-policy"));
-    assert!(!c.is_service_account(), "a parent user is required");
-    c.parent_user = "root".into();
-    assert!(c.is_service_account() && c.is_implied_policy());
-    c.claims.insert("sa-policy".into(), json!("embedded-policy"));
-    assert!(c.is_service_account() && !c.is_implied_policy());
+    let mut creds = valid_creds();
+    assert!(!creds.is_service_account() && !creds.is_implied_policy());
+    creds.claims.insert("sa-policy".into(), json!("inherited-policy"));
+    assert!(!creds.is_service_account(), "a parent user is required");
+    creds.parent_user = "root".into();
+    assert!(creds.is_service_account() && creds.is_implied_policy());
+    creds.claims.insert("sa-policy".into(), json!("embedded-policy"));
+    assert!(creds.is_service_account() && !creds.is_implied_policy());
 }
 
 #[test]
 fn validity_checks_status_lengths_and_expiry() {
-    let mut c = valid_creds();
-    assert!(c.is_valid());
-    c.status = ACCOUNT_OFF.into();
-    assert!(!c.is_valid());
-    c.status = ACCOUNT_ON.into();
-    assert!(c.is_valid());
-    c.access_key = "ab".into();
-    assert!(!c.is_valid());
-    c.access_key = "AKEY".into();
-    c.secret_key = "short".into();
-    assert!(!c.is_valid());
-    c.secret_key = "secretkey".into();
-    c.expiration = past();
-    assert!(!c.is_valid());
+    let mut creds = valid_creds();
+    assert!(creds.is_valid());
+    creds.status = ACCOUNT_OFF.into();
+    assert!(!creds.is_valid());
+    creds.status = ACCOUNT_ON.into();
+    assert!(creds.is_valid());
+    creds.access_key = "ab".into();
+    assert!(!creds.is_valid());
+    creds.access_key = "AKEY".into();
+    creds.secret_key = "short".into();
+    assert!(!creds.is_valid());
+    creds.secret_key = "secretkey".into();
+    creds.expiration = past();
+    assert!(!creds.is_valid());
 }
 
 #[test]
 fn equal_compares_keys_and_tokens_and_requires_a_valid_argument() {
-    let a = valid_creds();
-    assert!(a.equal(&valid_creds()));
-    let mut b = valid_creds();
-    b.secret_key = "secretkeY".into();
-    assert!(!a.equal(&b), "same length, different secret");
-    b.secret_key = "secretkey-longer".into();
-    assert!(!a.equal(&b), "different length");
-    let mut c = valid_creds();
-    c.access_key = "OTHER".into();
-    assert!(!a.equal(&c));
-    let mut d = valid_creds();
-    d.session_token = "tok".into();
-    assert!(!a.equal(&d), "token differs");
+    let base = valid_creds();
+    assert!(base.equal(&valid_creds()));
+    let mut variant = valid_creds();
+    variant.secret_key = "secretkeY".into();
+    assert!(!base.equal(&variant), "same length, different secret");
+    variant.secret_key = "secretkey-longer".into();
+    assert!(!base.equal(&variant), "different length");
+    let mut other_key = valid_creds();
+    other_key.access_key = "OTHER".into();
+    assert!(!base.equal(&other_key));
+    let mut other_token = valid_creds();
+    other_token.session_token = "tok".into();
+    assert!(!base.equal(&other_token), "token differs");
     let mut off = valid_creds();
     off.status = ACCOUNT_OFF.into();
-    assert!(!a.equal(&off), "an invalid argument is never equal");
+    assert!(!base.equal(&off), "an invalid argument is never equal");
 }
 
 #[test]
 fn json_uses_the_frozen_wire_names_and_omits_empty_values() {
-    let mut c = valid_creds();
-    c.expiration = Timestamp::from_unix(1_700_000_000, 0).unwrap();
-    c.status = "on".into();
-    c.groups = vec!["g1".into()];
-    c.claims.insert("k".into(), json!(1));
-    let v: Value = serde_json::to_value(&c).unwrap();
-    assert_eq!(v["accessKey"], "AKEY");
-    assert_eq!(v["secretKey"], "secretkey");
-    assert_eq!(v["sessionToken"], "");
-    assert_eq!(v["status"], "on");
-    assert_eq!(v["groups"], json!(["g1"]));
-    assert_eq!(v["claims"], json!({"k": 1}));
+    let mut creds = valid_creds();
+    creds.expiration = Timestamp::from_unix(1_700_000_000, 0).unwrap();
+    creds.status = "on".into();
+    creds.groups = vec!["g1".into()];
+    creds.claims.insert("k".into(), json!(1));
+    let value: Value = serde_json::to_value(&creds).unwrap();
+    assert_eq!(value["accessKey"], "AKEY");
+    assert_eq!(value["secretKey"], "secretkey");
+    assert_eq!(value["sessionToken"], "");
+    assert_eq!(value["status"], "on");
+    assert_eq!(value["groups"], json!(["g1"]));
+    assert_eq!(value["claims"], json!({"k": 1}));
     for absent in ["parentUser", "name", "description", "comment"] {
-        assert!(v.get(absent).is_none(), "{absent} must be omitted");
+        assert!(value.get(absent).is_none(), "{absent} must be omitted");
     }
-    let back: Credentials = serde_json::from_value(v).unwrap();
-    assert_eq!(back.expiration, c.expiration);
-    assert_eq!(back.groups, c.groups);
-    assert_eq!(back.claims, c.claims);
+    let back: Credentials = serde_json::from_value(value).unwrap();
+    assert_eq!(back.expiration, creds.expiration);
+    assert_eq!(back.groups, creds.groups);
+    assert_eq!(back.claims, creds.claims);
 }
 
 #[test]
 fn json_defaults_missing_fields() {
-    let c: Credentials = serde_json::from_str(r#"{"accessKey":"A","secretKey":"S"}"#).unwrap();
-    assert_eq!((c.access_key.as_str(), c.secret_key.as_str()), ("A", "S"));
-    assert_eq!(c.expiration, zero_time());
-    assert!(c.claims.is_empty() && c.groups.is_empty());
+    let creds: Credentials = serde_json::from_str(r#"{"accessKey":"A","secretKey":"S"}"#).unwrap();
+    assert_eq!((creds.access_key.as_str(), creds.secret_key.as_str()), ("A", "S"));
+    assert_eq!(creds.expiration, zero_time());
+    assert!(creds.claims.is_empty() && creds.groups.is_empty());
 }
 
 #[test]
@@ -224,8 +224,8 @@ fn exp_to_int64_converts_every_spelling() {
     assert_eq!(exp_to_int64(ExpAny::JsonNumber("11".into())).unwrap(), 11);
     assert_eq!(exp_to_int64(ExpAny::Nil).unwrap(), 0);
     let now = Timestamp::now().timestamp();
-    let d = exp_to_int64(ExpAny::Duration(std::time::Duration::from_secs(60))).unwrap();
-    assert!((now + 60..=now + 62).contains(&d), "{d} vs {now}");
+    let converted = exp_to_int64(ExpAny::Duration(std::time::Duration::from_secs(60))).unwrap();
+    assert!((now + 60..=now + 62).contains(&converted), "{converted} vs {now}");
 }
 
 #[test]
@@ -239,15 +239,15 @@ fn exp_to_int64_rejects_bad_input() {
         ExpAny::Uint64(u64::MAX),
         ExpAny::String("-5".into()),
     ] {
-        let e = exp_to_int64(negative).unwrap_err();
-        assert_eq!(e.to_string(), "invalid token expiry");
+        let error = exp_to_int64(negative).unwrap_err();
+        assert_eq!(error.to_string(), "invalid token expiry");
     }
 }
 
 #[test]
 fn exp_any_from_json_value() {
     assert!(matches!(ExpAny::from(&Value::Null), ExpAny::Nil));
-    assert!(matches!(ExpAny::from(&json!("12")), ExpAny::String(s) if s == "12"));
+    assert!(matches!(ExpAny::from(&json!("12")), ExpAny::String(text) if text == "12"));
     assert!(matches!(ExpAny::from(&json!(12)), ExpAny::Float64(f) if f == 12.0));
     assert!(matches!(ExpAny::from(&json!(true)), ExpAny::Other));
     assert!(matches!(ExpAny::from(&json!([1])), ExpAny::Other));
@@ -289,20 +289,20 @@ fn access_key_defaults_to_the_maximum_length() {
 
 #[test]
 fn access_key_rejects_short_lengths_and_failing_readers() {
-    let e = generate_access_key(2, None).unwrap_err();
-    assert_eq!(e.to_string(), "auth: access key length is too short");
+    let error = generate_access_key(2, None).unwrap_err();
+    assert_eq!(error.to_string(), "auth: access key length is too short");
     let mut source = Pattern(vec![0; 3]);
-    let e = generate_access_key(5, Some(&mut source)).unwrap_err();
-    assert_eq!(e.to_string(), "pattern exhausted");
+    let error = generate_access_key(5, Some(&mut source)).unwrap_err();
+    assert_eq!(error.to_string(), "pattern exhausted");
 }
 
 #[test]
 fn random_access_keys_are_alphanumeric_and_distinct() {
-    let a = generate_access_key(ACCESS_KEY_MAX_LEN as isize, None).unwrap();
-    let b = generate_access_key(ACCESS_KEY_MAX_LEN as isize, None).unwrap();
-    assert_eq!(a.len(), 20);
-    assert!(a.bytes().all(|c| ALPHA_NUMERIC_TABLE.as_bytes().contains(&c)));
-    assert_ne!(a, b);
+    let first = generate_access_key(ACCESS_KEY_MAX_LEN as isize, None).unwrap();
+    let second = generate_access_key(ACCESS_KEY_MAX_LEN as isize, None).unwrap();
+    assert_eq!(first.len(), 20);
+    assert!(first.bytes().all(|byte| ALPHA_NUMERIC_TABLE.as_bytes().contains(&byte)));
+    assert_ne!(first, second);
 }
 
 #[test]
@@ -321,8 +321,8 @@ fn secret_key_defaults_and_errors() {
     assert_eq!(generate_secret_key(0, Some(&mut source)).unwrap().len(), 40);
     let mut source = Pattern(vec![0; 30]);
     assert_eq!(generate_secret_key(-1, Some(&mut source)).unwrap().len(), 40);
-    let e = generate_secret_key(7, None).unwrap_err();
-    assert_eq!(e.to_string(), "auth: secret key length is too short");
+    let error = generate_secret_key(7, None).unwrap_err();
+    assert_eq!(error.to_string(), "auth: secret key length is too short");
     let mut source = Pattern(vec![0; 2]);
     assert!(generate_secret_key(8, Some(&mut source)).is_err());
     let random = generate_secret_key(40, None).unwrap();
@@ -339,54 +339,54 @@ fn generate_credentials_returns_max_length_keys() {
 
 #[test]
 fn create_credentials_validates_lengths() {
-    let c = create_credentials("abc", "12345678").unwrap();
+    let creds = create_credentials("abc", "12345678").unwrap();
     assert_eq!(
-        (c.access_key.as_str(), c.secret_key.as_str(), c.status.as_str()),
+        (creds.access_key.as_str(), creds.secret_key.as_str(), creds.status.as_str()),
         ("abc", "12345678", "on")
     );
-    assert_eq!(c.expiration, time_sentinel());
-    let e = create_credentials("ab", "12345678").unwrap_err();
-    assert_eq!(e.to_string(), "access key length should be between 3 and 20");
-    let e = create_credentials("abc", "1234567").unwrap_err();
-    assert_eq!(e.to_string(), "secret key length should be between 8 and 40");
+    assert_eq!(creds.expiration, time_sentinel());
+    let error = create_credentials("ab", "12345678").unwrap_err();
+    assert_eq!(error.to_string(), "access key length should be between 3 and 20");
+    let error = create_credentials("abc", "1234567").unwrap_err();
+    assert_eq!(error.to_string(), "secret key length should be between 8 and 40");
 }
 
 #[test]
 fn metadata_credentials_without_token_secret() {
-    let mut m = serde_json::Map::new();
-    let c = create_new_credentials_with_metadata("AKEY", "secretkey", &mut m, "").unwrap();
-    assert_eq!(c.expiration, time_sentinel());
-    assert_eq!(c.session_token, "");
-    assert!(m.is_empty(), "no claims are added without a token secret");
+    let mut metadata = serde_json::Map::new();
+    let creds = create_new_credentials_with_metadata("AKEY", "secretkey", &mut metadata, "").unwrap();
+    assert_eq!(creds.expiration, time_sentinel());
+    assert_eq!(creds.session_token, "");
+    assert!(metadata.is_empty(), "no claims are added without a token secret");
 }
 
 #[test]
 fn metadata_credentials_enforce_the_maximum_lengths_too() {
-    let mut m = serde_json::Map::new();
-    let e = create_new_credentials_with_metadata(&"a".repeat(21), "secretkey", &mut m, "").unwrap_err();
-    assert_eq!(e.to_string(), "access key length should be between 3 and 20");
-    let e = create_new_credentials_with_metadata("AKEY", &"s".repeat(41), &mut m, "").unwrap_err();
-    assert_eq!(e.to_string(), "secret key length should be between 8 and 40");
-    let e = create_new_credentials_with_metadata("AK", "secretkey", &mut m, "").unwrap_err();
-    assert!(e.to_string().contains("between 3 and 20"));
-    let e = create_new_credentials_with_metadata("AKEY", "short", &mut m, "").unwrap_err();
-    assert!(e.to_string().contains("between 8 and 40"));
+    let mut metadata = serde_json::Map::new();
+    let error = create_new_credentials_with_metadata(&"a".repeat(21), "secretkey", &mut metadata, "").unwrap_err();
+    assert_eq!(error.to_string(), "access key length should be between 3 and 20");
+    let error = create_new_credentials_with_metadata("AKEY", &"s".repeat(41), &mut metadata, "").unwrap_err();
+    assert_eq!(error.to_string(), "secret key length should be between 8 and 40");
+    let error = create_new_credentials_with_metadata("AK", "secretkey", &mut metadata, "").unwrap_err();
+    assert!(error.to_string().contains("between 3 and 20"));
+    let error = create_new_credentials_with_metadata("AKEY", "short", &mut metadata, "").unwrap_err();
+    assert!(error.to_string().contains("between 8 and 40"));
 }
 
 #[test]
 fn metadata_credentials_with_token_secret_carry_a_session_token() {
     let exp = Timestamp::now().timestamp() + 600;
-    let mut m = serde_json::Map::new();
-    m.insert("exp".into(), json!(exp));
-    m.insert("parent".into(), json!("root"));
-    let c = create_new_credentials_with_metadata("AKEY", "secretkey", &mut m, "token-secret").unwrap();
-    assert_eq!(c.expiration.timestamp(), exp);
+    let mut metadata = serde_json::Map::new();
+    metadata.insert("exp".into(), json!(exp));
+    metadata.insert("parent".into(), json!("root"));
+    let creds = create_new_credentials_with_metadata("AKEY", "secretkey", &mut metadata, "token-secret").unwrap();
+    assert_eq!(creds.expiration.timestamp(), exp);
     assert_eq!(
-        m["accessKey"], "AKEY",
+        metadata["accessKey"], "AKEY",
         "the access key claim is written back into the metadata"
     );
-    assert!(c.is_temp() && c.is_valid());
-    let claims = extract_claims(&c.session_token, "token-secret").unwrap();
+    assert!(creds.is_temp() && creds.is_valid());
+    let claims = extract_claims(&creds.session_token, "token-secret").unwrap();
     assert_eq!(claims.access_key, "AKEY");
     assert_eq!(claims.map_claims["parent"], "root");
     assert_eq!(claims.map_claims["exp"], exp);
@@ -394,32 +394,32 @@ fn metadata_credentials_with_token_secret_carry_a_session_token() {
 
 #[test]
 fn metadata_credentials_with_token_secret_require_a_usable_expiry() {
-    let mut m = serde_json::Map::new();
-    m.insert("exp".into(), json!("not-a-number"));
-    assert!(create_new_credentials_with_metadata("AKEY", "secretkey", &mut m, "s").is_err());
-    let mut m = serde_json::Map::new();
-    m.insert("exp".into(), json!(-1));
-    assert!(create_new_credentials_with_metadata("AKEY", "secretkey", &mut m, "s").is_err());
-    let mut m = serde_json::Map::new();
-    m.insert("exp".into(), json!(true));
-    assert!(create_new_credentials_with_metadata("AKEY", "secretkey", &mut m, "s").is_err());
+    let mut metadata = serde_json::Map::new();
+    metadata.insert("exp".into(), json!("not-a-number"));
+    assert!(create_new_credentials_with_metadata("AKEY", "secretkey", &mut metadata, "s").is_err());
+    let mut metadata = serde_json::Map::new();
+    metadata.insert("exp".into(), json!(-1));
+    assert!(create_new_credentials_with_metadata("AKEY", "secretkey", &mut metadata, "s").is_err());
+    let mut metadata = serde_json::Map::new();
+    metadata.insert("exp".into(), json!(true));
+    assert!(create_new_credentials_with_metadata("AKEY", "secretkey", &mut metadata, "s").is_err());
 }
 
 #[test]
 fn metadata_credentials_without_exp_expire_at_the_zero_unix_time() {
-    let mut m = serde_json::Map::new();
-    let c = create_new_credentials_with_metadata("AKEY", "secretkey", &mut m, "s").unwrap();
-    assert_eq!(c.expiration.timestamp(), 0);
-    assert!(!c.session_token.is_empty());
+    let mut metadata = serde_json::Map::new();
+    let creds = create_new_credentials_with_metadata("AKEY", "secretkey", &mut metadata, "s").unwrap();
+    assert_eq!(creds.expiration.timestamp(), 0);
+    assert!(!creds.session_token.is_empty());
 }
 
 #[test]
 fn an_expiry_beyond_the_calendar_is_an_error_not_a_panic() {
-    let mut m = serde_json::Map::new();
-    m.insert("exp".into(), json!(i64::MAX));
-    let r = s3lite_testkit::catch_panic(|| create_new_credentials_with_metadata("AKEY", "secretkey", &mut m, "s"));
-    let e = r.expect("must not panic").unwrap_err();
-    assert_eq!(e.to_string(), "invalid token expiry");
+    let mut metadata = serde_json::Map::new();
+    metadata.insert("exp".into(), json!(i64::MAX));
+    let outcome = s3lite_testkit::catch_panic(|| create_new_credentials_with_metadata("AKEY", "secretkey", &mut metadata, "s"));
+    let error = outcome.expect("must not panic").unwrap_err();
+    assert_eq!(error.to_string(), "invalid token expiry");
 }
 
 #[test]
@@ -436,9 +436,9 @@ fn credentials_need_a_random_source_that_delivers_both_keys() {
 
 #[test]
 fn get_new_credentials_with_metadata_generates_keys_and_a_token() {
-    let mut m = serde_json::Map::new();
-    m.insert("exp".into(), json!(Timestamp::now().timestamp() + 60));
-    let c = get_new_credentials_with_metadata(&mut m, "secret").unwrap();
-    assert_eq!((c.access_key.len(), c.secret_key.len()), (20, 40));
-    assert_eq!(extract_claims(&c.session_token, "secret").unwrap().access_key, c.access_key);
+    let mut metadata = serde_json::Map::new();
+    metadata.insert("exp".into(), json!(Timestamp::now().timestamp() + 60));
+    let creds = get_new_credentials_with_metadata(&mut metadata, "secret").unwrap();
+    assert_eq!((creds.access_key.len(), creds.secret_key.len()), (20, 40));
+    assert_eq!(extract_claims(&creds.session_token, "secret").unwrap().access_key, creds.access_key);
 }

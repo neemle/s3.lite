@@ -29,15 +29,15 @@ fn validation_flags_are_the_go_bit_positions() {
 
 #[test]
 fn validation_error_accessors() {
-    let mut e = jwt::new_validation_error("boom", jwt::VALIDATION_ERROR_EXPIRED | jwt::VALIDATION_ERROR_ISSUER);
-    assert_eq!((e.error().as_str(), e.to_string().as_str()), ("boom", "boom"));
-    assert!(e.is(jwt::VALIDATION_ERROR_EXPIRED) && e.is(jwt::VALIDATION_ERROR_ISSUER));
-    assert!(!e.is(jwt::VALIDATION_ERROR_MALFORMED) && !e.valid());
-    e.inner = Some(anyhow::anyhow!("inner wins"));
-    assert_eq!(e.error(), "inner wins");
-    let d = jwt::ValidationError::default();
-    assert!(d.valid());
-    assert_eq!(d.error(), "token is invalid");
+    let mut err = jwt::new_validation_error("boom", jwt::VALIDATION_ERROR_EXPIRED | jwt::VALIDATION_ERROR_ISSUER);
+    assert_eq!((err.error().as_str(), err.to_string().as_str()), ("boom", "boom"));
+    assert!(err.is(jwt::VALIDATION_ERROR_EXPIRED) && err.is(jwt::VALIDATION_ERROR_ISSUER));
+    assert!(!err.is(jwt::VALIDATION_ERROR_MALFORMED) && !err.valid());
+    err.inner = Some(anyhow::anyhow!("inner wins"));
+    assert_eq!(err.error(), "inner wins");
+    let defaulted = jwt::ValidationError::default();
+    assert!(defaulted.valid());
+    assert_eq!(defaulted.error(), "token is invalid");
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn hash_digest_sizes() {
 
 #[test]
 fn hash_sums_match_reference_vectors() {
-    let hex_of = |h: crypto::Hash| hex::encode(h.sum(b"abc"));
+    let hex_of = |hash: crypto::Hash| hex::encode(hash.sum(b"abc"));
     assert_eq!(
         hex_of(crypto::SHA256),
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -75,10 +75,10 @@ fn hash_sums_match_reference_vectors() {
 
 #[test]
 fn registry_knows_every_builtin_algorithm() {
-    for a in [
+    for alg in [
         "EdDSA", "ES256", "ES384", "ES512", "HS256", "HS384", "HS512", "RS256", "RS384", "RS512",
     ] {
-        assert_eq!(method(a).alg(), a);
+        assert_eq!(method(alg).alg(), alg);
     }
     assert!(jwt::get_signing_method("nope").is_none());
     assert!(jwt::get_signing_method("none").is_none());
@@ -122,7 +122,7 @@ fn custom_methods_can_be_registered_and_used_by_the_parser() {
 fn hmac_signatures_match_the_reference_for_every_key_spelling() {
     let key = b"hmac-test-key".to_vec();
     for alg in ["HS256", "HS384", "HS512"] {
-        let m = method(alg);
+        let signer = method(alg);
         let signing = "header.payload";
         let want = b64(&hs_sum(alg, &key, signing.as_bytes()));
         let keys: Vec<Box<dyn Any>> = vec![
@@ -132,61 +132,61 @@ fn hmac_signatures_match_the_reference_for_every_key_spelling() {
             Box::new(&b"hmac-test-key"[..]),
         ];
         for k in &keys {
-            assert_eq!(m.sign(signing, k.as_ref()).unwrap(), want, "{alg}");
-            m.verify(signing, &want, k.as_ref()).unwrap();
+            assert_eq!(signer.sign(signing, k.as_ref()).unwrap(), want, "{alg}");
+            signer.verify(signing, &want, k.as_ref()).unwrap();
         }
     }
 }
 
 #[test]
 fn hmac_verify_rejects_bad_input() {
-    let m = method("HS256");
+    let signer = method("HS256");
     let key = b"k".to_vec();
-    let good = m.sign("a.b", &key).unwrap();
-    m.verify("a.b", &good, &key).unwrap();
+    let good = signer.sign("a.b", &key).unwrap();
+    signer.verify("a.b", &good, &key).unwrap();
     assert_eq!(
-        m.verify("a.c", &good, &key).unwrap_err().to_string(),
+        signer.verify("a.c", &good, &key).unwrap_err().to_string(),
         "signature is invalid"
     );
-    assert!(m.verify("a.b", &b64(b"short"), &key).is_err());
-    assert!(m.verify("a.b", "!!!", &key).is_err());
+    assert!(signer.verify("a.b", &b64(b"short"), &key).is_err());
+    assert!(signer.verify("a.b", "!!!", &key).is_err());
     assert_eq!(
-        m.verify("a.b", &good, &42u32).unwrap_err().to_string(),
+        signer.verify("a.b", &good, &42u32).unwrap_err().to_string(),
         "key is of invalid type"
     );
-    assert_eq!(m.sign("a.b", &42u32).unwrap_err().to_string(), "key is of invalid type");
+    assert_eq!(signer.sign("a.b", &42u32).unwrap_err().to_string(), "key is of invalid type");
     let other = method("HS384").sign("a.b", &key).unwrap();
-    assert!(m.verify("a.b", &other, &key).is_err());
+    assert!(signer.verify("a.b", &other, &key).is_err());
 }
 
 #[test]
 fn hmac_with_an_unsupported_hash_is_unavailable() {
     let key = b"k".to_vec();
     for hash in [crypto::SHA3_256, crypto::SHA3_384, crypto::SHA3_512] {
-        let m = jwt::SigningMethodHMAC {
+        let signer = jwt::SigningMethodHMAC {
             name: "HSX".into(),
             hash: hash,
         };
         assert_eq!(
-            m.sign("a.b", &key).unwrap_err().to_string(),
+            signer.sign("a.b", &key).unwrap_err().to_string(),
             "the requested hash function is unavailable"
         );
         let signal = b64(b"anything");
         assert_eq!(
-            m.verify("a.b", &signal, &key).unwrap_err().to_string(),
+            signer.verify("a.b", &signal, &key).unwrap_err().to_string(),
             "the requested hash function is unavailable"
         );
-        assert_eq!(m.alg(), "HSX");
+        assert_eq!(signer.alg(), "HSX");
     }
 }
 
 #[test]
 fn hmac_methods_clone_into_arcs() {
-    let m = jwt::SigningMethodHMAC { name: "HS512".into(), hash: crypto::SHA512 };
-    let arc = SigningMethod::clone_arc(&m);
+    let signer = jwt::SigningMethodHMAC { name: "HS512".into(), hash: crypto::SHA512 };
+    let arc = SigningMethod::clone_arc(&signer);
     assert_eq!(arc.alg(), "HS512");
-    assert_eq!(m.alg(), "HS512");
-    assert_eq!(SigningMethod::alg(&m), "HS512");
+    assert_eq!(signer.alg(), "HS512");
+    assert_eq!(SigningMethod::alg(&signer), "HS512");
 }
 
 #[test]
@@ -220,8 +220,8 @@ fn into_key_accepts_the_common_spellings() {
         (&String::from("secret")).into_key(),
         b"secret".into_key(),
     ];
-    for b in boxed {
-        assert_eq!(b.downcast_ref::<Vec<u8>>().unwrap(), &expect);
+    for key in boxed {
+        assert_eq!(key.downcast_ref::<Vec<u8>>().unwrap(), &expect);
     }
     let passthrough: Box<dyn Any + Send + Sync> = Box::new(5u8);
     assert_eq!(passthrough.into_key().downcast_ref::<u8>(), Some(&5));
