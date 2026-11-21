@@ -335,9 +335,19 @@ fn wire(app: &'static AppState) {
     *app.repl.site_resync_metrics.write() = Some(new_site_resync_metrics(&app.repl, &app.infra, &GLOBAL_CONTEXT));
 }
 
-/// A port that is free now.
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+/// A port that is free now and that no other server of this test process was given. The listeners of the server set
+/// SO_REUSEPORT, so two servers that were handed the same released port would both bind it and the kernel would split the
+/// connections between them (a peer then talks to the wrong server).
+pub(super) fn free_port() -> u16 {
+    static HANDED_OUT: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
+    loop {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let mut handed_out = HANDED_OUT.lock().unwrap();
+        if !handed_out.contains(&port) {
+            handed_out.push(port);
+            return port;
+        }
+    }
 }
 
 /// Serves the surfaces of the server and the S3 front on the address, and makes the internal client of the server for it.

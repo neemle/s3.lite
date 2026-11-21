@@ -2,7 +2,7 @@
 //! servers, and the two grid routes) served on a port, the peer is a pair of grid managers that dial it with the clients of the
 //! product over them. Calls travel the way a node of a cluster sends them, so the registrations of the handlers and their
 //! HTTP half are exercised as the boot wires them.
-use super::server::TestServer;
+use super::server::{TestServer, free_port};
 use crate::cmd::*;
 use crate::internal::grid;
 use crate::internal::http as xhttp;
@@ -59,10 +59,6 @@ fn cluster_pools(address: &str, others: &[&str]) -> EndpointServerPools {
     let layout = PoolDisksLayout { cmdline: arguments.join(" "), layout: vec![arguments] };
     let port = address.rsplit(':').next().expect("a port").to_string();
     create_server_endpoints(address, &[layout], false, &EndpointCtx { srv_port: port, ..EndpointCtx::default() }).expect("the endpoints of the cluster").0
-}
-
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
 }
 
 /// Whether the node that is `local` dials the node that is `remote` (the grid has exactly one of two nodes dial).

@@ -206,9 +206,19 @@ impl MuxClient {
 
     fn on_stream_cancelled(&self, resp_handler: &ChanTx<Response>) {
         let error = ended_with(&self.ctx);
-        if error.to_string() != StreamError::StreamEof.to_string() {
-            self.add_error_non_blocking_close(resp_handler, error);
+        if error.to_string() == StreamError::StreamEof.to_string() {
+            return;
         }
+        if error.chain().any(|cause| cause.is::<RemoteErr>()) && self.resp_mu.lock().closed {
+            // The server ended the mux with this error: the connection queued it for this loop, cancelled the stream with it
+            // and closed the client. When this loop sees the cancellation before the queued response, the closed client
+            // would drop the error and the requester would see a stream that ended well. The server needs no disconnect.
+            let error = Arc::new(error);
+            *self.resp_err.lock() = Some(error.clone());
+            deliver_error_and_close(resp_handler, Error::msg(error.to_string()));
+            return;
+        }
+        self.add_error_non_blocking_close(resp_handler, error);
     }
 
     // Hands one server response to the requester and unblocks the server, pinging while the requester is slow.
