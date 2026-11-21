@@ -36,6 +36,17 @@ export interface ObjectHead {
   metadata: Record<string, string>;
 }
 
+/** One version of an object, or the delete marker that hides it. */
+export interface ObjectVersion {
+  key: string;
+  versionId: string;
+  latest: boolean;
+  deleteMarker: boolean;
+  size: number;
+  modified: Date | null;
+  etag: string;
+}
+
 export const PAGE_SIZE = 200;
 
 function parse(text: string): Document {
@@ -70,6 +81,24 @@ export function parseListing(text: string): Listing {
   const truncated = document.getElementsByTagName('IsTruncated')[0]?.textContent === 'true';
   const next = document.getElementsByTagName('NextContinuationToken')[0]?.textContent ?? undefined;
   return { folders, objects, next: truncated ? next : undefined };
+}
+
+/** The versions and delete markers of a ListObjectVersions answer, newest first. */
+export function parseVersions(text: string): ObjectVersion[] {
+  const document = parse(text);
+  const read = (entry: Element, deleteMarker: boolean): ObjectVersion => ({
+    key: child(entry, 'Key'),
+    versionId: child(entry, 'VersionId'),
+    latest: child(entry, 'IsLatest') === 'true',
+    deleteMarker,
+    size: Number(child(entry, 'Size')) || 0,
+    modified: toDate(child(entry, 'LastModified')),
+    etag: child(entry, 'ETag').replaceAll('"', ''),
+  });
+  return [
+    ...Array.from(document.getElementsByTagName('Version'), (entry) => read(entry, false)),
+    ...Array.from(document.getElementsByTagName('DeleteMarker'), (entry) => read(entry, true)),
+  ].sort((a, b) => (b.modified?.getTime() ?? 0) - (a.modified?.getTime() ?? 0));
 }
 
 /** The name of an object below a prefix, for a listing. */
@@ -131,8 +160,27 @@ export class S3Service {
   }
 
   /** Copies an object inside a bucket; with a delete of the old one it is a rename. */
-  async copy(bucket: string, from: string, to: string): Promise<void> {
-    await this.http.send('PUT', `/${bucket}/${to}`, { headers: { 'x-amz-copy-source': encodePath(`/${bucket}/${from}`) } });
+  /** Copies an object, or one version of it when the version is given, to another key of the bucket. */
+  async copy(bucket: string, from: string, to: string, versionId?: string): Promise<void> {
+    const source = encodePath(`/${bucket}/${from}`) + (versionId ? `?versionId=${encodeURIComponent(versionId)}` : '');
+    await this.http.send('PUT', `/${bucket}/${to}`, { headers: { 'x-amz-copy-source': source } });
+  }
+
+  /** Every version and delete marker of one object. */
+  async versions(bucket: string, key: string): Promise<ObjectVersion[]> {
+    const response = await this.http.send('GET', `/${bucket}`, { query: { versions: '', prefix: key } });
+    return parseVersions(await response.text()).filter((version) => version.key === key);
+  }
+
+  /** The files of a folder whose newest version is a delete marker: they are gone from the list but can be brought back. */
+  async deletedIn(bucket: string, prefix: string): Promise<ObjectVersion[]> {
+    const response = await this.http.send('GET', `/${bucket}`, { query: { versions: '', prefix, delimiter: '/' } });
+    return parseVersions(await response.text()).filter((version) => version.deleteMarker && version.latest && version.key !== prefix);
+  }
+
+  /** Deletes one version for good; for a delete marker, it takes the marker away. */
+  async deleteVersion(bucket: string, key: string, versionId: string): Promise<void> {
+    await this.http.send('DELETE', `/${bucket}/${key}`, { query: { versionId } });
   }
 
   /** Whether the bucket keeps every version of its objects. */
@@ -227,12 +275,18 @@ export class S3Service {
    * A link to an object that works for `seconds` with no further sign in: the browser streams the file itself. With a file
    * name the link makes the browser save the file under that name instead of showing it.
    */
-  async link(bucket: string, key: string, seconds: number, saveAs?: string): Promise<string> {
+  async link(bucket: string, key: string, seconds: number, saveAs?: string, versionId?: string): Promise<string> {
     const session = this.session.session();
     if (!session) {
       throw new Error('not signed in');
     }
-    const query = saveAs ? { 'response-content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(saveAs)}` } : undefined;
+    const query: Record<string, string> = {};
+    if (saveAs) {
+      query['response-content-disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(saveAs)}`;
+    }
+    if (versionId) {
+      query['versionId'] = versionId;
+    }
     return presignUrl({ method: 'GET', url: this.http.url(`/${bucket}/${key}`, query), credentials: session, region: session.region, service: 's3', expires: seconds });
   }
 }

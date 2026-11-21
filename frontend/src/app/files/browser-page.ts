@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { AccessService } from '../core/access.service';
 import { DialogService } from '../core/dialog.service';
 import { I18n, TranslatePipe } from '../core/i18n';
-import { ObjectInfo, S3Service, baseName } from '../core/s3.service';
+import { ObjectInfo, ObjectVersion, S3Service, baseName } from '../core/s3.service';
 import { ToastService } from '../core/toast.service';
 import { Dropdown } from '../shared/dropdown';
 import { Icon } from '../shared/icon';
@@ -12,6 +12,7 @@ import { BucketSettingsDialog } from './bucket-settings-dialog';
 import { DetailsDialog } from './details-dialog';
 import { iconFor } from './file-kind';
 import { ShareDialog } from './share-dialog';
+import { VersionsDialog } from './versions-dialog';
 import { UploadQueue } from './upload-queue.service';
 
 interface Entry {
@@ -20,6 +21,8 @@ interface Entry {
   name: string;
   size: number;
   modified: Date | null;
+  /** The file was deleted in a bucket that keeps versions; it can be brought back. */
+  deleted?: boolean;
 }
 
 type SortBy = 'name' | 'size' | 'date';
@@ -27,12 +30,14 @@ type SortBy = 'name' | 'size' | 'date';
 /** The file manager: the folders and files of a bucket, and what a user does with them. */
 @Component({
   selector: 'app-browser-page',
-  imports: [BucketSettingsDialog, DetailsDialog, Dropdown, FormsModule, Icon, RouterLink, ShareDialog, TranslatePipe],
+  imports: [BucketSettingsDialog, DetailsDialog, Dropdown, FormsModule, Icon, RouterLink, ShareDialog, TranslatePipe, VersionsDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .toolbar { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); min-height: 3.5rem; }
     .toolbar .selection { display: flex; align-items: center; gap: var(--s3); flex: 1; }
     .toolbar select { width: auto; }
+    tr.gone td { color: var(--text-3); }
+    tr.gone .link { color: var(--text-2); text-decoration: line-through; }
     .list { position: relative; }
     .drop { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: color-mix(in srgb, var(--accent-soft) 88%, transparent); border: 2px dashed var(--accent); border-radius: var(--r-md); color: var(--accent); font-weight: 600; text-align: center; padding: var(--s5); pointer-events: none; }
     .name { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
@@ -94,6 +99,10 @@ type SortBy = 'name' | 'size' | 'date';
               <input class="input" type="search" [placeholder]="'browser.filter' | t" [attr.aria-label]="'browser.filter' | t" [ngModel]="filter()" (ngModelChange)="filter.set($event)" />
             </div>
             <div class="grow"></div>
+            <label class="row tight muted">
+              <input type="checkbox" [ngModel]="showDeleted()" (ngModelChange)="setShowDeleted($event)" />
+              {{ 'browser.showDeleted' | t }}
+            </label>
             <label class="row tight muted" for="sort-by">{{ 'browser.sort' | t }}
               <select id="sort-by" class="select" [ngModel]="sortBy()" (ngModelChange)="sortBy.set($event)">
                 <option value="name">{{ 'browser.sort.name' | t }}</option>
@@ -135,7 +144,7 @@ type SortBy = 'name' | 'size' | 'date';
                   </tr>
                 }
                 @for (entry of entries(); track entry.key) {
-                  <tr [class.selected]="selected().has(entry.key)">
+                  <tr [class.selected]="selected().has(entry.key)" [class.gone]="entry.deleted">
                     <td class="select-col"><input type="checkbox" [attr.aria-label]="'browser.selectRow' | t: { name: entry.name }" [checked]="selected().has(entry.key)" (change)="toggle(entry.key)" /></td>
                     <td>
                       <div class="name">
@@ -144,24 +153,34 @@ type SortBy = 'name' | 'size' | 'date';
                           <a [routerLink]="['/files', bucket()]" [queryParams]="{ prefix: entry.key }">{{ entry.name }}</a>
                         } @else {
                           <app-icon [name]="icon(entry.name)" [size]="20" />
-                          <button type="button" class="link" (click)="details.set(entry.key)">{{ entry.name }}</button>
+                          @if (entry.deleted) {
+                            <button type="button" class="link" (click)="versionsOf.set(entry.key)">{{ entry.name }}</button>
+                            <span class="badge warn">{{ 'browser.deletedBadge' | t }}</span>
+                          } @else {
+                            <button type="button" class="link" (click)="details.set(entry.key)">{{ entry.name }}</button>
+                          }
                         }
                       </div>
                     </td>
-                    <td class="right num">{{ entry.kind === 'file' ? i18n.bytes(entry.size) : '–' }}</td>
+                    <td class="right num">{{ entry.kind === 'file' && !entry.deleted ? i18n.bytes(entry.size) : '–' }}</td>
                     <td class="date" [title]="i18n.date(entry.modified, 'long')">{{ entry.kind === 'file' ? i18n.ago(entry.modified) : '' }}</td>
                     <td class="actions">
                       <app-dropdown [label]="'common.more' | t" [iconOnly]="true">
                         <ng-container trigger><app-icon name="more" [size]="18" /></ng-container>
-                        @if (entry.kind === 'file') {
+                        @if (entry.deleted) {
+                          <button type="button" (click)="versionsOf.set(entry.key)"><app-icon name="clock" [size]="16" />{{ 'ver.menu' | t }}</button>
+                        } @else if (entry.kind === 'file') {
                           <button type="button" (click)="download(entry)"><app-icon name="download" [size]="16" />{{ 'browser.download' | t }}</button>
                           <button type="button" (click)="share.set(entry.key)"><app-icon name="link" [size]="16" />{{ 'browser.share' | t }}</button>
                           <button type="button" (click)="details.set(entry.key)"><app-icon name="info" [size]="16" />{{ 'browser.details' | t }}</button>
+                          <button type="button" (click)="versionsOf.set(entry.key)"><app-icon name="clock" [size]="16" />{{ 'ver.menu' | t }}</button>
                           <button type="button" [disabled]="!canWrite()" (click)="rename(entry)"><app-icon name="pencil" [size]="16" />{{ 'browser.rename' | t }}</button>
                         }
-                        <button type="button" (click)="copyPath(entry)"><app-icon name="copy" [size]="16" />{{ 'browser.copyPath' | t }}</button>
-                        <div class="sep"></div>
-                        <button type="button" class="danger" [disabled]="!canWrite()" (click)="removeEntries([entry])"><app-icon name="trash" [size]="16" />{{ 'browser.delete' | t }}</button>
+                        @if (!entry.deleted) {
+                          <button type="button" (click)="copyPath(entry)"><app-icon name="copy" [size]="16" />{{ 'browser.copyPath' | t }}</button>
+                          <div class="sep"></div>
+                          <button type="button" class="danger" [disabled]="!canWrite()" (click)="removeEntries([entry])"><app-icon name="trash" [size]="16" />{{ 'browser.delete' | t }}</button>
+                        }
                       </app-dropdown>
                     </td>
                   </tr>
@@ -184,6 +203,7 @@ type SortBy = 'name' | 'size' | 'date';
 
     <app-share-dialog [key]="share()" [bucket]="bucket()" [name]="shareName()" (closed)="share.set(null)" />
     <app-details-dialog [key]="details()" [bucket]="bucket()" (closed)="details.set(null)" />
+    <app-versions-dialog [key]="versionsOf()" [bucket]="bucket()" (closed)="versionsOf.set(null)" (changed)="load()" />
     <app-bucket-settings-dialog [open]="settingsOpen()" [bucket]="bucket()" (closed)="settingsOpen.set(false)" (changed)="load()" />
   `,
 })
@@ -214,6 +234,9 @@ export class BrowserPage {
   protected readonly dragging = signal(false);
   protected readonly share = signal<string | null>(null);
   protected readonly details = signal<string | null>(null);
+  protected readonly versionsOf = signal<string | null>(null);
+  protected readonly showDeleted = signal(false);
+  private readonly deleted = signal<ObjectVersion[]>([]);
   protected readonly settingsOpen = signal(false);
 
   protected readonly title = computed(() => baseName(this.prefix()) || this.bucket());
@@ -233,6 +256,7 @@ export class BrowserPage {
     ...this.folders().map((key) => ({ kind: 'folder' as const, key, name: baseName(key), size: 0, modified: null })),
     // The marker object of the folder itself is not an entry of it.
     ...this.objects().filter((object) => object.key !== this.prefix()).map((object) => ({ kind: 'file' as const, key: object.key, name: baseName(object.key), size: object.size, modified: object.modified })),
+    ...this.deleted().map((version) => ({ kind: 'file' as const, key: version.key, name: baseName(version.key), size: 0, modified: version.modified, deleted: true })),
   ]);
 
   protected readonly entries = computed<Entry[]>(() => {
@@ -298,6 +322,7 @@ export class BrowserPage {
     this.loading.set(true);
     try {
       const listing = await this.s3.list(this.bucket(), this.prefix());
+      this.deleted.set(this.showDeleted() ? await this.s3.deletedIn(this.bucket(), this.prefix()).catch(() => []) : []);
       this.folders.set(listing.folders);
       this.objects.set(listing.objects);
       this.next.set(listing.next);
@@ -309,6 +334,11 @@ export class BrowserPage {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  protected setShowDeleted(on: boolean): void {
+    this.showDeleted.set(on);
+    void this.load();
   }
 
   protected async more(): Promise<void> {
