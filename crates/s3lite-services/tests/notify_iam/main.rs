@@ -6,6 +6,7 @@ mod cluster;
 mod common;
 mod iam_directory;
 mod iam_groups;
+mod iam_ldap_queries;
 mod iam_openid;
 mod iam_peers;
 mod notify_fan_out;

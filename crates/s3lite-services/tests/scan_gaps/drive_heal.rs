@@ -9,21 +9,21 @@ use s3lite_testkit::services_server::TestServer;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-fn drive_paths(server: &TestServer) -> Vec<PathBuf> {
+pub fn drive_paths(server: &TestServer) -> Vec<PathBuf> {
     let pools = server.app.rt.endpoints.read();
     pools.iter().flat_map(|pool| pool.endpoints.iter().map(|endpoint| PathBuf::from(&endpoint.url.path))).collect()
 }
 
-fn endpoint_of(server: &TestServer, drive: usize) -> Endpoint {
+pub fn endpoint_of(server: &TestServer, drive: usize) -> Endpoint {
     server.app.rt.endpoints.read().iter().flat_map(|pool| pool.endpoints.iter().cloned()).nth(drive).expect("a drive")
 }
 
-fn pools_of(objects: &Arc<dyn ObjectLayer>) -> &ErasureServerPools {
+pub fn pools_of(objects: &Arc<dyn ObjectLayer>) -> &ErasureServerPools {
     objects.as_any().downcast_ref::<ErasureServerPools>().expect("erasure server pools")
 }
 
 /// A tracker of the drive is saved, as the start of the healing of a replaced drive leaves it.
-async fn save_tracker(server: &TestServer, drive: usize, heal_id: &str) {
+pub async fn save_tracker(server: &TestServer, drive: usize, heal_id: &str) {
     let objects = server.objects();
     let pools = pools_of(&objects);
     let disk = get_storage_via_endpoint(&pools.deps.drives, &endpoint_of(server, drive)).expect("drive");
@@ -32,7 +32,7 @@ async fn save_tracker(server: &TestServer, drive: usize, heal_id: &str) {
 }
 
 /// Heals the drive, and returns the outcome with the tracker the heal left on the drive (none after a failure).
-async fn heal_drive(server: &TestServer, drive: usize) -> (Result<()>, Option<HealingTracker>) {
+pub async fn heal_drive(server: &TestServer, drive: usize) -> (Result<()>, Option<HealingTracker>) {
     let objects = server.objects();
     let pools = pools_of(&objects);
     let endpoint = endpoint_of(server, drive);

@@ -6,6 +6,7 @@ mod prelude;
 mod support;
 
 mod drive_heal;
+mod drive_heal_gaps;
 mod expiry_workers;
 mod lifecycle_actions;
 mod mrf_queue;

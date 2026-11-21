@@ -10,6 +10,7 @@ mod iam_encryption;
 mod iam_entities;
 mod iam_etcd;
 mod iam_groups;
+mod iam_init;
 mod iam_plugin;
 mod iam_policies;
 mod iam_protocol;

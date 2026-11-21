@@ -1,0 +1,30 @@
+//! The IAM system on a server: the credential of the site replicator it takes from storage on a load, and what it answers
+//! about a user before its data is loaded.
+use super::fixture::{ROOT_ACCESS_KEY, TestServer};
+use crate::cmd::*;
+use s3lite_ctx::Ctx;
+use std::sync::Arc;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_site_replicator_account_in_storage_gives_the_node_the_credential_of_the_replicator() {
+    let server = TestServer::start("iam-sys-replicator").await;
+    let iam = server.app.iam.iam_sys.read().clone().expect("IAM");
+    assert!(!server.app.repl.site_replicator_cred.is_valid(), "no replicator account yet");
+    let options = NewServiceAccountOpts { access_key: SITE_REPLICATOR_SVC_ACC.to_string(), secret_key: "replicator-secret-key".to_string(), allow_site_replicator_account: true, ..Default::default() };
+    iam.new_service_account(&Ctx::background(), ROOT_ACCESS_KEY, Vec::new(), options).await.expect("the replicator account");
+
+    iam.load(&Ctx::background(), false).await.expect("the load");
+
+    assert!(server.app.repl.site_replicator_cred.is_valid(), "the load found the account and took its secret");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_user_is_looked_up_in_storage_while_the_data_is_not_loaded_yet() {
+    let server = TestServer::start("iam-sys-unloaded").await;
+    let idle = Arc::new(new_iam_sys_with(AuthCtx::of(server.app)));
+    idle.init_store(server.objects(), None);
+
+    let missing = idle.get_user_info(&Ctx::background(), "nobody").await.unwrap_err();
+
+    assert!(s3lite_errkit::has(&missing, &IamError::NoSuchUser), "{missing:#}");
+}

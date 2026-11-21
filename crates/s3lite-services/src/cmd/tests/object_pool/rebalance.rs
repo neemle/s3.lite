@@ -28,6 +28,10 @@ async fn prepared(tag: &str, goal: f64) -> (TestServer, Vec<String>) {
     stats.info.status = REBAL_STARTED;
     stats.init_free_space = 0;
     stats.init_capacity = 1 << 40;
+    // Whether pool 1 takes part is computed at the start from the real free space of the drives, which differs from run to run: it does not take part here.
+    let other = meta.pool_stats[1].as_mut().unwrap();
+    other.participating = false;
+    other.info = RebalanceInfo::default();
     meta.save(&ctx, pools.server_pools[0].as_ref()).await.unwrap();
     *pools.rebal_meta.write() = Some(meta);
     (server, names)
