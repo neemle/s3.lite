@@ -3,6 +3,7 @@
 //! Each area has a file of its own.
 mod faulty;
 mod faults;
+mod forwarding;
 mod gateway;
 mod request;
 mod signer;
@@ -12,6 +13,7 @@ mod bucket_config;
 mod batch;
 mod buckets;
 mod compression;
+mod copies;
 mod depth;
 mod encryption;
 mod guard;

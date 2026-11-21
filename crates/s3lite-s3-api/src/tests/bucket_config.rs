@@ -277,3 +277,23 @@ fn replication_needs_versioning_and_a_valid_document() {
         assert_eq!(deleted.status, StatusCode::NOT_FOUND, "{}", deleted.shown());
     });
 }
+
+#[test]
+fn a_bucket_default_key_has_to_exist_in_the_kms() {
+    run(async {
+        let gw = gateway().await;
+        let name = gw.bucket_name("kmsconfig");
+        assert_eq!(Req::put(&name).send(gw).await.status, StatusCode::OK);
+        let document = |key: &str| {
+            format!("<ServerSideEncryptionConfiguration><Rule><ApplyServerSideEncryptionByDefault><SSEAlgorithm>aws:kms</SSEAlgorithm><KMSMasterKeyID>{key}</KMSMasterKeyID></ApplyServerSideEncryptionByDefault></Rule></ServerSideEncryptionConfiguration>")
+        };
+        let known = Req::put(&name).query("encryption", "").body(document("gateway-key")).send(gw).await;
+        assert_eq!(known.status, StatusCode::OK, "{}", known.shown());
+        let stored = Req::get(&name).query("encryption", "").send(gw).await;
+        assert!(stored.text().contains("<KMSMasterKeyID>gateway-key</KMSMasterKeyID>"), "{}", stored.shown());
+        let unknown = Req::put(&name).query("encryption", "").body(document("no-such-key")).send(gw).await;
+        assert_eq!(unknown.error_code(), "KMS.NotFoundException", "{}", unknown.shown());
+        let kept = Req::get(&name).query("encryption", "").send(gw).await;
+        assert!(kept.text().contains("gateway-key"), "a refused document changes nothing: {}", kept.shown());
+    });
+}

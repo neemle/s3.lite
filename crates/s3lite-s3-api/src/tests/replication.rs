@@ -91,8 +91,8 @@ fn a_deleted_version_and_a_removed_delete_marker_are_purged_on_the_target() {
         assert_eq!(head.header("x-amz-delete-marker"), "true");
         let removed = Req::delete(&pair.key("k")).query("versionId", &marker_version).send(pair.source).await;
         assert_eq!(removed.status, StatusCode::NO_CONTENT, "{}", removed.shown());
-        let back = Req::get(&pair.key("k")).send(pair.source).await;
-        assert_eq!(back.body.as_ref(), b"second", "{}", back.shown());
+        // a marker whose replication is not done yet is only hidden until the purge has reached the target
+        super::remote::eventually("the second version shows again", || async { Req::get(&pair.key("k")).send(pair.source).await.body.as_ref() == b"second" }).await;
         pair.wait_for_remote("k", &second_version, StatusCode::OK).await;
     });
 }
