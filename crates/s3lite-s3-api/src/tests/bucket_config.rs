@@ -297,3 +297,24 @@ fn a_bucket_default_key_has_to_exist_in_the_kms() {
         assert!(kept.text().contains("gateway-key"), "a refused document changes nothing: {}", kept.shown());
     });
 }
+
+#[test]
+fn a_lifecycle_configuration_is_replaced_by_the_next_one() {
+    run(async {
+        let gw = gateway().await;
+        let name = bucket(gw, "lifecycle-replace").await;
+        let rule = |id: &str, prefix: &str, days: u32| {
+            format!("<LifecycleConfiguration><Rule><ID>{id}</ID><Status>Enabled</Status><Filter><Prefix>{prefix}</Prefix></Filter><Expiration><Days>{days}</Days></Expiration></Rule></LifecycleConfiguration>")
+        };
+        let first = Req::put(&name).query("lifecycle", "").body(rule("first", "a/", 1)).with_md5().send(gw).await;
+        assert_eq!(first.status, StatusCode::OK, "{}", first.shown());
+        let same = Req::put(&name).query("lifecycle", "").body(rule("first", "a/", 2)).with_md5().send(gw).await;
+        assert_eq!(same.status, StatusCode::OK, "a rule that keeps its expiry: {}", same.shown());
+        let other = Req::put(&name).query("lifecycle", "").body(rule("second", "b/", 3)).with_md5().send(gw).await;
+        assert_eq!(other.status, StatusCode::OK, "a rule that is dropped for another: {}", other.shown());
+        let stored = Req::get(&name).query("lifecycle", "").send(gw).await;
+        assert!(stored.text().contains("<ID>second</ID>") && !stored.text().contains("<ID>first</ID>"), "{}", stored.shown());
+        let empty = Req::put(&name).query("lifecycle", "").with_md5().send(gw).await;
+        assert!(empty.status.is_client_error(), "{}", empty.shown());
+    });
+}

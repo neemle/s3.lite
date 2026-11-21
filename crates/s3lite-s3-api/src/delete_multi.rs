@@ -15,7 +15,7 @@ use s3lite_services::cmd::{
 use s3lite_services::internal::bucket::replication;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::api_errors::{
-    ERROR_CODES, APIError, ERR_ENTITY_TOO_LARGE, ERR_MALFORMED_XML, ERR_MISSING_CONTENT_LENGTH, ERR_MISSING_CONTENT_MD5, ERR_NO_SUCH_VERSION, ERR_NONE,
+    ERROR_CODES, APIError, ERR_ENTITY_TOO_LARGE, ERR_MALFORMED_XML, ERR_MISSING_CONTENT_MD5, ERR_NO_SUCH_VERSION, ERR_NONE,
 };
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3s::dto::{Delete, DeleteObjectsInput, DeleteObjectsOutput};
@@ -25,8 +25,9 @@ use std::sync::{Arc, Mutex};
 
 /// What the S3 API allows in one request.
 const MAX_OBJECTS: usize = 1000;
-/// The longest body the old handler read: 100000 names of at most 1024 bytes, twice for the XML around them.
-const MAX_BODY: i64 = 2 * 100_000 * 1024;
+/// The longest body a request may have: 1000 names of at most 1024 bytes (a name escaped in the XML takes at most six times that),
+/// their version ids and the XML around them fit in a fraction of it. The old handler read up to 200 MB.
+const MAX_BODY: i64 = 8 << 20;
 
 /// What became of one object of the request.
 #[derive(Clone)]
@@ -73,12 +74,9 @@ pub(crate) async fn delete_objects(request: S3Request<DeleteObjectsInput>) -> S3
     Ok(answer(&batch).await)
 }
 
-/// A checksum of the body is required, and so is its length.
+/// A checksum of the body is required, and the body has a limit (s3s refuses a body without a length before it gets here).
 fn precheck(context: &Cx) -> S3Result<()> {
     require_checksum(context)?;
-    if context.head.content_length <= 0 {
-        return Err(context.deny(ERR_MISSING_CONTENT_LENGTH));
-    }
     if context.head.content_length > MAX_BODY {
         return Err(context.deny(ERR_ENTITY_TOO_LARGE));
     }

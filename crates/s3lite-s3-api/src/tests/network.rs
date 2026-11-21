@@ -79,3 +79,18 @@ fn signed_requests_over_a_connection_reach_the_operations() {
         assert!(String::from_utf8_lossy(&listed.body).contains("<Key>object</Key>"), "{}", String::from_utf8_lossy(&listed.body));
     });
 }
+
+#[test]
+fn a_multi_delete_with_an_enormous_body_is_refused_before_it_is_read() {
+    super::run(async {
+        let gateway: &'static Gateway = Box::leak(Box::new(Gateway::start(Setup::bare()).await));
+        let address = listen(gateway).await;
+        let name = gateway.bucket_name("delete-limits");
+        assert_eq!(exchange(&address, Req::put(&name)).await.status, 200);
+        // a body that is longer than any request can be is refused before it is read
+        let huge = format!("<Delete><Object><Key>a</Key></Object>{}</Delete>", " ".repeat(9 << 20));
+        let refused = exchange(&address, Req::post(&name).query("delete", "").body(huge).with_md5()).await;
+        assert_eq!(refused.status, 400);
+        assert!(String::from_utf8_lossy(&refused.body).contains("EntityTooLarge"), "{}", String::from_utf8_lossy(&refused.body));
+    });
+}

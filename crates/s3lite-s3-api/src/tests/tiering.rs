@@ -255,3 +255,23 @@ fn an_object_written_under_a_transition_rule_moves_to_the_tier() {
         assert_eq!(Req::get(&format!("{name}/cold/file")).send(gw).await.body.as_ref(), b"cold data");
     });
 }
+
+#[test]
+fn a_configuration_that_drops_the_expiry_of_a_rule_is_taken_and_a_tier_must_exist() {
+    super::run(async {
+        let tier = Tier::start().await;
+        let gw = tier.source;
+        let name = gw.bucket_name("tier-rule-swap");
+        assert_eq!(Req::put(&name).send(gw).await.status, StatusCode::OK);
+        let expiring = "<LifecycleConfiguration><Rule><ID>cold</ID><Status>Enabled</Status><Filter><Prefix>cold/</Prefix></Filter><Expiration><Days>30</Days></Expiration></Rule></LifecycleConfiguration>";
+        let first = Req::put(&name).query("lifecycle", "").body(expiring).with_md5().send(gw).await;
+        assert_eq!(first.status, StatusCode::OK, "{}", first.shown());
+        let swapped = Req::put(&name).query("lifecycle", "").body(TRANSITION_NOW).with_md5().send(gw).await;
+        assert_eq!(swapped.status, StatusCode::OK, "the rule keeps its id and loses its expiry: {}", swapped.shown());
+        let stored = Req::get(&name).query("lifecycle", "").send(gw).await;
+        assert!(stored.text().contains("<StorageClass>COLD</StorageClass>") && !stored.text().contains("<Expiration>"), "{}", stored.shown());
+        let unknown_tier = TRANSITION_NOW.replace("COLD", "WARM");
+        let refused = Req::put(&name).query("lifecycle", "").body(unknown_tier).with_md5().send(gw).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.shown());
+    });
+}
