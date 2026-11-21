@@ -8,7 +8,7 @@ use s3lite_services::cmd::{RuntimeState,
     AuditLogOptions, ObjectInfoMetaCrypt, EventArgs,
 };
 use s3lite_services::internal::bucket::replication;
-use s3lite_services::internal::{event, handlers, hash, http as xhttp, logger};
+use s3lite_services::internal::{event, handlers, hash, http as xhttp};
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use std::sync::atomic::Ordering;
@@ -35,9 +35,7 @@ pub(crate) async fn put_headers(sink: &mut Sink, oi: &ObjectInfo, writer: &Write
 
 /// The request id the events carry as a response element (the front sets the same value on the reply).
 pub(crate) fn stamp_request_id(sink: &mut Sink, writer: &Write) {
-    if let Some(info) = logger::get_req_info(&writer.cx.ctx) {
-        xhttp::hdr::set(&mut sink.headers, xhttp::AMZ_REQUEST_ID, &info.request_id);
-    }
+    xhttp::hdr::set(&mut sink.headers, xhttp::AMZ_REQUEST_ID, &writer.cx.info().request_id);
 }
 
 /// Sends the object-created event (and the many-versions event with its audit entry) of a finished write.

@@ -10,7 +10,7 @@ use s3lite_services::cmd::{
     authorize_request_with, EventArgs, GLOBAL_SRV_DEFAULT_REGION, extract_resp_elements, get_sr_bucket_delete_op, is_valid_location, repl_log_if,
     send_event_to, AuthCtx,
 };
-use s3lite_services::internal::{event, handlers, logger};
+use s3lite_services::internal::{event, handlers};
 use s3lite_services::pkg::policy;
 use s3lite_types::cmd::BucketNotEmpty;
 use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_INVALID_REGION, ERR_NONE};
@@ -73,9 +73,7 @@ async fn require_lock_permissions(context: &Cx) -> S3Result<()> {
 async fn announce(context: &Cx, bucket: &str, name: event::Name) {
     let mut sink = Sink::default();
     let w = &mut sink.headers;
-    if let Some(info) = logger::get_req_info(&context.ctx) {
-        xhttp::hdr::set(w, xhttp::AMZ_REQUEST_ID, &info.request_id);
-    }
+    xhttp::hdr::set(w, xhttp::AMZ_REQUEST_ID, &context.info().request_id);
     xhttp::hdr::set(w, xhttp::AMZ_REQUEST_HOST_ID, context.state.rt.local_node_name_hex.read().clone());
     send_event_to(context.state, EventArgs {
         event_name: name,

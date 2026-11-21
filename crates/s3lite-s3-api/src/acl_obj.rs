@@ -4,7 +4,7 @@
 use crate::ctx::Cx;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::cmd::{authorize_request_with, AuthCtx};
-use s3lite_services::internal::{http as xhttp, logger};
+use s3lite_services::internal::{http as xhttp};
 use s3lite_services::pkg::policy;
 use s3lite_types::reloc::api_errors::{ERR_MALFORMED_XML, ERR_NONE, ERR_NOT_IMPLEMENTED};
 use s3s::dto::{
@@ -41,9 +41,7 @@ pub(crate) async fn put_object_acl(request: S3Request<PutObjectAclInput>) -> S3R
 
 /// The ACLs are dummies: the permission check is made against the bucket (not the object), as the old handlers did.
 async fn allow(context: &Cx, action: policy::Action) -> S3Result<()> {
-    if let Some(info) = logger::get_req_info(&context.ctx) {
-        info.set_object_name(String::new());
-    }
+    context.info().set_object_name(String::new());
     match authorize_request_with(&AuthCtx::of(context.state), &context.ctx, &context.head, action).await {
         ERR_NONE => Ok(()),
         code => Err(context.deny(code)),

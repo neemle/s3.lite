@@ -5,7 +5,6 @@ use crate::delete_multi::{failure, Batch, Slot};
 use crate::delete_scope::Scope;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::cmd::{is_all_buckets_not_found, new_obj_sweeper, DeletedObject, DeleteMarkerMTime, ObjectToDelete};
-use s3lite_services::internal::logger;
 use s3lite_types::cmd::{is_err_object_not_found, is_err_version_not_found, object_info_of_err};
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_services::internal::bucket::versioning::Versioning;
@@ -72,10 +71,9 @@ impl Batch {
 
     /// One object with its own callbacks: the retention check and the replication decision run under the object lock.
     async fn delete_one(&self, object: &ObjectToDelete, index: usize) -> Executed {
-        if let Some(info) = logger::get_req_info(&self.cx.ctx) {
-            info.set_object_name(object.object_name.clone());
-            info.set_version_id(object.version_id.clone());
-        }
+        let info = self.cx.info();
+        info.set_object_name(object.object_name.clone());
+        info.set_version_id(object.version_id.clone());
         let mut opts = self.rules.options(object);
         opts.refuse_locked_overwrite = self.rules.locked_null(object);
         if self.rules.tiered {

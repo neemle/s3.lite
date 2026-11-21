@@ -93,7 +93,7 @@ impl FaultyObjects {
     /// The error the call of `method` fails with, if it is to fail. The calls that count for `fail_nth` are the ones a request
     /// makes (its context carries the request), so the workers of the background do not move the number.
     fn injected(&self, ctx: &Ctx, method: &'static str) -> Option<Error> {
-        if s3lite_services::internal::logger::get_req_info(ctx).is_some() {
+        if !s3lite_services::internal::logger::request_info(ctx).request_id.is_empty() {
             let call = self.calls.fetch_add(1, Ordering::SeqCst);
             if call == self.nth.load(Ordering::SeqCst) {
                 return Some(anyhow!("injected failure of call {call}: {method}"));

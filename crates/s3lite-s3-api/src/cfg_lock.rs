@@ -4,7 +4,6 @@ use crate::cfg_common::{api_error, b64, from_stored_xml, malformed, to_xml};
 use crate::ctx::Cx;
 use s3lite_services::cmd::{new_sr_bucket_object_lock_meta, OBJECT_LOCK_CONFIG};
 use s3lite_services::internal::bucket::object::lock::{self, Config};
-use s3lite_services::internal::logger;
 use s3lite_types::cmd::BucketObjectLockConfigNotFound;
 use s3lite_types::reloc::api_errors::{ERR_INVALID_ARGUMENT, ERR_OBJECT_LOCK_CONFIGURATION_NOT_ALLOWED};
 use s3s::dto::{
@@ -24,9 +23,7 @@ pub(crate) async fn put_object_lock_configuration(
         .as_ref()
         .ok_or_else(|| malformed("empty body"))?;
     let config = parsed(dto)?;
-    if let Some(info) = logger::get_req_info(&context.ctx) {
-        info.set_tags("retention", &config.to_string()); // audit log tags
-    }
+    context.info().set_tags("retention", &config.to_string()); // audit log tags
     let data = s3lite_xmlio::marshal(&config).map_err(|error| context.fail(&error))?;
     let sys = &context.state.buckets.bucket_metadata_sys;
     // No configuration on a bucket that was not created with object lock.

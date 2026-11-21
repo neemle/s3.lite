@@ -18,7 +18,7 @@ use s3lite_services::cmd::{ ObjRef,
 };
 use s3lite_services::internal::bucket::object::lock as objectlock;
 use s3lite_services::internal::crypto::Type;
-use s3lite_services::internal::{auth, crypto, event, handlers, hash, logger};
+use s3lite_services::internal::{auth, crypto, event, handlers, hash};
 use s3lite_services::pkg::policy;
 use s3lite_types::cmd::{parse_request_range_spec, HTTPRangeSpec, ObjectInfo};
 use s3lite_types::domain::types::typed_errors::RequestError;
@@ -256,9 +256,7 @@ pub(crate) async fn trust_replication_of(context: &mut Cx, bucket: &str, key: &s
 /// The notification event of an object access; the request ids of the reply are put into the response headers first.
 pub(crate) async fn access_event(context: &Cx, bucket: &str, name: event::Name, reply: (&ObjectInfo, &mut HeaderMap)) -> EventArgs {
     let (oi, w) = reply;
-    if let Some(info) = logger::get_req_info(&context.ctx) {
-        xhttp::hdr::set(w, xhttp::AMZ_REQUEST_ID, &info.request_id);
-    }
+    xhttp::hdr::set(w, xhttp::AMZ_REQUEST_ID, &context.info().request_id);
     xhttp::hdr::set(w, xhttp::AMZ_REQUEST_HOST_ID, context.state.rt.local_node_name_hex.read().clone());
     EventArgs {
         event_name: name,

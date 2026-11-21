@@ -18,7 +18,7 @@ use s3lite_services::cmd::{ AppState, ConfigState, ObjRef,
 };
 use s3lite_services::internal::bucket::replication;
 use s3lite_services::internal::config::dns;
-use s3lite_services::internal::{event, http as xhttp, logger};
+use s3lite_services::internal::{event, http as xhttp};
 use s3lite_services::pkg::policy;
 use s3lite_types::cmd::{is_err_bucket_not_found, is_err_object_not_found, is_err_version_not_found, ObjectInfo};
 use s3lite_types::domain::types::typed_errors::RequestError;
@@ -82,7 +82,7 @@ async fn authorize(context: &Cx, trusted: bool) -> S3Result<()> {
     let code = if trusted {
         authorize_replication_delete_with(&auth, &context.ctx, &context.head).await
     } else {
-        let version = logger::get_req_info(&context.ctx).map(|info| info.version_id.get()).unwrap_or_default();
+        let version = context.info().version_id.get();
         authorize_request_with(&auth, &context.ctx, &context.head, delete_object_action(&version)).await
     };
     if code == ERR_NONE { Ok(()) } else { Err(context.deny(code)) }

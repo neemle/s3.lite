@@ -142,9 +142,7 @@ fn select_error(reader: &Read, err: &Error) -> S3Error {
     if let Ok(status) = http::StatusCode::from_u16(u16::try_from(status).unwrap_or(500)) {
         error.set_status_code(status);
     }
-    if let Some(info) = s3lite_services::internal::logger::get_req_info(&reader.cx.ctx) {
-        error.set_request_id(info.request_id.clone());
-    }
+    error.set_request_id(reader.cx.info().request_id.clone());
     error
 }
 

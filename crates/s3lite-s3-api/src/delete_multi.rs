@@ -13,7 +13,6 @@ use s3lite_services::cmd::{
     trim_leading_slash, update_req_context, validate_length_and_checksum, AuthCtx, DeletedObject, ObjectToDelete, ObjectV,
 };
 use s3lite_services::internal::bucket::replication;
-use s3lite_services::internal::logger;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::api_errors::{
     ERROR_CODES, APIError, ERR_ENTITY_TOO_LARGE, ERR_MALFORMED_XML, ERR_MISSING_CONTENT_LENGTH, ERR_MISSING_CONTENT_MD5, ERR_NO_SUCH_VERSION, ERR_NONE,
@@ -156,10 +155,9 @@ impl Batch {
     }
 
     async fn authorize(&self, object: &ObjectToDelete) -> Result<(), s3s::dto::Error> {
-        if let Some(info) = logger::get_req_info(&self.cx.ctx) {
-            info.set_object_name(object.object_name.clone());
-            info.set_version_id(object.version_id.clone());
-        }
+        let info = self.cx.info();
+        info.set_object_name(object.object_name.clone());
+        info.set_version_id(object.version_id.clone());
         let action = delete_object_action(&object.version_id);
         match authorize_request_with(&AuthCtx::of(self.cx.state), &self.cx.ctx, &self.cx.head, action).await {
             ERR_NONE => Ok(()),

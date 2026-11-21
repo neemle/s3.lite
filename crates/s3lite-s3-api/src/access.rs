@@ -115,7 +115,7 @@ fn split(path: &S3Path) -> (String, String) {
 
 /// The credentials of the access key (session token and claims are checked here), recorded in the request info.
 pub(crate) async fn identify(state: &AppState, ctx: &Ctx, head: &ReqHead, access_key: Option<&str>) -> S3Result<Caller> {
-    let info = logger::get_req_info(ctx).ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
+    let info = logger::request_info(ctx);
     info.set_region(state.cfg.site.read().region());
     let Some(ak) = access_key else {
         return Ok(Caller { cred: auth::Credentials::default(), owner: false });
@@ -135,9 +135,7 @@ async fn authorize(state: &AppState, ctx: &Ctx, head: &ReqHead, op: &str) -> S3R
     if actions.is_empty() {
         return Err(s3_error!(NotImplemented));
     }
-    if let Some(info) = logger::get_req_info(ctx) {
-        info.set_region(String::new()); // the location constraint belongs to CreateBucket alone
-    }
+    logger::request_info(ctx).set_region(String::new()); // the location constraint belongs to CreateBucket alone
     let auth = AuthCtx::of(state);
     let mut verdict = ERR_ACCESS_DENIED;
     for action in actions {

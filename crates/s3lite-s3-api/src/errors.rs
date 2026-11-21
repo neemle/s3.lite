@@ -32,9 +32,7 @@ pub(crate) fn from_err(ctx: &Ctx, err: &anyhow::Error) -> S3Error {
         Some(failure) => from_chunked(failure),
         None => from_api(to_api_error(ctx, err)),
     };
-    if let Some(info) = logger::get_req_info(ctx) {
-        error.set_request_id(info.request_id.clone());
-    }
+    error.set_request_id(logger::request_info(ctx).request_id.clone());
     error
 }
 

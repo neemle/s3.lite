@@ -16,7 +16,7 @@ use s3lite_services::cmd::{
 };
 use s3lite_services::internal::bucket::object::lock as objectlock;
 use s3lite_services::internal::bucket::replication;
-use s3lite_services::internal::{auth, event, http as xhttp, logger};
+use s3lite_services::internal::{auth, event, http as xhttp};
 use s3lite_services::pkg::policy;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::api_errors::{
@@ -37,9 +37,7 @@ pub(crate) async fn put_object_retention(request: S3Request<PutObjectRetentionIn
     require_checksum(&context)?;
     let retention = parse(i.retention.as_ref())?;
     let who = caller(&context);
-    if let Some(info) = logger::get_req_info(&context.ctx) {
-        info.set_tags("retention", &retention.to_string());
-    }
+    context.info().set_tags("retention", &retention.to_string());
     // The object-lock condition keys come from the body: decided before any bucket or object state is read.
     let action = policy::PUT_OBJECT_RETENTION_ACTION;
     let asked = PutRetentionRequest { iam: &context.state.iam, request_head: &context.head, retention: &retention, cred: &who.0, owner: who.1 };
@@ -74,7 +72,8 @@ pub(crate) async fn get_object_retention(request: S3Request<GetObjectRetentionIn
 
 /// The credentials and ownership the request was authenticated with.
 fn caller(context: &Cx) -> (auth::Credentials, bool) {
-    logger::get_req_info(&context.ctx).map(|info| (info.cred.get(), info.owner.get())).unwrap_or_default()
+    let info = context.info();
+    (info.cred.get(), info.owner.get())
 }
 
 /// The retention of the request through the parser of the stored form: mode and date must come together and the date must

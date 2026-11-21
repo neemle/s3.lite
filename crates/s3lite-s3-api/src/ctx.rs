@@ -57,6 +57,11 @@ impl Cx {
         Cx { ctx: prepared.ctx.clone(), head: prepared.head.clone(), objects, state: prepared.state }
     }
 
+    /// The record of the request the access hook made (the caller, the names of the target, the tags of the audit log).
+    pub(crate) fn info(&self) -> Arc<logger::ReqInfo> {
+        logger::request_info(&self.ctx)
+    }
+
     /// What authentication and authorization read, over the process state of this request.
     pub(crate) fn auth(&self) -> AuthCtx<'static> {
         AuthCtx::of(self.state)
@@ -85,7 +90,7 @@ impl Cx {
 /// The request params of an event notification: the caller the access hook recorded in the request info, the region of the
 /// site and the source of the request.
 pub(crate) fn event_params(state: &AppState, ctx: &Ctx, head: &ReqHead) -> HashMap<String, String> {
-    let credentials = logger::get_req_info(ctx).map(|info| info.cred.get()).unwrap_or_default();
+    let credentials = logger::request_info(ctx).cred.get();
     extract_req_params(&credentials, state.cfg.site.read().region(), head, ctx)
 }
 
