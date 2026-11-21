@@ -124,3 +124,25 @@ fn encryption_headers_that_cannot_go_together_or_travel_in_the_clear_are_refused
         assert_eq!(reply.error_code(), "InvalidRequest", "{}", reply.shown());
     });
 }
+
+#[test]
+fn a_body_that_does_not_match_its_declared_digest_is_refused_as_aws_does() {
+    run(async {
+        let gw = gateway().await;
+        let name = bucket(gw, "bad-digest").await;
+        let wrong = "0".repeat(64);
+        let put = Req::put(&format!("{name}/obj")).header("x-amz-content-sha256", &wrong).body("a body").send(gw).await;
+        assert_eq!(put.status, StatusCode::BAD_REQUEST, "{}", put.shown());
+        assert_eq!(put.error_code(), "XAmzContentSHA256Mismatch", "{}", put.shown());
+        let md5 = Req::put(&format!("{name}/obj")).header("Content-MD5", "AAAAAAAAAAAAAAAAAAAAAA==").body("a body").send(gw).await;
+        assert_eq!(md5.error_code(), "BadDigest", "{}", md5.shown());
+        let created = Req::post(&format!("{name}/mp")).query("uploads", "").send(gw).await;
+        let id = created.element("UploadId").expect("an upload id");
+        let part = Req::put(&format!("{name}/mp")).query("partNumber", "1").query("uploadId", &id).header("x-amz-content-sha256", &wrong).body("a part").send(gw).await;
+        assert_eq!(part.error_code(), "XAmzContentSHA256Mismatch", "{}", part.shown());
+        let checksum = Req::put(&format!("{name}/obj")).header("x-amz-checksum-sha256", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=").body("a body").send(gw).await;
+        assert_eq!(checksum.error_code(), "XAmzContentChecksumMismatch", "{}", checksum.shown());
+        let absent = Req::get(&format!("{name}/obj")).send(gw).await;
+        assert_eq!(absent.status, StatusCode::NOT_FOUND, "nothing was stored: {}", absent.shown());
+    });
+}
