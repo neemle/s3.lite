@@ -134,12 +134,7 @@ impl StringSet {
 
 impl Serialize for StringSet {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        use serde::ser::SerializeSeq;
-        let mut seq = serializer.serialize_seq(Some(self.0.len()))?;
-        for k in self.0.iter() {
-            seq.serialize_element(k)?;
-        }
-        seq.end()
+        serializer.collect_seq(self.0.iter())
     }
 }
 

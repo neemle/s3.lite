@@ -9,6 +9,7 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::prelude::*;
+use reqwest::Method;
 use tokio::sync::mpsc;
 
 use super::object::*;
@@ -34,10 +35,11 @@ impl std::fmt::Debug for Client {
 
 /// New - instantiate s3.lite client Client, adds automatic verification of signature.
 pub fn new<O: IntoOptions>(endpoint: &str, options: O) -> Result<Client> {
-    new_with(endpoint, options.into_options())
+    new_with(endpoint, options.into_options(), new_http_client())
 }
 
-fn new_with(endpoint: &str, options: ClientOptions) -> Result<Client> {
+/// The client of an endpoint whose HTTP stack `http` is already built (or failed to build).
+pub(crate) fn new_with(endpoint: &str, options: ClientOptions, http: Result<reqwest::Client>) -> Result<Client> {
     if endpoint.trim() == "" {
         return Err(anyhow::Error::new(ErrorResponse {
             status_code: 400,
@@ -56,7 +58,7 @@ fn new_with(endpoint: &str, options: ClientOptions) -> Result<Client> {
         None => (host, String::new()),
     };
     let endpoint_url = URL { scheme, host, path, raw_query: String::new() };
-    Ok(Client { inner: Arc::new(ClientInner::new(endpoint_url, options)?) })
+    Ok(Client { inner: Arc::new(ClientInner::new(endpoint_url, options, http?)) })
 }
 
 /// Bucket and key of an object.
@@ -219,7 +221,7 @@ impl Client {
     /// BucketExists verifies if bucket exists and you have permission to access it.
     pub async fn bucket_exists<C: ?Sized>(&self, _ctx: &C, bucket_name: &str) -> Result<bool> {
         check_bucket(bucket_name)?;
-        match self.inner.execute("HEAD", ReqMeta::new(bucket_name, "")).await {
+        match self.inner.execute(&Method::HEAD, ReqMeta::new(bucket_name, "")).await {
             Ok(_) => Ok(true),
             Err(error) => {
                 if to_error_response(&error).code == "NoSuchBucket" {
@@ -232,9 +234,8 @@ impl Client {
 
     /// ListBuckets list all buckets owned by this authenticated user.
     pub async fn list_buckets<C: ?Sized>(&self, _ctx: &C) -> Result<Vec<BucketInfo>> {
-        let response = self.inner.execute("GET", ReqMeta::new("", "")).await?;
-        let body = response.bytes().await.map_err(anyhow::Error::new)?;
-        let root = xml::parse(&body).map_err(|error| anyhow!(error))?;
+        let reply = self.inner.execute_buffered(&Method::GET, ReqMeta::new("", "")).await?;
+        let root = xml::parse(&reply.body).map_err(|error| anyhow!(error))?;
         let mut out = Vec::new();
         if let Some(buckets) = root.child("Buckets") {
             for bucket in buckets.all("Bucket") {
@@ -247,13 +248,12 @@ impl Client {
     /// GetBucketVersioning gets the versioning configuration set on a bucket.
     pub async fn get_bucket_versioning<C: ?Sized>(&self, _ctx: &C, bucket_name: &str) -> Result<BucketVersioningConfiguration> {
         check_bucket(bucket_name)?;
-        let response = self.inner.execute("GET", ReqMeta::new(bucket_name, "").query("versioning", "")).await?;
-        let body = response.bytes().await.map_err(anyhow::Error::new)?;
+        let reply = self.inner.execute_buffered(&Method::GET, ReqMeta::new(bucket_name, "").query("versioning", "")).await?;
         let mut config = BucketVersioningConfiguration::default();
-        if body.is_empty() {
+        if reply.body.is_empty() {
             return Ok(config);
         }
-        let root = xml::parse(&body).map_err(|error| anyhow!(error))?;
+        let root = xml::parse(&reply.body).map_err(|error| anyhow!(error))?;
         config.status = root.text_of("Status");
         config.mfa_delete = root.text_of("MfaDelete");
         if let Some(ex) = root.child("ExcludedPrefixes") {
@@ -269,9 +269,8 @@ impl Client {
     /// Returns (objectLock, mode, validity, unit).
     pub async fn get_object_lock_config<C: ?Sized>(&self, _ctx: &C, bucket_name: &str) -> Result<(String, Option<RetentionMode>, Option<u32>, Option<String>)> {
         check_bucket(bucket_name)?;
-        let response = self.inner.execute("GET", ReqMeta::new(bucket_name, "").query("object-lock", "")).await?;
-        let body = response.bytes().await.map_err(anyhow::Error::new)?;
-        let root = xml::parse(&body).map_err(|error| anyhow!(error))?;
+        let reply = self.inner.execute_buffered(&Method::GET, ReqMeta::new(bucket_name, "").query("object-lock", "")).await?;
+        let root = xml::parse(&reply.body).map_err(|error| anyhow!(error))?;
         let object_lock = root.text_of("ObjectLockEnabled");
         let (mut mode, mut validity, mut unit) = (None, None, None);
         if let Some(dr) = root.child("Rule").and_then(|rule| rule.child("DefaultRetention")) {
@@ -307,7 +306,7 @@ impl Client {
             return (ObjectInfo::default(), Some(error));
         }
         let metadata = super::object::get_meta(bucket_name, object_name, &options);
-        match self.inner.execute_raw("HEAD", metadata).await {
+        match self.inner.execute_raw(&Method::HEAD, metadata).await {
             Err(error) => (ObjectInfo::default(), Some(error)),
             Ok(response) => partial_stat(ObjectRef::new(bucket_name, object_name), &options.version_id, response).await,
         }
@@ -340,7 +339,7 @@ impl Client {
     pub async fn remove_object<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, options: RemoveObjectOptions) -> Result<()> {
         check_bucket(bucket_name)?;
         check_object(object_name)?;
-        self.inner.execute("DELETE", remove_meta(bucket_name, object_name, &options)).await?;
+        self.inner.execute(&Method::DELETE, remove_meta(bucket_name, object_name, &options)).await?;
         Ok(())
     }
 
@@ -363,9 +362,8 @@ impl Client {
         check_bucket(bucket_name)?;
         check_object(object_name)?;
         let metadata = tagging_meta(bucket_name, object_name, &options.version_id, &options.internal.replication_proxy_request);
-        let response = self.inner.execute("GET", metadata).await?;
-        let body = response.bytes().await.map_err(anyhow::Error::new)?;
-        super::pkg::tags::parse_object_xml(&body[..])
+        let reply = self.inner.execute_buffered(&Method::GET, metadata).await?;
+        super::pkg::tags::parse_object_xml(&reply.body[..])
     }
 
     /// PutObjectTagging replaces or creates object tag(s) with options
@@ -374,8 +372,8 @@ impl Client {
         check_bucket(dest.bucket_name)?;
         check_object(dest.object_name)?;
         let metadata = tagging_meta(dest.bucket_name, dest.object_name, &options.version_id, &options.internal.replication_proxy_request);
-        let metadata = metadata.xml_body(object_tags.marshal_xml()?);
-        self.inner.execute("PUT", metadata).await?;
+        let metadata = metadata.xml_body(object_tags.marshal_xml());
+        self.inner.execute(&Method::PUT, metadata).await?;
         Ok(())
     }
 
@@ -385,7 +383,7 @@ impl Client {
         check_bucket(bucket_name)?;
         check_object(object_name)?;
         let metadata = tagging_meta(bucket_name, object_name, &options.version_id, &options.internal.replication_proxy_request);
-        self.inner.execute("DELETE", metadata).await?;
+        self.inner.execute(&Method::DELETE, metadata).await?;
         Ok(())
     }
 
@@ -397,9 +395,8 @@ impl Client {
         if version_id != "" {
             metadata = metadata.query("versionId", version_id);
         }
-        let response = self.inner.execute("GET", metadata).await?;
-        let body = response.bytes().await.map_err(anyhow::Error::new)?;
-        let root = xml::parse(&body).map_err(|error| anyhow!(error))?;
+        let reply = self.inner.execute_buffered(&Method::GET, metadata).await?;
+        let root = xml::parse(&reply.body).map_err(|error| anyhow!(error))?;
         let mode = root.text_of("Mode");
         let until = root.text_of("RetainUntilDate");
         Ok((if mode == "" { None } else { Some(RetentionMode(mode)) }, parse_iso_time(&until)))
@@ -444,9 +441,8 @@ impl Core {
             .query_if(args.continuation_token != "", "continuation-token", args.continuation_token)
             .query_if(args.start_after != "", "start-after", args.start_after)
             .query_if(args.max_keys > 0, "max-keys", &args.max_keys.to_string());
-        let response = self.inner.execute("GET", metadata).await?;
-        let body = response.bytes().await.map_err(anyhow::Error::new)?;
-        parse_list_result(&body, bucket_name)
+        let reply = self.inner.execute_buffered(&Method::GET, metadata).await?;
+        parse_list_result(&reply.body, bucket_name)
     }
 
     /// CopyObject - copies an object from source object to destination object on server side.
@@ -458,10 +454,8 @@ impl Core {
         check_object(dest_object)?;
         let meta = copy_object_meta(dest, &options.metadata, &options.destination);
         let meta = copy_source_headers(meta, source_bucket, source_object, &options.source);
-        let response = self.inner.execute("PUT", meta).await?;
-        let headers = response.headers().clone();
-        let body = response.bytes().await.map_err(anyhow::Error::new)?;
-        let root = xml::parse(&body).map_err(|error| anyhow!(error))?;
+        let reply = self.inner.execute_buffered(&Method::PUT, meta).await?;
+        let root = xml::parse(&reply.body).map_err(|error| anyhow!(error))?;
         if root.name == "Error" {
             return Err(error_document(&root, dest_bucket, dest_object));
         }
@@ -469,7 +463,7 @@ impl Core {
             key: dest_object.to_string(),
             e_tag: trim_etag(&root.text_of("ETag")),
             last_modified: parse_iso_time(&root.text_of("LastModified")).unwrap_or_else(go_time0),
-            version_id: header_str(&headers, "x-amz-version-id"),
+            version_id: header_str(&reply.headers, "x-amz-version-id"),
             ..Default::default()
         })
     }
@@ -502,7 +496,7 @@ impl Core {
             let mut buffer = Vec::new();
             read_to_end(&mut data, &mut buffer).await?;
             let sz = buffer.len() as i64;
-            let response = self.inner.execute("PUT", ReqMeta { body: Bytes::from(buffer), ..metadata }).await?;
+            let response = self.inner.execute(&Method::PUT, ReqMeta { body: Bytes::from(buffer), ..metadata }).await?;
             return Ok(part_from_response(part_id, sz, response.headers()));
         }
         let response = self.inner.execute_stream(metadata, &mut data, size).await?;
@@ -694,7 +688,7 @@ fn list_result_head(root: &xml::Node, decode: bool) -> ListBucketV2Result {
 }
 
 impl ClientInner {
-    async fn execute_raw(&self, method: &str, metadata: ReqMeta) -> Result<reqwest::Response> {
+    async fn execute_raw(&self, method: &Method, metadata: ReqMeta) -> Result<reqwest::Response> {
         // Like execute() but hands back non-2xx responses (not retried) for the caller to inspect.
         let (url, headers) = self.sign_buffered(method, &metadata).await?;
         self.send(method, &url, &headers, metadata.body.clone()).await
@@ -753,7 +747,7 @@ impl ClientInner {
             metadata.md5 = super::pkg::s3utils::sum_md5_base64(&data);
         }
         metadata.body = Bytes::from(data);
-        let response = self.execute("PUT", metadata).await?;
+        let response = self.execute(&Method::PUT, metadata).await?;
         Ok(self.upload_info(bucket, object, sz, response.headers()))
     }
 
@@ -846,7 +840,7 @@ impl ClientInner {
             metadata.md5 = super::pkg::s3utils::sum_md5_base64(&data);
         }
         metadata.body = data;
-        let response = self.execute("PUT", metadata).await?;
+        let response = self.execute(&Method::PUT, metadata).await?;
         Ok(complete_part_of(part_from_response(part_number, 0, response.headers())))
     }
 
@@ -859,9 +853,8 @@ impl ClientInner {
             }
             metadata = metadata.query("versionId", &options.internal.source_version_id);
         }
-        let response = self.execute("POST", metadata).await?;
-        let body = response.bytes().await.map_err(anyhow::Error::new)?;
-        let root = xml::parse(&body).map_err(|error| anyhow!(error))?;
+        let reply = self.execute_buffered(&Method::POST, metadata).await?;
+        let root = xml::parse(&reply.body).map_err(|error| anyhow!(error))?;
         let id = root.text_of("UploadId");
         if id == "" {
             return Err(anyhow::Error::new(ErrorResponse { status_code: 200, code: "InternalError".into(), message: "empty UploadId in InitiateMultipartUpload response".into(), bucket_name: bucket.to_string(), key: object.to_string(), ..Default::default() }));
@@ -878,14 +871,12 @@ impl ClientInner {
         let body = complete_upload_body(parts).into_bytes();
         let mut metadata = ReqMeta::new(bucket, object).query("uploadId", up.upload_id).header_map(&hdrs).xml_body(body);
         drop_kms_key_for_amazon(&self.endpoint_url.host, &mut metadata.headers);
-        let response = self.execute("POST", metadata).await?;
-        let headers = response.headers().clone();
-        let rbody = response.bytes().await.map_err(anyhow::Error::new)?;
-        let root = xml::parse(&rbody).map_err(|error| anyhow!(error))?;
+        let reply = self.execute_buffered(&Method::POST, metadata).await?;
+        let root = xml::parse(&reply.body).map_err(|error| anyhow!(error))?;
         if root.name == "Error" {
             return Err(anyhow::Error::new(ErrorResponse { status_code: 200, code: root.text_of("Code"), message: root.text_of("Message"), bucket_name: bucket.to_string(), key: object.to_string(), request_id: root.text_of("RequestId"), host_id: root.text_of("HostId"), ..Default::default() }));
         }
-        let mut ui = self.upload_info(bucket, object, 0, &headers);
+        let mut ui = self.upload_info(bucket, object, 0, &reply.headers);
         ui.location = root.text_of("Location");
         ui.e_tag = trim_etag(&root.text_of("ETag"));
         ui.checksum_crc32 = root.text_of("ChecksumCRC32");
@@ -900,7 +891,7 @@ impl ClientInner {
         if upload_id == "" {
             return Err(err_invalid_argument("UploadID cannot be empty."));
         }
-        self.execute("DELETE", ReqMeta::new(bucket, object).query("uploadId", upload_id)).await?;
+        self.execute(&Method::DELETE, ReqMeta::new(bucket, object).query("uploadId", upload_id)).await?;
         Ok(())
     }
 
@@ -932,12 +923,11 @@ impl ClientInner {
     /// Fetches the next listing page and advances the cursor.
     async fn list_page(&self, bucket: &str, options: &ListObjectsOptions, cursor: &mut ListCursor) -> Result<Vec<ObjectInfo>> {
         let metadata = list_request(bucket, options, cursor);
-        let response = self.execute("GET", metadata).await?;
-        let body = response.bytes().await.map_err(anyhow::Error::new)?;
+        let reply = self.execute_buffered(&Method::GET, metadata).await?;
         if options.with_versions {
-            cursor.take_versions_page(&body)
+            cursor.take_versions_page(&reply.body)
         } else {
-            cursor.take_result_page(&body, bucket)
+            cursor.take_result_page(&reply.body, bucket)
         }
     }
 }

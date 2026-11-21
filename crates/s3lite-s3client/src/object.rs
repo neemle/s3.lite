@@ -58,7 +58,7 @@ impl Object {
 impl s3lite_rt::io::ReadCloser for Object {
     fn read_into(&self, buffer: &mut [u8]) -> Result<usize> {
         let mut copy = self.clone();
-        Ok(std::io::Read::read(&mut copy, buffer)?)
+        std::io::Read::read(&mut copy, buffer).map_err(anyhow::Error::new)
     }
     fn close(&self) -> Result<()> {
         Object::close(self)
@@ -106,7 +106,7 @@ impl AsyncRead for Object {
 impl ClientInner {
     /// The GET of an object: the body as an [`Object`], its info and the response headers.
     pub(super) async fn get_object(&self, bucket: &str, object: &str, options: &GetObjectOptions) -> Result<(Object, ObjectInfo, Header)> {
-        let response = self.execute("GET", get_meta(bucket, object, options)).await?;
+        let response = self.execute(&reqwest::Method::GET, get_meta(bucket, object, options)).await?;
         let info = to_object_info(bucket, object, response.headers())?;
         let headers = header_map_of(response.headers());
         Ok((Object::from_response(body_stream(response)), info, headers))
@@ -116,7 +116,7 @@ impl ClientInner {
     pub(super) async fn stat_object(&self, bucket: &str, object: &str, options: &GetObjectOptions) -> Result<ObjectInfo> {
         check_bucket(bucket)?;
         check_object(object)?;
-        let response = self.execute("HEAD", get_meta(bucket, object, options)).await?;
+        let response = self.execute(&reqwest::Method::HEAD, get_meta(bucket, object, options)).await?;
         to_object_info(bucket, object, response.headers())
     }
 }

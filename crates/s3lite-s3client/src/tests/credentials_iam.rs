@@ -195,3 +195,22 @@ fn expiry_follows_a_fraction_of_the_remaining_lifetime() {
     assert!(expiry.is_expired());
     assert!(!copy.is_expired(), "the clone is independent");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn endpoints_that_hang_up_are_errors_of_every_provider() {
+    let down = Fake::start(|_| Resp::hang_up()).await;
+    // web identity at STS
+    let token_file = std::env::temp_dir().join(format!("s3client-web-identity-down-{}", std::process::id()));
+    std::fs::write(&token_file, "jwt
+").unwrap();
+    let mut web = IAM::web_identity(EKSIdentity { token_file: token_file.to_str().unwrap().to_string(), role_arn: "arn:aws:iam::1:role/r".into(), role_session_name: "session".into() });
+    web.endpoint = format!("http://{}", down.host());
+    assert!(web.retrieve_in(&IamEnvironment::default()).is_err());
+    std::fs::remove_file(&token_file).unwrap();
+    // container credentials
+    let container = IamEnvironment { container_full_uri: Some(format!("http://{}/creds", down.host())), ..Default::default() };
+    assert!(IAM::default().retrieve_in(&container).is_err());
+    // instance metadata: the role is listed, its document is not served
+    let role_down = Fake::start(metadata_service(Resp::new(404), "role-a", Resp::hang_up())).await;
+    assert!(iam_at(&role_down).retrieve_in(&IamEnvironment::default()).is_err());
+}

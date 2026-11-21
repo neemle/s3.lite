@@ -16,6 +16,8 @@ pub struct State {
     pub fail_part: Option<u32>,
     pub aborted: Vec<String>,
     pub page_size: usize,
+    /// Refuse the completion of every upload.
+    pub fail_complete: bool,
 }
 
 #[derive(Clone, Default)]
@@ -212,6 +214,9 @@ fn assemble_parts(upload: &Upload, order: &[u32]) -> Option<Vec<u8>> {
 }
 
 fn complete_upload(state: &mut State, request: &Req, target: &ObjectTarget) -> Resp {
+    if state.fail_complete {
+        return Resp::error(403, "AccessDenied", "injected failure");
+    }
     let id = request.query_value("uploadId").unwrap().to_string();
     let body = request.body_str();
     let order: Vec<u32> = xml_tag(&body, "PartNumber").iter().map(|n| n.parse().unwrap()).collect();

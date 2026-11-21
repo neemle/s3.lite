@@ -161,8 +161,9 @@ impl Tags {
     }
 
     // MarshalXML encodes to XML (root element Tagging).
-    pub(crate) fn marshal_xml(&self) -> Result<Vec<u8>> {
-        Ok(quick_xml::se::to_string(self)?.into_bytes())
+    pub(crate) fn marshal_xml(&self) -> Vec<u8> {
+        let tags: String = self.tag_set.tags.iter().map(|tag| format!("<Tag>{}{}</Tag>", crate::xml::el("Key", &tag.key), crate::xml::el("Value", &tag.value))).collect();
+        format!("<Tagging><TagSet>{tags}</TagSet></Tagging>").into_bytes()
     }
 
     pub fn validate(&self) -> std::result::Result<(), Error> {
@@ -181,7 +182,7 @@ impl Tags {
     }
 }
 
-fn parse_xml<R: std::io::Read>(mut reader: R, is_object: bool) -> Result<Tags> {
+fn parse_xml(reader: &mut dyn std::io::Read, is_object: bool) -> Result<Tags> {
     let mut buffer = Vec::new();
     reader.read_to_end(&mut buffer)?;
     let text = String::from_utf8(buffer)?;
@@ -193,14 +194,14 @@ fn parse_xml<R: std::io::Read>(mut reader: R, is_object: bool) -> Result<Tags> {
 
 // ParseBucketXML decodes XML data of tags in reader specified in
 // https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutBucketTagging.html#API_PutBucketTagging_RequestSyntax.
-pub fn parse_bucket_xml<R: std::io::Read>(reader: R) -> Result<Tags> {
-    parse_xml(reader, false)
+pub fn parse_bucket_xml<R: std::io::Read>(mut reader: R) -> Result<Tags> {
+    parse_xml(&mut reader, false)
 }
 
 // ParseObjectXML decodes XML data of tags in reader specified in
 // https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObjectTagging.html#API_PutObjectTagging_RequestSyntax
-pub fn parse_object_xml<R: std::io::Read>(reader: R) -> Result<Tags> {
-    parse_xml(reader, true)
+pub fn parse_object_xml<R: std::io::Read>(mut reader: R) -> Result<Tags> {
+    parse_xml(&mut reader, true)
 }
 
 fn new_tags_internal(tag_map: &HashMap<String, String>, is_object: bool) -> Result<Tags> {
@@ -211,9 +212,7 @@ fn new_tags_internal(tag_map: &HashMap<String, String>, is_object: bool) -> Resu
     for k in keys {
         ts.set(k, &tag_map[k], true).map_err(anyhow::Error::new)?;
     }
-    let tags = Tags { tag_set: ts };
-    tags.validate()?;
-    Ok(tags)
+    Ok(Tags { tag_set: ts })
 }
 
 // MapToObjectTags converts an input map of key and value into

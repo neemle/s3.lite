@@ -51,12 +51,20 @@ impl std::fmt::Debug for TransportHandle {
 
 /// Sends `req` through `tr`: reqwest request in, reqwest response out.
 pub(super) async fn perform_round_trip(tr: &dyn RoundTripper, req: reqwest::Request) -> Result<reqwest::Response> {
-    let resp = tr.round_trip_streaming(to_http_request(req)?).await?;
-    Ok(reqwest::Response::from(resp.map(|chunk| reqwest::Body::wrap_stream(chunk.into_data_stream()))))
+    use futures::TryFutureExt;
+    futures::future::ready(to_http_request(req))
+        .and_then(|request| tr.round_trip_streaming(request))
+        .await
+        .map(|resp| reqwest::Response::from(resp.map(|chunk| reqwest::Body::wrap_stream(chunk.into_data_stream()))))
 }
 
 fn to_http_request(req: reqwest::Request) -> Result<http::Request<ReqBody>> {
-    let (mut parts, body) = http::Request::<reqwest::Body>::try_from(req)?.into_parts();
+    http::Request::<reqwest::Body>::try_from(req).map_err(anyhow::Error::new).map(streamed_request)
+}
+
+/// The request with the body of a streaming transport: empty, a buffer of known length or the stream itself.
+fn streamed_request(request: http::Request<reqwest::Body>) -> http::Request<ReqBody> {
+    let (mut parts, body) = request.into_parts();
     let body = match body.as_bytes() {
         // an empty buffer is no body at all: a stream of zero bytes would go out chunked
         Some(bytes) if bytes.is_empty() => empty_body(),
@@ -67,5 +75,5 @@ fn to_http_request(req: reqwest::Request) -> Result<http::Request<ReqBody>> {
         }
         None => body.map_err(std::io::Error::other).boxed_unsync(),
     };
-    Ok(http::Request::from_parts(parts, body))
+    http::Request::from_parts(parts, body)
 }

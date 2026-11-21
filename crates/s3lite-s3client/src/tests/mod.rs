@@ -14,6 +14,7 @@ mod client_transport;
 mod common;
 mod credentials_cache;
 mod credentials_iam;
+mod error_arms;
 mod fake;
 mod memstore;
 mod panics;
@@ -188,8 +189,8 @@ fn inner(endpoint: &str, secure: bool, region: &str, lookup: BucketLookupType) -
     ClientInner::new(
         URL { scheme: scheme.into(), host: host, path: path, raw_query: String::new() },
         ClientOptions { creds: credentials::new_static_v4("AK", "SK", ""), secure: secure, region: region.into(), bucket_lookup: lookup, ..Default::default() },
+        new_http_client().unwrap(),
     )
-    .unwrap()
 }
 
 #[test]
@@ -223,7 +224,7 @@ fn static_creds() -> credentials::Value {
 fn signed_get(client: &ClientInner) -> (String, Option<String>) {
     let creds = static_creds();
     let metadata = ReqMeta::new("bkt", "o");
-    let (url, headers) = client.prepare("GET", &metadata, &Signing::new("us-east-1", &creds), "UNSIGNED-PAYLOAD");
+    let (url, headers) = client.prepare(&reqwest::Method::GET, &metadata, &Signing::new("us-east-1", &creds), "UNSIGNED-PAYLOAD");
     (url, headers.into_iter().find(|(k, _)| k == "Authorization").map(|(_, value)| value))
 }
 
@@ -231,7 +232,7 @@ fn signed_get(client: &ClientInner) -> (String, Option<String>) {
 fn signing_covers_the_payload_hash_header_over_https() {
     let https = inner("example.com:443", true, "us-east-1", BUCKET_LOOKUP_PATH);
     let creds = static_creds();
-    let (url, headers) = https.prepare("GET", &ReqMeta::new("bkt", "o"), &Signing::new("us-east-1", &creds), "UNSIGNED-PAYLOAD");
+    let (url, headers) = https.prepare(&reqwest::Method::GET, &ReqMeta::new("bkt", "o"), &Signing::new("us-east-1", &creds), "UNSIGNED-PAYLOAD");
     assert_eq!(url, "https://example.com:443/bkt/o");
     let auth = headers.iter().find(|(k, _)| k == "Authorization").unwrap();
     assert!(auth.1.contains("SignedHeaders=host;x-amz-content-sha256;x-amz-date"), "{}", auth.1);
@@ -251,7 +252,7 @@ fn an_md5_on_the_meta_becomes_a_header() {
     let creds = static_creds();
     let mut with_md5 = ReqMeta::new("bkt", "o");
     with_md5.md5 = "abc".into();
-    assert!(https.prepare("PUT", &with_md5, &Signing::new("us-east-1", &creds), "x").1.iter().any(|(k, value)| k == "Content-Md5" && value == "abc"));
+    assert!(https.prepare(&reqwest::Method::PUT, &with_md5, &Signing::new("us-east-1", &creds), "x").1.iter().any(|(k, value)| k == "Content-Md5" && value == "abc"));
 }
 
 #[test]

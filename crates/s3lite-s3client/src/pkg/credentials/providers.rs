@@ -54,7 +54,11 @@ pub(crate) struct HttpResp {
 
 /// Runs `job` on a short lived named thread and waits for it; a panic of the job becomes an error.
 pub(crate) fn on_helper_thread(job: Box<dyn FnOnce() -> Result<HttpResp> + Send>) -> Result<HttpResp> {
-    let handle = std::thread::Builder::new().name("s3client-creds".to_string()).spawn(job)?;
+    std::thread::Builder::new().name("s3client-creds".to_string()).spawn(job).map_err(anyhow::Error::new).and_then(join_helper_thread)
+}
+
+/// What the helper thread answered; a panic of the job is an error.
+fn join_helper_thread(handle: std::thread::JoinHandle<Result<HttpResp>>) -> Result<HttpResp> {
     match handle.join() {
         Ok(outcome) => outcome,
         Err(payload) => {
@@ -72,22 +76,26 @@ pub(crate) fn on_helper_thread(job: Box<dyn FnOnce() -> Result<HttpResp> + Send>
 pub(crate) fn blocking_http(method: reqwest::Method, url: &str, headers: Vec<(String, String)>, timeout: Duration) -> Result<HttpResp> {
     let url = url.to_string();
     on_helper_thread(Box::new(move || -> Result<HttpResp> {
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-        rt.block_on(async move {
-            let client = crate::request::new_http_client_with_timeout(timeout)?;
-            let mut rb = client.request(method.clone(), &url);
-            for (k, value) in headers.iter() {
-                rb = rb.header(k.as_str(), value.as_str());
-            }
-            if method == reqwest::Method::POST || method == reqwest::Method::PUT {
-                rb = rb.body(Vec::<u8>::new());
-            }
-            let response = rb.send().await?;
-            let status = response.status().as_u16();
-            let body = response.bytes().await?.to_vec();
-            Ok(HttpResp { status, body })
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(anyhow::Error::new);
+        runtime.and_then(|rt| {
+            let _entered = rt.enter();
+            crate::request::new_http_client_with_timeout(timeout).and_then(|client| rt.block_on(fetch(client, method, url, headers)))
         })
     }))
+}
+
+/// One request of [`blocking_http`] on the runtime of the helper thread.
+async fn fetch(client: reqwest::Client, method: reqwest::Method, url: String, headers: Vec<(String, String)>) -> Result<HttpResp> {
+    let mut rb = client.request(method.clone(), &url);
+    for (k, value) in headers.iter() {
+        rb = rb.header(k.as_str(), value.as_str());
+    }
+    if method == reqwest::Method::POST || method == reqwest::Method::PUT {
+        rb = rb.body(Vec::<u8>::new());
+    }
+    let response = rb.send().await?;
+    let status = response.status().as_u16();
+    response.bytes().await.map(|body| HttpResp { status, body: body.to_vec() }).map_err(anyhow::Error::new)
 }
 
 fn url_encode(pairs: &[(&str, String)]) -> String {

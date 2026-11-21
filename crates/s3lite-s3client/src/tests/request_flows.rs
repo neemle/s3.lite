@@ -17,7 +17,7 @@ fn authorization(request: &super::fake::Req) -> String {
 fn inner(host: &str, tweak: impl FnOnce(&mut ClientOptions)) -> ClientInner {
     let mut options = ClientOptions { creds: credentials::new_static_v4(AK, SK, ""), ..Default::default() };
     tweak(&mut options);
-    ClientInner::new(URL { scheme: "http".into(), host: host.into(), ..Default::default() }, options).unwrap()
+    ClientInner::new(URL { scheme: "http".into(), host: host.into(), ..Default::default() }, options, new_http_client().unwrap())
 }
 
 #[tokio::test]
@@ -53,7 +53,7 @@ use crate::to_error_response;
 fn the_default_port_is_not_part_of_the_signed_host() {
     let plain = inner("h", |_| {});
     assert_eq!((plain.host_header("example.com:80"), plain.host_header("example.com:8080"), plain.host_header("example.com:443"), plain.host_header("example.com")), ("example.com".to_string(), "example.com:8080".to_string(), "example.com:443".to_string(), "example.com".to_string()));
-    let tls = ClientInner::new(URL { scheme: "https".into(), host: "h".into(), ..Default::default() }, ClientOptions::default()).unwrap();
+    let tls = ClientInner::new(URL { scheme: "https".into(), host: "h".into(), ..Default::default() }, ClientOptions::default(), new_http_client().unwrap());
     assert_eq!((tls.host_header("example.com:443"), tls.host_header("example.com:80")), ("example.com".to_string(), "example.com:80".to_string()));
 }
 
