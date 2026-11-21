@@ -1,0 +1,36 @@
+# Line endings are decided by git, not by hand: text files are stored with LF and written with LF on every system.
+* text=auto eol=lf
+
+*.rs text eol=lf
+*.toml text eol=lf
+*.lock text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.ts text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.svg text eol=lf
+Dockerfile* text eol=lf
+*.Dockerfile text eol=lf
+
+# Golden bytes and certificates must stay exactly as they are.
+tests/fixtures/** -text
+crates/*/tests/**/fixtures/** -text
+crates/*/tests/fixtures/** -text
+crates/*/fixtures/** -text
+**/fixtures/** -text
+
+# Binary files.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.gz binary
+*.zip binary
