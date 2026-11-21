@@ -11,6 +11,8 @@ import { KeysPage, expiryFor } from './keys-page';
 import { OverviewPage } from './overview-page';
 import { PoliciesPage } from './policies-page';
 import { UsersPage, userNameProblem } from './users-page';
+import { DrivesPage, movedPercent, poolState } from './drives-page';
+import { TiersPage, kindOf, placeOf, tierNameProblem } from './tiers-page';
 import { generateSecret } from './secret';
 import { driveFill, driveHealth, groupDrives, sizeDistribution } from './usage';
 
@@ -327,5 +329,129 @@ describe('KeysPage', () => {
     expect(call[3]).toBeInstanceOf(Date);
     expect(text(fixture)).toContain('SECRET');
     expect(text(fixture)).toContain('shown only once');
+  });
+});
+
+describe('pools', () => {
+  const pool = (info?: object) => ({ id: 0, cmdline: '/data{1...4}', decommissionInfo: info as never });
+
+  it('tells where a pool is in its retirement', () => {
+    expect(poolState(pool())).toBe('active');
+    expect(poolState(pool({ startTime: '0001-01-01T00:00:00Z', totalSize: 0, currentSize: 0, complete: false, failed: false, canceled: false, objectsDecommissioned: 0 }))).toBe('active');
+    expect(poolState(pool({ startTime: '2026-01-01T00:00:00Z', totalSize: 10, currentSize: 5, complete: false, failed: false, canceled: false, objectsDecommissioned: 1 }))).toBe('decommissioning');
+    expect(poolState(pool({ startTime: '2026-01-01T00:00:00Z', totalSize: 10, currentSize: 0, complete: true, failed: false, canceled: false, objectsDecommissioned: 1 }))).toBe('decommissioned');
+    expect(poolState(pool({ startTime: '2026-01-01T00:00:00Z', totalSize: 10, currentSize: 5, complete: false, failed: true, canceled: false, objectsDecommissioned: 1 }))).toBe('failed');
+    expect(poolState(pool({ startTime: '2026-01-01T00:00:00Z', totalSize: 10, currentSize: 5, complete: false, failed: false, canceled: true, objectsDecommissioned: 1 }))).toBe('active');
+  });
+
+  it('measures how much has moved', () => {
+    expect(movedPercent(pool({ startTime: 'x', totalSize: 200, currentSize: 50, complete: false, failed: false, canceled: false, objectsDecommissioned: 0 }))).toBe(75);
+    expect(movedPercent(pool())).toBe(0);
+  });
+});
+
+describe('DrivesPage', () => {
+  const server = { endpoint: 'node1:9000', state: 'online', version: 'v1', drives: [0, 1].map((index) => ({ endpoint: `/d${index}`, state: 'ok', totalspace: 1000, usedspace: 500, availspace: 500, pool_index: index, set_index: 0, disk_index: 0 })) };
+
+  function admin(extra: Record<string, unknown> = {}) {
+    return {
+      pools: vi.fn(async () => [{ id: 0, cmdline: 'a' }, { id: 1, cmdline: 'b' }]),
+      info: vi.fn(async () => ({ servers: [server] })),
+      startDecommission: vi.fn(async () => undefined),
+      cancelDecommission: vi.fn(async () => undefined),
+      ...extra,
+    };
+  }
+
+  it('shows each pool with the space its drives use', async () => {
+    provide(admin());
+    const fixture = TestBed.createComponent(DrivesPage);
+    fixture.detectChanges();
+    await settle(fixture);
+    const page = text(fixture);
+    expect(page).toContain('Pool 1');
+    expect(page).toContain('Pool 2');
+    expect(page).toContain('In service');
+    expect(fixture.nativeElement.querySelectorAll('section.pool').length).toBe(2);
+    fixture.destroy();
+  });
+
+  it('asks the user to type the name of the pool before it starts to retire it', async () => {
+    const service = admin();
+    provide(service);
+    const fixture = TestBed.createComponent(DrivesPage);
+    fixture.detectChanges();
+    await settle(fixture);
+    const dialogs = TestBed.inject(DialogService);
+    click(fixture.nativeElement, 'Retire this pool');
+    await settle(fixture);
+    const request = dialogs.current();
+    expect(request?.kind === 'confirm' && request.typeToConfirm).toBe('Pool 1');
+    dialogs.settle(true);
+    await settle(fixture);
+    expect(service.startDecommission).toHaveBeenCalledWith(0);
+    fixture.destroy();
+  });
+
+  it('does not offer to retire the only pool', async () => {
+    provide(admin({ pools: vi.fn(async () => [{ id: 0, cmdline: 'a' }]) }));
+    const fixture = TestBed.createComponent(DrivesPage);
+    fixture.detectChanges();
+    await settle(fixture);
+    const button = [...fixture.nativeElement.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === 'Retire this pool') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fixture.destroy();
+  });
+});
+
+describe('TiersPage', () => {
+  const tier = { Version: 'v1', Type: 's3', Name: 'COLD', S3: { Endpoint: 'https://s3.example.com', Bucket: 'archive', Prefix: 'old' } };
+
+  it('reads the place and the kind of a tier the way the server lists it', () => {
+    expect(placeOf(tier)).toBe('https://s3.example.com / archive');
+    expect(placeOf({ Version: 'v1', Type: 'gcs', Name: 'G', GCS: { Bucket: 'b' } })).toBe('b');
+    expect(kindOf({ ...tier, Type: 'azure' })).toBe('azure');
+    expect(kindOf({ ...tier, Type: 'unknown' })).toBe('s3');
+  });
+
+  it('wants capital letters in the name of a tier', () => {
+    expect(tierNameProblem('COLD_1')).toBe(false);
+    expect(tierNameProblem('cold')).toBe(true);
+    expect(tierNameProblem('A B')).toBe(true);
+  });
+
+  it('lists the tiers and checks the connection of one', async () => {
+    const verifyTier = vi.fn(async () => undefined);
+    provide({ tiers: vi.fn(async () => [tier]), verifyTier });
+    const fixture = TestBed.createComponent(TiersPage);
+    fixture.detectChanges();
+    await settle(fixture);
+    expect(text(fixture)).toContain('COLD');
+    expect(text(fixture)).toContain('archive');
+    click(fixture.nativeElement, 'Check connection');
+    await settle(fixture);
+    expect(verifyTier).toHaveBeenCalledWith('COLD');
+  });
+
+  it('adds a tier of the kind that was chosen, with the name in capitals', async () => {
+    const addTier = vi.fn(async (_config: unknown) => undefined);
+    provide({ tiers: vi.fn(async () => []), addTier });
+    const fixture = TestBed.createComponent(TiersPage);
+    fixture.detectChanges();
+    await settle(fixture);
+    click(fixture.nativeElement, 'Add tier');
+    await settle(fixture);
+    await type(fixture, '#tier-name', 'cold');
+    await type(fixture, '#tier-bucket', 'archive');
+    await type(fixture, '#tier-access', 'AK');
+    await type(fixture, '#tier-secret', 'SK');
+    (fixture.nativeElement.querySelector('form#tier-form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await settle(fixture);
+    expect(addTier).toHaveBeenCalledTimes(1);
+    const config = addTier.mock.calls[0][0] as { Name: string; Type: string; S3: { Bucket: string; AccessKey: string } };
+    expect(config.Name).toBe('COLD');
+    expect(config.Type).toBe('s3');
+    expect(config.S3.Bucket).toBe('archive');
+    expect(config.S3.AccessKey).toBe('AK');
   });
 });

@@ -1,12 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AdminService, PoolInfo, tierConfig } from '../../core/admin.service';
+import { AdminService, tierConfig } from '../../core/admin.service';
 import { SessionService } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
 import { Config } from './config';
 import { Dashboard } from './dashboard';
-import { Pools } from './pools';
-import { Tiers } from './tiers';
 
 type Fixture = { nativeElement: HTMLElement; detectChanges(): void; whenStable(): Promise<unknown> };
 
@@ -82,56 +80,6 @@ describe('Dashboard', () => {
   });
 });
 
-describe('Pools', () => {
-  const pool = (id: number, info: Partial<NonNullable<PoolInfo['decommissionInfo']>>): PoolInfo => ({
-    id,
-    cmdline: `/data${id}`,
-    decommissionInfo: { startTime: '0001-01-01T00:00:00Z', totalSize: 1000, currentSize: 400, complete: false, failed: false, canceled: false, objectsDecommissioned: 0, ...info },
-  });
-
-  it('shows the state of each pool and decommissions a pool when there is another', async () => {
-    const admin = {
-      pools: vi.fn(async () => [pool(0, {}), pool(1, { startTime: '2024-01-01T00:00:00Z', objectsDecommissioned: 7 }), pool(2, { complete: true }), pool(3, { failed: true })]),
-      startDecommission: vi.fn(async () => undefined),
-      cancelDecommission: vi.fn(async () => undefined),
-    };
-    provide(admin);
-    const fixture = TestBed.createComponent(Pools);
-    fixture.detectChanges();
-    await settle(fixture);
-    const states = [...fixture.nativeElement.querySelectorAll('.card .badge')].map((badge) => badge.textContent?.trim());
-    expect(states).toEqual(['in service', 'decommissioning', 'decommissioned', 'failed']);
-    expect(text(fixture)).toContain('7 objects moved');
-    button(fixture.nativeElement.querySelectorAll('.card')[0] as HTMLElement, 'Decommission').click();
-    await settle(fixture);
-    expect(admin.startDecommission).toHaveBeenCalledWith(0);
-    button(fixture.nativeElement.querySelectorAll('.card')[1] as HTMLElement, 'Cancel the decommission').click();
-    await settle(fixture);
-    expect(admin.cancelDecommission).toHaveBeenCalledWith(1);
-  });
-
-  it('does not decommission the only pool, and does nothing when the user does not confirm', async () => {
-    const admin = { pools: vi.fn(async () => [pool(0, {})]), startDecommission: vi.fn(async () => undefined), cancelDecommission: vi.fn(async () => undefined) };
-    provide(admin);
-    vi.stubGlobal('confirm', () => false);
-    const fixture = TestBed.createComponent(Pools);
-    fixture.detectChanges();
-    await settle(fixture);
-    expect(button(fixture.nativeElement, 'Decommission').disabled).toBe(true);
-    button(fixture.nativeElement, 'Decommission').click();
-    expect(admin.startDecommission).not.toHaveBeenCalled();
-  });
-
-  it('says there are no pools and reports a failure', async () => {
-    provide({ pools: vi.fn(async () => Promise.reject(new Error('down'))) });
-    const fixture = TestBed.createComponent(Pools);
-    fixture.detectChanges();
-    await settle(fixture);
-    expect(text(fixture)).toContain('No pools');
-    expect(TestBed.inject(ToastService).toasts().map((toast) => toast.text)).toContain('down');
-  });
-});
-
 describe('tierConfig', () => {
   const form = { kind: 's3' as const, name: ' COLD ', endpoint: ' https://remote ', accessKey: ' AK ', secretKey: 'SK', accountName: '', accountKey: '', credentials: '', bucket: ' archive ', prefix: '', region: 'eu', storageClass: '' };
 
@@ -150,96 +98,6 @@ describe('tierConfig', () => {
     const config = tierConfig({ ...form, kind: 'gcs', credentials: '{"k":"é"}' });
     expect(config.GCS?.Creds).toBe(btoa(String.fromCharCode(...new TextEncoder().encode('{"k":"é"}'))));
     expect(tierConfig({ ...form, kind: 'gcs', credentials: '  ' }).GCS?.Creds).toBeUndefined();
-  });
-});
-
-describe('Tiers', () => {
-  const cold = { Version: 'v1', Type: 's3', Name: 'COLD', S3: { Endpoint: 'https://remote', Bucket: 'archive', Prefix: 'tier/' }, Azure: {}, GCS: {} };
-
-  function admin(): Record<string, ReturnType<typeof vi.fn>> {
-    const api = {
-      tiers: vi.fn(async () => [cold, { Version: 'v1', Type: 'gcs', Name: 'PLAIN', GCS: { Bucket: 'only-bucket' } }, { Version: 'v1', Type: 'azure', Name: 'BARE' }]),
-      addTier: vi.fn(async () => undefined),
-      verifyTier: vi.fn(async () => undefined),
-      removeTier: vi.fn(async () => undefined),
-    };
-    provide(api);
-    return api;
-  }
-
-  it('lists the tiers with the place each one points at', async () => {
-    admin();
-    const fixture = TestBed.createComponent(Tiers);
-    fixture.detectChanges();
-    await settle(fixture);
-    const rows = [...fixture.nativeElement.querySelectorAll('tbody tr')] as HTMLTableRowElement[];
-    expect(rows.map((row) => [row.cells[0].textContent?.trim(), row.cells[1].textContent?.trim(), row.cells[2].textContent?.trim(), row.cells[3].textContent?.trim()])).toEqual([
-      ['COLD', 's3', 'https://remote / archive', 'tier/'],
-      ['PLAIN', 'gcs', 'only-bucket', '–'],
-      ['BARE', 'azure', '–', '–'],
-    ]);
-  });
-
-  it('verifies and deletes a tier', async () => {
-    const api = admin();
-    const fixture = TestBed.createComponent(Tiers);
-    fixture.detectChanges();
-    await settle(fixture);
-    const rows = () => [...fixture.nativeElement.querySelectorAll('tbody tr')] as HTMLElement[];
-    button(rows()[0], 'Verify').click();
-    await settle(fixture);
-    expect(api['verifyTier']).toHaveBeenCalledWith('COLD');
-    button(rows()[0], 'Delete').click();
-    await settle(fixture);
-    expect(api['removeTier']).toHaveBeenCalledWith('COLD');
-  });
-
-  it('adds a tier from the form and shows what the server refuses', async () => {
-    const api = admin();
-    const fixture = TestBed.createComponent(Tiers);
-    fixture.detectChanges();
-    await settle(fixture);
-    expect((fixture.nativeElement.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(true);
-    await type(fixture, 'input[name=name]', 'WARM');
-    await type(fixture, 'input[name=bucket]', 'warm-bucket');
-    await type(fixture, 'input[name=accessKey]', 'AK');
-    await type(fixture, 'input[name=secretKey]', 'SK');
-    (fixture.nativeElement.querySelector('button[type=submit]') as HTMLButtonElement).click();
-    await settle(fixture);
-    expect(api['addTier']).toHaveBeenCalledWith({ Version: 'v1', Type: 's3', Name: 'WARM', S3: { Name: 'WARM', Bucket: 'warm-bucket', AccessKey: 'AK', SecretKey: 'SK' } });
-
-    api['addTier'].mockRejectedValueOnce(new Error('the backend cannot be reached'));
-    await type(fixture, 'input[name=name]', 'BAD');
-    await type(fixture, 'input[name=bucket]', 'b');
-    (fixture.nativeElement.querySelector('button[type=submit]') as HTMLButtonElement).click();
-    await settle(fixture);
-    expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain('cannot be reached');
-  });
-
-  it('shows the fields of the chosen type', async () => {
-    admin();
-    const fixture = TestBed.createComponent(Tiers);
-    fixture.detectChanges();
-    await settle(fixture);
-    const select = fixture.nativeElement.querySelector('select[name=kind]') as HTMLSelectElement;
-    expect(fixture.nativeElement.querySelector('input[name=accessKey]')).not.toBeNull();
-    select.value = 'azure';
-    select.dispatchEvent(new Event('change'));
-    await settle(fixture);
-    expect(fixture.nativeElement.querySelector('input[name=accountName]')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('input[name=accessKey]')).toBeNull();
-    select.value = 'gcs';
-    select.dispatchEvent(new Event('change'));
-    await settle(fixture);
-    expect(fixture.nativeElement.querySelector('textarea[name=credentials]')).not.toBeNull();
-  });
-
-  it('says there are no tiers', async () => {
-    provide({ tiers: vi.fn(async () => []) });
-    const fixture = TestBed.createComponent(Tiers);
-    fixture.detectChanges();
-    await settle(fixture);
-    expect(text(fixture)).toContain('No tiers');
   });
 });
 
