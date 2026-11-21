@@ -3,6 +3,7 @@
 //! Each area has a file of its own.
 mod faulty;
 mod faults;
+mod federation;
 mod forwarding;
 mod gateway;
 mod request;
