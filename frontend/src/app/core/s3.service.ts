@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { SessionService } from './session.service';
 import { SignedHttp } from './signed-http.service';
-import { encodePath, presignUrl } from './sigv4';
+import { encodePath, presignUrl, sha256Base64 } from './sigv4';
 
 export interface BucketInfo {
   name: string;
@@ -145,6 +145,49 @@ export class S3Service {
   async setVersioning(bucket: string, enabled: boolean): Promise<void> {
     const body = `<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>${enabled ? 'Enabled' : 'Suspended'}</Status></VersioningConfiguration>`;
     await this.http.send('PUT', `/${bucket}`, { query: { versioning: '' }, body, headers: { 'content-type': 'application/xml' } });
+  }
+
+  /** The lifecycle configuration of a bucket as XML; an empty text when it has none. */
+  async lifecycle(bucket: string): Promise<string> {
+    try {
+      const response = await this.http.send('GET', `/${bucket}`, { query: { lifecycle: '' } });
+      return await response.text();
+    } catch (error) {
+      if ((error as { status?: number }).status === 404) {
+        return '';
+      }
+      throw error;
+    }
+  }
+
+  async setLifecycle(bucket: string, xml: string): Promise<void> {
+    // The server wants a checksum of the body for this call, as the AWS one does.
+    await this.http.send('PUT', `/${bucket}`, { query: { lifecycle: '' }, body: xml, headers: { 'content-type': 'application/xml', 'x-amz-checksum-sha256': await sha256Base64(xml), 'x-amz-sdk-checksum-algorithm': 'SHA256' } });
+  }
+
+  async deleteLifecycle(bucket: string): Promise<void> {
+    await this.http.send('DELETE', `/${bucket}`, { query: { lifecycle: '' } });
+  }
+
+  /** The access policy of a bucket as JSON; null when it has none. */
+  async bucketPolicy(bucket: string): Promise<string | null> {
+    try {
+      const response = await this.http.send('GET', `/${bucket}`, { query: { policy: '' } });
+      return await response.text();
+    } catch (error) {
+      if ((error as { status?: number }).status === 404) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  async setBucketPolicy(bucket: string, json: string): Promise<void> {
+    await this.http.send('PUT', `/${bucket}`, { query: { policy: '' }, body: json, headers: { 'content-type': 'application/json' } });
+  }
+
+  async deleteBucketPolicy(bucket: string): Promise<void> {
+    await this.http.send('DELETE', `/${bucket}`, { query: { policy: '' } });
   }
 
   /** The bytes of an object, for a preview. */

@@ -45,6 +45,12 @@ export async function sha256Hex(data: string | BufferSource): Promise<string> {
   return hex(await crypto.subtle.digest('SHA-256', source));
 }
 
+/** The base64 SHA-256 of a text: the value of the `x-amz-checksum-sha256` header, which the server takes in place of Content-MD5. */
+export async function sha256Base64(data: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes(data)));
+  return btoa(Array.from(digest, (byte) => String.fromCharCode(byte)).join(''));
+}
+
 async function hmac(key: BufferSource, data: string): Promise<ArrayBuffer> {
   const imported = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return crypto.subtle.sign('HMAC', imported, bytes(data));
