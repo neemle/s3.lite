@@ -21,6 +21,32 @@ async fn send_log_line(entry: &log::Info, mask: isize, buffer: &mut Vec<u8>, out
     out.send(grid::new_bytes_with_copy_of(Some(buffer))).await.is_ok()
 }
 
+/// Streams the entries of a console log subscription to a peer until the context ends, the peer stops reading or the
+/// subscription ends.
+pub(crate) async fn stream_console_log(ctx: &grid::Ctx, mask: isize, mut entries: mpsc::Receiver<log::Info>, out: &mpsc::Sender<grid::Bytes>) -> Option<grid::RemoteErr> {
+    let mut buffer: Vec<u8> = Vec::new();
+    loop {
+        tokio::select! {
+            entry = entries.recv() => {
+                let Some(entry) = entry else {
+                    return grid::new_remote_err_string("console log channel closed");
+                };
+                // A peer that does not read keeps the send waiting: the end of the call must not wait for it.
+                let sent = tokio::select! {
+                    sent = send_log_line(&entry, mask, &mut buffer, out) => sent,
+                    _ = ctx.cancelled() => return grid::new_remote_err(Some(&anyhow!("context canceled"))),
+                };
+                if !sent {
+                    return None;
+                }
+            }
+            _ = ctx.cancelled() => {
+                return grid::new_remote_err(Some(&anyhow!("context canceled")));
+            }
+        }
+    }
+}
+
 impl PeerRESTServer {
 
     pub(crate) async fn load_transition_tier_config_handler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
@@ -38,7 +64,7 @@ impl PeerRESTServer {
     // ConsoleLogHandler sends console logs of this node back to peer rest client
     pub(crate) async fn console_log_handler(&self, ctx: grid::Ctx, parameters: grid::MSS, out: mpsc::Sender<grid::Bytes>) -> Option<grid::RemoteErr> {
         let mask = parameters.get_value(PEER_REST_LOG_MASK).parse::<isize>().unwrap_or(admin_types::LOG_MASK_ALL.0 as i64 as isize);
-        let (entries_sender, mut entries) = mpsc::channel::<log::Info>(1000);
+        let (entries_sender, entries) = mpsc::channel::<log::Info>(1000);
         let Some(console_sys) = self.app.tele.console_sys.as_ref() else {
             return grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized)));
         };
@@ -46,27 +72,7 @@ impl PeerRESTServer {
         if let Err(err) = subscribed {
             return grid::new_remote_err(Some(&err));
         }
-        let mut buffer: Vec<u8> = Vec::new();
-        loop {
-            tokio::select! {
-                entry = entries.recv() => {
-                    let Some(entry) = entry else {
-                        return grid::new_remote_err_string("console log channel closed");
-                    };
-                    // A peer that does not read keeps the send waiting: the end of the call must not wait for it.
-                    let sent = tokio::select! {
-                        sent = send_log_line(&entry, mask, &mut buffer, &out) => sent,
-                        _ = ctx.cancelled() => return grid::new_remote_err(Some(&anyhow!("context canceled"))),
-                    };
-                    if !sent {
-                        return None;
-                    }
-                }
-                _ = ctx.cancelled() => {
-                    return grid::new_remote_err(Some(&anyhow!("context canceled")));
-                }
-            }
-        }
+        stream_console_log(&ctx, mask, entries, &out).await
     }
 
     // GetBandwidth gets the bandwidth for the buckets requested.

@@ -18,6 +18,19 @@ struct BlockCursor {
     loaded_part: i32,
 }
 
+// What a probe of one drive found for a block: the block, no block there (the drive says the file or its volume is not found),
+// or another failure (a drive that is faulty, offline or busy says nothing about the block).
+#[derive(PartialEq)]
+enum Probe {
+    Found,
+    Missing,
+    Failed,
+}
+
+fn is_missing_block(error: &Error) -> bool {
+    s3lite_errkit::find::<_, StorageError>(error).is_some_and(|storage_error| matches!(storage_error, StorageError::FileNotFound | StorageError::FileVersionNotFound | StorageError::VolumeNotFound))
+}
+
 // The final outcome of the stream: the error it ends with, none when it simply stops.
 struct Finished(Option<Error>);
 
@@ -37,14 +50,16 @@ struct MetadataPartStream<'a> {
     retry_other_error: bool,
     // The last state check found the scan of the cache finished: it has written all of its blocks.
     cache_finished: bool,
+    // How many waits in a row followed a block that the drives report as not there.
+    missing_in_a_row: i32,
     cursor: Option<BlockCursor>,
 }
 
 impl<'a> MetadataPartStream<'a> {
     const RETRY_DELAY: Duration = Duration::from_millis(50);
     const RETRY_DELAY_LONG: Duration = Duration::from_millis(250);
-    // How often a block of a cache whose scan has finished may be missing before the stream gives the cache up.
-    const RETRIES_OF_FINISHED_CACHE: i32 = 3;
+    // How often in a row a block of a cache whose scan has finished may be reported missing before the stream gives the cache up.
+    const MISSING_OF_FINISHED_CACHE: i32 = 3;
 
     fn new(set: &'a ErasureObjects, ctx: &'a Ctx, options: ListPathOptions) -> Self {
         let peer = metacache_peer(set.deps.notify.notification_sys.rest_client_from_hash(&path_join(&[&options.bucket, &options.prefix])), &set.deps.metacache);
@@ -59,6 +74,7 @@ impl<'a> MetadataPartStream<'a> {
             next_probe_disk: 0,
             retry_other_error: false,
             cache_finished: false,
+            missing_in_a_row: 0,
             cursor: None,
         }
     }
@@ -81,7 +97,8 @@ impl<'a> MetadataPartStream<'a> {
     }
 
     // retryWait (closure in Go)
-    async fn retry_wait(&mut self) -> Step {
+    // `missing`: the wait follows a block that the drives report as not there (not one they could not read).
+    async fn retry_wait(&mut self, missing: bool) -> Step {
         if context_canceled(self.ctx) {
             return Err(Finished(Some(self.canceled_error())));
         }
@@ -94,10 +111,12 @@ impl<'a> MetadataPartStream<'a> {
                 Err(err) => return Err(Finished(Some(anyhow!("remote listing canceled: {err}")))),
             }
         }
-        // A finished scan has written every block, so a block that stays missing (the cache was cleaned away, its drives
-        // were replaced) will not appear: give the cache up, the caller lists in place. Go waits here until the cache record
-        // is a minute old (about 80 s), which is longer than most clients wait.
-        if self.cache_finished && self.retries >= Self::RETRIES_OF_FINISHED_CACHE {
+        // A finished scan has written every block, so a block that the drives keep reporting as not there (the cache was
+        // cleaned away, its drives were replaced) will not appear: give the cache up, the caller lists in place. Go waits here
+        // until the cache record is a minute old (about 80 s), which is longer than most clients wait. Blocks that cannot be
+        // read (drives faulty or offline) are waited for as before.
+        self.missing_in_a_row = if missing { self.missing_in_a_row + 1 } else { 0 };
+        if self.cache_finished && self.missing_in_a_row >= Self::MISSING_OF_FINISHED_CACHE {
             return Err(Finished(Some(anyhow!("listing cache {} is finished but its blocks cannot be read", self.options.id))));
         }
         self.retries += 1;
@@ -113,11 +132,11 @@ impl<'a> MetadataPartStream<'a> {
     // establishes absence or replaces the quorum read after a probe succeeds.
     // This bounds missing-block I/O without sleeping once for every disk.
     // probePart (closure in Go)
-    async fn probe_part(&mut self, part: i32) -> bool {
+    async fn probe_part(&mut self, part: i32) -> Probe {
         let disks = self.set.get_disks();
         for _ in 0..disks.len() {
             if context_canceled(self.ctx) {
-                return false;
+                return Probe::Failed;
             }
             let index = self.next_probe_disk % disks.len();
             self.next_probe_disk = index + 1;
@@ -125,9 +144,13 @@ impl<'a> MetadataPartStream<'a> {
                 continue;
             };
             let location = VersionLoc { origvolume: String::new(), path: StoragePath::new(self.set.sys().meta().to_string(), self.options.object_path(part)), version_id: String::new() };
-            return disk.read_version(self.ctx, location, ReadOptions::default()).await.is_ok();
+            return match disk.read_version(self.ctx, location, ReadOptions::default()).await {
+                Ok(_) => Probe::Found,
+                Err(error) if is_missing_block(&error) => Probe::Missing,
+                Err(_) => Probe::Failed,
+            };
         }
-        false
+        Probe::Failed
     }
 
     async fn read_block_files(&self, part: i32) -> Result<BlockFiles> {
@@ -138,8 +161,11 @@ impl<'a> MetadataPartStream<'a> {
     // Loads the metadata of the first block and starts the cursor there. All operations are performed without locks,
     // so we must be careful and allow for failures.
     async fn open_first_part(&mut self) -> Step {
-        if self.retries > 0 && !self.retry_other_error && !self.probe_part(0).await {
-            return self.retry_wait().await;
+        if self.retries > 0 && !self.retry_other_error {
+            let probe = self.probe_part(0).await;
+            if probe != Probe::Found {
+                return self.retry_wait(probe == Probe::Missing).await;
+            }
         }
         // Load first part metadata...
         // Read metadata associated with the object from all disks.
@@ -151,7 +177,7 @@ impl<'a> MetadataPartStream<'a> {
 
         let (part_number, find_error) = self.options.find_first_part(&files.file_info);
         match find_error {
-            Some(error) if s3lite_errkit::is_unexpected_eof(&error) => return self.retry_wait().await,
+            Some(error) if s3lite_errkit::is_unexpected_eof(&error) => return self.retry_wait(false).await,
             Some(error) if s3lite_errkit::is_stream_end(&error) => return Err(Finished(Some(anyhow::Error::new(s3lite_errkit::StreamEnd)))),
             _ => {}
         }
@@ -162,27 +188,37 @@ impl<'a> MetadataPartStream<'a> {
 
     async fn first_part_unreadable(&mut self, err: Error) -> Step {
         let object_error = to_object_err(err, &[self.set.sys().meta(), &self.options.object_path(0)]);
-        if s3lite_errkit::find::<_, ObjectNotFound>(&object_error).is_some() || s3lite_errkit::find::<_, InsufficientReadQuorum>(&object_error).is_some() {
-            return self.retry_wait().await;
+        if s3lite_errkit::find::<_, ObjectNotFound>(&object_error).is_some() {
+            return self.retry_wait(true).await;
+        }
+        if s3lite_errkit::find::<_, InsufficientReadQuorum>(&object_error).is_some() {
+            return self.retry_wait(false).await;
         }
         // Allow one fast retry for other errors.
         if self.retries > 0 {
             return Err(Finished(Some(anyhow!("reading first part metadata: {object_error}"))));
         }
         self.retry_other_error = true;
-        self.retry_wait().await
+        self.retry_wait(false).await
     }
 
     // Loads the metadata of the block the cursor has moved on to; false when the stream has to go around again first.
     async fn load_block(&mut self, cursor: &mut BlockCursor) -> std::result::Result<bool, Finished> {
-        if self.retries > 0 && !self.probe_part(cursor.part_number).await {
-            self.retry_wait().await?;
-            return Ok(false);
+        if self.retries > 0 {
+            let probe = self.probe_part(cursor.part_number).await;
+            if probe != Probe::Found {
+                self.retry_wait(probe == Probe::Missing).await?;
+                return Ok(false);
+            }
         }
         // Load partN metadata...
-        let Ok(files) = self.read_block_files(cursor.part_number).await else {
-            self.retry_wait().await?;
-            return Ok(false);
+        let files = match self.read_block_files(cursor.part_number).await {
+            Ok(files) => files,
+            Err(error) => {
+                let object_error = to_object_err(error, &[self.set.sys().meta(), &self.options.object_path(cursor.part_number)]);
+                self.retry_wait(s3lite_errkit::find::<_, ObjectNotFound>(&object_error).is_some()).await?;
+                return Ok(false);
+            }
         };
         cursor.files = files;
         cursor.loaded_part = cursor.part_number;
@@ -247,15 +283,17 @@ impl<'a> MetadataPartStream<'a> {
     // The filter failed on a block: wait and read it again, or give the error up.
     async fn block_failed(&mut self, cursor: &mut BlockCursor, error: Error) -> Step {
         let object_error = to_object_err(error, &[self.set.sys().meta(), &self.options.object_path(cursor.part_number)]);
+        let mut missing = false;
         if s3lite_errkit::find::<_, ObjectNotFound>(&object_error).is_some() {
             // Read the block again after the wait.
+            missing = true;
         } else if s3lite_errkit::find::<_, InsufficientReadQuorum>(&object_error).is_some() {
             cursor.loaded_part = -1;
         } else {
             internal_log_if(self.ctx, Some(&object_error), &[]);
             return Err(Finished(Some(object_error)));
         }
-        self.retry_wait().await
+        self.retry_wait(missing).await
     }
 
     // We finished at the end of the block.
@@ -274,6 +312,7 @@ impl<'a> MetadataPartStream<'a> {
         }
         cursor.part_number += 1;
         self.retries = 0;
+        self.missing_in_a_row = 0;
         Ok(())
     }
 }

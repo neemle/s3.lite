@@ -178,27 +178,13 @@ async fn the_console_log_ends_quietly_when_the_peer_stops_reading() {
     assert!(running.await.unwrap().is_none());
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn the_console_log_says_when_its_subscription_ended_before_the_peer_left() {
-    let server = TestServer::start("peer-console-ended").await;
-    let console = server.app.tele.console_sys.read().clone().expect("the console logger");
-    let peer = Arc::new(peer_of(server.app));
-    let mut answers = Vec::new();
-    for _ in 0..300 {
-        if answers.contains(&"console log channel closed".to_string()) {
-            break;
-        }
-        let ctx = grid::Ctx::background().child();
-        let (out, _lines) = mpsc::channel(1);
-        let running = tokio::spawn({
-            let (peer, ctx) = (peer.clone(), ctx.clone());
-            async move { peer.console_log_handler(ctx, parameters(&[]), out).await }
-        });
-        until(|| console.pubsub.subscribers() == 1).await;
-        ctx.cancel();
-        answers.push(message(running.await.unwrap()));
-        until(|| console.pubsub.subscribers() == 0).await;
-    }
-    assert!(answers.iter().all(|answer| answer == "context canceled" || answer == "console log channel closed"), "{answers:?}");
-    assert!(answers.contains(&"console log channel closed".to_string()), "a subscription that ends first is told apart from a peer that leaves");
+    // The subscription ends when its context ends, in a race with the call noticing the context: the end of the channel is
+    // made by hand here so that the test does not depend on who is first.
+    let (sender, entries) = mpsc::channel(1);
+    drop(sender);
+    let (out, _lines) = mpsc::channel(1);
+    let ended = stream_console_log(&grid::Ctx::background(), admin_types::LOG_MASK_ALL.0 as isize, entries, &out).await;
+    assert_eq!(message(ended), "console log channel closed");
 }

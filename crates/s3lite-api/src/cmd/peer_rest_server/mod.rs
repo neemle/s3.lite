@@ -10,5 +10,7 @@ mod part_06_impl_peer_rest_server;
 mod part_07_http_api;
 pub(crate) use part_01_peer_block_on::*;
 pub(crate) use part_03_impl_peer_rest_server::*;
+#[cfg(test)]
+pub(crate) use part_05_impl_peer_rest_server::stream_console_log;
 pub(crate) use part_06_impl_peer_rest_server::*;
 pub(crate) use part_07_http_api::*;

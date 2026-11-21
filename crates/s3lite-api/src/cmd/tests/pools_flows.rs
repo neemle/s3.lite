@@ -46,7 +46,7 @@ async fn a_pool_is_decommissioned_and_the_decommission_is_canceled() {
     seen.push(("/api/v1/pools/0?by-id=true", "GET", server.get("/api/v1/pools/0?by-id=true").await.status));
     seen.push((decommission, "POST", server.post(decommission, "").await.status));
     seen.push((decommission, "DELETE", server.delete(decommission).await.status));
-    assert_eq!(seen, [
+    let expected = [
         ("/api/v1/pools/9/decommission?by-id=true", "POST", 400),
         ("/api/v1/pools/x/decommission?by-id=true", "POST", 400),
         ("/api/v1/pools/nothing/decommission", "POST", 400),
@@ -55,7 +55,12 @@ async fn a_pool_is_decommissioned_and_the_decommission_is_canceled() {
         ("/api/v1/pools/0?by-id=true", "GET", 200),
         (decommission, "POST", 400),
         (decommission, "DELETE", 200),
-    ]);
+    ];
+    // one call after the other, so that a failure names the call whose answer differs
+    assert_eq!(seen.len(), expected.len(), "{seen:?}");
+    for (step, (got, want)) in seen.iter().zip(expected).enumerate() {
+        assert_eq!(*got, want, "call {step} of {seen:?}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
