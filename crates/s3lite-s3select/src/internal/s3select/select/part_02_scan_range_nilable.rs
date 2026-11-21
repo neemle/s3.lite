@@ -64,7 +64,7 @@ pub struct SelectRequest {
     pub expression: String,
     pub expression_type: String,
     /// the parsed expression: the statement keeps the state of its evaluation, so a run starts from a copy of it
-    statement: sql::SelectStatement,
+    statement: PMutex<sql::SelectStatement>,
     input: InputSerialization,
     output: OutputSerialization,
     progress: RequestProgress,
@@ -115,7 +115,7 @@ impl SelectRequest {
         Ok(SelectRequest {
             expression: parsed_s3_select.expression,
             expression_type,
-            statement,
+            statement: PMutex::new(statement),
             input,
             output,
             progress: parsed_s3_select.progress,
@@ -127,7 +127,7 @@ impl SelectRequest {
     /// Currently CSV, JSON and Apache Parquet formats are supported.
     pub fn open(&self, rsc: Box<dyn ReadSeekCloser>) -> Result<S3Select> {
         // The statement keeps the state of its evaluation, so every run has its own.
-        let statement = self.statement.clone();
+        let statement = self.statement.lock().clone();
         let (offset, length) = match &self.scan_range {
             Some(range) => range.start_len()?,
             None => (0, -1),
