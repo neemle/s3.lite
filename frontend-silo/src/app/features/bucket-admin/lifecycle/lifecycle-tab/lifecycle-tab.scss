@@ -1,0 +1,18 @@
+.notice {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 16px;
+  border: 1px solid var(--s3l-border);
+  border-radius: 4px;
+  background: var(--s3l-surface);
+}
+
+.headline {
+  font-weight: 600;
+}
+
+p {
+  margin: 4px 0 0;
+  color: var(--s3l-muted);
+}

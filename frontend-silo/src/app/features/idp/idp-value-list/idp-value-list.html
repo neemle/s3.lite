@@ -1,0 +1,16 @@
+<dl class="values">
+  <ng-content />
+  @for (row of rows(); track row.key) {
+    <dt>
+      {{ row.label }}
+      @if (row.envName) {
+        <mat-icon
+          class="env"
+          [matTooltip]="'Set from the ' + row.envName + ' environment variable'"
+          >terminal</mat-icon
+        >
+      }
+    </dt>
+    <dd [class.from-env]="row.envName">{{ row.text || "-" }}</dd>
+  }
+</dl>

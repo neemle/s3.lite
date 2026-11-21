@@ -1,0 +1,25 @@
+<mat-form-field appearance="outline" subscriptSizing="dynamic">
+  <mat-label>{{ label() }}</mat-label>
+  <textarea
+    matInput
+    class="editor"
+    spellcheck="false"
+    autocapitalize="off"
+    [rows]="rows()"
+    [readOnly]="readonly()"
+    [value]="value()"
+    (input)="update($event)"
+  ></textarea>
+</mat-form-field>
+<div class="bar">
+  @if (error(); as message) {
+    <span class="error" role="alert">{{ message }}</span>
+  } @else {
+    <span class="ok">Valid JSON</span>
+  }
+  @if (!readonly()) {
+    <button mat-button type="button" (click)="format()" [disabled]="!!error()">
+      Format
+    </button>
+  }
+</div>

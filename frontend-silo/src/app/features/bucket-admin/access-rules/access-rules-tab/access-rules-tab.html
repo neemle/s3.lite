@@ -1,0 +1,64 @@
+<app-bucket-admin-section
+  title="Anonymous Access"
+  subtitle="Allow clients to reach a prefix of this bucket without authentication."
+>
+  <button
+    actions
+    mat-flat-button
+    type="button"
+    [disabled]="!canAdd()"
+    (click)="add()"
+  >
+    <mat-icon>add</mat-icon>
+    Add Access Rule
+  </button>
+
+  @if (!canRead()) {
+    <app-error-banner message="You are not allowed to view the access rules." />
+  } @else if (store.error(); as failure) {
+    <app-error-banner [message]="failure.message" [detail]="failure.detail" />
+  } @else if (store.loading()) {
+    <app-loading-state />
+  } @else {
+    <table mat-table [dataSource]="store.rules()" class="table">
+      <ng-container matColumnDef="prefix">
+        <th mat-header-cell *matHeaderCellDef>Prefix</th>
+        <td mat-cell *matCellDef="let rule">{{ rule.prefix || "/" }}</td>
+      </ng-container>
+      <ng-container matColumnDef="access">
+        <th mat-header-cell *matHeaderCellDef>Access</th>
+        <td mat-cell *matCellDef="let rule">{{ rule.access }}</td>
+      </ng-container>
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef></th>
+        <td mat-cell *matCellDef="let rule">
+          <button
+            mat-icon-button
+            type="button"
+            matTooltip="Edit"
+            aria-label="Edit access rule"
+            [disabled]="!canEdit()"
+            (click)="edit(rule)"
+          >
+            <mat-icon>edit</mat-icon>
+          </button>
+          <button
+            mat-icon-button
+            type="button"
+            matTooltip="Delete"
+            aria-label="Delete access rule"
+            [disabled]="!canDelete()"
+            (click)="remove(rule)"
+          >
+            <mat-icon>delete</mat-icon>
+          </button>
+        </td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+    </table>
+    @if (store.rules().length === 0) {
+      <p class="empty">No access rules yet.</p>
+    }
+  }
+</app-bucket-admin-section>

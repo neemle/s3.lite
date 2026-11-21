@@ -1,0 +1,58 @@
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--s3l-border);
+  border-radius: 4px;
+
+  &.selected {
+    border-color: var(--s3l-primary);
+    background: color-mix(in srgb, var(--s3l-primary) 10%, transparent);
+  }
+
+  &.marker .id {
+    text-decoration: line-through;
+  }
+}
+
+.pick {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 140px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: none;
+  cursor: pointer;
+}
+
+.id {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  margin: 2px 0;
+  padding: 0 6px;
+  border-radius: 8px;
+  color: var(--s3l-on-primary);
+  font-size: 11px;
+  background: var(--s3l-primary);
+}
+
+.meta {
+  color: var(--s3l-muted);
+  font-size: 12px;
+}
+
+.buttons {
+  display: flex;
+}

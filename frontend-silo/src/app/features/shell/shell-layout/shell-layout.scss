@@ -1,0 +1,22 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  background: var(--s3l-bg);
+}
+
+.sidebar {
+  width: 260px;
+  border-right: 1px solid var(--s3l-border);
+  background: var(--s3l-surface);
+}
+
+.content {
+  padding: 24px;
+  color: var(--s3l-text);
+}

@@ -1,0 +1,45 @@
+<h2 mat-dialog-title>Delete object</h2>
+<mat-dialog-content>
+  <p class="target">
+    Are you sure you want to delete <strong>{{ name }}</strong>?
+  </p>
+  @if (versionId) {
+    <p class="target">
+      Version ID: <strong>{{ versionId }}</strong>
+    </p>
+  }
+  @if (showAllVersions) {
+    <mat-slide-toggle
+      [checked]="allVersions()"
+      (change)="allVersions.set($event.checked)"
+    >
+      Delete all versions
+    </mat-slide-toggle>
+  }
+  @if (showBypass()) {
+    <mat-slide-toggle
+      [checked]="bypass()"
+      (change)="bypass.set($event.checked)"
+    >
+      Bypass governance mode
+    </mat-slide-toggle>
+  }
+  @if (allVersions()) {
+    <p class="warning" role="alert">
+      This removes the object and all of its versions. This action is
+      irreversible.
+    </p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" mat-dialog-close>Cancel</button>
+  <button
+    mat-flat-button
+    type="button"
+    class="danger"
+    [disabled]="deleting()"
+    (click)="confirm()"
+  >
+    Delete
+  </button>
+</mat-dialog-actions>

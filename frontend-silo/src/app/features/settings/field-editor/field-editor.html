@@ -1,0 +1,64 @@
+@let def = field();
+@if (override(); as env) {
+  <mat-form-field appearance="outline" class="field">
+    <mat-label>{{ def.label }}</mat-label>
+    <input matInput readonly [value]="env.value ?? ''" />
+    <mat-icon
+      matSuffix
+      [matTooltip]="
+        'This value is set from the ' + env.name + ' environment variable'
+      "
+      aria-label="Set by an environment variable"
+    >
+      terminal
+    </mat-icon>
+    <mat-hint>{{ def.tooltip }}</mat-hint>
+  </mat-form-field>
+} @else if (def.kind === "switch") {
+  <div class="switch">
+    <mat-slide-toggle
+      [checked]="value() === 'on'"
+      [disabled]="disabled()"
+      (change)="valueChange.emit($event.checked ? 'on' : 'off')"
+    >
+      {{ def.label }}
+    </mat-slide-toggle>
+    <span class="help">{{ def.tooltip }}</span>
+  </div>
+} @else if (def.kind === "csv") {
+  <app-settings-csv-field
+    [label]="def.label"
+    [value]="value()"
+    [hint]="def.tooltip"
+    [placeholder]="def.placeholder ?? ''"
+    [disabled]="disabled()"
+    (valueChange)="valueChange.emit($event)"
+  />
+} @else if (def.kind === "comment") {
+  <mat-form-field appearance="outline" class="field">
+    <mat-label>{{ def.label }}</mat-label>
+    <textarea
+      matInput
+      rows="3"
+      [value]="value()"
+      [placeholder]="def.placeholder ?? ''"
+      [disabled]="disabled()"
+      (input)="onInput($event)"
+    ></textarea>
+    <mat-hint>{{ def.tooltip }}</mat-hint>
+  </mat-form-field>
+} @else {
+  <mat-form-field appearance="outline" class="field">
+    <mat-label>{{ def.label }}</mat-label>
+    <input
+      matInput
+      [type]="inputType(def)"
+      [value]="value()"
+      [placeholder]="def.placeholder ?? ''"
+      [required]="def.required === true"
+      [disabled]="disabled()"
+      (input)="onInput($event)"
+    />
+    <mat-hint>{{ def.tooltip }}</mat-hint>
+  </mat-form-field>
+}

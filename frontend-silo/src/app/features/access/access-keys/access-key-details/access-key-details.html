@@ -1,0 +1,94 @@
+<a mat-button class="back" routerLink="/access-keys">
+  <mat-icon>arrow_back</mat-icon>
+  Access Keys
+</a>
+
+<app-page-header [title]="accessKey()">
+  <button mat-button type="button" (click)="load()" [disabled]="loading()">
+    <mat-icon>refresh</mat-icon>
+    Refresh
+  </button>
+  @if (access.canDeleteAccessKey()) {
+    <button mat-button type="button" (click)="remove()">
+      <mat-icon>delete</mat-icon>
+      Delete access key
+    </button>
+  }
+</app-page-header>
+
+@if (error(); as failure) {
+  <app-error-banner [message]="failure.message" [detail]="failure.detail" />
+}
+
+@if (loading()) {
+  <app-loading-state />
+} @else if (!error()) {
+  <form class="form" (ngSubmit)="save()">
+    @if (parentUser()) {
+      <p class="muted">Parent user: {{ parentUser() }}</p>
+    }
+    @if (inherited()) {
+      <p class="muted">
+        This access key has no inline policy: it inherits the policies of its
+        parent user. Saving a policy below restricts it.
+      </p>
+    }
+    <app-access-json-editor
+      label="Access key policy"
+      [(value)]="policy"
+      [readonly]="!canEdit()"
+      [rows]="14"
+    />
+
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Expiry (local time, optional)</mat-label>
+      <input
+        matInput
+        name="expiry"
+        type="datetime-local"
+        [readOnly]="!canEdit()"
+        [ngModel]="expiry()"
+        (ngModelChange)="expiry.set($event)"
+      />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Name</mat-label>
+      <input
+        matInput
+        name="name"
+        autocomplete="off"
+        [readOnly]="!canEdit()"
+        [ngModel]="name()"
+        (ngModelChange)="name.set($event)"
+      />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Description</mat-label>
+      <input
+        matInput
+        name="description"
+        autocomplete="off"
+        [readOnly]="!canEdit()"
+        [ngModel]="description()"
+        (ngModelChange)="description.set($event)"
+      />
+    </mat-form-field>
+    <mat-slide-toggle
+      name="enabled"
+      [disabled]="!canEdit()"
+      [checked]="enabled()"
+      (change)="enabled.set($event.checked)"
+    >
+      {{ enabled() ? "Enabled" : "Disabled" }}
+    </mat-slide-toggle>
+
+    @if (canEdit()) {
+      <div class="buttons">
+        <button mat-button type="button" (click)="load()">Reset</button>
+        <button mat-flat-button type="submit" [disabled]="!valid() || saving()">
+          Update
+        </button>
+      </div>
+    }
+  </form>
+}

@@ -1,0 +1,18 @@
+.pane {
+  padding-top: 16px;
+}
+
+.table {
+  width: 100%;
+  background: transparent;
+}
+
+a {
+  color: var(--s3l-link);
+}
+
+.empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--s3l-muted);
+}

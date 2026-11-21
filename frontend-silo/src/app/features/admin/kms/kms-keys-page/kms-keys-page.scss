@@ -1,0 +1,31 @@
+:host {
+  display: block;
+}
+
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+
+  mat-form-field {
+    width: 100%;
+    max-width: 380px;
+  }
+}
+
+.table {
+  width: 100%;
+  background: transparent;
+}
+
+.empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--s3l-muted);
+}
+
+.disabled {
+  pointer-events: none;
+  opacity: 0.5;
+}

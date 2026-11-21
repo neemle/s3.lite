@@ -1,0 +1,48 @@
+// Design tokens. Values come from the React console (mds theme): navy brand #07193e, action blue
+// #2781b0, signal colours #c83b51 / #ffab0f / #18bf42, border #eaeaea, box background #fbfafa.
+// Light/dark pairs use light-dark(); ThemeService sets data-theme on <html> to pick the scheme.
+// The server may override any token at runtime through the session "customStyles" payload.
+:root {
+  color-scheme: light dark;
+
+  --s3l-bg: light-dark(#ffffff, #081c42);
+  --s3l-surface: light-dark(#fbfafa, #0c2252);
+  --s3l-text: light-dark(#07193e, #e8ebf1);
+  --s3l-muted: light-dark(#5e6b82, #9aa7c0);
+  --s3l-border: light-dark(#eaeaea, #1f3568);
+  --s3l-brand: light-dark(#07193e, #040f27);
+  --s3l-on-brand: #ffffff;
+  --s3l-primary: light-dark(#2781b0, #4ba3d3);
+  --s3l-on-primary: light-dark(#ffffff, #04223a);
+  --s3l-link: light-dark(#2781b0, #6bb7e0);
+  --s3l-success: light-dark(#18bf42, #4cd36d);
+  --s3l-warning: light-dark(#ffab0f, #ffb938);
+  --s3l-on-warning: #1b1200;
+  --s3l-danger: light-dark(#c83b51, #ff7a8c);
+  --s3l-loader: var(--s3l-primary);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+// Map the tokens onto Angular Material's system tokens so every Material component follows them.
+:root {
+  --mat-sys-primary: var(--s3l-primary);
+  --mat-sys-on-primary: var(--s3l-on-primary);
+  --mat-sys-background: var(--s3l-bg);
+  --mat-sys-on-background: var(--s3l-text);
+  --mat-sys-surface: var(--s3l-bg);
+  --mat-sys-surface-container: var(--s3l-surface);
+  --mat-sys-surface-container-low: var(--s3l-surface);
+  --mat-sys-surface-container-lowest: var(--s3l-bg);
+  --mat-sys-on-surface: var(--s3l-text);
+  --mat-sys-on-surface-variant: var(--s3l-muted);
+  --mat-sys-outline: var(--s3l-border);
+  --mat-sys-outline-variant: var(--s3l-border);
+  --mat-sys-error: var(--s3l-danger);
+}

@@ -1,0 +1,56 @@
+<h2 mat-dialog-title>Delete objects</h2>
+<mat-dialog-content>
+  <p>
+    Are you sure you want to delete
+    {{
+      data.count === 1
+        ? "the selected object"
+        : data.count + " selected objects"
+    }}?
+  </p>
+  @if (data.versioned && !data.versionsMode) {
+    <mat-slide-toggle
+      [checked]="allVersions()"
+      (change)="allVersions.set($event.checked)"
+    >
+      Delete all versions
+    </mat-slide-toggle>
+    @if (allVersions()) {
+      @if (data.canBypass) {
+        <mat-slide-toggle
+          [checked]="bypass()"
+          (change)="bypass.set($event.checked)"
+        >
+          Bypass governance mode
+        </mat-slide-toggle>
+      }
+      <p class="warning">
+        This removes the objects and all of their versions. This action is
+        irreversible.
+      </p>
+    }
+  }
+  @if (data.versionsMode) {
+    <p class="warning">The selected versions are removed permanently.</p>
+  }
+  @if (error(); as failure) {
+    <app-error-banner [message]="failure.message" [detail]="failure.detail" />
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" [disabled]="busy()" (click)="cancel()">
+    Cancel
+  </button>
+  <button
+    mat-flat-button
+    type="button"
+    class="confirm"
+    [disabled]="busy()"
+    (click)="confirm()"
+  >
+    @if (busy()) {
+      <mat-progress-spinner mode="indeterminate" diameter="18" />
+    }
+    Delete
+  </button>
+</mat-dialog-actions>

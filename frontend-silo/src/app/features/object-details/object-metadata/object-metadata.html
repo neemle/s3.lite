@@ -1,0 +1,12 @@
+@if (loading()) {
+  <p class="note">Loading metadata...</p>
+} @else if (entries().length === 0) {
+  <p class="note">No metadata.</p>
+} @else {
+  <dl class="entries">
+    @for (entry of entries(); track entry.name) {
+      <dt>{{ entry.name }}</dt>
+      <dd>{{ entry.value }}</dd>
+    }
+  </dl>
+}

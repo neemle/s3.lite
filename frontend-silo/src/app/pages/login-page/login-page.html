@@ -1,0 +1,18 @@
+<app-auth-wrapper>
+  @if (loading()) {
+    <div class="center"><mat-spinner diameter="40" /></div>
+  } @else if (supported()) {
+    <app-login-form [rules]="rules()" />
+  } @else {
+    <div class="center">
+      <p>An error has occurred.<br />The backend cannot be reached.</p>
+      <button matButton="outlined" id="retry" (click)="load()">
+        Retry
+        <mat-icon iconPositionEnd>refresh</mat-icon>
+      </button>
+    </div>
+  }
+  <nav footer class="links">
+    <a [href]="docsUrl()" target="_blank" rel="noopener">Documentation</a>
+  </nav>
+</app-auth-wrapper>

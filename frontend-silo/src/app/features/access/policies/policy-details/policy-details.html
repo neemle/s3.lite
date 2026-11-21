@@ -1,0 +1,99 @@
+<a mat-button class="back" routerLink="/policies">
+  <mat-icon>arrow_back</mat-icon>
+  Policies
+</a>
+
+<app-page-header [title]="name()">
+  <button
+    mat-button
+    type="button"
+    (click)="reload()"
+    [disabled]="store.loading()"
+  >
+    <mat-icon>refresh</mat-icon>
+    Refresh
+  </button>
+  @if (access.canDeletePolicy()) {
+    <button mat-button type="button" (click)="remove()">
+      <mat-icon>delete</mat-icon>
+      Delete policy
+    </button>
+  }
+</app-page-header>
+
+@if (store.error(); as failure) {
+  <app-error-banner [message]="failure.message" [detail]="failure.detail" />
+}
+
+@if (store.loading() && !store.policy()) {
+  <app-loading-state />
+} @else {
+  <mat-tab-group animationDuration="0ms">
+    <mat-tab label="Summary">
+      <div class="panel">
+        @if (!access.canViewPolicy()) {
+          <app-error-banner
+            message="You are not allowed to view this policy."
+          />
+        } @else {
+          <app-policy-statements [policy]="store.policy()?.policy ?? ''" />
+        }
+      </div>
+    </mat-tab>
+
+    <mat-tab label="Edit policy">
+      <div class="panel">
+        @if (!access.canViewPolicy()) {
+          <app-error-banner
+            message="You are not allowed to view this policy."
+          />
+        } @else {
+          <app-access-json-editor
+            [(value)]="draft"
+            [readonly]="!access.canCreatePolicy()"
+            [rows]="20"
+          />
+          @if (access.canCreatePolicy()) {
+            <div class="buttons">
+              <button mat-button type="button" (click)="reset()">Reset</button>
+              <button
+                mat-flat-button
+                type="button"
+                [disabled]="!canSave()"
+                (click)="save()"
+              >
+                Save
+              </button>
+            </div>
+          }
+        }
+      </div>
+    </mat-tab>
+
+    <mat-tab label="Users ({{ store.users().length }})">
+      <div class="panel">
+        <app-policy-members
+          kind="user"
+          linkBase="/identity/users"
+          [names]="store.users()"
+          [canList]="access.canListUsers()"
+          [canView]="access.canViewUser()"
+          [failure]="store.usersError()?.message ?? ''"
+        />
+      </div>
+    </mat-tab>
+
+    <mat-tab label="Groups ({{ store.groups().length }})">
+      <div class="panel">
+        <app-policy-members
+          kind="group"
+          linkBase="/identity/groups"
+          [names]="store.groups()"
+          [canList]="access.canListGroups()"
+          [canView]="access.canViewGroup()"
+          [failure]="store.groupsError()?.message ?? ''"
+        />
+      </div>
+    </mat-tab>
+  </mat-tab-group>
+}

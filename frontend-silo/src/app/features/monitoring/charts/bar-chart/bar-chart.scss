@@ -1,0 +1,45 @@
+:host {
+  display: block;
+}
+
+ul {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--s3l-muted);
+
+  strong {
+    color: var(--s3l-text);
+  }
+}
+
+.track {
+  height: 8px;
+  margin-top: 4px;
+  border-radius: 4px;
+  background: var(--s3l-border);
+}
+
+.fill {
+  height: 100%;
+  min-width: 2px;
+  border-radius: 4px;
+  background: var(--s3l-primary);
+}
+
+.empty {
+  margin: 0;
+  padding: 24px 0;
+  color: var(--s3l-muted);
+  text-align: center;
+}

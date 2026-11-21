@@ -1,0 +1,45 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.card {
+  height: 100%;
+  padding: 16px;
+  border: 1px solid var(--s3l-border);
+  border-radius: 8px;
+  background: var(--s3l-surface);
+}
+
+h3 {
+  margin: 0 0 12px;
+  color: var(--s3l-muted);
+  font: var(--mat-sys-title-small);
+}
+
+.big {
+  margin: 0 0 8px;
+  font: var(--mat-sys-headline-medium);
+}
+
+.error {
+  margin: 0 0 8px;
+  color: var(--s3l-danger);
+  font-size: 13px;
+}
+
+.group {
+  display: flex;
+  gap: 24px;
+  margin: 0;
+
+  dt {
+    color: var(--s3l-muted);
+    font-size: 12px;
+  }
+
+  dd {
+    margin: 0;
+    font: var(--mat-sys-headline-small);
+  }
+}

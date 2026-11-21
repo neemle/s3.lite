@@ -1,0 +1,82 @@
+<a mat-button class="back" routerLink="/identity/groups">
+  <mat-icon>arrow_back</mat-icon>
+  Groups
+</a>
+
+<app-page-header [title]="group()">
+  <span class="status">
+    Group Status: <b>{{ store.enabled() ? "Enabled" : "Disabled" }}</b>
+  </span>
+  <mat-slide-toggle
+    aria-label="Group enabled"
+    [checked]="store.enabled()"
+    [disabled]="!permissions.canToggleGroup() || store.loading()"
+    (change)="toggle($event.checked)"
+  />
+  <button
+    mat-icon-button
+    aria-label="Delete group"
+    matTooltip="Delete Group"
+    [disabled]="!permissions.canDeleteGroup()"
+    (click)="remove()"
+  >
+    <mat-icon>delete</mat-icon>
+  </button>
+</app-page-header>
+
+@if (!permissions.canGetGroup()) {
+  <app-error-banner
+    message="You are not allowed to view this group"
+    detail="Ask an administrator for the admin:GetGroup permission."
+  />
+} @else {
+  @if (store.error(); as message) {
+    <app-error-banner [message]="message" />
+  }
+  <mat-tab-group animationDuration="0ms">
+    <mat-tab label="Members">
+      <ng-template matTabContent>
+        <div class="section">
+          <button
+            mat-flat-button
+            [disabled]="!permissions.canEditMembers()"
+            (click)="editMembers()"
+          >
+            <mat-icon>group_add</mat-icon>
+            {{ store.members().length > 0 ? "Edit Members" : "Add Members" }}
+          </button>
+        </div>
+        <app-identity-name-table
+          heading="Access Key"
+          searchLabel="Search members"
+          emptyText="This group has no members."
+          linkPrefix="/identity/users"
+          [names]="store.members()"
+          [linkDisabled]="!permissions.canViewUser()"
+        />
+      </ng-template>
+    </mat-tab>
+    <mat-tab label="Policies">
+      <ng-template matTabContent>
+        <div class="section">
+          <button
+            mat-flat-button
+            [disabled]="!permissions.canApplyGroupPolicy()"
+            (click)="editPolicies()"
+          >
+            <mat-icon>policy</mat-icon>
+            Set Policies
+          </button>
+        </div>
+        <app-identity-name-table
+          heading="Policy"
+          searchLabel="Search policies"
+          emptyText="No policy is attached to this group."
+          linkPrefix="/policies"
+          [names]="store.policies()"
+          [linkDisabled]="!permissions.canViewPolicy()"
+        />
+      </ng-template>
+    </mat-tab>
+  </mat-tab-group>
+}

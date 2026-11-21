@@ -1,0 +1,99 @@
+<h2 mat-dialog-title>Create bucket</h2>
+<form [formGroup]="form" (ngSubmit)="submit()">
+  <mat-dialog-content class="content">
+    <mat-form-field>
+      <mat-label>Bucket name</mat-label>
+      <input matInput formControlName="name" autocomplete="off" />
+      @if (taken()) {
+        <mat-error>A bucket with this name already exists</mat-error>
+      }
+    </mat-form-field>
+
+    <ul class="rules" aria-label="Bucket naming rules">
+      @for (rule of rules; track rule.id) {
+        <li [class.broken]="broken(rule.id)" [class.pending]="!name()">
+          <mat-icon>{{
+            !name() ? "remove" : broken(rule.id) ? "close" : "check"
+          }}</mat-icon>
+          {{ rule.label }}
+        </li>
+      }
+    </ul>
+
+    <mat-slide-toggle formControlName="versioning">Versioning</mat-slide-toggle>
+    <span class="hint">Keep multiple variants of every object.</span>
+
+    <mat-slide-toggle formControlName="locking"
+      >Object locking</mat-slide-toggle
+    >
+    <span class="hint"
+      >Prevent objects from being deleted or overwritten. Requires
+      versioning.</span
+    >
+
+    @if (locking()) {
+      <mat-slide-toggle formControlName="retentionEnabled"
+        >Default retention</mat-slide-toggle
+      >
+      @if (retentionEnabled()) {
+        <div class="row">
+          <mat-form-field>
+            <mat-label>Mode</mat-label>
+            <mat-select formControlName="retentionMode">
+              @for (mode of modes; track mode) {
+                <mat-option [value]="mode">{{ mode }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Validity</mat-label>
+            <input
+              matInput
+              type="number"
+              min="1"
+              formControlName="retentionValidity"
+            />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Unit</mat-label>
+            <mat-select formControlName="retentionUnit">
+              @for (unit of retentionUnits; track unit) {
+                <mat-option [value]="unit">{{ unit }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
+      }
+    }
+
+    <mat-slide-toggle formControlName="quotaEnabled">Quota</mat-slide-toggle>
+    @if (quotaEnabled()) {
+      <div class="row">
+        <mat-form-field>
+          <mat-label>Limit</mat-label>
+          <input matInput type="number" min="1" formControlName="quotaAmount" />
+        </mat-form-field>
+        <mat-form-field>
+          <mat-label>Unit</mat-label>
+          <mat-select formControlName="quotaUnit">
+            @for (unit of units; track unit) {
+              <mat-option [value]="unit">{{ unit }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </div>
+    }
+
+    @if (error(); as message) {
+      <app-error-banner [message]="message" />
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" mat-dialog-close [disabled]="busy()">
+      Cancel
+    </button>
+    <button mat-flat-button type="submit" [disabled]="form.invalid || busy()">
+      Create
+    </button>
+  </mat-dialog-actions>
+</form>

@@ -1,0 +1,97 @@
+<h2 mat-dialog-title>Create Access Key</h2>
+<mat-dialog-content>
+  <form class="form" id="create-access-key-form" (ngSubmit)="create()">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Access Key</mat-label>
+      <input
+        matInput
+        name="accessKey"
+        autocomplete="off"
+        placeholder="Enter Access Key"
+        [ngModel]="accessKey()"
+        (ngModelChange)="accessKey.set($event)"
+      />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Secret Key</mat-label>
+      <input
+        matInput
+        name="secretKey"
+        type="password"
+        autocomplete="new-password"
+        placeholder="Enter Secret Key"
+        [ngModel]="secretKey()"
+        (ngModelChange)="secretKey.set($event)"
+      />
+    </mat-form-field>
+
+    <mat-slide-toggle
+      name="restricted"
+      [checked]="restricted()"
+      (change)="restrict($event.checked)"
+    >
+      Restrict beyond user policy
+    </mat-slide-toggle>
+    @if (restricted()) {
+      <p class="hint">
+        Current user policy: edit the JSON to remove permissions for this access
+        key. An access key can never exceed its parent user.
+      </p>
+      <app-access-json-editor [(value)]="policy" [rows]="12" />
+    }
+
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Expiry (local time, optional)</mat-label>
+      <input
+        matInput
+        name="expiry"
+        type="datetime-local"
+        [ngModel]="expiry()"
+        (ngModelChange)="expiry.set($event)"
+      />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Name</mat-label>
+      <input
+        matInput
+        name="name"
+        autocomplete="off"
+        [ngModel]="name()"
+        (ngModelChange)="name.set($event)"
+      />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Description</mat-label>
+      <input
+        matInput
+        name="description"
+        autocomplete="off"
+        [ngModel]="description()"
+        (ngModelChange)="description.set($event)"
+      />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Comments</mat-label>
+      <input
+        matInput
+        name="comment"
+        autocomplete="off"
+        [ngModel]="comment()"
+        (ngModelChange)="comment.set($event)"
+      />
+    </mat-form-field>
+  </form>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" mat-dialog-close [disabled]="saving()">
+    Cancel
+  </button>
+  <button
+    mat-flat-button
+    type="submit"
+    form="create-access-key-form"
+    [disabled]="!valid() || saving()"
+  >
+    Create
+  </button>
+</mat-dialog-actions>

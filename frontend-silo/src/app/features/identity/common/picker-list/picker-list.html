@@ -1,0 +1,28 @@
+<mat-form-field class="search" subscriptSizing="dynamic">
+  <mat-label>{{ label() }}</mat-label>
+  <mat-icon matPrefix>search</mat-icon>
+  <input matInput type="search" [value]="term()" (input)="search($event)" />
+</mat-form-field>
+
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+@if (error(); as message) {
+  <p class="error" role="alert">{{ message }}</p>
+}
+
+<div class="list" role="group" [attr.aria-label]="label()">
+  @for (item of visible(); track item) {
+    <mat-checkbox
+      [checked]="isSelected(item)"
+      (change)="toggle(item, $event.checked)"
+    >
+      {{ item }}
+    </mat-checkbox>
+  } @empty {
+    @if (!loading() && !error()) {
+      <p class="empty">{{ term() ? "No match." : emptyText() }}</p>
+    }
+  }
+</div>
+<p class="count">{{ selected().length }} selected</p>

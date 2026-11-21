@@ -1,0 +1,38 @@
+.help {
+  margin: 0 0 12px;
+  color: var(--s3l-muted);
+  font-size: 0.875rem;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+}
+
+.row > mat-form-field:first-child {
+  flex: 1;
+}
+
+.unit {
+  width: 140px;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  border: 1px solid var(--s3l-border);
+  border-radius: 4px;
+}
+
+legend {
+  padding: 0 6px;
+  color: var(--s3l-muted);
+}

@@ -1,0 +1,89 @@
+<app-page-header title="Logs">
+  <button
+    mat-button
+    [disabled]="store.logs().length === 0"
+    (click)="store.clear()"
+  >
+    <mat-icon>delete_sweep</mat-icon>
+    Clear
+  </button>
+  <button mat-flat-button (click)="toggle()">
+    <mat-icon>{{ store.started() ? "stop" : "play_arrow" }}</mat-icon>
+    {{ store.started() ? "Stop Logs" : "Start Logs" }}
+  </button>
+</app-page-header>
+
+@if (!allowed()) {
+  <app-error-banner
+    message="You are not allowed to view the server logs"
+    detail="Ask an administrator for the admin:ConsoleLog permission."
+  />
+} @else {
+  @if (store.error(); as message) {
+    <app-error-banner [message]="message" />
+  }
+  <div class="filters">
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>Node</mat-label>
+      <mat-select
+        [value]="node()"
+        [disabled]="store.started()"
+        (selectionChange)="node.set($event.value)"
+      >
+        <mat-option value="all">All Nodes</mat-option>
+        @for (name of store.nodes(); track name) {
+          <mat-option [value]="name">{{ name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>Log type</mat-label>
+      <mat-select
+        [value]="logType()"
+        [disabled]="store.started()"
+        (selectionChange)="logType.set($event.value)"
+      >
+        @for (type of logTypes; track type.value) {
+          <mat-option [value]="type.value">{{ type.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    @if (store.userAgents().length > 0) {
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>User agent</mat-label>
+        <mat-select
+          [value]="store.userAgent()"
+          (selectionChange)="store.userAgent.set($event.value)"
+        >
+          <mat-option value="">All User Agents</mat-option>
+          @for (agent of store.userAgents(); track agent) {
+            <mat-option [value]="agent">{{ agent }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
+    <mat-form-field class="grow" subscriptSizing="dynamic">
+      <mat-label>Filter</mat-label>
+      <input
+        matInput
+        type="search"
+        [value]="store.filterText()"
+        (input)="filter($event)"
+      />
+    </mat-form-field>
+  </div>
+  <p class="status">
+    @if (store.started()) {
+      Stream {{ store.connection() === "open" ? "connected" : "reconnecting" }}
+      ·
+    }
+    {{ store.visible().length }} of {{ store.logs().length }} entries
+  </p>
+  <div class="list" role="log" aria-label="Server logs">
+    @for (log of rendered(); track log.id) {
+      <app-log-line [log]="log" />
+    } @empty {
+      <p class="empty">No logs to display</p>
+    }
+  </div>
+}

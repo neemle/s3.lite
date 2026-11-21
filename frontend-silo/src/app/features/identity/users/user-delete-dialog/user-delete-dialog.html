@@ -1,0 +1,53 @@
+<h2 mat-dialog-title>{{ title }}</h2>
+<mat-dialog-content>
+  @if (checking()) {
+    <mat-progress-bar mode="indeterminate" />
+  } @else {
+    <p>Are you sure you want to delete the following users?</p>
+    <ul class="users">
+      @for (user of data.users; track user) {
+        <li>
+          <b>{{ user }}</b>
+        </li>
+      }
+    </ul>
+    @if (blocked(); as me) {
+      <p class="warning" role="alert">
+        Cannot delete currently logged in user {{ me }}.
+      </p>
+    }
+    @if (withKeys().length > 0) {
+      <div class="warning" role="alert">
+        <b>One or more users selected has associated Access Keys.</b>
+        All Access Keys associated with a user will be deleted along with the
+        user.
+        <ul>
+          @for (item of withKeys(); track item.userName) {
+            <li>{{ item.userName }}: {{ item.numSAs ?? 0 }} access key(s)</li>
+          }
+        </ul>
+      </div>
+    }
+  }
+  @if (deleting()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button
+    mat-button
+    type="button"
+    [mat-dialog-close]="false"
+    [disabled]="deleting()"
+  >
+    Cancel
+  </button>
+  <button
+    mat-flat-button
+    type="button"
+    [disabled]="checking() || deleting() || !!blocked()"
+    (click)="confirm()"
+  >
+    Delete
+  </button>
+</mat-dialog-actions>

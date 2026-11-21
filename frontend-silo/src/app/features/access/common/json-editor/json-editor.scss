@@ -1,0 +1,33 @@
+:host {
+  display: block;
+}
+
+mat-form-field {
+  width: 100%;
+}
+
+.editor {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  white-space: pre;
+  overflow: auto;
+  resize: vertical;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+  font-size: 0.8125rem;
+}
+
+.error {
+  color: var(--s3l-danger);
+  overflow-wrap: anywhere;
+}
+
+.ok {
+  color: var(--s3l-muted);
+}

@@ -1,0 +1,18 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+}
+
+.events {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--s3l-border);
+  border-radius: 4px;
+}
+
+legend {
+  padding: 0 6px;
+  color: var(--s3l-muted);
+}

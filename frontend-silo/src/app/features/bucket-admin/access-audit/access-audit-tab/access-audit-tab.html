@@ -1,0 +1,85 @@
+<app-bucket-admin-section
+  title="Access Audit"
+  subtitle="Policies and users authorised to access this bucket."
+>
+  <mat-tab-group animationDuration="0">
+    <mat-tab label="Policies">
+      <div class="pane">
+        @if (!canListPolicies()) {
+          <app-error-banner message="You are not allowed to list policies." />
+        } @else if (store.policiesError(); as failure) {
+          <app-error-banner
+            [message]="failure.message"
+            [detail]="failure.detail"
+          />
+        } @else if (store.policiesLoading()) {
+          <app-loading-state />
+        } @else {
+          <table mat-table [dataSource]="store.policies()" class="table">
+            <ng-container matColumnDef="name">
+              <th mat-header-cell *matHeaderCellDef>Name</th>
+              <td mat-cell *matCellDef="let policy">{{ policy.name }}</td>
+            </ng-container>
+            <ng-container matColumnDef="open">
+              <th mat-header-cell *matHeaderCellDef></th>
+              <td mat-cell *matCellDef="let policy">
+                @if (canOpenPolicy()) {
+                  <a
+                    [routerLink]="['/policies', policy.name]"
+                    aria-label="Open policy"
+                  >
+                    <mat-icon>open_in_new</mat-icon>
+                  </a>
+                }
+              </td>
+            </ng-container>
+            <tr mat-header-row *matHeaderRowDef="columns"></tr>
+            <tr mat-row *matRowDef="let row; columns: columns"></tr>
+          </table>
+          @if (store.policies().length === 0) {
+            <p class="empty">No policies found.</p>
+          }
+        }
+      </div>
+    </mat-tab>
+    <mat-tab label="Users">
+      <div class="pane">
+        @if (!canListUsers()) {
+          <app-error-banner message="You are not allowed to list users." />
+        } @else if (store.usersError(); as failure) {
+          <app-error-banner
+            [message]="failure.message"
+            [detail]="failure.detail"
+          />
+        } @else if (store.usersLoading()) {
+          <app-loading-state />
+        } @else {
+          <table mat-table [dataSource]="store.users()" class="table">
+            <ng-container matColumnDef="name">
+              <th mat-header-cell *matHeaderCellDef>User</th>
+              <td mat-cell *matCellDef="let user">{{ user }}</td>
+            </ng-container>
+            <ng-container matColumnDef="open">
+              <th mat-header-cell *matHeaderCellDef></th>
+              <td mat-cell *matCellDef="let user">
+                @if (canOpenUser()) {
+                  <a
+                    [routerLink]="['/identity/users', user]"
+                    aria-label="Open user"
+                  >
+                    <mat-icon>open_in_new</mat-icon>
+                  </a>
+                }
+              </td>
+            </ng-container>
+            <tr mat-header-row *matHeaderRowDef="columns"></tr>
+            <tr mat-row *matRowDef="let row; columns: columns"></tr>
+          </table>
+          @if (store.users().length === 0) {
+            <p class="empty">No users found.</p>
+          }
+        }
+      </div>
+    </mat-tab>
+  </mat-tab-group>
+</app-bucket-admin-section>

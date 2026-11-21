@@ -1,0 +1,46 @@
+@if (!canList()) {
+  <app-error-banner
+    [message]="'You are not allowed to list the ' + kind() + 's.'"
+  />
+} @else {
+  @if (failure()) {
+    <app-error-banner [message]="failure()" />
+  }
+  <app-access-search-field
+    class="search"
+    [label]="'Search ' + kind() + 's'"
+    [(term)]="term"
+  />
+  <table mat-table [dataSource]="visible()">
+    <ng-container matColumnDef="name">
+      <th mat-header-cell *matHeaderCellDef>{{ kind() }}</th>
+      <td mat-cell *matCellDef="let name">
+        @if (canView()) {
+          <a class="link" [routerLink]="[linkBase(), name]">{{ name }}</a>
+        } @else {
+          {{ name }}
+        }
+      </td>
+    </ng-container>
+    <ng-container matColumnDef="actions">
+      <th mat-header-cell *matHeaderCellDef></th>
+      <td mat-cell *matCellDef="let name" class="actions">
+        @if (canView()) {
+          <a
+            mat-icon-button
+            matTooltip="View"
+            [attr.aria-label]="'View ' + kind()"
+            [routerLink]="[linkBase(), name]"
+          >
+            <mat-icon>chevron_right</mat-icon>
+          </a>
+        }
+      </td>
+    </ng-container>
+    <tr mat-header-row *matHeaderRowDef="columns"></tr>
+    <tr mat-row *matRowDef="let row; columns: columns"></tr>
+  </table>
+  @if (visible().length === 0) {
+    <p class="empty">{{ emptyText() }}</p>
+  }
+}

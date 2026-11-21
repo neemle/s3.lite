@@ -1,0 +1,10 @@
+<header class="bar">
+  <div>
+    <h2>{{ title() }}</h2>
+    @if (subtitle()) {
+      <p class="subtitle">{{ subtitle() }}</p>
+    }
+  </div>
+  <div class="actions"><ng-content select="[actions]" /></div>
+</header>
+<ng-content />

@@ -1,0 +1,47 @@
+<h2 mat-dialog-title>Set retention policy</h2>
+<mat-dialog-content>
+  <p class="object">
+    Selected object: <strong>{{ name }}</strong>
+  </p>
+  @if (canDisable) {
+    <mat-slide-toggle
+      [checked]="enabled()"
+      (change)="enabled.set($event.checked)"
+    >
+      Retention {{ enabled() ? "enabled" : "disabled" }}
+    </mat-slide-toggle>
+  }
+  <mat-radio-group
+    class="modes"
+    aria-label="Retention type"
+    [value]="mode()"
+    [disabled]="modeLocked()"
+    (change)="setMode($event.value)"
+  >
+    <mat-radio-button value="governance">Governance</mat-radio-button>
+    <mat-radio-button value="compliance">Compliance</mat-radio-button>
+  </mat-radio-group>
+  <mat-form-field>
+    <mat-label>Retain until</mat-label>
+    <input
+      matInput
+      type="date"
+      #until
+      [min]="minDate"
+      [value]="date()"
+      [disabled]="!enabled()"
+      (input)="date.set(until.value)"
+    />
+  </mat-form-field>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" mat-dialog-close>Cancel</button>
+  <button
+    mat-flat-button
+    type="button"
+    [disabled]="!valid() || saving()"
+    (click)="save()"
+  >
+    Save
+  </button>
+</mat-dialog-actions>

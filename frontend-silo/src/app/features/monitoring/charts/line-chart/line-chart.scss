@@ -1,0 +1,80 @@
+:host {
+  display: block;
+}
+
+.wrap {
+  position: relative;
+}
+
+svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: pan-y;
+}
+
+.grid {
+  stroke: var(--s3l-border);
+  stroke-width: 1;
+}
+
+.axis {
+  fill: var(--s3l-muted);
+  font-size: 11px;
+}
+
+.line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.cursor {
+  stroke: var(--s3l-muted);
+  stroke-dasharray: 3 3;
+}
+
+.tip {
+  position: absolute;
+  top: 8px;
+  left: 72px;
+  max-width: 60%;
+  padding: 6px 10px;
+  border: 1px solid var(--s3l-border);
+  border-radius: 6px;
+  background: var(--s3l-surface);
+  color: var(--s3l-text);
+  font-size: 12px;
+  pointer-events: none;
+
+  &.flip {
+    right: 16px;
+    left: auto;
+  }
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--s3l-muted);
+  font-size: 12px;
+}
+
+i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
+.empty {
+  margin: 0;
+  padding: 24px 0;
+  color: var(--s3l-muted);
+  text-align: center;
+}

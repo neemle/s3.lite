@@ -1,0 +1,78 @@
+<app-page-header title="OpenID configurations">
+  <button mat-button (click)="load()" [disabled]="loading() || !canManage()">
+    <mat-icon>refresh</mat-icon>
+    Refresh
+  </button>
+  @if (canManage()) {
+    <a mat-flat-button [routerLink]="addUrl">
+      <mat-icon>add</mat-icon>
+      Create configuration
+    </a>
+  }
+</app-page-header>
+
+@if (!canManage()) {
+  <app-error-banner
+    message="You are not allowed to manage identity providers"
+    detail="Ask an administrator for the admin:ConfigUpdate permission."
+  />
+} @else {
+  @if (error(); as failure) {
+    <app-error-banner [message]="failure.message" [detail]="failure.detail" />
+  }
+
+  @if (loading() && rows().length === 0) {
+    <app-loading-state />
+  } @else {
+    <table mat-table [dataSource]="rows()">
+      <ng-container matColumnDef="name">
+        <th mat-header-cell *matHeaderCellDef>Name</th>
+        <td mat-cell *matCellDef="let row">
+          <a class="name" [routerLink]="link(row)">{{ name(row) }}</a>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="type">
+        <th mat-header-cell *matHeaderCellDef>Type</th>
+        <td mat-cell *matCellDef="let row">{{ row.type ?? "-" }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="enabled">
+        <th mat-header-cell *matHeaderCellDef>Enabled</th>
+        <td mat-cell *matCellDef="let row">
+          {{ row.enabled ? "Enabled" : "Disabled" }}
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef></th>
+        <td mat-cell *matCellDef="let row" class="actions">
+          <a
+            mat-icon-button
+            matTooltip="View"
+            aria-label="View configuration"
+            [routerLink]="link(row)"
+          >
+            <mat-icon>chevron_right</mat-icon>
+          </a>
+          <button
+            mat-icon-button
+            matTooltip="Delete"
+            aria-label="Delete configuration"
+            [disabled]="!canDelete(row)"
+            (click)="remove(row)"
+          >
+            <mat-icon>delete</mat-icon>
+          </button>
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+    </table>
+
+    @if (rows().length === 0 && !error()) {
+      <p class="empty">No OpenID configurations yet.</p>
+    }
+  }
+}

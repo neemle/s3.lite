@@ -1,0 +1,23 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+}
+
+#do-login {
+  height: 44px;
+}
+
+.progress {
+  height: 4px;
+  margin-top: 4px;
+}
+
+.other {
+  align-self: flex-start;
+}

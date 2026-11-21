@@ -1,0 +1,59 @@
+<h2 mat-dialog-title>Subscribe To Bucket Events</h2>
+<mat-dialog-content>
+  <form class="form" (ngSubmit)="save()" id="add-event-form">
+    <mat-form-field appearance="outline">
+      <mat-label>ARN</mat-label>
+      <mat-select
+        name="arn"
+        [ngModel]="arn()"
+        (ngModelChange)="arn.set($event)"
+      >
+        @for (arn of data.arns; track arn) {
+          <mat-option [value]="arn">{{ arn }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Prefix</mat-label>
+      <input
+        matInput
+        name="prefix"
+        [ngModel]="prefix()"
+        (ngModelChange)="prefix.set($event)"
+      />
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Suffix</mat-label>
+      <input
+        matInput
+        name="suffix"
+        [ngModel]="suffix()"
+        (ngModelChange)="suffix.set($event)"
+      />
+    </mat-form-field>
+    <fieldset class="events">
+      <legend>Events</legend>
+      @for (choice of choices; track choice.value) {
+        <mat-checkbox
+          [checked]="selected().includes(choice.value)"
+          (change)="toggle(choice.value, $event.checked)"
+        >
+          {{ choice.label }}
+        </mat-checkbox>
+      }
+    </fieldset>
+  </form>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" mat-dialog-close [disabled]="saving()">
+    Cancel
+  </button>
+  <button
+    mat-flat-button
+    type="submit"
+    form="add-event-form"
+    [disabled]="!valid() || saving()"
+  >
+    Save
+  </button>
+</mat-dialog-actions>

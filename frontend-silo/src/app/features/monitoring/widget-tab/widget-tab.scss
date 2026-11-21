@@ -1,0 +1,23 @@
+:host {
+  display: block;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+h2 {
+  margin: 24px 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--s3l-border);
+  font: var(--mat-sys-title-medium);
+}
+
+@media (max-width: 900px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

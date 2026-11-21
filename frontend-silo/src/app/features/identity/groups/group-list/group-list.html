@@ -1,0 +1,67 @@
+<app-page-header title="Groups">
+  <button mat-button (click)="store.load()" [disabled]="store.loading()">
+    <mat-icon>refresh</mat-icon>
+    Refresh
+  </button>
+  <button
+    mat-button
+    [disabled]="none() || !permissions.canApplyGroupPolicy()"
+    [matTooltip]="
+      none()
+        ? 'Please select Groups on which you want to apply Policies'
+        : 'Select Policy'
+    "
+    (click)="assignPolicy()"
+  >
+    <mat-icon>policy</mat-icon>
+    Assign Policy
+  </button>
+  <button
+    mat-button
+    [disabled]="none() || !permissions.canDeleteGroup()"
+    [matTooltip]="none() ? 'Select Groups to delete' : 'Delete Selected'"
+    (click)="remove()"
+  >
+    <mat-icon>delete</mat-icon>
+    Delete Selected
+  </button>
+  <button
+    mat-flat-button
+    matTooltip="Create Group"
+    [disabled]="!permissions.canCreateGroup()"
+    (click)="create()"
+  >
+    <mat-icon>add</mat-icon>
+    Create Group
+  </button>
+</app-page-header>
+
+@if (!permissions.canListGroups()) {
+  <app-error-banner
+    message="You are not allowed to list groups"
+    detail="Ask an administrator for the admin:ListGroups permission."
+  />
+} @else {
+  @if (store.error(); as message) {
+    <app-error-banner [message]="message" />
+  }
+  @if (store.loading() && store.names().length === 0) {
+    <app-loading-state />
+  } @else {
+    <app-identity-name-table
+      heading="Name"
+      searchLabel="Search groups"
+      emptyText="No groups yet."
+      linkPrefix="/identity/groups"
+      [names]="store.names()"
+      [linkDisabled]="!permissions.canGetGroup()"
+      [selectable]="true"
+      [(selected)]="checked"
+    />
+  }
+  <p class="help">
+    Groups provide a simplified method for managing shared permissions among
+    users with common access patterns and workloads. Users inherit access
+    permissions to data and resources through the groups they belong to.
+  </p>
+}

@@ -1,0 +1,19 @@
+.header {
+  gap: 8px;
+  border-bottom: 1px solid var(--s3l-border);
+  color: var(--s3l-text);
+  background: var(--s3l-surface);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+  font: var(--mat-sys-title-medium);
+}
+
+.spacer {
+  flex: 1;
+}

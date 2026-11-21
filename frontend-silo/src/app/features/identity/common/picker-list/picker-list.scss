@@ -1,0 +1,33 @@
+:host {
+  display: block;
+}
+
+.search {
+  width: 100%;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  margin-top: 8px;
+  overflow-y: auto;
+  border: 1px solid var(--s3l-border);
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+
+.empty,
+.count {
+  color: var(--s3l-muted);
+  font: var(--mat-sys-body-small);
+}
+
+.empty {
+  padding: 12px 0;
+  text-align: center;
+}
+
+.error {
+  color: var(--s3l-danger);
+}

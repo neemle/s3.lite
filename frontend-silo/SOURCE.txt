@@ -1,0 +1,1 @@
+Source: OpenMaxIO/openmaxio-object-browser tag v1.7.6 (commit f4a08fc, 2025-02-10), the last MinIO Console with the full admin UI (embedded in MinIO RELEASE.2025-04-22T22-12-26Z). License: AGPL-3.0 (see LICENSE). React 18 + TypeScript + mds (minio/mds v1.0.4) + react-scripts 5. swagger.yml is the console REST API contract the UI calls.

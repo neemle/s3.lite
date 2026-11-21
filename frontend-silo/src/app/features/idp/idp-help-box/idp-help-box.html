@@ -1,0 +1,9 @@
+<aside class="help">
+  <mat-icon aria-hidden="true">info</mat-icon>
+  @for (text of help().paragraphs; track $index) {
+    <p>{{ text }}</p>
+  }
+  <a [href]="help().docLink" target="_blank" rel="noopener noreferrer">{{
+    help().title
+  }}</a>
+</aside>

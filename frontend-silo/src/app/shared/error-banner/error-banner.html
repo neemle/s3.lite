@@ -1,0 +1,9 @@
+<div class="banner" role="alert">
+  <mat-icon>error_outline</mat-icon>
+  <div>
+    <div class="message">{{ message() }}</div>
+    @if (detail()) {
+      <div class="detail">{{ detail() }}</div>
+    }
+  </div>
+</div>

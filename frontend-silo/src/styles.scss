@@ -1,0 +1,35 @@
+@use "@angular/material" as mat;
+@use "styles/tokens";
+
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "material-icons/iconfont/material-icons.css";
+
+html {
+  @include mat.theme(
+    (
+      color: (
+        theme-type: color-scheme,
+        primary: mat.$azure-palette,
+      ),
+      typography: (
+        plain-family: "Inter, system-ui, sans-serif",
+        brand-family: "Inter, system-ui, sans-serif",
+      ),
+      density: 0,
+    )
+  );
+}
+
+body {
+  margin: 0;
+  font-family: "Inter", system-ui, sans-serif;
+  color: var(--s3l-text);
+  background: var(--s3l-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+.s3l-toast-error {
+  --mat-snack-bar-button-color: var(--s3l-danger);
+}

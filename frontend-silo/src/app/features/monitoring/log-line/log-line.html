@@ -1,0 +1,30 @@
+<button
+  type="button"
+  class="row"
+  [attr.aria-expanded]="open()"
+  (click)="toggle()"
+>
+  <mat-icon class="warn">warning</mat-icon>
+  <span class="time">{{ time() }}</span>
+  <span class="kind">{{ log().errKind }}</span>
+  <span class="title">{{ title() }}</span>
+  <mat-icon>{{ open() ? "expand_less" : "expand_more" }}</mat-icon>
+</button>
+@if (open()) {
+  <div class="body">
+    @if (message()) {
+      <pre>{{ message() }}</pre>
+    } @else {
+      <dl>
+        @for (row of details(); track row.label) {
+          <dt>{{ row.label }}</dt>
+          <dd>{{ row.value }}</dd>
+        }
+      </dl>
+      @if (log().backtrace.length > 0) {
+        <strong>Backtrace</strong>
+        <pre>{{ log().backtrace.join("\n") }}</pre>
+      }
+    }
+  </div>
+}

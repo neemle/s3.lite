@@ -1,0 +1,31 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.destination {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+
+.label {
+  color: var(--s3l-muted);
+  font-size: 0.75rem;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  border: 1px solid var(--s3l-border);
+  border-radius: 4px;
+}
+
+legend {
+  padding: 0 6px;
+  color: var(--s3l-muted);
+}

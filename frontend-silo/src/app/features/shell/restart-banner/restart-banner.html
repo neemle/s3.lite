@@ -1,0 +1,15 @@
+@if (restart.needed()) {
+  <div class="banner" role="status">
+    <mat-icon>warning</mat-icon>
+    <span
+      >The server needs to be restarted for the changes to take effect.</span
+    >
+    <button
+      matButton="outlined"
+      [disabled]="restart.busy()"
+      (click)="restart.restart()"
+    >
+      Restart
+    </button>
+  </div>
+}

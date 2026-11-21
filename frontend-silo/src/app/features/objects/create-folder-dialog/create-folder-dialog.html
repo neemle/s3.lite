@@ -1,0 +1,27 @@
+<h2 mat-dialog-title>Create folder</h2>
+<form (ngSubmit)="submit()">
+  <mat-dialog-content>
+    <p class="location">In {{ data.location }}</p>
+    <mat-form-field appearance="outline" class="field">
+      <mat-label>Folder name</mat-label>
+      <input
+        matInput
+        name="folder"
+        autocomplete="off"
+        cdkFocusInitial
+        [ngModel]="name()"
+        (ngModelChange)="name.set($event)"
+      />
+    </mat-form-field>
+    @if (clash()) {
+      <p class="error" role="alert">A file with this name already exists.</p>
+    }
+    <p class="hint">
+      The folder appears in the list once an object is uploaded into it.
+    </p>
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" mat-dialog-close>Cancel</button>
+    <button mat-flat-button type="submit" [disabled]="!valid()">Create</button>
+  </mat-dialog-actions>
+</form>
