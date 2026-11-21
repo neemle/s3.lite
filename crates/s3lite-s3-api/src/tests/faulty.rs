@@ -25,6 +25,8 @@ pub(crate) struct FaultyObjects {
     failing: Mutex<HashMap<&'static str, usize>>,
     /// The calls of a method that fail with an error of the test's own making.
     custom: Mutex<HashMap<&'static str, Arc<dyn Fn() -> Error + Send + Sync>>>,
+    /// The number of versions the layer reports for the object a write made (0: what it knows, which is none).
+    versions: AtomicUsize,
     /// The number of calls so far (of the methods that can fail) and the number of the one call that fails.
     calls: AtomicUsize,
     nth: AtomicUsize,
@@ -34,7 +36,7 @@ impl FaultyObjects {
     /// Puts a faulty layer over the object layer of the server; the operations see it from the next call on.
     pub(crate) fn install(state: &'static AppState) -> Arc<FaultyObjects> {
         let inner = state.infra.object_layer().expect("object layer");
-        let faulty = Arc::new(FaultyObjects { inner, failing: Mutex::new(HashMap::new()), custom: Mutex::new(HashMap::new()), calls: AtomicUsize::new(0), nth: AtomicUsize::new(usize::MAX) });
+        let faulty = Arc::new(FaultyObjects { inner, failing: Mutex::new(HashMap::new()), custom: Mutex::new(HashMap::new()), versions: AtomicUsize::new(0), calls: AtomicUsize::new(0), nth: AtomicUsize::new(usize::MAX) });
         *state.infra.objects.write() = Some(faulty.clone());
         faulty
     }
@@ -52,6 +54,19 @@ impl FaultyObjects {
     /// Every call of the method fails with the error `make` builds.
     pub(crate) fn fail_with(&self, method: &'static str, make: impl Fn() -> Error + Send + Sync + 'static) {
         self.custom.lock().insert(method, Arc::new(make));
+    }
+
+    /// From now on the objects that a put, a copy or a completed upload answers with are said to have this many versions.
+    pub(crate) fn report_versions(&self, versions: usize) {
+        self.versions.store(versions, Ordering::SeqCst);
+    }
+
+    fn counted(&self, mut written: ObjectInfo) -> ObjectInfo {
+        let versions = self.versions.load(Ordering::SeqCst);
+        if versions > 0 {
+            written.num_versions = versions as i32;
+        }
+        written
     }
 
     /// The method works again.
@@ -220,13 +235,13 @@ impl ObjectLayer for FaultyObjects {
         if let Some(error) = self.injected(ctx, "put_object") {
             return Err(error);
         }
-        ObjectLayer::put_object(&*self.inner, ctx, object, data, options).await
+        ObjectLayer::put_object(&*self.inner, ctx, object, data, options).await.map(|written| self.counted(written))
     }
     async fn copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
         if let Some(error) = self.injected(ctx, "copy_object") {
             return Err(error);
         }
-        self.inner.copy_object(ctx, spec).await
+        self.inner.copy_object(ctx, spec).await.map(|written| self.counted(written))
     }
     async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         if let Some(error) = self.injected(ctx, "delete_object") {
@@ -305,7 +320,7 @@ impl ObjectLayer for FaultyObjects {
         if let Some(error) = self.injected(ctx, "complete_multipart_upload") {
             return Err(error);
         }
-        self.inner.complete_multipart_upload(ctx, upload, uploaded_parts, options).await
+        self.inner.complete_multipart_upload(ctx, upload, uploaded_parts, options).await.map(|written| self.counted(written))
     }
     fn get_disks(&self, pool_idx: i32, set_idx: i32) -> Result<Vec<Arc<dyn StorageAPI>>> {
         self.inner.get_disks(pool_idx, set_idx)

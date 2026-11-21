@@ -224,19 +224,33 @@ fn the_attributes_and_the_acl_of_an_object_follow_the_rules_of_s3() {
 #[test]
 fn versions_beyond_the_scanner_limit_are_reported() {
     run(async {
-        let gw = Gateway::start(Setup::bare()).await;
-        gw.state.scanner.scanner_excess_object_versions.store(1, std::sync::atomic::Ordering::SeqCst);
+        let gw = Gateway::start(Setup { faulty: true, ..Setup::bare() }).await;
+        gw.state.scanner.scanner_excess_object_versions.store(2, std::sync::atomic::Ordering::SeqCst);
+        let faults = gw.faulty.clone().expect("a faulty layer");
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(32);
+        let stop = tokio_util::sync::CancellationToken::new();
+        gw.state.tele.trace.subscribe(s3lite_services::admin_types::TRACE_S3, sender, stop.clone(), None).expect("subscribed");
         let name = gw.bucket_name("manyversions");
         assert_eq!(Req::put(&name).send(&gw).await.status, StatusCode::OK);
-        let on = Req::put(&name).query("versioning", "").body("<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>").send(&gw).await;
-        assert_eq!(on.status, StatusCode::OK);
-        for round in 0..3 {
-            let put = Req::put(&format!("{name}/obj")).body(format!("version {round}")).send(&gw).await;
-            assert_eq!(put.status, StatusCode::OK, "{}", put.shown());
-        }
+        // the object layer says how many versions the object has once it is written
+        faults.report_versions(5);
+        let put = Req::put(&format!("{name}/obj")).body("many").send(&gw).await;
+        assert_eq!(put.status, StatusCode::OK, "{}", put.shown());
         let copied = Req::put(&format!("{name}/copy")).header("x-amz-copy-source", &format!("/{name}/obj")).send(&gw).await;
         assert_eq!(copied.status, StatusCode::OK, "{}", copied.shown());
-        let listed = Req::get(&name).query("versions", "").send(&gw).await;
-        assert_eq!(listed.text().matches("<Version>").count(), 4, "{}", listed.shown());
+        let created = Req::post(&format!("{name}/upload")).query("uploads", "").send(&gw).await;
+        let id = created.element("UploadId").expect("an upload id");
+        let part = Req::put(&format!("{name}/upload")).query("partNumber", "1").query("uploadId", &id).body("part").send(&gw).await;
+        let document = format!("<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>{}</ETag></Part></CompleteMultipartUpload>", part.header("etag"));
+        let done = Req::post(&format!("{name}/upload")).query("uploadId", &id).body(document).send(&gw).await;
+        assert_eq!(done.status, StatusCode::OK, "{}", done.shown());
+        faults.report_versions(1);
+        assert_eq!(Req::put(&format!("{name}/few")).body("few").send(&gw).await.status, StatusCode::OK);
+        stop.cancel();
+        let mut traced = 0;
+        while let Ok(info) = receiver.try_recv() {
+            traced += usize::from(info.func_name == "s3.PutObject");
+        }
+        assert!(traced >= 2, "the requests were traced: {traced}");
     });
 }

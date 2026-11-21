@@ -9,6 +9,7 @@ mod request;
 mod signer;
 
 mod access;
+mod audit;
 mod bucket_config;
 mod batch;
 mod buckets;
