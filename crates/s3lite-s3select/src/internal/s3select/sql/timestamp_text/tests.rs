@@ -56,6 +56,10 @@ fn the_error_is_the_one_of_the_last_layout() {
     assert_eq!(failure("2020/01/02T00:00:00Z"), cannot_parse("2020/01/02T00:00:00Z", "/01/02T00:00:00Z", "-"));
     assert_eq!(failure("2020-1-02T00:00:00Z"), cannot_parse("2020-1-02T00:00:00Z", "1-02T00:00:00Z", "01"));
     assert_eq!(failure("2020-01-2T00:00:00Z"), cannot_parse("2020-01-2T00:00:00Z", "2T00:00:00Z", "02"));
+}
+
+#[test]
+fn the_error_of_the_last_layout_names_the_time_field_that_fails() {
     assert_eq!(failure("2020-01-02T3:04:05Z"), cannot_parse("2020-01-02T3:04:05Z", "3:04:05Z", "15"));
     assert_eq!(failure("2020-01-02T03:4:05Z"), cannot_parse("2020-01-02T03:4:05Z", "4:05Z", "04"));
     assert_eq!(failure("2020-01-02T03:04:5Z"), cannot_parse("2020-01-02T03:04:5Z", "5Z", "05"));
@@ -78,6 +82,11 @@ fn values_out_of_range_are_named() {
     assert_eq!(failure("2020-02-30T00:00:00Z"), out_of_range("2020-02-30T00:00:00Z", "day"));
     assert_eq!(failure("2021-02-29T00:00:00Z"), out_of_range("2021-02-29T00:00:00Z", "day"));
     assert_eq!(failure("2020-01-00T00:00:00Z"), out_of_range("2020-01-00T00:00:00Z", "day"));
+}
+
+#[test]
+fn time_values_out_of_range_are_named() {
+    let out_of_range = |value: &str, what: &str| format!("parsing time \"{value}\": {what} out of range");
     assert_eq!(failure("2020-01-02T24:00:00Z"), out_of_range("2020-01-02T24:00:00Z", "hour"));
     assert_eq!(failure("2020-01-02T03:60:00Z"), out_of_range("2020-01-02T03:60:00Z", "minute"));
     assert_eq!(failure("2020-01-02T03:04:60Z"), out_of_range("2020-01-02T03:04:60Z", "second"));

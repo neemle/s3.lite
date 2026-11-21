@@ -55,6 +55,10 @@ fn a_simple_moving_average_follows_the_last_samples() {
     assert_eq!(new_sma(0).window, DEFAULT_WINDOW_SIZE, "no window means the default one");
     assert_eq!(new_sma(-4).window, DEFAULT_WINDOW_SIZE);
 
+}
+
+#[test]
+fn a_simple_moving_average_of_an_unfilled_window_divides_by_one_more_than_the_samples() {
     let mut partial = new_sma(4);
     partial.add_sample(10.0);
     partial.add_sample(20.0);

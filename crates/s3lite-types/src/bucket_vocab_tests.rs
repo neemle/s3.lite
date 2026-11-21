@@ -86,12 +86,16 @@ fn a_restore_attempt_owns_the_version_it_marked_ongoing() {
 }
 
 #[test]
-fn the_restore_outcomes_have_their_messages_and_the_recovery_is_paced() {
+fn the_restore_outcomes_have_their_messages() {
     assert_eq!(RestoreError::RestoreInProgress.to_string(), "restore already in progress");
     assert_eq!(RestoreError::RestoreSuperseded.to_string(), "restore attempt superseded");
     assert_eq!(RestoreError::RestoreUnchanged.to_string(), "restore status unchanged");
     assert_eq!(RestoreError::RestoreMoved.to_string(), "restored version moved to another pool");
     assert_eq!(RestoreError::RestoreNotConverged.to_string(), "restore publication did not converge");
+}
+
+#[test]
+fn the_restore_reset_error_keeps_its_cause_and_the_recovery_is_paced() {
     let reset = RestoreResetError { error: anyhow::anyhow!("lock lost") };
     assert_eq!(reset.to_string(), "lock lost");
     assert_eq!(format!("{reset:?}").contains("lock lost"), true);

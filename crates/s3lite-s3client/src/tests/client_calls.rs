@@ -88,7 +88,7 @@ async fn object_retention_reads_mode_and_date() {
     let request = fake.last();
     assert!(request.has_query("retention") && !request.has_query("versionId"));
     c.get_object_retention(&(), "bucket", "o", "v1").await.unwrap();
-    assert_eq!(fake.last().q("versionId"), Some("v1"));
+    assert_eq!(fake.last().query_value("versionId"), Some("v1"));
     let none = constant(Resp::xml(200, "<Retention/>")).await;
     let (mode, until) = client(&none).get_object_retention(&(), "bucket", "o", "").await.unwrap();
     assert!(mode.is_none() && until.is_none());
@@ -119,7 +119,7 @@ async fn remove_object_sends_the_replication_headers_of_its_options() {
     };
     c.remove_object(&(), "bucket", "o", options).await.unwrap();
     let request = fake.last();
-    assert_eq!(request.q("versionId"), Some("v1"));
+    assert_eq!(request.query_value("versionId"), Some("v1"));
     for (name, value) in [
         ("x-minio-force-delete", "true"),
         ("x-minio-source-deletemarker", "true"),
@@ -160,7 +160,7 @@ async fn the_low_level_client_copies_lists_and_reads_through_the_store() {
     assert_eq!(s3.get("bucket/dst.txt").unwrap(), b"copy me");
     let request = s3.fake.last();
     assert!(request.header("x-amz-copy-source").unwrap().ends_with("?versionId=sv"));
-    assert_eq!(request.q("versionId"), Some("dv"));
+    assert_eq!(request.query_value("versionId"), Some("dv"));
     assert_eq!((request.header("x-amz-meta-a"), request.header("x-amz-meta-b"), request.header("x-amz-tagging")), (Some("1"), Some("2"), Some("t=1")));
     for name in ["x-amz-replication-status", "x-minio-source-etag", "x-minio-source-replication-request", "x-minio-source-replication-check", "x-minio-source-mtime", "x-minio-source-replication-legalhold-timestamp", "x-minio-source-replication-retention-timestamp", "x-minio-source-replication-tagging-timestamp"] {
         assert!(request.header(name).is_some(), "{name}");
@@ -179,10 +179,10 @@ async fn the_low_level_client_copies_lists_and_reads_through_the_store() {
     let page = core.list_objects_v2("bucket", ListV2Args { prefix: "dir/", delimiter: "/", start_after: "dir/a", continuation_token: "", max_keys: 5 }).await.unwrap();
     assert_eq!(page.contents.iter().map(|object| object.key.as_str()).collect::<Vec<_>>(), ["dir/b"]);
     let request = s3.fake.last();
-    assert_eq!((request.q("start-after"), request.q("max-keys"), request.q("delimiter")), (Some("dir/a"), Some("5"), Some("/")));
+    assert_eq!((request.query_value("start-after"), request.query_value("max-keys"), request.query_value("delimiter")), (Some("dir/a"), Some("5"), Some("/")));
     let page = core.list_objects_v2("bucket", ListV2Args { continuation_token: "tok", ..Default::default() }).await.unwrap();
     assert!(!page.is_truncated);
-    assert_eq!(s3.fake.last().q("continuation-token"), Some("tok"));
+    assert_eq!(s3.fake.last().query_value("continuation-token"), Some("tok"));
     assert!(core.list_objects_v2("x", ListV2Args::default()).await.is_err());
 
     // stat and get through the low level client
@@ -304,7 +304,7 @@ async fn small_uploads_that_need_a_digest_are_buffered() {
     let mut options = PutObjectOptions::default();
     options.internal.source_version_id = "vv".into();
     c.put_object(&(), ObjectUpload::new("bucket", "ver", rd(b"x".to_vec()), 1), options).await.unwrap();
-    assert_eq!(s3.fake.last().q("versionId"), Some("vv"));
+    assert_eq!(s3.fake.last().query_value("versionId"), Some("vv"));
     // the answer carries the modification time and the expiration of the object
     let fake = Fake::start(|_| Resp::ok().header("ETag", "\"e\"").header("Last-Modified", "Tue, 02 Jan 2024 03:04:05 GMT").header("x-amz-expiration", "expiry-date=\"Fri, 21 Dec 2012 00:00:00 GMT\", rule-id=\"r\"")).await;
     let info = client(&fake).put_object(&(), ObjectUpload::new("bucket", "o", rd(b"x".to_vec()), 1), PutObjectOptions::default()).await.unwrap();
@@ -330,11 +330,11 @@ async fn version_listings_return_versions_delete_markers_and_prefixes() {
         let page = seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         match page {
             0 => {
-                assert!(request.has_query("versions") && request.q("key-marker").is_none());
+                assert!(request.has_query("versions") && request.query_value("key-marker").is_none());
                 Resp::xml(200, &versions_xml("", true, true))
             }
             1 => {
-                assert_eq!((request.q("key-marker"), request.q("version-id-marker")), (Some("k b"), Some("v9")));
+                assert_eq!((request.query_value("key-marker"), request.query_value("version-id-marker")), (Some("k b"), Some("v9")));
                 Resp::xml(200, &versions_xml("", true, false))
             }
             _ => Resp::xml(200, &versions_xml("", false, false)),
@@ -348,7 +348,7 @@ async fn version_listings_return_versions_delete_markers_and_prefixes() {
     assert_eq!((items[0].key.as_str(), items[0].version_id.as_str(), items[0].is_latest, items[0].size), ("a b", "v1", true, 3));
     assert!(items[1].is_delete_marker && items[1].key == "gone");
     assert_eq!(items[2].key, "dir/");
-    assert_eq!(fake.requests()[0].q("delimiter"), Some("/"));
+    assert_eq!(fake.requests()[0].query_value("delimiter"), Some("/"));
 }
 
 #[tokio::test]

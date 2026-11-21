@@ -94,7 +94,11 @@ fn listing_the_keys_stops_at_the_first_damaged_entry() {
 
     let (keys, result) = XlMetaInlineData(vec![1, 0xc1]).list();
     assert!(keys.is_empty() && result.is_err());
+}
 
+#[test]
+fn listing_the_keys_stops_at_a_cut_or_an_empty_key() {
+    let data = data_of(&[("a", &[1]), ("b", &[2])]);
     let mut cut = data.clone();
     let full_length = cut.len();
     cut.truncate(full_length - 1);

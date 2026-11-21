@@ -229,7 +229,7 @@ mod readers {
     }
 
     #[test]
-    fn the_checksum_of_a_put_is_the_client_one_or_the_server_one() {
+    fn the_checksum_of_a_put_is_none_or_the_server_one() {
         let none = PutObjReader { reader: None, raw_reader: None, checksum_reader: None, seal_md5_fn: None };
         assert_eq!(none.content_checksum_type(), hash::CHECKSUM_NONE);
         assert!(none.content_checksum().is_none());
@@ -239,7 +239,10 @@ mod readers {
         let plain = new_put_obj_reader(hash_reader(b"abc", false));
         assert_eq!(plain.content_checksum_type(), hash::CHECKSUM_NONE);
         assert!(plain.content_checksum().is_none());
+    }
 
+    #[test]
+    fn the_checksum_of_a_put_is_the_server_one_once_the_stream_is_read() {
         // the server computes a CRC32 once the stream is read
         let computed = hash_reader(b"abc", false);
         computed.add_server_side_checksum_hasher(hash::CHECKSUM_CRC32);
@@ -252,6 +255,10 @@ mod readers {
         assert_eq!(result.len(), 1);
         assert_eq!(result["CRC32"], server.raw_server_side_checksum_result().unwrap().encoded);
 
+    }
+
+    #[test]
+    fn the_checksum_a_client_sends_takes_precedence_over_the_server_one() {
         // the client sends its own: it takes precedence over the server's
         let supplied = hash_reader(b"abc", false);
         let mut headers = http::HeaderMap::new();
@@ -329,6 +336,10 @@ mod lifecycle_vocabulary {
         assert_eq!((parameters.expression.as_str(), parameters.expression_type.as_str()), ("select * from s3object", "sql"), "the parameters reach the select through deref, the expression type is lower-cased");
         assert!(format!("{parameters:?}").contains("select * from s3object"));
 
+    }
+
+    #[test]
+    fn a_restore_request_without_select_parameters_or_with_a_bad_body() {
         let plain = parse_restore_request(&b"<RestoreRequest><Days>2</Days></RestoreRequest>"[..]).unwrap();
         assert!(plain.output_location.is_blank());
         assert!(SelectParameters::is_blank(&plain.select_parameters));

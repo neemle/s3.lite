@@ -124,16 +124,16 @@ fn delimiters_that_cannot_be_told_apart_are_rejected() {
 #[test]
 fn delimiters_that_cannot_delimit_are_an_error() {
     for bad in ['\0', '"', '\r', '\n', '\u{fffd}'] {
-        let mut r = reader(b"a,b\n");
-        r.comma = bad;
-        assert_eq!(r.read_into().unwrap_err().to_string(), "csv: invalid field or comment delimiter", "{bad:?}");
+        let mut csv = reader(b"a,b\n");
+        csv.comma = bad;
+        assert_eq!(csv.read_into().unwrap_err().to_string(), "csv: invalid field or comment delimiter", "{bad:?}");
     }
-    let mut r = reader(b"a,b\n");
-    r.comment = ',';
-    assert_eq!(r.read_into().unwrap_err().to_string(), "csv: invalid field or comment delimiter");
-    let mut r = reader(b"a,b\n");
-    r.comment = '"';
-    assert_eq!(r.read_into().unwrap_err().to_string(), "csv: invalid field or comment delimiter");
+    let mut csv = reader(b"a,b\n");
+    csv.comment = ',';
+    assert_eq!(csv.read_into().unwrap_err().to_string(), "csv: invalid field or comment delimiter");
+    let mut csv = reader(b"a,b\n");
+    csv.comment = '"';
+    assert_eq!(csv.read_into().unwrap_err().to_string(), "csv: invalid field or comment delimiter");
 }
 
 #[test]

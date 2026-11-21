@@ -102,20 +102,25 @@ async fn a_scan_range_with_only_an_end_is_rejected_too() {
     assert!(output.request_error.is_some(), "{output:?}");
 }
 
+/// Overwrites the byte `at` of the file with each of a few values and adds the message of the request error (if any) to `messages`.
+async fn collect_damage_messages(good: &[u8], at: usize, messages: &mut std::collections::BTreeSet<String>) {
+    for value in [0x00u8, 0xff, 0x80, 0x01, 0x7f] {
+        let mut object = good.to_vec();
+        object[at] = value;
+        let outcome = run(&object, &req("select * from s3object")).await;
+        if let Some((_, message)) = outcome.request_error {
+            messages.insert(message);
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_page_that_cannot_be_decoded_is_an_error_of_the_request() {
     switch_on();
     let good = parquet_object();
     let mut messages = std::collections::BTreeSet::new();
     for at in 0..good.len() {
-        for value in [0x00u8, 0xff, 0x80, 0x01, 0x7f] {
-            let mut object = good.clone();
-            object[at] = value;
-            let outcome = run(&object, &req("select * from s3object")).await;
-            if let Some((_, message)) = outcome.request_error {
-                messages.insert(message);
-            }
-        }
+        collect_damage_messages(&good, at, &mut messages).await;
     }
     // the decoder panics on some of the files (it indexes into pages it has not checked): the request is refused like any other damaged file
     assert_eq!(messages.len(), 1, "{messages:?}");

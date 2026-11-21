@@ -4,60 +4,117 @@ use crate::support::{request, run, CSV_OUT};
 
 const JSON_DOCUMENT: &str = "<JSON><Type>DOCUMENT</Type></JSON>";
 
-fn object(name: &str) -> String {
-    let v = |value: &str| format!("{{\"v\":{value}}}");
-    match name {
-        "escapes" => v("\"a\\b\\f\\r\\n\\t\\/\\\"\\\\z\""),
-        "invalid escape" => v("\"\\q\""),
-        "hex digits of both cases" => v("\"\\u00E9\\u00e9\\u00aF\""),
-        "surrogate pair" => v("\"\\uD83D\\uDE00\""),
-        "high surrogate and an escape" => v("\"\\ud800\\n\""),
-        "high surrogate and a bad escape" => v("\"\\ud800\\uZZZZ\""),
-        "bad hex digits" => v("\"\\uZZZZ\""),
-        "exponent with a sign" => v("1e+5"),
-        "exponent without a sign" => v("1E5"),
-        "exponent with a sign and no digit" => v("1e+x"),
-        "fraction without digits" => v("1.x"),
-        "minus without a digit" => v("-x"),
-        "negative number with a bad fraction" => v("-1.x"),
-        "high surrogate and a character" => v("\"\\ud800\\u0041\""),
-        "low surrogate and a character" => v("\"\\udc00\\u0041\""),
-        "negative number" => v("-12.5"),
-        "number of the first digit zero" => v("0.5"),
+fn wrapped(value: &str) -> String {
+    format!("{{\"v\":{value}}}")
+}
+
+/// One group of the test documents by name; `None` for a name of another group.
+fn escape_object(name: &str) -> Option<String> {
+    Some(match name {
+        "escapes" => wrapped("\"a\\b\\f\\r\\n\\t\\/\\\"\\\\z\""),
+        "invalid escape" => wrapped("\"\\q\""),
+        "hex digits of both cases" => wrapped("\"\\u00E9\\u00e9\\u00aF\""),
+        "surrogate pair" => wrapped("\"\\uD83D\\uDE00\""),
+        "high surrogate and an escape" => wrapped("\"\\ud800\\n\""),
+        "high surrogate and a bad escape" => wrapped("\"\\ud800\\uZZZZ\""),
+        "bad hex digits" => wrapped("\"\\uZZZZ\""),
+        _ => return None,
+    })
+}
+
+/// One group of the test documents by name; `None` for a name of another group.
+fn number_object(name: &str) -> Option<String> {
+    Some(match name {
+        "exponent with a sign" => wrapped("1e+5"),
+        "exponent without a sign" => wrapped("1E5"),
+        "exponent with a sign and no digit" => wrapped("1e+x"),
+        "fraction without digits" => wrapped("1.x"),
+        "minus without a digit" => wrapped("-x"),
+        "negative number with a bad fraction" => wrapped("-1.x"),
+        "high surrogate and a character" => wrapped("\"\\ud800\\u0041\""),
+        _ => return None,
+    })
+}
+
+/// One group of the test documents by name; `None` for a name of another group.
+fn literal_object(name: &str) -> Option<String> {
+    Some(match name {
+        "low surrogate and a character" => wrapped("\"\\udc00\\u0041\""),
+        "negative number" => wrapped("-12.5"),
+        "number of the first digit zero" => wrapped("0.5"),
         "literal that is cut" => "{\"v\":tru".to_string(),
-        "literal with a wrong letter" => v("trux"),
-        "null with a wrong letter" => v("nulx"),
-        "false with a wrong letter" => v("falsx"),
-        "backspace in a string" => v("\"a\u{8}b\""),
-        "form feed in a string" => v("\"a\u{c}b\""),
-        "carriage return in a string" => v("\"a\rb\""),
-        "tab in a string" => v("\"a\tb\""),
-        "vertical tab in a string" => v("\"a\u{b}b\""),
-        "bell in a string" => v("\"a\u{7}b\""),
-        "delete in a string" => v("\"a\u{7f}b\""),
-        "newline in a string" => v("\"a\nb\""),
+        "literal with a wrong letter" => wrapped("trux"),
+        "null with a wrong letter" => wrapped("nulx"),
+        "false with a wrong letter" => wrapped("falsx"),
+        "backspace in a string" => wrapped("\"a\u{8}b\""),
+        _ => return None,
+    })
+}
+
+/// One group of the test documents by name; `None` for a name of another group.
+fn character_object(name: &str) -> Option<String> {
+    Some(match name {
+        "form feed in a string" => wrapped("\"a\u{c}b\""),
+        "carriage return in a string" => wrapped("\"a\rb\""),
+        "tab in a string" => wrapped("\"a\tb\""),
+        "vertical tab in a string" => wrapped("\"a\u{b}b\""),
+        "bell in a string" => wrapped("\"a\u{7}b\""),
+        "delete in a string" => wrapped("\"a\u{7f}b\""),
+        "newline in a string" => wrapped("\"a\nb\""),
         "single quote for a key" => "{'v':1}".to_string(),
+        _ => return None,
+    })
+}
+
+/// One group of the test documents by name; `None` for a name of another group.
+fn separator_object(name: &str) -> Option<String> {
+    Some(match name {
         "double quote after a key" => "{\"v\" \"x\"}".to_string(),
-        "single quote as a value" => v("'x'"),
-        "double quote in a number" => v("1\"2"),
+        "single quote as a value" => wrapped("'x'"),
+        "double quote in a number" => wrapped("1\"2"),
         "no colon" => "{\"v\" 1}".to_string(),
         "no comma between members" => "{\"v\":1 \"w\":2}".to_string(),
-        "no comma between elements" => v("[1 2]"),
-        "array that is cut" => v("[1,"),
+        "no comma between elements" => wrapped("[1 2]"),
+        "array that is cut" => wrapped("[1,"),
         "member that is cut" => "{\"v\":".to_string(),
         "key that is cut" => "{\"v\"".to_string(),
         "string that is cut" => "{\"v\":\"abc".to_string(),
+        _ => return None,
+    })
+}
+
+/// One group of the test documents by name; `None` for a name of another group.
+fn cut_object(name: &str) -> Option<String> {
+    Some(match name {
         "string that ends in an escape" => "{\"v\":\"abc\\".to_string(),
         "string that is cut in a unicode escape" => "{\"v\":\"\\u00".to_string(),
         "empty array and object" => "{\"v\":[],\"w\":{}}".to_string(),
-        "nested empty" => v("[[],{},[{}]]"),
+        "nested empty" => wrapped("[[],{},[{}]]"),
         "characters of three bytes" => format!("{{\"v\":\"{}\"}}", "\\u20ac".repeat(400)),
         "characters of three bytes as they are" => format!("{{\"v\":\"{}\"}}", "\u{20ac}".repeat(400)),
-        "levels" => v(&format!("{}1{}", "[".repeat(100), "]".repeat(100))),
-        "one level too many" => v(&format!("{}1{}", "[".repeat(101), "]".repeat(101))),
-        "objects one level too many" => v(&format!("{}1{}", "{\"a\":".repeat(101), "}".repeat(101))),
-        other => panic!("{other}"),
-    }
+        "levels" => wrapped(&format!("{}1{}", "[".repeat(100), "]".repeat(100))),
+        "one level too many" => wrapped(&format!("{}1{}", "[".repeat(101), "]".repeat(101))),
+        _ => return None,
+    })
+}
+
+/// One group of the test documents by name; `None` for a name of another group.
+fn nested_object(name: &str) -> Option<String> {
+    Some(match name {
+        "objects one level too many" => wrapped(&format!("{}1{}", "{\"a\":".repeat(101), "}".repeat(101))),
+        _ => return None,
+    })
+}
+
+fn object(name: &str) -> String {
+    escape_object(name)
+        .or_else(|| number_object(name))
+        .or_else(|| literal_object(name))
+        .or_else(|| character_object(name))
+        .or_else(|| separator_object(name))
+        .or_else(|| cut_object(name))
+        .or_else(|| nested_object(name))
+        .unwrap_or_else(|| panic!("{name}"))
 }
 
 const CASES: &[(&str, &str)] = &[

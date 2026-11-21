@@ -173,7 +173,12 @@ fn an_entry_is_found_by_its_path_and_replaced_with_its_parent() {
     assert_eq!(children(&cache, "bucket"), ["bucket/a", "bucket/b"], "a known child is not added again");
     cache.replace("other/c", "other", entry(3, 3));
     assert_eq!(children(&cache, "other"), ["other/c"], "a missing parent is created");
+    assert_eq!(cache.root_hash().key(), "bucket");
 
+}
+
+#[test]
+fn entries_are_added_below_a_parent_hash_and_the_root_is_found() {
     let mut empty = DataUsageCache::default();
     empty.replace_hashed(&hash_path("a"), None, entry(1, 1));
     empty.replace_hashed(&hash_path("b"), Some(&hash_path("a")), entry(2, 2));
@@ -182,7 +187,6 @@ fn an_entry_is_found_by_its_path_and_replaced_with_its_parent() {
     assert_eq!(children(&empty, "new"), ["c"]);
 
     assert!(DataUsageCache::default().root().is_none());
-    assert_eq!(cache.root_hash().key(), "bucket");
 }
 
 #[test]
@@ -620,6 +624,50 @@ fn tuple_header(fields: u32) -> Vec<u8> {
     msgp::append_array_header(Vec::new(), fields)
 }
 
+/// A legacy V2/V3 entry: size, objects, histogram, children.
+fn size_first(sizes: &[u8], kids: &[u8]) -> Vec<u8> {
+    let mut bytes = tuple_header(4);
+    bytes = msgp::append_int64(bytes, 11);
+    bytes = msgp::append_uint64(bytes, 2);
+    bytes.extend(sizes);
+    bytes.extend(kids);
+    bytes
+}
+
+/// A legacy V4 entry: children, size, objects, histogram.
+fn kids_first(sizes: &[u8], kids: &[u8]) -> Vec<u8> {
+    let mut bytes = tuple_header(4);
+    bytes.extend(kids);
+    bytes = msgp::append_int64(bytes, 11);
+    bytes = msgp::append_uint64(bytes, 2);
+    bytes.extend(sizes);
+    bytes
+}
+
+/// A legacy V5 entry: children, size, objects, versions, histogram, compacted.
+fn with_versions(sizes: &[u8], kids: &[u8]) -> Vec<u8> {
+    let mut bytes = tuple_header(6);
+    bytes.extend(kids);
+    bytes = msgp::append_int64(bytes, 11);
+    bytes = msgp::append_uint64(bytes, 2);
+    bytes = msgp::append_uint64(bytes, 4);
+    bytes.extend(sizes);
+    bytes = msgp::append_bool(bytes, false);
+    bytes
+}
+
+/// Reads a legacy cache file of `version` and checks the migrated entries (the root keeps its numbers and has children, the leaf was compacted).
+fn check_migrated_legacy_cache(version: u8, payload: Vec<u8>) {
+    let mut cache = DataUsageCache::default();
+    cache.deserialize(&mut &compressed(version, payload)[..]).unwrap();
+    assert_eq!((cache.info.name.as_str(), cache.info.next_cycle), ("bucket", 3), "version {version}");
+    let root = cache.find("bucket").unwrap();
+    assert_eq!((root.size, root.objects, root.obj_sizes.0[0]), (11, 2, 1), "version {version}");
+    assert!(!root.compacted, "the root of version {version} has children");
+    assert!(cache.find("bucket/leaf").unwrap().compacted, "a childless entry of version {version} was compacted");
+    assert_eq!(root.versions, 0, "the versions of version 5 are not migrated");
+}
+
 #[test]
 fn caches_of_the_first_versions_get_the_compacted_flag_from_their_shape() {
     // V2 and V3: [size, objects, histogram, children]; V4: [children, size, objects, histogram]; V5: with versions + compacted
@@ -627,51 +675,18 @@ fn caches_of_the_first_versions_get_the_compacted_flag_from_their_shape() {
     let children = string_array(&["bucket/leaf"]);
     let none = string_array(&[]);
 
-    let size_first = |kids: &[u8]| {
-        let mut bytes = tuple_header(4);
-        bytes = msgp::append_int64(bytes, 11);
-        bytes = msgp::append_uint64(bytes, 2);
-        bytes.extend(&sizes);
-        bytes.extend(kids);
-        bytes
-    };
-    let kids_first = |kids: &[u8]| {
-        let mut bytes = tuple_header(4);
-        bytes.extend(kids);
-        bytes = msgp::append_int64(bytes, 11);
-        bytes = msgp::append_uint64(bytes, 2);
-        bytes.extend(&sizes);
-        bytes
-    };
-    let with_versions = |kids: &[u8]| {
-        let mut bytes = tuple_header(6);
-        bytes.extend(kids);
-        bytes = msgp::append_int64(bytes, 11);
-        bytes = msgp::append_uint64(bytes, 2);
-        bytes = msgp::append_uint64(bytes, 4);
-        bytes.extend(&sizes);
-        bytes = msgp::append_bool(bytes, false);
-        bytes
-    };
     let files = [
-        (DATA_USAGE_CACHE_VER_V2, legacy_file("bucket", vec![("bucket", size_first(&children)), ("bucket/leaf", size_first(&none))])),
-        (DATA_USAGE_CACHE_VER_V3, legacy_file("bucket", vec![("bucket", size_first(&children)), ("bucket/leaf", size_first(&none))])),
-        (DATA_USAGE_CACHE_VER_V4, legacy_file("bucket", vec![("bucket", kids_first(&children)), ("bucket/leaf", kids_first(&none))])),
-        (DATA_USAGE_CACHE_VER_V5, legacy_file("bucket", vec![("bucket", with_versions(&children)), ("bucket/leaf", with_versions(&none))])),
+        (DATA_USAGE_CACHE_VER_V2, legacy_file("bucket", vec![("bucket", size_first(&sizes, &children)), ("bucket/leaf", size_first(&sizes, &none))])),
+        (DATA_USAGE_CACHE_VER_V3, legacy_file("bucket", vec![("bucket", size_first(&sizes, &children)), ("bucket/leaf", size_first(&sizes, &none))])),
+        (DATA_USAGE_CACHE_VER_V4, legacy_file("bucket", vec![("bucket", kids_first(&sizes, &children)), ("bucket/leaf", kids_first(&sizes, &none))])),
+        (DATA_USAGE_CACHE_VER_V5, legacy_file("bucket", vec![("bucket", with_versions(&sizes, &children)), ("bucket/leaf", with_versions(&sizes, &none))])),
     ];
     for (version, payload) in files {
-        let mut cache = DataUsageCache::default();
-        cache.deserialize(&mut &compressed(version, payload)[..]).unwrap();
-        assert_eq!((cache.info.name.as_str(), cache.info.next_cycle), ("bucket", 3), "version {version}");
-        let root = cache.find("bucket").unwrap();
-        assert_eq!((root.size, root.objects, root.obj_sizes.0[0]), (11, 2, 1), "version {version}");
-        assert!(!root.compacted, "the root of version {version} has children");
-        assert!(cache.find("bucket/leaf").unwrap().compacted, "a childless entry of version {version} was compacted");
-        assert_eq!(root.versions, 0, "the versions of version 5 are not migrated");
+        check_migrated_legacy_cache(version, payload);
     }
 
     // a childless root is not compacted
-    let payload = legacy_file("bucket", vec![("bucket", size_first(&none))]);
+    let payload = legacy_file("bucket", vec![("bucket", size_first(&sizes, &none))]);
     let mut cache = DataUsageCache::default();
     cache.deserialize(&mut &compressed(DATA_USAGE_CACHE_VER_V2, payload)[..]).unwrap();
     assert!(!cache.find("bucket").unwrap().compacted);
@@ -695,8 +710,8 @@ fn a_cache_of_version_six_keeps_its_versions_and_compacted_flag() {
     assert_eq!(root.obj_sizes.0[1], 1);
 }
 
-#[test]
-fn a_cache_of_version_seven_moves_its_size_histogram_to_the_current_intervals() {
+/// The root entry of a version 7 cache file: a map with the size histogram of the old intervals and a tier statistics field.
+fn version_seven_root_entry() -> Vec<u8> {
     let mut entry_bytes = msgp::append_map_header(Vec::new(), 9);
     for (key, value) in [("sz", 5_i64), ("os", 1), ("vs", 2), ("dms", 1)] {
         entry_bytes = msgp::append_string(entry_bytes, key);
@@ -712,7 +727,12 @@ fn a_cache_of_version_seven_moves_its_size_histogram_to_the_current_intervals() 
     entry_bytes = msgp::append_nil(entry_bytes);
     entry_bytes = msgp::append_string(entry_bytes, "c");
     entry_bytes = msgp::append_bool(entry_bytes, true);
+    entry_bytes
+}
 
+#[test]
+fn a_cache_of_version_seven_moves_its_size_histogram_to_the_current_intervals() {
+    let entry_bytes = version_seven_root_entry();
     let mut tiered = msgp::append_map_header(Vec::new(), 2);
     tiered = msgp::append_string(tiered, "ats");
     tiered = AllTierStats { tiers: tiers("COLD", 3, 1, 1) }.marshal_msg(tiered);
@@ -826,18 +846,24 @@ codec!(data_usage_cache_busy, DataUsageCache, {
 codec!(tier_stats_busy, TierStats, TierStats { total_size: 1 << 40, num_versions: -3, num_objects: 7 });
 codec!(all_tier_stats_busy, AllTierStats, AllTierStats { tiers: tiers("COLD", 1, 2, 3) });
 
+/// A legacy entry whose size (`broken` 0) or object count (`broken` 1) is nil instead of a number.
+fn legacy_entry_with_a_broken_number(broken: usize, sizes: &[u8], none: &[u8]) -> Vec<u8> {
+    let mut bytes = tuple_header(4);
+    for position in 0..2 {
+        bytes = if position == broken { msgp::append_nil(bytes) } else { msgp::append_int64(bytes, 5) };
+    }
+    bytes.extend(sizes);
+    bytes.extend(none);
+    bytes
+}
+
 #[test]
 fn a_legacy_entry_whose_size_or_object_count_is_not_a_number_is_refused() {
     let sizes = histogram(&[1], DATA_USAGE_BUCKET_LEN);
     let none = string_array(&[]);
     for version in [DATA_USAGE_CACHE_VER_V2, DATA_USAGE_CACHE_VER_V3] {
         for broken in 0..2 {
-            let mut bytes = tuple_header(4);
-            for position in 0..2 {
-                bytes = if position == broken { msgp::append_nil(bytes) } else { msgp::append_int64(bytes, 5) };
-            }
-            bytes.extend(&sizes);
-            bytes.extend(&none);
+            let bytes = legacy_entry_with_a_broken_number(broken, &sizes, &none);
             let file = compressed(version, legacy_file("bucket", vec![("bucket", bytes)]));
             let error = DataUsageCache::default().deserialize(&mut &file[..]).unwrap_err();
             assert!(format!("{error:#}").contains(if broken == 0 { "Size" } else { "Objects" }), "version {version}: {error:#}");

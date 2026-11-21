@@ -20,25 +20,38 @@ pub(crate) fn check_codec<T: Default>(
     with_tail.push(0xc0);
     assert_eq!(unmarshal(&mut T::default(), &with_tail).unwrap(), &[0xc0], "{name}: what follows the value is returned");
 
+    check_damage_is_refused(name, &bytes, &unmarshal);
+    check_unknown_field(name, &bytes, &marshal, &unmarshal);
+}
+
+/// Every strict prefix of `bytes` and every copy with one value replaced by a byte that is no msgpack value must not decode.
+fn check_damage_is_refused<T: Default>(name: &str, bytes: &[u8], unmarshal: &impl for<'a> Fn(&mut T, &'a [u8]) -> anyhow::Result<&'a [u8]>) {
     for length in 0..bytes.len() {
         assert!(unmarshal(&mut T::default(), &bytes[..length]).is_err(), "{name}: a prefix of {length} bytes must not decode");
     }
 
-    for (index, corrupted) in with_each_value_corrupted(&bytes).iter().enumerate() {
+    for (index, corrupted) in with_each_value_corrupted(bytes).iter().enumerate() {
         assert!(unmarshal(&mut T::default(), corrupted).is_err(), "{name}: value {index} that is no msgpack value must not decode");
     }
+}
 
-    if let Some(with_unknown) = with_unknown_field(&bytes) {
-        let mut unreadable = with_unknown.clone();
-        *unreadable.last_mut().unwrap() = 0xc1;
-        assert!(unmarshal(&mut T::default(), &unreadable).is_err(), "{name}: an unknown field that cannot be skipped must not decode");
-        for length in bytes.len()..with_unknown.len() {
-            assert!(unmarshal(&mut T::default(), &with_unknown[..length]).is_err(), "{name}: a cut unknown field must not decode ({length} bytes)");
-        }
-        let mut skipped = T::default();
-        assert!(unmarshal(&mut skipped, &with_unknown).unwrap().is_empty(), "{name}: an unknown field is skipped");
-        assert_eq!(marshal(&skipped, Vec::new()).unwrap(), bytes, "{name}: the unknown field leaves no trace");
+/// A map codec skips a field it does not know (and leaves no trace of it), and refuses one that cannot be skipped or is cut.
+fn check_unknown_field<T: Default>(
+    name: &str,
+    bytes: &[u8],
+    marshal: &impl Fn(&T, Vec<u8>) -> anyhow::Result<Vec<u8>>,
+    unmarshal: &impl for<'a> Fn(&mut T, &'a [u8]) -> anyhow::Result<&'a [u8]>,
+) {
+    let Some(with_unknown) = with_unknown_field(bytes) else { return };
+    let mut unreadable = with_unknown.clone();
+    *unreadable.last_mut().unwrap() = 0xc1;
+    assert!(unmarshal(&mut T::default(), &unreadable).is_err(), "{name}: an unknown field that cannot be skipped must not decode");
+    for length in bytes.len()..with_unknown.len() {
+        assert!(unmarshal(&mut T::default(), &with_unknown[..length]).is_err(), "{name}: a cut unknown field must not decode ({length} bytes)");
     }
+    let mut skipped = T::default();
+    assert!(unmarshal(&mut skipped, &with_unknown).unwrap().is_empty(), "{name}: an unknown field is skipped");
+    assert_eq!(marshal(&skipped, Vec::new()).unwrap(), bytes, "{name}: the unknown field leaves no trace");
 }
 
 /// `bytes` once per value of its msgpack tree (every key, every value, at every depth below the root): with that value

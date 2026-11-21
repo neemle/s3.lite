@@ -55,7 +55,7 @@ async fn bucket_location_is_looked_up_once_and_cached() {
     test_client_with.bucket_exists(&(), "bucket").await.unwrap();
     let reqs = fake.requests();
     assert_eq!(reqs.len(), 3, "one lookup, two HEAD requests: {:?}", reqs.iter().map(|value| &value.target).collect::<Vec<_>>());
-    assert_eq!(reqs[0].q("location"), Some(""));
+    assert_eq!(reqs[0].query_value("location"), Some(""));
     for value in &reqs[1..] {
         assert!(value.header("authorization").unwrap().contains("/eu-central-1/s3/aws4_request"));
     }

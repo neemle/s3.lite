@@ -24,7 +24,7 @@ async fn multipart_parts_carry_the_server_side_encryption_headers() {
     let data = vec![3u8; 11 * 1024 * 1024];
     let options = PutObjectOptions { part_size: 5 * 1024 * 1024, server_side_encryption: Some(crate::encrypt::new_sse()), ..Default::default() };
     test_client.put_object(&(), ObjectUpload::new("bucket", "big", rd(data.clone()), data.len() as i64), options).await.unwrap();
-    let part = s3.fake.requests().into_iter().find(|request| request.q("partNumber") == Some("2")).unwrap();
+    let part = s3.fake.requests().into_iter().find(|request| request.query_value("partNumber") == Some("2")).unwrap();
     assert_eq!(part.header("x-amz-server-side-encryption"), Some("AES256"));
 }
 

@@ -184,7 +184,7 @@ fn object_put(state: &mut State, request: &Req, target: &ObjectTarget) -> Resp {
 
 fn object_delete(state: &mut State, request: &Req, full: &str) -> Resp {
     if request.has_query("uploadId") {
-        let id = request.q("uploadId").unwrap().to_string();
+        let id = request.query_value("uploadId").unwrap().to_string();
         state.uploads.remove(&id);
         state.aborted.push(id);
         return Resp::new(204);
@@ -212,7 +212,7 @@ fn assemble_parts(upload: &Upload, order: &[u32]) -> Option<Vec<u8>> {
 }
 
 fn complete_upload(state: &mut State, request: &Req, target: &ObjectTarget) -> Resp {
-    let id = request.q("uploadId").unwrap().to_string();
+    let id = request.query_value("uploadId").unwrap().to_string();
     let body = request.body_str();
     let order: Vec<u32> = xml_tag(&body, "PartNumber").iter().map(|n| n.parse().unwrap()).collect();
     let Some(up) = state.uploads.remove(&id) else { return Resp::error(404, "NoSuchUpload", "no such upload") };
@@ -224,7 +224,7 @@ fn complete_upload(state: &mut State, request: &Req, target: &ObjectTarget) -> R
 }
 
 fn list_parts(state: &State, request: &Req) -> Resp {
-    let id = request.q("uploadId").unwrap();
+    let id = request.query_value("uploadId").unwrap();
     let Some(up) = state.uploads.get(id) else { return Resp::error(404, "NoSuchUpload", "no such upload") };
     let mut x = String::from("<ListPartsResult><IsTruncated>false</IsTruncated>");
     for (n, part_data) in &up.parts {
@@ -235,11 +235,11 @@ fn list_parts(state: &State, request: &Req) -> Resp {
 }
 
 fn upload_part(state: &mut State, request: &Req) -> Resp {
-    let n: u32 = request.q("partNumber").unwrap().parse().unwrap();
+    let n: u32 = request.query_value("partNumber").unwrap().parse().unwrap();
     if state.fail_part == Some(n) {
         return Resp::error(400, "InvalidPart", "injected failure");
     }
-    let id = request.q("uploadId").unwrap().to_string();
+    let id = request.query_value("uploadId").unwrap().to_string();
     let data = payload(request);
     let etag = md5_hex(&data);
     match state.uploads.get_mut(&id) {
@@ -403,10 +403,10 @@ fn append_entry(x: &mut String, k: &str, stored: Option<&Stored>, versions: bool
 }
 
 fn list(state: &State, request: &Req, bucket: &str) -> Resp {
-    let prefix = request.q("prefix").unwrap_or("");
-    let delimiter = request.q("delimiter").unwrap_or("");
-    let after = request.q("continuation-token").or(request.q("start-after")).or(request.q("marker")).unwrap_or("").to_string();
-    let max = request.q("max-keys").and_then(|raw_max| raw_max.parse().ok()).unwrap_or(state.page_size).min(state.page_size);
+    let prefix = request.query_value("prefix").unwrap_or("");
+    let delimiter = request.query_value("delimiter").unwrap_or("");
+    let after = request.query_value("continuation-token").or(request.query_value("start-after")).or(request.query_value("marker")).unwrap_or("").to_string();
+    let max = request.query_value("max-keys").and_then(|raw_max| raw_max.parse().ok()).unwrap_or(state.page_size).min(state.page_size);
     let bprefix = format!("{bucket}/");
     let mut entries = collect_entries(state, &bprefix, prefix, delimiter);
     entries.retain(|(k, _)| k.as_str() > after.as_str());

@@ -36,8 +36,8 @@ fn the_stored_metadata_of_a_marker_is_kept_but_for_the_keys_of_the_operation_its
     assert_eq!(text(&metadata, "custom").as_deref(), Some("kept"));
 }
 
-#[test]
-fn a_marker_with_no_stored_metadata_takes_the_typed_replication_state_unless_it_is_healed_or_moved() {
+/// A delete marker with no stored metadata and a typed replication state.
+fn state_only_marker() -> FileInfo {
     let mut state_only = marker(MARKER_VERSION, 1_000);
     state_only.replication_state.replica_status = crate::internal::bucket::replication::REPLICA.clone();
     state_only.replication_state.replica_time_stamp = Timestamp::from_secs_nanos(8_000, 500_000_000);
@@ -48,6 +48,12 @@ fn a_marker_with_no_stored_metadata_takes_the_typed_replication_state_unless_it_
         ("arn1".to_string(), "reset-1".to_string()),
         (target_reset_header("arn2"), "reset-2".to_string()),
     ]);
+    state_only
+}
+
+#[test]
+fn a_marker_with_no_stored_metadata_takes_the_typed_replication_state_unless_it_is_healed_or_moved() {
+    let state_only = state_only_marker();
     let metadata = delete_marker_metadata(state_only.clone());
     assert_eq!(text(&metadata, &key("replica-status")).as_deref(), Some("REPLICA"));
     assert_eq!(text(&metadata, &key("replica-timestamp")).as_deref(), Some("1970-01-01T02:13:20.500Z"));
@@ -64,7 +70,11 @@ fn a_marker_with_no_stored_metadata_takes_the_typed_replication_state_unless_it_
     no_stamps.replication_state.replication_status_internal = "arn=PENDING;".to_string();
     let metadata = delete_marker_metadata(no_stamps);
     assert_eq!(metadata.len(), 2);
+}
 
+#[test]
+fn a_marker_with_replication_state_that_is_healed_or_moved_or_has_metadata_uses_none_of_it() {
+    let state_only = state_only_marker();
     // The same state on a marker that is healed, or moved, or has stored metadata, is not used.
     let mut healed = state_only.clone();
     healed.set_healing();

@@ -218,7 +218,7 @@ async fn replicated_multipart_validates_the_source_version_id() {
     for item in ["null", "6f1d8f44-2a1f-4a6e-9c8c-0d6a3c1c8a11"] {
         let ok = PutObjectOptions { internal: crate::AdvancedPutOptions { source_version_id: item.into(), ..Default::default() }, ..Default::default() };
         test_core.new_multipart_upload(&(), "bucket", "o", ok).await.unwrap();
-        assert_eq!(s3.fake.last().q("versionId"), Some(item));
+        assert_eq!(s3.fake.last().query_value("versionId"), Some(item));
     }
 }
 

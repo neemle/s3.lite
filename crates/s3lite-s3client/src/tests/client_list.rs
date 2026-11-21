@@ -38,11 +38,11 @@ async fn recursive_listing_pages_through_all_keys() {
     assert_eq!(got[0].e_tag.len(), 32);
     let requests = s3.fake.requests();
     assert_eq!(requests.len(), 4, "7 keys in pages of 2");
-    assert_eq!(requests[0].q("list-type"), Some("2"));
-    assert_eq!(requests[0].q("fetch-owner"), Some("true"));
-    assert_eq!(requests[0].q("encoding-type"), Some("url"));
-    assert!(requests[1].q("continuation-token").is_some());
-    assert_eq!(requests[0].q("delimiter"), Some(""));
+    assert_eq!(requests[0].query_value("list-type"), Some("2"));
+    assert_eq!(requests[0].query_value("fetch-owner"), Some("true"));
+    assert_eq!(requests[0].query_value("encoding-type"), Some("url"));
+    assert!(requests[1].query_value("continuation-token").is_some());
+    assert_eq!(requests[0].query_value("delimiter"), Some(""));
 }
 
 #[tokio::test]

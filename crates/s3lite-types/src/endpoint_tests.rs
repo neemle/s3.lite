@@ -11,8 +11,8 @@ fn parse_error(arg: &str) -> String {
     new_endpoint(arg).unwrap_err().to_string()
 }
 
-/// A URL style endpoint on `host` (with its port) at `path`, placed in the layout.
-fn placed(host: &str, path: &str, is_local: bool, pool_idx: i64, set_idx: i64, disk_idx: i64) -> Endpoint {
+/// A URL style endpoint on `host` (with its port) at `path`, placed in the layout at (pool, set, disk).
+fn placed(host: &str, path: &str, is_local: bool, (pool_idx, set_idx, disk_idx): (i64, i64, i64)) -> Endpoint {
     let mut result = endpoint(&format!("http://{host}{path}"));
     result.is_local = is_local;
     result.pool_idx = pool_idx;
@@ -23,7 +23,7 @@ fn placed(host: &str, path: &str, is_local: bool, pool_idx: i64, set_idx: i64, d
 
 /// A remote endpoint whose host cannot be parsed (a URL with such a host is not an endpoint, so it is set by hand).
 fn on_unparsable_host(path: &str) -> Endpoint {
-    let mut result = placed("node9:9000", path, false, 1, 0, 2);
+    let mut result = placed("node9:9000", path, false, (1, 0, 2));
     result.url.host = "bad host:9000".to_string();
     result
 }
@@ -39,13 +39,13 @@ fn cluster() -> EndpointServerPools {
             "http://node{1...2}:9000/d{1...2}",
             2,
             vec![
-                placed("node1:9000", "/d1", true, 0, 0, 0),
-                placed("node1:9000", "/d2", true, 0, 0, 1),
-                placed("node2:9000", "/d1", false, 0, 1, 0),
-                placed("node2:9000", "/d2", false, 0, 1, 1),
+                placed("node1:9000", "/d1", true, (0, 0, 0)),
+                placed("node1:9000", "/d2", true, (0, 0, 1)),
+                placed("node2:9000", "/d1", false, (0, 1, 0)),
+                placed("node2:9000", "/d2", false, (0, 1, 1)),
             ],
         ),
-        pool("http://node{1,3}:9000/d3", 1, vec![placed("node1:9000", "/d3", true, 1, 0, 0), placed("node3:9000", "/d1", false, 1, 0, 1)]),
+        pool("http://node{1,3}:9000/d3", 1, vec![placed("node1:9000", "/d3", true, (1, 0, 0)), placed("node3:9000", "/d1", false, (1, 0, 1))]),
     ])
 }
 
@@ -182,9 +182,9 @@ fn only_a_single_pool_given_without_ellipses_is_legacy() {
 #[test]
 fn a_pool_is_added_unless_one_of_its_endpoints_exists() {
     let mut pools = EndpointServerPools::default();
-    pools.add_entry(pool("a", 1, vec![placed("node1:9000", "/d1", true, 0, 0, 0)])).unwrap();
-    pools.add_entry(pool("b", 1, vec![placed("node1:9000", "/d2", true, 1, 0, 0)])).unwrap();
-    let duplicate = pool("c", 1, vec![placed("node2:9000", "/d1", false, 2, 0, 0), placed("node1:9000", "/d2", true, 2, 0, 1)]);
+    pools.add_entry(pool("a", 1, vec![placed("node1:9000", "/d1", true, (0, 0, 0))])).unwrap();
+    pools.add_entry(pool("b", 1, vec![placed("node1:9000", "/d2", true, (1, 0, 0))])).unwrap();
+    let duplicate = pool("c", 1, vec![placed("node2:9000", "/d1", false, (2, 0, 0)), placed("node1:9000", "/d2", true, (2, 0, 1))]);
     assert_eq!(pools.add_entry(duplicate).unwrap_err().to_string(), "duplicate endpoints found");
     assert_eq!(pools.len(), 2, "the refused pool is not added");
 }
@@ -195,7 +195,7 @@ fn the_local_host_is_the_first_local_endpoint_or_the_server_address() {
     let server = EndpointCtx::default();
     assert_eq!(pools.localhost(&server), "http://node1:9000");
 
-    let no_local = EndpointServerPools(vec![pool("p", 1, vec![placed("node2:9000", "/d1", false, 0, 0, 0), endpoint("/tmp/path-disk")])]);
+    let no_local = EndpointServerPools(vec![pool("p", 1, vec![placed("node2:9000", "/d1", false, (0, 0, 0)), endpoint("/tmp/path-disk")])]);
     let configured = EndpointCtx { srv_host: "10.0.0.5".to_string(), srv_port: "9100".to_string(), is_tls: true, ..EndpointCtx::default() };
     assert_eq!(no_local.localhost(&configured), "https://10.0.0.5:9100");
     let any_interface = no_local.localhost(&server);
@@ -208,7 +208,7 @@ fn grid_hosts_list_every_node_once_and_name_the_local_one() {
     let (hosts, local) = cluster().grid_hosts();
     assert_eq!(hosts, vec!["http://node1:9000", "http://node2:9000", "http://node3:9000"]);
     assert_eq!(local, "http://node1:9000");
-    let (hosts, local) = EndpointServerPools(vec![pool("p", 1, vec![placed("node2:9000", "/d1", false, 0, 0, 0)])]).grid_hosts();
+    let (hosts, local) = EndpointServerPools(vec![pool("p", 1, vec![placed("node2:9000", "/d1", false, (0, 0, 0))])]).grid_hosts();
     assert_eq!((hosts, local), (vec!["http://node2:9000".to_string()], String::new()));
 }
 
@@ -267,7 +267,7 @@ fn endpoints_name_their_drives_by_index() {
 #[test]
 fn the_local_peer_is_the_first_local_url_host_or_the_server_address() {
     assert_eq!(get_local_peer(&cluster(), "ignored", "9000"), "node1:9000");
-    let remote_and_paths = EndpointServerPools(vec![pool("p", 1, vec![placed("node2:9000", "/d1", false, 0, 0, 0), endpoint("/tmp/path-disk")])]);
+    let remote_and_paths = EndpointServerPools(vec![pool("p", 1, vec![placed("node2:9000", "/d1", false, (0, 0, 0)), endpoint("/tmp/path-disk")])]);
     assert_eq!(get_local_peer(&remote_and_paths, "10.0.0.5", "9100"), "10.0.0.5:9100");
     assert_eq!(get_local_peer(&remote_and_paths, "", "9100"), "127.0.0.1:9100");
 }

@@ -154,8 +154,6 @@ async fn s3_front(app: &'static AppState, scratch: Scratch, faults: Arc<Faults>,
     if faults.s3_failing.load(std::sync::atomic::Ordering::SeqCst) {
         return answer(503, "<Error><Code>ServiceUnavailable</Code><Message>failing on purpose</Message></Error>".to_string());
     }
-    let ctx = Ctx::background();
-    let server_objects = app.infra.object_layer().expect("object layer");
     let path = request.uri().path().trim_matches('/').to_string();
     let query = request.uri().query().unwrap_or_default().to_string();
     let method = request.method().as_str().to_string();
@@ -163,25 +161,43 @@ async fn s3_front(app: &'static AppState, scratch: Scratch, faults: Arc<Faults>,
         return scratch_object(&scratch, &method, &path, request).await;
     }
     match (method.as_str(), path.as_str(), query.as_str()) {
-        ("GET", "", _) => {
-            let buckets = server_objects.list_buckets(&ctx, BucketOptions::default()).await.unwrap_or_default();
-            let listed: String = buckets.iter().map(|bucket| format!("<Bucket><Name>{}</Name><CreationDate>{}</CreationDate></Bucket>", bucket.name, bucket.created.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))).collect();
-            answer(200, format!("<ListAllMyBucketsResult><Owner><ID>site</ID></Owner><Buckets>{listed}</Buckets></ListAllMyBucketsResult>"))
-        }
+        ("GET", "", _) => list_buckets_answer(app).await,
         ("GET" | "HEAD", "minio/health/live" | "minio/health/ready", _) => answer(200, String::new()),
-        ("HEAD", bucket, "") => {
-            let found = server_objects.get_bucket_info(&ctx, bucket, BucketOptions::default()).await.is_ok();
-            answer(if found { 200 } else { 404 }, String::new())
-        }
-        ("GET", bucket, "versioning=" | "versioning") => {
-            let status = if app.buckets.bucket_versioning_sys.enabled(bucket).await { "<Status>Enabled</Status>" } else { "" };
-            answer(200, format!("<VersioningConfiguration>{status}</VersioningConfiguration>"))
-        }
-        ("GET", bucket, "object-lock=" | "object-lock") => match app.buckets.bucket_object_lock_sys.get_value(bucket).await {
-            Ok(config) if config.lock_enabled => answer(200, "<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled></ObjectLockConfiguration>".to_string()),
-            _ => answer(404, "<Error><Code>ObjectLockConfigurationNotFoundError</Code><Message>no lock</Message></Error>".to_string()),
-        },
+        ("HEAD", bucket, "") => bucket_head_answer(app, bucket).await,
+        ("GET", bucket, "versioning=" | "versioning") => versioning_answer(app, bucket).await,
+        ("GET", bucket, "object-lock=" | "object-lock") => object_lock_answer(app, bucket).await,
         _ => answer(501, "<Error><Code>NotImplemented</Code><Message>not served by the site fake</Message></Error>".to_string()),
+    }
+}
+
+/// The bucket listing (`GET /`) of the site.
+async fn list_buckets_answer(app: &'static AppState) -> http::Response<Body> {
+    let ctx = Ctx::background();
+    let server_objects = app.infra.object_layer().expect("object layer");
+    let buckets = server_objects.list_buckets(&ctx, BucketOptions::default()).await.unwrap_or_default();
+    let listed: String = buckets.iter().map(|bucket| format!("<Bucket><Name>{}</Name><CreationDate>{}</CreationDate></Bucket>", bucket.name, bucket.created.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))).collect();
+    answer(200, format!("<ListAllMyBucketsResult><Owner><ID>site</ID></Owner><Buckets>{listed}</Buckets></ListAllMyBucketsResult>"))
+}
+
+/// `HEAD /bucket`: 200 when the site has the bucket, else 404.
+async fn bucket_head_answer(app: &'static AppState, bucket: &str) -> http::Response<Body> {
+    let ctx = Ctx::background();
+    let server_objects = app.infra.object_layer().expect("object layer");
+    let found = server_objects.get_bucket_info(&ctx, bucket, BucketOptions::default()).await.is_ok();
+    answer(if found { 200 } else { 404 }, String::new())
+}
+
+/// `GET /bucket?versioning`.
+async fn versioning_answer(app: &'static AppState, bucket: &str) -> http::Response<Body> {
+    let status = if app.buckets.bucket_versioning_sys.enabled(bucket).await { "<Status>Enabled</Status>" } else { "" };
+    answer(200, format!("<VersioningConfiguration>{status}</VersioningConfiguration>"))
+}
+
+/// `GET /bucket?object-lock`.
+async fn object_lock_answer(app: &'static AppState, bucket: &str) -> http::Response<Body> {
+    match app.buckets.bucket_object_lock_sys.get_value(bucket).await {
+        Ok(config) if config.lock_enabled => answer(200, "<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled></ObjectLockConfiguration>".to_string()),
+        _ => answer(404, "<Error><Code>ObjectLockConfigurationNotFoundError</Code><Message>no lock</Message></Error>".to_string()),
     }
 }
 
@@ -218,6 +234,20 @@ async fn answer_call(mut routes: tonic::service::Routes, app: &'static AppState,
     routes.call(request).await.map(|response| response.map(Body::new))
 }
 
+/// The accept loop of a site: every connection of a peer is served by the RPC routes and the S3 front.
+async fn accept_peers(listener: TcpListener, routes: tonic::service::Routes, app: &'static AppState, front: (Scratch, Arc<Faults>)) {
+    let mut connections = JoinSet::new();
+    loop {
+        let Ok((stream, _)) = listener.accept().await else { return };
+        let (routes, front) = (routes.clone(), front.clone());
+        let service = hyper::service::service_fn(move |request: http::Request<hyper::body::Incoming>| answer_call(routes.clone(), app, front.clone(), request));
+        connections.spawn(async move {
+            let builder = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new());
+            let _ = builder.serve_connection(TokioIo::new(stream), service).await;
+        });
+    }
+}
+
 /// One site: a server of the services layer and the loopback listener its peers call.
 pub struct SiteNode {
     pub server: TestServer,
@@ -242,18 +272,7 @@ impl SiteNode {
         let app = self.server.app;
         let routes = s3lite_sitepb::routes(FaultyBackend { inner: SiteRpc { app }, faults: self.faults.clone() });
         let (scratch, faults) = (self.scratch.clone(), self.faults.clone());
-        let front = tokio::spawn(async move {
-            let mut connections = JoinSet::new();
-            loop {
-                let Ok((stream, _)) = listener.accept().await else { return };
-                let (routes, scratch, faults) = (routes.clone(), scratch.clone(), faults.clone());
-                let service = hyper::service::service_fn(move |request: http::Request<hyper::body::Incoming>| answer_call(routes.clone(), app, (scratch.clone(), faults.clone()), request));
-                connections.spawn(async move {
-                    let builder = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new());
-                    let _ = builder.serve_connection(TokioIo::new(stream), service).await;
-                });
-            }
-        });
+        let front = tokio::spawn(accept_peers(listener, routes, app, (scratch, faults)));
         *self.front.lock().unwrap() = Some(front);
     }
 

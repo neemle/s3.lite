@@ -41,8 +41,8 @@ async fn version_listings_continue_with_either_marker_and_end_on_the_last_page()
     let items = collect(client(&fake).list_objects(&(), "bucket", ListObjectsOptions { with_versions: true, recursive: true, ..Default::default() })).await;
     assert_eq!(items.len(), 3);
     let requests = fake.requests();
-    assert_eq!((requests[1].q("version-id-marker"), requests[1].q("key-marker")), (Some("v1"), None));
-    assert_eq!((requests[2].q("key-marker"), requests[2].q("version-id-marker")), (Some("k2"), None));
+    assert_eq!((requests[1].query_value("version-id-marker"), requests[1].query_value("key-marker")), (Some("v1"), None));
+    assert_eq!((requests[2].query_value("key-marker"), requests[2].query_value("version-id-marker")), (Some("k2"), None));
 }
 
 #[tokio::test]
@@ -54,7 +54,7 @@ async fn stat_object_partial_reads_partial_content_and_every_405() {
     let (info, error) = client(&s3.fake).stat_object_partial(&(), "bucket", "o", options).await;
     assert!(error.is_none() && info.size == 4, "206: {error:?}");
     // 405 means a delete marker only for a given version
-    let fake = Fake::start(|request| if request.q("versionId").is_some() { Resp::new(405) } else { Resp::new(405).header("x-amz-delete-marker", "true") }).await;
+    let fake = Fake::start(|request| if request.query_value("versionId").is_some() { Resp::new(405) } else { Resp::new(405).header("x-amz-delete-marker", "true") }).await;
     let c = client(&fake);
     let (_, error) = c.stat_object_partial(&(), "bucket", "o", GetObjectOptions::default()).await;
     assert_eq!(to_error_response(&error.unwrap()).code, "MethodNotAllowed");

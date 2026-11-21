@@ -37,7 +37,7 @@ fn a_key_value_filter_needs_a_key_and_matches_by_key_and_wildcard_value() {
 }
 
 #[test]
-fn a_retry_policy_takes_a_duration_as_text_or_number_and_refuses_negative_values() {
+fn a_retry_policy_takes_a_duration_as_text_or_a_number() {
     let retry = |json: &str| serde_json::from_str::<BatchJobRetry>(json);
     assert_eq!(retry(r#"{"attempts":3,"delay":"1s"}"#).unwrap().delay, 1_000_000_000);
     assert_eq!(retry(r#"{"delay":"250ms"}"#).unwrap().delay, 250_000_000);
@@ -46,10 +46,18 @@ fn a_retry_policy_takes_a_duration_as_text_or_number_and_refuses_negative_values
     assert_eq!(retry(r#"{"delay":" 42 "}"#).unwrap().delay, 42, "text that is a number counts nanoseconds");
     assert_eq!(retry(r#"{"delay":null}"#).unwrap().delay, 0);
     assert_eq!(retry("{}").unwrap().attempts, 0);
+}
+
+#[test]
+fn a_retry_policy_refuses_what_is_no_duration_and_writes_its_delay_as_a_number() {
+    let retry = |json: &str| serde_json::from_str::<BatchJobRetry>(json);
     assert!(retry(r#"{"delay":"soon"}"#).is_err());
     assert!(retry(r#"{"delay":[1]}"#).is_err(), "a duration is a number or a text");
     assert_eq!(serde_json::to_value(retry(r#"{"attempts":2,"delay":"2ns"}"#).unwrap()).unwrap(), serde_json::json!({"attempts": 2, "delay": 2}));
+}
 
+#[test]
+fn a_retry_policy_with_a_negative_value_is_not_valid() {
     let invalid = |attempts: i64, delay: i64| BatchJobRetry { line: 1, col: 5, attempts, delay };
     assert!(invalid(0, 0).ensure_valid().is_ok());
     for refused in [invalid(-1, 0), invalid(0, -1)] {

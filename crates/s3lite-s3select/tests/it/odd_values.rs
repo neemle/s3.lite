@@ -50,6 +50,17 @@ fn the_spellings_of_a_boolean_in_a_restore_request() {
     assert!(error.contains("invalid syntax"), "{error}");
 }
 
+/// Runs the query over `text` read as `compression` through a source that fails after `fail_after` bytes: an error of the stream or of the request.
+async fn check_failing_source(text: &[u8], compression: &str, input: &str, fail_after: usize) {
+    let outcome = run_failing(text, fail_after, &request("select count(*) from s3object", input, CSV_OUT)).await;
+    if compression == "ZSTD" && fail_after == 0 {
+        // (the zstd reader takes a source that fails before its first byte for an empty stream)
+        assert_eq!(outcome.records, "0\n", "{outcome:?}");
+        return;
+    }
+    assert!(outcome.stream_error.is_some() || outcome.request_error.is_some(), "{compression} after {fail_after} bytes: {outcome:?}");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn compressed_objects_that_cannot_be_read_end_with_an_error() {
     let text: String = (0..3_000).map(|row| format!("{row},name{}\n", row % 97)).collect();
@@ -58,14 +69,7 @@ async fn compressed_objects_that_cannot_be_read_end_with_an_error() {
         // the bytes of the text are not a stream of the compression: what Open says depends on the format, and the source that fails
         // in the middle of the stream says that it did
         for fail_after in [0usize, 3, 10, 40] {
-            let outcome = run_failing(text.as_bytes(), fail_after, &request("select count(*) from s3object", &input, CSV_OUT)).await;
-            if compression == "ZSTD" && fail_after == 0 {
-                // (the zstd reader takes a source that fails before its first byte for an empty stream)
-                assert_eq!(outcome.records, "0
-", "{outcome:?}");
-                continue;
-            }
-            assert!(outcome.stream_error.is_some() || outcome.request_error.is_some(), "{compression} after {fail_after} bytes: {outcome:?}");
+            check_failing_source(text.as_bytes(), compression, &input, fail_after).await;
         }
         let outcome = run(text.as_bytes(), &request("select count(*) from s3object", &input, CSV_OUT)).await;
         assert!(outcome.stream_error.is_some() || outcome.request_error.is_some(), "{compression}: {outcome:?}");

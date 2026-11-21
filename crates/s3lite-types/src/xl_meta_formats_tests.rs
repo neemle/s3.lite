@@ -204,7 +204,12 @@ fn the_compression_indexes_written_by_the_releases_of_a_known_issue_are_cleared_
     assert!(indexes_after_load(compressed_object(WINDOW, &[1 << 20, 2 << 20], both()), 2).is_empty(), "all of them empty: the field goes");
     assert!(indexes_after_load(compressed_object(WINDOW, &[1 << 20, 1 << 20], vec![vec![1], vec![]]), 1).is_empty());
     assert!(indexes_after_load(compressed_object(WINDOW, &[1 << 20], vec![vec![1], vec![2]]), 2).is_empty(), "more indexes than parts");
+}
 
+#[test]
+fn compression_indexes_are_left_alone_outside_the_window_or_when_there_is_nothing_to_clear() {
+    let sizes = [4 << 20, 9 << 20];
+    let both = || vec![vec![1u8, 2], vec![3u8]];
     // Not in the window, or written by the current metadata version: left alone.
     for untouched in [compressed_object(1_600_000_000, &sizes, both()), compressed_object(1_800_000_000, &sizes, both())] {
         assert_eq!(indexes_after_load(untouched, 2), both());

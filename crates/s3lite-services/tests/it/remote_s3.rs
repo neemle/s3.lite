@@ -227,7 +227,7 @@ fn put_object_call(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
 
 fn delete_object_call(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
     if request.has_query("uploadId") {
-        state.uploads.remove(request.q("uploadId").unwrap_or_default());
+        state.uploads.remove(request.query_value("uploadId").unwrap_or_default());
         return Resp::new(204);
     }
     if request.has_query("tagging") {
@@ -246,7 +246,7 @@ fn put_object(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
 
 fn find_version<'a>(state: &'a mut RemoteState, request: &Req, key: &str) -> Option<&'a mut RemoteVersion> {
     let versions = state.versions.get_mut(key)?;
-    match request.q("versionId") {
+    match request.query_value("versionId") {
         Some(version_id) => versions.iter_mut().find(|version| version.version_id == version_id),
         None => versions.last_mut(),
     }
@@ -284,7 +284,7 @@ fn read_object(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
     let head = request.method == "HEAD";
     let missing = || if head { Resp::new(404) } else { error(404, "NoSuchKey", "the key does not exist") };
     let Some(version) = find_version(state, request, key).map(|version| version.clone()) else {
-        return if request.has_query("versionId") && head { Resp::new(404).header("x-amz-version-id", request.q("versionId").unwrap_or_default()) } else { missing() };
+        return if request.has_query("versionId") && head { Resp::new(404).header("x-amz-version-id", request.query_value("versionId").unwrap_or_default()) } else { missing() };
     };
     if version.delete_marker {
         return Resp::new(if request.has_query("versionId") { 405 } else { 404 }).header("x-amz-delete-marker", "true").header("x-amz-version-id", &version.version_id);
@@ -304,7 +304,7 @@ fn read_object(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
 }
 
 fn delete_object(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
-    if let Some(version_id) = request.q("versionId") {
+    if let Some(version_id) = request.query_value("versionId") {
         if request.header("x-minio-source-deletemarker") == Some("true") {
             // a replicated delete marker keeps the version ID it has at the source
             state.versions.entry(key.to_string()).or_default().push(RemoteVersion { version_id: version_id.to_string(), delete_marker: true, ..Default::default() });
@@ -374,10 +374,10 @@ fn start_upload(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
 }
 
 fn put_part(state: &mut RemoteState, request: &Req) -> Resp {
-    let part_number: u32 = request.q("partNumber").and_then(|number| number.parse().ok()).unwrap_or(0);
+    let part_number: u32 = request.query_value("partNumber").and_then(|number| number.parse().ok()).unwrap_or(0);
     let data = decoded_body(request);
     let etag = hex::encode(Md5::digest(&data));
-    match state.uploads.get_mut(request.q("uploadId").unwrap_or_default()) {
+    match state.uploads.get_mut(request.query_value("uploadId").unwrap_or_default()) {
         Some(upload) => {
             upload.parts.insert(part_number, data);
             Resp::ok().header("ETag", &format!("\"{etag}\""))
@@ -387,7 +387,7 @@ fn put_part(state: &mut RemoteState, request: &Req) -> Resp {
 }
 
 fn complete_upload(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
-    let Some(upload) = state.uploads.remove(request.q("uploadId").unwrap_or_default()) else {
+    let Some(upload) = state.uploads.remove(request.query_value("uploadId").unwrap_or_default()) else {
         return error(404, "NoSuchUpload", "no such upload");
     };
     let body = request.body_str();

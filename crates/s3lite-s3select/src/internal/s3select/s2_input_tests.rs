@@ -13,8 +13,8 @@ use super::{new_progress_reader, CompressionType, ProgressReaderHandle};
 struct Mem(Cursor<Vec<u8>>);
 
 impl Read for Mem {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.0.read(p)
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buffer)
     }
 }
 
@@ -29,8 +29,8 @@ fn dir() -> PathBuf {
 }
 
 fn manifest() -> Vec<Value> {
-    let m: Value = serde_json::from_slice(&std::fs::read(dir().join("manifest.json")).unwrap()).unwrap();
-    m["cases"].as_array().unwrap().clone()
+    let parsed: Value = serde_json::from_slice(&std::fs::read(dir().join("manifest.json")).unwrap()).unwrap();
+    parsed["cases"].as_array().unwrap().clone()
 }
 
 fn sha(bytes: &[u8]) -> String {
@@ -38,10 +38,10 @@ fn sha(bytes: &[u8]) -> String {
 }
 
 /// Decodes `file` through the S3 Select progress reader; returns (plain, scanned bytes, processed bytes).
-fn decode(file: &str, t: CompressionType) -> std::io::Result<(Vec<u8>, i64, i64)> {
+fn decode(file: &str, compression: CompressionType) -> std::io::Result<(Vec<u8>, i64, i64)> {
     let raw = std::fs::read(dir().join(file)).unwrap();
     let raw_len = raw.len() as i64;
-    let pr = new_progress_reader(Box::new(Mem(Cursor::new(raw))), t).expect("newProgressReader");
+    let pr = new_progress_reader(Box::new(Mem(Cursor::new(raw))), compression).expect("newProgressReader");
     let mut out = Vec::new();
     ProgressReaderHandle(pr.clone()).read_to_end(&mut out)?;
     let (scanned, processed) = pr.stats();
@@ -52,10 +52,10 @@ fn decode(file: &str, t: CompressionType) -> std::io::Result<(Vec<u8>, i64, i64)
 #[test]
 fn s2_type_reads_go_s2_streams() {
     let mut n = 0;
-    for c in manifest().iter().filter(|c| c["kind"] == "s2stream") {
-        let (name, file) = (c["name"].as_str().unwrap(), c["file"].as_str().unwrap());
-        let (plain, _, processed) = decode(file, CompressionType::S2).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(sha(&plain), c["sha256"].as_str().unwrap(), "{name}");
+    for case in manifest().iter().filter(|case| case["kind"] == "s2stream") {
+        let (name, file) = (case["name"].as_str().unwrap(), case["file"].as_str().unwrap());
+        let (plain, _, processed) = decode(file, CompressionType::S2).unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(sha(&plain), case["sha256"].as_str().unwrap(), "{name}");
         assert_eq!(processed, plain.len() as i64, "{name}: processed counts decompressed bytes");
         n += 1;
     }
@@ -65,20 +65,20 @@ fn s2_type_reads_go_s2_streams() {
 #[test]
 fn s2_type_reads_go_snappy_streams() {
     // Go's s2.NewReader decodes the snappy framing too.
-    for c in manifest().iter().filter(|c| c["kind"] == "snappystream") {
-        let name = c["name"].as_str().unwrap();
-        let (plain, _, _) = decode(c["file"].as_str().unwrap(), CompressionType::S2).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(sha(&plain), c["sha256"].as_str().unwrap(), "{name}");
+    for case in manifest().iter().filter(|case| case["kind"] == "snappystream") {
+        let name = case["name"].as_str().unwrap();
+        let (plain, _, _) = decode(case["file"].as_str().unwrap(), CompressionType::S2).unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(sha(&plain), case["sha256"].as_str().unwrap(), "{name}");
     }
 }
 
 #[test]
 fn snappy_type_reads_go_snappy_streams() {
     let mut n = 0;
-    for c in manifest().iter().filter(|c| c["kind"] == "snappystream") {
-        let name = c["name"].as_str().unwrap();
-        let (plain, _, _) = decode(c["file"].as_str().unwrap(), CompressionType::Snappy).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(sha(&plain), c["sha256"].as_str().unwrap(), "{name}");
+    for case in manifest().iter().filter(|case| case["kind"] == "snappystream") {
+        let name = case["name"].as_str().unwrap();
+        let (plain, _, _) = decode(case["file"].as_str().unwrap(), CompressionType::Snappy).unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(sha(&plain), case["sha256"].as_str().unwrap(), "{name}");
         n += 1;
     }
     assert!(n >= 3, "expected the Go snappy stream vectors, got {n}");
@@ -87,16 +87,16 @@ fn snappy_type_reads_go_snappy_streams() {
 #[test]
 fn snappy_type_reads_s2_snappycompat_streams_within_64k_blocks() {
     // WriterSnappyCompat output is a snappy stream; blocks are <= 64KiB for the small inputs.
-    let c = manifest().into_iter().find(|c| c["name"] == "text100k_snappycompat").expect("text100k_snappycompat");
-    let (plain, _, _) = decode(c["file"].as_str().unwrap(), CompressionType::Snappy).unwrap();
-    assert_eq!(sha(&plain), c["sha256"].as_str().unwrap());
+    let case = manifest().into_iter().find(|case| case["name"] == "text100k_snappycompat").expect("text100k_snappycompat");
+    let (plain, _, _) = decode(case["file"].as_str().unwrap(), CompressionType::Snappy).unwrap();
+    assert_eq!(sha(&plain), case["sha256"].as_str().unwrap());
 }
 
 #[test]
 fn s2_type_rejects_corrupt_stream() {
     // flipped payload byte: the chunk CRC must fail, as in Go (and the error surfaces from read, not a panic)
-    let c = manifest().into_iter().find(|c| c["name"] == "text100k_ref").expect("text100k_ref");
-    let mut raw = std::fs::read(dir().join(c["file"].as_str().unwrap())).unwrap();
+    let case = manifest().into_iter().find(|case| case["name"] == "text100k_ref").expect("text100k_ref");
+    let mut raw = std::fs::read(dir().join(case["file"].as_str().unwrap())).unwrap();
     let at = raw.len() / 2;
     raw[at] ^= 0xff;
     let pr = new_progress_reader(Box::new(Mem(Cursor::new(raw))), CompressionType::S2).unwrap();

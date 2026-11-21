@@ -306,13 +306,18 @@ fn stored_version() -> FileInfo {
 }
 
 #[test]
-fn a_version_converts_to_the_object_a_client_sees() {
+fn a_version_converts_to_the_object_a_client_sees_with_layout_and_times() {
     let object_info = stored_version().to_object_info(&NoDecrypter, "bucket", "dir/object", false);
     assert_eq!((object_info.bucket.as_str(), object_info.name.as_str(), object_info.is_dir), ("bucket", "dir/object", false));
     assert_eq!((object_info.data_blocks, object_info.parity_blocks, object_info.size), (4, 2, 42));
     assert_eq!((object_info.is_latest, object_info.delete_marker, object_info.legacy, object_info.num_versions), (true, false, true, 3));
     assert_eq!((object_info.mod_time, object_info.successor_mod_time), (moment(1_700_000_000), moment(1_700_000_100)));
     assert_eq!(object_info.version_id, "", "an unversioned bucket has no version ids");
+}
+
+#[test]
+fn a_converted_version_carries_its_headers_tags_and_parts() {
+    let object_info = stored_version().to_object_info(&NoDecrypter, "bucket", "dir/object", false);
     assert_eq!((object_info.content_type.as_str(), object_info.content_encoding.as_str(), object_info.cache_control.as_str()), ("text/plain", "gzip", "no-cache"));
     assert_eq!((object_info.e_tag.as_str(), object_info.user_tags.as_str()), ("abc123", "k=v"));
     assert_eq!(object_info.expires, moment(1_700_000_000));

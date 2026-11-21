@@ -87,7 +87,10 @@ fn only_a_complete_version_of_a_known_type_is_valid() {
     assert!(!XlMetaV2Version { type_: OBJECT_TYPE, ..Default::default() }.valid(), "an object type without an object");
     assert!(!XlMetaV2Version { type_: DELETE_TYPE, ..Default::default() }.valid());
     assert!(!XlMetaV2Version { type_: LEGACY_TYPE, ..Default::default() }.valid());
+}
 
+#[test]
+fn a_version_with_an_invalid_field_is_not_valid() {
     assert!(!object_version(XlMetaV2Object { erasure_algorithm: INVALID_ERASURE_ALGO, ..stored_object() }).valid());
     assert!(!object_version(XlMetaV2Object { bitrot_checksum_algo: INVALID_CHECKSUM_ALGO, ..stored_object() }).valid());
     assert!(!object_version(XlMetaV2Object { erasure_m: 1, erasure_n: 2, ..stored_object() }).valid(), "more parity than data");
@@ -107,7 +110,10 @@ fn a_version_tells_its_id_time_and_data_directory_by_type() {
     assert_eq!(marker.get_version_id(), version_bytes(MARKER_VERSION));
     assert_eq!(marker.get_mod_time().unix_nanos(), 2_000 * SECOND);
     assert_eq!(marker.get_data_dir(), "", "a delete marker has no data");
+}
 
+#[test]
+fn a_legacy_or_unknown_version_tells_its_id_time_and_data_directory() {
     let legacy = legacy_version(legacy_object());
     assert_eq!(legacy.get_version_id(), [0; 16], "a legacy object is the null version");
     assert_eq!(legacy.get_mod_time().unix_nanos(), 500 * SECOND);
@@ -146,7 +152,10 @@ fn the_signature_ignores_what_differs_between_the_drives_of_a_set() {
     let mut with_system = stored_object();
     with_system.meta_sys.insert("k".to_string(), vec![1]);
     assert_ne!(base.get_signature(), object_version(with_system).get_signature(), "the system metadata is part of it");
+}
 
+#[test]
+fn the_signature_of_a_marker_or_a_legacy_object_ignores_the_drive_as_well() {
     let marker = stored_marker();
     let mut other_marker = stored_marker();
     other_marker.meta_sys.insert("k".to_string(), vec![1]);
@@ -230,8 +239,8 @@ fn the_transition_state_is_recorded_and_the_restore_headers_removed() {
     assert_eq!(text(&META_TIER_NAME), "COLD");
 }
 
-#[test]
-fn an_object_version_becomes_the_file_info_of_the_object_layer() {
+/// An object version with user and system metadata of every kind the conversion keeps or drops, and a version written by 42.
+fn rich_object_version() -> XlMetaV2Version {
     let mut stored = stored_object();
     stored.meta_user.insert("content-type".to_string(), "text/plain".to_string());
     stored.meta_user.insert(xhttp::AMZ_META_UNENCRYPTED_CONTENT_LENGTH.to_string(), "10".to_string());
@@ -243,9 +252,12 @@ fn an_object_version_becomes_the_file_info_of_the_object_layer() {
     stored.meta_sys.insert(key("actual-size"), b"10".to_vec());
     stored.meta_sys.insert("not-internal".to_string(), b"dropped".to_vec());
     stored.meta_sys.insert(key("crc"), vec![1, 2, 3]);
-    let version = XlMetaV2Version { written_by_version: 42, ..object_version(stored) };
+    XlMetaV2Version { written_by_version: 42, ..object_version(stored) }
+}
 
-    let file_info = version.to_file_info("bucket", "object", true).unwrap();
+#[test]
+fn an_object_version_becomes_the_file_info_of_the_object_layer() {
+    let file_info = rich_object_version().to_file_info("bucket", "object", true).unwrap();
     assert_eq!((file_info.volume.as_str(), file_info.name.as_str()), ("bucket", "object"));
     assert_eq!((file_info.version_id.as_str(), file_info.data_dir.as_str()), (FIRST_VERSION, FIRST_DIR));
     assert_eq!((file_info.size, file_info.mod_time.unix_nanos(), file_info.written_by_version), (10, 1_000 * SECOND, 42));
@@ -253,10 +265,23 @@ fn an_object_version_becomes_the_file_info_of_the_object_layer() {
     assert_eq!((file_info.parts[0].number, file_info.parts[0].size, file_info.parts[0].actual_size), (1, 6, 6));
     assert_eq!((file_info.parts[0].e_tag.as_str(), file_info.parts[1].e_tag.as_str()), ("etag-1", "etag-2"));
     assert_eq!((file_info.parts[0].index.clone(), file_info.parts[1].index.clone()), (vec![7], Vec::new()));
+}
+
+#[test]
+fn the_erasure_layout_of_an_object_version_is_reported() {
+    let file_info = rich_object_version().to_file_info("bucket", "object", true).unwrap();
     assert_eq!(file_info.erasure.algorithm, "ReedSolomon");
     assert_eq!((file_info.erasure.data_blocks, file_info.erasure.parity_blocks, file_info.erasure.index), (2, 2, 3));
     assert_eq!(file_info.erasure.distribution, vec![1, 2, 3, 4]);
     assert_eq!(file_info.erasure.block_size, 1 << 20);
+
+    let without_parts = rich_object_version().to_file_info("bucket", "object", false).unwrap();
+    assert!(without_parts.parts.is_empty());
+}
+
+#[test]
+fn the_metadata_of_an_object_version_keeps_what_is_internal_and_drops_what_a_client_controls() {
+    let file_info = rich_object_version().to_file_info("bucket", "object", true).unwrap();
     assert_eq!(file_info.metadata.get("content-type").map(String::as_str), Some("text/plain"));
     assert_eq!(file_info.metadata.get(&key("actual-size")).map(String::as_str), Some("10"));
     assert!(!file_info.metadata.contains_key(xhttp::AMZ_META_UNENCRYPTED_CONTENT_LENGTH), "attacker controlled keys are dropped");
@@ -266,9 +291,6 @@ fn an_object_version_becomes_the_file_info_of_the_object_layer() {
     assert!(!file_info.metadata.contains_key("not-internal"));
     assert_eq!(file_info.checksum, Some(vec![1, 2, 3]));
     assert!(!file_info.deleted);
-
-    let without_parts = version.to_file_info("bucket", "object", false).unwrap();
-    assert!(without_parts.parts.is_empty());
 }
 
 #[test]

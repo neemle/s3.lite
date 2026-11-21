@@ -216,6 +216,24 @@ pub(super) fn lz4_decode(bytes: Vec<u8>) -> std::io::Result<Vec<u8>> {
     read_all(Lz4Reader::new(Cursor::new(bytes)))
 }
 
+/// A legacy LZ4 frame: the legacy magic, then one block with its length.
+fn lz4_legacy_frame(block: &[u8]) -> Vec<u8> {
+    let mut legacy = LZ4_LEGACY_MAGIC.to_le_bytes().to_vec();
+    legacy.extend_from_slice(&(block.len() as u32).to_le_bytes());
+    legacy.extend_from_slice(block);
+    legacy
+}
+
+/// A skippable frame carrying `abc`, followed by two ordinary frames.
+fn lz4_skippable_frame(first_frame: &[u8], second_frame: &[u8]) -> Vec<u8> {
+    let mut skippable = LZ4_SKIPPABLE_MAGIC.to_le_bytes().to_vec();
+    skippable.extend_from_slice(&3u32.to_le_bytes());
+    skippable.extend_from_slice(b"abc");
+    skippable.extend_from_slice(first_frame);
+    skippable.extend_from_slice(second_frame);
+    skippable
+}
+
 #[test]
 fn lz4_frames_of_every_shape() {
     let (first, first_out) = Lz4Block::new().sequence(&[], b"hello ", 6, 18).finish(b"world");
@@ -236,15 +254,8 @@ fn lz4_frames_of_every_shape() {
     let raw = lz4_frame(&plain, &[(false, b"raw bytes".to_vec())], b"raw bytes");
     let long_frame = lz4_frame(&independent, &[(true, long)], &long_out);
 
-    let mut legacy = LZ4_LEGACY_MAGIC.to_le_bytes().to_vec();
-    legacy.extend_from_slice(&(first.len() as u32).to_le_bytes());
-    legacy.extend_from_slice(&first);
-
-    let mut skippable = LZ4_SKIPPABLE_MAGIC.to_le_bytes().to_vec();
-    skippable.extend_from_slice(&3u32.to_le_bytes());
-    skippable.extend_from_slice(b"abc");
-    skippable.extend_from_slice(&one);
-    skippable.extend_from_slice(&raw);
+    let legacy = lz4_legacy_frame(&first);
+    let skippable = lz4_skippable_frame(&one, &raw);
     let skippable_out: Vec<u8> = first_out.iter().chain(b"raw bytes".iter()).copied().collect();
 
     let shapes: Vec<(&str, Vec<u8>, Vec<u8>, bool)> = vec![

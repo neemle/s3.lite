@@ -197,12 +197,16 @@ fn a_file_that_cannot_be_read_is_an_error_and_never_a_panic() {
 }
 
 #[test]
-fn free_versions_are_listed_apart_from_the_versions_of_the_object() {
+fn all_versions_are_listed_for_heal_with_the_free_versions_among_them() {
     let buffer = encoded(&with_free_version());
     let all = get_file_info_versions(&buffer, "bucket", "object", true).unwrap();
     assert_eq!(all.versions.len(), 3, "heal wants every one");
     assert!(all.free_versions.is_empty());
+}
 
+#[test]
+fn the_listing_of_an_object_puts_the_free_versions_apart() {
+    let buffer = encoded(&with_free_version());
     let listing = get_file_info_versions(&buffer, "bucket", "object", false).unwrap();
     assert_eq!(listing.versions.iter().map(|file_info| file_info.version_id.as_str()).collect::<Vec<_>>(), [SECOND_VERSION, FIRST_VERSION]);
     assert_eq!(listing.free_versions.len(), 1);

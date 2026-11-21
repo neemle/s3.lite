@@ -13,11 +13,12 @@ fn raw(last: bool, data: &[u8]) -> Block<'_> {
     (last, 0, data.len(), data)
 }
 
-/// A frame: the header fields as the format has them and the blocks.
-fn frame(fhd: u8, window: Option<u8>, dictionary: &[u8], content_size: &[u8], blocks: &[Block<'_>], checksum: Option<&[u8]>) -> Vec<u8> {
+/// A frame: the header fields as the format has them (`id_and_size`: the dictionary id bytes, then the content size bytes) and the blocks.
+fn frame(fhd: u8, window: Option<u8>, id_and_size: [&[u8]; 2], blocks: &[Block<'_>], checksum: Option<&[u8]>) -> Vec<u8> {
     let mut bytes = MAGIC.to_vec();
     bytes.push(fhd);
     bytes.extend(window);
+    let [dictionary, content_size] = id_and_size;
     bytes.extend_from_slice(dictionary);
     bytes.extend_from_slice(content_size);
     for &(last, kind, size, data) in blocks {
@@ -31,7 +32,7 @@ fn frame(fhd: u8, window: Option<u8>, dictionary: &[u8], content_size: &[u8], bl
 
 /// A frame of one raw block with the content size in one byte (a single segment frame).
 fn small(data: &[u8]) -> Vec<u8> {
-    frame(0x20, None, &[], &[data.len() as u8], &[raw(true, data)], None)
+    frame(0x20, None, [&[], &[data.len() as u8]], &[raw(true, data)], None)
 }
 
 fn decode(bytes: Vec<u8>) -> std::io::Result<Vec<u8>> {
@@ -52,21 +53,21 @@ fn the_content_size_has_four_forms() {
     let data = vec![b'x'; 300];
     // a frame of a single segment: 1 byte (the size), 2 bytes (the size less 256), 4 bytes, 8 bytes
     assert_eq!(decode(small(b"hello")).unwrap(), b"hello");
-    assert_eq!(decode(frame(0x60, None, &[], &[44, 0], &[raw(true, &data)], None)).unwrap(), data);
-    assert_eq!(decode(frame(0xa0, None, &[], &5u32.to_le_bytes(), &[raw(true, b"hello")], None)).unwrap(), b"hello");
-    assert_eq!(decode(frame(0xe0, None, &[], &5u64.to_le_bytes(), &[raw(true, b"hello")], None)).unwrap(), b"hello");
+    assert_eq!(decode(frame(0x60, None, [&[], &[44, 0]], &[raw(true, &data)], None)).unwrap(), data);
+    assert_eq!(decode(frame(0xa0, None, [&[], &5u32.to_le_bytes()], &[raw(true, b"hello")], None)).unwrap(), b"hello");
+    assert_eq!(decode(frame(0xe0, None, [&[], &5u64.to_le_bytes()], &[raw(true, b"hello")], None)).unwrap(), b"hello");
     // a frame with a window descriptor and no content size
-    assert_eq!(decode(frame(0x00, Some(0x00), &[], &[], &[raw(true, b"hello")], None)).unwrap(), b"hello");
+    assert_eq!(decode(frame(0x00, Some(0x00), [&[], &[]], &[raw(true, b"hello")], None)).unwrap(), b"hello");
 }
 
 #[test]
 fn the_dictionary_id_has_four_forms_and_only_zero_is_known() {
     for (flag, size) in [(1u8, 1usize), (2, 2), (3, 4)] {
         let zero = vec![0u8; size];
-        assert_eq!(decode(frame(0x20 | flag, None, &zero, &[5], &[raw(true, b"hello")], None)).unwrap(), b"hello", "{size} zero bytes");
+        assert_eq!(decode(frame(0x20 | flag, None, [&zero, &[5]], &[raw(true, b"hello")], None)).unwrap(), b"hello", "{size} zero bytes");
         let mut unknown = zero.clone();
         unknown[0] = 7;
-        assert_eq!(error_of(frame(0x20 | flag, None, &unknown, &[5], &[raw(true, b"hello")], None)), "unknown dictionary");
+        assert_eq!(error_of(frame(0x20 | flag, None, [&unknown, &[5]], &[raw(true, b"hello")], None)), "unknown dictionary");
     }
 }
 
@@ -74,14 +75,14 @@ fn the_dictionary_id_has_four_forms_and_only_zero_is_known() {
 fn the_limits_of_the_window_and_the_frame() {
     let limit = "decompressed size exceeds configured limit";
     // a single segment frame of 100 MiB has a window of 100 MiB, one of 1 TiB is more than the decoder decodes
-    assert_eq!(error_of(frame(0xa0, None, &[], &(100u32 << 20).to_le_bytes(), &[raw(true, b"x")], None)), limit);
-    assert_eq!(error_of(frame(0xe0, None, &[], &(1u64 << 40).to_le_bytes(), &[raw(true, b"x")], None)), limit);
+    assert_eq!(error_of(frame(0xa0, None, [&[], &(100u32 << 20).to_le_bytes()], &[raw(true, b"x")], None)), limit);
+    assert_eq!(error_of(frame(0xe0, None, [&[], &(1u64 << 40).to_le_bytes()], &[raw(true, b"x")], None)), limit);
     // a window descriptor of 2 TiB
-    assert_eq!(error_of(frame(0x00, Some(0xff), &[], &[], &[raw(true, b"x")], None)), "window size exceeded");
-    assert_eq!(error_of(frame(0x08, Some(0), &[], &[], &[raw(true, b"x")], None)), "reserved bit set on frame header");
+    assert_eq!(error_of(frame(0x00, Some(0xff), [&[], &[]], &[raw(true, b"x")], None)), "window size exceeded");
+    assert_eq!(error_of(frame(0x08, Some(0), [&[], &[]], &[raw(true, b"x")], None)), "reserved bit set on frame header");
     // the frame says 3 bytes and has 5, or says 10 and has 5
-    assert_eq!(error_of(frame(0x20, None, &[], &[3], &[raw(true, b"hello")], None)), "frame size exceeded");
-    assert_eq!(error_of(frame(0x20, None, &[], &[10], &[raw(true, b"hello")], None)), "frame size does not match size on stream");
+    assert_eq!(error_of(frame(0x20, None, [&[], &[3]], &[raw(true, b"hello")], None)), "frame size exceeded");
+    assert_eq!(error_of(frame(0x20, None, [&[], &[10]], &[raw(true, b"hello")], None)), "frame size does not match size on stream");
 }
 
 #[test]
@@ -105,7 +106,7 @@ fn magic_numbers_and_skippable_frames() {
 #[test]
 fn blocks_that_the_frame_does_not_allow() {
     // the window of this frame is 1 KiB
-    let frame_of = |block: Block<'_>| frame(0x00, Some(0), &[], &[], &[block], None);
+    let frame_of = |block: Block<'_>| frame(0x00, Some(0), [&[], &[]], &[block], None);
     assert_eq!(error_of(frame_of((true, 3, 0, &[]))), "invalid input: reserved block type encountered");
     let big = vec![0u8; 2000];
     assert_eq!(error_of(frame_of((true, 0, 2000, &big))), "window size exceeded");
@@ -113,7 +114,7 @@ fn blocks_that_the_frame_does_not_allow() {
     assert_eq!(error_of(frame_of((true, 2, 2000, &big))), "invalid input: compressed size too big");
     assert_eq!(error_of(frame_of((true, 2, 1, &[0]))), "block too small");
     // a run block is one byte long on the stream
-    let run = frame(0x00, Some(0), &[], &[], &[(true, 1, 1000, &[9])], None);
+    let run = frame(0x00, Some(0), [&[], &[]], &[(true, 1, 1000, &[9])], None);
     assert_eq!(decode(run).unwrap(), vec![9u8; 1000]);
 }
 
@@ -129,14 +130,14 @@ fn a_block_that_decodes_to_more_than_the_window_is_refused() {
     let (kind, size) = ((word >> 1) & 3, (word >> 3) as usize);
     assert_eq!(kind, 2, "a compressed block");
     let block = &real[4 + header_size + 3..4 + header_size + 3 + size];
-    let message = error_of(frame(0x00, Some(0), &[], &[], &[(true, 2, size, block)], None));
+    let message = error_of(frame(0x00, Some(0), [&[], &[]], &[(true, 2, size, block)], None));
     assert_eq!(message, "Destination buffer is too small");
 }
 
 #[test]
 fn checksums_follow_the_last_block() {
     let data = b"hello world";
-    let with = |sum: &[u8]| frame(0x24, None, &[], &[data.len() as u8], &[raw(true, data)], Some(sum));
+    let with = |sum: &[u8]| frame(0x24, None, [&[], &[data.len() as u8]], &[raw(true, data)], Some(sum));
     assert_eq!(decode(with(&checksum_of(data))).unwrap(), data);
     // a wrong checksum comes after the data
     let mut reader = ZstdReader::new(Cursor::new(with(&[1, 2, 3, 4])));
@@ -154,12 +155,12 @@ fn checksums_follow_the_last_block() {
 fn a_damaged_block_ends_the_stream_after_the_reader_has_read_on() {
     // a compressed block of nothing that libzstd decodes
     let garbage = [0xffu8; 40];
-    let bad = |fhd: u8, checksum: Option<&[u8]>| frame(fhd, None, &[], &[40], &[(true, 2, 40, &garbage)], checksum);
+    let bad = |fhd: u8, checksum: Option<&[u8]>| frame(fhd, None, [&[], &[40]], &[(true, 2, 40, &garbage)], checksum);
     for (label, tail) in [
         ("nothing after it", Vec::new()),
         ("a frame without a checksum", small(b"hello")),
-        ("a frame with a checksum", frame(0x24, None, &[], &[2], &[raw(true, b"hi")], Some(&checksum_of(b"hi")))),
-        ("a frame whose checksum is cut", frame(0x24, None, &[], &[2], &[raw(true, b"hi")], Some(&[1, 2]))),
+        ("a frame with a checksum", frame(0x24, None, [&[], &[2]], &[raw(true, b"hi")], Some(&checksum_of(b"hi")))),
+        ("a frame whose checksum is cut", frame(0x24, None, [&[], &[2]], &[raw(true, b"hi")], Some(&[1, 2]))),
         ("a frame that is cut", small(b"hello")[..7].to_vec()),
         ("a skippable frame", vec![0x50, 0x2a, 0x4d, 0x18, 0, 0, 0, 0]),
     ] {
@@ -169,7 +170,7 @@ fn a_damaged_block_ends_the_stream_after_the_reader_has_read_on() {
         }
     }
     // a block of a frame that goes on: the data of the blocks before it is delivered
-    let first = frame(0x00, Some(0x40), &[], &[], &[raw(false, b"fine "), (false, 2, 40, &garbage)], None);
+    let first = frame(0x00, Some(0x40), [&[], &[]], &[raw(false, b"fine "), (false, 2, 40, &garbage)], None);
     let mut reader = ZstdReader::new(Cursor::new(first));
     let mut buffer = [0u8; 64];
     assert_eq!(reader.read(&mut buffer).unwrap(), 5);
@@ -201,7 +202,7 @@ impl Read for Flaky {
 
 #[test]
 fn an_error_of_the_source_at_any_byte_is_the_error_of_the_read() {
-    let stream = [small(b"hello"), frame(0x24, None, &[], &[2], &[raw(true, b"hi")], Some(&checksum_of(b"hi")))].concat();
+    let stream = [small(b"hello"), frame(0x24, None, [&[], &[2]], &[raw(true, b"hi")], Some(&checksum_of(b"hi")))].concat();
     let mut failed = 0;
     for limit in 0..stream.len() {
         let mut out = Vec::new();

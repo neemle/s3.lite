@@ -102,7 +102,11 @@ fn headers_sort_by_time_then_type_signature_id_and_flags() {
     let signed = XlMetaV2VersionHeader { signature: [0, 0, 0, 7], ..base };
     assert!(signed.sorts_before(base), "the greater signature first");
     assert!(!base.sorts_before(signed));
+}
 
+#[test]
+fn headers_sort_by_id_and_flags_and_ignore_the_erasure_layout() {
+    let base = header(5, 100);
     let other_id = XlMetaV2VersionHeader { version_id: [6; 16], ..base };
     assert!(other_id.sorts_before(base), "the greater id first");
     assert!(!base.sorts_before(other_id));

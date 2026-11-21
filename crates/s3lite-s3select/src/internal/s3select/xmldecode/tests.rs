@@ -13,7 +13,7 @@ fn quoting_follows_strconv() {
 }
 
 #[test]
-fn booleans_and_unsigned_integers_are_read_like_strconv() {
+fn booleans_are_read_like_strconv() {
     for text in ["1", "t", "T", "TRUE", "true", "True"] {
         assert!(parse_bool(text).unwrap(), "{text}");
     }
@@ -21,6 +21,10 @@ fn booleans_and_unsigned_integers_are_read_like_strconv() {
         assert!(!parse_bool(text).unwrap(), "{text}");
     }
     assert_eq!(parse_bool("yes").unwrap_err().to_string(), "strconv.ParseBool: parsing \"yes\": invalid syntax");
+}
+
+#[test]
+fn unsigned_integers_are_read_like_strconv() {
     assert_eq!(parse_uint64("0").unwrap(), 0);
     assert_eq!(parse_uint64("18446744073709551615").unwrap(), u64::MAX);
     assert_eq!(parse_uint64("18446744073709551616").unwrap_err().to_string(), "strconv.ParseUint: parsing \"18446744073709551616\": value out of range");

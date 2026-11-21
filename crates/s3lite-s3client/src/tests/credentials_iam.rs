@@ -106,7 +106,7 @@ async fn container_credentials_come_from_the_full_uri_with_the_authorization_tok
 #[tokio::test(flavor = "multi_thread")]
 async fn web_identity_tokens_are_exchanged_at_sts() {
     let fake = Fake::start(|request| {
-        if request.q("WebIdentityToken") == Some("jwt") {
+        if request.query_value("WebIdentityToken") == Some("jwt") {
             Resp::xml(200, &sts_document())
         } else {
             Resp::xml(400, "<ErrorResponse><Error><Type>Sender</Type><Code>InvalidIdentityToken</Code><Message>bad token</Message></Error><RequestId>REQ</RequestId></ErrorResponse>")
@@ -121,13 +121,13 @@ async fn web_identity_tokens_are_exchanged_at_sts() {
     let value = iam.retrieve_in(&IamEnvironment::default()).unwrap();
     assert_eq!((value.access_key_id.as_str(), value.secret_access_key.as_str(), value.session_token.as_str()), ("STSAK", "STSSK", "STSTOK"));
     let request = fake.last();
-    assert_eq!((request.method.as_str(), request.q("Action"), request.q("RoleArn"), request.q("RoleSessionName"), request.q("Version")), ("POST", Some("AssumeRoleWithWebIdentity"), Some("arn:aws:iam::1:role/r"), Some("session"), Some("2011-06-15")));
+    assert_eq!((request.method.as_str(), request.query_value("Action"), request.query_value("RoleArn"), request.query_value("RoleSessionName"), request.query_value("Version")), ("POST", Some("AssumeRoleWithWebIdentity"), Some("arn:aws:iam::1:role/r"), Some("session"), Some("2011-06-15")));
     // without a session name one is made up; the environment fills what the provider leaves empty
     let mut inherited = IAM::web_identity(EKSIdentity::default());
     inherited.endpoint = format!("http://{}", fake.host());
     let environment = IamEnvironment { web_identity_token_file: token_file.to_str().unwrap().to_string(), role_arn: "arn:r".into(), ..Default::default() };
     inherited.retrieve_in(&environment).unwrap();
-    assert!(!fake.last().q("RoleSessionName").unwrap().is_empty());
+    assert!(!fake.last().query_value("RoleSessionName").unwrap().is_empty());
     // a rejected token is the error document of STS
     std::fs::write(&token_file, "other").unwrap();
     let error = iam.retrieve_in(&IamEnvironment::default()).unwrap_err();

@@ -41,6 +41,10 @@ fn malformed_tags_are_rejected_with_a_reason() {
     assert_eq!(error_of("()"), "alternative expression cannot be empty");
     assert_eq!(error_of("\"a\" |"), "alternative expression cannot be empty");
     assert_eq!(error_of("\"a\" )"), "unexpected input in S");
+}
+
+#[test]
+fn tags_with_a_misplaced_modifier_capture_or_negation_or_an_unclosed_group_are_rejected() {
     assert_eq!(error_of("*"), "modifier without a term");
     assert_eq!(error_of("\"a\"+"), "unexpected input in S");
     assert_eq!(error_of("@"), "capture without a term");
@@ -48,6 +52,10 @@ fn malformed_tags_are_rejected_with_a_reason() {
     assert_eq!(error_of("(\"a\""), "expected )");
     assert_eq!(error_of("[\"a\""), "expected ]");
     assert_eq!(error_of("{\"a\" )"), "expected }");
+}
+
+#[test]
+fn tags_with_an_unknown_type_or_a_target_less_capture_are_rejected() {
     assert_eq!(error_of("Unknown"), "unknown token type \"Unknown\"");
     assert!(error_of("\"a\":Unknown").starts_with("bad literal type constraint"));
     assert!(error_of("\"a\":").starts_with("bad literal type constraint"));
@@ -72,6 +80,10 @@ fn quoting_follows_strconv() {
     assert_eq!(quote("\u{7}\u{8}\u{c}\n\r\t\u{b}"), "\"\\a\\b\\f\\n\\r\\t\\v\"");
     assert_eq!(quote("\u{1}\u{7f}"), "\"\\x01\\x7f\"");
     assert_eq!(quote("\u{e9}\u{20ac}"), "\"\u{e9}\u{20ac}\"");
+}
+
+#[test]
+fn quoting_rewrites_the_unprintable_and_quotes_runes() {
     assert_eq!(quote("\u{ad}\u{200b}\u{feff}\u{e000}"), "\"\\u00ad\\u200b\\ufeff\\ue000\"");
     assert_eq!(quote("\u{a0}\u{2028}"), "\"\\u00a0\\u2028\"");
     assert_eq!(quote("\u{80}\u{9f}"), "\"\\u0080\\u009f\"");
@@ -83,11 +95,15 @@ fn quoting_follows_strconv() {
 }
 
 #[test]
-fn integers_are_read_in_base_zero_and_floats_checked_for_overflow() {
+fn integers_are_read_in_base_zero() {
     assert_eq!(parse_int_base0("0"), Ok(0));
     assert_eq!(parse_int_base0("42"), Ok(42));
     assert_eq!(parse_int_base0("017"), Ok(15));
     assert_eq!(parse_int_base0("9223372036854775807"), Ok(i64::MAX));
+}
+
+#[test]
+fn integers_out_of_range_or_malformed_are_errors_and_floats_are_checked() {
     assert_eq!(parse_int_base0("9223372036854775808"), Err("strconv.ParseInt: parsing \"9223372036854775808\": value out of range".to_string()));
     assert_eq!(parse_int_base0("019"), Err("strconv.ParseInt: parsing \"019\": invalid syntax".to_string()));
     assert_eq!(parse_int_base0(""), Err("strconv.ParseInt: parsing \"\": invalid syntax".to_string()));

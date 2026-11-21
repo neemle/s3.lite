@@ -424,7 +424,10 @@ fn versions_share_a_data_directory_unless_the_data_is_inline_or_tiered() {
     let null = meta_of([object("", FIRST_DIR, 1_000), object(FIRST_VERSION, FIRST_DIR, 500)]);
     assert_eq!(null.shared_data_dir_count_str("null", FIRST_DIR), 1);
     assert_eq!(null.shared_data_dir_count_str("", FIRST_DIR), 1);
+}
 
+#[test]
+fn a_version_with_inline_or_undecodable_data_shares_no_directory() {
     let mut inline = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000), object(SECOND_VERSION, FIRST_DIR, 2_000)]);
     inline.data.replace(FIRST_VERSION, &[1]);
     assert_eq!(inline.shared_data_dir_count_str(FIRST_VERSION, FIRST_DIR), 0, "inline data has no directory to share");

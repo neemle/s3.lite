@@ -328,9 +328,9 @@ fn a_decrypter_that_fails_leaves_the_checksum_sealed_and_a_wrong_key_is_not_logg
 
 // ---- copies ----
 
-#[test]
-fn a_duplicate_of_an_object_copies_its_identity_parts_and_state() {
-    let original = ObjectInfo {
+/// An object with every field of the logical object set, for the copy test.
+fn fully_set_object() -> ObjectInfo {
+    ObjectInfo {
         bucket: "b".into(),
         name: "o".into(),
         mod_time: moment(5),
@@ -341,6 +341,13 @@ fn a_duplicate_of_an_object_copies_its_identity_parts_and_state() {
         is_latest: true,
         delete_marker: true,
         transitioned_object: TransitionedObject { name: "remote".into(), ..Default::default() },
+        ..fully_set_object_state()
+    }
+}
+
+/// The restore, header, replication and bookkeeping fields of [`fully_set_object`].
+fn fully_set_object_state() -> ObjectInfo {
+    ObjectInfo {
         restore_expires: moment(6),
         restore_ongoing: true,
         content_type: "text/plain".into(),
@@ -363,7 +370,12 @@ fn a_duplicate_of_an_object_copies_its_identity_parts_and_state() {
         user_defined: metadata(&[("k", "v")]),
         cache_control: "no-cache".into(),
         ..Default::default()
-    };
+    }
+}
+
+#[test]
+fn a_duplicate_of_an_object_copies_its_identity_parts_and_state() {
+    let original = fully_set_object();
     let copy = original.duplicate();
     assert_eq!(serde_json::to_value(&copy).unwrap(), {
         // the copy leaves out only what is not part of the logical object: the cache control header
