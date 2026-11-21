@@ -427,3 +427,7 @@ async fn apply_audit_kafka(app: &AppState, apply_args: &ApplyArgs<'_>) {
         config_log_if(apply_args.ctx, Some(&anyhow!("Unable to update audit kafka targets: {errs:?}")), &[]);
     }
 }
+
+#[cfg(test)]
+#[path = "config_applier_tests.rs"]
+mod config_applier_tests;

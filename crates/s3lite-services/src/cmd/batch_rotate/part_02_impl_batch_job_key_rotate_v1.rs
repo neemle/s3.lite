@@ -399,3 +399,7 @@ impl hash::AnyReader for BatchRotateTagged {
         Some(self.tag.e_tag())
     }
 }
+
+#[cfg(test)]
+#[path = "part_02_tests.rs"]
+mod part_02_tests;

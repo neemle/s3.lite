@@ -235,3 +235,7 @@ impl SiteReplicatorCred {
         !(*self.secret_key.read()).is_empty()
     }
 }
+
+#[cfg(test)]
+#[path = "part_22_tests.rs"]
+mod part_22_tests;

@@ -347,3 +347,7 @@ impl SiteReplicationSys {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "part_18_tests.rs"]
+mod part_18_tests;
