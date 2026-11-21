@@ -19,6 +19,7 @@ import { ServiceAccounts } from '../../../api/models/service-accounts';
 import { UpdateServiceAccountRequest } from '../../../api/models/update-service-account-request';
 import { PolicyService } from '../../../api/services/policy.service';
 import { ServiceAccountService } from '../../../api/services/service-account.service';
+import { UserService } from '../../../api/services/user.service';
 import { listState } from '../../../shared/list-state';
 
 export type AccessKeyRow = ServiceAccounts[number];
@@ -32,6 +33,7 @@ function byKey(a: AccessKeyRow, b: AccessKeyRow): number {
 export class AccessKeysStore {
   private readonly accounts = inject(ServiceAccountService);
   private readonly policies = inject(PolicyService);
+  private readonly users = inject(UserService);
   private readonly list = listState<AccessKeyRow>();
 
   readonly keys = this.list.items;
@@ -45,8 +47,14 @@ export class AccessKeysStore {
     });
   }
 
-  /** Creates the key; the returned secret is not retrievable afterwards. */
-  async create(body: ServiceAccountRequestCreds): Promise<ServiceAccountCreds> {
+  /** Creates the key, for the signed-in user or for the named one; the returned secret is not retrievable afterwards. */
+  async create(
+    body: ServiceAccountRequestCreds,
+    user?: string,
+  ): Promise<ServiceAccountCreds> {
+    if (user) {
+      return this.users.createServiceAccountCredentials({ name: user, body });
+    }
     const creds = await this.accounts.createServiceAccountCreds({ body });
     await this.load();
     return creds;
@@ -72,8 +80,11 @@ export class AccessKeysStore {
     await this.load();
   }
 
-  /** Effective policy JSON of the signed-in user (starting point of a restriction). */
-  userPolicy(): Promise<string> {
+  /** Effective policy JSON of the signed-in user, or of the named one (starting point of a restriction). */
+  async userPolicy(user?: string): Promise<string> {
+    if (user) {
+      return (await this.policies.getSaUserPolicy({ name: user })).policy ?? '';
+    }
     return this.policies.getUserPolicy();
   }
 }

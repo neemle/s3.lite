@@ -21,6 +21,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import {
+  MAT_DIALOG_DATA,
   MatDialogActions,
   MatDialogClose,
   MatDialogContent,
@@ -38,6 +39,11 @@ import { jsonError, prettyJson } from '../../common/json-text';
 import { randomString } from '../../common/random-string';
 import { AccessKeysStore } from '../access-keys.store';
 import { fromLocalInput } from '../expiry';
+
+/** Whom the key is for: nobody named means the signed-in user. */
+export interface AccessKeyCreateData {
+  readonly user?: string;
+}
 
 /** Create an access key (custom keys, policy restriction, expiry); closes with the credentials. */
 @Component({
@@ -65,6 +71,9 @@ export class AccessKeyCreateDialog {
     MatDialogRef<AccessKeyCreateDialog, ServiceAccountCreds>,
   );
   private readonly notify = inject(NotificationService);
+  private readonly user = inject<AccessKeyCreateData | null>(MAT_DIALOG_DATA, {
+    optional: true,
+  })?.user;
 
   protected readonly accessKey = signal(randomString(20));
   protected readonly secretKey = signal(randomString(40));
@@ -85,7 +94,7 @@ export class AccessKeyCreateDialog {
       return;
     }
     try {
-      this.policy.set(prettyJson(await this.store.userPolicy()));
+      this.policy.set(prettyJson(await this.store.userPolicy(this.user)));
     } catch (failure) {
       this.notify.error(failure);
     }
@@ -97,7 +106,7 @@ export class AccessKeyCreateDialog {
     }
     this.saving.set(true);
     try {
-      this.ref.close(await this.store.create(this.request()));
+      this.ref.close(await this.store.create(this.request(), this.user));
     } catch (failure) {
       this.notify.error(failure);
       this.saving.set(false);

@@ -41,9 +41,9 @@ export function policyOf(name: string, document: unknown): Policy {
   return { name, policy: typeof document === 'string' ? document : JSON.stringify(document) };
 }
 
-/** The server writes "no expiry" as nothing or as the Unix epoch; the console shows what the server says. */
+/** The server writes "no expiry" as nothing or as the Unix epoch; the console wants nothing. */
 export function expirationOf(value: string | null | undefined): string | undefined {
-  return value ?? undefined;
+  return value && new Date(value).getTime() > 0 ? value : undefined;
 }
 
 /** One row of the list of access keys. */

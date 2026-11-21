@@ -37,8 +37,13 @@ import {
   MatTable,
 } from '@angular/material/table';
 import { MatTooltip } from '@angular/material/tooltip';
-import { RouterLink } from '@angular/router';
 import { NotificationService } from '../../../../core/layout/notification.service';
+import { AccessKeyCreateDialog } from '../../../access/access-keys/access-key-create-dialog/access-key-create-dialog';
+import {
+  CredentialsDialog,
+  NewCredentials,
+} from '../../../access/common/credentials-dialog/credentials-dialog';
+import { ServiceAccountCreds } from '../../../../api/models/service-account-creds';
 import { ErrorBanner } from '../../../../shared/error-banner/error-banner';
 import { LoadingState } from '../../../../shared/loading-state/loading-state';
 import { confirmAction } from '../../common/confirm-dialog/confirm-opener';
@@ -67,7 +72,6 @@ import { UserAccountsStore } from '../../state/user-accounts.store';
     MatRowDef,
     MatTable,
     MatTooltip,
-    RouterLink,
   ],
   providers: [UserAccountsStore],
   templateUrl: './user-accounts.html',
@@ -105,6 +109,36 @@ export class UserAccounts implements OnInit {
   protected toggle(key: string | undefined, on: boolean): void {
     const rest = this.checked().filter((k) => k !== key);
     this.checked.set(on && key ? [...rest, key] : rest);
+  }
+
+  /** Makes an access key for this user and shows its secret once. */
+  protected create(): void {
+    this.dialog
+      .open<AccessKeyCreateDialog, { user: string }, ServiceAccountCreds>(
+        AccessKeyCreateDialog,
+        { width: '640px', disableClose: true, data: { user: this.user() } },
+      )
+      .afterClosed()
+      .subscribe((creds) => {
+        if (creds) {
+          this.showCredentials(creds);
+          void this.store.load(this.user());
+        }
+      });
+  }
+
+  private showCredentials(creds: ServiceAccountCreds): void {
+    const data: NewCredentials = {
+      entity: 'Access Key',
+      accessKey: creds.accessKey ?? '',
+      secretKey: creds.secretKey ?? '',
+      url: creds.url ?? '',
+    };
+    this.dialog.open(CredentialsDialog, {
+      data,
+      width: '560px',
+      disableClose: true,
+    });
   }
 
   protected removeChecked(): Promise<void> {

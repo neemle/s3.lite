@@ -83,6 +83,8 @@ describe('access keys', () => {
     });
     expect(serviceAccountRowOf({}).expiration).toBeUndefined();
     expect(expirationOf(null)).toBeUndefined();
+    expect(expirationOf('1970-01-01T00:00:00Z')).toBeUndefined();
+    expect(expirationOf('2026-12-21T17:49:20Z')).toBe('2026-12-21T17:49:20Z');
   });
 
   it('shows the details of one key', () => {

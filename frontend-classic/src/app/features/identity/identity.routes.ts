@@ -24,7 +24,6 @@ import { Routes } from '@angular/router';
  *   groups/:group    group details (members, policies)
  *
  * `users/add` and `groups/add` are declared before the `:param` routes so they win.
- * Not owned here: `users/new-user-sa/:user` (create an access key for a user).
  */
 export const IDENTITY_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'users' },

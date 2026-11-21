@@ -23,17 +23,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <mat-icon>delete</mat-icon>
     Delete Selected
   </button>
-  <a
+  <button
     mat-flat-button
-    [class.disabled]="!hasPolicy() || !permissions.canCreateAccessKey()"
-    [attr.tabindex]="hasPolicy() && permissions.canCreateAccessKey() ? 0 : -1"
-    [attr.aria-disabled]="!hasPolicy() || !permissions.canCreateAccessKey()"
-    [routerLink]="['/identity/users/new-user-sa', user()]"
+    [disabled]="!hasPolicy() || !permissions.canCreateAccessKey()"
     [matTooltip]="hasPolicy() ? 'Create Access Key' : 'The user has no policy'"
+    (click)="create()"
   >
     <mat-icon>add</mat-icon>
     Create Access Key
-  </a>
+  </button>
 </div>
 
 @if (store.error(); as failure) {

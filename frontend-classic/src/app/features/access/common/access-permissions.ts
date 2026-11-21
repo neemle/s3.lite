@@ -54,8 +54,9 @@ export class AccessPermissions {
     return this.canListGroups() && this.permissions.can(S.getGroup);
   }
 
+  /** The server lets every user make, list and delete the access keys of the user itself, whatever the policy says. */
   canCreateAccessKey(): boolean {
-    return this.permissions.can(S.createServiceAccount);
+    return true;
   }
 
   canEditAccessKey(): boolean {
@@ -63,12 +64,12 @@ export class AccessPermissions {
   }
 
   canDeleteAccessKey(): boolean {
-    return this.permissions.can(S.removeServiceAccount);
+    return true;
   }
 
-  /** Own password change needs the user-management grant and a locally managed identity. */
+  /** Every user may change its own password (the server checks only that no policy denies it); an external identity has none. */
   canChangePassword(): boolean {
-    return this.permissions.can(S.createUser) && !this.externalIdp();
+    return !this.externalIdp();
   }
 
   /** The identity comes from an external provider: it has no local password. */
