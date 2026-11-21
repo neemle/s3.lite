@@ -8,7 +8,7 @@
 use anyhow::Result;
 use std::time::Duration;
 use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 
 /// SRV - an SRV record (net.SRV).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,7 +87,7 @@ impl DnsConf {
     /// nameList - the fully qualified names to try, in order (dnsConfig.nameList).
     pub fn name_list(&self, name: &str) -> Vec<String> {
         let length = name.len();
-        let rooted = length > 0 && name.ends_with('.');
+        let rooted = name.ends_with('.');
         if length > 254 || (length == 254 && !rooted) {
             return Vec::new();
         }
@@ -156,7 +156,7 @@ pub fn lookup_srv_with(conf: &DnsConf, service: &str, proto: &str, name: &str) -
     let target = if service.is_empty() && proto.is_empty() { name.to_string() } else { format!("_{}._{}.{}", service, proto, name) };
     let (cname, mut addrs) = lookup(conf, &target)?;
     sort_by_priority_weight(&mut addrs);
-    if !cname.is_empty() && !is_domain_name(&cname) {
+    if !is_domain_name(&cname) {
         return Err(DNSError { err: "SRV header name is invalid".into(), name: name.to_string(), server: String::new() }.into());
     }
     let good: Vec<SRV> = addrs.iter().filter(|record| is_domain_name(&record.target)).cloned().collect();
@@ -206,9 +206,10 @@ enum Reply {
 fn exchange(conf: &DnsConf, server: &str, fqdn: &str) -> std::result::Result<Reply, String> {
     let id: u16 = rand::random();
     let query = build_query(id, fqdn)?;
-    let mut response = udp_exchange(conf, server, &query).map_err(|error| io_message(&error, server))?;
+    let address = server_address(server).map_err(|error| io_message(&error, server))?;
+    let mut response = udp_exchange(conf, &address, &query).map_err(|error| io_message(&error, server))?;
     if response.len() >= 4 && response[2] & 0x02 != 0 {
-        response = tcp_exchange(conf, server, &query).map_err(|error| io_message(&error, server))?;
+        response = tcp_exchange(conf, &address, &query).map_err(|error| io_message(&error, server))?;
     }
     parse_reply(id, &response)
 }
@@ -225,33 +226,51 @@ fn io_message(error: &std::io::Error, _server: &str) -> String {
 fn first_addr(addrs: &mut dyn Iterator<Item = SocketAddr>) -> std::io::Result<SocketAddr> {
     addrs
         .next()
-        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "bad server"))
+        .ok_or(std::io::Error::new(std::io::ErrorKind::InvalidInput, "bad server"))
 }
 
-fn udp_exchange(conf: &DnsConf, server: &str, query: &[u8]) -> std::io::Result<Vec<u8>> {
-    let address = first_addr(&mut server.to_socket_addrs()?)?;
-    let sock = UdpSocket::bind(if address.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" })?;
-    sock.set_read_timeout(Some(conf.timeout))?;
-    sock.connect(address)?;
-    sock.send(query)?;
-    let mut buffer = vec![0u8; 65535];
-    let n = sock.recv(&mut buffer)?;
-    buffer.truncate(n);
-    Ok(buffer)
+// The first address of `server` ("host:port"); a text that does not resolve is the error of the resolution.
+fn server_address(server: &str) -> std::io::Result<SocketAddr> {
+    first_addr(&mut server.to_socket_addrs()?)
 }
 
-fn tcp_exchange(conf: &DnsConf, server: &str, query: &[u8]) -> std::io::Result<Vec<u8>> {
-    let address = first_addr(&mut server.to_socket_addrs()?)?;
-    let mut stream = TcpStream::connect_timeout(&address, conf.timeout)?;
-    stream.set_read_timeout(Some(conf.timeout))?;
+// The local address a UDP socket binds to for a server at `address`: the wildcard of the same family, any port.
+fn wildcard_for(address: &SocketAddr) -> SocketAddr {
+    let wildcards = [IpAddr::V4(Ipv4Addr::UNSPECIFIED), IpAddr::V6(Ipv6Addr::UNSPECIFIED)];
+    SocketAddr::new(wildcards[usize::from(address.is_ipv6())], 0)
+}
+
+// Each step hands the socket to the next one and an error ends the chain: the steps cannot be told apart by a caller anyway.
+fn udp_exchange(conf: &DnsConf, address: &SocketAddr, query: &[u8]) -> std::io::Result<Vec<u8>> {
+    UdpSocket::bind(wildcard_for(address))
+        .and_then(|sock| sock.set_read_timeout(Some(conf.timeout)).map(|()| sock))
+        .and_then(|sock| sock.connect(address).map(|()| sock))
+        .and_then(|sock| sock.send(query).map(|_| sock))
+        .and_then(|sock| {
+            let mut buffer = vec![0u8; 65535];
+            sock.recv(&mut buffer).map(|received| {
+                buffer.truncate(received);
+                buffer
+            })
+        })
+}
+
+fn tcp_exchange(conf: &DnsConf, address: &SocketAddr, query: &[u8]) -> std::io::Result<Vec<u8>> {
+    let mut stream = TcpStream::connect_timeout(address, conf.timeout)?;
+    // connect_timeout refused a zero timeout already, so the read timeout of the same value is accepted
+    let _ = stream.set_read_timeout(Some(conf.timeout));
     let mut message = (query.len() as u16).to_be_bytes().to_vec();
     message.extend_from_slice(query);
-    stream.write_all(&message)?;
+    stream.write_all(&message).and_then(|()| read_length_prefixed(&mut stream))
+}
+
+// One DNS message of a TCP stream: two bytes of length, then the message.
+fn read_length_prefixed(stream: &mut TcpStream) -> std::io::Result<Vec<u8>> {
     let mut length_prefix = [0u8; 2];
-    stream.read_exact(&mut length_prefix)?;
-    let mut buffer = vec![0u8; u16::from_be_bytes(length_prefix) as usize];
-    stream.read_exact(&mut buffer)?;
-    Ok(buffer)
+    stream.read_exact(&mut length_prefix).and_then(|()| {
+        let mut buffer = vec![0u8; u16::from_be_bytes(length_prefix) as usize];
+        stream.read_exact(&mut buffer).map(|()| buffer)
+    })
 }
 
 fn build_query(id: u16, fqdn: &str) -> std::result::Result<Vec<u8>, String> {

@@ -204,10 +204,15 @@ impl IAMEtcdStore {
 
         // Parse all users values to create the proper data model
         for user_entry in entries.iter() {
-            if let Err(error) = self.get_user_kv(&ctx, user_entry, key_space, map).await
-                && !s3lite_errkit::has(&error, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
-                    return Err(error);
-                }
+            let Err(error) = self.get_user_kv(&ctx, user_entry, key_space, map).await else { continue };
+            if s3lite_errkit::has(&error, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
+                continue;
+            }
+            // One damaged temporary credential must not stop the load of every other identity (Go aborts the load here).
+            if user_type != STS_USER {
+                return Err(error);
+            }
+            iam_log_if(&ctx, Some(&error), &[]);
         }
         Ok(())
     }

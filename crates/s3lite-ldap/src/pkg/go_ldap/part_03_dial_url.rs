@@ -254,7 +254,8 @@ impl LDAPResult {
         let mut referrals = Vec::new();
         for element in &k[3..] {
             if element.tag == 0xa3 {
-                referrals = element.children()?.iter().map(super::part_04_ber::Elem::string).collect();
+                // a referral list that does not decode is no referral
+                referrals = element.children().map(|referral| referral.iter().map(super::part_04_ber::Elem::string).collect()).unwrap_or_default();
             }
         }
         Ok(LDAPResult { code: k[0].int()? as u16, matched_dn: k[1].string(), message: k[2].string(), referrals })
@@ -388,13 +389,38 @@ fn absorb_search_message(result: &mut SearchResult, message: Message) -> Result<
 fn paging_cookie(ctls: &[ResponseControl]) -> Result<Option<Vec<u8>>> {
     let mut next = None;
     for (_, _, value) in ctls.iter().filter(|control| control.0 == CONTROL_TYPE_PAGING) {
-        let (seq, _) = decode_elem(value)?;
-        let k = seq.children()?;
+        let k = decode_elem(value).and_then(|(seq, _)| seq.children())?;
         if k.len() >= 2 {
             next = Some(k[1].content.to_vec());
         }
     }
     Ok(next)
+}
+
+// The content of the next LDAPMessage (a sequence) of the stream.
+fn read_frame_from(stream: &mut ConnStream) -> Result<Vec<u8>> {
+    let mut hdr = [0u8; 2];
+    stream.read_exact(&mut hdr).map_err(read_error)?;
+    if hdr[0] != TAG_SEQUENCE {
+        return Err(new_error(ERROR_UNEXPECTED_RESPONSE, format!("ldap: unexpected response tag 0x{:02x}", hdr[0])));
+    }
+    let len = if hdr[1] & 0x80 == 0 {
+        hdr[1] as usize
+    } else {
+        let n = (hdr[1] & 0x7f) as usize;
+        if n == 0 || n > 4 {
+            return Err(new_error(ERROR_UNEXPECTED_RESPONSE, "ldap: unsupported BER length"));
+        }
+        let mut lb = vec![0u8; n];
+        stream.read_exact(&mut lb).map_err(read_error)?;
+        lb.iter().fold(0usize, |accumulator, byte| (accumulator << 8) | *byte as usize)
+    };
+    if len > 64 << 20 {
+        return Err(new_error(ERROR_UNEXPECTED_RESPONSE, "ldap: response too large"));
+    }
+    let mut content = vec![0u8; len];
+    stream.read_exact(&mut content).map_err(read_error)?;
+    Ok(content)
 }
 
 impl Conn {
@@ -423,41 +449,15 @@ impl Conn {
         result.map_err(|error| new_error(ERROR_NETWORK, format!("ldap: could not send message: {}", error)))
     }
 
-    // readFrame - reads one whole LDAPMessage (header and body) from the stream.
+    // readFrame - reads one whole LDAPMessage from the stream: the content of its sequence.
     fn read_frame(&mut self) -> Result<Vec<u8>> {
         self.apply_timeout();
-        let stream = self.stream()?;
-        let mut hdr = [0u8; 2];
-        stream.read_exact(&mut hdr).map_err(read_error)?;
-        if hdr[0] != TAG_SEQUENCE {
-            return Err(new_error(ERROR_UNEXPECTED_RESPONSE, format!("ldap: unexpected response tag 0x{:02x}", hdr[0])));
-        }
-        let mut raw = hdr.to_vec();
-        let len = if hdr[1] & 0x80 == 0 {
-            hdr[1] as usize
-        } else {
-            let n = (hdr[1] & 0x7f) as usize;
-            if n == 0 || n > 4 {
-                return Err(new_error(ERROR_UNEXPECTED_RESPONSE, "ldap: unsupported BER length"));
-            }
-            let mut lb = vec![0u8; n];
-            stream.read_exact(&mut lb).map_err(read_error)?;
-            raw.extend_from_slice(&lb);
-            lb.iter().fold(0usize, |accumulator, byte| (accumulator << 8) | *byte as usize)
-        };
-        if len > 64 << 20 {
-            return Err(new_error(ERROR_UNEXPECTED_RESPONSE, "ldap: response too large"));
-        }
-        let hl = raw.len();
-        raw.resize(hl + len, 0);
-        stream.read_exact(&mut raw[hl..]).map_err(read_error)?;
-        Ok(raw)
+        self.stream().and_then(read_frame_from)
     }
 
     fn read_message(&mut self) -> Result<Message> {
-        let raw = self.read_frame()?;
-        let (top, _) = decode_elem(&raw)?;
-        let k = top.children()?;
+        let content = self.read_frame()?;
+        let k = Elem { tag: TAG_SEQUENCE, content: &content }.children()?;
         if k.len() < 2 {
             return Err(new_error(ERROR_UNEXPECTED_RESPONSE, "ldap: malformed LDAPMessage"));
         }
@@ -467,6 +467,7 @@ impl Conn {
         };
         Ok(Message { id: k[0].int()? as i32, op_tag: k[1].tag, op_content: k[1].content.to_vec(), controls })
     }
+
     // roundTrip for single-response operations (bind, extended).
     fn expect(&mut self, id: i32, tag: u8) -> Result<Message> {
         loop {
@@ -519,9 +520,9 @@ impl Conn {
         let res = LDAPResult::parse(&Elem { tag: message.op_tag, content: &message.op_content })?;
         res.check()?;
         let cfg = if self.insecure_skip_verify { insecure_tls_config() } else { config };
-        let tcp = take_plain(self.stream.take())?;
+        // no stream, or one that is encrypted already, cannot be here: the exchange above went over the plain one
         let host = self.host.clone();
-        self.stream = Some(tls_wrap(tcp, &host, cfg)?);
+        self.stream = Some(take_plain(self.stream.take()).and_then(|tcp| tls_wrap(tcp, &host, cfg))?);
         self.is_tls = true;
         Ok(())
     }

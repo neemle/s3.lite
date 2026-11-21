@@ -114,6 +114,7 @@ async fn policies_are_attached_to_and_detached_from_users_and_groups() {
     iam.policy_db_update_builtin(&ctx, true, request("", "devs", &["write-data"])).await.unwrap();
     assert_eq!(iam.get_group_description("devs").await.unwrap().policy, "write-data");
     assert_eq!(iam.policy_db_get("alice", &[]).await.unwrap(), names(&["read-data", "write-data"]), "alice is a member of the group");
+    assert_eq!(iam.policy_db_get("alice", &names(&["devs"])).await.unwrap(), names(&["read-data", "write-data"]), "a group that is named and that the user belongs to is counted once");
     let mut with_group = put_object("alice", "data", "x");
     with_group.groups = names(&["devs"]);
     assert!(iam.is_allowed(with_group).await, "the group grants the write");

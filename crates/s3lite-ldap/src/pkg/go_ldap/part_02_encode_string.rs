@@ -96,7 +96,7 @@ pub(super) fn hexval(byte: u8) -> Option<u8> {
 
 // fmt's %#U of a rune: "U+007A 'z'" (the character is only shown when printable).
 fn fmt_sharp_u(character: char) -> String {
-    if character.is_control() || (character as u32) < 0x20 {
+    if character.is_control() {
         format!("U+{:04X}", character as u32)
     } else {
         format!("U+{:04X} '{}'", character as u32, character)

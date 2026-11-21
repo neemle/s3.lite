@@ -162,7 +162,7 @@ const EXPIRED_USER: &[u8] = br#"{"version":1,"credentials":{"accessKey":"gone","
 const TOMBSTONE: &[u8] = br#"{"version":1,"deleted":true}"#;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn records_in_the_etcd_that_are_damaged_stop_the_load_and_the_ones_that_are_gone_are_skipped() {
+async fn records_in_the_etcd_that_are_damaged_stop_the_load_except_a_temporary_credential_and_the_ones_that_are_gone_are_skipped() {
     let etcd = MemoryEtcd::new();
     let server = TestServer::start_over_etcd("etcd-damage", &etcd).await;
     let iam = server.iam();
@@ -184,7 +184,8 @@ async fn records_in_the_etcd_that_are_damaged_stop_the_load_and_the_ones_that_ar
     }
     etcd.write("s3lite/config/iam/users/gone/identity.json", EXPIRED_USER);
     etcd.write("s3lite/config/iam/sts/stsbroken/identity.json", b"{not json");
-    assert!(iam.load(&ctx, false).await.is_err(), "a damaged temporary credential stops the load of the etcd store");
+    iam.load(&ctx, false).await.expect("a damaged temporary credential is skipped and logged, the load goes on");
+    assert!(iam.get_user(&ctx, "alice").await.1 && !iam.get_user(&ctx, "stsbroken").await.1);
     etcd.write("s3lite/config/iam/sts/stsbroken/identity.json", TOMBSTONE);
     etcd.write("s3lite/config/iam/policydb/sts-users/ghost.json", br#"{"version":1,"policy":"readonly"}"#);
     iam.load(&ctx, false).await.unwrap();

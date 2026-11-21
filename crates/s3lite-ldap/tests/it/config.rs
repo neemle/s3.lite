@@ -848,3 +848,15 @@ fn validation_formatting() {
     let as_error: &dyn std::error::Error = &full;
     assert_eq!(as_error.to_string(), "User DN Lookup Error: d");
 }
+
+#[test]
+fn the_three_srv_record_names_pass_the_parameter_check() {
+    let srv = Server::dir(testdir::standard());
+    let stub = dnsstub::stub(vec![(1, 1, srv.port, "localhost.".into())], 0);
+    with_resolver(stub, |item| {
+        for mode in ["ldap", "ldaps", "on"] {
+            let validation = srv_cfg(mode, &item).ensure_valid();
+            assert_ne!(validation.detail, "SRV Record Name is invalid", "{mode}");
+        }
+    });
+}

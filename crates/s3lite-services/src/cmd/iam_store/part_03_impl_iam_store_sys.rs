@@ -330,7 +330,12 @@ impl IAMStoreSys {
 
             let group_policies = cache.policy_db_get_groups(self, user_policy_present, groups).await?;
 
-            policies.extend(group_policies);
+            // the policies of the groups the user belongs to are in the user's own list already: every policy is named once
+            for policy in group_policies {
+                if !policies.contains(&policy) {
+                    policies.push(policy);
+                }
+            }
             Ok::<Vec<String>, Error>(policies)
         };
         if let Some(singleflight) = &self.policy {

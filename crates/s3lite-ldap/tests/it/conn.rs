@@ -646,3 +646,25 @@ fn ldaps_over_tls12() {
     test_dial_url.set_timeout(T5);
     test_dial_url.bind(ALICE, "alicepw").unwrap();
 }
+
+#[test]
+fn a_frame_that_is_cut_inside_its_length_is_an_error() {
+    // a sequence that announces a two byte length and delivers one of them
+    let srv = scripted(vec![vec![0x30, 0x82, 0x01]]);
+    assert!(dial(&srv).bind(SVC_DN, SVC_PW).is_err());
+}
+
+#[test]
+fn an_address_without_a_port_uses_the_default_port() {
+    // nothing listens on the default port of the sandbox: the dial fails after the URL was understood
+    let error = go_ldap::dial_url("ldap://127.0.0.1", vec![go_ldap::DialOpt::Timeout(Duration::from_millis(200))]).err();
+    assert!(error.is_none_or(|error| code_of(&error) == go_ldap::LDAP_RESULT_CONNECT_ERROR));
+}
+
+#[test]
+fn start_tls_answered_with_a_malformed_result() {
+    // an extended response without the three parts of an LDAPResult
+    let srv = Server::plain(|item| vec![Out::Frame(message(item.id, tlv(0x78, &[]), vec![]))]);
+    let error = dial(&srv).start_tls(tls::client_config()).unwrap_err();
+    assert_protocol_error(&error, go_ldap::ERROR_UNEXPECTED_RESPONSE, "malformed LDAPResult");
+}

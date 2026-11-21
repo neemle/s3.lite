@@ -320,3 +320,21 @@ fn replies_are_parsed_defensively() {
     let error = lookup(&conf(test_udp_server)).unwrap_err();
     assert!(error.to_string().ends_with("too many compression pointers"), "{}", error);
 }
+
+#[test]
+fn unusable_servers_and_timeouts_fail_the_lookup() {
+    // no port, an unusable (zero) timeout, nowhere to send to
+    assert!(lookup(&conf("no-port".to_string())).is_err());
+    let test_stub = stub(vec![(1, 1, 389, "ldap1.example.com.".into())], 0);
+    let mut dns_conf = conf(test_stub);
+    dns_conf.timeout = Duration::ZERO;
+    assert!(lookup(&dns_conf).is_err());
+    assert!(lookup(&conf("127.0.0.1:0".to_string())).is_err());
+}
+
+#[test]
+fn an_empty_service_with_a_protocol_is_part_of_the_name() {
+    let test_stub = stub(vec![(1, 1, 389, "ldap1.example.com.".into())], 0);
+    let (cname, _) = lookup_srv_with(&conf(test_stub), "", "tcp", "example.com").unwrap();
+    assert_eq!(cname, "_._tcp.example.com.");
+}

@@ -184,8 +184,10 @@ fn server_names_must_resolve_to_an_address() {
     assert_eq!(first_addr(&mut none).unwrap_err().kind(), std::io::ErrorKind::InvalidInput);
     let one = "127.0.0.1:53".parse::<SocketAddr>().unwrap();
     assert_eq!(first_addr(&mut vec![one].into_iter()).unwrap(), one);
-    assert!(udp_exchange(&DnsConf::parse("", "h"), "no-port", &[0]).is_err());
-    assert!(tcp_exchange(&DnsConf::parse("", "h"), "no-port", &[0]).is_err());
+    assert!(server_address("no-port").is_err());
+    assert_eq!(server_address("127.0.0.1:53").unwrap(), one);
+    assert_eq!(wildcard_for(&one).to_string(), "0.0.0.0:0");
+    assert_eq!(wildcard_for(&"[::1]:53".parse().unwrap()).to_string(), "[::]:0");
 }
 
 #[test]
