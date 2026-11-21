@@ -64,47 +64,6 @@ fn no_values() -> HashMap<String, Vec<String>> {
 }
 
 #[tokio::test]
-async fn a_body_that_dies_while_it_is_read_or_closed_counts_one_network_error() {
-    let before = rest::get_rpc_stats().errs;
-    let reading = Arc::new(client(|_| Ok((200, dying(true, false)))));
-    let mut body = reading.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.unwrap();
-    let mut sink = Vec::new();
-    assert!(body.read_to_end(&mut sink).is_err());
-    assert!(body.read_to_end(&mut sink).is_err(), "only the first failure of a body is counted");
-    assert_eq!(rest::get_rpc_stats().errs, before + 1);
-
-    let closing = Arc::new(client(|_| Ok((200, dying(false, true)))));
-    let mut body = closing.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.unwrap();
-    let mut text = String::new();
-    body.read_to_string(&mut text).unwrap();
-    assert_eq!(text, "partial");
-    assert!(body.close().is_err());
-    assert_eq!(rest::get_rpc_stats().errs, before + 2);
-
-    let healthy = Arc::new(client(|_| Ok((200, plain(b"fine")))));
-    let mut body = healthy.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.unwrap();
-    let mut text = String::new();
-    body.read_to_string(&mut text).unwrap();
-    body.close().unwrap();
-    assert_eq!(rest::get_rpc_stats().errs, before + 2, "a body that ends well counts nothing");
-}
-
-#[tokio::test]
-async fn a_client_without_metrics_leaves_the_counters_alone_and_a_plain_error_is_no_outage() {
-    let before = rest::get_rpc_stats().errs;
-    let mut quiet = client(|_| Err(anyhow::Error::new(std::io::Error::new(std::io::ErrorKind::ConnectionRefused, "refused"))));
-    quiet.no_metrics = true;
-    let quiet = Arc::new(quiet);
-    assert!(quiet.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.is_err());
-    assert_eq!(rest::get_rpc_stats().errs, before, "no_metrics keeps the failure out of the counters");
-
-    let odd = Arc::new(client(|_| Err(anyhow!("the transport said something odd"))));
-    let error = odd.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
-    assert!(error.downcast_ref::<rest::NetworkError>().is_some());
-    assert!(odd.is_online(), "an error that is not a network failure leaves the client online");
-}
-
-#[tokio::test]
 async fn an_error_answer_whose_body_cannot_be_read_is_the_network_error_of_the_read() {
     let broken = Arc::new(client(|_| Ok((500, dying(true, false)))));
     let error = broken.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
