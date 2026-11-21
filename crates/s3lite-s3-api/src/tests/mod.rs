@@ -20,6 +20,7 @@ mod guard;
 mod listing;
 mod locks;
 mod multipart;
+mod network;
 mod object_config;
 mod objects;
 mod protocol;

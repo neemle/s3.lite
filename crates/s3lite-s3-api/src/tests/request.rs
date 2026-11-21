@@ -230,6 +230,15 @@ impl Req {
         (uri, sign.headers, body)
     }
 
+    /// The request as it goes on the wire, for a client of the test's own: the method, the URI with its query, the headers (the Host
+    /// header among them) and the body.
+    pub(crate) fn on_the_wire(self) -> (String, String, Vec<(String, String)>, Vec<u8>) {
+        let (uri, mut headers, body) = self.wire();
+        headers.push(("Host".to_string(), self.host.clone()));
+        headers.push(("Content-Length".to_string(), body.len().to_string()));
+        (self.method.to_string(), uri, headers, body)
+    }
+
     /// Signs and sends the request.
     pub(crate) async fn send(self, gateway: &Gateway) -> Reply {
         let (uri, headers, body) = self.wire();

@@ -23,8 +23,8 @@ struct Site {
 }
 
 async fn site() -> Site {
-    let gateway: &'static Gateway = Box::leak(Box::new(Gateway::start(Setup::full()).await));
-    let faulty = FaultyObjects::install(gateway.state);
+    let gateway: &'static Gateway = Box::leak(Box::new(Gateway::start(Setup { faulty: true, ..Setup::full() }).await));
+    let faulty = gateway.faulty.clone().expect("the object layer of the gateway is a faulty one");
     Site { gateway, faulty }
 }
 

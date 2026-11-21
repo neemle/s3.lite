@@ -2,6 +2,7 @@
 //! boot of `s3lite-app` (`wire`), and the S3 stack of this crate in front. One gateway serves the whole test binary
 //! (`gateway()`), on a runtime of its own so that the background tasks of the object layer outlive every test; tests that
 //! change the configuration of the process state build a gateway of their own (`Gateway::start`).
+use super::FaultyObjects;
 use crate::front;
 use crate::stack::{self, Stack};
 use base64::Engine as _;
@@ -52,23 +53,27 @@ pub(crate) struct Setup {
     pub domains: &'static [&'static str],
     /// Objects are compressed (and encrypted objects too).
     pub compression: bool,
+    /// The object layer is wrapped by a `FaultyObjects` before any system takes it (`Gateway::faulty`).
+    pub faulty: bool,
 }
 
 impl Setup {
     /// Everything on: what the shared gateway runs with.
     pub(crate) fn full() -> Setup {
-        Setup { kms: true, tls: true, region: "", domains: &[], compression: false }
+        Setup { kms: true, tls: true, region: "", domains: &[], compression: false, faulty: false }
     }
 
     /// A bare server: no KMS, plain HTTP.
     pub(crate) fn bare() -> Setup {
-        Setup { kms: false, tls: false, region: "", domains: &[], compression: false }
+        Setup { kms: false, tls: false, region: "", domains: &[], compression: false, faulty: false }
     }
 }
 
 pub(crate) struct Gateway {
     pub state: &'static AppState,
     pub stack: Stack,
+    /// The wrapper of the object layer, when the setup asked for one.
+    pub faulty: Option<Arc<FaultyObjects>>,
 }
 
 impl Gateway {
@@ -83,7 +88,11 @@ impl Gateway {
             let secret = format!("gateway-key:{}", base64::engine::general_purpose::STANDARD.encode([7u8; 32]));
             state.cfg.kms.svc_set(Some(Arc::from(kms::parse_secret_key(&secret).expect("static key"))));
         }
-        let objects = Self::install_object_layer(state).await;
+        let mut objects = Self::install_object_layer(state).await;
+        let faulty = setup.faulty.then(|| FaultyObjects::install(state));
+        if let Some(faulty) = &faulty {
+            objects = faulty.clone();
+        }
         Self::wire(state);
         init_help(&state.rt);
         let ctx = Ctx::background();
@@ -103,7 +112,7 @@ impl Gateway {
         init_background_replication(state, ctx.clone(), objects.clone());
         init_background_expiry(state, ctx.clone(), objects.clone());
         state.ilm.transition_state.read().clone().expect("transition state").initialize(objects);
-        Gateway { state, stack: stack::build(state, front::service(state)) }
+        Gateway { state, stack: stack::build(state, front::service(state)), faulty }
     }
 
     /// The object layer over `DRIVES` drives of one erasure set, published in the state.

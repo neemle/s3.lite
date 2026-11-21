@@ -90,10 +90,14 @@ impl FaultyObjects {
         replies
     }
 
-    fn injected(&self, method: &'static str) -> Option<Error> {
-        let call = self.calls.fetch_add(1, Ordering::SeqCst);
-        if call == self.nth.load(Ordering::SeqCst) {
-            return Some(anyhow!("injected failure of call {call}: {method}"));
+    /// The error the call of `method` fails with, if it is to fail. The calls that count for `fail_nth` are the ones a request
+    /// makes (its context carries the request), so the workers of the background do not move the number.
+    fn injected(&self, ctx: &Ctx, method: &'static str) -> Option<Error> {
+        if s3lite_services::internal::logger::get_req_info(ctx).is_some() {
+            let call = self.calls.fetch_add(1, Ordering::SeqCst);
+            if call == self.nth.load(Ordering::SeqCst) {
+                return Some(anyhow!("injected failure of call {call}: {method}"));
+            }
         }
         if let Some(make) = self.custom.lock().get(method) {
             return Some(make());
@@ -123,13 +127,13 @@ impl ObjectLayer for FaultyObjects {
         self.inner.new_object_ns_lock(bucket, object)
     }
     async fn lock_objects(&self, ctx: &Ctx, reqs: &[ObjectLockRequest]) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
-        if let Some(error) = self.injected("lock_objects") {
+        if let Some(error) = self.injected(ctx, "lock_objects") {
             return Err(error);
         }
         self.inner.lock_objects(ctx, reqs).await
     }
     async fn prepare_copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<CopyObjectPlan> {
-        if let Some(error) = self.injected("prepare_copy_object") {
+        if let Some(error) = self.injected(ctx, "prepare_copy_object") {
             return Err(error);
         }
         self.inner.prepare_copy_object(ctx, spec).await
@@ -153,152 +157,152 @@ impl ObjectLayer for FaultyObjects {
         self.inner.local_storage_info(ctx, metrics).await
     }
     async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
-        if let Some(error) = self.injected("make_bucket") {
+        if let Some(error) = self.injected(ctx, "make_bucket") {
             return Err(error);
         }
         self.inner.make_bucket(ctx, bucket, options).await
     }
     async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
-        if let Some(error) = self.injected("get_bucket_info") {
+        if let Some(error) = self.injected(ctx, "get_bucket_info") {
             return Err(error);
         }
         self.inner.get_bucket_info(ctx, bucket, options).await
     }
     async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
-        if let Some(error) = self.injected("list_buckets") {
+        if let Some(error) = self.injected(ctx, "list_buckets") {
             return Err(error);
         }
         self.inner.list_buckets(ctx, options).await
     }
     async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
-        if let Some(error) = self.injected("delete_bucket") {
+        if let Some(error) = self.injected(ctx, "delete_bucket") {
             return Err(error);
         }
         self.inner.delete_bucket(ctx, bucket, options).await
     }
     async fn list_objects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
-        if let Some(error) = self.injected("list_objects") {
+        if let Some(error) = self.injected(ctx, "list_objects") {
             return Err(error);
         }
         self.inner.list_objects(ctx, args).await
     }
     async fn list_objects_v2(&self, ctx: &Ctx, args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info> {
-        if let Some(error) = self.injected("list_objects_v2") {
+        if let Some(error) = self.injected(ctx, "list_objects_v2") {
             return Err(error);
         }
         self.inner.list_objects_v2(ctx, args).await
     }
     async fn list_object_versions(&self, ctx: &Ctx, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> {
-        if let Some(error) = self.injected("list_object_versions") {
+        if let Some(error) = self.injected(ctx, "list_object_versions") {
             return Err(error);
         }
         self.inner.list_object_versions(ctx, args).await
     }
     async fn walk(&self, ctx: &Ctx, scope: BucketPrefix<'_>, results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>, options: WalkOptions) -> Result<()> {
-        if let Some(error) = self.injected("walk") {
+        if let Some(error) = self.injected(ctx, "walk") {
             return Err(error);
         }
         self.inner.walk(ctx, scope, results, options).await
     }
     async fn get_object_n_info(&self, ctx: &Ctx, object: ObjectRef<'_>, request: ReadRequest, options: ObjectOptions) -> Result<GetObjectReader> {
-        if let Some(error) = self.injected("get_object_n_info") {
+        if let Some(error) = self.injected(ctx, "get_object_n_info") {
             return Err(error);
         }
         ObjectLayer::get_object_n_info(&*self.inner, ctx, object, request, options).await
     }
     async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
-        if let Some(error) = self.injected("get_object_info") {
+        if let Some(error) = self.injected(ctx, "get_object_info") {
             return Err(error);
         }
         self.inner.get_object_info(ctx, bucket, object, options).await
     }
     async fn put_object(&self, ctx: &Ctx, object: ObjectRef<'_>, data: PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
-        if let Some(error) = self.injected("put_object") {
+        if let Some(error) = self.injected(ctx, "put_object") {
             return Err(error);
         }
         ObjectLayer::put_object(&*self.inner, ctx, object, data, options).await
     }
     async fn copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
-        if let Some(error) = self.injected("copy_object") {
+        if let Some(error) = self.injected(ctx, "copy_object") {
             return Err(error);
         }
         self.inner.copy_object(ctx, spec).await
     }
     async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
-        if let Some(error) = self.injected("delete_object") {
+        if let Some(error) = self.injected(ctx, "delete_object") {
             return Err(error);
         }
         ObjectLayer::delete_object(&*self.inner, ctx, bucket, object, options).await
     }
     async fn delete_objects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
-        if let Some(error) = self.injected("delete_objects") {
+        if let Some(error) = self.injected(ctx, "delete_objects") {
             let failed = objects.iter().map(|_| Some(anyhow!("{error}"))).collect();
             return (vec![DeletedObject::default(); objects.len()], failed);
         }
         self.inner.delete_objects(ctx, bucket, objects, options).await
     }
     async fn transition_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
-        if let Some(error) = self.injected("transition_object") {
+        if let Some(error) = self.injected(ctx, "transition_object") {
             return Err(error);
         }
         self.inner.transition_object(ctx, bucket, object, options).await
     }
     async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
-        if let Some(error) = self.injected("restore_transitioned_object") {
+        if let Some(error) = self.injected(ctx, "restore_transitioned_object") {
             return Err(error);
         }
         self.inner.restore_transitioned_object(ctx, bucket, object, options).await
     }
     async fn restore_request(&self, ctx: &Ctx, object: ObjectRef<'_>, options: ObjectOptions, target: ObjectInfo) -> Result<RestoreRequestStatus> {
-        if let Some(error) = self.injected("restore_request") {
+        if let Some(error) = self.injected(ctx, "restore_request") {
             return Err(error);
         }
         self.inner.restore_request(ctx, object, options, target).await
     }
     async fn list_multipart_uploads(&self, ctx: &Ctx, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
-        if let Some(error) = self.injected("list_multipart_uploads") {
+        if let Some(error) = self.injected(ctx, "list_multipart_uploads") {
             return Err(error);
         }
         self.inner.list_multipart_uploads(ctx, args).await
     }
     async fn new_multipart_upload(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult> {
-        if let Some(error) = self.injected("new_multipart_upload") {
+        if let Some(error) = self.injected(ctx, "new_multipart_upload") {
             return Err(error);
         }
         self.inner.new_multipart_upload(ctx, bucket, object, options).await
     }
     async fn copy_object_part(&self, ctx: &Ctx, spec: CopyPartSpec<'_>) -> Result<PartInfo> {
-        if let Some(error) = self.injected("copy_object_part") {
+        if let Some(error) = self.injected(ctx, "copy_object_part") {
             return Err(error);
         }
         self.inner.copy_object_part(ctx, spec).await
     }
     async fn put_object_part(&self, ctx: &Ctx, part: PartRef<'_>, data: PutObjReader, options: ObjectOptions) -> Result<PartInfo> {
-        if let Some(error) = self.injected("put_object_part") {
+        if let Some(error) = self.injected(ctx, "put_object_part") {
             return Err(error);
         }
         self.inner.put_object_part(ctx, part, data, options).await
     }
     async fn get_multipart_info(&self, ctx: &Ctx, upload: UploadRef<'_>, options: ObjectOptions) -> Result<MultipartInfo> {
-        if let Some(error) = self.injected("get_multipart_info") {
+        if let Some(error) = self.injected(ctx, "get_multipart_info") {
             return Err(error);
         }
         self.inner.get_multipart_info(ctx, upload, options).await
     }
     async fn list_object_parts(&self, ctx: &Ctx, upload: UploadRef<'_>, page: PartsPage, options: ObjectOptions) -> Result<ListPartsInfo> {
-        if let Some(error) = self.injected("list_object_parts") {
+        if let Some(error) = self.injected(ctx, "list_object_parts") {
             return Err(error);
         }
         self.inner.list_object_parts(ctx, upload, page, options).await
     }
     async fn abort_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, options: ObjectOptions) -> Result<()> {
-        if let Some(error) = self.injected("abort_multipart_upload") {
+        if let Some(error) = self.injected(ctx, "abort_multipart_upload") {
             return Err(error);
         }
         self.inner.abort_multipart_upload(ctx, upload, options).await
     }
     async fn complete_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, uploaded_parts: Vec<CompletePart>, options: ObjectOptions) -> Result<ObjectInfo> {
-        if let Some(error) = self.injected("complete_multipart_upload") {
+        if let Some(error) = self.injected(ctx, "complete_multipart_upload") {
             return Err(error);
         }
         self.inner.complete_multipart_upload(ctx, upload, uploaded_parts, options).await
@@ -328,7 +332,7 @@ impl ObjectLayer for FaultyObjects {
         self.inner.health(ctx, options).await
     }
     async fn put_object_metadata(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
-        if let Some(error) = self.injected("put_object_metadata") {
+        if let Some(error) = self.injected(ctx, "put_object_metadata") {
             return Err(error);
         }
         self.inner.put_object_metadata(ctx, bucket, object, options).await
@@ -337,19 +341,19 @@ impl ObjectLayer for FaultyObjects {
         self.inner.decom_tiered_object(ctx, object, file_info, options).await
     }
     async fn put_object_tags(&self, ctx: &Ctx, object: ObjectRef<'_>, tags: &str, options: ObjectOptions) -> Result<ObjectInfo> {
-        if let Some(error) = self.injected("put_object_tags") {
+        if let Some(error) = self.injected(ctx, "put_object_tags") {
             return Err(error);
         }
         self.inner.put_object_tags(ctx, object, tags, options).await
     }
     async fn get_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<Option<s3lite_services::s3_client::pkg::tags::Tags>> {
-        if let Some(error) = self.injected("get_object_tags") {
+        if let Some(error) = self.injected(ctx, "get_object_tags") {
             return Err(error);
         }
         self.inner.get_object_tags(ctx, bucket, object, options).await
     }
     async fn delete_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
-        if let Some(error) = self.injected("delete_object_tags") {
+        if let Some(error) = self.injected(ctx, "delete_object_tags") {
             return Err(error);
         }
         self.inner.delete_object_tags(ctx, bucket, object, options).await
