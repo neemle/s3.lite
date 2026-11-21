@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { SubsystemHelp } from '../admin/config-model';
 import { SignedHttp } from './signed-http.service';
 
 const API = '/api/v1';
@@ -325,6 +326,18 @@ export class AdminService {
   /** Sets the keys of a subsystem: the text is the line `subsystem key=value ...`. Tells whether the server must restart. */
   async setConfig(line: string): Promise<boolean> {
     const response = await this.http.send('PUT', `${API}/config/kv`, { body: line });
+    const text = await response.text();
+    return text ? (JSON.parse(text) as { restart: boolean }).restart : false;
+  }
+
+  /** What the server says about the settings of a subsystem. */
+  configHelp(subsystem: string): Promise<SubsystemHelp> {
+    return this.http.json('GET', `${API}/config/help`, { query: { key: '', subSys: subsystem } });
+  }
+
+  /** Puts a subsystem (or one target of it, `notify_webhook:primary`) back to its defaults; a target is removed. */
+  async resetConfig(subsystem: string): Promise<boolean> {
+    const response = await this.http.send('DELETE', `${API}/config/kv`, { body: subsystem });
     const text = await response.text();
     return text ? (JSON.parse(text) as { restart: boolean }).restart : false;
   }

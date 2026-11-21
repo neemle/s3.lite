@@ -74,6 +74,11 @@ export class I18n {
     }
   }
 
+  /** The text for a key that may not exist (the keys of a setting are made from its name); null when there is none. */
+  maybe(key: string, params?: Params): string | null {
+    return key in DICTIONARIES.en ? this.t(key as MessageKey, params) : null;
+  }
+
   /** The text for a key; a count in the parameters picks the form of the text. */
   t(key: MessageKey, params?: Params): string {
     const lang = this.lang();

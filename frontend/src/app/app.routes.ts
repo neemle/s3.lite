@@ -30,7 +30,7 @@ export const routes: Routes = [
       { path: 'groups', loadComponent: () => import('./admin/groups-page').then((m) => m.GroupsPage), title: 'Groups' },
       { path: 'policies', loadComponent: () => import('./admin/policies-page').then((m) => m.PoliciesPage), title: 'Permissions' },
       { path: 'keys', loadComponent: () => import('./admin/keys-page').then((m) => m.KeysPage), title: 'Access keys' },
-      { path: 'settings', loadComponent: () => import('./pages/admin/config').then((m) => m.Config), title: 'Settings' },
+      { path: 'settings', loadComponent: () => import('./admin/settings-page').then((m) => m.SettingsPage), title: 'Settings' },
       { path: 'health', loadComponent: () => import('./pages/admin/dashboard').then((m) => m.Dashboard), title: 'Health and healing' },
     ],
   },

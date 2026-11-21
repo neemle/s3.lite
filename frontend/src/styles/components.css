@@ -557,6 +557,7 @@ button.link:hover {
   gap: var(--s1);
   border-bottom: 1px solid var(--line);
   overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .tabs a,

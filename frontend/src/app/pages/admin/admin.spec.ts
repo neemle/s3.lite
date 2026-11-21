@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminService, tierConfig } from '../../core/admin.service';
 import { SessionService } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
-import { Config } from './config';
 import { Dashboard } from './dashboard';
 
 type Fixture = { nativeElement: HTMLElement; detectChanges(): void; whenStable(): Promise<unknown> };
@@ -98,91 +97,5 @@ describe('tierConfig', () => {
     const config = tierConfig({ ...form, kind: 'gcs', credentials: '{"k":"é"}' });
     expect(config.GCS?.Creds).toBe(btoa(String.fromCharCode(...new TextEncoder().encode('{"k":"é"}'))));
     expect(tierConfig({ ...form, kind: 'gcs', credentials: '  ' }).GCS?.Creds).toBeUndefined();
-  });
-});
-
-describe('Config', () => {
-  let admin: Record<string, ReturnType<typeof vi.fn>>;
-
-  beforeEach(() => {
-    admin = {
-      config: vi.fn(async () => [
-        { subsystem: 'api', target: '', pairs: [{ key: 'requests_max', value: '100' }], text: 'api requests_max=100', commented: false },
-        { subsystem: 'compression', target: '', pairs: [], text: 'compression', commented: true },
-        { subsystem: 'notify_webhook', target: 'main', pairs: [], text: 'notify_webhook:main', commented: false },
-      ]),
-      configHistory: vi.fn(async () => [{ restoreId: 'old', createTime: '2024-01-01T00:00:00Z', data: 'api requests_max=50' }, { restoreId: 'new', createTime: '2024-01-02T00:00:00Z', data: 'api requests_max=100' }]),
-      setConfig: vi.fn(async () => false),
-      restoreConfig: vi.fn(async () => undefined),
-    };
-    provide(admin);
-  });
-
-  it('shows a line for each subsystem, defaults marked, and the history newest first', async () => {
-    const fixture = TestBed.createComponent(Config);
-    fixture.detectChanges();
-    await settle(fixture);
-    const page = text(fixture);
-    expect(page).toContain('requests_max=');
-    expect(page).toContain('notify_webhook');
-    expect(page).toContain(':main');
-    expect(page).toContain('defaults');
-    expect(page).toContain('No keys are set');
-    const history = [...fixture.nativeElement.querySelectorAll('tbody tr')].map((row) => (row as HTMLTableRowElement).cells[1].textContent?.trim());
-    expect(history).toEqual(['api requests_max=100', 'api requests_max=50']);
-  });
-
-  it('saves an edited line and says when the server must restart', async () => {
-    admin['setConfig'].mockResolvedValueOnce(true);
-    const fixture = TestBed.createComponent(Config);
-    fixture.detectChanges();
-    await settle(fixture);
-    button(fixture.nativeElement.querySelectorAll('.card')[0] as HTMLElement, 'Edit').click();
-    await settle(fixture);
-    await type(fixture, 'textarea', ' api requests_max=250 ');
-    button(fixture.nativeElement, 'Save').click();
-    await settle(fixture);
-    expect(admin['setConfig']).toHaveBeenCalledWith('api requests_max=250');
-    expect(text(fixture)).toContain('must be restarted');
-  });
-
-  it('cancels an edit and shows why a save fails', async () => {
-    admin['setConfig'].mockRejectedValueOnce(new Error('invalid value'));
-    const fixture = TestBed.createComponent(Config);
-    fixture.detectChanges();
-    await settle(fixture);
-    button(fixture.nativeElement.querySelectorAll('.card')[0] as HTMLElement, 'Edit').click();
-    await settle(fixture);
-    button(fixture.nativeElement, 'Cancel').click();
-    await settle(fixture);
-    expect(fixture.nativeElement.querySelector('textarea')).toBeNull();
-    button(fixture.nativeElement.querySelectorAll('.card')[0] as HTMLElement, 'Edit').click();
-    await settle(fixture);
-    button(fixture.nativeElement, 'Save').click();
-    await settle(fixture);
-    expect(TestBed.inject(ToastService).toasts().map((toast) => toast.text)).toContain('invalid value');
-    expect(text(fixture)).not.toContain('must be restarted');
-  });
-
-  it('restores a change of the history and says that the server must restart to use it', async () => {
-    const fixture = TestBed.createComponent(Config);
-    fixture.detectChanges();
-    await settle(fixture);
-    const row = fixture.nativeElement.querySelectorAll('tbody tr')[1] as HTMLElement;
-    button(row, 'Restore').click();
-    await settle(fixture);
-    expect(admin['restoreConfig']).toHaveBeenCalledWith('old');
-    expect(text(fixture)).toContain('must be restarted');
-    expect(TestBed.inject(ToastService).toasts().map((toast) => toast.text)).toContain('Configuration restored. Restart the server to apply it.');
-  });
-
-  it('does not restore what the user does not confirm', async () => {
-    vi.stubGlobal('confirm', () => false);
-    const fixture = TestBed.createComponent(Config);
-    fixture.detectChanges();
-    await settle(fixture);
-    button(fixture.nativeElement.querySelectorAll('tbody tr')[0] as HTMLElement, 'Restore').click();
-    await settle(fixture);
-    expect(admin['restoreConfig']).not.toHaveBeenCalled();
   });
 });
