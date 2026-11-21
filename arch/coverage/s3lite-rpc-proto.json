@@ -1,24 +1,24 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-rpc-proto",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 62,
-  "total": 62,
+  "covered": 45,
+  "total": 45,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 7,
-  "total": 7,
+  "covered": 15,
+  "total": 15,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 125,
-  "total": 128,
-  "percent": 97.6562,
-  "uncovered": 3
+  "covered": 98,
+  "total": 98,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 0,
@@ -28,16 +28,16 @@
  },
  "files": {
   "crates/s3lite-rpc-proto/src/cmd/storage_rest_common_gen.rs": {
-   "lines": [62, 62],
-   "functions": [7, 7],
-   "regions": [125, 128],
+   "lines": [45, 45],
+   "functions": [15, 15],
+   "regions": [98, 98],
    "branches": [0, 0]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "tool": "cargo-llvm-cov 0.9.1 (stable, RUSTC_BOOTSTRAP branch)",
  "mode": "pkg",
- "measured": "2026-11-18"
+ "measured": "2026-11-21"
 }
