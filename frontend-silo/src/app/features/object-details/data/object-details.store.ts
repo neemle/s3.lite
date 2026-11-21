@@ -137,6 +137,7 @@ export class ObjectDetailsStore {
       bucket_name: ref.bucket,
       prefix: ref.key,
       with_versions: true,
+      with_metadata: true,
     });
     return (response.objects ?? [])
       .filter((item) => item.name === ref.key)

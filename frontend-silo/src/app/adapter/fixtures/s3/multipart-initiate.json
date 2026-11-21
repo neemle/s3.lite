@@ -1,0 +1,1 @@
+{"status":200,"body":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><InitiateMultipartUploadResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Bucket>fx-ver</Bucket><Key>mp.bin</Key><UploadId>ZWYyMTVkM2EtNjdkOS00ZDQ0LTkwNDgtNDU5ZTI1MzY1ZGRmLjZmZWRlNzI2LWY5MTUtNDQzMS1hZDNlLWJlYmNkODZhODg3Y3gxNzk1MjY3MTIwOTY4Njk2MTY0</UploadId></InitiateMultipartUploadResult>"}

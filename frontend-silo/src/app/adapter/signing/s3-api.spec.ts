@@ -1,49 +1,106 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Copyright (c) the s3.lite authors. Taken from the signing code of the console in frontend/.
-import { describe, expect, it } from 'vitest';
-import { baseName, parentPrefix, parseBuckets, parseListing } from './s3-api';
+// Copyright (c) the s3.lite authors.
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import bucketExists from '../fixtures/s3/bucket-exists.json';
+import bucketNotEmpty from '../fixtures/s3/bucket-not-empty.json';
+import policy from '../fixtures/s3/bucket-policy.json';
+import policyNone from '../fixtures/s3/bucket-policy-none.json';
+import objectLockEnabled from '../fixtures/s3/object-lock-enabled.json';
+import objectLockMissing from '../fixtures/s3/object-lock-missing.json';
+import objectLockWithRule from '../fixtures/s3/object-lock-with-rule.json';
+import page1 from '../fixtures/s3/list-objects-page-1.json';
+import versionsPage1 from '../fixtures/s3/list-versions-page-1.json';
+import versioningEnabled from '../fixtures/s3/versioning-enabled.json';
+import { FetchStub, signInForTest } from '../testing/stub-fetch';
+import { S3Api } from './s3-api';
 
-describe('s3 answers', () => {
-  it('reads the buckets of a list of buckets', () => {
-    const buckets = parseBuckets(`<?xml version="1.0"?>
-      <ListAllMyBucketsResult><Owner><ID>x</ID></Owner><Buckets>
-        <Bucket><Name>photos</Name><CreationDate>2024-05-06T07:08:09.000Z</CreationDate></Bucket>
-        <Bucket><Name>logs</Name><CreationDate>not a date</CreationDate></Bucket>
-      </Buckets></ListAllMyBucketsResult>`);
-    expect(buckets.map((bucket) => bucket.name)).toEqual(['photos', 'logs']);
-    expect(buckets[0].created?.toISOString()).toBe('2024-05-06T07:08:09.000Z');
-    expect(buckets[1].created).toBeNull();
+describe('S3Api', () => {
+  let api: S3Api;
+
+  beforeEach(() => {
+    signInForTest();
+    api = TestBed.inject(S3Api);
   });
 
-  it('reads the folders, the objects and the token of a listing', () => {
-    const listing = parseListing(`<ListBucketResult>
-      <IsTruncated>true</IsTruncated><NextContinuationToken>tok-2</NextContinuationToken>
-      <Contents><Key>a/cat.png</Key><LastModified>2024-01-02T03:04:05.000Z</LastModified><ETag>"abc"</ETag><Size>1234</Size><StorageClass>STANDARD</StorageClass></Contents>
-      <Contents><Key>a/empty</Key><Size>0</Size></Contents>
-      <CommonPrefixes><Prefix>a/b/</Prefix></CommonPrefixes>
-      <CommonPrefixes><Prefix>a/c/</Prefix></CommonPrefixes>
-    </ListBucketResult>`);
-    expect(listing.folders).toEqual(['a/b/', 'a/c/']);
-    expect(listing.objects.map((object) => [object.key, object.size, object.etag, object.storageClass])).toEqual([
-      ['a/cat.png', 1234, 'abc', 'STANDARD'],
-      ['a/empty', 0, '', ''],
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('creates a bucket, with the object lock header when asked', async () => {
+    const stub = new FetchStub([{ status: 200, body: '' }, { status: 200, body: '' }]);
+    await api.createBucket('plain', false);
+    await api.createBucket('locked', true);
+    expect(stub.calls.map((call) => [call.method, call.target])).toEqual([
+      ['PUT', '/plain'],
+      ['PUT', '/locked'],
     ]);
-    expect(listing.objects[1].modified).toBeNull();
-    expect(listing.next).toBe('tok-2');
+    expect(stub.calls[0].headers['x-amz-bucket-object-lock-enabled']).toBeUndefined();
+    expect(stub.calls[1].headers['x-amz-bucket-object-lock-enabled']).toBe('true');
   });
 
-  it('has no next page when the listing is not cut', () => {
-    expect(parseListing('<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>')).toEqual({ folders: [], objects: [], next: undefined });
-    // A token without the flag is not a next page.
-    expect(parseListing('<ListBucketResult><NextContinuationToken>x</NextContinuationToken></ListBucketResult>').next).toBeUndefined();
+  it('says why a bucket cannot be made or deleted (recorded answers)', async () => {
+    new FetchStub([bucketExists, bucketNotEmpty]);
+    await expect(api.createBucket('fx-lock', false)).rejects.toMatchObject({ status: 409 });
+    await expect(api.deleteBucket('fx-lock')).rejects.toMatchObject({ status: 409, code: 'BucketNotEmpty', message: expect.stringContaining('not empty') });
   });
 
-  it('names an object or a folder by its last part and goes one folder up', () => {
-    expect(baseName('a/b/cat.png')).toBe('cat.png');
-    expect(baseName('a/b/')).toBe('b');
-    expect(baseName('top')).toBe('top');
-    expect(parentPrefix('a/b/')).toBe('a/');
-    expect(parentPrefix('a/')).toBe('');
-    expect(parentPrefix('')).toBe('');
+  it('deletes a bucket', async () => {
+    const stub = new FetchStub([{ status: 204, body: '' }]);
+    await api.deleteBucket('old');
+    expect(stub.calls[0]).toMatchObject({ method: 'DELETE', target: '/old' });
+  });
+
+  it('lists a page of objects with a delimiter and gives the cursor of the next one', async () => {
+    const stub = new FetchStub([page1]);
+    const page = await api.list('fx-ver', { prefix: 'docs/', versions: false, folders: true, limit: 1 });
+    expect(stub.calls[0].target).toBe('/fx-ver?delimiter=%2F&list-type=2&max-keys=1&prefix=docs%2F');
+    expect(page.next?.['continuation-token']).toBeTruthy();
+  });
+
+  it('lists every key below a prefix without a delimiter, and sends the cursor back', async () => {
+    const stub = new FetchStub([page1]);
+    await api.list('fx-ver', { prefix: '', versions: false, folders: false, limit: 5, cursor: { 'continuation-token': 'a+b=' } });
+    expect(stub.calls[0].target).toBe('/fx-ver?continuation-token=a%2Bb%3D&list-type=2&max-keys=5');
+  });
+
+  it('lists versions and sends the markers of the previous page', async () => {
+    const stub = new FetchStub([versionsPage1]);
+    const page = await api.list('fx-ver', { prefix: 'docs/', versions: true, folders: false, limit: 2, cursor: { 'key-marker': 'k', 'version-id-marker': 'v' } });
+    expect(stub.calls[0].target).toBe('/fx-ver?key-marker=k&max-keys=2&prefix=docs%2F&version-id-marker=v&versions=');
+    expect(page.objects).toHaveLength(2);
+  });
+
+  it('reads and sets the versioning', async () => {
+    const stub = new FetchStub([versioningEnabled, { status: 200, body: '' }]);
+    expect(await api.versioning('fx-ver')).toBe('Enabled');
+    await api.setVersioning('fx-ver', false);
+    expect(stub.calls[1]).toMatchObject({ method: 'PUT', target: '/fx-ver?versioning=', body: expect.stringContaining('<Status>Suspended</Status>') });
+    expect(stub.calls[1].headers['x-amz-checksum-sha256']).toBeTruthy();
+  });
+
+  it('reads the object lock of a bucket: with a rule, without one, and not at all', async () => {
+    new FetchStub([objectLockWithRule, objectLockEnabled, objectLockMissing]);
+    expect(await api.objectLock('b')).toEqual({ enabled: true, retention: { mode: 'COMPLIANCE', unit: 'years', validity: 2 } });
+    expect(await api.objectLock('b')).toEqual({ enabled: true });
+    expect(await api.objectLock('b')).toEqual({ enabled: false });
+  });
+
+  it('does not hide other failures of the object lock call', async () => {
+    new FetchStub([{ status: 403, body: '<Error><Code>AccessDenied</Code><Message>Access Denied.</Message></Error>' }]);
+    await expect(api.objectLock('b')).rejects.toMatchObject({ status: 403, code: 'AccessDenied' });
+  });
+
+  it('sets the object lock with and without a default retention', async () => {
+    const stub = new FetchStub([{ status: 200, body: '' }, { status: 200, body: '' }]);
+    await api.setObjectLock('b');
+    await api.setObjectLock('b', { mode: 'GOVERNANCE', unit: 'days', validity: 3 });
+    expect(stub.calls[0]).toMatchObject({ method: 'PUT', target: '/b?object-lock=' });
+    expect(stub.calls[1].body).toContain('<Days>3</Days>');
+  });
+
+  it('reads the policy of a bucket, none when it has none, and fails on other errors', async () => {
+    new FetchStub([policy, policyNone, { status: 403, body: '<Error><Code>AccessDenied</Code><Message>no</Message></Error>' }]);
+    expect(JSON.parse((await api.bucketPolicy('b')) as string)).toMatchObject({ Version: '2012-10-17' });
+    expect(await api.bucketPolicy('b')).toBeNull();
+    await expect(api.bucketPolicy('b')).rejects.toMatchObject({ status: 403 });
   });
 });

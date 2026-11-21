@@ -12,15 +12,12 @@
 // last changed 2026-11-21.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Injectable, inject } from '@angular/core';
-import { Observable, from } from 'rxjs';
-import { ApiConfiguration } from '../../../api/api-configuration';
-import { ObjectService } from '../../../api/services/object.service';
+import { Observable, from, map } from 'rxjs';
+import { ZipDownloader } from '../../../adapter/objects/zip-downloader';
+import { DOWNLOAD_LINK_SECONDS, S3ObjectApi } from '../../../adapter/signing/s3-object-api';
 import { clickDownloadLink, saveBlob } from '../../../shared/file-save';
 import { ObjectRow } from './object-row';
-import { filenameFromDisposition, lastSegment } from './object-path';
-
-/** Above this size the browser downloads the object natively instead of through a blob. */
-export const NATIVE_DOWNLOAD_THRESHOLD = 50 * 1024 ** 3;
+import { lastSegment } from './object-path';
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -37,61 +34,33 @@ export function zipFileName(now: Date = new Date()): string {
   return `${date}-${time}_files_list.zip`;
 }
 
-/** Single object / prefix download and zip download of a selection. */
+/** Single object download (the browser streams a signed link to disk) and zip download of a selection or a folder. */
 @Injectable({ providedIn: 'root' })
 export class DownloadService {
-  private readonly objects = inject(ObjectService);
-  private readonly config = inject(ApiConfiguration);
+  private readonly objects = inject(S3ObjectApi);
+  private readonly zip = inject(ZipDownloader);
 
-  /** Downloads one object, version or folder; emits once the file has been handed over. */
+  /** Downloads one object or version, or a folder as a zip; emits once the file has been handed over. */
   downloadOne(bucket: string, row: ObjectRow): Observable<void> {
-    if (row.size > NATIVE_DOWNLOAD_THRESHOLD) {
-      return from(Promise.resolve(this.nativeDownload(bucket, row)));
-    }
-    return from(this.fetchOne(bucket, row));
+    return row.folder
+      ? this.downloadZip(bucket, [row.key])
+      : from(this.saveByLink(bucket, row));
   }
 
-  /** Downloads several keys as one zip archive. */
+  /** Downloads several keys as one zip archive; a key that ends in a slash stands for the folder. */
   downloadZip(bucket: string, keys: readonly string[]): Observable<void> {
-    return from(this.fetchZip(bucket, keys));
-  }
-
-  private async fetchOne(bucket: string, row: ObjectRow): Promise<void> {
-    const response = await this.objects.downloadObject$Response({
-      bucket_name: bucket,
-      prefix: row.key,
-      version_id: row.versionId || undefined,
-    });
-    const blob = response.body;
-    if (!row.folder && blob.size !== row.size) {
-      throw new Error('Unexpected response, download incomplete.');
-    }
-    const name = filenameFromDisposition(
-      response.headers.get('Content-Disposition'),
-      lastSegment(row.key),
+    return from(this.zip.zip(bucket, keys)).pipe(
+      map((blob) => saveBlob(blob, zipFileName())),
     );
-    saveBlob(blob, name);
   }
 
-  private async fetchZip(
-    bucket: string,
-    keys: readonly string[],
-  ): Promise<void> {
-    const blob = await this.objects.downloadMultipleObjects({
-      bucket_name: bucket,
-      body: [...keys],
+  private async saveByLink(bucket: string, row: ObjectRow): Promise<void> {
+    const name = lastSegment(row.key);
+    const url = await this.objects.link(bucket, row.key, {
+      seconds: DOWNLOAD_LINK_SECONDS,
+      versionId: row.versionId || undefined,
+      saveAs: name,
     });
-    saveBlob(blob, zipFileName());
-  }
-
-  private nativeDownload(bucket: string, row: ObjectRow): void {
-    const base = `${this.config.rootUrl}/buckets/${encodeURIComponent(bucket)}/objects/download`;
-    const version = row.versionId
-      ? `&version_id=${encodeURIComponent(row.versionId)}`
-      : '';
-    clickDownloadLink(
-      `${base}?prefix=${encodeURIComponent(row.key)}${version}`,
-      lastSegment(row.key),
-    );
+    clickDownloadLink(url, name);
   }
 }

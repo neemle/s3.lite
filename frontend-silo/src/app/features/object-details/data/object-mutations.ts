@@ -12,11 +12,12 @@
 // last changed 2026-11-21.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Injectable, inject } from '@angular/core';
-import { ApiConfiguration } from '../../../api/api-configuration';
+import { DOWNLOAD_LINK_SECONDS, S3ObjectApi } from '../../../adapter/signing/s3-object-api';
 import { ObjectRetentionMode } from '../../../api/models/object-retention-mode';
 import { BucketService } from '../../../api/services/bucket.service';
 import { ObjectService } from '../../../api/services/object.service';
 import { NotificationService } from '../../../core/layout/notification.service';
+import { baseName } from '../logic/format';
 import { ObjectRef } from '../object-details.types';
 
 export interface DeleteOptions {
@@ -38,7 +39,7 @@ export class ObjectMutations {
   private readonly objects = inject(ObjectService);
   private readonly buckets = inject(BucketService);
   private readonly notify = inject(NotificationService);
-  private readonly config = inject(ApiConfiguration);
+  private readonly s3 = inject(S3ObjectApi);
 
   setTags(ref: ObjectRef, tags: Record<string, string>): Promise<boolean> {
     const params = {
@@ -139,17 +140,15 @@ export class ObjectMutations {
     return this.value(() => this.objects.downloadObject(params));
   }
 
-  /** Browser-handled download URL, so large objects stream to disk instead of into memory. */
-  downloadUrl(ref: ObjectRef): string {
-    const path = ObjectService.DownloadObjectPath.replace(
-      '{bucket_name}',
-      encodeURIComponent(ref.bucket),
+  /** A signed link that makes the browser save the version, so large objects stream to disk instead of into memory. */
+  async downloadUrl(ref: ObjectRef): Promise<string | undefined> {
+    return this.value(() =>
+      this.s3.link(ref.bucket, ref.key, {
+        seconds: DOWNLOAD_LINK_SECONDS,
+        versionId: ref.versionId || undefined,
+        saveAs: baseName(ref.key),
+      }),
     );
-    const query = new URLSearchParams({ prefix: ref.key });
-    if (ref.versionId) {
-      query.set('version_id', ref.versionId);
-    }
-    return `${this.config.rootUrl}${path}?${query.toString()}`;
   }
 
   private async attempt(call: () => Promise<unknown>): Promise<boolean> {

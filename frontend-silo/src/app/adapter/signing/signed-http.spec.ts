@@ -94,6 +94,23 @@ describe('SignedHttp', () => {
     await expect(http.send('GET', '/b')).rejects.toMatchObject({ status: 403, code: 'AccessDenied', message: 'Access Denied.' });
   });
 
+  it('sends an XML body with the checksum the server asks for, and lets the caller override a header', async () => {
+    answer(200, '');
+    await http.sendXml('PUT', '/b?versioning', { xml: '<a/>', headers: { 'x-amz-bypass-governance-retention': 'true' } });
+    const headers = fetched[0].init.headers as Record<string, string>;
+    expect(headers['content-type']).toBe('application/xml');
+    expect(headers['x-amz-checksum-sha256']).toBe('KRFDY/dJoCJraYjdo8okkqlUEXq2tfOCcGwgMA2rwHk=');
+    expect(headers['x-amz-sdk-checksum-algorithm']).toBe('SHA256');
+    expect(headers['x-amz-bypass-governance-retention']).toBe('true');
+    expect(fetched[0].init.body).toBe('<a/>');
+  });
+
+  it('knows the S3 code of an error', () => {
+    expect(ApiError.hasCode(new ApiError(404, 'm', 'NoSuchKey'), 'NoSuchKey')).toBe(true);
+    expect(ApiError.hasCode(new ApiError(404, 'm', 'Other'), 'NoSuchKey')).toBe(false);
+    expect(ApiError.hasCode(new Error('x'), 'NoSuchKey')).toBe(false);
+  });
+
   it('refuses to call when nobody is signed in', async () => {
     TestBed.inject(CredentialStore).signOut();
     await expect(http.send('GET', '/')).rejects.toMatchObject({ status: 401 });

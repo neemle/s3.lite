@@ -48,6 +48,11 @@ export class AdminApi {
     return this.http.json<AccountInfo>('GET', '/api/v1/account');
   }
 
+  /** Sets the hard quota of a bucket in bytes; 0 removes it. */
+  async setBucketQuota(bucket: string, bytes: number): Promise<void> {
+    await this.http.json('PUT', `/api/v1/buckets/${encodeURIComponent(bucket)}/quota`, { body: { quota: bytes, size: bytes, quotatype: 'hard' } });
+  }
+
   /** The reply of a GET, or `null` when the server refuses or fails: for probes of what the user may see. */
   async probe<T = unknown>(path: string): Promise<T | null> {
     try {

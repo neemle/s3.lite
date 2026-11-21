@@ -1,0 +1,1 @@
+{"status":400,"body":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>InvalidRequest</Code><Message>Object is WORM protected and cannot be overwritten</Message><RequestId>18EA11EED254CFBF</RequestId><Resource>/fx-lock/lock.txt</Resource><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"}

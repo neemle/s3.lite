@@ -11,152 +11,75 @@
 // Modified (AGPL-3.0 section 5(a)): ported from React to Angular and adapted to the s3.lite server by the s3.lite authors,
 // last changed 2026-11-21.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Injectable, signal } from '@angular/core';
-import {
-  Observable,
-  filter,
-  finalize,
-  map,
-  retry,
-  share,
-  takeWhile,
-  tap,
-} from 'rxjs';
+import { Injectable, inject, signal } from '@angular/core';
+import { Observable, catchError, concat, finalize, map, of, tap, throwError } from 'rxjs';
+import { toErrorResponse } from '../../../adapter/error-mapping';
+import { ObjectPager } from '../../../adapter/objects/object-pager';
+import { ListingPage } from '../../../adapter/s3-xml/listing-xml';
 import {
   ObjectManagerError,
   ObjectManagerEvent,
-  ObjectManagerRequest,
-  ObjectManagerResponse,
+  ObjectManagerItem,
 } from './ws-messages';
-
-export const RECONNECT_DELAY_MS = 3000;
 
 export type SocketStatus = 'closed' | 'connecting' | 'open';
 
-type Step = ObjectManagerEvent | 'end';
-
-type ConnectionEvent =
-  | { readonly type: 'open' }
-  | { readonly type: 'message'; readonly response: ObjectManagerResponse };
-
-/** `ws(s)://host/<base href>ws/objectManager`; the dev proxy forwards `/ws`. */
-export function objectManagerUrl(baseUri: string = document.baseURI): string {
-  const url = new URL('ws/objectManager', baseUri);
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  return url.toString();
+function itemsOf(page: ListingPage): ObjectManagerEvent {
+  const folders = page.folders.map((name) => ({
+    name,
+    last_modified: '',
+    size: 0,
+    version_id: '',
+    delete_flag: false,
+    is_latest: true,
+  }));
+  const objects = page.objects.map(
+    (entry): ObjectManagerItem => ({
+      name: entry.key,
+      last_modified: entry.modified,
+      size: entry.size,
+      version_id: entry.versionId,
+      delete_flag: entry.deleteMarker,
+      is_latest: entry.latest,
+    }),
+  );
+  return { kind: 'items', items: [...folders, ...objects] };
 }
 
-function parseResponse(raw: unknown): ObjectManagerResponse | null {
-  try {
-    return JSON.parse(String(raw)) as ObjectManagerResponse;
-  } catch {
-    return null;
-  }
-}
-
-function toError(response: ObjectManagerResponse): ObjectManagerError {
-  const error = response.error;
+/** What the store reports for a listing that failed: the answer of the server in the shape of the old socket. */
+function toFailure(error: unknown): ObjectManagerError {
+  const response = toErrorResponse(error, '');
+  const { message, detailedMessage } = response.error as {
+    message: string;
+    detailedMessage: string;
+  };
   return new ObjectManagerError(
-    error?.Code ?? 0,
-    error?.APIError.message || 'An error occurred',
-    error?.APIError.detailedMessage || 'An unknown error occurred.',
+    response.status,
+    message || 'An error occurred',
+    detailedMessage || 'An unknown error occurred.',
   );
 }
 
 /**
- * RxJS wrapper over `/ws/objectManager`. One shared socket lives while at least one list
- * stream is subscribed; it reconnects after a delay when the connection drops, and every
- * stream replays its request on the new connection (announced with a `reset` event).
+ * The listing of a folder of a bucket as a stream of chunks, one per page of the S3 listing (it replaces the web socket of
+ * the old console backend). `reset` announces a (re)start, then the items follow; the stream completes after the last page.
  */
 @Injectable({ providedIn: 'root' })
 export class ObjectManagerSocket {
+  private readonly pager = inject(ObjectPager);
   private readonly statusState = signal<SocketStatus>('closed');
-  private socket: WebSocket | null = null;
-  private lastRequestId = 0;
 
   readonly status = this.statusState.asReadonly();
 
-  private readonly connection$ = new Observable<ConnectionEvent>(
-    (subscriber) => {
-      this.statusState.set('connecting');
-      const ws = new WebSocket(objectManagerUrl());
-      ws.onopen = () => {
-        this.socket = ws;
-        this.statusState.set('open');
-        subscriber.next({ type: 'open' });
-      };
-      ws.onmessage = (event: MessageEvent) => {
-        const response = parseResponse(event.data);
-        if (response) {
-          subscriber.next({ type: 'message', response });
-        }
-      };
-      ws.onclose = () =>
-        subscriber.error(new Error('objectManager socket closed'));
-      return () => this.teardown(ws);
-    },
-  ).pipe(retry({ delay: RECONNECT_DELAY_MS }), share());
-
-  /** Streams the listing of `prefix` (chunks, then completes on `request_end`). */
   list(bucket: string, prefix: string): Observable<ObjectManagerEvent> {
-    const requestId = ++this.lastRequestId;
-    let ended = false;
-    return this.connection$.pipe(
-      map((event) => this.handle(event, requestId, bucket, prefix)),
-      filter((event): event is Step => event !== null),
-      tap((event) => (ended ||= event === 'end')),
-      takeWhile((event): event is ObjectManagerEvent => event !== 'end'),
-      finalize(() => this.cancel(requestId, ended)),
+    const chunks = this.pager.pages(bucket, prefix).pipe(
+      map(itemsOf),
+      tap(() => this.statusState.set('open')),
     );
-  }
-
-  private handle(
-    event: ConnectionEvent,
-    requestId: number,
-    bucket: string,
-    prefix: string,
-  ): Step | null {
-    if (event.type === 'open') {
-      this.send({
-        mode: 'objects',
-        request_id: requestId,
-        bucket_name: bucket,
-        prefix,
-      });
-      return { kind: 'reset' };
-    }
-    const response = event.response;
-    if (response.request_id !== requestId) {
-      return null;
-    }
-    if (response.error) {
-      throw toError(response);
-    }
-    if (response.request_end) {
-      return 'end';
-    }
-    return response.data ? { kind: 'items', items: response.data } : null;
-  }
-
-  private send(request: ObjectManagerRequest): void {
-    if (this.socket?.readyState === WebSocket.OPEN) {
-      this.socket.send(JSON.stringify(request));
-    }
-  }
-
-  private cancel(requestId: number, ended: boolean): void {
-    if (!ended) {
-      this.send({ mode: 'cancel', request_id: requestId });
-    }
-  }
-
-  private teardown(ws: WebSocket): void {
-    ws.onclose = null;
-    ws.onmessage = null;
-    ws.close();
-    if (this.socket === ws) {
-      this.socket = null;
-    }
-    this.statusState.set('closed');
+    return concat(of<ObjectManagerEvent>({ kind: 'reset' }), chunks).pipe(
+      tap({ subscribe: () => this.statusState.set('connecting') }),
+      catchError((error: unknown) => throwError(() => toFailure(error))),
+      finalize(() => this.statusState.set('closed')),
+    );
   }
 }

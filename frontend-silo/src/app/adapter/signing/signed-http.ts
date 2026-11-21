@@ -2,7 +2,7 @@
 // Copyright (c) the s3.lite authors. Taken from the signing code of the console in frontend/.
 import { Injectable, inject } from '@angular/core';
 import { CredentialStore } from './credential-store';
-import { EMPTY_PAYLOAD_HASH, UNSIGNED_PAYLOAD, encodeComponent, encodePath, sha256Hex, signHeaders } from './sigv4';
+import { EMPTY_PAYLOAD_HASH, UNSIGNED_PAYLOAD, encodeComponent, encodePath, sha256Base64, sha256Hex, signHeaders } from './sigv4';
 
 /** What the server answered when it refused a call. */
 export class ApiError extends Error {
@@ -13,6 +13,11 @@ export class ApiError extends Error {
   ) {
     super(message);
     this.name = 'ApiError';
+  }
+
+  /** Is this the answer of the server with this S3 error code? */
+  static hasCode(error: unknown, code: string): boolean {
+    return error instanceof ApiError && error.code === code;
   }
 }
 
@@ -98,6 +103,12 @@ export class SignedHttp {
       throw describeError(response.status, await response.text());
     }
     return response;
+  }
+
+  /** A call with an XML body: the server wants the checksum of such a body, as the AWS one does. */
+  async sendXml(method: string, path: string, options: Omit<SendOptions, 'body'> & { xml: string }): Promise<Response> {
+    const checksum = { 'content-type': 'application/xml', 'x-amz-checksum-sha256': await sha256Base64(options.xml), 'x-amz-sdk-checksum-algorithm': 'SHA256' };
+    return this.send(method, path, { ...options, body: options.xml, headers: { ...checksum, ...options.headers } });
   }
 
   /** A call of the admin REST API: JSON in, JSON out. */

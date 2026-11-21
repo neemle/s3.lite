@@ -1,0 +1,1 @@
+{"status":404,"body":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>ObjectLockConfigurationNotFoundError</Code><Message>Object Lock configuration does not exist for this bucket</Message><RequestId>18EA11EDF4C5EB92</RequestId><Resource>/fx-plain</Resource><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"}

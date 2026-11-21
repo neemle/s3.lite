@@ -115,8 +115,7 @@
             ],
             "coverageExclude": [
               "src/app/adapter/**/*.spec.ts",
-              "src/app/adapter/testing/**",
-              "src/app/adapter/signing/s3-api.ts"
+              "src/app/adapter/testing/**"
             ],
             "coverageReporters": [
               "text-summary",

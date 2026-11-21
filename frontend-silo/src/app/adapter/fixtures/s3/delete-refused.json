@@ -1,0 +1,1 @@
+{"status":200,"body":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><DeleteResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Error><Code>InvalidRequest</Code><Key>lock.txt</Key><Message>Object is WORM protected and cannot be overwritten</Message><VersionId>99368780-d925-4247-a825-0c8af7b329e9</VersionId></Error></DeleteResult>"}

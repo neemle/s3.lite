@@ -1,0 +1,1 @@
+{"status":409,"body":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>BucketNotEmpty</Code><Message>The bucket you tried to delete is not empty. You must delete all versions in the bucket.</Message><RequestId>18EA11EF57C910F4</RequestId><Resource>/fx-lock</Resource><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"}

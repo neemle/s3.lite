@@ -26,3 +26,29 @@ export interface Route {
   readonly pattern: string;
   readonly handler: Handler;
 }
+
+/** The query parameters of a call, read by name as text or as a flag. */
+export class QueryParams {
+  constructor(private readonly query: ConsoleCall['query']) {}
+
+  /** The first value of the parameter; empty when it is absent. */
+  text(name: string): string {
+    return this.query[name]?.[0] ?? '';
+  }
+
+  /** The value, or undefined when it is absent or empty. */
+  optional(name: string): string | undefined {
+    return this.text(name) || undefined;
+  }
+
+  /** Is the parameter `true`? */
+  flag(name: string): boolean {
+    return this.text(name) === 'true';
+  }
+
+  /** The id of a version; a bucket without versioning has the placeholder `null`, which means no version. */
+  versionId(name = 'version_id'): string | undefined {
+    const id = this.text(name);
+    return id && id !== 'null' ? id : undefined;
+  }
+}

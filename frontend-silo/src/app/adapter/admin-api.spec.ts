@@ -25,6 +25,12 @@ describe('AdminApi', () => {
     expect(account.Buckets?.map((bucket) => bucket.name)).toEqual(['alpha', 'beta-lock']);
   });
 
+  it('sets the hard quota of a bucket in bytes (the body the live server answered to)', async () => {
+    json.mockResolvedValue(undefined);
+    await api.setBucketQuota('my bucket', 1048576);
+    expect(json).toHaveBeenCalledWith('PUT', '/api/v1/buckets/my%20bucket/quota', { body: { quota: 1048576, size: 1048576, quotatype: 'hard' } });
+  });
+
   it('probes a path: the reply, or null when the server refuses or has nothing to say', async () => {
     json.mockResolvedValueOnce({ mode: 'online' });
     expect(await api.probe('/api/v1/info')).toEqual({ mode: 'online' });

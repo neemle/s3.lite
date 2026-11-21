@@ -185,13 +185,16 @@ export class ObjectDetailsPanel {
     }
   }
 
-  private download(object: BucketObject): void {
+  private async download(object: BucketObject): Promise<void> {
     const ref: ObjectRef = {
       bucket: this.ref().bucket,
       key: object.name ?? this.ref().key,
       versionId: this.versionRef(object),
     };
-    triggerDownload(this.mutations.downloadUrl(ref), baseName(ref.key));
+    const url = await this.mutations.downloadUrl(ref);
+    if (url) {
+      triggerDownload(url, baseName(ref.key));
+    }
   }
 
   private preview(target: ObjectTarget): Promise<void> {

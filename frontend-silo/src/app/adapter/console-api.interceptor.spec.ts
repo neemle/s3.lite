@@ -80,10 +80,10 @@ describe('the console API interceptor with the generated client', () => {
 
   it('answers an operation nobody serves yet with 501 and its name', async () => {
     const failure = await TestBed.inject(BucketService)
-      .makeBucket({ body: { name: 'x' } })
+      .getBucketQuota({ name: 'x' })
       .catch((error: unknown) => error as HttpErrorResponse);
     expect((failure as HttpErrorResponse).status).toBe(501);
-    expect((failure as HttpErrorResponse).error.message).toBe('MakeBucket is not available in this console yet');
+    expect((failure as HttpErrorResponse).error.message).toBe('GetBucketQuota is not available in this console yet');
   });
 
   it('says the backend cannot be reached when the network fails', async () => {
