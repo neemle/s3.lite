@@ -35,6 +35,14 @@ fn a_provider_without_cipher_suites_is_an_error() {
 }
 
 #[test]
+fn skipping_the_verification_still_takes_the_client_certificate() {
+    let skipping = |client_cert_file: String, client_key_file: String| TlsSettings { skip_verify: true, ..settings(client_cert_file, client_key_file) };
+    client_config(&skipping(String::new(), String::new())).unwrap();
+    client_config(&skipping(fixture("valid.crt"), fixture("valid.key"))).unwrap();
+    assert!(error_text(client_config(&skipping(fixture("valid.crt"), fixture("ca2leaf.key")))).starts_with("tls: "));
+}
+
+#[test]
 fn a_client_certificate_needs_both_files() {
     client_config(&settings(fixture("valid.crt"), String::new())).unwrap();
     client_config(&settings(String::new(), fixture("valid.key"))).unwrap();

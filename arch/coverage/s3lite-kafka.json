@@ -1,12 +1,12 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-kafka",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 168,
+  "covered": 169,
   "total": 169,
-  "percent": 99.4083,
-  "uncovered": 1
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
   "covered": 36,
@@ -15,15 +15,15 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 233,
+  "covered": 237,
   "total": 237,
-  "percent": 98.3122,
-  "uncovered": 4
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 0,
-  "total": 0,
-  "percent": null,
+  "covered": 22,
+  "total": 22,
+  "percent": 100.0,
   "uncovered": 0
  },
  "files": {
@@ -31,7 +31,7 @@
    "lines": [27, 27],
    "functions": [6, 6],
    "regions": [34, 34],
-   "branches": [0, 0]
+   "branches": [8, 8]
   },
   "crates/s3lite-kafka/src/lib.rs": {
    "lines": [3, 3],
@@ -48,20 +48,20 @@
   "crates/s3lite-kafka/src/producer.rs": {
    "lines": [77, 77],
    "functions": [18, 18],
-   "regions": [120, 121],
-   "branches": [0, 0]
+   "regions": [121, 121],
+   "branches": [8, 8]
   },
   "crates/s3lite-kafka/src/tls.rs": {
-   "lines": [53, 54],
+   "lines": [54, 54],
    "functions": [10, 10],
-   "regions": [65, 68],
-   "branches": [0, 0]
+   "regions": [68, 68],
+   "branches": [6, 6]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 0,
- "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "tool": "cargo-llvm-cov 0.9.1 (stable, RUSTC_BOOTSTRAP branch)",
  "mode": "pkg",
- "measured": "2026-11-18"
+ "measured": "2026-11-21"
 }

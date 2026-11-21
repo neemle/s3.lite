@@ -184,6 +184,17 @@ async fn a_resolver_error_ends_the_merge() {
 }
 
 #[tokio::test]
+async fn a_resolver_error_ends_the_merge_of_several_inputs_too() {
+    env();
+    let pending = MetaCacheEntry { name: "p".to_string(), listing_set: Some(Arc::new(1u8)), ..Default::default() };
+    let mut rxs = inputs(vec![vec![pending], vec![live("p"), live("z")]]).await;
+    let (otx, _orx) = channel(16);
+    let mut resolver = |_g: Vec<MetaCacheEntry>| -> BoxFuture<'static, anyhow::Result<Option<MetaCacheEntry>>> { Box::pin(async { Err(anyhow::anyhow!("quorum lost")) }) };
+    let merged = merge_entry_channels_with_resolver(env(), &ctx(), MergeStreams { inputs: &mut rxs, output: otx, read_quorum: 1 }, MergeHooks { terminal_err: None, resolve: Some(&mut resolver) }).await;
+    assert!(format!("{:#}", merged.unwrap_err()).contains("quorum lost"));
+}
+
+#[tokio::test]
 async fn a_terminal_error_of_an_input_is_returned_when_that_input_ends() {
     env();
     for n in [1usize, 2] {

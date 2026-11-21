@@ -125,9 +125,14 @@ async fn a_leader_that_cannot_be_reached_fails_the_first_send() {
 async fn a_broker_that_went_away_fails_the_sends() {
     let broker = FakeKafka::start(topics()).await;
     let producer = Producer::connect(&config_for(&broker)).await.unwrap();
+    // the partitions of the topic are known by now, so the failures below come from the produce calls themselves
+    producer.send("events", b"key", b"first".to_vec()).await.unwrap();
     broker.shutdown();
     assert!(producer.send("events", b"key", b"value".to_vec()).await.is_err());
     assert!(producer.send_unkeyed("events", b"value".to_vec()).await.is_err());
+    // a topic that was never used needs the topic list of the broker, which is gone as well
+    assert!(producer.send("other", b"key", b"value".to_vec()).await.is_err());
+    assert!(producer.send_unkeyed("other", b"value".to_vec()).await.is_err());
 }
 
 #[tokio::test]

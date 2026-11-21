@@ -162,7 +162,7 @@ mod etcd_store {
     #[test]
     fn a_missing_key_is_not_exist() {
         let rig = rig(None);
-        let store = Some(rig.store.clone());
+        let store: Option<Arc<dyn ConfigStore>> = Some(rig.store.clone());
         let error = rig.run(move || quick::load_config("/absent", &store, &mut Cfg::default()).unwrap_err());
         assert_eq!(error.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::NotFound);
     }
@@ -170,11 +170,11 @@ mod etcd_store {
     #[test]
     fn store_failures_are_reported_with_the_endpoints() {
         let rig = rig(Some("boom"));
-        let store = Some(rig.store.clone());
+        let store: Option<Arc<dyn ConfigStore>> = Some(rig.store.clone());
         let error = rig.run(move || quick::load_config("/x", &store, &mut Cfg::default()).unwrap_err().to_string());
         assert_eq!(error, "unexpected error boom returned by etcd setup, please check your endpoints [http://127.0.0.1:2379]");
         let rig = self::rig(Some("context deadline exceeded"));
-        let store = Some(rig.store.clone());
+        let store: Option<Arc<dyn ConfigStore>> = Some(rig.store.clone());
         let error = rig.run(move || quick::load_config("/x", &store, &mut Cfg::default()).unwrap_err().to_string());
         assert_eq!(error, "etcd setup is unreachable, please check your endpoints [http://127.0.0.1:2379]");
     }

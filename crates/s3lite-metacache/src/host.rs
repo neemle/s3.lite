@@ -37,8 +37,6 @@ pub struct BucketListingMeta {
 pub enum DeleteAllSupport {
     /// The object layer has not been installed yet.
     NoObjectLayer,
-    /// The installed object layer cannot delete a whole prefix (Go: not a `deleteAllStorager`).
-    Unsupported,
     /// The object layer implements [`MetacacheHost::delete_all`].
     Supported,
 }

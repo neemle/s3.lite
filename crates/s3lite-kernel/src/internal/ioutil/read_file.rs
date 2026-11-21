@@ -28,9 +28,14 @@ pub fn os_open_file(name: &str, flag: i32, perm: u32) -> std::io::Result<std::fs
 pub fn read_file_with_file_info(name: &str) -> Result<(Vec<u8>, std::fs::Metadata)> {
     let mut f = os_open_file(name, READ_MODE, 0o666)?;
     // defer f.Close() -- closed on drop
+    read_opened_file(&mut f, &mut |opened| opened.metadata())
+}
 
-    let state = f.metadata()?;
-    let destination = read_open(&mut f, Some(state.len()))?;
+// read_opened_file reads an open file whose size is what `stat` says; `stat` is the fstat of the file (passed in so that
+// a failing fstat can be exercised).
+pub(crate) fn read_opened_file(f: &mut std::fs::File, stat: &mut dyn FnMut(&std::fs::File) -> std::io::Result<std::fs::Metadata>) -> Result<(Vec<u8>, std::fs::Metadata)> {
+    let state = stat(f)?;
+    let destination = read_open(f, Some(state.len()))?;
     Ok((destination, state))
 }
 
@@ -50,7 +55,7 @@ pub fn read_file(name: &str) -> Result<Vec<u8>> {
 }
 
 // read_open reads an open file: exactly `size` bytes when its size is known, else everything up to EOF.
-pub(crate) fn read_open(f: &mut impl Read, size: Option<u64>) -> Result<Vec<u8>> {
+pub(crate) fn read_open(f: &mut dyn Read, size: Option<u64>) -> Result<Vec<u8>> {
     match size {
         Some(n) => {
             let mut destination = vec![0u8; n as usize];

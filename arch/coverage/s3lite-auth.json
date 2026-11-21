@@ -1,24 +1,24 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-auth",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 1278,
-  "total": 1278,
+  "covered": 1280,
+  "total": 1280,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 206,
-  "total": 206,
+  "covered": 207,
+  "total": 207,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 1445,
-  "total": 1446,
-  "percent": 99.9308,
-  "uncovered": 1
+  "covered": 1448,
+  "total": 1448,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 196,
@@ -70,9 +70,9 @@
    "branches": [44, 44]
   },
   "crates/s3lite-auth/src/jwt_v4/part_03_impl_claims_registered_claims.rs": {
-   "lines": [156, 156],
-   "functions": [19, 19],
-   "regions": [157, 158],
+   "lines": [158, 158],
+   "functions": [20, 20],
+   "regions": [160, 160],
    "branches": [18, 18]
   },
   "crates/s3lite-auth/src/mac.rs": {
@@ -87,5 +87,5 @@
  "unwrap_expect": 1,
  "tool": "cargo-llvm-cov 0.9.1 (stable, RUSTC_BOOTSTRAP branch)",
  "mode": "pkg",
- "measured": "2026-11-19"
+ "measured": "2026-11-21"
 }

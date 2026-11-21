@@ -1,30 +1,30 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-config",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 3187,
-  "total": 3189,
-  "percent": 99.9373,
-  "uncovered": 2
+  "covered": 3192,
+  "total": 3192,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 393,
-  "total": 393,
+  "covered": 394,
+  "total": 394,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 3577,
-  "total": 3585,
-  "percent": 99.7768,
-  "uncovered": 8
+  "covered": 3588,
+  "total": 3588,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 509,
-  "total": 512,
-  "percent": 99.4141,
-  "uncovered": 3
+  "covered": 510,
+  "total": 510,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-config/src/consts.rs": {
@@ -228,14 +228,14 @@
   "crates/s3lite-config/src/pkg/quick.rs": {
    "lines": [116, 116],
    "functions": [25, 25],
-   "regions": [166, 167],
+   "regions": [167, 167],
    "branches": [20, 20]
   },
   "crates/s3lite-config/src/pkg/quick/godecode.rs": {
-   "lines": [277, 279],
-   "functions": [66, 66],
-   "regions": [344, 351],
-   "branches": [9, 12]
+   "lines": [282, 282],
+   "functions": [67, 67],
+   "regions": [354, 354],
+   "branches": [10, 10]
   }
  },
  "exempt": [],
@@ -243,5 +243,5 @@
  "unwrap_expect": 0,
  "tool": "cargo-llvm-cov 0.9.1 (stable, RUSTC_BOOTSTRAP branch)",
  "mode": "pkg",
- "measured": "2026-11-19"
+ "measured": "2026-11-21"
 }

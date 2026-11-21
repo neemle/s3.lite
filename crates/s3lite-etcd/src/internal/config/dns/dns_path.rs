@@ -21,10 +21,10 @@ fn clean_absolute_path(path: &str) -> String {
 
 // miekg/dns IsFqdn
 fn dns_is_fqdn(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    if bytes.is_empty() || bytes[bytes.len() - 1] != b'.' {
+    if !text.ends_with('.') {
         return false;
     }
+    let bytes = text.as_bytes();
     let mut n = 0;
     let mut i = bytes.len() - 1;
     while i > 0 && bytes[i - 1] == b'\\' {

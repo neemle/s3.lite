@@ -92,6 +92,10 @@ fn every_prefix_of_an_encoded_cache_state_is_an_error_and_no_corruption_panics()
 #[test]
 fn the_scan_status_codec_is_a_msgp_uint8() {
     assert_eq!(scan_status_marshal_msg(&SCAN_STATE_SUCCESS, vec![9]).unwrap(), [9, 2], "appends");
+    let mut read_back = SCAN_STATE_NONE;
+    assert_eq!(scan_status_unmarshal_msg(&mut read_back, &[2, 7]).unwrap(), [7], "reads one element and returns the rest");
+    assert_eq!(read_back, SCAN_STATE_SUCCESS);
+    assert!(scan_status_unmarshal_msg(&mut read_back, &[0xc0]).is_err(), "nil is no uint8");
 }
 
 #[test]

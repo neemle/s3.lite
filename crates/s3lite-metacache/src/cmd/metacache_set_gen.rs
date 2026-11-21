@@ -5,15 +5,20 @@ use super::*;
 use crate::prelude::*;
 
 impl ListPathOptions {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 19);
-        output = self.encode_fields_1(output)?;
-        output = self.encode_fields_2(output)?;
-        Ok(output)
+        output = self.encode_fields_1(output);
+        output = self.encode_fields_2(output);
+        output
     }
 
-    fn encode_fields_1(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
+    }
+
+    fn encode_fields_1(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "ID");
         output = msgp::append_string(output, &self.id);
         output = msgp::append_string(output, "Bucket");
@@ -36,10 +41,10 @@ impl ListPathOptions {
         output = msgp::append_bool(output, self.recursive);
         output = msgp::append_string(output, "Separator");
         output = msgp::append_string(output, &self.separator);
-        Ok(output)
+        output
     }
 
-    fn encode_fields_2(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    fn encode_fields_2(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "Create");
         output = msgp::append_bool(output, self.create);
         output = msgp::append_string(output, "IncludeDirectories");
@@ -56,7 +61,7 @@ impl ListPathOptions {
         output = msgp::append_int(output, self.pool as i64);
         output = msgp::append_string(output, "set");
         output = msgp::append_int(output, self.set as i64);
-        Ok(output)
+        output
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

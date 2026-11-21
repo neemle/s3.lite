@@ -137,7 +137,7 @@ pub fn copy_aligned(w: &mut dyn Write, reader: &mut dyn Read, aligned_buf: &mut 
 }
 
 // copyAligned is CopyAligned with the "turn O_DIRECT off before the unaligned tail" step passed in.
-pub(crate) fn copy_with_alignment(
+pub fn copy_with_alignment(
     w: &mut dyn Write,
     reader: &mut dyn Read,
     aligned_buf: &mut [u8],

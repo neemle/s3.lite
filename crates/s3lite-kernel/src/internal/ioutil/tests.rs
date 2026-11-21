@@ -56,3 +56,20 @@ fn copy_aligned_reports_a_failing_direct_io_switch_and_skips_it_for_aligned_data
     .unwrap();
     assert_eq!((n, calls), (4096, 0), "an aligned block is written with O_DIRECT still on");
 }
+
+#[test]
+fn an_open_file_is_read_by_the_size_of_its_stat_and_both_failures_surface() {
+    let path = std::env::temp_dir().join(format!("kernel-read-opened-{}", std::process::id()));
+    std::fs::write(&path, b"hello").unwrap();
+    let mut file = std::fs::File::open(&path).unwrap();
+    let (data, state) = read_opened_file(&mut file, &mut |opened| opened.metadata()).unwrap();
+    assert_eq!((data.as_slice(), state.len()), (b"hello".as_slice(), 5));
+    // fstat fails
+    let mut file = std::fs::File::open(&path).unwrap();
+    let error = read_opened_file(&mut file, &mut |_| Err(std::io::Error::other("fstat failed"))).unwrap_err();
+    assert_eq!(error.to_string(), "fstat failed");
+    std::fs::remove_file(&path).unwrap();
+    // a directory has a size but cannot be read
+    let mut directory = std::fs::File::open(std::env::temp_dir()).unwrap();
+    assert!(read_opened_file(&mut directory, &mut |opened| opened.metadata()).is_err());
+}

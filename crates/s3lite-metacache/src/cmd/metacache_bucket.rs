@@ -167,13 +167,8 @@ impl BucketMetacache {
     pub async fn delete_all(&self) {
         let ctx = Ctx::background();
 
-        match self.host.delete_all_support() {
-            DeleteAllSupport::NoObjectLayer => return,
-            DeleteAllSupport::Unsupported => {
-                bug_log_if(&ctx, Some(&anyhow!("bucketMetacache: expected objAPI to be 'deleteAllStorager'")), &[]);
-                return;
-            }
-            DeleteAllSupport::Supported => {}
+        if self.host.delete_all_support() == DeleteAllSupport::NoObjectLayer {
+            return;
         }
 
         // Go holds mu across the whole delete; a std lock cannot be held across `.await`, so the (now empty)

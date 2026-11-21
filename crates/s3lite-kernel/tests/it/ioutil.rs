@@ -759,3 +759,17 @@ async fn a_panicking_writer_is_reported_by_the_deadline_writer_and_does_not_pois
     // the failure is remembered, later writes fail fast with the same error
     assert_eq!(w.write_from(b"y").await.unwrap_err().to_string(), error);
 }
+
+#[test]
+fn copy_with_alignment_reports_a_failing_direct_io_switch_and_skips_it_for_aligned_data() {
+    let mut buffer = vec![0u8; 4096];
+    let error = copy_with_alignment(&mut Vec::new(), &mut Cursor::new(vec![1u8; 100]), &mut buffer, 100, &mut || Err(anyhow!("fcntl failed"))).unwrap_err();
+    assert_eq!(error.to_string(), "fcntl failed");
+    let mut calls = 0;
+    let written = copy_with_alignment(&mut Vec::new(), &mut Cursor::new(vec![1u8; 4096]), &mut buffer, 4096, &mut || {
+        calls += 1;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!((written, calls), (4096, 0), "an aligned block is written with O_DIRECT still on");
+}

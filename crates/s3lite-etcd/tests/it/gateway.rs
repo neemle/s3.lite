@@ -41,6 +41,10 @@ pub struct State {
     pub fail: Option<String>,
     /// calls to this path fail with this message
     pub fail_path: Option<(String, String)>,
+    /// the n-th call (counted from 1, in the log) to this path fails with this message
+    pub fail_call: Option<(String, usize, String)>,
+    /// every put waits forever
+    pub stall_puts: bool,
     /// lock name -> the lease holding it
     pub locks: BTreeMap<Vec<u8>, i64>,
 }
@@ -116,8 +120,13 @@ impl Mem {
         if let Some(message) = &st.fail {
             return Err(anyhow!("{message}"));
         }
-        match &st.fail_path {
-            Some((part, message)) if part == path => Err(anyhow!("{message}")),
+        if let Some((part, message)) = &st.fail_path
+            && part == path
+        {
+            return Err(anyhow!("{message}"));
+        }
+        match &st.fail_call {
+            Some((part, nth, message)) if part == path && st.log.iter().filter(|item| item.path == path).count() == *nth => Err(anyhow!("{message}")),
             _ => Ok(()),
         }
     }
@@ -155,6 +164,9 @@ impl KvBackend for Mem {
     }
 
     async fn put(&self, key: Vec<u8>, value: Vec<u8>, lease: i64) -> Result<()> {
+        if self.state.lock().stall_puts {
+            std::future::pending::<()>().await;
+        }
         self.enter("/v3/kv/put", json!({"key": b64(&key), "value": b64(&value), "lease": lease.to_string()}))?;
         let mut st = self.state.lock();
         st.revision += 1;

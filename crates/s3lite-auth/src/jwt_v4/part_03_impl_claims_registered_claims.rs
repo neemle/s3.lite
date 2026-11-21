@@ -59,9 +59,13 @@ pub(super) fn new_with_claims_json(method: &dyn SigningMethod, claims_json: Vec<
 impl Token {
     /// SignedString gets the complete, signed token.
     pub fn signed_string<K: IntoKey>(&self, key: K) -> Result<String> {
+        self.signed_string_with_key(&*key.into_key())
+    }
+
+    // The part of `signed_string` that does not depend on the spelling of the key.
+    fn signed_string_with_key(&self, key: &dyn Any) -> Result<String> {
         let sstr = self.signing_string();
-        let boxed = key.into_key();
-        let signal = self.method.sign(&sstr, &*boxed)?;
+        let signal = self.method.sign(&sstr, key)?;
         Ok(format!("{}.{}", sstr, signal))
     }
 

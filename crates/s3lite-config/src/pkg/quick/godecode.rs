@@ -71,6 +71,11 @@ pub(crate) fn kind_of(value: &Value) -> &'static str {
     }
 }
 
+/// The Go type of a slice or a map whose element type the probe learned (`interface {}` when it learned none).
+fn container_type(prefix: &str, element: &str) -> String {
+    format!("{prefix}{}", if element.is_empty() { "interface {}" } else { element })
+}
+
 // the Go name of the type a visitor wants, learned by running it against the recording deserializer
 fn wanted<F: FnOnce(Probe<'_>)>(names: &Names, ask: F) -> String {
     let out = RefCell::new(String::new());
@@ -429,7 +434,7 @@ impl<'de, 'a> Deserializer<'de> for Probe<'a> {
         let element = RefCell::new(String::new());
         let _ = visitor.visit_seq(ProbeSeq { elem: &element, names: self.names });
         let inner = element.into_inner();
-        self.say(&format!("[]{}", if inner.is_empty() { "interface {}" } else { &inner }))
+        self.say(&container_type("[]", &inner))
     }
 
     fn deserialize_tuple<V: Visitor<'de>>(self, _len: usize, visitor: V) -> Result<V::Value, DeErr> {
@@ -444,7 +449,7 @@ impl<'de, 'a> Deserializer<'de> for Probe<'a> {
         let val = RefCell::new(String::new());
         let _ = visitor.visit_map(ProbeMap { val: &val, names: self.names, key_done: false });
         let inner = val.into_inner();
-        self.say(&format!("map[string]{}", if inner.is_empty() { "interface {}" } else { &inner }))
+        self.say(&container_type("map[string]", &inner))
     }
 
     fn deserialize_struct<V: Visitor<'de>>(self, name: &'static str, _fields: &'static [&'static str], _visitor: V) -> Result<V::Value, DeErr> {

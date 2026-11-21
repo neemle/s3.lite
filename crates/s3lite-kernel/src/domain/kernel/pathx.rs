@@ -125,7 +125,14 @@ pub fn rel(base: &str, target: &str) -> Result<String, RelError> {
 /// The cleaned absolute form of `path`: relative paths are resolved against the working directory, `..` elements
 /// are folded lexically (the file system is not consulted, so symlinks are not followed).
 pub fn abs(path: &str) -> io::Result<String> {
-    let path = if path.is_empty() { "." } else { path };
-    let absolute = std::path::absolute(path)?;
-    Ok(clean(&absolute.to_string_lossy()))
+    abs_in(path, &mut std::env::current_dir)
+}
+
+/// [`abs`] with the working directory passed in (it is only asked for when `path` is relative).
+pub fn abs_in(path: &str, working_directory: &mut dyn FnMut() -> io::Result<std::path::PathBuf>) -> io::Result<String> {
+    if is_abs(path) {
+        return Ok(clean(path));
+    }
+    let working_directory = working_directory()?;
+    Ok(clean(&working_directory.join(path).to_string_lossy()))
 }

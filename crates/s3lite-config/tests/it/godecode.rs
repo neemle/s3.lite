@@ -411,3 +411,11 @@ fn visitor_errors_other_than_range_errors_pass_through() {
     let error = load::<KFailing>("5").unwrap_err();
     assert!(error.contains("the visitor refused the number"), "{error}");
 }
+
+#[test]
+fn a_slice_and_a_map_inside_a_slice_read_their_json_kind_or_null_or_name_the_go_type() {
+    assert!(load::<Vec<Vec<u64>>>("[[1,2]]").is_ok() && load::<Vec<Vec<u64>>>("[null]").is_ok());
+    wants(load::<Vec<Vec<u64>>>("[5]"), "[]uint64");
+    assert!(load::<Vec<BTreeMap<String, u64>>>("[{\"a\":1}]").is_ok() && load::<Vec<BTreeMap<String, u64>>>("[null]").is_ok());
+    wants(load::<Vec<BTreeMap<String, u64>>>("[5]"), "map[string]uint64");
+}

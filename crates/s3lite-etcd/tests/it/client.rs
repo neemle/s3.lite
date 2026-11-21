@@ -189,3 +189,21 @@ fn dropping_a_lock_outside_a_runtime_leaves_the_lease_to_expire() {
     drop(lock);
     assert_eq!(gw.state.lock().leases.len(), 1, "there is no runtime to revoke on");
 }
+
+#[tokio::test]
+async fn a_failing_watch_or_lock_is_an_error_and_a_failed_lock_gives_its_lease_back() {
+    let gw = Gateway::start().await;
+    let client = gw.client("");
+    gw.state.lock().fail_path = Some(("/v3/watch".into(), "no watch".into()));
+    assert!(client.watch_prefix("/p/").await.err().expect("the watch is refused").to_string().contains("no watch"));
+    gw.state.lock().fail_path = Some(("/v3/lock/lock".into(), "no lock".into()));
+    assert!(client.lock("job", 10).await.err().expect("the lock is refused").to_string().contains("no lock"));
+    // dropping the half-made lock revokes its lease
+    for _ in 0..100 {
+        if !gw.calls("/v3/lease/revoke").is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(gw.calls("/v3/lease/revoke").len(), 1);
+}

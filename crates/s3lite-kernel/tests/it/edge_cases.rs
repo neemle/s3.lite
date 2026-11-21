@@ -205,6 +205,7 @@ fn a_duration_of_the_batch_jobs_prints_converts_and_round_trips() {
     assert_eq!(serde_json::from_str::<BatchDuration>(&json).unwrap(), duration);
     assert_eq!(serde_json::from_str::<BatchDuration>("1500").unwrap(), BatchDuration::from(Duration::from_nanos(1500)));
     assert!(serde_json::from_str::<BatchDuration>("\"soon\"").is_err());
+    assert!(serde_json::from_str::<BatchDuration>("[1]").is_err(), "neither a text nor a number");
 }
 
 #[test]
@@ -388,4 +389,52 @@ fn a_writer_that_waits_for_the_previous_bytes_fails_when_the_reader_closes() {
         let error = handle.join().unwrap().unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe);
     }
+}
+
+/// A writer that accepts `budget` writes and fails the next one.
+struct FailingWriter {
+    budget: usize,
+}
+
+impl std::io::Write for FailingWriter {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        if self.budget == 0 {
+            return Err(std::io::Error::other("sink failed"));
+        }
+        self.budget -= 1;
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A value that serializes to a text with a character Go escapes, or refuses to.
+struct Flaky {
+    refuses: bool,
+}
+
+impl serde::Serialize for Flaky {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if self.refuses {
+            return Err(serde::ser::Error::custom("no way"));
+        }
+        serializer.serialize_str("a<b")
+    }
+}
+
+#[test]
+fn go_json_marshal_reports_every_failing_write_and_a_failing_value() {
+    use s3lite_kernel::domain::kernel::gojson;
+    // every write of the text can be the one that fails: the opening quote, each piece before an escape, each escape, the tail, the closing quote
+    let text = "a<b>c&d\u{2028}e\u{2029}f";
+    for budget in 0..13 {
+        let error = gojson::to_writer(FailingWriter { budget }, text).unwrap_err();
+        assert!(error.to_string().contains("sink failed"), "{budget}: {error}");
+    }
+    gojson::to_writer(FailingWriter { budget: 13 }, text).unwrap();
+    assert_eq!(gojson::to_vec("a<b&\u{2028}").unwrap(), br#""a\u003cb\u0026\u2028""#);
+    assert_eq!(gojson::to_vec(&Flaky { refuses: false }).unwrap(), br#""a\u003cb""#);
+    assert_eq!(gojson::to_vec(&Flaky { refuses: true }).unwrap_err().to_string(), "no way");
 }

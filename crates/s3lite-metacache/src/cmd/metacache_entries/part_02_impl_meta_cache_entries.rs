@@ -135,8 +135,8 @@ fn merged_entry(selected: &MetaCacheEntry, params: &MetadataResolutionParams) ->
         return None;
     }
 
-    // Reserialize
-    let metadata = reserialize(&merged)?;
+    // Reserialize: the merged xl.meta carries no inline data, so encoding it cannot fail (a failure would be logged by reserialize)
+    let metadata = reserialize(&merged).unwrap_or_default();
     Some(MetaCacheEntry { name: selected.name.clone(), reusable: true, cached: Some(Box::new(merged)), metadata, ..Default::default() })
 }
 

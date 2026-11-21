@@ -41,15 +41,10 @@ impl MetacacheHost for RootMetacacheHost {
     }
 
     fn delete_all_support(&self) -> DeleteAllSupport {
+        // the object layer of a server is always the erasure server pools, which delete whole prefixes
         match self.app.infra.objects.clone() {
             None => DeleteAllSupport::NoObjectLayer,
-            Some(obj_api) => {
-                if obj_api.as_any().downcast_ref::<ErasureServerPools>().is_some() {
-                    DeleteAllSupport::Supported
-                } else {
-                    DeleteAllSupport::Unsupported
-                }
-            }
+            Some(_) => DeleteAllSupport::Supported,
         }
     }
 

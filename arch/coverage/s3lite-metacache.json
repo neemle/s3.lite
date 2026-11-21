@@ -1,43 +1,43 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-metacache",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 2321,
-  "total": 2324,
-  "percent": 99.8709,
-  "uncovered": 3
+  "covered": 2387,
+  "total": 2387,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 339,
-  "total": 339,
+  "covered": 375,
+  "total": 375,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 3152,
-  "total": 3161,
-  "percent": 99.7153,
-  "uncovered": 9
+  "covered": 3284,
+  "total": 3284,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 722,
-  "total": 722,
+  "covered": 720,
+  "total": 720,
   "percent": 100.0,
   "uncovered": 0
  },
  "files": {
   "crates/s3lite-metacache/src/cmd/metacache.rs": {
-   "lines": [92, 92],
+   "lines": [91, 91],
    "functions": [10, 10],
-   "regions": [131, 131],
+   "regions": [128, 128],
    "branches": [54, 54]
   },
   "crates/s3lite-metacache/src/cmd/metacache_bucket.rs": {
-   "lines": [137, 140],
+   "lines": [138, 138],
    "functions": [20, 20],
-   "regions": [168, 173],
-   "branches": [26, 26]
+   "regions": [169, 169],
+   "branches": [28, 28]
   },
   "crates/s3lite-metacache/src/cmd/metacache_entries/part_01_os_mode_dir.rs": {
    "lines": [183, 183],
@@ -48,13 +48,13 @@
   "crates/s3lite-metacache/src/cmd/metacache_entries/part_02_impl_meta_cache_entries.rs": {
    "lines": [175, 175],
    "functions": [26, 26],
-   "regions": [227, 228],
+   "regions": [227, 227],
    "branches": [62, 62]
   },
   "crates/s3lite-metacache/src/cmd/metacache_entries/part_03_merge_entry_channels_with_resolver.rs": {
    "lines": [251, 251],
    "functions": [40, 40],
-   "regions": [361, 362],
+   "regions": [362, 362],
    "branches": [72, 72]
   },
   "crates/s3lite-metacache/src/cmd/metacache_entries/part_04_impl_meta_cache_entries_sorted.rs": {
@@ -64,10 +64,10 @@
    "branches": [26, 26]
   },
   "crates/s3lite-metacache/src/cmd/metacache_gen.rs": {
-   "lines": [59, 59],
-   "functions": [3, 3],
-   "regions": [173, 173],
-   "branches": [2, 2]
+   "lines": [90, 90],
+   "functions": [20, 20],
+   "regions": [190, 190],
+   "branches": [0, 0]
   },
   "crates/s3lite-metacache/src/cmd/metacache_manager.rs": {
    "lines": [151, 151],
@@ -100,15 +100,15 @@
    "branches": [56, 56]
   },
   "crates/s3lite-metacache/src/cmd/metacache_set_gen.rs": {
-   "lines": [82, 82],
-   "functions": [7, 7],
-   "regions": [140, 140],
-   "branches": [2, 2]
+   "lines": [113, 113],
+   "functions": [24, 24],
+   "regions": [251, 251],
+   "branches": [0, 0]
   },
   "crates/s3lite-metacache/src/cmd/metacache_stream/part_01_metacache_stream_version.rs": {
-   "lines": [182, 182],
-   "functions": [41, 41],
-   "regions": [247, 249],
+   "lines": [186, 186],
+   "functions": [43, 43],
+   "regions": [252, 252],
    "branches": [34, 34]
   },
   "crates/s3lite-metacache/src/cmd/metacache_stream/part_02_impl_metacache_msgp_reader.rs": {
@@ -145,7 +145,7 @@
  "exempt": [],
  "inline_test_modules": 0,
  "unwrap_expect": 28,
- "tool": "cargo-llvm-cov 0.9.1 (rustc 1.100, --branch)",
+ "tool": "cargo-llvm-cov 0.9.1 (stable, RUSTC_BOOTSTRAP branch)",
  "mode": "pkg",
- "measured": "2026-11-18"
+ "measured": "2026-11-21"
 }

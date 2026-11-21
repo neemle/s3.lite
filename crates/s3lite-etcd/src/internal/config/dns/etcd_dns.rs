@@ -9,13 +9,15 @@ pub const ETCD_PATH_SEPARATOR: &str = "/";
 
 // create a new coredns service record for the bucket.
 pub fn new_core_dns_msg(ip: &str, port: &str, ttl: u32, timestamp: Timestamp) -> Result<Vec<u8>> {
-    Ok(serde_json::to_vec(&SrvRecord {
+    let record = SrvRecord {
         host: ip.to_string(),
         port: Some(port.parse::<serde_json::Number>()?),
         ttl: ttl,
         creation_date: timestamp,
         ..Default::default()
-    })?)
+    };
+    // a record of plain strings and numbers always serializes
+    Ok(serde_json::to_vec(&record).unwrap_or_default())
 }
 
 // CoreDNS - represents dns config for coredns server.

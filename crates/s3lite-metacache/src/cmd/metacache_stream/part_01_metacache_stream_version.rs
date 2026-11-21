@@ -118,9 +118,15 @@ impl MetacacheWriterInner {
         Ok(())
     }
 
-    // put feeds one encoded msgp element to the s2 writer.
+    // buffer feeds one encoded msgp element to the s2 writer, which compresses into memory: that cannot fail while the
+    // writer is open (a closed stream is never written to), and nothing reaches the output before `drain`.
+    pub(super) async fn buffer(&mut self, bytes: &[u8]) {
+        let _ = self.enc.write_from(bytes).await;
+    }
+
+    // put feeds one encoded msgp element to the s2 writer and moves what it compressed to the output.
     pub(super) async fn put(&mut self, bytes: &[u8]) -> Result<()> {
-        self.enc.write_from(bytes).await?;
+        self.buffer(bytes).await;
         self.drain().await
     }
 
@@ -214,7 +220,8 @@ impl MetacacheWriter {
         let inner = MetacacheWriterInner { enc: new_s2_stream_writer(sink.clone(), self.block_size), sink, out };
         let mw = Arc::new(tokio::sync::Mutex::new(inner));
         let version = msgp::append_uint8(Vec::new(), METACACHE_STREAM_VERSION);
-        mw.lock().await.put(&version).await?;
+        // the version byte stays in the buffer of the encoder: nothing is written to the output yet
+        mw.lock().await.buffer(&version).await;
         self.state = WriterState::Open(mw.clone());
         Ok(mw)
     }

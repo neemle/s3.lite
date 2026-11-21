@@ -150,3 +150,17 @@ fn abs_resolves_against_the_working_directory_and_folds_dots() {
     assert_eq!(pathx::abs("/a/../b//c/").unwrap(), "/b/c");
     assert!(pathx::is_abs(&pathx::abs("rel").unwrap()));
 }
+
+#[test]
+fn abs_asks_for_the_working_directory_only_for_a_relative_path() {
+    let mut asked = 0;
+    let mut gone = || {
+        asked += 1;
+        Err(std::io::Error::other("the working directory is gone"))
+    };
+    assert_eq!(pathx::abs_in("/a/../b", &mut gone).unwrap(), "/b");
+    assert_eq!(pathx::abs_in("rel", &mut gone).unwrap_err().to_string(), "the working directory is gone");
+    assert_eq!(asked, 1);
+    let mut elsewhere = || Ok(std::path::PathBuf::from("/srv/data"));
+    assert_eq!(pathx::abs_in("x/../y", &mut elsewhere).unwrap(), "/srv/data/y");
+}

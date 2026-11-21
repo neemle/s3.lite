@@ -56,12 +56,15 @@ impl DnsCache {
 async fn lookup_blocking(host: &str, timeout: Duration) -> Result<Vec<std::net::SocketAddr>> {
     use std::net::ToSocketAddrs;
     let owned = host.to_string();
-    run_lookup(timeout, move || (owned.as_str(), 0u16).to_socket_addrs().map(std::iter::Iterator::collect::<Vec<_>>)).await
+    run_lookup(timeout, Box::new(move || (owned.as_str(), 0u16).to_socket_addrs().map(std::iter::Iterator::collect::<Vec<_>>))).await
 }
+
+/// A blocking name lookup.
+type Lookup = Box<dyn FnOnce() -> std::io::Result<Vec<std::net::SocketAddr>> + Send>;
 
 /// Runs a blocking lookup as described at `lookup_blocking`; a lookup that is still running after `timeout` fails with
 /// the elapsed deadline (which `is_timeout_err` recognises).
-async fn run_lookup(timeout: Duration, lookup: impl FnOnce() -> std::io::Result<Vec<std::net::SocketAddr>> + Send + 'static) -> Result<Vec<std::net::SocketAddr>> {
+async fn run_lookup(timeout: Duration, lookup: Lookup) -> Result<Vec<std::net::SocketAddr>> {
     match tokio::runtime::Handle::try_current() {
         Ok(runtime) => Ok(tokio::time::timeout(timeout, runtime.spawn_blocking(lookup)).await???),
         Err(_) => Ok(lookup()?),
@@ -189,8 +192,27 @@ mod tests {
             std::thread::sleep(Duration::from_millis(300));
             Ok(Vec::new())
         };
-        let error = run_lookup(Duration::from_millis(20), slow).await.unwrap_err();
+        let error = run_lookup(Duration::from_millis(20), Box::new(slow)).await.unwrap_err();
         assert!(error.downcast_ref::<tokio::time::error::Elapsed>().is_some(), "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_lookup_that_panics_or_fails_is_an_error_and_a_good_one_answers() {
+        let address = std::net::SocketAddr::from(([10, 1, 2, 3], 0));
+        assert_eq!(run_lookup(Duration::from_secs(5), Box::new(move || Ok(vec![address]))).await.unwrap(), vec![address]);
+        let failing = || Err(std::io::Error::other("no resolver"));
+        assert_eq!(run_lookup(Duration::from_secs(5), Box::new(failing)).await.unwrap_err().to_string(), "no resolver");
+        let panicking = || -> std::io::Result<Vec<std::net::SocketAddr>> { panic!("resolver crashed") };
+        assert!(run_lookup(Duration::from_secs(5), Box::new(panicking)).await.is_err());
+    }
+
+    #[test]
+    fn without_a_runtime_the_lookup_runs_on_the_calling_thread() {
+        let address = std::net::SocketAddr::from(([10, 1, 2, 3], 0));
+        let answer = futures::executor::block_on(run_lookup(Duration::from_secs(5), Box::new(move || Ok(vec![address]))));
+        assert_eq!(answer.unwrap(), vec![address]);
+        let failed = futures::executor::block_on(run_lookup(Duration::from_secs(5), Box::new(|| Err(std::io::Error::other("no resolver")))));
+        assert_eq!(failed.unwrap_err().to_string(), "no resolver");
     }
 
     #[tokio::test]

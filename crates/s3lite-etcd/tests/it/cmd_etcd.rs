@@ -157,3 +157,14 @@ async fn the_log_helpers_accept_errors_and_none_without_a_sink() {
     cmd::etcd_log_once_if(&ctx, Some(anyhow::anyhow!("etcd hiccup")), "etcd-test-id", &[]);
     cmd::etcd_log_once_if(&ctx, None::<anyhow::Error>, "etcd-test-id", &[]);
 }
+
+#[tokio::test]
+async fn a_call_that_does_not_finish_before_the_deadline_is_reported_as_unreachable() {
+    let gw = Gateway::start().await;
+    gw.state.lock().stall_puts = true;
+    let etcd_client = plain_client(&gw);
+    let ctx = Ctx::background().with_timeout(std::time::Duration::from_millis(50));
+    let error = cmd::save_key_etcd(&ctx, &etcd_client, "k", b"v", &[]).await.unwrap_err();
+    assert!(error.to_string().contains("unreachable"), "{error}");
+    assert!(error.to_string().contains(&gw.endpoint), "{error}");
+}

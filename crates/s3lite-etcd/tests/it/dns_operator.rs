@@ -209,3 +209,11 @@ async fn a_put_that_gets_no_answer_is_undone_and_reports_the_original_error() {
     let seen = wh.requests.lock().clone();
     assert_eq!(seen.len(), 1, "the clean-up delete reached the server once: {seen:?}");
 }
+
+#[test]
+fn a_client_builder_that_cannot_build_is_an_error() {
+    // a TLS configuration of an unknown kind leaves the builder broken
+    let broken = reqwest::Client::builder().use_preconfigured_tls(0u8);
+    assert!(dns::new_operator_dns_with(broken, "http://operator:8080/webhook", vec![]).is_err());
+    assert!(dns::new_operator_dns_with(reqwest::Client::builder(), "http://operator:8080/webhook", vec![]).is_ok());
+}

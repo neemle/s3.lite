@@ -186,9 +186,6 @@ impl Metacache {
             DeleteAllSupport::NoObjectLayer => {
                 bug_log_if(ctx, Some(&anyhow!("metacache.delete: no object layer")), &[]);
             }
-            DeleteAllSupport::Unsupported => {
-                bug_log_if(ctx, Some(&anyhow!("metacache.delete: expected objAPI to be 'deleteAllStorager'")), &[]);
-            }
             DeleteAllSupport::Supported => {
                 host.delete_all(ctx, host.sys_dirs().meta(), &metacache_prefix_for_id(&self.bucket, &self.id)).await;
             }

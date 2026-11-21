@@ -98,3 +98,73 @@ fn the_report_has_the_wire_field_names() {
     let details = Details { limit_in_bytes_per_second: 5, current_bandwidth_in_bytes_per_second: 1.5 };
     assert_eq!(serde_json::to_string(&details).unwrap(), r#"{"limitInBits":5,"currentBandwidth":1.5}"#);
 }
+
+/// A source that fails.
+struct FailingSource;
+
+impl tokio::io::AsyncRead for FailingSource {
+    fn poll_read(self: std::pin::Pin<&mut Self>, _: &mut std::task::Context<'_>, _: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::task::Poll::Ready(Err(std::io::Error::other("source failed")))
+    }
+}
+
+/// A source that is not ready on its first poll and then yields one byte.
+struct StutteringSource {
+    stuttered: bool,
+}
+
+impl tokio::io::AsyncRead for StutteringSource {
+    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        if !self.stuttered {
+            self.stuttered = true;
+            cx.waker().wake_by_ref();
+            return std::task::Poll::Pending;
+        }
+        buffer.put_slice(&[7]);
+        std::task::Poll::Ready(Ok(()))
+    }
+}
+
+fn throttled(limit: i64, source: Box<dyn tokio::io::AsyncRead + Send + Unpin>, ctx: CancellationToken) -> MonitoredReader {
+    let monitor = new_monitor(CancellationToken::new(), 1);
+    monitor.set_bandwidth_limit("b", "a", limit);
+    new_monitored_reader(ctx, monitor, source, MonitorReaderOptions { bucket_options: opts("b", "a"), header_size: 0 })
+}
+
+#[tokio::test]
+async fn a_failing_source_fails_this_read_and_every_later_one() {
+    let mut monitored_reader = throttled(1_000_000, Box::new(FailingSource), CancellationToken::new());
+    let mut buffer = [0u8; 8];
+    assert_eq!(tokio::io::AsyncReadExt::read(&mut monitored_reader, &mut buffer).await.unwrap_err().to_string(), "source failed");
+    assert!(tokio::io::AsyncReadExt::read(&mut monitored_reader, &mut buffer).await.is_err(), "the failure is remembered");
+}
+
+#[tokio::test]
+async fn a_read_that_waits_for_tokens_fails_when_the_request_is_canceled() {
+    let ctx = CancellationToken::new();
+    let mut monitored_reader = throttled(10, Box::new(std::io::Cursor::new(vec![0u8; 100])), ctx.clone());
+    let mut buffer = [0u8; 10];
+    tokio::io::AsyncReadExt::read_exact(&mut monitored_reader, &mut buffer).await.unwrap();
+    ctx.cancel();
+    assert_eq!(tokio::io::AsyncReadExt::read(&mut monitored_reader, &mut buffer).await.unwrap_err().to_string(), "context canceled");
+}
+
+#[tokio::test]
+async fn a_source_that_is_not_ready_keeps_the_read_in_its_phase_until_it_is() {
+    let mut monitored_reader = throttled(1_000_000, Box::new(StutteringSource { stuttered: false }), CancellationToken::new());
+    let mut buffer = [0u8; 8];
+    assert_eq!(tokio::io::AsyncReadExt::read(&mut monitored_reader, &mut buffer).await.unwrap(), 1);
+    assert_eq!(buffer[0], 7);
+}
+
+#[tokio::test]
+async fn a_bucket_that_was_measured_but_lost_its_limit_is_not_reported() {
+    let monitor = new_monitor(CancellationToken::new(), 1);
+    monitor.set_bandwidth_limit("b", "a", 20_000_000);
+    let mut monitored_reader = reader(&monitor, &opts("b", "a"), vec![1u8; 100], 0);
+    assert_eq!(drain(&mut monitored_reader).await, 100);
+    assert!(monitor.get_report(&select_buckets(vec![])).bucket_stats.contains_key(&opts("b", "a")));
+    monitor.delete_bucket_throttle("b", "a");
+    monitor.init(&opts("b", "a"));
+    assert!(monitor.get_report(&select_buckets(vec![])).bucket_stats.is_empty(), "measured, but no limit is left");
+}

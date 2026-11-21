@@ -119,7 +119,7 @@ pub fn lookup_config(kvs: &config::KVS, root_c_as: Option<Vec<Vec<u8>>>) -> Resu
     // Default path prefix for all keys on etcd, other than CoreDNSPath.
     cfg.path_prefix = env::get_value(ENV_ETCD_PATH_PREFIX, &kvs.get_value(PATH_PREFIX));
     if etcd_secure {
-        cfg.config.tls = Some(lookup_tls(&kvs, root_c_as)?);
+        cfg.config.tls = Some(lookup_tls(&kvs, root_c_as));
     }
     Ok(cfg)
 }
@@ -127,7 +127,7 @@ pub fn lookup_config(kvs: &config::KVS, root_c_as: Option<Vec<Vec<u8>>>) -> Resu
 // The TLS material of an https etcd: the root CAs (DER certificates, the system roots when there are none) and, for client
 // certificate authentication (https://coreos.com/etcd/docs/latest/op-guide/security.html), the certificate and key files
 // when both are set (they are read when the client connects).
-fn lookup_tls(kvs: &config::KVS, root_c_as: Option<Vec<Vec<u8>>>) -> Result<EtcdTls> {
+fn lookup_tls(kvs: &config::KVS, root_c_as: Option<Vec<Vec<u8>>>) -> EtcdTls {
     let mut tls = EtcdTls::default();
     tls.ca_pem = root_c_as.map(|ders| pem_certificates(&ders)).unwrap_or_default();
     let etcd_client_cert_file = env::get_value(ENV_ETCD_CLIENT_CERT, &kvs.get_value(CLIENT_CERT));
@@ -136,7 +136,7 @@ fn lookup_tls(kvs: &config::KVS, root_c_as: Option<Vec<Vec<u8>>>) -> Result<Etcd
         tls.client_cert_file = etcd_client_cert_file;
         tls.client_key_file = etcd_client_cert_key;
     }
-    Ok(tls)
+    tls
 }
 
 // DER certificates as one PEM bundle

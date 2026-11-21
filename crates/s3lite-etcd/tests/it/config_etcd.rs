@@ -242,3 +242,16 @@ async fn new_of_an_enabled_config_connects_below_the_path_prefix() {
     client.put("k", b"v", None).await.unwrap();
     assert_eq!(fake.value("ns/k").as_deref(), Some(&b"v"[..]));
 }
+
+#[tokio::test]
+async fn new_of_an_enabled_config_without_a_reachable_etcd_is_an_error() {
+    let config = crate::common::cfg_for(&crate::common::dead_endpoint());
+    assert!(etcd::new(Config { enabled: true, config, ..Default::default() }).await.is_err());
+}
+
+#[test]
+fn several_https_endpoints_are_all_secure() {
+    let (endpoints, secure) = etcd::parse_endpoints("https://a:2379,https://b:2379").unwrap();
+    assert_eq!(endpoints, vec!["https://a:2379", "https://b:2379"]);
+    assert!(secure);
+}

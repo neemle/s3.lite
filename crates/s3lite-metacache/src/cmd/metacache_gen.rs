@@ -5,15 +5,20 @@ use super::*;
 use crate::prelude::*;
 
 impl crate::cmd::metacache::Metacache {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    /// EncodeMsg appends the encoding (it cannot fail)
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 13);
-        output = self.encode_fields_1(output)?;
-        output = self.encode_fields_2(output)?;
-        Ok(output)
+        output = self.encode_fields_1(output);
+        output = self.encode_fields_2(output);
+        output
     }
 
-    fn encode_fields_1(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(self.encode_msg(bytes))
+    }
+
+    fn encode_fields_1(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "end");
         output = msgp::append_go_time(output, self.ended.clone());
         output = msgp::append_string(output, "st");
@@ -36,15 +41,15 @@ impl crate::cmd::metacache::Metacache {
         output = msgp::append_bool(output, self.file_not_found);
         output = msgp::append_string(output, "stat");
         output = msgp::append_uint8(output, self.status as u8);
-        Ok(output)
+        output
     }
 
-    fn encode_fields_2(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    fn encode_fields_2(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "rec");
         output = msgp::append_bool(output, self.recursive);
         output = msgp::append_string(output, "v");
         output = msgp::append_uint8(output, self.data_version as u8);
-        Ok(output)
+        output
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler

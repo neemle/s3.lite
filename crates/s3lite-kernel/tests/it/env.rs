@@ -171,6 +171,9 @@ fn remote_lookup_supports_the_tls_scheme_and_global_cas() {
     let port = closed_port();
     let error = get_env_value_from_http(&format!("env+tls://u:p@127.0.0.1:{port}/x"), "K").unwrap_err();
     assert!(!error.to_string().is_empty());
+    // lookup_env takes the tls scheme as a remote value too; without a cached value the fetch error surfaces
+    set("S3L_ENV_TLS", &format!("env+tls://u:p@127.0.0.1:{port}/x"));
+    assert!(lookup_env("S3L_ENV_TLS").is_err());
     register_global_c_as(&[]);
 }
 

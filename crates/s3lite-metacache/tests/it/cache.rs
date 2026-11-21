@@ -288,6 +288,18 @@ async fn delete_all_empties_the_index_and_deletes_the_bucket_cache_prefix() {
 }
 
 #[tokio::test]
+async fn delete_all_without_an_object_layer_leaves_the_index_alone() {
+    let no_layer: Arc<dyn s3lite_metacache::MetacacheHost> = Arc::new(s3lite_metacache::DefaultMetacacheHost);
+    let bucket_metacache = new_bucket_metacache("da-nolayer", true, no_layer).await;
+    let mut list_path_options = opts("da-nolayer");
+    list_path_options.id = "x".to_string();
+    list_path_options.create = true;
+    bucket_metacache.find_cache(list_path_options);
+    bucket_metacache.delete_all().await;
+    assert_eq!(bucket_metacache.mu.read().caches.len(), 1, "without an object layer nothing is deleted (Go returns early)");
+}
+
+#[tokio::test]
 async fn a_new_bucket_index_with_cleanup_wipes_the_old_blocks() {
     env();
     new_bucket_metacache("nb-wipe", true, host()).await;
