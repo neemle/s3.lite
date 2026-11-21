@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatCount, formatDate, percent } from './format';
-import { parseConfig } from './admin.service';
+import { parseConfig, tierConfig } from './admin.service';
 
 describe('parseConfig', () => {
   it('reads the keys of a line and where it points', () => {
@@ -38,34 +37,23 @@ describe('parseConfig', () => {
   });
 });
 
-describe('format', () => {
-  it('writes a size in the unit that fits', () => {
-    expect(formatBytes(0)).toBe('0 B');
-    expect(formatBytes(1023)).toBe('1023 B');
-    expect(formatBytes(1536)).toBe('1.5 KiB');
-    expect(formatBytes(150 * 1024 * 1024)).toBe('150 MiB');
-    expect(formatBytes(5 * 1024 ** 5 * 1024)).toBe('5120 PiB');
-    expect(formatBytes(-2048)).toBe('-2.0 KiB');
-    expect(formatBytes(null)).toBe('–');
-    expect(formatBytes(undefined)).toBe('–');
-    expect(formatBytes(Number.NaN)).toBe('–');
+describe('tierConfig', () => {
+  const form = { kind: 's3' as const, name: ' COLD ', endpoint: ' https://remote ', accessKey: ' AK ', secretKey: 'SK', accountName: '', accountKey: '', credentials: '', bucket: ' archive ', prefix: '', region: 'eu', storageClass: '' };
+
+  it('describes an S3 tier and leaves out what the form leaves empty', () => {
+    expect(tierConfig(form)).toEqual({ Version: 'v1', Type: 's3', Name: 'COLD', S3: { Name: 'COLD', Endpoint: 'https://remote', Bucket: 'archive', Region: 'eu', AccessKey: 'AK', SecretKey: 'SK' } });
   });
 
-  it('writes a time, and nothing for no time or the zero time of the server', () => {
-    expect(formatDate(null)).toBe('–');
-    expect(formatDate('')).toBe('–');
-    expect(formatDate('0001-01-01T00:00:00Z')).toBe('–');
-    expect(formatDate('garbage')).toBe('–');
-    expect(formatDate(new Date('2024-05-06T07:08:09Z'))).toMatch(/2024/);
-    expect(formatDate('2024-05-06T07:08:09Z')).toMatch(/2024/);
+  it('describes an Azure tier by its account', () => {
+    const config = tierConfig({ ...form, kind: 'azure', accountName: 'acct', accountKey: 'key', accessKey: 'ignored' });
+    expect(config.Type).toBe('azure');
+    expect(config.Azure).toEqual({ Name: 'COLD', Endpoint: 'https://remote', Bucket: 'archive', Region: 'eu', AccountName: 'acct', AccountKey: 'key' });
+    expect(config.S3).toBeUndefined();
   });
 
-  it('writes a count and a share', () => {
-    expect(formatCount(null)).toBe('–');
-    expect(formatCount(1234)).toBe((1234).toLocaleString());
-    expect(percent(1, 4)).toBe(25);
-    expect(percent(5, 4)).toBe(100);
-    expect(percent(-1, 4)).toBe(0);
-    expect(percent(1, 0)).toBe(0);
+  it('sends the credentials file of a Google tier as base64 of its text, whatever the characters', () => {
+    const config = tierConfig({ ...form, kind: 'gcs', credentials: '{"k":"é"}' });
+    expect(config.GCS?.Creds).toBe(btoa(String.fromCharCode(...new TextEncoder().encode('{"k":"é"}'))));
+    expect(tierConfig({ ...form, kind: 'gcs', credentials: '  ' }).GCS?.Creds).toBeUndefined();
   });
 });

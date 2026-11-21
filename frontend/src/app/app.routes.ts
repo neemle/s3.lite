@@ -23,7 +23,7 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'overview' },
       { path: 'overview', loadComponent: () => import('./admin/overview-page').then((m) => m.OverviewPage), title: 'Overview' },
-      { path: 'buckets', loadComponent: () => import('./pages/admin/dashboard').then((m) => m.Dashboard), title: 'Buckets' },
+      { path: 'buckets', loadComponent: () => import('./admin/buckets-page').then((m) => m.AdminBucketsPage), title: 'Buckets' },
       { path: 'drives', loadComponent: () => import('./admin/drives-page').then((m) => m.DrivesPage), title: 'Drives and pools' },
       { path: 'tiers', loadComponent: () => import('./admin/tiers-page').then((m) => m.TiersPage), title: 'Remote tiers' },
       { path: 'users', loadComponent: () => import('./admin/users-page').then((m) => m.UsersPage), title: 'Users' },
@@ -31,7 +31,7 @@ export const routes: Routes = [
       { path: 'policies', loadComponent: () => import('./admin/policies-page').then((m) => m.PoliciesPage), title: 'Permissions' },
       { path: 'keys', loadComponent: () => import('./admin/keys-page').then((m) => m.KeysPage), title: 'Access keys' },
       { path: 'settings', loadComponent: () => import('./admin/settings-page').then((m) => m.SettingsPage), title: 'Settings' },
-      { path: 'health', loadComponent: () => import('./pages/admin/dashboard').then((m) => m.Dashboard), title: 'Health and healing' },
+      { path: 'health', loadComponent: () => import('./admin/health-page').then((m) => m.HealthPage), title: 'Health and healing' },
     ],
   },
   { path: '', pathMatch: 'full', redirectTo: 'files' },

@@ -63,6 +63,22 @@ export interface HealSet {
   heal_status: string;
   heal_priority: string;
   total_objects: number;
+  disks?: DriveInfo[];
+}
+
+/** The answer to starting a check of the data. */
+export interface HealStart {
+  clientToken: string;
+  clientAddress?: string;
+  startTime?: string;
+}
+
+/** What a poll of a running check returns. */
+export interface HealProgress {
+  Summary: string;
+  FailureDetail?: string;
+  StartTime?: string;
+  Items?: { Before?: { drives?: { state: string }[] }; After?: { drives?: { state: string }[] } }[] | null;
 }
 
 export interface HealStatus {
@@ -219,6 +235,31 @@ export class AdminService {
 
   usage(): Promise<DataUsage> {
     return this.http.json('GET', `${API}/usage`);
+  }
+
+  /** The size limit of a bucket in bytes; 0 for none. */
+  async bucketQuota(bucket: string): Promise<number> {
+    const answer = await this.http.json<{ quota?: number; size?: number }>('GET', `${API}/buckets/${encodeURIComponent(bucket)}/quota`);
+    return answer?.size || answer?.quota || 0;
+  }
+
+  /** Sets the size limit of a bucket in bytes; 0 removes it. */
+  setBucketQuota(bucket: string, bytes: number): Promise<void> {
+    return this.http.json('PUT', `${API}/buckets/${encodeURIComponent(bucket)}/quota`, { body: { quota: bytes, size: bytes, quotatype: 'hard' } });
+  }
+
+  /** Starts a check of all the data that repairs what it finds. */
+  startHeal(deep: boolean): Promise<HealStart> {
+    return this.http.json('POST', `${API}/heal`, { query: { forceStart: true }, body: { recursive: true, dryRun: false, scanMode: deep ? 2 : 1 } });
+  }
+
+  /** The items a running check has handled since the last poll, and whether it is still running. */
+  healProgress(clientToken: string): Promise<HealProgress> {
+    return this.http.json('POST', `${API}/heal`, { query: { clientToken } });
+  }
+
+  stopHeal(): Promise<void> {
+    return this.http.json('POST', `${API}/heal`, { query: { forceStop: true } });
   }
 
   healStatus(): Promise<HealStatus> {
