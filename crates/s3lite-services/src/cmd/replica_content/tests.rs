@@ -9,6 +9,14 @@ use s3lite_ctx::Ctx;
 use s3lite_types::reloc::readers::GetObjectReader;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+/// A reader of an object over `reader`, whose clean-up adds to `closed`.
+fn counted(reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, closed: Arc<AtomicUsize>) -> GetObjectReader {
+    let clean_up: Box<dyn FnOnce() + Send> = Box::new(move || {
+        closed.fetch_add(1, Ordering::SeqCst);
+    });
+    GetObjectReader { reader, obj_info: ObjectInfo::default(), clean_up_fns: vec![clean_up], once: std::sync::Once::new() }
+}
+
 /// A content source: how often it was opened and how often a reader it gave was closed.
 #[derive(Clone, Default)]
 struct Counters {
@@ -30,18 +38,8 @@ impl Counters {
         let counters = self.clone();
         Arc::new(move || {
             counters.opened.fetch_add(1, Ordering::SeqCst);
-            let closed = counters.closed.clone();
-            let bytes = bytes.clone();
-            Box::pin(async move {
-                Ok(GetObjectReader {
-                    reader: Box::new(std::io::Cursor::new(bytes)),
-                    obj_info: ObjectInfo::default(),
-                    clean_up_fns: vec![Box::new(move || {
-                        closed.fetch_add(1, Ordering::SeqCst);
-                    })],
-                    once: std::sync::Once::new(),
-                })
-            })
+            let reader = counted(Box::new(std::io::Cursor::new(bytes.clone())), counters.closed.clone());
+            Box::pin(async move { Ok(reader) })
         })
     }
 
@@ -163,12 +161,8 @@ async fn a_reader_that_fails_midway_is_an_error_and_is_still_closed() {
     let closed = Arc::new(AtomicUsize::new(0));
     let flag = closed.clone();
     let open_broken: ReplicaContentOpenFn = Arc::new(move || {
-        let flag = flag.clone();
-        Box::pin(async move {
-            Ok(GetObjectReader { reader: Box::new(Broken), obj_info: ObjectInfo::default(), clean_up_fns: vec![Box::new(move || {
-                flag.fetch_add(1, Ordering::SeqCst);
-            })], once: std::sync::Once::new() })
-        })
+        let reader = counted(Box::new(Broken), flag.clone());
+        Box::pin(async move { Ok(reader) })
     });
     let error = verify_locked_replica(&Ctx::background(), &ObjectInfo::default(), &held(), open_broken, Counters::default().serving(Vec::new())).await.unwrap_err();
     assert!(error.to_string().contains("the drive went away"), "{error:?}");

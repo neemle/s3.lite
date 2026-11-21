@@ -136,7 +136,12 @@ fn the_user_metadata_and_the_supported_headers_of_a_request_become_its_metadata(
         ],
     );
     let metadata = extract_metadata_from_req(&ctx, &request).unwrap();
-    let expected: HashMap<String, String> = [
+    assert_eq!(metadata, expected_metadata());
+}
+
+/// The metadata the request of the test above carries.
+fn expected_metadata() -> HashMap<String, String> {
+    [
         ("content-type", "text/plain"),
         ("cache-control", "no-cache"),
         ("content-language", "de"),
@@ -148,8 +153,7 @@ fn the_user_metadata_and_the_supported_headers_of_a_request_become_its_metadata(
     ]
     .iter()
     .map(|(key, value)| (key.to_string(), value.to_string()))
-    .collect();
-    assert_eq!(metadata, expected);
+    .collect()
 }
 
 #[test]

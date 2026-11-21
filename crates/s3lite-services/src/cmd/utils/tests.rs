@@ -119,22 +119,29 @@ fn call_head(target: &str) -> ReqHead {
     ReqHead::new(&Method::GET, &target.parse::<Uri>().unwrap(), &headers, "10.1.2.3:4567", false)
 }
 
-#[test]
-fn the_context_of_a_call_carries_the_request_info_of_its_head_and_route() {
-    let app = AppState::new();
+/// The context of a call for an object, in a deployment of the region eu-west-1.
+fn object_context(app: &AppState) -> Ctx {
     app.cfg.site.write().region = "eu-west-1".to_string();
     let vars = HashMap::from([("bucket".to_string(), "photos".to_string()), ("object".to_string(), "%2Fdir%2Fmy%20key".to_string())]);
-    let ctx = new_context(&app, &Ctx::background(), &call_head("/photos/dir/my%20key?versionId=%20v1%20"), &vars, ("GetObject", "req-7"));
+    new_context(app, &Ctx::background(), &call_head("/photos/dir/my%20key?versionId=%20v1%20"), &vars, ("GetObject", "req-7"))
+}
+
+#[test]
+fn the_context_of_a_call_carries_the_api_and_the_route_of_its_head() {
+    let ctx = object_context(&AppState::new());
     let info = logger::request_info(&ctx);
-    assert_eq!(info.api, "GetObject");
-    assert_eq!(info.request_id, "req-7");
-    assert_eq!(info.bucket_name.get(), "photos");
-    assert_eq!(info.object_name.get(), "dir/my key");
-    assert_eq!(info.version_id.get(), "v1");
-    assert_eq!(info.remote_host, "10.1.2.3");
-    assert_eq!(info.host, "s3.example.com:9000");
-    assert_eq!(info.user_agent, "tester/1.0");
-    assert_eq!(info.site_region, "eu-west-1");
+    let (bucket, object, version) = (info.bucket_name.get(), info.object_name.get(), info.version_id.get());
+    let seen = (info.api.as_str(), info.request_id.as_str(), bucket.as_str(), object.as_str(), version.as_str());
+    assert_eq!(seen, ("GetObject", "req-7", "photos", "dir/my key", "v1"));
+}
+
+#[test]
+fn the_context_of_a_call_carries_the_facts_of_its_connection_and_site() {
+    let app = AppState::new();
+    let ctx = object_context(&app);
+    let info = logger::request_info(&ctx);
+    let seen = (info.remote_host.as_str(), info.host.as_str(), info.user_agent.as_str(), info.site_region.as_str());
+    assert_eq!(seen, ("10.1.2.3", "s3.example.com:9000", "tester/1.0", "eu-west-1"));
     assert_eq!(info.deployment_id, app.rt.deployment_id());
 }
 
@@ -160,31 +167,45 @@ fn a_node_of_a_distributed_deployment_names_itself_as_the_host_of_a_call() {
     assert_eq!(logger::request_info(&ctx).host, "node-3:9000");
 }
 
+/// What `shared` answers for each list of names.
+fn check_shared(cases: &[(&[&str], &str)], shared: impl Fn(&[String]) -> String) {
+    for (input, expected) in cases {
+        assert_eq!(shared(&names(input)), *expected, "{input:?}");
+    }
+}
+
 #[test]
 fn the_longest_common_prefix_of_names_is_what_they_share_from_the_left() {
-    assert_eq!(lcp(&[], true), "");
-    assert_eq!(lcp(&names(&["single"]), true), "single");
-    assert_eq!(lcp(&names(&["interview", "internet", "interval"]), true), "inter");
-    assert_eq!(lcp(&names(&["flight", "flow", "flower"]), true), "fl");
-    assert_eq!(lcp(&names(&["same", "same"]), true), "same");
-    assert_eq!(lcp(&names(&["abc", "xyz"]), true), "");
-    assert_eq!(lcp(&names(&["ab", "abc"]), true), "ab");
-    assert_eq!(lcp(&names(&["", "abc"]), true), "", "an empty first name shares nothing");
-    assert_eq!(lcp(&names(&["abc", ""]), true), "", "an empty later name shares nothing");
-    assert_eq!(lcp(&names(&["abc", "abd", ""]), true), "");
+    let cases: [(&[&str], &str); 10] = [
+        (&[], ""),
+        (&["single"], "single"),
+        (&["interview", "internet", "interval"], "inter"),
+        (&["flight", "flow", "flower"], "fl"),
+        (&["same", "same"], "same"),
+        (&["abc", "xyz"], ""),
+        (&["ab", "abc"], "ab"),
+        // An empty name, first or later, shares nothing.
+        (&["", "abc"], ""),
+        (&["abc", ""], ""),
+        (&["abc", "abd", ""], ""),
+    ];
+    check_shared(&cases, |input| lcp(input, true));
 }
 
 #[test]
 fn the_longest_common_suffix_of_names_is_what_they_share_from_the_right() {
-    assert_eq!(lcp_suffix(&[]), "");
-    assert_eq!(lcp_suffix(&names(&["single.example.com"])), "single.example.com");
-    assert_eq!(lcp_suffix(&names(&["a.example.com", "b.example.com"])), ".example.com");
-    assert_eq!(lcp_suffix(&names(&["xabc", "yabc", "zzabc"])), "abc");
-    assert_eq!(lcp_suffix(&names(&["abc", "xyz"])), "");
-    assert_eq!(lcp_suffix(&names(&["bc", "abc"])), "bc");
-    assert_eq!(lcp_suffix(&names(&["example.com", "my.example.com"])), "example.com");
-    assert_eq!(lcp_suffix(&names(&["", "abc"])), "");
-    assert_eq!(lcp_suffix(&names(&["abc", ""])), "");
+    let cases: [(&[&str], &str); 9] = [
+        (&[], ""),
+        (&["single.example.com"], "single.example.com"),
+        (&["a.example.com", "b.example.com"], ".example.com"),
+        (&["xabc", "yabc", "zzabc"], "abc"),
+        (&["abc", "xyz"], ""),
+        (&["bc", "abc"], "bc"),
+        (&["example.com", "my.example.com"], "example.com"),
+        (&["", "abc"], ""),
+        (&["abc", ""], ""),
+    ];
+    check_shared(&cases, lcp_suffix);
 }
 
 #[test]

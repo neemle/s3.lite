@@ -36,6 +36,16 @@ fn incomplete(server: &TestServer) -> i64 {
     server.app.ilm.ilm_incomplete.snapshot().values().sum()
 }
 
+/// Whether none of the versions is left under the key.
+async fn none_left(server: &TestServer, key: &str, versions: &[ObjectInfo]) -> bool {
+    for version in versions {
+        if version_exists(server, key, &version.version_id).await {
+            return false;
+        }
+    }
+    true
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_expiry_of_all_versions_removes_every_version_of_the_key_and_no_other_key() {
     let server = TestServer::start("gaps-expire-all").await;
@@ -48,15 +58,7 @@ async fn the_expiry_of_all_versions_removes_every_version_of_the_key_and_no_othe
 
     state.enqueue_by_days(info, event, LC_EVENT_SRC_SCANNER);
 
-    eventually("every version of the key is gone", async || {
-        for version in &versions {
-            if version_exists(&server, "doc", &version.version_id).await {
-                return false;
-            }
-        }
-        true
-    })
-    .await;
+    eventually("every version of the key is gone", async || none_left(&server, "doc", &versions).await).await;
     assert!(version_exists(&server, "doc2", &neighbour.version_id).await, "the key next to it is another key");
     assert_eq!(incomplete(&server), 0);
 }

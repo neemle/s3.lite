@@ -20,7 +20,7 @@ fn resolver_of(answer: impl Fn() -> Result<ObjectInfo> + Send + Sync + 'static) 
 
 async fn one_part_upload(set: &DriveSet, object: &str, options: ObjectOptions, data: &[u8]) -> (String, CompletePart) {
     let upload_id = open_upload(set, object, options).await;
-    let part = put_part(set, object, &upload_id, 1, data, None).await;
+    let part = put_part(set, (object, &upload_id), 1, data, None).await;
     (upload_id, named(&part))
 }
 
@@ -28,8 +28,8 @@ async fn one_part_upload(set: &DriveSet, object: &str, options: ObjectOptions, d
 async fn a_completion_that_names_one_of_two_parts_leaves_the_other_part_out_of_the_object() {
     let set = DriveSet::start("lg-complete-subset").await;
     let upload_id = open_upload(&set, "obj", ObjectOptions::default()).await;
-    let first = put_part(&set, "obj", &upload_id, 1, &pattern(100, 1), None).await;
-    let second = put_part(&set, "obj", &upload_id, 2, &pattern(200, 2), None).await;
+    let first = put_part(&set, ("obj", &upload_id), 1, &pattern(100, 1), None).await;
+    let second = put_part(&set, ("obj", &upload_id), 2, &pattern(200, 2), None).await;
     assert_ne!(first.e_tag, second.e_tag);
     let done = complete(&set, "obj", &upload_id, &[named(&second)], ObjectOptions::default()).await.expect("complete");
     assert_eq!(done.size, 200, "only the part that was named is in the object");
@@ -45,8 +45,8 @@ async fn a_completion_that_names_one_of_two_parts_leaves_the_other_part_out_of_t
 async fn the_files_of_a_part_the_completion_leaves_out_are_not_kept_with_the_object() {
     let set = DriveSet::start("lg-complete-subset-leak").await;
     let upload_id = open_upload(&set, "obj", ObjectOptions::default()).await;
-    put_part(&set, "obj", &upload_id, 1, &pattern(100, 1), None).await;
-    let second = put_part(&set, "obj", &upload_id, 2, &pattern(200, 2), None).await;
+    put_part(&set, ("obj", &upload_id), 1, &pattern(100, 1), None).await;
+    let second = put_part(&set, ("obj", &upload_id), 2, &pattern(200, 2), None).await;
     complete(&set, "obj", &upload_id, &[named(&second)], ObjectOptions::default()).await.expect("complete");
     let mut stored: Vec<String> = Vec::new();
     for drive in 0..4 {

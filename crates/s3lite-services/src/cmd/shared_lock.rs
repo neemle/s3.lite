@@ -36,6 +36,10 @@ pub struct SharedLock {
 impl SharedLock {
     pub(crate) async fn background_routine(&self, ctx: Ctx, obj_api: Arc<dyn ObjectLayer>, lock_name: String) {
         loop {
+            // Once the context is done the lock cannot be taken again: do not ask for it without end.
+            if ctx.is_cancelled() {
+                return;
+            }
             let locker = obj_api.new_ns_lock(obj_api.sys_dirs().meta(), &[lock_name.as_str()]);
             let Ok(lkctx) = locker.get_lock(&ctx, &self.timeout).await else { continue };
 

@@ -16,15 +16,19 @@ async fn start_node(tag: &str, etcd: &MemoryEtcd, idp: &Idp, refresh_interval: O
     TestServer::start_with(tag, setup).await
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_node_that_starts_drops_the_service_accounts_of_users_the_provider_no_longer_knows() {
-    let idp = Idp::start();
-    let etcd = MemoryEtcd::new();
-    let before = start_node("oidc-before", &etcd, &idp, None).await;
+/// The users of the tests: the provider knows the first, does not know the second, cannot tell about the third, and the
+/// fourth has no role in its claims, so the provider has no say about it.
+const USERS: [(&str, &str, bool); 4] = [("present-user", "present", true), ("missing-user", "missing", true), ("partial-user", "partial", true), ("claim-user", "claim", false)];
+const STAYING: [&str; 3] = ["present-user", "partial-user", "claim-user"];
+
+/// The first node, which holds on to the IAM data, and the service accounts of the four users in it: the key of each by the
+/// name of its user.
+async fn seed_accounts(etcd: &MemoryEtcd, idp: &Idp) -> (TestServer, Vec<(&'static str, String)>) {
+    let before = start_node("oidc-before", etcd, idp, None).await;
     let iam = before.iam();
     let role_arn = iam.open_id_config.read().provider_cfgs["_"].get_role_arn();
     let mut keys = Vec::new();
-    for (parent, subject, role) in [("present-user", "present", true), ("missing-user", "missing", true), ("partial-user", "partial", true), ("claim-user", "claim", false)] {
+    for (parent, subject, role) in USERS {
         let mut claims = serde_json::Map::new();
         claims.insert("sub".to_string(), serde_json::json!(subject));
         if role {
@@ -35,11 +39,28 @@ async fn a_node_that_starts_drops_the_service_accounts_of_users_the_provider_no_
         iam.new_service_account(&ctx(), parent, Vec::new(), options).await.expect("the service account");
         keys.push((parent, access_key));
     }
-    let key_of = |parent: &str| keys.iter().find(|(name, _)| *name == parent).map(|(_, key)| key.clone()).expect("a key");
+    drop(iam);
+    (before, keys)
+}
+
+fn key_of(keys: &[(&str, String)], parent: &str) -> String {
+    keys.iter().find(|(name, _)| *name == parent).map(|(_, key)| key.clone()).expect("a key")
+}
+
+/// How often the provider was asked about the user with the subject.
+fn asked_about(idp: &Idp, subject: &str) -> usize {
+    idp.srv.requests_to(&format!("/admin/realms/myrealm/users/{subject}")).len()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_node_that_starts_drops_the_service_accounts_of_users_the_provider_no_longer_knows() {
+    let idp = Idp::start();
+    let etcd = MemoryEtcd::new();
+    let (_first, keys) = seed_accounts(&etcd, &idp).await;
 
     let after = start_node("oidc-after", &etcd, &idp, Some(Duration::from_secs(1))).await;
     let iam = after.iam();
-    let gone = key_of("missing-user");
+    let gone = key_of(&keys, "missing-user");
     for _ in 0..300 {
         if !iam.get_user(&ctx(), &gone).await.1 {
             break;
@@ -48,24 +69,30 @@ async fn a_node_that_starts_drops_the_service_accounts_of_users_the_provider_no_
     }
 
     assert!(!iam.get_user(&ctx(), &gone).await.1, "the provider does not know the user any more: its service account is dropped");
-    for parent in ["present-user", "partial-user", "claim-user"] {
-        assert!(iam.get_user(&ctx(), &key_of(parent)).await.1, "{parent} stays: the provider knows it, cannot tell, or has no say");
+    for parent in STAYING {
+        assert!(iam.get_user(&ctx(), &key_of(&keys, parent)).await.1, "{parent} stays: the provider knows it, cannot tell, or has no say");
     }
-    assert!(!idp.srv.requests_to("/admin/realms/myrealm/users/missing").is_empty(), "the provider was asked about the user by its subject");
+    assert!(asked_about(&idp, "missing") > 0, "the provider was asked about the user by its subject");
+}
 
-    // a provider whose answers make no sense: nobody is dropped on a doubt
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_provider_whose_answers_make_no_sense_makes_a_node_drop_nobody() {
+    let idp = Idp::start();
+    let etcd = MemoryEtcd::new();
+    let (_first, keys) = seed_accounts(&etcd, &idp).await;
+
     idp.state.lock().unwrap().kc_user = serde_json::json!("garbage");
-    let asked = idp.srv.requests_to("/admin/realms/myrealm/users/present").len();
+    let asked = asked_about(&idp, "present");
     let doubtful = start_node("oidc-doubtful", &etcd, &idp, Some(Duration::from_secs(1))).await;
     for _ in 0..300 {
-        if idp.srv.requests_to("/admin/realms/myrealm/users/present").len() > asked {
+        if asked_about(&idp, "present") > asked {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    assert!(idp.srv.requests_to("/admin/realms/myrealm/users/present").len() > asked, "the new node asked the provider again");
+    assert!(asked_about(&idp, "present") > asked, "the new node asked the provider again");
     tokio::time::sleep(Duration::from_millis(500)).await;
-    for parent in ["present-user", "partial-user", "claim-user"] {
-        assert!(doubtful.iam().get_user(&ctx(), &key_of(parent)).await.1, "{parent} stays when the provider cannot tell");
+    for parent in STAYING {
+        assert!(doubtful.iam().get_user(&ctx(), &key_of(&keys, parent)).await.1, "{parent} stays when the provider cannot tell");
     }
 }

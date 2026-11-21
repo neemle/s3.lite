@@ -47,15 +47,20 @@ async fn a_change_to_a_policy_user_group_or_service_account_reaches_every_peer_w
     reported.extend(sys.load_service_account(&ctx, "svc-2").await);
     assert!(failures(&reported).is_empty(), "no peer refused: {:?}", failures(&reported));
 
-    assert_asked(&cluster, "delete-policy", &[(PEER_REST_POLICY, "readers")]);
-    assert_asked(&cluster, "load-policy", &[(PEER_REST_POLICY, "writers")]);
+    assert_iam_changes_asked(&cluster);
+}
+
+/// Every peer was asked for each of the changes of the test above, with the name each is about.
+fn assert_iam_changes_asked(cluster: &Cluster) {
+    assert_asked(cluster, "delete-policy", &[(PEER_REST_POLICY, "readers")]);
+    assert_asked(cluster, "load-policy", &[(PEER_REST_POLICY, "writers")]);
     let user_type = STS_USER.to_string();
-    assert_asked(&cluster, "load-policy-mapping", &[(PEER_REST_USER_OR_GROUP, "uid=alice,ou=people"), (PEER_REST_USER_TYPE, &user_type), (PEER_REST_IS_GROUP, "true")]);
-    assert_asked(&cluster, "delete-user", &[(PEER_REST_USER, "alice")]);
-    assert_asked(&cluster, "load-user", &[(PEER_REST_USER, "bob"), (PEER_REST_USER_TEMP, "true")]);
-    assert_asked(&cluster, "load-group", &[(PEER_REST_GROUP, "devs")]);
-    assert_asked(&cluster, "delete-service-account", &[(PEER_REST_USER, "svc-1")]);
-    assert_asked(&cluster, "load-service-account", &[(PEER_REST_USER, "svc-2")]);
+    assert_asked(cluster, "load-policy-mapping", &[(PEER_REST_USER_OR_GROUP, "uid=alice,ou=people"), (PEER_REST_USER_TYPE, &user_type), (PEER_REST_IS_GROUP, "true")]);
+    assert_asked(cluster, "delete-user", &[(PEER_REST_USER, "alice")]);
+    assert_asked(cluster, "load-user", &[(PEER_REST_USER, "bob"), (PEER_REST_USER_TEMP, "true")]);
+    assert_asked(cluster, "load-group", &[(PEER_REST_GROUP, "devs")]);
+    assert_asked(cluster, "delete-service-account", &[(PEER_REST_USER, "svc-1")]);
+    assert_asked(cluster, "load-service-account", &[(PEER_REST_USER, "svc-2")]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

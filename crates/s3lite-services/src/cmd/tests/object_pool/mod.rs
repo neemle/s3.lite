@@ -49,3 +49,21 @@ mod tiering;
 mod locks_and_heal_status;
 
 mod restore_pools;
+
+mod shared_lock;
+
+mod repl_bed;
+
+mod repl_deletes;
+
+mod repl_multipart;
+
+mod user_providers;
+
+mod tier_ownership;
+
+mod repl_destinations;
+
+mod repl_mrf_resync;
+
+mod data_usage_load;

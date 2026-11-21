@@ -39,7 +39,10 @@ pub async fn open_upload(set: &DriveSet, object: &str, options: ObjectOptions) -
     set.set.new_multipart_upload(BUCKET, object, options).await.expect("new upload").upload_id
 }
 
-pub async fn put_part(set: &DriveSet, object: &str, upload_id: &str, number: i32, data: &[u8], checksum: Option<&hash::Checksum>) -> PartInfo {
+/// An upload as the object it is for and its id.
+pub type UploadAt<'a> = (&'a str, &'a str);
+
+pub async fn put_part(set: &DriveSet, (object, upload_id): UploadAt<'_>, number: i32, data: &[u8], checksum: Option<&hash::Checksum>) -> PartInfo {
     let part = PartRef { upload: UploadRef::new(BUCKET, object, upload_id), part_id: number };
     set.set.put_object_part(part, &mut body_carrying(data, checksum), ObjectOptions::default()).await.expect("part")
 }

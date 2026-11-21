@@ -87,8 +87,8 @@ async fn assert_nothing_is_queued(server: &TestServer, pool: &ReplicationPool) {
     assert!(ordinary_tasks.try_recv().is_err() && large_tasks.try_recv().is_err(), "nothing is queued once the pool is stopped");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_pool_that_is_stopped_takes_the_failed_objects_into_the_save_and_no_new_work() {
+/// The scenario of the test below: the pool is stopped with a failed object in its queue.
+async fn stopped_pool_scenario() {
     let (server, _remote) = replicated_bucket("stop-saves-mrf").await;
     let pool = server.app.repl.replication_pool.get_non_blocking().expect("the replication pool");
     overflow_the_queue(&server, &pool).await;
@@ -106,4 +106,10 @@ async fn a_pool_that_is_stopped_takes_the_failed_objects_into_the_save_and_no_ne
     }
     assert_eq!(failed(), 1, "the one object that did not fit the queue was in the save");
     assert_nothing_is_queued(&server, &pool).await;
+}
+
+/// The whole scenario has a bound: a step that does not come back fails the test instead of keeping it from ending.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pool_that_is_stopped_takes_the_failed_objects_into_the_save_and_no_new_work() {
+    tokio::time::timeout(Duration::from_secs(240), stopped_pool_scenario()).await.expect("the scenario did not end in four minutes");
 }

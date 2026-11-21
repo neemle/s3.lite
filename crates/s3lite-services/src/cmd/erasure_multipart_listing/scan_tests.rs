@@ -52,6 +52,28 @@ fn endpoint(directory: &std::path::Path, disk: i64) -> Endpoint {
     endpoint
 }
 
+/// The format file of the drive `index` of a set of `DRIVES`.
+fn format_of(index: usize) -> String {
+    let ids: Vec<String> = (0..DRIVES).map(|drive| format!("\"disk-{drive}\"")).collect();
+    format!(
+        "{{\"version\":\"1\",\"format\":\"xl\",\"id\":\"deployment-1\",\"xl\":{{\"version\":\"3\",\"this\":\"disk-{index}\",\"sets\":[[{}]],\"distributionAlgo\":\"SIPMOD+PARITY\"}}}}",
+        ids.join(",")
+    )
+}
+
+/// One formatted drive on the directory, with the bucket and the multipart volume made.
+async fn formatted_drive(directory: &std::path::Path, index: usize, sys_dirs: &SysDirs) -> Arc<dyn StorageAPI> {
+    std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
+    std::fs::write(directory.join(".minio.sys").join("format.json"), format_of(index)).unwrap();
+    let host: Arc<dyn XlStorageHost> = Arc::new(DriveHost(DefaultXlStorageHost::new()));
+    let disk = new_xl_storage_disk_id_check(new_xl_storage(endpoint(directory, index as i64), false, host, sys_dirs.clone()).expect("a drive"), false);
+    disk.set_disk_id(&format!("disk-{index}"));
+    for volume in [BUCKET, ".minio.sys/multipart"] {
+        let _ = disk.make_vol(&Ctx::background(), volume.to_string()).await; // the system volumes may exist already
+    }
+    disk
+}
+
 /// A set of four formatted drives (parity 2) on temporary directories; the bucket exists.
 async fn bed(tag: &str) -> Bed {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
@@ -59,21 +81,8 @@ async fn bed(tag: &str) -> Bed {
     let (mut directories, mut drives): (Vec<PathBuf>, Vec<Arc<dyn StorageAPI>>) = (Vec::new(), Vec::new());
     for index in 0..DRIVES {
         let directory = std::env::temp_dir().join(format!("s3lite-scan-{tag}-{}-{nanos}-{index}", std::process::id()));
-        let ids: Vec<String> = (0..DRIVES).map(|drive| format!("\"disk-{drive}\"")).collect();
-        let format = format!(
-            "{{\"version\":\"1\",\"format\":\"xl\",\"id\":\"deployment-1\",\"xl\":{{\"version\":\"3\",\"this\":\"disk-{index}\",\"sets\":[[{}]],\"distributionAlgo\":\"SIPMOD+PARITY\"}}}}",
-            ids.join(",")
-        );
-        std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
-        std::fs::write(directory.join(".minio.sys").join("format.json"), format).unwrap();
-        let host: Arc<dyn XlStorageHost> = Arc::new(DriveHost(DefaultXlStorageHost::new()));
-        let disk = new_xl_storage_disk_id_check(new_xl_storage(endpoint(&directory, index as i64), false, host, sys_dirs.clone()).expect("a drive"), false);
-        disk.set_disk_id(&format!("disk-{index}"));
-        for volume in [BUCKET, ".minio.sys/multipart"] {
-            let _ = disk.make_vol(&Ctx::background(), volume.to_string()).await; // the system volumes may exist already
-        }
+        drives.push(formatted_drive(&directory, index, &sys_dirs).await);
         directories.push(directory);
-        drives.push(disk);
     }
     let listed: Vec<Option<Arc<dyn StorageAPI>>> = drives.iter().cloned().map(Some).collect();
     let set = ErasureObjects {

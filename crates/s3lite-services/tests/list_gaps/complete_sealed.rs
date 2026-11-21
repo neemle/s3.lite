@@ -58,7 +58,7 @@ async fn the_checksum_of_an_upload_sealed_with_a_customer_key_is_stored_sealed_a
     let crc = checksum_of(hash::CHECKSUM_CRC32, &data);
     let options = ObjectOptions { user_defined: customer_metadata(&customer_key, "obj"), want_checksum: Some(hash::Checksum { type_: hash::CHECKSUM_CRC32, ..Default::default() }), ..Default::default() };
     let upload_id = open_upload(&set, "obj", options).await;
-    let part = put_part(&set, "obj", &upload_id, 1, &data, Some(&crc)).await;
+    let part = put_part(&set, ("obj", &upload_id), 1, &data, Some(&crc)).await;
     let parts = [CompletePart { checksum_crc32: crc.encoded.clone(), ..named(&part) }];
 
     let without_key = complete(&set, "obj", &upload_id, &parts, ObjectOptions::default()).await.unwrap_err();
@@ -87,7 +87,7 @@ async fn uploads_sealed_by_the_kms_complete_and_a_kms_that_is_gone_refuses_the_c
     for (object, with_key_id) in [("sse-s3", false), ("sse-kms", true)] {
         let options = ObjectOptions { user_defined: kms_metadata(&set, object, with_key_id).await, want_checksum: checksum.clone(), ..Default::default() };
         let upload_id = open_upload(&set, object, options).await;
-        let part = put_part(&set, object, &upload_id, 1, &data, Some(&crc)).await;
+        let part = put_part(&set, (object, &upload_id), 1, &data, Some(&crc)).await;
         let parts = [CompletePart { checksum_crc32: crc.encoded.clone(), ..named(&part) }];
         let done = complete(&set, object, &upload_id, &parts, ObjectOptions::default()).await.unwrap_or_else(|error| panic!("{object}: {error}"));
         assert_eq!(done.size, data.len() as i64, "{object}");
@@ -96,7 +96,7 @@ async fn uploads_sealed_by_the_kms_complete_and_a_kms_that_is_gone_refuses_the_c
 
     let options = ObjectOptions { user_defined: kms_metadata(&set, "orphan", false).await, ..Default::default() };
     let upload_id = open_upload(&set, "orphan", options).await;
-    let part = put_part(&set, "orphan", &upload_id, 1, &data, None).await;
+    let part = put_part(&set, ("orphan", &upload_id), 1, &data, None).await;
     set.server.app.cfg.kms.svc_set(None);
     let refused = complete(&set, "orphan", &upload_id, &[named(&part)], ObjectOptions::default()).await.unwrap_err();
     assert!(s3lite_errkit::has(&refused, &EncryptionError::KMSNotConfigured), "{refused}");

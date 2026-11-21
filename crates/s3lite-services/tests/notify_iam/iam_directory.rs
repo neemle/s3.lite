@@ -209,22 +209,27 @@ async fn directory_service_account(iam: &IAMSys, access_key: &str, parent: &str,
     iam.new_service_account(&ctx(), parent, groups.iter().map(ToString::to_string).collect(), options).await.expect("the service account");
 }
 
-/// The IAM data of a cluster that held directory users, in an etcd that the node under test starts from.
-async fn etcd_with_directory_accounts() -> (MemoryEtcd, Logins) {
-    let etcd = MemoryEtcd::new();
-    let before = TestServer::start_with("dir-before", Setup { pools: 1, etcd: Some(etcd.client("s3lite/")), ..Default::default() }).await;
-    let iam = before.iam();
-    directory_service_account(&iam, "svc-alice", ALICE, &[STALE_GROUP], true).await;
-    directory_service_account(&iam, "svc-alice-current", ALICE, &[ADMINS, DEVS], true).await;
-    directory_service_account(&iam, "svc-carol", CAROL, &[DEVS], true).await;
-    directory_service_account(&iam, "svc-bob-unnamed", BOB, &[STALE_GROUP], false).await;
-    directory_service_account(&iam, "svc-outsider", "uid=zed,ou=other,dc=example,dc=org", &[STALE_GROUP], true).await;
-    directory_service_account(&iam, "svc-local", "local-user", &[STALE_GROUP], true).await;
+/// The service accounts a cluster held for directory users: stale and current groups, no name, foreign and local users.
+async fn seed_service_accounts(iam: &IAMSys) {
+    directory_service_account(iam, "svc-alice", ALICE, &[STALE_GROUP], true).await;
+    directory_service_account(iam, "svc-alice-current", ALICE, &[ADMINS, DEVS], true).await;
+    directory_service_account(iam, "svc-carol", CAROL, &[DEVS], true).await;
+    directory_service_account(iam, "svc-bob-unnamed", BOB, &[STALE_GROUP], false).await;
+    directory_service_account(iam, "svc-outsider", "uid=zed,ou=other,dc=example,dc=org", &[STALE_GROUP], true).await;
+    directory_service_account(iam, "svc-local", "local-user", &[STALE_GROUP], true).await;
     let mut empty_dn_claims = serde_json::Map::new();
     empty_dn_claims.insert("ldapUsername".to_string(), serde_json::json!("dave"));
     empty_dn_claims.insert("ldapActualUser".to_string(), serde_json::json!(""));
     let empty_dn = NewServiceAccountOpts { access_key: "svc-dave-empty-dn".into(), secret_key: "svc-dave-empty-dn-secret".into(), claims: empty_dn_claims, ..Default::default() };
     iam.new_service_account(&ctx(), DAVE, vec![STALE_GROUP.to_string()], empty_dn).await.expect("the service account");
+}
+
+/// The IAM data of a cluster that held directory users, in an etcd that the node under test starts from.
+async fn etcd_with_directory_accounts() -> (MemoryEtcd, Logins) {
+    let etcd = MemoryEtcd::new();
+    let before = TestServer::start_with("dir-before", Setup { pools: 1, etcd: Some(etcd.client("s3lite/")), ..Default::default() }).await;
+    let iam = before.iam();
+    seed_service_accounts(&iam).await;
     let logins = Logins {
         alice: store_login(&iam, ALICE, &[]).await,
         erin: store_login(&iam, ERIN, &[]).await,

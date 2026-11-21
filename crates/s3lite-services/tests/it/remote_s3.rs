@@ -31,6 +31,8 @@ impl RemoteVersion {
 struct Injected {
     method: &'static str,
     path_contains: &'static str,
+    /// A query parameter the request must carry, or empty for any request.
+    query: &'static str,
     status: u16,
     code: &'static str,
 }
@@ -92,7 +94,14 @@ impl RemoteS3 {
 
     /// Every later call of the method whose path contains the text is answered with the error.
     pub fn fail_always(&self, method: &'static str, path_contains: &'static str, status: u16, code: &'static str) {
-        self.state.lock().injected.push(Injected { method, path_contains, status, code });
+        self.state.lock().injected.push(Injected { method, path_contains, query: "", status, code });
+    }
+
+    /// The same for the calls that carry the query parameter (the part uploads and the completion of an upload have `uploadId`);
+    /// the failure is the status and the code of the answer.
+    #[allow(dead_code)]
+    pub fn fail_always_with_query(&self, method: &'static str, path_contains: &'static str, query: &'static str, (status, code): (u16, &'static str)) {
+        self.state.lock().injected.push(Injected { method, path_contains, query, status, code });
     }
 
     pub fn clear_failures(&self) {
@@ -153,7 +162,7 @@ fn handle(state: &Arc<Mutex<RemoteState>>, request: &Req) -> Resp {
 }
 
 fn take_injected(state: &mut RemoteState, request: &Req) -> Option<Resp> {
-    let injected = state.injected.iter().find(|injected| injected.method == request.method && request.path.contains(injected.path_contains))?;
+    let injected = state.injected.iter().find(|injected| injected.method == request.method && request.path.contains(injected.path_contains) && (injected.query.is_empty() || request.has_query(injected.query)))?;
     Some(error(injected.status, injected.code, "injected failure"))
 }
 
