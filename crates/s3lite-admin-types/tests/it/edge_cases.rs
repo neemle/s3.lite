@@ -188,3 +188,68 @@ fn errored_policy_entities_are_equal_when_name_policies_and_error_text_are_equal
     assert!(entity("alice", &["readonly"], "gone") != entity("alice", &["writeonly"], "gone"));
     assert!(entity("alice", &["readonly"], "gone") != entity("alice", &["readonly"], "other"));
 }
+
+/// A writer that accepts `budget` writes and fails the next one.
+struct FailingWriter {
+    budget: usize,
+}
+
+impl std::io::Write for FailingWriter {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        if self.budget == 0 {
+            return Err(std::io::Error::other("sink failed"));
+        }
+        self.budget -= 1;
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// How many writes a value needs: every write of a serialization can be the one that fails, and each failure is an error.
+fn every_write_can_fail<T: serde::Serialize>(value: &T) -> usize {
+    let mut budget = 0;
+    while serde_json::to_writer(FailingWriter { budget }, value).is_err() {
+        budget += 1;
+    }
+    budget
+}
+
+#[test]
+fn collections_and_durations_fail_with_the_writer_they_serialize_into() {
+    use s3lite_admin_types::gomap::GoMap;
+    let map = GoMap::from(std::collections::HashMap::from([("a".to_string(), 1u64), ("b".to_string(), 2u64)]));
+    assert!(every_write_can_fail(&map) > 3);
+    let durations = TimeDurations(vec![Duration::from_nanos(5), Duration::from_nanos(7)]);
+    assert!(every_write_can_fail(&durations) > 3);
+}
+
+#[test]
+fn json_helpers_read_their_kinds_and_refuse_the_wrong_ones() {
+    // durations in nanoseconds: negative ones are zero, a text is no duration
+    assert!(serde_json::from_str::<SiteNetPerfNodeResult>(r#"{"txTotalDuration":-5,"rxTotalDuration":7}"#).is_ok());
+    assert!(serde_json::from_str::<SiteNetPerfNodeResult>(r#"{"txTotalDuration":"x"}"#).is_err());
+    assert!(serde_json::from_str::<BucketTarget>(r#"{"healthCheckDuration":-5,"totalDowntime":3}"#).is_ok());
+    assert!(serde_json::from_str::<BucketTarget>(r#"{"healthCheckDuration":"x"}"#).is_err());
+    assert!(serde_json::from_str::<TraceInfo>(r#"{"dur":-5}"#).is_ok() && serde_json::from_str::<TraceInfo>(r#"{"dur":"x"}"#).is_err());
+    assert!(serde_json::from_str::<TimeDurations>("[1,-2]").is_ok() && serde_json::from_str::<TimeDurations>("null").is_ok());
+    assert!(serde_json::from_str::<TimeDurations>("5").is_err());
+    // texts that name a type
+    assert!(serde_json::from_str::<BatchJobType>(r#""replicate""#).is_ok() && serde_json::from_str::<BatchJobType>("5").is_err());
+    assert!(serde_json::from_str::<TierType>(r#""s3""#).is_ok() && serde_json::from_str::<TierType>("5").is_err());
+    assert!(serde_json::from_str::<AccountStatus>(r#""on""#).is_ok() && serde_json::from_str::<AccountStatus>("[]").is_err());
+    // base64 bodies, headers
+    assert!(serde_json::from_str::<TraceRequestInfo>(r#"{"body":null,"headers":null}"#).is_ok());
+    assert!(serde_json::from_str::<TraceRequestInfo>(r#"{"body":"AAEC","headers":{"X-A":["v"],"X-B":null}}"#).is_ok());
+    assert!(serde_json::from_str::<TraceRequestInfo>(r#"{"body":5}"#).is_err());
+    assert!(serde_json::from_str::<TraceRequestInfo>(r#"{"body":"!!"}"#).is_err());
+    assert!(serde_json::from_str::<TraceRequestInfo>(r#"{"headers":{"bad name":["v"]}}"#).is_err());
+    assert!(serde_json::from_str::<TraceRequestInfo>(r#"{"headers":{"x-a":["\u0001"]}}"#).is_err());
+    assert!(serde_json::from_str::<TraceRequestInfo>(r#"{"headers":5}"#).is_err());
+    assert!(serde_json::from_str::<TierCreds>(r#"{"creds":null}"#).is_ok() && serde_json::from_str::<TierCreds>(r#"{"creds":5}"#).is_err());
+    // raw JSON members: null is empty, damaged JSON is an error, and a nil map is `null`
+    assert!(serde_json::from_str::<AccountInfo>(r#"{"Policy":null}"#).is_ok() && serde_json::from_str::<AccountInfo>(r#"{"Policy":tru}"#).is_err());
+    serde_json::to_writer(FailingWriter { budget: 100 }, &s3lite_admin_types::gomap::GoMap::<String, u64>::default()).expect("a nil map is one null");
+}

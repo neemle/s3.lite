@@ -221,3 +221,41 @@ fn tier_readers_skip_unknown_keys_and_reject_damage() {
     assert!(TierAzure::default().unmarshal_msg(&[0x81, 0xa6, b'S', b'P', b'A', b'u', b't', b'h', 0x01]).is_err());
     assert!(TierGCS::default().unmarshal_msg(&[0x01]).is_err());
 }
+
+/// Every strict prefix of an encoding promises more than it holds: decoding it fails wherever it is cut.
+fn every_cut_fails<T: Default>(packed: &[u8], mut decode: impl FnMut(&mut T, &[u8]) -> bool) {
+    for cut in 0..packed.len() {
+        assert!(!decode(&mut T::default(), &packed[..cut]), "{cut} of {} bytes decoded", packed.len());
+    }
+    assert!(decode(&mut T::default(), packed), "the whole encoding decodes");
+}
+
+/// A map with one key that no type knows and a value that is cut short, so that skipping it fails.
+const UNKNOWN_KEY_WITH_A_CUT_VALUE: [u8; 7] = [0x81, 0xa3, b'z', b'z', b'z', 0xcd, 0x01];
+
+#[test]
+fn every_cut_of_a_statistics_or_tier_encoding_is_an_error() {
+    let r_stat = RStat { count: 2.5, bytes: 4096 };
+    every_cut_fails::<RStat>(&r_stat.marshal_msg(Vec::new()).unwrap(), |value, bytes| value.unmarshal_msg(bytes).is_ok());
+    let timed = TimedErrStats { last_minute: r_stat.clone(), last_hour: r_stat.clone(), totals: r_stat, err_counts: [("timeout".to_string(), 3)].into_iter().collect() };
+    every_cut_fails::<TimedErrStats>(&timed.marshal_msg(Vec::new()).unwrap(), |value, bytes| value.unmarshal_msg(bytes).is_ok());
+    let latency = LatencyStat { curr: Duration::from_millis(5), avg: Duration::from_millis(6), max: Duration::from_secs(1) };
+    every_cut_fails::<LatencyStat>(&latency.marshal_msg(Vec::new()).unwrap(), |value, bytes| value.unmarshal_msg(bytes).is_ok());
+    let proxy = ProxyMetric { put_tag_total: 1, get_tag_total: 2, rmv_tag_total: 3, ..Default::default() };
+    every_cut_fails::<ProxyMetric>(&proxy.marshal_msg(Vec::new()).unwrap(), |value, bytes| value.unmarshal_msg(bytes).is_ok());
+    let tiers = TierConfig {
+        version: "v1".into(),
+        s3: Some(s3()),
+        azure: Some(TierAzure { endpoint: "e".into(), ..Default::default() }),
+        gcs: Some(TierGCS { endpoint: "e".into(), ..Default::default() }),
+        srv: Some(TierSrv { endpoint: "e".into(), ..Default::default() }),
+        ..Default::default()
+    };
+    every_cut_fails::<TierConfig>(&tiers.marshal_msg(Vec::new()).unwrap(), |value, bytes| value.unmarshal_msg(bytes).is_ok());
+
+    assert!(RStat::default().unmarshal_msg(&UNKNOWN_KEY_WITH_A_CUT_VALUE).is_err());
+    assert!(TimedErrStats::default().unmarshal_msg(&UNKNOWN_KEY_WITH_A_CUT_VALUE).is_err());
+    assert!(LatencyStat::default().unmarshal_msg(&UNKNOWN_KEY_WITH_A_CUT_VALUE).is_err());
+    assert!(ProxyMetric::default().unmarshal_msg(&UNKNOWN_KEY_WITH_A_CUT_VALUE).is_err());
+    assert!(TierS3::default().unmarshal_msg(&UNKNOWN_KEY_WITH_A_CUT_VALUE).is_err());
+}

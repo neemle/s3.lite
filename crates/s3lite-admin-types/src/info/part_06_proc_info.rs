@@ -136,6 +136,38 @@ fn boot_time() -> u64 {
     text.lines().find_map(|line| line.strip_prefix("btime ")).and_then(|value| value.trim().parse().ok()).unwrap_or(0)
 }
 
+fn times_of(f: &[String]) -> ProcTimesStat {
+    let ct = clock_ticks();
+    ProcTimesStat {
+        cpu: "cpu".to_string(),
+        user: stat_u64(f, 14) as f64 / ct,
+        system: stat_u64(f, 15) as f64 / ct,
+        iowait: stat_u64(f, 42) as f64 / ct,
+        ..Default::default()
+    }
+}
+
+/// create time in milliseconds since the epoch, whole seconds like gopsutil.
+fn create_time_of(f: &[String]) -> i64 {
+    let secs = (stat_u64(f, 22) as f64 / clock_ticks()) as u64 + boot_time();
+    secs as i64 * 1000
+}
+
+fn cpu_percent_of(f: &[String]) -> f64 {
+    let created_ms = create_time_of(f);
+    let since_epoch = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let now_ms = since_epoch.map(|duration| duration.as_millis() as i64).unwrap_or(0);
+    let total = (now_ms - created_ms) as f64 / 1000.0;
+    if total <= 0.0 {
+        return 0.0;
+    }
+    100.0 * times_total(&times_of(f)) / total
+}
+
+fn memory_percent_of(rss: u64) -> f32 {
+    (100.0 * rss as f64 / mem_total() as f64) as f32
+}
+
 fn times_total(times: &ProcTimesStat) -> f64 {
     times.user + times.system + times.idle + times.nice + times.iowait + times.irq + times.softirq + times.steal
 }
@@ -215,33 +247,7 @@ impl Process {
     }
 
     fn times(&self) -> Res<ProcTimesStat> {
-        let f = self.stat()?;
-        let ct = clock_ticks();
-        Ok(ProcTimesStat {
-            cpu: "cpu".to_string(),
-            user: stat_u64(&f, 14) as f64 / ct,
-            system: stat_u64(&f, 15) as f64 / ct,
-            iowait: stat_u64(&f, 42) as f64 / ct,
-            ..Default::default()
-        })
-    }
-
-    /// create time in milliseconds since the epoch, whole seconds like gopsutil.
-    fn create_time(&self) -> Res<i64> {
-        let f = self.stat()?;
-        let secs = (stat_u64(&f, 22) as f64 / clock_ticks()) as u64 + boot_time();
-        Ok(secs as i64 * 1000)
-    }
-
-    fn cpu_percent(&self) -> Res<f64> {
-        let created_ms = self.create_time()?;
-        let since_epoch = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-        let now_ms = since_epoch.map(|duration| duration.as_millis() as i64).unwrap_or(0);
-        let total = (now_ms - created_ms) as f64 / 1000.0;
-        if total <= 0.0 {
-            return Ok(0.0);
-        }
-        Ok(100.0 * times_total(&self.times()?) / total)
+        Ok(times_of(&self.stat()?))
     }
 
     fn children(&self) -> Vec<i32> {
@@ -327,20 +333,15 @@ impl Process {
         Ok(vec![maps])
     }
 
-    fn memory_percent(&self) -> Res<f32> {
-        let rss = self.memory_info()?.rss;
-        Ok((100.0 * rss as f64 / mem_total() as f64) as f32)
-    }
-
     fn fill_identity(&self, info: &mut ProcInfo) -> Res<()> {
         let stat = self.stat()?;
         // Background: not the foreground process group of its terminal (pgrp != tpgid)
         info.is_background = stat_u64(&stat, 5) != stat_u64(&stat, 8);
-        info.cpu_percent = self.cpu_percent()?;
+        info.cpu_percent = cpu_percent_of(&stat);
         info.children_pi_ds = self.children();
         info.cmd_line = self.read("cmdline")?.split('\0').filter(|text| !text.is_empty()).collect::<Vec<_>>().join(" ");
         info.num_connections = self.num_connections() as i64;
-        info.create_time = self.create_time()?;
+        info.create_time = create_time_of(&stat);
         let cwd = self.path("cwd");
         info.cwd = std::fs::read_link(&cwd).map_err(|error| go_io_err("readlink", &cwd, &error))?.to_string_lossy().to_string();
         let exe = self.path("exe");
@@ -355,7 +356,7 @@ impl Process {
         info.is_running = std::path::Path::new(&self.path("stat")).exists();
         info.mem_info = self.memory_info()?;
         info.mem_maps = self.memory_maps()?;
-        info.mem_percent = self.memory_percent()?;
+        info.mem_percent = memory_percent_of(info.mem_info.rss);
         info.name = state.get("Name").cloned().unwrap_or_default();
         Ok(())
     }

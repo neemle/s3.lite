@@ -30,7 +30,7 @@ fn full_fixture(name: &str) -> Fixture {
     fx.write(&format!("{pid}/stat"), &stat_line('S', 1, 7, 7, 10));
     fx.write(&format!("{pid}/status"), "Name:\tfixture\nTgid:\t4242\nState:\tS (sleeping)\nUid:\t1000\t1000\t1000\t1000\nGid:\t100\t100\t100\t100\nThreads:\t9\nvoluntary_ctxt_switches:\t5\nnonvoluntary_ctxt_switches:\t6\n");
     fx.write(&format!("{pid}/statm"), "300 100 5 1 0 50 0\n").write(&format!("{pid}/io"), "syscr: 1\nsyscw: 2\nread_bytes: 3\nwrite_bytes: 4\ncancelled: 9\nnot a pair\n");
-    fx.write(&format!("{pid}/smaps_rollup"), "Rss: 10 kB\nPss: 9 kB\nSize: 20 kB\nSwap: 1 kB\nShared_Clean: 2 kB\nShared_Dirty: 3 kB\nPrivate_Clean: 4 kB\nPrivate_Dirty: 5 kB\nReferenced: 6 kB\nAnonymous: 7 kB\nVmFlags: rd ex\nnoise\n");
+    fx.write(&format!("{pid}/smaps_rollup"), "Rss: 10 kB\nPss: 9 kB\nSize: 20 kB\nSwap: 1 kB\nShared_Clean: 2 kB\nShared_Dirty: 3 kB\nPrivate_Clean: 4 kB\nPrivate_Dirty: 5 kB\nReferenced: 6 kB\nAnonymous: 7 kB\nKernelPageSize: 4 kB\nVmFlags: rd ex\nnoise\n");
     fx.write(&format!("{pid}/cmdline"), "/usr/bin/fixture\0--flag\0value\0").mkdir(&format!("{pid}/fd"));
     fx.write("/etc/passwd", "root:x:0:0:root:/root:/bin/sh\nshort:line\nbob:x:1000:1000::/home/bob:/bin/sh\n");
     fx
@@ -66,12 +66,12 @@ fn process_statistics_are_read_from_proc() {
     let times = Process::new(PID).times().unwrap();
     let hz = clock_ticks();
     assert_eq!((times.user, times.system, times.iowait), (200.0 / hz, 100.0 / hz, 50.0 / hz));
-    assert_eq!(Process::new(PID).create_time().unwrap(), ((10.0 / hz) as i64 + 1000) * 1000);
-    assert!(Process::new(PID).cpu_percent().unwrap() > 0.0);
+    let stat = Process::new(PID).stat().unwrap();
+    assert_eq!(create_time_of(&stat), ((10.0 / hz) as i64 + 1000) * 1000);
+    assert!(cpu_percent_of(&stat) > 0.0);
     // a process "created in the future" has no meaningful rate
     fx.write(&format!("/proc/{PID}/stat"), &stat_line('S', 1, 7, 7, 9_999_999_999_999));
-    assert_eq!(Process::new(PID).cpu_percent().unwrap(), 0.0);
-    assert!(Process::new(1).cpu_percent().is_err());
+    assert_eq!(cpu_percent_of(&Process::new(PID).stat().unwrap()), 0.0);
 }
 
 #[test]
@@ -94,7 +94,7 @@ fn memory_maps_percent_and_status_files() {
     assert_eq!((maps[0].size, maps[0].rss, maps[0].pss, maps[0].swap, maps[0].shared_clean, maps[0].shared_dirty), (20, 10, 9, 1, 2, 3));
     assert_eq!((maps[0].private_clean, maps[0].private_dirty, maps[0].referenced, maps[0].anonymous), (4, 5, 6, 7));
     assert_eq!(mem_total(), 1024 * 1024);
-    let pct = Process::new(PID).memory_percent().unwrap();
+    let pct = memory_percent_of(Process::new(PID).memory_info().unwrap().rss);
     assert!((pct as f64 - 100.0 * (100 * ps) as f64 / (1024.0 * 1024.0)).abs() < 0.01);
     let state = Process::new(PID).status().unwrap();
     assert_eq!((state["Name"].as_str(), state["Threads"].as_str()), ("fixture", "9"));
@@ -204,4 +204,29 @@ fn a_missing_io_status_or_stat_file_is_reported_not_fatal() {
     assert!(block_on(get_proc_info(&(), "n")).node_common.error.contains("/status"));
     fx.remove(&format!("/proc/{me}/stat"));
     assert!(block_on(get_proc_info(&(), "n")).node_common.error.contains("/stat"));
+}
+
+#[test]
+fn a_file_of_the_process_that_is_missing_fails_the_step_that_reads_it() {
+    for missing in ["stat", "status", "statm", "io", "smaps_rollup", "cmdline"] {
+        let (fx, me) = fixture_of_self(&format!("procmiss-{missing}"));
+        link_cwd_and_exe(&fx, me);
+        fx.remove(&format!("/proc/{me}/{missing}"));
+        let process = Process::new(me);
+        let mut info = ProcInfo::default();
+        let steps: [fn(&Process, &mut ProcInfo) -> Res<()>; 4] = [Process::fill_identity, Process::fill_resources, Process::fill_counters, Process::fill_owner];
+        let errors: Vec<String> = steps.iter().filter_map(|step| step(&process, &mut info).err()).collect();
+        // without its rollup the maps are read from smaps, which is missing as well
+        let reported = if missing == "smaps_rollup" { "smaps" } else { missing };
+        assert!(!errors.is_empty() && errors.iter().all(|error| error.contains(&format!("/{reported}"))), "{missing}: {errors:?}");
+    }
+}
+
+#[test]
+fn a_process_without_user_ids_is_a_non_root_user() {
+    let (fx, me) = fixture_of_self("procnouid");
+    fx.write(&format!("/proc/{me}/status"), "Name:\tfixture\n");
+    let mut info = ProcInfo::default();
+    Process::new(me).fill_owner(&mut info).unwrap();
+    assert_eq!(info.username, "<non-root>");
 }

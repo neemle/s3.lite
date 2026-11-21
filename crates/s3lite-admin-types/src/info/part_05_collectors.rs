@@ -567,11 +567,11 @@ impl Ethtool for IoctlSocket {
 
 /// GetNetInfo returns information of the given network interface
 pub fn get_net_info(address: &str, iface: &str) -> NetInfo {
-    net_info(address, iface, || unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) })
+    net_info(address, iface, &mut || unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) })
 }
 
 /// GetNetInfo with the socket opener of the ioctls injected (a negative descriptor is a failure).
-fn net_info(address: &str, iface: &str, open_socket: impl FnOnce() -> i32) -> NetInfo {
+fn net_info(address: &str, iface: &str, open_socket: &mut dyn FnMut() -> i32) -> NetInfo {
     let mut ni = NetInfo::default();
     ni.node_common.addr = address.to_string();
     ni.interface = iface.to_string();

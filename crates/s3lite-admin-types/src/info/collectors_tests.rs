@@ -229,6 +229,8 @@ fn partitions_fall_back_to_the_own_mount_table() {
     fx.write("/proc/filesystems", "nodev\tsysfs\nnodev\tproc\n\text4\n");
     fx.write("/proc/self/mountinfo", "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n");
     assert_eq!(block_on(get_partitions(&(), "n")).partitions.len(), 1);
+    fx.remove("/proc/filesystems");
+    assert!(block_on(get_partitions(&(), "n")).node_common.error.contains("/proc/filesystems"), "the mounts are read, the file systems are not");
     fx.remove("/proc/self/mountinfo");
     assert!(!block_on(get_partitions(&(), "n")).node_common.error.is_empty());
     assert!(disk_usage("/\0").is_err());
@@ -327,9 +329,15 @@ fn ethtool_answers_fill_the_interface_report() {
 
 #[test]
 fn a_failing_socket_is_reported() {
-    let ni = net_info("n", "eth0", || -1);
+    let ni = net_info("n", "eth0", &mut || -1);
     assert!(!ni.node_common.error.is_empty());
     assert_eq!((ni.interface.as_str(), ni.node_common.addr.as_str()), ("eth0", "n"));
+}
+
+#[test]
+fn a_working_socket_is_closed_after_the_ioctls() {
+    let ni = net_info("n", "no-such-iface0", &mut || unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) });
+    assert_eq!((ni.interface.as_str(), ni.node_common.addr.as_str()), ("no-such-iface0", "n"));
 }
 
 #[test]
