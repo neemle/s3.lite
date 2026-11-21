@@ -35,12 +35,16 @@ struct MetadataPartStream<'a> {
     last_state_check: Option<std::time::Instant>,
     next_probe_disk: usize,
     retry_other_error: bool,
+    // The last state check found the scan of the cache finished: it has written all of its blocks.
+    cache_finished: bool,
     cursor: Option<BlockCursor>,
 }
 
 impl<'a> MetadataPartStream<'a> {
     const RETRY_DELAY: Duration = Duration::from_millis(50);
     const RETRY_DELAY_LONG: Duration = Duration::from_millis(250);
+    // How often a block of a cache whose scan has finished may be missing before the stream gives the cache up.
+    const RETRIES_OF_FINISHED_CACHE: i32 = 3;
 
     fn new(set: &'a ErasureObjects, ctx: &'a Ctx, options: ListPathOptions) -> Self {
         let peer = metacache_peer(set.deps.notify.notification_sys.rest_client_from_hash(&path_join(&[&options.bucket, &options.prefix])), &set.deps.metacache);
@@ -54,6 +58,7 @@ impl<'a> MetadataPartStream<'a> {
             last_state_check: None,
             next_probe_disk: 0,
             retry_other_error: false,
+            cache_finished: false,
             cursor: None,
         }
     }
@@ -84,9 +89,16 @@ impl<'a> MetadataPartStream<'a> {
         // failure, then at most once per retry interval while it is still running.
         if self.last_state_check.is_none_or(|checked| checked.elapsed() >= Self::RETRY_DELAY_LONG) {
             self.last_state_check = Some(std::time::Instant::now());
-            if let Err(err) = self.options.check_metacache_state(self.ctx, &self.peer).await {
-                return Err(Finished(Some(anyhow!("remote listing canceled: {err}"))));
+            match self.options.check_metacache_state(self.ctx, &self.peer).await {
+                Ok(finished) => self.cache_finished = finished,
+                Err(err) => return Err(Finished(Some(anyhow!("remote listing canceled: {err}")))),
             }
+        }
+        // A finished scan has written every block, so a block that stays missing (the cache was cleaned away, its drives
+        // were replaced) will not appear: give the cache up, the caller lists in place. Go waits here until the cache record
+        // is a minute old (about 80 s), which is longer than most clients wait.
+        if self.cache_finished && self.retries >= Self::RETRIES_OF_FINISHED_CACHE {
+            return Err(Finished(Some(anyhow!("listing cache {} is finished but its blocks cannot be read", self.options.id))));
         }
         self.retries += 1;
         let delay = if self.retries == 1 { Self::RETRY_DELAY } else { Self::RETRY_DELAY_LONG };

@@ -55,16 +55,17 @@ async fn page(server: &TestServer, ctx: &Ctx, max_keys: i32, token: &str) -> any
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_next_page_of_a_listing_whose_cache_vanished_does_not_find_it() {
+async fn the_next_page_of_a_listing_whose_cache_vanished_is_listed_in_place() {
     let server = filled("damage-cache", 1).await;
     let token = token_of_a_cached_listing(&server).await;
     for drive in 0..4 {
         let _ = std::fs::remove_dir_all(server.meta_path(drive, "buckets/data/.metacache"));
     }
+    // The scan of the cache has finished, so its missing blocks are given up after a few retries and the page is listed again.
     let limited = ctx().with_timeout(Duration::from_secs(8));
-    let outcome = page(&server, &limited, 2, &token).await;
+    let (names, _) = page(&server, &limited, 2, &token).await.unwrap_or_else(|error| panic!("{error:#}"));
     limited.cancel();
-    assert!(outcome.is_err(), "the next page of a cache that was cleaned away fails, it does not hang");
+    assert_eq!(names, ["a/3", "b/1"], "the page after the token");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

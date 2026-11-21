@@ -409,7 +409,7 @@ async fn deleting_a_bucket_cache_trashes_recent_caches_and_deletes_old_ones() {
     metacache_manager.delete_bucket_cache("mg-never").await;
 }
 
-async fn peer_state_case(metacache: Metacache, peer: Option<Arc<FakePeer>>) -> (anyhow::Result<()>, Option<Metacache>) {
+async fn peer_state_case(metacache: Metacache, peer: Option<Arc<FakePeer>>) -> (anyhow::Result<bool>, Option<Metacache>) {
     env();
     let mut list_path_options = opts(&metacache.bucket);
     list_path_options.id = metacache.id.clone();
@@ -440,7 +440,7 @@ async fn the_state_check_of_a_remote_cache_follows_its_status() {
 
     // running and reported lately: fine
     let (value, sent) = peer_state_case(started("s3", "st"), Some(Arc::new(FakePeer::default()))).await;
-    assert!(value.is_ok() && sent.is_none());
+    assert!(matches!(value, Ok(false)) && sent.is_none(), "a running cache is not finished");
 
     // running but silent for over a minute: the check fails and marks the cache as failed on its owner
     let mut stale = started("s4", "st");
@@ -461,7 +461,7 @@ async fn the_state_check_of_a_remote_cache_follows_its_status() {
     // an error status without a message is not a failure of this check
     let mut quiet = started("s6", "st");
     quiet.status = SCAN_STATE_ERROR;
-    assert!(peer_state_case(quiet, Some(Arc::new(FakePeer::default()))).await.0.is_ok());
+    assert!(matches!(peer_state_case(quiet, Some(Arc::new(FakePeer::default()))).await.0, Ok(false)));
 }
 
 #[tokio::test]
@@ -488,7 +488,7 @@ async fn the_state_check_of_a_local_cache_reads_and_updates_the_local_manager() 
     list_path_options.create = true;
     bucket.find_cache(list_path_options.clone());
     let none: MetacachePeerRef = manager().local_peer();
-    list_path_options.check_metacache_state(&ctx(), &none).await.expect("a running cache is fine");
+    assert!(!list_path_options.check_metacache_state(&ctx(), &none).await.expect("a running cache is fine"));
 
     // unknown id: the lookup answers a status-none cache
     let mut unknown = opts("st-local");
@@ -608,7 +608,7 @@ async fn the_state_check_accepts_a_finished_cache_that_was_updated_lately() {
     done.status = SCAN_STATE_SUCCESS;
     done.ended = ago(1);
     let (value, sent) = peer_state_case(done, Some(Arc::new(FakePeer::default()))).await;
-    assert!(value.is_ok() && sent.is_none());
+    assert!(matches!(value, Ok(true)) && sent.is_none(), "a finished cache says so");
 }
 
 #[tokio::test(start_paused = true)]

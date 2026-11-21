@@ -187,8 +187,10 @@ impl MetacacheManager {
 impl ListPathOptions {
     // checkMetacacheState should be used if data is not updating.
     // Should only be called if a failure occurred.
+    // Ok(true): the scan of the cache has finished (all of its blocks have been written), Ok(false): it is still running,
+    // or ended with an error that carries no message. (Go returns only the error; the flag is new.)
     // rpc is the peer that owns the cache: a remote node, or the local manager (Go: nil *peerRESTClient receiver).
-    pub async fn check_metacache_state(&self, ctx: &Ctx, rpc: &MetacachePeerRef) -> Result<()> {
+    pub async fn check_metacache_state(&self, ctx: &Ctx, rpc: &MetacachePeerRef) -> Result<bool> {
         // We operate on a copy...
         let mut options = self.clone();
         options.create = false;
@@ -206,12 +208,12 @@ impl ListPathOptions {
                 let _ = rpc.update_metacache_listing(ctx, cache).await;
                 return Err(err);
             }
-            return Ok(());
+            return Ok(cache.status == SCAN_STATE_SUCCESS);
         }
         if cache.error != "" {
             return Err(anyhow!("async cache listing failed with: {}", cache.error));
         }
-        Ok(())
+        Ok(false)
     }
 }
 
