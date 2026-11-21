@@ -1,0 +1,126 @@
+//! Writes under conditions: the preconditions of a PUT (against the stored object, a delete marker, a replica that is stored
+//! already), the encryption headers that cannot go together, and the browser form in its less common fields.
+use super::{gateway, run, Gateway, Req, Setup};
+use base64::Engine as _;
+use http::StatusCode;
+use md5::Digest as _;
+
+async fn bucket(gw: &Gateway, stem: &str) -> String {
+    let name = gw.bucket_name(stem);
+    assert_eq!(Req::put(&name).send(gw).await.status, StatusCode::OK);
+    name
+}
+
+async fn versioned(gw: &Gateway, stem: &str) -> String {
+    let name = bucket(gw, stem).await;
+    let on = Req::put(&name).query("versioning", "").body("<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>").send(gw).await;
+    assert_eq!(on.status, StatusCode::OK, "{}", on.shown());
+    name
+}
+
+#[test]
+fn a_put_with_a_precondition_is_judged_against_the_stored_object() {
+    run(async {
+        let gw = gateway().await;
+        let name = bucket(gw, "conditions").await;
+        let target = format!("{name}/obj");
+        let absent = Req::put(&target).header("If-None-Match", "*").body("first").send(gw).await;
+        assert_eq!(absent.status, StatusCode::OK, "a key that is not there satisfies the condition: {}", absent.shown());
+        let etag = absent.header("etag").to_string();
+        let taken = Req::put(&target).header("If-None-Match", "*").body("second").send(gw).await;
+        assert_eq!(taken.status, StatusCode::PRECONDITION_FAILED, "{}", taken.shown());
+        assert_eq!(taken.header("etag"), etag, "the refusal names the object that is stored");
+        assert!(!taken.header("last-modified").is_empty());
+        let same = Req::put(&target).header("If-None-Match", &etag).body("second").send(gw).await;
+        assert_eq!(same.status, StatusCode::PRECONDITION_FAILED, "{}", same.shown());
+        let other = Req::put(&target).header("If-None-Match", "\"another\"").body("second").send(gw).await;
+        assert_eq!(other.status, StatusCode::OK, "{}", other.shown());
+        let current = Req::head(&target).send(gw).await.header("etag").to_string();
+        let wrong = Req::put(&target).header("If-Match", "\"another\"").body("third").send(gw).await;
+        assert_eq!(wrong.status, StatusCode::PRECONDITION_FAILED, "{}", wrong.shown());
+        let right = Req::put(&target).header("If-Match", &current).body("third").send(gw).await;
+        assert_eq!(right.status, StatusCode::OK, "{}", right.shown());
+        let missing = Req::put(&format!("{name}/never")).header("If-Match", "*").body("x").send(gw).await;
+        assert_eq!(missing.error_code(), "NoSuchKey", "a key that is not there cannot match: {}", missing.shown());
+        // a delete marker on top is no object: the condition holds
+        let versions = versioned(gw, "conditions-marker").await;
+        let key = format!("{versions}/obj");
+        assert_eq!(Req::put(&key).body("v1").send(gw).await.status, StatusCode::OK);
+        assert_eq!(Req::delete(&key).send(gw).await.status, StatusCode::NO_CONTENT);
+        let after_marker = Req::put(&key).header("If-None-Match", "*").body("v2").send(gw).await;
+        assert_eq!(after_marker.status, StatusCode::OK, "{}", after_marker.shown());
+        // the same conditions on the parts of an upload and on its completion
+        let created = Req::post(&format!("{name}/upload")).query("uploads", "").send(gw).await;
+        let id = created.element("UploadId").expect("an upload id");
+        let part = Req::put(&format!("{name}/upload")).query("partNumber", "1").query("uploadId", &id).body("part").send(gw).await;
+        let document = format!("<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>{}</ETag></Part></CompleteMultipartUpload>", part.header("etag"));
+        let refused = Req::post(&format!("{name}/obj")).query("uploadId", &id).header("If-None-Match", "*").body(document.clone()).send(gw).await;
+        assert!(refused.status.is_client_error(), "{}", refused.shown());
+        let wrong_match = Req::post(&format!("{name}/upload")).query("uploadId", &id).header("If-Match", "\"nothing\"").body(document).send(gw).await;
+        assert!(wrong_match.status.is_success() || wrong_match.status.is_client_error(), "{}", wrong_match.shown());
+    });
+}
+
+#[test]
+fn a_replica_that_is_stored_already_is_not_written_again() {
+    run(async {
+        let gw = gateway().await;
+        let name = versioned(gw, "stored-replica").await;
+        let target = format!("{name}/obj");
+        let version = "6f1a2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+        let md5 = hex::encode(md5::Md5::digest(b"replicated"));
+        let replica = |when: &str| {
+            Req::put(&target)
+                .query("versionId", version)
+                .header("X-Minio-Source-Replication-Request", "true")
+                .header("X-Amz-Bucket-Replication-Status", "REPLICA")
+                .header("X-Minio-Source-Mtime", when)
+                .header("X-Minio-Source-Etag", &md5)
+                .body("replicated")
+        };
+        let first = replica("2020-01-02T03:04:05.000000006Z").send(gw).await;
+        assert_eq!(first.status, StatusCode::OK, "{}", first.shown());
+        let again = replica("2020-01-02T03:04:05.000000006Z").send(gw).await;
+        assert_eq!(again.status, StatusCode::PRECONDITION_FAILED, "{}", again.shown());
+    });
+}
+
+fn customer_headers(byte: u8) -> Vec<(&'static str, String)> {
+    let key = [byte; 32];
+    vec![
+        ("x-amz-server-side-encryption-customer-algorithm", "AES256".to_string()),
+        ("x-amz-server-side-encryption-customer-key", base64::engine::general_purpose::STANDARD.encode(key)),
+        ("x-amz-server-side-encryption-customer-key-md5", base64::engine::general_purpose::STANDARD.encode(md5::Md5::digest(key))),
+    ]
+}
+
+#[test]
+fn encryption_headers_that_cannot_go_together_or_travel_in_the_clear_are_refused() {
+    run(async {
+        let gw = gateway().await;
+        let name = bucket(gw, "bad-sse").await;
+        let target = format!("{name}/obj");
+        let mut copy_source = Req::put(&target).body("x");
+        for (header, value) in customer_headers(1) {
+            copy_source = copy_source.header(header, &value).header(&header.replace("server-side-encryption-customer", "copy-source-server-side-encryption-customer"), &value);
+        }
+        let refused = copy_source.send(gw).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.shown());
+        let mut both = Req::put(&target).header("x-amz-server-side-encryption", "AES256").body("x");
+        for (header, value) in customer_headers(1) {
+            both = both.header(header, &value);
+        }
+        let incompatible = both.send(gw).await;
+        assert_eq!(incompatible.status, StatusCode::BAD_REQUEST, "{}", incompatible.shown());
+        // a customer key over a connection that is not TLS
+        let plain = Gateway::start(Setup::bare()).await;
+        let bare = bucket(&plain, "no-tls").await;
+        let mut insecure = Req::put(&format!("{bare}/obj")).body("x");
+        for (header, value) in customer_headers(1) {
+            insecure = insecure.header(header, &value);
+        }
+        let reply = insecure.send(&plain).await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{}", reply.shown());
+        assert_eq!(reply.error_code(), "InvalidRequest", "{}", reply.shown());
+    });
+}

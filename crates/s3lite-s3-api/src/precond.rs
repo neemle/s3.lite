@@ -17,8 +17,8 @@ use std::time::Duration;
 
 /// The error the conditional headers of the request ask for, if any (`None`: the read goes on).
 pub(crate) fn verdict(context: &Cx, oi: &ObjectInfo, options: &ObjectOptions) -> Option<S3Error> {
-    // A missing or garbage (Unix time 0) modification time disables the conditions.
-    if oi.mod_time.is_zero() || oi.mod_time.is_equal(Timestamp::from_secs_nanos(0, 0)) {
+    // A missing object has no modification time: the conditions do not apply.
+    if oi.mod_time.is_zero() {
         return None;
     }
     if options.part_number > 1 && !oi.parts.iter().any(|part| part.number as i32 == options.part_number) {

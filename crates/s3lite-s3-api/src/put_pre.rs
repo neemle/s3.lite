@@ -9,7 +9,6 @@ use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, ObjectOptions
 use s3lite_services::cmd::{ConfigState, canonicalize_e_tag, is_replica_trusted, older_than, decrypt_object_info};
 use s3lite_services::internal::crypto::Type as _;
 use s3lite_services::internal::{crypto, http as xhttp};
-use s3lite_time::Timestamp;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::api_errors::ERR_PRECONDITION_FAILED;
 use s3lite_types::reloc::replication::TAGGING_TIMESTAMP;
@@ -43,8 +42,8 @@ pub(crate) async fn check(config: &'static ConfigState, ctx: &Ctx, head: &ReqHea
 }
 
 fn refusal(ctx: &Ctx, head: &ReqHead, oi: &ObjectInfo, options: &ObjectOptions) -> Option<S3Error> {
-    // an object without a plausible modification time or a delete marker on top: proceed to upload
-    if oi.mod_time.is_zero() || oi.mod_time.is_equal(Timestamp::from_secs_nanos(0, 0)) || oi.delete_marker {
+    // an object that is not there or a delete marker on top: proceed to upload
+    if oi.mod_time.is_zero() || oi.delete_marker {
         return None;
     }
     let if_match = head.value(xhttp::IF_MATCH);

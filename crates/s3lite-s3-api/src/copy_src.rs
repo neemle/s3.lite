@@ -228,9 +228,9 @@ async fn read_failure(writer: &Write, seen: &Seen, err: &anyhow::Error) -> S3Err
 }
 
 /// `x-amz-copy-source-if-*`: modified-since, unmodified-since, match and none-match, all answered with 412 (the object's
-/// ETag and Last-Modified go with the refusal). A source without a plausible modification time is not checked.
+/// ETag and Last-Modified go with the refusal). A source without a modification time is not checked.
 pub(crate) fn precondition(head: &ReqHead, oi: &ObjectInfo) -> Option<S3Error> {
-    if oi.mod_time.is_zero() || oi.mod_time.is_equal(Timestamp::from_secs_nanos(0, 0)) {
+    if oi.mod_time.is_zero() {
         return None;
     }
     let headers = &head.headers;

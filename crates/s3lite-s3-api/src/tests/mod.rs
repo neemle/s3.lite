@@ -31,6 +31,7 @@ mod replication;
 mod resilience;
 mod sweep;
 mod tiering;
+mod writes;
 
 pub(crate) use faulty::FaultyObjects;
 pub(crate) use gateway::{gateway, run, Gateway, Setup};
