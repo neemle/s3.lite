@@ -166,3 +166,12 @@ fn the_long_help_of_a_command_is_found_by_its_name_and_an_unknown_command_has_no
     assert_eq!(command_help("s3lite", "no-such-command"), "");
     assert!(!app_binary_name().is_empty());
 }
+
+#[test]
+fn the_console_directory_is_a_server_flag_with_no_default() {
+    assert_eq!(server("server /d --console-dir /site").console_dir.as_deref(), Some("/site"));
+    assert_eq!(server("server /d").console_dir, None);
+    let global = GlobalArgs::default();
+    assert_eq!(StartArgs::server(&global, server("server /d --console-dir /site")).console_dir, "/site");
+    assert_eq!(StartArgs::server(&global, server("server /d")).console_dir, "");
+}

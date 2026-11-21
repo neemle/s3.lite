@@ -47,6 +47,9 @@ pub(crate) struct ServerArgs {
     /// serve the management APIs (admin, KMS) on their own ADDRESS:PORT instead of the S3 address
     #[arg(long = "admin-address", env = "S3LITE_ADMIN_ADDRESS")]
     pub admin_address: Option<String>,
+    /// serve the web console from the DIR that holds its files (default: frontend/dist when it holds an index.html)
+    #[arg(long = "console-dir", env = "S3LITE_CONSOLE_DIR", value_name = "DIR")]
+    pub console_dir: Option<String>,
     /// idle timeout is the maximum amount of time to wait for the next request when keep-alive are enabled
     #[arg(long = "idle-timeout", env = "S3LITE_IDLE_TIMEOUT", hide = true, value_parser = go_duration)]
     pub idle_timeout: Option<Duration>,
@@ -183,6 +186,7 @@ pub struct StartArgs {
     pub config: String,
     pub address: String,
     pub admin_address: String,
+    pub console_dir: String,
     pub interface: String,
     pub conn_user_timeout: Duration,
     pub idle_timeout: Duration,
@@ -216,6 +220,7 @@ impl StartArgs {
             config: server_args.config.unwrap_or_default(),
             address: server_args.address,
             admin_address: server_args.admin_address.unwrap_or_default(),
+            console_dir: server_args.console_dir.unwrap_or_default(),
             interface: server_args.interface.unwrap_or_default(),
             conn_user_timeout: server_args.conn_user_timeout.unwrap_or(Duration::from_mins(10)),
             idle_timeout: server_args.idle_timeout.unwrap_or(s3lite_http::internal::http::DEFAULT_IDLE_TIMEOUT),

@@ -52,6 +52,8 @@ fn set_server_ctxt_addrs(ctx: &StartArgs, ctxt: &mut ServerCtxt) {
 
     // Fetch the address of the management APIs: empty serves them on the S3 address.
     ctxt.admin_addr = ctx.admin_address.clone();
+    // The directory of the web console: empty looks for the default one.
+    ctxt.console_dir = ctx.console_dir.clone();
 }
 
 /// The memory limit: `--memlimit` capped by the available memory.

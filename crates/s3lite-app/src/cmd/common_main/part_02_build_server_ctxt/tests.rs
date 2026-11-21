@@ -66,6 +66,14 @@ fn the_command_line_flags_select_the_output_mode_and_the_addresses() {
 }
 
 #[test]
+fn the_console_directory_of_the_command_line_goes_to_the_context() {
+    let start = StartArgs { console_dir: "/site".to_string(), ..Default::default() };
+    let mut ctxt = ServerCtxt::default();
+    set_server_ctxt_addrs(&start, &mut ctxt);
+    assert_eq!(ctxt.console_dir, "/site");
+}
+
+#[test]
 fn the_memory_limit_is_the_flag_capped_by_the_available_memory() {
     // the available memory changes from one reading to the next: the limits are compared with bounds
     let mut ctxt = ServerCtxt::default();

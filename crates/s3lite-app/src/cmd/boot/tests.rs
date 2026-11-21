@@ -289,3 +289,17 @@ async fn the_run_ends_with_an_error_when_the_object_layer_cannot_be_created() {
     let error = runner.run().await.unwrap_err().to_string();
     assert!(error.starts_with("Unable to initialize the object layer"), "{error}");
 }
+
+#[test]
+fn the_web_console_is_served_from_a_directory_with_an_index_and_from_no_other() {
+    let directory = std::env::temp_dir().join(format!("s3lite-console-boot-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let given = directory.to_str().unwrap();
+    assert!(console_surface_for(given).is_none(), "a directory given with no index.html is a mistake and is not served");
+    std::fs::write(directory.join("index.html"), "<html/>").unwrap();
+    let surface = console_surface_for(given).expect("the directory holds a console");
+    assert_eq!(surface.name, "console");
+    // Nothing given and no `frontend/dist` next to the tests: no console.
+    assert!(console_surface_for("").is_none());
+    std::fs::remove_dir_all(&directory).unwrap();
+}

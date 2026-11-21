@@ -171,6 +171,12 @@ pub fn management_surfaces(app: &'static AppState) -> Vec<xhttp::Surface> {
     vec![xhttp::Surface::new("admin", &["/api/v1/", s3lite_sitepb::SERVICE_PREFIX], guarded_layers(admin_routes(app)))]
 }
 
+/// The web console: the static files of the front end under `/_console`. It belongs to the management surfaces (it shares
+/// the listener and the origin of `/api/v1`) and is added by the boot when a console directory is given or found.
+pub fn console_surface(root: std::path::PathBuf) -> xhttp::Surface {
+    xhttp::Surface::new("console", &[CONSOLE_PREFIX], guarded_layers(console_router(root)))
+}
+
 /// STS (the AWS STS compatible API): `POST /` on the S3 endpoint, claimed by the routes' own matching rules.
 pub(crate) fn sts_surface(app: &'static AppState) -> xhttp::Surface {
     let (router, claim) = sts_routes(app);

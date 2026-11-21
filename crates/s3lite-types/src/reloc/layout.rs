@@ -23,6 +23,8 @@ pub struct ServerCtxt {
     pub addr: String,
     /// The address of the management APIs (admin, KMS) when they have a listener of their own.
     pub admin_addr: String,
+    /// The directory of the files of the web console; empty looks for `frontend/dist` and serves it when it holds a console.
+    pub console_dir: String,
     pub config_dir: String,
     pub certs_dir: String,
     pub config_dir_set: bool,

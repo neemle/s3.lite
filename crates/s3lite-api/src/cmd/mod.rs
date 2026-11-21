@@ -53,6 +53,8 @@ pub(crate) mod healthcheck_handler;
 pub use healthcheck_handler::*;
 pub(crate) mod healthcheck_router;
 pub use healthcheck_router::*;
+pub mod console_router;
+pub use console_router::*;
 pub(crate) mod kms_handlers;
 pub use kms_handlers::*;
 pub mod lock_rest_server;

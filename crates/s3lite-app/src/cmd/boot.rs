@@ -324,12 +324,32 @@ async fn init_grids(app: App) -> BootResult<()> {
     }).await
 }
 
+/// The directory the web console is looked for in when no directory is given.
+const DEFAULT_CONSOLE_DIR: &str = "frontend/dist";
+
+/// The surface of the web console: the directory given with `--console-dir`, or `frontend/dist` when that holds a console
+/// (a directory with an `index.html`). A directory that was given and holds none is a mistake worth a warning; without one
+/// the console is simply not served.
+fn console_surface_for(console_dir: &str) -> Option<xhttp::Surface> {
+    let given = !console_dir.is_empty();
+    let dir = std::path::PathBuf::from(if given { console_dir } else { DEFAULT_CONSOLE_DIR });
+    if !is_console_dir(&dir) {
+        if given {
+            logger::warning("the console directory `%s` has no index.html: the web console is not served", &[&dir.display()]);
+        }
+        return None;
+    }
+    logger::info("serving the web console from `%s` at /_console/", &[&dir.display()]);
+    Some(console_surface(dir))
+}
+
 /// S12: the router, the grid start gates and the HTTP(S) listener.
 async fn configure_server(app: App) -> BootResult<()> {
     bootstrap_trace(app, "configureServer", async {
         let get_cert: Option<certs::GetCertificateFunc> = app.rt.tls_certs.read().clone().map(|tls_certs| tls_certs.get_certificate());
         // The surfaces first: they register the internode handlers on the grids before the grids start.
-        let (mut surfaces, management) = configure_surfaces(app, app.rt.endpoints.read().clone());
+        let (mut surfaces, mut management) = configure_surfaces(app, app.rt.endpoints.read().clone());
+        management.extend(console_surface_for(&app.rt.server_ctxt.read().console_dir));
         // The management APIs share the S3 listener unless they got an address of their own.
         let admin_addr = app.rt.server_ctxt.read().admin_addr.clone();
         let admin_server = (!admin_addr.is_empty()).then(|| Arc::new(new_admin_server(app, admin_addr, management.clone(), get_cert.clone())));
