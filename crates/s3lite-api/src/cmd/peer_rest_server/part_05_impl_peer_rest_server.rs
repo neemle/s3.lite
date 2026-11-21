@@ -53,7 +53,12 @@ impl PeerRESTServer {
                     let Some(entry) = entry else {
                         return grid::new_remote_err_string("console log channel closed");
                     };
-                    if !send_log_line(&entry, mask, &mut buffer, &out).await {
+                    // A peer that does not read keeps the send waiting: the end of the call must not wait for it.
+                    let sent = tokio::select! {
+                        sent = send_log_line(&entry, mask, &mut buffer, &out) => sent,
+                        _ = ctx.cancelled() => return grid::new_remote_err(Some(&anyhow!("context canceled"))),
+                    };
+                    if !sent {
                         return None;
                     }
                 }

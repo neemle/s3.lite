@@ -140,6 +140,29 @@ async fn the_console_log_sends_only_the_kinds_a_peer_asked_for() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_console_log_ends_when_its_context_is_canceled_while_the_peer_does_not_read() {
+    let server = TestServer::start("peer-console-stalled").await;
+    let console = server.app.tele.console_sys.read().clone().expect("the console logger");
+    let peer = Arc::new(peer_of(server.app));
+    let ctx = grid::Ctx::background().child();
+    // The channel holds one line and nobody reads it: the second line keeps the handler waiting in its send.
+    let (out, _lines) = mpsc::channel(1);
+    let running = tokio::spawn({
+        let (peer, ctx) = (peer.clone(), ctx.clone());
+        async move { peer.console_log_handler(ctx, parameters(&[]), out).await }
+    });
+    until(|| console.pubsub.subscribers() > 0).await;
+    for number in 0..4 {
+        let _ = console.deliver_entry(&Ctx::background(), &log_entry("ERROR", &format!("line {number} that nobody reads"))).await;
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!running.is_finished(), "the handler waits for the peer");
+    ctx.cancel();
+    let ended = tokio::time::timeout(Duration::from_secs(5), running).await.expect("the call ends with its context").unwrap();
+    assert_eq!(message(ended), "context canceled");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_console_log_ends_quietly_when_the_peer_stops_reading() {
     let server = TestServer::start("peer-console-gone").await;
     let console = server.app.tele.console_sys.read().clone().expect("the console logger");
