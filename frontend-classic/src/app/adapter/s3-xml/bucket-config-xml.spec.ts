@@ -6,7 +6,9 @@ import lockEnabled from '../fixtures/s3/object-lock-enabled.json';
 import lockRule from '../fixtures/s3/object-lock-with-rule.json';
 import versioningEnabled from '../fixtures/s3/versioning-enabled.json';
 import versioningUnset from '../fixtures/s3/versioning-unset.json';
-import { ObjectLockXml, VersioningXml } from './bucket-config-xml';
+import encryptionAes256 from '../fixtures/bucket/encryption-aes256.json';
+import encryptionKms from '../fixtures/bucket/encryption-kms.json';
+import { EncryptionXml, ObjectLockXml, VersioningXml } from './bucket-config-xml';
 
 describe('VersioningXml', () => {
   it('builds the document that enables or suspends', () => {
@@ -37,5 +39,23 @@ describe('ObjectLockXml', () => {
 
   it('copes with a rule that names neither a mode nor a time, and a lock that is not enabled', () => {
     expect(ObjectLockXml.parse('<ObjectLockConfiguration><Rule><DefaultRetention/></Rule></ObjectLockConfiguration>')).toEqual({ enabled: false, retention: { mode: 'GOVERNANCE', unit: 'days', validity: 0 } });
+  });
+});
+
+describe('EncryptionXml', () => {
+  it('builds the document of a default encryption with the keys of the server, and with a named key', () => {
+    expect(EncryptionXml.build({ algorithm: 'AES256', keyId: '' })).toBe(
+      '<ServerSideEncryptionConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Rule><ApplyServerSideEncryptionByDefault><SSEAlgorithm>AES256</SSEAlgorithm></ApplyServerSideEncryptionByDefault></Rule></ServerSideEncryptionConfiguration>',
+    );
+    expect(EncryptionXml.build({ algorithm: 'aws:kms', keyId: 'my<key>' })).toContain('<SSEAlgorithm>aws:kms</SSEAlgorithm><KMSMasterKeyID>my&lt;key&gt;</KMSMasterKeyID>');
+  });
+
+  it('reads the recorded answers of the server', () => {
+    expect(EncryptionXml.parse(encryptionAes256.body)).toEqual({ algorithm: 'AES256', keyId: '' });
+    expect(EncryptionXml.parse(encryptionKms.body)).toEqual({ algorithm: 'aws:kms', keyId: 'test-key' });
+  });
+
+  it('reads a document without a rule as no algorithm', () => {
+    expect(EncryptionXml.parse('<ServerSideEncryptionConfiguration/>')).toEqual({ algorithm: '', keyId: '' });
   });
 });

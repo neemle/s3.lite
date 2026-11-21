@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) the s3.lite authors. Taken from the signing code of the console in frontend/.
 import { Injectable, inject } from '@angular/core';
-import { DefaultRetention, ObjectLockConfiguration, ObjectLockXml, VersioningStatus, VersioningXml } from '../s3-xml/bucket-config-xml';
+import { BucketEncryption, DefaultRetention, EncryptionXml, ObjectLockConfiguration, ObjectLockXml, VersioningStatus, VersioningXml } from '../s3-xml/bucket-config-xml';
 import { ListingCursor, ListingPage, ListingXml } from '../s3-xml/listing-xml';
+import { TaggingXml } from '../s3-xml/object-config-xml';
 import { ApiError, SignedHttp } from './signed-http';
 
 /** What a listing asks for. */
@@ -87,5 +88,44 @@ export class S3Api {
       }
       throw error;
     }
+  }
+
+  /** Replaces the access policy of a bucket by this JSON document. */
+  async setBucketPolicy(bucket: string, policy: string): Promise<void> {
+    await this.http.send('PUT', `/${bucket}`, { query: { policy: '' }, body: policy, headers: { 'content-type': 'application/json' } });
+  }
+
+  async deleteBucketPolicy(bucket: string): Promise<void> {
+    await this.http.send('DELETE', `/${bucket}`, { query: { policy: '' } });
+  }
+
+  /** The default encryption of a bucket; null when it has none. */
+  async encryption(bucket: string): Promise<BucketEncryption | null> {
+    try {
+      const response = await this.http.send('GET', `/${bucket}`, { query: { encryption: '' } });
+      return EncryptionXml.parse(await response.text());
+    } catch (error) {
+      if (ApiError.hasCode(error, 'ServerSideEncryptionConfigurationNotFoundError')) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  async setEncryption(bucket: string, encryption: BucketEncryption): Promise<void> {
+    await this.http.sendXml('PUT', `/${bucket}`, { query: { encryption: '' }, xml: EncryptionXml.build(encryption) });
+  }
+
+  async deleteEncryption(bucket: string): Promise<void> {
+    await this.http.send('DELETE', `/${bucket}`, { query: { encryption: '' } });
+  }
+
+  /** Replaces the tags of a bucket; an empty set removes them (S3 has no empty tag set). */
+  async setTags(bucket: string, tags: Readonly<Record<string, string>>): Promise<void> {
+    if (Object.keys(tags).length === 0) {
+      await this.http.send('DELETE', `/${bucket}`, { query: { tagging: '' } });
+      return;
+    }
+    await this.http.sendXml('PUT', `/${bucket}`, { query: { tagging: '' }, xml: TaggingXml.build(tags) });
   }
 }

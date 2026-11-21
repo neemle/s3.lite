@@ -31,6 +31,13 @@ describe('AdminApi', () => {
     expect(json).toHaveBeenCalledWith('PUT', '/api/v1/buckets/my%20bucket/quota', { body: { quota: 1048576, size: 1048576, quotatype: 'hard' } });
   });
 
+  it('reads the hard quota of a bucket, 0 when there is none', async () => {
+    json.mockResolvedValueOnce({ quota: 5242880, size: 5242880, quotatype: 'hard' }).mockResolvedValueOnce({ size: 0 });
+    expect(await api.bucketQuota('my bucket')).toBe(5242880);
+    expect(json).toHaveBeenCalledWith('GET', '/api/v1/buckets/my%20bucket/quota');
+    expect(await api.bucketQuota('plain')).toBe(0);
+  });
+
   it('probes a path: the reply, or null when the server refuses or has nothing to say', async () => {
     json.mockResolvedValueOnce({ mode: 'online' });
     expect(await api.probe('/api/v1/info')).toEqual({ mode: 'online' });

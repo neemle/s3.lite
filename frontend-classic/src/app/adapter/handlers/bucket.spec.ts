@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import accountAdmin from '../fixtures/account-admin.json';
 import accountCustom from '../fixtures/account-custom.json';
 import { callOf, fakeServerClient } from '../testing/fake-server-client';
-import { bucketOf, bucketRoutes } from './bucket';
+import { bucketRoutes } from './bucket';
+import { bucketOf } from './bucket-info';
 
 const listBuckets = bucketRoutes.find((route) => route.operation === 'ListBuckets')!.handler;
 

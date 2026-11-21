@@ -10,6 +10,7 @@ import { ServerClient } from '../server-client';
 export interface FakeAdmin {
   account: Mock<() => Promise<AccountInfo>>;
   setBucketQuota: Mock<(bucket: string, bytes: number) => Promise<void>>;
+  bucketQuota: Mock<(bucket: string) => Promise<number>>;
   probe: Mock<(path: string) => Promise<unknown>>;
 }
 
@@ -21,6 +22,7 @@ export function fakeServerClient(probes: Record<string, unknown> = {}, overrides
   const admin: FakeAdmin = {
     account: vi.fn<() => Promise<AccountInfo>>(),
     setBucketQuota: vi.fn(() => Promise.resolve()),
+    bucketQuota: vi.fn(() => Promise.resolve(0)),
     probe: vi.fn((path: string) => Promise.resolve(probes[path] ?? null)),
   };
   TestBed.resetTestingModule();

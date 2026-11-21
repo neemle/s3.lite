@@ -2,6 +2,9 @@
 // Copyright (c) the s3.lite authors.
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import encryptionAes256 from '../fixtures/bucket/encryption-aes256.json';
+import encryptionKms from '../fixtures/bucket/encryption-kms.json';
+import encryptionNone from '../fixtures/bucket/encryption-none.json';
 import bucketExists from '../fixtures/s3/bucket-exists.json';
 import bucketNotEmpty from '../fixtures/s3/bucket-not-empty.json';
 import policy from '../fixtures/s3/bucket-policy.json';
@@ -102,5 +105,41 @@ describe('S3Api', () => {
     expect(JSON.parse((await api.bucketPolicy('b')) as string)).toMatchObject({ Version: '2012-10-17' });
     expect(await api.bucketPolicy('b')).toBeNull();
     await expect(api.bucketPolicy('b')).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('replaces the policy of a bucket and removes it', async () => {
+    const stub = new FetchStub([{ status: 200, body: '' }, { status: 204, body: '' }]);
+    await api.setBucketPolicy('b', '{"Version":"2012-10-17"}');
+    await api.deleteBucketPolicy('b');
+    expect(stub.calls[0]).toMatchObject({ method: 'PUT', target: '/b?policy=', body: '{"Version":"2012-10-17"}' });
+    expect(stub.calls[0].headers['content-type']).toBe('application/json');
+    expect(stub.calls[1]).toMatchObject({ method: 'DELETE', target: '/b?policy=' });
+  });
+
+  it('reads the default encryption of a bucket (recorded answers), none when it has none, and fails on other errors', async () => {
+    new FetchStub([encryptionAes256, encryptionKms, encryptionNone, { status: 403, body: '<Error><Code>AccessDenied</Code><Message>no</Message></Error>' }]);
+    expect(await api.encryption('b')).toEqual({ algorithm: 'AES256', keyId: '' });
+    expect(await api.encryption('b')).toEqual({ algorithm: 'aws:kms', keyId: 'test-key' });
+    expect(await api.encryption('b')).toBeNull();
+    await expect(api.encryption('b')).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('sets and removes the default encryption', async () => {
+    const stub = new FetchStub([{ status: 200, body: '' }, { status: 204, body: '' }]);
+    await api.setEncryption('b', { algorithm: 'aws:kms', keyId: 'k' });
+    await api.deleteEncryption('b');
+    expect(stub.calls[0]).toMatchObject({ method: 'PUT', target: '/b?encryption=' });
+    expect(stub.calls[0].body).toContain('<KMSMasterKeyID>k</KMSMasterKeyID>');
+    expect(stub.calls[0].headers['x-amz-checksum-sha256']).toBeTruthy();
+    expect(stub.calls[1]).toMatchObject({ method: 'DELETE', target: '/b?encryption=' });
+  });
+
+  it('replaces the tags of a bucket, and removes them when the set is empty', async () => {
+    const stub = new FetchStub([{ status: 200, body: '' }, { status: 204, body: '' }]);
+    await api.setTags('b', { env: 'prod' });
+    await api.setTags('b', {});
+    expect(stub.calls[0]).toMatchObject({ method: 'PUT', target: '/b?tagging=' });
+    expect(stub.calls[0].body).toContain('<Key>env</Key><Value>prod</Value>');
+    expect(stub.calls[1]).toMatchObject({ method: 'DELETE', target: '/b?tagging=' });
   });
 });

@@ -52,3 +52,25 @@ export class ObjectLockXml {
     return { enabled, retention: { mode, unit: years > 0 ? 'years' : 'days', validity: years > 0 ? years : Number(defaults.text('Days')) || 0 } };
   }
 }
+
+/** The default server side encryption of a bucket. */
+export interface BucketEncryption {
+  /** `AES256` (keys of the server) or `aws:kms` (a named key). */
+  algorithm: string;
+  /** The id of the key; empty for `AES256` and for the default key. */
+  keyId: string;
+}
+
+/** The encryption document of a bucket. */
+export class EncryptionXml {
+  static build(encryption: BucketEncryption): string {
+    const key = encryption.keyId ? XmlText.leaf('KMSMasterKeyID', encryption.keyId) : '';
+    const defaults = XmlText.tag('ApplyServerSideEncryptionByDefault', XmlText.leaf('SSEAlgorithm', encryption.algorithm) + key);
+    return XmlText.document('ServerSideEncryptionConfiguration', XmlText.tag('Rule', defaults));
+  }
+
+  static parse(text: string): BucketEncryption {
+    const defaults = XmlNode.parse(text).children('Rule')[0]?.children('ApplyServerSideEncryptionByDefault')[0];
+    return { algorithm: defaults?.text('SSEAlgorithm') ?? '', keyId: defaults?.text('KMSMasterKeyID') ?? '' };
+  }
+}

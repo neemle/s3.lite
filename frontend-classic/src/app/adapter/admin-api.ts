@@ -3,6 +3,10 @@
 import { Injectable, inject } from '@angular/core';
 import { SignedHttp } from './signing/signed-http';
 
+export interface BucketTagSet {
+  TagSet?: { Tag?: { Key: string; Value: string } | { Key: string; Value: string }[] } | null;
+}
+
 /** What `/api/v1/account` tells about one bucket of the account. */
 export interface AccountBucket {
   name: string;
@@ -14,7 +18,8 @@ export interface AccountBucket {
     versioningSuspended?: boolean;
     locking?: boolean;
     replication?: boolean;
-    tags?: Record<string, string> | null;
+    /** The tags as the server writes them: the tag set of S3 (one tag is an object, several are a list), `null` without tags. */
+    tags?: BucketTagSet | null;
     quota?: { quota?: number };
   };
   access?: { read?: boolean; write?: boolean };
@@ -46,6 +51,12 @@ export class AdminApi {
   /** The account of the signed in user; the call also proves that the key pair is good. */
   account(): Promise<AccountInfo> {
     return this.http.json<AccountInfo>('GET', '/api/v1/account');
+  }
+
+  /** The hard quota of a bucket in bytes; 0 when there is none. */
+  async bucketQuota(bucket: string): Promise<number> {
+    const quota = await this.http.json<{ quota?: number }>('GET', `/api/v1/buckets/${encodeURIComponent(bucket)}/quota`);
+    return quota.quota ?? 0;
   }
 
   /** Sets the hard quota of a bucket in bytes; 0 removes it. */

@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ConsoleCall, Handler } from '../console-call';
 import accountAdmin from '../fixtures/account-admin.json';
+import policyPublic from '../fixtures/bucket/policy-public.json';
 import { S3Api } from '../signing/s3-api';
 import { ApiError } from '../signing/signed-http';
 import { callOf, fakeServerClient } from '../testing/fake-server-client';
@@ -109,8 +110,16 @@ describe('BucketInfo', () => {
   it('shows the policy of a bucket that has one as its definition', async () => {
     const { s3, client, admin } = fakeS3();
     admin.account.mockResolvedValue(accountAdmin);
-    s3.bucketPolicy.mockResolvedValue('{"Version":"2012-10-17"}');
-    expect(await handler('BucketInfo')(infoCall('alpha'), client)).toMatchObject({ access: 'CUSTOM', definition: '{"Version":"2012-10-17"}' });
+    const policy = JSON.stringify({ Statement: [{ Effect: 'Deny', Principal: '*', Action: 's3:DeleteObject', Resource: 'arn:aws:s3:::alpha/*' }] });
+    s3.bucketPolicy.mockResolvedValue(policy);
+    expect(await handler('BucketInfo')(infoCall('alpha'), client)).toMatchObject({ access: 'CUSTOM', definition: policy });
+  });
+
+  it('knows a bucket that anyone can read as public (recorded policy)', async () => {
+    const { s3, client, admin } = fakeS3();
+    admin.account.mockResolvedValue(accountAdmin);
+    s3.bucketPolicy.mockResolvedValue(policyPublic.body.replaceAll('fx-admin', 'alpha'));
+    expect(await handler('BucketInfo')(infoCall('alpha'), client)).toMatchObject({ access: 'PUBLIC' });
   });
 
   it('shows the bucket to a user who may not read its policy, and passes other failures on', async () => {

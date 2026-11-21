@@ -9,7 +9,8 @@
 # Sign in:  user admin, password adminadmin1234 (a test login of this throw-away server only).
 # Nothing is written to the SSD of the server: the four drives are tmpfs mounts of the container, the console files and the
 # server binary live under /dev/shm (the target of scripts/dkr.sh). Env: S3LITE_REMOTE (ssh alias, default rnr5090),
-# S3LITE_REMOTE_NAME (name of the copy that dkr.sh builds, default the directory name), S3LITE_CONSOLE_PORT (default 9000).
+# S3LITE_REMOTE_NAME (name of the copy that dkr.sh builds, default the directory name), S3LITE_CONSOLE_PORT (default 9000),
+# S3LITE_DEV_KMS_KEY (a static key "name:base64 of 32 bytes": the server gets a KMS, which bucket encryption needs).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REMOTE="${S3LITE_REMOTE:-rnr5090}"
@@ -20,6 +21,8 @@ BASE=/dev/shm/s3lite-console-classic
 BINARY="/dev/shm/s3lite-target/$NAME/debug/s3lite"
 IMAGE="${S3LITE_DEV_IMAGE:-silo-dev}"
 PASSWORD="${S3LITE_DEV_PASSWORD:-adminadmin1234}"
+KMS_ENV=""
+[ -n "${S3LITE_DEV_KMS_KEY:-}" ] && KMS_ENV="-e S3LITE_KMS_SECRET_KEY=$S3LITE_DEV_KMS_KEY"
 
 case "${1:-start}" in
   stop)
@@ -36,7 +39,7 @@ case "${1:-start}" in
     ssh "$REMOTE" "docker rm -f $CONTAINER >/dev/null 2>&1; docker run -d --name $CONTAINER -p $PORT:9000 \
       --tmpfs /data1:size=2g --tmpfs /data2:size=2g --tmpfs /data3:size=2g --tmpfs /data4:size=2g \
       -v $BINARY:/s3lite:ro -v $BASE/console:/console:ro \
-      -e S3LITE_ROOT_USER=admin -e S3LITE_ROOT_PASSWORD=$PASSWORD \
+      -e S3LITE_ROOT_USER=admin -e S3LITE_ROOT_PASSWORD=$PASSWORD $KMS_ENV \
       $IMAGE /s3lite server '/data{1...4}' --address :9000 --console-dir /console >/dev/null"
     for _ in $(seq 1 60); do
       code=$(ssh "$REMOTE" "curl -s -m 5 -o /dev/null -w '%{http_code}' http://localhost:$PORT/_console/" || true)

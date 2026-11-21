@@ -1,0 +1,1 @@
+{"status":200,"body":"{\"Statement\":[{\"Action\":[\"s3:DeleteObject\"],\"Effect\":\"Deny\",\"Principal\":{\"AWS\":[\"*\"]},\"Resource\":[\"arn:aws:s3:::fx-admin/keep/*\"]},{\"Action\":[\"s3:GetObject\"],\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Resource\":[\"arn:aws:s3:::fx-admin/*\"]}],\"Version\":\"2012-10-17\"}"}
