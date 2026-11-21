@@ -15,7 +15,6 @@
  "crates/s3lite-services/src/cmd/peer_rest_client.rs|clippy::min_ident_chars": 14,
  "crates/s3lite-services/src/cmd/policy_strict.rs|clippy::min_ident_chars": 4,
  "crates/s3lite-services/src/cmd/proc_self.rs|clippy::min_ident_chars": 3,
- "crates/s3lite-services/src/cmd/replication_trust.rs|clippy::min_ident_chars": 2,
  "crates/s3lite-services/src/cmd/service.rs|clippy::min_ident_chars": 2,
  "crates/s3lite-services/src/cmd/shared_lock.rs|clippy::min_ident_chars": 4,
  "crates/s3lite-services/src/cmd/sigv4_verify|clippy::min_ident_chars": 1,
