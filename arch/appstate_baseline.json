@@ -1,0 +1,147 @@
+{
+ "s3lite-admin-types": {
+  "app_state_type": 0,
+  "slice_accessor": 0,
+  "slice_field": 3
+ },
+ "s3lite-api": {
+  "app_state_type": 102,
+  "slice_accessor": 0,
+  "slice_field": 437
+ },
+ "s3lite-api-vocabulary": {
+  "app_state_type": 14,
+  "slice_accessor": 0,
+  "slice_field": 21
+ },
+ "s3lite-app": {
+  "app_state_type": 5,
+  "slice_accessor": 0,
+  "slice_field": 166
+ },
+ "s3lite-bucket-meta": {
+  "app_state_type": 6,
+  "slice_accessor": 0,
+  "slice_field": 13
+ },
+ "s3lite-cluster": {
+  "app_state_type": 8,
+  "slice_accessor": 0,
+  "slice_field": 20
+ },
+ "s3lite-erasure-set": {
+  "app_state_type": 0,
+  "slice_accessor": 0,
+  "slice_field": 29
+ },
+ "s3lite-erasure-sets": {
+  "app_state_type": 0,
+  "slice_accessor": 0,
+  "slice_field": 11
+ },
+ "s3lite-event-notification": {
+  "app_state_type": 7,
+  "slice_accessor": 0,
+  "slice_field": 6
+ },
+ "s3lite-grid": {
+  "app_state_type": 0,
+  "slice_accessor": 0,
+  "slice_field": 4
+ },
+ "s3lite-http": {
+  "app_state_type": 0,
+  "slice_accessor": 0,
+  "slice_field": 13
+ },
+ "s3lite-kernel": {
+  "app_state_type": 0,
+  "slice_accessor": 0,
+  "slice_field": 5
+ },
+ "s3lite-metacache": {
+  "app_state_type": 0,
+  "slice_accessor": 0,
+  "slice_field": 6
+ },
+ "s3lite-metrics": {
+  "app_state_type": 124,
+  "slice_accessor": 0,
+  "slice_field": 101
+ },
+ "s3lite-metrics-types": {
+  "app_state_type": 22,
+  "slice_accessor": 0,
+  "slice_field": 29
+ },
+ "s3lite-object-support": {
+  "app_state_type": 0,
+  "slice_accessor": 0,
+  "slice_field": 1
+ },
+ "s3lite-request-auth": {
+  "app_state_type": 1,
+  "slice_accessor": 0,
+  "slice_field": 27
+ },
+ "s3lite-s3-api": {
+  "app_state_type": 50,
+  "slice_accessor": 0,
+  "slice_field": 104
+ },
+ "s3lite-s3select": {
+  "app_state_type": 0,
+  "slice_accessor": 0,
+  "slice_field": 1
+ },
+ "s3lite-scanner": {
+  "app_state_type": 47,
+  "slice_accessor": 0,
+  "slice_field": 163
+ },
+ "s3lite-server-config": {
+  "app_state_type": 22,
+  "slice_accessor": 0,
+  "slice_field": 32
+ },
+ "s3lite-service-core": {
+  "app_state_type": 155,
+  "slice_accessor": 0,
+  "slice_field": 340
+ },
+ "s3lite-services": {
+  "app_state_type": 1,
+  "slice_accessor": 0,
+  "slice_field": 6
+ },
+ "s3lite-site-repl": {
+  "app_state_type": 13,
+  "slice_accessor": 0,
+  "slice_field": 109
+ },
+ "s3lite-state": {
+  "app_state_type": 4,
+  "slice_accessor": 0,
+  "slice_field": 1
+ },
+ "s3lite-storage-host": {
+  "app_state_type": 9,
+  "slice_accessor": 0,
+  "slice_field": 37
+ },
+ "s3lite-testkit": {
+  "app_state_type": 14,
+  "slice_accessor": 0,
+  "slice_field": 44
+ },
+ "s3lite-types": {
+  "app_state_type": 1,
+  "slice_accessor": 0,
+  "slice_field": 15
+ },
+ "s3lite-xl-storage": {
+  "app_state_type": 0,
+  "slice_accessor": 1,
+  "slice_field": 0
+ }
+}
