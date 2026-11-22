@@ -96,7 +96,7 @@ pub(crate) async fn service_account(server: &TestServer, maker: &Who, body: serd
 /// The IAM of the server starts over and has no documents (it was not loaded), but keeps the identity providers it was given: the
 /// calls that need the documents answer that the server is not initialized.
 pub(crate) fn iam_without_documents(server: &TestServer) {
-    let old = iam_system(server.app);
+    let old = iam_system(&server.app.iam);
     server.app.iam.iam_sys.write().take();
     let fresh = new_iam_sys_with(AuthCtx::of(server.app));
     *fresh.ldap_config.write() = std::mem::take(&mut *old.ldap_config.write());

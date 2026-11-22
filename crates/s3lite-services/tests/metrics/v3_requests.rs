@@ -116,7 +116,7 @@ async fn the_bucket_replication_group_reports_nothing_for_a_bucket_that_replicat
 #[tokio::test(flavor = "multi_thread")]
 async fn the_bucket_replication_group_is_silent_under_site_replication() {
     let server = node("metrics-v3-bucket-site").await;
-    *site_replication_system(server.app).enabled.write() = true;
+    *site_replication_system(&server.app.repl).enabled.write() = true;
     let exposition = V3Scrape::of(&server).scrape("/bucket/replication", &["alpha"]).expect("the bucket replication group");
     assert!(exposition.series.is_empty());
 }

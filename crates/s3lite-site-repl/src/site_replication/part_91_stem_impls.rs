@@ -204,8 +204,8 @@ pub fn install_site_replication(app: &'static AppState) {
 }
 
 /// The concrete site replication system installed in the state (test beds set its fields); panics when none is installed.
-pub fn site_replication_system(app: &AppState) -> &SiteReplicationSys {
-    app.repl.site_replication_sys.hub_as_any().downcast_ref::<SiteReplicationSys>().expect("the site replication system is installed (install_site_replication)")
+pub fn site_replication_system(repl: &ReplState) -> &SiteReplicationSys {
+    repl.site_replication_sys.hub_as_any().downcast_ref::<SiteReplicationSys>().expect("the site replication system is installed (install_site_replication)")
 }
 
 s3lite_service_core::impl_hub_any!(SiteReplicationSys);

@@ -16,7 +16,7 @@ pub struct Linked {
 
 /// The site replication system of a site.
 pub fn system(site: &SiteNode) -> &SiteReplicationSys {
-    site_replication_system(site.server.app)
+    site_replication_system(&site.server.app.repl)
 }
 
 /// Two sites, `site-a` (the one the add request goes to) and `site-b`, linked.

@@ -110,7 +110,7 @@ impl TestServer {
 
     /// The IAM system of the server.
     pub fn iam(&self) -> Arc<IAMSys> {
-        s3lite_services::cmd::iam_system(self.app)
+        s3lite_services::cmd::iam_system(&self.app.iam)
     }
 
     /// The bucket exists afterwards.

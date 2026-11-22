@@ -147,7 +147,7 @@ fn a_throttled_login_is_answered_in_the_format_of_sts() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_server_whose_iam_did_not_start_refuses_every_login_with_its_reason() {
     let (server, _directory) = start_with_ldap("sts-no-iam").await;
-    let saved = iam_system(server.app).store.write().take();
+    let saved = iam_system(&server.app.iam).store.write().take();
     let cases = [
         ("assume role", "Action=AssumeRole&Version=2011-06-15"),
         ("ldap", "Action=AssumeRoleWithLDAPIdentity&Version=2011-06-15&LDAPUsername=alice&LDAPPassword=alicepw"),
@@ -160,7 +160,7 @@ async fn a_server_whose_iam_did_not_start_refuses_every_login_with_its_reason() 
     }
     let custom = server.send_unsigned_sts_query("Action=AssumeRoleWithCustomToken&Version=2011-06-15&Token=t&RoleArn=arn:minio:iam:::role/x", None).await;
     assert_eq!(custom.status, 503, "{}", custom.text());
-    *iam_system(server.app).store.write() = saved;
+    *iam_system(&server.app.iam).store.write() = saved;
     assert_eq!(server.send_sts(server.call("POST", "/").body("Action=AssumeRole&Version=2011-06-15").for_service("sts", "application/x-www-form-urlencoded")).await.status, 200);
 }
 

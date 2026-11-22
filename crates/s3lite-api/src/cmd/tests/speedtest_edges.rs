@@ -98,9 +98,9 @@ async fn the_bucket_of_the_test_is_versioned_for_site_replication_and_may_be_the
     let ctx = s3lite_ctx::Ctx::background();
     assert!(!make_object_perf_bucket(server.app, &ctx, objects.as_ref(), "perf-one").await.expect("a new bucket"));
     assert!(make_object_perf_bucket(server.app, &ctx, objects.as_ref(), "perf-one").await.expect("a bucket that is there"));
-    *site_replication_system(server.app).enabled.write() = true;
+    *site_replication_system(&server.app.repl).enabled.write() = true;
     assert!(!make_object_perf_bucket(server.app, &ctx, objects.as_ref(), "perf-two").await.expect("a versioned bucket"));
-    *site_replication_system(server.app).enabled.write() = false;
+    *site_replication_system(&server.app.repl).enabled.write() = false;
     let versioning = server.app.buckets.bucket_metadata_sys.get_versioning_config("perf-two").await.expect("the versioning of the bucket");
     assert!(versioning.0.expect("a versioning config").enabled(), "the bucket of a site replication is versioned");
 }
@@ -116,7 +116,7 @@ async fn the_network_tests_wait_for_their_lock_and_give_up_with_the_client() {
     let not_enabled = handlers.site_net_perf(&call, &objects).await.err().expect("no site replication");
     assert_eq!(not_enabled.0.status(), 501);
     for (name, path) in [("netperf", "/api/v1/speedtest/net?duration=1s"), ("site-net-perf", "/api/v1/speedtest/site?duration=1s")] {
-        *site_replication_system(server.app).enabled.write() = name == "site-net-perf";
+        *site_replication_system(&server.app.repl).enabled.write() = name == "site-net-perf";
         let lock = objects.new_ns_lock(&meta, &[name]);
         let held = lock.get_lock(&s3lite_ctx::Ctx::background(), &server.app.infra.operation_timeout).await.expect("the lock is free");
         let (call, ctx) = admin_call(&server, "POST", path, &[]);
@@ -150,9 +150,9 @@ async fn the_speed_tests_need_the_health_info_action() {
 async fn a_bucket_of_the_test_whose_versioning_cannot_be_set_is_an_error() {
     let server = TestServer::start("speed-versioning").await;
     FaultyObjects::install(server.app).pretend_buckets_are_made();
-    *site_replication_system(server.app).enabled.write() = true;
+    *site_replication_system(&server.app.repl).enabled.write() = true;
     let objects = server.objects();
     let made = make_object_perf_bucket(server.app, &s3lite_ctx::Ctx::background(), objects.as_ref(), "perf-three").await;
-    *site_replication_system(server.app).enabled.write() = false;
+    *site_replication_system(&server.app.repl).enabled.write() = false;
     assert!(made.is_err(), "the bucket that was not made has no versioning to set");
 }

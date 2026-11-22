@@ -1,81 +1,127 @@
 {
  "s3lite-admin-types": {
   "app_state_type": 0,
+  "hub_concrete": 0,
   "slice_accessor": 0,
   "slice_field": 3
  },
  "s3lite-api": {
   "app_state_type": 102,
+  "hub_concrete": 6,
   "slice_accessor": 0,
   "slice_field": 437
  },
  "s3lite-app": {
   "app_state_type": 5,
+  "hub_concrete": 0,
   "slice_accessor": 0,
-  "slice_field": 166
+  "slice_field": 165
  },
  "s3lite-grid": {
   "app_state_type": 0,
+  "hub_concrete": 0,
   "slice_accessor": 0,
   "slice_field": 4
  },
  "s3lite-http": {
   "app_state_type": 0,
+  "hub_concrete": 0,
   "slice_accessor": 0,
   "slice_field": 13
  },
+ "s3lite-iam": {
+  "app_state_type": 0,
+  "hub_concrete": 7,
+  "slice_accessor": 0,
+  "slice_field": 46
+ },
  "s3lite-kernel": {
   "app_state_type": 0,
+  "hub_concrete": 0,
   "slice_accessor": 0,
   "slice_field": 5
  },
  "s3lite-metacache": {
   "app_state_type": 0,
+  "hub_concrete": 0,
   "slice_accessor": 0,
   "slice_field": 6
  },
  "s3lite-metrics": {
   "app_state_type": 36,
+  "hub_concrete": 0,
   "slice_accessor": 0,
   "slice_field": 29
  },
+ "s3lite-notify-svc": {
+  "app_state_type": 6,
+  "hub_concrete": 1,
+  "slice_accessor": 0,
+  "slice_field": 20
+ },
+ "s3lite-ports": {
+  "app_state_type": 0,
+  "hub_concrete": 5,
+  "slice_accessor": 0,
+  "slice_field": 0
+ },
+ "s3lite-rpc-client": {
+  "app_state_type": 0,
+  "hub_concrete": 1,
+  "slice_accessor": 0,
+  "slice_field": 0
+ },
  "s3lite-s3-api": {
   "app_state_type": 50,
+  "hub_concrete": 0,
   "slice_accessor": 0,
   "slice_field": 104
  },
  "s3lite-s3select": {
   "app_state_type": 0,
+  "hub_concrete": 0,
   "slice_accessor": 0,
   "slice_field": 1
  },
  "s3lite-service-core": {
-  "app_state_type": 394,
+  "app_state_type": 387,
+  "hub_concrete": 2,
   "slice_accessor": 0,
-  "slice_field": 910
+  "slice_field": 762
  },
  "s3lite-services": {
   "app_state_type": 1,
+  "hub_concrete": 0,
   "slice_accessor": 0,
   "slice_field": 6
  },
+ "s3lite-site-repl": {
+  "app_state_type": 1,
+  "hub_concrete": 1,
+  "slice_accessor": 0,
+  "slice_field": 83
+ },
  "s3lite-state": {
   "app_state_type": 4,
+  "hub_concrete": 0,
   "slice_accessor": 0,
   "slice_field": 1
  },
  "s3lite-testkit": {
   "app_state_type": 14,
+  "hub_concrete": 0,
   "slice_accessor": 0,
-  "slice_field": 44
+  "slice_field": 43
  },
  "s3lite-types": {
   "app_state_type": 1,
+  "hub_concrete": 5,
   "slice_accessor": 0,
   "slice_field": 15
  },
  "s3lite-xl-storage": {
   "app_state_type": 0,
+  "hub_concrete": 0,
   "slice_accessor": 1,
   "slice_field": 0
  }

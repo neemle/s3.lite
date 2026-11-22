@@ -5,7 +5,7 @@ use crate::prelude::*;
 fn site(enabled: bool) -> &'static AppState {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
     install_site_replication(app);
-    *site_replication_system(app).enabled.write() = enabled;
+    *site_replication_system(&app.repl).enabled.write() = enabled;
     app
 }
 

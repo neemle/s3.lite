@@ -37,7 +37,7 @@ impl NotificationSys {
             Box::pin(async move {
                 let info = match client.server_info(&ctx, metrics).await {
                     Ok(info) => info,
-                    Err(_) => offline_server_properties(app, client.host.string()),
+                    Err(_) => offline_server_properties(&app.rt.endpoints.read(), client.host.string()),
                 };
                 ctx.cancel();
                 info
@@ -68,9 +68,9 @@ impl NotificationSys {
 }
 
 /// What a peer that does not answer reports about itself: it is offline, and so are its drives.
-fn offline_server_properties(app: &AppState, endpoint: String) -> admin_types::ServerProperties {
+fn offline_server_properties(endpoints: &EndpointServerPools, endpoint: String) -> admin_types::ServerProperties {
     admin_types::ServerProperties {
-        disks: get_offline_disks(&endpoint, &app.rt.endpoints.read()),
+        disks: get_offline_disks(&endpoint, endpoints),
         endpoint,
         state: admin_types::ITEM_OFFLINE.to_string(),
         ..Default::default()
@@ -97,8 +97,8 @@ pub fn new_notification_handle(endpoints: EndpointServerPools, app: &'static App
 }
 
 // The concrete notification system of a state (test beds; production code goes through the traits).
-pub fn notification_system(app: &AppState) -> Arc<NotificationSys> {
-    let handle = app.notify.notification_sys.as_ref().expect("the notification system is installed");
+pub fn notification_system(notify: &NotifyState) -> Arc<NotificationSys> {
+    let handle = notify.notification_sys.as_ref().expect("the notification system is installed");
     handle.hub_into_any_arc().downcast::<NotificationSys>().unwrap_or_else(|_| panic!("the installed notification system is the NotificationSys of this crate"))
 }
 

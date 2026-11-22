@@ -154,11 +154,11 @@ async fn under_an_authorization_plugin_a_login_needs_no_policy_of_its_own() {
 
 /// Makes every credential that is signed fail: the server is part of a site replication whose service account is not known.
 fn break_signing(server: &TestServer) {
-    *site_replication_system(server.app).enabled.write() = true;
+    *site_replication_system(&server.app.repl).enabled.write() = true;
 }
 
 fn repair_signing(server: &TestServer) {
-    *site_replication_system(server.app).enabled.write() = false;
+    *site_replication_system(&server.app.repl).enabled.write() = false;
 }
 
 async fn all_logins(server: &TestServer, token: &str) -> Vec<(&'static str, Reply)> {
@@ -247,10 +247,10 @@ async fn a_certificate_login_needs_the_iam_and_its_credentials_can_fail() {
     lose_two_drives(&server);
     let unstored = login().await;
     assert_eq!((unstored.status, error_code(&unstored).as_str()), (500, "InternalError"), "{}", unstored.text());
-    let saved = iam_system(server.app).store.write().take();
+    let saved = iam_system(&server.app.iam).store.write().take();
     let not_started = login().await;
     assert_eq!((not_started.status, error_code(&not_started).as_str()), (503, "STSIAMNotInitialized"), "{}", not_started.text());
-    *iam_system(server.app).store.write() = saved;
+    *iam_system(&server.app.iam).store.write() = saved;
 }
 
 #[tokio::test(flavor = "multi_thread")]
