@@ -49,21 +49,6 @@ fn a_limiter_without_refill_period_refills_at_once_and_idle_entries_are_cleaned(
 }
 
 #[test]
-fn the_rate_limiter_lets_an_unidentified_peer_through_and_counts_the_others() {
-    let limiter = new_stsldap_login_rate_limiter(Duration::from_secs(3600), 1, Duration::from_secs(60));
-    assert!(limiter.allow(""));
-    assert!(limiter.allow(""), "an unknown source is not throttled");
-    assert!(limiter.allow("192.0.2.9"));
-    assert!(!limiter.allow("192.0.2.9"));
-    let mut reservation = limiter.reserve("192.0.2.10").expect("a token");
-    reservation.cancel();
-    reservation.commit();
-    let mut unlimited = limiter.reserve("").expect("a reservation without a source");
-    unlimited.commit();
-    unlimited.cancel();
-}
-
-#[test]
 fn the_peer_address_is_the_host_of_the_remote_address() {
     assert_eq!(get_stsldap_login_peer_addr("192.0.2.1:4000"), "192.0.2.1");
     assert_eq!(get_stsldap_login_peer_addr("192.0.2.1"), "192.0.2.1");

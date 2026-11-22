@@ -164,7 +164,6 @@ pub(crate) const AMQP_DURABLE: &str = "durable";
 pub(crate) const AMQP_INTERNAL: &str = "internal";
 pub(crate) const AMQP_NO_WAIT: &str = "no_wait";
 pub(crate) const AMQP_AUTO_DELETED: &str = "auto_deleted";
-pub(crate) const AMQP_ARGUMENTS: &str = "arguments";
 pub(crate) const AMQP_PUBLISHER_CONFIRMS: &str = "publisher_confirms";
 
 pub(crate) const ENV_AMQP_ENABLE: &str = "S3LITE_NOTIFY_AMQP_ENABLE";
@@ -179,7 +178,6 @@ pub(crate) const ENV_AMQP_DURABLE: &str = "S3LITE_NOTIFY_AMQP_DURABLE";
 pub(crate) const ENV_AMQP_INTERNAL: &str = "S3LITE_NOTIFY_AMQP_INTERNAL";
 pub(crate) const ENV_AMQP_NO_WAIT: &str = "S3LITE_NOTIFY_AMQP_NO_WAIT";
 pub(crate) const ENV_AMQP_AUTO_DELETED: &str = "S3LITE_NOTIFY_AMQP_AUTO_DELETED";
-pub(crate) const ENV_AMQP_ARGUMENTS: &str = "S3LITE_NOTIFY_AMQP_ARGUMENTS";
 pub(crate) const ENV_AMQP_PUBLISHER_CONFIRMS: &str = "S3LITE_NOTIFY_AMQP_PUBLISHING_CONFIRMS";
 pub(crate) const ENV_AMQP_QUEUE_DIR: &str = "S3LITE_NOTIFY_AMQP_QUEUE_DIR";
 pub(crate) const ENV_AMQP_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_AMQP_QUEUE_LIMIT";

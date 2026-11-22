@@ -114,8 +114,6 @@ pub struct AssumeRoleResult {
 // xml namespace: https://sts.amazonaws.com/doc/2011-06-15/ AssumeRoleWithWebIdentityResponse
 #[derive(Clone, Default, Debug, Serialize)]
 pub(crate) struct AssumeRoleWithWebIdentityResponse {
-    #[serde(skip)]
-    pub xml_name: xml::Name,
     #[serde(rename = "AssumeRoleWithWebIdentityResult")]
     pub(crate) result: WebIdentityResult,
     #[serde(rename = "ResponseMetadata")]
@@ -179,8 +177,6 @@ pub(crate) struct WebIdentityResult {
 // xml namespace: https://sts.amazonaws.com/doc/2011-06-15/ AssumeRoleWithClientGrantsResponse
 #[derive(Clone, Default, Debug, Serialize)]
 pub(crate) struct AssumeRoleWithClientGrantsResponse {
-    #[serde(skip)]
-    pub xml_name: xml::Name,
     #[serde(rename = "AssumeRoleWithClientGrantsResult")]
     pub(crate) result: ClientGrantsResult,
     #[serde(rename = "ResponseMetadata")]
@@ -274,8 +270,6 @@ pub(crate) struct AssumeRoleWithCertificateResult {
 // xml namespace: https://sts.amazonaws.com/doc/2011-06-15/ AssumeRoleWithCertificateResponse
 #[derive(Clone, Default, Debug, Serialize)]
 pub(crate) struct AssumeRoleWithCertificateResponse {
-    #[serde(skip)]
-    pub xml_name: xml::Name,
     #[serde(rename = "AssumeRoleWithCertificateResult")]
     pub(crate) result: AssumeRoleWithCertificateResult,
     #[serde(rename = "ResponseMetadata")]
@@ -297,8 +291,6 @@ pub(crate) struct AssumeRoleWithCustomTokenResult {
 // xml namespace: https://sts.amazonaws.com/doc/2011-06-15/ AssumeRoleWithCustomTokenResponse
 #[derive(Clone, Default, Debug, Serialize)]
 pub(crate) struct AssumeRoleWithCustomTokenResponse {
-    #[serde(skip)]
-    pub xml_name: xml::Name,
     #[serde(rename = "AssumeRoleWithCustomTokenResult")]
     pub(crate) result: AssumeRoleWithCustomTokenResult,
     #[serde(rename = "ResponseMetadata")]

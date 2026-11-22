@@ -18,7 +18,6 @@ pub(crate) type LogOnceFn = Arc<dyn Fn(CancellationToken, &Error, &str) + Send +
 // the suffix for the configured queue dir where the logs will be persisted.
 pub(crate) const KAFKA_LOGGER_EXTENSION: &str = ".kafka.log";
 
-pub(crate) const STATUS_CLOSED: i32 = 0;
 pub(crate) const STATUS_OFFLINE: i32 = 1;
 pub(crate) const STATUS_ONLINE: i32 = 2;
 

@@ -6,6 +6,16 @@ use crate::internal::bucket::replication;
 use super::*;
 
 impl XlMetaV2 {
+    /// setIdx will replace a version at a given index.
+    /// Note that versions may become re-sorted if modtime changes.
+    pub(crate) fn set_idx(&mut self, index: isize, ver: XlMetaV2Version) -> Result<()> {
+        let x = self;
+        if index < 0 || index as usize >= x.versions.len() {
+            return Err(StorageError::FileNotFound.into());
+        }
+        x.replace_version(index as usize, ver);
+        Ok(())
+    }
     pub fn find_version_str(&self, key: &str) -> Result<(isize, XlMetaV2Version)> {
         let x = self;
         let mut key = key;
@@ -41,17 +51,6 @@ impl XlMetaV2 {
         let mut destination = XlMetaV2Version::default();
         destination.unmarshal_v(x.meta_v, &x.versions[index as usize].meta)?;
         Ok(destination)
-    }
-
-    /// setIdx will replace a version at a given index.
-    /// Note that versions may become re-sorted if modtime changes.
-    pub(crate) fn set_idx(&mut self, index: isize, ver: XlMetaV2Version) -> Result<()> {
-        let x = self;
-        if index < 0 || index as usize >= x.versions.len() {
-            return Err(StorageError::FileNotFound.into());
-        }
-        x.replace_version(index as usize, ver);
-        Ok(())
     }
 
     /// Replaces the version at an index that is there.

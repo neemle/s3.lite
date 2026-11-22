@@ -147,8 +147,6 @@ pub type BackendType = i32;
 
 // Enum for different backend types.
 pub const UNKNOWN: BackendType = 0;
-// Filesystem backend.
-pub(crate) const FS: BackendType = 1;
 // Multi disk Erasure (single, distributed) backend.
 pub const ERASURE: BackendType = 2;
 

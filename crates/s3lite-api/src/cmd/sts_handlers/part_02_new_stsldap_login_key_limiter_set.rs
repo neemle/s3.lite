@@ -20,15 +20,6 @@ pub(crate) fn new_stsldap_login_key_limiter_set(refill_every: Duration, burst: i
 }
 
 impl StsLDAPLoginRateLimiter {
-    pub(crate) fn allow(&self, source_ip: &str) -> bool {
-        let reservation = self.reserve(source_ip);
-        let mut reservation = match reservation {
-            None => return false,
-            Some(limiter) => limiter,
-        };
-        reservation.commit();
-        true
-    }
 
     pub fn reserve(&self, source_ip: &str) -> Option<StsLDAPLoginReservation> {
         // An empty source IP means we could not identify the peer; do not throttle

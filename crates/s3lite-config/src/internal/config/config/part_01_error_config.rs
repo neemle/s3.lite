@@ -97,8 +97,6 @@ pub const ENABLE_OFF: &str = consts::ENABLE_OFF;
 pub(crate) const REGION_KEY: &str = "region";
 pub(crate) const NAME_KEY: &str = "name";
 pub(crate) const REGION_NAME: &str = "name";
-pub(crate) const LICENSE: &str = "license"; // Deprecated Dec 2021
-pub(crate) const PROXY: &str = "proxy";
 
 // Top level config constants.
 pub const POLICY_OPA_SUB_SYS: &str = consts::POLICY_OPA_SUB_SYS;

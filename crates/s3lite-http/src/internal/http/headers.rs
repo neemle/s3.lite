@@ -3,7 +3,6 @@
 
 // Standard S3 HTTP response constants
 pub const LAST_MODIFIED: &str = "Last-Modified";
-pub(crate) const DATE: &str = "Date";
 pub const E_TAG: &str = "ETag";
 pub const CONTENT_TYPE: &str = "Content-Type";
 pub const CONTENT_MD5: &str = "Content-Md5";
@@ -16,7 +15,6 @@ pub const ACCEPT_RANGES: &str = "Accept-Ranges";
 pub const AMZ_BUCKET_REGION: &str = "X-Amz-Bucket-Region";
 pub const SERVER_INFO: &str = "Server";
 pub const RETRY_AFTER: &str = "Retry-After";
-pub(crate) const LOCATION: &str = "Location";
 pub const CACHE_CONTROL: &str = "Cache-Control";
 pub const CONTENT_DISPOSITION: &str = "Content-Disposition";
 pub const AUTHORIZATION: &str = "Authorization";
@@ -27,11 +25,6 @@ pub const RANGE: &str = "Range";
 pub const IF_MATCH: &str = "If-Match";
 pub const IF_NONE_MATCH: &str = "If-None-Match";
 
-// Request tags used in GetObjectAttributes
-pub(crate) const CHECKSUM: &str = "Checksum";
-pub(crate) const STORAGE_CLASS: &str = "StorageClass";
-pub(crate) const OBJECT_SIZE: &str = "ObjectSize";
-pub(crate) const OBJECT_PARTS: &str = "ObjectParts";
 
 // S3 storage class
 pub const AMZ_STORAGE_CLASS: &str = "x-amz-storage-class";

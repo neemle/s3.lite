@@ -42,11 +42,6 @@ pub(super) fn psql_fmt(tmpl: &str, table: &str) -> String {
 pub(crate) const POSTGRES_FORMAT: &str = "format";
 pub(crate) const POSTGRES_CONNECTION_STRING: &str = "connection_string";
 pub(crate) const POSTGRES_TABLE: &str = "table";
-pub(crate) const POSTGRES_HOST: &str = "host";
-pub(crate) const POSTGRES_PORT: &str = "port";
-pub(crate) const POSTGRES_USERNAME: &str = "username";
-pub(crate) const POSTGRES_PASSWORD: &str = "password";
-pub(crate) const POSTGRES_DATABASE: &str = "database";
 pub(crate) const POSTGRES_QUEUE_DIR: &str = "queue_dir";
 pub(crate) const POSTGRES_QUEUE_LIMIT: &str = "queue_limit";
 pub(crate) const POSTGRES_MAX_OPEN_CONNECTIONS: &str = "max_open_connections";
