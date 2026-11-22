@@ -201,12 +201,6 @@ impl ErasureSets {
         er.put_object_tags(object.bucket, object.object, tags, options).await
     }
 
-    // DeleteObjectTags - delete object tags from an existing object
-    pub(crate) async fn delete_object_tags(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
-        let er = self.get_hashed_set(object);
-        er.delete_object_tags(bucket, object, options).await
-    }
-
     // GetObjectTags - get object tags from an existing object
     pub(crate) async fn get_object_tags(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<tags::Tags> {
         let er = self.get_hashed_set(object);

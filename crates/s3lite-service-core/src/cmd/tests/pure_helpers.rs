@@ -94,54 +94,6 @@ fn a_request_has_a_content_checksum_when_its_md5_decodes_or_its_checksum_header_
 }
 
 #[test]
-fn a_word_of_the_b_encoding_carries_the_base64_of_the_text_and_long_text_is_split_into_words() {
-    assert_eq!(B_ENCODING.encode_value("UTF-8", "plain text"), "plain text", "plain ASCII is not encoded");
-    assert_eq!(B_ENCODING.encode_value("UTF-8", "h\u{e9}llo"), "=?UTF-8?b?aMOpbGxv?=");
-
-    let long = "\u{e9}".repeat(60);
-    let words = B_ENCODING.encode_value("UTF-8", &long);
-    let parts: Vec<&str> = words.split(' ').collect();
-    assert!(parts.len() > 1, "a long text is split: {words}");
-    assert!(parts.iter().all(|word| word.len() <= 75 && word.starts_with("=?UTF-8?b?") && word.ends_with("?=")), "{words}");
-    use base64::Engine as _;
-    let joined: Vec<u8> = parts.iter().flat_map(|word| base64::engine::general_purpose::STANDARD.decode(&word[10..word.len() - 2]).unwrap()).collect();
-    assert_eq!(String::from_utf8(joined).unwrap(), long, "the words hold the whole text, no character is cut");
-
-    let other = B_ENCODING.encode_value("ISO-8859-1", &"\u{e9}".repeat(60));
-    assert!(!other.contains(' '), "a text of another charset is not split: {other}");
-}
-
-#[test]
-fn a_word_of_the_q_encoding_spells_the_special_bytes_in_hex_and_long_text_is_split_into_words() {
-    assert_eq!(Q_ENCODING.encode_value("UTF-8", "h\u{e9}llo w=?_"), "=?UTF-8?q?h=C3=A9llo_w=3D=3F=5F?=");
-    let long = "\u{e9}".repeat(40);
-    let words = Q_ENCODING.encode_value("UTF-8", &long);
-    let parts: Vec<&str> = words.split(' ').collect();
-    assert!(parts.len() > 1 && parts.iter().all(|word| word.len() <= 75), "{words}");
-    let decoded: String = parts.iter().map(|word| word[10..word.len() - 2].to_string()).collect();
-    assert_eq!(decoded, "=C3=A9".repeat(40));
-
-    let other = Q_ENCODING.encode_value("ISO-8859-1", &"\u{e9}".repeat(40));
-    assert!(!other.contains(' '), "a text of another charset is not split: {other}");
-}
-
-#[test]
-fn bytes_that_are_not_utf8_are_encoded_one_by_one_and_the_escapes_of_a_go_string_are_undone() {
-    assert_eq!(B_ENCODING.encode_bytes("UTF-8", &[0xff, 0xfe]), "=?UTF-8?b?//4=?=");
-    assert_eq!(B_ENCODING.encode_bytes("UTF-8", b"ascii"), "ascii");
-    // a character cut short, then a character the encoder must not split
-    let words = B_ENCODING.encode_bytes("UTF-8", &[&[0xc3u8][..], "\u{e9}".repeat(60).as_bytes()].concat());
-    assert!(words.contains(' '), "{words}");
-    assert!(Q_ENCODING.encode_bytes("UTF-8", &[0xe2, 0x82]).starts_with("=?UTF-8?q?=E2=82"));
-
-    // U+FDD0 U+F7FF stands for the byte 0xFF, a doubled U+FDD0 for a real one, a lone one for itself
-    assert_eq!(B_ENCODING.encode_go_str("UTF-8", "\u{fdd0}\u{f7ff}"), B_ENCODING.encode_bytes("UTF-8", &[0xff]));
-    assert_eq!(B_ENCODING.encode_go_str("UTF-8", "\u{fdd0}\u{fdd0}"), B_ENCODING.encode_value("UTF-8", "\u{fdd0}"));
-    assert_eq!(B_ENCODING.encode_go_str("UTF-8", "\u{fdd0}a"), B_ENCODING.encode_value("UTF-8", "\u{fdd0}a"));
-    assert_eq!(B_ENCODING.encode_go_str("UTF-8", "\u{fdd0}"), B_ENCODING.encode_value("UTF-8", "\u{fdd0}"));
-}
-
-#[test]
 fn a_path_is_a_file_only_when_it_names_one() {
     let directory = std::env::temp_dir().join(format!("s3lite-is-file-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();

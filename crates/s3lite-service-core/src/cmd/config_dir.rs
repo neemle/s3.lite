@@ -70,7 +70,6 @@ pub(crate) fn get_default_config_dir() -> (String, DefaultConfigDirState) {
 // var ( defaultConfigDirPath, defaultConfigDirSelection = getDefaultConfigDir() )
 static DEFAULT_CONFIG_DIR_PATH_AND_SELECTION: LazyLock<(String, DefaultConfigDirState)> = LazyLock::new(get_default_config_dir);
 pub(crate) static DEFAULT_CONFIG_DIR_PATH: LazyLock<String> = LazyLock::new(|| DEFAULT_CONFIG_DIR_PATH_AND_SELECTION.0.clone());
-pub(crate) static DEFAULT_CONFIG_DIR_SELECTION: LazyLock<DefaultConfigDirState> = LazyLock::new(|| DEFAULT_CONFIG_DIR_PATH_AND_SELECTION.1);
 
 
 

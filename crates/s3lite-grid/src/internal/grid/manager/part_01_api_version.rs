@@ -21,12 +21,6 @@ use futures::future::BoxFuture;
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-// apiVersion is a major version of the entire api.
-// Bumping this should only be done when overall,
-// incompatible changes are made, not when adding a new handler
-// or changing an existing handler.
-pub(crate) const API_VERSION: &str = "v1";
-
 // RoutePath is the remote path to connect to.
 pub const ROUTE_PATH: &str = "/minio/grid/v1"; // "/minio/grid/" + apiVersion
 

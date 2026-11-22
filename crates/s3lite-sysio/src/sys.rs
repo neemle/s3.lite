@@ -31,19 +31,5 @@ pub fn set_max_open_file_limit(cur_limit: u64, max_limit: u64) -> Result<()> {
     setrlimit(libc::RLIMIT_NOFILE as i32, cur_limit, max_limit)
 }
 
-/// The process limit of the address space (soft, hard) in bytes.
-pub(crate) fn get_max_memory_limit() -> Result<(u64, u64)> {
-    getrlimit(libc::RLIMIT_AS as i32)
-}
-
-/// The maximum number of threads the system can create (`/proc/sys/kernel/threads-max`).
-pub(crate) fn get_max_threads() -> Result<i64> {
-    read_number("/proc/sys/kernel/threads-max")
-}
-
-fn read_number(file: &str) -> Result<i64> {
-    Ok(std::fs::read_to_string(file)?.trim().parse()?)
-}
-
 #[cfg(test)]
 mod tests;

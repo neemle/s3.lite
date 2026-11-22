@@ -184,10 +184,6 @@ pub fn storage_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]
     logger::subsys_log_if(ctx, logger::Subsys::STORAGE, error, err_kind);
 }
 
-pub(crate) fn storage_log_always_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
-    logger::subsys_log_always_if(ctx, logger::Subsys::STORAGE, error, err_kind);
-}
-
 pub fn storage_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     logger::subsys_log_once_if(ctx, logger::Subsys::STORAGE, error, id, err_kind);
 }

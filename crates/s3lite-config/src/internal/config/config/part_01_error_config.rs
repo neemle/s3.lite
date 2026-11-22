@@ -97,8 +97,6 @@ pub const ENABLE_OFF: &str = consts::ENABLE_OFF;
 pub(crate) const REGION_KEY: &str = "region";
 pub(crate) const NAME_KEY: &str = "name";
 pub(crate) const REGION_NAME: &str = "name";
-pub(crate) const ACCESS_KEY: &str = "access_key";
-pub(crate) const SECRET_KEY: &str = "secret_key";
 pub const LICENSE: &str = "license"; // Deprecated Dec 2021
 pub const PROXY: &str = "proxy";
 

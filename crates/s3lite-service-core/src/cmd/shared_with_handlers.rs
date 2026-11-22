@@ -87,29 +87,6 @@ pub const STS_REQUEST_BODY_LIMIT: i64 = 10 * (1 << 20); // 10 MiB
 
 
 
-// ServerProperties holds some server information such as, version, region
-// uptime, etc..
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct ServerProperties {
-    #[serde(rename = "uptime")]
-    pub uptime: i64,
-    #[serde(rename = "version")]
-    pub version: String,
-    #[serde(rename = "commitID")]
-    pub commit_id: String,
-    #[serde(rename = "deploymentID")]
-    pub deployment_id: String,
-    #[serde(rename = "region")]
-    pub region: String,
-    #[serde(rename = "sqsARN")]
-    pub sqsarn: Vec<String>,
-}
-
-pub(crate) fn embed_file_in_zip(zip_writer: &mut ZipOut, name: &str, data: &[u8], file_mode: FileMode) -> Result<()> {
-    // Send profiling data to zip as file
-    zip_writer.add(name, file_mode.0, utc_now(), &mut std::io::Cursor::new(data))
-}
-
 /// ZipOut streams the admin exports (inspect, bucket and IAM metadata, profiles) as a zip. Entries carry data
 /// descriptors, so the sink never has to seek; `close` writes the central directory and may be called twice.
 pub struct ZipOut {
@@ -244,13 +221,6 @@ pub fn prepare_multipart_checksum_reader(reader: &hash::Reader, metadata: &HashM
 // This is not a critical function, and it is allowed
 // to fail with a ten seconds timeout, returning nil.
 
-// Admin API errors
-pub(crate) const ADMIN_UPDATE_UNEXPECTED_FAILURE: &str = "XMinioAdminUpdateUnexpectedFailure";
-
-pub(crate) const ADMIN_UPDATE_URL_NOT_REACHABLE: &str = "XMinioAdminUpdateURLNotReachable";
-
-pub(crate) const ADMIN_UPDATE_APPLY_FAILURE: &str = "XMinioAdminUpdateApplyFailure";
-
 /// What a proxied request needs from the node it runs on: the proxy endpoints (`rt`) and the context of the request.
 pub struct ProxyCtx<'a> {
     pub rt: &'a RuntimeState,
@@ -334,6 +304,27 @@ s3lite_grid::impl_round_tripper_serde!(RealtimeMetrics);
 
 pub use s3lite_types::reloc::misc::get_url_scheme;
 
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub(crate) struct ServerProperties {
+    #[serde(rename = "uptime")]
+    pub uptime: i64,
+    #[serde(rename = "version")]
+    pub version: String,
+    #[serde(rename = "commitID")]
+    pub commit_id: String,
+    #[serde(rename = "deploymentID")]
+    pub deployment_id: String,
+    #[serde(rename = "region")]
+    pub region: String,
+    #[serde(rename = "sqsARN")]
+    pub sqsarn: Vec<String>,
+}
+
+pub(crate) fn embed_file_in_zip(zip_writer: &mut ZipOut, name: &str, data: &[u8], file_mode: FileMode) -> Result<()> {
+    // Send profiling data to zip as file
+    zip_writer.add(name, file_mode.0, utc_now(), &mut std::io::Cursor::new(data))
+}
 
 #[cfg(test)]
 mod tests;

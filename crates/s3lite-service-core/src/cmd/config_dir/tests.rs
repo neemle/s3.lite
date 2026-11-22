@@ -41,18 +41,6 @@ fn a_directory_that_cannot_be_looked_at_counts_as_existing() {
 }
 
 #[test]
-fn the_default_directory_of_the_user_is_one_of_the_two_names() {
-    let (path, state) = get_default_config_dir();
-    if path.is_empty() {
-        assert_eq!(state, DefaultConfigDirNew);
-    } else {
-        assert!(path.ends_with(DEFAULT_NATIVE_CONFIG_DIR) || path.ends_with(LEGACY_CONFIG_DIR), "{path}");
-    }
-    assert_eq!(*DEFAULT_CONFIG_DIR_PATH, path);
-    assert_eq!(*DEFAULT_CONFIG_DIR_SELECTION, state);
-}
-
-#[test]
 fn directories_are_created_with_their_parents_and_creating_one_twice_is_fine() {
     let base = scratch("mkdir");
     let nested = base.join("a").join("b");

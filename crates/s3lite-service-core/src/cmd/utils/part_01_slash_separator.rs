@@ -201,9 +201,6 @@ pub(crate) fn clone_mss(source: &HashMap<String, String>) -> HashMap<String, Str
     copy
 }
 
-// URI scheme constants.
-pub(crate) const HTTP_SCHEME: &str = "http";
-pub(crate) const HTTPS_SCHEME: &str = "https";
 
 
 

@@ -275,11 +275,6 @@ impl ErasureObjects {
         self.update_object_meta_with_opts(ObjectRef::new(bucket, object), file_info, online_disks, UpdateMetadataOpts::default()).await
     }
 
-    // DeleteObjectTags - delete object tags from an existing object
-    pub(crate) async fn delete_object_tags(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
-        self.put_object_tags(bucket, object, "", options).await
-    }
-
     // GetObjectTags - get object tags from an existing object
     pub(crate) async fn get_object_tags(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<tags::Tags> {
         // GetObjectInfo will return tag value as well

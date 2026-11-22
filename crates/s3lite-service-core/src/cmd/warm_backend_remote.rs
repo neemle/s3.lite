@@ -14,7 +14,6 @@ use s3lite_s3client as s3c;
 
 pub(crate) const MAX_MULTIPART_PUT_OBJECT_SIZE: i64 = 1024 * 1024 * 1024 * 1024 * 5;
 pub(crate) const MAX_PARTS_COUNT: i64 = 10000;
-pub(crate) const MAX_PART_SIZE: i64 = 1024 * 1024 * 1024 * 5;
 pub(crate) const MIN_PART_SIZE: i64 = 1024 * 1024 * 128; // chosen by us to be optimal for HDDs
 
 /// optimalPartInfo - calculate the optimal part info for a given

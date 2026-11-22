@@ -16,11 +16,6 @@ const MAX_ENCODED_WORD_LEN: usize = 75;
 const MAX_CONTENT_LEN: usize = MAX_ENCODED_WORD_LEN - "=?UTF-8?q?".len() - "?=".len();
 
 impl WordEncoder {
-    /// Encode returns the encoded-word form of s. If s is ASCII without special characters, it is returned unchanged.
-    /// The provided charset is the IANA charset name of s. It is case insensitive.
-    pub(crate) fn encode_value(&self, charset: &str, text: &str) -> String {
-        self.encode_bytes(charset, text.as_bytes())
-    }
 
     /// EncodeBytes is Encode for a Go string that may hold bytes that are not UTF-8 (user metadata read from disk or from
     /// the wire): invalid bytes are encoded one by one, like Go's `utf8.DecodeRuneInString` reports them.

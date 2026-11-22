@@ -12,7 +12,6 @@ pub const EXPIRES: &str = "Expires";
 pub const CONTENT_LENGTH: &str = "Content-Length";
 pub const CONTENT_LANGUAGE: &str = "Content-Language";
 pub const CONTENT_RANGE: &str = "Content-Range";
-pub(crate) const CONNECTION: &str = "Connection";
 pub const ACCEPT_RANGES: &str = "Accept-Ranges";
 pub const AMZ_BUCKET_REGION: &str = "X-Amz-Bucket-Region";
 pub const SERVER_INFO: &str = "Server";
@@ -197,10 +196,6 @@ pub const VERSION_ID: &str = "versionId";
 
 pub const PART_NUMBER: &str = "partNumber";
 
-// http headers sent to webhook targets
-// Reports the version of s3.lite server
-pub(crate) const SRV_VERSION: &str = "x-minio-version";
-pub(crate) const WEBHOOK_EVENT_PAYLOAD_COUNT: &str = "x-minio-webhook-payload-count";
 
 // The client-facing request headers that are also accepted under a neutral `x-s3lite-` spelling, as (neutral, upstream).
 // Only inputs a client chooses to send are listed: the replication, peer and storage headers carry wire semantics between

@@ -54,9 +54,6 @@ pub(crate) const DISK_ASSUME_UNKNOWN_SIZE: i64 = 1 << 30;
 // diskMinInodes is the minimum number of inodes we want free on a disk to perform writes.
 pub(crate) const DISK_MIN_INODES: i64 = 1000;
 
-// tlsClientSessionCacheSize is the cache size for client sessions.
-pub(crate) const TLS_CLIENT_SESSION_CACHE_SIZE: usize = 100;
-
 pub use s3lite_types::reloc::layout::{DisksLayout, PoolDisksLayout, ServerCtxt};
 
 // NOTE(port): Go package-level `var`s become `LazyLock<PLRwLock<T>>` statics (interior mutability);

@@ -11,10 +11,6 @@ pub fn strings_has_prefix_fold(text: &str, prefix: &str) -> bool {
         && (text.get(0..prefix.len()) == Some(prefix) || text.get(0..prefix.len()).is_some_and(|candidate| candidate.to_lowercase() == prefix.to_lowercase())) // strings.EqualFold
 }
 
-pub(crate) fn ptr<T>(value: T) -> Box<T> {
-    Box::new(value)
-}
-
 // sleepContext sleeps for d duration or until ctx is done.
 pub(crate) async fn sleep_context(ctx: &Ctx, duration: Duration) -> Result<()> {
     tokio::select! {
