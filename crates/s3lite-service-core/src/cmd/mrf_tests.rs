@@ -1,5 +1,6 @@
 //! The queue of partial writes: the list a drive keeps at shutdown, the operations that need no healing, and a queue that is
 //! closing, closed or full.
+use s3lite_time::Timestamp;
 use crate::cmd::*;
 use crate::prelude::*;
 use super::*;

@@ -1,5 +1,6 @@
 //! The statistics of the tiers over the last day: one bin per hour, moved forward with the clock, merged across nodes.
 
+use chrono::Timelike;
 use s3lite_time::Timestamp;
 use s3lite_service_core::cmd::DailyAllTierStats;
 use s3lite_service_core::cmd::LastDayTierStats;

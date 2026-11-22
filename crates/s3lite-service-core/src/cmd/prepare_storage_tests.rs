@@ -3,7 +3,6 @@
 //! the check that a peer answers.
 use crate::internal::logger;
 use std::fmt::Error;
-use crate::internal::logger;
 use super::*;
 use crate::cmd::AppState;
 use std::sync::Arc;

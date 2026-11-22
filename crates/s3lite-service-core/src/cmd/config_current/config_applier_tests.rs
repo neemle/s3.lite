@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::cmd::ConfigApplier;
 use anyhow::Result;
 use anyhow::anyhow;
-use crate::cmd::etcd;
+use s3lite_etcd::internal::config::etcd;
 use s3lite_kernel::domain::kernel::set;
 use s3lite_etcd::{EtcdClient, KvBackend, RawWatch};
 
