@@ -15,11 +15,6 @@ pub type LogChan = (Sender<Value>, Receiver<Value>);
 // logger = func(ctx context.Context, err error, id string, errKind ...any)
 pub type LogOnceFn = Arc<dyn Fn(CancellationToken, &Error, &str) + Send + Sync>;
 
-// os.IsNotExist
-pub(super) fn is_not_exist(err: &Error) -> bool {
-    err.downcast_ref::<std::io::Error>().is_some_and(|io_error| io_error.kind() == std::io::ErrorKind::NotFound)
-}
-
 // the suffix for the configured queue dir where the logs will be persisted.
 pub const KAFKA_LOGGER_EXTENSION: &str = ".kafka.log";
 
@@ -110,5 +105,5 @@ pub struct Target {
     pub(super) kconfig: Config,
 
     // weak handle on the owning Arc (set by New); lets the logger::Target interface reach Init(self: &Arc<Self>).
-    pub(super) self_ref: std::sync::OnceLock<std::sync::Weak<Target>>,
+    pub(super) self_ref: std::sync::Weak<Target>,
 }

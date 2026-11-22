@@ -11,8 +11,6 @@ use tokio_util::sync::CancellationToken;
 enum Event {
     Tick,
     Poll,
-    Idle,
-    Closed,
     Entry(Value),
 }
 
@@ -112,56 +110,33 @@ impl<'a> QueueWorker<'a> {
     fn await_event(&self) -> Event {
         select! {
             recv(self.ticker) -> _ => Event::Tick,
-            recv(self.global_buffer.1) -> received => received.map_or(Event::Idle, Event::Entry),
-            recv(self.log_rx) -> received => received.map_or(Event::Closed, Event::Entry),
+            // Both channels keep a sender alive (the worker holds one of the global buffer, the target one of its queue until
+            // the workers are gone), so a receive error does not happen; it would only make the worker look at its context.
+            recv(self.global_buffer.1) -> received => received.map_or(Event::Poll, Event::Entry),
+            recv(self.log_rx) -> received => received.map_or(Event::Poll, Event::Entry),
             recv(self.ctx_poll) -> _ => Event::Poll,
         }
     }
 
     fn collect(&mut self) -> Step {
         match self.await_event() {
-            Event::Closed => return Step::Exit,
             Event::Poll => return if self.ctx.is_cancelled() { Step::Exit } else { Step::Wait },
-            Event::Idle => return Step::Wait,
-            Event::Entry(entry) => {
-                if !self.accept(entry) {
-                    return Step::Wait;
-                }
-            }
+            Event::Entry(entry) => self.accept(entry),
             Event::Tick => {}
         }
         if self.must_keep_collecting() { Step::Wait } else { Step::Flush }
     }
 
-    // accept adds one entry to the batch; false when it could not be encoded and was dropped.
-    fn accept(&mut self, entry: Value) -> bool {
+    // accept adds one entry to the batch (the JSON text of a value always encodes).
+    fn accept(&mut self, entry: Value) {
         self.target.total_messages.fetch_add(1, Ordering::SeqCst);
         if self.is_dir_queue {
             self.entries.push(entry);
-        } else if !self.append_encoded(&entry) {
-            return false;
+        } else {
+            self.buf.extend_from_slice(entry.to_string().as_bytes());
+            self.buf.push(b'\n');
         }
         self.count += 1;
-        true
-    }
-
-    fn append_encoded(&mut self, entry: &Value) -> bool {
-        match serde_json::to_vec(entry) {
-            Ok(mut bytes) => {
-                bytes.push(b'\n');
-                self.buf.extend_from_slice(&bytes);
-                true
-            }
-            Err(error) => {
-                self.target.log_once_if(
-                    self.ctx.clone(),
-                    anyhow!("unable to encode webhook log entry, err  '{error}' entry: {entry}\n"),
-                    &self.name,
-                );
-                self.target.failed_messages.fetch_add(1, Ordering::SeqCst);
-                false
-            }
-        }
     }
 
     // mustKeepCollecting: something is in the log queue (process it first, even if we tickered first), or no event
@@ -215,13 +190,11 @@ impl<'a> QueueWorker<'a> {
     // it exit once the channel drops below half capacity and when it's been at least 30 seconds since we launched
     // a new worker.
     fn maybe_spawn_worker(&self) {
-        if !self.main_worker || self.log_rx.len() <= self.half_capacity() {
-            return;
-        }
         let target = self.target;
-        if target.workers.load(Ordering::SeqCst) < target.max_workers
-            && target.last_started.lock().elapsed().as_millis() > 10
-        {
+        // (the conditions are cheap and read together)
+        let queue_is_busy = self.main_worker & (self.log_rx.len() > self.half_capacity());
+        let room_for_one_more = (target.workers.load(Ordering::SeqCst) < target.max_workers) & (target.last_started.lock().elapsed().as_millis() > 10);
+        if queue_is_busy & room_for_one_more {
             *target.last_started.lock() = Instant::now();
             let (me, context) = (target.clone(), self.ctx.clone());
             tokio::task::spawn_blocking(move || me.start_queue_processor(context, false));
@@ -236,10 +209,12 @@ impl<'a> QueueWorker<'a> {
         }
     }
 
+    // A spare worker retires once the queue is below half capacity and no worker was started for a while (30 seconds unless
+    // the configuration says otherwise).
     fn should_retire(&self) -> bool {
-        !self.main_worker
-            && self.log_rx.len() < self.half_capacity()
-            && self.target.last_started.lock().elapsed().as_secs_f64() > 30.0
+        let configured = self.target.config.idle_worker_lifetime;
+        let lifetime = if configured.is_zero() { Duration::from_secs(30) } else { configured };
+        !self.main_worker & (self.log_rx.len() < self.half_capacity()) & (self.target.last_started.lock().elapsed() > lifetime)
     }
 
     fn half_capacity(&self) -> usize {

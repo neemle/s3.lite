@@ -41,11 +41,6 @@ pub(super) fn block_on<F: std::future::Future>(f: F) -> F::Output {
     s3lite_rt::block_on(f)
 }
 
-// os.IsNotExist
-pub(super) fn is_not_exist(err: &Error) -> bool {
-    err.downcast_ref::<std::io::Error>().is_some_and(|io_error| io_error.kind() == std::io::ErrorKind::NotFound)
-}
-
 // maxWorkers is the maximum number of concurrent http loggers
 pub const MAX_WORKERS: i64 = 16;
 
@@ -96,6 +91,10 @@ pub struct Config {
     pub transport: Option<Arc<dyn RoundTripper>>,
     #[serde(rename = "httpTimeout")]
     pub http_timeout: Duration,
+
+    // How long a spare worker stays after the last worker was started while the queue is short: zero is 30 seconds.
+    #[serde(skip)]
+    pub idle_worker_lifetime: Duration,
 
     // Custom logger
     #[serde(skip)]
@@ -155,7 +154,10 @@ pub struct Target {
     pub(super) http_timeout: Duration,
 
     // weak handle on the owning Arc (set by New); lets the logger::Target interface reach Init(self: &Arc<Self>).
-    pub(super) self_ref: std::sync::OnceLock<std::sync::Weak<Target>>,
+    pub(super) self_ref: std::sync::Weak<Target>,
+
+    // the endpoint of the configuration, which New insists on
+    pub(super) endpoint: String,
 }
 
 impl Target {
@@ -171,7 +173,7 @@ impl Target {
 
     // Endpoint returns the backend endpoint
     pub fn endpoint(&self) -> String {
-        self.config.endpoint.as_ref().unwrap().string()
+        self.endpoint.clone()
     }
 
     pub fn string(&self) -> String {
@@ -251,9 +253,7 @@ impl Target {
     fn store_log_once(&self) -> crate::internal::logger::LogOnce {
         let f = self.config.log_once_if.clone();
         Arc::new(move |context, error, id, _| {
-            if let Some(f) = &f
-                && let Some(error) = error
-            {
+            if let Some((f, error)) = f.as_ref().zip(error) {
                 f(context.to_token(), error, id);
             }
         })

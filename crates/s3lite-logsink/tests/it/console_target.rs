@@ -158,3 +158,72 @@ fn a_panicking_writer_does_not_poison_the_console_target() {
     mem_sink.deliver_entry(&entry).unwrap();
     let _ = Timestamp::now().is_zero();
 }
+
+struct BrokenWriter;
+
+impl Write for BrokenWriter {
+    fn write(&mut self, _bytes: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe))
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_writer_that_fails_is_an_error_of_every_kind_of_entry() {
+    let _e = clean();
+    let console_target = console::new(Box::new(BrokenWriter));
+    assert!(console_target.deliver_entry(&error_entry()).is_err(), "plain text");
+    let event = log::Entry { level: logger::EVENT_KIND.to_string(), message: "x".into(), ..Default::default() };
+    assert!(console_target.deliver_entry(&event).is_err(), "event text");
+    logger::enable_json();
+    let failed = console_target.deliver_entry(&error_entry());
+    logger::JSON_FLAG.store(false, Ordering::SeqCst);
+    logger::QUIET_FLAG.store(false, Ordering::SeqCst);
+    assert!(failed.is_err(), "json");
+}
+
+#[test]
+fn what_an_entry_does_not_have_is_left_out_of_the_text() {
+    let _e = clean();
+    let (test_target, buffer) = target();
+    let mut entry = error_entry();
+    entry.deployment_id = String::new();
+    entry.request_id = String::new();
+    entry.remote_host = String::new();
+    entry.host = String::new();
+    entry.user_agent = String::new();
+    entry.api = Some(log::API { name: "ListBuckets".into(), args: None });
+    entry.trace = Some(log::Trace {
+        message: "failed".into(),
+        source: vec![],
+        variables: HashMap::from([("count".to_string(), serde_json::json!(3)), ("final".to_string(), serde_json::json!(true)), ("blank".to_string(), serde_json::json!("")), ("name".to_string(), serde_json::json!("x"))]),
+    });
+    test_target.deliver_entry(&entry).unwrap();
+    let out = buffer.text();
+    assert!(out.contains("\nAPI: ListBuckets\n"), "an API without arguments has no parentheses: {out}");
+    for absent in ["DeploymentID", "RequestID", "RemoteHost", "UserAgent", "Host:", "blank"] {
+        assert!(!out.contains(absent), "{absent}: {out}");
+    }
+    let tags = out.lines().find(|line| line.contains("name=")).expect("the tags line");
+    let mut parts: Vec<&str> = tags.trim().split(", ").collect();
+    parts.sort_unstable();
+    assert_eq!(parts, ["count=3", "final=true", "name=\"x\""], "strings are quoted and other values print bare: {out}");
+}
+
+#[test]
+fn the_arguments_of_an_api_name_only_what_is_set() {
+    let _e = clean();
+    let (test_target, buffer) = target();
+    for (args, expected) in [
+        (log::Args { object: "o".into(), ..Default::default() }, "API: Get(, object=o)"),
+        (log::Args { version_id: "v9".into(), ..Default::default() }, "API: Get(, versionId=v9)"),
+        (log::Args { bucket: "b".into(), objects: vec![Default::default(), Default::default()], ..Default::default() }, "API: Get(bucket=b, multiObject=true, numberOfObjects=2)"),
+    ] {
+        let mut entry = error_entry();
+        entry.api = Some(log::API { name: "Get".into(), args: Some(args) });
+        test_target.deliver_entry(&entry).unwrap();
+        assert!(buffer.text().contains(expected), "{expected}: {}", buffer.text());
+    }
+}

@@ -194,14 +194,18 @@ pub fn get_cfg_val(env_name: &str, key: &str, default_value: &str) -> String {
     env::get_value(&env_name, default_value)
 }
 
-pub(crate) fn lookup_legacy_config_for_sub_sys(ctx: &Ctx, sub_sys: &str) -> Config {
+// The logger webhook targets that the legacy environment variables name.
+pub(crate) fn legacy_logger_webhook_config(ctx: &Ctx) -> Config {
     let mut cfg = new_config();
-    if sub_sys == config::LOGGER_WEBHOOK_SUB_SYS {
-        // Load HTTP logger from the environment if found
-        load_legacy_http_targets(ctx, LEGACY_ENV_LOGGER_HTTP_ENDPOINT, "logger-webhook-", &mut cfg.http);
-    } else if sub_sys == config::AUDIT_WEBHOOK_SUB_SYS {
-        load_legacy_http_targets(ctx, LEGACY_ENV_AUDIT_LOGGER_HTTP_ENDPOINT, "audit-webhook-", &mut cfg.audit_webhook);
-    }
+    // Load HTTP logger from the environment if found
+    load_legacy_http_targets(ctx, LEGACY_ENV_LOGGER_HTTP_ENDPOINT, "logger-webhook-", &mut cfg.http);
+    cfg
+}
+
+// The audit webhook targets that the legacy environment variables name.
+pub(crate) fn legacy_audit_webhook_config(ctx: &Ctx) -> Config {
+    let mut cfg = new_config();
+    load_legacy_http_targets(ctx, LEGACY_ENV_AUDIT_LOGGER_HTTP_ENDPOINT, "audit-webhook-", &mut cfg.audit_webhook);
     cfg
 }
 

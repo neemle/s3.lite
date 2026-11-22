@@ -192,3 +192,29 @@ fn validate_sub_sys_config_reports_the_lookup_error_and_ignores_unknown_sub_syst
     logger::validate_sub_sys_config(&ctx(), &bad, "no_such_subsys").unwrap();
     assert!(logger::lookup_config_for_sub_sys(&ctx(), &bad, "no_such_subsys").unwrap().http.is_empty());
 }
+
+#[test]
+fn numbers_and_durations_that_are_none_are_rejected_for_both_webhooks() {
+    let _e = clean();
+    for sub in [config::LOGGER_WEBHOOK_SUB_SYS, config::AUDIT_WEBHOOK_SUB_SYS] {
+        for (key, raw) in [("batch_size", "many"), ("max_retry", "many"), ("retry_interval", "soon"), ("http_timeout", "soon"), ("queue_size", "many"), ("queue_size", "0")] {
+            assert!(lookup(sub, &webhook(&[(key, raw.into())])).is_err(), "{sub} {key}={raw}");
+        }
+    }
+}
+
+#[test]
+fn the_audit_kafka_target_rejects_an_enable_flag_and_a_queue_size_that_are_none() {
+    let _e = clean();
+    let run = |kv: &[(&str, &str)]| logger::lookup_config_for_sub_sys(&ctx(), &scfg(config::AUDIT_KAFKA_SUB_SYS, config::DEFAULT, kv), config::AUDIT_KAFKA_SUB_SYS);
+    assert!(run(&[("enable", "perhaps"), ("brokers", "k:9092")]).is_err());
+    assert!(run(&[("enable", "on"), ("brokers", "k:9092"), ("queue_size", "many")]).is_err());
+}
+
+#[test]
+fn a_legacy_endpoint_variable_without_a_value_names_no_target() {
+    let _e = env_with(&[("S3LITE_LOGGER_HTTP_ENDPOINT", ""), ("S3LITE_AUDIT_LOGGER_HTTP_ENDPOINT", "")]);
+    let logger_config = logger::lookup_config_for_sub_sys(&ctx(), &config::Config::default(), config::LOGGER_WEBHOOK_SUB_SYS).unwrap();
+    let audit_config = logger::lookup_config_for_sub_sys(&ctx(), &config::Config::default(), config::AUDIT_WEBHOOK_SUB_SYS).unwrap();
+    assert!(logger_config.http.is_empty() && audit_config.audit_webhook.is_empty());
+}

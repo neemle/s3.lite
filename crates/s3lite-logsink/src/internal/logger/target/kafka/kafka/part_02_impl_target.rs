@@ -9,6 +9,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use crate::internal::logger::target::loggertypes as types;
 use crate::internal::once;
+use crate::internal::logger::target::stored::existing_only;
 use crate::internal::store;
 use crate::pkg::net as xnet;
 use super::*;
@@ -18,10 +19,7 @@ impl Target {
         if self.kconfig.brokers.is_empty() {
             return Err(anyhow!("no broker address found"));
         }
-        for broker in self.kconfig.brokers.iter() {
-            xnet::parse_host(&broker.string())?;
-        }
-        Ok(())
+        self.kconfig.brokers.iter().try_for_each(|broker| xnet::parse_host(&broker.string()).map(|_host| ()))
     }
 
     // Name returns the name of the target
@@ -69,7 +67,8 @@ impl Target {
             let me = self.clone();
             return self.init_kafka_once.execute(move || me.init());
         }
-        self.init()?;
+        // (through the once: a send that runs after Cancel must find the producer gone, not dial a new one)
+        self.init_kafka_once.execute(|| self.init())?;
         let me = self.clone();
         tokio::task::spawn_blocking(move || me.start_kafka_logger());
         Ok(())
@@ -93,9 +92,7 @@ impl Target {
     fn store_log_once(&self) -> crate::internal::logger::LogOnce {
         let f = self.kconfig.log_once.clone();
         Arc::new(move |context, error, id, _| {
-            if let Some(f) = &f
-                && let Some(error) = error
-            {
+            if let Some((f, error)) = f.as_ref().zip(error) {
                 f(context.to_token(), error, id);
             }
         })
@@ -132,12 +129,13 @@ impl Target {
     }
 
     pub fn send(&self, entry: Value) -> Result<()> {
-        self.init_kafka_once.execute(|| self.init())?;
-        let log_json = serde_json::to_vec(&entry)?;
-        let producer = self.producer.lock().clone().ok_or_else(|| anyhow!("kafka: the producer is not connected"))?;
-        let result = s3lite_rt::block_on(producer.send_unkeyed(&self.kconfig.topic, log_json));
-        self.status.store(if result.is_err() { STATUS_OFFLINE } else { STATUS_ONLINE }, Ordering::SeqCst);
-        Ok(result?)
+        // a cancelled target has dropped its producer
+        let producer = self.init_kafka_once.execute(|| self.init()).and_then(|()| self.producer.lock().clone().ok_or_else(|| anyhow!("kafka: the producer is not connected")));
+        producer.and_then(|producer| {
+            let result = s3lite_rt::block_on(producer.send_unkeyed(&self.kconfig.topic, entry.to_string().into_bytes()));
+            self.status.store(if result.is_err() { STATUS_OFFLINE } else { STATUS_ONLINE }, Ordering::SeqCst);
+            result.map_err(Error::from)
+        })
     }
 
     // the producer settings: SASL, TLS and the dial / produce deadline of the target configuration
@@ -181,8 +179,7 @@ impl Target {
     pub fn deliver_entry(&self, ctx: CancellationToken, entry: Value) -> Result<()> {
         if let Some(state) = self.store.read().clone() {
             // save the entry to the queue store which will be replayed to the target.
-            state.put(entry)?;
-            return Ok(());
+            return state.put(entry).map(|_key| ());
         }
         let guard = self.log_ch.read();
         let Some((sender, _)) = &*guard else { return Ok(()) };
@@ -208,32 +205,26 @@ impl Target {
     // SendFromStore - reads the log from store and sends it to kafka.
     pub fn send_from_store(&self, key: store::Key) -> Result<()> {
         let state = self.store.read().clone().unwrap();
-        let audit_entry = match state.get_value(&key) {
-            Ok(value) => value,
-            Err(error) => {
-                if is_not_exist(&error) {
-                    return Ok(());
-                }
-                return Err(error);
-            }
-        };
-        self.total_messages.fetch_add(1, Ordering::SeqCst);
-        if let Err(error) = self.send(audit_entry) {
-            self.failed_messages.fetch_add(1, Ordering::SeqCst);
-            return Err(error);
-        }
-        // Delete the event from store.
-        state.delete_key(&key)
+        existing_only(state.get_value(&key)).and_then(|stored| {
+            stored.map_or(Ok(()), |audit_entry| {
+                self.total_messages.fetch_add(1, Ordering::SeqCst);
+                self.send(audit_entry)
+                    .inspect_err(|_| {
+                        self.failed_messages.fetch_add(1, Ordering::SeqCst);
+                    })
+                    // Delete the event from store.
+                    .and_then(|()| state.delete_key(&key))
+            })
+        })
     }
 
     // Cancel - cancels the target
     pub fn cancel(&self) {
         // If queuestore is configured, cancel it's context to
         // stop the replay go-routine.
-        if self.store.read().is_some()
-            && let Some(cancel) = self.store_ctx_cancel.lock().as_ref() {
-                cancel.cancel();
-            }
+        if let Some(cancel) = self.store_ctx_cancel.lock().as_ref() {
+            cancel.cancel();
+        }
 
         // Set logch to nil and close it.
         // This will block all Send operations,
@@ -269,7 +260,7 @@ impl store::Target for Target {
 // New initializes a new logger target which
 // sends log over http to the specified endpoint
 pub fn new(config: Config) -> Arc<Target> {
-    let target = Arc::new(Target {
+    let target = Arc::new_cyclic(|self_ref| Target {
         status: AtomicI32::new(STATUS_OFFLINE),
         total_messages: AtomicI64::new(0),
         failed_messages: AtomicI64::new(0),
@@ -281,9 +272,8 @@ pub fn new(config: Config) -> Arc<Target> {
         init_queue_store_once: once::Init::default(),
         producer: parking_lot::Mutex::new(None),
         kconfig: config,
-        self_ref: std::sync::OnceLock::new(),
+        self_ref: self_ref.clone(),
     });
-    let _ = target.self_ref.set(Arc::downgrade(&target));
     target
 }
 
@@ -300,10 +290,9 @@ impl crate::internal::logger::Target for Target {
         Target::stats(self)
     }
     async fn initialize(&self, ctx: &Ctx) -> Result<()> {
-        let Some(me) = self.self_ref.get().and_then(std::sync::Weak::upgrade) else {
-            return Err(anyhow!("target was not created by New"));
-        };
-        Target::initialize(&me, ctx).await
+        // the owning Arc outlives every call made through it; a dropped one has nothing to initialize
+        let initialized = futures::future::OptionFuture::from(self.self_ref.upgrade().map(|me| async move { Target::initialize(&me, ctx).await })).await;
+        initialized.unwrap_or(Err(anyhow!("target was dropped")))
     }
     fn is_online(&self, ctx: &Ctx) -> bool {
         Target::is_online(self, ctx.to_token())
@@ -328,10 +317,10 @@ fn entry_to_value(entry: &dyn std::any::Any) -> Result<Value> {
         return Ok(value.clone());
     }
     if let Some(log_entry) = entry.downcast_ref::<crate::admin_types::logger::log::Entry>() {
-        return Ok(serde_json::to_value(log_entry)?);
+        return serde_json::to_value(log_entry).map_err(Error::from);
     }
     if let Some(audit_entry) = entry.downcast_ref::<crate::admin_types::logger::audit::Entry>() {
-        return Ok(serde_json::to_value(audit_entry)?);
+        return serde_json::to_value(audit_entry).map_err(Error::from);
     }
     Err(anyhow!("unexpected log entry structure"))
 }

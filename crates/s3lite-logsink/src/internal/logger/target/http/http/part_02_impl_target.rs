@@ -5,6 +5,7 @@ use std::sync::atomic::Ordering;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use crate::internal::logger::target::loggertypes as types;
+use crate::internal::logger::target::stored::existing_only;
 use crate::internal::store;
 use super::*;
 use super::queue_worker::QueueWorker;
@@ -37,27 +38,16 @@ impl Target {
     // SendFromStore - reads the log from store and sends it to webhook.
     pub fn send_from_store(&self, key: store::Key) -> Result<()> {
         let state = self.store.read().clone().unwrap();
-        let event_data = match state.get_raw(&key) {
-            Ok(value) => value,
-            Err(error) => {
-                if is_not_exist(&error) {
-                    return Ok(());
-                }
-                return Err(error);
-            }
-        };
-
-        let mut count: isize = 1;
-        let parts: Vec<&str> = key.name.split(':').collect();
-        if parts.len() == 2 {
-            count = parts[0].parse::<isize>()?;
-        }
-
-        let payload = Payload { bytes: &event_data, count, content_type: &self.payload_type };
-        block_on(self.send(CancellationToken::new(), &payload, self.http_timeout))?;
-
-        // Delete the event from store.
-        state.delete_key(&key)
+        existing_only(state.get_raw(&key)).and_then(|stored| {
+            stored.map_or(Ok(()), |event_data| {
+                batch_count(&key.name).and_then(|count| {
+                    let payload = Payload { bytes: &event_data, count, content_type: &self.payload_type };
+                    block_on(self.send(CancellationToken::new(), &payload, self.http_timeout))
+                        // Delete the event from store.
+                        .and_then(|()| state.delete_key(&key))
+                })
+            })
+        })
     }
 
     // Send the log message 'entry' to the http target.
@@ -72,12 +62,11 @@ impl Target {
             return Ok(());
         }
 
-        let guard = self.log_ch.read();
-        let Some((sender, _)) = &*guard else { return Ok(()) };
-
-        match sender.try_send(entry) {
+        // the channel is gone once Cancel ran (an entry that raced it is dropped)
+        self.log_ch.read().as_ref().map_or(Ok(()), |(sender, _)| match sender.try_send(entry) {
             Ok(()) => {
                 self.total_messages.fetch_add(1, Ordering::SeqCst);
+                Ok(())
             }
             Err(_) => {
                 if ctx.is_cancelled() {
@@ -87,11 +76,9 @@ impl Target {
                 }
                 self.total_messages.fetch_add(1, Ordering::SeqCst);
                 self.failed_messages.fetch_add(1, Ordering::SeqCst);
-                return Err(anyhow!("log buffer full"));
+                Err(anyhow!("log buffer full"))
             }
-        }
-
-        Ok(())
+        })
     }
 
     // Cancel - cancels the target.
@@ -152,10 +139,9 @@ impl crate::internal::logger::Target for Target {
         Target::stats(self)
     }
     async fn initialize(&self, ctx: &Ctx) -> Result<()> {
-        let Some(me) = self.self_ref.get().and_then(std::sync::Weak::upgrade) else {
-            return Err(anyhow!("target was not created by New"));
-        };
-        Target::initialize(&me, ctx).await
+        // the owning Arc outlives every call made through it; a dropped one has nothing to initialize
+        let initialized = futures::future::OptionFuture::from(self.self_ref.upgrade().map(|me| async move { Target::initialize(&me, ctx).await })).await;
+        initialized.unwrap_or(Err(anyhow!("target was dropped")))
     }
     fn is_online(&self, ctx: &Ctx) -> bool {
         Target::is_online(self, ctx.to_token())
@@ -180,10 +166,18 @@ fn entry_to_value(entry: &dyn std::any::Any) -> Result<Value> {
         return Ok(value.clone());
     }
     if let Some(log_entry) = entry.downcast_ref::<crate::admin_types::logger::log::Entry>() {
-        return Ok(serde_json::to_value(log_entry)?);
+        return serde_json::to_value(log_entry).map_err(Error::from);
     }
     if let Some(audit_entry) = entry.downcast_ref::<crate::admin_types::logger::audit::Entry>() {
-        return Ok(serde_json::to_value(audit_entry)?);
+        return serde_json::to_value(audit_entry).map_err(Error::from);
     }
     Err(anyhow!("unexpected log entry structure"))
+}
+
+// The number of events a stored entry holds: the name of a batch is `<count>:<name>`, any other entry holds one.
+fn batch_count(name: &str) -> Result<isize> {
+    match name.split(':').collect::<Vec<&str>>().as_slice() {
+        [count, _] => count.parse::<isize>().map_err(Error::from),
+        _ => Ok(1),
+    }
 }

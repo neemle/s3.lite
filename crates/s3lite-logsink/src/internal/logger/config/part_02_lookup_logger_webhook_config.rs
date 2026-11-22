@@ -184,10 +184,10 @@ fn parse_http_timeout(value: &str) -> Result<Duration> {
 pub fn lookup_config_for_sub_sys(ctx: &Ctx, scfg: &config::Config, sub_sys: &str) -> Result<Config> {
     let mut cfg = Config::default();
     if sub_sys == config::LOGGER_WEBHOOK_SUB_SYS {
-        cfg = lookup_legacy_config_for_sub_sys(ctx, config::LOGGER_WEBHOOK_SUB_SYS);
+        cfg = legacy_logger_webhook_config(ctx);
         cfg = lookup_logger_webhook_config(scfg, cfg)?;
     } else if sub_sys == config::AUDIT_WEBHOOK_SUB_SYS {
-        cfg = lookup_legacy_config_for_sub_sys(ctx, config::AUDIT_WEBHOOK_SUB_SYS);
+        cfg = legacy_audit_webhook_config(ctx);
         cfg = lookup_audit_webhook_config(scfg, cfg)?;
     } else if sub_sys == config::AUDIT_KAFKA_SUB_SYS {
         cfg.audit_kafka = HashMap::new();

@@ -180,3 +180,87 @@ fn log_entries_of_the_server_are_converted_to_json() {
     assert_eq!(target.stats().queue_length, 3);
     target.cancel();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_cancelled_target_has_no_producer_and_no_logger_loop_to_start() {
+    let _e = clean();
+    let broker = broker_with(BrokerSettings::default()).await;
+    let target = kafka::new(config_for(&broker));
+    target.initialize(&ctx()).await.unwrap();
+    stop(&target).await;
+    let error = target.send(json!({"late": true})).unwrap_err();
+    assert!(error.to_string().contains("the producer is not connected"), "{error}");
+    let started = target.clone();
+    tokio::task::spawn_blocking(move || started.start_kafka_logger()).await.unwrap();
+    assert!(broker.produced().is_empty());
+}
+
+#[test]
+fn a_full_buffer_is_no_error_for_a_cancelled_caller() {
+    let _e = clean();
+    let mut small = kafka::Config { queue_size: 1, ..Default::default() };
+    small.enabled = true;
+    let target = kafka::new(small);
+    target.deliver_entry(CancellationToken::new(), json!(1)).unwrap();
+    assert_eq!(target.deliver_entry(CancellationToken::new(), json!(2)).unwrap_err().to_string(), "log buffer full");
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    target.deliver_entry(cancelled, json!(3)).unwrap();
+    assert_eq!(target.stats().failed_messages, 1);
+    target.cancel();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refused_message_without_a_callback_is_counted_and_not_logged() {
+    let _e = clean();
+    let broker = broker_with(BrokerSettings { produce_error: 87, ..Default::default() }).await;
+    let target = kafka::new(config_for(&broker));
+    target.initialize(&ctx()).await.unwrap();
+    target.deliver_entry(CancellationToken::new(), json!({"refused": 1})).unwrap();
+    wait_for("the failure", || target.stats().failed_messages >= 1);
+    stop(&target).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_replay_that_is_refused_is_logged_through_the_callback_of_the_configuration() {
+    let _e = clean();
+    let directory = queue_dir("replay-log");
+    let broker = broker_with(BrokerSettings { produce_error: 87, ..Default::default() }).await;
+    let mut settings = config_for(&broker);
+    settings.queue_dir = directory.to_string_lossy().to_string();
+    let seen: Arc<parking_lot::Mutex<Vec<String>>> = Arc::default();
+    let sink = seen.clone();
+    settings.log_once = Some(Arc::new(move |_context, error, id| sink.lock().push(format!("{id}: {error}"))));
+    let target = kafka::new(settings);
+    target.initialize(&ctx()).await.unwrap();
+    target.deliver_entry(CancellationToken::new(), json!({"refused": 1})).unwrap();
+    wait_for("the replay to be logged", || seen.lock().iter().any(|line| line.contains("unable to send log entry to 'minio-kafka-audit'")));
+    stop(&target).await;
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_log_sink_interface_forwards_to_the_kafka_target() {
+    let _e = clean();
+    let broker = broker_with(BrokerSettings::default()).await;
+    let target = kafka::new(config_for(&broker));
+    let sink: Arc<dyn LogSink> = target.clone();
+    assert_eq!((sink.endpoint().as_str(), sink.stats().queue_length), ("kafka", 0));
+    assert!(!sink.is_online(&ctx()));
+    sink.initialize(&ctx()).await.unwrap();
+    assert!(sink.is_online(&ctx()));
+    assert!(sink.as_any().downcast_ref::<kafka::Target>().is_some());
+    sink.cancel();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_send_before_the_initialization_connects_the_producer_first() {
+    let _e = clean();
+    let broker = broker_with(BrokerSettings::default()).await;
+    let target = kafka::new(config_for(&broker));
+    let sending = target.clone();
+    tokio::task::spawn_blocking(move || sending.send(json!({"early": true}))).await.unwrap().unwrap();
+    assert_eq!(produced_json(&broker), [json!({"early": true})]);
+    assert!(target.is_online(CancellationToken::new()));
+    stop(&target).await;
+}

@@ -33,9 +33,8 @@ pub fn create_or_adjust_global_buffer(current_tgt: &Target, new_tgt: &Target) {
         let replacement: LogChan = bounded(required_cap as usize);
         let sender = replacement.0.clone();
         bufs.insert(name, replacement);
-        if let Some(cb) = &current_buff {
-            move_queued(&cb.1, &sender);
-        }
+        // (a buffer is only replaced when there is one: a new buffer has the capacity that was asked for)
+        current_buff.iter().for_each(|cb| move_queued(&cb.1, &sender));
     }
 }
 
@@ -62,13 +61,14 @@ fn batch_worker_limit(config: &mut Config) -> i64 {
 // sends log over http to the specified endpoint
 pub fn new(config: Config) -> Result<Arc<Target>> {
     let mut config = config;
+    let Some(endpoint) = config.endpoint.as_ref().map(|url| url.string()) else { return Err(anyhow!("the endpoint of a webhook target is not set")) };
     let max_workers_n = batch_worker_limit(&mut config);
     let payload_type = if config.batch_size > 1 { String::new() } else { "application/json".to_string() };
 
     let log_ch = bounded::<Value>(config.queue_size.max(0) as usize);
     let batch_size = config.batch_size;
     let http_timeout = config.http_timeout;
-    let target = Target {
+    let target = Arc::new_cyclic(|self_ref| Target {
         total_messages: AtomicI64::new(0),
         failed_messages: AtomicI64::new(0),
         status: AtomicI32::new(STATUS_OFFLINE),
@@ -85,13 +85,12 @@ pub fn new(config: Config) -> Result<Arc<Target>> {
         init_queue_once: once::Init::default(),
         config,
         http_timeout,
-        self_ref: std::sync::OnceLock::new(),
-    };
+        self_ref: self_ref.clone(),
+        endpoint,
+    });
 
     // Go copies a configured `*http.Transport` and sets `Config.Proxy` on the copy. The transport here is an opaque
     // `RoundTripper` (the settings of the transport behind it are not reachable) and, as before, `Config.Proxy` is
     // not applied to it; the default transport honours the proxy environment variables.
-    let shared = Arc::new(target);
-    let _ = shared.self_ref.set(Arc::downgrade(&shared));
-    Ok(shared)
+    Ok(target)
 }

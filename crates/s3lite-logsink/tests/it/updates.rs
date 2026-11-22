@@ -102,3 +102,41 @@ async fn an_audit_kafka_target_whose_init_fails_is_still_registered_and_webhooks
     assert!(errs.is_empty());
     assert_eq!(names(&logger::audit_targets()), vec!["keep"]);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_webhook_that_cannot_start_or_be_built_is_reported_and_the_others_still_replace_the_old_ones() {
+    let _e = clean();
+    let srv = server(200);
+    // an old http target that the new configuration does not name, and a sink that only claims to be one
+    let old = http::new(cfg(&srv, "old")).unwrap();
+    let impostor = MemSink::http("impostor");
+    logger::SYSTEM_TARGETS.set(vec![old.clone() as Arc<dyn LogSink>, impostor]);
+    let file = std::env::temp_dir().join(format!("s3lite-logsink-update-{}", std::process::id()));
+    std::fs::write(&file, b"x").unwrap();
+    let mut unusable_queue = cfg(&srv, "queue");
+    unusable_queue.queue_dir = file.to_string_lossy().to_string();
+    let mut no_endpoint = cfg(&srv, "no-endpoint");
+    no_endpoint.endpoint = None;
+    let configs = HashMap::from([("fine".to_string(), cfg(&srv, "fine")), ("queue".to_string(), unusable_queue), ("no-endpoint".to_string(), no_endpoint)]);
+    let errors = logger::update_http_webhooks(&ctx(), &configs).await;
+    let mut texts: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    texts.sort();
+    assert_eq!(texts.len(), 2, "{texts:?}");
+    assert!(texts[0].contains("endpoint of a webhook target is not set") && texts[1].contains("unable to initialize the queue store"), "{texts:?}");
+    let registered = names(&logger::system_targets());
+    assert!(registered.contains(&"fine".to_string()) && registered.contains(&"queue".to_string()) && !registered.contains(&"old".to_string()), "{registered:?}");
+    stop_all(logger::system_targets()).await;
+    let _ = std::fs::remove_file(&file);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_audit_kafka_target_that_connects_is_registered_without_errors() {
+    use s3lite_testkit::kafka_broker::{BrokerSettings, FakeKafka};
+    let _e = clean();
+    let broker = FakeKafka::start(BrokerSettings { topics: vec![("audit".to_string(), 1)], ..Default::default() }).await;
+    let mut kcfg = logger::new_config();
+    kcfg.audit_kafka.insert("k".to_string(), s3lite_logsink::internal::logger::target::kafka::Config { enabled: true, brokers: vec![xnet::parse_host(broker.address()).unwrap()], topic: "audit".into(), queue_size: 4, ..Default::default() });
+    assert!(logger::update_audit_kafka_targets(&ctx(), &kcfg).await.is_empty());
+    assert_eq!(names(&logger::audit_targets()), vec!["kafka"]);
+    stop_all(logger::audit_targets()).await;
+}

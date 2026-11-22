@@ -35,18 +35,14 @@ impl Target {
         let Some(entry) = log_entry.downcast_ref::<log::Entry>() else { return Err(anyhow!("Uexpected log entry structure")) };
         let mut out = self.output.lock();
         if logger::is_json() {
-            let log_json = serde_json::to_string(&entry)?;
-            writeln!(out, "{log_json}")?;
-            return Ok(());
+            return serde_json::to_string(&entry).map_err(Error::from).and_then(|log_json| writeln!(out, "{log_json}").map_err(Error::from));
         }
 
         if entry.level == logger::EVENT_KIND {
-            writeln!(out, "{}", entry.message)?;
-            return Ok(());
+            return writeln!(out, "{}", entry.message).map_err(Error::from);
         }
 
-        writeln!(out, "{}", format_plain(entry))?;
-        Ok(())
+        writeln!(out, "{}", format_plain(entry)).map_err(Error::from)
     }
 }
 
