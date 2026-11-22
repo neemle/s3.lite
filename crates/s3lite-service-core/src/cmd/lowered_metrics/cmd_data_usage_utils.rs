@@ -1,6 +1,7 @@
 //! Items lowered out of `cmd/data_usage_utils` so that the crates form a DAG (services split, phase A).
 
 use s3lite_types::cmd::DataUsageInfo;
+use crate::cmd::TiersState;
 use std::collections::HashMap;
 use crate::cmd::MetricV2;
 use crate::cmd::get_cluster_transitioned_bytes_md;
