@@ -39,7 +39,7 @@ fn ldap_user_with_provider(auth: &AuthCtx<'_>, user: &str, validate: bool) -> Re
     if auth.iam.iam_sys.get_users_sys_type() != LDAP_USERS_SYS_TYPE {
         return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
     }
-    let ldap_config = auth.iam.iam_sys.ldap_config.read();
+    let ldap_config = auth.iam.iam_sys.ldap_config().read();
     let found = ldap_config.get_validated_dn_for_username(user).ok().flatten().map(|result| result.norm_dn);
     accepted_ldap_user(found, user, validate, ldap_config.parses_as_dn(user))
 }
@@ -88,7 +88,7 @@ pub fn populate_provider_info_from_claims(auth: &AuthCtx<'_>, claims: &HashMap<S
 
 pub(crate) fn get_open_id_cfg_name_from_claims_with(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> (String, bool) {
     let server_config = auth.cfg.server_config.read().clone().unwrap_or_default();
-    let configs = auth.iam.iam_sys.open_id_config.read().get_config_list(&server_config).unwrap_or_default();
+    let configs = auth.iam.iam_sys.open_id_config().read().get_config_list(&server_config).unwrap_or_default();
     match config_name_of_role(&configs, claims.get(ROLE_ARN_CLAIM)) {
         Some(name) => (name, true),
         None => (String::new(), false),
@@ -108,7 +108,7 @@ pub(crate) fn get_open_id_info_from_claims_with(auth: &AuthCtx<'_>, claims: &Has
     }
 
     let (display_name_claim, id_claim) = {
-        let config = auth.iam.iam_sys.open_id_config.read();
+        let config = auth.iam.iam_sys.open_id_config().read();
         (config.get_user_readable_claim(&cfg_name), config.get_user_id_claim(&cfg_name))
     };
     open_id_info(&cfg_name, (&display_name_claim, &id_claim), claims)

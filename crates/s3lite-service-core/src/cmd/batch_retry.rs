@@ -247,11 +247,5 @@ pub fn batch_service_unavailable(err: &Error) -> APIError {
 // initStore precedes the first successful cache load. During that interval a
 // missing identity or policy is not a revocation decision, including for root.
 pub fn batch_iam_ready(iam: &IamState) -> bool {
-    let Some(sys) = iam.iam_sys.as_ref() else { return false };
-    let _g = sys.lock_exclusive();
-    if sys.store.read().is_none() {
-        return false;
-    }
-    // select { case <-sys.configLoaded: return true; default: return false }
-    sys.config_loaded.is_cancelled()
+    iam.iam_sys.as_ref().is_some_and(|sys| sys.ready_for_decisions())
 }

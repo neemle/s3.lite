@@ -45,7 +45,7 @@ const OPERATION_TIMEOUT: Duration = Duration::from_secs(10);
 /// The status of the LDAP identity provider, when it is enabled.
 fn ldap_status(app: &'static AppState) -> admin_types::LDAP {
     let mut ldap = admin_types::LDAP::default();
-    let ldap_cfg = app.iam.iam_sys.ldap_config.read().clone();
+    let ldap_cfg = app.iam.iam_sys.ldap_config().read().clone();
     if !ldap_cfg.enabled() {
         return ldap;
     }

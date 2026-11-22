@@ -46,13 +46,13 @@ pub(crate) static REVOCATION_HEAL_LAST_SUCCESS_MD: LazyLock<MetricDescriptor> = 
 /// loadClusterIAMMetrics - `MetricsLoaderFn` for cluster IAM metrics.
 pub(crate) fn load_cluster_iam_metrics(app: &AppState, _: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     // The store exists once the IAM is initialized.
-    for store in app.iam.iam_sys.store.read().clone().iter() {
+    for store in app.iam.iam_sys.try_store().iter() {
         metrics.set(REVOCATION_RECORDS, store.revision_index().count() as f64, &[]);
     }
     metrics.set(REVOCATION_HEAL_FAILURES, app.repl.site_replication_sys.iam_revision_metrics.heal_failures.load(Ordering::SeqCst) as f64, &[]);
     metrics.set(REVOCATION_HEAL_DURATION_MILLIS, app.repl.site_replication_sys.iam_revision_metrics.heal_duration_millis.load(Ordering::SeqCst) as f64, &[]);
     metrics.set(REVOCATION_HEAL_LAST_SUCCESS, app.repl.site_replication_sys.iam_revision_metrics.heal_last_success.load(Ordering::SeqCst) as f64, &[]);
-    metrics.set(LAST_SYNC_DURATION_MILLIS, app.iam.iam_sys.last_refresh_duration_milliseconds.load(Ordering::SeqCst) as f64, &[]);
+    metrics.set(LAST_SYNC_DURATION_MILLIS, app.iam.iam_sys.last_refresh_duration_milliseconds() as f64, &[]);
     // Go: (*AuthNPlugin)(nil).Metrics() returns empty metrics when no plugin is configured
     let plugin_auth_n_metrics = app.iam.auth_n_plugin.as_ref().map_or_default(|plugin| plugin.metrics());
     metrics.set(PLUGIN_AUTHN_SERVICE_FAILED_REQUESTS_MINUTE, plugin_auth_n_metrics.failed_requests as f64, &[]);
@@ -61,12 +61,12 @@ pub(crate) fn load_cluster_iam_metrics(app: &AppState, _: &Ctx, metrics: &mut Me
     metrics.set(PLUGIN_AUTHN_SERVICE_SUCC_AVG_RTT_MS_MINUTE, plugin_auth_n_metrics.avg_succ_rtt_ms, &[]);
     metrics.set(PLUGIN_AUTHN_SERVICE_SUCC_MAX_RTT_MS_MINUTE, plugin_auth_n_metrics.max_succ_rtt_ms, &[]);
     metrics.set(PLUGIN_AUTHN_SERVICE_TOTAL_REQUESTS_MINUTE, plugin_auth_n_metrics.total_requests as f64, &[]);
-    let last_sync_time = app.iam.iam_sys.last_refresh_time_unix_nano.load(Ordering::SeqCst);
+    let last_sync_time = app.iam.iam_sys.last_refresh_time_unix_nano();
     if last_sync_time != 0 {
         let now_nano = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_nanos() as u64;
         metrics.set(SINCE_LAST_SYNC_MILLIS, (now_nano.wrapping_sub(last_sync_time) / 1_000_000) as f64, &[]);
     }
-    metrics.set(SYNC_FAILURES, app.iam.iam_sys.total_refresh_failures.load(Ordering::SeqCst) as f64, &[]);
-    metrics.set(SYNC_SUCCESSES, app.iam.iam_sys.total_refresh_successes.load(Ordering::SeqCst) as f64, &[]);
+    metrics.set(SYNC_FAILURES, app.iam.iam_sys.total_refresh_failures() as f64, &[]);
+    metrics.set(SYNC_SUCCESSES, app.iam.iam_sys.total_refresh_successes() as f64, &[]);
     Ok(())
 }

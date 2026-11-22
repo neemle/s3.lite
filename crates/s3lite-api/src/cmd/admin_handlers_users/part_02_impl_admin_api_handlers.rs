@@ -124,7 +124,7 @@ impl AdminAPIHandlers {
             return Err(call.fail(ERR_ADMIN_RESOURCE_INVALID_ARGUMENT));
         }
         // No internal group manipulation in this API when LDAP is enabled.
-        if iam.ldap_config.read().enabled() {
+        if iam.ldap_config().read().enabled() {
             return Err(call.not_allowed());
         }
         call.or_fail(iam.add_users_to_group(&call.ctx, &upd_req.group, upd_req.members.clone()).await)

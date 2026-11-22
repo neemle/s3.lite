@@ -79,7 +79,7 @@ async fn the_failed_logins_of_one_source_are_throttled_and_other_sources_are_not
 async fn a_login_that_the_directory_could_not_answer_does_not_count_against_the_source() {
     let (server, _directory) = start_with_ldap("sts-upstream").await;
     let closing = LdapServer::plain(|_| vec![Out::Close]);
-    let mut config = server.app.iam.iam_sys.ldap_config.read().clone();
+    let mut config = server.app.iam.iam_sys.ldap_config().read().clone();
     config.ldap.server_addr = closing.addr();
     *server.app.iam.iam_sys.ldap_config.write() = config;
     for attempt in 0..(STS_LDAP_LOGIN_BURST + 2) {

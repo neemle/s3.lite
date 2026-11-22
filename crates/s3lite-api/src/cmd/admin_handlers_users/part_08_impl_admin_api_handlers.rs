@@ -120,7 +120,7 @@ impl AdminAPIHandlers {
 
     /// The normalized form (an LDAP DN) of a user or group that must exist in LDAP.
     fn validated_ldap_entity(&self, call: &AdminCall, entity_name: &str, is_group: bool) -> std::result::Result<String, AdminErr> {
-        let ldap = self.app.iam.iam_sys.ldap_config.read();
+        let ldap = self.app.iam.iam_sys.ldap_config().read();
         let (found, missing) = if is_group {
             let res = ldap.get_validated_group_dn(None, entity_name);
             (res.map(|(dn, under_base_dn)| dn.filter(|_| under_base_dn)), IamError::NoSuchGroup)

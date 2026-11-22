@@ -9,6 +9,7 @@
 pub(crate) mod rt;
 pub(crate) mod cfg;
 pub mod iam;
+pub(crate) mod iam_hub;
 pub mod buckets;
 pub mod notify;
 pub(crate) mod repl;
@@ -24,6 +25,7 @@ pub(crate) mod life;
 pub use rt::*;
 pub use cfg::*;
 pub use iam::*;
+pub use iam_hub::*;
 pub use buckets::*;
 pub use notify::*;
 pub use repl::*;

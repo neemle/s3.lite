@@ -61,7 +61,7 @@ impl AdminAPIHandlers {
         }
         let ureq: admin_types::AddOrUpdateUserReq = call.json_body(MAX_E_CONFIG_JSON_SIZE).await?;
         // We don't allow internal user creation with LDAP enabled for now.
-        if self.app.iam.iam_sys.ldap_config.read().enabled() {
+        if self.app.iam.iam_sys.ldap_config().read().enabled() {
             return Err(call.not_allowed());
         }
         let updated_at = call.or_fail(self.app.iam.iam_sys.create_user(&call.ctx, &access_key, ureq.clone()).await)?;

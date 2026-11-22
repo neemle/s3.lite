@@ -60,7 +60,7 @@ impl SiteReplicationSys {
         }
         // We don't allow internal user creation with LDAP enabled for now
         // (both sites must have LDAP disabled).
-        if iam_sys.ldap_config.read().enabled() {
+        if iam_sys.ldap_config().read().enabled() {
             return Err(sentinel!(IamError::IAMActionNotAllowed));
         }
         iam_sys.create_user(ctx, access_key, user_req).await.map(|_| ())
@@ -98,7 +98,7 @@ impl SiteReplicationSys {
         if !has_snapshot && !update_request.status.is_empty() && update_request.members.is_empty() {
             return iam_sys.set_group_status(ctx, &update_request.group, enabled).await.map(|_| ());
         }
-        if iam_sys.ldap_config.read().enabled() {
+        if iam_sys.ldap_config().read().enabled() {
             // We don't allow internal group manipulation in this API when
             // LDAP is enabled for now (both sites must have LDAP disabled).
             return Err(sentinel!(IamError::IAMActionNotAllowed));
@@ -197,7 +197,7 @@ impl SiteReplicationSys {
 
     /// Validates that the user or group exists in LDAP and returns the normalized form of its name (an LDAP DN).
     fn ldap_entity_name(&self, ctx: &s3lite_ctx::Ctx, entity_name: &str, is_group: bool) -> Result<String> {
-        let ldap_config = self.deps().iam.iam_sys.ldap_config.read();
+        let ldap_config = self.deps().iam.iam_sys.ldap_config().read();
         if is_group {
             return match ldap_config.get_validated_group_dn(None, entity_name) {
                 Err(error) => {
@@ -235,8 +235,7 @@ impl SiteReplicationSys {
         if let Some(ldap_user_name) = ldap_user_name {
             // Need to lookup the groups from LDAP.
             let (_, ldap_groups) = iam_sys
-                .ldap_config
-                .read()
+                .ldap_config()
                 .lookup_user_dn(&ldap_user_name)
                 .map_err(|error| anyhow!("unable to query LDAP server for {ldap_user_name}: {error}"))?;
             cred.groups = ldap_groups;

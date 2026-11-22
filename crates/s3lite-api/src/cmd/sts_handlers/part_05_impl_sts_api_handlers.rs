@@ -37,7 +37,7 @@ impl StsAPIHandlers {
         let mut login_reservation = scopeguard::guard(login_reservation, |mut lr| lr.cancel());
 
         let (bind_user, bind_password) = (username.to_string(), password.to_string());
-        let ldap_config: &'static _ = &self.app.iam.iam_sys.ldap_config;
+        let ldap_config: &'static _ = self.app.iam.iam_sys.ldap_config();
         let bound = ldap_off_runtime(ldap_config, move |config| config.bind(&bind_user, &bind_password)).await;
         let error = match bound {
             Ok(found) => {
@@ -72,7 +72,7 @@ impl StsAPIHandlers {
         let (lookup_result, group_dist_names) = self.ldap_bind(call, &ldap_username, &ldap_password).await?;
         self.check_ldap_policies(call, &lookup_result, &group_dist_names).await?;
 
-        let expiry_dur = self.app.iam.iam_sys.ldap_config.read().get_expiry_duration(&form.get_value(STS_DURATION_SECONDS)).map_err(|err| call.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &err))?;
+        let expiry_dur = self.app.iam.iam_sys.ldap_config().read().get_expiry_duration(&form.get_value(STS_DURATION_SECONDS)).map_err(|err| call.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &err))?;
         ldap_claims(claims, &lookup_result, &ldap_username, expiry_dur);
         claims.populate_revoke_type(form);
         let mut cred = self.new_temp_cred(call, claims)?;

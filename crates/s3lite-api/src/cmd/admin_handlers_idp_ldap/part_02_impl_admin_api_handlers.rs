@@ -36,7 +36,7 @@ impl AdminAPIHandlers {
             return Err(call.fail(ERR_ACCESS_DENIED));
         }
         let user_dn = if self_only { parent_or_self(&credentials).to_string() } else { user_dn };
-        let Some(dn_result) = call.or_fail(self.app.iam.iam_sys.ldap_config.read().get_validated_dn_for_username(&user_dn))? else {
+        let Some(dn_result) = call.or_fail(self.app.iam.iam_sys.ldap_config().read().get_validated_dn_for_username(&user_dn))? else {
             return Err(call.fail_err(&Error::new(IamError::NoSuchUser)));
         };
         let keys = self.ldap_access_keys(&call, &dn_result.norm_dn, ldap_list_kinds(&call.form("listType"))).await?;
@@ -56,7 +56,7 @@ impl AdminAPIHandlers {
             if (kinds == (true, false) && keys.sts_keys.is_empty()) || (kinds == (false, true) && keys.service_accounts.is_empty()) {
                 continue;
             }
-            let external_dn = self.app.iam.iam_sys.ldap_config.read().decode_dn(&internal_dn);
+            let external_dn = self.app.iam.iam_sys.ldap_config().read().decode_dn(&internal_dn);
             access_key_map.insert(external_dn, keys);
         }
         call.ok_json(&access_key_map)
@@ -78,7 +78,7 @@ impl AdminAPIHandlers {
                 return Err(call.fail(ERR_ACCESS_DENIED));
             }
         } else if let [dn] = dn_list.as_slice() {
-            let found = self.app.iam.iam_sys.ldap_config.read().get_validated_dn_for_username(dn).ok().flatten();
+            let found = self.app.iam.iam_sys.ldap_config().read().get_validated_dn_for_username(dn).ok().flatten();
             self_only = *dn == cred.parent_user || found.is_some_and(|found| found.norm_dn == cred.parent_user);
         }
         let mut args = call.args(cred, owner, policy::LIST_SERVICE_ACCOUNTS_ADMIN_ACTION);
@@ -100,7 +100,7 @@ impl AdminAPIHandlers {
         }
         let mut users = Vec::new();
         for dn in dn_list {
-            let found = call.or_fail(iam.ldap_config.read().get_validated_dn_for_username(&dn))?;
+            let found = call.or_fail(iam.ldap_config().read().get_validated_dn_for_username(&dn))?;
             users.extend(found.map(|found| found.norm_dn.clone()));
         }
         Ok(users)

@@ -31,7 +31,7 @@ impl AdminAPIHandlers {
     pub(crate) async fn attach_detach_policy_ldap(&self, mut call: AdminCall) -> AdminResult {
         call.auth(policy::UPDATE_POLICY_ASSOCIATION_ACTION).await?;
         // fail if ldap is not enabled
-        if !self.app.iam.iam_sys.ldap_config.read().enabled() {
+        if !self.app.iam.iam_sys.ldap_config().read().enabled() {
             return Err(call.fail(ERR_ADMIN_LDAP_NOT_ENABLED));
         }
         let is_attach = is_attach_operation(&call)?;
@@ -47,7 +47,7 @@ impl AdminAPIHandlers {
     pub(crate) async fn add_service_account_ldap(&self, mut call: AdminCall) -> AdminResult {
         let ServiceAccountCall { cred, mut opts, create_req, mut target_user } = self.read_service_account_call(&mut call, true).await?;
         // fail if ldap is not enabled
-        if !self.app.iam.iam_sys.ldap_config.read().enabled() {
+        if !self.app.iam.iam_sys.ldap_config().read().enabled() {
             return Err(call.fail(ERR_ADMIN_LDAP_NOT_ENABLED));
         }
         // Check if we are creating svc account for request sender.
@@ -67,7 +67,7 @@ impl AdminAPIHandlers {
     fn ldap_self_target(&self, call: &AdminCall, cred: &auth::Credentials, target_user: &mut String, options: &mut NewServiceAccountOpts) -> std::result::Result<Vec<String>, AdminErr> {
         let groups = self.own_service_account(cred, options, target_user);
         // Deny if the target user is not LDAP
-        let found = call.or_fail(self.app.iam.iam_sys.ldap_config.read().get_validated_dn_for_username(target_user))?;
+        let found = call.or_fail(self.app.iam.iam_sys.ldap_config().read().get_validated_dn_for_username(target_user))?;
         if found.is_none() {
             let error = anyhow!("Specified user does not exist on LDAP server");
             return Err(call.fail_api(ERROR_CODES.to_api_err_with_err(ERR_ADMIN_NO_SUCH_USER, Some(&error))));
@@ -78,10 +78,10 @@ impl AdminAPIHandlers {
     /// The service account is for another user: the user must be a valid LDAP user (given by its login name, not a DN) with
     /// a policy applied to it or its groups. The target becomes its DN, the claims carry what the LDAP server knows of it.
     async fn ldap_other_target(&self, call: &AdminCall, target_user: &mut String, options: &mut NewServiceAccountOpts) -> std::result::Result<Vec<String>, AdminErr> {
-        let is_dn = self.app.iam.iam_sys.ldap_config.read().parses_as_dn(target_user);
+        let is_dn = self.app.iam.iam_sys.ldap_config().read().parses_as_dn(target_user);
         options.claims.insert(LDAP_USER_N.to_string(), target_user.clone().into()); // simple username
         let lookup_user = target_user.clone();
-        let ldap_config: &'static _ = &self.app.iam.iam_sys.ldap_config;
+        let ldap_config: &'static _ = self.app.iam.iam_sys.ldap_config();
         let (lookup_result, target_groups) = match ldap_off_runtime(ldap_config, move |call| call.lookup_user_dn(&lookup_user)).await {
             Ok(found) => found,
             // if not found, check if DN: warn user that DNs are not allowed

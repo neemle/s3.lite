@@ -322,7 +322,7 @@ fn replication_context(ctx: &Ctx, item: &IamReplicationItem) -> Result<Ctx> {
     Ok(ctx)
 }
 
-async fn apply_sts_revocation(iam_sys: &IAMSys, ctx: &Ctx, item: &IamReplicationItem) -> Result<()> {
+async fn apply_sts_revocation(iam_sys: &dyn IamHandle, ctx: &Ctx, item: &IamReplicationItem) -> Result<()> {
     if item.name.is_empty() || item.name.contains(['/', '\\']) || item.updated_at.is_zero() {
         return Err(invalid_replication_request());
     }
@@ -333,7 +333,7 @@ async fn apply_sts_revocation(iam_sys: &IAMSys, ctx: &Ctx, item: &IamReplication
     Ok(())
 }
 
-async fn apply_user_boundary(iam_sys: &IAMSys, ctx: &Ctx, item: &IamReplicationItem) -> Result<()> {
+async fn apply_user_boundary(iam_sys: &dyn IamHandle, ctx: &Ctx, item: &IamReplicationItem) -> Result<()> {
     let Some(revocation) = item.user_revocation.as_ref().filter(|revocation| !revocation.user.is_empty() && !revocation.before.is_zero()) else {
         return Err(invalid_replication_request());
     };
@@ -343,7 +343,7 @@ async fn apply_user_boundary(iam_sys: &IAMSys, ctx: &Ctx, item: &IamReplicationI
     }
 }
 
-async fn apply_group_boundary(iam_sys: &IAMSys, ctx: &Ctx, item: &IamReplicationItem) -> Result<()> {
+async fn apply_group_boundary(iam_sys: &dyn IamHandle, ctx: &Ctx, item: &IamReplicationItem) -> Result<()> {
     let Some(revocation) = item.group_revocation.as_ref().filter(|revocation| !revocation.group.is_empty() && !revocation.before.is_zero()) else {
         return Err(invalid_replication_request());
     };
@@ -369,9 +369,9 @@ pub async fn apply_iam_replication_item(auth: &AuthCtx<'_>, ctx: &Ctx, item: Iam
     let ctx = replication_context(ctx, &item)?;
     let iam_sys = auth.iam.iam_sys.read().as_ref().unwrap().clone();
     match item.type_.as_str() {
-        IAM_STS_DELETE_TYPE => apply_sts_revocation(&iam_sys, &ctx, &item).await,
-        IAM_USER_BOUNDARY_TYPE => apply_user_boundary(&iam_sys, &ctx, &item).await,
-        IAM_GROUP_BOUNDARY_TYPE => apply_group_boundary(&iam_sys, &ctx, &item).await,
+        IAM_STS_DELETE_TYPE => apply_sts_revocation(&*iam_sys, &ctx, &item).await,
+        IAM_USER_BOUNDARY_TYPE => apply_user_boundary(&*iam_sys, &ctx, &item).await,
+        IAM_GROUP_BOUNDARY_TYPE => apply_group_boundary(&*iam_sys, &ctx, &item).await,
         _ => apply_site_item(auth, &item).await,
     }
 }

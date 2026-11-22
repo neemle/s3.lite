@@ -67,7 +67,7 @@ impl AdminAPIHandlers {
         call.or_fail(add_expiration_to_cond_values(&create_req.expiration, &mut args.condition_values))?;
         args.deny_only = target_user == cred.access_key || target_user == cred.parent_user;
         if ldap && !args.deny_only {
-            let res = self.app.iam.iam_sys.ldap_config.read().get_validated_dn_for_username(target_user).ok().flatten();
+            let res = self.app.iam.iam_sys.ldap_config().read().get_validated_dn_for_username(target_user).ok().flatten();
             args.deny_only = res.is_some_and(|res| res.norm_dn == cred.parent_user);
         }
         if !call.is_allowed(args).await {
@@ -121,7 +121,7 @@ impl AdminAPIHandlers {
         if *target_user == cred.access_key || *target_user == parent_or_self(cred) {
             return Ok(self.own_service_account(cred, options, target_user));
         }
-        if self.app.iam.iam_sys.ldap_config.read().enabled() {
+        if self.app.iam.iam_sys.ldap_config().read().enabled() {
             return self.ldap_service_account(call, options, target_user).await;
         }
         Ok(Vec::new())
@@ -159,7 +159,7 @@ impl AdminAPIHandlers {
     async fn ldap_service_account(&self, call: &AdminCall, options: &mut NewServiceAccountOpts, target_user: &mut String) -> Failable<Vec<String>> {
         options.claims.insert(LDAP_USER_N.to_string(), target_user.clone().into()); // simple username
         let lookup_user = target_user.clone();
-        let ldap_config: &'static _ = &self.app.iam.iam_sys.ldap_config;
+        let ldap_config: &'static _ = self.app.iam.iam_sys.ldap_config();
         let (lookup_result, groups) = call.or_fail(ldap_off_runtime(ldap_config, move |ldap| ldap.lookup_user_dn(&lookup_user)).await)?;
         let lookup_result: xldap::DNSearchResult = lookup_result;
         *target_user = lookup_result.norm_dn.clone();

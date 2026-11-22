@@ -5,6 +5,7 @@
 
 pub(crate) mod lowered;
 pub use lowered::*;
+pub use s3lite_ports::hubs::iam::*;
 // Names of the lower crates (private `use`: visible to the child modules through their `use super::*`, not re-exported).
 pub use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::*;

@@ -12,6 +12,11 @@ use crate::pkg::policy;
 use std::collections::HashMap;
 use std::time::Duration;
 use super::IAMSys;
+use crate::internal::config::identity::ldap as xldap;
+use crate::internal::config::identity::openid;
+use crate::internal::config::identity::tls as xtls;
+use s3lite_etcd::EtcdClient;
+use std::sync::atomic::Ordering;
 
 #[async_trait::async_trait]
 impl UserAdministration for IAMSys {
@@ -94,6 +99,9 @@ impl IamLifecycle for IAMSys {
     fn initialized(&self) -> bool {
         IAMSys::initialized(self)
     }
+    fn ready_for_decisions(&self) -> bool {
+        IAMSys::ready_for_decisions(self)
+    }
     async fn initialize(self: Arc<Self>, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, etcd_client: Option<Arc<EtcdClient>>, iam_refresh_interval: Duration) {
         IAMSys::initialize(&self, ctx, obj_api, etcd_client, iam_refresh_interval).await
     }
@@ -131,6 +139,19 @@ impl CredentialLookup for IAMSys {
     }
     fn is_service_account(&self, name: &str) -> Result<(bool, String)> {
         IAMSys::is_service_account(self, name)
+    }
+}
+
+#[async_trait::async_trait]
+impl IamChangeNotifier for IAMSys {
+    async fn notify_for_user(&self, ctx: &Ctx, access_key: &str, is_temp: bool) {
+        IAMSys::notify_for_user(self, ctx, access_key, is_temp).await
+    }
+    async fn notify_for_service_account(&self, ctx: &Ctx, access_key: &str) {
+        IAMSys::notify_for_service_account(self, ctx, access_key).await
+    }
+    async fn notify_for_group(&self, ctx: &Ctx, group: &str) {
+        IAMSys::notify_for_group(self, ctx, group).await
     }
 }
 
@@ -208,6 +229,19 @@ impl LdapDirectory for IAMSys {
 }
 
 #[async_trait::async_trait]
+impl IamRecordSnapshots for IAMSys {
+    async fn get_service_account_identity(&self, ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, Option<s3lite_policy::domain::policy::Policy>)> {
+        IAMSys::get_service_account_identity(self, ctx, access_key).await
+    }
+    async fn get_temp_account(&self, ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, Option<s3lite_policy::domain::policy::Policy>)> {
+        IAMSys::get_temp_account(self, ctx, access_key).await
+    }
+    async fn list_policy_docs(&self, ctx: &Ctx, bucket_name: &str) -> Result<HashMap<String, PolicyDoc>> {
+        IAMSys::list_policy_docs(self, ctx, bucket_name).await
+    }
+}
+
+#[async_trait::async_trait]
 impl IamPeerReload for IAMSys {
     async fn load_policy(&self, ctx: &Ctx, policy_name: &str) -> Result<()> {
         IAMSys::load_policy(self, ctx, policy_name).await
@@ -230,5 +264,54 @@ impl IamPeerReload for IAMSys {
 impl IamGroupReload for IAMSys {
     async fn load_group(&self, ctx: &Ctx, group: &str) -> Result<()> {
         IAMSys::load_group(self, ctx, group).await
+    }
+}
+
+impl IdentityProviderSettings for IAMSys {
+    fn ldap_config(&self) -> &parking_lot::RwLock<xldap::Config> {
+        &self.ldap_config
+    }
+    fn open_id_config(&self) -> &parking_lot::RwLock<openid::Config> {
+        &self.open_id_config
+    }
+    fn sts_tls_config(&self) -> &parking_lot::RwLock<xtls::Config> {
+        &self.ststls_config
+    }
+}
+
+impl IamRefreshStatistics for IAMSys {
+    fn last_refresh_time_unix_nano(&self) -> u64 {
+        self.last_refresh_time_unix_nano.load(Ordering::SeqCst)
+    }
+    fn last_refresh_duration_milliseconds(&self) -> u64 {
+        self.last_refresh_duration_milliseconds.load(Ordering::SeqCst)
+    }
+    fn total_refresh_successes(&self) -> u64 {
+        self.total_refresh_successes.load(Ordering::SeqCst)
+    }
+    fn total_refresh_failures(&self) -> u64 {
+        self.total_refresh_failures.load(Ordering::SeqCst)
+    }
+}
+
+impl IamStoreAccess for IAMSys {
+    fn store(&self) -> Arc<IAMStoreSys> {
+        IAMSys::store(self)
+    }
+    fn try_store(&self) -> Option<Arc<IAMStoreSys>> {
+        self.store.read().clone()
+    }
+}
+
+#[async_trait::async_trait]
+impl IamBatchPolicies for IAMSys {
+    async fn batch_local_policies(
+        &self,
+        principal: &BatchJobPrincipal,
+        args: &policy::Args,
+        with_mapped: bool,
+        snapshot: Option<&BatchPolicySnapshot>,
+    ) -> Result<(Option<policy::Policy>, Option<policy::Policy>)> {
+        IAMSys::batch_local_policies(self, principal, args, with_mapped, snapshot).await
     }
 }

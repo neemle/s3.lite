@@ -116,7 +116,7 @@ pub(crate) fn get_iam_node_metrics(app: &'static AppState, options: MetricsGroup
     };
     mg.register_read(app, move |_ctx: Ctx| async move {
         let iam_sys = app.iam.iam_sys.read().clone().unwrap();
-        let last_sync_time = iam_sys.last_refresh_time_unix_nano.load(Ordering::SeqCst);
+        let last_sync_time = iam_sys.last_refresh_time_unix_nano();
         let mut since_last_sync_ms: u64 = 0;
         if last_sync_time != 0 {
             since_last_sync_ms = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64 - last_sync_time) / Duration::from_millis(1).as_nanos() as u64;
@@ -124,10 +124,10 @@ pub(crate) fn get_iam_node_metrics(app: &'static AppState, options: MetricsGroup
 
         let plugin_auth_n_metrics = app.iam.auth_n_plugin.read().clone().unwrap().metrics();
         let metrics: Vec<MetricV2> = vec![
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE, IAM_SUBSYSTEM, "last_sync_duration_millis".into(), "Last successful IAM data sync duration in milliseconds".to_string(), GAUGE_METRIC), iam_sys.last_refresh_duration_milliseconds.load(Ordering::SeqCst) as f64),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE, IAM_SUBSYSTEM, "last_sync_duration_millis".into(), "Last successful IAM data sync duration in milliseconds".to_string(), GAUGE_METRIC), iam_sys.last_refresh_duration_milliseconds() as f64),
             MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE, IAM_SUBSYSTEM, "since_last_sync_millis".into(), "Time (in milliseconds) since last successful IAM data sync".to_string(), GAUGE_METRIC), since_last_sync_ms as f64),
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE, IAM_SUBSYSTEM, "sync_successes".into(), "Number of successful IAM data syncs since server uptime".to_string(), COUNTER_METRIC), iam_sys.total_refresh_successes.load(Ordering::SeqCst) as f64),
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE, IAM_SUBSYSTEM, "sync_failures".into(), "Number of failed IAM data syncs since server uptime".to_string(), COUNTER_METRIC), iam_sys.total_refresh_failures.load(Ordering::SeqCst) as f64),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE, IAM_SUBSYSTEM, "sync_successes".into(), "Number of successful IAM data syncs since server uptime".to_string(), COUNTER_METRIC), iam_sys.total_refresh_successes() as f64),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE, IAM_SUBSYSTEM, "sync_failures".into(), "Number of failed IAM data syncs since server uptime".to_string(), COUNTER_METRIC), iam_sys.total_refresh_failures() as f64),
             MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE, IAM_SUBSYSTEM, "plugin_authn_service_last_succ_seconds".into(), "When plugin authentication is configured, returns time (in seconds) since the last successful request to the service".to_string(), GAUGE_METRIC), plugin_auth_n_metrics.last_reachable_secs),
             MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE, IAM_SUBSYSTEM, "plugin_authn_service_last_fail_seconds".into(), "When plugin authentication is configured, returns time (in seconds) since the last failed request to the service".to_string(), GAUGE_METRIC), plugin_auth_n_metrics.last_unreachable_secs),
             MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE, IAM_SUBSYSTEM, "plugin_authn_service_total_requests_minute".into(), "When plugin authentication is configured, returns total requests count in the last full minute".to_string(), GAUGE_METRIC), plugin_auth_n_metrics.total_requests as f64),

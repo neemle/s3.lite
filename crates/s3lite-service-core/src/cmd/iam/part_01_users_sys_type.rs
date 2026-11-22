@@ -60,6 +60,16 @@ impl IAMSys {
         self.mutex.lock()
     }
 
+    // initStore precedes the first successful cache load. During that interval a missing identity or policy is not a
+    // revocation decision, including for root: true once the store is attached and the first load ran.
+    pub fn ready_for_decisions(&self) -> bool {
+        let _guard = self.lock_exclusive();
+        if self.store.read().is_none() {
+            return false;
+        }
+        self.config_loaded.is_cancelled()
+    }
+
     // sys.store (non-nil once initStore ran)
     pub fn store(&self) -> Arc<IAMStoreSys> {
         self.store.read().clone().unwrap()

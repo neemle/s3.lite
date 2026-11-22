@@ -269,14 +269,14 @@ impl SiteReplicationSys {
     pub(crate) async fn get_idp_settings(&self) -> admin_types::IDPSettings {
         let mut settings = admin_types::IDPSettings::default();
         settings.ldap = admin_types::LDAPSettings {
-            is_ldap_enabled: self.deps().iam.iam_sys.ldap_config.read().enabled(),
-            ldap_user_dn_search_base: self.deps().iam.iam_sys.ldap_config.read().ldap.user_dn_search_base_dist_name.clone(),
-            ldap_user_dn_search_filter: self.deps().iam.iam_sys.ldap_config.read().ldap.user_dn_search_filter.clone(),
-            ldap_group_search_base: self.deps().iam.iam_sys.ldap_config.read().ldap.group_search_base_dist_name.clone(),
-            ldap_group_search_filter: self.deps().iam.iam_sys.ldap_config.read().ldap.group_search_filter.clone(),
+            is_ldap_enabled: self.deps().iam.iam_sys.ldap_config().read().enabled(),
+            ldap_user_dn_search_base: self.deps().iam.iam_sys.ldap_config().read().ldap.user_dn_search_base_dist_name.clone(),
+            ldap_user_dn_search_filter: self.deps().iam.iam_sys.ldap_config().read().ldap.user_dn_search_filter.clone(),
+            ldap_group_search_base: self.deps().iam.iam_sys.ldap_config().read().ldap.group_search_base_dist_name.clone(),
+            ldap_group_search_filter: self.deps().iam.iam_sys.ldap_config().read().ldap.group_search_filter.clone(),
             ..Default::default()
         };
-        settings.open_id = self.deps().iam.iam_sys.open_id_config.read().get_settings();
+        settings.open_id = self.deps().iam.iam_sys.open_id_config().read().get_settings();
         if settings.open_id.enabled {
             settings.open_id.region = self.deps().cfg.site.read().region();
         }

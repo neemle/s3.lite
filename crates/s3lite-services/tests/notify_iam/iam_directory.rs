@@ -108,7 +108,7 @@ async fn assert_import_fails(iam: &IAMSys, what: &str) {
 async fn a_directory_that_cannot_be_bound_to_or_reached_fails_the_import_before_any_dn_is_looked_at() {
     let node = start_node("dir-down", standard_directory::standard()).await;
     let iam = node.server.iam();
-    let working_password = iam.ldap_config.read().ldap.lookup_bind_password.clone();
+    let working_password = iam.ldap_config().read().ldap.lookup_bind_password.clone();
 
     iam.ldap_config.write().ldap.lookup_bind_password = "not-the-password".to_string();
     assert_import_fails(&iam, "the lookup user is refused").await;

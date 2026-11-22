@@ -126,7 +126,7 @@ impl AdminAPIHandlers {
             config::POLICY_PLUGIN_SUB_SYS => !polplugin::enabled(&item.config),
             config::IDENTITY_OPEN_ID_SUB_SYS => !openid::enabled(&item.config),
             config::IDENTITY_LDAP_SUB_SYS => !xldap::enabled(&item.config),
-            config::IDENTITY_TLS_SUB_SYS => !self.app.iam.iam_sys.ststls_config.read().enabled,
+            config::IDENTITY_TLS_SUB_SYS => !self.app.iam.iam_sys.sts_tls_config().read().enabled,
             config::IDENTITY_PLUGIN_SUB_SYS => !idplugin::enabled(&item.config),
             _ => item.config.get_value(config::ENABLE) == config::ENABLE_OFF,
         }

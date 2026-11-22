@@ -6,15 +6,21 @@ mod accounts;
 mod groups;
 mod lifecycle;
 mod lookup;
+mod notify;
 mod policies;
+mod records;
 mod reload;
+mod settings;
 
 pub use accounts::*;
 pub use groups::*;
 pub use lifecycle::*;
 pub use lookup::*;
+pub use notify::*;
 pub use policies::*;
+pub use records::*;
 pub use reload::*;
+pub use settings::*;
 
 /// Everything the IAM system offers, as one object the process state can hold; consumers upcast it to the narrow trait
 /// they need (`Arc<dyn IamHub>` coerces to `Arc<dyn RequestAuthorizer>` and so on).
@@ -32,6 +38,10 @@ pub trait IamHub:
     + IamPeerReload
     + IamGroupReload
     + IamLifecycle
+    + IamChangeNotifier
+    + IdentityProviderSettings
+    + IamRefreshStatistics
+    + IamRecordSnapshots
     + Send
     + Sync
 {
@@ -51,6 +61,10 @@ impl<T> IamHub for T where
         + IamPeerReload
         + IamGroupReload
         + IamLifecycle
+        + IamChangeNotifier
+        + IdentityProviderSettings
+        + IamRefreshStatistics
+        + IamRecordSnapshots
         + Send
         + Sync
 {

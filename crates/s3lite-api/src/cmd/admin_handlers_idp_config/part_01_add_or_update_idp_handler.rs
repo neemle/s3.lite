@@ -141,8 +141,8 @@ pub fn handle_create_update_validation(iam: &IamState, server_config: &config::C
 
     // This cannot really error (FIXME: improve the type for GetConfigInfo)
     let cfg_infos: Vec<admin_types::IDPCfgInfo> = match kind {
-        IdpKind::OpenId => iam.iam_sys.open_id_config.read().get_config_info(server_config, cfg_target).unwrap_or_default(),
-        IdpKind::Ldap => iam.iam_sys.ldap_config.read().get_config_info(server_config, cfg_target).unwrap_or_default(),
+        IdpKind::OpenId => iam.iam_sys.open_id_config().read().get_config_info(server_config, cfg_target).unwrap_or_default(),
+        IdpKind::Ldap => iam.iam_sys.ldap_config().read().get_config_info(server_config, cfg_target).unwrap_or_default(),
     };
 
     if !cfg_infos.is_empty() && !is_update {

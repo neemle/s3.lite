@@ -18,7 +18,7 @@ impl AdminAPIHandlers {
     // ListAccessKeysOpenIDBulk - GET /api/v1/openid/access-keys?listType=...[&configName=...|&allConfigs=true][&users=...|&all=true]
     pub(crate) async fn list_access_keys_open_id_bulk(&self, call: AdminCall) -> AdminResult {
         let (credentials, owner) = call.signed().await?;
-        if !self.app.iam.iam_sys.open_id_config.read().enabled {
+        if !self.app.iam.iam_sys.open_id_config().read().enabled {
             return Err(call.fail(ERR_ADMIN_OPEN_ID_NOT_ENABLED));
         }
         let user_list = self.openid_requested_users(&call, &credentials, owner).await?;
@@ -29,7 +29,7 @@ impl AdminAPIHandlers {
         let access_keys = call.or_fail(self.app.iam.iam_sys.list_all_access_keys(&call.ctx).await)?;
         // skip the keys that are not of the type we want
         for access_key in access_keys.iter().filter(|k| if k.is_service_account() { kinds.1 } else { kinds.0 }) {
-            if let Some(matching_cfg_name) = openid_config_of(&self.app.iam.iam_sys, access_key, &role_arn_map) {
+            if let Some(matching_cfg_name) = openid_config_of(&*self.app.iam.iam_sys, access_key, &role_arn_map) {
                 self.add_open_id_key(&mut cfg_to_users_map, &matching_cfg_name, access_key, &user_list);
             }
         }
@@ -67,7 +67,7 @@ impl AdminAPIHandlers {
     /// The role ARN (the dummy one for a claim-based provider) to the name of each config asked for, and the empty user lists.
     fn openid_targets(&self, call: &AdminCall, all_configs: bool, cfg_name: &str) -> Failable<(HashMap<String, String>, OpenIDUsers)> {
         let server_config = self.app.cfg.server_config.read().clone().unwrap_or_default();
-        let configs = self.app.iam.iam_sys.open_id_config.read().get_config_list(&server_config).expect("the identity sub-systems are registered by the boot");
+        let configs = self.app.iam.iam_sys.open_id_config().read().get_config_list(&server_config).expect("the identity sub-systems are registered by the boot");
         let mut role_arn_map = HashMap::new();
         let mut cfg_to_users_map = HashMap::new();
         for config in configs.iter().filter(|config| all_configs || cfg_name == config.name) {
@@ -83,7 +83,7 @@ impl AdminAPIHandlers {
 
     /// Adds the access key to its user of the config, unless the request names other users.
     fn add_open_id_key(&self, cfg_to_users_map: &mut OpenIDUsers, cfg_name: &str, access_key: &auth::Credentials, user_list: &[String]) {
-        let openid = self.app.iam.iam_sys.open_id_config.read();
+        let openid = self.app.iam.iam_sys.open_id_config().read();
         let claim = |name: String| if name.is_empty() { String::new() } else { access_key.claims.get(&name).and_then(|claim_value| claim_value.as_str()).unwrap_or_default().to_string() };
         let id = claim(openid.get_user_id_claim(cfg_name));
         if !user_list.is_empty() && !user_list.contains(&access_key.parent_user) && !user_list.contains(&id) {
@@ -106,7 +106,7 @@ impl AdminAPIHandlers {
 
 /// The name of the config an access key belongs to: OpenID access keys have a sub claim, and a role ARN or a policy claim
 /// (claim-based providers are under the dummy ARN).
-fn openid_config_of(iam: &IAMSys, access_key: &auth::Credentials, role_arn_map: &HashMap<String, String>) -> Option<String> {
+fn openid_config_of(iam: &dyn IdentityProviderSettings, access_key: &auth::Credentials, role_arn_map: &HashMap<String, String>) -> Option<String> {
     if !access_key.claims.contains_key(SUB_CLAIM) {
         return None;
     }

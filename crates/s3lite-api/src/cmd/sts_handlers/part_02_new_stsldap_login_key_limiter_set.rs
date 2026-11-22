@@ -170,7 +170,7 @@ pub fn get_stsldap_login_source_ip(iam: &IamState, rest_request: &RestReq) -> St
         source_ip = get_stsldap_login_peer_addr(&rest_request.remote);
     }
     // globalIAMSys != nil -- always set once handlers are serving
-    if peer_ip != "" && iam.iam_sys.ldap_config.read().is_sts_trusted_proxy(&peer_ip) {
+    if peer_ip != "" && iam.iam_sys.ldap_config().read().is_sts_trusted_proxy(&peer_ip) {
         let forwarded_ip = get_stsldap_trusted_proxy_source_ip(iam, rest_request);
         if forwarded_ip != "" {
             return forwarded_ip;
@@ -205,7 +205,7 @@ pub fn get_stsldap_trusted_proxy_source_ip(iam: &IamState, rest_request: &RestRe
     let forwarded: Vec<String> = rest_request.header("x-forwarded-for").split(",").map(std::string::ToString::to_string).collect();
     for i in (0..forwarded.len()).rev() {
         let ip = get_stsldap_login_canonical_ip(&forwarded[i]);
-        if ip == "" || iam.iam_sys.ldap_config.read().is_sts_trusted_proxy(&ip) {
+        if ip == "" || iam.iam_sys.ldap_config().read().is_sts_trusted_proxy(&ip) {
             continue;
         }
         return ip;

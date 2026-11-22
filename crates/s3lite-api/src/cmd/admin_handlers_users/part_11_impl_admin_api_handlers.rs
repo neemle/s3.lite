@@ -232,7 +232,7 @@ impl AdminAPIHandlers {
             return Ok(());
         };
         // Validations for LDAP enabled deployments.
-        if self.app.iam.iam_sys.ldap_config.read().enabled() {
+        if self.app.iam.iam_sys.ldap_config().read().enabled() {
             let (skipped_access_keys, err) = self.app.iam.iam_sys.normalize_ldap_access_keypairs(&call.ctx, &mut service_acct_reqs).await;
             res.skipped.service_accounts.extend(skipped_access_keys);
             if let Some(err) = err {
@@ -277,7 +277,7 @@ impl AdminAPIHandlers {
             return Ok(());
         };
         // Validations for LDAP enabled deployments.
-        if kind.normalized_with_ldap() && self.app.iam.iam_sys.ldap_config.read().enabled() {
+        if kind.normalized_with_ldap() && self.app.iam.iam_sys.ldap_config().read().enabled() {
             let skipped_dn = self.app.iam.iam_sys.normalize_ldap_mapping_import(&call.ctx, kind.is_group(), &mut mappings).await.map_err(|err| import_failed(call, &err, file, ""))?;
             res.skipped_names(kind).extend(skipped_dn);
         }

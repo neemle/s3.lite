@@ -65,7 +65,7 @@ impl StsAPIHandlers {
     /// Verifies that the client certificate has been issued by a trusted CA (unless the configuration skips that) and that it
     /// is valid for client authentication.
     fn verify_client_cert(&self, call: &AdminCall, leaf_der: &[u8], intermediates: &[Vec<u8>], certificate: &s3lite_tlskit::CertSummary) -> std::result::Result<(), AdminErr> {
-        if !self.app.iam.iam_sys.ststls_config.read().insecure_skip_verify {
+        if !self.app.iam.iam_sys.sts_tls_config().read().insecure_skip_verify {
             let roots = self.app.rt.root_c_as.read().clone();
             let roots: &[Vec<u8>] = roots.as_deref().map(std::vec::Vec::as_slice).unwrap_or(&[]);
             return s3lite_tlskit::verify_client_chain(roots, leaf_der, intermediates).map_err(|error| call.sts_fail(ERR_STS_INVALID_CLIENT_CERTIFICATE, &error));
@@ -95,7 +95,7 @@ impl StsAPIHandlers {
         if !self.app.iam.iam_sys.initialized() {
             return Err(call.sts_fail(ERR_STSIAM_NOT_INITIALIZED, &anyhow::Error::new(IamError::IAMNotInitialized)));
         }
-        if !self.app.iam.iam_sys.ststls_config.read().enabled {
+        if !self.app.iam.iam_sys.sts_tls_config().read().enabled {
             return Err(call.sts_fail_msg(ERR_STS_NOT_INITIALIZED, "STS API 'AssumeRoleWithCertificate' is disabled"));
         }
         let certificate = self.client_cert(&call)?;
@@ -121,7 +121,7 @@ impl StsAPIHandlers {
     /// The claims of the credentials of a client certificate and the credentials: they expire with the certificate at the
     /// latest, and their parent is the user of the subject of the certificate.
     fn cert_cred(&self, call: &AdminCall, form: &url::Values, certificate: &s3lite_tlskit::CertSummary, claims: &mut StsClaims) -> std::result::Result<auth::Credentials, AdminErr> {
-        let expiry_std = self.app.iam.iam_sys.ststls_config.read().get_expiry_duration(&form.get_value(STS_DURATION_SECONDS)).map_err(|error| call.sts_fail(ERR_STS_MISSING_PARAMETER, &error))?;
+        let expiry_std = self.app.iam.iam_sys.sts_tls_config().read().get_expiry_duration(&form.get_value(STS_DURATION_SECONDS)).map_err(|error| call.sts_fail(ERR_STS_MISSING_PARAMETER, &error))?;
         let expiry = cert_expiry(chrono::Duration::from_std(expiry_std).unwrap_or_default(), certificate.not_after, Timestamp::now());
 
         // Associate any service accounts to the certificate CN

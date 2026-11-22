@@ -26,7 +26,7 @@ impl AdminAPIHandlers {
     async fn update_builtin_policies(&self, call: &AdminCall, is_attach: bool, par: admin_types::PolicyAssociationReq) -> std::result::Result<(Timestamp, Vec<String>), AdminErr> {
         let (updated_at, added_or_removed) = match self.app.iam.iam_sys.policy_db_update_builtin(&call.ctx, is_attach, par).await {
             Ok((updated_at, added_or_removed, _)) => (updated_at, added_or_removed),
-            Err(err) if (err_eq!(err, IamError::NoSuchUser) || err_eq!(err, IamError::NoSuchGroup)) && self.app.iam.iam_sys.ldap_config.read().enabled() => {
+            Err(err) if (err_eq!(err, IamError::NoSuchUser) || err_eq!(err, IamError::NoSuchGroup)) && self.app.iam.iam_sys.ldap_config().read().enabled() => {
                 // When LDAP is enabled, warn user that they are using the wrong
                 // API. FIXME: error can be no such group as well - fix IamError::NoSuchUserLDAPWarn
                 return Err(call.fail_err(&anyhow::Error::new(IamError::NoSuchUserLDAPWarn)));

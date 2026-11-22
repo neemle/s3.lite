@@ -20,7 +20,7 @@ s3lite_state::state_struct! {
         /// Was `static globalCredViaEnv`.
         pub cred_via_env: AtomicBool = AtomicBool::new(false);
         /// Was `static globalIAMSys`.
-        pub iam_sys: Svc<dyn s3lite_ports::hubs::iam::IamHub> = Svc::new();
+        pub iam_sys: Svc<dyn IamHandle> = Svc::new();
         /// Was `static globalNodeAuthToken`.
         pub node_auth_token: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new(String::new()));
         /// Was `static globalAuthPluginMutex`.

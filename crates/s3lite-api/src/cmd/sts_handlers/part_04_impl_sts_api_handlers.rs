@@ -77,7 +77,7 @@ impl StsAPIHandlers {
         // Validate takes a serde_json::Map and is async: awaited while holding the config read lock, as Go does.
         let mut claims_map = claims.to_map();
         let validated = {
-            let config = self.app.iam.iam_sys.open_id_config.read();
+            let config = self.app.iam.iam_sys.open_id_config().read();
             config.ensure_valid(role_arn, openid::LoginTokens { id_token: &token, access_token: &access_token, duration_seconds: &dsecs }, &mut claims_map).await
         };
         claims.0.extend(claims_map);

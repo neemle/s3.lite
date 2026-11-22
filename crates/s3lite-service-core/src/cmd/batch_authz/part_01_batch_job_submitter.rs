@@ -158,16 +158,7 @@ pub(crate) fn hmac_equal(expected: &[u8], bytes: &[u8]) -> bool {
     bool::from(expected.ct_eq(bytes))
 }
 
-impl IAMSys {
-    // identityRecord returns the stored identity of a non-root access key.
-    pub fn identity_record(&self, access_key: &str) -> Result<(UserIdentity, bool)> {
-        if !self.initialized() {
-            return Err(PeerError::ServerNotInitialized.into());
-        }
-        let (identity, ok) = self.store().get_user(access_key);
-        Ok((identity, ok))
-    }
-}
+
 
 // newBatchJobSubmitter binds the credential that authenticated a
 // StartBatchJob request.
