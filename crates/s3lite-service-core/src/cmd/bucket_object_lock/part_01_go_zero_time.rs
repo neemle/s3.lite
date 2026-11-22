@@ -23,11 +23,6 @@ use crate::internal::logger;
 use s3lite_policy::domain::policy;
 
 
-// time.Time.IsZero()
-pub fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
-    timestamp.is_zero()
-}
-
 // t.Format(time.RFC3339Nano)
 pub fn format_rfc3339_nano(timestamp: &Timestamp) -> String {
     timestamp.to_rfc3339_opts(SecondsFormat::AutoSi, true)

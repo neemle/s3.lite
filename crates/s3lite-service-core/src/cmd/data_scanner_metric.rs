@@ -3,7 +3,7 @@
 
 // go:generate stringer -type=scannerMetric -trimprefix=scannerMetric $GOFILE
 
-pub use crate::ScannerMetric::*;
+pub use crate::cmd::ScannerMetric::*;
 
 
 
