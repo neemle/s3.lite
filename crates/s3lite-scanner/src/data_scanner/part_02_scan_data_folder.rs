@@ -7,7 +7,7 @@ use s3lite_types::reloc::usage_cache::DataUsageEntry;
 use s3lite_types::cmd::DiskInfoOptions;
 use crate::FolderScanner;
 use crate::GetSizeFn;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use crate::ScannerService;
 use s3lite_xl_storage::cmd::XlStorage;
 use anyhow::anyhow;
@@ -16,7 +16,7 @@ use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_time::Timestamp;
 use std::sync::atomic::{AtomicBool, Ordering};
 use s3lite_ctx::Ctx;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 
 // Cache structure and compaction:
 //

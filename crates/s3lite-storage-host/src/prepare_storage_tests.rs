@@ -8,7 +8,6 @@ use s3lite_types::cmd::Endpoint;
 use s3lite_types::cmd::EndpointServerPools;
 use s3lite_types::cmd::Endpoints;
 use s3lite_types::domain::types::ErasureError;
-use s3lite_service_core::cmd::Error;
 use s3lite_erasure::cmd::FormatErasureV3;
 use s3lite_service_core::cmd::FormatInitError;
 use s3lite_service_core::cmd::FormatPool;

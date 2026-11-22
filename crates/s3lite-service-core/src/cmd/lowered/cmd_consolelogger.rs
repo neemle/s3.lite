@@ -1,11 +1,14 @@
 //! Items lowered out of `cmd/consolelogger` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use crate::cmd::RuntimeState;
 use std::sync::Arc;
-use crate::cmd::Result;
+use anyhow::Result;
 use s3lite_ctx::Ctx;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::AtomicI64;
+use std::sync::atomic::Ordering;
 use tokio_util::sync::CancellationToken;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_admin_types::logger::log;
 use crate::internal::logger;
 use s3lite_logsink::internal::logger::target::console;

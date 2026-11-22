@@ -1,6 +1,7 @@
 //! The configurations that build an S3 warm backend, and the destination of an object on the remote.
 
 use s3lite_service_core::cmd::AppState;
+use s3lite_admin_types as admin_types;
 use s3lite_service_core::cmd::new_warm_backend_s3;
 fn config() -> admin_types::TierS3 {
     admin_types::TierS3 {

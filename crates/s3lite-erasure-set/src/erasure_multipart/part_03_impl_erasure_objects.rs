@@ -13,7 +13,7 @@ use s3lite_erasure::cmd::OBJECT_OP_IGNORED_ERRS;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::cmd::PreConditionFailed;
 use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_erasure::cmd::S3LITE_ERASURE_UPGRADED;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_types::cmd::StorageError;

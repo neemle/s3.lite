@@ -1,7 +1,7 @@
 //! Items lowered out of `cmd/bucket_encryption` so that the crates form a DAG (services split, phase A).
 
 use crate::cmd::BucketMetaSlot;
-use crate::cmd::Result;
+use anyhow::Result;
 use s3lite_bucket_rules::internal::bucket::encryption as sse;
 
 // BucketSSEConfigSys - in-memory cache of bucket encryption config

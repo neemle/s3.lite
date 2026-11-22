@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use s3lite_types::domain::types::ErasureError;
 use s3lite_service_core::cmd::ErasureObjects;
-use s3lite_service_core::cmd::Error;
+use anyhow::Error;
 use s3lite_types::cmd::FileInfo;
 use std::collections::HashMap;
 use s3lite_types::cmd::InvalidPart;
@@ -12,7 +12,7 @@ use s3lite_erasure::cmd::OBJECT_OP_IGNORED_ERRS;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::cmd::ObjectPartInfo;
 use s3lite_types::cmd::PartInfo;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_types::cmd::StorageError;
 use anyhow::anyhow;

@@ -4,12 +4,11 @@
 
 
 
-pub mod tests;
 use s3lite_service_core::cmd::MetricName;
 use s3lite_service_core::cmd::MetricNamespace;
 use s3lite_service_core::cmd::MetricSubsystem;
 use s3lite_service_core::cmd::MetricTypeV2;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 pub fn metric_name_marshal_msg(value: &MetricName, bytes: Vec<u8>) -> Result<Vec<u8>> {
     let output = bytes;
     Ok(msgp::append_string(output, value))

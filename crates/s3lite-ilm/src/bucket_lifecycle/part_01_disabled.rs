@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use xxhash_rust::xxh3::xxh3_64;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 
 pub use s3lite_types::reloc::ilm::{TRANSITION_STATUS, TRANSITIONED_OBJECT_NAME, TRANSITIONED_VERSION_ID, TRANSITION_TIER};

@@ -1,11 +1,13 @@
 //! Items lowered out of `cmd/encryption_v1/part_02_new_encrypt_metadata` so that the crates form a DAG (services split, phase A).
 
+use s3lite_ports::ports::object::ObjectRef;
+use crate::cmd::ConfigState;
 use std::sync::Arc;
 use crate::cmd::EncryptionError;
 use std::collections::HashMap;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::cmd::ObjectPartInfo;
-use crate::cmd::Result;
+use anyhow::Result;
 use crate::cmd::SSEDARE_PACKAGE_BLOCK_SIZE;
 use crate::cmd::SSEDARE_PACKAGE_META_SIZE;
 use s3lite_types::reloc::api_errors::TamperError;
@@ -17,7 +19,7 @@ use crate::cmd::parse_sse_customer_header;
 use std::io::Read;
 use tokio_util::sync::CancellationToken;
 use s3lite_kernel::domain::kernel::pathx;
-use s3lite_sio;
+use s3lite_sio as sio;
 use s3lite_crypto::internal::crypto;
 use s3lite_crypto::internal::kms;
 

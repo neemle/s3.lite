@@ -6,12 +6,11 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use crate::MetricValues;
 use crate::MetricsCache;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use crate::collect_local_metrics;
 use s3lite_service_core::cmd::metrics_log_if;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
-use std::sync::LazyLock;
 
 // label constants
 pub const DRIVE_L: &str = "drive";

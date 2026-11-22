@@ -2,7 +2,7 @@ use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
 use std::collections::HashMap;
 use s3lite_service_core::cmd::LifecycleError;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::TierConfigMgr;
 use s3lite_service_core::cmd::TransitionState;
 use s3lite_service_core::cmd::TransitionTask;

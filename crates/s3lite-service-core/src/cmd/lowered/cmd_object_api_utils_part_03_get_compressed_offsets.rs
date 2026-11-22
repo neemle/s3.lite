@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/object_api_utils/part_03_get_compressed_offsets` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::ConfigState;
 use std::sync::Arc;
 use crate::cmd::BlocksRequest;
 use crate::cmd::COMP_READ_AHEAD_BUFFERS;
@@ -9,7 +10,7 @@ use s3lite_types::cmd::HTTPRangeSpec;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::cmd::PreConditionFailed;
-use crate::cmd::Result;
+use anyhow::Result;
 use crate::cmd::SSEDARE_PACKAGE_BLOCK_SIZE;
 use crate::cmd::SSEDARE_PACKAGE_META_SIZE;
 use crate::cmd::decrypt_blocks_request_r;

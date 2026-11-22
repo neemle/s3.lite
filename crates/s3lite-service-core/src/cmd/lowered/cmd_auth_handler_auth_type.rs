@@ -1,5 +1,17 @@
 //! Items lowered out of `cmd/auth_handler/auth_type` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::AuthType::AuthTypeAnonymous;
+use crate::cmd::AuthType::AuthTypeJWT;
+use crate::cmd::AuthType::AuthTypePostPolicy;
+use crate::cmd::AuthType::AuthTypePresigned;
+use crate::cmd::AuthType::AuthTypePresignedV2;
+use crate::cmd::AuthType::AuthTypeSTS;
+use crate::cmd::AuthType::AuthTypeSigned;
+use crate::cmd::AuthType::AuthTypeSignedV2;
+use crate::cmd::AuthType::AuthTypeStreamingSigned;
+use crate::cmd::AuthType::AuthTypeStreamingSignedTrailer;
+use crate::cmd::AuthType::AuthTypeStreamingUnsignedTrailer;
+use crate::cmd::AuthType::AuthTypeUnknown;
 use crate::cmd::JWT_ALGORITHM;
 use crate::internal::http as xhttp;
 use s3lite_urlkit as url;

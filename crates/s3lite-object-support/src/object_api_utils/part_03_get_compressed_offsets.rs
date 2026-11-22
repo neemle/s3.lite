@@ -1,4 +1,4 @@
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::sync_read_from;
 use s3lite_crypto::internal::crypto;
 use crate::internal::http as xhttp;

@@ -3,6 +3,7 @@
 use super::*;
 use crate::admin_types;
 use crate::prelude::*;
+use s3lite_sitepb::{self as sitepb, pb};
 use s3lite_time::Timestamp;
 use std::time::Duration;
 

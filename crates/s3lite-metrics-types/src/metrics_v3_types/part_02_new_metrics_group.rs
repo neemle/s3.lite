@@ -8,7 +8,7 @@ use s3lite_service_core::cmd::MetricName;
 use crate::MetricsCache;
 use crate::MetricsGroup;
 use crate::MetricsLoaderFn;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use crate::new_metric_values;
 use crate::internal::logger;
 use s3lite_promkit as prom;

@@ -1,6 +1,6 @@
 //! PORT OF go-src/cmd/policy-strict.go (159 lines)
 #![warn(unused_must_use)]
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::validate_strict_iam_policy_wire;
 use serde_json::value::RawValue;
 use s3lite_policy::domain::policy;

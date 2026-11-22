@@ -32,7 +32,7 @@ use crate::load_proc_stat_metrics;
 use crate::new_metric_groups;
 use s3lite_metrics_types::new_metric_values;
 use crate::update_resource_metrics;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use crate::cmd::proc_self;
 use s3lite_kernel::domain::kernel::cachevalue;
 use s3lite_ctx::Ctx;

@@ -1,7 +1,7 @@
 use s3lite_service_core::cmd::ErasureObjects;
 use s3lite_types::cmd::FileInfo;
 use s3lite_ports::cmd::ObjectOptions;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_types::cmd::new_file_info;
 use s3lite_erasure::cmd::shuffle_disks_and_parts_metadata;
 use s3lite_types::cmd::to_object_err;

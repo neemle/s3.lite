@@ -2,7 +2,7 @@
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 impl BucketMetadata {
     /// EncodeMsg appends the encoding (it cannot fail)
     pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {

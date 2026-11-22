@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use s3lite_service_core::cmd::KeyRotation;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_service_core::cmd::ReqHead;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::kind_is;
 use s3lite_service_core::cmd::parse_sse_customer_header;
 use s3lite_service_core::cmd::rotate_key_with_target_with;

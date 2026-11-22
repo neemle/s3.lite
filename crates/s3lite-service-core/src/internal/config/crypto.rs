@@ -1,19 +1,16 @@
-//! Items lowered out of `internal/config/crypto` so that the crates form a DAG (services split, phase A).
+//! PORT OF go-src/internal/config/crypto.go (175 lines)
+#![warn(unused_must_use)]
+use crate::prelude::*;
 
-use serde::Deserialize;
-use crate::cmd::Result;
-use serde::Serialize;
-use anyhow::anyhow;
 use std::io::Read;
-use s3lite_crypto::internal::kms;
-// TODO(port): github.com/secure-io/sio-go (DARE stream cipher) has no mapping yet; assumed s3lite_sio
-use s3lite_sio;
+use crate::internal::kms;
+// TODO(port): github.com/secure-io/sio-go (DARE stream cipher) has no mapping yet; assumed crate::sio
+use crate::sio;
 
 /// The version of the format of an encrypted config.
-pub const VERSION: u8 = 1;
-
+const VERSION: u8 = 1;
 /// The largest size of the metadata of an encrypted config.
-pub const MAX_METADATA_SIZE: u32 = 1 << 20;
+const MAX_METADATA_SIZE: u32 = 1 << 20;
 
 /// EncryptBytes encrypts the plaintext with a key managed by KMS.
 /// The context is bound to the returned ciphertext.
@@ -43,7 +40,7 @@ pub async fn decrypt_bytes(k: &kms::KMS, ciphertext: &[u8], associated_data: &km
 ///
 /// The same context must be provided when decrypting the
 /// ciphertext.
-pub async fn encrypt(k: &kms::KMS, plaintext: Box<dyn Read + Send>, ctx: &kms::Context) -> Result<Box<dyn Read + Send>> {
+async fn encrypt(k: &kms::KMS, plaintext: Box<dyn Read + Send>, ctx: &kms::Context) -> Result<Box<dyn Read + Send>> {
     use rand::Rng;
     // TODO(port): sioutil.NativeAES()
     let algorithm = if sio::sioutil::native_aes() { sio::AES_256_GCM } else { sio::CHA_CHA20_POLY1305 };
@@ -68,7 +65,7 @@ pub async fn encrypt(k: &kms::KMS, plaintext: Box<dyn Read + Send>, ctx: &kms::C
 }
 
 /// The version, the size of the metadata and the metadata of an encrypted config.
-pub fn encrypted_header(metadata: &[u8]) -> Vec<u8> {
+fn encrypted_header(metadata: &[u8]) -> Vec<u8> {
     let mut header = Vec::with_capacity(5 + metadata.len());
     header.push(VERSION);
     header.extend_from_slice(&(metadata.len() as u32).to_le_bytes());
@@ -79,7 +76,7 @@ pub fn encrypted_header(metadata: &[u8]) -> Vec<u8> {
 /// Decrypt decrypts the ciphertext using a key managed by the KMS.
 /// The same context that have been used during encryption must be
 /// provided.
-pub async fn decrypt(k: &kms::KMS, mut ciphertext: Box<dyn Read + Send>, associated_data: &kms::Context) -> Result<Box<dyn Read + Send>> {
+async fn decrypt(k: &kms::KMS, mut ciphertext: Box<dyn Read + Send>, associated_data: &kms::Context) -> Result<Box<dyn Read + Send>> {
     // ctx.Err() check dropped with context.Context
     let mut header = [0u8; 5];
     ciphertext.read_exact(&mut header)?;
@@ -108,16 +105,31 @@ pub async fn decrypt(k: &kms::KMS, mut ciphertext: Box<dyn Read + Send>, associa
     Ok(Box::new(stream.decrypt_reader(ciphertext, &metadata.nonce, None)))
 }
 
+mod b64bytes {
+    use base64::Engine as _;
+    pub(crate) fn serialize<S: serde::Serializer>(bytes: &Vec<u8>, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&base64::engine::general_purpose::STANDARD.encode(bytes))
+    }
+    pub(crate) fn deserialize<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+        use serde::Deserialize;
+        let encoded = String::deserialize(deserializer)?;
+        base64::engine::general_purpose::STANDARD.decode(encoded.as_bytes()).map_err(serde::de::Error::custom)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename = "encryptedObject")]
 pub struct EncryptedObject {
     #[serde(rename = "keyid")]
-    pub key_id: String,
+    pub(crate) key_id: String,
     #[serde(rename = "kmskey", with = "b64bytes")]
-    pub kms_key: Vec<u8>,
+    pub(crate) kms_key: Vec<u8>,
 
     #[serde(rename = "algorithm")]
-    pub algorithm: sio::Algorithm,
+    pub(crate) algorithm: sio::Algorithm,
     #[serde(rename = "nonce", with = "b64bytes")]
-    pub nonce: Vec<u8>,
+    pub(crate) nonce: Vec<u8>,
 }
+
+#[cfg(test)]
+pub mod tests;

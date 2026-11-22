@@ -3,12 +3,12 @@
 use std::sync::Arc;
 use s3lite_service_core::cmd::DEFAULT_LOG_BUFFER_COUNT;
 use s3lite_service_core::cmd::HTTPConsoleLoggerSys;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::RingRing;
 use s3lite_ctx::Ctx;
 use std::sync::atomic::{AtomicI64, Ordering};
 use tokio_util::sync::CancellationToken;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_admin_types::logger::log;
 use crate::internal::logger;
 use s3lite_logsink::internal::logger::target::console;

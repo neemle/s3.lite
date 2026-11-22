@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 use s3lite_types::domain::types::ErasureError;
-use s3lite_service_core::cmd::Error;
+use anyhow::Error;
 use s3lite_types::cmd::FileInfo;
 use std::collections::HashMap;
 use s3lite_types::cmd::NoDecrypter;

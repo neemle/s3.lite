@@ -2,15 +2,14 @@
 
 use std::sync::Arc;
 use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
-use crate::cmd::Error;
+use anyhow::Error;
 use crate::cmd::LocalLockInstance;
 use s3lite_types::reloc::locking::LockContext;
 use crate::cmd::LockRequest;
 use s3lite_types::cmd::OperationTimedOut;
-use crate::cmd::Result;
+use anyhow::Result;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ctx::Ctx;
-use async_trait::async_trait;
 
 /// Why a lock could not be taken: the context was canceled, or the wait timed out.
 pub fn lock_failure(ctx: &Ctx) -> Error {

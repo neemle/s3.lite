@@ -15,7 +15,7 @@ use s3lite_types::cmd::ObjectPartInfo;
 use s3lite_types::cmd::PartTooSmall;
 use s3lite_service_core::cmd::PartialOperation;
 use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_service_core::cmd::StagedReplica;
 use anyhow::anyhow;

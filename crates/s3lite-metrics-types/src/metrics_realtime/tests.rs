@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use s3lite_service_core::cmd::RealtimeMetricGroups;
 use s3lite_service_core::cmd::RealtimeMetrics;
+use s3lite_admin_types as admin_types;
 use anyhow::anyhow;
 use crate::collect_local_disks_metrics;
 fn app() -> &'static AppState {

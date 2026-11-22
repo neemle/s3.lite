@@ -1,6 +1,6 @@
 use s3lite_service_core::cmd::DistLockInstance;
 use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::get_source;
 use s3lite_dsync;
 use s3lite_kernel::domain::kernel::lsync;

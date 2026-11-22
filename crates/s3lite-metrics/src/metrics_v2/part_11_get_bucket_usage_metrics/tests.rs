@@ -5,7 +5,7 @@ use s3lite_types::cmd::BucketUsageInfo;
 use std::collections::HashMap;
 use s3lite_service_core::cmd::MetricV2;
 use crate::QUOTA_SUBSYSTEM;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 
 fn usage() -> BucketUsageInfo {
     BucketUsageInfo {

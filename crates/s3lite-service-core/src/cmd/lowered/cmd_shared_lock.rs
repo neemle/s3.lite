@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/shared_lock` so that the crates form a DAG (services split, phase A).
 
+use s3lite_ports::ports::object::ObjectLayer;
 use std::sync::Arc;
 use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
 use s3lite_types::reloc::locking::LockContext;

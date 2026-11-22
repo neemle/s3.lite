@@ -1,17 +1,19 @@
 //! Items lowered out of `cmd/admin_heal_ops/part_05_impl_heal_sequence` so that the crates form a DAG (services split, phase A).
 
+use s3lite_ports::ports::object::BucketPrefix;
+use s3lite_ports::ports::object::ObjectLayer;
 use std::sync::Arc;
 use s3lite_types::cmd::BucketOptions;
 use s3lite_types::reloc::erasure::HealObjectFn;
 use crate::cmd::HealOpsError;
 use crate::cmd::HealSequence;
 use crate::cmd::HealSource;
-use crate::cmd::Result;
+use anyhow::Result;
 use crate::cmd::err_fn_heal_from_api_err;
 use crate::cmd::heal_bucket;
 use crate::cmd::perform_heal_object;
 use crate::cmd::wait_for_low_http_req;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 
 impl HealSequence {
 

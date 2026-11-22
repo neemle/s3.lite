@@ -14,7 +14,7 @@ use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3lite_types::domain::types::RequestError;
 use s3lite_types::cmd::RestoreAttempt;
 use s3lite_types::reloc::ilm::RestoreObjectRequest;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::RevisionKey;
 use s3lite_erasure::cmd::ShardFileSpec;
 use s3lite_erasure::cmd::ShardWriter;

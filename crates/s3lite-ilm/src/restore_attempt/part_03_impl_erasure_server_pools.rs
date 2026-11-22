@@ -1,6 +1,6 @@
 use std::sync::Arc;
 use s3lite_service_core::cmd::ErasureServerPools;
-use s3lite_service_core::cmd::Error;
+use anyhow::Error;
 use std::collections::HashMap;
 use s3lite_service_core::cmd::ObjRef;
 use s3lite_types::cmd::ObjectInfo;
@@ -13,7 +13,7 @@ use s3lite_types::cmd::RestoreError;
 use s3lite_ports::cmd::RestoreOwner;
 use s3lite_ports::cmd::RestoreRequestStatus;
 use s3lite_types::cmd::RestoreResetError;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_ports::cmd::TransitionOptions;
 use crate::VersionRef;
 use anyhow::anyhow;

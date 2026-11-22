@@ -2,7 +2,7 @@
 use s3lite_time::Timestamp;
 use parking_lot::RwLock as PLRwLock;
 use std::sync::LazyLock;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_promkit as prom;
 
 // Copyright (c) 2015-2024 s3.lite, Inc

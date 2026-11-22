@@ -5,6 +5,7 @@
 //! or key is reported and left untouched, nothing is ever deleted or overwritten. The server adapter that
 //! implements the ports over the object layer and IAM is `first_start::server`.
 use super::spec::{AccessKeySpec, BootstrapSpec, BucketSpec, ENV_ACCESS_KEY};
+use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 
 /// Outcome of a make-bucket call.

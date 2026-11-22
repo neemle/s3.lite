@@ -14,4 +14,3 @@ pub mod config_versions;
 pub use config_versions::*;
 pub mod etcd;
 pub use etcd::*;
-pub mod internal;

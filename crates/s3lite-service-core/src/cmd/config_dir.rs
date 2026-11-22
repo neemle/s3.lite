@@ -29,6 +29,7 @@ pub enum DefaultConfigDirState {
     DefaultConfigDirLegacy = 1,
     DefaultConfigDirAmbiguous = 2,
 }
+pub use DefaultConfigDirState::{DefaultConfigDirAmbiguous, DefaultConfigDirLegacy, DefaultConfigDirNew};
 
 /// ConfigDir - points to a user set directory.
 #[derive(Clone, Default, Debug)]

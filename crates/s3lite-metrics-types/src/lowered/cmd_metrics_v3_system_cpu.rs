@@ -7,10 +7,9 @@ use std::collections::HashMap;
 use s3lite_service_core::cmd::MetricName;
 use crate::MetricValues;
 use crate::MetricsCache;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use crate::get_resource_key;
 use s3lite_ctx::Ctx;
-use std::sync::LazyLock;
 
 pub const SYS_CPU_AVG_IDLE: &str = "avg_idle";
 

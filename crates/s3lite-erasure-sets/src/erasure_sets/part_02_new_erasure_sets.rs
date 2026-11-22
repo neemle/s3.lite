@@ -4,7 +4,7 @@ use serde::Serialize;
 use s3lite_kernel::domain::kernel::objnames::decode_dir_object;
 use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_ctx::Ctx;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_dsync;
 use crate::internal::logger;
 use parking_lot::RwLock as RWMutex;

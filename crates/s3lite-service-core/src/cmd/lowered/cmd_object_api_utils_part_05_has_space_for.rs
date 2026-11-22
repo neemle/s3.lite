@@ -2,11 +2,13 @@
 
 
 
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use crate::cmd::RuntimeState;
 use crate::cmd::DISK_ASSUME_UNKNOWN_SIZE;
 use crate::cmd::DISK_FILL_FRACTION;
 use crate::cmd::DISK_MIN_INODES;
 use s3lite_types::cmd::DiskInfo;
-use crate::cmd::Result;
+use anyhow::Result;
 use crate::cmd::peers_log_if;
 /// The drive when it is online and has a capacity (offline, no inodes or something else is wrong otherwise).
 pub fn usable_disk(disk: &Option<DiskInfo>) -> Option<&DiskInfo> {

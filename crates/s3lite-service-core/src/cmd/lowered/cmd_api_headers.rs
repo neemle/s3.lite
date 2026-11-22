@@ -1,13 +1,8 @@
 //! Items lowered out of `cmd/api_headers` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use serde::Serialize;
 use crate::cmd::bug_log_if;
-use s3lite_time::Timestamp;
-use s3lite_crypto::internal::crypto;
-use crate::internal::http as xhttp;
-use s3lite_s3client::pkg::tags;
-use super::mime_words::{B_ENCODING, Q_ENCODING};
-use s3lite_ctx::Ctx;
 use s3lite_xmlio as xml;
 
 // Encodes the response headers into XML format.

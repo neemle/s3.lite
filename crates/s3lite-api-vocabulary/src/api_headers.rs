@@ -5,7 +5,7 @@ use s3lite_types::cmd::HTTPRangeSpec;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::SRV_STORE_NAME;
 use serde::Serialize;
 use crate::USER_METADATA_KEY_PREFIXES;
@@ -18,7 +18,7 @@ use s3lite_time::Timestamp;
 use s3lite_crypto::internal::crypto;
 use crate::internal::http as xhttp;
 use s3lite_s3client::pkg::tags;
-use super::mime_words::{B_ENCODING, Q_ENCODING};
+use crate::cmd::mime_words::{B_ENCODING, Q_ENCODING};
 use s3lite_ctx::Ctx;
 use s3lite_xmlio as xml;
 

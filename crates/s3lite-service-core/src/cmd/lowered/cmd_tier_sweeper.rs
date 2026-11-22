@@ -1,7 +1,8 @@
 //! Items lowered out of `cmd/tier_sweeper` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::TiersState;
 use s3lite_ports::cmd::RemoteVersionID;
-use crate::cmd::Result;
+use anyhow::Result;
 use s3lite_ctx::Ctx;
 // "context"
 // "internal/bucket/lifecycle"

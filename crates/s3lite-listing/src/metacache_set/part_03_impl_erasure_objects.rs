@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 use s3lite_service_core::cmd::ErasureObjects;
-use s3lite_service_core::cmd::Error;
+use anyhow::Error;
 use s3lite_types::cmd::FileInfo;
 use s3lite_types::cmd::InsufficientReadQuorum;
 use s3lite_metacache::cmd::ListPathOptions;
@@ -9,7 +9,7 @@ use s3lite_metacache::cmd::MetaCacheEntriesSorted;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_service_core::cmd::ObjectSnapshot;
 use s3lite_service_core::cmd::ReadWindow;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_types::cmd::StorageError;
 use anyhow::anyhow;
 use s3lite_service_core::cmd::context_canceled;

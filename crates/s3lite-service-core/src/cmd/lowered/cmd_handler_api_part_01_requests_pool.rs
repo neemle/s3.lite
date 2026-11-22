@@ -8,7 +8,6 @@ use std::time::Duration;
 use crate::cmd::get_list_quorum;
 use crate::cmd::total_node_count;
 use parking_lot::RwLock as PLRwLock;
-use s3lite_kernel::domain::kernel::units;
 use s3lite_config::internal::config::api;
 use s3lite_time::SignedDuration;
 use s3lite_kernel::internal::ioutil as xioutil;

@@ -2,6 +2,8 @@
 
 use s3lite_types::reloc::api_errors::APIErrorCode;
 use crate::cmd::AuthCtx;
+use crate::cmd::Payload::Body;
+use crate::cmd::Payload::Declared;
 use s3lite_types::reloc::api_errors::ERR_ACCESS_DENIED;
 use s3lite_types::reloc::api_errors::ERR_AUTHORIZATION_HEADER_MALFORMED;
 use s3lite_types::reloc::api_errors::ERR_INVALID_ACCESS_KEY_ID;
@@ -17,16 +19,18 @@ use s3lite_types::reloc::api_errors::ERR_UNSIGNED_HEADERS;
 use crate::cmd::GLOBAL_MAX_SKEW_TIME;
 use crate::cmd::ReqHead;
 use std::time::SystemTime;
-use super::Verdict;
-use super::credentials::check_key_valid;
-use super::region::region_matches;
+use crate::cmd::Verdict;
+use crate::cmd::check_key_valid;
+use crate::cmd::region_matches;
 use s3lite_auth::auth;
 use s3lite_ctx::Ctx;
 use s3lite_urlkit as url;
-use s3s_sigv4::{AmzDate, AuthorizationV4, CredentialV4, ParseAuthorizationError};
-use sha2::{Digest, Sha256};
+use s3s_sigv4::AmzDate;
+use s3s_sigv4::AuthorizationV4;
+use s3s_sigv4::CredentialV4;
+use s3s_sigv4::ParseAuthorizationError;
+use sha2::Sha256;
 use std::time::UNIX_EPOCH;
-use subtle::ConstantTimeEq;
 
 pub const ALGORITHM: &str = "AWS4-HMAC-SHA256";
 

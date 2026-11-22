@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/api_errors/part_05_to_api_error` so that the crates form a DAG (services split, phase A).
 
+use s3lite_types::cmd::InvalidArgument;
 use s3lite_types::reloc::api_errors::APIError;
 use crate::cmd::BatchReplicationJobError;
 use s3lite_types::reloc::api_errors::ERROR_CODES;
@@ -7,7 +8,7 @@ use s3lite_types::reloc::api_errors::ERR_INVALID_OBJECT_NAME;
 use s3lite_types::reloc::api_errors::ERR_INVALID_RANGE;
 use s3lite_types::reloc::api_errors::ERR_INVALID_REQUEST;
 use s3lite_types::reloc::api_errors::ERR_MALFORMED_XML;
-use crate::cmd::Error;
+use anyhow::Error;
 use s3lite_types::cmd::InvalidRange;
 use s3lite_types::cmd::MultipartChecksumError;
 use s3lite_types::reloc::api_errors::http_status;

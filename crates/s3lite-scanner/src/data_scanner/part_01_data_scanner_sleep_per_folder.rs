@@ -13,7 +13,8 @@ use s3lite_service_core::cmd::ErasureServerPools;
 use crate::GetSizeFn;
 use s3lite_service_core::cmd::HEAL_OBJECT_SELECT_PROB;
 use std::collections::HashMap;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
+use s3lite_service_core::cmd::ScannerMetric::ScannerMetricScanCycle;
 use crate::ScannerService;
 use serde::Serialize;
 use anyhow::anyhow;
@@ -31,7 +32,7 @@ use std::sync::atomic::Ordering;
 use rand::RngExt;
 use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_rt::supervisor::spawn_supervised;
 
  // Go stdlib errors: Is / Join

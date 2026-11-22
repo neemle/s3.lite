@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;
 use s3lite_service_core::cmd::ReqHead;
 use s3lite_types::domain::types::RequestError;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::bug_log_if;
 use s3lite_types::reloc::replication::equals;
 use s3lite_service_core::cmd::header_or_query_value;

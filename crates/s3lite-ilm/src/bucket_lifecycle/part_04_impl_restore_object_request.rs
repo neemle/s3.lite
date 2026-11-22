@@ -1,12 +1,12 @@
 use std::sync::Arc;
 use s3lite_types::cmd::BucketOptions;
-use s3lite_service_core::cmd::Error;
+use anyhow::Error;
 use s3lite_types::cmd::NotImplemented;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_service_core::cmd::ReqHead;
 use s3lite_types::reloc::ilm::RestoreObjectRequest;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_types::reloc::ilm::SELECT_RESTORE_REQUEST;
 use s3lite_types::reloc::ilm::SelectParameters;
 use anyhow::anyhow;

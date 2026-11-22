@@ -4,10 +4,11 @@ use s3lite_types::reloc::api_errors::APIErrorCode;
 use crate::cmd::AuthCtx;
 use s3lite_types::reloc::api_errors::ERR_NONE;
 use crate::cmd::ReqHead;
-use super::super::sigv4_verify::{Payload, Scope, verify_header_v4};
+use crate::cmd::Payload;
+use crate::cmd::Scope;
+use crate::cmd::verify_header_v4;
 use s3lite_auth::auth;
 use crate::internal::logger;
-use s3lite_policy::domain::policy;
 use s3lite_ctx::Ctx;
 
 /// The caller of a request to the admin surfaces (admin REST, KMS, batch jobs): SigV4 in the header for the service `s3`,

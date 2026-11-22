@@ -36,6 +36,7 @@ http = { workspace = true }
 url = { workspace = true }
 rand = { workspace = true }
 base64 = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 which = { workspace = true }
 

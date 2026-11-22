@@ -1,10 +1,13 @@
 //! Items lowered out of `cmd/config` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_ports::ports::object::ObjectLayer;
+use crate::cmd::ConfigState;
 use crate::cmd::AppState;
 use crate::cmd::AuthCtx;
 use crate::cmd::ConfigApplier;
 use s3lite_etcd::cmd::ConfigError;
-use crate::cmd::Result;
+use anyhow::Result;
 use serde::Serialize;
 use crate::cmd::bootstrap_trace_msg;
 use crate::cmd::decrypt_data_with;
@@ -14,7 +17,6 @@ use crate::cmd::save_config;
 use s3lite_ctx::Ctx;
 use crate::internal::config;
 use s3lite_crypto::internal::kms;
-use s3lite_admin_types;
 use s3lite_kernel::domain::kernel::pathx;
 // moved down into s3lite-types `reloc::misc` (the local drive creates the config volume)
 pub use s3lite_types::reloc::misc::SYS_CONFIG_PREFIX;

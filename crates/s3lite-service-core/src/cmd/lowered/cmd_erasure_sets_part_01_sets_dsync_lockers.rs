@@ -1,19 +1,22 @@
 //! Items lowered out of `cmd/erasure_sets/part_01_sets_dsync_lockers` so that the crates form a DAG (services split, phase A).
 
+use s3lite_erasure::env::StorageOpts;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_dsync as dsync;
 use std::sync::Arc;
 use crate::cmd::DEFAULT_MONITOR_NEW_DISK_INTERVAL;
 use s3lite_ports::cmd::DrivePos;
 use std::time::Duration;
 use s3lite_types::cmd::Endpoint;
 use crate::cmd::ErasureObjects;
-use crate::cmd::Error;
+use anyhow::Error;
 use s3lite_erasure::cmd::FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1;
 use s3lite_erasure::cmd::FormatErasureV3;
 use std::collections::HashMap;
 use s3lite_erasure::cmd::OFFLINE_DISK_UUID;
 use crate::cmd::ObjectLayerDeps;
 use s3lite_types::cmd::PoolEndpoints;
-use crate::cmd::Result;
+use anyhow::Result;
 use crate::cmd::SERVER_DEBUG_LOG;
 use s3lite_types::cmd::StorageError;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
@@ -28,7 +31,6 @@ use s3lite_erasure::env::EngineHost;
 use s3lite_dsync;
 use s3lite_config::pkg::console;
 use parking_lot::RwLock as RWMutex;
-use rand::RngExt;
 
 // setsDsyncLockers is encapsulated type for Close()
 pub type SetsDsyncLockers = Vec<Vec<Arc<dyn dsync::NetLocker>>>;

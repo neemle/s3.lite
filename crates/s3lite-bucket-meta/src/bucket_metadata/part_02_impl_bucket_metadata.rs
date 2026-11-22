@@ -19,7 +19,7 @@ use crate::LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG;
 use crate::LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG_FILE;
 use s3lite_service_core::cmd::OBJECT_LOCK_CONFIG;
 use s3lite_ports::cmd::ObjectOptions;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use anyhow::anyhow;
 use s3lite_service_core::cmd::bucket_targets_kms_context;
 use s3lite_service_core::cmd::delete_config;
@@ -34,7 +34,7 @@ use s3lite_ctx::Ctx;
 use s3lite_xmlio as xml;
 use s3lite_kernel::domain::kernel::gojson;
 use s3lite_kernel::domain::kernel::pathx;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_s3client::pkg::tags;
 use s3lite_bucket_rules::internal::bucket::cors;
 use s3lite_bucket_rules::internal::bucket::encryption as bucketsse;
@@ -45,7 +45,7 @@ use s3lite_bucket_rules::internal::bucket::versioning;
 use s3lite_crypto::internal::crypto;
 use s3lite_crypto::internal::kms;
 use crate::internal::logger;
-use s3lite_sio;
+use s3lite_sio as sio;
 use s3lite_policy::domain::policy;
 
 // The files the configurations of a bucket lived in before they moved into the bucket metadata file.

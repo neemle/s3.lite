@@ -1,7 +1,7 @@
 //! Items lowered out of `cmd/notification_summary` so that the crates form a DAG (services split, phase A).
 
 use s3lite_types::cmd::StorageInfo;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 
 /// GetTotalUsableCapacity gets the total usable capacity in the cluster.
 pub fn get_total_usable_capacity(disk_info: &[admin_types::Disk], storage_info: &StorageInfo) -> u64 {

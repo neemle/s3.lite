@@ -9,6 +9,7 @@ use s3lite_ports::cmd::RemoteVersionID;
 use s3lite_service_core::cmd::WarmBackendAzure;
 use s3lite_ports::cmd::WarmBackendGetOpts;
 use s3lite_service_core::cmd::access_tier;
+use s3lite_admin_types as admin_types;
 use s3lite_service_core::cmd::new_warm_backend_azure;
 use object_store::memory::InMemory;
 use tokio::io::AsyncReadExt;

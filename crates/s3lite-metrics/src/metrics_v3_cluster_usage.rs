@@ -7,13 +7,13 @@ use crate::ClusterUsage;
 use s3lite_metrics_types::MetricDescriptor;
 use s3lite_metrics_types::MetricValues;
 use s3lite_metrics_types::MetricsCache;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::get_bucket_quota_size;
 use s3lite_service_core::cmd::metrics_log_if;
 use s3lite_metrics_types::new_gauge_md;
 use s3lite_time::Timestamp;
 
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 

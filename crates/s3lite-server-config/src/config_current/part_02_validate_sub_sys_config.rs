@@ -1,7 +1,7 @@
 use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
 use s3lite_types::domain::types::PeerError;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::cfg_http_client;
 use s3lite_service_core::cmd::drain_resp_fn;
 use s3lite_service_core::cmd::global_root_ca_ders;

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use crate::DanglingEvidence;
 use s3lite_service_core::cmd::ErasureObjects;
-use s3lite_service_core::cmd::Error;
+use anyhow::Error;
 use s3lite_types::cmd::FileInfo;
 use s3lite_ports::cmd::GetObjectInfoFn;
 use s3lite_types::reloc::readers::GetObjectReader;
@@ -14,7 +14,7 @@ use s3lite_ports::cmd::ObjectOptions;
 use s3lite_service_core::cmd::ObjectSnapshot;
 use s3lite_service_core::cmd::ReadWindow;
 use s3lite_types::domain::types::RequestError;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::StagedReplica;
 use s3lite_types::cmd::StorageError;
 use s3lite_ilm::TransitionedObjectRead;

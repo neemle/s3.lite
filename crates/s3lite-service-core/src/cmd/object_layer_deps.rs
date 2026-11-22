@@ -6,6 +6,7 @@
 //! explicit [`ObjectLayerDeps`] and hands back an [`ObjectLayerParts`]; the composition code ([`ObjectLayerParts::install`])
 //! is the only place that publishes them.
 #![warn(unused_must_use)]
+use crate::cmd::host_stats::available_memory;
 use super::*;
 use crate::internal::bpool;
 use crate::internal::grid;

@@ -1,5 +1,7 @@
 //! Items lowered out of `cmd/data_scanner_metric` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use crate::cmd::RuntimeState;
 use s3lite_types::domain::types::AccElem;
 use crate::cmd::AppState;
 use std::sync::Arc;
@@ -7,11 +9,35 @@ use s3lite_types::reloc::usage_cache::CurrentScannerCycle;
 use std::time::Duration;
 use std::collections::HashMap;
 use s3lite_xl_storage::cmd::LockedLastMinuteLatency;
+use crate::cmd::ScannerMetric::ScannerMetricApplyAll;
+use crate::cmd::ScannerMetric::ScannerMetricApplyNonCurrent;
+use crate::cmd::ScannerMetric::ScannerMetricApplyVersion;
+use crate::cmd::ScannerMetric::ScannerMetricCheckMissing;
+use crate::cmd::ScannerMetric::ScannerMetricCheckReplication;
+use crate::cmd::ScannerMetric::ScannerMetricCleanAbandoned;
+use crate::cmd::ScannerMetric::ScannerMetricCompactFolder;
+use crate::cmd::ScannerMetric::ScannerMetricHealAbandonedObject;
+use crate::cmd::ScannerMetric::ScannerMetricHealAbandonedVersion;
+use crate::cmd::ScannerMetric::ScannerMetricHealCheck;
+use crate::cmd::ScannerMetric::ScannerMetricILM;
+use crate::cmd::ScannerMetric::ScannerMetricLast;
+use crate::cmd::ScannerMetric::ScannerMetricLastRealtime;
+use crate::cmd::ScannerMetric::ScannerMetricReadMetadata;
+use crate::cmd::ScannerMetric::ScannerMetricSaveUsage;
+use crate::cmd::ScannerMetric::ScannerMetricScanBucketDrive;
+use crate::cmd::ScannerMetric::ScannerMetricScanCycle;
+use crate::cmd::ScannerMetric::ScannerMetricScanFolder;
+use crate::cmd::ScannerMetric::ScannerMetricScanObject;
+use crate::cmd::ScannerMetric::ScannerMetricStartTrace;
+use crate::cmd::ScannerMetric::ScannerMetricTierObjSweep;
+use crate::cmd::ScannerMetric::ScannerMetricYield;
 use crate::cmd::scanner_trace;
 use s3lite_time::Timestamp;
-use std::sync::atomic::{AtomicU64, Ordering};
-use s3lite_admin_types;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
+use s3lite_admin_types as admin_types;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
+use ScannerMetric::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 #[repr(u8)]

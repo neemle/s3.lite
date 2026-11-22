@@ -13,7 +13,7 @@ use s3lite_metrics_types::POOL_INDEX_L;
 use s3lite_metrics_types::SET_INDEX_L;
 use s3lite_metrics_types::new_counter_md;
 use s3lite_metrics_types::new_gauge_md;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 

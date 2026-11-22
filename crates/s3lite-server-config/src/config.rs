@@ -6,7 +6,7 @@ use s3lite_service_core::cmd::ConfigSys;
 use s3lite_service_core::cmd::MAX_OBJECT_LIST;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::decrypt_data_with;
 use s3lite_types::reloc::misc::must_get_uuid;
 use s3lite_service_core::cmd::read_config;
@@ -14,7 +14,7 @@ use s3lite_service_core::cmd::save_config;
 use s3lite_ctx::Ctx;
 use crate::internal::config;
 use s3lite_crypto::internal::kms;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_kernel::domain::kernel::pathx;
 
 // moved down into s3lite-types `reloc::misc` (the local drive creates the config volume)

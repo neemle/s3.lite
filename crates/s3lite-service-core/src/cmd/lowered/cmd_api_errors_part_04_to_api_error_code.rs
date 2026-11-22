@@ -1,5 +1,44 @@
 //! Items lowered out of `cmd/api_errors/part_04_to_api_error_code` so that the crates form a DAG (services split, phase A).
 
+use s3lite_types::cmd::AllAccessDisabled;
+use s3lite_types::cmd::BucketAlreadyExists;
+use s3lite_types::cmd::BucketAlreadyOwnedByYou;
+use s3lite_types::cmd::BucketExists;
+use s3lite_types::cmd::BucketLifecycleNotFound;
+use s3lite_types::cmd::BucketNameInvalid;
+use s3lite_types::cmd::BucketNotEmpty;
+use s3lite_types::cmd::BucketNotFound;
+use s3lite_types::cmd::BucketObjectLockConfigNotFound;
+use s3lite_types::cmd::BucketPolicyNotFound;
+use s3lite_types::cmd::BucketQuotaConfigNotFound;
+use s3lite_types::cmd::BucketQuotaExceeded;
+use s3lite_types::cmd::BucketRemoteAlreadyExists;
+use s3lite_types::cmd::BucketRemoteArnInvalid;
+use s3lite_types::cmd::BucketRemoteArnTypeInvalid;
+use s3lite_types::cmd::BucketRemoteDestinationNotFound;
+use s3lite_types::cmd::BucketRemoteLabelInUse;
+use s3lite_types::cmd::BucketRemoteRemoveDisallowed;
+use s3lite_types::cmd::BucketRemoteTargetNotFound;
+use s3lite_types::cmd::BucketRemoteTargetNotVersioned;
+use s3lite_types::cmd::BucketReplicationConfigNotFound;
+use s3lite_types::cmd::BucketReplicationSourceNotVersioned;
+use s3lite_types::cmd::BucketSSEConfigNotFound;
+use s3lite_types::cmd::BucketTaggingNotFound;
+use s3lite_types::cmd::IncompleteBody;
+use s3lite_types::cmd::InvalidObjectState;
+use s3lite_types::cmd::InvalidVersionID;
+use s3lite_types::cmd::MethodNotAllowed;
+use s3lite_types::cmd::ObjectAlreadyExists;
+use s3lite_types::cmd::ObjectExistsAsDirectory;
+use s3lite_types::cmd::ObjectLocked;
+use s3lite_types::cmd::ObjectNameInvalid;
+use s3lite_types::cmd::ObjectNamePrefixAsSlash;
+use s3lite_types::cmd::ObjectNameTooLong;
+use s3lite_types::cmd::ObjectNotFound;
+use s3lite_types::cmd::PrefixAccessDenied;
+use s3lite_types::cmd::TransitionStorageClassNotFound;
+use s3lite_types::cmd::VersionNotFound;
+use crate::cmd::BucketMetadataError;
 use s3lite_types::reloc::api_errors::APIError;
 use s3lite_types::reloc::api_errors::APIErrorCode;
 use s3lite_rpc_proto::cmd::AuthTokenError;
@@ -119,7 +158,7 @@ use s3lite_types::reloc::api_errors::ERR_UNSUPPORTED_METADATA;
 use s3lite_types::reloc::api_errors::ERR_UNSUPPORTED_NOTIFICATION;
 use crate::cmd::EncryptionError;
 use s3lite_types::domain::types::ErasureError;
-use crate::cmd::Error;
+use anyhow::Error;
 use s3lite_types::domain::types::IamError;
 use s3lite_types::cmd::InsufficientReadQuorum;
 use s3lite_types::cmd::InvalidPart;
@@ -186,6 +225,20 @@ impl<'a> ErrorProbe<'a> {
     pub fn first_code(&self, rules: &[Rule]) -> Option<APIErrorCode> {
         rules.iter().find(|rule| (rule.matches)(self)).map(|rule| rule.code)
     }
+}
+
+// A row that matches a sentinel error value.
+macro_rules! by_value {
+    ($sentinel:expr => $code:expr) => {
+        Rule { matches: |probe| probe.has(&$sentinel), code: $code }
+    };
+}
+
+// A row that matches an error type.
+macro_rules! by_type {
+    ($typed:ty => $code:expr) => {
+        Rule { matches: |probe| probe.is_typed::<$typed>(), code: $code }
+    };
 }
 
 // Sentinel errors (Go: switch err { ... }), checked in order.

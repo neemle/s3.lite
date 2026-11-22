@@ -4,6 +4,7 @@ use s3lite_service_core::cmd::AppState;
 use crate::MAX_MULTIPART_PUT_OBJECT_SIZE;
 use crate::MAX_PARTS_COUNT;
 use crate::MIN_PART_SIZE;
+use s3lite_admin_types as admin_types;
 use s3lite_service_core::cmd::new_warm_backend_srv;
 use crate::optimal_part_size;
 #[test]

@@ -1,8 +1,9 @@
 //! Items lowered out of `cmd/object_api_common` so that the crates form a DAG (services split, phase A).
 
+use s3lite_ports::ports::storage::StorageAPI;
 use std::sync::Arc;
 use s3lite_types::cmd::Endpoint;
-use crate::cmd::Result;
+use anyhow::Result;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use anyhow::anyhow;
 use s3lite_rpc_client::cmd::new_storage_rest_client;

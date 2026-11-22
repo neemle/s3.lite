@@ -5,10 +5,10 @@ use std::collections::HashMap;
 use serde::Serialize;
 use s3lite_types::reloc::usage_cache::TierStats;
 use s3lite_time::Timestamp;
-use chrono::{TimeZone, Timelike, Utc};
+use chrono::Utc;
 // "time"
 // "madmin-go/v3"
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
 pub fn timestamp_is_zero(timestamp: &Timestamp) -> bool {

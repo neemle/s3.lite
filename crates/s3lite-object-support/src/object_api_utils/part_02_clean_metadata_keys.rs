@@ -6,7 +6,7 @@ use s3lite_crypto::internal::crypto;
 use crate::internal::http as xhttp;
 use s3lite_kernel::domain::kernel::bucketname;
 use s3lite_kernel::domain::kernel::wildcard;
-use s3lite_sio;
+use s3lite_sio as sio;
 use s3lite_kernel::domain::kernel::net;
 
 

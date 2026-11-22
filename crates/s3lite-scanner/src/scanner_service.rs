@@ -8,6 +8,7 @@
 #![warn(unused_must_use)]
 use s3lite_service_core::cmd::AppState;
 use s3lite_service_core::cmd::RootXlStorageHost;
+use s3lite_service_core::cmd::ScannerMetric::ScannerMetricYield;
 use s3lite_service_core::cmd::SharedLock;
 use s3lite_service_core::cmd::SleeperWait;
 use s3lite_ctx::Ctx;

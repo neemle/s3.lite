@@ -1,13 +1,13 @@
 use s3lite_service_core::cmd::AppState;
 use serde::Deserialize;
-use s3lite_service_core::cmd::Error;
+use anyhow::Error;
 use s3lite_types::reloc::readers::GetObjectReader;
 use s3lite_types::cmd::HTTPRangeSpec;
 use s3lite_types::reloc::ilm::LcEventSrc;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_ports::cmd::RemoteVersionID;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use serde::Serialize;
 use s3lite_ports::cmd::WarmBackendGetOpts;
 use anyhow::anyhow;

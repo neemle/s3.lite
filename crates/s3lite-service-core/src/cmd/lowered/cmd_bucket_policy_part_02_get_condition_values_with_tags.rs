@@ -1,6 +1,16 @@
 //! Items lowered out of `cmd/bucket_policy/part_02_get_condition_values_with_tags` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use crate::cmd::IamState;
 use crate::cmd::AuthType;
+use crate::cmd::AuthType::AuthTypePostPolicy;
+use crate::cmd::AuthType::AuthTypePresigned;
+use crate::cmd::AuthType::AuthTypePresignedV2;
+use crate::cmd::AuthType::AuthTypeSigned;
+use crate::cmd::AuthType::AuthTypeSignedV2;
+use crate::cmd::AuthType::AuthTypeStreamingSigned;
+use crate::cmd::AuthType::AuthTypeStreamingSignedTrailer;
+use crate::cmd::AuthType::AuthTypeStreamingUnsignedTrailer;
 use crate::cmd::CONDITION_VALUE_FROM_HEADER;
 use crate::cmd::CONDITION_VALUE_FROM_QUERY;
 use crate::cmd::ConditionValueSource;

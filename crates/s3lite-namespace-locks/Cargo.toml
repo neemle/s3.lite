@@ -21,6 +21,7 @@ tokio = { workspace = true, features = ["full"] }
 tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
 async-trait = { workspace = true }
 bytes = { workspace = true }
+anyhow = { workspace = true }
 http = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 

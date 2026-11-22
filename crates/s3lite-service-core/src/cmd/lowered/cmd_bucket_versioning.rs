@@ -1,7 +1,9 @@
 //! Items lowered out of `cmd/bucket_versioning` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use crate::cmd::RuntimeState;
 use crate::cmd::BucketMetaSlot;
-use crate::cmd::Result;
+use anyhow::Result;
 use s3lite_bucket_rules::internal::bucket::versioning;
 use crate::internal::logger;
 

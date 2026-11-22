@@ -14,7 +14,7 @@ use s3lite_service_core::cmd::MetricV2;
 use s3lite_service_core::cmd::MetricsGroupV2;
 use s3lite_service_core::cmd::NODE_METRIC_NAMESPACE;
 use crate::REQUESTS_SUBSYSTEM;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use crate::TOTAL_METRIC;
 use crate::TRANSITION_ACTIVE_TASKS;
 use crate::TRANSITION_MISSED_TASKS;

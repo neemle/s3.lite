@@ -1,13 +1,13 @@
 use s3lite_service_core::cmd::AuthCtx;
 use s3lite_rpc_proto::cmd::AuthTokenError;
 use s3lite_types::reloc::api_errors::ERR_NONE;
-use s3lite_service_core::cmd::Error;
+use anyhow::Error;
 use s3lite_ports::cmd::GetObjectInfoFn;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::reloc::usage::ObjectToDelete;
 use s3lite_service_core::cmd::ReqHead;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_ports::cmd::TransitionOptions;
 use s3lite_service_core::cmd::authorize_request_with;

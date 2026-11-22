@@ -1,10 +1,11 @@
 //! Items lowered out of `cmd/data_scanner/part_06_impl_dynamic_sleeper` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::RuntimeState;
 use std::sync::Arc;
 use crate::cmd::AuditLogOptions;
 use std::time::Duration;
 use crate::cmd::DynamicSleeper;
-use crate::cmd::Error;
+use anyhow::Error;
 use std::collections::HashMap;
 use s3lite_types::cmd::ObjectInfo;
 use crate::cmd::audit_log_internal;

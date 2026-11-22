@@ -1,7 +1,8 @@
 //! Items lowered out of `cmd/tier/part_03_load_tier_config` so that the crates form a DAG (services split, phase A).
 
+use s3lite_ports::ports::object::ObjectLayer;
 use crate::cmd::AppState;
-use crate::cmd::Result;
+use anyhow::Result;
 use crate::cmd::TIER_CONFIG_FORMAT;
 use crate::cmd::TIER_CONFIG_PATH;
 use crate::cmd::TIER_CONFIG_V1;

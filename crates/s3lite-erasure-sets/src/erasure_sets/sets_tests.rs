@@ -7,7 +7,7 @@ use s3lite_service_core::cmd::DELETED_BUCKETS_PREFIX;
 use std::time::Duration;
 use s3lite_types::cmd::Endpoint;
 use s3lite_service_core::cmd::ErasureSets;
-use s3lite_service_core::cmd::Error;
+use anyhow::Error;
 use std::collections::HashMap;
 use s3lite_ports::cmd::MakeBucketOptions;
 use s3lite_service_core::cmd::ObjectIO;
@@ -22,7 +22,7 @@ use s3lite_service_core::cmd::formats_to_drives_info;
 use s3lite_ports::cmd::init_healing_tracker;
 use s3lite_service_core::cmd::list_deleted_buckets;
 use super::test_fixture::{PoolShape, TestServer, put_reader};
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
 use std::path::PathBuf;
 

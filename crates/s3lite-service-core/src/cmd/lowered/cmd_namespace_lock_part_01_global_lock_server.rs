@@ -1,10 +1,12 @@
 //! Items lowered out of `cmd/namespace_lock/part_01_global_lock_server` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use s3lite_dsync as dsync;
 use std::sync::Arc;
 use std::time::Duration;
 use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
 use std::collections::HashMap;
-use crate::cmd::Result;
+use anyhow::Result;
 use crate::cmd::lock_failure;
 use s3lite_types::reloc::misc::must_get_uuid;
 use crate::cmd::paths_join_prefix;
@@ -12,12 +14,12 @@ use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_dsync;
 use s3lite_kernel::domain::kernel::lsync;
 use s3lite_ctx::Ctx;
-use async_trait::async_trait;
 use parking_lot::Mutex as PLMutex;
-use std::sync::atomic::{AtomicI32, Ordering};
-use tokio_util::sync::CancellationToken;
-pub use s3lite_ports::ports::locking::RWLocker;
-pub use s3lite_types::reloc::locking::{LockContext, NsObjects};
+use std::sync::atomic::AtomicI32;
+use std::sync::atomic::Ordering;
+use s3lite_ports::ports::locking::RWLocker;
+use s3lite_types::reloc::locking::LockContext;
+use s3lite_types::reloc::locking::NsObjects;
 
 /// newNSLock - return a new name space lock map.
 pub fn new_ns_lock(is_dist_erasure: bool) -> Arc<NsLockMap> {

@@ -1,9 +1,9 @@
-use s3lite_service_core::cmd::Error;
+use anyhow::Error;
 use s3lite_kernel::domain::kernel::objnames::GLOBAL_DIR_SUFFIX;
 use s3lite_service_core::cmd::GLOBAL_DIR_SUFFIX_WITH_SLASH;
 use std::collections::HashSet;
 use s3lite_metacache::cmd::MetaCacheEntry;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR_CHAR;

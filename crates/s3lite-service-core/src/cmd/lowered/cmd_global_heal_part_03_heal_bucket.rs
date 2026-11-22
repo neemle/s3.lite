@@ -3,8 +3,8 @@
 use crate::cmd::AllHealState;
 use crate::cmd::BG_HEALING_UUID;
 use crate::cmd::HealSource;
-use crate::cmd::Result;
-use s3lite_admin_types;
+use anyhow::Result;
+use s3lite_admin_types as admin_types;
 
 pub async fn heal_bucket(bg: &AllHealState, bucket: &str, _scan: admin_types::HealScanMode) -> Result<()> {
     // Get background heal sequence to send elements to heal

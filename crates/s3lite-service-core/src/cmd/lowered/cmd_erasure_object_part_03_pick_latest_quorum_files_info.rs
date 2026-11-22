@@ -3,7 +3,7 @@
 
 
 use s3lite_types::domain::types::ErasureError;
-use crate::cmd::Error;
+use anyhow::Error;
 use s3lite_types::cmd::InsufficientReadQuorum;
 use s3lite_types::cmd::RQ_INCONSISTENT_META;
 use s3lite_kernel::domain::kernel::objnames::decode_dir_object;

@@ -1,10 +1,11 @@
 //! Items lowered out of `cmd/bucket_lifecycle/part_02_impl_expiry_state` so that the crates form a DAG (services split, phase A).
 
+use s3lite_ports::ports::object::ObjectLayer;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::DailyAllTierStats;
 use crate::cmd::ErasureServerPools;
-use crate::cmd::Error;
+use anyhow::Error;
 use crate::cmd::ExpiryOp;
 use crate::cmd::ExpiryOpMsg;
 use crate::cmd::ExpiryState;
@@ -35,7 +36,9 @@ use s3lite_types::reloc::ilm::new_lifecycle_audit_event;
 use crate::cmd::transition_log_if;
 use crate::cmd::transition_object;
 use s3lite_rt::supervisor::spawn_supervised;
-use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
+use std::sync::atomic::AtomicI32;
+use std::sync::atomic::AtomicI64;
+use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use s3lite_bucket_rules::internal::bucket::lifecycle;

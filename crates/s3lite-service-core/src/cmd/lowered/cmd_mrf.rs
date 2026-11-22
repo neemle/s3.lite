@@ -1,5 +1,10 @@
 //! Items lowered out of `cmd/mrf` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use s3lite_ports::ports::storage::FileSource;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::storage::StoragePath;
 use crate::cmd::AllHealState;
 use std::sync::Arc;
 use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
@@ -9,7 +14,7 @@ use std::time::Duration;
 use crate::cmd::DynamicSleeper;
 use crate::cmd::ErasureServerPools;
 use s3lite_ports::cmd::LocalDrives;
-use crate::cmd::Result;
+use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use serde::Serialize;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
@@ -20,9 +25,11 @@ use crate::cmd::new_dynamic_sleeper;
 use crate::cmd::perform_heal_object;
 use s3lite_time::Timestamp;
 use s3lite_ctx::Ctx;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_kernel::domain::kernel::wildcard;
-use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
+use std::sync::atomic::AtomicI32;
+use std::sync::atomic::AtomicI64;
+use std::sync::atomic::Ordering;
 use std::sync::LazyLock;
 
 pub const MRF_OPS_QUEUE_SIZE: usize = 100000;

@@ -4,7 +4,7 @@ use s3lite_service_core::cmd::AuthCtx;
 use s3lite_rpc_proto::cmd::AuthTokenError;
 use crate::DISK_NAMESPACE;
 use s3lite_service_core::cmd::ReqHead;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use crate::SRV_NAMESPACE;
 use crate::SampleFamily;
 use s3lite_service_core::cmd::get_condition_values;

@@ -8,7 +8,7 @@ use s3lite_types::cmd::FileInfo;
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_erasure::cmd::OBJECT_OP_IGNORED_ERRS;
 use s3lite_types::domain::types::PeerError;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_types::cmd::StorageError;
 use s3lite_erasure::cmd::VersionSource;
 use s3lite_xl_storage::host::XlStorageHost;

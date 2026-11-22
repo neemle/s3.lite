@@ -5,7 +5,7 @@ use parking_lot::RwLock as PLRwLock;
 use s3lite_crypto::internal::crypto;
 use s3lite_hash::internal::hash;
 use s3lite_crypto::internal::kms;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
 use base64::Engine;
 

@@ -2,11 +2,17 @@
 
 use std::sync::Arc;
 use crate::cmd::BUCKET_HTTP_REQUESTS_DURATION;
+use crate::cmd::ResponseClass::Canceled;
+use crate::cmd::ResponseClass::ClientError;
 use std::collections::HashMap;
 use crate::cmd::ServerConnStats;
+use crate::cmd::ResponseClass::ServerError;
+use crate::cmd::ResponseClass::Unrecorded;
 use s3lite_types::reloc::api_errors::http_status;
 use parking_lot::RwLock as PLRwLock;
-use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
+use std::sync::atomic::AtomicI32;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 use crate::internal::http as xhttp;
 
 // connStats - Network statistics

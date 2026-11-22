@@ -4,7 +4,7 @@ use s3lite_metrics_types::MetricDescriptor;
 use s3lite_service_core::cmd::MetricName;
 use s3lite_metrics_types::MetricValues;
 use s3lite_metrics_types::MetricsCache;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_metrics_types::new_counter_md;
 use s3lite_metrics_types::new_gauge_md;
 use std::borrow::Cow;

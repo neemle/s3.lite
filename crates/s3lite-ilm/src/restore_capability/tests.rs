@@ -15,7 +15,7 @@ use s3lite_service_core::cmd::RESTORE_CAPABILITY_TTL;
 use s3lite_service_core::cmd::RestoreCapabilityGate;
 use s3lite_service_core::cmd::RestoreCapabilityPeer;
 use s3lite_service_core::cmd::RestorePeerClient;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use anyhow::anyhow;
 use crate::native_restore_available;
 use s3lite_service_core::cmd::notification_restore_peers;

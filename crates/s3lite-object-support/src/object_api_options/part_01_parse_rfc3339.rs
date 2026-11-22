@@ -1,13 +1,13 @@
 use s3lite_types::reloc::reserved::ACCESS_DIRECTIVE;
 use s3lite_rpc_proto::cmd::AuthTokenError;
-use s3lite_service_core::cmd::Error;
+use anyhow::Error;
 use s3lite_service_core::cmd::GLOBAL_OBJECT_PERF_USER_METADATA;
 use std::collections::HashMap;
 use s3lite_service_core::cmd::ObjRef;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_service_core::cmd::ReqHead;
 use s3lite_types::domain::types::RequestError;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use anyhow::anyhow;
 use crate::check_bucket_delete_metadata;
 use s3lite_kernel::domain::kernel::objnames::is_dir_object;

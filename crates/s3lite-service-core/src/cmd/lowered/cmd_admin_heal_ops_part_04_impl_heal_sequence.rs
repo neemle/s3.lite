@@ -1,9 +1,10 @@
 //! Items lowered out of `cmd/admin_heal_ops/part_04_impl_heal_sequence` so that the crates form a DAG (services split, phase A).
 
+use s3lite_ports::ports::object::ObjectLayer;
 use std::sync::Arc;
 use crate::cmd::BG_HEALING_UUID;
 use std::time::Duration;
-use crate::cmd::Error;
+use anyhow::Error;
 use crate::cmd::HEAL_FINISHED_STATUS;
 use crate::cmd::HEAL_RUNNING_STATUS;
 use crate::cmd::HEAL_STOPPED_STATUS;
@@ -15,12 +16,12 @@ use crate::cmd::HealSequence;
 use crate::cmd::HealSource;
 use crate::cmd::HealTask;
 use crate::cmd::MAX_UNCONSUMED_HEAL_RESULT_ITEMS;
-use crate::cmd::Result;
+use anyhow::Result;
 use s3lite_types::reloc::misc::SYS_CONFIG_PREFIX;
 use s3lite_types::cmd::StorageError;
 use crate::cmd::errors_is_;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use tokio::sync::mpsc;
 
 impl HealSequence {

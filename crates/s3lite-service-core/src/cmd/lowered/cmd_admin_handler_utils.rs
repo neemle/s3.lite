@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/admin_handler_utils` so that the crates form a DAG (services split, phase A).
 
+use s3lite_ports::cmd::err_is_tier_perm_error;
 use s3lite_types::reloc::api_errors::APIError;
 use s3lite_types::reloc::api_errors::APIErrorCode;
 use s3lite_etcd::cmd::ConfigError;
@@ -8,7 +9,7 @@ use s3lite_types::reloc::api_errors::ERROR_CODES;
 use s3lite_types::reloc::api_errors::ERR_ADMIN_CONFIG_NO_QUORUM;
 use s3lite_types::reloc::usage::ERR_TIER_INVALID_CONFIG;
 use s3lite_types::domain::types::ErasureError;
-use crate::cmd::Error;
+use anyhow::Error;
 use s3lite_types::domain::types::IamError;
 use crate::cmd::PoolOpError;
 use crate::cmd::SRError;
@@ -16,10 +17,10 @@ use s3lite_types::reloc::api_errors::http_status;
 use crate::cmd::to_api_error_code;
 use s3lite_ctx::Ctx;
 use s3lite_crypto::kms_go::kes;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use crate::internal::config;
 use s3lite_policy::domain::policy;
-pub use s3lite_types::reloc::usage::AdminError;
+use s3lite_types::reloc::usage::AdminError;
 
 // An answer the admin API gives for a known error value: the S3 error code, the HTTP status, and either a fixed text or
 // the error's own message.
@@ -39,6 +40,15 @@ impl KnownErrorAnswer {
             ..Default::default()
         }
     }
+}
+
+macro_rules! known_error {
+    ($matcher:expr => $code:literal, $status:ident) => {
+        KnownErrorAnswer { matches: $matcher, code: $code, status: ::http::StatusCode::$status, fixed_description: None }
+    };
+    ($matcher:expr => $code:literal, $status:ident, $description:literal) => {
+        KnownErrorAnswer { matches: $matcher, code: $code, status: ::http::StatusCode::$status, fixed_description: Some($description) }
+    };
 }
 
 // Errors of a known value, checked in order after the typed errors.

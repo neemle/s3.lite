@@ -1,10 +1,11 @@
 //! Items lowered out of `cmd/bucket_lifecycle_incomplete` so that the crates form a DAG (services split, phase A).
 
+use s3lite_types::cmd::ObjectLocked;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::AuditLogOptions;
 use crate::cmd::DeleteAllError;
-use crate::cmd::Error;
+use anyhow::Error;
 use std::collections::HashMap;
 use crate::cmd::ILM_EXPIRY;
 use s3lite_types::reloc::ilm::LcEventSrc;

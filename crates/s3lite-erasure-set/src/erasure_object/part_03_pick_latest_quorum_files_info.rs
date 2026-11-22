@@ -2,12 +2,12 @@
 use std::sync::Arc;
 use s3lite_types::domain::types::ErasureError;
 use s3lite_service_core::cmd::ErasureObjects;
-use s3lite_service_core::cmd::Error;
+use anyhow::Error;
 use s3lite_types::cmd::FileInfo;
 use s3lite_types::cmd::FileInfoRequest;
 use s3lite_erasure::cmd::OBJECT_OP_IGNORED_ERRS;
 use s3lite_types::cmd::RawFileInfo;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_types::cmd::StorageError;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_types::cmd::XlMetaV2;

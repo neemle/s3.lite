@@ -1,14 +1,16 @@
 //! Items lowered out of `cmd/event_notification` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::metaprefix::has_internal_prefix;
+use crate::cmd::BucketMetadata;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use std::collections::HashMap;
 use s3lite_types::cmd::ObjectInfo;
-use crate::cmd::Result;
+use anyhow::Result;
 use crate::cmd::get_api_endpoints;
 use crate::cmd::internal_log_if;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
-use s3lite_ctx::Ctx;
 use s3lite_crypto::internal::crypto;
 use crate::internal::event;
 use crate::internal::http as xhttp;

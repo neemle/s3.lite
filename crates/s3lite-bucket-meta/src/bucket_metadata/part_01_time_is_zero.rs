@@ -3,7 +3,7 @@ use s3lite_time::Timestamp;
 use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::pathx;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_s3client::pkg::tags;
 use s3lite_bucket_rules::internal::bucket::cors;
 use s3lite_bucket_rules::internal::bucket::encryption as bucketsse;

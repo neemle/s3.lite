@@ -3,7 +3,7 @@ use s3lite_service_core::cmd::BG_HEALING_UUID;
 use std::collections::HashMap;
 use crate::sort_disks;
 use s3lite_ctx::Ctx;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_config::internal::config::storageclass;
 use crate::internal::logger;
 use tokio::sync::mpsc;

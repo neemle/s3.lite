@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/data_scanner/part_05_eval_action_from_lifecycle` so that the crates form a DAG (services split, phase A).
 
+use s3lite_ports::ports::object::ObjectLayer;
 use crate::cmd::APPLY_ACTIONS_LOG_PREFIX;
 use crate::cmd::AppState;
 use std::sync::Arc;
@@ -7,7 +8,7 @@ use crate::cmd::AuditLogOptions;
 use crate::cmd::DeleteAllError;
 use s3lite_ports::cmd::DeleteAllResult;
 use std::time::Duration;
-use crate::cmd::Error;
+use anyhow::Error;
 use crate::cmd::EventArgs;
 use s3lite_ports::cmd::ExpirationOptions;
 use std::collections::HashMap;

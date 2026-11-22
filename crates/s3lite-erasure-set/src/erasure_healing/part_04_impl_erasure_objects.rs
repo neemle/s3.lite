@@ -1,5 +1,5 @@
 use s3lite_service_core::cmd::ErasureObjects;
-use s3lite_service_core::cmd::Error;
+use anyhow::Error;
 use s3lite_types::cmd::FileInfo;
 use crate::HealSubject;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
@@ -9,7 +9,7 @@ use s3lite_kernel::domain::kernel::objnames::has_suffix;
 use s3lite_service_core::cmd::is_all_not_found;
 use s3lite_erasure::cmd::read_all_file_info;
 use s3lite_types::cmd::to_object_err;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
 use crate::internal::logger;
 

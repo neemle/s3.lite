@@ -7,6 +7,8 @@
 
 pub use s3lite_service_core::*;
 
+pub mod first_start;
+
 pub mod cmd {
     pub use s3lite_service_core::cmd::*;
     pub use s3lite_object_support::*;

@@ -1,13 +1,12 @@
 //! Items lowered out of `cmd/auth_handler/part_01_is_request_jwt` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use crate::cmd::AuthCtx;
 use s3lite_rpc_proto::cmd::AuthTokenError;
-use crate::cmd::Result;
+use anyhow::Result;
 use crate::cmd::SESSION_POLICY_NAME_EXTRACTED;
 use crate::cmd::auth_n_log_if;
-use std::collections::HashMap;
 use s3lite_auth::auth;
-use crate::internal::http as xhttp;
 use s3lite_auth::jwt as xjwt;
 use crate::internal::logger;
 use s3lite_policy::domain::policy;

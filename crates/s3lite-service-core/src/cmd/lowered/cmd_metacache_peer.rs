@@ -2,11 +2,8 @@
 
 use s3lite_metacache::cmd::MetacacheManager;
 use s3lite_rpc_client::cmd::PeerRESTClient;
-use super::metacache::Metacache;
-use anyhow::Result;
 use std::sync::Arc;
-use s3lite_ctx::Ctx;
-pub use s3lite_metacache::{MetacachePeer, MetacachePeerRef};
+use s3lite_metacache::MetacachePeerRef;
 
 /// The peer that owns a listing cache, as the cache crate sees it.
 pub struct MetacachePeerClient(pub Arc<PeerRESTClient>);

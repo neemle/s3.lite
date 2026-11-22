@@ -34,7 +34,7 @@ use s3lite_service_core::cmd::get_resource_metrics;
 use crate::new_srv_resource_collector;
 use s3lite_ctx::Ctx;
 use std::borrow::Cow;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 
  // github.com/prometheus/client_golang/prometheus
 

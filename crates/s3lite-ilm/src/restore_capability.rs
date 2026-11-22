@@ -6,7 +6,7 @@ use s3lite_rpc_client::cmd::PeerOfflineError;
 use s3lite_rpc_client::cmd::RESTORE_CAPABILITY_RPC;
 use s3lite_service_core::cmd::RestoreCapabilityPeer;
 use s3lite_service_core::cmd::RestorePeerClient;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid;

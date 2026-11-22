@@ -1,3 +1,4 @@
+use s3lite_ports::ports::locking::RWLocker;
 // Rust-only: Go satisfies the ObjectLayer interface structurally; here the trait is
 // implemented by forwarding to the inherent erasureServerPools methods (inherent
 // methods win method resolution, so `self.X(..)` below is the inherent one).

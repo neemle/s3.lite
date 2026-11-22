@@ -1,14 +1,14 @@
 //! Items lowered out of `cmd/data_usage_cache/part_03_impl_size_histogram` so that the crates form a DAG (services split, phase A).
 
+use s3lite_ports::ports::object::ObjectRef;
 use s3lite_types::reloc::readers::GetObjectReader;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::reloc::readers::PutObjReader;
 use crate::cmd::ReadRequest;
-use crate::cmd::Result;
+use anyhow::Result;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use async_trait::async_trait;
-use rand::RngExt;
 use tokio_util::sync::CancellationToken;
 
 #[async_trait]

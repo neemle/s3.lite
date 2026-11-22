@@ -12,7 +12,7 @@ use s3lite_types::reloc::erasure::HealthOptions;
 use s3lite_types::reloc::erasure::HealthResult;
 use crate::KIB;
 use s3lite_service_core::cmd::RealtimeMetrics;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use crate::SECTOR_SIZE;
 use std::time::SystemTime;
 use crate::collect_local_metrics;
@@ -20,7 +20,7 @@ use crate::get_current_drive_io_stats;
 use s3lite_service_core::cmd::get_online_offline_disks_stats;
 use s3lite_service_core::cmd::load_data_usage_from_backend;
 use s3lite_kernel::domain::kernel::cachevalue;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 
 /// metricsCache - cache for metrics.
 ///

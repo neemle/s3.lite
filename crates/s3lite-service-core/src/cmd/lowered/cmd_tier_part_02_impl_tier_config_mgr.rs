@@ -1,5 +1,10 @@
 //! Items lowered out of `cmd/tier/part_02_impl_tier_config_mgr` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::tier::WarmBackend;
+use std::io::Error;
 use s3lite_types::reloc::usage::AdminError;
 use crate::cmd::AppState;
 use std::sync::Arc;
@@ -11,13 +16,12 @@ use s3lite_types::reloc::usage::ERR_TIER_INVALID_CONFIG;
 use s3lite_types::reloc::usage::ERR_TIER_MISSING_CREDENTIALS;
 use crate::cmd::ERR_TIER_NAME_NOT_UPPERCASE;
 use crate::cmd::ERR_TIER_NOT_FOUND;
-use crate::cmd::Error;
 use std::collections::HashMap;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::reloc::readers::PutObjReader;
 use crate::cmd::RefreshSchedule;
-use crate::cmd::Result;
+use anyhow::Result;
 use crate::cmd::SealRequest;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use crate::cmd::TIER_CONFIG_FORMAT;
@@ -40,9 +44,8 @@ use parking_lot::RwLock as PLRwLock;
 use s3lite_crypto::internal::crypto;
 use s3lite_hash::internal::hash;
 use s3lite_crypto::internal::kms;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
-use base64::Engine;
 
 impl TierConfigMgr {
     pub fn refreshed_at(&self) -> Timestamp {

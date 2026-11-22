@@ -1,18 +1,17 @@
 //! Items lowered out of `cmd/erasure_healing/part_01_healing_metric` so that the crates form a DAG (services split, phase A).
 
+use s3lite_ports::ports::storage::StorageAPI;
 use std::sync::Arc;
 use crate::cmd::BUCKET_METADATA_OP_IGNORED_ERRS;
-use crate::cmd::Error;
+use anyhow::Error;
 use s3lite_metacache::cmd::MetaCacheEntry;
-use crate::cmd::Result;
+use anyhow::Result;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_types::cmd::VolInfo;
 use crate::cmd::is_reserved_or_invalid_bucket;
 use s3lite_erasure::cmd::reduce_read_quorum_errs;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
-use crate::internal::logger;
-pub use s3lite_types::reloc::erasure::{X_SRV_DATA_MOV, X_SRV_HEALING};
 
 /// The per-entry heal callback of `listAndHeal`: Go's `healEntry func(bucket string, entry metaCacheEntry, scanMode) error`,
 /// asynchronous because healing an entry does storage I/O (the lister awaits it, nothing blocks a worker thread).

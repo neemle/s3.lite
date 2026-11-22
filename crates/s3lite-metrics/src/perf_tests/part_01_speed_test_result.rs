@@ -4,7 +4,7 @@ use std::io::Read;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 use s3lite_ctx::Ctx;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_s3client as s3c;
 use s3lite_s3client::pkg::credentials;
 use s3lite_kernel::internal::ioutil as xioutil;

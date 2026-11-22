@@ -7,7 +7,6 @@ use crate::cmd::get_condition_values;
 use std::collections::HashMap;
 use s3lite_s3client::pkg::set;
 use s3lite_s3client::pkg::tags;
-use s3lite_kernel::domain::kernel::arn;
 use s3lite_auth::auth;
 use crate::internal::logger;
 use s3lite_policy::domain::policy;

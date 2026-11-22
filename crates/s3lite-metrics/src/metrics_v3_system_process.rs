@@ -5,12 +5,12 @@ use s3lite_service_core::cmd::AppState;
 use s3lite_metrics_types::MetricDescriptor;
 use s3lite_metrics_types::MetricValues;
 use s3lite_metrics_types::MetricsCache;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::metrics_log_if;
 use s3lite_metrics_types::new_counter_md;
 use s3lite_metrics_types::new_gauge_md;
 use s3lite_ctx::Ctx;
-use super::proc_self;
+use crate::cmd::proc_self;
 use std::sync::LazyLock;
 
 pub const PROCESS_LOCKS_READ_TOTAL: &str = "locks_read_total";

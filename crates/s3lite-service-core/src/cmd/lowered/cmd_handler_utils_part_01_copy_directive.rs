@@ -1,10 +1,8 @@
 //! Items lowered out of `cmd/handler_utils/part_01_copy_directive` so that the crates form a DAG (services split, phase A).
 
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
 use std::collections::HashMap;
 use std::sync::LazyLock;
-use s3lite_ctx::Ctx;
-use s3lite_auth::auth;
-use crate::internal::handlers;
 use crate::internal::http as xhttp;
 // accessDirective (moved down into s3lite-types, W3 relocation R3).
 pub use s3lite_types::reloc::reserved::ACCESS_DIRECTIVE;

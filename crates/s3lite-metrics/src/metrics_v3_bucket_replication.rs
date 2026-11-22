@@ -9,7 +9,7 @@ use s3lite_service_core::cmd::MetricName;
 use s3lite_metrics_types::MetricValues;
 use s3lite_metrics_types::MetricsCache;
 use s3lite_metrics_types::RANGE_L;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::current_replication_stats;
 use s3lite_service_core::cmd::metrics_log_if;
 use s3lite_metrics_types::new_counter_md;

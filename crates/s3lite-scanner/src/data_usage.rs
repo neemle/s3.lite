@@ -10,7 +10,7 @@ use s3lite_service_core::cmd::ErasureObjects;
 use s3lite_service_core::cmd::ErasureServerPools;
 use s3lite_service_core::cmd::ErasureSets;
 use std::collections::HashMap;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_kernel::domain::kernel::objnames::decode_dir_object;
 use s3lite_service_core::cmd::save_config;

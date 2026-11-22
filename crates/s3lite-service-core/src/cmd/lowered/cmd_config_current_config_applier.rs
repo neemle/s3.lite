@@ -1,9 +1,11 @@
 //! Items lowered out of `cmd/config_current/config_applier` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_ports::ports::object::ObjectLayer;
 use crate::cmd::AppState;
 use std::sync::Arc;
-use crate::cmd::Error;
-use crate::cmd::Result;
+use anyhow::Error;
+use anyhow::Result;
 use anyhow::anyhow;
 use crate::cmd::bootstrap_trace_msg;
 use crate::cmd::cfg_http_client;

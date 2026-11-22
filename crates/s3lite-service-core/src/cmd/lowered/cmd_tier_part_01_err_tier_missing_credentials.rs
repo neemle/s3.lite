@@ -1,5 +1,7 @@
 //! Items lowered out of `cmd/tier/part_01_err_tier_missing_credentials` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use s3lite_ports::ports::tier::WarmBackend;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::COUNTER_METRIC;
@@ -19,9 +21,8 @@ use crate::cmd::get_histogram_metrics;
 use s3lite_time::Timestamp;
 use parking_lot::RwLock as PLRwLock;
 use std::sync::LazyLock;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_promkit as prom;
-pub use s3lite_types::reloc::usage::{ERR_TIER_BACKEND_IN_USE, ERR_TIER_BACKEND_NOT_EMPTY, ERR_TIER_INVALID_CONFIG, ERR_TIER_MISSING_CREDENTIALS, ERR_TIER_TYPE_UNSUPPORTED};
 
 pub const TIER_CONFIG_FILE: &str = "tier-config.bin";
 

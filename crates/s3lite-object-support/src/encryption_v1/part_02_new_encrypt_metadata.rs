@@ -5,7 +5,7 @@ use s3lite_service_core::cmd::ObjRef;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_service_core::cmd::ReqHead;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::SealRequest;
 use s3lite_service_core::cmd::kind_is;
 use s3lite_service_core::cmd::new_encrypt_metadata_with;
@@ -14,7 +14,7 @@ use crate::parse_sse_customer_request;
 use std::io::Read;
 use tokio_util::sync::CancellationToken;
 use s3lite_kernel::domain::kernel::pathx;
-use s3lite_sio;
+use s3lite_sio as sio;
 use s3lite_crypto::internal::crypto;
 use s3lite_crypto::internal::kms;
 

@@ -1,7 +1,7 @@
 //! Items lowered out of `cmd/policy_strict` so that the crates form a DAG (services split, phase A).
 
 use serde::Deserialize;
-use crate::cmd::Result;
+use anyhow::Result;
 use serde::Serialize;
 use serde_json::value::RawValue;
 use s3lite_policy::domain::policy;

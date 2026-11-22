@@ -5,6 +5,7 @@ pub mod part_01_restore_owner_prefix;
 pub mod part_02_restore_published;
 pub mod part_03_restore_hooks;
 
+pub use RestoreConvergence::*;
 
 #[cfg(test)]
 pub mod tests;

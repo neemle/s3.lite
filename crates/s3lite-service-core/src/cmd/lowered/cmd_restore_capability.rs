@@ -1,14 +1,16 @@
 //! Items lowered out of `cmd/restore_capability` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::NotifyState;
 use std::sync::Arc;
 use std::time::Duration;
-use crate::cmd::Error;
+use anyhow::Error;
+use crate::cmd::NativeRestoreError::NativeRestoreUnavailable;
+use crate::cmd::NativeRestoreError::NativeRestoreUnsupported;
 use s3lite_rpc_client::cmd::PeerRESTClient;
-use crate::cmd::Result;
+use anyhow::Result;
 use anyhow::anyhow;
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
-use s3lite_grid::internal::grid;
 
 // nativeRestoreCapability is the native restore protocol this server speaks.
 pub const NATIVE_RESTORE_CAPABILITY: &str = "2";

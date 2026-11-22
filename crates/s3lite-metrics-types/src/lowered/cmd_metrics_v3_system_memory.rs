@@ -2,10 +2,9 @@
 
 use crate::MetricValues;
 use crate::MetricsCache;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::metrics_log_if;
 use s3lite_ctx::Ctx;
-use std::sync::LazyLock;
 
 pub const MEM_TOTAL: &str = "total";
 

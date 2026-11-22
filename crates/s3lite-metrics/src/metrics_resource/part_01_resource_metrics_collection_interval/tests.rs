@@ -44,6 +44,7 @@ use crate::TOTAL_METRIC;
 use crate::USED_BYTES;
 use crate::WRITES_AWAIT;
 use crate::WRITES_PER_SEC;
+use s3lite_admin_types as admin_types;
 use s3lite_metrics_types::get_resource_key;
 use crate::update_drive_io_stats;
 use crate::update_resource_metrics;

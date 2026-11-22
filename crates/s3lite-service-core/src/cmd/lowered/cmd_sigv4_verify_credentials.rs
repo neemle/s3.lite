@@ -10,16 +10,15 @@ use s3lite_types::reloc::api_errors::ERR_INVALID_TOKEN;
 use s3lite_types::reloc::api_errors::ERR_NONE;
 use s3lite_types::reloc::api_errors::ERR_NO_ACCESS_KEY;
 use std::collections::HashMap;
-use crate::cmd::Result;
+use anyhow::Result;
 use crate::cmd::SITE_REPLICATOR_SVC_ACC;
 use crate::cmd::get_claims_from_token_with_secret_with;
 use crate::cmd::get_token_signing_key;
 use crate::cmd::to_api_error_code;
-use super::Verdict;
+use crate::cmd::Verdict;
 use s3lite_auth::auth;
 use s3lite_policy::domain::policy;
 use s3lite_ctx::Ctx;
-use subtle::ConstantTimeEq;
 
 /// The credentials of the access key `access_key` with the claims of the session token `token`, and whether the account is the
 /// owner. The account must exist and be enabled, its token must be the one it needs, and root access must not be turned off.

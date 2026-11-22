@@ -1,19 +1,20 @@
 //! Items lowered out of `cmd/data_usage` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_ports::ports::object::ObjectLayer;
+use crate::cmd::read_bucket_metadata;
 use std::sync::Arc;
 use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 use s3lite_types::cmd::BucketTargetUsageInfo;
 use s3lite_types::cmd::BucketUsageInfo;
 use s3lite_etcd::cmd::ConfigError;
 use s3lite_types::cmd::DataUsageInfo;
-use crate::cmd::Result;
+use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use crate::cmd::read_config;
 use s3lite_types::cmd::to_object_err;
 use s3lite_ctx::Ctx;
-use s3lite_kernel::domain::kernel::cachevalue;
 use tokio_util::sync::CancellationToken;
-pub use s3lite_types::reloc::usage_cache::DATA_USAGE_ROOT;
 
 pub const DATA_USAGE_OBJ_NAME: &str = ".usage.json";
 

@@ -2,20 +2,14 @@
 
 use s3lite_types::cmd::HTTPRangeSpec;
 use s3lite_types::cmd::ObjectInfo;
-use crate::cmd::Result;
+use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_types::reloc::api_errors::TamperError;
-use s3lite_config::internal::config::compress;
-use s3lite_etcd::internal::config::dns;
 use s3lite_crypto::internal::crypto;
-use crate::internal::http as xhttp;
 use s3lite_kernel::domain::kernel::bucketname;
-use s3lite_kernel::domain::kernel::wildcard;
-use s3lite_sio;
-use s3lite_kernel::domain::kernel::net;
-pub use s3lite_types::reloc::misc::{clean_metadata_keys, extract_e_tag};
+use s3lite_sio as sio;
 
 // HasPrefix - Prefix matcher, a case sensitive match.
 pub fn has_prefix(text: &str, prefix: &str) -> bool {

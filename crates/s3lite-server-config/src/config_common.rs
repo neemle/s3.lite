@@ -7,7 +7,7 @@ use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::reloc::readers::PutObjReader;
 use s3lite_service_core::cmd::ReadRequest;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_hash::internal::hash;
 use s3lite_ctx::Ctx;

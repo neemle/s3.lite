@@ -4,7 +4,7 @@ use crate::ProxiedReply;
 use crate::ProxyCtx;
 use s3lite_types::cmd::ProxyEndpoint;
 use s3lite_service_core::cmd::ReqHead;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
 use s3lite_service_core::cmd::encode_response;

@@ -1,4 +1,4 @@
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_types::cmd::StorageError;
 use s3lite_types::reloc::erasure::WalkDirOptions;
 use crate::WalkDirState;

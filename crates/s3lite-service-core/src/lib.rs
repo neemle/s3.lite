@@ -55,7 +55,6 @@
 #![recursion_limit = "256"]
 pub mod prelude;
 pub mod envs;
-pub mod first_start;
 pub mod cmd;
 pub mod internal;
 pub mod pkg;

@@ -1,5 +1,8 @@
 //! Items lowered out of `cmd/erasure_sets/part_02_new_erasure_sets` so that the crates form a DAG (services split, phase A).
 
+use s3lite_ports::ports::locking::RWLocker;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_dsync as dsync;
 use std::sync::Arc;
 use crate::cmd::DEFAULT_MONITOR_CONNECT_ENDPOINT_INTERVAL;
 use s3lite_ports::cmd::DrivePos;
@@ -14,7 +17,7 @@ use std::collections::HashSet;
 use crate::cmd::NsLockMap;
 use crate::cmd::ObjectLayerDeps;
 use s3lite_types::cmd::PoolEndpoints;
-use crate::cmd::Result;
+use anyhow::Result;
 use crate::cmd::SetsDsyncLockers;
 use s3lite_types::cmd::StorageError;
 use s3lite_types::cmd::StorageInfo;
@@ -24,12 +27,10 @@ use crate::cmd::new_lock_api;
 use crate::cmd::new_ns_lock;
 use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_ctx::Ctx;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_dsync;
-use crate::internal::logger;
 use parking_lot::RwLock as RWMutex;
 use siphasher::sip::SipHasher24;
-use std::hash::Hasher;
 
 // The layout of one pool that new_erasure_sets builds its sets from.
 pub struct ErasureSetsInit {

@@ -4,12 +4,12 @@ use crate::cmd::AppState;
 use std::sync::Arc;
 use std::time::Duration;
 use crate::cmd::NetperfReader;
-use crate::cmd::Result;
+use anyhow::Result;
 use crate::cmd::context_canceled;
 use std::io::Read;
 use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_kernel::internal::ioutil as xioutil;
 
 /// Streams random data to the peer in slot `index` of this node (its DevNull call) until the reader ends.

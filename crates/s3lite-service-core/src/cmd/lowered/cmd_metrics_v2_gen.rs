@@ -2,11 +2,12 @@
 
 
 
+use s3lite_msgp as msgp;
 use crate::cmd::MetricDescription;
 use crate::cmd::MetricV2;
 use crate::cmd::MetricsGroupOpts;
 use crate::cmd::MetricsGroupV2;
-use crate::cmd::Result;
+use anyhow::Result;
 impl MetricDescription {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {

@@ -2,7 +2,7 @@
 #![warn(unused_must_use)]
 use s3lite_service_core::cmd::BucketMetaSlot;
 use s3lite_service_core::cmd::BucketSSEConfigSys;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use anyhow::anyhow;
 use s3lite_bucket_rules::internal::bucket::encryption as sse;
 

@@ -2,8 +2,9 @@
 
 
 
+use s3lite_msgp as msgp;
 use crate::cmd::PartialOperation;
-use crate::cmd::Result;
+use anyhow::Result;
 impl PartialOperation {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {

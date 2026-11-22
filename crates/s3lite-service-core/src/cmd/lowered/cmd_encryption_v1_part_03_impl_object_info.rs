@@ -1,16 +1,16 @@
 //! Items lowered out of `cmd/encryption_v1/part_03_impl_object_info` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::ConfigState;
 use std::sync::Arc;
 use s3lite_types::cmd::ObjectInfo;
 use anyhow::anyhow;
 use crate::cmd::decrypt_object_meta_with;
 use crate::cmd::hmac_sha256;
 use s3lite_ctx::Ctx;
-use s3lite_sio;
+use s3lite_sio as sio;
 use s3lite_crypto::internal::crypto;
-use crate::internal::http as xhttp;
 use crate::internal::logger;
-pub use s3lite_ports::cmd::engine_vocab::ObjectMetaEncryptFn;
+use s3lite_ports::cmd::engine_vocab::ObjectMetaEncryptFn;
 
 // For encrypted objects, the ETag sent by client if available
 // is stored in encrypted form in the backend. Decrypt the ETag

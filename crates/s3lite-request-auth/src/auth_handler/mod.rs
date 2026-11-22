@@ -8,3 +8,4 @@ pub mod auth_ctx;
 pub mod auth_head;
 pub mod auth_type;
 
+pub use AuthType::*;

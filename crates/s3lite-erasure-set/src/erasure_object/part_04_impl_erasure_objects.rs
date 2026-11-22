@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use crate::DanglingEvidence;
 use s3lite_service_core::cmd::ErasureObjects;
-use s3lite_service_core::cmd::Error;
+use anyhow::Error;
 use s3lite_types::cmd::FileInfo;
 use s3lite_types::cmd::InsufficientReadQuorum;
 use s3lite_types::cmd::ObjectInfo;
@@ -10,7 +10,7 @@ use s3lite_service_core::cmd::PartialOperation;
 use s3lite_types::cmd::RQ_INCONSISTENT_META;
 use s3lite_types::cmd::RawFileInfo;
 use s3lite_types::domain::types::RequestError;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_types::cmd::StorageError;
 use s3lite_erasure::cmd::TIME_SENTINEL;
 use crate::all_drives_answered;

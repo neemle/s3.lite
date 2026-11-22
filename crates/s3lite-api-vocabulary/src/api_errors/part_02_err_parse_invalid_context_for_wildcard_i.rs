@@ -1,7 +1,7 @@
 
 use s3lite_types::reloc::api_errors::APIError;
 use s3lite_types::reloc::api_errors::APIErrorCode;
-use s3lite_service_core::cmd::Error;
+use anyhow::Error;
 use s3lite_types::reloc::api_errors::ErrorCodeMap;
 // The lookups of the `errorCodes` table (the table and its pure lookup live in s3lite-types). They name no region: a
 // caller that answers a malformed authorization header with the expected region calls `ToAPIErrWithRegion` itself.

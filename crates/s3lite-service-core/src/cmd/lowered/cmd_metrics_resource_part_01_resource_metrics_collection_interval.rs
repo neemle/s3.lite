@@ -1,5 +1,7 @@
 //! Items lowered out of `cmd/metrics_resource/part_01_resource_metrics_collection_interval` so that the crates form a DAG (services split, phase A).
 
+
+
 use crate::cmd::AppState;
 use std::sync::Arc;
 use serde::Deserialize;
@@ -8,10 +10,6 @@ use std::collections::HashMap;
 use crate::cmd::MetricName;
 use crate::cmd::MetricsGroupV2;
 use serde::Serialize;
-use s3lite_ctx::Ctx;
-use std::borrow::Cow;
-use s3lite_admin_types;
-
 pub const RESOURCE_METRICS_CACHE_INTERVAL: Duration = Duration::from_secs(60);
 
 // ResourceMetrics is a map of unique key identifying

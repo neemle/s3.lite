@@ -3,14 +3,8 @@
 //! items here, exactly as they found them in the monolith.
 #![warn(unused_must_use)]
 
-pub mod bucket_replication_utils_gen_tests;
-pub mod erasure_purge_records_tests;
 pub mod lowered;
-pub mod replication_trust_tests;
-pub use bucket_replication_utils_gen_tests::*;
-pub use erasure_purge_records_tests::*;
 pub use lowered::*;
-pub use replication_trust_tests::*;
 // Names of the lower crates (private `use`: visible to the child modules through their `use super::*`, not re-exported).
 pub use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::*;

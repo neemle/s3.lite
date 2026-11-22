@@ -1,10 +1,7 @@
 //! Items lowered out of `cmd/handler_utils/part_02_collect_api_stats` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::RuntimeState;
 use std::sync::atomic::Ordering;
-use s3lite_ctx::Ctx;
-use crate::internal::http as xhttp;
-use crate::internal::logger;
-use s3lite_kernel::domain::kernel::net as xnet;
 
 // gets host name for current node
 pub fn get_host_name(runtime: &RuntimeState, host: &str) -> String {

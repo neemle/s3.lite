@@ -2,11 +2,11 @@
 #![warn(unused_must_use)]
 use s3lite_types::cmd::InvalidRange;
 use s3lite_ports::cmd::RemoteVersionID;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::WarmBackendAzure;
 use s3lite_ports::cmd::WarmBackendGetOpts;
 use s3lite_xl_storage::cmd::remove_entries;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use async_trait::async_trait;
 use object_store::azure::MicrosoftAzureBuilder;
 use std::collections::HashMap;

@@ -1,6 +1,6 @@
 //! PORT OF go-src/cmd/bucket-metadata-replication.go (335 lines)
 #![warn(unused_must_use)]
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::canonical_text;
 use s3lite_time::Timestamp;
 use s3lite_ctx::Ctx;

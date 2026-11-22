@@ -17,22 +17,18 @@ s3lite-etcd = { path = "../s3lite-etcd" }
 s3lite-hash = { path = "../s3lite-hash" }
 s3lite-idp = { path = "../s3lite-idp" }
 s3lite-kernel = { path = "../s3lite-kernel" }
-s3lite-logsink = { path = "../s3lite-logsink" }
 s3lite-notify = { path = "../s3lite-notify" }
 s3lite-ports = { path = "../s3lite-ports" }
 s3lite-service-core = { path = "../s3lite-service-core" }
-s3lite-sio = { path = "../s3lite-sio" }
 s3lite-types = { path = "../s3lite-types" }
 
 tokio = { workspace = true, features = ["full"] }
 tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
 async-trait = { workspace = true }
-bytes = { workspace = true }
 anyhow = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 http = { workspace = true }
 url = { workspace = true }
-base64 = { workspace = true }
 scopeguard = { workspace = true }
 const_format = { workspace = true }
 which = { workspace = true }

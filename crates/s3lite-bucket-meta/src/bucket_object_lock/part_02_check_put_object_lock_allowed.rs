@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_service_core::cmd::ReqHead;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::clock_now;
 use s3lite_object_support::get_opts;
 use s3lite_kernel::domain::kernel::objnames::is_dir_object;

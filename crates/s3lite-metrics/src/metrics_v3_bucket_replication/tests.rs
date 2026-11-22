@@ -7,7 +7,7 @@ use std::time::Duration;
 use s3lite_metrics_types::MetricValues;
 use crate::new_metric_groups;
 use s3lite_metrics_types::new_metric_values;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 
 fn values_of(group_metrics: &MetricValues, name: &str) -> Vec<f64> {
     group_metrics.values.get(name).map(|samples| samples.iter().map(|sample| sample.value).collect()).unwrap_or_default()

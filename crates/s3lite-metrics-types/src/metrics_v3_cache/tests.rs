@@ -4,6 +4,7 @@ use s3lite_service_core::cmd::AppState;
 use std::time::Duration;
 use std::collections::HashMap;
 use std::time::SystemTime;
+use s3lite_admin_types as admin_types;
 use crate::get_diff_stats;
 use crate::get_drive_io_stat_metrics;
 use crate::new_cluster_storage_info_cache;

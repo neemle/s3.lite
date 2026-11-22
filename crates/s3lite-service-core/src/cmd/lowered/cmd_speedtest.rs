@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/speedtest` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use crate::cmd::AppState;
 use s3lite_types::domain::types::FORMAT_CONFIG_FILE;
 use s3lite_types::cmd::StorageError;
@@ -7,10 +8,9 @@ use crate::cmd::VERSION;
 use s3lite_xl_storage::cmd::lstat;
 use s3lite_ctx::Ctx;
 use std::time::Duration;
-use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use s3lite_auth::auth;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 
 pub const SPEED_TEST: &str = "speedtest";
 

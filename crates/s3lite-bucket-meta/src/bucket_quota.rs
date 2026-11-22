@@ -5,9 +5,9 @@ use s3lite_service_core::cmd::BucketMetaSlot;
 use s3lite_service_core::cmd::BucketQuotaSys;
 use s3lite_types::cmd::DataUsageInfo;
 use std::time::Duration;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_ctx::Ctx;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_kernel::domain::kernel::cachevalue;
 use crate::internal::logger;
 

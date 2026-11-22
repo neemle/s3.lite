@@ -2,9 +2,7 @@
 
 use std::collections::HashMap;
 use s3lite_service_core::cmd::MetricName;
-use s3lite_ctx::Ctx;
 use std::borrow::Cow;
-use s3lite_admin_types;
 
 pub const CPU_IO_WAIT: MetricName = Cow::Borrowed("iowait");
 

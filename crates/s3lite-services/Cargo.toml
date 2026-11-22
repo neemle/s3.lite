@@ -27,7 +27,6 @@ s3lite-metrics = { path = "../s3lite-metrics" }
 s3lite-erasure-sets = { path = "../s3lite-erasure-sets" }
 s3lite-erasure-set = { path = "../s3lite-erasure-set" }
 
-[dev-dependencies]
 s3lite-urlkit = { path = "../s3lite-urlkit" }
 s3lite-sysio = { path = "../s3lite-sysio" }
 s3lite-rt = { path = "../s3lite-rt" }
@@ -110,6 +109,8 @@ which = { workspace = true }
 subtle = { workspace = true }
 sysinfo = { workspace = true }
 procfs = { workspace = true }
+
+[dev-dependencies]
 s3lite-msgp = { path = "../s3lite-msgp" }
 s3lite-testkit = { path = "../s3lite-testkit", features = ["scripted-http", "site-pair", "ldap-server", "oidc-provider"] }
 md-5 = { workspace = true }

@@ -1,6 +1,6 @@
 use s3lite_service_core::cmd::AuthCtx;
 use s3lite_service_core::cmd::ReqHead;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_service_core::cmd::get_claims_from_token_with_secret_with;
 use std::collections::HashMap;
 use s3lite_auth::auth;

@@ -5,7 +5,7 @@ use s3lite_rpc_proto::cmd::AuthTokenError;
 use std::time::Duration;
 use s3lite_types::reloc::api_errors::ERR_NONE;
 use s3lite_service_core::cmd::ReqHead;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_types::reloc::iam::UserIdentity;
 use crate::get_session_token;
 use crate::sigv4_verify;

@@ -10,6 +10,7 @@ use s3lite_types::reloc::replication::QStat;
 use s3lite_types::cmd::ReplQNodeStats;
 use s3lite_types::cmd::TOTAL;
 use s3lite_types::reloc::replication::XferStats;
+use s3lite_admin_types as admin_types;
 use s3lite_time::Timestamp;
 
 fn target(endpoint: &str) -> admin_types::SRMetric {

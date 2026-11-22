@@ -1,16 +1,19 @@
 //! Items lowered out of `cmd/erasure_sets/part_04_impl_erasure_sets` so that the crates form a DAG (services split, phase A).
 
+use s3lite_erasure::env::StorageOpts;
+use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::storage::StorageAPI;
 use std::sync::Arc;
 use s3lite_types::cmd::DiskInfo;
 use s3lite_ports::cmd::DrivePos;
 use s3lite_types::domain::types::ErasureError;
 use crate::cmd::ErasureSets;
-use crate::cmd::Error;
+use anyhow::Error;
 use s3lite_types::cmd::FileInfo;
 use s3lite_erasure::cmd::FormatErasureV3;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
-use crate::cmd::Result;
+use anyhow::Result;
 use s3lite_types::cmd::StorageError;
 use s3lite_xl_storage::cmd::XlStorageDiskIDCheck;
 use anyhow::anyhow;
@@ -31,7 +34,7 @@ use s3lite_erasure::cmd::save_format_erasure;
 use crate::cmd::transition_object;
 use s3lite_ctx::Ctx;
 use s3lite_s3client::pkg::tags;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 
 // The healing of `format.json` of the drives that were replaced: each of them gets a new format, and is put in place.
 pub struct FormatHealing<'sets> {

@@ -8,7 +8,7 @@ use s3lite_rt::supervisor::spawn_supervised;
 use parking_lot::RwLock as RWMutex;
 use rand::RngExt;
 use s3lite_ctx::Ctx;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use s3lite_s3client::pkg::set;
 use crate::internal::logger;
 

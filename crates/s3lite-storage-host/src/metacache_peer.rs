@@ -5,7 +5,7 @@
 use s3lite_metacache::cmd::ListPathOptions;
 use s3lite_service_core::cmd::MetacachePeerClient;
 use s3lite_rpc_client::cmd::PeerRESTClient;
-use super::metacache::Metacache;
+use s3lite_metacache::cmd::Metacache;
 use anyhow::Result;
 use std::sync::Arc;
 use s3lite_ctx::Ctx;

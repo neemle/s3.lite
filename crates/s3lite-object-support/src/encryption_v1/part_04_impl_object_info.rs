@@ -4,14 +4,14 @@ use s3lite_types::cmd::MetaDecrypter;
 use s3lite_types::cmd::ObjectInfo;
 use crate::ObjectMetaDecryptFn;
 use s3lite_ports::cmd::ObjectMetaEncryptFn;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use anyhow::anyhow;
 use s3lite_service_core::cmd::decrypt_object_meta_with;
 use s3lite_service_core::cmd::enc_log_if;
 use s3lite_service_core::cmd::hmac_sha256;
 use s3lite_service_core::cmd::kind_is;
 use s3lite_service_core::cmd::metadata_encrypter;
-use s3lite_sio;
+use s3lite_sio as sio;
 use s3lite_crypto::internal::crypto;
 use s3lite_hash::internal::hash;
 

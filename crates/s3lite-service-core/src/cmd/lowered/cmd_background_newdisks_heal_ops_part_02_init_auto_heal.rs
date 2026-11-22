@@ -1,5 +1,9 @@
 //! Items lowered out of `cmd/background_newdisks_heal_ops/part_02_init_auto_heal` so that the crates form a DAG (services split, phase A).
 
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use crate::cmd::RuntimeState;
 use std::sync::Arc;
 use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 use s3lite_types::cmd::BucketInfo;
@@ -13,11 +17,12 @@ use s3lite_types::cmd::Endpoint;
 use s3lite_types::cmd::Endpoints;
 use s3lite_types::domain::types::ErasureError;
 use crate::cmd::ErasureServerPools;
-use crate::cmd::Error;
+use anyhow::Error;
 use s3lite_ports::cmd::HealingTracker;
 use s3lite_ports::cmd::LocalDrives;
 use s3lite_types::cmd::OperationTimedOut;
-use crate::cmd::Result;
+use anyhow::Result;
+use crate::cmd::AutoHealError::RetryHealing;
 use s3lite_types::reloc::misc::SYS_CONFIG_PREFIX;
 use crate::cmd::SharedHealingTracker;
 use s3lite_types::cmd::StorageError;

@@ -2,7 +2,7 @@
 //! carries, the effective value of a field that may sit in a header or in the query, and the parameters and elements an event
 //! notification reports.
 use s3lite_service_core::cmd::AppState;
-use s3lite_service_core::cmd::Error;
+use anyhow::Error;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;

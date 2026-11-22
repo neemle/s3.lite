@@ -1,21 +1,18 @@
 //! Items lowered out of `cmd/metacache_set/part_04_impl_erasure_objects` so that the crates form a DAG (services split, phase A).
 
+use s3lite_metacache::peer::MetacachePeerRef;
 use std::sync::Arc;
 use std::time::Duration;
-use crate::cmd::Error;
+use anyhow::Error;
 use s3lite_metacache::cmd::ListPathOptions;
 use s3lite_metacache::cmd::METACACHE_MAX_CLIENT_WAIT;
-use crate::cmd::Result;
+use anyhow::Result;
 use s3lite_metacache::cmd::SCAN_STATE_ERROR;
 use s3lite_metacache::cmd::SCAN_STATE_SUCCESS;
 use anyhow::anyhow;
-use super::super::metacache::Metacache;
+use s3lite_metacache::cmd::Metacache;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::color;
-use s3lite_hash::internal::hash;
-use futures::future::BoxFuture;
-use rand::seq::SliceRandom;
-use tokio::sync::mpsc::{Receiver, Sender};
 
 //msgp:ignore metaCacheRPC
 // The listing record of a running listing (the metacache entry kept in step with the peer that owns it).

@@ -4,7 +4,7 @@
 use s3lite_metrics_types::MetricDescriptor;
 use s3lite_metrics_types::MetricValues;
 use s3lite_metrics_types::MetricsCache;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_event_notification::get_total_capacity;
 use s3lite_event_notification::get_total_capacity_free;
 use s3lite_service_core::cmd::get_total_usable_capacity;

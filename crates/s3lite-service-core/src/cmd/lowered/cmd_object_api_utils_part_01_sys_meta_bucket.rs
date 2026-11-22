@@ -1,6 +1,8 @@
 //! Items lowered out of `cmd/object_api_utils/part_01_sys_meta_bucket` so that the crates form a DAG (services split, phase A).
 
-use crate::cmd::Result;
+use s3lite_types::cmd::ObjectNamePrefixAsSlash;
+use s3lite_types::cmd::ObjectNameTooLong;
+use anyhow::Result;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use crate::cmd::has_prefix;
 // Multipart meta prefix (moved down into s3lite-types `reloc::misc`: the local drive creates these volumes).
@@ -12,9 +14,7 @@ pub use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, SLASH_SEPARAT
 pub use s3lite_kernel::domain::kernel::objnames::{has_suffix, is_valid_object_name, is_valid_object_prefix};
 // retainSlash - retains slash from a path (moved down into the kernel `objnames`).
 pub use s3lite_kernel::domain::kernel::objnames::retain_slash;
-pub use s3lite_kernel::domain::kernel::pathjoin::{has_suffix_byte, path_join};
-pub use s3lite_types::reloc::misc::{clean_metadata, remove_standard_storage_class, ROLLBACK_ID_KEY};
-pub use s3lite_types::reloc::misc::{must_get_uuid, must_get_uuid_bytes};
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 
 // DNS separator (period), used for bucket name validation.
 pub const DNS_DELIMITER: &str = ".";

@@ -4,7 +4,16 @@ use s3lite_service_core::cmd::AppState;
 use s3lite_types::reloc::usage_cache::CurrentScannerCycle;
 use std::time::Duration;
 use std::collections::HashMap;
+use s3lite_service_core::cmd::ScannerMetric::ScannerMetricApplyAll;
+use s3lite_service_core::cmd::ScannerMetric::ScannerMetricCheckMissing;
+use s3lite_service_core::cmd::ScannerMetric::ScannerMetricLast;
+use s3lite_service_core::cmd::ScannerMetric::ScannerMetricLastRealtime;
+use s3lite_service_core::cmd::ScannerMetric::ScannerMetricReadMetadata;
+use s3lite_service_core::cmd::ScannerMetric::ScannerMetricScanCycle;
+use s3lite_service_core::cmd::ScannerMetric::ScannerMetricScanObject;
+use s3lite_service_core::cmd::ScannerMetric::ScannerMetricYield;
 use s3lite_service_core::cmd::ScannerMetrics;
+use s3lite_admin_types as admin_types;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 use std::sync::atomic::Ordering;
 

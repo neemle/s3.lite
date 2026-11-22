@@ -2,7 +2,7 @@ use s3lite_service_core::cmd::ErasureObjects;
 use s3lite_types::cmd::InvalidUploadID;
 use s3lite_types::cmd::MalformedUploadID;
 use s3lite_ports::cmd::ObjectOptions;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_erasure_sets::audit_object_erasure_set;
 use s3lite_types::cmd::to_object_err;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as RawURLEncoding;

@@ -3,12 +3,11 @@
 use s3lite_types::reloc::api_errors::APIError;
 use s3lite_types::reloc::api_errors::APIErrorCode;
 use s3lite_types::reloc::api_errors::ERROR_CODES;
-use s3lite_service_core::cmd::KnownErrorAnswer;
 use anyhow::anyhow;
 use s3lite_service_core::cmd::to_api_error;
 use s3lite_ctx::Ctx;
 use s3lite_crypto::kms_go::kes;
-use s3lite_admin_types;
+use s3lite_admin_types as admin_types;
 use crate::internal::config;
 use s3lite_policy::domain::policy;
 
@@ -27,14 +26,6 @@ pub use s3lite_types::reloc::usage::AdminError;
 
 
 
-macro_rules! known_error {
-    ($matcher:expr => $code:literal, $status:ident) => {
-        KnownErrorAnswer { matches: $matcher, code: $code, status: ::http::StatusCode::$status, fixed_description: None }
-    };
-    ($matcher:expr => $code:literal, $status:ident, $description:literal) => {
-        KnownErrorAnswer { matches: $matcher, code: $code, status: ::http::StatusCode::$status, fixed_description: Some($description) }
-    };
-}
 
 
 

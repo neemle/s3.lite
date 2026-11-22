@@ -4,7 +4,7 @@ use s3lite_service_core::cmd::ObjRef;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;
 use s3lite_service_core::cmd::ReqHead;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use crate::get_default_opts;
 use crate::invalid_argument;
 use s3lite_service_core::cmd::is_replica_trusted;

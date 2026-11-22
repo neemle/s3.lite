@@ -4,7 +4,6 @@ use s3lite_service_core::cmd::MetricName;
 use s3lite_service_core::cmd::MetricNamespace;
 use s3lite_service_core::cmd::MetricSubsystem;
 use std::borrow::Cow;
-use s3lite_kernel::domain::kernel::cachevalue;
 
 pub const CLUSTER_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio_cluster");
 

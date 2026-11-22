@@ -1,5 +1,7 @@
 //! Items lowered out of `cmd/lock_rest_client` so that the crates form a DAG (services split, phase A).
 
+use s3lite_state::svc::Svc;
+use s3lite_dsync as dsync;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use s3lite_types::cmd::Endpoint;

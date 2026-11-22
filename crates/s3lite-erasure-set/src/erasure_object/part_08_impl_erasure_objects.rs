@@ -1,12 +1,12 @@
 use std::sync::Arc;
 use s3lite_service_core::cmd::ErasureObjects;
-use s3lite_service_core::cmd::Error;
+use anyhow::Error;
 use s3lite_types::cmd::FileInfo;
 use s3lite_types::cmd::InsufficientReadQuorum;
 use s3lite_service_core::cmd::LifecycleError;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
-use s3lite_service_core::cmd::Result;
+use anyhow::Result;
 use s3lite_ilm::VersionRef;
 use s3lite_erasure_sets::audit_object_erasure_set;
 use s3lite_service_core::cmd::checked_expiry_refused;

@@ -1,29 +1,17 @@
 //! Items lowered out of `cmd/bucket_metadata/part_02_impl_bucket_metadata` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::ConfigState;
 use crate::cmd::AppState;
 use crate::cmd::BUCKET_TARGETS_FILE;
 use crate::cmd::EncryptionError;
 use std::collections::HashMap;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
-use crate::cmd::Result;
+use anyhow::Result;
 use s3lite_types::cmd::rekey_metadata;
-use s3lite_ctx::Ctx;
-use s3lite_xmlio as xml;
 use s3lite_kernel::domain::kernel::gojson;
-use s3lite_kernel::domain::kernel::pathx;
-use s3lite_admin_types;
-use s3lite_s3client::pkg::tags;
-use s3lite_bucket_rules::internal::bucket::cors;
-use s3lite_bucket_rules::internal::bucket::encryption as bucketsse;
-use s3lite_bucket_rules::internal::bucket::lifecycle;
-use s3lite_bucket_rules::internal::bucket::object::lock as objectlock;
-use s3lite_bucket_rules::internal::bucket::replication;
-use s3lite_bucket_rules::internal::bucket::versioning;
 use s3lite_crypto::internal::crypto;
 use s3lite_crypto::internal::kms;
-use crate::internal::logger;
-use s3lite_sio;
-use s3lite_policy::domain::policy;
+use s3lite_sio as sio;
 
 // The context the remote targets of a bucket are encrypted with.
 pub fn bucket_targets_kms_context(bucket: &str) -> kms::Context {
