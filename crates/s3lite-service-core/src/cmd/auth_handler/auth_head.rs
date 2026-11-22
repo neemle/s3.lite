@@ -14,7 +14,7 @@ use crate::cmd::get_condition_values;
 use crate::cmd::proxy_request_by_node_index;
 use crate::cmd::proxy_request_by_token;
 use crate::cmd::validate_admin_signature_with;
-use crate::cmd::sigv4_verify::{Payload, Scope, verify_header_v4};
+use crate::cmd::{Payload, Scope, verify_header_v4};
 use s3lite_auth::auth;
 use crate::internal::logger;
 use s3lite_policy::domain::policy;

@@ -13,8 +13,5 @@ pub mod credentials;
 pub mod header;
 pub mod region;
 
-/// A check that ends in an API error code.
-pub type Verdict<T> = std::result::Result<T, s3lite_types::reloc::api_errors::APIErrorCode>;
-
 
 pub use region::{credential_region, signed_region};
