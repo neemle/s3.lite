@@ -236,6 +236,7 @@ impl SiteReplicationSys {
             // Need to lookup the groups from LDAP.
             let (_, ldap_groups) = iam_sys
                 .ldap_config()
+                .read()
                 .lookup_user_dn(&ldap_user_name)
                 .map_err(|error| anyhow!("unable to query LDAP server for {ldap_user_name}: {error}"))?;
             cred.groups = ldap_groups;

@@ -1,0 +1,110 @@
+//! What the IAM store layer and the config code of the core need from the IAM service and what is pure enough not to
+//! belong to it: policy-type constants, the key prefixes of the stored IAM items, the session-policy checks and the
+//! marshalling of the embedded service-account policy. (The IAM service itself is the crate `s3lite-iam`.)
+#![warn(unused_must_use)]
+use super::*;
+use crate::prelude::*;
+use crate::admin_types;
+use crate::internal::auth;
+use crate::pkg::policy;
+use s3lite_ctx::Ctx;
+use s3lite_time::Timestamp;
+use std::sync::LazyLock;
+
+pub const EMBEDDED_POLICY_TYPE: &str = "embedded-policy";
+
+pub const INHERITED_POLICY_TYPE: &str = "inherited-policy";
+
+pub const MAX_SVC_SESSION_POLICY_SIZE: usize = 4096;
+
+#[derive(Debug, Clone, Default)]
+pub struct CleanEntitiesQuery {
+    pub users: HashMap<String, Option<set::StringSet>>,
+    pub groups: set::StringSet,
+    pub policies: set::StringSet,
+}
+
+pub fn svc_acct_claims_have_embedded_policy(claims: &serde_json::Map<String, serde_json::Value>) -> bool {
+    let policy_type = claims.get(&iam_policy_claim_name_sa()).and_then(|value| value.as_str()).unwrap_or("");
+    policy_type == EMBEDDED_POLICY_TYPE
+}
+
+// marshalServiceAccountPolicy validates a supplied policy and normalizes its
+// version without changing the caller's policy. An empty policy means inheritance.
+pub fn marshal_service_account_policy(session_policy: Option<&policy::Policy>) -> Result<Option<Vec<u8>>> {
+    let Some(session_policy) = session_policy else { return Ok(None) };
+    let mut normalized = session_policy.clone();
+    if normalized.version.is_empty() {
+        normalized.version = policy::DEFAULT_VERSION.to_string();
+    }
+    normalized.ensure_valid()?;
+    if normalized.is_blank() {
+        return Ok(None);
+    }
+    let buffer = serde_json::to_vec(&normalized)?;
+    if buffer.len() > MAX_SVC_SESSION_POLICY_SIZE {
+        return Err(IamError::SessionPolicyTooLarge.into());
+    }
+    Ok(Some(buffer))
+}
+
+// serviceAccountSnapshot returns the service account `identity`, a record loaded from
+// storage, as the create that replication, the first sync, heal and export
+// carry. Its claims and its embedded policy are read from the token of that
+// record, so that every part of the snapshot is of one revision: a server's
+// cache may hold the account as it was before an edit made through another
+// server.
+pub fn service_account_snapshot(auth: &AuthCtx, identity: UserIdentity) -> Result<admin_types::SRSvcAccCreate> {
+    let mut jwt_claims = extract_jwt_claims(auth, &identity)?;
+    // Extraction adds a decoded policy for local authorization. Transport only
+    // the token's claims, so peers and imports do not sign this derived value.
+    jwt_claims.delete(SESSION_POLICY_NAME_EXTRACTED.as_str());
+    let embedded_policy = embedded_service_account_policy(&jwt_claims)?;
+    let mut policy_json: Vec<u8> = Vec::new();
+    if let Some(embedded_policy) = &embedded_policy {
+        policy_json = serde_json::to_vec(embedded_policy)?;
+    }
+    let credentials = identity.credentials;
+    Ok(admin_types::SRSvcAccCreate {
+        parent: credentials.parent_user.clone(),
+        access_key: credentials.access_key.clone(),
+        secret_key: credentials.secret_key.clone(),
+        groups: credentials.groups.clone(),
+        claims: jwt_claims.map().into_iter().collect(),
+        session_policy: policy_json,
+        status: credentials.status.clone(),
+        name: credentials.name.clone(),
+        description: credentials.description.clone(),
+        expiration: Some(credentials.expiration),
+        ..Default::default()
+    })
+}
+
+pub static SESSION_POLICY_NAME_EXTRACTED: LazyLock<String> = LazyLock::new(|| format!("{}{}", policy::SESSION_POLICY_NAME, "-extracted"));
+
+// (has a session policy, the session policy allows the request)
+pub fn is_allowed_by_session_policy_for_service_account(args: &policy::Args) -> (bool, bool) {
+    match session_policy_claim(args) {
+        SessionPolicyClaim::Absent => (false, false),
+        SessionPolicyClaim::Unusable => (true, false),
+        // SPECIAL CASE: For service accounts, any valid JSON is allowed as a
+        // policy, regardless of whether the number of statements is 0, this
+        // includes `null`, `{}` and `{"Statement": null}`. In fact, s3.lite Console
+        // sends `null` when no policy is set and the intended behavior is that the
+        // service account should inherit parent policy. So when policy is empty in
+        // all fields we return hasSessionPolicy=false.
+        SessionPolicyClaim::Parsed(sub_policy) if sub_policy.version.is_empty() && sub_policy.statements.is_empty() && sub_policy.id.is_empty() => (false, false),
+        SessionPolicyClaim::Parsed(sub_policy) => (true, session_policy_allows(args, &sub_policy)),
+    }
+}
+
+// (has a session policy, the session policy allows the request)
+pub fn is_allowed_by_session_policy(args: &policy::Args) -> (bool, bool) {
+    match session_policy_claim(args) {
+        SessionPolicyClaim::Absent => (false, false),
+        SessionPolicyClaim::Unusable => (true, false),
+        // Policy without Version string value reject it.
+        SessionPolicyClaim::Parsed(sub_policy) if sub_policy.version.is_empty() => (true, false),
+        SessionPolicyClaim::Parsed(sub_policy) => (true, session_policy_allows(args, &sub_policy)),
+    }
+}

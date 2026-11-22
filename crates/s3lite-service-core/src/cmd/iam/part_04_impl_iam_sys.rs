@@ -106,13 +106,6 @@ impl IAMSys {
     }
 }
 
-#[derive(Debug, Clone, Default)]
-pub(crate) struct CleanEntitiesQuery {
-    pub users: HashMap<String, Option<set::StringSet>>,
-    pub groups: set::StringSet,
-    pub policies: set::StringSet,
-}
-
 impl IAMSys {
     // createCleanEntitiesQuery - maps users to their groups and normalizes user or group DNs if ldap.
     pub(crate) async fn create_clean_entities_query(&self, query: &admin_types::PolicyEntitiesQuery, ldap: bool) -> CleanEntitiesQuery {
@@ -264,7 +257,3 @@ pub(super) fn zero_time() -> Timestamp {
     Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 
-pub fn svc_acct_claims_have_embedded_policy(claims: &serde_json::Map<String, serde_json::Value>) -> bool {
-    let policy_type = claims.get(&iam_policy_claim_name_sa()).and_then(|value| value.as_str()).unwrap_or("");
-    policy_type == EMBEDDED_POLICY_TYPE
-}

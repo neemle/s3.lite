@@ -182,4 +182,3 @@ struct PolicyMappingChange<'a> {
     effective_policies: &'a [String],
 }
 
-pub static SESSION_POLICY_NAME_EXTRACTED: LazyLock<String> = LazyLock::new(|| format!("{}{}", policy::SESSION_POLICY_NAME, "-extracted"));

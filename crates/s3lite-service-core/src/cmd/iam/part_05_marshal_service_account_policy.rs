@@ -10,25 +10,6 @@ use crate::pkg::policy;
 use s3lite_ctx::Ctx;
 use super::*;
 
-// marshalServiceAccountPolicy validates a supplied policy and normalizes its
-// version without changing the caller's policy. An empty policy means inheritance.
-pub(crate) fn marshal_service_account_policy(session_policy: Option<&policy::Policy>) -> Result<Option<Vec<u8>>> {
-    let Some(session_policy) = session_policy else { return Ok(None) };
-    let mut normalized = session_policy.clone();
-    if normalized.version.is_empty() {
-        normalized.version = policy::DEFAULT_VERSION.to_string();
-    }
-    normalized.ensure_valid()?;
-    if normalized.is_blank() {
-        return Ok(None);
-    }
-    let buffer = serde_json::to_vec(&normalized)?;
-    if buffer.len() > MAX_SVC_SESSION_POLICY_SIZE {
-        return Err(IamError::SessionPolicyTooLarge.into());
-    }
-    Ok(Some(buffer))
-}
-
 impl IAMSys {
     // NewServiceAccount - create a new service account
     pub async fn new_service_account(&self, ctx: &Ctx, parent_user: &str, groups: Vec<String>, options: NewServiceAccountOpts) -> Result<(auth::Credentials, Timestamp)> {
@@ -236,34 +217,3 @@ pub(crate) fn embedded_service_account_policy(jwt_claims: &jwt::MapClaims) -> Re
     Ok(Some(policy::parse_config(&mut std::io::Cursor::new(policy_bytes))?))
 }
 
-// serviceAccountSnapshot returns the service account `identity`, a record loaded from
-// storage, as the create that replication, the first sync, heal and export
-// carry. Its claims and its embedded policy are read from the token of that
-// record, so that every part of the snapshot is of one revision: a server's
-// cache may hold the account as it was before an edit made through another
-// server.
-pub fn service_account_snapshot(auth: &AuthCtx, identity: UserIdentity) -> Result<admin_types::SRSvcAccCreate> {
-    let mut jwt_claims = extract_jwt_claims(auth, &identity)?;
-    // Extraction adds a decoded policy for local authorization. Transport only
-    // the token's claims, so peers and imports do not sign this derived value.
-    jwt_claims.delete(SESSION_POLICY_NAME_EXTRACTED.as_str());
-    let embedded_policy = embedded_service_account_policy(&jwt_claims)?;
-    let mut policy_json: Vec<u8> = Vec::new();
-    if let Some(embedded_policy) = &embedded_policy {
-        policy_json = serde_json::to_vec(embedded_policy)?;
-    }
-    let credentials = identity.credentials;
-    Ok(admin_types::SRSvcAccCreate {
-        parent: credentials.parent_user.clone(),
-        access_key: credentials.access_key.clone(),
-        secret_key: credentials.secret_key.clone(),
-        groups: credentials.groups.clone(),
-        claims: jwt_claims.map().into_iter().collect(),
-        session_policy: policy_json,
-        status: credentials.status.clone(),
-        name: credentials.name.clone(),
-        description: credentials.description.clone(),
-        expiration: Some(credentials.expiration),
-        ..Default::default()
-    })
-}

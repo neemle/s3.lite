@@ -127,6 +127,8 @@ pub use iam_group_revision::*;
 pub(crate) mod iam_object_store;
 pub use iam_object_store::*;
 pub(crate) mod iam_replication_protocol;
+pub mod iam_support;
+pub use iam_support::*;
 pub use iam_replication_protocol::*;
 pub(crate) mod iam_revision_index;
 pub use iam_revision_index::*;

@@ -239,29 +239,3 @@ fn session_policy_allows(args: &policy::Args, sub_policy: &policy::Policy) -> bo
     sub_policy.is_allowed(&session_policy_args)
 }
 
-// (has a session policy, the session policy allows the request)
-pub fn is_allowed_by_session_policy_for_service_account(args: &policy::Args) -> (bool, bool) {
-    match session_policy_claim(args) {
-        SessionPolicyClaim::Absent => (false, false),
-        SessionPolicyClaim::Unusable => (true, false),
-        // SPECIAL CASE: For service accounts, any valid JSON is allowed as a
-        // policy, regardless of whether the number of statements is 0, this
-        // includes `null`, `{}` and `{"Statement": null}`. In fact, s3.lite Console
-        // sends `null` when no policy is set and the intended behavior is that the
-        // service account should inherit parent policy. So when policy is empty in
-        // all fields we return hasSessionPolicy=false.
-        SessionPolicyClaim::Parsed(sub_policy) if sub_policy.version.is_empty() && sub_policy.statements.is_empty() && sub_policy.id.is_empty() => (false, false),
-        SessionPolicyClaim::Parsed(sub_policy) => (true, session_policy_allows(args, &sub_policy)),
-    }
-}
-
-// (has a session policy, the session policy allows the request)
-pub fn is_allowed_by_session_policy(args: &policy::Args) -> (bool, bool) {
-    match session_policy_claim(args) {
-        SessionPolicyClaim::Absent => (false, false),
-        SessionPolicyClaim::Unusable => (true, false),
-        // Policy without Version string value reject it.
-        SessionPolicyClaim::Parsed(sub_policy) if sub_policy.version.is_empty() => (true, false),
-        SessionPolicyClaim::Parsed(sub_policy) => (true, session_policy_allows(args, &sub_policy)),
-    }
-}
