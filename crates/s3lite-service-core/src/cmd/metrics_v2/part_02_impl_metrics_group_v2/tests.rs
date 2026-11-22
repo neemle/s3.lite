@@ -1,6 +1,8 @@
 //! A v2 metrics group: it reports nothing while a service it depends on is not up, caches what it reads and hands out
 //! copies of its metrics.
 
+use crate::cmd::*;
+use crate::prelude::*;
 use std::cmp::Ordering;
 use super::*;
 use crate::cmd::AppState;

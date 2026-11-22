@@ -4,4 +4,3 @@
 mod part_01_policy_sys;
 mod part_02_get_condition_values_with_tags;
 pub use part_01_policy_sys::*;
-pub use part_02_get_condition_values_with_tags::*;

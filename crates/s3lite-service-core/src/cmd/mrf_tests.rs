@@ -1,5 +1,7 @@
 //! The queue of partial writes: the list a drive keeps at shutdown, the operations that need no healing, and a queue that is
 //! closing, closed or full.
+use crate::cmd::*;
+use crate::prelude::*;
 use super::*;
 use std::time::Duration;
 use crate::cmd::HEAL_MRF_META_FORMAT;

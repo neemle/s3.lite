@@ -33,7 +33,7 @@ use crate::new_metric_groups;
 use s3lite_service_core::cmd::new_metric_values;
 use s3lite_service_core::cmd::update_resource_metrics;
 use s3lite_admin_types as admin_types;
-use crate::cmd::proc_self;
+use s3lite_service_core::cmd::proc_self;
 use s3lite_kernel::domain::kernel::cachevalue;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;

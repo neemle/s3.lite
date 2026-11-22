@@ -4,4 +4,3 @@
 mod part_01_time_is_zero;
 mod part_02_impl_bucket_metadata;
 pub use part_01_time_is_zero::*;
-pub use part_02_impl_bucket_metadata::*;
