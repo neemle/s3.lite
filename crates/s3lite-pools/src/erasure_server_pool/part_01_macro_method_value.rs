@@ -235,7 +235,7 @@ impl ErasureServerPools {
     }
 
     pub(crate) async fn cleanup_stale_mp_cache(&self, ctx: &Ctx) {
-        let timer = tokio::time::sleep(self.deps.cfg.api_config.get_stale_uploads_cleanup_interval());
+        let timer = tokio::time::sleep(self.deps.api_config.get_stale_uploads_cleanup_interval());
         tokio::pin!(timer);
 
         loop {
@@ -247,11 +247,11 @@ impl ErasureServerPools {
                     // z.mpCache.Range(...)
                     self.mp_cache.retain(|_id, info| {
                         // z.mpCache.Delete(id) -- no need to notify to peers, each node will delete its own cache.
-                        Timestamp::now().signed_duration_since(*info.initiated).to_std().unwrap_or_default() < self.deps.cfg.api_config.get_stale_uploads_expiry()
+                        Timestamp::now().signed_duration_since(*info.initiated).to_std().unwrap_or_default() < self.deps.api_config.get_stale_uploads_expiry()
                     });
 
                     // Reset for the next interval
-                    timer.as_mut().reset(tokio::time::Instant::now() + self.deps.cfg.api_config.get_stale_uploads_cleanup_interval());
+                    timer.as_mut().reset(tokio::time::Instant::now() + self.deps.api_config.get_stale_uploads_cleanup_interval());
                 }
             }
         }

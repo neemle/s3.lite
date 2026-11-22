@@ -126,7 +126,7 @@ impl ErasureServerPools {
             limit: max_keys_plus_one(args.max_keys, !args.marker.is_empty()),
             marker: args.marker.to_string(),
             incl_deleted: true,
-            ask_disks: self.deps.cfg.api_config.get_list_quorum(),
+            ask_disks: self.deps.api_config.get_list_quorum(),
             versioned: true,
             host: Some(self.deps.metacache.host()),
             ..Default::default()

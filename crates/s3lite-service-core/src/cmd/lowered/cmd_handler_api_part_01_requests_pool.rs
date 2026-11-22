@@ -1,5 +1,7 @@
 //! Items lowered out of `cmd/handler_api/part_01_requests_pool` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::{ReplicationPoolOpts, LARGE_WORKER_COUNT, WORKER_MAX_LIMIT};
+use s3lite_ports::hubs::runtime::{ConfigPublisher, ConfigView};
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::BLOCK_SIZE_V1;
@@ -29,7 +31,7 @@ impl RequestsPool {
 }
 
 // NOTE(port): fields guarded by `mu` live in apiConfigFields (Rust cannot guard sibling fields with a lock).
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct ApiConfigFields {
     pub requests_pool: Option<Arc<RequestsPool>>,
     pub cluster_deadline: SignedDuration,
@@ -52,6 +54,8 @@ pub struct ApiConfigFields {
 #[derive(Debug, Default)]
 pub struct ApiConfig {
     pub mu: PLRwLock<ApiConfigFields>,
+    /// The snapshots of the configuration for the services that are handed a view instead of the process state.
+    pub published: ConfigPublisher<ApiConfigFields>,
 }
 
 // How many API requests one node serves at once: the configured maximum shared over the nodes, or what the memory allows.
@@ -74,6 +78,130 @@ pub(crate) fn requests_max_per_node(app: &AppState, cfg: &api::Config, set_drive
 }
 
 impl ApiConfigFields {
+    pub fn odirect_enabled(&self) -> bool {
+        self.enable_o_direct
+    }
+
+    pub fn permit_root_access(&self) -> bool {
+        self.root_access
+    }
+
+    pub fn get_list_quorum(&self) -> String {
+        let fields = self;
+
+        if fields.list_quorum.is_empty() {
+            return "strict".to_string();
+        }
+
+        fields.list_quorum.clone()
+    }
+
+    pub fn get_cors_allow_origins(&self) -> Vec<String> {
+        let fields = self;
+
+        if fields.cors_allow_origins.is_empty() {
+            return vec!["*".to_string()];
+        }
+
+        fields.cors_allow_origins.clone()
+    }
+
+    pub fn get_stale_uploads_cleanup_interval(&self) -> Duration {
+        let fields = self;
+
+        if fields.stale_uploads_cleanup_interval == SignedDuration::ZERO {
+            return Duration::from_secs(6 * 3600); // default 6 hours
+        }
+
+        // a negative interval is a timer that fires at once, like the zero std duration
+        fields.stale_uploads_cleanup_interval.to_std()
+    }
+
+    pub fn get_stale_uploads_expiry(&self) -> Duration {
+        let fields = self;
+
+        if fields.stale_uploads_expiry == SignedDuration::ZERO {
+            return Duration::from_secs(24 * 3600); // default 24 hours
+        }
+
+        // every age is above a negative expiry, as it is above the zero std duration
+        fields.stale_uploads_expiry.to_std()
+    }
+
+    pub fn get_delete_cleanup_interval(&self) -> Duration {
+        let fields = self;
+
+        if fields.delete_cleanup_interval == SignedDuration::ZERO {
+            return Duration::from_secs(5 * 60); // every 5 minutes
+        }
+
+        fields.delete_cleanup_interval.to_std()
+    }
+
+    pub fn get_cluster_deadline(&self) -> Duration {
+        let fields = self;
+
+        if fields.cluster_deadline == SignedDuration::ZERO {
+            return Duration::from_secs(10);
+        }
+
+        // a negative deadline is already over
+        fields.cluster_deadline.to_std_deadline()
+    }
+
+    pub fn get_requests_pool_capacity(&self) -> isize {
+        self.requests_pool.as_ref().map_or(0, |pool| pool.cap()) as isize
+    }
+
+    pub fn get_requests_pool(&self) -> Option<Arc<RequestsPool>> {
+        self.requests_pool.clone()
+    }
+
+    pub fn get_replication_opts(&self) -> ReplicationPoolOpts {
+        let fields = self;
+
+        if fields.replication_priority.is_empty() {
+            return ReplicationPoolOpts {
+                priority: "auto".to_string(),
+                max_workers: WORKER_MAX_LIMIT as i32,
+                max_l_workers: LARGE_WORKER_COUNT as i32,
+            };
+        }
+
+        ReplicationPoolOpts {
+            priority: fields.replication_priority.clone(),
+            max_workers: fields.replication_max_workers as i32,
+            max_l_workers: fields.replication_max_l_workers as i32,
+        }
+    }
+
+    pub fn get_transition_workers(&self) -> isize {
+        let fields = self;
+
+        if fields.transition_workers <= 0 {
+            return (std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2) as isize;
+        }
+
+        fields.transition_workers as isize
+    }
+
+    pub fn is_sync_events_enabled(&self) -> bool {
+        let fields = self;
+
+        fields.sync_events
+    }
+
+    pub fn get_object_max_versions(&self) -> i64 {
+        let fields = self;
+
+        if fields.object_max_versions <= 0 {
+            // defaults to 'IntMax' when unset.
+            return i64::MAX;
+        }
+
+        fields.object_max_versions
+    }
+
     pub(crate) fn resize_requests_pool(&mut self, capacity: usize) {
         if self.requests_pool.as_ref().map_or(0, |pool| pool.cap()) != capacity {
             // Only replace if needed.
@@ -107,6 +235,62 @@ impl ApiConfigFields {
 }
 
 impl ApiConfig {
+    pub fn odirect_enabled(&self) -> bool {
+        self.mu.read().odirect_enabled()
+    }
+
+    pub fn permit_root_access(&self) -> bool {
+        self.mu.read().permit_root_access()
+    }
+
+    pub fn get_list_quorum(&self) -> String {
+        self.mu.read().get_list_quorum()
+    }
+
+    pub fn get_cors_allow_origins(&self) -> Vec<String> {
+        self.mu.read().get_cors_allow_origins()
+    }
+
+    pub fn get_stale_uploads_cleanup_interval(&self) -> Duration {
+        self.mu.read().get_stale_uploads_cleanup_interval()
+    }
+
+    pub fn get_stale_uploads_expiry(&self) -> Duration {
+        self.mu.read().get_stale_uploads_expiry()
+    }
+
+    pub fn get_delete_cleanup_interval(&self) -> Duration {
+        self.mu.read().get_delete_cleanup_interval()
+    }
+
+    pub fn get_cluster_deadline(&self) -> Duration {
+        self.mu.read().get_cluster_deadline()
+    }
+
+    pub fn get_requests_pool_capacity(&self) -> isize {
+        self.mu.read().get_requests_pool_capacity()
+    }
+
+    pub fn get_requests_pool(&self) -> Option<Arc<RequestsPool>> {
+        self.mu.read().get_requests_pool()
+    }
+
+    pub fn get_replication_opts(&self) -> ReplicationPoolOpts {
+        self.mu.read().get_replication_opts()
+    }
+
+    pub fn get_transition_workers(&self) -> isize {
+        self.mu.read().get_transition_workers()
+    }
+
+    pub fn is_sync_events_enabled(&self) -> bool {
+        self.mu.read().is_sync_events_enabled()
+    }
+
+    pub fn get_object_max_versions(&self) -> i64 {
+        self.mu.read().get_object_max_versions()
+    }
+
     pub fn init(&self, app: &AppState, cfg: api::Config, set_drive_counts: &[isize], legacy: bool) {
         let mut fields = self.mu.write();
 
@@ -136,84 +320,12 @@ impl ApiConfig {
         fields.object_max_versions = cfg.object_max_versions;
 
         fields.apply_stale_uploads_cleanup_interval(app, cfg.stale_uploads_cleanup_interval);
+        self.published.publish(fields.clone());
     }
 
-    pub fn odirect_enabled(&self) -> bool {
-        self.mu.read().enable_o_direct
+    /// A read handle on the configuration: the latest snapshot, replaced as a whole by every reload.
+    pub fn view(&self) -> ConfigView<ApiConfigFields> {
+        self.published.view()
     }
 
-    pub fn permit_root_access(&self) -> bool {
-        self.mu.read().root_access
-    }
-
-    pub(crate) fn get_list_quorum(&self) -> String {
-        let fields = self.mu.read();
-
-        if fields.list_quorum.is_empty() {
-            return "strict".to_string();
-        }
-
-        fields.list_quorum.clone()
-    }
-
-    pub fn get_cors_allow_origins(&self) -> Vec<String> {
-        let fields = self.mu.read();
-
-        if fields.cors_allow_origins.is_empty() {
-            return vec!["*".to_string()];
-        }
-
-        fields.cors_allow_origins.clone()
-    }
-
-    pub(crate) fn get_stale_uploads_cleanup_interval(&self) -> Duration {
-        let fields = self.mu.read();
-
-        if fields.stale_uploads_cleanup_interval == SignedDuration::ZERO {
-            return Duration::from_secs(6 * 3600); // default 6 hours
-        }
-
-        // a negative interval is a timer that fires at once, like the zero std duration
-        fields.stale_uploads_cleanup_interval.to_std()
-    }
-
-    pub(crate) fn get_stale_uploads_expiry(&self) -> Duration {
-        let fields = self.mu.read();
-
-        if fields.stale_uploads_expiry == SignedDuration::ZERO {
-            return Duration::from_secs(24 * 3600); // default 24 hours
-        }
-
-        // every age is above a negative expiry, as it is above the zero std duration
-        fields.stale_uploads_expiry.to_std()
-    }
-
-    pub(crate) fn get_delete_cleanup_interval(&self) -> Duration {
-        let fields = self.mu.read();
-
-        if fields.delete_cleanup_interval == SignedDuration::ZERO {
-            return Duration::from_secs(5 * 60); // every 5 minutes
-        }
-
-        fields.delete_cleanup_interval.to_std()
-    }
-
-    pub fn get_cluster_deadline(&self) -> Duration {
-        let fields = self.mu.read();
-
-        if fields.cluster_deadline == SignedDuration::ZERO {
-            return Duration::from_secs(10);
-        }
-
-        // a negative deadline is already over
-        fields.cluster_deadline.to_std_deadline()
-    }
-
-    pub fn get_requests_pool_capacity(&self) -> isize {
-        self.mu.read().requests_pool.as_ref().map_or(0, |pool| pool.cap()) as isize
-    }
-
-    pub fn get_requests_pool(&self) -> Option<Arc<RequestsPool>> {
-        self.mu.read().requests_pool.clone()
-    }
 }

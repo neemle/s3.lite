@@ -161,7 +161,7 @@ impl ErasureSets {
     // deletes a dynamic sleeper is used with a factor of 10 ratio with max delay between
     // deletes to be 2 seconds.
     pub async fn cleanup_deleted_objects(&self, ctx: &Ctx) {
-        let mut timer = Box::pin(tokio::time::sleep(self.deps.cfg.api_config.get_delete_cleanup_interval()));
+        let mut timer = Box::pin(tokio::time::sleep(self.deps.api_config.get_delete_cleanup_interval()));
 
         loop {
             tokio::select! {
@@ -180,14 +180,14 @@ impl ErasureSets {
                     futures::future::join_all(futs).await;
 
                     // Reset for the next interval
-                    timer = Box::pin(tokio::time::sleep(self.deps.cfg.api_config.get_delete_cleanup_interval()));
+                    timer = Box::pin(tokio::time::sleep(self.deps.api_config.get_delete_cleanup_interval()));
                 }
             }
         }
     }
 
     pub async fn cleanup_stale_uploads(&self, ctx: &Ctx) {
-        let mut timer = Box::pin(tokio::time::sleep(self.deps.cfg.api_config.get_stale_uploads_cleanup_interval()));
+        let mut timer = Box::pin(tokio::time::sleep(self.deps.api_config.get_stale_uploads_cleanup_interval()));
         let changed = self.deps.infra.stale_uploads_cleanup_interval_changed_ch.1.clone();
 
         loop {
@@ -212,7 +212,7 @@ impl ErasureSets {
             }
 
             // Reset for the next interval
-            timer = Box::pin(tokio::time::sleep(self.deps.cfg.api_config.get_stale_uploads_cleanup_interval()));
+            timer = Box::pin(tokio::time::sleep(self.deps.api_config.get_stale_uploads_cleanup_interval()));
         }
     }
 }

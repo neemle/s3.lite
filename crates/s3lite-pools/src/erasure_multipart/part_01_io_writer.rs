@@ -218,7 +218,7 @@ impl StaleUploadCleaner<'_> {
         let Some(mod_time) = self.upload_mod_time(upload_id_dir, &upload_id_path).await else {
             return false;
         };
-        if time_since(&mod_time) < self.set.deps.cfg.api_config.get_stale_uploads_expiry() {
+        if time_since(&mod_time) < self.set.deps.api_config.get_stale_uploads_expiry() {
             return false;
         }
         self.trash(path_join(&[&self.drive_path, self.set.sys().multipart(), &upload_id_path]), true).await;
@@ -247,7 +247,7 @@ impl StaleUploadCleaner<'_> {
         let Ok(volume) = self.disk.stat_vol(&GLOBAL_CONTEXT, path_join(&[self.set.sys().tmp(), tmp_dir])).await else {
             return;
         };
-        let is_stale = time_since(&volume.created) > self.set.deps.cfg.api_config.get_stale_uploads_expiry();
+        let is_stale = time_since(&volume.created) > self.set.deps.api_config.get_stale_uploads_expiry();
         self.trash(path_join(&[&self.drive_path, self.set.sys().tmp(), tmp_dir]), is_stale).await;
     }
 

@@ -65,6 +65,11 @@ pub struct ObjectLayerDeps {
     pub rt: &'static RuntimeState,
     /// The reloadable configuration the engine reads (storage class, api, drive config).
     pub cfg: &'static ConfigState,
+    /// The API configuration as a snapshot that every reload replaces (no read of the process state).
+    pub api_config: s3lite_ports::hubs::runtime::ConfigView<ApiConfigFields>,
+    /// The clock and the randomness of the engine (the system's unless a test hands another).
+    pub clock: Arc<dyn s3lite_ports::hubs::runtime::Clock>,
+    pub rng: Arc<dyn s3lite_ports::hubs::runtime::Rng>,
     /// The trace bus and the counters the engine publishes to.
     pub tele: &'static TeleState,
     /// The lifecycle flags the engine reads (drive monitoring).
@@ -167,7 +172,7 @@ impl ObjectLayerDeps {
             shared_lock_timeout: app.infra.shared_lock_timeout.clone(),
             xl: Arc::new(RootXlStorageHost::of(app)),
             metacache: metacache_of(app),
-            rt: &app.rt, cfg: &app.cfg, tele: &app.tele, life: &app.life, infra: &app.infra,
+            rt: &app.rt, cfg: &app.cfg, api_config: app.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &app.tele, life: &app.life, infra: &app.infra,
             buckets: &app.buckets, ilm: &app.ilm, notify: &app.notify, tiers: &app.tiers, repl: &app.repl,
             sys: app.rt.sys_dirs(),
             app,
@@ -201,7 +206,7 @@ impl ObjectLayerDeps {
             shared_lock_timeout: new_shared_lock_timeout(),
             xl: Arc::new(DefaultXlStorageHost::new()),
             metacache: MetacacheManager::new(Arc::new(DefaultMetacacheHost)),
-            rt: &a.rt, cfg: &a.cfg, tele: &a.tele, life: &a.life, infra: &a.infra,
+            rt: &a.rt, cfg: &a.cfg, api_config: a.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &a.tele, life: &a.life, infra: &a.infra,
             buckets: &a.buckets, ilm: &a.ilm, notify: &a.notify, tiers: &a.tiers, repl: &a.repl,
             sys: sys_dirs,
             app: a,
