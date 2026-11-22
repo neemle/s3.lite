@@ -6,9 +6,9 @@
 use s3lite_xl_storage::cmd::*;
 use s3lite_rpc_client::cmd::*;
 
-pub mod lock_rest_client;
+mod lock_rest_client;
 pub use lock_rest_client::*;
-pub mod storage_rest_client;
+mod storage_rest_client;
 pub use storage_rest_client::*;
-pub mod xl_storage_disk_id_check;
+mod xl_storage_disk_id_check;
 pub use xl_storage_disk_id_check::*;

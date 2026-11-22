@@ -85,7 +85,7 @@ impl MetricsGroup {
         std::mem::forget(self.buckets_lock.lock());
         *self.buckets.write() = buckets;
         let lock: *const parking_lot::Mutex<()> = &self.buckets_lock;
-        let lock = SendPtr(lock);
+        let lock = SendMutexPointer(lock);
         Box::new(move || {
             let lock = lock;
             unsafe { (*lock.0).force_unlock(parking_lot::lock_api::GuardSend::new()) }
@@ -105,7 +105,7 @@ impl MetricsGroup {
     }
 }
 
-pub struct SendPtr(pub *const parking_lot::Mutex<()>);
+pub struct SendMutexPointer(pub *const parking_lot::Mutex<()>);
 
 impl prom::Collector for MetricsGroup {
     fn desc(&self) -> Vec<&prom::Desc> {

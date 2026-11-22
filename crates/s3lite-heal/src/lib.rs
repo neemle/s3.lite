@@ -6,12 +6,12 @@
 use s3lite_ports::cmd::*;
 use s3lite_service_core::cmd::*;
 
-pub mod admin_heal_ops;
+mod admin_heal_ops;
 pub use admin_heal_ops::*;
-pub mod background_heal_ops;
-pub mod background_newdisks_heal_ops;
+mod background_heal_ops;
+mod background_newdisks_heal_ops;
 pub use background_newdisks_heal_ops::*;
-pub mod global_heal;
+mod global_heal;
 pub use global_heal::*;
-pub mod healingmetric_string;
-pub mod mrf_gen;
+mod healingmetric_string;
+mod mrf_gen;

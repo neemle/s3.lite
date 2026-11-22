@@ -47,7 +47,7 @@ fn a_pool_of_a_rebalance_shows_its_progress_until_the_rebalance_stops() {
     let started = now - chrono::Duration::seconds(10);
     let finished = started + chrono::Duration::seconds(4);
     let metadata = RebalanceMeta { percent_free_goal: 0.5, ..Default::default() };
-    let mut report = RebalanceReport { metadata: &metadata, space: vec![PoolSpace { available: 25, total: 100 }; 3], stop_time: Timestamp::default() };
+    let mut report = RebalanceReport { metadata: &metadata, space: vec![RebalancePoolSpace { available: 25, total: 100 }; 3], stop_time: Timestamp::default() };
     let running = report.pool_status(0, &stats(true, started, Timestamp::default()));
     assert_eq!((running.id, running.status.as_str(), running.used, running.progress.num_objects), (0, "Started", 0.75, 3));
     assert!(running.progress.eta > 0 && running.progress.elapsed > 0, "{:?}", running.progress);

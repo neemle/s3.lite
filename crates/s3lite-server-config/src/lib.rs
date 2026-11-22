@@ -9,11 +9,11 @@ use s3lite_etcd::cmd::*;
 use s3lite_types::reloc::misc::*;
 use s3lite_service_core::cmd::*;
 
-pub mod config;
+mod config;
 pub use config::*;
-pub mod config_current;
+mod config_current;
 pub use config_current::*;
-pub mod config_migrate;
-pub mod config_versions;
-pub mod etcd;
+mod config_migrate;
+mod config_versions;
+mod etcd;
 pub use etcd::*;

@@ -4,5 +4,5 @@
 
 // Name environment of the core `cmd` namespace (services split).
 
-pub mod auth_handler_unread_tags;
+mod auth_handler_unread_tags;
 pub use auth_handler_unread_tags::*;

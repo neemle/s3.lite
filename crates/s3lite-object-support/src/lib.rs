@@ -13,10 +13,10 @@ use s3lite_types::reloc::{
 use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_service_core::cmd::*;
 
-pub mod object_api_common;
+mod object_api_common;
 pub use object_api_common::*;
-pub mod object_api_input_checks;
-pub mod object_api_options;
+mod object_api_input_checks;
+mod object_api_options;
 pub use object_api_options::*;
-pub mod object_api_utils;
+mod object_api_utils;
 pub use object_api_utils::*;

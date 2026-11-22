@@ -5,6 +5,6 @@
 // Name environment of the core `cmd` namespace (services split).
 use s3lite_types::cmd::*;
 
-pub mod local_locker_gen;
+mod local_locker_gen;
 pub use local_locker_gen::*;
-pub mod shared_lock;
+mod shared_lock;

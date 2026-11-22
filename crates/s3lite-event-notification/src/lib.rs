@@ -4,5 +4,5 @@
 
 // Name environment of the core `cmd` namespace (services split).
 
-pub mod event_notification;
+mod event_notification;
 pub use event_notification::*;

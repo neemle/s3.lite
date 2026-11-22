@@ -6,12 +6,12 @@
 use s3lite_types::cmd::*;
 use s3lite_types::reloc::ilm::*;
 
-pub mod bucket_lifecycle_audit;
+mod bucket_lifecycle_audit;
 pub use bucket_lifecycle_audit::*;
-pub mod bucket_lifecycle_incomplete;
-pub mod ilm_config;
-pub mod lceventsrc_string;
-pub mod restore_attempt;
+mod bucket_lifecycle_incomplete;
+mod ilm_config;
+mod lceventsrc_string;
+mod restore_attempt;
 pub use restore_attempt::*;
-pub mod restore_stage;
+mod restore_stage;
 pub use restore_stage::*;

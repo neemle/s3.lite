@@ -81,14 +81,14 @@ pub(crate) async fn rebalance_status(ctx: &Ctx, erasure_server_pools: &ErasureSe
 
 /// The space of the drives of one pool.
 #[derive(Clone, Default)]
-pub(crate) struct PoolSpace {
+pub(crate) struct RebalancePoolSpace {
     pub available: u64,
     pub total: u64,
 }
 
 /// The space of each pool: what its drives report. A drive that names no pool of the server is ignored (upstream issue 16500).
-pub(crate) fn pool_space(disks: &[admin_types::Disk], pool_count: usize) -> Vec<PoolSpace> {
-    let mut space = vec![PoolSpace::default(); pool_count];
+pub(crate) fn pool_space(disks: &[admin_types::Disk], pool_count: usize) -> Vec<RebalancePoolSpace> {
+    let mut space = vec![RebalancePoolSpace::default(); pool_count];
     for disk in disks {
         let Some(pool) = usize::try_from(disk.pool_index).ok().and_then(|index| space.get_mut(index)) else { continue };
         pool.available += disk.available_space;
@@ -97,7 +97,7 @@ pub(crate) fn pool_space(disks: &[admin_types::Disk], pool_count: usize) -> Vec<
     space
 }
 
-impl PoolSpace {
+impl RebalancePoolSpace {
     fn used_share(&self) -> f64 {
         self.total.wrapping_sub(self.available) as f64 / self.total as f64
     }
@@ -107,7 +107,7 @@ impl PoolSpace {
 /// the operation stopped (the end of a pool that finished counts for the pools after it).
 pub(crate) struct RebalanceReport<'a> {
     pub metadata: &'a RebalanceMeta,
-    pub space: Vec<PoolSpace>,
+    pub space: Vec<RebalancePoolSpace>,
     pub stop_time: Timestamp,
 }
 

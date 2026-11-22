@@ -4,5 +4,5 @@
 
 // Name environment of the core `cmd` namespace (services split).
 
-pub mod metacache_set;
-pub mod metacache_walk_gen;
+mod metacache_set;
+mod metacache_walk_gen;
