@@ -1,6 +1,6 @@
 //! The wire form of the v2 metrics that the nodes hand each other: every type survives the trip, a cut message is refused
 //! and a field of a newer writer is skipped.
-use crate::CLUSTER_METRIC_NAMESPACE;
+use s3lite_service_core::cmd::CLUSTER_METRIC_NAMESPACE;
 use s3lite_service_core::cmd::COUNTER_METRIC;
 use s3lite_service_core::cmd::DRIVE_SUBSYSTEM;
 use std::time::Duration;

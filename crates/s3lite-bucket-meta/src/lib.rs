@@ -4,10 +4,6 @@
 
 pub mod bucket_encryption;
 pub use bucket_encryption::*;
-pub mod bucket_metadata;
-pub use bucket_metadata::*;
-pub mod bucket_metadata_gen;
-pub use bucket_metadata_gen::*;
 pub mod bucket_metadata_replication;
 pub use bucket_metadata_replication::*;
 pub mod bucket_metadata_sys;

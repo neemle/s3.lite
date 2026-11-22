@@ -2,15 +2,15 @@
 #![warn(unused_must_use)]
 
 use s3lite_service_core::cmd::MetricDescriptor;
-use s3lite_metrics_types::SYS_CPU_AVG_IDLE;
-use s3lite_metrics_types::SYS_CPU_AVG_IO_WAIT;
-use s3lite_metrics_types::SYS_CPU_LOAD;
-use s3lite_metrics_types::SYS_CPU_LOAD_PERC;
-use s3lite_metrics_types::SYS_CPU_NICE;
-use s3lite_metrics_types::SYS_CPU_STEAL;
-use s3lite_metrics_types::SYS_CPU_SYSTEM;
-use s3lite_metrics_types::SYS_CPU_USER;
-use s3lite_metrics_types::new_gauge_md;
+use s3lite_service_core::cmd::SYS_CPU_AVG_IDLE;
+use s3lite_service_core::cmd::SYS_CPU_AVG_IO_WAIT;
+use s3lite_service_core::cmd::SYS_CPU_LOAD;
+use s3lite_service_core::cmd::SYS_CPU_LOAD_PERC;
+use s3lite_service_core::cmd::SYS_CPU_NICE;
+use s3lite_service_core::cmd::SYS_CPU_STEAL;
+use s3lite_service_core::cmd::SYS_CPU_SYSTEM;
+use s3lite_service_core::cmd::SYS_CPU_USER;
+use s3lite_service_core::cmd::new_gauge_md;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 

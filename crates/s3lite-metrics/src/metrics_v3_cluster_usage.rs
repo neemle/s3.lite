@@ -3,14 +3,14 @@
 use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
 use s3lite_types::cmd::BucketUsageInfo;
-use crate::ClusterUsage;
+use s3lite_service_core::cmd::ClusterUsage;
 use s3lite_service_core::cmd::MetricDescriptor;
 use s3lite_service_core::cmd::MetricValues;
 use s3lite_service_core::cmd::MetricsCache;
 use anyhow::Result;
 use s3lite_service_core::cmd::get_bucket_quota_size;
 use s3lite_service_core::cmd::metrics_log_if;
-use s3lite_metrics_types::new_gauge_md;
+use s3lite_service_core::cmd::new_gauge_md;
 use s3lite_time::Timestamp;
 
 use s3lite_admin_types as admin_types;

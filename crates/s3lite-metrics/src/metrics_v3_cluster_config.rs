@@ -6,7 +6,7 @@ use s3lite_service_core::cmd::MetricValues;
 use s3lite_service_core::cmd::MetricsCache;
 use anyhow::Result;
 use s3lite_service_core::cmd::metrics_log_if;
-use s3lite_metrics_types::new_gauge_md;
+use s3lite_service_core::cmd::new_gauge_md;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 

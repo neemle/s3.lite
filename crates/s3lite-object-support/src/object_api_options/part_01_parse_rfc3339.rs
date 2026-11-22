@@ -5,7 +5,7 @@ use s3lite_ports::cmd::ObjectOptions;
 use s3lite_service_core::cmd::ReqHead;
 use anyhow::Result;
 use anyhow::anyhow;
-use crate::check_bucket_delete_metadata;
+use s3lite_service_core::cmd::check_bucket_delete_metadata;
 use s3lite_service_core::cmd::get_opts;
 use s3lite_service_core::cmd::invalid_argument;
 use s3lite_kernel::domain::kernel::objnames::is_dir_object;

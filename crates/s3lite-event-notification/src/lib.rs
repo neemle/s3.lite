@@ -4,5 +4,3 @@
 
 pub mod event_notification;
 pub use event_notification::*;
-pub mod notification_summary;
-pub use notification_summary::*;

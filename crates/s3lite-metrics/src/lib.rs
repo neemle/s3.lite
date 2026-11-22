@@ -2,16 +2,8 @@
 #![warn(unused_must_use)]
 #![recursion_limit = "256"]
 
-pub mod consolelogger;
-pub use consolelogger::*;
 pub mod lowered;
 pub use lowered::*;
-pub mod metrics;
-pub use metrics::*;
-pub mod metrics_resource;
-pub use metrics_resource::*;
-pub mod metrics_v2;
-pub use metrics_v2::*;
 pub mod metrics_v2_gen;
 pub use metrics_v2_gen::*;
 pub mod metrics_v3;
@@ -34,10 +26,6 @@ pub mod metrics_v3_cluster_notification;
 pub use metrics_v3_cluster_notification::*;
 pub mod metrics_v3_cluster_usage;
 pub use metrics_v3_cluster_usage::*;
-pub mod metrics_v3_ilm;
-pub use metrics_v3_ilm::*;
-pub mod metrics_v3_logger_webhook;
-pub use metrics_v3_logger_webhook::*;
 pub mod metrics_v3_replication;
 pub use metrics_v3_replication::*;
 pub mod metrics_v3_scanner;

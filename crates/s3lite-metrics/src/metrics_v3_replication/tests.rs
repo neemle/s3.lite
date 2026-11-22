@@ -26,7 +26,7 @@ use s3lite_types::cmd::TOTAL;
 use s3lite_types::reloc::replication::XferStats;
 use crate::load_cluster_replication_metrics;
 use s3lite_service_core::cmd::new_metric_values;
-use s3lite_metrics_types::new_metrics_cache;
+use s3lite_service_core::cmd::new_metrics_cache;
 fn values(metrics: &MetricValues, name: &str) -> Vec<f64> {
     metrics.values.get(name).map(|samples| samples.iter().map(|sample| sample.value).collect()).unwrap_or_default()
 }

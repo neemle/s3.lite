@@ -3,9 +3,9 @@
 use s3lite_types::cmd::DataUsageInfo;
 use std::collections::HashMap;
 use s3lite_service_core::cmd::MetricV2;
-use crate::get_cluster_transitioned_bytes_md;
-use crate::get_cluster_transitioned_objects_md;
-use crate::get_cluster_transitioned_versions_md;
+use s3lite_service_core::cmd::get_cluster_transitioned_bytes_md;
+use s3lite_service_core::cmd::get_cluster_transitioned_objects_md;
+use s3lite_service_core::cmd::get_cluster_transitioned_versions_md;
 use s3lite_admin_types as admin_types;
 
 pub trait DataUsageInfoTiers {

@@ -12,9 +12,5 @@ pub mod global_heal;
 pub use global_heal::*;
 pub mod healingmetric_string;
 pub use healingmetric_string::*;
-pub mod mrf;
-pub use mrf::*;
 pub mod mrf_gen;
 pub use mrf_gen::*;
-#[cfg(test)]
-mod mrf_tests;

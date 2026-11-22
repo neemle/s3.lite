@@ -4,8 +4,6 @@
 
 pub mod config;
 pub use config::*;
-pub mod config_common;
-pub use config_common::*;
 pub mod config_current;
 pub use config_current::*;
 pub mod config_migrate;
