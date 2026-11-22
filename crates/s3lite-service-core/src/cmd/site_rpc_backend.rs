@@ -59,8 +59,8 @@ fn document<T: serde::Serialize>(item: &T) -> Reply<pb::Document> {
 }
 
 impl SiteRpc {
-    fn sys(&self) -> &SiteReplicationSys {
-        &self.app.repl.site_replication_sys
+    fn sys(&self) -> &dyn SiteReplicationHandle {
+        &**self.app.repl.site_replication_sys
     }
 
     fn object_layer(&self) -> Reply<Arc<dyn ObjectLayer>> {

@@ -25,6 +25,7 @@ mod part_20_impl_site_replication_sys;
 mod part_21_impl_site_replication_sys;
 mod part_22_impl_site_replication_sys;
 mod part_23_stale_bucket_create;
+mod part_90_hub_ports;
 #[cfg(test)]
 mod tests;
 pub use part_01_macro_sentinel::*;

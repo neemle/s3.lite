@@ -32,7 +32,7 @@ s3lite_state::state_struct! {
         pub bucket_target_sys: Svc<BucketTargetSys> = Svc::new();
         /// Cluster replication manager.
         /// Was `static globalSiteReplicationSys`.
-        pub site_replication_sys: LazyLock<Arc<SiteReplicationSys>> = LazyLock::new(|| Arc::new(Default::default()));
+        pub site_replication_sys: LazyLock<Svc<dyn SiteReplicationHandle>> = LazyLock::new(|| Svc::with(Arc::new(DisabledSiteReplication)));
         /// Was `static globalSiteReplicatorCred`.
         pub site_replicator_cred: LazyLock<SiteReplicatorCred> = LazyLock::new(Default::default);
         /// Cluster replication resync metrics
