@@ -1,5 +1,4 @@
 //! The API configuration: defaults, the request pool, memory based limits and what a changed configuration does.
-use super::fixture::TestServer;
 use crate::cmd::*;
 use crate::internal::config::api;
 use crate::prelude::*;

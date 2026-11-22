@@ -6,7 +6,6 @@ use super::super::*;
 use crate::prelude::*;
 use crate::pkg::policy;
 use s3lite_ports::hubs::iam::IamHub;
-use std::sync::Arc;
 
 /// The snapshot of the identity store a batch job authorization reads under one lock (opaque here: the IAM service made it).
 pub trait BatchPolicySnapshotHandle: Send + Sync + 'static {

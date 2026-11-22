@@ -46,8 +46,11 @@ for line in open(jf, encoding='utf8', errors='ignore'):
     count[key] += 1
     pending.setdefault(key, tmp)
     n += 1
+SKIP = [s for s in os.environ.get('SKIP', '').split(',') if s]
 for key, tmp in pending.items():
     for fn, es in tmp.items():
+        if any(s in fn for s in SKIP):
+            continue
         in_src = '/src/' in fn
         if in_src and count[key] < 2:
             continue  # used by the test build of the crate (or the lib build): not dead

@@ -7,4 +7,4 @@ mod part_03_impl_erasure_objects;
 mod part_04_impl_erasure_objects;
 pub use part_01_healing_metric::*;
 pub use object_heal::{HealSubject, HealTrace};
-pub use part_03_impl_erasure_objects::*;
+pub(crate) use part_03_impl_erasure_objects::*;

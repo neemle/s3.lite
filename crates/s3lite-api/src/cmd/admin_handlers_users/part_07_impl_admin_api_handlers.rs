@@ -28,7 +28,7 @@ impl AdminAPIHandlers {
     }
 
     /// The usage and access of the buckets that the caller may list, read or write.
-    async fn accessible_buckets(&self, call: &AdminCall, object_api: &Arc<dyn ObjectLayer>, caller: (&auth::Credentials, bool), buckets: (&[BucketInfo], bool)) -> Vec<admin_types::BucketAccessInfo> {
+    async fn accessible_buckets(&self, call: &AdminCall, _object_api: &Arc<dyn ObjectLayer>, caller: (&auth::Credentials, bool), buckets: (&[BucketInfo], bool)) -> Vec<admin_types::BucketAccessInfo> {
         let (cred, owner) = caller;
         let cond_values = account_cond_values(&self.app.iam, call, cred);
         let mut infos = Vec::new();

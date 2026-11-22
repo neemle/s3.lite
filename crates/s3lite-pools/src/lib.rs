@@ -8,7 +8,6 @@
 
 // Name environment of the core `cmd` namespace.
 use s3lite_ports::hubs::iam::*;
-use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::*;
 use s3lite_types::domain::types::*;
 use s3lite_ports::cmd::*;
@@ -20,34 +19,27 @@ use s3lite_rpc_proto::cmd::*;
 use s3lite_erasure::cmd::*;
 use s3lite_etcd::cmd::*;
 use s3lite_types::reloc::{
-    api_errors::*, api_shapes::*, erasure::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*,
+    api_errors::*, api_shapes::*, erasure::*, hostnet::*, ilm::*, layout::*, locking::*, misc::*,
     replication::*, reserved::*, usage::*, usage_cache::*,
 };
 use s3lite_kernel::domain::kernel::hostaddr::*;
 use s3lite_kernel::domain::kernel::miscutil::*;
 use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_service_core::domain::kernel::dynamic_timeouts::*;
-use s3lite_service_core::domain::types::erasure_errors::*;
-use s3lite_service_core::domain::types::format_meta::*;
-use s3lite_service_core::domain::types::hasher::*;
-use s3lite_service_core::domain::types::last_minute::*;
-use s3lite_service_core::domain::types::typed_errors::*;
-use s3lite_service_core::domain::types::batch_job_common_types::*;
 pub use s3lite_service_core::cmd::*;
 pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kms_go};
 pub use s3lite_grid::{impl_round_tripper_inherent, impl_round_tripper_msgp, impl_round_tripper_serde};
-pub mod prelude {
+pub(crate) mod prelude {
     pub use s3lite_service_core::prelude::*;
 }
 /// The old `crate::cmd::...` paths of the moved stems.
-pub mod cmd {
+pub(crate) mod cmd {
     pub use super::*;
 }
 
 pub mod erasure;
 pub use erasure::*;
 pub mod erasure_common;
-pub use erasure_common::*;
 pub mod erasure_healing;
 pub use erasure_healing::*;
 pub mod erasure_multipart;
@@ -75,19 +67,19 @@ pub use erasure_server_pool_migration::*;
 pub mod erasure_server_pool_rebalance;
 pub use erasure_server_pool_rebalance::*;
 pub mod erasure_server_pool_tier_ownership;
-pub use erasure_server_pool_tier_ownership::*;
+#[cfg(test)]
+pub(crate) use erasure_server_pool_tier_ownership::*;
 pub mod erasure_sets;
 pub use erasure_sets::*;
 pub mod erasure_version_purge;
-pub use erasure_version_purge::*;
 pub mod metacache_server_pool;
-pub use metacache_server_pool::*;
+pub(crate) use metacache_server_pool::*;
 pub mod metacache_set;
 pub use metacache_set::*;
 pub mod metacache_walk;
 pub use metacache_walk::*;
 pub mod prepare_storage;
-pub use prepare_storage::*;
+pub(crate) use prepare_storage::*;
 pub mod replica_content;
 pub use replica_content::*;
 pub mod replication_trust;
@@ -110,11 +102,10 @@ pub use xl_storage_host::*;
 pub(crate) mod lowered;
 pub use lowered::*;
 pub mod prefix_usage;
-pub use prefix_usage::*;
-pub mod hub_ports;
-pub use hub_ports::*;
+pub(crate) use prefix_usage::*;
+pub mod pools_ports;
+pub use pools_ports::*;
 pub mod erasure_server_pool_decom_gen;
-pub use erasure_server_pool_decom_gen::*;
 pub mod erasure_server_pool_rebalance_gen;
 pub use erasure_server_pool_rebalance_gen::*;
 

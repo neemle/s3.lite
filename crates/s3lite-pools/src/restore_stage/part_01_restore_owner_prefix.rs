@@ -4,7 +4,6 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use const_format::concatcp;
-use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::pkg::sync::errgroup;

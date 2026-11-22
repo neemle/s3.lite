@@ -2,6 +2,7 @@
 //! replication, the JWT claims helper, the decryption of stored configuration) without depending on the identity store,
 //! which is the crate `s3lite-iam`.
 #![warn(unused_must_use)]
+#![allow(unused_imports, reason = "a pull-back target: it keeps the broad name environment of the stems its items were cut from")]
 use super::*;
 use crate::prelude::*;
 use crate::admin_types;

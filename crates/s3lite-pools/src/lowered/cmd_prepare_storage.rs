@@ -2,12 +2,9 @@
 
 use s3lite_erasure::env::StorageOpts;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::storage::StorageAPI;
-use crate::cmd::InfraState;
 use crate::cmd::RuntimeState;
 use std::sync::Arc;
-use bytes::Bytes;
 use std::time::Duration;
 use s3lite_types::cmd::Endpoint;
 use s3lite_types::cmd::Endpoints;
@@ -15,8 +12,6 @@ use s3lite_types::domain::types::ErasureError;
 use anyhow::Error;
 use s3lite_erasure::cmd::FormatErasureV3;
 use s3lite_erasure::cmd::FormatLayout;
-use crate::cmd::HEALTH_CHECK_LIVENESS_PATH;
-use crate::cmd::HEALTH_CHECK_PATH_PREFIX;
 use std::collections::HashMap;
 use crate::cmd::ObjectLayerDeps;
 use s3lite_types::domain::types::PeerError;
@@ -35,8 +30,6 @@ use crate::cmd::is_server_resolvable;
 use s3lite_erasure::cmd::quorum_unformatted_disks;
 use s3lite_erasure::cmd::should_init_erasure_disks;
 use s3lite_kernel::domain::kernel::units;
-use s3lite_urlkit as url;
-use crate::internal::http as xhttp;
 use crate::internal::logger;
 
 // var printEndpointError = func() func(Endpoint, error, bool) { ... }()

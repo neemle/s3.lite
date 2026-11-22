@@ -1,20 +1,11 @@
 //! Items lowered out of `cmd/global_heal/part_01_bg_healing_uuid` so that the crates form a DAG (services split, phase A).
 
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use crate::cmd::AppState;
-use std::sync::Arc;
 use crate::cmd::HEAL_DELETE_DANGLING;
 use crate::cmd::HEAL_NOT_STARTED_STATUS;
 use std::collections::HashMap;
-use crate::cmd::HealDoneCh;
-use crate::cmd::HealSequence;
 use crate::cmd::HealSequenceState;
 use crate::cmd::HealSequenceStatus;
-use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
-use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_admin_types as admin_types;
-use crate::internal::logger;
-use tokio::sync::mpsc;
 
 // The state of a background healing sequence that has not started.
 pub(crate) fn background_heal_state() -> HealSequenceState {

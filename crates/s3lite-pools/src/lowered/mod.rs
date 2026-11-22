@@ -8,4 +8,3 @@ pub(crate) use cmd_prepare_storage::*;
 mod cmd_restore_attempt_part_01_restore_attempt_key;
 pub use cmd_restore_attempt_part_01_restore_attempt_key::*;
 mod cmd_xl_storage_host;
-pub use cmd_xl_storage_host::*;

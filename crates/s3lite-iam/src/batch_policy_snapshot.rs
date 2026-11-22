@@ -3,11 +3,7 @@
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use std::collections::HashMap;
-use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
-use crate::pkg::policy;
-use crate::pkg::policy::condition;
 
 // batchPolicySnapshot reads the mappings and policy documents of a submitter
 // at one cache revision while cached authentication and authorization

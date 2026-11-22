@@ -30,13 +30,13 @@ COMPOSITION_ROOT = {"s3lite-app", "s3lite"}
 # composition root and the facade are exempt.
 HUBS = {
     "IAMSys": "s3lite-iam",
-    "IAMStoreSys": "s3lite-service-core",
+    "IAMStoreSys": "s3lite-iam",
     "NotificationSys": "s3lite-notify-svc",
     "SiteReplicationSys": "s3lite-site-repl",
-    "ErasureServerPools": "s3lite-service-core",
-    "ReplicationPool": "s3lite-service-core",
-    "ReplicationStats": "s3lite-service-core",
-    "BucketTargetSys": "s3lite-service-core",
+    "ErasureServerPools": "s3lite-pools",
+    "ReplicationPool": "s3lite-replication",
+    "ReplicationStats": "s3lite-replication",
+    "BucketTargetSys": "s3lite-replication",
     "ApiConfig": "s3lite-service-core",
 }
 HUB_EXEMPT = {"s3lite-app", "s3lite", "s3lite-services", "s3lite-testkit"}

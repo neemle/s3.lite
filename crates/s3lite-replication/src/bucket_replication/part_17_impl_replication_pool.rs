@@ -5,7 +5,7 @@ use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
-use crate::internal::hash;
+#[cfg(test)]
 use crate::internal::http as xhttp;
 use crate::internal::logger;
 use super::*;

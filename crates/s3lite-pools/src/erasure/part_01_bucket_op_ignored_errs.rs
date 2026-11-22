@@ -5,7 +5,6 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 use crate::internal::dsync;
-use std::sync::LazyLock;
 
 // erasureObjects - Implements ER object layer.
 #[derive(Clone)]

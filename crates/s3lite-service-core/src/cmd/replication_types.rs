@@ -3,6 +3,7 @@
 //! helpers of the batch replicate job) without depending on the replication service, which is the crate
 //! `s3lite-replication`.
 #![warn(unused_must_use)]
+#![allow(unused_imports, reason = "a pull-back target: it keeps the broad name environment of the stems its items were cut from")]
 use super::*;
 use crate::prelude::*;
 use crate::admin_types;

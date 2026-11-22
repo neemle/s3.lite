@@ -21,7 +21,7 @@ use s3lite_rpc_proto::cmd::*;
 use s3lite_erasure::cmd::*;
 use s3lite_etcd::cmd::*;
 use s3lite_types::reloc::{
-    api_errors::*, api_shapes::*, erasure::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*,
+    api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*,
     replication::*, reserved::*, usage::*, usage_cache::*,
 };
 use s3lite_kernel::domain::kernel::hostaddr::*;

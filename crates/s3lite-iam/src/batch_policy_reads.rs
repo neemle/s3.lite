@@ -2,11 +2,8 @@
 use super::*;
 use crate::prelude::*;
 use std::collections::HashMap;
-use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use crate::pkg::policy;
-use crate::pkg::policy::condition;
-use super::*;
 
 impl BatchPolicySnapshot {
     // read runs one storage read, bounded by the job's context and batchIAMLoadTimeout. The snapshot keeps

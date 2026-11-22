@@ -2,7 +2,6 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use s3lite_urlkit as url;
 use crate::admin_types;
@@ -12,7 +11,6 @@ use crate::internal::bucket::replication;
 use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use crate::internal::event;
-use super::*;
 
 pub(crate) const THROTTLE_DEADLINE: Duration = Duration::from_secs(3600);
 pub use s3lite_types::reloc::replication::{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP, OBJECT_LOCK_RETENTION_TIMESTAMP, REPLICA_STATUS, REPLICA_TIMESTAMP, REPLICATION_RESET, REPLICATION_SSEC_CHECKSUM_HEADER, REPLICATION_STATUS, REPLICATION_TIMESTAMP, TAGGING_TIMESTAMP};

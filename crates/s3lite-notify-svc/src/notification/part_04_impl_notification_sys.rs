@@ -123,7 +123,7 @@ impl NotificationSys {
     // StopRebalance notifies all s3.lite nodes to signal any ongoing rebalance
     // goroutine to stop.
     pub async fn stop_rebalance(&self, ctx: &Ctx) {
-        let Some(obj_api) = self.app.infra.object_layer() else {
+        let Some(_obj_api) = self.app.infra.object_layer() else {
             internal_log_if(ctx, Some(&anyhow::Error::new(PeerError::ServerNotInitialized)), &[]);
             return;
         };

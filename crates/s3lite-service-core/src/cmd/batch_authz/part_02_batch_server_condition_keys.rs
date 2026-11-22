@@ -5,7 +5,6 @@ use crate::prelude::*;
 use std::collections::HashMap;
 use std::time::Duration;
 use std::sync::LazyLock;
-use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::tags;
 use crate::pkg::policy;
 use crate::pkg::policy::condition;

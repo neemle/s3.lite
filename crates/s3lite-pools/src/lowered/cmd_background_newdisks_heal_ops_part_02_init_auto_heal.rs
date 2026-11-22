@@ -73,7 +73,7 @@ pub(crate) fn spawn_disk_monitor(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
 }
 
 // Starts the routines of the most-recent-failure state: persisting it and healing what it lists.
-pub(crate) fn spawn_mrf_routines(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, pools: &ErasureServerPools) {
+pub(crate) fn spawn_mrf_routines(ctx: &Ctx, _obj_api: Arc<dyn ObjectLayer>, pools: &ErasureServerPools) {
     let heal = pools.deps.heal;
     let drives = pools.deps.drives.clone();
     let sys = pools.sys().clone();

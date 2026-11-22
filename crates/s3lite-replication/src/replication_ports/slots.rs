@@ -3,7 +3,6 @@
 //! need the concrete object ask here.
 #![warn(unused_must_use)]
 use super::super::*;
-use crate::prelude::*;
 use std::sync::Arc;
 
 /// The concrete replication types of a process state.

@@ -3,7 +3,6 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::config;
-use crate::internal::jwt;
 use crate::pkg::env;
 use s3lite_ctx::Ctx;
 use super::*;

@@ -2,17 +2,11 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 use s3lite_ctx::Ctx;
 use crate::s3_client as s3c;
-use crate::s3_client::pkg::encrypt;
-use crate::s3_client::pkg::tags;
-use crate::internal::amztime;
 use crate::internal::bucket::replication;
 use crate::internal::config::storageclass;
-use crate::internal::crypto;
 use crate::internal::http as xhttp;
-use crate::internal::kms;
 use super::*;
 
 /// Replication of one delete (a delete marker or a version purge) to one remote target.

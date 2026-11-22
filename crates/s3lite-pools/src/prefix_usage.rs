@@ -1,25 +1,15 @@
 //! The usage of the prefixes of a bucket, collected from the usage caches of the sets of all pools.
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
-use super::*;
 use std::sync::Arc;
-use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
-use crate::cmd::DATA_USAGE_OBJ_NAME_PATH;
 use s3lite_types::reloc::usage_cache::DataUsageCache;
-use s3lite_types::cmd::DataUsageInfo;
 use std::time::Duration;
 use crate::cmd::ErasureObjects;
 use crate::cmd::ErasureServerPools;
 use crate::cmd::ErasureSets;
 use std::collections::HashMap;
 use anyhow::Result;
-use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_kernel::domain::kernel::objnames::decode_dir_object;
-use crate::cmd::save_config;
-use crate::cmd::scanner_log_if;
-use crate::cmd::scanner_log_once_if;
-use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::cachevalue;
 use tokio_util::sync::CancellationToken;
 
