@@ -98,6 +98,7 @@
 #![warn(unused_must_use)]
 pub mod prelude;
 pub mod ports;
+pub mod hubs;
 pub mod cmd;
 
 // Layered seam (technique E1 of the split plan): the moved stems keep their `crate::internal::..`,

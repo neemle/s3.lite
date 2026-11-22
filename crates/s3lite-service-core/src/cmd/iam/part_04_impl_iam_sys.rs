@@ -258,21 +258,6 @@ impl IAMSys {
     }
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct NewServiceAccountOpts {
-    pub session_policy: Option<policy::Policy>,
-    pub access_key: String,
-    pub secret_key: String,
-    pub status: String, // Used by replication snapshots; local creates default to enabled.
-    pub name: String,
-    pub description: String,
-    pub expiration: Option<Timestamp>,
-    pub allow_site_replicator_account: bool, // allow creating internal service account for site-replication.
-    pub preserve_empty_embedded_policy: bool, // preserve historical deny-all empty embedded policies on snapshot import/replication.
-
-    pub claims: serde_json::Map<String, serde_json::Value>,
-}
-
 // time.Time{}
 pub(super) fn zero_time() -> Timestamp {
     use chrono::TimeZone;

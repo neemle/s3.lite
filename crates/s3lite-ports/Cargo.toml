@@ -16,6 +16,7 @@ s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-s3client = { path = "../s3lite-s3client" }
 s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-auth = { path = "../s3lite-auth" }
+s3lite-policy = { path = "../s3lite-policy" }
 s3lite-dsync = { path = "../s3lite-dsync" }
 s3lite-hash = { path = "../s3lite-hash" }
 s3lite-logger = { path = "../s3lite-logger" }

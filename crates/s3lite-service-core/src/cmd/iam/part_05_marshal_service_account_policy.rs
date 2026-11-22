@@ -167,19 +167,6 @@ fn requested_account_status(status: &str) -> Result<String> {
     }
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct UpdateServiceAccountOpts {
-    pub session_policy: Option<policy::Policy>,
-    pub secret_key: String,
-    pub status: String,
-    pub name: String,
-    pub description: String,
-    pub expiration: Option<Timestamp>,
-    // parentUser, when set, is the parent the caller was authorized for; an
-    // account stored under another parent is refused as absent.
-    pub parent_user: String,
-}
-
 impl IAMSys {
     // UpdateServiceAccount - edit a service account
     pub async fn update_service_account(&self, ctx: &Ctx, access_key: &str, options: UpdateServiceAccountOpts) -> Result<Timestamp> {

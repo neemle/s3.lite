@@ -569,3 +569,33 @@ pub const LDAP_ACTUAL_USER: &str = "ldapActualUser"; // this is a key name for t
 pub const LDAP_USER_N: &str = "ldapUsername"; // this is a key name for the short/login username
 // Claim key-prefix for LDAP attributes
 pub const LDAP_ATTRIB_PREFIX: &str = "ldapAttrib_";
+
+/// What `IAMSys::new_service_account` is asked to create (also the shape of a replicated snapshot).
+#[derive(Debug, Clone, Default)]
+pub struct NewServiceAccountOpts {
+    pub session_policy: Option<policy::Policy>,
+    pub access_key: String,
+    pub secret_key: String,
+    pub status: String, // Used by replication snapshots; local creates default to enabled.
+    pub name: String,
+    pub description: String,
+    pub expiration: Option<Timestamp>,
+    pub allow_site_replicator_account: bool, // allow creating internal service account for site-replication.
+    pub preserve_empty_embedded_policy: bool, // preserve historical deny-all empty embedded policies on snapshot import/replication.
+
+    pub claims: serde_json::Map<String, serde_json::Value>,
+}
+
+/// What `IAMSys::update_service_account` may change.
+#[derive(Debug, Clone, Default)]
+pub struct UpdateServiceAccountOpts {
+    pub session_policy: Option<policy::Policy>,
+    pub secret_key: String,
+    pub status: String,
+    pub name: String,
+    pub description: String,
+    pub expiration: Option<Timestamp>,
+    // parentUser, when set, is the parent the caller was authorized for; an
+    // account stored under another parent is refused as absent.
+    pub parent_user: String,
+}
