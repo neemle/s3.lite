@@ -21,7 +21,7 @@ use crate::prelude::*;
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 /// The HTTP status every select error is answered with.
-pub const SELECT_ERROR_STATUS: i32 = 400;
+pub(crate) const SELECT_ERROR_STATUS: i32 = 400;
 
 /// An error of a select request the client is told about as an S3 error: the code, the message and what caused it
 /// (<https://docs.aws.amazon.com/AmazonS3/latest/API/RESTObjectSELECTContent.html#RESTObjectSELECTContent-responses-special-errors>).

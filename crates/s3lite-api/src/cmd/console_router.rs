@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// The path prefix of the console.
-pub const CONSOLE_PREFIX: &str = "/_console";
+pub(crate) const CONSOLE_PREFIX: &str = "/_console";
 
 /// What a page may load: itself, inline styles of the framework, images and the S3 API of the same or of another origin.
 const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' http: https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";

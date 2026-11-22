@@ -7,7 +7,7 @@ use crate::s3_client::pkg::set;
 use s3lite_ctx::Ctx;
 
 #[derive(Default, Clone)]
-pub struct IamGroupMutation {
+pub(crate) struct IamGroupMutation {
     pub members: Vec<String>,
     pub remove: bool,
     pub status_only: bool,
@@ -37,7 +37,7 @@ impl IamGroupMutation {
 
 // Merge the intended mutation with the record read under the distributed
 // revision lock, not the older cache used to prepare the request.
-pub fn merge_iam_group_mutation(ctx: &Ctx, previous: &GroupInfo, next: &mut GroupInfo) {
+pub(crate) fn merge_iam_group_mutation(ctx: &Ctx, previous: &GroupInfo, next: &mut GroupInfo) {
     let mutation = match ctx.value::<IamGroupMutation>() {
         Some(mutation) if !(previous.deleted || previous.version == 0) => mutation,
         _ => return,
@@ -61,7 +61,7 @@ pub fn merge_iam_group_mutation(ctx: &Ctx, previous: &GroupInfo, next: &mut Grou
 
 // A non-nil map is supplied by the versioned peer envelope, including for
 // snapshots. Missing times are unknown, never the snapshot's newer timestamp.
-pub fn with_iam_group_grants(ctx: &Ctx, grants: HashMap<String, Timestamp>) -> Ctx {
+pub(crate) fn with_iam_group_grants(ctx: &Ctx, grants: HashMap<String, Timestamp>) -> Ctx {
     ctx.with_value(IamGroupGrants(grants))
 }
 pub use s3lite_ports::cmd::iam_cache::IamGroupGrants;

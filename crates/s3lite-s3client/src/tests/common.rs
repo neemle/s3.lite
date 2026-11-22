@@ -22,7 +22,7 @@ pub async fn constant(response: Resp) -> Fake {
     Fake::start(move |_| response.clone()).await
 }
 
-pub fn list_v2_xml(keys: &[&str], prefixes: &[&str], truncated: bool, next: &str) -> String {
+pub(crate) fn list_v2_xml(keys: &[&str], prefixes: &[&str], truncated: bool, next: &str) -> String {
     let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Name>bucket</Name><Prefix></Prefix><KeyCount>1</KeyCount><MaxKeys>1000</MaxKeys><EncodingType>url</EncodingType>");
     xml.push_str(&format!("<IsTruncated>{truncated}</IsTruncated>"));
     if next != "" {
@@ -51,7 +51,7 @@ pub fn core(fake: &Fake) -> Core {
 
 /// Every upload of the tests reads from this one reader type so that the generic upload code of the client is
 /// instantiated once.
-pub type Rd = Box<dyn tokio::io::AsyncRead + Send + Unpin>;
+pub(crate) type Rd = Box<dyn tokio::io::AsyncRead + Send + Unpin>;
 
 pub fn rd(data: Vec<u8>) -> Rd {
     Box::new(std::io::Cursor::new(data))

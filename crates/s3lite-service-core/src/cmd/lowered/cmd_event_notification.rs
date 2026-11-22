@@ -130,7 +130,7 @@ pub struct EventArgs {
 
 impl EventArgs {
     // ToEvent - converts to notification event.
-    pub fn to_event(&self, app: &AppState, escape: bool) -> event::Event {
+    pub(crate) fn to_event(&self, app: &AppState, escape: bool) -> event::Event {
         let event_time = utc_now();
         let principal_id = lookup(&self.req_params, "principalId");
 
@@ -185,7 +185,7 @@ impl EventArgs {
         elements
     }
 
-    pub fn origin_endpoint(&self, app: &AppState) -> String {
+    pub(crate) fn origin_endpoint(&self, app: &AppState) -> String {
         let endpoint = app.rt.srv_endpoint.read().clone();
         if endpoint.is_empty() {
             return get_api_endpoints(app)[0].clone();
@@ -194,7 +194,7 @@ impl EventArgs {
     }
 
     // The S3 description of the object; a removal event carries only its name and version.
-    pub fn event_object(&self, sequencer: String, escape: bool) -> event::Object {
+    pub(crate) fn event_object(&self, sequencer: String, escape: bool) -> event::Object {
         let mut object = event::Object {
             // url.QueryEscape: the S3 escaping (byte_serialize leaves `*` and escapes `~`)
             key: if escape { s3lite_urlkit::s3_escape(&self.object.name) } else { self.object.name.clone() },

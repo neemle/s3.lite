@@ -13,7 +13,7 @@ use s3lite_admin_types as admin_types;
 use s3lite_kernel::internal::ioutil as xioutil;
 
 /// Streams random data to the peer in slot `index` of this node (its DevNull call) until the reader ends.
-pub async fn send_to_peer(app: &'static AppState, index: usize, ctx: Ctx, reader: Arc<NetperfReader>, errors: Arc<parking_lot::Mutex<String>>) {
+pub(crate) async fn send_to_peer(app: &'static AppState, index: usize, ctx: Ctx, reader: Arc<NetperfReader>, errors: Arc<parking_lot::Mutex<String>>) {
     let peer = app.notify.notification_sys.peer_clients[index].clone();
     let sent = peer.dev_null(&ctx, s3lite_http::internal::rest::RequestBody::Reader(Box::new(NetperfArcReader(reader)))).await;
     if let Err(error) = sent {
@@ -22,7 +22,7 @@ pub async fn send_to_peer(app: &'static AppState, index: usize, ctx: Ctx, reader
 }
 
 /// The connections that stream random data to the peers of this node (their DevNull call) until the reader ends.
-pub fn spawn_peer_senders(app: &'static AppState, ctx: &Ctx, reader: &Arc<NetperfReader>, errors: &Arc<parking_lot::Mutex<String>>) -> Vec<tokio::task::JoinHandle<()>> {
+pub(crate) fn spawn_peer_senders(app: &'static AppState, ctx: &Ctx, reader: &Arc<NetperfReader>, errors: &Arc<parking_lot::Mutex<String>>) -> Vec<tokio::task::JoinHandle<()>> {
     let peer_clients = &app.notify.notification_sys.peer_clients;
     // For a large cluster it's enough to have 1 connection per peer to saturate the network.
     let connections_per_peer = if peer_clients.len() > 16 { 1 } else { 16 };
@@ -67,7 +67,7 @@ pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> a
 
 /// What the connections to the other sites of a site netperf share.
 #[derive(Clone)]
-pub struct SiteSenders {
+pub(crate) struct SiteSenders {
     pub app: &'static AppState,
     pub ctx: Ctx,
     pub duration: Duration,
@@ -77,7 +77,7 @@ pub struct SiteSenders {
 
 impl SiteSenders {
     /// One connection to `site`: it streams until the reader ends or the test is over.
-    pub async fn run_connection(self, site: admin_types::PeerInfo) {
+    pub(crate) async fn run_connection(self, site: admin_types::PeerInfo) {
         let ctx = self.ctx.with_timeout(self.duration + Duration::from_secs(10));
         perf_dev_null(self.app, &ctx, &site, self.reader, &self.errors).await;
         ctx.cancel();
@@ -98,7 +98,7 @@ impl SiteSenders {
 
 /// Ends the senders, waits for the other sites to disconnect and returns what they sent to this node: the bytes and the
 /// time they were counted over.
-pub async fn stop_site_run(app: &'static AppState, ctx: &Ctx, reader: &NetperfReader, senders: Vec<tokio::task::JoinHandle<()>>) -> (f64, chrono::Duration) {
+pub(crate) async fn stop_site_run(app: &'static AppState, ctx: &Ctx, reader: &NetperfReader, senders: Vec<tokio::task::JoinHandle<()>>) -> (f64, chrono::Duration) {
     reader.eof.cancel(); // xioutil.SafeClose(r.eof)
     for sender in senders {
         let _ = sender.await;
@@ -111,7 +111,7 @@ pub async fn stop_site_run(app: &'static AppState, ctx: &Ctx, reader: &NetperfRe
     sample
 }
 
-pub async fn site_netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> admin_types::SiteNetPerfNodeResult {
+pub(crate) async fn site_netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> admin_types::SiteNetPerfNodeResult {
     let reader = NetperfReader::random();
 
     let cluster_infos = match app.repl.site_replication_sys.get_cluster_info().await {
@@ -147,7 +147,7 @@ pub async fn site_netperf(app: &'static AppState, ctx: &Ctx, duration: Duration)
 
 /// Streams random data to the site `peer` (its DevNull call, which counts and discards it) until the reader ends, the context
 /// is done or the call fails; a failure is noted in `errors`.
-pub async fn perf_dev_null(app: &'static AppState, ctx: &Ctx, peer: &admin_types::PeerInfo, reader: Arc<NetperfReader>, errors: &parking_lot::Mutex<String>) {
+pub(crate) async fn perf_dev_null(app: &'static AppState, ctx: &Ctx, peer: &admin_types::PeerInfo, reader: Arc<NetperfReader>, errors: &parking_lot::Mutex<String>) {
     let sent = async {
         let client = app.repl.site_replication_sys.get_site_client(&peer.deployment_id).await?;
         client.dev_null(netperf_chunks(reader)).await
@@ -162,7 +162,7 @@ pub async fn perf_dev_null(app: &'static AppState, ctx: &Ctx, peer: &admin_types
 }
 
 /// The chunks of a reader: its buffer over and over (no copy) until it is at its end.
-pub fn netperf_chunks(reader: Arc<NetperfReader>) -> impl futures::Stream<Item = s3lite_sitepb::pb::Chunk> + Send + 'static {
+pub(crate) fn netperf_chunks(reader: Arc<NetperfReader>) -> impl futures::Stream<Item = s3lite_sitepb::pb::Chunk> + Send + 'static {
     let data = bytes::Bytes::from(reader.buf.clone());
     futures::stream::unfold((reader, data), |(reader, data)| async move {
         if reader.eof.is_cancelled() {
@@ -174,7 +174,7 @@ pub fn netperf_chunks(reader: Arc<NetperfReader>) -> impl futures::Stream<Item =
 }
 
 // netperfArcReader - shared handle to a netperfReader usable as an io.ReadCloser request body.
-pub struct NetperfArcReader(pub Arc<NetperfReader>);
+pub(crate) struct NetperfArcReader(pub Arc<NetperfReader>);
 
 impl Read for NetperfArcReader {
     fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {

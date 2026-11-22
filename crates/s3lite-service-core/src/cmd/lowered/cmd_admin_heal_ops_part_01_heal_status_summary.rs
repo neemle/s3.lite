@@ -19,16 +19,16 @@ use s3lite_ctx::Ctx;
 use parking_lot::RwLock as RWMutex;
 
 // healStatusSummary - overall short summary of a healing sequence
-pub type HealStatusSummary = String;
+pub(crate) type HealStatusSummary = String;
 
 // healStatusSummary constants
-pub const HEAL_NOT_STARTED_STATUS: &str = "not started";
+pub(crate) const HEAL_NOT_STARTED_STATUS: &str = "not started";
 
-pub const HEAL_RUNNING_STATUS: &str = "running";
+pub(crate) const HEAL_RUNNING_STATUS: &str = "running";
 
-pub const HEAL_STOPPED_STATUS: &str = "stopped";
+pub(crate) const HEAL_STOPPED_STATUS: &str = "stopped";
 
-pub const HEAL_FINISHED_STATUS: &str = "finished";
+pub(crate) const HEAL_FINISHED_STATUS: &str = "finished";
 
 // a heal sequence with this many un-consumed heal result
 // items blocks until heal-status consumption resumes or is
@@ -37,15 +37,15 @@ pub const MAX_UNCONSUMED_HEAL_RESULT_ITEMS: usize = 1000;
 
 // if no heal-results are consumed (via the heal-status API)
 // for this timeout duration, the heal sequence is aborted.
-pub const HEAL_UNCONSUMED_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
+pub(crate) const HEAL_UNCONSUMED_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
 
 // time-duration to keep heal sequence state after it
 // completes.
-pub const KEEP_HEAL_SEQ_STATE_DURATION: Duration = Duration::from_secs(60 * 10);
+pub(crate) const KEEP_HEAL_SEQ_STATE_DURATION: Duration = Duration::from_secs(60 * 10);
 
 // nopHeal is a no operating healing action to
 // wait for the current healing operation to finish
-pub const NOP_HEAL: &str = "";
+pub(crate) const NOP_HEAL: &str = "";
 
 pub fn err_fn_heal_from_api_err(ctx: &Ctx, err: Error) -> Error {
     let api_err = to_admin_api_err(ctx, err);

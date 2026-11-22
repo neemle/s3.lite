@@ -113,7 +113,7 @@ impl BatchProgress {
         }
     }
 
-    pub fn commit_locked(&self, progress: &mut BatchProgressInner) {
+    pub(crate) fn commit_locked(&self, progress: &mut BatchProgressInner) {
         if progress.key.is_empty() {
             return;
         }

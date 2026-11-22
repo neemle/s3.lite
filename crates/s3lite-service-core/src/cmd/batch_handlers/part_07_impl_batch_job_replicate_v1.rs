@@ -20,7 +20,7 @@ impl BatchJobReplicateV1 {
 
 /// Walks the source bucket of a push in this cluster and hands the objects that pass the filter to the workers.
 #[derive(Clone)]
-pub struct SourceWalk {
+pub(crate) struct SourceWalk {
     run: Arc<ReplicationRun>,
     ctx: Ctx,
 }

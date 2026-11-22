@@ -5,9 +5,9 @@ use crate::prelude::*;
 use crate::admin_types;
 use super::*;
 
-pub const DEFAULT_HEALTH_CHECK_DURATION: Duration = Duration::from_secs(5);
+pub(crate) const DEFAULT_HEALTH_CHECK_DURATION: Duration = Duration::from_secs(5);
 // default interval for reload of all remote target endpoints
-pub const DEFAULT_HEALTH_CHECK_RELOAD_DURATION: Duration = Duration::from_secs(30 * 60);
+pub(crate) const DEFAULT_HEALTH_CHECK_RELOAD_DURATION: Duration = Duration::from_secs(30 * 60);
 
 // helper: Go's url.URL.Host (host[:port])
 pub(super) fn url_host(endpoint: &url::Url) -> String {
@@ -116,7 +116,7 @@ impl BucketTargetSys {
         }
     }
 
-    pub fn init_hc(&self, endpoint: &url::Url) {
+    pub(crate) fn init_hc(&self, endpoint: &url::Url) {
         let _guard = self.h_mutex.write();
         self.hc.lock().insert(url_host(endpoint), EpHealth { endpoint: url_host(endpoint), scheme: endpoint.scheme().to_string(), online: true, ..Default::default() });
     }

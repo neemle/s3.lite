@@ -10,11 +10,11 @@ use std::sync::Arc;
 
 /// The roundtripper for external (not peer) servers: set by the API config reload, read by the batch jobs and federation.
 impl ReplState {
-    pub fn instance_transport(&self) -> Option<Arc<dyn RoundTripper>> {
+    pub(crate) fn instance_transport(&self) -> Option<Arc<dyn RoundTripper>> {
         self.remote_instance_transport.read().unwrap().clone()
     }
 
-    pub fn set_instance_transport(&self, tr: Arc<dyn RoundTripper>) {
+    pub(crate) fn set_instance_transport(&self, tr: Arc<dyn RoundTripper>) {
         *self.remote_instance_transport.write().unwrap() = Some(tr);
     }
 }

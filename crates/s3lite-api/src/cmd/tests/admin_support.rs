@@ -34,7 +34,7 @@ pub fn admin_call(server: &TestServer, method: &str, path_and_query: &str, varia
 }
 
 /// The node the server proxies to (the only other node of the cluster): calls that name it are sent to the HTTP server.
-pub fn proxy_to(app: &'static AppState, node: &HttpServer) {
+pub(crate) fn proxy_to(app: &'static AppState, node: &HttpServer) {
     let mut endpoint = Endpoint::default();
     endpoint.url.scheme = "http".to_string();
     endpoint.url.host = node.base().trim_start_matches("http://").to_string();
@@ -48,7 +48,7 @@ pub fn host_of(node: &HttpServer) -> String {
 
 /// The given number of drives of the pool are gone afterwards (their directories are removed): two of four drives leave
 /// the set readable but not writable. The cache of the drive info (one second) shows it.
-pub async fn lose_drives(server: &TestServer, pool: i64, count: usize) {
+pub(crate) async fn lose_drives(server: &TestServer, pool: i64, count: usize) {
     let mut drives: Vec<String> = server.app.infra.drives.snapshot().into_iter().flatten().filter(|drive| drive.endpoint().pool_idx == pool).map(|drive| drive.endpoint().path.clone()).collect();
     drives.sort();
     for drive in &drives[..count] {
@@ -59,7 +59,7 @@ pub async fn lose_drives(server: &TestServer, pool: i64, count: usize) {
 
 /// The drive is healing afterwards: it has the file a healing drive keeps, and the cache of the drive info (one second)
 /// shows it.
-pub async fn mark_healing(server: &TestServer, drive_index: usize) {
+pub(crate) async fn mark_healing(server: &TestServer, drive_index: usize) {
     let drive = server.app.infra.drives.snapshot().into_iter().flatten().nth(drive_index).expect("drive");
     let mut tracker = init_healing_tracker(drive, "heal-id", server.objects().sys_dirs());
     tracker.save(server.app, &Ctx::background()).await.expect("the healing tracker is saved");

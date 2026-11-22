@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use crate::internal::config;
 use crate::internal::config::{HelpKV, HelpKVS};
 
-pub const TRANSITION_WORKERS: &str = "transition_workers";
+pub(crate) const TRANSITION_WORKERS: &str = "transition_workers";
 pub(crate) const EXPIRATION_WORKERS: &str = "expiration_workers";
 // EnvILMTransitionWorkers env variable to configure number of transition workers
 pub(crate) const ENV_ILM_TRANSITION_WORKERS: &str = "S3LITE_ILM_TRANSITION_WORKERS";

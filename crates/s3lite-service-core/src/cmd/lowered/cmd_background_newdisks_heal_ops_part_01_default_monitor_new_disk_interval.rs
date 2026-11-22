@@ -14,7 +14,7 @@ use s3lite_time::Timestamp;
 use std::time::Duration;
 use s3lite_ctx::Ctx;
 
-pub const DEFAULT_MONITOR_NEW_DISK_INTERVAL: Duration = Duration::from_secs(10);
+pub(crate) const DEFAULT_MONITOR_NEW_DISK_INTERVAL: Duration = Duration::from_secs(10);
 
 // Go shares one *healingTracker between the heal loop and its workers (`healErasureSet`) and mutates it under `mu`.
 // sharedHealingTracker is that shared pointer: the tracker sits behind a lock, every method takes `&self`, and no
@@ -161,7 +161,7 @@ impl HealingTrackerPersist for HealingTracker {
 }
 
 // Attempt to get the location of the tracker's drive in the pools.
-pub fn locate_in_pools(tracker: &mut HealingTracker, app: &AppState) {
+pub(crate) fn locate_in_pools(tracker: &mut HealingTracker, app: &AppState) {
     let Some(api) = app.infra.objects.clone() else {
         return;
     };

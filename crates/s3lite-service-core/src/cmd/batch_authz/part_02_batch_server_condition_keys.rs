@@ -29,7 +29,7 @@ pub static BATCH_SERVER_CONDITION_KEYS: LazyLock<HashMap<String, bool>> = LazyLo
 });
 
 // Request keys a job may supply, by the name they have in condition values.
-pub static BATCH_REQUEST_CONDITION_KEYS: LazyLock<HashMap<String, condition::KeyName>> = LazyLock::new(|| {
+pub(crate) static BATCH_REQUEST_CONDITION_KEYS: LazyLock<HashMap<String, condition::KeyName>> = LazyLock::new(|| {
     let mut keys = HashMap::new();
     keys.insert(condition::S3_PREFIX.name(), condition::S3_PREFIX);
     keys.insert(condition::S3_X_AMZ_SERVER_SIDE_ENCRYPTION.name(), condition::S3_X_AMZ_SERVER_SIDE_ENCRYPTION);
@@ -241,7 +241,7 @@ impl BatchJobPrincipal {
 
     // sessionPolicyDecision evaluates the session policy the way IsAllowed would
     // for this credential.
-    pub fn session_policy_decision(&self, args: &policy::Args) -> (bool, bool) {
+    pub(crate) fn session_policy_decision(&self, args: &policy::Args) -> (bool, bool) {
         if self.temp {
             return is_allowed_by_session_policy(args);
         } else if self.service {
@@ -329,7 +329,7 @@ pub fn batch_denied_reason(request: &BatchAuthzRequest) -> String {
 
 // batchIAMLoadTimeout bounds one storage read of a lazy IAM load during
 // batch authorization, as MergePolicies bounds a policy document load.
-pub const BATCH_IAM_LOAD_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const BATCH_IAM_LOAD_TIMEOUT: Duration = Duration::from_secs(5);
 
 // batchPolicySnapshot reads the mappings and policy documents of a submitter
 // at one cache revision while cached authentication and authorization
@@ -347,7 +347,7 @@ pub const BATCH_IAM_LOAD_TIMEOUT: Duration = Duration::from_secs(5);
 // loaded mappings, which the request path stores under the read lock as well.
 //
 //msgp:ignore batchPolicySnapshot
-pub struct BatchPolicySnapshot {
+pub(crate) struct BatchPolicySnapshot {
     pub iam_store_sys: Arc<IAMStoreSys>,
     pub ctx: Ctx,
     // Dropped (released) before the writer mutex, as Go's runlock then writeMu.Unlock.
@@ -365,7 +365,7 @@ impl std::ops::Deref for BatchPolicySnapshot {
 impl IAMStoreSys {
     // batchSnapshot takes the snapshot (writeMu, then the cache read lock, which is not what
     // IAMStoreSys.lock takes); it is released when it is dropped.
-    pub async fn batch_snapshot(self: &Arc<Self>, ctx: &Ctx) -> BatchPolicySnapshot {
+    pub(crate) async fn batch_snapshot(self: &Arc<Self>, ctx: &Ctx) -> BatchPolicySnapshot {
         let write_mu = self.write_mu.clone().lock_owned().await;
         let cache = self.iam_storage_api.cache_lock().read_arc();
         BatchPolicySnapshot { iam_store_sys: self.clone(), ctx: ctx.clone(), cache, _write_mu: write_mu }

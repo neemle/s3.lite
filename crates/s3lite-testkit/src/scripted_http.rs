@@ -103,7 +103,7 @@ pub struct Fake {
 }
 
 /// The log of the requests a [`Fake`] has received, shared with the tasks that serve them.
-pub type RequestLog = Arc<Mutex<Vec<Req>>>;
+pub(crate) type RequestLog = Arc<Mutex<Vec<Req>>>;
 
 impl Drop for Fake {
     fn drop(&mut self) {

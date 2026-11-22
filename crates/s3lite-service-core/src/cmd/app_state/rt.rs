@@ -28,7 +28,7 @@ fn default_config_dir() -> Arc<ConfigDir> {
 
 /// The runtime facts of the process (design name `RuntimeInfo`): endpoints, nodes, flags, listener addresses, TLS, domains,
 /// config directories, version. Boot code receives it as `app.rt`.
-pub type RuntimeInfo = RuntimeState;
+pub(crate) type RuntimeInfo = RuntimeState;
 
 s3lite_state::state_struct! {
     /// Topology, listener addresses, server mode flags, TLS material, config directories (design: RuntimeInfo).

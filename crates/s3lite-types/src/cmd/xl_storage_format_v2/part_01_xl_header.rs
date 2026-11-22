@@ -133,9 +133,9 @@ impl VersionType {
 pub struct ErasureAlgo(pub u8);
 
 // List of currently supported erasure coding algorithms
-pub const INVALID_ERASURE_ALGO: ErasureAlgo = ErasureAlgo(0);
+pub(crate) const INVALID_ERASURE_ALGO: ErasureAlgo = ErasureAlgo(0);
 pub const REED_SOLOMON: ErasureAlgo = ErasureAlgo(1);
-pub const LAST_ERASURE_ALGO: ErasureAlgo = ErasureAlgo(2);
+pub(crate) const LAST_ERASURE_ALGO: ErasureAlgo = ErasureAlgo(2);
 
 impl ErasureAlgo {
     pub fn valid(&self) -> bool {

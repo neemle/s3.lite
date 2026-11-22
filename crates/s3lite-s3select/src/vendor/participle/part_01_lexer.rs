@@ -28,7 +28,7 @@ pub(crate) mod lexer {
 
     /// lexer.Definition: compiled regexp lexer.
     #[derive(Debug, Clone)]
-    pub struct Definition {
+    pub(crate) struct Definition {
         re: StdArc<regex::Regex>,
         // capture group index -> name ("" if unnamed)
         names: StdArc<Vec<String>>,

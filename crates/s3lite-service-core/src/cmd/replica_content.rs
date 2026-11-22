@@ -33,7 +33,7 @@ async fn digest_replica_content(open: &ReplicaContentOpenFn) -> Result<(u64, Vec
 }
 
 /// A replicated version about to replace stored data: its address, its metadata and a way to read its content.
-pub struct IncomingReplica {
+pub(crate) struct IncomingReplica {
     pub bucket: String,
     pub object: String,
     pub info: ObjectInfo,
@@ -94,7 +94,7 @@ impl LockedReplica<'_> {
 // verifyLockedReplica compares the actual data, never a sender's ETag or
 // checksum assertion. A peer may retransmit a protected version to update its
 // metadata, but may not replace its content. Call under the object write lock.
-pub async fn verify_locked_replica(ctx: &Ctx, incoming: &ObjectInfo, stored: &ObjectInfo, open_incoming: ReplicaContentOpenFn, open_stored: ReplicaContentOpenFn) -> Result<()> {
+pub(crate) async fn verify_locked_replica(ctx: &Ctx, incoming: &ObjectInfo, stored: &ObjectInfo, open_incoming: ReplicaContentOpenFn, open_stored: ReplicaContentOpenFn) -> Result<()> {
     if !enforce_retention_for_deletion(ctx, stored) {
         return Ok(());
     }
@@ -117,7 +117,7 @@ fn lookup_options(incoming: &ObjectInfo) -> ObjectOptions {
 }
 
 impl ErasureObjects {
-    pub async fn guard_replica_content(&self, ctx: &Ctx, incoming: IncomingReplica) -> Result<()> {
+    pub(crate) async fn guard_replica_content(&self, ctx: &Ctx, incoming: IncomingReplica) -> Result<()> {
         let options = lookup_options(&incoming.info);
         let stored = match self.read_object_info(&incoming.bucket, &incoming.object, &options).await {
             Ok(stored) => stored,
@@ -147,7 +147,7 @@ impl ErasureServerPools {
         })
     }
 
-    pub async fn guard_replica_content(&self, ctx: &Ctx, incoming: IncomingReplica) -> Result<()> {
+    pub(crate) async fn guard_replica_content(&self, ctx: &Ctx, incoming: IncomingReplica) -> Result<()> {
         let options = lookup_options(&incoming.info);
         let copies = match self.object_pool_infos(ctx, &incoming.bucket, &incoming.object, options.clone()).await {
             Ok(copies) => copies,
@@ -171,7 +171,7 @@ impl ErasureServerPools {
 }
 
 /// A replica version staged for commit: its place, the erasure shards that hold it and the options of the write.
-pub struct StagedReplica<'a> {
+pub(crate) struct StagedReplica<'a> {
     pub bucket: &'a str,
     pub object: &'a str,
     pub stage_bucket: &'a str,
@@ -266,7 +266,7 @@ impl ErasureObjects {
     // checkReplicaContent reads the staged version before rename commits it. Its
     // data is decoded/decrypted just like a GET (raw ciphertext for SSE-C), so this
     // covers multipart, compression and destination SSE-S3/KMS re-encryption.
-    pub async fn check_replica_content(&self, staged: &StagedReplica<'_>) -> Result<()> {
+    pub(crate) async fn check_replica_content(&self, staged: &StagedReplica<'_>) -> Result<()> {
         // TODO(port): Go passes ctx; ctx is dropped per PORTING.md, GlobalContext stands in
         let ctx = GLOBAL_CONTEXT.clone();
         let options = staged.options;

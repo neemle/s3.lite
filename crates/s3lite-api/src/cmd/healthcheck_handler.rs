@@ -8,7 +8,7 @@ use crate::prelude::*;
 use axum::response::Response;
 use http::Method;
 
-pub const UNAVAILABLE: &str = "offline";
+pub(crate) const UNAVAILABLE: &str = "offline";
 
 /// The reply of a probe that failed with an API error: HEAD carries the status only.
 fn failed(rest_request: &RestReq, error: APIError) -> Response {

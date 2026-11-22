@@ -7,7 +7,7 @@ use crate::admin_types;
 use super::*;
 
 impl ErasureServerPools {
-    pub async fn get_decommission_pool_space_info(&self, index: i32) -> Result<PoolSpaceInfo> {
+    pub(crate) async fn get_decommission_pool_space_info(&self, index: i32) -> Result<PoolSpaceInfo> {
         if index < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -91,18 +91,18 @@ impl ErasureServerPools {
     }
 
     // Saves the pool metadata and tells the other nodes to read it.
-    pub async fn persist_pool_meta(&self, ctx: &Ctx) -> Result<()> {
+    pub(crate) async fn persist_pool_meta(&self, ctx: &Ctx) -> Result<()> {
         let metadata = self.pool_meta.read().clone();
         metadata.save(ctx, &self.server_pools).await?;
         self.deps.notify.notification_sys.reload_pool_meta(ctx).await;
         Ok(())
     }
 
-    pub async fn decommission_failed(&self, ctx: &Ctx, index: i32) -> Result<()> {
+    pub(crate) async fn decommission_failed(&self, ctx: &Ctx, index: i32) -> Result<()> {
         self.finish_decommission(ctx, index, PoolMeta::decommission_failed).await
     }
 
-    pub async fn complete_decommission(&self, ctx: &Ctx, index: i32) -> Result<()> {
+    pub(crate) async fn complete_decommission(&self, ctx: &Ctx, index: i32) -> Result<()> {
         self.finish_decommission(ctx, index, PoolMeta::decommission_complete).await
     }
 
@@ -131,7 +131,7 @@ impl ErasureServerPools {
         res
     }
 
-    pub async fn get_buckets_to_decommission(&self, ctx: &Ctx) -> Result<Vec<DecomBucketInfo>> {
+    pub(crate) async fn get_buckets_to_decommission(&self, ctx: &Ctx) -> Result<Vec<DecomBucketInfo>> {
         let buckets = self.list_buckets(ctx, BucketOptions::default()).await?;
 
         // Buckets data are dispersed in multiple zones/sets, make
@@ -200,7 +200,7 @@ impl ErasureServerPools {
 
 // An audit entry of one call of a data movement.
 #[derive(Clone, Copy)]
-pub struct MovementAudit<'a> {
+pub(crate) struct MovementAudit<'a> {
     pub api_name: &'a str,
     pub bucket: &'a str,
     pub object: &'a str,
@@ -208,7 +208,7 @@ pub struct MovementAudit<'a> {
 }
 
 // Reports a call of a data movement, decommission or rebalance, to the audit log.
-pub fn audit_log_movement(runtime: &RuntimeState, ctx: &Ctx, event: &str, audit: MovementAudit<'_>, err: Option<&Error>) {
+pub(crate) fn audit_log_movement(runtime: &RuntimeState, ctx: &Ctx, event: &str, audit: MovementAudit<'_>, err: Option<&Error>) {
     audit_log_internal(runtime, ctx, AuditLogOptions {
         event: event.to_string(),
         api_name: audit.api_name.to_string(),
@@ -220,6 +220,6 @@ pub fn audit_log_movement(runtime: &RuntimeState, ctx: &Ctx, event: &str, audit:
     });
 }
 
-pub async fn audit_log_decom(runtime: &RuntimeState, ctx: &Ctx, audit: MovementAudit<'_>, err: Option<&Error>) {
+pub(crate) async fn audit_log_decom(runtime: &RuntimeState, ctx: &Ctx, audit: MovementAudit<'_>, err: Option<&Error>) {
     audit_log_movement(runtime, ctx, "decommission", audit, err);
 }

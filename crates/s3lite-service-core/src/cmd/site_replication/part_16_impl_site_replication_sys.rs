@@ -11,7 +11,7 @@ use crate::internal::logger;
 use super::*;
 
 impl SiteReplicationSys {
-    pub async fn start_heal_routine(self: Arc<Self>, replication: &ReplState, ctx: tokio_util::sync::CancellationToken, obj_api: Arc<dyn ObjectLayer>) {
+    pub(crate) async fn start_heal_routine(self: Arc<Self>, replication: &ReplState, ctx: tokio_util::sync::CancellationToken, obj_api: Arc<dyn ObjectLayer>) {
         while !ctx.is_cancelled() {
             let leadership: LockContext;
             // TODO(port): globalLeaderLock.lockContext is a Go channel of LockContext
@@ -235,7 +235,7 @@ impl LatestPeerState {
 }
 
 impl SiteReplicationSys {
-    pub async fn heal_ilm_expiry_config(&self, _obj_api: &Arc<dyn ObjectLayer>, info: &SrStatusInfo) -> Result<()> {
+    pub(crate) async fn heal_ilm_expiry_config(&self, _obj_api: &Arc<dyn ObjectLayer>, info: &SrStatusInfo) -> Result<()> {
         let (state, ok) = self.state_snapshot();
         if !ok {
             return Ok(());

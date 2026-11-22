@@ -31,11 +31,11 @@ impl std::fmt::Display for JwtError {
 }
 impl std::error::Error for JwtError {}
 
-pub const ERR_INVALID_KEY: JwtError = JwtError("key is invalid");
-pub const ERR_INVALID_KEY_TYPE: JwtError = JwtError("key is of invalid type");
-pub const ERR_HASH_UNAVAILABLE: JwtError = JwtError("the requested hash function is unavailable");
-pub const ERR_SIGNATURE_INVALID: JwtError = JwtError("signature is invalid");
-pub const ERR_ECDSA_VERIFICATION: JwtError = JwtError("crypto/ecdsa: verification error");
+pub(crate) const ERR_INVALID_KEY: JwtError = JwtError("key is invalid");
+pub(crate) const ERR_INVALID_KEY_TYPE: JwtError = JwtError("key is of invalid type");
+pub(crate) const ERR_HASH_UNAVAILABLE: JwtError = JwtError("the requested hash function is unavailable");
+pub(crate) const ERR_SIGNATURE_INVALID: JwtError = JwtError("signature is invalid");
+pub(crate) const ERR_ECDSA_VERIFICATION: JwtError = JwtError("crypto/ecdsa: verification error");
 
 /// A ValidationError is returned for the jwt parsing/validation failures.
 #[derive(Debug)]

@@ -12,13 +12,13 @@ pub static BUCKET_HTTP_REQUESTS_DURATION: LazyLock<prom::HistogramVec> = LazyLoc
     ttfb_histogram("Time taken by requests served by current s3.lite server instance per bucket", &["api", "bucket"])
 });
 
-pub fn ttfb_histogram(help: &str, labels: &[&str]) -> prom::HistogramVec {
+pub(crate) fn ttfb_histogram(help: &str, labels: &[&str]) -> prom::HistogramVec {
     let options = prom::HistogramOpts::new("s3_ttfb_seconds", help).buckets(vec![0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0]);
     prom::HistogramVec::new(options, labels).expect("s3_ttfb_seconds histogram")
 }
 
 /// A family of const samples: the fully qualified name, the help and the label names they share.
-pub struct SampleFamily {
+pub(crate) struct SampleFamily {
     pub namespace: &'static str,
     pub subsystem: &'static str,
     pub name: &'static str,

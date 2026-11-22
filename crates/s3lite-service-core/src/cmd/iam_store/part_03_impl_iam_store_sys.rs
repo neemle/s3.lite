@@ -16,7 +16,7 @@ impl IAMStoreSys {
 
     // LoadIAMCache reads all IAM items and populates a new iamCache object and
     // replaces the in-memory cache object.
-    pub async fn load_iam_cache(&self, ctx: &Ctx, first_time: bool) -> Result<()> {
+    pub(crate) async fn load_iam_cache(&self, ctx: &Ctx, first_time: bool) -> Result<()> {
         let ctx = with_iam_expiration_cleanup(ctx);
         self.trace_first_load(first_time, "loading IAM data");
 
@@ -208,12 +208,12 @@ fn write_cache(lock: &parking_lot::RwLock<IamCache>) -> parking_lot::RwLockWrite
 
 impl IamWriteGuard<'_> {
     /// Releases the cache lock only; `writeMu` stays held. The cache is unreachable until `relockCache`.
-    pub fn unlock_cache(&mut self) {
+    pub(crate) fn unlock_cache(&mut self) {
         self.cache = None;
     }
 
     /// Takes the cache write lock back after `unlockCache`.
-    pub fn relock_cache(&mut self) {
+    pub(crate) fn relock_cache(&mut self) {
         if self.cache.is_none() {
             self.cache = Some(write_cache(self.lock));
         }
@@ -248,7 +248,7 @@ impl IAMStoreSys {
     }
 
     // HasWatcher - returns if the storage system has a watcher.
-    pub fn has_watcher(&self) -> bool {
+    pub(crate) fn has_watcher(&self) -> bool {
         // TODO(port): Go interface assertion `.(iamStorageWatcher)`
         self.iam_storage_api.as_any().is::<IAMEtcdStore>()
     }
@@ -273,14 +273,14 @@ impl IAMStoreSys {
     }
 
     // GetMappedPolicy - fetches mapped policy from memory.
-    pub fn get_mapped_policy(&self, name: &str, is_group: bool) -> (MappedPolicy, bool) {
+    pub(crate) fn get_mapped_policy(&self, name: &str, is_group: bool) -> (MappedPolicy, bool) {
         self.rlock().cached_mapped_policy(name, REG_USER, is_group)
     }
 
     // GroupNotificationHandler - updates in-memory cache on notification of
     // change (e.g. peer notification for object storage and etcd watch
     // notification).
-    pub async fn group_notification_handler(&self, ctx: &Ctx, group: &str) -> Result<()> {
+    pub(crate) async fn group_notification_handler(&self, ctx: &Ctx, group: &str) -> Result<()> {
         let mut cache = self.lock().await;
 
         match self.load_group(ctx, group, &mut cache.iam_groups_map).await {
@@ -378,7 +378,7 @@ impl IAMStoreSys {
 
 /// One removal of members from a group: which group, which members, and whether the change is persisted or only
 /// applied to the in-memory cache.
-pub struct GroupMemberRemoval<'a> {
+pub(crate) struct GroupMemberRemoval<'a> {
     group: &'a str,
     members: &'a [String],
     update_cache_only: bool,
@@ -393,7 +393,7 @@ impl<'a> GroupMemberRemoval<'a> {
 impl IAMStoreSys {
     // helper function - does not take any locks. Updates only cache if
     // updateCacheOnly is set.
-    pub async fn remove_members_from_group(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, removal: GroupMemberRemoval<'_>) -> Result<Timestamp> {
+    pub(crate) async fn remove_members_from_group(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, removal: GroupMemberRemoval<'_>) -> Result<Timestamp> {
         let GroupMemberRemoval { group, members, update_cache_only } = removal;
         let Some(existing) = cache.iam_groups_map.get(group) else {
             return Err(anyhow::Error::new(IamError::NoSuchGroup));

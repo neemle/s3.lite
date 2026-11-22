@@ -16,14 +16,14 @@ impl MetacacheMsgpReader {
     }
 
     // ReadBool returns (value, err) like msgp.
-    pub fn read_bool(&mut self) -> (bool, Option<Error>) {
+    pub(crate) fn read_bool(&mut self) -> (bool, Option<Error>) {
         match rmp::decode::read_bool(&mut self.reader) {
             Ok(value) => (value, None),
             Err(error) => (false, Some(mcs_vre(error))),
         }
     }
 
-    pub fn read_string(&mut self) -> Result<String> {
+    pub(crate) fn read_string(&mut self) -> Result<String> {
         let size = self.read_string_header()?;
         let mut temporary = Vec::new();
         self.r_read_full_capped(&mut temporary, size as usize)?;
@@ -50,7 +50,7 @@ impl MetacacheMsgpReader {
         Ok(())
     }
 
-    pub fn read_string_header(&mut self) -> Result<u32> {
+    pub(crate) fn read_string_header(&mut self) -> Result<u32> {
         rmp::decode::read_str_len(&mut self.reader).map_err(mcs_vre)
     }
 

@@ -10,7 +10,7 @@ use s3lite_admin_types as admin_types;
 use s3lite_s3client as s3_client;
 use s3lite_s3client::pkg::credentials;
 
-pub struct WarmBackendS3 {
+pub(crate) struct WarmBackendS3 {
     pub client: s3_client::Client,
     pub core: s3_client::Core,
     pub bucket: String,
@@ -20,7 +20,7 @@ pub struct WarmBackendS3 {
 
 impl WarmBackendS3 {
     /// The error of a call on `object` as an object layer error (the destination of the object names the bucket and key).
-    pub fn object_error(&self, error: anyhow::Error, object: &str) -> anyhow::Error {
+    pub(crate) fn object_error(&self, error: anyhow::Error, object: &str) -> anyhow::Error {
         error_resp_to_object_error(error, &[&self.bucket, &self.get_dest(object)])
     }
 
@@ -34,7 +34,7 @@ impl WarmBackendS3 {
 }
 
 /// Checks that the credentials of an S3 tier are given consistently.
-pub fn validate_s3_tier_credentials(conf: &admin_types::TierS3) -> Result<()> {
+pub(crate) fn validate_s3_tier_credentials(conf: &admin_types::TierS3) -> Result<()> {
     let has_token_file = !conf.aws_role_web_identity_token_file.is_empty();
     let has_role_arn = !conf.aws_role_arn.is_empty();
     let has_access_key = !conf.access_key.is_empty();
@@ -52,7 +52,7 @@ pub fn validate_s3_tier_credentials(conf: &admin_types::TierS3) -> Result<()> {
 }
 
 /// The credentials of an S3 tier: the role of the host, the web identity of a token file, or the static keys.
-pub fn s3_tier_credentials(conf: &admin_types::TierS3) -> Result<credentials::Credentials> {
+pub(crate) fn s3_tier_credentials(conf: &admin_types::TierS3) -> Result<credentials::Credentials> {
     if conf.aws_role {
         return Ok(credentials::new(Box::new(credentials::IAM::default())));
     }
@@ -75,7 +75,7 @@ pub fn s3_tier_credentials(conf: &admin_types::TierS3) -> Result<credentials::Cr
     Err(anyhow::anyhow!("insufficient parameters for S3 backend authentication"))
 }
 
-pub fn new_warm_backend_s3(replication: &ReplState, conf: admin_types::TierS3, tier: &str) -> Result<WarmBackendS3> {
+pub(crate) fn new_warm_backend_s3(replication: &ReplState, conf: admin_types::TierS3, tier: &str) -> Result<WarmBackendS3> {
     let endpoint = url::Url::parse(&conf.endpoint)?;
 
     // Validation code

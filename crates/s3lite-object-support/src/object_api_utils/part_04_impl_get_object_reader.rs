@@ -183,7 +183,7 @@ pub async fn compress_self_test() -> Result<()> {
 }
 
 /// The decompressed bytes must be what was compressed.
-pub fn check_roundtrip(got: &[u8], expected: &[u8]) -> Result<()> {
+pub(crate) fn check_roundtrip(got: &[u8], expected: &[u8]) -> Result<()> {
     if got != expected {
         return Err(anyhow!("compress: self-test roundtrip mismatch."));
     }

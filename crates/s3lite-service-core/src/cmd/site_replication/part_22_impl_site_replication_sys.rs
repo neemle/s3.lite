@@ -79,7 +79,7 @@ fn merge_transfer_stats(merged: &mut admin_types::SRMetric, reported: &SRMetric)
 }
 
 impl SiteReplicationSys {
-    pub fn get_depl_id_for_endpoint(&self, endpoint: &str) -> Result<String> {
+    pub(crate) fn get_depl_id_for_endpoint(&self, endpoint: &str) -> Result<String> {
         if endpoint.is_empty() {
             return Err(anyhow!("no deployment id found for endpoint {endpoint}"));
         }
@@ -96,7 +96,7 @@ impl SiteReplicationSys {
             .ok_or_else(|| anyhow!("no deployment id found for endpoint {endpoint}"))
     }
 
-    pub async fn get_site_metrics(&self) -> Result<admin_types::SRMetricsSummary> {
+    pub(crate) async fn get_site_metrics(&self) -> Result<admin_types::SRMetricsSummary> {
         if !self.is_enabled() {
             return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
@@ -163,7 +163,7 @@ fn merge_latest_rules(current_rules: &mut HashMap<String, lifecycle::Rule>, late
 /// current document must be read by the caller while holding metadata.lock (see
 /// BucketMetadataSys.UpdateExpiryLCConfig) so a concurrent lifecycle transition
 /// change cannot be lost between the read and the merged save (issue #105).
-pub fn merge_expiry_with_lc_config(_bucket: &str, metadata: &BucketMetadata, exp_lc_cfg: Option<&str>, updated_at: Timestamp) -> Result<Vec<u8>> {
+pub(crate) fn merge_expiry_with_lc_config(_bucket: &str, metadata: &BucketMetadata, exp_lc_cfg: Option<&str>, updated_at: Timestamp) -> Result<Vec<u8>> {
     let mut current_rules: HashMap<String, lifecycle::Rule> = HashMap::new();
     let mut xml_name = Default::default();
     if !metadata.lifecycle_config_xml.is_empty() {
@@ -203,12 +203,12 @@ pub fn merge_expiry_with_lc_config(_bucket: &str, metadata: &BucketMetadata, exp
     final_config.marshal_xml_bytes()
 }
 
-pub fn ilm_expiry_replication_enabled(sites: &HashMap<String, admin_types::PeerInfo>) -> bool {
+pub(crate) fn ilm_expiry_replication_enabled(sites: &HashMap<String, admin_types::PeerInfo>) -> bool {
     sites.values().all(|peer| peer.replicate_ilm_expiry)
 }
 
 #[derive(Default)]
-pub struct SiteReplicatorCred {
+pub(crate) struct SiteReplicatorCred {
     // secretKey + embedded sync.RWMutex
     pub secret_key: RwLock<String>,
 }

@@ -8,7 +8,7 @@ use super::replication_run::{Dispatch, ReplicationRun};
 
 /// Lists the bucket of the remote source of a pull and hands the objects that pass the filter to the workers.
 #[derive(Clone)]
-pub struct SourceListing {
+pub(crate) struct SourceListing {
     run: Arc<ReplicationRun>,
     ctx: Ctx,
 }

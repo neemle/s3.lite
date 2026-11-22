@@ -31,7 +31,7 @@ pub struct SelectStatement {
 // ParseSelectStatement - parses a select query from the given string
 // and analyzes it.
 // (Go returns (stmt, err) - here the stmt is only returned on success.)
-pub fn parse_select_statement(text: &str) -> Result<SelectStatement> {
+pub(crate) fn parse_select_statement(text: &str) -> Result<SelectStatement> {
     let mut select_ast = SQL_PARSER.parse_string(text).map_err(err_query_parse_failure)?;
 
     // Check if select is "SELECT s.* from S3Object s"

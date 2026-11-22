@@ -30,7 +30,7 @@ impl BatchPolicySnapshot {
     }
 
     // mappedPolicies returns the policies mapped to name and to the groups.
-    pub async fn mapped_policies(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
+    pub(crate) async fn mapped_policies(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
         let cache = self.cache();
         let (mut names, _) = cache.policy_db_get(self, name, false, false).await?;
         let group_policies = cache.policy_db_get_groups(self, !names.is_empty(), groups).await?;
@@ -137,7 +137,7 @@ impl IAMSys {
     // decision on args: mapped, the mapped policies merged as IsAllowed would
     // merge them, when withMapped is set (no authorization plugin), and session,
     // the session policy. Each is nil when it takes no part.
-    pub async fn batch_local_policies(&self, principal: &BatchJobPrincipal, args: &policy::Args, with_mapped: bool, snapshot: Option<&BatchPolicySnapshot>) -> Result<(Option<policy::Policy>, Option<policy::Policy>)> {
+    pub(crate) async fn batch_local_policies(&self, principal: &BatchJobPrincipal, args: &policy::Args, with_mapped: bool, snapshot: Option<&BatchPolicySnapshot>) -> Result<(Option<policy::Policy>, Option<policy::Policy>)> {
         if with_mapped && args.is_owner {
             // IsAllowed does not evaluate any policy for the owner.
             return Ok((None, None));

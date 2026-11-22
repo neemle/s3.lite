@@ -45,7 +45,7 @@ pub(crate) fn sr_status_options(form: impl Fn(&str) -> String) -> admin_types::S
 
 impl AdminAPIHandlers {
     // SiteReplicationAdd - PUT /api/v1/site-replication
-    pub async fn site_replication_add(&self, mut call: AdminCall) -> AdminResult {
+    pub(crate) async fn site_replication_add(&self, mut call: AdminCall) -> AdminResult {
         call.auth(policy::SITE_REPLICATION_ADD_ACTION).await?;
         let sites: Vec<admin_types::PeerSite> = json_body(&mut call).await?;
         let options = admin_types::SRAddOptions { replicate_ilm_expiry: call.form("replicateILMExpiry") == "true" };
@@ -54,7 +54,7 @@ impl AdminAPIHandlers {
     }
 
     // SiteReplicationRemove - DELETE /api/v1/site-replication
-    pub async fn site_replication_remove(&self, mut call: AdminCall) -> AdminResult {
+    pub(crate) async fn site_replication_remove(&self, mut call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth(policy::SITE_REPLICATION_REMOVE_ACTION).await?;
         let request: admin_types::SRRemoveReq = json_body(&mut call).await?;
         let status = self.app.repl.site_replication_sys.remove_peer_cluster(&self.app.repl, &object_api, request).await.map_err(|error| failed(&call, &error))?;
@@ -62,7 +62,7 @@ impl AdminAPIHandlers {
     }
 
     // SiteReplicationInfo - GET /api/v1/site-replication
-    pub async fn site_replication_info(&self, call: AdminCall) -> AdminResult {
+    pub(crate) async fn site_replication_info(&self, call: AdminCall) -> AdminResult {
         call.auth(policy::SITE_REPLICATION_INFO_ACTION).await?;
         // The call has no failing path: a site that is no member answers with the info of no sites.
         let info = self.app.repl.site_replication_sys.get_cluster_info().await.unwrap_or_default();
@@ -83,7 +83,7 @@ impl AdminAPIHandlers {
     }
 
     // SiteReplicationEdit - PUT /api/v1/site-replication/edit
-    pub async fn site_replication_edit(&self, mut call: AdminCall) -> AdminResult {
+    pub(crate) async fn site_replication_edit(&self, mut call: AdminCall) -> AdminResult {
         call.auth(policy::SITE_REPLICATION_ADD_ACTION).await?;
         let site: admin_types::PeerInfo = json_body(&mut call).await?;
         let options = admin_types::SREditOptions { disable_ilm_expiry_replication: call.form("disableILMExpiryReplication") == "true", enable_ilm_expiry_replication: call.form("enableILMExpiryReplication") == "true" };

@@ -10,7 +10,7 @@ pub fn server_config() -> Arc<rustls::ServerConfig> {
 }
 
 /// The same server, restricted to TLS 1.2.
-pub fn server_config_tls12() -> Arc<rustls::ServerConfig> {
+pub(crate) fn server_config_tls12() -> Arc<rustls::ServerConfig> {
     build(rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider())).with_protocol_versions(&[&rustls::version::TLS12]).unwrap())
 }
 

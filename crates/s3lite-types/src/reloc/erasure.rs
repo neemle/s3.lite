@@ -28,11 +28,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-pub const TIER_FVID: &str = "tier-free-versionID";
-pub const TIER_FV_MARKER: &str = "tier-free-marker";
-pub const TIER_SKIP_FVID: &str = "tier-skip-fvid";
+pub(crate) const TIER_FVID: &str = "tier-free-versionID";
+pub(crate) const TIER_FV_MARKER: &str = "tier-free-marker";
+pub(crate) const TIER_SKIP_FVID: &str = "tier-skip-fvid";
 
-pub const ERASURE_ALGORITHM: &str = "rs-vandermonde";
+pub(crate) const ERASURE_ALGORITHM: &str = "rs-vandermonde";
 
 pub static TIME_SENTINEL1970: LazyLock<Timestamp> = LazyLock::new(|| Timestamp::from_unix(0, 1).unwrap_or_default()); // 1970 used for special cases when xlmeta.version == 0
 
@@ -41,7 +41,7 @@ pub static TIME_SENTINEL1970: LazyLock<Timestamp> = LazyLock::new(|| Timestamp::
 // with an input key. This results in consistent order.
 // NOTE: collisions are fine, we are not looking for uniqueness
 // in the slices returned.
-pub fn hash_order(key: &str, cardinality: i64) -> Vec<usize> {
+pub(crate) fn hash_order(key: &str, cardinality: i64) -> Vec<usize> {
     if cardinality <= 0 {
         // Returns an empty int slice for cardinality < 0.
         return Vec::new();
@@ -364,7 +364,7 @@ impl std::io::Write for BitrotHash {
     }
 }
 
-pub static BITROT_ALGORITHMS: LazyLock<HashMap<BitrotAlgorithm, &'static str>> = LazyLock::new(|| {
+pub(crate) static BITROT_ALGORITHMS: LazyLock<HashMap<BitrotAlgorithm, &'static str>> = LazyLock::new(|| {
     let mut map = HashMap::new();
     map.insert(SHA256, "sha256");
     map.insert(BLAKE2B512, "blake2b");

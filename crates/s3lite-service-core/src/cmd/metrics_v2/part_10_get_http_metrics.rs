@@ -117,7 +117,7 @@ fn bucket_http_metrics(tele: &TeleState) -> Vec<MetricV2> {
     metrics
 }
 
-pub fn get_http_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_http_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let tele: &'static TeleState = &app.tele;
     let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
@@ -132,7 +132,7 @@ pub fn get_http_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Ar
     Arc::new(group)
 }
 
-pub fn get_network_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_network_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let tele: &'static TeleState = &app.tele;
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
@@ -204,7 +204,7 @@ fn cluster_usage_metrics(data_usage_info: &DataUsageInfo) -> Vec<MetricV2> {
     ]
 }
 
-pub fn get_cluster_usage_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_cluster_usage_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
         metrics_group_opts: options,

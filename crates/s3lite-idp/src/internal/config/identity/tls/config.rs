@@ -80,7 +80,7 @@ pub fn lookup(kvs: &KVS) -> Result<Config> {
     Ok(cfg)
 }
 
-pub const SKIP_VERIFY: &str = "skip_verify";
+pub(crate) const SKIP_VERIFY: &str = "skip_verify";
 
 // DefaultKVS is the default K/V config system for
 // the STS TLS API.

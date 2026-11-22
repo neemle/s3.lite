@@ -99,17 +99,17 @@ impl TestServer {
 
     /// A single-pool server whose configuration has the given lines (`sub-system key=value ...`, as the boot reads them from
     /// the config of the server) before the identity providers initialize.
-    pub async fn start_configured(tag: &str, config_lines: &[String]) -> TestServer {
+    pub(crate) async fn start_configured(tag: &str, config_lines: &[String]) -> TestServer {
         TestServer::start_with(tag, 1, config_lines, false).await
     }
 
     /// A server that serves its surfaces and the S3 front on a loopback port, reached with [`TestServer::address`].
-    pub async fn start_listening(tag: &str) -> TestServer {
+    pub(crate) async fn start_listening(tag: &str) -> TestServer {
         TestServer::start_setup(tag, Setup { listen: true, ..Setup::default() }).await
     }
 
     /// A server as the setup describes it.
-    pub async fn start_setup(tag: &str, setup: Setup) -> TestServer {
+    pub(crate) async fn start_setup(tag: &str, setup: Setup) -> TestServer {
         TestServer::start_with(tag, setup.pools, &setup.config_lines, setup.listen).await
     }
 
@@ -169,7 +169,7 @@ impl TestServer {
     }
 
     /// The authorization header value of an internode call.
-    pub fn internode_token(&self) -> String {
+    pub(crate) fn internode_token(&self) -> String {
         authenticate_node(ROOT_ACCESS_KEY, ROOT_SECRET_KEY).expect("token")
     }
 
@@ -184,7 +184,7 @@ impl TestServer {
     }
 
     /// Sends the call signed as it is, with another body than its own (a stream that fails, say).
-    pub async fn send_with_body(&self, call: Call<'_>, body: Body) -> Reply {
+    pub(crate) async fn send_with_body(&self, call: Call<'_>, body: Body) -> Reply {
         let mut request = signed_request(call);
         *request.body_mut() = body;
         self.send_request(request).await
@@ -198,7 +198,7 @@ impl TestServer {
     }
 
     /// Sends the call through the STS router (`POST /` of the S3 endpoint).
-    pub async fn send_sts(&self, call: Call<'_>) -> Reply {
+    pub(crate) async fn send_sts(&self, call: Call<'_>) -> Reply {
         let response = self.sts_router.clone().oneshot(signed_request(call)).await.unwrap();
         let (parts, body) = response.into_parts();
         let body = axum::body::to_bytes(body, 64 << 20).await.unwrap();
@@ -206,7 +206,7 @@ impl TestServer {
     }
 
     /// Sends an unsigned form to the STS router, the way the web identity, LDAP and certificate logins call it.
-    pub async fn send_unsigned_sts(&self, form: &str) -> Reply {
+    pub(crate) async fn send_unsigned_sts(&self, form: &str) -> Reply {
         let request = http::Request::builder().method("POST").uri("/").header("host", "127.0.0.1:9000").header("content-type", "application/x-www-form-urlencoded").body(Body::from(form.to_string())).unwrap();
         let response = self.sts_router.clone().oneshot(request).await.unwrap();
         let (parts, body) = response.into_parts();
@@ -216,7 +216,7 @@ impl TestServer {
 
     /// Sends an unsigned `POST /` whose parameters are in the query, as the logins by certificate and by custom token send them;
     /// with certificates (DER, leaf first) the request arrives on a TLS connection whose client sent them.
-    pub async fn send_unsigned_sts_query(&self, query: &str, certificates: Option<Vec<Vec<u8>>>) -> Reply {
+    pub(crate) async fn send_unsigned_sts_query(&self, query: &str, certificates: Option<Vec<Vec<u8>>>) -> Reply {
         let mut metadata = crate::internal::http::ConnMeta::detached();
         metadata.tls = certificates.map(|certificates| s3lite_tlskit::TlsConnInfo { peer_certificates: certificates.into_iter().map(rustls::pki_types::CertificateDer::from).collect(), ..Default::default() });
         let mut request = http::Request::builder().method("POST").uri(format!("/?{query}")).header("host", "127.0.0.1:9000").header("content-type", "application/x-www-form-urlencoded").body(Body::empty()).unwrap();
@@ -228,7 +228,7 @@ impl TestServer {
     }
 
     /// Sends an unsigned form to the STS router as a client at the address `remote` (`host:port`) with the given extra headers.
-    pub async fn send_unsigned_sts_from(&self, form: &str, remote: &str, headers: &[(&str, &str)]) -> Reply {
+    pub(crate) async fn send_unsigned_sts_from(&self, form: &str, remote: &str, headers: &[(&str, &str)]) -> Reply {
         let mut metadata = crate::internal::http::ConnMeta::detached();
         metadata.remote = remote.to_string();
         let mut builder = http::Request::builder().method("POST").uri("/").header("host", "127.0.0.1:9000").header("content-type", "application/x-www-form-urlencoded");
@@ -272,18 +272,18 @@ impl<'a> Call<'a> {
     }
 
     /// Signs for another service (`sts`) and names the content type of the body.
-    pub fn for_service(mut self, service: &'a str, content_type: &'a str) -> Call<'a> {
+    pub(crate) fn for_service(mut self, service: &'a str, content_type: &'a str) -> Call<'a> {
         self.service = service;
         self.content_type = Some(content_type);
         self
     }
 
-    pub fn as_user(mut self, access_key: &'a str, secret_key: &'a str) -> Call<'a> {
+    pub(crate) fn as_user(mut self, access_key: &'a str, secret_key: &'a str) -> Call<'a> {
         self.credentials = (access_key, secret_key, "");
         self
     }
 
-    pub fn with_session_token(mut self, access_key: &'a str, secret_key: &'a str, token: &'a str) -> Call<'a> {
+    pub(crate) fn with_session_token(mut self, access_key: &'a str, secret_key: &'a str, token: &'a str) -> Call<'a> {
         self.credentials = (access_key, secret_key, token);
         self
     }

@@ -118,7 +118,7 @@ fn link_metrics(health_of_endpoints: &HashMap<String, EpHealth>) -> Vec<MetricV2
 }
 
 // replication metrics for each node - published to the cluster endpoint with nodename as label
-pub fn get_replication_node_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_replication_node_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
         metrics_group_opts: options,
@@ -171,7 +171,7 @@ fn site_proxied_metrics(proxied: &admin_types::ReplProxyMetric) -> Vec<MetricV2>
 }
 
 // replication metrics for site replication
-pub fn get_replication_site_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_replication_site_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
         metrics_group_opts: options,
@@ -199,7 +199,7 @@ fn site_summary_metrics(summary: &admin_types::SRMetricsSummary) -> Vec<MetricV2
     metrics
 }
 
-pub fn get_srv_version_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_srv_version_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         ..Default::default()

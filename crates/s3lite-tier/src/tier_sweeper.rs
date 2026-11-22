@@ -95,7 +95,7 @@ impl ObjSweeper {
     // removed from remote tier. If remote object is to be deleted, returns the
     // corresponding tier deletion journal entry and true. Otherwise returns empty
     // jentry value and false.
-    pub fn should_remove_remote_object(&self) -> (Jentry, bool) {
+    pub(crate) fn should_remove_remote_object(&self) -> (Jentry, bool) {
         if self.transition_status != lifecycle::TRANSITION_COMPLETE {
             return (Jentry::default(), false);
         }

@@ -184,7 +184,7 @@ fn decode_operation(operation: &El) -> Op {
     }
 }
 
-pub fn decode_req(frame: &[u8]) -> Req {
+pub(crate) fn decode_req(frame: &[u8]) -> Req {
     let (top, _) = ber::parse(frame).expect("LDAPMessage");
     let kids = top.kids();
     let controls = kids.get(2).filter(|control| control.tag == 0xa0).map(decode_controls).unwrap_or_default();

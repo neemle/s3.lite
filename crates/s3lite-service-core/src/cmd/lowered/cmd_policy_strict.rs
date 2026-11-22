@@ -13,7 +13,7 @@ pub type RawMessage = Option<Box<RawValue>>;
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[serde(rename = "strictIAMStatementWire")]
-pub struct StrictIAMStatementWire {
+pub(crate) struct StrictIAMStatementWire {
     #[serde(rename = "Sid", default, skip_serializing_if = "policy::ID::is_empty")]
     pub sid: policy::ID,
     #[serde(rename = "Effect", default)]
@@ -33,7 +33,7 @@ pub struct StrictIAMStatementWire {
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[serde(rename = "strictIAMPolicyWire")]
-pub struct StrictIAMPolicyWire {
+pub(crate) struct StrictIAMPolicyWire {
     #[serde(rename = "ID", default, skip_serializing_if = "policy::ID::is_empty")]
     pub id: policy::ID,
     #[serde(rename = "Version", default)]
@@ -45,7 +45,7 @@ pub struct StrictIAMPolicyWire {
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[serde(rename = "strictPrincipalWire")]
-pub struct StrictPrincipalWire {
+pub(crate) struct StrictPrincipalWire {
     #[serde(rename = "AWS")]
     pub aws: Box<RawValue>,
 }
@@ -53,7 +53,7 @@ pub struct StrictPrincipalWire {
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[serde(rename = "strictBucketStatementWire")]
-pub struct StrictBucketStatementWire {
+pub(crate) struct StrictBucketStatementWire {
     #[serde(rename = "Sid", default, skip_serializing_if = "policy::ID::is_empty")]
     pub sid: policy::ID,
     #[serde(rename = "Effect", default)]
@@ -75,7 +75,7 @@ pub struct StrictBucketStatementWire {
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[serde(rename = "strictBucketPolicyWire")]
-pub struct StrictBucketPolicyWire {
+pub(crate) struct StrictBucketPolicyWire {
     #[serde(rename = "ID", default, skip_serializing_if = "policy::ID::is_empty")]
     pub id: policy::ID,
     #[serde(rename = "Version", default)]
@@ -85,7 +85,7 @@ pub struct StrictBucketPolicyWire {
 }
 
 // bytes.TrimSpace
-pub fn bytes_trim_space(bytes: &[u8]) -> &[u8] {
+pub(crate) fn bytes_trim_space(bytes: &[u8]) -> &[u8] {
     let mut s = 0;
     let mut e = bytes.len();
     while s < e && (bytes[s] as char).is_ascii_whitespace() {
@@ -97,7 +97,7 @@ pub fn bytes_trim_space(bytes: &[u8]) -> &[u8] {
     &bytes[s..e]
 }
 
-pub fn validate_strict_iam_policy_wire(data: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn validate_strict_iam_policy_wire(data: &[u8]) -> Result<Vec<u8>> {
     let trimmed = bytes_trim_space(data);
     if trimmed.is_empty() || trimmed[0] != b'{' {
         return Err(policy::errorf("policy must be a JSON object"));
@@ -123,7 +123,7 @@ pub fn parse_policy_snapshot_bytes(data: &[u8]) -> Result<policy::Policy> {
     policy::parse_config(&mut std::io::Cursor::new(trimmed))
 }
 
-pub fn validate_strict_principal_wire(raw: &RawMessage) -> Result<()> {
+pub(crate) fn validate_strict_principal_wire(raw: &RawMessage) -> Result<()> {
     let raw_str: &str = raw.as_ref().map_or("", |r| r.get());
     let trimmed = bytes_trim_space(raw_str.as_bytes());
     if trimmed.is_empty() || trimmed[0] != b'{' {

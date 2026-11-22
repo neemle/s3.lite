@@ -105,7 +105,7 @@ impl Connection {
         mux_client.ack(message.seq);
     }
 
-    pub async fn handle_request(self: &Arc<Self>, ctx: &Ctx, message: Message, sub_id: Option<SubHandlerID>) {
+    pub(crate) async fn handle_request(self: &Arc<Self>, ctx: &Ctx, message: Message, sub_id: Option<SubHandlerID>) {
         if !message.handler.valid() {
             self.reject_mux(ctx, message, "Invalid Handler".to_string()).await;
             return;

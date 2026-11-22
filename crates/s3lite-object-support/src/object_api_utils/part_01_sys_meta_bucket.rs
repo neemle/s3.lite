@@ -4,7 +4,7 @@
 pub use s3lite_types::reloc::misc::MPART_META_PREFIX;
 
 // Pad Encrypted+Compressed files to a multiple of this.
-pub const COMP_PAD_ENCRYPTED: usize = 256;
+pub(crate) const COMP_PAD_ENCRYPTED: usize = 256;
 // Disable compressed file indices below this size
 pub const COMP_MIN_INDEX_SIZE: i64 = 8 << 20;
 

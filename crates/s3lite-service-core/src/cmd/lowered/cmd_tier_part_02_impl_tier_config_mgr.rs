@@ -55,7 +55,7 @@ impl TierConfigMgr {
 
     // IsTierValid returns true if there exists a remote tier by name tierName,
     // otherwise returns false.
-    pub fn is_tier_valid(&self, tier_name: &str) -> bool {
+    pub(crate) fn is_tier_valid(&self, tier_name: &str) -> bool {
         let _g = self.rw_mutex.read();
         let (_, valid) = self.is_tier_name_in_use(tier_name);
         valid
@@ -65,7 +65,7 @@ impl TierConfigMgr {
     // name tierName, otherwise returns admin_types.Unsupported and false. N B this
     // function is meant for internal use, where the caller is expected to take
     // appropriate locks.
-    pub fn is_tier_name_in_use(&self, tier_name: &str) -> (admin_types::TierType, bool) {
+    pub(crate) fn is_tier_name_in_use(&self, tier_name: &str) -> (admin_types::TierType, bool) {
         if let Some(tier) = self.tiers.read().get(tier_name) {
             return (tier.type_, true);
         }
@@ -202,7 +202,7 @@ impl TierConfigMgr {
     }
 
     // getDriver returns a warmBackend interface object initialized with remote tier config matching tierName
-    pub async fn get_driver(&self, _ctx: &Ctx, tier_name: &str) -> Result<Arc<dyn WarmBackend>> {
+    pub(crate) async fn get_driver(&self, _ctx: &Ctx, tier_name: &str) -> Result<Arc<dyn WarmBackend>> {
         // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
         // Lookup in-memory drivercache
@@ -223,7 +223,7 @@ impl TierConfigMgr {
     // using a PutObject API. PutObjReader encrypts json encoded tier configurations
     // if KMS is enabled, otherwise simply yields the json encoded bytes as is.
     // Similarly, ObjectOptions value depends on KMS' status.
-    pub async fn config_reader(&self, ctx: &Ctx, sys_dirs: &SysDirs) -> Result<(PutObjReader, ObjectOptions)> {
+    pub(crate) async fn config_reader(&self, ctx: &Ctx, sys_dirs: &SysDirs) -> Result<(PutObjReader, ObjectOptions)> {
         let data = self.bytes()?;
 
         let payload_size = data.len() as i64;
@@ -330,7 +330,7 @@ impl TierConfigMgr {
     }
 
     /// The periodic refresh of the tier config of a distributed setup, supervised: a panic restarts it.
-    pub fn spawn_refresh(self: &Arc<Self>, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
+    pub(crate) fn spawn_refresh(self: &Arc<Self>, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
         let (config, refresh_ctx) = (self.clone(), ctx.clone());
         spawn_supervised("tier config refresh", ctx.to_token(), move || {
             let (config, refresh_ctx, obj_api) = (config.clone(), refresh_ctx.clone(), obj_api.clone());
@@ -340,7 +340,7 @@ impl TierConfigMgr {
 }
 
 /// Replaces the credentials of the tier configuration with the ones of the request.
-pub fn apply_new_credentials(config: &mut admin_types::TierConfig, tier_type: admin_types::TierType, creds: &admin_types::TierCreds) -> Result<()> {
+pub(crate) fn apply_new_credentials(config: &mut admin_types::TierConfig, tier_type: admin_types::TierType, creds: &admin_types::TierCreds) -> Result<()> {
     let invalid_config = || Error::new(ERR_TIER_INVALID_CONFIG.clone());
     match tier_type {
         admin_types::S3 => apply_s3_credentials(config.s3.as_mut().ok_or_else(invalid_config)?, creds),
@@ -365,7 +365,7 @@ pub fn apply_new_credentials(config: &mut admin_types::TierConfig, tier_type: ad
     Ok(())
 }
 
-pub fn apply_s3_credentials(s3: &mut admin_types::TierS3, creds: &admin_types::TierCreds) {
+pub(crate) fn apply_s3_credentials(s3: &mut admin_types::TierS3, creds: &admin_types::TierCreds) {
     if creds.aws_role {
         s3.aws_role = true;
     }
@@ -379,7 +379,7 @@ pub fn apply_s3_credentials(s3: &mut admin_types::TierS3, creds: &admin_types::T
     }
 }
 
-pub fn apply_azure_credentials(azure: &mut admin_types::TierAzure, creds: &admin_types::TierCreds) {
+pub(crate) fn apply_azure_credentials(azure: &mut admin_types::TierAzure, creds: &admin_types::TierCreds) {
     if !creds.secret_key.is_empty() {
         azure.account_key = creds.secret_key.clone();
     }

@@ -211,7 +211,7 @@ fn online_drive_metric(drive: &admin_types::Disk, io_stats: Option<admin_types::
     metric
 }
 
-pub async fn collect_local_disks_metrics(app: &AppState, disks: &HashSet<String>) -> HashMap<String, admin_types::DiskMetric> {
+pub(crate) async fn collect_local_disks_metrics(app: &AppState, disks: &HashSet<String>) -> HashMap<String, admin_types::DiskMetric> {
     let Some(obj_layer) = app.infra.object_layer() else { return HashMap::new() };
 
     let storage_info = obj_layer.local_storage_info(&GLOBAL_CONTEXT, true).await;

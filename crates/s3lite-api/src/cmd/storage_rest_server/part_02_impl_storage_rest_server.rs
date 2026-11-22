@@ -9,7 +9,7 @@ use super::*;
 impl StorageRESTServer {
     // checkID - the storage of the drive when the disk-id in the request corresponds to the underlying disk. The storage
     // is read once: the drive may go away between a check and the call that follows it.
-    pub fn storage_with_id(&self, want_id: &str) -> Option<GuardedStorage> {
+    pub(crate) fn storage_with_id(&self, want_id: &str) -> Option<GuardedStorage> {
         let storage = self.get_storage()?;
         if want_id == "" {
             // Request sent empty disk-id, we allow the request
@@ -87,7 +87,7 @@ impl StorageRESTServer {
     }
 
     // DeleteVersionHandler delete updated metadata.
-    pub async fn delete_version_handler(&self, params: Box<DeleteVersionHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn delete_version_handler(&self, params: Box<DeleteVersionHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let no_payload = grid::NoPayload::default();
         let Some(storage) = self.storage_with_id(&params.disk_id) else {
             return (no_payload, grid::new_remote_err(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
@@ -125,7 +125,7 @@ impl StorageRESTServer {
     }
 
     // WriteMetadataHandler rpc handler to write new updated metadata.
-    pub async fn write_metadata_handler(&self, params: Box<MetadataHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn write_metadata_handler(&self, params: Box<MetadataHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let Some(storage) = self.storage_with_id(&params.disk_id) else {
             return grid::new_np_err(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         };

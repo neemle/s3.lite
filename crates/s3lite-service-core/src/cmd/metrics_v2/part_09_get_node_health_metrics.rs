@@ -25,7 +25,7 @@ use s3lite_ctx::Ctx;
 use crate::internal::logger;
 use std::borrow::Cow;
 
-pub fn get_node_health_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_node_health_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
         metrics_group_opts: options,
@@ -41,7 +41,7 @@ pub fn get_node_health_metrics(app: &'static AppState, options: MetricsGroupOpts
     Arc::new(mg)
 }
 
-pub fn get_srv_healing_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_srv_healing_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         metrics_group_opts: options,
@@ -65,7 +65,7 @@ pub fn get_srv_healing_metrics(app: &'static AppState, options: MetricsGroupOpts
     Arc::new(mg)
 }
 
-pub fn get_failed_items(seq: &HealSequence) -> Vec<MetricV2> {
+pub(crate) fn get_failed_items(seq: &HealSequence) -> Vec<MetricV2> {
     let items = seq.get_heal_failed_items_map();
     let mut metrics: Vec<MetricV2> = Vec::with_capacity(items.len());
     for (k, count) in items.iter() {
@@ -74,7 +74,7 @@ pub fn get_failed_items(seq: &HealSequence) -> Vec<MetricV2> {
     metrics
 }
 
-pub fn get_healed_items(seq: &HealSequence) -> Vec<MetricV2> {
+pub(crate) fn get_healed_items(seq: &HealSequence) -> Vec<MetricV2> {
     let items = seq.get_healed_items_map();
     let mut metrics: Vec<MetricV2> = Vec::with_capacity(items.len());
     for (k, count) in items.iter() {
@@ -83,7 +83,7 @@ pub fn get_healed_items(seq: &HealSequence) -> Vec<MetricV2> {
     metrics
 }
 
-pub fn get_objects_scanned(seq: &HealSequence) -> Vec<MetricV2> {
+pub(crate) fn get_objects_scanned(seq: &HealSequence) -> Vec<MetricV2> {
     let items = seq.get_scanned_items_map();
     let mut metrics: Vec<MetricV2> = Vec::with_capacity(items.len());
     for (k, count) in items.iter() {
@@ -92,7 +92,7 @@ pub fn get_objects_scanned(seq: &HealSequence) -> Vec<MetricV2> {
     metrics
 }
 
-pub fn get_dist_lock_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_dist_lock_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(1),
         metrics_group_opts: options,
@@ -150,7 +150,7 @@ fn audit_target_metrics() -> Vec<MetricV2> {
     metrics
 }
 
-pub fn get_notification_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_notification_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         metrics_group_opts: options,

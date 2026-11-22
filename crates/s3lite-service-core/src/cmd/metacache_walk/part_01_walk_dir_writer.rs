@@ -49,7 +49,7 @@ pub use s3lite_types::reloc::erasure::WalkDirOptions;
 pub const XFS: &str = "XFS";
 pub const EXT4: &str = "EXT4";
 
-pub fn walk_ctx_err(ctx: &Ctx) -> Error {
+pub(crate) fn walk_ctx_err(ctx: &Ctx) -> Error {
     anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled))
 }
 
@@ -98,7 +98,7 @@ fn root_object_name(current: &str, entry: &str, file_name: &str) -> String {
 }
 
 // walkDirState holds the variables captured by the closures (objReturned, send, scanDir) in Go's xlStorage.WalkDir.
-pub struct WalkDirState<'a> {
+pub(crate) struct WalkDirState<'a> {
     storage: &'a XlStorage,
     ctx: &'a Ctx,
     options: &'a WalkDirOptions,

@@ -27,7 +27,7 @@ pub struct PartRename<'a> {
 impl ErasureObjects {
     // listMultipartUploadsExact preserves the hashed exact-object lookup used by
     // multipart write placement and nonempty public listing prefixes.
-    pub async fn list_multipart_uploads_exact(&self, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
+    pub(crate) async fn list_multipart_uploads_exact(&self, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
         let ListUploadsArgs { bucket, prefix: object, key_marker, upload_id_marker, delimiter, max_uploads } = args;
         audit_object_erasure_set(&GLOBAL_CONTEXT, "ListMultipartUploads", object, self);
 
@@ -214,7 +214,7 @@ impl ErasureObjects {
     }
 
     /// Fails an upload or a completion whose precondition does not hold.
-    pub async fn check_write_precondition(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
+    pub(crate) async fn check_write_precondition(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
         let Some(check) = &options.check_precond_fn else {
             return Ok(());
         };

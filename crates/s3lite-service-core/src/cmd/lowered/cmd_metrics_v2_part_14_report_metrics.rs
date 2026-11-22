@@ -8,7 +8,7 @@ use crate::cmd::MetricsGroupV2;
 // srvNodeCollector is the Custom Collector
 //
 //msgp:ignore srvNodeCollector
-pub struct SrvNodeCollector {
+pub(crate) struct SrvNodeCollector {
     pub app: &'static AppState,
     pub metrics_groups: Vec<Arc<MetricsGroupV2>>,
 }

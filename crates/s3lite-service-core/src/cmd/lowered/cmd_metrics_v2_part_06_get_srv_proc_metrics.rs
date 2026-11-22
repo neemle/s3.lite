@@ -14,7 +14,7 @@ use s3lite_promkit as prom;
 // The toLowerAPILabels parameter is added for compatibility,
 // if set, it lowercases the `api` label values.
 /// The labels of a collected metric, with the `api` label lowercased on request.
-pub fn collected_labels(dto_metric: &prom::proto::Metric, to_lower_api_labels: bool) -> HashMap<String, String> {
+pub(crate) fn collected_labels(dto_metric: &prom::proto::Metric, to_lower_api_labels: bool) -> HashMap<String, String> {
     dto_metric
         .get_label()
         .iter()
@@ -26,13 +26,13 @@ pub fn collected_labels(dto_metric: &prom::proto::Metric, to_lower_api_labels: b
 }
 
 /// One value per bucket of the histogram, then the +Inf bucket (Go: fmt.Sprintf("%.3f", math.Inf(+1)) == "+Inf").
-pub fn histogram_points(histogram: &prom::proto::Histogram) -> Vec<(String, f64)> {
+pub(crate) fn histogram_points(histogram: &prom::proto::Histogram) -> Vec<(String, f64)> {
     let mut points: Vec<(String, f64)> = histogram.get_bucket().iter().map(|bucket| (format!("{:.3}", bucket.upper_bound()), bucket.cumulative_count() as f64)).collect();
     points.push(("+Inf".to_string(), histogram.get_sample_count() as f64));
     points
 }
 
-pub fn get_histogram_metrics(hist: &prom::HistogramVec, desc: MetricDescription, to_lower_api_labels: bool, limit_buckets: bool) -> Vec<MetricV2> {
+pub(crate) fn get_histogram_metrics(hist: &prom::HistogramVec, desc: MetricDescription, to_lower_api_labels: bool, limit_buckets: bool) -> Vec<MetricV2> {
     // Converts the collected metrics into the internal []Metric type
     let mut metrics: Vec<MetricV2> = Vec::new();
     let mut buckets: HashMap<String, Vec<MetricV2>> = HashMap::with_capacity(V2_METRICS_MAX_BUCKETS);

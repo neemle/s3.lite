@@ -3,7 +3,7 @@
 use crate::internal::config;
 
 // MaxTimeout is the max timeout for drive
-pub static MAX_TIMEOUT: &str = "max_timeout";
+pub(crate) static MAX_TIMEOUT: &str = "max_timeout";
 
 // HelpDrive is help for drive
 pub static HELP_DRIVE: std::sync::LazyLock<config::HelpKVS> = std::sync::LazyLock::new(|| {

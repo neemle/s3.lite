@@ -40,11 +40,11 @@ impl LockRequesterInfo {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.name, msgp::read_string_bytes), &["Name"])
     }
 
-    pub fn decode_field_writer<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_writer<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.writer, msgp::read_bool_bytes), &["Writer"])
     }
 
-    pub fn decode_field_uid<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_uid<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.uid, msgp::read_string_bytes), &["UID"])
     }
 
@@ -52,28 +52,28 @@ impl LockRequesterInfo {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.timestamp, msgp::read_int64_bytes), &["Timestamp"])
     }
 
-    pub fn decode_field_time_last_refresh<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_time_last_refresh<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.time_last_refresh, msgp::read_int64_bytes), &["TimeLastRefresh"])
     }
 
-    pub fn decode_field_source<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_source<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.source, msgp::read_string_bytes), &["Source"])
     }
 
-    pub fn decode_field_group<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_group<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.group, msgp::read_bool_bytes), &["Group"])
     }
 
-    pub fn decode_field_owner<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_owner<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.owner, msgp::read_string_bytes), &["Owner"])
     }
 
-    pub fn decode_field_quorum<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_quorum<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.quorum, msgp::read_int_bytes), &["Quorum"])
     }
 }
 
-pub const LOCK_REQUESTER_INFO_FIELDS: &[msgp::FieldDecoder<LockRequesterInfo>] = &[
+pub(crate) const LOCK_REQUESTER_INFO_FIELDS: &[msgp::FieldDecoder<LockRequesterInfo>] = &[
     msgp::FieldDecoder { name: "Name", bit: 0, decode: LockRequesterInfo::decode_field_name },
     msgp::FieldDecoder { name: "Writer", bit: 0, decode: LockRequesterInfo::decode_field_writer },
     msgp::FieldDecoder { name: "UID", bit: 0, decode: LockRequesterInfo::decode_field_uid },
@@ -113,28 +113,28 @@ impl LockStats {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.total, msgp::read_int_bytes), &["Total"])
     }
 
-    pub fn decode_field_writes<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_writes<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.writes, msgp::read_int_bytes), &["Writes"])
     }
 
-    pub fn decode_field_reads<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_reads<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.reads, msgp::read_int_bytes), &["Reads"])
     }
 
-    pub fn decode_field_lock_queue<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_lock_queue<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.lock_queue, msgp::read_int_bytes), &["LockQueue"])
     }
 
-    pub fn decode_field_locks_abandoned<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_locks_abandoned<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.locks_abandoned, msgp::read_int_bytes), &["LocksAbandoned"])
     }
 
-    pub fn decode_field_last_cleanup<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_last_cleanup<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_option_into(bytes, &mut self.last_cleanup, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_go_time_bytes)), &["LastCleanup"])
     }
 }
 
-pub const LOCK_STATS_FIELDS: &[msgp::FieldDecoder<LockStats>] = &[
+pub(crate) const LOCK_STATS_FIELDS: &[msgp::FieldDecoder<LockStats>] = &[
     msgp::FieldDecoder { name: "Total", bit: 0, decode: LockStats::decode_field_total },
     msgp::FieldDecoder { name: "Writes", bit: 0, decode: LockStats::decode_field_writes },
     msgp::FieldDecoder { name: "Reads", bit: 0, decode: LockStats::decode_field_reads },

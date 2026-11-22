@@ -7,7 +7,7 @@ use crate::internal::s3select::jstream;
 
 // SelectObjectFormat specifies the format of the underlying data of a JSON record
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum SelectObjectFormat {
+pub(crate) enum SelectObjectFormat {
     // unknown format (default value)
     #[default]
     Unknown,
@@ -23,7 +23,7 @@ pub(crate) const SELECT_FMT_PARQUET: SelectObjectFormat = SelectObjectFormat::Pa
 
 // WriteCSVOpts - encapsulates options for Select CSV output
 #[derive(Debug, Clone, Default)]
-pub struct WriteCSVOpts {
+pub(crate) struct WriteCSVOpts {
     pub field_delimiter: char,
     pub quote: char,
     pub quote_escape: char,

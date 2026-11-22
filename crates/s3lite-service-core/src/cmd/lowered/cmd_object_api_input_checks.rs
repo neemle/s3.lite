@@ -55,7 +55,7 @@ pub fn check_bucket_and_object_names(_ctx: &Ctx, sys_dirs: &SysDirs, bucket: &st
 }
 
 // Checks the bucket and the prefix of a listing.
-pub fn check_list_bucket_and_prefix(sys_dirs: &SysDirs, bucket: &str, prefix: &str) -> Result<()> {
+pub(crate) fn check_list_bucket_and_prefix(sys_dirs: &SysDirs, bucket: &str, prefix: &str) -> Result<()> {
     check_bucket_name(sys_dirs, bucket)?;
 
     // Validates object prefix validity after bucket exists.
@@ -135,7 +135,7 @@ pub fn check_abort_multipart_args(ctx: &Ctx, sys_dirs: &SysDirs, bucket: &str, o
 }
 
 // Checks Object arguments validity.
-pub fn check_object_args(_ctx: &Ctx, sys_dirs: &SysDirs, bucket: &str, object: &str) -> Result<()> {
+pub(crate) fn check_object_args(_ctx: &Ctx, sys_dirs: &SysDirs, bucket: &str, object: &str) -> Result<()> {
     check_bucket_name(sys_dirs, bucket)?;
 
     check_object_name_for_length_and_slash(bucket, object)?;

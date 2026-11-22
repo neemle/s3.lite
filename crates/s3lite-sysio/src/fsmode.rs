@@ -14,13 +14,13 @@ impl FileMode {
     /// `d`: is a directory.
     pub const DIR: FileMode = FileMode(1 << 31);
     /// `L`: symbolic link.
-    pub const SYMLINK: FileMode = FileMode(1 << 27);
+    pub(crate) const SYMLINK: FileMode = FileMode(1 << 27);
     /// `D`: device file.
-    pub const DEVICE: FileMode = FileMode(1 << 26);
+    pub(crate) const DEVICE: FileMode = FileMode(1 << 26);
     /// `p`: named pipe (FIFO).
-    pub const NAMED_PIPE: FileMode = FileMode(1 << 25);
+    pub(crate) const NAMED_PIPE: FileMode = FileMode(1 << 25);
     /// `S`: Unix domain socket.
-    pub const SOCKET: FileMode = FileMode(1 << 24);
+    pub(crate) const SOCKET: FileMode = FileMode(1 << 24);
     /// `u`: setuid.
     const SETUID: FileMode = FileMode(1 << 23);
     /// `g`: setgid.

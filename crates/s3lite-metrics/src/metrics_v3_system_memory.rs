@@ -14,12 +14,12 @@ use s3lite_service_core::cmd::new_gauge_md;
 use std::sync::LazyLock;
 
 
-pub static MEM_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_TOTAL, "Total memory on the node", &[]));
-pub static MEM_USED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_USED, "Used memory on the node", &[]));
-pub static MEM_USED_PERC_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_USED_PERC, "Used memory percentage on the node", &[]));
-pub static MEM_FREE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_FREE, "Free memory on the node", &[]));
-pub static MEM_BUFFERS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_BUFFERS, "Buffers memory on the node", &[]));
-pub static MEM_CACHE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_CACHE, "Cache memory on the node", &[]));
-pub static MEM_SHARED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_SHARED, "Shared memory on the node", &[]));
-pub static MEM_AVAILABLE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_AVAILABLE, "Available memory on the node", &[]));
+pub(crate) static MEM_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_TOTAL, "Total memory on the node", &[]));
+pub(crate) static MEM_USED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_USED, "Used memory on the node", &[]));
+pub(crate) static MEM_USED_PERC_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_USED_PERC, "Used memory percentage on the node", &[]));
+pub(crate) static MEM_FREE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_FREE, "Free memory on the node", &[]));
+pub(crate) static MEM_BUFFERS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_BUFFERS, "Buffers memory on the node", &[]));
+pub(crate) static MEM_CACHE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_CACHE, "Cache memory on the node", &[]));
+pub(crate) static MEM_SHARED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_SHARED, "Shared memory on the node", &[]));
+pub(crate) static MEM_AVAILABLE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_AVAILABLE, "Available memory on the node", &[]));
 

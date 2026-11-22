@@ -9,7 +9,7 @@ use super::*;
 
 impl BucketTargetSys {
     /// heartBeat performs liveness check on remote endpoints.
-    pub async fn heart_beat(&self, ctx: Ctx) {
+    pub(crate) async fn heart_beat(&self, ctx: Ctx) {
         let health_check_timer = tokio::time::sleep(DEFAULT_HEALTH_CHECK_DURATION);
         tokio::pin!(health_check_timer);
         loop {
@@ -26,7 +26,7 @@ impl BucketTargetSys {
     }
 
     /// Probes all known endpoints and replaces the health map with what they answered.
-    pub async fn check_endpoints(&self, ctx: &Ctx) {
+    pub(crate) async fn check_endpoints(&self, ctx: &Ctx) {
         let endpoints: Vec<admin_types::ServerProperties> = {
             let _guard = self.h_mutex.read();
             self.hc.lock().values().map(|health| admin_types::ServerProperties { endpoint: health.endpoint.clone(), scheme: health.scheme.clone(), ..Default::default() }).collect()
@@ -88,7 +88,7 @@ impl BucketTargetSys {
 
     /// periodically rebuild the healthCheck map from list of targets to clear
     /// out stale endpoints
-    pub fn reload_health_checkers(&self, ctx: &Ctx) {
+    pub(crate) fn reload_health_checkers(&self, ctx: &Ctx) {
         let targets = self.list_targets(ctx, "", "");
         let _guard = self.h_mutex.write();
         let mut health = self.hc.lock();
@@ -111,7 +111,7 @@ impl BucketTargetSys {
         health
     }
 
-    pub fn health_stats(&self) -> HashMap<String, EpHealth> {
+    pub(crate) fn health_stats(&self) -> HashMap<String, EpHealth> {
         let _guard = self.h_mutex.read();
         self.hc.lock().clone()
     }
@@ -272,7 +272,7 @@ impl BucketTargetSys {
         Ok(merged)
     }
 
-    pub fn update_bandwidth_limit(&self, bucket: &str, arn: &str, limit: i64) {
+    pub(crate) fn update_bandwidth_limit(&self, bucket: &str, arn: &str, limit: i64) {
         let replication = &self.repl;
         if limit == 0 {
             replication.bucket_monitor.delete_bucket_throttle(bucket, arn);

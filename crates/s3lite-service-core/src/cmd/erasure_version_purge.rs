@@ -9,7 +9,7 @@ impl ErasureObjects {
     // Read quorum (or a synthesized NotFound) cannot acknowledge a write. Do not
     // delete here: unreadable minority copies may carry retention we cannot check.
     // The caller holds the object lock. This function never heals or enqueues work.
-    pub async fn confirm_version_absent(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str) -> (bool, Option<Error>) {
+    pub(crate) async fn confirm_version_absent(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str) -> (bool, Option<Error>) {
         let er = self;
         let disks = er.get_disks();
         let (_, errs) = read_all_file_info(ctx, &disks, &VersionSource { origbucket: "", bucket: bucket, object: object, version_id: version_id, read_data: false, healing: false }).await;
@@ -26,7 +26,7 @@ impl ErasureObjects {
     }
 
     // checkPurgeAbsent schedules recovery explicitly, outside the read-only proof.
-    pub async fn check_purge_absent(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str) -> Result<()> {
+    pub(crate) async fn check_purge_absent(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str) -> Result<()> {
         let er = self;
         let (all_absent, error) = er.confirm_version_absent(ctx, bucket, object, version_id).await;
         if !all_absent {
@@ -37,7 +37,7 @@ impl ErasureObjects {
 }
 
 impl ErasureServerPools {
-    pub async fn check_purge_absent(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str) -> Result<()> {
+    pub(crate) async fn check_purge_absent(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str) -> Result<()> {
         let z = self;
         for pool in &z.server_pools {
             pool.get_hashed_set(object).check_purge_absent(ctx, bucket, object, version_id).await?;

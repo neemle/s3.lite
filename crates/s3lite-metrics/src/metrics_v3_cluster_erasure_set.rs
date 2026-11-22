@@ -9,68 +9,68 @@ use s3lite_service_core::cmd::new_gauge_md;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
-pub const ERASURE_SET_OVERALL_WRITE_QUORUM: &str = "overall_write_quorum";
-pub const ERASURE_SET_OVERALL_HEALTH: &str = "overall_health";
-pub const ERASURE_SET_READ_QUORUM: &str = "read_quorum";
-pub const ERASURE_SET_WRITE_QUORUM: &str = "write_quorum";
-pub const ERASURE_SET_ONLINE_DRIVES_COUNT: &str = "online_drives_count";
-pub const ERASURE_SET_HEALING_DRIVES_COUNT: &str = "healing_drives_count";
-pub const ERASURE_SET_HEALTH: &str = "health";
-pub const ERASURE_SET_READ_TOLERANCE: &str = "read_tolerance";
-pub const ERASURE_SET_WRITE_TOLERANCE: &str = "write_tolerance";
-pub const ERASURE_SET_READ_HEALTH: &str = "read_health";
-pub const ERASURE_SET_WRITE_HEALTH: &str = "write_health";
+pub(crate) const ERASURE_SET_OVERALL_WRITE_QUORUM: &str = "overall_write_quorum";
+pub(crate) const ERASURE_SET_OVERALL_HEALTH: &str = "overall_health";
+pub(crate) const ERASURE_SET_READ_QUORUM: &str = "read_quorum";
+pub(crate) const ERASURE_SET_WRITE_QUORUM: &str = "write_quorum";
+pub(crate) const ERASURE_SET_ONLINE_DRIVES_COUNT: &str = "online_drives_count";
+pub(crate) const ERASURE_SET_HEALING_DRIVES_COUNT: &str = "healing_drives_count";
+pub(crate) const ERASURE_SET_HEALTH: &str = "health";
+pub(crate) const ERASURE_SET_READ_TOLERANCE: &str = "read_tolerance";
+pub(crate) const ERASURE_SET_WRITE_TOLERANCE: &str = "write_tolerance";
+pub(crate) const ERASURE_SET_READ_HEALTH: &str = "read_health";
+pub(crate) const ERASURE_SET_WRITE_HEALTH: &str = "write_health";
 
-pub const POOL_IDL: &str = "pool_id";
-pub const SET_IDL: &str = "set_id";
+pub(crate) const POOL_IDL: &str = "pool_id";
+pub(crate) const SET_IDL: &str = "set_id";
 
-pub static ERASURE_SET_OVERALL_WRITE_QUORUM_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static ERASURE_SET_OVERALL_WRITE_QUORUM_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(ERASURE_SET_OVERALL_WRITE_QUORUM, "Overall write quorum across pools and sets", &[])
 });
-pub static ERASURE_SET_OVERALL_HEALTH_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static ERASURE_SET_OVERALL_HEALTH_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(ERASURE_SET_OVERALL_HEALTH, "Overall health across pools and sets (1=healthy, 0=unhealthy)", &[])
 });
-pub static ERASURE_SET_READ_QUORUM_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static ERASURE_SET_READ_QUORUM_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(ERASURE_SET_READ_QUORUM, "Read quorum for the erasure set in a pool", &[POOL_IDL, SET_IDL])
 });
-pub static ERASURE_SET_WRITE_QUORUM_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static ERASURE_SET_WRITE_QUORUM_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(ERASURE_SET_WRITE_QUORUM, "Write quorum for the erasure set in a pool", &[POOL_IDL, SET_IDL])
 });
-pub static ERASURE_SET_ONLINE_DRIVES_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static ERASURE_SET_ONLINE_DRIVES_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(ERASURE_SET_ONLINE_DRIVES_COUNT, "Count of online drives in the erasure set in a pool", &[POOL_IDL, SET_IDL])
 });
-pub static ERASURE_SET_HEALING_DRIVES_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static ERASURE_SET_HEALING_DRIVES_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(ERASURE_SET_HEALING_DRIVES_COUNT, "Count of healing drives in the erasure set in a pool", &[POOL_IDL, SET_IDL])
 });
-pub static ERASURE_SET_HEALTH_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static ERASURE_SET_HEALTH_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(
         ERASURE_SET_HEALTH,
         "Health of the erasure set in a pool (1=healthy, 0=unhealthy)",
         &[POOL_IDL, SET_IDL],
     )
 });
-pub static ERASURE_SET_READ_TOLERANCE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static ERASURE_SET_READ_TOLERANCE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(
         ERASURE_SET_READ_TOLERANCE,
         "No of drive failures that can be tolerated without disrupting read operations",
         &[POOL_IDL, SET_IDL],
     )
 });
-pub static ERASURE_SET_WRITE_TOLERANCE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static ERASURE_SET_WRITE_TOLERANCE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(
         ERASURE_SET_WRITE_TOLERANCE,
         "No of drive failures that can be tolerated without disrupting write operations",
         &[POOL_IDL, SET_IDL],
     )
 });
-pub static ERASURE_SET_READ_HEALTH_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static ERASURE_SET_READ_HEALTH_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(
         ERASURE_SET_READ_HEALTH,
         "Health of the erasure set in a pool for read operations (1=healthy, 0=unhealthy)",
         &[POOL_IDL, SET_IDL],
     )
 });
-pub static ERASURE_SET_WRITE_HEALTH_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static ERASURE_SET_WRITE_HEALTH_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(
         ERASURE_SET_WRITE_HEALTH,
         "Health of the erasure set in a pool for write operations (1=healthy, 0=unhealthy)",
@@ -78,7 +78,7 @@ pub static ERASURE_SET_WRITE_HEALTH_MD: LazyLock<MetricDescriptor> = LazyLock::n
     )
 });
 
-pub fn b2f(value: bool) -> f64 {
+pub(crate) fn b2f(value: bool) -> f64 {
     if value {
         return 1.0;
     }
@@ -87,7 +87,7 @@ pub fn b2f(value: bool) -> f64 {
 
 /// loadClusterErasureSetMetrics - `MetricsLoaderFn` for cluster storage erasure
 /// set metrics.
-pub fn load_cluster_erasure_set_metrics(_ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
+pub(crate) fn load_cluster_erasure_set_metrics(_ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
     let result = cache.eset_health_result.get_value().unwrap_or_default();
 
     metrics.set(ERASURE_SET_OVERALL_WRITE_QUORUM, result.write_quorum as f64, &[]);

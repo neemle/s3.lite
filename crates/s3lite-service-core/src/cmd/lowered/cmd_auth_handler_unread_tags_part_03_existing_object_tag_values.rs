@@ -9,7 +9,7 @@ use s3lite_policy::domain::policy::condition;
 
 // The values that conditions compare tags against: the operands with their policy variables resolved, with wildcards
 // filled, plus the empty value and a filler.
-pub fn tag_values_to_try(tests: &condition::Functions, values: &HashMap<String, Vec<String>>) -> Vec<String> {
+pub(crate) fn tag_values_to_try(tests: &condition::Functions, values: &HashMap<String, Vec<String>>) -> Vec<String> {
     // The functions keep their values unexported; JSON exposes them (what JSON cannot show is not tried).
     let by_name: HashMap<String, HashMap<String, condition::ValueSet>> = serde_json::to_vec(tests).ok().and_then(|buffer| serde_json::from_slice(&buffer).ok()).unwrap_or_default();
     let mut tried: Vec<String> = Vec::new();
@@ -29,7 +29,7 @@ pub fn tag_values_to_try(tests: &condition::Functions, values: &HashMap<String, 
 }
 
 // The search for the values of one tag: the condition key it is tested under, the tests, and the outcome they must have.
-pub struct TagSearch<'a> {
+pub(crate) struct TagSearch<'a> {
     pub key: &'a str,
     pub tag_key: &'a str,
     pub tests: &'a condition::Functions,
@@ -38,7 +38,7 @@ pub struct TagSearch<'a> {
 
 impl TagSearch<'_> {
     // The tag `tag_key` = `value`, when it is a valid tag and the tests evaluate to `want` with it.
-    pub fn passing_tag(&self, value: &str, values: &mut HashMap<String, Vec<String>>) -> Option<HashMap<String, String>> {
+    pub(crate) fn passing_tag(&self, value: &str, values: &mut HashMap<String, Vec<String>>) -> Option<HashMap<String, String>> {
         let tag = HashMap::from([(self.tag_key.to_string(), value.to_string())]);
         tags::map_to_object_tags(&tag).ok()?;
         values.insert(self.key.to_string(), vec![value.to_string()]);
@@ -48,7 +48,7 @@ impl TagSearch<'_> {
 
 // existingObjectTagValues looks for values of tag tagKey, or its absence,
 // under which the functions that test the condition key key evaluate to want.
-pub fn existing_object_tag_values(key: &str, tag_key: &str, tests: &condition::Functions, values: &mut HashMap<String, Vec<String>>, want: bool) -> Vec<HashMap<String, String>> {
+pub(crate) fn existing_object_tag_values(key: &str, tag_key: &str, tests: &condition::Functions, values: &mut HashMap<String, Vec<String>>, want: bool) -> Vec<HashMap<String, String>> {
     values.remove(key);
     let search = TagSearch { key, tag_key, tests, want };
     let mut candidates: Vec<HashMap<String, String>> = Vec::new();

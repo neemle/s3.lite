@@ -27,15 +27,15 @@ mod vm {
     use anyhow::{anyhow, Error, Result};
     use std::time::{Duration, SystemTime};
 
-    pub const UINT8_SIZE: usize = 2;
+    pub(crate) const UINT8_SIZE: usize = 2;
     pub const UINT32_SIZE: usize = 5;
-    pub const UINT64_SIZE: usize = 9;
-    pub const BOOL_SIZE: usize = 1;
-    pub const NIL_SIZE: usize = 1;
-    pub const BYTE_SIZE: usize = UINT8_SIZE;
-    pub const TIME_SIZE: usize = 15;
+    pub(crate) const UINT64_SIZE: usize = 9;
+    pub(crate) const BOOL_SIZE: usize = 1;
+    pub(crate) const NIL_SIZE: usize = 1;
+    pub(crate) const BYTE_SIZE: usize = UINT8_SIZE;
+    pub(crate) const TIME_SIZE: usize = 15;
     pub const ARRAY_HEADER_SIZE: usize = 5;
-    pub const BYTES_PREFIX_SIZE: usize = 5;
+    pub(crate) const BYTES_PREFIX_SIZE: usize = 5;
     pub const STRING_PREFIX_SIZE: usize = 5;
 
     pub fn wrap<T>(result: Result<T>, ctx: &[&str]) -> Result<T> {

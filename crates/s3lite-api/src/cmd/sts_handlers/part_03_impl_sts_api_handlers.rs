@@ -61,7 +61,7 @@ impl StsAPIHandlers {
     // AssumeRole - implementation of AWS STS API AssumeRole to get temporary
     // credentials for regular users on s3.lite.
     // https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html
-    pub async fn assume_role(&self, mut call: AdminCall, claims: &mut StsClaims) -> AdminResult {
+    pub(crate) async fn assume_role(&self, mut call: AdminCall, claims: &mut StsClaims) -> AdminResult {
         // Check auth here (the form is parsed after it), but return failure only after we are able to validate that it is a
         // valid STS request, so that we are able to send an appropriate audit log.
         let body = call.sts_body().await.map_err(|error| call.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &error))?;
@@ -112,7 +112,7 @@ impl StsAPIHandlers {
         self.new_temp_cred(call, claims).map(|cred| auth::Credentials { parent_user: user.access_key.clone(), ..cred })
     }
 
-    pub async fn assume_role_with_sso(&self, mut call: AdminCall, claims: &mut StsClaims) -> AdminResult {
+    pub(crate) async fn assume_role_with_sso(&self, mut call: AdminCall, claims: &mut StsClaims) -> AdminResult {
         let form = call.sts_read_form().await?;
         self.assume_role_sso(&call, &form, claims).await
     }

@@ -53,10 +53,10 @@ pub async fn expire_transitioned_object(app: &'static AppState, ctx: &Ctx, objec
     TransitionedExpiry { app, ctx, object_api, object: oi, audit_event: lae, trace }.run().await
 }
 
-pub type IlmTraceFn = Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>;
+pub(crate) type IlmTraceFn = Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>;
 
 // The expiry of one transitioned or restored object version.
-pub struct TransitionedExpiry<'a> {
+pub(crate) struct TransitionedExpiry<'a> {
     pub app: &'static AppState,
     pub ctx: &'a Ctx,
     pub object_api: Arc<dyn ObjectLayer>,
@@ -117,7 +117,7 @@ impl TransitionedExpiry<'_> {
     // marker that hides it, a suspended one strips the null version.
     // An empty version ID is the null version, as callers that read
     // it without the versioning of the bucket leave it.
-    pub async fn delete_restored_copy(&self, mut options: ObjectOptions) -> Result<()> {
+    pub(crate) async fn delete_restored_copy(&self, mut options: ObjectOptions) -> Result<()> {
         options.version_id = self.object.version_id.clone();
         if options.version_id.is_empty() {
             options.version_id = NULL_VERSION_ID.to_string();
@@ -133,7 +133,7 @@ impl TransitionedExpiry<'_> {
     }
 
     // Deletes the remote object of the version. Returns false when the tier ownership is unavailable.
-    pub async fn delete_remote_object(&self) -> bool {
+    pub(crate) async fn delete_remote_object(&self) -> bool {
         let Some(pools) = self.object_api.as_any().downcast_ref::<ErasureServerPools>() else {
             transition_log_if(self.ctx, Err::<(), Error>(anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)), &[]);
             return false;
@@ -156,7 +156,7 @@ impl TransitionedExpiry<'_> {
     }
 
     // Notifies the object deleted event: name what the delete did, a marker it created or the version it removed.
-    pub fn notify_deleted(&self, requested_version_id: &str, deleted: &ObjectInfo) {
+    pub(crate) fn notify_deleted(&self, requested_version_id: &str, deleted: &ObjectInfo) {
         let event_name = ilm_expiry_event_name(requested_version_id, deleted);
         let mut object_info = ObjectInfo {
             name: self.object.name.clone(),

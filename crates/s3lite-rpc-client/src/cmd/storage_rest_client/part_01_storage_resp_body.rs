@@ -173,7 +173,7 @@ pub struct StorageRESTClient {
 // waitForHTTPResponse will wait for responses where keepHTTPResponseAlive
 // has been used.
 // The returned reader contains the payload.
-pub async fn wait_for_http_response(resp_body: Box<dyn AsyncRead + Unpin + Send>) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
+pub(crate) async fn wait_for_http_response(resp_body: Box<dyn AsyncRead + Unpin + Send>) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
     let mut reader = BufReader::new(resp_body);
     loop {
         let byte = match reader.read_u8().await {

@@ -39,7 +39,7 @@ impl IAMObjectStore {
         Ok(())
     }
 
-    pub async fn load_iam_config_bytes_with_metadata(&self, ctx: &Ctx, obj_path: &str) -> (Vec<u8>, ObjectInfo, Result<()>) {
+    pub(crate) async fn load_iam_config_bytes_with_metadata(&self, ctx: &Ctx, obj_path: &str) -> (Vec<u8>, ObjectInfo, Result<()>) {
         if iam_config_name_unstorable(obj_path, &self.auth.rt.sys_dirs()) {
             // A missing record, not a storage failure: lookups of the
             // identity proceed, while saving its record still fails.
@@ -156,7 +156,7 @@ impl IAMObjectStore {
         Ok(identity.credentials.secret_key.clone())
     }
 
-    pub async fn load_user_identity(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> (UserIdentity, Result<()>) {
+    pub(crate) async fn load_user_identity(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> (UserIdentity, Result<()>) {
         let path = get_user_identity_path(user, user_type);
         let mut identity = UserIdentity::default();
         if let Err(err) = self.load_iam_config(ctx, &mut identity, &path).await {
@@ -205,7 +205,7 @@ impl IAMObjectStore {
     }
 
     // NOTE(port): errgroup.WithNErrs + g.Go(closure, index) replaced with join_all over the per-index futures.
-    pub async fn load_user_concurrent(&self, ctx: &Ctx, user_type: IAMUserType, users: &[String]) -> (Vec<UserIdentity>, Result<()>) {
+    pub(crate) async fn load_user_concurrent(&self, ctx: &Ctx, user_type: IAMUserType, users: &[String]) -> (Vec<UserIdentity>, Result<()>) {
         let mut user_identities: Vec<UserIdentity> = vec![UserIdentity::default(); users.len()];
 
         let results = futures::future::join_all((0..users.len()).map(|index| async move {

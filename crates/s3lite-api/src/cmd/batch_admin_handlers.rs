@@ -87,7 +87,7 @@ async fn load_batch_job(ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, job_id: &s
 impl AdminAPIHandlers {
     // ListBatchJobs - GET /api/v1/batch/jobs: lists all currently active batch jobs, optionally takes {jobType}
     // input to list only active batch jobs of 'jobType'
-    pub async fn list_batch_jobs(&self, call: AdminCall) -> AdminResult {
+    pub(crate) async fn list_batch_jobs(&self, call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth(policy::LIST_BATCH_JOBS_ACTION).await?;
         let ctx = call.ctx.child();
         let listed = list_batch_jobs(&ctx, &object_api, &call.form("jobType")).await;
@@ -96,7 +96,7 @@ impl AdminAPIHandlers {
     }
 
     // BatchJobStatus - GET /api/v1/batch/jobs/{jobId}/status: returns the status of a batch job saved in the disk
-    pub async fn batch_job_status(&self, call: AdminCall) -> AdminResult {
+    pub(crate) async fn batch_job_status(&self, call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth(policy::LIST_BATCH_JOBS_ACTION).await?;
         let request = batch_request_of_id(&call.var("jobId")).map_err(|error| call.fail_s3(&error))?;
         let mut ri = BatchJobInfo::default();
@@ -108,7 +108,7 @@ impl AdminAPIHandlers {
     }
 
     // DescribeBatchJob - GET /api/v1/batch/jobs/{jobId}: returns the currently active batch job definition
-    pub async fn describe_batch_job(&self, call: AdminCall) -> AdminResult {
+    pub(crate) async fn describe_batch_job(&self, call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth(policy::DESCRIBE_BATCH_JOB_ACTION).await?;
         let request = load_batch_job(&call.ctx, &object_api, &call.var("jobId")).await.map_err(|err| call.fail_s3(&err))?;
         // Remove sensitive fields.
@@ -119,7 +119,7 @@ impl AdminAPIHandlers {
     }
 
     // StartBatchJob - POST /api/v1/batch/jobs: queue a new job for execution
-    pub async fn start_batch_job(&self, mut call: AdminCall) -> AdminResult {
+    pub(crate) async fn start_batch_job(&self, mut call: AdminCall) -> AdminResult {
         let (object_api, creds) = validate_batch_job_admin_req(self.app, &call.ctx, &call.head).await.map_err(|error| call.fail_api(error))?;
         let buffer = call.body(4 * units::MIB as usize).await?;
         let mut job = parse_batch_job(&buffer).map_err(|error| call.fail_api(error))?;
@@ -135,7 +135,7 @@ impl AdminAPIHandlers {
     }
 
     // CancelBatchJob - DELETE /api/v1/batch/jobs/{jobId}: cancels a job in progress
-    pub async fn cancel_batch_job(&self, call: AdminCall) -> AdminResult {
+    pub(crate) async fn cancel_batch_job(&self, call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth(policy::CANCEL_BATCH_JOB_ACTION).await?;
         let job_id = call.var("jobId");
         if let (_, Some(proxied)) = call.proxy_by_token(&job_id, bytes::Bytes::new(), true).await {

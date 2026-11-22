@@ -121,7 +121,7 @@ impl EntryForwarder {
 }
 
 impl ErasureServerPools {
-    pub async fn list_and_save(self: &Arc<Self>, ctx: &Ctx, options: &mut ListPathOptions) -> (MetaCacheEntriesSorted, Option<Error>) {
+    pub(crate) async fn list_and_save(self: &Arc<Self>, ctx: &Ctx, options: &mut ListPathOptions) -> (MetaCacheEntriesSorted, Option<Error>) {
         let saver = match self.pick_listing_saver(ctx, options).await {
             Ok(saver) => saver,
             Err(err) => return (MetaCacheEntriesSorted::default(), Some(err)),

@@ -39,12 +39,12 @@ pub struct RenameError {
 }
 
 // isLinkError reports whether err is (or wraps) a RenameError, the error of a rename (or link / symlink).
-pub fn is_link_error(err: &anyhow::Error) -> bool {
+pub(crate) fn is_link_error(err: &anyhow::Error) -> bool {
     s3lite_errkit::find::<_, RenameError>(err).is_some()
 }
 
 // GetInternalReplicationState is a wrapper method to fetch internal replication state from the map m
-pub fn get_internal_replication_state(map: &HashMap<String, Vec<u8>>) -> ReplicationState {
+pub(crate) fn get_internal_replication_state(map: &HashMap<String, Vec<u8>>) -> ReplicationState {
     let mut m1: HashMap<String, String> = HashMap::with_capacity(map.len());
     for (k, value) in map.iter() {
         m1.insert(k.clone(), String::from_utf8_lossy(value).to_string());

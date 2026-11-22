@@ -41,7 +41,7 @@ use s3lite_types::reloc::usage_cache::SizeSummary;
 
 // scannerItem represents each file while walking.
 #[derive(Clone, Default)]
-pub struct ScannerItem {
+pub(crate) struct ScannerItem {
     pub path: String,
     pub bucket: String,     // Bucket.
     pub prefix: String,     // Only the prefix if any, does not have final object name.
@@ -53,14 +53,14 @@ pub struct ScannerItem {
 }
 
 #[derive(Clone, Default)]
-pub struct ScannerItemHeal {
+pub(crate) struct ScannerItemHeal {
     pub enabled: bool,
     pub bitrot: bool,
 }
 
 impl ScannerItem {
     // transformMetaDir will transform a directory to prefix/file.ext
-    pub fn transform_meta_dir(&mut self) {
+    pub(crate) fn transform_meta_dir(&mut self) {
         let split: Vec<String> = self.prefix.split(SLASH_SEPARATOR).map(std::string::ToString::to_string).collect();
         if split.len() > 1 {
             let parts: Vec<&str> = split[..split.len() - 1].iter().map(std::string::String::as_str).collect();
@@ -73,10 +73,10 @@ impl ScannerItem {
     }
 }
 
-pub static APPLY_ACTIONS_LOG_PREFIX: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| color::green("applyActions:"));
+pub(crate) static APPLY_ACTIONS_LOG_PREFIX: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| color::green("applyActions:"));
 
 impl ScannerItem {
-    pub async fn apply_healing(&self, ctx: &Ctx, object_layer: Arc<dyn ObjectLayer>, object_info: ObjectInfo) -> i64 {
+    pub(crate) async fn apply_healing(&self, ctx: &Ctx, object_layer: Arc<dyn ObjectLayer>, object_info: ObjectInfo) -> i64 {
         if self.debug {
             self.debug_heal_check(&object_info.version_id);
         }
@@ -93,7 +93,7 @@ impl ScannerItem {
         0
     }
 
-    pub fn debug_heal_check(&self, version_id: &str) {
+    pub(crate) fn debug_heal_check(&self, version_id: &str) {
         if version_id.is_empty() {
             console::debugf(&format!("{} heal checking: {}/{}\n", *APPLY_ACTIONS_LOG_PREFIX, self.bucket, self.object_path()));
         } else {
@@ -101,7 +101,7 @@ impl ScannerItem {
         }
     }
 
-    pub fn alert_excessive_versions(&self, svc: ScannerService, remaining_versions: usize, cumulative_size: i64) {
+    pub(crate) fn alert_excessive_versions(&self, svc: ScannerService, remaining_versions: usize, cumulative_size: i64) {
         if remaining_versions >= svc.scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as usize {
             let versions = HashMap::from([("x-minio-versions".to_string(), remaining_versions.to_string())]);
             self.alert(svc, event::OBJECT_MANY_VERSIONS, "scanner:manyversions", versions);
@@ -148,12 +148,12 @@ impl ScannerItem {
     }
 }
 
-pub type ActionsAccountingFn = Arc<dyn Fn(ObjectInfo, i64, i64, &mut SizeSummary) + Send + Sync>;
+pub(crate) type ActionsAccountingFn = Arc<dyn Fn(ObjectInfo, i64, i64, &mut SizeSummary) + Send + Sync>;
 
 /// The lifecycle, healing and replication actions applied on the versions of a scanned object.
 /// The resulting size on disk is accounted for each version.
 /// The metadata will be compared to consensus on the object layer before any changes are applied.
-pub struct ItemActions<'a> {
+pub(crate) struct ItemActions<'a> {
     pub item: &'a ScannerItem,
     pub svc: ScannerService,
     pub ctx: &'a Ctx,
@@ -165,7 +165,7 @@ pub struct ItemActions<'a> {
 }
 
 /// The lifecycle events of the versions of an object and what applying them did.
-pub struct VersionEvents {
+pub(crate) struct VersionEvents {
     pub versions: Vec<ObjectInfo>,
     pub options: Vec<lifecycle::ObjectOpts>,
     pub unversioned: bool,
@@ -207,7 +207,7 @@ impl ItemActions<'_> {
     }
 
     /// No ILM configured, apply healing and replication checks.
-    pub async fn apply_healing_and_replication(&mut self, versions: &[ObjectInfo]) {
+    pub(crate) async fn apply_healing_and_replication(&mut self, versions: &[ObjectInfo]) {
         // start ILM check timer
         let done = self.svc.scanner.scanner_metrics.time_n(ScannerMetricILM);
         let mut cumulative_size: i64 = 0;
@@ -226,7 +226,7 @@ impl ItemActions<'_> {
     }
 
     // healActions := func(oi ObjectInfo, actualSz int64) int64 { ... }
-    pub async fn heal_actions(&mut self, info: &ObjectInfo, actual_size: i64) -> i64 {
+    pub(crate) async fn heal_actions(&mut self, info: &ObjectInfo, actual_size: i64) -> i64 {
         let size = if self.item.heal.enabled { self.heal_object(info).await } else { actual_size };
         // replicate only if lifecycle rules are not applied.
         let done = self.svc.scanner.scanner_metrics.time(ScannerMetricCheckReplication);
@@ -256,7 +256,7 @@ impl ItemActions<'_> {
     }
 
     /// Evaluates the lifecycle rules on the versions and applies the events.
-    pub async fn apply_lifecycle(&mut self, versions: Vec<ObjectInfo>, unversioned: bool) {
+    pub(crate) async fn apply_lifecycle(&mut self, versions: Vec<ObjectInfo>, unversioned: bool) {
         // start ILM check timer
         let done = self.svc.scanner.scanner_metrics.time_n(ScannerMetricILM);
         let options: Vec<lifecycle::ObjectOpts> = versions.iter().map(ObjectInfo::to_lifecycle_opts).collect();
@@ -294,7 +294,7 @@ impl ItemActions<'_> {
     }
 
     /// The actual size of a version; the error is logged when debugging.
-    pub fn actual_size_of(&self, info: &ObjectInfo) -> i64 {
+    pub(crate) fn actual_size_of(&self, info: &ObjectInfo) -> i64 {
         let actual_size = info.get_actual_size();
         if self.item.debug
             && let Err(resolved) = &actual_size
@@ -305,7 +305,7 @@ impl ItemActions<'_> {
     }
 
     /// Applies the event of a version. Returns false when the events of the next versions are not to be applied.
-    pub async fn apply_event(&mut self, run: &mut VersionEvents, index: usize, event: &lifecycle::Event) -> bool {
+    pub(crate) async fn apply_event(&mut self, run: &mut VersionEvents, index: usize, event: &lifecycle::Event) -> bool {
         let info = run.versions[index].clone();
         let actual_size = self.actual_size_of(&info);
         let ilm = &self.svc.app.ilm;
@@ -340,7 +340,7 @@ impl ItemActions<'_> {
     /// pool holds one. A tiered version only another pool holds is
     /// not known here; the purge decides on it. A transitioned latest
     /// version takes the transitioned expiry, as before.
-    pub fn expire_all_versions(&mut self, run: &mut VersionEvents, index: usize, event: &lifecycle::Event) {
+    pub(crate) fn expire_all_versions(&mut self, run: &mut VersionEvents, index: usize, event: &lifecycle::Event) {
         let latest = &run.versions[index];
         let refused = latest.transitioned_object.status.is_empty() && run.versions.iter().any(s3lite_types::cmd::ObjectInfo::delete_all_tier_refuses);
         if refused {
@@ -365,7 +365,7 @@ impl ItemActions<'_> {
 
 impl VersionEvents {
     /// Noncurrent versions expiration. Returns the size that the version keeps in the accounting: none.
-    pub fn expire_noncurrent(&mut self, index: usize, event: &lifecycle::Event) -> i64 {
+    pub(crate) fn expire_noncurrent(&mut self, index: usize, event: &lifecycle::Event) -> i64 {
         self.remaining_versions -= 1;
         let options = &self.options[index];
         self.to_delete.push(ObjectToDelete {

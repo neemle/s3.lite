@@ -138,7 +138,7 @@ impl Replication {
     }
 
     /// The call the replication pool makes for a queued delete.
-    pub async fn replicate_delete(&self, deletion: DeletedObjectReplicationInfo) -> ReplicatedInfos {
+    pub(crate) async fn replicate_delete(&self, deletion: DeletedObjectReplicationInfo) -> ReplicatedInfos {
         replicate_delete(self.server.app, &Ctx::background(), deletion, self.objects()).await
     }
 }

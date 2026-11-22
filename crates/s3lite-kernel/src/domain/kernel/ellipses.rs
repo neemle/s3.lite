@@ -8,7 +8,7 @@ use std::ops::{Deref, DerefMut};
 /// Ellipses constants
 pub(crate) const OPEN_BRACES: &str = "{";
 pub(crate) const CLOSE_BRACES: &str = "}";
-pub const ELLIPSES: &str = "...";
+pub(crate) const ELLIPSES: &str = "...";
 
 // Ellipses regex - (.*)({[0-9a-z]*\.\.\.[0-9a-z]*})(.*)
 static REGEXP_ELLIPSES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(.*)(\{[0-9a-z]*\.\.\.[0-9a-z]*\})(.*)").unwrap());

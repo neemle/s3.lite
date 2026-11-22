@@ -17,44 +17,44 @@ use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
-pub const USAGE_SINCE_LAST_UPDATE_SECONDS: &str = "since_last_update_seconds";
-pub const USAGE_TOTAL_BYTES: &str = "total_bytes";
-pub const USAGE_OBJECTS_COUNT: &str = "count";
-pub const USAGE_VERSIONS_COUNT: &str = "versions_count";
-pub const USAGE_DELETE_MARKERS_COUNT: &str = "delete_markers_count";
-pub const USAGE_BUCKETS_COUNT: &str = "buckets_count";
-pub const USAGE_SIZE_DISTRIBUTION: &str = "size_distribution";
-pub const USAGE_VERSION_COUNT_DISTRIBUTION: &str = "version_count_distribution";
+pub(crate) const USAGE_SINCE_LAST_UPDATE_SECONDS: &str = "since_last_update_seconds";
+pub(crate) const USAGE_TOTAL_BYTES: &str = "total_bytes";
+pub(crate) const USAGE_OBJECTS_COUNT: &str = "count";
+pub(crate) const USAGE_VERSIONS_COUNT: &str = "versions_count";
+pub(crate) const USAGE_DELETE_MARKERS_COUNT: &str = "delete_markers_count";
+pub(crate) const USAGE_BUCKETS_COUNT: &str = "buckets_count";
+pub(crate) const USAGE_SIZE_DISTRIBUTION: &str = "size_distribution";
+pub(crate) const USAGE_VERSION_COUNT_DISTRIBUTION: &str = "version_count_distribution";
 
-pub static USAGE_SINCE_LAST_UPDATE_SECONDS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static USAGE_SINCE_LAST_UPDATE_SECONDS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(USAGE_SINCE_LAST_UPDATE_SECONDS, "Time since last update of usage metrics in seconds", &[])
 });
-pub static USAGE_TOTAL_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static USAGE_TOTAL_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(USAGE_TOTAL_BYTES, "Total cluster usage in bytes", &[])
 });
-pub static USAGE_OBJECTS_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static USAGE_OBJECTS_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(USAGE_OBJECTS_COUNT, "Total cluster objects count", &[])
 });
-pub static USAGE_VERSIONS_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static USAGE_VERSIONS_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(USAGE_VERSIONS_COUNT, "Total cluster object versions (including delete markers) count", &[])
 });
-pub static USAGE_DELETE_MARKERS_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static USAGE_DELETE_MARKERS_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(USAGE_DELETE_MARKERS_COUNT, "Total cluster delete markers count", &[])
 });
-pub static USAGE_BUCKETS_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static USAGE_BUCKETS_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(USAGE_BUCKETS_COUNT, "Total cluster buckets count", &[])
 });
-pub static USAGE_OBJECTS_DISTRIBUTION_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static USAGE_OBJECTS_DISTRIBUTION_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(USAGE_SIZE_DISTRIBUTION, "Cluster object size distribution", &["range"])
 });
-pub static USAGE_VERSIONS_DISTRIBUTION_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static USAGE_VERSIONS_DISTRIBUTION_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(USAGE_VERSION_COUNT_DISTRIBUTION, "Cluster object version count distribution", &["range"])
 });
 
 /// loadClusterUsageObjectMetrics - reads cluster usage metrics.
 ///
 /// This is a `MetricsLoaderFn`.
-pub fn load_cluster_usage_object_metrics(ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
+pub(crate) fn load_cluster_usage_object_metrics(ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
     let Ok(data_usage_info) = cache.data_usage_info.get_value().inspect_err(|error| metrics_log_if(ctx, Some(error), &[])) else {
         return Ok(());
     };
@@ -81,36 +81,36 @@ pub fn load_cluster_usage_object_metrics(ctx: &Ctx, metrics: &mut MetricValues, 
     Ok(())
 }
 
-pub const USAGE_BUCKET_QUOTA_TOTAL_BYTES: &str = "quota_total_bytes";
+pub(crate) const USAGE_BUCKET_QUOTA_TOTAL_BYTES: &str = "quota_total_bytes";
 
-pub const USAGE_BUCKET_TOTAL_BYTES: &str = "total_bytes";
-pub const USAGE_BUCKET_OBJECTS_COUNT: &str = "objects_count";
-pub const USAGE_BUCKET_VERSIONS_COUNT: &str = "versions_count";
-pub const USAGE_BUCKET_DELETE_MARKERS_COUNT: &str = "delete_markers_count";
-pub const USAGE_BUCKET_OBJECT_SIZE_DISTRIBUTION: &str = "object_size_distribution";
-pub const USAGE_BUCKET_OBJECT_VERSION_COUNT_DISTRIBUTION: &str = "object_version_count_distribution";
+pub(crate) const USAGE_BUCKET_TOTAL_BYTES: &str = "total_bytes";
+pub(crate) const USAGE_BUCKET_OBJECTS_COUNT: &str = "objects_count";
+pub(crate) const USAGE_BUCKET_VERSIONS_COUNT: &str = "versions_count";
+pub(crate) const USAGE_BUCKET_DELETE_MARKERS_COUNT: &str = "delete_markers_count";
+pub(crate) const USAGE_BUCKET_OBJECT_SIZE_DISTRIBUTION: &str = "object_size_distribution";
+pub(crate) const USAGE_BUCKET_OBJECT_VERSION_COUNT_DISTRIBUTION: &str = "object_version_count_distribution";
 
-pub static USAGE_BUCKET_TOTAL_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static USAGE_BUCKET_TOTAL_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(USAGE_BUCKET_TOTAL_BYTES, "Total bucket size in bytes", &["bucket"])
 });
-pub static USAGE_BUCKET_OBJECTS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static USAGE_BUCKET_OBJECTS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(USAGE_BUCKET_OBJECTS_COUNT, "Total objects count in bucket", &["bucket"])
 });
-pub static USAGE_BUCKET_VERSIONS_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static USAGE_BUCKET_VERSIONS_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(USAGE_BUCKET_VERSIONS_COUNT, "Total object versions (including delete markers) count in bucket", &["bucket"])
 });
-pub static USAGE_BUCKET_DELETE_MARKERS_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static USAGE_BUCKET_DELETE_MARKERS_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(USAGE_BUCKET_DELETE_MARKERS_COUNT, "Total delete markers count in bucket", &["bucket"])
 });
 
-pub static USAGE_BUCKET_QUOTA_TOTAL_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static USAGE_BUCKET_QUOTA_TOTAL_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(USAGE_BUCKET_QUOTA_TOTAL_BYTES, "Total bucket quota in bytes", &["bucket"])
 });
 
-pub static USAGE_BUCKET_OBJECT_SIZE_DISTRIBUTION_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static USAGE_BUCKET_OBJECT_SIZE_DISTRIBUTION_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(USAGE_BUCKET_OBJECT_SIZE_DISTRIBUTION, "Bucket object size distribution", &["range", "bucket"])
 });
-pub static USAGE_BUCKET_OBJECT_VERSION_COUNT_DISTRIBUTION_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static USAGE_BUCKET_OBJECT_VERSION_COUNT_DISTRIBUTION_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(
         USAGE_BUCKET_OBJECT_VERSION_COUNT_DISTRIBUTION,
         "Bucket object version count distribution",
@@ -137,7 +137,7 @@ fn set_bucket_usage_metrics(metrics: &mut MetricValues, bucket: &str, usage: &Bu
 }
 
 /// loadClusterUsageBucketMetrics - `MetricsLoaderFn` to load bucket usage metrics.
-pub fn load_cluster_usage_bucket_metrics(app: &AppState, ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
+pub(crate) fn load_cluster_usage_bucket_metrics(app: &AppState, ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
     let Ok(data_usage_info) = cache.data_usage_info.get_value().inspect_err(|error| metrics_log_if(ctx, Some(error), &[])) else {
         return Ok(());
     };

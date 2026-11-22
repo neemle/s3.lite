@@ -99,7 +99,7 @@ pub fn new_numeric_greater_than_func(key: Key, values: &ValueSet, _q: &str) -> s
 }
 
 /// newNumericGreaterThanIfExistsFunc - returns new NumericGreaterThanIfExists function.
-pub fn new_numeric_greater_than_if_exists_func(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
+pub(crate) fn new_numeric_greater_than_if_exists_func(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
     new_numeric_func(NUMERIC_GREATER_THAN_IF_EXISTS, true, key, values, Cond::GreaterThan)
 }
 

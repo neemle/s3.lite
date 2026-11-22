@@ -99,7 +99,7 @@ pub fn new_err_fn(message: &str, action: &str, hint: &str) -> ErrFn {
 
 /// ErrorToErr inspects the passed error and transforms it
 /// to the appropriate UI error.
-pub fn error_to_err(err: Option<&anyhow::Error>) -> Err {
+pub(crate) fn error_to_err(err: Option<&anyhow::Error>) -> Err {
     let Some(err) = err else {
         return Err::default();
     };

@@ -17,7 +17,7 @@ use crate::pkg::net as xnet;
 // Authentication Plugin config and env variables
 pub const URL: &str = "url";
 pub const AUTH_TOKEN: &str = "auth_token";
-pub const ROLE_POLICY: &str = "role_policy";
+pub(crate) const ROLE_POLICY: &str = "role_policy";
 pub(crate) const ROLE_ID: &str = "role_id";
 
 pub(crate) const ENV_IDENTITY_PLUGIN_URL: &str = "S3LITE_IDENTITY_PLUGIN_URL";
@@ -51,7 +51,7 @@ pub static DEFAULT_KVS: LazyLock<KVS> = LazyLock::new(|| {
     ])
 });
 
-pub static DEFAULT_HELP_POSTFIX: LazyLock<Box<dyn Fn(&str) -> String + Send + Sync>> =
+pub(crate) static DEFAULT_HELP_POSTFIX: LazyLock<Box<dyn Fn(&str) -> String + Send + Sync>> =
     LazyLock::new(|| Box::new(|key: &str| config::default_help_postfix(&DEFAULT_KVS, key)));
 
 // Help for Identity Plugin

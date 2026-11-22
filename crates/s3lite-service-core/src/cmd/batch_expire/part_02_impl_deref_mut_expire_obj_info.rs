@@ -24,7 +24,7 @@ pub fn is_err_object_locked(err: &Error) -> bool {
 }
 
 // errors.Is stand-in
-pub fn errors_is(err: &Error, target: &dyn std::fmt::Display) -> bool {
+pub(crate) fn errors_is(err: &Error, target: &dyn std::fmt::Display) -> bool {
     let target_text = target.to_string();
     err.chain().any(|cause| cause.to_string() == target_text)
 }
@@ -185,7 +185,7 @@ impl PurgeStep {
 }
 
 /// What a run of an expire job takes from the job request when it starts.
-pub struct ExpireLaunch<'a> {
+pub(crate) struct ExpireLaunch<'a> {
     pub ctx: &'a Ctx,
     pub api: Arc<dyn ObjectLayer>,
     pub job: &'a BatchJobRequest,
@@ -194,7 +194,7 @@ pub struct ExpireLaunch<'a> {
 }
 
 /// One run of an expire job: the state its walk, its saver and its expire workers share.
-pub struct ExpireRun {
+pub(crate) struct ExpireRun {
     pub expire: Arc<BatchJobExpire>,
     pub ctx: Ctx,
     pub api: Arc<dyn ObjectLayer>,
@@ -265,7 +265,7 @@ impl ExpireRun {
 
     // batchObjsForDelete expires the batches of the walk. Once the batches end, walk_done
     // reports whether the walk reached its end: only then is its last key known to be complete.
-    pub async fn expire_batches(self: Arc<Self>, mut batches: mpsc::Receiver<Vec<ExpireObjInfo>>) {
+    pub(crate) async fn expire_batches(self: Arc<Self>, mut batches: mpsc::Receiver<Vec<ExpireObjInfo>>) {
         let progress = Arc::new(new_batch_progress(self.info.0, self.expire.bucket.clone()));
         while let Some(batch) = batches.recv().await {
             if self.ctx.is_cancelled() {

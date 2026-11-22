@@ -117,7 +117,7 @@ impl BucketQuotaSys {
 }
 
 // Loads the cluster usage from the backend, giving up after the deadline.
-pub async fn load_usage_within_deadline(obj_api: Option<Arc<dyn ObjectLayer>>, deadline: Duration) -> Result<DataUsageInfo> {
+pub(crate) async fn load_usage_within_deadline(obj_api: Option<Arc<dyn ObjectLayer>>, deadline: Duration) -> Result<DataUsageInfo> {
     let Some(obj_api) = obj_api else {
         return Err(PeerError::ServerNotInitialized.into());
     };

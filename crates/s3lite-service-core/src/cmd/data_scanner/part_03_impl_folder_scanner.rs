@@ -65,7 +65,7 @@ impl FolderScanner {
     // Files found in the folders will be added to f.newCache.
     // If final is provided folders will be put into f.newFolders or f.existingFolders.
     // If final is not provided the folders found are returned from the function.
-    pub fn scan_folder<'a>(&'a mut self, ctx: &'a Ctx, folder: CachedFolder, into: &'a mut DataUsageEntry) -> futures::future::BoxFuture<'a, Result<()>> {
+    pub(crate) fn scan_folder<'a>(&'a mut self, ctx: &'a Ctx, folder: CachedFolder, into: &'a mut DataUsageEntry) -> futures::future::BoxFuture<'a, Result<()>> {
         Box::pin(async move { FolderScan::new(self, ctx, folder, into).run().await })
     }
 }

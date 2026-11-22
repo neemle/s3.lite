@@ -270,7 +270,7 @@ impl SigningMethod for SigningMethodECDSA {
 // ---- EdDSA ----------------------------------------------------------------------------------
 
 /// ErrEd25519Verification (Go: ed25519: verification error)
-pub const ERR_ED25519_VERIFICATION: JwtError = JwtError("ed25519: verification error");
+pub(crate) const ERR_ED25519_VERIFICATION: JwtError = JwtError("ed25519: verification error");
 
 /// SigningMethodEd25519 implements the EdDSA signing method.
 /// Expects ed25519.PrivateKey for signing and ed25519.PublicKey for verification

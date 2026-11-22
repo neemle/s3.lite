@@ -175,7 +175,7 @@ impl PeerRESTServer {
         (grid::NoPayload::default(), grid::new_remote_err(reloaded.as_ref().err()))
     }
 
-    pub async fn handler_clear_upload_id(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn handler_clear_upload_id(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let Some(object_api) = self.app.infra.object_layer() else {
             return (grid::NoPayload::default(), Self::not_initialized());
         };

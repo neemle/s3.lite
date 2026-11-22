@@ -30,7 +30,7 @@ pub const MAX_READ_FILE_LENGTH: i64 = 5 << 30;
 
 // To abstract a disk over network.
 #[derive(Clone)]
-pub struct StorageRESTServer {
+pub(crate) struct StorageRESTServer {
     pub endpoint: Endpoint,
     // the drives of this node (the drive of `endpoint` is looked up per request: it may come up later)
     pub drives: Arc<LocalDrives>,
@@ -45,7 +45,7 @@ pub struct StorageRESTServer {
 
 
 impl StorageRESTServer {
-    pub fn get_storage(&self) -> Option<GuardedStorage> {
+    pub(crate) fn get_storage(&self) -> Option<GuardedStorage> {
         let state = get_storage_via_endpoint(&self.drives, &self.endpoint);
         let state = match state {
             None => {

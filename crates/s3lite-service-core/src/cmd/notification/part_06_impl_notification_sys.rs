@@ -47,7 +47,7 @@ impl NotificationSys {
 
     // restClientFromHash will return a deterministic peerRESTClient based on s.
     // Will return nil if client is local.
-    pub fn rest_client_from_hash(&self, text: &str) -> Option<Arc<PeerRESTClient>> {
+    pub(crate) fn rest_client_from_hash(&self, text: &str) -> Option<Arc<PeerRESTClient>> {
         if self.peer_clients.is_empty() {
             return None;
         }
@@ -56,7 +56,7 @@ impl NotificationSys {
     }
 
     // GetPeerOnlineCount gets the count of online and offline nodes.
-    pub fn get_peer_online_count(&self) -> (i32, i32) {
+    pub(crate) fn get_peer_online_count(&self) -> (i32, i32) {
         let online_flags: Vec<bool> = std::thread::scope(|scope| {
             let probes: Vec<_> = self.peer_clients.iter().map(|client| scope.spawn(move || s3lite_rt::block_on(client.rest_client.health_check_fn()))).collect();
             probes.into_iter().map(|probe| probe.join().unwrap_or(false)).collect()

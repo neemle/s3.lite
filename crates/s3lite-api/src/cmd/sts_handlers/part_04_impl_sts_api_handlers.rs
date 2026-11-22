@@ -183,7 +183,7 @@ impl StsAPIHandlers {
     // Eg:-
     //
     //	$ curl https://s3.lite:9000/?Action=AssumeRoleWithWebIdentity&WebIdentityToken=<jwt>
-    pub async fn assume_role_with_web_identity(&self, call: AdminCall, claims: &mut StsClaims) -> AdminResult {
+    pub(crate) async fn assume_role_with_web_identity(&self, call: AdminCall, claims: &mut StsClaims) -> AdminResult {
         self.assume_role_with_sso(call, claims).await
     }
 
@@ -193,7 +193,7 @@ impl StsAPIHandlers {
     // Eg:-
     //
     //	$ curl https://s3.lite:9000/?Action=AssumeRoleWithClientGrants&Token=<jwt>
-    pub async fn assume_role_with_client_grants(&self, call: AdminCall, claims: &mut StsClaims) -> AdminResult {
+    pub(crate) async fn assume_role_with_client_grants(&self, call: AdminCall, claims: &mut StsClaims) -> AdminResult {
         self.assume_role_with_sso(call, claims).await
     }
 }

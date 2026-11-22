@@ -110,7 +110,7 @@ pub fn err_invalid_number_of_erasure_endpoints(err: Option<&anyhow::Error>) -> E
     )(err)
 }
 
-pub fn err_storage_class_value(err: Option<&anyhow::Error>) -> Err {
+pub(crate) fn err_storage_class_value(err: Option<&anyhow::Error>) -> Err {
     new_err_fn(
         "Invalid storage class value",
         "Please check the value",
@@ -152,7 +152,7 @@ pub fn err_unable_to_write_in_backend(err: Option<&anyhow::Error>) -> Err {
     )(err)
 }
 
-pub fn err_port_already_in_use(err: Option<&anyhow::Error>) -> Err {
+pub(crate) fn err_port_already_in_use(err: Option<&anyhow::Error>) -> Err {
     new_err_fn(
         "Port is already in use",
         "Please ensure no other program uses the same address/port",
@@ -160,7 +160,7 @@ pub fn err_port_already_in_use(err: Option<&anyhow::Error>) -> Err {
     )(err)
 }
 
-pub fn err_port_access(err: Option<&anyhow::Error>) -> Err {
+pub(crate) fn err_port_access(err: Option<&anyhow::Error>) -> Err {
     new_err_fn(
         "Unable to use specified port",
         "Please ensure the s3.lite binary has 'cap_net_bind_service=+ep' permissions",
@@ -168,7 +168,7 @@ pub fn err_port_access(err: Option<&anyhow::Error>) -> Err {
     )(err)
 }
 
-pub fn err_tls_read_error(err: Option<&anyhow::Error>) -> Err {
+pub(crate) fn err_tls_read_error(err: Option<&anyhow::Error>) -> Err {
     new_err_fn(
         "Cannot read the TLS certificate",
         "Please check if the certificate has the proper owner and read permissions",
@@ -176,7 +176,7 @@ pub fn err_tls_read_error(err: Option<&anyhow::Error>) -> Err {
     )(err)
 }
 
-pub fn err_tls_unexpected_data(err: Option<&anyhow::Error>) -> Err {
+pub(crate) fn err_tls_unexpected_data(err: Option<&anyhow::Error>) -> Err {
     new_err_fn(
         "Invalid TLS certificate",
         "Please check your certificate",
@@ -184,7 +184,7 @@ pub fn err_tls_unexpected_data(err: Option<&anyhow::Error>) -> Err {
     )(err)
 }
 
-pub fn err_tls_no_password(err: Option<&anyhow::Error>) -> Err {
+pub(crate) fn err_tls_no_password(err: Option<&anyhow::Error>) -> Err {
     new_err_fn(
         "Missing TLS password",
         "Please set the password to environment variable `S3LITE_CERT_PASSWD` so that the private key can be decrypted",
@@ -208,7 +208,7 @@ pub fn err_certs_and_http_endpoints(err: Option<&anyhow::Error>) -> Err {
     )(err)
 }
 
-pub fn err_tls_wrong_password(err: Option<&anyhow::Error>) -> Err {
+pub(crate) fn err_tls_wrong_password(err: Option<&anyhow::Error>) -> Err {
     new_err_fn(
         "Unable to decrypt the private key using the provided password",
         "Please set the correct password in environment variable `S3LITE_CERT_PASSWD`",
@@ -216,7 +216,7 @@ pub fn err_tls_wrong_password(err: Option<&anyhow::Error>) -> Err {
     )(err)
 }
 
-pub fn err_invalid_compression_includes_value(err: Option<&anyhow::Error>) -> Err {
+pub(crate) fn err_invalid_compression_includes_value(err: Option<&anyhow::Error>) -> Err {
     new_err_fn(
         "Invalid compression include value",
         "Please check the passed value",
@@ -224,7 +224,7 @@ pub fn err_invalid_compression_includes_value(err: Option<&anyhow::Error>) -> Er
     )(err)
 }
 
-pub fn err_invalid_replication_workers_value(err: Option<&anyhow::Error>) -> Err {
+pub(crate) fn err_invalid_replication_workers_value(err: Option<&anyhow::Error>) -> Err {
     new_err_fn(
         "Invalid value for replication workers",
         "",
@@ -232,7 +232,7 @@ pub fn err_invalid_replication_workers_value(err: Option<&anyhow::Error>) -> Err
     )(err)
 }
 
-pub fn err_invalid_batch_key_rotation_workers_wait(err: Option<&anyhow::Error>) -> Err {
+pub(crate) fn err_invalid_batch_key_rotation_workers_wait(err: Option<&anyhow::Error>) -> Err {
     new_err_fn(
         "Invalid value for batch key rotation workers wait",
         "Please input a non-negative duration",
@@ -240,7 +240,7 @@ pub fn err_invalid_batch_key_rotation_workers_wait(err: Option<&anyhow::Error>) 
     )(err)
 }
 
-pub fn err_invalid_batch_replication_workers_wait(err: Option<&anyhow::Error>) -> Err {
+pub(crate) fn err_invalid_batch_replication_workers_wait(err: Option<&anyhow::Error>) -> Err {
     new_err_fn(
         "Invalid value for batch replication workers wait",
         "Please input a non-negative duration",
@@ -248,7 +248,7 @@ pub fn err_invalid_batch_replication_workers_wait(err: Option<&anyhow::Error>) -
     )(err)
 }
 
-pub fn err_invalid_batch_expiration_workers_wait(err: Option<&anyhow::Error>) -> Err {
+pub(crate) fn err_invalid_batch_expiration_workers_wait(err: Option<&anyhow::Error>) -> Err {
     new_err_fn(
         "Invalid value for batch expiration workers wait",
         "Please input a non-negative duration",

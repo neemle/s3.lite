@@ -25,7 +25,7 @@ impl<'a> HealSubject<'a> {
     }
 
     /// The error of an object that is gone: every heal looks an object up as a version (the null version when none is named).
-    pub fn not_found_error(&self) -> Error {
+    pub(crate) fn not_found_error(&self) -> Error {
         StorageError::FileVersionNotFound.into()
     }
 }

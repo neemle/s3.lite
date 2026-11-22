@@ -12,7 +12,7 @@ use crate::internal::http as xhttp;
 use super::*;
 
 /// Where a multipart replication writes to: the client of the target, and the bucket and object on it.
-pub struct UploadTarget<'a> {
+pub(crate) struct UploadTarget<'a> {
     pub config: &'static ConfigState,
     pub ctx: &'a Ctx,
     pub core: &'a s3c::Core,
@@ -24,7 +24,7 @@ pub struct UploadTarget<'a> {
 const UPLOAD_ATTEMPTS: usize = 3;
 
 /// Replication of one object version as a multipart upload to the target, part by part as the version is stored.
-pub struct MultipartReplication<'a> {
+pub(crate) struct MultipartReplication<'a> {
     target: UploadTarget<'a>,
     source: &'a ObjectInfo,
     options: s3c::PutObjectOptions,
@@ -213,7 +213,7 @@ impl DeletedObjectReplicationInfo {
     }
 
     /// The object as the notifications about the delete name it.
-    pub fn marker_info(&self) -> ObjectInfo {
+    pub(crate) fn marker_info(&self) -> ObjectInfo {
         ObjectInfo {
             bucket: self.bucket.clone(),
             name: self.deleted_object.object_name.clone(),
@@ -227,17 +227,17 @@ impl DeletedObjectReplicationInfo {
 /// creationState is the outcome of re-reading a queued delete-marker creation
 /// against the source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct CreationState(pub i32);
+pub(crate) struct CreationState(pub i32);
 
-pub const CREATION_CURRENT: CreationState = CreationState(0);
-pub const CREATION_STALE: CreationState = CreationState(1);
-pub const CREATION_UNVERIFIED: CreationState = CreationState(2);
+pub(crate) const CREATION_CURRENT: CreationState = CreationState(0);
+pub(crate) const CREATION_STALE: CreationState = CreationState(1);
+pub(crate) const CREATION_UNVERIFIED: CreationState = CreationState(2);
 
 /// deleteMarkerCreationState re-reads the marker a queued creation task refers
 /// to. The version being absent, no longer a marker, or under a version purge
 /// makes the creation stale. A failed read is not absence: the caller retries
 /// later instead of guessing.
-pub async fn delete_marker_creation_state(buckets: &BucketsState, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, dobj: &DeletedObjectReplicationInfo) -> CreationState {
+pub(crate) async fn delete_marker_creation_state(buckets: &BucketsState, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, dobj: &DeletedObjectReplicationInfo) -> CreationState {
     let res = object_api.get_object_info(ctx, &dobj.bucket, &dobj.deleted_object.object_name, ObjectOptions {
         version_id: dobj.deleted_object.delete_marker_version_id.clone(),
         versioned: buckets.bucket_versioning_sys.prefix_enabled(&dobj.bucket, &dobj.deleted_object.object_name).await,
@@ -263,7 +263,7 @@ pub async fn delete_marker_creation_state(buckets: &BucketsState, ctx: &Ctx, obj
 }
 
 /// Purge metadata uses COMPLETE; operation statistics and audit use COMPLETED.
-pub fn purge_replication_status(status: VersionPurgeStatusType) -> replication::StatusType {
+pub(crate) fn purge_replication_status(status: VersionPurgeStatusType) -> replication::StatusType {
     if replication::StatusType(status.0.clone()) == *replication::COMPLETED_LEGACY {
         return replication::COMPLETED.clone();
     }
@@ -272,7 +272,7 @@ pub fn purge_replication_status(status: VersionPurgeStatusType) -> replication::
 
 impl DeletedObjectReplicationInfo {
     /// ToMRFEntry returns the relevant info needed by MRF
-    pub fn to_mrf_entry(&self) -> MRFReplicateEntry {
+    pub(crate) fn to_mrf_entry(&self) -> MRFReplicateEntry {
         MRFReplicateEntry {
             bucket: self.bucket.clone(),
             object: self.deleted_object.object_name.clone(),
@@ -284,23 +284,23 @@ impl DeletedObjectReplicationInfo {
 }
 
 // Replication specific APIName
-pub const REPLICATE_OBJECT_API: &str = "ReplicateObject";
-pub const REPLICATE_DELETE_API: &str = "ReplicateDelete";
+pub(crate) const REPLICATE_OBJECT_API: &str = "ReplicateObject";
+pub(crate) const REPLICATE_DELETE_API: &str = "ReplicateDelete";
 
 /// ReplicateExisting - audit trail for existing objects replication
-pub const REPLICATE_EXISTING: &str = "replicate:existing";
+pub(crate) const REPLICATE_EXISTING: &str = "replicate:existing";
 /// ReplicateExistingDelete - audit trail for delete replication triggered for existing delete markers
-pub const REPLICATE_EXISTING_DELETE: &str = "replicate:existing:delete";
+pub(crate) const REPLICATE_EXISTING_DELETE: &str = "replicate:existing:delete";
 
 /// ReplicateMRF - audit trail for replication from Most Recent Failures (MRF) queue
-pub const REPLICATE_MRF: &str = "replicate:mrf";
+pub(crate) const REPLICATE_MRF: &str = "replicate:mrf";
 /// ReplicateIncomingDelete - audit trail of inline replication of deletes.
 pub const REPLICATE_INCOMING_DELETE: &str = "replicate:incoming:delete";
 
 /// ReplicateHeal - audit trail for healing of failed/pending replications
-pub const REPLICATE_HEAL: &str = "replicate:heal";
+pub(crate) const REPLICATE_HEAL: &str = "replicate:heal";
 /// ReplicateHealDelete - audit trail of healing of failed/pending delete replications.
-pub const REPLICATE_HEAL_DELETE: &str = "replicate:heal:delete";
+pub(crate) const REPLICATE_HEAL_DELETE: &str = "replicate:heal:delete";
 
 
 /// The process-wide replication stats; panics when `initBackgroundReplication` has not run yet.
@@ -376,30 +376,30 @@ impl ReplicationWorkerOperation for DeletedObjectReplicationInfo {
 }
 
 /// WorkerMaxLimit max number of workers per node for "fast" mode
-pub const WORKER_MAX_LIMIT: usize = 500;
+pub(crate) const WORKER_MAX_LIMIT: usize = 500;
 
 /// WorkerMinLimit min number of workers per node for "slow" mode
-pub const WORKER_MIN_LIMIT: usize = 50;
+pub(crate) const WORKER_MIN_LIMIT: usize = 50;
 
 /// WorkerAutoDefault is default number of workers for "auto" mode
-pub const WORKER_AUTO_DEFAULT: usize = 100;
+pub(crate) const WORKER_AUTO_DEFAULT: usize = 100;
 
 /// MRFWorkerMaxLimit max number of mrf workers per node for "fast" mode
-pub const MRF_WORKER_MAX_LIMIT: usize = 8;
+pub(crate) const MRF_WORKER_MAX_LIMIT: usize = 8;
 
 /// MRFWorkerMinLimit min number of mrf workers per node for "slow" mode
-pub const MRF_WORKER_MIN_LIMIT: usize = 2;
+pub(crate) const MRF_WORKER_MIN_LIMIT: usize = 2;
 
 /// MRFWorkerAutoDefault is default number of mrf workers for "auto" mode
-pub const MRF_WORKER_AUTO_DEFAULT: usize = 4;
+pub(crate) const MRF_WORKER_AUTO_DEFAULT: usize = 4;
 
 /// LargeWorkerCount is default number of workers assigned to large uploads ( >= 128MiB)
-pub const LARGE_WORKER_COUNT: usize = 10;
+pub(crate) const LARGE_WORKER_COUNT: usize = 10;
 
 // Go's io.LimitReader(r, n) over a borrowed io.Reader, as the synchronous Read + Send source hash::NewReader wants.
 // TODO(port): the borrow is erased (the hash reader is consumed by PutObjectPart before `r` goes out of scope) and
 // each read blocks the current thread on the async source.
-pub struct PartReader {
+pub(crate) struct PartReader {
     source: *mut (dyn tokio::io::AsyncRead + Send + Unpin + 'static),
     remaining: i64,
 }
@@ -430,7 +430,7 @@ impl hash::AnyReader for PartReader {}
 
 // A borrowed *GetObjectReader as the tokio AsyncRead that bandwidth.NewMonitoredReader wants.
 // TODO(port): the borrow is erased; the caller keeps `gr` alive (and calls gr.Close()) after the monitored reader is done.
-pub struct GrAsyncRead {
+pub(crate) struct GrAsyncRead {
     gr: *mut GetObjectReader,
 }
 

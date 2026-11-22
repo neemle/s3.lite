@@ -16,11 +16,11 @@ use s3lite_admin_types as admin_types;
 use crate::internal::logger;
 use tokio::sync::mpsc;
 
-pub const BG_HEALING_UUID: &str = "0000-0000-0000-0000";
+pub(crate) const BG_HEALING_UUID: &str = "0000-0000-0000-0000";
 
 // NewBgHealSequence creates a background healing sequence
 // operation which scans all objects and heal them.
-pub fn new_bg_heal_sequence(app: &'static AppState) -> Arc<HealSequence> {
+pub(crate) fn new_bg_heal_sequence(app: &'static AppState) -> Arc<HealSequence> {
     let req_info = logger::ReqInfo { api: "BackgroundHeal".to_string(), ..Default::default() };
     let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info).child();
 
@@ -69,7 +69,7 @@ pub fn background_heal_state() -> HealSequenceState {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct HealEntryResult {
+pub(crate) struct HealEntryResult {
     pub bytes: u64,
     pub success: bool,
     pub skipped: bool,

@@ -107,7 +107,7 @@ impl IAMSys {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct CleanEntitiesQuery {
+pub(crate) struct CleanEntitiesQuery {
     pub users: HashMap<String, Option<set::StringSet>>,
     pub groups: set::StringSet,
     pub policies: set::StringSet,
@@ -115,7 +115,7 @@ pub struct CleanEntitiesQuery {
 
 impl IAMSys {
     // createCleanEntitiesQuery - maps users to their groups and normalizes user or group DNs if ldap.
-    pub async fn create_clean_entities_query(&self, query: &admin_types::PolicyEntitiesQuery, ldap: bool) -> CleanEntitiesQuery {
+    pub(crate) async fn create_clean_entities_query(&self, query: &admin_types::PolicyEntitiesQuery, ldap: bool) -> CleanEntitiesQuery {
         let mut clean_query = CleanEntitiesQuery {
             users: HashMap::new(),
             groups: set::create_string_set(&query.groups),
@@ -250,7 +250,7 @@ impl IAMSys {
         Ok(updated_at)
     }
 
-    pub async fn notify_for_service_account(&self, ctx: &Ctx, access_key: &str) {
+    pub(crate) async fn notify_for_service_account(&self, ctx: &Ctx, access_key: &str) {
         // Notify all other s3.lite peers to reload the service account
         if !self.has_watcher() {
             log_peer_failures(ctx, &self.auth.notify.notification_sys.load_service_account(ctx, access_key).await);

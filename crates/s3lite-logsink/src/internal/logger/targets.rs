@@ -35,7 +35,7 @@ pub async fn update_audit_webhooks(ctx: &Ctx, cfgs: &HashMap<String, http::Confi
     update_http_targets(ctx, cfgs, &AUDIT_TARGETS).await
 }
 
-pub async fn update_http_targets(ctx: &Ctx, cfgs: &HashMap<String, http::Config>, targets_list: &TargetsList) -> Vec<Error> {
+pub(crate) async fn update_http_targets(ctx: &Ctx, cfgs: &HashMap<String, http::Config>, targets_list: &TargetsList) -> Vec<Error> {
     let (tgts, mut errs) = new_http_targets(cfgs);
     let mut new_webhooks: Vec<Arc<dyn Target>> = tgts.iter().map(|target| target.clone() as Arc<dyn Target>).collect();
 

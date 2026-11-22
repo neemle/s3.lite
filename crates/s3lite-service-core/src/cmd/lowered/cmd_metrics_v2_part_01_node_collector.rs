@@ -10,7 +10,7 @@ use s3lite_kernel::domain::kernel::cachevalue;
 
 // v2MetricsMaxBuckets enforces a bucket count limit on metrics for v2 calls.
 // If people hit this limit, they should move to v3, as certain calls explode with high bucket count.
-pub const V2_METRICS_MAX_BUCKETS: usize = 100;
+pub(crate) const V2_METRICS_MAX_BUCKETS: usize = 100;
 
 // MetricNamespace is top level grouping of metrics to create the metric name.
 pub type MetricNamespace = Cow<'static, str>;
@@ -18,28 +18,28 @@ pub type MetricNamespace = Cow<'static, str>;
 // MetricSubsystem is the sub grouping for metrics within a namespace.
 pub type MetricSubsystem = Cow<'static, str>;
 
-pub const NODE_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio_node");
+pub(crate) const NODE_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio_node");
 
 pub const DRIVE_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("drive");
 
-pub const INTERFACE_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("if");
+pub(crate) const INTERFACE_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("if");
 
-pub const MEM_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("mem");
+pub(crate) const MEM_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("mem");
 
 pub const CPU_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("cpu_avg");
 
-pub const REPLICATION_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("replication");
+pub(crate) const REPLICATION_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("replication");
 
-pub const TIER_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("tier");
+pub(crate) const TIER_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("tier");
 
 // MetricName are the individual names for the metric.
 pub type MetricName = Cow<'static, str>;
 
-pub const TTLB_DISTRIBUTION: MetricName = Cow::Borrowed("ttlb_seconds_distribution");
+pub(crate) const TTLB_DISTRIBUTION: MetricName = Cow::Borrowed("ttlb_seconds_distribution");
 
-pub const TIER_REQUESTS_SUCCESS: MetricName = Cow::Borrowed("requests_success");
+pub(crate) const TIER_REQUESTS_SUCCESS: MetricName = Cow::Borrowed("requests_success");
 
-pub const TIER_REQUESTS_FAILURE: MetricName = Cow::Borrowed("requests_failure");
+pub(crate) const TIER_REQUESTS_FAILURE: MetricName = Cow::Borrowed("requests_failure");
 
 // MetricTypeV2 for the types of metrics supported
 pub type MetricTypeV2 = Cow<'static, str>;

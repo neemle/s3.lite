@@ -15,8 +15,8 @@ pub const STANDARD: &str = "STANDARD";
 // Standard constants for config info storage class
 pub(crate) const CLASS_STANDARD: &str = "standard";
 pub(crate) const CLASS_RRS: &str = "rrs";
-pub const OPTIMIZE: &str = "optimize";
-pub const INLINE_BLOCK: &str = "inline_block";
+pub(crate) const OPTIMIZE: &str = "optimize";
+pub(crate) const INLINE_BLOCK: &str = "inline_block";
 
 // Reduced redundancy storage class environment variable
 pub(crate) const RRS_ENV: &str = "S3LITE_STORAGE_CLASS_RRS";

@@ -34,7 +34,7 @@ pub struct Config {
 }
 
 // Accept stored access-tier settings without re-enabling the retired feature.
-pub static DEPRECATED_KEYS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+pub(crate) static DEPRECATED_KEYS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     vec![
         "access_tiering",
         "access_pools",

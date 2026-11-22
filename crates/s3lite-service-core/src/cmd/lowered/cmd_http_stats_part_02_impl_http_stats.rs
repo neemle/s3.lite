@@ -67,11 +67,11 @@ impl HTTPStats {
 }
 
 // Prepare new HTTPStats structure
-pub fn new_http_stats() -> Arc<HTTPStats> {
+pub(crate) fn new_http_stats() -> Arc<HTTPStats> {
     Arc::new(HTTPStats::default())
 }
 
 // apiStatsToI64 widens the per-API counters (isize) to the admin API's i64 map.
-pub fn api_stats_to_i64(counters: HashMap<String, isize>) -> HashMap<String, i64> {
+pub(crate) fn api_stats_to_i64(counters: HashMap<String, isize>) -> HashMap<String, i64> {
     counters.into_iter().map(|(api, count)| (api, count as i64)).collect()
 }

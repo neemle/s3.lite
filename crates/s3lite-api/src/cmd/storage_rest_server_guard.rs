@@ -32,7 +32,7 @@ use s3lite_ctx::Ctx;
 //     boundary, so wrapping them would add cost and regression risk without
 //     adding a control.
 #[derive(Clone)]
-pub struct GuardedStorage {
+pub(crate) struct GuardedStorage {
     pub storage_api: Arc<dyn StorageAPI>, // embedded
     // The prefix of internal metadata keys on the wire: a FileInfo of a request is rewritten to the logical prefix
     // (any spelling is accepted) and a FileInfo of a response to this one.

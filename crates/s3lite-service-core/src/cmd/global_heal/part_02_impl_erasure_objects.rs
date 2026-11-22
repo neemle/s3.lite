@@ -590,7 +590,7 @@ impl<'set> SetHealer<'set> {
 
 impl ErasureObjects {
     // healErasureSet lists and heals all objects in a specific erasure set
-    pub async fn heal_erasure_set(&self, ctx: &Ctx, buckets: &[String], tracker: Arc<SharedHealingTracker>) -> Result<()> {
+    pub(crate) async fn heal_erasure_set(&self, ctx: &Ctx, buckets: &[String], tracker: Arc<SharedHealingTracker>) -> Result<()> {
         // Results channel / collector
         let (results, results_receiver) = mpsc::channel::<HealEntryResult>(1000);
         let healer = SetHealer::new(self, ctx, tracker.clone(), results)?;

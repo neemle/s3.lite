@@ -228,7 +228,7 @@ fn invalid_manifest(detail: impl std::fmt::Display) -> Error {
     Error::from(BatchError::InvalidBatchJobManifest).context(format!("{}: {}", BatchError::InvalidBatchJobManifest, detail))
 }
 
-pub async fn batch_replication_opts(config: &'static ConfigState, ctx: &Ctx, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
+pub(crate) async fn batch_replication_opts(config: &'static ConfigState, ctx: &Ctx, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     // TODO: support custom storage class for remote replication
     let (mut put_opts, is_mp) = put_replication_opts(config, ctx, "", obj_info).await?;
     put_opts.internal = s3c::AdvancedPutOptions {

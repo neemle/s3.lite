@@ -5,10 +5,10 @@ use crate::internal::config;
 use crate::pkg::env;
 
 // Compression environment variables
-pub const BITROT: &str = "bitrotscan";
-pub const SLEEP: &str = "max_sleep";
-pub const IO_COUNT: &str = "max_io";
-pub const DRIVE_WORKERS: &str = "drive_workers";
+pub(crate) const BITROT: &str = "bitrotscan";
+pub(crate) const SLEEP: &str = "max_sleep";
+pub(crate) const IO_COUNT: &str = "max_io";
+pub(crate) const DRIVE_WORKERS: &str = "drive_workers";
 
 pub(crate) const ENV_BITROT: &str = "S3LITE_HEAL_BITROTSCAN";
 pub(crate) const ENV_SLEEP: &str = "S3LITE_HEAL_MAX_SLEEP";

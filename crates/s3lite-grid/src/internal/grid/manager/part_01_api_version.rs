@@ -25,7 +25,7 @@ use futures::future::BoxFuture;
 // Bumping this should only be done when overall,
 // incompatible changes are made, not when adding a new handler
 // or changing an existing handler.
-pub const API_VERSION: &str = "v1";
+pub(crate) const API_VERSION: &str = "v1";
 
 // RoutePath is the remote path to connect to.
 pub const ROUTE_PATH: &str = "/minio/grid/v1"; // "/minio/grid/" + apiVersion

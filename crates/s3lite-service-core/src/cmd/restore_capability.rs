@@ -27,7 +27,7 @@ use s3lite_grid::internal::grid;
 // it may still be running an older restore.
 
 
-pub const PEER_REST_RESTORE_CAPABILITY: &str = "restore";
+pub(crate) const PEER_REST_RESTORE_CAPABILITY: &str = "restore";
 
 
 

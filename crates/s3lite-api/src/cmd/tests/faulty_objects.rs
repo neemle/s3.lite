@@ -61,12 +61,12 @@ impl FaultyObjects {
     }
 
     /// From now on the layer answers a request for a bucket with success and makes none.
-    pub fn pretend_buckets_are_made(&self) {
+    pub(crate) fn pretend_buckets_are_made(&self) {
         self.pretend_buckets.store(true, Ordering::SeqCst);
     }
 
     /// From now on the locks of the namespace are refused (the other calls are not counted for it).
-    pub fn refuse_locks(&self) {
+    pub(crate) fn refuse_locks(&self) {
         self.failing_locks.store(true, Ordering::SeqCst);
     }
 
@@ -92,7 +92,7 @@ impl FaultyObjects {
     }
 
     /// The same, with something to set up before each run of the call (its storage calls do not fail).
-    pub async fn sweep_after<S, SetUp, F, Fut>(&self, mut set_up: S, mut call: F) -> Vec<u16>
+    pub(crate) async fn sweep_after<S, SetUp, F, Fut>(&self, mut set_up: S, mut call: F) -> Vec<u16>
     where
         S: FnMut() -> SetUp,
         SetUp: std::future::Future<Output = ()>,

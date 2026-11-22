@@ -108,7 +108,7 @@ fn accepted_version(ver: &XlMetaV2ShallowVersion, key: &RevisionKey, accepted: &
 // revision that at least majority drives and its readQuorum hold. It returns
 // no versions when none is live, ErasureError::ReadQuorum when the drives
 // cannot tell the history, and the error of ctx once it ends.
-pub fn authoritative_history(ctx: &Ctx, drives: &DriveMetas, majority: usize, read_quorum: &dyn Fn(&XlMetaV2ShallowVersion, u8) -> usize) -> Result<Option<Vec<XlMetaV2ShallowVersion>>> {
+pub(crate) fn authoritative_history(ctx: &Ctx, drives: &DriveMetas, majority: usize, read_quorum: &dyn Fn(&XlMetaV2ShallowVersion, u8) -> usize) -> Result<Option<Vec<XlMetaV2ShallowVersion>>> {
     let tally = RevisionTally::count(ctx, drives)?;
     let accepted = tally.accept(majority, read_quorum)?;
     let filtered = tally.accepted_versions(drives, &accepted);
@@ -202,7 +202,7 @@ impl ErasureServerPools {
     // on them. A version with copies in several pools, as an interrupted move
     // leaves it, counts once, and so do other writes of its version ID.
     // (Go returns ([]ObjectInfo, []lifecycle.Event, error); the error is the Option here.)
-    pub async fn lifecycle_events_all_pools(&self, ctx: &Ctx, bucket: &str, object: &str) -> (Vec<ObjectInfo>, Vec<lifecycle::Event>, Option<Error>) {
+    pub(crate) async fn lifecycle_events_all_pools(&self, ctx: &Ctx, bucket: &str, object: &str) -> (Vec<ObjectInfo>, Vec<lifecycle::Event>, Option<Error>) {
         match self.evaluate_all_pools(ctx, bucket, object).await {
             Ok((versions, events)) => (versions, events, None),
             Err(err) => (Vec::new(), Vec::new(), Some(err)),
@@ -263,7 +263,7 @@ impl ErasureServerPools {
 
 // lockRevisionTime parses the timestamp of an Object Lock revision. Unlike
 // olderThan, a missing, malformed or zero timestamp orders nothing.
-pub fn lock_revision_time(stamp: &str) -> (Timestamp, bool) {
+pub(crate) fn lock_revision_time(stamp: &str) -> (Timestamp, bool) {
     match DateTime::parse_from_rfc3339(stamp) {
         Ok(parsed) => {
             let revision_time = Timestamp(parsed.with_timezone(&Utc));
@@ -276,7 +276,7 @@ pub fn lock_revision_time(stamp: &str) -> (Timestamp, bool) {
 
 // lockRevisionNewer reports whether the revision stamped newer strictly
 // supersedes the one stamped older.
-pub fn lock_revision_newer(newer: &str, older: &str) -> bool {
+pub(crate) fn lock_revision_newer(newer: &str, older: &str) -> bool {
     let (newer_time, newer_valid) = lock_revision_time(newer);
     let (older_time, older_valid) = lock_revision_time(older);
     newer_valid && older_valid && newer_time > older_time
@@ -286,7 +286,7 @@ pub fn lock_revision_newer(newer: &str, older: &str) -> bool {
 // lifecycle evaluator reads it (objectlock.GetObjectRetentionMeta and
 // GetObjectLegalHoldMeta): a lowercase key before its canonical form. The
 // stored state (storedObjectLockState) only has lowercase keys.
-pub fn lifecycle_lock_state(metadata: &HashMap<String, String>) -> ObjectLockState {
+pub(crate) fn lifecycle_lock_state(metadata: &HashMap<String, String>) -> ObjectLockState {
     let get = |canonical: &str| -> String {
         if let Some(value) = metadata.get(&canonical.to_lowercase()) {
             return value.clone();
@@ -305,7 +305,7 @@ pub fn lifecycle_lock_state(metadata: &HashMap<String, String>) -> ObjectLockSta
 
 // setLifecycleLockState sets state in metadata so that the evaluator reads
 // it: lowercase keys take precedence over canonical ones.
-pub fn set_lifecycle_lock_state(metadata: &mut HashMap<String, String>, state: &ObjectLockState) {
+pub(crate) fn set_lifecycle_lock_state(metadata: &mut HashMap<String, String>, state: &ObjectLockState) {
     let mut set = |canonical: &str, value: &str| {
         let lower = canonical.to_lowercase();
         let has_lower = metadata.contains_key(&lower);
@@ -323,7 +323,7 @@ pub fn set_lifecycle_lock_state(metadata: &mut HashMap<String, String>, state: &
 
 // newestLockState orders independently revised fields without weakening a
 // COMPLIANCE retention that any copy still protects.
-pub fn newest_lock_state(copies: &[PoolObjInfo]) -> ObjectLockState {
+pub(crate) fn newest_lock_state(copies: &[PoolObjInfo]) -> ObjectLockState {
     reduce_pool_lock_state(copies, &lifecycle_lock_state)
 }
 
@@ -333,7 +333,7 @@ pub fn newest_lock_state(copies: &[PoolObjInfo]) -> ObjectLockState {
 // keeps it: its status orders nothing. The approved hold or retention only
 // replaces the one the set reads when it is strictly newer; otherwise the
 // protection the set reads stands, also when it is newer than the approval.
-pub fn checked_expiry_refused(lc: &lifecycle::Lifecycle, lr: &objectlock::Retention, rcfg: &Option<replication::Config>, goi: &ObjectInfo, approved: &ObjectLockState) -> bool {
+pub(crate) fn checked_expiry_refused(lc: &lifecycle::Lifecycle, lr: &objectlock::Retention, rcfg: &Option<replication::Config>, goi: &ObjectInfo, approved: &ObjectLockState) -> bool {
     let evaluator = lifecycle::new_evaluator(lc.clone()).with_lock_retention(Some(lr.clone())).with_replication_config(rcfg.clone());
     let mut object = goi.to_lifecycle_opts();
     if evaluator.is_pending_replication(&object) {

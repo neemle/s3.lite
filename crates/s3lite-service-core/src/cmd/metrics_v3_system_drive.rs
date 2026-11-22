@@ -37,23 +37,23 @@ use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 // label constants
-pub const DRIVE_L: &str = "drive";
-pub const POOL_INDEX_L: &str = "pool_index";
-pub const SET_INDEX_L: &str = "set_index";
-pub const DRIVE_INDEX_L: &str = "drive_index";
+pub(crate) const DRIVE_L: &str = "drive";
+pub(crate) const POOL_INDEX_L: &str = "pool_index";
+pub(crate) const SET_INDEX_L: &str = "set_index";
+pub(crate) const DRIVE_INDEX_L: &str = "drive_index";
 
-pub const API_L: &str = "api";
+pub(crate) const API_L: &str = "api";
 
-pub const SECTOR_SIZE: u64 = 512;
+pub(crate) const SECTOR_SIZE: u64 = 512;
 pub const KIB: f64 = (1 << 10) as f64;
 
 
-pub static ALL_DRIVE_LABELS: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![DRIVE_L, POOL_INDEX_L, SET_INDEX_L, DRIVE_INDEX_L]);
+pub(crate) static ALL_DRIVE_LABELS: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![DRIVE_L, POOL_INDEX_L, SET_INDEX_L, DRIVE_INDEX_L]);
 
 
-pub const DRIVE_OFFLINE_COUNT: &str = "offline_count";
-pub const DRIVE_ONLINE_COUNT: &str = "online_count";
-pub const DRIVE_COUNT: &str = "count";
+pub(crate) const DRIVE_OFFLINE_COUNT: &str = "offline_count";
+pub(crate) const DRIVE_ONLINE_COUNT: &str = "online_count";
+pub(crate) const DRIVE_COUNT: &str = "count";
 
 
 pub static DRIVE_USED_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
@@ -122,7 +122,7 @@ pub static DRIVE_PERC_UTIL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(DRIVE_PERC_UTIL, "Percentage of time the disk was busy", &ALL_DRIVE_LABELS)
 });
 
-pub fn get_current_drive_io_stats(app: &AppState) -> HashMap<String, admin_types::DiskIOStats> {
+pub(crate) fn get_current_drive_io_stats(app: &AppState) -> HashMap<String, admin_types::DiskIOStats> {
     let types = admin_types::METRICS_DISK;
     let drive_realtime_metrics = s3lite_rt::block_on(collect_local_metrics(
         app,

@@ -7,25 +7,25 @@ use crate::internal::http as xhttp;
 
 /// A version of an object: the address the restore code works on.
 #[derive(Clone, Copy)]
-pub struct VersionRef<'a> {
+pub(crate) struct VersionRef<'a> {
     pub bucket: &'a str,
     pub object: &'a str,
     pub version_id: &'a str,
 }
 
 /// The drives of a pool do not hold the version at all.
-pub fn version_is_absent(error: &Error) -> bool {
+pub(crate) fn version_is_absent(error: &Error) -> bool {
     [StorageError::FileVersionNotFound, StorageError::FileNotFound].iter().any(|absent| s3lite_errkit::has(error, absent))
 }
 
 /// The object, its version or its bucket is gone: there is no marker to clear (no short circuit: every kind is asked).
-pub fn version_is_gone(error: &Error) -> bool {
+pub(crate) fn version_is_gone(error: &Error) -> bool {
     is_err_object_not_found(error) | is_err_version_not_found(error) | is_err_method_not_allowed(error) | is_err_bucket_not_found(error)
 }
 
 impl VersionRef<'_> {
     /// `error` as the S3 API reports it for this version.
-    pub fn object_err(&self, error: Error) -> Error {
+    pub(crate) fn object_err(&self, error: Error) -> Error {
         to_object_err(error, &[self.bucket, self.object, self.version_id])
     }
 }
@@ -158,7 +158,7 @@ impl ErasureObjects {
     // or fails closed: a revision that only some drives hold, such as one a
     // failed metadata update left behind, is never selected. An empty version ID
     // addresses the latest version, as a direct restore may.
-    pub async fn read_restore_generation(&self, ctx: &Ctx, version: VersionRef<'_>) -> Result<RestoreGeneration> {
+    pub(crate) async fn read_restore_generation(&self, ctx: &Ctx, version: VersionRef<'_>) -> Result<RestoreGeneration> {
         let version_id = self.resolve_restore_version_id(version).await?;
         let version = VersionRef { version_id: &version_id, ..version };
         let mut version_uuid: [u8; 16] = [0u8; 16];
@@ -195,7 +195,7 @@ impl ErasureObjects {
     // write nothing; ongoing names the attempts whose ongoing marker the
     // generation holds. A failed read never removes the version, and a failed
     // write puts the generation it read back.
-    pub async fn update_restore_status(&self, ctx: &Ctx, version: VersionRef<'_>, update: &mut (dyn FnMut(&ObjectInfo, &mut HashMap<String, String>, &HashMap<String, bool>) -> Result<()> + Send)) -> (ObjectInfo, Option<Error>) {
+    pub(crate) async fn update_restore_status(&self, ctx: &Ctx, version: VersionRef<'_>, update: &mut (dyn FnMut(&ObjectInfo, &mut HashMap<String, String>, &HashMap<String, bool>) -> Result<()> + Send)) -> (ObjectInfo, Option<Error>) {
         let VersionRef { bucket, object, version_id } = version;
         let generation = match self.read_restore_generation(ctx, version).await {
             Err(error) => return (ObjectInfo::default(), Some(version.object_err(error))),
@@ -231,7 +231,7 @@ impl ErasureObjects {
     // clearRestoreStatus makes a version retryable again while the attempt still
     // owns its ongoing marker. It never brings back an earlier completed status:
     // POST only starts a restore when that restored copy is gone.
-    pub async fn clear_restore_status(&self, ctx: &Ctx, version: VersionRef<'_>, attempt: Option<&RestoreAttempt>) -> Result<()> {
+    pub(crate) async fn clear_restore_status(&self, ctx: &Ctx, version: VersionRef<'_>, attempt: Option<&RestoreAttempt>) -> Result<()> {
         let (_, error) = self.update_restore_status(ctx, version, &mut |object_info: &ObjectInfo, metadata: &mut HashMap<String, String>, ongoing: &HashMap<String, bool>| -> Result<()> {
             if attempt.is_some_and(|attempt| !attempt.targets(object_info)) {
                 return Err(anyhow::Error::new(RestoreError::RestoreUnchanged));
@@ -292,7 +292,7 @@ impl GenerationWriter<'_> {
 impl ErasureServerPools {
     // restoreLock is the object lock that restores and their status updates
     // share: the lock every write of the object takes.
-    pub fn restore_lock(&self, bucket: &str, object: &str) -> Arc<dyn RWLocker> {
+    pub(crate) fn restore_lock(&self, bucket: &str, object: &str) -> Arc<dyn RWLocker> {
         self.new_object_ns_lock(bucket, object)
     }
 }

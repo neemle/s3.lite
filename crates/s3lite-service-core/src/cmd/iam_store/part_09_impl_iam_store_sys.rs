@@ -11,7 +11,7 @@ use super::*;
 /// How the mappings of users and groups are filtered and shown: which users and groups are listed, and how their
 /// names are decoded for the caller.
 #[derive(Clone, Copy)]
-pub struct MappingView<'a> {
+pub(crate) struct MappingView<'a> {
     user_predicate: NamePredicate<'a>,
     group_predicate: NamePredicate<'a>,
     decode_func: NameDecoder<'a>,
@@ -59,7 +59,7 @@ fn sorted_names(names: &set::StringSet) -> Vec<String> {
 impl IAMStoreSys {
 
     // Assumes store is locked by caller. If policies is empty, returns all policy mappings.
-    pub async fn list_cached_policy_mappings(&self, cache: &IamCache, query_policy_set: set::StringSet, view: MappingView<'_>) -> Vec<admin_types::PolicyEntities> {
+    pub(crate) async fn list_cached_policy_mappings(&self, cache: &IamCache, query_policy_set: set::StringSet, view: MappingView<'_>) -> Vec<admin_types::PolicyEntities> {
         let mut users = PolicyMembers::new(&query_policy_set, view.decode_func);
         for (user, mapped_policy) in snapshot(&cache.iam_user_policy_map) {
             if passes(view.user_predicate, &user) {
@@ -138,7 +138,7 @@ impl IAMStoreSys {
     }
 
     // ListPolicyMappings - return users/groups mapped to policies.
-    pub async fn list_policy_mappings(&self, query: CleanEntitiesQuery,
+    pub(crate) async fn list_policy_mappings(&self, query: CleanEntitiesQuery,
         user_predicate: NamePredicate<'_>, group_predicate: NamePredicate<'_>, decode_func: NameDecoder<'_>,
     ) -> admin_types::PolicyEntitiesResult {
         let cache = self.rlock();

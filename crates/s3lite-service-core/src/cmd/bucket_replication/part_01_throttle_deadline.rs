@@ -14,7 +14,7 @@ use crate::internal::http as xhttp;
 use crate::internal::event;
 use super::*;
 
-pub const THROTTLE_DEADLINE: Duration = Duration::from_secs(3600);
+pub(crate) const THROTTLE_DEADLINE: Duration = Duration::from_secs(3600);
 pub use s3lite_types::reloc::replication::{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP, OBJECT_LOCK_RETENTION_TIMESTAMP, REPLICA_STATUS, REPLICA_TIMESTAMP, REPLICATION_RESET, REPLICATION_SSEC_CHECKSUM_HEADER, REPLICATION_STATUS, REPLICATION_TIMESTAMP, TAGGING_TIMESTAMP};
 // time.Time zero value is s3lite_time::Timestamp::default() (year 1) in this port.
 pub(super) fn t_is_zero(timestamp: &Timestamp) -> bool {
@@ -171,7 +171,7 @@ impl DestinationValidation<'_> {
 /// performs a http request to remote endpoint to check if deployment id of remote endpoint is same as
 /// local cluster deployment id. This is to prevent replication to self, especially in case of a loadbalancer
 /// in front of s3.lite.
-pub async fn check_remote_endpoint(app: &'static AppState, ctx: &Ctx, ep_url: &url::URL) -> Result<()> {
+pub(crate) async fn check_remote_endpoint(app: &'static AppState, ctx: &Ctx, ep_url: &url::URL) -> Result<()> {
     let replication = &app.repl;
     let req_url = url::URL {
         scheme: ep_url.scheme.clone(),
@@ -210,11 +210,11 @@ impl MustReplicateOptions {
         status
     }
 
-    pub fn is_existing_object_replication(&self) -> bool {
+    pub(crate) fn is_existing_object_replication(&self) -> bool {
         self.op_type == replication::EXISTING_OBJECT_REPLICATION_TYPE
     }
 
-    pub fn is_metadata_replication(&self) -> bool {
+    pub(crate) fn is_metadata_replication(&self) -> bool {
         self.op_type == replication::METADATA_REPLICATION_TYPE
     }
 }
@@ -285,7 +285,7 @@ async fn replication_possible(app: &'static AppState, bucket: &str, object: &str
 }
 
 /// Standard headers that needs to be extracted from User metadata.
-pub static STANDARD_HEADERS: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![
+pub(crate) static STANDARD_HEADERS: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![
     xhttp::CONTENT_TYPE,
     xhttp::CACHE_CONTROL,
     xhttp::CONTENT_ENCODING,

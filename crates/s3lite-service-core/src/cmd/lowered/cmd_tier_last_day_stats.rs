@@ -13,7 +13,7 @@ use chrono::Utc;
 use s3lite_admin_types as admin_types;
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-pub fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
+pub(crate) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
     timestamp.is_zero()
 }
 

@@ -22,7 +22,7 @@ fn set_iam_record_updated_at(item: &mut (dyn Any + Send + Sync), updated_at: &Ti
 }
 
 // Update the caller's record with the persisted revision before it is cached.
-pub async fn save_iam_revision(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, target: IamRevisionTarget<'_>, item: &mut (dyn Any + Send + Sync)) -> Result<()> {
+pub(crate) async fn save_iam_revision(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, target: IamRevisionTarget<'_>, item: &mut (dyn Any + Send + Sync)) -> Result<()> {
     let IamRevisionTarget { path, opts } = target;
     let ctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
     let cancel = ctx.clone();

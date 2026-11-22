@@ -14,7 +14,7 @@ fn invalid_request() -> Error {
 
 /// The secret key of the account `access_key` when the account is valid and its policy allows the admin action `action`
 /// (what the admin API checks after the signature of a request); None otherwise.
-pub async fn site_caller_secret(app: &'static AppState, access_key: &str, action: policy::AdminAction) -> Option<String> {
+pub(crate) async fn site_caller_secret(app: &'static AppState, access_key: &str, action: policy::AdminAction) -> Option<String> {
     let auth = AuthCtx::of(app);
     let head = ReqHead::new(&::http::Method::POST, &::http::Uri::from_static("/"), &::http::HeaderMap::new(), "", false);
     let (credentials, owner, error) = crate::cmd::check_key_valid(&auth, &Ctx::background(), "", access_key).await;
@@ -60,7 +60,7 @@ pub async fn peer_iam_revisions(app: &'static AppState, ctx: &Ctx, batch_json: &
 
 impl SiteReplicationSys {
     /// Applies an IAM item replicated by a peer.
-    pub async fn peer_replicate_iam_item(&self, item: admin_types::SRIAMItem) -> Result<()> {
+    pub(crate) async fn peer_replicate_iam_item(&self, item: admin_types::SRIAMItem) -> Result<()> {
         let at = item.updated_at;
         match item.type_.as_str() {
             admin_types::SRIAM_ITEM_POLICY => self.peer_policy_item(&item).await,
@@ -82,7 +82,7 @@ impl SiteReplicationSys {
     }
 
     /// Applies a bucket metadata change replicated by a peer.
-    pub async fn peer_replicate_bucket_item(&self, item: admin_types::SRBucketMeta) -> Result<()> {
+    pub(crate) async fn peer_replicate_bucket_item(&self, item: admin_types::SRBucketMeta) -> Result<()> {
         if item.bucket.is_empty() {
             return Err(invalid_request());
         }
@@ -122,7 +122,7 @@ impl SiteReplicationSys {
     }
 
     /// A bucket operation a peer asks for: make with versioning, configure replication, delete, purge.
-    pub async fn peer_bucket_op(&self, object_api: &Arc<dyn ObjectLayer>, request: &pb::BucketOpRequest) -> Result<()> {
+    pub(crate) async fn peer_bucket_op(&self, object_api: &Arc<dyn ObjectLayer>, request: &pb::BucketOpRequest) -> Result<()> {
         let bucket = request.bucket.as_str();
         let op = admin_types::BktOp::from(request.operation.clone());
         if op == admin_types::MAKE_WITH_VERSIONING_BKT_OP {

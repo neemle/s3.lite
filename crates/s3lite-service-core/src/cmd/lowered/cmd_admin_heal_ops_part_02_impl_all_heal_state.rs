@@ -136,7 +136,7 @@ impl AllHealState {
     }
 
     // The client token a client of a heal sequence presents: in a distributed setup it names the node that runs the sequence.
-    pub fn client_token_for(runtime: &RuntimeState, sequence: &HealSequence) -> String {
+    pub(crate) fn client_token_for(runtime: &RuntimeState, sequence: &HealSequence) -> String {
         if runtime.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             return format!("{}{}{}", sequence.client_token, get_key_separator(), get_proxy_endpoint_local_index(&runtime.proxy_endpoints.read()));
         }
@@ -175,13 +175,13 @@ impl AllHealState {
     }
 
     // Stops the sequence that a force-start replaces; the answer to give when that failed.
-    pub async fn stop_for_force_start(&self, runtime: &RuntimeState, sequence: &HealSequence) -> Option<HealLaunchResponse> {
+    pub(crate) async fn stop_for_force_start(&self, runtime: &RuntimeState, sequence: &HealSequence) -> Option<HealLaunchResponse> {
         let (_, api_err) = self.stop_heal_sequence(runtime, &path_join(&[&sequence.bucket, &sequence.object])).await;
         (!api_err.code.is_empty()).then(|| (Vec::new(), api_err, String::new()))
     }
 
     // The answer to give when a sequence is already running on the path of the new one.
-    pub fn refusal_if_running(&self, sequence: &HealSequence) -> Option<HealLaunchResponse> {
+    pub(crate) fn refusal_if_running(&self, sequence: &HealSequence) -> Option<HealLaunchResponse> {
         let (running, _) = self.get_heal_sequence(&path_join(&[&sequence.bucket, &sequence.object]));
         running.filter(|running| !running.has_ended())?;
         let message = "Heal is already running on the given path ".to_string() +
@@ -298,7 +298,7 @@ impl AllHealState {
 }
 
 // What launching a heal sequence answers: the response body, the API error and the error message.
-pub type HealLaunchResponse = (Vec<u8>, APIError, String);
+pub(crate) type HealLaunchResponse = (Vec<u8>, APIError, String);
 
 // healSource denotes single entity and heal option.
 #[derive(Debug, Clone, Default)]

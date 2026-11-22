@@ -36,11 +36,11 @@ use s3lite_kernel::domain::kernel::net as xnet;
 use s3lite_config::pkg::quick;
 use s3lite_kernel::domain::kernel::pathx;
 
-pub fn load_with<T: Serialize + serde::de::DeserializeOwned>(cfg: &ConfigState, config_file: &str, data: &mut T) -> Result<()> {
+pub(crate) fn load_with<T: Serialize + serde::de::DeserializeOwned>(cfg: &ConfigState, config_file: &str, data: &mut T) -> Result<()> {
     quick::load_config(config_file, &cfg.etcd_client.read().clone(), data)
 }
 
-pub async fn read_config_without_migrate_with(app: &AppState, ctx: &Ctx, obj_api: &dyn ObjectLayer) -> Result<config::Config> {
+pub(crate) async fn read_config_without_migrate_with(app: &AppState, ctx: &Ctx, obj_api: &dyn ObjectLayer) -> Result<config::Config> {
     let reader = LegacyConfigReader { app, auth: AuthCtx::of(app), ctx, obj_api };
     let mut old_config = match reader.read().await? {
         LegacyConfig::Current(current) => return Ok(current),
@@ -64,7 +64,7 @@ pub enum LegacyConfig {
 }
 
 /// Reads the config from the legacy config files or from the backend.
-pub struct LegacyConfigReader<'a> {
+pub(crate) struct LegacyConfigReader<'a> {
     pub app: &'a AppState,
     pub auth: AuthCtx<'a>,
     pub ctx: &'a Ctx,
@@ -88,7 +88,7 @@ impl LegacyConfigReader<'_> {
     }
 
     /// The first legacy config file that loads: its config, its data and the error of the last file that was tried.
-    pub fn load_from_legacy_files(&self, config_file: &str) -> Result<(ServerConfigV33, Vec<u8>, Option<Error>)> {
+    pub(crate) fn load_from_legacy_files(&self, config_file: &str) -> Result<(ServerConfigV33, Vec<u8>, Option<Error>)> {
         let config_files: Vec<String> = vec![get_config_file(&self.app.rt), get_config_file(&self.app.rt) + ".deprecated", config_file.to_string()];
 
         let mut data: Vec<u8> = Vec::new();
@@ -108,7 +108,7 @@ impl LegacyConfigReader<'_> {
         Ok((old_config, data, err))
     }
 
-    pub async fn read_from_backend(&self, config_file: &str) -> Result<LegacyConfig> {
+    pub(crate) async fn read_from_backend(&self, config_file: &str) -> Result<LegacyConfig> {
         let data = match read_config(&GLOBAL_CONTEXT, &self.obj_api, config_file).await {
             Ok(data) => data,
             // when config.json is not found, then we freshly initialize.
@@ -138,7 +138,7 @@ impl LegacyConfigReader<'_> {
     }
 
     /// Initializes and saves a fresh server config.
-    pub async fn fresh_config(&self) -> Result<LegacyConfig> {
+    pub(crate) async fn fresh_config(&self) -> Result<LegacyConfig> {
         let fresh = new_server_config();
         save_server_config_with(&self.auth.cfg, self.ctx, self.obj_api, &fresh).await?;
         Ok(LegacyConfig::Current(fresh))
@@ -146,7 +146,7 @@ impl LegacyConfigReader<'_> {
 }
 
 /// Init compression config. For future migration, Compression config needs to be copied over from previous version.
-pub fn upgrade_to_latest_version(old_config: &mut ServerConfigV33) {
+pub(crate) fn upgrade_to_latest_version(old_config: &mut ServerConfigV33) {
     match old_config.version.as_str() {
         "29" => {
             // V29 -> V30
@@ -172,7 +172,7 @@ pub fn upgrade_to_latest_version(old_config: &mut ServerConfigV33) {
 }
 
 /// Copies the settings of an old config into a new server config.
-pub fn migrate_to_current_config(old_config: &ServerConfigV33) -> Result<config::Config> {
+pub(crate) fn migrate_to_current_config(old_config: &ServerConfigV33) -> Result<config::Config> {
     let mut current = new_server_config();
 
     config::set_region(&mut current, &old_config.region);
@@ -195,7 +195,7 @@ pub fn migrate_to_current_config(old_config: &ServerConfigV33) -> Result<config:
 }
 
 /// Go ignores the returned error of every notify target kind but MySQL and PostgreSQL.
-pub fn migrate_notify_queues(old_config: &ServerConfigV33, current: &mut config::Config) -> Result<()> {
+pub(crate) fn migrate_notify_queues(old_config: &ServerConfigV33, current: &mut config::Config) -> Result<()> {
     let notify_targets = &old_config.notify;
     for (name, args) in &notify_targets.amqp {
         let _ = notify::set_notify_amqp(current, name, args.clone());
@@ -215,7 +215,7 @@ pub fn migrate_notify_queues(old_config: &ServerConfigV33, current: &mut config:
     Ok(())
 }
 
-pub fn migrate_notify_services(old_config: &ServerConfigV33, current: &mut config::Config) -> Result<()> {
+pub(crate) fn migrate_notify_services(old_config: &ServerConfigV33, current: &mut config::Config) -> Result<()> {
     let notify_targets = &old_config.notify;
     for (name, args) in &notify_targets.nats {
         let _ = notify::set_notify_nats(current, name, args.clone());

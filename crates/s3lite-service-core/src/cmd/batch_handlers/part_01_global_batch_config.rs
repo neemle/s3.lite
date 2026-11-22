@@ -13,7 +13,7 @@ use super::*;
 
 
 // Keep the completed/failed job stats 3 days before removing it
-pub const OLD_JOBS_EXPIRATION: Duration = Duration::from_secs(3 * 24 * 60 * 60);
+pub(crate) const OLD_JOBS_EXPIRATION: Duration = Duration::from_secs(3 * 24 * 60 * 60);
 
 // How often the metrics of the finished jobs that are old are purged.
 pub const BATCH_METRICS_PURGE_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);

@@ -32,16 +32,16 @@ use std::sync::atomic::AtomicI64;
 use std::sync::atomic::Ordering;
 use std::sync::LazyLock;
 
-pub const MRF_OPS_QUEUE_SIZE: usize = 100000;
+pub(crate) const MRF_OPS_QUEUE_SIZE: usize = 100000;
 
-pub const HEAL_DIR: &str = ".heal";
+pub(crate) const HEAL_DIR: &str = ".heal";
 
-pub static HEAL_MRF_DIR: LazyLock<String> =
+pub(crate) static HEAL_MRF_DIR: LazyLock<String> =
     LazyLock::new(|| format!("{}{}{}{}{}", BUCKET_META_PREFIX, SLASH_SEPARATOR, HEAL_DIR, SLASH_SEPARATOR, "mrf"));
 
-pub const HEAL_MRF_META_FORMAT: u16 = 1;
+pub(crate) const HEAL_MRF_META_FORMAT: u16 = 1;
 
-pub const HEAL_MRF_META_VERSION_V1: u16 = 1;
+pub(crate) const HEAL_MRF_META_VERSION_V1: u16 = 1;
 
 /// PartialOperation is a successful upload/delete of an object
 /// but not written in all disks (having quorum)
@@ -83,7 +83,7 @@ pub struct MrfState {
     pub quit: tokio_util::sync::CancellationToken,
 }
 
-pub fn new_mrf_state() -> MrfState {
+pub(crate) fn new_mrf_state() -> MrfState {
     let (sender, receiver) = tokio::sync::mpsc::channel(MRF_OPS_QUEUE_SIZE);
     MrfState {
         op_ch: sender,
@@ -96,12 +96,12 @@ pub fn new_mrf_state() -> MrfState {
 }
 
 /// Where a drive keeps the operations that were queued when the server stopped.
-pub fn mrf_list_path(sys_dirs: &SysDirs) -> StoragePath {
+pub(crate) fn mrf_list_path(sys_dirs: &SysDirs) -> StoragePath {
     StoragePath::new(sys_dirs.meta().to_string(), path_join(&[&HEAL_MRF_DIR, "list.bin"]))
 }
 
 /// The operations a drive persisted at shutdown: a header (format, version), then the operations one after the other.
-pub fn parse_mrf_list(data: &[u8]) -> Result<Vec<PartialOperation>> {
+pub(crate) fn parse_mrf_list(data: &[u8]) -> Result<Vec<PartialOperation>> {
     let [format_low, format_high, version_low, version_high, operations_data @ ..] = data else {
         return Err(anyhow!("heal mrf: no data"));
     };
@@ -129,12 +129,12 @@ pub fn parse_mrf_list(data: &[u8]) -> Result<Vec<PartialOperation>> {
 }
 
 /// Temporary objects of the system bucket (metacache, tmp, multipart) need no healing.
-pub fn is_temporary_operation(operation: &PartialOperation, meta_bucket: &str) -> bool {
+pub(crate) fn is_temporary_operation(operation: &PartialOperation, meta_bucket: &str) -> bool {
     operation.bucket == meta_bucket && ["buckets/*/.metacache/*", "tmp/*", "multipart/*", "tmp-old/*"].iter().any(|pattern| wildcard::match_(pattern, &operation.object))
 }
 
 /// Heals what a queued operation names: a bucket, or an object (or the listed versions of it).
-pub async fn heal_operation(background_heal: &Arc<AllHealState>, operation: &PartialOperation) {
+pub(crate) async fn heal_operation(background_heal: &Arc<AllHealState>, operation: &PartialOperation) {
     let scan = if operation.bitrot_scan { admin_types::HEAL_DEEP_SCAN } else { admin_types::HEAL_NORMAL_SCAN };
     // Go ignores the returned errors
     if operation.object.is_empty() {
@@ -169,7 +169,7 @@ impl MrfState {
 
     /// The queued operations, serialised as a drive keeps them (Go streams through an io.Pipe fed by a goroutine; here the
     /// whole stream is serialised into memory and handed over as a reader).
-    pub async fn serialise_queue(&self) -> std::io::Cursor<Vec<u8>> {
+    pub(crate) async fn serialise_queue(&self) -> std::io::Cursor<Vec<u8>> {
         let mut buffer: Vec<u8> = Vec::new();
         // Initialize MRF meta header.
         buffer.extend_from_slice(&HEAL_MRF_META_FORMAT.to_le_bytes());
@@ -209,7 +209,7 @@ impl MrfState {
     }
 
     /// Queues the operations a drive persisted at shutdown.
-    pub async fn load_persisted(&self, local_drive: &Arc<dyn StorageAPI>, sys_dirs: &SysDirs) -> Result<()> {
+    pub(crate) async fn load_persisted(&self, local_drive: &Arc<dyn StorageAPI>, sys_dirs: &SysDirs) -> Result<()> {
         let mut stream = local_drive.read_file_stream(&Ctx::background(), mrf_list_path(sys_dirs), 0, -1).await?;
         let mut data: Vec<u8> = Vec::new();
         tokio::io::AsyncReadExt::read_to_end(&mut stream, &mut data).await?;
@@ -219,7 +219,7 @@ impl MrfState {
         Ok(())
     }
 
-    pub async fn start_mrf_persistence(&self, drives: &LocalDrives, sys_dirs: &SysDirs) {
+    pub(crate) async fn start_mrf_persistence(&self, drives: &LocalDrives, sys_dirs: &SysDirs) {
         for local_drive in drives.snapshot().into_iter().flatten() {
             if self.load_persisted(&local_drive, sys_dirs).await.is_err() {
                 continue;
@@ -231,11 +231,11 @@ impl MrfState {
     }
 }
 
-pub static HEAL_SLEEPER: LazyLock<Arc<DynamicSleeper>> = LazyLock::new(|| new_dynamic_sleeper(5.0, Duration::from_secs(1), false));
+pub(crate) static HEAL_SLEEPER: LazyLock<Arc<DynamicSleeper>> = LazyLock::new(|| new_dynamic_sleeper(5.0, Duration::from_secs(1), false));
 
 impl MrfState {
     /// The next queued operation; none once the server or the queue is shut down.
-    pub async fn next_operation(&self) -> Option<PartialOperation> {
+    pub(crate) async fn next_operation(&self) -> Option<PartialOperation> {
         tokio::select! {
             _ = GLOBAL_CONTEXT.cancelled() => None,
             _ = self.quit.cancelled() => None,
@@ -246,7 +246,7 @@ impl MrfState {
     /// healRoutine listens to new disks reconnection events and
     /// issues healing requests for queued objects belonging to the
     /// corresponding erasure set
-    pub async fn heal_routine(&self, erasure_server_pools: &ErasureServerPools) {
+    pub(crate) async fn heal_routine(&self, erasure_server_pools: &ErasureServerPools) {
         let background_heal = erasure_server_pools.deps.heal.background_heal_state.clone();
         while let Some(operation) = self.next_operation().await {
             // We might land at .metacache, .trash, .multipart

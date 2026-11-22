@@ -7,7 +7,7 @@ use crate::admin_types;
 use super::*;
 
 // listDeletedBuckets lists deleted buckets from all disks.
-pub async fn list_deleted_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], del_buckets: &dashmap::DashMap<String, VolInfo>, read_quorum: usize, sys_dirs: &SysDirs) -> Result<()> {
+pub(crate) async fn list_deleted_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], del_buckets: &dashmap::DashMap<String, VolInfo>, read_quorum: usize, sys_dirs: &SysDirs) -> Result<()> {
     // TODO(port): errgroup.WithNErrs + g.Go emulated with join_all
     let futs = (0..storage_disks.len()).map(|index| async move {
         let Some(disk) = &storage_disks[index] else {
@@ -60,7 +60,7 @@ impl ErasureSets {
     }
 
     // GetObjectInfoFull - GetObjectInfo that returns the ObjectInfo together with the error, like Go.
-    pub async fn get_object_info_full(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> (ObjectInfo, Option<Error>) {
+    pub(crate) async fn get_object_info_full(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> (ObjectInfo, Option<Error>) {
         let set = self.get_hashed_set(object);
         set.get_object_info_full(bucket, object, options).await
     }
@@ -151,7 +151,7 @@ impl ErasureSets {
         self.get_hashed_set(args.prefix).list_multipart_uploads(args).await
     }
 
-    pub async fn list_multipart_uploads_exact(&self, _ctx: &Ctx, bucket: &str, object: &str) -> Result<ListMultipartsInfo> {
+    pub(crate) async fn list_multipart_uploads_exact(&self, _ctx: &Ctx, bucket: &str, object: &str) -> Result<ListMultipartsInfo> {
         self.get_hashed_set(object).list_multipart_uploads_exact(ListUploadsArgs { bucket, prefix: object, key_marker: "", upload_id_marker: "", delimiter: "", max_uploads: MAX_UPLOADS_LIST as i32 }).await
     }
 
@@ -292,7 +292,7 @@ else
 fi
 */
 
-pub fn formats_to_drives_info(endpoints: &Endpoints, formats: &[Option<FormatErasureV3>], s_errs: &[Option<Error>]) -> Vec<admin_types::HealDriveInfo> {
+pub(crate) fn formats_to_drives_info(endpoints: &Endpoints, formats: &[Option<FormatErasureV3>], s_errs: &[Option<Error>]) -> Vec<admin_types::HealDriveInfo> {
     let mut before_drives: Vec<admin_types::HealDriveInfo> = vec![admin_types::HealDriveInfo::default(); endpoints.len()];
     // Existing formats are available (i.e. ok), so save it in
     // result, also populate disks to be healed.

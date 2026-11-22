@@ -76,7 +76,7 @@ impl ExpiryState {
     }
 
     // Starts a worker and returns the sender of its queue.
-    pub fn spawn_worker(self: &Arc<Self>) -> mpsc::Sender<ExpiryOpMsg> {
+    pub(crate) fn spawn_worker(self: &Arc<Self>) -> mpsc::Sender<ExpiryOpMsg> {
         let (sender, receiver) = mpsc::channel::<ExpiryOpMsg>(10000);
         let (state, receiver) = (self.clone(), Arc::new(tokio::sync::Mutex::new(receiver)));
         spawn_supervised("ILM expiry worker", self.ctx.to_token(), move || state.clone().worker(receiver.clone()));
@@ -105,7 +105,7 @@ impl ExpiryState {
         }
     }
 
-    pub async fn run_operation(&self, operation: &dyn ExpiryOp) {
+    pub(crate) async fn run_operation(&self, operation: &dyn ExpiryOp) {
         let operation_any = operation.as_any();
         if let Some(task) = operation_any.downcast_ref::<ExpiryTask>() {
             self.expire_object(task).await;
@@ -120,7 +120,7 @@ impl ExpiryState {
         }
     }
 
-    pub async fn expire_object(&self, task: &ExpiryTask) {
+    pub(crate) async fn expire_object(&self, task: &ExpiryTask) {
         let audit_event = new_lifecycle_audit_event(task.src, task.event.clone());
         if task.obj_info.transitioned_object.status.is_empty() {
             apply_expiry_on_non_transitioned_objects(self.app, &self.ctx, self.obj_api.clone(), task.obj_info.clone(), audit_event).await;
@@ -130,7 +130,7 @@ impl ExpiryState {
     }
 
     // Deletes the remote object of a tier journal entry.
-    pub async fn delete_tier_object(&self, entry: &Jentry) {
+    pub(crate) async fn delete_tier_object(&self, entry: &Jentry) {
         let Some(pools) = self.obj_api.as_any().downcast_ref::<ErasureServerPools>() else {
             transition_log_if(&self.ctx, Err::<(), Error>(anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)), &[]);
             return;
@@ -144,7 +144,7 @@ impl ExpiryState {
     }
 
     // Deletes the remote object of an expired free version.
-    pub async fn delete_free_version(&self, task: &FreeVersionTask) {
+    pub(crate) async fn delete_free_version(&self, task: &FreeVersionTask) {
         let object = &task.object_info;
         let trace = self.app.ilm.lifecycle_sys.trace(object.clone());
         if !object.transitioned_object.free_version {
@@ -277,7 +277,7 @@ impl TransitionState {
         }
     }
 
-    pub async fn run_task(&self, object_api: Arc<dyn ObjectLayer>, task: &TransitionTask) {
+    pub(crate) async fn run_task(&self, object_api: Arc<dyn ObjectLayer>, task: &TransitionTask) {
         let audit_event = new_lifecycle_audit_event(task.src, task.event.clone());
         match transition_object(self.app, &self.ctx, object_api, &task.obj_info, audit_event).await {
             Ok(()) => self.record_transitioned(task),
@@ -285,7 +285,7 @@ impl TransitionState {
         }
     }
 
-    pub fn record_transitioned(&self, task: &TransitionTask) {
+    pub(crate) fn record_transitioned(&self, task: &TransitionTask) {
         let mut tier_stats = TierStats {
             total_size: task.obj_info.size as u64,
             num_versions: 1,
@@ -298,7 +298,7 @@ impl TransitionState {
     }
 
     // A vanished object or a lost connection to the tier is no failure worth a log entry.
-    pub fn log_transition_failure(&self, task: &TransitionTask, error: &Error) {
+    pub(crate) fn log_transition_failure(&self, task: &TransitionTask, error: &Error) {
         let expected = is_err_version_not_found(error)
             || is_err_object_not_found(error)
             || xnet::is_network_or_host_down(error, false)

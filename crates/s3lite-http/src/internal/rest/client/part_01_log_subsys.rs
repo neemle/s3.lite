@@ -28,8 +28,8 @@ pub const LOG_SUBSYS: &str = "internodes";
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub const OFFLINE: i32 = 0;
-pub const ONLINE: i32 = 1;
-pub const CLOSED: i32 = 2;
+pub(crate) const ONLINE: i32 = 1;
+pub(crate) const CLOSED: i32 = 2;
 
 // ---- stand-ins for Go net/http types used by this package ----
 

@@ -58,7 +58,7 @@ fn local_drive_metrics(disk: &admin_types::Disk) -> Vec<MetricV2> {
     metrics
 }
 
-pub fn get_local_storage_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_local_storage_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
         metrics_group_opts: options,
@@ -84,31 +84,31 @@ pub fn get_local_storage_metrics(app: &'static AppState, options: MetricsGroupOp
     Arc::new(group)
 }
 
-pub fn get_cluster_write_quorum_md() -> MetricDescription {
+pub(crate) fn get_cluster_write_quorum_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("write"), Cow::Borrowed("quorum"), "Maximum write quorum across all pools and sets".to_string(), GAUGE_METRIC)
 }
 
-pub fn get_cluster_health_status_md() -> MetricDescription {
+pub(crate) fn get_cluster_health_status_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("status"), "Get current cluster health status".to_string(), GAUGE_METRIC)
 }
 
-pub fn get_cluster_erasure_set_health_status_md() -> MetricDescription {
+pub(crate) fn get_cluster_erasure_set_health_status_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("erasure_set_status"), "Get current health status for this erasure set".to_string(), GAUGE_METRIC)
 }
 
-pub fn get_cluster_erasure_set_read_quorum_md() -> MetricDescription {
+pub(crate) fn get_cluster_erasure_set_read_quorum_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("erasure_set_read_quorum"), "Get the read quorum for this erasure set".to_string(), GAUGE_METRIC)
 }
 
-pub fn get_cluster_erasure_set_write_quorum_md() -> MetricDescription {
+pub(crate) fn get_cluster_erasure_set_write_quorum_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("erasure_set_write_quorum"), "Get the write quorum for this erasure set".to_string(), GAUGE_METRIC)
 }
 
-pub fn get_cluster_erasure_set_online_drives_md() -> MetricDescription {
+pub(crate) fn get_cluster_erasure_set_online_drives_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("erasure_set_online_drives"), "Get the count of the online drives in this erasure set".to_string(), GAUGE_METRIC)
 }
 
-pub fn get_cluster_erasure_set_healing_drives_md() -> MetricDescription {
+pub(crate) fn get_cluster_erasure_set_healing_drives_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, Cow::Borrowed("health"), Cow::Borrowed("erasure_set_healing_drives"), "Get the count of healing drives of this erasure set".to_string(), GAUGE_METRIC)
 }
 
@@ -129,7 +129,7 @@ fn erasure_set_health_metrics(set_health: &HealthResultESHealth) -> Vec<MetricV2
         .collect()
 }
 
-pub fn get_cluster_health_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_cluster_health_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         metrics_group_opts: options,
@@ -161,7 +161,7 @@ fn batch_job_progress(job_metric: &admin_types::JobMetric) -> (f64, f64, String)
     progress.map_or((0.0, 0.0, String::new()), |(objects, objects_failed, bucket)| (objects as f64, objects_failed as f64, bucket))
 }
 
-pub fn get_batch_jobs_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_batch_jobs_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         metrics_group_opts: options,

@@ -81,7 +81,7 @@ pub struct ObjectLayerDeps {
 
 /// The engine host of the running server: reads the live drive config and calls the storage adapters and the heal
 /// service (the engine cannot link them).
-pub struct RootEngineHost {
+pub(crate) struct RootEngineHost {
     app: &'static AppState,
     rpc: Arc<dyn RpcClientHost>,
     xl: Arc<dyn XlStorageHost>,
@@ -120,17 +120,17 @@ impl EngineHost for RootEngineHost {
 }
 
 /// The default of `globalOperationTimeout`.
-pub fn new_operation_timeout() -> Arc<DynamicTimeout> {
+pub(crate) fn new_operation_timeout() -> Arc<DynamicTimeout> {
     new_dynamic_timeout(Duration::from_secs(10 * 60), Duration::from_secs(5 * 60))
 }
 
 /// The default of `globalDeleteOperationTimeout`.
-pub fn new_delete_operation_timeout() -> Arc<DynamicTimeout> {
+pub(crate) fn new_delete_operation_timeout() -> Arc<DynamicTimeout> {
     new_dynamic_timeout(Duration::from_secs(5 * 60), Duration::from_secs(60))
 }
 
 /// The default of `sharedLockTimeout`.
-pub fn new_shared_lock_timeout() -> Arc<DynamicTimeout> {
+pub(crate) fn new_shared_lock_timeout() -> Arc<DynamicTimeout> {
     new_dynamic_timeout_with_opts(DynamicTimeoutOpts {
         timeout: Duration::from_secs(30),
         minimum: Duration::from_secs(10),
@@ -139,7 +139,7 @@ pub fn new_shared_lock_timeout() -> Arc<DynamicTimeout> {
 }
 
 /// The default of `globalListingOperationTimeout`: its own failure history and a five-second caller budget.
-pub fn new_listing_operation_timeout() -> Arc<DynamicTimeout> {
+pub(crate) fn new_listing_operation_timeout() -> Arc<DynamicTimeout> {
     new_dynamic_timeout(Duration::from_secs(5), Duration::from_secs(5))
 }
 
@@ -152,7 +152,7 @@ pub fn shard_buffer_count(dist: bool, cicd: bool, available_memory: u64) -> u64 
 }
 
 /// Builds the shard buffer pool of `n` buffers (pre-populated from 16384 buffers, which is 32 GiB of 2 MiB blocks).
-pub fn new_shard_buffer_pool(n: u64) -> Arc<bpool::BytePoolCap> {
+pub(crate) fn new_shard_buffer_pool(n: u64) -> Arc<bpool::BytePoolCap> {
     let pool = bpool::new_byte_pool_cap(n, BLOCK_SIZE_V2 as isize, BLOCK_SIZE_V2 as isize * 2);
     if n >= 16384 {
         pool.populate();

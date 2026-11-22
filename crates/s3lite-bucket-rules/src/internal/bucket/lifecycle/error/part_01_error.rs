@@ -232,7 +232,7 @@ impl XmlDecoder {
     }
 
     /// DecodeElement reads the next element (whose start has already been consumed) into v.
-    pub fn decode_element<T: XmlUnmarshaler + ?Sized>(&mut self, target: &mut T, start: &XmlStartElement) -> Result<()> {
+    pub(crate) fn decode_element<T: XmlUnmarshaler + ?Sized>(&mut self, target: &mut T, start: &XmlStartElement) -> Result<()> {
         let content = self.take_content();
         let mut child_decoder = XmlDecoder { tokens: content, pos: 0 };
         target.unmarshal_xml(&mut child_decoder, start)

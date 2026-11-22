@@ -76,7 +76,7 @@ impl PeerRESTServer {
     }
 
     // GetBandwidth gets the bandwidth for the buckets requested.
-    pub async fn get_bandwidth(&self, parameters: &mut grid::URLValues) -> (bandwidth::BucketBandwidthReport, Option<grid::RemoteErr>) {
+    pub(crate) async fn get_bandwidth(&self, parameters: &mut grid::URLValues) -> (bandwidth::BucketBandwidthReport, Option<grid::RemoteErr>) {
         let buckets = parameters.get_all_values().get_value("buckets");
         let select_buckets = bandwidth::select_buckets(vec![buckets]);
         (self.app.repl.bucket_monitor.get_report(&select_buckets), None)

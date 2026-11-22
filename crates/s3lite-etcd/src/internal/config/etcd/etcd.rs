@@ -11,9 +11,9 @@ pub const DEFAULT_DIAL_TIMEOUT: Duration = Duration::from_secs(5);
 pub const DEFAULT_DIAL_KEEP_ALIVE: Duration = Duration::from_secs(30);
 
 // etcd environment values
-pub const ENDPOINTS: &str = "endpoints";
-pub const PATH_PREFIX: &str = "path_prefix";
-pub const CORE_DNS_PATH: &str = "coredns_path";
+pub(crate) const ENDPOINTS: &str = "endpoints";
+pub(crate) const PATH_PREFIX: &str = "path_prefix";
+pub(crate) const CORE_DNS_PATH: &str = "coredns_path";
 pub const CLIENT_CERT: &str = "client_cert";
 pub(crate) const CLIENT_CERT_KEY: &str = "client_cert_key";
 

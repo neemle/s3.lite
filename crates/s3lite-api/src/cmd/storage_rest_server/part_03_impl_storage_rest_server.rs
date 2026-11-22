@@ -8,7 +8,7 @@ use super::*;
 impl StorageRESTServer {
 
     // CheckPartsHandler - check if a file parts exists.
-    pub async fn check_parts_handler(&self, ctx: Ctx, params: Box<CheckPartsHandlerParams>, out: mpsc::Sender<Box<CheckPartsResp>>) -> Option<grid::RemoteErr> {
+    pub(crate) async fn check_parts_handler(&self, ctx: Ctx, params: Box<CheckPartsHandlerParams>, out: mpsc::Sender<Box<CheckPartsResp>>) -> Option<grid::RemoteErr> {
         let Some(storage) = self.storage_with_id(&params.disk_id) else {
             return grid::new_remote_err(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         };
@@ -20,7 +20,7 @@ impl StorageRESTServer {
         grid::new_remote_err(None)
     }
 
-    pub async fn write_all_handler(&self, params: Box<WriteAllHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn write_all_handler(&self, params: Box<WriteAllHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let Some(storage) = self.storage_with_id(&params.disk_id) else {
             return grid::new_np_err(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         };
@@ -28,7 +28,7 @@ impl StorageRESTServer {
     }
 
     // ReadAllHandler - read all the contents of a file.
-    pub async fn read_all_handler(&self, params: Box<ReadAllHandlerParams>) -> (Option<Box<grid::Bytes>>, Option<grid::RemoteErr>) {
+    pub(crate) async fn read_all_handler(&self, params: Box<ReadAllHandlerParams>) -> (Option<Box<grid::Bytes>>, Option<grid::RemoteErr>) {
         let Some(storage) = self.storage_with_id(&params.disk_id) else {
             return (None, grid::new_remote_err(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
         };
@@ -73,7 +73,7 @@ impl StorageRESTServer {
     }
 
     // DeleteFileHandler - delete a file.
-    pub async fn delete_file_handler(&self, params: Box<DeleteFileHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn delete_file_handler(&self, params: Box<DeleteFileHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let Some(storage) = self.storage_with_id(&params.disk_id) else {
             return grid::new_np_err(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         };
@@ -81,7 +81,7 @@ impl StorageRESTServer {
     }
 
     // RenameDataHandler - renames a meta object and data dir to destination.
-    pub async fn rename_data_handler(&self, params: &RenameDataHandlerParams) -> (Option<Box<RenameDataResp>>, Option<grid::RemoteErr>) {
+    pub(crate) async fn rename_data_handler(&self, params: &RenameDataHandlerParams) -> (Option<Box<RenameDataResp>>, Option<grid::RemoteErr>) {
         let Some(storage) = self.storage_with_id(&params.disk_id) else {
             return (None, grid::new_remote_err(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
         };
@@ -101,7 +101,7 @@ impl StorageRESTServer {
     }
 
     // RenameFileHandler - rename a file from source to destination
-    pub async fn rename_file_handler(&self, params: Box<RenameFileHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn rename_file_handler(&self, params: Box<RenameFileHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let Some(storage) = self.storage_with_id(&params.disk_id) else {
             return grid::new_np_err(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         };

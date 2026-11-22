@@ -60,7 +60,7 @@ use s3lite_admin_types as admin_types;
 // The returned cache will always be valid, but may not be updated from the existing.
 // Before each operation sleepDuration is called which can be used to temporarily halt the scanner.
 // If the supplied context is canceled the function will return at the first chance.
-pub struct DataFolderScan {
+pub(crate) struct DataFolderScan {
     pub svc: ScannerService,
     pub disks: Vec<Arc<dyn StorageAPI>>,
     pub drive: Arc<XlStorage>,
@@ -146,7 +146,7 @@ impl DataFolderScan {
 impl FolderScanner {
     // sendUpdate() should be called on a regular basis when the newCache contains more recent total than previously.
     // May or may not send an update upstream.
-    pub fn send_update(&mut self) {
+    pub(crate) fn send_update(&mut self) {
         // Send at most an update every minute.
         if self.updates.is_none() || (Timestamp::now() - self.last_update).num_seconds() < 60 {
             return;

@@ -17,7 +17,7 @@ impl HealSequence {
 
     // healSrvSysMeta - heals all files under a given meta prefix, returns a function
     // which in-turn heals the respective meta directory path and any files in int.
-    pub fn heal_srv_sys_meta(self: &Arc<Self>, obj_api: Arc<dyn ObjectLayer>, meta_prefix: &str) -> Box<dyn Fn() -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync> {
+    pub(crate) fn heal_srv_sys_meta(self: &Arc<Self>, obj_api: Arc<dyn ObjectLayer>, meta_prefix: &str) -> Box<dyn Fn() -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync> {
         let sequence = self.clone();
         let meta_prefix = meta_prefix.to_string();
         Box::new(move || {
@@ -35,7 +35,7 @@ impl HealSequence {
     }
 
     // The callback that queues a heal task for every meta entry the traversal finds.
-    pub fn queue_meta_heal_callback(self: &Arc<Self>) -> HealObjectFn {
+    pub(crate) fn queue_meta_heal_callback(self: &Arc<Self>) -> HealObjectFn {
         let sequence = self.clone();
         Arc::new(move |bucket: String, object: String, version_id: String, _scan_mode: admin_types::HealScanMode| {
             let sequence = sequence.clone();

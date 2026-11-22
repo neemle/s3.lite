@@ -44,7 +44,7 @@ impl ReplicatedInfos {
 
     /// ReplicationAttempted returns true if replication was attempted on any of the targets for the object version
     /// queued
-    pub fn replication_resynced(&self) -> bool {
+    pub(crate) fn replication_resynced(&self) -> bool {
         for target in self.targets.iter() {
             if target.empty() || !target.replication_resynced {
                 continue;
@@ -131,7 +131,7 @@ impl ReplicatedInfos {
 
 /// parse k-v pairs of target ARN to stringified ReplicateTargetDecision delimited by ',' into a
 /// ReplicateDecision struct
-pub fn parse_replicate_decision(_ctx: &Ctx, _bucket: &str, text: &str) -> (ReplicateDecision, Option<Error>) {
+pub(crate) fn parse_replicate_decision(_ctx: &Ctx, _bucket: &str, text: &str) -> (ReplicateDecision, Option<Error>) {
     let mut decision = ReplicateDecision {
         targets_map: HashMap::new(),
     };
@@ -159,7 +159,7 @@ pub fn parse_replicate_decision(_ctx: &Ctx, _bucket: &str, text: &str) -> (Repli
 
 // Replicate decision failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum ReplicateDecisionError {
+pub(crate) enum ReplicateDecisionError {
     #[error("ReplicateDecision has invalid format")]
     InvalidFormat,
 }

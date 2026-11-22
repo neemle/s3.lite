@@ -16,7 +16,7 @@ pub fn ptr<T>(value: T) -> Box<T> {
 }
 
 // sleepContext sleeps for d duration or until ctx is done.
-pub async fn sleep_context(ctx: &Ctx, duration: Duration) -> Result<()> {
+pub(crate) async fn sleep_context(ctx: &Ctx, duration: Duration) -> Result<()> {
     tokio::select! {
         _ = ctx.cancelled() => {
             return Err(anyhow!("context canceled")); // ctx.Err()
@@ -35,7 +35,7 @@ pub fn filter_storage_class(life: &LifeState, ctx: &Ctx, text: &str) -> String {
 }
 
 // mapKeysSorted returns the map keys as a sorted slice.
-pub fn map_keys_sorted<K: Ord + Clone + std::hash::Hash + Eq, V>(map: &HashMap<K, V>) -> Vec<K> {
+pub(crate) fn map_keys_sorted<K: Ord + Clone + std::hash::Hash + Eq, V>(map: &HashMap<K, V>) -> Vec<K> {
     let mut res: Vec<K> = Vec::with_capacity(map.len());
     for k in map.keys() {
         res.push(k.clone());

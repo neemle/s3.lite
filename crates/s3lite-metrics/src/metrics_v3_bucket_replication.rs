@@ -19,84 +19,84 @@ use s3lite_ctx::Ctx;
 use std::borrow::Cow;
 use std::sync::LazyLock;
 
-pub const BUCKET_REPL_LAST_HR_FAILED_BYTES: MetricName = Cow::Borrowed("last_hour_failed_bytes");
-pub const BUCKET_REPL_LAST_HR_FAILED_COUNT: MetricName = Cow::Borrowed("last_hour_failed_count");
-pub const BUCKET_REPL_LAST_MIN_FAILED_BYTES: MetricName = Cow::Borrowed("last_minute_failed_bytes");
-pub const BUCKET_REPL_LAST_MIN_FAILED_COUNT: MetricName = Cow::Borrowed("last_minute_failed_count");
-pub const BUCKET_REPL_LATENCY_MS: MetricName = Cow::Borrowed("latency_ms");
-pub const BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_TOTAL: MetricName = Cow::Borrowed("proxied_delete_tagging_requests_total");
-pub const BUCKET_REPL_PROXIED_GET_REQUESTS_FAILURES: MetricName = Cow::Borrowed("proxied_get_requests_failures");
-pub const BUCKET_REPL_PROXIED_GET_REQUESTS_TOTAL: MetricName = Cow::Borrowed("proxied_get_requests_total");
-pub const BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_FAILURES: MetricName = Cow::Borrowed("proxied_get_tagging_requests_failures");
-pub const BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_TOTAL: MetricName = Cow::Borrowed("proxied_get_tagging_requests_total");
-pub const BUCKET_REPL_PROXIED_HEAD_REQUESTS_FAILURES: MetricName = Cow::Borrowed("proxied_head_requests_failures");
-pub const BUCKET_REPL_PROXIED_HEAD_REQUESTS_TOTAL: MetricName = Cow::Borrowed("proxied_head_requests_total");
-pub const BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_FAILURES: MetricName = Cow::Borrowed("proxied_put_tagging_requests_failures");
-pub const BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_TOTAL: MetricName = Cow::Borrowed("proxied_put_tagging_requests_total");
-pub const BUCKET_REPL_SENT_BYTES: MetricName = Cow::Borrowed("sent_bytes");
-pub const BUCKET_REPL_SENT_COUNT: MetricName = Cow::Borrowed("sent_count");
-pub const BUCKET_REPL_TOTAL_FAILED_BYTES: MetricName = Cow::Borrowed("total_failed_bytes");
-pub const BUCKET_REPL_TOTAL_FAILED_COUNT: MetricName = Cow::Borrowed("total_failed_count");
-pub const BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_FAILURES: MetricName = Cow::Borrowed("proxied_delete_tagging_requests_failures");
-pub const BUCKET_L: &str = "bucket";
-pub const OPERATION_L: &str = "operation";
-pub const TARGET_ARN_L: &str = "targetArn";
+pub(crate) const BUCKET_REPL_LAST_HR_FAILED_BYTES: MetricName = Cow::Borrowed("last_hour_failed_bytes");
+pub(crate) const BUCKET_REPL_LAST_HR_FAILED_COUNT: MetricName = Cow::Borrowed("last_hour_failed_count");
+pub(crate) const BUCKET_REPL_LAST_MIN_FAILED_BYTES: MetricName = Cow::Borrowed("last_minute_failed_bytes");
+pub(crate) const BUCKET_REPL_LAST_MIN_FAILED_COUNT: MetricName = Cow::Borrowed("last_minute_failed_count");
+pub(crate) const BUCKET_REPL_LATENCY_MS: MetricName = Cow::Borrowed("latency_ms");
+pub(crate) const BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_TOTAL: MetricName = Cow::Borrowed("proxied_delete_tagging_requests_total");
+pub(crate) const BUCKET_REPL_PROXIED_GET_REQUESTS_FAILURES: MetricName = Cow::Borrowed("proxied_get_requests_failures");
+pub(crate) const BUCKET_REPL_PROXIED_GET_REQUESTS_TOTAL: MetricName = Cow::Borrowed("proxied_get_requests_total");
+pub(crate) const BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_FAILURES: MetricName = Cow::Borrowed("proxied_get_tagging_requests_failures");
+pub(crate) const BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_TOTAL: MetricName = Cow::Borrowed("proxied_get_tagging_requests_total");
+pub(crate) const BUCKET_REPL_PROXIED_HEAD_REQUESTS_FAILURES: MetricName = Cow::Borrowed("proxied_head_requests_failures");
+pub(crate) const BUCKET_REPL_PROXIED_HEAD_REQUESTS_TOTAL: MetricName = Cow::Borrowed("proxied_head_requests_total");
+pub(crate) const BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_FAILURES: MetricName = Cow::Borrowed("proxied_put_tagging_requests_failures");
+pub(crate) const BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_TOTAL: MetricName = Cow::Borrowed("proxied_put_tagging_requests_total");
+pub(crate) const BUCKET_REPL_SENT_BYTES: MetricName = Cow::Borrowed("sent_bytes");
+pub(crate) const BUCKET_REPL_SENT_COUNT: MetricName = Cow::Borrowed("sent_count");
+pub(crate) const BUCKET_REPL_TOTAL_FAILED_BYTES: MetricName = Cow::Borrowed("total_failed_bytes");
+pub(crate) const BUCKET_REPL_TOTAL_FAILED_COUNT: MetricName = Cow::Borrowed("total_failed_count");
+pub(crate) const BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_FAILURES: MetricName = Cow::Borrowed("proxied_delete_tagging_requests_failures");
+pub(crate) const BUCKET_L: &str = "bucket";
+pub(crate) const OPERATION_L: &str = "operation";
+pub(crate) const TARGET_ARN_L: &str = "targetArn";
 
-pub static BUCKET_REPL_LAST_HR_FAILED_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(BUCKET_REPL_LAST_HR_FAILED_BYTES,
+pub(crate) static BUCKET_REPL_LAST_HR_FAILED_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(BUCKET_REPL_LAST_HR_FAILED_BYTES,
     "Total number of bytes failed at least once to replicate in the last hour on a bucket",
     &[BUCKET_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_LAST_HR_FAILED_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(BUCKET_REPL_LAST_HR_FAILED_COUNT,
+pub(crate) static BUCKET_REPL_LAST_HR_FAILED_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(BUCKET_REPL_LAST_HR_FAILED_COUNT,
     "Total number of objects which failed replication in the last hour on a bucket",
     &[BUCKET_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_LAST_MIN_FAILED_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(BUCKET_REPL_LAST_MIN_FAILED_BYTES,
+pub(crate) static BUCKET_REPL_LAST_MIN_FAILED_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(BUCKET_REPL_LAST_MIN_FAILED_BYTES,
     "Total number of bytes failed at least once to replicate in the last full minute on a bucket",
     &[BUCKET_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_LAST_MIN_FAILED_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(BUCKET_REPL_LAST_MIN_FAILED_COUNT,
+pub(crate) static BUCKET_REPL_LAST_MIN_FAILED_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(BUCKET_REPL_LAST_MIN_FAILED_COUNT,
     "Total number of objects which failed replication in the last full minute on a bucket",
     &[BUCKET_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_LATENCY_MS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(BUCKET_REPL_LATENCY_MS,
+pub(crate) static BUCKET_REPL_LATENCY_MS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(BUCKET_REPL_LATENCY_MS,
     "Replication latency on a bucket in milliseconds",
     &[BUCKET_L, OPERATION_L, RANGE_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_TOTAL,
+pub(crate) static BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_TOTAL,
     "Number of DELETE tagging requests proxied to replication target",
     &[BUCKET_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_PROXIED_GET_REQUESTS_FAILURES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_GET_REQUESTS_FAILURES,
+pub(crate) static BUCKET_REPL_PROXIED_GET_REQUESTS_FAILURES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_GET_REQUESTS_FAILURES,
     "Number of failures in GET requests proxied to replication target",
     &[BUCKET_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_PROXIED_GET_REQUESTS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_GET_REQUESTS_TOTAL,
+pub(crate) static BUCKET_REPL_PROXIED_GET_REQUESTS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_GET_REQUESTS_TOTAL,
     "Number of GET requests proxied to replication target",
     &[BUCKET_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_FAILURES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_FAILURES,
+pub(crate) static BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_FAILURES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_FAILURES,
     "Number of failures in GET tagging requests proxied to replication target",
     &[BUCKET_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_TOTAL,
+pub(crate) static BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_TOTAL,
     "Number of GET tagging requests proxied to replication target",
     &[BUCKET_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_PROXIED_HEAD_REQUESTS_FAILURES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_HEAD_REQUESTS_FAILURES,
+pub(crate) static BUCKET_REPL_PROXIED_HEAD_REQUESTS_FAILURES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_HEAD_REQUESTS_FAILURES,
     "Number of failures in HEAD requests proxied to replication target",
     &[BUCKET_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_PROXIED_HEAD_REQUESTS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_HEAD_REQUESTS_TOTAL,
+pub(crate) static BUCKET_REPL_PROXIED_HEAD_REQUESTS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_HEAD_REQUESTS_TOTAL,
     "Number of HEAD requests proxied to replication target",
     &[BUCKET_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_FAILURES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_FAILURES,
+pub(crate) static BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_FAILURES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_FAILURES,
     "Number of failures in PUT tagging requests proxied to replication target",
     &[BUCKET_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_TOTAL,
+pub(crate) static BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_TOTAL,
     "Number of PUT tagging requests proxied to replication target",
     &[BUCKET_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_SENT_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_SENT_BYTES,
+pub(crate) static BUCKET_REPL_SENT_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_SENT_BYTES,
     "Total number of bytes replicated to the target",
     &[BUCKET_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_SENT_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_SENT_COUNT,
+pub(crate) static BUCKET_REPL_SENT_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_SENT_COUNT,
     "Total number of objects replicated to the target",
     &[BUCKET_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_TOTAL_FAILED_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_TOTAL_FAILED_BYTES,
+pub(crate) static BUCKET_REPL_TOTAL_FAILED_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_TOTAL_FAILED_BYTES,
     "Total number of bytes failed at least once to replicate since server start",
     &[BUCKET_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_TOTAL_FAILED_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_TOTAL_FAILED_COUNT,
+pub(crate) static BUCKET_REPL_TOTAL_FAILED_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_TOTAL_FAILED_COUNT,
     "Total number of objects which failed replication since server start",
     &[BUCKET_L, TARGET_ARN_L]));
-pub static BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_FAILURES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_FAILURES,
+pub(crate) static BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_FAILURES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_FAILURES,
     "Number of failures in DELETE tagging requests proxied to replication target",
     &[BUCKET_L, TARGET_ARN_L]));
 
@@ -141,7 +141,7 @@ fn set_bucket_replication_metrics(metrics: &mut MetricValues, bucket: &str, buck
     }
 }
 
-pub fn load_bucket_replication_metrics(app: &AppState, ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache, buckets: &[String]) -> Result<()> {
+pub(crate) fn load_bucket_replication_metrics(app: &AppState, ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache, buckets: &[String]) -> Result<()> {
     if app.repl.site_replication_sys.is_enabled() {
         return Ok(());
     }

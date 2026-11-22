@@ -23,14 +23,14 @@ use tokio_util::sync::CancellationToken;
 
 pub use s3lite_types::reloc::usage_cache::DATA_USAGE_ROOT;
 
-pub const DATA_USAGE_BLOOM_NAME: &str = ".bloomcycle.bin";
-pub const DATA_USAGE_BLOOM_NAME_PATH: &str = const_format::concatcp!(BUCKET_META_PREFIX, SLASH_SEPARATOR, DATA_USAGE_BLOOM_NAME);
+pub(crate) const DATA_USAGE_BLOOM_NAME: &str = ".bloomcycle.bin";
+pub(crate) const DATA_USAGE_BLOOM_NAME_PATH: &str = const_format::concatcp!(BUCKET_META_PREFIX, SLASH_SEPARATOR, DATA_USAGE_BLOOM_NAME);
 
-pub const BACKGROUND_HEAL_INFO_PATH: &str = const_format::concatcp!(BUCKET_META_PREFIX, SLASH_SEPARATOR, ".background-heal.json");
+pub(crate) const BACKGROUND_HEAL_INFO_PATH: &str = const_format::concatcp!(BUCKET_META_PREFIX, SLASH_SEPARATOR, ".background-heal.json");
 
 
 // storeDataUsageInBackend will store all objects sent on the dui channel until closed.
-pub async fn store_data_usage_in_backend(ctx: &CancellationToken, obj_api: Arc<dyn ObjectLayer>, mut dui: tokio::sync::mpsc::Receiver<DataUsageInfo>) {
+pub(crate) async fn store_data_usage_in_backend(ctx: &CancellationToken, obj_api: Arc<dyn ObjectLayer>, mut dui: tokio::sync::mpsc::Receiver<DataUsageInfo>) {
     let mut attempts = 1;
     let cctx = Ctx::from(ctx);
     while let Some(data_usage_info) = dui.recv().await {

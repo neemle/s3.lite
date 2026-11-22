@@ -267,7 +267,7 @@ pub(crate) fn parse_ciphertext(bytes: &[u8]) -> (Vec<u8>, SecretKeyType) {
 // bytes and all relevant information to decrypt these
 // bytes again with a cryptographic key.
 #[derive(Clone, Default)]
-pub struct Ciphertext {
+pub(crate) struct Ciphertext {
     pub(crate) algorithm: SecretKeyType,
     pub id: String,
     pub iv: Vec<u8>,

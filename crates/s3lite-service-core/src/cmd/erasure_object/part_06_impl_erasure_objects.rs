@@ -31,7 +31,7 @@ impl ErasureObjects {
     }
 
     // Runs `body` under the exclusive namespace lock of the object, unless `no_lock` says the caller holds it already.
-    pub async fn with_object_write_lock<T>(&self, object: ObjectRef<'_>, no_lock: bool, timeout: &DynamicTimeout, body: impl Future<Output = Result<T>>) -> Result<T> {
+    pub(crate) async fn with_object_write_lock<T>(&self, object: ObjectRef<'_>, no_lock: bool, timeout: &DynamicTimeout, body: impl Future<Output = Result<T>>) -> Result<T> {
         if no_lock {
             return body.await;
         }
@@ -43,7 +43,7 @@ impl ErasureObjects {
     }
 
     // putObject wrapper for erasureObjects PutObject
-    pub async fn perform_put_object(&self, bucket: &str, object: &str, reader: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub(crate) async fn perform_put_object(&self, bucket: &str, object: &str, reader: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
         if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "PutObject", object, self);
         }

@@ -66,7 +66,7 @@ pub fn effective_bucket_versioning(data: &[u8], lock_enabled: bool) -> Vec<u8> {
 }
 
 // The canonical text of a JSON value: object keys in order, arrays sorted by the text of their canonical elements.
-pub fn canonical_text(value: &serde_json::Value) -> String {
+pub(crate) fn canonical_text(value: &serde_json::Value) -> String {
     match value {
         serde_json::Value::Array(elements) => {
             let mut texts: Vec<String> = elements.iter().map(canonical_text).collect();
@@ -95,7 +95,7 @@ pub fn canonical_bucket_policy(config: &policy::BucketPolicy) -> Result<Option<V
 }
 
 // The canonical form of a policy; none for a blank policy.
-pub fn canonical_policy_key(config: &policy::BucketPolicy) -> Option<Vec<u8>> {
+pub(crate) fn canonical_policy_key(config: &policy::BucketPolicy) -> Option<Vec<u8>> {
     if config.is_blank() {
         return None;
     }
@@ -110,7 +110,7 @@ pub fn canonical_policy_key(config: &policy::BucketPolicy) -> Option<Vec<u8>> {
 }
 
 // The fields of one policy statement by their document names; the optional ones only when they are set.
-pub fn canonical_statement(statement: &policy::BPStatement) -> serde_json::Map<String, serde_json::Value> {
+pub(crate) fn canonical_statement(statement: &policy::BPStatement) -> serde_json::Map<String, serde_json::Value> {
     let mut fields = serde_json::Map::new();
     fields.insert("Effect".to_string(), json_of(&statement.effect));
     fields.insert("Principal".to_string(), json_of(&statement.principal));
@@ -131,13 +131,13 @@ pub fn canonical_statement(statement: &policy::BPStatement) -> serde_json::Map<S
 }
 
 // A document with itself as its comparison key.
-pub fn keyed_by_data(data: Vec<u8>) -> (Vec<u8>, Vec<u8>) {
+pub(crate) fn keyed_by_data(data: Vec<u8>) -> (Vec<u8>, Vec<u8>) {
     (data.clone(), data)
 }
 
 // Policy's established empty-policy semantics are deletion; replication uses explicit null as a tombstone.
 // Ordinary policy PUTs validate their JSON before entering this metadata path.
-pub fn policy_payload(bucket: &str, data: Vec<u8>) -> Result<(Vec<u8>, Vec<u8>)> {
+pub(crate) fn policy_payload(bucket: &str, data: Vec<u8>) -> Result<(Vec<u8>, Vec<u8>)> {
     if data.trim_ascii() == b"null" {
         return Ok((Vec::new(), Vec::new()));
     }

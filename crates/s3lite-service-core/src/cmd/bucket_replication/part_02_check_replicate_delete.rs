@@ -100,7 +100,7 @@ impl DeleteCheck<'_> {
 /// that only trigger replication may ignore the return value; the resync path
 /// uses it to classify success/failure per target rather than inferring it from
 /// the mere presence or absence of the target version.
-pub async fn replicate_delete(app: &'static AppState, ctx: &Ctx, deletion: DeletedObjectReplicationInfo, object_api: Arc<dyn ObjectLayer>) -> ReplicatedInfos {
+pub(crate) async fn replicate_delete(app: &'static AppState, ctx: &Ctx, deletion: DeletedObjectReplicationInfo, object_api: Arc<dyn ObjectLayer>) -> ReplicatedInfos {
     DeleteReplication::new(app, ctx, deletion, object_api).run().await
 }
 

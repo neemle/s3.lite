@@ -12,7 +12,7 @@ use super::*;
 
 impl SiteReplicationSys {
 
-    pub async fn validate_idp_settings(&self, peers: &[PeerSiteInfo]) -> Result<()> {
+    pub(crate) async fn validate_idp_settings(&self, peers: &[PeerSiteInfo]) -> Result<()> {
         let deps = self.deps();
         let mut all_settings: Vec<admin_types::IDPSettings> = Vec::with_capacity(peers.len());
         for peer in peers {
@@ -90,12 +90,12 @@ impl SiteReplicationSys {
     }
 }
 
-pub const MAKE_BUCKET_WITH_VERSION: &str = "MakeBucketWithVersioning";
-pub const CONFIGURE_REPLICATION: &str = "ConfigureReplication";
-pub const DELETE_BUCKET: &str = "DeleteBucket";
-pub const REPLICATE_IAM_ITEM: &str = "SRPeerReplicateIAMItem";
-pub const REPLICATE_BUCKET_METADATA: &str = "SRPeerReplicateBucketMeta";
-pub const SITE_REPLICATION_EDIT: &str = "SiteReplicationEdit";
+pub(crate) const MAKE_BUCKET_WITH_VERSION: &str = "MakeBucketWithVersioning";
+pub(crate) const CONFIGURE_REPLICATION: &str = "ConfigureReplication";
+pub(crate) const DELETE_BUCKET: &str = "DeleteBucket";
+pub(crate) const REPLICATE_IAM_ITEM: &str = "SRPeerReplicateIAMItem";
+pub(crate) const REPLICATE_BUCKET_METADATA: &str = "SRPeerReplicateBucketMeta";
+pub(crate) const SITE_REPLICATION_EDIT: &str = "SiteReplicationEdit";
 
 // ---- more local helpers for Go stdlib bits (errors.Unwrap, encoding/xml, time.IsZero, net/url Host) ----
 pub(super) fn xml_marshal<T: Serialize>(value: &T) -> Result<Vec<u8>> {
@@ -249,7 +249,7 @@ fn make_bucket_options_map(options: &MakeBucketOptions) -> HashMap<String, Strin
 /// created or adopted. With lockEnabled, Object Lock requires every object to
 /// be versioned: the S3 API rejects suspended or prefix-excluded versioning on
 /// a locked bucket, so such a configuration is replaced rather than preserved.
-pub fn enable_peer_bucket_versioning(metadata: &mut BucketMetadata, lock_enabled: bool) -> Result<()> {
+pub(crate) fn enable_peer_bucket_versioning(metadata: &mut BucketMetadata, lock_enabled: bool) -> Result<()> {
     if metadata.versioning_config_xml.is_empty() {
         metadata.versioning_config_xml = ENABLED_BUCKET_VERSIONING_CONFIG.to_vec();
         if time_is_zero(&metadata.versioning_config_updated_at) {

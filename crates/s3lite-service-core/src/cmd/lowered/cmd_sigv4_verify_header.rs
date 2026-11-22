@@ -32,9 +32,9 @@ use s3s_sigv4::ParseAuthorizationError;
 use sha2::Sha256;
 use std::time::UNIX_EPOCH;
 
-pub const ALGORITHM: &str = "AWS4-HMAC-SHA256";
+pub(crate) const ALGORITHM: &str = "AWS4-HMAC-SHA256";
 
-pub const SHA256_HEADER: &str = "x-amz-content-sha256";
+pub(crate) const SHA256_HEADER: &str = "x-amz-content-sha256";
 
 /// The scope a request must be signed for: the service of its credential scope and the region of the site (empty: any).
 #[derive(Clone, Copy)]
@@ -88,7 +88,7 @@ pub fn payload_hash(head: &ReqHead, payload: Payload<'_>) -> Verdict<String> {
     }
 }
 
-pub fn parse_authorization<'a>(head: &'a ReqHead) -> Verdict<AuthorizationV4<'a>> {
+pub(crate) fn parse_authorization<'a>(head: &'a ReqHead) -> Verdict<AuthorizationV4<'a>> {
     let value = head.header("authorization");
     if !value.starts_with(ALGORITHM) {
         return Err(ERR_ACCESS_DENIED);
@@ -111,7 +111,7 @@ pub fn signed_header_names(head: &ReqHead) -> Option<Vec<String>> {
 }
 
 /// The access key, the region and the service of the credential scope.
-pub fn check_scope(credential: &CredentialV4<'_>, scope: Scope<'_>) -> Verdict<()> {
+pub(crate) fn check_scope(credential: &CredentialV4<'_>, scope: Scope<'_>) -> Verdict<()> {
     if !auth::is_access_key_valid(credential.access_key_id) {
         return Err(ERR_INVALID_ACCESS_KEY_ID);
     }
@@ -145,7 +145,7 @@ pub fn signed_headers(head: &ReqHead, names: &[&str]) -> Verdict<Vec<(String, St
 
 /// The values of a signed header: the ones on the request, else what the server loop keeps out of the header map (the host,
 /// the length) or an `Expect` it does not pass on.
-pub fn header_values(head: &ReqHead, name: &str) -> Verdict<Vec<String>> {
+pub(crate) fn header_values(head: &ReqHead, name: &str) -> Verdict<Vec<String>> {
     // A value that is not UTF-8 is read lossily, so its signature does not match: such a header is rejected as on AWS.
     let present: Vec<String> = head.headers.get_all(name).iter().map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned()).collect();
     match (present.is_empty(), name) {
@@ -159,7 +159,7 @@ pub fn header_values(head: &ReqHead, name: &str) -> Verdict<Vec<String>> {
 
 /// The date of the request (`x-amz-date`, else `Date`): it must be the date of the credential scope and within the clock skew
 /// the server allows.
-pub fn request_date(head: &ReqHead, credential: &CredentialV4<'_>) -> Verdict<AmzDate> {
+pub(crate) fn request_date(head: &ReqHead, credential: &CredentialV4<'_>) -> Verdict<AmzDate> {
     let value = [head.header("x-amz-date"), head.header("date")].into_iter().find(|value| !value.is_empty()).ok_or(ERR_MISSING_DATE_HEADER)?;
     let date = AmzDate::parse(value).map_err(|_| ERR_MALFORMED_DATE)?;
     if date.fmt_date().as_str() != credential.date {

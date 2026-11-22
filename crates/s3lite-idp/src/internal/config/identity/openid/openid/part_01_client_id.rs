@@ -12,19 +12,19 @@ use sha1::Digest;
 
 // OpenID keys and envs.
 pub const CLIENT_ID: &str = "client_id";
-pub const CLIENT_SECRET: &str = "client_secret";
+pub(crate) const CLIENT_SECRET: &str = "client_secret";
 pub(crate) const CONFIG_URL: &str = "config_url";
-pub const CLAIM_NAME: &str = "claim_name";
+pub(crate) const CLAIM_NAME: &str = "claim_name";
 pub(crate) const CLAIM_USERINFO: &str = "claim_userinfo";
-pub const ROLE_POLICY: &str = "role_policy";
-pub const DISPLAY_NAME: &str = "display_name";
+pub(crate) const ROLE_POLICY: &str = "role_policy";
+pub(crate) const DISPLAY_NAME: &str = "display_name";
 pub(crate) const USER_READABLE_CLAIM: &str = "user_readable_claim";
-pub const USER_ID_CLAIM: &str = "user_id_claim";
+pub(crate) const USER_ID_CLAIM: &str = "user_id_claim";
 
 pub(crate) const SCOPES: &str = "scopes";
 pub(crate) const REDIRECT_URI: &str = "redirect_uri";
 pub(crate) const REDIRECT_URI_DYNAMIC: &str = "redirect_uri_dynamic";
-pub const VENDOR: &str = "vendor";
+pub(crate) const VENDOR: &str = "vendor";
 
 // Vendor specific ENV only enabled if the Vendor matches == "vendor"
 pub(crate) const KEY_CLOAK_REALM: &str = "keycloak_realm";

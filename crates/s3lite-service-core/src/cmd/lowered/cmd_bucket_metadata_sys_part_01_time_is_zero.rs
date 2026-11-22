@@ -60,9 +60,9 @@ pub struct BucketMetadataSysData {
 // The slot of the bucket metadata system: what the per-config views (versioning, object lock, policy, quota,
 // lifecycle) read their bucket configuration through.
 // The loads of bucket metadata in flight: concurrent readers of one bucket share the load of the first.
-pub type BucketLoads = s3lite_rt::singleflight::Group<(BucketMetadata, Option<s3lite_errkit::Shared>)>;
+pub(crate) type BucketLoads = s3lite_rt::singleflight::Group<(BucketMetadata, Option<s3lite_errkit::Shared>)>;
 
-pub type BucketMetaSlot = &'static Svc<BucketMetadataSys>;
+pub(crate) type BucketMetaSlot = &'static Svc<BucketMetadataSys>;
 
 // BucketMetadataSys captures all bucket metadata for a given cluster.
 pub struct BucketMetadataSys {
@@ -85,13 +85,13 @@ impl BucketMetadataSysData {
     // caller to hold sys.Lock. A bucket that is resident keeps its last loaded
     // metadata through a failed refresh, exactly like every other bucket
     // configuration, so the set only ever holds non-resident buckets.
-    pub fn note_load_failure(&mut self, bucket: &str) {
+    pub(crate) fn note_load_failure(&mut self, bucket: &str) {
         if !self.metadata_map.contains_key(bucket) {
             self.load_failed.insert(bucket.to_string(), ());
         }
     }
 
-    pub fn clear_load_failure(&mut self, bucket: &str) { self.load_failed.remove(bucket); }
+    pub(crate) fn clear_load_failure(&mut self, bucket: &str) { self.load_failed.remove(bucket); }
 }
 
 impl BucketMetadataSys {
@@ -210,7 +210,7 @@ impl BucketMetadataSys {
     }
 
     // Persists the change and tells the peers about it once the metadata lock is released.
-    pub async fn commit_change(&self, ctx: &Ctx, mut change: BucketConfigChange<'_>) -> Result<BucketMetadataUpdate> {
+    pub(crate) async fn commit_change(&self, ctx: &Ctx, mut change: BucketConfigChange<'_>) -> Result<BucketMetadataUpdate> {
         let obj_api = self.object_layer_for(change.bucket)?;
         // Load deletions without parsed caches (notably quota), and compare the
         // six replicated fields against the raw document under the same lock.
@@ -229,7 +229,7 @@ impl BucketMetadataSys {
     }
 
     // The unchanged update when the change leaves the metadata as it is.
-    pub async fn update_under_lock(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, mut change: BucketConfigChange<'_>) -> Result<BucketMetadataUpdate> {
+    pub(crate) async fn update_under_lock(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, mut change: BucketConfigChange<'_>) -> Result<BucketMetadataUpdate> {
         let (lock_ctx, unlock) = lock_bucket_metadata(self.app, ctx, obj_api, change.bucket).await?;
         let _unlock = scopeguard::guard(unlock, |release| release());
         let mut metadata = self.load_for_update(&lock_ctx, obj_api, change.bucket, change.parse).await?;
@@ -249,7 +249,7 @@ impl BucketMetadataSys {
     }
 
     // The object layer, when the server is up and the bucket is not a system one.
-    pub fn object_layer_for(&self, bucket: &str) -> Result<Arc<dyn ObjectLayer>> {
+    pub(crate) fn object_layer_for(&self, bucket: &str) -> Result<Arc<dyn ObjectLayer>> {
         let Some(obj_api) = self.app.infra.object_layer() else {
             return Err(PeerError::ServerNotInitialized.into());
         };
@@ -260,7 +260,7 @@ impl BucketMetadataSys {
     }
 
     // Puts the change into the metadata; the time stamp the change is recorded with, or None when it leaves the metadata as it is.
-    pub async fn apply_change(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, metadata: &mut BucketMetadata, change: &BucketConfigChange<'_>) -> Result<Option<Timestamp>> {
+    pub(crate) async fn apply_change(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, metadata: &mut BucketMetadata, change: &BucketConfigChange<'_>) -> Result<Option<Timestamp>> {
         if !is_replicated_bucket_config(change.file) {
             let updated_at = utc_now();
             self.apply_other_config(metadata, change, updated_at).await?;
@@ -273,7 +273,7 @@ impl BucketMetadataSys {
     }
 
     // The files that are not under the site replication ordering contract.
-    pub async fn apply_other_config(&self, metadata: &mut BucketMetadata, change: &BucketConfigChange<'_>, updated_at: Timestamp) -> Result<()> {
+    pub(crate) async fn apply_other_config(&self, metadata: &mut BucketMetadata, change: &BucketConfigChange<'_>, updated_at: Timestamp) -> Result<()> {
         match change.file {
             BUCKET_NOTIFICATION_CONFIG => {
                 metadata.notification_config_xml = change.data.clone();
@@ -293,7 +293,7 @@ impl BucketMetadataSys {
         Ok(())
     }
 
-    pub async fn encrypt_bucket_targets(&self, metadata: &mut BucketMetadata, data: &[u8], updated_at: Timestamp) -> Result<()> {
+    pub(crate) async fn encrypt_bucket_targets(&self, metadata: &mut BucketMetadata, data: &[u8], updated_at: Timestamp) -> Result<()> {
         let kms_context = bucket_targets_kms_context(&metadata.name);
         let (encrypted, encrypted_meta) = encrypt_bucket_metadata(self.app, &metadata.name, data, kms_context)
             .await
@@ -307,7 +307,7 @@ impl BucketMetadataSys {
 
     // The time stamp a replicated change is recorded with: the source time of the event, or a local one when the
     // event has none. None when the change predates the creation of the bucket.
-    pub async fn replicated_update_time(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, metadata: &mut BucketMetadata, change: &BucketConfigChange<'_>) -> Result<Option<Timestamp>> {
+    pub(crate) async fn replicated_update_time(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, metadata: &mut BucketMetadata, change: &BucketConfigChange<'_>) -> Result<Option<Timestamp>> {
         let log_note = |reason: &str, source_time: Timestamp, created: Timestamp, detail: &str| {
             log_bucket_config_replication(ctx, ReplicationNote { bucket: change.bucket, file: change.file, reason, source_time, created, detail });
         };
@@ -356,7 +356,7 @@ pub async fn lock_bucket_metadata(app: &AppState, ctx: &Ctx, object_api: &Arc<dy
     lock_bucket_metadata_with_timeout(&app.buckets, ctx, object_api, bucket, &app.infra.operation_timeout).await
 }
 
-pub async fn lock_bucket_metadata_with_timeout(buckets: &BucketsState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, bucket: &str, timeout: &DynamicTimeout) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
+pub(crate) async fn lock_bucket_metadata_with_timeout(buckets: &BucketsState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, bucket: &str, timeout: &DynamicTimeout) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
     let lock = object_api.new_ns_lock(object_api.sys_dirs().meta(), &[&path_join(&[BUCKET_META_PREFIX, bucket, "metadata.lock"])]);
     if let Some(hook) = buckets.lock_bucket_metadata_acquire_hook.load_full() {
         (*hook)(bucket);
@@ -368,7 +368,7 @@ pub async fn lock_bucket_metadata_with_timeout(buckets: &BucketsState, ctx: &Ctx
 
 /// Context value: the bucket whose metadata lock the context holds.
 #[derive(Clone, Debug)]
-pub struct BucketMetadataLockedBucket(pub String);
+pub(crate) struct BucketMetadataLockedBucket(pub String);
 
 pub fn bucket_metadata_lock_held(ctx: &Ctx, bucket: &str) -> bool {
     let locked_bucket = ctx.value::<BucketMetadataLockedBucket>().map_or_default(|locked| locked.0);

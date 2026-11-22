@@ -38,7 +38,7 @@ pub fn is_compressible(config: &ConfigState, header: &::http::HeaderMap, object:
 }
 
 // Eliminate the non-compressible objects.
-pub fn exclude_for_compression(header: &::http::HeaderMap, object: &str, cfg: &compress::Config) -> bool {
+pub(crate) fn exclude_for_compression(header: &::http::HeaderMap, object: &str, cfg: &compress::Config) -> bool {
     let obj_str = object;
     let content_type = header
         .get(xhttp::CONTENT_TYPE)
@@ -84,7 +84,7 @@ pub fn exclude_for_compression(header: &::http::HeaderMap, object: &str, cfg: &c
 // Utility which returns if a string is present in the list.
 // Comparison is case insensitive. Explicit short-circuit if
 // the list contains the wildcard "*".
-pub fn has_string_suffix_in_slice<S: AsRef<str>>(str: &str, list: &[S]) -> bool {
+pub(crate) fn has_string_suffix_in_slice<S: AsRef<str>>(str: &str, list: &[S]) -> bool {
     let str = str.to_lowercase();
     for item in list.iter() {
         let item = item.as_ref();
@@ -100,7 +100,7 @@ pub fn has_string_suffix_in_slice<S: AsRef<str>>(str: &str, list: &[S]) -> bool 
 }
 
 // Returns true if any of the given wildcard patterns match the matchStr.
-pub fn has_pattern<S: AsRef<str>>(patterns: &[S], match_str: &str) -> bool {
+pub(crate) fn has_pattern<S: AsRef<str>>(patterns: &[S], match_str: &str) -> bool {
     for pattern in patterns.iter() {
         let ok = wildcard::match_simple(pattern.as_ref(), match_str);
         if ok {

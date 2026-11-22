@@ -118,7 +118,7 @@ pub fn object_err_view<'a>(err: &'a Error, parameters: &[&str]) -> ObjectErrView
 }
 
 // respToObjectError is the object layer error that `err` converts to, or None when `err` is kept as it is.
-pub fn resp_to_object_error(err: &Error, parameters: &[&str]) -> Option<Error> {
+pub(crate) fn resp_to_object_error(err: &Error, parameters: &[&str]) -> Option<Error> {
     let [bucket, object, version_id] = [0, 1, 2].map(|i| parameters.get(i).copied().unwrap_or(""));
     if xnet::is_network_or_host_down(err, false) {
         return Some(Error::new(BackendDown { err: err.to_string() }));
@@ -195,7 +195,7 @@ pub use crate::domain::kernel::objnames::{path2_bucket_object, path2_bucket_obje
 
 // cloneMSS will clone a map[string]string.
 // If input is nil an empty map is returned, not nil.
-pub fn clone_mss(source: &HashMap<String, String>) -> HashMap<String, String> {
+pub(crate) fn clone_mss(source: &HashMap<String, String>) -> HashMap<String, String> {
     let mut copy: HashMap<String, String> = HashMap::with_capacity(source.len());
     copy.extend(source.iter().map(|(k, value)| (k.clone(), value.clone())));
     copy
@@ -244,7 +244,7 @@ pub use crate::domain::kernel::objnames::{GLOBAL_MAX_PART_ID, SLASH_PATH_SEPARAT
 // Directory-object / part-id helpers and the small pure helpers (moved down into the kernel, W3 relocation R1).
 pub use crate::domain::kernel::miscutil::{utc_now, ceil_frac, ItemOrErr, unwrap_all};
 pub use crate::domain::kernel::objnames::{decode_dir_object, encode_dir_object, is_dir_object, is_max_part_id};
-pub const GLOBAL_MIN_PART_SIZE: i64 = 5 * units::MIB;
+pub(crate) const GLOBAL_MIN_PART_SIZE: i64 = 5 * units::MIB;
 
 // isMaxObjectSize - verify if max object size
 pub fn is_max_object_size(size: i64) -> bool {
@@ -252,6 +252,6 @@ pub fn is_max_object_size(size: i64) -> bool {
 }
 
 // Check if part size is more than or equal to minimum allowed size.
-pub fn is_min_allowed_part_size(size: i64) -> bool {
+pub(crate) fn is_min_allowed_part_size(size: i64) -> bool {
     size >= GLOBAL_MIN_PART_SIZE
 }

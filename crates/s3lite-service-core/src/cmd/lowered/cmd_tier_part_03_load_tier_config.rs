@@ -14,7 +14,7 @@ use crate::cmd::read_config;
 use s3lite_ctx::Ctx;
 
 // loadTierConfig loads remote tier configuration from objAPI.
-pub async fn load_tier_config(app: &'static AppState, ctx: &Ctx, obj_api: &dyn ObjectLayer) -> Result<TierConfigMgr> {
+pub(crate) async fn load_tier_config(app: &'static AppState, ctx: &Ctx, obj_api: &dyn ObjectLayer) -> Result<TierConfigMgr> {
     // if objAPI == nil { return nil, PeerError::ServerNotInitialized } -- &dyn is never nil in Rust
 
     let data = read_config(ctx, &obj_api, &TIER_CONFIG_PATH).await?;

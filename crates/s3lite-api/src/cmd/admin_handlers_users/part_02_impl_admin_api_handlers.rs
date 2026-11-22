@@ -131,7 +131,7 @@ impl AdminAPIHandlers {
     }
 
     // GetGroup - GET /api/v1/groups/{group}
-    pub async fn get_group(&self, call: AdminCall) -> AdminResult {
+    pub(crate) async fn get_group(&self, call: AdminCall) -> AdminResult {
         call.auth(policy::GET_GROUP_ADMIN_ACTION).await?;
         let gdesc = call.or_fail(self.app.iam.iam_sys.get_group_description(&call.var("group")).await)?;
         call.ok_json(&gdesc)

@@ -199,7 +199,7 @@ impl BucketMetadata {
         self.default_timestamps();
     }
 
-    pub async fn convert_legacy_configs(&mut self, config: &ConfigState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, configs: &HashMap<String, Vec<u8>>) -> Result<()> {
+    pub(crate) async fn convert_legacy_configs(&mut self, config: &ConfigState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, configs: &HashMap<String, Vec<u8>>) -> Result<()> {
         self.apply_legacy_configs(configs);
 
         self.save(config, ctx, object_api).await?;

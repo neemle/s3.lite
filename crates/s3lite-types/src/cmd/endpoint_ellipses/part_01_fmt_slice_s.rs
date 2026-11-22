@@ -280,7 +280,7 @@ pub(crate) fn get_all_sets(set_drive_count: u64, args: &[String]) -> Result<Vec<
 pub const ENV_ERASURE_SET_DRIVE_COUNT: &str = "S3LITE_ERASURE_SET_DRIVE_COUNT";
 
 #[derive(Debug, Clone, Default)]
-pub struct EllipsesNode {
+pub(crate) struct EllipsesNode {
     pub node_name: String,
     pub disks: Vec<String>,
 }

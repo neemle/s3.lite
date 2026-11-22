@@ -59,7 +59,7 @@ impl ErasureServerPools {
         self.self_ref.upgrade().expect("erasureServerPools dropped")
     }
 
-    pub fn single_pool(&self) -> bool {
+    pub(crate) fn single_pool(&self) -> bool {
         self.server_pools.len() == 1
     }
 }
@@ -234,7 +234,7 @@ impl ErasureServerPools {
         }
     }
 
-    pub async fn cleanup_stale_mp_cache(&self, ctx: &Ctx) {
+    pub(crate) async fn cleanup_stale_mp_cache(&self, ctx: &Ctx) {
         let timer = tokio::time::sleep(self.deps.cfg.api_config.get_stale_uploads_cleanup_interval());
         tokio::pin!(timer);
 

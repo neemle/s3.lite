@@ -159,7 +159,7 @@ impl IlmExpiryReport<'_> {
         (self.trace_fn)(ILM_EXPIRY, details, Some(error));
     }
 
-    pub fn audit_and_log(&self, reason: String, error: &Error) {
+    pub(crate) fn audit_and_log(&self, reason: String, error: &Error) {
         let object = self.object;
         let mut tags = new_lifecycle_audit_event(self.source, self.event.clone()).tags();
         tags.insert("version-id".to_string(), object.version_id.clone());

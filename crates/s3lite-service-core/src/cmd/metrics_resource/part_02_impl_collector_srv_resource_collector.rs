@@ -27,7 +27,7 @@ impl prom::SampleSource for SrvResourceCollector {
 
 // newSrvResourceCollector describes the collector
 // and returns reference of s3.lite resource Collector
-pub fn new_srv_resource_collector(app: &'static AppState, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> Arc<SrvResourceCollector> {
+pub(crate) fn new_srv_resource_collector(app: &'static AppState, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> Arc<SrvResourceCollector> {
     Arc::new(SrvResourceCollector { app, metrics_groups })
 }
 

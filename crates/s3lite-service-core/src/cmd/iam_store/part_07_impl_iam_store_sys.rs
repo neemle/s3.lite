@@ -50,7 +50,7 @@ impl IAMStoreSys {
 
     // UserNotificationHandler - handles updating a user/STS account/service account
     // from storage.
-    pub async fn user_notification_handler(&self, ctx: &Ctx, access_key: &str, user_type: IAMUserType) -> Result<()> {
+    pub(crate) async fn user_notification_handler(&self, ctx: &Ctx, access_key: &str, user_type: IAMUserType) -> Result<()> {
         if access_key.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -345,7 +345,7 @@ impl IAMStoreSys {
 
     // revokeTempUser applies an immutable token's replicated tombstone without
     // touching the parent, its policies, or other (including newer) tokens.
-    pub async fn revoke_temp_user(&self, ctx: &Ctx, key: &str, expires_at: Timestamp) -> Result<()> {
+    pub(crate) async fn revoke_temp_user(&self, ctx: &Ctx, key: &str, expires_at: Timestamp) -> Result<()> {
         let mut cache = self.lock().await;
         let mut identity = UserIdentity { version: 1, deleted: true, expires_at, ..Default::default() };
         self.save_user_identity(ctx, &mut cache, StoredIdentityKey::new(key, STS_USER), &mut identity).await?;
@@ -358,7 +358,7 @@ impl IAMStoreSys {
     // DeleteUsers - given a set of users or access keys, deletes them along with
     // any derived credentials (STS or service accounts) and any associated policy
     // mappings.
-    pub async fn delete_users(&self, ctx: &Ctx, users: Vec<String>) -> Result<()> {
+    pub(crate) async fn delete_users(&self, ctx: &Ctx, users: Vec<String>) -> Result<()> {
         let targets = Self::deletion_targets(&self.rlock(), &set::create_string_set(users));
         let mut failures: Vec<Option<Error>> = Vec::new();
         for (key, user_type) in &targets {
@@ -395,7 +395,7 @@ impl IAMStoreSys {
 
 // ParentUserInfo contains extra info about a the parent user.
 #[derive(Default, Clone)]
-pub struct ParentUserInfo {
+pub(crate) struct ParentUserInfo {
     pub sub_claim_value: String,
     pub role_arns: set::StringSet,
 }

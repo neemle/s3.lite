@@ -19,30 +19,30 @@ pub fn metric_name_unmarshal_msg<'a>(value: &mut MetricName, bytes: &'a [u8]) ->
     msgp::wrap(msgp::read_value_into(bytes, value, msgp::read_string_bytes), &["MetricName"])
 }
 
-pub fn metric_namespace_marshal_msg(value: &MetricNamespace, bytes: Vec<u8>) -> Result<Vec<u8>> {
+pub(crate) fn metric_namespace_marshal_msg(value: &MetricNamespace, bytes: Vec<u8>) -> Result<Vec<u8>> {
     let output = bytes;
     Ok(msgp::append_string(output, value))
 }
 
-pub fn metric_namespace_unmarshal_msg<'a>(value: &mut MetricNamespace, bytes: &'a [u8]) -> Result<&'a [u8]> {
+pub(crate) fn metric_namespace_unmarshal_msg<'a>(value: &mut MetricNamespace, bytes: &'a [u8]) -> Result<&'a [u8]> {
     msgp::wrap(msgp::read_value_into(bytes, value, msgp::read_string_bytes), &["MetricNamespace"])
 }
 
-pub fn metric_subsystem_marshal_msg(value: &MetricSubsystem, bytes: Vec<u8>) -> Result<Vec<u8>> {
+pub(crate) fn metric_subsystem_marshal_msg(value: &MetricSubsystem, bytes: Vec<u8>) -> Result<Vec<u8>> {
     let output = bytes;
     Ok(msgp::append_string(output, value))
 }
 
-pub fn metric_subsystem_unmarshal_msg<'a>(value: &mut MetricSubsystem, bytes: &'a [u8]) -> Result<&'a [u8]> {
+pub(crate) fn metric_subsystem_unmarshal_msg<'a>(value: &mut MetricSubsystem, bytes: &'a [u8]) -> Result<&'a [u8]> {
     msgp::wrap(msgp::read_value_into(bytes, value, msgp::read_string_bytes), &["MetricSubsystem"])
 }
 
-pub fn metric_type_v2_marshal_msg(value: &MetricTypeV2, bytes: Vec<u8>) -> Result<Vec<u8>> {
+pub(crate) fn metric_type_v2_marshal_msg(value: &MetricTypeV2, bytes: Vec<u8>) -> Result<Vec<u8>> {
     let output = bytes;
     Ok(msgp::append_string(output, value))
 }
 
-pub fn metric_type_v2_unmarshal_msg<'a>(value: &mut MetricTypeV2, bytes: &'a [u8]) -> Result<&'a [u8]> {
+pub(crate) fn metric_type_v2_unmarshal_msg<'a>(value: &mut MetricTypeV2, bytes: &'a [u8]) -> Result<&'a [u8]> {
     msgp::wrap(msgp::read_value_into(bytes, value, msgp::read_string_bytes), &["MetricTypeV2"])
 }
 

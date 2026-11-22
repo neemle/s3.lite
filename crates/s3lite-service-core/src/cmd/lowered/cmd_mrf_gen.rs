@@ -57,16 +57,16 @@ impl PartialOperation {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.pool_index, msgp::read_int_bytes), &["PoolIndex"])
     }
 
-    pub fn decode_field_queued<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_queued<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.queued, msgp::read_go_time_bytes), &["Queued"])
     }
 
-    pub fn decode_field_bitrot_scan<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_bitrot_scan<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.bitrot_scan, msgp::read_bool_bytes), &["BitrotScan"])
     }
 }
 
-pub const PARTIAL_OPERATION_FIELDS: &[msgp::FieldDecoder<PartialOperation>] = &[
+pub(crate) const PARTIAL_OPERATION_FIELDS: &[msgp::FieldDecoder<PartialOperation>] = &[
     msgp::FieldDecoder { name: "Bucket", bit: 0, decode: PartialOperation::decode_field_bucket },
     msgp::FieldDecoder { name: "Object", bit: 0, decode: PartialOperation::decode_field_object },
     msgp::FieldDecoder { name: "VersionID", bit: 0, decode: PartialOperation::decode_field_version_id },

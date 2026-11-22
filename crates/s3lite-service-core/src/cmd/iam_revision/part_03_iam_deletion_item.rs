@@ -214,7 +214,7 @@ impl PeerReplay<'_> {
 }
 
 impl SiteReplicationSys {
-    pub async fn heal_iam_deletions(&self, ctx: &Ctx) -> Result<()> {
+    pub(crate) async fn heal_iam_deletions(&self, ctx: &Ctx) -> Result<()> {
         let started = Timestamp::now();
         // TODO(port): Go uses a deferred closure to record metrics on every return; emulated by running body in an inner async block
         let outcome = self.heal_iam_deletions_inner(ctx).await;
@@ -264,36 +264,36 @@ pub fn iam_replication_marker(item: &IamReplicationItem) -> (String, String) {
 }
 
 impl IAMStoreSys {
-    pub async fn save_policy_doc(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, policy_name: &str, policy_doc: &mut PolicyDoc) -> Result<()> {
+    pub(crate) async fn save_policy_doc(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, policy_name: &str, policy_doc: &mut PolicyDoc) -> Result<()> {
         self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &get_policy_doc_path(policy_name), opts: vec![] }, policy_doc).await
     }
 
-    pub async fn save_mapped_policy(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: MappedPolicyKey<'_>, mapped_policy: &mut MappedPolicy) -> Result<()> {
+    pub(crate) async fn save_mapped_policy(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: MappedPolicyKey<'_>, mapped_policy: &mut MappedPolicy) -> Result<()> {
         let path = get_mapped_policy_path(key.name, key.user_type, key.is_group);
         self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &path, opts: vec![] }, mapped_policy).await
     }
 
-    pub async fn save_user_identity(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, user: StoredIdentityKey<'_>, identity: &mut UserIdentity) -> Result<()> {
+    pub(crate) async fn save_user_identity(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, user: StoredIdentityKey<'_>, identity: &mut UserIdentity) -> Result<()> {
         let target = IamRevisionTarget { path: &get_user_identity_path(user.access_key, user.user_type), opts: vec![] };
         self.save_iam_revision(ctx, cache, target, identity).await
     }
 
-    pub async fn save_group_info(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str, group_info: &mut GroupInfo) -> Result<()> {
+    pub(crate) async fn save_group_info(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str, group_info: &mut GroupInfo) -> Result<()> {
         self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &get_group_info_path(name), opts: vec![] }, group_info).await
     }
 
-    pub async fn delete_policy_doc(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str) -> Result<()> {
+    pub(crate) async fn delete_policy_doc(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str) -> Result<()> {
         let target = IamRevisionTarget { path: &get_policy_doc_path(name), opts: vec![] };
         self.save_iam_revision(ctx, cache, target, &mut PolicyDoc { version: 1, deleted: true, ..Default::default() }).await
     }
 
-    pub async fn delete_mapped_policy(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: MappedPolicyKey<'_>) -> Result<()> {
+    pub(crate) async fn delete_mapped_policy(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: MappedPolicyKey<'_>) -> Result<()> {
         let path = get_mapped_policy_path(key.name, key.user_type, key.is_group);
         let mut deleted = MappedPolicy { version: 1, deleted: true, ..Default::default() };
         self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &path, opts: vec![] }, &mut deleted).await
     }
 
-    pub async fn delete_user_identity(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str, user_type: IAMUserType) -> Result<()> {
+    pub(crate) async fn delete_user_identity(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str, user_type: IAMUserType) -> Result<()> {
         let target = IamRevisionTarget { path: &get_user_identity_path(name, user_type), opts: vec![] };
         self.save_iam_revision(ctx, cache, target, &mut UserIdentity { version: 1, deleted: true, ..Default::default() }).await
     }
@@ -302,7 +302,7 @@ impl IAMStoreSys {
 // Called under the identity's distributed revision lock, after verifying that
 // its immutable STS token (or early-revocation retention) has expired. Only the
 // old token-key mapping is removed; the reusable parent mapping is unaffected.
-pub async fn expire_iamsts_config(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<()> {
+pub(crate) async fn expire_iamsts_config(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<()> {
     let key = trim_iam_key(path, IAM_CONFIG_STS_PREFIX, &format!("/{IAM_IDENTITY_FILE}"));
     if let Err(error) = store.delete_iam_config(ctx, &get_mapped_policy_path(key, STS_USER, false)).await
         && !s3lite_errkit::has(&error, &ConfigError::NotFound) {
@@ -312,18 +312,18 @@ pub async fn expire_iamsts_config(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &s
 }
 
 #[derive(Default)]
-pub struct IamExpirationCleanupState {
+pub(crate) struct IamExpirationCleanupState {
     pub failed: AtomicBool,
 }
 
-pub fn with_iam_expiration_cleanup(ctx: &Ctx) -> Ctx {
+pub(crate) fn with_iam_expiration_cleanup(ctx: &Ctx) -> Ctx {
     if ctx.value::<Arc<IamExpirationCleanupState>>().is_some() {
         return ctx.clone();
     }
     ctx.with_value(Arc::new(IamExpirationCleanupState::default()))
 }
 
-pub async fn best_effort_iam_expiration(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) {
+pub(crate) async fn best_effort_iam_expiration(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) {
     let state = ctx.value::<Arc<IamExpirationCleanupState>>();
     if ctx.err().is_some() || (state.is_some() && state.as_ref().unwrap().failed.load(Ordering::SeqCst)) {
         return;

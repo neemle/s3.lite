@@ -8,14 +8,14 @@ use s3lite_ctx::Ctx;
 use crate::internal::config;
 
 // configLogOnceConsoleFn adapts configLogOnceConsoleIf to the logger targets' LogOnce callback.
-pub fn config_log_once_console_fn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, &Error, &str) + Send + Sync> {
+pub(crate) fn config_log_once_console_fn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, &Error, &str) + Send + Sync> {
     Arc::new(|ctx: tokio_util::sync::CancellationToken, err: &Error, id: &str| {
         config_log_once_console_if(&Ctx::from(ctx), err, id, &[]);
     })
 }
 
 // configLogOnceFn adapts configLogOnceIf to the logger targets' LogOnce callback.
-pub fn config_log_once_fn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, &Error, &str) + Send + Sync> {
+pub(crate) fn config_log_once_fn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, &Error, &str) + Send + Sync> {
     Arc::new(|ctx: tokio_util::sync::CancellationToken, err: &Error, id: &str| {
         config_log_once_if(&Ctx::from(ctx), err, id, &[]);
     })

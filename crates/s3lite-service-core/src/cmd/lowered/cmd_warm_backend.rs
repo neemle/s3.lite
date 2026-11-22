@@ -16,7 +16,7 @@ use crate::cmd::tier_log_if;
 use s3lite_admin_types as admin_types;
 
 /// The backend specific part of a tier configuration (its type names which one is set).
-pub fn section_of<Section: Clone>(section: &Option<Section>, tier: &str) -> Result<Section> {
+pub(crate) fn section_of<Section: Clone>(section: &Option<Section>, tier: &str) -> Result<Section> {
     section.clone().ok_or_else(|| anyhow!("the backend configuration of tier {tier} is missing"))
 }
 

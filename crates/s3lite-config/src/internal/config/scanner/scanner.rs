@@ -12,17 +12,17 @@ pub(crate) const ENV_SPEED: &str = "S3LITE_SCANNER_SPEED";
 pub(crate) const IDLE_SPEED: &str = "idle_speed";
 pub(crate) const ENV_IDLE_SPEED: &str = "S3LITE_SCANNER_IDLE_SPEED";
 
-pub const EXCESS_VERSIONS: &str = "alert_excess_versions";
+pub(crate) const EXCESS_VERSIONS: &str = "alert_excess_versions";
 pub(crate) const ENV_EXCESS_VERSIONS: &str = "S3LITE_SCANNER_ALERT_EXCESS_VERSIONS";
 
-pub const EXCESS_FOLDERS: &str = "alert_excess_folders";
+pub(crate) const EXCESS_FOLDERS: &str = "alert_excess_folders";
 pub(crate) const ENV_EXCESS_FOLDERS: &str = "S3LITE_SCANNER_ALERT_EXCESS_FOLDERS";
 
 // All below are deprecated in October 2022 and
 // replaced them with a single speed parameter
-pub const DELAY: &str = "delay";
-pub const MAX_WAIT: &str = "max_wait";
-pub const CYCLE: &str = "cycle";
+pub(crate) const DELAY: &str = "delay";
+pub(crate) const MAX_WAIT: &str = "max_wait";
+pub(crate) const CYCLE: &str = "cycle";
 pub(crate) const ENV_DELAY: &str = "S3LITE_SCANNER_DELAY";
 pub(crate) const ENV_CYCLE: &str = "S3LITE_SCANNER_CYCLE";
 pub(crate) const ENV_DELAY_LEGACY: &str = "S3LITE_CRAWLER_DELAY";

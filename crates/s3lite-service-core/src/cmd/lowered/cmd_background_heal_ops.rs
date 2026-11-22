@@ -107,7 +107,7 @@ pub async fn init_background_healing(app: &'static AppState, ctx: &Ctx, obj_api:
 
 impl HealRoutine {
     // Heals what the task names: the disk format, a bucket or an object. The result is kept when the heal failed.
-    pub async fn run_heal_task(ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, task: &HealTask) -> (admin_types::HealResultItem, Option<Error>) {
+    pub(crate) async fn run_heal_task(ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, task: &HealTask) -> (admin_types::HealResultItem, Option<Error>) {
         if task.bucket == NOP_HEAL {
             return (admin_types::HealResultItem::default(), Some(StorageError::SkipFile.into()));
         }

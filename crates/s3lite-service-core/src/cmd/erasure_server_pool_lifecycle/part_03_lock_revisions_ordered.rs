@@ -9,7 +9,7 @@ use super::*;
 // lockRevisionsOrdered reports whether the copies of a version agree on the
 // legal hold and on the retention, each on its own, or carry revisions with
 // distinct valid timestamps, so that the newest one is known.
-pub fn lock_revisions_ordered(copies: &[PoolObjInfo]) -> bool {
+pub(crate) fn lock_revisions_ordered(copies: &[PoolObjInfo]) -> bool {
     let states: Vec<ObjectLockState> = copies.iter().map(|copy| lifecycle_lock_state(&copy.obj_info.user_defined)).collect();
     revisions_ordered(states.iter().map(|state| (state.legal_hold.clone(), state.legal_hold_timestamp.clone())))
         && revisions_ordered(states.iter().map(|state| (format!("{}\x00{}", state.mode, state.retain_until), state.retention_timestamp.clone())))
@@ -35,7 +35,7 @@ fn revisions_ordered(revisions: impl Iterator<Item = (String, String)>) -> bool 
 // replicationStatesAgree reports whether the copies of a version carry the
 // same replication and purge state. The per-target states are compared as
 // parsed, regardless of their order.
-pub fn replication_states_agree(copies: &[PoolObjInfo]) -> bool {
+pub(crate) fn replication_states_agree(copies: &[PoolObjInfo]) -> bool {
     let first = &copies[0].obj_info;
     for copy in &copies[1..] {
         let object_info = &copy.obj_info;
@@ -62,7 +62,7 @@ impl ErasureServerPools {
     // still applies to object with the versions it has in all pools, see
     // lifecycleAllPools.expiryApplies, and the Object Lock state with which it
     // approved the expiry of a version.
-    pub async fn check_expiry_all_pools(&self, ctx: &Ctx, bucket: &str, object: &str, options: &ObjectOptions) -> Result<ObjectLockState> {
+    pub(crate) async fn check_expiry_all_pools(&self, ctx: &Ctx, bucket: &str, object: &str, options: &ObjectOptions) -> Result<ObjectLockState> {
         let all = LifecycleAllPools::load(self, ctx, bucket, object).await;
         all.expiry_applies(bucket, object, options)?;
         Ok(all.protection(&options.version_id))
@@ -103,7 +103,7 @@ impl LifecycleAllPools {
     //     expire;
     //   - a version (VersionID) has to expire by itself: a noncurrent version,
     //     or a delete marker without noncurrent versions.
-    pub fn expiry_applies(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
+    pub(crate) fn expiry_applies(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
         if let Some(history_err) = &self.err {
             if is_err_read_quorum(history_err) {
                 return Err(Error::new(InsufficientWriteQuorum { ..Default::default() }));
@@ -145,7 +145,7 @@ impl ErasureServerPools {
     // restored copy expires by its own restore date. Without versions each copy
     // of an object is a write of its own, and a set rechecks the rule on its
     // copy (deleteObjectFromAllPools).
-    pub fn expiry_needs_all_pools(&self, options: &ObjectOptions) -> bool {
+    pub(crate) fn expiry_needs_all_pools(&self, options: &ObjectOptions) -> bool {
         if !options.expiration.expire || self.single_pool() || options.transition.expire_restored {
             return false;
         }
@@ -238,7 +238,7 @@ impl ErasureServerPools {
     // expiry, which reads the history again under the object lock before it
     // deletes anything. A read error is kept, so every due version of that key
     // moves.
-    pub async fn migration_expiry_applies(&self, ctx: &Ctx, object_info: &ObjectInfo, event: &lifecycle::Event, history: &mut MigrationHistory) -> bool {
+    pub(crate) async fn migration_expiry_applies(&self, ctx: &Ctx, object_info: &ObjectInfo, event: &lifecycle::Event, history: &mut MigrationHistory) -> bool {
         let mut options = self.migration_expiry_options(object_info, event).await;
         if event.action.delete_all() {
             // A whole-key purge cannot handle any live tier revision, including
@@ -277,7 +277,7 @@ impl MigrationHistory {
     // Load before moving the first version: moving a hot version can overwrite a
     // minority tier revision in the destination, turning it into a free record.
     // That must not change the whole-key expiry decision halfway through a walk.
-    pub async fn load_tier(&mut self, ctx: &Ctx, erasure_server_pools: &ErasureServerPools, bucket: &str, object: &str) {
+    pub(crate) async fn load_tier(&mut self, ctx: &Ctx, erasure_server_pools: &ErasureServerPools, bucket: &str, object: &str) {
         if self.tier_loaded {
             return;
         }

@@ -18,7 +18,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerBucketMakeWithVersioningHandler - creates bucket and enables versioning.
-    pub async fn peer_bucket_make_with_versioning_handler(&self, bucket: &str, options: MakeBucketOptions) -> Result<()> {
+    pub(crate) async fn peer_bucket_make_with_versioning_handler(&self, bucket: &str, options: MakeBucketOptions) -> Result<()> {
         let obj_api = self.object_layer()?;
 
         self.create_bucket_if_absent(&obj_api, bucket, &options).await.map_err(|error| self.make_bucket_failure(error))?;
@@ -63,7 +63,7 @@ impl SiteReplicationSys {
 
     /// PeerBucketConfigureReplHandler - configures replication remote and
     /// replication rules to all other peers for the local bucket.
-    pub async fn peer_bucket_configure_repl_handler(&self, replication: &ReplState, bucket: &str) -> Result<()> {
+    pub(crate) async fn peer_bucket_configure_repl_handler(&self, replication: &ReplState, bucket: &str) -> Result<()> {
         let deps = self.deps();
         let state = self.clone_state();
         let creds = state.get_peer_creds(deps.iam).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?;
@@ -79,7 +79,7 @@ impl SiteReplicationSys {
 
     /// PeerBucketDeleteHandler - deletes bucket on local in response to a delete
     /// bucket request from a peer.
-    pub async fn peer_bucket_delete_handler(&self, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
+    pub(crate) async fn peer_bucket_delete_handler(&self, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
         if !self.is_enabled() {
             return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
@@ -188,7 +188,7 @@ impl SiteReplicationSys {
 
     /// PeerAddPolicyHandler - copies IAM policy to local. A nil policy argument,
     /// causes the named policy to be deleted.
-    pub async fn peer_add_policy_handler(&self, policy_name: &str, new_policy: Option<policy::Policy>, updated_at: Timestamp) -> Result<()> {
+    pub(crate) async fn peer_add_policy_handler(&self, policy_name: &str, new_policy: Option<policy::Policy>, updated_at: Timestamp) -> Result<()> {
         let ctx = with_iam_replication_time(&GLOBAL_CONTEXT, updated_at);
         let iam_sys = &self.deps().iam.iam_sys;
         // skip overwrite of local update if peer sent stale info

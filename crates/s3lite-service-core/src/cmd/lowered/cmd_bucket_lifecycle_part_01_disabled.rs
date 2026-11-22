@@ -47,7 +47,7 @@ impl LifecycleSys {
 
 // The trace of one ILM operation on an object: the operation starts when the tracer is created and each reported event
 // is published on the trace bus when it has subscribers.
-pub struct IlmTracer {
+pub(crate) struct IlmTracer {
     pub start_time: Timestamp,
     pub object: ObjectInfo,
     pub tele: &'static TeleState,

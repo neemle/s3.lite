@@ -32,7 +32,7 @@ pub(crate) const X_REAL_IP: &str = "X-Real-IP";
 // RFC7239 defines a new "Forwarded: " header designed to replace the
 // existing use of X-Forwarded-* headers.
 // e.g. Forwarded: for=192.0.2.60;proto=https;by=203.0.113.43
-pub const FORWARDED: &str = "Forwarded";
+pub(crate) const FORWARDED: &str = "Forwarded";
 // Allows for a sub-match of the first value after 'for=' to the next
 // comma, semi-colon or space. The match is case-insensitive.
 pub(crate) static FOR_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?:for=)([^(;|,| )]+)(.*)").unwrap());
@@ -326,7 +326,7 @@ fn forwarded_scheme(forwarded: &str) -> String {
 // The scheme headers are deliberately not covered: GetSourceScheme feeds the
 // Location URL rather than a policy decision, and suppressing it would hand
 // http:// URLs to every deployment terminating TLS at a proxy.
-pub fn get_source_ip_from_headers(source_request: &SourceReq<'_>) -> String {
+pub(crate) fn get_source_ip_from_headers(source_request: &SourceReq<'_>) -> String {
     source_request.trust.source_ip_from_headers(source_request)
 }
 

@@ -25,7 +25,7 @@ pub fn is_stale_bucket_create(created_at: Timestamp, deleted_at: Timestamp) -> b
 }
 
 /// checkBucketCreateNotStale reads the deletion tombstone of `bucket` on this site and rejects a create that predates it.
-pub async fn check_bucket_create_not_stale(obj_api: &Arc<dyn ObjectLayer>, bucket: &str, created_at: Timestamp) -> Result<()> {
+pub(crate) async fn check_bucket_create_not_stale(obj_api: &Arc<dyn ObjectLayer>, bucket: &str, created_at: Timestamp) -> Result<()> {
     let options = BucketOptions { deleted: true, ..Default::default() };
     let deleted_at = match obj_api.get_bucket_info(&GLOBAL_CONTEXT, bucket, options).await {
         Ok(bi) if time_is_zero(&bi.created) => bi.deleted,

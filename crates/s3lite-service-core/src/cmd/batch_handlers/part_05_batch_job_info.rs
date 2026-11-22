@@ -94,18 +94,18 @@ pub fn batch_job_info_json(info: &BatchJobInfo) -> Result<Vec<u8>> {
 }
 
 pub const BATCH_REPL_NAME: &str = "batch-replicate.bin";
-pub const BATCH_REPL_FORMAT: u16 = 1;
-pub const BATCH_REPL_VERSION_V1: u16 = 1;
-pub const BATCH_REPL_VERSION: u16 = BATCH_REPL_VERSION_V1;
+pub(crate) const BATCH_REPL_FORMAT: u16 = 1;
+pub(crate) const BATCH_REPL_VERSION_V1: u16 = 1;
+pub(crate) const BATCH_REPL_VERSION: u16 = BATCH_REPL_VERSION_V1;
 // The envelope rejects old decoders before they can ignore Submitter.
 pub const BATCH_JOB_ENVELOPE: &str = "SILO-BATCH\x02";
 pub const BATCH_AUTHORIZED_REPORT_VERSION: u16 = 2;
 pub const BATCH_JOB_PREFIX: &str = "batch-jobs";
 pub const BATCH_JOB_REPORTS_PREFIX: &str = "batch-jobs/reports"; // batchJobPrefix + "/reports"
 
-pub const BATCH_REPL_JOB_API_VERSION: &str = "v1";
-pub const BATCH_REPL_JOB_DEFAULT_RETRIES: i64 = 3;
-pub const BATCH_REPL_JOB_DEFAULT_RETRY_DELAY: i64 = 1_000_000_000; // time.Second (ns)
+pub(crate) const BATCH_REPL_JOB_API_VERSION: &str = "v1";
+pub(crate) const BATCH_REPL_JOB_DEFAULT_RETRIES: i64 = 3;
+pub(crate) const BATCH_REPL_JOB_DEFAULT_RETRY_DELAY: i64 = 1_000_000_000; // time.Second (ns)
 
 pub fn get_job_path(job: &BatchJobRequest) -> String {
     path_join(&[BATCH_JOB_PREFIX, &job.id])

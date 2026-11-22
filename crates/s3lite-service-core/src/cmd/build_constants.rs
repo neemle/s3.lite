@@ -36,21 +36,21 @@ pub const RELEASE_TAG: &str = "DEVELOPMENT.GOGET";
 pub const COMMIT_ID: &str = "DEVELOPMENT.GOGET";
 
 /// CopyrightYear - dynamic value of the copyright end year
-pub const COPYRIGHT_YEAR: &str = "0000";
+pub(crate) const COPYRIGHT_YEAR: &str = "0000";
 
 /// SrvReleaseTagTimeLayout - release tag time layout.
-pub const SRV_RELEASE_TAG_TIME_LAYOUT: &str = "2006-01-02T15-04-05Z";
+pub(crate) const SRV_RELEASE_TAG_TIME_LAYOUT: &str = "2006-01-02T15-04-05Z";
 
 /// SrvOSARCH - OS and ARCH.
-pub static SRV_OSARCH: std::sync::LazyLock<String> =
+pub(crate) static SRV_OSARCH: std::sync::LazyLock<String> =
     std::sync::LazyLock::new(|| format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH));
 
 /// SrvReleaseBaseURL is retained for source compatibility. s3.lite does not
 /// provide an in-place update endpoint.
-pub const SRV_RELEASE_BASE_URL: &str = "";
+pub(crate) const SRV_RELEASE_BASE_URL: &str = "";
 
 /// SrvReleaseURL - release URL.
-pub static SRV_RELEASE_URL: std::sync::LazyLock<String> =
+pub(crate) static SRV_RELEASE_URL: std::sync::LazyLock<String> =
     std::sync::LazyLock::new(|| format!("{}{}{}", SRV_RELEASE_BASE_URL, *SRV_OSARCH, SLASH_SEPARATOR));
 
 /// SrvStoreName - s3.lite product name. The identifier is retained to avoid a
@@ -58,10 +58,10 @@ pub static SRV_RELEASE_URL: std::sync::LazyLock<String> =
 pub const SRV_STORE_NAME: &str = "s3.lite";
 
 /// SrvUAName - s3.lite user agent name.
-pub const SRV_UA_NAME: &str = "s3.lite";
+pub(crate) const SRV_UA_NAME: &str = "s3.lite";
 
 /// SrvBannerName - s3.lite banner name for startup message.
-pub const SRV_BANNER_NAME: &str = "s3.lite Object Storage Server";
+pub(crate) const SRV_BANNER_NAME: &str = "s3.lite Object Storage Server";
 
 /// SrvLicense - s3.lite server license.
-pub const SRV_LICENSE: &str = "GNU AGPLv3 - https://www.gnu.org/licenses/agpl-3.0.html";
+pub(crate) const SRV_LICENSE: &str = "GNU AGPLv3 - https://www.gnu.org/licenses/agpl-3.0.html";

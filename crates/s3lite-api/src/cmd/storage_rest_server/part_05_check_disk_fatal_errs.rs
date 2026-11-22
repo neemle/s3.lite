@@ -19,7 +19,7 @@ use super::*;
 // FIXME: This is an unusual function but serves its purpose for
 // now, need to revisit the overall erroring structure here.
 // Do not like it :-(
-pub fn log_fatal_errs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
+pub(crate) fn log_fatal_errs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
     DriveErrorReport { error: err, endpoint, exit }.log();
 }
 

@@ -10,20 +10,20 @@ use object_store::azure::MicrosoftAzureBuilder;
 use std::sync::Arc;
 
 /// The access tiers a blob can be uploaded with (`blob.PossibleAccessTierValues`).
-pub const AZURE_ACCESS_TIERS: [&str; 16] =
+pub(crate) const AZURE_ACCESS_TIERS: [&str; 16] =
     ["Archive", "Cold", "Cool", "Hot", "P10", "P15", "P20", "P30", "P4", "P40", "P50", "P6", "P60", "P70", "P80", "Premium"];
 
-pub struct WarmBackendAzure {
+pub(crate) struct WarmBackendAzure {
     pub tier: CloudTier,
 }
 
 // the configured storage class as an Azure access tier (empty when unset or not a known tier)
-pub fn access_tier(storage_class: &str) -> String {
+pub(crate) fn access_tier(storage_class: &str) -> String {
     AZURE_ACCESS_TIERS.iter().find(|tier| tier.eq_ignore_ascii_case(storage_class)).map_or_default(std::string::ToString::to_string)
 }
 
 #[derive(Clone, Default)]
-pub struct AzureConf {
+pub(crate) struct AzureConf {
     pub tier_azure: admin_types::TierAzure,
 }
 
@@ -47,7 +47,7 @@ impl AzureConf {
 
     /// The blob store of the configuration: shared key or service principal credentials, the default or the given
     /// endpoint (plain HTTP endpoints, as of the emulators and test servers, are allowed).
-    pub fn new_store(&self) -> Result<Arc<dyn object_store::ObjectStore>> {
+    pub(crate) fn new_store(&self) -> Result<Arc<dyn object_store::ObjectStore>> {
         let conf = &self.tier_azure;
         self.ensure_valid()?;
 
@@ -68,7 +68,7 @@ impl AzureConf {
     }
 }
 
-pub fn new_warm_backend_azure(conf: admin_types::TierAzure, _: &str) -> Result<WarmBackendAzure> {
+pub(crate) fn new_warm_backend_azure(conf: admin_types::TierAzure, _: &str) -> Result<WarmBackendAzure> {
     let store = AzureConf { tier_azure: conf.clone() }.new_store()?;
 
     Ok(WarmBackendAzure {

@@ -26,7 +26,7 @@ impl ErasureObjects {
 
 /// One namespace scan of an erasure set: the buckets go through a shuffled work queue, one scanner per usable drive takes
 /// buckets from it, and a saver owns the data usage cache of the set.
-pub struct NamespaceScan {
+pub(crate) struct NamespaceScan {
     set: ErasureObjects,
     ctx: Ctx,
     cycle: ScanCycle,

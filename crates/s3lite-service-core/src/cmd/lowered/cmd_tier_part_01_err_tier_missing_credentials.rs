@@ -24,16 +24,16 @@ use std::sync::LazyLock;
 use s3lite_admin_types as admin_types;
 use s3lite_promkit as prom;
 
-pub const TIER_CONFIG_FILE: &str = "tier-config.bin";
+pub(crate) const TIER_CONFIG_FILE: &str = "tier-config.bin";
 
-pub const TIER_CONFIG_FORMAT: u16 = 1;
+pub(crate) const TIER_CONFIG_FORMAT: u16 = 1;
 
-pub const TIER_CONFIG_V1: u16 = 1;
+pub(crate) const TIER_CONFIG_V1: u16 = 1;
 
-pub const TIER_CONFIG_VERSION: u16 = 2;
+pub(crate) const TIER_CONFIG_VERSION: u16 = 2;
 
 // tierConfigPath refers to remote tier config object name
-pub static TIER_CONFIG_PATH: LazyLock<String> = LazyLock::new(|| path_join(&[SYS_CONFIG_PREFIX, TIER_CONFIG_FILE])); // path.Join
+pub(crate) static TIER_CONFIG_PATH: LazyLock<String> = LazyLock::new(|| path_join(&[SYS_CONFIG_PREFIX, TIER_CONFIG_FILE])); // path.Join
 
 // TierConfigMgr holds the collection of remote tiers configured in this deployment.
 // TODO(port): sync.RWMutex embedded in the Go struct is replaced by per-field locks (interior mutability).

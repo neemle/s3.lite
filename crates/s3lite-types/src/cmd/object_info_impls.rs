@@ -254,7 +254,7 @@ impl ObjectInfo {
     // An SSE-C object cannot be opened without the customer key, which this path does not hold: its sealed `Checksum`
     // stays on the object (no doomed unseal, no log line) and `decryptPartsChecksums(headers)` of the request path
     // fills the parts later.
-    pub fn decrypt_stored_parts_checksums_with(&mut self, dec: &dyn MetaDecrypter) {
+    pub(crate) fn decrypt_stored_parts_checksums_with(&mut self, dec: &dyn MetaDecrypter) {
         let object_info = self;
         let mut data = object_info.checksum.clone();
         if data.len() == 0 {

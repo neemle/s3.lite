@@ -201,7 +201,7 @@ impl ErasureObjects {
         (drive_count as isize - parity_drives, parity_drives)
     }
 
-    pub async fn put_metacache_object(&self, key: &str, reader: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub(crate) async fn put_metacache_object(&self, key: &str, reader: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
         // Get parity and data drive count based on storage class metadata
         let storage_disks = self.get_disks();
         let (data_drives, parity_drives) = self.metacache_drive_split(&options, storage_disks.len());

@@ -114,7 +114,7 @@ impl HealSequence {
     }
 
     // Appends the item to the results with the next result index; hands the item back when the results are full.
-    pub fn try_push_heal_result_item(&self, mut item: admin_types::HealResultItem) -> std::result::Result<(), admin_types::HealResultItem> {
+    pub(crate) fn try_push_heal_result_item(&self, mut item: admin_types::HealResultItem) -> std::result::Result<(), admin_types::HealResultItem> {
         let mut state = self.mutex.write();
         if state.current_status.items.len() == MAX_UNCONSUMED_HEAL_RESULT_ITEMS {
             return Err(item);
@@ -173,7 +173,7 @@ impl HealSequence {
     }
 
     // The traversal ended: record how it ended.
-    pub fn record_traversal_end(&self, traversal_error: Option<Error>) {
+    pub(crate) fn record_traversal_end(&self, traversal_error: Option<Error>) {
         let mut state = self.mutex.write();
         state.end_time = Some(utc_now());
         // Heal traversal is complete.
@@ -192,7 +192,7 @@ impl HealSequence {
 
     // The sequence was stopped from outside: it finishes, and the traversal's end signal is drained so the traversal
     // go-routine does not leak.
-    pub fn finish_stopped(self: &Arc<Self>) {
+    pub(crate) fn finish_stopped(self: &Arc<Self>) {
         {
             let mut state = self.mutex.write();
             state.end_time = Some(utc_now());
@@ -241,7 +241,7 @@ impl HealSequence {
     }
 
     // The task that heals the source; a source without options heals with the default settings and a normal scan.
-    pub fn heal_task_for(&self, source: &HealSource) -> HealTask {
+    pub(crate) fn heal_task_for(&self, source: &HealSource) -> HealTask {
         let mut task = HealTask {
             bucket: source.bucket.clone(),
             object: source.object.clone(),
@@ -258,7 +258,7 @@ impl HealSequence {
     }
 
     // Puts the task in the queue without waiting for room or for the result.
-    pub fn try_queue_heal_task(&self, task: HealTask) {
+    pub(crate) fn try_queue_heal_task(&self, task: HealTask) {
         // Err: task queue is full, no more workers, we shall move on and heal later.
         let _ = self.heal.background_heal_routine.tasks.try_send(task);
     }
@@ -280,7 +280,7 @@ impl HealSequence {
     }
 
     // The task was queued: wait for its response and report it.
-    pub async fn report_heal_result(&self, heal_type: admin_types::HealItemType, mut response_receiver: mpsc::Receiver<HealResult>) -> Result<()> {
+    pub(crate) async fn report_heal_result(&self, heal_type: admin_types::HealItemType, mut response_receiver: mpsc::Receiver<HealResult>) -> Result<()> {
         tokio::select! {
             response = response_receiver.recv() => {
                 let result = response.unwrap();
@@ -334,7 +334,7 @@ impl HealSequence {
         self.report_heal_result(heal_type, response_receiver).await
     }
 
-    pub async fn heal_disk_meta(self: &Arc<Self>, obj_api: Arc<dyn ObjectLayer>) -> Result<()> {
+    pub(crate) async fn heal_disk_meta(self: &Arc<Self>, obj_api: Arc<dyn ObjectLayer>) -> Result<()> {
         // Start healing the config prefix.
         (self.heal_srv_sys_meta(obj_api, SYS_CONFIG_PREFIX))().await
     }
@@ -372,6 +372,6 @@ impl HealSequence {
 }
 
 // The number of drives that are in the OK state.
-pub fn count_ok_drives(drives: &[admin_types::HealDriveInfo]) -> i64 {
+pub(crate) fn count_ok_drives(drives: &[admin_types::HealDriveInfo]) -> i64 {
     drives.iter().filter(|drive| drive.state == admin_types::DRIVE_STATE_OK).count() as i64
 }

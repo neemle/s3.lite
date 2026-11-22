@@ -18,7 +18,7 @@ pub const ROOT_SECRET_KEY: &str = "rootsecretkey1234";
 
 /// The shape of one pool: sets of the same number of drives.
 #[derive(Clone, Copy)]
-pub struct PoolShape {
+pub(crate) struct PoolShape {
     pub sets: usize,
     pub drives_per_set: usize,
 }
@@ -54,7 +54,7 @@ impl TestServer {
     }
 
     /// Pools of the given shapes.
-    pub async fn start_shaped(tag: &str, shapes: &[PoolShape]) -> TestServer {
+    pub(crate) async fn start_shaped(tag: &str, shapes: &[PoolShape]) -> TestServer {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
         let mut directories = Vec::new();
         for (pool, shape) in shapes.iter().enumerate() {
@@ -120,7 +120,7 @@ impl TestServer {
     }
 
     /// The content of an object (version), or the given byte range of it.
-    pub async fn read_object_with(&self, bucket: &str, object: &str, range: Option<HTTPRangeSpec>, options: ObjectOptions) -> Result<Vec<u8>> {
+    pub(crate) async fn read_object_with(&self, bucket: &str, object: &str, range: Option<HTTPRangeSpec>, options: ObjectOptions) -> Result<Vec<u8>> {
         let request = ReadRequest { rs: range, headers: http::HeaderMap::new() };
         let mut reader = ObjectLayer::get_object_n_info(&*self.objects(), &Ctx::background(), ObjectRef::new(bucket, object), request, options).await?;
         let mut content = Vec::new();

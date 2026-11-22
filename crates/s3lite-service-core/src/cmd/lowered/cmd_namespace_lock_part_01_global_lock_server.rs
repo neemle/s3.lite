@@ -57,7 +57,7 @@ pub struct LockRequest<'a> {
 
 impl NsLockMap {
     /// Takes a reference to the entry of the resource, creating it when it is not there.
-    pub fn acquire_entry(&self, resource: &str) -> Arc<NsLock> {
+    pub(crate) fn acquire_entry(&self, resource: &str) -> Arc<NsLock> {
         let mut lock_map = self.lock_map.lock();
         // Add a count to indicate that a parallel unlock doesn't clear this entry.
         let ns_lock = lock_map
@@ -70,7 +70,7 @@ impl NsLockMap {
     }
 
     /// Drops one reference to the entry of the resource; the last one removes it from the map.
-    pub fn release_entry(&self, resource: &str, ns_lock: &NsLock) {
+    pub(crate) fn release_entry(&self, resource: &str, ns_lock: &NsLock) {
         let mut lock_map = self.lock_map.lock();
         let remaining = ns_lock.r#ref.fetch_sub(1, Ordering::SeqCst) - 1;
         if remaining == 0 {
@@ -115,7 +115,7 @@ impl NsLockMap {
 }
 
 /// dsync's distributed lock instance.
-pub struct DistLockInstance {
+pub(crate) struct DistLockInstance {
     pub rw_mutex: dsync::DRWMutex,
     pub ops_id: String,
 }
@@ -150,7 +150,7 @@ impl DistLockInstance {
 }
 
 /// localLockInstance - frontend/top-level interface for namespace locks.
-pub struct LocalLockInstance {
+pub(crate) struct LocalLockInstance {
     pub ns: Arc<NsLockMap>,
     pub volume: String,
     pub paths: Vec<String>,

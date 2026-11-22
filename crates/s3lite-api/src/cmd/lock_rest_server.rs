@@ -95,7 +95,7 @@ impl LockRESTServer {
 // The static lock handlers (lockRPC*) and newLockHandler live in s3lite-rpc-client (cmd::lock_rest_client).
 
 // registerLockRESTHandlers - register lock rest router.
-pub fn register_lock_rest_handlers(app: &'static AppState, gm: &grid::Manager) {
+pub(crate) fn register_lock_rest_handlers(app: &'static AppState, gm: &grid::Manager) {
     let lock_server = Arc::new(LockRESTServer {
         ll: Arc::new(LocalLocker::new(app)),
     });
@@ -131,7 +131,7 @@ pub fn register_lock_rest_handlers(app: &'static AppState, gm: &grid::Manager) {
 pub(crate) const LOCK_MAINTENANCE_INTERVAL: Duration = Duration::from_secs(60);
 
 // Lock validity duration
-pub const LOCK_VALIDITY_DURATION: Duration = Duration::from_secs(60);
+pub(crate) const LOCK_VALIDITY_DURATION: Duration = Duration::from_secs(60);
 
 // lockMaintenance loops over all locks and discards locks
 // that have not been refreshed for some time.

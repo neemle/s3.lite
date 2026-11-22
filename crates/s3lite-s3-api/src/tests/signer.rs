@@ -196,7 +196,7 @@ pub fn sign_v4_with(request: &mut SignRequest, params: &SignParams<'_>, service_
 
 /// PreSignV4 presigns the request; returns the full query (including the signature) to append.
 /// `extraHeaders` are additionally signed (and must be sent by the user of the URL).
-pub fn pre_sign_v4(request: &SignRequest, params: &SignParams<'_>, expires: i64, time: Timestamp) -> Vec<(String, String)> {
+pub(crate) fn pre_sign_v4(request: &SignRequest, params: &SignParams<'_>, expires: i64, time: Timestamp) -> Vec<(String, String)> {
     if params.is_anonymous() {
         return request.query.clone();
     }
@@ -329,7 +329,7 @@ fn canonical_resource_v2(request: &SignRequest) -> String {
 /// SignV2 signs the request with signature V2 (adds Date and Authorization).
 /// `req.path` must be the *resource* path: for virtual hosted style requests it must already
 /// have the bucket prepended (callers pass `resourcePath`).
-pub fn sign_v2(request: &mut SignRequest, resource_path: &str, access_key_id: &str, secret_access_key: &str, timestamp: Timestamp) {
+pub(crate) fn sign_v2(request: &mut SignRequest, resource_path: &str, access_key_id: &str, secret_access_key: &str, timestamp: Timestamp) {
     if access_key_id.is_empty() || secret_access_key.is_empty() {
         return;
     }
@@ -345,7 +345,7 @@ pub fn sign_v2(request: &mut SignRequest, resource_path: &str, access_key_id: &s
 }
 
 /// PreSignV2 returns the query pairs of a V2 presigned URL.
-pub fn pre_sign_v2(request: &SignRequest, resource_path: &str, access_key_id: &str, secret_access_key: &str, expires: i64) -> Vec<(String, String)> {
+pub(crate) fn pre_sign_v2(request: &SignRequest, resource_path: &str, access_key_id: &str, secret_access_key: &str, expires: i64) -> Vec<(String, String)> {
     if access_key_id.is_empty() || secret_access_key.is_empty() {
         return request.query.clone();
     }

@@ -7,7 +7,7 @@ use crate::cmd::LARGE_WORKER_COUNT;
 use crate::cmd::ReplicationPoolOpts;
 use crate::cmd::WORKER_MAX_LIMIT;
 impl ApiConfig {
-    pub fn get_replication_opts(&self) -> ReplicationPoolOpts {
+    pub(crate) fn get_replication_opts(&self) -> ReplicationPoolOpts {
         let fields = self.mu.read();
 
         if fields.replication_priority.is_empty() {
@@ -25,7 +25,7 @@ impl ApiConfig {
         }
     }
 
-    pub fn get_transition_workers(&self) -> isize {
+    pub(crate) fn get_transition_workers(&self) -> isize {
         let fields = self.mu.read();
 
         if fields.transition_workers <= 0 {
@@ -35,7 +35,7 @@ impl ApiConfig {
         fields.transition_workers as isize
     }
 
-    pub fn is_sync_events_enabled(&self) -> bool {
+    pub(crate) fn is_sync_events_enabled(&self) -> bool {
         let fields = self.mu.read();
 
         fields.sync_events

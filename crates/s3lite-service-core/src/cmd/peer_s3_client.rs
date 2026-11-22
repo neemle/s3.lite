@@ -11,7 +11,7 @@ use s3lite_ctx::Ctx;
 
 pub use s3lite_rpc_client::cmd::peer_s3_client::*;
 
-pub struct LocalPeerS3Client {
+pub(crate) struct LocalPeerS3Client {
     pub node: Node,
     pub pools: parking_lot::Mutex<Vec<i64>>,
     // the drives of this node, which the bucket operations of this side run on
@@ -91,7 +91,7 @@ pub struct S3PeerSys {
 }
 
 // NewS3PeerSys - creates new S3 peer calls.
-pub fn new_s3_peer_sys(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> S3PeerSys {
+pub(crate) fn new_s3_peer_sys(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> S3PeerSys {
     S3PeerSys {
         peer_clients: new_peer_s3_clients(endpoints, deps),
         pools_count: endpoints.len(),
@@ -340,7 +340,7 @@ impl S3PeerSys {
 }
 
 // newPeerS3Clients creates new peer clients.
-pub fn new_peer_s3_clients(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> Vec<Arc<dyn PeerS3Client>> {
+pub(crate) fn new_peer_s3_clients(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> Vec<Arc<dyn PeerS3Client>> {
     let nodes = endpoints.get_nodes();
     let mut peers: Vec<Arc<dyn PeerS3Client>> = Vec::with_capacity(nodes.len());
     for node in nodes.iter() {

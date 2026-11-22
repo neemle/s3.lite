@@ -44,7 +44,7 @@ impl std::ops::Deref for SrGroupDesc {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct SrILMExpiryRule {
+pub(crate) struct SrILMExpiryRule {
     pub ilm_expiry_rule: admin_types::ILMExpiryRule,
     pub deployment_id: String,
 }
@@ -114,4 +114,4 @@ fn bucket_stat_needs_report(state: &SrBucketStatsSummary) -> bool {
         || state.quota_cfg_mismatch
 }
 
-pub const REPLICATION_STATUS_FIELD: &str = "ReplicationStatus";
+pub(crate) const REPLICATION_STATUS_FIELD: &str = "ReplicationStatus";

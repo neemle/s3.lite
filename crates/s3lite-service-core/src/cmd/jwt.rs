@@ -19,7 +19,7 @@ use s3lite_policy::domain::policy;
 
 
 // Inter-node JWT token expiry is 100 years approx.
-pub const DEFAULT_INTER_NODE_JWT_EXPIRY: Duration = Duration::from_secs(100 * 365 * 24 * 60 * 60);
+pub(crate) const DEFAULT_INTER_NODE_JWT_EXPIRY: Duration = Duration::from_secs(100 * 365 * 24 * 60 * 60);
 
 pub fn authenticate_node(access_key: &str, secret_key: &str) -> Result<String> {
     let mut claims = xjwt::new_standard_claims();
@@ -34,7 +34,7 @@ pub fn authenticate_node(access_key: &str, secret_key: &str) -> Result<String> {
 
 /// The bearer token of the Authorization header: the value without a leading "Bearer " (any case), `None` when the
 /// header is absent or empty.
-pub fn authorization_token(request: &ReqHead) -> Option<String> {
+pub(crate) fn authorization_token(request: &ReqHead) -> Option<String> {
     bearer_token(&xhttp::hdr::get(&request.headers, "Authorization"))
 }
 
@@ -50,7 +50,7 @@ pub fn bearer_token(value: &str) -> Option<String> {
 }
 
 /// `iss` claim check of the metrics bearer token: the claim must be present and equal `want`.
-pub fn issuer_is(claims: &serde_json::Map<String, serde_json::Value>, want: &str) -> bool {
+pub(crate) fn issuer_is(claims: &serde_json::Map<String, serde_json::Value>, want: &str) -> bool {
     match claims.get("iss").and_then(|value| value.as_str()) {
         Some(iss) if !iss.is_empty() => subtle::ConstantTimeEq::ct_eq(iss.as_bytes(), want.as_bytes()).into(),
         _ => false,
@@ -93,7 +93,7 @@ async fn metrics_signing_key_with(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str) ->
 // Check if the request is authenticated.
 // Returns nil if the request is authenticated. AuthTokenError::NoAuthToken if token missing.
 // Returns AuthTokenError::Authentication for all other errors.
-pub async fn metrics_request_authenticate_with(auth: &AuthCtx<'_>, ctx: &Ctx, request: &ReqHead) -> Result<(Option<xjwt::MapClaims>, Vec<String>, bool)> {
+pub(crate) async fn metrics_request_authenticate_with(auth: &AuthCtx<'_>, ctx: &Ctx, request: &ReqHead) -> Result<(Option<xjwt::MapClaims>, Vec<String>, bool)> {
     let Some(token) = authorization_token(request) else {
         return Err(AuthTokenError::NoAuthToken.into());
     };

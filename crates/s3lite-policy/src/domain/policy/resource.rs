@@ -17,7 +17,7 @@ pub const RESOURCE_ARNKMS_PREFIX: &str = "arn:minio:kms:::";
 pub struct ResourceARNType(pub u32);
 
 /// unknownARN - zero value for detecting errors.
-pub const UNKNOWN_ARN: ResourceARNType = ResourceARNType(0);
+pub(crate) const UNKNOWN_ARN: ResourceARNType = ResourceARNType(0);
 /// ResourceARNS3 is the ARN prefix type for S3 resources.
 pub const RESOURCE_ARNS3: ResourceARNType = ResourceARNType(1);
 /// ResourceARNS3Tables is the ARN prefix type for Amazon S3 Tables resources.
@@ -28,7 +28,7 @@ pub const RESOURCE_ARNKMS: ResourceARNType = ResourceARNType(3);
 pub const RESOURCE_ARN_ALL: ResourceARNType = ResourceARNType(4);
 
 /// ARNPrefixToType - maps prefix to types (the map's content, in the order Go's init builds it).
-pub static ARN_PREFIX_TO_TYPE: [(&str, ResourceARNType); 4] = [
+pub(crate) static ARN_PREFIX_TO_TYPE: [(&str, ResourceARNType); 4] = [
     (RESOURCE_ARN_PREFIX, RESOURCE_ARNS3),
     (RESOURCE_ARNS3_TABLES_PREFIX, RESOURCE_ARNS3_TABLES),
     (RESOURCE_ARNKMS_PREFIX, RESOURCE_ARNKMS),
@@ -55,7 +55,7 @@ pub fn new_resource(pattern: &str) -> Resource {
 }
 
 /// NewS3TablesResource - creates new resource with type S3 Tables
-pub fn new_s3_tables_resource(pattern: &str) -> Resource {
+pub(crate) fn new_s3_tables_resource(pattern: &str) -> Resource {
     Resource { pattern: pattern.to_string(), type_: RESOURCE_ARNS3_TABLES }
 }
 
@@ -313,12 +313,12 @@ impl ResourceSet {
     }
 
     /// BucketResourceExists - checks if at least one bucket resource exists in the set.
-    pub fn bucket_resource_exists(&self) -> bool {
+    pub(crate) fn bucket_resource_exists(&self) -> bool {
         self.0.iter().any(Resource::is_bucket_pattern)
     }
 
     /// ObjectResourceExists - checks if at least one object resource exists in the set.
-    pub fn object_resource_exists(&self) -> bool {
+    pub(crate) fn object_resource_exists(&self) -> bool {
         self.0.iter().any(Resource::is_object_pattern)
     }
 
@@ -384,22 +384,22 @@ impl ResourceSet {
     }
 
     /// ValidateS3 - validates ResourceSet is S3.
-    pub fn validate_s3(&self) -> Result<()> {
+    pub(crate) fn validate_s3(&self) -> Result<()> {
         self.validate_with(Resource::is_s3, "S3")
     }
 
     /// ValidateKMS - validates ResourceSet is KMS.
-    pub fn validate_kms(&self) -> Result<()> {
+    pub(crate) fn validate_kms(&self) -> Result<()> {
         self.validate_with(Resource::is_kms, "KMS")
     }
 
     /// ValidateTable - validates ResourceSet is S3 Tables.
-    pub fn validate_table(&self) -> Result<()> {
+    pub(crate) fn validate_table(&self) -> Result<()> {
         self.validate_with(Resource::is_table, "S3 Tables")
     }
 
     /// ValidateVectors - validates ResourceSet for S3 Vectors (S3 ARN format).
-    pub fn validate_vectors(&self) -> Result<()> {
+    pub(crate) fn validate_vectors(&self) -> Result<()> {
         self.validate_with(Resource::is_s3, "S3")
     }
 

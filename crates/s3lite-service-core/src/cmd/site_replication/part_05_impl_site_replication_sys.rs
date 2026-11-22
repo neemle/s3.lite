@@ -29,7 +29,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerIAMUserChangeHandler - copies IAM user to local.
-    pub async fn peer_iam_user_change_handler(&self, change: Option<admin_types::SRIAMUser>, updated_at: Timestamp) -> Result<()> {
+    pub(crate) async fn peer_iam_user_change_handler(&self, change: Option<admin_types::SRIAMUser>, updated_at: Timestamp) -> Result<()> {
         let ctx = with_iam_replication_time(&GLOBAL_CONTEXT, updated_at);
         let Some(change) = change else {
             return Err(err_sr_invalid_request(sentinel!(RequestError::InvalidArgument)));
@@ -67,7 +67,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerGroupInfoChangeHandler - copies group changes to local.
-    pub async fn peer_group_info_change_handler(&self, change: Option<admin_types::SRGroupInfo>, updated_at: Timestamp) -> Result<()> {
+    pub(crate) async fn peer_group_info_change_handler(&self, change: Option<admin_types::SRGroupInfo>, updated_at: Timestamp) -> Result<()> {
         let ctx = with_iam_replication_time(&GLOBAL_CONTEXT, updated_at);
         let Some(change) = change else {
             return Err(err_sr_invalid_request(sentinel!(RequestError::InvalidArgument)));
@@ -111,7 +111,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerSvcAccChangeHandler - copies service-account change to local.
-    pub async fn peer_svc_acc_change_handler(&self, change: Option<admin_types::SRSvcAccChange>, updated_at: Timestamp) -> Result<()> {
+    pub(crate) async fn peer_svc_acc_change_handler(&self, change: Option<admin_types::SRSvcAccChange>, updated_at: Timestamp) -> Result<()> {
         let ctx = with_iam_replication_time(&GLOBAL_CONTEXT, updated_at);
         let Some(change) = change else {
             return Err(err_sr_invalid_request(sentinel!(RequestError::InvalidArgument)));
@@ -177,7 +177,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerPolicyMappingHandler - copies policy mapping to local.
-    pub async fn peer_policy_mapping_handler(&self, mapping: Option<admin_types::SRPolicyMapping>, updated_at: Timestamp) -> Result<()> {
+    pub(crate) async fn peer_policy_mapping_handler(&self, mapping: Option<admin_types::SRPolicyMapping>, updated_at: Timestamp) -> Result<()> {
         let ctx = with_iam_replication_time(&GLOBAL_CONTEXT, updated_at);
         let Some(mapping) = mapping else {
             return Err(err_sr_invalid_request(sentinel!(RequestError::InvalidArgument)));
@@ -221,7 +221,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerSTSAccHandler - replicates STS credential locally.
-    pub async fn peer_sts_acc_handler(&self, sts_cred: Option<admin_types::SRSTSCredential>, updated_at: Timestamp) -> Result<()> {
+    pub(crate) async fn peer_sts_acc_handler(&self, sts_cred: Option<admin_types::SRSTSCredential>, updated_at: Timestamp) -> Result<()> {
         let ctx = with_iam_replication_time(&GLOBAL_CONTEXT, updated_at);
         let Some(sts_cred) = sts_cred else {
             return Err(err_sr_invalid_request(sentinel!(RequestError::InvalidArgument)));
@@ -308,7 +308,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerBucketVersioningHandler - updates versioning config to local cluster.
-    pub async fn peer_bucket_versioning_handler(&self, bucket: &str, versioning: Option<String>, updated_at: Timestamp) -> Result<()> {
+    pub(crate) async fn peer_bucket_versioning_handler(&self, bucket: &str, versioning: Option<String>, updated_at: Timestamp) -> Result<()> {
         let data = decode_peer_payload(versioning.as_deref())?;
         self.update_bucket_config_from_peer(bucket, BUCKET_VERSIONING_CONFIG, data, updated_at).await
     }

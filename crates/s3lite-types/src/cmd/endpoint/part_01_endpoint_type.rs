@@ -122,7 +122,7 @@ impl Endpoint {
     }
 }
 
-pub fn is_valid_url_endpoint(url: &url::URL) -> bool {
+pub(crate) fn is_valid_url_endpoint(url: &url::URL) -> bool {
     // URL style of endpoint.
     // Valid URL style endpoint is
     // - Scheme field must contain "http" or "https"

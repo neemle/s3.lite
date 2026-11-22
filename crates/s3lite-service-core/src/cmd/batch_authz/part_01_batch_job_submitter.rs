@@ -89,14 +89,14 @@ pub struct BatchJobSubmitter {
     pub binding: Vec<u8>,
 }
 
-pub const BATCH_JOB_SUBMITTER_VERSION: i64 = 1;
+pub(crate) const BATCH_JOB_SUBMITTER_VERSION: i64 = 1;
 
 // Submitter types. A credential is classified in the order IsAllowed
 // evaluates it.
-pub const BATCH_SUBMITTER_ROOT: &str = "root";
-pub const BATCH_SUBMITTER_USER: &str = "user";
-pub const BATCH_SUBMITTER_TEMPORARY: &str = "temporary";
-pub const BATCH_SUBMITTER_SERVICE: &str = "service-account";
+pub(crate) const BATCH_SUBMITTER_ROOT: &str = "root";
+pub(crate) const BATCH_SUBMITTER_USER: &str = "user";
+pub(crate) const BATCH_SUBMITTER_TEMPORARY: &str = "temporary";
+pub(crate) const BATCH_SUBMITTER_SERVICE: &str = "service-account";
 
 //msgp:ignore batchJobAuthzError
 
@@ -126,9 +126,9 @@ pub fn is_batch_job_authz_error(err: &Error) -> bool {
     err.chain().any(|cause| s3lite_errkit::find::<_, BatchJobAuthzError>(&cause).is_some())
 }
 
-pub static ERR_BATCH_JOB_RESUBMIT: LazyLock<BatchJobAuthzError> = LazyLock::new(|| BatchJobAuthzError { reason: "the batch job does not record who submitted it; submit it again".to_string() });
-pub static ERR_BATCH_JOB_CHANGED: LazyLock<BatchJobAuthzError> = LazyLock::new(|| BatchJobAuthzError { reason: "the credential that submitted the batch job has changed since submission; submit it again".to_string() });
-pub static ERR_BATCH_JOB_INVALID: LazyLock<BatchJobAuthzError> = LazyLock::new(|| BatchJobAuthzError { reason: "the credential that submitted the batch job is no longer valid".to_string() });
+pub(crate) static ERR_BATCH_JOB_RESUBMIT: LazyLock<BatchJobAuthzError> = LazyLock::new(|| BatchJobAuthzError { reason: "the batch job does not record who submitted it; submit it again".to_string() });
+pub(crate) static ERR_BATCH_JOB_CHANGED: LazyLock<BatchJobAuthzError> = LazyLock::new(|| BatchJobAuthzError { reason: "the credential that submitted the batch job has changed since submission; submit it again".to_string() });
+pub(crate) static ERR_BATCH_JOB_INVALID: LazyLock<BatchJobAuthzError> = LazyLock::new(|| BatchJobAuthzError { reason: "the credential that submitted the batch job is no longer valid".to_string() });
 
 pub fn batch_submitter_type(cred: &auth::Credentials) -> String {
     if cred.is_temp() {
@@ -154,7 +154,7 @@ pub fn batch_submitter_binding(typ: &str, cred: &auth::Credentials) -> Vec<u8> {
 }
 
 // hmac.Equal
-pub fn hmac_equal(expected: &[u8], bytes: &[u8]) -> bool {
+pub(crate) fn hmac_equal(expected: &[u8], bytes: &[u8]) -> bool {
     bool::from(expected.ct_eq(bytes))
 }
 

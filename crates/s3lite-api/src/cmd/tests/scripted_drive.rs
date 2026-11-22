@@ -42,7 +42,7 @@ impl ScriptedDrive {
     }
 
     /// A healthy drive whose read streams give some bytes and then fail as a connection that was reset does.
-    pub fn with_resetting_streams(name: &str) -> ScriptedDrive {
+    pub(crate) fn with_resetting_streams(name: &str) -> ScriptedDrive {
         ScriptedDrive { stream_resets: true, ..ScriptedDrive::healthy(name, 0) }
     }
 }

@@ -666,7 +666,7 @@ impl SiteReplicationSys {
     }
 
     /// siteReplicationStatus returns the site replication status across clusters participating in site replication.
-    pub async fn compute_site_replication_status(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>, options: admin_types::SRStatusOptions) -> Result<SrStatusInfo> {
+    pub(crate) async fn compute_site_replication_status(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>, options: admin_types::SRStatusOptions) -> Result<SrStatusInfo> {
         let mut info = SrStatusInfo::default();
         let (state, enabled) = self.state_snapshot();
         if !enabled {

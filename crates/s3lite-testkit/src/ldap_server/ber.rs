@@ -2,7 +2,7 @@
 //! encoder so that the tests really check the bytes the client puts on the wire (RFC 4511, definite lengths only).
 use std::io::{self, Read};
 
-pub fn len_bytes(length: usize) -> Vec<u8> {
+pub(crate) fn len_bytes(length: usize) -> Vec<u8> {
     if length < 0x80 {
         return vec![length as u8];
     }

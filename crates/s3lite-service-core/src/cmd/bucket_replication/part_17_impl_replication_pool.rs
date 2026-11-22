@@ -26,7 +26,7 @@ pub(super) async fn send_unless_canceled<T>(channel: &tokio::sync::mpsc::Sender<
 }
 
 impl ReplicationPool {
-    pub async fn persist_mrf(self: Arc<Self>) {
+    pub(crate) async fn persist_mrf(self: Arc<Self>) {
         let mut entries: HashMap<String, MRFReplicateEntry> = HashMap::new();
         let save_timer = tokio::time::sleep(MRF_SAVE_INTERVAL);
         tokio::pin!(save_timer);
@@ -82,7 +82,7 @@ impl ReplicationPool {
         *entries = HashMap::new();
     }
 
-    pub fn queue_mrf_save(&self, entry: MRFReplicateEntry) {
+    pub(crate) fn queue_mrf_save(&self, entry: MRFReplicateEntry) {
         if entry.retry_count > MRF_RETRY_LIMIT {
             // let scanner catch up if retry count exceeded
             self.stats.mrf_stats.total_dropped_count.fetch_add(1, Ordering::SeqCst);
@@ -112,7 +112,7 @@ impl ReplicationPool {
         (self.obj_layer.sys_dirs().meta().to_string(), path_join(&[&REPLICATION_MRF_DIR, &file]))
     }
 
-    pub async fn persist_to_drive(&self, ctx: &Ctx, entries: MRFReplicateEntries) {
+    pub(crate) async fn persist_to_drive(&self, ctx: &Ctx, entries: MRFReplicateEntries) {
         // TODO(port): io.Pipe + msgp.Writer goroutine replaced by an in-memory buffer (4-byte header + msgpack body).
         let new_reader = || -> std::io::Cursor<Vec<u8>> {
             // Initialize MRF meta header.
@@ -137,7 +137,7 @@ impl ReplicationPool {
     }
 
     /// save mrf entries to nodenamehex.bin
-    pub async fn save_mrf_entries(&self, ctx: &Ctx, entries: &HashMap<String, MRFReplicateEntry>) {
+    pub(crate) async fn save_mrf_entries(&self, ctx: &Ctx, entries: &HashMap<String, MRFReplicateEntry>) {
         self.stats.mrf_stats.last_failed_count.store(entries.len() as u64, Ordering::SeqCst);
         if entries.is_empty() {
             return;
@@ -152,7 +152,7 @@ impl ReplicationPool {
     }
 
     /// load mrf entries from disk
-    pub async fn load_mrf(&self) -> Result<MRFReplicateEntries> {
+    pub(crate) async fn load_mrf(&self) -> Result<MRFReplicateEntries> {
         let local_drives = self.app.infra.drives.snapshot();
         let (meta_dir, file_path) = self.mrf_location();
 
@@ -201,7 +201,7 @@ impl ReplicationPool {
         Ok(parsed)
     }
 
-    pub async fn process_mrf(self: Arc<Self>) {
+    pub(crate) async fn process_mrf(self: Arc<Self>) {
         let queue_timer = tokio::time::sleep(MRF_QUEUE_INTERVAL);
         tokio::pin!(queue_timer);
         loop {
@@ -234,7 +234,7 @@ impl ReplicationPool {
     }
 
     /// process sends error logs to the heal channel for an attempt to heal replication.
-    pub async fn queue_mrf_heal(self: &Arc<Self>) -> Result<()> {
+    pub(crate) async fn queue_mrf_heal(self: &Arc<Self>) -> Result<()> {
         let _g = self.mrf_mu.lock().await;
 
         let mrf_rec = self.load_mrf().await?;
@@ -319,7 +319,7 @@ pub struct ValidateReplicationDestinationOptions {
     pub check_ready_err: dashmap::DashMap<String, Option<Arc<Error>>>, // sync.Map
 }
 
-pub async fn get_crc_meta(config: &'static ConfigState, oi: &ObjectInfo, part_num: i32, headers: Option<&::http::HeaderMap>) -> (HashMap<String, String>, bool) {
+pub(crate) async fn get_crc_meta(config: &'static ConfigState, oi: &ObjectInfo, part_num: i32, headers: Option<&::http::HeaderMap>) -> (HashMap<String, String>, bool) {
     let mut metadata: HashMap<String, String> = HashMap::new();
     let hdr = headers.cloned().unwrap_or_default();
     let (cs, is_mp) = oi.decrypt_checksums(config, part_num, &hdr).await;

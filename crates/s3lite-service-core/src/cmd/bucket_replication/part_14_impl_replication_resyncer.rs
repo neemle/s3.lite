@@ -273,7 +273,7 @@ impl ResyncWorker {
 impl ReplicationResyncer {
     /// resyncBucket resyncs all qualifying objects as per replication rules for the target
     /// ARN
-    pub async fn resync_bucket(self: &Arc<Self>, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, heal: bool, options: ResyncOpts) {
+    pub(crate) async fn resync_bucket(self: &Arc<Self>, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, heal: bool, options: ResyncOpts) {
         let Some((ctx, cancel)) = self.register_resync(ctx, &options).await else {
             return;
         };

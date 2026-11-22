@@ -496,7 +496,7 @@ pub fn read_default_on_nil_into<'a, T: Default>(
 // ---- messages decoded field by field ----
 
 /// Decoder of one field of a message of type `T`: reads the field value into `target` and returns the rest.
-pub type FieldFn<T> = for<'a> fn(&mut T, &'a [u8]) -> Result<&'a [u8]>;
+pub(crate) type FieldFn<T> = for<'a> fn(&mut T, &'a [u8]) -> Result<&'a [u8]>;
 
 /// One entry of the field table of a generated map codec: the wire name, the bit that marks an `omitempty` field as seen
 /// (0 for a field no clearing needs), and the decoder of the field.

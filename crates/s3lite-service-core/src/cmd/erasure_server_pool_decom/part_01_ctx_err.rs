@@ -116,7 +116,7 @@ impl PoolDecommissionInfo {
 
     // bucketPop should be called when a bucket is done decommissioning.
     // Adds the bucket to the list of decommissioned buckets and updates resume numbers.
-    pub fn bucket_pop(&mut self, bucket: &str) -> bool {
+    pub(crate) fn bucket_pop(&mut self, bucket: &str) -> bool {
         self.decommissioned_buckets.push(bucket.to_string());
         let Some(position) = self.queued_buckets.iter().position(|queued| queued == bucket) else {
             return false;
@@ -132,11 +132,11 @@ impl PoolDecommissionInfo {
         true
     }
 
-    pub fn is_bucket_decommissioned(&self, bucket: &str) -> bool {
+    pub(crate) fn is_bucket_decommissioned(&self, bucket: &str) -> bool {
         self.decommissioned_buckets.iter().any(|decommissioned| decommissioned == bucket)
     }
 
-    pub fn bucket_push(&mut self, bucket: &DecomBucketInfo) {
+    pub(crate) fn bucket_push(&mut self, bucket: &DecomBucketInfo) {
         let wanted = bucket.string();
         if self.queued_buckets.iter().any(|queued| self.is_bucket_decommissioned(queued) || *queued == wanted) {
             return;
@@ -211,7 +211,7 @@ impl PoolMeta {
         true
     }
 
-    pub fn decommission_complete(&mut self, index: usize) -> bool {
+    pub(crate) fn decommission_complete(&mut self, index: usize) -> bool {
         self.finish_decommission(index, |decommission| !decommission.complete && !decommission.canceled, |decommission| {
             decommission.complete = true;
             decommission.failed = false;
@@ -219,7 +219,7 @@ impl PoolMeta {
         })
     }
 
-    pub fn decommission_failed(&mut self, index: usize) -> bool {
+    pub(crate) fn decommission_failed(&mut self, index: usize) -> bool {
         self.finish_decommission(index, |decommission| !decommission.failed && !decommission.canceled, |decommission| {
             decommission.start_time = time_zero();
             decommission.complete = false;
@@ -238,7 +238,7 @@ impl PoolMeta {
     }
 
     // Whether the bucket is done in a pool that is being decommissioned; a pool without a decommission has none done.
-    pub fn is_bucket_decommissioned(&self, index: usize, bucket: &str) -> bool {
+    pub(crate) fn is_bucket_decommissioned(&self, index: usize, bucket: &str) -> bool {
         self.pools[index].decommission.as_ref().is_some_and(|decommission| decommission.is_bucket_decommissioned(bucket))
     }
 
@@ -256,7 +256,7 @@ impl PoolMeta {
     }
 
     // Decommission not in progress: nothing is pending.
-    pub fn pending_buckets(&self, index: usize) -> Vec<DecomBucketInfo> {
+    pub(crate) fn pending_buckets(&self, index: usize) -> Vec<DecomBucketInfo> {
         let Some(decommission) = self.pools[index].decommission.as_ref() else {
             return Vec::new();
         };
@@ -288,7 +288,7 @@ impl std::fmt::Display for DecomBucketInfo {
 
 impl PoolMeta {
     // Queues the buckets of a pool that is being decommissioned (the caller started its decommission).
-    pub fn queue_buckets(&mut self, index: usize, buckets: &[DecomBucketInfo]) {
+    pub(crate) fn queue_buckets(&mut self, index: usize, buckets: &[DecomBucketInfo]) {
         let decommission = self.pools[index].decommission.as_mut().expect("a pool that queues buckets is being decommissioned");
         for bucket in buckets {
             decommission.bucket_push(bucket);

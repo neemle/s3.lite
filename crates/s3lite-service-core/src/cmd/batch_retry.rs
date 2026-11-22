@@ -220,7 +220,7 @@ impl BatchJobPool {
         }
     }
 
-    pub async fn retry_loop(&self) {
+    pub(crate) async fn retry_loop(&self) {
         let mut ticker = tokio::time::interval(Duration::from_secs(1));
         loop {
             tokio::select! {

@@ -29,7 +29,7 @@ pub struct SpeedTestOpts {
 }
 
 // drivePerfWrite writes `size` bytes in `block` sized writes to `file`, syncs it and returns the bytes per second.
-pub fn drive_perf_write(file: &std::path::Path, block: usize, size: u64) -> std::io::Result<u64> {
+pub(crate) fn drive_perf_write(file: &std::path::Path, block: usize, size: u64) -> std::io::Result<u64> {
     use std::io::Write;
     let buffer = vec![0xa5u8; block];
     let start = std::time::Instant::now();
@@ -45,7 +45,7 @@ pub fn drive_perf_write(file: &std::path::Path, block: usize, size: u64) -> std:
 }
 
 // drivePerfRead reads `file` back in `block` sized reads and returns the bytes per second.
-pub fn drive_perf_read(file: &std::path::Path, block: usize, size: u64) -> std::io::Result<u64> {
+pub(crate) fn drive_perf_read(file: &std::path::Path, block: usize, size: u64) -> std::io::Result<u64> {
     use std::io::Read;
     let mut buffer = vec![0u8; block];
     let start = std::time::Instant::now();
@@ -55,7 +55,7 @@ pub fn drive_perf_read(file: &std::path::Path, block: usize, size: u64) -> std::
 }
 
 // drivePerfOne benchmarks one drive: a temporary file below `dir` is written, read back and removed.
-pub fn drive_perf_one(path: String, directory: String, block: usize, size: u64) -> admin_types::DrivePerf {
+pub(crate) fn drive_perf_one(path: String, directory: String, block: usize, size: u64) -> admin_types::DrivePerf {
     let file = std::path::Path::new(&directory).join(format!("dperf-{}", uuid::Uuid::new_v4()));
     let outcome = drive_perf_write(&file, block, size).and_then(|write_throughput| drive_perf_read(&file, block, size).map(|read_throughput| (write_throughput, read_throughput)));
     let _ = std::fs::remove_file(&file);
@@ -72,7 +72,7 @@ pub fn drive_perf_one(path: String, directory: String, block: usize, size: u64) 
 
 // drivePerfRun benchmarks the (drive path, temp dir) pairs, one after the other when opts.Serial is set; the
 // results keep the input order. The string is the run error ("" when there is none).
-pub async fn drive_perf_run(ctx: &CancellationToken, drives: Vec<(String, String)>, options: &admin_types::DriveSpeedTestOpts) -> (Vec<admin_types::DrivePerf>, String) {
+pub(crate) async fn drive_perf_run(ctx: &CancellationToken, drives: Vec<(String, String)>, options: &admin_types::DriveSpeedTestOpts) -> (Vec<admin_types::DrivePerf>, String) {
     let block = (if options.block_size == 0 { 4 << 20 } else { options.block_size }) as usize;
     let size = if options.file_size == 0 { 1 << 30 } else { options.file_size };
     let mut results = Vec::with_capacity(drives.len());
@@ -95,7 +95,7 @@ pub async fn drive_perf_run(ctx: &CancellationToken, drives: Vec<(String, String
 }
 
 /// Waits for the benchmarks one after the other and keeps what they measured; the error of the first one that failed.
-pub async fn collect_drive_perf(tasks: Vec<tokio::task::JoinHandle<admin_types::DrivePerf>>, results: &mut Vec<admin_types::DrivePerf>) -> Option<String> {
+pub(crate) async fn collect_drive_perf(tasks: Vec<tokio::task::JoinHandle<admin_types::DrivePerf>>, results: &mut Vec<admin_types::DrivePerf>) -> Option<String> {
     for task in tasks {
         match task.await {
             Ok(perf) => results.push(perf),
@@ -107,7 +107,7 @@ pub async fn collect_drive_perf(tasks: Vec<tokio::task::JoinHandle<admin_types::
 
 /// The local drives to benchmark with their temporary directory (only formatted drives are benchmarked), and the paths of
 /// the drives that are not formatted.
-pub fn formatted_drives(app: &AppState) -> (Vec<(String, String)>, Vec<String>) {
+pub(crate) fn formatted_drives(app: &AppState) -> (Vec<(String, String)>, Vec<String>) {
     let sys = app.rt.sys_dirs();
     let storage_host = s3lite_xl_storage::host::DefaultXlStorageHost::new();
     let local_paths = app.rt.endpoints.read().local_disks_paths();

@@ -30,7 +30,7 @@ impl ReplicationStateTargetState for ReplicationState {
 }
 
 /// getReplicationState returns replication state using target replicated info for the targets
-pub fn get_replication_state(rinfos: &ReplicatedInfos, prev_state: &ReplicationState, _v_id: &str) -> ReplicationState {
+pub(crate) fn get_replication_state(rinfos: &ReplicatedInfos, prev_state: &ReplicationState, _v_id: &str) -> ReplicationState {
     let mut rs = ReplicationState {
         replicate_decision_str: prev_state.replicate_decision_str.clone(),
         reset_statuses_map: prev_state.reset_statuses_map.clone(),
@@ -59,7 +59,7 @@ pub fn get_replication_state(rinfos: &ReplicatedInfos, prev_state: &ReplicationS
 }
 
 /// getHealReplicateObjectInfo returns info needed by heal replication in ReplicateObjectInfo
-pub async fn get_heal_replicate_object_info(app: &'static AppState, oi: ObjectInfo, rcfg: &ReplicationConfig) -> ReplicateObjectInfo {
+pub(crate) async fn get_heal_replicate_object_info(app: &'static AppState, oi: ObjectInfo, rcfg: &ReplicationConfig) -> ReplicateObjectInfo {
     HealCandidate::new(app, oi, rcfg).info().await
 }
 
@@ -226,11 +226,11 @@ pub struct ReplicationResyncer {
     pub app: &'static AppState,
 }
 
-pub const REPLICATION_DIR: &str = ".replication";
-pub const RESYNC_FILE_NAME: &str = "resync.bin";
-pub const RESYNC_META_FORMAT: i32 = 1;
-pub const RESYNC_META_VERSION_V1: i32 = 1;
-pub const RESYNC_META_VERSION: i32 = RESYNC_META_VERSION_V1;
+pub(crate) const REPLICATION_DIR: &str = ".replication";
+pub(crate) const RESYNC_FILE_NAME: &str = "resync.bin";
+pub(crate) const RESYNC_META_FORMAT: i32 = 1;
+pub(crate) const RESYNC_META_VERSION_V1: i32 = 1;
+pub(crate) const RESYNC_META_VERSION: i32 = RESYNC_META_VERSION_V1;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct ResyncOpts {
@@ -246,9 +246,9 @@ pub struct ResyncOpts {
 pub struct ResyncStatusType(pub i32);
 
 /// NoResync - no resync in progress
-pub const NO_RESYNC: ResyncStatusType = ResyncStatusType(0);
+pub(crate) const NO_RESYNC: ResyncStatusType = ResyncStatusType(0);
 /// ResyncPending - resync pending
-pub const RESYNC_PENDING: ResyncStatusType = ResyncStatusType(1);
+pub(crate) const RESYNC_PENDING: ResyncStatusType = ResyncStatusType(1);
 /// ResyncCanceled - resync canceled
 pub const RESYNC_CANCELED: ResyncStatusType = ResyncStatusType(2);
 /// ResyncStarted -  resync in progress

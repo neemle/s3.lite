@@ -58,7 +58,7 @@ fn kms_put_opts(headers: &::http::HeaderMap, metadata: HashMap<String, String>) 
     Ok(ObjectOptions { server_side_encryption: Some(sse_kms), user_defined: metadata, ..Default::default() })
 }
 
-pub fn put_opts_from_headers(headers: &::http::HeaderMap, metadata: Option<HashMap<String, String>>, trusted_replication: bool) -> Result<ObjectOptions> {
+pub(crate) fn put_opts_from_headers(headers: &::http::HeaderMap, metadata: Option<HashMap<String, String>>, trusted_replication: bool) -> Result<ObjectOptions> {
     let source = ReplicationSource::from_headers(headers, trusted_replication)?;
     let metadata = metadata.unwrap_or_default();
     let mut options = if crypto::S3KMS.is_requested(headers) {

@@ -67,12 +67,12 @@ impl IamState {
         self.auth_z_plugin.read().clone()
     }
 
-    pub fn set_authn_plugin(&self, authn: Option<Arc<idplugin::AuthNPlugin>>) {
+    pub(crate) fn set_authn_plugin(&self, authn: Option<Arc<idplugin::AuthNPlugin>>) {
         let _g = self.auth_plugin_mutex.lock();
         *self.auth_n_plugin.write() = authn;
     }
 
-    pub fn set_authz_plugin(&self, authz: Option<Arc<polplugin::AuthZPlugin>>) {
+    pub(crate) fn set_authz_plugin(&self, authz: Option<Arc<polplugin::AuthZPlugin>>) {
         let _g = self.auth_plugin_mutex.lock();
         *self.auth_z_plugin.write() = authz;
     }

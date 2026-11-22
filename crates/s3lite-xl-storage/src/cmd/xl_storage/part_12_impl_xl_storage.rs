@@ -129,7 +129,7 @@ pub fn convert_access_error(err: Error, permission_denied: StorageError) -> Erro
 
 // SendPtr wraps a raw pointer so it can be moved into 'static + Send closures (see moveToTrash).
 // TODO(port): Go closures capture `s` freely; here the pointee is guaranteed alive by the awaited call.
-pub struct SendPtr<T>(pub *const T);
+pub(crate) struct SendPtr<T>(pub *const T);
 
 unsafe impl<T> Send for SendPtr<T> {}
 unsafe impl<T> Sync for SendPtr<T> {}

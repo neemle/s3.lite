@@ -49,7 +49,7 @@ impl IAMSys {
 
     // isAllowedLocally evaluates args with the local policies only, as IsAllowed
     // does when no authorization plugin is configured.
-    pub async fn is_allowed_locally(&self, args: policy::Args) -> bool {
+    pub(crate) async fn is_allowed_locally(&self, args: policy::Args) -> bool {
         // Policies don't apply to the owner.
         if args.is_owner {
             return true;

@@ -27,18 +27,18 @@ impl Config {
 }
 
 // LDAP keys and envs.
-pub const SERVER_ADDR: &str = "server_addr";
-pub const SRV_RECORD_NAME: &str = "srv_record_name";
-pub const LOOKUP_BIND_DN: &str = "lookup_bind_dn";
-pub const LOOKUP_BIND_PASSWORD: &str = "lookup_bind_password";
+pub(crate) const SERVER_ADDR: &str = "server_addr";
+pub(crate) const SRV_RECORD_NAME: &str = "srv_record_name";
+pub(crate) const LOOKUP_BIND_DN: &str = "lookup_bind_dn";
+pub(crate) const LOOKUP_BIND_PASSWORD: &str = "lookup_bind_password";
 pub(crate) const USER_DN_SEARCH_BASE_DN: &str = "user_dn_search_base_dn";
-pub const USER_DN_SEARCH_FILTER: &str = "user_dn_search_filter";
-pub const USER_DN_ATTRIBUTES: &str = "user_dn_attributes";
-pub const GROUP_SEARCH_FILTER: &str = "group_search_filter";
+pub(crate) const USER_DN_SEARCH_FILTER: &str = "user_dn_search_filter";
+pub(crate) const USER_DN_ATTRIBUTES: &str = "user_dn_attributes";
+pub(crate) const GROUP_SEARCH_FILTER: &str = "group_search_filter";
 pub(crate) const GROUP_SEARCH_BASE_DN: &str = "group_search_base_dn";
-pub const TLS_SKIP_VERIFY: &str = "tls_skip_verify";
-pub const SERVER_INSECURE: &str = "server_insecure";
-pub const SERVER_START_TLS: &str = "server_starttls";
+pub(crate) const TLS_SKIP_VERIFY: &str = "tls_skip_verify";
+pub(crate) const SERVER_INSECURE: &str = "server_insecure";
+pub(crate) const SERVER_START_TLS: &str = "server_starttls";
 pub(crate) const STS_TRUSTED_PROXIES: &str = "sts_trusted_proxies";
 
 

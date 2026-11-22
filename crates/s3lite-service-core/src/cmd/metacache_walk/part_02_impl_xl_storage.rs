@@ -16,7 +16,7 @@ use s3lite_ctx::Ctx;
 //
 // `xlStorage::WalkDir` belongs to the drive crate (s3lite-xl-storage) and forwards here through `XlStorageHost::walk_dir`
 // (`RootXlStorageHost`); this function is the walker the engine provides.
-pub async fn xl_storage_walk_dir(storage: &XlStorage, ctx: &Ctx, options: WalkDirOptions, writer: WalkDirWriter) -> Result<()> {
+pub(crate) async fn xl_storage_walk_dir(storage: &XlStorage, ctx: &Ctx, options: WalkDirOptions, writer: WalkDirWriter) -> Result<()> {
     // Verify if volume is valid and it exists.
     let volume_dir = storage.get_vol_dir(&options.bucket)?;
 

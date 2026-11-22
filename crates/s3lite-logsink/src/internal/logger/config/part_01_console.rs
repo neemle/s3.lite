@@ -17,14 +17,14 @@ pub struct Console {
 }
 
 // Audit/Logger constants
-pub const ENDPOINT: &str = "endpoint";
+pub(crate) const ENDPOINT: &str = "endpoint";
 pub const AUTH_TOKEN: &str = "auth_token";
 pub const CLIENT_CERT: &str = "client_cert";
 pub const CLIENT_KEY: &str = "client_key";
 pub const BATCH_SIZE: &str = "batch_size";
-pub const QUEUE_SIZE: &str = "queue_size";
-pub const QUEUE_DIR: &str = "queue_dir";
-pub const MAX_RETRY: &str = "max_retry";
+pub(crate) const QUEUE_SIZE: &str = "queue_size";
+pub(crate) const QUEUE_DIR: &str = "queue_dir";
+pub(crate) const MAX_RETRY: &str = "max_retry";
 pub const RETRY_INTERVAL: &str = "retry_interval";
 pub const PROXY: &str = "proxy";
 pub(crate) const HTTP_TIMEOUT: &str = "http_timeout";

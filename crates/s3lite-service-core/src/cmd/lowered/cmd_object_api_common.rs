@@ -22,15 +22,15 @@ use s3lite_xl_storage::host::XlStorageHost;
 // so blockSizeV2 should be used for all future purposes.
 // this value is kept here to calculate the max API
 // requests based on RAM size for existing content.
-pub const BLOCK_SIZE_V1: i64 = 10 * units::MIB;
+pub(crate) const BLOCK_SIZE_V1: i64 = 10 * units::MIB;
 
 // Deleted Buckets prefix.
-pub const DELETED_BUCKETS_PREFIX: &str = ".deleted";
+pub(crate) const DELETED_BUCKETS_PREFIX: &str = ".deleted";
 
 // Depending on the disk type network or local, initialize storage API.
 /// What the drives of a node are opened with: the hosts of the local and the remote drives, the grid of the remote ones
 /// and the system directory.
-pub struct StorageHosts<'a> {
+pub(crate) struct StorageHosts<'a> {
     pub rpc: Arc<dyn RpcClientHost>,
     pub xl: Arc<dyn XlStorageHost>,
     pub grid: &'a arc_swap::ArcSwapOption<s3lite_grid::internal::grid::Manager>,
@@ -38,7 +38,7 @@ pub struct StorageHosts<'a> {
 }
 
 /// The adapters behind `newStorageAPI` (the engine calls this through `EngineHost::new_storage_api`).
-pub fn new_storage_api_impl(endpoint: Endpoint, options: StorageOpts, hosts: StorageHosts<'_>) -> Result<Arc<dyn StorageAPI>> {
+pub(crate) fn new_storage_api_impl(endpoint: Endpoint, options: StorageOpts, hosts: StorageHosts<'_>) -> Result<Arc<dyn StorageAPI>> {
     if endpoint.is_local {
         let storage = new_xl_storage(endpoint, options.clean_up, hosts.xl, hosts.sys)?;
         return Ok(new_xl_storage_disk_id_check(storage, options.health_check));

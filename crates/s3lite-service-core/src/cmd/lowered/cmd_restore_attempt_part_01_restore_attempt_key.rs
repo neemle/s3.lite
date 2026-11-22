@@ -66,10 +66,10 @@ pub struct RestoreGeneration {
 }
 
 // restoreFieldKeys are the metadata keys a restore status write sets.
-pub static RESTORE_FIELD_KEYS: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![xhttp::AMZ_RESTORE, xhttp::AMZ_RESTORE_EXPIRY_DAYS, xhttp::AMZ_RESTORE_REQUEST_DATE, RESTORE_ATTEMPT_KEY]);
+pub(crate) static RESTORE_FIELD_KEYS: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![xhttp::AMZ_RESTORE, xhttp::AMZ_RESTORE_EXPIRY_DAYS, xhttp::AMZ_RESTORE_REQUEST_DATE, RESTORE_ATTEMPT_KEY]);
 
 /// The restore fields that the metadata of one drive holds, next to a key that tells equal sets of fields apart.
-pub fn restore_fields_of(meta: &FileInfo) -> (String, HashMap<String, String>) {
+pub(crate) fn restore_fields_of(meta: &FileInfo) -> (String, HashMap<String, String>) {
     let mut key = String::new();
     let mut fields: HashMap<String, String> = HashMap::new();
     for field_key in RESTORE_FIELD_KEYS.iter() {
@@ -85,7 +85,7 @@ pub fn restore_fields_of(meta: &FileInfo) -> (String, HashMap<String, String>) {
 // lack the version, with the restore fields that at least quorum drives of
 // that version hold. When some drive holds restore fields and no set of
 // them has the quorum, healing the version waits.
-pub fn restore_heal_meta(metas: &[FileInfo], latest: FileInfo, quorum: usize) -> (FileInfo, Option<Error>) {
+pub(crate) fn restore_heal_meta(metas: &[FileInfo], latest: FileInfo, quorum: usize) -> (FileInfo, Option<Error>) {
     let mut latest = latest;
     let mut counts: HashMap<String, usize> = HashMap::new();
     let mut fields: HashMap<String, HashMap<String, String>> = HashMap::new();
@@ -109,7 +109,7 @@ pub fn restore_heal_meta(metas: &[FileInfo], latest: FileInfo, quorum: usize) ->
 }
 
 // restoreNeutralRevision is the revision of ver without its restore fields; none for an entry that is no object version.
-pub fn restore_neutral_revision(ver: &XlMetaV2ShallowVersion, meta_v: u8) -> Option<RevisionKey> {
+pub(crate) fn restore_neutral_revision(ver: &XlMetaV2ShallowVersion, meta_v: u8) -> Option<RevisionKey> {
     let mut version = XlMetaV2Version::default();
     version.unmarshal_v(meta_v, &ver.meta).ok()?;
     // Only an object version has a body.
@@ -125,7 +125,7 @@ pub fn restore_neutral_revision(ver: &XlMetaV2ShallowVersion, meta_v: u8) -> Opt
 }
 
 /// Waits for `delay`; false when `shutdown` ends (the server stops) meanwhile.
-pub async fn sleep_unless_cancelled(shutdown: &Ctx, delay: Duration) -> bool {
+pub(crate) async fn sleep_unless_cancelled(shutdown: &Ctx, delay: Duration) -> bool {
     tokio::select! {
         _ = shutdown.cancelled() => false,
         _ = tokio::time::sleep(delay) => true,
@@ -134,7 +134,7 @@ pub async fn sleep_unless_cancelled(shutdown: &Ctx, delay: Duration) -> bool {
 
 // local type revision struct { ver, metaV, count } of readRestoreGeneration
 #[derive(Clone)]
-pub struct Revision {
+pub(crate) struct Revision {
     pub ver: XlMetaV2ShallowVersion,
     pub meta_v: u8,
     pub count: usize,

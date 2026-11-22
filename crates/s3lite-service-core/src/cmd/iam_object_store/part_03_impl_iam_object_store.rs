@@ -5,7 +5,7 @@ use s3lite_ctx::Ctx;
 use super::*;
 
 impl IAMObjectStore {
-    pub async fn load_mapped_policy_internal(&self, ctx: &Ctx, key: MappedPolicyKey<'_>) -> (MappedPolicy, Result<()>) {
+    pub(crate) async fn load_mapped_policy_internal(&self, ctx: &Ctx, key: MappedPolicyKey<'_>) -> (MappedPolicy, Result<()>) {
         let path = get_mapped_policy_path(key.name, key.user_type, key.is_group);
         let mut policy = MappedPolicy::default();
         if let Err(err) = self.load_iam_config(ctx, &mut policy, &path).await {
@@ -18,7 +18,7 @@ impl IAMObjectStore {
     }
 
     // NOTE(port): errgroup replaced with join_all (see loadUserConcurrent).
-    pub async fn load_mapped_policy_concurrent(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool, users: &[String]) -> (Vec<MappedPolicy>, Result<()>) {
+    pub(crate) async fn load_mapped_policy_concurrent(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool, users: &[String]) -> (Vec<MappedPolicy>, Result<()>) {
         let mut mapped_policies: Vec<MappedPolicy> = vec![MappedPolicy::default(); users.len()];
 
         let results = futures::future::join_all((0..users.len()).map(|index| async move {
@@ -70,17 +70,17 @@ impl IAMObjectStore {
     }
 }
 
-pub const USERS_LIST_KEY: &str = "users/";
-pub const SVC_ACC_LIST_KEY: &str = "service-accounts/";
-pub const GROUPS_LIST_KEY: &str = "groups/";
-pub const POLICIES_LIST_KEY: &str = "policies/";
-pub const STS_LIST_KEY: &str = "sts/";
-pub const POLICY_DB_PREFIX: &str = "policydb/";
-pub const POLICY_DB_USERS_LIST_KEY: &str = "policydb/users/";
-pub const POLICY_DBSTS_USERS_LIST_KEY: &str = "policydb/sts-users/";
-pub const POLICY_DB_GROUPS_LIST_KEY: &str = "policydb/groups/";
+pub(crate) const USERS_LIST_KEY: &str = "users/";
+pub(crate) const SVC_ACC_LIST_KEY: &str = "service-accounts/";
+pub(crate) const GROUPS_LIST_KEY: &str = "groups/";
+pub(crate) const POLICIES_LIST_KEY: &str = "policies/";
+pub(crate) const STS_LIST_KEY: &str = "sts/";
+pub(crate) const POLICY_DB_PREFIX: &str = "policydb/";
+pub(crate) const POLICY_DB_USERS_LIST_KEY: &str = "policydb/users/";
+pub(crate) const POLICY_DBSTS_USERS_LIST_KEY: &str = "policydb/sts-users/";
+pub(crate) const POLICY_DB_GROUPS_LIST_KEY: &str = "policydb/groups/";
 
-pub fn find_second_index(text: &str, substr: &str) -> isize {
+pub(crate) fn find_second_index(text: &str, substr: &str) -> isize {
     let Some(first) = text.find(substr) else { return -1 };
     let Some(second) = text[first + 1..].find(substr) else {
         return -1;
@@ -90,7 +90,7 @@ pub fn find_second_index(text: &str, substr: &str) -> isize {
 
 // splitPath splits a path into a top-level directory and a child item. The
 // parent directory retains the trailing slash.
-pub fn split_path(text: &str, second_index: bool) -> (String, String) {
+pub(crate) fn split_path(text: &str, second_index: bool) -> (String, String) {
     let i: isize;
     if second_index {
         i = find_second_index(text, "/");
@@ -105,4 +105,4 @@ pub fn split_path(text: &str, second_index: bool) -> (String, String) {
     (text[..i + 1].to_string(), text[i + 1..].to_string())
 }
 
-pub const MAX_IAM_LOAD_OP_TIME: Duration = Duration::from_secs(5);
+pub(crate) const MAX_IAM_LOAD_OP_TIME: Duration = Duration::from_secs(5);

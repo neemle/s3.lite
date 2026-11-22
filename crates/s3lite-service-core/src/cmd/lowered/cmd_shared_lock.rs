@@ -17,7 +17,7 @@ pub struct SharedLock {
 }
 
 impl SharedLock {
-    pub async fn background_routine(&self, ctx: Ctx, obj_api: Arc<dyn ObjectLayer>, lock_name: String) {
+    pub(crate) async fn background_routine(&self, ctx: Ctx, obj_api: Arc<dyn ObjectLayer>, lock_name: String) {
         loop {
             // Once the context is done the lock cannot be taken again: do not ask for it without end.
             if ctx.is_cancelled() {
@@ -47,7 +47,7 @@ impl SharedLock {
     }
 }
 
-pub fn merge_context(ctx1: &Ctx, ctx2: &Ctx) -> Ctx {
+pub(crate) fn merge_context(ctx1: &Ctx, ctx2: &Ctx) -> Ctx {
     let ctx = Ctx::background().child();
     let cancel = ctx.clone();
     {
@@ -75,7 +75,7 @@ impl SharedLock {
     }
 }
 
-pub fn new_shared_lock(ctx: Ctx, obj_api: Arc<dyn ObjectLayer>, lock_name: String, timeout: Arc<DynamicTimeout>) -> Arc<SharedLock> {
+pub(crate) fn new_shared_lock(ctx: Ctx, obj_api: Arc<dyn ObjectLayer>, lock_name: String, timeout: Arc<DynamicTimeout>) -> Arc<SharedLock> {
     let (sender, receiver) = mpsc::channel::<LockContext>(1);
     let l = Arc::new(SharedLock {
         lock_context: sender,

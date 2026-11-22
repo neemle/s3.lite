@@ -29,7 +29,7 @@ pub(crate) fn max_read_file_length(configured: Option<&str>) -> i64 {
 
 /// The range a `/rfile` request asks for.
 #[derive(Clone, Debug)]
-pub struct ReadRange {
+pub(crate) struct ReadRange {
     pub volume: String,
     pub path: String,
     pub offset: i64,

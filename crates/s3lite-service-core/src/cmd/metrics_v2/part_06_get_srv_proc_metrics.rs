@@ -67,7 +67,7 @@ fn process_metrics(app: &AppState, stat: &proc_self::ProcStat) -> Vec<MetricV2> 
     candidates.into_iter().filter(|(present, _, _)| *present).map(|(_, description, value)| MetricV2::of(description, value)).collect()
 }
 
-pub fn get_srv_proc_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_srv_proc_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         ..Default::default()
@@ -87,7 +87,7 @@ fn process_metrics_or_log(app: &AppState, ctx: &Ctx, stat: Result<proc_self::Pro
     }
 }
 
-pub fn get_go_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_go_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         ..Default::default()
@@ -103,7 +103,7 @@ pub fn get_go_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
 
 
 
-pub fn get_bucket_ttfb_metric(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_bucket_ttfb_metric(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         ..Default::default()
@@ -115,7 +115,7 @@ pub fn get_bucket_ttfb_metric(app: &'static AppState) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn get_s3_ttfb_metric(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_s3_ttfb_metric(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         ..Default::default()
@@ -127,7 +127,7 @@ pub fn get_s3_ttfb_metric(app: &'static AppState) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn get_tier_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_tier_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         ..Default::default()
@@ -139,35 +139,35 @@ pub fn get_tier_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
 }
 
 
-pub fn get_transition_pending_tasks_md() -> MetricDescription {
+pub(crate) fn get_transition_pending_tasks_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, ILM_SUBSYSTEM, Cow::Borrowed(TRANSITION_PENDING_TASKS), "Number of pending ILM transition tasks in the queue".to_string(), GAUGE_METRIC)
 }
 
-pub fn get_transition_active_tasks_md() -> MetricDescription {
+pub(crate) fn get_transition_active_tasks_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, ILM_SUBSYSTEM, Cow::Borrowed(TRANSITION_ACTIVE_TASKS), "Number of active ILM transition tasks".to_string(), GAUGE_METRIC)
 }
 
-pub fn get_transition_missed_tasks_md() -> MetricDescription {
+pub(crate) fn get_transition_missed_tasks_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, ILM_SUBSYSTEM, TRANSITION_MISSED_TASKS, "Number of missed immediate ILM transition tasks".to_string(), GAUGE_METRIC)
 }
 
-pub fn get_expiry_pending_tasks_md() -> MetricDescription {
+pub(crate) fn get_expiry_pending_tasks_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, ILM_SUBSYSTEM, Cow::Borrowed(EXPIRY_PENDING_TASKS), "Number of pending ILM expiry tasks in the queue".to_string(), GAUGE_METRIC)
 }
 
-pub fn get_bucket_s3_requests_in_flight_md() -> MetricDescription {
+pub(crate) fn get_bucket_s3_requests_in_flight_md() -> MetricDescription {
     MetricDescription::new(BUCKET_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, INFLIGHT_TOTAL, "Total number of S3 requests currently in flight on a bucket".to_string(), GAUGE_METRIC)
 }
 
-pub fn get_bucket_s3_requests_total_md() -> MetricDescription {
+pub(crate) fn get_bucket_s3_requests_total_md() -> MetricDescription {
     MetricDescription::new(BUCKET_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, TOTAL_METRIC, "Total number of S3 requests on a bucket".to_string(), COUNTER_METRIC)
 }
 
-pub fn get_bucket_s3_requests4xx_errors_md() -> MetricDescription {
+pub(crate) fn get_bucket_s3_requests4xx_errors_md() -> MetricDescription {
     MetricDescription::new(BUCKET_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, Cow::Owned(format!("4xx_{ERRORS_TOTAL}")), "Total number of S3 requests with (4xx) errors on a bucket".to_string(), COUNTER_METRIC)
 }
 
-pub fn get_bucket_s3_requests5xx_errors_md() -> MetricDescription {
+pub(crate) fn get_bucket_s3_requests5xx_errors_md() -> MetricDescription {
     MetricDescription::new(BUCKET_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, Cow::Owned(format!("5xx_{ERRORS_TOTAL}")), "Total number of S3 requests with (5xx) errors on a bucket".to_string(), COUNTER_METRIC)
 }
 

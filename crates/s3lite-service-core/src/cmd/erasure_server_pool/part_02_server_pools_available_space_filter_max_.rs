@@ -5,24 +5,24 @@ use s3lite_ctx::Ctx;
 use super::*;
 
 #[derive(Clone, Debug, Default)]
-pub struct PoolAvailableSpace {
+pub(crate) struct PoolAvailableSpace {
     pub index: usize,
     pub available: u64,    // in bytes
     pub max_used_pct: i32,   // Used disk percentage of most filled disk, rounded down.
 }
 
 // The space that each pool offers for a write.
-pub struct ServerPoolsAvailableSpace(pub Vec<PoolAvailableSpace>);
+pub(crate) struct ServerPoolsAvailableSpace(pub Vec<PoolAvailableSpace>);
 
 impl ServerPoolsAvailableSpace {
     // TotalAvailable - total available space
-    pub fn total_available(&self) -> u64 {
+    pub(crate) fn total_available(&self) -> u64 {
         self.0.iter().map(|pool| pool.available).sum()
     }
 
     // FilterMaxUsed will filter out any pools that has used percent bigger than max,
     // unless all have that, in which case all are preserved.
-    pub fn filter_max_used(&mut self, max_used: i32) {
+    pub(crate) fn filter_max_used(&mut self, max_used: i32) {
         if self.0.len() <= 1 {
             // Nothing to do.
             return;
@@ -41,7 +41,7 @@ impl ServerPoolsAvailableSpace {
     }
 
     // The pool whose range of the available space contains the choice, which is below the total available space.
-    pub fn pool_at(&self, choose: u64) -> i32 {
+    pub(crate) fn pool_at(&self, choose: u64) -> i32 {
         let mut counted = 0u64;
         let reached = self.0.iter().find(|pool| {
             counted += pool.available;
@@ -54,7 +54,7 @@ impl ServerPoolsAvailableSpace {
 impl ErasureServerPools {
     // getAvailablePoolIdx will return an index that can hold size bytes.
     // -1 is returned if no serverPools have available space for the size given.
-    pub async fn get_available_pool_idx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> i32 {
+    pub(crate) async fn get_available_pool_idx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> i32 {
         let mut server_pools = self.get_server_pools_available_space(ctx, bucket, object, size).await;
         server_pools.filter_max_used(100 - (100.0 * DISK_RESERVE_FRACTION) as i32);
         let total = server_pools.total_available();
@@ -69,7 +69,7 @@ impl ErasureServerPools {
     // If there is not enough space the pool will return 0 bytes available.
     // The size of each will be multiplied by the number of sets.
     // Negative sizes are seen as 0 bytes.
-    pub async fn get_server_pools_available_space(&self, _ctx: &Ctx, bucket: &str, object: &str, size: i64) -> ServerPoolsAvailableSpace {
+    pub(crate) async fn get_server_pools_available_space(&self, _ctx: &Ctx, bucket: &str, object: &str, size: i64) -> ServerPoolsAvailableSpace {
         let storage_infos = self.pool_disk_infos(object).await;
         ServerPoolsAvailableSpace(storage_infos.iter().enumerate().map(|(index, infos)| self.pool_available_space(index, infos.as_ref(), bucket, size)).collect())
     }
@@ -138,7 +138,7 @@ impl Default for PoolObjInfo {
 }
 
 #[derive(Clone)]
-pub struct PoolErrs {
+pub(crate) struct PoolErrs {
     pub index: usize,
     pub err: Option<s3lite_errkit::Shared>,
 }

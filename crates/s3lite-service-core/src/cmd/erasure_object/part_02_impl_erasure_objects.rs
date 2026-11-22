@@ -9,7 +9,7 @@ use crate::pkg::sync::errgroup;
 
 // A byte window of an object; a negative length reads up to the end.
 #[derive(Clone, Copy)]
-pub struct ReadWindow {
+pub(crate) struct ReadWindow {
     pub start_offset: i64,
     pub length: i64,
 }
@@ -41,7 +41,7 @@ impl ReadWindow {
 }
 
 // The quorum verified metadata of an object and the disks that serve it.
-pub struct ObjectSnapshot<'a> {
+pub(crate) struct ObjectSnapshot<'a> {
     pub file_info: &'a FileInfo,
     pub meta_arr: Vec<FileInfo>,
     pub online_disks: Vec<Option<Arc<dyn StorageAPI>>>,
@@ -159,7 +159,7 @@ impl<'a> ObjectDecoder<'a> {
 // What proves an object dangling: the metadata and the errors of all disks, and the per part
 // check results of a heal scan (absent for a plain read).
 #[derive(Clone, Copy)]
-pub struct DanglingEvidence<'a> {
+pub(crate) struct DanglingEvidence<'a> {
     pub meta_arr: &'a Vec<FileInfo>,
     pub errs: &'a Vec<Option<Error>>,
     pub data_errs_by_part: Option<&'a HashMap<i32, Vec<i32>>>,
@@ -179,12 +179,12 @@ impl DanglingEvidence<'_> {
 
 impl ErasureObjects {
     // The erasure coder of an object, fed from the shared shard buffer pool.
-    pub fn pooled_erasure(&self, file_info: &FileInfo) -> Result<Erasure> {
+    pub(crate) fn pooled_erasure(&self, file_info: &FileInfo) -> Result<Erasure> {
         let layout = &file_info.erasure;
         new_erasure(&GLOBAL_CONTEXT, layout.data_blocks, layout.parity_blocks, layout.block_size).map(|erasure| erasure.with_pool(self.deps.byte_pool.clone()))
     }
 
-    pub async fn get_object_with_file_info(&self, object: ObjectRef<'_>, window: ReadWindow, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), snapshot: ObjectSnapshot<'_>) -> Result<()> {
+    pub(crate) async fn get_object_with_file_info(&self, object: ObjectRef<'_>, window: ReadWindow, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), snapshot: ObjectSnapshot<'_>) -> Result<()> {
         let file_info = snapshot.file_info;
         let window = window.resolve(file_info)?;
         // Get start part index and offset, and the last part index to read given length.
@@ -203,7 +203,7 @@ impl ErasureObjects {
     }
 
     // GetObjectInfoFull - like Go's GetObjectInfo, returns the ObjectInfo together with the error.
-    pub async fn get_object_info_full(&self, bucket: &str, object: &str, options: ObjectOptions) -> (ObjectInfo, Option<Error>) {
+    pub(crate) async fn get_object_info_full(&self, bucket: &str, object: &str, options: ObjectOptions) -> (ObjectInfo, Option<Error>) {
         if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "GetObjectInfo", object, self);
         }
@@ -226,7 +226,7 @@ impl ErasureObjects {
     }
 }
 
-pub fn audit_dangling_object_deletion(runtime: &RuntimeState, bucket: &str, object: &str, version_id: &str, tags: &HashMap<String, String>) {
+pub(crate) fn audit_dangling_object_deletion(runtime: &RuntimeState, bucket: &str, object: &str, version_id: &str, tags: &HashMap<String, String>) {
     if logger::audit_targets().is_empty() {
         return;
     }
@@ -243,14 +243,14 @@ pub fn audit_dangling_object_deletion(runtime: &RuntimeState, bucket: &str, obje
     audit_log_internal(runtime, &GLOBAL_CONTEXT, options);
 }
 
-pub fn join_errs(errs: &Vec<Option<Error>>) -> String {
+pub(crate) fn join_errs(errs: &Vec<Option<Error>>) -> String {
     let texts: Vec<String> = errs.iter().map(|error| error.as_ref().map_or_else(|| "<nil>".to_string(), ToString::to_string)).collect();
     texts.join(",")
 }
 
 impl ErasureObjects {
     // Replaces a read failure by not found when the object is dangling and could be deleted.
-    pub async fn resolve_dangling(&self, error: Error, object: ObjectRef<'_>, evidence: DanglingEvidence<'_>, options: &ObjectOptions) -> Error {
+    pub(crate) async fn resolve_dangling(&self, error: Error, object: ObjectRef<'_>, evidence: DanglingEvidence<'_>, options: &ObjectOptions) -> Error {
         if !should_check_for_dangling(&error, evidence.errs, object.bucket, self.sys()) {
             return error;
         }
@@ -260,7 +260,7 @@ impl ErasureObjects {
         }
     }
 
-    pub async fn delete_if_dangling(&self, bucket: &str, object: &str, evidence: DanglingEvidence<'_>, options: &ObjectOptions) -> Result<FileInfo> {
+    pub(crate) async fn delete_if_dangling(&self, bucket: &str, object: &str, evidence: DanglingEvidence<'_>, options: &ObjectOptions) -> Result<FileInfo> {
         // Restore and restored-copy cleanup must preserve the version on read
         // failure, including lookups and failure cleanup that reread metadata.
         if options.transition.expire_restored || options.transition.restore_request.is_some() {
@@ -320,7 +320,7 @@ impl ErasureObjects {
     }
 }
 
-pub fn file_info_from_raw(raw_file_info: &RawFileInfo, bucket: &str, object: &str, read_data: bool, incl_free_versions: bool) -> Result<FileInfo> {
+pub(crate) fn file_info_from_raw(raw_file_info: &RawFileInfo, bucket: &str, object: &str, read_data: bool, incl_free_versions: bool) -> Result<FileInfo> {
     get_file_info(raw_file_info.buf.as_deref().unwrap_or(&[]), bucket, object, "", FileInfoOpts {
         data: read_data,
         incl_free_versions,
@@ -334,7 +334,7 @@ async fn read_raw_file_info(disk: Option<Arc<dyn StorageAPI>>, bucket: String, o
     disk.read_xl(&GLOBAL_CONTEXT, bucket, object, read_data).await
 }
 
-pub async fn read_all_raw_file_info(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, object: &str, read_data: bool) -> (Vec<RawFileInfo>, Vec<Option<Error>>) {
+pub(crate) async fn read_all_raw_file_info(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, object: &str, read_data: bool) -> (Vec<RawFileInfo>, Vec<Option<Error>>) {
     let raw_file_infos: Arc<Mutex<Vec<RawFileInfo>>> = Arc::new(Mutex::new(vec![RawFileInfo::default(); disks.len()]));
     let group = errgroup::with_n_errs(disks.len());
     for (index, disk) in disks.iter().enumerate() {

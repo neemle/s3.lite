@@ -36,7 +36,7 @@ pub struct QueueCache {
     pub rw_mutex: RWMutex<QueueCacheData>, // mutex for queue stats
 }
 
-pub fn new_queue_cache() -> QueueCache {
+pub(crate) fn new_queue_cache() -> QueueCache {
     QueueCache {
         rw_mutex: RWMutex::new(QueueCacheData {
             bucket_stats: HashMap::new(),
@@ -66,7 +66,7 @@ impl QueueCache {
         }
     }
 
-    pub fn get_site_stats(&self) -> InQueueMetric {
+    pub(crate) fn get_site_stats(&self) -> InQueueMetric {
         let queue_cache = self.rw_mutex.read();
         let site_stats = &queue_cache.sr_queue_stats;
         InQueueMetric {
@@ -85,7 +85,7 @@ pub struct InQueueStats {
     pub hist_bytes: RunningStat,
 }
 
-pub fn new_in_queue_stats() -> InQueueStats {
+pub(crate) fn new_in_queue_stats() -> InQueueStats {
     InQueueStats {
         now_bytes: AtomicI64::new(0),
         now_count: AtomicI64::new(0),

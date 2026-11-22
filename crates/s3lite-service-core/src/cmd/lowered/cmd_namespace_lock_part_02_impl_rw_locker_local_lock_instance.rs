@@ -12,7 +12,7 @@ use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ctx::Ctx;
 
 /// Why a lock could not be taken: the context was canceled, or the wait timed out.
-pub fn lock_failure(ctx: &Ctx) -> Error {
+pub(crate) fn lock_failure(ctx: &Ctx) -> Error {
     match ctx.err() {
         Some(error) if error == s3lite_ctx::CtxError::Canceled => error.into(),
         _ => OperationTimedOut {}.into(),
@@ -21,7 +21,7 @@ pub fn lock_failure(ctx: &Ctx) -> Error {
 
 impl LocalLockInstance {
     /// Takes the lock of every path in order; when one cannot be had, the ones taken so far are released again.
-    pub async fn lock_all(&self, ctx: &Ctx, timeout: &DynamicTimeout, read_lock: bool) -> Result<LockContext> {
+    pub(crate) async fn lock_all(&self, ctx: &Ctx, timeout: &DynamicTimeout, read_lock: bool) -> Result<LockContext> {
         let start = utc_now();
         for (taken, path) in self.paths.iter().enumerate() {
             let request = LockRequest { volume: &self.volume, path, read_lock, timeout: timeout.timeout() };
@@ -36,13 +36,13 @@ impl LocalLockInstance {
     }
 
     /// Releases the locks of the first `count` paths.
-    pub fn unlock_first(&self, count: usize, read_lock: bool) {
+    pub(crate) fn unlock_first(&self, count: usize, read_lock: bool) {
         for path in &self.paths[..count] {
             self.ns.unlock(&self.volume, path, read_lock);
         }
     }
 
-    pub fn unlock_all(&self, lock_context: LockContext, read_lock: bool) {
+    pub(crate) fn unlock_all(&self, lock_context: LockContext, read_lock: bool) {
         if let Some(cancel) = &lock_context.cancel {
             cancel();
         }

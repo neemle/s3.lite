@@ -52,7 +52,7 @@ pub fn get_condition_values_with_tags(iam: &IamState, head: &ReqHead, lc: &str, 
 /// The condition values of a request while they are collected: the head, its headers under their canonical names (the
 /// headers the values were taken from are removed from them, the rest is offered as client supplied values), the kind of
 /// authorization of the request and the values so far.
-pub struct ConditionValues<'a> {
+pub(crate) struct ConditionValues<'a> {
     pub head: &'a ReqHead,
     pub header: xhttp::hdr::GoMap,
     pub kind: AuthType,
@@ -75,7 +75,7 @@ impl<'a> ConditionValues<'a> {
         !xhttp::hdr::go_get(&self.header, xhttp::AUTHORIZATION).is_empty()
     }
 
-    pub fn add_time_and_transport(&mut self) {
+    pub(crate) fn add_time_and_transport(&mut self) {
         self.set("CurrentTime", self.now.to_rfc3339_opts(SecondsFormat::Secs, true));
         self.set("EpochTime", self.now.timestamp().to_string());
         self.set("SecureTransport", self.head.secure.to_string());
@@ -84,7 +84,7 @@ impl<'a> ConditionValues<'a> {
         self.set("Referer", xhttp::hdr::go_get(&self.header, "Referer"));
     }
 
-    pub fn add_identity(&mut self, iam: &IamState, cred: &auth::Credentials) {
+    pub(crate) fn add_identity(&mut self, iam: &IamState, cred: &auth::Credentials) {
         // For derived credentials, check the parent user's permissions.
         let username = if cred.is_temp() || cred.is_service_account() { cred.parent_user.clone() } else { cred.access_key.clone() };
         let principal = principal_type(&username, !cred.claims.is_empty(), username == iam.active_cred.read().access_key);
@@ -93,7 +93,7 @@ impl<'a> ConditionValues<'a> {
         self.set("username", username);
     }
 
-    pub fn add_signature_kind(&mut self) {
+    pub(crate) fn add_signature_kind(&mut self) {
         let authorized = self.authorized();
         self.set("signatureversion", signature_version(self.kind, authorized));
         self.set("authType", authentication_kind(self.kind, authorized));
@@ -114,13 +114,13 @@ impl<'a> ConditionValues<'a> {
         }
     }
 
-    pub fn add_location(&mut self, lc: &str) {
+    pub(crate) fn add_location(&mut self, lc: &str) {
         if !lc.is_empty() {
             self.set("LocationConstraint", lc);
         }
     }
 
-    pub fn add_storage_class(&mut self) {
+    pub(crate) fn add_storage_class(&mut self) {
         if let (class, true) = header_or_query_value(&self.header, self.head.form(), xhttp::AMZ_STORAGE_CLASS) {
             self.set(&xhttp::AMZ_STORAGE_CLASS.to_lowercase(), class);
         }
@@ -131,7 +131,7 @@ impl<'a> ConditionValues<'a> {
     // available on the first evaluation. The date is bound by the signature (doesPresignedSignatureMatch rebuilds and
     // compares it), so a forged date only changes the authorization outcome of a request that then fails verification. A date
     // that does not parse leaves the key absent; the verifier rejects the request as ErrMalformedPresignedDate.
-    pub fn add_signature_age(&mut self) {
+    pub(crate) fn add_signature_age(&mut self) {
         if self.kind == AuthTypePresigned
             && let Ok(signed_date) = s3lite_time::Timestamp::parse_iso8601_basic(&self.head.form().get_value(xhttp::AMZ_DATE)) {
             self.set("signatureAge", (self.now - signed_date).num_milliseconds().to_string());
@@ -143,14 +143,14 @@ impl<'a> ConditionValues<'a> {
     // does not populate it), but the value comes from the same selection getContentSha256Cksum makes for verification: the
     // presigned query value takes precedence over the header, and a repeated header contributes only its first value.
     // Exposing every raw header value instead let a request satisfy a policy with a value the verifier never checked.
-    pub fn add_content_sha256(&mut self) {
+    pub(crate) fn add_content_sha256(&mut self) {
         if xhttp::hdr::go_has(&self.header, xhttp::AMZ_CONTENT_SHA256) {
             self.set(xhttp::AMZ_CONTENT_SHA256, declared_payload_sha256(self.head.form(), &self.header));
             xhttp::hdr::go_remove(&mut self.header, xhttp::AMZ_CONTENT_SHA256);
         }
     }
 
-    pub fn add_tags(&mut self, tags: TagCtx<'_>) {
+    pub(crate) fn add_tags(&mut self, tags: TagCtx<'_>) {
         let user_tags = tags.request.map_or_else(|| xhttp::hdr::go_get(&self.header, xhttp::AMZ_OBJECT_TAGGING), str::to_string);
         if !user_tags.is_empty()
             && let Ok(tag) = tags::parse_object_tags(&user_tags) {
@@ -168,7 +168,7 @@ impl<'a> ConditionValues<'a> {
         }
     }
 
-    pub fn add_object_lock(&mut self) {
+    pub(crate) fn add_object_lock(&mut self) {
         for obj_lock in [xhttp::AMZ_OBJECT_LOCK_MODE, xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE] {
             if let Some(values) = xhttp::hdr::go_values(&self.header, obj_lock) {
                 self.args.insert(obj_lock.strip_prefix("X-Amz-").unwrap_or(obj_lock).to_string(), values.clone());
@@ -181,12 +181,12 @@ impl<'a> ConditionValues<'a> {
     // indistinguishable, to a condition, from a value the server derived - and they merge by appending, so a supplied entry
     // sits alongside the real one rather than replacing it. The source check keeps headers and query parameters in their
     // actual roles; isInternalConditionKey keeps both apart from server-derived values.
-    pub fn add_client_supplied(&mut self) {
+    pub(crate) fn add_client_supplied(&mut self) {
         merge_client_supplied(&mut self.args, self.header.iter(), CONDITION_VALUE_FROM_HEADER);
         merge_client_supplied(&mut self.args, self.head.form().iter(), CONDITION_VALUE_FROM_QUERY);
     }
 
-    pub fn add_claims(&mut self, cred: &auth::Credentials) {
+    pub(crate) fn add_claims(&mut self, cred: &auth::Credentials) {
         // JWT specific values: all string claims (without an LDAP specific prefix)
         for (k, v) in cred.claims.iter() {
             if let Some(v_str) = v.as_str() {
@@ -212,7 +212,7 @@ impl<'a> ConditionValues<'a> {
 
 // The payload hash the verification of the request is made against: the presigned query value (a presigned request is
 // unsigned-payload unless it says otherwise) or the first value of the header (the hash of the empty body without it).
-pub fn declared_payload_sha256(form: &url::Values, header: &xhttp::hdr::GoMap) -> String {
+pub(crate) fn declared_payload_sha256(form: &url::Values, header: &xhttp::hdr::GoMap) -> String {
     let (default, value) = if form.contains_key(xhttp::AMZ_CREDENTIAL) {
         ("UNSIGNED-PAYLOAD", form.get(xhttp::AMZ_CONTENT_SHA256).or_else(|| xhttp::hdr::go_values(header, xhttp::AMZ_CONTENT_SHA256)))
     } else {
@@ -221,7 +221,7 @@ pub fn declared_payload_sha256(form: &url::Values, header: &xhttp::hdr::GoMap) -
     value.and_then(|v| v.first()).map_or_else(|| default.to_string(), String::clone)
 }
 
-pub fn principal_type(username: &str, has_claims: bool, is_account: bool) -> &'static str {
+pub(crate) fn principal_type(username: &str, has_claims: bool, is_account: bool) -> &'static str {
     if username.is_empty() {
         "Anonymous"
     } else if is_account {
@@ -235,7 +235,7 @@ pub fn principal_type(username: &str, has_claims: bool, is_account: bool) -> &'s
 
 // The signature algorithm a request is signed with (the values of the signatureversion condition key). The unsigned
 // streaming form is also valid for a genuinely anonymous request: only header authentication exposes SigV4 values.
-pub fn signature_version(kind: AuthType, authorized: bool) -> &'static str {
+pub(crate) fn signature_version(kind: AuthType, authorized: bool) -> &'static str {
     match kind {
         AuthTypeSignedV2 | AuthTypePresignedV2 => SIGN_V2_ALGORITHM,
         AuthTypeSigned | AuthTypePresigned | AuthTypeStreamingSigned | AuthTypeStreamingSignedTrailer | AuthTypePostPolicy => SIGN_V4_ALGORITHM,
@@ -245,7 +245,7 @@ pub fn signature_version(kind: AuthType, authorized: bool) -> &'static str {
 }
 
 // How the request carries its authentication (the values of the authType condition key).
-pub fn authentication_kind(kind: AuthType, authorized: bool) -> &'static str {
+pub(crate) fn authentication_kind(kind: AuthType, authorized: bool) -> &'static str {
     match kind {
         AuthTypePresignedV2 | AuthTypePresigned => "REST-QUERY-STRING",
         AuthTypeSignedV2 | AuthTypeSigned | AuthTypeStreamingSigned | AuthTypeStreamingSignedTrailer => "REST-HEADER",
@@ -255,7 +255,7 @@ pub fn authentication_kind(kind: AuthType, authorized: bool) -> &'static str {
     }
 }
 
-pub fn merge_client_supplied<'a>(args: &mut HashMap<String, Vec<String>>, entries: impl Iterator<Item = (&'a String, &'a Vec<String>)>, source: ConditionValueSource) {
+pub(crate) fn merge_client_supplied<'a>(args: &mut HashMap<String, Vec<String>>, entries: impl Iterator<Item = (&'a String, &'a Vec<String>)>, source: ConditionValueSource) {
     for (key, values) in entries {
         if key.eq_ignore_ascii_case(xhttp::AMZ_OBJECT_TAGGING) || key.eq_ignore_ascii_case(xhttp::AMZ_STORAGE_CLASS) {
             continue;

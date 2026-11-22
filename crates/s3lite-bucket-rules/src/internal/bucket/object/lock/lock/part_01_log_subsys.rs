@@ -145,8 +145,8 @@ pub struct DefaultRetention {
 
 // Maximum support retention days and years supported by AWS S3.
 // This is tested through the object lock API
-pub const MAXIMUM_RETENTION_DAYS: u64 = 36500;
-pub const MAXIMUM_RETENTION_YEARS: u64 = 100;
+pub(crate) const MAXIMUM_RETENTION_DAYS: u64 = 36500;
+pub(crate) const MAXIMUM_RETENTION_YEARS: u64 = 100;
 
 impl DefaultRetention {
     pub(super) fn validate(&self) -> Result<()> {
@@ -263,7 +263,7 @@ impl Config {
 }
 
 // Maximum 4KiB size per object lock config.
-pub const MAX_OBJECT_LOCK_CONFIG_SIZE: u64 = 1 << 12;
+pub(crate) const MAX_OBJECT_LOCK_CONFIG_SIZE: u64 = 1 << 12;
 
 /// ParseObjectLockConfig parses ObjectLockConfig from xml
 pub fn parse_object_lock_config(reader: &mut dyn std::io::Read) -> Result<Config> {

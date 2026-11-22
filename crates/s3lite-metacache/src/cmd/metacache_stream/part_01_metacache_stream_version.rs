@@ -130,7 +130,7 @@ impl MetacacheWriterInner {
         self.drain().await
     }
 
-    pub async fn write_bool(&mut self, value: bool) -> Result<()> {
+    pub(crate) async fn write_bool(&mut self, value: bool) -> Result<()> {
         self.put(&msgp::append_bool(Vec::new(), value)).await
     }
 

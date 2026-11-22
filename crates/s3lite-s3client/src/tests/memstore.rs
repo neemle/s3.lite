@@ -34,7 +34,7 @@ pub struct Upload {
     pub content_type: String,
 }
 
-pub struct MemS3 {
+pub(crate) struct MemS3 {
     pub fake: Fake,
     pub state: Arc<Mutex<State>>,
 }

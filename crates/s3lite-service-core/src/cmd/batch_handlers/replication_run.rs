@@ -171,7 +171,7 @@ impl Drop for OwnedProgress {
 }
 
 /// One run of a replication job: the attempts that copy its objects, with the progress they report.
-pub struct ReplicationRun {
+pub(crate) struct ReplicationRun {
     pub replication: Arc<BatchJobReplicateV1>,
     pub job: Arc<BatchJobRequest>,
     pub api: Arc<dyn ObjectLayer>,
@@ -353,7 +353,7 @@ impl ReplicationRun {
 }
 
 /// Hands the objects found by a scan of the source to the workers of one attempt.
-pub struct Dispatch {
+pub(crate) struct Dispatch {
     run: Arc<ReplicationRun>,
     ctx: Ctx,
     stop: StopFn,
@@ -379,7 +379,7 @@ impl Dispatch {
     }
 
     /// Ends the attempt after the scan of the source failed.
-    pub fn fail_listing(&self, error: Error) {
+    pub(crate) fn fail_listing(&self, error: Error) {
         self.ctx.cancel_with_cause(batch_listing_error(error));
     }
 

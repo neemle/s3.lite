@@ -6,8 +6,8 @@ use crate::prelude::*;
 pub(crate) fn err_malformed_escape_sequence() -> Error { anyhow!("Malformed escape sequence in LIKE clause") }
 pub(crate) fn err_invalid_trim_arg() -> Error { anyhow!("Trim argument is invalid - this should not happen") }
 
-pub const PERCENT: char = '%';
-pub const UNDERSCORE: char = '_';
+pub(crate) const PERCENT: char = '%';
+pub(crate) const UNDERSCORE: char = '_';
 pub(crate) const RUNE_ZERO: char = '\0';
 
 // likeMatcher is the state of evalSQLLike: the remaining text, the literal run of the pattern seen since the

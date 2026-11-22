@@ -329,7 +329,7 @@ impl ErasureObjects {
 
 // getListQuorum interprets list quorum values and returns appropriate
 // acceptable quorum expected for list operations
-pub fn get_list_quorum(quorum: &str, drive_count: i32) -> i32 {
+pub(crate) fn get_list_quorum(quorum: &str, drive_count: i32) -> i32 {
     match quorum {
         "disk" => 1,
         "reduced" => 2,
@@ -361,7 +361,7 @@ fn common_value(values: impl Iterator<Item = u64>, read_quorum: i32) -> u64 {
     common_count
 }
 
-pub fn calc_common_writes_deletes(infos: &[DiskInfo], read_quorum: i32) -> (u64, u64) {
+pub(crate) fn calc_common_writes_deletes(infos: &[DiskInfo], read_quorum: i32) -> (u64, u64) {
     let common_write = common_value(infos.iter().map(|info| info.metrics.total_writes), read_quorum);
     let common_delete = common_value(infos.iter().map(|info| info.metrics.total_deletes), read_quorum);
     (common_write, common_delete)
@@ -371,11 +371,11 @@ fn total_mutations(info: &DiskInfo) -> u64 {
     info.metrics.total_deletes + info.metrics.total_writes
 }
 
-pub fn calc_common_counter(infos: &[DiskInfo], read_quorum: i32) -> u64 {
+pub(crate) fn calc_common_counter(infos: &[DiskInfo], read_quorum: i32) -> u64 {
     common_value(infos.iter().filter(|info| info.error.is_empty()).map(total_mutations), read_quorum)
 }
 
-pub fn get_quorum_disk_infos(disks: &[Option<Arc<dyn StorageAPI>>], infos: &[DiskInfo], read_quorum: i32) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<DiskInfo>) {
+pub(crate) fn get_quorum_disk_infos(disks: &[Option<Arc<dyn StorageAPI>>], infos: &[DiskInfo], read_quorum: i32) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<DiskInfo>) {
     let common_mutations = calc_common_counter(infos, read_quorum);
     let mut quorum_disks: Vec<Option<Arc<dyn StorageAPI>>> = Vec::new();
     let mut quorum_infos: Vec<DiskInfo> = Vec::new();
@@ -389,7 +389,7 @@ pub fn get_quorum_disk_infos(disks: &[Option<Arc<dyn StorageAPI>>], infos: &[Dis
     (quorum_disks, quorum_infos)
 }
 
-pub fn get_quorum_disks(disks: &[Option<Arc<dyn StorageAPI>>], infos: &[DiskInfo], read_quorum: i32) -> Vec<Option<Arc<dyn StorageAPI>>> {
+pub(crate) fn get_quorum_disks(disks: &[Option<Arc<dyn StorageAPI>>], infos: &[DiskInfo], read_quorum: i32) -> Vec<Option<Arc<dyn StorageAPI>>> {
     let (quorum_disks, _) = get_quorum_disk_infos(disks, infos, read_quorum);
     quorum_disks
 }

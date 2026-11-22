@@ -13,7 +13,7 @@ pub const IAM_GROUP_BOUNDARY_TYPE: &str = "silo-group-revocation";
 pub const IAM_STS_DELETE_TYPE: &str = "silo-sts-revocation";
 pub const MAX_IAM_REVISION_BATCH: usize = 128;
 
-pub static IAM_REVISION_INSTANCE: LazyLock<String> = LazyLock::new(must_get_uuid);
+pub(crate) static IAM_REVISION_INSTANCE: LazyLock<String> = LazyLock::new(must_get_uuid);
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "iamUserBoundary")]
@@ -75,7 +75,7 @@ pub struct IamRevisionBatch {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "iamRevisionStatus")]
-pub struct IamRevisionStatus {
+pub(crate) struct IamRevisionStatus {
     #[serde(rename = "version")]
     pub version: i64,
     #[serde(rename = "node")]
@@ -87,7 +87,7 @@ pub struct IamRevisionStatus {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct IamRevisionBatchError {
+pub(crate) struct IamRevisionBatchError {
     pub failures: Vec<String>,
 }
 
@@ -116,7 +116,7 @@ pub struct IamRevisionMetrics {
 }
 
 impl IAMStoreSys {
-    pub fn iam_revision_status(&self) -> IamRevisionStatus {
+    pub(crate) fn iam_revision_status(&self) -> IamRevisionStatus {
         let mut node = self.auth.rt.local_node_name.read().clone();
         if node.is_empty() {
             node = "local".to_string();
@@ -127,7 +127,7 @@ impl IAMStoreSys {
 
 /// One call of the IAM revision protocol to a peer: its status (and, with a batch, the application of the items). The error is
 /// the failure of the call, a peer that does not speak the protocol, or the failures of the items of the batch.
-pub async fn execute_iam_revision_request(client: &SiteClient, batch: Option<&IamRevisionBatch>) -> (IamRevisionStatus, Result<()>) {
+pub(crate) async fn execute_iam_revision_request(client: &SiteClient, batch: Option<&IamRevisionBatch>) -> (IamRevisionStatus, Result<()>) {
     let reply = match client.iam_revisions(batch).await {
         Ok(reply) => reply,
         Err(error) => return (IamRevisionStatus::default(), Err(error)),
@@ -144,7 +144,7 @@ pub async fn execute_iam_revision_request(client: &SiteClient, batch: Option<&Ia
 
 /// Context marker: the group item is a full snapshot.
 #[derive(Clone, Copy)]
-pub struct IamGroupSnapshot;
+pub(crate) struct IamGroupSnapshot;
 
 /// Builds the replicated form of an IAM item: the item as given, plus the revision facts a peer needs to order it.
 struct ReplicationItemBuilder<'a> {
@@ -396,7 +396,7 @@ impl IamRevisionProgress {
     // Switching between known node incarnations preserves ACKs; a new incarnation
     // conservatively invalidates them so restoring an old backend cannot inherit
     // acknowledgements from before the restore.
-    pub fn observe_peer(&mut self, status: &IamRevisionStatus) {
+    pub(crate) fn observe_peer(&mut self, status: &IamRevisionStatus) {
         // if p.Instances == nil { make } -- always initialized in Rust
         if self.instances.get(&status.node) != Some(&status.instance) {
             self.instances.insert(status.node.clone(), status.instance.clone());

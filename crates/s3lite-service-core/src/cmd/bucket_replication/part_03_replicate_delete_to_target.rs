@@ -16,7 +16,7 @@ use crate::internal::kms;
 use super::*;
 
 /// Replication of one delete (a delete marker or a version purge) to one remote target.
-pub struct TargetDeletion<'a> {
+pub(crate) struct TargetDeletion<'a> {
     app: &'static AppState,
     ctx: &'a Ctx,
     deletion: &'a DeletedObjectReplicationInfo,
@@ -223,11 +223,11 @@ pub(super) fn rfc3339_nano(timestamp: &Timestamp) -> String {
 }
 
 // time.Parse(time.RFC3339Nano, s) helper
-pub fn parse_rfc3339_nano(text: &str) -> Result<Timestamp> {
+pub(crate) fn parse_rfc3339_nano(text: &str) -> Result<Timestamp> {
     Ok(Timestamp(DateTime::parse_from_rfc3339(text)?.with_timezone(&Utc)))
 }
 
-pub struct CaseInsensitiveMap<'a>(pub &'a HashMap<String, String>);
+pub(crate) struct CaseInsensitiveMap<'a>(pub &'a HashMap<String, String>);
 
 impl<'a> CaseInsensitiveMap<'a> {
     /// Lookup map entry case insensitively.
@@ -251,7 +251,7 @@ impl<'a> CaseInsensitiveMap<'a> {
 
 /// replicationTaggingTimestamp carries a recorded removal even when tags are
 /// empty. Only legacy nonempty tags use ModTime; absence is not a tombstone.
-pub fn replication_tagging_timestamp(obj_info: &ObjectInfo) -> Result<Timestamp> {
+pub(crate) fn replication_tagging_timestamp(obj_info: &ObjectInfo) -> Result<Timestamp> {
     let (stamp, ok) = CaseInsensitiveMap(&obj_info.user_defined).lookup(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}"));
     if ok {
         return parse_rfc3339_nano(&stamp);
@@ -262,7 +262,7 @@ pub fn replication_tagging_timestamp(obj_info: &ObjectInfo) -> Result<Timestamp>
     Ok(Timestamp::default())
 }
 
-pub async fn put_replication_opts(config: &'static ConfigState, _ctx: &Ctx, storage_class: &str, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
+pub(crate) async fn put_replication_opts(config: &'static ConfigState, _ctx: &Ctx, storage_class: &str, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     ReplicaPutOptions::new(obj_info)?.build(config, storage_class).await
 }
 
@@ -428,4 +428,4 @@ impl<'a> ReplicaPutOptions<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct ReplicationAction(pub &'static str);
 
-pub const REPLICATE_METADATA: ReplicationAction = ReplicationAction("metadata");
+pub(crate) const REPLICATE_METADATA: ReplicationAction = ReplicationAction("metadata");

@@ -313,7 +313,7 @@ fn keep_tags_and_expiry(object: &mut ObjectInfo) {
 #[error("the version is being moved to another pool; rotate it once the move is done")]
 pub struct ErrBatchRotateMovingError;
 
-pub static ERR_BATCH_ROTATE_MOVING: ErrBatchRotateMovingError = ErrBatchRotateMovingError;
+pub(crate) static ERR_BATCH_ROTATE_MOVING: ErrBatchRotateMovingError = ErrBatchRotateMovingError;
 
 // batchRotateRead reads the version that a rotation rewrites, as
 // GetObjectInfo does. With several pools it also returns the pool of the
@@ -342,18 +342,18 @@ pub async fn batch_rotate_read(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, o
     Ok((info, index as i64))
 }
 
-pub const BATCH_KEY_ROTATION_NAME: &str = "batch-rotate.bin";
-pub const BATCH_KEY_ROTATION_FORMAT: u16 = 1;
-pub const BATCH_KEY_ROTATE_VERSION_V1: u16 = 1;
-pub const BATCH_KEY_ROTATE_VERSION: u16 = BATCH_KEY_ROTATE_VERSION_V1;
-pub const BATCH_KEY_ROTATE_API_VERSION: &str = "v1";
-pub const BATCH_KEY_ROTATE_JOB_DEFAULT_RETRIES: i64 = 3;
-pub const BATCH_KEY_ROTATE_JOB_DEFAULT_RETRY_DELAY: i64 = 25 * 1_000_000; // 25 * time.Millisecond (ns)
+pub(crate) const BATCH_KEY_ROTATION_NAME: &str = "batch-rotate.bin";
+pub(crate) const BATCH_KEY_ROTATION_FORMAT: u16 = 1;
+pub(crate) const BATCH_KEY_ROTATE_VERSION_V1: u16 = 1;
+pub(crate) const BATCH_KEY_ROTATE_VERSION: u16 = BATCH_KEY_ROTATE_VERSION_V1;
+pub(crate) const BATCH_KEY_ROTATE_API_VERSION: &str = "v1";
+pub(crate) const BATCH_KEY_ROTATE_JOB_DEFAULT_RETRIES: i64 = 3;
+pub(crate) const BATCH_KEY_ROTATE_JOB_DEFAULT_RETRY_DELAY: i64 = 25 * 1_000_000; // 25 * time.Millisecond (ns)
 
 // batchRotateSrcReader adapts an (async) GetObjectReader to the sync reader hash::NewReader
 // reads from; the reader is closed when the adapter is dropped (Go: defer gr.Close()).
 // TODO(port): bridge between AsyncRead and std::io::Read (sync).
-pub struct BatchRotateSrcReader(pub GetObjectReader);
+pub(crate) struct BatchRotateSrcReader(pub GetObjectReader);
 
 impl std::io::Read for BatchRotateSrcReader {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
@@ -370,7 +370,7 @@ impl Drop for BatchRotateSrcReader {
 }
 
 // batchRotateSharedHash reads through a shared *hash.Reader, as Go aliases the pointer.
-pub struct BatchRotateSharedHash(pub Arc<hash::Reader>);
+pub(crate) struct BatchRotateSharedHash(pub Arc<hash::Reader>);
 
 impl std::io::Read for BatchRotateSharedHash {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
@@ -380,7 +380,7 @@ impl std::io::Read for BatchRotateSharedHash {
 }
 
 // batchRotateTagged is etag.Wrap(inner, tag): inner's bytes, tag's ETag.
-pub struct BatchRotateTagged {
+pub(crate) struct BatchRotateTagged {
     pub inner: Box<dyn std::io::Read + Send>,
     pub tag: Arc<hash::Reader>,
 }

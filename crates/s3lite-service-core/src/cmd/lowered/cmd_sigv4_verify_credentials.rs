@@ -57,7 +57,7 @@ pub async fn account(auth: &AuthCtx<'_>, ctx: &Ctx, access_key: &str) -> Verdict
 
 /// Whether the account is the owner: the root account or one of its (non-replicator) accounts, unless a session policy
 /// narrows it. Root access may be turned off.
-pub fn owner_of(auth: &AuthCtx<'_>, cred: &auth::Credentials, claims: Option<&HashMap<String, serde_json::Value>>) -> Verdict<bool> {
+pub(crate) fn owner_of(auth: &AuthCtx<'_>, cred: &auth::Credentials, claims: Option<&HashMap<String, serde_json::Value>>) -> Verdict<bool> {
     let root = auth.iam.active_cred.read().access_key.clone();
     let owner = cred.access_key == root || (cred.parent_user == root && cred.access_key != SITE_REPLICATOR_SVC_ACC);
     if owner && !auth.cfg.api_config.permit_root_access() {
@@ -67,7 +67,7 @@ pub fn owner_of(auth: &AuthCtx<'_>, cred: &auth::Credentials, claims: Option<&Ha
 }
 
 /// The rule of the session token of an account that the token itself breaks, if any.
-pub fn token_rule_broken(token: &str, cred: &auth::Credentials) -> Option<APIErrorCode> {
+pub(crate) fn token_rule_broken(token: &str, cred: &auth::Credentials) -> Option<APIErrorCode> {
     let (temp, service) = (cred.is_temp(), cred.is_service_account());
     let same = bool::from(token.as_bytes().ct_eq(cred.session_token.as_bytes()));
     let rules = [

@@ -7,7 +7,7 @@ use std::sync::Arc;
 pub const FORM: &str = "application/x-www-form-urlencoded";
 
 /// A policy that allows every admin action and no S3 action: an administrator who is not the owner.
-pub const ADMIN_POLICY: &str = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["admin:*"]}]}"#;
+pub(crate) const ADMIN_POLICY: &str = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["admin:*"]}]}"#;
 
 /// A policy that allows to read objects only.
 pub const READ_POLICY: &str = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::*"]}]}"#;
@@ -32,7 +32,7 @@ impl Who {
 }
 
 /// The reply to a call that `who` signs.
-pub async fn send_as(server: &TestServer, who: &Who, method: &str, path: &str, body: &str) -> Reply {
+pub(crate) async fn send_as(server: &TestServer, who: &Who, method: &str, path: &str, body: &str) -> Reply {
     server.send(server.call(method, path).body(body).with_session_token(&who.access_key, &who.secret_key, &who.session_token)).await
 }
 
@@ -54,7 +54,7 @@ pub async fn attach(server: &TestServer, user: &str, policy: &str) {
 }
 
 /// The server with the administrator `admin1` (every admin action), `alice` (read-write on objects), `bob` (no policy).
-pub async fn start_with_users(tag: &str) -> TestServer {
+pub(crate) async fn start_with_users(tag: &str) -> TestServer {
     let server = TestServer::start(tag).await;
     let policy = server.put("/api/v1/policies/adminonly", ADMIN_POLICY).await;
     assert_eq!(policy.status, 200, "{}", policy.text());
@@ -72,7 +72,7 @@ pub fn element(body: &str, name: &str) -> String {
 }
 
 /// The temporary credentials that `who` gets from AssumeRole, narrowed by the session policy when there is one.
-pub async fn assume_role(server: &TestServer, who: &Who, session_policy: Option<&str>) -> Who {
+pub(crate) async fn assume_role(server: &TestServer, who: &Who, session_policy: Option<&str>) -> Who {
     let mut form = "Action=AssumeRole&Version=2011-06-15".to_string();
     if let Some(policy) = session_policy {
         form.push_str(&format!("&Policy={}", percent_encoding::utf8_percent_encode(policy, percent_encoding::NON_ALPHANUMERIC)));
@@ -94,7 +94,7 @@ pub async fn service_account(server: &TestServer, maker: &Who, body: serde_json:
 
 /// The IAM of the server starts over and has no documents (it was not loaded), but keeps the identity providers it was given: the
 /// calls that need the documents answer that the server is not initialized.
-pub fn iam_without_documents(server: &TestServer) {
+pub(crate) fn iam_without_documents(server: &TestServer) {
     let old = server.app.iam.iam_sys.write().take().expect("the IAM of the server");
     let fresh = new_iam_sys_with(AuthCtx::of(server.app));
     *fresh.ldap_config.write() = std::mem::take(&mut *old.ldap_config.write());
@@ -104,12 +104,12 @@ pub fn iam_without_documents(server: &TestServer) {
 }
 
 /// A document of the IAM that cannot be read, where no document was stored before (on every drive).
-pub fn plant_unreadable_document(server: &TestServer, document: &str) {
+pub(crate) fn plant_unreadable_document(server: &TestServer, document: &str) {
     plant_unreadable_config(server, &format!("iam/{document}"));
 }
 
 /// A document of the config of the server (a path below `config`) that cannot be read (on every drive).
-pub fn plant_unreadable_config(server: &TestServer, document: &str) {
+pub(crate) fn plant_unreadable_config(server: &TestServer, document: &str) {
     for drive in server.app.infra.drives.snapshot().into_iter().flatten() {
         let directory = std::path::Path::new(&drive.endpoint().path).join(".s3lite.sys/config").join(document);
         std::fs::create_dir_all(&directory).unwrap();
@@ -118,7 +118,7 @@ pub fn plant_unreadable_config(server: &TestServer, document: &str) {
 }
 
 /// Three of the four drives go away: nothing can be written, nor read from the drives.
-pub async fn lose_drives(server: &TestServer) {
+pub(crate) async fn lose_drives(server: &TestServer) {
     let drives: Vec<String> = server.app.infra.drives.snapshot().into_iter().flatten().map(|drive| drive.endpoint().path.clone()).collect();
     for drive in drives.iter().take(3) {
         std::fs::remove_dir_all(drive).unwrap();
@@ -134,7 +134,7 @@ pub async fn lose_drives(server: &TestServer) {
 }
 
 /// Two of the four drives go away: what is stored can still be read, and nothing can be written.
-pub fn lose_two_drives(server: &TestServer) {
+pub(crate) fn lose_two_drives(server: &TestServer) {
     for drive in server.app.infra.drives.snapshot().into_iter().flatten().take(2) {
         std::fs::remove_dir_all(&drive.endpoint().path).unwrap();
     }

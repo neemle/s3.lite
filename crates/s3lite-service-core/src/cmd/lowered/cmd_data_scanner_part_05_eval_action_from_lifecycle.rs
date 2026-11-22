@@ -68,7 +68,7 @@ pub async fn eval_action_from_lifecycle(ctx: &Ctx, lc: lifecycle::Lifecycle, lr:
 
 /// Whether the expiry of a version is not applied: a version without ID, one held by the object lock, or one that
 /// the replication still has to purge.
-pub fn version_expiry_blocked(ctx: &Ctx, lr: &lock::Retention, rcfg: Option<&replication::Config>, object: &ObjectInfo) -> bool {
+pub(crate) fn version_expiry_blocked(ctx: &Ctx, lr: &lock::Retention, rcfg: Option<&replication::Config>, object: &ObjectInfo) -> bool {
     // Defensive code, should never happen
     if object.version_id.is_empty() {
         return true;
@@ -85,11 +85,11 @@ pub fn version_expiry_blocked(ctx: &Ctx, lr: &lock::Retention, rcfg: Option<&rep
 
 // ilmTraceAdapter adapts LifecycleSys.trace's callback (metadata: Option<map>) to the
 // metadata-by-value callback reportILMExpiryNotDone takes.
-pub fn ilm_trace_adapter<'a>(trace_fn: &'a (dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync)) -> impl Fn(&str, HashMap<String, String>, Option<&Error>) + 'a {
+pub(crate) fn ilm_trace_adapter<'a>(trace_fn: &'a (dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync)) -> impl Fn(&str, HashMap<String, String>, Option<&Error>) + 'a {
     move |event: &str, metadata: HashMap<String, String>, err: Option<&Error>| trace_fn(event, Some(metadata), err)
 }
 
-pub fn apply_transition_rule(ilm: &IlmState, event: lifecycle::Event, source: LcEventSrc, object: ObjectInfo) -> bool {
+pub(crate) fn apply_transition_rule(ilm: &IlmState, event: lifecycle::Event, source: LcEventSrc, object: ObjectInfo) -> bool {
     if object.delete_marker || object.is_dir {
         return false;
     }
@@ -99,7 +99,7 @@ pub fn apply_transition_rule(ilm: &IlmState, event: lifecycle::Event, source: Lc
     true
 }
 
-pub async fn apply_expiry_on_transitioned_object(app: &'static AppState, ctx: &Ctx, obj_layer: Arc<dyn ObjectLayer>, object: ObjectInfo, lae: LcAuditEvent) -> bool {
+pub(crate) async fn apply_expiry_on_transitioned_object(app: &'static AppState, ctx: &Ctx, obj_layer: Arc<dyn ObjectLayer>, object: ObjectInfo, lae: LcAuditEvent) -> bool {
     let mut object = object;
     let (lc_event, src) = (lae.event.clone(), lae.source);
     let time_ilm = app.scanner.scanner_metrics.time_ilm(lc_event.action);
@@ -115,22 +115,22 @@ pub async fn apply_expiry_on_transitioned_object(app: &'static AppState, ctx: &C
     true
 }
 
-pub type IlmTrace = Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>;
+pub(crate) type IlmTrace = Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>;
 
-pub async fn apply_expiry_on_non_transitioned_objects(app: &'static AppState, ctx: &Ctx, obj_layer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: LcAuditEvent) -> bool {
+pub(crate) async fn apply_expiry_on_non_transitioned_objects(app: &'static AppState, ctx: &Ctx, obj_layer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: LcAuditEvent) -> bool {
     NonTransitionedExpiry::new(app, ctx, obj_layer, obj, lae).await.run().await
 }
 
 // ilmVersionsRemoved is the audit tag with the number of versions that an
 // expiry of all versions removed; ilmPartial marks one that began to delete
 // and did not finish.
-pub const ILM_VERSIONS_REMOVED: &str = "ilm-versions-removed";
+pub(crate) const ILM_VERSIONS_REMOVED: &str = "ilm-versions-removed";
 
-pub const ILM_PARTIAL: &str = "ilm-partial";
+pub(crate) const ILM_PARTIAL: &str = "ilm-partial";
 
 /// The expiry of an object that is not transitioned: the delete of the object (of all its versions for an expiry of all
 /// versions), the audit and the event of it.
-pub struct NonTransitionedExpiry<'a> {
+pub(crate) struct NonTransitionedExpiry<'a> {
     pub app: &'static AppState,
     pub ctx: &'a Ctx,
     pub obj_layer: Arc<dyn ObjectLayer>,
@@ -203,7 +203,7 @@ impl<'a> NonTransitionedExpiry<'a> {
     }
 
     /// Assume it is still there, unless it is gone already.
-    pub fn report_failure(&self, error: &Error) {
+    pub(crate) fn report_failure(&self, error: &Error) {
         let log_id = self.log_id();
         let report = IlmExpiryReport { app: self.app, ctx: self.ctx, object: &self.obj, event: self.event.clone(), source: self.source, log_id: &log_id, trace_fn: &ilm_trace_adapter(&*self.trace_fn) };
         if !report.report_not_done(error) {
@@ -211,7 +211,7 @@ impl<'a> NonTransitionedExpiry<'a> {
         }
     }
 
-    pub fn notify_deleted(&self, deleted: ObjectInfo) {
+    pub(crate) fn notify_deleted(&self, deleted: ObjectInfo) {
         schedule_ilm_expiry_replication(self.app, self.ctx, self.obj_layer.clone(), &self.obj, &deleted);
         let deleted = if deleted.name.is_empty() { self.obj.clone() } else { deleted };
 
@@ -248,7 +248,7 @@ impl<'a> NonTransitionedExpiry<'a> {
     // Each is counted and traced with its reason, as reportILMExpiryNotDone
     // reports other expiries. A refusal because a version is in a remote tier is
     // also logged, since it lasts until such versions can be purged.
-    pub fn report_not_completed(&self, purge: &DeleteAllResult, error: Option<Error>) -> bool {
+    pub(crate) fn report_not_completed(&self, purge: &DeleteAllResult, error: Option<Error>) -> bool {
         let Some(error) = error else {
             // there was nothing to remove
             (self.trace_fn)(ILM_EXPIRY, None, None);
@@ -267,7 +267,7 @@ impl<'a> NonTransitionedExpiry<'a> {
     }
 
     /// An expiry of all versions that failed or stopped after it began to delete.
-    pub fn report_partial(&self, purge: &DeleteAllResult, error: &Error) {
+    pub(crate) fn report_partial(&self, purge: &DeleteAllResult, error: &Error) {
         let (reason, _) = ilm_expiry_not_done(Some(error));
         self.app.ilm.ilm_incomplete.add(&reason);
         let mut tags = new_lifecycle_audit_event(self.source, self.event.clone()).tags();
@@ -314,7 +314,7 @@ impl ScannerItem {
     }
 
     // healReplication will heal a scanned item that has failed replication.
-    pub async fn heal_replication(&self, app: &'static AppState, ctx: &Ctx, object_info: ObjectInfo, summary: &mut SizeSummary) {
+    pub(crate) async fn heal_replication(&self, app: &'static AppState, ctx: &Ctx, object_info: ObjectInfo, summary: &mut SizeSummary) {
         if object_info.version_id.is_empty() || self.replication.config.is_none() {
             return;
         }
@@ -337,7 +337,7 @@ impl ScannerItem {
 }
 
 /// Counts an object of the given size in the replication status of a target, both for the target and for the total.
-pub fn count_replication_status(status: &replication::StatusType, size: i64, target_summary: &mut ReplTargetSizeSummary, summary: &mut SizeSummary) {
+pub(crate) fn count_replication_status(status: &replication::StatusType, size: i64, target_summary: &mut ReplTargetSizeSummary, summary: &mut SizeSummary) {
     if *status == *replication::PENDING {
         target_summary.pending_count += 1;
         target_summary.pending_size += size;

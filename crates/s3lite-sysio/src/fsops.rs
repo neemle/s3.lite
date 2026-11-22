@@ -55,7 +55,7 @@ pub fn remove_all(path: impl AsRef<Path>) -> io::Result<()> {
 pub mod oflag {
     pub const RDONLY: i32 = libc::O_RDONLY;
     pub const WRONLY: i32 = libc::O_WRONLY;
-    pub const RDWR: i32 = libc::O_RDWR;
+    pub(crate) const RDWR: i32 = libc::O_RDWR;
     pub const APPEND: i32 = libc::O_APPEND;
     pub const CREATE: i32 = libc::O_CREAT;
     pub const EXCL: i32 = libc::O_EXCL;

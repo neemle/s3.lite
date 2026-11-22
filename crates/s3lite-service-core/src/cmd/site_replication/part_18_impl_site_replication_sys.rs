@@ -178,7 +178,7 @@ impl BucketHeal<'_> {
 }
 
 impl SiteReplicationSys {
-    pub async fn heal_cors_metadata(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
+    pub(crate) async fn heal_cors_metadata(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
         let (state, ok) = self.state_snapshot();
         if !ok {
             return Ok(());
@@ -213,11 +213,11 @@ impl SiteReplicationSys {
         Ok(())
     }
 
-    pub async fn heal_o_lock_config_metadata(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
+    pub(crate) async fn heal_o_lock_config_metadata(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
         self.heal_bucket_config(&GLOBAL_CONTEXT, bucket, OBJECT_LOCK_CONFIG, info).await
     }
 
-    pub async fn purge_deleted_bucket(&self, obj_api: &Arc<dyn ObjectLayer>, bucket: &str) {
+    pub(crate) async fn purge_deleted_bucket(&self, obj_api: &Arc<dyn ObjectLayer>, bucket: &str) {
         // TODO(port): Go type assertion objAPI.(*erasureServerPools)
         let Some(server_pools) = obj_api.as_any().downcast_ref::<ErasureServerPools>() else { return };
         let deleted_path = path_join(&[obj_api.sys_dirs().meta(), BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX, bucket]);
@@ -254,7 +254,7 @@ impl SiteReplicationSys {
         }
     }
 
-    pub async fn heal_bucket_replication_config(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo, options: &ValidateReplicationDestinationOptions) -> Result<()> {
+    pub(crate) async fn heal_bucket_replication_config(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo, options: &ValidateReplicationDestinationOptions) -> Result<()> {
         let (state, ok) = self.state_snapshot();
         if !ok {
             return Ok(());
@@ -306,7 +306,7 @@ impl SiteReplicationSys {
         })
     }
 
-    pub async fn heal_iam_system(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub(crate) async fn heal_iam_system(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
         // A peer rejecting a deletion must not stop unrelated live updates from
         // reaching healthy peers. Retain and report the error for the next retry.
         let deletion_err = self.heal_iam_deletions(&GLOBAL_CONTEXT).await;

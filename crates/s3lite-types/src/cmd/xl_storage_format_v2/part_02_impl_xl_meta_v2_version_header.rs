@@ -76,7 +76,7 @@ impl XlMetaV2VersionHeader {
 
     /// UsesDataDir returns true if this object version uses its data directory for
     /// its contents and false otherwise.
-    pub fn uses_data_dir(&self) -> bool {
+    pub(crate) fn uses_data_dir(&self) -> bool {
         let x = self;
         x.flags & XL_FLAG_USES_DATA_DIR != XlFlags(0)
     }
@@ -157,7 +157,7 @@ impl XlMetaV2Version {
     }
 
     /// getModTime will return the ModTime of the underlying version.
-    pub fn get_mod_time(&self) -> Timestamp {
+    pub(crate) fn get_mod_time(&self) -> Timestamp {
         let j = self;
         if j.type_ == OBJECT_TYPE {
             return time_unix_nano(j.object_v2.as_ref().unwrap().mod_time);
@@ -269,7 +269,7 @@ impl XlMetaV2DeleteMarker {
 impl XlMetaV2Object {
     /// UsesDataDir returns true if this object version uses its data directory for
     /// its contents and false otherwise.
-    pub fn uses_data_dir(&self) -> bool {
+    pub(crate) fn uses_data_dir(&self) -> bool {
         let j = self;
         // Skip if this version is not transitioned, i.e it uses its data directory.
         if sys_get(&j.meta_sys, META_TIER_STATUS.as_str()).map(std::vec::Vec::as_slice).unwrap_or(&[]) != lifecycle::TRANSITION_COMPLETE.as_bytes() {

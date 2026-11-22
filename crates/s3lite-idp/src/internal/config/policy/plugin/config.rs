@@ -13,7 +13,7 @@ const AUTHORIZATION_TIMEOUT: Duration = Duration::from_secs(60);
 // Authorization Plugin config and env variables
 pub const URL: &str = "url";
 pub const AUTH_TOKEN: &str = "auth_token";
-pub const ENABLE_HTTP2: &str = "enable_http2";
+pub(crate) const ENABLE_HTTP2: &str = "enable_http2";
 
 
 // DefaultKVS - default config for Authz plugin config

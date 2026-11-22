@@ -242,9 +242,9 @@ fn every_filter_matches<'a>(filters: &[BatchJobKV], pairs: impl Iterator<Item = 
 }
 
 // BatchJobExpireObject - object type
-pub const BATCH_JOB_EXPIRE_OBJECT: &str = "object";
+pub(crate) const BATCH_JOB_EXPIRE_OBJECT: &str = "object";
 // BatchJobExpireDeleted - delete marker type
-pub const BATCH_JOB_EXPIRE_DELETED: &str = "deleted";
+pub(crate) const BATCH_JOB_EXPIRE_DELETED: &str = "deleted";
 
 // BatchJobExpire represents configuration parameters for a batch expiration
 // job typically supplied in yaml form
@@ -302,13 +302,13 @@ impl BatchJobExpire {
     }
 }
 
-pub const BATCH_EXPIRE_NAME: &str = "batch-expire.bin";
-pub const BATCH_EXPIRE_FORMAT: u16 = 1;
-pub const BATCH_EXPIRE_VERSION_V1: u16 = 1;
-pub const BATCH_EXPIRE_VERSION: u16 = BATCH_EXPIRE_VERSION_V1;
-pub const BATCH_EXPIRE_API_VERSION: &str = "v1";
-pub const BATCH_EXPIRE_JOB_DEFAULT_RETRIES: i64 = 3;
-pub const BATCH_EXPIRE_JOB_DEFAULT_RETRY_DELAY: Duration = Duration::from_millis(250);
+pub(crate) const BATCH_EXPIRE_NAME: &str = "batch-expire.bin";
+pub(crate) const BATCH_EXPIRE_FORMAT: u16 = 1;
+pub(crate) const BATCH_EXPIRE_VERSION_V1: u16 = 1;
+pub(crate) const BATCH_EXPIRE_VERSION: u16 = BATCH_EXPIRE_VERSION_V1;
+pub(crate) const BATCH_EXPIRE_API_VERSION: &str = "v1";
+pub(crate) const BATCH_EXPIRE_JOB_DEFAULT_RETRIES: i64 = 3;
+pub(crate) const BATCH_EXPIRE_JOB_DEFAULT_RETRY_DELAY: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Default)]
 pub struct ExpireObjInfo {

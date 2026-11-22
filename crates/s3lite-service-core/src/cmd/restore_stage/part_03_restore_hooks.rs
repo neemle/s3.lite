@@ -8,7 +8,7 @@ use crate::cmd::RestoreConvergence::{RestoreCommitted, RestoreConverged, Restore
 
 // restoreHooks tie a restore of one set to its caller.
 #[derive(Clone)]
-pub struct RestoreHooks {
+pub(crate) struct RestoreHooks {
     // lock takes the object lock O of the version, in the lock domain of the
     // object's writes, and returns its release.
     pub lock: RestoreLockFn,
@@ -37,7 +37,7 @@ impl ErasureObjects {
     // lock. A failure that published nothing clears the attempt's marker. A
     // publication that reached some drives but not a write quorum converges
     // under the same lock hold, and in bounded background retries after it.
-    pub async fn restore_version(&self, ctx: &Ctx, obj: ObjRef<'_>, options: ObjectOptions, hooks: RestoreHooks) -> Result<()> {
+    pub(crate) async fn restore_version(&self, ctx: &Ctx, obj: ObjRef<'_>, options: ObjectOptions, hooks: RestoreHooks) -> Result<()> {
         let state = match self.stage_restore(ctx, obj.bucket, obj.object, &options).await {
             Err(error) => return restore_abandon(error, &hooks),
             Ok(state) => state,
@@ -85,7 +85,7 @@ impl ErasureObjects {
 // unless another attempt owns the version. A not-found error may come from the
 // tier rather than from the version, and the clear checks the marker's owner
 // and finds nothing to do for a version that is gone, so it runs then too.
-pub fn restore_abandon(error: Error, hooks: &RestoreHooks) -> Result<()> {
+pub(crate) fn restore_abandon(error: Error, hooks: &RestoreHooks) -> Result<()> {
     if s3lite_errkit::has(&error, &RestoreError::RestoreSuperseded) {
         return Err(error);
     }

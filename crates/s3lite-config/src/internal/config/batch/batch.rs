@@ -6,9 +6,9 @@ use crate::pkg::env;
 use s3lite_time::{parse_signed_duration, SignedDuration};
 
 // Batch job environment variables
-pub const REPLICATION_WORKERS_WAIT: &str = "replication_workers_wait";
-pub const KEY_ROTATION_WORKERS_WAIT: &str = "keyrotation_workers_wait";
-pub const EXPIRATION_WORKERS_WAIT: &str = "expiration_workers_wait";
+pub(crate) const REPLICATION_WORKERS_WAIT: &str = "replication_workers_wait";
+pub(crate) const KEY_ROTATION_WORKERS_WAIT: &str = "keyrotation_workers_wait";
+pub(crate) const EXPIRATION_WORKERS_WAIT: &str = "expiration_workers_wait";
 
 pub(crate) const ENV_REPLICATION_WORKERS_WAIT: &str = "S3LITE_BATCH_REPLICATION_WORKERS_WAIT";
 pub(crate) const ENV_KEY_ROTATION_WORKERS_WAIT: &str = "S3LITE_BATCH_KEYROTATION_WORKERS_WAIT";

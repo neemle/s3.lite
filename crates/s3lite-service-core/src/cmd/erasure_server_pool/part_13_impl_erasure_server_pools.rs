@@ -132,7 +132,7 @@ impl ErasureServerPools {
         reduce_heal_object_results(bucket, &object, version_id, results, errs)
     }
 
-    pub fn get_pool_and_set(&self, id: &str) -> Result<(i32, i32, i32)> {
+    pub(crate) fn get_pool_and_set(&self, id: &str) -> Result<(i32, i32, i32)> {
         let sets = self.server_pools.iter().enumerate().flat_map(|(pool_idx, pool)| pool.format.erasure.sets.iter().enumerate().map(move |(set_idx, set)| (pool_idx, set_idx, set)));
         let located = sets.into_iter().find_map(|(pool_idx, set_idx, set)| set.iter().position(|disk_id| disk_id == id).map(|drive| (pool_idx as i32, set_idx as i32, drive as i32)));
         if let Some(located) = located {
@@ -143,6 +143,6 @@ impl ErasureServerPools {
     }
 }
 
-pub const VMWARE: &str = "VMWare";
+pub(crate) const VMWARE: &str = "VMWare";
 
 pub use s3lite_types::reloc::erasure::{HealthOptions, HealthResult, HealthResultESHealth};

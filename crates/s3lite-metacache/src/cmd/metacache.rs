@@ -7,7 +7,7 @@ use s3lite_ctx::Ctx;
 use crate::pkg::console;
 use crate::domain::kernel::pathx;
 
-pub type ScanStatus = u8;
+pub(crate) type ScanStatus = u8;
 
 pub const SCAN_STATE_NONE: ScanStatus = 0;
 pub const SCAN_STATE_STARTED: ScanStatus = 1;

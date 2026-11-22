@@ -20,9 +20,9 @@ pub struct Config {
 }
 
 // Compression environment variables
-pub const EXTENSIONS: &str = "extensions";
-pub const ALLOW_ENCRYPTED: &str = "allow_encryption";
-pub const MIME_TYPES: &str = "mime_types";
+pub(crate) const EXTENSIONS: &str = "extensions";
+pub(crate) const ALLOW_ENCRYPTED: &str = "allow_encryption";
+pub(crate) const MIME_TYPES: &str = "mime_types";
 
 pub(crate) const ENV_COMPRESS_STATE: &str = "S3LITE_COMPRESSION_ENABLE";
 pub(crate) const ENV_COMPRESS_ALLOW_ENCRYPTION: &str = "S3LITE_COMPRESSION_ALLOW_ENCRYPTION";

@@ -17,35 +17,35 @@ use s3lite_time::Timestamp;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
-pub const SCANNER_BUCKET_SCANS_FINISHED: &str = "bucket_scans_finished";
-pub const SCANNER_BUCKET_SCANS_STARTED: &str = "bucket_scans_started";
-pub const SCANNER_DIRECTORIES_SCANNED: &str = "directories_scanned";
-pub const SCANNER_OBJECTS_SCANNED: &str = "objects_scanned";
-pub const SCANNER_VERSIONS_SCANNED: &str = "versions_scanned";
-pub const SCANNER_LAST_ACTIVITY_SECONDS: &str = "last_activity_seconds";
+pub(crate) const SCANNER_BUCKET_SCANS_FINISHED: &str = "bucket_scans_finished";
+pub(crate) const SCANNER_BUCKET_SCANS_STARTED: &str = "bucket_scans_started";
+pub(crate) const SCANNER_DIRECTORIES_SCANNED: &str = "directories_scanned";
+pub(crate) const SCANNER_OBJECTS_SCANNED: &str = "objects_scanned";
+pub(crate) const SCANNER_VERSIONS_SCANNED: &str = "versions_scanned";
+pub(crate) const SCANNER_LAST_ACTIVITY_SECONDS: &str = "last_activity_seconds";
 
-pub static SCANNER_BUCKET_SCANS_FINISHED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static SCANNER_BUCKET_SCANS_FINISHED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_counter_md(SCANNER_BUCKET_SCANS_FINISHED, "Total number of bucket scans finished since server start", &[])
 });
-pub static SCANNER_BUCKET_SCANS_STARTED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static SCANNER_BUCKET_SCANS_STARTED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_counter_md(SCANNER_BUCKET_SCANS_STARTED, "Total number of bucket scans started since server start", &[])
 });
-pub static SCANNER_DIRECTORIES_SCANNED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static SCANNER_DIRECTORIES_SCANNED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_counter_md(SCANNER_DIRECTORIES_SCANNED, "Total number of directories scanned since server start", &[])
 });
-pub static SCANNER_OBJECTS_SCANNED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static SCANNER_OBJECTS_SCANNED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_counter_md(SCANNER_OBJECTS_SCANNED, "Total number of unique objects scanned since server start", &[])
 });
-pub static SCANNER_VERSIONS_SCANNED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static SCANNER_VERSIONS_SCANNED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_counter_md(SCANNER_VERSIONS_SCANNED, "Total number of object versions scanned since server start", &[])
 });
-pub static SCANNER_LAST_ACTIVITY_SECONDS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static SCANNER_LAST_ACTIVITY_SECONDS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(SCANNER_LAST_ACTIVITY_SECONDS, "Time elapsed (in seconds) since last scan activity.", &[])
 });
 
 /// loadClusterScannerMetrics - `MetricsLoaderFn` for cluster webhook
 /// such as failed objects and directories scanned.
-pub fn load_cluster_scanner_metrics(app: &AppState, ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
+pub(crate) fn load_cluster_scanner_metrics(app: &AppState, ctx: &Ctx, metrics: &mut MetricValues, cache: &MetricsCache) -> Result<()> {
     metrics.set(SCANNER_BUCKET_SCANS_FINISHED, app.scanner.scanner_metrics.lifetime(ScannerMetricScanBucketDrive) as f64, &[]);
     metrics.set(
         SCANNER_BUCKET_SCANS_STARTED,

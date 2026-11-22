@@ -19,7 +19,7 @@ impl CollectorPath {
     // metricPrefix converts a collector path to a metric name prefix. The path is
     // converted to snake-case (by replaced '/' and '-' with '_') and prefixed with
     // `srv_`.
-    pub fn metric_prefix(&self) -> String {
+    pub(crate) fn metric_prefix(&self) -> String {
         let trimmed = self.0.strip_prefix(SLASH_SEPARATOR).unwrap_or(self.0);
         let trimmed = trimmed.replace(SLASH_SEPARATOR, "_");
         let trimmed = trimmed.replace("-", "_");
@@ -59,7 +59,7 @@ pub enum MetricType {
     Gauge,
 }
 
-pub fn metric_type_to_prom(metric_type: MetricType) -> prom::Kind {
+pub(crate) fn metric_type_to_prom(metric_type: MetricType) -> prom::Kind {
     match metric_type {
         MetricType::Counter => prom::Kind::Counter,
         MetricType::Gauge => prom::Kind::Gauge,
@@ -79,7 +79,7 @@ pub struct MetricDescriptor {
 }
 
 impl MetricDescriptor {
-    pub fn get_label_set(&mut self) -> &HashSet<String> {
+    pub(crate) fn get_label_set(&mut self) -> &HashSet<String> {
         if self.label_set.is_some() {
             return self.label_set.as_ref().unwrap();
         }
@@ -91,11 +91,11 @@ impl MetricDescriptor {
         self.label_set.as_ref().unwrap()
     }
 
-    pub fn to_prom_name(&self, name_prefix: &str) -> String {
+    pub(crate) fn to_prom_name(&self, name_prefix: &str) -> String {
         prom::fq_name(name_prefix, "", self.name.as_ref())
     }
 
-    pub fn to_prom_desc(&self, name_prefix: &str, extra_labels: &HashMap<String, String>) -> prom::Desc {
+    pub(crate) fn to_prom_desc(&self, name_prefix: &str, extra_labels: &HashMap<String, String>) -> prom::Desc {
         prom::Desc::new(self.to_prom_name(name_prefix), self.help.clone(), self.variable_labels.clone(), extra_labels.clone())
             .expect("metric descriptor")
     }
@@ -126,7 +126,7 @@ impl MetricValues {
     /// ToPromMetrics - converts the internal metric values to Prometheus
     /// adding the given name prefix. The extraLabels are added to each metric as
     /// constant labels.
-    pub fn to_prom_metrics(&self, name_prefix: &str, extra_labels: &HashMap<String, String>) -> Vec<prom::Sample> {
+    pub(crate) fn to_prom_metrics(&self, name_prefix: &str, extra_labels: &HashMap<String, String>) -> Vec<prom::Sample> {
         let mut metrics: Vec<prom::Sample> = Vec::with_capacity(self.values.len());
         for (metric_name, mv) in &self.values {
             let desc = self.descriptors.get(metric_name).cloned().unwrap_or_default();

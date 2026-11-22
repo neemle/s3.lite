@@ -249,7 +249,7 @@ pub async fn batch_authoritative_version(ctx: &Ctx, api: &dyn ObjectLayer, bucke
 // batchAuthoritativeRead is batchAuthoritativeVersion for a version that has
 // been opened for reading. It takes the object's read lock itself, since an
 // opened reader may hold none.
-pub async fn batch_authoritative_read(infra: &InfraState, ctx: &Ctx, api: &dyn ObjectLayer, at: ObjRef<'_>, version: ObjectInfo) -> Result<ObjectInfo> {
+pub(crate) async fn batch_authoritative_read(infra: &InfraState, ctx: &Ctx, api: &dyn ObjectLayer, at: ObjRef<'_>, version: ObjectInfo) -> Result<ObjectInfo> {
     let pools = match api.as_any().downcast_ref::<ErasureServerPools>() {
         Some(pools) if !pools.single_pool() => pools,
         _ => return Ok(version),

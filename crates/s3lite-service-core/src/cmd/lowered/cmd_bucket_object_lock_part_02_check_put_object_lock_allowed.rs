@@ -36,7 +36,7 @@ use crate::internal::http as xhttp;
 use s3lite_ports::cmd::engine_vocab::ObjectLockState;
 
 // A check of a write against Object Lock fails with the API error code of the refusal.
-pub type LockResult<T> = std::result::Result<T, APIErrorCode>;
+pub(crate) type LockResult<T> = std::result::Result<T, APIErrorCode>;
 
 /// The Object Lock a write carries: the retention mode and date, and the legal hold.
 #[derive(Default)]
@@ -104,7 +104,7 @@ impl PutLockCheck<'_> {
 
     // The lock of a write that asks for no retention: a replica keeps the legal hold only, any other write inherits the
     // default retention of the bucket when it has one.
-    pub fn unrequested_lock(&self, retention_cfg: objectlock::Retention, lock: PutObjectLock) -> LockResult<PutObjectLock> {
+    pub(crate) fn unrequested_lock(&self, retention_cfg: objectlock::Retention, lock: PutObjectLock) -> LockResult<PutObjectLock> {
         if self.replica_trusted { // replica inherits retention metadata only from source
             return Ok(PutObjectLock { legal_hold: lock.legal_hold, ..Default::default() });
         }
@@ -114,7 +114,7 @@ impl PutLockCheck<'_> {
         Ok(lock)
     }
 
-    pub fn retention_requested(&self) -> bool {
+    pub(crate) fn retention_requested(&self) -> bool {
         // A timestamp without a value is a replicated retention removal.
         objectlock::is_object_lock_retention_requested(&self.request_head.headers)
             || self.replica_trusted && !xhttp::hdr::get(&self.request_head.headers, xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP).is_empty()
@@ -155,12 +155,12 @@ impl PutLockCheck<'_> {
         Ok(PutObjectLock { mode: retention.mode, retain_until: retention.retain_until_date, legal_hold })
     }
 
-    pub fn requested_legal_hold(&self) -> LockResult<objectlock::ObjectLegalHold> {
+    pub(crate) fn requested_legal_hold(&self) -> LockResult<objectlock::ObjectLegalHold> {
         objectlock::parse_object_lock_legal_hold_headers(&self.request_head.headers).map_err(|error| to_api_error_code(self.ctx, error))
     }
 
     // The retention of the headers, with the legal hold of the headers (parsed by the caller).
-    pub fn requested_lock(&self, legal_hold: objectlock::ObjectLegalHold) -> LockResult<PutObjectLock> {
+    pub(crate) fn requested_lock(&self, legal_hold: objectlock::ObjectLegalHold) -> LockResult<PutObjectLock> {
         // With replicaTrusted only the "headers missing" error is tolerated.
         let (mode, retain_until) = match objectlock::parse_object_lock_retention_headers(&self.request_head.headers, self.replica_trusted) {
             Ok(parsed) => parsed,
@@ -176,7 +176,7 @@ impl PutLockCheck<'_> {
     // Inherit retention from the bucket configuration. A legal-hold header
     // on the same request, ON or OFF, is independent of retention and must
     // not suppress the default (#165).
-    pub fn inherited_lock(&self, retention_cfg: objectlock::Retention, legal_hold: objectlock::ObjectLegalHold) -> LockResult<PutObjectLock> {
+    pub(crate) fn inherited_lock(&self, retention_cfg: objectlock::Retention, legal_hold: objectlock::ObjectLegalHold) -> LockResult<PutObjectLock> {
         Self::granted(self.retention_perm_err)?;
         let Some(now) = clock_now(self.ctx) else { return Err(ERR_OBJECT_LOCKED) };
         Ok(PutObjectLock {
@@ -249,7 +249,7 @@ pub fn reduce_pool_lock_state(copies: &[PoolObjInfo], read_state: &dyn Fn(&HashM
 
 // The order of two legal holds: the newer valid revision wins. Equal or unordered conflicting holds resolve to ON,
 // then OFF, then absence. A strictly newer valid OFF still releases a prior hold.
-pub fn compare_pool_legal_hold(left: &ObjectLockState, right: &ObjectLockState) -> i32 {
+pub(crate) fn compare_pool_legal_hold(left: &ObjectLockState, right: &ObjectLockState) -> i32 {
     let order = compare_lock_revision(&left.legal_hold_timestamp, &right.legal_hold_timestamp);
     if order != 0 {
         return order;
@@ -262,7 +262,7 @@ pub fn compare_pool_legal_hold(left: &ObjectLockState, right: &ObjectLockState) 
 }
 
 // 1 when only the left flag is set, -1 when only the right one is, else 0.
-pub fn flag_order(left: bool, right: bool) -> i32 {
+pub(crate) fn flag_order(left: bool, right: bool) -> i32 {
     i32::from(left) - i32::from(right)
 }
 
@@ -279,14 +279,14 @@ pub fn compare_lock_revision(left: &str, right: &str) -> i32 {
 }
 
 // The retain-until deadline of a copy of an object version; None when it cannot be read.
-pub struct PoolDeadline(Option<Timestamp>);
+pub(crate) struct PoolDeadline(Option<Timestamp>);
 
 impl PoolDeadline {
     pub fn of(state: &ObjectLockState) -> Self {
         PoolDeadline(parse_rfc3339_nano(&state.retain_until).ok())
     }
 
-    pub fn is_unreadable(&self) -> bool {
+    pub(crate) fn is_unreadable(&self) -> bool {
         self.0.is_none()
     }
 

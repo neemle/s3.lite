@@ -96,7 +96,7 @@ impl DriveTmpCleanup<'_> {
 }
 
 // Cleans up tmp directory of the local disk.
-pub fn bg_format_erasure_cleanup_tmp(host: RootXlStorageHost, disk_path: &str, sys_dirs: &SysDirs) {
+pub(crate) fn bg_format_erasure_cleanup_tmp(host: RootXlStorageHost, disk_path: &str, sys_dirs: &SysDirs) {
     DriveTmpCleanup { host, disk_path, sys_dirs }.run();
 }
 

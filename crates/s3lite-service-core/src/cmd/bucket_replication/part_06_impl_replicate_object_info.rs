@@ -9,7 +9,7 @@ use crate::internal::crypto;
 use super::*;
 
 /// Replication of one object version to one remote target: the per target part of an object replication.
-pub struct TargetReplication<'a> {
+pub(crate) struct TargetReplication<'a> {
     app: &'static AppState,
     ctx: &'a Ctx,
     object_api: Arc<dyn ObjectLayer>,
@@ -56,7 +56,7 @@ impl<'a> TargetReplication<'a> {
     /// replicateAll replicates metadata for specified version of the object to destination bucket
     /// if the destination version is missing it automatically does fully copy as well.
     /// The source object is then updated to reflect the replication status.
-    pub async fn replicate_all(mut self) -> ReplicatedTargetInfo {
+    pub(crate) async fn replicate_all(mut self) -> ReplicatedTargetInfo {
         // set defaults for replication action based on operation being performed - actual
         // replication action can only be determined after stat on remote. This default is
         // needed for updating replication metrics correctly when target is offline.

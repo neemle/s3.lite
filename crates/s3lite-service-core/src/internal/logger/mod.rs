@@ -34,7 +34,7 @@ pub fn audit_log(ctx: &core::Ctx) {
 }
 
 /// The request of a finished call and the headers of its response, as the audit entry reads them.
-pub type Exchange<'a> = (&'a ReqHead, &'a ::http::HeaderMap);
+pub(crate) type Exchange<'a> = (&'a ReqHead, &'a ::http::HeaderMap);
 
 /// AuditLogWith - logs the audit entry of a finished call to all audit targets: the request and the response headers (none
 /// for a task that has no request), the claims of the caller with the keys to leave out, and the response statistics the

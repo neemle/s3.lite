@@ -76,14 +76,14 @@ impl MigrationExpiry<'_> {
 
 // HealTarget addresses the object version that a heal run is about.
 #[derive(Clone, Copy)]
-pub struct HealTarget<'a> {
+pub(crate) struct HealTarget<'a> {
     pub object: ObjectRef<'a>,
     pub version_id: &'a str,
 }
 
 impl ErasureServerPools {
     // copiesOfVersion reads the addressed version in every pool; None when no pool holds it.
-    pub async fn copies_of_version(&self, ctx: &Ctx, object: ObjectRef<'_>, version_id: &str) -> Result<Option<Vec<PoolObjInfo>>> {
+    pub(crate) async fn copies_of_version(&self, ctx: &Ctx, object: ObjectRef<'_>, version_id: &str) -> Result<Option<Vec<PoolObjInfo>>> {
         let options = ObjectOptions { version_id: version_id.to_string(), no_audit_log: true, ..Default::default() };
         match self.object_pool_infos(ctx, object.bucket, object.object, options).await {
             Ok(copies) => Ok(Some(copies)),
@@ -95,7 +95,7 @@ impl ErasureServerPools {
     // applyMigrationExpiry runs the logical expiry path before migration retires
     // any remaining source copies. This keeps replication and tier cleanup under
     // their normal ownership and makes lifecycle configuration changes fail safe.
-    pub async fn apply_migration_expiry(&self, ctx: &Ctx, object: ObjectRef<'_>, source: usize, expired: &[MigrationExpiredVersion]) -> Result<()> {
+    pub(crate) async fn apply_migration_expiry(&self, ctx: &Ctx, object: ObjectRef<'_>, source: usize, expired: &[MigrationExpiredVersion]) -> Result<()> {
         if expired.is_empty() {
             return Ok(());
         }
@@ -129,7 +129,7 @@ impl ErasureServerPools {
     // decision into an unconditional physical purge. It returns how many source
     // versions were removed, including versions deleted by ILM before cleanup.
     // (Go returns (int, error) and the count is meaningful with an error too; Result<usize> drops it on error.)
-    pub async fn remove_moved_versions(&self, ctx: &Ctx, moved: MovedVersions<'_>, expired: &[MigrationExpiredVersion]) -> Result<usize> {
+    pub(crate) async fn remove_moved_versions(&self, ctx: &Ctx, moved: MovedVersions<'_>, expired: &[MigrationExpiredVersion]) -> Result<usize> {
         let error = self.retire_moved_versions(ctx, moved, expired).await.err();
         let removed = self.count_absent_migration_versions(ctx, moved).await;
         if let Some(cerr) = context_error(ctx) {
@@ -144,7 +144,7 @@ impl ErasureServerPools {
     // retireMovedVersions does not infer physical progress from a pool-level read
     // or delete result. Decommission verifies the entire walk snapshot once after
     // this cleanup and tier GC, including versions concurrently deleted by clients.
-    pub async fn retire_moved_versions(&self, ctx: &Ctx, moved: MovedVersions<'_>, expired: &[MigrationExpiredVersion]) -> Result<()> {
+    pub(crate) async fn retire_moved_versions(&self, ctx: &Ctx, moved: MovedVersions<'_>, expired: &[MigrationExpiredVersion]) -> Result<()> {
         if let Some(err) = context_error(ctx) {
             return Err(err);
         }
@@ -216,11 +216,11 @@ impl ErasureServerPools {
 // that data movement skipped deletes that version and nothing else, rather
 // than every version of the object or only the restored copy of a
 // transitioned version. Such a version is passed to removeMovedVersions.
-pub fn ilm_deletes_version_only(action: lifecycle::Action) -> bool {
+pub(crate) fn ilm_deletes_version_only(action: lifecycle::Action) -> bool {
     action == lifecycle::DELETE_ACTION || action == lifecycle::DELETE_VERSION_ACTION
 }
 
-pub fn is_expired_version(expired: &[MigrationExpiredVersion], version: &FileInfo) -> bool {
+pub(crate) fn is_expired_version(expired: &[MigrationExpiredVersion], version: &FileInfo) -> bool {
     expired.iter().any(|pending| {
         let file_info = &pending.version;
         file_info.version_id == version.version_id && file_info.mod_time == version.mod_time && file_info.deleted == version.deleted
@@ -233,7 +233,7 @@ impl ErasureServerPools {
     // a destination set's independent namespace.
     // Like Go, the result travels together with the error: a failed heal still reports which
     // bucket/object/version it was about (the admin heal items are built from it).
-    pub async fn heal_object_in_pool(&self, ctx: &Ctx, erasure_objects: &ErasureObjects, target: HealTarget<'_>, options: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
+    pub(crate) async fn heal_object_in_pool(&self, ctx: &Ctx, erasure_objects: &ErasureObjects, target: HealTarget<'_>, options: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
         let HealTarget { object: ObjectRef { bucket, object }, version_id } = target;
         let mut options = options;
         if !self.single_pool() && !options.no_lock {
@@ -256,7 +256,7 @@ impl ErasureServerPools {
 // (go-src/cmd/erasure-server-pool.go): the first pool without error; else the first error that is not a
 // 'not found', with that pool's result; else a 'not found' error together with a result that names the
 // bucket/object/version, so a failed heal item still says what it was about. `object` is the encoded name.
-pub fn reduce_heal_object_results(bucket: &str, object: &str, version_id: &str, results: Vec<admin_types::HealResultItem>, errs: Vec<Option<Error>>) -> (admin_types::HealResultItem, Option<Error>) {
+pub(crate) fn reduce_heal_object_results(bucket: &str, object: &str, version_id: &str, results: Vec<admin_types::HealResultItem>, errs: Vec<Option<Error>>) -> (admin_types::HealResultItem, Option<Error>) {
     // Return the first nil error
     for (index, err) in errs.iter().enumerate() {
         if err.is_none() {

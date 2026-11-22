@@ -12,7 +12,7 @@ use super::*;
 impl StorageRESTServer {
 
     // RenamePartHandler - rename a multipart part from source to destination
-    pub async fn rename_part_handler(&self, params: Box<RenamePartHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn rename_part_handler(&self, params: Box<RenamePartHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let Some(storage) = self.storage_with_id(&params.disk_id) else {
             return grid::new_np_err(Some(&anyhow::Error::new(StorageError::DiskNotFound)));
         };

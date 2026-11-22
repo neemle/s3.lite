@@ -27,7 +27,7 @@ use tokio::io::AsyncRead;
 pub const CHUNK: usize = 8 << 20;
 
 /// Parts of one upload that are in flight at the same time.
-pub const UPLOAD_CONCURRENCY: usize = 4;
+pub(crate) const UPLOAD_CONCURRENCY: usize = 4;
 
 /// A tier bucket (container) of a cloud object store, below an optional prefix. `StorageClass` is what uploads are stored as
 /// (empty: the default of the store).
@@ -45,7 +45,7 @@ pub fn tier_retry_config() -> object_store::RetryConfig {
 }
 
 /// The HTTP client options of the cloud clients: no total request timeout (objects can be large), 30 s to connect.
-pub fn tier_client_options() -> object_store::ClientOptions {
+pub(crate) fn tier_client_options() -> object_store::ClientOptions {
     object_store::ClientOptions::new().with_timeout_disabled().with_connect_timeout(Duration::from_secs(30))
 }
 
@@ -101,7 +101,7 @@ impl CloudTier {
         Ok(res.version.unwrap_or_default())
     }
 
-    pub async fn put_multipart(
+    pub(crate) async fn put_multipart(
         &self,
         path: &StorePath,
         attributes: Attributes,

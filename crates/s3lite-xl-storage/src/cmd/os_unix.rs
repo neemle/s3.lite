@@ -20,7 +20,7 @@ pub fn access(name: &str) -> Result<()> {
 // directories that MkdirAll creates.
 // If path is already a directory, MkdirAll does nothing
 // and returns nil.
-pub fn os_mkdir_all(host: &dyn XlStorageHost, dir_path: &str, perm: FileMode, base_dir: &str) -> Result<()> {
+pub(crate) fn os_mkdir_all(host: &dyn XlStorageHost, dir_path: &str, perm: FileMode, base_dir: &str) -> Result<()> {
     if !base_dir.is_empty() && base_dir.starts_with(dir_path) {
         return Ok(());
     }

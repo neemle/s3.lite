@@ -287,6 +287,6 @@ pub enum DebugArg {
 
 
 // wsWriter writes websocket messages.
-pub struct WsWriter {
+pub(crate) struct WsWriter {
     pub tmp: [u8; ws::MAX_HEADER_SIZE],
 }

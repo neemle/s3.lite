@@ -25,7 +25,7 @@ pub fn parse_rfc3339(text: &str) -> Result<Timestamp> {
 }
 
 /// The timestamp a replication source sends in the header; none when the header is absent or empty.
-pub fn parse_source_time(headers: &::http::HeaderMap, header_name: &str) -> Result<Timestamp> {
+pub(crate) fn parse_source_time(headers: &::http::HeaderMap, header_name: &str) -> Result<Timestamp> {
     let text = xhttp::hdr::get(headers, header_name).trim().to_string();
     if text.is_empty() {
         return Ok(Timestamp::default());

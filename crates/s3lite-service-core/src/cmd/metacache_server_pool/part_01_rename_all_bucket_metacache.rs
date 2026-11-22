@@ -26,7 +26,7 @@ pub(super) fn trash_bucket_metacache(host: &RootXlStorageHost, ep_path: &str, sy
     ))
 }
 
-pub fn rename_all_bucket_metacache(host: RootXlStorageHost, ep_path: &str, sys_dirs: &SysDirs) -> Result<()> {
+pub(crate) fn rename_all_bucket_metacache(host: RootXlStorageHost, ep_path: &str, sys_dirs: &SysDirs) -> Result<()> {
     // Rename all previous listing caches of the buckets (`<bucket>/.metacache` below the meta directory)
     // to the trash directory for deletion.
     read_dir_fn(&host, &path_join(&[ep_path, sys_dirs.meta(), BUCKET_META_PREFIX]), |name: String, typ: FileMode| -> Result<()> {
@@ -273,7 +273,7 @@ impl ErasureServerPools {
     // listPathShortcutEOF verifies bucket existence for shortcuts that return
     // without consulting the storage layer. Keep this check out of the normal
     // listing path since GetBucketInfo fans out to peers and disks.
-    pub async fn list_path_shortcut_eof(&self, ctx: &Ctx, bucket: &str) -> Error {
+    pub(crate) async fn list_path_shortcut_eof(&self, ctx: &Ctx, bucket: &str) -> Error {
         if let Err(err) = self.get_bucket_info(ctx, bucket, BucketOptions::default()).await {
             return err;
         }
@@ -288,7 +288,7 @@ impl ErasureServerPools {
     // first set too, in that order, while nodes of those releases may run. It can
     // drop that lock only behind a version boundary that keeps such nodes out.
     // The returned func is the unlock callback.
-    pub async fn listing_r_lock(&self, ctx: &Ctx, bucket: &str, object: &str, source: &Arc<ErasureObjects>) -> Result<(LockContext, Box<dyn FnOnce() -> BoxFuture<'static, ()> + Send>)> {
+    pub(crate) async fn listing_r_lock(&self, ctx: &Ctx, bucket: &str, object: &str, source: &Arc<ErasureObjects>) -> Result<(LockContext, Box<dyn FnOnce() -> BoxFuture<'static, ()> + Send>)> {
         let first_set = self.server_pools[0].sets[0].clone();
         let first = self.new_ns_lock(bucket, object);
         let first_ctx = first.get_r_lock(ctx, &self.deps.listing_operation_timeout).await?;
@@ -315,7 +315,7 @@ impl ErasureServerPools {
     // resolveListingGroup recovers a complete same-name group, never a private
     // per-set contribution. A strictly absent source requires current reads from
     // every pool, since another pool's earlier walk may predate a migration copy.
-    pub async fn resolve_listing_group(&self, ctx: &Ctx, bucket: &str, mut group: Vec<MetaCacheEntry>) -> Result<Option<MetaCacheEntry>> {
+    pub(crate) async fn resolve_listing_group(&self, ctx: &Ctx, bucket: &str, mut group: Vec<MetaCacheEntry>) -> Result<Option<MetaCacheEntry>> {
         let result = self.resolve_listing_group_inner(ctx, bucket, &mut group).await;
         // Recovery consumes this group. Return reusable walk buffers only after
         // their contents have been copied into the newly encoded result.

@@ -5,7 +5,7 @@ use crate::pkg::sync::errgroup;
 use crate::prelude::*;
 
 /// The listing info of a stored part.
-pub fn part_info_of(part: &ObjectPartInfo) -> PartInfo {
+pub(crate) fn part_info_of(part: &ObjectPartInfo) -> PartInfo {
     let checksum_of = |algorithm: &str| part.checksums.as_ref().and_then(|checksums| checksums.get(algorithm)).cloned().unwrap_or_default();
     PartInfo {
         part_number: part.number as i32,
@@ -231,7 +231,7 @@ impl PartsQuorum<'_> {
     }
 }
 
-pub fn obj_part_to_part_err(part: &ObjectPartInfo) -> Error {
+pub(crate) fn obj_part_to_part_err(part: &ObjectPartInfo) -> Error {
     if part.error.contains("file not found") {
         return InvalidPart { part_number: part.number as i32, ..Default::default() }.into();
     }

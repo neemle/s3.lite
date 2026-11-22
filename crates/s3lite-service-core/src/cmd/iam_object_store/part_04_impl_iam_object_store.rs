@@ -229,7 +229,7 @@ impl ObjectStoreLoad<'_> {
 }
 
 impl IAMObjectStore {
-    pub async fn list_all_iam_config_items(&self, ctx: &Ctx) -> Result<HashMap<String, Vec<String>>> {
+    pub(crate) async fn list_all_iam_config_items(&self, ctx: &Ctx) -> Result<HashMap<String, Vec<String>>> {
         let mut listed: HashMap<String, Vec<String>> = HashMap::new();
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
@@ -252,7 +252,7 @@ impl IAMObjectStore {
     }
 
     // NOTE(port): errgroup replaced with join_all (see loadUserConcurrent).
-    pub async fn load_policy_doc_concurrent(&self, ctx: &Ctx, policies: &[String]) -> (Vec<PolicyDoc>, Result<()>) {
+    pub(crate) async fn load_policy_doc_concurrent(&self, ctx: &Ctx, policies: &[String]) -> (Vec<PolicyDoc>, Result<()>) {
         let mut policy_docs: Vec<PolicyDoc> = vec![PolicyDoc::default(); policies.len()];
 
         let results = futures::future::join_all((0..policies.len()).map(|index| async move {
@@ -277,7 +277,7 @@ impl IAMObjectStore {
     }
 
     // Assumes cache is locked by caller.
-    pub async fn load_all_from_obj_store(&self, ctx: &Ctx, cache: &mut IamCache, first_time: bool) -> Result<()> {
+    pub(crate) async fn load_all_from_obj_store(&self, ctx: &Ctx, cache: &mut IamCache, first_time: bool) -> Result<()> {
         if self.obj_api.is_none() {
             return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
         }
@@ -302,7 +302,7 @@ impl IAMObjectStore {
 
 // Lists objects in the sysMetaBucket at the given path prefix. All returned
 // items have the pathPrefix removed from their names.
-pub fn list_iam_config_items(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, path_prefix: &str) -> tokio::sync::mpsc::Receiver<ItemOrErr<String>> {
+pub(crate) fn list_iam_config_items(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, path_prefix: &str) -> tokio::sync::mpsc::Receiver<ItemOrErr<String>> {
     let (sender, receiver) = tokio::sync::mpsc::channel::<ItemOrErr<String>>(1);
     let lister = ConfigItemLister { ctx: ctx.clone(), obj_api, path_prefix: path_prefix.to_string(), sender };
     tokio::spawn(lister.run());

@@ -48,11 +48,11 @@ use s3lite_rt::supervisor::spawn_supervised;
  // Go os: FileMode, ModeDir
  // Go path: Dir, Base
 
-pub const DATA_SCANNER_SLEEP_PER_FOLDER: Duration = Duration::from_millis(1); // Time to wait between folders.
-pub const DATA_USAGE_UPDATE_DIR_CYCLES: usize = 16; // Visit all folders every n cycles.
-pub const DATA_SCANNER_COMPACT_LEAST_OBJECT: usize = 500; // Compact when there is less than this many objects in a branch.
-pub const DATA_SCANNER_COMPACT_AT_CHILDREN: usize = 10000; // Compact when there are this many children in a branch.
-pub const DATA_SCANNER_COMPACT_AT_FOLDERS: usize = DATA_SCANNER_COMPACT_AT_CHILDREN / 4; // Compact when this many subfolders in a single folder.
+pub(crate) const DATA_SCANNER_SLEEP_PER_FOLDER: Duration = Duration::from_millis(1); // Time to wait between folders.
+pub(crate) const DATA_USAGE_UPDATE_DIR_CYCLES: usize = 16; // Visit all folders every n cycles.
+pub(crate) const DATA_SCANNER_COMPACT_LEAST_OBJECT: usize = 500; // Compact when there is less than this many objects in a branch.
+pub(crate) const DATA_SCANNER_COMPACT_AT_CHILDREN: usize = 10000; // Compact when there are this many children in a branch.
+pub(crate) const DATA_SCANNER_COMPACT_AT_FOLDERS: usize = DATA_SCANNER_COMPACT_AT_CHILDREN / 4; // Compact when this many subfolders in a single folder.
 pub use s3lite_types::reloc::usage_cache::DATA_SCANNER_FORCE_COMPACT_AT_FOLDERS;
 
 
@@ -80,7 +80,7 @@ pub fn init_data_scanner(svc: ScannerService, ctx: Ctx, obj_api: Arc<dyn ObjectL
     });
 }
 
-pub fn get_cycle_scan_mode(heal: &HealState, current_cycle: u64, bitrot_start_cycle: u64, bitrot_start_time: Timestamp) -> admin_types::HealScanMode {
+pub(crate) fn get_cycle_scan_mode(heal: &HealState, current_cycle: u64, bitrot_start_cycle: u64, bitrot_start_time: Timestamp) -> admin_types::HealScanMode {
     // time.Duration as i64 nanoseconds so -1 / 0 sentinels are preserved
     let bitrot_cycle: i64 = heal.heal_config.read().bitrot_scan_cycle();
     match bitrot_cycle {
@@ -102,7 +102,7 @@ pub fn get_cycle_scan_mode(heal: &HealState, current_cycle: u64, bitrot_start_cy
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "backgroundHealInfo")]
-pub struct BackgroundHealInfo {
+pub(crate) struct BackgroundHealInfo {
     #[serde(rename = "bitrotStartTime", default)]
     pub bitrot_start_time: Timestamp,
     #[serde(rename = "bitrotStartCycle", default)]
@@ -111,7 +111,7 @@ pub struct BackgroundHealInfo {
     pub current_scan_mode: admin_types::HealScanMode,
 }
 
-pub async fn read_background_heal_info(runtime: &RuntimeState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) -> BackgroundHealInfo {
+pub(crate) async fn read_background_heal_info(runtime: &RuntimeState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) -> BackgroundHealInfo {
     if runtime.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
         return BackgroundHealInfo::default();
     }
@@ -136,7 +136,7 @@ pub async fn read_background_heal_info(runtime: &RuntimeState, ctx: &Ctx, obj_ap
     info
 }
 
-pub async fn save_background_heal_info(runtime: &RuntimeState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, info: BackgroundHealInfo) {
+pub(crate) async fn save_background_heal_info(runtime: &RuntimeState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, info: BackgroundHealInfo) {
     if runtime.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
         return;
     }
@@ -153,7 +153,7 @@ pub async fn save_background_heal_info(runtime: &RuntimeState, ctx: &Ctx, obj_ap
 // runDataScanner will start a data scanner.
 // The function will block until the context is canceled.
 // There should only ever be one scanner running per cluster.
-pub async fn run_data_scanner(svc: ScannerService, ctx: Ctx, obj_api: Arc<dyn ObjectLayer>) {
+pub(crate) async fn run_data_scanner(svc: ScannerService, ctx: Ctx, obj_api: Arc<dyn ObjectLayer>) {
     let ctx = svc.leader_lock.get_lock(&ctx).await;
     let cancel = ctx.clone();
     scopeguard::defer! { cancel.cancel(); }
@@ -282,13 +282,13 @@ impl ScannerRun {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct CachedFolder {
+pub(crate) struct CachedFolder {
     pub name: String,
     pub parent: Option<DataUsageHash>,
     pub object_heal_prob_div: u32,
 }
 
-pub struct FolderScanner {
+pub(crate) struct FolderScanner {
     pub svc: ScannerService,
     pub root: String,
     pub get_size: GetSizeFn,

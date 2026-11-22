@@ -11,7 +11,7 @@ use super::*;
 
 impl AdminAPIHandlers {
     // ExportIAM - GET /api/v1/iam/export: all IAM info as a zipped file
-    pub async fn export_iam(&self, call: AdminCall) -> AdminResult {
+    pub(crate) async fn export_iam(&self, call: AdminCall) -> AdminResult {
         call.auth(policy::EXPORT_IAM_ACTION).await?;
         // The zip of the IAM documents, written whole: a failing file gives an error reply, not a broken zip.
         let mut zip_writer = ZipBuf::new();

@@ -20,16 +20,16 @@ pub use s3lite_kernel::domain::kernel::objnames::retain_slash;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 
 // DNS separator (period), used for bucket name validation.
-pub const DNS_DELIMITER: &str = ".";
+pub(crate) const DNS_DELIMITER: &str = ".";
 
 // On compressed files bigger than this;
-pub const COMP_READ_AHEAD_SIZE: i64 = 100 << 20;
+pub(crate) const COMP_READ_AHEAD_SIZE: i64 = 100 << 20;
 
 // Read this many buffers ahead.
-pub const COMP_READ_AHEAD_BUFFERS: usize = 5;
+pub(crate) const COMP_READ_AHEAD_BUFFERS: usize = 5;
 
 // Size of each buffer.
-pub const COMP_READ_AHEAD_BUF_SIZE: usize = 1 << 20;
+pub(crate) const COMP_READ_AHEAD_BUF_SIZE: usize = 1 << 20;
 
 // getkeyeparator - returns the separator to be used for
 // persisting on drive.

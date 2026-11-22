@@ -302,7 +302,7 @@ pub fn copy_rewrites_object_data(metadata_only: bool, src_opts: &ObjectOptions, 
     true
 }
 
-pub fn is_remote_tagging_not_found(err: Option<&Error>) -> bool {
+pub(crate) fn is_remote_tagging_not_found(err: Option<&Error>) -> bool {
     if err.is_none() {
         return false;
     }
@@ -311,21 +311,21 @@ pub fn is_remote_tagging_not_found(err: Option<&Error>) -> bool {
 }
 
 // error returned when remote tier is not found
-pub static ERR_TIER_NOT_FOUND: LazyLock<AdminError> = LazyLock::new(|| AdminError {
+pub(crate) static ERR_TIER_NOT_FOUND: LazyLock<AdminError> = LazyLock::new(|| AdminError {
     code: "XMinioAdminTierNotFound".to_string(),
     message: "Specified remote tier was not found".to_string(),
     status_code: 404, // http.StatusNotFound
 });
 
 // error returned when remote tier name is not in uppercase
-pub static ERR_TIER_NAME_NOT_UPPERCASE: LazyLock<AdminError> = LazyLock::new(|| AdminError {
+pub(crate) static ERR_TIER_NAME_NOT_UPPERCASE: LazyLock<AdminError> = LazyLock::new(|| AdminError {
     code: "XMinioAdminTierNameNotUpperCase".to_string(),
     message: "Tier name must be in uppercase".to_string(),
     status_code: 400, // http.StatusBadRequest
 });
 
 // error returned when remote tier already exists
-pub static ERR_TIER_ALREADY_EXISTS: LazyLock<AdminError> = LazyLock::new(|| AdminError {
+pub(crate) static ERR_TIER_ALREADY_EXISTS: LazyLock<AdminError> = LazyLock::new(|| AdminError {
     code: "XMinioAdminTierAlreadyExists".to_string(),
     message: "Specified remote tier already exists".to_string(),
     status_code: 409, // http.StatusConflict
@@ -367,7 +367,7 @@ pub fn canonicalize_e_tag(etag: &str) -> String {
 }
 
 /// One batch of noncurrent-version expiries of a bucket: the lifecycle events that decided them and where the outcome goes.
-pub struct ExpiryBatch<'a> {
+pub(crate) struct ExpiryBatch<'a> {
     pub app: &'a AppState,
     pub bucket: &'a str,
     pub events: &'a [lifecycle::Event],
@@ -399,7 +399,7 @@ impl ExpiryBatch<'_> {
     }
 
     /// Audits and announces the removal of one version; `error` is the tolerated error of a version that was already gone.
-    pub fn announce_removed(&self, index: usize, deleted: &DeletedObject, error: Option<&Error>) {
+    pub(crate) fn announce_removed(&self, index: usize, deleted: &DeletedObject, error: Option<&Error>) {
         let object_info = ObjectInfo {
             bucket: self.bucket.to_string(),
             name: deleted.object_name.clone(),
@@ -433,7 +433,7 @@ impl ExpiryBatch<'_> {
         send_event_to(self.app, event_args);
     }
 
-    pub async fn delete_chunk(&self, object_layer: &dyn ObjectLayer, targets: &[ObjectToDelete]) {
+    pub(crate) async fn delete_chunk(&self, object_layer: &dyn ObjectLayer, targets: &[ObjectToDelete]) {
         let versioning = self.app.buckets.bucket_versioning_sys.get_value(self.bucket).await.unwrap_or_default();
         let options = ObjectOptions {
             prefix_enabled_fn: Some({
@@ -459,7 +459,7 @@ impl ExpiryBatch<'_> {
     }
 }
 
-pub async fn delete_object_versions(
+pub(crate) async fn delete_object_versions(
     app: &AppState,
     object_layer: &dyn ObjectLayer,
     bucket: &str,
@@ -497,7 +497,7 @@ impl UserAgent {
     }
 
     /// The platform and the kind of deployment s3.lite runs in.
-    pub fn push_platform(&mut self, mode: &str) {
+    pub(crate) fn push_platform(&mut self, mode: &str) {
         self.push(SRV_UA_NAME, " (");
         self.push("", std::env::consts::OS);
         self.push("; ", std::env::consts::ARCH);
@@ -513,7 +513,7 @@ impl UserAgent {
     }
 
     /// The versions of the orchestration that deployed s3.lite (`helm_info_file` holds the labels of the pod).
-    pub fn push_orchestration_versions(&mut self, helm_info_file: &str) {
+    pub(crate) fn push_orchestration_versions(&mut self, helm_info_file: &str) {
         if is_dcos() {
             // On DC/OS environment try to the get universe package version.
             self.push_env(" universe-", "MARATHON_APP_LABEL_DCOS_PACKAGE_VERSION");
@@ -533,7 +533,7 @@ impl UserAgent {
         }
     }
 
-    pub fn push_cpu(&mut self, cpu: Option<host_stats::CpuModel>) {
+    pub(crate) fn push_cpu(&mut self, cpu: Option<host_stats::CpuModel>) {
         if let Some(cpu) = cpu {
             self.push(
                 " CPU ",
@@ -620,7 +620,7 @@ pub struct PeerLocks {
 /// Runs `call` on every target that is present, each on its own task (`concurrency` caps how many run at once, 0 means
 /// no cap), and returns what the calls produced next to their errors. An absent target fails with `offline` and leaves
 /// the default output.
-pub async fn fan_out_to<Target, Output, Call, Pending>(targets: &[Option<Target>], offline: fn() -> Error, concurrency: usize, call: Call) -> (Vec<Output>, Vec<Option<Error>>)
+pub(crate) async fn fan_out_to<Target, Output, Call, Pending>(targets: &[Option<Target>], offline: fn() -> Error, concurrency: usize, call: Call) -> (Vec<Output>, Vec<Option<Error>>)
 where
     Target: Clone,
     Output: Default + Send + 'static,
@@ -636,7 +636,7 @@ where
 
 /// Runs `call` on every target, each on its own task (`concurrency` caps how many run at once, 0 means no cap), and returns what
 /// the calls produced next to their errors.
-pub async fn fan_out_all<Target, Output, Call, Pending>(targets: &[Target], concurrency: usize, call: Call) -> (Vec<Output>, Vec<Option<Error>>)
+pub(crate) async fn fan_out_all<Target, Output, Call, Pending>(targets: &[Target], concurrency: usize, call: Call) -> (Vec<Output>, Vec<Option<Error>>)
 where
     Output: Default + Send + 'static,
     Call: Fn(&Target) -> Pending,
@@ -659,7 +659,7 @@ where
 }
 
 /// The errors a bucket operation tolerates when it reduces the errors of its drives or peers.
-pub fn bucket_op_ignored_errs() -> Vec<&'static dyn s3lite_errkit::ErrMatch> {
+pub(crate) fn bucket_op_ignored_errs() -> Vec<&'static dyn s3lite_errkit::ErrMatch> {
     BUCKET_OP_IGNORED_ERRS.iter().map(|error| error as &dyn s3lite_errkit::ErrMatch).collect()
 }
 
@@ -706,7 +706,7 @@ pub async fn list_buckets_local(drives: &LocalDrives, ctx: &Ctx, options: Bucket
 }
 
 /// The state a drive reports for a bucket heal, from what looking the bucket up on it returned.
-pub fn bucket_drive_state(lookup_error: Option<&Error>) -> &'static str {
+pub(crate) fn bucket_drive_state(lookup_error: Option<&Error>) -> &'static str {
     match lookup_error {
         None => admin_types::DRIVE_STATE_OK,
         Some(error) if s3lite_errkit::has(error, &StorageError::DiskNotFound) => admin_types::DRIVE_STATE_OFFLINE,
@@ -715,7 +715,7 @@ pub fn bucket_drive_state(lookup_error: Option<&Error>) -> &'static str {
     }
 }
 
-pub fn heal_drive_infos(local_drives: &[Option<Arc<dyn StorageAPI>>], states: &[&str]) -> Vec<admin_types::HealDriveInfo> {
+pub(crate) fn heal_drive_infos(local_drives: &[Option<Arc<dyn StorageAPI>>], states: &[&str]) -> Vec<admin_types::HealDriveInfo> {
     local_drives
         .iter()
         .zip(states)
@@ -728,7 +728,7 @@ pub fn heal_drive_infos(local_drives: &[Option<Arc<dyn StorageAPI>>], states: &[
 }
 
 /// Makes the bucket on the drives that miss it; returns the state of every drive afterwards.
-pub async fn recreate_missing_bucket<'a>(local_drives: &[Option<Arc<dyn StorageAPI>>], ctx: &Ctx, bucket: &str, before_state: &[&'a str]) -> Vec<&'a str> {
+pub(crate) async fn recreate_missing_bucket<'a>(local_drives: &[Option<Arc<dyn StorageAPI>>], ctx: &Ctx, bucket: &str, before_state: &[&'a str]) -> Vec<&'a str> {
     let missing_drives: Vec<Option<Arc<dyn StorageAPI>>> = local_drives.iter().zip(before_state).map(|(local_drive, state)| local_drive.clone().filter(|_| *state == admin_types::DRIVE_STATE_MISSING)).collect();
     let (_, make_errs) = fan_out_to(&missing_drives, disk_not_found, 0, |local_drive| {
         let (ctx, bucket) = (ctx.clone(), bucket.to_string());
@@ -744,7 +744,7 @@ pub async fn recreate_missing_bucket<'a>(local_drives: &[Option<Arc<dyn StorageA
 }
 
 /// Looks the bucket up on every drive: the state each drive reports for it, and the errors of the lookups.
-pub async fn look_up_bucket(local_drives: &[Option<Arc<dyn StorageAPI>>], ctx: &Ctx, bucket: &str) -> (Vec<&'static str>, Vec<Option<Error>>) {
+pub(crate) async fn look_up_bucket(local_drives: &[Option<Arc<dyn StorageAPI>>], ctx: &Ctx, bucket: &str) -> (Vec<&'static str>, Vec<Option<Error>>) {
     let (_, lookup_errs) = fan_out_to(local_drives, disk_not_found, 0, |local_drive| {
         let (ctx, bucket) = (ctx.clone(), bucket.to_string());
         async move {
@@ -759,7 +759,7 @@ pub async fn look_up_bucket(local_drives: &[Option<Arc<dyn StorageAPI>>], ctx: &
 }
 
 /// Deletes the bucket on every drive, ignoring what the drives answer.
-pub async fn delete_bucket_on_drives(local_drives: &[Option<Arc<dyn StorageAPI>>], ctx: &Ctx, bucket: &str) {
+pub(crate) async fn delete_bucket_on_drives(local_drives: &[Option<Arc<dyn StorageAPI>>], ctx: &Ctx, bucket: &str) {
     fan_out_to(local_drives, disk_not_found, 0, |local_drive| {
         let (ctx, bucket) = (ctx.clone(), bucket.to_string());
         async move {
@@ -800,7 +800,7 @@ pub async fn heal_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, op
 }
 
 /// Stats the bucket on one drive; with `options.deleted` a bucket that is gone is looked up among the deleted ones.
-pub async fn stat_bucket_on_drive(local_drive: &Arc<dyn StorageAPI>, ctx: &Ctx, bucket: &str, options: &BucketOptions, sys_dirs: &SysDirs) -> Result<BucketInfo> {
+pub(crate) async fn stat_bucket_on_drive(local_drive: &Arc<dyn StorageAPI>, ctx: &Ctx, bucket: &str, options: &BucketOptions, sys_dirs: &SysDirs) -> Result<BucketInfo> {
     let lookup_error = match local_drive.stat_vol(ctx, bucket.to_string()).await {
         Ok(vol_info) => return Ok(BucketInfo { name: bucket.to_string(), created: vol_info.created, ..Default::default() }),
         Err(lookup_error) => lookup_error,
@@ -891,7 +891,7 @@ pub fn parse_request_token(token: &str) -> (String, i32) {
     (sub_token, node_index as i32)
 }
 
-pub static ETAG_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new("\"*?([^\"]*?)\"*?$").unwrap());
+pub(crate) static ETAG_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new("\"*?([^\"]*?)\"*?$").unwrap());
 
 // IsDocker - returns if the environment s3.lite is running in docker or
 // not. The check is a simple file existence check.
@@ -907,7 +907,7 @@ pub fn is_docker() -> bool {
 
 // Whether one of the files that a container runtime creates exists; with none of them the container specific environment
 // decides. An error other than a missing file is logged and counts as no container.
-pub fn container_marker_present(env_files: &[&str]) -> bool {
+pub(crate) fn container_marker_present(env_files: &[&str]) -> bool {
     let mut err: Option<Error> = None;
     for envfile in env_files {
         match std::fs::metadata(envfile) {
@@ -933,7 +933,7 @@ pub fn container_marker_present(env_files: &[&str]) -> bool {
 }
 
 // IsDCOS returns true if s3.lite is running in DCOS.
-pub fn is_dcos() -> bool {
+pub(crate) fn is_dcos() -> bool {
     // http://mesos.apache.org/documentation/latest/docker-containerizer/
     // Mesos docker containerizer sets this value
     !env::get_value("MESOS_CONTAINER_NAME", "").is_empty()
@@ -949,13 +949,13 @@ pub fn is_kubernetes() -> bool {
 }
 
 // IsBOSH returns true if s3.lite is deployed from a bosh package
-pub fn is_bosh() -> bool {
+pub(crate) fn is_bosh() -> bool {
     // "/var/vcap/bosh" exists in BOSH deployed instance.
     bosh_marker_present("/var/vcap/bosh")
 }
 
 // Whether the marker file of a BOSH deployed instance exists; an error other than a missing file is logged and counts as no.
-pub fn bosh_marker_present(marker: &str) -> bool {
+pub(crate) fn bosh_marker_present(marker: &str) -> bool {
     let res = std::fs::metadata(marker);
     let err: Option<Error> = res.err().map(std::convert::Into::into);
     if err.as_ref().is_some_and(os_is_not_exist) {
@@ -971,7 +971,7 @@ pub fn bosh_marker_present(marker: &str) -> bool {
 // s3.lite Helm chart uses DownwardAPIFile to write pod label info to /podinfo/labels
 // More info: https://kubernetes.io/docs/tasks/inject-data-application/downward-api-volume-expose-pod-information/#store-pod-fields
 // Check if this is Helm package installation and report helm chart version
-pub fn get_helm_version(helm_info_file_path: &str) -> String {
+pub(crate) fn get_helm_version(helm_info_file_path: &str) -> String {
     // Read the file exists.
     let helm_info_file = match open(&s3lite_xl_storage::host::DefaultXlStorageHost::new(), helm_info_file_path) {
         Ok(f) => f,
@@ -1003,13 +1003,13 @@ pub fn get_helm_version(helm_info_file_path: &str) -> String {
 
 // IsSourceBuild - returns if this binary is a non-official build from
 // source code.
-pub fn is_source_build() -> bool {
+pub(crate) fn is_source_build() -> bool {
     let error = srv_version_to_release_time(VERSION).err();
     error.is_some()
 }
 
 // IsPCFTile returns if server is running in PCF
-pub fn is_pcf_tile() -> bool {
+pub(crate) fn is_pcf_tile() -> bool {
     !env::get_value("S3LITE_PCF_TILE_VERSION", "").is_empty()
 }
 
@@ -1044,7 +1044,7 @@ pub static AO_METRICS_GROUP: LazyLock<Arc<grid::ArrayOf<MetricV2>>> = LazyLock::
 //
 // An official binary's version string is the release time formatted
 // with RFC3339 (in UTC) - e.g. `2017-09-29T19:16:56Z`
-pub fn srv_version_to_release_time(version: &str) -> Result<Timestamp> {
+pub(crate) fn srv_version_to_release_time(version: &str) -> Result<Timestamp> {
     Ok(Timestamp(DateTime::parse_from_rfc3339(version)?.with_timezone(&Utc))) // time.Parse(time.RFC3339, version)
 }
 

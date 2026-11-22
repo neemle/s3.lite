@@ -13,7 +13,7 @@ use s3lite_ctx::Ctx;
 
 /// The func returned by `dynamicSleeper.Timer`: awaiting it sleeps for the time elapsed since the timer started.
 /// Resolves to the time it yielded (`None` when the sleep was cut short or too small to sleep).
-pub type SleeperWait = futures::future::BoxFuture<'static, Option<Duration>>;
+pub(crate) type SleeperWait = futures::future::BoxFuture<'static, Option<Duration>>;
 
 impl DynamicSleeper {
     // Timer returns a timer that has started.
@@ -81,15 +81,15 @@ impl DynamicSleeper {
 }
 
 // ILMExpiry - audit trail for ILM expiry
-pub const ILM_EXPIRY: &str = "ilm:expiry";
+pub(crate) const ILM_EXPIRY: &str = "ilm:expiry";
 
 // ILMFreeVersionDelete - audit trail for ILM free-version delete
-pub const ILM_FREE_VERSION_DELETE: &str = "ilm:free-version-delete";
+pub(crate) const ILM_FREE_VERSION_DELETE: &str = "ilm:free-version-delete";
 
 // ILMTransition - audit trail for ILM transitioning.
-pub const ILM_TRANSITION: &str = " ilm:transition";
+pub(crate) const ILM_TRANSITION: &str = " ilm:transition";
 
-pub fn audit_log_lifecycle(runtime: &RuntimeState, ctx: &Ctx, oi: ObjectInfo, (event, tags): (&str, HashMap<String, String>), trace_fn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>) {
+pub(crate) fn audit_log_lifecycle(runtime: &RuntimeState, ctx: &Ctx, oi: ObjectInfo, (event, tags): (&str, HashMap<String, String>), trace_fn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>) {
     let mut api_name = String::new();
     match event {
         ILM_EXPIRY => {

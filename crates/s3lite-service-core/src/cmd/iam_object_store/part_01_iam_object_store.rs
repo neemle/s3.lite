@@ -80,7 +80,7 @@ pub async fn decrypt_data_with(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], obj_p
 // The drives must not be asked about such a key: on an erasure set each one
 // fails with its own ENAMETOOLONG path error, the errors never agree, and the
 // object layer reports a read or write quorum failure instead of the length.
-pub fn iam_config_name_unstorable(obj_path: &str, sys_dirs: &SysDirs) -> bool {
+pub(crate) fn iam_config_name_unstorable(obj_path: &str, sys_dirs: &SysDirs) -> bool {
     if check_bucket_and_object_names(&Ctx::background(), sys_dirs, sys_dirs.meta(), obj_path).is_err() {
         return false;
     }
@@ -93,7 +93,7 @@ pub fn iam_config_name_unstorable(obj_path: &str, sys_dirs: &SysDirs) -> bool {
 }
 
 // A config record that is not there reads as the absence of the identity or policy it would hold; any other error stays.
-pub fn absent_as(err: Error, absent: IamError) -> Error {
+pub(crate) fn absent_as(err: Error, absent: IamError) -> Error {
     if s3lite_errkit::has(&err, &ConfigError::NotFound) {
         return anyhow::Error::new(absent);
     }
@@ -101,7 +101,7 @@ pub fn absent_as(err: Error, absent: IamError) -> Error {
 }
 
 // An identity whose parent was revoked or deleted meanwhile is not there for the readers; any other error stays.
-pub fn absent_when_stale(err: Error) -> Error {
+pub(crate) fn absent_when_stale(err: Error) -> Error {
     if s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
         return anyhow::Error::new(IamError::NoSuchUser);
     }
@@ -109,7 +109,7 @@ pub fn absent_when_stale(err: Error) -> Error {
 }
 
 // The config prefix below which the users of a type are stored.
-pub fn iam_users_prefix(user_type: IAMUserType) -> &'static str {
+pub(crate) fn iam_users_prefix(user_type: IAMUserType) -> &'static str {
     if user_type == SVC_USER {
         IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX
     } else if user_type == STS_USER {
@@ -120,7 +120,7 @@ pub fn iam_users_prefix(user_type: IAMUserType) -> &'static str {
 }
 
 // The config prefix below which the policy mappings of a user type, or of the groups, are stored.
-pub fn policy_db_prefix(user_type: IAMUserType, is_group: bool) -> &'static str {
+pub(crate) fn policy_db_prefix(user_type: IAMUserType, is_group: bool) -> &'static str {
     if is_group {
         IAM_CONFIG_POLICY_DB_GROUPS_PREFIX
     } else if user_type == SVC_USER {

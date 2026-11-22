@@ -7,10 +7,10 @@ use crate::internal::logger;
 
 //go:generate stringer -type=healingMetric -trimprefix=healingMetric $GOFILE
 
-pub type HealingMetric = u8;
+pub(crate) type HealingMetric = u8;
 
-pub const HEALING_METRIC_OBJECT: HealingMetric = 1;
-pub const HEALING_METRIC_CHECK_ABANDONED_PARTS: HealingMetric = 2;
+pub(crate) const HEALING_METRIC_OBJECT: HealingMetric = 1;
+pub(crate) const HEALING_METRIC_CHECK_ABANDONED_PARTS: HealingMetric = 2;
 
 // err == sentinel (Go error identity comparison)
 pub(super) fn error_equals(err: &Option<Error>, sentinel: &dyn s3lite_errkit::ErrMatch) -> bool {
@@ -116,7 +116,7 @@ impl ErasureObjects {
 
 // listAllBuckets lists all buckets from all disks. It also
 // returns the occurrence of each buckets in all disks
-pub async fn list_all_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], heal_buckets: &dashmap::DashMap<String, VolInfo>, read_quorum: i64, sys_dirs: &SysDirs) -> Result<()> {
+pub(crate) async fn list_all_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], heal_buckets: &dashmap::DashMap<String, VolInfo>, read_quorum: i64, sys_dirs: &SysDirs) -> Result<()> {
     // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
     let listings = storage_disks.iter().map(|disk| count_volumes_of_disk(ctx, disk.as_ref(), heal_buckets, sys_dirs));
     let mut gerrs: Vec<Option<Error>> = futures::future::join_all(listings).await;
@@ -150,7 +150,7 @@ async fn count_volumes_of_disk(ctx: &Ctx, disk: Option<&Arc<dyn StorageAPI>>, he
 // Only heal on disks where we are sure that healing is needed. We can expand
 // this list as and when we figure out more errors can be added to this list safely.
 // The reason is `erErr` itself when it is set (the caller already holds it); only the metadata reasons are new.
-pub fn should_heal_object_on_disk(er_err: Option<&Error>, parts_errs: &[i32], metadata: &FileInfo, latest_meta: &FileInfo) -> (bool, bool, Option<Error>) {
+pub(crate) fn should_heal_object_on_disk(er_err: Option<&Error>, parts_errs: &[i32], metadata: &FileInfo, latest_meta: &FileInfo) -> (bool, bool, Option<Error>) {
     if let Some(error) = er_err {
         let is_lost = [StorageError::FileNotFound, StorageError::FileVersionNotFound, StorageError::FileCorrupt].iter().any(|lost| s3lite_errkit::has(error, lost));
         return (is_lost, is_lost, None);
@@ -175,7 +175,7 @@ pub fn should_heal_object_on_disk(er_err: Option<&Error>, parts_errs: &[i32], me
 pub use s3lite_types::reloc::erasure::{X_SRV_DATA_MOV, X_SRV_HEALING};
 
 impl ErasureObjects {
-    pub fn audit_heal_object(&self, ctx: &Ctx, result: &admin_types::HealResultItem, err: Option<&Error>) {
+    pub(crate) fn audit_heal_object(&self, ctx: &Ctx, result: &admin_types::HealResultItem, err: Option<&Error>) {
         if logger::audit_targets().is_empty() {
             return;
         }
@@ -212,7 +212,7 @@ impl ErasureObjects {
     }
 }
 
-pub fn object_err_to_drive_state(reason: Option<&Error>) -> String {
+pub(crate) fn object_err_to_drive_state(reason: Option<&Error>) -> String {
     match reason {
         None => admin_types::DRIVE_STATE_OK.to_string(),
         Some(reason) => {
@@ -231,7 +231,7 @@ pub fn object_err_to_drive_state(reason: Option<&Error>) -> String {
 
 // Why a version needs healing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum HealMetaError {
+pub(crate) enum HealMetaError {
     #[error("legacy XL meta")]
     LegacyXLMeta,
     #[error("outdated XL meta")]

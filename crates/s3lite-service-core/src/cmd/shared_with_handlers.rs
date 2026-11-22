@@ -105,7 +105,7 @@ pub struct ServerProperties {
     pub sqsarn: Vec<String>,
 }
 
-pub fn embed_file_in_zip(zip_writer: &mut ZipOut, name: &str, data: &[u8], file_mode: FileMode) -> Result<()> {
+pub(crate) fn embed_file_in_zip(zip_writer: &mut ZipOut, name: &str, data: &[u8], file_mode: FileMode) -> Result<()> {
     // Send profiling data to zip as file
     zip_writer.add(name, file_mode.0, utc_now(), &mut std::io::Cursor::new(data))
 }
@@ -245,11 +245,11 @@ pub fn prepare_multipart_checksum_reader(reader: &hash::Reader, metadata: &HashM
 // to fail with a ten seconds timeout, returning nil.
 
 // Admin API errors
-pub const ADMIN_UPDATE_UNEXPECTED_FAILURE: &str = "XMinioAdminUpdateUnexpectedFailure";
+pub(crate) const ADMIN_UPDATE_UNEXPECTED_FAILURE: &str = "XMinioAdminUpdateUnexpectedFailure";
 
-pub const ADMIN_UPDATE_URL_NOT_REACHABLE: &str = "XMinioAdminUpdateURLNotReachable";
+pub(crate) const ADMIN_UPDATE_URL_NOT_REACHABLE: &str = "XMinioAdminUpdateURLNotReachable";
 
-pub const ADMIN_UPDATE_APPLY_FAILURE: &str = "XMinioAdminUpdateApplyFailure";
+pub(crate) const ADMIN_UPDATE_APPLY_FAILURE: &str = "XMinioAdminUpdateApplyFailure";
 
 /// What a proxied request needs from the node it runs on: the proxy endpoints (`rt`) and the context of the request.
 pub struct ProxyCtx<'a> {
@@ -273,7 +273,7 @@ pub struct Proxied {
     pub reply: Option<ProxiedReply>,
 }
 
-pub async fn proxy_request_by_token(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), token: &str, return_err: bool) -> (String, Proxied) {
+pub(crate) async fn proxy_request_by_token(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), token: &str, return_err: bool) -> (String, Proxied) {
     let (sub_token, node_index) = parse_request_token(token);
     if node_index < 0 {
         return (sub_token, Proxied::default());
@@ -290,7 +290,7 @@ pub async fn proxy_request_by_token(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes),
 
 
 
-pub async fn proxy_request_by_node_index(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), index: i32, return_err: bool) -> Proxied {
+pub(crate) async fn proxy_request_by_node_index(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), index: i32, return_err: bool) -> Proxied {
     let endpoint = usize::try_from(index).ok().and_then(|i| pc.rt.proxy_endpoints.read().get(i).cloned());
     let Some(ep) = endpoint.filter(|ep| !ep.is_local) else {
         return Proxied::default();

@@ -31,48 +31,48 @@ pub(super) fn sr_cause(error: impl Into<anyhow::Error>) -> Arc<anyhow::Error> {
     Arc::new(error.into())
 }
 
-pub const SR_STATE_PREFIX: &str = const_format::concatcp!(SYS_CONFIG_PREFIX, "/site-replication");
-pub const SR_STATE_FILE: &str = "state.json";
+pub(crate) const SR_STATE_PREFIX: &str = const_format::concatcp!(SYS_CONFIG_PREFIX, "/site-replication");
+pub(crate) const SR_STATE_FILE: &str = "state.json";
 
-pub const SR_STATE_FORMAT_VERSION1: i32 = 1;
+pub(crate) const SR_STATE_FORMAT_VERSION1: i32 = 1;
 
-pub static ERR_SR_CANNOT_JOIN: LazyLock<SRError> = LazyLock::new(|| SRError {
+pub(crate) static ERR_SR_CANNOT_JOIN: LazyLock<SRError> = LazyLock::new(|| SRError {
     cause: sr_cause(anyhow!("this site is already configured for site-replication")),
     code: ERR_SITE_REPLICATION_INVALID_REQUEST,
 });
-pub static ERR_SR_DUPLICATE_SITES: LazyLock<SRError> = LazyLock::new(|| SRError {
+pub(crate) static ERR_SR_DUPLICATE_SITES: LazyLock<SRError> = LazyLock::new(|| SRError {
     cause: sr_cause(anyhow!("duplicate sites provided for site-replication")),
     code: ERR_SITE_REPLICATION_INVALID_REQUEST,
 });
-pub static ERR_SR_SELF_NOT_FOUND: LazyLock<SRError> = LazyLock::new(|| SRError {
+pub(crate) static ERR_SR_SELF_NOT_FOUND: LazyLock<SRError> = LazyLock::new(|| SRError {
     cause: sr_cause(anyhow!("none of the given sites correspond to the current one")),
     code: ERR_SITE_REPLICATION_INVALID_REQUEST,
 });
-pub static ERR_SR_PEER_NOT_FOUND: LazyLock<SRError> = LazyLock::new(|| SRError {
+pub(crate) static ERR_SR_PEER_NOT_FOUND: LazyLock<SRError> = LazyLock::new(|| SRError {
     cause: sr_cause(anyhow!("peer not found")),
     code: ERR_SITE_REPLICATION_INVALID_REQUEST,
 });
-pub static ERR_SR_REQUESTOR_NOT_FOUND: LazyLock<SRError> = LazyLock::new(|| SRError {
+pub(crate) static ERR_SR_REQUESTOR_NOT_FOUND: LazyLock<SRError> = LazyLock::new(|| SRError {
     cause: sr_cause(anyhow!("requesting site not found in site replication config")),
     code: ERR_SITE_REPLICATION_INVALID_REQUEST,
 });
-pub static ERR_SR_NOT_ENABLED: LazyLock<SRError> = LazyLock::new(|| SRError {
+pub(crate) static ERR_SR_NOT_ENABLED: LazyLock<SRError> = LazyLock::new(|| SRError {
     cause: sr_cause(anyhow!("site replication is not enabled")),
     code: ERR_SITE_REPLICATION_INVALID_REQUEST,
 });
-pub static ERR_SR_RESYNC_STARTED: LazyLock<SRError> = LazyLock::new(|| SRError {
+pub(crate) static ERR_SR_RESYNC_STARTED: LazyLock<SRError> = LazyLock::new(|| SRError {
     cause: sr_cause(anyhow!("site replication resync is already in progress")),
     code: ERR_SITE_REPLICATION_INVALID_REQUEST,
 });
-pub static ERR_SR_RESYNC_CANCELED: LazyLock<SRError> = LazyLock::new(|| SRError {
+pub(crate) static ERR_SR_RESYNC_CANCELED: LazyLock<SRError> = LazyLock::new(|| SRError {
     cause: sr_cause(anyhow!("site replication resync is already canceled")),
     code: ERR_SITE_REPLICATION_INVALID_REQUEST,
 });
-pub static ERR_SR_NO_RESYNC: LazyLock<SRError> = LazyLock::new(|| SRError {
+pub(crate) static ERR_SR_NO_RESYNC: LazyLock<SRError> = LazyLock::new(|| SRError {
     cause: sr_cause(anyhow!("no resync in progress")),
     code: ERR_SITE_REPLICATION_INVALID_REQUEST,
 });
-pub static ERR_SR_RESYNC_TO_SELF: LazyLock<SRError> = LazyLock::new(|| SRError {
+pub(crate) static ERR_SR_RESYNC_TO_SELF: LazyLock<SRError> = LazyLock::new(|| SRError {
     cause: sr_cause(anyhow!("invalid peer specified - cannot resync to self")),
     code: ERR_SITE_REPLICATION_INVALID_REQUEST,
 });
@@ -84,68 +84,68 @@ pub fn err_sr_invalid_request(err: impl Into<anyhow::Error>) -> anyhow::Error {
     })
 }
 
-pub fn err_sr_peer_resp(err: impl Into<anyhow::Error>) -> anyhow::Error {
+pub(crate) fn err_sr_peer_resp(err: impl Into<anyhow::Error>) -> anyhow::Error {
     anyhow::Error::new(SRError {
         cause: sr_cause(err),
         code: ERR_SITE_REPLICATION_PEER_RESP,
     })
 }
 
-pub fn err_sr_backend_issue(err: impl Into<anyhow::Error>) -> anyhow::Error {
+pub(crate) fn err_sr_backend_issue(err: impl Into<anyhow::Error>) -> anyhow::Error {
     anyhow::Error::new(SRError {
         cause: sr_cause(err),
         code: ERR_SITE_REPLICATION_BACKEND_ISSUE,
     })
 }
 
-pub fn err_sr_service_account(err: impl Into<anyhow::Error>) -> anyhow::Error {
+pub(crate) fn err_sr_service_account(err: impl Into<anyhow::Error>) -> anyhow::Error {
     anyhow::Error::new(SRError {
         cause: sr_cause(err),
         code: ERR_SITE_REPLICATION_SERVICE_ACCOUNT_ERROR,
     })
 }
 
-pub fn err_sr_bucket_config_error(err: impl Into<anyhow::Error>) -> anyhow::Error {
+pub(crate) fn err_sr_bucket_config_error(err: impl Into<anyhow::Error>) -> anyhow::Error {
     anyhow::Error::new(SRError {
         cause: sr_cause(err),
         code: ERR_SITE_REPLICATION_BUCKET_CONFIG_ERROR,
     })
 }
 
-pub fn err_sr_bucket_meta_error(err: impl Into<anyhow::Error>) -> anyhow::Error {
+pub(crate) fn err_sr_bucket_meta_error(err: impl Into<anyhow::Error>) -> anyhow::Error {
     anyhow::Error::new(SRError {
         cause: sr_cause(err),
         code: ERR_SITE_REPLICATION_BUCKET_META_ERROR,
     })
 }
 
-pub fn err_sriam_error(err: impl Into<anyhow::Error>) -> anyhow::Error {
+pub(crate) fn err_sriam_error(err: impl Into<anyhow::Error>) -> anyhow::Error {
     anyhow::Error::new(SRError {
         cause: sr_cause(err),
         code: ERR_SITE_REPLICATION_IAM_ERROR,
     })
 }
 
-pub fn err_sr_config_missing_error(err: impl Into<anyhow::Error>) -> anyhow::Error {
+pub(crate) fn err_sr_config_missing_error(err: impl Into<anyhow::Error>) -> anyhow::Error {
     anyhow::Error::new(SRError {
         cause: sr_cause(err),
         code: ERR_SITE_REPLICATION_CONFIG_MISSING,
     })
 }
 
-pub fn err_sriam_config_mismatch(peer1: &str, peer2: &str, s1: admin_types::IDPSettings, s2: admin_types::IDPSettings) -> anyhow::Error {
+pub(crate) fn err_sriam_config_mismatch(peer1: &str, peer2: &str, s1: admin_types::IDPSettings, s2: admin_types::IDPSettings) -> anyhow::Error {
     anyhow::Error::new(SRError {
         cause: sr_cause(anyhow!("IAM/IDP settings mismatch between {peer1} and {peer2}: {s1:#?} vs {s2:#?}")),
         code: ERR_SITE_REPLICATION_IAM_CONFIG_MISMATCH,
     })
 }
 
-pub static ERR_SR_OBJECT_LAYER_NOT_READY: LazyLock<SRError> = LazyLock::new(|| SRError {
+pub(crate) static ERR_SR_OBJECT_LAYER_NOT_READY: LazyLock<SRError> = LazyLock::new(|| SRError {
     cause: sr_cause(anyhow!("object layer not ready")),
     code: ERR_SERVER_NOT_INITIALIZED,
 });
 
-pub fn get_sr_state_file_path() -> String {
+pub(crate) fn get_sr_state_file_path() -> String {
     format!("{SR_STATE_PREFIX}{SLASH_SEPARATOR}{SR_STATE_FILE}")
 }
 
@@ -170,7 +170,7 @@ impl SRError {
     }
 }
 
-pub fn wrap_sr_err(err: impl Into<anyhow::Error>) -> SRError {
+pub(crate) fn wrap_sr_err(err: impl Into<anyhow::Error>) -> SRError {
     SRError { cause: sr_cause(err), code: ERR_INTERNAL_ERROR }
 }
 
@@ -235,7 +235,7 @@ impl SiteReplicationSys {
     }
 }
 
-pub type SrState = SrStateV1;
+pub(crate) type SrState = SrStateV1;
 
 /// srStateV1 represents version 1 of the site replication state persistence
 /// format.
@@ -312,7 +312,7 @@ impl SiteReplicationSys {
         }
     }
 
-    pub async fn load_from_disk(&self, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub(crate) async fn load_from_disk(&self, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
         let buffer = match read_config(&GLOBAL_CONTEXT, obj_api, &get_sr_state_file_path()).await {
             Ok(buffer) => buffer,
             Err(error) => {
@@ -345,7 +345,7 @@ impl SiteReplicationSys {
         Ok(())
     }
 
-    pub async fn save_to_disk(&self, state: SrState) -> Result<()> {
+    pub(crate) async fn save_to_disk(&self, state: SrState) -> Result<()> {
         let sdata = SrStateData {
             version: SR_STATE_FORMAT_VERSION1,
             sr_state: state.clone(),
@@ -366,7 +366,7 @@ impl SiteReplicationSys {
         Ok(())
     }
 
-    pub async fn remove_from_disk(&self) -> Result<()> {
+    pub(crate) async fn remove_from_disk(&self) -> Result<()> {
         let obj_api = self.object_layer()?;
 
         delete_config(&GLOBAL_CONTEXT, &obj_api, &get_sr_state_file_path()).await?;
@@ -388,7 +388,7 @@ pub const SITE_REPLICATOR_SVC_ACC: &str = "site-replicator-0";
 
 /// PeerSiteInfo is a wrapper struct around admin_types.PeerSite with extra info on site status
 #[derive(Clone, Debug, Default)]
-pub struct PeerSiteInfo {
+pub(crate) struct PeerSiteInfo {
     pub peer_site: admin_types::PeerSite,
     pub self_site: bool, // Go field `self`
     pub deployment_id: String,

@@ -44,7 +44,7 @@ impl IAMEtcdStore {
         Ok(())
     }
 
-    pub async fn decode_iam_config(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), data: &[u8], path: &str) -> Result<()> {
+    pub(crate) async fn decode_iam_config(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), data: &[u8], path: &str) -> Result<()> {
         let data = decrypt_data_with(&self.auth, ctx, data, path).await?;
         self.index.observe(path, &data);
         unmarshal_iam_any(&data, item)
@@ -55,7 +55,7 @@ impl IAMEtcdStore {
         unmarshal_iam_any(&data, item)
     }
 
-    pub async fn load_iam_config_bytes(&self, ctx: &Ctx, path: &str) -> Result<Vec<u8>> {
+    pub(crate) async fn load_iam_config_bytes(&self, ctx: &Ctx, path: &str) -> Result<Vec<u8>> {
         let data = read_key_etcd(ctx, &self.client, path).await?;
         let data = decrypt_data_with(&self.auth, ctx, &data, path).await;
         if let Ok(data) = &data {
@@ -87,7 +87,7 @@ impl IAMEtcdStore {
         Ok(())
     }
 
-    pub async fn get_policy_doc_kv(&self, ctx: &Ctx, kvs: &KeyValue, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub(crate) async fn get_policy_doc_kv(&self, ctx: &Ctx, kvs: &KeyValue, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let key = kvs.key.clone();
         let data = decrypt_data_with(&self.auth, ctx, &kvs.value, &key).await.map_err(|err| absent_as(err, IamError::NoSuchPolicy))?;
 
@@ -260,7 +260,7 @@ impl IAMEtcdStore {
         Ok(())
     }
 
-    pub async fn get_mapped_policy(&self, ctx: &Ctx, entry: &KeyValue, mapping: &MappedPolicyMap, base_prefix: &str) -> Result<()> {
+    pub(crate) async fn get_mapped_policy(&self, ctx: &Ctx, entry: &KeyValue, mapping: &MappedPolicyMap, base_prefix: &str) -> Result<()> {
         let mut policy = MappedPolicy::default();
         let key = entry.key.clone();
         self.decode_iam_config(ctx, &mut policy, &entry.value, &key).await.map_err(|err| absent_as(err, IamError::NoSuchPolicy))?;

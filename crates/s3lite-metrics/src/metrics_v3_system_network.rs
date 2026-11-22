@@ -12,32 +12,32 @@ use s3lite_http::internal::rest;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
-pub const INTERNODE_ERRORS_TOTAL: &str = "errors_total";
-pub const INTERNODE_DIAL_ERRORS_TOTAL: &str = "dial_errors_total";
-pub const INTERNODE_DIAL_AVG_TIME_NANOS: &str = "dial_avg_time_nanos";
-pub const INTERNODE_SENT_BYTES_TOTAL: &str = "sent_bytes_total";
-pub const INTERNODE_RECV_BYTES_TOTAL: &str = "recv_bytes_total";
+pub(crate) const INTERNODE_ERRORS_TOTAL: &str = "errors_total";
+pub(crate) const INTERNODE_DIAL_ERRORS_TOTAL: &str = "dial_errors_total";
+pub(crate) const INTERNODE_DIAL_AVG_TIME_NANOS: &str = "dial_avg_time_nanos";
+pub(crate) const INTERNODE_SENT_BYTES_TOTAL: &str = "sent_bytes_total";
+pub(crate) const INTERNODE_RECV_BYTES_TOTAL: &str = "recv_bytes_total";
 
-pub static INTERNODE_ERRORS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static INTERNODE_ERRORS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_counter_md(INTERNODE_ERRORS_TOTAL, "Total number of failed internode calls", &[])
 });
-pub static INTERNODE_DIALED_ERRORS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static INTERNODE_DIALED_ERRORS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_counter_md(INTERNODE_DIAL_ERRORS_TOTAL, "Total number of internode TCP dial timeouts and errors", &[])
 });
-pub static INTERNODE_DIAL_AVG_TIME_NANOS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static INTERNODE_DIAL_AVG_TIME_NANOS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(INTERNODE_DIAL_AVG_TIME_NANOS, "Average dial time of internode TCP calls in nanoseconds", &[])
 });
-pub static INTERNODE_SENT_BYTES_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static INTERNODE_SENT_BYTES_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_counter_md(INTERNODE_SENT_BYTES_TOTAL, "Total number of bytes sent to other peer nodes", &[])
 });
-pub static INTERNODE_RECV_BYTES_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static INTERNODE_RECV_BYTES_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_counter_md(INTERNODE_RECV_BYTES_TOTAL, "Total number of bytes received from other peer nodes", &[])
 });
 
 /// loadNetworkInternodeMetrics - reads internode network metrics.
 ///
 /// This is a `MetricsLoaderFn`.
-pub fn load_network_internode_metrics(app: &AppState, _ctx: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+pub(crate) fn load_network_internode_metrics(app: &AppState, _ctx: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     let conn_stats = app.tele.conn_stats.to_server_conn_stats();
     let rpc_stats = rest::get_rpc_stats();
     if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {

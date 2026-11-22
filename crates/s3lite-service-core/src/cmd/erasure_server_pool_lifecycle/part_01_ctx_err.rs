@@ -35,7 +35,7 @@ pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
 
 // DriveMetas holds the version lists of the drives of one set that answered, and how many drives did not.
 #[derive(Default)]
-pub struct DriveMetas {
+pub(crate) struct DriveMetas {
     pub metas: Vec<Vec<XlMetaV2ShallowVersion>>,
     // The metadata version of each of metas.
     pub meta_versions: Vec<u8>,
@@ -87,7 +87,7 @@ impl DriveMetas {
 }
 
 // VersionQuorum derives the read quorum of the metadata of a version of one object on the drives of a set.
-pub struct VersionQuorum<'a> {
+pub(crate) struct VersionQuorum<'a> {
     pub erasure: &'a ErasureObjects,
     pub ctx: &'a Ctx,
     pub object: ObjectRef<'a>,
@@ -154,7 +154,7 @@ impl ErasureObjects {
 // rewrites it from a quorum. A purge queues one of each version before it
 // refuses the key, as deleteAllDrives does for a drive it checks.
 #[derive(Debug)]
-pub struct UndecodableHistory {
+pub(crate) struct UndecodableHistory {
     pub ids: Vec<String>,
     pub err: Error,
 }
@@ -175,7 +175,7 @@ impl std::error::Error for UndecodableHistory {
 
 // shallowVersionIDs returns the IDs of the versions in metas that are not
 // free versions, each once, nullVersionID for the null version.
-pub fn shallow_version_i_ds(metas: &[Vec<XlMetaV2ShallowVersion>]) -> Vec<String> {
+pub(crate) fn shallow_version_i_ds(metas: &[Vec<XlMetaV2ShallowVersion>]) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     let mut seen: HashSet<[u8; 16]> = HashSet::new();
     for ver in metas.iter().flatten() {
@@ -330,7 +330,7 @@ impl RevisionDigest {
 // change solely because a restored copy expired before healing. The signature
 // also orders versions of one time in the merge. The signature of a legacy version is
 // over its per-shard checksums; the key has one from the digest.
-pub fn version_revision(ver: &XlMetaV2ShallowVersion, meta_v: u8) -> RevisionKey {
+pub(crate) fn version_revision(ver: &XlMetaV2ShallowVersion, meta_v: u8) -> RevisionKey {
     let mut key = RevisionKey { header: ver.header.clone(), digest: [0u8; 32] };
     let mut version = XlMetaV2Version::default();
     if version.unmarshal_v(meta_v, &ver.meta).is_ok()

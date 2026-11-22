@@ -14,7 +14,7 @@ use s3lite_etcd::{EtcdClient, KeyValue};
 
 // defaultContextTimeout lives in crate s3lite-etcd (re-exported by cmd::etcd).
 
-pub fn etcd_kvs_to_set(prefix: &str, kvs: &[KeyValue]) -> set::StringSet {
+pub(crate) fn etcd_kvs_to_set(prefix: &str, kvs: &[KeyValue]) -> set::StringSet {
     let mut users = set::new_string_set();
     for kv in kvs {
         let key = kv.key.clone();
@@ -31,7 +31,7 @@ pub fn etcd_kvs_to_set(prefix: &str, kvs: &[KeyValue]) -> set::StringSet {
 //	prefix := "config/iam/users/"
 //	suffix := "config.json"
 //	result is foo
-pub fn extract_path_prefix_and_suffix(text: &str, prefix: &str, suffix: &str) -> String {
+pub(crate) fn extract_path_prefix_and_suffix(text: &str, prefix: &str, suffix: &str) -> String {
     let rest = text.strip_prefix(prefix).unwrap_or(text);
     let rest = rest.strip_suffix(suffix).unwrap_or(rest);
     path_clean(rest)
@@ -51,7 +51,7 @@ pub struct IAMEtcdStore {
     pub auth: AuthCtx<'static>,
 }
 
-pub fn new_iam_etcd_store(client: Arc<EtcdClient>, users_sys_type: UsersSysType, auth: AuthCtx<'static>) -> IAMEtcdStore {
+pub(crate) fn new_iam_etcd_store(client: Arc<EtcdClient>, users_sys_type: UsersSysType, auth: AuthCtx<'static>) -> IAMEtcdStore {
     let mut cache = new_iam_cache();
     let index = Arc::new(IamRevisionIndex::default());
     // store.revisions = &store.index

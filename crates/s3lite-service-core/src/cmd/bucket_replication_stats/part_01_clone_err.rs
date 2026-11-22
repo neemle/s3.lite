@@ -107,7 +107,7 @@ impl ReplicationStats {
         }
     }
 
-    pub async fn collect_worker_metrics(&self, ctx: &Ctx) {
+    pub(crate) async fn collect_worker_metrics(&self, ctx: &Ctx) {
         // if r == nil { return }
         loop {
             let mut timer = self.w_timer.lock().await;
@@ -123,7 +123,7 @@ impl ReplicationStats {
         }
     }
 
-    pub async fn collect_queue_metrics(&self, ctx: &Ctx) {
+    pub(crate) async fn collect_queue_metrics(&self, ctx: &Ctx) {
         // if r == nil { return }
 
         loop {
@@ -158,13 +158,13 @@ impl ReplicationStats {
         self.sr_update_replica_stat(n);
     }
 
-    pub fn sr_update_replica_stat(&self, size: i64) {
+    pub(crate) fn sr_update_replica_stat(&self, size: i64) {
         // if r == nil { return }
         self.sr_stats.replica_size.fetch_add(size, Ordering::SeqCst);
         self.sr_stats.replica_count.fetch_add(1, Ordering::SeqCst);
     }
 
-    pub async fn sr_update(&self, sr: ReplStat) {
+    pub(crate) async fn sr_update(&self, sr: ReplStat) {
         if let Ok(d_id) = self.app.repl.site_replication_sys.get_depl_id_for_endpoint(&sr.endpoint()) {
             self.sr_stats.update(&sr, &d_id);
         }
@@ -247,7 +247,7 @@ impl ReplStat {
     }
 
     /// The statistics of a target after a status change; empty when the change does not count.
-    pub fn of_change(target: &ReplicatedTargetInfo, status: replication::StatusType, prev_status: replication::StatusType) -> Self {
+    pub(crate) fn of_change(target: &ReplicatedTargetInfo, status: replication::StatusType, prev_status: replication::StatusType) -> Self {
         let mut stat = Self::default();
         let counted = if status == *replication::PENDING {
             target.op_type.is_data_replication() && prev_status != status
@@ -330,7 +330,7 @@ impl ReplicationStats {
 }
 
 // NewReplicationStats initialize in-memory replication statistics
-pub fn new_replication_stats(app: &'static AppState, ctx: &Ctx, _object_api: Arc<dyn ObjectLayer>) -> Arc<ReplicationStats> {
+pub(crate) fn new_replication_stats(app: &'static AppState, ctx: &Ctx, _object_api: Arc<dyn ObjectLayer>) -> Arc<ReplicationStats> {
     let rs = ReplicationStats {
         app,
         cache: (),

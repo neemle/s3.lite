@@ -29,7 +29,7 @@ pub const SYS_CPU_SYSTEM: &str = "system";
 pub const SYS_CPU_USER: &str = "user";
 
 /// Sets the average of a CPU time the resource metrics keep; nothing when they have none.
-pub fn set_average_cpu_metric(tele: &TeleState, metrics: &mut MetricValues, metric_name: impl Into<MetricName>, resource_name: &MetricName) {
+pub(crate) fn set_average_cpu_metric(tele: &TeleState, metrics: &mut MetricValues, metric_name: impl Into<MetricName>, resource_name: &MetricName) {
     // metrics-resource.go runs a job to collect resource metrics including their Avg values and
     // stores them in resourceMetricsMap. We can use it to get the Avg values of CPU idle and IOWait.
     let _guard = tele.resource_metrics_map_mu.read();

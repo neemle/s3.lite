@@ -9,7 +9,7 @@ use crate::internal::http as xhttp;
 use super::*;
 
 /// What the target answered when asked about the version that is to be replicated.
-pub enum HeadOutcome {
+pub(crate) enum HeadOutcome {
     /// The target holds the version as it is. `recorded` tells that the action `none` goes into the result:
     /// the replication was kicked off by a PutObject that may have completed, or an existing object resync asked for it.
     InSync { recorded: bool },
@@ -20,7 +20,7 @@ pub enum HeadOutcome {
 }
 
 /// Compares the version of the source with the one of the target, to find out what the target is missing.
-pub struct TargetComparison<'a> {
+pub(crate) struct TargetComparison<'a> {
     app: &'static AppState,
     ctx: &'a Ctx,
     info: &'a ReplicateObjectInfo,
@@ -95,7 +95,7 @@ impl<'a> TargetComparison<'a> {
 
 /// The metadata-only update of a replica that holds the data of the version already: the replica is copied
 /// over itself with the metadata of the source.
-pub struct MetadataCopy<'a> {
+pub(crate) struct MetadataCopy<'a> {
     ctx: &'a Ctx,
     info: &'a ReplicateObjectInfo,
     target: &'a TargetClient,

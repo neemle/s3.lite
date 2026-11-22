@@ -24,7 +24,7 @@ pub type App = &'static AppState;
 
 pub mod cli;
 pub use cli::StartArgs;
-pub mod boot_error;
+pub(crate) mod boot_error;
 pub(crate) use boot_error::*;
 pub mod boot;
 pub(crate) use boot::*;

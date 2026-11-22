@@ -383,7 +383,7 @@ impl SiteReplicationSys {
     }
 
     /// SiteReplicationMetaInfo returns the metadata info on buckets, policies etc for the replicated site
-    pub async fn site_replication_meta_info(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>, options: admin_types::SRStatusOptions) -> Result<admin_types::SRInfo> {
+    pub(crate) async fn site_replication_meta_info(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>, options: admin_types::SRStatusOptions) -> Result<admin_types::SRInfo> {
         let mut info = admin_types::SRInfo::default();
         if !self.fill_peer_state(&mut info, &options) {
             return Ok(info);

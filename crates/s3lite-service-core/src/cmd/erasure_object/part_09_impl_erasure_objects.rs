@@ -155,7 +155,7 @@ impl Transition<'_> {
 impl ErasureObjects {
     // Send the successful but partial upload/delete, however ignore
     // if the channel is blocked by other items.
-    pub fn add_partial(&self, bucket: &str, object: &str, version_id: &str) {
+    pub(crate) fn add_partial(&self, bucket: &str, object: &str, version_id: &str) {
         self.deps.heal.add_partial_op(PartialOperation {
             bucket: bucket.to_string(),
             object: object.to_string(),
@@ -166,7 +166,7 @@ impl ErasureObjects {
     }
 
     // Whether a drive is offline or becomes offline during the operation, send it to the MRF list.
-    pub fn add_partial_if_offline(&self, bucket: &str, object: &str, version_id: &str, disks: &DiskSet) {
+    pub(crate) fn add_partial_if_offline(&self, bucket: &str, object: &str, version_id: &str, disks: &DiskSet) {
         if count_online_disks(disks) < disks.len() {
             self.add_partial(bucket, object, version_id);
         }
@@ -253,7 +253,7 @@ impl ErasureObjects {
         Ok(file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended))
     }
 
-    pub async fn update_object_meta_with_opts(&self, object: ObjectRef<'_>, file_info: &FileInfo, online_disks: &Vec<Option<Arc<dyn StorageAPI>>>, options: UpdateMetadataOpts) -> Result<()> {
+    pub(crate) async fn update_object_meta_with_opts(&self, object: ObjectRef<'_>, file_info: &FileInfo, online_disks: &Vec<Option<Arc<dyn StorageAPI>>>, options: UpdateMetadataOpts) -> Result<()> {
         if file_info.metadata.is_empty() {
             return Ok(());
         }
@@ -271,7 +271,7 @@ impl ErasureObjects {
     }
 
     // updateObjectMeta will update the metadata of a file.
-    pub async fn update_object_meta(&self, bucket: &str, object: &str, file_info: &FileInfo, online_disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<()> {
+    pub(crate) async fn update_object_meta(&self, bucket: &str, object: &str, file_info: &FileInfo, online_disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<()> {
         self.update_object_meta_with_opts(ObjectRef::new(bucket, object), file_info, online_disks, UpdateMetadataOpts::default()).await
     }
 

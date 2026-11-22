@@ -147,7 +147,7 @@ fn resolver_conf() -> DnsConf {
 
 /// LookupSRV - net.LookupSRV with the system resolver configuration: the cname of the first record
 /// and the records ordered by priority (random by weight within a priority).
-pub fn lookup_srv(service: &str, proto: &str, name: &str) -> Result<(String, Vec<SRV>)> {
+pub(crate) fn lookup_srv(service: &str, proto: &str, name: &str) -> Result<(String, Vec<SRV>)> {
     lookup_srv_with(&resolver_conf(), service, proto, name)
 }
 

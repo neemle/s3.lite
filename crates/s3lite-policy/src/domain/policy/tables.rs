@@ -66,7 +66,7 @@ pub const PROMETHEUS_ADMIN_ACTION: AdminAction = AdminAction("admin:Prometheus")
 pub const DATA_USAGE_INFO_ADMIN_ACTION: AdminAction = AdminAction("admin:DataUsageInfo");
 pub const FORCE_UNLOCK_ADMIN_ACTION: AdminAction = AdminAction("admin:ForceUnlock");
 pub const TOP_LOCKS_ADMIN_ACTION: AdminAction = AdminAction("admin:TopLocksInfo");
-pub const PROFILING_ADMIN_ACTION: AdminAction = AdminAction("admin:Profiling");
+pub(crate) const PROFILING_ADMIN_ACTION: AdminAction = AdminAction("admin:Profiling");
 pub const TRACE_ADMIN_ACTION: AdminAction = AdminAction("admin:ServerTrace");
 pub const CONSOLE_LOG_ADMIN_ACTION: AdminAction = AdminAction("admin:ConsoleLog");
 pub const SERVER_INFO_ADMIN_ACTION: AdminAction = AdminAction("admin:ServerInfo");
@@ -142,7 +142,7 @@ pub const KMS_STATUS_ACTION: AdminAction = AdminAction("kms:Status");
 pub const KMSAPI_ACTION: AdminAction = AdminAction("kms:API");
 pub const KMS_METRICS_ACTION: AdminAction = AdminAction("kms:Metrics");
 pub const KMS_VERSION_ACTION: AdminAction = AdminAction("kms:Version");
-pub const ALL_KMS_ACTIONS: AdminAction = AdminAction("kms:*");
+pub(crate) const ALL_KMS_ACTIONS: AdminAction = AdminAction("kms:*");
 // ---- STS actions
 pub const ASSUME_ROLE_WITH_WEB_IDENTITY_ACTION: Action = Action("sts:AssumeRoleWithWebIdentity");
 pub(crate) const S3_TABLES_CREATE_TABLE_ACTION: Action = Action("s3tables:CreateTable");

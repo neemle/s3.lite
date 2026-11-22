@@ -90,7 +90,7 @@ impl StsAPIHandlers {
     // and returns temp. S3 credentials to the client.
     //
     // API endpoint: https://s3.lite:9000?Action=AssumeRoleWithCertificate&Version=2011-06-15
-    pub async fn assume_role_with_certificate(&self, mut call: AdminCall, claims: &mut StsClaims) -> AdminResult {
+    pub(crate) async fn assume_role_with_certificate(&self, mut call: AdminCall, claims: &mut StsClaims) -> AdminResult {
         let form = call.sts_read_form().await?;
         if !self.app.iam.iam_sys.initialized() {
             return Err(call.sts_fail(ERR_STSIAM_NOT_INITIALIZED, &anyhow::Error::new(IamError::IAMNotInitialized)));

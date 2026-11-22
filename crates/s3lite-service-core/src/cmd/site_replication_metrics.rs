@@ -146,7 +146,7 @@ impl SRStatus {
     }
 }
 
-pub fn new_sr_stats() -> SRStats {
+pub(crate) fn new_sr_stats() -> SRStats {
     let stats = SRStats {
         replica_size: Arc::new(AtomicI64::new(0)),
         replica_count: Arc::new(AtomicI64::new(0)),

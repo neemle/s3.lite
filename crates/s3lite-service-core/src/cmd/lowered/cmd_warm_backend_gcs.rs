@@ -13,7 +13,7 @@ pub struct WarmBackendGCS {
     pub tier: CloudTier,
 }
 
-pub async fn new_warm_backend_gcs(conf: admin_types::TierGCS, tier: &str) -> Result<WarmBackendGCS> {
+pub(crate) async fn new_warm_backend_gcs(conf: admin_types::TierGCS, tier: &str) -> Result<WarmBackendGCS> {
     // Validation code
     if conf.creds.is_empty() {
         return Err(anyhow::anyhow!("empty credentials unsupported"));

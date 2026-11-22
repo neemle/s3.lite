@@ -115,7 +115,7 @@ impl ProxyRequest<'_> {
     }
 }
 
-pub async fn proxy_head_to_rep_target(replication: &ReplState, request: &ProxyRequest<'_>, range: Option<&HTTPRangeSpec>) -> (Option<Arc<TargetClient>>, ObjectInfo, ProxyResult) {
+pub(crate) async fn proxy_head_to_rep_target(replication: &ReplState, request: &ProxyRequest<'_>, range: Option<&HTTPRangeSpec>) -> (Option<Arc<TargetClient>>, ObjectInfo, ProxyResult) {
     // this option is set when active-active replication is in place between site A -> B,
     // and site B does not have the object yet.
     if request.is_proxied() {
@@ -192,7 +192,7 @@ fn replication_timestamp_of(oi: &ObjectInfo) -> Timestamp {
 /// taggingProxyTarget keeps the exact client and tags that were authorized.
 /// A second discovery must not introduce an unauthorized destination.
 #[derive(Clone)]
-pub struct TaggingProxyTarget {
+pub(crate) struct TaggingProxyTarget {
     pub client: Arc<TargetClient>,
     pub tags: Option<tags::Tags>,
 }
@@ -331,7 +331,7 @@ impl ProxyRequest<'_> {
 }
 
 /// readTaggingProxyTargets authorizes all present replicas before returning any tags or allowing any mutation.
-pub async fn read_tagging_proxy_targets(auth: &AuthCtx<'_>, request: &ProxyRequest<'_>, request_head: &ReqHead, action: crate::pkg::policy::Action) -> (Vec<TaggingProxyTarget>, ProxyResult, APIErrorCode) {
+pub(crate) async fn read_tagging_proxy_targets(auth: &AuthCtx<'_>, request: &ProxyRequest<'_>, request_head: &ReqHead, action: crate::pkg::policy::Action) -> (Vec<TaggingProxyTarget>, ProxyResult, APIErrorCode) {
     TaggingProxy { auth, request, request_head, action }.read_targets().await
 }
 

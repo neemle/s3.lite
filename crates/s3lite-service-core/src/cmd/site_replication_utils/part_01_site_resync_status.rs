@@ -76,7 +76,7 @@ impl SiteResyncStatus {
     }
 }
 
-pub const SITE_RESYNC_PREFIX: &str = const_format::concatcp!(BUCKET_META_PREFIX, "/site-replication/resync");
+pub(crate) const SITE_RESYNC_PREFIX: &str = const_format::concatcp!(BUCKET_META_PREFIX, "/site-replication/resync");
 
 #[derive(Debug, Clone, Default)]
 pub struct ResyncState {
@@ -253,7 +253,7 @@ impl SiteResyncMetrics {
     }
 
     // increment SyncedBuckets count
-    pub fn inc_bucket(&self, replication: &ReplState, options: &ResyncOpts, bucket_status: ResyncStatusType) {
+    pub(crate) fn inc_bucket(&self, replication: &ReplState, options: &ResyncOpts, bucket_status: ResyncStatusType) {
         if !replication.site_replication_sys.is_enabled() {
             return;
         }
@@ -311,7 +311,7 @@ fn cancel_unfinished_buckets(status: &mut SiteResyncStatus) {
 }
 
 // returns overall resync status from individual bucket resync status map
-pub fn site_resync_status(current_status: ResyncStatusType, bucket_statuses: &HashMap<String, ResyncStatusType>) -> ResyncStatusType {
+pub(crate) fn site_resync_status(current_status: ResyncStatusType, bucket_statuses: &HashMap<String, ResyncStatusType>) -> ResyncStatusType {
     // avoid overwriting canceled resync status
     if current_status != RESYNC_STARTED {
         return current_status;

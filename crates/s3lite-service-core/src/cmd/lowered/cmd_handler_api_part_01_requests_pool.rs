@@ -55,7 +55,7 @@ pub struct ApiConfig {
 }
 
 // How many API requests one node serves at once: the configured maximum shared over the nodes, or what the memory allows.
-pub fn requests_max_per_node(app: &AppState, cfg: &api::Config, set_drive_counts: &[isize], legacy: bool) -> i64 {
+pub(crate) fn requests_max_per_node(app: &AppState, cfg: &api::Config, set_drive_counts: &[isize], legacy: bool) -> i64 {
     if cfg.requests_max > 0 {
         return cfg.requests_max / total_node_count(&app.rt) as i64;
     }
@@ -74,7 +74,7 @@ pub fn requests_max_per_node(app: &AppState, cfg: &api::Config, set_drive_counts
 }
 
 impl ApiConfigFields {
-    pub fn resize_requests_pool(&mut self, capacity: usize) {
+    pub(crate) fn resize_requests_pool(&mut self, capacity: usize) {
         if self.requests_pool.as_ref().map_or(0, |pool| pool.cap()) != capacity {
             // Only replace if needed.
             // Existing requests will use the previous limit,
@@ -95,7 +95,7 @@ impl ApiConfigFields {
         self.replication_max_l_workers = cfg.replication_max_l_workers;
     }
 
-    pub fn apply_stale_uploads_cleanup_interval(&mut self, app: &AppState, interval: SignedDuration) {
+    pub(crate) fn apply_stale_uploads_cleanup_interval(&mut self, app: &AppState, interval: SignedDuration) {
         if self.stale_uploads_cleanup_interval != interval {
             self.stale_uploads_cleanup_interval = interval;
 
@@ -146,7 +146,7 @@ impl ApiConfig {
         self.mu.read().root_access
     }
 
-    pub fn get_list_quorum(&self) -> String {
+    pub(crate) fn get_list_quorum(&self) -> String {
         let fields = self.mu.read();
 
         if fields.list_quorum.is_empty() {
@@ -166,7 +166,7 @@ impl ApiConfig {
         fields.cors_allow_origins.clone()
     }
 
-    pub fn get_stale_uploads_cleanup_interval(&self) -> Duration {
+    pub(crate) fn get_stale_uploads_cleanup_interval(&self) -> Duration {
         let fields = self.mu.read();
 
         if fields.stale_uploads_cleanup_interval == SignedDuration::ZERO {
@@ -177,7 +177,7 @@ impl ApiConfig {
         fields.stale_uploads_cleanup_interval.to_std()
     }
 
-    pub fn get_stale_uploads_expiry(&self) -> Duration {
+    pub(crate) fn get_stale_uploads_expiry(&self) -> Duration {
         let fields = self.mu.read();
 
         if fields.stale_uploads_expiry == SignedDuration::ZERO {
@@ -188,7 +188,7 @@ impl ApiConfig {
         fields.stale_uploads_expiry.to_std()
     }
 
-    pub fn get_delete_cleanup_interval(&self) -> Duration {
+    pub(crate) fn get_delete_cleanup_interval(&self) -> Duration {
         let fields = self.mu.read();
 
         if fields.delete_cleanup_interval == SignedDuration::ZERO {

@@ -29,12 +29,12 @@ impl TierConfigMgr {
 
 /// The message of a manager: the tier configurations by tier name.
 #[derive(Default)]
-pub struct TierConfigsOnWire {
+pub(crate) struct TierConfigsOnWire {
     pub tiers: HashMap<String, s3lite_admin_types::TierConfig>,
 }
 
 impl TierConfigsOnWire {
-    pub fn decode_tiers<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_tiers<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let read_tiers = msgp::read_map_into(
             bytes,
             &mut self.tiers,
@@ -45,4 +45,4 @@ impl TierConfigsOnWire {
     }
 }
 
-pub const TIER_CONFIGS_FIELDS: &[msgp::FieldDecoder<TierConfigsOnWire>] = &[msgp::FieldDecoder { name: "Tiers", bit: 0x1, decode: TierConfigsOnWire::decode_tiers }];
+pub(crate) const TIER_CONFIGS_FIELDS: &[msgp::FieldDecoder<TierConfigsOnWire>] = &[msgp::FieldDecoder { name: "Tiers", bit: 0x1, decode: TierConfigsOnWire::decode_tiers }];

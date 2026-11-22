@@ -125,7 +125,7 @@ impl KeySet {
 }
 
 /// keySetGoFmt - Go's `%v` of a KeySet (slice form, sorted here since Go's map order is random).
-pub fn key_set_go_fmt(key_set: &KeySet) -> String {
+pub(crate) fn key_set_go_fmt(key_set: &KeySet) -> String {
     let texts: Vec<String> = key_set.0.iter().map(Key::string).collect();
     format!("[{}]", texts.join(" "))
 }
