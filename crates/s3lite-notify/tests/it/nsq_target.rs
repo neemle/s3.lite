@@ -19,6 +19,10 @@ enum Reply {
     Error(&'static str),
     /// Closes the connection without an answer.
     HangUp,
+    /// Answers with the header of a frame that is never completed.
+    Truncated,
+    /// Closes the connection as soon as it sees a NOP; publishes are answered.
+    HangUpOnNop,
 }
 
 struct Nsqd {
@@ -78,13 +82,20 @@ fn serve(mut connection: TcpStream, commands: &Mutex<Vec<String>>, bodies: &Mute
     }
     while let Some(line) = read_line(&mut connection) {
         commands.lock().push(line.clone());
+        if line == "NOP" && *reply.lock() == Reply::HangUpOnNop {
+            return;
+        }
         if !line.starts_with("PUB ") {
             continue;
         }
         let Some(body) = read_body(&mut connection) else { return };
         bodies.lock().push(body);
         let (frame_type, text) = match *reply.lock() {
-            Reply::Ok => (0_u32, "OK"),
+            Reply::Ok | Reply::HangUpOnNop => (0_u32, "OK"),
+            Reply::Truncated => {
+                let _ = connection.write_all(&reply_frame(0, "OK")[..8]);
+                return;
+            }
             Reply::Error(text) => (1, text),
             Reply::HangUp => return,
         };
@@ -210,4 +221,63 @@ fn an_object_key_with_a_broken_escape_is_an_error_of_the_save() {
     let target = target_for(&nsqd.address, |_| {});
     assert!(target.save(ev("b", "100%")).is_err());
     assert!(nsqd.bodies.lock().is_empty());
+}
+
+#[test]
+fn a_target_checks_its_nsqd_before_it_was_ever_started() {
+    let _e = clean();
+    let nsqd = Nsqd::start();
+    target_for(&nsqd.address, |_| {}).check_active().unwrap();
+    wait_for("the NOP", || nsqd.commands.lock().contains(&"NOP".to_string()));
+    let error = target_for(&dead_addr(), |_| {}).check_active().unwrap_err();
+    assert!(crate::common::is_not_connected(&error), "{error}");
+}
+
+#[test]
+fn a_reply_that_breaks_off_is_an_error_and_the_connection_is_dialed_again() {
+    let _e = clean();
+    let nsqd = Nsqd::start();
+    let target = target_for(&nsqd.address, |_| {});
+    target.save(ev("b", "first")).unwrap();
+    *nsqd.reply.lock() = Reply::Truncated;
+    assert!(target.save(ev("b", "cut")).is_err());
+    *nsqd.reply.lock() = Reply::Ok;
+    target.save(ev("b", "again")).unwrap();
+    assert_eq!(nsqd.bodies.lock().len(), 3);
+}
+
+#[test]
+fn a_nsqd_that_drops_the_connection_is_noticed_by_the_next_checks() {
+    let _e = clean();
+    let nsqd = Nsqd::start();
+    let target = target_for(&nsqd.address, |_| {});
+    assert!(target.is_active().unwrap());
+    *nsqd.reply.lock() = Reply::HangUpOnNop;
+    wait_for("the dropped connection to be noticed", || target.check_active().is_err());
+    *nsqd.reply.lock() = Reply::Ok;
+    target.check_active().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_full_queue_refuses_the_next_event() {
+    let _e = clean();
+    let directory = TempDir::new("nsq-full");
+    let target = target_for(&dead_addr(), |args| {
+        args.queue_dir = directory.path();
+        args.queue_limit = 1;
+    });
+    target.quit_ch.cancel(); // no replay may run in the background
+    target.save(ev("b", "one")).unwrap();
+    let refusal = target.save(ev("b", "two")).unwrap_err().to_string();
+    assert!(refusal.contains("limit"), "{refusal}");
+    assert_eq!(target.store().unwrap().length(), 1);
+}
+
+#[test]
+fn a_relative_queue_directory_is_refused_and_an_absolute_one_is_not() {
+    let mut args = args_for("nsqd.test:4150");
+    args.queue_dir = "/absolute/queue".to_string();
+    args.ensure_valid().unwrap();
+    args.queue_dir = "relative".to_string();
+    assert_eq!(args.ensure_valid().unwrap_err().to_string(), "queueDir path should be absolute");
 }

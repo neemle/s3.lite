@@ -2,7 +2,7 @@
 #![warn(unused_must_use)]
 use crate::prelude::*;
 use crate::internal::event;
-use super::log_message;
+use super::{deliver_stored, log_message};
 use crate::internal::logger;
 use crate::internal::once;
 use crate::internal::store;
@@ -103,8 +103,10 @@ impl MQTTClient {
         self.connected.load(Ordering::SeqCst)
     }
 
+    // Queues the disconnect without waiting: a client whose broker is gone has a full request buffer, and waiting for room in it
+    // would never end.
     pub fn disconnect(&self, _quiesce: u32) {
-        let _ = self.client.disconnect();
+        let _ = self.client.try_disconnect();
     }
 }
 
@@ -140,22 +142,16 @@ impl MQTTTarget {
 
     // IsActive - Return true if target is up and active
     pub fn is_active(&self) -> Result<bool> {
-        self.init()?;
-        self.check_active()
+        self.init().and_then(|()| self.check_active()).map(|()| true)
     }
 
-    pub fn check_active(&self) -> Result<bool> {
+    pub fn check_active(&self) -> Result<()> {
         let client = self.client.lock().unwrap().clone().unwrap();
-        if !client.is_connection_open() {
-            return Err(store::StoreError::NotConnected.into());
-        }
-        Ok(true)
+        if client.is_connection_open() { Ok(()) } else { Err(store::StoreError::NotConnected.into()) }
     }
 
     // send - sends an event to the mqtt.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
-        let (_, data) = log_message(event_data)?;
-
         let client = self.client.lock().unwrap().clone().unwrap();
         let qos = match self.args.qo_s {
             0 => rumqttc::QoS::AtMostOnce,
@@ -164,51 +160,24 @@ impl MQTTTarget {
         };
         // token := Publish(...); token.WaitTimeout(reconnectInterval)
         // TODO(port): rumqttc publish() blocks until queued, not until acked; no per-token wait.
-        match client.client.try_publish(self.args.topic.clone(), qos, false, data) {
-            Ok(()) => Ok(()),
-            Err(rumqttc::ClientError::TryRequest(_)) => Err(store::StoreError::NotConnected.into()),
-            Err(error) => Err(error.into()),
-        }
+        // A request that cannot be queued (the connection is down and its buffer is full, or it is closed) is an offline target.
+        log_message(event_data).and_then(|(_, data)| client.client.try_publish(self.args.topic.clone(), qos, false, data).map_err(|_| store::StoreError::NotConnected.into()))
     }
 
     // SendFromStore - reads an event from store and sends it to MQTT.
     pub fn send_from_store(&self, key: store::Key) -> Result<()> {
-        self.init()?;
-
         // Do not send if the connection is not active.
-        self.check_active()?;
-
-        let event_data = match self.store.as_ref().unwrap().get_value(&key) {
-            Ok(value) => value,
-            Err(error) => {
-                // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
-                // Such events will not exist and wouldve been already been sent successfully.
-                if crate::pkg::os::is_not_exist(&error) {
-                    return Ok(());
-                }
-                return Err(error);
-            }
-        };
-
-        self.send(event_data)?;
-
-        // Delete the event from store.
-        self.store.as_ref().unwrap().delete_key(&key)
+        self.init().and_then(|()| self.check_active()).and_then(|()| deliver_stored(self.store.as_deref().unwrap(), &key, &|event_data| self.send(event_data)))
     }
 
     // Save - saves the events to the store if queuestore is configured, which will
     // be replayed when the mqtt connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
         if let Some(state) = &self.store {
-            state.put(event_data)?;
-            return Ok(());
+            return state.put(event_data).map(|_key| ());
         }
-        self.init()?;
-
         // Do not send if the connection is not active.
-        self.check_active()?;
-
-        self.send(event_data)
+        self.init().and_then(|()| self.check_active()).and_then(|()| self.send(event_data))
     }
 
     // Close - does nothing and available for interface compatibility.
@@ -225,19 +194,15 @@ impl MQTTTarget {
     }
 
     pub fn init_mqtt(&self) -> Result<()> {
-        let (client, connection) = rumqttc::Client::new(mqtt_options(&self.args)?, 10);
-        let connected = Arc::new(AtomicBool::new(false));
-        spawn_connection_driver(connection, connected.clone());
-        *self.client.lock().unwrap() = Some(Arc::new(MQTTClient { client, connected: connected.clone() }));
-
-        wait_connected(&connected)?;
-
-        let yes = self.check_active()?;
-        if !yes {
-            return Err(store::StoreError::NotConnected.into());
-        }
-
-        Ok(())
+        mqtt_options(&self.args)
+            .and_then(|options| {
+                let (client, connection) = rumqttc::Client::new(options, 10);
+                let connected = Arc::new(AtomicBool::new(false));
+                spawn_connection_driver(connection, connected.clone());
+                *self.client.lock().unwrap() = Some(Arc::new(MQTTClient { client, connected: connected.clone() }));
+                wait_connected(&connected)
+            })
+            .and_then(|()| self.check_active())
     }
 }
 
@@ -247,7 +212,7 @@ fn mqtt_options(args: &MQTTArgs) -> Result<rumqttc::MqttOptions> {
     // Using hex here, to make sure we avoid 23
     // character limit on client_id according to
     // MQTT spec.
-    let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos();
+    let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_nanos());
     let client_id = format!("{nanos:x}");
 
     let broker = url::Url::parse(&args.broker.string())?;

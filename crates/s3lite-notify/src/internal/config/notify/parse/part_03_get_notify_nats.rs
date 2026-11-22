@@ -39,7 +39,6 @@ fn nats_args_from(target_env: &TargetEnv, root_c_as: Option<Vec<u8>>) -> Result<
         ..Default::default()
     };
     nats_args.jet_stream.enable = target_env.is_on(target::ENV_NATS_JET_STREAM, target::NATS_JET_STREAM);
-    apply_nats_streaming(target_env, &mut nats_args)?;
     nats_args.ensure_valid()?;
     Ok(nats_args)
 }
@@ -50,18 +49,6 @@ fn nats_args_from(target_env: &TargetEnv, root_c_as: Option<Vec<u8>>) -> Result<
 fn nats_user_credentials(target_env: &TargetEnv) -> String {
     let user_credentials = target_env.raw(target::NATS_USER_CREDENTIALS);
     if user_credentials.is_empty() { target_env.raw(LEGACY_NATS_USER_CREDENTIALS_KEY) } else { user_credentials }
-}
-
-fn apply_nats_streaming(target_env: &TargetEnv, nats_args: &mut target::NATSArgs) -> Result<()> {
-    if !target_env.is_on(target::ENV_NATS_STREAMING, target::NATS_STREAMING) {
-        return Ok(());
-    }
-    let max_pub_acks_inflight: i64 = target_env.parse(target::ENV_NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT, target::NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT)?;
-    nats_args.streaming.enable = true;
-    nats_args.streaming.cluster_id = target_env.get(target::ENV_NATS_STREAMING_CLUSTER_ID, target::NATS_STREAMING_CLUSTER_ID);
-    nats_args.streaming.async_ = target_env.is_on(target::ENV_NATS_STREAMING_ASYNC, target::NATS_STREAMING_ASYNC);
-    nats_args.streaming.max_pub_acks_inflight = max_pub_acks_inflight as _;
-    Ok(())
 }
 
 // DefaultNSQKVS - NSQ KV for config

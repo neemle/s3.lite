@@ -59,15 +59,11 @@ impl KafkaTarget {
     }
 
     pub fn is_active(&self) -> Result<bool> {
-        self.init()?;
-        self.check_active()
+        self.init().and_then(|()| self.check_active()).map(|()| true)
     }
 
-    pub fn check_active(&self) -> Result<bool> {
-        if self.producer.lock().unwrap().is_none() {
-            return Err(store::StoreError::NotConnected.into());
-        }
-        Ok(true)
+    pub fn check_active(&self) -> Result<()> {
+        if self.producer.lock().unwrap().is_none() { Err(store::StoreError::NotConnected.into()) } else { Ok(()) }
     }
 
     // Save - saves the events to the store if queuestore is configured, which will be replayed when the kafka connection
@@ -77,11 +73,9 @@ impl KafkaTarget {
             if let Some(batch) = &self.batch {
                 return batch.add_entry(event_data);
             }
-            state.put(event_data)?;
-            return Ok(());
+            return state.put(event_data).map(|_key| ());
         }
-        self.init()?;
-        self.send(event_data)
+        self.init().and_then(|()| self.send(event_data))
     }
 
     fn producer_or_offline(&self) -> Result<Arc<sk::Producer>> {
@@ -93,44 +87,32 @@ impl KafkaTarget {
 
     // send - sends an event to the kafka.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
-        let producer = self.producer_or_offline()?;
-        let (key, data) = log_message(event_data)?;
-        kafka_block(producer.send(&self.args.topic, key.as_bytes(), data))?;
-        Ok(())
+        self.producer_or_offline().and_then(|producer| log_message(event_data).and_then(|(key, data)| kafka_block(producer.send(&self.args.topic, key.as_bytes(), data)).map(|_sent| ()).map_err(Error::from)))
     }
 
     // sendMultiple sends multiple messages to the kafka.
     pub fn send_multiple(&self, events: Vec<event::Event>) -> Result<()> {
-        let producer = self.producer_or_offline()?;
-        let mut msgs: Vec<(String, Vec<u8>)> = vec![];
-        for event in events {
-            msgs.push(log_message(event)?);
-        }
-        for (key, data) in msgs {
-            kafka_block(producer.send(&self.args.topic, key.as_bytes(), data))?;
-        }
-        Ok(())
+        self.producer_or_offline().and_then(|producer| {
+            events.into_iter().map(log_message).collect::<Result<Vec<_>>>().and_then(|msgs| {
+                msgs.into_iter().try_for_each(|(key, data)| kafka_block(producer.send(&self.args.topic, key.as_bytes(), data)).map(|_sent| ()).map_err(Error::from))
+            })
+        })
     }
 
     // SendFromStore - reads an event from store and sends it to Kafka.
     pub fn send_from_store(&self, key: store::Key) -> Result<()> {
-        self.init()?;
-        let queue = self.store.as_ref().unwrap();
-        let mut send_err: Option<Error> = None;
-        if key.item_count == 1 {
-            let Some(event) = existing_only(queue.get_value(&key))? else { return Ok(()) };
-            send_err = self.send(event).err();
-        } else if key.item_count > 1 {
-            let Some(events) = existing_only(queue.get_multiple(&key))? else { return Ok(()) };
-            send_err = self.send_multiple(events).err();
-        }
-        if let Some(err) = send_err {
-            if is_kafka_conn_err(&err) {
-                return Err(store::StoreError::NotConnected.into());
-            }
-            return Err(err);
-        }
-        queue.delete_key(&key)
+        self.init().and_then(|()| {
+            let queue = self.store.as_deref().unwrap();
+            // None: the entry does not exist any more; an entry of no items has nothing to send
+            let sent: Result<Option<Result<()>>> = if key.item_count == 1 {
+                existing_only(queue.get_value(&key)).map(|found| found.map(|event_data| self.send(event_data)))
+            } else if key.item_count > 1 {
+                existing_only(queue.get_multiple(&key)).map(|found| found.map(|events| self.send_multiple(events)))
+            } else {
+                Ok(Some(Ok(())))
+            };
+            sent.and_then(|outcome| outcome.map_or(Ok(()), |result| result.map_err(offline_if_kafka_conn).and_then(|()| queue.delete_key(&key))))
+        })
     }
 
     // Close - closes underneath kafka connection.
@@ -151,31 +133,23 @@ impl KafkaTarget {
 
     pub fn init_kafka(&self) -> Result<()> {
         let args = &self.args;
-        if args.version != ""
-            && let Err(error) = parse_kafka_version(&args.version) {
-                (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
-                return Err(error);
-            }
-
-        let producer = match kafka_block(sk::Producer::connect(&producer_config(args))) {
-            Ok(value) => value,
-            Err(error) => {
-                // a broker that cannot be reached is the normal "target offline" case and not logged
-                if !error.is_connection() {
-                    let error = anyhow!("{error}");
-                    (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
-                }
-                return Err(error.into());
-            }
-        };
-        *self.producer.lock().unwrap() = Some(Arc::new(producer));
-
-        let yes = self.check_active()?;
-        if !yes {
-            return Err(store::StoreError::NotConnected.into());
-        }
-
-        Ok(())
+        let version = if args.version.is_empty() { Ok(()) } else { parse_kafka_version(&args.version) };
+        version
+            .inspect_err(|error| (self.logger_once)(&Ctx::background(), Some(error), &self.id().string(), &[]))
+            .and_then(|()| {
+                kafka_block(sk::Producer::connect(&producer_config(args))).map_err(|error| {
+                    // a broker that cannot be reached is the normal "target offline" case and not logged
+                    if !error.is_connection() {
+                        let error = anyhow!("{error}");
+                        (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
+                    }
+                    Error::from(error)
+                })
+            })
+            .and_then(|producer| {
+                *self.producer.lock().unwrap() = Some(Arc::new(producer));
+                self.check_active()
+            })
     }
 }
 
@@ -232,16 +206,6 @@ fn new_kafka_batch(
     }))
 }
 
-// The last event key in a successful batch is sent in the channel at most once by the replayEvents(); such events
-// do not exist anymore and were already sent successfully: a missing item is None, not an error.
-fn existing_only<T>(read: Result<T>) -> Result<Option<T>> {
-    match read {
-        Ok(value) => Ok(Some(value)),
-        Err(error) if crate::pkg::os::is_not_exist(&error) => Ok(None),
-        Err(error) => Err(error),
-    }
-}
-
 impl store::Target for KafkaTarget {
     fn name(&self) -> String {
         KafkaTarget::name(self)
@@ -249,6 +213,11 @@ impl store::Target for KafkaTarget {
     fn send_from_store(&self, key: store::Key) -> Result<()> {
         KafkaTarget::send_from_store(self, key)
     }
+}
+
+// A produce error that means the broker is (still) unavailable is an offline target.
+fn offline_if_kafka_conn(error: Error) -> Error {
+    if is_kafka_conn_err(&error) { store::StoreError::NotConnected.into() } else { error }
 }
 
 // isKafkaConnErr - a produce error that means the broker is (still) unavailable.

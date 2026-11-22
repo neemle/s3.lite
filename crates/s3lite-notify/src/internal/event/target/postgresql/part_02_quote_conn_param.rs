@@ -5,7 +5,6 @@ use crate::internal::event;
 use crate::internal::logger;
 use crate::internal::store;
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
 use super::*;
 
 // quoteConnParam renders a value for a libpq keyword/value connection string.
@@ -59,7 +58,6 @@ pub fn new_postgre_sql_target(id: &str, args: PostgreSQLArgs, logger_once: logge
         delete_stmt: std::sync::Mutex::new(None),
         insert_stmt: std::sync::Mutex::new(None),
         db: std::sync::Mutex::new(None),
-        first_ping: AtomicBool::new(false),
         store: queue_store,
         conn_string: conn_str,
         logger_once,
@@ -94,7 +92,8 @@ pub fn err_invalid_psql_tablename() -> Error {
 
 pub fn validate_psql_table_name(name: &str) -> Result<()> {
     // check for quoted string (string may not contain a quote)
-    if regex::Regex::new("^\"[^\"]+\"$")?.is_match(name) {
+    let quoted = name.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')).is_some_and(|inner| !inner.is_empty() && !inner.contains('"'));
+    if quoted {
         return Ok(());
     }
 
@@ -114,13 +113,12 @@ pub fn validate_psql_table_name(name: &str) -> Result<()> {
         }
     }
 
-    if valid {
-        // check for simple name or quoted name
-        // - letter/underscore followed by one or more letter/digit/underscore
-        // - any text between quotes (text cannot contain a quote itself)
-        if regex::Regex::new("^[a_][a0_$]*$")?.is_match(&cleaned) {
-            return Ok(());
-        }
+    // check for simple name or quoted name
+    // - letter/underscore followed by one or more letter/digit/underscore
+    // - any text between quotes (text cannot contain a quote itself)
+    // (the normalization above leaves letters, digits, `_` and `$` only)
+    if valid && cleaned.starts_with(['a', '_']) {
+        return Ok(());
     }
 
     Err(err_invalid_psql_tablename())

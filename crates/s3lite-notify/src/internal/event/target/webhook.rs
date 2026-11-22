@@ -113,8 +113,7 @@ impl WebhookTarget {
 
     // IsActive - Return true if target is up and active
     pub fn is_active(&self) -> Result<bool> {
-        self.init()?;
-        self.check_active()
+        self.init().and_then(|()| self.check_active()).map(|()| true)
     }
 
     // Store returns any underlying store if set.
@@ -122,39 +121,19 @@ impl WebhookTarget {
         self.store.as_deref().map(|store| store as &dyn store::Store<event::Event>)
     }
 
-    pub fn check_active(&self) -> Result<bool> {
+    pub fn check_active(&self) -> Result<()> {
         use std::net::ToSocketAddrs;
-        let connection = (|| -> Result<std::net::TcpStream> {
-            let address = self.addr.to_socket_addrs()?.next().ok_or_else(|| anyhow!("no address"))?;
-            Ok(std::net::TcpStream::connect_timeout(&address, Duration::from_secs(5))?)
-        })();
-        let _conn = match connection {
-            Ok(value) => value,
-            Err(error) => {
-                if crate::pkg::net::is_network_or_host_down(&error, false) {
-                    return Err(store::StoreError::NotConnected.into());
-                }
-                return Err(error);
-            }
-        };
         // defer conn.Close() -> Drop
-        Ok(true)
+        self.addr.to_socket_addrs().map_err(Error::from).and_then(connect_to_first).map(|_connection| ()).map_err(not_connected_if_down)
     }
 
     // Save - saves the events to the store if queuestore is configured,
     // which will be replayed when the webhook connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
         if let Some(state) = &self.store {
-            state.put(event_data)?;
-            return Ok(());
+            return state.put(event_data).map(|_key| ());
         }
-        self.init()?;
-        let error = self.send(event_data);
-        if let Err(error) = &error
-            && crate::pkg::net::is_network_or_host_down(error, false) {
-                return Err(store::StoreError::NotConnected.into());
-            }
-        error
+        self.init().and_then(|()| self.send(event_data).map_err(not_connected_if_down))
     }
 
     // send - sends an event to the webhook.
@@ -182,45 +161,26 @@ impl WebhookTarget {
 
         request = request.header("Content-Type", "application/json");
 
-        let response = s3lite_rt::block_on(request.send())?;
-        let status = response.status();
-        let status_str = status.to_string();
-        let _ = s3lite_rt::block_on(response.bytes());
+        s3lite_rt::block_on(request.send()).map_err(Error::from).and_then(|response| {
+            let status = response.status();
+            let _ = s3lite_rt::block_on(response.bytes());
+            self.check_status(status)
+        })
+    }
 
-        if status.as_u16() >= 200 && status.as_u16() <= 299 {
+    fn check_status(&self, status: reqwest::StatusCode) -> Result<()> {
+        if status.is_success() {
             // accepted HTTP status codes.
             return Ok(());
-        } else if status.as_u16() == 403 {
-            return Err(anyhow!("{} returned '{}', please check if your auth token is correctly set", self.args.endpoint, status_str));
+        } else if status == reqwest::StatusCode::FORBIDDEN {
+            return Err(anyhow!("{} returned '{}', please check if your auth token is correctly set", self.args.endpoint, status));
         }
-        Err(anyhow!("{} returned '{}', please check your endpoint configuration", self.args.endpoint, status_str))
+        Err(anyhow!("{} returned '{}', please check your endpoint configuration", self.args.endpoint, status))
     }
 
     // SendFromStore - reads an event from store and sends it to webhook.
     pub fn send_from_store(&self, key: store::Key) -> Result<()> {
-        self.init()?;
-
-        let event_data = match self.store.as_ref().unwrap().get_value(&key) {
-            Ok(value) => value,
-            Err(e_err) => {
-                // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
-                // Such events will not exist and would've been already been sent successfully.
-                if crate::pkg::os::is_not_exist(&e_err) {
-                    return Ok(());
-                }
-                return Err(e_err);
-            }
-        };
-
-        if let Err(error) = self.send(event_data) {
-            if crate::pkg::net::is_network_or_host_down(&error, false) {
-                return Err(store::StoreError::NotConnected.into());
-            }
-            return Err(error);
-        }
-
-        // Delete the event from store.
-        self.store.as_ref().unwrap().delete_key(&key)
+        self.init().and_then(|()| deliver_stored(self.store.as_deref().unwrap(), &key, &|event_data| self.send(event_data).map_err(not_connected_if_down)))
     }
 
     // Close - does nothing and available for interface compatibility.
@@ -235,36 +195,29 @@ impl WebhookTarget {
 
     // Only called from init()
     pub fn init_webhook(&self) -> Result<()> {
-        let args = self.args.clone();
-        let transport = self.transport.clone();
-
         // http.Client{Transport: transport}
-        let mut client = Some(transport.map(|transport_client| (*transport_client).clone()).unwrap_or_default());
-        if args.client_cert != "" && args.client_key != "" {
-            // certs.NewManager(ctx, cert, key, tls.LoadX509KeyPair); ReloadOnSignal(SIGHUP);
-            // transport.TLSClientConfig.GetClientCertificate = manager.GetClientCertificate
-            let manager = crate::pkg::certs::new_manager(&Ctx::background(), &args.client_cert, &args.client_key, crate::internal::config::load_x509_key_pair)?;
-            manager.reload_on_signal(libc::SIGHUP); // allow reloads upon SIGHUP
-            let get_cert: crate::internal::http::GetClientCertificateFunc = {
-                let event_manager = manager;
-                Arc::new(move || event_manager.get_client_certificate())
-            };
-            // A reqwest::Client cannot be re-configured once built, so a client with the same client-certificate
-            // resolver (re-read on every handshake, hence picking up reloads) replaces the shared transport.
-            // TODO(port): the shared transport's other settings (proxy, timeouts, custom root CAs) are not carried over.
-            let tls_cfg = crate::internal::http::TlsConfig { get_client_certificate: Some(get_cert), ..Default::default() };
-            let cfg = crate::internal::http::new_client_config(&tls_cfg, false)?;
-            client = Some(reqwest::Client::builder().use_preconfigured_tls(cfg).build()?);
-        }
-        *self.http_client.write() = client;
-
-        let yes = self.check_active()?;
-        if !yes {
-            return Err(store::StoreError::NotConnected.into());
-        }
-
-        Ok(())
+        let shared = self.transport.clone().map(|transport_client| (*transport_client).clone()).unwrap_or_default();
+        let client = if self.args.client_cert.is_empty() || self.args.client_key.is_empty() { Ok(shared) } else { client_with_certificate(&self.args) };
+        client.and_then(|ready| {
+            *self.http_client.write() = Some(ready);
+            self.check_active()
+        })
     }
+}
+
+// A client that offers the client certificate of the target to the endpoint. A reqwest::Client cannot be re-configured
+// once built, so a client with the same client-certificate resolver (re-read on every handshake, hence picking up reloads)
+// replaces the shared transport.
+// TODO(port): the shared transport's other settings (proxy, timeouts, custom root CAs) are not carried over.
+fn client_with_certificate(args: &WebhookArgs) -> Result<reqwest::Client> {
+    // certs.NewManager(ctx, cert, key, tls.LoadX509KeyPair); ReloadOnSignal(SIGHUP);
+    // transport.TLSClientConfig.GetClientCertificate = manager.GetClientCertificate
+    crate::pkg::certs::new_manager(&Ctx::background(), &args.client_cert, &args.client_key, crate::internal::config::load_x509_key_pair).and_then(|manager| {
+        manager.reload_on_signal(libc::SIGHUP); // allow reloads upon SIGHUP
+        let get_cert: crate::internal::http::GetClientCertificateFunc = Arc::new(move || manager.get_client_certificate());
+        let tls_cfg = crate::internal::http::TlsConfig { get_client_certificate: Some(get_cert), ..Default::default() };
+        crate::internal::http::new_client_config(&tls_cfg, false).and_then(|cfg| reqwest::Client::builder().use_preconfigured_tls(cfg).build().map_err(Error::from))
+    })
 }
 
 // NewWebhookTarget - creates new Webhook target.
@@ -331,4 +284,16 @@ impl store::Target for WebhookTarget {
     fn send_from_store(&self, key: store::Key) -> Result<()> {
         WebhookTarget::send_from_store(self, key)
     }
+}
+
+// The first of the addresses a host name resolved to that accepts a connection; the error of the last failed one otherwise.
+fn connect_to_first(addresses: impl Iterator<Item = std::net::SocketAddr>) -> Result<std::net::TcpStream> {
+    let mut outcome = Err(anyhow!("no address"));
+    for address in addresses {
+        outcome = std::net::TcpStream::connect_timeout(&address, Duration::from_secs(5)).map_err(Error::from);
+        if outcome.is_ok() {
+            break;
+        }
+    }
+    outcome
 }

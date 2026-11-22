@@ -2,6 +2,6 @@
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
-pub(crate) use s3lite_kernel::domain::kernel::{net, url, workers};
+pub(crate) use s3lite_kernel::domain::kernel::{net, url};
 pub(crate) use s3lite_kernel::pkg::{env, os};
 pub(crate) use s3lite_http::pkg::certs;

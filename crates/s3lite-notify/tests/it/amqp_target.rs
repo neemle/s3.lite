@@ -29,6 +29,10 @@ struct Behaviour {
     nack: bool,
     /// Refuse exchange declarations by closing the channel.
     refuse_exchange: bool,
+    /// Refuse the switch to publisher confirms by closing the channel.
+    refuse_confirms: bool,
+    /// Refuse to open a channel by closing the connection.
+    refuse_channels: bool,
 }
 
 struct Broker {
@@ -38,20 +42,31 @@ struct Broker {
     logins: Arc<Mutex<Vec<(Vec<u8>, String)>>>,
     exchanges: Arc<Mutex<Vec<(String, String)>>>,
     behaviour: Arc<Mutex<Behaviour>>,
+    /// Every connection that was accepted.
+    connections: Arc<Mutex<Vec<TcpStream>>>,
 }
 
 impl Broker {
     fn start() -> Broker {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let broker = Broker { address: listener.local_addr().unwrap().to_string(), published: Arc::default(), logins: Arc::default(), exchanges: Arc::default(), behaviour: Arc::default() };
+        let broker = Broker { address: listener.local_addr().unwrap().to_string(), published: Arc::default(), logins: Arc::default(), exchanges: Arc::default(), behaviour: Arc::default(), connections: Arc::default() };
         let (published, logins, exchanges, behaviour) = (broker.published.clone(), broker.logins.clone(), broker.exchanges.clone(), broker.behaviour.clone());
+        let connections = broker.connections.clone();
         std::thread::spawn(move || {
             for connection in listener.incoming().flatten() {
+                connections.lock().push(connection.try_clone().unwrap());
                 let (published, logins, exchanges, behaviour) = (published.clone(), logins.clone(), exchanges.clone(), behaviour.clone());
                 std::thread::spawn(move || serve(connection, &published, &logins, &exchanges, &behaviour));
             }
         });
         broker
+    }
+
+    /// Drops every connection that is open.
+    fn hang_up(&self) {
+        for connection in self.connections.lock().drain(..) {
+            let _ = connection.shutdown(std::net::Shutdown::Both);
+        }
     }
 }
 
@@ -198,9 +213,11 @@ impl Session<'_> {
 
     fn handle_channel_method(&mut self, channel: u16, key: (u16, u16), arguments: &[u8], answers: &mut Vec<u8>) {
         match key {
+            (20, 10) if self.behaviour.lock().refuse_channels => answers.extend(close_connection()),
             (20, 10) => answers.extend(method(channel, 20, 11, &long_string(""))),
             (20, 40) => answers.extend(method(channel, 20, 41, &[])),
             (40, 10) => self.declare_exchange(channel, arguments, answers),
+            (85, 10) if self.behaviour.lock().refuse_confirms => answers.extend(close_channel(channel, (85, 10))),
             (85, 10) => {
                 self.confirms = true;
                 answers.extend(method(channel, 85, 11, &[]));
@@ -216,12 +233,7 @@ impl Session<'_> {
         let no_wait = arguments[at] & 0x10 != 0;
         self.exchanges.lock().push((name, kind_name));
         if self.behaviour.lock().refuse_exchange {
-            let mut close = 406_u16.to_be_bytes().to_vec();
-            close.extend_from_slice(&[17]);
-            close.extend_from_slice(b"PRECONDITION_FAIL");
-            close.extend_from_slice(&40_u16.to_be_bytes());
-            close.extend_from_slice(&10_u16.to_be_bytes());
-            answers.extend(method(channel, 20, 40, &close));
+            answers.extend(close_channel(channel, (40, 10)));
         } else if !no_wait {
             answers.extend(method(channel, 40, 11, &[]));
         }
@@ -268,6 +280,26 @@ impl Session<'_> {
         let number = if self.behaviour.lock().nack { 120 } else { 80 };
         method(channel, 60, number, &confirmation)
     }
+}
+
+/// channel.close with a precondition failure for the method (class, method) of the client.
+fn close_channel(channel: u16, refused: (u16, u16)) -> Vec<u8> {
+    let mut close = 406_u16.to_be_bytes().to_vec();
+    close.extend_from_slice(&[17]);
+    close.extend_from_slice(b"PRECONDITION_FAIL");
+    close.extend_from_slice(&refused.0.to_be_bytes());
+    close.extend_from_slice(&refused.1.to_be_bytes());
+    method(channel, 20, 40, &close)
+}
+
+/// connection.close with a resource error, as a broker that has no channel to give.
+fn close_connection() -> Vec<u8> {
+    let mut close = 506_u16.to_be_bytes().to_vec();
+    close.extend_from_slice(&[14]);
+    close.extend_from_slice(b"RESOURCE_ERROR");
+    close.extend_from_slice(&20_u16.to_be_bytes());
+    close.extend_from_slice(&10_u16.to_be_bytes());
+    method(0, 10, 50, &close)
 }
 
 fn serve(connection: TcpStream, published: &Mutex<Vec<Published>>, logins: &Mutex<Vec<(Vec<u8>, String)>>, exchanges: &Mutex<Vec<(String, String)>>, behaviour: &Mutex<Behaviour>) {
@@ -425,5 +457,106 @@ async fn an_object_key_with_a_broken_escape_is_an_error_of_the_save() {
     let broker = Broker::start();
     let target = target_for(&broker.address, |_| {});
     assert!(target.save(ev("b", "100%")).is_err());
+    target.close().unwrap();
+}
+
+fn recording_logger() -> (s3lite_logger::internal::logger::LogOnce, Arc<Mutex<Vec<String>>>) {
+    let lines: Arc<Mutex<Vec<String>>> = Arc::default();
+    let seen = lines.clone();
+    (Arc::new(move |_ctx, error, _id, _kind| seen.lock().push(error.map(ToString::to_string).unwrap_or_default())), lines)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_connection_the_broker_dropped_is_replaced_by_a_new_one() {
+    let _e = clean();
+    let broker = Broker::start();
+    let target = target_for(&broker.address, |_| {});
+    target.save(ev("b", "first")).unwrap();
+    broker.hang_up();
+    wait_for("the second event to get through a new connection", || target.save(ev("b", "second")).is_ok());
+    assert!(broker.published.lock().len() >= 2);
+    assert!(broker.logins.lock().len() >= 2, "a second connection was opened");
+    target.close().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_broker_that_refuses_publisher_confirms_or_channels_is_an_error() {
+    let _e = clean();
+    let broker = Broker::start();
+    broker.behaviour.lock().refuse_confirms = true;
+    let confirming = target_for(&broker.address, |args| args.publisher_confirms = true);
+    assert!(confirming.save(ev("b", "k")).is_err());
+    assert!(broker.published.lock().is_empty());
+    broker.behaviour.lock().refuse_confirms = false;
+    let target = target_for(&broker.address, |_| {});
+    target.save(ev("b", "first")).unwrap();
+    broker.behaviour.lock().refuse_channels = true;
+    assert!(target.save(ev("b", "second")).is_err());
+    assert_eq!(broker.published.lock().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refused_connection_is_logged_when_the_target_starts() {
+    let _e = clean();
+    let (logger, lines) = recording_logger();
+    let target = target::new_amqp_target("6", args_for(&dead_addr()), logger).unwrap();
+    assert!(target.is_active().is_err());
+    assert_eq!(lines.lock().len(), 1, "{:?}", lines.lock());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_full_queue_refuses_the_next_event_and_an_offline_broker_keeps_the_stored_ones() {
+    let _e = clean();
+    let directory = TempDir::new("amqp-full");
+    let target = target_for(&dead_addr(), |args| {
+        args.queue_dir = directory.path();
+        args.queue_limit = 1;
+    });
+    // no replay may run in the background: the test drives the replay of the stored event itself
+    target.quit_ch.cancel();
+    target.save(ev("b", "one")).unwrap();
+    assert!(target.save(ev("b", "two")).unwrap_err().to_string().contains("limit"));
+    let key = target.store().unwrap().list_all().pop().unwrap();
+    assert!(target.send_from_store(key).is_err());
+    assert_eq!(target.store().unwrap().length(), 1, "an event that could not be sent stays queued");
+    target.close().unwrap();
+}
+
+#[test]
+fn a_stored_url_that_is_no_text_or_object_is_an_error_and_odd_objects_have_a_form() {
+    let mut stored = serde_json::to_value(AMQPArgs::default()).unwrap();
+    stored["url"] = serde_json::json!(5);
+    assert!(serde_json::from_value::<AMQPArgs>(stored).is_err());
+    assert_eq!(stored_with_url(serde_json::json!({"Host": "broker.test"})).url, "");
+    let wrong_scheme = serde_json::json!({"Scheme": "tcp", "Host": "broker.test", "Port": 5672, "Username": "guest", "Password": "guest", "Vhost": "/"});
+    assert_eq!(stored_with_url(wrong_scheme).url, "tcp://broker.test:5672/");
+    let password_only = serde_json::json!({"Scheme": "amqp", "Host": "broker.test", "Port": 5672, "Username": "guest", "Password": "s3cret", "Vhost": "/"});
+    assert_eq!(stored_with_url(password_only).url, "amqp://guest:s3cret@broker.test/");
+    let port_zero = serde_json::json!({"Scheme": "amqp", "Host": "broker.test", "Port": 0, "Username": "guest", "Password": "guest", "Vhost": "/"});
+    assert_eq!(stored_with_url(port_zero).url, "amqp://broker.test/");
+    let port_too_big = serde_json::json!({"Scheme": "amqp", "Host": "broker.test", "Port": 70000, "Username": "guest", "Password": "guest", "Vhost": "/"});
+    assert_eq!(stored_with_url(port_too_big).url, "amqp://broker.test/");
+}
+
+#[test]
+fn a_relative_queue_directory_is_refused_and_an_absolute_one_is_not() {
+    let mut args = args_for("broker.test:5672");
+    args.queue_dir = "/absolute/queue".to_string();
+    args.ensure_valid().unwrap();
+    args.queue_dir = "relative".to_string();
+    assert_eq!(args.ensure_valid().unwrap_err().to_string(), "queueDir path should be absolute");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_tls_handshake_a_plain_broker_cannot_complete_is_not_logged_as_a_refusal() {
+    let _e = clean();
+    crate::common::install_crypto_provider();
+    let broker = Broker::start();
+    let (logger, lines) = recording_logger();
+    let mut args = args_for(&broker.address);
+    args.url = format!("amqps://{}/", broker.address);
+    let target = target::new_amqp_target("7", args, logger).unwrap();
+    assert!(target.is_active().is_err());
+    assert!(lines.lock().is_empty(), "{:?}", lines.lock());
     target.close().unwrap();
 }

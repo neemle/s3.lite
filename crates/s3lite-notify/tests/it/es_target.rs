@@ -218,3 +218,68 @@ fn a_queue_directory_that_cannot_be_opened_is_an_error() {
     let error = target::new_elasticsearch_target("2", args, quiet()).err().expect("the queue cannot be opened").to_string();
     assert!(error.starts_with("unable to initialize the queue store of Elasticsearch `2`"), "{error}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_shared_transport_is_used_and_half_a_login_is_not_sent() {
+    let _e = clean();
+    let node = node();
+    let target = target_for(&root(&node), NAMESPACE_FORMAT, |args| {
+        args.transport = Some(Arc::new(reqwest::Client::new()));
+        args.username = "events".to_string();
+    });
+    target.save(ev("b", "k")).unwrap();
+    assert!(node.reqs.lock().iter().all(|request| request.header("authorization").is_none()), "a username without a password is not sent");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_node_that_hangs_up_fails_every_operation_and_a_name_that_cannot_be_unescaped_is_not_sent() {
+    let _e = clean();
+    let node = node();
+    let namespace = target_for(&root(&node), NAMESPACE_FORMAT, |_| {});
+    let access = target_for(&root(&node), ACCESS_FORMAT, |_| {});
+    assert!(namespace.is_active().unwrap());
+    assert!(access.is_active().unwrap());
+    assert!(namespace.save(ev("b", "100%")).is_err());
+    node.hang_up.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(namespace.save(ev("b", "k")).is_err(), "the update gets no answer");
+    let mut removal = ev("b", "k");
+    removal.event_name = OBJECT_REMOVED_DELETE;
+    assert!(namespace.save(removal).is_err(), "the existence check gets no answer");
+    assert!(access.save(ev("b", "k")).is_err(), "the add gets no answer");
+    assert!(is_not_connected(&namespace.is_active().unwrap_err()), "the ping gets no answer");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_index_listing_that_is_no_json_or_a_refused_creation_leaves_the_target_working() {
+    let _e = clean();
+    let node = server(200);
+    node.answer(INFO, 200, r#"{"version":{"number":"7.17.3"}}"#);
+    node.answer("GET /_resolve/index/events", 200, "not json");
+    let target = target_for(&root(&node), NAMESPACE_FORMAT, |_| {});
+    target.save(ev("b", "k")).unwrap();
+    assert!(request_lines(&node).iter().all(|line| !line.starts_with("PUT /events ")), "an index that cannot be listed is not created");
+    let refusing = server(200);
+    refusing.answer(INFO, 200, r#"{"version":{"number":"7.17.3"}}"#);
+    refusing.answer("GET /_resolve/index/events", 200, r#"{"indices":[]}"#);
+    refusing.answer("PUT /events ", 400, "{}");
+    target_for(&root(&refusing), NAMESPACE_FORMAT, |_| {}).save(ev("b", "k")).unwrap();
+    assert!(request_lines(&refusing).iter().any(|line| line.starts_with("PUT /events ")));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_full_queue_refuses_the_next_event_and_an_offline_node_keeps_the_stored_ones() {
+    let _e = clean();
+    let directory = TempDir::new("es-full");
+    let target = target_for(&format!("http://{}", dead_addr()), NAMESPACE_FORMAT, |args| {
+        args.queue_dir = directory.path();
+        args.queue_limit = 1;
+    });
+    // no replay may run in the background: the test drives the replay of the stored event itself
+    target.quit_ch.cancel();
+    target.save(ev("b", "one")).unwrap();
+    assert!(target.save(ev("b", "two")).unwrap_err().to_string().contains("limit"));
+    let key = target.store().unwrap().list_all().pop().unwrap();
+    assert!(target.send_from_store(key).is_err());
+    assert_eq!(target.store().unwrap().length(), 1, "an event that could not be sent stays queued");
+    target.close().unwrap();
+}

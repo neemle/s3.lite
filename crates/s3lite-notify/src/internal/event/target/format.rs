@@ -27,5 +27,10 @@ pub fn log_message(event_data: event::Event) -> Result<(String, Vec<u8>)> {
     let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
     let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
     let record = event::Log { event_name: event_data.event_name, key: key.clone(), records: vec![event_data] };
-    Ok((key, serde_json::to_vec(&record).expect("a log record of an event serializes to JSON")))
+    Ok((key, json_bytes(&record)))
+}
+
+/// The JSON text of a record the targets send. The records are structs with text keys, which always serialize.
+pub fn json_bytes<T: serde::Serialize>(record: &T) -> Vec<u8> {
+    serde_json::to_vec(record).expect("a record of an event serializes to JSON")
 }

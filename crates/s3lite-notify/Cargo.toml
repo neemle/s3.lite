@@ -58,7 +58,10 @@ tokio-postgres = { workspace = true, optional = true, features = ["with-chrono-0
 redis = { workspace = true, optional = true, features = ["tokio-comp"] }
 
 [dev-dependencies]
+async-trait = { workspace = true }
+nkeys = "0.4.5"
 rustls = { workspace = true }
+s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-testkit = { path = "../s3lite-testkit", features = ["kafka-broker"] }
 tokio = { workspace = true, features = ["full", "test-util"] }
 

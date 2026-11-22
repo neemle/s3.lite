@@ -137,9 +137,7 @@ impl KafkaArgs {
         if self.brokers.is_empty() {
             return Err(anyhow!("no broker address found"));
         }
-        for broker in self.brokers.iter() {
-            xnet::parse_host(&broker.string())?;
-        }
+        self.brokers.iter().try_for_each(|broker| xnet::parse_host(&broker.string()).map(|_host| ()))?;
         if self.queue_dir != ""
             && !Path::new(&self.queue_dir).is_absolute() {
                 return Err(anyhow!("queueDir path should be absolute"));

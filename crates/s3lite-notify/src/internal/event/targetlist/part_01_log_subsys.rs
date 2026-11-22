@@ -7,7 +7,6 @@ use parking_lot::RwLock as PlRwLock;
 use tokio_util::sync::CancellationToken;
 use crate::internal::logger;
 use crate::internal::store;
-use crate::pkg::workers;
 
  // pkg/workers
 
@@ -92,59 +91,27 @@ impl TargetList {
         self.target_stats.read().get(id).cloned().unwrap_or_default()
     }
 
-    pub(crate) fn inc_current_send_calls(&self, id: &TargetID) {
+    // Changes the counters of one target (a target that has none yet starts from zero) under the statistics lock.
+    fn update_stats(&self, id: &TargetID, change: impl FnOnce(&mut TargetStatSnapshot)) {
         let _g = self.stat_lock.write();
 
-        let mut ts = self.target_stats.write();
-        let mut stats = match ts.get(id) {
-            Some(target) => target.clone(),
-            None => TargetStatSnapshot::default(),
-        };
+        change(self.target_stats.write().entry(id.clone()).or_default());
+    }
 
-        stats.current_send_calls += 1;
-        ts.insert(id.clone(), stats);
+    pub(crate) fn inc_current_send_calls(&self, id: &TargetID) {
+        self.update_stats(id, |stats| stats.current_send_calls += 1);
     }
 
     pub(crate) fn dec_current_send_calls(&self, id: &TargetID) {
-        let _g = self.stat_lock.write();
-
-        let mut ts = self.target_stats.write();
-        let mut stats = match ts.get(id) {
-            Some(target) => target.clone(),
-            None => {
-                // should not happen
-                return;
-            }
-        };
-
-        stats.current_send_calls -= 1;
-        ts.insert(id.clone(), stats);
+        self.update_stats(id, |stats| stats.current_send_calls -= 1);
     }
 
     pub(crate) fn inc_failed_events(&self, id: &TargetID) {
-        let _g = self.stat_lock.write();
-
-        let mut ts = self.target_stats.write();
-        let mut stats = match ts.get(id) {
-            Some(target) => target.clone(),
-            None => TargetStatSnapshot::default(),
-        };
-
-        stats.failed_events += 1;
-        ts.insert(id.clone(), stats);
+        self.update_stats(id, |stats| stats.failed_events += 1);
     }
 
     pub(crate) fn inc_total_events(&self, id: &TargetID) {
-        let _g = self.stat_lock.write();
-
-        let mut ts = self.target_stats.write();
-        let mut stats = match ts.get(id) {
-            Some(target) => target.clone(),
-            None => TargetStatSnapshot::default(),
-        };
-
-        stats.total_events += 1;
-        ts.insert(id.clone(), stats);
+        self.update_stats(id, |stats| stats.total_events += 1);
     }
 }
 
@@ -334,26 +301,16 @@ impl TargetList {
     }
 
     pub async fn start_send_workers(self: Arc<Self>, worker_count: usize) {
-        let mut worker_count = worker_count;
-        if worker_count == 0 {
-            worker_count = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1); // runtime.GOMAXPROCS(0)
-        }
-        let wk = match workers::new(worker_count as i32) {
-            Ok(wk) => Arc::new(wk),
-            Err(error) => panic!("{}", error),
-        };
-        for _ in 0..worker_count {
-            wk.take().await;
-            let list = self.clone();
-            let wk = wk.clone();
-            let worker = spawn_supervised("event target send worker", list.ctx.clone(), move || run_send_worker(list.clone()));
-            // defer wk.Give(): once the supervised worker has ended for good (restarts included).
-            tokio::spawn(async move {
-                let _ = worker.await;
-                wk.give();
-            });
-        }
-        wk.wait().await;
+        // runtime.GOMAXPROCS(0) when the count is zero
+        let worker_count = if worker_count == 0 { std::thread::available_parallelism().map_or(1, std::num::NonZero::get) } else { worker_count };
+        let workers: Vec<_> = (0..worker_count)
+            .map(|_| {
+                let list = self.clone();
+                spawn_supervised("event target send worker", list.ctx.clone(), move || run_send_worker(list.clone()))
+            })
+            .collect();
+        // wait until every supervised worker has ended for good (restarts included)
+        futures::future::join_all(workers).await;
     }
 }
 
@@ -361,8 +318,7 @@ impl TargetList {
     // Init initialize target send workers.
     pub fn initialize(self: &Arc<Self>, workers: usize) -> Arc<Self> {
         self.start_once.call_once(|| {
-            let list = self.clone();
-            tokio::spawn(async move { list.start_send_workers(workers).await });
+            tokio::spawn(self.clone().start_send_workers(workers));
         });
         self.clone()
     }

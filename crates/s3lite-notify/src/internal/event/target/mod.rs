@@ -17,6 +17,8 @@ mod nats;
 pub use nats::*;
 mod nsq;
 pub use nsq::*;
+mod outcome;
+pub use outcome::*;
 mod postgresql;
 pub use postgresql::*;
 mod redis;

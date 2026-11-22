@@ -129,11 +129,6 @@ fn nats() {
     let user = "username and password must be specified as a pair";
     assert_eq!(msg(NATSArgs { username: "u".into(), ..ok.clone() }.ensure_valid()), user);
     assert_eq!(msg(NATSArgs { password: "p".into(), ..ok.clone() }.ensure_valid()), user);
-    let mut streaming = ok.clone();
-    streaming.streaming.enable = true;
-    assert_eq!(msg(streaming.ensure_valid()), "empty cluster id");
-    streaming.streaming.cluster_id = "cluster".into();
-    streaming.ensure_valid().unwrap();
     assert_eq!(msg(NATSArgs { queue_dir: "rel".into(), ..ok }.ensure_valid()), "queueDir path should be absolute");
 }
 

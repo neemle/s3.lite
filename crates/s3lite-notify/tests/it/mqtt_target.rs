@@ -31,20 +31,44 @@ struct Broker {
     logins: Arc<Mutex<Vec<(String, String)>>>,
     /// The return code of every CONNACK.
     refuse_with: Arc<Mutex<ConnectReturnCode>>,
+    /// Every connection that was accepted.
+    connections: Arc<Mutex<Vec<TcpStream>>>,
+    /// New connections are dropped at once when this is false.
+    accepting: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Broker {
     fn start() -> Broker {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let broker = Broker { address: listener.local_addr().unwrap().to_string(), received: Arc::default(), logins: Arc::default(), refuse_with: Arc::new(Mutex::new(ConnectReturnCode::Success)) };
+        let broker = Broker {
+            address: listener.local_addr().unwrap().to_string(),
+            received: Arc::default(),
+            logins: Arc::default(),
+            refuse_with: Arc::new(Mutex::new(ConnectReturnCode::Success)),
+            connections: Arc::default(),
+            accepting: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+        };
         let (received, logins, refuse_with) = (broker.received.clone(), broker.logins.clone(), broker.refuse_with.clone());
+        let (connections, accepting) = (broker.connections.clone(), broker.accepting.clone());
         std::thread::spawn(move || {
             for connection in listener.incoming().flatten() {
+                if !accepting.load(std::sync::atomic::Ordering::SeqCst) {
+                    continue;
+                }
+                connections.lock().push(connection.try_clone().unwrap());
                 let (received, logins, refuse_with) = (received.clone(), logins.clone(), refuse_with.clone());
                 std::thread::spawn(move || serve(connection, &received, &logins, &refuse_with));
             }
         });
         broker
+    }
+
+    /// Drops every connection and accepts no new one.
+    fn go_away(&self) {
+        self.accepting.store(false, std::sync::atomic::Ordering::SeqCst);
+        for connection in self.connections.lock().drain(..) {
+            let _ = connection.shutdown(std::net::Shutdown::Both);
+        }
     }
 }
 
@@ -209,4 +233,51 @@ async fn an_object_key_with_a_broken_escape_is_an_error_of_the_save() {
     let target = target_for(&broker.address, 1, |_| {});
     assert!(target.save(ev("b", "100%")).is_err());
     target.close().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_broker_that_goes_away_makes_the_target_not_connected_and_a_full_buffer_says_so() {
+    let _e = clean();
+    let broker = Broker::start();
+    let target = target_for(&broker.address, 1, |_| {});
+    assert!(target.is_active().unwrap());
+    broker.go_away();
+    wait_for("the lost connection to be noticed", || target.check_active().is_err_and(|error| is_not_connected(&error)));
+    let refused = (0..200).map(|index| target.send(ev("b", &format!("k{index}")))).find_map(Result::err);
+    assert!(is_not_connected(&refused.expect("a connection that is down buffers a few requests and then refuses")));
+    target.close().unwrap();
+}
+
+#[test]
+fn a_target_that_was_never_used_closes_quietly() {
+    let _e = clean();
+    target_for("127.0.0.1:1", 1, |_| {}).close().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_full_queue_refuses_the_next_event_and_an_offline_broker_keeps_the_stored_ones() {
+    let _e = clean();
+    let directory = TempDir::new("mqtt-full");
+    let target = target_for(&dead_addr(), 1, |args| {
+        args.queue_dir = directory.path();
+        args.queue_limit = 1;
+    });
+    // no replay may run in the background: the test drives the replay of the stored event itself
+    target.quit_ch.cancel();
+    target.save(ev("b", "one")).unwrap();
+    assert!(target.save(ev("b", "two")).unwrap_err().to_string().contains("limit"));
+    let key = target.store().unwrap().list_all().pop().unwrap();
+    assert!(target.send_from_store(key).is_err());
+    assert_eq!(target.store().unwrap().length(), 1, "an event that could not be sent stays queued");
+    target.close().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_broker_address_that_does_not_parse_is_refused_by_the_check_and_by_the_start() {
+    let _e = clean();
+    let mut args = args_for("127.0.0.1:1", 1);
+    args.broker = xnet::URL { scheme: "tcp".to_string(), host: "[::1".to_string(), ..Default::default() };
+    assert!(args.ensure_valid().is_err());
+    let target = target::new_mqtt_target("6", args, quiet()).unwrap();
+    assert!(target.is_active().is_err());
 }

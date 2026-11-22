@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/event/target/nsq.go (288 lines)
 #![warn(unused_must_use)]
-use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;
 use crate::internal::event;
@@ -102,67 +101,71 @@ impl NSQProducer {
         if slot.is_some() {
             return Ok(());
         }
-        let mut stream = std::net::TcpStream::connect(&self.addr)?;
-        stream.set_read_timeout(Some(Duration::from_mins(1)))?;
-        stream.set_write_timeout(Some(Duration::from_secs(1)))?;
-        stream.write_all(b"  V2")?;
-        *slot = Some(stream);
-        Ok(())
+        std::net::TcpStream::connect(&self.addr)
+            .and_then(|stream| {
+                stream
+                    .set_read_timeout(Some(Duration::from_mins(1)))
+                    .and_then(|()| stream.set_write_timeout(Some(Duration::from_secs(1))))
+                    .and_then(|()| (&stream).write_all(b"  V2"))
+                    .map(|()| stream)
+            })
+            .map(|stream| *slot = Some(stream))
+            .map_err(Error::from)
     }
 
     // Ping causes the Producer to connect to it's configured nsqd (if not already
     // connected) and send a `Nop` command, returning any error that might occur.
     pub fn ping(&self) -> Result<()> {
         let mut connection = self.conn.lock().unwrap();
-        self.connect(&mut connection)?;
-        let result = connection.as_mut().unwrap().write_all(b"NOP\n");
-        if let Err(error) = result {
-            *connection = None;
-            return Err(error.into());
-        }
-        Ok(())
+        self.connect(&mut connection).and_then(|()| {
+            connection.as_mut().unwrap().write_all(b"NOP
+").map_err(|error| {
+                *connection = None;
+                error.into()
+            })
+        })
     }
 
     // Publish synchronously publishes a message body to the specified topic, returning
     // an error if publish failed
     pub fn publish(&self, topic: &str, body: &[u8]) -> Result<()> {
         let mut connection = self.conn.lock().unwrap();
-        self.connect(&mut connection)?;
-        let result = (|| -> std::io::Result<Result<()>> {
-            let stream = connection.as_mut().unwrap();
+        self.connect(&mut connection).and_then(|()| {
             let mut buffer: Vec<u8> = Vec::new();
-            buffer.extend_from_slice(format!("PUB {topic}\n").as_bytes());
+            buffer.extend_from_slice(format!("PUB {topic}
+").as_bytes());
             buffer.extend_from_slice(&(body.len() as u32).to_be_bytes());
             buffer.extend_from_slice(body);
-            stream.write_all(&buffer)?;
-            // response frame: size(4) frameType(4) data
-            let mut hdr = [0u8; 8];
-            stream.read_exact(&mut hdr)?;
-            let size = u32::from_be_bytes(hdr[0..4].try_into().unwrap()) as usize;
-            let frame_type = u32::from_be_bytes(hdr[4..8].try_into().unwrap());
-            // the frame size is the server's claim: bounded, and the buffer grows only as bytes arrive
-            if size > MAX_RESPONSE_FRAME {
-                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "nsq: response frame too large"));
-            }
-            let data = s3lite_rt::bounded::read_exact_vec(stream, size.saturating_sub(4))?;
-            if frame_type == 1 {
-                return Ok(Err(anyhow!("E_{}", String::from_utf8_lossy(&data))));
-            }
-            Ok(Ok(()))
-        })();
-        match result {
-            Ok(res) => res,
-            Err(error) => {
+            let stream = connection.as_mut().unwrap();
+            // a connection that failed in the middle of the exchange is dropped
+            let outcome = stream.write_all(&buffer).and_then(|()| read_reply(stream));
+            outcome.unwrap_or_else(|error| {
                 *connection = None;
                 Err(error.into())
-            }
-        }
+            })
+        })
     }
 
     // Stop initiates a graceful stop of the Producer (permanent)
     pub fn stop(&self) {
         *self.conn.lock().unwrap() = None;
     }
+}
+
+// The answer to a PUB: a frame of size(4) frameType(4) data. The outer error is the connection failing, the inner one the
+// error frame of the server.
+#[cfg(feature = "nsq")]
+fn read_reply(stream: &mut std::net::TcpStream) -> std::io::Result<Result<()>> {
+    let mut header = [0u8; 8];
+    stream.read_exact(&mut header).and_then(|()| {
+        let size = u32::from_be_bytes([header[0], header[1], header[2], header[3]]) as usize;
+        let frame_type = u32::from_be_bytes([header[4], header[5], header[6], header[7]]);
+        // the frame size is the server's claim: bounded, and the buffer grows only as bytes arrive
+        if size > MAX_RESPONSE_FRAME {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "nsq: response frame too large"));
+        }
+        s3lite_rt::bounded::read_exact_vec(stream, size.saturating_sub(4)).map(|data| if frame_type == 1 { Err(anyhow!("E_{}", String::from_utf8_lossy(&data))) } else { Ok(()) })
+    })
 }
 
 // NSQTarget - NSQ target.
@@ -197,71 +200,35 @@ impl NSQTarget {
 
     // IsActive - Return true if target is up and active
     pub fn is_active(&self) -> Result<bool> {
-        self.init()?;
-        self.check_active()
+        self.init().and_then(|()| self.check_active()).map(|()| true)
     }
 
-    pub fn check_active(&self) -> Result<bool> {
+    pub fn check_active(&self) -> Result<()> {
         let mut pg = self.producer.lock().unwrap();
-        if pg.is_none() {
-            *pg = Some(Arc::new(NSQProducer::new(&self.args.nsqd_address.string())));
-        }
-        let producer = pg.clone().unwrap();
+        let producer = pg.get_or_insert_with(|| Arc::new(NSQProducer::new(&self.args.nsqd_address.string()))).clone();
         drop(pg);
 
-        if let Err(error) = producer.ping() {
-            // To treat "connection refused" errors as errNotConnected.
-            if xnet::is_conn_refused_err(&error) {
-                return Err(store::StoreError::NotConnected.into());
-            }
-            return Err(error);
-        }
-        Ok(true)
+        // To treat "connection refused" errors as errNotConnected.
+        producer.ping().map_err(not_connected_if_refused)
     }
 
     // Save - saves the events to the store which will be replayed when the nsq connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
         if let Some(state) = &self.store {
-            state.put(event_data)?;
-            return Ok(());
+            return state.put(event_data).map(|_key| ());
         }
-
-        self.init()?;
-
-        self.check_active()?;
-        self.send(event_data)
+        self.init().and_then(|()| self.check_active()).and_then(|()| self.send(event_data))
     }
 
     // send - sends an event to the NSQ.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
-        let (_, data) = log_message(event_data)?;
-
         let producer = self.producer.lock().unwrap().clone().unwrap();
-        producer.publish(&self.args.topic, &data)
+        log_message(event_data).and_then(|(_, data)| producer.publish(&self.args.topic, &data))
     }
 
     // SendFromStore - reads an event from store and sends it to NSQ.
     pub fn send_from_store(&self, key: store::Key) -> Result<()> {
-        self.init()?;
-
-        self.check_active()?;
-
-        let event_data = match self.store.as_ref().unwrap().get_value(&key) {
-            Ok(value) => value,
-            Err(e_err) => {
-                // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
-                // Such events will not exist and wouldve been already been sent successfully.
-                if crate::pkg::os::is_not_exist(&e_err) {
-                    return Ok(());
-                }
-                return Err(e_err);
-            }
-        };
-
-        self.send(event_data)?;
-
-        // Delete the event from store.
-        self.store.as_ref().unwrap().delete_key(&key)
+        self.init().and_then(|()| self.check_active()).and_then(|()| deliver_stored(self.store.as_deref().unwrap(), &key, &|event_data| self.send(event_data)))
     }
 
     // Close - closes underneath connections to NSQD server.
@@ -282,17 +249,14 @@ impl NSQTarget {
         let producer = Arc::new(NSQProducer::new(&self.args.nsqd_address.string()));
         *self.producer.lock().unwrap() = Some(producer.clone());
 
-        if let Err(error) = producer.ping() {
-            // To treat "connection refused" errors as errNotConnected.
-            if !xnet::is_conn_refused_err(&error) && !xnet::is_conn_reset_err(&error) {
-                (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
-            }
-            producer.stop();
-            return Err(error);
-        }
-
-        self.check_active()?;
-        Ok(())
+        producer
+            .ping()
+            .inspect_err(|error| {
+                // To treat "connection refused" errors as errNotConnected.
+                log_unless_offline(&self.logger_once, &self.id, error);
+                producer.stop();
+            })
+            .and_then(|()| self.check_active())
     }
 }
 

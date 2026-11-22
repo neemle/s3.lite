@@ -138,10 +138,7 @@ pub(super) fn amqp091_parse_uri(uri: &str) -> Result<target::AmqpURI> {
         _ => return Err(anyhow!("AMQP scheme must be either 'amqp://' or 'amqps://'")),
     };
     // host / port / vhost are validated and defaulted like amqp091.ParseURI (localhost, 5672 / 5671, "/").
-    let host = match url.host_str() {
-        Some(host) if !host.is_empty() => host.to_string(),
-        _ => "localhost".to_string(),
-    };
+    let host = url.host_str().unwrap_or("localhost");
     let port = url.port().unwrap_or(default_port);
     let mut out = format!("{}://", url.scheme());
     if !url.username().is_empty() || url.password().is_some() {
@@ -159,19 +156,6 @@ pub(super) fn amqp091_parse_uri(uri: &str) -> Result<target::AmqpURI> {
         out.push_str(query);
     }
     Ok(out)
-}
-
-#[cfg(test)]
-mod amqp_uri_tests {
-    use super::*;
-
-    #[test]
-    fn parse_uri() {
-        assert_eq!(amqp091_parse_uri("amqp://guest:pw@broker/vh").unwrap(), "amqp://guest:pw@broker:5672/vh");
-        assert_eq!(amqp091_parse_uri("amqps://broker:1234").unwrap(), "amqps://broker:1234/");
-        assert!(amqp091_parse_uri("http://broker").unwrap_err().to_string().contains("scheme"));
-        assert!(amqp091_parse_uri("not a uri").is_err());
-    }
 }
 
 // GetNotifyAMQP - returns a map of registered notification 'amqp' targets

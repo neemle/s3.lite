@@ -9,7 +9,6 @@ use crate::internal::once;
 use crate::internal::store;
 use std::path::Path;
 use std::str::FromStr;
-use crate::pkg::net as xnet; // xnet "pkg/net"
 
 // github.com/rabbitmq/amqp091-go -> `lapin` crate
 // TODO(port): amqp091.URI -> kept as its string form (URI.String())
@@ -92,11 +91,11 @@ pub type AmqpConnection = lapin::Connection;
 #[cfg(feature = "amqp")]
 pub type AmqpChannel = lapin::Channel;
 
-// err == amqp091.ErrClosed || net.OpError "use of closed network connection"
+// err == amqp091.ErrClosed: the connection is not usable any more. lapin reports a connection that the broker dropped as
+// `invalid connection state: Error`, one that was closed as `... Closed`.
 #[cfg(feature = "amqp")]
 fn is_amqp_closed_err(err: &Error) -> bool {
-    let text = err.to_string();
-    text.contains("closed") || text.contains("use of closed network connection")
+    err.downcast_ref::<lapin::Error>().is_some_and(|error| matches!(error.kind(), lapin::ErrorKind::InvalidConnectionState(_)))
 }
 
 // Opens a connection to the broker.
@@ -239,16 +238,14 @@ impl AMQPTarget {
 
     // IsActive - Return true if target is up and active
     pub fn is_active(&self) -> Result<bool> {
-        self.init()?;
-
-        self.check_active()
+        self.init().and_then(|()| self.check_active()).map(|()| true)
     }
 
-    pub fn check_active(&self) -> Result<bool> {
-        let (ch, _) = self.channel()?;
+    pub fn check_active(&self) -> Result<()> {
         // defer ch.Close()
-        let _ = amqp_block(ch.close(200, "OK".into()));
-        Ok(true)
+        self.channel().map(|(ch, _)| {
+            let _ = amqp_block(ch.close(200, "OK".into()));
+        })
     }
 
     // TODO(port): Go returns `chan amqp091.Confirmation` as the second value; lapin returns confirmations
@@ -256,30 +253,30 @@ impl AMQPTarget {
     pub fn channel(&self) -> Result<(AmqpChannel, bool)> {
         let mut conn_guard = self.conn.lock().unwrap(); // connMutex.Lock(); defer Unlock()
 
-        if let Some(connection) = conn_guard.as_ref()
-            && let Some(opened) = self.channel_on_open_conn(connection)?
-        {
-            return Ok(opened);
-        }
+        conn_guard
+            .as_ref()
+            .map_or(Ok(None), |connection| self.channel_on_open_conn(connection))
+            .and_then(|opened| opened.map_or_else(|| self.channel_on_new_conn(&mut conn_guard), Ok))
+    }
 
-        let connection = match dial_amqp(&self.args.url) {
-            Ok(value) => value,
-            Err(error) if xnet::is_conn_refused_err(&error) => return Err(store::StoreError::NotConnected.into()),
-            Err(error) => return Err(error),
-        };
-
-        let ch = amqp_block(connection.create_channel())?;
-
-        *conn_guard = Some(connection);
-
-        self.with_publisher_confirms(ch)
+    // A channel of a newly dialed connection, which is kept for the next channels.
+    fn channel_on_new_conn(&self, slot: &mut Option<AmqpConnection>) -> Result<(AmqpChannel, bool)> {
+        dial_amqp(&self.args.url)
+            .map_err(not_connected_if_refused)
+            .and_then(|connection| {
+                amqp_block(connection.create_channel()).map_err(Error::from).map(|ch| {
+                    *slot = Some(connection);
+                    ch
+                })
+            })
+            .and_then(|ch| self.with_publisher_confirms(ch))
     }
 
     // A channel of the already open connection; None when that connection turned out to be closed
     // (it is closed for good then, and the caller dials a new one).
     fn channel_on_open_conn(&self, connection: &AmqpConnection) -> Result<Option<(AmqpChannel, bool)>> {
         match amqp_block(connection.create_channel()) {
-            Ok(ch) => Ok(Some(self.with_publisher_confirms(ch)?)),
+            Ok(ch) => self.with_publisher_confirms(ch).map(Some),
             Err(err) => {
                 let err: Error = err.into();
                 if !is_amqp_closed_err(&err) {
@@ -299,37 +296,40 @@ impl AMQPTarget {
             return Ok((ch, false));
         }
         // confirms := ch.NotifyPublish(make(chan amqp091.Confirmation, 1))
-        if let Err(error) = amqp_block(ch.confirm_select(lapin::options::ConfirmSelectOptions::default())) {
-            let _ = amqp_block(ch.close(200, "OK".into()));
-            return Err(error.into());
+        match amqp_block(ch.confirm_select(lapin::options::ConfirmSelectOptions::default())) {
+            Ok(()) => Ok((ch, true)),
+            Err(error) => {
+                let _ = amqp_block(ch.close(200, "OK".into()));
+                Err(error.into())
+            }
         }
-        Ok((ch, true))
     }
 
     // send - sends an event to the AMQP091.
     pub fn send(&self, event_data: event::Event, ch: &AmqpChannel, _confirms: bool) -> Result<()> {
-        let (_, data) = log_message(event_data.clone())?;
-
-        self.declare_exchange(ch)?;
-
-        let confirm = amqp_block(ch.basic_publish(
-            self.args.exchange.as_str().into(),
-            self.args.routing_key.as_str().into(),
-            lapin::options::BasicPublishOptions { mandatory: self.args.mandatory, immediate: self.args.immediate },
-            &data,
-            self.publish_properties(&event_data),
-        ))?;
-
-        // check for publisher confirms only if its enabled
-        if self.args.publisher_confirms {
-            let confirmed = amqp_block(confirm)?;
-            if !confirmed.is_ack() {
-                // TODO(port): amqp091.Confirmation.DeliveryTag has no direct lapin equivalent
-                return Err(anyhow!("failed delivery of delivery tag: {}", 0));
-            }
-        }
-
-        Ok(())
+        log_message(event_data.clone()).and_then(|(_, data)| {
+            self.declare_exchange(ch)
+                .and_then(|()| {
+                    amqp_block(ch.basic_publish(
+                        self.args.exchange.as_str().into(),
+                        self.args.routing_key.as_str().into(),
+                        lapin::options::BasicPublishOptions { mandatory: self.args.mandatory, immediate: self.args.immediate },
+                        &data,
+                        self.publish_properties(&event_data),
+                    ))
+                    .map_err(Error::from)
+                })
+                .and_then(|confirm| {
+                    // check for publisher confirms only if its enabled
+                    if !self.args.publisher_confirms {
+                        return Ok(());
+                    }
+                    amqp_block(confirm).map_err(Error::from).and_then(|confirmed| {
+                        // TODO(port): amqp091.Confirmation.DeliveryTag has no direct lapin equivalent
+                        if confirmed.is_ack() { Ok(()) } else { Err(anyhow!("failed delivery of delivery tag: {}", 0)) }
+                    })
+                })
+        })
     }
 
     fn declare_exchange(&self, ch: &AmqpChannel) -> Result<()> {
@@ -344,8 +344,8 @@ impl AMQPTarget {
                 nowait: self.args.no_wait,
             },
             lapin::types::FieldTable::default(),
-        ))?;
-        Ok(())
+        ))
+        .map_err(Error::from)
     }
 
     fn publish_properties(&self, event_data: &event::Event) -> lapin::BasicProperties {
@@ -362,42 +362,24 @@ impl AMQPTarget {
     // Save - saves the events to the store which will be replayed when the amqp connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
         if let Some(state) = &self.store {
-            state.put(event_data)?;
-            return Ok(());
+            return state.put(event_data).map(|_key| ());
         }
-        self.init()?;
-        let (ch, confirms) = self.channel()?;
-        // defer ch.Close()
-        let result = self.send(event_data, &ch, confirms);
-        let _ = amqp_block(ch.close(200, "OK".into()));
-        result
+        self.init().and_then(|()| self.channel()).and_then(|(ch, confirms)| {
+            let result = self.send(event_data, &ch, confirms);
+            // defer ch.Close()
+            let _ = amqp_block(ch.close(200, "OK".into()));
+            result
+        })
     }
 
     // SendFromStore - reads an event from store and sends it to AMQP091.
     pub fn send_from_store(&self, key: store::Key) -> Result<()> {
-        self.init()?;
-
-        let (ch, confirms) = self.channel()?;
-        // defer ch.Close()
-        let result = self.send_stored(&key, &ch, confirms);
-        let _ = amqp_block(ch.close(200, "OK".into()));
-        result
-    }
-
-    fn send_stored(&self, key: &store::Key, ch: &AmqpChannel, confirms: bool) -> Result<()> {
-        let queue = self.store.as_ref().unwrap();
-        let event_data = match queue.get_value(key) {
-            Ok(value) => value,
-            // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
-            // Such events will not exist and wouldve been already been sent successfully.
-            Err(e_err) if crate::pkg::os::is_not_exist(&e_err) => return Ok(()),
-            Err(e_err) => return Err(e_err),
-        };
-
-        self.send(event_data, ch, confirms)?;
-
-        // Delete the event from store.
-        queue.delete_key(key)
+        self.init().and_then(|()| self.channel()).and_then(|(ch, confirms)| {
+            let result = deliver_stored(self.store.as_deref().unwrap(), &key, &|event_data| self.send(event_data, &ch, confirms));
+            // defer ch.Close()
+            let _ = amqp_block(ch.close(200, "OK".into()));
+            result
+        })
     }
 
     // Close - does nothing and available for interface compatibility.
@@ -414,18 +396,13 @@ impl AMQPTarget {
     }
 
     pub fn init_amqp(&self) -> Result<()> {
-        let connection = match dial_amqp(&self.args.url) {
-            Ok(value) => value,
-            Err(error) => {
-                if xnet::is_conn_refused_err(&error) || xnet::is_conn_reset_err(&error) {
-                    (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
+        dial_amqp(&self.args.url)
+            .inspect_err(|error| {
+                if is_offline_error(error) {
+                    (self.logger_once)(&Ctx::background(), Some(error), &self.id().string(), &[]);
                 }
-                return Err(error);
-            }
-        };
-        *self.conn.lock().unwrap() = Some(connection);
-
-        Ok(())
+            })
+            .map(|connection| *self.conn.lock().unwrap() = Some(connection))
     }
 }
 

@@ -142,21 +142,7 @@ async fn with_a_queue_directory_save_only_stores_and_the_replay_delivers() {
 /// A target with a queue store but without the background replay task that `NewWebhookTarget` starts: the test drives
 /// `SendFromStore` by hand, and a replay racing it for the same event file deletes it between the test's read and delete.
 fn target_with_store_and_no_replay(url: &str, queue_dir: &str) -> Arc<WebhookTarget> {
-    let store = store::new_queue_store::<Event>(queue_dir, 0, STORE_EXTENSION);
-    store.open().unwrap();
-    let cancel = CancellationToken::new();
-    Arc::new(WebhookTarget {
-        init_once: Default::default(),
-        id: TargetID { id: "1".to_string(), name: "webhook".to_string() },
-        args: args(url),
-        transport: None,
-        http_client: Default::default(),
-        store: Some(Arc::new(store)),
-        logger_once: quiet(),
-        cancel: cancel.clone(),
-        cancel_ch: cancel,
-        addr: xnet::parse_httpurl(url).unwrap().host,
-    })
+    target_with_store_and_limit(url, queue_dir, 0)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -191,6 +177,7 @@ fn a_queue_directory_that_cannot_be_created_fails_the_construction() {
 
 const CLIENT_CERTIFICATE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.crt");
 const CLIENT_KEY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.key");
+const CERTIFICATE_AUTHORITY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/ca1.pem");
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_client_certificate_is_loaded_when_the_target_starts() {
@@ -215,4 +202,130 @@ async fn a_client_certificate_that_cannot_be_read_fails_the_start() {
     });
     assert!(webhook_target.is_active().is_err());
     assert!(srv.reqs.lock().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_shared_transport_is_used_and_half_a_client_certificate_is_left_alone() {
+    let _e = clean();
+    let srv = server(200);
+    let mut half = args(&srv.url);
+    half.client_cert = CLIENT_CERTIFICATE.to_string();
+    let webhook_target = target::new_webhook_target(CancellationToken::new(), "2", half, quiet(), Some(Arc::new(reqwest::Client::new()))).unwrap();
+    webhook_target.save(ev("b", "k")).unwrap();
+    assert_eq!(srv.reqs.lock().len(), 1, "without a key the shared transport posts as it is");
+}
+
+#[test]
+fn an_endpoint_that_does_not_resolve_is_offline() {
+    let _e = clean();
+    let webhook_target = target_for("http://no-such-host.invalid:8080/hook", |_| {});
+    let error = webhook_target.is_active().unwrap_err();
+    assert!(is_not_connected(&error), "{error}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_endpoint_that_hangs_up_is_an_error_and_an_object_name_that_cannot_be_unescaped_is_not_sent() {
+    let _e = clean();
+    let srv = server(200);
+    let webhook_target = target_for(&srv.url, |_| {});
+    webhook_target.save(ev("b", "first")).unwrap();
+    srv.hang_up.store(true, std::sync::atomic::Ordering::SeqCst);
+    let before = srv.reqs.lock().len();
+    assert!(webhook_target.save(ev("b", "second")).is_err());
+    assert_eq!(srv.reqs.lock().len(), before + 1, "the request went out and was not answered");
+    srv.hang_up.store(false, std::sync::atomic::Ordering::SeqCst);
+    assert!(webhook_target.save(ev("b", "100%")).is_err());
+    assert_eq!(srv.reqs.lock().len(), before + 1, "a name with a broken escape never reaches the endpoint");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_full_queue_refuses_the_next_event_and_the_stored_events_are_replayed_when_the_endpoint_answers() {
+    let _e = clean();
+    let directory = TempDir::new("webhook-full");
+    let srv = server(500);
+    let webhook_target = target_with_store_and_limit(&srv.url, &directory.path(), 1);
+    webhook_target.save(ev("b", "one")).unwrap();
+    let refusal = webhook_target.save(ev("b", "two")).unwrap_err().to_string();
+    assert!(refusal.contains("limit"), "{refusal}");
+    assert_eq!(webhook_target.store().unwrap().length(), 1);
+}
+
+fn target_with_store_and_limit(url: &str, queue_dir: &str, limit: u64) -> Arc<WebhookTarget> {
+    let store = store::new_queue_store::<Event>(queue_dir, limit, STORE_EXTENSION);
+    store.open().unwrap();
+    let cancel = CancellationToken::new();
+    Arc::new(WebhookTarget {
+        init_once: Default::default(),
+        id: TargetID { id: "1".to_string(), name: "webhook".to_string() },
+        args: args(url),
+        transport: None,
+        http_client: Default::default(),
+        store: Some(Arc::new(store)),
+        logger_once: quiet(),
+        cancel: cancel.clone(),
+        cancel_ch: cancel,
+        addr: xnet::parse_httpurl(url).unwrap().host,
+    })
+}
+
+/// An HTTPS server that asks for a client certificate and records the one it is given; it trusts the authority that issued the
+/// test certificate, which is also its own.
+fn https_server(presented: Arc<parking_lot::Mutex<Vec<Vec<u8>>>>) -> u16 {
+    use rustls::pki_types::{pem::PemObject as _, CertificateDer, PrivateKeyDer};
+    use std::io::{Read, Write};
+    let certificate_pem = std::fs::read(CLIENT_CERTIFICATE).unwrap();
+    let certificates: Vec<CertificateDer<'static>> = CertificateDer::pem_slice_iter(&certificate_pem).map(Result::unwrap).collect();
+    let key = PrivateKeyDer::from_pem_slice(&std::fs::read(CLIENT_KEY).unwrap()).unwrap();
+    let mut roots = rustls::RootCertStore::empty();
+    for authority in CertificateDer::pem_slice_iter(&std::fs::read(CERTIFICATE_AUTHORITY).unwrap()) {
+        roots.add(authority.unwrap()).unwrap();
+    }
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider.clone()).allow_unauthenticated().build().unwrap();
+    let config = Arc::new(rustls::ServerConfig::builder_with_provider(provider).with_safe_default_protocol_versions().unwrap().with_client_cert_verifier(verifier).with_single_cert(certificates, key).unwrap());
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for mut tcp in listener.incoming().flatten() {
+            let mut connection = rustls::ServerConnection::new(config.clone()).unwrap();
+            let mut tls = rustls::Stream::new(&mut connection, &mut tcp);
+            let mut head = Vec::new();
+            let mut byte = [0_u8; 1];
+            while !head.ends_with(b"\r\n\r\n") {
+                if tls.read_exact(&mut byte).is_err() {
+                    break;
+                }
+                head.push(byte[0]);
+            }
+            let length = String::from_utf8_lossy(&head).to_lowercase().lines().find_map(|line| line.strip_prefix("content-length:").map(|value| value.trim().parse::<usize>().unwrap_or(0))).unwrap_or(0);
+            let mut body = vec![0_u8; length];
+            let _ = tls.read_exact(&mut body);
+            let _ = tls.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+            let _ = tls.flush();
+            if let Some(chain) = connection.peer_certificates() {
+                presented.lock().extend(chain.iter().map(|certificate| certificate.as_ref().to_vec()));
+            }
+        }
+    });
+    port
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_client_certificate_is_offered_to_an_https_endpoint_that_asks_for_one() {
+    let mut e = clean();
+    e.set("SSL_CERT_FILE", CERTIFICATE_AUTHORITY);
+    crate::common::install_crypto_provider();
+    let presented = Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let port = https_server(presented.clone());
+    let webhook_target = target_for(&format!("https://localhost:{port}/hook"), |item| {
+        item.client_cert = CLIENT_CERTIFICATE.to_string();
+        item.client_key = CLIENT_KEY.to_string();
+    });
+    assert!(webhook_target.is_active().unwrap());
+    webhook_target.send(ev("b", "k")).unwrap_or_else(|error| panic!("{error:#}"));
+    let certificate_pem = std::fs::read(CLIENT_CERTIFICATE).unwrap();
+    use rustls::pki_types::{pem::PemObject as _, CertificateDer};
+    let expected = CertificateDer::pem_slice_iter(&certificate_pem).next().unwrap().unwrap();
+    wait_for("the server to record the certificate", || !presented.lock().is_empty());
+    assert_eq!(presented.lock()[0], expected.as_ref());
 }

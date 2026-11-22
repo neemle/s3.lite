@@ -148,10 +148,6 @@ pub static HELP_NATS: LazyLock<HelpKVS> = LazyLock::new(|| {
         hkv(target::NATS_JET_STREAM, "enable JetStream support", true, "on|off", Plain),
         hkv(target::NATS_QUEUE_DIR, QUEUE_DIR_COMMENT, true, "path", Plain),
         hkv(target::NATS_QUEUE_LIMIT, QUEUE_LIMIT_COMMENT, true, "number", Plain),
-        hkv(target::NATS_STREAMING, "[DEPRECATED] set to 'on', to use streaming NATS server", true, "on|off", Plain),
-        hkv(target::NATS_STREAMING_ASYNC, "[DEPRECATED] set to 'on', to enable asynchronous publish", true, "on|off", Plain),
-        hkv(target::NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT, "[DEPRECATED] number of messages to publish without waiting for ACKs", true, "number", Plain),
-        hkv(target::NATS_STREAMING_CLUSTER_ID, "[DEPRECATED] unique ID for NATS streaming cluster", true, "string", Plain),
         hkv(config::COMMENT, config::DEFAULT_COMMENT, true, "sentence", Plain),
     ])
 });

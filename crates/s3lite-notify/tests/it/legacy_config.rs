@@ -46,9 +46,7 @@ fn every_enabled_kind_is_migrated_with_its_settings() {
     let hook = WebhookArgs { enable: true, endpoint: xnet::parse_httpurl("http://hooks.test/x").unwrap(), auth_token: "t".into(), ..Default::default() };
     notify::set_notify_webhook(&mut all, "1", hook).unwrap();
     notify::set_notify_nsq(&mut all, "1", NSQArgs { enable: true, nsqd_address: host("nsqd.test:4150"), topic: "t".into(), ..Default::default() }).unwrap();
-    let mut nats = NATSArgs { enable: true, address: host("nats.test:4222"), subject: "s".into(), ..Default::default() };
-    nats.streaming.enable = true;
-    nats.streaming.cluster_id = "cluster".into();
+    let nats = NATSArgs { enable: true, address: host("nats.test:4222"), subject: "s".into(), ..Default::default() };
     notify::set_notify_nats(&mut all, "1", nats).unwrap();
     let mqtt = MQTTArgs { enable: true, broker: xnet::parse_url("tcp://mqtt.test:1883").unwrap(), topic: "t".into(), ..Default::default() };
     notify::set_notify_mqtt(&mut all, "1", mqtt).unwrap();

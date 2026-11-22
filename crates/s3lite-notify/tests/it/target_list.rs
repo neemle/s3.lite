@@ -177,3 +177,41 @@ fn after_the_context_is_cancelled_an_async_send_is_skipped_and_counts_the_queued
     assert_eq!(stats.current_queued_calls, 2, "the late event was not queued");
     assert!(fake_target.saved.lock().is_empty());
 }
+
+#[test]
+fn the_target_map_names_every_registered_target() {
+    let (target_list, _t) = list();
+    let (first, second) = (FakeTarget::new("a"), FakeTarget::new("b"));
+    target_list.add_entry(as_targets(&[&first, &second])).unwrap();
+    let mut ids: Vec<String> = target_list.target_map().keys().map(|id| id.string()).collect();
+    ids.sort();
+    assert_eq!(ids, ["a:fake", "b:fake"]);
+}
+
+#[test]
+fn an_async_send_to_a_full_queue_is_skipped_and_counted() {
+    let (target_list, _t) = list();
+    let fake_target = FakeTarget::new("a");
+    target_list.add_entry(as_targets(&[&fake_target])).unwrap();
+    let capacity = 50_000;
+    for i in 0..capacity + 1 {
+        target_list.deliver_entry(ev("b", &format!("k{i}")), new_target_id_set(&[tid("a", "fake")]), false);
+    }
+    let stats = target_list.stats();
+    assert_eq!((stats.current_queued_calls, stats.events_skipped), (capacity as i64, 1));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn initializing_the_list_starts_its_send_workers_once() {
+    let (target_list, token) = list();
+    let fake_target = FakeTarget::new("a");
+    target_list.add_entry(as_targets(&[&fake_target])).unwrap();
+    for workers in [0, 2] {
+        assert!(Arc::ptr_eq(&target_list.initialize(workers), &target_list));
+    }
+    for i in 0..5 {
+        target_list.deliver_entry(ev("b", &format!("k{i}")), new_target_id_set(&[tid("a", "fake")]), false);
+    }
+    wait_for("the events to be delivered", || fake_target.saved.lock().len() == 5);
+    token.cancel();
+}

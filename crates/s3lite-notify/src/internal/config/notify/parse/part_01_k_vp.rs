@@ -25,16 +25,6 @@ pub(super) fn k_vp(key: &str, value: &str) -> KV {
     }
 }
 
-// Local shorthand for `config.KV{Key: k, Value: v, HiddenIfEmpty: true}`.
-pub(super) fn k_vh(key: &str, value: &str) -> KV {
-    KV {
-        key: key.to_string(),
-        value: value.to_string(),
-        hidden_if_empty: true,
-        ..Default::default()
-    }
-}
-
 // TODO(port): Go reads `transport.TLSClientConfig.RootCAs` (*x509.CertPool); reqwest::Client does not expose it.
 pub(super) fn transport_root_c_as(_transport: &Option<reqwest::Client>) -> Option<Vec<u8>> {
     None
@@ -133,11 +123,16 @@ pub async fn test_sub_sys_notification_targets(
 
     let target_list = fetch_sub_sys_targets(ctx, cfg, sub_sys, transport).await?;
 
-    let tgts = ctx_targets.unwrap_or_default();
+    check_targets_state(&target_list, &ctx_targets.unwrap_or_default())
+}
+
+// Checks every target (which also initializes it) and closes them all afterwards; a target the map names with `true`
+// must be online for the check to pass.
+pub fn check_targets_state(target_list: &[Arc<dyn event::Target>], must_be_online: &HashMap<String, bool>) -> Result<()> {
     // for _, target := range targetList { defer target.Close() } -- run after the checks below
     let res = target_list
         .iter()
-        .try_for_each(|target| check_target_state(target, tgts.get(&target.id().id).copied().unwrap_or(false)));
+        .try_for_each(|target| check_target_state(target, must_be_online.get(&target.id().id).copied().unwrap_or(false)));
 
     for target in target_list.iter() {
         let _ = target.close();
@@ -162,19 +157,10 @@ fn check_target_state(target: &Arc<dyn event::Target>, must_be_online: bool) -> 
 
 type DynTarget = Arc<dyn event::Target>;
 
-// Instantiates the enabled targets of one kind; `make` builds one target from its id and args.
-fn collect_enabled<A>(
-    parsed: HashMap<String, A>,
-    is_enabled: impl Fn(&A) -> bool,
-    make: impl Fn(&str, A) -> Result<DynTarget>,
-) -> Result<Vec<DynTarget>> {
-    let mut targets: Vec<DynTarget> = Vec::new();
-    for (id, args) in parsed {
-        if is_enabled(&args) {
-            targets.push(make(&id, args)?);
-        }
-    }
-    Ok(targets)
+// Instantiates the targets of one kind (the parsed arguments hold the enabled ones only); `make` builds one target from its id
+// and args.
+fn collect_enabled<A>(parsed: HashMap<String, A>, make: impl Fn(&str, A) -> Result<DynTarget>) -> Result<Vec<DynTarget>> {
+    parsed.into_iter().map(|(id, args)| make(&id, args)).collect()
 }
 
 // Defines `$name(id, args)`: the target constructor when the cargo feature is on, the "disabled" error otherwise.
@@ -182,7 +168,7 @@ macro_rules! target_factory {
     ($name:ident, $feature:literal, $args:ty, $ctor:ident) => {
         #[cfg(feature = $feature)]
         fn $name(id: &str, args: $args) -> Result<DynTarget> {
-            Ok(target::$ctor(id, args, Arc::new(log_once_if))?)
+            target::$ctor(id, args, Arc::new(log_once_if)).map(|target| target as DynTarget)
         }
         #[cfg(not(feature = $feature))]
         fn $name(id: &str, _args: $args) -> Result<DynTarget> {
@@ -211,17 +197,17 @@ pub async fn fetch_sub_sys_targets(
     let root_c_as = transport_root_c_as(&transport);
 
     match sub_sys {
-        config::NOTIFY_AMQP_SUB_SYS => collect_enabled(get_notify_amqp(sub)?, |args| args.enable, new_amqp_target),
-        config::NOTIFY_ES_SUB_SYS => collect_enabled(get_notify_es(sub, transport)?, |args| args.enable, new_elasticsearch_target),
-        config::NOTIFY_KAFKA_SUB_SYS => collect_enabled(get_notify_kafka(sub)?, |args| args.enable, |id, mut args| {
+        config::NOTIFY_AMQP_SUB_SYS => collect_enabled(get_notify_amqp(sub)?, new_amqp_target),
+        config::NOTIFY_ES_SUB_SYS => collect_enabled(get_notify_es(sub, transport)?, new_elasticsearch_target),
+        config::NOTIFY_KAFKA_SUB_SYS => collect_enabled(get_notify_kafka(sub)?, |id, mut args| {
             args.tls.root_c_as = root_c_as.clone();
             new_kafka_target(id, args)
         }),
-        config::NOTIFY_MQTT_SUB_SYS => collect_enabled(get_notify_mqtt(sub, root_c_as.clone())?, |args| args.enable, |id, mut args| {
+        config::NOTIFY_MQTT_SUB_SYS => collect_enabled(get_notify_mqtt(sub, root_c_as.clone())?, |id, mut args| {
             args.root_c_as = root_c_as.clone();
             new_mqtt_target(id, args)
         }),
-        config::NOTIFY_MY_SQL_SUB_SYS => collect_enabled(get_notify_my_sql(sub)?, |args| args.enable, new_my_sql_target),
+        config::NOTIFY_MY_SQL_SUB_SYS => collect_enabled(get_notify_my_sql(sub)?, new_my_sql_target),
         _ => fetch_store_targets(ctx, sub, sub_sys, transport, root_c_as),
     }
 }
@@ -235,12 +221,12 @@ fn fetch_store_targets(
     root_c_as: Option<Vec<u8>>,
 ) -> Result<Vec<Arc<dyn event::Target>>> {
     match sub_sys {
-        config::NOTIFY_NATS_SUB_SYS => collect_enabled(get_notify_nats(sub, root_c_as)?, |args| args.enable, new_nats_target),
-        config::NOTIFY_NSQ_SUB_SYS => collect_enabled(get_notify_nsq(sub)?, |args| args.enable, new_nsq_target),
-        config::NOTIFY_POSTGRES_SUB_SYS => collect_enabled(get_notify_postgres(sub)?, |args| args.enable, new_postgre_sql_target),
-        config::NOTIFY_REDIS_SUB_SYS => collect_enabled(get_notify_redis(sub)?, |args| args.enable, new_redis_target),
-        config::NOTIFY_WEBHOOK_SUB_SYS => collect_enabled(get_notify_webhook(sub, transport.clone())?, |args| args.enable, |id, args| {
-            Ok(target::new_webhook_target(ctx.clone(), id, args, Arc::new(log_once_if), transport.clone().map(Arc::new))?)
+        config::NOTIFY_NATS_SUB_SYS => collect_enabled(get_notify_nats(sub, root_c_as)?, new_nats_target),
+        config::NOTIFY_NSQ_SUB_SYS => collect_enabled(get_notify_nsq(sub)?, new_nsq_target),
+        config::NOTIFY_POSTGRES_SUB_SYS => collect_enabled(get_notify_postgres(sub)?, new_postgre_sql_target),
+        config::NOTIFY_REDIS_SUB_SYS => collect_enabled(get_notify_redis(sub)?, new_redis_target),
+        config::NOTIFY_WEBHOOK_SUB_SYS => collect_enabled(get_notify_webhook(sub, transport.clone())?, |id, args| {
+            target::new_webhook_target(ctx.clone(), id, args, Arc::new(log_once_if), transport.clone().map(Arc::new)).map(|target| target as DynTarget)
         }),
         _ => Ok(Vec::new()),
     }
@@ -263,9 +249,8 @@ pub async fn fetch_enabled_targets(
     let target_list = event::new_target_list(&s3lite_ctx::Ctx::from(ctx));
     for sub_sys in config::NOTIFY_SUB_SYSTEMS.to_slice() {
         let targets = fetch_sub_sys_targets(ctx, cfg, &sub_sys, transport.clone()).await?;
-        for target in targets {
-            target_list.add_entry(vec![target])?;
-        }
+        // every kind of target names its targets by its own name, so the ids of the sub-systems cannot clash
+        target_list.targets.write().extend(targets.into_iter().map(|target| (target.id(), target)));
     }
     Ok(target_list)
 }

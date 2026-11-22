@@ -3,8 +3,9 @@ use crate::prelude::*;
 use crate::internal::event;
 use crate::internal::store;
 use super::*;
+use crate::internal::event::target::json_bytes;
 
-pub fn new_client_v7(args: &ElasticsearchArgs) -> Result<EsClientV7> {
+pub fn new_client_v7(args: &ElasticsearchArgs) -> EsClientV7 {
     // Client options
     // Addresses: []string{args.URL.String()}, Transport: args.Transport, MaxRetries: 10
     // TODO(port): MaxRetries: 10 not mapped
@@ -24,8 +25,7 @@ pub fn new_client_v7(args: &ElasticsearchArgs) -> Result<EsClientV7> {
         elastic_config.password = args.password.clone();
     }
     // Create a client
-    let client_v7 = elastic_config;
-    Ok(client_v7)
+    elastic_config
 }
 
 impl EsClientV7 {
@@ -35,6 +35,11 @@ impl EsClientV7 {
             request = request.basic_auth(&self.username, Some(&self.password));
         }
         request
+    }
+
+    // One request without a body; the answer whatever its status.
+    fn call(&self, method: reqwest::Method, path: &str, ctx: Ctx) -> Result<reqwest::Response> {
+        es_block(async { self.req(method, path, ctx).send().await }).map_err(Error::from)
     }
 
     /// The version number the server reports in its info document.
@@ -54,92 +59,54 @@ impl EsClientV7 {
 
     // createIndex - creates the index if it does not exist.
     pub fn create_index(&self, args: &ElasticsearchArgs) -> Result<()> {
-        let res = es_block(async { self.req(reqwest::Method::GET, &format!("/_resolve/index/{}", args.index), Duration::from_secs(5)).send().await })?;
-
-        let body: HashMap<String, serde_json::Value> = match es_block(res.json()) {
-            Ok(parsed) => parsed,
-            Err(error) => return Err(anyhow!("Error parsing response body: {error}")),
-        };
-
-        let found = body.get("indices").and_then(|value| value.as_array()).is_some_and(|indices| {
-            indices.iter().any(|index| {
-                index.as_object().and_then(|name| name.get("name")).and_then(|n| n.as_str()) == Some(args.index.as_str())
+        self.call(reqwest::Method::GET, &format!("/_resolve/index/{}", args.index), Duration::from_secs(5))
+            .and_then(|res| es_block(res.json::<HashMap<String, serde_json::Value>>()).map_err(|error| anyhow!("Error parsing response body: {error}")))
+            .and_then(|body| {
+                let found = body.get("indices").and_then(|value| value.as_array()).is_some_and(|indices| {
+                    indices.iter().any(|index| index.as_object().and_then(|name| name.get("name")).and_then(|n| n.as_str()) == Some(args.index.as_str()))
+                });
+                if found {
+                    return Ok(());
+                }
+                self.call(reqwest::Method::PUT, &format!("/{}", args.index), Duration::from_secs(5)).and_then(|response| {
+                    if response.status().is_success() { Ok(()) } else { Err(anyhow!("Create index err: {body:?}")) }
+                })
             })
-        });
-        if found {
-            return Ok(());
-        }
-
-        let response = es_block(async { self.req(reqwest::Method::PUT, &format!("/{}", args.index), Duration::from_secs(5)).send().await })?;
-        if !response.status().is_success() {
-            return Err(anyhow!("Create index err: {body:?}"));
-        }
-        Ok(())
     }
 
     pub fn ping(&self, ctx: Ctx) -> Result<bool> {
-        let Ok(response) = es_block(async { self.req(reqwest::Method::HEAD, "/", ctx).send().await }) else {
-            return Err(store::StoreError::NotConnected.into());
-        };
-        Ok(!(response.status().as_u16() >= 400))
+        self.call(reqwest::Method::HEAD, "/", ctx).map(|response| response.status().as_u16() < 400).map_err(|_| store::StoreError::NotConnected.into())
     }
 
     fn entry_exists(&self, ctx: Ctx, index: &str, key: &str) -> Result<bool> {
-        let res = es_block(async { self.req(reqwest::Method::HEAD, &format!("/{index}/_doc/{key}"), ctx).send().await })?;
-        Ok(!(res.status().as_u16() >= 400))
+        self.call(reqwest::Method::HEAD, &format!("/{index}/_doc/{key}"), ctx).map(|res| res.status().as_u16() < 400)
     }
 
     pub fn remove_entry(&self, ctx: Ctx, index: &str, key: &str) -> Result<()> {
-        let exists = self.entry_exists(ctx, index, key);
-        match exists {
-            Ok(true) => {
-                let res = es_block(async { self.req(reqwest::Method::DELETE, &format!("/{index}/_doc/{key}"), ctx).send().await })?;
-                if res.status().as_u16() >= 400 {
-                    return Err(anyhow!("Delete err: {}", res.status()));
-                }
-                Ok(())
+        self.entry_exists(ctx, index, key).and_then(|exists| {
+            if !exists {
+                return Ok(());
             }
-            Ok(false) => Ok(()),
-            Err(error) => Err(error),
-        }
+            self.call(reqwest::Method::DELETE, &format!("/{index}/_doc/{key}"), ctx).and_then(|res| {
+                if res.status().as_u16() >= 400 { Err(anyhow!("Delete err: {}", res.status())) } else { Ok(()) }
+            })
+        })
     }
 
     pub fn update_entry(&self, ctx: Ctx, index: &str, key: &str, event_data: event::Event) -> Result<()> {
-        let doc = serde_json::json!({
-            "Records": vec![event_data],
-        });
-        let mut buffer = serde_json::to_vec(&doc)?;
-        buffer.push(b'\n'); // json.Encoder.Encode appends a newline
-        let res = es_block(async {
-            self.req(reqwest::Method::PUT, &format!("/{index}/_doc/{key}"), ctx)
-                .header("Content-Type", "application/json")
-                .body(buffer)
-                .send()
-                .await
-        })?;
-        if res.status().as_u16() >= 400 {
-            return Err(anyhow!("Update err: {}", res.status()));
-        }
-
-        Ok(())
+        self.store_document(reqwest::Method::PUT, &format!("/{index}/_doc/{key}"), ctx, event_data, "Update")
     }
 
     pub fn add_entry(&self, ctx: Ctx, index: &str, event_data: event::Event) -> Result<()> {
-        let doc = serde_json::json!({
-            "Records": vec![event_data],
-        });
-        let mut buffer = serde_json::to_vec(&doc)?;
+        self.store_document(reqwest::Method::POST, &format!("/{index}/_doc"), ctx, event_data, "Add")
+    }
+
+    // Sends the event as a document; `what` names the operation in the error of a refusal.
+    fn store_document(&self, method: reqwest::Method, path: &str, ctx: Ctx, event_data: event::Event, what: &str) -> Result<()> {
+        let mut buffer = json_bytes(&serde_json::json!({ "Records": vec![event_data] }));
         buffer.push(b'\n'); // json.Encoder.Encode appends a newline
-        let res = es_block(async {
-            self.req(reqwest::Method::POST, &format!("/{index}/_doc"), ctx)
-                .header("Content-Type", "application/json")
-                .body(buffer)
-                .send()
-                .await
-        })?;
-        if res.status().as_u16() >= 400 {
-            return Err(anyhow!("Add err: {}", res.status()));
-        }
-        Ok(())
+        es_block(async { self.req(method, path, ctx).header("Content-Type", "application/json").body(buffer).send().await })
+            .map_err(Error::from)
+            .and_then(|res| if res.status().as_u16() >= 400 { Err(anyhow!("{what} err: {}", res.status())) } else { Ok(()) })
     }
 }

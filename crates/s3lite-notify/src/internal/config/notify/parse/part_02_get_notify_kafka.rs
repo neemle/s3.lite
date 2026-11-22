@@ -166,10 +166,6 @@ pub(crate) static DEFAULT_NATSKVS: LazyLock<KVS> = LazyLock::new(|| {
         k_vp(target::NATS_CLIENT_KEY, ""),
         k_vp(target::NATS_PING_INTERVAL, "0"),
         k_vp(target::NATS_JET_STREAM, config::ENABLE_OFF),
-        k_vh(target::NATS_STREAMING, config::ENABLE_OFF),
-        k_vh(target::NATS_STREAMING_ASYNC, config::ENABLE_OFF),
-        k_vh(target::NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT, "0"),
-        k_vh(target::NATS_STREAMING_CLUSTER_ID, ""),
         k_vp(target::NATS_QUEUE_DIR, ""),
         k_vp(target::NATS_QUEUE_LIMIT, "0"),
     ])

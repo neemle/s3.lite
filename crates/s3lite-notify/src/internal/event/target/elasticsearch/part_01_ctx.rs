@@ -137,37 +137,24 @@ impl ElasticsearchTarget {
 
     // IsActive - Return true if target is up and active
     pub fn is_active(&self) -> Result<bool> {
-        self.init()?;
-        self.check_active()
+        self.init().and_then(|()| self.check_active())
     }
 
     pub fn check_active(&self) -> Result<bool> {
         let ctx = Duration::from_secs(5);
 
-        self.check_and_init_client(ctx)?;
-
-        let client = self.client.lock().unwrap().clone().unwrap();
-        client.ping(ctx)
+        self.check_and_init_client(ctx).and_then(|()| {
+            let client = self.client.lock().unwrap().clone().unwrap();
+            client.ping(ctx)
+        })
     }
 
     // Save - saves the events to the store if queuestore is configured, which will be replayed when the elasticsearch connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
         if let Some(state) = &self.store {
-            state.put(event_data)?;
-            return Ok(());
+            return state.put(event_data).map(|_key| ());
         }
-        self.init()?;
-
-        let ctx = Duration::from_secs(5);
-
-        self.check_and_init_client(ctx)?;
-
-        let result = self.send(event_data);
-        if let Err(error) = &result
-            && xnet::is_network_or_host_down(error, false) {
-                return Err(store::StoreError::NotConnected.into());
-            }
-        result
+        self.init().and_then(|()| self.check_and_init_client(Duration::from_secs(5))).and_then(|()| self.send(event_data).map_err(not_connected_if_down))
     }
 
     // send - sends the event to the target.
@@ -175,43 +162,22 @@ impl ElasticsearchTarget {
         let ctx = Duration::from_secs(5);
         let client = self.client.lock().unwrap().clone().unwrap();
 
-        match EventFormat::parse(&self.args.format)? {
-            EventFormat::Namespace => {
-                let key_hash = document_id(&event_data)?;
+        EventFormat::parse(&self.args.format).and_then(|format| match format {
+            EventFormat::Namespace => document_id(&event_data).and_then(|key_hash| {
                 if event_data.event_name == event::OBJECT_REMOVED_DELETE {
                     return client.remove_entry(ctx, &self.args.index, &key_hash);
                 }
                 client.update_entry(ctx, &self.args.index, &key_hash, event_data)
-            }
+            }),
             EventFormat::Access => client.add_entry(ctx, &self.args.index, event_data),
-        }
+        })
     }
 
     // SendFromStore - reads an event from store and sends it to Elasticsearch.
     pub fn send_from_store(&self, key: store::Key) -> Result<()> {
-        self.init()?;
-
-        let ctx = Duration::from_secs(5);
-
-        self.check_and_init_client(ctx)?;
-
-        let event_data = match self.store.as_ref().unwrap().get_value(&key) {
-            Ok(value) => value,
-            // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
-            // Such events will not exist and wouldve been already been sent successfully.
-            Err(e_err) if crate::pkg::os::is_not_exist(&e_err) => return Ok(()),
-            Err(e_err) => return Err(e_err),
-        };
-
-        if let Err(error) = self.send(event_data) {
-            if xnet::is_network_or_host_down(&error, false) {
-                return Err(store::StoreError::NotConnected.into());
-            }
-            return Err(error);
-        }
-
-        // Delete the event from store.
-        self.store.as_ref().unwrap().delete_key(&key)
+        self.init()
+            .and_then(|()| self.check_and_init_client(Duration::from_secs(5)))
+            .and_then(|()| deliver_stored(self.store.as_deref().unwrap(), &key, &|event_data| self.send(event_data).map_err(not_connected_if_down)))
     }
 
     // Close - does nothing and available for interface compatibility.
@@ -225,15 +191,14 @@ impl ElasticsearchTarget {
             return Ok(());
         }
 
-        let client = new_client_v7(&self.args)?;
+        let client = new_client_v7(&self.args);
 
         // Check es version to confirm if it is supported.
-        check_server_version(&client.server_version(ctx)?)?;
-
-        let client = Arc::new(client);
-        *self.client.lock().unwrap() = Some(client.clone());
-        let _ = client.create_index(&self.args);
-        Ok(())
+        client.server_version(ctx).and_then(|version| check_server_version(&version)).map(|()| {
+            let client = Arc::new(client);
+            *self.client.lock().unwrap() = Some(client.clone());
+            let _ = client.create_index(&self.args);
+        })
     }
 
     pub fn init(&self) -> Result<()> {
@@ -241,16 +206,11 @@ impl ElasticsearchTarget {
     }
 
     pub fn init_elasticsearch(&self) -> Result<()> {
-        let ctx = Duration::from_secs(5);
-
-        if let Err(error) = self.check_and_init_client(ctx) {
-            if !s3lite_errkit::has(&error, &store::StoreError::NotConnected) {
-                (self.logger_once)(&s3lite_ctx::Ctx::background(), Some(&error), &self.id().string(), &[]);
+        self.check_and_init_client(Duration::from_secs(5)).inspect_err(|error| {
+            if !s3lite_errkit::has(error, &store::StoreError::NotConnected) {
+                (self.logger_once)(&s3lite_ctx::Ctx::background(), Some(error), &self.id().string(), &[]);
             }
-            return Err(error);
-        }
-
-        Ok(())
+        })
     }
 }
 
@@ -308,8 +268,11 @@ impl store::Target for ElasticsearchTarget {
 
 // The id of the ES document of an object event (namespace format): the hashed object key.
 fn document_id(event_data: &event::Event) -> Result<String> {
-    let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
-    let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
+    crate::pkg::url::query_unescape(&event_data.s3.object.key).map(|object_name| document_hash(&(event_data.s3.bucket.name.clone() + "/" + &object_name)))
+}
+
+// The base64 of the highway hash of the object key.
+fn document_hash(key: &str) -> String {
     // Calculate a hash of the key for the id of the ES document.
     // Id's are limited to 512 bytes in V7+, so we need to do this.
     // New will never return error since key is 256 bit
@@ -323,5 +286,5 @@ fn document_id(event_data: &event::Event) -> Result<String> {
     for w in hash.iter() {
         hash_bytes.extend_from_slice(&w.to_le_bytes());
     }
-    Ok(base64::engine::general_purpose::URL_SAFE.encode(&hash_bytes))
+    base64::engine::general_purpose::URL_SAFE.encode(&hash_bytes)
 }

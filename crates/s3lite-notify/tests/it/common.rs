@@ -69,6 +69,7 @@ pub struct FakeTarget {
     pub id: TargetID,
     pub saved: Mutex<Vec<Event>>,
     pub fail: AtomicBool,
+    pub inactive: AtomicBool,
     pub panic_on_save: AtomicBool,
     pub closes: AtomicUsize,
     pub store: Option<Arc<dyn Store<Event>>>,
@@ -76,11 +77,11 @@ pub struct FakeTarget {
 
 impl FakeTarget {
     pub fn new(id: &str) -> Arc<FakeTarget> {
-        Arc::new(FakeTarget { id: tid(id, "fake"), saved: Mutex::new(Vec::new()), fail: AtomicBool::new(false), panic_on_save: AtomicBool::new(false), closes: AtomicUsize::new(0), store: None })
+        Arc::new(FakeTarget { id: tid(id, "fake"), saved: Mutex::new(Vec::new()), fail: AtomicBool::new(false), inactive: AtomicBool::new(false), panic_on_save: AtomicBool::new(false), closes: AtomicUsize::new(0), store: None })
     }
 
     pub fn with_store(id: &str, store: Arc<dyn Store<Event>>) -> Arc<FakeTarget> {
-        Arc::new(FakeTarget { id: tid(id, "fake"), saved: Mutex::new(Vec::new()), fail: AtomicBool::new(false), panic_on_save: AtomicBool::new(false), closes: AtomicUsize::new(0), store: Some(store) })
+        Arc::new(FakeTarget { id: tid(id, "fake"), saved: Mutex::new(Vec::new()), fail: AtomicBool::new(false), inactive: AtomicBool::new(false), panic_on_save: AtomicBool::new(false), closes: AtomicUsize::new(0), store: Some(store) })
     }
 
     pub fn saved_keys(&self) -> Vec<String> {
@@ -93,7 +94,10 @@ impl EventTarget for FakeTarget {
         self.id.clone()
     }
     fn is_active(&self) -> Result<bool> {
-        Ok(true)
+        if self.fail.load(Ordering::SeqCst) {
+            anyhow::bail!("target {} is down", self.id);
+        }
+        Ok(!self.inactive.load(Ordering::SeqCst))
     }
     fn save(&self, event: Event) -> Result<()> {
         if self.panic_on_save.load(Ordering::SeqCst) {
@@ -162,6 +166,8 @@ pub struct Server {
     /// `(request line prefix, status, body)`: the first entry a request line starts with decides the answer; a request
     /// that matches none gets `status` and no body.
     pub answers: Arc<Mutex<Vec<(String, u16, String)>>>,
+    /// While set, a request is read and recorded but the connection is closed without an answer.
+    pub hang_up: Arc<AtomicBool>,
 }
 
 impl Server {
@@ -177,14 +183,15 @@ pub fn server(status: u16) -> Server {
     let reqs = Arc::new(Mutex::new(Vec::new()));
     let state = Arc::new(AtomicU16::new(status));
     let answers: Arc<Mutex<Vec<(String, u16, String)>>> = Arc::default();
-    let (r2, s2, a2) = (reqs.clone(), state.clone(), answers.clone());
+    let hang_up = Arc::new(AtomicBool::new(false));
+    let (r2, s2, a2, h2) = (reqs.clone(), state.clone(), answers.clone(), hang_up.clone());
     std::thread::spawn(move || {
         for connection in tcp_listener.incoming().flatten() {
-            let (r3, s3, a3) = (r2.clone(), s2.clone(), a2.clone());
-            std::thread::spawn(move || serve(connection, r3, s3, a3));
+            let (r3, s3, a3, h3) = (r2.clone(), s2.clone(), a2.clone(), h2.clone());
+            std::thread::spawn(move || serve(connection, r3, s3, a3, h3));
         }
     });
-    Server { url, reqs, status: state, answers }
+    Server { url, reqs, status: state, answers, hang_up }
 }
 
 /// A local address nothing listens on (the listener is closed again).
@@ -195,7 +202,7 @@ pub fn dead_addr() -> String {
     local_addr
 }
 
-fn serve(mut connection: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status: Arc<AtomicU16>, answers: Arc<Mutex<Vec<(String, u16, String)>>>) {
+fn serve(mut connection: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status: Arc<AtomicU16>, answers: Arc<Mutex<Vec<(String, u16, String)>>>, hang_up: Arc<AtomicBool>) {
     let mut buffer: Vec<u8> = Vec::new();
     let mut chunk = [0u8; 4096];
     loop {
@@ -216,6 +223,9 @@ fn serve(mut connection: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status
         buffer.drain(..split + 4 + len);
         let request_line = head.lines().next().unwrap_or_default().to_string();
         reqs.lock().push(Req { head, body });
+        if hang_up.load(Ordering::SeqCst) {
+            return;
+        }
         let found = answers.lock().iter().find(|(prefix, _, _)| request_line.starts_with(prefix.as_str())).map(|(_, code, text)| (*code, text.clone()));
         let (code, text) = found.unwrap_or_else(|| (status.load(Ordering::SeqCst), String::new()));
         let response = format!("HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{text}", text.len());

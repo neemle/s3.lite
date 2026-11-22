@@ -323,7 +323,6 @@ pub fn set_notify_nats(config: &mut config::Config, nats_name: &str, cfg: target
 }
 
 fn nats_kvs(cfg: &target::NATSArgs) -> KVS {
-    let streaming = if cfg.streaming.enable { config::ENABLE_ON } else { config::ENABLE_OFF };
     KVS(vec![
         enabled_kv(),
         kv(target::NATS_ADDRESS, cfg.address.string()),
@@ -342,10 +341,6 @@ fn nats_kvs(cfg: &target::NATSArgs) -> KVS {
         kv(target::NATS_PING_INTERVAL, (cfg.ping_interval as i64).to_string()),
         kv(target::NATS_QUEUE_DIR, cfg.queue_dir.clone()),
         kv(target::NATS_QUEUE_LIMIT, (cfg.queue_limit as i64).to_string()),
-        kv(target::NATS_STREAMING, streaming.to_string()),
-        kv(target::NATS_STREAMING_CLUSTER_ID, cfg.streaming.cluster_id.clone()),
-        kv(target::NATS_STREAMING_ASYNC, config::format_bool(cfg.streaming.async_)),
-        kv(target::NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT, (cfg.streaming.max_pub_acks_inflight as i64).to_string()),
     ])
 }
 

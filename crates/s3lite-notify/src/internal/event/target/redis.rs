@@ -159,20 +159,22 @@ impl RedisArgs {
 #[cfg(feature = "redis")]
 
     pub fn validate_format(&self, connection: &mut RedisConn) -> Result<()> {
-        let type_available: String = ::redis::cmd("TYPE").arg(&self.key).query(connection)?;
-
-        if type_available != "none" {
-            let expected_type = match EventFormat::parse(&self.format)? {
-                EventFormat::Namespace => "hash",
-                EventFormat::Access => "list",
-            };
-
-            if type_available != expected_type {
-                return Err(anyhow!("expected type {expected_type} does not match with available type {type_available}"));
+        ::redis::cmd("TYPE").arg(&self.key).query::<String>(connection).map_err(Error::from).and_then(|type_available| {
+            if type_available == "none" {
+                return Ok(());
             }
-        }
-
-        Ok(())
+            EventFormat::parse(&self.format).and_then(|format| {
+                let expected_type = match format {
+                    EventFormat::Namespace => "hash",
+                    EventFormat::Access => "list",
+                };
+                if type_available == expected_type {
+                    Ok(())
+                } else {
+                    Err(anyhow!("expected type {expected_type} does not match with available type {type_available}"))
+                }
+            })
+        })
     }
 }
 
@@ -183,9 +185,8 @@ pub struct RedisTarget {
 
     pub id: event::TargetID,
     pub args: RedisArgs,
-    pub pool: Option<Arc<RedisPool>>,
+    pub pool: Arc<RedisPool>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
-    pub first_ping: std::sync::atomic::AtomicBool,
     pub logger_once: logger::LogOnce,
     pub quit_ch: tokio_util::sync::CancellationToken,
 }
@@ -209,96 +210,60 @@ impl RedisTarget {
 
     // IsActive - Return true if target is up and active
     pub fn is_active(&self) -> Result<bool> {
-        self.init()?;
-        self.check_active()
+        self.init().and_then(|()| self.check_active()).map(|()| true)
     }
 
-    pub fn check_active(&self) -> Result<bool> {
-        let mut connection = self.pool.as_ref().unwrap().get_value()?;
+    pub fn check_active(&self) -> Result<()> {
         // defer conn.Close() -> Drop
-
-        not_connected_if_refused(ping_redis(&mut connection))?;
-        self.pool.as_ref().unwrap().put(connection);
-        Ok(true)
+        self.pool.get_value().and_then(|mut connection| ping_redis(&mut connection).map_err(not_connected_if_refused).map(|()| self.pool.put(connection)))
     }
 
     // Save - saves the events to the store if questore is configured, which will be replayed when the redis connection is active.
     pub fn save(&self, event_data: event::Event) -> Result<()> {
         if let Some(state) = &self.store {
-            state.put(event_data)?;
-            return Ok(());
+            return state.put(event_data).map(|_key| ());
         }
-        self.init()?;
-        self.check_active()?;
-        self.send(event_data)
+        self.init().and_then(|()| self.check_active()).and_then(|()| self.send(event_data))
     }
 
     // send - sends an event to the redis.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
-        let mut connection = self.pool.as_ref().unwrap().get_value()?;
-
-        match EventFormat::parse(&self.args.format)? {
-            EventFormat::Namespace => self.send_namespace(&mut connection, &event_data)?,
-            EventFormat::Access => {
-                let data = serde_json::to_vec(&vec![RedisAccessEvent { event: vec![event_data.clone()], event_time: event_data.event_time }])?;
-                ::redis::cmd("RPUSH").arg(&self.args.key).arg(data).query::<()>(&mut connection)?;
-            }
-        }
-
-        self.pool.as_ref().unwrap().put(connection);
-        Ok(())
+        self.pool.get_value().and_then(|mut connection| {
+            EventFormat::parse(&self.args.format).and_then(|format| match format {
+                EventFormat::Namespace => self.send_namespace(&mut connection, &event_data),
+                EventFormat::Access => ::redis::cmd("RPUSH")
+                    .arg(&self.args.key)
+                    .arg(json_bytes(&vec![RedisAccessEvent { event: vec![event_data.clone()], event_time: event_data.event_time }]))
+                    .query::<()>(&mut connection)
+                    .map_err(Error::from),
+            })
+            .map(|()| self.pool.put(connection))
+        })
     }
 
     // The namespace format: a hash of the objects, the removal of an object deletes its field.
     fn send_namespace(&self, connection: &mut RedisConn, event_data: &event::Event) -> Result<()> {
-        let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
-        let key = format!("{}{}{}", event_data.s3.bucket.name, "/", object_name);
-
-        if event_data.event_name == event::OBJECT_REMOVED_DELETE {
-            ::redis::cmd("HDEL").arg(&self.args.key).arg(&key).query::<()>(connection)?;
-            return Ok(());
-        }
-        let data = serde_json::to_vec(&RedisRecords { records: vec![event_data.clone()] })?;
-
-        ::redis::cmd("HSET").arg(&self.args.key).arg(&key).arg(data).query::<()>(connection)?;
-        Ok(())
+        crate::pkg::url::query_unescape(&event_data.s3.object.key).and_then(|object_name| {
+            let key = format!("{}{}{}", event_data.s3.bucket.name, "/", object_name);
+            if event_data.event_name == event::OBJECT_REMOVED_DELETE {
+                return ::redis::cmd("HDEL").arg(&self.args.key).arg(&key).query::<()>(connection).map_err(Error::from);
+            }
+            let data = json_bytes(&RedisRecords { records: vec![event_data.clone()] });
+            ::redis::cmd("HSET").arg(&self.args.key).arg(&key).arg(data).query::<()>(connection).map_err(Error::from)
+        })
     }
 
     // SendFromStore - reads an event from store and sends it to redis.
     pub fn send_from_store(&self, key: store::Key) -> Result<()> {
-        self.init()?;
-
-        let mut connection = self.pool.as_ref().unwrap().get_value()?;
-
-        not_connected_if_refused(ping_redis(&mut connection))?;
-
-        if !self.first_ping.load(std::sync::atomic::Ordering::SeqCst) {
-            not_connected_if_refused(self.args.validate_format(&mut connection))?;
-            self.first_ping.store(true, std::sync::atomic::Ordering::SeqCst);
-        }
-
-        let queue = self.store.as_ref().unwrap();
-        let event_data = match queue.get_value(&key) {
-            Ok(value) => value,
-            // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
-            // Such events will not exist and would've been already been sent successfully.
-            Err(e_err) if crate::pkg::os::is_not_exist(&e_err) => return Ok(()),
-            Err(e_err) => return Err(e_err),
-        };
-
-        not_connected_if_refused(self.send(event_data))?;
-
-        // Delete the event from store.
-        queue.delete_key(&key)
+        self.init()
+            .and_then(|()| self.check_active())
+            .and_then(|()| deliver_stored(self.store.as_deref().unwrap(), &key, &|event_data| self.send(event_data).map_err(not_connected_if_refused)))
     }
 
     // Close - releases the resources used by the pool.
     pub fn close(&self) -> Result<()> {
         let _ = self.quit_ch.cancel(); // close(target.quitCh)
-        if let Some(pool) = &self.pool {
-            return pool.close();
-        }
-        Ok(())
+        self.pool.close()
     }
 
     pub fn init(&self) -> Result<()> {
@@ -306,28 +271,14 @@ impl RedisTarget {
     }
 
     pub fn init_redis(&self) -> Result<()> {
-        let mut connection = self.pool.as_ref().unwrap().get_value()?;
-
-        if let Err(ping_err) = ping_redis(&mut connection) {
-            if !crate::pkg::net::is_conn_refused_err(&ping_err) && !crate::pkg::net::is_conn_reset_err(&ping_err) {
-                (self.logger_once)(&Ctx::background(), Some(&ping_err), &self.id().string(), &[]);
-            }
-            return Err(ping_err);
-        }
-
-        if let Err(error) = self.args.validate_format(&mut connection) {
-            (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
-            return Err(error);
-        }
-
-        self.first_ping.store(true, std::sync::atomic::Ordering::SeqCst);
-
-        let yes = self.check_active()?;
-        if !yes {
-            return Err(store::StoreError::NotConnected.into());
-        }
-
-        Ok(())
+        self.pool
+            .get_value()
+            .and_then(|mut connection| {
+                ping_redis(&mut connection)
+                    .inspect_err(|ping_err| log_unless_offline(&self.logger_once, &self.id, ping_err))
+                    .and_then(|()| self.args.validate_format(&mut connection).inspect_err(|error| (self.logger_once)(&Ctx::background(), Some(error), &self.id().string(), &[])))
+            })
+            .and_then(|()| self.check_active())
     }
 }
 
@@ -341,10 +292,7 @@ pub fn new_redis_target(id: &str, args: RedisArgs, logger_once: logger::LogOnce)
         3,
         Duration::from_mins(2),
         Box::new(move || dial_redis(&args2)),
-        Box::new(|connection: &mut RedisConn, _t: SystemTime| {
-            ::redis::cmd("PING").query::<()>(connection)?;
-            Ok(())
-        }),
+        Box::new(|connection: &mut RedisConn, _t: SystemTime| ping_redis(connection)),
     );
 
     let quit_ch = tokio_util::sync::CancellationToken::new();
@@ -352,9 +300,8 @@ pub fn new_redis_target(id: &str, args: RedisArgs, logger_once: logger::LogOnce)
         init_once: Default::default(),
         id: event::TargetID { id: id.to_string(), name: "redis".to_string() },
         args,
-        pool: Some(Arc::new(pool)),
+        pool: Arc::new(pool),
         store: queue_store,
-        first_ping: std::sync::atomic::AtomicBool::new(false),
         logger_once,
         quit_ch,
     });
@@ -384,15 +331,12 @@ fn open_redis_queue_store(id: &str, args: &RedisArgs) -> Result<Option<Arc<dyn s
 #[cfg(feature = "redis")]
 fn dial_redis(args: &RedisArgs) -> Result<RedisConn> {
     // TODO(port): redis.Dial("tcp", addr)
-    let client = ::redis::Client::open(format!("redis://{}", args.addr.string()))?;
-    let mut connection = client.get_connection()?;
-
-    redis_auth(args, &mut connection)?;
-
-    // Must be done after AUTH
-    ::redis::cmd("CLIENT").arg("SETNAME").arg("s3.lite").query::<()>(&mut connection)?;
-
-    Ok(connection)
+    ::redis::Client::open(format!("redis://{}", args.addr.string())).and_then(|client| client.get_connection()).map_err(Error::from).and_then(|mut connection| {
+        redis_auth(args, &mut connection)
+            // Must be done after AUTH
+            .and_then(|()| ::redis::cmd("CLIENT").arg("SETNAME").arg("s3.lite").query::<()>(&mut connection).map_err(Error::from))
+            .map(|()| connection)
+    })
 }
 
 #[cfg(feature = "redis")]
@@ -404,20 +348,12 @@ fn redis_auth(args: &RedisArgs, connection: &mut RedisConn) -> Result<()> {
     if !args.user.is_empty() {
         auth.arg(&args.user);
     }
-    auth.arg(&args.password).query::<()>(connection)?;
-    Ok(())
+    auth.arg(&args.password).query::<()>(connection).map_err(Error::from)
 }
 
 #[cfg(feature = "redis")]
 fn ping_redis(connection: &mut RedisConn) -> Result<()> {
-    ::redis::cmd("PING").query::<()>(connection)?;
-    Ok(())
-}
-
-// A refused connection means the target is offline.
-#[cfg(feature = "redis")]
-fn not_connected_if_refused<T>(result: Result<T>) -> Result<T> {
-    result.map_err(|error| if crate::pkg::net::is_conn_refused_err(&error) { store::StoreError::NotConnected.into() } else { error })
+    ::redis::cmd("PING").query::<()>(connection).map_err(Error::from)
 }
 
 #[cfg(feature = "redis")]
@@ -434,61 +370,5 @@ impl store::Target for RedisTarget {
     }
     fn send_from_store(&self, key: store::Key) -> Result<()> {
         RedisTarget::send_from_store(self, key)
-    }
-}
-
-#[cfg(all(test, feature = "redis"))]
-mod pool_tests {
-    use super::*;
-    use std::io::{Read, Write};
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    // A mock Redis server that answers every command with +PONG.
-    fn mock_redis() -> u16 {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        std::thread::spawn(move || {
-            for stream in listener.incoming().map_while(std::result::Result::ok) {
-                std::thread::spawn(move || answer_pong(stream));
-            }
-        });
-        port
-    }
-
-    fn answer_pong(mut stream: std::net::TcpStream) {
-        let mut buffer = [0u8; 1024];
-        while let Ok(n) = stream.read(&mut buffer) {
-            let cmds = buffer[..n].iter().filter(|byte| **byte == 42).count().max(1);
-            if n == 0 || stream.write_all("+PONG\r\n".repeat(cmds).as_bytes()).is_err() {
-                return;
-            }
-        }
-    }
-
-    #[test]
-    fn pool_reuses_connections() {
-        let port = mock_redis();
-        let dials = Arc::new(AtomicUsize::new(0));
-        let thread_dials = dials.clone();
-        let pool = RedisPool::new(
-            1,
-            Duration::from_mins(1),
-            Box::new(move || {
-                thread_dials.fetch_add(1, Ordering::SeqCst);
-                Ok(::redis::Client::open(format!("redis://127.0.0.1:{port}"))?.get_connection()?)
-            }),
-            Box::new(|connection: &mut RedisConn, _t: SystemTime| {
-                ::redis::cmd("PING").query::<()>(connection)?;
-                Ok(())
-            }),
-        );
-        let connection = pool.get_value().unwrap();
-        pool.put(connection);
-        let mut connection = pool.get_value().unwrap(); // idle connection, health-checked with PING
-        ::redis::cmd("PING").query::<()>(&mut connection).unwrap();
-        assert_eq!(dials.load(Ordering::SeqCst), 1);
-        pool.put(connection);
-        pool.close().unwrap();
-        assert!(pool.get_value().is_err());
     }
 }

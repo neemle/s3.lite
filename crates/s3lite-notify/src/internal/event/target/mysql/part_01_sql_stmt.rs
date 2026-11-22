@@ -7,7 +7,6 @@ use crate::internal::once;
 use crate::internal::store;
 use crate::pkg::net as xnet;
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
 
  // xnet "pkg/net"
 
@@ -200,7 +199,6 @@ pub struct MySQLTarget {
     pub insert_stmt: std::sync::Mutex<Option<SqlStmt>>,
     pub db: std::sync::Mutex<Option<::mysql::Pool>>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
-    pub first_ping: AtomicBool,
     pub logger_once: logger::LogOnce,
 
     pub quit_ch: tokio_util::sync::CancellationToken,

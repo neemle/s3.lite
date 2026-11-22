@@ -6,13 +6,12 @@ use crate::internal::once;
 use crate::internal::store;
 use crate::pkg::net as xnet;
 use std::path::Path;
-use super::*;
 
  // xnet "pkg/net"
 
 
-// github.com/nats-io/nats.go -> `async-nats` crate; github.com/nats-io/stan.go (deprecated NATS Streaming) is
-// re-implemented in part_03_stan.rs (hand-written protobuf messages over the NATS connection).
+// github.com/nats-io/nats.go -> `async-nats` crate. NATS Streaming (stan.go) is end-of-life upstream and was cut:
+// JetStream is the persistent mode.
 
 // Go blocking calls -> async async-nats; bridge with block_on.
 #[cfg(feature = "nats")]
@@ -25,11 +24,9 @@ pub type NatsConn = async_nats::Client; // *nats.Conn
 #[cfg(feature = "nats")]
 pub type NatsJetStream = async_nats::jetstream::Context; // nats.JetStream
 
-// stan.Conn: see part_03_stan.rs (NATS Streaming client over the plain NATS connection).
-
-// nats.ErrNoServers.Error()
+// nats.ErrNoServers.Error(): async-nats reports a server that refuses the connection as the I/O error itself.
 pub(super) fn is_nats_err_no_servers(err: &Error) -> bool {
-    err.to_string().contains("no servers available for connection")
+    xnet::is_conn_refused_err(err) || err.to_string().contains("no servers available for connection")
 }
 
 // NATS related constants
@@ -49,12 +46,6 @@ pub const NATS_QUEUE_LIMIT: &str = "queue_limit";
 pub const NATS_CERT_AUTHORITY: &str = "cert_authority";
 pub const NATS_CLIENT_CERT: &str = "client_cert";
 pub const NATS_CLIENT_KEY: &str = "client_key";
-
-// Streaming constants - deprecated
-pub const NATS_STREAMING: &str = "streaming";
-pub const NATS_STREAMING_CLUSTER_ID: &str = "streaming_cluster_id";
-pub const NATS_STREAMING_ASYNC: &str = "streaming_async";
-pub const NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT: &str = "streaming_max_pub_acks_in_flight";
 
 // JetStream constants
 pub const NATS_JET_STREAM: &str = "jetstream";
@@ -77,12 +68,6 @@ pub const ENV_NATS_CERT_AUTHORITY: &str = "S3LITE_NOTIFY_NATS_CERT_AUTHORITY";
 pub const ENV_NATS_CLIENT_CERT: &str = "S3LITE_NOTIFY_NATS_CLIENT_CERT";
 pub const ENV_NATS_CLIENT_KEY: &str = "S3LITE_NOTIFY_NATS_CLIENT_KEY";
 
-// Streaming constants - deprecated
-pub const ENV_NATS_STREAMING: &str = "S3LITE_NOTIFY_NATS_STREAMING";
-pub const ENV_NATS_STREAMING_CLUSTER_ID: &str = "S3LITE_NOTIFY_NATS_STREAMING_CLUSTER_ID";
-pub const ENV_NATS_STREAMING_ASYNC: &str = "S3LITE_NOTIFY_NATS_STREAMING_ASYNC";
-pub const ENV_NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT: &str = "S3LITE_NOTIFY_NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT";
-
 // Jetstream constants
 pub const ENV_NATS_JET_STREAM: &str = "S3LITE_NOTIFY_NATS_JETSTREAM";
 
@@ -91,19 +76,6 @@ pub const ENV_NATS_JET_STREAM: &str = "S3LITE_NOTIFY_NATS_JETSTREAM";
 pub struct NATSArgsJetStream {
     #[serde(rename = "enable")]
     pub enable: bool,
-}
-
-// anonymous struct in Go: Streaming struct {...} `json:"streaming"`
-#[derive(Clone, Default, Serialize, Deserialize)]
-pub struct NATSArgsStreaming {
-    #[serde(rename = "enable")]
-    pub enable: bool,
-    #[serde(rename = "clusterID")]
-    pub cluster_id: String,
-    #[serde(rename = "async")]
-    pub async_: bool,
-    #[serde(rename = "maxPubAcksInflight")]
-    pub max_pub_acks_inflight: i32,
 }
 
 // NATSArgs - NATS target arguments.
@@ -147,8 +119,6 @@ pub struct NATSArgs {
     pub queue_limit: u64,
     #[serde(rename = "jetStream")]
     pub jet_stream: NATSArgsJetStream,
-    #[serde(rename = "streaming")]
-    pub streaming: NATSArgsStreaming,
 
     #[serde(skip)] // json:"-"
     pub root_c_as: Option<Vec<u8>>, // *x509.CertPool (PEM)
@@ -176,16 +146,6 @@ impl NATSArgs {
         if self.username != "" && self.password == "" || self.username == "" && self.password != "" {
             return Err(anyhow!("username and password must be specified as a pair"));
         }
-
-        if self.streaming.enable
-            && self.streaming.cluster_id == "" {
-                return Err(anyhow!("empty cluster id"));
-            }
-
-        if self.jet_stream.enable
-            && self.subject == "" {
-                return Err(anyhow!("empty subject"));
-            }
 
         if self.queue_dir != ""
             && !Path::new(&self.queue_dir).is_absolute() {
@@ -231,32 +191,6 @@ impl NATSArgs {
         }
         Ok(nats_block(conn_opts.connect(self.address.string()))?)
     }
-
-    // To obtain a streaming connection from args.
-#[cfg(feature = "nats")]
-    pub fn connect_stan(&self) -> Result<StanConn> {
-        let mut scheme = "nats";
-        if self.secure {
-            scheme = "tls";
-        }
-
-        let address_url: String;
-        //nolint:gocritic
-        if self.username != "" && self.password != "" {
-            address_url = format!("{}://{}:{}@{}", scheme, self.username, self.password, self.address.string());
-        } else if self.token != "" {
-            address_url = format!("{}://{}@{}", scheme, self.token, self.address.string());
-        } else {
-            address_url = format!("{}://{}", scheme, self.address.string());
-        }
-
-        // The Go code builds `addressURL` and hands it to stan.NatsURL; connectNats applies the very same
-        // credentials / TLS settings on the shared connection, so reuse it.
-        let _ = address_url;
-        let client_id = uuid::Uuid::new_v4().to_string();
-        let nc = self.connect_nats()?;
-        StanConn::connect(nc, &self.streaming.cluster_id, &client_id, self.streaming.max_pub_acks_inflight)
-    }
 }
 
 // NATSTarget - NATS target.
@@ -267,7 +201,6 @@ pub struct NATSTarget {
     pub id: event::TargetID,
     pub args: NATSArgs,
     pub nats_conn: std::sync::Mutex<Option<NatsConn>>,
-    pub stan_conn: std::sync::Mutex<Option<Arc<StanConn>>>,
     pub jstream: std::sync::Mutex<Option<NatsJetStream>>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
     pub logger_once: logger::LogOnce,

@@ -21,5 +21,7 @@ mod nsq_target;
 mod panics;
 mod pg_target;
 mod redis_target;
+mod reported_failures;
+mod shared_outcomes;
 mod target_list;
 mod webhook_target;
