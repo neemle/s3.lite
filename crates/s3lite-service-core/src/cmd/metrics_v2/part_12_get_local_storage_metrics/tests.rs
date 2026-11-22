@@ -1,6 +1,7 @@
 //! The v2 metrics of the local drives, of the erasure sets and of the batch jobs, built from the reports of their
 //! services.
 
+use super::*;
 use std::collections::HashMap;
 use s3lite_types::reloc::erasure::HealthResultESHealth;
 use crate::cmd::MetricV2;

@@ -1,5 +1,6 @@
 //! The part size of the uploads to another server of the same family, and the configurations that build such a backend.
 
+use super::*;
 use crate::cmd::AppState;
 use crate::cmd::MAX_MULTIPART_PUT_OBJECT_SIZE;
 use crate::cmd::MAX_PARTS_COUNT;

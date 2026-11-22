@@ -1,5 +1,7 @@
 //! Facade: moved to the crate `s3lite-xl-storage` (W4); the old `cmd` path keeps resolving.
 
+use crate::prelude::*;
+use super::*;
 use crate::cmd::ActionsAccountingFn;
 use crate::cmd::AppState;
 use std::sync::Arc;

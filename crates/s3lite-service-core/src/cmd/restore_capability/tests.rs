@@ -1,5 +1,6 @@
 //! The gate of native restore: every other server of the cluster must answer that it speaks the protocol, on the connection
 //! it was asked on, before a restore may start.
+use super::*;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use std::time::Duration;

@@ -1,5 +1,6 @@
 //! The Azure warm backend: which tier configurations build a store, the access tier of the storage class, and the calls over a
 //! store (the in-memory one).
+use super::*;
 use std::sync::Arc;
 use crate::cmd::AzureConf;
 use crate::cmd::CloudTier;

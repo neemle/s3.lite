@@ -1,5 +1,6 @@
 //! The scanner and lifecycle metrics of a node, and the IAM metrics that need no running IAM.
 
+use super::*;
 use crate::cmd::AppState;
 use crate::cmd::MetricV2;
 use crate::cmd::get_ilm_node_metrics;

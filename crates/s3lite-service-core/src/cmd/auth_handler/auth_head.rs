@@ -1,5 +1,7 @@
 //! The entry points of the admin, KMS and STS surfaces for a request given as plain data ([`ReqHead`]): the authentication
 //! (the one SigV4 verifier, `sigv4_verify`) and the node proxy.
+use super::super::*;
+use crate::prelude::*;
 use s3lite_types::reloc::api_errors::APIErrorCode;
 use crate::cmd::AuthCtx;
 use bytes::Bytes;

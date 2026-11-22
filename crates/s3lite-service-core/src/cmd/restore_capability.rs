@@ -1,5 +1,7 @@
 //! PORT OF go-src/cmd/restore-capability.go (235 lines)
 #![warn(unused_must_use)]
+use super::*;
+use crate::prelude::*;
 use std::collections::HashMap;
 use crate::cmd::NATIVE_RESTORE_CAPABILITY;
 use s3lite_rpc_client::cmd::PeerOfflineError;

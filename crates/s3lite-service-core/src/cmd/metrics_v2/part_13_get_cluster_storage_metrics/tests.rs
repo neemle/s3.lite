@@ -1,6 +1,7 @@
 //! The conversion of v2 metrics into Prometheus samples: counters, gauges and histograms, the samples that break the
 //! naming rules, and the samples of a channel of metrics.
 
+use super::*;
 use crate::cmd::COUNTER_METRIC;
 use crate::cmd::DRIVE_SUBSYSTEM;
 use crate::cmd::GAUGE_METRIC;

@@ -1,4 +1,5 @@
 //! The v2 replication metrics of a site: the replication to a target site and the requests proxied to other sites.
+use super::*;
 use crate::cmd::AppState;
 use crate::cmd::CLUSTER_METRIC_NAMESPACE;
 use std::time::Duration;

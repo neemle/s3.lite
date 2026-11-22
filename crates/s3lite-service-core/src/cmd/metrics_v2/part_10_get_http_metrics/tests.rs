@@ -1,5 +1,6 @@
 //! The v2 HTTP and usage metrics built from the statistics of a node: what each series reports and which buckets a
 //! scrape keeps.
+use super::*;
 use crate::cmd::AppState;
 use s3lite_types::cmd::BucketUsageInfo;
 use crate::cmd::ClusterUsage;

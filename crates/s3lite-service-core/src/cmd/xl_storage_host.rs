@@ -6,6 +6,8 @@
 //! composition code builds it with [`RootXlStorageHost::of`] (`ObjectLayerDeps::from_state`, the storage REST
 //! registration, `ScannerService::of`); tests build their own host.
 #![warn(unused_must_use)]
+use super::*;
+use crate::prelude::*;
 use std::sync::Arc;
 use s3lite_types::reloc::usage_cache::DataUsageCache;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;

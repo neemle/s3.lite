@@ -1,6 +1,7 @@
 //! The pieces of the realtime metrics that do not need a running node: which host a report is for, what a drive reports
 //! and how a host that cannot tell its CPU times is recorded.
 
+use super::*;
 use crate::cmd::AppState;
 use crate::cmd::CollectMetricsOpts;
 use std::collections::HashMap;

@@ -1,4 +1,5 @@
 //! Which kind of scan a cycle of the data scanner is.
+use super::*;
 use crate::cmd::HEAL_OBJECT_SELECT_PROB;
 use crate::cmd::get_cycle_scan_mode;
 use s3lite_admin_types as admin_types;

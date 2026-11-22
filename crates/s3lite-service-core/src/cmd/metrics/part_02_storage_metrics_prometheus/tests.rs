@@ -1,5 +1,6 @@
 //! The legacy storage metrics of a node without object layer, and the families of samples they are made of.
 
+use super::*;
 use crate::cmd::AppState;
 use crate::cmd::SampleFamily;
 use crate::cmd::storage_metrics_prometheus;

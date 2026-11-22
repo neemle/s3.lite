@@ -1,5 +1,6 @@
 //! The legacy collectors of a node whose services are not up: they report what they can and nothing else.
 
+use super::*;
 use crate::cmd::AppState;
 use std::collections::HashMap;
 use crate::cmd::bucket_usage_metrics_prometheus;

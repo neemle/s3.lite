@@ -1,5 +1,6 @@
 //! The v2 health metrics of a node whose services are not up: the heal, the notification targets and the locks.
 
+use super::*;
 use crate::cmd::AUDIT_SUBSYSTEM;
 use crate::cmd::AppState;
 use crate::cmd::MetricsGroupOpts;

@@ -1,5 +1,6 @@
 //! The pure parts of the v3 metric types: collector paths, metric values with their label rules, the histogram conversion.
 
+use super::*;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::BucketMetricsLoaderFn;

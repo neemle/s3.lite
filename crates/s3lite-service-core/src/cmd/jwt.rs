@@ -1,5 +1,7 @@
 //! PORT OF go-src/cmd/jwt.go (139 lines)
 #![warn(unused_must_use)]
+use super::*;
+use crate::prelude::*;
 use crate::cmd::AuthCtx;
 use s3lite_rpc_proto::cmd::AuthTokenError;
 use std::time::Duration;

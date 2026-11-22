@@ -1,6 +1,7 @@
 //! The conversion of a Prometheus histogram into v2 metrics: one metric per upper bound, the labels it carries and the
 //! limit on the number of buckets a scrape reports.
 
+use super::*;
 use crate::cmd::AppState;
 use crate::cmd::HISTOGRAM_METRIC;
 use crate::cmd::MetricDescription;

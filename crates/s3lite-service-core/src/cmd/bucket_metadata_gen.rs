@@ -2,6 +2,8 @@
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 
+use super::*;
+use crate::prelude::*;
 use anyhow::Result;
 impl BucketMetadata {
     /// EncodeMsg appends the encoding (it cannot fail)

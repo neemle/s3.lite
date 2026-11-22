@@ -1,6 +1,7 @@
 //! The bookkeeping of the resource metrics (current, maximum, average, cumulative values) and the way the reports of the
 //! drives, interfaces, memory and CPU feed it.
 
+use super::*;
 use crate::cmd::AppState;
 use crate::cmd::CPU_IDLE;
 use crate::cmd::CPU_IO_WAIT;

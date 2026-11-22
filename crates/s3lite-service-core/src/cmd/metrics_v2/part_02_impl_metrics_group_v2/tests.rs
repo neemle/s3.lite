@@ -1,6 +1,7 @@
 //! A v2 metrics group: it reports nothing while a service it depends on is not up, caches what it reads and hands out
 //! copies of its metrics.
 
+use super::*;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::DRIVE_SUBSYSTEM;

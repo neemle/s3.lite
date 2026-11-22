@@ -1,4 +1,5 @@
 //! The v2 usage and replication metrics of a bucket, built from a data usage scan and the replication statistics.
+use super::*;
 use s3lite_types::cmd::BucketReplicationStat;
 use s3lite_types::cmd::BucketStats;
 use s3lite_types::cmd::BucketUsageInfo;

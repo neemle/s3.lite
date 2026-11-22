@@ -1,5 +1,6 @@
 //! The v2 scrape pipeline without a node: the groups publish their metrics to a channel, the collectors turn them into
 //! samples and a scrape source answers 503 until its collector exists.
+use super::*;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::DRIVE_SUBSYSTEM;

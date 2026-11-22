@@ -1,5 +1,6 @@
 //! The help texts of the replication metrics depend on whose replication they describe.
 
+use super::*;
 use crate::cmd::BUCKET_METRIC_NAMESPACE;
 use crate::cmd::CLUSTER_METRIC_NAMESPACE;
 use crate::cmd::get_rep_received_bytes_md;
