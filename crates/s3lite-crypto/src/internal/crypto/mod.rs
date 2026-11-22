@@ -5,7 +5,6 @@ mod auto_encryption;
 pub use auto_encryption::*;
 mod crypto;
 pub use crypto::*;
-mod doc;
 mod error;
 pub use error::*;
 pub mod legacy_payload;

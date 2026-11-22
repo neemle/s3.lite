@@ -3,4 +3,3 @@ mod part_01_with_scoped_req_object;
 pub use part_01_with_scoped_req_object::*;
 mod part_02_can_return_object_tags_header;
 pub use part_02_can_return_object_tags_header::*;
-mod part_03_existing_object_tag_values;

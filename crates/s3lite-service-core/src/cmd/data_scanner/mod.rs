@@ -5,8 +5,6 @@ mod part_01_data_scanner_sleep_per_folder;
 mod part_02_scan_data_folder;
 mod part_03_impl_folder_scanner;
 mod part_04_scanner_item;
-mod part_05_eval_action_from_lifecycle;
-mod part_06_impl_dynamic_sleeper;
 
 #[cfg(test)]
 mod tests;
