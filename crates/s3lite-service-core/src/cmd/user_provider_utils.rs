@@ -141,4 +141,4 @@ pub fn get_ldap_info_from_claims(claims: &HashMap<String, serde_json::Value>) ->
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

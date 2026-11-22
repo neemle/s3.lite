@@ -28,4 +28,4 @@ pub fn default_vec<T: Default>(n: usize) -> Vec<T> {
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

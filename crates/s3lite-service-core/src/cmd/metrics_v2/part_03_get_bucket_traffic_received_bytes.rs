@@ -194,4 +194,4 @@ pub fn get_cluster_repl_max_active_workers_count_md() -> MetricDescription {
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

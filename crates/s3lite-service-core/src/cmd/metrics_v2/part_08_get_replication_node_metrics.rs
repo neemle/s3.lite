@@ -222,4 +222,4 @@ pub fn get_srv_version_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

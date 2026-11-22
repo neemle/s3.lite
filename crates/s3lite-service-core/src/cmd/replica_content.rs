@@ -299,4 +299,4 @@ impl ErasureObjects {
 pub use s3lite_ports::cmd::engine_vocab::{ReplicaContentGuardFn, ReplicaContentOpenFn};
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

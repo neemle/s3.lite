@@ -365,4 +365,4 @@ pub async fn collect_resource_metrics_every(app: &AppState, ctx: &Ctx, interval:
 
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

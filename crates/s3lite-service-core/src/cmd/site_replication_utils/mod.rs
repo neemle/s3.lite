@@ -5,4 +5,4 @@ mod part_01_site_resync_status;
 mod part_02_impl_site_resync_metrics;
 pub use part_01_site_resync_status::*;
 #[cfg(test)]
-pub mod tests;
+mod tests;

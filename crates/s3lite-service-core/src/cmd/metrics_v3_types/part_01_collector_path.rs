@@ -93,4 +93,4 @@ pub fn join_bucket_loaders(loaders: Vec<BucketMetricsLoaderFn>) -> BucketMetrics
 
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

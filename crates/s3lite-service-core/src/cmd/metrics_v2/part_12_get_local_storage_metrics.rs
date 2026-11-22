@@ -192,4 +192,4 @@ pub fn get_batch_jobs_metrics(app: &'static AppState, options: MetricsGroupOpts)
 
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

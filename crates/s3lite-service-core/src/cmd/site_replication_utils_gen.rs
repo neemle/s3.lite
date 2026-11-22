@@ -63,4 +63,4 @@ const SITE_RESYNC_STATUS_FIELDS: &[msgp::FieldDecoder<SiteResyncStatus>] = &[
 ];
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

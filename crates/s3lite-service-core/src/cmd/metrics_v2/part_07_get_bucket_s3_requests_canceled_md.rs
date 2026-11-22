@@ -142,4 +142,4 @@ pub fn get_iam_node_metrics(app: &'static AppState, options: MetricsGroupOpts) -
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

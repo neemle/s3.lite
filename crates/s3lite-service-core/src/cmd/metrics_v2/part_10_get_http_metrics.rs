@@ -235,4 +235,4 @@ pub fn get_cluster_usage_metrics(app: &'static AppState, options: MetricsGroupOp
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

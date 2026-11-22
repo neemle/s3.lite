@@ -172,4 +172,4 @@ pub fn get_bucket_s3_requests5xx_errors_md() -> MetricDescription {
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

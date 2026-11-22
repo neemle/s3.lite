@@ -160,4 +160,4 @@ pub fn to_snake(camel: &str) -> String {
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

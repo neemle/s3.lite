@@ -40,4 +40,4 @@ pub fn metrics_resource_handler(tele: &'static TeleState) -> ScrapeSource {
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

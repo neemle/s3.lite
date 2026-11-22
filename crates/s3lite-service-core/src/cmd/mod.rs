@@ -194,7 +194,7 @@ pub mod admin_server_info;
 pub use admin_server_info::*;
 
 #[cfg(test)]
-pub mod tests;
+mod tests;
 // Pulled back down from the peeled crates (services split): the core needs them.
 pub mod api_errors;
 pub use api_errors::*;
@@ -344,7 +344,4 @@ pub use storage_rest_client::*;
 pub mod xl_storage_disk_id_check;
 pub use xl_storage_disk_id_check::*;
 pub use global_heal::*;
-pub use warm_backend_azure::*;
-pub use warm_backend_gcs::*;
-pub use warm_backend_s3::*;
-pub use veeam_sos_api::*;
+pub 

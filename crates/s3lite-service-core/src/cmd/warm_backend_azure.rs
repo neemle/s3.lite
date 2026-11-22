@@ -44,4 +44,4 @@ impl WarmBackend for WarmBackendAzure {
 
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

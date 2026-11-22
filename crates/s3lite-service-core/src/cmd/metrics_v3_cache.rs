@@ -238,4 +238,4 @@ pub fn new_cluster_storage_info_cache(app: &'static AppState) -> Arc<cachevalue:
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

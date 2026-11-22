@@ -336,4 +336,4 @@ pub use s3lite_types::reloc::misc::get_url_scheme;
 
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

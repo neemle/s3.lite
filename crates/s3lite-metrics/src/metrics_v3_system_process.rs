@@ -128,4 +128,4 @@ pub fn load_process_metrics(app: &AppState, ctx: &Ctx, metrics: &mut MetricValue
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

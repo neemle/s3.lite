@@ -235,4 +235,4 @@ fn bucket_op_to_pb(bucket: &str, op: &admin_types::BktOp, options: Option<&HashM
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

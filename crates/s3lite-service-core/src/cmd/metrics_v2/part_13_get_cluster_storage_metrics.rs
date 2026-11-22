@@ -232,4 +232,4 @@ impl prom::SampleSource for SrvClusterCollector {
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

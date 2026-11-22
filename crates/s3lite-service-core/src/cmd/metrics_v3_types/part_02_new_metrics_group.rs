@@ -28,4 +28,4 @@ unsafe impl Send for SendMutexPointer {}
 
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

@@ -109,4 +109,4 @@ fn set_queue_metrics(metrics: &mut MetricValues, qs: &ReplQNodeStats) {
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

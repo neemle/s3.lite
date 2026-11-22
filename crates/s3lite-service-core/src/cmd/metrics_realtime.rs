@@ -240,4 +240,4 @@ fn merge_reports(reports: &[RealtimeMetrics]) -> RealtimeMetrics {
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

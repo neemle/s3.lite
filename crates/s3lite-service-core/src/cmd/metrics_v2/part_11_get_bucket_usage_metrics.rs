@@ -228,4 +228,4 @@ pub fn get_cluster_tier_metrics(app: &'static AppState, options: MetricsGroupOpt
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

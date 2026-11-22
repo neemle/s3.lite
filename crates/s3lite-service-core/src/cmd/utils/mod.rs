@@ -11,4 +11,4 @@ pub use part_03_new_http_transport::*;
 pub use part_04_open_id_client_app_params::*;
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

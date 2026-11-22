@@ -45,4 +45,4 @@ impl xioutil::IoCloser for SyncGetObjectReader {
 
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

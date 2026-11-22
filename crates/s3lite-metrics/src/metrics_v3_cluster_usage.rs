@@ -166,4 +166,4 @@ fn set_usage_of_bucket(ctx: &Ctx, metrics: &mut MetricValues, (bucket, usage): (
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

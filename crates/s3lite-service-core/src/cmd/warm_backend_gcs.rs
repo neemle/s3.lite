@@ -38,4 +38,4 @@ impl WarmBackend for WarmBackendGCS {
 
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

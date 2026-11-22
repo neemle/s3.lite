@@ -166,4 +166,4 @@ pub fn get_notification_metrics(app: &'static AppState, options: MetricsGroupOpt
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

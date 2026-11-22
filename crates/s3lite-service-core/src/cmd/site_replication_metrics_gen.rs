@@ -294,4 +294,4 @@ const SR_STATS_FIELDS: &[msgp::FieldDecoder<SrStatsOnWire>] = &[
 ];
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

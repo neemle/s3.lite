@@ -2,7 +2,6 @@
 //! of a version differ in their restore fields only.
 use crate::cmd::*;
 use crate::prelude::*;
-use super::super::*;
 use crate::prelude::*;
 use s3lite_types::cmd::FileInfo;
 use std::collections::HashMap;

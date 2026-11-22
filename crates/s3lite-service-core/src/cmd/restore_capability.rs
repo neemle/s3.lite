@@ -81,4 +81,4 @@ impl RestoreCapabilityPeer for RestorePeerClient {
 
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

@@ -129,4 +129,4 @@ pub fn get_bucket_usage_quota_total_bytes_md() -> MetricDescription {
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;
