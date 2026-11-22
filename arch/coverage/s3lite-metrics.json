@@ -1,0 +1,150 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-metrics",
+ "gate": null,
+ "gated_files": [],
+ "lines": {
+  "covered": 1929,
+  "total": 1985
+ },
+ "functions": {
+  "covered": 393,
+  "total": 397
+ },
+ "regions": {
+  "covered": 3145,
+  "total": 3232
+ },
+ "branches": {
+  "covered": 126,
+  "total": 160
+ },
+ "files": {
+  "crates/s3lite-metrics/src/metrics_v2_gen.rs": {
+   "lines": [201, 201],
+   "functions": [55, 55],
+   "regions": [436, 440],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/metrics_v3/part_02_new_metric_groups.rs": {
+   "lines": [409, 409],
+   "functions": [42, 42],
+   "regions": [454, 454],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_api.rs": {
+   "lines": [106, 106],
+   "functions": [28, 28],
+   "regions": [245, 245],
+   "branches": [4, 4]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_audit.rs": {
+   "lines": [19, 19],
+   "functions": [5, 5],
+   "regions": [28, 28],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_bucket_replication.rs": {
+   "lines": [104, 106],
+   "functions": [25, 25],
+   "regions": [144, 148],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_cluster_config.rs": {
+   "lines": [14, 14],
+   "functions": [4, 4],
+   "regions": [25, 25],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_cluster_erasure_set.rs": {
+   "lines": [88, 88],
+   "functions": [13, 13],
+   "regions": [125, 125],
+   "branches": [6, 6]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_cluster_health.rs": {
+   "lines": [49, 49],
+   "functions": [12, 12],
+   "regions": [87, 87],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_cluster_iam.rs": {
+   "lines": [38, 38],
+   "functions": [16, 16],
+   "regions": [108, 108],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_cluster_notification.rs": {
+   "lines": [13, 13],
+   "functions": [5, 5],
+   "regions": [33, 34],
+   "branches": [1, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_cluster_usage.rs": {
+   "lines": [98, 100],
+   "functions": [21, 21],
+   "regions": [184, 186],
+   "branches": [9, 10]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_replication.rs": {
+   "lines": [72, 72],
+   "functions": [18, 18],
+   "regions": [134, 134],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_scanner.rs": {
+   "lines": [34, 34],
+   "functions": [8, 8],
+   "regions": [57, 57],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_system_cpu.rs": {
+   "lines": [34, 34],
+   "functions": [12, 12],
+   "regions": [77, 77],
+   "branches": [6, 6]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_system_memory.rs": {
+   "lines": [24, 24],
+   "functions": [9, 9],
+   "regions": [66, 66],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_system_network.rs": {
+   "lines": [27, 27],
+   "functions": [6, 6],
+   "regions": [47, 47],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-metrics/src/metrics_v3_system_process.rs": {
+   "lines": [84, 85],
+   "functions": [29, 29],
+   "regions": [178, 179],
+   "branches": [20, 20]
+  },
+  "crates/s3lite-metrics/src/perf_tests/part_01_speed_test_result.rs": {
+   "lines": [198, 230],
+   "functions": [34, 36],
+   "regions": [266, 306],
+   "branches": [22, 36]
+  },
+  "crates/s3lite-metrics/src/perf_tests/part_02_netperf.rs": {
+   "lines": [115, 126],
+   "functions": [20, 21],
+   "regions": [161, 179],
+   "branches": [11, 18]
+  },
+  "crates/s3lite-metrics/src/speedtest.rs": {
+   "lines": [202, 210],
+   "functions": [31, 32],
+   "regions": [290, 307],
+   "branches": [33, 44]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "",
+ "mode": "pkg",
+ "measured": "2026-11-21"
+}

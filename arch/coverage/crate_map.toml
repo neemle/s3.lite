@@ -234,6 +234,29 @@ wave = "W5"
 status = "extracted"
 paths = []
 
+# Services split (2026-11-22): the old s3lite-services was cut; its remainder is crates/s3lite-service-core (the catch-all
+# of the entangled hubs), the leaf rest lives in the three crates below, and s3lite-services is the facade (first_start and the
+# re-exports under the old `cmd` namespace). The per-file baselines of the old crate were re-keyed mechanically (same numbers).
+[crates.s3lite-service-core]
+wave = "W5"
+status = "extracted"
+paths = []
+
+[crates.s3lite-metrics]
+wave = "W5"
+status = "extracted"
+paths = []
+
+[crates.s3lite-object-support]
+wave = "W5"
+status = "extracted"
+paths = []
+
+[crates.s3lite-tier]
+wave = "W5"
+status = "extracted"
+paths = []
+
 # ----------------------------------------------------------------------------- W6: the inbound layer
 # crates/s3lite-api holds the S3/admin/STS handlers, routers and middleware, the internode REST servers, the health and
 # metrics endpoints and the update helpers (62 stems of src/cmd); coverage: arch/coverage/s3lite-api.json.
