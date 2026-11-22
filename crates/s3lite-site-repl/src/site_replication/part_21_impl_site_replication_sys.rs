@@ -192,11 +192,6 @@ fn check_cancellable(status: &SiteResyncStatus) -> Result<()> {
     Ok(())
 }
 
-pub(crate) const SITE_RESYNC_META_FORMAT: u16 = 1;
-pub(crate) const SITE_RESYNC_META_VERSION_V1: u16 = 1;
-pub(crate) const SITE_RESYNC_META_VERSION: u16 = SITE_RESYNC_META_VERSION_V1;
-pub(crate) const SITE_RESYNC_SAVE_INTERVAL: Duration = Duration::from_secs(10);
-
 pub(crate) fn new_site_resync_status(deployment_id: &str, buckets: &[BucketInfo]) -> SiteResyncStatus {
     let now = utc_now();
     let mut status = SiteResyncStatus {
@@ -216,48 +211,3 @@ pub(crate) fn new_site_resync_status(deployment_id: &str, buckets: &[BucketInfo]
     status
 }
 
-/// load site resync metadata from disk
-pub(crate) async fn load_site_resync_metadata(obj_api: &Arc<dyn ObjectLayer>, deployment_id: &str) -> Result<SiteResyncStatus> {
-    let mut status = SiteResyncStatus::default();
-    let data = read_config(&GLOBAL_CONTEXT, obj_api, &get_sr_resync_file_path(deployment_id)).await?;
-    if data.is_empty() {
-        // Seems to be empty.
-        return Ok(status);
-    }
-    if data.len() <= 4 {
-        return Err(anyhow!("site resync: no data"));
-    }
-    // Read resync meta header
-    let format = u16::from_le_bytes([data[0], data[1]]);
-    if format != SITE_RESYNC_META_FORMAT {
-        return Err(anyhow!("resyncMeta: unknown format: {format}"));
-    }
-    let version = u16::from_le_bytes([data[2], data[3]]);
-    if version != SITE_RESYNC_META_VERSION {
-        return Err(anyhow!("resyncMeta: unknown version: {version}"));
-    }
-    // OK, parse data.
-    status.unmarshal_msg(&data[4..])?;
-
-    if status.version as u16 != SITE_RESYNC_META_VERSION_V1 {
-        return Err(anyhow!("unexpected resync meta version: {}", status.version));
-    }
-    Ok(status)
-}
-
-/// save resync status of peer to resync/depl-id.meta
-pub(crate) async fn save_site_resync_metadata(status: &SiteResyncStatus, object_api: &Arc<dyn ObjectLayer>) -> Result<()> {
-    // (objectAPI == nil check: not applicable, objectAPI is a non-null reference)
-    let mut data: Vec<u8> = vec![0u8; 4];
-
-    // Initialize the resync meta header.
-    data[0..2].copy_from_slice(&SITE_RESYNC_META_FORMAT.to_le_bytes());
-    data[2..4].copy_from_slice(&SITE_RESYNC_META_VERSION.to_le_bytes());
-
-    data = status.marshal_msg(data)?;
-    save_config(&GLOBAL_CONTEXT, object_api, &get_sr_resync_file_path(&status.depl_id), &data).await
-}
-
-pub(crate) fn get_sr_resync_file_path(deployment_id: &str) -> String {
-    path_join(&[SITE_RESYNC_PREFIX, &format!("{deployment_id}.meta")])
-}

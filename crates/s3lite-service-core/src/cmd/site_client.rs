@@ -59,35 +59,35 @@ impl SiteClient {
 
     /// Bucket operations; for make-with-versioning the bucket options (`lockEnabled`, `versioningEnabled`, `forceCreate`,
     /// `createdAt`) are in `opts`.
-    pub(crate) async fn bucket_ops(&self, bucket: &str, op: admin_types::BktOp, options: Option<&HashMap<String, String>>) -> Result<()> {
+    pub async fn bucket_ops(&self, bucket: &str, op: admin_types::BktOp, options: Option<&HashMap<String, String>>) -> Result<()> {
         done(self.rpc.clone().bucket_op(bucket_op_to_pb(bucket, &op, options)).await).map(drop)
     }
 
-    pub(crate) async fn replicate_bucket_meta(&self, item: admin_types::SRBucketMeta) -> Result<()> {
+    pub async fn replicate_bucket_meta(&self, item: admin_types::SRBucketMeta) -> Result<()> {
         done(self.rpc.clone().replicate_bucket_meta(document(&item)?).await).map(drop)
     }
 
-    pub(crate) async fn idp_settings(&self) -> Result<admin_types::IDPSettings> {
+    pub async fn idp_settings(&self) -> Result<admin_types::IDPSettings> {
         let doc = done(self.rpc.clone().idp_settings(pb::Empty {}).await)?;
         Ok(serde_json::from_slice(&doc.json)?)
     }
 
-    pub(crate) async fn edit_peer(&self, peer: &admin_types::PeerInfo) -> Result<()> {
+    pub async fn edit_peer(&self, peer: &admin_types::PeerInfo) -> Result<()> {
         done(self.rpc.clone().edit_peer(peer_info_to_pb(peer)).await).map(drop)
     }
 
-    pub(crate) async fn edit_state(&self, state: &admin_types::SRStateEditReq) -> Result<()> {
+    pub async fn edit_state(&self, state: &admin_types::SRStateEditReq) -> Result<()> {
         let request = pb::StateRequest { peers: peers_to_pb(&state.peers), updated_at: Some(time_to_pb(&state.updated_at)) };
         done(self.rpc.clone().edit_state(request).await).map(drop)
     }
 
-    pub(crate) async fn remove_peer(&self, request: &admin_types::SRRemoveReq) -> Result<()> {
+    pub async fn remove_peer(&self, request: &admin_types::SRRemoveReq) -> Result<()> {
         let request = pb::RemoveRequest { requesting_deployment_id: request.requesting_dep_id.clone(), site_names: request.site_names.clone(), remove_all: request.remove_all };
         done(self.rpc.clone().remove_peer(request).await).map(drop)
     }
 
     /// The metadata the peer holds.
-    pub(crate) async fn meta_info(&self, options: &admin_types::SRStatusOptions) -> Result<admin_types::SRInfo> {
+    pub async fn meta_info(&self, options: &admin_types::SRStatusOptions) -> Result<admin_types::SRInfo> {
         let doc = done(self.rpc.clone().meta_info(status_opts_to_pb(options)).await)?;
         Ok(serde_json::from_slice(&doc.json)?)
     }
@@ -100,7 +100,7 @@ impl SiteClient {
     }
 
     /// The peer's own site speed test for `duration`.
-    pub(crate) async fn net_perf(&self, duration: Duration) -> Result<admin_types::SiteNetPerfNodeResult> {
+    pub async fn net_perf(&self, duration: Duration) -> Result<admin_types::SiteNetPerfNodeResult> {
         let mut req = tonic::Request::new(pb::NetPerfRequest { duration_nanos: i64::try_from(duration.as_nanos()).unwrap_or(i64::MAX) });
         req.set_timeout(duration + Duration::from_secs(10));
         let r = done(self.rpc.clone().net_perf(req).await)?;
@@ -136,7 +136,7 @@ pub(crate) fn time_to_pb(t: &Timestamp) -> pb::Time {
     pb::Time { seconds: t.unix(), nanos: t.timestamp_subsec_nanos() }
 }
 
-pub(crate) fn time_from_pb(t: Option<pb::Time>) -> Timestamp {
+pub fn time_from_pb(t: Option<pb::Time>) -> Timestamp {
     t.map_or_else(Timestamp::default, |t| Timestamp::from_secs_nanos(t.seconds, i64::from(t.nanos)))
 }
 

@@ -75,7 +75,7 @@ pub struct IamRevisionBatch {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "iamRevisionStatus")]
-pub(crate) struct IamRevisionStatus {
+pub struct IamRevisionStatus {
     #[serde(rename = "version")]
     pub version: i64,
     #[serde(rename = "node")]
@@ -87,7 +87,7 @@ pub(crate) struct IamRevisionStatus {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct IamRevisionBatchError {
+pub struct IamRevisionBatchError {
     pub failures: Vec<String>,
 }
 
@@ -127,7 +127,7 @@ impl IAMStoreSys {
 
 /// One call of the IAM revision protocol to a peer: its status (and, with a batch, the application of the items). The error is
 /// the failure of the call, a peer that does not speak the protocol, or the failures of the items of the batch.
-pub(crate) async fn execute_iam_revision_request(client: &SiteClient, batch: Option<&IamRevisionBatch>) -> (IamRevisionStatus, Result<()>) {
+pub async fn execute_iam_revision_request(client: &SiteClient, batch: Option<&IamRevisionBatch>) -> (IamRevisionStatus, Result<()>) {
     let reply = match client.iam_revisions(batch).await {
         Ok(reply) => reply,
         Err(error) => return (IamRevisionStatus::default(), Err(error)),
@@ -144,10 +144,10 @@ pub(crate) async fn execute_iam_revision_request(client: &SiteClient, batch: Opt
 
 /// Context marker: the group item is a full snapshot.
 #[derive(Clone, Copy)]
-pub(crate) struct IamGroupSnapshot;
+pub struct IamGroupSnapshot;
 
 /// Builds the replicated form of an IAM item: the item as given, plus the revision facts a peer needs to order it.
-struct ReplicationItemBuilder<'a> {
+pub struct ReplicationItemBuilder<'a> {
     ctx: &'a Ctx,
     store: Arc<IAMStoreSys>,
     item: &'a admin_types::SRIAMItem,
@@ -155,11 +155,11 @@ struct ReplicationItemBuilder<'a> {
 }
 
 impl<'a> ReplicationItemBuilder<'a> {
-    fn new(ctx: &'a Ctx, store: Arc<IAMStoreSys>, item: &'a admin_types::SRIAMItem) -> Self {
+    pub fn new(ctx: &'a Ctx, store: Arc<IAMStoreSys>, item: &'a admin_types::SRIAMItem) -> Self {
         Self { ctx, store, item, out: IamReplicationItem { sriam_item: item.clone(), ..Default::default() } }
     }
 
-    async fn build(mut self) -> (IamReplicationItem, Result<()>) {
+    pub async fn build(mut self) -> (IamReplicationItem, Result<()>) {
         let result = self.annotate().await;
         (self.out, result)
     }
@@ -291,12 +291,7 @@ impl<'a> ReplicationItemBuilder<'a> {
     }
 }
 
-impl SiteReplicationSys {
-    pub async fn replication_item(&self, ctx: &Ctx, item: admin_types::SRIAMItem) -> (IamReplicationItem, Result<()>) {
-        let store = self.deps().iam.iam_sys.read().as_ref().unwrap().store();
-        ReplicationItemBuilder::new(ctx, store, &item).build().await
-    }
-}
+
 
 fn invalid_replication_request() -> Error {
     err_sr_invalid_request(anyhow::Error::new(RequestError::InvalidArgument))
@@ -396,7 +391,7 @@ impl IamRevisionProgress {
     // Switching between known node incarnations preserves ACKs; a new incarnation
     // conservatively invalidates them so restoring an old backend cannot inherit
     // acknowledgements from before the restore.
-    pub(crate) fn observe_peer(&mut self, status: &IamRevisionStatus) {
+    pub fn observe_peer(&mut self, status: &IamRevisionStatus) {
         // if p.Instances == nil { make } -- always initialized in Rust
         if self.instances.get(&status.node) != Some(&status.instance) {
             self.instances.insert(status.node.clone(), status.instance.clone());

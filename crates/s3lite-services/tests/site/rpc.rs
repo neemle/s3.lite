@@ -117,7 +117,7 @@ async fn an_item_of_a_batch_that_fails_is_named_in_the_reply() {
 
 fn bare_app() -> &'static AppState {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
-    app.repl.site_replication_sys.set_deps(SrDeps::of(app));
+    install_site_replication(app);
     app
 }
 

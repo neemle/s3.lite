@@ -71,19 +71,6 @@ impl SiteReplicationSys {
     }
 }
 
-/// How often the healing runs and how long a refresh may take before it is logged.
-#[derive(Clone, Copy, Debug)]
-pub struct HealSchedule {
-    pub interval: Duration,
-    pub slow_refresh: Duration,
-}
-
-impl Default for HealSchedule {
-    fn default() -> Self {
-        Self { interval: SITE_HEAL_TIME_INTERVAL, slow_refresh: Duration::from_secs(10) }
-    }
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct SrBucketStatsSummary {
     pub sr_bucket_stats_summary: admin_types::SRBucketStatsSummary,
@@ -200,13 +187,6 @@ pub struct SrStatusInfo {
     pub peer_states: HashMap<String, admin_types::SRStateInfo>,
     pub metrics: admin_types::SRMetricsSummary,
     pub updated_at: Timestamp,
-}
-
-pub fn get_sr_bucket_delete_op(is_site_replicated: bool) -> SRBucketDeleteOp {
-    if !is_site_replicated {
-        return NO_OP;
-    }
-    MARK_DELETE
 }
 
 /// The state of the peer whose state was updated last.

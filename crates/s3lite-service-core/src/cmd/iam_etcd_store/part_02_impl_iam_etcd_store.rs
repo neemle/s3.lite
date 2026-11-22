@@ -260,7 +260,7 @@ impl IAMEtcdStore {
         Ok(())
     }
 
-    pub(crate) async fn get_mapped_policy(&self, ctx: &Ctx, entry: &KeyValue, mapping: &MappedPolicyMap, base_prefix: &str) -> Result<()> {
+    pub async fn get_mapped_policy(&self, ctx: &Ctx, entry: &KeyValue, mapping: &MappedPolicyMap, base_prefix: &str) -> Result<()> {
         let mut policy = MappedPolicy::default();
         let key = entry.key.clone();
         self.decode_iam_config(ctx, &mut policy, &entry.value, &key).await.map_err(|err| absent_as(err, IamError::NoSuchPolicy))?;

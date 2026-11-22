@@ -91,14 +91,3 @@ pub(crate) fn is_policy_mapping_equal(p1: &SrPolicyMapping, p2: &SrPolicyMapping
     p1.policy == p2.policy && p1.is_group == p2.is_group && p1.user_or_group == p2.user_or_group
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct SrPeerInfo {
-    pub peer_info: admin_types::PeerInfo,
-    pub endpoint_url: Option<url::Url>,
-}
-impl std::ops::Deref for SrPeerInfo {
-    type Target = admin_types::PeerInfo;
-    fn deref(&self) -> &Self::Target {
-        &self.peer_info
-    }
-}

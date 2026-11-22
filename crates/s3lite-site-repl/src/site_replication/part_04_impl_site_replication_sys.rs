@@ -280,7 +280,7 @@ impl PeerReplicationSetup<'_> {
             return Ok(());
         }
         let mut updated = target.clone();
-        updated.endpoint = url_host(endpoint);
+        updated.endpoint = site_url_host(endpoint);
         updated.secure = endpoint.scheme() == "https";
         updated.credentials = self.target_credentials();
         if !self.peer.sync_state.empty() {
@@ -298,7 +298,7 @@ impl PeerReplicationSetup<'_> {
     async fn create_target(&self, endpoint: &url::Url) -> Result<String> {
         let mut bucket_target = admin_types::BucketTarget {
             source_bucket: self.bucket.to_string(),
-            endpoint: url_host(endpoint),
+            endpoint: site_url_host(endpoint),
             credentials: self.target_credentials(),
             target_bucket: self.bucket.to_string(),
             secure: endpoint.scheme() == "https",

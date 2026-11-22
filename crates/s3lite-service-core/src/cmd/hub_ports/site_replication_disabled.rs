@@ -5,6 +5,7 @@ use crate::prelude::*;
 use crate::admin_types;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
+use std::time::Duration;
 use s3lite_time::Timestamp;
 use s3lite_sitepb::pb;
 
@@ -166,5 +167,22 @@ impl SitePeerReplicationOperations for DisabledSiteReplication {
     }
     async fn get_idp_settings(&self) -> admin_types::IDPSettings {
         Default::default()
+    }
+}
+
+impl SiteIamRevisionMetrics for DisabledSiteReplication {
+    fn iam_revision_metrics(&self) -> &IamRevisionMetrics {
+        static NONE: std::sync::LazyLock<IamRevisionMetrics> = std::sync::LazyLock::new(Default::default);
+        &NONE
+    }
+}
+
+#[async_trait::async_trait]
+impl SiteReplicationStartup for DisabledSiteReplication {
+    async fn initialize(self: Arc<Self>, _ctx: &Ctx, _obj_api: Arc<dyn ObjectLayer>) -> Result<()> {
+        Ok(())
+    }
+    async fn netperf(&self, _duration: Duration) -> Result<admin_types::SiteNetPerfResult> {
+        Err(anyhow::anyhow!("site replication is not configured"))
     }
 }

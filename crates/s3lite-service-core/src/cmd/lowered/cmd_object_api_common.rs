@@ -25,7 +25,7 @@ use s3lite_xl_storage::host::XlStorageHost;
 pub(crate) const BLOCK_SIZE_V1: i64 = 10 * units::MIB;
 
 // Deleted Buckets prefix.
-pub(crate) const DELETED_BUCKETS_PREFIX: &str = ".deleted";
+pub const DELETED_BUCKETS_PREFIX: &str = ".deleted";
 
 // Depending on the disk type network or local, initialize storage API.
 /// What the drives of a node are opened with: the hosts of the local and the remote drives, the grid of the remote ones

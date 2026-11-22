@@ -47,7 +47,7 @@ impl SharedLock {
     }
 }
 
-pub(crate) fn merge_context(ctx1: &Ctx, ctx2: &Ctx) -> Ctx {
+pub fn merge_context(ctx1: &Ctx, ctx2: &Ctx) -> Ctx {
     let ctx = Ctx::background().child();
     let cancel = ctx.clone();
     {

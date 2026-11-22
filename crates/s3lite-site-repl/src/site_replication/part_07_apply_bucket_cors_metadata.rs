@@ -142,29 +142,3 @@ impl SiteReplicationSys {
     }
 }
 
-impl SrState {
-    pub(crate) fn get_site_client(&self, deps: SrDeps, deployment_id: &str) -> Result<SiteClient> {
-        let creds = self.get_peer_creds(deps.iam)?;
-
-        let Some(peer) = self.peers.get(deployment_id) else { return Err(ERR_SR_PEER_NOT_FOUND.clone().into()) };
-
-        get_site_client(deps, &peer.endpoint, &creds.access_key, &creds.secret_key)
-    }
-
-    pub(crate) fn get_site_client_with_endpoint(&self, deps: SrDeps, deployment_id: &str, endpoint: &str) -> Result<SiteClient> {
-        let creds = self.get_peer_creds(deps.iam)?;
-
-        if !self.peers.contains_key(deployment_id) {
-            return Err(ERR_SR_PEER_NOT_FOUND.clone().into());
-        }
-        get_site_client(deps, endpoint, &creds.access_key, &creds.secret_key)
-    }
-
-    pub(crate) fn get_peer_creds(&self, iam: &IamState) -> Result<auth::Credentials> {
-        let (identity, ok) = iam.iam_sys.store().get_user(&self.service_account_access_key);
-        if !ok {
-            return Err(anyhow!("site replication service account not found"));
-        }
-        Ok(identity.credentials)
-    }
-}

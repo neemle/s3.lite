@@ -21,7 +21,7 @@ pub fn repl_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     logger::log_if(ctx, "replication", error, err_kind);
 }
 
-pub(crate) fn repl_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+pub fn repl_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_once_if(ctx, "replication", error, id, err_kind);
 }

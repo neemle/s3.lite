@@ -215,7 +215,7 @@ impl ReplicationResyncer {
         Some((ctx, cancel))
     }
 
-    pub(crate) async fn cancel_resync_id(&self, resync_id: &str) {
+    pub async fn cancel_resync_id(&self, resync_id: &str) {
         let _g = self.rw_mutex.write().await;
         for bucket_status in self.status_map.lock().values_mut() {
             Self::cancel_states(bucket_status, resync_id);

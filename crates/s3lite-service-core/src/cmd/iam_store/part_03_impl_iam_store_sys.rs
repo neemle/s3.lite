@@ -273,7 +273,7 @@ impl IAMStoreSys {
     }
 
     // GetMappedPolicy - fetches mapped policy from memory.
-    pub(crate) fn get_mapped_policy(&self, name: &str, is_group: bool) -> (MappedPolicy, bool) {
+    pub fn get_mapped_policy(&self, name: &str, is_group: bool) -> (MappedPolicy, bool) {
         self.rlock().cached_mapped_policy(name, REG_USER, is_group)
     }
 

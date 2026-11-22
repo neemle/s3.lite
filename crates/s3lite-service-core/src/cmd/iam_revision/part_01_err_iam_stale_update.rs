@@ -75,11 +75,11 @@ impl std::fmt::Display for IamCommittedCleanupError {
 
 impl std::error::Error for IamCommittedCleanupError {}
 
-pub(crate) fn with_iam_replication_time(ctx: &Ctx, at: Timestamp) -> Ctx {
+pub fn with_iam_replication_time(ctx: &Ctx, at: Timestamp) -> Ctx {
     ctx.with_value(IamReplicationAt(at))
 }
 
-pub(crate) fn iam_replication_error(err: Error) -> Option<Error> {
+pub fn iam_replication_error(err: Error) -> Option<Error> {
     if s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
         // Retrying an obsolete event cannot change the result.
         return None;
@@ -89,7 +89,7 @@ pub(crate) fn iam_replication_error(err: Error) -> Option<Error> {
 
 pub use s3lite_types::reloc::iam::IamRevision;
 
-pub(crate) async fn load_iam_revision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<IamRevision> {
+pub async fn load_iam_revision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<IamRevision> {
     let mut revision = IamRevision::default();
     match store.load_iam_config(ctx, &mut revision, path).await {
         Err(error) if !s3lite_errkit::has(&error, &ConfigError::NotFound) => Err(error),

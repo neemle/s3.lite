@@ -111,7 +111,7 @@ pub(crate) async fn stop_site_run(app: &'static AppState, ctx: &Ctx, reader: &Ne
     sample
 }
 
-pub(crate) async fn site_netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> admin_types::SiteNetPerfNodeResult {
+pub async fn site_netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> admin_types::SiteNetPerfNodeResult {
     let reader = NetperfReader::random();
 
     let cluster_infos = match app.repl.site_replication_sys.get_cluster_info().await {

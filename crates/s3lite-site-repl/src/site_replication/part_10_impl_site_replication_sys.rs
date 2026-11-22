@@ -262,7 +262,7 @@ fn targets_to_remove(replication: &ReplState, endpoints: &[String], unlink_self:
     let points_to_endpoint = |target: &admin_types::BucketTarget| {
         endpoints.iter().any(|endpoint| {
             let endpoint_url = url::Url::parse(endpoint).unwrap();
-            target.endpoint == url_host(&endpoint_url) && target.secure == (endpoint_url.scheme() == "https") && target.type_ == admin_types::REPLICATION_SERVICE
+            target.endpoint == site_url_host(&endpoint_url) && target.secure == (endpoint_url.scheme() == "https") && target.type_ == admin_types::REPLICATION_SERVICE
         })
     };
     // all remote targets from self are to be delinked
@@ -270,18 +270,6 @@ fn targets_to_remove(replication: &ReplState, endpoints: &[String], unlink_self:
 }
 
 // Other helpers
-
-pub(crate) fn get_site_client(deps: SrDeps, endpoint: &str, access_key: &str, secret_key: &str) -> Result<SiteClient> {
-    let ep_url = url::Url::parse(endpoint)?;
-    if deps.repl.bucket_target_sys.is_offline(&ep_url) {
-        return Err(RemoteTargetConnectionErr {
-            endpoint: ep_url.to_string(),
-            err: Some(anyhow!("remote target is offline for endpoint {ep_url}").into()), ..Default::default()
-        }
-        .into());
-    }
-    SiteClient::dial(deps, ep_url.scheme(), &url_host(&ep_url), access_key, secret_key)
-}
 
 pub(crate) fn get_s3_client(replication: &ReplState, pc: &admin_types::PeerSite) -> Result<s3_client::Client> {
     let ep = url::Url::parse(&pc.endpoint)?;
@@ -294,7 +282,7 @@ pub(crate) fn get_s3_client(replication: &ReplState, pc: &admin_types::PeerSite)
     }
 
     s3_client::new(
-        &url_host(&ep),
+        &site_url_host(&ep),
         s3_client::Options {
             creds: credentials::new_static_v4(&pc.access_key, &pc.secret_key, ""),
             secure: ep.scheme() == "https",

@@ -49,9 +49,9 @@ pub(crate) fn load_cluster_iam_metrics(app: &AppState, _: &Ctx, metrics: &mut Me
     for store in app.iam.iam_sys.try_store().iter() {
         metrics.set(REVOCATION_RECORDS, store.revision_index().count() as f64, &[]);
     }
-    metrics.set(REVOCATION_HEAL_FAILURES, app.repl.site_replication_sys.iam_revision_metrics.heal_failures.load(Ordering::SeqCst) as f64, &[]);
-    metrics.set(REVOCATION_HEAL_DURATION_MILLIS, app.repl.site_replication_sys.iam_revision_metrics.heal_duration_millis.load(Ordering::SeqCst) as f64, &[]);
-    metrics.set(REVOCATION_HEAL_LAST_SUCCESS, app.repl.site_replication_sys.iam_revision_metrics.heal_last_success.load(Ordering::SeqCst) as f64, &[]);
+    metrics.set(REVOCATION_HEAL_FAILURES, app.repl.site_replication_sys.iam_revision_metrics().heal_failures.load(Ordering::SeqCst) as f64, &[]);
+    metrics.set(REVOCATION_HEAL_DURATION_MILLIS, app.repl.site_replication_sys.iam_revision_metrics().heal_duration_millis.load(Ordering::SeqCst) as f64, &[]);
+    metrics.set(REVOCATION_HEAL_LAST_SUCCESS, app.repl.site_replication_sys.iam_revision_metrics().heal_last_success.load(Ordering::SeqCst) as f64, &[]);
     metrics.set(LAST_SYNC_DURATION_MILLIS, app.iam.iam_sys.last_refresh_duration_milliseconds() as f64, &[]);
     // Go: (*AuthNPlugin)(nil).Metrics() returns empty metrics when no plugin is configured
     let plugin_auth_n_metrics = app.iam.auth_n_plugin.as_ref().map_or_default(|plugin| plugin.metrics());

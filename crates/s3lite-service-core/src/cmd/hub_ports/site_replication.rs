@@ -5,6 +5,7 @@ use crate::prelude::*;
 use crate::admin_types;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
+use std::time::Duration;
 use s3lite_time::Timestamp;
 use s3lite_sitepb::pb;
 
@@ -102,7 +103,21 @@ pub trait SitePeerReplicationOperations: Send + Sync {
     async fn get_idp_settings(&self) -> admin_types::IDPSettings;
 }
 
-/// Everything the hub offers, as the one object the process state holds; consumers upcast it to the narrow trait they need.
-pub trait SiteReplicationHandle: SiteReplicationState + SiteReplicationHooks + SiteReplicationAdministration + SiteResyncControl + SiteReplicationHealing + SitePeerIamHandlers + SitePeerCredentialHandlers + SiteReplicationDiagnostics + SiteReplicationWiring + SitePeerRpcOperations + SitePeerReplicationOperations + Send + Sync {}
+/// The counters of the IAM revision healer (metrics).
+pub trait SiteIamRevisionMetrics: Send + Sync {
+    fn iam_revision_metrics(&self) -> &IamRevisionMetrics;
+}
 
-impl<T: SiteReplicationState + SiteReplicationHooks + SiteReplicationAdministration + SiteResyncControl + SiteReplicationHealing + SitePeerIamHandlers + SitePeerCredentialHandlers + SiteReplicationDiagnostics + SiteReplicationWiring + SitePeerRpcOperations + SitePeerReplicationOperations + Send + Sync> SiteReplicationHandle for T {}
+/// Loading the persisted configuration (start-up and the peer reload signal) and the site network test.
+#[async_trait::async_trait]
+pub trait SiteReplicationStartup: Send + Sync {
+    /// Load the site replication configuration from the object layer.
+    async fn initialize(self: Arc<Self>, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) -> Result<()>;
+    /// Network test between the sites.
+    async fn netperf(&self, duration: Duration) -> Result<admin_types::SiteNetPerfResult>;
+}
+
+/// Everything the hub offers, as the one object the process state holds; consumers upcast it to the narrow trait they need.
+pub trait SiteReplicationHandle: SiteReplicationStartup + SiteIamRevisionMetrics + SiteReplicationState + SiteReplicationHooks + SiteReplicationAdministration + SiteResyncControl + SiteReplicationHealing + SitePeerIamHandlers + SitePeerCredentialHandlers + SiteReplicationDiagnostics + SiteReplicationWiring + SitePeerRpcOperations + SitePeerReplicationOperations + Send + Sync {}
+
+impl<T: SiteReplicationStartup + SiteIamRevisionMetrics + SiteReplicationState + SiteReplicationHooks + SiteReplicationAdministration + SiteResyncControl + SiteReplicationHealing + SitePeerIamHandlers + SitePeerCredentialHandlers + SiteReplicationDiagnostics + SiteReplicationWiring + SitePeerRpcOperations + SitePeerReplicationOperations + Send + Sync> SiteReplicationHandle for T {}

@@ -193,14 +193,14 @@ impl SiteReplicationSys {
         let stale_targets = targets.targets.iter().filter(|target| {
             target.source_bucket == bucket
                 && target.target_bucket == bucket
-                && target.endpoint == url_host(&prev_endpoint)
+                && target.endpoint == site_url_host(&prev_endpoint)
                 && target.secure == (prev_endpoint.scheme() == "https")
                 && target.type_ == admin_types::REPLICATION_SERVICE
         });
         for target in stale_targets {
             let mut bucket_target = target.clone();
             bucket_target.secure = endpoint.scheme() == "https";
-            bucket_target.endpoint = url_host(&endpoint);
+            bucket_target.endpoint = site_url_host(&endpoint);
             if peer.default_bandwidth.is_set && target.bandwidth_limit == 0 {
                 bucket_target.bandwidth_limit = peer.default_bandwidth.limit as i64;
             }
@@ -287,4 +287,3 @@ impl SiteReplicationSys {
     }
 }
 
-pub(crate) const SITE_HEAL_TIME_INTERVAL: Duration = Duration::from_secs(30);

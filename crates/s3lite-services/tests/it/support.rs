@@ -124,7 +124,7 @@ pub fn wire(app: &'static AppState) {
     init_metrics_resource(app);
     init_metrics_v2(app);
     *app.tele.console_sys.write() = Some(new_console_logger(&ctx, Box::new(std::io::sink())));
-    app.repl.site_replication_sys.set_deps(SrDeps::of(app));
+    install_site_replication(app);
     *app.repl.bucket_target_sys.write() = Some(new_bucket_target_sys(GLOBAL_CONTEXT.clone(), app));
     *app.tiers.tier_config_mgr.write() = Some(Arc::new(new_tier_config_mgr(app)));
     *app.ilm.transition_state.write() = Some(new_transition_state(GLOBAL_CONTEXT.clone(), app));

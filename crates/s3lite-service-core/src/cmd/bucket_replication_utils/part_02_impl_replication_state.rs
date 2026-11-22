@@ -246,9 +246,9 @@ pub struct ResyncOpts {
 pub struct ResyncStatusType(pub i32);
 
 /// NoResync - no resync in progress
-pub(crate) const NO_RESYNC: ResyncStatusType = ResyncStatusType(0);
+pub const NO_RESYNC: ResyncStatusType = ResyncStatusType(0);
 /// ResyncPending - resync pending
-pub(crate) const RESYNC_PENDING: ResyncStatusType = ResyncStatusType(1);
+pub const RESYNC_PENDING: ResyncStatusType = ResyncStatusType(1);
 /// ResyncCanceled - resync canceled
 pub const RESYNC_CANCELED: ResyncStatusType = ResyncStatusType(2);
 /// ResyncStarted -  resync in progress

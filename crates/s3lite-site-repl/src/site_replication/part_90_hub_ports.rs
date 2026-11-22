@@ -6,6 +6,7 @@ use crate::prelude::*;
 use crate::admin_types;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
+use std::time::Duration;
 use s3lite_time::Timestamp;
 use s3lite_sitepb::pb;
 
@@ -169,5 +170,21 @@ impl SitePeerReplicationOperations for SiteReplicationSys {
     }
     async fn get_idp_settings(&self) -> admin_types::IDPSettings {
         SiteReplicationSys::get_idp_settings(self).await
+    }
+}
+
+impl SiteIamRevisionMetrics for SiteReplicationSys {
+    fn iam_revision_metrics(&self) -> &IamRevisionMetrics {
+        &self.iam_revision_metrics
+    }
+}
+
+#[async_trait::async_trait]
+impl SiteReplicationStartup for SiteReplicationSys {
+    async fn initialize(self: Arc<Self>, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) -> Result<()> {
+        SiteReplicationSys::initialize(self, ctx, obj_api).await
+    }
+    async fn netperf(&self, duration: Duration) -> Result<admin_types::SiteNetPerfResult> {
+        SiteReplicationSys::netperf(self, duration).await
     }
 }

@@ -25,6 +25,7 @@ mod part_20_impl_site_replication_sys;
 mod part_21_impl_site_replication_sys;
 mod part_22_impl_site_replication_sys;
 mod part_23_stale_bucket_create;
+mod part_91_stem_impls;
 mod part_90_hub_ports;
 #[cfg(test)]
 mod tests;
@@ -44,3 +45,4 @@ pub use part_20_impl_site_replication_sys::*;
 pub(crate) use part_21_impl_site_replication_sys::*;
 pub use part_22_impl_site_replication_sys::*;
 pub use part_23_stale_bucket_create::*;
+pub use part_91_stem_impls::*;

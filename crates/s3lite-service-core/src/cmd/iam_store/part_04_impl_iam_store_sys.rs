@@ -215,7 +215,7 @@ impl IAMStoreSys {
     }
 
     // listGroups - lists groups - fetch groups from cache
-    pub(crate) async fn list_cached_groups(&self, _ctx: &Ctx) -> Result<Vec<String>> {
+    pub async fn list_cached_groups(&self, _ctx: &Ctx) -> Result<Vec<String>> {
         let cache = self.rlock();
 
         let mut groups: Vec<String> = Vec::new();

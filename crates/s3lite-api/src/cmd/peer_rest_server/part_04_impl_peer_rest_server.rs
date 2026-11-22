@@ -163,7 +163,9 @@ impl PeerRESTServer {
         let Some(object_api) = self.app.infra.object_layer() else {
             return (grid::NoPayload::default(), Self::not_initialized());
         };
-        peers_log_if(&Ctx::background(), self.app.repl.site_replication_sys.clone().initialize(&Ctx::background(), object_api.clone()).await.err().as_ref(), &[]);
+        if let Some(system) = self.app.repl.site_replication_sys.clone() {
+            peers_log_if(&Ctx::background(), system.initialize(&Ctx::background(), object_api.clone()).await.err().as_ref(), &[]);
+        }
         (grid::NoPayload::default(), None)
     }
 

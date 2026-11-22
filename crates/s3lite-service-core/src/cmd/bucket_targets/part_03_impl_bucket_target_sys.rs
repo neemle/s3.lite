@@ -288,7 +288,7 @@ impl BucketTargetSys {
     }
 
     /// getRemoteARNForPeer returns the remote target for a peer site in site replication
-    pub(crate) fn get_remote_arn_for_peer(&self, bucket: &str, peer: &admin_types::PeerInfo) -> String {
+    pub fn get_remote_arn_for_peer(&self, bucket: &str, peer: &admin_types::PeerInfo) -> String {
         let _guard = self.r_lock();
         let targets = self.targets_map.lock().get(bucket).cloned().unwrap_or_default();
         let peer_url = url::Url::parse(&peer.endpoint).ok();
