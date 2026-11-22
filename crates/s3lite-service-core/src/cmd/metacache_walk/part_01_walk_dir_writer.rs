@@ -1,3 +1,5 @@
+use s3lite_kernel::domain::kernel::pathjoin::has_suffix_byte;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use super::super::*;
 use crate::prelude::*;
 use anyhow::Error;

@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/metrics_v3_system_cpu` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::TeleState;
 use crate::cmd::CPU_IDLE;
 use crate::cmd::CPU_IO_WAIT;
 use crate::cmd::CPU_SUBSYSTEM;

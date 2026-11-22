@@ -122,7 +122,7 @@ pub async fn metrics_request_authenticate_with(auth: &AuthCtx<'_>, ctx: &Ctx, re
 async fn session_identity(auth: &AuthCtx<'_>, ctx: &Ctx, request: &ReqHead, claims: &mut xjwt::MapClaims, user: UserIdentity) -> Result<(Vec<String>, bool)> {
     let user_credentials = user.credentials;
     // get embedded claims
-    let (embedded_claims, s3_error) = sigv4_verify::check_claims_from_token(auth, ctx, &get_session_token(request), &user_credentials);
+    let (embedded_claims, s3_error) = crate::cmd::check_claims_from_token(auth, ctx, &get_session_token(request), &user_credentials);
     if s3_error != ERR_NONE {
         return Err(AuthTokenError::Authentication.into());
     }

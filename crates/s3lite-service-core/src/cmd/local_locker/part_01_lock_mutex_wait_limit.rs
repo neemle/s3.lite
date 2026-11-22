@@ -1,3 +1,4 @@
+use crate::internal::dsync;
 use super::super::*;
 use crate::prelude::*;
 use crate::cmd::LocalLocker;
