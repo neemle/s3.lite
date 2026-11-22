@@ -1,6 +1,8 @@
 //! Items lowered out of `cmd/object_api_utils/part_03_get_compressed_offsets` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::lowered::cmd_encryption_v1_part_03_impl_object_info::ObjectInfoEncRange;
 use s3lite_types::cmd::HTTPRangeSpecMethods;
+use crate::cmd::lowered::cmd_object_api_utils_part_04_impl_get_object_reader::ObjectInfoCompressionIndex;
 use crate::cmd::ConfigState;
 use std::sync::Arc;
 use crate::cmd::BlocksRequest;
@@ -100,27 +102,6 @@ impl CompressedStart {
             self.part_skip -= uncompressed_block;
         }
     }
-}
-
-// NewGetObjectReaderFromReader sets up a GetObjectReader with a given
-// reader. This ignores any object properties.
-pub async fn new_get_object_reader_from_reader(
-    reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
-    oi: ObjectInfo,
-    options: &ObjectOptions,
-    cleanup_fns: Vec<Box<dyn FnOnce() + Send>>,
-) -> Result<GetObjectReader> {
-    if let Some(precondition) = options.check_precond_fn.as_ref()
-        && precondition(oi.clone()).await {
-            run_cleanups(cleanup_fns);
-            return Err(PreConditionFailed {}.into());
-        }
-    Ok(GetObjectReader {
-        obj_info: oi,
-        reader,
-        clean_up_fns: cleanup_fns,
-        once: std::sync::Once::new(),
-    })
 }
 
 /// Calls the cleanup functions of a reader that could not be built, the last registered first.

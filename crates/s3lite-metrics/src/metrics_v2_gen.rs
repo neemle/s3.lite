@@ -5,9 +5,11 @@
 
 
 use s3lite_service_core::cmd::MetricName;
-use s3lite_service_core::cmd::MetricNamespace;
+use s3lite_api_vocabulary::MetricNamespace;
 use s3lite_service_core::cmd::MetricSubsystem;
-use s3lite_service_core::cmd::MetricTypeV2;
+use s3lite_api_vocabulary::MetricTypeV2;
+use crate::MetricsGroupOpts;
+use crate::MetricsGroupV2;
 use anyhow::Result;
 pub fn metric_name_marshal_msg(value: &MetricName, bytes: Vec<u8>) -> Result<Vec<u8>> {
     let output = bytes;
@@ -47,6 +49,142 @@ pub fn metric_type_v2_unmarshal_msg<'a>(value: &mut MetricTypeV2, bytes: &'a [u8
 
 
 
+impl MetricsGroupOpts {
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut output = msgp::append_map_header(bytes, 12);
+        output = self.encode_fields_1(output)?;
+        output = self.encode_fields_2(output)?;
+        Ok(output)
+    }
 
+    fn encode_fields_1(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+        output = msgp::append_string(output, "dependGlobalObjectAPI");
+        output = msgp::append_bool(output, self.depend_global_object_api);
+        output = msgp::append_string(output, "dependGlobalAuthNPlugin");
+        output = msgp::append_bool(output, self.depend_global_auth_n_plugin);
+        output = msgp::append_string(output, "dependGlobalSiteReplicationSys");
+        output = msgp::append_bool(output, self.depend_global_site_replication_sys);
+        output = msgp::append_string(output, "dependGlobalNotificationSys");
+        output = msgp::append_bool(output, self.depend_global_notification_sys);
+        output = msgp::append_string(output, "dependGlobalKMS");
+        output = msgp::append_bool(output, self.depend_global_kms);
+        output = msgp::append_string(output, "bucketOnly");
+        output = msgp::append_bool(output, self.bucket_only);
+        output = msgp::append_string(output, "dependGlobalLambdaTargetList");
+        output = msgp::append_bool(output, self.depend_global_lambda_target_list);
+        output = msgp::append_string(output, "dependGlobalIAMSys");
+        output = msgp::append_bool(output, self.depend_global_iam_sys);
+        output = msgp::append_string(output, "dependGlobalLockServer");
+        output = msgp::append_bool(output, self.depend_global_lock_server);
+        output = msgp::append_string(output, "dependGlobalIsDistErasure");
+        output = msgp::append_bool(output, self.depend_global_is_dist_erasure);
+        output = msgp::append_string(output, "dependGlobalBackgroundHealState");
+        output = msgp::append_bool(output, self.depend_global_background_heal_state);
+        Ok(output)
+    }
 
+    fn encode_fields_2(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+        output = msgp::append_string(output, "dependBucketTargetSys");
+        output = msgp::append_bool(output, self.depend_bucket_target_sys);
+        Ok(output)
+    }
 
+    /// UnmarshalMsg implements msgp.Unmarshaler
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::read_map_fields(self, bytes, METRICS_GROUP_OPTS_FIELDS)
+    }
+
+    fn decode_field_depend_global_object_api<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.depend_global_object_api, msgp::read_bool_bytes), &["dependGlobalObjectAPI"])
+    }
+
+    fn decode_field_depend_global_auth_n_plugin<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.depend_global_auth_n_plugin, msgp::read_bool_bytes), &["dependGlobalAuthNPlugin"])
+    }
+
+    fn decode_field_depend_global_site_replication_sys<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.depend_global_site_replication_sys, msgp::read_bool_bytes), &["dependGlobalSiteReplicationSys"])
+    }
+
+    fn decode_field_depend_global_notification_sys<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.depend_global_notification_sys, msgp::read_bool_bytes), &["dependGlobalNotificationSys"])
+    }
+
+    fn decode_field_depend_global_kms<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.depend_global_kms, msgp::read_bool_bytes), &["dependGlobalKMS"])
+    }
+
+    fn decode_field_bucket_only<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.bucket_only, msgp::read_bool_bytes), &["bucketOnly"])
+    }
+
+    fn decode_field_depend_global_lambda_target_list<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.depend_global_lambda_target_list, msgp::read_bool_bytes), &["dependGlobalLambdaTargetList"])
+    }
+
+    fn decode_field_depend_global_iam_sys<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.depend_global_iam_sys, msgp::read_bool_bytes), &["dependGlobalIAMSys"])
+    }
+
+    fn decode_field_depend_global_lock_server<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.depend_global_lock_server, msgp::read_bool_bytes), &["dependGlobalLockServer"])
+    }
+
+    fn decode_field_depend_global_is_dist_erasure<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.depend_global_is_dist_erasure, msgp::read_bool_bytes), &["dependGlobalIsDistErasure"])
+    }
+
+    fn decode_field_depend_global_background_heal_state<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.depend_global_background_heal_state, msgp::read_bool_bytes), &["dependGlobalBackgroundHealState"])
+    }
+
+    fn decode_field_depend_bucket_target_sys<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.depend_bucket_target_sys, msgp::read_bool_bytes), &["dependBucketTargetSys"])
+    }
+}
+
+const METRICS_GROUP_OPTS_FIELDS: &[msgp::FieldDecoder<MetricsGroupOpts>] = &[
+    msgp::FieldDecoder { name: "dependGlobalObjectAPI", bit: 0, decode: MetricsGroupOpts::decode_field_depend_global_object_api },
+    msgp::FieldDecoder { name: "dependGlobalAuthNPlugin", bit: 0, decode: MetricsGroupOpts::decode_field_depend_global_auth_n_plugin },
+    msgp::FieldDecoder { name: "dependGlobalSiteReplicationSys", bit: 0, decode: MetricsGroupOpts::decode_field_depend_global_site_replication_sys },
+    msgp::FieldDecoder { name: "dependGlobalNotificationSys", bit: 0, decode: MetricsGroupOpts::decode_field_depend_global_notification_sys },
+    msgp::FieldDecoder { name: "dependGlobalKMS", bit: 0, decode: MetricsGroupOpts::decode_field_depend_global_kms },
+    msgp::FieldDecoder { name: "bucketOnly", bit: 0, decode: MetricsGroupOpts::decode_field_bucket_only },
+    msgp::FieldDecoder { name: "dependGlobalLambdaTargetList", bit: 0, decode: MetricsGroupOpts::decode_field_depend_global_lambda_target_list },
+    msgp::FieldDecoder { name: "dependGlobalIAMSys", bit: 0, decode: MetricsGroupOpts::decode_field_depend_global_iam_sys },
+    msgp::FieldDecoder { name: "dependGlobalLockServer", bit: 0, decode: MetricsGroupOpts::decode_field_depend_global_lock_server },
+    msgp::FieldDecoder { name: "dependGlobalIsDistErasure", bit: 0, decode: MetricsGroupOpts::decode_field_depend_global_is_dist_erasure },
+    msgp::FieldDecoder { name: "dependGlobalBackgroundHealState", bit: 0, decode: MetricsGroupOpts::decode_field_depend_global_background_heal_state },
+    msgp::FieldDecoder { name: "dependBucketTargetSys", bit: 0, decode: MetricsGroupOpts::decode_field_depend_bucket_target_sys },
+];
+
+impl MetricsGroupV2 {
+    /// MarshalMsg implements msgp.Marshaler
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let mut output = msgp::append_map_header(bytes, 2);
+        output = msgp::append_string(output, "cacheInterval");
+        output = msgp::append_duration(output, self.cache_interval.as_nanos() as i64);
+        output = msgp::append_string(output, "metricsGroupOpts");
+        output = self.metrics_group_opts.marshal_msg(output)?;
+        Ok(output)
+    }
+
+    /// UnmarshalMsg implements msgp.Unmarshaler
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::read_map_fields(self, bytes, METRICS_GROUP_V2_FIELDS)
+    }
+
+    fn decode_field_cache_interval<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.cache_interval, msgp::read_duration_bytes), &["cacheInterval"])
+    }
+
+    fn decode_field_metrics_group_opts<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        msgp::wrap(self.metrics_group_opts.unmarshal_msg(bytes), &["metricsGroupOpts"])
+    }
+}
+
+const METRICS_GROUP_V2_FIELDS: &[msgp::FieldDecoder<MetricsGroupV2>] = &[
+    msgp::FieldDecoder { name: "cacheInterval", bit: 0, decode: MetricsGroupV2::decode_field_cache_interval },
+    msgp::FieldDecoder { name: "metricsGroupOpts", bit: 0, decode: MetricsGroupV2::decode_field_metrics_group_opts },
+];

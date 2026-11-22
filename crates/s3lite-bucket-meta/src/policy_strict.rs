@@ -1,7 +1,10 @@
 //! PORT OF go-src/cmd/policy-strict.go (159 lines)
 #![warn(unused_must_use)]
+use serde::Deserialize;
+use s3lite_service_core::cmd::RawMessage;
 use anyhow::Result;
-use s3lite_service_core::cmd::validate_strict_iam_policy_wire;
+use serde::Serialize;
+use s3lite_service_core::cmd::bytes_trim_space;
 use serde_json::value::RawValue;
 use s3lite_policy::domain::policy;
 
@@ -12,12 +15,61 @@ pub const MAX_BUCKET_POLICY_SIZE: i64 = 20 * s3lite_kernel::domain::kernel::unit
 pub const MAX_BUCKET_CORS_SIZE: i64 = 64 * s3lite_kernel::domain::kernel::units::KIB;
 
 
+// TODO(port): `omitempty` on json.RawMessage fields is expressed via skip_serializing_if + default.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[serde(rename = "strictIAMStatementWire")]
+pub struct StrictIAMStatementWire {
+    #[serde(rename = "Sid", default, skip_serializing_if = "policy::ID::is_empty")]
+    pub sid: policy::ID,
+    #[serde(rename = "Effect", default)]
+    pub effect: policy::Effect,
+    #[serde(rename = "Action", default, skip_serializing_if = "Option::is_none")]
+    pub actions: RawMessage,
+    #[serde(rename = "NotAction", default, skip_serializing_if = "Option::is_none")]
+    pub not_actions: RawMessage,
+    #[serde(rename = "Resource", default, skip_serializing_if = "Option::is_none")]
+    pub resources: RawMessage,
+    #[serde(rename = "NotResource", default, skip_serializing_if = "Option::is_none")]
+    pub not_resources: RawMessage,
+    #[serde(rename = "Condition", default, skip_serializing_if = "Option::is_none")]
+    pub conditions: RawMessage,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[serde(rename = "strictIAMPolicyWire")]
+pub struct StrictIAMPolicyWire {
+    #[serde(rename = "ID", default, skip_serializing_if = "policy::ID::is_empty")]
+    pub id: policy::ID,
+    #[serde(rename = "Version", default)]
+    pub version: String,
+    #[serde(rename = "Statement", default)]
+    pub statements: Vec<StrictIAMStatementWire>,
+}
 
 
 
 
 
-
+pub fn validate_strict_iam_policy_wire(data: &[u8]) -> Result<Vec<u8>> {
+    let trimmed = bytes_trim_space(data);
+    if trimmed.is_empty() || trimmed[0] != b'{' {
+        return Err(policy::errorf("policy must be a JSON object"));
+    }
+    // dec.DisallowUnknownFields() is expressed with #[serde(deny_unknown_fields)]
+    let mut dec = serde_json::Deserializer::from_slice(trimmed);
+    let _wire: StrictIAMPolicyWire = match <StrictIAMPolicyWire as Deserialize>::deserialize(&mut dec) {
+        Err(error) => return Err(policy::errorf(&error.to_string())),
+        Ok(w) => w,
+    };
+    match <serde_json::Value as Deserialize>::deserialize(&mut dec) {
+        Err(error) if error.is_eof() => {}
+        Ok(_) => return Err(policy::errorf("unexpected trailing JSON data in policy")),
+        Err(error) => return Err(policy::errorf(&error.to_string())),
+    }
+    Ok(trimmed.to_vec())
+}
 
 pub fn parse_policy_strict_bytes(data: &[u8]) -> Result<policy::Policy> {
     let trimmed = validate_strict_iam_policy_wire(data)?;
@@ -33,5 +85,11 @@ pub fn parse_session_policy_strict_bytes(data: &[u8]) -> Result<policy::Policy> 
     policy::parse_config_strict(&mut std::io::Cursor::new(trimmed))
 }
 
+// Snapshot imports retain supported historical policy semantics while rejecting
+// unknown JSON fields that could silently discard restrictions.
+pub fn parse_policy_snapshot_bytes(data: &[u8]) -> Result<policy::Policy> {
+    let trimmed = validate_strict_iam_policy_wire(data)?;
+    policy::parse_config(&mut std::io::Cursor::new(trimmed))
+}
 
 

@@ -1,12 +1,5 @@
 //! Items lowered out of `cmd/auth_handler_unread_tags/part_01_with_scoped_req_object` so that the crates form a DAG (services split, phase A).
 
-use crate::cmd::INHERITED_POLICY_TYPE;
-use crate::cmd::SESSION_POLICY_NAME_EXTRACTED;
-use crate::cmd::iam_policy_claim_name_sa;
-use s3lite_kernel::domain::kernel::arn;
-use s3lite_types::domain::types::IamError;
-use s3lite_types::reloc::iam::new_mapped_policy;
-use crate::cmd::IAMSys;
 use s3lite_types::reloc::api_errors::APIErrorCode;
 use crate::cmd::AuthCtx;
 use s3lite_types::reloc::api_errors::ERR_ACCESS_DENIED;
@@ -186,68 +179,4 @@ pub async fn authorize_versioned_request_with_tag_candidates(auth: &AuthCtx<'_>,
         }
     }
     s3_err
-}
-
-impl IAMSys {
-    // The names of the policies that apply to the credential; none when they cannot be determined.
-    pub async fn explicit_deny_policy_names(&self, cred: &auth::Credentials, derived: bool) -> Option<Vec<String>> {
-        let name = if derived { &cred.parent_user } else { &cred.access_key };
-        let store = self.store();
-        let cache = store.rlock();
-        let role_arn = (policy::Args { claims: cred.claims.clone(), ..Default::default() }).get_role_arn();
-        if *name == self.auth.iam.active_cred.read().access_key {
-            return Some(Vec::new());
-        }
-        if derived && !role_arn.is_empty() {
-            let parsed = arn::parse_text(&role_arn).ok()?;
-            return Some(new_mapped_policy(&self.roles_map.read().get(&parsed).cloned().unwrap_or_default()).to_slice());
-        }
-        let no_such_policy = IamError::NoSuchPolicy.to_string();
-        let mut names = match cache.policy_db_get(&*store, name, false, false).await {
-            Ok((names, _)) => names,
-            Err(error) if error.to_string() == no_such_policy => Vec::new(),
-            Err(_) => return None,
-        };
-        let groups = match cache.policy_db_get_groups(&*store, !names.is_empty(), &cred.groups).await {
-            Ok(groups) => groups,
-            Err(error) if error.to_string() == no_such_policy => Vec::new(),
-            Err(_) => return None,
-        };
-        names.extend(groups);
-        if derived && names.is_empty() {
-            let (claims, _) = policy::get_policies_from_claims(&cred.claims, &self.iam_policy_claim_name_open_id());
-            names = claims.to_slice();
-        }
-        Some(names)
-    }
-
-    pub async fn policy_sets_for_explicit_deny(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>> {
-        let derived = cred.is_temp() || cred.is_service_account();
-        let Some(mut names) = self.explicit_deny_policy_names(cred, derived).await else {
-            return Vec::new();
-        };
-
-        let mut sets: Vec<Vec<policy::Policy>> = vec![Vec::new()];
-        names.sort();
-        names.dedup();
-        if !names.is_empty()
-            && let Ok((available, merged)) = self.store().merge_all_policies(&names.join(",")).await
-                && !available.is_empty() {
-                    sets[0].push(merged);
-                }
-        if let Some(session_policy) = session_policy_of(cred, derived) {
-            sets.push(vec![session_policy]);
-        }
-        sets
-    }
-}
-
-// The session policy that a temporary or service account credential carries in its claims.
-pub fn session_policy_of(cred: &auth::Credentials, derived: bool) -> Option<policy::Policy> {
-    let inherits_parent_policy = !cred.is_temp() && cred.claims.get(&iam_policy_claim_name_sa()).and_then(|claim| claim.as_str()) == Some(INHERITED_POLICY_TYPE);
-    if !derived || inherits_parent_policy {
-        return None;
-    }
-    let encoded = cred.claims.get(SESSION_POLICY_NAME_EXTRACTED.as_str()).and_then(|claim| claim.as_str())?;
-    policy::parse_config(&mut std::io::Cursor::new(encoded.as_bytes())).ok()
 }

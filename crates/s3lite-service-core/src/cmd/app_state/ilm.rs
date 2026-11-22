@@ -1,5 +1,6 @@
 //! AppState context `ilm`: Lifecycle system, expiry and transition state, restore capability.
 #![warn(unused_must_use)]
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;

@@ -3,7 +3,7 @@ use s3lite_types::cmd::BucketReplicationStat;
 use s3lite_types::cmd::BucketStats;
 use s3lite_types::cmd::BucketUsageInfo;
 use std::collections::HashMap;
-use s3lite_service_core::cmd::MetricV2;
+use s3lite_api_vocabulary::MetricV2;
 use crate::QUOTA_SUBSYSTEM;
 use s3lite_admin_types as admin_types;
 

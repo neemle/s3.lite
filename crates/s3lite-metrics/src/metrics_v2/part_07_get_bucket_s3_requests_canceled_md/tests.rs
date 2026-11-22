@@ -1,7 +1,7 @@
 //! The scanner and lifecycle metrics of a node, and the IAM metrics that need no running IAM.
 
 use s3lite_service_core::cmd::AppState;
-use s3lite_service_core::cmd::MetricV2;
+use s3lite_api_vocabulary::MetricV2;
 use crate::get_ilm_node_metrics;
 use crate::get_scanner_node_metrics;
 fn app() -> &'static AppState {

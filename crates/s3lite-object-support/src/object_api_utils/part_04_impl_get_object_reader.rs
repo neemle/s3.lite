@@ -1,6 +1,5 @@
 use crate::COMP_MIN_INDEX_SIZE;
 use crate::COMP_PAD_ENCRYPTED;
-use s3lite_types::cmd::ObjectInfo;
 use anyhow::Result;
 use anyhow::anyhow;
 use s3lite_service_core::cmd::metadata_encrypter;
@@ -29,16 +28,7 @@ pub fn compression_index_encrypter(
     })
 }
 
-pub trait ObjectInfoCompressionIndex {
-    async fn compression_index_decrypt(&self, config: &'static ConfigState, input: &[u8], headers: &::http::HeaderMap) -> Result<Vec<u8>>;
-}
 
-impl ObjectInfoCompressionIndex for ObjectInfo {
-    // compressionIndexDecrypt reverses compressionIndexEncrypter.
-    async fn compression_index_decrypt(&self, config: &'static ConfigState, input: &[u8], headers: &::http::HeaderMap) -> Result<Vec<u8>> {
-        self.metadata_decrypter(config, headers)("compression-index".to_string(), input.to_vec()).await
-    }
-}
 
 // compressOpts are the options for writing compressed data.
 // func init(): on amd64 we have assembly and can use stronger compression.

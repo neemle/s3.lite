@@ -44,7 +44,7 @@ pub(crate) struct NotificationGroup {
 
 // WithNPeers returns a new NotificationGroup with length of errs slice upto nerrs,
 // upon Wait() errors are returned collected from all tasks.
-pub(crate) fn with_n_peers(nerrs: usize) -> NotificationGroup {
+pub fn with_n_peers(nerrs: usize) -> NotificationGroup {
     // a node without peers still has one slot
     let nerrs = nerrs.max(1);
     let worker_pool = Arc::new(workers::new(nerrs).expect("a group has at least one worker"));
@@ -138,14 +138,14 @@ where
 }
 
 /// The context that tags what is logged with the address of the peer it is about.
-pub(crate) fn peer_log_ctx(ctx: &Ctx, tag: &str, address: &str) -> Ctx {
+pub fn peer_log_ctx(ctx: &Ctx, tag: &str, address: &str) -> Ctx {
     let req_info = logger::ReqInfo::default();
     req_info.append_tags(tag, address);
     logger::set_req_info(ctx, req_info)
 }
 
 /// Logs the errors that the peers answered with, once per peer.
-pub(crate) fn log_peer_errors(ctx: &Ctx, peer_errs: &[NotificationPeerErr]) {
+pub fn log_peer_errors(ctx: &Ctx, peer_errs: &[NotificationPeerErr]) {
     for peer_err in peer_errs.iter().filter(|peer_err| peer_err.err.is_some()) {
         let address = peer_err.host.string();
         peers_log_once_if(&peer_log_ctx(ctx, "peerAddress", &address), peer_err.err.as_ref(), &address, &[]);
@@ -229,7 +229,7 @@ impl NotificationSys {
 }
 
 /// Forwards what a peer streams to `to`, until the peer ends its stream or the context is done.
-pub(crate) async fn forward_channel<Item: Send + 'static>(ctx: Ctx, mut from: mpsc::Receiver<Item>, to: mpsc::Sender<Item>) {
+pub async fn forward_channel<Item: Send + 'static>(ctx: Ctx, mut from: mpsc::Receiver<Item>, to: mpsc::Sender<Item>) {
     loop {
         let item = tokio::select! {
             item = from.recv() => item,
@@ -248,7 +248,7 @@ pub(crate) async fn forward_channel<Item: Send + 'static>(ctx: Ctx, mut from: mp
 }
 
 /// Closes `sender` once every task of `tasks` is done: the stream it feeds then ends.
-pub(crate) fn close_when_done<Item: Send + 'static>(mut tasks: tokio::task::JoinSet<()>, sender: mpsc::Sender<Item>) {
+pub fn close_when_done<Item: Send + 'static>(mut tasks: tokio::task::JoinSet<()>, sender: mpsc::Sender<Item>) {
     tokio::spawn(async move {
         while tasks.join_next().await.is_some() {}
         xioutil::safe_close(Some(sender));

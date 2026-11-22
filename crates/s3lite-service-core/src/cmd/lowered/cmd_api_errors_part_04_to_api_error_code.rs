@@ -1,6 +1,5 @@
 //! Items lowered out of `cmd/api_errors/part_04_to_api_error_code` so that the crates form a DAG (services split, phase A).
 
-use s3lite_types::cmd::InsufficientWriteQuorum;
 use s3lite_types::cmd::AllAccessDisabled;
 use s3lite_types::cmd::BucketAlreadyExists;
 use s3lite_types::cmd::BucketAlreadyOwnedByYou;

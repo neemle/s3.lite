@@ -1,6 +1,6 @@
 
 use s3lite_types::cmd::CompletePart;
-use crate::canonicalize_e_tag;
+use s3lite_api_vocabulary::canonicalize_e_tag;
 use s3lite_types::domain::types::get_md5_hash;
 // Multipart meta prefix (moved down into s3lite-types `reloc::misc`: the local drive creates these volumes).
 // The system directory and the volume names derived from it are `SysDirs` (kernel `sysdirs`).
@@ -24,6 +24,11 @@ pub use s3lite_kernel::domain::kernel::objnames::{has_suffix, is_valid_object_na
 // retainSlash - retains slash from a path (moved down into the kernel `objnames`).
 pub use s3lite_kernel::domain::kernel::objnames::retain_slash;
 
+// pathsJoinPrefix - like pathJoin retains trailing SlashSeparator
+// for all elements, prepends them with 'prefix' respectively.
+pub fn paths_join_prefix(prefix: &str, element: &[&str]) -> Vec<String> {
+    element.iter().map(|part| path_join(&[prefix, part])).collect()
+}
 
 pub use s3lite_kernel::domain::kernel::pathjoin::{has_suffix_byte, path_join};
 

@@ -5,7 +5,7 @@ use std::time::Duration;
 use s3lite_service_core::cmd::EpHealth;
 use std::collections::HashMap;
 use s3lite_service_core::cmd::LatencyStat;
-use s3lite_service_core::cmd::MetricV2;
+use s3lite_api_vocabulary::MetricV2;
 use s3lite_types::reloc::replication::QStat;
 use s3lite_types::cmd::ReplQNodeStats;
 use s3lite_types::cmd::TOTAL;

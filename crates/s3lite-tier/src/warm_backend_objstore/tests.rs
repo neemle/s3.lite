@@ -5,7 +5,7 @@ use s3lite_service_core::cmd::CHUNK;
 use s3lite_service_core::cmd::CloudTier;
 use std::time::Duration;
 use std::collections::HashMap;
-use s3lite_object_support::get_opts;
+use s3lite_service_core::cmd::get_opts;
 use s3lite_service_core::cmd::tier_retry_config;
 use async_trait::async_trait;
 use futures::stream::BoxStream;

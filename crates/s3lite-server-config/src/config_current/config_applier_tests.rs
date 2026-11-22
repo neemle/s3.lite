@@ -2,7 +2,7 @@
 //! nothing, so that the lookup meets a store that is there or fails to connect, without a cluster.
 use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
-use s3lite_service_core::cmd::ConfigApplier;
+use crate::ConfigApplier;
 use anyhow::Result;
 use anyhow::anyhow;
 use crate::etcd;

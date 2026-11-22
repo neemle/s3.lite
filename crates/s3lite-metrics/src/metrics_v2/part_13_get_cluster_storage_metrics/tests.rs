@@ -1,15 +1,15 @@
 //! The conversion of v2 metrics into Prometheus samples: counters, gauges and histograms, the samples that break the
 //! naming rules, and the samples of a channel of metrics.
 
-use s3lite_service_core::cmd::COUNTER_METRIC;
-use s3lite_service_core::cmd::DRIVE_SUBSYSTEM;
-use s3lite_service_core::cmd::GAUGE_METRIC;
+use s3lite_tier::COUNTER_METRIC;
+use crate::DRIVE_SUBSYSTEM;
+use s3lite_tier::GAUGE_METRIC;
 use crate::HISTOGRAM_METRIC;
 use std::collections::HashMap;
-use s3lite_service_core::cmd::MetricDescription;
-use s3lite_service_core::cmd::MetricTypeV2;
-use s3lite_service_core::cmd::MetricV2;
-use s3lite_service_core::cmd::NODE_METRIC_NAMESPACE;
+use s3lite_api_vocabulary::MetricDescription;
+use s3lite_api_vocabulary::MetricTypeV2;
+use s3lite_api_vocabulary::MetricV2;
+use s3lite_tier::NODE_METRIC_NAMESPACE;
 use crate::collect_metric;
 use crate::drain_samples;
 fn description(kind: MetricTypeV2) -> MetricDescription {

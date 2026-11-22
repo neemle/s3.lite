@@ -1,9 +1,9 @@
 //! Items lowered out of `cmd/metrics_v2/part_11_get_bucket_usage_metrics` so that the crates form a DAG (services split, phase A).
 
 use crate::CLUSTER_METRIC_NAMESPACE;
-use s3lite_service_core::cmd::GAUGE_METRIC;
+use s3lite_tier::GAUGE_METRIC;
 use crate::ILM_SUBSYSTEM;
-use s3lite_service_core::cmd::MetricDescription;
+use s3lite_api_vocabulary::MetricDescription;
 use crate::TRANSITIONED_BYTES;
 use crate::TRANSITIONED_OBJECTS;
 use crate::TRANSITIONED_VERSIONS;

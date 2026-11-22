@@ -1,4 +1,3 @@
-use s3lite_service_core::cmd::parse_rfc3339_nano;
 use s3lite_service_core::cmd::AuthCtx;
 use s3lite_rpc_proto::cmd::AuthTokenError;
 use s3lite_types::reloc::api_errors::ERR_NONE;
@@ -37,6 +36,10 @@ pub fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
     timestamp.is_zero()
 }
 
+// time.Parse(time.RFC3339Nano, s)
+pub fn parse_rfc3339_nano(text: &str) -> Result<Timestamp> {
+    Ok(Timestamp(DateTime::parse_from_rfc3339(text)?.with_timezone(&Utc)))
+}
 
 // t.Format(time.RFC3339Nano)
 pub fn format_rfc3339_nano(timestamp: &Timestamp) -> String {

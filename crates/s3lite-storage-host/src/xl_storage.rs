@@ -25,6 +25,7 @@ use s3lite_types::cmd::StorageError;
 use s3lite_types::reloc::usage_cache::TierStats;
 use s3lite_types::cmd::XL_STORAGE_FORMAT_FILE_V1;
 use s3lite_xl_storage::cmd::XlStorage;
+use s3lite_service_core::cmd::done;
 use s3lite_types::cmd::get_file_info_versions;
 use s3lite_types::cmd::meta_data_pool_put;
 use s3lite_service_core::cmd::scanner_log_once_if;

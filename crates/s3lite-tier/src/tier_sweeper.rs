@@ -3,7 +3,7 @@
 use s3lite_service_core::cmd::Jentry;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::cmd::TransitionedObject;
-use s3lite_object_support::get_opts;
+use s3lite_service_core::cmd::get_opts;
 use s3lite_ctx::Ctx;
 
 // Copyright (c) 2015-2021 MinIO, Inc.

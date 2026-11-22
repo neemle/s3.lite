@@ -1,11 +1,11 @@
 use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
+use std::time::Duration;
 use s3lite_service_core::cmd::MetricName;
-use s3lite_service_core::cmd::MetricNamespace;
+use s3lite_api_vocabulary::MetricNamespace;
 use s3lite_service_core::cmd::MetricSubsystem;
-use s3lite_service_core::cmd::MetricTypeV2;
-use s3lite_service_core::cmd::MetricsGroupOpts;
-use s3lite_service_core::cmd::MetricsGroupV2;
+use s3lite_api_vocabulary::MetricTypeV2;
+use s3lite_api_vocabulary::MetricV2;
 use std::time::SystemTime;
 use crate::get_batch_jobs_metrics;
 use crate::get_bucket_ttfb_metric;
@@ -137,6 +137,9 @@ pub const S3_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio_s3");
 
 pub const CAPACITY_RAW_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("capacity_raw");
 pub const CAPACITY_USABLE_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("capacity_usable");
+pub const DRIVE_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("drive");
+pub const INTERFACE_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("if");
+pub const MEM_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("mem");
 pub const STORAGE_CLASS_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("storage_class");
 pub const FILE_DESCRIPTOR_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("file_descriptor");
 pub const GO_ROUTINES: MetricSubsystem = Cow::Borrowed("go_routine");
@@ -279,7 +282,31 @@ pub const HISTOGRAM_METRIC: MetricTypeV2 = Cow::Borrowed("histogramMetric");
 
 
 
+// MetricsGroupV2 are a group of metrics that are initialized together.
+#[derive(Default)]
+pub struct MetricsGroupV2 {
+    pub metrics_cache: Option<Arc<cachevalue::Cache<Vec<MetricV2>>>>, // msg:"-"
+    pub cache_interval: Duration,
+    pub metrics_group_opts: MetricsGroupOpts,
+}
 
+// MetricsGroupOpts are a group of metrics opts to be used to initialize the metrics group.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MetricsGroupOpts {
+    pub depend_global_object_api: bool,
+    pub depend_global_auth_n_plugin: bool,
+    pub depend_global_site_replication_sys: bool,
+    pub depend_global_notification_sys: bool,
+    pub depend_global_kms: bool,
+    pub bucket_only: bool,
+    /// Kept for the msgp codec (the Go wire type has the field); nothing depends on a lambda target list any more.
+    pub depend_global_lambda_target_list: bool,
+    pub depend_global_iam_sys: bool,
+    pub depend_global_lock_server: bool,
+    pub depend_global_is_dist_erasure: bool,
+    pub depend_global_background_heal_state: bool,
+    pub depend_bucket_target_sys: bool,
+}
 
 // timeSinceNanos - helper for float64(time.Since(t)) (nanoseconds as float).
 pub fn time_since_nanos(time: impl Into<SystemTime>) -> f64 {

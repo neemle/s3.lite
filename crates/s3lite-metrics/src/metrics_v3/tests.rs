@@ -4,7 +4,7 @@ use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
 use s3lite_types::cmd::BucketUsageInfo;
 use s3lite_metrics_types::CPU_IDLE;
-use s3lite_service_core::cmd::CPU_SUBSYSTEM;
+use s3lite_metrics_types::CPU_SUBSYSTEM;
 use s3lite_types::cmd::DataUsageInfo;
 use s3lite_metrics_types::DriveIOStatMetrics;
 use std::time::Duration;

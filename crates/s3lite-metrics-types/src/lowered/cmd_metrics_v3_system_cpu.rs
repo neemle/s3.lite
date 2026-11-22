@@ -2,7 +2,7 @@
 
 use crate::CPU_IDLE;
 use crate::CPU_IO_WAIT;
-use s3lite_service_core::cmd::CPU_SUBSYSTEM;
+use crate::CPU_SUBSYSTEM;
 use std::collections::HashMap;
 use s3lite_service_core::cmd::MetricName;
 use crate::MetricValues;

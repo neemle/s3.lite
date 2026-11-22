@@ -2,16 +2,10 @@
 
 
 
-use crate::cmd::AppState;
-use std::sync::Arc;
 use serde::Deserialize;
-use std::time::Duration;
 use std::collections::HashMap;
 use crate::cmd::MetricName;
-use crate::cmd::MetricsGroupV2;
 use serde::Serialize;
-pub const RESOURCE_METRICS_CACHE_INTERVAL: Duration = Duration::from_secs(60);
-
 // ResourceMetrics is a map of unique key identifying
 // a resource metric (e.g. reads_per_sec_{node}_{drive})
 // to its data
@@ -48,10 +42,4 @@ pub struct ResourceMetric {
     pub sum: f64,
     #[serde(rename = "Count")]
     pub count: u64,
-}
-
-// srvResourceCollector is the Collector for resource metrics
-pub struct SrvResourceCollector {
-    pub app: &'static AppState,
-    pub metrics_groups: Vec<Arc<MetricsGroupV2>>,
 }

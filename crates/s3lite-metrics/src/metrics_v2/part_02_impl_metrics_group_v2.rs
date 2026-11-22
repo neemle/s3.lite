@@ -1,20 +1,26 @@
+use s3lite_service_core::cmd::AppState;
+use std::sync::Arc;
 use crate::BUCKETS_SUBSYSTEM;
 use crate::BUCKET_METRIC_NAMESPACE;
 use crate::CAPACITY_RAW_SUBSYSTEM;
 use crate::CAPACITY_USABLE_SUBSYSTEM;
 use s3lite_scanner::CLUSTER_METRIC_NAMESPACE;
-use s3lite_service_core::cmd::COUNTER_METRIC;
-use s3lite_service_core::cmd::DRIVE_SUBSYSTEM;
+use s3lite_tier::COUNTER_METRIC;
+use crate::DRIVE_SUBSYSTEM;
 use crate::FREE_BYTES;
 use crate::FREE_INODES;
-use s3lite_service_core::cmd::GAUGE_METRIC;
+use s3lite_tier::GAUGE_METRIC;
 use crate::LAST_ACTIVITY_TIME;
 use crate::LATENCY_MICRO_SEC;
-use s3lite_service_core::cmd::MetricDescription;
-use s3lite_service_core::cmd::NODE_METRIC_NAMESPACE;
+use s3lite_api_vocabulary::MetricDescription;
+use s3lite_api_vocabulary::MetricV2;
+use crate::MetricsGroupOpts;
+use crate::MetricsGroupV2;
+use s3lite_tier::NODE_METRIC_NAMESPACE;
 use crate::OFFLINE_TOTAL;
 use crate::ONLINE_TOTAL;
 use crate::QUOTA_SUBSYSTEM;
+use anyhow::Result;
 use crate::SRV_METRIC_NAMESPACE;
 use crate::STORAGE_CLASS_SUBSYSTEM;
 use crate::TOTAL_BYTES;
@@ -28,7 +34,51 @@ use std::future::Future;
 use std::sync::atomic::Ordering;
 use s3lite_kernel::domain::kernel::cachevalue;
 
+impl MetricsGroupOpts {
+    /// Whether everything that the group depends on is up (a group whose dependencies are not up reports nothing).
+    // `depend_global_background_heal_state` needs no check: the background heal state is a non-nilable Arc in Rust.
+    fn dependencies_are_up(&self, app: &AppState) -> bool {
+        (!self.depend_global_object_api || app.infra.object_layer().is_some())
+            && (!self.depend_global_auth_n_plugin || app.iam.auth_n_plugin.read().is_some())
+            && (!self.depend_global_site_replication_sys || app.repl.site_replication_sys.is_enabled())
+            && (!self.depend_global_notification_sys || app.notify.notification_sys.read().is_some())
+            && (!self.depend_global_kms || app.cfg.kms.read().is_some())
+            && (!self.depend_global_iam_sys || app.iam.iam_sys.read().is_some())
+            && (!self.depend_global_lock_server || app.infra.lock_server.read().is_some())
+            && (!self.depend_global_is_dist_erasure || app.rt.is_dist_erasure.load(Ordering::SeqCst))
+            && (!self.depend_bucket_target_sys || app.repl.bucket_target_sys.read().is_some())
+    }
+}
 
+impl MetricsGroupV2 {
+    // RegisterRead register the metrics populator function to be used
+    // to populate new values upon cache invalidation.
+    pub fn register_read<F, Fut>(&mut self, app: &'static AppState, read: F)
+    where
+        F: Fn(Ctx) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Vec<MetricV2>> + Send + 'static,
+    {
+        let read = Arc::new(read);
+        let metrics_group_opts = self.metrics_group_opts;
+        self.metrics_cache = Some(cachevalue::new_from_func(self.cache_interval,
+            cachevalue::Opts { return_last_good: true, ..Default::default() },
+            Arc::new(move || -> Result<Vec<MetricV2>> {
+                if !metrics_group_opts.dependencies_are_up(app) {
+                    return Ok(vec![]);
+                }
+                Ok(s3lite_rt::block_on(read(GLOBAL_CONTEXT.clone())))
+            }),
+        ));
+    }
+
+    // Get - returns cached value always upton the configured TTL,
+    // once the TTL expires "read()" registered function is called
+    // to return the new values and updated.
+    pub async fn get_value(&self) -> Vec<MetricV2> {
+        let cached = self.metrics_cache.as_ref().unwrap().get_value().unwrap_or_default();
+        cached.iter().map(MetricV2::clone_).collect() // Go: m[i].clone()
+    }
+}
 
 
 

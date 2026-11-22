@@ -29,8 +29,8 @@ url = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 s3s-sigv4 = "=0.17.0"
 jsonwebtoken = { workspace = true }
+hex = { workspace = true }
 scopeguard = { workspace = true }
-which = { workspace = true }
 subtle = { workspace = true }
 
 [lints]

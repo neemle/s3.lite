@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+s3lite-api-vocabulary = { path = "../s3lite-api-vocabulary" }
 s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-config = { path = "../s3lite-config" }
 s3lite-crypto = { path = "../s3lite-crypto" }
@@ -35,19 +36,13 @@ futures = { workspace = true }
 async-trait = { workspace = true }
 bytes = { workspace = true }
 anyhow = { workspace = true }
-serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 http = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 hmac = { workspace = true }
 rand = { workspace = true }
-base64 = { workspace = true }
 hex = { workspace = true }
 uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 chrono = { workspace = true, features = ["serde"] }
-regex = { workspace = true }
-parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
-zip = { workspace = true }
-which = { workspace = true }
 subtle = { workspace = true }
 
 [lints]

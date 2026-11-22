@@ -6,8 +6,8 @@ use crate::ClusterUsage;
 use s3lite_types::cmd::DataUsageInfo;
 use std::time::Duration;
 use std::collections::HashMap;
-use s3lite_service_core::cmd::MetricV2;
-use s3lite_service_core::cmd::V2_METRICS_MAX_BUCKETS;
+use s3lite_api_vocabulary::MetricV2;
+use s3lite_tier::V2_METRICS_MAX_BUCKETS;
 use crate::get_network_metrics;
 use crate::internal::http as xhttp;
 

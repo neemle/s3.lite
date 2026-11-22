@@ -1,7 +1,7 @@
 //! The legacy storage metrics of a node without object layer, and the families of samples they are made of.
 
 use s3lite_service_core::cmd::AppState;
-use crate::SampleFamily;
+use s3lite_site_repl::SampleFamily;
 use crate::storage_metrics_prometheus;
 #[test]
 fn a_node_without_object_layer_reports_no_storage() {

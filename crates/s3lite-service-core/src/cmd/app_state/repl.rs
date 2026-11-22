@@ -1,5 +1,6 @@
 //! AppState context `repl`: Bucket and site replication, bucket targets, bandwidth monitor, transports.
 #![warn(unused_must_use)]
+use s3lite_admin_types::metrics::SiteResyncMetrics;
 use super::super::*;
 use std::sync::LazyLock;
 use std::sync::atomic::AtomicBool;

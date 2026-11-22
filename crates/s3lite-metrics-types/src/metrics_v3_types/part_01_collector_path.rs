@@ -4,13 +4,13 @@ use crate::MetricType::Counter;
 use crate::MetricType::Gauge;
 use std::collections::HashMap;
 use std::collections::HashSet;
-use s3lite_service_core::cmd::MetricDescription;
+use s3lite_api_vocabulary::MetricDescription;
 use s3lite_service_core::cmd::MetricName;
 use crate::MetricsCache;
 use crate::Loader::Plain;
 use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
-use s3lite_service_core::cmd::get_histogram_metrics;
+use s3lite_tier::get_histogram_metrics;
 use s3lite_ctx::Ctx;
 use s3lite_promkit as prom;
 

@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/bucket_object_lock/part_03_apply_replicated_object_lock` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::lowered::cmd_bucket_object_lock_part_02_check_put_object_lock_allowed::ObjectLockStateOps;
 use crate::cmd::parse_rfc3339_nano;
 use std::collections::HashMap;
 use s3lite_ports::cmd::ObjectLockState;

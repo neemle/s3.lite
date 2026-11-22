@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/replica-content.go (205 lines)
 #![warn(unused_must_use)]
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use super::*;
 use crate::prelude::*;
 use sha2::Digest;

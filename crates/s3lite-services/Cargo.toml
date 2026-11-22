@@ -9,24 +9,22 @@ publish = false
 
 [dependencies]
 s3lite-service-core = { path = "../s3lite-service-core" }
-s3lite-object-support = { path = "../s3lite-object-support" }
 s3lite-api-vocabulary = { path = "../s3lite-api-vocabulary" }
-s3lite-namespace-locks = { path = "../s3lite-namespace-locks" }
-s3lite-listing = { path = "../s3lite-listing" }
-s3lite-tier = { path = "../s3lite-tier" }
-s3lite-ilm = { path = "../s3lite-ilm" }
-s3lite-heal = { path = "../s3lite-heal" }
-s3lite-scanner = { path = "../s3lite-scanner" }
-s3lite-bucket-meta = { path = "../s3lite-bucket-meta" }
-s3lite-request-auth = { path = "../s3lite-request-auth" }
-s3lite-server-config = { path = "../s3lite-server-config" }
-s3lite-storage-host = { path = "../s3lite-storage-host" }
-s3lite-metrics-types = { path = "../s3lite-metrics-types" }
 s3lite-event-notification = { path = "../s3lite-event-notification" }
-s3lite-metrics = { path = "../s3lite-metrics" }
+s3lite-object-support = { path = "../s3lite-object-support" }
+s3lite-tier = { path = "../s3lite-tier" }
+s3lite-namespace-locks = { path = "../s3lite-namespace-locks" }
+s3lite-scanner = { path = "../s3lite-scanner" }
+s3lite-storage-host = { path = "../s3lite-storage-host" }
 s3lite-erasure-sets = { path = "../s3lite-erasure-sets" }
+s3lite-request-auth = { path = "../s3lite-request-auth" }
+s3lite-bucket-meta = { path = "../s3lite-bucket-meta" }
 s3lite-erasure-set = { path = "../s3lite-erasure-set" }
-
+s3lite-site-repl = { path = "../s3lite-site-repl" }
+s3lite-metrics-types = { path = "../s3lite-metrics-types" }
+s3lite-metrics = { path = "../s3lite-metrics" }
+s3lite-server-config = { path = "../s3lite-server-config" }
+s3lite-cluster = { path = "../s3lite-cluster" }
 s3lite-urlkit = { path = "../s3lite-urlkit" }
 s3lite-sysio = { path = "../s3lite-sysio" }
 s3lite-rt = { path = "../s3lite-rt" }

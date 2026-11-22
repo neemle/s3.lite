@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use s3lite_types::reloc::erasure::HealthResultESHealth;
-use s3lite_service_core::cmd::MetricV2;
+use s3lite_api_vocabulary::MetricV2;
 use s3lite_admin_types as admin_types;
 fn disk(metrics: Option<admin_types::DiskMetrics>) -> admin_types::Disk {
     admin_types::Disk { drive_path: "/mnt/d1".to_string(), used_space: 40, available_space: 60, total_space: 100, free_inodes: 9, metrics, ..Default::default() }

@@ -1,7 +1,7 @@
 //! PORT OF go-src/cmd/metrics-v3-api.go (224 lines)
 #![warn(unused_must_use)]
-use s3lite_service_core::cmd::BUCKET_HTTP_REQUESTS_DURATION;
-use s3lite_service_core::cmd::HTTP_REQUESTS_DURATION;
+use s3lite_api_vocabulary::BUCKET_HTTP_REQUESTS_DURATION;
+use s3lite_api_vocabulary::HTTP_REQUESTS_DURATION;
 use std::collections::HashMap;
 use s3lite_metrics_types::HistogramSelection;
 use s3lite_metrics_types::MetricDescriptor;

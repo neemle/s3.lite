@@ -21,7 +21,7 @@ use s3lite_service_core::cmd::StagedReplica;
 use anyhow::anyhow;
 use s3lite_erasure_sets::audit_object_erasure_set;
 use s3lite_service_core::cmd::bug_log_if;
-use s3lite_object_support::canonicalize_e_tag;
+use s3lite_api_vocabulary::canonicalize_e_tag;
 use s3lite_bucket_meta::check_object_locked_for_overwrite;
 use s3lite_bucket_meta::check_version_locked_for_overwrite;
 use s3lite_types::cmd::complete_multipart_checksum_mismatch;

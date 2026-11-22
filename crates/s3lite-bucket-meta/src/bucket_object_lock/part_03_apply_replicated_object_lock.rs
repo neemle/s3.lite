@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use s3lite_ports::cmd::ObjectLockState;
-use crate::PutObjectLock;
+use s3lite_service_core::cmd::PutObjectLock;
 use crate::format_rfc3339_nano;
 use s3lite_service_core::cmd::legal_hold_key;
 use s3lite_service_core::cmd::legal_hold_timestamp_key;

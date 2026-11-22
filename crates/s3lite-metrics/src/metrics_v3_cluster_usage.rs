@@ -8,7 +8,7 @@ use s3lite_metrics_types::MetricDescriptor;
 use s3lite_metrics_types::MetricValues;
 use s3lite_metrics_types::MetricsCache;
 use anyhow::Result;
-use s3lite_service_core::cmd::get_bucket_quota_size;
+use s3lite_api_vocabulary::get_bucket_quota_size;
 use s3lite_service_core::cmd::metrics_log_if;
 use s3lite_metrics_types::new_gauge_md;
 use s3lite_time::Timestamp;

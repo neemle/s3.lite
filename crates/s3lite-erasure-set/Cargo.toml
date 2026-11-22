@@ -18,10 +18,10 @@ s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-erasure = { path = "../s3lite-erasure" }
 s3lite-erasure-sets = { path = "../s3lite-erasure-sets" }
 s3lite-errkit = { path = "../s3lite-errkit" }
+s3lite-event-notification = { path = "../s3lite-event-notification" }
 s3lite-grid = { path = "../s3lite-grid" }
 s3lite-hash = { path = "../s3lite-hash" }
-s3lite-heal = { path = "../s3lite-heal" }
-s3lite-ilm = { path = "../s3lite-ilm" }
+s3lite-scanner = { path = "../s3lite-scanner" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-metacache = { path = "../s3lite-metacache" }
 s3lite-object-support = { path = "../s3lite-object-support" }
@@ -50,8 +50,6 @@ uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 chrono = { workspace = true, features = ["serde"] }
 zip = { workspace = true }
 scopeguard = { workspace = true }
-dirs = { workspace = true }
-which = { workspace = true }
 
 [lints]
 workspace = true

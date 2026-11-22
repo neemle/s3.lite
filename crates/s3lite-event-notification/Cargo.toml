@@ -11,9 +11,14 @@ publish = false
 s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-crypto = { path = "../s3lite-crypto" }
 s3lite-ctx = { path = "../s3lite-ctx" }
+s3lite-errkit = { path = "../s3lite-errkit" }
+s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-policy = { path = "../s3lite-policy" }
 s3lite-service-core = { path = "../s3lite-service-core" }
+s3lite-types = { path = "../s3lite-types" }
+s3lite-urlkit = { path = "../s3lite-urlkit" }
 
+anyhow = { workspace = true }
 http = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 

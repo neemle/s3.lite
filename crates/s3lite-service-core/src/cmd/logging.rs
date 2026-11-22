@@ -21,7 +21,7 @@ pub fn repl_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     logger::log_if(ctx, "replication", error, err_kind);
 }
 
-pub(crate) fn repl_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+pub fn repl_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_once_if(ctx, "replication", error, id, err_kind);
 }
@@ -81,7 +81,7 @@ pub fn peers_log_always_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[
     }
 }
 
-pub(crate) fn peers_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+pub fn peers_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let error = error.as_log_err();
     if !is_err_disconnected(error) {
         logger::log_once_if(ctx, "peers", error, id, err_kind);

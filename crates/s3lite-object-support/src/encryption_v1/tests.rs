@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use s3lite_service_core::cmd::BlocksRequest;
 use s3lite_service_core::cmd::DecryptSource;
-use crate::ENCRYPT_BUFFER_THRESHOLD;
+use s3lite_api_vocabulary::ENCRYPT_BUFFER_THRESHOLD;
 use s3lite_service_core::cmd::EncryptionError;
 use anyhow::Error;
 use s3lite_types::cmd::HTTPRangeSpec;

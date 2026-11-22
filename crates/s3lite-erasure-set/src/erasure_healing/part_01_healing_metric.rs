@@ -9,7 +9,7 @@ use s3lite_types::cmd::FileInfo;
 use std::collections::HashMap;
 use s3lite_service_core::cmd::HealEntryFn;
 use s3lite_service_core::cmd::HealListing;
-use s3lite_heal::HealingMetric;
+use s3lite_scanner::HealingMetric;
 use crate::HealMetaError::LegacyXLMeta;
 use s3lite_metacache::cmd::ListPathRawOptions;
 use s3lite_metacache::cmd::MetaCacheEntries;

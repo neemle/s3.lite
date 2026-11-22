@@ -2,7 +2,7 @@
 
 use crate::AUDIT_SUBSYSTEM;
 use s3lite_service_core::cmd::AppState;
-use s3lite_service_core::cmd::MetricsGroupOpts;
+use crate::MetricsGroupOpts;
 use crate::get_srv_healing_metrics;
 fn app() -> &'static AppState {
     Box::leak(Box::new(AppState::new()))

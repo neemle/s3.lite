@@ -1,7 +1,7 @@
 //! Items lowered out of `cmd/metrics_v3_system_drive` so that the crates form a DAG (services split, phase A).
 
 use s3lite_service_core::cmd::AppState;
-use s3lite_service_core::cmd::CollectMetricsOpts;
+use crate::CollectMetricsOpts;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use crate::MetricValues;

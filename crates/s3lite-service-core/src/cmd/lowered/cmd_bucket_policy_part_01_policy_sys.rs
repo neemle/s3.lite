@@ -1,7 +1,7 @@
 //! Items lowered out of `cmd/bucket_policy/part_01_policy_sys` so that the crates form a DAG (services split, phase A).
 
-use s3lite_types::cmd::BucketPolicyNotFound;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_types::cmd::BucketPolicyNotFound;
 use crate::cmd::IamState;
 use std::sync::Arc;
 use crate::cmd::BucketMetaSlot;

@@ -4,7 +4,7 @@
 #![warn(unused_must_use)]
 use s3lite_types::cmd::DataUsageInfo;
 use std::collections::HashMap;
-use s3lite_service_core::cmd::MetricV2;
+use s3lite_api_vocabulary::MetricV2;
 use crate::get_cluster_transitioned_bytes_md;
 use crate::get_cluster_transitioned_objects_md;
 use crate::get_cluster_transitioned_versions_md;

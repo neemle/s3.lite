@@ -1,3 +1,4 @@
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ctx::Ctx;
 use s3lite_urlkit as url;
 use super::super::*;

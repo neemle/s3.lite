@@ -1,24 +1,26 @@
 use s3lite_service_core::cmd::AppState;
+use std::sync::Arc;
 use s3lite_metrics_types::CPU_IDLE;
 use s3lite_metrics_types::CPU_IO_WAIT;
-use s3lite_service_core::cmd::CPU_SUBSYSTEM;
-use s3lite_service_core::cmd::CollectMetricsOpts;
-use s3lite_service_core::cmd::DRIVE_SUBSYSTEM;
+use s3lite_metrics_types::CPU_SUBSYSTEM;
+use s3lite_metrics_types::CollectMetricsOpts;
+use crate::DRIVE_SUBSYSTEM;
 use s3lite_types::cmd::DiskInfoOptions;
 use std::time::Duration;
 use std::collections::HashMap;
-use s3lite_service_core::cmd::INTERFACE_SUBSYSTEM;
+use crate::INTERFACE_SUBSYSTEM;
 use s3lite_metrics_types::KIB;
 use s3lite_metrics_types::MEM_AVAILABLE;
 use s3lite_metrics_types::MEM_BUFFERS;
 use s3lite_metrics_types::MEM_CACHE;
 use s3lite_metrics_types::MEM_FREE;
 use s3lite_metrics_types::MEM_SHARED;
-use s3lite_service_core::cmd::MEM_SUBSYSTEM;
+use crate::MEM_SUBSYSTEM;
 use s3lite_metrics_types::MEM_USED;
 use s3lite_metrics_types::MEM_USED_PERC;
 use s3lite_service_core::cmd::MetricName;
 use s3lite_service_core::cmd::MetricSubsystem;
+use crate::MetricsGroupV2;
 use s3lite_service_core::cmd::RealtimeMetrics;
 use s3lite_service_core::cmd::ResourceMetric;
 use s3lite_service_core::cmd::ResourceMetrics;
@@ -30,7 +32,7 @@ use crate::USED_BYTES;
 use s3lite_metrics_types::collect_local_metrics;
 use s3lite_metrics_types::get_diff_stats;
 use s3lite_metrics_types::get_resource_key;
-use s3lite_service_core::cmd::get_resource_metrics;
+use crate::get_resource_metrics;
 use crate::new_srv_resource_collector;
 use s3lite_ctx::Ctx;
 use std::borrow::Cow;
@@ -39,6 +41,7 @@ use s3lite_admin_types as admin_types;
  // github.com/prometheus/client_golang/prometheus
 
 pub const RESOURCE_METRICS_COLLECTION_INTERVAL: Duration = Duration::from_secs(60);
+pub const RESOURCE_METRICS_CACHE_INTERVAL: Duration = Duration::from_secs(60);
 
 // drive stats
 pub const TOTAL_INODES: MetricName = Cow::Borrowed("total_inodes");
@@ -362,6 +365,11 @@ pub async fn collect_resource_metrics_every(app: &AppState, ctx: &Ctx, interval:
     }
 }
 
+// srvResourceCollector is the Collector for resource metrics
+pub struct SrvResourceCollector {
+    pub app: &'static AppState,
+    pub metrics_groups: Vec<Arc<MetricsGroupV2>>,
+}
 
 #[cfg(test)]
 pub mod tests;

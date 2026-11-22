@@ -9,13 +9,12 @@ publish = false
 
 [dependencies]
 s3lite-admin-types = { path = "../s3lite-admin-types" }
+s3lite-api-vocabulary = { path = "../s3lite-api-vocabulary" }
 s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-crypto = { path = "../s3lite-crypto" }
 s3lite-ctx = { path = "../s3lite-ctx" }
-s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-hash = { path = "../s3lite-hash" }
 s3lite-kernel = { path = "../s3lite-kernel" }
-s3lite-object-support = { path = "../s3lite-object-support" }
 s3lite-ports = { path = "../s3lite-ports" }
 s3lite-promkit = { path = "../s3lite-promkit" }
 s3lite-rt = { path = "../s3lite-rt" }
@@ -29,16 +28,10 @@ tokio = { workspace = true, features = ["full"] }
 futures = { workspace = true }
 object_store = { workspace = true }
 async-trait = { workspace = true }
-bytes = { workspace = true }
 anyhow = { workspace = true }
-serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
-http = { workspace = true }
-url = { workspace = true }
-rand = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
-which = { workspace = true }
 
 [lints]
 workspace = true

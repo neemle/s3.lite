@@ -2,7 +2,8 @@ use std::sync::Arc;
 use std::collections::HashMap;
 use s3lite_types::cmd::MetaDecrypter;
 use s3lite_types::cmd::ObjectInfo;
-use crate::ObjectMetaDecryptFn;
+use s3lite_service_core::cmd::ObjectInfoMetaCrypt;
+use s3lite_service_core::cmd::ObjectMetaDecryptFn;
 use s3lite_ports::cmd::ObjectMetaEncryptFn;
 use anyhow::Result;
 use anyhow::anyhow;
@@ -15,14 +16,6 @@ use s3lite_sio as sio;
 use s3lite_crypto::internal::crypto;
 use s3lite_hash::internal::hash;
 
-#[async_trait::async_trait]
-pub trait ObjectInfoMetaCrypt {
-    fn metadata_decrypter(&self, config: &'static ConfigState, headers: &::http::HeaderMap) -> ObjectMetaDecryptFn;
-    async fn decrypt_parts_checksums(&mut self, config: &'static ConfigState, headers: &::http::HeaderMap);
-    async fn decrypt_checksum(&self, config: &'static ConfigState, headers: &::http::HeaderMap) -> Result<Vec<u8>>;
-    async fn metadata_encrypt_fn(&self, config: &ConfigState, headers: &::http::HeaderMap) -> Result<Option<ObjectMetaEncryptFn>>;
-    async fn decrypt_checksums(&self, config: &'static ConfigState, part: i32, headers: &::http::HeaderMap) -> (Option<HashMap<String, String>>, bool);
-}
 
 #[async_trait::async_trait]
 impl ObjectInfoMetaCrypt for ObjectInfo {

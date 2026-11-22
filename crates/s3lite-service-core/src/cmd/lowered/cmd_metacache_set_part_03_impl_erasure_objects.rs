@@ -40,12 +40,6 @@ pub fn common_value(values: impl Iterator<Item = u64>, read_quorum: i32) -> u64 
     common_count
 }
 
-pub fn calc_common_writes_deletes(infos: &[DiskInfo], read_quorum: i32) -> (u64, u64) {
-    let common_write = common_value(infos.iter().map(|info| info.metrics.total_writes), read_quorum);
-    let common_delete = common_value(infos.iter().map(|info| info.metrics.total_deletes), read_quorum);
-    (common_write, common_delete)
-}
-
 pub fn total_mutations(info: &DiskInfo) -> u64 {
     info.metrics.total_deletes + info.metrics.total_writes
 }

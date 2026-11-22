@@ -21,7 +21,7 @@ use crate::apply_transition_rule;
 use crate::count_replication_status;
 use s3lite_service_core::cmd::eval_action_from_lifecycle;
 use s3lite_types::reloc::usage_cache::hash_path;
-use s3lite_ilm::new_transition_state;
+use crate::new_transition_state;
 use s3lite_admin_types as admin_types;
 use s3lite_service_core::cmd::AppState;
 use s3lite_bucket_rules::internal::bucket::lifecycle;

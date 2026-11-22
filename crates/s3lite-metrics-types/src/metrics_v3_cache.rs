@@ -3,7 +3,7 @@
 
 use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
-use s3lite_service_core::cmd::CollectMetricsOpts;
+use crate::CollectMetricsOpts;
 use s3lite_types::cmd::DataUsageInfo;
 use std::time::Duration;
 use std::collections::HashMap;
@@ -18,7 +18,7 @@ use std::time::SystemTime;
 use crate::collect_local_metrics;
 use crate::get_current_drive_io_stats;
 use s3lite_service_core::cmd::get_online_offline_disks_stats;
-use s3lite_service_core::cmd::load_data_usage_from_backend;
+use s3lite_scanner::load_data_usage_from_backend;
 use s3lite_kernel::domain::kernel::cachevalue;
 use s3lite_admin_types as admin_types;
 

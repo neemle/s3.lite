@@ -17,7 +17,6 @@ s3lite-erasure = { path = "../s3lite-erasure" }
 s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-grid = { path = "../s3lite-grid" }
 s3lite-kernel = { path = "../s3lite-kernel" }
-s3lite-listing = { path = "../s3lite-listing" }
 s3lite-metacache = { path = "../s3lite-metacache" }
 s3lite-rpc-client = { path = "../s3lite-rpc-client" }
 s3lite-rt = { path = "../s3lite-rt" }
@@ -31,15 +30,11 @@ s3lite-xl-storage = { path = "../s3lite-xl-storage" }
 
 tokio = { workspace = true, features = ["full"] }
 async-trait = { workspace = true }
-bytes = { workspace = true }
 anyhow = { workspace = true }
 http = { workspace = true }
 url = { workspace = true }
-zip = { workspace = true }
 glob = { workspace = true }
 scopeguard = { workspace = true }
-dirs = { workspace = true }
-which = { workspace = true }
 
 [lints]
 workspace = true

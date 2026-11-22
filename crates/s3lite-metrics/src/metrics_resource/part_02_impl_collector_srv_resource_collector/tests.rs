@@ -3,22 +3,22 @@
 
 use s3lite_service_core::cmd::AppState;
 use s3lite_metrics_types::CPU_IDLE;
-use s3lite_service_core::cmd::CPU_SUBSYSTEM;
-use s3lite_service_core::cmd::DRIVE_SUBSYSTEM;
-use s3lite_service_core::cmd::GAUGE_METRIC;
+use s3lite_metrics_types::CPU_SUBSYSTEM;
+use crate::DRIVE_SUBSYSTEM;
+use s3lite_tier::GAUGE_METRIC;
 use std::collections::HashMap;
-use s3lite_service_core::cmd::MEM_SUBSYSTEM;
+use crate::MEM_SUBSYSTEM;
 use s3lite_service_core::cmd::MetricName;
-use s3lite_service_core::cmd::NODE_METRIC_NAMESPACE;
+use s3lite_tier::NODE_METRIC_NAMESPACE;
 use crate::READS_PER_SEC;
 use s3lite_service_core::cmd::ResourceMetric;
 use crate::SERVER_NAME;
 use crate::TOTAL_METRIC;
 use crate::USED_BYTES;
-use s3lite_service_core::cmd::get_resource_metric_description;
-use s3lite_service_core::cmd::get_resource_metrics;
+use crate::get_resource_metric_description;
+use crate::get_resource_metrics;
 use crate::init_metrics_resource;
-use s3lite_service_core::cmd::prepare_resource_metrics;
+use crate::prepare_resource_metrics;
 use crate::update_resource_metrics;
 fn app() -> &'static AppState {
     Box::leak(Box::new(AppState::new()))

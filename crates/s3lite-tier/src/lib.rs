@@ -2,6 +2,8 @@
 #![warn(unused_must_use)]
 #![recursion_limit = "256"]
 
+pub mod lowered;
+pub use lowered::*;
 pub mod tier;
 pub use tier::*;
 pub mod tier_gen;

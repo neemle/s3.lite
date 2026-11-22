@@ -1,5 +1,5 @@
-use crate::ENCRYPT_BUFFER_SIZE;
-use crate::ENCRYPT_BUFFER_THRESHOLD;
+use s3lite_api_vocabulary::ENCRYPT_BUFFER_SIZE;
+use s3lite_api_vocabulary::ENCRYPT_BUFFER_THRESHOLD;
 use std::collections::HashMap;
 use s3lite_service_core::cmd::ObjRef;
 use s3lite_types::cmd::ObjectInfo;

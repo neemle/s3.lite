@@ -1,13 +1,29 @@
 use s3lite_service_core::cmd::AppState;
+use std::sync::Arc;
 use serde::Deserialize;
+use anyhow::Error;
 use anyhow::Result;
 use serde::Serialize;
-use s3lite_service_core::cmd::read_server_config_with;
+use s3lite_service_core::cmd::config_log_once_console_if;
+use s3lite_service_core::cmd::config_log_once_if;
+use crate::read_server_config_with;
 use s3lite_ctx::Ctx;
 use s3lite_admin_types as admin_types;
 use crate::internal::config;
 
+// configLogOnceConsoleFn adapts configLogOnceConsoleIf to the logger targets' LogOnce callback.
+pub fn config_log_once_console_fn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, &Error, &str) + Send + Sync> {
+    Arc::new(|ctx: tokio_util::sync::CancellationToken, err: &Error, id: &str| {
+        config_log_once_console_if(&Ctx::from(ctx), err, id, &[]);
+    })
+}
 
+// configLogOnceFn adapts configLogOnceIf to the logger targets' LogOnce callback.
+pub fn config_log_once_fn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, &Error, &str) + Send + Sync> {
+    Arc::new(|ctx: tokio_util::sync::CancellationToken, err: &Error, id: &str| {
+        config_log_once_if(&Ctx::from(ctx), err, id, &[]);
+    })
+}
 
 fn help_lookup(help: &config::HelpKVS, key: &str) -> Option<config::HelpKV> {
     let (found, ok) = help.lookup(key);
@@ -87,6 +103,9 @@ fn help_key(sub_sys: &str, key: &str, env_only: bool) -> String {
     key.to_string()
 }
 
+pub fn new_server_config() -> config::Config {
+    config::new()
+}
 
 
 pub async fn get_valid_config_with(app: &AppState, obj_api: &dyn ObjectLayer) -> Result<config::Config> {
