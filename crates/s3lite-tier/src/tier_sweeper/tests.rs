@@ -1,5 +1,6 @@
 //! When the remote copy of a transitioned object is queued for removal from its tier, and which version a lookup asks for.
 
+use crate::*;
 use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
 use s3lite_service_core::cmd::Jentry;

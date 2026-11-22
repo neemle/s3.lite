@@ -1,12 +1,13 @@
 //! The object API helpers that need no node: bucket and object name rules, multipart ETags, the compression filters, part
 //! number ranges and the free space check of the drives.
+use std::sync::Mutex;
+use crate::*;
 use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
 use s3lite_types::cmd::DiskInfo;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
-use s3lite_types::cmd::ObjectPartInfo;
-use s3lite_types::cmd::PreConditionFailed;
+use s3lite_types::cmd::ObditionFailed;
 use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
 use crate::SyncGetObjectReader;
 use s3lite_service_core::cmd::SyncIoReader;

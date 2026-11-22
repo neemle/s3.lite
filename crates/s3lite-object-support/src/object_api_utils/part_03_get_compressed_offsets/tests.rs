@@ -1,4 +1,5 @@
 //! Where a ranged read of a compressed object starts: which part, which compression block, which encrypted package.
+use crate::*;
 use s3lite_service_core::cmd::AppState;
 use s3lite_service_core::cmd::CompressedStart;
 use s3lite_types::cmd::ObjectInfo;

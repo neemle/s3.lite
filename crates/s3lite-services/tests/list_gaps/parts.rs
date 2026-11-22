@@ -10,8 +10,6 @@ pub const BUCKET: &str = "bkt";
 pub const MIB: usize = 1 << 20;
 
 /// The metadata keys with which an upload records the bucket and the key it was opened for.
-pub const MULTIPART_META_BUCKET: &str = const_format::concatcp!(s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER, "multipart-v1-bucket");
-pub const MULTIPART_META_OBJECT: &str = const_format::concatcp!(s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER, "multipart-v1-object");
 
 pub fn pattern(length: usize, seed: u8) -> Vec<u8> {
     (0..length).map(|index| (index % 251) as u8 ^ seed).collect()

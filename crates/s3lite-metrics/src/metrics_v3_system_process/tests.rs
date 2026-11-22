@@ -1,6 +1,8 @@
 //! The v3 process metrics: what the limits and the open files of the process report, and what a process that cannot read
 //! its /proc reports.
 
+use crate::metrics_v3_system_process::load_or_log;
+use crate::*;
 use s3lite_service_core::cmd::AppState;
 use s3lite_service_core::cmd::MetricValues;
 use crate::SYSTEM_PROCESS_COLLECTOR_PATH;

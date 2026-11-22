@@ -1,4 +1,6 @@
 //! The v3 replication metrics of a bucket: what it replicated to each of its targets and what it proxied.
+use crate::metrics_v3_bucket_replication::set_bucket_replication_metrics;
+use crate::*;
 use s3lite_service_core::cmd::AppState;
 use crate::BUCKET_REPLICATION_COLLECTOR_PATH;
 use s3lite_types::cmd::BucketReplicationStat;

@@ -1,11 +1,12 @@
 //! Which restore attempt owns a generation of a version, what heal may copy of a restore status and what makes two entries
 //! of a version differ in their restore fields only.
+use s3lite_service_core::cmd::RestoreAttemptGeneration;
+use crate::*;
 use s3lite_service_core::cmd::AppState;
 use std::time::Duration;
 use s3lite_types::domain::types::ErasureError;
 use s3lite_types::cmd::FileInfo;
-use std::collections::HashMap;
-use s3lite_types::cmd::NoDecrypter;
+use std::collecti:NoDecrypter;
 use s3lite_types::cmd::RESTORE_ATTEMPT_KEY;
 use s3lite_service_core::cmd::RESTORE_PUBLICATION_DELAYS;
 use s3lite_types::cmd::RESTORE_RECOVERY_DELAYS;
