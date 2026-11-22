@@ -4,7 +4,6 @@
 
 // Name environment of the core `cmd` namespace (services split).
 use s3lite_types::cmd::*;
-use s3lite_xl_storage::host::XlStorageHost;
 use s3lite_service_core::cmd::*;
 
 mod metrics_v2_gen;
