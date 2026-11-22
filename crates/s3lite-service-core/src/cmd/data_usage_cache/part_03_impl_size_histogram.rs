@@ -21,7 +21,6 @@ use s3lite_types::cmd::to_object_err;
 // Persistence and object-layer conversions of the data-usage cache. The cache itself (types, codecs, pure helpers) lives
 // in s3lite-types (reloc::usage_cache); these methods need the object layer and the bucket types, so they extend it
 // through traits with the Go method names (call sites are unchanged: the traits are in scope through the cmd glob).
-#![warn(unused_must_use)]
 use async_trait::async_trait;
 use rand::RngExt;
 use tokio_util::sync::CancellationToken;

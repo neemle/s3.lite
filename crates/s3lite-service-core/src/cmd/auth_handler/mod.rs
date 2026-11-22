@@ -7,7 +7,7 @@ pub mod part_03_set_auth_middleware;
 pub mod auth_ctx;
 pub mod auth_head;
 pub mod auth_type;
-pub use AuthType::*;
+pub use auth_type::AuthType::*;
 pub use part_01_is_request_jwt::*;
 pub use part_02_authenticate_request::*;
 pub use part_03_set_auth_middleware::*;

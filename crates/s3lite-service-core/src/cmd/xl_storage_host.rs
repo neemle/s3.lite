@@ -18,7 +18,6 @@ use s3lite_types::cmd::XlMetaSettings;
 use s3lite_xl_storage::cmd::XlStorage;
 use crate::cmd::bg_format_erasure_cleanup_tmp;
 use s3lite_erasure::cmd::format_erasure_migrate;
-use s3lite_types::cmd::get_byte_buffer;
 use crate::cmd::xl_storage_ns_scanner;
 use crate::cmd::xl_storage_walk_dir;
 use s3lite_ctx::Ctx;

@@ -263,3 +263,5 @@ pub mod cmd_xl_storage_disk_id_check;
 pub use cmd_xl_storage_disk_id_check::*;
 pub mod cmd_xl_storage_host;
 pub use cmd_xl_storage_host::*;
+pub mod moved_memory_limit;
+pub use moved_memory_limit::*;

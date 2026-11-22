@@ -112,7 +112,7 @@ fn list_name(name: &str, mode: FileMode) -> String {
 }
 
 // Return the entries at the directory dirPath, up to `limit` of them if there is a limit.
-pub(crate) fn list_entries(host: &dyn XlStorageHost, dir_path: &str, limit: Option<usize>) -> Result<Vec<String>> {
+pub fn list_entries(host: &dyn XlStorageHost, dir_path: &str, limit: Option<usize>) -> Result<Vec<String>> {
     let mut entries: Vec<String> = Vec::new();
     visit_entries(host, dir_path, |name, mode| {
         if limit.is_some_and(|limit| entries.len() >= limit) {

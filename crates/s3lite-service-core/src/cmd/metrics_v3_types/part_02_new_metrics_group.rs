@@ -4,7 +4,7 @@ use crate::cmd::Loader;
 use crate::cmd::MetricDescriptor;
 use crate::cmd::MetricsGroup;
 use crate::cmd::MetricsLoaderFn;
-use crate::cmd::SendPtr;
+use crate::cmd::lowered::SendPtr;
 use crate::internal::logger;
 use s3lite_promkit as prom;
 

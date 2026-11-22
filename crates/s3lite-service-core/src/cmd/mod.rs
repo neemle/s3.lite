@@ -279,3 +279,7 @@ pub mod warm_backend_remote;
 pub use warm_backend_remote::*;
 pub mod warm_backend_s3;
 pub use warm_backend_s3::*;
+pub mod lowered_metrics_types;
+pub use lowered_metrics_types::*;
+pub mod lowered_object_support;
+pub use lowered_object_support::*;
