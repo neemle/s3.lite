@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/object_api_utils/part_04_impl_get_object_reader` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::ObjectInfoMetaCrypt;
 use anyhow::Result;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::storage::StorageAPI;

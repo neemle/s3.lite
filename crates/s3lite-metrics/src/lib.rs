@@ -2,8 +2,6 @@
 #![warn(unused_must_use)]
 #![recursion_limit = "256"]
 
-pub mod lowered;
-pub use lowered::*;
 pub mod metrics_v2_gen;
 pub use metrics_v2_gen::*;
 pub mod metrics_v3;

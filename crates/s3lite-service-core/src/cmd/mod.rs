@@ -283,3 +283,7 @@ pub mod lowered_metrics_types;
 pub use lowered_metrics_types::*;
 pub mod lowered_object_support;
 pub use lowered_object_support::*;
+// Pulled back down from the peeled crates (services split): the core needs them.
+
+pub mod lowered_metrics;
+pub use lowered_metrics::*;
