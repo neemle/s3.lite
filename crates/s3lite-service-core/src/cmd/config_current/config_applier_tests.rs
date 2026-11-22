@@ -1,7 +1,7 @@
 //! The CoreDNS lookup of the first configuration load, which needs an etcd client: here one over a backend that answers
 //! nothing, so that the lookup meets a store that is there or fails to connect, without a cluster.
+use s3lite_ctx::Ctx;
 use crate::internal::config::dns;
-use super::*;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::ConfigApplier;

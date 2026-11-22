@@ -1,8 +1,6 @@
 //! The folder scanner over a directory tree (no object layer under it), the lifecycle action chosen for a version of an
 //! object, and the counts of the replication status of a scanned object.
-use super::super::*;
 use super::*;
-use crate::prelude::*;
 use std::sync::Arc;
 use crate::cmd::CachedFolder;
 use crate::cmd::DATA_SCANNER_COMPACT_LEAST_OBJECT;

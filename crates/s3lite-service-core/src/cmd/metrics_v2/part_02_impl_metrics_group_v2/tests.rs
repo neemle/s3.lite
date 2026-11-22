@@ -2,7 +2,6 @@
 //! copies of its metrics.
 
 use crate::cmd::*;
-use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use super::*;
 use crate::cmd::AppState;
