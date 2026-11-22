@@ -1,43 +1,43 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-logsink",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 1159,
-  "total": 1272,
-  "percent": 91.1164,
-  "uncovered": 113
+  "covered": 1252,
+  "total": 1252,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 166,
-  "total": 183,
-  "percent": 90.7104,
-  "uncovered": 17
+  "covered": 204,
+  "total": 204,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 1584,
-  "total": 1755,
-  "percent": 90.2564,
-  "uncovered": 171
+  "covered": 1740,
+  "total": 1740,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 0,
-  "total": 0,
-  "percent": null,
+  "covered": 208,
+  "total": 208,
+  "percent": 100.0,
   "uncovered": 0
  },
  "files": {
   "crates/s3lite-logsink/src/internal/logger/config/part_01_console.rs": {
-   "lines": [157, 159],
-   "functions": [15, 15],
-   "regions": [273, 277],
-   "branches": [0, 0]
+   "lines": [160, 160],
+   "functions": [16, 16],
+   "regions": [278, 278],
+   "branches": [12, 12]
   },
   "crates/s3lite-logsink/src/internal/logger/config/part_02_lookup_logger_webhook_config.rs": {
    "lines": [112, 112],
    "functions": [14, 14],
-   "regions": [174, 180],
-   "branches": [0, 0]
+   "regions": [178, 178],
+   "branches": [22, 22]
   },
   "crates/s3lite-logsink/src/internal/logger/help.rs": {
    "lines": [61, 61],
@@ -49,61 +49,61 @@
    "lines": [50, 50],
    "functions": [2, 2],
    "regions": [28, 28],
-   "branches": [0, 0]
+   "branches": [4, 4]
   },
   "crates/s3lite-logsink/src/internal/logger/target/console/console.rs": {
-   "lines": [83, 88],
-   "functions": [13, 13],
-   "regions": [115, 129],
-   "branches": [0, 0]
+   "lines": [85, 85],
+   "functions": [14, 14],
+   "regions": [123, 123],
+   "branches": [22, 22]
   },
   "crates/s3lite-logsink/src/internal/logger/target/http/http/part_01_log_chan.rs": {
-   "lines": [140, 156],
-   "functions": [33, 38],
-   "regions": [174, 197],
-   "branches": [0, 0]
+   "lines": [151, 151],
+   "functions": [36, 36],
+   "regions": [191, 191],
+   "branches": [18, 18]
   },
   "crates/s3lite-logsink/src/internal/logger/target/http/http/part_02_impl_target.rs": {
-   "lines": [97, 115],
-   "functions": [17, 19],
-   "regions": [117, 145],
-   "branches": [0, 0]
+   "lines": [120, 120],
+   "functions": [27, 27],
+   "regions": [152, 152],
+   "branches": [24, 24]
   },
   "crates/s3lite-logsink/src/internal/logger/target/http/http/part_03_create_or_adjust_global_buffer.rs": {
-   "lines": [51, 63],
-   "functions": [3, 4],
-   "regions": [55, 69],
-   "branches": [0, 0]
+   "lines": [63, 63],
+   "functions": [7, 7],
+   "regions": [73, 73],
+   "branches": [12, 12]
   },
   "crates/s3lite-logsink/src/internal/logger/target/http/http/queue_worker.rs": {
-   "lines": [124, 153],
-   "functions": [14, 15],
-   "regions": [143, 180],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-logsink/src/internal/logger/target/kafka/kafka/part_01_log_chan.rs": {
-   "lines": [0, 4],
-   "functions": [0, 2],
-   "regions": [0, 5],
-   "branches": [0, 0]
+   "lines": [132, 132],
+   "functions": [14, 14],
+   "regions": [163, 163],
+   "branches": [44, 44]
   },
   "crates/s3lite-logsink/src/internal/logger/target/kafka/kafka/part_02_impl_target.rs": {
-   "lines": [220, 243],
-   "functions": [36, 42],
-   "regions": [257, 292],
-   "branches": [0, 0]
+   "lines": [243, 243],
+   "functions": [53, 53],
+   "regions": [292, 292],
+   "branches": [38, 38]
+  },
+  "crates/s3lite-logsink/src/internal/logger/target/stored.rs": {
+   "lines": [7, 7],
+   "functions": [2, 2],
+   "regions": [9, 9],
+   "branches": [2, 2]
   },
   "crates/s3lite-logsink/src/internal/logger/targets.rs": {
-   "lines": [64, 68],
+   "lines": [68, 68],
    "functions": [15, 15],
-   "regions": [79, 84],
-   "branches": [0, 0]
+   "regions": [84, 84],
+   "branches": [10, 10]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 4,
- "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "unwrap_expect": 3,
+ "tool": "cargo-llvm-cov 0.9.1 (stable, branch)",
  "mode": "pkg",
- "measured": "2026-11-18"
+ "measured": "2026-11-22"
 }
