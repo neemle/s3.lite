@@ -5694,7 +5694,6 @@ dependencies = [
  "jsonwebtoken",
  "md-5",
  "mime",
- "num_cpus",
  "object_store",
  "parking_lot 0.13.0",
  "percent-encoding",

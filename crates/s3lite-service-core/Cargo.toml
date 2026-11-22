@@ -88,7 +88,6 @@ scopeguard = { workspace = true }
 const_format = { workspace = true }
 siphasher = { workspace = true }
 dirs = { workspace = true }
-num_cpus = { workspace = true }
 which = { workspace = true }
 subtle = { workspace = true }
 sysinfo = { workspace = true }
