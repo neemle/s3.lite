@@ -1,6 +1,7 @@
 //! What the logins of the STS API answer when their request, their role or the server fails them: forms that do not parse or whose
 //! version or action is not the route's, roles whose policy is not defined or denies the login, an authorization plugin that
 //! decides instead of the policies, and a server that cannot sign or store the credentials.
+use s3lite_services::cmd::{iam_system, site_replication_system};
 use super::identity_world::{FORM, Who, lose_two_drives, plant_unreadable_document, start_with_users};
 use super::server::{Reply, TestServer};
 use s3lite_testkit::http_server::{HttpServer, Resp};
@@ -153,11 +154,11 @@ async fn under_an_authorization_plugin_a_login_needs_no_policy_of_its_own() {
 
 /// Makes every credential that is signed fail: the server is part of a site replication whose service account is not known.
 fn break_signing(server: &TestServer) {
-    *server.app.repl.site_replication_sys.enabled.write() = true;
+    *site_replication_system(server.app).enabled.write() = true;
 }
 
 fn repair_signing(server: &TestServer) {
-    *server.app.repl.site_replication_sys.enabled.write() = false;
+    *site_replication_system(server.app).enabled.write() = false;
 }
 
 async fn all_logins(server: &TestServer, token: &str) -> Vec<(&'static str, Reply)> {
@@ -232,7 +233,7 @@ async fn a_certificate_login_needs_the_iam_and_its_credentials_can_fail() {
     let policy = server.put("/api/v1/policies/client-user", super::identity_world::READ_POLICY).await;
     assert_eq!(policy.status, 200, "{}", policy.text());
     {
-        let mut config = server.app.iam.iam_sys.ststls_config.write();
+        let mut config = server.app.iam.iam_sys.sts_tls_config().write();
         config.enabled = true;
         config.insecure_skip_verify = true;
     }
@@ -246,10 +247,10 @@ async fn a_certificate_login_needs_the_iam_and_its_credentials_can_fail() {
     lose_two_drives(&server);
     let unstored = login().await;
     assert_eq!((unstored.status, error_code(&unstored).as_str()), (500, "InternalError"), "{}", unstored.text());
-    let saved = server.app.iam.iam_sys.store.write().take();
+    let saved = iam_system(server.app).store.write().take();
     let not_started = login().await;
     assert_eq!((not_started.status, error_code(&not_started).as_str()), (503, "STSIAMNotInitialized"), "{}", not_started.text());
-    *server.app.iam.iam_sys.store.write() = saved;
+    *iam_system(server.app).store.write() = saved;
 }
 
 #[tokio::test(flavor = "multi_thread")]

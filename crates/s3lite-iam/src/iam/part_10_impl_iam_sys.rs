@@ -124,3 +124,9 @@ pub fn new_iam_sys_with(auth: AuthCtx<'static>) -> IAMSys {
 pub fn new_iam_handle(auth: AuthCtx<'static>) -> Arc<dyn IamHandle> {
     Arc::new(new_iam_sys_with(auth))
 }
+
+// The concrete IAM system of a state (test beds and the composition root; production code goes through the traits).
+pub fn iam_system(app: &AppState) -> Arc<IAMSys> {
+    let handle = app.iam.iam_sys.as_ref().expect("the IAM system is installed");
+    handle.hub_into_any_arc().downcast::<IAMSys>().unwrap_or_else(|_| panic!("the installed IAM system is the IAMSys of this crate"))
+}

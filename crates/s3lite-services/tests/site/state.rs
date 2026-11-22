@@ -8,7 +8,7 @@ use std::time::Duration;
 const STATE_FILE: &str = "config/site-replication/state.json";
 
 async fn initialize(site: &SiteNode) -> anyhow::Result<()> {
-    Arc::clone(&site.server.app.repl.site_replication_sys).initialize(&Ctx::background(), site.server.objects()).await
+    site.server.app.repl.site_replication_sys.clone().expect("the site replication system").initialize(&Ctx::background(), site.server.objects()).await
 }
 
 async fn write_state(site: &SiteNode, document: &str) {

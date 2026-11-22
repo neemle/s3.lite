@@ -327,7 +327,7 @@ impl SiteResyncMetrics {
     }
 
     /// Starts saving the status of every peer whose status changed since it was saved last.
-    pub(super) fn start_pending_saves(&self) -> Vec<tokio::task::JoinHandle<()>> {
+    pub fn start_pending_saves(&self) -> Vec<tokio::task::JoinHandle<()>> {
         let mut handles = Vec::new();
         let mut state = self.rw_mutex.write();
         let deployment_ids: Vec<String> = state.peer_resync_map.keys().cloned().collect();
@@ -380,7 +380,7 @@ impl SiteResyncMetrics {
     }
 
     // increment SyncedBuckets count
-    pub(crate) fn inc_bucket(&self, replication: &ReplState, options: &ResyncOpts, bucket_status: ResyncStatusType) {
+    pub fn inc_bucket(&self, replication: &ReplState, options: &ResyncOpts, bucket_status: ResyncStatusType) {
         if !replication.site_replication_sys.is_enabled() {
             return;
         }
@@ -631,7 +631,7 @@ impl SRStatus {
     }
 
     /// The transfer rates of the large and small uploads and their total, by metric name.
-    fn transfer_summary(&self) -> HashMap<RMetricName, XferStats> {
+    pub fn transfer_summary(&self) -> HashMap<RMetricName, XferStats> {
         let mut total = new_xfer_stats();
         let mut summary: HashMap<RMetricName, XferStats> = HashMap::new();
         for (name, rate) in [(LARGE, &self.xfer_rate_lrg), (SMALL, &self.xfer_rate_sml)] {
@@ -645,7 +645,7 @@ impl SRStatus {
     }
 
     /// The metric of the replication target of `deployment_id`, with what is known about the health of its endpoint.
-    fn to_metric(&self, deployment_id: &str, endpoint_health: &HashMap<String, EpHealth>) -> SRMetric {
+    pub fn to_metric(&self, deployment_id: &str, endpoint_health: &HashMap<String, EpHealth>) -> SRMetric {
         let mut metric = SRMetric {
             replicated_size: self.replicated_size,
             replicated_count: self.replicated_count,
@@ -810,7 +810,7 @@ pub fn site_resync_status(current_status: ResyncStatusType, bucket_statuses: &Ha
 }
 
 /// The rules of a lifecycle configuration by their ids.
-fn rules_by_id(config: &lifecycle::Lifecycle) -> HashMap<String, lifecycle::Rule> {
+pub fn rules_by_id(config: &lifecycle::Lifecycle) -> HashMap<String, lifecycle::Rule> {
     config.rules.iter().map(|rule| (rule.id.clone(), rule.clone())).collect()
 }
 
@@ -1266,7 +1266,7 @@ impl SrState {
 
 impl SiteResyncMetrics {
     // update resync metrics per object
-    pub(crate) fn update_metric(&self, replication: &ReplState, target_status: &TargetReplicationResyncStatus, resync_id: &str) {
+    pub fn update_metric(&self, replication: &ReplState, target_status: &TargetReplicationResyncStatus, resync_id: &str) {
         if !replication.site_replication_sys.is_enabled() {
             return;
         }
@@ -1426,4 +1426,20 @@ pub fn get_site_client(deps: SrDeps, endpoint: &str, access_key: &str, secret_ke
 pub fn site_url_host(endpoint: &url::Url) -> String {
     let host = endpoint.host_str().unwrap_or("");
     endpoint.port().map_or_else(|| host.to_string(), |port| format!("{host}:{port}"))
+}
+
+pub fn new_site_resync_metrics(replication: &'static ReplState, infra: &'static InfraState, ctx: &Ctx) -> Arc<SiteResyncMetrics> {
+    let metrics = Arc::new(SiteResyncMetrics {
+        repl: replication,
+        infra,
+        rw_mutex: PLRwLock::new(SiteResyncMetricsState {
+            resync_status: HashMap::new(),
+            peer_resync_map: HashMap::new(),
+        }),
+    });
+    let (saver, saver_ctx) = (metrics.clone(), ctx.clone());
+    tokio::spawn(async move { saver.save(&saver_ctx).await });
+    let (loader, loader_ctx) = (metrics.clone(), ctx.clone());
+    tokio::spawn(async move { loader.init(&loader_ctx).await });
+    metrics
 }

@@ -129,7 +129,7 @@ async fn under_site_replication_the_bucket_endpoint_leaves_the_bucket_replicatio
     server.make_bucket("alpha").await;
     server.put_object("alpha", "one", b"hello").await;
     scan_usage(&server).await;
-    *server.app.repl.site_replication_sys.enabled.write() = true;
+    *site_replication_system(server.app).enabled.write() = true;
     refresh(&server);
     let exposition = bucket_scrape(&server).await;
     assert_eq!(exposition.value("minio_bucket_usage_object_total", &[("bucket", "alpha")]), 1.0);

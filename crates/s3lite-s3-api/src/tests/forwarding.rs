@@ -1,5 +1,6 @@
 //! Site replication: the parts, the listing, the completion and the abort of a multipart upload that another site started go to that
 //! site, which holds the upload; the upload id carries the deployment id of the site that made it.
+use s3lite_services::cmd::site_replication_system;
 use super::remote::Remote;
 use super::{run, Gateway, Req, Setup};
 use axum::body::Body;
@@ -24,7 +25,7 @@ async fn sites() -> Sites {
     remote.gateway.state.rt.deployment_id_ptr.store(Some(Arc::new(REMOTE_SITE.to_string())));
     let local: &'static Gateway = Box::leak(Box::new(Gateway::start(Setup::bare()).await));
     local.state.rt.deployment_id_ptr.store(Some(Arc::new("local-site".to_string())));
-    let peers = &local.state.repl.site_replication_sys;
+    let peers = site_replication_system(&local.state);
     *peers.enabled.write() = true;
     peers.state.write().peers.insert(
         REMOTE_SITE.to_string(),
@@ -79,7 +80,7 @@ fn an_upload_that_is_not_another_sites_is_served_here() {
     run(async {
         let sites = sites().await;
         let key = format!("{}/mine", sites.bucket);
-        let peers = &sites.local.state.repl.site_replication_sys;
+        let peers = site_replication_system(&sites.local.state);
         // without site replication every upload is local
         *peers.enabled.write() = false;
         assert_eq!(Req::put(&sites.bucket).send(sites.local).await.status, StatusCode::OK);
@@ -115,7 +116,7 @@ fn a_peer_that_cannot_be_reached_is_a_bad_gateway() {
         let sites = sites().await;
         let id = upload_on_remote(&sites, "k").await;
         let target = format!("{}/k", sites.bucket);
-        let peers = &sites.local.state.repl.site_replication_sys;
+        let peers = site_replication_system(&sites.local.state);
         // no forwarder is installed
         sites.local.state.infra.forwarder.svc_set(None);
         let refused = Req::put(&target).query("partNumber", "1").query("uploadId", &id).body("x").send(sites.local).await;

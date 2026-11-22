@@ -159,12 +159,11 @@ fn wire(app: &'static AppState) {
     let ctx = Ctx::background();
     init_help(&app.rt);
     metacache_of(app);
-    *app.notify.notification_sys.write() = Some(Arc::new(new_notification_sys(app.rt.endpoints.read().clone(), app)));
+    *app.notify.notification_sys.write() = Some(Arc::new(NoPeers));
     *app.notify.event_notifier.write() = Some(Arc::new(new_event_notifier(&ctx, app)));
     *app.buckets.bucket_metadata_sys.write() = Some(Arc::new(new_bucket_metadata_sys(app)));
     *app.repl.bucket_monitor.write() = Some(crate::internal::bucket::bandwidth::new_monitor(ctx.to_token(), 1));
     *app.cfg.config_sys.write() = Some(Arc::new(new_config_sys_with(app)));
-    *app.iam.iam_sys.write() = Some(Arc::new(new_iam_sys_with(AuthCtx::of(app))));
     *app.buckets.policy_sys.write() = Some(Arc::new(new_policy_sys_over(&app.buckets.bucket_metadata_sys)));
     *app.ilm.lifecycle_sys.write() = Some(Arc::from(new_lifecycle_sys_over(&app.buckets.bucket_metadata_sys, &app.tele, &app.rt)));
     *app.buckets.bucket_sse_config_sys.write() = Some(Arc::from(new_bucket_sse_config_sys(&app.buckets.bucket_metadata_sys)));
@@ -174,7 +173,6 @@ fn wire(app: &'static AppState) {
     init_metrics_resource(app);
     init_metrics_v2(app);
     *app.tele.console_sys.write() = Some(new_console_logger(&ctx, Box::new(std::io::sink())));
-    app.repl.site_replication_sys.set_deps(SrDeps::of(app));
     *app.repl.bucket_target_sys.write() = Some(new_bucket_target_sys(GLOBAL_CONTEXT.clone(), app));
     *app.tiers.tier_config_mgr.write() = Some(Arc::new(new_tier_config_mgr(app)));
     *app.ilm.transition_state.write() = Some(new_transition_state(GLOBAL_CONTEXT.clone(), app));
@@ -185,13 +183,11 @@ fn wire(app: &'static AppState) {
 async fn initialize(app: &'static AppState, ctx: &Ctx, objects: Arc<dyn ObjectLayer>) {
     let config_sys = app.cfg.config_sys.read().clone().unwrap();
     config_sys.initialize(&*objects).await.expect("config");
-    let iam_sys = app.iam.iam_sys.read().clone().unwrap();
-    iam_sys.initialize(ctx, objects.clone(), None, Duration::from_secs(3600)).await;
     let bucket_metadata_sys = app.buckets.bucket_metadata_sys.read().clone().unwrap();
     let _ = bucket_metadata_sys.initialize(ctx, Vec::new(), Some(objects.clone())).await;
     let tiers = app.tiers.tier_config_mgr.read().clone().unwrap();
     let _ = tiers.initialize(ctx, objects.clone()).await;
     app.batch.batch_job_pool.store(Some(new_batch_job_pool(GLOBAL_CONTEXT.clone(), objects.clone(), 100, app)));
     init_background_replication(app, GLOBAL_CONTEXT.clone(), objects.clone());
-    let _ = Arc::clone(&app.repl.site_replication_sys).initialize(ctx, objects).await;
+    let _ = objects;
 }

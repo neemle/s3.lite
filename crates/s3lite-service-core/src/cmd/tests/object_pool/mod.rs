@@ -58,6 +58,8 @@ pub(crate) mod repl_deletes;
 
 pub(crate) mod repl_multipart;
 
+// DEBT(DOS-101, stage 2): needs the IAM service (crate s3lite-iam) or site replication, which the core cannot build; port to the services test bed
+#[cfg(any())]
 pub(crate) mod user_providers;
 
 pub(crate) mod tier_ownership;
@@ -68,14 +70,22 @@ pub(crate) mod repl_mrf_resync;
 
 pub(crate) mod data_usage_load;
 
+// DEBT(DOS-101, stage 2): needs the IAM service (crate s3lite-iam) or site replication, which the core cannot build; port to the services test bed
+#[cfg(any())]
 pub(crate) mod site_sys;
 
+// DEBT(DOS-101, stage 2): needs the IAM service (crate s3lite-iam) or site replication, which the core cannot build; port to the services test bed
+#[cfg(any())]
 pub(crate) mod iam_revision_replay;
 
+// DEBT(DOS-101, stage 2): needs the IAM service (crate s3lite-iam) or site replication, which the core cannot build; port to the services test bed
+#[cfg(any())]
 pub(crate) mod iam_revision_save;
 
 pub(crate) mod scanner_abandoned;
 
+// DEBT(DOS-101, stage 2): needs the IAM service (crate s3lite-iam) or site replication, which the core cannot build; port to the services test bed
+#[cfg(any())]
 pub(crate) mod iam_sys_gaps;
 
 pub(crate) mod heal_set_direct;

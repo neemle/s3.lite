@@ -15,7 +15,7 @@ const ENABLED: &[u8] = b"<VersioningConfiguration><Status>Enabled</Status></Vers
 #[tokio::test(flavor = "multi_thread")]
 async fn sites_with_different_identity_providers_are_not_linked() {
     let (first, second) = two_sites("ops-idp").await;
-    second.server.app.iam.iam_sys.ldap_config.write().ldap.group_search_base_dist_name = "ou=groups,dc=example,dc=com".to_string();
+    second.server.app.iam.iam_sys.ldap_config().write().ldap.group_search_base_dist_name = "ou=groups,dc=example,dc=com".to_string();
     let error = try_add_sites(&first, &[&first, &second], SRAddOptions::default()).await.unwrap_err();
     assert!(error.to_string().contains("IAM/IDP settings mismatch between site-a and site-b"), "{error}");
 }

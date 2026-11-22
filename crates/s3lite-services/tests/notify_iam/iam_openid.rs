@@ -1,5 +1,6 @@
 //! IAM with an OpenID provider that knows its users (Keycloak): what a node does to the service accounts of the users
 //! the provider says are gone when it starts.
+use s3lite_services::cmd::IdentityProviderSettings;
 use crate::common::ctx;
 use crate::memory_etcd::MemoryEtcd;
 use crate::server::{Setup, TestServer};
@@ -26,7 +27,7 @@ const STAYING: [&str; 3] = ["present-user", "partial-user", "claim-user"];
 async fn seed_accounts(etcd: &MemoryEtcd, idp: &Idp) -> (TestServer, Vec<(&'static str, String)>) {
     let before = start_node("oidc-before", etcd, idp, None).await;
     let iam = before.iam();
-    let role_arn = iam.open_id_config.read().provider_cfgs["_"].get_role_arn();
+    let role_arn = iam.open_id_config().read().provider_cfgs["_"].get_role_arn();
     let mut keys = Vec::new();
     for (parent, subject, role) in USERS {
         let mut claims = serde_json::Map::new();

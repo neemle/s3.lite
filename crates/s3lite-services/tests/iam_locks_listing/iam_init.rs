@@ -33,7 +33,7 @@ async fn a_storage_that_fails_for_good_stops_the_start_before_the_format_is_writ
     let iam = fresh_iam(&server);
     etcd.fail_with("the cluster is gone for good");
 
-    tokio::time::timeout(Duration::from_secs(30), iam.initialize(&ctx(), server.objects(), etcd_client(&etcd), HOUR)).await.expect("the start gives up");
+    tokio::time::timeout(Duration::from_secs(30), IAMSys::initialize(&iam, &ctx(), server.objects(), etcd_client(&etcd), HOUR)).await.expect("the start gives up");
 
     assert!(iam.initialized(), "the store exists, the data was never loaded");
 }
@@ -50,7 +50,7 @@ async fn a_storage_that_is_not_ready_is_retried_until_it_answers() {
         healer.recover();
     });
 
-    tokio::time::timeout(Duration::from_secs(30), iam.initialize(&ctx(), server.objects(), etcd_client(&etcd), HOUR)).await.expect("the start succeeds once the storage answers");
+    tokio::time::timeout(Duration::from_secs(30), IAMSys::initialize(&iam, &ctx(), server.objects(), etcd_client(&etcd), HOUR)).await.expect("the start succeeds once the storage answers");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -60,7 +60,7 @@ async fn a_record_that_cannot_be_read_ends_the_start_with_the_data_not_loaded() 
     etcd.write("s3lite/config/iam/users/zed/identity.json", b"{not json");
     let iam = fresh_iam(&server);
 
-    tokio::time::timeout(Duration::from_secs(30), iam.initialize(&ctx(), server.objects(), etcd_client(&etcd), HOUR)).await.expect("the start gives up");
+    tokio::time::timeout(Duration::from_secs(30), IAMSys::initialize(&iam, &ctx(), server.objects(), etcd_client(&etcd), HOUR)).await.expect("the start gives up");
 
     let waiting = tokio::time::timeout(Duration::from_millis(300), iam.list_users(&ctx())).await;
     assert!(waiting.is_err(), "the data is not loaded: the listing waits for it");
@@ -80,9 +80,9 @@ async fn an_identity_provider_that_is_not_up_is_waited_for_and_the_start_goes_on
     });
 
     // the wait between two attempts is random: up to three seconds
-    tokio::time::timeout(Duration::from_secs(30), iam.initialize(&ctx(), server.objects(), None, HOUR)).await.expect("the start goes on once the provider answers");
+    tokio::time::timeout(Duration::from_secs(30), IAMSys::initialize(&iam, &ctx(), server.objects(), None, HOUR)).await.expect("the start goes on once the provider answers");
 
-    assert!(iam.open_id_config.read().get_role_info().is_some(), "the provider is configured");
+    assert!(iam.open_id_config().read().get_role_info().is_some(), "the provider is configured");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -99,7 +99,7 @@ async fn providers_that_cannot_be_configured_keep_the_start_waiting() {
     );
     let iam = fresh_iam(&server);
 
-    let start = tokio::time::timeout(Duration::from_millis(1500), iam.initialize(&ctx(), server.objects(), None, HOUR)).await;
+    let start = tokio::time::timeout(Duration::from_millis(1500), IAMSys::initialize(&iam, &ctx(), server.objects(), None, HOUR)).await;
 
     assert!(start.is_err(), "the providers are never ready: the start keeps waiting");
     assert!(!iam.initialized(), "the store of the IAM is not created before the providers are ready");
@@ -112,7 +112,7 @@ async fn an_identity_plugin_that_answers_gives_the_node_the_role_it_stands_for()
     apply_config_lines(server.app, &[format!("identity_plugin url={} role_policy=readonly", plugin.base())]);
     let iam = fresh_iam(&server);
 
-    tokio::time::timeout(Duration::from_secs(30), iam.initialize(&ctx(), server.objects(), None, HOUR)).await.expect("the start goes on");
+    tokio::time::timeout(Duration::from_secs(30), IAMSys::initialize(&iam, &ctx(), server.objects(), None, HOUR)).await.expect("the start goes on");
 
     let roles = iam.roles_map.read().clone();
     assert_eq!(roles.values().collect::<Vec<_>>(), ["readonly"], "the plugin stands for one role: {roles:?}");

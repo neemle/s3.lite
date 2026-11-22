@@ -281,7 +281,7 @@ impl<'a> ProviderInit<'a> {
                     self.warn(format!("Enabling {} is not recommended in a production environment", xtls::ENV_IDENTITY_TLS_SKIP_VERIFY));
                 }
                 let _guard = self.iam.lock_exclusive();
-                *self.iam.ststls_config.write() = sts_tls_config;
+                *self.iam.sts_tls_config().write() = sts_tls_config;
             }
         }
     }
@@ -317,7 +317,7 @@ impl<'a> ProviderInit<'a> {
             Ok(openid_config) => {
                 self.openid_ready = true;
                 let _guard = self.iam.lock_exclusive();
-                *self.iam.open_id_config.write() = openid_config;
+                *self.iam.open_id_config().write() = openid_config;
             }
         }
     }
@@ -334,7 +334,7 @@ impl<'a> ProviderInit<'a> {
         }
         self.ldap_ready = true;
         let _guard = self.iam.lock_exclusive();
-        *self.iam.ldap_config.write() = ldap_config;
+        *self.iam.ldap_config().write() = ldap_config;
     }
 
     async fn try_authn(&mut self) {

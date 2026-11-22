@@ -110,12 +110,12 @@ async fn a_directory_that_cannot_be_bound_to_or_reached_fails_the_import_before_
     let iam = node.server.iam();
     let working_password = iam.ldap_config().read().ldap.lookup_bind_password.clone();
 
-    iam.ldap_config.write().ldap.lookup_bind_password = "not-the-password".to_string();
+    iam.ldap_config().write().ldap.lookup_bind_password = "not-the-password".to_string();
     assert_import_fails(&iam, "the lookup user is refused").await;
 
-    iam.ldap_config.write().ldap.lookup_bind_password = working_password;
+    iam.ldap_config().write().ldap.lookup_bind_password = working_password;
     let closed_port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    iam.ldap_config.write().ldap.server_addr = format!("127.0.0.1:{closed_port}");
+    iam.ldap_config().write().ldap.server_addr = format!("127.0.0.1:{closed_port}");
     assert_import_fails(&iam, "the directory is down").await;
 }
 

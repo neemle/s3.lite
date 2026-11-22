@@ -167,9 +167,9 @@ fn bucket_replication_reports_nothing_under_site_replication_and_when_the_usage_
     let broken = MetricsCache { data_usage_info: failing(), ..blank_cache() };
     let mut metrics = group_values("/bucket/replication");
     // Site replication on: the bucket replication metrics are those of the site, none are reported per bucket.
-    *app.repl.site_replication_sys.enabled.write() = true;
+    *s3lite_site_repl::site_replication_system(app).enabled.write() = true;
     load_bucket_replication_metrics(app, &Ctx::background(), &mut metrics, &broken, &["alpha".to_string()]).unwrap();
-    *app.repl.site_replication_sys.enabled.write() = false;
+    *s3lite_site_repl::site_replication_system(app).enabled.write() = false;
     load_bucket_replication_metrics(app, &Ctx::background(), &mut metrics, &broken, &["alpha".to_string()]).unwrap();
     assert!(metrics.values.is_empty());
 }

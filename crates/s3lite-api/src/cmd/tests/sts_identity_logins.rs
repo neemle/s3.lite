@@ -78,7 +78,7 @@ fn certificate_form() -> &'static str {
 }
 
 fn enable_certificate_logins(server: &TestServer, skip_verify: bool) {
-    let mut config = server.app.iam.iam_sys.ststls_config.write();
+    let mut config = server.app.iam.iam_sys.sts_tls_config().write();
     config.enabled = true;
     config.insecure_skip_verify = skip_verify;
 }

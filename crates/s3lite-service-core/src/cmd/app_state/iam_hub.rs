@@ -29,6 +29,6 @@ pub trait IamBatchPolicies: Send + Sync {
 }
 
 /// The one object the process state holds for IAM; consumers upcast it to the narrow trait they need.
-pub trait IamHandle: IamHub + IamStoreAccess + IamBatchPolicies {}
+pub trait IamHandle: IamHub + IamStoreAccess + IamBatchPolicies + HubAny {}
 
-impl<T: IamHub + IamStoreAccess + IamBatchPolicies> IamHandle for T {}
+impl<T: IamHub + IamStoreAccess + IamBatchPolicies + HubAny> IamHandle for T {}

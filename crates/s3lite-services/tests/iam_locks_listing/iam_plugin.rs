@@ -134,6 +134,6 @@ async fn a_plugin_that_cannot_be_reached_denies_everything() {
     drop(reserved);
     crate::server::apply_config_lines(server.app, &[format!("policy_plugin url=http://{address}")]);
     let iam = Arc::new(new_iam_sys_with(AuthCtx::of(server.app)));
-    iam.initialize(&ctx(), server.objects(), None, std::time::Duration::from_secs(3600)).await;
+    IAMSys::initialize(&iam, &ctx(), server.objects(), None, std::time::Duration::from_secs(3600)).await;
     assert!(!iam.is_allowed(get_object("anyone", "data", "x")).await, "nobody answers, nobody is allowed");
 }

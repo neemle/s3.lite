@@ -1,4 +1,5 @@
 //! The site RPC as a peer sees it: who may call what, and how failures reach the caller.
+use s3lite_services::cmd::{install_site_replication, site_replication_system};
 use crate::fixture::{Linked, linked, rpc};
 use s3lite_ctx::Ctx;
 use s3lite_services::admin_types::AddOrUpdateUserReq;
@@ -128,6 +129,6 @@ async fn a_server_without_an_object_layer_answers_that_it_is_not_initialized() {
     assert_eq!(backend.bucket_op(pb::BucketOpRequest::default()).await.unwrap_err().code(), Code::Unavailable);
     assert_eq!(backend.remove_peer(pb::RemoveRequest::default()).await.unwrap_err().code(), Code::Unavailable);
     assert_eq!(backend.meta_info(pb::MetaInfoRequest::default()).await.unwrap_err().code(), Code::Unavailable);
-    let listed = app.repl.site_replication_sys.list_buckets().await.unwrap_err();
+    let listed = site_replication_system(app).list_buckets().await.unwrap_err();
     assert!(listed.to_string().contains("object layer not ready"), "{listed}");
 }

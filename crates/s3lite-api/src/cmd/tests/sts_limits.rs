@@ -1,5 +1,6 @@
 //! What limits and shapes the STS logins: the throttling of the LDAP logins per source, the source address behind trusted proxies,
 //! the session policy of a request, the error codes of a failed authentication, and a server whose IAM did not start.
+use s3lite_services::cmd::iam_system;
 use super::server::{Reply, TestServer};
 use crate::cmd::rest_kit::RestReq;
 use crate::cmd::*;
@@ -81,7 +82,7 @@ async fn a_login_that_the_directory_could_not_answer_does_not_count_against_the_
     let closing = LdapServer::plain(|_| vec![Out::Close]);
     let mut config = server.app.iam.iam_sys.ldap_config().read().clone();
     config.ldap.server_addr = closing.addr();
-    *server.app.iam.iam_sys.ldap_config.write() = config;
+    *server.app.iam.iam_sys.ldap_config().write() = config;
     for attempt in 0..(STS_LDAP_LOGIN_BURST + 2) {
         let reply = server.send_unsigned_sts_from(wrong_password_form(), "192.0.2.20:5000", &[]).await;
         assert!(!is_throttled(&reply), "attempt {attempt}: {}", reply.text());
@@ -146,7 +147,7 @@ fn a_throttled_login_is_answered_in_the_format_of_sts() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_server_whose_iam_did_not_start_refuses_every_login_with_its_reason() {
     let (server, _directory) = start_with_ldap("sts-no-iam").await;
-    let saved = server.app.iam.iam_sys.store.write().take();
+    let saved = iam_system(server.app).store.write().take();
     let cases = [
         ("assume role", "Action=AssumeRole&Version=2011-06-15"),
         ("ldap", "Action=AssumeRoleWithLDAPIdentity&Version=2011-06-15&LDAPUsername=alice&LDAPPassword=alicepw"),
@@ -159,7 +160,7 @@ async fn a_server_whose_iam_did_not_start_refuses_every_login_with_its_reason() 
     }
     let custom = server.send_unsigned_sts_query("Action=AssumeRoleWithCustomToken&Version=2011-06-15&Token=t&RoleArn=arn:minio:iam:::role/x", None).await;
     assert_eq!(custom.status, 503, "{}", custom.text());
-    *server.app.iam.iam_sys.store.write() = saved;
+    *iam_system(server.app).store.write() = saved;
     assert_eq!(server.send_sts(server.call("POST", "/").body("Action=AssumeRole&Version=2011-06-15").for_service("sts", "application/x-www-form-urlencoded")).await.status, 200);
 }
 

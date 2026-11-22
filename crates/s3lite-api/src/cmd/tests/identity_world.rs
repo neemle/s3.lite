@@ -1,5 +1,6 @@
 //! The principals of the identity tests: the root user, regular users with and without policies, temporary credentials of an
 //! AssumeRole login (with and without a session policy) and service accounts of users, and a call signed as any of them.
+use s3lite_services::cmd::iam_system;
 use super::server::{Reply, ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
 use crate::cmd::*;
 use std::sync::Arc;
@@ -95,12 +96,13 @@ pub(crate) async fn service_account(server: &TestServer, maker: &Who, body: serd
 /// The IAM of the server starts over and has no documents (it was not loaded), but keeps the identity providers it was given: the
 /// calls that need the documents answer that the server is not initialized.
 pub(crate) fn iam_without_documents(server: &TestServer) {
-    let old = server.app.iam.iam_sys.write().take().expect("the IAM of the server");
+    let old = iam_system(server.app);
+    server.app.iam.iam_sys.write().take();
     let fresh = new_iam_sys_with(AuthCtx::of(server.app));
     *fresh.ldap_config.write() = std::mem::take(&mut *old.ldap_config.write());
     *fresh.open_id_config.write() = std::mem::take(&mut *old.open_id_config.write());
     *fresh.users_sys_type.write() = old.users_sys_type.read().clone();
-    *server.app.iam.iam_sys.write() = Some(Arc::new(fresh));
+    *server.app.iam.iam_sys.write() = Some(Arc::new(fresh) as Arc<dyn IamHandle>);
 }
 
 /// A document of the IAM that cannot be read, where no document was stored before (on every drive).

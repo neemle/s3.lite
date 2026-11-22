@@ -1,5 +1,6 @@
 //! The v2 groups that report only when a service they depend on is up: the KMS, the lock server of a distributed
 //! deployment, the log targets.
+use s3lite_services::cmd::iam_system;
 use crate::fake_target::{self, FakeTarget};
 use crate::support::*;
 use s3lite_services::cmd::*;
@@ -152,7 +153,7 @@ async fn every_notification_target_is_reported_with_its_own_counters() {
 async fn an_iam_that_never_synced_reports_no_time_since_the_last_sync() {
     let server = node("metrics-dep-iam-unsynced").await;
     start_plugin(&server);
-    server.app.iam.iam_sys.read().clone().expect("the IAM").last_refresh_time_unix_nano.store(0, Ordering::SeqCst);
+    iam_system(server.app).last_refresh_time_unix_nano.store(0, Ordering::SeqCst);
     refresh(&server);
     assert_eq!(cluster(&server).await.value("minio_node_iam_since_last_sync_millis", &[]), 0.0);
     assert!(!V3Scrape::of(&server).scrape("/cluster/iam", &[]).expect("the iam group").has("minio_cluster_iam_since_last_sync_millis"));
@@ -198,7 +199,7 @@ async fn a_distributed_node_reports_the_locks_of_the_process_in_the_v3_group() {
 #[tokio::test(flavor = "multi_thread")]
 async fn site_replication_without_peers_reports_the_site_with_zero_replication() {
     let server = node("metrics-dep-site").await;
-    *server.app.repl.site_replication_sys.enabled.write() = true;
+    *site_replication_system(server.app).enabled.write() = true;
     refresh(&server);
     let exposition = cluster(&server).await;
     assert_eq!(exposition.value("minio_cluster_replication_received_bytes", &[]), 0.0);

@@ -110,7 +110,7 @@ impl Cluster {
 
     /// The notification system of the node.
     pub fn sys(&self) -> Arc<NotificationSys> {
-        self.server.app.notify.notification_sys.read().clone().expect("the notification system")
+        s3lite_services::cmd::notification_system(self.server.app)
     }
 
     /// The `address` of every peer, in the order the notification system asks them.

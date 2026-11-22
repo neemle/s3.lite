@@ -118,6 +118,6 @@ pub trait SiteReplicationStartup: Send + Sync {
 }
 
 /// Everything the hub offers, as the one object the process state holds; consumers upcast it to the narrow trait they need.
-pub trait SiteReplicationHandle: SiteReplicationStartup + SiteIamRevisionMetrics + SiteReplicationState + SiteReplicationHooks + SiteReplicationAdministration + SiteResyncControl + SiteReplicationHealing + SitePeerIamHandlers + SitePeerCredentialHandlers + SiteReplicationDiagnostics + SiteReplicationWiring + SitePeerRpcOperations + SitePeerReplicationOperations + Send + Sync {}
+pub trait SiteReplicationHandle: HubAny + SiteReplicationStartup + SiteIamRevisionMetrics + SiteReplicationState + SiteReplicationHooks + SiteReplicationAdministration + SiteResyncControl + SiteReplicationHealing + SitePeerIamHandlers + SitePeerCredentialHandlers + SiteReplicationDiagnostics + SiteReplicationWiring + SitePeerRpcOperations + SitePeerReplicationOperations + Send + Sync {}
 
-impl<T: SiteReplicationStartup + SiteIamRevisionMetrics + SiteReplicationState + SiteReplicationHooks + SiteReplicationAdministration + SiteResyncControl + SiteReplicationHealing + SitePeerIamHandlers + SitePeerCredentialHandlers + SiteReplicationDiagnostics + SiteReplicationWiring + SitePeerRpcOperations + SitePeerReplicationOperations + Send + Sync> SiteReplicationHandle for T {}
+impl<T: HubAny + SiteReplicationStartup + SiteIamRevisionMetrics + SiteReplicationState + SiteReplicationHooks + SiteReplicationAdministration + SiteResyncControl + SiteReplicationHealing + SitePeerIamHandlers + SitePeerCredentialHandlers + SiteReplicationDiagnostics + SiteReplicationWiring + SitePeerRpcOperations + SitePeerReplicationOperations + Send + Sync> SiteReplicationHandle for T {}

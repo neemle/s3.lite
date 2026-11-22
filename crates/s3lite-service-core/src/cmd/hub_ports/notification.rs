@@ -121,6 +121,6 @@ pub trait PeerDirectory: Send + Sync {
 }
 
 /// Everything the hub offers, as the one object the process state holds; consumers upcast it to the narrow trait they need.
-pub trait NotificationHandle: PeerDirectory + IamPeerBroadcast + IamAccountPeerBroadcast + BucketMetadataBroadcast + PoolTopologyBroadcast + ServiceControlBroadcast + ClusterUsageReports + ClusterMetricStreams + ClusterHardwareInfo + ClusterSystemInfo + ClusterStorageInfo + ClusterDiagnostics + Send + Sync {}
+pub trait NotificationHandle: HubAny + PeerDirectory + IamPeerBroadcast + IamAccountPeerBroadcast + BucketMetadataBroadcast + PoolTopologyBroadcast + ServiceControlBroadcast + ClusterUsageReports + ClusterMetricStreams + ClusterHardwareInfo + ClusterSystemInfo + ClusterStorageInfo + ClusterDiagnostics + Send + Sync {}
 
-impl<T: PeerDirectory + IamPeerBroadcast + IamAccountPeerBroadcast + BucketMetadataBroadcast + PoolTopologyBroadcast + ServiceControlBroadcast + ClusterUsageReports + ClusterMetricStreams + ClusterHardwareInfo + ClusterSystemInfo + ClusterStorageInfo + ClusterDiagnostics + Send + Sync> NotificationHandle for T {}
+impl<T: HubAny + PeerDirectory + IamPeerBroadcast + IamAccountPeerBroadcast + BucketMetadataBroadcast + PoolTopologyBroadcast + ServiceControlBroadcast + ClusterUsageReports + ClusterMetricStreams + ClusterHardwareInfo + ClusterSystemInfo + ClusterStorageInfo + ClusterDiagnostics + Send + Sync> NotificationHandle for T {}

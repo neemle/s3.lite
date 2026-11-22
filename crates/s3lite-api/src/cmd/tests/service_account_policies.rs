@@ -93,9 +93,9 @@ async fn a_key_whose_policy_is_empty_has_the_policies_of_its_user_and_a_key_of_t
     // the site replication signs the tokens with the key of its own account
     let options = NewServiceAccountOpts { access_key: SITE_REPLICATOR_SVC_ACC.to_string(), secret_key: "replicator-secret-123".to_string(), allow_site_replicator_account: true, ..Default::default() };
     server.app.iam.iam_sys.new_service_account(&s3lite_ctx::Ctx::background(), "rootaccesskey", Vec::new(), options).await.unwrap();
-    *server.app.repl.site_replication_sys.enabled.write() = true;
+    *site_replication_system(server.app).enabled.write() = true;
     let kept = server.delete(&format!("/api/v1/service-accounts/{SITE_REPLICATOR_SVC_ACC}")).await;
-    *server.app.repl.site_replication_sys.enabled.write() = false;
+    *site_replication_system(server.app).enabled.write() = false;
     assert_eq!(kept.status, 400, "the account of the site replication is not removed by hand: {}", kept.text());
 }
 

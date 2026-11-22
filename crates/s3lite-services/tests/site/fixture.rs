@@ -1,4 +1,5 @@
 //! What the site replication tests share: linked sites and the way the handlers drive them.
+use s3lite_services::cmd::site_replication_system;
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::{MakeBucketOptions, ObjectLayer};
 use s3lite_services::admin_types::{ReplicateAddStatus, SRAddOptions};
@@ -15,7 +16,7 @@ pub struct Linked {
 
 /// The site replication system of a site.
 pub fn system(site: &SiteNode) -> &SiteReplicationSys {
-    &site.server.app.repl.site_replication_sys
+    site_replication_system(site.server.app)
 }
 
 /// Two sites, `site-a` (the one the add request goes to) and `site-b`, linked.
