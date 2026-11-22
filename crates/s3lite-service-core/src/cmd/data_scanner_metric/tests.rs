@@ -2,8 +2,6 @@
 //! and the bounds of the lookups.
 use s3lite_time::Timestamp;
 use crate::cmd::*;
-use crate::prelude::*;
-use super::*;
 use crate::cmd::AppState;
 use s3lite_types::reloc::usage_cache::CurrentScannerCycle;
 use std::time::Duration;

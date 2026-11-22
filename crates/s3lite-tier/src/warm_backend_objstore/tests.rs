@@ -1,9 +1,9 @@
 //! The cloud tier adapter (`CloudTier`, shared by the Azure and GCS backends) against the in-memory object store and a store
 //! that fails on demand: single request and multipart uploads, ranged reads, delete, the "in use" probe and the error translation.
-use futures::{StreamExt, TryStreamExt};
+use futures::StreamExt;
 use object_store::path::Path as StorePath;
 use object_store::{
-    Attribute, AttributeValue, Attributes, GetOptions, GetRange, ObjectStore, ObjectStoreExt, PutMultipartOptions, PutOptions, PutPayload,
+    Attribute, GetOptions, ObjectStore, ObjectStoreExt, PutOptions, PutPayload,
 };
 use std::collections::HashMap;
 use std::sync::Arc;

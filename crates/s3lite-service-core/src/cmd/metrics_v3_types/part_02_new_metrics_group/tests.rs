@@ -2,7 +2,6 @@
 //! scrape of a group makes of its loader.
 
 use crate::cmd::*;
-use crate::prelude::*;
 use s3lite_promkit as prom;
 use crate::cmd::AppState;
 use std::sync::Arc;
