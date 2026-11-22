@@ -241,7 +241,7 @@ impl ErasureObjects {
 
 // restoreConvergence is the outcome of one convergence pass.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum RestoreConvergence {
+pub enum RestoreConvergence {
     // restoreIncomplete: the drives are not settled yet; try again.
     RestoreIncomplete = 0,
     // restoreConverged: every drive that holds the version holds it
