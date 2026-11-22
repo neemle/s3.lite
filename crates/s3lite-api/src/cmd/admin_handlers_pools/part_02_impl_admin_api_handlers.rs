@@ -25,7 +25,7 @@ impl AdminAPIHandlers {
         if let Some(proxied) = self.proxy_to_rebalance_node(&call).await {
             return Ok(proxied);
         }
-        let pools = Some(erasure_server_pools(object_api.as_ref())).filter(|pools| pools.server_pools.len() > 1).ok_or_else(|| call.fail(ERR_NOT_IMPLEMENTED))?;
+        let pools = pool_administration(object_api.as_ref()).filter(|pools| pools.pool_count() > 1).ok_or_else(|| call.fail(ERR_NOT_IMPLEMENTED))?;
         if pools.is_decommission_running() {
             return Err(call.fail_err(&anyhow::Error::new(PoolOpError::RebalanceDecommissionAlreadyRunning)));
         }
@@ -36,7 +36,7 @@ impl AdminAPIHandlers {
         let buckets: Vec<String> = bucket_infos.into_iter().map(|b_info| b_info.name).collect();
         let id = pools.init_rebalance_meta(&call.ctx, &buckets).await.map_err(|err| call.fail_s3(&err))?;
         // Rebalance routine is run on the first node of any pool participating in rebalance.
-        pools.arc().start_rebalance();
+        pools.start_rebalance();
         // Notify peers to load rebalance.bin and start rebalance routine if they happen to be
         // participating pool's leader node
         self.app.notify.notification_sys.load_rebalance_meta(&call.ctx, true).await;
@@ -52,8 +52,8 @@ impl AdminAPIHandlers {
         if let Some(proxied) = self.proxy_to_rebalance_node(&call).await {
             return Ok(proxied);
         }
-        let pools = erasure_server_pools(object_api.as_ref());
-        match rebalance_status(&call.ctx, pools).await {
+        // DEBT(DOS-104): the status report reads pool internals; it moves behind a pool report port
+        match rebalance_status(&call.ctx, erasure_server_pools(object_api.as_ref())).await {
             Ok(rs) => call.ok_json(&rs),
             Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => Err(call.fail(ERR_ADMIN_REBALANCE_NOT_STARTED)),
             Err(error) => {
@@ -66,7 +66,7 @@ impl AdminAPIHandlers {
     // RebalanceStop - DELETE /api/v1/rebalance
     pub(crate) async fn rebalance_stop(&self, call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth(policy::REBALANCE_ADMIN_ACTION).await?;
-        let pools = erasure_server_pools(object_api.as_ref());
+        let pools = pool_administration(object_api.as_ref()).expect("the object layer of the server is the erasure server pools");
         // Cancel any ongoing rebalance operation
         self.app.notify.notification_sys.stop_rebalance(&call.ctx).await;
         if let Err(error) = pools.save_rebalance_stats(&GLOBAL_CONTEXT, 0, REBAL_SAVE_STOPPED_AT).await

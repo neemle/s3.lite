@@ -25,6 +25,22 @@ PATTERNS = {
     "slice_accessor": re.compile(r"\.(?:%s)\(\)\.[a-z_]|\.slice::<" % SLICES),
 }
 COMPOSITION_ROOT = {"s3lite-app", "s3lite"}
+# The hubs of the server core (DOS-101..106) and the crate that owns each: a mention of the concrete type outside its owner is a
+# consumer that was not switched to the narrow ports (s3lite-ports::hubs, core hub_ports).  The count may only go down; the
+# composition root and the facade are exempt.
+HUBS = {
+    "IAMSys": "s3lite-iam",
+    "IAMStoreSys": "s3lite-service-core",
+    "NotificationSys": "s3lite-notify-svc",
+    "SiteReplicationSys": "s3lite-site-repl",
+    "ErasureServerPools": "s3lite-service-core",
+    "ReplicationPool": "s3lite-service-core",
+    "ReplicationStats": "s3lite-service-core",
+    "BucketTargetSys": "s3lite-service-core",
+    "ApiConfig": "s3lite-service-core",
+}
+HUB_EXEMPT = {"s3lite-app", "s3lite", "s3lite-services", "s3lite-testkit"}
+HUB_RX = re.compile(r"\b(%s)\b" % "|".join(HUBS))
 
 
 def count():
@@ -35,6 +51,7 @@ def count():
         if not os.path.isdir(src):
             continue
         row = {k: 0 for k in PATTERNS}
+        row["hub_concrete"] = 0
         for r, dirs, files in os.walk(src):
             dirs[:] = [d for d in dirs if d not in ("tests", "testkit")]
             for f in files:
@@ -44,6 +61,8 @@ def count():
                     text = fh.read()
                 for k, rx in PATTERNS.items():
                     row[k] += len(rx.findall(text))
+                if name not in HUB_EXEMPT:
+                    row["hub_concrete"] += sum(1 for h in HUB_RX.findall(text) if HUBS[h] != name)
         if any(row.values()):
             out[name] = row
     return out
@@ -56,7 +75,7 @@ def main():
     if cmd == "report":
         for name, row in now.items():
             print("%-32s %s%s" % (name, row, "  (composition root)" if name in COMPOSITION_ROOT else ""))
-        print("total", {k: sum(r[k] for r in now.values()) for k in PATTERNS})
+        print("total", {k: sum(r[k] for r in now.values()) for k in list(PATTERNS) + ["hub_concrete"]})
         return 0
     base = {}
     if os.path.exists(BASELINE):
@@ -71,7 +90,7 @@ def main():
         with open(BASELINE, "w", encoding="utf8") as fh:
             json.dump(now, fh, indent=1, sort_keys=True)
             fh.write("\n")
-        print("baseline written:", {k: sum(r[k] for r in now.values()) for k in PATTERNS})
+        print("baseline written:", {k: sum(r[k] for r in now.values()) for k in list(PATTERNS) + ["hub_concrete"]})
         return 0
     bad = []
     for name, row in now.items():
@@ -80,7 +99,7 @@ def main():
                 bad.append("%s %s: %d (baseline %d)" % (name, k, v, base.get(name, {}).get(k, 0)))
     for b in bad:
         print("AppState ratchet:", b)
-    print("appstate ratchet:", "FAILED" if bad else "ok", {k: sum(r[k] for r in now.values()) for k in PATTERNS})
+    print("appstate ratchet:", "FAILED" if bad else "ok", {k: sum(r[k] for r in now.values()) for k in list(PATTERNS) + ["hub_concrete"]})
     return 1 if bad else 0
 
 

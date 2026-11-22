@@ -6,7 +6,7 @@ use crate::pkg::env;
 use crate::pkg::policy;
 use axum::response::Response;
 
-type PoolsResult<'a> = std::result::Result<&'a ErasureServerPools, AdminErr>;
+type PoolsResult<'a> = std::result::Result<&'a dyn PoolAdministrationHandle, AdminErr>;
 
 impl AdminAPIHandlers {
     /// The erasure pools of the object layer for the pool calls: they are not served with the legacy argument style (no
@@ -16,7 +16,7 @@ impl AdminAPIHandlers {
         if self.app.rt.endpoints.read().legacy() {
             return Err(call.fail(ERR_NOT_IMPLEMENTED));
         }
-        Ok(erasure_server_pools(object_api.as_ref()))
+        Ok(pool_administration(object_api.as_ref()).expect("the object layer of the server is the erasure server pools"))
     }
 
     /// The index of the pool a call names: `pool` is its index with `by-id=true`, else its command line argument.
@@ -29,13 +29,13 @@ impl AdminAPIHandlers {
     }
 
     /// The pool indices of the comma separated `pool` of a decommission call.
-    fn decommission_indices(&self, call: &AdminCall, erasure_server_pools: &ErasureServerPools) -> std::result::Result<Vec<i32>, AdminErr> {
+    fn decommission_indices(&self, call: &AdminCall, erasure_server_pools: &dyn PoolAdministrationHandle) -> std::result::Result<Vec<i32>, AdminErr> {
         let by_id = call.form("by-id") == "true";
         let invalid = || call.fail_err(&anyhow::Error::new(RequestError::InvalidArgument));
         call.form("pool").split(',').map(|pool| {
             // We didn't find any matching pools, invalid input
             let index = if by_id { pool.parse::<i32>().map_err(|_| invalid())? } else { self.app.rt.endpoints.read().get_pool_idx(pool) as i32 };
-            usize::try_from(index).ok().filter(|&i| i < erasure_server_pools.server_pools.len()).map(|_| index).ok_or_else(invalid)
+            usize::try_from(index).ok().filter(|&i| i < erasure_server_pools.pool_count()).map(|_| index).ok_or_else(invalid)
         }).collect()
     }
 
@@ -43,7 +43,7 @@ impl AdminAPIHandlers {
     pub(crate) async fn start_decommission(&self, call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth(policy::DECOMMISSION_ADMIN_ACTION).await?;
         let z = self.erasure_pools(&call, &object_api)?;
-        if z.server_pools.len() == 1 {
+        if z.pool_count() == 1 {
             return Err(call.fail(ERR_NOT_IMPLEMENTED));
         }
         if z.is_decommission_running() {

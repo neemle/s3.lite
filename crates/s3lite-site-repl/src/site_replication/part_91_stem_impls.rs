@@ -209,3 +209,5 @@ pub fn install_site_replication(app: &'static AppState) {
 pub fn site_replication_system(app: &AppState) -> &SiteReplicationSys {
     app.repl.site_replication_sys.hub_as_any().downcast_ref::<SiteReplicationSys>().expect("the site replication system is installed (install_site_replication)")
 }
+
+s3lite_service_core::impl_hub_any!(SiteReplicationSys);

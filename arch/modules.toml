@@ -1477,6 +1477,15 @@ s3lite-s3client = [
 s3lite-s3select = [
   "internal::s3select", "vendor::time",
 ]
+s3lite-iam = [
+  "cmd::iam",
+]
+s3lite-notify-svc = [
+  "cmd::notification",
+]
+s3lite-site-repl = [
+  "cmd::site_replication", "cmd::site_replication_metadata", "cmd::site_replication_metrics", "cmd::site_replication_metrics_gen", "cmd::site_replication_utils", "cmd::site_replication_utils_gen",
+]
 s3lite-service-core = [
   "cmd::admin_handler_utils", "cmd::admin_heal_ops", "cmd::admin_server_info", "cmd::api_datatypes",
   "cmd::api_errors", "cmd::api_headers", "cmd::api_utils", "cmd::auth_handler", "cmd::auth_handler_unread_tags",
@@ -1500,20 +1509,19 @@ s3lite-service-core = [
   "cmd::erasure_server_pool_rebalance_gen", "cmd::erasure_server_pool_tier_ownership", "cmd::erasure_sets",
   "cmd::erasure_version_purge", "cmd::etcd", "cmd::event_notification", "cmd::global_heal", "cmd::globals",
   "cmd::handler_api", "cmd::handler_utils", "cmd::healingmetric_string", "cmd::http_stats", "cmd::http_tracer",
-  "cmd::iam", "cmd::iam_etcd_store", "cmd::iam_group_revision", "cmd::iam_object_store",
+  "cmd::iam_etcd_store", "cmd::iam_group_revision", "cmd::iam_object_store",
   "cmd::iam_replication_protocol", "cmd::iam_revision", "cmd::iam_revision_index", "cmd::iam_store",
   "cmd::ilm_config", "cmd::jwt", "cmd::lceventsrc_string", "cmd::local_locker", "cmd::local_locker_gen",
   "cmd::lock_rest_client", "cmd::logging", "cmd::metacache_peer", "cmd::metacache_server_pool", "cmd::metacache_set",
   "cmd::metacache_walk", "cmd::metacache_walk_gen", "cmd::metrics", "cmd::metrics_batch", "cmd::metrics_realtime",
   "cmd::metrics_resource", "cmd::metrics_v2", "cmd::metrics_v3_cache", "cmd::metrics_v3_ilm",
   "cmd::metrics_v3_logger_webhook", "cmd::metrics_v3_system_drive", "cmd::metrics_v3_types", "cmd::mrf",
-  "cmd::mrf_gen", "cmd::namespace_lock", "cmd::net", "cmd::notification", "cmd::notification_summary",
+  "cmd::mrf_gen", "cmd::namespace_lock", "cmd::net", "cmd::notification_summary",
   "cmd::peer_rest_client", "cmd::peer_s3_client", "cmd::policy_strict", "cmd::prepare_storage",
   "cmd::rebalancemetric_string", "cmd::rebalstatus_string", "cmd::replica_content", "cmd::replication_trust",
   "cmd::restore_attempt", "cmd::restore_capability", "cmd::restore_stage", "cmd::scannermetric_string",
-  "cmd::service", "cmd::shared_lock", "cmd::sigv4_verify", "cmd::site_replication", "cmd::site_replication_metadata",
-  "cmd::site_replication_metrics", "cmd::site_replication_metrics_gen", "cmd::site_replication_utils",
-  "cmd::site_replication_utils_gen", "cmd::storage_rest_client", "cmd::user_provider_utils", "cmd::utils",
+  "cmd::service", "cmd::shared_lock", "cmd::sigv4_verify",
+  "cmd::storage_rest_client", "cmd::user_provider_utils", "cmd::utils",
   "cmd::veeam_sos_api", "cmd::warm_backend_azure", "cmd::warm_backend_gcs", "cmd::warm_backend_remote",
   "cmd::warm_backend_s3", "cmd::xl_storage", "cmd::xl_storage_disk_id_check", "cmd::shared_with_handlers",
 ]

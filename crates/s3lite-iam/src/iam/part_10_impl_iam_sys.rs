@@ -130,3 +130,5 @@ pub fn iam_system(app: &AppState) -> Arc<IAMSys> {
     let handle = app.iam.iam_sys.as_ref().expect("the IAM system is installed");
     handle.hub_into_any_arc().downcast::<IAMSys>().unwrap_or_else(|_| panic!("the installed IAM system is the IAMSys of this crate"))
 }
+
+s3lite_service_core::impl_hub_any!(IAMSys);

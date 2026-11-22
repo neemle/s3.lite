@@ -1,0 +1,174 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-notify-svc",
+ "gate": null,
+ "exempt": [],
+ "tool": "",
+ "mode": "pkg",
+ "measured": "2026-11-21",
+ "gated_files": [],
+ "lines": {
+  "covered": 819,
+  "total": 839
+ },
+ "functions": {
+  "covered": 233,
+  "total": 239
+ },
+ "regions": {
+  "covered": 1229,
+  "total": 1255
+ },
+ "branches": {
+  "covered": 57,
+  "total": 62
+ },
+ "files": {
+  "crates/s3lite-notify-svc/src/notification/part_01_notification_sys.rs": {
+   "lines": [
+    153,
+    153
+   ],
+   "functions": [
+    29,
+    29
+   ],
+   "regions": [
+    204,
+    204
+   ],
+   "branches": [
+    16,
+    18
+   ]
+  },
+  "crates/s3lite-notify-svc/src/notification/part_02_impl_notification_sys.rs": {
+   "lines": [
+    105,
+    105
+   ],
+   "functions": [
+    40,
+    40
+   ],
+   "regions": [
+    170,
+    170
+   ],
+   "branches": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-notify-svc/src/notification/part_03_impl_notification_sys.rs": {
+   "lines": [
+    10,
+    10
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "regions": [
+    18,
+    18
+   ],
+   "branches": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-notify-svc/src/notification/part_04_impl_notification_sys.rs": {
+   "lines": [
+    154,
+    155
+   ],
+   "functions": [
+    48,
+    48
+   ],
+   "regions": [
+    229,
+    230
+   ],
+   "branches": [
+    5,
+    6
+   ]
+  },
+  "crates/s3lite-notify-svc/src/notification/part_05_impl_notification_sys.rs": {
+   "lines": [
+    101,
+    101
+   ],
+   "functions": [
+    41,
+    41
+   ],
+   "regions": [
+    163,
+    163
+   ],
+   "branches": [
+    12,
+    12
+   ]
+  },
+  "crates/s3lite-notify-svc/src/notification/part_06_impl_notification_sys.rs": {
+   "lines": [
+    56,
+    72
+   ],
+   "functions": [
+    13,
+    19
+   ],
+   "regions": [
+    67,
+    89
+   ],
+   "branches": [
+    1,
+    2
+   ]
+  },
+  "crates/s3lite-notify-svc/src/notification/part_07_impl_notification_sys.rs": {
+   "lines": [
+    188,
+    188
+   ],
+   "functions": [
+    49,
+    49
+   ],
+   "regions": [
+    296,
+    296
+   ],
+   "branches": [
+    12,
+    12
+   ]
+  },
+  "crates/s3lite-notify-svc/src/notification/part_08_impl_notification_sys.rs": {
+   "lines": [
+    52,
+    55
+   ],
+   "functions": [
+    9,
+    9
+   ],
+   "regions": [
+    82,
+    85
+   ],
+   "branches": [
+    11,
+    12
+   ]
+  }
+ },
+ "inline_test_modules": 0,
+ "unwrap_expect": 0
+}

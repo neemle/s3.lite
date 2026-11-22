@@ -23,8 +23,5 @@ tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
 bytes = { workspace = true }
 anyhow = { workspace = true }
 
-[dev-dependencies]
-s3lite-site-repl = { path = "../s3lite-site-repl" }
-
 [lints]
 workspace = true

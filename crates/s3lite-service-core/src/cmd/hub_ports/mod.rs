@@ -19,11 +19,20 @@ pub trait HubAny: Send + Sync {
     fn hub_into_any_arc(self: Arc<Self>) -> Arc<dyn std::any::Any + Send + Sync>;
 }
 
-impl<T: std::any::Any + Send + Sync> HubAny for T {
-    fn hub_as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-    fn hub_into_any_arc(self: Arc<Self>) -> Arc<dyn std::any::Any + Send + Sync> {
-        self
-    }
+/// `impl_hub_any!(Type, ...)` provides the two methods for the concrete hub types (an explicit impl per hub, not a blanket one: a
+/// blanket impl would also apply to the handles and wrappers and answer with the wrong object).
+#[macro_export]
+macro_rules! impl_hub_any {
+    ($($t:ty),+ $(,)?) => {
+        $(impl $crate::cmd::HubAny for $t {
+            fn hub_as_any(&self) -> &dyn std::any::Any {
+                self
+            }
+            fn hub_into_any_arc(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn std::any::Any + Send + Sync> {
+                self
+            }
+        })+
+    };
 }
+
+impl_hub_any!(NoPeers, DisabledSiteReplication);

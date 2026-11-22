@@ -156,7 +156,9 @@ impl ClusterSystemInfo for NoPeers {
 #[async_trait::async_trait]
 impl ClusterStorageInfo for NoPeers {
     async fn storage_info(&self, ctx: &Ctx, obj_layer: &dyn ObjectLayer, metrics: bool) -> StorageInfo {
-        Default::default()
+        // no peers: the drives of this node are all there are
+        let local = obj_layer.local_storage_info(ctx, metrics).await;
+        StorageInfo { backend: obj_layer.backend_info(), disks: local.disks, ..Default::default() }
     }
     async fn background_heal_status(&self, ctx: &Ctx) -> (Vec<admin_types::BgHealState>, Vec<NotificationPeerErr>) {
         Default::default()

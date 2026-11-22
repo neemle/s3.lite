@@ -12,8 +12,8 @@ use crate::internal::logger;
 use super::*;
 
 /// The pooled object layer behind the object layer: the only one a server boots with.
-fn pools_of(object_api: &Arc<dyn ObjectLayer>) -> &ErasureServerPools {
-    object_api.as_any().downcast_ref::<ErasureServerPools>().expect("the object layer of a server is the pooled one")
+fn pools_of(object_api: &Arc<dyn ObjectLayer>) -> &dyn PoolAdministrationHandle {
+    pool_administration(object_api.as_ref()).expect("the object layer of a server is the pooled one")
 }
 
 impl PeerRESTServer {
@@ -220,7 +220,7 @@ impl PeerRESTServer {
     // TODO(port): go pools.StartRebalance() needs an owned/Arc handle to pools
     fn start_rebalance_in_background(object_api: Arc<dyn ObjectLayer>) {
         tokio::spawn(async move {
-            pools_of(&object_api).arc().start_rebalance();
+            pools_of(&object_api).start_rebalance();
         });
     }
 }

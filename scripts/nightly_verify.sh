@@ -48,7 +48,7 @@ cover_stage() {
 
 stage check env RUSTFLAGS="-D warnings" scripts/dk.sh cargo check --workspace --all-targets
 stage clippy clippy_stage
-stage arch bash -c 'python3 scripts/archlint.py --cargo && python3 scripts/appstate/globals_census.py --check'
+stage arch bash -c 'python3 scripts/archlint.py --cargo && python3 scripts/appstate/globals_census.py --check && python3 scripts/appstate_ratchet.py check'
 stage pytests python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 stage test scripts/dk.sh cargo test --workspace --no-fail-fast
 stage smoke smoke_stage

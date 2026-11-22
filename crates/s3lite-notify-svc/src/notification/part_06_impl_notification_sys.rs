@@ -101,3 +101,5 @@ pub fn notification_system(app: &AppState) -> Arc<NotificationSys> {
     let handle = app.notify.notification_sys.as_ref().expect("the notification system is installed");
     handle.hub_into_any_arc().downcast::<NotificationSys>().unwrap_or_else(|_| panic!("the installed notification system is the NotificationSys of this crate"))
 }
+
+s3lite_service_core::impl_hub_any!(NotificationSys);
