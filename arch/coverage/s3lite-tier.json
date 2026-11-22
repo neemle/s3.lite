@@ -1,0 +1,92 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-tier",
+ "gate": null,
+ "gated_files": [],
+ "lines": {
+  "covered": 166,
+  "total": 168,
+  "percent": 98.8095,
+  "uncovered": 2
+ },
+ "functions": {
+  "covered": 26,
+  "total": 27,
+  "percent": 96.2963,
+  "uncovered": 1
+ },
+ "regions": {
+  "covered": 162,
+  "total": 166,
+  "percent": 97.5904,
+  "uncovered": 4
+ },
+ "branches": {
+  "covered": 33,
+  "total": 36,
+  "percent": 91.6667,
+  "uncovered": 3
+ },
+ "files": {
+  "crates/s3lite-tier/src/tier_sweeper.rs": {
+   "lines": [
+    69,
+    70
+   ],
+   "functions": [
+    9,
+    9
+   ],
+   "regions": [
+    65,
+    66
+   ],
+   "branches": [
+    17,
+    20
+   ]
+  },
+  "crates/s3lite-tier/src/warm_backend_gcs.rs": {
+   "lines": [
+    36,
+    36
+   ],
+   "functions": [
+    7,
+    7
+   ],
+   "regions": [
+    33,
+    34
+   ],
+   "branches": [
+    4,
+    4
+   ]
+  },
+  "crates/s3lite-tier/src/warm_backend_remote.rs": {
+   "lines": [
+    61,
+    62
+   ],
+   "functions": [
+    10,
+    11
+   ],
+   "regions": [
+    64,
+    66
+   ],
+   "branches": [
+    12,
+    12
+   ]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "",
+ "mode": "pkg",
+ "measured": "2026-11-21"
+}

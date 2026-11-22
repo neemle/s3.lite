@@ -1,0 +1,452 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-erasure-set",
+ "gate": null,
+ "gated_files": [],
+ "lines": {
+  "covered": 4404,
+  "total": 4715,
+  "percent": 93.404,
+  "uncovered": 311
+ },
+ "functions": {
+  "covered": 772,
+  "total": 821,
+  "percent": 94.0317,
+  "uncovered": 49
+ },
+ "regions": {
+  "covered": 6949,
+  "total": 7594,
+  "percent": 91.5065,
+  "uncovered": 645
+ },
+ "branches": {
+  "covered": 1092,
+  "total": 1374,
+  "percent": 79.476,
+  "uncovered": 282
+ },
+ "files": {
+  "crates/s3lite-erasure-set/src/erasure/namespace_scan.rs": {
+   "lines": [
+    135,
+    135
+   ],
+   "functions": [
+    22,
+    22
+   ],
+   "regions": [
+    211,
+    213
+   ],
+   "branches": [
+    15,
+    16
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure/part_02_impl_erasure_objects.rs": {
+   "lines": [
+    109,
+    109
+   ],
+   "functions": [
+    27,
+    27
+   ],
+   "regions": [
+    153,
+    153
+   ],
+   "branches": [
+    14,
+    14
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_common.rs": {
+   "lines": [
+    28,
+    28
+   ],
+   "functions": [
+    10,
+    10
+   ],
+   "regions": [
+    35,
+    35
+   ],
+   "branches": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_healing/object_heal.rs": {
+   "lines": [
+    384,
+    398
+   ],
+   "functions": [
+    52,
+    55
+   ],
+   "regions": [
+    610,
+    648
+   ],
+   "branches": [
+    75,
+    88
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_healing/part_01_healing_metric.rs": {
+   "lines": [
+    149,
+    159
+   ],
+   "functions": [
+    24,
+    26
+   ],
+   "regions": [
+    201,
+    220
+   ],
+   "branches": [
+    33,
+    44
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_healing/part_03_impl_erasure_objects.rs": {
+   "lines": [
+    230,
+    243
+   ],
+   "functions": [
+    31,
+    31
+   ],
+   "regions": [
+    326,
+    346
+   ],
+   "branches": [
+    78,
+    102
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_healing/part_04_impl_erasure_objects.rs": {
+   "lines": [
+    33,
+    34
+   ],
+   "functions": [
+    6,
+    6
+   ],
+   "regions": [
+    85,
+    89
+   ],
+   "branches": [
+    11,
+    12
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_multipart/complete_upload.rs": {
+   "lines": [
+    388,
+    403
+   ],
+   "functions": [
+    51,
+    53
+   ],
+   "regions": [
+    618,
+    647
+   ],
+   "branches": [
+    131,
+    140
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_multipart/part_01_io_writer.rs": {
+   "lines": [
+    204,
+    227
+   ],
+   "functions": [
+    43,
+    43
+   ],
+   "regions": [
+    307,
+    339
+   ],
+   "branches": [
+    33,
+    48
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_multipart/part_03_impl_erasure_objects.rs": {
+   "lines": [
+    223,
+    233
+   ],
+   "functions": [
+    36,
+    36
+   ],
+   "regions": [
+    376,
+    397
+   ],
+   "branches": [
+    65,
+    76
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_multipart/part_04_impl_erasure_objects.rs": {
+   "lines": [
+    213,
+    251
+   ],
+   "functions": [
+    32,
+    37
+   ],
+   "regions": [
+    312,
+    406
+   ],
+   "branches": [
+    42,
+    70
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_multipart/part_05_impl_erasure_objects.rs": {
+   "lines": [
+    162,
+    174
+   ],
+   "functions": [
+    27,
+    28
+   ],
+   "regions": [
+    213,
+    238
+   ],
+   "branches": [
+    24,
+    34
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_multipart/part_07_impl_erasure_objects.rs": {
+   "lines": [
+    31,
+    31
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "regions": [
+    62,
+    63
+   ],
+   "branches": [
+    12,
+    16
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_object/part_01_io_writer.rs": {
+   "lines": [
+    270,
+    305
+   ],
+   "functions": [
+    52,
+    57
+   ],
+   "regions": [
+    425,
+    505
+   ],
+   "branches": [
+    60,
+    84
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_object/part_02_impl_erasure_objects.rs": {
+   "lines": [
+    230,
+    255
+   ],
+   "functions": [
+    49,
+    54
+   ],
+   "regions": [
+    374,
+    418
+   ],
+   "branches": [
+    34,
+    48
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_object/part_03_pick_latest_quorum_files_info.rs": {
+   "lines": [
+    115,
+    123
+   ],
+   "functions": [
+    28,
+    30
+   ],
+   "regions": [
+    202,
+    213
+   ],
+   "branches": [
+    30,
+    38
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_object/part_04_impl_erasure_objects.rs": {
+   "lines": [
+    230,
+    252
+   ],
+   "functions": [
+    36,
+    41
+   ],
+   "regions": [
+    366,
+    416
+   ],
+   "branches": [
+    61,
+    86
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_object/part_05_rename_data.rs": {
+   "lines": [
+    163,
+    179
+   ],
+   "functions": [
+    40,
+    45
+   ],
+   "regions": [
+    274,
+    309
+   ],
+   "branches": [
+    18,
+    30
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_object/part_06_impl_erasure_objects.rs": {
+   "lines": [
+    412,
+    434
+   ],
+   "functions": [
+    77,
+    81
+   ],
+   "regions": [
+    651,
+    689
+   ],
+   "branches": [
+    114,
+    132
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_object/part_07_impl_erasure_objects.rs": {
+   "lines": [
+    194,
+    199
+   ],
+   "functions": [
+    39,
+    40
+   ],
+   "regions": [
+    278,
+    285
+   ],
+   "branches": [
+    46,
+    58
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_object/part_08_impl_erasure_objects.rs": {
+   "lines": [
+    289,
+    291
+   ],
+   "functions": [
+    46,
+    46
+   ],
+   "regions": [
+    477,
+    485
+   ],
+   "branches": [
+    162,
+    182
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_object/part_09_impl_erasure_objects.rs": {
+   "lines": [
+    189,
+    226
+   ],
+   "functions": [
+    37,
+    46
+   ],
+   "regions": [
+    355,
+    437
+   ],
+   "branches": [
+    31,
+    50
+   ]
+  },
+  "crates/s3lite-erasure-set/src/erasure_object/part_10_impl_erasure_objects.rs": {
+   "lines": [
+    23,
+    26
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "regions": [
+    38,
+    43
+   ],
+   "branches": [
+    3,
+    6
+   ]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "",
+ "mode": "pkg",
+ "measured": "2026-11-21"
+}

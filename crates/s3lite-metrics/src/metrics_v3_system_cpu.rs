@@ -1,0 +1,27 @@
+//! PORT OF go-src/cmd/metrics-v3-system-cpu.go (86 lines)
+#![warn(unused_must_use)]
+
+use s3lite_metrics_types::MetricDescriptor;
+use s3lite_metrics_types::SYS_CPU_AVG_IDLE;
+use s3lite_metrics_types::SYS_CPU_AVG_IO_WAIT;
+use s3lite_metrics_types::SYS_CPU_LOAD;
+use s3lite_metrics_types::SYS_CPU_LOAD_PERC;
+use s3lite_metrics_types::SYS_CPU_NICE;
+use s3lite_metrics_types::SYS_CPU_STEAL;
+use s3lite_metrics_types::SYS_CPU_SYSTEM;
+use s3lite_metrics_types::SYS_CPU_USER;
+use s3lite_metrics_types::new_gauge_md;
+use s3lite_ctx::Ctx;
+use std::sync::LazyLock;
+
+
+pub static SYS_CPU_AVG_IDLE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_AVG_IDLE, "Average CPU idle time", &[]));
+pub static SYS_CPU_AVG_IO_WAIT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_AVG_IO_WAIT, "Average CPU IOWait time", &[]));
+pub static SYS_CPU_LOAD_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_LOAD, "CPU load average 1min", &[]));
+pub static SYS_CPU_LOAD_PERC_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_LOAD_PERC, "CPU load average 1min (percentage)", &[]));
+pub static SYS_CPU_NICE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_NICE, "CPU nice time", &[]));
+pub static SYS_CPU_STEAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_STEAL, "CPU steal time", &[]));
+pub static SYS_CPU_SYSTEM_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_SYSTEM, "CPU system time", &[]));
+pub static SYS_CPU_USER_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_USER, "CPU user time", &[]));
+
+

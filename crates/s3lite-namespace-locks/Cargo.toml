@@ -1,0 +1,28 @@
+[package]
+name = "s3lite-namespace-locks"
+description = "local locker, namespace lock, shared lock (services split phase A; part of the former s3lite-services)"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-ctx = { path = "../s3lite-ctx" }
+s3lite-dsync = { path = "../s3lite-dsync" }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-ports = { path = "../s3lite-ports" }
+s3lite-rt = { path = "../s3lite-rt" }
+s3lite-service-core = { path = "../s3lite-service-core" }
+s3lite-time = { path = "../s3lite-time" }
+s3lite-types = { path = "../s3lite-types" }
+
+tokio = { workspace = true, features = ["full"] }
+tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+http = { workspace = true }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+
+[lints]
+workspace = true

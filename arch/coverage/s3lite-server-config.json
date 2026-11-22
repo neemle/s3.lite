@@ -1,0 +1,128 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-server-config",
+ "gate": null,
+ "gated_files": [],
+ "lines": {
+  "covered": 436,
+  "total": 454,
+  "percent": 96.0352,
+  "uncovered": 18
+ },
+ "functions": {
+  "covered": 68,
+  "total": 74,
+  "percent": 91.8919,
+  "uncovered": 6
+ },
+ "regions": {
+  "covered": 660,
+  "total": 702,
+  "percent": 94.0171,
+  "uncovered": 42
+ },
+ "branches": {
+  "covered": 54,
+  "total": 58,
+  "percent": 93.1034,
+  "uncovered": 4
+ },
+ "files": {
+  "crates/s3lite-server-config/src/config.rs": {
+   "lines": [
+    118,
+    120
+   ],
+   "functions": [
+    21,
+    21
+   ],
+   "regions": [
+    206,
+    214
+   ],
+   "branches": [
+    19,
+    20
+   ]
+  },
+  "crates/s3lite-server-config/src/config_current/part_01_init_help.rs": {
+   "lines": [
+    130,
+    130
+   ],
+   "functions": [
+    12,
+    12
+   ],
+   "regions": [
+    169,
+    169
+   ],
+   "branches": [
+    4,
+    4
+   ]
+  },
+  "crates/s3lite-server-config/src/config_current/part_02_validate_sub_sys_config.rs": {
+   "lines": [
+    122,
+    128
+   ],
+   "functions": [
+    24,
+    26
+   ],
+   "regions": [
+    199,
+    212
+   ],
+   "branches": [
+    19,
+    22
+   ]
+  },
+  "crates/s3lite-server-config/src/config_current/part_03_apply_dynamic_config_for_sub_sys.rs": {
+   "lines": [
+    62,
+    72
+   ],
+   "functions": [
+    9,
+    13
+   ],
+   "regions": [
+    77,
+    98
+   ],
+   "branches": [
+    12,
+    12
+   ]
+  },
+  "crates/s3lite-server-config/src/internal/config/mod.rs": {
+   "lines": [
+    4,
+    4
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "regions": [
+    9,
+    9
+   ],
+   "branches": [
+    0,
+    0
+   ]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "",
+ "mode": "pkg",
+ "measured": "2026-11-21"
+}

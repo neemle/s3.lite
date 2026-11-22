@@ -1,0 +1,42 @@
+//! PORT OF go-src/cmd/metrics-v3-audit.go (57 lines)
+#![warn(unused_must_use)]
+use s3lite_metrics_types::MetricDescriptor;
+use s3lite_service_core::cmd::MetricName;
+use s3lite_metrics_types::MetricValues;
+use s3lite_metrics_types::MetricsCache;
+use s3lite_service_core::cmd::Result;
+use s3lite_metrics_types::new_counter_md;
+use s3lite_metrics_types::new_gauge_md;
+use std::borrow::Cow;
+use std::sync::LazyLock;
+use tokio_util::sync::CancellationToken;
+use crate::internal::logger;
+
+pub const AUDIT_FAILED_MESSAGES: MetricName = Cow::Borrowed("failed_messages");
+pub const AUDIT_TARGET_QUEUE_LENGTH: MetricName = Cow::Borrowed("target_queue_length");
+pub const AUDIT_TOTAL_MESSAGES: MetricName = Cow::Borrowed("total_messages");
+pub const TARGET_ID: &str = "target_id";
+
+pub static AUDIT_FAILED_MESSAGES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(AUDIT_FAILED_MESSAGES,
+    "Total number of messages that failed to send since start",
+    &[TARGET_ID]));
+pub static AUDIT_TARGET_QUEUE_LENGTH_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(AUDIT_TARGET_QUEUE_LENGTH,
+    "Number of unsent messages in queue for target",
+    &[TARGET_ID]));
+pub static AUDIT_TOTAL_MESSAGES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(AUDIT_TOTAL_MESSAGES,
+    "Total number of messages sent since start",
+    &[TARGET_ID]));
+
+// loadAuditMetrics - `MetricsLoaderFn` for audit
+// such as failed messages and total messages.
+pub async fn load_audit_metrics(_ctx: &CancellationToken, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+    let audit = logger::current_stats();
+    for (id, state) in audit.iter() {
+        let labels = [TARGET_ID, id.as_str()];
+        metrics.set(AUDIT_FAILED_MESSAGES, state.failed_messages as f64, &labels);
+        metrics.set(AUDIT_TARGET_QUEUE_LENGTH, state.queue_length as f64, &labels);
+        metrics.set(AUDIT_TOTAL_MESSAGES, state.total_messages as f64, &labels);
+    }
+
+    Ok(())
+}

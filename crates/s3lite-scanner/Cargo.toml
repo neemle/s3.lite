@@ -1,0 +1,46 @@
+[package]
+name = "s3lite-scanner"
+description = "data scanner and data usage (services split phase A; part of the former s3lite-services)"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-admin-types = { path = "../s3lite-admin-types" }
+s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
+s3lite-config = { path = "../s3lite-config" }
+s3lite-ctx = { path = "../s3lite-ctx" }
+s3lite-errkit = { path = "../s3lite-errkit" }
+s3lite-etcd = { path = "../s3lite-etcd" }
+s3lite-ilm = { path = "../s3lite-ilm" }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-metacache = { path = "../s3lite-metacache" }
+s3lite-ports = { path = "../s3lite-ports" }
+s3lite-rt = { path = "../s3lite-rt" }
+s3lite-service-core = { path = "../s3lite-service-core" }
+s3lite-sysio = { path = "../s3lite-sysio" }
+s3lite-time = { path = "../s3lite-time" }
+s3lite-types = { path = "../s3lite-types" }
+s3lite-xl-storage = { path = "../s3lite-xl-storage" }
+
+tokio = { workspace = true, features = ["full"] }
+tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
+futures = { workspace = true }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+anyhow = { workspace = true }
+serde = { workspace = true, features = ["derive", "rc"] }
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+http = { workspace = true }
+rand = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+glob = { workspace = true }
+scopeguard = { workspace = true }
+const_format = { workspace = true }
+which = { workspace = true }
+
+[lints]
+workspace = true

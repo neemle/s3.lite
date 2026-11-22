@@ -1,0 +1,221 @@
+//! Items lowered out of `cmd/handler_api/part_01_requests_pool` so that the crates form a DAG (services split, phase A).
+
+use crate::cmd::AppState;
+use std::sync::Arc;
+use crate::cmd::BLOCK_SIZE_V1;
+use s3lite_types::reloc::misc::BLOCK_SIZE_V2;
+use std::time::Duration;
+use crate::cmd::get_list_quorum;
+use crate::cmd::total_node_count;
+use parking_lot::RwLock as PLRwLock;
+use s3lite_kernel::domain::kernel::units;
+use s3lite_config::internal::config::api;
+use s3lite_time::SignedDuration;
+use s3lite_kernel::internal::ioutil as xioutil;
+use crate::internal::logger;
+
+// NOTE(port): Go `chan struct{}` with capacity used as a counting semaphore.
+// cap(pool) == cap, len(pool) == cap - available permits.
+#[derive(Debug)]
+pub struct RequestsPool {
+    pub sem: Arc<tokio::sync::Semaphore>,
+    pub cap: usize,
+}
+
+impl RequestsPool {
+    pub fn new(cap: usize) -> RequestsPool {
+        RequestsPool { sem: Arc::new(tokio::sync::Semaphore::new(cap)), cap }
+    }
+    pub fn cap(&self) -> usize { self.cap }
+    pub fn len(&self) -> usize { self.cap - self.sem.available_permits() }
+}
+
+// NOTE(port): fields guarded by `mu` live in apiConfigFields (Rust cannot guard sibling fields with a lock).
+#[derive(Debug, Default)]
+pub struct ApiConfigFields {
+    pub requests_pool: Option<Arc<RequestsPool>>,
+    pub cluster_deadline: SignedDuration,
+    pub list_quorum: String,
+    pub cors_allow_origins: Vec<String>,
+    pub replication_priority: String,
+    pub replication_max_workers: i64,
+    pub replication_max_l_workers: i64,
+    pub transition_workers: i64,
+
+    pub stale_uploads_expiry: SignedDuration,
+    pub stale_uploads_cleanup_interval: SignedDuration,
+    pub delete_cleanup_interval: SignedDuration,
+    pub enable_o_direct: bool,
+    pub root_access: bool,
+    pub sync_events: bool,
+    pub object_max_versions: i64,
+}
+
+#[derive(Debug, Default)]
+pub struct ApiConfig {
+    pub mu: PLRwLock<ApiConfigFields>,
+}
+
+// How many API requests one node serves at once: the configured maximum shared over the nodes, or what the memory allows.
+pub fn requests_max_per_node(app: &AppState, cfg: &api::Config, set_drive_counts: &[isize], legacy: bool) -> i64 {
+    if cfg.requests_max > 0 {
+        return cfg.requests_max / total_node_count(&app.rt) as i64;
+    }
+
+    let max_set_drives = set_drive_counts.iter().copied().max().unwrap_or(0) as i64;
+
+    // Returns 75% of max memory allowed
+    let max_mem = app.rt.server_ctxt.read().mem_limit;
+
+    // max requests per node is calculated as total_ram / ram_per_request, where ram_per_request is
+    // (1MiB+32KiB) * driveCount + 2 * 1MiB (default erasure block size v2),
+    // and for legacy deployments additionally 2 * 10MiB (default erasure block size v1)
+    let block_size = (xioutil::LARGE_BLOCK + xioutil::SMALL_BLOCK) as i64;
+    let erasure_block_bytes = if legacy { BLOCK_SIZE_V1 * 2 + BLOCK_SIZE_V2 * 2 } else { BLOCK_SIZE_V2 * 2 };
+    (max_mem / ((max_set_drives * block_size + erasure_block_bytes) as u64)) as i64
+}
+
+impl ApiConfigFields {
+    pub fn resize_requests_pool(&mut self, capacity: usize) {
+        if self.requests_pool.as_ref().map_or(0, |pool| pool.cap()) != capacity {
+            // Only replace if needed.
+            // Existing requests will use the previous limit,
+            // but new requests will use the new limit.
+            // There will be a short overlap window,
+            // but this shouldn't last long.
+            self.requests_pool = Some(Arc::new(RequestsPool::new(capacity)));
+        }
+    }
+
+    pub fn apply_replication(&mut self, app: &AppState, cfg: &api::Config) {
+        if let Some(replication_pool) = app.repl.replication_pool.get_non_blocking()
+            && (cfg.replication_priority != self.replication_priority || cfg.replication_max_workers != self.replication_max_workers || cfg.replication_max_l_workers != self.replication_max_l_workers) {
+                replication_pool.resize_worker_priority(&cfg.replication_priority, cfg.replication_max_workers as usize, cfg.replication_max_l_workers as usize);
+            }
+        self.replication_priority = cfg.replication_priority.clone();
+        self.replication_max_workers = cfg.replication_max_workers;
+        self.replication_max_l_workers = cfg.replication_max_l_workers;
+    }
+
+    pub fn apply_stale_uploads_cleanup_interval(&mut self, app: &AppState, interval: SignedDuration) {
+        if self.stale_uploads_cleanup_interval != interval {
+            self.stale_uploads_cleanup_interval = interval;
+
+            // signal that cleanup interval has changed
+            // select { case ch <- struct{}{}: default: }
+            let _ = app.infra.stale_uploads_cleanup_interval_changed_ch.0.try_send(()); // in case the channel is blocked...
+        }
+    }
+}
+
+impl ApiConfig {
+    pub fn init(&self, app: &AppState, cfg: api::Config, set_drive_counts: &[isize], legacy: bool) {
+        let mut fields = self.mu.write();
+
+        fields.cluster_deadline = if cfg.cluster_deadline == SignedDuration::ZERO { SignedDuration(10_000_000_000) } else { cfg.cluster_deadline };
+        fields.cors_allow_origins = if cfg.cors_allow_origin.is_empty() { vec!["*".to_string()] } else { cfg.cors_allow_origin.clone() };
+
+        let api_requests_max_per_node = requests_max_per_node(app, &cfg, set_drive_counts, legacy);
+        if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+            logger::info(&format!("Configured max API requests per node based on available memory: {api_requests_max_per_node}"), &[]);
+        }
+        fields.resize_requests_pool(api_requests_max_per_node as usize);
+
+        fields.list_quorum = if cfg.list_quorum.is_empty() { "strict".to_string() } else { cfg.list_quorum.clone() };
+        fields.apply_replication(app, &cfg);
+
+        // N B api.transition_workers will be deprecated
+        if let Some(transition_state) = app.ilm.transition_state.read().as_ref() {
+            transition_state.update_workers(cfg.transition_workers as i32);
+        }
+        fields.transition_workers = cfg.transition_workers;
+
+        fields.stale_uploads_expiry = cfg.stale_uploads_expiry;
+        fields.delete_cleanup_interval = cfg.delete_cleanup_interval;
+        fields.enable_o_direct = cfg.enable_o_direct;
+        fields.root_access = cfg.root_access;
+        fields.sync_events = cfg.sync_events;
+        fields.object_max_versions = cfg.object_max_versions;
+
+        fields.apply_stale_uploads_cleanup_interval(app, cfg.stale_uploads_cleanup_interval);
+    }
+
+    pub fn odirect_enabled(&self) -> bool {
+        self.mu.read().enable_o_direct
+    }
+
+    pub fn permit_root_access(&self) -> bool {
+        self.mu.read().root_access
+    }
+
+    pub fn get_list_quorum(&self) -> String {
+        let fields = self.mu.read();
+
+        if fields.list_quorum.is_empty() {
+            return "strict".to_string();
+        }
+
+        fields.list_quorum.clone()
+    }
+
+    pub fn get_cors_allow_origins(&self) -> Vec<String> {
+        let fields = self.mu.read();
+
+        if fields.cors_allow_origins.is_empty() {
+            return vec!["*".to_string()];
+        }
+
+        fields.cors_allow_origins.clone()
+    }
+
+    pub fn get_stale_uploads_cleanup_interval(&self) -> Duration {
+        let fields = self.mu.read();
+
+        if fields.stale_uploads_cleanup_interval == SignedDuration::ZERO {
+            return Duration::from_secs(6 * 3600); // default 6 hours
+        }
+
+        // a negative interval is a timer that fires at once, like the zero std duration
+        fields.stale_uploads_cleanup_interval.to_std()
+    }
+
+    pub fn get_stale_uploads_expiry(&self) -> Duration {
+        let fields = self.mu.read();
+
+        if fields.stale_uploads_expiry == SignedDuration::ZERO {
+            return Duration::from_secs(24 * 3600); // default 24 hours
+        }
+
+        // every age is above a negative expiry, as it is above the zero std duration
+        fields.stale_uploads_expiry.to_std()
+    }
+
+    pub fn get_delete_cleanup_interval(&self) -> Duration {
+        let fields = self.mu.read();
+
+        if fields.delete_cleanup_interval == SignedDuration::ZERO {
+            return Duration::from_secs(5 * 60); // every 5 minutes
+        }
+
+        fields.delete_cleanup_interval.to_std()
+    }
+
+    pub fn get_cluster_deadline(&self) -> Duration {
+        let fields = self.mu.read();
+
+        if fields.cluster_deadline == SignedDuration::ZERO {
+            return Duration::from_secs(10);
+        }
+
+        // a negative deadline is already over
+        fields.cluster_deadline.to_std_deadline()
+    }
+
+    pub fn get_requests_pool_capacity(&self) -> isize {
+        self.mu.read().requests_pool.as_ref().map_or(0, |pool| pool.cap()) as isize
+    }
+
+    pub fn get_requests_pool(&self) -> Option<Arc<RequestsPool>> {
+        self.mu.read().requests_pool.clone()
+    }
+}

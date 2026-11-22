@@ -1,0 +1,130 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-request-auth",
+ "gate": null,
+ "gated_files": [
+  "crates/s3lite-request-auth/src/jwt.rs"
+ ],
+ "lines": {
+  "covered": 482,
+  "total": 493,
+  "percent": 97.7688,
+  "uncovered": 11
+ },
+ "functions": {
+  "covered": 87,
+  "total": 87,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "regions": {
+  "covered": 711,
+  "total": 730,
+  "percent": 97.3973,
+  "uncovered": 19
+ },
+ "branches": {
+  "covered": 138,
+  "total": 156,
+  "percent": 88.4615,
+  "uncovered": 18
+ },
+ "files": {
+  "crates/s3lite-request-auth/src/auth_handler/auth_head.rs": {
+   "lines": [
+    58,
+    58
+   ],
+   "functions": [
+    12,
+    12
+   ],
+   "regions": [
+    88,
+    88
+   ],
+   "branches": [
+    13,
+    16
+   ]
+  },
+  "crates/s3lite-request-auth/src/auth_handler/part_03_set_auth_middleware.rs": {
+   "lines": [
+    40,
+    40
+   ],
+   "functions": [
+    6,
+    6
+   ],
+   "regions": [
+    59,
+    59
+   ],
+   "branches": [
+    12,
+    12
+   ]
+  },
+  "crates/s3lite-request-auth/src/auth_handler_unread_tags/part_01_with_scoped_req_object.rs": {
+   "lines": [
+    280,
+    291
+   ],
+   "functions": [
+    43,
+    43
+   ],
+   "regions": [
+    412,
+    430
+   ],
+   "branches": [
+    78,
+    92
+   ]
+  },
+  "crates/s3lite-request-auth/src/jwt.rs": {
+   "lines": [
+    86,
+    86
+   ],
+   "functions": [
+    18,
+    18
+   ],
+   "regions": [
+    129,
+    129
+   ],
+   "branches": [
+    30,
+    30
+   ]
+  },
+  "crates/s3lite-request-auth/src/sigv4_verify/region.rs": {
+   "lines": [
+    18,
+    18
+   ],
+   "functions": [
+    8,
+    8
+   ],
+   "regions": [
+    23,
+    24
+   ],
+   "branches": [
+    5,
+    6
+   ]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "",
+ "mode": "pkg",
+ "measured": "2026-11-21"
+}

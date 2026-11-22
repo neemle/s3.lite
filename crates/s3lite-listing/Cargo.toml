@@ -1,0 +1,32 @@
+[package]
+name = "s3lite-listing"
+description = "metacache listing (host, set, walk) (services split phase A; part of the former s3lite-services)"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
+s3lite-ctx = { path = "../s3lite-ctx" }
+s3lite-errkit = { path = "../s3lite-errkit" }
+s3lite-hash = { path = "../s3lite-hash" }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-metacache = { path = "../s3lite-metacache" }
+s3lite-ports = { path = "../s3lite-ports" }
+s3lite-rt = { path = "../s3lite-rt" }
+s3lite-service-core = { path = "../s3lite-service-core" }
+s3lite-types = { path = "../s3lite-types" }
+s3lite-xl-storage = { path = "../s3lite-xl-storage" }
+
+tokio = { workspace = true, features = ["full"] }
+futures = { workspace = true }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+anyhow = { workspace = true }
+rand = { workspace = true }
+which = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,57 @@
+[package]
+name = "s3lite-erasure-set"
+description = "ErasureObjects (object, multipart, healing) (services split phase A; part of the former s3lite-services)"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-admin-types = { path = "../s3lite-admin-types" }
+s3lite-api-vocabulary = { path = "../s3lite-api-vocabulary" }
+s3lite-bucket-meta = { path = "../s3lite-bucket-meta" }
+s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
+s3lite-config = { path = "../s3lite-config" }
+s3lite-crypto = { path = "../s3lite-crypto" }
+s3lite-ctx = { path = "../s3lite-ctx" }
+s3lite-erasure = { path = "../s3lite-erasure" }
+s3lite-erasure-sets = { path = "../s3lite-erasure-sets" }
+s3lite-errkit = { path = "../s3lite-errkit" }
+s3lite-grid = { path = "../s3lite-grid" }
+s3lite-hash = { path = "../s3lite-hash" }
+s3lite-heal = { path = "../s3lite-heal" }
+s3lite-ilm = { path = "../s3lite-ilm" }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-metacache = { path = "../s3lite-metacache" }
+s3lite-object-support = { path = "../s3lite-object-support" }
+s3lite-ports = { path = "../s3lite-ports" }
+s3lite-rpc-proto = { path = "../s3lite-rpc-proto" }
+s3lite-rt = { path = "../s3lite-rt" }
+s3lite-s3client = { path = "../s3lite-s3client" }
+s3lite-service-core = { path = "../s3lite-service-core" }
+s3lite-sio = { path = "../s3lite-sio" }
+s3lite-sysio = { path = "../s3lite-sysio" }
+s3lite-time = { path = "../s3lite-time" }
+s3lite-types = { path = "../s3lite-types" }
+s3lite-xl-storage = { path = "../s3lite-xl-storage" }
+
+tokio = { workspace = true, features = ["full"] }
+tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
+futures = { workspace = true }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+http = { workspace = true }
+rand = { workspace = true }
+base64 = { workspace = true }
+uuid = { workspace = true, features = ["v4", "v7", "serde"] }
+chrono = { workspace = true, features = ["serde"] }
+zip = { workspace = true }
+scopeguard = { workspace = true }
+dirs = { workspace = true }
+which = { workspace = true }
+
+[lints]
+workspace = true

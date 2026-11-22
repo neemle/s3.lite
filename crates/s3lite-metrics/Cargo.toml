@@ -1,0 +1,44 @@
+[package]
+name = "s3lite-metrics"
+description = "metrics v2 / v3, speed tests, console logger (services split phase A; part of the former s3lite-services)"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-admin-types = { path = "../s3lite-admin-types" }
+s3lite-auth = { path = "../s3lite-auth" }
+s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
+s3lite-ctx = { path = "../s3lite-ctx" }
+s3lite-event-notification = { path = "../s3lite-event-notification" }
+s3lite-http = { path = "../s3lite-http" }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-logsink = { path = "../s3lite-logsink" }
+s3lite-metrics-types = { path = "../s3lite-metrics-types" }
+s3lite-policy = { path = "../s3lite-policy" }
+s3lite-promkit = { path = "../s3lite-promkit" }
+s3lite-request-auth = { path = "../s3lite-request-auth" }
+s3lite-rpc-proto = { path = "../s3lite-rpc-proto" }
+s3lite-rt = { path = "../s3lite-rt" }
+s3lite-s3client = { path = "../s3lite-s3client" }
+s3lite-scanner = { path = "../s3lite-scanner" }
+s3lite-service-core = { path = "../s3lite-service-core" }
+s3lite-time = { path = "../s3lite-time" }
+s3lite-types = { path = "../s3lite-types" }
+
+tokio = { workspace = true, features = ["full"] }
+tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+anyhow = { workspace = true }
+http = { workspace = true }
+rand = { workspace = true }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+zip = { workspace = true }
+which = { workspace = true }
+procfs = { workspace = true }
+
+[lints]
+workspace = true
