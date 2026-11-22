@@ -1,7 +1,6 @@
 //! Small functions of the services that take plain inputs: the object errors the answers of a target convert to, the words
 //! of the encoded user metadata headers, the checks of a request head, and the transports a configuration builds.
 use crate::cmd::*;
-use crate::cmd::mime_words::{B_ENCODING, Q_ENCODING};
 use crate::internal::hash;
 use crate::s3_client as s3c;
 

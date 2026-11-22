@@ -4,4 +4,4 @@
 mod part_01_default_context_timeout;
 mod part_02_impl_iam_etcd_store;
 mod part_03_impl_iam_etcd_store;
-pub use part_01_default_context_timeout::*;
+pub(crate) use part_01_default_context_timeout::*;

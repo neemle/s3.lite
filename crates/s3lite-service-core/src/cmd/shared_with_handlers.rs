@@ -6,7 +6,6 @@ use crate::cmd::AppState;
 use bytes::Bytes;
 use crate::cmd::DailyAllTierStats;
 use serde::Deserialize;
-use s3lite_sysio::fsmode::FileMode;
 use crate::cmd::LockRequesterInfo;
 use crate::cmd::MetricV2;
 use crate::cmd::RealtimeMetrics;
@@ -18,7 +17,6 @@ use anyhow::anyhow;
 use crate::cmd::multipart_checksum_type;
 use crate::cmd::parse_request_token;
 use crate::cmd::proxy_request;
-use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_time::Timestamp;
 use s3lite_hash::internal::hash;
 use crate::internal::http as xhttp;
@@ -321,6 +319,12 @@ pub struct ServerProperties {
     pub sqsarn: Vec<String>,
 }
 
+#[cfg(test)]
+use s3lite_sysio::fsmode::FileMode;
+#[cfg(test)]
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
+
+#[cfg(test)]
 pub(crate) fn embed_file_in_zip(zip_writer: &mut ZipOut, name: &str, data: &[u8], file_mode: FileMode) -> Result<()> {
     // Send profiling data to zip as file
     zip_writer.add(name, file_mode.0, utc_now(), &mut std::io::Cursor::new(data))

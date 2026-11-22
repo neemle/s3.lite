@@ -6,7 +6,7 @@ pub use amqp::*;
 mod elasticsearch;
 pub use elasticsearch::*;
 mod format;
-pub use format::*;
+pub(crate) use format::*;
 mod kafka;
 pub use kafka::*;
 mod mqtt;

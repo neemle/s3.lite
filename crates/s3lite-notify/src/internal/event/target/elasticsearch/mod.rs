@@ -6,4 +6,4 @@ mod part_01_ctx;
 mod part_02_new_client_v7;
 pub use part_01_ctx::*;
 #[cfg(feature = "elasticsearch")]
-pub use part_02_new_client_v7::*;
+pub(crate) use part_02_new_client_v7::*;

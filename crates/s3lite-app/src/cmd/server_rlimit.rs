@@ -44,3 +44,6 @@ pub(crate) fn set_max_resources() -> Result<()> {
     limit.report();
     limit.raise()
 }
+
+#[cfg(test)]
+mod tests;

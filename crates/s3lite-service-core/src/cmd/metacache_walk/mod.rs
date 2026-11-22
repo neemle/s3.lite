@@ -4,4 +4,4 @@
 mod part_01_walk_dir_writer;
 mod part_02_impl_xl_storage;
 pub use part_01_walk_dir_writer::*;
-pub use part_02_impl_xl_storage::*;
+pub(crate) use part_02_impl_xl_storage::*;

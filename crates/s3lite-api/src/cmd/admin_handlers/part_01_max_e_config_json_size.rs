@@ -35,7 +35,6 @@ use super::super::rest_kit::{AdminCall, AdminResult};
 
 
 
-pub use s3lite_types::reloc::api_errors::MAX_E_CONFIG_JSON_SIZE; // R8 (W3): the ErrAdminConfigTooLarge text in s3lite-types needs it
 pub(crate) const KUBERNETES_VERSION_ENDPOINT: &str = "https://kubernetes.default.svc/version";
 pub(crate) const ANONYMIZE_PARAM: &str = "anonymize";
 pub(crate) const ANONYMIZE_STRICT: &str = "strict";

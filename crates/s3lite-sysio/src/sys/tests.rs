@@ -1,6 +1,5 @@
 //! Process limits: the observable behaviour of the syscall wrappers.
 use super::*;
-use crate::tests::TempDir;
 
 fn os_error(error: &anyhow::Error) -> Option<i32> {
     error.downcast_ref::<std::io::Error>().unwrap().raw_os_error()

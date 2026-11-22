@@ -20,7 +20,6 @@ use s3lite_crypto::internal::kms;
  // net/http (http.Request)
 
 // Additional s3.lite errors for SSE-C requests.
-pub use s3lite_types::reloc::api_errors::TamperError; 
 
 
 

@@ -319,6 +319,7 @@ pub fn r_metric_name_marshal_msg(value: &RMetricName, bytes: Vec<u8>) -> Result<
     Ok(msgp::append_string(output, value))
 }
 
+#[cfg(test)]
 pub(crate) fn r_metric_name_unmarshal_msg<'a>(value: &mut RMetricName, bytes: &'a [u8]) -> Result<&'a [u8]> {
     msgp::wrap(msgp::read_value_into(bytes, value, msgp::read_string_bytes), &["RMetricName"])
 }

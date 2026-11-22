@@ -18,7 +18,6 @@ use crate::internal::http as xhttp;
 pub(crate) const COPY_DIRECTIVE: &str = "COPY";
 pub(crate) const REPLACE_DIRECTIVE: &str = "REPLACE";
 // accessDirective (moved down into s3lite-types, W3 relocation R3).
-pub use s3lite_types::reloc::reserved::ACCESS_DIRECTIVE;
 
 // Validates input location is same as configured region
 // of s3.lite server.

@@ -112,11 +112,6 @@ impl Drop for Fake {
 }
 
 impl Fake {
-    /// A fake whose accept loop is `task` (a variant that serves another transport, such as TLS) and which logs into `log`.
-    pub(crate) fn from_parts(addr: std::net::SocketAddr, log: RequestLog, task: tokio::task::JoinHandle<()>) -> Fake {
-        Fake { addr, log, task }
-    }
-
     pub async fn start(handler: impl Fn(&Req) -> Resp + Send + Sync + 'static) -> Fake {
         Fake::start_on("127.0.0.1:0", handler).await
     }

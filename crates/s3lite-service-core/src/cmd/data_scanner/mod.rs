@@ -12,5 +12,5 @@ mod tests;
 #[cfg(test)]
 mod gaps_tests;
 pub use part_01_data_scanner_sleep_per_folder::*;
-pub use part_02_scan_data_folder::*;
+pub(crate) use part_02_scan_data_folder::*;
 pub use part_04_scanner_item::*;

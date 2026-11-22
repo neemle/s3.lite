@@ -9,5 +9,5 @@ mod part_05_new_object_layer;
 pub(crate) use part_01_server_flags::*;
 pub(crate) use part_02_merge_server_ctxt_from_config_file::*;
 pub use part_03_set_global_internode_interface::*;
-pub use part_04_server_main::*;
+pub(crate) use part_04_server_main::*;
 pub(crate) use part_05_new_object_layer::*;

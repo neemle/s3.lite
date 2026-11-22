@@ -13,7 +13,7 @@ mod part_09_get_pools_info;
 mod part_10_fetch_health_info;
 mod part_11_impl_admin_api_handlers;
 mod part_13_anonymize_host;
-pub use part_01_max_e_config_json_size::*;
+pub(crate) use part_01_max_e_config_json_size::*;
 pub use part_02_impl_admin_api_handlers::*;
 pub use part_03_server_properties::*;
 pub use part_04_impl_admin_api_handlers::*;
