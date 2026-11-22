@@ -3,9 +3,7 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::admin_types;
-use crate::internal::bucket::bandwidth;
 use crate::pkg::net as xnet;
-use s3lite_ctx::Ctx;
 
 // NotificationPeerErr returns error associated for a remote peer.
 #[derive(Default)]

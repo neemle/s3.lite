@@ -4,9 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::collections::HashMap;
 use std::time::Duration;
-use serde::Serialize;
 use crate::admin_types;
-use crate::internal::bucket::versioning;
 use futures::FutureExt;
 use super::*;
 

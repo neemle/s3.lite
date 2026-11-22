@@ -2,7 +2,6 @@
 use crate::fixture::{Linked, linked, system};
 use s3lite_ctx::Ctx;
 use s3lite_testkit::site_pair::SiteNode;
-use std::sync::Arc;
 use std::time::Duration;
 
 const STATE_FILE: &str = "config/site-replication/state.json";

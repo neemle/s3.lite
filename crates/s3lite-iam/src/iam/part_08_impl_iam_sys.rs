@@ -2,9 +2,7 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
 use crate::admin_types;
-use crate::pkg::policy;
 use s3lite_ctx::Ctx;
 use super::*;
 

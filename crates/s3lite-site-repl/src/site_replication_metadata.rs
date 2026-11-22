@@ -7,7 +7,6 @@ use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
-use crate::internal::logger;
 
 // Copyright (c) 2015-2022 MinIO, Inc.
 //

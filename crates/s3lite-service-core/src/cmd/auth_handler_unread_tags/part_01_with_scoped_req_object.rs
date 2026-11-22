@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use std::collections::HashMap;
-use crate::internal::arn;
 use crate::internal::auth;
 use crate::internal::logger;
 use crate::pkg::policy;

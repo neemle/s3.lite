@@ -4,7 +4,6 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::Arc;
 use crate::admin_types;
-use crate::internal::auth;
 use super::*;
 
 /// One CORS metadata update of a bucket (one value instead of four arguments).

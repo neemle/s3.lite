@@ -1,7 +1,6 @@
 //! Narrow ports of the replication statistics (DOS-102): what the admin API, the metrics collectors, the object layer and the workers ask of them.
 #![warn(unused_must_use)]
 use super::super::*;
-use crate::prelude::*;
 use crate::internal::bucket::replication;
 use std::collections::HashMap;
 

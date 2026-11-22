@@ -6,7 +6,6 @@ use super::*;
 use crate::internal::arn;
 use crate::internal::auth;
 use crate::pkg::policy;
-use crate::internal::jwt;
 
 impl IAMSys {
     // The names of the policies that apply to the credential; none when they cannot be determined.

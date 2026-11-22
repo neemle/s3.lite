@@ -5046,6 +5046,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "s3lite-iam"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.23.1",
+ "bytes",
+ "chrono",
+ "object_store",
+ "parking_lot 0.13.0",
+ "rand 0.10.3",
+ "reqwest",
+ "s3lite-ctx",
+ "s3lite-erasure",
+ "s3lite-errkit",
+ "s3lite-etcd",
+ "s3lite-grid",
+ "s3lite-kernel",
+ "s3lite-metacache",
+ "s3lite-policy",
+ "s3lite-ports",
+ "s3lite-rpc-client",
+ "s3lite-rpc-proto",
+ "s3lite-rt",
+ "s3lite-service-core",
+ "s3lite-sysio",
+ "s3lite-time",
+ "s3lite-types",
+ "s3lite-xl-storage",
+ "scopeguard",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "url",
+ "which",
+]
+
+[[package]]
 name = "s3lite-idp"
 version = "0.0.1"
 dependencies = [
@@ -5314,6 +5352,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "s3lite-notify-svc"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures",
+ "http",
+ "parking_lot 0.13.0",
+ "rand 0.10.3",
+ "s3lite-ctx",
+ "s3lite-erasure",
+ "s3lite-etcd",
+ "s3lite-grid",
+ "s3lite-kernel",
+ "s3lite-metacache",
+ "s3lite-ports",
+ "s3lite-rpc-client",
+ "s3lite-rpc-proto",
+ "s3lite-rt",
+ "s3lite-service-core",
+ "s3lite-sysio",
+ "s3lite-time",
+ "s3lite-types",
+ "s3lite-urlkit",
+ "s3lite-xl-storage",
+ "tokio",
+ "url",
+ "xxhash-rust",
+ "zip",
+]
+
+[[package]]
 name = "s3lite-object-support"
 version = "0.0.1"
 dependencies = [
@@ -5382,10 +5452,12 @@ dependencies = [
  "s3lite-errkit",
  "s3lite-etcd",
  "s3lite-hash",
+ "s3lite-idp",
  "s3lite-kernel",
  "s3lite-logger",
  "s3lite-msgp",
  "s3lite-notify",
+ "s3lite-policy",
  "s3lite-s3client",
  "s3lite-testkit",
  "s3lite-time",
@@ -5721,12 +5793,14 @@ dependencies = [
  "s3lite-errkit",
  "s3lite-etcd",
  "s3lite-grid",
+ "s3lite-iam",
  "s3lite-kernel",
  "s3lite-logger",
  "s3lite-metacache",
  "s3lite-metrics",
  "s3lite-msgp",
  "s3lite-notify",
+ "s3lite-notify-svc",
  "s3lite-object-support",
  "s3lite-ports",
  "s3lite-promkit",
@@ -5736,6 +5810,7 @@ dependencies = [
  "s3lite-s2",
  "s3lite-s3client",
  "s3lite-service-core",
+ "s3lite-site-repl",
  "s3lite-sitepb",
  "s3lite-state",
  "s3lite-testkit",
@@ -5771,6 +5846,49 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "tokio",
+]
+
+[[package]]
+name = "s3lite-site-repl"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.23.1",
+ "bytes",
+ "chrono",
+ "const_format",
+ "futures",
+ "http",
+ "num_cpus",
+ "parking_lot 0.13.0",
+ "quick-xml 0.42.0",
+ "rand 0.10.3",
+ "reqwest",
+ "s3lite-ctx",
+ "s3lite-erasure",
+ "s3lite-errkit",
+ "s3lite-etcd",
+ "s3lite-grid",
+ "s3lite-kernel",
+ "s3lite-metacache",
+ "s3lite-ports",
+ "s3lite-rpc-client",
+ "s3lite-rpc-proto",
+ "s3lite-rt",
+ "s3lite-service-core",
+ "s3lite-sitepb",
+ "s3lite-sysio",
+ "s3lite-time",
+ "s3lite-types",
+ "s3lite-xl-storage",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "url",
+ "which",
 ]
 
 [[package]]

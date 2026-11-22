@@ -1,13 +1,14 @@
 //! PORT OF go-src/cmd/site-replication-metrics.go (288 lines)
 #![warn(unused_must_use)]
-use s3lite_time::Timestamp;
+#[cfg(test)]
 use super::*;
+#[cfg(test)]
 use crate::prelude::*;
-use s3lite_rt::supervisor::spawn_supervised;
 
+#[cfg(test)]
 use std::sync::atomic::AtomicI64;
+#[cfg(test)]
 use parking_lot::RwLock as PLRwLock;
-use crate::admin_types;
 
 pub use s3lite_types::reloc::replication::{RStat, RTimedMetrics};
 

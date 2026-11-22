@@ -5,7 +5,6 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use s3lite_time::Timestamp;
 use std::sync::Arc;
-use super::*;
 
 /// errSRStaleBucketCreate: the create request is older than the bucket's deletion tombstone on this site.
 pub static ERR_SR_STALE_BUCKET_CREATE: LazyLock<SRError> = LazyLock::new(|| SRError {

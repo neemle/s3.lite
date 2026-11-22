@@ -7,52 +7,28 @@
 #![recursion_limit = "256"]
 
 // Name environment of the core `cmd` namespace.
-use s3lite_ports::hubs::iam::*;
-use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::*;
 use s3lite_types::domain::types::*;
 use s3lite_ports::cmd::*;
-use s3lite_xl_storage::cmd::*;
-use s3lite_xl_storage::host::XlStorageHost;
-use s3lite_metacache::cmd::*;
-use s3lite_rpc_client::cmd::*;
-use s3lite_rpc_proto::cmd::*;
 use s3lite_erasure::cmd::*;
 use s3lite_etcd::cmd::*;
 use s3lite_types::reloc::{
-    api_errors::*, api_shapes::*, erasure::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*,
-    replication::*, reserved::*, usage::*, usage_cache::*,
+    api_errors::*, iam::*, locking::*, misc::*,
+    replication::*,
 };
-use s3lite_kernel::domain::kernel::hostaddr::*;
 use s3lite_kernel::domain::kernel::miscutil::*;
 use s3lite_kernel::domain::kernel::objnames::*;
-use s3lite_service_core::domain::kernel::dynamic_timeouts::*;
-use s3lite_service_core::domain::types::erasure_errors::*;
-use s3lite_service_core::domain::types::format_meta::*;
-use s3lite_service_core::domain::types::hasher::*;
-use s3lite_service_core::domain::types::last_minute::*;
-use s3lite_service_core::domain::types::typed_errors::*;
-use s3lite_service_core::domain::types::batch_job_common_types::*;
-pub use s3lite_service_core::cmd::*;
-pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kms_go};
-pub use s3lite_grid::{impl_round_tripper_inherent, impl_round_tripper_msgp, impl_round_tripper_serde};
-pub mod prelude {
+use s3lite_service_core::cmd::*;
+use s3lite_service_core::{admin_types, internal, pkg, s3_client};
+mod prelude {
     pub use s3lite_service_core::prelude::*;
 }
-/// The old `crate::cmd::...` paths of the moved stems.
-pub mod cmd {
-    pub use super::*;
-}
-
 pub mod site_replication;
 pub use site_replication::*;
 pub mod site_replication_metadata;
-pub use site_replication_metadata::*;
+pub(crate) use site_replication_metadata::*;
 pub mod site_replication_metrics;
 pub use site_replication_metrics::*;
 pub mod site_replication_metrics_gen;
-pub use site_replication_metrics_gen::*;
 pub mod site_replication_utils;
-pub use site_replication_utils::*;
 pub mod site_replication_utils_gen;
-pub use site_replication_utils_gen::*;

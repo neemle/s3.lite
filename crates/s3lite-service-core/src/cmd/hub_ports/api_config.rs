@@ -1,7 +1,6 @@
 //! Narrow ports of the API configuration (DOS-106): what the request path, the background loops and the drive layer read from it.
 #![warn(unused_must_use)]
 use super::super::*;
-use crate::prelude::*;
 use std::time::Duration;
 use std::sync::Arc;
 

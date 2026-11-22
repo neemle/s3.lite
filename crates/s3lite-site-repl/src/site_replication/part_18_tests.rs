@@ -1,7 +1,7 @@
 //! The decisions of the healing of a bucket across the sites: where the bucket is, what is done with a deleted one, with
 //! what options a missing one is made, and how the failures of the steps are told.
 use super::*;
-use crate::cmd::SrDeps;
+use s3lite_service_core::cmd::SrDeps;
 
 fn at(secs: i64) -> Timestamp {
     Timestamp::from_secs_nanos(secs, 0)

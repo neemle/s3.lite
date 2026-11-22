@@ -6,7 +6,6 @@ use chrono::Utc;
 use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
-use crate::pkg::policy;
 use s3lite_ctx::Ctx;
 use super::*;
 

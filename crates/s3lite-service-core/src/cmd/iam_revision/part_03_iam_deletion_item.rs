@@ -5,7 +5,6 @@ use crate::prelude::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use crate::admin_types;
 use s3lite_ctx::Ctx;
-use futures::FutureExt;
 use super::*;
 
 // trimIAMKey strips the config `prefix` and the trailing `suffix` (the identity file name) from `path`.

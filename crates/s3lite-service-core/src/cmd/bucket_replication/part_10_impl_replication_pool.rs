@@ -166,7 +166,7 @@ impl ReplicationPool {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct ReplicationPoolOpts {
+pub struct ReplicationPoolOpts {
     pub priority: String,
     pub max_workers: i32,
     pub max_l_workers: i32,

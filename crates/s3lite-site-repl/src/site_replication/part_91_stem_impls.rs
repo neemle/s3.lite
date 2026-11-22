@@ -4,8 +4,6 @@ use super::super::*;
 use crate::prelude::*;
 use super::*;
 use crate::admin_types;
-use crate::internal::auth;
-use crate::pkg::policy;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use s3lite_sitepb::pb;

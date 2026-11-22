@@ -2,7 +2,6 @@
 //! bucket metadata and bucket operations to the site replication system, the IAM revision protocol, and the check of the
 //! account a call is made as.
 use super::*;
-use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;

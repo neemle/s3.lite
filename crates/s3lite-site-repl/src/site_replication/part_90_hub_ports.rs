@@ -31,13 +31,13 @@ impl SiteReplicationState for SiteReplicationSys {
 
 #[async_trait::async_trait]
 impl SiteReplicationHooks for SiteReplicationSys {
-    async fn iam_change_hook(&self, mut item: admin_types::SRIAMItem) -> Result<()> {
+    async fn iam_change_hook(&self, item: admin_types::SRIAMItem) -> Result<()> {
         SiteReplicationSys::iam_change_hook(self, item).await
     }
     async fn bucket_meta_hook(&self, item: admin_types::SRBucketMeta) -> Result<()> {
         SiteReplicationSys::bucket_meta_hook(self, item).await
     }
-    async fn make_bucket_hook(&self, bucket: &str, mut options: MakeBucketOptions) -> Result<()> {
+    async fn make_bucket_hook(&self, bucket: &str, options: MakeBucketOptions) -> Result<()> {
         SiteReplicationSys::make_bucket_hook(self, bucket, options).await
     }
     async fn delete_bucket_hook(&self, bucket: &str, force_delete: bool) -> Result<()> {

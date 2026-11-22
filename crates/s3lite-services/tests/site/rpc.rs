@@ -4,7 +4,7 @@ use crate::fixture::{Linked, linked, rpc};
 use s3lite_ctx::Ctx;
 use s3lite_services::admin_types::AddOrUpdateUserReq;
 use s3lite_services::cmd::site_rpc_backend::{action_of, status_of};
-use s3lite_services::cmd::{AppState, ERR_ACCESS_DENIED, ERR_INTERNAL_ERROR, ERR_NO_SUCH_BUCKET, ERR_SERVER_NOT_INITIALIZED, SRError, SrDeps};
+use s3lite_services::cmd::{AppState, ERR_ACCESS_DENIED, ERR_INTERNAL_ERROR, ERR_NO_SUCH_BUCKET, ERR_SERVER_NOT_INITIALIZED, SRError};
 use s3lite_services::cmd::site_rpc_backend::SiteRpc;
 use s3lite_sitepb::{Perm, SiteBackend, pb};
 use s3lite_testkit::site_pair::SiteNode;

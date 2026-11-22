@@ -36,3 +36,15 @@ macro_rules! impl_hub_any {
 }
 
 impl_hub_any!(NoPeers, DisabledSiteReplication);
+mod api_config;
+pub use api_config::*;
+mod api_config_impl;
+mod bucket_targets;
+pub use bucket_targets::*;
+mod bucket_targets_impl;
+mod replication_stats;
+pub use replication_stats::*;
+mod replication_stats_impl;
+mod pools;
+pub use pools::*;
+mod pools_impl;
