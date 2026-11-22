@@ -1,3 +1,4 @@
+use crate::*;
 use crate::COMP_MIN_INDEX_SIZE;
 use crate::COMP_PAD_ENCRYPTED;
 use anyhow::Result;

@@ -1,3 +1,4 @@
+use crate::*;
 use s3lite_crypto::internal::crypto::Type;
 use s3lite_service_core::cmd::STANDARD_EXCLUDE_COMPRESS_CONTENT_TYPES;
 use s3lite_service_core::cmd::STANDARD_EXCLUDE_COMPRESS_EXTENSIONS;

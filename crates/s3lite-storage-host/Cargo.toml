@@ -8,6 +8,9 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+s3lite-ports = { path = "../s3lite-ports" }
+s3lite-rpc-proto = { path = "../s3lite-rpc-proto" }
+s3lite-etcd = { path = "../s3lite-etcd" }
 s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-config = { path = "../s3lite-config" }

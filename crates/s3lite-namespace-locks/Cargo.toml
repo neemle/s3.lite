@@ -8,6 +8,13 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+s3lite-xl-storage = { path = "../s3lite-xl-storage" }
+s3lite-metacache = { path = "../s3lite-metacache" }
+s3lite-rpc-client = { path = "../s3lite-rpc-client" }
+s3lite-rpc-proto = { path = "../s3lite-rpc-proto" }
+s3lite-erasure = { path = "../s3lite-erasure" }
+s3lite-etcd = { path = "../s3lite-etcd" }
+s3lite-sysio = { path = "../s3lite-sysio" }
 s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-dsync = { path = "../s3lite-dsync" }
 s3lite-kernel = { path = "../s3lite-kernel" }

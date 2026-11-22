@@ -1,3 +1,4 @@
+use crate::*;
 use s3lite_crypto::internal::crypto::Type;
 use std::sync::Arc;
 use std::collections::HashMap;

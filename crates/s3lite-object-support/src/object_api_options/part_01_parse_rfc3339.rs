@@ -1,3 +1,4 @@
+use crate::*;
 use s3lite_rpc_proto::cmd::AuthTokenError;
 use std::collections::HashMap;
 use s3lite_service_core::cmd::ObjRef;
