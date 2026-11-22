@@ -16,15 +16,29 @@ import { PermissionService } from '../../../core/permissions/permission.service'
 import { CONSOLE_UI_RESOURCE } from '../../../core/permissions/scopes';
 import { ScopeSpec } from './bucket-scopes';
 
-/** Reactive permission check on the bucket resource. */
+/**
+ * Reactive permission check on the bucket resource. Actions of the admin API (`admin:`) are not tied to a bucket: the session
+ * lists them under the console key only, so they are asked there.
+ */
 export function bucketCan(
   bucket: Signal<string>,
   spec: ScopeSpec,
 ): Signal<boolean> {
   const permissions = inject(PermissionService);
-  return computed(() =>
-    permissions.has(bucket(), spec.scopes, { matchAll: spec.matchAll }),
-  );
+  const admin = spec.scopes.filter((scope) => scope.startsWith('admin:'));
+  const others = spec.scopes.filter((scope) => !scope.startsWith('admin:'));
+  const options = { matchAll: spec.matchAll };
+  return computed(() => {
+    const onBucket = permissions.has(bucket(), others, options);
+    const onConsole = permissions.has(CONSOLE_UI_RESOURCE, admin, options);
+    if (others.length === 0) {
+      return onConsole;
+    }
+    if (admin.length === 0) {
+      return onBucket;
+    }
+    return spec.matchAll ? onBucket && onConsole : onBucket || onConsole;
+  });
 }
 
 /** Reactive permission check on the console UI resource (links to other pages). */
