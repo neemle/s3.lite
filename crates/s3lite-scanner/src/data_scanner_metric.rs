@@ -7,7 +7,7 @@ use s3lite_bucket_rules::internal::bucket::lifecycle;
 
 // go:generate stringer -type=scannerMetric -trimprefix=scannerMetric $GOFILE
 
-pub use ScannerMetric::*;
+pub use crate::ScannerMetric::*;
 
 
 

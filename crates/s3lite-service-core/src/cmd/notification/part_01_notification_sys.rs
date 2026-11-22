@@ -19,7 +19,7 @@ use crate::internal::ioutil as xioutil;
 
 // NotificationSys - notification system.
 pub struct NotificationSys {
-    pub(crate) peer_clients: Vec<Arc<PeerRESTClient>>,    // Excludes self
+    pub peer_clients: Vec<Arc<PeerRESTClient>>,    // Excludes self
     pub(crate) all_peer_clients: Vec<Option<Arc<PeerRESTClient>>>, // Includes nil client for self
     // The state the system reports on and reaches into (bucket metadata, targets, replication, runtime, telemetry).
     pub(crate) app: &'static AppState,

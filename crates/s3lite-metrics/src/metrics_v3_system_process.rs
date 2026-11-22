@@ -10,7 +10,7 @@ use s3lite_service_core::cmd::metrics_log_if;
 use s3lite_service_core::cmd::new_counter_md;
 use s3lite_service_core::cmd::new_gauge_md;
 use s3lite_ctx::Ctx;
-use crate::cmd::proc_self;
+use s3lite_service_core::cmd::proc_self;
 use std::sync::LazyLock;
 
 pub const PROCESS_LOCKS_READ_TOTAL: &str = "locks_read_total";

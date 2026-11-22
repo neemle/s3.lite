@@ -190,7 +190,7 @@ pub struct SiteReplicationSys {
     pub heal_once: parking_lot::Once, // Configuration reloads must not spawn more healing loops.
     pub iam_heal_mu: tokio::sync::Mutex<()>,
     pub(crate) iam_revision_progress: Mutex<HashMap<String, IamRevisionProgress>>,
-    pub(crate) iam_revision_metrics: IamRevisionMetrics,
+    pub iam_revision_metrics: IamRevisionMetrics,
     /// The other contexts of the process this system reads (bound by `wire`, else on first use to the process state).
     pub deps: std::sync::OnceLock<SrDeps>,
 }

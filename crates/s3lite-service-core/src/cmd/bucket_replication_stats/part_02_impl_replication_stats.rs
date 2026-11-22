@@ -37,7 +37,7 @@ impl ReplicationTotals {
 }
 
 impl ReplicationStats {
-    pub(crate) async fn get_all_latest(&self, buckets_usage: &HashMap<String, BucketUsageInfo>) -> Option<HashMap<String, BucketStats>> {
+    pub async fn get_all_latest(&self, buckets_usage: &HashMap<String, BucketUsageInfo>) -> Option<HashMap<String, BucketStats>> {
         // if r == nil { return nil }
         let peer_bucket_stats_list = self.app.notify.notification_sys.get_cluster_all_bucket_stats(&GLOBAL_CONTEXT).await;
         let mut buckets_replication_stats: HashMap<String, BucketStats> = HashMap::with_capacity(buckets_usage.len());
@@ -187,7 +187,7 @@ impl ReplicationStats {
     }
 
     /// populate queue totals for node and active workers in use for metrics
-    pub(crate) fn get_node_queue_stats_summary(&self) -> ReplQNodeStats {
+    pub fn get_node_queue_stats_summary(&self) -> ReplQNodeStats {
         let mut qs = ReplQNodeStats::default();
         qs.node_name = self.app.rt.local_node_name.read().clone();
         qs.uptime = utc_now().timestamp() - chrono::DateTime::<chrono::Utc>::from(*self.app.life.boot_time).timestamp();
