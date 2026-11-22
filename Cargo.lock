@@ -4668,13 +4668,11 @@ dependencies = [
  "s3lite-rt",
  "s3lite-s3-api",
  "s3lite-services",
- "s3lite-sysio",
  "s3lite-testkit",
  "s3lite-time",
  "s3lite-tlskit",
  "s3lite-types",
  "s3lite-xl-storage",
- "scopeguard",
  "sd-notify",
  "serde",
  "serde_json",
@@ -5246,6 +5244,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "s3lite-metrics"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "bytes",
+ "s3lite-admin-types",
+ "s3lite-ctx",
+ "s3lite-http",
+ "s3lite-kernel",
+ "s3lite-promkit",
+ "s3lite-rt",
+ "s3lite-service-core",
+ "s3lite-time",
+ "s3lite-types",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "s3lite-msgp"
 version = "0.0.1"
 dependencies = [
@@ -5273,7 +5290,6 @@ dependencies = [
  "nkeys",
  "parking_lot 0.13.0",
  "redis",
- "regex",
  "reqwest",
  "rumqttc",
  "rustls",
@@ -5295,6 +5311,39 @@ dependencies = [
  "tokio-postgres",
  "tokio-util",
  "url",
+]
+
+[[package]]
+name = "s3lite-object-support"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "bytes",
+ "chrono",
+ "hex",
+ "http",
+ "parking_lot 0.13.0",
+ "rand 0.10.3",
+ "s3lite-config",
+ "s3lite-crypto",
+ "s3lite-ctx",
+ "s3lite-erasure",
+ "s3lite-errkit",
+ "s3lite-etcd",
+ "s3lite-hash",
+ "s3lite-kernel",
+ "s3lite-ports",
+ "s3lite-rpc-proto",
+ "s3lite-rt",
+ "s3lite-s2",
+ "s3lite-s3client",
+ "s3lite-service-core",
+ "s3lite-time",
+ "s3lite-types",
+ "s3lite-xl-storage",
+ "serde_json",
+ "tokio",
  "uuid",
 ]
 
@@ -5468,7 +5517,6 @@ dependencies = [
  "s3lite-ports",
  "s3lite-rt",
  "s3lite-services",
- "s3lite-testkit",
  "s3lite-time",
  "s3lite-types",
  "s3lite-urlkit",
@@ -5492,7 +5540,6 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "chrono",
- "crc32fast",
  "futures",
  "hex",
  "hmac 0.13.0",
@@ -5554,7 +5601,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "s3lite-services"
+name = "s3lite-service-core"
 version = "0.0.1"
 dependencies = [
  "anyhow",
@@ -5635,6 +5682,72 @@ dependencies = [
  "subtle",
  "sysinfo",
  "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tonic",
+ "url",
+ "uuid",
+ "which",
+ "xxhash-rust",
+ "zip",
+]
+
+[[package]]
+name = "s3lite-services"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.23.1",
+ "bytes",
+ "chrono",
+ "dirs",
+ "futures",
+ "glob",
+ "hex",
+ "http",
+ "jsonwebtoken",
+ "md-5",
+ "object_store",
+ "parking_lot 0.13.0",
+ "percent-encoding",
+ "quick-xml 0.42.0",
+ "s3lite-admin-types",
+ "s3lite-bucket-rules",
+ "s3lite-config",
+ "s3lite-crypto",
+ "s3lite-ctx",
+ "s3lite-erasure",
+ "s3lite-errkit",
+ "s3lite-etcd",
+ "s3lite-grid",
+ "s3lite-kernel",
+ "s3lite-logger",
+ "s3lite-metacache",
+ "s3lite-metrics",
+ "s3lite-msgp",
+ "s3lite-notify",
+ "s3lite-object-support",
+ "s3lite-ports",
+ "s3lite-promkit",
+ "s3lite-rpc-client",
+ "s3lite-rpc-proto",
+ "s3lite-rt",
+ "s3lite-s2",
+ "s3lite-s3client",
+ "s3lite-service-core",
+ "s3lite-sitepb",
+ "s3lite-state",
+ "s3lite-testkit",
+ "s3lite-tier",
+ "s3lite-time",
+ "s3lite-types",
+ "s3lite-urlkit",
+ "s3lite-xl-storage",
+ "s3lite-xmlio",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
  "tokio",
  "tokio-util",
  "tonic",
@@ -5734,6 +5847,29 @@ dependencies = [
  "tokio-rustls",
  "tonic",
  "tower",
+]
+
+[[package]]
+name = "s3lite-tier"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.23.1",
+ "chrono",
+ "futures",
+ "object_store",
+ "parking_lot 0.13.0",
+ "s3lite-admin-types",
+ "s3lite-bucket-rules",
+ "s3lite-errkit",
+ "s3lite-msgp",
+ "s3lite-ports",
+ "s3lite-service-core",
+ "s3lite-time",
+ "s3lite-types",
+ "s3lite-xl-storage",
+ "tokio",
 ]
 
 [[package]]

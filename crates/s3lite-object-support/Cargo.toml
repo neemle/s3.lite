@@ -8,9 +8,6 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-s3lite-metacache = { path = "../s3lite-metacache" }
-s3lite-sysio = { path = "../s3lite-sysio" }
-s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-config = { path = "../s3lite-config" }
 s3lite-crypto = { path = "../s3lite-crypto" }
 s3lite-ctx = { path = "../s3lite-ctx" }
@@ -20,31 +17,23 @@ s3lite-etcd = { path = "../s3lite-etcd" }
 s3lite-hash = { path = "../s3lite-hash" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-ports = { path = "../s3lite-ports" }
-s3lite-rpc-client = { path = "../s3lite-rpc-client" }
 s3lite-rpc-proto = { path = "../s3lite-rpc-proto" }
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-s2 = { path = "../s3lite-s2" }
 s3lite-s3client = { path = "../s3lite-s3client" }
 s3lite-service-core = { path = "../s3lite-service-core" }
-s3lite-sio = { path = "../s3lite-sio" }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-types = { path = "../s3lite-types" }
 s3lite-xl-storage = { path = "../s3lite-xl-storage" }
 
 tokio = { workspace = true, features = ["full"] }
-tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
-futures = { workspace = true }
-async-trait = { workspace = true }
 bytes = { workspace = true }
 anyhow = { workspace = true }
 http = { workspace = true }
-sha2 = { workspace = true, features = ["oid"] }
-hmac = { workspace = true }
 rand = { workspace = true }
 hex = { workspace = true }
 uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 chrono = { workspace = true, features = ["serde"] }
-subtle = { workspace = true }
 
 [dev-dependencies]
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
