@@ -141,7 +141,7 @@ impl Value {
     }
 
     // negate negates a numeric value
-    pub fn negate(&mut self) {
+    pub(crate) fn negate(&mut self) {
         match &self.value {
             ValueData::Float64(x) => {
                 self.value = ValueData::Float64(-*x);

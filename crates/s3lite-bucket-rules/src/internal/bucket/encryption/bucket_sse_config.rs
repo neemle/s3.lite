@@ -12,7 +12,7 @@ use crate::internal::crypto;
 use crate::internal::http as xhttp;
 
 /// AES256 is used with SSE-S3
-pub const AES256: &str = "AES256";
+pub(crate) const AES256: &str = "AES256";
 /// AWSKms is used with SSE-KMS
 pub(crate) const AWS_KMS: &str = "aws:kms";
 

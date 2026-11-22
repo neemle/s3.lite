@@ -15,7 +15,7 @@ use crate::vendor::csvparser as csv; // csvparser
 
 /// Record - is a CSV record.
 #[derive(Debug, Clone, Default)]
-pub struct Record {
+pub(crate) struct Record {
     // columnNames / nameIndexMap are shared with the Reader (slices/maps in Go); Arc + make_mut here.
     pub column_names: Arc<Vec<String>>,
     pub csv_record: Vec<String>,

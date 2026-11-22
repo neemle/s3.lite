@@ -12,7 +12,7 @@ use std::str::FromStr;
 
 // github.com/rabbitmq/amqp091-go -> `lapin` crate
 // TODO(port): amqp091.URI -> kept as its string form (URI.String())
-pub type AmqpURI = String;
+pub(crate) type AmqpURI = String;
 
 /// The Go JSON form of an amqp091.URI (Scheme, Host, Port, Username, Password, Vhost, ...).
 #[derive(serde::Deserialize, Default)]
@@ -87,9 +87,9 @@ fn amqp_dial_uri(url: &str) -> lapin::uri::AMQPUri {
 }
 
 #[cfg(feature = "amqp")]
-pub type AmqpConnection = lapin::Connection;
+pub(crate) type AmqpConnection = lapin::Connection;
 #[cfg(feature = "amqp")]
-pub type AmqpChannel = lapin::Channel;
+pub(crate) type AmqpChannel = lapin::Channel;
 
 // err == amqp091.ErrClosed: the connection is not usable any more. lapin reports a connection that the broker dropped as
 // `invalid connection state: Error`, one that was closed as `... Closed`.
@@ -150,39 +150,39 @@ pub struct AMQPArgs {
 // ST1003 We cannot change these exported names.
 //
 //nolint:staticcheck
-pub const AMQP_QUEUE_DIR: &str = "queue_dir";
-pub const AMQP_QUEUE_LIMIT: &str = "queue_limit";
+pub(crate) const AMQP_QUEUE_DIR: &str = "queue_dir";
+pub(crate) const AMQP_QUEUE_LIMIT: &str = "queue_limit";
 
-pub const AMQP_URL: &str = "url";
-pub const AMQP_EXCHANGE: &str = "exchange";
-pub const AMQP_ROUTING_KEY: &str = "routing_key";
-pub const AMQP_EXCHANGE_TYPE: &str = "exchange_type";
-pub const AMQP_DELIVERY_MODE: &str = "delivery_mode";
-pub const AMQP_MANDATORY: &str = "mandatory";
-pub const AMQP_IMMEDIATE: &str = "immediate";
-pub const AMQP_DURABLE: &str = "durable";
-pub const AMQP_INTERNAL: &str = "internal";
-pub const AMQP_NO_WAIT: &str = "no_wait";
-pub const AMQP_AUTO_DELETED: &str = "auto_deleted";
-pub const AMQP_ARGUMENTS: &str = "arguments";
-pub const AMQP_PUBLISHER_CONFIRMS: &str = "publisher_confirms";
+pub(crate) const AMQP_URL: &str = "url";
+pub(crate) const AMQP_EXCHANGE: &str = "exchange";
+pub(crate) const AMQP_ROUTING_KEY: &str = "routing_key";
+pub(crate) const AMQP_EXCHANGE_TYPE: &str = "exchange_type";
+pub(crate) const AMQP_DELIVERY_MODE: &str = "delivery_mode";
+pub(crate) const AMQP_MANDATORY: &str = "mandatory";
+pub(crate) const AMQP_IMMEDIATE: &str = "immediate";
+pub(crate) const AMQP_DURABLE: &str = "durable";
+pub(crate) const AMQP_INTERNAL: &str = "internal";
+pub(crate) const AMQP_NO_WAIT: &str = "no_wait";
+pub(crate) const AMQP_AUTO_DELETED: &str = "auto_deleted";
+pub(crate) const AMQP_ARGUMENTS: &str = "arguments";
+pub(crate) const AMQP_PUBLISHER_CONFIRMS: &str = "publisher_confirms";
 
-pub const ENV_AMQP_ENABLE: &str = "S3LITE_NOTIFY_AMQP_ENABLE";
-pub const ENV_AMQPURL: &str = "S3LITE_NOTIFY_AMQP_URL";
-pub const ENV_AMQP_EXCHANGE: &str = "S3LITE_NOTIFY_AMQP_EXCHANGE";
-pub const ENV_AMQP_ROUTING_KEY: &str = "S3LITE_NOTIFY_AMQP_ROUTING_KEY";
-pub const ENV_AMQP_EXCHANGE_TYPE: &str = "S3LITE_NOTIFY_AMQP_EXCHANGE_TYPE";
-pub const ENV_AMQP_DELIVERY_MODE: &str = "S3LITE_NOTIFY_AMQP_DELIVERY_MODE";
-pub const ENV_AMQP_MANDATORY: &str = "S3LITE_NOTIFY_AMQP_MANDATORY";
-pub const ENV_AMQP_IMMEDIATE: &str = "S3LITE_NOTIFY_AMQP_IMMEDIATE";
-pub const ENV_AMQP_DURABLE: &str = "S3LITE_NOTIFY_AMQP_DURABLE";
-pub const ENV_AMQP_INTERNAL: &str = "S3LITE_NOTIFY_AMQP_INTERNAL";
-pub const ENV_AMQP_NO_WAIT: &str = "S3LITE_NOTIFY_AMQP_NO_WAIT";
-pub const ENV_AMQP_AUTO_DELETED: &str = "S3LITE_NOTIFY_AMQP_AUTO_DELETED";
-pub const ENV_AMQP_ARGUMENTS: &str = "S3LITE_NOTIFY_AMQP_ARGUMENTS";
-pub const ENV_AMQP_PUBLISHER_CONFIRMS: &str = "S3LITE_NOTIFY_AMQP_PUBLISHING_CONFIRMS";
-pub const ENV_AMQP_QUEUE_DIR: &str = "S3LITE_NOTIFY_AMQP_QUEUE_DIR";
-pub const ENV_AMQP_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_AMQP_QUEUE_LIMIT";
+pub(crate) const ENV_AMQP_ENABLE: &str = "S3LITE_NOTIFY_AMQP_ENABLE";
+pub(crate) const ENV_AMQPURL: &str = "S3LITE_NOTIFY_AMQP_URL";
+pub(crate) const ENV_AMQP_EXCHANGE: &str = "S3LITE_NOTIFY_AMQP_EXCHANGE";
+pub(crate) const ENV_AMQP_ROUTING_KEY: &str = "S3LITE_NOTIFY_AMQP_ROUTING_KEY";
+pub(crate) const ENV_AMQP_EXCHANGE_TYPE: &str = "S3LITE_NOTIFY_AMQP_EXCHANGE_TYPE";
+pub(crate) const ENV_AMQP_DELIVERY_MODE: &str = "S3LITE_NOTIFY_AMQP_DELIVERY_MODE";
+pub(crate) const ENV_AMQP_MANDATORY: &str = "S3LITE_NOTIFY_AMQP_MANDATORY";
+pub(crate) const ENV_AMQP_IMMEDIATE: &str = "S3LITE_NOTIFY_AMQP_IMMEDIATE";
+pub(crate) const ENV_AMQP_DURABLE: &str = "S3LITE_NOTIFY_AMQP_DURABLE";
+pub(crate) const ENV_AMQP_INTERNAL: &str = "S3LITE_NOTIFY_AMQP_INTERNAL";
+pub(crate) const ENV_AMQP_NO_WAIT: &str = "S3LITE_NOTIFY_AMQP_NO_WAIT";
+pub(crate) const ENV_AMQP_AUTO_DELETED: &str = "S3LITE_NOTIFY_AMQP_AUTO_DELETED";
+pub(crate) const ENV_AMQP_ARGUMENTS: &str = "S3LITE_NOTIFY_AMQP_ARGUMENTS";
+pub(crate) const ENV_AMQP_PUBLISHER_CONFIRMS: &str = "S3LITE_NOTIFY_AMQP_PUBLISHING_CONFIRMS";
+pub(crate) const ENV_AMQP_QUEUE_DIR: &str = "S3LITE_NOTIFY_AMQP_QUEUE_DIR";
+pub(crate) const ENV_AMQP_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_AMQP_QUEUE_LIMIT";
 
 impl AMQPArgs {
     // Validate AMQP arguments
@@ -250,7 +250,7 @@ impl AMQPTarget {
 
     // TODO(port): Go returns `chan amqp091.Confirmation` as the second value; lapin returns confirmations
     // from basic_publish, so a bool ("confirms enabled") is returned instead.
-    pub fn channel(&self) -> Result<(AmqpChannel, bool)> {
+    pub(crate) fn channel(&self) -> Result<(AmqpChannel, bool)> {
         let mut conn_guard = self.conn.lock().unwrap(); // connMutex.Lock(); defer Unlock()
 
         conn_guard
@@ -395,7 +395,7 @@ impl AMQPTarget {
         self.init_once.execute(|| self.init_amqp())
     }
 
-    pub fn init_amqp(&self) -> Result<()> {
+    pub(crate) fn init_amqp(&self) -> Result<()> {
         dial_amqp(&self.args.url)
             .inspect_err(|error| {
                 if is_offline_error(error) {

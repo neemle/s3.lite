@@ -11,7 +11,7 @@ impl XlStorage {
     // CleanAbandonedData will read metadata of the object on disk
     // and delete any data directories and inline data that isn't referenced in metadata.
     // Metadata itself is not modified, only inline data.
-    pub async fn clean_abandoned_data(&self, ctx: &Ctx, volume: &str, path: &str) -> Result<()> {
+    pub(crate) async fn clean_abandoned_data(&self, ctx: &Ctx, volume: &str, path: &str) -> Result<()> {
         if volume == "" || path == "" {
             return Ok(()); // Ignore
         }

@@ -22,12 +22,12 @@ use crate::internal::ioutil::{IoCloser, IoReadCloser};
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-pub const LOG_SUBSYS: &str = "internodes";
+pub(crate) const LOG_SUBSYS: &str = "internodes";
 
 /// DefaultTimeout - default REST timeout is 10 seconds.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
-pub const OFFLINE: i32 = 0;
+pub(crate) const OFFLINE: i32 = 0;
 pub(crate) const ONLINE: i32 = 1;
 pub(crate) const CLOSED: i32 = 2;
 

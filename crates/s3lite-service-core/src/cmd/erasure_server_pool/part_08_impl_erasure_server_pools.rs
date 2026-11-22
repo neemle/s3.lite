@@ -7,7 +7,7 @@ use s3lite_ctx::Ctx;
 use super::*;
 
 impl ErasureServerPools {
-    pub(crate) async fn copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
+    pub async fn copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
         let CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts } = spec;
         let mut dst_opts = dst_opts;
@@ -146,11 +146,11 @@ impl ErasureServerPools {
         options
     }
 
-    pub(crate) async fn list_objects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
+    pub async fn list_objects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
         self.list_objects_generic(ctx, args, true).await
     }
 
-    pub(crate) async fn list_objects_v2(&self, ctx: &Ctx, args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info> {
+    pub async fn list_objects_v2(&self, ctx: &Ctx, args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info> {
         let mut marker = args.continuation_token;
         if marker.is_empty() {
             marker = args.start_after;

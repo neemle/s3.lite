@@ -483,7 +483,7 @@ pub(crate) struct UserAgent {
 }
 
 impl UserAgent {
-    pub(crate) fn push(&mut self, separator: &str, value: &str) {
+    pub fn push(&mut self, separator: &str, value: &str) {
         self.text.push_str(separator);
         self.text.push_str(value);
     }

@@ -199,7 +199,7 @@ impl Connection {
     // Request allows to do a single remote request.
     // 'req' will not be used after the call and caller can reuse.
     // If no deadline is set on ctx, a 1-minute deadline will be added.
-    pub async fn request(self: &Arc<Self>, ctx: Ctx, handler_id: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
+    pub(crate) async fn request(self: &Arc<Self>, ctx: Ctx, handler_id: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
         if !handler_id.valid() {
             return Err(MuxProtoError::UnknownHandler.to_string().into_err());
         }
@@ -220,7 +220,7 @@ impl Subroute {
     // Request allows to do a single remote request.
     // 'req' will not be used after the call and caller can reuse.
     // If no deadline is set on ctx, a 1-minute deadline will be added.
-    pub async fn request(&self, ctx: Ctx, handler_id: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
+    pub(crate) async fn request(&self, ctx: Ctx, handler_id: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
         if !handler_id.valid() {
             return Err(MuxProtoError::UnknownHandler.to_string().into_err());
         }

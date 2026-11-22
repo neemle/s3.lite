@@ -123,7 +123,7 @@ impl MetricsV3Server {
     /// The (repeatable) `buckets` query parameter is a list of bucket names (or it could be a comma separated value) to
     /// return metrics with a bucket label. Bucket metrics will be returned only for the provided buckets. If no buckets
     /// parameter is provided, no bucket metrics are returned.
-    pub fn serve(&self, rest_request: &super::rest_kit::RestReq, path_comps: &str) -> Response {
+    pub(crate) fn serve(&self, rest_request: &super::rest_kit::RestReq, path_comps: &str) -> Response {
         let mut path_components = path_comps.to_string();
         let mut buckets: Vec<String> = Vec::new();
         if path_components.starts_with("/bucket/") {

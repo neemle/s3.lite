@@ -43,7 +43,7 @@ mod vm {
     }
 
     // msgp.ArrayError
-    pub fn array_error(wanted: u32, got: u32) -> Error {
+    pub(crate) fn array_error(wanted: u32, got: u32) -> Error {
         anyhow!("msgp: wanted array of size {wanted}; got {got}")
     }
 

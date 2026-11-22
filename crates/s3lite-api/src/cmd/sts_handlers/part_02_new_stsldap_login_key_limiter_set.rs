@@ -20,7 +20,7 @@ pub(crate) fn new_stsldap_login_key_limiter_set(refill_every: Duration, burst: i
 }
 
 impl StsLDAPLoginRateLimiter {
-    pub fn allow(&self, source_ip: &str) -> bool {
+    pub(crate) fn allow(&self, source_ip: &str) -> bool {
         let reservation = self.reserve(source_ip);
         let mut reservation = match reservation {
             None => return false,
@@ -44,7 +44,7 @@ impl StsLDAPLoginRateLimiter {
 }
 
 impl StsLDAPLoginReservation {
-    pub fn commit(&mut self) {
+    pub(crate) fn commit(&mut self) {
         // r == nil || r.source == nil
         let source = match self.source.take() {
             None => return,
@@ -134,7 +134,7 @@ impl StsLDAPLoginKeyReservation {
         self.finalize(now, true);
     }
 
-    pub fn finalize(&mut self, now: Timestamp, refund: bool) {
+    pub(crate) fn finalize(&mut self, now: Timestamp, refund: bool) {
         // r == nil is unrepresentable here
 
         let mut inner = self.set.mu.lock();

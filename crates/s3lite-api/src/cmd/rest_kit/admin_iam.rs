@@ -25,7 +25,7 @@ impl AdminCall {
 
     /// The caller of a signed request (SigV4, no action checked yet) and whether it is the owner. For the handlers that decide
     /// the action by the request itself.
-    pub async fn signed(&self) -> std::result::Result<(auth::Credentials, bool), AdminErr> {
+    pub(crate) async fn signed(&self) -> std::result::Result<(auth::Credentials, bool), AdminErr> {
         if self.app.infra.object_layer().is_none() || self.app.notify.notification_sys.is_none() {
             return Err(self.fail(ERR_SERVER_NOT_INITIALIZED));
         }
@@ -37,7 +37,7 @@ impl AdminCall {
     }
 
     /// The policy arguments of `action` for the caller of this request (with the condition values of the request).
-    pub fn args(&self, cred: &auth::Credentials, owner: bool, action: impl Into<policy::Action>) -> policy::Args {
+    pub(crate) fn args(&self, cred: &auth::Credentials, owner: bool, action: impl Into<policy::Action>) -> policy::Args {
         policy::Args {
             account_name: cred.access_key.clone(),
             groups: cred.groups.clone(),

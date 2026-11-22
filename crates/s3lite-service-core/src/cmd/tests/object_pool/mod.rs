@@ -10,7 +10,7 @@ pub(crate) mod rebalance_meta;
 
 pub(crate) mod http_stats;
 
-pub(crate) mod objects;
+pub mod objects;
 
 pub(crate) mod pool_space;
 
@@ -24,9 +24,9 @@ pub mod decommission;
 
 pub(crate) mod rebalance;
 
-pub(crate) mod multipart;
+pub mod multipart;
 
-pub(crate) mod heal;
+pub mod heal;
 
 pub(crate) mod set_hashing;
 

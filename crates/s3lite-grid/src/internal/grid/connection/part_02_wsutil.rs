@@ -415,7 +415,7 @@ impl Connection {
 }
 
 // State is a connection state.
-pub type State = u32;
+pub(crate) type State = u32;
 
 // MANUAL go:generate stringer -type=State -output=state_string.go -trimprefix=State $GOFILE
 

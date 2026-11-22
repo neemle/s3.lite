@@ -278,7 +278,7 @@ impl SiteResyncMetrics {
     }
 
     // remove deleted bucket from active resync tracking
-    pub(crate) fn delete_bucket(&self, replication: &ReplState, bucket: &str) {
+    pub fn delete_bucket(&self, replication: &ReplState, bucket: &str) {
         if !replication.site_replication_sys.is_enabled() {
             return;
         }

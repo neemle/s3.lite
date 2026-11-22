@@ -135,7 +135,7 @@ impl DriveFaults {
 }
 
 /// A drive of the server with the faults of its [`DriveFaults`].
-pub struct FaultyDrive {
+pub(crate) struct FaultyDrive {
     pub inner: Arc<dyn StorageAPI>,
     pub index: usize,
     pub faults: Arc<DriveFaults>,

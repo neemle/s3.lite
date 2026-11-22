@@ -16,7 +16,7 @@ use crate::pkg::net as xnet;
 
 // Authentication Plugin config and env variables
 pub const URL: &str = "url";
-pub const AUTH_TOKEN: &str = "auth_token";
+pub(crate) const AUTH_TOKEN: &str = "auth_token";
 pub(crate) const ROLE_POLICY: &str = "role_policy";
 pub(crate) const ROLE_ID: &str = "role_id";
 

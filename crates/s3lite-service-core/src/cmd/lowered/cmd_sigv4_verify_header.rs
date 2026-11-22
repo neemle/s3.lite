@@ -174,7 +174,7 @@ pub(crate) fn request_date(head: &ReqHead, credential: &CredentialV4<'_>) -> Ver
 }
 
 /// What the signature covers, as the request carries it.
-pub(crate) struct Signed<'a> {
+pub struct Signed<'a> {
     pub head: &'a ReqHead,
     pub authz: &'a AuthorizationV4<'a>,
     pub headers: &'a [(String, String)],

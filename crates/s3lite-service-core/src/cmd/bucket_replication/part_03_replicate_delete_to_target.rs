@@ -231,7 +231,7 @@ pub(crate) struct CaseInsensitiveMap<'a>(pub &'a HashMap<String, String>);
 
 impl<'a> CaseInsensitiveMap<'a> {
     /// Lookup map entry case insensitively.
-    pub(crate) fn lookup(&self, key: &str) -> (String, bool) {
+    pub fn lookup(&self, key: &str) -> (String, bool) {
         let metadata = self.0;
         if metadata.is_empty() {
             return ("".to_string(), false);

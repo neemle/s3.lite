@@ -41,7 +41,7 @@ pub(crate) fn is_legacy(name: &str) -> bool {
 }
 
 /// Every spelling of the variable `name` belongs to, primary first. A name of no family has only itself.
-pub fn spellings(name: &str) -> Vec<String> {
+pub(crate) fn spellings(name: &str) -> Vec<String> {
     match split(name) {
         Some((lead, rest)) => std::iter::once(PRIMARY_PREFIX).chain(LEGACY_PREFIXES).map(|prefix| format!("{lead}{prefix}{rest}")).collect(),
         None => vec![name.to_string()],

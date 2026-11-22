@@ -97,7 +97,7 @@ impl XlMetaInlineData {
 
     // repair will copy all seemingly valid data entries from a corrupted set.
     // This does not ensure that data is correct, but will allow all operations to complete.
-    pub fn repair(&mut self) {
+    pub(crate) fn repair(&mut self) {
         let x = self;
         let data = x.clone();
         if data.len() == 0 {

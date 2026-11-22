@@ -177,7 +177,7 @@ impl TransitionedExpiry<'_> {
         });
     }
 
-    pub(crate) fn audit(&self) {
+    pub fn audit(&self) {
         audit_log_lifecycle(&self.app.rt, self.ctx, self.object.clone(), (ILM_EXPIRY, self.audit_event.tags()), self.trace.clone());
     }
 }

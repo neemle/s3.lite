@@ -166,23 +166,23 @@ impl GuardedStorage {
         self.storage_api.delete_versions(ctx, volume, versions, options).await
     }
 
-    pub async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
+    pub(crate) async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
         let refs: Vec<&str> = paths.iter().map(std::string::String::as_str).collect();
         guard_object_paths(&refs)?;
         self.storage_api.delete_bulk(ctx, volume, paths).await
     }
 
-    pub async fn write_metadata(&self, ctx: &Ctx, origvolume: String, target: StoragePath, file_info: FileInfo) -> Result<()> {
+    pub(crate) async fn write_metadata(&self, ctx: &Ctx, origvolume: String, target: StoragePath, file_info: FileInfo) -> Result<()> {
         guard_paths(&[target.path.as_str(), file_info.data_dir.as_str()])?;
         self.storage_api.write_metadata(ctx, origvolume, target, file_info.from_wire()).await
     }
 
-    pub async fn update_metadata(&self, ctx: &Ctx, target: StoragePath, file_info: FileInfo, options: UpdateMetadataOpts) -> Result<()> {
+    pub(crate) async fn update_metadata(&self, ctx: &Ctx, target: StoragePath, file_info: FileInfo, options: UpdateMetadataOpts) -> Result<()> {
         guard_paths(&[target.path.as_str(), file_info.data_dir.as_str()])?;
         self.storage_api.update_metadata(ctx, target, file_info.from_wire(), options).await
     }
 
-    pub async fn read_version(&self, ctx: &Ctx, location: VersionLoc, options: ReadOptions) -> Result<FileInfo> {
+    pub(crate) async fn read_version(&self, ctx: &Ctx, location: VersionLoc, options: ReadOptions) -> Result<FileInfo> {
         guard_paths(&[location.path.path.as_str()])?;
         let file_info = self.storage_api.read_version(ctx, location, options).await?;
         Ok(file_info.for_wire(self.meta))
@@ -230,18 +230,18 @@ impl GuardedStorage {
         self.storage_api.read_file_stream(ctx, source, offset, length).await
     }
 
-    pub async fn rename_file(&self, ctx: &Ctx, rename: RenameMove) -> Result<()> {
+    pub(crate) async fn rename_file(&self, ctx: &Ctx, rename: RenameMove) -> Result<()> {
         guard_object_paths(&[rename.src.path.as_str(), rename.dst.path.as_str()])?;
         self.storage_api.rename_file(ctx, rename).await
     }
 
-    pub async fn rename_part(&self, ctx: &Ctx, rename: RenameMove, metadata: Vec<u8>, skip_parent: String) -> Result<()> {
+    pub(crate) async fn rename_part(&self, ctx: &Ctx, rename: RenameMove, metadata: Vec<u8>, skip_parent: String) -> Result<()> {
         guard_object_paths(&[rename.src.path.as_str(), rename.dst.path.as_str()])?;
         guard_paths(&[skip_parent.as_str()])?;
         self.storage_api.rename_part(ctx, rename, metadata, skip_parent).await
     }
 
-    pub async fn check_parts(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub(crate) async fn check_parts(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         guard_paths(&[path.as_str(), file_info.data_dir.as_str()])?;
         guard_erasure_params(&file_info)?;
         self.storage_api.check_parts(ctx, volume, path, file_info.from_wire()).await
@@ -252,13 +252,13 @@ impl GuardedStorage {
         self.storage_api.delete(ctx, volume, path, options).await
     }
 
-    pub async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub(crate) async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         guard_paths(&[path.as_str(), file_info.data_dir.as_str()])?;
         guard_erasure_params(&file_info)?;
         self.storage_api.verify_file(ctx, volume, path, file_info.from_wire()).await
     }
 
-    pub async fn stat_info_file(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
+    pub(crate) async fn stat_info_file(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
         guard_paths(&[path.as_str()])?;
         self.storage_api.stat_info_file(ctx, volume, path, glob).await
     }
@@ -273,7 +273,7 @@ impl GuardedStorage {
         self.storage_api.read_parts(ctx, bucket, part_meta_paths).await
     }
 
-    pub async fn clean_abandoned_data(&self, ctx: &Ctx, volume: String, path: String) -> Result<()> {
+    pub(crate) async fn clean_abandoned_data(&self, ctx: &Ctx, volume: String, path: String) -> Result<()> {
         guard_paths(&[path.as_str()])?;
         self.storage_api.clean_abandoned_data(ctx, volume, path).await
     }

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
-pub struct State {
+pub(crate) struct State {
     /// "bucket/key" -> (data, content type, extra response headers)
     pub objects: BTreeMap<String, Stored>,
     pub uploads: BTreeMap<String, Upload>,
@@ -21,14 +21,14 @@ pub struct State {
 }
 
 #[derive(Clone, Default)]
-pub struct Stored {
+pub(crate) struct Stored {
     pub data: Vec<u8>,
     pub content_type: String,
     pub meta: Vec<(String, String)>,
 }
 
 #[derive(Default)]
-pub struct Upload {
+pub(crate) struct Upload {
     pub key: String,
     pub parts: BTreeMap<u32, Vec<u8>>,
     pub content_type: String,
@@ -39,12 +39,12 @@ pub(crate) struct MemS3 {
     pub state: Arc<Mutex<State>>,
 }
 
-pub fn md5_hex(data: &[u8]) -> String {
+pub(crate) fn md5_hex(data: &[u8]) -> String {
     hex::encode(md5::Md5::digest(data))
 }
 
 /// Decodes an aws-chunked body into the payload (signatures are not checked here).
-pub fn decode_chunked(body: &[u8]) -> Vec<u8> {
+pub(crate) fn decode_chunked(body: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < body.len() {

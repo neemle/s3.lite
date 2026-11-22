@@ -47,7 +47,7 @@ impl StreamOut {
     }
 
     /// Waits until the client is gone.
-    pub async fn closed(&self) {
+    pub(crate) async fn closed(&self) {
         self.tx.closed().await;
     }
 

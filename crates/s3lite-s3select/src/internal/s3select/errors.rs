@@ -26,7 +26,7 @@ pub(crate) const SELECT_ERROR_STATUS: i32 = 400;
 /// An error of a select request the client is told about as an S3 error: the code, the message and what caused it
 /// (<https://docs.aws.amazon.com/AmazonS3/latest/API/RESTObjectSELECTContent.html#RESTObjectSELECTContent-responses-special-errors>).
 #[derive(Debug, Clone)]
-pub struct S3Error {
+pub(crate) struct S3Error {
     code: &'static str,
     message: String,
     cause: Option<Arc<Error>>,

@@ -11,7 +11,7 @@ use std::cell::RefCell;
 
 // Select is the top level AST node type
 #[derive(Debug, Clone)]
-pub struct Select {
+pub(crate) struct Select {
     pub(crate) expression: SelectExpression,
     pub(crate) from: TableExpression,
     pub(crate) where_: Option<Expression>,

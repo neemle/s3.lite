@@ -6,7 +6,7 @@ use super::*;
 use anyhow::Result;
 impl BucketMetadata {
     /// EncodeMsg appends the encoding (it cannot fail)
-    pub(crate) fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
+    pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 27);
         output = self.encode_fields_1(output);
         output = self.encode_fields_2(output);

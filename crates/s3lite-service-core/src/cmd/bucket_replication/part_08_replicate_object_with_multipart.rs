@@ -39,7 +39,7 @@ impl<'a> MultipartReplication<'a> {
     }
 
     /// Uploads the parts read from `reader`; an upload that fails is aborted at the target.
-    pub(crate) async fn replicate(mut self, reader: &mut (dyn tokio::io::AsyncRead + Send + Unpin)) -> Result<()> {
+    pub async fn replicate(mut self, reader: &mut (dyn tokio::io::AsyncRead + Send + Unpin)) -> Result<()> {
         if !self.begin().await? {
             return Ok(());
         }

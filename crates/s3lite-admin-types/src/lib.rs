@@ -50,26 +50,26 @@ pub(crate) mod pkg {
 }
 mod prelude;
 
-pub mod account;
+pub(crate) mod account;
 pub mod batch;
-pub mod bucket_targets;
+pub(crate) mod bucket_targets;
 pub(crate) mod config_consts;
 pub mod gomap;
 pub mod heal;
-pub mod idp;
+pub(crate) mod idp;
 pub mod info;
 pub mod kernel;
 pub mod kms;
 pub mod logger;
 pub mod metrics;
 pub mod misc;
-pub mod perf;
-pub mod site_replication;
-pub mod sites;
+pub(crate) mod perf;
+pub(crate) mod site_replication;
+pub(crate) mod sites;
 pub mod tier;
 mod tier_msgp;
 pub mod trace;
-pub mod users;
+pub(crate) mod users;
 pub use account::*;
 pub use batch::*;
 pub use bucket_targets::*;

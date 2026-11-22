@@ -12,7 +12,7 @@ use super::*;
 impl BatchPolicySnapshot {
     // read runs one storage read, bounded by the job's context and batchIAMLoadTimeout. The snapshot keeps
     // its cache read lock for the whole read (see batchPolicySnapshot): no writer can be waiting for it.
-    pub(crate) async fn read<F, Fut>(&self, fn_: F) -> Result<()>
+    pub async fn read<F, Fut>(&self, fn_: F) -> Result<()>
     where
         F: FnOnce(Ctx) -> Fut,
         Fut: std::future::Future<Output = Result<()>>,

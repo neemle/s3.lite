@@ -8,7 +8,7 @@ use super::*;
 const SKIP_DEPTH: usize = 3;
 
 impl MetacacheMsgpReader {
-    pub fn read_byte(&mut self) -> Result<u8> {
+    pub(crate) fn read_byte(&mut self) -> Result<u8> {
         rmp::decode::read_int::<u8, _>(&mut self.reader).map_err(|error| match error {
             rmp::decode::NumValueReadError::InvalidMarkerRead(ioe) | rmp::decode::NumValueReadError::InvalidDataRead(ioe) => mcs_io_err(&ioe),
             other => anyhow!("{other:?}"),
@@ -55,7 +55,7 @@ impl MetacacheMsgpReader {
     }
 
     // ReadBytes reads a binary blob, appending to (reusing) the scratch buffer.
-    pub fn read_bytes(&mut self, scratch: Vec<u8>) -> (Vec<u8>, Option<Error>) {
+    pub(crate) fn read_bytes(&mut self, scratch: Vec<u8>) -> (Vec<u8>, Option<Error>) {
         let mut scratch = scratch;
         scratch.clear();
         let size = match rmp::decode::read_bin_len(&mut self.reader) {

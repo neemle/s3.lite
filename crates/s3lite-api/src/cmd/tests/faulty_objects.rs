@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-pub struct FaultyObjects {
+pub(crate) struct FaultyObjects {
     inner: Arc<dyn ObjectLayer>,
     /// The calls still to pass for each method that fails after them.
     failing: parking_lot::Mutex<HashMap<&'static str, usize>>,
@@ -56,7 +56,7 @@ impl FaultyObjects {
     }
 
     /// The method passes the given number of calls, then fails.
-    pub fn fail_after(&self, method: &'static str, passes: usize) {
+    pub(crate) fn fail_after(&self, method: &'static str, passes: usize) {
         self.failing.lock().insert(method, passes);
     }
 
@@ -76,7 +76,7 @@ impl FaultyObjects {
     }
 
     /// The call of the given number (counted from now on, all methods together) fails, the others pass.
-    pub fn fail_nth(&self, nth: usize) {
+    pub(crate) fn fail_nth(&self, nth: usize) {
         self.calls.store(0, Ordering::SeqCst);
         self.nth.store(nth, Ordering::SeqCst);
     }

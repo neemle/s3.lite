@@ -208,7 +208,7 @@ pub fn result_op(tag: u8, code: i64, matched: &str, message: &str) -> Vec<u8> {
     tlv(tag, &cat(&[int(0x0a, code), oct(0x04, matched.as_bytes()), oct(0x04, message.as_bytes())]))
 }
 
-pub fn result(id: i64, tag: u8, code: i64, msg: &str) -> Out {
+pub(crate) fn result(id: i64, tag: u8, code: i64, msg: &str) -> Out {
     Out::Frame(message(id, result_op(tag, code, "", msg), vec![]))
 }
 
@@ -372,7 +372,7 @@ fn paged<'a>(hits: &[&'a Entry], value: &[u8]) -> (Vec<&'a Entry>, Vec<u8>) {
 // the server
 // ------------------------------------------------------------------------------------------------
 
-pub type Handler = Box<dyn FnMut(&Req) -> Vec<Out> + Send>;
+pub(crate) type Handler = Box<dyn FnMut(&Req) -> Vec<Out> + Send>;
 
 pub struct Server {
     pub port: u16,
@@ -423,7 +423,7 @@ impl Server {
     }
 
     /// A server that speaks TLS from the first byte (ldaps://).
-    pub fn ldaps(handler: impl FnMut(&Req) -> Vec<Out> + Send + 'static) -> Server {
+    pub(crate) fn ldaps(handler: impl FnMut(&Req) -> Vec<Out> + Send + 'static) -> Server {
         Server::spawn(Some(super::tls::server_config()), Box::new(handler), None)
     }
 

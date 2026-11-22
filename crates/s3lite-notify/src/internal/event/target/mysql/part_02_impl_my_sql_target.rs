@@ -111,7 +111,7 @@ impl MySQLTarget {
     }
 
     // Executes the table creation statements.
-    pub fn execute_stmts(&self) -> Result<()> {
+    pub(crate) fn execute_stmts(&self) -> Result<()> {
         let exists = self.db_exec(&mysql_fmt(MYSQL_TABLE_EXISTS, &self.args.table), ());
         EventFormat::parse(&self.args.format).and_then(|format| {
             let created = if exists.is_err() {
@@ -142,7 +142,7 @@ impl MySQLTarget {
         self.init_once.execute(|| self.init_my_sql())
     }
 
-    pub fn init_my_sql(&self) -> Result<()> {
+    pub(crate) fn init_my_sql(&self) -> Result<()> {
         // if args.MaxOpenConnections > 0 { target.db.SetMaxOpenConns(...) } -> applied via PoolConstraints in open_pool
         self.open_pool()
             .and_then(|pool| {

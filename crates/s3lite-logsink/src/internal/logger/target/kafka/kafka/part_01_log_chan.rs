@@ -10,17 +10,17 @@ use crate::internal::store;
 use crate::pkg::net as xnet;
 
 // NOTE: Go `any` log entries are carried as serde_json::Value here.
-pub type LogChan = (Sender<Value>, Receiver<Value>);
+pub(crate) type LogChan = (Sender<Value>, Receiver<Value>);
 
 // logger = func(ctx context.Context, err error, id string, errKind ...any)
-pub type LogOnceFn = Arc<dyn Fn(CancellationToken, &Error, &str) + Send + Sync>;
+pub(crate) type LogOnceFn = Arc<dyn Fn(CancellationToken, &Error, &str) + Send + Sync>;
 
 // the suffix for the configured queue dir where the logs will be persisted.
-pub const KAFKA_LOGGER_EXTENSION: &str = ".kafka.log";
+pub(crate) const KAFKA_LOGGER_EXTENSION: &str = ".kafka.log";
 
-pub const STATUS_CLOSED: i32 = 0;
-pub const STATUS_OFFLINE: i32 = 1;
-pub const STATUS_ONLINE: i32 = 2;
+pub(crate) const STATUS_CLOSED: i32 = 0;
+pub(crate) const STATUS_OFFLINE: i32 = 1;
+pub(crate) const STATUS_ONLINE: i32 = 2;
 
 // anonymous struct `TLS` of Config
 #[derive(Default, Clone, Serialize, Deserialize)]

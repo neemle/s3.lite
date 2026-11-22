@@ -1,7 +1,7 @@
 //! PORT OF go-src/internal/s3select/jstream/scratch.go (44 lines)
 #![warn(unused_must_use)]
 
-pub struct Scratch {
+pub(crate) struct Scratch {
     pub data: Vec<u8>,
     pub fill: usize,
 }
@@ -18,7 +18,7 @@ impl Scratch {
     }
 
     /// grow scratch buffer
-    pub fn grow(&mut self) {
+    pub(crate) fn grow(&mut self) {
         let mut ndata = vec![0u8; self.data.len() * 2];
         ndata[..self.data.len()].copy_from_slice(&self.data);
         self.data = ndata;

@@ -44,7 +44,7 @@ impl QProp {
     // `combine` combines a pair of `qProp`s, so that errors are
     // propagated correctly, and checks that an aggregation is not being
     // combined with a row-function term.
-    pub fn combine(&mut self, other: QProp) {
+    pub(crate) fn combine(&mut self, other: QProp) {
         if self.err.is_some() {
             // Do nothing
         } else if other.err.is_some() {

@@ -180,7 +180,7 @@ impl ItemActions<'_> {
     // The resulting size on disk will always be returned.
     // The metadata will be compared to consensus on the object layer before any changes are applied.
     // If no metadata is supplied, -1 is returned if no action is taken.
-    pub(crate) async fn apply(mut self) {
+    pub async fn apply(mut self) {
         if self.versions.is_empty() {
             return;
         }
@@ -281,7 +281,7 @@ impl ItemActions<'_> {
         self.item.alert_excessive_versions(self.svc, run.remaining_versions as usize, run.cumulative_size);
     }
 
-    pub(crate) fn evaluate(&self, options: &[lifecycle::ObjectOpts]) -> Option<Vec<lifecycle::Event>> {
+    pub fn evaluate(&self, options: &[lifecycle::ObjectOpts]) -> Option<Vec<lifecycle::Event>> {
         let evaluator = lifecycle::new_evaluator((**self.item.life_cycle.as_ref().unwrap()).clone()).with_lock_retention(Some(self.retention.clone())).with_replication_config(self.item.replication.config.clone());
         match evaluator.evaluate(options) {
             Ok(events) => Some(events),

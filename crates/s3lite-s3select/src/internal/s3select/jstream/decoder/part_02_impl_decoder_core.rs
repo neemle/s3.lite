@@ -42,7 +42,7 @@ impl DecoderCore {
 
     /// any used to decode any valid JSON value, and returns an
     /// interface{} that holds the actual data
-    pub fn any(&mut self) -> AnyValue {
+    pub(crate) fn any(&mut self) -> AnyValue {
         match self.cur() {
             b'"' => {
                 let (i, error) = self.string();
@@ -201,7 +201,7 @@ impl DecoderCore {
     }
 
     /// number called by `any` after reading number between 0 to 9
-    pub fn number(&mut self) -> (f64, Option<Error>) {
+    pub(crate) fn number(&mut self) -> (f64, Option<Error>) {
         self.scratch.reset();
 
         let mut byte = self.cur();
@@ -309,7 +309,7 @@ impl DecoderCore {
     }
 
     /// array accept valid JSON array value
-    pub fn array(&mut self) -> (Vec<serde_json::Value>, Option<Error>) {
+    pub(crate) fn array(&mut self) -> (Vec<serde_json::Value>, Option<Error>) {
         self.depth += 1;
         if self.depth > MAX_DEPTH {
             return (Vec::new(), Some(Error::new(ERR_MAX_DEPTH)));

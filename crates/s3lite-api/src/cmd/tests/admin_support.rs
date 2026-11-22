@@ -26,7 +26,7 @@ fn signed_request(method: &str, path_and_query: &str, body: Vec<u8>) -> http::Re
 }
 
 /// A call of the root user with the route variables; its context is the one returned, so the test can end the request.
-pub fn admin_call(server: &TestServer, method: &str, path_and_query: &str, variables: &[(&str, &str)]) -> (AdminCall, Ctx) {
+pub(crate) fn admin_call(server: &TestServer, method: &str, path_and_query: &str, variables: &[(&str, &str)]) -> (AdminCall, Ctx) {
     let ctx = Ctx::background().child();
     let vars: HashMap<String, String> = variables.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect();
     let call = AdminCall::new(server.app, "Test", RestReq::new(signed_request(method, path_and_query, Vec::new())), (ctx.clone(), vars));
@@ -42,7 +42,7 @@ pub(crate) fn proxy_to(app: &'static AppState, node: &HttpServer) {
 }
 
 /// The host (`ip:port`) of the HTTP server.
-pub fn host_of(node: &HttpServer) -> String {
+pub(crate) fn host_of(node: &HttpServer) -> String {
     node.base().trim_start_matches("http://").to_string()
 }
 

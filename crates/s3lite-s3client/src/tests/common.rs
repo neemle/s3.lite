@@ -3,22 +3,22 @@
 use super::fake::{Fake, Resp};
 use crate::{credentials, Client, Core, Options};
 
-pub const AK: &str = "AKIAIOSFODNN7EXAMPLE";
-pub const SK: &str = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
+pub(crate) const AK: &str = "AKIAIOSFODNN7EXAMPLE";
+pub(crate) const SK: &str = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
 
 /// Client against the fake endpoint with a fixed region (no bucket location lookups) and a short retry budget.
 pub fn client(fake: &Fake) -> Client {
     client_with(fake, |_| {})
 }
 
-pub fn client_with(fake: &Fake, tweak: impl FnOnce(&mut Options<()>)) -> Client {
+pub(crate) fn client_with(fake: &Fake, tweak: impl FnOnce(&mut Options<()>)) -> Client {
     let mut options = Options::<()> { creds: credentials::new_static_v4(AK, SK, ""), region: "us-east-1".into(), max_retries: 2, ..Default::default() };
     tweak(&mut options);
     crate::new(&fake.host(), options).expect("client")
 }
 
 /// A server that answers every request with the same canned response.
-pub async fn constant(response: Resp) -> Fake {
+pub(crate) async fn constant(response: Resp) -> Fake {
     Fake::start(move |_| response.clone()).await
 }
 
@@ -44,7 +44,7 @@ pub(crate) fn list_v2_xml(keys: &[&str], prefixes: &[&str], truncated: bool, nex
 }
 
 /// Low level client (copy, multipart primitives, raw listings) against the fake endpoint.
-pub fn core(fake: &Fake) -> Core {
+pub(crate) fn core(fake: &Fake) -> Core {
     let options = Options::<()> { creds: credentials::new_static_v4(AK, SK, ""), region: "us-east-1".into(), max_retries: 2, ..Default::default() };
     crate::new_core(&fake.host(), options).expect("core")
 }
@@ -53,11 +53,11 @@ pub fn core(fake: &Fake) -> Core {
 /// instantiated once.
 pub(crate) type Rd = Box<dyn tokio::io::AsyncRead + Send + Unpin>;
 
-pub fn rd(data: Vec<u8>) -> Rd {
+pub(crate) fn rd(data: Vec<u8>) -> Rd {
     Box::new(std::io::Cursor::new(data))
 }
 
 /// Erases the type of a custom reader (see [`Rd`]).
-pub fn boxed(async_read: impl tokio::io::AsyncRead + Send + Unpin + 'static) -> Rd {
+pub(crate) fn boxed(async_read: impl tokio::io::AsyncRead + Send + Unpin + 'static) -> Rd {
     Box::new(async_read)
 }

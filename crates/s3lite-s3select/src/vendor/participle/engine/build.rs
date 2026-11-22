@@ -34,7 +34,7 @@ pub(crate) struct FieldRef {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Mode {
+pub(crate) enum Mode {
     Once,
     ZeroOrOne,
     ZeroOrMore,

@@ -86,7 +86,7 @@ fn open_psql_queue_store(id: &str, args: &PostgreSQLArgs) -> Result<Option<Arc<d
 }
 
 // var errInvalidPsqlTablename = errors.New("invalid PostgreSQL table")
-pub fn err_invalid_psql_tablename() -> Error {
+pub(crate) fn err_invalid_psql_tablename() -> Error {
     anyhow!("invalid PostgreSQL table")
 }
 

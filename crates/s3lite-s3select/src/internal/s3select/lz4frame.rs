@@ -286,7 +286,7 @@ impl From<CompErr> for Blk {
 }
 
 /// lz4.NewReader(r) with the default (non concurrent) options.
-pub struct Lz4Reader {
+pub(crate) struct Lz4Reader {
     src: Box<dyn Read + Send>,
     st: St,
     sticky: Option<CompErr>,

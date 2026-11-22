@@ -7,7 +7,7 @@ use crate::pkg::wildcard;
 
 /// State - enabled/disabled/suspended states
 /// for multifactor and status of versioning.
-pub type State = String;
+pub(crate) type State = String;
 
 // Various supported states
 pub const ENABLED: &str = "Enabled";

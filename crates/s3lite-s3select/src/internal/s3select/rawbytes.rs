@@ -56,7 +56,7 @@ fn stand_in_at(bytes: &[u8], i: usize) -> Option<u8> {
 }
 
 /// The bytes of a written CSV record: the stand-ins become the raw byte.
-pub fn restore(bytes: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn restore(bytes: &[u8]) -> Option<Vec<u8>> {
     if !bytes.contains(&0xF4) {
         return None;
     }

@@ -53,7 +53,7 @@ fn is_zero_i64(number: &i64) -> bool { *number == 0 }
 impl HealthcheckResult {
     // line renders the single human-readable output line. Container runtimes
     // store only the first 4096 bytes of probe output, so it stays short.
-    pub fn line(&self) -> String {
+    pub(crate) fn line(&self) -> String {
         let healthcheck_result = self;
         if healthcheck_result.err != "" {
             return format!("{}: unreachable ({})", healthcheck_result.check, healthcheck_result.err);
@@ -142,7 +142,7 @@ fn net_join_host_port(host: &str, port: &str) -> String {
 // probeHealth performs one bounded, strictly anonymous GET against the
 // health endpoint for check. Anonymity is load-bearing: a credentialed
 // request is rejected by the reserved-path guard instead of answered.
-pub async fn probe_health(base_url: &str, check: &str, maintenance: bool, timeout: Duration) -> HealthcheckResult {
+pub(crate) async fn probe_health(base_url: &str, check: &str, maintenance: bool, timeout: Duration) -> HealthcheckResult {
     let mut res = HealthcheckResult { check: check.to_string(), ..Default::default() };
 
     let mut probe_url = base_url.to_string() + HEALTH_CHECK_PATH_PREFIX + HEALTHCHECK_CHECKS.get(check).map(std::string::String::as_str).unwrap_or("");

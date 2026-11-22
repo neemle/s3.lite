@@ -14,7 +14,7 @@ use s3lite_ctx::Ctx;
 use crate::cmd::App;
 
 /// Runs every Go `init()` equivalent. The process entry calls it exactly once, before anything else.
-pub fn init_all(app: App) {
+pub(crate) fn init_all(app: App) {
     install_process_hooks();
     install_log_sinks(app);
     run_package_inits(app);

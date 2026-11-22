@@ -14,21 +14,21 @@ pub struct LogOnceType {
 }
 
 // Where an error is reported from: the subsystem, the identifier of the related log messages and the error kinds.
-pub(crate) struct OnceSite<'a> {
+pub struct OnceSite<'a> {
     pub subsystem: &'a str,
     pub id: &'a str,
     pub err_kind: &'a [&'a str],
 }
 
 impl LogOnceType {
-    pub(crate) fn log_once_console_if(&self, ctx: &Ctx, err: &Error, site: &OnceSite<'_>) {
+    pub fn log_once_console_if(&self, ctx: &Ctx, err: &Error, site: &OnceSite<'_>) {
         if self.is_new_error(err, site.id) {
             console_log_if(ctx, site.subsystem, err, site.err_kind);
         }
     }
 
     // One log message per error.
-    pub(crate) fn log_once_if(&self, ctx: &Ctx, err: &Error, site: &OnceSite<'_>) {
+    pub fn log_once_if(&self, ctx: &Ctx, err: &Error, site: &OnceSite<'_>) {
         if self.is_new_error(err, site.id) {
             log_if_error(ctx, site.subsystem, err, site.err_kind);
         }

@@ -94,7 +94,7 @@ impl NATSTarget {
         self.init_once.execute(|| self.init_nats())
     }
 
-    pub fn init_nats(&self) -> Result<()> {
+    pub(crate) fn init_nats(&self) -> Result<()> {
         // the slot is locked for the dial only: the checks below lock it again
         let dialed = store_dialed(&mut self.nats_conn.lock().unwrap(), self.args.connect_nats());
         dialed

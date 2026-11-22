@@ -21,7 +21,7 @@ use crate::format_identity::*;
 use crate::support::*;
 
 pub(crate) mod is_dir_empty_linux;
-pub mod os_instrumented;
+pub(crate) mod os_instrumented;
 pub(crate) mod os_readdir_common;
 pub(crate) mod os_reliable;
 pub(crate) mod os_rename_linux;

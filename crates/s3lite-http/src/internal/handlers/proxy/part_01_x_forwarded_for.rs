@@ -185,7 +185,7 @@ pub struct SourceReq<'a> {
     pub trust: &'a SourceTrust,
 }
 
-pub fn remote_addr(source_request: &SourceReq<'_>) -> String {
+pub(crate) fn remote_addr(source_request: &SourceReq<'_>) -> String {
     source_request.remote.to_string()
 }
 

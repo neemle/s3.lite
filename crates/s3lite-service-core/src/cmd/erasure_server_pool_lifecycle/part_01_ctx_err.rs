@@ -98,7 +98,7 @@ impl VersionQuorum<'_> {
     // versionReadQuorum returns the read quorum of the metadata of ver, as
     // objectQuorumFromMeta derives it when all drives of the set hold it, or
     // more than the drives when its metadata cannot be read. No drive has an error.
-    pub(crate) fn read_quorum(&self, ver: &XlMetaV2ShallowVersion, meta_v: u8) -> usize {
+    pub fn read_quorum(&self, ver: &XlMetaV2ShallowVersion, meta_v: u8) -> usize {
         let unreadable = self.drive_count + 1;
         let mut version = XlMetaV2Version::default();
         if version.unmarshal_v(meta_v, &ver.meta).is_err() {

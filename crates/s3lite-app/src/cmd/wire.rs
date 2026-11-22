@@ -9,7 +9,7 @@ use s3lite_api::prelude::*;
 use s3lite_ctx::Ctx;
 
 /// Creates every service shell of the process state (idempotent for the shells a test may have installed already).
-pub fn wire(app: App, ctx: Ctx) {
+pub(crate) fn wire(app: App, ctx: Ctx) {
     wire_notifications(app);
     wire_bucket_metadata(app);
     wire_cluster_systems(app, &ctx);

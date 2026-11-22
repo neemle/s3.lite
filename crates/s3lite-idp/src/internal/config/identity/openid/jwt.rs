@@ -104,7 +104,7 @@ pub fn update_claims_expiry(dsecs: &str, claims: &mut serde_json::Map<String, se
     Ok(())
 }
 
-pub const AUD_CLAIM: &str = "aud";
+pub(crate) const AUD_CLAIM: &str = "aud";
 pub(crate) const AZP_CLAIM: &str = "azp";
 
 // newJwtParser - the parser of ID tokens: RSA and ECDSA signatures only.

@@ -150,7 +150,7 @@ fn parse_format_file(bytes: &[u8]) -> Result<DiskFormat> {
 }
 
 // List all the volumes from drivePath.
-pub(crate) fn list_vols(host: &dyn XlStorageHost, _ctx: &Ctx, dir_path: &str) -> Result<Vec<VolInfo>> {
+pub fn list_vols(host: &dyn XlStorageHost, _ctx: &Ctx, dir_path: &str) -> Result<Vec<VolInfo>> {
     check_path_length(dir_path)?;
     let entries = read_dir(host, dir_path).map_err(list_vols_err)?;
     let mut vols_info: Vec<VolInfo> = Vec::with_capacity(entries.len());

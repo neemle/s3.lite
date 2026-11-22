@@ -99,13 +99,13 @@ impl PeerRESTServer {
     }
 
     // GetPeerMetrics gets the metrics to be federated across peers.
-    pub async fn get_peer_metrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
+    pub(crate) async fn get_peer_metrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
         let groups = self.app.tele.peer_metrics_groups.read().clone();
         self.node_metrics(groups).await
     }
 
     // GetPeerBucketMetrics gets the metrics to be federated across peers.
-    pub async fn get_peer_bucket_metrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
+    pub(crate) async fn get_peer_bucket_metrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
         let groups = self.app.tele.bucket_peer_metrics_groups.read().clone();
         self.node_metrics(groups).await
     }

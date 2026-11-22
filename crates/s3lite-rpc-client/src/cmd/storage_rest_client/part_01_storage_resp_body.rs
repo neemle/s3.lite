@@ -20,7 +20,7 @@ pub(crate) struct StorageRespBody(pub Box<dyn xioutil::IoReadCloser + Send>);
 
 impl StorageRespBody {
     // xhttp.DrainBody(respBody)
-    pub fn drain(self) {
+    pub(crate) fn drain(self) {
         xhttp::drain_body(Some(self.0));
     }
 }
@@ -61,7 +61,7 @@ pub fn storage_errors_is(err: &anyhow::Error, target: &dyn std::fmt::Display) ->
 }
 
 // Helper standing in for context.WithTimeout: returns child ctx and a cancel guard (cancels on drop).
-pub struct CancelFunc(pub Ctx);
+pub(crate) struct CancelFunc(pub Ctx);
 
 impl Drop for CancelFunc {
     fn drop(&mut self) {
@@ -69,7 +69,7 @@ impl Drop for CancelFunc {
     }
 }
 
-pub fn context_with_timeout(ctx: &Ctx, duration: Duration) -> (Ctx, CancelFunc) {
+pub(crate) fn context_with_timeout(ctx: &Ctx, duration: Duration) -> (Ctx, CancelFunc) {
     let child = ctx.with_timeout(duration); let cancel = child.clone();
     (child, CancelFunc(cancel))
 }

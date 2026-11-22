@@ -53,7 +53,7 @@ impl SiteClient {
         done(self.rpc.clone().info(pb::Empty {}).await)
     }
 
-    pub(crate) async fn join(&self, request: &admin_types::SRPeerJoinReq) -> Result<()> {
+    pub async fn join(&self, request: &admin_types::SRPeerJoinReq) -> Result<()> {
         done(self.rpc.clone().join(join_to_pb(request)).await).map(drop)
     }
 
@@ -116,7 +116,7 @@ impl SiteClient {
     }
 
     /// Streams `chunks` to the peer, which counts and discards them; returns when the stream ended or the call failed.
-    pub(crate) async fn dev_null(&self, chunks: impl futures::Stream<Item = pb::Chunk> + Send + 'static) -> Result<()> {
+    pub async fn dev_null(&self, chunks: impl futures::Stream<Item = pb::Chunk> + Send + 'static) -> Result<()> {
         done(self.rpc.clone().dev_null(chunks).await).map(drop)
     }
 }

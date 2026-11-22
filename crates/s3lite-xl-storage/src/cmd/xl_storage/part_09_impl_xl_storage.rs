@@ -8,7 +8,7 @@ use super::*;
 impl XlStorage {
 
     // CheckParts check if path has necessary parts available.
-    pub async fn check_parts(&self, _ctx: &Ctx, volume: &str, path: &str, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub(crate) async fn check_parts(&self, _ctx: &Ctx, volume: &str, path: &str, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         let volume_dir = self.get_vol_dir(volume)?;
 
         check_path_length(&path_join(&[&volume_dir, path]))?;
@@ -74,7 +74,7 @@ impl XlStorage {
     // parents, if you need empty parent delete support
     // please use Delete() instead. This API is meant as
     // an optimization for Multipart operations.
-    pub async fn delete_bulk(&self, _ctx: &Ctx, volume: &str, paths: Vec<String>) -> Result<()> {
+    pub(crate) async fn delete_bulk(&self, _ctx: &Ctx, volume: &str, paths: Vec<String>) -> Result<()> {
         let volume_dir = self.get_vol_dir(volume)?;
 
         // Stat a volume entry.

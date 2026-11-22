@@ -83,7 +83,7 @@ pub(crate) fn new_parquet_reader(rsc: Box<dyn ReadSeekCloser>) -> Result<Box<dyn
 
 /// CompressionType - represents value inside <CompressionType/> in request XML.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CompressionType {
+pub(crate) enum CompressionType {
     None,
     Gzip,
     Bzip2,

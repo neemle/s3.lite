@@ -10,7 +10,7 @@ impl XlStorage {
 
     // RenamePart - rename part path to destination path atomically, this is meant to be used
     // only with multipart API
-    pub async fn rename_part(&self, ctx: &Ctx, mv: &RenameMove, metadata: Vec<u8>, skip_parent: &str) -> Result<()> {
+    pub(crate) async fn rename_part(&self, ctx: &Ctx, mv: &RenameMove, metadata: Vec<u8>, skip_parent: &str) -> Result<()> {
         let (src_path, dst_path) = (mv.src.path.as_str(), mv.dst.path.as_str());
         let (src_volume_dir, dst_volume_dir) = self.rename_volume_dirs(mv)?;
 
@@ -41,7 +41,7 @@ impl XlStorage {
     }
 
     // RenameFile - rename source path to destination path atomically.
-    pub async fn rename_file(&self, _ctx: &Ctx, mv: &RenameMove) -> Result<()> {
+    pub(crate) async fn rename_file(&self, _ctx: &Ctx, mv: &RenameMove) -> Result<()> {
         let (src_path, dst_path) = (mv.src.path.as_str(), mv.dst.path.as_str());
         let (src_volume_dir, dst_volume_dir) = self.rename_volume_dirs(mv)?;
         let src_is_dir = has_suffix(src_path, SLASH_SEPARATOR);
@@ -126,7 +126,7 @@ impl XlStorage {
         bitrot_verify(&mut reader, stream, spec.sum).await
     }
 
-    pub async fn verify_file(&self, ctx: &Ctx, volume: &str, path: &str, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub(crate) async fn verify_file(&self, ctx: &Ctx, volume: &str, path: &str, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         let volume_dir = self.get_vol_dir(volume)?;
 
         // Stat a volume entry.
@@ -215,7 +215,7 @@ impl XlStorage {
         }
     }
 
-    pub async fn stat_info_file(&self, _ctx: &Ctx, volume: &str, path: &str, glob: bool) -> Result<Vec<StatInfo>> {
+    pub(crate) async fn stat_info_file(&self, _ctx: &Ctx, volume: &str, path: &str, glob: bool) -> Result<Vec<StatInfo>> {
         let mut stat: Vec<StatInfo> = Vec::new();
         let volume_dir = self.get_vol_dir(volume)?;
 

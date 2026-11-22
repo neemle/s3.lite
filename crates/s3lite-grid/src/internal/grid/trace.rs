@@ -45,8 +45,8 @@ pub struct Tracer {
     pub subroute: String,
 }
 
-pub const HTTP_SCHEME: &str = "http://";
-pub const HTTPS_SCHEME: &str = "https://";
+pub(crate) const HTTP_SCHEME: &str = "http://";
+pub(crate) const HTTPS_SCHEME: &str = "https://";
 
 impl MuxClient {
     pub(crate) async fn trace_roundtrip(&self, ctx: &Ctx, tracer: Option<Arc<Tracer>>, handler_id: HandlerID, request: Vec<u8>) -> Result<Vec<u8>> {

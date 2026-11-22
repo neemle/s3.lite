@@ -66,7 +66,7 @@ pub(crate) mod go_headers {
 }
 
 // serde helper: encoding/json writes map keys sorted.
-pub mod sorted_map {
+pub(crate) mod sorted_map {
     use serde::{Deserialize, Deserializer, Serializer};
     use std::collections::HashMap;
 

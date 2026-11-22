@@ -5,7 +5,7 @@ mod config;
 pub use config::*;
 /// `conn` is the connection trait of the KMS implementations (also exported as `Kms`); the module is public so the trait
 /// stays nameable as `kms::conn::conn`.
-pub mod conn;
+pub(crate) mod conn;
 pub use conn::*;
 pub use conn::Conn as Kms;
 mod context;

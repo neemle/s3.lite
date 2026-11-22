@@ -22,7 +22,7 @@ const STS_VERSION: &str = "2011-06-15";
 
 /// Expiry (Go: credentials.Expiry) -- when the cached credentials expire.
 #[derive(Debug, Default)]
-pub struct Expiry(Mutex<Option<Timestamp>>);
+pub(crate) struct Expiry(Mutex<Option<Timestamp>>);
 
 impl Clone for Expiry {
     fn clone(&self) -> Self {

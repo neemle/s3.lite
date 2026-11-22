@@ -40,7 +40,7 @@ impl Secret {
         Secret(value.to_string())
     }
 
-    pub fn expose(&self) -> &str {
+    pub(crate) fn expose(&self) -> &str {
         &self.0
     }
 }

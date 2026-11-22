@@ -167,7 +167,7 @@ impl IamMappingLoader for IAMStoreSys {
 /// taken first, then the cache write lock, and both are released on drop (cache first, then `writeMu`), exactly
 /// the order of Go's `lock()`/`unlock()`. `unlockCache`/`relockCache` are Go's temporary `IAMStorageAPI.unlock()` /
 /// `IAMStorageAPI.lock()` around a storage read that keeps `writeMu` (writers stay serialized, readers proceed).
-pub(crate) struct IamWriteGuard<'a> {
+pub struct IamWriteGuard<'a> {
     cache: Option<parking_lot::RwLockWriteGuard<'a, IamCache>>,
     lock: &'a parking_lot::RwLock<IamCache>,
     _write_mu: tokio::sync::MutexGuard<'a, ()>,
@@ -236,7 +236,7 @@ impl std::ops::DerefMut for IamWriteGuard<'_> {
 impl IAMStoreSys {
     /// Go's `store.lock()`: `writeMu`, then the cache write lock; released when the guard drops. Waiting for another
     /// writer suspends the task (the holder keeps `writeMu` across its storage awaits); it never parks a worker.
-    pub(crate) async fn lock(&self) -> IamWriteGuard<'_> {
+    pub async fn lock(&self) -> IamWriteGuard<'_> {
         let write_mu = self.write_mu.lock().await;
         let lock: &parking_lot::RwLock<IamCache> = self.iam_storage_api.cache_lock();
         IamWriteGuard { cache: Some(write_cache(lock)), lock, _write_mu: write_mu }

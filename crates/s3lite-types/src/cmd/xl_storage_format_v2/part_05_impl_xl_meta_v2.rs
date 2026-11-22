@@ -45,7 +45,7 @@ impl XlMetaV2 {
 
     /// setIdx will replace a version at a given index.
     /// Note that versions may become re-sorted if modtime changes.
-    pub fn set_idx(&mut self, index: isize, ver: XlMetaV2Version) -> Result<()> {
+    pub(crate) fn set_idx(&mut self, index: isize, ver: XlMetaV2Version) -> Result<()> {
         let x = self;
         if index < 0 || index as usize >= x.versions.len() {
             return Err(StorageError::FileNotFound.into());

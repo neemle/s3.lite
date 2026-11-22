@@ -155,7 +155,7 @@ fn set_if_empty(headers: &mut http::HeaderMap, key: &'static str, value: &str) {
 }
 
 impl HeaderRewriter {
-    pub fn rewrite(&self, req: &mut http::Request<Bytes>) {
+    pub(crate) fn rewrite(&self, req: &mut http::Request<Bytes>) {
         let peer = peer_of(req);
         // Forwarding this request attaches the node's own identity to it, so anything
         // the peer was not entitled to claim has to go first. X-Forwarded-For needs no

@@ -134,11 +134,11 @@ impl MetacacheWriterInner {
         self.put(&msgp::append_bool(Vec::new(), value)).await
     }
 
-    pub async fn write_string(&mut self, text: &str) -> Result<()> {
+    pub(crate) async fn write_string(&mut self, text: &str) -> Result<()> {
         self.put(&msgp::append_string_from_bytes(Vec::with_capacity(text.len() + 5), text.as_bytes())).await
     }
 
-    pub async fn write_bytes(&mut self, bytes: &[u8]) -> Result<()> {
+    pub(crate) async fn write_bytes(&mut self, bytes: &[u8]) -> Result<()> {
         self.put(&msgp::append_bytes(Vec::with_capacity(bytes.len() + 5), bytes)).await
     }
 

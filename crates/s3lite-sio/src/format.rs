@@ -10,7 +10,7 @@ pub const VERSION20: u8 = 0x20;
 pub const VERSION10: u8 = 0x10;
 
 /// CipherSuite is a DARE cipher suite id (byte).
-pub type CipherSuite = u8;
+pub(crate) type CipherSuite = u8;
 
 /// AES_GCM specifies the cipher suite AES-GCM with 256 bit keys (Go: sio.AES_256_GCM, a byte).
 pub const AES_GCM: u8 = 0x00;

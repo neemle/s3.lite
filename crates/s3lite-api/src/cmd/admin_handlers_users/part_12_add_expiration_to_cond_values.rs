@@ -73,7 +73,7 @@ async fn policy_of_user(iam: &IamState, name: &str, groups: &[String]) -> Result
 }
 
 /// The error reply for any error of a call: `.map_err(failWith(&c))`.
-pub fn fail_with<E: Into<Error>>(call: &AdminCall) -> impl Fn(E) -> AdminErr + '_ {
+pub(crate) fn fail_with<E: Into<Error>>(call: &AdminCall) -> impl Fn(E) -> AdminErr + '_ {
     move |err| call.fail_err(&err.into())
 }
 

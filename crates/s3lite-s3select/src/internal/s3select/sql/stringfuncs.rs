@@ -124,7 +124,7 @@ pub(crate) fn eval_sql_like(text: &str, pattern: &str, escape: char) -> Result<b
 // matcher - Finds `pat` in `text`, and returns the part remainder of
 // `text`, after the match. If leadingPercent is false, `pat` must be
 // the prefix of `text`, otherwise it must be a substring.
-pub fn matcher(text: &str, pat: &str, leading_percent: bool) -> (String, bool) {
+pub(crate) fn matcher(text: &str, pat: &str, leading_percent: bool) -> (String, bool) {
     let res: String;
     if !leading_percent {
         res = text.strip_prefix(pat).unwrap_or(text).to_string();

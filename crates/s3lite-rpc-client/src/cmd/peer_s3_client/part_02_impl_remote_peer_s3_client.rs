@@ -63,7 +63,7 @@ impl RemotePeerS3Client {
     }
 
     // GetBucketInfo returns bucket stat info from a peer
-    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
+    pub(crate) async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
         let client = self;
         let connection = (client.grid_conn)();
         if connection.is_none() {
@@ -156,17 +156,17 @@ impl RemotePeerS3Client {
         }
     }
 
-    pub fn get_host(&self) -> String {
+    pub(crate) fn get_host(&self) -> String {
         let client = self;
         client.node.host.clone()
     }
 
-    pub fn get_pools(&self) -> Vec<i64> {
+    pub(crate) fn get_pools(&self) -> Vec<i64> {
         let client = self;
         client.pools.lock().clone()
     }
 
-    pub fn set_pools(&self, pool_ids: Vec<i64>) {
+    pub(crate) fn set_pools(&self, pool_ids: Vec<i64>) {
         let client = self;
         let mut pools = vec![0i64; pool_ids.len()];
         pools.copy_from_slice(&pool_ids);

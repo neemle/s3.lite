@@ -6,7 +6,7 @@ use crate::prelude::*;
 pub const DEFAULT_TTL: u32 = 30;
 
 // helper for serde: Go's `omitempty`
-pub fn omitempty<T: Default + PartialEq>(value: &T) -> bool {
+pub(crate) fn omitempty<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
 }
 

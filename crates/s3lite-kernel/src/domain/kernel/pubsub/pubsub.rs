@@ -15,7 +15,7 @@ fn default_byte_buffer() -> Vec<u8> {
 }
 
 // Sub - subscriber entity.
-pub struct Sub<T: Maskable> {
+pub(crate) struct Sub<T: Maskable> {
     ch: mpsc::Sender<T>,
     types: Mask,
     filter: SubFilter<T>,

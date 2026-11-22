@@ -235,7 +235,7 @@ pub(crate) const REPLICATED_IMPORTS: [ImportedConfig; 6] = [
 ];
 
 impl ImportedConfig {
-    pub(crate) const ALL: [ImportedConfig; 9] = [
+    pub const ALL: [ImportedConfig; 9] = [
         ImportedConfig::Policy,
         ImportedConfig::Notification,
         ImportedConfig::Lifecycle,
@@ -253,7 +253,7 @@ impl ImportedConfig {
     }
 
     /// The name of the file in the archive.
-    pub(crate) const fn file(self) -> &'static str {
+    pub const fn file(self) -> &'static str {
         match self {
             ImportedConfig::Policy => BUCKET_POLICY_CONFIG,
             ImportedConfig::Notification => BUCKET_NOTIFICATION_CONFIG,

@@ -160,7 +160,7 @@ pub(crate) fn get_set_indexes(args: &[String], total_sizes: &[u64], set_drive_co
 
 impl EndpointSet {
     // Returns all the expanded endpoints, each argument is expanded separately.
-    pub fn get_endpoints(&mut self) -> Vec<String> {
+    pub(crate) fn get_endpoints(&mut self) -> Vec<String> {
         let mut endpoints: Vec<String> = Vec::new();
         if self.endpoints.len() != 0 {
             return self.endpoints.clone();

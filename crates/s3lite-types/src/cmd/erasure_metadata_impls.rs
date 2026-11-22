@@ -313,7 +313,7 @@ impl FileInfo {
     }
 
     // ReplicationStatus returns overall version replication status for this object version across targets
-    pub fn replication_status(&self) -> replication::StatusType {
+    pub(crate) fn replication_status(&self) -> replication::StatusType {
         self.replication_state.composite_replication_status()
     }
 

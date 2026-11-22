@@ -4,7 +4,7 @@ use std::future::Future;
 
 // serverMain handles the 's3lite server' command: the signal handlers start, the boot (stages S1-S14) and the run (S15-S21) go on
 // until a signal or an error of the listener stops the server; the exit status of the process is returned.
-pub async fn server_main(app: App, handles: &RootHandles, ctx: &StartArgs) -> i32 {
+pub(crate) async fn server_main(app: App, handles: &RootHandles, ctx: &StartArgs) -> i32 {
     tokio::spawn(OsSignalListener::new(app, std::process::id(), s3lite_api::pkg::certs::sighup_reloads_certs).listen());
     let stop = ProcessStop::new(app, handles.clone());
     let stopped = tokio::spawn(async move { handle_signals(app, &stop).await });

@@ -10,7 +10,7 @@ use s3lite_urlkit as url;
 use super::*;
 
 impl ResyncStatusType {
-    pub(crate) fn is_valid(&self) -> bool {
+    pub fn is_valid(&self) -> bool {
         *self != NO_RESYNC
     }
 

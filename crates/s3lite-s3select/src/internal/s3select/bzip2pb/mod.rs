@@ -22,7 +22,7 @@ fn update_stream_crc(stream_crc: u32, block_crc: u32) -> u32 {
     (stream_crc << 1 | stream_crc >> 31) ^ block_crc
 }
 
-pub struct Bzip2Reader {
+pub(crate) struct Bzip2Reader {
     sc: Scanner<Box<dyn Read + Send>>,
     queue: VecDeque<CompressedBlock>,
     scan_done: bool,

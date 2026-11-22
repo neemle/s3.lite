@@ -36,7 +36,7 @@ pub(crate) const API_REQUESTS_TTFB_SECONDS_DISTRIBUTION: MetricName = Cow::Borro
 pub(crate) const API_TRAFFIC_SENT_BYTES: MetricName = Cow::Borrowed("traffic_sent_bytes");
 pub(crate) const API_TRAFFIC_RECV_BYTES: MetricName = Cow::Borrowed("traffic_received_bytes");
 
-pub static API_REJECTED_AUTH_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(API_REJECTED_AUTH_TOTAL,
+pub(crate) static API_REJECTED_AUTH_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(API_REJECTED_AUTH_TOTAL,
     "Total number of requests rejected for auth failure", &["type"]));
 pub(crate) static API_REJECTED_HEADER_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(API_REJECTED_HEADER_TOTAL,
     "Total number of requests rejected for invalid header", &["type"]));

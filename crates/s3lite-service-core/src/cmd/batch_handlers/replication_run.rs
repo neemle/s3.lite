@@ -233,7 +233,7 @@ impl ReplicationRun {
     }
 
     /// Logs an error of the run; a push logs each distinct error of a job site once.
-    pub(crate) fn log(&self, ctx: &Ctx, error: Option<&Error>, site: &str) {
+    pub fn log(&self, ctx: &Ctx, error: Option<&Error>, site: &str) {
         match self.direction {
             Direction::Push => batch_log_once_if(ctx, error, &format!("{}{}", self.job.id, site), &[]),
             Direction::Pull => batch_log_if(ctx, error, &[]),

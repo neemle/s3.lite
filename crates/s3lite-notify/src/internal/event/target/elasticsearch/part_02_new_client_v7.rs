@@ -5,7 +5,7 @@ use crate::internal::store;
 use super::*;
 use crate::internal::event::target::json_bytes;
 
-pub fn new_client_v7(args: &ElasticsearchArgs) -> EsClientV7 {
+pub(crate) fn new_client_v7(args: &ElasticsearchArgs) -> EsClientV7 {
     // Client options
     // Addresses: []string{args.URL.String()}, Transport: args.Transport, MaxRetries: 10
     // TODO(port): MaxRetries: 10 not mapped
@@ -43,7 +43,7 @@ impl EsClientV7 {
     }
 
     /// The version number the server reports in its info document.
-    pub fn server_version(&self, ctx: Ctx) -> Result<String> {
+    pub(crate) fn server_version(&self, ctx: Ctx) -> Result<String> {
         let Ok(response) = es_block(async { self.req(reqwest::Method::GET, "/", ctx).send().await }) else {
             return Err(store::StoreError::NotConnected.into());
         };
@@ -58,7 +58,7 @@ impl EsClientV7 {
     }
 
     // createIndex - creates the index if it does not exist.
-    pub fn create_index(&self, args: &ElasticsearchArgs) -> Result<()> {
+    pub(crate) fn create_index(&self, args: &ElasticsearchArgs) -> Result<()> {
         self.call(reqwest::Method::GET, &format!("/_resolve/index/{}", args.index), Duration::from_secs(5))
             .and_then(|res| es_block(res.json::<HashMap<String, serde_json::Value>>()).map_err(|error| anyhow!("Error parsing response body: {error}")))
             .and_then(|body| {
@@ -74,7 +74,7 @@ impl EsClientV7 {
             })
     }
 
-    pub fn ping(&self, ctx: Ctx) -> Result<bool> {
+    pub(crate) fn ping(&self, ctx: Ctx) -> Result<bool> {
         self.call(reqwest::Method::HEAD, "/", ctx).map(|response| response.status().as_u16() < 400).map_err(|_| store::StoreError::NotConnected.into())
     }
 
@@ -82,7 +82,7 @@ impl EsClientV7 {
         self.call(reqwest::Method::HEAD, &format!("/{index}/_doc/{key}"), ctx).map(|res| res.status().as_u16() < 400)
     }
 
-    pub fn remove_entry(&self, ctx: Ctx, index: &str, key: &str) -> Result<()> {
+    pub(crate) fn remove_entry(&self, ctx: Ctx, index: &str, key: &str) -> Result<()> {
         self.entry_exists(ctx, index, key).and_then(|exists| {
             if !exists {
                 return Ok(());
@@ -93,11 +93,11 @@ impl EsClientV7 {
         })
     }
 
-    pub fn update_entry(&self, ctx: Ctx, index: &str, key: &str, event_data: event::Event) -> Result<()> {
+    pub(crate) fn update_entry(&self, ctx: Ctx, index: &str, key: &str, event_data: event::Event) -> Result<()> {
         self.store_document(reqwest::Method::PUT, &format!("/{index}/_doc/{key}"), ctx, event_data, "Update")
     }
 
-    pub fn add_entry(&self, ctx: Ctx, index: &str, event_data: event::Event) -> Result<()> {
+    pub(crate) fn add_entry(&self, ctx: Ctx, index: &str, event_data: event::Event) -> Result<()> {
         self.store_document(reqwest::Method::POST, &format!("/{index}/_doc"), ctx, event_data, "Add")
     }
 

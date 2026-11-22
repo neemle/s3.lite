@@ -140,7 +140,7 @@ impl MuxServer {
         }
     }
 
-    pub fn ping(&self, seq: u32) -> PongMsg {
+    pub(crate) fn ping(&self, seq: u32) -> PongMsg {
         if !self.check_seq(seq) {
             let message = format!("receive sequence number mismatch. want {}, got {}", *self.recv_seq.lock(), seq);
             return PongMsg { err: Some(message), ..Default::default() };

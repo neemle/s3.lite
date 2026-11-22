@@ -137,7 +137,7 @@ pub(crate) fn run_cleanups(cleanup_fns: Vec<Box<dyn FnOnce() + Send>>) {
 pub(crate) struct Cleanups(Vec<Box<dyn FnOnce() + Send>>);
 
 impl Cleanups {
-    pub(crate) fn release(mut self) -> Vec<Box<dyn FnOnce() + Send>> {
+    pub fn release(mut self) -> Vec<Box<dyn FnOnce() + Send>> {
         std::mem::take(&mut self.0)
     }
 }
@@ -273,7 +273,7 @@ impl CompressedRead {
         })
     }
 
-    pub(crate) async fn wrap(&self, mut input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, headers: &::http::HeaderMap, cleanup_fns: Vec<Box<dyn FnOnce() + Send>>) -> Result<GetObjectReader> {
+    pub async fn wrap(&self, mut input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, headers: &::http::HeaderMap, cleanup_fns: Vec<Box<dyn FnOnce() + Send>>) -> Result<GetObjectReader> {
         let cleanups = Cleanups(cleanup_fns);
         let mut object_info = self.object_info.clone();
         if self.is_encrypted {
@@ -343,7 +343,7 @@ impl EncryptedRead {
         })
     }
 
-    pub(crate) async fn wrap(&self, input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, headers: &::http::HeaderMap, cleanup_fns: Vec<Box<dyn FnOnce() + Send>>) -> Result<GetObjectReader> {
+    pub async fn wrap(&self, input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, headers: &::http::HeaderMap, cleanup_fns: Vec<Box<dyn FnOnce() + Send>>) -> Result<GetObjectReader> {
         let cleanups = Cleanups(cleanup_fns);
         let mut object_info = self.object_info.clone();
         // Attach decrypter on inputReader

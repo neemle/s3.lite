@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 
 // xioutil "internal/ioutil"
 
-pub const RETRY_INTERVAL: Duration = Duration::from_secs(3);
+pub(crate) const RETRY_INTERVAL: Duration = Duration::from_secs(3);
 
 // type logger = func(ctx context.Context, err error, id string, errKind ...any)
 pub type Logger = crate::internal::logger::LogOnce;

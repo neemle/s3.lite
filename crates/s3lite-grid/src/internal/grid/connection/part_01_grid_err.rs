@@ -88,7 +88,7 @@ impl<K: std::hash::Hash + Eq + Clone, V: Clone> MapOf<K, V> {
         self.entries.write().remove(k);
     }
     // Calls `f` for a snapshot of the entries.
-    pub fn range(&self, mut f: impl FnMut(&K, &V)) {
+    pub(crate) fn range(&self, mut f: impl FnMut(&K, &V)) {
         let snap: Vec<(K, V)> = self.entries.read().iter().map(|(k, value)| (k.clone(), value.clone())).collect();
         for (k, value) in snap.iter() {
             f(k, value);
@@ -221,7 +221,7 @@ pub mod ws {
         f
     }
 
-    pub fn cipher(payload: &mut [u8], mask: [u8; 4], offset: usize) {
+    pub(crate) fn cipher(payload: &mut [u8], mask: [u8; 4], offset: usize) {
         for (i, byte) in payload.iter_mut().enumerate() {
             *byte ^= mask[(offset + i) % 4];
         }

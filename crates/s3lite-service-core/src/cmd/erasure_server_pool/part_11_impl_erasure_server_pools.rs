@@ -14,7 +14,7 @@ impl ErasureServerPools {
     // DeleteBucket - deletes a bucket on all serverPools simultaneously,
     // even if one of the serverPools fail to delete buckets, we proceed to
     // undo a successful operation.
-    pub(crate) async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
+    pub async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
         let mut ctx = ctx.clone();
         if self.sys().is_meta_bucket(bucket) {
             return Err(BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
@@ -119,7 +119,7 @@ impl ErasureServerPools {
     // Note that set distribution is ignored so it should only be used in cases where
     // data is not distributed across sets. Errors are logged but individual
     // disk failures are not returned.
-    pub(crate) async fn delete_all(&self, _ctx: &Ctx, bucket: &str, prefix: &str) {
+    pub async fn delete_all(&self, _ctx: &Ctx, bucket: &str, prefix: &str) {
         for servers in self.server_pools.iter() {
             for set in servers.sets.iter() {
                 set.delete_all(bucket, prefix).await;

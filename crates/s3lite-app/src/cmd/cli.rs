@@ -259,7 +259,7 @@ fn resolve_env(arg: clap::Arg) -> clap::Arg {
 }
 
 /// The clap command of the binary under the name it was started as.
-pub fn command(name: &str) -> clap::Command {
+pub(crate) fn command(name: &str) -> clap::Command {
     let mut cmd = Cli::command().name(name.to_string()).bin_name(name.to_string());
     for sub in COMMAND_NAMES {
         cmd = cmd.mut_subcommand(sub, |subcommand| subcommand.mut_args(resolve_env));

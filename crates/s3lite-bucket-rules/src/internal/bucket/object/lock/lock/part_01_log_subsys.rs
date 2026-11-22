@@ -8,7 +8,7 @@ use crate::internal::amztime;
 use crate::internal::logger;
 use crate::domain::kernel::global_context::GLOBAL_CONTEXT;
 
-pub const LOG_SUBSYS: &str = "locking";
+pub(crate) const LOG_SUBSYS: &str = "locking";
 
 pub(crate) fn lock_log_if(err: Error) {
     // TODO(port): ctx dropped

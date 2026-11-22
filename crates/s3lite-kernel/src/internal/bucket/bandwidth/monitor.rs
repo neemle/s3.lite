@@ -17,11 +17,11 @@ use tokio_util::sync::CancellationToken;
 
 /// Minimal port of golang.org/x/time/rate Limiter (token bucket).
 // TODO(port): golang.org/x/time/rate - simplified reimplementation
-pub mod rate {
+pub(crate) mod rate {
     use super::*;
     use tokio_util::sync::CancellationToken;
 
-    pub type Limit = f64;
+    pub(crate) type Limit = f64;
 
     pub(crate) struct Limiter {
         pub limit: Limit,
@@ -46,7 +46,7 @@ pub mod rate {
         }
 
         /// Tokens returns the number of tokens available now.
-        pub fn tokens(&self) -> f64 {
+        pub(crate) fn tokens(&self) -> f64 {
             let mut st = self.state.lock();
             self.advance(&mut st);
             st.0

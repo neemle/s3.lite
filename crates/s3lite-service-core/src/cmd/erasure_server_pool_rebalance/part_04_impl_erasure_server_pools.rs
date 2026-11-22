@@ -137,7 +137,7 @@ pub struct RebalanceMetrics {}
 
 // go:generate stringer -type=rebalanceMetric -trimprefix=rebalanceMetric $GOFILE
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct RebalanceMetric(pub u8);
+pub struct RebalanceMetric(pub u8);
 
 pub(crate) const REBALANCE_METRIC_REBALANCE_BUCKETS: RebalanceMetric = RebalanceMetric(0);
 pub(crate) const REBALANCE_METRIC_REBALANCE_BUCKET: RebalanceMetric = RebalanceMetric(1);
@@ -173,7 +173,7 @@ fn rebalance_trace(runtime: &RuntimeState, step: RebalanceStep<'_>) -> admin_typ
 }
 
 impl RebalanceMetrics {
-    pub(crate) fn log(&self, deps: &ObjectLayerDeps, metric: RebalanceMetric, pool_idx: usize, paths: &[String]) -> StopFn {
+    pub fn log(&self, deps: &ObjectLayerDeps, metric: RebalanceMetric, pool_idx: usize, paths: &[String]) -> StopFn {
         let start_time = Timestamp::now();
         let paths: Vec<String> = paths.to_vec();
         let (runtime, tele) = (deps.rt, deps.tele);

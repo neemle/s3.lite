@@ -221,7 +221,7 @@ pub mod kes {
         }
 
         /// HMAC computes the HMAC of msg with the named key.
-        pub async fn hmac(&self, name: &str, message: &[u8]) -> Result<Vec<u8>> {
+        pub(crate) async fn hmac(&self, name: &str, message: &[u8]) -> Result<Vec<u8>> {
             let payload = serde_json::json!({ "message": b64(message) });
             let body = self.perform_round_trip(reqwest::Method::POST, &format!("/v1/key/hmac/{}", esc(name)), Some(payload)).await?;
             let json: serde_json::Value = serde_json::from_slice(&body)?;

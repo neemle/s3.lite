@@ -15,4 +15,4 @@ pub fn sum256(data: &[u8]) -> [u8; SIZE] {
 }
 
 // Size is the size of a SHA256 checksum in bytes.
-pub const SIZE: usize = 32;
+pub(crate) const SIZE: usize = 32;

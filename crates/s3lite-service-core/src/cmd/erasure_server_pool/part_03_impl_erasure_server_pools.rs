@@ -155,7 +155,7 @@ impl ErasureServerPools {
     // getPoolIdx returns the found previous object and its corresponding pool idx,
     // if none are found falls back to most available space pool, this function is
     // designed to be only used by PutObject, CopyObject (newObject creation) and NewMultipartUpload.
-    pub(crate) async fn get_pool_idx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
+    pub async fn get_pool_idx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
         self.get_write_pool_idx(ctx, ObjectRef::new(bucket, object), size, false).await
     }
 

@@ -31,7 +31,7 @@ impl Read for SharedRC {
 
 /// PReader - JSON record reader for S3Select.
 /// Operates concurrently on line-delimited JSON.
-pub struct PReader {
+pub(crate) struct PReader {
     read_closer: Arc<PMutex<Box<dyn IoReadCloser + Send>>>, // raw input
     buf: Arc<PMutex<BufioReader>>,                         // input to the splitter
     current: Vec<jstream::KVS>,                             // current block of results to be returned

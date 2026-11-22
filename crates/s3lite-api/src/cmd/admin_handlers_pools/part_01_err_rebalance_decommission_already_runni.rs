@@ -40,7 +40,7 @@ impl AdminAPIHandlers {
     }
 
     // StartDecommission - POST /api/v1/pools/{pool}/decommission
-    pub async fn start_decommission(&self, call: AdminCall) -> AdminResult {
+    pub(crate) async fn start_decommission(&self, call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth(policy::DECOMMISSION_ADMIN_ACTION).await?;
         let z = self.erasure_pools(&call, &object_api)?;
         if z.server_pools.len() == 1 {

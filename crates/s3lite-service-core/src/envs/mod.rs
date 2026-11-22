@@ -6,7 +6,7 @@
 pub mod types_env;
 
 /// The names of the lower crates' `cmd` namespaces that the installers (and the services they call) use.
-pub(crate) mod lower {
+pub mod lower {
     pub use s3lite_types::cmd::*;
     
     

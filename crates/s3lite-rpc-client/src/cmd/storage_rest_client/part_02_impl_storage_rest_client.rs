@@ -300,7 +300,7 @@ impl StorageRESTClient {
         }
     }
 
-    pub async fn write_metadata(&self, ctx: &Ctx, origvolume: String, path: StoragePath, file_info: FileInfo) -> Result<()> {
+    pub(crate) async fn write_metadata(&self, ctx: &Ctx, origvolume: String, path: StoragePath, file_info: FileInfo) -> Result<()> {
         let ctx: Ctx = ctx.clone();
         let (ctx, _cancel) = context_with_timeout(&ctx, self.host.drive_max_timeout());
 
@@ -322,7 +322,7 @@ impl StorageRESTClient {
             .map_err(to_storage_err)
     }
 
-    pub async fn update_metadata(&self, ctx: &Ctx, path: StoragePath, file_info: FileInfo, options: UpdateMetadataOpts) -> Result<()> {
+    pub(crate) async fn update_metadata(&self, ctx: &Ctx, path: StoragePath, file_info: FileInfo, options: UpdateMetadataOpts) -> Result<()> {
         let ctx: Ctx = ctx.clone();
         let (ctx, _cancel) = context_with_timeout(&ctx, self.host.drive_max_timeout());
 

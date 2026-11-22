@@ -193,7 +193,7 @@ impl EndpointServerPools {
 
     // peers will return all peers, including local.
     // The local peer is returned as a separate string.
-    pub fn peers(&self, srv_port: &str) -> (Vec<String>, String) {
+    pub(crate) fn peers(&self, srv_port: &str) -> (Vec<String>, String) {
         let mut local = String::new();
         let mut all_set = set::new_string_set();
         for endpoint in self.all_endpoints() {

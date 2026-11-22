@@ -309,7 +309,7 @@ pub fn apply_expiry_rule(ilm: &IlmState, event: lifecycle::Event, source: LcEven
 
 impl ScannerItem {
     // objectPath returns the prefix and object name.
-    pub(crate) fn object_path(&self) -> String {
+    pub fn object_path(&self) -> String {
         path_join(&[&self.prefix, &self.object_name])
     }
 

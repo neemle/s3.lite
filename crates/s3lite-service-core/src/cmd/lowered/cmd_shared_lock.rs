@@ -69,7 +69,7 @@ pub(crate) fn merge_context(ctx1: &Ctx, ctx2: &Ctx) -> Ctx {
 }
 
 impl SharedLock {
-    pub(crate) async fn get_lock(&self, ctx: &Ctx) -> Ctx {
+    pub async fn get_lock(&self, ctx: &Ctx) -> Ctx {
         let l = self.lock_context_rx.lock().await.recv().await.unwrap();
         merge_context(&l.context(), ctx)
     }

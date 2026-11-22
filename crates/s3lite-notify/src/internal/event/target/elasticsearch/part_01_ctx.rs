@@ -18,7 +18,7 @@ use super::*;
 
 // TODO(port): elasticsearch7 (go-elasticsearch/v7) -> plain REST calls over `reqwest`.
 // Go's context.Context (with 5s timeout) is represented by the request timeout `Duration`.
-pub type Ctx = Duration;
+pub(crate) type Ctx = Duration;
 
 // Go blocking calls -> async reqwest; bridge with block_on.
 #[cfg(feature = "elasticsearch")]
@@ -27,22 +27,22 @@ pub(super) fn es_block<F: std::future::Future>(f: F) -> F::Output {
 }
 
 // Elastic constants
-pub const ELASTIC_FORMAT: &str = "format";
-pub const ELASTIC_URL: &str = "url";
-pub const ELASTIC_INDEX: &str = "index";
-pub const ELASTIC_QUEUE_DIR: &str = "queue_dir";
-pub const ELASTIC_QUEUE_LIMIT: &str = "queue_limit";
-pub const ELASTIC_USERNAME: &str = "username";
-pub const ELASTIC_PASSWORD: &str = "password";
+pub(crate) const ELASTIC_FORMAT: &str = "format";
+pub(crate) const ELASTIC_URL: &str = "url";
+pub(crate) const ELASTIC_INDEX: &str = "index";
+pub(crate) const ELASTIC_QUEUE_DIR: &str = "queue_dir";
+pub(crate) const ELASTIC_QUEUE_LIMIT: &str = "queue_limit";
+pub(crate) const ELASTIC_USERNAME: &str = "username";
+pub(crate) const ELASTIC_PASSWORD: &str = "password";
 
-pub const ENV_ELASTIC_ENABLE: &str = "S3LITE_NOTIFY_ELASTICSEARCH_ENABLE";
-pub const ENV_ELASTIC_FORMAT: &str = "S3LITE_NOTIFY_ELASTICSEARCH_FORMAT";
-pub const ENV_ELASTIC_URL: &str = "S3LITE_NOTIFY_ELASTICSEARCH_URL";
-pub const ENV_ELASTIC_INDEX: &str = "S3LITE_NOTIFY_ELASTICSEARCH_INDEX";
-pub const ENV_ELASTIC_QUEUE_DIR: &str = "S3LITE_NOTIFY_ELASTICSEARCH_QUEUE_DIR";
-pub const ENV_ELASTIC_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_ELASTICSEARCH_QUEUE_LIMIT";
-pub const ENV_ELASTIC_USERNAME: &str = "S3LITE_NOTIFY_ELASTICSEARCH_USERNAME";
-pub const ENV_ELASTIC_PASSWORD: &str = "S3LITE_NOTIFY_ELASTICSEARCH_PASSWORD";
+pub(crate) const ENV_ELASTIC_ENABLE: &str = "S3LITE_NOTIFY_ELASTICSEARCH_ENABLE";
+pub(crate) const ENV_ELASTIC_FORMAT: &str = "S3LITE_NOTIFY_ELASTICSEARCH_FORMAT";
+pub(crate) const ENV_ELASTIC_URL: &str = "S3LITE_NOTIFY_ELASTICSEARCH_URL";
+pub(crate) const ENV_ELASTIC_INDEX: &str = "S3LITE_NOTIFY_ELASTICSEARCH_INDEX";
+pub(crate) const ENV_ELASTIC_QUEUE_DIR: &str = "S3LITE_NOTIFY_ELASTICSEARCH_QUEUE_DIR";
+pub(crate) const ENV_ELASTIC_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_ELASTICSEARCH_QUEUE_LIMIT";
+pub(crate) const ENV_ELASTIC_USERNAME: &str = "S3LITE_NOTIFY_ELASTICSEARCH_USERNAME";
+pub(crate) const ENV_ELASTIC_PASSWORD: &str = "S3LITE_NOTIFY_ELASTICSEARCH_PASSWORD";
 
 // ESSupportStatus is a typed string representing the support status for
 // Elasticsearch
@@ -186,7 +186,7 @@ impl ElasticsearchTarget {
         Ok(())
     }
 
-    pub fn check_and_init_client(&self, ctx: Ctx) -> Result<()> {
+    pub(crate) fn check_and_init_client(&self, ctx: Ctx) -> Result<()> {
         if self.client.lock().unwrap().is_some() {
             return Ok(());
         }
@@ -205,7 +205,7 @@ impl ElasticsearchTarget {
         self.init_once.execute(|| self.init_elasticsearch())
     }
 
-    pub fn init_elasticsearch(&self) -> Result<()> {
+    pub(crate) fn init_elasticsearch(&self) -> Result<()> {
         self.check_and_init_client(Duration::from_secs(5)).inspect_err(|error| {
             if !s3lite_errkit::has(error, &store::StoreError::NotConnected) {
                 (self.logger_once)(&s3lite_ctx::Ctx::background(), Some(error), &self.id().string(), &[]);

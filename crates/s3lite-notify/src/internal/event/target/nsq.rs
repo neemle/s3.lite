@@ -14,20 +14,20 @@ use std::path::Path;
 /// Largest response frame accepted from an nsqd (the answer to a PUB is "OK" or a short error text).
 pub const MAX_RESPONSE_FRAME: usize = 16 << 20;
 
-pub const NSQ_ADDRESS: &str = "nsqd_address";
-pub const NSQ_TOPIC: &str = "topic";
-pub const NSQTLS: &str = "tls";
-pub const NSQTLS_SKIP_VERIFY: &str = "tls_skip_verify";
-pub const NSQ_QUEUE_DIR: &str = "queue_dir";
-pub const NSQ_QUEUE_LIMIT: &str = "queue_limit";
+pub(crate) const NSQ_ADDRESS: &str = "nsqd_address";
+pub(crate) const NSQ_TOPIC: &str = "topic";
+pub(crate) const NSQTLS: &str = "tls";
+pub(crate) const NSQTLS_SKIP_VERIFY: &str = "tls_skip_verify";
+pub(crate) const NSQ_QUEUE_DIR: &str = "queue_dir";
+pub(crate) const NSQ_QUEUE_LIMIT: &str = "queue_limit";
 
-pub const ENV_NSQ_ENABLE: &str = "S3LITE_NOTIFY_NSQ_ENABLE";
-pub const ENV_NSQ_ADDRESS: &str = "S3LITE_NOTIFY_NSQ_NSQD_ADDRESS";
-pub const ENV_NSQ_TOPIC: &str = "S3LITE_NOTIFY_NSQ_TOPIC";
-pub const ENV_NSQTLS: &str = "S3LITE_NOTIFY_NSQ_TLS";
-pub const ENV_NSQTLS_SKIP_VERIFY: &str = "S3LITE_NOTIFY_NSQ_TLS_SKIP_VERIFY";
-pub const ENV_NSQ_QUEUE_DIR: &str = "S3LITE_NOTIFY_NSQ_QUEUE_DIR";
-pub const ENV_NSQ_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_NSQ_QUEUE_LIMIT";
+pub(crate) const ENV_NSQ_ENABLE: &str = "S3LITE_NOTIFY_NSQ_ENABLE";
+pub(crate) const ENV_NSQ_ADDRESS: &str = "S3LITE_NOTIFY_NSQ_NSQD_ADDRESS";
+pub(crate) const ENV_NSQ_TOPIC: &str = "S3LITE_NOTIFY_NSQ_TOPIC";
+pub(crate) const ENV_NSQTLS: &str = "S3LITE_NOTIFY_NSQ_TLS";
+pub(crate) const ENV_NSQTLS_SKIP_VERIFY: &str = "S3LITE_NOTIFY_NSQ_TLS_SKIP_VERIFY";
+pub(crate) const ENV_NSQ_QUEUE_DIR: &str = "S3LITE_NOTIFY_NSQ_QUEUE_DIR";
+pub(crate) const ENV_NSQ_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_NSQ_QUEUE_LIMIT";
 
 // anonymous struct in Go: TLS struct {...} `json:"tls"`
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -115,7 +115,7 @@ impl NSQProducer {
 
     // Ping causes the Producer to connect to it's configured nsqd (if not already
     // connected) and send a `Nop` command, returning any error that might occur.
-    pub fn ping(&self) -> Result<()> {
+    pub(crate) fn ping(&self) -> Result<()> {
         let mut connection = self.conn.lock().unwrap();
         self.connect(&mut connection).and_then(|()| {
             connection.as_mut().unwrap().write_all(b"NOP
@@ -245,7 +245,7 @@ impl NSQTarget {
         self.init_once.execute(|| self.init_nsq())
     }
 
-    pub fn init_nsq(&self) -> Result<()> {
+    pub(crate) fn init_nsq(&self) -> Result<()> {
         let producer = Arc::new(NSQProducer::new(&self.args.nsqd_address.string()));
         *self.producer.lock().unwrap() = Some(producer.clone());
 

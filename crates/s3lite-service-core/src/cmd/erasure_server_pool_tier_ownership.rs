@@ -15,7 +15,7 @@ pub(crate) struct TierRemoteTuple {
 }
 
 impl TierRemoteTuple {
-    pub(crate) fn equal(&self, other: &TierRemoteTuple) -> bool {
+    pub fn equal(&self, other: &TierRemoteTuple) -> bool {
         self == other
     }
 }

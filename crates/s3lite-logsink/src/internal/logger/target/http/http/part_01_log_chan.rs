@@ -24,7 +24,7 @@ const SRV_DEPLOYMENT_ID: &str = "x-minio-deployment-id";
 
 // NOTE: Go `any` log entries are carried as serde_json::Value here.
 // NOTE: Go `chan any` (with len/cap/select) -> crossbeam_channel pair.
-pub type LogChan = (Sender<Value>, Receiver<Value>);
+pub(crate) type LogChan = (Sender<Value>, Receiver<Value>);
 
 // Payload is one webhook request body: `count` events encoded in `bytes`, sent with the given content type.
 pub struct Payload<'a> {
@@ -34,7 +34,7 @@ pub struct Payload<'a> {
 }
 
 // logger = func(ctx context.Context, err error, id string, errKind ...any)
-pub type LogOnceFn = Arc<dyn Fn(CancellationToken, &Error, &str) + Send + Sync>;
+pub(crate) type LogOnceFn = Arc<dyn Fn(CancellationToken, &Error, &str) + Send + Sync>;
 
 // run a future to completion from a blocking (processor) thread.
 pub(super) fn block_on<F: std::future::Future>(f: F) -> F::Output {
@@ -42,21 +42,21 @@ pub(super) fn block_on<F: std::future::Future>(f: F) -> F::Output {
 }
 
 // maxWorkers is the maximum number of concurrent http loggers
-pub const MAX_WORKERS: i64 = 16;
+pub(crate) const MAX_WORKERS: i64 = 16;
 
 // maxWorkers is the maximum number of concurrent batch http loggers
-pub const MAX_WORKERS_WITH_BATCH_EVENTS: i64 = 4;
+pub(crate) const MAX_WORKERS_WITH_BATCH_EVENTS: i64 = 4;
 
 // the suffix for the configured queue dir where the logs will be persisted.
 pub const HTTP_LOGGER_EXTENSION: &str = ".http.log";
 
-pub const STATUS_OFFLINE: i32 = 0;
-pub const STATUS_ONLINE: i32 = 1;
-pub const STATUS_CLOSED: i32 = 2;
+pub(crate) const STATUS_OFFLINE: i32 = 0;
+pub(crate) const STATUS_ONLINE: i32 = 1;
+pub(crate) const STATUS_CLOSED: i32 = 2;
 
 pub static LOG_CH_BUFFERS: LazyLock<parking_lot::Mutex<HashMap<String, LogChan>>> = LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
 // Lock order: logChLock first, then logChBuffers.
-pub static LOG_CH_LOCK: LazyLock<parking_lot::Mutex<()>> = LazyLock::new(|| parking_lot::Mutex::new(()));
+pub(crate) static LOG_CH_LOCK: LazyLock<parking_lot::Mutex<()>> = LazyLock::new(|| parking_lot::Mutex::new(()));
 
 // Config http logger target
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -220,7 +220,7 @@ impl Target {
         self.init_queue_once.do_with_context(ctx, move |context| async move { me.init_memory_store(context).await }).await
     }
 
-    pub async fn init_disk_store(self: &Arc<Self>, ctx: CancellationToken) -> Result<()> {
+    pub(crate) async fn init_disk_store(self: &Arc<Self>, ctx: CancellationToken) -> Result<()> {
         // ctx, cancel := context.WithCancel(ctx)
         let ctx = ctx.child_token();
         *self.store_ctx_cancel.lock() = Some(ctx.clone());
@@ -259,7 +259,7 @@ impl Target {
         })
     }
 
-    pub async fn init_memory_store(self: &Arc<Self>, ctx: CancellationToken) -> Result<()> {
+    pub(crate) async fn init_memory_store(self: &Arc<Self>, ctx: CancellationToken) -> Result<()> {
         let ctx = ctx.child_token();
         *self.store_ctx_cancel.lock() = Some(ctx.clone());
         *self.last_started.lock() = Instant::now();

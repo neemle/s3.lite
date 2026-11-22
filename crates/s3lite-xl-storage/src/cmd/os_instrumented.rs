@@ -137,7 +137,7 @@ pub fn open_file_direct_io(host: &dyn XlStorageHost, name: &str, flag: i32, perm
 }
 
 // modTime is the modification time of a stat result (the zero time where the platform has none).
-pub fn mod_time(md: &std::fs::Metadata) -> Timestamp {
+pub(crate) fn mod_time(md: &std::fs::Metadata) -> Timestamp {
     md.modified().map(Timestamp::from).unwrap_or_default()
 }
 

@@ -54,7 +54,7 @@ pub fn new_internode_http_transport(runtime: &RuntimeState, max_idle_conns_per_h
 
 // NewHTTPTransportWithClientCerts returns a new http configuration
 // used while communicating with the cloud backends.
-pub(crate) async fn new_http_transport_with_client_certs(runtime: &RuntimeState, client_cert: &str, client_key: &str) -> Arc<dyn xhttp::RoundTripper> {
+pub async fn new_http_transport_with_client_certs(runtime: &RuntimeState, client_cert: &str, client_key: &str) -> Arc<dyn xhttp::RoundTripper> {
     let settings = xhttp::ConnSettings {
         dial_timeout: DEFAULT_DIAL_TIMEOUT,
         cipher_suites: crypto::tls_ciphers_backward_compatible(),

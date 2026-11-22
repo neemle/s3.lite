@@ -69,7 +69,7 @@ impl RestReq {
 
     /// The declared body length: the Content-Length value, 0 for a request without body, -1 when the length is unknown
     /// (chunked).
-    pub fn content_length(&self) -> i64 {
+    pub(crate) fn content_length(&self) -> i64 {
         self.content_length
     }
 
@@ -105,7 +105,7 @@ fn declared_length(headers: &::http::HeaderMap, body: &Body) -> i64 {
 
 impl RestReq {
     /// The head of the request as plain data, for the authentication and the policy condition values.
-    pub fn head(&self) -> ReqHead {
+    pub(crate) fn head(&self) -> ReqHead {
         ReqHead::new(&self.method, &self.uri, &self.headers, &self.remote, self.tls.is_some())
             .with_content_length(self.content_length)
             .with_source_trust(self.source_trust.clone())

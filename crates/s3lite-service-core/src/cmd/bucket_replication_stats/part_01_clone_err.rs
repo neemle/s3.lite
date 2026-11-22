@@ -69,7 +69,7 @@ pub struct ReplicationStats {
 }
 
 impl ReplicationStats {
-    pub(crate) async fn track_ewma(&self) {
+    pub async fn track_ewma(&self) {
         loop {
             let mut ticker = self.moving_avg_ticker.lock().await;
             tokio::select! {
@@ -83,7 +83,7 @@ impl ReplicationStats {
         }
     }
 
-    pub(crate) fn update_moving_avg(&self) {
+    pub fn update_moving_avg(&self) {
         let cache = self.rw_mutex.read();
         for (_, stats) in cache.iter() {
             for (_, state) in stats.stats.iter() {

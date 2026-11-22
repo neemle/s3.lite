@@ -126,7 +126,7 @@ impl<'a> WalkDirState<'a> {
     }
 
     // The whole walk: a directory object named by the base directory first, then the listing below it.
-    pub(crate) async fn walk(mut self) -> Result<()> {
+    pub async fn walk(mut self) -> Result<()> {
         // Fast exit track to check if we are listing an object with
         // a trailing slash, this will avoid to list the object content.
         let base_dir = self.options.base_dir.clone();

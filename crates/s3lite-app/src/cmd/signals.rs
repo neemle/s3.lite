@@ -14,7 +14,7 @@ use std::future::Future;
 // systemd readiness protocol (Go: github.com/coreos/go-systemd/v22/daemon SdNotify). The messages are the same
 // plain "READY=1" / "RELOADING=1" / "STOPPING=1" datagrams to $NOTIFY_SOCKET; without the variable it is a no-op.
 pub(crate) mod sd_notify {
-    pub enum NotifyState { Ready, Reloading, Stopping }
+    pub(crate) enum NotifyState { Ready, Reloading, Stopping }
 
     pub fn notify(state: &[NotifyState]) -> std::io::Result<()> {
         let st: Vec<::sd_notify::NotifyState> = state

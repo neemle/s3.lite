@@ -93,7 +93,7 @@ impl Resp {
     }
 }
 
-pub type Handler = dyn Fn(&Req) -> Resp + Send + Sync + 'static;
+pub(crate) type Handler = dyn Fn(&Req) -> Resp + Send + Sync + 'static;
 
 /// Running fake endpoint; dropping it stops the accept loop.
 pub struct Fake {
@@ -113,7 +113,7 @@ impl Drop for Fake {
 
 impl Fake {
     /// A fake whose accept loop is `task` (a variant that serves another transport, such as TLS) and which logs into `log`.
-    pub fn from_parts(addr: std::net::SocketAddr, log: RequestLog, task: tokio::task::JoinHandle<()>) -> Fake {
+    pub(crate) fn from_parts(addr: std::net::SocketAddr, log: RequestLog, task: tokio::task::JoinHandle<()>) -> Fake {
         Fake { addr, log, task }
     }
 
@@ -122,7 +122,7 @@ impl Fake {
     }
 
     /// Like [`Fake::start`] on a chosen address (to bring an endpoint back at a known port).
-    pub async fn start_on(address: &str, handler: impl Fn(&Req) -> Resp + Send + Sync + 'static) -> Fake {
+    pub(crate) async fn start_on(address: &str, handler: impl Fn(&Req) -> Resp + Send + Sync + 'static) -> Fake {
         let listener = TcpListener::bind(address).await.expect("bind");
         let address = listener.local_addr().expect("addr");
         let log: Arc<Mutex<Vec<Req>>> = Arc::new(Mutex::new(Vec::new()));
@@ -312,7 +312,7 @@ fn response_head(response: &Resp) -> String {
     out
 }
 
-pub async fn serve<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(mut sock: S, handler: Arc<Handler>, log: RequestLog) -> std::io::Result<()> {
+pub(crate) async fn serve<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(mut sock: S, handler: Arc<Handler>, log: RequestLog) -> std::io::Result<()> {
     let Some(request) = read_request(&mut sock).await? else { return Ok(()) };
     log.lock().unwrap().push(request.clone());
     let response = handler(&request);

@@ -74,7 +74,7 @@ impl Target {
         Ok(())
     }
 
-    pub async fn init_queue_store(self: &Arc<Self>, ctx: CancellationToken) -> Result<()> {
+    pub(crate) async fn init_queue_store(self: &Arc<Self>, ctx: CancellationToken) -> Result<()> {
         let queue_dir = Path::new(&self.kconfig.queue_dir).join(self.name()).to_string_lossy().to_string();
         let queue_store = Arc::new(store::new_queue_store::<Value>(&queue_dir, self.kconfig.queue_size as u64, KAFKA_LOGGER_EXTENSION));
         if let Err(error) = queue_store.open() {

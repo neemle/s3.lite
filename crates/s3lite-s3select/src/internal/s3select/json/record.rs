@@ -15,7 +15,7 @@ use crate::vendor::csvparser as csv; // csvparser
 
 /// Record - is JSON record.
 #[derive(Debug, Clone)]
-pub struct Record {
+pub(crate) struct Record {
     // Used in Set(), Marshal*()
     pub kvs: jstream::KVS,
 

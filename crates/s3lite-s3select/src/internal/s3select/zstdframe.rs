@@ -104,7 +104,7 @@ impl Hdr {
 }
 
 /// A zstd stream reader with klauspost's framing.
-pub struct ZstdReader {
+pub(crate) struct ZstdReader {
     inner: Box<dyn Read + Send>,
     dec: zstd::stream::raw::Decoder<'static>,
     frame: Option<Frame>,

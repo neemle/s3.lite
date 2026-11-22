@@ -47,7 +47,7 @@ impl<T: Send + 'static> ChanTx<T> {
     }
 
     // non-blocking send; Err(value) if full or closed.
-    pub fn try_send(&self, value: T) -> std::result::Result<(), T> {
+    pub(crate) fn try_send(&self, value: T) -> std::result::Result<(), T> {
         let guard = self.inner.lock();
         match &*guard {
             None => Err(value),

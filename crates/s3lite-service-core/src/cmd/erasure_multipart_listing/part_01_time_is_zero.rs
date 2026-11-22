@@ -79,7 +79,7 @@ impl MultipartScan {
         self.slots.add_permits(1); // <-multipartScanSlots
     }
 
-    pub(crate) async fn list_dir(&self, disk: &dyn StorageAPI, bucket: &str, directory: &str, sys_dirs: &SysDirs) -> Result<Vec<String>> {
+    pub async fn list_dir(&self, disk: &dyn StorageAPI, bucket: &str, directory: &str, sys_dirs: &SysDirs) -> Result<Vec<String>> {
         if let Some(_err) = self.ctx.err() {
             return Err(SlowDown {}.into());
         }

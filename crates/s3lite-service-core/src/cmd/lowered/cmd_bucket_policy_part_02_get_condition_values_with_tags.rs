@@ -103,7 +103,7 @@ impl<'a> ConditionValues<'a> {
     // untrimmed here would let a padded ?versionId=V%20 present a different s3:versionid than the effective version.
     // Null conditions distinguish an absent key from a present key with an empty value: only a request that names a version
     // exposes s3:versionid.
-    pub(crate) fn add_version(&mut self) {
+    pub fn add_version(&mut self) {
         let mut vid = self.head.form().get_value(xhttp::VERSION_ID).trim().to_string();
         if vid.is_empty()
             && let Ok(u) = url::parse_text(&xhttp::hdr::go_get(&self.header, xhttp::AMZ_COPY_SOURCE)) {

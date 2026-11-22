@@ -19,7 +19,7 @@ use crate::internal::ioutil::IoReadCloser;
 // io.EOF is std::io::ErrorKind::UnexpectedEof (same convention as ioutil::io_ReadFull).
 
 /// io.EOF
-pub fn io_eof() -> Error {
+pub(crate) fn io_eof() -> Error {
     Error::new(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "EOF"))
 }
 

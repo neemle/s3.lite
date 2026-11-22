@@ -91,7 +91,7 @@ impl KafkaTarget {
     }
 
     // sendMultiple sends multiple messages to the kafka.
-    pub fn send_multiple(&self, events: Vec<event::Event>) -> Result<()> {
+    pub(crate) fn send_multiple(&self, events: Vec<event::Event>) -> Result<()> {
         self.producer_or_offline().and_then(|producer| {
             events.into_iter().map(log_message).collect::<Result<Vec<_>>>().and_then(|msgs| {
                 msgs.into_iter().try_for_each(|(key, data)| kafka_block(producer.send(&self.args.topic, key.as_bytes(), data)).map(|_sent| ()).map_err(Error::from))
@@ -131,7 +131,7 @@ impl KafkaTarget {
         self.init_once.execute(|| self.init_kafka())
     }
 
-    pub fn init_kafka(&self) -> Result<()> {
+    pub(crate) fn init_kafka(&self) -> Result<()> {
         let args = &self.args;
         let version = if args.version.is_empty() { Ok(()) } else { parse_kafka_version(&args.version) };
         version

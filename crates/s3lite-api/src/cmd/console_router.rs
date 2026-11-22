@@ -22,7 +22,7 @@ struct ConsoleFiles {
 }
 
 /// The router of the console for the files under `root`.
-pub fn console_router(root: PathBuf) -> axum::Router {
+pub(crate) fn console_router(root: PathBuf) -> axum::Router {
     axum::Router::new().fallback(serve).with_state(ConsoleFiles { root: Arc::new(root) })
 }
 

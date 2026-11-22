@@ -61,7 +61,7 @@ fn lookup_inline_block(kvs: &config::KVS) -> Result<i64> {
 
 /// Sink that routes the "log once" messages of this module to the process logger. The logger sits above this crate
 /// in the dependency graph, so the root installs it at start-up (`bootstrap::init_all`).
-pub type LogOnceFn = fn(err: Error, id: &str);
+pub(crate) type LogOnceFn = fn(err: Error, id: &str);
 
 static LOG_ONCE_HOOK: std::sync::OnceLock<LogOnceFn> = std::sync::OnceLock::new();
 

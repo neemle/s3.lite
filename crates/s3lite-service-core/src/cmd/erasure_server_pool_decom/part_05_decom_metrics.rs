@@ -49,7 +49,7 @@ fn decom_trace(runtime: &RuntimeState, step: DecomStep<'_>) -> admin_types::Trac
 }
 
 impl DecomMetrics {
-    pub(crate) fn log(&self, deps: &ObjectLayerDeps, metric: DecomMetric, pool_idx: usize, paths: &[String]) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
+    pub fn log(&self, deps: &ObjectLayerDeps, metric: DecomMetric, pool_idx: usize, paths: &[String]) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
         let start_time = Timestamp::now();
         let paths: Vec<String> = paths.to_vec();
         let (runtime, tele) = (deps.rt, deps.tele);

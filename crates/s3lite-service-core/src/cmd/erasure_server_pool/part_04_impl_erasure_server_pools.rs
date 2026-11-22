@@ -172,7 +172,7 @@ impl ErasureServerPools {
     // MakeBucket - creates a new bucket across all serverPools simultaneously
     // even if one of the sets fail to create buckets, we proceed all the successful
     // operations.
-    pub(crate) async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
+    pub async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
         let mut ctx = ctx.clone();
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         // Verify if bucket is valid.

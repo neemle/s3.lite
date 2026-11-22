@@ -8,7 +8,7 @@ use s3lite_ctx::Ctx;
 use std::fmt::Display;
 
 /// `logger::LogOnceIf(ctx, subsystem, err, id, &[])`: reports `err` once per `id`.
-pub type LogOnceFn = fn(ctx: &Ctx, subsystem: &str, err: &Error, id: &str);
+pub(crate) type LogOnceFn = fn(ctx: &Ctx, subsystem: &str, err: &Error, id: &str);
 
 /// `logger::Event(ctx, subsystem, msg, args)`: an informational line, `%s` placeholders filled from `args`.
 pub(crate) type LogEventFn = fn(ctx: &Ctx, subsystem: &str, msg: &str, args: &[&dyn Display]);

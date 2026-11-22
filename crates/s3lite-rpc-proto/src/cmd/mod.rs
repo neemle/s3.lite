@@ -8,7 +8,7 @@
 use s3lite_msgp as msgp;
 use s3lite_kernel::domain::kernel::objnames::{SYS_RESERVED_BUCKET_PATH, SLASH_SEPARATOR};
 
-pub mod auth_token_error;
+pub(crate) mod auth_token_error;
 pub(crate) mod lock_rest_server_common;
 pub mod peer_s3_common;
 pub(crate) mod peer_rest_common;

@@ -99,7 +99,7 @@ pub trait XmlMarshaler {
 }
 
 /// encoding/xml.Decoder input: the tokens of a whole document, and the syntax error that ended the tokenizing early.
-pub struct XmlDocument {
+pub(crate) struct XmlDocument {
     tokens: Vec<XmlToken>,
     error: Option<String>,
 }
@@ -316,7 +316,7 @@ pub struct XmlEncoder {
     pub buf: String,
 }
 
-pub fn xml_escape(text: &str) -> String {
+pub(crate) fn xml_escape(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for character in text.chars() {
         match character {

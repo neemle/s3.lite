@@ -14,7 +14,7 @@ pub const DEFAULT_DIAL_KEEP_ALIVE: Duration = Duration::from_secs(30);
 pub(crate) const ENDPOINTS: &str = "endpoints";
 pub(crate) const PATH_PREFIX: &str = "path_prefix";
 pub(crate) const CORE_DNS_PATH: &str = "coredns_path";
-pub const CLIENT_CERT: &str = "client_cert";
+pub(crate) const CLIENT_CERT: &str = "client_cert";
 pub(crate) const CLIENT_CERT_KEY: &str = "client_cert_key";
 
 pub const ENV_ETCD_ENDPOINTS: &str = "S3LITE_ETCD_ENDPOINTS";

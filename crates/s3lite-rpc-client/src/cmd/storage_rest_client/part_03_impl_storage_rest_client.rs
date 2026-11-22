@@ -31,7 +31,7 @@ impl StorageRESTClient {
     }
 
     // CheckParts - stat all file parts.
-    pub async fn check_parts(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub(crate) async fn check_parts(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         let ctx: Ctx = ctx.clone();
         let response: Arc<Mutex<Option<Box<CheckPartsResp>>>> = Arc::new(Mutex::new(None));
         let parameters = CheckPartsHandlerParams { disk_id: self.disk_id.read().clone(), volume: volume, file_path: path, fi: file_info };

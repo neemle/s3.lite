@@ -57,6 +57,6 @@ fn canned_console_admin() -> DefaultPolicy {
 }
 
 /// DefaultPolicies - list of canned policies available in s3.lite.
-pub fn default_policies() -> Vec<DefaultPolicy> {
+pub(crate) fn default_policies() -> Vec<DefaultPolicy> {
     vec![canned_readwrite(), canned_readonly(), canned_consolereadonly(), canned_writeonly(), canned_diagnostics(), canned_tables_admin(), canned_iam_admin(), canned_infra_admin(), canned_tables_read_write(), canned_tables_read_only(), canned_console_admin()]
 }

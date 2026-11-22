@@ -42,7 +42,7 @@ const COPY_SOURCE_KEY_HEADERS: CustomerKeyHeaders = CustomerKeyHeaders {
 
 impl CustomerKeyHeaders {
     // Whether the HTTP headers contain at least one of the three headers.
-    pub(crate) fn is_requested(&self, headers: &http::HeaderMap) -> bool {
+    pub fn is_requested(&self, headers: &http::HeaderMap) -> bool {
         [self.algorithm, self.key, self.key_md5].into_iter().any(|name| headers.contains_key(name))
     }
 

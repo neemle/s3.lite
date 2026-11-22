@@ -109,7 +109,7 @@ impl AdminCall {
     }
 
     /// The id of the request, as the replies and the logs name it.
-    pub fn request_id(&self) -> String {
+    pub(crate) fn request_id(&self) -> String {
         logger::get_req_info(&self.ctx).map(|info| info.request_id.clone()).unwrap_or_default()
     }
 

@@ -21,7 +21,7 @@ pub(crate) mod lexer {
     }
 
     impl Token {
-        pub fn eof(&self) -> bool {
+        pub(crate) fn eof(&self) -> bool {
             self.type_ == "EOF"
         }
     }

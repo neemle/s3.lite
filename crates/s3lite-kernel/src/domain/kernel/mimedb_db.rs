@@ -2,7 +2,7 @@
 //! the NodeJS mime-db project under MIT license).
 
 /// (extension, content type, compressible)
-pub static DB: &[(&str, &str, bool)] = &[
+pub(crate) static DB: &[(&str, &str, bool)] = &[
     ("123", "application/vnd.lotus-1-2-3", false),
     ("1km", "application/vnd.1000minds.decision-model+xml", false),
     ("3dml", "text/vnd.in3d.3dml", false),

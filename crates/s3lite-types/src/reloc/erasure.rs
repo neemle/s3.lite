@@ -241,7 +241,7 @@ pub static X_SRV_HEALING: LazyLock<String> = LazyLock::new(|| format!("{}{}", RE
 pub static X_SRV_DATA_MOV: LazyLock<String> = LazyLock::new(|| format!("{}{}", RESERVED_METADATA_PREFIX, "data-mov"));
 
 // getInternalReplicationState fetches internal replication state from the map m
-pub fn parse_internal_replication_state(map: &HashMap<String, String>) -> ReplicationState {
+pub(crate) fn parse_internal_replication_state(map: &HashMap<String, String>) -> ReplicationState {
     let mut replication_state = ReplicationState::default();
     for (k, value) in map.iter() {
         if equals(k, &[&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_TIMESTAMP)]) {
@@ -278,7 +278,7 @@ pub(crate) struct HighwayBitrot {
 }
 
 impl HighwayBitrot {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         let mut words = [0u64; 4];
         for (w, chunk) in words.iter_mut().zip(MAGIC_HIGHWAY_HASH256_KEY.chunks_exact(8)) {
             *w = u64::from_le_bytes(chunk.try_into().unwrap());
@@ -392,7 +392,7 @@ impl BitrotAlgorithm {
     }
 
     // Available reports whether the given algorithm is available.
-    pub fn available(&self) -> bool {
+    pub(crate) fn available(&self) -> bool {
         BITROT_ALGORITHMS.contains_key(self)
     }
 

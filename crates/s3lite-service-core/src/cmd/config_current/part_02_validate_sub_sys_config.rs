@@ -31,7 +31,7 @@ use s3lite_kernel::pkg::env;
 
 
 
-pub(crate) async fn validate_sub_sys_config(app: &AppState, ctx: &Ctx, config: &config::Config, sub_sys: &str, obj_api: Option<&dyn ObjectLayer>) -> Result<()> {
+pub async fn validate_sub_sys_config(app: &AppState, ctx: &Ctx, config: &config::Config, sub_sys: &str, obj_api: Option<&dyn ObjectLayer>) -> Result<()> {
     let validator = SubSysValidator { app, config, obj_api };
     if !validator.validate_lookup(sub_sys)? {
         match sub_sys {

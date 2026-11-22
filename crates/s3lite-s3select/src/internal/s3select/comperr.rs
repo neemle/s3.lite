@@ -5,7 +5,7 @@
 
 /// A decompressor error with Go's identity and text.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CompErr {
+pub(crate) enum CompErr {
     /// io.EOF
     Eof,
     /// io.ErrUnexpectedEOF
@@ -60,7 +60,7 @@ impl CompErr {
     }
 
     /// The `CompErr` inside an io::Error, if it carries one.
-    pub fn from_io(error: &std::io::Error) -> Option<&CompErr> {
+    pub(crate) fn from_io(error: &std::io::Error) -> Option<&CompErr> {
         error.get_ref().and_then(|i| i.downcast_ref::<CompErr>())
     }
 

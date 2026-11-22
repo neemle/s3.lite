@@ -83,7 +83,7 @@ impl ReplicatedInfos {
         replication::PENDING.clone()
     }
 
-    pub(crate) fn version_purge_status(&self) -> VersionPurgeStatusType {
+    pub fn version_purge_status(&self) -> VersionPurgeStatusType {
         if self.targets.is_empty() {
             return replication::VersionPurgeStatusType("".to_string());
         }

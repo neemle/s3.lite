@@ -13,8 +13,8 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use crate::prelude::Result;
 
-pub(crate) const ROOT_ACCESS_KEY: &str = "rootaccesskey";
-pub(crate) const ROOT_SECRET_KEY: &str = "rootsecretkey1234";
+pub const ROOT_ACCESS_KEY: &str = "rootaccesskey";
+pub const ROOT_SECRET_KEY: &str = "rootsecretkey1234";
 
 /// The shape of one pool: sets of the same number of drives.
 #[derive(Clone, Copy)]
@@ -29,7 +29,7 @@ impl PoolShape {
     }
 }
 
-pub(crate) struct TestServer {
+pub struct TestServer {
     pub app: &'static AppState,
     directories: Vec<Vec<Vec<PathBuf>>>,
 }
@@ -49,7 +49,7 @@ impl TestServer {
     }
 
     /// The given number of pools of one set of four drives each.
-    pub(crate) async fn start_pools(tag: &str, pool_count: usize) -> TestServer {
+    pub async fn start_pools(tag: &str, pool_count: usize) -> TestServer {
         TestServer::start_shaped(tag, &vec![PoolShape::new(1, 4); pool_count]).await
     }
 
@@ -89,7 +89,7 @@ impl TestServer {
     }
 
     /// The object layer under the services.
-    pub(crate) fn objects(&self) -> Arc<dyn ObjectLayer> {
+    pub fn objects(&self) -> Arc<dyn ObjectLayer> {
         self.app.infra.object_layer().expect("object layer")
     }
 
@@ -100,12 +100,12 @@ impl TestServer {
     }
 
     /// The directory of one drive.
-    pub(crate) fn drive(&self, pool: usize, set: usize, drive: usize) -> &PathBuf {
+    pub fn drive(&self, pool: usize, set: usize, drive: usize) -> &PathBuf {
         &self.directories[pool][set][drive]
     }
 
     /// The bucket exists afterwards.
-    pub(crate) async fn make_bucket(&self, bucket: &str) {
+    pub async fn make_bucket(&self, bucket: &str) {
         self.objects().make_bucket(&Ctx::background(), bucket, MakeBucketOptions::default()).await.expect("bucket");
     }
 
@@ -131,7 +131,7 @@ impl TestServer {
     }
 
     /// The object info of a version.
-    pub(crate) async fn stat_object(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn stat_object(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         self.objects().get_object_info(&Ctx::background(), bucket, object, options).await
     }
 
@@ -141,7 +141,7 @@ impl TestServer {
     }
 
     /// Stores an object with the given options (user metadata, versioning, ...).
-    pub(crate) async fn put_object_with(&self, bucket: &str, object: &str, data: &[u8], options: ObjectOptions) -> ObjectInfo {
+    pub async fn put_object_with(&self, bucket: &str, object: &str, data: &[u8], options: ObjectOptions) -> ObjectInfo {
         ObjectLayer::put_object(&*self.objects(), &Ctx::background(), ObjectRef::new(bucket, object), put_reader(data), options).await.expect("object")
     }
 }

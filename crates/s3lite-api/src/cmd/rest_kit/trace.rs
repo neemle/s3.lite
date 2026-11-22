@@ -204,7 +204,7 @@ pub async fn trace_layer(State(config): State<TraceCfg>, req: Request, next: Nex
 }
 
 /// Runs `serve` on the request with the byte counters and the trace event of the layer.
-pub async fn traced<F, Fut>(config: TraceCfg, req: Request, serve: F) -> Response
+pub(crate) async fn traced<F, Fut>(config: TraceCfg, req: Request, serve: F) -> Response
 where
     F: FnOnce(Request) -> Fut,
     Fut: std::future::Future<Output = Response>,

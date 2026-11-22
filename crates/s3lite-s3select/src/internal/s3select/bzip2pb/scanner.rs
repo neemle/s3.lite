@@ -89,7 +89,7 @@ fn handle_skipped_eos(buffer: &[u8], byte_offset: usize) -> Option<(usize, u32, 
 }
 
 /// Scanner
-pub struct Scanner<R: Read> {
+pub(crate) struct Scanner<R: Read> {
     rd: R,
     // bufio.Reader of the data after the header: the unread part is buf[start..]
     buf: Vec<u8>,
@@ -233,7 +233,7 @@ impl<R: Read> Scanner<R> {
     }
 
     /// Scan: true if there is a block.
-    pub fn scan(&mut self) -> bool {
+    pub(crate) fn scan(&mut self) -> bool {
         if self.err.is_some() || self.done {
             return false;
         }

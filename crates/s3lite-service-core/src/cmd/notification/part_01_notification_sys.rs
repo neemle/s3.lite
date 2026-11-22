@@ -64,7 +64,7 @@ impl NotificationGroup {
 
     // Wait blocks until all function calls from the Go method have returned, then
     // returns the slice of errors from all function calls.
-    pub(crate) async fn wait(&self) -> Vec<NotificationPeerErr> {
+    pub async fn wait(&self) -> Vec<NotificationPeerErr> {
         self.workers.wait().await;
         std::mem::take(&mut *self.errs.lock())
     }
@@ -73,7 +73,7 @@ impl NotificationGroup {
     //
     // The first call to return a non-nil error will be
     // collected in errs slice and returned by Wait().
-    pub(crate) async fn go<F>(&self, ctx: &Ctx, call: F, index: usize, address: xnet::Host)
+    pub async fn go<F>(&self, ctx: &Ctx, call: F, index: usize, address: xnet::Host)
     where
         F: Fn() -> BoxFuture<'static, Result<()>> + Send + Sync + 'static,
     {

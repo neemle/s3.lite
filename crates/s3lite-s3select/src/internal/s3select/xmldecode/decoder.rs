@@ -10,7 +10,7 @@ pub struct Name {
 
 /// An attribute of a start element (xml.Attr).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Attr {
+pub(crate) struct Attr {
     pub name: Name,
     pub value: String,
 }
@@ -24,7 +24,7 @@ pub struct StartElement {
 
 /// xml.EndElement
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct EndElement {
+pub(crate) struct EndElement {
     pub name: Name,
 }
 

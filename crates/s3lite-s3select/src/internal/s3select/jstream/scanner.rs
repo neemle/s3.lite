@@ -13,7 +13,7 @@ pub(crate) const MAX_UINT: u64 = !0u64;
 pub(crate) const MAX_INT: i64 = (MAX_UINT >> 1) as i64;
 pub(crate) const NULL_BYTE: u8 = 0u8;
 
-pub struct Scanner {
+pub(crate) struct Scanner {
     pub pos: i64,   // position in reader
     pub ipos: i64,  // internal buffer position
     pub ifill: i64, // internal buffer fill
@@ -138,7 +138,7 @@ impl Scanner {
     /// remaining returns the number of unread bytes
     /// if EOF for the underlying reader has not yet been found,
     /// maximum possible integer value will be returned
-    pub fn remaining(&self) -> i64 {
+    pub(crate) fn remaining(&self) -> i64 {
         if self.end.load(Ordering::SeqCst) == MAX_INT {
             return MAX_INT;
         }
@@ -146,7 +146,7 @@ impl Scanner {
     }
 
     /// read byte at current position (without advancing)
-    pub fn cur(&self) -> u8 {
+    pub(crate) fn cur(&self) -> u8 {
         self.buf[self.ipos as usize]
     }
 
@@ -201,7 +201,7 @@ impl Scanner {
     /// back undoes a previous call to next(), moving backward one byte in the internal buffer.
     /// as we only guarantee a lookback buffer size of one, any subsequent calls to back()
     /// before calling next() may panic
-    pub fn back(&mut self) {
+    pub(crate) fn back(&mut self) {
         self.ipos -= 1;
         self.pos -= 1;
     }

@@ -284,7 +284,7 @@ impl ErasureObjects {
         Self::on_all_disks(online_disks, write_quorum as i64, |disk| delete_tree(disk, object.bucket.to_string(), path.clone(), false).boxed()).await
     }
 
-    pub(crate) async fn delete_prefix(&self, bucket: &str, prefix: &str) -> Result<()> {
+    pub async fn delete_prefix(&self, bucket: &str, prefix: &str) -> Result<()> {
         let disks = self.get_disks();
         Self::on_all_disks(&disks, delete_quorum(&disks), |disk| delete_tree(disk, bucket.to_string(), prefix.to_string(), true).boxed()).await
     }

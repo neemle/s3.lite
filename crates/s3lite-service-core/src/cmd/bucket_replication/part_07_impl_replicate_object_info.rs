@@ -33,7 +33,7 @@ impl<'a> TargetComparison<'a> {
         Self { app, ctx, info, target, source }
     }
 
-    pub(crate) async fn decide(&self) -> HeadOutcome {
+    pub async fn decide(&self) -> HeadOutcome {
         let mut options = s3c::StatObjectOptions {
             version_id: self.source.version_id.clone(),
             internal: s3c::AdvancedGetOptions {

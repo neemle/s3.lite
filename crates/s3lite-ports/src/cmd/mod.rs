@@ -19,7 +19,7 @@ pub(crate) mod background_newdisks_heal_ops_gen;
 pub mod engine_vocab;
 pub mod healing_tracker;
 pub mod iam_cache;
-pub mod local_drives;
+pub(crate) mod local_drives;
 pub mod object_api_interface;
 pub mod object_api_interface_gen;
 pub(crate) mod object_options_impls;

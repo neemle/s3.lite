@@ -219,7 +219,7 @@ impl EventArgs {
     }
 }
 
-pub(crate) fn lookup(values: &HashMap<String, String>, key: &str) -> String {
+pub fn lookup(values: &HashMap<String, String>, key: &str) -> String {
     values.get(key).cloned().unwrap_or_default()
 }
 

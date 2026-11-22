@@ -306,7 +306,7 @@ pub use s3lite_types::reloc::misc::get_url_scheme;
 
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct ServerProperties {
+pub struct ServerProperties {
     #[serde(rename = "uptime")]
     pub uptime: i64,
     #[serde(rename = "version")]

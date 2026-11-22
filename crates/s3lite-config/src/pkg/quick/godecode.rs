@@ -32,7 +32,7 @@ impl de::Error for DeErr {
 }
 
 /// How struct types are named in messages: the Go package.
-pub struct Names {
+pub(crate) struct Names {
     pub pkg: String,
 }
 

@@ -96,7 +96,7 @@ pub(crate) struct PartCursor {
 }
 
 impl PartCursor {
-    pub(crate) fn skip(&mut self, plain_size: i64) {
+    pub fn skip(&mut self, plain_size: i64) {
         self.plain += plain_size;
         self.encrypted += sio::encrypted_size(plain_size as u64).unwrap_or_default() as i64;
     }

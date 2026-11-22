@@ -11,7 +11,7 @@ use base64::Engine;
 use sha1::Digest;
 
 // OpenID keys and envs.
-pub const CLIENT_ID: &str = "client_id";
+pub(crate) const CLIENT_ID: &str = "client_id";
 pub(crate) const CLIENT_SECRET: &str = "client_secret";
 pub(crate) const CONFIG_URL: &str = "config_url";
 pub(crate) const CLAIM_NAME: &str = "claim_name";

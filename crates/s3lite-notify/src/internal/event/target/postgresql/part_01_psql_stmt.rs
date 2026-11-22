@@ -17,7 +17,7 @@ use super::*;
 // TODO(port): database/sql + github.com/lib/pq -> `tokio-postgres` crate (single connection, NoTls).
 // sql.Stmt is represented by its SQL text (prepared per execution).
 // Cargo features needed: tokio-postgres = { features = ["with-chrono-0_4", "with-serde_json-1"] }
-pub type PsqlStmt = String;
+pub(crate) type PsqlStmt = String;
 
 // Go blocking calls -> async tokio-postgres; bridge with block_on.
 pub(super) fn psql_block<F: std::future::Future>(f: F) -> F::Output {
@@ -25,13 +25,13 @@ pub(super) fn psql_block<F: std::future::Future>(f: F) -> F::Output {
 }
 
 // "%s" replaced with the table name.
-pub const PSQL_TABLE_EXISTS: &str = "SELECT 1 FROM %s;";
-pub const PSQL_CREATE_NAMESPACE_TABLE: &str = "CREATE TABLE %s (key VARCHAR PRIMARY KEY, value JSONB);";
-pub const PSQL_CREATE_ACCESS_TABLE: &str = "CREATE TABLE %s (event_time TIMESTAMP WITH TIME ZONE NOT NULL, event_data JSONB);";
+pub(crate) const PSQL_TABLE_EXISTS: &str = "SELECT 1 FROM %s;";
+pub(crate) const PSQL_CREATE_NAMESPACE_TABLE: &str = "CREATE TABLE %s (key VARCHAR PRIMARY KEY, value JSONB);";
+pub(crate) const PSQL_CREATE_ACCESS_TABLE: &str = "CREATE TABLE %s (event_time TIMESTAMP WITH TIME ZONE NOT NULL, event_data JSONB);";
 
-pub const PSQL_UPDATE_ROW: &str = "INSERT INTO %s (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;";
-pub const PSQL_DELETE_ROW: &str = "DELETE FROM %s WHERE key = $1;";
-pub const PSQL_INSERT_ROW: &str = "INSERT INTO %s (event_time, event_data) VALUES ($1, $2);";
+pub(crate) const PSQL_UPDATE_ROW: &str = "INSERT INTO %s (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;";
+pub(crate) const PSQL_DELETE_ROW: &str = "DELETE FROM %s WHERE key = $1;";
+pub(crate) const PSQL_INSERT_ROW: &str = "INSERT INTO %s (event_time, event_data) VALUES ($1, $2);";
 
 // fmt.Sprintf(tmpl, table) for the single-%s templates above
 pub(super) fn psql_fmt(tmpl: &str, table: &str) -> String {
@@ -39,25 +39,25 @@ pub(super) fn psql_fmt(tmpl: &str, table: &str) -> String {
 }
 
 // Postgres constants
-pub const POSTGRES_FORMAT: &str = "format";
-pub const POSTGRES_CONNECTION_STRING: &str = "connection_string";
-pub const POSTGRES_TABLE: &str = "table";
-pub const POSTGRES_HOST: &str = "host";
-pub const POSTGRES_PORT: &str = "port";
-pub const POSTGRES_USERNAME: &str = "username";
-pub const POSTGRES_PASSWORD: &str = "password";
-pub const POSTGRES_DATABASE: &str = "database";
-pub const POSTGRES_QUEUE_DIR: &str = "queue_dir";
-pub const POSTGRES_QUEUE_LIMIT: &str = "queue_limit";
-pub const POSTGRES_MAX_OPEN_CONNECTIONS: &str = "max_open_connections";
+pub(crate) const POSTGRES_FORMAT: &str = "format";
+pub(crate) const POSTGRES_CONNECTION_STRING: &str = "connection_string";
+pub(crate) const POSTGRES_TABLE: &str = "table";
+pub(crate) const POSTGRES_HOST: &str = "host";
+pub(crate) const POSTGRES_PORT: &str = "port";
+pub(crate) const POSTGRES_USERNAME: &str = "username";
+pub(crate) const POSTGRES_PASSWORD: &str = "password";
+pub(crate) const POSTGRES_DATABASE: &str = "database";
+pub(crate) const POSTGRES_QUEUE_DIR: &str = "queue_dir";
+pub(crate) const POSTGRES_QUEUE_LIMIT: &str = "queue_limit";
+pub(crate) const POSTGRES_MAX_OPEN_CONNECTIONS: &str = "max_open_connections";
 
-pub const ENV_POSTGRES_ENABLE: &str = "S3LITE_NOTIFY_POSTGRES_ENABLE";
-pub const ENV_POSTGRES_FORMAT: &str = "S3LITE_NOTIFY_POSTGRES_FORMAT";
-pub const ENV_POSTGRES_CONNECTION_STRING: &str = "S3LITE_NOTIFY_POSTGRES_CONNECTION_STRING";
-pub const ENV_POSTGRES_TABLE: &str = "S3LITE_NOTIFY_POSTGRES_TABLE";
-pub const ENV_POSTGRES_QUEUE_DIR: &str = "S3LITE_NOTIFY_POSTGRES_QUEUE_DIR";
-pub const ENV_POSTGRES_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_POSTGRES_QUEUE_LIMIT";
-pub const ENV_POSTGRES_MAX_OPEN_CONNECTIONS: &str = "S3LITE_NOTIFY_POSTGRES_MAX_OPEN_CONNECTIONS";
+pub(crate) const ENV_POSTGRES_ENABLE: &str = "S3LITE_NOTIFY_POSTGRES_ENABLE";
+pub(crate) const ENV_POSTGRES_FORMAT: &str = "S3LITE_NOTIFY_POSTGRES_FORMAT";
+pub(crate) const ENV_POSTGRES_CONNECTION_STRING: &str = "S3LITE_NOTIFY_POSTGRES_CONNECTION_STRING";
+pub(crate) const ENV_POSTGRES_TABLE: &str = "S3LITE_NOTIFY_POSTGRES_TABLE";
+pub(crate) const ENV_POSTGRES_QUEUE_DIR: &str = "S3LITE_NOTIFY_POSTGRES_QUEUE_DIR";
+pub(crate) const ENV_POSTGRES_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_POSTGRES_QUEUE_LIMIT";
+pub(crate) const ENV_POSTGRES_MAX_OPEN_CONNECTIONS: &str = "S3LITE_NOTIFY_POSTGRES_MAX_OPEN_CONNECTIONS";
 
 // PostgreSQLArgs - PostgreSQL target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -261,7 +261,7 @@ impl PostgreSQLTarget {
     }
 
     // Executes the table creation statements.
-    pub fn execute_stmts(&self) -> Result<()> {
+    pub(crate) fn execute_stmts(&self) -> Result<()> {
         self.db_client().and_then(|client| {
             let exists = psql_block(client.execute(psql_fmt(PSQL_TABLE_EXISTS, &self.args.table).as_str(), &[]));
             EventFormat::parse(&self.args.format).and_then(|format| {
@@ -294,7 +294,7 @@ impl PostgreSQLTarget {
         self.init_once.execute(|| self.init_postgre_sql())
     }
 
-    pub fn init_postgre_sql(&self) -> Result<()> {
+    pub(crate) fn init_postgre_sql(&self) -> Result<()> {
         // TODO(port): SetMaxOpenConns - a single connection is used
         self.connect()
             .and_then(|client| {

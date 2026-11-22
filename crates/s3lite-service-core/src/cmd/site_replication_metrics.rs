@@ -106,7 +106,7 @@ impl SRStats {
 }
 
 impl SRStatus {
-    pub(crate) fn update_xfer_rate(&mut self, size: i64, duration: Duration) {
+    pub fn update_xfer_rate(&mut self, size: i64, duration: Duration) {
         let rate = if size > MIN_LARGE_OBJ_SIZE { &mut self.xfer_rate_lrg } else { &mut self.xfer_rate_sml };
         rate.as_mut().unwrap().add_size(size, duration);
     }
@@ -163,7 +163,7 @@ pub(crate) fn new_sr_stats() -> SRStats {
 }
 
 impl SRStats {
-    pub(crate) async fn track_ewma(&self) {
+    pub async fn track_ewma(&self) {
         let mut ticker = tokio::time::interval(self.moving_avg_ticker);
         loop {
             tokio::select! {
@@ -177,7 +177,7 @@ impl SRStats {
         }
     }
 
-    pub(crate) fn update_moving_avg(&self) {
+    pub fn update_moving_avg(&self) {
         let _write_guard = self.lock.write(); // defer sr.lock.Unlock()
         for status in self.status_by_deployment.read().values() {
             status.xfer_rate_lrg.as_ref().unwrap().measure.as_ref().unwrap().update_exponential_moving_average(Timestamp::now());

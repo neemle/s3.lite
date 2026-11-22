@@ -77,7 +77,7 @@ pub enum ScannerMetric {
 
 impl ScannerMetric {
     /// Every metric that has a counter, in the order of the discriminants.
-    pub(crate) const ALL: [ScannerMetric; ScannerMetricLast as usize] = [
+    pub const ALL: [ScannerMetric; ScannerMetricLast as usize] = [
         ScannerMetricReadMetadata,
         ScannerMetricCheckMissing,
         ScannerMetricSaveUsage,
@@ -123,7 +123,7 @@ pub struct ScannerMetrics {
 impl ScannerMetrics {
     /// log scanner action.
     /// Use for s > scannerMetricStartTrace
-    pub(crate) fn log<'a>(&'a self, app: &'a AppState, metric: ScannerMetric, paths: &[&str]) -> Box<dyn FnOnce(HashMap<String, String>) + Send + 'a> {
+    pub fn log<'a>(&'a self, app: &'a AppState, metric: ScannerMetric, paths: &[&str]) -> Box<dyn FnOnce(HashMap<String, String>) + Send + 'a> {
         let start_time = Timestamp::now();
         let start_instant = std::time::Instant::now();
         let paths: Vec<String> = paths.iter().map(std::string::ToString::to_string).collect();
@@ -269,7 +269,7 @@ impl ScannerMetrics {
 
     /// lastMinute returns the last minute statistics of a metric.
     /// m should be < scannerMetricLastRealtime
-    pub(crate) fn last_minute(&self, metric: ScannerMetric) -> AccElem {
+    pub fn last_minute(&self, metric: ScannerMetric) -> AccElem {
         if metric >= ScannerMetricLastRealtime {
             return AccElem::default();
         }

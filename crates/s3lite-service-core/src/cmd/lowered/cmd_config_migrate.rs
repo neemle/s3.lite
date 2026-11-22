@@ -58,7 +58,7 @@ pub(crate) async fn read_config_without_migrate_with(app: &AppState, ctx: &Ctx, 
 }
 
 /// A config that was read: already in the current format, or an older one that still has to be migrated.
-pub(crate) enum LegacyConfig {
+pub enum LegacyConfig {
     Current(config::Config),
     Old(Box<ServerConfigV33>),
 }
@@ -72,7 +72,7 @@ pub(crate) struct LegacyConfigReader<'a> {
 }
 
 impl LegacyConfigReader<'_> {
-    pub(crate) async fn read(&self) -> Result<LegacyConfig> {
+    pub async fn read(&self) -> Result<LegacyConfig> {
         // Construct path to config.json for the given bucket.
         let config_file = pathx::join(&[SYS_CONFIG_PREFIX, SYS_CONFIG_FILE]);
         let (old_config, data, err) = self.load_from_legacy_files(&config_file)?;

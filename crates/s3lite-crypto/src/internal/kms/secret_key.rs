@@ -84,7 +84,7 @@ pub fn new_builtin(key_id: &str, key: &[u8]) -> Result<Box<KMS>> {
 // secretKey is a KMS implementation that derives new DEKs
 // from a single key.
 #[derive(Clone)]
-pub struct SecretKey {
+pub(crate) struct SecretKey {
     pub key_id: String,
     pub key: Vec<u8>,
 }

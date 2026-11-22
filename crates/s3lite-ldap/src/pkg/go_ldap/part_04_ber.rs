@@ -61,7 +61,7 @@ pub(super) struct Elem<'a> {
 
 impl<'a> Elem<'a> {
     /// Splits the contents into child elements.
-    pub fn children(&self) -> Result<Vec<Elem<'a>>> {
+    pub(crate) fn children(&self) -> Result<Vec<Elem<'a>>> {
         let mut rest = self.content;
         let mut out = Vec::new();
         while !rest.is_empty() {

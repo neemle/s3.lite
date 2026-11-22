@@ -275,7 +275,7 @@ pub(crate) const ERR_ED25519_VERIFICATION: JwtError = JwtError("ed25519: verific
 /// SigningMethodEd25519 implements the EdDSA signing method.
 /// Expects ed25519.PrivateKey for signing and ed25519.PublicKey for verification
 #[derive(Debug, Clone)]
-pub struct SigningMethodEd25519;
+pub(crate) struct SigningMethodEd25519;
 
 impl SigningMethod for SigningMethodEd25519 {
     fn verify(&self, signing_string: &str, signature: &str, key: &dyn Any) -> Result<()> {

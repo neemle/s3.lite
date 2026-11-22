@@ -10,7 +10,7 @@ use crate::internal::config::endpoint::EndpointProbe;
 
 // Env IAM OPA URL
 pub const URL: &str = "url";
-pub const AUTH_TOKEN: &str = "auth_token";
+pub(crate) const AUTH_TOKEN: &str = "auth_token";
 
 pub(crate) const ENV_POLICY_OPA_URL: &str = "S3LITE_POLICY_OPA_URL";
 pub(crate) const ENV_POLICY_OPA_AUTH_TOKEN: &str = "S3LITE_POLICY_OPA_AUTH_TOKEN";

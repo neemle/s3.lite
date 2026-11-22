@@ -98,7 +98,7 @@ impl AdminAPIHandlers {
     }
 
     // AddServiceAccount - PUT /api/v1/service-accounts
-    pub async fn add_service_account(&self, mut call: AdminCall) -> AdminResult {
+    pub(crate) async fn add_service_account(&self, mut call: AdminCall) -> AdminResult {
         let ServiceAccountCall { cred, mut opts, create_req, mut target_user } = self.read_service_account_call(&mut call, false).await?;
         if create_req.access_key == self.app.iam.active_cred.read().access_key {
             return Err(call.fail(ERR_ADD_USER_INVALID_ARGUMENT));

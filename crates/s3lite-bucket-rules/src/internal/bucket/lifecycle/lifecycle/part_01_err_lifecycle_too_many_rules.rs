@@ -349,7 +349,7 @@ impl ObjectOpts {
     /// ExpiredObjectDeleteMarker returns true if an object version referred to by o
     /// is the only version remaining and is a delete marker. It returns false
     /// otherwise.
-    pub fn expired_object_delete_marker(&self) -> bool {
+    pub(crate) fn expired_object_delete_marker(&self) -> bool {
         self.delete_marker && self.num_versions == 1
     }
 }

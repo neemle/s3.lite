@@ -110,7 +110,7 @@ struct Msg {
 }
 
 /// Reader over a (multi-member) gzip stream whose first header was already validated.
-pub struct GzipReader {
+pub(crate) struct GzipReader {
     reader: Br,
     dec: Inflate,
     crc: flate2::Crc,

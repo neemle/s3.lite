@@ -81,7 +81,7 @@ impl NotificationSys {
     }
 
     /// Merges the streams of the peers whose call succeeded (`errs` has one slot per peer) into one stream.
-    pub(crate) fn collect_peer_metrics(&self, ctx: &Ctx, peer_channels: Vec<Option<mpsc::Receiver<MetricV2>>>, errs: &[Option<Error>]) -> mpsc::Receiver<MetricV2> {
+    pub fn collect_peer_metrics(&self, ctx: &Ctx, peer_channels: Vec<Option<mpsc::Receiver<MetricV2>>>, errs: &[Option<Error>]) -> mpsc::Receiver<MetricV2> {
         let (sender, receiver) = mpsc::channel::<MetricV2>(1);
         let forwarders = self.forward_peer_streams(ctx, peer_channels, errs, &sender);
         close_when_done(forwarders, sender);

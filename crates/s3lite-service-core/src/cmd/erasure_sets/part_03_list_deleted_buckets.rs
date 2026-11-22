@@ -65,7 +65,7 @@ impl ErasureSets {
         set.get_object_info_full(bucket, object, options).await
     }
 
-    pub(crate) async fn delete_prefix(&self, _ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
+    pub async fn delete_prefix(&self, _ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
         let futs = self.sets.iter().map(|set| async move {
             // This is a force delete, no reason to throw errors.
             let _ = set.delete_object(bucket, prefix, ObjectOptions { delete_prefix: true, ..Default::default() }).await;
@@ -126,7 +126,7 @@ impl ErasureSets {
     }
 
     // CopyObject - copies objects from one hashedSet to another hashedSet, on server side.
-    pub(crate) async fn copy_object(&self, spec: CopySpec<'_>) -> Result<ObjectInfo> {
+    pub async fn copy_object(&self, spec: CopySpec<'_>) -> Result<ObjectInfo> {
         let CopySpec { src_bucket, src_object, dst_bucket, dst_object, mut src_info, src_opts, dst_opts } = spec;
         let src_set = self.get_hashed_set(src_object);
         let dst_set = self.get_hashed_set(dst_object);

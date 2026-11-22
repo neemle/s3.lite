@@ -192,7 +192,7 @@ impl ErasureServerPools {
         options.replica_content_guard = Some(self.replica_content_guard());
     }
 
-    pub(crate) async fn delete_prefix(&self, ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
+    pub async fn delete_prefix(&self, ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
         for pool in self.server_pools.iter() {
             pool.delete_object(ctx, bucket, prefix, ObjectOptions { delete_prefix: true, ..Default::default() }).await?;
         }

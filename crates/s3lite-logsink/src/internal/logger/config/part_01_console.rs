@@ -18,30 +18,30 @@ pub struct Console {
 
 // Audit/Logger constants
 pub(crate) const ENDPOINT: &str = "endpoint";
-pub const AUTH_TOKEN: &str = "auth_token";
-pub const CLIENT_CERT: &str = "client_cert";
-pub const CLIENT_KEY: &str = "client_key";
-pub const BATCH_SIZE: &str = "batch_size";
+pub(crate) const AUTH_TOKEN: &str = "auth_token";
+pub(crate) const CLIENT_CERT: &str = "client_cert";
+pub(crate) const CLIENT_KEY: &str = "client_key";
+pub(crate) const BATCH_SIZE: &str = "batch_size";
 pub(crate) const QUEUE_SIZE: &str = "queue_size";
 pub(crate) const QUEUE_DIR: &str = "queue_dir";
 pub(crate) const MAX_RETRY: &str = "max_retry";
-pub const RETRY_INTERVAL: &str = "retry_interval";
-pub const PROXY: &str = "proxy";
+pub(crate) const RETRY_INTERVAL: &str = "retry_interval";
+pub(crate) const PROXY: &str = "proxy";
 pub(crate) const HTTP_TIMEOUT: &str = "http_timeout";
 
-pub const KAFKA_BROKERS: &str = "brokers";
-pub const KAFKA_TOPIC: &str = "topic";
-pub const KAFKA_TLS: &str = "tls";
-pub const KAFKA_TLS_SKIP_VERIFY: &str = "tls_skip_verify";
-pub const KAFKA_TLS_CLIENT_AUTH: &str = "tls_client_auth";
-pub const KAFKA_SASL: &str = "sasl";
-pub const KAFKA_SASL_USERNAME: &str = "sasl_username";
-pub const KAFKA_SASL_PASSWORD: &str = "sasl_password";
-pub const KAFKA_SASL_MECHANISM: &str = "sasl_mechanism";
-pub const KAFKA_CLIENT_TLS_CERT: &str = "client_tls_cert";
-pub const KAFKA_CLIENT_TLS_KEY: &str = "client_tls_key";
-pub const KAFKA_VERSION: &str = "version";
-pub const KAFKA_QUEUE_DIR: &str = "queue_dir";
+pub(crate) const KAFKA_BROKERS: &str = "brokers";
+pub(crate) const KAFKA_TOPIC: &str = "topic";
+pub(crate) const KAFKA_TLS: &str = "tls";
+pub(crate) const KAFKA_TLS_SKIP_VERIFY: &str = "tls_skip_verify";
+pub(crate) const KAFKA_TLS_CLIENT_AUTH: &str = "tls_client_auth";
+pub(crate) const KAFKA_SASL: &str = "sasl";
+pub(crate) const KAFKA_SASL_USERNAME: &str = "sasl_username";
+pub(crate) const KAFKA_SASL_PASSWORD: &str = "sasl_password";
+pub(crate) const KAFKA_SASL_MECHANISM: &str = "sasl_mechanism";
+pub(crate) const KAFKA_CLIENT_TLS_CERT: &str = "client_tls_cert";
+pub(crate) const KAFKA_CLIENT_TLS_KEY: &str = "client_tls_key";
+pub(crate) const KAFKA_VERSION: &str = "version";
+pub(crate) const KAFKA_QUEUE_DIR: &str = "queue_dir";
 pub(crate) const KAFKA_QUEUE_SIZE: &str = "queue_size";
 
 pub(crate) const ENV_LOGGER_WEBHOOK_ENABLE: &str = "S3LITE_LOGGER_WEBHOOK_ENABLE";
@@ -69,20 +69,20 @@ pub(crate) const ENV_AUDIT_WEBHOOK_MAX_RETRY: &str = "S3LITE_AUDIT_WEBHOOK_MAX_R
 pub(crate) const ENV_AUDIT_WEBHOOK_RETRY_INTERVAL: &str = "S3LITE_AUDIT_WEBHOOK_RETRY_INTERVAL";
 pub(crate) const ENV_AUDIT_WEBHOOK_HTTP_TIMEOUT: &str = "S3LITE_AUDIT_WEBHOOK_HTTP_TIMEOUT";
 
-pub const ENV_KAFKA_ENABLE: &str = "S3LITE_AUDIT_KAFKA_ENABLE";
-pub const ENV_KAFKA_BROKERS: &str = "S3LITE_AUDIT_KAFKA_BROKERS";
-pub const ENV_KAFKA_TOPIC: &str = "S3LITE_AUDIT_KAFKA_TOPIC";
-pub const ENV_KAFKA_TLS: &str = "S3LITE_AUDIT_KAFKA_TLS";
-pub const ENV_KAFKA_TLS_SKIP_VERIFY: &str = "S3LITE_AUDIT_KAFKA_TLS_SKIP_VERIFY";
-pub const ENV_KAFKA_TLS_CLIENT_AUTH: &str = "S3LITE_AUDIT_KAFKA_TLS_CLIENT_AUTH";
-pub const ENV_KAFKA_SASL_ENABLE: &str = "S3LITE_AUDIT_KAFKA_SASL";
-pub const ENV_KAFKA_SASL_USERNAME: &str = "S3LITE_AUDIT_KAFKA_SASL_USERNAME";
-pub const ENV_KAFKA_SASL_PASSWORD: &str = "S3LITE_AUDIT_KAFKA_SASL_PASSWORD";
-pub const ENV_KAFKA_SASL_MECHANISM: &str = "S3LITE_AUDIT_KAFKA_SASL_MECHANISM";
-pub const ENV_KAFKA_CLIENT_TLS_CERT: &str = "S3LITE_AUDIT_KAFKA_CLIENT_TLS_CERT";
-pub const ENV_KAFKA_CLIENT_TLS_KEY: &str = "S3LITE_AUDIT_KAFKA_CLIENT_TLS_KEY";
-pub const ENV_KAFKA_VERSION: &str = "S3LITE_AUDIT_KAFKA_VERSION";
-pub const ENV_KAFKA_QUEUE_DIR: &str = "S3LITE_AUDIT_KAFKA_QUEUE_DIR";
+pub(crate) const ENV_KAFKA_ENABLE: &str = "S3LITE_AUDIT_KAFKA_ENABLE";
+pub(crate) const ENV_KAFKA_BROKERS: &str = "S3LITE_AUDIT_KAFKA_BROKERS";
+pub(crate) const ENV_KAFKA_TOPIC: &str = "S3LITE_AUDIT_KAFKA_TOPIC";
+pub(crate) const ENV_KAFKA_TLS: &str = "S3LITE_AUDIT_KAFKA_TLS";
+pub(crate) const ENV_KAFKA_TLS_SKIP_VERIFY: &str = "S3LITE_AUDIT_KAFKA_TLS_SKIP_VERIFY";
+pub(crate) const ENV_KAFKA_TLS_CLIENT_AUTH: &str = "S3LITE_AUDIT_KAFKA_TLS_CLIENT_AUTH";
+pub(crate) const ENV_KAFKA_SASL_ENABLE: &str = "S3LITE_AUDIT_KAFKA_SASL";
+pub(crate) const ENV_KAFKA_SASL_USERNAME: &str = "S3LITE_AUDIT_KAFKA_SASL_USERNAME";
+pub(crate) const ENV_KAFKA_SASL_PASSWORD: &str = "S3LITE_AUDIT_KAFKA_SASL_PASSWORD";
+pub(crate) const ENV_KAFKA_SASL_MECHANISM: &str = "S3LITE_AUDIT_KAFKA_SASL_MECHANISM";
+pub(crate) const ENV_KAFKA_CLIENT_TLS_CERT: &str = "S3LITE_AUDIT_KAFKA_CLIENT_TLS_CERT";
+pub(crate) const ENV_KAFKA_CLIENT_TLS_KEY: &str = "S3LITE_AUDIT_KAFKA_CLIENT_TLS_KEY";
+pub(crate) const ENV_KAFKA_VERSION: &str = "S3LITE_AUDIT_KAFKA_VERSION";
+pub(crate) const ENV_KAFKA_QUEUE_DIR: &str = "S3LITE_AUDIT_KAFKA_QUEUE_DIR";
 pub(crate) const ENV_KAFKA_QUEUE_SIZE: &str = "S3LITE_AUDIT_KAFKA_QUEUE_SIZE";
 
 pub(crate) const LOGGER_TARGET_NAME_PREFIX: &str = "logger-";
@@ -186,7 +186,7 @@ pub fn new_config() -> Config {
     }
 }
 
-pub fn get_cfg_val(env_name: &str, key: &str, default_value: &str) -> String {
+pub(crate) fn get_cfg_val(env_name: &str, key: &str, default_value: &str) -> String {
     let mut env_name = env_name.to_string();
     if key != config::DEFAULT {
         env_name = env_name + config::DEFAULT + key;

@@ -44,7 +44,7 @@ macro_rules! sn {
 
 // STS API version.
 pub(crate) const STS_API_VERSION: &str = "2011-06-15";
-pub const STS_VERSION: &str = "Version";
+pub(crate) const STS_VERSION: &str = "Version";
 pub(crate) const STS_ACTION: &str = "Action";
 pub(crate) const STS_POLICY: &str = "Policy";
 pub(crate) const STS_TOKEN: &str = "Token";
@@ -67,7 +67,7 @@ pub(crate) const ASSUME_ROLE: &str = "AssumeRole";
 
 // JWT claim keys
 pub use s3lite_types::reloc::iam::EXP_CLAIM;
-pub const AUD_CLAIM: &str = "aud";
+pub(crate) const AUD_CLAIM: &str = "aud";
 pub(crate) const ISS_CLAIM: &str = "iss";
 
 

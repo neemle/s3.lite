@@ -32,7 +32,7 @@ pub(super) fn transport_root_c_as(_transport: &Option<reqwest::Client>) -> Optio
 
 pub(crate) const FORMAT_NAMESPACE: &str = "namespace";
 
-pub const LOG_SUBSYS: &str = "notify";
+pub(crate) const LOG_SUBSYS: &str = "notify";
 
 pub fn log_once_if(ctx: &Ctx, err: Option<&Error>, id: &str, err_kind: &[&str]) {
     logger::log_once_if(ctx, LOG_SUBSYS, err, id, err_kind);

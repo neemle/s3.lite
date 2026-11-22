@@ -3,5 +3,5 @@
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
-pub mod csvparser;
+pub(crate) mod csvparser;
 pub(crate) mod participle;

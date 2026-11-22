@@ -4,17 +4,17 @@ use super::server::{Reply, ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
 use crate::cmd::*;
 use std::sync::Arc;
 
-pub const FORM: &str = "application/x-www-form-urlencoded";
+pub(crate) const FORM: &str = "application/x-www-form-urlencoded";
 
 /// A policy that allows every admin action and no S3 action: an administrator who is not the owner.
 pub(crate) const ADMIN_POLICY: &str = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["admin:*"]}]}"#;
 
 /// A policy that allows to read objects only.
-pub const READ_POLICY: &str = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::*"]}]}"#;
+pub(crate) const READ_POLICY: &str = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::*"]}]}"#;
 
 /// The credentials a call is signed with.
 #[derive(Clone, Debug)]
-pub struct Who {
+pub(crate) struct Who {
     pub access_key: String,
     pub secret_key: String,
     pub session_token: String,
@@ -48,7 +48,7 @@ pub async fn add_user(server: &TestServer, name: &str, policy: Option<&str>) -> 
 }
 
 /// Attaches the policy to the user.
-pub async fn attach(server: &TestServer, user: &str, policy: &str) {
+pub(crate) async fn attach(server: &TestServer, user: &str, policy: &str) {
     let mapped = server.put(&format!("/api/v1/policy-mappings?policyName={policy}&userOrGroup={user}&isGroup=false"), "").await;
     assert_eq!(mapped.status, 200, "{}", mapped.text());
 }
@@ -64,7 +64,7 @@ pub(crate) async fn start_with_users(tag: &str) -> TestServer {
     server
 }
 
-pub fn element(body: &str, name: &str) -> String {
+pub(crate) fn element(body: &str, name: &str) -> String {
     let open = format!("<{name}>");
     let start = body.find(&open).unwrap_or_else(|| panic!("no <{name}> in {body}")) + open.len();
     let end = body[start..].find('<').unwrap() + start;
@@ -85,7 +85,7 @@ pub(crate) async fn assume_role(server: &TestServer, who: &Who, session_policy: 
 
 /// The service account that `maker` creates with the request body (an access key and a secret key are given to it when the
 /// body names none of them).
-pub async fn service_account(server: &TestServer, maker: &Who, body: serde_json::Value) -> Who {
+pub(crate) async fn service_account(server: &TestServer, maker: &Who, body: serde_json::Value) -> Who {
     let reply = send_as(server, maker, "PUT", "/api/v1/service-accounts", &body.to_string()).await;
     assert_eq!(reply.status, 200, "{body}: {}", reply.text());
     let credentials = &reply.json()["credentials"];

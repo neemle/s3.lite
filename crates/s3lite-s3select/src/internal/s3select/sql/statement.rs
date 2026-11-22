@@ -12,7 +12,7 @@ pub(crate) const BASE_TABLE_NAME: &str = "s3object";
 
 // SelectStatement is the top level parsed and analyzed structure
 #[derive(Debug, Clone)]
-pub struct SelectStatement {
+pub(crate) struct SelectStatement {
     select_ast: Select,
 
     // Analysis result of the statement: whether it aggregates the rows

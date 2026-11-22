@@ -18,7 +18,7 @@ use super::*;
 impl StorageRESTClient {
 
     // RenameFile - renames a file.
-    pub async fn rename_file(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
+    pub(crate) async fn rename_file(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
         let ctx: Ctx = ctx.clone();
         let (ctx, _cancel) = context_with_timeout(&ctx, self.host.drive_max_timeout());
 
@@ -39,7 +39,7 @@ impl StorageRESTClient {
             .map_err(to_storage_err)
     }
 
-    pub async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub(crate) async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         let ctx: Ctx = ctx.clone();
         let mut values = Values::new();
         values.set(STORAGE_REST_VOLUME, &volume);
@@ -66,7 +66,7 @@ impl StorageRESTClient {
         Ok(Box::new(verify_resp))
     }
 
-    pub async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
+    pub(crate) async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
         let ctx: Ctx = ctx.clone();
         let mut values = Values::new();
         values.set(STORAGE_REST_VOLUME, &volume);
@@ -84,7 +84,7 @@ impl StorageRESTClient {
         }
     }
 
-    pub async fn stat_info_file(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
+    pub(crate) async fn stat_info_file(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
         let ctx: Ctx = ctx.clone();
         let mut values = Values::new();
         values.set(STORAGE_REST_VOLUME, &volume);
@@ -102,7 +102,7 @@ impl StorageRESTClient {
 
     // CleanAbandonedData will read metadata of the object on disk
     // and delete any data directories and inline data that isn't referenced in metadata.
-    pub async fn clean_abandoned_data(&self, ctx: &Ctx, volume: String, path: String) -> Result<()> {
+    pub(crate) async fn clean_abandoned_data(&self, ctx: &Ctx, volume: String, path: String) -> Result<()> {
         let ctx: Ctx = ctx.clone();
         let mut values = Values::new();
         values.set(STORAGE_REST_VOLUME, &volume);
@@ -336,7 +336,7 @@ impl crate::cmd::storage_interface::StorageAPI for StorageRESTClient {
 
 // Lifetime erasure for the Box<dyn ..> parameters of the inherent WalkDir/CreateFile (Go has no borrow
 // checker here). The callee only uses the box for the duration of the awaited call.
-pub fn erase_writer_lifetime<'a>(w: &'a mut (dyn tokio::io::AsyncWrite + Unpin + Send)) -> Box<dyn tokio::io::AsyncWrite + Unpin + Send> {
+pub(crate) fn erase_writer_lifetime<'a>(w: &'a mut (dyn tokio::io::AsyncWrite + Unpin + Send)) -> Box<dyn tokio::io::AsyncWrite + Unpin + Send> {
     let boxed: Box<dyn tokio::io::AsyncWrite + Unpin + Send + 'a> = Box::new(w);
     // SAFETY(port): see above.
     unsafe { std::mem::transmute(boxed) }

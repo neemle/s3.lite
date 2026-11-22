@@ -36,7 +36,7 @@ impl SampleFamily {
         self
     }
 
-    pub(crate) fn sample(&self, kind: prom::Kind, value: f64, label_values: &[&str]) -> prom::Sample {
+    pub fn sample(&self, kind: prom::Kind, value: f64, label_values: &[&str]) -> prom::Sample {
         prom::Sample::new(prom::fq_name(self.namespace, self.subsystem, self.name), self.help, kind, value).labels(self.label_names, label_values)
     }
 

@@ -25,7 +25,7 @@ pub(crate) enum Schema {
 
 /// A decoded / to be encoded gob value. A struct holds its non zero fields by Go field name.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Val {
+pub(crate) enum Val {
     Bool(bool),
     Int(i64),
     Uint(u64),
@@ -67,7 +67,7 @@ fn put_bytes(out: &mut Vec<u8>, bytes: &[u8]) {
 
 /// Encoder keeps the types it has sent, like a `gob.Encoder`: the first value of a type is preceded by its definition.
 #[derive(Default)]
-pub struct Encoder {
+pub(crate) struct Encoder {
     ids: Vec<(String, i64)>,
 }
 

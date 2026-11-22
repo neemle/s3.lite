@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 pub const SIGN_V4_ALGORITHM: &str = "AWS4-HMAC-SHA256";
 pub(crate) const ISO8601_DATE_FORMAT: &str = "%Y%m%dT%H%M%SZ";
 pub(crate) const YYYYMMDD: &str = "%Y%m%d";
-pub const UNSIGNED_PAYLOAD: &str = "UNSIGNED-PAYLOAD";
+pub(crate) const UNSIGNED_PAYLOAD: &str = "UNSIGNED-PAYLOAD";
 pub(crate) const STREAMING_SIGN_ALGORITHM: &str = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD";
 pub(crate) const STREAMING_PAYLOAD_HDR: &str = "AWS4-HMAC-SHA256-PAYLOAD";
 pub const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
@@ -46,19 +46,19 @@ pub fn sum256(data: &[u8]) -> Vec<u8> {
     hasher.finalize().to_vec()
 }
 
-pub fn sum_hmac(key: &[u8], data: &[u8]) -> Vec<u8> {
+pub(crate) fn sum_hmac(key: &[u8], data: &[u8]) -> Vec<u8> {
     let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(key).expect("hmac accepts any key length");
     mac.update(data);
     mac.finalize().into_bytes().to_vec()
 }
 
 /// EncodePath (s3utils.EncodePath): percent-encode everything but unreserved characters and '/'.
-pub fn encode_path(text: &str) -> String {
+pub(crate) fn encode_path(text: &str) -> String {
     encode(text, false)
 }
 
 /// QueryEncode (s3utils.QueryEncode style) -- percent-encode everything but unreserved characters.
-pub fn encode_query_value(text: &str) -> String {
+pub(crate) fn encode_query_value(text: &str) -> String {
     encode(text, true)
 }
 
@@ -76,7 +76,7 @@ fn encode(text: &str, encode_slash: bool) -> String {
 }
 
 /// Returns the canonical query string (sorted, encoded).
-pub fn canonical_query(query: &[(String, String)]) -> String {
+pub(crate) fn canonical_query(query: &[(String, String)]) -> String {
     let mut pairs: Vec<(String, String)> = query.iter().map(|(k, value)| (encode_query_value(k), encode_query_value(value))).collect();
     pairs.sort();
     pairs.iter().map(|(k, value)| format!("{k}={value}")).collect::<Vec<_>>().join("&")
@@ -115,7 +115,7 @@ fn canonical_headers(request: &SignRequest, extra: &[(String, String)], ignored_
 
 /// The scope of a v4 signature: the day (`time`), the region and the service it is valid for.
 #[derive(Debug, Clone, Copy)]
-pub struct SigningScope<'a> {
+pub(crate) struct SigningScope<'a> {
     pub location: &'a str,
     pub time: &'a Timestamp,
     pub service_type: &'a str,
@@ -127,18 +127,18 @@ impl<'a> SigningScope<'a> {
     }
 
     /// `<date>/<location>/<service>/aws4_request`
-    pub fn scope(&self) -> String {
+    pub(crate) fn scope(&self) -> String {
         format!("{}/{}/{}/aws4_request", self.time.format(YYYYMMDD), self.location, self.service_type)
     }
 
-    pub fn signing_key(&self, secret: &str) -> Vec<u8> {
+    pub(crate) fn signing_key(&self, secret: &str) -> Vec<u8> {
         let date = sum_hmac(format!("AWS4{secret}").as_bytes(), self.time.format(YYYYMMDD).to_string().as_bytes());
         let location = sum_hmac(&date, self.location.as_bytes());
         let service = sum_hmac(&location, self.service_type.as_bytes());
         sum_hmac(&service, b"aws4_request")
     }
 
-    pub fn string_to_sign(&self, canonical_request: &str) -> String {
+    pub(crate) fn string_to_sign(&self, canonical_request: &str) -> String {
         let mut message = format!("{}\n{}\n", SIGN_V4_ALGORITHM, self.time.format(ISO8601_DATE_FORMAT));
         message.push_str(&self.scope());
         message.push('\n');
@@ -220,7 +220,7 @@ pub(crate) fn pre_sign_v4(request: &SignRequest, params: &SignParams<'_>, expire
 
 /// Seed signature of a streaming (aws-chunked) request: signs the headers with the streaming
 /// payload marker and returns the seed signature.
-pub fn streaming_sign_v4(request: &mut SignRequest, params: &SignParams<'_>, time: Timestamp) -> String {
+pub(crate) fn streaming_sign_v4(request: &mut SignRequest, params: &SignParams<'_>, time: Timestamp) -> String {
     request.set_header("X-Amz-Content-Sha256", STREAMING_SIGN_ALGORITHM);
     sign_v4_with(request, params, "s3", STREAMING_SIGN_ALGORITHM, time);
     let auth = request.header("Authorization").unwrap_or("").to_string();
@@ -228,7 +228,7 @@ pub fn streaming_sign_v4(request: &mut SignRequest, params: &SignParams<'_>, tim
 }
 
 /// StreamingReader state computing the aws-chunked framing of a payload.
-pub struct StreamingChunker {
+pub(crate) struct StreamingChunker {
     secret: String,
     location: String,
     time: Timestamp,
@@ -241,7 +241,7 @@ impl StreamingChunker {
     }
 
     /// Frames one chunk (empty `data` produces the final zero-length chunk).
-    pub fn chunk(&mut self, data: &[u8]) -> Vec<u8> {
+    pub(crate) fn chunk(&mut self, data: &[u8]) -> Vec<u8> {
         let scope = SigningScope::new(&self.location, &self.time, "s3");
         let sts = format!(
             "{}\n{}\n{}\n{}\n{}\n{}",

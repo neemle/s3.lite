@@ -137,7 +137,7 @@ impl<'a> PartsListing<'a> {
     }
 }
 
-pub(crate) async fn read_parts(disks: &[Option<Arc<dyn StorageAPI>>], bucket: &str, part_meta_paths: &[String], part_numbers: &[i32], read_quorum: isize) -> Result<Vec<ObjectPartInfo>> {
+pub async fn read_parts(disks: &[Option<Arc<dyn StorageAPI>>], bucket: &str, part_meta_paths: &[String], part_numbers: &[i32], read_quorum: isize) -> Result<Vec<ObjectPartInfo>> {
     let reported = read_parts_from_disks(disks, bucket, part_meta_paths, read_quorum).await?;
     let quorum = PartsQuorum { reported, part_meta_paths, part_numbers, read_quorum };
     Ok((0..part_meta_paths.len()).map(|index| quorum.part_in_quorum(index)).collect())

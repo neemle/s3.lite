@@ -127,7 +127,7 @@ impl ErasureObjects {
         futures::future::join_all(wg).await;
     }
 
-    pub(crate) async fn delete_all(&self, bucket: &str, prefix: &str) {
+    pub async fn delete_all(&self, bucket: &str, prefix: &str) {
         let mut wg = Vec::new();
         for disk in self.get_disks() {
             let Some(disk) = disk else {

@@ -107,7 +107,7 @@ pub struct LockOwner<'a> {
 }
 
 impl<'a> LockOwner<'a> {
-    pub fn request(self, is_read_lock: bool) -> LockRequest<'a> {
+    pub(crate) fn request(self, is_read_lock: bool) -> LockRequest<'a> {
         LockRequest { id: self.id, source: self.source, is_read_lock }
     }
 }

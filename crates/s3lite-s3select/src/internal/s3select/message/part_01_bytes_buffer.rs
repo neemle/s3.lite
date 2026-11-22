@@ -57,11 +57,11 @@ impl BytesBuffer {
         self.off = 0;
     }
 
-    pub fn truncate_to(&mut self, n: usize) {
+    pub(crate) fn truncate_to(&mut self, n: usize) {
         self.buf.truncate(self.off + n);
     }
 
-    pub fn write_string(&mut self, text: &str) {
+    pub(crate) fn write_string(&mut self, text: &str) {
         self.buf.extend_from_slice(text.as_bytes());
     }
 

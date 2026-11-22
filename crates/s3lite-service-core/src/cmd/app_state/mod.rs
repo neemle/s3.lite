@@ -8,18 +8,18 @@
 
 pub(crate) mod rt;
 pub(crate) mod cfg;
-pub(crate) mod iam;
-pub(crate) mod buckets;
+pub mod iam;
+pub mod buckets;
 pub mod notify;
-pub mod repl;
-pub(crate) mod ilm;
-pub mod tiers;
+pub(crate) mod repl;
+pub mod ilm;
+pub(crate) mod tiers;
 pub mod batch;
 pub mod scanner;
-pub(crate) mod heal;
+pub mod heal;
 pub(crate) mod infra;
 pub(crate) mod tele;
-pub mod life;
+pub(crate) mod life;
 
 pub use rt::*;
 pub use cfg::*;

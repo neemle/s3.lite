@@ -14,7 +14,7 @@ impl IAMObjectStore {
         self.obj_api.as_ref().unwrap().as_ref()
     }
 
-    pub(crate) fn revision_index(&self) -> Arc<IamRevisionIndex> { self.index.clone() }
+    pub fn revision_index(&self) -> Arc<IamRevisionIndex> { self.index.clone() }
 
     pub fn get_users_sys_type(&self) -> UsersSysType {
         self.users_sys_type.clone()

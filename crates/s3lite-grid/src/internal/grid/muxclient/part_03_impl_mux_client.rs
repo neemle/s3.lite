@@ -20,7 +20,7 @@ impl MuxClient {
     // response will send handleIncoming response to client.
     // may never block.
     // Should return whether the next call would block.
-    pub fn response(&self, seq: u32, mut response: Response) {
+    pub(crate) fn response(&self, seq: u32, mut response: Response) {
         if !self.check_seq(seq) {
             if let Some(message) = response.msg.take() {
                 put_byte_buffer(message);
@@ -46,7 +46,7 @@ impl MuxClient {
         self.check_seq(seq);
     }
 
-    pub fn pong(&self, message: PongMsg) {
+    pub(crate) fn pong(&self, message: PongMsg) {
         if message.not_found || message.err.is_some() {
             let mut error = anyhow!("remote terminated call");
             if let Some(failure) = &message.err {

@@ -84,7 +84,7 @@ impl Token {
 
 /// KeyFunc will be used by the Parse methods as a callback function to supply the key for verification.
 /// The function receives the parsed, but unverified Token.
-pub type Keyfunc<K> = dyn Fn(&Token) -> Result<K>;
+pub(crate) type Keyfunc<K> = dyn Fn(&Token) -> Result<K>;
 
 /// Parser is the token parser (Go: jwt.Parser).
 #[derive(Debug, Clone, Default)]

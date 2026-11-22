@@ -51,7 +51,7 @@ impl Destination {
 
     /// TargetArn returns true if arn format has prefix  "arn:minio:replication:::"
     /// used for multi-destination targets
-    pub fn target_arn(&self) -> bool {
+    pub(crate) fn target_arn(&self) -> bool {
         self.arn.starts_with(DESTINATION_ARN_SRV_PREFIX)
     }
 

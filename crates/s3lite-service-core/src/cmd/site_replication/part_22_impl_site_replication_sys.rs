@@ -231,7 +231,7 @@ impl SiteReplicatorCred {
         *self.secret_key.write() = secret_key.to_string();
     }
 
-    pub(crate) fn is_valid(&self) -> bool {
+    pub fn is_valid(&self) -> bool {
         !(*self.secret_key.read()).is_empty()
     }
 }

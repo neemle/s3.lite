@@ -163,7 +163,7 @@ impl IAMStoreSys {
     }
 
     // AddUser - adds/updates long term user account to storage.
-    pub(crate) async fn add_user(&self, ctx: &Ctx, access_key: &str, update_request: admin_types::AddOrUpdateUserReq) -> Result<Timestamp> {
+    pub async fn add_user(&self, ctx: &Ctx, access_key: &str, update_request: admin_types::AddOrUpdateUserReq) -> Result<Timestamp> {
         let mut cache = self.lock().await;
 
         cache.updated_at = Timestamp::now();

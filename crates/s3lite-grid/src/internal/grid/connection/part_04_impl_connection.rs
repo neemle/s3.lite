@@ -222,14 +222,14 @@ impl Connection {
         tokio::time::sleep(sleep).await;
     }
 
-    pub fn disconnected(&self) {
+    pub(crate) fn disconnected(&self) {
         self.outgoing.range(|_key, client| client.cancel_fn.cancel_with_cause(Some(err_disconnected())));
         self.outgoing.clear();
         self.in_stream.range(|_key, client| client.cancel());
         self.in_stream.clear();
     }
 
-    pub async fn receive(&self, connection: &mut NetConn, receiver: &mut dyn Receiver) -> Result<()> {
+    pub(crate) async fn receive(&self, connection: &mut NetConn, receiver: &mut dyn Receiver) -> Result<()> {
         let (bytes, op) = wsutil::read_data(connection, self.side).await?;
         if op != ws::OP_BINARY {
             return Err(anyhow!("unexpected connect response type {op:?}"));

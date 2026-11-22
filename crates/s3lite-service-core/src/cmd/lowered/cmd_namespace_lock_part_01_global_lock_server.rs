@@ -48,7 +48,7 @@ pub struct NsLockMap {
 }
 
 /// One request for a namespace lock: the resource, the kind of lock and for how long.
-pub(crate) struct LockRequest<'a> {
+pub struct LockRequest<'a> {
     pub volume: &'a str,
     pub path: &'a str,
     pub read_lock: bool,
@@ -80,7 +80,7 @@ impl NsLockMap {
     }
 
     /// Lock the namespace resource.
-    pub(crate) async fn lock(&self, ctx: &Ctx, request: &LockRequest<'_>) -> bool {
+    pub async fn lock(&self, ctx: &Ctx, request: &LockRequest<'_>) -> bool {
         let resource = path_join(&[request.volume, request.path]);
         let ns_lock = self.acquire_entry(&resource);
 

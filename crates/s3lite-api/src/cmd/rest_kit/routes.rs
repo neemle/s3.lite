@@ -24,7 +24,7 @@ pub struct RouteReq<'a> {
 type Matcher = Arc<dyn Fn(&RouteReq) -> bool + Send + Sync>;
 
 /// A handler written for axum types: the request view and the route variables in, the reply out.
-pub type Native = Arc<dyn Fn(RestReq, HashMap<String, String>) -> futures::future::BoxFuture<'static, Response> + Send + Sync>;
+pub(crate) type Native = Arc<dyn Fn(RestReq, HashMap<String, String>) -> futures::future::BoxFuture<'static, Response> + Send + Sync>;
 
 /// A query pattern: `key` must be present with a value that matches; a `{name:re}` template captures the value as `name`.
 struct QueryPattern {
@@ -58,13 +58,13 @@ fn query_pattern(key: &str, template: &str) -> QueryPattern {
 
 impl Entry {
     /// Adds query patterns, as `key, template` pairs.
-    pub fn queries(&mut self, pairs: &[&str]) -> &mut Entry {
+    pub(crate) fn queries(&mut self, pairs: &[&str]) -> &mut Entry {
         self.queries.extend(pairs.chunks_exact(2).map(|kv| query_pattern(kv[0], kv[1])));
         self
     }
 
     /// Adds a condition on the request head.
-    pub fn matcher(&mut self, f: impl Fn(&RouteReq) -> bool + Send + Sync + 'static) -> &mut Entry {
+    pub(crate) fn matcher(&mut self, f: impl Fn(&RouteReq) -> bool + Send + Sync + 'static) -> &mut Entry {
         self.matchers.push(Arc::new(f));
         self
     }
@@ -115,19 +115,19 @@ impl RouteTable {
     }
 
     /// A new route for the methods and the path (below the prefix; `{name}` is a path variable, `{name:.*}` the rest).
-    pub fn route(&mut self, methods: &[Method], path: &str) -> &mut Entry {
+    pub(crate) fn route(&mut self, methods: &[Method], path: &str) -> &mut Entry {
         let index = self.entries.len();
         self.entries.push(Entry { methods: methods.to_vec(), path: path.to_string(), queries: Vec::new(), matchers: Vec::new(), native: None, compress: true });
         &mut self.entries[index]
     }
 
     /// Traces (and counts) the calls of the handlers.
-    pub fn traced(&mut self, config: TraceCfg) {
+    pub(crate) fn traced(&mut self, config: TraceCfg) {
         self.trace = Some(config);
     }
 
     /// What the table claims, for a surface that shares its path space with another (the routes have literal paths).
-    pub fn claim(&self) -> Claim {
+    pub(crate) fn claim(&self) -> Claim {
         Claim { entries: Arc::new(self.entries.iter().map(Entry::shared).collect()) }
     }
 

@@ -12,7 +12,7 @@ impl Connection {
     // reconnected signals the connection has been reconnected.
     // It will close all active requests and streams.
     // caller *must* hold reconnectMu.
-    pub async fn reconnected(self: &Arc<Self>) {
+    pub(crate) async fn reconnected(self: &Arc<Self>) {
         self.update_state(STATE_CONNECTION_ERROR);
         self.reconnects.fetch_add(1, Ordering::SeqCst);
 
@@ -35,7 +35,7 @@ impl Connection {
         let _ = drain.await;
     }
 
-    pub fn update_state(&self, state: State) {
+    pub(crate) fn update_state(&self, state: State) {
         let _l = self.conn_change_l.lock();
 
         // We may have reads that aren't locked, so update atomically.

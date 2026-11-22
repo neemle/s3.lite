@@ -66,7 +66,7 @@ impl Replication {
         Replication { server, remote, arn }
     }
 
-    pub(crate) fn objects(&self) -> Arc<dyn ObjectLayer> {
+    pub fn objects(&self) -> Arc<dyn ObjectLayer> {
         self.server.objects()
     }
 
@@ -75,7 +75,7 @@ impl Replication {
     }
 
     /// The requests the remote has seen, as `METHOD target`.
-    pub(crate) fn requests(&self) -> Vec<String> {
+    pub fn requests(&self) -> Vec<String> {
         self.remote.fake.requests().iter().map(|request| format!("{} {}", request.method, request.target)).collect()
     }
 

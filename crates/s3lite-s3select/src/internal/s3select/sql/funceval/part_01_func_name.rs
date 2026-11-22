@@ -49,7 +49,7 @@ fn eval_simple_fn(func: SimpleFunc, mut arg_vals: Vec<Box<Value>>) -> Result<Box
     }
 }
 
-pub fn coalesce(args: Vec<Box<Value>>) -> Result<Box<Value>> {
+pub(crate) fn coalesce(args: Vec<Box<Value>>) -> Result<Box<Value>> {
     for arg in args.into_iter() {
         if arg.is_null() {
             continue;

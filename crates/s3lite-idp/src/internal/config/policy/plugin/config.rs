@@ -12,7 +12,7 @@ const AUTHORIZATION_TIMEOUT: Duration = Duration::from_secs(60);
 
 // Authorization Plugin config and env variables
 pub const URL: &str = "url";
-pub const AUTH_TOKEN: &str = "auth_token";
+pub(crate) const AUTH_TOKEN: &str = "auth_token";
 pub(crate) const ENABLE_HTTP2: &str = "enable_http2";
 
 

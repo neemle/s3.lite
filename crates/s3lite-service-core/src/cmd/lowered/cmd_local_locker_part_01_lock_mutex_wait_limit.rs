@@ -94,7 +94,7 @@ impl UidIndex {
         self.resources_by_uid.get(uid)
     }
 
-    pub(crate) fn take(&mut self, uid: &str) -> Option<Vec<String>> {
+    pub fn take(&mut self, uid: &str) -> Option<Vec<String>> {
         self.resources_by_uid.remove(uid)
     }
 }
@@ -150,7 +150,7 @@ pub(crate) enum Removal {
     Removed,
 }
 
-pub(crate) fn now_nanos() -> i64 {
+pub fn now_nanos() -> i64 {
     utc_now().timestamp_nanos_opt().unwrap_or(0)
 }
 
@@ -567,7 +567,7 @@ impl LocalLocker {
     }
 
     // IsLocal - local locker returns true.
-    pub(crate) fn is_local(&self) -> bool {
+    pub fn is_local(&self) -> bool {
         true
     }
 

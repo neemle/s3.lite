@@ -22,11 +22,11 @@ use tower::ServiceExt;
 
 pub const ROOT_ACCESS_KEY: &str = "rootaccesskey";
 pub const ROOT_SECRET_KEY: &str = "rootsecretkey1234";
-pub const REGION: &str = "us-east-1";
+pub(crate) const REGION: &str = "us-east-1";
 const DRIVES: usize = 4;
 
 /// What a call got back: status and the whole body.
-pub struct Reply {
+pub(crate) struct Reply {
     pub status: u16,
     pub body: bytes::Bytes,
 }
@@ -42,7 +42,7 @@ impl Reply {
 }
 
 /// One signed call.
-pub struct Call<'a> {
+pub(crate) struct Call<'a> {
     method: &'a str,
     path_and_query: &'a str,
     body: Vec<u8>,
@@ -52,7 +52,7 @@ pub struct Call<'a> {
 }
 
 /// How a test server starts.
-pub struct Setup {
+pub(crate) struct Setup {
     /// The pools of four drives each.
     pub pools: usize,
     /// Lines of the server config (`sub-system key=value ...`), set before the identity providers initialize.
@@ -145,7 +145,7 @@ impl TestServer {
     }
 
     /// The internal S3 client of the server (the root user, over the address of the listener), as the boot makes it.
-    pub fn s3_client(&self) -> Arc<s3c::Client> {
+    pub(crate) fn s3_client(&self) -> Arc<s3c::Client> {
         self.app.rt.srv_client.read().clone().expect("the server listens")
     }
 
@@ -216,7 +216,7 @@ impl TestServer {
 
     /// Sends an unsigned `POST /` whose parameters are in the query, as the logins by certificate and by custom token send them;
     /// with certificates (DER, leaf first) the request arrives on a TLS connection whose client sent them.
-    pub(crate) async fn send_unsigned_sts_query(&self, query: &str, certificates: Option<Vec<Vec<u8>>>) -> Reply {
+    pub async fn send_unsigned_sts_query(&self, query: &str, certificates: Option<Vec<Vec<u8>>>) -> Reply {
         let mut metadata = crate::internal::http::ConnMeta::detached();
         metadata.tls = certificates.map(|certificates| s3lite_tlskit::TlsConnInfo { peer_certificates: certificates.into_iter().map(rustls::pki_types::CertificateDer::from).collect(), ..Default::default() });
         let mut request = http::Request::builder().method("POST").uri(format!("/?{query}")).header("host", "127.0.0.1:9000").header("content-type", "application/x-www-form-urlencoded").body(Body::empty()).unwrap();
@@ -256,7 +256,7 @@ impl TestServer {
         self.send(self.call("PUT", path).body(body)).await
     }
 
-    pub async fn post(&self, path: &str, body: impl Into<Vec<u8>>) -> Reply {
+    pub(crate) async fn post(&self, path: &str, body: impl Into<Vec<u8>>) -> Reply {
         self.send(self.call("POST", path).body(body)).await
     }
 

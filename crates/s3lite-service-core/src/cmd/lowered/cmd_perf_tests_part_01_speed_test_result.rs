@@ -128,7 +128,7 @@ impl SpeedTestRun {
     }
 
     /// Ends the phase; the first error that is not the phase's own end is the failure of the test.
-    pub(crate) fn fail(&self, phase_ctx: &Ctx, error: &Error) {
+    pub fn fail(&self, phase_ctx: &Ctx, error: &Error) {
         if !context_canceled(phase_ctx) && !s3lite_ctx::is_canceled(error) {
             self.failure_once.call_once(|| {
                 *self.failure.lock() = error.to_string();
@@ -333,7 +333,7 @@ impl NetPerfRX {
     }
 
     /// The RX bytes and the time between the last peer to connect and the first one to disconnect.
-    pub(crate) fn sample(&self) -> (f64, chrono::Duration) {
+    pub fn sample(&self) -> (f64, chrono::Duration) {
         (self.rx_sample.load(Ordering::SeqCst) as f64, *self.first_to_disconnect.lock() - *self.last_to_connect.lock())
     }
 
@@ -361,7 +361,7 @@ impl NetperfReader {
         Arc::new(NetperfReader { bytes_sent: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf })
     }
 
-    pub(crate) fn read_into(&self, bytes: &mut [u8]) -> std::io::Result<usize> {
+    pub fn read_into(&self, bytes: &mut [u8]) -> std::io::Result<usize> {
         if self.eof.is_cancelled() {
             return Ok(0); // io.EOF
         }

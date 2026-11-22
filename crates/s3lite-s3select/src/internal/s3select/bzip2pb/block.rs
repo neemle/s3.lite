@@ -485,7 +485,7 @@ fn run_length_decode(tt: &[u32], mut t_pos: u32) -> Vec<u8> {
 }
 
 /// A decoded block: its bytes (also when the block is bad: whatever ReadAll returned) and the error.
-pub struct Decoded {
+pub(crate) struct Decoded {
     pub data: Vec<u8>,
     pub err: Option<String>,
 }

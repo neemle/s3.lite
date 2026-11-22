@@ -8,7 +8,7 @@ use chrono::{Datelike, NaiveDate, TimeZone, Timelike};
 mod tests;
 
 /// A timestamp with the zone offset it was written with.
-pub type Time = chrono::DateTime<chrono::FixedOffset>;
+pub(crate) type Time = chrono::DateTime<chrono::FixedOffset>;
 
 pub(crate) const LAYOUT_YEAR: &str = "2006T";
 pub(crate) const LAYOUT_MONTH: &str = "2006-01T";

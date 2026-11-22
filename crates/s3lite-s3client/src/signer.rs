@@ -129,7 +129,7 @@ pub(crate) struct SigningScope<'a> {
 }
 
 impl<'a> SigningScope<'a> {
-    pub(crate) fn new(location: &'a str, time: &'a Timestamp, service_type: &'a str) -> SigningScope<'a> {
+    pub fn new(location: &'a str, time: &'a Timestamp, service_type: &'a str) -> SigningScope<'a> {
         SigningScope { location, time, service_type }
     }
 
@@ -218,7 +218,7 @@ pub(crate) struct StreamingChunker {
 }
 
 impl StreamingChunker {
-    pub(crate) fn new(secret: &str, location: &str, time: Timestamp, seed_signature: &str) -> StreamingChunker {
+    pub fn new(secret: &str, location: &str, time: Timestamp, seed_signature: &str) -> StreamingChunker {
         StreamingChunker { secret: secret.to_string(), location: location.to_string(), time, prev_signature: seed_signature.to_string() }
     }
 

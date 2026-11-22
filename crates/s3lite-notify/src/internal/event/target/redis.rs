@@ -27,22 +27,22 @@ use std::path::Path;
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // Redis constants
-pub const REDIS_FORMAT: &str = "format";
-pub const REDIS_ADDRESS: &str = "address";
-pub const REDIS_PASSWORD: &str = "password";
-pub const REDIS_USER: &str = "user";
-pub const REDIS_KEY: &str = "key";
-pub const REDIS_QUEUE_DIR: &str = "queue_dir";
-pub const REDIS_QUEUE_LIMIT: &str = "queue_limit";
+pub(crate) const REDIS_FORMAT: &str = "format";
+pub(crate) const REDIS_ADDRESS: &str = "address";
+pub(crate) const REDIS_PASSWORD: &str = "password";
+pub(crate) const REDIS_USER: &str = "user";
+pub(crate) const REDIS_KEY: &str = "key";
+pub(crate) const REDIS_QUEUE_DIR: &str = "queue_dir";
+pub(crate) const REDIS_QUEUE_LIMIT: &str = "queue_limit";
 
-pub const ENV_REDIS_ENABLE: &str = "S3LITE_NOTIFY_REDIS_ENABLE";
-pub const ENV_REDIS_FORMAT: &str = "S3LITE_NOTIFY_REDIS_FORMAT";
-pub const ENV_REDIS_ADDRESS: &str = "S3LITE_NOTIFY_REDIS_ADDRESS";
-pub const ENV_REDIS_PASSWORD: &str = "S3LITE_NOTIFY_REDIS_PASSWORD";
-pub const ENV_REDIS_USER: &str = "S3LITE_NOTIFY_REDIS_USER";
-pub const ENV_REDIS_KEY: &str = "S3LITE_NOTIFY_REDIS_KEY";
-pub const ENV_REDIS_QUEUE_DIR: &str = "S3LITE_NOTIFY_REDIS_QUEUE_DIR";
-pub const ENV_REDIS_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_REDIS_QUEUE_LIMIT";
+pub(crate) const ENV_REDIS_ENABLE: &str = "S3LITE_NOTIFY_REDIS_ENABLE";
+pub(crate) const ENV_REDIS_FORMAT: &str = "S3LITE_NOTIFY_REDIS_FORMAT";
+pub(crate) const ENV_REDIS_ADDRESS: &str = "S3LITE_NOTIFY_REDIS_ADDRESS";
+pub(crate) const ENV_REDIS_PASSWORD: &str = "S3LITE_NOTIFY_REDIS_PASSWORD";
+pub(crate) const ENV_REDIS_USER: &str = "S3LITE_NOTIFY_REDIS_USER";
+pub(crate) const ENV_REDIS_KEY: &str = "S3LITE_NOTIFY_REDIS_KEY";
+pub(crate) const ENV_REDIS_QUEUE_DIR: &str = "S3LITE_NOTIFY_REDIS_QUEUE_DIR";
+pub(crate) const ENV_REDIS_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_REDIS_QUEUE_LIMIT";
 
 // RedisArgs - Redis target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -67,7 +67,7 @@ pub struct RedisArgs {
 
 // RedisAccessEvent holds event log data and timestamp
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub struct RedisAccessEvent {
+pub(crate) struct RedisAccessEvent {
     #[serde(rename = "Event")]
     pub event: Vec<event::Event>,
     #[serde(rename = "EventTime")]
@@ -76,7 +76,7 @@ pub struct RedisAccessEvent {
 
 // TODO(port): redigo redis.Conn / redis.Pool -> `redis` crate; thin aliases kept so the structure matches.
 #[cfg(feature = "redis")]
-pub type RedisConn = ::redis::Connection;
+pub(crate) type RedisConn = ::redis::Connection;
 
 // redigo redis.Pool: a small idle-connection pool (MaxIdle / IdleTimeout / Dial / TestOnBorrow).
 #[cfg(feature = "redis")]
@@ -158,7 +158,7 @@ impl RedisArgs {
     }
 #[cfg(feature = "redis")]
 
-    pub fn validate_format(&self, connection: &mut RedisConn) -> Result<()> {
+    pub(crate) fn validate_format(&self, connection: &mut RedisConn) -> Result<()> {
         ::redis::cmd("TYPE").arg(&self.key).query::<String>(connection).map_err(Error::from).and_then(|type_available| {
             if type_available == "none" {
                 return Ok(());
@@ -270,7 +270,7 @@ impl RedisTarget {
         self.init_once.execute(|| self.init_redis())
     }
 
-    pub fn init_redis(&self) -> Result<()> {
+    pub(crate) fn init_redis(&self) -> Result<()> {
         self.pool
             .get_value()
             .and_then(|mut connection| {

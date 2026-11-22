@@ -7,7 +7,7 @@ use std::collections::HashSet as StringSet; // stands in for S3 client set.Strin
 
 // FilterRule - represents elements inside <FilterRule>...</FilterRule>
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FilterRule {
+pub(crate) struct FilterRule {
     #[serde(rename = "Name")]
     pub name: String,
     #[serde(rename = "Value")]
@@ -43,7 +43,7 @@ impl FilterRuleList {
     }
 
     // Pattern - returns pattern using prefix and suffix values.
-    pub fn pattern(&self) -> String {
+    pub(crate) fn pattern(&self) -> String {
         let mut prefix = String::new();
         let mut suffix = String::new();
 

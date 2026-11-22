@@ -25,7 +25,7 @@ impl AsyncRead for ResettingReader {
     }
 }
 
-pub struct ScriptedDrive {
+pub(crate) struct ScriptedDrive {
     name: String,
     faulty: bool,
     waiting: u32,
@@ -33,11 +33,11 @@ pub struct ScriptedDrive {
 }
 
 impl ScriptedDrive {
-    pub fn faulty(name: &str, waiting: u32) -> ScriptedDrive {
+    pub(crate) fn faulty(name: &str, waiting: u32) -> ScriptedDrive {
         ScriptedDrive { name: name.to_string(), faulty: true, waiting, stream_resets: false }
     }
 
-    pub fn healthy(name: &str, waiting: u32) -> ScriptedDrive {
+    pub(crate) fn healthy(name: &str, waiting: u32) -> ScriptedDrive {
         ScriptedDrive { name: name.to_string(), faulty: false, waiting, stream_resets: false }
     }
 

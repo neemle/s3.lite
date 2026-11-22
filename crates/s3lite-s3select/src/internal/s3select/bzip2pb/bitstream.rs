@@ -20,7 +20,7 @@ fn le32(bytes: &[u8]) -> u32 {
     u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
 }
 
-pub struct Tables {
+pub(crate) struct Tables {
     pretest: [bool; 256],
     first: HashMap<u32, u8>,
     second: HashMap<u32, u8>,
@@ -59,7 +59,7 @@ fn first_word_map(magic: &[u8; 6]) -> HashMap<u32, u8> {
 }
 
 /// Init: the three tables for the block magic (built once).
-pub fn tables() -> &'static Tables {
+pub(crate) fn tables() -> &'static Tables {
     static T: OnceLock<Tables> = OnceLock::new();
     T.get_or_init(|| {
         let mut t2 = [BLOCK_MAGIC[0], BLOCK_MAGIC[1], BLOCK_MAGIC[2]];
@@ -87,7 +87,7 @@ fn next_word(input: &[u8], pos: usize) -> u32 {
 }
 
 /// Scan: (byte offset, bit offset) of the first occurrence of the block magic, (-1, -1) if there is none.
-pub fn scan(input: &[u8]) -> (i64, i64) {
+pub(crate) fn scan(input: &[u8]) -> (i64, i64) {
     let tables = tables();
     let (mut pos, il) = (1usize, input.len());
     while pos + 4 <= il {
@@ -188,7 +188,7 @@ impl BitWriter {
         self.len_in_bits += len_bits;
     }
 
-    pub fn data(self) -> (Vec<u8>, usize) {
+    pub(crate) fn data(self) -> (Vec<u8>, usize) {
         (self.buf, self.len_in_bits)
     }
 }

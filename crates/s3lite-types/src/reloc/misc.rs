@@ -13,8 +13,8 @@ use s3lite_http::internal::http as xhttp;
 use const_format::concatcp;
 use crate::reloc::erasure::VERSION_PURGE_STATUS_KEY;
 
-pub const HTTP_SCHEME: &str = "http";
-pub const HTTPS_SCHEME: &str = "https";
+pub(crate) const HTTP_SCHEME: &str = "http";
+pub(crate) const HTTPS_SCHEME: &str = "https";
 
 // returns "https" if the tls boolean is true, "http" otherwise.
 pub fn get_url_scheme(tls: bool) -> String {
