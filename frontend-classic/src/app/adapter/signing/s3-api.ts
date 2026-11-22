@@ -3,7 +3,9 @@
 import { Injectable, inject } from '@angular/core';
 import { BucketEncryption, DefaultRetention, EncryptionXml, ObjectLockConfiguration, ObjectLockXml, VersioningStatus, VersioningXml } from '../s3-xml/bucket-config-xml';
 import { ListingCursor, ListingPage, ListingXml } from '../s3-xml/listing-xml';
+import { NotificationXml, Subscription } from '../s3-xml/notification-xml';
 import { TaggingXml } from '../s3-xml/object-config-xml';
+import { ReplicationDocument, ReplicationXml } from '../s3-xml/replication-xml';
 import { ApiError, SignedHttp } from './signed-http';
 
 /** What a listing asks for. */
@@ -127,5 +129,37 @@ export class S3Api {
       return;
     }
     await this.http.sendXml('PUT', `/${bucket}`, { query: { tagging: '' }, xml: TaggingXml.build(tags) });
+  }
+
+  /** The event subscriptions of a bucket (none when it has no notification document). */
+  async subscriptions(bucket: string): Promise<Subscription[]> {
+    const response = await this.http.send('GET', `/${bucket}`, { query: { notification: '' } });
+    return NotificationXml.parse(await response.text());
+  }
+
+  /** Replaces the event subscriptions of a bucket; none clears them. */
+  async setSubscriptions(bucket: string, subscriptions: readonly Subscription[]): Promise<void> {
+    await this.http.sendXml('PUT', `/${bucket}`, { query: { notification: '' }, xml: NotificationXml.build(subscriptions) });
+  }
+
+  /** The replication document of a bucket; a bucket without one has no rules. */
+  async replication(bucket: string): Promise<ReplicationDocument> {
+    try {
+      const response = await this.http.send('GET', `/${bucket}`, { query: { replication: '' } });
+      return ReplicationXml.parse(await response.text());
+    } catch (error) {
+      if (ApiError.hasCode(error, 'ReplicationConfigurationNotFoundError')) {
+        return { role: '', rules: [] };
+      }
+      throw error;
+    }
+  }
+
+  async setReplication(bucket: string, document: ReplicationDocument): Promise<void> {
+    await this.http.sendXml('PUT', `/${bucket}`, { query: { replication: '' }, xml: ReplicationXml.build(document) });
+  }
+
+  async deleteReplication(bucket: string): Promise<void> {
+    await this.http.send('DELETE', `/${bucket}`, { query: { replication: '' } });
   }
 }

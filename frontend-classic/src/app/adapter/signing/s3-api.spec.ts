@@ -15,6 +15,10 @@ import objectLockWithRule from '../fixtures/s3/object-lock-with-rule.json';
 import page1 from '../fixtures/s3/list-objects-page-1.json';
 import versionsPage1 from '../fixtures/s3/list-versions-page-1.json';
 import versioningEnabled from '../fixtures/s3/versioning-enabled.json';
+import notificationOne from '../fixtures/events/notification-one.json';
+import replicationAfterDelete from '../fixtures/replication/replication-after-delete.json';
+import replicationNoRole from '../fixtures/replication/replication-put-no-role.json';
+import replicationOne from '../fixtures/replication/replication-one.json';
 import { FetchStub, signInForTest } from '../testing/stub-fetch';
 import { S3Api } from './s3-api';
 
@@ -141,5 +145,36 @@ describe('S3Api', () => {
     expect(stub.calls[0]).toMatchObject({ method: 'PUT', target: '/b?tagging=' });
     expect(stub.calls[0].body).toContain('<Key>env</Key><Value>prod</Value>');
     expect(stub.calls[1]).toMatchObject({ method: 'DELETE', target: '/b?tagging=' });
+  });
+
+  it('reads and replaces the event subscriptions of a bucket (recorded document)', async () => {
+    const stub = new FetchStub([notificationOne, { status: 200, body: '' }]);
+    const subscriptions = await api.subscriptions('b');
+    expect(subscriptions).toHaveLength(1);
+    await api.setSubscriptions('b', subscriptions);
+    expect(stub.calls[0]).toMatchObject({ method: 'GET', target: '/b?notification=' });
+    expect(stub.calls[1]).toMatchObject({ method: 'PUT', target: '/b?notification=' });
+    expect(stub.calls[1].body).toContain('<Queue>arn:minio:sqs::1:webhook</Queue>');
+  });
+
+  it('reads the replication document of a bucket, and takes the answer "not found" as no rules (recorded answers)', async () => {
+    new FetchStub([replicationOne, replicationAfterDelete]);
+    expect((await api.replication('b')).rules.map((rule) => rule.id)).toEqual(['all']);
+    expect(await api.replication('b')).toEqual({ role: '', rules: [] });
+  });
+
+  it('passes on any other failure of the replication read', async () => {
+    new FetchStub([{ status: 500, body: '<Error><Code>InternalError</Code><Message>boom</Message></Error>' }]);
+    await expect(api.replication('b')).rejects.toMatchObject({ status: 500 });
+  });
+
+  it('writes the replication document with the role the server insists on, and removes it (recorded refusal)', async () => {
+    const stub = new FetchStub([{ status: 200, body: '' }, { status: 204, body: '' }, replicationNoRole]);
+    await api.setReplication('b', { role: '', rules: [] });
+    await api.deleteReplication('b');
+    expect(stub.calls[0]).toMatchObject({ method: 'PUT', target: '/b?replication=' });
+    expect(stub.calls[0].body).toContain('<Role></Role>');
+    expect(stub.calls[1]).toMatchObject({ method: 'DELETE', target: '/b?replication=' });
+    await expect(api.setReplication('b', { role: '', rules: [] })).rejects.toMatchObject({ status: 400, code: 'MalformedXML' });
   });
 });

@@ -4,6 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminApi } from './admin-api';
 import accountAdmin from './fixtures/account-admin.json';
+import targetsList from './fixtures/replication/targets-list.json';
+import targetsNone from './fixtures/replication/targets-none.json';
 import { SignedHttp } from './signing/signed-http';
 
 describe('AdminApi', () => {
@@ -45,5 +47,33 @@ describe('AdminApi', () => {
     expect(await api.probe('/api/v1/info')).toBeNull();
     json.mockRejectedValueOnce(new Error('denied'));
     expect(await api.probe('/api/v1/info')).toBeNull();
+  });
+
+  it('reads the state of the server', async () => {
+    json.mockResolvedValue({ sqsARN: ['arn:a'] });
+    expect(await api.info()).toEqual({ sqsARN: ['arn:a'] });
+    expect(json).toHaveBeenCalledWith('GET', '/api/v1/info');
+  });
+
+  it('restarts the server', async () => {
+    json.mockResolvedValue(undefined);
+    await api.restart();
+    expect(json).toHaveBeenCalledWith('POST', '/api/v1/service/restart');
+  });
+
+  it('lists the remote targets of a bucket (recorded answers), and takes null for none', async () => {
+    json.mockResolvedValueOnce(JSON.parse(targetsList.body)).mockResolvedValueOnce(JSON.parse(targetsNone.body));
+    expect((await api.replicationTargets('my bucket')).map((target) => target.targetbucket)).toEqual(['fx-dst', 'fx-loop-dst']);
+    expect(json).toHaveBeenCalledWith('GET', '/api/v1/buckets/my%20bucket/replication-targets');
+    expect(await api.replicationTargets('plain')).toEqual([]);
+  });
+
+  it('makes a remote target and answers its ARN, and removes it by ARN', async () => {
+    json.mockResolvedValueOnce({ arn: 'arn:x' }).mockResolvedValueOnce(undefined);
+    const target = { endpoint: 'h:9000', targetbucket: 't', secure: false, type: 'replication' as const };
+    expect(await api.setReplicationTarget('src', target)).toBe('arn:x');
+    expect(json).toHaveBeenCalledWith('PUT', '/api/v1/buckets/src/replication-targets', { body: target });
+    await api.removeReplicationTarget('src', 'arn:x');
+    expect(json).toHaveBeenLastCalledWith('DELETE', '/api/v1/buckets/src/replication-targets', { query: { arn: 'arn:x' } });
   });
 });

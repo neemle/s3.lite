@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) the s3.lite authors.
 import { Injectable, inject } from '@angular/core';
+import { TargetRecord } from './replication/target-records';
 import { SignedHttp } from './signing/signed-http';
 
 export interface BucketTagSet {
@@ -43,6 +44,15 @@ export interface AccountInfo {
   Buckets?: AccountBucket[] | null;
 }
 
+/** What `/api/v1/info` tells that the console reads: the ARNs of the event targets and the state of each target. */
+export interface ServerInfo {
+  sqsARN?: string[];
+  services?: {
+    /** One entry per service, naming the targets of the service with their state. */
+    notifications?: Record<string, Record<string, { status?: string }>[]>[];
+  };
+}
+
 /** The admin REST API (`/api/v1`) of the server: JSON over signed calls. */
 @Injectable({ providedIn: 'root' })
 export class AdminApi {
@@ -51,6 +61,16 @@ export class AdminApi {
   /** The account of the signed in user; the call also proves that the key pair is good. */
   account(): Promise<AccountInfo> {
     return this.http.json<AccountInfo>('GET', '/api/v1/account');
+  }
+
+  /** The state of the server. */
+  info(): Promise<ServerInfo> {
+    return this.http.json<ServerInfo>('GET', '/api/v1/info');
+  }
+
+  /** Restarts the server; it answers before it goes down. */
+  async restart(): Promise<void> {
+    await this.http.json('POST', '/api/v1/service/restart');
   }
 
   /** The hard quota of a bucket in bytes; 0 when there is none. */
@@ -71,5 +91,20 @@ export class AdminApi {
     } catch {
       return null;
     }
+  }
+
+  /** The remote replication targets of a bucket; a bucket without targets answers `null`. */
+  async replicationTargets(bucket: string): Promise<TargetRecord[]> {
+    return (await this.http.json<TargetRecord[] | null>('GET', `/api/v1/buckets/${encodeURIComponent(bucket)}/replication-targets`)) ?? [];
+  }
+
+  /** Makes a remote target for the bucket and answers its ARN (the ARN of an equal target that exists already). */
+  async setReplicationTarget(bucket: string, target: TargetRecord): Promise<string> {
+    const reply = await this.http.json<{ arn: string }>('PUT', `/api/v1/buckets/${encodeURIComponent(bucket)}/replication-targets`, { body: target });
+    return reply.arn;
+  }
+
+  async removeReplicationTarget(bucket: string, arn: string): Promise<void> {
+    await this.http.json('DELETE', `/api/v1/buckets/${encodeURIComponent(bucket)}/replication-targets`, { query: { arn } });
   }
 }

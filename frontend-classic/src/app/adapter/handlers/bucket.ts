@@ -9,6 +9,9 @@ import { MAX_LINK_SECONDS } from '../signing/s3-object-api';
 import { unsupported } from '../unsupported';
 import { bucketOf, readBucket } from './bucket-info';
 import { bucketAccessRoutes } from './bucket-access';
+import { bucketEventRoutes } from './bucket-events';
+import { bucketReplicationRoutes } from './bucket-replication';
+import { remoteBucketRoutes } from './remote-bucket';
 import { bucketSettingsRoutes } from './bucket-settings';
 import { listPoliciesOf } from './policy';
 
@@ -60,28 +63,17 @@ const listUsersWithAccessToBucket: Handler = async (call, client): Promise<strin
 /** The operations of the "bucket" tag of the console API. */
 export const bucketRoutes: readonly Route[] = [
   ...bucketAccessRoutes,
+  ...bucketEventRoutes,
+  ...bucketReplicationRoutes,
+  ...remoteBucketRoutes,
   ...bucketSettingsRoutes,
   { operation: 'ListPoliciesWithBucket', method: 'GET', pattern: '/bucket-policy/{bucket}', handler: listPoliciesWithBucket },
   { operation: 'ListUsersWithAccessToBucket', method: 'GET', pattern: '/bucket-users/{bucket}', handler: listUsersWithAccessToBucket },
   { operation: 'ListBuckets', method: 'GET', pattern: '/buckets', handler: listBuckets },
   { operation: 'MakeBucket', method: 'POST', pattern: '/buckets', handler: makeBucket },
-  unsupported('SetMultiBucketReplication', 'POST', '/buckets-replication'),
-  unsupported('DeleteAllReplicationRules', 'DELETE', '/buckets/{bucket_name}/delete-all-replication-rules'),
-  unsupported('DeleteSelectedReplicationRules', 'DELETE', '/buckets/{bucket_name}/delete-selected-replication-rules'),
-  unsupported('ListBucketEvents', 'GET', '/buckets/{bucket_name}/events'),
-  unsupported('CreateBucketEvent', 'POST', '/buckets/{bucket_name}/events'),
-  unsupported('DeleteBucketEvent', 'DELETE', '/buckets/{bucket_name}/events/{arn}'),
-  unsupported('GetBucketReplication', 'GET', '/buckets/{bucket_name}/replication'),
-  unsupported('DeleteBucketReplicationRule', 'DELETE', '/buckets/{bucket_name}/replication/{rule_id}'),
-  unsupported('GetBucketReplicationRule', 'GET', '/buckets/{bucket_name}/replication/{rule_id}'),
-  unsupported('UpdateMultiBucketReplication', 'PUT', '/buckets/{bucket_name}/replication/{rule_id}'),
   unsupported('GetBucketRewind', 'GET', '/buckets/{bucket_name}/rewind/{date}'),
   { operation: 'DeleteBucket', method: 'DELETE', pattern: '/buckets/{name}', handler: deleteBucket },
   { operation: 'BucketInfo', method: 'GET', pattern: '/buckets/{name}', handler: bucketInfo },
   { operation: 'GetMaxShareLinkExp', method: 'GET', pattern: '/buckets/max-share-exp', handler: getMaxShareLinkExp },
   unsupported('ListExternalBuckets', 'POST', '/list-external-buckets'),
-  unsupported('ListRemoteBuckets', 'GET', '/remote-buckets'),
-  unsupported('AddRemoteBucket', 'POST', '/remote-buckets'),
-  unsupported('RemoteBucketDetails', 'GET', '/remote-buckets/{name}'),
-  unsupported('DeleteRemoteBucket', 'DELETE', '/remote-buckets/{source-bucket-name}/{arn}'),
 ];

@@ -2,6 +2,11 @@
 // Copyright (c) the s3.lite authors.
 import { Injectable, inject } from '@angular/core';
 import { AdminApi } from './admin-api';
+import { ConfigApi } from './config/config-api';
+import { BucketSubscriptions } from './events/bucket-subscriptions';
+import { NotificationTargets } from './events/notification-targets';
+import { ReplicationRules } from './replication/replication-rules';
+import { ReplicationSetup } from './replication/replication-setup';
 import { GrantsBuilder } from './grants-builder';
 import { EffectivePolicy } from './identity/effective-policy';
 import { GroupMemberships } from './identity/group-memberships';
@@ -18,6 +23,11 @@ import { S3ObjectApi } from './signing/s3-object-api';
 @Injectable({ providedIn: 'root' })
 export class ServerClient {
   readonly admin = inject(AdminApi);
+  readonly config = inject(ConfigApi);
+  readonly notifications = inject(NotificationTargets);
+  readonly subscriptions = inject(BucketSubscriptions);
+  readonly replication = inject(ReplicationRules);
+  readonly replicationSetup = inject(ReplicationSetup);
   readonly identity = inject(IdentityApi);
   readonly memberships = inject(GroupMemberships);
   readonly effectivePolicy = inject(EffectivePolicy);

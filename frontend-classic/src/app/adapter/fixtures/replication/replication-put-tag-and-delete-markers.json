@@ -1,0 +1,1 @@
+{"status":400,"body":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>MalformedXML</Code><Message>Delete marker replication is not supported if any Tag filter is specified</Message><RequestId>18EA3B59C6791F6B</RequestId><Resource>/fx-src</Resource><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"}
