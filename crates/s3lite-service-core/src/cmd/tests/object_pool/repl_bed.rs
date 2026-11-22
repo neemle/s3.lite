@@ -9,7 +9,7 @@ use s3lite_ctx::Ctx;
 use s3lite_types::reloc::usage::{DeleteMarkerMTime, DeletedObject, ObjectToDelete, ObjectV};
 use std::sync::Arc;
 
-#[path = "../../../../tests/it/remote_s3.rs"]
+#[path = "../../../../../s3lite-services/tests/it/remote_s3.rs"]
 #[allow(dead_code)]
 pub mod remote_s3;
 

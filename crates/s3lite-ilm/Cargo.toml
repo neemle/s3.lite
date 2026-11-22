@@ -35,5 +35,8 @@ xxhash-rust = { workspace = true, features = ["xxh64", "xxh3"] }
 uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 
+[dev-dependencies]
+s3lite-errkit = { path = "../s3lite-errkit" }
+chrono = { workspace = true, features = ["serde"] }
 [lints]
 workspace = true

@@ -46,5 +46,9 @@ uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 chrono = { workspace = true, features = ["serde"] }
 subtle = { workspace = true }
 
+[dev-dependencies]
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+base64 = { workspace = true }
 [lints]
 workspace = true
