@@ -1,5 +1,7 @@
 //! Which restore attempt owns a generation of a version, what heal may copy of a restore status and what makes two entries
 //! of a version differ in their restore fields only.
+use crate::cmd::*;
+use crate::prelude::*;
 use super::super::*;
 use crate::prelude::*;
 use s3lite_types::cmd::FileInfo;

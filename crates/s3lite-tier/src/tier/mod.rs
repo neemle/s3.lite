@@ -6,5 +6,5 @@ mod part_02_impl_tier_config_mgr;
 mod part_03_load_tier_config;
 
 #[cfg(test)]
-pub mod tests;
+mod tests;
 pub use part_01_err_tier_missing_credentials::*;

@@ -12,4 +12,4 @@ pub use crate::cmd::ScannerMetric::*;
 
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

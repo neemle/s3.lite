@@ -12,4 +12,4 @@ pub use part_04_parse_bucket_target_config::*;
 pub use part_05_health_probe::*;
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

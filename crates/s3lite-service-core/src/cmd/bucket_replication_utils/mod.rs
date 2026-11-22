@@ -8,4 +8,4 @@ pub use part_01_t_is_zero::*;
 pub use part_02_impl_replication_state::*;
 pub use part_03_impl_resync_status_type::*;
 #[cfg(test)]
-pub mod tests;
+mod tests;

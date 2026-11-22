@@ -1,5 +1,7 @@
 //! The pure decisions of a native restore: when a staged copy may be published, what the published and the taken-back entries
 //! of a drive look like.
+use crate::cmd::*;
+use crate::prelude::*;
 use s3lite_types::cmd::FileInfo;
 use std::collections::HashMap;
 use std::collections::HashSet;

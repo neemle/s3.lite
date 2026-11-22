@@ -9,9 +9,9 @@ pub use part_01_sets_dsync_lockers::*;
 pub use part_02_new_erasure_sets::*;
 pub use part_03_list_deleted_buckets::*;
 #[cfg(test)]
-pub mod sets_tests;
+mod sets_tests;
 #[cfg(test)]
 #[allow(dead_code, reason = "a copy of the fixture of the object tests: only part of it is used here")]
 #[allow(clippy::duplicate_mod, reason = "the fixture of the object tests is private to them; this is the same file")]
 #[path = "../tests/object_pool/fixture.rs"]
-pub mod test_fixture;
+pub(crate) mod test_fixture;

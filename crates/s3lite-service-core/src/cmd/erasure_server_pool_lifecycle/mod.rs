@@ -8,4 +8,4 @@ pub use part_01_ctx_err::*;
 pub use part_02_authoritative_history::*;
 pub use part_03_lock_revisions_ordered::*;
 #[cfg(test)]
-pub mod lifecycle_tests;
+mod lifecycle_tests;

@@ -114,4 +114,4 @@ pub fn get_private_key_file(runtime: &RuntimeState) -> String {
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

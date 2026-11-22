@@ -338,4 +338,4 @@ const TARGET_REPLICATION_RESYNC_STATUS_FIELDS: &[msgp::FieldDecoder<TargetReplic
 // ===== HAND-PORTED
 #[cfg(test)]
 #[path = "bucket_replication_utils_gen_tests.rs"]
-pub mod tests;
+mod tests;

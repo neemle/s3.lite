@@ -163,4 +163,4 @@ pub fn load_bucket_replication_metrics(app: &AppState, ctx: &Ctx, metrics: &mut 
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

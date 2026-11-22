@@ -169,4 +169,4 @@ pub fn bucket_usage_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sampl
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

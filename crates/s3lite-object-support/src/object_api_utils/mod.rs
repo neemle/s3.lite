@@ -8,7 +8,7 @@ mod part_04_impl_get_object_reader;
 mod part_05_has_space_for;
 
 #[cfg(test)]
-pub mod tests;
+mod tests;
 pub use part_01_sys_meta_bucket::*;
 pub use part_02_clean_metadata_keys::*;
 pub use part_03_get_compressed_offsets::*;

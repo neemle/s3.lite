@@ -111,4 +111,4 @@ pub async fn metrics_authorize(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &Req
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

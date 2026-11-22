@@ -38,4 +38,4 @@ pub use part_17_impl_replication_pool::*;
 pub use part_18_ilm_expiry_replication::*;
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

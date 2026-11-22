@@ -9,10 +9,10 @@ mod part_05_eval_action_from_lifecycle;
 mod part_06_impl_dynamic_sleeper;
 
 #[cfg(test)]
-pub mod tests;
+mod tests;
 
 #[cfg(test)]
-pub mod gaps_tests;
+mod gaps_tests;
 pub use part_01_data_scanner_sleep_per_folder::*;
 pub use part_02_scan_data_folder::*;
 pub use part_04_scanner_item::*;

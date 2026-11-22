@@ -1,6 +1,8 @@
 //! The list quorum a client asks for and the choice of the drives whose counters of writes and deletes agree with most of the
 //! set, which a listing trusts.
 
+use crate::cmd::*;
+use crate::prelude::*;
 use s3lite_types::cmd::DiskInfo;
 fn info(writes: u64, deletes: u64, error: &str) -> DiskInfo {
     let mut info = DiskInfo::default();

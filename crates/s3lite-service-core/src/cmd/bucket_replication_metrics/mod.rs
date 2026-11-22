@@ -6,4 +6,4 @@ mod part_02_sma;
 pub use part_01_time_is_zero::*;
 pub use part_02_sma::*;
 #[cfg(test)]
-pub mod tests;
+mod tests;
