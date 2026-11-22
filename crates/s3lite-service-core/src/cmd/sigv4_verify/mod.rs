@@ -16,6 +16,3 @@ pub mod region;
 
 pub use region::{credential_region, signed_region};
 pub use crate::cmd::{Payload, Scope, check_claims_from_token, check_key_valid, region_matches, signed_header_names, verify_header_v4};
-pub use credentials::{check_claims_from_token, check_key_valid};
-pub use header::{Payload, Scope, signed_header_names, verify_header_v4};
-pub use region::{credential_region, region_matches, signed_region};
