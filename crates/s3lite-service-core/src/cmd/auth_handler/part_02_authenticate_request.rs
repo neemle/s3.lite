@@ -1,5 +1,3 @@
-use super::super::*;
-use super::*;
 use s3lite_types::reloc::api_errors::APIErrorCode;
 use crate::cmd::AuthCtx;
 use s3lite_types::reloc::api_errors::ERR_ACCESS_DENIED;
@@ -9,8 +7,6 @@ use crate::cmd::TagCtx;
 use crate::cmd::authorize_head_with_tags;
 use crate::cmd::authorize_request_with;
 use crate::cmd::get_condition_values_with_tags;
-use std::collections::HashMap;
-use s3lite_auth::auth;
 use crate::internal::logger;
 use s3lite_policy::domain::policy;
 use s3lite_ctx::Ctx;

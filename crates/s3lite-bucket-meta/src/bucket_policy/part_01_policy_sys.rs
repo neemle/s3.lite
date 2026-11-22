@@ -1,13 +1,8 @@
 use s3lite_service_core::cmd::BucketMetaSlot;
 use std::collections::HashMap;
 use s3lite_service_core::cmd::PolicySys;
-use std::sync::LazyLock;
 use s3lite_urlkit as url;
 use s3lite_auth::auth;
-use s3lite_service_core::internal::http as xhttp;
-use s3lite_service_core::internal::logger;
-use s3lite_policy::domain::policy;
-use s3lite_policy::domain::policy::condition;
 
  // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
 

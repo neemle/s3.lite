@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use super::*;
-use crate::prelude::*;
 use s3lite_sysio::fsmode::FileMode;
 use crate::cmd::RootXlStorageHost;
 use s3lite_types::cmd::StorageError;
@@ -15,10 +14,6 @@ use s3lite_xl_storage::cmd::remove_directory_tree;
 use s3lite_xl_storage::cmd::rename_all;
 use crate::cmd::rename_all_bucket_metacache;
 use crate::cmd::storage_log_if;
-use s3lite_kernel::domain::kernel::units;
-use s3lite_urlkit as url;
-use crate::internal::http as xhttp;
-use crate::internal::logger;
 
 
 

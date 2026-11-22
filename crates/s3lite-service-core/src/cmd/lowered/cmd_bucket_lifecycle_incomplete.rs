@@ -19,7 +19,6 @@ use s3lite_types::cmd::is_err_read_quorum;
 use s3lite_types::cmd::is_err_version_not_found;
 use s3lite_types::cmd::is_err_write_quorum;
 use s3lite_types::reloc::ilm::new_lifecycle_audit_event;
-use s3lite_types::reloc::iam::snapshot;
 use s3lite_ctx::Ctx;
 use std::sync::atomic::AtomicI64;
 use s3lite_bucket_rules::internal::bucket::lifecycle;

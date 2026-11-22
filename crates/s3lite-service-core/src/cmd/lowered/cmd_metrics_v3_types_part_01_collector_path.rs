@@ -1,15 +1,11 @@
 //! Items lowered out of `cmd/metrics_v3_types/part_01_collector_path` so that the crates form a DAG (services split, phase A).
 
 use std::sync::Arc;
-use s3lite_types::reloc::api_shapes::Bucket;
-use crate::cmd::MetricType::Counter;
-use crate::cmd::MetricType::Gauge;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use crate::cmd::MetricDescription;
 use crate::cmd::MetricName;
 use crate::cmd::MetricsCache;
-use crate::cmd::Loader::Plain;
 use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use crate::cmd::get_histogram_metrics;

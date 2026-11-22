@@ -7,12 +7,8 @@ use s3lite_ports::cmd::RemoteVersionID;
 use anyhow::Result;
 use crate::cmd::WarmBackendAzure;
 use s3lite_ports::cmd::WarmBackendGetOpts;
-use s3lite_xl_storage::cmd::remove_entries;
-use s3lite_admin_types as admin_types;
 use async_trait::async_trait;
-use object_store::azure::MicrosoftAzureBuilder;
 use std::collections::HashMap;
-use std::sync::Arc;
 
 
 

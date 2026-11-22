@@ -4,4 +4,3 @@
 pub mod part_01_default_monitor_new_disk_interval;
 pub mod part_02_init_auto_heal;
 pub use part_01_default_monitor_new_disk_interval::*;
-pub use part_02_init_auto_heal::*;

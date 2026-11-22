@@ -18,7 +18,6 @@ use futures::FutureExt;
 use rand::seq::SliceRandom;
 use std::ops::ControlFlow;
 use tokio::sync::mpsc;
-use super::*;
 
 // Heals one version of an object, where the object lives in the pool this erasure set belongs to.
 type HealInPool = Arc<dyn Fn(Ctx, String, String, String, admin_types::HealOpts) -> BoxFuture<'static, Result<admin_types::HealResultItem>> + Send + Sync>;

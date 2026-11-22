@@ -5,7 +5,6 @@ use std::sync::Arc;
 use crate::cmd::BLOCK_SIZE_V1;
 use s3lite_types::reloc::misc::BLOCK_SIZE_V2;
 use std::time::Duration;
-use crate::cmd::get_list_quorum;
 use crate::cmd::total_node_count;
 use parking_lot::RwLock as PLRwLock;
 use s3lite_config::internal::config::api;

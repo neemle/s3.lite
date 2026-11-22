@@ -1,5 +1,3 @@
-use super::super::*;
-use crate::prelude::*;
 use std::sync::Arc;
 use crate::cmd::BucketMetricsLoaderFn;
 use std::collections::HashMap;
@@ -11,7 +9,6 @@ use crate::cmd::MetricsCache;
 use crate::cmd::MetricsLoaderFn;
 use anyhow::Result;
 use s3lite_ctx::Ctx;
-use s3lite_promkit as prom;
 
 
 

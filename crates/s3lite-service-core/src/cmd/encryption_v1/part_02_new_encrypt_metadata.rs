@@ -1,6 +1,4 @@
 use super::super::*;
-use crate::prelude::*;
-use super::*;
 use crate::cmd::ENCRYPT_BUFFER_SIZE;
 use crate::cmd::ENCRYPT_BUFFER_THRESHOLD;
 use std::collections::HashMap;
@@ -13,9 +11,6 @@ use crate::cmd::new_encrypt_metadata_with;
 use crate::cmd::new_encrypt_reader;
 use crate::cmd::parse_sse_customer_request;
 use std::io::Read;
-use tokio_util::sync::CancellationToken;
-use s3lite_kernel::domain::kernel::pathx;
-use s3lite_sio as sio;
 use s3lite_crypto::internal::crypto;
 use s3lite_crypto::internal::kms;
 

@@ -3,7 +3,6 @@ use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 use s3lite_ctx::Ctx;
 
  // Go stdlib errors: Is, As

@@ -37,7 +37,6 @@ use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 use s3lite_admin_types as admin_types;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
-use ScannerMetric::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 #[repr(u8)]

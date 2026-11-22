@@ -4,13 +4,7 @@ use s3lite_service_core::cmd::BucketLoads;
 use s3lite_service_core::cmd::BucketMetadataSys;
 use s3lite_service_core::cmd::BucketMetadataSysData;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
-use s3lite_rt::supervisor::spawn_supervised;
 use parking_lot::RwLock as RWMutex;
-use rand::RngExt;
-use s3lite_ctx::Ctx;
-use s3lite_admin_types as admin_types;
-use s3lite_s3client::pkg::set;
-use s3lite_service_core::internal::logger;
 
 
 // NewBucketMetadataSys - creates the bucket metadata system of the given state; it reports to its notifiers.

@@ -4,7 +4,6 @@ use crate::COMP_PAD_ENCRYPTED;
 use anyhow::Result;
 use anyhow::anyhow;
 use s3lite_service_core::cmd::metadata_encrypter;
-use std::sync::Arc;
 use std::sync::LazyLock;
 use rand::{RngExt, SeedableRng};
 use s3lite_crypto::internal::crypto;

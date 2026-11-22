@@ -22,7 +22,6 @@ use crate::internal::http as xhttp;
 use s3lite_s3client::pkg::tags;
 use crate::cmd::mime_words::{B_ENCODING, Q_ENCODING};
 use s3lite_ctx::Ctx;
-use s3lite_xmlio as xml;
 
 // Returns a hexadecimal representation of time at the
 // time response is sent to the client.

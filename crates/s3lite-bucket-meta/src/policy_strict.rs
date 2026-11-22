@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use anyhow::Result;
 use s3lite_service_core::cmd::validate_strict_iam_policy_wire;
-use serde_json::value::RawValue;
 use s3lite_policy::domain::policy;
 
 /// The largest bucket policy document (AWS: 20 KiB).

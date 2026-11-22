@@ -6,7 +6,6 @@ use anyhow::Result;
 use s3lite_ctx::Ctx;
 // "context"
 // "internal/bucket/lifecycle"
-use s3lite_bucket_rules::internal::bucket::lifecycle;
 
 #[derive(Debug, Clone, Default)]
 pub struct Jentry {

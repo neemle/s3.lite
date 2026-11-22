@@ -7,5 +7,4 @@ pub mod part_03_new_heal_sequence;
 pub mod part_04_impl_heal_sequence;
 pub mod part_05_impl_heal_sequence;
 pub use part_01_heal_status_summary::*;
-pub use part_02_impl_all_heal_state::*;
 pub use part_03_new_heal_sequence::*;

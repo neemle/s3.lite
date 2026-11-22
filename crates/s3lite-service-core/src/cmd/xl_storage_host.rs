@@ -16,7 +16,6 @@ use crate::cmd::RootEngineHost;
 use crate::cmd::RootXlStorageHost;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_types::reloc::erasure::WalkDirOptions;
-use s3lite_types::cmd::XlMetaSettings;
 use s3lite_xl_storage::cmd::XlStorage;
 use crate::cmd::bg_format_erasure_cleanup_tmp;
 use s3lite_erasure::cmd::format_erasure_migrate;

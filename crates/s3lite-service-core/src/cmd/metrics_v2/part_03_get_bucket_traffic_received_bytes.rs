@@ -1,4 +1,3 @@
-use super::*;
 use crate::cmd::AVG_ACTIVE_WORKERS;
 use crate::cmd::BUCKET_METRIC_NAMESPACE;
 use crate::cmd::CLUSTER_METRIC_NAMESPACE;

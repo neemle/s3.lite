@@ -1,5 +1,3 @@
-use super::super::*;
-use super::*;
 use s3lite_types::reloc::api_errors::APIErrorCode;
 use crate::cmd::AuthCtx;
 use s3lite_types::reloc::api_errors::ERR_ACCESS_DENIED;

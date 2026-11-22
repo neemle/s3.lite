@@ -1,6 +1,5 @@
 //! PORT OF go-src/cmd/background-heal-ops.go (189 lines)
 #![warn(unused_must_use)]
-use s3lite_rt::supervisor::spawn_supervised;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
@@ -19,12 +18,8 @@ use s3lite_rt::supervisor::spawn_supervised;
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-use std::time::Duration;
 
-use s3lite_ctx::Ctx;
 
-use s3lite_admin_types as admin_types;
-use s3lite_kernel::pkg::env;
 
 
 

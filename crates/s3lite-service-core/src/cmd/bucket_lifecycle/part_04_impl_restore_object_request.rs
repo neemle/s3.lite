@@ -14,9 +14,6 @@ use s3lite_types::reloc::ilm::SelectParameters;
 use anyhow::anyhow;
 use crate::cmd::s3_log_if;
 use s3lite_ctx::Ctx;
-use s3lite_bucket_rules::internal::bucket::lifecycle;
-use s3lite_bucket_rules::internal::bucket::object::lock;
-use s3lite_bucket_rules::internal::bucket::replication;
 use crate::internal::http as xhttp;
 
 pub use s3lite_types::reloc::ilm::{RestoreObjStatus, ongoing_restore_obj, completed_restore_obj, parse_restore_obj_status, is_restored_object_on_disk};

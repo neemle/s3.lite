@@ -4,7 +4,6 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::internal::http as xhttp;
-use super::*;
 
 /// A version of an object: the address the restore code works on.
 #[derive(Clone, Copy)]

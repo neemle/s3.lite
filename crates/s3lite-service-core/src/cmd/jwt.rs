@@ -1,7 +1,5 @@
 //! PORT OF go-src/cmd/jwt.go (139 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 use crate::cmd::AuthCtx;
 use s3lite_rpc_proto::cmd::AuthTokenError;
 use std::time::Duration;
@@ -10,7 +8,6 @@ use crate::cmd::ReqHead;
 use anyhow::Result;
 use s3lite_types::reloc::iam::UserIdentity;
 use crate::cmd::get_session_token;
-use crate::cmd::sigv4_verify;
 use s3lite_ctx::Ctx;
 use crate::internal::http as xhttp;
 
@@ -142,4 +139,3 @@ async fn session_identity(auth: &AuthCtx<'_>, ctx: &Ctx, request: &ReqHead, clai
     let owner = !has_session_policy && auth.iam.active_cred.read().access_key == user_credentials.parent_user;
     Ok((user_credentials.groups, owner))
 }
-pub use s3lite_rpc_proto::cmd::auth_token_error::*;

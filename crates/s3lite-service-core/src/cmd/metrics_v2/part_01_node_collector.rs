@@ -1,6 +1,4 @@
 use super::super::*;
-use crate::prelude::*;
-use super::*;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::MetricName;
@@ -41,7 +39,6 @@ use crate::cmd::new_srv_bucket_collector;
 use crate::cmd::new_srv_cluster_collector;
 use crate::cmd::new_srv_collector_node;
 use std::borrow::Cow;
-use s3lite_kernel::domain::kernel::cachevalue;
 
  // github.com/prometheus/client_golang/prometheus
  // github.com/prometheus/client_model/go

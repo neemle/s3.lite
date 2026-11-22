@@ -24,7 +24,6 @@ use s3lite_ports::cmd::HealingTracker;
 use s3lite_ports::cmd::LocalDrives;
 use s3lite_types::cmd::OperationTimedOut;
 use anyhow::Result;
-use crate::cmd::AutoHealError::RetryHealing;
 use s3lite_types::reloc::misc::SYS_CONFIG_PREFIX;
 use crate::cmd::SharedHealingTracker;
 use s3lite_types::cmd::StorageError;

@@ -1,6 +1,4 @@
 use super::super::*;
-use crate::prelude::*;
-use super::*;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use std::collections::HashMap;
@@ -10,12 +8,10 @@ use crate::cmd::TierConfigMgr;
 use crate::cmd::TransitionState;
 use crate::cmd::TransitionTask;
 use crate::cmd::new_expiry_state;
-use s3lite_rt::supervisor::spawn_supervised;
-use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicI64};
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
-use s3lite_kernel::domain::kernel::net as xnet;
 
 
 pub fn init_background_expiry(app: &'static AppState, ctx: Ctx, object_api: Arc<dyn ObjectLayer>) {

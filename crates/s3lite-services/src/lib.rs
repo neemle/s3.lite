@@ -16,7 +16,7 @@ pub mod cmd {
     pub use s3lite_listing::*;
     pub use s3lite_api_vocabulary::*;
     pub use s3lite_request_auth::*;
-    pub use s3lite_metrics_types::*;
+    
     pub use s3lite_metrics::*;
     pub use s3lite_scanner::*;
     pub use s3lite_bucket_meta::*;

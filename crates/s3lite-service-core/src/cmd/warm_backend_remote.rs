@@ -6,12 +6,9 @@ use s3lite_ports::cmd::RemoteVersionID;
 use anyhow::Result;
 use s3lite_ports::cmd::WarmBackendGetOpts;
 use crate::cmd::WarmBackendRemote;
-use s3lite_xl_storage::cmd::remove_entries;
 use async_trait::async_trait;
 use std::collections::HashMap;
-use s3lite_admin_types as admin_types;
 use s3lite_s3client as s3c;
-use s3lite_s3client::pkg::credentials;
 
 
 // var _ WarmBackend = (*warmBackendRemote)(nil)

@@ -6,9 +6,7 @@ use s3lite_config::internal::config::compress;
 use s3lite_etcd::internal::config::dns;
 use s3lite_crypto::internal::crypto;
 use s3lite_service_core::internal::http as xhttp;
-use s3lite_kernel::domain::kernel::bucketname;
 use s3lite_kernel::domain::kernel::wildcard;
-use s3lite_sio as sio;
 use s3lite_kernel::domain::kernel::net;
 
 

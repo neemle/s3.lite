@@ -1,6 +1,5 @@
 //! PORT OF go-src/cmd/veeam-sos-api.go (218 lines)
 #![warn(unused_must_use)]
-use s3lite_ctx::Ctx;
 
 // Copyright (c) 2015-2023 MinIO, Inc.
 //
@@ -9,7 +8,6 @@ use s3lite_ctx::Ctx;
 
 // "bytes", "context", "encoding/xml", "io", "os", "strings"
 // "internal/logger"
-use s3lite_service_core::internal::logger;
 
 
 

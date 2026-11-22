@@ -1,24 +1,11 @@
 use super::super::*;
-use crate::prelude::*;
-use super::*;
 use s3lite_types::reloc::api_errors::APIError;
 use s3lite_types::reloc::api_errors::APIErrorCode;
 use s3lite_types::reloc::api_errors::APIErrorResponse;
 use s3lite_types::reloc::api_errors::ERROR_CODES;
 use s3lite_types::reloc::api_errors::ERR_INTERNAL_ERROR;
-use s3lite_bucket_rules::internal::bucket::lifecycle;
-use s3lite_bucket_rules::internal::bucket::replication;
-use s3lite_bucket_rules::internal::bucket::versioning;
-use s3lite_crypto::internal::crypto;
-use s3lite_hash::internal::hash;
-use s3lite_crypto::internal::kms;
 use crate::internal::logger;
-use s3lite_s3client as s3c;
-use s3lite_s3client::pkg::tags;
-use s3lite_policy::domain::policy;
 use s3lite_ctx::Ctx;
-use s3lite_xmlio as xml;
-use s3lite_urlkit as url;
 
 
 

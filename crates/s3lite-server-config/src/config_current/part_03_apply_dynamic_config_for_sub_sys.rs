@@ -4,7 +4,6 @@ use serde::Deserialize;
 use anyhow::Result;
 use serde::Serialize;
 use s3lite_service_core::cmd::read_server_config_with;
-use s3lite_ctx::Ctx;
 use s3lite_admin_types as admin_types;
 use s3lite_service_core::internal::config;
 

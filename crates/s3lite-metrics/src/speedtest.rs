@@ -6,11 +6,9 @@ use s3lite_service_core::cmd::SpeedTestResult;
 use s3lite_service_core::cmd::VERSION;
 use s3lite_ctx::Ctx;
 
-use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use s3lite_auth::auth;
 use s3lite_admin_types as admin_types;
 
 

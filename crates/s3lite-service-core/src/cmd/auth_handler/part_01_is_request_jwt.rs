@@ -1,16 +1,11 @@
 use super::super::*;
 use crate::prelude::*;
-use super::*;
 use crate::cmd::AuthCtx;
 use crate::cmd::ReqHead;
 use anyhow::Result;
 use crate::cmd::get_claims_from_token_with_secret_with;
 use std::collections::HashMap;
-use s3lite_auth::auth;
 use crate::internal::http as xhttp;
-use s3lite_auth::jwt as xjwt;
-use crate::internal::logger;
-use s3lite_policy::domain::policy;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

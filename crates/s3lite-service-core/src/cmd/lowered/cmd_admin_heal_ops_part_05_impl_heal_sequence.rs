@@ -10,8 +10,6 @@ use crate::cmd::HealSequence;
 use crate::cmd::HealSource;
 use anyhow::Result;
 use crate::cmd::err_fn_heal_from_api_err;
-use crate::cmd::heal_bucket;
-use crate::cmd::perform_heal_object;
 use crate::cmd::wait_for_low_http_req;
 use s3lite_admin_types as admin_types;
 

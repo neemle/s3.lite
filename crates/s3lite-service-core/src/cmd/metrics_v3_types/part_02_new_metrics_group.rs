@@ -1,6 +1,3 @@
-use super::super::*;
-use crate::prelude::*;
-use super::*;
 use crate::cmd::BucketMetricsLoaderFn;
 use crate::cmd::CollectorPath;
 use crate::cmd::Loader;
@@ -8,8 +5,6 @@ use crate::cmd::MetricDescriptor;
 use crate::cmd::MetricsGroup;
 use crate::cmd::MetricsLoaderFn;
 use crate::cmd::lowered::SendPtr;
-use crate::internal::logger;
-use s3lite_promkit as prom;
 
 /// NewMetricsGroup creates a new MetricsGroup. To create a metrics group for
 /// metrics with a `bucket` dimension (label), use `NewBucketMetricsGroup`.

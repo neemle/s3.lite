@@ -1,9 +1,6 @@
 //! PORT OF go-src/cmd/shared-lock.go (87 lines)
 #![warn(unused_must_use)]
-use s3lite_rt::supervisor::spawn_supervised;
 
-use tokio::sync::mpsc;
-use s3lite_ctx::Ctx;
 
 // Copyright (c) 2015-2022 MinIO, Inc.
 //

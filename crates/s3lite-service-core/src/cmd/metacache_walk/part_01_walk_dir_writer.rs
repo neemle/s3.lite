@@ -1,7 +1,6 @@
 use s3lite_kernel::domain::kernel::pathjoin::has_suffix_byte;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use super::super::*;
-use crate::prelude::*;
 use anyhow::Error;
 use s3lite_kernel::domain::kernel::objnames::GLOBAL_DIR_SUFFIX;
 use crate::cmd::GLOBAL_DIR_SUFFIX_WITH_SLASH;
@@ -24,7 +23,6 @@ use crate::cmd::internal_log_once_if;
 use s3lite_xl_storage::cmd::is_dir_empty;
 use s3lite_types::cmd::is_indexed_meta_v2;
 use s3lite_types::cmd::is_sys_err_is_dir;
-use s3lite_xl_storage::cmd::list_entries;
 use s3lite_xl_storage::cmd::lstat;
 use s3lite_types::cmd::os_is_not_exist;
 use s3lite_ctx::Ctx;

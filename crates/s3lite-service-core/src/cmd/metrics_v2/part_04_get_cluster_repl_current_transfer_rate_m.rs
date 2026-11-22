@@ -1,4 +1,3 @@
-use super::*;
 use crate::cmd::AUTH_TOTAL;
 use crate::cmd::AVG_IN_QUEUE_BYTES;
 use crate::cmd::AVG_IN_QUEUE_COUNT;

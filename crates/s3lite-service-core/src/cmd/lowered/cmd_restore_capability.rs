@@ -5,8 +5,6 @@ use crate::cmd::NotifyState;
 use std::sync::Arc;
 use std::time::Duration;
 use anyhow::Error;
-use crate::cmd::NativeRestoreError::NativeRestoreUnavailable;
-use crate::cmd::NativeRestoreError::NativeRestoreUnsupported;
 use s3lite_rpc_client::cmd::PeerRESTClient;
 use anyhow::Result;
 use anyhow::anyhow;

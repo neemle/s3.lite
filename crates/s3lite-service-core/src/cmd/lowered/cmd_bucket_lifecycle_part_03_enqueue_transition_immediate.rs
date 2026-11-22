@@ -32,7 +32,6 @@ use crate::cmd::audit_log_lifecycle;
 use crate::cmd::error_resp_to_object_error;
 use crate::cmd::ilm_expiry_event_name;
 use crate::cmd::new_get_object_reader;
-use s3lite_xl_storage::cmd::open;
 use crate::cmd::schedule_ilm_expiry_replication;
 use crate::cmd::send_event_to;
 use crate::cmd::transition_log_if;

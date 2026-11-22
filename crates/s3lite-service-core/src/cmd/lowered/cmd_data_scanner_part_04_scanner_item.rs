@@ -20,7 +20,6 @@ use crate::cmd::ScannerMetric::ScannerMetricCleanAbandoned;
 use crate::cmd::ScannerMetric::ScannerMetricHealCheck;
 use crate::cmd::ScannerMetric::ScannerMetricILM;
 use crate::cmd::ScannerService;
-use crate::cmd::account;
 use anyhow::anyhow;
 use crate::cmd::apply_expiry_rule;
 use crate::cmd::apply_transition_rule;

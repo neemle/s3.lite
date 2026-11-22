@@ -4,4 +4,3 @@
 pub mod part_01_global_lock_server;
 pub mod part_02_impl_rw_locker_local_lock_instance;
 pub use part_01_global_lock_server::*;
-pub use part_02_impl_rw_locker_local_lock_instance::*;

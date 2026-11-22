@@ -11,7 +11,6 @@ use std::sync::Arc;
 use crate::cmd::ErasureServerPools;
 use s3lite_metacache::cmd::ListPathOptions;
 use s3lite_metacache::cmd::MetaCacheEntry;
-use s3lite_types::cmd::MetaDecrypter;
 use s3lite_types::reloc::usage_cache::ReplicationConfig;
 use crate::cmd::RootMetacacheHost;
 use crate::cmd::SERVER_DEBUG_LOG;

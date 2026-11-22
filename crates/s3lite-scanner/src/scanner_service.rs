@@ -6,7 +6,5 @@
 //! process state and one into the leader lock slot, so it is `Copy`; the entry points ([`initDataScanner`],
 //! `xlStorageNSScanner`) build it once with [`ScannerService::of`] and hand it down.
 #![warn(unused_must_use)]
-use s3lite_ctx::Ctx;
-use std::time::Duration;
 
 

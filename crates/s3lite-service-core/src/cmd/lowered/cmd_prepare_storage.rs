@@ -12,7 +12,6 @@ use std::time::Duration;
 use s3lite_types::cmd::Endpoint;
 use s3lite_types::cmd::Endpoints;
 use s3lite_types::domain::types::ErasureError;
-use crate::cmd::FormatInitError::ErasureV3ThisEmpty;
 use anyhow::Error;
 use s3lite_erasure::cmd::FormatErasureV3;
 use s3lite_erasure::cmd::FormatLayout;

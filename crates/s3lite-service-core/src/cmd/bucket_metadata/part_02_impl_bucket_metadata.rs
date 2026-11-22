@@ -1,6 +1,4 @@
 use super::super::*;
-use crate::prelude::*;
-use super::*;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::BUCKET_LIFECYCLE_CONFIG;
@@ -35,7 +33,6 @@ use crate::cmd::read_config_with_metadata;
 use crate::cmd::save_config;
 use s3lite_ctx::Ctx;
 use s3lite_xmlio as xml;
-use s3lite_kernel::domain::kernel::gojson;
 use s3lite_kernel::domain::kernel::pathx;
 use s3lite_admin_types as admin_types;
 use s3lite_s3client::pkg::tags;
@@ -45,10 +42,7 @@ use s3lite_bucket_rules::internal::bucket::lifecycle;
 use s3lite_bucket_rules::internal::bucket::object::lock as objectlock;
 use s3lite_bucket_rules::internal::bucket::replication;
 use s3lite_bucket_rules::internal::bucket::versioning;
-use s3lite_crypto::internal::crypto;
-use s3lite_crypto::internal::kms;
 use crate::internal::logger;
-use s3lite_sio as sio;
 use s3lite_policy::domain::policy;
 
 // The files the configurations of a bucket lived in before they moved into the bucket metadata file.

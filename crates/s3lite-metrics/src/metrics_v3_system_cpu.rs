@@ -11,7 +11,6 @@ use s3lite_service_core::cmd::SYS_CPU_STEAL;
 use s3lite_service_core::cmd::SYS_CPU_SYSTEM;
 use s3lite_service_core::cmd::SYS_CPU_USER;
 use s3lite_service_core::cmd::new_gauge_md;
-use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 

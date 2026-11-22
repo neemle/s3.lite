@@ -1,6 +1,4 @@
 use super::super::*;
-use crate::prelude::*;
-use super::*;
 use crate::cmd::AppState;
 use crate::cmd::CPU_IDLE;
 use crate::cmd::CPU_IO_WAIT;

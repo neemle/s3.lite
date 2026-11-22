@@ -8,7 +8,6 @@ use s3lite_types::domain::types::ErasureError;
 use anyhow::Error;
 use s3lite_types::cmd::FileInfo;
 use std::collections::HashMap;
-use s3lite_types::cmd::NoDecrypter;
 use s3lite_types::cmd::RESTORE_ATTEMPT_KEY;
 use s3lite_types::cmd::RestoreAttempt;
 use crate::cmd::RevisionKey;

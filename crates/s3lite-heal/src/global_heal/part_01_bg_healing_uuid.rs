@@ -6,8 +6,6 @@ use crate::sort_disks;
 use s3lite_ctx::Ctx;
 use s3lite_admin_types as admin_types;
 use s3lite_config::internal::config::storageclass;
-use s3lite_service_core::internal::logger;
-use tokio::sync::mpsc;
 
 
 

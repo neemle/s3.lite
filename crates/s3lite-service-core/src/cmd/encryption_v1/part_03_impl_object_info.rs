@@ -1,6 +1,5 @@
 use super::super::*;
 use crate::prelude::*;
-use super::*;
 use crate::cmd::EncryptionError;
 use anyhow::Error;
 use s3lite_types::cmd::ObjectInfo;
@@ -11,10 +10,8 @@ use s3lite_types::reloc::api_errors::TamperError;
 use crate::cmd::get_decrypted_e_tag;
 use crate::cmd::is_replica_trusted;
 use s3lite_ctx::Ctx;
-use s3lite_sio as sio;
 use s3lite_crypto::internal::crypto;
 use crate::internal::http as xhttp;
-use crate::internal::logger;
 
 // DecryptETag decrypts the ETag that is part of given object
 // with the given object encryption key.

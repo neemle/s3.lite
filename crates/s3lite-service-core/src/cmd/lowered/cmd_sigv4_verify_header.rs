@@ -4,8 +4,6 @@ use subtle::ConstantTimeEq;
 use sha2::Digest;
 use s3lite_types::reloc::api_errors::APIErrorCode;
 use crate::cmd::AuthCtx;
-use crate::cmd::Payload::Body;
-use crate::cmd::Payload::Declared;
 use s3lite_types::reloc::api_errors::ERR_ACCESS_DENIED;
 use s3lite_types::reloc::api_errors::ERR_AUTHORIZATION_HEADER_MALFORMED;
 use s3lite_types::reloc::api_errors::ERR_INVALID_ACCESS_KEY_ID;
