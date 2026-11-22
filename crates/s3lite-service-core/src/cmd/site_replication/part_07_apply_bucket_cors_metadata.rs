@@ -8,7 +8,7 @@ use crate::internal::auth;
 use super::*;
 
 /// One CORS metadata update of a bucket (one value instead of four arguments).
-pub(crate) struct CorsUpdate<'a> {
+pub struct CorsUpdate<'a> {
     pub bucket: &'a str,
     pub config_data: Option<Vec<u8>>,
     pub source_updated_at: Timestamp,
@@ -61,7 +61,7 @@ impl CorsUpdate<'_> {
     }
 }
 
-pub(crate) async fn apply_bucket_cors_metadata(deps: SrDeps, object_api: &Arc<dyn ObjectLayer>, update: CorsUpdate<'_>) -> Result<Timestamp> {
+pub async fn apply_bucket_cors_metadata(deps: SrDeps, object_api: &Arc<dyn ObjectLayer>, update: CorsUpdate<'_>) -> Result<Timestamp> {
     if update.bucket.is_empty() || update.config_data.as_ref().is_some_and(|data| data.is_empty()) {
         return Err(sentinel!(RequestError::InvalidArgument));
     }
@@ -79,7 +79,7 @@ pub(crate) async fn apply_bucket_cors_metadata(deps: SrDeps, object_api: &Arc<dy
 
 impl SiteReplicationSys {
     /// PeerBucketCorsConfigHandler - copies/deletes CORS config to local cluster.
-    pub(crate) async fn peer_bucket_cors_config_handler(&self, bucket: &str, cors_config: Option<String>, updated_at: Timestamp) -> Result<()> {
+    pub async fn peer_bucket_cors_config_handler(&self, bucket: &str, cors_config: Option<String>, updated_at: Timestamp) -> Result<()> {
         let object_api = self.object_layer()?;
 
         if bucket.is_empty() || time_is_zero(&updated_at) {
@@ -92,7 +92,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerBucketQuotaConfigHandler - copies/deletes policy to local cluster.
-    pub(crate) async fn peer_bucket_quota_config_handler(&self, bucket: &str, quota: Option<admin_types::BucketQuota>, updated_at: Timestamp) -> Result<()> {
+    pub async fn peer_bucket_quota_config_handler(&self, bucket: &str, quota: Option<admin_types::BucketQuota>, updated_at: Timestamp) -> Result<()> {
         let data = match &quota {
             Some(quota) => serde_json::to_vec(quota).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?,
             None => Vec::new(),
@@ -101,7 +101,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerBucketLCConfigHandler - copies/deletes lifecycle config to local cluster
-    pub(crate) async fn peer_bucket_lc_config_handler(&self, bucket: &str, exp_lc_config: Option<String>, updated_at: Timestamp) -> Result<()> {
+    pub async fn peer_bucket_lc_config_handler(&self, bucket: &str, exp_lc_config: Option<String>, updated_at: Timestamp) -> Result<()> {
         let metadata_sys = &self.deps().buckets.bucket_metadata_sys;
         // skip overwrite if local update is newer than peer update.
         if !time_is_zero(&updated_at) && metadata_sys.get_lifecycle_config(bucket).await.is_ok_and(|(config, _)| config.expiry_updated_at.is_some_and(|stamp| stamp > updated_at)) {
@@ -116,14 +116,14 @@ impl SiteReplicationSys {
         result.map_err(|error| wrap_sr_err(error).into())
     }
 
-    pub(crate) fn clone_state(&self) -> SrState {
+    pub fn clone_state(&self) -> SrState {
         let _g = self.r_lock();
         let mut state = self.state.read().clone();
         state.peers = self.state.read().peers.clone();
         state
     }
 
-    pub(crate) fn state_snapshot(&self) -> (SrState, bool) {
+    pub fn state_snapshot(&self) -> (SrState, bool) {
         let _g = self.r_lock();
         if !*self.enabled.read() {
             return (SrState::default(), false);
@@ -133,17 +133,17 @@ impl SiteReplicationSys {
         (state, true)
     }
 
-    pub(crate) async fn get_site_client(&self, deployment_id: &str) -> Result<SiteClient> {
+    pub async fn get_site_client(&self, deployment_id: &str) -> Result<SiteClient> {
         self.clone_state().get_site_client(self.deps(), deployment_id)
     }
 
-    pub(crate) async fn get_site_client_with_endpoint(&self, deployment_id: &str, endpoint: &str) -> Result<SiteClient> {
+    pub async fn get_site_client_with_endpoint(&self, deployment_id: &str, endpoint: &str) -> Result<SiteClient> {
         self.clone_state().get_site_client_with_endpoint(self.deps(), deployment_id, endpoint)
     }
 }
 
 impl SrState {
-    pub(crate) fn get_site_client(&self, deps: SrDeps, deployment_id: &str) -> Result<SiteClient> {
+    pub fn get_site_client(&self, deps: SrDeps, deployment_id: &str) -> Result<SiteClient> {
         let creds = self.get_peer_creds(deps.iam)?;
 
         let Some(peer) = self.peers.get(deployment_id) else { return Err(ERR_SR_PEER_NOT_FOUND.clone().into()) };
@@ -151,7 +151,7 @@ impl SrState {
         get_site_client(deps, &peer.endpoint, &creds.access_key, &creds.secret_key)
     }
 
-    pub(crate) fn get_site_client_with_endpoint(&self, deps: SrDeps, deployment_id: &str, endpoint: &str) -> Result<SiteClient> {
+    pub fn get_site_client_with_endpoint(&self, deps: SrDeps, deployment_id: &str, endpoint: &str) -> Result<SiteClient> {
         let creds = self.get_peer_creds(deps.iam)?;
 
         if !self.peers.contains_key(deployment_id) {
@@ -160,7 +160,7 @@ impl SrState {
         get_site_client(deps, endpoint, &creds.access_key, &creds.secret_key)
     }
 
-    pub(crate) fn get_peer_creds(&self, iam: &IamState) -> Result<auth::Credentials> {
+    pub fn get_peer_creds(&self, iam: &IamState) -> Result<auth::Credentials> {
         let (identity, ok) = iam.iam_sys.store().get_user(&self.service_account_access_key);
         if !ok {
             return Err(anyhow!("site replication service account not found"));

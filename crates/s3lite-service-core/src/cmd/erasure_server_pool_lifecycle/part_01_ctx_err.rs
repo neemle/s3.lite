@@ -37,7 +37,7 @@ pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
 
 // DriveMetas holds the version lists of the drives of one set that answered, and how many drives did not.
 #[derive(Default)]
-pub(crate) struct DriveMetas {
+pub struct DriveMetas {
     pub metas: Vec<Vec<XlMetaV2ShallowVersion>>,
     // The metadata version of each of metas.
     pub meta_versions: Vec<u8>,
@@ -89,7 +89,7 @@ impl DriveMetas {
 }
 
 // VersionQuorum derives the read quorum of the metadata of a version of one object on the drives of a set.
-pub(crate) struct VersionQuorum<'a> {
+pub struct VersionQuorum<'a> {
     pub erasure: &'a ErasureObjects,
     pub ctx: &'a Ctx,
     pub object: ObjectRef<'a>,
@@ -100,7 +100,7 @@ impl VersionQuorum<'_> {
     // versionReadQuorum returns the read quorum of the metadata of ver, as
     // objectQuorumFromMeta derives it when all drives of the set hold it, or
     // more than the drives when its metadata cannot be read. No drive has an error.
-    pub(crate) fn read_quorum(&self, ver: &XlMetaV2ShallowVersion, meta_v: u8) -> usize {
+    pub fn read_quorum(&self, ver: &XlMetaV2ShallowVersion, meta_v: u8) -> usize {
         let unreadable = self.drive_count + 1;
         let mut version = XlMetaV2Version::default();
         if version.unmarshal_v(meta_v, &ver.meta).is_err() {
@@ -130,7 +130,7 @@ impl ErasureObjects {
     // version that some drive shows without such a revision, or too many
     // unreadable drives, could hide what an expiry must not delete. Free
     // versions are tier GC records and do not count.
-    pub(crate) async fn object_versions(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<Vec<FileInfo>> {
+    pub async fn object_versions(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<Vec<FileInfo>> {
         let disks = self.get_disks();
         let (raw_file_infos, errs) = read_all_raw_file_info(&disks, bucket, object, false).await;
         let drives = DriveMetas::collect(&raw_file_infos, &errs);
@@ -156,7 +156,7 @@ impl ErasureObjects {
 // rewrites it from a quorum. A purge queues one of each version before it
 // refuses the key, as deleteAllDrives does for a drive it checks.
 #[derive(Debug)]
-pub(crate) struct UndecodableHistory {
+pub struct UndecodableHistory {
     pub ids: Vec<String>,
     pub err: Error,
 }
@@ -177,7 +177,7 @@ impl std::error::Error for UndecodableHistory {
 
 // shallowVersionIDs returns the IDs of the versions in metas that are not
 // free versions, each once, nullVersionID for the null version.
-pub(crate) fn shallow_version_i_ds(metas: &[Vec<XlMetaV2ShallowVersion>]) -> Vec<String> {
+pub fn shallow_version_i_ds(metas: &[Vec<XlMetaV2ShallowVersion>]) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     let mut seen: HashSet<[u8; 16]> = HashSet::new();
     for ver in metas.iter().flatten() {

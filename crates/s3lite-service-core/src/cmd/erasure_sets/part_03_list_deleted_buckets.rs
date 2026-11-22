@@ -60,12 +60,12 @@ impl ErasureSets {
     }
 
     // GetObjectInfoFull - GetObjectInfo that returns the ObjectInfo together with the error, like Go.
-    pub(crate) async fn get_object_info_full(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> (ObjectInfo, Option<Error>) {
+    pub async fn get_object_info_full(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> (ObjectInfo, Option<Error>) {
         let set = self.get_hashed_set(object);
         set.get_object_info_full(bucket, object, options).await
     }
 
-    pub(crate) async fn delete_prefix(&self, _ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
+    pub async fn delete_prefix(&self, _ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
         let futs = self.sets.iter().map(|set| async move {
             // This is a force delete, no reason to throw errors.
             let _ = set.delete_object(bucket, prefix, ObjectOptions { delete_prefix: true, ..Default::default() }).await;
@@ -151,7 +151,7 @@ impl ErasureSets {
         self.get_hashed_set(args.prefix).list_multipart_uploads(args).await
     }
 
-    pub(crate) async fn list_multipart_uploads_exact(&self, _ctx: &Ctx, bucket: &str, object: &str) -> Result<ListMultipartsInfo> {
+    pub async fn list_multipart_uploads_exact(&self, _ctx: &Ctx, bucket: &str, object: &str) -> Result<ListMultipartsInfo> {
         self.get_hashed_set(object).list_multipart_uploads_exact(ListUploadsArgs { bucket, prefix: object, key_marker: "", upload_id_marker: "", delimiter: "", max_uploads: MAX_UPLOADS_LIST as i32 }).await
     }
 
@@ -292,7 +292,7 @@ else
 fi
 */
 
-pub(crate) fn formats_to_drives_info(endpoints: &Endpoints, formats: &[Option<FormatErasureV3>], s_errs: &[Option<Error>]) -> Vec<admin_types::HealDriveInfo> {
+pub fn formats_to_drives_info(endpoints: &Endpoints, formats: &[Option<FormatErasureV3>], s_errs: &[Option<Error>]) -> Vec<admin_types::HealDriveInfo> {
     let mut before_drives: Vec<admin_types::HealDriveInfo> = vec![admin_types::HealDriveInfo::default(); endpoints.len()];
     // Existing formats are available (i.e. ok), so save it in
     // result, also populate disks to be healed.

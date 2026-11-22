@@ -10,9 +10,9 @@ use crate::pkg::policy;
 
 /// Context values: whether the request carries a trusted replication marker / comes from a trusted replica.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub(crate) struct ReplicationTrust(pub bool);
+pub struct ReplicationTrust(pub bool);
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub(crate) struct ReplicaTrust(pub bool);
+pub struct ReplicaTrust(pub bool);
 
 // hasReplicationMarker reports whether the internal replication marker has
 // its one accepted wire value. Header presence alone is never a trust signal.
@@ -62,7 +62,7 @@ pub async fn replication_permission_allowed(auth: &AuthCtx<'_>, ctx: &Ctx, reque
 // replicationHeadersSigned binds every internal control to the authenticated
 // header signature. Query grants and SigV2 requests cannot confer peer trust.
 // Call only after the request's signature has been verified.
-pub(crate) fn replication_headers_signed(request_head: &ReqHead) -> bool {
+pub fn replication_headers_signed(request_head: &ReqHead) -> bool {
     let Some(signed) = crate::cmd::signed_header_names(request_head) else {
         return false;
     };
@@ -92,7 +92,7 @@ pub async fn evaluate_replication_trust(auth: &AuthCtx<'_>, ctx: &Ctx, request_h
 // only after signature verification when a request has not earned replication
 // trust. Public S3/SSE/checksum headers, proxy loop guards, and replication
 // validity/readiness probes are intentionally not listed here.
-pub(crate) static REPLICATION_REQUEST_HEADERS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+pub static REPLICATION_REQUEST_HEADERS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     vec![
         xhttp::SRV_SOURCE_REPLICATION_REQUEST,
         xhttp::SRV_SOURCE_E_TAG,
@@ -115,7 +115,7 @@ pub(crate) static REPLICATION_REQUEST_HEADERS: LazyLock<Vec<&'static str>> = Laz
 // ssecReplicaSealHeaders are the internal headers a source site attaches to a
 // raw SSE-C replica write. Their presence means the body is source ciphertext
 // that the destination can neither decrypt nor re-frame.
-pub(crate) static SSEC_REPLICA_SEAL_HEADERS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+pub static SSEC_REPLICA_SEAL_HEADERS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     vec![
         "X-Minio-Replication-Server-Side-Encryption-Seal-Algorithm",
         "X-Minio-Replication-Server-Side-Encryption-Sealed-Key",
@@ -139,7 +139,7 @@ pub fn is_raw_ssec_replica(headers: &::http::HeaderMap, replica_trusted: bool) -
     false
 }
 
-pub(crate) fn strip_replication_request_headers(headers: &mut ::http::HeaderMap) {
+pub fn strip_replication_request_headers(headers: &mut ::http::HeaderMap) {
     for name in REPLICATION_REQUEST_HEADERS.iter() {
         headers.remove(*name);
     }
@@ -154,7 +154,7 @@ pub fn has_replication_request_headers(headers: &::http::HeaderMap) -> bool {
     false
 }
 
-pub(crate) fn clone_request_without_replication_headers(request_head: &ReqHead) -> ReqHead {
+pub fn clone_request_without_replication_headers(request_head: &ReqHead) -> ReqHead {
     let mut clone = request_head.clone();
     strip_replication_request_headers(&mut clone.headers);
     clone

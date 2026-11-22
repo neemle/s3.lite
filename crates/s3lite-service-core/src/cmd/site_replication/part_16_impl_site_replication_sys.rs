@@ -11,7 +11,7 @@ use crate::internal::logger;
 use super::*;
 
 impl SiteReplicationSys {
-    pub(crate) async fn start_heal_routine(self: Arc<Self>, replication: &ReplState, ctx: tokio_util::sync::CancellationToken, obj_api: Arc<dyn ObjectLayer>) {
+    pub async fn start_heal_routine(self: Arc<Self>, replication: &ReplState, ctx: tokio_util::sync::CancellationToken, obj_api: Arc<dyn ObjectLayer>) {
         while !ctx.is_cancelled() {
             let leadership: LockContext;
             // TODO(port): globalLeaderLock.lockContext is a Go channel of LockContext
@@ -85,7 +85,7 @@ impl Default for HealSchedule {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct SrBucketStatsSummary {
+pub struct SrBucketStatsSummary {
     pub sr_bucket_stats_summary: admin_types::SRBucketStatsSummary,
     pub meta: SrBucketMetaInfo,
 }
@@ -102,7 +102,7 @@ impl std::ops::DerefMut for SrBucketStatsSummary {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct SrPolicyStatsSummary {
+pub struct SrPolicyStatsSummary {
     pub sr_policy_stats_summary: admin_types::SRPolicyStatsSummary,
     pub policy: SrPolicy,
 }
@@ -119,7 +119,7 @@ impl std::ops::DerefMut for SrPolicyStatsSummary {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct SrUserStatsSummary {
+pub struct SrUserStatsSummary {
     pub sr_user_stats_summary: admin_types::SRUserStatsSummary,
     pub user_info: SrUserInfo,
     pub user_policy: SrPolicyMapping,
@@ -137,7 +137,7 @@ impl std::ops::DerefMut for SrUserStatsSummary {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct SrGroupStatsSummary {
+pub struct SrGroupStatsSummary {
     pub sr_group_stats_summary: admin_types::SRGroupStatsSummary,
     pub group_desc: SrGroupDesc,
     pub group_policy: SrPolicyMapping,
@@ -155,7 +155,7 @@ impl std::ops::DerefMut for SrGroupStatsSummary {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct SrILMExpiryRuleStatsSummary {
+pub struct SrILMExpiryRuleStatsSummary {
     pub srilm_expiry_stats_summary: admin_types::SRILMExpiryStatsSummary,
 }
 impl std::ops::Deref for SrILMExpiryRuleStatsSummary {
@@ -171,7 +171,7 @@ impl std::ops::DerefMut for SrILMExpiryRuleStatsSummary {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct SrStatusInfo {
+pub struct SrStatusInfo {
     // SRStatusInfo returns detailed status on site replication status
     pub enabled: bool,
     pub max_buckets: usize,        // maximum buckets seen across sites
@@ -235,7 +235,7 @@ impl LatestPeerState {
 }
 
 impl SiteReplicationSys {
-    pub(crate) async fn heal_ilm_expiry_config(&self, _obj_api: &Arc<dyn ObjectLayer>, info: &SrStatusInfo) -> Result<()> {
+    pub async fn heal_ilm_expiry_config(&self, _obj_api: &Arc<dyn ObjectLayer>, info: &SrStatusInfo) -> Result<()> {
         let (state, ok) = self.state_snapshot();
         if !ok {
             return Ok(());
@@ -260,7 +260,7 @@ impl SiteReplicationSys {
         Ok(())
     }
 
-    pub(crate) async fn heal_buckets(&self, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub async fn heal_buckets(&self, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
         let replication = &self.deps().repl;
         let buckets = self.list_buckets().await?;
         let mut ilm_expiry_cfg_healed = false;

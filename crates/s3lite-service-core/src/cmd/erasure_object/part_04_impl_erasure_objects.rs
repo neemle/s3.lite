@@ -324,7 +324,7 @@ impl FileInfoLookup {
 }
 
 impl ErasureObjects {
-    pub(crate) async fn get_object_file_info(&self, bucket: &str, object: &str, options: &ObjectOptions, read_data: bool) -> Result<(FileInfo, Vec<FileInfo>, Vec<Option<Arc<dyn StorageAPI>>>)> {
+    pub async fn get_object_file_info(&self, bucket: &str, object: &str, options: &ObjectOptions, read_data: bool) -> Result<(FileInfo, Vec<FileInfo>, Vec<Option<Arc<dyn StorageAPI>>>)> {
         let lookup = Arc::new(FileInfoLookup::new(self, ObjectRef::new(bucket, object), options, read_data));
         let (mut done_rx, mrf_check_tx) = lookup.spawn_reads();
         let outcome = lookup.wait_for_quorum(&mut done_rx).await;
@@ -343,14 +343,14 @@ impl ErasureObjects {
 
     // getObjectInfo - wrapper for reading object metadata and constructs ObjectInfo.
     // Go returns objInfo together with some errors (delete marker); use getObjectInfoFull for that.
-    pub(crate) async fn read_object_info(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn read_object_info(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<ObjectInfo> {
         let (obj_info, error) = self.read_object_info_with_error(bucket, object, options).await;
         error.map_or(Ok(obj_info), Err)
     }
 
     // getObjectInfoFull - same as Go getObjectInfo: ObjectInfo is returned together with the error
     // (a delete marker yields its ObjectInfo with StorageError::FileNotFound / RequestError::MethodNotAllowed).
-    pub(crate) async fn read_object_info_with_error(&self, bucket: &str, object: &str, options: &ObjectOptions) -> (ObjectInfo, Option<Error>) {
+    pub async fn read_object_info_with_error(&self, bucket: &str, object: &str, options: &ObjectOptions) -> (ObjectInfo, Option<Error>) {
         let (file_info, _, _) = match self.get_object_file_info(bucket, object, options, false).await {
             Ok(snapshot) => snapshot,
             Err(error) => return (ObjectInfo::default(), Some(to_object_err(error, &[bucket, object]))),
@@ -366,7 +366,7 @@ impl ErasureObjects {
     }
 
     // getObjectInfoAndQuorum - wrapper for reading object metadata and constructs ObjectInfo, additionally returns write quorum for the object.
-    pub(crate) async fn get_object_info_and_quorum(&self, bucket: &str, object: &str, options: &ObjectOptions) -> (ObjectInfo, isize, Option<Error>) {
+    pub async fn get_object_info_and_quorum(&self, bucket: &str, object: &str, options: &ObjectOptions) -> (ObjectInfo, isize, Option<Error>) {
         let (file_info, _, _) = match self.get_object_file_info(bucket, object, options, false).await {
             Ok(snapshot) => snapshot,
             Err(error) => return (ObjectInfo::default(), self.default_w_quorum() as isize, Some(to_object_err(error, &[bucket, object]))),

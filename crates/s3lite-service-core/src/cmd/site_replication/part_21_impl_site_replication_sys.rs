@@ -192,12 +192,12 @@ fn check_cancellable(status: &SiteResyncStatus) -> Result<()> {
     Ok(())
 }
 
-pub(crate) const SITE_RESYNC_META_FORMAT: u16 = 1;
-pub(crate) const SITE_RESYNC_META_VERSION_V1: u16 = 1;
-pub(crate) const SITE_RESYNC_META_VERSION: u16 = SITE_RESYNC_META_VERSION_V1;
-pub(crate) const SITE_RESYNC_SAVE_INTERVAL: Duration = Duration::from_secs(10);
+pub const SITE_RESYNC_META_FORMAT: u16 = 1;
+pub const SITE_RESYNC_META_VERSION_V1: u16 = 1;
+pub const SITE_RESYNC_META_VERSION: u16 = SITE_RESYNC_META_VERSION_V1;
+pub const SITE_RESYNC_SAVE_INTERVAL: Duration = Duration::from_secs(10);
 
-pub(crate) fn new_site_resync_status(deployment_id: &str, buckets: &[BucketInfo]) -> SiteResyncStatus {
+pub fn new_site_resync_status(deployment_id: &str, buckets: &[BucketInfo]) -> SiteResyncStatus {
     let now = utc_now();
     let mut status = SiteResyncStatus {
         version: SITE_RESYNC_META_VERSION as _,
@@ -217,7 +217,7 @@ pub(crate) fn new_site_resync_status(deployment_id: &str, buckets: &[BucketInfo]
 }
 
 /// load site resync metadata from disk
-pub(crate) async fn load_site_resync_metadata(obj_api: &Arc<dyn ObjectLayer>, deployment_id: &str) -> Result<SiteResyncStatus> {
+pub async fn load_site_resync_metadata(obj_api: &Arc<dyn ObjectLayer>, deployment_id: &str) -> Result<SiteResyncStatus> {
     let mut status = SiteResyncStatus::default();
     let data = read_config(&GLOBAL_CONTEXT, obj_api, &get_sr_resync_file_path(deployment_id)).await?;
     if data.is_empty() {
@@ -246,7 +246,7 @@ pub(crate) async fn load_site_resync_metadata(obj_api: &Arc<dyn ObjectLayer>, de
 }
 
 /// save resync status of peer to resync/depl-id.meta
-pub(crate) async fn save_site_resync_metadata(status: &SiteResyncStatus, object_api: &Arc<dyn ObjectLayer>) -> Result<()> {
+pub async fn save_site_resync_metadata(status: &SiteResyncStatus, object_api: &Arc<dyn ObjectLayer>) -> Result<()> {
     // (objectAPI == nil check: not applicable, objectAPI is a non-null reference)
     let mut data: Vec<u8> = vec![0u8; 4];
 
@@ -258,6 +258,6 @@ pub(crate) async fn save_site_resync_metadata(status: &SiteResyncStatus, object_
     save_config(&GLOBAL_CONTEXT, object_api, &get_sr_resync_file_path(&status.depl_id), &data).await
 }
 
-pub(crate) fn get_sr_resync_file_path(deployment_id: &str) -> String {
+pub fn get_sr_resync_file_path(deployment_id: &str) -> String {
     path_join(&[SITE_RESYNC_PREFIX, &format!("{deployment_id}.meta")])
 }

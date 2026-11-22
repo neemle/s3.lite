@@ -10,10 +10,10 @@ use super::*;
 
 // Sentinel errors are called as `errFoo()`; `[]error` is `Vec<Option<Error>>`; the Go zero time is
 // `s3lite_time::Timestamp::default()`.
-pub(crate) type ObjectInfoGetFn = GetObjectInfoFn;
+pub type ObjectInfoGetFn = GetObjectInfoFn;
 
 // The object info reader of an erasure set as a func value.
-pub(crate) fn er_get_object_info_fn(erasure_objects: &ErasureObjects) -> ObjectInfoGetFn {
+pub fn er_get_object_info_fn(erasure_objects: &ErasureObjects) -> ObjectInfoGetFn {
     let erasure_objects = erasure_objects.clone();
     Arc::new(move |_ctx: Ctx, bucket: String, object: String, options: ObjectOptions| {
         let erasure_objects = erasure_objects.clone();
@@ -22,7 +22,7 @@ pub(crate) fn er_get_object_info_fn(erasure_objects: &ErasureObjects) -> ObjectI
 }
 
 // The sync `Read` view of a hash reader that is shared between the request body, the raw reader and the checksum reader.
-pub(crate) struct HashReaderSrc(pub Arc<crate::internal::hash::Reader>);
+pub struct HashReaderSrc(pub Arc<crate::internal::hash::Reader>);
 
 impl std::io::Read for HashReaderSrc {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
@@ -33,12 +33,12 @@ impl std::io::Read for HashReaderSrc {
 
 // Object Operations
 
-pub(crate) fn count_online_disks(online_disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> usize {
+pub fn count_online_disks(online_disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> usize {
     online_disks.iter().flatten().filter(|disk| disk.is_online()).count()
 }
 
 // The error of a read that found nothing: the version is what is missing when one was asked for.
-pub(crate) fn missing_version_error(version_id: &str) -> Error {
+pub fn missing_version_error(version_id: &str) -> Error {
     if version_id.is_empty() {
         anyhow::Error::new(StorageError::FileNotFound)
     } else {
@@ -47,7 +47,7 @@ pub(crate) fn missing_version_error(version_id: &str) -> Error {
 }
 
 // The error of a read that hit a delete marker: not found, or method not allowed when the marker was addressed by version.
-pub(crate) fn delete_marker_error(bucket: &str, object: &str, not_found: bool) -> Error {
+pub fn delete_marker_error(bucket: &str, object: &str, not_found: bool) -> Error {
     let cause = if not_found {
         anyhow::Error::new(StorageError::FileNotFound)
     } else {
@@ -57,7 +57,7 @@ pub(crate) fn delete_marker_error(bucket: &str, object: &str, not_found: bool) -
 }
 
 // Whether the object data travels inside xl.meta, so that it is already in memory once the metadata is read.
-pub(crate) fn holds_inline_data(file_info: &FileInfo) -> bool {
+pub fn holds_inline_data(file_info: &FileInfo) -> bool {
     file_info.inline_data() || file_info.data.as_ref().map_or(0, std::vec::Vec::len) > 0
 }
 

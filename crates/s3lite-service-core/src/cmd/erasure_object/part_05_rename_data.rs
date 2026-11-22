@@ -76,7 +76,7 @@ impl DiskRenames {
 }
 
 // Similar to rename but renames data from srcEntry to dstEntry at dataDir
-pub(crate) async fn rename_data(disks: &Vec<Option<Arc<dyn StorageAPI>>>, rename: &RenameMove, metadata: &Vec<FileInfo>, write_quorum: isize) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, Vec<u8>, String)> {
+pub async fn rename_data(disks: &Vec<Option<Arc<dyn StorageAPI>>>, rename: &RenameMove, metadata: &Vec<FileInfo>, write_quorum: isize) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, Vec<u8>, String)> {
     let write_quorum = write_quorum as i64;
     let free_version_id = must_get_uuid();
     let metadata: Vec<FileInfo> = metadata.iter().cloned().map(|mut file_info| {
@@ -201,7 +201,7 @@ impl ErasureObjects {
         (drive_count as isize - parity_drives, parity_drives)
     }
 
-    pub(crate) async fn put_metacache_object(&self, key: &str, reader: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn put_metacache_object(&self, key: &str, reader: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
         // Get parity and data drive count based on storage class metadata
         let storage_disks = self.get_disks();
         let (data_drives, parity_drives) = self.metacache_drive_split(&options, storage_disks.len());

@@ -10,7 +10,7 @@ use super::*;
 impl ErasureServerPools {
     // NOTE: Go returns (PoolObjInfo, []poolErrs, error) and callers use the first two values
     // even when the error is non-nil, so the error is returned as an Option in a 3-tuple.
-    pub(crate) async fn get_pool_info_existing_with_opts(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> (PoolObjInfo, Vec<PoolErrs>, Option<Error>) {
+    pub async fn get_pool_info_existing_with_opts(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> (PoolObjInfo, Vec<PoolErrs>, Option<Error>) {
         let mut pool_obj_infos = self.pool_object_infos(ctx, bucket, object, &options).await;
 
         // Sort the objInfos such that we always serve latest
@@ -99,7 +99,7 @@ impl ErasureServerPools {
 
     // return all pools with read quorum error or no error for an object with given opts.Note that this array is
     // returned in the order of recency of object ModTime.
-    pub(crate) fn pools_with_object(&self, pools: &[PoolObjInfo], options: &ObjectOptions) -> Vec<PoolErrs> {
+    pub fn pools_with_object(&self, pools: &[PoolObjInfo], options: &ObjectOptions) -> Vec<PoolErrs> {
         let mut errs: Vec<PoolErrs> = Vec::new();
         for pool in pools {
             if options.skip_decommissioned && self.is_suspended(pool.index) {
@@ -116,7 +116,7 @@ impl ErasureServerPools {
         errs
     }
 
-    pub(crate) async fn get_pool_idx_existing_with_opts(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<i32> {
+    pub async fn get_pool_idx_existing_with_opts(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<i32> {
         let (pinfo, _, error) = self.get_pool_info_existing_with_opts(ctx, bucket, object, options).await;
         if let Some(error) = error {
             return Err(error);
@@ -129,7 +129,7 @@ impl ErasureServerPools {
     // If the object does not exist ObjectNotFound error is returned.
     // If any other error is found, it is returned.
     // The check is skipped if there is only one pool, and 0, nil is always returned in that case.
-    pub(crate) async fn get_pool_idx_existing_no_lock(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<i32> {
+    pub async fn get_pool_idx_existing_no_lock(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<i32> {
         self.get_pool_idx_existing_with_opts(ctx, bucket, object, ObjectOptions {
             no_lock: true,
             skip_decommissioned: true,
@@ -138,7 +138,7 @@ impl ErasureServerPools {
         }).await
     }
 
-    pub(crate) async fn get_pool_idx_no_lock(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
+    pub async fn get_pool_idx_no_lock(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
         match self.get_pool_idx_existing_no_lock(ctx, bucket, object).await {
             Ok(index) => Ok(index),
             Err(err) if is_err_object_not_found(&err) => {
@@ -155,13 +155,13 @@ impl ErasureServerPools {
     // getPoolIdx returns the found previous object and its corresponding pool idx,
     // if none are found falls back to most available space pool, this function is
     // designed to be only used by PutObject, CopyObject (newObject creation) and NewMultipartUpload.
-    pub(crate) async fn get_pool_idx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
+    pub async fn get_pool_idx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
         self.get_write_pool_idx(ctx, ObjectRef::new(bucket, object), size, false).await
     }
 
     // getWritePoolIdx keeps the write-allocation policy when the caller already
     // holds the pools-layer object lock and must not reacquire a set read lock.
-    pub(crate) async fn get_write_pool_idx(&self, ctx: &Ctx, object: ObjectRef<'_>, size: i64, no_lock: bool) -> Result<i32> {
+    pub async fn get_write_pool_idx(&self, ctx: &Ctx, object: ObjectRef<'_>, size: i64, no_lock: bool) -> Result<i32> {
         let (pinfo, _, err) = self.get_pool_info_existing_with_opts(ctx, object.bucket, object.object, ObjectOptions {
             no_lock,
             skip_decommissioned: true,

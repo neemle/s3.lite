@@ -74,7 +74,7 @@ pub struct SRStatus {
 }
 
 impl SRStats {
-    pub(crate) fn update(&self, state: &ReplStat, deployment_id: &str) {
+    pub fn update(&self, state: &ReplStat, deployment_id: &str) {
         let _write_guard = self.lock.write(); // defer sr.lock.Unlock()
         let mut statuses = self.status_by_deployment.write();
         let status = statuses.entry(deployment_id.to_string()).or_insert_with(|| SRStatus {

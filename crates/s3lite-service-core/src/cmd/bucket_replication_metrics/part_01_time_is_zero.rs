@@ -27,16 +27,16 @@ impl ActiveWorkerStatUpdate for ActiveWorkerStat {
 
 // queueCacheData is the part of queueCache guarded by the embedded sync.RWMutex.
 // TODO(port): Go embeds sync.RWMutex next to the fields; Rust folds the guarded fields into the lock.
-pub(crate) struct QueueCacheData {
+pub struct QueueCacheData {
     pub sr_queue_stats: InQueueStats,
     pub bucket_stats: HashMap<String, InQueueStats>,
 }
 
-pub(crate) struct QueueCache {
+pub struct QueueCache {
     pub rw_mutex: RWMutex<QueueCacheData>, // mutex for queue stats
 }
 
-pub(crate) fn new_queue_cache() -> QueueCache {
+pub fn new_queue_cache() -> QueueCache {
     QueueCache {
         rw_mutex: RWMutex::new(QueueCacheData {
             bucket_stats: HashMap::new(),
@@ -54,7 +54,7 @@ impl QueueCache {
         }
     }
 
-    pub(crate) fn get_bucket_stats(&self, bucket: &str) -> InQueueMetric {
+    pub fn get_bucket_stats(&self, bucket: &str) -> InQueueMetric {
         let queue_cache = self.rw_mutex.read();
         let Some(bucket_stats) = queue_cache.bucket_stats.get(bucket) else {
             return InQueueMetric::default();
@@ -66,7 +66,7 @@ impl QueueCache {
         }
     }
 
-    pub(crate) fn get_site_stats(&self) -> InQueueMetric {
+    pub fn get_site_stats(&self) -> InQueueMetric {
         let queue_cache = self.rw_mutex.read();
         let site_stats = &queue_cache.sr_queue_stats;
         InQueueMetric {
@@ -78,14 +78,14 @@ impl QueueCache {
 }
 
 // InQueueStats holds queue stats for replication
-pub(crate) struct InQueueStats {
+pub struct InQueueStats {
     pub now_bytes: AtomicI64,
     pub now_count: AtomicI64,
     pub hist_counts: RunningStat,
     pub hist_bytes: RunningStat,
 }
 
-pub(crate) fn new_in_queue_stats() -> InQueueStats {
+pub fn new_in_queue_stats() -> InQueueStats {
     InQueueStats {
         now_bytes: AtomicI64::new(0),
         now_count: AtomicI64::new(0),

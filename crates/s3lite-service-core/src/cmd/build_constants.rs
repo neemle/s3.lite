@@ -36,18 +36,18 @@ pub const RELEASE_TAG: &str = "DEVELOPMENT.GOGET";
 pub const COMMIT_ID: &str = "DEVELOPMENT.GOGET";
 
 /// CopyrightYear - dynamic value of the copyright end year
-pub(crate) const COPYRIGHT_YEAR: &str = "0000";
+pub const COPYRIGHT_YEAR: &str = "0000";
 
 /// SrvReleaseTagTimeLayout - release tag time layout.
 pub const SRV_RELEASE_TAG_TIME_LAYOUT: &str = "2006-01-02T15-04-05Z";
 
 /// SrvOSARCH - OS and ARCH.
-pub(crate) static SRV_OSARCH: std::sync::LazyLock<String> =
+pub static SRV_OSARCH: std::sync::LazyLock<String> =
     std::sync::LazyLock::new(|| format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH));
 
 /// SrvReleaseBaseURL is retained for source compatibility. s3.lite does not
 /// provide an in-place update endpoint.
-pub(crate) const SRV_RELEASE_BASE_URL: &str = "";
+pub const SRV_RELEASE_BASE_URL: &str = "";
 
 /// SrvReleaseURL - release URL.
 pub static SRV_RELEASE_URL: std::sync::LazyLock<String> =

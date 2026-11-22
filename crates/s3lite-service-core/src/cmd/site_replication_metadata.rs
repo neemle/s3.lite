@@ -52,7 +52,7 @@ pub fn log_bucket_config_replication(ctx: &Ctx, note: ReplicationNote<'_>) {
         &("bucket-metadata/".to_string() + bucket + "/" + file + "/" + reason), &[logger::WARNING_KIND]);
 }
 
-pub(crate) fn initial_bucket_config_replication_event(replication: &ReplState, mut metadata: BucketMetadata, file: &str) -> Result<(admin_types::SRBucketMeta, bool)> {
+pub fn initial_bucket_config_replication_event(replication: &ReplState, mut metadata: BucketMetadata, file: &str) -> Result<(admin_types::SRBucketMeta, bool)> {
     let name = metadata.name.clone();
     let created = metadata.created;
     let lock_enabled = !metadata.object_lock_config_xml.is_empty();
@@ -64,7 +64,7 @@ pub(crate) fn initial_bucket_config_replication_event(replication: &ReplState, m
     Ok((new_bucket_config_replication_event(&name, file, &state), true))
 }
 
-pub(crate) fn bucket_config_state_from_info(bucket: &str, file: &str, metadata: &admin_types::SRBucketInfo) -> Result<BucketConfigState> {
+pub fn bucket_config_state_from_info(bucket: &str, file: &str, metadata: &admin_types::SRBucketInfo) -> Result<BucketConfigState> {
     let (payload, at) = match file {
         BUCKET_POLICY_CONFIG => {
             return new_bucket_config_state(BucketConfigFile { bucket, file, lock_enabled: false }, metadata.policy.clone(), metadata.policy_updated_at, metadata.created_at);
@@ -84,7 +84,7 @@ pub(crate) fn bucket_config_state_from_info(bucket: &str, file: &str, metadata: 
     new_bucket_config_state(BucketConfigFile { bucket, file, lock_enabled }, data, at, metadata.created_at)
 }
 
-pub(crate) fn new_bucket_config_replication_event(bucket: &str, file: &str, state: &BucketConfigState) -> admin_types::SRBucketMeta {
+pub fn new_bucket_config_replication_event(bucket: &str, file: &str, state: &BucketConfigState) -> admin_types::SRBucketMeta {
     let mut event = admin_types::SRBucketMeta { bucket: bucket.to_string(), updated_at: state.at, ..Default::default() };
     let payload = (!state.data.is_empty()).then(|| base64::engine::general_purpose::STANDARD.encode(&state.data));
     match file {
@@ -99,7 +99,7 @@ pub(crate) fn new_bucket_config_replication_event(bucket: &str, file: &str, stat
     event
 }
 
-pub(crate) fn latest_bucket_config(bucket: &str, file: &str, info: &SrStatusInfo) -> (BucketConfigState, bool) {
+pub fn latest_bucket_config(bucket: &str, file: &str, info: &SrStatusInfo) -> (BucketConfigState, bool) {
     let mut latest = BucketConfigState::default();
     let mut found = false;
     if let Some(stats) = info.bucket_stats.get(bucket) {
@@ -186,7 +186,7 @@ impl BucketConfigHeal<'_> {
 }
 
 impl SiteReplicationSys {
-    pub(crate) async fn heal_bucket_config(&self, ctx: &Ctx, bucket: &str, file: &str, info: &SrStatusInfo) -> Result<()> {
+    pub async fn heal_bucket_config(&self, ctx: &Ctx, bucket: &str, file: &str, info: &SrStatusInfo) -> Result<()> {
         let (state, ok) = self.state_snapshot();
         if !ok {
             return Ok(());

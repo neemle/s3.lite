@@ -240,7 +240,7 @@ fn next_list_marker(last: &ObjectInfo, last_skipped_entry: &str, options: &ListP
 }
 
 impl ErasureServerPools {
-    pub(crate) async fn list_objects_generic(&self, ctx: &Ctx, args: ListObjectsArgs<'_>, v1: bool) -> Result<ListObjectsInfo> {
+    pub async fn list_objects_generic(&self, ctx: &Ctx, args: ListObjectsArgs<'_>, v1: bool) -> Result<ListObjectsInfo> {
         let mut options = ListPathOptions {
             v1,
             bucket: args.bucket.to_string(),

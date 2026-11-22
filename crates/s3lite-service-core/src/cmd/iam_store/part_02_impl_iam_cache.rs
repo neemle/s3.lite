@@ -8,7 +8,7 @@ pub use crate::ports::iam::{IAMStorageAPI, IamConfigWatcher, MappedPolicyKey};
 pub use s3lite_types::reloc::iam::IamStorageWatcher;
 
 // Set default canned policies only if not already overridden by users.
-pub(crate) fn set_default_canned_policies(policies: &mut HashMap<String, PolicyDoc>) {
+pub fn set_default_canned_policies(policies: &mut HashMap<String, PolicyDoc>) {
     for default_policy in policy::DEFAULT_POLICIES.iter() {
         if !policies.contains_key(&default_policy.name) {
             policies.insert(default_policy.name.clone(), default_policy_doc(default_policy.definition.clone()));
@@ -19,7 +19,7 @@ pub(crate) fn set_default_canned_policies(policies: &mut HashMap<String, PolicyD
 // Remove a stored policy from cache. A built-in policy's deletion removes its
 // override, so its native definition remains available with native metadata.
 // The durable tombstone is retained separately to reject stale overrides.
-pub(crate) fn remove_policy_from_cache(name: &str, policies: &mut HashMap<String, PolicyDoc>) -> bool {
+pub fn remove_policy_from_cache(name: &str, policies: &mut HashMap<String, PolicyDoc>) -> bool {
     policies.remove(name);
     let Some(default_policy) = policy::DEFAULT_POLICIES.iter().find(|default_policy| default_policy.name == name) else {
         return false;

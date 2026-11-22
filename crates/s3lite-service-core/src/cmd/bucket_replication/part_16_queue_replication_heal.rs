@@ -86,8 +86,8 @@ impl ReplicationHeal {
     }
 }
 
-pub(crate) const MRF_SAVE_INTERVAL: Duration = Duration::from_secs(5 * 60);
-pub(crate) const MRF_QUEUE_INTERVAL: Duration = Duration::from_secs(5 * 60 + 60); // A minute higher than save interval
+pub const MRF_SAVE_INTERVAL: Duration = Duration::from_secs(5 * 60);
+pub const MRF_QUEUE_INTERVAL: Duration = Duration::from_secs(5 * 60 + 60); // A minute higher than save interval
 
-pub(crate) const MRF_RETRY_LIMIT: i32 = 3; // max number of retries before letting scanner catch up on this object version
-pub(crate) const MRF_MAX_ENTRIES: usize = 1000000;
+pub const MRF_RETRY_LIMIT: i32 = 3; // max number of retries before letting scanner catch up on this object version
+pub const MRF_MAX_ENTRIES: usize = 1000000;

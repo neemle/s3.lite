@@ -9,12 +9,12 @@ use s3lite_ctx::Ctx;
  // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
 
 
-pub(crate) const MULTIPART_SCAN_ENTRY_LIMIT: i64 = 100_000;
+pub const MULTIPART_SCAN_ENTRY_LIMIT: i64 = 100_000;
 
 
 // One budget and admission slot cover the entire request, including all pools.
 // A slot is released only after the scan workers have actually stopped.
-pub(crate) struct MultipartScan {
+pub struct MultipartScan {
     pub ctx: Ctx,
     pub cancel: Ctx,
     pub remaining: AtomicI64,
@@ -27,7 +27,7 @@ pub(crate) struct MultipartScan {
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "multipartScanSet")]
-pub(crate) struct MultipartScanSet {
+pub struct MultipartScanSet {
     #[serde(rename = "pool")]
     pub pool: i64,
     #[serde(rename = "set")]
@@ -48,7 +48,7 @@ pub(crate) struct MultipartScanSet {
     pub error: String,
 }
 
-pub(crate) async fn start_multipart_scan(slots: &'static tokio::sync::Semaphore, ctx: &Ctx, preflight: bool) -> Result<Arc<MultipartScan>> {
+pub async fn start_multipart_scan(slots: &'static tokio::sync::Semaphore, ctx: &Ctx, preflight: bool) -> Result<Arc<MultipartScan>> {
     // select { case multipartScanSlots <- struct{}{}: ... case <-ctx.Done(): ... default: ... }
     match slots.try_acquire() {
         Ok(permit) => permit.forget(),
@@ -79,7 +79,7 @@ impl MultipartScan {
         self.slots.add_permits(1); // <-multipartScanSlots
     }
 
-    pub(crate) async fn list_dir(&self, disk: &dyn StorageAPI, bucket: &str, directory: &str, sys_dirs: &SysDirs) -> Result<Vec<String>> {
+    pub async fn list_dir(&self, disk: &dyn StorageAPI, bucket: &str, directory: &str, sys_dirs: &SysDirs) -> Result<Vec<String>> {
         if let Some(_err) = self.ctx.err() {
             return Err(SlowDown {}.into());
         }
@@ -104,7 +104,7 @@ impl MultipartScan {
         Ok(entries)
     }
 
-    pub(crate) async fn list_upload_dirs(&self, disk: &dyn StorageAPI, bucket: &str, sys_dirs: &SysDirs) -> Result<Vec<String>> {
+    pub async fn list_upload_dirs(&self, disk: &dyn StorageAPI, bucket: &str, sys_dirs: &SysDirs) -> Result<Vec<String>> {
         let mut candidates: Vec<String> = Vec::new();
         for hash_dir in Self::subdirectories(self.list_dir(disk, bucket, "", sys_dirs).await?) {
             for upload_dir in Self::subdirectories(self.list_dir(disk, bucket, &hash_dir, sys_dirs).await?) {
@@ -124,7 +124,7 @@ impl ErasureObjects {
     // Identity is immutable at hash/uploadUUID. Check the hash before using even
     // a single source drive to exclude another bucket. Missing/bad identities must
     // fall back to the full metadata read; they cannot prove absence.
-    pub(crate) fn multipart_identity(&self, file_info: &FileInfo, sha_dir: &str) -> (String, String, bool) {
+    pub fn multipart_identity(&self, file_info: &FileInfo, sha_dir: &str) -> (String, String, bool) {
         let bucket = file_info.metadata.get(MULTIPART_META_BUCKET).cloned().unwrap_or_default();
         let object = file_info.metadata.get(MULTIPART_META_OBJECT).cloned().unwrap_or_default();
         let ok = !bucket.is_empty() && !object.is_empty() && is_valid_bucket_or_sys_name(self.sys(), &bucket) &&
@@ -135,7 +135,7 @@ impl ErasureObjects {
 
 // Only the absence of both fields identifies the historical format. Empty,
 // partial or invalid identities must not hide a damaged new upload as legacy.
-pub(crate) fn multipart_legacy_identity(file_info: &FileInfo) -> bool {
+pub fn multipart_legacy_identity(file_info: &FileInfo) -> bool {
     let bucket_present = file_info.metadata.contains_key(MULTIPART_META_BUCKET);
     let object_present = file_info.metadata.contains_key(MULTIPART_META_OBJECT);
     !bucket_present && !object_present

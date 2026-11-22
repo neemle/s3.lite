@@ -16,7 +16,7 @@ pub fn ptr<T>(value: T) -> Box<T> {
 }
 
 // sleepContext sleeps for d duration or until ctx is done.
-pub(crate) async fn sleep_context(ctx: &Ctx, duration: Duration) -> Result<()> {
+pub async fn sleep_context(ctx: &Ctx, duration: Duration) -> Result<()> {
     tokio::select! {
         _ = ctx.cancelled() => {
             return Err(anyhow!("context canceled")); // ctx.Err()

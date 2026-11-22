@@ -149,7 +149,7 @@ impl IAMStoreSys {
     }
 
     // updateGroups updates the group from the persistent store, and also related policy mapping if any.
-    pub(crate) async fn update_groups(&self, ctx: &Ctx, cache: &mut IamCache) -> Result<Vec<String>> {
+    pub async fn update_groups(&self, ctx: &Ctx, cache: &mut IamCache) -> Result<Vec<String>> {
         let mut group_set = set::new_string_set();
         if let Some(iam_os) = self.iam_storage_api.as_any().downcast_ref::<IAMObjectStore>() {
             let listed_config_items = iam_os.list_all_iam_config_items(ctx).await?;
@@ -215,7 +215,7 @@ impl IAMStoreSys {
     }
 
     // listGroups - lists groups - fetch groups from cache
-    pub(crate) async fn list_cached_groups(&self, _ctx: &Ctx) -> Result<Vec<String>> {
+    pub async fn list_cached_groups(&self, _ctx: &Ctx) -> Result<Vec<String>> {
         let cache = self.rlock();
 
         let mut groups: Vec<String> = Vec::new();
@@ -231,7 +231,7 @@ impl IAMStoreSys {
 
     // PolicyDBUpdate - adds or removes given policies to/from the user or group's
     // policy associations.
-    pub(crate) async fn policy_db_update(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, policies: Vec<String>, is_attach: bool) -> Result<(Timestamp, Vec<String>, Vec<String>)> {
+    pub async fn policy_db_update(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, policies: Vec<String>, is_attach: bool) -> Result<(Timestamp, Vec<String>, Vec<String>)> {
         if key.name.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }

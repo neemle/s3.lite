@@ -21,7 +21,7 @@ fn context_error(ctx: &Ctx) -> Option<Error> {
 }
 
 
-pub(crate) fn migration_version_key(version_id: &str) -> String {
+pub fn migration_version_key(version_id: &str) -> String {
     if version_id.is_empty() || version_id == NULL_VERSION_ID {
         return NULL_VERSION_ID.to_string();
     }
@@ -30,7 +30,7 @@ pub(crate) fn migration_version_key(version_id: &str) -> String {
 
 // MovedVersions names the versions of one object that a data movement walk saw in its source pool.
 #[derive(Clone, Copy)]
-pub(crate) struct MovedVersions<'a> {
+pub struct MovedVersions<'a> {
     pub object: ObjectRef<'a>,
     pub source: usize,
     pub versions: &'a [FileInfo],
@@ -128,7 +128,7 @@ impl ErasureObjects {
     // migrationReadQuorum requires enough online drives to intersect every
     // committed write quorum. All of those drives must be checked: a minority
     // remnant still prevents progress. Unknown set geometry tolerates no outages.
-    pub(crate) fn migration_read_quorum(&self, disk_count: usize) -> usize {
+    pub fn migration_read_quorum(&self, disk_count: usize) -> usize {
         if self.set_drive_count == 0 || self.set_drive_count != disk_count || self.default_parity_count > self.set_drive_count / 2 {
             return disk_count;
         }
@@ -150,7 +150,7 @@ impl ErasureObjects {
     // the ordinary read path can return it for inconsistent metadata. Only readable
     // per-drive metadata (or physical absence) proves progress for another walk.
     // The caller holds the object's writer lock while checking the source.
-    pub(crate) async fn count_absent_migration_versions(&self, ctx: &Ctx, object: ObjectRef<'_>, versions: &[FileInfo]) -> Result<usize> {
+    pub async fn count_absent_migration_versions(&self, ctx: &Ctx, object: ObjectRef<'_>, versions: &[FileInfo]) -> Result<usize> {
         if let Some(err) = context_error(ctx) {
             return Err(err);
         }
@@ -183,7 +183,7 @@ impl ErasureObjects {
 impl ErasureServerPools {
     // countAbsentMigrationVersions checks ignored walk entries without authorizing
     // their deletion. A concurrent client delete may have uncovered child keys.
-    pub(crate) async fn count_absent_migration_versions(&self, ctx: &Ctx, moved: MovedVersions<'_>) -> Result<usize> {
+    pub async fn count_absent_migration_versions(&self, ctx: &Ctx, moved: MovedVersions<'_>) -> Result<usize> {
         if let Some(error) = context_error(ctx) {
             return Err(error);
         }
@@ -211,7 +211,7 @@ impl ErasureServerPools {
 // Keep the original revision, including ordered empty states, for the existing
 // locked reconciliation at PUT or multipart completion. Moving is not a new
 // tagging mutation, and the write must not modify the reader's metadata map.
-pub(crate) fn migration_object_metadata(object_info: &ObjectInfo) -> HashMap<String, String> {
+pub fn migration_object_metadata(object_info: &ObjectInfo) -> HashMap<String, String> {
     let mut metadata = clone_mss(&object_info.user_defined);
     metadata.remove(xhttp::AMZ_OBJECT_TAGGING);
     if !object_info.user_tags.is_empty() {
@@ -221,7 +221,7 @@ pub(crate) fn migration_object_metadata(object_info: &ObjectInfo) -> HashMap<Str
 }
 
 // ObjectCopy copies one version, which a data movement reads from its source pool, into the pools that stay.
-pub(crate) struct ObjectCopy<'a> {
+pub struct ObjectCopy<'a> {
     pub pools: &'a ErasureServerPools,
     pub ctx: &'a Ctx,
     pub bucket: &'a str,
@@ -234,7 +234,7 @@ pub(crate) struct ObjectCopy<'a> {
 }
 
 impl ObjectCopy<'_> {
-    pub(crate) async fn run(&self, source: &mut GetObjectReader) -> Result<()> {
+    pub async fn run(&self, source: &mut GetObjectReader) -> Result<()> {
         let actual_size = self.object_info.get_actual_size()?;
         if self.object_info.is_multipart() {
             return self.copy_multipart(source).await;
@@ -349,12 +349,12 @@ impl ObjectCopy<'_> {
 }
 
 // What a listing hands every entry it found to.
-pub(crate) type MetaCacheEntryCallback = Arc<dyn Fn(MetaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>;
+pub type MetaCacheEntryCallback = Arc<dyn Fn(MetaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>;
 
 // The options of the listing of a bucket (below a path) that hands the entries to the workers of a data movement.
 // The callback blocks the lister until a worker ticket is available (Go: wk.Take() inside the callback), so the
 // walk only ends after every entry it found has been taken by a worker.
-pub(crate) fn data_movement_listing(disks: Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, path: &str, listing_quorum: i32, callback: MetaCacheEntryCallback) -> ListPathRawOptions {
+pub fn data_movement_listing(disks: Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, path: &str, listing_quorum: i32, callback: MetaCacheEntryCallback) -> ListPathRawOptions {
     // How to resolve partial results.
     let mut resolver = MetadataResolutionParams {
         dir_quorum: listing_quorum, // make sure to capture all quorum ratios
@@ -385,7 +385,7 @@ pub(crate) fn data_movement_listing(disks: Vec<Option<Arc<dyn StorageAPI>>>, buc
 
 // BucketPolicy is the versioning, lifecycle, lock and replication configuration of a bucket, with which a walk of a
 // pool that is being emptied (decommission or rebalance) decides what ILM does with a version.
-pub(crate) struct BucketPolicy {
+pub struct BucketPolicy {
     bucket: String,
     pub versioning: Option<versioning::Versioning>,
     pub lifecycle: Option<Arc<lifecycle::Lifecycle>>,
@@ -395,14 +395,14 @@ pub(crate) struct BucketPolicy {
 }
 
 // The ILM evaluation of one version.
-pub(crate) struct EvaluatedVersion {
+pub struct EvaluatedVersion {
     pub event: lifecycle::Event,
     pub object_info: ObjectInfo,
     pub versioned: bool,
 }
 
 impl BucketPolicy {
-    pub(crate) async fn load(pools: &ErasureServerPools, ctx: &Ctx, bucket: &str) -> Result<BucketPolicy> {
+    pub async fn load(pools: &ErasureServerPools, ctx: &Ctx, bucket: &str) -> Result<BucketPolicy> {
         let mut policy = BucketPolicy { bucket: bucket.to_string(), versioning: None, lifecycle: None, lifecycle_updated_at: Timestamp::default(), retention: objectlock::Retention::default(), replication: None };
         if bucket == pools.sys().meta() {
             return Ok(policy);
@@ -428,7 +428,7 @@ impl BucketPolicy {
 
     // Evaluates the lifecycle rules on the version, after loading the tier history of its key; none without a
     // lifecycle configuration.
-    pub(crate) async fn evaluate(&self, pools: &Arc<ErasureServerPools>, ctx: &Ctx, version: &FileInfo, history: &mut MigrationHistory) -> Option<EvaluatedVersion> {
+    pub async fn evaluate(&self, pools: &Arc<ErasureServerPools>, ctx: &Ctx, version: &FileInfo, history: &mut MigrationHistory) -> Option<EvaluatedVersion> {
         let lifecycle_config = self.lifecycle.as_ref()?;
         let (bucket, object) = (self.bucket.as_str(), version.name.as_str());
         history.load_tier(ctx, pools, bucket, object).await;
@@ -440,9 +440,9 @@ impl BucketPolicy {
 }
 
 // Reports how a step of a data movement went, with the number of bytes it moved.
-pub(crate) type StopFn = Box<dyn Fn(i64, Option<&Error>) + Send + Sync>;
+pub type StopFn = Box<dyn Fn(i64, Option<&Error>) + Send + Sync>;
 
 // Whether the error says that the version is gone or was overwritten by a client.
-pub(crate) fn is_gone_or_overwritten(err: &Error) -> bool {
+pub fn is_gone_or_overwritten(err: &Error) -> bool {
     is_err_object_not_found(err) || is_err_version_not_found(err) || is_data_movement_over_write_err(err)
 }

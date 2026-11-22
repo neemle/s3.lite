@@ -16,15 +16,15 @@ pub(super) fn time_since(timestamp: &Timestamp) -> Duration {
     (Timestamp::now() - *timestamp).to_std().unwrap_or_default()
 }
 
-pub(crate) const MULTIPART_META_BUCKET: &str = const_format::concatcp!(RESERVED_METADATA_PREFIX_LOWER, "multipart-v1-bucket");
-pub(crate) const MULTIPART_META_OBJECT: &str = const_format::concatcp!(RESERVED_METADATA_PREFIX_LOWER, "multipart-v1-object");
+pub const MULTIPART_META_BUCKET: &str = const_format::concatcp!(RESERVED_METADATA_PREFIX_LOWER, "multipart-v1-bucket");
+pub const MULTIPART_META_OBJECT: &str = const_format::concatcp!(RESERVED_METADATA_PREFIX_LOWER, "multipart-v1-object");
 
 // ponytail: keep scan concurrency fixed until the multipart-list benchmark
 // establishes a better adaptive limit.
-pub(crate) const MULTIPART_METADATA_SCAN_CONCURRENCY: usize = 4;
+pub const MULTIPART_METADATA_SCAN_CONCURRENCY: usize = 4;
 
 impl ErasureObjects {
-    pub(crate) fn get_upload_id_dir(&self, bucket: &str, object: &str, upload_id: &str) -> String {
+    pub fn get_upload_id_dir(&self, bucket: &str, object: &str, upload_id: &str) -> String {
         let mut upload_uuid = upload_id.to_string();
         let upload_bytes = RawURLEncoding.decode(upload_id);
         if let Ok(upload_bytes) = upload_bytes {
@@ -37,12 +37,12 @@ impl ErasureObjects {
         path_join(&[&self.get_multipart_sha_dir(bucket, object), &upload_uuid])
     }
 
-    pub(crate) fn get_multipart_sha_dir(&self, bucket: &str, object: &str) -> String {
+    pub fn get_multipart_sha_dir(&self, bucket: &str, object: &str) -> String {
         get_sha256_hash(path_join(&[bucket, object]).as_bytes())
     }
 
     // checkUploadIDExists - verify if a given uploadID exists and is valid.
-    pub(crate) async fn check_upload_id_exists(&self, bucket: &str, object: &str, upload_id: &str, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
+    pub async fn check_upload_id_exists(&self, bucket: &str, object: &str, upload_id: &str, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
         // map StorageError::FileNotFound -> PeerError::UploadIDNotFound
         match self.read_upload_metadata(bucket, object, upload_id, write).await {
             Err(err) if s3lite_errkit::has(&err, &StorageError::FileNotFound) => Err(anyhow::Error::new(PeerError::UploadIDNotFound)),
@@ -84,7 +84,7 @@ impl ErasureObjects {
     }
 
     /// The metadata of an upload, with the lookup errors mapped to object errors.
-    pub(crate) async fn existing_upload(&self, upload: UploadRef<'_>, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
+    pub async fn existing_upload(&self, upload: UploadRef<'_>, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
         self.check_upload_id_exists(upload.bucket, upload.object, upload.upload_id, write).await.map_err(|err| {
             if s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
                 to_object_err(err, &[upload.bucket])
@@ -96,7 +96,7 @@ impl ErasureObjects {
 
     // cleanupMultipartPath removes all extraneous files and parts from the multipart folder, this is used per CompleteMultipart.
     // do not use this function outside of completeMultipartUpload()
-    pub(crate) async fn cleanup_multipart_path(&self, paths: &[String]) {
+    pub async fn cleanup_multipart_path(&self, paths: &[String]) {
         let storage_disks = self.get_disks();
 
         let group = errgroup::with_n_errs(storage_disks.len());
@@ -149,7 +149,7 @@ impl ErasureObjects {
 // On-disk directory names are of the form <UUID>x<UnixNano>.
 // Parse the native format first: plaintext UUIDs can also be valid Base64.
 // Preserve the previous encoded-format parser for compatibility.
-pub(crate) fn extract_mod_time_from_upload_id_dir(upload_id_dir: &str) -> Timestamp {
+pub fn extract_mod_time_from_upload_id_dir(upload_id_dir: &str) -> Timestamp {
     if let Some(mod_time) = multipart_upload_time(upload_id_dir) {
         return mod_time;
     }
@@ -166,7 +166,7 @@ pub(crate) fn extract_mod_time_from_upload_id_dir(upload_id_dir: &str) -> Timest
 
 impl ErasureObjects {
     // Remove the old multipart uploads on the given disk.
-    pub(crate) async fn cleanup_stale_uploads_on_disk(&self, disk: Arc<dyn StorageAPI>) {
+    pub async fn cleanup_stale_uploads_on_disk(&self, disk: Arc<dyn StorageAPI>) {
         StaleUploadCleaner { set: self, drive_path: disk.endpoint().path.clone(), sleeper: self.deps.scanner.delete_multipart_cleanup_sleeper.clone(), xl: self.deps.xl.clone(), disk }.run().await;
     }
 }
@@ -288,7 +288,7 @@ fn read_dir_names(host: &dyn XlStorageHost, dir_path: &str) -> Vec<String> {
     names
 }
 
-pub(crate) fn multipart_upload_info(deployment_id: &str, bucket: &str, object: &str, upload_uuid: &str, fallback: Timestamp) -> MultipartInfo {
+pub fn multipart_upload_info(deployment_id: &str, bucket: &str, object: &str, upload_uuid: &str, fallback: Timestamp) -> MultipartInfo {
     let mut initiated = fallback;
     if let Some(parsed) = multipart_upload_time(upload_uuid) {
         initiated = parsed;
@@ -304,7 +304,7 @@ pub(crate) fn multipart_upload_info(deployment_id: &str, bucket: &str, object: &
 
 pub use s3lite_types::reloc::erasure::{multipart_marker_time, multipart_upload_time};
 
-pub(crate) struct MultipartListEntry {
+pub struct MultipartListEntry {
     pub upload: Option<MultipartInfo>,
     pub common_prefix: String,
 }

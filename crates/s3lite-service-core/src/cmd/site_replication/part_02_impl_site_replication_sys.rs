@@ -10,7 +10,7 @@ use super::*;
 
 impl SiteReplicationSys {
     /// getSiteStatuses gathers more info on the sites being added
-    pub(crate) async fn get_site_statuses(&self, replication: &ReplState, sites: &[admin_types::PeerSite]) -> (Vec<PeerSiteInfo>, Result<()>) {
+    pub async fn get_site_statuses(&self, replication: &ReplState, sites: &[admin_types::PeerSite]) -> (Vec<PeerSiteInfo>, Result<()>) {
         let deps = self.deps();
         let mut psi: Vec<PeerSiteInfo> = Vec::with_capacity(sites.len());
         for site in sites {

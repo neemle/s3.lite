@@ -9,7 +9,7 @@ use crate::internal::http as xhttp;
 use super::*;
 
 /// What the target answered when asked about the version that is to be replicated.
-pub(crate) enum HeadOutcome {
+pub enum HeadOutcome {
     /// The target holds the version as it is. `recorded` tells that the action `none` goes into the result:
     /// the replication was kicked off by a PutObject that may have completed, or an existing object resync asked for it.
     InSync { recorded: bool },
@@ -20,7 +20,7 @@ pub(crate) enum HeadOutcome {
 }
 
 /// Compares the version of the source with the one of the target, to find out what the target is missing.
-pub(crate) struct TargetComparison<'a> {
+pub struct TargetComparison<'a> {
     app: &'static AppState,
     ctx: &'a Ctx,
     info: &'a ReplicateObjectInfo,
@@ -29,11 +29,11 @@ pub(crate) struct TargetComparison<'a> {
 }
 
 impl<'a> TargetComparison<'a> {
-    pub(crate) fn new(app: &'static AppState, ctx: &'a Ctx, info: &'a ReplicateObjectInfo, target: &'a TargetClient, source: &'a ObjectInfo) -> Self {
+    pub fn new(app: &'static AppState, ctx: &'a Ctx, info: &'a ReplicateObjectInfo, target: &'a TargetClient, source: &'a ObjectInfo) -> Self {
         Self { app, ctx, info, target, source }
     }
 
-    pub(crate) async fn decide(&self) -> HeadOutcome {
+    pub async fn decide(&self) -> HeadOutcome {
         let mut options = s3c::StatObjectOptions {
             version_id: self.source.version_id.clone(),
             internal: s3c::AdvancedGetOptions {
@@ -95,7 +95,7 @@ impl<'a> TargetComparison<'a> {
 
 /// The metadata-only update of a replica that holds the data of the version already: the replica is copied
 /// over itself with the metadata of the source.
-pub(crate) struct MetadataCopy<'a> {
+pub struct MetadataCopy<'a> {
     ctx: &'a Ctx,
     info: &'a ReplicateObjectInfo,
     target: &'a TargetClient,
@@ -103,11 +103,11 @@ pub(crate) struct MetadataCopy<'a> {
 }
 
 impl<'a> MetadataCopy<'a> {
-    pub(crate) fn new(ctx: &'a Ctx, info: &'a ReplicateObjectInfo, target: &'a TargetClient, source: &'a ObjectInfo) -> Self {
+    pub fn new(ctx: &'a Ctx, info: &'a ReplicateObjectInfo, target: &'a TargetClient, source: &'a ObjectInfo) -> Self {
         Self { ctx, info, target, source }
     }
 
-    pub(crate) async fn run(&self) -> Result<()> {
+    pub async fn run(&self) -> Result<()> {
         let options = self.options().inspect_err(|error| {
             repl_log_if(self.ctx, anyhow!("invalid tagging timestamp for object {}/{}({}): {}", self.info.bucket, self.info.name, self.source.version_id, error), &[]);
         })?;

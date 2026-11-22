@@ -12,7 +12,7 @@ use crate::admin_types;
 #[derive(Clone, Default)]
 pub struct RealtimeMetrics {
     pub realtime_metrics: admin_types::RealtimeMetrics,
-    pub(crate) aggregated: RealtimeMetricGroups,
+    pub aggregated: RealtimeMetricGroups,
     pub by_host: HashMap<String, RealtimeMetricGroups>,
 }
 
@@ -95,9 +95,9 @@ impl<'de> Deserialize<'de> for RealtimeMetrics {
 #[serde(rename = "realtimeMetricGroups")]
 pub struct RealtimeMetricGroups {
     #[serde(flatten)]
-    pub(crate) metrics: admin_types::Metrics,
+    pub metrics: admin_types::Metrics,
     #[serde(rename = "batchJobs", default, skip_serializing_if = "Option::is_none")]
-    pub(crate) batch_jobs: Option<BatchJobMetricsReport>,
+    pub batch_jobs: Option<BatchJobMetricsReport>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -139,7 +139,7 @@ impl RealtimeMetrics {
 }
 
 impl RealtimeMetricGroups {
-    pub(crate) fn legacy(&self) -> admin_types::Metrics {
+    pub fn legacy(&self) -> admin_types::Metrics {
         let mut legacy = self.metrics.clone();
         if let Some(batch_jobs) = &self.batch_jobs {
             legacy.batch_jobs = Some(admin_types::BatchJobMetrics {

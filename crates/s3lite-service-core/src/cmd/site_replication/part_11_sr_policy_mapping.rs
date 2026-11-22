@@ -8,7 +8,7 @@ use super::*;
 use crate::admin_types::gomap::GoMap;
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct SrPolicyMapping {
+pub struct SrPolicyMapping {
     pub sr_policy_mapping: admin_types::SRPolicyMapping,
     pub deployment_id: String,
 }
@@ -20,7 +20,7 @@ impl std::ops::Deref for SrPolicyMapping {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct SrUserInfo {
+pub struct SrUserInfo {
     pub user_info: admin_types::UserInfo,
     pub deployment_id: String,
 }
@@ -32,7 +32,7 @@ impl std::ops::Deref for SrUserInfo {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct SrGroupDesc {
+pub struct SrGroupDesc {
     pub group_desc: admin_types::GroupDesc,
     pub deployment_id: String,
 }
@@ -44,7 +44,7 @@ impl std::ops::Deref for SrGroupDesc {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct SrILMExpiryRule {
+pub struct SrILMExpiryRule {
     pub ilm_expiry_rule: admin_types::ILMExpiryRule,
     pub deployment_id: String,
 }
@@ -114,4 +114,4 @@ fn bucket_stat_needs_report(state: &SrBucketStatsSummary) -> bool {
         || state.quota_cfg_mismatch
 }
 
-pub(crate) const REPLICATION_STATUS_FIELD: &str = "ReplicationStatus";
+pub const REPLICATION_STATUS_FIELD: &str = "ReplicationStatus";

@@ -23,7 +23,7 @@ struct RebalanceWalk {
 
 impl ErasureServerPools {
     // rebalanceBucket rebalances objects under bucket in poolIdx pool
-    pub(crate) async fn rebalance_bucket(self: &Arc<Self>, ctx: &Ctx, bucket: &str, pool_idx: usize) -> Result<()> {
+    pub async fn rebalance_bucket(self: &Arc<Self>, ctx: &Ctx, bucket: &str, pool_idx: usize) -> Result<()> {
         if ctx.is_cancelled() {
             return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
         }
@@ -336,5 +336,5 @@ impl EntryMove<'_> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RebalSaveOpts(pub u8);
 
-pub(crate) const REBAL_SAVE_STATS: RebalSaveOpts = RebalSaveOpts(0);
+pub const REBAL_SAVE_STATS: RebalSaveOpts = RebalSaveOpts(0);
 pub const REBAL_SAVE_STOPPED_AT: RebalSaveOpts = RebalSaveOpts(1);

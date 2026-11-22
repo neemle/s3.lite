@@ -55,13 +55,13 @@ impl ErasureServerPools {
     // uploadIDNSLock returns the guard of one upload ID. It is chosen by the
     // upload's object, as PutObjectPart locks it in that object's set; the name
     // locked stays object/uploadID.
-    pub(crate) fn upload_idns_lock(&self, bucket: &str, object: &str, upload_id: &str) -> Arc<dyn RWLocker> {
+    pub fn upload_idns_lock(&self, bucket: &str, object: &str, upload_id: &str) -> Arc<dyn RWLocker> {
         self.object_ns_lock(bucket, object, &path_join(&[object, upload_id]))
     }
 
     // objectNSLock returns the lock of resource, a name owned by object, in the
     // lock domain of object.
-    pub(crate) fn object_ns_lock(&self, bucket: &str, object: &str, resource: &str) -> Arc<dyn RWLocker> {
+    pub fn object_ns_lock(&self, bucket: &str, object: &str, resource: &str) -> Arc<dyn RWLocker> {
         if self.single_pool() {
             return self.server_pools[0].get_hashed_set(&encode_dir_object(object)).new_ns_lock(bucket, resource);
         }
@@ -123,7 +123,7 @@ impl ErasureServerPools {
 }
 
 // nsLockRequest is one lock of a transactional acquisition.
-pub(crate) struct NsLockRequest<'a> {
+pub struct NsLockRequest<'a> {
     // newLock returns a new instance of the lock for each attempt. An
     // instance names its holder, and a distributed unlock retries in the
     // background; a later attempt with the same instance could be released
@@ -148,9 +148,9 @@ impl NsLockRequest<'_> {
 }
 
 // nsLockTryTimeout bounds each wait for a lock while holding another.
-pub(crate) const NS_LOCK_TRY_TIMEOUT: Duration = Duration::from_secs(2);
+pub const NS_LOCK_TRY_TIMEOUT: Duration = Duration::from_secs(2);
 // nsLockRetryWait is the longest random pause before a new attempt.
-pub(crate) const NS_LOCK_RETRY_WAIT: Duration = Duration::from_millis(250);
+pub const NS_LOCK_RETRY_WAIT: Duration = Duration::from_millis(250);
 
 // A lock that an acquisition holds.
 struct Held {
@@ -345,7 +345,7 @@ impl NsLockAcquisition<'_, '_> {
 // holds nothing can last for the rest of the timeout. Each lock is taken in
 // the context of the one before, so the returned context ends when any
 // lease is lost.
-pub(crate) async fn get_ns_locks(ctx: &Ctx, locks: Vec<NsLockRequest<'_>>, timeout: &DynamicTimeout) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
+pub async fn get_ns_locks(ctx: &Ctx, locks: Vec<NsLockRequest<'_>>, timeout: &DynamicTimeout) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
     let start = std::time::Instant::now();
     NsLockAcquisition { ctx, locks: &locks, timeout, start, deadline: start + timeout.timeout() }.run().await
 }
@@ -353,7 +353,7 @@ pub(crate) async fn get_ns_locks(ctx: &Ctx, locks: Vec<NsLockRequest<'_>>, timeo
 impl ErasureSets {
     // sharesLocalNSLock reports whether every set of the pool uses one local lock
     // table, as a single node does: there all sets are one lock domain.
-    pub(crate) fn shares_local_ns_lock(&self) -> bool {
+    pub fn shares_local_ns_lock(&self) -> bool {
         let first = &self.sets[0].ns_mutex;
         !first.is_dist_erasure && self.sets[1..].iter().all(|set| Arc::ptr_eq(&set.ns_mutex, first))
     }

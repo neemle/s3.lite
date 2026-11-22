@@ -13,7 +13,7 @@ use super::*;
 // updatedServiceAccountCredentials returns credentials, the stored credential of
 // service account accessKey, with the edits of opts and a session token
 // signed again for them.
-pub(crate) fn updated_service_account_credentials(auth: &AuthCtx, ctx: &Ctx, access_key: &str, credentials: auth::Credentials, options: &UpdateServiceAccountOpts) -> Result<auth::Credentials> {
+pub fn updated_service_account_credentials(auth: &AuthCtx, ctx: &Ctx, access_key: &str, credentials: auth::Credentials, options: &UpdateServiceAccountOpts) -> Result<auth::Credentials> {
     let mut credentials = credentials;
     let current_secret_key = credentials.secret_key.clone();
     apply_credential_edits(ctx, &mut credentials, options)?;
@@ -97,13 +97,13 @@ fn apply_session_policy_edit(claims: &mut jwt::MapClaims, options: &UpdateServic
 
 /// A stored identity: the access key and the kind of account it belongs to.
 #[derive(Clone, Copy)]
-pub(crate) struct StoredIdentityKey<'a> {
-    pub(crate) access_key: &'a str,
-    pub(crate) user_type: IAMUserType,
+pub struct StoredIdentityKey<'a> {
+    pub access_key: &'a str,
+    pub user_type: IAMUserType,
 }
 
 impl<'a> StoredIdentityKey<'a> {
-    pub(crate) fn new(access_key: &'a str, user_type: IAMUserType) -> Self {
+    pub fn new(access_key: &'a str, user_type: IAMUserType) -> Self {
         Self { access_key, user_type }
     }
 }
@@ -142,7 +142,7 @@ impl IAMStoreSys {
     }
 
     // ListAccessKeys - lists all access keys (sts/service accounts)
-    pub(crate) async fn list_access_keys(&self, _ctx: &Ctx) -> Result<Vec<auth::Credentials>> {
+    pub async fn list_access_keys(&self, _ctx: &Ctx) -> Result<Vec<auth::Credentials>> {
         let cache = self.rlock();
 
         let mut access_keys = self.collect_sts_and_service_accounts(&cache);
@@ -190,13 +190,13 @@ impl IAMStoreSys {
     }
 
     // GetSTSAndServiceAccounts - returns all STS and Service account credentials.
-    pub(crate) fn get_sts_and_service_accounts(&self) -> Vec<auth::Credentials> {
+    pub fn get_sts_and_service_accounts(&self) -> Vec<auth::Credentials> {
         let cache = self.rlock();
 
         self.collect_sts_and_service_accounts(&cache)
     }
 
-    pub(crate) fn collect_sts_and_service_accounts(&self, cache: &IamCache) -> Vec<auth::Credentials> {
+    pub fn collect_sts_and_service_accounts(&self, cache: &IamCache) -> Vec<auth::Credentials> {
         let service_accounts = cache.iam_users_map.values().map(|identity| &identity.credentials).filter(|credentials| credentials.is_service_account());
         let sts_accounts = cache.iam_sts_accounts_map.values().map(|identity| &identity.credentials);
         service_accounts.chain(sts_accounts).cloned().collect()
@@ -208,7 +208,7 @@ impl IAMStoreSys {
     // credential that is gone, expired or now has another parent, whose groups
     // the directory lookup did not compute, is left alone in storage and
     // dropped from the cache. It reports whether it wrote.
-    pub(crate) async fn refresh_user_groups(&self, ctx: &Ctx, credentials: auth::Credentials, groups: Vec<String>) -> Result<bool> {
+    pub async fn refresh_user_groups(&self, ctx: &Ctx, credentials: auth::Credentials, groups: Vec<String>) -> Result<bool> {
         let mut cache = self.lock().await;
 
         let mut user_type = SVC_USER;
@@ -244,7 +244,7 @@ impl IAMStoreSys {
     // returned; a replicated edit older than what is stored returns
     // IamRevisionError::StaleUpdate. Either way storage holds something else than the
     // cached copy, which is dropped, so a lookup loads what is stored.
-    pub(crate) async fn edit_stored_identity(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: StoredIdentityKey<'_>, edit: Box<dyn Fn(&mut UserIdentity) -> Result<()> + Send + Sync>) -> Result<(UserIdentity, bool)> {
+    pub async fn edit_stored_identity(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: StoredIdentityKey<'_>, edit: Box<dyn Fn(&mut UserIdentity) -> Result<()> + Send + Sync>) -> Result<(UserIdentity, bool)> {
         let StoredIdentityKey { access_key, user_type } = key;
         let mut operation = IamIdentityEdit { user_identity: UserIdentity::default(), access_key: access_key.to_string(), edit, unchanged: false };
         let saved = self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &get_user_identity_path(access_key, user_type), opts: vec![] }, &mut operation).await;
@@ -265,7 +265,7 @@ impl IAMStoreSys {
     // forgetCachedIdentity drops identity accessKey of userType from the cache;
     // a lookup then loads it from storage. Users and service accounts share a
     // map, so an entry of the other kind under the same key is kept.
-    pub(crate) fn forget_cached_identity(&self, cache: &mut IamCache, access_key: &str, user_type: IAMUserType) {
+    pub fn forget_cached_identity(&self, cache: &mut IamCache, access_key: &str, user_type: IAMUserType) {
         match user_type {
             STS_USER => {
                 cache.iam_sts_accounts_map.remove(access_key);

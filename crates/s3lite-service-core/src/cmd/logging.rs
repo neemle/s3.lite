@@ -21,12 +21,12 @@ pub fn repl_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     logger::log_if(ctx, "replication", error, err_kind);
 }
 
-pub(crate) fn repl_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+pub fn repl_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_once_if(ctx, "replication", error, id, err_kind);
 }
 
-pub(crate) fn iam_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+pub fn iam_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_once_if(ctx, "iam", error, id, err_kind);
 }
@@ -38,16 +38,16 @@ pub fn iam_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     }
 }
 
-pub(crate) fn iam_log_event(ctx: &Ctx, message: &str, args: &[&dyn std::fmt::Display]) {
+pub fn iam_log_event(ctx: &Ctx, message: &str, args: &[&dyn std::fmt::Display]) {
     logger::event(ctx, "iam", message, args);
 }
 
-pub(crate) fn rebalance_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+pub fn rebalance_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_if(ctx, "rebalance", error, err_kind);
 }
 
-pub(crate) fn rebalance_log_event(ctx: &Ctx, message: impl AsRef<str>, args: &[&dyn std::fmt::Display]) {
+pub fn rebalance_log_event(ctx: &Ctx, message: impl AsRef<str>, args: &[&dyn std::fmt::Display]) {
     let message: &str = message.as_ref();
     logger::event(ctx, "rebalance", message, args);
 }
@@ -62,7 +62,7 @@ pub fn auth_n_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str])
     logger::log_if(ctx, "authN", error, err_kind);
 }
 
-pub(crate) fn auth_z_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+pub fn auth_z_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_if(ctx, "authZ", error, err_kind);
 }
@@ -81,7 +81,7 @@ pub fn peers_log_always_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[
     }
 }
 
-pub(crate) fn peers_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+pub fn peers_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let error = error.as_log_err();
     if !is_err_disconnected(error) {
         logger::log_once_if(ctx, "peers", error, id, err_kind);
@@ -101,7 +101,7 @@ pub fn healing_log_event(ctx: &Ctx, message: &str, args: &[&dyn std::fmt::Displa
     logger::event(ctx, "healing", message, args);
 }
 
-pub(crate) fn healing_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+pub fn healing_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_if(ctx, "healing", error, err_kind);
 }
@@ -111,7 +111,7 @@ pub fn batch_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) 
     logger::log_if(ctx, "batch", error, err_kind);
 }
 
-pub(crate) fn batch_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+pub fn batch_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_once_if(ctx, "batch", error, id, err_kind);
 }
@@ -192,17 +192,17 @@ pub fn storage_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, er
     logger::subsys_log_once_if(ctx, logger::Subsys::STORAGE, error, id, err_kind);
 }
 
-pub(crate) fn decom_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+pub fn decom_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_if(ctx, "decom", error, err_kind);
 }
 
-pub(crate) fn decom_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+pub fn decom_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_once_if(ctx, "decom", error, id, err_kind);
 }
 
-pub(crate) fn decom_log_event(ctx: &Ctx, message: &str, args: &[&dyn std::fmt::Display]) {
+pub fn decom_log_event(ctx: &Ctx, message: &str, args: &[&dyn std::fmt::Display]) {
     logger::event(ctx, "decom", message, args);
 }
 

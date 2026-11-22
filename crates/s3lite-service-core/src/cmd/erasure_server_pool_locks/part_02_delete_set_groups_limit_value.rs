@@ -77,7 +77,7 @@ impl SetGroupDelete<'_> {
 }
 
 // SetsDelete is a bulk delete of a single pool whose sets do not share one lock table.
-pub(crate) struct SetsDelete<'a> {
+pub struct SetsDelete<'a> {
     pub bucket: &'a str,
     pub objects: &'a [ObjectToDelete],
     pub options: ObjectOptions,
@@ -99,7 +99,7 @@ impl ErasureServerPools {
     // Each result is written only by the group of its object and keeps its
     // position in objects. Replication, events and auditing stay with the
     // callers, on the merged results.
-    pub(crate) async fn delete_objects_in_sets(&self, ctx: &Ctx, request: SetsDelete<'_>, deleted: &mut Vec<DeletedObject>, errs: &mut Vec<Option<Error>>) {
+    pub async fn delete_objects_in_sets(&self, ctx: &Ctx, request: SetsDelete<'_>, deleted: &mut Vec<DeletedObject>, errs: &mut Vec<Option<Error>>) {
         let pool = &self.server_pools[0];
         let mut groups: HashMap<usize, Vec<usize>> = HashMap::new();
         for (position, object) in request.objects.iter().enumerate() {
@@ -136,4 +136,4 @@ impl ErasureServerPools {
 
 // deleteSetGroupsDefault bounds how many sets a bulk delete of one pool works
 // on at once; a test can lower it through deleteSetGroupsLimit.
-pub(crate) const DELETE_SET_GROUPS_DEFAULT: i32 = 16;
+pub const DELETE_SET_GROUPS_DEFAULT: i32 = 16;

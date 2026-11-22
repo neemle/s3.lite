@@ -5,5 +5,5 @@ pub mod part_01_err_iam_stale_update;
 pub mod part_02_save_iam_revision;
 pub mod part_03_iam_deletion_item;
 pub use part_01_err_iam_stale_update::*;
-pub(crate) use part_02_save_iam_revision::*;
+pub use part_02_save_iam_revision::*;
 pub use part_03_iam_deletion_item::*;

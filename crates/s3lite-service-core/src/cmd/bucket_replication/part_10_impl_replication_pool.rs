@@ -24,7 +24,7 @@ type WorkerSender = tokio::sync::mpsc::Sender<Box<dyn ReplicationWorkerOperation
 impl ReplicationPool {
     /// getWorkerCh gets a worker channel deterministically based on bucket and object names.
     /// Must be able to grab read lock from p.
-    pub(crate) fn get_worker_ch(&self, bucket: &str, object: &str, _sz: i64) -> Option<WorkerSender> {
+    pub fn get_worker_ch(&self, bucket: &str, object: &str, _sz: i64) -> Option<WorkerSender> {
         let hash = xxhash_rust::xxh3::xxh3_64(format!("{bucket}{object}").as_bytes());
         let _mu = self.mu.read();
         let workers = self.workers.read();
@@ -34,7 +34,7 @@ impl ReplicationPool {
         Some(workers[(hash % workers.len() as u64) as usize].clone())
     }
 
-    pub(crate) fn queue_replica_task(self: &Arc<Self>, ri: ReplicateObjectInfo) {
+    pub fn queue_replica_task(self: &Arc<Self>, ri: ReplicateObjectInfo) {
         // (Go: `if p == nil { return }`; the Singleton Get() hands back a live pool here)
         // if object is large, queue it to a static set of large workers
         if ri.size >= MIN_LARGE_OBJ_SIZE {
@@ -133,7 +133,7 @@ impl ReplicationPool {
     }
 }
 
-pub(crate) fn queue_replicate_deletes_wrapper(replication: &ReplState, mut doi: DeletedObjectReplicationInfo, existing_object_resync: ResyncDecision) {
+pub fn queue_replicate_deletes_wrapper(replication: &ReplState, mut doi: DeletedObjectReplicationInfo, existing_object_resync: ResyncDecision) {
     let Some(targets) = &existing_object_resync.targets else {
         return;
     };
@@ -147,7 +147,7 @@ pub(crate) fn queue_replicate_deletes_wrapper(replication: &ReplState, mut doi: 
 }
 
 impl ReplicationPool {
-    pub(crate) fn queue_replica_delete_task(self: &Arc<Self>, mut doi: DeletedObjectReplicationInfo) {
+    pub fn queue_replica_delete_task(self: &Arc<Self>, mut doi: DeletedObjectReplicationInfo) {
         // (Go: `if p == nil { return }`)
         // switch doi.OpType { case HealReplicationType, ExistingObjectReplicationType: fallthrough; default: }
         let channel = self.get_worker_ch(&doi.bucket, &doi.deleted_object.object_name, 0);

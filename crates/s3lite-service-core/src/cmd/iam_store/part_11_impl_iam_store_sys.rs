@@ -222,7 +222,7 @@ pub fn extract_jwt_claims(auth: &AuthCtx, identity: &UserIdentity) -> Result<jwt
     jwt_claims
 }
 
-pub(crate) fn validate_svc_expiration_in_utc(ctx: &Ctx, expiration_in_utc: Timestamp) -> Result<()> {
+pub fn validate_svc_expiration_in_utc(ctx: &Ctx, expiration_in_utc: Timestamp) -> Result<()> {
     let (_, replicated) = iam_replication_time(ctx);
     if replicated {
         // Issuance limits were checked at the source. Keep its absolute
@@ -248,7 +248,7 @@ pub(crate) fn validate_svc_expiration_in_utc(ctx: &Ctx, expiration_in_utc: Times
 
 // Token signing key failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub(crate) enum TokenKeyError {
+pub enum TokenKeyError {
     #[error("token signing key unavailable")]
     SigningKeyUnavailable,
 }

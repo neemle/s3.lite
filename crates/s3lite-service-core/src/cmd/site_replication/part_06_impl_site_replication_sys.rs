@@ -10,7 +10,7 @@ use crate::pkg::policy;
 use super::*;
 
 /// The bytes of a base64 encoded bucket configuration a peer sent; empty when the peer sent none (a delete).
-pub(crate) fn decode_peer_payload(encoded: Option<&str>) -> Result<Vec<u8>> {
+pub fn decode_peer_payload(encoded: Option<&str>) -> Result<Vec<u8>> {
     match encoded {
         Some(encoded) => base64::engine::general_purpose::STANDARD.decode(encoded).map_err(|error| anyhow::Error::from(wrap_sr_err(error))),
         None => Ok(Vec::new()),
@@ -88,7 +88,7 @@ fn apply_cors_update(item: &admin_types::SRBucketMeta, metadata: &mut BucketMeta
 
 impl SiteReplicationSys {
     /// PeerBucketMetadataUpdateHandler - merges the bucket metadata, save and ping other nodes
-    pub(crate) async fn peer_bucket_metadata_update_handler(&self, mut item: admin_types::SRBucketMeta) -> Result<()> {
+    pub async fn peer_bucket_metadata_update_handler(&self, mut item: admin_types::SRBucketMeta) -> Result<()> {
         let object_api = self.object_layer()?;
 
         if item.bucket.is_empty() || time_is_zero(&item.updated_at) {
@@ -137,7 +137,7 @@ impl SiteReplicationSys {
     }
 
     /// Replaces one configuration document of a bucket with what a peer sent (a delete when it sent none).
-    pub(crate) async fn update_bucket_config_from_peer(&self, bucket: &str, config_file: &str, data: Vec<u8>, updated_at: Timestamp) -> Result<()> {
+    pub async fn update_bucket_config_from_peer(&self, bucket: &str, config_file: &str, data: Vec<u8>, updated_at: Timestamp) -> Result<()> {
         match self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, BucketConfigChange::new(bucket, config_file, data).unparsed().at_source_time(updated_at)).await {
             (_, Some(error)) => Err(wrap_sr_err(error).into()),
             (_, None) => Ok(()),
@@ -145,7 +145,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerBucketPolicyHandler - copies/deletes policy to local cluster.
-    pub(crate) async fn peer_bucket_policy_handler(&self, bucket: &str, bucket_policy: Option<policy::BucketPolicy>, updated_at: Timestamp) -> Result<()> {
+    pub async fn peer_bucket_policy_handler(&self, bucket: &str, bucket_policy: Option<policy::BucketPolicy>, updated_at: Timestamp) -> Result<()> {
         let data = match &bucket_policy {
             Some(bucket_policy) => canonical_bucket_policy(bucket_policy).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?.unwrap_or_default(),
             None => Vec::new(),
@@ -154,7 +154,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerBucketTaggingHandler - copies/deletes tags to local cluster.
-    pub(crate) async fn peer_bucket_tagging_handler(&self, bucket: &str, tags: Option<String>, updated_at: Timestamp) -> Result<()> {
+    pub async fn peer_bucket_tagging_handler(&self, bucket: &str, tags: Option<String>, updated_at: Timestamp) -> Result<()> {
         let data = decode_peer_payload(tags.as_deref())?;
         self.update_bucket_config_from_peer(bucket, BUCKET_TAGGING_CONFIG, data, updated_at).await
     }
@@ -170,7 +170,7 @@ pub fn new_sr_bucket_object_lock_meta(bucket: &str, config: Option<String>, upda
     }
 }
 
-pub(crate) fn sr_object_lock_payload(item: &admin_types::SRBucketMeta) -> Option<String> {
+pub fn sr_object_lock_payload(item: &admin_types::SRBucketMeta) -> Option<String> {
     if item.object_lock_config.is_some() {
         return item.object_lock_config.clone();
     }
@@ -178,37 +178,37 @@ pub(crate) fn sr_object_lock_payload(item: &admin_types::SRBucketMeta) -> Option
 }
 
 impl SiteReplicationSys {
-    pub(crate) async fn peer_bucket_object_lock_config_item(&self, item: &admin_types::SRBucketMeta) -> Result<()> {
+    pub async fn peer_bucket_object_lock_config_item(&self, item: &admin_types::SRBucketMeta) -> Result<()> {
         self.peer_bucket_object_lock_config_handler(&item.bucket, sr_object_lock_payload(item), item.updated_at).await
     }
 
     /// PeerBucketObjectLockConfigHandler - sets object lock on local bucket.
-    pub(crate) async fn peer_bucket_object_lock_config_handler(&self, bucket: &str, object_lock_data: Option<String>, updated_at: Timestamp) -> Result<()> {
+    pub async fn peer_bucket_object_lock_config_handler(&self, bucket: &str, object_lock_data: Option<String>, updated_at: Timestamp) -> Result<()> {
         let data = decode_peer_payload(object_lock_data.as_deref())?;
         self.update_bucket_config_from_peer(bucket, OBJECT_LOCK_CONFIG, data, updated_at).await
     }
 
     /// PeerBucketSSEConfigHandler - copies/deletes SSE config to local cluster.
-    pub(crate) async fn peer_bucket_sse_config_handler(&self, bucket: &str, sse_config: Option<String>, updated_at: Timestamp) -> Result<()> {
+    pub async fn peer_bucket_sse_config_handler(&self, bucket: &str, sse_config: Option<String>, updated_at: Timestamp) -> Result<()> {
         let data = decode_peer_payload(sse_config.as_deref())?;
         self.update_bucket_config_from_peer(bucket, BUCKET_SSE_CONFIG, data, updated_at).await
     }
 }
 
-pub(crate) type CorsReplicationStateKind = u8;
+pub type CorsReplicationStateKind = u8;
 
-pub(crate) const CORS_REPLICATION_BASELINE: CorsReplicationStateKind = 0;
-pub(crate) const CORS_REPLICATION_LIVE: CorsReplicationStateKind = 1;
-pub(crate) const CORS_REPLICATION_TOMBSTONE: CorsReplicationStateKind = 2;
+pub const CORS_REPLICATION_BASELINE: CorsReplicationStateKind = 0;
+pub const CORS_REPLICATION_LIVE: CorsReplicationStateKind = 1;
+pub const CORS_REPLICATION_TOMBSTONE: CorsReplicationStateKind = 2;
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct CorsReplicationState {
+pub struct CorsReplicationState {
     pub kind: CorsReplicationStateKind,
     pub payload: Vec<u8>,
     pub updated_at: Timestamp,
 }
 
-pub(crate) fn new_cors_replication_state(payload: &[u8], updated_at: Timestamp) -> CorsReplicationState {
+pub fn new_cors_replication_state(payload: &[u8], updated_at: Timestamp) -> CorsReplicationState {
     let mut state = CorsReplicationState { updated_at, ..Default::default() };
     if !payload.is_empty() {
         state.kind = CORS_REPLICATION_LIVE;
@@ -221,7 +221,7 @@ pub(crate) fn new_cors_replication_state(payload: &[u8], updated_at: Timestamp) 
     state
 }
 
-pub(crate) fn compare_cors_replication_states(left: &CorsReplicationState, right: &CorsReplicationState) -> i32 {
+pub fn compare_cors_replication_states(left: &CorsReplicationState, right: &CorsReplicationState) -> i32 {
     if left.updated_at < right.updated_at {
         -1
     } else if left.updated_at > right.updated_at {
@@ -241,11 +241,11 @@ pub(crate) fn compare_cors_replication_states(left: &CorsReplicationState, right
     }
 }
 
-pub(crate) fn equal_cors_replication_states(left: &CorsReplicationState, right: &CorsReplicationState) -> bool {
+pub fn equal_cors_replication_states(left: &CorsReplicationState, right: &CorsReplicationState) -> bool {
     compare_cors_replication_states(left, right) == 0
 }
 
-pub(crate) fn decode_cors_replication_payload(encoded: Option<&str>) -> Result<Option<Vec<u8>>> {
+pub fn decode_cors_replication_payload(encoded: Option<&str>) -> Result<Option<Vec<u8>>> {
     let Some(encoded) = encoded else { return Ok(None) };
     let payload = match base64::engine::general_purpose::STANDARD.decode(encoded) {
         Ok(payload) => payload,
@@ -268,7 +268,7 @@ pub fn validate_cors_replication_payload(payload: Option<&[u8]>) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn cors_replication_state_from_info(info: &admin_types::SRBucketInfo) -> Result<CorsReplicationState> {
+pub fn cors_replication_state_from_info(info: &admin_types::SRBucketInfo) -> Result<CorsReplicationState> {
     let payload = decode_cors_replication_payload(info.cors_config.as_deref())?;
     validate_cors_replication_payload(payload.as_deref())?;
     if info.cors_config.is_some() && time_is_zero(&info.cors_config_updated_at) {
@@ -277,7 +277,7 @@ pub(crate) fn cors_replication_state_from_info(info: &admin_types::SRBucketInfo)
     Ok(new_cors_replication_state(payload.as_deref().unwrap_or(&[]), info.cors_config_updated_at))
 }
 
-pub(crate) fn are_cors_replication_states_equal(sites: &[SrBucketMetaInfo]) -> bool {
+pub fn are_cors_replication_states_equal(sites: &[SrBucketMetaInfo]) -> bool {
     if sites.is_empty() {
         return true;
     }
@@ -296,7 +296,7 @@ pub(crate) fn are_cors_replication_states_equal(sites: &[SrBucketMetaInfo]) -> b
 }
 
 impl CorsReplicationState {
-    pub(crate) fn encoded_payload(&self) -> Option<String> {
+    pub fn encoded_payload(&self) -> Option<String> {
         if self.kind != CORS_REPLICATION_LIVE {
             return None;
         }

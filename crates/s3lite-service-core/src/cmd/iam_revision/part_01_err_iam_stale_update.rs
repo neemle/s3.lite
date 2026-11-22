@@ -10,13 +10,13 @@ use super::*;
 // A revocation advances the boundary even when a newer identity already
 // exists. Keep this operation distinct from replacing/deleting that identity.
 #[derive(Default, Clone)]
-pub(crate) struct IamUserRevocation {
+pub struct IamUserRevocation {
     pub user_identity: UserIdentity, // embedded
     pub retained: bool,
 }
 
 #[derive(Default, Clone)]
-pub(crate) struct IamGroupRevocation {
+pub struct IamGroupRevocation {
     pub group_info: GroupInfo, // embedded
     pub retained: bool,
     pub require_empty: bool,
@@ -26,7 +26,7 @@ pub(crate) struct IamGroupRevocation {
 // immutable STS token can be removed; a reusable service-account key retains
 // its revision so an older non-expiring credential cannot return.
 #[derive(Default, Clone)]
-pub(crate) struct IamExpireIdentity {}
+pub struct IamExpireIdentity {}
 
 // An edit of an identity applies to the identity as it is stored now, under
 // its revision lock, not to a server's cached copy. A copy written back
@@ -36,7 +36,7 @@ pub(crate) struct IamExpireIdentity {}
 // changes it in place; it returns IamRevisionError::IdentityUnchanged to write nothing,
 // or any other error to refuse. An identity that is absent or deleted is
 // refused with IamRevisionError::IdentityGone.
-pub(crate) struct IamIdentityEdit {
+pub struct IamIdentityEdit {
     pub user_identity: UserIdentity, // the record written, or found unchanged
     pub access_key: String,
     pub edit: Box<dyn Fn(&mut UserIdentity) -> Result<()> + Send + Sync>,
@@ -49,14 +49,14 @@ pub(crate) struct IamIdentityEdit {
 // Replicated creates retain the normal revision ordering below and may replace
 // an older live snapshot when their source revision wins.
 #[derive(Default, Clone)]
-pub(crate) struct IamIdentityCreate {
+pub struct IamIdentityCreate {
     pub user_identity: UserIdentity, // embedded
 }
 
 // The authoritative revocation is durable even if dependent cleanup fails.
 // Callers must publish it to sibling caches before returning the error.
 #[derive(Debug)]
-pub(crate) struct IamCommittedCleanupError {
+pub struct IamCommittedCleanupError {
     pub err: Error,
     pub retained: bool,
 }
@@ -75,11 +75,11 @@ impl std::fmt::Display for IamCommittedCleanupError {
 
 impl std::error::Error for IamCommittedCleanupError {}
 
-pub(crate) fn with_iam_replication_time(ctx: &Ctx, at: Timestamp) -> Ctx {
+pub fn with_iam_replication_time(ctx: &Ctx, at: Timestamp) -> Ctx {
     ctx.with_value(IamReplicationAt(at))
 }
 
-pub(crate) fn iam_replication_error(err: Error) -> Option<Error> {
+pub fn iam_replication_error(err: Error) -> Option<Error> {
     if s3lite_errkit::has(&err, &IamRevisionError::StaleUpdate) {
         // Retrying an obsolete event cannot change the result.
         return None;
@@ -89,7 +89,7 @@ pub(crate) fn iam_replication_error(err: Error) -> Option<Error> {
 
 pub use s3lite_types::reloc::iam::IamRevision;
 
-pub(crate) async fn load_iam_revision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<IamRevision> {
+pub async fn load_iam_revision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<IamRevision> {
     let mut revision = IamRevision::default();
     match store.load_iam_config(ctx, &mut revision, path).await {
         Err(error) if !s3lite_errkit::has(&error, &ConfigError::NotFound) => Err(error),
@@ -98,7 +98,7 @@ pub(crate) async fn load_iam_revision(ctx: &Ctx, store: &dyn IAMStorageAPI, path
 }
 
 impl IAMStoreSys {
-    pub(crate) async fn check_iam_revision(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, path: &str, deleting: bool) -> Result<()> {
+    pub async fn check_iam_revision(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, path: &str, deleting: bool) -> Result<()> {
         let (at, replicated) = iam_replication_time(ctx);
         if !replicated {
             return Ok(());
@@ -116,7 +116,7 @@ impl IAMStoreSys {
 // This signed claim records the parent's revocation boundary at issuance.
 // Unlike UpdatedAt, it cannot advance when an offline site edits an old child.
 // It travels in the existing service-account Claims and STS SessionToken fields.
-pub(crate) const IAM_PARENT_REVOCATION_CLAIM: &str = "siloParentRevocation";
+pub const IAM_PARENT_REVOCATION_CLAIM: &str = "siloParentRevocation";
 
 pub async fn set_iam_parent_revocation_claim(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, parent: &str, claims: &mut HashMap<String, serde_json::Value>) -> Result<()> {
     claims.remove(IAM_PARENT_REVOCATION_CLAIM);
@@ -133,7 +133,7 @@ pub async fn set_iam_parent_revocation_claim(auth: &AuthCtx<'_>, ctx: &Ctx, stor
     Ok(())
 }
 
-pub(crate) fn iam_credential_survives_revocation(credentials: &auth::Credentials, at: Timestamp) -> bool {
+pub fn iam_credential_survives_revocation(credentials: &auth::Credentials, at: Timestamp) -> bool {
     if at.is_zero() {
         return true;
     }
@@ -146,7 +146,7 @@ pub(crate) fn iam_credential_survives_revocation(credentials: &auth::Credentials
 
 // Parent revocations delete old children even if an offline peer has edited
 // them later. Preserve children that prove issuance after this revocation.
-pub(crate) fn iam_child_deletion_context(ctx: Ctx, child: &UserIdentity) -> (Ctx, bool) {
+pub fn iam_child_deletion_context(ctx: Ctx, child: &UserIdentity) -> (Ctx, bool) {
     let mut ctx = ctx;
     let (at, replicated) = iam_replication_time(&ctx);
     if replicated {
@@ -162,7 +162,7 @@ pub(crate) fn iam_child_deletion_context(ctx: Ctx, child: &UserIdentity) -> (Ctx
 
 // A delayed service account or STS event must not outlive deletion of its
 // built-in parent. The caller must populate Claims from the verified token.
-pub(crate) async fn check_iam_parent_revision(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, credentials: &auth::Credentials) -> Result<()> {
+pub async fn check_iam_parent_revision(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, credentials: &auth::Credentials) -> Result<()> {
     let parent = credentials.parent_user.clone();
     if parent.is_empty() || parent == auth.iam.active_cred.read().access_key {
         return Ok(());
@@ -175,7 +175,7 @@ pub(crate) async fn check_iam_parent_revision(auth: &AuthCtx<'_>, ctx: &Ctx, sto
 }
 
 /// Where an IAM record is persisted and how (Go's `path` and `opts ...options` arguments of `saveIAMRevision`).
-pub(crate) struct IamRevisionTarget<'a> {
+pub struct IamRevisionTarget<'a> {
     pub path: &'a str,
     pub opts: Vec<Options>,
 }
@@ -186,7 +186,7 @@ impl IAMStoreSys {
     // allowing cached authentication reads throughout storage and lock waits: the cache lock is released
     // for the storage call (`cache` is borrowed mutably, so the caller cannot touch the cache meanwhile)
     // and taken back afterwards.
-    pub(crate) async fn with_iam_storage<F, Fut>(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, fn_: F) -> Result<()>
+    pub async fn with_iam_storage<F, Fut>(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, fn_: F) -> Result<()>
     where
         F: FnOnce(Ctx) -> Fut,
         Fut: std::future::Future<Output = Result<()>>,
@@ -199,13 +199,13 @@ impl IAMStoreSys {
         res
     }
 
-    pub(crate) async fn save_iam_revision(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, target: IamRevisionTarget<'_>, item: &mut (dyn Any + Send + Sync)) -> Result<()> {
+    pub async fn save_iam_revision(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, target: IamRevisionTarget<'_>, item: &mut (dyn Any + Send + Sync)) -> Result<()> {
         self.with_iam_storage(ctx, cache, |ctx| async move {
             save_iam_revision(&self.auth, &ctx, self.iam_storage_api.as_ref(), target, item).await
         }).await
     }
 
-    pub(crate) async fn check_iam_parent_revision(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, credentials: &auth::Credentials) -> Result<()> {
+    pub async fn check_iam_parent_revision(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, credentials: &auth::Credentials) -> Result<()> {
         self.with_iam_storage(ctx, cache, |ctx| async move {
             check_iam_parent_revision(&self.auth, &ctx, self.iam_storage_api.as_ref(), credentials).await
         }).await
@@ -214,7 +214,7 @@ impl IAMStoreSys {
 
 // IamRevisionError - outcomes of a revision-checked IAM write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub(crate) enum IamRevisionError {
+pub enum IamRevisionError {
     #[error("IAM update predates a stored revision or revocation")]
     StaleUpdate,
     #[error("IAM identity is absent or deleted in storage")]

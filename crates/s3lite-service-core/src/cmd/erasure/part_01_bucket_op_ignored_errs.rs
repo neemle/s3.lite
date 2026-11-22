@@ -16,7 +16,7 @@ pub static BUCKET_OP_IGNORED_ERRS: LazyLock<Vec<StorageError>> = LazyLock::new(|
 });
 
 // list all errors that can be ignored in a bucket metadata operation.
-pub(crate) static BUCKET_METADATA_OP_IGNORED_ERRS: LazyLock<Vec<StorageError>> = LazyLock::new(|| {
+pub static BUCKET_METADATA_OP_IGNORED_ERRS: LazyLock<Vec<StorageError>> = LazyLock::new(|| {
     let mut errors: Vec<StorageError> = BUCKET_OP_IGNORED_ERRS.clone();
     errors.push(StorageError::VolumeNotFound);
     errors
@@ -104,7 +104,7 @@ impl ErasureObjects {
     }
 }
 
-pub(crate) fn disk_err_to_drive_state(err: Option<&Error>) -> String {
+pub fn disk_err_to_drive_state(err: Option<&Error>) -> String {
     let state = match err {
         None => admin_types::DRIVE_STATE_OK,
         Some(error) if s3lite_errkit::has(error, &StorageError::DiskNotFound) || s3lite_ctx::is_deadline_exceeded(error) => admin_types::DRIVE_STATE_OFFLINE,
@@ -230,7 +230,7 @@ impl DiskReporter {
 }
 
 // getDisksInfo - fetch disks info across all other storage API.
-pub(crate) async fn get_disks_info(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[Endpoint], metrics: bool) -> Vec<admin_types::Disk> {
+pub async fn get_disks_info(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[Endpoint], metrics: bool) -> Vec<admin_types::Disk> {
     let reporter = DiskReporter { include_metrics: metrics };
     let reporter = &reporter;
     let reports = disks.iter().zip(endpoints).map(|(disk, endpoint)| reporter.report(disk.clone(), endpoint));
@@ -238,7 +238,7 @@ pub(crate) async fn get_disks_info(disks: &[Option<Arc<dyn StorageAPI>>], endpoi
 }
 
 // Get an aggregated storage info across all disks.
-pub(crate) async fn get_storage_info(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[Endpoint], metrics: bool) -> StorageInfo {
+pub async fn get_storage_info(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[Endpoint], metrics: bool) -> StorageInfo {
     let mut disks_info = get_disks_info(disks, endpoints, metrics).await;
 
     // Sort so that the first element is the smallest.

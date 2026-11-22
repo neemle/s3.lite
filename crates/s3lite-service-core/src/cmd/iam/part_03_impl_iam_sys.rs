@@ -16,7 +16,7 @@ use super::*;
 
 impl IAMSys {
     /// Starts the watcher of the IAM config changes (iamStorageWatcher); supervised, a panic restarts the watch.
-    pub(crate) fn start_iam_watcher(self: &Arc<Self>, ctx: &Ctx) {
+    pub fn start_iam_watcher(self: &Arc<Self>, ctx: &Ctx) {
         let watcher = self.store().iam_storage_api.clone().as_watcher();
         let Some(watcher) = watcher else { return };
         let (sys, ctx) = (self.clone(), ctx.clone());
@@ -37,7 +37,7 @@ impl IAMSys {
     }
 
     /// Starts the periodic IAM refresh, supervised: a panic restarts the loop.
-    pub(crate) fn start_iam_refresh(self: &Arc<Self>, ctx: &Ctx, refresh_interval: Duration) {
+    pub fn start_iam_refresh(self: &Arc<Self>, ctx: &Ctx, refresh_interval: Duration) {
         let (sys, task_ctx) = (self.clone(), ctx.clone());
         spawn_supervised("IAM periodic refresh", ctx.to_token(), move || {
             let (sys, task_ctx) = (sys.clone(), task_ctx.clone());
@@ -45,7 +45,7 @@ impl IAMSys {
         });
     }
 
-    pub(crate) async fn periodic_routines(self: &Arc<Self>, ctx: &Ctx, base_interval: Duration) {
+    pub async fn periodic_routines(self: &Arc<Self>, ctx: &Ctx, base_interval: Duration) {
         let mut schedule = RefreshSchedule::new(base_interval);
         let mut timer = Box::pin(tokio::time::sleep(schedule.next_wait()));
 
@@ -91,7 +91,7 @@ impl IAMSys {
     }
 
     // Prints IAM role ARNs.
-    pub(crate) fn print_iam_roles(&self) {
+    pub fn print_iam_roles(&self) {
         if self.roles_map.read().is_empty() {
             return;
         }
@@ -110,11 +110,11 @@ impl IAMSys {
 
     // HasWatcher - returns if the IAM system has a watcher to be notified of
     // changes.
-    pub(crate) fn has_watcher(&self) -> bool {
+    pub fn has_watcher(&self) -> bool {
         self.store().has_watcher()
     }
 
-    pub(crate) async fn load_watched_event(&self, ctx: &Ctx, event: IamWatchEvent) -> Result<()> {
+    pub async fn load_watched_event(&self, ctx: &Ctx, event: IamWatchEvent) -> Result<()> {
         let Some((prefix, record)) = WATCHED_RECORDS.iter().find(|(prefix, _)| event.key_path.starts_with(prefix)) else {
             return Ok(());
         };
@@ -219,7 +219,7 @@ impl IAMSys {
     }
 
     // ListPolicyDocs - lists all canned policy docs.
-    pub(crate) async fn list_policy_docs(&self, ctx: &Ctx, bucket_name: &str) -> Result<HashMap<String, PolicyDoc>> {
+    pub async fn list_policy_docs(&self, ctx: &Ctx, bucket_name: &str) -> Result<HashMap<String, PolicyDoc>> {
         if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -303,7 +303,7 @@ impl IAMSys {
         Ok(policies)
     }
 
-    pub(crate) async fn notify_for_user(&self, ctx: &Ctx, access_key: &str, is_temp: bool) {
+    pub async fn notify_for_user(&self, ctx: &Ctx, access_key: &str, is_temp: bool) {
         // Notify all other s3.lite peers to reload user.
         if !self.has_watcher() {
             log_peer_failures(ctx, &self.auth.notify.notification_sys.load_user_by_access_key(ctx, access_key, is_temp).await);

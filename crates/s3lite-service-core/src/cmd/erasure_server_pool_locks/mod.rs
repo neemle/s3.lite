@@ -4,6 +4,6 @@
 pub mod part_01_ctx_err;
 pub mod part_02_delete_set_groups_limit_value;
 pub use part_01_ctx_err::*;
-pub(crate) use part_02_delete_set_groups_limit_value::*;
+pub use part_02_delete_set_groups_limit_value::*;
 #[cfg(test)]
 pub mod locks_tests;

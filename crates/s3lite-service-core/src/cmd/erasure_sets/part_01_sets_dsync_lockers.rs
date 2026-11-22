@@ -26,7 +26,7 @@ use rand::RngExt;
 
 
 // setsDsyncLockers is encapsulated type for Close()
-pub(crate) type SetsDsyncLockers = Vec<Vec<Arc<dyn dsync::NetLocker>>>;
+pub type SetsDsyncLockers = Vec<Vec<Arc<dyn dsync::NetLocker>>>;
 
 // erasureSets implements ObjectLayer combining a static list of erasure coded
 // object sets. NOTE: There is no dynamic scaling allowed or intended in
@@ -82,7 +82,7 @@ impl ErasureSets {
         &self.deps.sys
     }
 
-    pub(crate) fn get_disk_map(&self) -> HashMap<Endpoint, Arc<dyn StorageAPI>> {
+    pub fn get_disk_map(&self) -> HashMap<Endpoint, Arc<dyn StorageAPI>> {
         let _guard = self.erasure_disks_mu.read();
         let erasure_disks = self.erasure_disks.read();
 
@@ -97,7 +97,7 @@ impl ErasureSets {
 
 // Initializes a new StorageAPI from the endpoint argument, returns
 // StorageAPI and also `format` which exists on the disk.
-pub(crate) async fn connect_endpoint(endpoint: Endpoint, host: &dyn EngineHost) -> Result<(Arc<dyn StorageAPI>, FormatErasureV3)> {
+pub async fn connect_endpoint(endpoint: Endpoint, host: &dyn EngineHost) -> Result<(Arc<dyn StorageAPI>, FormatErasureV3)> {
     let disk = host.new_storage_api(endpoint.clone(), StorageOpts {
         clean_up: false,
         health_check: false,
@@ -251,7 +251,7 @@ impl ErasureSets {
 
     // connectDisks - attempt to connect all the endpoints, loads format
     // and re-arranges the disks in proper position.
-    pub(crate) async fn connect_disks(self: &Arc<Self>, log: bool) {
+    pub async fn connect_disks(self: &Arc<Self>, log: bool) {
         let _defer_last_connect = scopeguard::guard(self.clone(), |erasure_sets| {
             *erasure_sets.last_connect_disks_op_time.lock() = Some(Timestamp::now());
         });
@@ -317,7 +317,7 @@ impl ErasureSets {
         })
     }
 
-    pub(crate) fn get_endpoint_strings(self: &Arc<Self>, set_index: usize) -> Arc<dyn Fn() -> Vec<String> + Send + Sync> {
+    pub fn get_endpoint_strings(self: &Arc<Self>, set_index: usize) -> Arc<dyn Fn() -> Vec<String> + Send + Sync> {
         let erasure_sets = self.clone();
         Arc::new(move || {
             let eps: Vec<String> = erasure_sets.endpoint_strings[set_index * erasure_sets.set_drive_count..set_index * erasure_sets.set_drive_count + erasure_sets.set_drive_count].to_vec();
@@ -346,4 +346,4 @@ impl ErasureSets {
 
 // defaultMonitorConnectEndpointInterval is the interval to monitor endpoint connections.
 // Must be bigger than defaultMonitorNewDiskInterval.
-pub(crate) const DEFAULT_MONITOR_CONNECT_ENDPOINT_INTERVAL: Duration = Duration::from_secs(DEFAULT_MONITOR_NEW_DISK_INTERVAL.as_secs() + 5);
+pub const DEFAULT_MONITOR_CONNECT_ENDPOINT_INTERVAL: Duration = Duration::from_secs(DEFAULT_MONITOR_NEW_DISK_INTERVAL.as_secs() + 5);

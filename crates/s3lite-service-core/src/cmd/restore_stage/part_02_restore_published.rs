@@ -11,10 +11,10 @@ use crate::internal::http as xhttp;
 use super::*;
 
 /// Takes the object lock of the version and returns its release.
-pub(crate) type RestoreLockFn = Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<(LockContext, Box<dyn FnOnce() + Send>)>> + Send + Sync>;
+pub type RestoreLockFn = Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<(LockContext, Box<dyn FnOnce() + Send>)>> + Send + Sync>;
 
 /// Tells, under the object lock, whether the version still lives in the set.
-pub(crate) type RestorePlacedFn = Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<()>> + Send + Sync>;
+pub type RestorePlacedFn = Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<()>> + Send + Sync>;
 
 // restorePublished is the entry a commit publishes on the drive in slot s:
 // the version as the commit read it on that drive, with the staged data
@@ -66,11 +66,11 @@ pub fn restore_unrestored(base: &FileInfo, slot: usize) -> FileInfo {
 }
 
 /// A staged copy that a commit publishes: where, what it was staged for and under which options.
-pub(crate) struct RestoreCommit<'a> {
-    pub(crate) obj: ObjRef<'a>,
-    pub(crate) state: &'a RestoreStage,
-    pub(crate) options: &'a ObjectOptions,
-    pub(crate) placed: &'a RestorePlacedFn,
+pub struct RestoreCommit<'a> {
+    pub obj: ObjRef<'a>,
+    pub state: &'a RestoreStage,
+    pub options: &'a ObjectOptions,
+    pub placed: &'a RestorePlacedFn,
 }
 
 /// What a commit writes where: the publication it may have to converge, the drive and the entry of every slot.
@@ -221,7 +221,7 @@ impl ErasureObjects {
     // It returns nil when the copy reached a write quorum. Otherwise it returns
     // an error, and a publication when some drive may already have the copy; the
     // caller must then converge, see convergeRestore.
-    pub(crate) async fn commit_restore(&self, ctx: &Ctx, commit: &RestoreCommit<'_>) -> (Option<RestorePublication>, Option<Error>) {
+    pub async fn commit_restore(&self, ctx: &Ctx, commit: &RestoreCommit<'_>) -> (Option<RestorePublication>, Option<Error>) {
         let ObjRef { bucket, object } = commit.obj;
         let plan = match self.prepare_commit(ctx, commit).await {
             Err(error) => return (None, Some(VersionRef { bucket, object, version_id: &commit.state.version_id }.object_err(error))),
@@ -264,7 +264,7 @@ pub enum KnownEntry {
 
 impl RestorePublication {
     /// Sorts an entry of the drive in `slot` into what this publication knows; any other entry stops it.
-    pub(crate) fn known_entry(&self, key: &RevisionKey, slot: usize) -> Result<KnownEntry> {
+    pub fn known_entry(&self, key: &RevisionKey, slot: usize) -> Result<KnownEntry> {
         if self.published.contains(key) {
             return Ok(KnownEntry::Published);
         }
@@ -294,7 +294,7 @@ impl RestorePublication {
     // publication knows, published and converged count the drives that hold
     // what the commit and the convergence write. A drive that cannot be read is
     // left out. An entry the publication does not know stops it.
-    pub(crate) async fn classify(&self, _ctx: &Ctx, disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<(Vec<bool>, usize, usize)> {
+    pub async fn classify(&self, _ctx: &Ctx, disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<(Vec<bool>, usize, usize)> {
         let (raws, errs) = read_all_raw_file_info(disks, &self.bucket, &self.object, false).await;
         let mut held = vec![false; disks.len()];
         let mut published = 0usize;
@@ -321,7 +321,7 @@ impl ErasureObjects {
     // that holds the version. It deletes no directory: an unreferenced staged
     // directory is left to abandoned-data cleanup. Any other entry stops it, so
     // that it never overwrites what someone else wrote between two passes.
-    pub(crate) async fn converge_restore(&self, ctx: &Ctx, publication: &RestorePublication) -> (RestoreConvergence, Option<Error>) {
+    pub async fn converge_restore(&self, ctx: &Ctx, publication: &RestorePublication) -> (RestoreConvergence, Option<Error>) {
         match self.converge_checked(ctx, publication).await {
             Ok(settled) => settled,
             Err(error) => (RestoreStopped, Some(error)),
@@ -374,7 +374,7 @@ impl ErasureObjects {
     // time, each pass under the object lock taken afresh. A restart loses the
     // retries; the version then stays as the drives hold it, see the design's
     // excluded residuals.
-    pub(crate) fn recover_restore_publication(&self, publication: RestorePublication, lock: RestoreLockFn) {
+    pub fn recover_restore_publication(&self, publication: RestorePublication, lock: RestoreLockFn) {
         let erasure_objects = self.clone();
         tokio::spawn(async move { erasure_objects.converge_with_retries(&publication, &lock).await });
     }
@@ -404,7 +404,7 @@ impl ErasureObjects {
         self.log_restore_not_converged(publication, last_error.as_ref());
     }
 
-    pub(crate) fn log_restore_not_converged(&self, publication: &RestorePublication, error: Option<&Error>) {
+    pub fn log_restore_not_converged(&self, publication: &RestorePublication, error: Option<&Error>) {
         let attempt = publication.attempt.as_ref().map(|attempt| attempt.id.clone()).unwrap_or_default();
         storage_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("{}: {}/{}({}), attempt {:?}, data dir {}: {}",
             RestoreError::RestoreNotConverged, publication.bucket, publication.object, publication.version_id, attempt, publication.data_dir,

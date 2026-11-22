@@ -26,7 +26,7 @@ impl ErasureObjects {
 
 /// One namespace scan of an erasure set: the buckets go through a shuffled work queue, one scanner per usable drive takes
 /// buckets from it, and a saver owns the data usage cache of the set.
-pub(crate) struct NamespaceScan {
+pub struct NamespaceScan {
     set: ErasureObjects,
     ctx: Ctx,
     cycle: ScanCycle,
@@ -34,11 +34,11 @@ pub(crate) struct NamespaceScan {
 }
 
 impl NamespaceScan {
-    pub(crate) fn new(set: ErasureObjects, ctx: Ctx, cycle: ScanCycle, skip_healing: bool) -> Self {
+    pub fn new(set: ErasureObjects, ctx: Ctx, cycle: ScanCycle, skip_healing: bool) -> Self {
         Self { set, ctx, cycle, skip_healing }
     }
 
-    pub(crate) async fn run(self, buckets: Vec<BucketInfo>, mut disks: Vec<Option<Arc<dyn StorageAPI>>>, updates: mpsc::Sender<DataUsageCache>) -> Result<()> {
+    pub async fn run(self, buckets: Vec<BucketInfo>, mut disks: Vec<Option<Arc<dyn StorageAPI>>>, updates: mpsc::Sender<DataUsageCache>) -> Result<()> {
         // Load bucket totals
         let mut previous = DataUsageCache::default();
         previous.load(&self.ctx.to_token(), self.set.shared_object_io(), DATA_USAGE_CACHE_NAME).await?;

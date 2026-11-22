@@ -15,7 +15,7 @@ pub struct ReplicatedTargetInfo {
     pub arn: String,
     pub size: i64,
     pub duration: Duration,
-    pub(crate) replication_action: ReplicationAction, // full or metadata only
+    pub replication_action: ReplicationAction, // full or metadata only
     pub op_type: replication::Type,            // whether incoming replication, existing object, healing etc..
     pub replication_status: replication::StatusType,
     pub prev_replication_status: replication::StatusType,
@@ -35,7 +35,7 @@ impl ReplicatedTargetInfo {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct ReplicatedInfos {
+pub struct ReplicatedInfos {
     pub replication_time_stamp: Timestamp,
     pub targets: Vec<ReplicatedTargetInfo>,
 }
@@ -44,7 +44,7 @@ impl ReplicatedInfos {
 
     /// ReplicationAttempted returns true if replication was attempted on any of the targets for the object version
     /// queued
-    pub(crate) fn replication_resynced(&self) -> bool {
+    pub fn replication_resynced(&self) -> bool {
         for target in self.targets.iter() {
             if target.empty() || !target.replication_resynced {
                 continue;
@@ -131,7 +131,7 @@ impl ReplicatedInfos {
 
 /// parse k-v pairs of target ARN to stringified ReplicateTargetDecision delimited by ',' into a
 /// ReplicateDecision struct
-pub(crate) fn parse_replicate_decision(_ctx: &Ctx, _bucket: &str, text: &str) -> (ReplicateDecision, Option<Error>) {
+pub fn parse_replicate_decision(_ctx: &Ctx, _bucket: &str, text: &str) -> (ReplicateDecision, Option<Error>) {
     let mut decision = ReplicateDecision {
         targets_map: HashMap::new(),
     };
@@ -159,7 +159,7 @@ pub(crate) fn parse_replicate_decision(_ctx: &Ctx, _bucket: &str, text: &str) ->
 
 // Replicate decision failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub(crate) enum ReplicateDecisionError {
+pub enum ReplicateDecisionError {
     #[error("ReplicateDecision has invalid format")]
     InvalidFormat,
 }

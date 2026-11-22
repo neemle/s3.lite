@@ -79,7 +79,7 @@ fn merge_transfer_stats(merged: &mut admin_types::SRMetric, reported: &SRMetric)
 }
 
 impl SiteReplicationSys {
-    pub(crate) fn get_depl_id_for_endpoint(&self, endpoint: &str) -> Result<String> {
+    pub fn get_depl_id_for_endpoint(&self, endpoint: &str) -> Result<String> {
         if endpoint.is_empty() {
             return Err(anyhow!("no deployment id found for endpoint {endpoint}"));
         }
@@ -96,7 +96,7 @@ impl SiteReplicationSys {
             .ok_or_else(|| anyhow!("no deployment id found for endpoint {endpoint}"))
     }
 
-    pub(crate) async fn get_site_metrics(&self) -> Result<admin_types::SRMetricsSummary> {
+    pub async fn get_site_metrics(&self) -> Result<admin_types::SRMetricsSummary> {
         if !self.is_enabled() {
             return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
@@ -203,12 +203,12 @@ pub fn merge_expiry_with_lc_config(_bucket: &str, metadata: &BucketMetadata, exp
     final_config.marshal_xml_bytes()
 }
 
-pub(crate) fn ilm_expiry_replication_enabled(sites: &HashMap<String, admin_types::PeerInfo>) -> bool {
+pub fn ilm_expiry_replication_enabled(sites: &HashMap<String, admin_types::PeerInfo>) -> bool {
     sites.values().all(|peer| peer.replicate_ilm_expiry)
 }
 
 #[derive(Default)]
-pub(crate) struct SiteReplicatorCred {
+pub struct SiteReplicatorCred {
     // secretKey + embedded sync.RWMutex
     pub secret_key: RwLock<String>,
 }

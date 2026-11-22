@@ -8,15 +8,15 @@ use crate::cmd::RestoreConvergence::{RestoreCommitted, RestoreConverged, Restore
 
 // restoreHooks tie a restore of one set to its caller.
 #[derive(Clone)]
-pub(crate) struct RestoreHooks {
+pub struct RestoreHooks {
     // lock takes the object lock O of the version, in the lock domain of the
     // object's writes, and returns its release.
-    pub(crate) lock: RestoreLockFn,
+    pub lock: RestoreLockFn,
     // placed tells, under O, whether the version still lives in this set.
-    pub(crate) placed: RestorePlacedFn,
+    pub placed: RestorePlacedFn,
     // clear clears the attempt's ongoing marker after a failure that
     // published nothing, taking O itself, and retries in the background.
-    pub(crate) clear: Arc<dyn Fn() + Send + Sync>,
+    pub clear: Arc<dyn Fn() + Send + Sync>,
 }
 
 /// A hook that takes the lock `new_lock` makes, waiting for it as long as `timeout` says, and returns its release.
@@ -37,7 +37,7 @@ impl ErasureObjects {
     // lock. A failure that published nothing clears the attempt's marker. A
     // publication that reached some drives but not a write quorum converges
     // under the same lock hold, and in bounded background retries after it.
-    pub(crate) async fn restore_version(&self, ctx: &Ctx, obj: ObjRef<'_>, options: ObjectOptions, hooks: RestoreHooks) -> Result<()> {
+    pub async fn restore_version(&self, ctx: &Ctx, obj: ObjRef<'_>, options: ObjectOptions, hooks: RestoreHooks) -> Result<()> {
         let state = match self.stage_restore(ctx, obj.bucket, obj.object, &options).await {
             Err(error) => return restore_abandon(error, &hooks),
             Ok(state) => state,
@@ -85,7 +85,7 @@ impl ErasureObjects {
 // unless another attempt owns the version. A not-found error may come from the
 // tier rather than from the version, and the clear checks the marker's owner
 // and finds nothing to do for a version that is gone, so it runs then too.
-pub(crate) fn restore_abandon(error: Error, hooks: &RestoreHooks) -> Result<()> {
+pub fn restore_abandon(error: Error, hooks: &RestoreHooks) -> Result<()> {
     if s3lite_errkit::has(&error, &RestoreError::RestoreSuperseded) {
         return Err(error);
     }
@@ -100,7 +100,7 @@ impl ErasureServerPools {
     // A POST hands over the restore lock R of the version it registered in
     // opts.Transition.owner; a direct caller takes R here, waiting while ctx
     // lives. The restore runs while R is held, and releases it when it returns.
-    pub(crate) async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, mut options: ObjectOptions) -> Result<()> {
+    pub async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, mut options: ObjectOptions) -> Result<()> {
         let pools = self.arc();
         let object = encode_dir_object(object);
         let object = object.as_str();

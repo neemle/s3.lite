@@ -7,5 +7,5 @@ pub mod part_03_impl_iam_object_store;
 pub mod part_04_impl_iam_object_store;
 pub mod part_05_impl_iam_storage_api_iam_object_store;
 pub use part_01_iam_object_store::*;
-pub(crate) use part_03_impl_iam_object_store::*;
-pub(crate) use part_04_impl_iam_object_store::*;
+pub use part_03_impl_iam_object_store::*;
+pub use part_04_impl_iam_object_store::*;

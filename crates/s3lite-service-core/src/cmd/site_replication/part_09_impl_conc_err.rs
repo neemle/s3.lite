@@ -7,11 +7,11 @@ use crate::s3_client;
 use futures::future::BoxFuture;
 use super::*;
 
-pub(crate) type SelfActionFn<'a> = Box<dyn Fn() -> BoxFuture<'a, Result<()>> + Send + Sync + 'a>;
-pub(crate) type PeerActionFn<'a> = Box<dyn Fn(String, admin_types::PeerInfo) -> BoxFuture<'a, Result<()>> + Send + Sync + 'a>;
+pub type SelfActionFn<'a> = Box<dyn Fn() -> BoxFuture<'a, Result<()>> + Send + Sync + 'a>;
+pub type PeerActionFn<'a> = Box<dyn Fn(String, admin_types::PeerInfo) -> BoxFuture<'a, Result<()>> + Send + Sync + 'a>;
 
 impl SrState {
-    pub(crate) fn to_error_from_err_map(&self, err_map: &HashMap<String, Result<()>>, action_name: &str) -> Result<()> {
+    pub fn to_error_from_err_map(&self, err_map: &HashMap<String, Result<()>>, action_name: &str) -> Result<()> {
         if err_map.is_empty() {
             return Ok(());
         }
@@ -43,7 +43,7 @@ impl SrState {
     /// concDo calls actions concurrently. selfActionFn is run for the current
     /// cluster and peerActionFn is run for each peer replication cluster. The state
     /// must be a snapshot or remain protected by the caller throughout the call.
-    pub(crate) async fn conc_do(&self, replication: &ReplState, self_action_fn: Option<SelfActionFn<'_>>, peer_action_fn: PeerActionFn<'_>, action_name: &str) -> Result<()> {
+    pub async fn conc_do(&self, replication: &ReplState, self_action_fn: Option<SelfActionFn<'_>>, peer_action_fn: PeerActionFn<'_>, action_name: &str) -> Result<()> {
         let deployment_ids: Vec<String> = self.peers.keys().cloned().collect();
         let self_id = replication.site_replication_sys.deployment_id();
         let actions = deployment_ids.iter().map(|deployment_id| self.run_action(deployment_id, &self_id, &self_action_fn, &peer_action_fn));
@@ -82,14 +82,14 @@ impl SrState {
         }
     }
 
-    pub(crate) fn annotate_err(&self, annotation: &str, error: Result<()>) -> Result<()> {
+    pub fn annotate_err(&self, annotation: &str, error: Result<()>) -> Result<()> {
         match error {
             Ok(()) => Ok(()),
             Err(error) => Err(anyhow!("{}: {}: {}", self.name, annotation, error)),
         }
     }
 
-    pub(crate) fn annotate_peer_err(&self, dst_peer: &str, annotation: &str, error: Result<()>) -> Result<()> {
+    pub fn annotate_peer_err(&self, dst_peer: &str, annotation: &str, error: Result<()>) -> Result<()> {
         match error {
             Ok(()) => Ok(()),
             Err(error) => Err(anyhow!("{}->{}: {}: {}", self.name, dst_peer, annotation, error)),
@@ -97,7 +97,7 @@ impl SrState {
     }
 
     /// Logs a failure of an action on a peer, annotated with the name of this site, the peer and the action.
-    pub(crate) fn log_peer_failure(&self, dst_peer: &str, annotation: &str, failure: anyhow::Error) {
+    pub fn log_peer_failure(&self, dst_peer: &str, annotation: &str, failure: anyhow::Error) {
         if let Err(annotated) = self.annotate_peer_err(dst_peer, annotation, Err(failure)) {
             repl_log_if(&GLOBAL_CONTEXT, annotated, &[]);
         }
@@ -110,14 +110,14 @@ impl SiteReplicationSys {
         self.state.read().name.clone()
     }
 
-    pub(crate) fn annotate_err(&self, annotation: &str, error: Result<()>) -> Result<()> {
+    pub fn annotate_err(&self, annotation: &str, error: Result<()>) -> Result<()> {
         match error {
             Ok(()) => Ok(()),
             Err(error) => Err(anyhow!("{}: {}: {}", self.site_name(), annotation, error)),
         }
     }
 
-    pub(crate) fn annotate_peer_err(&self, dst_peer: &str, annotation: &str, error: Result<()>) -> Result<()> {
+    pub fn annotate_peer_err(&self, dst_peer: &str, annotation: &str, error: Result<()>) -> Result<()> {
         match error {
             Ok(()) => Ok(()),
             Err(error) => Err(anyhow!("{}->{}: {}: {}", self.site_name(), dst_peer, annotation, error)),
@@ -125,7 +125,7 @@ impl SiteReplicationSys {
     }
 
     /// Logs a failure of an action on a peer, annotated with the name of this site, the peer and the action.
-    pub(crate) fn log_peer_failure(&self, dst_peer: &str, annotation: &str, failure: anyhow::Error) {
+    pub fn log_peer_failure(&self, dst_peer: &str, annotation: &str, failure: anyhow::Error) {
         if let Err(annotated) = self.annotate_peer_err(dst_peer, annotation, Err(failure)) {
             repl_log_if(&GLOBAL_CONTEXT, annotated, &[]);
         }
@@ -147,7 +147,7 @@ pub(super) fn log_heal_failure(result: Result<()>, what: &str) {
 
 // Site replication failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub(crate) enum SrConfigError {
+pub enum SrConfigError {
     #[error("unable to find site replication configuration")]
     MissingConfig,
 }

@@ -76,17 +76,17 @@ impl SiteResyncStatus {
     }
 }
 
-pub(crate) const SITE_RESYNC_PREFIX: &str = const_format::concatcp!(BUCKET_META_PREFIX, "/site-replication/resync");
+pub const SITE_RESYNC_PREFIX: &str = const_format::concatcp!(BUCKET_META_PREFIX, "/site-replication/resync");
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct ResyncState {
+pub struct ResyncState {
     pub resync_id: String,
     pub last_saved: Timestamp,
 }
 
 // guarded by siteResyncMetrics.RWMutex
 #[derive(Default)]
-pub(crate) struct SiteResyncMetricsState {
+pub struct SiteResyncMetricsState {
     // resyncStatus maps resync ID to resync status for peer
     pub resync_status: HashMap<String, SiteResyncStatus>,
     // map peer deployment ID to resync ID
@@ -95,7 +95,7 @@ pub(crate) struct SiteResyncMetricsState {
 
 //msgp:ignore siteResyncMetrics
 pub struct SiteResyncMetrics {
-    pub(crate) rw_mutex: PLRwLock<SiteResyncMetricsState>,
+    pub rw_mutex: PLRwLock<SiteResyncMetricsState>,
     /// The replication context whose site replication system decides whether resync state is kept.
     pub repl: &'static ReplState,
     /// The infrastructure slots (the object layer the status is loaded from and saved to).
@@ -253,7 +253,7 @@ impl SiteResyncMetrics {
     }
 
     // increment SyncedBuckets count
-    pub(crate) fn inc_bucket(&self, replication: &ReplState, options: &ResyncOpts, bucket_status: ResyncStatusType) {
+    pub fn inc_bucket(&self, replication: &ReplState, options: &ResyncOpts, bucket_status: ResyncStatusType) {
         if !replication.site_replication_sys.is_enabled() {
             return;
         }
@@ -278,7 +278,7 @@ impl SiteResyncMetrics {
     }
 
     // remove deleted bucket from active resync tracking
-    pub(crate) fn delete_bucket(&self, replication: &ReplState, bucket: &str) {
+    pub fn delete_bucket(&self, replication: &ReplState, bucket: &str) {
         if !replication.site_replication_sys.is_enabled() {
             return;
         }
@@ -311,7 +311,7 @@ fn cancel_unfinished_buckets(status: &mut SiteResyncStatus) {
 }
 
 // returns overall resync status from individual bucket resync status map
-pub(crate) fn site_resync_status(current_status: ResyncStatusType, bucket_statuses: &HashMap<String, ResyncStatusType>) -> ResyncStatusType {
+pub fn site_resync_status(current_status: ResyncStatusType, bucket_statuses: &HashMap<String, ResyncStatusType>) -> ResyncStatusType {
     // avoid overwriting canceled resync status
     if current_status != RESYNC_STARTED {
         return current_status;

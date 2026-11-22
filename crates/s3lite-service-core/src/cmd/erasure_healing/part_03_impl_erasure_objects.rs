@@ -52,7 +52,7 @@ impl ErasureObjects {
 
     // healObjectDir - heals object directory specifically, this special call
     // is needed since we do not have a special backend format for directories.
-    pub(crate) async fn heal_object_dir(&self, ctx: &Ctx, object: ObjectRef<'_>, options: &admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
+    pub async fn heal_object_dir(&self, ctx: &Ctx, object: ObjectRef<'_>, options: &admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
         let storage_disks = (self.get_disks)();
         let storage_endpoints = (self.get_endpoints)();
 
@@ -145,7 +145,7 @@ impl ErasureObjects {
 
     // Populates default heal result item entries with possible values when we are returning prematurely.
     // This is to ensure that in any circumstance we are not returning empty arrays with wrong values.
-    pub(crate) fn default_heal_result(&self, subject: &HealSubject<'_>, lfi: &FileInfo, errs: &[Option<Error>]) -> admin_types::HealResultItem {
+    pub fn default_heal_result(&self, subject: &HealSubject<'_>, lfi: &FileInfo, errs: &[Option<Error>]) -> admin_types::HealResultItem {
         // Initialize heal result object
         let mut result = admin_types::HealResultItem {
             type_: admin_types::HEAL_ITEM_OBJECT,
@@ -173,7 +173,7 @@ impl ErasureObjects {
 }
 
 // Stat all directories.
-pub(crate) async fn stat_all_dirs(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], bucket: &str, prefix: &str) -> Vec<Option<Error>> {
+pub async fn stat_all_dirs(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], bucket: &str, prefix: &str) -> Vec<Option<Error>> {
     // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
     let mut futs = Vec::with_capacity(storage_disks.len());
     for (index, disk) in storage_disks.iter().enumerate() {
@@ -195,14 +195,14 @@ pub(crate) async fn stat_all_dirs(ctx: &Ctx, storage_disks: &[Option<Arc<dyn Sto
     futures::future::join_all(futs).await
 }
 
-pub(crate) fn is_all_volume_not_found(errs: &[Option<Error>]) -> bool {
+pub fn is_all_volume_not_found(errs: &[Option<Error>]) -> bool {
     count_errs(errs, Some(&StorageError::VolumeNotFound)) as usize == errs.len()
 }
 
 // isAllNotFound will return if any element of the error slice is not
 // StorageError::FileNotFound, StorageError::FileVersionNotFound or StorageError::VolumeNotFound.
 // A 0 length slice will always return false.
-pub(crate) fn is_all_not_found(errs: &[Option<Error>]) -> bool {
+pub fn is_all_not_found(errs: &[Option<Error>]) -> bool {
     for err in errs {
         if let Some(err) = err {
             let message = err.to_string();
@@ -237,7 +237,7 @@ pub fn is_all_buckets_not_found(errs: &[Option<Error>]) -> bool {
 // if total disks - a combination of corrupted and missing
 // files is lesser than N/2+1 number of disks.
 // If no files were found false will be returned.
-pub(crate) fn is_object_dir_dangling(errs: &[Option<Error>]) -> bool {
+pub fn is_object_dir_dangling(errs: &[Option<Error>]) -> bool {
     let mut found: i64 = 0;
     let mut not_found: i64 = 0;
     let mut found_not_empty: i64 = 0;
@@ -257,7 +257,7 @@ pub(crate) fn is_object_dir_dangling(errs: &[Option<Error>]) -> bool {
     found < not_found && found > 0
 }
 
-pub(crate) fn dangling_meta_errs_count(cerrs: &[Option<Error>]) -> (i64, i64) {
+pub fn dangling_meta_errs_count(cerrs: &[Option<Error>]) -> (i64, i64) {
     let mut not_found_count: i64 = 0;
     let mut non_actionable_count: i64 = 0;
     for read_err in cerrs {
@@ -272,7 +272,7 @@ pub(crate) fn dangling_meta_errs_count(cerrs: &[Option<Error>]) -> (i64, i64) {
     (not_found_count, non_actionable_count)
 }
 
-pub(crate) fn dangling_part_errs_count(results: &[i32]) -> (i64, i64) {
+pub fn dangling_part_errs_count(results: &[i32]) -> (i64, i64) {
     let mut not_found_count: i64 = 0;
     let mut non_actionable_count: i64 = 0;
     for part_result in results {
@@ -360,7 +360,7 @@ impl DanglingEvidence {
 // Object is considered dangling/corrupted if and only
 // if total disks - a combination of corrupted and missing
 // files is lesser than number of data blocks.
-pub(crate) fn is_object_dangling(meta_arr: &[FileInfo], errs: &[Option<Error>], data_errs_by_part: &HashMap<usize, Vec<i32>>) -> (FileInfo, bool) {
+pub fn is_object_dangling(meta_arr: &[FileInfo], errs: &[Option<Error>], data_errs_by_part: &HashMap<usize, Vec<i32>>) -> (FileInfo, bool) {
     let valid_meta = meta_arr.iter().find(|meta| meta.is_valid()).cloned().unwrap_or_default();
     let is_dangling = DanglingEvidence::gather(meta_arr, errs, data_errs_by_part).is_dangling(&valid_meta);
     (valid_meta, is_dangling)

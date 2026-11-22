@@ -10,5 +10,5 @@ pub mod complete_upload;
 pub mod part_07_impl_erasure_objects;
 pub use part_01_io_writer::*;
 pub use part_02_paginate_multipart_uploads::*;
-pub(crate) use part_03_impl_erasure_objects::PartRename;
-pub(crate) use part_05_impl_erasure_objects::*;
+pub use part_03_impl_erasure_objects::PartRename;
+pub use part_05_impl_erasure_objects::*;

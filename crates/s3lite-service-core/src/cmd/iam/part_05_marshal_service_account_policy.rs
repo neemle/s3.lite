@@ -12,7 +12,7 @@ use super::*;
 
 // marshalServiceAccountPolicy validates a supplied policy and normalizes its
 // version without changing the caller's policy. An empty policy means inheritance.
-pub(crate) fn marshal_service_account_policy(session_policy: Option<&policy::Policy>) -> Result<Option<Vec<u8>>> {
+pub fn marshal_service_account_policy(session_policy: Option<&policy::Policy>) -> Result<Option<Vec<u8>>> {
     let Some(session_policy) = session_policy else { return Ok(None) };
     let mut normalized = session_policy.clone();
     if normalized.version.is_empty() {
@@ -221,7 +221,7 @@ impl IAMSys {
         Ok((identity.credentials, embedded_policy))
     }
 
-    pub(crate) async fn get_service_account_identity(&self, ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
+    pub async fn get_service_account_identity(&self, ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
         let (identity, jwt_claims) = match self.get_account_with_claims(ctx, access_key).await {
             Ok(found) => found,
             Err(error) if error.to_string() == IamError::NoSuchAccount.to_string() => return Err(IamError::NoSuchServiceAccount.into()),
@@ -238,7 +238,7 @@ impl IAMSys {
 
 // embeddedServiceAccountPolicy returns the policy embedded in the token of a
 // service account, or nil when the account has the policies of its parent.
-pub(crate) fn embedded_service_account_policy(jwt_claims: &jwt::MapClaims) -> Result<Option<policy::Policy>> {
+pub fn embedded_service_account_policy(jwt_claims: &jwt::MapClaims) -> Result<Option<policy::Policy>> {
     use base64::Engine;
     let (policy_type, has_policy_type) = jwt_claims.lookup(&iam_policy_claim_name_sa());
     let (session_policy, has_session_policy) = jwt_claims.lookup(policy::SESSION_POLICY_NAME);

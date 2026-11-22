@@ -19,7 +19,7 @@ impl ErasureServerPools {
     // is present in-case there were duplicate writes to both pools, this function also returns the
     // additional index where the latest object exists, that is used to start the GetObject stream.
     // NOTE: returns (ObjectInfo, int, error) like Go; the error is Option because the other values are used on error.
-    pub(crate) async fn get_latest_object_info_with_idx(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> (ObjectInfo, i32, Option<Error>) {
+    pub async fn get_latest_object_info_with_idx(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> (ObjectInfo, i32, Option<Error>) {
         let object = encode_dir_object(object);
         let mut reads = self.read_pools(ctx, bucket, &object, &options).await;
 
@@ -192,7 +192,7 @@ impl ErasureServerPools {
         options.replica_content_guard = Some(self.replica_content_guard());
     }
 
-    pub(crate) async fn delete_prefix(&self, ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
+    pub async fn delete_prefix(&self, ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
         for pool in self.server_pools.iter() {
             pool.delete_object(ctx, bucket, prefix, ObjectOptions { delete_prefix: true, ..Default::default() }).await?;
         }

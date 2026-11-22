@@ -16,10 +16,10 @@ use crate::internal::config::identity::tls as xtls;
 
 pub use s3lite_types::reloc::iam::{STATUS_DISABLED, STATUS_ENABLED, LDAP_USERS_SYS_TYPE, SRV_USERS_SYS_TYPE, UsersSysType};
 
-pub(crate) const EMBEDDED_POLICY_TYPE: &str = "embedded-policy";
+pub const EMBEDDED_POLICY_TYPE: &str = "embedded-policy";
 pub const INHERITED_POLICY_TYPE: &str = "inherited-policy";
 
-pub(crate) const MAX_SVC_SESSION_POLICY_SIZE: usize = 4096;
+pub const MAX_SVC_SESSION_POLICY_SIZE: usize = 4096;
 
 // IAMSys - config system.
 // NOTE: Go mutates these fields through a pointer under the embedded sync.Mutex; the mutable ones
@@ -69,7 +69,7 @@ impl IAMSys {
 pub use s3lite_types::reloc::iam::{REG_USER, STS_USER, SVC_USER, UNKNOWN_IAM_USER_TYPE, IAMUserType};
 
 /// Logs, for each peer that failed to apply a cluster-wide notification, the error it answered with.
-pub(crate) fn log_peer_failures(ctx: &s3lite_ctx::Ctx, peers: &[NotificationPeerErr]) {
+pub fn log_peer_failures(ctx: &s3lite_ctx::Ctx, peers: &[NotificationPeerErr]) {
     for peer in peers {
         if let Some(error) = &peer.err {
             logger::get_req_info(ctx).set_tags("peerAddress", &peer.host.string());

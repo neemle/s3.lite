@@ -6,7 +6,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 /// The outcome of the probe of one endpoint.
-pub(crate) struct TargetHealth {
+pub struct TargetHealth {
     pub endpoint: ::url::Url,
     pub online: bool,
     pub error: Option<Error>,
@@ -14,7 +14,7 @@ pub(crate) struct TargetHealth {
 
 /// The client of the probes: no credentials, the default transport.
 #[derive(Clone)]
-pub(crate) struct HealthClient {
+pub struct HealthClient {
     http: reqwest::Client,
 }
 

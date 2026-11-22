@@ -34,7 +34,7 @@ impl ErasureObjects {
     // resolveListEntry keeps the existing walk resolution and fallback eligibility.
     // Eligible latest-only disagreements are resolved at the pool merger, where a
     // current absence can replace the entire same-name group, including stale walks.
-    pub(crate) fn resolve_list_entry(self: &Arc<Self>, entries: &mut MetaCacheEntries, errs: &[Option<Error>], resolver: &mut MetadataResolutionParams) -> Option<MetaCacheEntry> {
+    pub fn resolve_list_entry(self: &Arc<Self>, entries: &mut MetaCacheEntries, errs: &[Option<Error>], resolver: &mut MetadataResolutionParams) -> Option<MetaCacheEntry> {
         let (entry, ok) = entries.resolve(resolver);
         if ok {
             return entry;
@@ -156,7 +156,7 @@ impl ErasureObjects {
 //msgp:ignore metaCacheRPC
 // The listing record of a running listing (the metacache entry kept in step with the peer that owns it).
 // TODO(port): Go keeps `mu sync.Mutex` next to `meta *metacache`; here the mutex owns the metacache.
-pub(crate) struct MetaCacheRPC {
+pub struct MetaCacheRPC {
     options: ListPathOptions,
     metacache: tokio::sync::Mutex<Metacache>,
     peer: MetacachePeerRef,
@@ -164,7 +164,7 @@ pub(crate) struct MetaCacheRPC {
 }
 
 impl MetaCacheRPC {
-    pub(crate) fn new(options: ListPathOptions, metacache: Metacache, peer: MetacachePeerRef, cancel: Ctx) -> Self {
+    pub fn new(options: ListPathOptions, metacache: Metacache, peer: MetacachePeerRef, cancel: Ctx) -> Self {
         Self { options, metacache: tokio::sync::Mutex::new(metacache), peer, cancel }
     }
 
@@ -185,7 +185,7 @@ impl MetaCacheRPC {
 
     // getErr will return an error if the listing failed.
     // The error is not type safe.
-    pub(crate) async fn get_err(&self) -> Option<Error> {
+    pub async fn get_err(&self) -> Option<Error> {
         let guard = self.metacache.lock().await;
         (guard.status == SCAN_STATE_ERROR).then(|| anyhow!("{}", guard.error))
     }
@@ -324,7 +324,7 @@ impl BlockSaver {
 }
 
 impl ErasureObjects {
-    pub(crate) async fn save_meta_cache_stream(self: &Arc<Self>, ctx: &Ctx, listing: &Arc<MetaCacheRPC>, entries: Receiver<MetaCacheEntry>) -> Result<()> {
+    pub async fn save_meta_cache_stream(self: &Arc<Self>, ctx: &Ctx, listing: &Arc<MetaCacheRPC>, entries: Receiver<MetaCacheEntry>) -> Result<()> {
         let options = &listing.options;
         options.debugf(&(color::green("saveMetaCacheStream:") + " with options: %#v"), &[options]);
 

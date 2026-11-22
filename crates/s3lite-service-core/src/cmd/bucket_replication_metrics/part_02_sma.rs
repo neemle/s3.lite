@@ -8,16 +8,16 @@ pub use s3lite_types::reloc::replication::{SMA, new_sma, DEFAULT_WINDOW_SIZE};
 // TODO(port): Go embeds sync.RWMutex next to the fields and uses sync/atomic on the counters;
 // Rust folds the guarded fields into the lock, so the counters are plain u64 under it.
 #[derive(Default)]
-pub(crate) struct ProxyStatsCacheData {
+pub struct ProxyStatsCacheData {
     pub sr_proxy_stats: ProxyMetric,
     pub bucket_stats: HashMap<String, ProxyMetric>,
 }
 
-pub(crate) struct ProxyStatsCache {
+pub struct ProxyStatsCache {
     pub rw_mutex: RWMutex<ProxyStatsCacheData>, // mutex for proxy stats
 }
 
-pub(crate) fn new_proxy_stats_cache() -> ProxyStatsCache {
+pub fn new_proxy_stats_cache() -> ProxyStatsCache {
     ProxyStatsCache {
         rw_mutex: RWMutex::new(ProxyStatsCacheData {
             bucket_stats: HashMap::new(),
@@ -27,7 +27,7 @@ pub(crate) fn new_proxy_stats_cache() -> ProxyStatsCache {
 }
 
 impl ProxyStatsCache {
-    pub(crate) fn inc(&self, bucket: &str, api: ReplProxyAPI, is_err: bool) {
+    pub fn inc(&self, bucket: &str, api: ReplProxyAPI, is_err: bool) {
         let mut proxy_cache = self.rw_mutex.write();
         let mut bucket_stats = proxy_cache.bucket_stats.get(bucket).cloned().unwrap_or_default();
         if !Self::count_call(&mut bucket_stats, api, is_err) {
@@ -56,7 +56,7 @@ impl ProxyStatsCache {
         true
     }
 
-    pub(crate) fn get_bucket_stats(&self, bucket: &str) -> ProxyMetric {
+    pub fn get_bucket_stats(&self, bucket: &str) -> ProxyMetric {
         let proxy_cache = self.rw_mutex.read();
         let Some(bucket_stats) = proxy_cache.bucket_stats.get(bucket) else {
             return ProxyMetric::default();
@@ -76,7 +76,7 @@ impl ProxyStatsCache {
         }
     }
 
-    pub(crate) fn get_site_stats(&self) -> ProxyMetric {
+    pub fn get_site_stats(&self) -> ProxyMetric {
         let proxy_cache = self.rw_mutex.read();
         let site_stats = &proxy_cache.sr_proxy_stats;
         ProxyMetric {

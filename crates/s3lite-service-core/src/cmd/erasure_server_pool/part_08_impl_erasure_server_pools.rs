@@ -259,7 +259,7 @@ fn exclusive_put_reader(src_info: &mut ObjectInfo) -> Arc<PutObjReader> {
 }
 
 // Keeps the first limit entries; whether it dropped some. No limit keeps all.
-pub(crate) fn truncate_to(entries: &mut Vec<ObjectInfo>, limit: i32) -> bool {
+pub fn truncate_to(entries: &mut Vec<ObjectInfo>, limit: i32) -> bool {
     if limit > 0 && entries.len() > limit as usize {
         entries.truncate(limit as usize);
         return true;
@@ -268,7 +268,7 @@ pub(crate) fn truncate_to(entries: &mut Vec<ObjectInfo>, limit: i32) -> bool {
 }
 
 // The objects and the prefixes that listed entries stand for.
-pub(crate) fn split_listing(delimiter: &str, listed: &[ObjectInfo]) -> (Vec<ObjectInfo>, Vec<String>) {
+pub fn split_listing(delimiter: &str, listed: &[ObjectInfo]) -> (Vec<ObjectInfo>, Vec<String>) {
     let mut objects: Vec<ObjectInfo> = Vec::new();
     let mut prefixes: Vec<String> = Vec::new();
     for entry in listed {
@@ -285,7 +285,7 @@ pub(crate) fn split_listing(delimiter: &str, listed: &[ObjectInfo]) -> (Vec<Obje
     (objects, prefixes)
 }
 
-pub(crate) fn max_keys_plus_one(max_keys: i32, add_one: bool) -> i32 {
+pub fn max_keys_plus_one(max_keys: i32, add_one: bool) -> i32 {
     let mut max_keys = max_keys;
     if max_keys < 0 || max_keys as i64 > MAX_OBJECT_LIST {
         max_keys = MAX_OBJECT_LIST as i32;

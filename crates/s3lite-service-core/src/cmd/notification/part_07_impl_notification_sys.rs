@@ -57,14 +57,14 @@ impl NotificationSys {
     }
 
     /// Logs why a peer's call failed; `index` is the slot of the peer.
-    pub(crate) fn log_peer_failure(&self, ctx: &Ctx, index: usize, error: &Error) {
+    pub fn log_peer_failure(&self, ctx: &Ctx, index: usize, error: &Error) {
         let peer = &self.peer_clients[index];
         peers_log_once_if(&peer_log_ctx(ctx, "peerAddress", &peer.host.string()), Some(error), &peer.host.string(), &[]);
     }
 
     /// Forwards the streams of the peers whose call succeeded (`errs` has one slot per peer) to `sender`; the peers that
     /// failed are logged. The forwarders run until their peer ends its stream.
-    pub(crate) fn forward_peer_streams<Item: Send + 'static>(&self, ctx: &Ctx, mut peer_channels: Vec<Option<mpsc::Receiver<Item>>>, errs: &[Option<Error>], sender: &mpsc::Sender<Item>) -> tokio::task::JoinSet<()> {
+    pub fn forward_peer_streams<Item: Send + 'static>(&self, ctx: &Ctx, mut peer_channels: Vec<Option<mpsc::Receiver<Item>>>, errs: &[Option<Error>], sender: &mpsc::Sender<Item>) -> tokio::task::JoinSet<()> {
         let mut forwarders = tokio::task::JoinSet::new();
         for (index, error) in errs.iter().enumerate() {
             if let Some(error) = error {
@@ -81,7 +81,7 @@ impl NotificationSys {
     }
 
     /// Merges the streams of the peers whose call succeeded (`errs` has one slot per peer) into one stream.
-    pub(crate) fn collect_peer_metrics(&self, ctx: &Ctx, peer_channels: Vec<Option<mpsc::Receiver<MetricV2>>>, errs: &[Option<Error>]) -> mpsc::Receiver<MetricV2> {
+    pub fn collect_peer_metrics(&self, ctx: &Ctx, peer_channels: Vec<Option<mpsc::Receiver<MetricV2>>>, errs: &[Option<Error>]) -> mpsc::Receiver<MetricV2> {
         let (sender, receiver) = mpsc::channel::<MetricV2>(1);
         let forwarders = self.forward_peer_streams(ctx, peer_channels, errs, &sender);
         close_when_done(forwarders, sender);
@@ -89,7 +89,7 @@ impl NotificationSys {
     }
 
     /// Streams the metrics that `call` opens on every peer.
-    pub(crate) async fn stream_peer_metrics<Call>(&self, ctx: &Ctx, call: Call) -> Option<mpsc::Receiver<MetricV2>>
+    pub async fn stream_peer_metrics<Call>(&self, ctx: &Ctx, call: Call) -> Option<mpsc::Receiver<MetricV2>>
     where
         Call: Fn(Arc<PeerRESTClient>, Ctx) -> futures::future::BoxFuture<'static, Result<mpsc::Receiver<MetricV2>>> + Send + Sync + 'static,
     {

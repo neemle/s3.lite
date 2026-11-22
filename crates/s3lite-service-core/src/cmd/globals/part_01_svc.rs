@@ -46,7 +46,7 @@ pub const DISK_FILL_FRACTION: f64 = 0.99;
 
 // diskReserveFraction is the fraction of a disk where we will fill other server pools first.
 // If all pools reach this, we will use all pools with regular placement.
-pub(crate) const DISK_RESERVE_FRACTION: f64 = 0.15;
+pub const DISK_RESERVE_FRACTION: f64 = 0.15;
 
 // diskAssumeUnknownSize is the size to assume when an unknown size upload is requested.
 pub const DISK_ASSUME_UNKNOWN_SIZE: i64 = 1 << 30;

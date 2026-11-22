@@ -197,7 +197,7 @@ impl ErasureServerPools {
 
 // deleteAllWrites collects, for the authorization of a batch purge, the
 // writes it deletes: one of each distinct version ID and tags.
-pub(crate) struct DeleteAllWrites {
+pub struct DeleteAllWrites {
     pub bucket: String,
     pub name: String,
     pub seen: HashSet<(String, String)>,
@@ -218,7 +218,7 @@ impl DeleteAllWrites {
 // revision fi of an approved version: it is transitioned, whose remote
 // object a later release hands to the tier cleanup, or, with Object Lock,
 // protected by retention or a legal hold.
-pub(crate) fn delete_all_refuses(ctx: &Ctx, bucket: &str, object: &str, file_info: &FileInfo, lock_enabled: bool) -> Result<()> {
+pub fn delete_all_refuses(ctx: &Ctx, bucket: &str, object: &str, file_info: &FileInfo, lock_enabled: bool) -> Result<()> {
     if file_info.delete_all_tier_refuses() {
         return Err(anyhow::Error::new(DeleteAllError::DeleteAllTiered));
     }
@@ -230,7 +230,7 @@ pub(crate) fn delete_all_refuses(ctx: &Ctx, bucket: &str, object: &str, file_inf
 
 // DeleteAllCheck says what deleteAllDrives checks on the drives of a set.
 #[derive(Clone, Copy)]
-pub(crate) struct DeleteAllCheck<'a> {
+pub struct DeleteAllCheck<'a> {
     pub ctx: &'a Ctx,
     pub object: ObjectRef<'a>,
     // The version IDs the purge approved.
@@ -250,7 +250,7 @@ impl ErasureObjects {
     // handle names a drive, not a backend: a backend that replaces the drive
     // behind it starts empty and receives this object only from a write or a
     // heal of it, which take the object lock the purge holds.
-    pub(crate) async fn delete_all_drives(&self, check: DeleteAllCheck<'_>, writes: &mut Option<DeleteAllWrites>) -> Result<PoolDrives> {
+    pub async fn delete_all_drives(&self, check: DeleteAllCheck<'_>, writes: &mut Option<DeleteAllWrites>) -> Result<PoolDrives> {
         let disks: PoolDrives = self.get_disks();
         let (raws, errs) = read_all_raw_file_info(&disks, check.object.bucket, check.object.object, false).await;
         if let Some(err) = context_error(check.ctx) {
@@ -317,7 +317,7 @@ impl ErasureServerPools {
     // its ID first, the copy that reads choose last, so that a failure leaves
     // what a read returned before. It deletes on the drives that drives holds
     // for the pool of a copy.
-    pub(crate) async fn delete_all_copies(&self, ctx: &Ctx, object: ObjectRef<'_>, version: &DeleteAllVersion, drives: &[PoolDrives]) -> Result<()> {
+    pub async fn delete_all_copies(&self, ctx: &Ctx, object: ObjectRef<'_>, version: &DeleteAllVersion, drives: &[PoolDrives]) -> Result<()> {
         for copy in version.copies.iter().rev() {
             let set = self.server_pools[copy.pool].get_hashed_set(object.object);
             if let Err(error) = set.purge_version(ctx, object, &version.id, &drives[copy.pool]).await {
@@ -336,7 +336,7 @@ impl ErasureObjects {
     // reaches its write quorum but fails on some drives, it is repeated on those
     // while the caller still holds the object lock; what remains is left to
     // heal. The caller holds the object lock.
-    pub(crate) async fn purge_version(&self, ctx: &Ctx, object: ObjectRef<'_>, version_id: &str, disks: &[Option<Arc<dyn StorageAPI>>]) -> Result<()> {
+    pub async fn purge_version(&self, ctx: &Ctx, object: ObjectRef<'_>, version_id: &str, disks: &[Option<Arc<dyn StorageAPI>>]) -> Result<()> {
         let write_quorum = disks.len() / 2 + 1;
         let mut file_info = FileInfo { name: object.object.to_string(), version_id: version_id.to_string(), ..Default::default() };
         // The purge checked that no drive it deletes on holds a transitioned

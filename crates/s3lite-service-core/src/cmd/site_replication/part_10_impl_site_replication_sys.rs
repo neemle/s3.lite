@@ -187,7 +187,7 @@ impl SiteReplicationSys {
     }
 
     /// RemoveRemoteTargetsForEndpoint removes replication targets corresponding to endpoint
-    pub(crate) async fn remove_remote_targets_for_endpoint(&self, replication: &ReplState, object_api: &Arc<dyn ObjectLayer>, endpoints: &[String], unlink_self: bool) -> Result<()> {
+    pub async fn remove_remote_targets_for_endpoint(&self, replication: &ReplState, object_api: &Arc<dyn ObjectLayer>, endpoints: &[String], unlink_self: bool) -> Result<()> {
         let doomed_targets = targets_to_remove(replication, endpoints, unlink_self);
         let buckets = object_api.list_buckets(&GLOBAL_CONTEXT, BucketOptions::default()).await.map_err(err_sr_backend_issue)?;
 
@@ -271,7 +271,7 @@ fn targets_to_remove(replication: &ReplState, endpoints: &[String], unlink_self:
 
 // Other helpers
 
-pub(crate) fn get_site_client(deps: SrDeps, endpoint: &str, access_key: &str, secret_key: &str) -> Result<SiteClient> {
+pub fn get_site_client(deps: SrDeps, endpoint: &str, access_key: &str, secret_key: &str) -> Result<SiteClient> {
     let ep_url = url::Url::parse(endpoint)?;
     if deps.repl.bucket_target_sys.is_offline(&ep_url) {
         return Err(RemoteTargetConnectionErr {
@@ -283,7 +283,7 @@ pub(crate) fn get_site_client(deps: SrDeps, endpoint: &str, access_key: &str, se
     SiteClient::dial(deps, ep_url.scheme(), &url_host(&ep_url), access_key, secret_key)
 }
 
-pub(crate) fn get_s3_client(replication: &ReplState, pc: &admin_types::PeerSite) -> Result<s3_client::Client> {
+pub fn get_s3_client(replication: &ReplState, pc: &admin_types::PeerSite) -> Result<s3_client::Client> {
     let ep = url::Url::parse(&pc.endpoint)?;
     if replication.bucket_target_sys.is_offline(&ep) {
         return Err(RemoteTargetConnectionErr {
@@ -304,7 +304,7 @@ pub(crate) fn get_s3_client(replication: &ReplState, pc: &admin_types::PeerSite)
     )
 }
 
-pub(crate) fn get_priority_helper(replication_config: &replication::Config) -> i32 {
+pub fn get_priority_helper(replication_config: &replication::Config) -> i32 {
     let mut max_prio = 0;
     for rule in replication_config.rules.iter() {
         if rule.priority > max_prio {
@@ -318,7 +318,7 @@ pub(crate) fn get_priority_helper(replication_config: &replication::Config) -> i
 
 /// returns a slice with site names participating in site replciation but unspecified while adding
 /// a new site.
-pub(crate) fn get_missing_site_names(old_deps: &set::StringSet, new_deps: &set::StringSet, curr_sites: &[admin_types::PeerInfo]) -> Vec<String> {
+pub fn get_missing_site_names(old_deps: &set::StringSet, new_deps: &set::StringSet, curr_sites: &[admin_types::PeerInfo]) -> Vec<String> {
     let diff = old_deps.difference(new_deps);
     let mut diff_slc: Vec<String> = Vec::new();
     for site in curr_sites.iter() {
@@ -330,7 +330,7 @@ pub(crate) fn get_missing_site_names(old_deps: &set::StringSet, new_deps: &set::
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct SrBucketMetaInfo {
+pub struct SrBucketMetaInfo {
     pub sr_bucket_info: admin_types::SRBucketInfo,
     pub deployment_id: String,
 }
@@ -342,7 +342,7 @@ impl std::ops::Deref for SrBucketMetaInfo {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct SrPolicy {
+pub struct SrPolicy {
     pub sriam_policy: admin_types::SRIAMPolicy,
     pub deployment_id: String,
 }

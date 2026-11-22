@@ -14,7 +14,7 @@ use super::*;
 /// replication may ignore the return value; the resync path uses it to classify
 /// success/failure per target rather than inferring it from the mere existence
 /// of the target version.
-pub(crate) async fn replicate_object(app: &'static AppState, ctx: &Ctx, info: ReplicateObjectInfo, object_api: Arc<dyn ObjectLayer>) -> ReplicatedInfos {
+pub async fn replicate_object(app: &'static AppState, ctx: &Ctx, info: ReplicateObjectInfo, object_api: Arc<dyn ObjectLayer>) -> ReplicatedInfos {
     ObjectReplication { app, ctx: ctx.clone(), object_api, info, status: replication::StatusType::default() }.run().await
 }
 

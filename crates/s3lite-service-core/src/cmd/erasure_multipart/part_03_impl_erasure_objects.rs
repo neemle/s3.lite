@@ -14,20 +14,20 @@ use s3lite_time::Timestamp;
 type DiskList = Vec<Option<Arc<dyn StorageAPI>>>;
 
 /// A part file and its metadata moving from the temporary location to its place under the upload.
-pub(crate) struct PartRename<'a> {
-    pub(crate) src_bucket: &'a str,
-    pub(crate) src_entry: &'a str,
-    pub(crate) dst_bucket: &'a str,
-    pub(crate) dst_entry: &'a str,
-    pub(crate) opts_meta: &'a [u8],
-    pub(crate) write_quorum: isize,
-    pub(crate) skip_parent: &'a str,
+pub struct PartRename<'a> {
+    pub src_bucket: &'a str,
+    pub src_entry: &'a str,
+    pub dst_bucket: &'a str,
+    pub dst_entry: &'a str,
+    pub opts_meta: &'a [u8],
+    pub write_quorum: isize,
+    pub skip_parent: &'a str,
 }
 
 impl ErasureObjects {
     // listMultipartUploadsExact preserves the hashed exact-object lookup used by
     // multipart write placement and nonempty public listing prefixes.
-    pub(crate) async fn list_multipart_uploads_exact(&self, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
+    pub async fn list_multipart_uploads_exact(&self, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
         let ListUploadsArgs { bucket, prefix: object, key_marker, upload_id_marker, delimiter, max_uploads } = args;
         audit_object_erasure_set(&GLOBAL_CONTEXT, "ListMultipartUploads", object, self);
 
@@ -214,7 +214,7 @@ impl ErasureObjects {
     }
 
     /// Fails an upload or a completion whose precondition does not hold.
-    pub(crate) async fn check_write_precondition(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
+    pub async fn check_write_precondition(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
         let Some(check) = &options.check_precond_fn else {
             return Ok(());
         };
@@ -312,7 +312,7 @@ impl ErasureObjects {
     }
 
     // renamePart - renames multipart part to its relevant location under uploadID.
-    pub(crate) async fn rename_part(&self, disks: &[Option<Arc<dyn StorageAPI>>], rename: &PartRename<'_>) -> (DiskList, Result<()>) {
+    pub async fn rename_part(&self, disks: &[Option<Arc<dyn StorageAPI>>], rename: &PartRename<'_>) -> (DiskList, Result<()>) {
         let paths: Vec<String> = vec![rename.dst_entry.to_string(), format!("{}.meta", rename.dst_entry)];
 
         // cleanup existing paths first across all drives.

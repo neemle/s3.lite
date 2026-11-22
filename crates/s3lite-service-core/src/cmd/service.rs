@@ -45,8 +45,8 @@ pub use ServiceSignal::*;
 // Global service signal channel.
 // (Go: make(chan serviceSignal) -- unbuffered; send/recv wrapper over a tokio mpsc channel)
 pub struct ServiceSignalCh {
-    pub(crate) tx: tokio::sync::mpsc::Sender<ServiceSignal>,
-    pub(crate) rx: tokio::sync::Mutex<tokio::sync::mpsc::Receiver<ServiceSignal>>,
+    pub tx: tokio::sync::mpsc::Sender<ServiceSignal>,
+    pub rx: tokio::sync::Mutex<tokio::sync::mpsc::Receiver<ServiceSignal>>,
 }
 
 impl ServiceSignalCh {

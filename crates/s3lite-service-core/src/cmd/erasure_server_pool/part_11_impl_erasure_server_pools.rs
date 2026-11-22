@@ -128,7 +128,7 @@ impl ErasureServerPools {
     }
 }
 
-pub(crate) static LIST_BUCKETS_CACHE: LazyLock<Arc<cachevalue::Cache<Vec<BucketInfo>>>> = LazyLock::new(cachevalue::new);
+pub static LIST_BUCKETS_CACHE: LazyLock<Arc<cachevalue::Cache<Vec<BucketInfo>>>> = LazyLock::new(cachevalue::new);
 
 impl ErasureServerPools {
     // List all buckets from one of the serverPools, we are not doing merge

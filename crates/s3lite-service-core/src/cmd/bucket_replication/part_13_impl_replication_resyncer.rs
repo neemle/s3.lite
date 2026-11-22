@@ -9,7 +9,7 @@ use super::*;
 impl ReplicationResyncer {
     /// sendResyncResult delivers a worker's computed per-object result to ch,
     /// returning false if the run's context was canceled first.
-    pub(crate) async fn send_resync_result(&self, ctx: &Ctx, ch: &tokio::sync::mpsc::Sender<TargetReplicationResyncStatus>, state: TargetReplicationResyncStatus) -> bool {
+    pub async fn send_resync_result(&self, ctx: &Ctx, ch: &tokio::sync::mpsc::Sender<TargetReplicationResyncStatus>, state: TargetReplicationResyncStatus) -> bool {
         tokio::select! {
             _ = ctx.cancelled() => {
                 false
@@ -22,7 +22,7 @@ impl ReplicationResyncer {
 }
 
 /// User cancellation is terminal; interrupted completion remains retryable.
-pub(crate) fn final_resync_status(status: ResyncStatusType, cause: Option<&Error>) -> ResyncStatusType {
+pub fn final_resync_status(status: ResyncStatusType, cause: Option<&Error>) -> ResyncStatusType {
     if let Some(cause) = cause
         && cause.is::<ErrResyncCanceled>() {
             return RESYNC_CANCELED;
@@ -40,7 +40,7 @@ pub(crate) fn final_resync_status(status: ResyncStatusType, cause: Option<&Error
 /// error is a real failure unless it is the benign duplicate 412 the
 /// destination returns when it already holds this exact ETag and version, which
 /// replicateAll deliberately keeps Completed.
-pub(crate) fn resync_target_succeeded(target: &ReplicatedTargetInfo, roi: &ReplicateObjectInfo) -> bool {
+pub fn resync_target_succeeded(target: &ReplicatedTargetInfo, roi: &ReplicateObjectInfo) -> bool {
     if !roi.version_purge_status.empty() {
         return target.version_purge_status == *replication::VERSION_PURGE_COMPLETE;
     }
@@ -59,7 +59,7 @@ pub(crate) fn resync_target_succeeded(target: &ReplicatedTargetInfo, roi: &Repli
 /// target version merely exists. A target that Failed, errored, or was not
 /// attempted for this object (its arn absent from the result) counts as a
 /// failure, and the failed byte count is recorded (previously always zero).
-pub(crate) fn resync_result_for(rinfos: &ReplicatedInfos, arn: &str, roi: &ReplicateObjectInfo) -> TargetReplicationResyncStatus {
+pub fn resync_result_for(rinfos: &ReplicatedInfos, arn: &str, roi: &ReplicateObjectInfo) -> TargetReplicationResyncStatus {
     let mut state = TargetReplicationResyncStatus { object: roi.name.clone(), bucket: roi.bucket.clone(), ..Default::default() };
     for target in rinfos.targets.iter() {
         if target.arn != arn {
@@ -94,6 +94,6 @@ pub(crate) fn resync_result_for(rinfos: &ReplicatedInfos, arn: &str, roi: &Repli
 /// responsible for. Only opts.arn carries this resync's ResetID, and that reset
 /// is already folded into its per-target decision, so the per-target check both
 /// scopes dispatch and honors the reset.
-pub(crate) fn object_needs_resync_for_arn(roi: &ReplicateObjectInfo, arn: &str) -> bool {
+pub fn object_needs_resync_for_arn(roi: &ReplicateObjectInfo, arn: &str) -> bool {
     roi.existing_obj_resync.must_resync_target(arn)
 }

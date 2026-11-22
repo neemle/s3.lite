@@ -175,7 +175,7 @@ impl SiteReplicationSys {
         errs
     }
 
-    pub(crate) async fn update_target_endpoints(&self, replication: &ReplState, prev_info: &admin_types::PeerInfo, peer: &admin_types::PeerInfo) -> Result<()> {
+    pub async fn update_target_endpoints(&self, replication: &ReplState, prev_info: &admin_types::PeerInfo, peer: &admin_types::PeerInfo) -> Result<()> {
         let obj_api = self.object_layer()?;
 
         let buckets = obj_api.list_buckets(&GLOBAL_CONTEXT, BucketOptions::default()).await?;
@@ -287,4 +287,4 @@ impl SiteReplicationSys {
     }
 }
 
-pub(crate) const SITE_HEAL_TIME_INTERVAL: Duration = Duration::from_secs(30);
+pub const SITE_HEAL_TIME_INTERVAL: Duration = Duration::from_secs(30);

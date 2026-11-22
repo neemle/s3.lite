@@ -12,26 +12,26 @@ type DiskList = Vec<Option<Arc<dyn StorageAPI>>>;
 type NamespaceLock = (Arc<dyn RWLocker>, LockContext);
 
 /// The object version a heal pass works on, with the drives and endpoints of its erasure set.
-pub(crate) struct HealSubject<'a> {
-    pub(crate) object: ObjectRef<'a>,
-    pub(crate) version_id: &'a str,
-    pub(crate) disks: DiskList,
-    pub(crate) endpoints: Vec<Endpoint>,
+pub struct HealSubject<'a> {
+    pub object: ObjectRef<'a>,
+    pub version_id: &'a str,
+    pub disks: DiskList,
+    pub endpoints: Vec<Endpoint>,
 }
 
 impl<'a> HealSubject<'a> {
-    pub(crate) fn new(set: &ErasureObjects, object: ObjectRef<'a>, version_id: &'a str) -> Self {
+    pub fn new(set: &ErasureObjects, object: ObjectRef<'a>, version_id: &'a str) -> Self {
         Self { object, version_id, disks: (set.get_disks)(), endpoints: (set.get_endpoints)() }
     }
 
     /// The error of an object that is gone: every heal looks an object up as a version (the null version when none is named).
-    pub(crate) fn not_found_error(&self) -> Error {
+    pub fn not_found_error(&self) -> Error {
         StorageError::FileVersionNotFound.into()
     }
 }
 
 /// Sends the outcome of a heal pass to the trace output.
-pub(crate) struct HealTrace<'a> {
+pub struct HealTrace<'a> {
     metric: HealingMetric,
     start_time: Timestamp,
     object: ObjectRef<'a>,
@@ -39,11 +39,11 @@ pub(crate) struct HealTrace<'a> {
 }
 
 impl<'a> HealTrace<'a> {
-    pub(crate) fn new(metric: HealingMetric, start_time: Timestamp, object: ObjectRef<'a>, options: Option<&'a admin_types::HealOpts>) -> Self {
+    pub fn new(metric: HealingMetric, start_time: Timestamp, object: ObjectRef<'a>, options: Option<&'a admin_types::HealOpts>) -> Self {
         Self { metric, start_time, object, options }
     }
 
-    pub(crate) fn publish(&self, deps: &ObjectLayerDeps, err: Option<&Error>, result: Option<&admin_types::HealResultItem>) {
+    pub fn publish(&self, deps: &ObjectLayerDeps, err: Option<&Error>, result: Option<&admin_types::HealResultItem>) {
         let mut trace = admin_types::TraceInfo {
             trace_type: admin_types::TRACE_HEALING,
             time: self.start_time,

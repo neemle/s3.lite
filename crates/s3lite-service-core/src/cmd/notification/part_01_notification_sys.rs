@@ -20,9 +20,9 @@ use crate::internal::ioutil as xioutil;
 // NotificationSys - notification system.
 pub struct NotificationSys {
     pub peer_clients: Vec<Arc<PeerRESTClient>>,    // Excludes self
-    pub(crate) all_peer_clients: Vec<Option<Arc<PeerRESTClient>>>, // Includes nil client for self
+    pub all_peer_clients: Vec<Option<Arc<PeerRESTClient>>>, // Includes nil client for self
     // The state the system reports on and reaches into (bucket metadata, targets, replication, runtime, telemetry).
-    pub(crate) app: &'static AppState,
+    pub app: &'static AppState,
 }
 
 // NotificationPeerErr returns error associated for a remote peer.
@@ -36,15 +36,15 @@ pub struct NotificationPeerErr {
 // the same overall task.
 //
 // A zero NotificationGroup is valid and does not cancel on error.
-pub(crate) struct NotificationGroup {
-    pub(crate) workers: Arc<workers::Workers>,
-    pub(crate) errs: Arc<parking_lot::Mutex<Vec<NotificationPeerErr>>>,
-    pub(crate) retry_count: i32,
+pub struct NotificationGroup {
+    pub workers: Arc<workers::Workers>,
+    pub errs: Arc<parking_lot::Mutex<Vec<NotificationPeerErr>>>,
+    pub retry_count: i32,
 }
 
 // WithNPeers returns a new NotificationGroup with length of errs slice upto nerrs,
 // upon Wait() errors are returned collected from all tasks.
-pub(crate) fn with_n_peers(nerrs: usize) -> NotificationGroup {
+pub fn with_n_peers(nerrs: usize) -> NotificationGroup {
     // a node without peers still has one slot
     let nerrs = nerrs.max(1);
     let worker_pool = Arc::new(workers::new(nerrs).expect("a group has at least one worker"));
@@ -57,14 +57,14 @@ pub(crate) fn with_n_peers(nerrs: usize) -> NotificationGroup {
 
 impl NotificationGroup {
     // WithRetries sets the retry count for all function calls from the Go method.
-    pub(crate) fn with_retries(mut self, retry_count: i32) -> NotificationGroup {
+    pub fn with_retries(mut self, retry_count: i32) -> NotificationGroup {
         self.retry_count = retry_count;
         self
     }
 
     // Wait blocks until all function calls from the Go method have returned, then
     // returns the slice of errors from all function calls.
-    pub(crate) async fn wait(&self) -> Vec<NotificationPeerErr> {
+    pub async fn wait(&self) -> Vec<NotificationPeerErr> {
         self.workers.wait().await;
         std::mem::take(&mut *self.errs.lock())
     }
@@ -73,7 +73,7 @@ impl NotificationGroup {
     //
     // The first call to return a non-nil error will be
     // collected in errs slice and returned by Wait().
-    pub(crate) async fn go<F>(&self, ctx: &Ctx, call: F, index: usize, address: xnet::Host)
+    pub async fn go<F>(&self, ctx: &Ctx, call: F, index: usize, address: xnet::Host)
     where
         F: Fn() -> BoxFuture<'static, Result<()>> + Send + Sync + 'static,
     {
@@ -138,14 +138,14 @@ where
 }
 
 /// The context that tags what is logged with the address of the peer it is about.
-pub(crate) fn peer_log_ctx(ctx: &Ctx, tag: &str, address: &str) -> Ctx {
+pub fn peer_log_ctx(ctx: &Ctx, tag: &str, address: &str) -> Ctx {
     let req_info = logger::ReqInfo::default();
     req_info.append_tags(tag, address);
     logger::set_req_info(ctx, req_info)
 }
 
 /// Logs the errors that the peers answered with, once per peer.
-pub(crate) fn log_peer_errors(ctx: &Ctx, peer_errs: &[NotificationPeerErr]) {
+pub fn log_peer_errors(ctx: &Ctx, peer_errs: &[NotificationPeerErr]) {
     for peer_err in peer_errs.iter().filter(|peer_err| peer_err.err.is_some()) {
         let address = peer_err.host.string();
         peers_log_once_if(&peer_log_ctx(ctx, "peerAddress", &address), peer_err.err.as_ref(), &address, &[]);
@@ -155,7 +155,7 @@ pub(crate) fn log_peer_errors(ctx: &Ctx, peer_errs: &[NotificationPeerErr]) {
 impl NotificationSys {
     /// Calls `call` on every peer through `group` (each call on its own task, retried as the group says) and returns what
     /// the calls returned, at the index of their peer, next to the errors of the peers.
-    pub(crate) async fn collect_from_peers<Output, Call>(&self, ctx: &Ctx, group: NotificationGroup, call: Call) -> (Vec<Output>, Vec<NotificationPeerErr>)
+    pub async fn collect_from_peers<Output, Call>(&self, ctx: &Ctx, group: NotificationGroup, call: Call) -> (Vec<Output>, Vec<NotificationPeerErr>)
     where
         Output: Default + Send + 'static,
         Call: Fn(Arc<PeerRESTClient>, Ctx) -> BoxFuture<'static, Result<Output>> + Send + Sync + 'static,
@@ -172,7 +172,7 @@ impl NotificationSys {
     }
 
     /// Calls `call` on every peer through `group` and returns the errors of the peers.
-    pub(crate) async fn call_peers<Call>(&self, ctx: &Ctx, group: NotificationGroup, call: Call) -> Vec<NotificationPeerErr>
+    pub async fn call_peers<Call>(&self, ctx: &Ctx, group: NotificationGroup, call: Call) -> Vec<NotificationPeerErr>
     where
         Call: Fn(Arc<PeerRESTClient>, Ctx) -> BoxFuture<'static, Result<()>> + Send + Sync + 'static,
     {
@@ -180,7 +180,7 @@ impl NotificationSys {
     }
 
     /// Asks every peer for a piece of node information; the entry of a peer that cannot answer carries the error.
-    pub(crate) async fn query_nodes<Info, Call>(&self, ctx: &Ctx, call: Call) -> Vec<Info>
+    pub async fn query_nodes<Info, Call>(&self, ctx: &Ctx, call: Call) -> Vec<Info>
     where
         Info: admin_types::NodeInfo + Default + Send + 'static,
         Call: Fn(Arc<PeerRESTClient>, Ctx) -> BoxFuture<'static, Result<Info>> + Send + Sync + 'static,
@@ -207,7 +207,7 @@ impl NotificationSys {
     }
 
     /// Runs `query` against every peer, concurrently, and collects the replies at the index of their peer.
-    pub(crate) async fn gather_from_peers<Reply, Query>(&self, query: Query) -> Vec<Reply>
+    pub async fn gather_from_peers<Reply, Query>(&self, query: Query) -> Vec<Reply>
     where
         Reply: Default + Send + 'static,
         Query: Fn(Arc<PeerRESTClient>) -> BoxFuture<'static, Reply> + Send + Sync + 'static,
@@ -229,7 +229,7 @@ impl NotificationSys {
 }
 
 /// Forwards what a peer streams to `to`, until the peer ends its stream or the context is done.
-pub(crate) async fn forward_channel<Item: Send + 'static>(ctx: Ctx, mut from: mpsc::Receiver<Item>, to: mpsc::Sender<Item>) {
+pub async fn forward_channel<Item: Send + 'static>(ctx: Ctx, mut from: mpsc::Receiver<Item>, to: mpsc::Sender<Item>) {
     loop {
         let item = tokio::select! {
             item = from.recv() => item,
@@ -248,7 +248,7 @@ pub(crate) async fn forward_channel<Item: Send + 'static>(ctx: Ctx, mut from: mp
 }
 
 /// Closes `sender` once every task of `tasks` is done: the stream it feeds then ends.
-pub(crate) fn close_when_done<Item: Send + 'static>(mut tasks: tokio::task::JoinSet<()>, sender: mpsc::Sender<Item>) {
+pub fn close_when_done<Item: Send + 'static>(mut tasks: tokio::task::JoinSet<()>, sender: mpsc::Sender<Item>) {
     tokio::spawn(async move {
         while tasks.join_next().await.is_some() {}
         xioutil::safe_close(Some(sender));

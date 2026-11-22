@@ -69,10 +69,10 @@ pub type Rstats = Vec<Option<RebalanceStats>>;
 pub struct RebalStatus(pub u8);
 
 pub const REBAL_NONE: RebalStatus = RebalStatus(0);
-pub(crate) const REBAL_STARTED: RebalStatus = RebalStatus(1);
-pub(crate) const REBAL_COMPLETED: RebalStatus = RebalStatus(2);
+pub const REBAL_STARTED: RebalStatus = RebalStatus(1);
+pub const REBAL_COMPLETED: RebalStatus = RebalStatus(2);
 pub const REBAL_STOPPED: RebalStatus = RebalStatus(3);
-pub(crate) const REBAL_FAILED: RebalStatus = RebalStatus(4);
+pub const REBAL_FAILED: RebalStatus = RebalStatus(4);
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename = "rebalanceInfo")]
@@ -124,7 +124,7 @@ impl ErasureServerPools {
     //
     // since we do not explicitly disallow it, but it is okay for them
     // expand and then we continue to rebalance.
-    pub(crate) async fn update_rebalance_stats(&self, ctx: &Ctx) -> Result<()> {
+    pub async fn update_rebalance_stats(&self, ctx: &Ctx) -> Result<()> {
         let mut updated = false;
         for pool_idx in 0..self.server_pools.len() {
             if self.find_index(pool_idx as i32) == -1 {
@@ -150,7 +150,7 @@ impl ErasureServerPools {
         }
     }
 
-    pub(crate) fn find_index(&self, index: i32) -> i32 {
+    pub fn find_index(&self, index: i32) -> i32 {
         let guard = self.rebal_meta.read();
         let Some(rebal_meta) = guard.as_ref() else { return 0 };
         if index >= 0 && (index as usize) < rebal_meta.pool_stats.len() {
@@ -202,7 +202,7 @@ impl ErasureServerPools {
         spaces
     }
 
-    pub(crate) fn update_pool_stats(&self, pool_idx: usize, bucket: &str, file_info: &FileInfo) {
+    pub fn update_pool_stats(&self, pool_idx: usize, bucket: &str, file_info: &FileInfo) {
         let mut guard = self.rebal_meta.write();
 
         let Some(meta) = guard.as_mut() else { return };
@@ -213,13 +213,13 @@ impl ErasureServerPools {
 
 // The capacity and the free space of a pool.
 #[derive(Clone, Default)]
-pub(crate) struct PoolSpace {
-    pub(crate) available_space: u64,
-    pub(crate) total_space: u64,
+pub struct PoolSpace {
+    pub available_space: u64,
+    pub total_space: u64,
 }
 
 // The statistics of a pool when a rebalance starts; a pool with less free space than the goal takes part.
-pub(crate) fn initial_pool_stats(buckets: &[String], space: &PoolSpace, percent_free_goal: f64, now: Timestamp) -> RebalanceStats {
+pub fn initial_pool_stats(buckets: &[String], space: &PoolSpace, percent_free_goal: f64, now: Timestamp) -> RebalanceStats {
     let mut stats = RebalanceStats {
         buckets: buckets.to_vec(),
         rebalanced_buckets: Vec::with_capacity(buckets.len()),
@@ -239,12 +239,12 @@ pub(crate) fn initial_pool_stats(buckets: &[String], space: &PoolSpace, percent_
     stats
 }
 
-pub(crate) const REBAL_META_NAME: &str = "rebalance.bin";
+pub const REBAL_META_NAME: &str = "rebalance.bin";
 pub const REBAL_META_FMT: u16 = 1;
-pub(crate) const REBAL_META_VER: u16 = 1;
+pub const REBAL_META_VER: u16 = 1;
 
 impl ErasureServerPools {
-    pub(crate) fn next_rebal_bucket(&self, pool_idx: usize) -> (String, bool) {
+    pub fn next_rebal_bucket(&self, pool_idx: usize) -> (String, bool) {
         let guard = self.rebal_meta.read();
 
         let Some(meta) = guard.as_ref() else {
@@ -266,7 +266,7 @@ impl ErasureServerPools {
         (stats.buckets[0].clone(), true)
     }
 
-    pub(crate) fn bucket_rebalance_done(&self, bucket: &str, pool_idx: usize) {
+    pub fn bucket_rebalance_done(&self, bucket: &str, pool_idx: usize) {
         let mut guard = self.rebal_meta.write();
 
         let Some(rebal_meta) = guard.as_mut() else { return };
@@ -287,7 +287,7 @@ impl RebalanceMeta {
         self.load_with_opts(ctx, store, ObjectOptions::default()).await
     }
 
-    pub(crate) async fn load_with_opts(&mut self, ctx: &Ctx, store: &dyn ObjectIO, options: ObjectOptions) -> Result<()> {
+    pub async fn load_with_opts(&mut self, ctx: &Ctx, store: &dyn ObjectIO, options: ObjectOptions) -> Result<()> {
         let (data, _) = read_config_with_metadata(ctx, store, REBAL_META_NAME, options).await?;
 
         if data.is_empty() {
@@ -317,7 +317,7 @@ impl RebalanceMeta {
         Ok(())
     }
 
-    pub(crate) async fn save_with_opts(&self, ctx: &Ctx, store: &dyn ObjectIO, options: ObjectOptions) -> Result<()> {
+    pub async fn save_with_opts(&self, ctx: &Ctx, store: &dyn ObjectIO, options: ObjectOptions) -> Result<()> {
         let mut data: Vec<u8> = Vec::with_capacity(4);
         data.resize(4, 0);
 

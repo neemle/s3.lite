@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::mpsc::{Receiver, Sender};
 
 // listingSetOf recovers the erasure set a walk entry came from: the listing cache keeps it as an opaque handle.
-pub(crate) fn listing_set_of(listing_set: &ListingSet) -> Option<Arc<ErasureObjects>> {
+pub fn listing_set_of(listing_set: &ListingSet) -> Option<Arc<ErasureObjects>> {
     listing_set.clone().downcast::<ErasureObjects>().ok()
 }
 
@@ -294,7 +294,7 @@ impl ErasureServerPools {
     // listMerged will list across all sets and return a merged results stream.
     // The result channel is closed when no more results are expected.
     // TODO(port): receiver is &Arc<Self> to match listPath/listAndSave callers.
-    pub(crate) async fn list_merged(self: &Arc<Self>, ctx: &Ctx, options: ListPathOptions, results: Sender<MetaCacheEntry>) -> Result<()> {
+    pub async fn list_merged(self: &Arc<Self>, ctx: &Ctx, options: ListPathOptions, results: Sender<MetaCacheEntry>) -> Result<()> {
         let outcomes = Arc::new(SetListingErrors::new());
         let list_ctx = ctx.child();
         let (mut inputs, set_tasks) = self.spawn_set_listings(&list_ctx, &options, &outcomes);

@@ -11,7 +11,7 @@ impl ErasureServerPools {
         metadata.pools.iter().any(|pool| pool.decommission.as_ref().is_some_and(|decommission| !decommission.complete && !decommission.failed && !decommission.canceled))
     }
 
-    pub(crate) async fn decommission_object(&self, ctx: &Ctx, index: usize, bucket: &str, reader: &mut GetObjectReader) -> Result<()> {
+    pub async fn decommission_object(&self, ctx: &Ctx, index: usize, bucket: &str, reader: &mut GetObjectReader) -> Result<()> {
         let object_info = reader.obj_info.clone();
         let copy = ObjectCopy { pools: self, ctx, bucket, source_pool: index, object_info: &object_info, label: "decommissionObject", part_checksums: true };
         let error = copy.run(reader).await;
@@ -27,7 +27,7 @@ impl ErasureServerPools {
 // versionsSorter sorts FileInfo slices by version.
 //
 //msgp:ignore versionsSorter
-pub(crate) struct VersionsSorter<'a>(pub &'a mut Vec<FileInfo>);
+pub struct VersionsSorter<'a>(pub &'a mut Vec<FileInfo>);
 
 impl<'a> VersionsSorter<'a> {
     pub fn reverse(&mut self) {
@@ -36,7 +36,7 @@ impl<'a> VersionsSorter<'a> {
 }
 
 impl ErasureObjects {
-    pub(crate) async fn list_objects_to_decommission(&self, ctx: &Ctx, bucket_info: &DecomBucketInfo, callback: MetaCacheEntryCallback) -> Result<()> {
+    pub async fn list_objects_to_decommission(&self, ctx: &Ctx, bucket_info: &DecomBucketInfo, callback: MetaCacheEntryCallback) -> Result<()> {
         let (disks, _) = self.get_online_disks_with_healing(false).await;
         if disks.is_empty() {
             return Err(anyhow!("no online drives found for set with endpoints {}", self.get_endpoints().iter().map(s3lite_types::cmd::Endpoint::string).collect::<Vec<_>>().join(",")));
@@ -57,7 +57,7 @@ impl ErasureServerPools {
     // source versions, so each pass moves the keys that the previous one
     // uncovered. Each repeat needs a version removed from the pool, which takes
     // no new writes, so the repeats end.
-    pub(crate) async fn decommission_pool(&self, ctx: &Ctx, index: usize, pool: &Arc<ErasureSets>, bucket_info: &DecomBucketInfo) -> Result<()> {
+    pub async fn decommission_pool(&self, ctx: &Ctx, index: usize, pool: &Arc<ErasureSets>, bucket_info: &DecomBucketInfo) -> Result<()> {
         loop {
             if let Some(error) = context_error(ctx) {
                 return Err(error);

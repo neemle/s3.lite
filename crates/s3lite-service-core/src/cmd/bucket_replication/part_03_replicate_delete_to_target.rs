@@ -16,7 +16,7 @@ use crate::internal::kms;
 use super::*;
 
 /// Replication of one delete (a delete marker or a version purge) to one remote target.
-pub(crate) struct TargetDeletion<'a> {
+pub struct TargetDeletion<'a> {
     app: &'static AppState,
     ctx: &'a Ctx,
     deletion: &'a DeletedObjectReplicationInfo,
@@ -26,7 +26,7 @@ pub(crate) struct TargetDeletion<'a> {
 }
 
 impl<'a> TargetDeletion<'a> {
-    pub(crate) fn new(app: &'static AppState, ctx: &'a Ctx, deletion: &'a DeletedObjectReplicationInfo, target: &'a TargetClient) -> Self {
+    pub fn new(app: &'static AppState, ctx: &'a Ctx, deletion: &'a DeletedObjectReplicationInfo, target: &'a TargetClient) -> Self {
         let mut result = deletion.deleted_object.replication_state.target_state(&target.arn);
         result.op_type = deletion.op_type;
         result.endpoint = target.endpoint_url().host;
@@ -37,7 +37,7 @@ impl<'a> TargetDeletion<'a> {
     /// A purge leaves ReplicationStatus empty: the metadata writer interprets
     /// that as preserving the entire creation-status block, including targets
     /// outside this fan-out. Only VersionPurgeStatus records the purge outcome.
-    pub(crate) async fn run(mut self) -> ReplicatedTargetInfo {
+    pub async fn run(mut self) -> ReplicatedTargetInfo {
         self.delete().await;
         self.stamp_resync();
         self.result
@@ -227,7 +227,7 @@ pub fn parse_rfc3339_nano(text: &str) -> Result<Timestamp> {
     Ok(Timestamp(DateTime::parse_from_rfc3339(text)?.with_timezone(&Utc)))
 }
 
-pub(crate) struct CaseInsensitiveMap<'a>(pub &'a HashMap<String, String>);
+pub struct CaseInsensitiveMap<'a>(pub &'a HashMap<String, String>);
 
 impl<'a> CaseInsensitiveMap<'a> {
     /// Lookup map entry case insensitively.
@@ -251,7 +251,7 @@ impl<'a> CaseInsensitiveMap<'a> {
 
 /// replicationTaggingTimestamp carries a recorded removal even when tags are
 /// empty. Only legacy nonempty tags use ModTime; absence is not a tombstone.
-pub(crate) fn replication_tagging_timestamp(obj_info: &ObjectInfo) -> Result<Timestamp> {
+pub fn replication_tagging_timestamp(obj_info: &ObjectInfo) -> Result<Timestamp> {
     let (stamp, ok) = CaseInsensitiveMap(&obj_info.user_defined).lookup(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}"));
     if ok {
         return parse_rfc3339_nano(&stamp);
@@ -262,7 +262,7 @@ pub(crate) fn replication_tagging_timestamp(obj_info: &ObjectInfo) -> Result<Tim
     Ok(Timestamp::default())
 }
 
-pub(crate) async fn put_replication_opts(config: &'static ConfigState, _ctx: &Ctx, storage_class: &str, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
+pub async fn put_replication_opts(config: &'static ConfigState, _ctx: &Ctx, storage_class: &str, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     ReplicaPutOptions::new(obj_info)?.build(config, storage_class).await
 }
 
@@ -426,6 +426,6 @@ impl<'a> ReplicaPutOptions<'a> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub(crate) struct ReplicationAction(pub &'static str);
+pub struct ReplicationAction(pub &'static str);
 
-pub(crate) const REPLICATE_METADATA: ReplicationAction = ReplicationAction("metadata");
+pub const REPLICATE_METADATA: ReplicationAction = ReplicationAction("metadata");

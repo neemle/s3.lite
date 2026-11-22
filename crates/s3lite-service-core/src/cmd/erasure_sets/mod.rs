@@ -6,7 +6,7 @@ pub mod part_02_new_erasure_sets;
 pub mod part_03_list_deleted_buckets;
 pub mod part_04_impl_erasure_sets;
 pub use part_01_sets_dsync_lockers::*;
-pub(crate) use part_02_new_erasure_sets::*;
-pub(crate) use part_03_list_deleted_buckets::*;
+pub use part_02_new_erasure_sets::*;
+pub use part_03_list_deleted_buckets::*;
 #[cfg(test)]
 pub mod sets_tests;

@@ -70,7 +70,7 @@ impl NotificationSys {
         self.query_nodes(ctx, |client, ctx| Box::pin(async move { client.get_se_linux_info(&ctx).await })).await
     }
 
-    pub(crate) fn add_node_err(&self, node_info: &mut dyn admin_types::NodeInfo, peer_client: &Arc<PeerRESTClient>, err: &Error) {
+    pub fn add_node_err(&self, node_info: &mut dyn admin_types::NodeInfo, peer_client: &Arc<PeerRESTClient>, err: &Error) {
         let address = peer_client.host.string();
         let ctx = peer_log_ctx(&GLOBAL_CONTEXT, "remotePeer", &address);
         peers_log_once_if(&ctx, Some(err), &("add-node-err-".to_string() + &address), &[]);
@@ -96,7 +96,7 @@ impl NotificationSys {
 
 // Construct a list of offline disks information for a given node.
 // If offlineHost is empty, do it for the local disks.
-pub(crate) fn get_offline_disks(offline_host: &str, endpoints: &EndpointServerPools) -> Vec<admin_types::Disk> {
+pub fn get_offline_disks(offline_host: &str, endpoints: &EndpointServerPools) -> Vec<admin_types::Disk> {
     let mut offline_disks: Vec<admin_types::Disk> = Vec::new();
     for pool in endpoints.iter() {
         for ep in pool.endpoints.iter() {

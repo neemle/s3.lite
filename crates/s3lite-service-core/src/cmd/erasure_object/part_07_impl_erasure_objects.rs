@@ -218,7 +218,7 @@ impl<'a> BulkDeletion<'a> {
 
 impl ErasureObjects {
     // Runs `action` on every disk in parallel and succeeds when `write_quorum` of them did.
-    pub(crate) async fn on_all_disks<Action>(disks: &Disks, write_quorum: i64, action: Action) -> Result<()>
+    pub async fn on_all_disks<Action>(disks: &Disks, write_quorum: i64, action: Action) -> Result<()>
     where
         Action: Fn(Option<Arc<dyn StorageAPI>>) -> BoxFuture<'static, Result<()>>,
     {
@@ -234,7 +234,7 @@ impl ErasureObjects {
         }
     }
 
-    pub(crate) async fn delete_object_version(&self, object: ObjectRef<'_>, file_info: &FileInfo, force_del_marker: bool, purge: bool) -> Result<()> {
+    pub async fn delete_object_version(&self, object: ObjectRef<'_>, file_info: &FileInfo, force_del_marker: bool, purge: bool) -> Result<()> {
         let disks = self.get_disks();
         let deletion = VersionDeletion { bucket: object.bucket.to_string(), object: object.object.to_string(), file_info: file_info.clone(), force_del_marker, purge };
         Self::on_all_disks(&disks, delete_quorum(&disks), |disk| deletion.clone().apply(disk).boxed()).await
@@ -276,7 +276,7 @@ impl ErasureObjects {
         }
     }
 
-    pub(crate) async fn commit_rename_data_dir(&self, object: ObjectRef<'_>, data_dir: &str, online_disks: &Vec<Option<Arc<dyn StorageAPI>>>, write_quorum: isize) -> Result<()> {
+    pub async fn commit_rename_data_dir(&self, object: ObjectRef<'_>, data_dir: &str, online_disks: &Vec<Option<Arc<dyn StorageAPI>>>, write_quorum: isize) -> Result<()> {
         if data_dir.is_empty() {
             return Ok(());
         }
@@ -284,7 +284,7 @@ impl ErasureObjects {
         Self::on_all_disks(online_disks, write_quorum as i64, |disk| delete_tree(disk, object.bucket.to_string(), path.clone(), false).boxed()).await
     }
 
-    pub(crate) async fn delete_prefix(&self, bucket: &str, prefix: &str) -> Result<()> {
+    pub async fn delete_prefix(&self, bucket: &str, prefix: &str) -> Result<()> {
         let disks = self.get_disks();
         Self::on_all_disks(&disks, delete_quorum(&disks), |disk| delete_tree(disk, bucket.to_string(), prefix.to_string(), true).boxed()).await
     }

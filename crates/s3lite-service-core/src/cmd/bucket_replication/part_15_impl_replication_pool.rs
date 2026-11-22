@@ -36,7 +36,7 @@ impl ReplicationPool {
         Ok(())
     }
 
-    pub(crate) async fn start_resync_routine(self: &Arc<Self>, ctx: &Ctx, buckets: Vec<String>, obj_api: Arc<dyn ObjectLayer>) {
+    pub async fn start_resync_routine(self: &Arc<Self>, ctx: &Ctx, buckets: Vec<String>, obj_api: Arc<dyn ObjectLayer>) {
         // The load never fails (a bucket it cannot read is skipped), so there is nothing to retry: it runs once and
         // the routine then lives until the context ends.
         self.load_resync(ctx, &buckets, obj_api).await;
@@ -44,7 +44,7 @@ impl ReplicationPool {
     }
 
     /// Loads bucket replication resync statuses into memory.
-    pub(crate) async fn load_resync(self: &Arc<Self>, ctx: &Ctx, buckets: &[String], obj_api: Arc<dyn ObjectLayer>) {
+    pub async fn load_resync(self: &Arc<Self>, ctx: &Ctx, buckets: &[String], obj_api: Arc<dyn ObjectLayer>) {
         // Make sure only one node running resync on the cluster.
         let ctx = self.app.infra.leader_lock.get_lock(ctx).await;
         let cancel = ctx.clone();
@@ -142,7 +142,7 @@ fn read_resync_meta(status: &mut BucketReplicationResyncStatus, data: &[u8]) -> 
 }
 
 // save resync status to resync.bin
-pub(crate) async fn save_resync_status(ctx: &Ctx, bucket: &str, brs: &BucketReplicationResyncStatus, object_api: Arc<dyn ObjectLayer>) -> Result<()> {
+pub async fn save_resync_status(ctx: &Ctx, bucket: &str, brs: &BucketReplicationResyncStatus, object_api: Arc<dyn ObjectLayer>) -> Result<()> {
     let mut data: Vec<u8> = vec![0u8; 4];
 
     // Initialize the resync meta header.
