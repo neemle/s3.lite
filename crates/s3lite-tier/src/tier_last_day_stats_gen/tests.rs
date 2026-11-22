@@ -1,6 +1,6 @@
 //! The wire form of the last day statistics of the tiers (the grid call that gathers them from the nodes).
-use s3lite_api_vocabulary::DailyAllTierStats;
-use s3lite_api_vocabulary::LastDayTierStats;
+use s3lite_service_core::cmd::DailyAllTierStats;
+use s3lite_service_core::cmd::LastDayTierStats;
 use s3lite_types::reloc::usage_cache::TierStats;
 use s3lite_time::Timestamp;
 

@@ -2,9 +2,9 @@
 #![warn(unused_must_use)]
 
 use s3lite_service_core::cmd::AppState;
-use s3lite_metrics_types::MetricDescriptor;
-use s3lite_metrics_types::MetricValues;
-use s3lite_metrics_types::MetricsCache;
+use s3lite_service_core::cmd::MetricDescriptor;
+use s3lite_service_core::cmd::MetricValues;
+use s3lite_service_core::cmd::MetricsCache;
 use s3lite_types::cmd::ReplQNodeStats;
 use anyhow::Result;
 use s3lite_types::cmd::TOTAL;

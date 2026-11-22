@@ -104,6 +104,27 @@ impl CompressedStart {
     }
 }
 
+// NewGetObjectReaderFromReader sets up a GetObjectReader with a given
+// reader. This ignores any object properties.
+pub async fn new_get_object_reader_from_reader(
+    reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
+    oi: ObjectInfo,
+    options: &ObjectOptions,
+    cleanup_fns: Vec<Box<dyn FnOnce() + Send>>,
+) -> Result<GetObjectReader> {
+    if let Some(precondition) = options.check_precond_fn.as_ref()
+        && precondition(oi.clone()).await {
+            run_cleanups(cleanup_fns);
+            return Err(PreConditionFailed {}.into());
+        }
+    Ok(GetObjectReader {
+        obj_info: oi,
+        reader,
+        clean_up_fns: cleanup_fns,
+        once: std::sync::Once::new(),
+    })
+}
+
 /// Calls the cleanup functions of a reader that could not be built, the last registered first.
 pub fn run_cleanups(cleanup_fns: Vec<Box<dyn FnOnce() + Send>>) {
     for cleanup in cleanup_fns.into_iter().rev() {

@@ -26,7 +26,7 @@ use rand::RngExt;
 
 
 // setsDsyncLockers is encapsulated type for Close()
-pub type SetsDsyncLockers = Vec<Vec<Arc<dyn dsync::NetLocker>>>;
+pub(crate) type SetsDsyncLockers = Vec<Vec<Arc<dyn dsync::NetLocker>>>;
 
 // erasureSets implements ObjectLayer combining a static list of erasure coded
 // object sets. NOTE: There is no dynamic scaling allowed or intended in
@@ -346,4 +346,4 @@ impl ErasureSets {
 
 // defaultMonitorConnectEndpointInterval is the interval to monitor endpoint connections.
 // Must be bigger than defaultMonitorNewDiskInterval.
-pub const DEFAULT_MONITOR_CONNECT_ENDPOINT_INTERVAL: Duration = Duration::from_secs(DEFAULT_MONITOR_NEW_DISK_INTERVAL.as_secs() + 5);
+pub(crate) const DEFAULT_MONITOR_CONNECT_ENDPOINT_INTERVAL: Duration = Duration::from_secs(DEFAULT_MONITOR_NEW_DISK_INTERVAL.as_secs() + 5);

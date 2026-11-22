@@ -2,8 +2,11 @@
 
 use s3lite_types::cmd::ObjectNamePrefixAsSlash;
 use s3lite_types::cmd::ObjectNameTooLong;
+use s3lite_types::cmd::CompletePart;
 use anyhow::Result;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
+use crate::cmd::canonicalize_e_tag;
+use s3lite_types::domain::types::get_md5_hash;
 use crate::cmd::has_prefix;
 // Multipart meta prefix (moved down into s3lite-types `reloc::misc`: the local drive creates these volumes).
 // The system directory and the volume names derived from it are `SysDirs` (kernel `sysdirs`).
@@ -14,6 +17,7 @@ pub use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, SLASH_SEPARAT
 pub use s3lite_kernel::domain::kernel::objnames::{has_suffix, is_valid_object_name, is_valid_object_prefix};
 // retainSlash - retains slash from a path (moved down into the kernel `objnames`).
 pub use s3lite_kernel::domain::kernel::objnames::retain_slash;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 
 // DNS separator (period), used for bucket name validation.
 pub const DNS_DELIMITER: &str = ".";
@@ -101,4 +105,27 @@ pub fn check_object_name_for_length_and_slash(bucket: &str, object: &str) -> Res
         .into());
     }
     Ok(())
+}
+
+// pathsJoinPrefix - like pathJoin retains trailing SlashSeparator
+// for all elements, prepends them with 'prefix' respectively.
+pub fn paths_join_prefix(prefix: &str, element: &[&str]) -> Vec<String> {
+    element.iter().map(|part| path_join(&[prefix, part])).collect()
+}
+
+// Create an s3 compatible MD5sum for complete multipart transaction.
+pub fn get_complete_multipart_md5(parts: &[CompletePart]) -> String {
+    let mut final_md5_bytes: Vec<u8> = Vec::new();
+    for part in parts.iter() {
+        match hex::decode(canonicalize_e_tag(&part.e_tag)) {
+            Err(_) => {
+                final_md5_bytes.extend_from_slice(part.e_tag.as_bytes());
+            }
+            Ok(md5_bytes) => {
+                final_md5_bytes.extend_from_slice(&md5_bytes);
+            }
+        }
+    }
+    let s3_md5 = format!("{}-{}", get_md5_hash(&final_md5_bytes), parts.len());
+    s3_md5
 }

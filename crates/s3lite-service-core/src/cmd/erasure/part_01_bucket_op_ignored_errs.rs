@@ -16,7 +16,7 @@ pub static BUCKET_OP_IGNORED_ERRS: LazyLock<Vec<StorageError>> = LazyLock::new(|
 });
 
 // list all errors that can be ignored in a bucket metadata operation.
-pub static BUCKET_METADATA_OP_IGNORED_ERRS: LazyLock<Vec<StorageError>> = LazyLock::new(|| {
+pub(crate) static BUCKET_METADATA_OP_IGNORED_ERRS: LazyLock<Vec<StorageError>> = LazyLock::new(|| {
     let mut errors: Vec<StorageError> = BUCKET_OP_IGNORED_ERRS.clone();
     errors.push(StorageError::VolumeNotFound);
     errors
@@ -238,7 +238,7 @@ pub(crate) async fn get_disks_info(disks: &[Option<Arc<dyn StorageAPI>>], endpoi
 }
 
 // Get an aggregated storage info across all disks.
-pub async fn get_storage_info(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[Endpoint], metrics: bool) -> StorageInfo {
+pub(crate) async fn get_storage_info(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[Endpoint], metrics: bool) -> StorageInfo {
     let mut disks_info = get_disks_info(disks, endpoints, metrics).await;
 
     // Sort so that the first element is the smallest.

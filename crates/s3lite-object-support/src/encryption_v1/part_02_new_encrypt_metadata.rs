@@ -1,9 +1,7 @@
-use s3lite_api_vocabulary::ENCRYPT_BUFFER_SIZE;
-use s3lite_api_vocabulary::ENCRYPT_BUFFER_THRESHOLD;
+use crate::ENCRYPT_BUFFER_SIZE;
+use crate::ENCRYPT_BUFFER_THRESHOLD;
 use std::collections::HashMap;
 use s3lite_service_core::cmd::ObjRef;
-use s3lite_types::cmd::ObjectInfo;
-use s3lite_ports::cmd::ObjectOptions;
 use s3lite_service_core::cmd::ReqHead;
 use anyhow::Result;
 use s3lite_service_core::cmd::SealRequest;
@@ -73,22 +71,6 @@ pub async fn encrypt_request(env: (&ConfigState, &Ctx), content: Box<dyn Read + 
 
 
 
-// checkSSECReadKey authenticates a supplied SSE-C read key against the sealed
-// object key when a read has no data from which to build a decryptor.
-pub fn check_ssec_read_key(headers: &::http::HeaderMap, oi: &ObjectInfo, options: &ObjectOptions) -> Result<()> {
-    if options.no_decryption || options.transition.restore_request.is_some() || !crypto::SSEC.is_encrypted(&oi.user_defined) {
-        return Ok(());
-    }
-    if crypto::SSE_COPY.is_requested(headers) {
-        crypto::SSE_COPY.unseal_object_key(headers, &oi.user_defined, &oi.bucket, &oi.name)?;
-        Ok(())
-    } else if crypto::SSEC.is_requested(headers) {
-        crypto::SSEC.unseal_object_key(headers, &oi.user_defined, &oi.bucket, &oi.name)?;
-        Ok(())
-    } else {
-        Ok(())
-    }
-}
 
 
 

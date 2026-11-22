@@ -87,6 +87,13 @@ pub fn json_of<Data: Serialize>(data: &Data) -> serde_json::Value {
     serde_json::to_value(data).unwrap_or_default()
 }
 
+// Encode the validated policy fields explicitly: BPStatement's required
+// Action/Resource tags otherwise try to marshal empty sets for the supported
+// NotAction/NotResource alternatives. This stays within the existing schema.
+pub fn canonical_bucket_policy(config: &policy::BucketPolicy) -> Result<Option<Vec<u8>>> {
+    Ok(canonical_policy_key(config))
+}
+
 // The canonical form of a policy; none for a blank policy.
 pub fn canonical_policy_key(config: &policy::BucketPolicy) -> Option<Vec<u8>> {
     if config.is_blank() {
@@ -269,4 +276,20 @@ pub fn apply_bucket_config(metadata: &mut BucketMetadata, file: &str, data: impl
     *current = incoming.data.clone();
     *current_at = incoming.at;
     Ok(true)
+}
+
+pub fn rebase_bucket_config_defaults(metadata: &mut BucketMetadata, old_created: Timestamp) {
+    if metadata.created.is_equal(old_created) {
+        return;
+    }
+    // These six fields alone use Created to distinguish a baseline from a
+    // tombstone. Preserve actual source times when adopting an existing bucket.
+    let created = metadata.created;
+    for file in REPLICATED_BUCKET_CONFIGS.iter() {
+        let (_, at) = replicated_bucket_config(metadata, file);
+        let at = at.unwrap();
+        if at.is_zero() || at.is_equal(old_created) {
+            *at = created;
+        }
+    }
 }

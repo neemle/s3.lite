@@ -97,7 +97,7 @@ fn apply_session_policy_edit(claims: &mut jwt::MapClaims, options: &UpdateServic
 
 /// A stored identity: the access key and the kind of account it belongs to.
 #[derive(Clone, Copy)]
-pub struct StoredIdentityKey<'a> {
+pub(crate) struct StoredIdentityKey<'a> {
     pub(crate) access_key: &'a str,
     pub(crate) user_type: IAMUserType,
 }

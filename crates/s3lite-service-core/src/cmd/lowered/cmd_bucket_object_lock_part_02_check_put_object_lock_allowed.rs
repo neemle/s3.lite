@@ -1,11 +1,11 @@
 //! Items lowered out of `cmd/bucket_object_lock/part_02_check_put_object_lock_allowed` so that the crates form a DAG (services split, phase A).
 
 use crate::cmd::parse_rfc3339_nano;
-use crate::cmd::timestamp_is_zero;
 use s3lite_types::reloc::replication::OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP;
 use s3lite_types::reloc::replication::OBJECT_LOCK_RETENTION_TIMESTAMP;
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
+use crate::cmd::timestamp_is_zero;
 use crate::cmd::BucketsState;
 use s3lite_types::reloc::api_errors::APIErrorCode;
 use s3lite_types::reloc::api_errors::ERR_INVALID_BUCKET_OBJECT_LOCK_CONFIGURATION;
@@ -13,13 +13,17 @@ use s3lite_types::reloc::api_errors::ERR_NONE;
 use s3lite_types::reloc::api_errors::ERR_OBJECT_LOCKED;
 use s3lite_ports::cmd::GetObjectInfoFn;
 use std::collections::HashMap;
+use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
 use crate::cmd::PoolObjInfo;
 use crate::cmd::ReqHead;
+use anyhow::Result;
 use crate::cmd::clock_now;
 use crate::cmd::get_opts;
 use crate::cmd::go_zero_time;
 use s3lite_kernel::domain::kernel::objnames::is_dir_object;
+use s3lite_types::cmd::is_err_object_not_found;
+use s3lite_types::cmd::is_err_version_not_found;
 use crate::cmd::is_not_found_or_marker;
 use crate::cmd::lock_revision_time;
 use crate::cmd::retention_active_at;
@@ -404,5 +408,14 @@ impl ObjectLockStateOps for ObjectLockState {
             return;
         }
         metadata.insert(legal_hold_key(), self.legal_hold.clone());
+    }
+}
+
+// The same destination lookup supplies both Object Lock and tag revisions.
+pub async fn replica_stored_object_info(ctx: &Ctx, get_object_info: &GetObjectInfoFn, bucket: &str, object: &str, version_id: &str) -> Result<ObjectInfo> {
+    let options = ObjectOptions { version_id: version_id.to_string(), replication_request: true, ..Default::default() };
+    match get_object_info(ctx.clone(), bucket.to_string(), object.to_string(), options).await {
+        Err(error) if is_err_object_not_found(&error) || is_err_version_not_found(&error) => Ok(ObjectInfo::default()),
+        result => result,
     }
 }

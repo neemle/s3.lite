@@ -7,7 +7,7 @@ use s3lite_service_core::cmd::ReqHead;
 use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
-use crate::encode_response;
+use s3lite_service_core::cmd::encode_response;
 use crate::get_api_error_response;
 use s3lite_types::reloc::api_errors::http_status;
 use s3lite_service_core::cmd::proxy_log_if;

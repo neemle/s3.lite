@@ -1,7 +1,7 @@
 //! The help texts of the replication metrics depend on whose replication they describe.
 
 use crate::BUCKET_METRIC_NAMESPACE;
-use s3lite_scanner::CLUSTER_METRIC_NAMESPACE;
+use crate::CLUSTER_METRIC_NAMESPACE;
 use crate::get_rep_received_bytes_md;
 use crate::get_rep_received_operations_md;
 use crate::get_rep_sent_bytes_md;

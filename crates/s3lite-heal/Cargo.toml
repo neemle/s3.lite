@@ -1,0 +1,24 @@
+[package]
+name = "s3lite-heal"
+description = "heal sequences, background heal, MRF (services split phase A; part of the former s3lite-services)"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-admin-types = { path = "../s3lite-admin-types" }
+s3lite-config = { path = "../s3lite-config" }
+s3lite-ctx = { path = "../s3lite-ctx" }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-rt = { path = "../s3lite-rt" }
+s3lite-service-core = { path = "../s3lite-service-core" }
+s3lite-time = { path = "../s3lite-time" }
+s3lite-types = { path = "../s3lite-types" }
+
+tokio = { workspace = true, features = ["full"] }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+
+[lints]
+workspace = true

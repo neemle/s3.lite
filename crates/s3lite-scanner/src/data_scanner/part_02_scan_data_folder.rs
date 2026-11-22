@@ -8,7 +8,7 @@ use s3lite_types::cmd::DiskInfoOptions;
 use crate::FolderScanner;
 use crate::GetSizeFn;
 use anyhow::Result;
-use crate::ScannerService;
+use s3lite_service_core::cmd::ScannerService;
 use s3lite_xl_storage::cmd::XlStorage;
 use anyhow::anyhow;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;

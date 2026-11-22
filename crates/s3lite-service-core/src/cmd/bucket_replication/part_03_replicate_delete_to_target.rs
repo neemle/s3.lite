@@ -223,7 +223,7 @@ pub(super) fn rfc3339_nano(timestamp: &Timestamp) -> String {
 }
 
 // time.Parse(time.RFC3339Nano, s) helper
-pub(super) fn parse_rfc3339_nano(text: &str) -> Result<Timestamp> {
+pub fn parse_rfc3339_nano(text: &str) -> Result<Timestamp> {
     Ok(Timestamp(DateTime::parse_from_rfc3339(text)?.with_timezone(&Utc)))
 }
 

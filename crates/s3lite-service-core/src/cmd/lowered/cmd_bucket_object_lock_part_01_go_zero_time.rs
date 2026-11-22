@@ -5,10 +5,16 @@ use s3lite_ports::ports::object::ObjectRef;
 use s3lite_types::cmd::BucketObjectLockConfigNotFound;
 use s3lite_types::cmd::MethodNotAllowed;
 use s3lite_types::cmd::ObjectLocked;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
+use crate::cmd::BucketsState;
 use crate::cmd::BucketMetaSlot;
 use anyhow::Error;
+use s3lite_ports::cmd::GetObjectInfoFn;
 use s3lite_types::cmd::ObjectInfo;
+use s3lite_ports::cmd::ObjectOptions;
 use anyhow::Result;
+use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
+use s3lite_ports::cmd::TransitionOptions;
 use s3lite_kernel::domain::kernel::objnames::decode_dir_object;
 use crate::cmd::internal_log_if;
 use s3lite_types::cmd::is_err_object_not_found;
@@ -88,6 +94,60 @@ pub fn enforce_retention_for_deletion(ctx: &Ctx, obj_info: &ObjectInfo) -> bool 
         return true;
     }
     retention_protects(ctx, &objectlock::get_object_retention_meta(&obj_info.user_defined))
+}
+
+// The stored version as read under the write lock, or None when there is nothing to protect (the object or version is
+// missing, or it is a delete marker).
+pub async fn read_stored_version(ctx: &Ctx, get_object_info_fn: &GetObjectInfoFn, object: ObjectRef<'_>, options: ObjectOptions) -> Result<Option<ObjectInfo>> {
+    match get_object_info_fn(ctx.clone(), object.bucket.to_string(), object.object.to_string(), options).await {
+        Ok(object_info) => Ok(Some(object_info)),
+        Err(error) if is_not_found_or_marker(&error) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+// checkObjectLockedForOverwrite re-checks under the object write lock whether an
+// in-place write to the null version (such as a directory object) would
+// overwrite a locked version in an Object Lock bucket.
+pub async fn check_object_locked_for_overwrite(buckets: &BucketsState, ctx: &Ctx, obj: (&SysDirs, &str, &str), get_object_info_fn: &GetObjectInfoFn) -> Result<()> {
+    let (sys, bucket, object) = obj;
+    if sys.is_meta_bucket(bucket) {
+        return Ok(());
+    }
+    let retention_cfg = buckets.bucket_object_lock_sys.get_value(bucket).await?;
+    if !retention_cfg.lock_enabled {
+        return Ok(());
+    }
+    let options = ObjectOptions { version_id: NULL_VERSION_ID.to_string(), no_lock: true, no_audit_log: true, ..Default::default() };
+    let Some(stored) = read_stored_version(ctx, get_object_info_fn, ObjectRef::new(bucket, object), options).await? else {
+        return Ok(());
+    };
+    let legal_hold_on = objectlock::get_object_legal_hold_meta(&stored.user_defined).status == *objectlock::LEGAL_HOLD_ON;
+    if legal_hold_on || retention_protects(ctx, &objectlock::get_object_retention_meta(&stored.user_defined)) {
+        return Err(object_locked(bucket, &decode_dir_object(object), NULL_VERSION_ID));
+    }
+    Ok(())
+}
+
+// checkVersionLockedForOverwrite re-checks under the object write lock
+// whether a write would replace the stored version versionID (the null
+// version if empty) while Object Lock protects it. It reads the version's own
+// metadata, whatever the bucket configuration, and a failed read is an error.
+pub async fn check_version_locked_for_overwrite(ctx: &Ctx, sys_dirs: &SysDirs, obj: (&str, &str, &str), get_object_info_fn: &GetObjectInfoFn, transition: TransitionOptions) -> Result<()> {
+    let (bucket, object, version_id) = obj;
+    if sys_dirs.is_meta_bucket(bucket) {
+        return Ok(());
+    }
+    let version_id = if version_id.is_empty() { NULL_VERSION_ID } else { version_id };
+    let options = ObjectOptions { version_id: version_id.to_string(), transition, no_lock: true, no_audit_log: true, ..Default::default() };
+    // A delete marker is not protected.
+    let Some(stored) = read_stored_version(ctx, get_object_info_fn, ObjectRef::new(bucket, object), options).await? else {
+        return Ok(());
+    };
+    if enforce_retention_for_deletion(ctx, &stored) {
+        return Err(object_locked(bucket, &decode_dir_object(object), version_id));
+    }
+    Ok(())
 }
 
 // refuseLockedMarkerOverwrite refuses a delete marker write that would replace

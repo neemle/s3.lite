@@ -9,11 +9,9 @@ publish = false
 
 [dependencies]
 s3lite-admin-types = { path = "../s3lite-admin-types" }
-s3lite-api-vocabulary = { path = "../s3lite-api-vocabulary" }
 s3lite-auth = { path = "../s3lite-auth" }
 s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-ctx = { path = "../s3lite-ctx" }
-s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-event-notification = { path = "../s3lite-event-notification" }
 s3lite-http = { path = "../s3lite-http" }
 s3lite-kernel = { path = "../s3lite-kernel" }
@@ -25,23 +23,16 @@ s3lite-request-auth = { path = "../s3lite-request-auth" }
 s3lite-rpc-proto = { path = "../s3lite-rpc-proto" }
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-s3client = { path = "../s3lite-s3client" }
-s3lite-scanner = { path = "../s3lite-scanner" }
 s3lite-service-core = { path = "../s3lite-service-core" }
-s3lite-site-repl = { path = "../s3lite-site-repl" }
-s3lite-tier = { path = "../s3lite-tier" }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-types = { path = "../s3lite-types" }
-s3lite-xl-storage = { path = "../s3lite-xl-storage" }
 
 tokio = { workspace = true, features = ["full"] }
 tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
 async-trait = { workspace = true }
 bytes = { workspace = true }
 anyhow = { workspace = true }
-serde = { workspace = true, features = ["derive", "rc"] }
-http = { workspace = true }
 rand = { workspace = true }
-uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 zip = { workspace = true }
 

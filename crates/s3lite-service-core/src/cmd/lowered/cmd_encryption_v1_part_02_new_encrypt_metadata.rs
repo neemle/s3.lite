@@ -7,6 +7,7 @@ use std::sync::Arc;
 use crate::cmd::EncryptionError;
 use std::collections::HashMap;
 use s3lite_types::cmd::ObjectInfo;
+use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::cmd::ObjectPartInfo;
 use anyhow::Result;
 use crate::cmd::SSEDARE_PACKAGE_BLOCK_SIZE;
@@ -170,6 +171,23 @@ pub async fn decrypt_copy_request_r(config: &ConfigState, client: Box<dyn Read +
         key = parse_sse_copy_customer_request(headers, source.metadata)?;
     }
     new_decrypt_reader(config, client, &key, source).await
+}
+
+// checkSSECReadKey authenticates a supplied SSE-C read key against the sealed
+// object key when a read has no data from which to build a decryptor.
+pub fn check_ssec_read_key(headers: &::http::HeaderMap, oi: &ObjectInfo, options: &ObjectOptions) -> Result<()> {
+    if options.no_decryption || options.transition.restore_request.is_some() || !crypto::SSEC.is_encrypted(&oi.user_defined) {
+        return Ok(());
+    }
+    if crypto::SSE_COPY.is_requested(headers) {
+        crypto::SSE_COPY.unseal_object_key(headers, &oi.user_defined, &oi.bucket, &oi.name)?;
+        Ok(())
+    } else if crypto::SSEC.is_requested(headers) {
+        crypto::SSEC.unseal_object_key(headers, &oi.user_defined, &oi.bucket, &oi.name)?;
+        Ok(())
+    } else {
+        Ok(())
+    }
 }
 
 pub async fn new_decrypt_reader(config: &ConfigState, client: Box<dyn Read + Send>, key: &[u8], source: &DecryptSource<'_>) -> Result<Box<dyn Read + Send>> {

@@ -1,6 +1,6 @@
 //! Facade: moved to the crate `s3lite-xl-storage` (W4); the old `cmd` path keeps resolving.
 
-use s3lite_scanner::ActionsAccountingFn;
+use s3lite_service_core::cmd::ActionsAccountingFn;
 use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
 use s3lite_scanner::DataFolderScan;
@@ -8,24 +8,23 @@ use s3lite_types::reloc::usage_cache::DataUsageCache;
 use s3lite_types::cmd::FileInfoVersions;
 use s3lite_scanner::GetSizeFn;
 use std::collections::HashMap;
-use s3lite_scanner::ItemActions;
+use s3lite_service_core::cmd::ItemActions;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::domain::types::PeerError;
 use s3lite_types::reloc::usage_cache::ReplicationConfig;
 use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
-use s3lite_scanner::ScannerItem;
+use s3lite_service_core::cmd::ScannerItem;
 use s3lite_service_core::cmd::ScannerMetric::ScannerMetricReadMetadata;
 use s3lite_service_core::cmd::ScannerMetric::ScannerMetricScanBucketDrive;
 use s3lite_service_core::cmd::ScannerMetric::ScannerMetricScanObject;
 use s3lite_service_core::cmd::ScannerMetric::ScannerMetricTierObjSweep;
-use s3lite_scanner::ScannerService;
+use s3lite_service_core::cmd::ScannerService;
 use s3lite_types::reloc::usage_cache::SizeSummary;
 use s3lite_types::cmd::StorageError;
 use s3lite_types::reloc::usage_cache::TierStats;
 use s3lite_types::cmd::XL_STORAGE_FORMAT_FILE_V1;
 use s3lite_xl_storage::cmd::XlStorage;
-use s3lite_service_core::cmd::done;
 use s3lite_types::cmd::get_file_info_versions;
 use s3lite_types::cmd::meta_data_pool_put;
 use s3lite_service_core::cmd::scanner_log_once_if;

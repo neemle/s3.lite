@@ -1,6 +1,5 @@
 //! PORT OF go-src/cmd/replica-content.go (205 lines)
 #![warn(unused_must_use)]
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use super::*;
 use crate::prelude::*;
 use sha2::Digest;
@@ -172,7 +171,7 @@ impl ErasureServerPools {
 }
 
 /// A replica version staged for commit: its place, the erasure shards that hold it and the options of the write.
-pub struct StagedReplica<'a> {
+pub(crate) struct StagedReplica<'a> {
     pub(crate) bucket: &'a str,
     pub(crate) object: &'a str,
     pub(crate) stage_bucket: &'a str,

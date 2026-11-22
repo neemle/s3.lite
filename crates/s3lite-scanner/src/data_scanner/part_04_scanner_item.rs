@@ -1,6 +1,6 @@
 use std::sync::Arc;
 use anyhow::Result;
-use crate::ScannerItem;
+use s3lite_service_core::cmd::ScannerItem;
 use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
 use s3lite_admin_types as admin_types;

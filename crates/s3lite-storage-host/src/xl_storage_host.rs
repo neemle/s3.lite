@@ -20,7 +20,7 @@ use crate::bg_format_erasure_cleanup_tmp;
 use s3lite_erasure::cmd::format_erasure_migrate;
 use s3lite_types::cmd::get_byte_buffer;
 use crate::xl_storage_ns_scanner;
-use s3lite_scanner::xl_storage_walk_dir;
+use s3lite_listing::xl_storage_walk_dir;
 use s3lite_ctx::Ctx;
 use s3lite_xl_storage::host::{NsScanRequest, TraceBus, WalkDirWriter, XlStorageHost};
 use std::sync::atomic::Ordering;

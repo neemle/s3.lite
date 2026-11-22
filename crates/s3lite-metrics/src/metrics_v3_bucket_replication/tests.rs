@@ -4,9 +4,9 @@ use crate::BUCKET_REPLICATION_COLLECTOR_PATH;
 use s3lite_types::cmd::BucketReplicationStat;
 use s3lite_types::cmd::BucketStats;
 use std::time::Duration;
-use s3lite_metrics_types::MetricValues;
+use s3lite_service_core::cmd::MetricValues;
 use crate::new_metric_groups;
-use s3lite_metrics_types::new_metric_values;
+use s3lite_service_core::cmd::new_metric_values;
 use s3lite_admin_types as admin_types;
 
 fn values_of(group_metrics: &MetricValues, name: &str) -> Vec<f64> {

@@ -20,7 +20,5 @@ pub mod bucket_quota;
 pub use bucket_quota::*;
 pub mod bucket_versioning;
 pub use bucket_versioning::*;
-pub mod lowered;
-pub use lowered::*;
 pub mod policy_strict;
 pub use policy_strict::*;

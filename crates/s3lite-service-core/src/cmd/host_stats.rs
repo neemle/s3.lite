@@ -6,7 +6,7 @@ use anyhow::Result;
 use s3lite_admin_types::{AvgStat, TimesStat};
 
 /// Memory that can be given to processes without swapping, in bytes (None when the system does not report it).
-pub(crate) fn available_memory() -> Option<u64> {
+pub fn available_memory() -> Option<u64> {
     let mut sys = sysinfo::System::new().ok()?;
     sys.refresh_memory_specifics(sysinfo::MemoryRefreshKind::nothing().with_ram());
     Some(sys.available_memory()).filter(|v| *v > 0)

@@ -1,9 +1,9 @@
 //! PORT OF go-src/cmd/metrics-v3-cluster-health.go (109 lines)
 #![warn(unused_must_use)]
 
-use s3lite_metrics_types::MetricDescriptor;
-use s3lite_metrics_types::MetricValues;
-use s3lite_metrics_types::MetricsCache;
+use s3lite_service_core::cmd::MetricDescriptor;
+use s3lite_service_core::cmd::MetricValues;
+use s3lite_service_core::cmd::MetricsCache;
 use anyhow::Result;
 use s3lite_event_notification::get_total_capacity;
 use s3lite_event_notification::get_total_capacity_free;

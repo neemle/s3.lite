@@ -9,7 +9,6 @@ publish = false
 
 [dependencies]
 s3lite-admin-types = { path = "../s3lite-admin-types" }
-s3lite-api-vocabulary = { path = "../s3lite-api-vocabulary" }
 s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-crypto = { path = "../s3lite-crypto" }
 s3lite-ctx = { path = "../s3lite-ctx" }

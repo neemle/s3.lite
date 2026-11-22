@@ -9,7 +9,7 @@ use s3lite_metrics_types::MEM_SHARED;
 use s3lite_metrics_types::MEM_TOTAL;
 use s3lite_metrics_types::MEM_USED;
 use s3lite_metrics_types::MEM_USED_PERC;
-use s3lite_metrics_types::MetricDescriptor;
+use s3lite_service_core::cmd::MetricDescriptor;
 use s3lite_metrics_types::new_gauge_md;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;

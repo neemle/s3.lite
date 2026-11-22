@@ -1,11 +1,12 @@
 //! PORT OF go-src/cmd/metrics-realtime.go (233 lines)
 #![warn(unused_must_use)]
 use s3lite_service_core::cmd::AppState;
+use s3lite_service_core::cmd::CollectMetricsOpts;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use s3lite_service_core::cmd::RealtimeMetrics;
 use anyhow::Result;
-use crate::get_local_server_property;
+use s3lite_service_core::cmd::get_local_server_property;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_time::Timestamp;
 use s3lite_admin_types as admin_types;
@@ -14,13 +15,6 @@ use s3lite_kernel::internal::net;
 use s3lite_ctx::Ctx;
 use crate::cmd::host_stats;
 
-#[derive(Clone, Default)]
-pub struct CollectMetricsOpts {
-    pub hosts: HashSet<String>,
-    pub disks: HashSet<String>,
-    pub job_id: String,
-    pub dep_id: String,
-}
 
 //// The name this node reports its metrics under; none when the hosts asked for do not include this node.
 async fn reporting_host_name(app: &AppState, options: &CollectMetricsOpts) -> Option<String> {

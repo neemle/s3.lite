@@ -17,6 +17,7 @@ s3lite-erasure = { path = "../s3lite-erasure" }
 s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-grid = { path = "../s3lite-grid" }
 s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-listing = { path = "../s3lite-listing" }
 s3lite-metacache = { path = "../s3lite-metacache" }
 s3lite-rpc-client = { path = "../s3lite-rpc-client" }
 s3lite-rt = { path = "../s3lite-rt" }

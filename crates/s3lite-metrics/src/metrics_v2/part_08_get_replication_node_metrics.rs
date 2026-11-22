@@ -1,13 +1,13 @@
 use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
-use s3lite_scanner::CLUSTER_METRIC_NAMESPACE;
+use crate::CLUSTER_METRIC_NAMESPACE;
 use s3lite_service_core::cmd::COMMIT_ID;
 use std::time::Duration;
 use s3lite_service_core::cmd::EpHealth;
 use std::collections::HashMap;
-use s3lite_api_vocabulary::MetricV2;
-use crate::MetricsGroupOpts;
-use crate::MetricsGroupV2;
+use s3lite_service_core::cmd::MetricV2;
+use s3lite_service_core::cmd::MetricsGroupOpts;
+use s3lite_service_core::cmd::MetricsGroupV2;
 use s3lite_types::cmd::ReplQNodeStats;
 use s3lite_types::cmd::TOTAL;
 use s3lite_service_core::cmd::VERSION;

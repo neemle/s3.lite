@@ -32,10 +32,6 @@ pub(super) fn time_parse_rfc3339_nano(text: &str) -> Result<Timestamp> {
     Ok(Timestamp(DateTime::parse_from_rfc3339(text)?.with_timezone(&Utc)))
 }
 
-// zero time.Time{}
-pub(super) fn time_zero() -> Timestamp {
-    Timestamp(DateTime::<Utc>::from_timestamp(-62135596800, 0).unwrap())
-}
 
 // The metadata key that orders the revisions of the tags of an object.
 pub(crate) fn tagging_timestamp_key() -> String {

@@ -8,7 +8,6 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-s3lite-api-vocabulary = { path = "../s3lite-api-vocabulary" }
 s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-config = { path = "../s3lite-config" }
 s3lite-crypto = { path = "../s3lite-crypto" }

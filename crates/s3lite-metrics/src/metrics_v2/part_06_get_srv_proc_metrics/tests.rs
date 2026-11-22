@@ -3,13 +3,13 @@
 
 use s3lite_service_core::cmd::AppState;
 use crate::HISTOGRAM_METRIC;
-use s3lite_api_vocabulary::MetricDescription;
-use s3lite_api_vocabulary::MetricV2;
-use s3lite_tier::NODE_METRIC_NAMESPACE;
+use s3lite_service_core::cmd::MetricDescription;
+use s3lite_service_core::cmd::MetricV2;
+use s3lite_service_core::cmd::NODE_METRIC_NAMESPACE;
 use crate::S3_METRIC_NAMESPACE;
-use s3lite_tier::V2_METRICS_MAX_BUCKETS;
+use s3lite_service_core::cmd::V2_METRICS_MAX_BUCKETS;
 use anyhow::anyhow;
-use s3lite_tier::get_histogram_metrics;
+use s3lite_service_core::cmd::get_histogram_metrics;
 fn histogram(label_names: &[&str]) -> prom::HistogramVec {
     prom::HistogramVec::new(prom::HistogramOpts::new("latency_seconds", "Latency").buckets(vec![1.0, 2.0]), label_names).unwrap()
 }

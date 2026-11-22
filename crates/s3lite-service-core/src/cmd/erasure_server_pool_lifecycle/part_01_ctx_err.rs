@@ -14,10 +14,6 @@ pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
     ctx.err().map(Into::into)
 }
 
-// zero time.Time{}
-pub(super) fn time_zero() -> Timestamp {
-    Timestamp(DateTime::<Utc>::from_timestamp(-62135596800, 0).unwrap())
-}
 
 // ILM decides on the versions of an object that one pool holds: the scanner
 // and the drive heal read the drives of one set, decommission and rebalance
@@ -93,7 +89,7 @@ impl DriveMetas {
 }
 
 // VersionQuorum derives the read quorum of the metadata of a version of one object on the drives of a set.
-pub struct VersionQuorum<'a> {
+pub(crate) struct VersionQuorum<'a> {
     pub erasure: &'a ErasureObjects,
     pub ctx: &'a Ctx,
     pub object: ObjectRef<'a>,

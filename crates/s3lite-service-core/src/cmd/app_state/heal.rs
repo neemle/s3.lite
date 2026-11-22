@@ -1,6 +1,5 @@
 //! AppState context `heal`: Heal state, background heal routine, MRF.
 #![warn(unused_must_use)]
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;

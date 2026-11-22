@@ -9,7 +9,6 @@ use anyhow::Result;
 use s3lite_service_core::cmd::SRV_STORE_NAME;
 use serde::Serialize;
 use crate::USER_METADATA_KEY_PREFIXES;
-use s3lite_service_core::cmd::bug_log_if;
 use s3lite_types::reloc::replication::equals;
 use s3lite_service_core::cmd::filter_storage_class;
 use s3lite_service_core::cmd::part_number_to_range_spec;
@@ -45,39 +44,7 @@ pub fn set_common_headers(headers: &mut ::http::HeaderMap, region: &str) {
     crypto::remove_sensitive_headers(headers);
 }
 
-// Encodes the response headers into XML format.
-pub fn encode_response<T: Serialize>(response: &T) -> Vec<u8> {
-    let mut buffer: Vec<u8> = Vec::new();
-    buffer.extend_from_slice(xml::HEADER.as_bytes());
-    // xml.NewEncoder(&buf).Encode(response); xml::Marshal writes Go's byte form (vendor/xml/part_03_go_style.rs)
-    match xml::marshal(response) {
-        Ok(marshaled) => buffer.extend_from_slice(add_stsxmlns(&String::from_utf8_lossy(&marshaled)).as_bytes()),
-        Err(error) => {
-            bug_log_if(&GLOBAL_CONTEXT, error, &[]);
-            return Vec::new();
-        }
-    }
-    buffer
-}
 
-// The STS responses carry the namespace of the STS API on their root element (`xml:"https://sts.amazonaws.com/doc/2011-06-15/
-// AssumeRole...Response"` in Go); serde/quick-xml cannot express that on the struct, so it is injected here for the same set of
-// root elements. S3 clients refuse an STS response without it.
-pub fn add_stsxmlns(text: &str) -> std::borrow::Cow<'_, str> {
-    const STS_ROOTS: &[&str] = &[
-        "AssumeRoleResponse", "AssumeRoleWithWebIdentityResponse", "AssumeRoleWithClientGrantsResponse",
-        "AssumeRoleWithLDAPIdentityResponse", "AssumeRoleWithCertificateResponse", "AssumeRoleWithCustomTokenResponse", "ErrorResponse",
-    ];
-    let Some(rest) = text.strip_prefix('<') else {
-        return std::borrow::Cow::Borrowed(text);
-    };
-    let end = rest.find(['>', ' ', '/']).unwrap_or(rest.len());
-    let name = &rest[..end];
-    if STS_ROOTS.contains(&name) && !rest[end..].starts_with(" xmlns") {
-        return std::borrow::Cow::Owned(format!("<{} xmlns=\"https://sts.amazonaws.com/doc/2011-06-15/\"{}", name, &rest[end..]));
-    }
-    std::borrow::Cow::Borrowed(text)
-}
 
 // Encodes the response headers into JSON format.
 pub fn encode_response_json<T: Serialize>(response: &T) -> Vec<u8> {

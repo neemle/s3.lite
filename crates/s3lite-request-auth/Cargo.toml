@@ -11,16 +11,13 @@ publish = false
 s3lite-api-vocabulary = { path = "../s3lite-api-vocabulary" }
 s3lite-auth = { path = "../s3lite-auth" }
 s3lite-ctx = { path = "../s3lite-ctx" }
-s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-policy = { path = "../s3lite-policy" }
-s3lite-ports = { path = "../s3lite-ports" }
 s3lite-rpc-proto = { path = "../s3lite-rpc-proto" }
 s3lite-s3client = { path = "../s3lite-s3client" }
 s3lite-service-core = { path = "../s3lite-service-core" }
 s3lite-types = { path = "../s3lite-types" }
 s3lite-urlkit = { path = "../s3lite-urlkit" }
 
-async-trait = { workspace = true }
 bytes = { workspace = true }
 anyhow = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
@@ -29,7 +26,6 @@ url = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 s3s-sigv4 = "=0.17.0"
 jsonwebtoken = { workspace = true }
-hex = { workspace = true }
 scopeguard = { workspace = true }
 subtle = { workspace = true }
 

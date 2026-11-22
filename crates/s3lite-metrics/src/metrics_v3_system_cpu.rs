@@ -1,7 +1,7 @@
 //! PORT OF go-src/cmd/metrics-v3-system-cpu.go (86 lines)
 #![warn(unused_must_use)]
 
-use s3lite_metrics_types::MetricDescriptor;
+use s3lite_service_core::cmd::MetricDescriptor;
 use s3lite_metrics_types::SYS_CPU_AVG_IDLE;
 use s3lite_metrics_types::SYS_CPU_AVG_IO_WAIT;
 use s3lite_metrics_types::SYS_CPU_LOAD;

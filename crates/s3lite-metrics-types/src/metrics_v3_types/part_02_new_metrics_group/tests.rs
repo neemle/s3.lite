@@ -3,13 +3,13 @@
 
 use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
-use crate::BucketMetricsLoaderFn;
-use crate::CollectorPath;
+use s3lite_service_core::cmd::BucketMetricsLoaderFn;
+use s3lite_service_core::cmd::CollectorPath;
 use std::collections::HashMap;
-use crate::MetricValues;
-use crate::MetricsCache;
-use crate::MetricsGroup;
-use crate::MetricsLoaderFn;
+use s3lite_service_core::cmd::MetricValues;
+use s3lite_service_core::cmd::MetricsCache;
+use s3lite_service_core::cmd::MetricsGroup;
+use s3lite_service_core::cmd::MetricsLoaderFn;
 use anyhow::anyhow;
 use crate::new_bucket_metrics_group;
 use crate::new_gauge_md;

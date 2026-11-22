@@ -3,8 +3,8 @@
 use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
 use s3lite_types::cmd::LARGE;
-use s3lite_metrics_types::MetricValues;
-use s3lite_metrics_types::MetricsCache;
+use s3lite_service_core::cmd::MetricValues;
+use s3lite_service_core::cmd::MetricsCache;
 use s3lite_types::reloc::replication::QStat;
 use crate::REPLICATION_AVERAGE_ACTIVE_WORKERS_MD;
 use crate::REPLICATION_AVERAGE_DATA_TRANSFER_RATE_MD;
@@ -25,7 +25,7 @@ use s3lite_types::cmd::ReplQNodeStats;
 use s3lite_types::cmd::TOTAL;
 use s3lite_types::reloc::replication::XferStats;
 use crate::load_cluster_replication_metrics;
-use s3lite_metrics_types::new_metric_values;
+use s3lite_service_core::cmd::new_metric_values;
 use s3lite_metrics_types::new_metrics_cache;
 fn values(metrics: &MetricValues, name: &str) -> Vec<f64> {
     metrics.values.get(name).map(|samples| samples.iter().map(|sample| sample.value).collect()).unwrap_or_default()

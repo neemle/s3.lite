@@ -2,7 +2,7 @@
 //! and how a host that cannot tell its CPU times is recorded.
 
 use s3lite_service_core::cmd::AppState;
-use crate::CollectMetricsOpts;
+use s3lite_service_core::cmd::CollectMetricsOpts;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use s3lite_service_core::cmd::RealtimeMetricGroups;

@@ -1,9 +1,9 @@
 //! PORT OF go-src/cmd/metrics-v3-cluster-erasure-set.go (117 lines)
 #![warn(unused_must_use)]
 
-use s3lite_metrics_types::MetricDescriptor;
-use s3lite_metrics_types::MetricValues;
-use s3lite_metrics_types::MetricsCache;
+use s3lite_service_core::cmd::MetricDescriptor;
+use s3lite_service_core::cmd::MetricValues;
+use s3lite_service_core::cmd::MetricsCache;
 use anyhow::Result;
 use s3lite_metrics_types::new_gauge_md;
 use s3lite_ctx::Ctx;

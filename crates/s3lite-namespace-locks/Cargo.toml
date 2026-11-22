@@ -11,10 +11,10 @@ publish = false
 s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-dsync = { path = "../s3lite-dsync" }
 s3lite-kernel = { path = "../s3lite-kernel" }
-s3lite-object-support = { path = "../s3lite-object-support" }
 s3lite-ports = { path = "../s3lite-ports" }
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-service-core = { path = "../s3lite-service-core" }
+s3lite-time = { path = "../s3lite-time" }
 s3lite-types = { path = "../s3lite-types" }
 
 tokio = { workspace = true, features = ["full"] }

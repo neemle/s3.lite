@@ -2,14 +2,14 @@
 //! its /proc reports.
 
 use s3lite_service_core::cmd::AppState;
-use s3lite_metrics_types::MetricValues;
+use s3lite_service_core::cmd::MetricValues;
 use crate::SYSTEM_PROCESS_COLLECTOR_PATH;
 use anyhow::anyhow;
 use crate::load_proc_fs_metrics;
 use crate::load_proc_limit_metrics;
 use crate::load_proc_open_fds_metrics;
 use crate::new_metric_groups;
-use s3lite_metrics_types::new_metric_values;
+use s3lite_service_core::cmd::new_metric_values;
 fn fresh() -> MetricValues {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
     let collection = new_metric_groups(app);

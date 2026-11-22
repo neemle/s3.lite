@@ -3,39 +3,29 @@
 
 use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
-use crate::CollectMetricsOpts;
+use s3lite_service_core::cmd::CollectMetricsOpts;
 use s3lite_types::cmd::DataUsageInfo;
+use s3lite_service_core::cmd::DriveIOStatMetrics;
 use std::time::Duration;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use s3lite_types::reloc::erasure::HealthOptions;
 use s3lite_types::reloc::erasure::HealthResult;
 use crate::KIB;
+use s3lite_service_core::cmd::MetricsCache;
+use s3lite_service_core::cmd::NodesOnline;
 use s3lite_service_core::cmd::RealtimeMetrics;
 use anyhow::Result;
 use crate::SECTOR_SIZE;
+use s3lite_service_core::cmd::StorageMetrics;
 use std::time::SystemTime;
 use crate::collect_local_metrics;
 use crate::get_current_drive_io_stats;
 use s3lite_service_core::cmd::get_online_offline_disks_stats;
-use s3lite_scanner::load_data_usage_from_backend;
+use s3lite_service_core::cmd::load_data_usage_from_backend;
 use s3lite_kernel::domain::kernel::cachevalue;
 use s3lite_admin_types as admin_types;
 
-/// metricsCache - cache for metrics.
-///
-/// When serving metrics, this cache is passed to the MetricsLoaderFn.
-///
-/// This cache is used for metrics that would result in network/storage calls.
-pub struct MetricsCache {
-    pub data_usage_info: Arc<cachevalue::Cache<DataUsageInfo>>,
-    pub eset_health_result: Arc<cachevalue::Cache<HealthResult>>,
-    pub drive_metrics: Arc<cachevalue::Cache<StorageMetrics>>,
-    pub memory_metrics: Arc<cachevalue::Cache<admin_types::MemInfo>>,
-    pub cpu_metrics: Arc<cachevalue::Cache<admin_types::CPUMetrics>>,
-    pub cluster_drive_metrics: Arc<cachevalue::Cache<StorageMetrics>>,
-    pub nodes_up_down: Arc<cachevalue::Cache<NodesOnline>>,
-}
 
 pub fn new_metrics_cache(app: &'static AppState) -> Arc<MetricsCache> {
     Arc::new(MetricsCache {
@@ -49,11 +39,6 @@ pub fn new_metrics_cache(app: &'static AppState) -> Arc<MetricsCache> {
     })
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct NodesOnline {
-    pub online: isize,
-    pub offline: isize,
-}
 
 pub fn new_nodes_up_down_cache(notify: &'static NotifyState) -> Arc<cachevalue::Cache<NodesOnline>> {
     let load_nodes_up_down = move || -> Result<NodesOnline> {
@@ -70,26 +55,7 @@ pub fn new_nodes_up_down_cache(notify: &'static NotifyState) -> Arc<cachevalue::
     )
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct DriveIOStatMetrics {
-    pub reads_per_sec: f64,
-    pub reads_kb_per_sec: f64,
-    pub reads_await: f64,
-    pub writes_per_sec: f64,
-    pub writes_kb_per_sec: f64,
-    pub writes_await: f64,
-    pub perc_util: f64,
-}
 
-/// storageMetrics - cached storage metrics.
-#[derive(Debug, Clone, Default)]
-pub struct StorageMetrics {
-    pub storage_info: admin_types::StorageInfo,
-    pub io_stats: HashMap<String, DriveIOStatMetrics>,
-    pub online_drives: isize,
-    pub offline_drives: isize,
-    pub total_drives: isize,
-}
 
 pub fn new_data_usage_info_cache(app: &'static AppState) -> Arc<cachevalue::Cache<DataUsageInfo>> {
     let load_data_usage = move || -> Result<DataUsageInfo> {

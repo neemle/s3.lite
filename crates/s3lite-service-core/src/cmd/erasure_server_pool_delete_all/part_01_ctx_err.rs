@@ -51,7 +51,7 @@ pub(crate) fn err_delete_all_history_unavailable() -> Error {
 // errDeleteAllUnsupported: only a single-object delete of the pools
 // purges all versions. Any other layer would turn the request into
 // another delete.
-pub fn err_delete_all_unsupported() -> Error {
+pub(crate) fn err_delete_all_unsupported() -> Error {
     Error::new(NotImplemented { message: "purge of all versions is a single-object delete of the pools".to_string(), ..Default::default() })
 }
 

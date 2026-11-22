@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use s3lite_service_core::cmd::BlocksRequest;
 use s3lite_service_core::cmd::DecryptSource;
-use s3lite_api_vocabulary::ENCRYPT_BUFFER_THRESHOLD;
+use crate::ENCRYPT_BUFFER_THRESHOLD;
 use s3lite_service_core::cmd::EncryptionError;
 use anyhow::Error;
 use s3lite_types::cmd::HTTPRangeSpec;
@@ -19,7 +19,7 @@ use s3lite_types::domain::types::RequestError;
 use crate::RotateKeyRequest;
 use s3lite_service_core::cmd::SealRequest;
 use s3lite_types::reloc::api_errors::TamperError;
-use crate::check_ssec_read_key;
+use s3lite_service_core::cmd::check_ssec_read_key;
 use s3lite_service_core::cmd::decrypt_blocks_request_r;
 use s3lite_service_core::cmd::decrypt_copy_request_r;
 use crate::decrypt_e_tag;

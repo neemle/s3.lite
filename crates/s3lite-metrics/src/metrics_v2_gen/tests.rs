@@ -1,19 +1,19 @@
 //! The wire form of the v2 metrics that the nodes hand each other: every type survives the trip, a cut message is refused
 //! and a field of a newer writer is skipped.
-use s3lite_scanner::CLUSTER_METRIC_NAMESPACE;
-use s3lite_tier::COUNTER_METRIC;
-use crate::DRIVE_SUBSYSTEM;
+use crate::CLUSTER_METRIC_NAMESPACE;
+use s3lite_service_core::cmd::COUNTER_METRIC;
+use s3lite_service_core::cmd::DRIVE_SUBSYSTEM;
 use std::time::Duration;
-use s3lite_tier::GAUGE_METRIC;
+use s3lite_service_core::cmd::GAUGE_METRIC;
 use std::collections::HashMap;
-use s3lite_api_vocabulary::MetricDescription;
+use s3lite_service_core::cmd::MetricDescription;
 use s3lite_service_core::cmd::MetricName;
-use s3lite_api_vocabulary::MetricNamespace;
+use s3lite_service_core::cmd::MetricNamespace;
 use s3lite_service_core::cmd::MetricSubsystem;
-use s3lite_api_vocabulary::MetricTypeV2;
-use s3lite_api_vocabulary::MetricV2;
-use crate::MetricsGroupOpts;
-use crate::MetricsGroupV2;
+use s3lite_service_core::cmd::MetricTypeV2;
+use s3lite_service_core::cmd::MetricV2;
+use s3lite_service_core::cmd::MetricsGroupOpts;
+use s3lite_service_core::cmd::MetricsGroupV2;
 use crate::metric_name_marshal_msg;
 use crate::metric_name_unmarshal_msg;
 use crate::metric_namespace_marshal_msg;

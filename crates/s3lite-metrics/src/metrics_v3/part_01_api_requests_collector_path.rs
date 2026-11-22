@@ -1,7 +1,7 @@
 use std::sync::Arc;
-use s3lite_metrics_types::CollectorPath;
+use s3lite_service_core::cmd::CollectorPath;
 use std::collections::HashMap;
-use s3lite_metrics_types::MetricsGroup;
+use s3lite_service_core::cmd::MetricsGroup;
 use s3lite_promkit as prom;
 
 // Collector paths.

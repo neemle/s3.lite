@@ -2,11 +2,11 @@
 
 use crate::CPU_IDLE;
 use crate::CPU_IO_WAIT;
-use crate::CPU_SUBSYSTEM;
+use s3lite_service_core::cmd::CPU_SUBSYSTEM;
 use std::collections::HashMap;
 use s3lite_service_core::cmd::MetricName;
-use crate::MetricValues;
-use crate::MetricsCache;
+use s3lite_service_core::cmd::MetricValues;
+use s3lite_service_core::cmd::MetricsCache;
 use anyhow::Result;
 use crate::get_resource_key;
 use s3lite_ctx::Ctx;

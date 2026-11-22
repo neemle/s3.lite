@@ -2,23 +2,23 @@
 
 use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
-use crate::BucketMetricsLoaderFn;
-use crate::CollectorPath;
+use s3lite_service_core::cmd::BucketMetricsLoaderFn;
+use s3lite_service_core::cmd::CollectorPath;
 use std::collections::HashMap;
-use crate::HistogramSelection;
-use crate::MetricType;
-use crate::MetricValue;
-use crate::MetricValues;
-use crate::MetricsCache;
-use crate::MetricsLoaderFn;
+use s3lite_service_core::cmd::HistogramSelection;
+use s3lite_service_core::cmd::MetricType;
+use s3lite_service_core::cmd::MetricValue;
+use s3lite_service_core::cmd::MetricValues;
+use s3lite_service_core::cmd::MetricsCache;
+use s3lite_service_core::cmd::MetricsLoaderFn;
 use anyhow::anyhow;
 use crate::join_bucket_loaders;
 use crate::join_loaders;
 use crate::metric_type_string;
-use crate::metric_type_to_prom;
+use s3lite_service_core::cmd::metric_type_to_prom;
 use crate::new_counter_md;
 use crate::new_gauge_md;
-use crate::new_metric_values;
+use s3lite_service_core::cmd::new_metric_values;
 use crate::new_metrics_cache;
 use crate::set_histogram_values;
 fn gauge_values(labels: &[&str]) -> MetricValues {

@@ -1,14 +1,7 @@
 //! The region of a SigV4 signature against the region of the site.
-use s3lite_service_core::cmd::GLOBAL_SRV_DEFAULT_REGION;
 use s3lite_service_core::cmd::ReqHead;
 use s3s_sigv4::{AuthorizationV4, CredentialV4};
 
-/// Whether the region of a request is the one of the site. A site without region takes any, and the old clients that sign
-/// for "US" mean the default region.
-pub fn region_matches(request_region: &str, site_region: &str) -> bool {
-    let alias = |region: &str| if region == "US" { GLOBAL_SRV_DEFAULT_REGION.to_string() } else { region.to_string() };
-    site_region.is_empty() || alias(request_region) == alias(site_region)
-}
 
 /// The region of a credential scope (`<access key>/<date>/<region>/<service>/aws4_request`); None when it does not parse.
 pub fn credential_region(credential: &str) -> Option<String> {

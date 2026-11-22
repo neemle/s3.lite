@@ -8,5 +8,7 @@ pub mod metrics_realtime;
 pub use metrics_realtime::*;
 pub mod metrics_v3_cache;
 pub use metrics_v3_cache::*;
+pub mod metrics_v3_system_drive;
+pub use metrics_v3_system_drive::*;
 pub mod metrics_v3_types;
 pub use metrics_v3_types::*;

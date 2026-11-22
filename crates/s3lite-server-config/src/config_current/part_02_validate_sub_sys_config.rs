@@ -4,6 +4,7 @@ use s3lite_types::domain::types::PeerError;
 use anyhow::Result;
 use s3lite_service_core::cmd::cfg_http_client;
 use s3lite_service_core::cmd::drain_resp_fn;
+use s3lite_service_core::cmd::global_root_ca_ders;
 use s3lite_service_core::cmd::global_root_cert_store;
 use s3lite_ctx::Ctx;
 use crate::internal::config;
@@ -26,10 +27,6 @@ use crate::internal::logger;
 use s3lite_kernel::pkg::env;
 
 
-// globalRootCADers is globalRootCAs: the DER certificates of the trusted roots (what the etcd client verifies against).
-pub fn global_root_ca_ders(runtime: &RuntimeState) -> Option<Vec<Vec<u8>>> {
-    runtime.root_c_as.read().clone().map(|cas| cas.iter().cloned().collect())
-}
 
 
 

@@ -63,7 +63,7 @@ pub async fn replication_permission_allowed(auth: &AuthCtx<'_>, ctx: &Ctx, reque
 // header signature. Query grants and SigV2 requests cannot confer peer trust.
 // Call only after the request's signature has been verified.
 pub(crate) fn replication_headers_signed(request_head: &ReqHead) -> bool {
-    let Some(signed) = sigv4_verify::signed_header_names(request_head) else {
+    let Some(signed) = crate::cmd::signed_header_names(request_head) else {
         return false;
     };
     REPLICATION_REQUEST_HEADERS.iter().all(|name| !request_head.headers.contains_key(*name) || signed.contains(&name.to_lowercase()))

@@ -252,6 +252,6 @@ pub fn is_max_object_size(size: i64) -> bool {
 }
 
 // Check if part size is more than or equal to minimum allowed size.
-pub fn is_min_allowed_part_size(size: i64) -> bool {
+pub(crate) fn is_min_allowed_part_size(size: i64) -> bool {
     size >= GLOBAL_MIN_PART_SIZE
 }

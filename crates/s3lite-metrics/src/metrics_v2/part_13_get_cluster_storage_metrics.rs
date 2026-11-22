@@ -1,20 +1,22 @@
 use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
-use s3lite_scanner::CLUSTER_METRIC_NAMESPACE;
-use s3lite_tier::COUNTER_METRIC;
+use crate::CLUSTER_METRIC_NAMESPACE;
+use s3lite_service_core::cmd::COUNTER_METRIC;
 use std::time::Duration;
-use s3lite_tier::GAUGE_METRIC;
+use s3lite_service_core::cmd::GAUGE_METRIC;
 use crate::HISTOGRAM_METRIC;
 use crate::KMS_ONLINE;
 use crate::KMS_REQUESTS_ERROR;
 use crate::KMS_REQUESTS_FAIL;
 use crate::KMS_REQUESTS_SUCCESS;
 use crate::KMS_SUBSYSTEM;
-use s3lite_api_vocabulary::MetricDescription;
-use s3lite_api_vocabulary::MetricV2;
-use crate::MetricsGroupOpts;
-use crate::MetricsGroupV2;
+use s3lite_service_core::cmd::MetricDescription;
+use s3lite_service_core::cmd::MetricV2;
+use s3lite_service_core::cmd::MetricsGroupOpts;
+use s3lite_service_core::cmd::MetricsGroupV2;
 use s3lite_service_core::cmd::SERVER_DEBUG_LOG;
+use s3lite_service_core::cmd::SrvBucketCollector;
+use s3lite_service_core::cmd::SrvClusterCollector;
 use crate::WEBHOOK_FAILED_MESSAGES;
 use crate::WEBHOOK_ONLINE;
 use crate::WEBHOOK_QUEUE_LENGTH;
@@ -190,11 +192,6 @@ pub async fn drain_samples(receiver: Option<mpsc::Receiver<MetricV2>>) -> Vec<pr
     out
 }
 
-//msgp:ignore srvBucketCollector
-pub struct SrvBucketCollector {
-    pub app: &'static AppState,
-    pub metrics_groups: Vec<Arc<MetricsGroupV2>>,
-}
 
 pub fn new_srv_bucket_collector(app: &'static AppState, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> Arc<SrvBucketCollector> {
     Arc::new(SrvBucketCollector { app, metrics_groups })
@@ -214,11 +211,6 @@ impl prom::SampleSource for SrvBucketCollector {
     }
 }
 
-//msgp:ignore srvClusterCollector
-pub struct SrvClusterCollector {
-    pub app: &'static AppState,
-    pub metrics_groups: Vec<Arc<MetricsGroupV2>>,
-}
 
 pub fn new_srv_cluster_collector(app: &'static AppState, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> Arc<SrvClusterCollector> {
     Arc::new(SrvClusterCollector { app, metrics_groups })

@@ -4,6 +4,8 @@
 
 pub mod consolelogger;
 pub use consolelogger::*;
+pub mod lowered;
+pub use lowered::*;
 pub mod metrics;
 pub use metrics::*;
 pub mod metrics_resource;
@@ -42,8 +44,6 @@ pub mod metrics_v3_scanner;
 pub use metrics_v3_scanner::*;
 pub mod metrics_v3_system_cpu;
 pub use metrics_v3_system_cpu::*;
-pub mod metrics_v3_system_drive;
-pub use metrics_v3_system_drive::*;
 pub mod metrics_v3_system_memory;
 pub use metrics_v3_system_memory::*;
 pub mod metrics_v3_system_network;

@@ -5,17 +5,24 @@ use s3lite_types::cmd::BucketReplicationStat;
 use s3lite_types::cmd::BucketReplicationStats;
 use s3lite_types::cmd::BucketStats;
 use s3lite_types::cmd::BucketUsageInfo;
+use crate::CLUSTER_METRIC_NAMESPACE;
 use s3lite_types::cmd::DataUsageInfo;
 use std::time::Duration;
+use s3lite_service_core::cmd::GAUGE_METRIC;
 use std::collections::HashMap;
-use s3lite_api_vocabulary::MetricV2;
-use crate::MetricsGroupOpts;
-use crate::MetricsGroupV2;
-use s3lite_tier::V2_METRICS_MAX_BUCKETS;
+use crate::ILM_SUBSYSTEM;
+use s3lite_service_core::cmd::MetricDescription;
+use s3lite_service_core::cmd::MetricV2;
+use s3lite_service_core::cmd::MetricsGroupOpts;
+use s3lite_service_core::cmd::MetricsGroupV2;
+use crate::TRANSITIONED_BYTES;
+use crate::TRANSITIONED_OBJECTS;
+use crate::TRANSITIONED_VERSIONS;
+use s3lite_service_core::cmd::V2_METRICS_MAX_BUCKETS;
 use s3lite_service_core::cmd::current_replication_stats;
 use crate::get_bucket_object_distribution_md;
 use crate::get_bucket_object_versions_md;
-use s3lite_api_vocabulary::get_bucket_quota_size;
+use s3lite_service_core::cmd::get_bucket_quota_size;
 use crate::get_bucket_rep_latency_md;
 use crate::get_bucket_usage_delete_markers_total_md;
 use crate::get_bucket_usage_last_scan_activity_md;
@@ -44,7 +51,7 @@ use crate::get_rep_received_bytes_md;
 use crate::get_rep_received_operations_md;
 use crate::get_rep_sent_bytes_md;
 use crate::get_rep_sent_operations_md;
-use s3lite_scanner::load_data_usage_from_backend;
+use s3lite_service_core::cmd::load_data_usage_from_backend;
 use s3lite_service_core::cmd::map_keys_sorted;
 use s3lite_service_core::cmd::metrics_log_if;
 use crate::time_since_nanos;
@@ -174,8 +181,17 @@ pub fn get_bucket_usage_metrics(app: &'static AppState, options: MetricsGroupOpt
     Arc::new(group)
 }
 
+pub fn get_cluster_transitioned_bytes_md() -> MetricDescription {
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, ILM_SUBSYSTEM, TRANSITIONED_BYTES, "Total bytes transitioned to a tier".to_string(), GAUGE_METRIC)
+}
 
+pub fn get_cluster_transitioned_objects_md() -> MetricDescription {
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, ILM_SUBSYSTEM, TRANSITIONED_OBJECTS, "Total number of objects transitioned to a tier".to_string(), GAUGE_METRIC)
+}
 
+pub fn get_cluster_transitioned_versions_md() -> MetricDescription {
+    MetricDescription::new(CLUSTER_METRIC_NAMESPACE, ILM_SUBSYSTEM, TRANSITIONED_VERSIONS, "Total number of versions transitioned to a tier".to_string(), GAUGE_METRIC)
+}
 
 
 

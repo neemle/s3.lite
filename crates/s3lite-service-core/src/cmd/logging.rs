@@ -21,7 +21,7 @@ pub fn repl_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     logger::log_if(ctx, "replication", error, err_kind);
 }
 
-pub fn repl_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+pub(crate) fn repl_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_once_if(ctx, "replication", error, id, err_kind);
 }
@@ -81,7 +81,7 @@ pub fn peers_log_always_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[
     }
 }
 
-pub fn peers_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+pub(crate) fn peers_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let error = error.as_log_err();
     if !is_err_disconnected(error) {
         logger::log_once_if(ctx, "peers", error, id, err_kind);
@@ -101,7 +101,7 @@ pub fn healing_log_event(ctx: &Ctx, message: &str, args: &[&dyn std::fmt::Displa
     logger::event(ctx, "healing", message, args);
 }
 
-pub fn healing_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+pub(crate) fn healing_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_if(ctx, "healing", error, err_kind);
 }

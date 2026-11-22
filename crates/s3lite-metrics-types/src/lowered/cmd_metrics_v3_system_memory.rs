@@ -1,7 +1,7 @@
 //! Items lowered out of `cmd/metrics_v3_system_memory` so that the crates form a DAG (services split, phase A).
 
-use crate::MetricValues;
-use crate::MetricsCache;
+use s3lite_service_core::cmd::MetricValues;
+use s3lite_service_core::cmd::MetricsCache;
 use anyhow::Result;
 use s3lite_service_core::cmd::metrics_log_if;
 use s3lite_ctx::Ctx;

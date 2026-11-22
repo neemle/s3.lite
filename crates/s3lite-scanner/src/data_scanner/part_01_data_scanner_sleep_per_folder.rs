@@ -15,7 +15,7 @@ use s3lite_service_core::cmd::HEAL_OBJECT_SELECT_PROB;
 use std::collections::HashMap;
 use anyhow::Result;
 use s3lite_service_core::cmd::ScannerMetric::ScannerMetricScanCycle;
-use crate::ScannerService;
+use s3lite_service_core::cmd::ScannerService;
 use serde::Serialize;
 use anyhow::anyhow;
 use s3lite_service_core::cmd::bug_log_if;
