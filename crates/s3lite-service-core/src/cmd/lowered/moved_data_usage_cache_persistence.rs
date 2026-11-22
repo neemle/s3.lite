@@ -8,15 +8,15 @@ use s3lite_types::cmd::DataUsageInfo;
 use std::time::Duration;
 use std::collections::HashMap;
 use s3lite_types::cmd::InsufficientReadQuorum;
-use s3lite_service_core::cmd::ObjectIO;
+use crate::cmd::ObjectIO;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_ports::ports::object::ReadRequest;
 use anyhow::Result;
 use s3lite_types::cmd::StorageError;
 use anyhow::anyhow;
 use s3lite_types::reloc::usage_cache::new_all_tier_stats;
-use s3lite_service_core::cmd::save_config;
-use s3lite_service_core::cmd::scanner_log_once_if;
+use crate::cmd::save_config;
+use crate::cmd::scanner_log_once_if;
 use s3lite_types::cmd::to_object_err;
 // Persistence and object-layer conversions of the data-usage cache. The cache itself (types, codecs, pure helpers) lives
 // in s3lite-types (reloc::usage_cache); these methods need the object layer and the bucket types, so they extend it

@@ -12,10 +12,6 @@ use crate::pkg::sync::errgroup;
 // `errFoo()`; `errors.Is(a, b)` -> `s3lite_errkit::has(&a, &b)`; variadic `pathJoin(a, b)` -> `pathJoin(&[a, b])`;
 // variadic `toObjectErr(err, a, b)` -> `toObjectErr(err, &[a, b])`; Go `time.Time` -> chrono s3lite_time::Timestamp
 // (zero value == s3lite_time::Timestamp::default()).
-pub(super) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
-    timestamp.is_zero()
-}
-
 pub(super) fn time_since(timestamp: &Timestamp) -> Duration {
     (Timestamp::now() - *timestamp).to_std().unwrap_or_default()
 }

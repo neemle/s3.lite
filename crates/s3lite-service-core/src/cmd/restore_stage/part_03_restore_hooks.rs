@@ -4,6 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use super::*;
+use crate::cmd::RestoreConvergence::{RestoreCommitted, RestoreConverged, RestoreStopped};
 
 // restoreHooks tie a restore of one set to its caller.
 #[derive(Clone)]

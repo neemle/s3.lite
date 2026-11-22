@@ -7,7 +7,6 @@
 //! is the only place that publishes them.
 #![warn(unused_must_use)]
 use crate::cmd::available_memory;
-use crate::cmd::host_stats::available_memory;
 use super::*;
 use crate::internal::bpool;
 use crate::internal::grid;

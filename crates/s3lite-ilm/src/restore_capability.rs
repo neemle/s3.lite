@@ -40,37 +40,6 @@ pub fn restore_capability_handler(_: &mut grid::MSS) -> (grid::MSS, Option<grid:
 
 
 
-#[async_trait]
-impl RestoreCapabilityPeer for RestorePeerClient {
-    fn restore_server(&self) -> String {
-        self.peer_rest_client.host.string()
-    }
-
-    fn restore_connection(&self) -> (String, bool) {
-        let connection = (self.peer_rest_client.grid_conn)();
-        let Some(connection) = connection else { return (String::new(), false) };
-        let state = connection.stats();
-        if state.connected == 0 {
-            return (String::new(), false);
-        }
-        // Keys are compared by the position of their server.
-        let nanos = state.last_connect_time.duration_since(std::time::UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_nanos() as i64);
-        (format!("{}/{}", nanos, state.reconnect_count), true)
-    }
-
-    async fn restore_capability(&self, ctx: &Ctx) -> Result<String> {
-        let connection = (self.peer_rest_client.grid_conn)();
-        let Some(connection) = connection else { return Err(anyhow::Error::new(PeerOfflineError::PeerOffline)) };
-        let response = RESTORE_CAPABILITY_RPC
-            .call(
-                grid::Ctx::from(ctx.to_token().clone()),
-                Some(&*connection as &dyn grid::Requester),
-                grid::new_mss(),
-            )
-            .await?;
-        Ok(response.get_value(PEER_REST_RESTORE_CAPABILITY))
-    }
-}
 
 
 

@@ -337,17 +337,7 @@ pub async fn proxy_request_by_node_index(pc: &ProxyCtx<'_>, call: (&ReqHead, &By
 
 
 
-// Grid payload codecs of the service types (the transport crate owns `RoundTripper` but must not name these types).
-s3lite_grid::impl_round_tripper_msgp!(
-    LockRequesterInfo,
-    MetricV2,
-    SRMetricsSummary,
-    DailyAllTierStats,
-);
 
-// realtimeMetrics is not ported to a Go-compatible msgp codec yet: rmp-serde named maps (fine between Rust nodes;
-// the admin `metrics` stream and getMetricsRPC carry it as JSON, see tests/golden_peer_vectors.rs).
-s3lite_grid::impl_round_tripper_serde!(RealtimeMetrics);
 
 pub use s3lite_types::reloc::misc::get_url_scheme;
 

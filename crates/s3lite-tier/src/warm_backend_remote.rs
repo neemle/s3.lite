@@ -53,37 +53,6 @@ pub fn optimal_part_size(object_size: i64) -> Result<i64> {
     Ok(part_size)
 }
 
-#[async_trait]
-impl WarmBackend for WarmBackendRemote {
-    async fn put_with_meta(&self, object: &str, reader: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
-        let part_size = optimal_part_size(length)?;
-        let res = self.warm_backend_s3.client.put_object(&GLOBAL_CONTEXT, s3lite_s3client::ObjectUpload::new(&self.warm_backend_s3.bucket, &self.warm_backend_s3.get_dest(object), reader, length), s3c::PutObjectOptions {
-            storage_class: self.warm_backend_s3.storage_class.clone(),
-            part_size: part_size as u64,
-            disable_content_sha256: true,
-            user_metadata: metadata,
-            ..Default::default()
-        }).await;
-        res.map(|uploaded| RemoteVersionID(uploaded.version_id)).map_err(|error| self.warm_backend_s3.object_error(error, object))
-    }
-
-    async fn put(&self, object: &str, reader: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64) -> Result<RemoteVersionID> {
-        self.put_with_meta(object, reader, length, HashMap::new()).await
-    }
-
-    // promoted from embedded warmBackendS3
-    async fn get_value(&self, object: &str, rv: RemoteVersionID, options: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
-        self.warm_backend_s3.get_value(object, rv, options).await
-    }
-
-    async fn remove_entries(&self, object: &str, rv: RemoteVersionID) -> Result<()> {
-        self.warm_backend_s3.remove_entries(object, rv).await
-    }
-
-    async fn in_use(&self) -> Result<bool> {
-        self.warm_backend_s3.in_use().await
-    }
-}
 
 
 #[cfg(test)]

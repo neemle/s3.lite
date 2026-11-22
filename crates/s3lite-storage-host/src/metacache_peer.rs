@@ -12,14 +12,4 @@ use s3lite_ctx::Ctx;
 pub use s3lite_metacache::{MetacachePeer, MetacachePeerRef};
 
 
-#[async_trait::async_trait]
-impl MetacachePeer for MetacachePeerClient {
-    async fn update_metacache_listing(&self, ctx: &Ctx, m: Metacache) -> Result<Metacache> {
-        PeerRESTClient::update_metacache_listing(self.0.as_ref(), ctx, m).await
-    }
-
-    async fn get_metacache_listing(&self, ctx: &Ctx, o: ListPathOptions) -> Result<Metacache> {
-        PeerRESTClient::get_metacache_listing(self.0.as_ref(), ctx, o).await
-    }
-}
 

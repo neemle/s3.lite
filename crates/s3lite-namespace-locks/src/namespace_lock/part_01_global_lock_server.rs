@@ -23,33 +23,5 @@ pub use s3lite_types::reloc::locking::{LockContext, NsObjects};
 
 
 
-#[async_trait]
-impl RWLocker for DistLockInstance {
-    /// Lock - block until write lock is taken or timeout has occurred.
-    async fn get_lock(&self, ctx: &Ctx, timeout: &DynamicTimeout) -> Result<LockContext> {
-        self.acquire(ctx, timeout, &get_source(2), false).await
-    }
-
-    /// Unlock - block until write lock is released.
-    fn unlock_exclusive(&self, lock_context: LockContext) {
-        if let Some(cancel) = &lock_context.cancel {
-            cancel();
-        }
-        self.rw_mutex.unlock_exclusive(CancellationToken::new());
-    }
-
-    /// RLock - block until read lock is taken or timeout has occurred.
-    async fn get_r_lock(&self, ctx: &Ctx, timeout: &DynamicTimeout) -> Result<LockContext> {
-        self.acquire(ctx, timeout, &get_source(2), true).await
-    }
-
-    /// RUnlock - block until read lock is released.
-    fn r_unlock(&self, lock_context: LockContext) {
-        if let Some(cancel) = &lock_context.cancel {
-            cancel();
-        }
-        self.rw_mutex.r_unlock(lock_context.ctx.into());
-    }
-}
 
 

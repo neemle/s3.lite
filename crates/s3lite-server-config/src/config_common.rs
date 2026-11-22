@@ -15,39 +15,9 @@ use s3lite_ctx::Ctx;
 // ConfigError::NotFound lives in crate s3lite-etcd (re-exported by cmd::etcd).
 
 
-// Go: ObjectLayer embeds the objectIO methods; here any ObjectLayer is usable as an objectIO.
-#[async_trait::async_trait]
-impl<T: ObjectLayer + ?Sized> ObjectIO for T {
-    fn store_sys_dirs(&self) -> &SysDirs {
-        ObjectLayer::sys_dirs(self)
-    }
-    async fn get_object_n_info(&self, ctx: &tokio_util::sync::CancellationToken, object: ObjectRef<'_>, request: ReadRequest, options: ObjectOptions) -> Result<GetObjectReader> {
-        let ctx = Ctx::from(ctx);
-        ObjectLayer::get_object_n_info(self, &ctx, object, request, options).await
-    }
-    async fn put_object(&self, ctx: &tokio_util::sync::CancellationToken, object: ObjectRef<'_>, data: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
-        let ctx = Ctx::from(ctx);
-        let owned = PutObjReader {
-            reader: data.reader.take(),
-            raw_reader: data.raw_reader.take(),
-            checksum_reader: data.checksum_reader.take(),
-            seal_md5_fn: data.seal_md5_fn.take(),
-        };
-        ObjectLayer::put_object(self, &ctx, object, owned, options).await
-    }
-}
 
 
 
-#[async_trait::async_trait]
-impl<T: ObjectLayer + ?Sized> ObjectDeleter for T {
-    fn store_sys_dirs(&self) -> &SysDirs {
-        ObjectLayer::sys_dirs(self)
-    }
-    async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
-        ObjectLayer::delete_object(self, ctx, bucket, object, options).await
-    }
-}
 
 
 

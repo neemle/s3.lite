@@ -36,36 +36,3 @@ use s3lite_dsync;
 
 
 
-#[async_trait::async_trait]
-impl dsync::NetLocker for LocalLocker {
-    async fn r_lock(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
-        LocalLocker::r_lock(self, ctx, args).await
-    }
-    async fn lock_exclusive(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
-        LocalLocker::lock_exclusive(self, ctx, args).await
-    }
-    async fn r_unlock(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
-        LocalLocker::r_unlock(self, ctx, args).await
-    }
-    async fn unlock_exclusive(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
-        LocalLocker::unlock_exclusive(self, ctx, args).await
-    }
-    async fn refresh(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
-        LocalLocker::refresh(self, ctx, args).await
-    }
-    async fn force_unlock(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
-        LocalLocker::force_unlock(self, ctx, args).await
-    }
-    fn string(&self) -> String {
-        LocalLocker::string(self)
-    }
-    fn close(&self) -> Result<()> {
-        LocalLocker::close(self)
-    }
-    fn is_online(&self) -> bool {
-        LocalLocker::is_online(self)
-    }
-    fn is_local(&self) -> bool {
-        LocalLocker::is_local(self)
-    }
-}

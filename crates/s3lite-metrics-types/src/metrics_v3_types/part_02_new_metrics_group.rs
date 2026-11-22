@@ -26,7 +26,6 @@ pub fn new_bucket_metrics_group(path: CollectorPath, descriptors: Vec<MetricDesc
 }
 
 
-unsafe impl Send for SendPtr {}
 
 
 #[cfg(test)]

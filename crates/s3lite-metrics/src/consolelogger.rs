@@ -36,34 +36,3 @@ pub fn new_console_logger(_ctx: &Ctx, writer: Box<dyn std::io::Write + Send + Sy
 }
 
 
-// Target interface (logger::Target): forwards to the inherent methods above.
-#[async_trait::async_trait]
-impl logger::Target for HTTPConsoleLoggerSys {
-    fn string(&self) -> String {
-        HTTPConsoleLoggerSys::string(self)
-    }
-    fn endpoint(&self) -> String {
-        HTTPConsoleLoggerSys::endpoint(self)
-    }
-    fn stats(&self) -> types::TargetStats {
-        HTTPConsoleLoggerSys::stats(self)
-    }
-    async fn initialize(&self, ctx: &Ctx) -> Result<()> {
-        HTTPConsoleLoggerSys::initialize(self, ctx)
-    }
-    fn is_online(&self, ctx: &Ctx) -> bool {
-        HTTPConsoleLoggerSys::is_online(self, ctx)
-    }
-    fn cancel(&self) {
-        HTTPConsoleLoggerSys::cancel(self)
-    }
-    fn deliver_entry(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
-        self.send_entry(ctx, entry)
-    }
-    fn type_(&self) -> types::TargetType {
-        HTTPConsoleLoggerSys::type_(self)
-    }
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-}
