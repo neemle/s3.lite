@@ -6,3 +6,5 @@ pub mod part_02_new_metric_groups;
 
 #[cfg(test)]
 pub mod tests;
+pub use part_01_api_requests_collector_path::*;
+pub use part_02_new_metric_groups::*;

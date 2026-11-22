@@ -5,3 +5,7 @@ pub mod part_01_disabled;
 pub mod part_02_impl_expiry_state;
 pub mod part_03_enqueue_transition_immediate;
 pub mod part_04_impl_restore_object_request;
+pub use part_01_disabled::*;
+pub use part_02_impl_expiry_state::*;
+pub use part_03_enqueue_transition_immediate::*;
+pub use part_04_impl_restore_object_request::*;

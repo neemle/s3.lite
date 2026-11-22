@@ -5,3 +5,4 @@ pub mod part_01_restore_attempt_key;
 
 #[cfg(test)]
 pub mod tests;
+pub use part_01_restore_attempt_key::*;

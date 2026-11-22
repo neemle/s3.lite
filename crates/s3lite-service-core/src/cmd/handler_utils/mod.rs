@@ -6,3 +6,5 @@ pub mod part_02_collect_api_stats;
 
 #[cfg(test)]
 pub mod tests;
+pub use part_01_copy_directive::*;
+pub use part_02_collect_api_stats::*;

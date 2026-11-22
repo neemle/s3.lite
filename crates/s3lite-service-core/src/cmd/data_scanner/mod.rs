@@ -13,3 +13,8 @@ pub mod tests;
 
 #[cfg(test)]
 pub mod gaps_tests;
+pub use part_01_data_scanner_sleep_per_folder::*;
+pub use part_02_scan_data_folder::*;
+pub use part_04_scanner_item::*;
+pub use part_05_eval_action_from_lifecycle::*;
+pub use part_06_impl_dynamic_sleeper::*;

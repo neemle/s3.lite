@@ -4,3 +4,6 @@
 pub mod part_01_go_zero_time;
 pub mod part_02_check_put_object_lock_allowed;
 pub mod part_03_apply_replicated_object_lock;
+pub use part_01_go_zero_time::*;
+pub use part_02_check_put_object_lock_allowed::*;
+pub use part_03_apply_replicated_object_lock::*;
