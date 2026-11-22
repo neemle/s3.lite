@@ -1,5 +1,4 @@
 use super::super::*;
-use crate::prelude::*;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::CLUSTER_METRIC_NAMESPACE;

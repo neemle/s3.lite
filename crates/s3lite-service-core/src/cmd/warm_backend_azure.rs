@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/warm-backend-azure.go (249 lines), on the `object_store` crate (see `warm_backend_objstore`).
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 use s3lite_types::cmd::InvalidRange;
 use s3lite_ports::cmd::RemoteVersionID;
 use anyhow::Result;

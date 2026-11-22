@@ -1,8 +1,6 @@
 //! PORT OF go-src/cmd/metrics-v3-logger-webhook.go (59 lines)
 #![warn(unused_must_use)]
 
-use super::*;
-use crate::prelude::*;
 use crate::cmd::MetricDescriptor;
 use crate::cmd::MetricValues;
 use crate::cmd::MetricsCache;

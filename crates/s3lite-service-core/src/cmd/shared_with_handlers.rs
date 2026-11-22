@@ -2,7 +2,6 @@
 //! handlers, ...) but that the services need: relocated here so the services never depend on the inbound crate.
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 use crate::cmd::AppState;
 use bytes::Bytes;
 use crate::cmd::DailyAllTierStats;

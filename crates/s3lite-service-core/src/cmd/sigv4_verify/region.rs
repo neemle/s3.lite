@@ -1,5 +1,4 @@
 //! The region of a SigV4 signature against the region of the site.
-use super::super::*;
 use crate::cmd::ReqHead;
 use s3s_sigv4::{AuthorizationV4, CredentialV4};
 

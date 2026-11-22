@@ -1,7 +1,5 @@
 //! PORT OF go-src/cmd/consolelogger.go (205 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 use std::sync::Arc;
 use crate::cmd::DEFAULT_LOG_BUFFER_COUNT;
 use crate::cmd::HTTPConsoleLoggerSys;

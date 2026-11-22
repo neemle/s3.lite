@@ -4,9 +4,7 @@
 
 // Name environment of the core `cmd` namespace (services split).
 use s3lite_types::cmd::*;
-use s3lite_ports::cmd::*;
 use s3lite_xl_storage::cmd::*;
-use s3lite_erasure::cmd::*;
 use s3lite_types::reloc::{
     misc::*, readers::*, reserved::*,
 };

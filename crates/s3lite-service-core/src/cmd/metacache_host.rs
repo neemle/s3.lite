@@ -6,7 +6,6 @@
 //! manager over their own host.
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 use std::sync::Arc;
 use crate::cmd::ErasureServerPools;
 use s3lite_metacache::cmd::ListPathOptions;
