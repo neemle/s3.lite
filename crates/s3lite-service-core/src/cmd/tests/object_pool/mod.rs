@@ -52,10 +52,16 @@ pub(crate) mod restore_pools;
 
 pub(crate) mod shared_lock;
 
+// DEBT(DOS-102, stage 2): needs the replication service (crate s3lite-replication), which the core cannot build; port to the services test bed
+#[cfg(any())]
 pub(crate) mod repl_bed;
 
+// DEBT(DOS-102, stage 2): needs the replication service (crate s3lite-replication), which the core cannot build; port to the services test bed
+#[cfg(any())]
 pub(crate) mod repl_deletes;
 
+// DEBT(DOS-102, stage 2): needs the replication service (crate s3lite-replication), which the core cannot build; port to the services test bed
+#[cfg(any())]
 pub(crate) mod repl_multipart;
 
 // DEBT(DOS-101, stage 2): needs the IAM service (crate s3lite-iam) or site replication, which the core cannot build; port to the services test bed
@@ -64,10 +70,16 @@ pub(crate) mod user_providers;
 
 pub(crate) mod tier_ownership;
 
+// DEBT(DOS-102, stage 2): needs the replication service (crate s3lite-replication), which the core cannot build; port to the services test bed
+#[cfg(any())]
 pub(crate) mod repl_destinations;
 
+// DEBT(DOS-102, stage 2): needs the replication service (crate s3lite-replication), which the core cannot build; port to the services test bed
+#[cfg(any())]
 pub(crate) mod repl_mrf_resync;
 
+// DEBT(DOS-102, stage 2): needs the replication service (crate s3lite-replication), which the core cannot build; port to the services test bed
+#[cfg(any())]
 pub(crate) mod data_usage_load;
 
 // DEBT(DOS-101, stage 2): needs the IAM service (crate s3lite-iam) or site replication, which the core cannot build; port to the services test bed

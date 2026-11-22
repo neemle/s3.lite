@@ -195,7 +195,7 @@ pub use crate::domain::kernel::objnames::{path2_bucket_object, path2_bucket_obje
 
 // cloneMSS will clone a map[string]string.
 // If input is nil an empty map is returned, not nil.
-pub(crate) fn clone_mss(source: &HashMap<String, String>) -> HashMap<String, String> {
+pub fn clone_mss(source: &HashMap<String, String>) -> HashMap<String, String> {
     let mut copy: HashMap<String, String> = HashMap::with_capacity(source.len());
     copy.extend(source.iter().map(|(k, value)| (k.clone(), value.clone())));
     copy

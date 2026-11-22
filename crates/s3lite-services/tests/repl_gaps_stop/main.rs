@@ -48,7 +48,7 @@ async fn replicated_bucket(tag: &str) -> (TestServer, RemoteS3) {
         region: "us-east-1".to_string(),
         ..Default::default()
     };
-    let targets = server.app.repl.bucket_target_sys.read().clone().expect("bucket target system");
+    let targets = server.app.repl.targets();
     let (arn, _) = targets.get_remote_arn(SOURCE, Some(&target), "deployment");
     target.arn = arn.clone();
     targets.set_target(&ctx, SOURCE, &target, false).await.expect("the remote bucket is reachable and versioned");
@@ -90,7 +90,7 @@ async fn assert_nothing_is_queued(server: &TestServer, pool: &ReplicationPool) {
 /// The scenario of the test below: the pool is stopped with a failed object in its queue.
 async fn stopped_pool_scenario() {
     let (server, _remote) = replicated_bucket("stop-saves-mrf").await;
-    let pool = server.app.repl.replication_pool.get_non_blocking().expect("the replication pool");
+    let pool = server.app.repl.pool_now().expect("the replication pool");
     overflow_the_queue(&server, &pool).await;
     let failed = || pool.stats.get_node_queue_stats(SOURCE).mrf_stats.last_failed_count;
     assert_eq!(failed(), 0, "the list is kept in memory until it is saved");

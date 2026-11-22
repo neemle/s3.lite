@@ -388,7 +388,7 @@ pub(crate) fn stored_form(oi: &ObjectInfo, options: &ObjectOptions) -> Result<(b
 // Go returns (fn, off, length, err).
 // NOTE: `rs` is Option<HTTPRangeSpec>; the HTTPRangeSpec methods are assumed
 // callable on the Option (nil-receiver semantics of Go).
-pub(crate) async fn new_get_object_reader(
+pub async fn new_get_object_reader(
     config: &'static ConfigState,
     mut rs: Option<HTTPRangeSpec>,
     oi: ObjectInfo,

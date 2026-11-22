@@ -28,7 +28,7 @@ pub(crate) const MEM_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("mem");
 
 pub const CPU_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("cpu_avg");
 
-pub(crate) const REPLICATION_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("replication");
+pub const REPLICATION_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("replication");
 
 pub(crate) const TIER_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("tier");
 

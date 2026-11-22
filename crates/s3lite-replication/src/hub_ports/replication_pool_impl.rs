@@ -1,0 +1,54 @@
+//! The narrow ports of the replication pool forward to its inherent methods.
+#![warn(unused_must_use)]
+use super::super::*;
+use crate::prelude::*;
+use crate::admin_types;
+use s3lite_ctx::Ctx;
+use std::sync::Arc;
+
+#[async_trait::async_trait]
+impl ReplicationScheduling for ReplicationPool {
+    async fn enqueue_replication_heal(&self, ctx: &Ctx, oi: ObjectInfo, rcfg: ReplicationConfig, retry_count: i32) -> ReplicateObjectInfo {
+        enqueue_replication_heal_in(self.app, ctx, oi, rcfg, retry_count).await
+    }
+    fn with_ilm_expiry_replication(&self, ctx: &Ctx, options: &mut ObjectOptions, bucket: &str, object: &str) {
+        with_ilm_expiry_replication_in(self.app, ctx, options, bucket, object)
+    }
+    fn schedule_ilm_expiry_replication(&self, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, source: &ObjectInfo, dobj: &ObjectInfo) {
+        schedule_ilm_expiry_replication_task(self.app, ctx, obj_api, source, dobj)
+    }
+}
+
+#[async_trait::async_trait]
+impl ReplicationResync for ReplicationPool {
+    async fn start_resync(&self, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, options: ResyncOpts) -> Result<()> {
+        self.resyncer.start(ctx, obj_api, options).await
+    }
+    async fn cancel_resync_id(&self, resync_id: &str) {
+        self.resyncer.cancel_resync_id(resync_id).await
+    }
+    fn init_resync(&self, ctx: &Ctx, buckets: Vec<String>, obj_api: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
+        let me = self.me.upgrade().expect("the pool is alive while it is called");
+        ReplicationPool::init_resync(&me, ctx, buckets, obj_api)
+    }
+    async fn delete_resync_metadata(&self, ctx: &Ctx, bucket: &str) {
+        ReplicationPool::delete_resync_metadata(self, ctx, bucket).await
+    }
+}
+
+#[async_trait::async_trait]
+impl ReplicationBacklog for ReplicationPool {
+    async fn get_mrf(&self, ctx: &Ctx, bucket: &str) -> Result<tokio::sync::mpsc::Receiver<admin_types::ReplicationMRF>> {
+        ReplicationPool::get_mrf(self, ctx, bucket).await
+    }
+}
+
+impl ReplicationWorkers for ReplicationPool {
+    fn resize_worker_priority(&self, priority: &str, max_workers: usize, max_l_workers: usize) {
+        let me = self.me.upgrade().expect("the pool is alive while it is called");
+        ReplicationPool::resize_worker_priority(&me, priority, max_workers, max_l_workers)
+    }
+    fn active_workers(&self) -> usize {
+        ReplicationPool::active_workers(self)
+    }
+}

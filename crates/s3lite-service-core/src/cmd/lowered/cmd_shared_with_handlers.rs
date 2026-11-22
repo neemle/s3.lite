@@ -302,7 +302,7 @@ pub fn copy_rewrites_object_data(metadata_only: bool, src_opts: &ObjectOptions, 
     true
 }
 
-pub(crate) fn is_remote_tagging_not_found(err: Option<&Error>) -> bool {
+pub fn is_remote_tagging_not_found(err: Option<&Error>) -> bool {
     if err.is_none() {
         return false;
     }

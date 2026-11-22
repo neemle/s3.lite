@@ -152,7 +152,7 @@ pub(crate) fn bucket_usage_metrics_prometheus(app: &AppState, out: &mut Vec<prom
     }
 
     for (bucket, usage_info) in &data_usage_info.buckets_usage {
-        let stat = s3lite_rt::block_on(app.repl.replication_stats.load_full().unwrap().get_latest_replication_stats(bucket));
+        let stat = s3lite_rt::block_on(app.repl.replication_stats.svc_arc().unwrap().get_latest_replication_stats(bucket));
         // Total space used by bucket
         out.push(SampleFamily::new(BUCKET_NAMESPACE, "usage", "size", "Total bucket size").labelled(&["bucket"]).gauge(usage_info.size as f64, &[bucket]));
         out.push(SampleFamily::new(BUCKET_NAMESPACE, "objects", "count", "Total number of objects in a bucket").labelled(&["bucket"]).gauge(usage_info.objects_count as f64, &[bucket]));

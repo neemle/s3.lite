@@ -153,7 +153,7 @@ pub(crate) const CAPACITY_XML_OBJECT: &str = ".system-d26a9498-cb7c-4a87-a44a-8a
 
 pub(crate) const VEEAM_AGENT_SUBSTR: &str = "APN/1.0 Veeam/1.0";
 
-pub(crate) fn is_veeam_sosapi_object(object: &str) -> bool {
+pub fn is_veeam_sosapi_object(object: &str) -> bool {
     matches!(object, SYSTEM_XML_OBJECT | CAPACITY_XML_OBJECT)
 }
 

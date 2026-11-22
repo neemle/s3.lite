@@ -9,7 +9,7 @@ async fn the_node_reports_the_queue_the_transfers_and_the_proxied_calls_of_a_buc
     let replication = Replication::start("repl-stats").await;
     replication.put("object", &[1u8; 3000]).await;
     replication.wait_for_status("object", "COMPLETED").await;
-    let stats = replication.server.app.repl.replication_stats.load_full().expect("the replication statistics");
+    let stats = replication.server.app.repl.replication_stats.clone().expect("the replication statistics");
 
     let node = stats.get_node_queue_stats(SOURCE);
     assert!(!node.node_name.is_empty() || node.uptime >= 0);

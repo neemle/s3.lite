@@ -106,7 +106,7 @@ async fn the_bucket_replication_group_reports_nothing_for_a_bucket_that_replicat
     server.make_bucket("alpha").await;
     server.put_object("alpha", "one", b"hello").await;
     scan_usage(&server).await;
-    let stats = server.app.repl.replication_stats.load_full().expect("replication statistics");
+    let stats = server.app.repl.replication_stats.clone().expect("replication statistics");
     stats.update_replica_stat("alpha", 700);
     stats.inc_proxy("alpha", GET_OBJECT_API, false);
     let exposition = V3Scrape::of(&server).scrape("/bucket/replication", &["alpha"]).expect("the bucket replication group");

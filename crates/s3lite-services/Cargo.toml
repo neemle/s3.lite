@@ -15,6 +15,7 @@ s3lite-tier = { path = "../s3lite-tier" }
 s3lite-iam = { path = "../s3lite-iam" }
 s3lite-notify-svc = { path = "../s3lite-notify-svc" }
 s3lite-site-repl = { path = "../s3lite-site-repl" }
+s3lite-replication = { path = "../s3lite-replication" }
 s3lite-urlkit = { path = "../s3lite-urlkit" }
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-errkit = { path = "../s3lite-errkit" }

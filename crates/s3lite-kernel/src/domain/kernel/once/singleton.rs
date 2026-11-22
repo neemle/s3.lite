@@ -5,18 +5,18 @@ use crate::prelude::*;
 // Singleton contains a single value that will be set at some point.
 // The value can be retrieved with Get.
 // (`set` channel close == tokio watch flag; `v` is *T == Option<Arc<T>>)
-pub struct Singleton<T> {
+pub struct Singleton<T: ?Sized> {
     value: parking_lot::Mutex<Option<Arc<T>>>,
     set: tokio::sync::watch::Sender<bool>,
 }
 
 // NewSingleton creates a new unset singleton.
-pub fn new_singleton<T>() -> Singleton<T> {
+pub fn new_singleton<T: ?Sized>() -> Singleton<T> {
     let (sender, _rx) = tokio::sync::watch::channel(false);
     Singleton { set: sender, value: parking_lot::Mutex::new(None) }
 }
 
-impl<T> Singleton<T> {
+impl<T: ?Sized> Singleton<T> {
     // Get will return the singleton value.
     pub async fn get_value(&self) -> Option<Arc<T>> {
         let mut receiver = self.set.subscribe();

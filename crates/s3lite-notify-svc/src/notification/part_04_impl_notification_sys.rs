@@ -82,7 +82,7 @@ impl NotificationSys {
             Box::pin(async move { client.get_bucket_stats(&ctx, &bucket_name).await })
         }).await;
         log_peer_errors(ctx, &errs);
-        if let Some(state) = self.app.repl.replication_stats.load_full() {
+        if let Some(state) = self.app.repl.replication_stats.clone() {
             bucket_stats.push(BucketStats {
                 replication_stats: state.get_value(bucket_name),
                 queue_stats: ReplicationQueueStats { nodes: vec![state.get_node_queue_stats(bucket_name)], ..Default::default() },

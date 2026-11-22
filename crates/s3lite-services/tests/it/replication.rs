@@ -42,7 +42,7 @@ impl Replication {
             region: "us-east-1".to_string(),
             ..Default::default()
         };
-        let targets = server.app.repl.bucket_target_sys.read().clone().expect("bucket target system");
+        let targets = server.app.repl.targets();
         let (arn, _) = targets.get_remote_arn(SOURCE, Some(&target), "deployment");
         target.arn = arn.clone();
         targets.set_target(&ctx, SOURCE, &target, false).await.expect("the remote bucket is reachable and versioned");

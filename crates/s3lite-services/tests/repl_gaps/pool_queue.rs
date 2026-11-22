@@ -206,7 +206,7 @@ async fn a_delete_goes_to_the_worker_and_a_full_queue_counts_the_retry_and_drops
 async fn the_delete_of_a_server_without_the_pool_and_the_statistics_is_not_queued() {
     let replication = Replication::start("queue-no-pool").await;
     let bare: &'static AppState = Box::leak(Box::new(AppState::new()));
-    assert!(bare.repl.replication_pool.get_non_blocking().is_none() && bare.repl.replication_stats.load_full().is_none());
+    assert!(bare.repl.replication_pool.get_non_blocking().is_none() && bare.repl.replication_stats.clone().is_none());
     schedule_replication_delete(&bare.repl, &Ctx::background(), deletion("gone", 0), replication.server.objects());
 }
 

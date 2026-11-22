@@ -58,7 +58,7 @@ impl Replication {
             ..Default::default()
         };
         adjust(&mut target);
-        let targets = server.app.repl.bucket_target_sys.read().clone().expect("bucket target system");
+        let targets = server.app.repl.targets();
         let (arn, _) = targets.get_remote_arn(SOURCE, Some(&target), "deployment");
         target.arn = arn.clone();
         targets.set_target(&ctx, SOURCE, &target, false).await.expect("the remote bucket is reachable and versioned");
@@ -71,7 +71,7 @@ impl Replication {
     }
 
     pub fn targets(&self) -> Arc<BucketTargetSys> {
-        self.server.app.repl.bucket_target_sys.read().clone().expect("bucket target system")
+        self.server.app.repl.targets()
     }
 
     /// The requests the remote has seen, as `METHOD target`.

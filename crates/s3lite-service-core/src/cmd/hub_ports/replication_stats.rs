@@ -33,6 +33,6 @@ pub trait ReplicationStatsUpdates: Send + Sync {
 }
 
 /// Everything the hub offers, as the one object the process state holds; consumers upcast it to the narrow trait they need.
-pub trait ReplicationStatsHandle: ReplicationStatsReports + ReplicationNodeQueueStats + ReplicationStatsUpdates + Send + Sync {}
+pub trait ReplicationStatsHandle: HubAny + ReplicationStatsReports + ReplicationNodeQueueStats + ReplicationStatsUpdates + Send + Sync {}
 
-impl<T: ReplicationStatsReports + ReplicationNodeQueueStats + ReplicationStatsUpdates + Send + Sync> ReplicationStatsHandle for T {}
+impl<T: HubAny + ReplicationStatsReports + ReplicationNodeQueueStats + ReplicationStatsUpdates + Send + Sync> ReplicationStatsHandle for T {}

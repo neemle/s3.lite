@@ -13,7 +13,7 @@ fn in_a_day() -> Timestamp {
 }
 
 async fn pool_of(replication: &Replication) -> Arc<ReplicationPool> {
-    replication.server.app.repl.replication_pool.get_value().await.expect("the replication pool")
+    replication.server.app.repl.pool().await.expect("the replication pool")
 }
 
 fn options(replication: &Replication, resync_id: &str) -> ResyncOpts {
@@ -49,7 +49,7 @@ async fn a_resync_sends_the_versions_and_delete_markers_the_target_does_not_have
     ObjectLayer::delete_object(&*replication.server.objects(), &Ctx::background(), SOURCE, "gone", ObjectOptions { versioned: true, ..Default::default() }).await.expect("a delete marker");
     let pool = pool_of(&replication).await;
 
-    pool.resyncer.start(&Ctx::background(), replication.server.objects(), options(&replication, "first")).await.expect("start");
+    pool.start_resync(&Ctx::background(), replication.server.objects(), options(&replication, "first")).await.expect("start");
     let status = finished_resync(&replication, &pool, "first").await;
     assert_eq!(status.resync_status, RESYNC_COMPLETED);
     assert_eq!(status.failed_count, 0);
@@ -61,7 +61,7 @@ async fn a_resync_sends_the_versions_and_delete_markers_the_target_does_not_have
     // the status is on the drives, and a second resync has nothing left to send
     let stored = load_bucket_resync_metadata(&Ctx::background(), SOURCE, replication.server.objects()).await.unwrap();
     assert_eq!(stored.targets_map[&replication.arn].resync_status, RESYNC_COMPLETED);
-    pool.resyncer.start(&Ctx::background(), replication.server.objects(), options(&replication, "second")).await.expect("restart");
+    pool.start_resync(&Ctx::background(), replication.server.objects(), options(&replication, "second")).await.expect("restart");
     let second = finished_resync(&replication, &pool, "second").await;
     assert_eq!(second.replicated_count, 0, "{second:?}");
 
@@ -81,7 +81,7 @@ async fn an_object_the_target_refuses_is_counted_as_failed_by_the_resync() {
         receiver
     };
 
-    pool.resyncer.start(&Ctx::background(), replication.server.objects(), options(&replication, "failing")).await.expect("start");
+    pool.start_resync(&Ctx::background(), replication.server.objects(), options(&replication, "failing")).await.expect("start");
     let status = finished_resync(&replication, &pool, "failing").await;
     assert_eq!(status.failed_count, 1, "{status:?}");
     assert_eq!(status.replicated_count, 1, "{status:?}");
@@ -101,7 +101,7 @@ async fn a_resync_that_cannot_start_says_why() {
     let pool = pool_of(&replication).await;
     let refused = |resync: ResyncOpts| {
         let (ctx, objects, pool) = (ctx.clone(), objects.clone(), pool.clone());
-        async move { pool.resyncer.start(&ctx, objects, resync).await.unwrap_err().to_string() }
+        async move { pool.start_resync(&ctx, objects, resync).await.unwrap_err().to_string() }
     };
     assert!(refused(ResyncOpts { bucket: String::new(), ..options(&replication, "x") }).await.contains("bucket name is empty"));
     assert!(refused(ResyncOpts { arn: String::new(), ..options(&replication, "x") }).await.contains("ARN specified for resync is empty"));

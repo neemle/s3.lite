@@ -65,12 +65,12 @@ impl Pair {
 }
 
 pub fn target_system(server: &TestServer) -> Arc<BucketTargetSys> {
-    server.app.repl.bucket_target_sys.read().clone().expect("bucket target system")
+    server.app.repl.targets()
 }
 
 /// The replication pool the server started.
 pub fn pool_of(server: &TestServer) -> Arc<ReplicationPool> {
-    server.app.repl.replication_pool.get_non_blocking().expect("the replication pool")
+    server.app.repl.pool_now().expect("the replication pool")
 }
 
 /// The context of a request of the given caller for an object of the source bucket.

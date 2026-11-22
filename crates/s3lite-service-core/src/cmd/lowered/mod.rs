@@ -234,7 +234,7 @@ pub(crate) use cmd_tier_part_03_load_tier_config::*;
 mod cmd_tier_sweeper;
 pub use cmd_tier_sweeper::*;
 mod cmd_veeam_sos_api;
-pub(crate) use cmd_veeam_sos_api::*;
+pub use cmd_veeam_sos_api::*;
 mod cmd_warm_backend;
 pub use cmd_warm_backend::*;
 mod cmd_warm_backend_azure;

@@ -83,7 +83,7 @@ impl Pair {
             ..Default::default()
         };
         adjust(&mut target);
-        let targets = source.state.repl.bucket_target_sys.read().clone().expect("bucket target system");
+        let targets = source.state.repl.bucket_target_sys.svc_arc().expect("bucket target system");
         let (arn, _) = targets.get_remote_arn(&bucket, Some(&target), "deployment");
         target.arn = arn.clone();
         targets.set_target(&Ctx::background(), &bucket, &target, false).await.expect("the remote bucket is reachable and versioned");

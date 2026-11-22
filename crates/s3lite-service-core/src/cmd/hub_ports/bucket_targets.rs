@@ -28,6 +28,7 @@ pub trait RemoteTargetAdministration: Send + Sync {
 
 /// Is the remote endpoint reachable; remember that it was not.
 pub trait RemoteTargetHealth: Send + Sync {
+    fn is_offline(&self, endpoint: &url::Url) -> bool;
     fn mark_offline(&self, endpoint: &url::Url);
     fn health_stats(&self) -> HashMap<String, EpHealth>;
 }
@@ -37,6 +38,13 @@ pub trait SitePeerTargetArns: Send + Sync {
     fn get_remote_arn_for_peer(&self, bucket: &str, peer: &admin_types::PeerInfo) -> String;
 }
 
+/// Are the destinations of a bucket's replication config usable (the check the bucket API and site replication make before they store it).
+#[async_trait::async_trait]
+pub trait RemoteTargetValidation: Send + Sync {
+    /// Answers whether one destination is this very server, and the first problem found (`NO_ERROR` when none).
+    async fn validate_replication_destination(&self, ctx: &Ctx, bucket: &str, r_cfg: &crate::internal::bucket::replication::Config, options: Option<&ValidateReplicationDestinationOptions>) -> (bool, APIError);
+}
+
 /// The registry lock the callers hold across a read-modify-write of the targets.
 pub trait RemoteTargetLocks: Send + Sync {
     fn r_lock(&self) -> parking_lot::RwLockReadGuard<'_, ()>;
@@ -44,6 +52,6 @@ pub trait RemoteTargetLocks: Send + Sync {
 }
 
 /// Everything the hub offers, as the one object the process state holds; consumers upcast it to the narrow trait they need.
-pub trait BucketTargetsHandle: RemoteTargetCatalog + RemoteTargetAdministration + RemoteTargetHealth + SitePeerTargetArns + RemoteTargetLocks + Send + Sync {}
+pub trait BucketTargetsHandle: HubAny + RemoteTargetCatalog + RemoteTargetAdministration + RemoteTargetHealth + SitePeerTargetArns + RemoteTargetLocks + RemoteTargetValidation + Send + Sync {}
 
-impl<T: RemoteTargetCatalog + RemoteTargetAdministration + RemoteTargetHealth + SitePeerTargetArns + RemoteTargetLocks + Send + Sync> BucketTargetsHandle for T {}
+impl<T: HubAny + RemoteTargetCatalog + RemoteTargetAdministration + RemoteTargetHealth + SitePeerTargetArns + RemoteTargetLocks + RemoteTargetValidation + Send + Sync> BucketTargetsHandle for T {}

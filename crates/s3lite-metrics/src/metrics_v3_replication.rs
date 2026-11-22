@@ -78,7 +78,7 @@ pub(crate) static REPLICATION_MRF_DROPPED_BYTES_MD: LazyLock<MetricDescriptor> =
 /// loadClusterReplicationMetrics - `MetricsLoaderFn` for cluster replication metrics
 /// such as transfer rate and objects queued.
 pub(crate) fn load_cluster_replication_metrics(app: &AppState, _ctx: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
-    app.repl.replication_stats.load_full().iter().for_each(|state| set_queue_metrics(metrics, &state.get_node_queue_stats_summary()));
+    app.repl.replication_stats.clone().iter().for_each(|state| set_queue_metrics(metrics, &state.get_node_queue_stats_summary()));
     Ok(())
 }
 

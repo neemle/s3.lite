@@ -23,13 +23,13 @@ s3lite_state::state_struct! {
     /// Bucket and site replication, bucket targets, bandwidth monitor, transports.
     pub struct ReplState {
         /// Was `static globalReplicationPool`.
-        pub replication_pool: LazyLock<once::Singleton<ReplicationPool>> = LazyLock::new(once::new_singleton::<ReplicationPool>);
+        pub replication_pool: LazyLock<once::Singleton<dyn ReplicationPoolHandle>> = LazyLock::new(once::new_singleton::<dyn ReplicationPoolHandle>);
         /// Was `static globalReplicationStats`.
-        pub replication_stats: arc_swap::ArcSwapOption<ReplicationStats> = arc_swap::ArcSwapOption::const_empty();
+        pub replication_stats: Svc<dyn ReplicationStatsHandle> = Svc::new();
         /// Was `static globalBucketMonitor`.
         pub bucket_monitor: Svc<bandwidth::Monitor> = Svc::new();
         /// Was `static globalBucketTargetSys`.
-        pub bucket_target_sys: Svc<BucketTargetSys> = Svc::new();
+        pub bucket_target_sys: Svc<dyn BucketTargetsHandle> = Svc::new();
         /// Cluster replication manager.
         /// Was `static globalSiteReplicationSys`.
         pub site_replication_sys: LazyLock<Svc<dyn SiteReplicationHandle>> = LazyLock::new(|| Svc::with(Arc::new(DisabledSiteReplication)));

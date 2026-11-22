@@ -62,7 +62,7 @@ impl SiteResyncRun<'_> {
         target.reset_id = self.status.resync_id.clone();
         self.site.save_bucket_target(self.replication, bucket, &target).await.map_err(failure)?;
         let resync_options = ResyncOpts { bucket: bucket.to_string(), arn: target_arn, resync_id: self.status.resync_id.clone(), ..Default::default() };
-        self.replication.replication_pool.get_value().await.unwrap().resyncer.start(&GLOBAL_CONTEXT, self.obj_api.clone(), resync_options).await.map_err(failure)
+        self.replication.replication_pool.get_value().await.unwrap().start_resync(&GLOBAL_CONTEXT, self.obj_api.clone(), resync_options).await.map_err(failure)
     }
 }
 
@@ -147,7 +147,7 @@ impl SiteReplicationSys {
         result.buckets = self.clear_reset_ids(replication, &status.resync_id).await;
 
         // Configuration errors must not leave active or queued buckets running.
-        replication.replication_pool.get_value().await.unwrap().resyncer.cancel_resync_id(&status.resync_id).await;
+        replication.replication_pool.get_value().await.unwrap().cancel_resync_id(&status.resync_id).await;
         status.status = RESYNC_CANCELED;
         status.last_update = utc_now();
         for bucket_status in status.bucket_statuses.values_mut() {

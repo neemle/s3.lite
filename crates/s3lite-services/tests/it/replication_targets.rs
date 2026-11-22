@@ -7,7 +7,7 @@ use std::sync::Arc;
 const VERSIONING_ENABLED: &str = "<VersioningConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Status>Enabled</Status></VersioningConfiguration>";
 
 fn system(replication: &Replication) -> Arc<BucketTargetSys> {
-    replication.server.app.repl.bucket_target_sys.read().clone().expect("the bucket target system")
+    replication.server.app.repl.targets()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

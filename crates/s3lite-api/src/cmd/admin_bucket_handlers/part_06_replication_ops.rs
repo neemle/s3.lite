@@ -240,14 +240,14 @@ impl AdminAPIHandlers {
 
     /// Starts the resync of the bucket to the target.
     async fn start_resync(&self, call: &AdminCall, object_api: Arc<dyn ObjectLayer>, plan: &ResetPlan) -> Step<()> {
-        let pool = self.app.repl.replication_pool.get_value().await.expect("the replication pool is set once by the boot, with a value");
+        let pool = self.app.repl.pool().await.expect("the replication pool is set once by the boot, with a value");
         let options = ResyncOpts {
             bucket: plan.bucket.clone(),
             arn: plan.arn.clone(),
             resync_id: plan.reset_id.clone(),
             resync_before: plan.before,
         };
-        pool.resyncer.start(&call.ctx, object_api, options).await.map_err(|error| bad_request(call, &plan.bucket, error.to_string()))
+        pool.start_resync(&call.ctx, object_api, options).await.map_err(|error| bad_request(call, &plan.bucket, error.to_string()))
     }
 
     // ResetBucketReplicationStatusHandler - GET /api/v1/buckets/{bucket}/replication/reset-status?arn=: the status of

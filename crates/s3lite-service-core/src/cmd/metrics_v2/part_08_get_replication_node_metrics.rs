@@ -63,7 +63,7 @@ use s3lite_admin_types as admin_types;
 //// The queue, worker and transfer metrics of the replication of this node (published at cluster level, common to bucket
 /// replication and site replication).
 fn replication_queue_metrics(app: &AppState) -> Vec<MetricV2> {
-    app.repl.replication_stats.load_full().map(|replication_stats| queue_metrics(&replication_stats.get_node_queue_stats_summary())).unwrap_or_default()
+    app.repl.replication_stats.clone().map(|replication_stats| queue_metrics(&replication_stats.get_node_queue_stats_summary())).unwrap_or_default()
 }
 
 /// The metrics of the replication queue of a node: workers, queued and transferred volume, the most recent failures.
@@ -93,7 +93,7 @@ fn queue_metrics(queue: &ReplQNodeStats) -> Vec<MetricV2> {
 
 /// The metrics of the links to the replication targets, one set per endpoint.
 fn replication_link_metrics(app: &AppState) -> Vec<MetricV2> {
-    link_metrics(&app.repl.bucket_target_sys.read().clone().unwrap().health_stats())
+    link_metrics(&app.repl.bucket_target_sys.svc_arc().unwrap().health_stats())
 }
 
 /// The metrics of the links given what the health checks found of each endpoint.

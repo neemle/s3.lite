@@ -54,7 +54,7 @@ async fn the_failed_objects_a_node_saved_are_healed_from_its_file_and_an_object_
     schedule_replication(bed.server.app, &Ctx::background(), info.clone(), decision, replication::OBJECT_REPLICATION_TYPE).await;
     bed.wait_for_status("failed", "FAILED").await;
     bed.remote.clear_failures();
-    let pool = bed.server.app.repl.replication_pool.get_non_blocking().expect("the replication pool");
+    let pool = bed.server.app.repl.pool_now().expect("the replication pool");
     let ctx = Ctx::background();
     let entry = |object: &str, version_id: &str| (version_id.to_string(), MRFReplicateEntry { bucket: SOURCE.to_string(), object: object.to_string(), sz: 4, ..Default::default() });
     let entries: HashMap<String, MRFReplicateEntry> = HashMap::from([entry("failed", &info.version_id), entry("gone", "00000000-0000-4000-8000-0000000000aa")]);
