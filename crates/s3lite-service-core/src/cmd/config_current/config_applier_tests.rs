@@ -1,5 +1,6 @@
 //! The CoreDNS lookup of the first configuration load, which needs an etcd client: here one over a backend that answers
 //! nothing, so that the lookup meets a store that is there or fails to connect, without a cluster.
+use super::*;
 use crate::*;
 use crate::cmd::AppState;
 use std::sync::Arc;

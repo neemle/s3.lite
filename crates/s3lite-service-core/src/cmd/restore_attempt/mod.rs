@@ -3,5 +3,5 @@ mod part_02_impl_erasure_objects;
 pub use part_02_impl_erasure_objects::*;
 mod part_03_impl_erasure_server_pools;
 mod part_01_restore_attempt_key;
-pub mod tests;
+mod tests;
 pub use part_01_restore_attempt_key::*;

@@ -1,5 +1,6 @@
 //! The counters and latencies of the data scanner: what each kind of measurement adds, what the report of the admin API shows,
 //! and the bounds of the lookups.
+use super::*;
 use crate::*;
 use crate::cmd::AppState;
 use s3lite_types::reloc::usage_cache::CurrentScannerCycle;

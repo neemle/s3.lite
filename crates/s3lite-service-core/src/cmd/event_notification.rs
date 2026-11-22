@@ -1,5 +1,7 @@
 //! PORT OF go-src/cmd/event-notification.go (260 lines)
 #![warn(unused_must_use)]
+use super::*;
+use crate::prelude::*;
 use crate::cmd::AppState;
 use crate::cmd::EventNotifier;
 use std::collections::HashMap;

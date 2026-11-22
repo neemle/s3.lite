@@ -1,5 +1,8 @@
 //! Which restore attempt owns a generation of a version, what heal may copy of a restore status and what makes two entries
 //! of a version differ in their restore fields only.
+use super::super::*;
+use super::*;
+use crate::prelude::*;
 use crate::cmd::RestoreAttemptGeneration;
 use crate::*;
 use crate::cmd::AppState;

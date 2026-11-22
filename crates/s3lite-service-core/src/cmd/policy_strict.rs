@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/policy-strict.go (159 lines)
 #![warn(unused_must_use)]
+use crate::prelude::*;
 use anyhow::Result;
 use crate::cmd::validate_strict_iam_policy_wire;
 use s3lite_policy::domain::policy;
