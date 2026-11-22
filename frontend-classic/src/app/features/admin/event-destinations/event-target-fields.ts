@@ -94,6 +94,11 @@ const DATABASE: readonly FieldDef[] = [
     true,
   ),
   FORMAT,
+  number(
+    'max_open_connections',
+    'Max open connections',
+    "Maximum number of open connections to the database, defaults to '2'",
+  ),
   ...COMMON,
 ];
 
@@ -138,6 +143,26 @@ const KAFKA: readonly FieldDef[] = [
     'Path to client key for mTLS authorization',
   ),
   text('version', 'Version', "Version of the Kafka cluster e.g '2.2.0'"),
+  text(
+    'compression_codec',
+    'Compression codec',
+    'One of none, snappy, gzip, lz4 or zstd',
+  ),
+  number(
+    'compression_level',
+    'Compression level',
+    'Compression level of the Kafka cluster',
+  ),
+  number(
+    'batch_size',
+    'Batch size',
+    'Batch size of the events; used only when a queue directory is set',
+  ),
+  text(
+    'batch_commit_timeout',
+    'Batch commit timeout',
+    'Commit timeout of the batch, e.g. 5s; used only when the batch size is above 1',
+  ),
   ...COMMON,
 ];
 
@@ -171,6 +196,16 @@ const AMQP: readonly FieldDef[] = [
     'auto_deleted',
     'Auto Deleted',
     "Auto delete queue when 'on' and there are no consumers",
+  ),
+  onOff(
+    'immediate',
+    'Immediate',
+    "Return messages that cannot be delivered to a consumer straight away when 'on', default is 'off'",
+  ),
+  onOff(
+    'publisher_confirms',
+    'Publisher confirms',
+    "Enable consumer acknowledgement and publisher confirms, use this along with a queue directory for guaranteed delivery",
   ),
   number(
     'delivery_mode',
@@ -216,22 +251,18 @@ const NATS: readonly FieldDef[] = [
     'Ping Interval',
     'Client ping commands interval in s,m,h,d',
   ),
-  onOff('streaming', 'Streaming', "Set to 'on' to use streaming NATS server"),
   onOff(
-    'streaming_async',
-    'Streaming async',
-    "Set to 'on' to enable asynchronous publish",
+    'tls_handshake_first',
+    'TLS handshake first',
+    "Set to 'on' to perform the TLS handshake before waiting for the server info",
   ),
-  number(
-    'streaming_max_pub_acks_in_flight',
-    'Max publish ACKs in flight',
-    'Messages sent before ACK',
-  ),
+  onOff('jetstream', 'JetStream', "Set to 'on' to publish to JetStream"),
   text(
-    'streaming_cluster_id',
-    'Streaming Cluster ID',
-    'Unique ID for NATS streaming cluster',
+    'user_credentials',
+    'User credentials',
+    'Path to the NATS user credentials (.creds) file for JWT authentication',
   ),
+  secret('nkey_seed', 'NKey seed', 'NKey seed for NATS authentication'),
   text(
     'cert_authority',
     'Cert Authority',
@@ -262,6 +293,8 @@ const ELASTICSEARCH: readonly FieldDef[] = [
     true,
   ),
   FORMAT,
+  text('username', 'Username', 'Username for Elasticsearch basic-auth'),
+  secret('password', 'Password', 'Password for Elasticsearch basic-auth'),
   ...COMMON,
 ];
 
@@ -278,6 +311,7 @@ const REDIS: readonly FieldDef[] = [
     'Redis key to store/update events, key is auto-created',
     true,
   ),
+  text('user', 'User', 'Redis server user for the auth'),
   secret('password', 'Password', 'Redis server password'),
   ...COMMON,
 ];
@@ -293,6 +327,12 @@ const WEBHOOK: readonly FieldDef[] = [
     'auth_token',
     'Auth Token',
     'Opaque string or JWT authorization token',
+  ),
+  text('client_cert', 'Client Cert', 'Client cert for Webhook mTLS auth'),
+  text(
+    'client_key',
+    'Client Key',
+    'Client cert key for Webhook mTLS authorization',
   ),
   ...COMMON,
 ];
