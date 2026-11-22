@@ -240,7 +240,6 @@ pub use metrics_v3_system_drive::*;
 pub mod metrics_v3_types;
 pub use metrics_v3_types::*;
 pub mod local_locker;
-pub use local_locker::*;
 pub mod namespace_lock;
 pub use namespace_lock::*;
 pub mod encryption_v1;

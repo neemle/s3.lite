@@ -29,7 +29,7 @@ pub enum KeyState {
 
 /// ReportItem is one line of what the bootstrap did (or found). It never carries a secret.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum ReportItem {
+pub enum ReportItem {
     BucketCreated(String),
     BucketExists(String),
     KeyCreated(String),

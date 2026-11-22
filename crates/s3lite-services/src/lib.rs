@@ -13,9 +13,9 @@ pub mod cmd {
     pub use s3lite_service_core::cmd::*;
     pub use s3lite_object_support::*;
     pub use s3lite_event_notification::*;
-    pub use s3lite_listing::*;
+    
     pub use s3lite_api_vocabulary::*;
-    pub use s3lite_request_auth::*;
+    
     
     pub use s3lite_metrics::*;
     pub use s3lite_scanner::*;

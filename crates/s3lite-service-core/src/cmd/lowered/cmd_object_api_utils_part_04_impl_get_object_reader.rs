@@ -10,6 +10,7 @@ use s3lite_types::cmd::DiskInfoOptions;
 use s3lite_types::cmd::ObjectInfo;
 use std::sync::Arc;
 
+#[allow(async_fn_in_trait)]
 pub trait ObjectInfoCompressionIndex {
     async fn compression_index_decrypt(&self, config: &'static ConfigState, input: &[u8], headers: &::http::HeaderMap) -> Result<Vec<u8>>;
 }

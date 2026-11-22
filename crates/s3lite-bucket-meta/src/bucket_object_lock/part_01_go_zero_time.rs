@@ -28,11 +28,6 @@ pub fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
     timestamp.is_zero()
 }
 
-// time.Parse(time.RFC3339Nano, s)
-pub fn parse_rfc3339_nano(text: &str) -> Result<Timestamp> {
-    Ok(Timestamp(DateTime::parse_from_rfc3339(text)?.with_timezone(&Utc)))
-}
-
 // t.Format(time.RFC3339Nano)
 pub fn format_rfc3339_nano(timestamp: &Timestamp) -> String {
     timestamp.to_rfc3339_opts(SecondsFormat::AutoSi, true)
