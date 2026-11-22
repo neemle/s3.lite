@@ -80,7 +80,7 @@ pub fn is_err_ignored(err: &Error, ignored_errs: &[&dyn s3lite_errkit::ErrMatch]
 }
 
 // IsErr returns whether given error is exact error.
-pub(crate) fn is_err(err: &Error, errs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
+pub fn is_err(err: &Error, errs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
     for exact_err in errs.iter() {
         if exact_err.matches(err) {
             return true;
@@ -118,7 +118,7 @@ pub fn object_err_view<'a>(err: &'a Error, parameters: &[&str]) -> ObjectErrView
 }
 
 // respToObjectError is the object layer error that `err` converts to, or None when `err` is kept as it is.
-pub(crate) fn resp_to_object_error(err: &Error, parameters: &[&str]) -> Option<Error> {
+pub fn resp_to_object_error(err: &Error, parameters: &[&str]) -> Option<Error> {
     let [bucket, object, version_id] = [0, 1, 2].map(|i| parameters.get(i).copied().unwrap_or(""));
     if xnet::is_network_or_host_down(err, false) {
         return Some(Error::new(BackendDown { err: err.to_string() }));
@@ -249,6 +249,6 @@ pub fn is_max_object_size(size: i64) -> bool {
 }
 
 // Check if part size is more than or equal to minimum allowed size.
-pub(crate) fn is_min_allowed_part_size(size: i64) -> bool {
+pub fn is_min_allowed_part_size(size: i64) -> bool {
     size >= GLOBAL_MIN_PART_SIZE
 }

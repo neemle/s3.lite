@@ -16,34 +16,6 @@ use s3lite_admin_types as admin_types;
 use crate::internal::logger;
 use tokio::sync::mpsc;
 
-pub(crate) const BG_HEALING_UUID: &str = "0000-0000-0000-0000";
-
-// NewBgHealSequence creates a background healing sequence
-// operation which scans all objects and heal them.
-pub(crate) fn new_bg_heal_sequence(app: &'static AppState) -> Arc<HealSequence> {
-    let req_info = logger::ReqInfo { api: "BackgroundHeal".to_string(), ..Default::default() };
-    let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info).child();
-
-    let (sender, receiver) = mpsc::channel(1); // TODO(port): unbuffered Go channel; tokio mpsc needs capacity >= 1
-
-    Arc::new(HealSequence {
-        object: String::new(),
-        client_address: String::new(),
-        force_started: false,
-        traverse_and_heal_done_ch: HealDoneCh { tx: parking_lot::Mutex::new(Some(sender)), rx: tokio::sync::Mutex::new(receiver) },
-        mutex: parking_lot::RwLock::new(background_heal_state()),
-        start_time: utc_now(),
-        client_token: BG_HEALING_UUID.to_string(),
-        // run-background heal with reserved bucket
-        bucket: SYS_RESERVED_BUCKET.to_string(),
-        cancel_ctx: ctx.clone(),
-        ctx,
-        report_progress: false,
-        heal: &app.heal,
-        app,
-    })
-}
-
 // The state of a background healing sequence that has not started.
 pub(crate) fn background_heal_state() -> HealSequenceState {
     let settings = admin_types::HealOpts {
@@ -69,7 +41,7 @@ pub(crate) fn background_heal_state() -> HealSequenceState {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct HealEntryResult {
+pub struct HealEntryResult {
     pub bytes: u64,
     pub success: bool,
     pub skipped: bool,
@@ -83,15 +55,15 @@ impl HealEntryResult {
         HealEntryResult { entry_done: true, name, ..Default::default() }
     }
 
-    pub(crate) fn success(bytes: u64) -> Self {
+    pub fn success(bytes: u64) -> Self {
         HealEntryResult { bytes, success: true, ..Default::default() }
     }
 
-    pub(crate) fn failure(bytes: u64) -> Self {
+    pub fn failure(bytes: u64) -> Self {
         HealEntryResult { bytes, ..Default::default() }
     }
 
-    pub(crate) fn skipped(bytes: u64) -> Self {
+    pub fn skipped(bytes: u64) -> Self {
         HealEntryResult { bytes, skipped: true, ..Default::default() }
     }
 }

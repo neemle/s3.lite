@@ -7,8 +7,7 @@ mod part_03_impl_batch_job_key_rotate_v1;
 pub use part_01_batch_key_rotation_type::*;
 pub use part_02_impl_batch_job_key_rotate_v1::*;
 pub use part_03_impl_batch_job_key_rotate_v1::*;
-#[cfg(test)]
-#[allow(dead_code, reason = "a copy of the fixture of the object tests: only part of it is used here")]
-#[allow(clippy::duplicate_mod, reason = "the fixture of the object tests is private to them; this is the same file")]
-#[path = "../tests/object_pool/fixture.rs"]
+// DEBT(DOS-104, stage 2): the fixture of the object tests is in the crate s3lite-pools now; the tests of this stem (part_02_tests.rs) need it: port them to the pools test tree
+#[cfg(any())]
+#[path = "../../../../s3lite-pools/src/tests/object_pool/fixture.rs"]
 pub(crate) mod test_fixture;

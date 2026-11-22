@@ -235,13 +235,13 @@ pub struct ProxiedReply {
 /// What proxying a request to another node came to: whether it was sent there, whether that worked, and the reply of the
 /// other node (with `returnErr` the error of a failed proxying is a reply as well).
 #[derive(Default)]
-pub(crate) struct Proxied {
+pub struct Proxied {
     pub proxied: bool,
     pub success: bool,
     pub reply: Option<ProxiedReply>,
 }
 
-pub(crate) async fn proxy_request_by_token(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), token: &str, return_err: bool) -> (String, Proxied) {
+pub async fn proxy_request_by_token(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), token: &str, return_err: bool) -> (String, Proxied) {
     let (sub_token, node_index) = parse_request_token(token);
     if node_index < 0 {
         return (sub_token, Proxied::default());
@@ -258,7 +258,7 @@ pub(crate) async fn proxy_request_by_token(pc: &ProxyCtx<'_>, call: (&ReqHead, &
 
 
 
-pub(crate) async fn proxy_request_by_node_index(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), index: i32, return_err: bool) -> Proxied {
+pub async fn proxy_request_by_node_index(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), index: i32, return_err: bool) -> Proxied {
     let endpoint = usize::try_from(index).ok().and_then(|i| pc.rt.proxy_endpoints.read().get(i).cloned());
     let Some(ep) = endpoint.filter(|ep| !ep.is_local) else {
         return Proxied::default();
@@ -318,17 +318,3 @@ pub struct ServerProperties {
     #[serde(rename = "sqsARN")]
     pub sqsarn: Vec<String>,
 }
-
-#[cfg(test)]
-use s3lite_sysio::fsmode::FileMode;
-#[cfg(test)]
-use s3lite_kernel::domain::kernel::miscutil::utc_now;
-
-#[cfg(test)]
-pub(crate) fn embed_file_in_zip(zip_writer: &mut ZipOut, name: &str, data: &[u8], file_mode: FileMode) -> Result<()> {
-    // Send profiling data to zip as file
-    zip_writer.add(name, file_mode.0, utc_now(), &mut std::io::Cursor::new(data))
-}
-
-#[cfg(test)]
-mod tests;

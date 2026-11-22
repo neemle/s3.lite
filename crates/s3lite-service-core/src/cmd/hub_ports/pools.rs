@@ -44,7 +44,49 @@ pub trait PoolAdministrationHandle: PoolRebalanceRunner + PoolDecommissionContro
 
 impl<T: PoolRebalanceRunner + PoolDecommissionControl + PoolRebalanceControl + PoolInventory + Send + Sync> PoolAdministrationHandle for T {}
 
-/// The pool administration of an object layer, when it is the pooled one (the typed answer to Go's `.(*erasureServerPools)`).
-pub fn pool_administration(object_layer: &dyn ObjectLayer) -> Option<&dyn PoolAdministrationHandle> {
-    object_layer.as_any().downcast_ref::<ErasureServerPools>().map(|pools| pools as &dyn PoolAdministrationHandle)
+/// Removing the remote object of a tier journal entry or of an expired free version, after the ownership check.
+#[async_trait::async_trait]
+pub trait TierRemoteOwnership: Send + Sync {
+    async fn delete_tier_tuple(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: TierRemoteTuple) -> Result<()>;
+}
+
+/// Maintenance the scanner and the listing host ask of the pool layer.
+#[async_trait::async_trait]
+pub trait PoolsMaintenance: Send + Sync {
+    /// Removes `prefix` of `bucket` from every pool.
+    async fn delete_all(&self, ctx: &Ctx, bucket: &str, prefix: &str);
+    /// Sweeps the purge records of the delete markers that every pool has finished.
+    async fn sweep_purged_markers(&self, ctx: &Ctx);
+    /// Deletes the bucket path on every peer (the answer is ignored).
+    async fn delete_bucket_on_peers(&self, path: &str);
+    /// The usage of the prefixes of a bucket, from the usage caches of the sets of all pools.
+    async fn load_prefix_usage(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str) -> Result<std::collections::HashMap<String, u64>>;
+}
+
+/// What the batch key rotation asks of the pool layer when there are several pools: the copy of a version in each pool, the
+/// pool states, and the rewrite in the pool that holds the copy that was read.
+#[async_trait::async_trait]
+pub trait BatchRotatePools: Send + Sync {
+    /// The version as all its copies describe it (the merged copy carries the newest object lock and tags); `version` itself with a single pool.
+    async fn batch_authoritative_version(&self, ctx: &Ctx, bucket: &str, object: &str, version: ObjectInfo) -> Result<ObjectInfo>;
+    /// The same for a version opened for reading; takes the read lock of the object itself.
+    async fn batch_authoritative_read(&self, ctx: &Ctx, bucket: &str, object: &str, version: ObjectInfo) -> Result<ObjectInfo>;
+    /// The version a rotation rewrites and the pool of the copy that was read; none with a single pool.
+    async fn batch_rotate_read(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<Option<(ObjectInfo, i64)>>;
+    /// Opens the copy of the version in `pool`.
+    async fn open_pool_source(&self, pool: usize, bucket: &str, object: &str, options: ObjectOptions) -> Result<GetObjectReader>;
+    /// Is a decommission or a rebalance moving the pool.
+    fn pool_is_moving(&self, pool: usize) -> bool;
+    /// Rewrites the copy in `pool` (the pool layer would route it by the latest version of the key).
+    async fn copy_in_pool(&self, pool: usize, bucket: &str, object: &str, src_info: ObjectInfo, src_opts: ObjectOptions, dst_opts: ObjectOptions) -> Result<()>;
+}
+
+/// Everything the pool layer offers its consumers, as the one object the process state holds (`app.infra.pools`).
+pub trait PoolsHandle: HubAny + PoolAdministrationHandle + TierRemoteOwnership + PoolsMaintenance + BatchRotatePools + Send + Sync {}
+
+impl<T: HubAny + PoolAdministrationHandle + TierRemoteOwnership + PoolsMaintenance + BatchRotatePools + Send + Sync> PoolsHandle for T {}
+
+/// The pool layer of the process, when the object layer is the pooled one (the typed answer to Go's `.(*erasureServerPools)`).
+pub fn pool_layer(app: &AppState) -> Option<Arc<dyn PoolsHandle>> {
+    app.infra.pools.clone()
 }

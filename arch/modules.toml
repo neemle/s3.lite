@@ -1374,7 +1374,7 @@ R3 = ["s3lite-http", "s3lite-logger", "s3lite-hash", "s3lite-s3select"]
 R4 = ["s3lite-logsink", "s3lite-crypto", "s3lite-bucket-rules", "s3lite-etcd", "s3lite-idp", "s3lite-notify"]
 R5 = ["s3lite-types", "s3lite-ports", "s3lite-rpc-proto", "s3lite-state"]
 R6 = ["s3lite-metacache", "s3lite-xl-storage", "s3lite-grid", "s3lite-rpc-client", "s3lite-erasure", "s3lite-service-core"]
-R7 = ["s3lite-object-support", "s3lite-tier", "s3lite-metrics", "s3lite-iam", "s3lite-bucket-meta", "s3lite-notify-svc", "s3lite-replication", "s3lite-site-repl", "s3lite-ilm", "s3lite-scanner", "s3lite-heal", "s3lite-batch", "s3lite-cluster", "s3lite-telemetry", "s3lite-objsvc", "s3lite-services"]
+R7 = ["s3lite-object-support", "s3lite-tier", "s3lite-metrics", "s3lite-pools", "s3lite-iam", "s3lite-bucket-meta", "s3lite-notify-svc", "s3lite-replication", "s3lite-site-repl", "s3lite-ilm", "s3lite-scanner", "s3lite-heal", "s3lite-batch", "s3lite-cluster", "s3lite-telemetry", "s3lite-objsvc", "s3lite-services"]
 R8 = ["s3lite-api", "s3lite-web", "s3lite-s3-api", "s3lite-admin-api", "s3lite-sts-api", "s3lite-internode-api", "s3lite-metrics-api", "s3lite-health-api"]
 R9 = ["s3lite-app", "s3lite"]
 

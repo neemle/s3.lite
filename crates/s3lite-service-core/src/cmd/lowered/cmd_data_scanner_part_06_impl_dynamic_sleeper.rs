@@ -81,15 +81,15 @@ impl DynamicSleeper {
 }
 
 // ILMExpiry - audit trail for ILM expiry
-pub(crate) const ILM_EXPIRY: &str = "ilm:expiry";
+pub const ILM_EXPIRY: &str = "ilm:expiry";
 
 // ILMFreeVersionDelete - audit trail for ILM free-version delete
 pub(crate) const ILM_FREE_VERSION_DELETE: &str = "ilm:free-version-delete";
 
 // ILMTransition - audit trail for ILM transitioning.
-pub(crate) const ILM_TRANSITION: &str = " ilm:transition";
+pub const ILM_TRANSITION: &str = " ilm:transition";
 
-pub(crate) fn audit_log_lifecycle(runtime: &RuntimeState, ctx: &Ctx, oi: ObjectInfo, (event, tags): (&str, HashMap<String, String>), trace_fn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>) {
+pub fn audit_log_lifecycle(runtime: &RuntimeState, ctx: &Ctx, oi: ObjectInfo, (event, tags): (&str, HashMap<String, String>), trace_fn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>) {
     let mut api_name = String::new();
     match event {
         ILM_EXPIRY => {

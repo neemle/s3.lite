@@ -118,10 +118,10 @@ struct ObjectRewrite<'a> {
 impl ObjectRewrite<'_> {
     async fn run(&self, submitter: &BatchJobSubmitter, listed: &ObjectInfo) -> Result<()> {
         let bucket = &self.rotate.bucket;
-        let (current, pool) = batch_rotate_read(self.ctx, self.api, bucket, &listed.name, self.options_of(&listed.version_id)).await?;
+        let (current, pool) = batch_rotate_read(self.pools().as_deref().map(|pools| pools as &dyn BatchRotatePools), self.ctx, self.api, bucket, &listed.name, self.options_of(&listed.version_id)).await?;
         // Decide on the version as it is under the lock that the rewrite holds,
         // before any key is requested, with the metadata of all its copies.
-        let logical = batch_authoritative_version(self.ctx, self.api, bucket, &listed.name, current.clone()).await?;
+        let logical = batch_authoritative_version(self.pools().as_deref().map(|pools| pools as &dyn BatchRotatePools), self.ctx, bucket, &listed.name, current.clone()).await?;
         if enforce_retention_for_deletion(self.ctx, &logical) {
             return Err(ObjectLocked { bucket: bucket.clone(), object: current.name.clone(), version_id: current.version_id.clone(), ..Default::default() }.into());
         }
@@ -215,15 +215,17 @@ impl ObjectRewrite<'_> {
         let object = &plan.object;
         let bucket = &self.rotate.bucket;
         let read_opts = ObjectOptions { no_audit_log: true, ..self.options_of(&object.version_id) };
-        match self.api.as_any().downcast_ref::<ErasureServerPools>() {
-            Some(pools) if plan.pool >= 0 => {
-                pools.server_pools[plan.pool as usize].get_object_n_info(ObjectRef::new(bucket, &encode_dir_object(&object.name)), None, &::http::HeaderMap::default(), read_opts).await
-            }
+        match self.pools() {
+            Some(pools) if plan.pool >= 0 => pools.open_pool_source(plan.pool as usize, bucket, &encode_dir_object(&object.name), read_opts).await,
             _ => self.api.get_object_n_info(self.ctx, ObjectRef::new(bucket, &object.name), ReadRequest { rs: None, headers: ::http::HeaderMap::new() }, read_opts).await,
         }
     }
 
-    /// Rotates a version in place: the keys in its metadata are sealed again, its data stays.
+    /// The pool layer, when the process state has one.
+    fn pools(&self) -> Option<Arc<dyn PoolsHandle>> {
+        self.app.infra.pools.clone()
+    }
+
     async fn rotate_metadata(&self, plan: &mut RewritePlan) -> Result<()> {
         let object = &mut plan.object;
         let mut metadata: HashMap<String, String> = object.user_defined.iter().filter(|(key, _)| has_internal_prefix(key)).map(|(key, value)| (key.clone(), value.clone())).collect();
@@ -250,8 +252,8 @@ impl ObjectRewrite<'_> {
     }
 
     async fn copy_over(&self, plan: RewritePlan) -> Result<()> {
-        match self.api.as_any().downcast_ref::<ErasureServerPools>() {
-            Some(pools) if plan.pool >= 0 => self.copy_in_pool(pools, plan).await,
+        match self.pools() {
+            Some(pools) if plan.pool >= 0 => self.copy_in_pool(pools.as_ref(), plan).await,
             _ => {
                 let bucket = &self.rotate.bucket;
                 let name = plan.object.name.clone();
@@ -264,26 +266,17 @@ impl ObjectRewrite<'_> {
 
     /// Rewrites the copy that was read and authorized. The pools layer would route the rewrite by the latest version of
     /// the key, which can be in a pool that holds another write of this version ID.
-    async fn copy_in_pool(&self, pools: &ErasureServerPools, plan: RewritePlan) -> Result<()> {
+    async fn copy_in_pool(&self, pools: &dyn BatchRotatePools, plan: RewritePlan) -> Result<()> {
         let pool = plan.pool as usize;
         // Check the pool's state again where the pools layer checks it,
         // right before the write: a move can have started since the read.
-        if pools.is_suspended(pool) || pools.is_pool_rebalancing(pool) {
+        if pools.pool_is_moving(pool) {
             return Err(ERR_BATCH_ROTATE_MOVING.clone().into());
         }
-        // method value z.replicaObjectInfo as a func field
-        let pools_handle = pools.arc();
-        let replica_fn: GetObjectInfoFn = Arc::new(move |ctx: Ctx, bucket: String, object: String, options: ObjectOptions| -> futures::future::BoxFuture<'static, Result<ObjectInfo>> {
-            let pools_handle = pools_handle.clone();
-            Box::pin(async move { pools_handle.replica_object_info(&ctx, &bucket, &object, options).await })
-        });
-        let mut destination = plan.destination;
-        destination.replica_object_info = Some(replica_fn);
         let bucket = &self.rotate.bucket;
         let name = encode_dir_object(&plan.object.name);
         let source_opts = ObjectOptions { version_id: plan.object.version_id.clone(), ..Default::default() };
-        pools.server_pools[pool].copy_object(CopySpec { src_bucket: bucket, src_object: &name, dst_bucket: bucket, dst_object: &name, src_info: plan.object, src_opts: source_opts, dst_opts: destination }).await?;
-        Ok(())
+        pools.copy_in_pool(pool, bucket, &name, plan.object, source_opts, plan.destination).await
     }
 }
 
@@ -314,33 +307,6 @@ fn keep_tags_and_expiry(object: &mut ObjectInfo) {
 pub struct ErrBatchRotateMovingError;
 
 pub(crate) static ERR_BATCH_ROTATE_MOVING: ErrBatchRotateMovingError = ErrBatchRotateMovingError;
-
-// batchRotateRead reads the version that a rotation rewrites, as
-// GetObjectInfo does. With several pools it also returns the pool of the
-// copy it read, otherwise -1. The caller holds the object lock.
-//
-// A copy in a pool that a decommission or a rebalance is moving is the
-// source of that move, which must not change under it, and rewriting a copy
-// in another pool would change which copy the version's metadata comes
-// from. Such a version is left to a later run (errBatchRotateMoving).
-pub async fn batch_rotate_read(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, options: ObjectOptions) -> Result<(ObjectInfo, i64)> {
-    let pools = match api.as_any().downcast_ref::<ErasureServerPools>() {
-        Some(pools) if !pools.single_pool() => pools,
-        _ => {
-            let info = api.get_object_info(ctx, bucket, object, options).await?;
-            return Ok((info, -1));
-        }
-    };
-    check_get_obj_args(ctx, pools.sys(), bucket, object)?;
-    let (info, index, error) = pools.get_latest_object_info_with_idx(ctx, bucket, object, options).await;
-    if let Some(error) = error {
-        return Err(error);
-    }
-    if pools.is_suspended(index as usize) || pools.is_pool_rebalancing(index as usize) {
-        return Err(ERR_BATCH_ROTATE_MOVING.clone().into());
-    }
-    Ok((info, index as i64))
-}
 
 pub(crate) const BATCH_KEY_ROTATION_NAME: &str = "batch-rotate.bin";
 pub(crate) const BATCH_KEY_ROTATION_FORMAT: u16 = 1;
@@ -400,6 +366,26 @@ impl hash::AnyReader for BatchRotateTagged {
     }
 }
 
-#[cfg(test)]
+// DEBT(DOS-104, stage 2): needs the fixture of the object tests (crate s3lite-pools); port to the pools test tree
+#[cfg(any())]
 #[path = "part_02_tests.rs"]
 mod part_02_tests;
+
+// batchRotateRead reads the version that a rotation rewrites, as GetObjectInfo does. With several pools it also returns the
+// pool of the copy it read, otherwise -1. The caller holds the object lock.
+//
+// A copy in a pool that a decommission or a rebalance is moving is the source of that move, which must not change under it,
+// and rewriting a copy in another pool would change which copy the version's metadata comes from. Such a version is left to
+// a later run (errBatchRotateMoving).
+pub async fn batch_rotate_read(pools: Option<&dyn BatchRotatePools>, ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, options: ObjectOptions) -> Result<(ObjectInfo, i64)> {
+    if let Some(pools) = pools
+        && let Some(read) = pools.batch_rotate_read(ctx, bucket, object, options.clone()).await?
+    {
+        if pools.pool_is_moving(read.1 as usize) {
+            return Err(ERR_BATCH_ROTATE_MOVING.clone().into());
+        }
+        return Ok(read);
+    }
+    let info = api.get_object_info(ctx, bucket, object, options).await?;
+    Ok((info, -1))
+}

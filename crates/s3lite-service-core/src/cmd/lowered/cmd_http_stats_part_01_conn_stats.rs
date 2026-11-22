@@ -56,7 +56,7 @@ impl ConnStats {
 }
 
 // Prepare new ConnStats structure
-pub(crate) fn new_conn_stats() -> Arc<ConnStats> {
+pub fn new_conn_stats() -> Arc<ConnStats> {
     Arc::new(ConnStats::default())
 }
 
@@ -68,7 +68,7 @@ pub struct BucketS3RXTX {
 
 // How a finished request counts in the error statistics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ResponseClass {
+pub enum ResponseClass {
     // Not an error: the response is only counted in the request total.
     Unrecorded,
     // 499 is a good error, shall be counted as canceled.
@@ -78,7 +78,7 @@ pub(crate) enum ResponseClass {
 }
 
 impl ResponseClass {
-    pub(crate) fn of_status(status_code: i32) -> Self {
+    pub fn of_status(status_code: i32) -> Self {
         if status_code == 0 {
             Self::Unrecorded
         } else if status_code == 499 {
@@ -119,7 +119,7 @@ pub struct BucketHTTPStats {
     pub http_stats: PLRwLock<HashMap<String, BucketHTTPAPIStats>>,
 }
 
-pub(crate) fn new_bucket_http_stats() -> Arc<BucketHTTPStats> {
+pub fn new_bucket_http_stats() -> Arc<BucketHTTPStats> {
     Arc::new(BucketHTTPStats::default())
 }
 
@@ -158,7 +158,7 @@ pub struct BucketConnStats {
     pub stats: PLRwLock<HashMap<String, BucketS3RXTX>>,
 }
 
-pub(crate) fn new_bucket_conn_stats() -> Arc<BucketConnStats> {
+pub fn new_bucket_conn_stats() -> Arc<BucketConnStats> {
     Arc::new(BucketConnStats::default())
 }
 
@@ -186,7 +186,7 @@ impl BucketConnStats {
     }
 
     // Return S3 total input bytes for input bucket
-    pub(crate) fn get_s3_in_out_bytes(&self) -> Option<HashMap<String, InOutBytes>> {
+    pub fn get_s3_in_out_bytes(&self) -> Option<HashMap<String, InOutBytes>> {
         let stats = self.stats.read();
 
         if stats.is_empty() {

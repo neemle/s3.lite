@@ -13,7 +13,7 @@ use std::sync::Arc;
 pub(crate) const AZURE_ACCESS_TIERS: [&str; 16] =
     ["Archive", "Cold", "Cool", "Hot", "P10", "P15", "P20", "P30", "P4", "P40", "P50", "P6", "P60", "P70", "P80", "Premium"];
 
-pub(crate) struct WarmBackendAzure {
+pub struct WarmBackendAzure {
     pub tier: CloudTier,
 }
 

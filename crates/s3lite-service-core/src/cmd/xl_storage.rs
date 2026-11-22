@@ -269,7 +269,7 @@ async fn scan_bucket_on_drive(app: &'static AppState, drive: &Arc<XlStorage>, ct
     Ok(data_usage_info)
 }
 
-pub(crate) async fn xl_storage_ns_scanner(app: &'static AppState, drive: &Arc<XlStorage>, ctx: &Ctx, request: NsScanRequest) -> Result<DataUsageCache> {
+pub async fn xl_storage_ns_scanner(app: &'static AppState, drive: &Arc<XlStorage>, ctx: &Ctx, request: NsScanRequest) -> Result<DataUsageCache> {
     let svc = ScannerService::of(app);
     let stop_fn = svc.scanner.scanner_metrics.log(svc.app, ScannerMetricScanBucketDrive, &[&drive.drive_path, &request.cache.info.name]);
     let result = scan_bucket_on_drive(app, drive, ctx, request).await;

@@ -4,7 +4,6 @@ use s3lite_ports::ports::object::ObjectLayer;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::DailyAllTierStats;
-use crate::cmd::ErasureServerPools;
 use anyhow::Error;
 use crate::cmd::ExpiryOp;
 use crate::cmd::ExpiryOpMsg;
@@ -131,7 +130,7 @@ impl ExpiryState {
 
     // Deletes the remote object of a tier journal entry.
     pub(crate) async fn delete_tier_object(&self, entry: &Jentry) {
-        let Some(pools) = self.obj_api.as_any().downcast_ref::<ErasureServerPools>() else {
+        let Some(pools) = self.app.infra.pools.clone() else {
             transition_log_if(&self.ctx, Err::<(), Error>(anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)), &[]);
             return;
         };
@@ -151,7 +150,7 @@ impl ExpiryState {
             // nothing to be done
             return;
         }
-        let Some(pools) = self.obj_api.as_any().downcast_ref::<ErasureServerPools>() else {
+        let Some(pools) = self.app.infra.pools.clone() else {
             let unavailable = || anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable);
             transition_log_if(&self.ctx, Err::<(), Error>(unavailable()), &[]);
             trace(ILM_FREE_VERSION_DELETE, None, Some(&unavailable()));

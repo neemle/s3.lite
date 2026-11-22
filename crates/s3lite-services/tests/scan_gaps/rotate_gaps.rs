@@ -142,10 +142,10 @@ async fn a_move_that_starts_after_the_read_of_the_version_stops_the_rewrite() {
     let reads = |op: Op| faults.calls(op);
     let (xl_started, version_started) = (reads(Op::ReadXl), reads(Op::ReadVersion));
     info_of(&objects, "probe").await;
-    let (read, _) = batch_rotate_read(&ctx, &*objects, BUCKET, "probe", ObjectOptions::default()).await.expect("the read");
+    let (read, _) = batch_rotate_read(server.app.infra.pools.clone().as_deref().map(|pools| pools as &dyn BatchRotatePools), &ctx, &*objects, BUCKET, "probe", ObjectOptions::default()).await.expect("the read");
     let (xl_before_check, version_before_check) = (reads(Op::ReadXl) - xl_started, reads(Op::ReadVersion) - version_started);
     let (xl_at_check, version_at_check) = (reads(Op::ReadXl), reads(Op::ReadVersion));
-    batch_authoritative_version(&ctx, &*objects, BUCKET, "probe", read).await.expect("the check");
+    batch_authoritative_version(server.app.infra.pools.clone().as_deref().map(|pools| pools as &dyn BatchRotatePools), &ctx, BUCKET, "probe", read).await.expect("the check");
     // the op of the first read of the check, and how many reads of it come before
     let (op, before_the_check) = if reads(Op::ReadVersion) > version_at_check {
         (Op::ReadVersion, version_before_check)

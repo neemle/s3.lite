@@ -392,14 +392,14 @@ async fn the_version_of_an_object_is_read_from_the_pool_that_holds_it() {
     server.make_bucket("bucket").await;
     server.put_object("bucket", "k", b"data").await;
     let ctx = Ctx::background();
-    let (info, pool) = batch_rotate_read(&ctx, &*server.objects(), "bucket", "k", ObjectOptions::default()).await.unwrap();
+    let (info, pool) = batch_rotate_read(server.app.infra.pools.clone().as_deref().map(|pools| pools as &dyn BatchRotatePools), &ctx, &*server.objects(), "bucket", "k", ObjectOptions::default()).await.unwrap();
     assert_eq!(info.name, "k");
     assert!(pool >= 0);
-    assert!(batch_rotate_read(&ctx, &*server.objects(), "bucket", "missing", ObjectOptions::default()).await.is_err());
+    assert!(batch_rotate_read(server.app.infra.pools.clone().as_deref().map(|pools| pools as &dyn BatchRotatePools), &ctx, &*server.objects(), "bucket", "missing", ObjectOptions::default()).await.is_err());
 
     let single = TestServer::start("rotate-read-single").await;
     single.make_bucket("bucket").await;
     single.put_object("bucket", "k", b"data").await;
-    let (_, pool) = batch_rotate_read(&ctx, &*single.objects(), "bucket", "k", ObjectOptions::default()).await.unwrap();
+    let (_, pool) = batch_rotate_read(single.app.infra.pools.clone().as_deref().map(|pools| pools as &dyn BatchRotatePools), &ctx, &*single.objects(), "bucket", "k", ObjectOptions::default()).await.unwrap();
     assert_eq!(pool, -1);
 }

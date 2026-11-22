@@ -202,7 +202,7 @@ impl TierConfigMgr {
     }
 
     // getDriver returns a warmBackend interface object initialized with remote tier config matching tierName
-    pub(crate) async fn get_driver(&self, _ctx: &Ctx, tier_name: &str) -> Result<Arc<dyn WarmBackend>> {
+    pub async fn get_driver(&self, _ctx: &Ctx, tier_name: &str) -> Result<Arc<dyn WarmBackend>> {
         // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
         // Lookup in-memory drivercache

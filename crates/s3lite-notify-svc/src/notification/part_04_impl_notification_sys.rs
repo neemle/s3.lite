@@ -131,8 +131,7 @@ impl NotificationSys {
         let errs = self.call_peers(ctx, with_n_peers(self.peer_clients.len()), |client, ctx| Box::pin(async move { client.stop_rebalance(&ctx).await })).await;
         log_peer_errors(ctx, &errs);
 
-        // TODO(port): objAPI.(*erasureServerPools) type assertion; needs ObjectLayer::as_any
-        if let Some(pools) = obj_api.as_any().downcast_ref::<ErasureServerPools>() {
+        if let Some(pools) = self.app.infra.pools.clone() {
             let _ = pools.stop_rebalance(); // Go ignores the returned error
         }
     }

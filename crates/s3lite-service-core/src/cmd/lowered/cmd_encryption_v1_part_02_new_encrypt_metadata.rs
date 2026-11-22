@@ -175,7 +175,7 @@ pub(crate) async fn decrypt_copy_request_r(config: &ConfigState, client: Box<dyn
 
 // checkSSECReadKey authenticates a supplied SSE-C read key against the sealed
 // object key when a read has no data from which to build a decryptor.
-pub(crate) fn check_ssec_read_key(headers: &::http::HeaderMap, oi: &ObjectInfo, options: &ObjectOptions) -> Result<()> {
+pub fn check_ssec_read_key(headers: &::http::HeaderMap, oi: &ObjectInfo, options: &ObjectOptions) -> Result<()> {
     if options.no_decryption || options.transition.restore_request.is_some() || !crypto::SSEC.is_encrypted(&oi.user_defined) {
         return Ok(());
     }

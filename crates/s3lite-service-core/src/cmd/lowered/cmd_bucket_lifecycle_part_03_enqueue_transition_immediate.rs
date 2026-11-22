@@ -9,7 +9,6 @@ use crate::cmd::TiersState;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use serde::Deserialize;
-use crate::cmd::ErasureServerPools;
 use anyhow::Error;
 use crate::cmd::EventArgs;
 use s3lite_ports::cmd::ExpirationOptions;
@@ -134,7 +133,7 @@ impl TransitionedExpiry<'_> {
 
     // Deletes the remote object of the version. Returns false when the tier ownership is unavailable.
     pub(crate) async fn delete_remote_object(&self) -> bool {
-        let Some(pools) = self.object_api.as_any().downcast_ref::<ErasureServerPools>() else {
+        let Some(pools) = self.app.infra.pools.clone() else {
             transition_log_if(self.ctx, Err::<(), Error>(anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)), &[]);
             return false;
         };

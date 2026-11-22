@@ -12,7 +12,6 @@ use s3lite_types::cmd::DeleteOptions;
 use serde::Deserialize;
 use std::time::Duration;
 use crate::cmd::DynamicSleeper;
-use crate::cmd::ErasureServerPools;
 use s3lite_ports::cmd::LocalDrives;
 use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
@@ -219,7 +218,7 @@ impl MrfState {
         Ok(())
     }
 
-    pub(crate) async fn start_mrf_persistence(&self, drives: &LocalDrives, sys_dirs: &SysDirs) {
+    pub async fn start_mrf_persistence(&self, drives: &LocalDrives, sys_dirs: &SysDirs) {
         for local_drive in drives.snapshot().into_iter().flatten() {
             if self.load_persisted(&local_drive, sys_dirs).await.is_err() {
                 continue;
@@ -246,13 +245,12 @@ impl MrfState {
     /// healRoutine listens to new disks reconnection events and
     /// issues healing requests for queued objects belonging to the
     /// corresponding erasure set
-    pub(crate) async fn heal_routine(&self, erasure_server_pools: &ErasureServerPools) {
-        let background_heal = erasure_server_pools.deps.heal.background_heal_state.clone();
+    pub async fn heal_routine(&self, background_heal: Arc<AllHealState>, meta_dir: &str) {
         while let Some(operation) = self.next_operation().await {
             // We might land at .metacache, .trash, .multipart
             // no need to heal them skip, only when bucket
             // is the system bucket
-            if is_temporary_operation(&operation, erasure_server_pools.sys().meta()) {
+            if is_temporary_operation(&operation, meta_dir) {
                 continue;
             }
 

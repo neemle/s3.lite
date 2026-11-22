@@ -65,7 +65,7 @@ impl FolderScanner {
     // Files found in the folders will be added to f.newCache.
     // If final is provided folders will be put into f.newFolders or f.existingFolders.
     // If final is not provided the folders found are returned from the function.
-    pub(crate) fn scan_folder<'a>(&'a mut self, ctx: &'a Ctx, folder: CachedFolder, into: &'a mut DataUsageEntry) -> futures::future::BoxFuture<'a, Result<()>> {
+    pub fn scan_folder<'a>(&'a mut self, ctx: &'a Ctx, folder: CachedFolder, into: &'a mut DataUsageEntry) -> futures::future::BoxFuture<'a, Result<()>> {
         Box::pin(async move { FolderScan::new(self, ctx, folder, into).run().await })
     }
 }
@@ -184,7 +184,7 @@ impl<'a> FolderScan<'a> {
         }
         let svc = self.scanner.svc;
         let directory = path_join(&[&self.scanner.root, &self.folder.name]);
-        read_dir_fn(&svc.host, &directory, |entry_name: String, file_mode: FileMode| self.visit_entry(&mut listing, rules, entry_name, file_mode))?;
+        read_dir_fn(&**svc.host, &directory, |entry_name: String, file_mode: FileMode| self.visit_entry(&mut listing, rules, entry_name, file_mode))?;
         Ok(listing)
     }
 

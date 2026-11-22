@@ -7,7 +7,6 @@
 #![warn(unused_must_use)]
 use super::*;
 use std::sync::Arc;
-use crate::cmd::ErasureServerPools;
 use s3lite_metacache::cmd::ListPathOptions;
 use s3lite_metacache::cmd::MetaCacheEntry;
 use s3lite_types::reloc::usage_cache::ReplicationConfig;
@@ -47,10 +46,9 @@ impl MetacacheHost for RootMetacacheHost {
     }
 
     async fn delete_all(&self, ctx: &Ctx, bucket: &str, prefix: &str) {
-        if let Some(obj_api) = self.app.infra.objects.clone()
-            && let Some(ez) = obj_api.as_any().downcast_ref::<ErasureServerPools>() {
-                ez.delete_all(ctx, bucket, prefix).await;
-            }
+        if let Some(pools) = self.app.infra.pools.clone() {
+            pools.delete_all(ctx, bucket, prefix).await;
+        }
     }
 
     async fn bucket_listing_meta(&self, ctx: &Ctx, bucket: &str) -> BucketListingMeta {

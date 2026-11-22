@@ -13,19 +13,19 @@ pub fn available_memory() -> Option<u64> {
 }
 
 /// Number of logical CPUs usable by the process.
-pub(crate) fn logical_cpus() -> usize {
+pub fn logical_cpus() -> usize {
     std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
 }
 
 /// 1, 5 and 15 minute load averages.
-pub(crate) fn load_average() -> AvgStat {
+pub fn load_average() -> AvgStat {
     let l = sysinfo::System::load_average().unwrap_or_default();
     AvgStat { load1: l.one, load5: l.five, load15: l.fifteen }
 }
 
 /// The CPU model the update user agent reports (first processor; counts over all processors).
 #[derive(Debug, Clone, Default)]
-pub(crate) struct CpuModel {
+pub struct CpuModel {
     pub total_cpus: usize,
     pub total_cores: usize,
     pub vendor: String,
@@ -35,7 +35,7 @@ pub(crate) struct CpuModel {
     pub model_name: String,
 }
 
-pub(crate) fn cpu_times() -> Result<TimesStat> {
+pub fn cpu_times() -> Result<TimesStat> {
     use procfs::CurrentSI as _;
     let total = procfs::KernelStats::current()?.total;
     let tps = procfs::ticks_per_second() as f64;
@@ -56,7 +56,7 @@ pub(crate) fn cpu_times() -> Result<TimesStat> {
     })
 }
 
-pub(crate) fn cpu_model() -> Option<CpuModel> {
+pub fn cpu_model() -> Option<CpuModel> {
     use procfs::Current as _;
     let info = procfs::CpuInfo::current().ok()?;
     let first = info.cpus.first()?;

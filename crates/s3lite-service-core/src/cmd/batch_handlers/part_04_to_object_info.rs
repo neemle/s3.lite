@@ -154,7 +154,7 @@ impl PushCopy<'_> {
         // Authorize the version as it is read, with the metadata of all its
         // copies.
         let at = ObjRef { bucket: &self.replication.source.bucket, object: &self.source.name };
-        let logical = batch_authoritative_read(&app.infra, ctx, self.env.api, at, opened.clone()).await?;
+        let logical = batch_authoritative_read(app.infra.pools.clone().as_deref().map(|pools| pools as &dyn BatchRotatePools), ctx, at, opened.clone()).await?;
         // What is sent comes from the opened copy; both it and the version as
         // all copies describe it must be authorized.
         let mut requests = self.replication.push_authz_requests(&opened);

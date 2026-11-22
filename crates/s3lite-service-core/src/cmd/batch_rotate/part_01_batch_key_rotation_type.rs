@@ -237,27 +237,20 @@ impl BatchJobKeyRotateV1 {
 // describe it. With several pools a version can have copies in more than one
 // pool, and a read returns one of them; the merged copy carries the newest
 // Object Lock and tag state. The caller holds the object's write lock.
-pub async fn batch_authoritative_version(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, version: ObjectInfo) -> Result<ObjectInfo> {
-    let pools = match api.as_any().downcast_ref::<ErasureServerPools>() {
-        Some(pools) if !pools.single_pool() => pools,
-        _ => return Ok(version),
-    };
-    let version_id = if version.version_id.is_empty() { NULL_VERSION_ID.to_string() } else { version.version_id.clone() };
-    pools.replica_object_info(ctx, bucket, &encode_dir_object(object), ObjectOptions { version_id, no_lock: true, no_audit_log: true, ..Default::default() }).await
+pub async fn batch_authoritative_version(pools: Option<&dyn BatchRotatePools>, ctx: &Ctx, bucket: &str, object: &str, version: ObjectInfo) -> Result<ObjectInfo> {
+    match pools {
+        Some(pools) => pools.batch_authoritative_version(ctx, bucket, object, version).await,
+        None => Ok(version),
+    }
 }
 
 // batchAuthoritativeRead is batchAuthoritativeVersion for a version that has
 // been opened for reading. It takes the object's read lock itself, since an
 // opened reader may hold none.
-pub(crate) async fn batch_authoritative_read(infra: &InfraState, ctx: &Ctx, api: &dyn ObjectLayer, at: ObjRef<'_>, version: ObjectInfo) -> Result<ObjectInfo> {
-    let pools = match api.as_any().downcast_ref::<ErasureServerPools>() {
-        Some(pools) if !pools.single_pool() => pools,
-        _ => return Ok(version),
-    };
+pub(crate) async fn batch_authoritative_read(pools: Option<&dyn BatchRotatePools>, ctx: &Ctx, at: ObjRef<'_>, version: ObjectInfo) -> Result<ObjectInfo> {
     let ObjRef { bucket, object } = at;
-    let lock = pools.new_ns_lock(bucket, &encode_dir_object(object));
-    let lock_ctx = lock.get_r_lock(ctx, &infra.operation_timeout).await?;
-    let authoritative = batch_authoritative_version(&lock_ctx.context(), api, bucket, object, version).await;
-    lock.r_unlock(lock_ctx);
-    authoritative
+    match pools {
+        Some(pools) => pools.batch_authoritative_read(ctx, bucket, object, version).await,
+        None => Ok(version),
+    }
 }

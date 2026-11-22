@@ -41,7 +41,7 @@ use s3lite_types::reloc::usage_cache::SizeSummary;
 
 // scannerItem represents each file while walking.
 #[derive(Clone, Default)]
-pub(crate) struct ScannerItem {
+pub struct ScannerItem {
     pub path: String,
     pub bucket: String,     // Bucket.
     pub prefix: String,     // Only the prefix if any, does not have final object name.
@@ -53,7 +53,7 @@ pub(crate) struct ScannerItem {
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct ScannerItemHeal {
+pub struct ScannerItemHeal {
     pub enabled: bool,
     pub bitrot: bool,
 }

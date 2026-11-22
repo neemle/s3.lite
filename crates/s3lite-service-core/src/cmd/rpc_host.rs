@@ -11,7 +11,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 /// The host of the running server.
-pub(crate) struct RootRpcClientHost {
+pub struct RootRpcClientHost {
     app: &'static AppState,
 }
 

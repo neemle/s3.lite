@@ -99,7 +99,7 @@ pub(crate) fn apply_transition_rule(ilm: &IlmState, event: lifecycle::Event, sou
     true
 }
 
-pub(crate) async fn apply_expiry_on_transitioned_object(app: &'static AppState, ctx: &Ctx, obj_layer: Arc<dyn ObjectLayer>, object: ObjectInfo, lae: LcAuditEvent) -> bool {
+pub async fn apply_expiry_on_transitioned_object(app: &'static AppState, ctx: &Ctx, obj_layer: Arc<dyn ObjectLayer>, object: ObjectInfo, lae: LcAuditEvent) -> bool {
     let mut object = object;
     let (lc_event, src) = (lae.event.clone(), lae.source);
     let time_ilm = app.scanner.scanner_metrics.time_ilm(lc_event.action);
@@ -117,7 +117,7 @@ pub(crate) async fn apply_expiry_on_transitioned_object(app: &'static AppState, 
 
 pub(crate) type IlmTrace = Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>;
 
-pub(crate) async fn apply_expiry_on_non_transitioned_objects(app: &'static AppState, ctx: &Ctx, obj_layer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: LcAuditEvent) -> bool {
+pub async fn apply_expiry_on_non_transitioned_objects(app: &'static AppState, ctx: &Ctx, obj_layer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: LcAuditEvent) -> bool {
     NonTransitionedExpiry::new(app, ctx, obj_layer, obj, lae).await.run().await
 }
 

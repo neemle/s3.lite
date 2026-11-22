@@ -218,10 +218,9 @@ impl SiteReplicationSys {
     }
 
     pub(crate) async fn purge_deleted_bucket(&self, obj_api: &Arc<dyn ObjectLayer>, bucket: &str) {
-        // TODO(port): Go type assertion objAPI.(*erasureServerPools)
-        let Some(server_pools) = obj_api.as_any().downcast_ref::<ErasureServerPools>() else { return };
+        let Some(server_pools) = self.deps().app.infra.pools.clone() else { return };
         let deleted_path = path_join(&[obj_api.sys_dirs().meta(), BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX, bucket]);
-        let _ = server_pools.s3_peer.delete_bucket(&GLOBAL_CONTEXT, &deleted_path, DeleteBucketOptions::default()).await; // Go ignores the returned error
+        server_pools.delete_bucket_on_peers(&deleted_path).await; // Go ignores the returned error
     }
 
     /// healBucket creates/deletes the bucket according to latest state across clusters participating in site replication.

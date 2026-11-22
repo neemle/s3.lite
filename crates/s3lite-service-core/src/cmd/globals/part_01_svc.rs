@@ -23,7 +23,7 @@ pub const GLOBAL_SRV_DEFAULT_OWNER_ID: &str = "02d6176db174dc93cb1b899f7c6078f08
 // moved down into the kernel `objnames` (R1/R2: the path helpers there need them).
 pub use crate::domain::kernel::objnames::GLOBAL_DIR_SUFFIX;
 pub use s3lite_types::cmd::setup_type::{GLOBAL_SRV_MODE_DIST_ERASURE, GLOBAL_SRV_MODE_ERASURE, GLOBAL_SRV_MODE_ERASURE_SD, GLOBAL_SRV_MODE_FS};
-pub(crate) const GLOBAL_DIR_SUFFIX_WITH_SLASH: &str = "__XLDIR__/"; // globalDirSuffix + slashSeparator
+pub const GLOBAL_DIR_SUFFIX_WITH_SLASH: &str = "__XLDIR__/"; // globalDirSuffix + slashSeparator
 
 // Add new global values here.
 
@@ -46,7 +46,7 @@ pub(crate) const DISK_FILL_FRACTION: f64 = 0.99;
 
 // diskReserveFraction is the fraction of a disk where we will fill other server pools first.
 // If all pools reach this, we will use all pools with regular placement.
-pub(crate) const DISK_RESERVE_FRACTION: f64 = 0.15;
+pub const DISK_RESERVE_FRACTION: f64 = 0.15;
 
 // diskAssumeUnknownSize is the size to assume when an unknown size upload is requested.
 pub(crate) const DISK_ASSUME_UNKNOWN_SIZE: i64 = 1 << 30;

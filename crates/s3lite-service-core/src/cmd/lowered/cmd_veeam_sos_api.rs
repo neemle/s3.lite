@@ -158,18 +158,18 @@ pub fn is_veeam_sosapi_object(object: &str) -> bool {
 }
 
 // isVeeamClient - returns true if the request is from Veeam client.
-pub(crate) fn is_veeam_client(ctx: &Ctx) -> bool {
+pub fn is_veeam_client(ctx: &Ctx) -> bool {
     logger::get_req_info(ctx).is_some_and(|ri| ri.user_agent.contains(VEEAM_AGENT_SUBSTR))
 }
 
 /// What the SOS API answers read: the quota system of the bucket state and the object layer the capacity comes from.
 #[derive(Clone, Copy)]
-pub(crate) struct VeeamHost<'a> {
+pub struct VeeamHost<'a> {
     pub buckets: &'a BucketsState,
     pub api: &'a dyn ObjectLayer,
 }
 
-pub(crate) async fn veeam_sosapi_head_object(host: VeeamHost<'_>, ctx: &Ctx, object: ObjRef<'_>, options: ObjectOptions) -> Result<ObjectInfo> {
+pub async fn veeam_sosapi_head_object(host: VeeamHost<'_>, ctx: &Ctx, object: ObjRef<'_>, options: ObjectOptions) -> Result<ObjectInfo> {
     match veeam_sosapi_get_object(host, ctx, object, None, options).await {
         Ok(mut gr) => {
             let _ = gr.close(); // Go ignores the returned error
@@ -216,7 +216,7 @@ pub(crate) async fn capacity_info_response(host: VeeamHost<'_>, ctx: &Ctx, bucke
     encode_response(&capacity_info)
 }
 
-pub(crate) async fn veeam_sosapi_get_object(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, range: Option<&HTTPRangeSpec>, options: ObjectOptions) -> Result<GetObjectReader> {
+pub async fn veeam_sosapi_get_object(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, range: Option<&HTTPRangeSpec>, options: ObjectOptions) -> Result<GetObjectReader> {
     let ObjRef { bucket, object } = obj;
     let buffer: Vec<u8> = match object {
         SYSTEM_XML_OBJECT => system_info_response(),

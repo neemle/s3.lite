@@ -55,6 +55,10 @@ s3lite_state::state_struct! {
         /// The object layer: set once by the composition code ([`ObjectLayerParts::install`]), read lock free.
         /// Was `static globalObjectAPI`.
         pub objects: Svc<dyn ObjectLayer> = Svc::new();
+        /// What the pool layer offers its consumers besides the object layer (installed together with it).
+        pub pools: Svc<dyn PoolsHandle> = Svc::new();
+        /// The host the local drives and the scanner reach the process state through (installed with the object layer).
+        pub xl_host: Svc<dyn XlStorageHost> = Svc::new();
         /// Was `static sharedLockTimeout`.
         pub shared_lock_timeout: LazyLock<Arc<DynamicTimeout>> = LazyLock::new(new_shared_lock_timeout);
         /// globalGrid is the global grid manager.

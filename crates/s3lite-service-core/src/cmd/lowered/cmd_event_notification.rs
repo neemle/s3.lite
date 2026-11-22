@@ -130,7 +130,7 @@ pub struct EventArgs {
 
 impl EventArgs {
     // ToEvent - converts to notification event.
-    pub(crate) fn to_event(&self, app: &AppState, escape: bool) -> event::Event {
+    pub fn to_event(&self, app: &AppState, escape: bool) -> event::Event {
         let event_time = utc_now();
         let principal_id = lookup(&self.req_params, "principalId");
 

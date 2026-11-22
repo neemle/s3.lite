@@ -12,7 +12,7 @@ pub fn strings_has_prefix_fold(text: &str, prefix: &str) -> bool {
 }
 
 // sleepContext sleeps for d duration or until ctx is done.
-pub(crate) async fn sleep_context(ctx: &Ctx, duration: Duration) -> Result<()> {
+pub async fn sleep_context(ctx: &Ctx, duration: Duration) -> Result<()> {
     tokio::select! {
         _ = ctx.cancelled() => {
             return Err(anyhow!("context canceled")); // ctx.Err()

@@ -42,4 +42,4 @@ pub(crate) const COPYRIGHT_YEAR: &str = "0000";
 pub const SRV_STORE_NAME: &str = "s3.lite";
 
 /// SrvUAName - s3.lite user agent name.
-pub(crate) const SRV_UA_NAME: &str = "s3.lite";
+pub const SRV_UA_NAME: &str = "s3.lite";
