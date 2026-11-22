@@ -126,7 +126,7 @@ impl SiteReplicationSys {
 
     async fn sync_user_accounts(&self) -> Result<()> {
         let mut user_accounts: HashMap<String, UserIdentity> = HashMap::new();
-        self.deps().iam.iam_sys.store().load_users(&GLOBAL_CONTEXT, REG_USER, &mut user_accounts).await.map_err(err_sr_backend_issue)?;
+        self.deps().iam.store().load_users(&GLOBAL_CONTEXT, REG_USER, &mut user_accounts).await.map_err(err_sr_backend_issue)?;
         for account in user_accounts.values() {
             let item = admin_types::SRIAMItem {
                 type_: admin_types::SRIAM_ITEM_IAM_USER.to_string(),
@@ -149,7 +149,7 @@ impl SiteReplicationSys {
 
     async fn sync_groups(&self) -> Result<()> {
         let mut groups: HashMap<String, GroupInfo> = HashMap::new();
-        self.deps().iam.iam_sys.store().load_groups(&GLOBAL_CONTEXT, &mut groups).await.map_err(err_sr_backend_issue)?;
+        self.deps().iam.store().load_groups(&GLOBAL_CONTEXT, &mut groups).await.map_err(err_sr_backend_issue)?;
         for (group_name, group) in groups.iter() {
             let item = admin_types::SRIAMItem {
                 type_: admin_types::SRIAM_ITEM_GROUP_INFO.to_string(),
@@ -172,7 +172,7 @@ impl SiteReplicationSys {
     /// Replicates the policy mappings of one kind of user (or of the groups) on local to all peers.
     async fn sync_policy_mappings(&self, user_type: IAMUserType, is_group: bool) -> Result<()> {
         let policy_map = MappedPolicyMap::new();
-        self.deps().iam.iam_sys.store().load_mapped_policies(&GLOBAL_CONTEXT, user_type, is_group, &policy_map).await.map_err(err_sr_backend_issue)?;
+        self.deps().iam.store().load_mapped_policies(&GLOBAL_CONTEXT, user_type, is_group, &policy_map).await.map_err(err_sr_backend_issue)?;
         for (user_or_group, mapped_policy) in snapshot(&policy_map) {
             let item = admin_types::SRIAMItem {
                 type_: admin_types::SRIAM_ITEM_POLICY_MAPPING.to_string(),
@@ -193,7 +193,7 @@ impl SiteReplicationSys {
 
     async fn sync_service_accounts(&self) -> Result<()> {
         let mut service_accounts: HashMap<String, UserIdentity> = HashMap::new();
-        self.deps().iam.iam_sys.store().load_users(&GLOBAL_CONTEXT, SVC_USER, &mut service_accounts).await.map_err(err_sr_backend_issue)?;
+        self.deps().iam.store().load_users(&GLOBAL_CONTEXT, SVC_USER, &mut service_accounts).await.map_err(err_sr_backend_issue)?;
         // skip the site replicate svc account as it is already replicated.
         for (user, account) in service_accounts.iter().filter(|(user, _)| *user != SITE_REPLICATOR_SVC_ACC) {
             // The hook sends the account as it is stored (see replicationItem).

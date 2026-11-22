@@ -27,8 +27,6 @@ mod cmd_auth_handler_part_01_is_request_jwt;
 pub use cmd_auth_handler_part_01_is_request_jwt::*;
 mod cmd_auth_handler_part_02_authenticate_request;
 pub use cmd_auth_handler_part_02_authenticate_request::*;
-mod cmd_auth_handler_unread_tags_part_03_existing_object_tag_values;
-pub use cmd_auth_handler_unread_tags_part_03_existing_object_tag_values::*;
 mod cmd_background_heal_ops;
 pub use cmd_background_heal_ops::*;
 mod cmd_bucket_encryption;

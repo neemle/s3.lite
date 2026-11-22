@@ -96,7 +96,7 @@ impl StsAPIHandlers {
 
         claims.insert(EXP_CLAIM.to_string(), serde_json::json!((utc_now() + chrono::Duration::from_std(duration).unwrap_or_default()).timestamp()));
         claims.insert(PARENT_CLAIM.to_string(), serde_json::json!(user.access_key));
-        let iam_store = self.app.iam.iam_sys.try_store();
+        let iam_store = self.app.iam.try_store();
         let Some(iam_store) = iam_store else {
             return Err(call.sts_fail(ERR_STSIAM_NOT_INITIALIZED, &anyhow::Error::new(IamError::IAMNotInitialized)));
         };

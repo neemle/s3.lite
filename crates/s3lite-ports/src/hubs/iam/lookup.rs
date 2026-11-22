@@ -19,6 +19,12 @@ pub trait RequestAuthorizer: Send + Sync {
     async fn unread_tag_policy_sets(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>>;
 }
 
+/// The secret key a service account is stored with (site replication reads its replicator account through it).
+#[async_trait::async_trait]
+pub trait IamSecretKeys: Send + Sync {
+    async fn load_secret_key(&self, ctx: &Ctx, user: &str, user_type: s3lite_types::reloc::iam::IAMUserType) -> Result<String>;
+}
+
 /// Looking an access key up (signature checks, session tokens).
 #[async_trait::async_trait]
 pub trait CredentialLookup: Send + Sync {

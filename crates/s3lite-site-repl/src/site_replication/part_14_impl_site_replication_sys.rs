@@ -135,7 +135,7 @@ impl SiteMetaInfoCollector<'_> {
 
     async fn collect_policies(&self, info: &mut admin_types::SRInfo) -> Result<()> {
         let deps = self.site.deps();
-        let store = deps.iam.iam_sys.store();
+        let store = deps.iam.store();
         let mut all_policies: HashMap<String, PolicyDoc> = HashMap::new();
         if self.options.entity == admin_types::SR_POLICY_ENTITY {
             if let Ok(policy_doc) = store.get_policy_doc(&self.options.entity_value) {
@@ -175,7 +175,7 @@ impl SiteMetaInfoCollector<'_> {
     /// The policy mappings of the users by user type (regular, STS, service account) as the request wants them.
     async fn load_user_policy_maps(&self) -> Result<[(IAMUserType, MappedPolicyMap); 3]> {
         let deps = self.site.deps();
-        let store = deps.iam.iam_sys.store();
+        let store = deps.iam.store();
         let maps = [(REG_USER, MappedPolicyMap::new()), (STS_USER, MappedPolicyMap::new()), (SVC_USER, MappedPolicyMap::new())];
         if self.options.entity == admin_types::SR_USER_ENTITY {
             let (mapped_policy, found) = store.get_mapped_policy(&self.options.entity_value, false);
@@ -220,7 +220,7 @@ impl SiteMetaInfoCollector<'_> {
         }
         let mut user_accounts: HashMap<String, UserIdentity> = HashMap::new();
         for user_type in [REG_USER, SVC_USER, STS_USER] {
-            deps.iam.iam_sys.store().load_users(&GLOBAL_CONTEXT, user_type, &mut user_accounts).await.map_err(err_sr_backend_issue)?;
+            deps.iam.store().load_users(&GLOBAL_CONTEXT, user_type, &mut user_accounts).await.map_err(err_sr_backend_issue)?;
         }
         let root_access_key = deps.iam.active_cred.read().access_key.clone();
         for (access_key, identity) in user_accounts.iter() {
@@ -239,7 +239,7 @@ impl SiteMetaInfoCollector<'_> {
     async fn collect_group_policy_mappings(&self, info: &mut admin_types::SRInfo) -> Result<()> {
         // Replicate policy mappings on local to all peers.
         let deps = self.site.deps();
-        let store = deps.iam.iam_sys.store();
+        let store = deps.iam.store();
         let group_policy_map = MappedPolicyMap::new();
         if self.options.entity == admin_types::SR_GROUP_ENTITY {
             let (mapped_policy, found) = store.get_mapped_policy(&self.options.entity_value, true);
@@ -276,7 +276,7 @@ impl SiteMetaInfoCollector<'_> {
             return Ok(());
         }
         // get users/group info on local.
-        let groups = deps.iam.iam_sys.store().list_cached_groups(&GLOBAL_CONTEXT).await.map_err(err_sr_backend_issue)?;
+        let groups = deps.iam.store().list_cached_groups(&GLOBAL_CONTEXT).await.map_err(err_sr_backend_issue)?;
         let mut group_desc_map: HashMap<String, admin_types::GroupDesc> = HashMap::with_capacity(groups.len());
         for group in groups.iter() {
             let description = deps.iam.iam_sys.get_group_description(group).await.map_err(err_sr_backend_issue)?;

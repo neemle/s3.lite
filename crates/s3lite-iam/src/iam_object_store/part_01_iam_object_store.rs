@@ -44,34 +44,6 @@ pub fn new_iam_object_store(obj_api: Option<Arc<dyn ObjectLayer>>, users_sys_typ
     }
 }
 
-// decryptData
-pub async fn decrypt_data_with(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], obj_path: &str) -> Result<Vec<u8>> {
-    if let Some(error) = ctx.err() {
-        return Err(error.into());
-    }
-    if std::str::from_utf8(data).is_ok() {
-        return Ok(data.to_vec());
-    }
-
-    let legacy_error = match s3lite_crypto::internal::crypto::legacy_payload::decrypt_data(&auth.iam.active_cred.read().string(), std::io::Cursor::new(data.to_vec())) {
-        Ok(plain) => return Ok(plain),
-        Err(error) => error,
-    };
-    let Some(gkms) = auth.cfg.kms.read().clone() else {
-        return Err(legacy_error);
-    };
-    let sys = auth.rt.sys_dirs();
-    let context = kms::Context::from([(sys.meta().to_string(), pathx::join(&[sys.meta(), obj_path]))]);
-    if let Ok(plain) = config::decrypt_bytes(&gkms, data, &context).await {
-        return Ok(plain);
-    }
-    // Cancellation must not trigger the legacy associated-data fallback.
-    if let Some(error) = ctx.err() {
-        return Err(error.into());
-    }
-    config::decrypt_bytes(&gkms, data, &kms::Context::from([(sys.meta().to_string(), obj_path.to_string())])).await
-}
-
 // iamConfigNameUnstorable identifies valid keys with an ASCII component that
 // cannot be stored. Normalized LDAP DNs escape non-ASCII bytes. Byte length
 // alone is insufficient for Unicode filenames, and a

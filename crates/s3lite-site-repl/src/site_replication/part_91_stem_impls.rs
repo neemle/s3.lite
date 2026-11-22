@@ -12,7 +12,7 @@ use futures::FutureExt;
 
 impl SiteReplicationSys {
     pub async fn replication_item(&self, ctx: &Ctx, item: admin_types::SRIAMItem) -> (IamReplicationItem, Result<()>) {
-        let store = self.deps().iam.iam_sys.read().as_ref().unwrap().store();
+        let store = self.deps().iam.store();
         ReplicationItemBuilder::new(ctx, store, &item).build().await
     }
 }
@@ -38,7 +38,7 @@ impl SiteReplicationSys {
         if !ok {
             return Ok(());
         }
-        let snapshot = deps.iam.iam_sys.read().as_ref().unwrap().store().revision_index().snapshot();
+        let snapshot = deps.iam.store().revision_index().snapshot();
         let items = deletion_replication_items(deps.iam, &snapshot);
         if items.is_empty() {
             return Ok(());

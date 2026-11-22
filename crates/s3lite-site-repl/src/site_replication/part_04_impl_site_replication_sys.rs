@@ -156,7 +156,7 @@ impl SiteReplicationSys {
         if path.is_empty() {
             return Ok(true);
         }
-        let revision = load_iam_revision(&GLOBAL_CONTEXT, self.deps().iam.iam_sys.store().iam_storage_api.as_ref(), &path).await?;
+        let revision = load_iam_revision(&GLOBAL_CONTEXT, self.deps().iam.store().iam_storage_api.as_ref(), &path).await?;
         let is_identity_item = item.type_ == admin_types::SRIAM_ITEM_IAM_USER || item.type_ == admin_types::SRIAM_ITEM_GROUP_INFO;
         if !revision.deleted && (!is_identity_item || time_is_zero(&revision.revoked_before)) {
             return Ok(false);
@@ -192,7 +192,7 @@ impl SiteReplicationSys {
         let ctx = with_iam_replication_time(&GLOBAL_CONTEXT, updated_at);
         let iam_sys = &self.deps().iam.iam_sys;
         // skip overwrite of local update if peer sent stale info
-        if !time_is_zero(&updated_at) && iam_sys.store().get_policy_doc(policy_name).is_ok_and(|existing| existing.update_date > updated_at) {
+        if !time_is_zero(&updated_at) && self.deps().iam.store().get_policy_doc(policy_name).is_ok_and(|existing| existing.update_date > updated_at) {
             return Ok(());
         }
         let result: Result<()> = match new_policy {

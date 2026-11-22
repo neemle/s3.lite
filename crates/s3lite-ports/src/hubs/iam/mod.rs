@@ -27,6 +27,7 @@ pub use settings::*;
 pub trait IamHub:
     RequestAuthorizer
     + CredentialLookup
+    + IamSecretKeys
     + UserAdministration
     + LdapDirectory
     + ServiceAccountAdministration
@@ -41,6 +42,7 @@ pub trait IamHub:
     + IamChangeNotifier
     + IdentityProviderSettings
     + IamRefreshStatistics
+    + IamRevocationRecords
     + IamRecordSnapshots
     + Send
     + Sync
@@ -50,6 +52,7 @@ pub trait IamHub:
 impl<T> IamHub for T where
     T: RequestAuthorizer
         + CredentialLookup
+        + IamSecretKeys
         + UserAdministration
         + LdapDirectory
         + ServiceAccountAdministration
@@ -64,6 +67,7 @@ impl<T> IamHub for T where
         + IamChangeNotifier
         + IdentityProviderSettings
         + IamRefreshStatistics
+        + IamRevocationRecords
         + IamRecordSnapshots
         + Send
         + Sync

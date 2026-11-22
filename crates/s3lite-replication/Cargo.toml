@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 s3lite-service-core = { path = "../s3lite-service-core" }
+s3lite-iam = { path = "../s3lite-iam" }
 s3lite-msgp = { path = "../s3lite-msgp" }
 s3lite-urlkit = { path = "../s3lite-urlkit" }
 # workspace crates (rank order: arch/modules.toml [cargo.ranks]); archlint --cargo checks the edges

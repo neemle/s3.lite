@@ -94,7 +94,7 @@ impl SiteClient {
 
     /// The IAM revision protocol: the status of the peer and, with a batch, the application of its items. The reply carries
     /// the status and the errors of the items.
-    pub(crate) async fn iam_revisions(&self, batch: Option<&IamRevisionBatch>) -> Result<pb::IamRevisionsReply> {
+    pub async fn iam_revisions(&self, batch: Option<&IamRevisionBatch>) -> Result<pb::IamRevisionsReply> {
         let batch_json = batch.map(serde_json::to_vec).transpose()?.unwrap_or_default().into();
         done(self.rpc.clone().iam_revisions(pb::IamRevisionsRequest { batch_json }).await)
     }

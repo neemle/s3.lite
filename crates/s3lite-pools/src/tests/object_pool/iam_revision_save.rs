@@ -28,13 +28,13 @@ fn identity(access_key: &str, updated_at: Timestamp) -> UserIdentity {
 }
 
 async fn save(server: &TestServer, ctx: &Ctx, path: &str, item: &mut (dyn Any + Send + Sync)) -> anyhow::Result<()> {
-    let store = server.app.iam.iam_sys.store();
+    let store = server.app.iam.store();
     let target = IamRevisionTarget { path, opts: Vec::new() };
     save_iam_revision(&AuthCtx::of(server.app), ctx, store.iam_storage_api.as_ref(), target, item).await
 }
 
 async fn revision(server: &TestServer, path: &str) -> IamRevision {
-    let store = server.app.iam.iam_sys.store();
+    let store = server.app.iam.store();
     load_iam_revision(&Ctx::background(), store.iam_storage_api.as_ref(), path).await.expect("the revision")
 }
 

@@ -19,6 +19,7 @@ use s3lite_types::reloc::{
 use s3lite_kernel::domain::kernel::miscutil::*;
 use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_service_core::cmd::*;
+use s3lite_iam::*;
 use s3lite_service_core::{admin_types, internal, pkg, s3_client};
 mod prelude {
     pub use s3lite_service_core::prelude::*;

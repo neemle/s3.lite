@@ -135,7 +135,7 @@ impl BootstrapPorts for ServerPorts {
     }
 
     async fn key_state(&self, key: &AccessKeySpec) -> Result<KeyState> {
-        let store = self.iam.store();
+        let store = self.iam.hub_as_any().downcast_ref::<IAMSys>().expect("the IAM system of the process is the IAMSys").store();
         // Refresh from storage so a key created meanwhile by another node is seen (best effort).
         let _ = store.load_user_by_access_key(&GLOBAL_CONTEXT, &key.access_key).await;
         let (user, found) = store.get_user(&key.access_key);

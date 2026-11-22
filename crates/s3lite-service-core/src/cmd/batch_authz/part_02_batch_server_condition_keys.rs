@@ -161,7 +161,7 @@ impl BatchJobPrincipal {
     }
 
     // The mapped and the session policy of the principal; an error that says the principal has no policy is a denial.
-    async fn local_policies_or_denial(&self, args: &policy::Args, use_mapped: bool, snapshot: Option<&BatchPolicySnapshot>, denied: &BatchJobAuthzError) -> Result<(Option<policy::Policy>, Option<policy::Policy>)> {
+    async fn local_policies_or_denial(&self, args: &policy::Args, use_mapped: bool, snapshot: Option<&dyn BatchPolicySnapshotHandle>, denied: &BatchJobAuthzError) -> Result<(Option<policy::Policy>, Option<policy::Policy>)> {
         let err = match self.auth_ctx().iam.iam_sys.batch_local_policies(self, args, use_mapped, snapshot).await {
             Ok(policies) => return Ok(policies),
             Err(err) => err,
@@ -201,8 +201,8 @@ impl BatchJobPrincipal {
         let ctx = self.ctx.clone().unwrap_or_else(|| GLOBAL_CONTEXT.clone());
         let auth = self.auth_ctx();
         let plugin = auth.iam.authz_plugin();
-        let snapshot = if plugin.is_none() && !args.is_owner { Some(auth.iam.iam_sys.store().batch_snapshot(&ctx).await) } else { None };
-        let (mapped, session) = self.local_policies_or_denial(&args, plugin.is_none(), snapshot.as_ref(), &denied).await?;
+        let snapshot = if plugin.is_none() && !args.is_owner { Some(auth.iam.iam_sys.batch_snapshot(&ctx).await) } else { None };
+        let (mapped, session) = self.local_policies_or_denial(&args, plugin.is_none(), snapshot.as_deref(), &denied).await?;
         let (mapped, session, session_narrowed) = match request {
             Some(request) => drop_context_dependent_statements(mapped, session, &args, request, &denied)?,
             None => (mapped, session, false),
@@ -329,45 +329,4 @@ pub fn batch_denied_reason(request: &BatchAuthzRequest) -> String {
 
 // batchIAMLoadTimeout bounds one storage read of a lazy IAM load during
 // batch authorization, as MergePolicies bounds a policy document load.
-pub(crate) const BATCH_IAM_LOAD_TIMEOUT: Duration = Duration::from_secs(5);
-
-// batchPolicySnapshot reads the mappings and policy documents of a submitter
-// at one cache revision while cached authentication and authorization
-// proceed.
-//
-// It holds the store's writer mutex, so no writer changes the cache between
-// its reads, and the cache read lock. Go releases that read lock around each
-// storage read (a lazy mapping load or a policy document load) so that request
-// authentication neither waits for storage nor queues behind a writer waiting
-// for the cache lock. Every writer takes the writer mutex before the cache
-// lock, and the snapshot owns the writer mutex, so no writer can be waiting for
-// the cache lock while the snapshot lives: keeping the read lock for the whole
-// snapshot (owned guards, dropped on release) is observably the same and lets
-// the cache be borrowed soundly. It writes nothing to the cache but the lazily
-// loaded mappings, which the request path stores under the read lock as well.
-//
-//msgp:ignore batchPolicySnapshot
-pub struct BatchPolicySnapshot {
-    pub iam_store_sys: Arc<IAMStoreSys>,
-    pub ctx: Ctx,
-    // Dropped (released) before the writer mutex, as Go's runlock then writeMu.Unlock.
-    pub cache: parking_lot::lock_api::ArcRwLockReadGuard<parking_lot::RawRwLock, IamCache>,
-    pub _write_mu: tokio::sync::OwnedMutexGuard<()>,
-}
-
-impl std::ops::Deref for BatchPolicySnapshot {
-    type Target = IAMStoreSys;
-    fn deref(&self) -> &IAMStoreSys {
-        &self.iam_store_sys
-    }
-}
-
-impl IAMStoreSys {
-    // batchSnapshot takes the snapshot (writeMu, then the cache read lock, which is not what
-    // IAMStoreSys.lock takes); it is released when it is dropped.
-    pub(crate) async fn batch_snapshot(self: &Arc<Self>, ctx: &Ctx) -> BatchPolicySnapshot {
-        let write_mu = self.write_mu.clone().lock_owned().await;
-        let cache = self.iam_storage_api.cache_lock().read_arc();
-        BatchPolicySnapshot { iam_store_sys: self.clone(), ctx: ctx.clone(), cache, _write_mu: write_mu }
-    }
-}
+pub const BATCH_IAM_LOAD_TIMEOUT: Duration = Duration::from_secs(5);

@@ -34,6 +34,7 @@ use s3lite_service_core::domain::types::last_minute::*;
 use s3lite_service_core::domain::types::typed_errors::*;
 use s3lite_service_core::domain::types::batch_job_common_types::*;
 pub use s3lite_service_core::cmd::*;
+use s3lite_iam::*;
 pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kms_go};
 pub use s3lite_grid::{impl_round_tripper_inherent, impl_round_tripper_msgp, impl_round_tripper_serde};
 pub mod prelude {

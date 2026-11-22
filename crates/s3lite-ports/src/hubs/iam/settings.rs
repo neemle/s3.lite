@@ -13,6 +13,11 @@ pub trait IdentityProviderSettings: Send + Sync {
     fn sts_tls_config(&self) -> &RwLock<tls::Config>;
 }
 
+/// The revocation records of the identity store (metrics): none until the store is loaded.
+pub trait IamRevocationRecords: Send + Sync {
+    fn revocation_record_count(&self) -> Option<usize>;
+}
+
 /// The counters of the periodic refresh (metrics).
 pub trait IamRefreshStatistics: Send + Sync {
     fn last_refresh_time_unix_nano(&self) -> u64;

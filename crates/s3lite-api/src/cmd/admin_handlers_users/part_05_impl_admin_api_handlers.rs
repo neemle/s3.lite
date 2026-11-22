@@ -75,7 +75,7 @@ impl AdminAPIHandlers {
         }
         // Deletion needs the stored identity, not a valid token or session policy. Keep disabled, expired and damaged service
         // accounts removable, and retain their parent for authorization and the site replication hook below.
-        let (stored, found) = self.app.iam.iam_sys.store().get_user(&service_account);
+        let (stored, found) = self.app.iam.store().get_user(&service_account);
         if !found || !stored.credentials.is_service_account() {
             return Err(call.fail(ERR_ADMIN_SERVICE_ACCOUNT_NOT_FOUND));
         }

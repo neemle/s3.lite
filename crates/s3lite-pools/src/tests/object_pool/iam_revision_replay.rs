@@ -15,7 +15,7 @@ async fn a_site_without_a_setup_has_no_deletions_to_replay() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_cleanup_of_an_expired_identity_stops_when_the_context_is_over_or_a_cleanup_failed() {
     let server = TestServer::start("iam-rev-cleanup").await;
-    let (auth, store) = (AuthCtx::of(server.app), server.app.iam.iam_sys.store());
+    let (auth, store) = (AuthCtx::of(server.app), server.app.iam.store());
     let path = get_user_identity_path("session-1", STS_USER);
 
     let cancelled = Ctx::background().child();
@@ -33,7 +33,7 @@ async fn the_cleanup_of_an_expired_identity_stops_when_the_context_is_over_or_a_
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_expiry_of_a_session_identity_reports_a_storage_that_fails() {
     let server = TestServer::start("iam-rev-expire").await;
-    let store = server.app.iam.iam_sys.store();
+    let store = server.app.iam.store();
     let path = get_user_identity_path("session-4", STS_USER);
     expire_iamsts_config(&Ctx::background(), store.iam_storage_api.as_ref(), &path).await.expect("nothing stored: nothing to delete");
     let cancelled = Ctx::background().child();

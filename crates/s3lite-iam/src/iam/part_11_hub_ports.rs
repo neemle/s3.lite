@@ -278,6 +278,19 @@ impl IdentityProviderSettings for IAMSys {
     }
 }
 
+#[async_trait::async_trait]
+impl IamSecretKeys for IAMSys {
+    async fn load_secret_key(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> Result<String> {
+        IAMSys::store(self).load_secret_key(ctx, user, user_type).await
+    }
+}
+
+impl IamRevocationRecords for IAMSys {
+    fn revocation_record_count(&self) -> Option<usize> {
+        self.store.read().as_ref().map(|store| store.revision_index().count())
+    }
+}
+
 impl IamRefreshStatistics for IAMSys {
     fn last_refresh_time_unix_nano(&self) -> u64 {
         self.last_refresh_time_unix_nano.load(Ordering::SeqCst)
@@ -293,24 +306,27 @@ impl IamRefreshStatistics for IAMSys {
     }
 }
 
-impl IamStoreAccess for IAMSys {
-    fn store(&self) -> Arc<IAMStoreSys> {
-        IAMSys::store(self)
-    }
-    fn try_store(&self) -> Option<Arc<IAMStoreSys>> {
-        self.store.read().clone()
+#[async_trait::async_trait]
+impl IamRevisionProtocol for IAMSys {
+    async fn peer_iam_revisions(&self, app: &'static AppState, ctx: &Ctx, batch_json: &[u8]) -> Result<s3lite_sitepb::pb::IamRevisionsReply> {
+        peer_iam_revisions_of(app, ctx, batch_json).await
     }
 }
 
 #[async_trait::async_trait]
 impl IamBatchPolicies for IAMSys {
+    async fn batch_snapshot(&self, ctx: &Ctx) -> Box<dyn BatchPolicySnapshotHandle> {
+        Box::new(IAMSys::store(self).batch_snapshot(ctx).await)
+    }
+
     async fn batch_local_policies(
         &self,
         principal: &BatchJobPrincipal,
         args: &policy::Args,
         with_mapped: bool,
-        snapshot: Option<&BatchPolicySnapshot>,
+        snapshot: Option<&dyn BatchPolicySnapshotHandle>,
     ) -> Result<(Option<policy::Policy>, Option<policy::Policy>)> {
+        let snapshot = snapshot.map(|handle| handle.as_any().downcast_ref::<BatchPolicySnapshot>().expect("the snapshot of the IAM service"));
         IAMSys::batch_local_policies(self, principal, args, with_mapped, snapshot).await
     }
 }

@@ -30,7 +30,7 @@ pub const GLOBAL_DIR_SUFFIX_WITH_SLASH: &str = "__XLDIR__/"; // globalDirSuffix 
 
 // The maximum allowed time difference between the incoming request
 // date and server date during signature verification.
-pub(crate) const GLOBAL_MAX_SKEW_TIME: Duration = Duration::from_secs(15 * 60); // 15 minutes skew allowed.
+pub const GLOBAL_MAX_SKEW_TIME: Duration = Duration::from_secs(15 * 60); // 15 minutes skew allowed.
 
 
 

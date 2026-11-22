@@ -221,7 +221,7 @@ impl SiteReplicatorCred {
             return Ok(secret_key);
         }
 
-        let secret_key = iam.iam_sys.store().load_secret_key(&GLOBAL_CONTEXT, SITE_REPLICATOR_SVC_ACC, SVC_USER).await?;
+        let secret_key = iam.iam_sys.load_secret_key(&GLOBAL_CONTEXT, SITE_REPLICATOR_SVC_ACC, SVC_USER).await?;
         self.set(&secret_key);
         Ok(secret_key)
     }
@@ -1161,7 +1161,7 @@ impl SrState {
     }
 
     pub fn get_peer_creds(&self, iam: &IamState) -> Result<auth::Credentials> {
-        let (identity, ok) = iam.iam_sys.store().get_user(&self.service_account_access_key);
+        let (identity, ok) = iam.iam_sys.identity_record(&self.service_account_access_key)?;
         if !ok {
             return Err(anyhow!("site replication service account not found"));
         }

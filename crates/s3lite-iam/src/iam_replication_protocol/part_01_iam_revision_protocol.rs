@@ -7,71 +7,10 @@ use std::sync::LazyLock;
 use crate::admin_types;
 use s3lite_ctx::Ctx;
 
-pub const IAM_REVISION_PROTOCOL: i64 = 1;
 pub const IAM_USER_BOUNDARY_TYPE: &str = "silo-user-revocation";
 pub const IAM_GROUP_BOUNDARY_TYPE: &str = "silo-group-revocation";
 pub const IAM_STS_DELETE_TYPE: &str = "silo-sts-revocation";
-pub const MAX_IAM_REVISION_BATCH: usize = 128;
-
 pub(crate) static IAM_REVISION_INSTANCE: LazyLock<String> = LazyLock::new(must_get_uuid);
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename = "iamUserBoundary")]
-pub struct IamUserBoundary {
-    #[serde(rename = "user")]
-    pub user: String,
-    #[serde(rename = "before")]
-    pub before: Timestamp,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename = "iamGroupBoundary")]
-pub struct IamGroupBoundary {
-    #[serde(rename = "group")]
-    pub group: String,
-    #[serde(rename = "before")]
-    pub before: Timestamp,
-}
-
-// The server owns this additive protocol, without changing the client SDK or
-// overloading a policy/document field. Old servers reject the dedicated route
-// before applying any change that would lose revocation or member metadata.
-#[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(rename = "iamReplicationItem")]
-pub struct IamReplicationItem {
-    #[serde(flatten)]
-    pub sriam_item: admin_types::SRIAMItem, // embedded
-    #[serde(rename = "stsExpiresAt", default)]
-    pub sts_expires_at: Timestamp,
-    #[serde(rename = "groupGrants", default, skip_serializing_if = "HashMap::is_empty")]
-    pub group_grants: HashMap<String, Timestamp>,
-    #[serde(rename = "groupSnapshot", default, skip_serializing_if = "std::ops::Not::not")]
-    pub group_snapshot: bool,
-    #[serde(rename = "userRevocation", default, skip_serializing_if = "Option::is_none")]
-    pub user_revocation: Option<IamUserBoundary>,
-    #[serde(rename = "groupRevocation", default, skip_serializing_if = "Option::is_none")]
-    pub group_revocation: Option<IamGroupBoundary>,
-    #[serde(rename = "revokedBefore", default)]
-    pub revoked_before: Timestamp,
-}
-
-// Go embedded-struct field promotion (item.Type, item.Name, ...)
-impl std::ops::Deref for IamReplicationItem {
-    type Target = admin_types::SRIAMItem;
-    fn deref(&self) -> &Self::Target { &self.sriam_item }
-}
-impl std::ops::DerefMut for IamReplicationItem {
-    fn deref_mut(&mut self) -> &mut Self::Target { &mut self.sriam_item }
-}
-
-#[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(rename = "iamRevisionBatch")]
-pub struct IamRevisionBatch {
-    #[serde(rename = "version")]
-    pub version: i64,
-    #[serde(rename = "items")]
-    pub items: Vec<IamReplicationItem>,
-}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "iamRevisionStatus")]
@@ -106,13 +45,6 @@ impl std::error::Error for IamRevisionBatchError {}
 pub struct IamRevisionProgress {
     pub instances: HashMap<String, String>,
     pub acknowledged: HashMap<String, String>,
-}
-
-#[derive(Debug, Default)]
-pub struct IamRevisionMetrics {
-    pub heal_failures: AtomicU64,
-    pub heal_last_success: AtomicI64,
-    pub heal_duration_millis: AtomicI64,
 }
 
 impl IAMStoreSys {
@@ -321,7 +253,7 @@ async fn apply_sts_revocation(iam_sys: &dyn IamHandle, ctx: &Ctx, item: &IamRepl
     if item.name.is_empty() || item.name.contains(['/', '\\']) || item.updated_at.is_zero() {
         return Err(invalid_replication_request());
     }
-    if let Err(err) = iam_sys.store().revoke_temp_user(&with_iam_replication_time(ctx, item.updated_at.clone()), &item.name, item.sts_expires_at.clone()).await {
+    if let Err(err) = iam_store_of(iam_sys).revoke_temp_user(&with_iam_replication_time(ctx, item.updated_at.clone()), &item.name, item.sts_expires_at.clone()).await {
         return Err(iam_replication_error(err).unwrap_or_else(|| anyhow!(""))); // TODO(port): Go returns nil when iamReplicationError yields nil
     }
     iam_sys.notify_for_user(ctx, &item.name, true).await;
@@ -399,4 +331,9 @@ impl IamRevisionProgress {
         }
         // NOTE: Go also resets when p.Acknowledged == nil; an empty map and nil are indistinguishable here
     }
+}
+
+/// The identity store of the IAM service behind the handle.
+fn iam_store_of(iam_sys: &dyn IamHandle) -> Arc<IAMStoreSys> {
+    iam_sys.hub_as_any().downcast_ref::<IAMSys>().expect("the installed IAM system is the IAMSys of this crate").store()
 }

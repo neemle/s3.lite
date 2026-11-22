@@ -32,7 +32,7 @@ impl AdminAPIHandlers {
             ALL_USERS_FILE => self.exported_users(ctx).await.map(|users| json_document(&users)),
             ALL_GROUPS_FILE => {
                 let mut groups: HashMap<String, GroupInfo> = HashMap::new();
-                iam.store().load_groups(ctx, &mut groups).await.map(|()| json_document(&groups))
+                self.app.iam.store().load_groups(ctx, &mut groups).await.map(|()| json_document(&groups))
             }
             ALL_SVC_ACCTS_FILE => self.exported_service_accounts(ctx).await.map(|accounts| json_document(&accounts)),
             USER_POLICY_MAPPINGS_FILE => self.exported_mappings(ctx, REG_USER, false).await.map(|mappings| json_document(&mappings)),
@@ -44,13 +44,13 @@ impl AdminAPIHandlers {
     /// The built-in users with their secret keys and the status the credential has now.
     async fn exported_users(&self, ctx: &Ctx) -> Result<HashMap<String, admin_types::AddOrUpdateUserReq>> {
         let mut user_identities: HashMap<String, UserIdentity> = HashMap::new();
-        self.app.iam.iam_sys.store().load_users(ctx, REG_USER, &mut user_identities).await.map(|()| user_identities.iter().map(|(user, uid)| (user.clone(), exported_user(uid))).collect())
+        self.app.iam.store().load_users(ctx, REG_USER, &mut user_identities).await.map(|()| user_identities.iter().map(|(user, uid)| (user.clone(), exported_user(uid))).collect())
     }
 
     /// The service accounts as the site replication creation requests, without the account of the replication itself.
     async fn exported_service_accounts(&self, ctx: &Ctx) -> Result<HashMap<String, admin_types::SRSvcAccCreate>> {
         let mut service_accounts: HashMap<String, UserIdentity> = HashMap::new();
-        self.app.iam.iam_sys.store().load_users(ctx, SVC_USER, &mut service_accounts).await.and_then(|()| {
+        self.app.iam.store().load_users(ctx, SVC_USER, &mut service_accounts).await.and_then(|()| {
             // The stored record only: this server's cache may not have heard of an edit made through another server.
             service_accounts
                 .iter()
@@ -63,7 +63,7 @@ impl AdminAPIHandlers {
     /// The policy mappings of the users or the groups of one user type.
     async fn exported_mappings(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool) -> Result<HashMap<String, MappedPolicy>> {
         let policy_map = MappedPolicyMap::new();
-        self.app.iam.iam_sys.store().load_mapped_policies(ctx, user_type, is_group, &policy_map).await.map(|()| mapped_policies_to_map(&policy_map))
+        self.app.iam.store().load_mapped_policies(ctx, user_type, is_group, &policy_map).await.map(|()| mapped_policies_to_map(&policy_map))
     }
 }
 

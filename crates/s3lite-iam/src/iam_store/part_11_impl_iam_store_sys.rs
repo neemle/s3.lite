@@ -196,32 +196,6 @@ impl IAMStoreSys {
     }
 }
 
-pub fn extract_jwt_claims(auth: &AuthCtx, identity: &UserIdentity) -> Result<jwt::MapClaims> {
-    let mut keys: Vec<String> = Vec::with_capacity(3);
-
-    // Append credentials secret key itself
-    keys.push(identity.credentials.secret_key.clone());
-
-    // Use site-replication credentials if found
-    if auth.repl.site_replication_sys.is_enabled() {
-        let secret_key = match get_token_signing_key(auth) {
-            Err(error) => return Err(anyhow!("{}: {}", TokenKeyError::SigningKeyUnavailable.to_string(), error)),
-            Ok(secret_key) => secret_key,
-        };
-        keys.push(secret_key);
-    }
-
-    // Iterate over all keys and return with the first successful claim extraction
-    let mut jwt_claims: Result<jwt::MapClaims> = Err(anyhow!("no signing key"));
-    for key in &keys {
-        jwt_claims = get_claims_from_token_with_secret_with(auth, &identity.credentials.session_token, key);
-        if jwt_claims.is_ok() {
-            break;
-        }
-    }
-    jwt_claims
-}
-
 pub fn validate_svc_expiration_in_utc(ctx: &Ctx, expiration_in_utc: Timestamp) -> Result<()> {
     let (_, replicated) = iam_replication_time(ctx);
     if replicated {
@@ -246,9 +220,3 @@ pub fn validate_svc_expiration_in_utc(ctx: &Ctx, expiration_in_utc: Timestamp) -
     Ok(())
 }
 
-// Token signing key failures.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub(crate) enum TokenKeyError {
-    #[error("token signing key unavailable")]
-    SigningKeyUnavailable,
-}
