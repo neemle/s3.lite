@@ -1,6 +1,7 @@
 //! Items lowered out of `cmd/bucket_object_lock/part_02_check_put_object_lock_allowed` so that the crates form a DAG (services split, phase A).
 
-use crate::cmd::parse_rfc3339_nano;
+use chrono::{DateTime, Utc};
+use anyhow::Result;
 use s3lite_types::reloc::replication::OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP;
 use s3lite_types::reloc::replication::OBJECT_LOCK_RETENTION_TIMESTAMP;
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
@@ -174,4 +175,9 @@ pub fn older_than(stored: &str, source: Timestamp) -> bool {
         Ok(ondisk) => ondisk < source,
         Err(_) => true,
     }
+}
+
+// time.Parse(time.RFC3339Nano, s)
+pub fn parse_rfc3339_nano(text: &str) -> Result<Timestamp> {
+    Ok(Timestamp(DateTime::parse_from_rfc3339(text)?.with_timezone(&Utc)))
 }

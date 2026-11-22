@@ -66,7 +66,7 @@ impl ErasureObjects {
     }
 
     // NewNSLock - initialize a new namespace RWLocker instance.
-    pub fn new_ns_lock(&self, bucket: &str, objects: impl crate::cmd::namespace_lock::NsObjects) -> Arc<dyn RWLocker> {
+    pub fn new_ns_lock(&self, bucket: &str, objects: impl s3lite_types::reloc::locking::NsObjects) -> Arc<dyn RWLocker> {
         let er = self;
         let gl = er.get_lockers.clone();
         er.ns_mutex.new_ns_lock(

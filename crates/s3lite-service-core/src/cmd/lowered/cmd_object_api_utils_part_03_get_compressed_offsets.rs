@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/object_api_utils/part_03_get_compressed_offsets` so that the crates form a DAG (services split, phase A).
 
+use s3lite_types::cmd::HTTPRangeSpecMethods;
 use crate::cmd::ConfigState;
 use std::sync::Arc;
 use crate::cmd::BlocksRequest;
@@ -174,7 +175,7 @@ impl std::io::Read for SyncIoReader {
 }
 
 /// What a read of one object needs to know to pick its reader.
-pub struct ReadRequest<'a> {
+pub struct ObjectReadRequest<'a> {
     pub config: &'static ConfigState,
     pub object_info: &'a ObjectInfo,
     pub range: &'a Option<HTTPRangeSpec>,
@@ -217,7 +218,7 @@ pub struct CompressedRead {
 
 impl CompressedRead {
     /// The plan of the read next to the offset and length of the stored stream it needs.
-    pub async fn plan(request: &ReadRequest<'_>) -> Result<(CompressedRead, i64, i64)> {
+    pub async fn plan(request: &ObjectReadRequest<'_>) -> Result<(CompressedRead, i64, i64)> {
         let object_info = request.object_info;
         // firstPart is an index to Parts slice,
         // make sure that PartNumber uses the
@@ -247,7 +248,7 @@ impl CompressedRead {
     }
 
     /// Narrows the plan to the requested range; returns the length of the stored stream it needs.
-    pub async fn apply_range(&mut self, request: &ReadRequest<'_>, actual_size: i64) -> Result<i64> {
+    pub async fn apply_range(&mut self, request: &ObjectReadRequest<'_>, actual_size: i64) -> Result<i64> {
         let (range_offset, range_length) = request.range.get_offset_length(actual_size)?;
         // In case of range based queries on multiparts, the offset and length are reduced.
         let decrypt_headers = request.is_encrypted.then_some(request.headers);
@@ -314,7 +315,7 @@ pub struct EncryptedRead {
 
 impl EncryptedRead {
     /// The plan of the read next to the offset and length of the stored stream it needs.
-    pub fn plan(request: &ReadRequest<'_>) -> Result<(EncryptedRead, i64, i64)> {
+    pub fn plan(request: &ObjectReadRequest<'_>) -> Result<(EncryptedRead, i64, i64)> {
         let object_info = request.object_info;
         let (offset, length, skip_length, sequence_number, first_part, range_error) = object_info.get_decrypted_range(request.range.as_ref());
         if let Some(error) = range_error {
@@ -404,7 +405,7 @@ pub async fn new_get_object_reader(
     let (is_encrypted, is_compressed) = stored_form(&oi, options)?;
 
     // Calculate range to read (different for encrypted/compressed objects)
-    let request = ReadRequest { config, object_info: &oi, range: &rs, headers, part_number: options.part_number, is_encrypted };
+    let request = ObjectReadRequest { config, object_info: &oi, range: &rs, headers, part_number: options.part_number, is_encrypted };
     if is_compressed {
         let (plan, offset, length) = CompressedRead::plan(&request).await?;
         return Ok((plan.into_reader_fn(), offset, length));

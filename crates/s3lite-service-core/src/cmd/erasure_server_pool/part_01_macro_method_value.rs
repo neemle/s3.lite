@@ -257,7 +257,7 @@ impl ErasureServerPools {
         }
     }
 
-    pub fn new_ns_lock(&self, bucket: &str, objects: impl crate::cmd::namespace_lock::NsObjects) -> Arc<dyn RWLocker> {
+    pub fn new_ns_lock(&self, bucket: &str, objects: impl s3lite_types::reloc::locking::NsObjects) -> Arc<dyn RWLocker> {
         self.server_pools[0].new_ns_lock(bucket, objects)
     }
 

@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/erasure_sets/part_01_sets_dsync_lockers` so that the crates form a DAG (services split, phase A).
 
+use rand::RngExt;
 use s3lite_erasure::env::StorageOpts;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_dsync as dsync;

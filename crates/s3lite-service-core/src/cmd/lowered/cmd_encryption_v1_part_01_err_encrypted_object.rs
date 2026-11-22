@@ -1,5 +1,8 @@
 //! Items lowered out of `cmd/encryption_v1/part_01_err_encrypted_object` so that the crates form a DAG (services split, phase A).
 
+use subtle::ConstantTimeEq;
+use hmac::Mac;
+use s3lite_crypto::internal::crypto::Type;
 use crate::cmd::ConfigState;
 use crate::internal::config::EncryptedObject;
 use std::collections::HashMap;

@@ -13,6 +13,4 @@ pub fn local_lock_map_unmarshal_msg<'a>(value: &mut LocalLockMap, bytes: &'a [u8
     msgp::wrap(msgp::read_map_into(bytes, value, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes), |bytes, slot| msgp::read_array_into(bytes, slot, |bytes, slot| slot.unmarshal_msg(bytes))), &["localLockMap"])
 }
 
-
-
-
+s3lite_grid::impl_round_tripper_msgp!(LockRequesterInfo,);

@@ -1,5 +1,7 @@
 //! Items lowered out of `cmd/shared_with_handlers` so that the crates form a DAG (services split, phase A).
 
+use std::io::BufRead;
+use s3lite_types::cmd::InsufficientWriteQuorum;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::object::ObjectLayer;
@@ -1028,3 +1030,12 @@ pub fn srv_version_to_release_time(version: &str) -> Result<Timestamp> {
 }
 
 pub static ORCHESTRATED: LazyLock<bool> = LazyLock::new(|| is_kubernetes() || is_docker());
+
+pub const HEALTH_CHECK_READINESS_PATH: &str = "/ready";
+
+// Grid payload codecs of the service types (the transport crate owns `RoundTripper` but must not name these types).
+s3lite_grid::impl_round_tripper_msgp!(
+    MetricV2,
+    SRMetricsSummary,
+    DailyAllTierStats,
+);

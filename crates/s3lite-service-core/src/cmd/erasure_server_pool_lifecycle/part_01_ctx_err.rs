@@ -14,10 +14,6 @@ pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
     ctx.err().map(Into::into)
 }
 
-// zero time.Time{}
-pub fn time_zero() -> Timestamp {
-    Timestamp(DateTime::<Utc>::from_timestamp(-62135596800, 0).unwrap())
-}
 
 // ILM decides on the versions of an object that one pool holds: the scanner
 // and the drive heal read the drives of one set, decommission and rebalance

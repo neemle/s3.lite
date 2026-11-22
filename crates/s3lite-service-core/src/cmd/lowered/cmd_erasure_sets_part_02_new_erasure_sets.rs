@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/erasure_sets/part_02_new_erasure_sets` so that the crates form a DAG (services split, phase A).
 
+use std::hash::Hasher;
 use s3lite_ports::ports::locking::RWLocker;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_dsync as dsync;

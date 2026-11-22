@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/background_newdisks_heal_ops/part_02_init_auto_heal` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::lowered::cmd_background_newdisks_heal_ops_part_01_default_monitor_new_disk_interval::HealingTrackerPersist;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;

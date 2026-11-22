@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/veeam_sos_api` so that the crates form a DAG (services split, phase A).
 
+use s3lite_types::cmd::HTTPRangeSpecMethods;
 use s3lite_ports::ports::object::ObjectLayer;
 use crate::cmd::BucketsState;
 use serde::Deserialize;
@@ -253,4 +254,8 @@ pub async fn xml_object_reader(bucket: &str, object: &str, buffer: Vec<u8>, rang
         Vec::new(),
     )
     .await
+}
+
+pub fn is_zero_int(value: &i32) -> bool {
+    *value == 0
 }

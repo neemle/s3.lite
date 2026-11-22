@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/bucket_metadata_sys/part_03_impl_bucket_metadata_sys` so that the crates form a DAG (services split, phase A).
 
+use rand::RngExt;
 use s3lite_ports::ports::object::ObjectLayer;
 use crate::cmd::new_bucket_metadata;
 use crate::cmd::BucketMetadataError;

@@ -17,7 +17,7 @@ fn invalid_request() -> Error {
 pub async fn site_caller_secret(app: &'static AppState, access_key: &str, action: policy::AdminAction) -> Option<String> {
     let auth = AuthCtx::of(app);
     let head = ReqHead::new(&::http::Method::POST, &::http::Uri::from_static("/"), &::http::HeaderMap::new(), "", false);
-    let (credentials, owner, error) = sigv4_verify::check_key_valid(&auth, &Ctx::background(), "", access_key).await;
+    let (credentials, owner, error) = crate::cmd::check_key_valid(&auth, &Ctx::background(), "", access_key).await;
     if error != ERR_NONE {
         return None;
     }

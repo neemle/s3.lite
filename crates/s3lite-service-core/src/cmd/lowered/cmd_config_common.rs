@@ -7,7 +7,7 @@ use s3lite_etcd::cmd::ConfigError;
 use crate::cmd::ObjectIO;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
-use crate::cmd::ReadRequest;
+use s3lite_ports::ports::object::ReadRequest;
 use anyhow::Result;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_types::domain::types::get_sha256_hash;

@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/encryption_v1/part_03_impl_object_info` so that the crates form a DAG (services split, phase A).
 
+use s3lite_crypto::internal::crypto::Type;
 use crate::cmd::ConfigState;
 use std::sync::Arc;
 use s3lite_types::cmd::ObjectInfo;

@@ -1,3 +1,4 @@
+use s3lite_service_core::cmd::locate_in_pools;
 use s3lite_service_core::cmd::AppState;
 use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 use s3lite_service_core::cmd::ErasureServerPools;
@@ -44,62 +45,5 @@ use s3lite_ctx::Ctx;
 
 
 
-// healingTrackerPersist is the part of healingTracker that writes the tracker back to its drive and publishes the
-// status to the process-wide heal state (`globalBackgroundHealState`, the object layer of the process). It stays in the
-// root crate; the call syntax `tracker.update(ctx).await` / `.save(ctx)` is unchanged.
-pub trait HealingTrackerPersist {
-    fn update(&mut self, app: &AppState, ctx: &Ctx) -> impl Future<Output = Result<()>> + Send;
-    fn save(&mut self, app: &AppState, ctx: &Ctx) -> impl Future<Output = Result<()>> + Send;
-    fn save_prepare(&mut self, app: &AppState) -> Result<(Vec<u8>, HealingTracker)>;
-    fn save_write(app: &AppState, ctx: &Ctx, htracker_bytes: Vec<u8>, snapshot: &HealingTracker) -> impl Future<Output = Result<()>> + Send;
-}
 
-impl HealingTrackerPersist for HealingTracker {
-    // update will update the tracker on the disk.
-    // If the tracker has been deleted an error is returned.
-    async fn update(&mut self, app: &AppState, ctx: &Ctx) -> Result<()> {
-        self.update_prepare();
-        self.save(app, ctx).await
-    }
 
-    // save will unconditionally save the tracker and will be created if not existing.
-    async fn save(&mut self, app: &AppState, ctx: &Ctx) -> Result<()> {
-        let (htracker_bytes, snapshot) = self.save_prepare(app)?;
-        HealingTracker::save_write(app, ctx, htracker_bytes, &snapshot).await
-    }
-
-    // first (synchronous) half of save: updates the location/LastUpdate and marshals the tracker. Returns the
-    // marshalled bytes and a snapshot of the tracker, so that no lock has to be held across the disk write.
-    fn save_prepare(&mut self, app: &AppState) -> Result<(Vec<u8>, HealingTracker)> {
-        let tracker_bytes = {
-            let lock = self.mu.clone();
-            let _guard = lock.write();
-            if self.pool_index < 0 || self.set_index < 0 || self.disk_index < 0 {
-                locate_in_pools(self, app);
-            }
-            self.last_update = Timestamp::now();
-            self.marshal_msg(Vec::new())
-        };
-        Ok((tracker_bytes?, self.clone()))
-    }
-
-    // second (asynchronous) half of save: publishes the status and writes the marshalled tracker to the disk.
-    async fn save_write(app: &AppState, ctx: &Ctx, htracker_bytes: Vec<u8>, snapshot: &HealingTracker) -> Result<()> {
-        app.heal.background_heal_state.update_heal_status(snapshot);
-        snapshot.disk.as_ref().unwrap().write_all(ctx, snapshot.sys_dirs().meta().to_string(),
-            path_join(&[BUCKET_META_PREFIX, HEALING_TRACKER_FILENAME]),
-            htracker_bytes).await
-    }
-}
-
-// Attempt to get the location of the tracker's drive in the pools.
-fn locate_in_pools(tracker: &mut HealingTracker, app: &AppState) {
-    let Some(api) = app.infra.objects.clone() else {
-        return;
-    };
-    let Some(pools) = api.as_any().downcast_ref::<ErasureServerPools>() else {
-        return;
-    };
-    let (pool_idx, set_idx, disk_idx) = pools.get_pool_and_set(&tracker.id).unwrap_or((-1, -1, -1));
-    (tracker.pool_index, tracker.set_index, tracker.disk_index) = (pool_idx as i64, set_idx as i64, disk_idx as i64);
-}

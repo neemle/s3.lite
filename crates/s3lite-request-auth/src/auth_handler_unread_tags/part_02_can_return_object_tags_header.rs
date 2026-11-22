@@ -88,86 +88,9 @@ pub async fn authorize_request_with_tag_candidates(auth: &AuthCtx<'_>, ctx: &Ctx
 
 
 
-// unreadTagMappings reuses the normal user/group mapping lookup without lazy
-// storage reads. Missing cache entries contribute no candidates; the regular
-// authorization still decides whether any candidate is allowed.
-pub struct UnreadTagMappings {
-    pub iam_store_sys: Arc<IAMStoreSys>,
-}
 
-impl std::ops::Deref for UnreadTagMappings {
-    type Target = IAMStoreSys;
-    fn deref(&self) -> &IAMStoreSys {
-        &self.iam_store_sys
-    }
-}
 
-#[async_trait::async_trait]
-impl IamMappingLoader for UnreadTagMappings {
-    fn get_users_sys_type(&self) -> UsersSysType {
-        self.iam_store_sys.iam_storage_api.get_users_sys_type()
-    }
 
-    async fn load_mapped_policy(&self, _ctx: &Ctx, _key: MappedPolicyKey<'_>, _mapping: &MappedPolicyMap) -> Result<()> {
-        Err(IamError::NoSuchPolicy.into())
-    }
-
-    async fn load_group(&self, _ctx: &Ctx, _name: &str, _m: &mut HashMap<String, GroupInfo>) -> Result<()> {
-        Err(IamError::NoSuchGroup.into())
-    }
-}
-
-impl IAMSys {
-    // The names of the policies of the credential in the cache; none when the cache cannot say.
-    async fn unread_tag_policy_names(&self, cred: &auth::Credentials, derived: bool) -> Option<Vec<String>> {
-        let name = if derived { &cred.parent_user } else { &cred.access_key };
-        let store = self.store();
-        let cache = store.rlock();
-        let role_arn = (policy::Args { claims: cred.claims.clone(), ..Default::default() }).get_role_arn();
-        if *name == self.auth.iam.active_cred.read().access_key {
-            return Some(Vec::new());
-        }
-        if derived && !role_arn.is_empty() {
-            let parsed = arn::parse_text(&role_arn).ok()?;
-            return Some(new_mapped_policy(&self.roles_map.read().get(&parsed).cloned().unwrap_or_default()).to_slice());
-        }
-        let loader = UnreadTagMappings { iam_store_sys: store.clone() };
-        let (mut names, _) = cache.policy_db_get(&loader, name, false, false).await.ok()?;
-        let groups = cache.policy_db_get_groups(&loader, !names.is_empty(), &cred.groups).await.ok()?;
-        names.extend(groups);
-        if derived && names.is_empty() {
-            let (claims, _) = policy::get_policies_from_claims(&cred.claims, &self.iam_policy_claim_name_open_id());
-            names = claims.to_slice();
-        }
-        Some(names)
-    }
-
-    // unreadTagPolicySets selects only this credential's cached policies. Base
-    // and session policies remain separate because both must allow the request.
-    // This only supplies candidates, so identity, claims and policy validity are
-    // left to the normal authorization on each candidate.
-    pub async fn unread_tag_policy_sets(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>> {
-        let derived = cred.is_temp() || cred.is_service_account();
-        let Some(mut names) = self.unread_tag_policy_names(cred, derived).await else {
-            return Vec::new();
-        };
-
-        let mut sets: Vec<Vec<policy::Policy>> = vec![Vec::new()];
-        names.sort();
-        names.dedup();
-        let store = self.store();
-        let cache = store.rlock();
-        for name in names.iter() {
-            if let Some(doc) = cache.iam_policy_docs_map.get(name) {
-                sets[0].push(doc.policy.clone());
-            }
-        }
-        if let Some(session_policy) = session_policy_of(cred, derived) {
-            sets.push(vec![session_policy]);
-        }
-        sets
-    }
-}
 
 
 

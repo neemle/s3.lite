@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/tier/part_02_impl_tier_config_mgr` so that the crates form a DAG (services split, phase A).
 
+use base64::Engine;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::object::ObjectRef;

@@ -1,5 +1,9 @@
 //! Items lowered out of `cmd/warm_backend_objstore` so that the crates form a DAG (services split, phase A).
 
+use futures::StreamExt;
+use object_store::ObjectStoreExt;
+use futures::TryStreamExt;
+use tokio::io::AsyncReadExt;
 use s3lite_types::cmd::BucketNotFound;
 use s3lite_types::cmd::ObjectNotFound;
 use s3lite_types::cmd::PrefixAccessDenied;

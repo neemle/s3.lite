@@ -1,5 +1,7 @@
 //! Items lowered out of `cmd/sigv4_verify/header` so that the crates form a DAG (services split, phase A).
 
+use subtle::ConstantTimeEq;
+use sha2::Digest;
 use s3lite_types::reloc::api_errors::APIErrorCode;
 use crate::cmd::AuthCtx;
 use crate::cmd::Payload::Body;

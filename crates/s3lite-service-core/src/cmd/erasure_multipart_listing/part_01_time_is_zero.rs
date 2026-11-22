@@ -8,10 +8,6 @@ use s3lite_ctx::Ctx;
 
  // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
 
-// time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
-pub(super) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
-    timestamp.is_zero()
-}
 
 pub(crate) const MULTIPART_SCAN_ENTRY_LIMIT: i64 = 100_000;
 

@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/perf_tests/part_01_speed_test_result` so that the crates form a DAG (services split, phase A).
 
+use rand::Rng;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_msgp as msgp;
 use std::io::Error;

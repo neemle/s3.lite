@@ -18,10 +18,6 @@ pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
     }
 }
 
-// time.Time{}
-pub fn time_zero() -> Timestamp {
-    Timestamp(DateTime::<Utc>::from_timestamp(-62135596800, 0).unwrap())
-}
 
 // PoolDecommissionInfo currently decommissioning information
 // TODO(port): msgp keys (`msg:"st"` ...) are not representable together with the json names; json names are used.

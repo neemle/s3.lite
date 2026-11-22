@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/bucket_metadata/part_02_impl_bucket_metadata` so that the crates form a DAG (services split, phase A).
 
+use s3lite_crypto::internal::crypto::Type;
 use crate::cmd::ConfigState;
 use crate::cmd::AppState;
 use crate::cmd::BUCKET_TARGETS_FILE;

@@ -1,6 +1,7 @@
 //! Items that the Go package keeps in handler files (`api_router`, `common_main`, `server_main`, the per-bucket-config
 //! handlers, ...) but that the services need: relocated here so the services never depend on the inbound crate.
 #![warn(unused_must_use)]
+use s3lite_service_core::cmd::HEALTH_CHECK_READINESS_PATH;
 use s3lite_service_core::cmd::AppState;
 use bytes::Bytes;
 use s3lite_service_core::cmd::DailyAllTierStats;
@@ -87,7 +88,6 @@ pub const STS_REQUEST_BODY_LIMIT: i64 = 10 * (1 << 20); // 10 MiB
 
 
 
-pub const HEALTH_CHECK_READINESS_PATH: &str = "/ready";
 
 
 
@@ -351,12 +351,7 @@ pub async fn proxy_request_by_node_index(pc: &ProxyCtx<'_>, call: (&ReqHead, &By
 
 
 // Grid payload codecs of the service types (the transport crate owns `RoundTripper` but must not name these types).
-s3lite_grid::impl_round_tripper_msgp!(
-    LockRequesterInfo,
-    MetricV2,
-    SRMetricsSummary,
-    DailyAllTierStats,
-);
+
 
 // realtimeMetrics is not ported to a Go-compatible msgp codec yet: rmp-serde named maps (fine between Rust nodes;
 // the admin `metrics` stream and getMetricsRPC carry it as JSON, see tests/golden_peer_vectors.rs).

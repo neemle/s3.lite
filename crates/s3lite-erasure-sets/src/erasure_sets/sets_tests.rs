@@ -13,7 +13,7 @@ use s3lite_ports::cmd::MakeBucketOptions;
 use s3lite_service_core::cmd::ObjectIO;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
-use s3lite_service_core::cmd::ReadRequest;
+use s3lite_ports::ports::object::ReadRequest;
 use s3lite_types::domain::types::RequestError;
 use s3lite_types::cmd::StorageError;
 use s3lite_types::cmd::VolInfo;

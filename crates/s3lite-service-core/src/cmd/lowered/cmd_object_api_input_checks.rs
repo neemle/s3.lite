@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/object_api_input_checks` so that the crates form a DAG (services split, phase A).
 
+use base64::Engine;
 use s3lite_types::cmd::BucketNameInvalid;
 use s3lite_types::cmd::InvalidArgument;
 use s3lite_types::cmd::ObjectNameInvalid;

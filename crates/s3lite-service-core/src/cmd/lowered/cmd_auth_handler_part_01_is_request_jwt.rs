@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/auth_handler/part_01_is_request_jwt` so that the crates form a DAG (services split, phase A).
 
+use base64::Engine;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use crate::cmd::AuthCtx;
 use s3lite_rpc_proto::cmd::AuthTokenError;

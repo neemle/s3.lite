@@ -2,7 +2,7 @@
 
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_state::svc::Svc;
+use s3lite_state::Svc;
 use crate::cmd::BucketsState;
 use crate::cmd::load_bucket_metadata_parse;
 use crate::cmd::ReplState;

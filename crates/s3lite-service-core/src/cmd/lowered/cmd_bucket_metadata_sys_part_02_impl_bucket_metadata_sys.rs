@@ -10,7 +10,7 @@ use s3lite_types::cmd::BucketTaggingNotFound;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use crate::cmd::load_bucket_metadata;
 use crate::cmd::BucketMetadataError;
-use std::io::Error;
+use anyhow::Error;
 use crate::cmd::new_bucket_metadata;
 use crate::cmd::BucketMetadata;
 use std::sync::Arc;

@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+s3lite-grid = { path = "../s3lite-grid" }
 s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-dsync = { path = "../s3lite-dsync" }
 s3lite-kernel = { path = "../s3lite-kernel" }
