@@ -121,7 +121,7 @@ mod cmd_handler_api_part_02_impl_api_config;
 mod cmd_handler_utils_part_01_copy_directive;
 pub use cmd_handler_utils_part_01_copy_directive::*;
 mod cmd_handler_utils_part_02_collect_api_stats;
-pub(crate) use cmd_handler_utils_part_02_collect_api_stats::*;
+pub use cmd_handler_utils_part_02_collect_api_stats::*;
 mod cmd_healingmetric_string;
 pub(crate) use cmd_healingmetric_string::*;
 mod cmd_http_stats_part_01_conn_stats;

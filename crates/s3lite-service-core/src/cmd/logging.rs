@@ -81,7 +81,7 @@ pub(crate) fn peers_log_always_if(ctx: &Ctx, error: impl logger::AsLogErr, err_k
     }
 }
 
-pub(crate) fn peers_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+pub fn peers_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let error = error.as_log_err();
     if !is_err_disconnected(error) {
         logger::log_once_if(ctx, "peers", error, id, err_kind);
@@ -129,7 +129,7 @@ pub fn dns_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     logger::log_if(ctx, "dns", error, err_kind);
 }
 
-pub(crate) fn internal_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+pub fn internal_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     logger::subsys_log_if(ctx, logger::Subsys::INTERNAL, error, err_kind);
 }
 

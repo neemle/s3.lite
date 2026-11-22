@@ -113,7 +113,7 @@ impl ObjectSpeedTest {
 
         result.size = self.options.object_size;
         result.disks = self.app.rt.endpoints.read().n_endpoints();
-        result.servers = (self.app.notify.notification_sys.peer_clients.len() + 1) as isize;
+        result.servers = (self.app.notify.notification_sys.peer_clients().len() + 1) as isize;
         result.version = VERSION.to_string();
         result.concurrent = self.concurrency;
         result

@@ -25,13 +25,6 @@ pub struct NotificationSys {
     pub app: &'static AppState,
 }
 
-// NotificationPeerErr returns error associated for a remote peer.
-#[derive(Default)]
-pub struct NotificationPeerErr {
-    pub host: xnet::Host,   // Remote host on which the rpc call was initiated
-    pub err: Option<Error>, // Error returned by the remote peer for an rpc call
-}
-
 // A NotificationGroup is a collection of goroutines working on subtasks that are part of
 // the same overall task.
 //

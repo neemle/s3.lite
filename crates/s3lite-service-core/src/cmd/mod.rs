@@ -151,8 +151,6 @@ pub mod proc_self;
 pub(crate) mod host_stats;
 pub mod net;
 pub use net::*;
-pub(crate) mod notification;
-pub use notification::*;
 pub(crate) mod object_layer_deps;
 pub use object_layer_deps::*;
 pub(crate) mod rpc_host;

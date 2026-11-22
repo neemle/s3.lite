@@ -137,7 +137,7 @@ impl Gateway {
     fn wire(state: &'static AppState) {
         metacache_of(state);
         *state.repl.bucket_monitor.write() = Some(kernel_bandwidth::new_monitor(Ctx::background().to_token(), total_node_count(&state.rt) as u64));
-        *state.notify.notification_sys.write() = Some(Arc::new(new_notification_sys(state.rt.endpoints.read().clone(), state)));
+        *state.notify.notification_sys.write() = Some(new_notification_handle(state.rt.endpoints.read().clone(), state));
         *state.notify.event_notifier.write() = Some(Arc::new(new_event_notifier(&Ctx::background(), state)));
         *state.buckets.bucket_metadata_sys.write() = Some(Arc::new(new_bucket_metadata_sys(state)));
         *state.cfg.config_sys.write() = Some(Arc::new(new_config_sys_with(state)));

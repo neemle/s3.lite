@@ -1,0 +1,37 @@
+//! Values the cluster notification system returns to its callers.
+#![warn(unused_must_use)]
+use super::super::*;
+use crate::prelude::*;
+use crate::admin_types;
+use crate::internal::bucket::bandwidth;
+use crate::pkg::net as xnet;
+use s3lite_ctx::Ctx;
+
+// NotificationPeerErr returns error associated for a remote peer.
+#[derive(Default)]
+pub struct NotificationPeerErr {
+    pub host: xnet::Host,   // Remote host on which the rpc call was initiated
+    pub err: Option<Error>, // Error returned by the remote peer for an rpc call
+}
+
+
+// Construct a list of offline disks information for a given node.
+// If offlineHost is empty, do it for the local disks.
+pub fn get_offline_disks(offline_host: &str, endpoints: &EndpointServerPools) -> Vec<admin_types::Disk> {
+    let mut offline_disks: Vec<admin_types::Disk> = Vec::new();
+    for pool in endpoints.iter() {
+        for ep in pool.endpoints.iter() {
+            if offline_host.is_empty() && ep.is_local || offline_host == ep.host {
+                offline_disks.push(admin_types::Disk {
+                    endpoint: ep.string(),
+                    state: admin_types::ITEM_OFFLINE.to_string(),
+                    pool_index: ep.pool_idx,
+                    set_index: ep.set_idx,
+                    disk_index: ep.disk_idx,
+                    ..Default::default()
+                });
+            }
+        }
+    }
+    offline_disks
+}

@@ -109,7 +109,7 @@ pub fn wire(app: &'static AppState) {
     let ctx = Ctx::background();
     init_help(&app.rt);
     metacache_of(app);
-    *app.notify.notification_sys.write() = Some(Arc::new(new_notification_sys(app.rt.endpoints.read().clone(), app)));
+    *app.notify.notification_sys.write() = Some(new_notification_handle(app.rt.endpoints.read().clone(), app));
     *app.notify.event_notifier.write() = Some(Arc::new(new_event_notifier(&ctx, app)));
     *app.buckets.bucket_metadata_sys.write() = Some(Arc::new(new_bucket_metadata_sys(app)));
     *app.repl.bucket_monitor.write() = Some(s3lite_services::internal::bucket::bandwidth::new_monitor(ctx.to_token(), 1));

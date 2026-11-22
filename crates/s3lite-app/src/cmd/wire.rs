@@ -23,7 +23,7 @@ fn wire_notifications(app: App) {
     metacache_of(app);
 
     // Initialize notification peer targets
-    *app.notify.notification_sys.write() = Some(Arc::new(new_notification_sys(app.rt.endpoints.read().clone(), app)));
+    *app.notify.notification_sys.write() = Some(new_notification_handle(app.rt.endpoints.read().clone(), app));
 
     // Create new notification system
     if app.notify.event_notifier.read().is_none() {

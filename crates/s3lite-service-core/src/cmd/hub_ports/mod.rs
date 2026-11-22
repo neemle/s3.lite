@@ -3,3 +3,5 @@
 
 mod notification;
 pub use notification::*;
+mod notification_types;
+pub use notification_types::*;

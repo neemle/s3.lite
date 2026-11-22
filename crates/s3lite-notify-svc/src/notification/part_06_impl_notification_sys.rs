@@ -90,3 +90,8 @@ pub fn new_notification_sys(endpoints: EndpointServerPools, app: &'static AppSta
     let (remote, all) = new_peer_rest_clients(&endpoints, rpc_host_of(app));
     NotificationSys::new(remote, all, app)
 }
+
+// The notification system as the process state holds it (what the composition root and the test beds install).
+pub fn new_notification_handle(endpoints: EndpointServerPools, app: &'static AppState) -> Arc<dyn NotificationHandle> {
+    Arc::new(new_notification_sys(endpoints, app))
+}

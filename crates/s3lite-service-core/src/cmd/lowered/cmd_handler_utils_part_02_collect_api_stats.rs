@@ -4,7 +4,7 @@ use crate::cmd::RuntimeState;
 use std::sync::atomic::Ordering;
 
 // gets host name for current node
-pub(crate) fn get_host_name(runtime: &RuntimeState, host: &str) -> String {
+pub fn get_host_name(runtime: &RuntimeState, host: &str) -> String {
     let host_name: String;
     if runtime.is_dist_erasure.load(Ordering::SeqCst) {
         host_name = runtime.local_node_name.read().clone();
