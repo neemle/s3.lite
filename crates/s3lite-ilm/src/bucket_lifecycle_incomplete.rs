@@ -3,7 +3,7 @@
 use s3lite_ctx::Ctx;
 use std::sync::atomic::AtomicI64;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
-use crate::internal::event;
+use s3lite_service_core::internal::event;
 
 
 

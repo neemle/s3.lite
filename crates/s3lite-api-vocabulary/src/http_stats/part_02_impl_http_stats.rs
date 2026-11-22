@@ -1,5 +1,5 @@
 use std::sync::atomic::Ordering;
-use crate::internal::http as xhttp;
+use s3lite_service_core::internal::http as xhttp;
 
 
 

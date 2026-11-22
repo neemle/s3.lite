@@ -1,3 +1,4 @@
+use s3lite_crypto::internal::crypto::Type;
 use std::sync::Arc;
 use std::collections::HashMap;
 use s3lite_service_core::cmd::ObjRef;
@@ -16,7 +17,7 @@ use crate::put_opts_from_req;
 use s3lite_time::Timestamp;
 use s3lite_crypto::internal::crypto;
 use s3lite_hash::internal::hash;
-use crate::internal::http as xhttp;
+use s3lite_service_core::internal::http as xhttp;
 use s3lite_s3client::pkg::encrypt;
 use s3lite_ctx::Ctx;
 

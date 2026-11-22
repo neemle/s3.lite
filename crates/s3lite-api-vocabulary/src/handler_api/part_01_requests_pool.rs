@@ -4,7 +4,7 @@ use s3lite_kernel::domain::kernel::units;
 use s3lite_config::internal::config::api;
 use s3lite_time::SignedDuration;
 use s3lite_kernel::internal::ioutil as xioutil;
-use crate::internal::logger;
+use s3lite_service_core::internal::logger;
 
 
 

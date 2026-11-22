@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/admin-handler-utils.go (263 lines)
 #![warn(unused_must_use)]
+use s3lite_service_core::cmd::ErrorCodeMapExt;
 use s3lite_types::reloc::api_errors::APIError;
 use s3lite_types::reloc::api_errors::APIErrorCode;
 use s3lite_types::reloc::api_errors::ERROR_CODES;
@@ -8,7 +9,7 @@ use s3lite_service_core::cmd::to_api_error;
 use s3lite_ctx::Ctx;
 use s3lite_crypto::kms_go::kes;
 use s3lite_admin_types as admin_types;
-use crate::internal::config;
+use s3lite_service_core::internal::config;
 use s3lite_policy::domain::policy;
 
 // Go variadic `actions ...policy.AdminAction`: accept a single action or an array.

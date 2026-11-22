@@ -38,7 +38,7 @@ use crate::new_s2_compress_reader;
 use crate::new_s2_compress_stream;
 use s3lite_service_core::cmd::part_number_to_range_spec;
 use s3lite_service_core::cmd::paths_join_prefix;
-use crate::internal::config::{compress, dns};
+use s3lite_service_core::internal::config::{compress, dns};
 use s3lite_crypto::internal::crypto;
 use s3lite_types::cmd::{CompletePart, ObjectNamePrefixAsSlash, ObjectNameTooLong};
 

@@ -5,7 +5,7 @@ use s3lite_service_core::cmd::ReqHead;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_types::reloc::misc::get_url_scheme;
 use s3lite_kernel::domain::kernel::pathx;
-use crate::internal::handlers;
+use s3lite_service_core::internal::handlers;
 use s3lite_urlkit as url;
 
 

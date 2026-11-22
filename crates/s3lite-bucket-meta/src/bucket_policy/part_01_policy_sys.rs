@@ -4,8 +4,8 @@ use s3lite_service_core::cmd::PolicySys;
 use std::sync::LazyLock;
 use s3lite_urlkit as url;
 use s3lite_auth::auth;
-use crate::internal::http as xhttp;
-use crate::internal::logger;
+use s3lite_service_core::internal::http as xhttp;
+use s3lite_service_core::internal::logger;
 use s3lite_policy::domain::policy;
 use s3lite_policy::domain::policy::condition;
 

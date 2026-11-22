@@ -5,8 +5,8 @@ use s3lite_service_core::cmd::EventNotifier;
 use std::collections::HashMap;
 use s3lite_ctx::Ctx;
 use s3lite_crypto::internal::crypto;
-use crate::internal::event;
-use crate::internal::http as xhttp;
+use s3lite_service_core::internal::event;
+use s3lite_service_core::internal::http as xhttp;
 use s3lite_policy::domain::policy;
 use parking_lot::RwLock as RWMutex;
 

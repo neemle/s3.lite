@@ -8,7 +8,7 @@ use s3lite_service_core::cmd::stored_object_lock_state;
 use s3lite_time::Timestamp;
 use s3lite_ctx::Ctx;
 use s3lite_bucket_rules::internal::bucket::object::lock as objectlock;
-use crate::internal::http as xhttp;
+use s3lite_service_core::internal::http as xhttp;
 
 
 

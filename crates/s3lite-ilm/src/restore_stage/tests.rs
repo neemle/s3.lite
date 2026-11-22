@@ -20,7 +20,7 @@ use s3lite_service_core::cmd::restore_published;
 use s3lite_service_core::cmd::restore_same_content;
 use s3lite_service_core::cmd::restore_unrestored;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
-use crate::internal::http as xhttp;
+use s3lite_service_core::internal::http as xhttp;
 use s3lite_types::cmd::{ErasureInfo, ObjectPartInfo};
 
 const VERSION: &str = "6c1a2f64-8f6e-4bd2-9b1e-0c7a8d9e1f23";

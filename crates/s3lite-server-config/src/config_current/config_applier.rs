@@ -6,7 +6,7 @@
 #![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
 use std::sync::atomic::Ordering;
-use crate::internal::config;
+use s3lite_service_core::internal::config;
 use s3lite_config::internal::config::api;
 use s3lite_config::internal::config::batch;
 use s3lite_config::internal::config::compress;
@@ -19,7 +19,7 @@ use s3lite_notify::internal::config::notify;
 use s3lite_config::internal::config::scanner;
 use s3lite_config::internal::config::storageclass;
 use s3lite_crypto::internal::crypto;
-use crate::internal::logger;
+use s3lite_service_core::internal::logger;
 use s3lite_kernel::pkg::env;
 
 

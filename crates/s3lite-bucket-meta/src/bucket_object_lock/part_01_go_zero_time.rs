@@ -19,7 +19,7 @@ use s3lite_ctx::Ctx;
 use s3lite_auth::auth;
 use s3lite_bucket_rules::internal::bucket::object::lock as objectlock;
 use s3lite_bucket_rules::internal::bucket::versioning;
-use crate::internal::logger;
+use s3lite_service_core::internal::logger;
 use s3lite_policy::domain::policy;
 
 

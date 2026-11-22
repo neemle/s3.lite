@@ -9,7 +9,7 @@ use anyhow::Result;
 use s3lite_ctx::Ctx;
 use s3lite_admin_types as admin_types;
 use s3lite_kernel::domain::kernel::cachevalue;
-use crate::internal::logger;
+use s3lite_service_core::internal::logger;
 
 
 

@@ -3,7 +3,7 @@
 use s3lite_service_core::cmd::BucketMetaSlot;
 use s3lite_service_core::cmd::BucketVersioningSys;
 use s3lite_bucket_rules::internal::bucket::versioning;
-use crate::internal::logger;
+use s3lite_service_core::internal::logger;
 
 
 

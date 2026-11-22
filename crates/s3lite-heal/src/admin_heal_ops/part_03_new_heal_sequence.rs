@@ -10,7 +10,7 @@ use s3lite_types::reloc::misc::must_get_uuid;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
-use crate::internal::logger;
+use s3lite_service_core::internal::logger;
 use tokio::sync::mpsc;
 use parking_lot::RwLock as RWMutex;
 

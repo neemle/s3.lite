@@ -9,6 +9,6 @@ use s3lite_bucket_rules::internal::bucket::lifecycle;
 use s3lite_bucket_rules::internal::bucket::object::lock as objectlock;
 use s3lite_bucket_rules::internal::bucket::replication;
 use s3lite_bucket_rules::internal::bucket::versioning;
-use crate::internal::event;
+use s3lite_service_core::internal::event;
 use s3lite_policy::domain::policy;
 

@@ -1,9 +1,10 @@
+use s3lite_crypto::internal::crypto::Type;
 use s3lite_service_core::cmd::STANDARD_EXCLUDE_COMPRESS_CONTENT_TYPES;
 use s3lite_service_core::cmd::STANDARD_EXCLUDE_COMPRESS_EXTENSIONS;
 use s3lite_config::internal::config::compress;
 use s3lite_etcd::internal::config::dns;
 use s3lite_crypto::internal::crypto;
-use crate::internal::http as xhttp;
+use s3lite_service_core::internal::http as xhttp;
 use s3lite_kernel::domain::kernel::bucketname;
 use s3lite_kernel::domain::kernel::wildcard;
 use s3lite_sio as sio;

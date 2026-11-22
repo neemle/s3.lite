@@ -9,7 +9,7 @@ use s3lite_ctx::Ctx;
 
 // "bytes", "context", "encoding/xml", "io", "os", "strings"
 // "internal/logger"
-use crate::internal::logger;
+use s3lite_service_core::internal::logger;
 
 
 

@@ -7,7 +7,7 @@ use s3lite_service_core::cmd::drain_resp_fn;
 use s3lite_service_core::cmd::global_root_ca_ders;
 use s3lite_service_core::cmd::global_root_cert_store;
 use s3lite_ctx::Ctx;
-use crate::internal::config;
+use s3lite_service_core::internal::config;
 use s3lite_config::internal::config::api;
 use s3lite_config::internal::config::batch;
 use s3lite_config::internal::config::compress;
@@ -23,7 +23,7 @@ use s3lite_idp::internal::config::policy::opa;
 use s3lite_idp::internal::config::policy::plugin as polplugin;
 use s3lite_config::internal::config::scanner;
 use s3lite_config::internal::config::storageclass;
-use crate::internal::logger;
+use s3lite_service_core::internal::logger;
 use s3lite_kernel::pkg::env;
 
 

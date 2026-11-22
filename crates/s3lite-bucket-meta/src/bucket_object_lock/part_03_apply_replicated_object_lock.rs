@@ -1,3 +1,4 @@
+use s3lite_service_core::cmd::ObjectLockStateOps;
 use std::collections::HashMap;
 use s3lite_ports::cmd::ObjectLockState;
 use s3lite_service_core::cmd::PutObjectLock;

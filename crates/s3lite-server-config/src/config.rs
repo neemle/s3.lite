@@ -12,7 +12,7 @@ use s3lite_types::reloc::misc::must_get_uuid;
 use s3lite_service_core::cmd::read_config;
 use s3lite_service_core::cmd::save_config;
 use s3lite_ctx::Ctx;
-use crate::internal::config;
+use s3lite_service_core::internal::config;
 use s3lite_crypto::internal::kms;
 use s3lite_admin_types as admin_types;
 use s3lite_kernel::domain::kernel::pathx;

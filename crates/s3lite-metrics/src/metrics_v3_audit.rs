@@ -10,7 +10,7 @@ use s3lite_service_core::cmd::new_gauge_md;
 use std::borrow::Cow;
 use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
-use crate::internal::logger;
+use s3lite_service_core::internal::logger;
 
 pub const AUDIT_FAILED_MESSAGES: MetricName = Cow::Borrowed("failed_messages");
 pub const AUDIT_TARGET_QUEUE_LENGTH: MetricName = Cow::Borrowed("target_queue_length");
