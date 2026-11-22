@@ -38,7 +38,7 @@ pub(crate) fn extract_path_prefix_and_suffix(text: &str, prefix: &str, suffix: &
 }
 
 // IAMEtcdStore implements IAMStorageAPI
-pub struct IAMEtcdStore {
+pub(crate) struct IAMEtcdStore {
     // Protect access to storage within the current server.
     // sync.RWMutex (embedded) + *iamCache (embedded): the lock owns the cache.
     pub iam_cache: Arc<parking_lot::RwLock<IamCache>>,

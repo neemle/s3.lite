@@ -20,7 +20,7 @@ use s3lite_ctx::Ctx;
 use chrono::{DateTime, Utc};
 
 // helper for Go's time.Parse(time.RFC3339[Nano], s)
-pub fn parse_rfc3339(text: &str) -> Result<Timestamp> {
+pub(crate) fn parse_rfc3339(text: &str) -> Result<Timestamp> {
     Ok(Timestamp(DateTime::parse_from_rfc3339(text)?.with_timezone(&Utc)))
 }
 

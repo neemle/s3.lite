@@ -84,7 +84,7 @@ impl SiteSenders {
     }
 
     /// Starts `connections_per_site` connections to each of the sites, this one excluded.
-    pub fn spawn(&self, sites: &[admin_types::PeerInfo], connections_per_site: usize) -> Vec<tokio::task::JoinHandle<()>> {
+    pub(crate) fn spawn(&self, sites: &[admin_types::PeerInfo], connections_per_site: usize) -> Vec<tokio::task::JoinHandle<()>> {
         let mut senders = Vec::new();
         // skip self
         for site in sites.iter().filter(|site| self.app.rt.deployment_id() != site.deployment_id) {

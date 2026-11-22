@@ -40,7 +40,7 @@ pub async fn check_key_valid(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str, access_
 }
 
 /// The account of an access key: the root account or an IAM account (a disabled one is not usable).
-pub async fn account(auth: &AuthCtx<'_>, ctx: &Ctx, access_key: &str) -> Verdict<auth::Credentials> {
+pub(crate) async fn account(auth: &AuthCtx<'_>, ctx: &Ctx, access_key: &str) -> Verdict<auth::Credentials> {
     let root = auth.iam.active_cred.read().clone();
     if root.access_key == access_key {
         return Ok(root);
@@ -84,7 +84,7 @@ pub(crate) fn token_rule_broken(token: &str, cred: &auth::Credentials) -> Option
 
 /// The key that signed the token of an account: the root secret, or the signing key of the site replication for the accounts
 /// it replicates. A service account signs its own token.
-pub fn token_secret(auth: &AuthCtx<'_>, cred: &auth::Credentials) -> Result<String> {
+pub(crate) fn token_secret(auth: &AuthCtx<'_>, cred: &auth::Credentials) -> Result<String> {
     let (root_key, mut secret) = {
         let root = auth.iam.active_cred.read();
         (root.access_key.clone(), root.secret_key.clone())

@@ -101,7 +101,7 @@ impl ErasureObjects {
         })
     }
 
-    pub async fn list_parts(&self, online_disks: &[Option<Arc<dyn StorageAPI>>], part_path: &str, read_quorum: isize) -> Result<Vec<i32>> {
+    pub(crate) async fn list_parts(&self, online_disks: &[Option<Arc<dyn StorageAPI>>], part_path: &str, read_quorum: isize) -> Result<Vec<i32>> {
         let listings = self.list_part_files(online_disks, part_path, read_quorum).await?;
 
         let mut part_quorum_map: HashMap<i32, i32> = HashMap::new();

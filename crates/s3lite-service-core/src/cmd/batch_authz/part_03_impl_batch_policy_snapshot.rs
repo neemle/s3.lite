@@ -12,7 +12,7 @@ use super::*;
 impl BatchPolicySnapshot {
     // read runs one storage read, bounded by the job's context and batchIAMLoadTimeout. The snapshot keeps
     // its cache read lock for the whole read (see batchPolicySnapshot): no writer can be waiting for it.
-    pub async fn read<F, Fut>(&self, fn_: F) -> Result<()>
+    pub(crate) async fn read<F, Fut>(&self, fn_: F) -> Result<()>
     where
         F: FnOnce(Ctx) -> Fut,
         Fut: std::future::Future<Output = Result<()>>,
@@ -25,7 +25,7 @@ impl BatchPolicySnapshot {
 
     // The cache the snapshot holds the read lock of. policyDBGet stores lazily loaded
     // mappings into it under that read lock, as in Go (the mapping maps are concurrent maps).
-    pub fn cache(&self) -> &IamCache {
+    pub(crate) fn cache(&self) -> &IamCache {
         &self.cache
     }
 
@@ -38,7 +38,7 @@ impl BatchPolicySnapshot {
         Ok(names)
     }
 
-    pub async fn load_policy_doc(&self, name: &str, out: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub(crate) async fn load_policy_doc(&self, name: &str, out: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         self.read(|ctx| async move { self.iam_store_sys.iam_storage_api.load_policy_doc(&ctx, name, out).await }).await
     }
 }

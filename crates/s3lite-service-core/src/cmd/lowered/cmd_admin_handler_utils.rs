@@ -33,7 +33,7 @@ pub(crate) struct KnownErrorAnswer {
 }
 
 impl KnownErrorAnswer {
-    pub fn answer(&self, err: &Error) -> APIError {
+    pub(crate) fn answer(&self, err: &Error) -> APIError {
         APIError {
             code: self.code.to_string(),
             description: self.fixed_description.map_or_else(|| err.to_string(), str::to_string),

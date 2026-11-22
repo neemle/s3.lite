@@ -21,15 +21,15 @@ pub(crate) struct LocalPeerS3Client {
 }
 
 impl LocalPeerS3Client {
-    pub fn get_host(&self) -> String {
+    pub(crate) fn get_host(&self) -> String {
         self.node.host.clone()
     }
 
-    pub fn set_pools(&self, pools: Vec<i64>) {
+    pub(crate) fn set_pools(&self, pools: Vec<i64>) {
         *self.pools.lock() = pools;
     }
 
-    pub fn get_pools(&self) -> Vec<i64> {
+    pub(crate) fn get_pools(&self) -> Vec<i64> {
         self.pools.lock().clone()
     }
 
@@ -41,15 +41,15 @@ impl LocalPeerS3Client {
         heal_bucket_local(&self.drives, ctx, bucket, options, &self.sys).await
     }
 
-    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
+    pub(crate) async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
         get_bucket_info_local(&self.drives, ctx, bucket, options, &self.sys).await
     }
 
-    pub async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
+    pub(crate) async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
         make_bucket_local(&self.drives, ctx, bucket, options).await
     }
 
-    pub async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
+    pub(crate) async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
         delete_bucket_local(&self.drives, ctx, bucket, options).await
     }
 }
@@ -290,7 +290,7 @@ impl S3PeerSys {
     }
 
     // GetBucketInfo returns bucket stat info about bucket on disk across all peers
-    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
+    pub(crate) async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
         let (bucket_infos, mut errs) = self
             .fan_out(|client| {
                 let (ctx, bucket, options) = (ctx.clone(), bucket.to_string(), options.clone());
@@ -306,7 +306,7 @@ impl S3PeerSys {
     }
 
     // MakeBucket creates bucket across all peers
-    pub async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
+    pub(crate) async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
         let (_, mut errs) = self
             .fan_out(|client| {
                 let (ctx, bucket, options) = (ctx.clone(), bucket.to_string(), options.clone());
@@ -320,7 +320,7 @@ impl S3PeerSys {
     }
 
     // DeleteBucket deletes bucket across all peers
-    pub async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
+    pub(crate) async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
         let (_, mut errs) = self
             .fan_out(|client| {
                 let (ctx, bucket, options) = (ctx.clone(), bucket.to_string(), options.clone());

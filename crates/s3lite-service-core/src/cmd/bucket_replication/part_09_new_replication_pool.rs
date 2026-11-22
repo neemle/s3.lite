@@ -181,12 +181,12 @@ impl ReplicationPool {
     }
 
     /// ActiveWorkers returns the number of active workers handling replication traffic.
-    pub fn active_workers(&self) -> usize {
+    pub(crate) fn active_workers(&self) -> usize {
         self.active_workers.load(Ordering::SeqCst) as usize
     }
 
     /// ActiveMRFWorkers returns the number of active workers handling replication failures.
-    pub fn active_mrf_workers(&self) -> usize {
+    pub(crate) fn active_mrf_workers(&self) -> usize {
         self.active_mrf_workers.load(Ordering::SeqCst) as usize
     }
 

@@ -10,7 +10,7 @@ pub use s3lite_etcd::internal::config::{dns, etcd};
 pub use s3lite_idp::internal::config::identity;
 pub use s3lite_notify::internal::config::notify;
 pub use s3lite_idp::internal::config::policy;
-pub mod crypto;
+pub(crate) mod crypto;
 pub use crypto::*;
 
 /// s3lite-config sits below the logger: hand it the "log once" sink (called once from `bootstrap::init_all`).

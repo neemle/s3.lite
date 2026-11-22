@@ -51,7 +51,7 @@ pub(crate) fn replication_states_agree(copies: &[PoolObjInfo]) -> bool {
 // lifecycleAllPools holds the versions of an object in all pools and their
 // lifecycle events, see lifecycleEventsAllPools.
 #[derive(Default)]
-pub struct LifecycleAllPools {
+pub(crate) struct LifecycleAllPools {
     pub versions: Vec<ObjectInfo>,
     pub events: Vec<lifecycle::Event>,
     pub err: Option<s3lite_errkit::Shared>,
@@ -77,13 +77,13 @@ impl LifecycleAllPools {
     }
 
     // version returns the index of the version versionID.
-    pub fn version(&self, version_id: &str) -> Option<usize> {
+    pub(crate) fn version(&self, version_id: &str) -> Option<usize> {
         self.versions.iter().position(|object_info| object_info.version_id == version_id || object_info.version_id.is_empty() && version_id == NULL_VERSION_ID)
     }
 
     // protection returns the Object Lock state of the version versionID that
     // the evaluator decided on, to be checked against the state the set reads.
-    pub fn protection(&self, version_id: &str) -> ObjectLockState {
+    pub(crate) fn protection(&self, version_id: &str) -> ObjectLockState {
         if version_id.is_empty() {
             return ObjectLockState::default();
         }
@@ -266,7 +266,7 @@ impl ErasureServerPools {
 // migrationHistory is the history of one key in all pools, read once by a
 // decommission or rebalance walk for the prechecks of its versions.
 #[derive(Default)]
-pub struct MigrationHistory {
+pub(crate) struct MigrationHistory {
     pub tier_loaded: bool,
     pub tier_blocked: bool,
     pub loaded: bool,

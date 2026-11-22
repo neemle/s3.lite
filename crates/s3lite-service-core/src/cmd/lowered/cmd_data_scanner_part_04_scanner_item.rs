@@ -118,7 +118,7 @@ impl ScannerItem {
     }
 
     /// Notifies the event of the scanner and writes it to the audit log.
-    pub fn alert(&self, svc: ScannerService, event_name: event::Name, audit_event: &str, details: HashMap<String, String>) {
+    pub(crate) fn alert(&self, svc: ScannerService, event_name: event::Name, audit_event: &str, details: HashMap<String, String>) {
         // Notify object accessed via a GET request.
         send_event_to(svc.app, EventArgs {
             event_name,
@@ -180,7 +180,7 @@ impl ItemActions<'_> {
     // The resulting size on disk will always be returned.
     // The metadata will be compared to consensus on the object layer before any changes are applied.
     // If no metadata is supplied, -1 is returned if no action is taken.
-    pub async fn apply(mut self) {
+    pub(crate) async fn apply(mut self) {
         if self.versions.is_empty() {
             return;
         }
@@ -200,7 +200,7 @@ impl ItemActions<'_> {
         self.apply_lifecycle(versions, unversioned).await;
     }
 
-    pub fn account(&mut self, info: &ObjectInfo, size: i64, actual_size: i64) {
+    pub(crate) fn account(&mut self, info: &ObjectInfo, size: i64, actual_size: i64) {
         if let Some(accounting) = &self.accounting {
             accounting(info.clone(), size, actual_size, &mut *self.summary);
         }
@@ -281,7 +281,7 @@ impl ItemActions<'_> {
         self.item.alert_excessive_versions(self.svc, run.remaining_versions as usize, run.cumulative_size);
     }
 
-    pub fn evaluate(&self, options: &[lifecycle::ObjectOpts]) -> Option<Vec<lifecycle::Event>> {
+    pub(crate) fn evaluate(&self, options: &[lifecycle::ObjectOpts]) -> Option<Vec<lifecycle::Event>> {
         let evaluator = lifecycle::new_evaluator((**self.item.life_cycle.as_ref().unwrap()).clone()).with_lock_retention(Some(self.retention.clone())).with_replication_config(self.item.replication.config.clone());
         match evaluator.evaluate(options) {
             Ok(events) => Some(events),

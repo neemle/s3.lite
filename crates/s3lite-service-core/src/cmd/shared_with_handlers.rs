@@ -90,7 +90,7 @@ pub const STS_REQUEST_BODY_LIMIT: i64 = 10 * (1 << 20); // 10 MiB
 // ServerProperties holds some server information such as, version, region
 // uptime, etc..
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ServerProperties {
+pub(crate) struct ServerProperties {
     #[serde(rename = "uptime")]
     pub uptime: i64,
     #[serde(rename = "version")]
@@ -267,7 +267,7 @@ pub struct ProxiedReply {
 /// What proxying a request to another node came to: whether it was sent there, whether that worked, and the reply of the
 /// other node (with `returnErr` the error of a failed proxying is a reply as well).
 #[derive(Default)]
-pub struct Proxied {
+pub(crate) struct Proxied {
     pub proxied: bool,
     pub success: bool,
     pub reply: Option<ProxiedReply>,

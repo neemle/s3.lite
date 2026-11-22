@@ -61,7 +61,7 @@ impl MetricsGroupV2 {
 }
 
 impl MetricV2 {
-    pub fn clone_(&self) -> MetricV2 {
+    pub(crate) fn clone_(&self) -> MetricV2 {
         let mut metric = MetricV2 {
             description: self.description.clone(),
             value: self.value,

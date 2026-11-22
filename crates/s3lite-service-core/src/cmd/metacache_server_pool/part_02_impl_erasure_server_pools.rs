@@ -365,7 +365,7 @@ fn queue_expiry(app: &'static AppState, ctx: &Ctx, options: &ListPathOptions, ob
 
 // triggerExpiryAndRepl applies lifecycle and replication actions on the listing
 // It returns true if the listing is non-versioned and the given object is expired.
-pub fn trigger_expiry_and_repl(app: &'static AppState, ctx: &Ctx, options: &ListPathOptions, entry: &mut MetaCacheEntry) -> bool {
+pub(crate) fn trigger_expiry_and_repl(app: &'static AppState, ctx: &Ctx, options: &ListPathOptions, entry: &mut MetaCacheEntry) -> bool {
     let versioned = options.versioning.as_ref().is_some_and(|versioning| versioning.versioned(&entry.name));
     let Some(skip) = latest_is_expired(app, ctx, options, entry, versioned) else { return false };
 

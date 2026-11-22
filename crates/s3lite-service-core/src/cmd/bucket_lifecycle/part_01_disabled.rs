@@ -11,7 +11,7 @@ use s3lite_ctx::Ctx;
 pub use s3lite_types::reloc::ilm::{TRANSITION_STATUS, TRANSITIONED_OBJECT_NAME, TRANSITIONED_VERSION_ID, TRANSITION_TIER};
 
 // Disabled means the lifecycle rule is inactive
-pub const DISABLED: &str = "Disabled";
+pub(crate) const DISABLED: &str = "Disabled";
 
 
 // NewLifecycleSys - creates new lifecycle system.

@@ -90,7 +90,7 @@ impl ExpiryState {
     // 3. Expiry of free-versions, for remote objects of transitioned object which have been expired since.
     // 4. Expiry of remote objects corresponding to objects in a
     // non-versioned/version suspended buckets
-    pub async fn worker(self: Arc<Self>, input: Arc<tokio::sync::Mutex<mpsc::Receiver<ExpiryOpMsg>>>) {
+    pub(crate) async fn worker(self: Arc<Self>, input: Arc<tokio::sync::Mutex<mpsc::Receiver<ExpiryOpMsg>>>) {
         loop {
             tokio::select! {
                 _ = self.ctx.cancelled() => {
@@ -257,7 +257,7 @@ impl TransitionState {
     }
 
     // worker waits for transition tasks
-    pub async fn worker(self: Arc<Self>, object_api: Arc<dyn ObjectLayer>) {
+    pub(crate) async fn worker(self: Arc<Self>, object_api: Arc<dyn ObjectLayer>) {
         loop {
             let kill_rx = self.kill_ch_rx.clone();
             let ch_rx = self.transition_ch_rx.clone();

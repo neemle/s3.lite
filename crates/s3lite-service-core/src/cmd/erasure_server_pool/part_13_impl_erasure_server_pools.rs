@@ -83,7 +83,7 @@ impl HealRun<'_> {
 
 impl ErasureServerPools {
     // List a prefix or a single object versions and heal
-    pub async fn heal_objects(&self, ctx: &Ctx, scope: BucketPrefix<'_>, options: admin_types::HealOpts, heal_object_fn: HealObjectFn) -> Result<()> {
+    pub(crate) async fn heal_objects(&self, ctx: &Ctx, scope: BucketPrefix<'_>, options: admin_types::HealOpts, heal_object_fn: HealObjectFn) -> Result<()> {
         let ctx = ctx.child(); // context.WithCancel(ctx)
         // defer cancel() -- see the end of the function
 

@@ -85,7 +85,7 @@ impl ApiConfigFields {
         }
     }
 
-    pub fn apply_replication(&mut self, app: &AppState, cfg: &api::Config) {
+    pub(crate) fn apply_replication(&mut self, app: &AppState, cfg: &api::Config) {
         if let Some(replication_pool) = app.repl.replication_pool.get_non_blocking()
             && (cfg.replication_priority != self.replication_priority || cfg.replication_max_workers != self.replication_max_workers || cfg.replication_max_l_workers != self.replication_max_l_workers) {
                 replication_pool.resize_worker_priority(&cfg.replication_priority, cfg.replication_max_workers as usize, cfg.replication_max_l_workers as usize);

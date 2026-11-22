@@ -98,7 +98,7 @@ impl VersionQuorum<'_> {
     // versionReadQuorum returns the read quorum of the metadata of ver, as
     // objectQuorumFromMeta derives it when all drives of the set hold it, or
     // more than the drives when its metadata cannot be read. No drive has an error.
-    pub fn read_quorum(&self, ver: &XlMetaV2ShallowVersion, meta_v: u8) -> usize {
+    pub(crate) fn read_quorum(&self, ver: &XlMetaV2ShallowVersion, meta_v: u8) -> usize {
         let unreadable = self.drive_count + 1;
         let mut version = XlMetaV2Version::default();
         if version.unmarshal_v(meta_v, &ver.meta).is_err() {
@@ -128,7 +128,7 @@ impl ErasureObjects {
     // version that some drive shows without such a revision, or too many
     // unreadable drives, could hide what an expiry must not delete. Free
     // versions are tier GC records and do not count.
-    pub async fn object_versions(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<Vec<FileInfo>> {
+    pub(crate) async fn object_versions(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<Vec<FileInfo>> {
         let disks = self.get_disks();
         let (raw_file_infos, errs) = read_all_raw_file_info(&disks, bucket, object, false).await;
         let drives = DriveMetas::collect(&raw_file_infos, &errs);

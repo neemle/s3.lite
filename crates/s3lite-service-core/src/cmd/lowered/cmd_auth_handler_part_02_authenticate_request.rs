@@ -75,7 +75,7 @@ impl HeadAuthorization<'_, '_> {
     }
 
     // Anonymous checks are not meant for ListAllBuckets action
-    pub fn is_anonymous(&self) -> bool {
+    pub(crate) fn is_anonymous(&self) -> bool {
         self.action != policy::LIST_ALL_MY_BUCKETS_ACTION && self.cred.access_key.is_empty()
     }
 

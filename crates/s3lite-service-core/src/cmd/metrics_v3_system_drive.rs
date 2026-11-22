@@ -45,7 +45,7 @@ pub(crate) const DRIVE_INDEX_L: &str = "drive_index";
 pub(crate) const API_L: &str = "api";
 
 pub(crate) const SECTOR_SIZE: u64 = 512;
-pub const KIB: f64 = (1 << 10) as f64;
+pub(crate) const KIB: f64 = (1 << 10) as f64;
 
 
 pub(crate) static ALL_DRIVE_LABELS: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![DRIVE_L, POOL_INDEX_L, SET_INDEX_L, DRIVE_INDEX_L]);

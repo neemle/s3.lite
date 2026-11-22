@@ -100,7 +100,7 @@ impl ErasureServerPools {
     // A POST hands over the restore lock R of the version it registered in
     // opts.Transition.owner; a direct caller takes R here, waiting while ctx
     // lives. The restore runs while R is held, and releases it when it returns.
-    pub async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, mut options: ObjectOptions) -> Result<()> {
+    pub(crate) async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, mut options: ObjectOptions) -> Result<()> {
         let pools = self.arc();
         let object = encode_dir_object(object);
         let object = object.as_str();

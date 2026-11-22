@@ -258,7 +258,7 @@ impl ErasureSets {
     }
 
     // SetDriveCount returns the current drives per set.
-    pub fn set_drive_count(&self) -> usize {
+    pub(crate) fn set_drive_count(&self) -> usize {
         self.set_drive_count
     }
 

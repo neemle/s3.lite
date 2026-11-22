@@ -31,20 +31,20 @@ impl SampleFamily {
         SampleFamily { namespace, subsystem, name, help, label_names: &[] }
     }
 
-    pub fn labelled(mut self, label_names: &'static [&'static str]) -> SampleFamily {
+    pub(crate) fn labelled(mut self, label_names: &'static [&'static str]) -> SampleFamily {
         self.label_names = label_names;
         self
     }
 
-    pub fn sample(&self, kind: prom::Kind, value: f64, label_values: &[&str]) -> prom::Sample {
+    pub(crate) fn sample(&self, kind: prom::Kind, value: f64, label_values: &[&str]) -> prom::Sample {
         prom::Sample::new(prom::fq_name(self.namespace, self.subsystem, self.name), self.help, kind, value).labels(self.label_names, label_values)
     }
 
-    pub fn gauge(&self, value: f64, label_values: &[&str]) -> prom::Sample {
+    pub(crate) fn gauge(&self, value: f64, label_values: &[&str]) -> prom::Sample {
         self.sample(prom::Kind::Gauge, value, label_values)
     }
 
-    pub fn counter(&self, value: f64, label_values: &[&str]) -> prom::Sample {
+    pub(crate) fn counter(&self, value: f64, label_values: &[&str]) -> prom::Sample {
         self.sample(prom::Kind::Counter, value, label_values)
     }
 }

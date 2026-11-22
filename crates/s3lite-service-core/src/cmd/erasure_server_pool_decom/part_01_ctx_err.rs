@@ -93,7 +93,7 @@ impl Default for PoolDecommissionInfo {
 impl PoolDecommissionInfo {
     // Clone make a copy of PoolDecommissionInfo
     // (Go tolerates a nil receiver; callers map over the Option instead)
-    pub fn duplicate(&self) -> PoolDecommissionInfo {
+    pub(crate) fn duplicate(&self) -> PoolDecommissionInfo {
         PoolDecommissionInfo {
             start_time: self.start_time,
             start_size: self.start_size,
@@ -168,7 +168,7 @@ impl Default for PoolStatus {
 
 impl PoolStatus {
     // Clone returns a copy of PoolStatus
-    pub fn duplicate(&self) -> PoolStatus {
+    pub(crate) fn duplicate(&self) -> PoolStatus {
         PoolStatus {
             id: self.id,
             cmd_line: self.cmd_line.clone(),

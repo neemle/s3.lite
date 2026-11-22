@@ -61,7 +61,7 @@ impl ErasureObjects {
     pub fn get_disks(&self) -> Vec<Option<Arc<dyn StorageAPI>>> {
         (self.get_disks)()
     }
-    pub fn get_endpoints(&self) -> Vec<Endpoint> {
+    pub(crate) fn get_endpoints(&self) -> Vec<Endpoint> {
         (self.get_endpoints)()
     }
 

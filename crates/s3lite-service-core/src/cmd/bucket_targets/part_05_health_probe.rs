@@ -6,7 +6,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 /// The outcome of the probe of one endpoint.
-pub struct TargetHealth {
+pub(crate) struct TargetHealth {
     pub endpoint: ::url::Url,
     pub online: bool,
     pub error: Option<Error>,
@@ -24,7 +24,7 @@ impl HealthClient {
     }
 
     /// Probes the liveness endpoint of every server concurrently; the outcomes arrive on the channel as they are known.
-    pub fn alive(&self, ctx: &CancellationToken, servers: Vec<admin_types::ServerProperties>) -> mpsc::Receiver<TargetHealth> {
+    pub(crate) fn alive(&self, ctx: &CancellationToken, servers: Vec<admin_types::ServerProperties>) -> mpsc::Receiver<TargetHealth> {
         let (sender, receiver) = mpsc::channel(servers.len().max(1));
         for server in servers {
             let (sender, http, ctx) = (sender.clone(), self.http.clone(), ctx.clone());

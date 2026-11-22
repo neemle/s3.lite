@@ -114,7 +114,7 @@ impl FormatHealing<'_> {
 
 impl ErasureSets {
     // HealFormat - heals missing `format.json` on fresh unformatted disks.
-    pub async fn heal_format(&self, ctx: &Ctx, dry_run: bool) -> (admin_types::HealResultItem, Option<Error>) {
+    pub(crate) async fn heal_format(&self, ctx: &Ctx, dry_run: bool) -> (admin_types::HealResultItem, Option<Error>) {
         let (storage_disks, _) = init_storage_disks_with_errors(&self.endpoints.endpoints, StorageOpts {
             clean_up: false,
             health_check: false,
@@ -184,13 +184,13 @@ impl ErasureSets {
     }
 
     // PutObjectMetadata - replace or add metadata to an existing object/version
-    pub async fn put_object_metadata(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub(crate) async fn put_object_metadata(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         let er = self.get_hashed_set(object);
         er.put_object_metadata(bucket, object, options).await
     }
 
     // DecomTieredObject - moves tiered object to another pool during decommissioning.
-    pub async fn decom_tiered_object(&self, object: ObjectRef<'_>, file_info: FileInfo, options: ObjectOptions) -> Result<()> {
+    pub(crate) async fn decom_tiered_object(&self, object: ObjectRef<'_>, file_info: FileInfo, options: ObjectOptions) -> Result<()> {
         let er = self.get_hashed_set(object.object);
         er.decom_tiered_object(object.bucket, object.object, file_info, options).await
     }
@@ -202,13 +202,13 @@ impl ErasureSets {
     }
 
     // DeleteObjectTags - delete object tags from an existing object
-    pub async fn delete_object_tags(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub(crate) async fn delete_object_tags(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         let er = self.get_hashed_set(object);
         er.delete_object_tags(bucket, object, options).await
     }
 
     // GetObjectTags - get object tags from an existing object
-    pub async fn get_object_tags(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<tags::Tags> {
+    pub(crate) async fn get_object_tags(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<tags::Tags> {
         let er = self.get_hashed_set(object);
         er.get_object_tags(bucket, object, options).await
     }

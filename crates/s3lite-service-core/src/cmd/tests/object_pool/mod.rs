@@ -1,40 +1,40 @@
 //! The erasure object engine under the pool layer, driven through a real object layer on temporary drives: objects,
 //! sets, pools, healing, decommission and rebalance.
-pub mod fixture;
+pub(crate) mod fixture;
 
-pub mod smoke;
+pub(crate) mod smoke;
 
-pub mod pool_meta;
+pub(crate) mod pool_meta;
 
 pub(crate) mod rebalance_meta;
 
-pub mod http_stats;
+pub(crate) mod http_stats;
 
-pub mod objects;
+pub(crate) mod objects;
 
-pub mod pool_space;
+pub(crate) mod pool_space;
 
-pub mod event_notification;
+pub(crate) mod event_notification;
 
 pub(crate) mod handler_api;
 
-pub mod pools;
+pub(crate) mod pools;
 
 pub mod decommission;
 
-pub mod rebalance;
+pub(crate) mod rebalance;
 
-pub mod multipart;
+pub(crate) mod multipart;
 
-pub mod heal;
+pub(crate) mod heal;
 
 pub(crate) mod set_hashing;
 
-pub mod damaged;
+pub(crate) mod damaged;
 
 pub mod put_object;
 
-pub mod lock_state;
+pub(crate) mod lock_state;
 
 pub(crate) mod object_layer_api;
 
@@ -44,7 +44,7 @@ pub(crate) mod delete_flows;
 
 pub(crate) mod ilm_pools;
 
-pub mod tiering;
+pub(crate) mod tiering;
 
 pub(crate) mod locks_and_heal_status;
 

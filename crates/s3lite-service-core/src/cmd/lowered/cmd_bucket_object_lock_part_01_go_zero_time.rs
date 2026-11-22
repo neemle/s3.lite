@@ -27,7 +27,7 @@ use s3lite_bucket_rules::internal::bucket::object::lock as objectlock;
 use crate::internal::logger;
 
 // time.Time{} (year 1).
-pub fn go_zero_time() -> Timestamp {
+pub(crate) fn go_zero_time() -> Timestamp {
     Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 

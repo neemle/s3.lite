@@ -385,7 +385,7 @@ pub(crate) fn data_movement_listing(disks: Vec<Option<Arc<dyn StorageAPI>>>, buc
 
 // BucketPolicy is the versioning, lifecycle, lock and replication configuration of a bucket, with which a walk of a
 // pool that is being emptied (decommission or rebalance) decides what ILM does with a version.
-pub struct BucketPolicy {
+pub(crate) struct BucketPolicy {
     bucket: String,
     pub versioning: Option<versioning::Versioning>,
     pub lifecycle: Option<Arc<lifecycle::Lifecycle>>,
@@ -395,7 +395,7 @@ pub struct BucketPolicy {
 }
 
 // The ILM evaluation of one version.
-pub struct EvaluatedVersion {
+pub(crate) struct EvaluatedVersion {
     pub event: lifecycle::Event,
     pub object_info: ObjectInfo,
     pub versioned: bool,
@@ -428,7 +428,7 @@ impl BucketPolicy {
 
     // Evaluates the lifecycle rules on the version, after loading the tier history of its key; none without a
     // lifecycle configuration.
-    pub async fn evaluate(&self, pools: &Arc<ErasureServerPools>, ctx: &Ctx, version: &FileInfo, history: &mut MigrationHistory) -> Option<EvaluatedVersion> {
+    pub(crate) async fn evaluate(&self, pools: &Arc<ErasureServerPools>, ctx: &Ctx, version: &FileInfo, history: &mut MigrationHistory) -> Option<EvaluatedVersion> {
         let lifecycle_config = self.lifecycle.as_ref()?;
         let (bucket, object) = (self.bucket.as_str(), version.name.as_str());
         history.load_tier(ctx, pools, bucket, object).await;

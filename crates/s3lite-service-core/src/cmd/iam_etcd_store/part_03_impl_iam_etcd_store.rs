@@ -8,7 +8,7 @@ use super::*;
 
 impl IAMEtcdStore {
 
-    pub fn watch(self: &Arc<Self>, ctx: &Ctx, key_path: &str) -> tokio::sync::mpsc::Receiver<IamWatchEvent> {
+    pub(crate) fn watch(self: &Arc<Self>, ctx: &Ctx, key_path: &str) -> tokio::sync::mpsc::Receiver<IamWatchEvent> {
         let (ch, receiver) = tokio::sync::mpsc::channel::<IamWatchEvent>(1);
 
         // a task reads the events of the etcd watch and sends them down `ch`; when the watch fails or ends it starts a new

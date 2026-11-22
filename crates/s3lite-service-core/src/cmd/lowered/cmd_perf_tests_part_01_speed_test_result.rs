@@ -128,7 +128,7 @@ impl SpeedTestRun {
     }
 
     /// Ends the phase; the first error that is not the phase's own end is the failure of the test.
-    pub fn fail(&self, phase_ctx: &Ctx, error: &Error) {
+    pub(crate) fn fail(&self, phase_ctx: &Ctx, error: &Error) {
         if !context_canceled(phase_ctx) && !s3lite_ctx::is_canceled(error) {
             self.failure_once.call_once(|| {
                 *self.failure.lock() = error.to_string();
@@ -137,7 +137,7 @@ impl SpeedTestRun {
         phase_ctx.cancel();
     }
 
-    pub fn object_name(&self, worker: usize, object_index: u64) -> String {
+    pub(crate) fn object_name(&self, worker: usize, object_index: u64) -> String {
         path_join(&[&self.object_name_prefix, &format!("{worker}/{object_index}")])
     }
 
@@ -258,7 +258,7 @@ impl SpeedTestRun {
         }
     }
 
-    pub fn result(&self) -> SpeedTestResult {
+    pub(crate) fn result(&self) -> SpeedTestResult {
         SpeedTestResult {
             uploads: self.bytes_written.load(Ordering::SeqCst),
             downloads: self.bytes_read.load(Ordering::SeqCst),
@@ -327,13 +327,13 @@ impl NetPerfRX {
         }
     }
 
-    pub fn active_connections(&self) -> u64 {
+    pub(crate) fn active_connections(&self) -> u64 {
         let _g = self.rw_mutex.read();
         self.active_connections.load(Ordering::SeqCst)
     }
 
     /// The RX bytes and the time between the last peer to connect and the first one to disconnect.
-    pub fn sample(&self) -> (f64, chrono::Duration) {
+    pub(crate) fn sample(&self) -> (f64, chrono::Duration) {
         (self.rx_sample.load(Ordering::SeqCst) as f64, *self.first_to_disconnect.lock() - *self.last_to_connect.lock())
     }
 
@@ -355,13 +355,13 @@ pub(crate) struct NetperfReader {
 
 impl NetperfReader {
     /// A reader over a buffer of random data.
-    pub fn random() -> Arc<NetperfReader> {
+    pub(crate) fn random() -> Arc<NetperfReader> {
         let mut buf = vec![0u8; 128 * units::KIB as usize];
         rand::rng().fill_bytes(&mut buf);
         Arc::new(NetperfReader { bytes_sent: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf })
     }
 
-    pub fn read_into(&self, bytes: &mut [u8]) -> std::io::Result<usize> {
+    pub(crate) fn read_into(&self, bytes: &mut [u8]) -> std::io::Result<usize> {
         if self.eof.is_cancelled() {
             return Ok(0); // io.EOF
         }

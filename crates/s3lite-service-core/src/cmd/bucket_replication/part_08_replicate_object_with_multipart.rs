@@ -39,7 +39,7 @@ impl<'a> MultipartReplication<'a> {
     }
 
     /// Uploads the parts read from `reader`; an upload that fails is aborted at the target.
-    pub async fn replicate(mut self, reader: &mut (dyn tokio::io::AsyncRead + Send + Unpin)) -> Result<()> {
+    pub(crate) async fn replicate(mut self, reader: &mut (dyn tokio::io::AsyncRead + Send + Unpin)) -> Result<()> {
         if !self.begin().await? {
             return Ok(());
         }
@@ -207,7 +207,7 @@ impl DeletedObjectReplicationInfo {
     }
 
     /// The version the delete is about: the delete marker it creates, else the version it purges.
-    pub fn version_id(&self) -> String {
+    pub(crate) fn version_id(&self) -> String {
         let removed = &self.deleted_object;
         if removed.delete_marker_version_id.is_empty() { removed.version_id.clone() } else { removed.delete_marker_version_id.clone() }
     }

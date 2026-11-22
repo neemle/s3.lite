@@ -55,7 +55,7 @@ pub(crate) const DISK_ASSUME_UNKNOWN_SIZE: i64 = 1 << 30;
 pub(crate) const DISK_MIN_INODES: i64 = 1000;
 
 // tlsClientSessionCacheSize is the cache size for client sessions.
-pub const TLS_CLIENT_SESSION_CACHE_SIZE: usize = 100;
+pub(crate) const TLS_CLIENT_SESSION_CACHE_SIZE: usize = 100;
 
 pub use s3lite_types::reloc::layout::{DisksLayout, PoolDisksLayout, ServerCtxt};
 

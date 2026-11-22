@@ -37,7 +37,7 @@ fn account_status(credentials: &s3lite_auth::auth::Credentials) -> admin_types::
 impl IAMStoreSys {
     // MergePolicies loads and combines the named policies. Only confirmed absent
     // policies may be omitted: a failed read could hide an explicit Deny.
-    pub async fn merge_all_policies(&self, policy_name: &str) -> Result<(String, policy::Policy)> {
+    pub(crate) async fn merge_all_policies(&self, policy_name: &str) -> Result<(String, policy::Policy)> {
         let names: Vec<String> = new_mapped_policy(policy_name).to_slice().into_iter().filter(|name| !name.is_empty()).collect();
         {
             let cache = self.rlock();

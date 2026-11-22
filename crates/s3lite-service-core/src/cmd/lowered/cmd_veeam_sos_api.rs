@@ -138,7 +138,7 @@ pub(crate) struct SystemInfo {
 // will augment the Veeam user interface and statistics, including free space warnings.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "CapacityInfo")]
-pub struct CapacityInfo {
+pub(crate) struct CapacityInfo {
     #[serde(rename = "Capacity")]
     pub capacity: i64,
     #[serde(rename = "Available")]

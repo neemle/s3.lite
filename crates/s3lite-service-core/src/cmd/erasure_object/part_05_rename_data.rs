@@ -76,7 +76,7 @@ impl DiskRenames {
 }
 
 // Similar to rename but renames data from srcEntry to dstEntry at dataDir
-pub async fn rename_data(disks: &Vec<Option<Arc<dyn StorageAPI>>>, rename: &RenameMove, metadata: &Vec<FileInfo>, write_quorum: isize) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, Vec<u8>, String)> {
+pub(crate) async fn rename_data(disks: &Vec<Option<Arc<dyn StorageAPI>>>, rename: &RenameMove, metadata: &Vec<FileInfo>, write_quorum: isize) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, Vec<u8>, String)> {
     let write_quorum = write_quorum as i64;
     let free_version_id = must_get_uuid();
     let metadata: Vec<FileInfo> = metadata.iter().cloned().map(|mut file_info| {

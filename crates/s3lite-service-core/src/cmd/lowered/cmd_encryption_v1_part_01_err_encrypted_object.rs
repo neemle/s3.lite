@@ -31,7 +31,7 @@ pub(crate) fn kind_is(kind: Option<&dyn crypto::Type>, want: &dyn crypto::Type) 
 }
 
 // helper: hmac.New(sha256.New, key); mac.Write(data); mac.Sum(nil)
-pub fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
+pub(crate) fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
     let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(key).expect("HMAC can take key of any size");
     mac.update(data);
     mac.finalize().into_bytes().to_vec()
@@ -64,7 +64,7 @@ pub(crate) fn parse_sse_customer_header(header: &::http::HeaderMap) -> Result<Ve
 }
 
 /// What `rotateKeyWithTargetWith` rotates the object key to (one value instead of eight arguments).
-pub struct KeyRotation<'a> {
+pub(crate) struct KeyRotation<'a> {
     pub old_key: &'a [u8],
     pub target_kind: Option<&'static dyn crypto::Type>,
     pub new_key_id: &'a str,
@@ -116,7 +116,7 @@ impl KeyRotation<'_> {
     }
 
     /// Unseals the object key of an SSE-S3 or SSE-KMS object.
-    pub async fn unseal_key(&mut self, config: &ConfigState, kind: Option<&'static dyn crypto::Type>, metadata: &HashMap<String, String>) -> Result<crypto::ObjectKey> {
+    pub(crate) async fn unseal_key(&mut self, config: &ConfigState, kind: Option<&'static dyn crypto::Type>, metadata: &HashMap<String, String>) -> Result<crypto::ObjectKey> {
         let (bucket, object) = (self.bucket, self.object);
         if kind_is(kind, &crypto::S3) {
             let key_manager = config.kms.as_ref().ok_or(EncryptionError::KMSNotConfigured)?;

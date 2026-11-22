@@ -241,7 +241,7 @@ impl ErasureObjects {
 
 // restoreConvergence is the outcome of one convergence pass.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum RestoreConvergence {
+pub(crate) enum RestoreConvergence {
     // restoreIncomplete: the drives are not settled yet; try again.
     RestoreIncomplete = 0,
     // restoreConverged: every drive that holds the version holds it
@@ -294,7 +294,7 @@ impl RestorePublication {
     // publication knows, published and converged count the drives that hold
     // what the commit and the convergence write. A drive that cannot be read is
     // left out. An entry the publication does not know stops it.
-    pub async fn classify(&self, _ctx: &Ctx, disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<(Vec<bool>, usize, usize)> {
+    pub(crate) async fn classify(&self, _ctx: &Ctx, disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<(Vec<bool>, usize, usize)> {
         let (raws, errs) = read_all_raw_file_info(disks, &self.bucket, &self.object, false).await;
         let mut held = vec![false; disks.len()];
         let mut published = 0usize;

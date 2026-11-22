@@ -65,7 +65,7 @@ impl ErasureSets {
         set.get_object_info_full(bucket, object, options).await
     }
 
-    pub async fn delete_prefix(&self, _ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
+    pub(crate) async fn delete_prefix(&self, _ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
         let futs = self.sets.iter().map(|set| async move {
             // This is a force delete, no reason to throw errors.
             let _ = set.delete_object(bucket, prefix, ObjectOptions { delete_prefix: true, ..Default::default() }).await;
@@ -91,7 +91,7 @@ impl ErasureSets {
     // Bulk delete is only possible within one set. For that purpose
     // objects are group by set first, and then bulk delete is invoked
     // for each set, the error response of each delete will be returned
-    pub async fn delete_objects(&self, _ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
+    pub(crate) async fn delete_objects(&self, _ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
         let groups = self.positions_by_set(&objects);
 
         // Invoke bulk delete on objects per set and save
@@ -126,7 +126,7 @@ impl ErasureSets {
     }
 
     // CopyObject - copies objects from one hashedSet to another hashedSet, on server side.
-    pub async fn copy_object(&self, spec: CopySpec<'_>) -> Result<ObjectInfo> {
+    pub(crate) async fn copy_object(&self, spec: CopySpec<'_>) -> Result<ObjectInfo> {
         let CopySpec { src_bucket, src_object, dst_bucket, dst_object, mut src_info, src_opts, dst_opts } = spec;
         let src_set = self.get_hashed_set(src_object);
         let dst_set = self.get_hashed_set(dst_object);

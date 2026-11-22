@@ -196,7 +196,7 @@ impl IAMStoreSys {
     }
 }
 
-pub fn extract_jwt_claims(auth: &AuthCtx, identity: &UserIdentity) -> Result<jwt::MapClaims> {
+pub(crate) fn extract_jwt_claims(auth: &AuthCtx, identity: &UserIdentity) -> Result<jwt::MapClaims> {
     let mut keys: Vec<String> = Vec::with_capacity(3);
 
     // Append credentials secret key itself

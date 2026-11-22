@@ -192,7 +192,7 @@ impl AllHealState {
     }
 
     // Adds the sequence to the state; the answer to give when its path overlaps with a running sequence.
-    pub fn register(&self, sequence: &Arc<HealSequence>) -> Option<HealLaunchResponse> {
+    pub(crate) fn register(&self, sequence: &Arc<HealSequence>) -> Option<HealLaunchResponse> {
         let mut state = self.rw_mutex.write();
 
         // Check if new heal sequence to be started overlaps with any

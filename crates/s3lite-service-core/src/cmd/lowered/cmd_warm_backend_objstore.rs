@@ -49,7 +49,7 @@ pub(crate) fn tier_client_options() -> object_store::ClientOptions {
     object_store::ClientOptions::new().with_timeout_disabled().with_connect_timeout(Duration::from_secs(30))
 }
 
-pub async fn read_chunk(reader: &mut (dyn AsyncRead + Unpin + Send), n: usize) -> Result<Vec<u8>> {
+pub(crate) async fn read_chunk(reader: &mut (dyn AsyncRead + Unpin + Send), n: usize) -> Result<Vec<u8>> {
     let mut buffer = Vec::with_capacity(n.min(CHUNK));
     reader.take(n as u64).read_to_end(&mut buffer).await?;
     Ok(buffer)
@@ -68,7 +68,7 @@ impl CloudTier {
     }
 
     // the user metadata and the storage class (the Azure access tier) of an upload
-    pub fn attributes(&self, meta: HashMap<String, String>) -> Attributes {
+    pub(crate) fn attributes(&self, meta: HashMap<String, String>) -> Attributes {
         let mut attrs = Attributes::new();
         for (k, value) in meta {
             attrs.insert(Attribute::Metadata(k.into()), AttributeValue::from(value));

@@ -56,7 +56,7 @@ impl ProxyStatsCache {
         true
     }
 
-    pub fn get_bucket_stats(&self, bucket: &str) -> ProxyMetric {
+    pub(crate) fn get_bucket_stats(&self, bucket: &str) -> ProxyMetric {
         let proxy_cache = self.rw_mutex.read();
         let Some(bucket_stats) = proxy_cache.bucket_stats.get(bucket) else {
             return ProxyMetric::default();

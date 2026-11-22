@@ -53,7 +53,7 @@ impl MetricsGroup {
     }
 
     /// Describe - the descriptors of all metrics of the group.
-    pub fn describe(&self) -> Vec<prom::Desc> {
+    pub(crate) fn describe(&self) -> Vec<prom::Desc> {
         let prefix = self.collector_path.metric_prefix();
         self.descriptors.iter().map(|descriptor| descriptor.to_prom_desc(&prefix, &self.extra_labels)).collect()
     }

@@ -33,27 +33,27 @@ impl PartialOperation {
         msgp::read_map_fields(self, bytes, PARTIAL_OPERATION_FIELDS)
     }
 
-    pub fn decode_field_bucket<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_bucket<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.bucket, msgp::read_string_bytes), &["Bucket"])
     }
 
-    pub fn decode_field_object<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_object<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.object, msgp::read_string_bytes), &["Object"])
     }
 
-    pub fn decode_field_version_id<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_version_id<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.version_id, msgp::read_string_bytes), &["VersionID"])
     }
 
-    pub fn decode_field_versions<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_versions<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.versions, msgp::read_bytes_bytes), &["Versions"])
     }
 
-    pub fn decode_field_set_index<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_set_index<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.set_index, msgp::read_int_bytes), &["SetIndex"])
     }
 
-    pub fn decode_field_pool_index<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_pool_index<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.pool_index, msgp::read_int_bytes), &["PoolIndex"])
     }
 

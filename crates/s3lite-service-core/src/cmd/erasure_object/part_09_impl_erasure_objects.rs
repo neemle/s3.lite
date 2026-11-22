@@ -196,7 +196,7 @@ impl ErasureObjects {
         Ok((file_info, online_disks))
     }
 
-    pub async fn put_object_metadata(&self, bucket: &str, object: &str, mut options: ObjectOptions) -> Result<ObjectInfo> {
+    pub(crate) async fn put_object_metadata(&self, bucket: &str, object: &str, mut options: ObjectOptions) -> Result<ObjectInfo> {
         // Lock the object before updating metadata.
         let no_lock = options.no_lock;
         self.with_object_write_lock(ObjectRef::new(bucket, object), no_lock, &self.deps.operation_timeout, self.update_metadata_locked(bucket, object, &mut options)).await
@@ -276,12 +276,12 @@ impl ErasureObjects {
     }
 
     // DeleteObjectTags - delete object tags from an existing object
-    pub async fn delete_object_tags(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub(crate) async fn delete_object_tags(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         self.put_object_tags(bucket, object, "", options).await
     }
 
     // GetObjectTags - get object tags from an existing object
-    pub async fn get_object_tags(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<tags::Tags> {
+    pub(crate) async fn get_object_tags(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<tags::Tags> {
         // GetObjectInfo will return tag value as well
         let object_info = self.get_object_info(bucket, object, options).await?;
 

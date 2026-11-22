@@ -324,7 +324,7 @@ mod heal_object_results_tests {
 
 // mergePoolLockState resolves each independently ordered field. An ordered
 // removal is a value in its own right; an absent unordered field is not one.
-pub fn merge_pool_lock_state(copies: &[PoolObjInfo]) -> ObjectLockState {
+pub(crate) fn merge_pool_lock_state(copies: &[PoolObjInfo]) -> ObjectLockState {
     reduce_pool_lock_state(copies, &stored_object_lock_state)
 }
 
@@ -345,7 +345,7 @@ pub fn replace_object_lock_metadata(metadata: &mut HashMap<String, String>, stat
     state.restore_legal_hold(metadata);
 }
 
-pub fn merged_pool_object_info(copies: &[PoolObjInfo]) -> ObjectInfo {
+pub(crate) fn merged_pool_object_info(copies: &[PoolObjInfo]) -> ObjectInfo {
     let mut merged = copies[0].obj_info.clone();
     // maps.Clone: oi.UserDefined was cloned above; a nil map becomes an empty one
     replace_object_lock_metadata(&mut merged.user_defined, &merge_pool_lock_state(copies));
@@ -376,7 +376,7 @@ impl ErasureServerPools {
     }
 }
 
-pub fn replica_copies_info(copies: &[PoolObjInfo], err: Option<Error>, bucket: &str, object: &str, version_id: &str) -> Result<ObjectInfo> {
+pub(crate) fn replica_copies_info(copies: &[PoolObjInfo], err: Option<Error>, bucket: &str, object: &str, version_id: &str) -> Result<ObjectInfo> {
     if let Some(err) = err {
         return Err(err);
     }
@@ -459,7 +459,7 @@ impl MetadataChange {
 impl ErasureServerPools {
     // metadataPoolInfos resolves an unqualified metadata request to one logical
     // version before collecting its copies, rather than mixing different versions.
-    pub async fn metadata_pool_infos(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<Vec<PoolObjInfo>> {
+    pub(crate) async fn metadata_pool_infos(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<Vec<PoolObjInfo>> {
         let mut options = options;
         let copies = self.object_pool_infos(ctx, bucket, object, options.clone()).await?;
         if copies[0].obj_info.delete_marker {
@@ -472,7 +472,7 @@ impl ErasureServerPools {
         Ok(copies)
     }
 
-    pub async fn update_pool_metadata(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub(crate) async fn update_pool_metadata(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         let mut options = options;
         let copies = self.metadata_pool_infos(ctx, bucket, object, options.clone()).await?;
         let change = MetadataChange::evaluate(&copies, &options).await?;

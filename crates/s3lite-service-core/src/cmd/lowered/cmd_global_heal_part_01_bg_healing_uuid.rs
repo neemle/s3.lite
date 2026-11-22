@@ -45,7 +45,7 @@ pub(crate) fn new_bg_heal_sequence(app: &'static AppState) -> Arc<HealSequence> 
 }
 
 // The state of a background healing sequence that has not started.
-pub fn background_heal_state() -> HealSequenceState {
+pub(crate) fn background_heal_state() -> HealSequenceState {
     let settings = admin_types::HealOpts {
         // Remove objects that do not have read-quorum
         remove: HEAL_DELETE_DANGLING,
@@ -83,15 +83,15 @@ impl HealEntryResult {
         HealEntryResult { entry_done: true, name, ..Default::default() }
     }
 
-    pub fn success(bytes: u64) -> Self {
+    pub(crate) fn success(bytes: u64) -> Self {
         HealEntryResult { bytes, success: true, ..Default::default() }
     }
 
-    pub fn failure(bytes: u64) -> Self {
+    pub(crate) fn failure(bytes: u64) -> Self {
         HealEntryResult { bytes, ..Default::default() }
     }
 
-    pub fn skipped(bytes: u64) -> Self {
+    pub(crate) fn skipped(bytes: u64) -> Self {
         HealEntryResult { bytes, skipped: true, ..Default::default() }
     }
 }

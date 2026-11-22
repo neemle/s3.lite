@@ -30,7 +30,7 @@ impl ErasureServerPools {
 pub(crate) struct VersionsSorter<'a>(pub &'a mut Vec<FileInfo>);
 
 impl<'a> VersionsSorter<'a> {
-    pub fn reverse(&mut self) {
+    pub(crate) fn reverse(&mut self) {
         self.0.sort_by(|left, right| left.mod_time.cmp(&right.mod_time));
     }
 }

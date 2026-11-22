@@ -162,7 +162,7 @@ impl EventArgs {
     }
 
     // The sequencer orders the events of one object: the modification time of the object, else the time of the event.
-    pub fn sequencer(&self, event_nanos: i64) -> String {
+    pub(crate) fn sequencer(&self, event_nanos: i64) -> String {
         if self.object.mod_time.is_zero() {
             format!("{event_nanos:X}")
         } else {
@@ -170,7 +170,7 @@ impl EventArgs {
         }
     }
 
-    pub fn response_elements(&self, app: &AppState) -> HashMap<String, String> {
+    pub(crate) fn response_elements(&self, app: &AppState) -> HashMap<String, String> {
         let mut elements: HashMap<String, String> = HashMap::from([
             ("x-amz-request-id".to_string(), lookup(&self.resp_elements, "requestId")),
             ("x-amz-id-2".to_string(), lookup(&self.resp_elements, "nodeId")),
@@ -219,7 +219,7 @@ impl EventArgs {
     }
 }
 
-pub fn lookup(values: &HashMap<String, String>, key: &str) -> String {
+pub(crate) fn lookup(values: &HashMap<String, String>, key: &str) -> String {
     values.get(key).cloned().unwrap_or_default()
 }
 

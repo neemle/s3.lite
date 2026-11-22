@@ -42,14 +42,14 @@ impl IAMObjectStore {
         (mapped_policies, err.map_or(Ok(()), Err))
     }
 
-    pub async fn load_mapped_policy(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap) -> Result<()> {
+    pub(crate) async fn load_mapped_policy(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap) -> Result<()> {
         let (policy, error) = self.load_mapped_policy_internal(ctx, key).await;
         error?;
         mapping.insert(key.name.to_string(), policy);
         Ok(())
     }
 
-    pub async fn load_mapped_policies(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool, mapping: &MappedPolicyMap) -> Result<()> {
+    pub(crate) async fn load_mapped_policies(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool, mapping: &MappedPolicyMap) -> Result<()> {
         let base_path = policy_db_prefix(user_type, is_group);
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());

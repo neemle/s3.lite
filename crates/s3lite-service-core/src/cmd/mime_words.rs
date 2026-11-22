@@ -18,7 +18,7 @@ const MAX_CONTENT_LEN: usize = MAX_ENCODED_WORD_LEN - "=?UTF-8?q?".len() - "?=".
 impl WordEncoder {
     /// Encode returns the encoded-word form of s. If s is ASCII without special characters, it is returned unchanged.
     /// The provided charset is the IANA charset name of s. It is case insensitive.
-    pub fn encode_value(&self, charset: &str, text: &str) -> String {
+    pub(crate) fn encode_value(&self, charset: &str, text: &str) -> String {
         self.encode_bytes(charset, text.as_bytes())
     }
 

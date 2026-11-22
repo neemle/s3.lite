@@ -11,7 +11,7 @@ pub fn strings_has_prefix_fold(text: &str, prefix: &str) -> bool {
         && (text.get(0..prefix.len()) == Some(prefix) || text.get(0..prefix.len()).is_some_and(|candidate| candidate.to_lowercase() == prefix.to_lowercase())) // strings.EqualFold
 }
 
-pub fn ptr<T>(value: T) -> Box<T> {
+pub(crate) fn ptr<T>(value: T) -> Box<T> {
     Box::new(value)
 }
 

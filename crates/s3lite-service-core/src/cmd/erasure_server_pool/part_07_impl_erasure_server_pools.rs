@@ -244,7 +244,7 @@ impl BulkDelete<'_> {
 }
 
 impl ErasureServerPools {
-    pub async fn delete_objects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
+    pub(crate) async fn delete_objects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
         let deleted = vec![DeletedObject::default(); objects.len()];
         let errs: Vec<Option<Error>> = (0..objects.len()).map(|_| None).collect();
         BulkDelete { pools: self, ctx: ctx.clone(), bucket, objects, options, deleted, errs }.run().await
@@ -271,7 +271,7 @@ impl ErasureServerPools {
     // prepareCopyObject requires the same source/destination locks as CopyObject.
     // In-place changes address the exact version; new versions retain the normal
     // write placement and rewrite the data when it lives in a different pool.
-    pub async fn prepare_copy_object(&self, ctx: &Ctx, spec: &CopySpec<'_>) -> Result<CopyObjectPlan> {
+    pub(crate) async fn prepare_copy_object(&self, ctx: &Ctx, spec: &CopySpec<'_>) -> Result<CopyObjectPlan> {
         let (src_bucket, dst_bucket) = (spec.src_bucket, spec.dst_bucket);
         let (src_info, src_opts, dst_opts) = (&spec.src_info, &spec.src_opts, &spec.dst_opts);
         let (src_object, dst_object) = (spec.src_object, spec.dst_object);

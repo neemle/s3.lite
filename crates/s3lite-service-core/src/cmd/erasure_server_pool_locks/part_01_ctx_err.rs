@@ -44,7 +44,7 @@ impl ErasureServerPools {
     // NewObjectNSLock returns the lock of one object in the lock domain that its
     // writes use: in a single pool the object's own erasure set, otherwise the
     // pools lock. Directory objects are named as storage names them.
-    pub fn new_object_ns_lock(&self, bucket: &str, object: &str) -> Arc<dyn RWLocker> {
+    pub(crate) fn new_object_ns_lock(&self, bucket: &str, object: &str) -> Arc<dyn RWLocker> {
         let mut object = object.to_string();
         if self.single_pool() {
             object = encode_dir_object(&object);
@@ -91,7 +91,7 @@ impl ErasureServerPools {
     // that orders its locks differently, cannot hold each other forever. The
     // returned context ends when any of the locks is lost; the returned function
     // releases them all.
-    pub async fn lock_objects(&self, ctx: &Ctx, requests: Vec<ObjectLockRequest>) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
+    pub(crate) async fn lock_objects(&self, ctx: &Ctx, requests: Vec<ObjectLockRequest>) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
         let ns_locks: Vec<NsLockRequest> = self.lock_entries(requests).into_iter().map(|entry| {
             let (bucket, object) = (entry.object_lock_request.bucket.clone(), entry.object_lock_request.object.clone());
             NsLockRequest {

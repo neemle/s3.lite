@@ -53,7 +53,7 @@ impl DynamicSleeper {
     }
 
     /// Sleeps for the time. Returns the outcome of `sleep`, or none when the factor was updated before the time elapsed.
-    pub async fn wait_for(ctx: &Ctx, want_sleep: Duration, cycle: &tokio::sync::Notify) -> Option<Option<Duration>> {
+    pub(crate) async fn wait_for(ctx: &Ctx, want_sleep: Duration, cycle: &tokio::sync::Notify) -> Option<Option<Duration>> {
         let timer = tokio::time::sleep(want_sleep);
         tokio::pin!(timer);
         let notified = cycle.notified();

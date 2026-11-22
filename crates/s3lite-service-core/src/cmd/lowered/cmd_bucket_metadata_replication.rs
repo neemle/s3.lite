@@ -83,7 +83,7 @@ pub(crate) fn canonical_text(value: &serde_json::Value) -> String {
 }
 
 // The value of a plain data type (strings, sets, maps of strings) as JSON; such a type always serializes.
-pub fn json_of<Data: Serialize>(data: &Data) -> serde_json::Value {
+pub(crate) fn json_of<Data: Serialize>(data: &Data) -> serde_json::Value {
     serde_json::to_value(data).unwrap_or_default()
 }
 
@@ -214,7 +214,7 @@ impl BucketConfigState {
 
     // The order of two states of one file: a valid state beats an invalid one, a real change beats a baseline,
     // later source time beats earlier, and at equal source time a real deletion wins (it prevents resurrection).
-    pub fn ordering(&self, other: &Self) -> std::cmp::Ordering {
+    pub(crate) fn ordering(&self, other: &Self) -> std::cmp::Ordering {
         self.valid.cmp(&other.valid)
             .then(self.real.cmp(&other.real))
             .then_with(|| if self.real { self.at.cmp(&other.at).then(self.data.is_empty().cmp(&other.data.is_empty())) } else { std::cmp::Ordering::Equal })

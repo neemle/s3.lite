@@ -38,7 +38,7 @@ impl MetricDescription {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.subsystem, msgp::read_string_bytes), &["Subsystem"])
     }
 
-    pub fn decode_field_name<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_name<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.name, msgp::read_string_bytes), &["Name"])
     }
 
@@ -46,7 +46,7 @@ impl MetricDescription {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.help, msgp::read_string_bytes), &["Help"])
     }
 
-    pub fn decode_field_type_<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_type_<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.type_, msgp::read_string_bytes), &["Type"])
     }
 }
@@ -91,7 +91,7 @@ impl MetricV2 {
         msgp::wrap(msgp::read_map_into(bytes, &mut self.static_labels, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes), |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_string_bytes)), &["StaticLabels"])
     }
 
-    pub fn decode_field_value<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_value<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.value, msgp::read_float64_bytes), &["Value"])
     }
 
@@ -126,7 +126,7 @@ impl MetricsGroupOpts {
         Ok(output)
     }
 
-    pub fn encode_fields_1(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    pub(crate) fn encode_fields_1(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
         output = msgp::append_string(output, "dependGlobalObjectAPI");
         output = msgp::append_bool(output, self.depend_global_object_api);
         output = msgp::append_string(output, "dependGlobalAuthNPlugin");
@@ -152,7 +152,7 @@ impl MetricsGroupOpts {
         Ok(output)
     }
 
-    pub fn encode_fields_2(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
+    pub(crate) fn encode_fields_2(&self, mut output: Vec<u8>) -> Result<Vec<u8>> {
         output = msgp::append_string(output, "dependBucketTargetSys");
         output = msgp::append_bool(output, self.depend_bucket_target_sys);
         Ok(output)

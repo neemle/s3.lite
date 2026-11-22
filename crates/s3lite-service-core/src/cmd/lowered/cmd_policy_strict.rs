@@ -7,7 +7,7 @@ use serde_json::value::RawValue;
 use s3lite_policy::domain::policy;
 
 // json.RawMessage
-pub type RawMessage = Option<Box<RawValue>>;
+pub(crate) type RawMessage = Option<Box<RawValue>>;
 
 // TODO(port): `omitempty` on json.RawMessage fields is expressed via skip_serializing_if + default.
 #[derive(Debug, Default, Serialize, Deserialize)]

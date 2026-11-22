@@ -53,7 +53,7 @@ impl SiteClient {
         done(self.rpc.clone().info(pb::Empty {}).await)
     }
 
-    pub async fn join(&self, request: &admin_types::SRPeerJoinReq) -> Result<()> {
+    pub(crate) async fn join(&self, request: &admin_types::SRPeerJoinReq) -> Result<()> {
         done(self.rpc.clone().join(join_to_pb(request)).await).map(drop)
     }
 
@@ -63,44 +63,44 @@ impl SiteClient {
         done(self.rpc.clone().bucket_op(bucket_op_to_pb(bucket, &op, options)).await).map(drop)
     }
 
-    pub async fn replicate_bucket_meta(&self, item: admin_types::SRBucketMeta) -> Result<()> {
+    pub(crate) async fn replicate_bucket_meta(&self, item: admin_types::SRBucketMeta) -> Result<()> {
         done(self.rpc.clone().replicate_bucket_meta(document(&item)?).await).map(drop)
     }
 
-    pub async fn idp_settings(&self) -> Result<admin_types::IDPSettings> {
+    pub(crate) async fn idp_settings(&self) -> Result<admin_types::IDPSettings> {
         let doc = done(self.rpc.clone().idp_settings(pb::Empty {}).await)?;
         Ok(serde_json::from_slice(&doc.json)?)
     }
 
-    pub async fn edit_peer(&self, peer: &admin_types::PeerInfo) -> Result<()> {
+    pub(crate) async fn edit_peer(&self, peer: &admin_types::PeerInfo) -> Result<()> {
         done(self.rpc.clone().edit_peer(peer_info_to_pb(peer)).await).map(drop)
     }
 
-    pub async fn edit_state(&self, state: &admin_types::SRStateEditReq) -> Result<()> {
+    pub(crate) async fn edit_state(&self, state: &admin_types::SRStateEditReq) -> Result<()> {
         let request = pb::StateRequest { peers: peers_to_pb(&state.peers), updated_at: Some(time_to_pb(&state.updated_at)) };
         done(self.rpc.clone().edit_state(request).await).map(drop)
     }
 
-    pub async fn remove_peer(&self, request: &admin_types::SRRemoveReq) -> Result<()> {
+    pub(crate) async fn remove_peer(&self, request: &admin_types::SRRemoveReq) -> Result<()> {
         let request = pb::RemoveRequest { requesting_deployment_id: request.requesting_dep_id.clone(), site_names: request.site_names.clone(), remove_all: request.remove_all };
         done(self.rpc.clone().remove_peer(request).await).map(drop)
     }
 
     /// The metadata the peer holds.
-    pub async fn meta_info(&self, options: &admin_types::SRStatusOptions) -> Result<admin_types::SRInfo> {
+    pub(crate) async fn meta_info(&self, options: &admin_types::SRStatusOptions) -> Result<admin_types::SRInfo> {
         let doc = done(self.rpc.clone().meta_info(status_opts_to_pb(options)).await)?;
         Ok(serde_json::from_slice(&doc.json)?)
     }
 
     /// The IAM revision protocol: the status of the peer and, with a batch, the application of its items. The reply carries
     /// the status and the errors of the items.
-    pub async fn iam_revisions(&self, batch: Option<&IamRevisionBatch>) -> Result<pb::IamRevisionsReply> {
+    pub(crate) async fn iam_revisions(&self, batch: Option<&IamRevisionBatch>) -> Result<pb::IamRevisionsReply> {
         let batch_json = batch.map(serde_json::to_vec).transpose()?.unwrap_or_default().into();
         done(self.rpc.clone().iam_revisions(pb::IamRevisionsRequest { batch_json }).await)
     }
 
     /// The peer's own site speed test for `duration`.
-    pub async fn net_perf(&self, duration: Duration) -> Result<admin_types::SiteNetPerfNodeResult> {
+    pub(crate) async fn net_perf(&self, duration: Duration) -> Result<admin_types::SiteNetPerfNodeResult> {
         let mut req = tonic::Request::new(pb::NetPerfRequest { duration_nanos: i64::try_from(duration.as_nanos()).unwrap_or(i64::MAX) });
         req.set_timeout(duration + Duration::from_secs(10));
         let r = done(self.rpc.clone().net_perf(req).await)?;
@@ -116,7 +116,7 @@ impl SiteClient {
     }
 
     /// Streams `chunks` to the peer, which counts and discards them; returns when the stream ended or the call failed.
-    pub async fn dev_null(&self, chunks: impl futures::Stream<Item = pb::Chunk> + Send + 'static) -> Result<()> {
+    pub(crate) async fn dev_null(&self, chunks: impl futures::Stream<Item = pb::Chunk> + Send + 'static) -> Result<()> {
         done(self.rpc.clone().dev_null(chunks).await).map(drop)
     }
 }

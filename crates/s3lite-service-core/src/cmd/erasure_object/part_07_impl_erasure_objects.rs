@@ -243,7 +243,7 @@ impl ErasureObjects {
     // DeleteObjects deletes objects/versions in bulk, this function will still automatically split objects list
     // into smaller bulks if some object names are found to be duplicated in the delete list, splitting
     // into smaller bulks will avoid holding twice the write lock of the duplicated object names.
-    pub async fn delete_objects(&self, bucket: &str, objects: &Vec<ObjectToDelete>, options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
+    pub(crate) async fn delete_objects(&self, bucket: &str, objects: &Vec<ObjectToDelete>, options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
         if options.delete_all_versions {
             return (vec![DeletedObject::default(); objects.len()], objects.iter().map(|_| Some(err_delete_all_unsupported())).collect());
         }
@@ -284,7 +284,7 @@ impl ErasureObjects {
         Self::on_all_disks(online_disks, write_quorum as i64, |disk| delete_tree(disk, object.bucket.to_string(), path.clone(), false).boxed()).await
     }
 
-    pub async fn delete_prefix(&self, bucket: &str, prefix: &str) -> Result<()> {
+    pub(crate) async fn delete_prefix(&self, bucket: &str, prefix: &str) -> Result<()> {
         let disks = self.get_disks();
         Self::on_all_disks(&disks, delete_quorum(&disks), |disk| delete_tree(disk, bucket.to_string(), prefix.to_string(), true).boxed()).await
     }

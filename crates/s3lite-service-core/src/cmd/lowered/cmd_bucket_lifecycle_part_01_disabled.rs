@@ -66,7 +66,7 @@ impl IlmTracer {
         self.tele.trace.publish(info);
     }
 
-    pub fn trace_info(&self, duration: std::time::Duration, event: &str, metadata: Option<HashMap<String, String>>, error_text: String) -> admin_types::TraceInfo {
+    pub(crate) fn trace_info(&self, duration: std::time::Duration, event: &str, metadata: Option<HashMap<String, String>>, error_text: String) -> admin_types::TraceInfo {
         let mut custom = metadata.unwrap_or_default();
         custom.insert("version-id".to_string(), self.object.version_id.clone());
         admin_types::TraceInfo {
@@ -200,7 +200,7 @@ impl ExpiryState {
 
     // Hands `operation` to the worker its hash selects. A task that finds no worker, or whose worker queue is full, is
     // counted in `missed`.
-    pub fn dispatch(&self, operation: impl ExpiryOp + 'static, missed: &AtomicI64) {
+    pub(crate) fn dispatch(&self, operation: impl ExpiryOp + 'static, missed: &AtomicI64) {
         let Some(worker) = self.get_worker_ch(operation.op_hash()) else {
             missed.fetch_add(1, Ordering::SeqCst);
             return;

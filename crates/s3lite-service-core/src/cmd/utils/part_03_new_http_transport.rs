@@ -20,10 +20,10 @@ use super::*;
 
 
 // Default values for dial timeout
-pub const DEFAULT_DIAL_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const DEFAULT_DIAL_TIMEOUT: Duration = Duration::from_secs(5);
 
 // NewHTTPTransportWithTimeout allows setting a timeout.
-pub fn new_http_transport_with_timeout(runtime: &RuntimeState, timeout: Duration) -> xhttp::Transport {
+pub(crate) fn new_http_transport_with_timeout(runtime: &RuntimeState, timeout: Duration) -> xhttp::Transport {
     xhttp::ConnSettings {
         dial_timeout: DEFAULT_DIAL_TIMEOUT,
         cipher_suites: crypto::tls_ciphers_backward_compatible(),

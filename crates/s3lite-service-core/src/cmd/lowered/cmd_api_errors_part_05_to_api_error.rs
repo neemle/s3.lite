@@ -37,12 +37,12 @@ pub(crate) fn is_range_error(err: &Error) -> bool {
 }
 
 // A 400 answer with the given S3 error code.
-pub fn bad_request(code: impl Into<String>, description: String) -> APIError {
+pub(crate) fn bad_request(code: impl Into<String>, description: String) -> APIError {
     APIError { code: code.into(), description, http_status_code: http_status(::http::StatusCode::BAD_REQUEST), ..Default::default() }
 }
 
 // The answer for a malformed XML document: the table's MalformedXML entry plus the parser's message.
-pub fn malformed_xml(cause: &dyn std::fmt::Display) -> APIError {
+pub(crate) fn malformed_xml(cause: &dyn std::fmt::Display) -> APIError {
     APIError {
         code: "MalformedXML".to_string(),
         description: format!("{} ({})", ERROR_CODES[&ERR_MALFORMED_XML].description, cause),

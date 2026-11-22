@@ -35,7 +35,7 @@ impl ReplicatedTargetInfo {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct ReplicatedInfos {
+pub(crate) struct ReplicatedInfos {
     pub replication_time_stamp: Timestamp,
     pub targets: Vec<ReplicatedTargetInfo>,
 }
@@ -54,7 +54,7 @@ impl ReplicatedInfos {
         false
     }
 
-    pub fn replication_status_internal(&self) -> String {
+    pub(crate) fn replication_status_internal(&self) -> String {
         let mut status = String::new();
         for target in self.targets.iter() {
             if target.empty() {
@@ -65,7 +65,7 @@ impl ReplicatedInfos {
         status
     }
 
-    pub fn replication_status(&self) -> replication::StatusType {
+    pub(crate) fn replication_status(&self) -> replication::StatusType {
         if self.targets.is_empty() {
             return replication::StatusType("".to_string());
         }
@@ -83,7 +83,7 @@ impl ReplicatedInfos {
         replication::PENDING.clone()
     }
 
-    pub fn version_purge_status(&self) -> VersionPurgeStatusType {
+    pub(crate) fn version_purge_status(&self) -> VersionPurgeStatusType {
         if self.targets.is_empty() {
             return replication::VersionPurgeStatusType("".to_string());
         }
@@ -101,7 +101,7 @@ impl ReplicatedInfos {
         replication::VERSION_PURGE_PENDING.clone()
     }
 
-    pub fn version_purge_status_internal(&self) -> String {
+    pub(crate) fn version_purge_status_internal(&self) -> String {
         let mut status = String::new();
         for target in self.targets.iter() {
             if target.empty() {

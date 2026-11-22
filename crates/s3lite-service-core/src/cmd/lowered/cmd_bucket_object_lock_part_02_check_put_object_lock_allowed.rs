@@ -120,11 +120,11 @@ impl PutLockCheck<'_> {
             || self.replica_trusted && !xhttp::hdr::get(&self.request_head.headers, xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP).is_empty()
     }
 
-    pub fn granted(permission_error: APIErrorCode) -> LockResult<()> {
+    pub(crate) fn granted(permission_error: APIErrorCode) -> LockResult<()> {
         if permission_error == ERR_NONE { Ok(()) } else { Err(permission_error) }
     }
 
-    pub async fn version_options(&self) -> LockResult<ObjectOptions> {
+    pub(crate) async fn version_options(&self) -> LockResult<ObjectOptions> {
         let mut options = get_opts(self.buckets, self.ctx, self.request_head, self.bucket, self.object)
             .await
             .map_err(|error| to_api_error_code(self.ctx, error))?;
@@ -136,7 +136,7 @@ impl PutLockCheck<'_> {
 
     // The lock of the stored version, which an overwrite keeps unless the request replaces it. A locked version cannot be
     // overwritten.
-    pub async fn stored_lock(&self, options: ObjectOptions) -> LockResult<PutObjectLock> {
+    pub(crate) async fn stored_lock(&self, options: ObjectOptions) -> LockResult<PutObjectLock> {
         let stored = match (self.get_object_info_fn)(self.ctx.clone(), self.bucket.to_string(), self.object.to_string(), options).await {
             Ok(object_info) => object_info,
             Err(error) if is_not_found_or_marker(&error) => return Ok(PutObjectLock::default()),
@@ -291,7 +291,7 @@ impl PoolDeadline {
     }
 
     // A readable deadline orders before an unreadable one; two readable ones order by time.
-    pub fn compare(&self, other: &PoolDeadline) -> i32 {
+    pub(crate) fn compare(&self, other: &PoolDeadline) -> i32 {
         match (self.0, other.0) {
             (Some(left), Some(right)) => left.cmp(&right) as i32,
             (left, right) => flag_order(left.is_none(), right.is_none()),
@@ -299,7 +299,7 @@ impl PoolDeadline {
     }
 
     // Whether a COMPLIANCE state with this deadline may still be protected at `now` (zero when the clock is unknown).
-    pub fn protects(&self, state: &ObjectLockState, now: Timestamp) -> bool {
+    pub(crate) fn protects(&self, state: &ObjectLockState, now: Timestamp) -> bool {
         state.mode == objectlock::RET_COMPLIANCE.to_string() && (self.is_unreadable() || timestamp_is_zero(&now) || self.0.is_some_and(|until| until > now))
     }
 }

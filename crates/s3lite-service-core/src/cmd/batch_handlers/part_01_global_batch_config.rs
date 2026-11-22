@@ -239,7 +239,7 @@ pub fn pull_authz_requests(write: &PullWrite<'_>) -> Vec<BatchAuthzRequest> {
 }
 
 // Authorizes each request of a batch job for its principal, stopping at the first denial.
-pub async fn authorize_all(principal: &BatchJobPrincipal, requests: impl IntoIterator<Item = BatchAuthzRequest>) -> Result<()> {
+pub(crate) async fn authorize_all(principal: &BatchJobPrincipal, requests: impl IntoIterator<Item = BatchAuthzRequest>) -> Result<()> {
     for request in requests {
         principal.authorize(request).await?;
     }

@@ -202,7 +202,7 @@ pub struct MustReplicateOptions {
 }
 
 impl MustReplicateOptions {
-    pub fn replication_status(&self) -> replication::StatusType {
+    pub(crate) fn replication_status(&self) -> replication::StatusType {
         let status = replication::StatusType::default();
         if let Some(rs) = self.meta.get(xhttp::AMZ_BUCKET_REPLICATION_STATUS) {
             return replication::StatusType(rs.clone());
@@ -310,7 +310,7 @@ pub async fn has_replication_rules(buckets: &BucketsState, ctx: &Ctx, bucket: &s
 }
 
 /// isStandardHeader returns true if header is a supported header and not a custom header
-pub fn is_standard_header(match_header_key: &str) -> bool {
+pub(crate) fn is_standard_header(match_header_key: &str) -> bool {
     equals(match_header_key, &STANDARD_HEADERS)
 }
 

@@ -22,7 +22,7 @@ fn is_unknown_upload<T>(result: &Result<T>) -> bool {
 impl ErasureServerPools {
 
     // Copies a part of an object from source hashedSet to destination hashedSet.
-    pub async fn copy_object_part(&self, ctx: &Ctx, spec: CopyPartSpec<'_>) -> Result<PartInfo> {
+    pub(crate) async fn copy_object_part(&self, ctx: &Ctx, spec: CopyPartSpec<'_>) -> Result<PartInfo> {
         let CopyPartSpec { copy, upload_id, part_id, .. } = spec;
         let CopySpec { src_bucket, src_object, dst_bucket, dst_object, mut src_info, dst_opts, .. } = copy;
         check_new_multipart_args(ctx, self.sys(), src_bucket, src_object)?;
@@ -274,7 +274,7 @@ impl ErasureServerPools {
     }
 
     // GetBucketInfo - returns bucket info from one of the erasure coded serverPools.
-    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
+    pub(crate) async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
         let mut bucket_info = match self.s3_peer.get_bucket_info(ctx, bucket, options.clone()).await {
             Ok(bucket_info) => bucket_info,
             Err(error) => return Err(to_object_err(error, &[bucket])),

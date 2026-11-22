@@ -80,7 +80,7 @@ pub fn is_err_ignored(err: &Error, ignored_errs: &[&dyn s3lite_errkit::ErrMatch]
 }
 
 // IsErr returns whether given error is exact error.
-pub fn is_err(err: &Error, errs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
+pub(crate) fn is_err(err: &Error, errs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
     for exact_err in errs.iter() {
         if exact_err.matches(err) {
             return true;
@@ -202,8 +202,8 @@ pub(crate) fn clone_mss(source: &HashMap<String, String>) -> HashMap<String, Str
 }
 
 // URI scheme constants.
-pub const HTTP_SCHEME: &str = "http";
-pub const HTTPS_SCHEME: &str = "https";
+pub(crate) const HTTP_SCHEME: &str = "http";
+pub(crate) const HTTPS_SCHEME: &str = "https";
 
 
 

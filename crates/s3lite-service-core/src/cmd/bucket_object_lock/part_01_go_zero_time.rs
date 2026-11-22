@@ -24,7 +24,7 @@ use s3lite_policy::domain::policy;
 
 
 // t.Format(time.RFC3339Nano)
-pub fn format_rfc3339_nano(timestamp: &Timestamp) -> String {
+pub(crate) fn format_rfc3339_nano(timestamp: &Timestamp) -> String {
     timestamp.to_rfc3339_opts(SecondsFormat::AutoSi, true)
 }
 

@@ -47,7 +47,7 @@ pub struct ApplyArgs<'x> {
 }
 
 /// Outcome of one group: `Err` aborts the reload, `Ok(Some(e))` is reported after the server config was updated.
-pub type Applied = Result<Option<Error>>;
+pub(crate) type Applied = Result<Option<Error>>;
 
 pub struct ConfigApplier<'a> {
     pub app: &'a AppState,

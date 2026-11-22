@@ -449,7 +449,7 @@ impl ExpiryBatch<'_> {
     }
 
     /// Reports what the object layer answered for each version of a chunk: a removal, or one that is not done.
-    pub fn settle(&self, targets: &[ObjectToDelete], deleted: &[DeletedObject], errs: &[Option<Error>]) {
+    pub(crate) fn settle(&self, targets: &[ObjectToDelete], deleted: &[DeletedObject], errs: &[Option<Error>]) {
         for (index, deleted_object) in deleted.iter().enumerate() {
             match errs[index].as_ref() {
                 Some(error) if !is_err_object_not_found(error) && !is_err_version_not_found(error) => self.report_not_done(index, &targets[index], error),
@@ -478,18 +478,18 @@ pub const HEALTH_CHECK_LIVENESS_PATH: &str = "/live";
 
 /// The user agent text, appended piece by piece.
 #[derive(Default)]
-pub struct UserAgent {
+pub(crate) struct UserAgent {
     pub text: String,
 }
 
 impl UserAgent {
-    pub fn push(&mut self, separator: &str, value: &str) {
+    pub(crate) fn push(&mut self, separator: &str, value: &str) {
         self.text.push_str(separator);
         self.text.push_str(value);
     }
 
     /// Appends the value of the environment variable, when it is set.
-    pub fn push_env(&mut self, separator: &str, variable: &str) {
+    pub(crate) fn push_env(&mut self, separator: &str, variable: &str) {
         let value = env::get_value(variable, "");
         if !value.is_empty() {
             self.push(separator, &value);
@@ -663,7 +663,7 @@ pub(crate) fn bucket_op_ignored_errs() -> Vec<&'static dyn s3lite_errkit::ErrMat
     BUCKET_OP_IGNORED_ERRS.iter().map(|error| error as &dyn s3lite_errkit::ErrMatch).collect()
 }
 
-pub fn disk_not_found() -> Error {
+pub(crate) fn disk_not_found() -> Error {
     StorageError::DiskNotFound.into()
 }
 

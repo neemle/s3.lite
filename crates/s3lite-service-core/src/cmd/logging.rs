@@ -88,7 +88,7 @@ pub(crate) fn peers_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &st
     }
 }
 
-pub fn bug_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+pub(crate) fn bug_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     logger::subsys_log_if(ctx, logger::Subsys::INTERNAL, error, err_kind);
 }
 
@@ -129,7 +129,7 @@ pub fn dns_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     logger::log_if(ctx, "dns", error, err_kind);
 }
 
-pub fn internal_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+pub(crate) fn internal_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     logger::subsys_log_if(ctx, logger::Subsys::INTERNAL, error, err_kind);
 }
 
@@ -147,7 +147,7 @@ pub fn config_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str])
     logger::log_if(ctx, "config", error, err_kind);
 }
 
-pub fn config_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+pub(crate) fn config_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_once_if(ctx, "config", error, id, err_kind);
 }
@@ -157,12 +157,12 @@ pub(crate) fn config_log_once_console_if(ctx: &Ctx, error: impl logger::AsLogErr
     logger::log_once_console_if(ctx, "config", error, id, err_kind);
 }
 
-pub fn scanner_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+pub(crate) fn scanner_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_if(ctx, "scanner", error, err_kind);
 }
 
-pub fn scanner_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+pub(crate) fn scanner_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_once_if(ctx, "scanner", error, id, err_kind);
 }
@@ -172,7 +172,7 @@ pub(crate) fn ilm_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str,
     logger::log_once_if(ctx, "ilm", error, id, err_kind);
 }
 
-pub fn enc_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+pub(crate) fn enc_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     logger::subsys_log_if(ctx, logger::Subsys::ENCRYPTION, error, err_kind);
 }
 
@@ -184,7 +184,7 @@ pub fn storage_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]
     logger::subsys_log_if(ctx, logger::Subsys::STORAGE, error, err_kind);
 }
 
-pub fn storage_log_always_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+pub(crate) fn storage_log_always_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     logger::subsys_log_always_if(ctx, logger::Subsys::STORAGE, error, err_kind);
 }
 

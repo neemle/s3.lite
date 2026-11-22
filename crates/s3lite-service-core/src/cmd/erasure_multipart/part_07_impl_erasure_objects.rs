@@ -7,7 +7,7 @@ impl ErasureObjects {
 
     // abortMultipartUpload retains read-quorum validation and best-effort cleanup.
     // It does not fence creation writes still executing after a storage timeout.
-    pub async fn perform_abort_multipart_upload(&self, bucket: &str, object: &str, upload_id: &str, options: ObjectOptions) -> Result<bool> {
+    pub(crate) async fn perform_abort_multipart_upload(&self, bucket: &str, object: &str, upload_id: &str, options: ObjectOptions) -> Result<bool> {
         if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "AbortMultipartUpload", object, self);
         }

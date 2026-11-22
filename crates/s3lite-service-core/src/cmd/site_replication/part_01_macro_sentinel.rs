@@ -225,7 +225,7 @@ impl SiteReplicationSys {
         let _ = self.deps.set(deps);
     }
 
-    pub fn deps(&self) -> SrDeps {
+    pub(crate) fn deps(&self) -> SrDeps {
         *self.deps.get().expect("the site replication system is wired by `wire` before it is used")
     }
 

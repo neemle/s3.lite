@@ -9,6 +9,6 @@ use s3lite_metacache::MetacachePeerRef;
 pub(crate) struct MetacachePeerClient(pub Arc<PeerRESTClient>);
 
 // metacachePeer is the peer a listing cache entry is kept alive on: the remote node, or (`None`) the local manager.
-pub fn metacache_peer(client: Option<Arc<PeerRESTClient>>, local: &Arc<MetacacheManager>) -> MetacachePeerRef {
+pub(crate) fn metacache_peer(client: Option<Arc<PeerRESTClient>>, local: &Arc<MetacacheManager>) -> MetacachePeerRef {
     client.map_or_else(|| local.local_peer(), |c| Arc::new(MetacachePeerClient(c)))
 }

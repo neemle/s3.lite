@@ -311,7 +311,7 @@ impl ErasureServerPools {
 
     // Walk a bucket, optionally prefix recursively, until we have returned
     // all the contents of the provided bucket+prefix.
-    pub async fn walk(&self, ctx: &Ctx, scope: BucketPrefix<'_>, results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>, options: WalkOptions) -> Result<()> {
+    pub(crate) async fn walk(&self, ctx: &Ctx, scope: BucketPrefix<'_>, results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>, options: WalkOptions) -> Result<()> {
         let BucketPrefix { bucket, prefix } = scope;
         if let Err(err) = check_list_objs_args(ctx, self.sys(), bucket, prefix, "") {
             drop(results); // xioutil.SafeClose(results)

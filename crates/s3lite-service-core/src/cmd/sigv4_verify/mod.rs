@@ -9,9 +9,9 @@
 //! The parser, the canonical request, the string to sign and the signature come from the maintained crate `s3s-sigv4`; this
 //! module is the glue: the request head as [`ReqHead`] in, the credentials of the access key (with the checks of its session
 //! token and claims) and the API error code out.
-pub mod credentials;
+pub(crate) mod credentials;
 pub mod header;
-pub mod region;
+pub(crate) mod region;
 
 
 pub use region::{credential_region, signed_region};

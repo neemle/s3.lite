@@ -19,7 +19,7 @@ use s3lite_urlkit as url;
 /// SigV4 and SigV2 algorithm names, and the payload hashes of the streaming uploads.
 pub const SIGN_V4_ALGORITHM: &str = "AWS4-HMAC-SHA256";
 
-pub const SIGN_V2_ALGORITHM: &str = "AWS";
+pub(crate) const SIGN_V2_ALGORITHM: &str = "AWS";
 
 pub(crate) const STREAMING_CONTENT_SHA256: &str = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD";
 

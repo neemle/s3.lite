@@ -85,7 +85,7 @@ impl IAMSys {
     }
 
     // SetUsersSysType - sets the users system type, regular or LDAP.
-    pub fn set_users_sys_type(&self, users_sys_type: UsersSysType) {
+    pub(crate) fn set_users_sys_type(&self, users_sys_type: UsersSysType) {
         *self.users_sys_type.write() = users_sys_type;
     }
 

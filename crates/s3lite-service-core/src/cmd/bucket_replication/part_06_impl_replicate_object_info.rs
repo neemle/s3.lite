@@ -40,7 +40,7 @@ impl<'a> TargetReplication<'a> {
 
     /// replicateObject replicates object data for specified version of the object to destination bucket
     /// The source object is then updated to reflect the replication status.
-    pub async fn replicate_object(mut self) -> ReplicatedTargetInfo {
+    pub(crate) async fn replicate_object(mut self) -> ReplicatedTargetInfo {
         self.result.replication_action = REPLICATE_ALL;
         let status = self.info.target_replication_status(&self.target.arn);
         if self.resync_settled(&status) || self.target_is_offline("replication-target-offline") {

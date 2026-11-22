@@ -46,8 +46,8 @@ use tokio::sync::mpsc::Sender;
 pub use s3lite_types::reloc::erasure::WalkDirOptions;
 
 // supported FS for Nlink optimization in readdir.
-pub const XFS: &str = "XFS";
-pub const EXT4: &str = "EXT4";
+pub(crate) const XFS: &str = "XFS";
+pub(crate) const EXT4: &str = "EXT4";
 
 pub(crate) fn walk_ctx_err(ctx: &Ctx) -> Error {
     anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled))
@@ -126,7 +126,7 @@ impl<'a> WalkDirState<'a> {
     }
 
     // The whole walk: a directory object named by the base directory first, then the listing below it.
-    pub async fn walk(mut self) -> Result<()> {
+    pub(crate) async fn walk(mut self) -> Result<()> {
         // Fast exit track to check if we are listing an object with
         // a trailing slash, this will avoid to list the object content.
         let base_dir = self.options.base_dir.clone();

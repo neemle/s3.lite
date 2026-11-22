@@ -3,4 +3,4 @@
 
 
 /// A check that ends in an API error code.
-pub type Verdict<T> = std::result::Result<T, s3lite_types::reloc::api_errors::APIErrorCode>;
+pub(crate) type Verdict<T> = std::result::Result<T, s3lite_types::reloc::api_errors::APIErrorCode>;

@@ -130,7 +130,7 @@ pub fn init_metrics_v2(app: &'static AppState) {
 
 
 pub(crate) const BUCKET_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio_bucket");
-pub const CLUSTER_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio_cluster");
+pub(crate) const CLUSTER_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio_cluster");
 pub(crate) const HEAL_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio_heal");
 pub(crate) const INTER_NODE_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio_inter_node");
 pub(crate) const SRV_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio");

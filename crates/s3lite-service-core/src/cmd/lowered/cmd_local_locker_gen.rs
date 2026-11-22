@@ -36,7 +36,7 @@ impl LockRequesterInfo {
         msgp::read_map_fields(self, bytes, LOCK_REQUESTER_INFO_FIELDS)
     }
 
-    pub fn decode_field_name<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_name<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.name, msgp::read_string_bytes), &["Name"])
     }
 
@@ -48,7 +48,7 @@ impl LockRequesterInfo {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.uid, msgp::read_string_bytes), &["UID"])
     }
 
-    pub fn decode_field_timestamp<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_timestamp<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.timestamp, msgp::read_int64_bytes), &["Timestamp"])
     }
 
@@ -109,7 +109,7 @@ impl LockStats {
         msgp::read_map_fields(self, bytes, LOCK_STATS_FIELDS)
     }
 
-    pub fn decode_field_total<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn decode_field_total<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.total, msgp::read_int_bytes), &["Total"])
     }
 

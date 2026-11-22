@@ -139,7 +139,7 @@ impl ErasureObjects {
 
 impl ErasureServerPools {
     /// The guard that options carry: refuses a replica that would replace the content of a protected version.
-    pub fn replica_content_guard(&self) -> ReplicaContentGuardFn {
+    pub(crate) fn replica_content_guard(&self) -> ReplicaContentGuardFn {
         let pools = self.arc();
         Arc::new(move |ctx: Ctx, bucket: String, object: String, info: ObjectInfo, open_content: ReplicaContentOpenFn| {
             let pools = pools.clone();

@@ -386,7 +386,7 @@ impl ErasureObjects {
     // CopyObject - copy object source object to destination object.
     // if source object and destination object are same we only
     // update metadata.
-    pub async fn copy_object(&self, spec: CopySpec<'_>) -> Result<ObjectInfo> {
+    pub(crate) async fn copy_object(&self, spec: CopySpec<'_>) -> Result<ObjectInfo> {
         if !spec.dst_opts.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "CopyObject", spec.dst_object, self);
         }

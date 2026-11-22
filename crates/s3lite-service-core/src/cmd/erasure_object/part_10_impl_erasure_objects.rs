@@ -7,7 +7,7 @@ use crate::internal::http as xhttp;
 impl ErasureObjects {
 
     // DecomTieredObject - moves tiered object to another pool during decommissioning.
-    pub async fn decom_tiered_object(&self, bucket: &str, object: &str, mut file_info: FileInfo, options: ObjectOptions) -> Result<()> {
+    pub(crate) async fn decom_tiered_object(&self, bucket: &str, object: &str, mut file_info: FileInfo, options: ObjectOptions) -> Result<()> {
         // No metadata is set, allocate a new one. (UserDefined is a plain HashMap; nil check is a no-op)
         // overlay Erasure info for this set of disks
         let storage_disks = self.get_disks();

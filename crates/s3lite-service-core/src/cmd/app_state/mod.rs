@@ -6,19 +6,19 @@
 //! `globalFoo` to `<ctx>.foo` of the state a function is given.
 #![warn(unused_must_use)]
 
-pub mod rt;
-pub mod cfg;
-pub mod iam;
-pub mod buckets;
+pub(crate) mod rt;
+pub(crate) mod cfg;
+pub(crate) mod iam;
+pub(crate) mod buckets;
 pub mod notify;
 pub mod repl;
-pub mod ilm;
+pub(crate) mod ilm;
 pub mod tiers;
 pub mod batch;
 pub mod scanner;
-pub mod heal;
-pub mod infra;
-pub mod tele;
+pub(crate) mod heal;
+pub(crate) mod infra;
+pub(crate) mod tele;
 pub mod life;
 
 pub use rt::*;

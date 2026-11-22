@@ -190,7 +190,7 @@ impl IAMStoreSys {
     }
 
     // AddServiceAccount - add a new service account
-    pub async fn add_service_account(&self, ctx: &Ctx, credentials: auth::Credentials) -> Result<Timestamp> {
+    pub(crate) async fn add_service_account(&self, ctx: &Ctx, credentials: auth::Credentials) -> Result<Timestamp> {
         let mut cache = self.lock().await;
 
         let access_key = credentials.access_key.clone();

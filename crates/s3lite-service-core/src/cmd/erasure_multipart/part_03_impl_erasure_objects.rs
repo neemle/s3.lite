@@ -312,7 +312,7 @@ impl ErasureObjects {
     }
 
     // renamePart - renames multipart part to its relevant location under uploadID.
-    pub async fn rename_part(&self, disks: &[Option<Arc<dyn StorageAPI>>], rename: &PartRename<'_>) -> (DiskList, Result<()>) {
+    pub(crate) async fn rename_part(&self, disks: &[Option<Arc<dyn StorageAPI>>], rename: &PartRename<'_>) -> (DiskList, Result<()>) {
         let paths: Vec<String> = vec![rename.dst_entry.to_string(), format!("{}.meta", rename.dst_entry)];
 
         // cleanup existing paths first across all drives.

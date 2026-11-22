@@ -24,13 +24,13 @@ struct UserKeySpace<'a> {
 }
 
 impl IAMEtcdStore {
-    pub fn revision_index(&self) -> Arc<IamRevisionIndex> { self.index.clone() }
+    pub(crate) fn revision_index(&self) -> Arc<IamRevisionIndex> { self.index.clone() }
 
     pub fn get_users_sys_type(&self) -> UsersSysType {
         self.users_sys_type.clone()
     }
 
-    pub async fn save_iam_config(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), item_path: &str, opts: Vec<Options>) -> Result<()> {
+    pub(crate) async fn save_iam_config(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), item_path: &str, opts: Vec<Options>) -> Result<()> {
         let mut data = marshal_iam_any(item)?;
         let plain = data.clone();
         let gkms = self.auth.cfg.kms.read().clone();
@@ -50,7 +50,7 @@ impl IAMEtcdStore {
         unmarshal_iam_any(&data, item)
     }
 
-    pub async fn load_iam_config(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> {
+    pub(crate) async fn load_iam_config(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> {
         let data = self.load_iam_config_bytes(ctx, path).await?;
         unmarshal_iam_any(&data, item)
     }
@@ -64,17 +64,17 @@ impl IAMEtcdStore {
         data
     }
 
-    pub async fn delete_iam_config(&self, ctx: &Ctx, path: &str) -> Result<()> {
+    pub(crate) async fn delete_iam_config(&self, ctx: &Ctx, path: &str) -> Result<()> {
         delete_key_etcd(ctx, &self.client, path).await?;
         self.index.forget(path);
         Ok(())
     }
 
-    pub async fn load_policy_doc_with_retry(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>, _: i64) -> Result<()> {
+    pub(crate) async fn load_policy_doc_with_retry(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>, _: i64) -> Result<()> {
         self.load_policy_doc(ctx, policy, map).await
     }
 
-    pub async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub(crate) async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let data = self.load_iam_config_bytes(ctx, &get_policy_doc_path(policy)).await.map_err(|err| absent_as(err, IamError::NoSuchPolicy))?;
 
         let mut policy_doc = PolicyDoc::default();
@@ -103,7 +103,7 @@ impl IAMEtcdStore {
         Ok(())
     }
 
-    pub async fn load_policy_docs(&self, ctx: &Ctx, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub(crate) async fn load_policy_docs(&self, ctx: &Ctx, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         // Bound the etcd read without shortening the caller's decryption budget.
         let bounded_ctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
         let _cancel = scopeguard::guard((), |_| bounded_ctx.cancel());
@@ -177,7 +177,7 @@ impl IAMEtcdStore {
         Ok(identity)
     }
 
-    pub async fn load_secret_key(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> Result<String> {
+    pub(crate) async fn load_secret_key(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> Result<String> {
         let identity = self.load_user_identity(ctx, UserRef { name: user, user_type }).await?;
         if identity.deleted {
             return Err(anyhow::Error::new(IamError::NoSuchUser));
@@ -185,13 +185,13 @@ impl IAMEtcdStore {
         Ok(identity.credentials.secret_key.clone())
     }
 
-    pub async fn load_user(&self, ctx: &Ctx, user: &str, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
+    pub(crate) async fn load_user(&self, ctx: &Ctx, user: &str, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
         let user = UserRef { name: user, user_type };
         let identity = self.load_user_identity(ctx, user).await?;
         self.add_user(ctx, user, identity, map).await
     }
 
-    pub async fn load_users(&self, ctx: &Ctx, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
+    pub(crate) async fn load_users(&self, ctx: &Ctx, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
         let ctx = with_iam_expiration_cleanup(ctx);
         let key_space = UserKeySpace { user_type, base_prefix: iam_users_prefix(user_type) };
 
@@ -227,7 +227,7 @@ impl IAMEtcdStore {
         Ok(())
     }
 
-    pub async fn load_groups(&self, ctx: &Ctx, map: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    pub(crate) async fn load_groups(&self, ctx: &Ctx, map: &mut HashMap<String, GroupInfo>) -> Result<()> {
         let bounded_ctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
         let _cancel = scopeguard::guard((), |_| bounded_ctx.cancel());
 
@@ -245,11 +245,11 @@ impl IAMEtcdStore {
         Ok(())
     }
 
-    pub async fn load_mapped_policy_with_retry(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap, _retries: i64) -> Result<()> {
+    pub(crate) async fn load_mapped_policy_with_retry(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap, _retries: i64) -> Result<()> {
         self.load_mapped_policy(ctx, key, mapping).await
     }
 
-    pub async fn load_mapped_policy(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap) -> Result<()> {
+    pub(crate) async fn load_mapped_policy(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap) -> Result<()> {
         let path = get_mapped_policy_path(key.name, key.user_type, key.is_group);
         let mut policy = MappedPolicy::default();
         self.load_iam_config(ctx, &mut policy, &path).await.map_err(|err| absent_as(err, IamError::NoSuchPolicy))?;
@@ -272,7 +272,7 @@ impl IAMEtcdStore {
         Ok(())
     }
 
-    pub async fn load_mapped_policies(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool, mapping: &MappedPolicyMap) -> Result<()> {
+    pub(crate) async fn load_mapped_policies(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool, mapping: &MappedPolicyMap) -> Result<()> {
         let bounded_ctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
         let _cancel = scopeguard::guard((), |_| bounded_ctx.cancel());
         let base_prefix = policy_db_prefix(user_type, is_group);

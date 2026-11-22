@@ -151,7 +151,7 @@ impl<'a> NonTransitionedExpiry<'a> {
         Self { app, ctx, obj_layer, obj, event, source, trace_fn, options, purge }
     }
 
-    pub async fn delete_options(app: &'static AppState, ctx: &Ctx, obj: &ObjectInfo, event: &lifecycle::Event, purge: &Arc<parking_lot::Mutex<DeleteAllResult>>) -> ObjectOptions {
+    pub(crate) async fn delete_options(app: &'static AppState, ctx: &Ctx, obj: &ObjectInfo, event: &lifecycle::Event, purge: &Arc<parking_lot::Mutex<DeleteAllResult>>) -> ObjectOptions {
         let expiration = ExpirationOptions { expire: true, ..Default::default() };
         // Purge every version of exactly this key, by version ID and under the
         // object lock, after the pools approved it on the versions they hold;
@@ -198,7 +198,7 @@ impl<'a> NonTransitionedExpiry<'a> {
         }
     }
 
-    pub fn log_id(&self) -> String {
+    pub(crate) fn log_id(&self) -> String {
         format!("non-transition-expiry{}", self.obj.name)
     }
 
@@ -309,7 +309,7 @@ pub fn apply_expiry_rule(ilm: &IlmState, event: lifecycle::Event, source: LcEven
 
 impl ScannerItem {
     // objectPath returns the prefix and object name.
-    pub fn object_path(&self) -> String {
+    pub(crate) fn object_path(&self) -> String {
         path_join(&[&self.prefix, &self.object_name])
     }
 

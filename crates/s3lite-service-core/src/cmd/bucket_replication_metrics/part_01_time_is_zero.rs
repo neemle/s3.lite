@@ -54,7 +54,7 @@ impl QueueCache {
         }
     }
 
-    pub fn get_bucket_stats(&self, bucket: &str) -> InQueueMetric {
+    pub(crate) fn get_bucket_stats(&self, bucket: &str) -> InQueueMetric {
         let queue_cache = self.rw_mutex.read();
         let Some(bucket_stats) = queue_cache.bucket_stats.get(bucket) else {
             return InQueueMetric::default();

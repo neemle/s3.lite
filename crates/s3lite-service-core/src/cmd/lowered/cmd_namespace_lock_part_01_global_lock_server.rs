@@ -48,7 +48,7 @@ pub struct NsLockMap {
 }
 
 /// One request for a namespace lock: the resource, the kind of lock and for how long.
-pub struct LockRequest<'a> {
+pub(crate) struct LockRequest<'a> {
     pub volume: &'a str,
     pub path: &'a str,
     pub read_lock: bool,
@@ -80,7 +80,7 @@ impl NsLockMap {
     }
 
     /// Lock the namespace resource.
-    pub async fn lock(&self, ctx: &Ctx, request: &LockRequest<'_>) -> bool {
+    pub(crate) async fn lock(&self, ctx: &Ctx, request: &LockRequest<'_>) -> bool {
         let resource = path_join(&[request.volume, request.path]);
         let ns_lock = self.acquire_entry(&resource);
 
@@ -100,7 +100,7 @@ impl NsLockMap {
     }
 
     /// Unlock the namespace resource.
-    pub fn unlock(&self, volume: &str, path: &str, read_lock: bool) {
+    pub(crate) fn unlock(&self, volume: &str, path: &str, read_lock: bool) {
         let resource = path_join(&[volume, path]);
         let Some(ns_lock) = self.lock_map.lock().get(&resource).cloned() else {
             return;
@@ -123,7 +123,7 @@ pub(crate) struct DistLockInstance {
 impl DistLockInstance {
     /// Takes the lock on a child context of `ctx`, which is canceled when the lock is lost or released; the context is
     /// canceled at once when the lock cannot be taken.
-    pub async fn acquire(&self, ctx: &Ctx, timeout: &DynamicTimeout, lock_source: &str, read_lock: bool) -> Result<LockContext> {
+    pub(crate) async fn acquire(&self, ctx: &Ctx, timeout: &DynamicTimeout, lock_source: &str, read_lock: bool) -> Result<LockContext> {
         let start = utc_now();
         let new_ctx = ctx.child();
         let cancel = new_ctx.clone();

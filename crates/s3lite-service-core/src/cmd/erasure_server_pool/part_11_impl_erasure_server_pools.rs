@@ -14,7 +14,7 @@ impl ErasureServerPools {
     // DeleteBucket - deletes a bucket on all serverPools simultaneously,
     // even if one of the serverPools fail to delete buckets, we proceed to
     // undo a successful operation.
-    pub async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
+    pub(crate) async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
         let mut ctx = ctx.clone();
         if self.sys().is_meta_bucket(bucket) {
             return Err(BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
@@ -119,7 +119,7 @@ impl ErasureServerPools {
     // Note that set distribution is ignored so it should only be used in cases where
     // data is not distributed across sets. Errors are logged but individual
     // disk failures are not returned.
-    pub async fn delete_all(&self, _ctx: &Ctx, bucket: &str, prefix: &str) {
+    pub(crate) async fn delete_all(&self, _ctx: &Ctx, bucket: &str, prefix: &str) {
         for servers in self.server_pools.iter() {
             for set in servers.sets.iter() {
                 set.delete_all(bucket, prefix).await;
@@ -183,7 +183,7 @@ impl ErasureServerPools {
         }
     }
 
-    pub async fn heal_format(&self, ctx: &Ctx, dry_run: bool) -> Result<admin_types::HealResultItem> {
+    pub(crate) async fn heal_format(&self, ctx: &Ctx, dry_run: bool) -> Result<admin_types::HealResultItem> {
         // Acquire lock on format.json
         let format_lock = self.new_ns_lock(self.sys().meta(), &[FORMAT_CONFIG_FILE]);
         let lkctx = format_lock.get_lock(ctx, &self.deps.operation_timeout).await?;

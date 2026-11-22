@@ -270,7 +270,7 @@ impl ErasureServerPools {
     }
 
     // Return the count of disks in each pool
-    pub fn set_drive_counts(&self) -> Vec<i32> {
+    pub(crate) fn set_drive_counts(&self) -> Vec<i32> {
         self.server_pools.iter().map(|pool| pool.set_drive_count() as i32).collect()
     }
 }

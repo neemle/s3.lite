@@ -77,7 +77,7 @@ pub struct ReplicationEnv<'a> {
 
 /// Which way a replication job copies.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Direction {
+pub(crate) enum Direction {
     /// From the remote source into a bucket of this cluster.
     Pull,
     /// From a bucket of this cluster to the remote target.
@@ -233,7 +233,7 @@ impl ReplicationRun {
     }
 
     /// Logs an error of the run; a push logs each distinct error of a job site once.
-    pub fn log(&self, ctx: &Ctx, error: Option<&Error>, site: &str) {
+    pub(crate) fn log(&self, ctx: &Ctx, error: Option<&Error>, site: &str) {
         match self.direction {
             Direction::Push => batch_log_once_if(ctx, error, &format!("{}{}", self.job.id, site), &[]),
             Direction::Pull => batch_log_if(ctx, error, &[]),
@@ -389,7 +389,7 @@ impl Dispatch {
     }
 
     /// Copies the object on a worker, as soon as one is free.
-    pub async fn submit(&mut self, is_delete_marker: bool, object: ObjectInfo) {
+    pub(crate) async fn submit(&mut self, is_delete_marker: bool, object: ObjectInfo) {
         if object.name != self.current_name {
             self.current_name = object.name.clone();
             // One of source/target is s3: skip a delete marker and all versions under the same object name.

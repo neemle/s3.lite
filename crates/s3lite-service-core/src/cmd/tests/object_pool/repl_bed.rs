@@ -11,24 +11,24 @@ use std::sync::Arc;
 
 #[path = "../../../../../s3lite-services/tests/it/remote_s3.rs"]
 #[allow(dead_code)]
-pub mod remote_s3;
+pub(crate) mod remote_s3;
 
 use remote_s3::RemoteS3;
 
-pub const SOURCE: &str = "src";
-pub const TARGET: &str = "dst";
+pub(crate) const SOURCE: &str = "src";
+pub(crate) const TARGET: &str = "dst";
 
 const VERSIONING_ENABLED: &str = "<VersioningConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Status>Enabled</Status></VersioningConfiguration>";
 
 /// The configuration that replicates everything of the bucket to the target of the ARN.
-pub fn replication_config(arn: &str) -> String {
+pub(crate) fn replication_config(arn: &str) -> String {
     format!(
         "<ReplicationConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Role>{arn}</Role><Rule><ID>all</ID><Status>Enabled</Status><Priority>1</Priority><DeleteMarkerReplication><Status>Enabled</Status></DeleteMarkerReplication><DeleteReplication><Status>Enabled</Status></DeleteReplication><Filter><Prefix></Prefix></Filter><Destination><Bucket>{arn}</Bucket></Destination><SourceSelectionCriteria><ReplicaModifications><Status>Enabled</Status></ReplicaModifications></SourceSelectionCriteria><ExistingObjectReplication><Status>Enabled</Status></ExistingObjectReplication></Rule></ReplicationConfiguration>"
     )
 }
 
 /// A source bucket with versioning, one replication target at the remote endpoint and a rule that replicates everything.
-pub struct Replication {
+pub(crate) struct Replication {
     pub server: TestServer,
     pub remote: RemoteS3,
     pub arn: String,
@@ -40,7 +40,7 @@ impl Replication {
     }
 
     /// The same, with the target changed by `adjust` before it is set.
-    pub async fn start_with(tag: &str, adjust: impl FnOnce(&mut admin_types::BucketTarget)) -> Replication {
+    pub(crate) async fn start_with(tag: &str, adjust: impl FnOnce(&mut admin_types::BucketTarget)) -> Replication {
         let server = TestServer::start(tag).await;
         server.make_bucket(SOURCE).await;
         let remote = RemoteS3::start(TARGET).await;
@@ -66,7 +66,7 @@ impl Replication {
         Replication { server, remote, arn }
     }
 
-    pub fn objects(&self) -> Arc<dyn ObjectLayer> {
+    pub(crate) fn objects(&self) -> Arc<dyn ObjectLayer> {
         self.server.objects()
     }
 
@@ -75,12 +75,12 @@ impl Replication {
     }
 
     /// The requests the remote has seen, as `METHOD target`.
-    pub fn requests(&self) -> Vec<String> {
+    pub(crate) fn requests(&self) -> Vec<String> {
         self.remote.fake.requests().iter().map(|request| format!("{} {}", request.method, request.target)).collect()
     }
 
     /// The requests of the method the remote has seen.
-    pub fn requests_of(&self, method: &str) -> Vec<String> {
+    pub(crate) fn requests_of(&self, method: &str) -> Vec<String> {
         self.requests().into_iter().filter(|request| request.starts_with(method)).collect()
     }
 
@@ -91,7 +91,7 @@ impl Replication {
 
     /// The delete of an object of the source as the delete handler hands it to the replication: the delete marker a delete
     /// request leaves (no version; the object gets a version first), or the purge of the version.
-    pub async fn deletion(&self, object: &str, version_id: &str) -> DeletedObjectReplicationInfo {
+    pub(crate) async fn deletion(&self, object: &str, version_id: &str) -> DeletedObjectReplicationInfo {
         let ctx = Ctx::background();
         if version_id.is_empty() {
             self.put(object, b"data").await;
@@ -127,7 +127,7 @@ impl Replication {
     }
 
     /// Waits until the source records the status for the object (at most twenty seconds).
-    pub async fn wait_for_status(&self, object: &str, wanted: &str) {
+    pub(crate) async fn wait_for_status(&self, object: &str, wanted: &str) {
         for _ in 0..400 {
             if self.status_of(object).await == wanted {
                 return;

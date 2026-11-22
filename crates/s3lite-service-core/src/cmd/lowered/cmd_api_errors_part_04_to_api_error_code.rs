@@ -195,7 +195,7 @@ use s3lite_kernel::internal::ioutil;
 use s3lite_ctx::Ctx;
 
 // A row of an error classification table: the first row whose `matches` accepts the probe decides the code.
-pub struct Rule {
+pub(crate) struct Rule {
     pub matches: fn(&ErrorProbe) -> bool,
     pub code: APIErrorCode,
 }
@@ -203,7 +203,7 @@ pub struct Rule {
 // The error being classified: the whole chain (`err`) and its deepest cause (`leaf`, Go's unwrapAll). Every check reads
 // these two borrows and never a copy: `&Error -> Error` copies keep only registered types, so a typed error that was not
 // registered (IamError, RequestError, a Shared reader failure, ...) turned into InternalError.
-pub struct ErrorProbe<'a> {
+pub(crate) struct ErrorProbe<'a> {
     pub err: &'a Error,
     pub leaf: &'a (dyn std::error::Error + 'static),
 }
@@ -214,7 +214,7 @@ impl<'a> ErrorProbe<'a> {
     }
 
     // Is the leaf the sentinel `expected`?
-    pub fn has<Sentinel: std::error::Error + PartialEq + 'static>(&self, expected: &Sentinel) -> bool {
+    pub(crate) fn has<Sentinel: std::error::Error + PartialEq + 'static>(&self, expected: &Sentinel) -> bool {
         s3lite_errkit::has(self.leaf, expected)
     }
 

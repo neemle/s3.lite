@@ -18,7 +18,7 @@ impl SourceListing {
         SourceListing { run: run.clone(), ctx: ctx.clone() }
     }
 
-    pub async fn feed(&self, dispatch: &mut Dispatch) {
+    pub(crate) async fn feed(&self, dispatch: &mut Dispatch) {
         let mut listing = self.list();
         while let Some(listed) = listing.recv().await {
             let is_delete_marker = listed.is_delete_marker;

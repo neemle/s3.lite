@@ -30,7 +30,7 @@ impl SourceWalk {
         SourceWalk { run: run.clone(), ctx: ctx.clone() }
     }
 
-    pub async fn feed(&self, dispatch: &mut Dispatch) {
+    pub(crate) async fn feed(&self, dispatch: &mut Dispatch) {
         let (sender, mut receiver) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(100);
         tokio::spawn(self.clone().walk_prefixes(sender));
         while let Some(item) = receiver.recv().await {

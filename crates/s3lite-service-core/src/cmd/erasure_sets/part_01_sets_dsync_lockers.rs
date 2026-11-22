@@ -309,7 +309,7 @@ impl ErasureSets {
         }
     }
 
-    pub fn get_lockers(self: &Arc<Self>, set_index: usize) -> Arc<dyn Fn() -> (Vec<Arc<dyn dsync::NetLocker>>, String) + Send + Sync> {
+    pub(crate) fn get_lockers(self: &Arc<Self>, set_index: usize) -> Arc<dyn Fn() -> (Vec<Arc<dyn dsync::NetLocker>>, String) + Send + Sync> {
         let erasure_sets = self.clone();
         Arc::new(move || {
             let lockers: Vec<Arc<dyn dsync::NetLocker>> = erasure_sets.erasure_lockers[set_index].clone();
@@ -317,7 +317,7 @@ impl ErasureSets {
         })
     }
 
-    pub fn get_endpoint_strings(self: &Arc<Self>, set_index: usize) -> Arc<dyn Fn() -> Vec<String> + Send + Sync> {
+    pub(crate) fn get_endpoint_strings(self: &Arc<Self>, set_index: usize) -> Arc<dyn Fn() -> Vec<String> + Send + Sync> {
         let erasure_sets = self.clone();
         Arc::new(move || {
             let eps: Vec<String> = erasure_sets.endpoint_strings[set_index * erasure_sets.set_drive_count..set_index * erasure_sets.set_drive_count + erasure_sets.set_drive_count].to_vec();
@@ -325,7 +325,7 @@ impl ErasureSets {
         })
     }
 
-    pub fn get_endpoints(self: &Arc<Self>, set_index: usize) -> Arc<dyn Fn() -> Vec<Endpoint> + Send + Sync> {
+    pub(crate) fn get_endpoints(self: &Arc<Self>, set_index: usize) -> Arc<dyn Fn() -> Vec<Endpoint> + Send + Sync> {
         let erasure_sets = self.clone();
         Arc::new(move || {
             let eps: Vec<Endpoint> = erasure_sets.endpoints.endpoints[set_index * erasure_sets.set_drive_count..set_index * erasure_sets.set_drive_count + erasure_sets.set_drive_count].to_vec();

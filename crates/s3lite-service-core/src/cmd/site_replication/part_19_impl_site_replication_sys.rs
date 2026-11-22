@@ -120,7 +120,7 @@ impl SiteReplicationSys {
 
     /// heal all users and their service accounts that are present on this site,
     /// provided current cluster has the most recent update.
-    pub async fn heal_users(&self, _obj_api: &Arc<dyn ObjectLayer>, user: &str, info: &SrStatusInfo) -> Result<()> {
+    pub(crate) async fn heal_users(&self, _obj_api: &Arc<dyn ObjectLayer>, user: &str, info: &SrStatusInfo) -> Result<()> {
         // create user if missing; fix user policy mapping if missing
         let empty: HashMap<String, SrUserStatsSummary> = HashMap::new();
         let user_stats = info.user_stats.get(user).unwrap_or(&empty);

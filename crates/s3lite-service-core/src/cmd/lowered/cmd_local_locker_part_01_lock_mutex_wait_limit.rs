@@ -73,7 +73,7 @@ pub struct UidIndex {
 }
 
 impl UidIndex {
-    pub fn with_capacity(capacity: usize) -> Self {
+    pub(crate) fn with_capacity(capacity: usize) -> Self {
         Self { resources_by_uid: HashMap::with_capacity(capacity) }
     }
 
@@ -94,7 +94,7 @@ impl UidIndex {
         self.resources_by_uid.get(uid)
     }
 
-    pub fn take(&mut self, uid: &str) -> Option<Vec<String>> {
+    pub(crate) fn take(&mut self, uid: &str) -> Option<Vec<String>> {
         self.resources_by_uid.remove(uid)
     }
 }
@@ -127,7 +127,7 @@ impl HolderTally {
 }
 
 /// What a lock attempt under the mutex decided: an answer, or "wait once for a listing recovery to finish and look again".
-pub enum LockAttempt {
+pub(crate) enum LockAttempt {
     Settled(bool),
     AwaitListingRecovery,
 }
@@ -140,7 +140,7 @@ pub(crate) enum LockKind {
 }
 
 /// What removing one entry of the lock table found.
-pub enum Removal {
+pub(crate) enum Removal {
     /// Nothing is held on the resource.
     NotHeld,
     /// The resource is held, but not by a lock of the kind the unlock names.
@@ -150,12 +150,12 @@ pub enum Removal {
     Removed,
 }
 
-pub fn now_nanos() -> i64 {
+pub(crate) fn now_nanos() -> i64 {
     utc_now().timestamp_nanos_opt().unwrap_or(0)
 }
 
 impl LocalLockerState {
-    pub fn with_capacity(capacity: usize) -> Self {
+    pub(crate) fn with_capacity(capacity: usize) -> Self {
         Self { lock_map: HashMap::with_capacity(capacity), uid_index: UidIndex::with_capacity(capacity), listing_waiters: 0 }
     }
 
@@ -567,7 +567,7 @@ impl LocalLocker {
     }
 
     // IsLocal - local locker returns true.
-    pub fn is_local(&self) -> bool {
+    pub(crate) fn is_local(&self) -> bool {
         true
     }
 

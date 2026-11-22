@@ -151,7 +151,7 @@ impl ErasureServerPools {
         Ok(decom_buckets)
     }
 
-    pub async fn start_decommission(&self, ctx: &Ctx, indices: &[i32]) -> Result<()> {
+    pub(crate) async fn start_decommission(&self, ctx: &Ctx, indices: &[i32]) -> Result<()> {
         if indices.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }

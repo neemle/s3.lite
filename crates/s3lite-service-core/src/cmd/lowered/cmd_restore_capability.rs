@@ -118,7 +118,7 @@ impl RestoreCapabilityGate {
         state.0.is_some_and(|checked| checked.elapsed() < RESTORE_CAPABILITY_TTL && keys == state.1)
     }
 
-    pub async fn check(&self, notify: &NotifyState, ctx: &Ctx) -> Result<()> {
+    pub(crate) async fn check(&self, notify: &NotifyState, ctx: &Ctx) -> Result<()> {
         // One deadline covers the wait for another check and the questions.
         let ctx = ctx.with_timeout(RESTORE_CAPABILITY_TIMEOUT);
         let deadline = ctx.clone();

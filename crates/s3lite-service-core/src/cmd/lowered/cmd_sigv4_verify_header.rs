@@ -77,7 +77,7 @@ pub async fn verify(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, (scope, paylo
 }
 
 /// The payload hash the canonical request carries.
-pub fn payload_hash(head: &ReqHead, payload: Payload<'_>) -> Verdict<String> {
+pub(crate) fn payload_hash(head: &ReqHead, payload: Payload<'_>) -> Verdict<String> {
     match payload {
         Payload::Body(body) => Ok(hex::encode(Sha256::digest(body))),
         Payload::Declared => match head.header(SHA256_HEADER) {
@@ -127,7 +127,7 @@ pub(crate) fn check_scope(credential: &CredentialV4<'_>, scope: Scope<'_>) -> Ve
 
 /// The signed headers with their values, in the order of the list: `host` must be signed, a signed header must be on the
 /// request, and no `x-amz-*` header may be left unsigned (it could change what the signed request does).
-pub fn signed_headers(head: &ReqHead, names: &[&str]) -> Verdict<Vec<(String, String)>> {
+pub(crate) fn signed_headers(head: &ReqHead, names: &[&str]) -> Verdict<Vec<(String, String)>> {
     let names: Vec<String> = names.iter().map(|name| name.to_ascii_lowercase()).collect();
     if !names.iter().any(|name| name == "host") {
         return Err(ERR_UNSIGNED_HEADERS);
@@ -174,7 +174,7 @@ pub(crate) fn request_date(head: &ReqHead, credential: &CredentialV4<'_>) -> Ver
 }
 
 /// What the signature covers, as the request carries it.
-pub struct Signed<'a> {
+pub(crate) struct Signed<'a> {
     pub head: &'a ReqHead,
     pub authz: &'a AuthorizationV4<'a>,
     pub headers: &'a [(String, String)],
@@ -185,7 +185,7 @@ pub struct Signed<'a> {
 impl Signed<'_> {
     /// The canonical request: the method, the decoded path (encoded again by the canonicalization), the query, the signed
     /// headers and the payload hash.
-    pub fn canonical_request(&self) -> String {
+    pub(crate) fn canonical_request(&self) -> String {
         let path = url::parse_request_uri(&self.head.target).map(|target| target.path).unwrap_or_default();
         let query: Vec<(&str, &str)> = self.head.form().0.iter().flat_map(|(key, values)| values.iter().map(move |value| (key.as_str(), value.as_str()))).collect();
         let headers: Vec<(&str, &str)> = self.headers.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
@@ -193,7 +193,7 @@ impl Signed<'_> {
     }
 
     /// Checks the signature of the header against the secret key of the account.
-    pub fn check(&self, secret_key: &str) -> Verdict<()> {
+    pub(crate) fn check(&self, secret_key: &str) -> Verdict<()> {
         let CredentialV4 { aws_region: region, aws_service: service, .. } = self.authz.credential;
         let to_sign = s3s_sigv4::create_string_to_sign(&self.canonical_request(), self.date, region, service);
         let signature = s3s_sigv4::calculate_signature(&to_sign, secret_key, self.date, region, service);

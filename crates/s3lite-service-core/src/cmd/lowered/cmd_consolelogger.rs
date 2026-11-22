@@ -40,15 +40,15 @@ impl RingRing {
         RingRing { buf: vec![None; n], pos: 0 }
     }
     /// r.Value = v
-    pub fn set_value(&mut self, value: log::Info) {
+    pub(crate) fn set_value(&mut self, value: log::Info) {
         self.buf[self.pos] = Some(value);
     }
     /// r = r.Next()
-    pub fn next(&mut self) {
+    pub(crate) fn next(&mut self) {
         self.pos = (self.pos + 1) % self.buf.len();
     }
     /// r.Do(f): calls f on each element starting at the current position
-    pub fn execute<F: FnMut(Option<&log::Info>)>(&self, mut f: F) {
+    pub(crate) fn execute<F: FnMut(Option<&log::Info>)>(&self, mut f: F) {
         let n = self.buf.len();
         for i in 0..n {
             f(self.buf[(self.pos + i) % n].as_ref());

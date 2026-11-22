@@ -264,7 +264,7 @@ impl HealSequence {
     }
 
     // The heal result of a task becomes a result item for the client: failures and quorum loss are described in its detail.
-    pub fn heal_result_item(result: HealResult, heal_type: admin_types::HealItemType) -> admin_types::HealResultItem {
+    pub(crate) fn heal_result_item(result: HealResult, heal_type: admin_types::HealItemType) -> admin_types::HealResultItem {
         let mut item = result.result;
         item.type_ = heal_type;
         if let Some(error) = &result.err {

@@ -168,7 +168,7 @@ impl MetaCacheRPC {
         Self { options, metacache: tokio::sync::Mutex::new(metacache), peer, cancel }
     }
 
-    pub async fn set_err(&self, err: &str) {
+    pub(crate) async fn set_err(&self, err: &str) {
         let mut guard = self.metacache.lock().await;
         if guard.status == SCAN_STATE_ERROR {
             // An error is already set.
@@ -185,7 +185,7 @@ impl MetaCacheRPC {
 
     // getErr will return an error if the listing failed.
     // The error is not type safe.
-    pub async fn get_err(&self) -> Option<Error> {
+    pub(crate) async fn get_err(&self) -> Option<Error> {
         let guard = self.metacache.lock().await;
         (guard.status == SCAN_STATE_ERROR).then(|| anyhow!("{}", guard.error))
     }

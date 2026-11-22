@@ -7,7 +7,7 @@ use s3lite_ctx::Ctx;
 use super::*;
 
 impl ErasureServerPools {
-    pub async fn copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
+    pub(crate) async fn copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
         let CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts } = spec;
         let mut dst_opts = dst_opts;
@@ -146,11 +146,11 @@ impl ErasureServerPools {
         options
     }
 
-    pub async fn list_objects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
+    pub(crate) async fn list_objects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
         self.list_objects_generic(ctx, args, true).await
     }
 
-    pub async fn list_objects_v2(&self, ctx: &Ctx, args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info> {
+    pub(crate) async fn list_objects_v2(&self, ctx: &Ctx, args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info> {
         let mut marker = args.continuation_token;
         if marker.is_empty() {
             marker = args.start_after;
@@ -170,7 +170,7 @@ impl ErasureServerPools {
         Ok(list_objects_v2_info)
     }
 
-    pub async fn list_object_versions(&self, ctx: &Ctx, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> {
+    pub(crate) async fn list_object_versions(&self, ctx: &Ctx, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> {
         let bucket = args.bucket;
         if args.marker.is_empty() && !args.version_marker.is_empty() {
             return Err(NotImplemented::default().into());
@@ -259,7 +259,7 @@ fn exclusive_put_reader(src_info: &mut ObjectInfo) -> Arc<PutObjReader> {
 }
 
 // Keeps the first limit entries; whether it dropped some. No limit keeps all.
-pub fn truncate_to(entries: &mut Vec<ObjectInfo>, limit: i32) -> bool {
+pub(crate) fn truncate_to(entries: &mut Vec<ObjectInfo>, limit: i32) -> bool {
     if limit > 0 && entries.len() > limit as usize {
         entries.truncate(limit as usize);
         return true;
