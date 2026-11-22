@@ -30,7 +30,7 @@ impl BatchPolicySnapshot {
     }
 
     // mappedPolicies returns the policies mapped to name and to the groups.
-    pub(crate) async fn mapped_policies(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
+    pub async fn mapped_policies(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
         let cache = self.cache();
         let (mut names, _) = cache.policy_db_get(self, name, false, false).await?;
         let group_policies = cache.policy_db_get_groups(self, !names.is_empty(), groups).await?;
@@ -84,7 +84,7 @@ async fn batch_policy_doc(snapshot: &BatchPolicySnapshot, name: &str) -> Result<
 }
 
 // The policies of the names that exist: a name whose document is confirmed absent takes no part.
-async fn batch_policies_named(snapshot: &BatchPolicySnapshot, names: &[String]) -> Result<Vec<policy::Policy>> {
+pub async fn batch_policies_named(snapshot: &BatchPolicySnapshot, names: &[String]) -> Result<Vec<policy::Policy>> {
     let mut policies: Vec<policy::Policy> = Vec::new();
     for name in names {
         if let Some(doc) = batch_policy_doc(snapshot, name).await? {
@@ -95,7 +95,7 @@ async fn batch_policies_named(snapshot: &BatchPolicySnapshot, names: &[String]) 
 }
 
 // The session policy that the principal's claims carry, decoded; none without one.
-fn batch_session_policy(principal: &BatchJobPrincipal) -> Result<Option<policy::Policy>> {
+pub fn batch_session_policy(principal: &BatchJobPrincipal) -> Result<Option<policy::Policy>> {
     let Some(claim) = principal.claims.get(&*SESSION_POLICY_NAME_EXTRACTED) else {
         return Ok(None);
     };

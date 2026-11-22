@@ -117,7 +117,7 @@ async fn a_caller_that_could_be_allowed_once_the_conditions_are_known_is_told_so
 async fn a_server_whose_iam_is_not_up_denies_nothing_explicitly_and_may_allow_anything() {
     let bare: &'static AppState = Box::leak(Box::new(AppState::new()));
     *bare.iam.active_cred.write() = auth::Credentials { access_key: ROOT_ACCESS_KEY.into(), secret_key: ROOT_SECRET_KEY.into(), ..Default::default() };
-    *bare.iam.iam_sys.write() = Some(std::sync::Arc::new(new_iam_sys_with(AuthCtx::of(bare))));
+    *bare.iam.iam_sys.write() = Some(new_iam_handle(AuthCtx::of(bare)));
     *bare.buckets.bucket_metadata_sys.write() = Some(std::sync::Arc::new(new_bucket_metadata_sys(bare)));
     let auth = AuthCtx::of(bare);
     let head = request_head("GET", "/bucket/key");

@@ -347,7 +347,7 @@ pub(crate) const BATCH_IAM_LOAD_TIMEOUT: Duration = Duration::from_secs(5);
 // loaded mappings, which the request path stores under the read lock as well.
 //
 //msgp:ignore batchPolicySnapshot
-pub(crate) struct BatchPolicySnapshot {
+pub struct BatchPolicySnapshot {
     pub iam_store_sys: Arc<IAMStoreSys>,
     pub ctx: Ctx,
     // Dropped (released) before the writer mutex, as Go's runlock then writeMu.Unlock.

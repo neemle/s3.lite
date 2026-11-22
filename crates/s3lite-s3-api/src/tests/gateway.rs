@@ -141,7 +141,7 @@ impl Gateway {
         *state.notify.event_notifier.write() = Some(Arc::new(new_event_notifier(&Ctx::background(), state)));
         *state.buckets.bucket_metadata_sys.write() = Some(Arc::new(new_bucket_metadata_sys(state)));
         *state.cfg.config_sys.write() = Some(Arc::new(new_config_sys_with(state)));
-        *state.iam.iam_sys.write() = Some(Arc::new(new_iam_sys_with(AuthCtx::of(state))));
+        *state.iam.iam_sys.write() = Some(new_iam_handle(AuthCtx::of(state)));
         *state.buckets.policy_sys.write() = Some(Arc::new(new_policy_sys_over(&state.buckets.bucket_metadata_sys)));
         *state.ilm.lifecycle_sys.write() = Some(Arc::from(new_lifecycle_sys_over(&state.buckets.bucket_metadata_sys, &state.tele, &state.rt)));
         *state.buckets.bucket_sse_config_sys.write() = Some(Arc::from(new_bucket_sse_config_sys(&state.buckets.bucket_metadata_sys)));

@@ -50,7 +50,7 @@ impl IAMStoreSys {
 
     // UserNotificationHandler - handles updating a user/STS account/service account
     // from storage.
-    pub(crate) async fn user_notification_handler(&self, ctx: &Ctx, access_key: &str, user_type: IAMUserType) -> Result<()> {
+    pub async fn user_notification_handler(&self, ctx: &Ctx, access_key: &str, user_type: IAMUserType) -> Result<()> {
         if access_key.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -358,7 +358,7 @@ impl IAMStoreSys {
     // DeleteUsers - given a set of users or access keys, deletes them along with
     // any derived credentials (STS or service accounts) and any associated policy
     // mappings.
-    pub(crate) async fn delete_users(&self, ctx: &Ctx, users: Vec<String>) -> Result<()> {
+    pub async fn delete_users(&self, ctx: &Ctx, users: Vec<String>) -> Result<()> {
         let targets = Self::deletion_targets(&self.rlock(), &set::create_string_set(users));
         let mut failures: Vec<Option<Error>> = Vec::new();
         for (key, user_type) in &targets {
@@ -395,7 +395,7 @@ impl IAMStoreSys {
 
 // ParentUserInfo contains extra info about a the parent user.
 #[derive(Default, Clone)]
-pub(crate) struct ParentUserInfo {
+pub struct ParentUserInfo {
     pub sub_claim_value: String,
     pub role_arns: set::StringSet,
 }

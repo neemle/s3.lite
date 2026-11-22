@@ -41,5 +41,5 @@ pub use part_16_impl_site_replication_sys::*;
 pub(crate) use part_17_impl_site_replication_sys::*;
 pub use part_20_impl_site_replication_sys::*;
 pub(crate) use part_21_impl_site_replication_sys::*;
-pub(crate) use part_22_impl_site_replication_sys::*;
+pub use part_22_impl_site_replication_sys::*;
 pub use part_23_stale_bucket_create::*;

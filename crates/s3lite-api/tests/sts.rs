@@ -20,7 +20,7 @@ fn fresh() -> &'static AppState {
 /// A state with an IAM system that has not loaded yet (the state of a server that has just started).
 fn fresh_iam() -> &'static AppState {
     let state = fresh();
-    *state.iam.iam_sys.write() = Some(std::sync::Arc::new(new_iam_sys_with(AuthCtx::of(state))));
+    *state.iam.iam_sys.write() = Some(new_iam_handle(AuthCtx::of(state)));
     state
 }
 

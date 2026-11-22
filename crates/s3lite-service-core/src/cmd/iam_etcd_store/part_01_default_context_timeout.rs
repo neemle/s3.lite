@@ -38,7 +38,7 @@ pub(crate) fn extract_path_prefix_and_suffix(text: &str, prefix: &str, suffix: &
 }
 
 // IAMEtcdStore implements IAMStorageAPI
-pub(crate) struct IAMEtcdStore {
+pub struct IAMEtcdStore {
     // Protect access to storage within the current server.
     // sync.RWMutex (embedded) + *iamCache (embedded): the lock owns the cache.
     pub iam_cache: Arc<parking_lot::RwLock<IamCache>>,
@@ -51,7 +51,7 @@ pub(crate) struct IAMEtcdStore {
     pub auth: AuthCtx<'static>,
 }
 
-pub(crate) fn new_iam_etcd_store(client: Arc<EtcdClient>, users_sys_type: UsersSysType, auth: AuthCtx<'static>) -> IAMEtcdStore {
+pub fn new_iam_etcd_store(client: Arc<EtcdClient>, users_sys_type: UsersSysType, auth: AuthCtx<'static>) -> IAMEtcdStore {
     let mut cache = new_iam_cache();
     let index = Arc::new(IamRevisionIndex::default());
     // store.revisions = &store.index

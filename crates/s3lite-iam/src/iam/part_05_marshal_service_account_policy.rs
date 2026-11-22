@@ -204,16 +204,3 @@ impl IAMSys {
     }
 }
 
-// embeddedServiceAccountPolicy returns the policy embedded in the token of a
-// service account, or nil when the account has the policies of its parent.
-pub(crate) fn embedded_service_account_policy(jwt_claims: &jwt::MapClaims) -> Result<Option<policy::Policy>> {
-    use base64::Engine;
-    let (policy_type, has_policy_type) = jwt_claims.lookup(&iam_policy_claim_name_sa());
-    let (session_policy, has_session_policy) = jwt_claims.lookup(policy::SESSION_POLICY_NAME);
-    if !has_policy_type || !has_session_policy || policy_type != EMBEDDED_POLICY_TYPE {
-        return Ok(None);
-    }
-    let policy_bytes = base64::engine::general_purpose::STANDARD.decode(&session_policy)?;
-    Ok(Some(policy::parse_config(&mut std::io::Cursor::new(policy_bytes))?))
-}
-

@@ -93,7 +93,7 @@ pub(crate) const BATCH_JOB_SUBMITTER_VERSION: i64 = 1;
 
 // Submitter types. A credential is classified in the order IsAllowed
 // evaluates it.
-pub(crate) const BATCH_SUBMITTER_ROOT: &str = "root";
+pub const BATCH_SUBMITTER_ROOT: &str = "root";
 pub(crate) const BATCH_SUBMITTER_USER: &str = "user";
 pub(crate) const BATCH_SUBMITTER_TEMPORARY: &str = "temporary";
 pub(crate) const BATCH_SUBMITTER_SERVICE: &str = "service-account";

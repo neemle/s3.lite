@@ -78,7 +78,7 @@ pub use cmd_config_common::*;
 mod cmd_config_current_config_applier;
 pub use cmd_config_current_config_applier::*;
 mod cmd_config_current_part_02_validate_sub_sys_config;
-pub(crate) use cmd_config_current_part_02_validate_sub_sys_config::*;
+pub use cmd_config_current_part_02_validate_sub_sys_config::*;
 mod cmd_config_current_part_03_apply_dynamic_config_for_sub_sys;
 pub use cmd_config_current_part_03_apply_dynamic_config_for_sub_sys::*;
 mod cmd_config_migrate;

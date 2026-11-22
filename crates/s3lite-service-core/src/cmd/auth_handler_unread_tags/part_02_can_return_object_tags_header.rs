@@ -150,7 +150,7 @@ pub async fn policy_existing_object_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, req
 // unreadTagMappings reuses the normal user/group mapping lookup without lazy
 // storage reads. Missing cache entries contribute no candidates; the regular
 // authorization still decides whether any candidate is allowed.
-pub(crate) struct UnreadTagMappings {
+pub struct UnreadTagMappings {
     pub iam_store_sys: Arc<IAMStoreSys>,
 }
 

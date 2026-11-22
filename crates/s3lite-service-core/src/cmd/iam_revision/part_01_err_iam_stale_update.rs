@@ -56,7 +56,7 @@ pub(crate) struct IamIdentityCreate {
 // The authoritative revocation is durable even if dependent cleanup fails.
 // Callers must publish it to sibling caches before returning the error.
 #[derive(Debug)]
-pub(crate) struct IamCommittedCleanupError {
+pub struct IamCommittedCleanupError {
     pub err: Error,
     pub retained: bool,
 }
@@ -214,7 +214,7 @@ impl IAMStoreSys {
 
 // IamRevisionError - outcomes of a revision-checked IAM write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub(crate) enum IamRevisionError {
+pub enum IamRevisionError {
     #[error("IAM update predates a stored revision or revocation")]
     StaleUpdate,
     #[error("IAM identity is absent or deleted in storage")]

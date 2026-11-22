@@ -34,7 +34,7 @@ pub(crate) fn get_iam_format_file_path() -> String {
 
 pub use s3lite_types::reloc::iam::get_user_identity_path;
 
-pub(crate) async fn save_iam_format(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI) -> Result<()> {
+pub async fn save_iam_format(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI) -> Result<()> {
     bootstrap_trace_msg(auth, "Load IAM format file");
     let mut iam_fmt = IamFormat::default();
     let path = get_iam_format_file_path();

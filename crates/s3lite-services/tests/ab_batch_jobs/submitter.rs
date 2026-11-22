@@ -66,7 +66,7 @@ async fn a_credential_that_differs_from_the_stored_one_is_refused() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn without_a_running_iam_the_lookup_of_the_identity_is_unavailable_and_no_refusal() {
     let bare = bare_state();
-    *bare.iam.iam_sys.write() = Some(std::sync::Arc::new(new_iam_sys_with(AuthCtx::of(bare))));
+    *bare.iam.iam_sys.write() = Some(new_iam_handle(AuthCtx::of(bare)));
     let credentials = auth::Credentials { access_key: "alice".into(), secret_key: "alice-secret-key".into(), ..Default::default() };
     let error = new_batch_job_submitter_with(&AuthCtx::of(bare), &credentials).failure();
     assert!(is_batch_job_unavailable(&error), "{error}");

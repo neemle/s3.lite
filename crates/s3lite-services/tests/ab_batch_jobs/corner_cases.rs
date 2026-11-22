@@ -191,7 +191,7 @@ async fn a_notification_that_is_never_answered_ends_when_its_context_does() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_iam_of_a_state_that_has_no_store_is_not_ready_and_a_server_without_notification_does_not_take_the_request() {
     let bare = bare_state();
-    *bare.iam.iam_sys.write() = Some(Arc::new(new_iam_sys_with(AuthCtx::of(bare))));
+    *bare.iam.iam_sys.write() = Some(new_iam_handle(AuthCtx::of(bare)));
     assert!(!batch_iam_ready(&bare.iam));
 
     let server = TestServer::start("corner-no-notification").await;

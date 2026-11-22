@@ -90,7 +90,7 @@ impl IAMStoreSys {
     // GetBucketUsers - returns users (not STS or service accounts) that have access
     // to the bucket. User is included even if a group policy that grants access to
     // the bucket is disabled.
-    pub(crate) fn get_bucket_users(&self, bucket: &str) -> Result<HashMap<String, admin_types::UserInfo>> {
+    pub fn get_bucket_users(&self, bucket: &str) -> Result<HashMap<String, admin_types::UserInfo>> {
         if bucket.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -132,7 +132,7 @@ impl IAMStoreSys {
     }
 
     // GetUsers - returns all users (not STS or service accounts).
-    pub(crate) fn get_users(&self) -> HashMap<String, admin_types::UserInfo> {
+    pub fn get_users(&self) -> HashMap<String, admin_types::UserInfo> {
         let cache = self.rlock();
 
         let mut result: HashMap<String, admin_types::UserInfo> = HashMap::new();
@@ -212,7 +212,7 @@ impl IAMStoreSys {
     }
 
     // PolicyMappingNotificationHandler - handles updating a policy mapping from storage.
-    pub(crate) async fn policy_mapping_notification_handler(&self, ctx: &Ctx, user_or_group: &str, is_group: bool, user_type: IAMUserType) -> Result<()> {
+    pub async fn policy_mapping_notification_handler(&self, ctx: &Ctx, user_or_group: &str, is_group: bool, user_type: IAMUserType) -> Result<()> {
         if user_or_group.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -241,7 +241,7 @@ impl IAMStoreSys {
     // UserDeletionNotificationHandler refreshes all cached state affected by a
     // parent deletion. Reloading only a recreated parent would retain the older
     // children, policy, and group memberships in this node's cache.
-    pub(crate) async fn user_deletion_notification_handler(&self, ctx: &Ctx, access_key: &str) -> Result<()> {
+    pub async fn user_deletion_notification_handler(&self, ctx: &Ctx, access_key: &str) -> Result<()> {
         if access_key.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }

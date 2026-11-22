@@ -40,7 +40,7 @@ impl IAMStoreSys {
     // parent user. The dummy role ARN is associated with parent users from
     // policy-claim based OpenID providers. The root credential as a parent
     // user is not included in the result.
-    pub(crate) fn get_all_parent_users(&self) -> HashMap<String, ParentUserInfo> {
+    pub fn get_all_parent_users(&self) -> HashMap<String, ParentUserInfo> {
         let cache = self.rlock();
 
         self.get_parent_users(&cache)
@@ -90,7 +90,7 @@ impl IAMStoreSys {
     // GetAllSTSUserMappings - Loads all STS user policy mappings from storage and
     // returns them. Also gets any STS users that do not have policy mappings but have
     // Service Accounts or STS keys (This is useful if the user is part of a group)
-    pub(crate) async fn get_all_sts_user_mappings(&self, user_predicate: NamePredicate<'_>) -> Result<HashMap<String, String>> {
+    pub async fn get_all_sts_user_mappings(&self, user_predicate: NamePredicate<'_>) -> Result<HashMap<String, String>> {
         let cache = self.rlock();
 
         let mut sts_map: HashMap<String, String> = HashMap::new();

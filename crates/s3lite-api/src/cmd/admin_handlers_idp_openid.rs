@@ -106,7 +106,7 @@ impl AdminAPIHandlers {
 
 /// The name of the config an access key belongs to: OpenID access keys have a sub claim, and a role ARN or a policy claim
 /// (claim-based providers are under the dummy ARN).
-fn openid_config_of(iam: &dyn IdentityProviderSettings, access_key: &auth::Credentials, role_arn_map: &HashMap<String, String>) -> Option<String> {
+fn openid_config_of(iam: &dyn IamHandle, access_key: &auth::Credentials, role_arn_map: &HashMap<String, String>) -> Option<String> {
     if !access_key.claims.contains_key(SUB_CLAIM) {
         return None;
     }

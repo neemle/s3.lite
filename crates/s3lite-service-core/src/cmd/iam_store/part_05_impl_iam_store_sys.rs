@@ -61,7 +61,7 @@ impl IAMStoreSys {
     // removes its override from cache. This notification only reads from storage,
     // and updates cache. A deleted built-in override restores its native policy;
     // a deleted custom policy is removed from user-policy and group-policy maps.
-    pub(crate) async fn policy_notification_handler(&self, ctx: &Ctx, policy: &str) -> Result<()> {
+    pub async fn policy_notification_handler(&self, ctx: &Ctx, policy: &str) -> Result<()> {
         if policy.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -175,7 +175,7 @@ impl IAMStoreSys {
 
     // GetPolicyDoc - gets the policy doc which has the policy and some metadata.
     // Exactly one policy must be specified here.
-    pub(crate) fn get_policy_doc(&self, name: &str) -> Result<PolicyDoc> {
+    pub fn get_policy_doc(&self, name: &str) -> Result<PolicyDoc> {
         let name = name.trim();
         if name.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
@@ -225,7 +225,7 @@ impl IAMStoreSys {
 
     // ListPolicyDocs - fetches all policy docs from storage and updates cache as well.
     // If bucketName is non-empty, returns policy docs matching the bucket.
-    pub(crate) async fn list_policy_docs(&self, ctx: &Ctx, bucket_name: &str) -> Result<HashMap<String, PolicyDoc>> {
+    pub async fn list_policy_docs(&self, ctx: &Ctx, bucket_name: &str) -> Result<HashMap<String, PolicyDoc>> {
         let policy_docs = self.reload_policy_docs(ctx).await?;
         Ok(policy_docs_matching_bucket(&policy_docs, bucket_name))
     }

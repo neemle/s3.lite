@@ -8,7 +8,7 @@ pub use crate::ports::iam::{IAMStorageAPI, IamConfigWatcher, MappedPolicyKey};
 pub use s3lite_types::reloc::iam::IamStorageWatcher;
 
 // Set default canned policies only if not already overridden by users.
-pub(crate) fn set_default_canned_policies(policies: &mut HashMap<String, PolicyDoc>) {
+pub fn set_default_canned_policies(policies: &mut HashMap<String, PolicyDoc>) {
     for default_policy in policy::DEFAULT_POLICIES.iter() {
         if !policies.contains_key(&default_policy.name) {
             policies.insert(default_policy.name.clone(), default_policy_doc(default_policy.definition.clone()));

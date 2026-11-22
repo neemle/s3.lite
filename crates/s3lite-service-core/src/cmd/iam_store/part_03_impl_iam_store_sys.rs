@@ -16,7 +16,7 @@ impl IAMStoreSys {
 
     // LoadIAMCache reads all IAM items and populates a new iamCache object and
     // replaces the in-memory cache object.
-    pub(crate) async fn load_iam_cache(&self, ctx: &Ctx, first_time: bool) -> Result<()> {
+    pub async fn load_iam_cache(&self, ctx: &Ctx, first_time: bool) -> Result<()> {
         let ctx = with_iam_expiration_cleanup(ctx);
         self.trace_first_load(first_time, "loading IAM data");
 
@@ -243,12 +243,12 @@ impl IAMStoreSys {
     }
 
     /// The cache read lock (Go's `store.rlock()`; it does not take `writeMu`); released when the guard drops.
-    pub(crate) fn rlock(&self) -> parking_lot::RwLockReadGuard<'_, IamCache> {
+    pub fn rlock(&self) -> parking_lot::RwLockReadGuard<'_, IamCache> {
         read_cache(self.iam_storage_api.cache_lock())
     }
 
     // HasWatcher - returns if the storage system has a watcher.
-    pub(crate) fn has_watcher(&self) -> bool {
+    pub fn has_watcher(&self) -> bool {
         // TODO(port): Go interface assertion `.(iamStorageWatcher)`
         self.iam_storage_api.as_any().is::<IAMEtcdStore>()
     }
@@ -280,7 +280,7 @@ impl IAMStoreSys {
     // GroupNotificationHandler - updates in-memory cache on notification of
     // change (e.g. peer notification for object storage and etcd watch
     // notification).
-    pub(crate) async fn group_notification_handler(&self, ctx: &Ctx, group: &str) -> Result<()> {
+    pub async fn group_notification_handler(&self, ctx: &Ctx, group: &str) -> Result<()> {
         let mut cache = self.lock().await;
 
         match self.load_group(ctx, group, &mut cache.iam_groups_map).await {

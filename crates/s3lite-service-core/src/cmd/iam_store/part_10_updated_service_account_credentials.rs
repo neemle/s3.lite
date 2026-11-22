@@ -142,7 +142,7 @@ impl IAMStoreSys {
     }
 
     // ListAccessKeys - lists all access keys (sts/service accounts)
-    pub(crate) async fn list_access_keys(&self, _ctx: &Ctx) -> Result<Vec<auth::Credentials>> {
+    pub async fn list_access_keys(&self, _ctx: &Ctx) -> Result<Vec<auth::Credentials>> {
         let cache = self.rlock();
 
         let mut access_keys = self.collect_sts_and_service_accounts(&cache);
@@ -190,7 +190,7 @@ impl IAMStoreSys {
     }
 
     // GetSTSAndServiceAccounts - returns all STS and Service account credentials.
-    pub(crate) fn get_sts_and_service_accounts(&self) -> Vec<auth::Credentials> {
+    pub fn get_sts_and_service_accounts(&self) -> Vec<auth::Credentials> {
         let cache = self.rlock();
 
         self.collect_sts_and_service_accounts(&cache)
@@ -208,7 +208,7 @@ impl IAMStoreSys {
     // credential that is gone, expired or now has another parent, whose groups
     // the directory lookup did not compute, is left alone in storage and
     // dropped from the cache. It reports whether it wrote.
-    pub(crate) async fn refresh_user_groups(&self, ctx: &Ctx, credentials: auth::Credentials, groups: Vec<String>) -> Result<bool> {
+    pub async fn refresh_user_groups(&self, ctx: &Ctx, credentials: auth::Credentials, groups: Vec<String>) -> Result<bool> {
         let mut cache = self.lock().await;
 
         let mut user_type = SVC_USER;

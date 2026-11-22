@@ -119,3 +119,8 @@ pub fn new_iam_sys_with(auth: AuthCtx<'static>) -> IAMSys {
         config_loaded: CancellationToken::new(),
     }
 }
+
+// The IAM system as the process state holds it (what the composition root and the test beds install).
+pub fn new_iam_handle(auth: AuthCtx<'static>) -> Arc<dyn IamHandle> {
+    Arc::new(new_iam_sys_with(auth))
+}

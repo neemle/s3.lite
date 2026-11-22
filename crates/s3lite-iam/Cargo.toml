@@ -1,0 +1,106 @@
+[package]
+name = "s3lite-iam"
+description = "IAM service: IAMSys with its user, group, policy and service-account operations"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+s3lite-service-core = { path = "../s3lite-service-core" }
+s3lite-msgp = { path = "../s3lite-msgp" }
+s3lite-urlkit = { path = "../s3lite-urlkit" }
+# workspace crates (rank order: arch/modules.toml [cargo.ranks]); archlint --cargo checks the edges
+s3lite-sysio = { path = "../s3lite-sysio" }
+s3lite-rt = { path = "../s3lite-rt" }
+s3lite-errkit = { path = "../s3lite-errkit" }
+s3lite-ctx = { path = "../s3lite-ctx" }
+s3lite-time = { path = "../s3lite-time" }
+s3lite-tlskit = { path = "../s3lite-tlskit" }
+s3lite-sio = { path = "../s3lite-sio" }
+s3lite-xmlio = { path = "../s3lite-xmlio" }
+s3lite-promkit = { path = "../s3lite-promkit" }
+s3lite-s2 = { path = "../s3lite-s2" }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-s3client = { path = "../s3lite-s3client" }
+s3lite-ldap = { path = "../s3lite-ldap" }
+s3lite-dsync = { path = "../s3lite-dsync" }
+s3lite-auth = { path = "../s3lite-auth" }
+s3lite-policy = { path = "../s3lite-policy" }
+s3lite-admin-types = { path = "../s3lite-admin-types" }
+s3lite-config = { path = "../s3lite-config" }
+s3lite-etcd = { path = "../s3lite-etcd" }
+s3lite-hash = { path = "../s3lite-hash" }
+s3lite-logger = { path = "../s3lite-logger" }
+s3lite-idp = { path = "../s3lite-idp" }
+s3lite-logsink = { path = "../s3lite-logsink" }
+s3lite-notify = { path = "../s3lite-notify" }
+s3lite-http = { path = "../s3lite-http" }
+s3lite-crypto = { path = "../s3lite-crypto" }
+s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
+s3lite-s3select = { path = "../s3lite-s3select" }
+s3lite-rpc-proto = { path = "../s3lite-rpc-proto" }
+s3lite-types = { path = "../s3lite-types" }
+s3lite-ports = { path = "../s3lite-ports" }
+s3lite-state = { path = "../s3lite-state" }
+s3lite-grid = { path = "../s3lite-grid" }
+s3lite-rpc-client = { path = "../s3lite-rpc-client" }
+s3lite-metacache = { path = "../s3lite-metacache" }
+s3lite-xl-storage = { path = "../s3lite-xl-storage" }
+s3lite-erasure = { path = "../s3lite-erasure" }
+s3lite-sitepb = { path = "../s3lite-sitepb" }
+
+mime = { workspace = true }
+tokio = { workspace = true, features = ["full"] }
+tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
+futures = { workspace = true }
+object_store = { workspace = true }
+async-trait = { workspace = true }
+tonic = { workspace = true }
+bytes = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true, features = ["derive", "rc"] }
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+quick-xml = { workspace = true, features = ["serialize"] }
+http = { workspace = true }
+reqwest = { workspace = true, features = ["rustls", "stream", "json"] }
+rustls = { workspace = true }
+url = { workspace = true }
+sha2 = { workspace = true, features = ["oid"] }
+s3s-sigv4 = "=0.17.0"
+hmac = { workspace = true }
+jsonwebtoken = { workspace = true }
+crc32fast = { workspace = true }
+xxhash-rust = { workspace = true, features = ["xxh64", "xxh3"] }
+rand = { workspace = true }
+base64 = { workspace = true }
+hex = { workspace = true }
+uuid = { workspace = true, features = ["v4", "v7", "serde"] }
+chrono = { workspace = true, features = ["serde"] }
+regex = { workspace = true }
+parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
+dashmap = { workspace = true }
+arc-swap = { workspace = true }
+zip = { workspace = true }
+glob = { workspace = true }
+scopeguard = { workspace = true }
+const_format = { workspace = true }
+siphasher = { workspace = true }
+dirs = { workspace = true }
+num_cpus = { workspace = true }
+which = { workspace = true }
+subtle = { workspace = true }
+sysinfo = { workspace = true }
+procfs = { workspace = true }
+
+[dev-dependencies]
+percent-encoding = { workspace = true }
+tokio = { workspace = true, features = ["full", "test-util"] }
+s3lite-msgp = { path = "../s3lite-msgp" }
+s3lite-testkit = { path = "../s3lite-testkit", features = ["scripted-http", "site-pair", "ldap-server", "oidc-provider"] }
+md-5 = { workspace = true }
+
+[lints]
+workspace = true

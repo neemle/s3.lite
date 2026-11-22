@@ -231,7 +231,7 @@ impl IAMStoreSys {
 
     // PolicyDBUpdate - adds or removes given policies to/from the user or group's
     // policy associations.
-    pub(crate) async fn policy_db_update(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, policies: Vec<String>, is_attach: bool) -> Result<(Timestamp, Vec<String>, Vec<String>)> {
+    pub async fn policy_db_update(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, policies: Vec<String>, is_attach: bool) -> Result<(Timestamp, Vec<String>, Vec<String>)> {
         if key.name.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }

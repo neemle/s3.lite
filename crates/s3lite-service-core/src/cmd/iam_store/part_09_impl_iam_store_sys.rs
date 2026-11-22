@@ -138,7 +138,7 @@ impl IAMStoreSys {
     }
 
     // ListPolicyMappings - return users/groups mapped to policies.
-    pub(crate) async fn list_policy_mappings(&self, query: CleanEntitiesQuery,
+    pub async fn list_policy_mappings(&self, query: CleanEntitiesQuery,
         user_predicate: NamePredicate<'_>, group_predicate: NamePredicate<'_>, decode_func: NameDecoder<'_>,
     ) -> admin_types::PolicyEntitiesResult {
         let cache = self.rlock();
@@ -190,7 +190,7 @@ impl IAMStoreSys {
     }
 
     // AddServiceAccount - add a new service account
-    pub(crate) async fn add_service_account(&self, ctx: &Ctx, credentials: auth::Credentials) -> Result<Timestamp> {
+    pub async fn add_service_account(&self, ctx: &Ctx, credentials: auth::Credentials) -> Result<Timestamp> {
         let mut cache = self.lock().await;
 
         let access_key = credentials.access_key.clone();

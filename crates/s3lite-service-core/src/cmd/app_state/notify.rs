@@ -9,7 +9,7 @@ s3lite_state::state_struct! {
         /// Was `static globalEventNotifier`.
         pub event_notifier: Svc<EventNotifier> = Svc::new();
         /// Was `static globalNotificationSys`.
-        pub notification_sys: Svc<NotificationSys> = Svc::new();
+        pub notification_sys: Svc<dyn NotificationHandle> = Svc::new();
         /// Was `static globalNotifyTargetList`.
         pub notify_target_list: Svc<event::TargetList> = Svc::new();
     }

@@ -45,7 +45,7 @@ pub struct BootstrapEnv {
     /// The access key of the root credentials (the parent of the created access key).
     pub root_access_key: String,
     /// The notification system that announces new buckets to the peers.
-    pub notify: &'static Svc<NotificationSys>,
+    pub notify: &'static Svc<dyn NotificationHandle>,
 }
 
 impl BootstrapEnv {
@@ -60,7 +60,7 @@ impl BootstrapEnv {
 }
 
 /// run_server_bootstrap applies `spec` and logs one line per item; any failure is an error (the startup aborts).
-pub async fn run_server_bootstrap(spec: &BootstrapSpec, object: Arc<dyn ObjectLayer>, iam: Arc<IAMSys>, env: BootstrapEnv) -> Result<()> {
+pub async fn run_server_bootstrap(spec: &BootstrapSpec, object: Arc<dyn ObjectLayer>, iam: Arc<dyn IamHandle>, env: BootstrapEnv) -> Result<()> {
     if env.federated {
         return Err(anyhow!("S3LITE_DEFAULT_BUCKETS cannot be combined with bucket federation (etcd + S3LITE_DOMAIN)"));
     }
@@ -86,13 +86,13 @@ fn log_item(item: &ReportItem) {
 /// ServerPorts implements the bootstrap ports over the running server.
 pub(crate) struct ServerPorts {
     obj: Arc<dyn ObjectLayer>,
-    iam: Arc<IAMSys>,
-    notify: &'static Svc<NotificationSys>,
+    iam: Arc<dyn IamHandle>,
+    notify: &'static Svc<dyn NotificationHandle>,
     held: Mutex<Option<(Arc<dyn RWLocker>, LockContext)>>,
 }
 
 impl ServerPorts {
-    pub fn new(object: Arc<dyn ObjectLayer>, iam: Arc<IAMSys>, notify: &'static Svc<NotificationSys>) -> ServerPorts {
+    pub fn new(object: Arc<dyn ObjectLayer>, iam: Arc<dyn IamHandle>, notify: &'static Svc<dyn NotificationHandle>) -> ServerPorts {
         ServerPorts {
             obj: object,
             iam,

@@ -10,6 +10,8 @@ use crate::pkg::policy;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use std::sync::LazyLock;
+use crate::s3_client::pkg::set;
+use crate::internal::jwt;
 
 pub const EMBEDDED_POLICY_TYPE: &str = "embedded-policy";
 
@@ -107,4 +109,67 @@ pub fn is_allowed_by_session_policy(args: &policy::Args) -> (bool, bool) {
         SessionPolicyClaim::Parsed(sub_policy) if sub_policy.version.is_empty() => (true, false),
         SessionPolicyClaim::Parsed(sub_policy) => (true, session_policy_allows(args, &sub_policy)),
     }
+}
+
+// embeddedServiceAccountPolicy returns the policy embedded in the token of a
+// service account, or nil when the account has the policies of its parent.
+pub fn embedded_service_account_policy(jwt_claims: &jwt::MapClaims) -> Result<Option<policy::Policy>> {
+    use base64::Engine;
+    let (policy_type, has_policy_type) = jwt_claims.lookup(&iam_policy_claim_name_sa());
+    let (session_policy, has_session_policy) = jwt_claims.lookup(policy::SESSION_POLICY_NAME);
+    if !has_policy_type || !has_session_policy || policy_type != EMBEDDED_POLICY_TYPE {
+        return Ok(None);
+    }
+    let policy_bytes = base64::engine::general_purpose::STANDARD.decode(&session_policy)?;
+    Ok(Some(policy::parse_config(&mut std::io::Cursor::new(policy_bytes))?))
+}
+
+// What the extracted session policy claim of a request holds.
+pub enum SessionPolicyClaim {
+    Absent,
+    // Present but not a string or not a parseable policy: the request is rejected.
+    Unusable,
+    Parsed(policy::Policy),
+}
+
+pub fn session_policy_claim(args: &policy::Args) -> SessionPolicyClaim {
+    // Now check if we have a sessionPolicy.
+    let Some(claim) = args.claims.get(&*SESSION_POLICY_NAME_EXTRACTED) else {
+        return SessionPolicyClaim::Absent;
+    };
+
+    let Some(policy_text) = claim.as_str() else {
+        // Sub policy if set, should be a string reject
+        // malformed/malicious requests.
+        return SessionPolicyClaim::Unusable;
+    };
+
+    // Check if policy is parseable.
+    match policy::parse_config(&mut std::io::Cursor::new(policy_text.as_bytes().to_vec())) {
+        Ok(parsed) => SessionPolicyClaim::Parsed(parsed),
+        Err(error) => {
+            // Log any error in input session policy config.
+            iam_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
+            SessionPolicyClaim::Unusable
+        }
+    }
+}
+
+// Whether a valid session policy allows the request.
+//
+// As the session policy exists, even if the parent is the root account, it
+// must be restricted by it. So, we set `.IsOwner` to false here
+// unconditionally.
+//
+// We also set `DenyOnly` arg to false here - this is an IMPORTANT corner
+// case: DenyOnly is used only for allowing an account to do actions related
+// to its own account (like create service accounts for itself, among
+// others). However when a session policy is present, we need to validate
+// that the action is actually allowed, rather than checking if the action
+// is only disallowed.
+pub fn session_policy_allows(args: &policy::Args, sub_policy: &policy::Policy) -> bool {
+    let mut session_policy_args = args.clone();
+    session_policy_args.is_owner = false;
+    session_policy_args.deny_only = false;
+    sub_policy.is_allowed(&session_policy_args)
 }

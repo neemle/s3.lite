@@ -196,7 +196,7 @@ impl IAMStoreSys {
     }
 }
 
-pub(crate) fn extract_jwt_claims(auth: &AuthCtx, identity: &UserIdentity) -> Result<jwt::MapClaims> {
+pub fn extract_jwt_claims(auth: &AuthCtx, identity: &UserIdentity) -> Result<jwt::MapClaims> {
     let mut keys: Vec<String> = Vec::with_capacity(3);
 
     // Append credentials secret key itself
@@ -222,7 +222,7 @@ pub(crate) fn extract_jwt_claims(auth: &AuthCtx, identity: &UserIdentity) -> Res
     jwt_claims
 }
 
-pub(crate) fn validate_svc_expiration_in_utc(ctx: &Ctx, expiration_in_utc: Timestamp) -> Result<()> {
+pub fn validate_svc_expiration_in_utc(ctx: &Ctx, expiration_in_utc: Timestamp) -> Result<()> {
     let (_, replicated) = iam_replication_time(ctx);
     if replicated {
         // Issuance limits were checked at the source. Keep its absolute

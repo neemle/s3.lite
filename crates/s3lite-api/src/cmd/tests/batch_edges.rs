@@ -43,7 +43,7 @@ fn a_replicate_definition_gets_the_snowball_defaults() {
 #[test]
 fn a_refused_submitter_is_denied_unless_the_service_is_unavailable() {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
-    *state.iam.iam_sys.write() = Some(std::sync::Arc::new(new_iam_sys_with(AuthCtx::of(state))));
+    *state.iam.iam_sys.write() = Some(new_iam_handle(AuthCtx::of(state)));
     let unavailable = new_batch_job_submitter_with(&AuthCtx::of(state), &crate::internal::auth::Credentials { access_key: "someone".to_string(), ..Default::default() }).err().expect("IAM is not up");
     assert!(is_batch_job_unavailable(&unavailable), "{unavailable}");
     assert_eq!(batch_authorization_error(&unavailable).http_status_code, 503);

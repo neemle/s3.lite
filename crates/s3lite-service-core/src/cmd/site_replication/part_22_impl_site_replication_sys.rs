@@ -208,7 +208,7 @@ pub(crate) fn ilm_expiry_replication_enabled(sites: &HashMap<String, admin_types
 }
 
 #[derive(Default)]
-pub(crate) struct SiteReplicatorCred {
+pub struct SiteReplicatorCred {
     // secretKey + embedded sync.RWMutex
     pub secret_key: RwLock<String>,
 }

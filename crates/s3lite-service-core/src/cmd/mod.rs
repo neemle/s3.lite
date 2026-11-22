@@ -6,6 +6,8 @@
 pub(crate) mod lowered;
 pub use lowered::*;
 pub use s3lite_ports::hubs::iam::*;
+pub mod hub_ports;
+pub use hub_ports::*;
 // Names of the lower crates (private `use`: visible to the child modules through their `use super::*`, not re-exported).
 pub use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::*;
@@ -121,7 +123,7 @@ pub use app_state::*;
 pub(crate) mod http_tracer;
 pub use http_tracer::*;
 pub(crate) mod iam_etcd_store;
-pub(crate) use iam_etcd_store::*;
+pub use iam_etcd_store::*;
 pub(crate) mod iam_group_revision;
 pub use iam_group_revision::*;
 pub(crate) mod iam_object_store;
@@ -136,8 +138,6 @@ pub(crate) mod iam_revision;
 pub use iam_revision::*;
 pub(crate) mod iam_store;
 pub use iam_store::*;
-pub mod iam;
-pub use iam::*;
 pub mod logging;
 pub use logging::*;
 pub(crate) mod metacache_server_pool;

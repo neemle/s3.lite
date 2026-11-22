@@ -26,7 +26,7 @@ pub(crate) fn repl_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str
     logger::log_once_if(ctx, "replication", error, id, err_kind);
 }
 
-pub(crate) fn iam_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+pub fn iam_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_once_if(ctx, "iam", error, id, err_kind);
 }
@@ -38,7 +38,7 @@ pub fn iam_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     }
 }
 
-pub(crate) fn iam_log_event(ctx: &Ctx, message: &str, args: &[&dyn std::fmt::Display]) {
+pub fn iam_log_event(ctx: &Ctx, message: &str, args: &[&dyn std::fmt::Display]) {
     logger::event(ctx, "iam", message, args);
 }
 
@@ -62,7 +62,7 @@ pub(crate) fn auth_n_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &
     logger::log_if(ctx, "authN", error, err_kind);
 }
 
-pub(crate) fn auth_z_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+pub fn auth_z_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_if(ctx, "authZ", error, err_kind);
 }
