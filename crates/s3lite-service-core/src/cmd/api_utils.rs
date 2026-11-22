@@ -1,7 +1,6 @@
 //! The helpers of the S3 surface that outlived the old handlers: the listing limits, the URL encoding of names in listings
 //! (`encoding-type=url`) and the location of a created object.
 #![warn(unused_must_use)]
-use super::*;
 use crate::cmd::ReqHead;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_types::reloc::misc::get_url_scheme;
