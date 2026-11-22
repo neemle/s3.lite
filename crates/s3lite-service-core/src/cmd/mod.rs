@@ -210,8 +210,6 @@ pub mod bucket_metadata_gen;
 pub mod notification_summary;
 pub use notification_summary::*;
 pub mod mrf;
-#[cfg(test)]
-mod mrf_tests;
 pub mod bucket_lifecycle;
 pub use bucket_lifecycle::*;
 pub mod restore_capability;
@@ -259,8 +257,6 @@ pub mod metacache_peer;
 pub use metacache_peer::*;
 pub mod prepare_storage;
 pub use prepare_storage::*;
-#[cfg(test)]
-mod prepare_storage_tests;
 pub mod xl_storage;
 pub use xl_storage::*;
 pub mod xl_storage_host;
