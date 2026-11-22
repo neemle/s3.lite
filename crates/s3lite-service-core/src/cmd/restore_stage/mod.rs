@@ -5,3 +5,5 @@ mod part_02_restore_published;
 pub use part_02_restore_published::*;
 mod part_03_restore_hooks;
 pub use part_03_restore_hooks::*;
+pub use crate::cmd::RestoreConvergence::*;
+pub mod tests;
