@@ -3,6 +3,4 @@
 //! the concrete tier adapters (S3, Azure, GCS, remote server) of this crate and logs through the global context.
 #![warn(unused_must_use)]
 use s3lite_admin_types as admin_types;
-
-
-
+pub use s3lite_ports::cmd::warm_backend::*;

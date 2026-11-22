@@ -3,3 +3,4 @@ pub mod part_03_impl_erasure_objects;
 pub use part_03_impl_erasure_objects::*;
 pub mod part_04_impl_erasure_objects;
 pub use part_04_impl_erasure_objects::*;
+pub use s3lite_metacache::cmd::metacache_set::*;

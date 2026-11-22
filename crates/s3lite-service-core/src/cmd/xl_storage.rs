@@ -283,3 +283,4 @@ pub async fn xl_storage_ns_scanner(app: &'static AppState, drive: &Arc<XlStorage
     stop_fn(report);
     result
 }
+pub use s3lite_xl_storage::cmd::xl_storage::*;

@@ -252,3 +252,4 @@ impl DataUsageCacheIO for DataUsageCache {
         res
     }
 }
+pub use s3lite_types::reloc::usage_cache::*;

@@ -3,6 +3,4 @@
 //! descriptors stays here as the extension trait `DataUsageInfoTiers`.
 #![warn(unused_must_use)]
 use s3lite_admin_types as admin_types;
-
-
-
+pub use s3lite_types::cmd::data_usage_utils::*;

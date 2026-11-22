@@ -142,6 +142,4 @@ async fn session_identity(auth: &AuthCtx<'_>, ctx: &Ctx, request: &ReqHead, clai
     let owner = !has_session_policy && auth.iam.active_cred.read().access_key == user_credentials.parent_user;
     Ok((user_credentials.groups, owner))
 }
-
-
-
+pub use s3lite_rpc_proto::cmd::auth_token_error::*;

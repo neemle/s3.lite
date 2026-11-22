@@ -4,4 +4,4 @@
 use s3lite_dsync;
 
 use s3lite_rpc_client::RpcClientHost;
-
+pub use s3lite_rpc_client::cmd::lock_rest_client::*;
