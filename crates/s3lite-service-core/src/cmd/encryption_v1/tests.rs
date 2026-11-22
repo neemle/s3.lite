@@ -1,7 +1,6 @@
 //! Server-side encryption of objects: the keys of the three kinds (SSE-C of the client, SSE-S3 and SSE-KMS of the KMS) sealed
 //! into the metadata, the streams encrypted and decrypted again, the ETags and ranges of encrypted objects, and the rotation of
 //! the keys.
-use super::*;
 use super::super::*;
 use crate::prelude::*;
 use std::sync::Arc;

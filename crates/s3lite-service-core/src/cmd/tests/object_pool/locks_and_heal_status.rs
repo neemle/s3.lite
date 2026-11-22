@@ -1,4 +1,5 @@
 //! Object locks of the pool layer taken together, and the heal status a node reports.
+use crate::cmd::global_heal::get_local_background_heal_status;
 use super::fixture::{PoolShape, TestServer};
 use crate::cmd::*;
 use s3lite_ctx::Ctx;

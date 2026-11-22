@@ -1,6 +1,10 @@
 //! The helpers the services share with the handlers: the events of the start of the node, the errors a start retries, the
 //! checks of the copy and of the multipart checksums, the zip streams of the admin exports, the user agent and the checks of
 //! the deployment (container, orchestrator, helm chart), and the bucket calls on the drives of the node.
+use crate::s3_client as s3client;
+use crate::internal::bucket::lifecycle;
+use crate::pkg::env;
+use std::fmt::Error;
 use super::*;
 use crate::cmd::AppState;
 use std::sync::Arc;

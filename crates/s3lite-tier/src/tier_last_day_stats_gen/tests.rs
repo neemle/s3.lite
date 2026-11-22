@@ -1,6 +1,5 @@
 //! The wire form of the last day statistics of the tiers (the grid call that gathers them from the nodes).
 use s3lite_msgp as msgp;
-use crate::*;
 use s3lite_service_core::cmd::DailyAllTierStats;
 use s3lite_service_core::cmd::LastDayTierStats;
 use s3lite_types::reloc::usage_cache::TierStats;

@@ -1,6 +1,5 @@
 //! The configurations that build an S3 warm backend, and the destination of an object on the remote.
 
-use super::*;
 use crate::cmd::AppState;
 use s3lite_admin_types as admin_types;
 use crate::cmd::new_warm_backend_s3;

@@ -1,6 +1,7 @@
 //! The resource metrics as v2 metrics: one gauge per resource, with its average and maximum for the resources that have
 //! them, and the group that reports what the collection cycles recorded.
 
+use std::borrow::Cow;
 use super::*;
 use crate::cmd::AppState;
 use crate::cmd::CPU_IDLE;

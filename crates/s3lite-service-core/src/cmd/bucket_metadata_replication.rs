@@ -1,7 +1,5 @@
 //! PORT OF go-src/cmd/bucket-metadata-replication.go (335 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 use anyhow::Result;
 use crate::cmd::canonical_text;
 

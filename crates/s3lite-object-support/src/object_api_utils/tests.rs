@@ -6,7 +6,6 @@ use s3lite_types::cmd::DiskInfo;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::cmd::ObjectPartInfo;
-use s3lite_types::cmd::PreConditionFailed;
 use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
 use crate::SyncGetObjectReader;
 use s3lite_service_core::cmd::SyncIoReader;

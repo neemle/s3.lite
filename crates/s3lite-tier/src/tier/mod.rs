@@ -8,3 +8,5 @@ mod part_03_load_tier_config;
 #[cfg(test)]
 pub mod tests;
 pub use part_01_err_tier_missing_credentials::*;
+pub use part_02_impl_tier_config_mgr::*;
+pub use part_03_load_tier_config::*;

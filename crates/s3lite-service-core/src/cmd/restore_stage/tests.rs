@@ -1,28 +1,14 @@
 //! The pure decisions of a native restore: when a staged copy may be published, what the published and the taken-back entries
 //! of a drive look like.
-use super::super::*;
-use super::*;
-use crate::prelude::*;
-use crate::*;
 use s3lite_types::cmd::FileInfo;
 use std::collections::HashMap;
 use std::collections::HashSet;
-use crate::cmd::KnownEntry;
 use s3lite_types::cmd::RESTORE_ATTEMPT_KEY;
-use crate::cmd::RESTORE_FIELD_KEYS;
 use crate::cmd::RESTORE_INLINE_KEY;
-use s3lite_types::cmd::RestoreError;
 use crate::cmd::RestorePublication;
 use crate::cmd::RestoreStage;
 use crate::cmd::RevisionKey;
-use crate::cmd::check_stageable;
-use s3lite_types::reloc::ilm::completed_restore_obj;
-use crate::cmd::distribution_covers;
 use crate::cmd::file_info_revision;
-use crate::cmd::restore_owner_resource;
-use crate::cmd::restore_published;
-use crate::cmd::restore_same_content;
-use crate::cmd::restore_unrestored;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
 use s3lite_types::cmd::{ErasureInfo, ObjectPartInfo};

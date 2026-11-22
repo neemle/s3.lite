@@ -2,9 +2,6 @@
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 
-use super::*;
-use crate::prelude::*;
-use crate::*;
 use s3lite_msgp as msgp;
 use crate::cmd::LocalLockMap;
 use anyhow::Result;

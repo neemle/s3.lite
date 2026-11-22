@@ -1,6 +1,5 @@
 use super::super::*;
 use crate::prelude::*;
-use super::*;
 use crate::cmd::BucketMetaSlot;
 use std::collections::HashMap;
 use crate::cmd::PolicySys;

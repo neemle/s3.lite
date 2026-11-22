@@ -1,17 +1,7 @@
 //! The list quorum a client asks for and the choice of the drives whose counters of writes and deletes agree with most of the
 //! set, which a listing trusts.
 
-use super::super::*;
-use super::*;
-use crate::prelude::*;
-use crate::*;
-use std::sync::Arc;
 use s3lite_types::cmd::DiskInfo;
-use crate::cmd::calc_common_counter;
-use crate::cmd::calc_common_writes_deletes;
-use crate::cmd::get_list_quorum;
-use crate::cmd::get_quorum_disk_infos;
-use crate::cmd::get_quorum_disks;
 fn info(writes: u64, deletes: u64, error: &str) -> DiskInfo {
     let mut info = DiskInfo::default();
     info.metrics.total_writes = writes;

@@ -1,6 +1,9 @@
 //! The start of the storage: what is reported about the endpoints that fail, the wait for the formats of the drives (the
 //! first server formats them, the others wait for it, a lost quorum is waited for), the cleanup of a drive at start, and
 //! the check that a peer answers.
+use crate::internal::logger;
+use std::fmt::Error;
+use crate::internal::logger;
 use super::*;
 use crate::cmd::AppState;
 use std::sync::Arc;

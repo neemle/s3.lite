@@ -1,7 +1,7 @@
 //! The metric groups of v3: their construction, their descriptors and names, the bucket list of a bucket group and what a
 //! scrape of a group makes of its loader.
 
-use super::*;
+use s3lite_promkit as prom;
 use crate::cmd::AppState;
 use std::sync::Arc;
 use crate::cmd::BucketMetricsLoaderFn;

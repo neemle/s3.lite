@@ -1,4 +1,5 @@
 //! The GCS warm backend: what a tier configuration must hold to build it, and the calls over a store (the in-memory one).
+use base64::Engine;
 use super::*;
 use std::sync::Arc;
 use crate::cmd::CloudTier;

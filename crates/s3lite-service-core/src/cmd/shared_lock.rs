@@ -2,8 +2,6 @@
 #![warn(unused_must_use)]
 
 
-use super::*;
-use crate::prelude::*;
 // Copyright (c) 2015-2022 MinIO, Inc.
 //
 // This file is part of the s3.lite object storage server
