@@ -3,7 +3,7 @@
 
 use crate::cmd::*;
 use crate::prelude::*;
-use std::cmp::Ordering;
+use std::sync::atomic::Ordering;
 use super::*;
 use crate::cmd::AppState;
 use std::sync::Arc;

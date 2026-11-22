@@ -2,7 +2,6 @@
 //! first server formats them, the others wait for it, a lost quorum is waited for), the cleanup of a drive at start, and
 //! the check that a peer answers.
 use crate::internal::logger;
-use std::fmt::Error;
 use super::*;
 use crate::cmd::AppState;
 use std::sync::Arc;

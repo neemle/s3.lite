@@ -4,7 +4,6 @@
 use crate::s3_client as s3client;
 use crate::internal::bucket::lifecycle;
 use crate::pkg::env;
-use std::fmt::Error;
 use super::*;
 use crate::cmd::AppState;
 use std::sync::Arc;
