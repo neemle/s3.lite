@@ -8,6 +8,8 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+s3lite-admin-types = { path = "../s3lite-admin-types" }
+dashmap = { workspace = true }
 s3lite-multipart = { path = "../s3lite-multipart" }
 s3lite-objects = { path = "../s3lite-objects" }
 s3lite-service-core = { path = "../s3lite-service-core" }

@@ -61,6 +61,7 @@ pub use heal_types::*;
 pub mod request_auth_types;
 pub use request_auth_types::*;
 pub use s3lite_bucket_types::*;
+pub use s3lite_kernel::fan_out::*;
 pub mod object_lock_requests;
 pub use object_lock_requests::*;
 pub mod condition_values;

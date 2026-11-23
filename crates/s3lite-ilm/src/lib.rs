@@ -47,3 +47,5 @@ pub use lowered::*;
 
 pub mod lifecycle_actions;
 pub use lifecycle_actions::*;
+pub mod expiry_batch;
+pub use expiry_batch::*;

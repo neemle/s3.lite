@@ -6,44 +6,26 @@ use crate::cmd::LifeState;
 use s3lite_types::cmd::InsufficientWriteQuorum;
 use std::io::BufRead;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use crate::cmd::host_stats;
 use crate::cmd::TeleState;
 use s3lite_types::reloc::usage::AdminError;
 use crate::cmd::AppState;
 use crate::cmd::AuthCtx;
-use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
-use crate::cmd::BUCKET_OP_IGNORED_ERRS;
-use s3lite_types::cmd::BucketInfo;
-use s3lite_types::cmd::BucketOptions;
 use crate::cmd::COMMIT_ID;
 use s3lite_etcd::cmd::ConfigError;
-use crate::cmd::DELETED_BUCKETS_PREFIX;
 use crate::cmd::DailyAllTierStats;
-use s3lite_ports::cmd::DeleteBucketOptions;
-use s3lite_types::reloc::usage::DeletedObject;
 use serde::Deserialize;
 use s3lite_types::cmd::Endpoint;
 use s3lite_types::domain::types::ErasureError;
 use anyhow::Error;
-use crate::cmd::EventArgs;
-use s3lite_ports::cmd::ExpirationOptions;
-use crate::cmd::ILM_EXPIRY;
-use crate::cmd::IlmExpiryReport;
 use s3lite_types::cmd::InsufficientReadQuorum;
-use s3lite_types::reloc::ilm::LC_EVENT_SRC_SCANNER;
 use s3lite_metacache::cmd::ListPathOptions;
 use s3lite_ports::cmd::LocalDrives;
 use crate::cmd::LocalLockMap;
 use crate::cmd::LockRequesterInfo;
-use crate::cmd::MAX_DELETE_LIST;
-use s3lite_ports::cmd::MakeBucketOptions;
 use crate::cmd::MetricV2;
-use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
-use s3lite_types::reloc::usage::ObjectToDelete;
 use s3lite_types::domain::types::PeerError;
 use crate::cmd::RELEASE_TAG;
 use crate::cmd::RealtimeMetrics;
@@ -52,25 +34,14 @@ use crate::cmd::SRMetricsSummary;
 use crate::cmd::SRV_UA_NAME;
 use serde::Serialize;
 use s3lite_types::cmd::StorageError;
-use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use crate::cmd::VERSION;
-use s3lite_types::cmd::VolInfo;
-use crate::cmd::audit_log_lifecycle;
 use s3lite_erasure::cmd::count_errs;
 use crate::cmd::get_key_separator;
 use crate::cmd::internal_log_if;
-use crate::cmd::is_all_buckets_not_found;
 use s3lite_types::cmd::is_err_bucket_not_found;
 use s3lite_types::cmd::is_err_object_not_found;
-use s3lite_types::cmd::is_err_version_not_found;
-use crate::cmd::list_all_buckets;
-use crate::cmd::list_deleted_buckets;
-use s3lite_types::reloc::ilm::new_lifecycle_audit_event;
 use s3lite_xl_storage::cmd::open;
 use s3lite_types::cmd::os_is_not_exist;
-use s3lite_erasure::cmd::reduce_read_quorum_errs;
-use s3lite_erasure::cmd::reduce_write_quorum_errs;
-use crate::cmd::send_event_to;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_metacache::cmd::metacache::Metacache;
 use s3lite_time::Timestamp;
@@ -78,16 +49,12 @@ use chrono::DateTime;
 use chrono::Utc;
 use s3lite_admin_types as admin_types;
 use s3lite_s3client as s3client;
-use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
 use crate::internal::config;
-use crate::internal::event;
 use s3lite_grid::internal::grid;
 use s3lite_hash::internal::hash;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
-use s3lite_bucket_rules::internal::bucket::lifecycle;
 use s3lite_kernel::pkg::env;
-use s3lite_kernel::pkg::sync::errgroup;
 use std::sync::LazyLock;
 use regex::Regex;
 use s3lite_ctx::Ctx;
@@ -211,23 +178,6 @@ pub fn config_retriable_errors(err: Option<&Error>) -> bool {
         not_initialized
 }
 
-// PoolOpError - why a decommission or rebalance request is refused or stops.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum PoolOpError {
-    #[error("Decommission cannot be started, rebalance is already in progress")]
-    DecommissionRebalanceAlreadyRunning,
-    #[error("Rebalance cannot be started, decommission is already in progress")]
-    RebalanceDecommissionAlreadyRunning,
-    #[error("decommission is already in progress")]
-    DecommissionAlreadyRunning,
-    #[error("decommission is complete, please remove the servers from command-line")]
-    DecommissionComplete,
-    #[error("decommission is not in progress")]
-    DecommissionNotStarted,
-    #[error("rebalance not started")]
-    RebalanceNotStarted,
-}
-
 // getTokenSigningKey returns secret key used to sign JWT session tokens
 pub fn get_token_signing_key(auth: &AuthCtx) -> Result<String> {
     let replication = auth.repl;
@@ -282,27 +232,6 @@ pub fn is_remote_tagging_not_found(err: Option<&Error>) -> bool {
     code == "NoSuchKey" || code == "NoSuchVersion"
 }
 
-// error returned when remote tier is not found
-pub static ERR_TIER_NOT_FOUND: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    code: "XMinioAdminTierNotFound".to_string(),
-    message: "Specified remote tier was not found".to_string(),
-    status_code: 404, // http.StatusNotFound
-});
-
-// error returned when remote tier name is not in uppercase
-pub static ERR_TIER_NAME_NOT_UPPERCASE: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    code: "XMinioAdminTierNameNotUpperCase".to_string(),
-    message: "Tier name must be in uppercase".to_string(),
-    status_code: 400, // http.StatusBadRequest
-});
-
-// error returned when remote tier already exists
-pub static ERR_TIER_ALREADY_EXISTS: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    code: "XMinioAdminTierAlreadyExists".to_string(),
-    message: "Specified remote tier already exists".to_string(),
-    status_code: 409, // http.StatusConflict
-});
-
 pub fn check_disk_fatal_errs(errs: &[Option<anyhow::Error>]) -> Option<anyhow::Error> {
     // This returns a common error if all errors are
     // same errors, then there is no point starting
@@ -336,114 +265,6 @@ pub fn get_storage_via_endpoint(drives: &LocalDrives, endpoint: &Endpoint) -> Op
 // if any present
 pub fn canonicalize_e_tag(etag: &str) -> String {
     ETAG_REGEX.replace_all(etag, "$1").to_string()
-}
-
-/// One batch of noncurrent-version expiries of a bucket: the lifecycle events that decided them and where the outcome goes.
-pub struct ExpiryBatch<'a> {
-    pub app: &'a AppState,
-
-    pub host: HostPorts<'a>,
-    pub bucket: &'a str,
-    pub events: &'a [lifecycle::Event],
-}
-
-impl ExpiryBatch<'_> {
-    // Only a completed delete, or one confirmed already absent, is a removal. After a refusal, a quorum, configuration or
-    // any other error the version may remain; never announce it as removed. Report it as not done; the next scan
-    // re-evaluates it.
-    pub fn report_not_done(&self, index: usize, target: &ObjectToDelete, error: &Error) {
-        let object_info = ObjectInfo {
-            bucket: self.bucket.to_string(),
-            name: target.object_name.clone(),
-            version_id: target.version_id.clone(),
-            ..Default::default()
-        };
-        let trace_fn = self.app.ilm.lifecycle_sys.trace(object_info.clone());
-        let log_id = format!("noncurrent-expiry{}", object_info.name);
-        IlmExpiryReport {
-            app: self.app,
-            ctx: &GLOBAL_CONTEXT,
-            object: &object_info,
-            event: self.events[index].clone(),
-            source: LC_EVENT_SRC_SCANNER,
-            log_id: &log_id,
-            trace_fn: &|event: &str, metadata: HashMap<String, String>, trace_error: Option<&Error>| trace_fn(event, Some(metadata), trace_error),
-        }
-        .report_not_done(error);
-    }
-
-    /// Audits and announces the removal of one version; `error` is the tolerated error of a version that was already gone.
-    pub fn announce_removed(&self, index: usize, deleted: &DeletedObject, error: Option<&Error>) {
-        let object_info = ObjectInfo {
-            bucket: self.bucket.to_string(),
-            name: deleted.object_name.clone(),
-            version_id: deleted.version_id.clone(),
-            ..Default::default()
-        };
-        let trace_fn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> = Arc::from(self.app.ilm.lifecycle_sys.trace(object_info.clone()));
-        let tags = new_lifecycle_audit_event(LC_EVENT_SRC_SCANNER, self.events[index].clone()).tags();
-
-        // Send audit for the lifecycle delete operation
-        audit_log_lifecycle(self.app.host_ports(), &GLOBAL_CONTEXT, object_info, (ILM_EXPIRY, tags), trace_fn);
-
-        let mut event_args = EventArgs {
-            event_name: event::OBJECT_REMOVED_DELETE,
-            bucket_name: self.bucket.to_string(),
-            object: ObjectInfo {
-                name: deleted.object_name.clone(),
-                version_id: deleted.version_id.clone(),
-                ..Default::default()
-            },
-            user_agent: "Internal: [ILM-Expiry]".to_string(),
-            host: self.host.node.local_node_name(),
-            ..Default::default()
-        };
-        if let Some(error) = error {
-            event_args.resp_elements = HashMap::from([(
-                "error".to_string(),
-                format!("failed to delete {}({}), with error {}", deleted.object_name, deleted.version_id, error),
-            )]);
-        }
-        send_event_to(self.app, event_args);
-    }
-
-    pub async fn delete_chunk(&self, object_layer: &dyn ObjectLayer, targets: &[ObjectToDelete]) {
-        let versioning = self.app.buckets.bucket_versioning_sys.get_value(self.bucket).await.unwrap_or_default();
-        let options = ObjectOptions {
-            prefix_enabled_fn: Some({
-                let versioning = versioning.clone();
-                Arc::new(move |prefix: &str| versioning.prefix_enabled(prefix))
-            }),
-            version_suspended: versioning.suspended(),
-            expiration: ExpirationOptions { expire: true, ..Default::default() },
-            ..Default::default()
-        };
-        let (deleted, errs) = object_layer.delete_objects(&GLOBAL_CONTEXT, self.bucket, targets.to_vec(), options).await;
-        self.settle(targets, &deleted, &errs);
-    }
-
-    /// Reports what the object layer answered for each version of a chunk: a removal, or one that is not done.
-    pub fn settle(&self, targets: &[ObjectToDelete], deleted: &[DeletedObject], errs: &[Option<Error>]) {
-        for (index, deleted_object) in deleted.iter().enumerate() {
-            match errs[index].as_ref() {
-                Some(error) if !is_err_object_not_found(error) && !is_err_version_not_found(error) => self.report_not_done(index, &targets[index], error),
-                error => self.announce_removed(index, deleted_object, error),
-            }
-        }
-    }
-}
-
-pub async fn delete_object_versions(
-    app: &AppState,
-    object_layer: &dyn ObjectLayer,
-    bucket: &str,
-    targets: Vec<ObjectToDelete>,
-    lc_event: &[lifecycle::Event],
-) {
-    let batch = ExpiryBatch { host: app.host_ports(), app, bucket, events: lc_event };
-    for chunk in targets.chunks(MAX_DELETE_LIST as usize) {
-        batch.delete_chunk(object_layer, chunk).await;
-    }
 }
 
 pub const HEALTH_CHECK_PATH_PREFIX: &str = "/minio/health"; // sysReservedBucketPath + healthCheckPath
@@ -591,246 +412,6 @@ pub struct PeerLocks {
     pub locks: HashMap<String, Vec<LockRequesterInfo>>,
 }
 
-/// Runs `call` on every target that is present, each on its own task (`concurrency` caps how many run at once, 0 means
-/// no cap), and returns what the calls produced next to their errors. An absent target fails with `offline` and leaves
-/// the default output.
-pub async fn fan_out_to<Target, Output, Call, Pending>(targets: &[Option<Target>], offline: fn() -> Error, concurrency: usize, call: Call) -> (Vec<Output>, Vec<Option<Error>>)
-where
-    Target: Clone,
-    Output: Default + Send + 'static,
-    Call: Fn(Target) -> Pending,
-    Pending: std::future::Future<Output = Result<Output>> + Send + 'static,
-{
-    fan_out_all(targets, concurrency, |target| {
-        let pending = target.clone().map(&call);
-        async move { pending.ok_or_else(offline)?.await }
-    })
-    .await
-}
-
-/// Runs `call` on every target, each on its own task (`concurrency` caps how many run at once, 0 means no cap), and returns what
-/// the calls produced next to their errors.
-pub async fn fan_out_all<Target, Output, Call, Pending>(targets: &[Target], concurrency: usize, call: Call) -> (Vec<Output>, Vec<Option<Error>>)
-where
-    Output: Default + Send + 'static,
-    Call: Fn(&Target) -> Pending,
-    Pending: std::future::Future<Output = Result<Output>> + Send + 'static,
-{
-    let group = errgroup::with_n_errs(targets.len()).with_concurrency(concurrency);
-    let outputs: Arc<parking_lot::Mutex<Vec<Output>>> = Arc::new(parking_lot::Mutex::new((0..targets.len()).map(|_| Output::default()).collect()));
-    for (index, target) in targets.iter().enumerate() {
-        let pending = call(target);
-        let outputs = outputs.clone();
-        group.go(async move {
-            let output = pending.await?;
-            outputs.lock()[index] = output;
-            Ok(())
-        }, index);
-    }
-    let errs = group.wait().await;
-    let outputs = std::mem::take(&mut *outputs.lock());
-    (outputs, errs)
-}
-
-/// The errors a bucket operation tolerates when it reduces the errors of its drives or peers.
-pub fn bucket_op_ignored_errs() -> Vec<&'static dyn s3lite_errkit::ErrMatch> {
-    BUCKET_OP_IGNORED_ERRS.iter().map(|error| error as &dyn s3lite_errkit::ErrMatch).collect()
-}
-
-pub fn disk_not_found() -> Error {
-    StorageError::DiskNotFound.into()
-}
-
-pub async fn list_buckets_local(drives: &LocalDrives, ctx: &Ctx, options: BucketOptions, sys_dirs: &SysDirs) -> Result<Vec<BucketInfo>> {
-    let local_drives = drives.snapshot();
-
-    let quorum = local_drives.len() / 2;
-
-    let mut buckets: Vec<BucketInfo> = Vec::with_capacity(32);
-    let heal_buckets = dashmap::DashMap::<String, VolInfo>::new();
-
-    // lists all unique buckets across drives.
-    list_all_buckets(ctx, &local_drives, &heal_buckets, quorum as i64, sys_dirs).await?;
-
-    // include deleted buckets in listBuckets output
-    let deleted_buckets = dashmap::DashMap::<String, VolInfo>::new();
-
-    if options.deleted {
-        // lists all deleted buckets across drives.
-        list_deleted_buckets(ctx, &local_drives, &deleted_buckets, quorum, sys_dirs).await?;
-    }
-
-    for entry in heal_buckets.iter() {
-        let vol_info = entry.value();
-        let mut bucket_info = BucketInfo { name: vol_info.name.clone(), created: vol_info.created, ..Default::default() };
-        if let Some(deleted_info) = deleted_buckets.get(&vol_info.name) {
-            bucket_info.deleted = deleted_info.created;
-        }
-        buckets.push(bucket_info);
-    }
-
-    for entry in deleted_buckets.iter() {
-        let deleted_info = entry.value();
-        if !heal_buckets.contains_key(&deleted_info.name) {
-            buckets.push(BucketInfo { name: deleted_info.name.clone(), deleted: deleted_info.created, ..Default::default() });
-        }
-    }
-
-    Ok(buckets)
-}
-
-/// The state a drive reports for a bucket heal, from what looking the bucket up on it returned.
-pub fn bucket_drive_state(lookup_error: Option<&Error>) -> &'static str {
-    match lookup_error {
-        None => admin_types::DRIVE_STATE_OK,
-        Some(error) if s3lite_errkit::has(error, &StorageError::DiskNotFound) => admin_types::DRIVE_STATE_OFFLINE,
-        Some(error) if !s3lite_errkit::has(error, &StorageError::VolumeNotFound) => admin_types::DRIVE_STATE_CORRUPT,
-        Some(_) => admin_types::DRIVE_STATE_MISSING,
-    }
-}
-
-pub fn heal_drive_infos(local_drives: &[Option<Arc<dyn StorageAPI>>], states: &[&str]) -> Vec<admin_types::HealDriveInfo> {
-    local_drives
-        .iter()
-        .zip(states)
-        .map(|(local_drive, state)| admin_types::HealDriveInfo {
-            uuid: String::new(),
-            endpoint: local_drive.as_ref().unwrap().endpoint().string(),
-            state: (*state).to_string(),
-        })
-        .collect()
-}
-
-/// Makes the bucket on the drives that miss it; returns the state of every drive afterwards.
-pub async fn recreate_missing_bucket<'a>(local_drives: &[Option<Arc<dyn StorageAPI>>], ctx: &Ctx, bucket: &str, before_state: &[&'a str]) -> Vec<&'a str> {
-    let missing_drives: Vec<Option<Arc<dyn StorageAPI>>> = local_drives.iter().zip(before_state).map(|(local_drive, state)| local_drive.clone().filter(|_| *state == admin_types::DRIVE_STATE_MISSING)).collect();
-    let (_, make_errs) = fan_out_to(&missing_drives, disk_not_found, 0, |local_drive| {
-        let (ctx, bucket) = (ctx.clone(), bucket.to_string());
-        async move { local_drive.make_vol(&ctx, bucket).await }
-    }).await;
-    let mut after_state = before_state.to_vec();
-    for (index, make_error) in make_errs.iter().enumerate() {
-        if missing_drives[index].is_some() && make_error.is_none() {
-            after_state[index] = admin_types::DRIVE_STATE_OK;
-        }
-    }
-    after_state
-}
-
-/// Looks the bucket up on every drive: the state each drive reports for it, and the errors of the lookups.
-pub async fn look_up_bucket(local_drives: &[Option<Arc<dyn StorageAPI>>], ctx: &Ctx, bucket: &str) -> (Vec<&'static str>, Vec<Option<Error>>) {
-    let (_, lookup_errs) = fan_out_to(local_drives, disk_not_found, 0, |local_drive| {
-        let (ctx, bucket) = (ctx.clone(), bucket.to_string());
-        async move {
-            if bucket == SYS_RESERVED_BUCKET {
-                return Ok(());
-            }
-            local_drive.stat_vol(&ctx, bucket).await.map(drop)
-        }
-    }).await;
-    let states = lookup_errs.iter().map(|lookup_error| bucket_drive_state(lookup_error.as_ref())).collect();
-    (states, lookup_errs)
-}
-
-/// Deletes the bucket on every drive, ignoring what the drives answer.
-pub async fn delete_bucket_on_drives(local_drives: &[Option<Arc<dyn StorageAPI>>], ctx: &Ctx, bucket: &str) {
-    fan_out_to(local_drives, disk_not_found, 0, |local_drive| {
-        let (ctx, bucket) = (ctx.clone(), bucket.to_string());
-        async move {
-            let _ = local_drive.delete_vol(&ctx, bucket, false).await;
-            Ok(())
-        }
-    }).await;
-}
-
-pub async fn heal_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts, sys_dirs: &SysDirs) -> Result<admin_types::HealResultItem> {
-    let local_drives = drives.snapshot();
-    let (before_state, lookup_errs) = look_up_bucket(&local_drives, ctx, bucket).await;
-
-    // Initialize heal result info
-    let mut res = admin_types::HealResultItem {
-        type_: admin_types::HEAL_ITEM_BUCKET,
-        bucket: bucket.to_string(),
-        disk_count: local_drives.len(),
-        set_count: -1, // explicitly set an invalid value -1, for bucket heal scenario
-        ..Default::default()
-    };
-
-    // mutate only if not a dry-run
-    if options.dry_run {
-        return Ok(res);
-    }
-    res.before.drives = heal_drive_infos(&local_drives, &before_state);
-
-    // check dangling and delete bucket only if its not a meta bucket
-    if !sys_dirs.is_meta_bucket(bucket) && !is_all_buckets_not_found(&lookup_errs) && options.remove {
-        delete_bucket_on_drives(&local_drives, ctx, bucket).await;
-    }
-
-    // Create the lost volume only if its not marked for delete
-    let after_state = if options.remove { before_state.clone() } else { recreate_missing_bucket(&local_drives, ctx, bucket, &before_state).await };
-    res.after.drives = heal_drive_infos(&local_drives, &after_state);
-    Ok(res)
-}
-
-/// Stats the bucket on one drive; with `options.deleted` a bucket that is gone is looked up among the deleted ones.
-pub async fn stat_bucket_on_drive(local_drive: &Arc<dyn StorageAPI>, ctx: &Ctx, bucket: &str, options: &BucketOptions, sys_dirs: &SysDirs) -> Result<BucketInfo> {
-    let lookup_error = match local_drive.stat_vol(ctx, bucket.to_string()).await {
-        Ok(vol_info) => return Ok(BucketInfo { name: bucket.to_string(), created: vol_info.created, ..Default::default() }),
-        Err(lookup_error) => lookup_error,
-    };
-    if !options.deleted {
-        return Err(lookup_error);
-    }
-    let deleted_path = path_join(&[sys_dirs.meta(), BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX, bucket]);
-    match local_drive.stat_vol(ctx, deleted_path).await {
-        Ok(vol_info) => Ok(BucketInfo { name: bucket.to_string(), deleted: vol_info.created, ..Default::default() }),
-        Err(_) => Err(lookup_error),
-    }
-}
-
-pub async fn get_bucket_info_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, options: BucketOptions, sys_dirs: &SysDirs) -> Result<BucketInfo> {
-    let local_drives = drives.snapshot();
-
-    // Stat the bucket on all underlying storage disks.
-    let (buckets_info, mut errs) = fan_out_to(&local_drives, disk_not_found, 32, |local_drive| {
-        let (ctx, bucket, options, sys_dirs) = (ctx.clone(), bucket.to_string(), options.clone(), sys_dirs.clone());
-        async move { stat_bucket_on_drive(&local_drive, &ctx, &bucket, &options, &sys_dirs).await }
-    }).await;
-    if let Some(error) = reduce_read_quorum_errs(ctx, &mut errs, &bucket_op_ignored_errs(), (local_drives.len() / 2) as i64) {
-        return Err(error);
-    }
-
-    Ok(errs.iter().position(Option::is_none).map(|index| buckets_info[index].clone()).unwrap_or_default())
-}
-
-pub async fn make_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
-    let local_drives = drives.snapshot();
-
-    // Make a volume entry on all underlying storage disks.
-    let (_, mut errs) = fan_out_to(&local_drives, disk_not_found, 32, |local_drive| {
-        let (ctx, bucket, options) = (ctx.clone(), bucket.to_string(), options.clone());
-        async move {
-            match local_drive.make_vol(&ctx, bucket).await {
-                // No need to return error when force create was requested.
-                Err(error) if options.force_create && s3lite_errkit::has(&error, &StorageError::VolumeExists) => Ok(()),
-                result => result,
-            }
-        }
-    }).await;
-    reduce_write_quorum_errs(ctx, &mut errs, &bucket_op_ignored_errs(), ((local_drives.len() / 2) + 1) as i64).map_or(Ok(()), Err)
-}
-
-pub async fn delete_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
-    let local_drives = drives.snapshot();
-
-    let (_, mut errs) = fan_out_to(&local_drives, disk_not_found, 32, |local_drive| {
-        let (ctx, bucket, force) = (ctx.clone(), bucket.to_string(), options.force);
-        async move { local_drive.delete_vol(&ctx, bucket, force).await }
-    }).await;
-    reduce_write_quorum_errs(ctx, &mut errs, &bucket_op_ignored_errs(), ((local_drives.len() / 2) + 1) as i64).map_or(Ok(()), Err)
-}
-
 /// The HTTP server of `app` (the slot is guarded like the object layer slot).
 pub fn new_http_server_of(infra: &InfraState, life: &LifeState) -> Option<Arc<xhttp::Server>> {
     let _g = infra.obj_layer_mutex.read();
@@ -866,6 +447,7 @@ pub fn parse_request_token(token: &str) -> (String, i32) {
 }
 
 pub static ETAG_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new("\"*?([^\"]*?)\"*?$").unwrap());
+
 
 // IsDocker - returns if the environment s3.lite is running in docker or
 // not. The check is a simple file existence check.
@@ -1025,3 +607,41 @@ pub fn srv_version_to_release_time(version: &str) -> Result<Timestamp> {
 pub static ORCHESTRATED: LazyLock<bool> = LazyLock::new(|| is_kubernetes() || is_docker());
 
 pub const HEALTH_CHECK_READINESS_PATH: &str = "/ready";
+
+// PoolOpError - why a decommission or rebalance request is refused or stops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum PoolOpError {
+    #[error("Decommission cannot be started, rebalance is already in progress")]
+    DecommissionRebalanceAlreadyRunning,
+    #[error("Rebalance cannot be started, decommission is already in progress")]
+    RebalanceDecommissionAlreadyRunning,
+    #[error("decommission is already in progress")]
+    DecommissionAlreadyRunning,
+    #[error("decommission is complete, please remove the servers from command-line")]
+    DecommissionComplete,
+    #[error("decommission is not in progress")]
+    DecommissionNotStarted,
+    #[error("rebalance not started")]
+    RebalanceNotStarted,
+}
+
+// error returned when remote tier is not found
+pub static ERR_TIER_NOT_FOUND: LazyLock<AdminError> = LazyLock::new(|| AdminError {
+    code: "XMinioAdminTierNotFound".to_string(),
+    message: "Specified remote tier was not found".to_string(),
+    status_code: 404, // http.StatusNotFound
+});
+
+// error returned when remote tier name is not in uppercase
+pub static ERR_TIER_NAME_NOT_UPPERCASE: LazyLock<AdminError> = LazyLock::new(|| AdminError {
+    code: "XMinioAdminTierNameNotUpperCase".to_string(),
+    message: "Tier name must be in uppercase".to_string(),
+    status_code: 400, // http.StatusBadRequest
+});
+
+// error returned when remote tier already exists
+pub static ERR_TIER_ALREADY_EXISTS: LazyLock<AdminError> = LazyLock::new(|| AdminError {
+    code: "XMinioAdminTierAlreadyExists".to_string(),
+    message: "Specified remote tier already exists".to_string(),
+    status_code: 409, // http.StatusConflict
+});
