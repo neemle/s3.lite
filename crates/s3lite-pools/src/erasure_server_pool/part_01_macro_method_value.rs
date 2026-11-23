@@ -239,7 +239,7 @@ impl ErasureServerPools {
             if !config_retriable_errors(Some(&err)) {
                 logger::log_fatal(&err, "Unable to initialize backend", &[]);
             }
-            let retry = Duration::from_secs_f64(rand::random::<f64>() * 5.0);
+            let retry = Duration::from_secs_f64(self.deps.rng.next_f64() * 5.0);
             storage_log_if(ctx, Some(&anyhow!("Unable to initialize backend: {err}, retrying in {retry:?}")), &[]);
             tokio::time::sleep(retry).await;
             attempt += 1;

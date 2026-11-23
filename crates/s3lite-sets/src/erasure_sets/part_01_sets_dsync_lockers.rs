@@ -281,7 +281,7 @@ impl ErasureSets {
     // endpoints by reconnecting them and making sure to place them into right position in
     // the set topology, this monitoring happens at a given monitoring interval.
     pub async fn monitor_and_connect_endpoints(self: Arc<Self>, ctx: Ctx, monitor_interval: Duration) {
-        let jitter = rand::rng().random::<f64>();
+        let jitter = self.deps.rng.next_f64();
 
         tokio::time::sleep(Duration::from_secs_f64(jitter)).await;
 

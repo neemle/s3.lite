@@ -5,7 +5,9 @@
 import os, re, sys, json
 REPO = os.path.abspath(os.environ.get('HUBS_REPO', '.'))
 MEMO = os.path.join(REPO, '.clockify.json')
-RX = re.compile(r'\b(?:Timestamp::now|utc_now)\(\)')
+MODE = sys.argv[3] if len(sys.argv) > 3 and sys.argv[1] == 'apply' else 'clock'
+RX = re.compile(r'\b(?:Timestamp::now|utc_now)\(\)') if MODE == 'clock' else re.compile(r'rand::random::<f64>\(\)|rand::rng\(\)\.random::<f64>\(\)')
+REPL = 'self.deps.clock.now()' if MODE == 'clock' else 'self.deps.rng.next_f64()'
 cmd = sys.argv[1]
 memo = json.load(open(MEMO)) if os.path.exists(MEMO) else {}
 if cmd == 'apply':
@@ -21,7 +23,7 @@ if cmd == 'apply':
                     if RX.search(lines[i]) and 'fn ' not in lines[i].split('//')[0][:0]:
                         key = '%s:%d' % (os.path.relpath(p, REPO).replace(chr(92), '/'), i + 1)
                         memo[key] = lines[i]
-                        lines[i] = RX.sub('self.deps.clock.now()', lines[i])
+                        lines[i] = RX.sub(REPL, lines[i])
                 open(p, 'w', encoding='utf8', newline='').write('\n'.join(lines))
     json.dump(memo, open(MEMO, 'w'), indent=1)
     print(len(memo), 'lines rewritten')

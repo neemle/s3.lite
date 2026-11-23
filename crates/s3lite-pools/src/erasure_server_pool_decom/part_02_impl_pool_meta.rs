@@ -297,7 +297,7 @@ impl ErasureServerPools {
                 return;
             }
             decom_log_if(&ctx, Some(&anyhow!("Unable to resume decommission of pools {pools:?}: {error}: retrying..")), &[]);
-            let jitter = rand::rng().random::<f64>();
+            let jitter = self.deps.rng.next_f64();
             tokio::time::sleep(Duration::from_secs(1) + Duration::from_secs_f64(jitter * 5.0)).await;
         }
     }
