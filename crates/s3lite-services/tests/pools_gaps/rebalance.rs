@@ -1,5 +1,7 @@
 //! A rebalance of the first pool of a node moves the versions, the markers and the multipart objects of the pool into the
 //! other pool, leaves what ILM expires or what lives in a warm tier, and ends in the status that an admin reads.
+use s3lite_services::cmd::PoolRebalanceControl;
+use s3lite_services::cmd::PoolRebalanceRunner;
 use crate::fixture::{BUCKET, Cluster, DRIVES, V1, V2, V3, committed_in, delete_v1_from_first_pool, expire_noncurrent_after_a_day, once, once_when, payload};
 use crate::warm::{register_tier, transition_in};
 use s3lite_ctx::Ctx;

@@ -274,7 +274,7 @@ impl ErasureServerPools {
     // Restarts the decommission routine of each pool, one after the other.
     async fn restart_in_routines(&self, ctx: &Ctx, pool_indices: &[i32]) {
         for index in pool_indices {
-            self.do_decommission_in_routine(ctx, *index as usize).await;
+            self.engine().restart_decommission(ctx, *index as usize).await;
         }
     }
 

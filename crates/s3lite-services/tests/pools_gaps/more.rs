@@ -1,6 +1,7 @@
 //! A node with one pool answers the operations on the copies of an object from its only pool; a prefix is deleted from
 //! every pool, a delete that replication asks for lands where the object is, and a pool with a tiered version is
 //! decommissioned with the tier information of the version.
+use s3lite_services::cmd::PoolDecommissionControl;
 use crate::fixture::{BUCKET, Cluster, V1, V2, delete_of};
 use crate::warm::{TIER, register_tier, transition_in};
 use s3lite_ctx::Ctx;

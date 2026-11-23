@@ -15,7 +15,7 @@ pub struct DecomMetrics {}
 
 
 // What one finished decommission step reports to the trace subscribers.
-struct DecomStep<'a> {
+pub struct DecomStep<'a> {
     metric: DecomMetric,
     pool_idx: usize,
     start_time: Timestamp,
@@ -56,7 +56,7 @@ impl DecomMetrics {
 
 // Remembers the first failure of the buckets of a decommission, and logs the later ones.
 #[derive(Default)]
-struct FirstFailure(Option<Error>);
+pub struct FirstFailure(Option<Error>);
 
 impl FirstFailure {
     fn record(&mut self, ctx: &Ctx, bucket: &DecomBucketInfo, err: Error) {
@@ -69,13 +69,58 @@ impl FirstFailure {
     }
 }
 
-impl ErasureServerPools {
+/// Methods of `ErasureServerPools` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureServerPoolsPoolDecommission4 {
     // decommissionInBackground decommissions the pending buckets of pool idx. A
     // bucket that cannot be finished stays queued and does not stop the others:
     // the first such error is returned after the last bucket, so the
     // decommission fails and a retry resumes with what is left. A canceled
     // context returns at once.
-    pub async fn decommission_in_background(&self, ctx: &Ctx, index: usize) -> Result<()> {
+    async fn decommission_in_background(&self, ctx: &Ctx, index: usize) -> Result<()>;
+    // Decommissions one bucket. Its failure is returned as a value, a canceled context as an error.
+    async fn decommission_bucket(&self, ctx: &Ctx, index: usize, bucket: &DecomBucketInfo) -> Result<Option<Error>>;
+    // Removes the bucket from the pending buckets and persists that.
+    async fn retire_bucket(&self, ctx: &Ctx, index: usize, bucket: &DecomBucketInfo);
+    // removeFreeVersions removes the free versions of object from the pool
+    // being decommissioned, as the scanner removes free versions: first the
+    // remote object of each, then the free version. A free version is not moved.
+    // In another pool it would be a delete marker on top of the object, and once
+    // this pool is gone nothing would remove its remote object. A remote object
+    // that is already gone is not an error.
+    async fn remove_free_versions(&self, ctx: &Ctx, object: ObjectRef<'_>, free_versions: &[FileInfo]) -> Result<()>;
+    async fn remove_free_version(&self, ctx: &Ctx, object: ObjectRef<'_>, free_version: &FileInfo) -> Result<()>;
+    // checkAfterDecomBucket verifies that a source bucket's online drives are empty
+    // before it is removed from the resumable decommission queue. ILM decisions
+    // are deliberately not treated as an exemption: an expired version remains
+    // until the expiry path has performed its logical delete, replication, and
+    // tier cleanup.
+    async fn check_after_decom_bucket(&self, ctx: &Ctx, index: usize, bucket_info: &DecomBucketInfo) -> Result<()>;
+    async fn check_set_empty(&self, ctx: &Ctx, set: &ErasureObjects, bucket_info: &DecomBucketInfo) -> Result<()>;
+    // Checks that the drive holds no object of the bucket; false when the drive is offline.
+    // Quorum listings omit minority versions, and WalkDir can skip
+    // unreadable metadata. Inspect physical directory entries instead:
+    // even a corrupt or truncated xl.meta must keep this pool queued.
+    async fn check_drive_empty(&self, ctx: &Ctx, disk: &Arc<dyn StorageAPI>, bucket_info: &DecomBucketInfo) -> Result<bool>;
+    // Fails on object metadata; the directories among the entries are checked next.
+    fn check_entries_empty(&self, bucket_info: &DecomBucketInfo, directory: &str, entries: &[String], pending: &mut Vec<String>) -> Result<()>;
+    async fn check_after_decom(&self, ctx: &Ctx, index: usize) -> Result<()>;
+    async fn do_decommission_in_routine(&self, ctx: &Ctx, index: usize);
+    // Whether the decommission of the pool failed, after all its buckets were walked.
+    async fn verify_decommission(&self, ctx: &Ctx, decommission_ctx: &Ctx, index: usize) -> bool;
+    // Decommission - start decommission session.
+    async fn decommission_pools(&self, ctx: &Ctx, indices: &[i32]) -> Result<()>;
+    // Decommission all pools serially one after the other.
+    async fn decommission_in_order(self: Arc<Self>, ctx: Ctx, indices: Vec<i32>);
+}
+
+impl ErasureServerPoolsPoolDecommission4 for ErasureServerPools {
+    // decommissionInBackground decommissions the pending buckets of pool idx. A
+    // bucket that cannot be finished stays queued and does not stop the others:
+    // the first such error is returned after the last bucket, so the
+    // decommission fails and a retry resumes with what is left. A canceled
+    // context returns at once.
+    async fn decommission_in_background(&self, ctx: &Ctx, index: usize) -> Result<()> {
         if let Some(err) = context_error(ctx) {
             return Err(err);
         }
@@ -146,7 +191,7 @@ impl ErasureServerPools {
     // In another pool it would be a delete marker on top of the object, and once
     // this pool is gone nothing would remove its remote object. A remote object
     // that is already gone is not an error.
-    pub async fn remove_free_versions(&self, ctx: &Ctx, object: ObjectRef<'_>, free_versions: &[FileInfo]) -> Result<()> {
+    async fn remove_free_versions(&self, ctx: &Ctx, object: ObjectRef<'_>, free_versions: &[FileInfo]) -> Result<()> {
         for free_version in free_versions {
             self.remove_free_version(ctx, object, free_version).await?;
         }
@@ -181,7 +226,7 @@ impl ErasureServerPools {
     // are deliberately not treated as an exemption: an expired version remains
     // until the expiry path has performed its logical delete, replication, and
     // tier cleanup.
-    pub async fn check_after_decom_bucket(&self, ctx: &Ctx, index: usize, bucket_info: &DecomBucketInfo) -> Result<()> {
+    async fn check_after_decom_bucket(&self, ctx: &Ctx, index: usize, bucket_info: &DecomBucketInfo) -> Result<()> {
         if let Some(err) = context_error(ctx) {
             return Err(err);
         }
@@ -251,7 +296,7 @@ impl ErasureServerPools {
         Ok(())
     }
 
-    pub async fn check_after_decom(&self, ctx: &Ctx, index: usize) -> Result<()> {
+    async fn check_after_decom(&self, ctx: &Ctx, index: usize) -> Result<()> {
         let buckets = self.get_buckets_to_decommission(ctx).await?;
         for bucket_info in &buckets {
             self.check_after_decom_bucket(ctx, index, bucket_info).await?;
@@ -259,7 +304,7 @@ impl ErasureServerPools {
         Ok(())
     }
 
-    pub async fn do_decommission_in_routine(&self, ctx: &Ctx, index: usize) {
+    async fn do_decommission_in_routine(&self, ctx: &Ctx, index: usize) {
         let decommission_ctx = {
             let _guard = self.pool_meta_mutex.write().await;
             // dctx, z.decommissionCancelers[idx] = context.WithCancel(GlobalContext)
@@ -304,13 +349,8 @@ impl ErasureServerPools {
         verified.is_err()
     }
 
-    pub fn is_suspended(&self, index: usize) -> bool {
-        // z.poolMetaMutex.RLock() -- poolMeta is guarded by its own lock here
-        self.pool_meta.read().is_suspended(index)
-    }
-
     // Decommission - start decommission session.
-    pub async fn decommission(&self, ctx: &Ctx, indices: &[i32]) -> Result<()> {
+    async fn decommission_pools(&self, ctx: &Ctx, indices: &[i32]) -> Result<()> {
         if indices.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -341,9 +381,3 @@ impl ErasureServerPools {
     }
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct PoolSpaceInfo {
-    pub free: i64,
-    pub total: i64,
-    pub used: i64,
-}

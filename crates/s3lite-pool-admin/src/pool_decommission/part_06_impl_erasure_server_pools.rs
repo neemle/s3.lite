@@ -6,8 +6,26 @@ use s3lite_ctx::Ctx;
 use crate::admin_types;
 use super::*;
 
-impl ErasureServerPools {
-    pub async fn get_decommission_pool_space_info(&self, index: i32) -> Result<PoolSpaceInfo> {
+/// Methods of `ErasureServerPools` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureServerPoolsPoolDecommission5 {
+    async fn get_decommission_pool_space_info(&self, index: i32) -> Result<PoolSpaceInfo>;
+    async fn decommission_status(&self, _ctx: &Ctx, index: i32) -> Result<PoolStatus>;
+    async fn reload_decommission_meta(&self, ctx: &Ctx) -> Result<()>;
+    async fn cancel_decommission(&self, ctx: &Ctx, index: i32) -> Result<()>;
+    // Saves the pool metadata and tells the other nodes to read it.
+    async fn persist_pool_meta(&self, ctx: &Ctx) -> Result<()>;
+    async fn decommission_failed(&self, ctx: &Ctx, index: i32) -> Result<()>;
+    async fn complete_decommission(&self, ctx: &Ctx, index: i32) -> Result<()>;
+    // Ends the decommission of a pool, with the change that mark does to its status, and cancels its routine.
+    async fn finish_decommission(&self, ctx: &Ctx, index: i32, mark: fn(&mut PoolMeta, usize) -> bool) -> Result<()>;
+    async fn get_buckets_to_decommission(&self, ctx: &Ctx) -> Result<Vec<DecomBucketInfo>>;
+    async fn start_decommission(&self, ctx: &Ctx, indices: &[i32]) -> Result<()>;
+    async fn prepare_decommission_buckets(&self, ctx: &Ctx, decom_buckets: &[DecomBucketInfo]) -> Result<()>;
+}
+
+impl ErasureServerPoolsPoolDecommission5 for ErasureServerPools {
+    async fn get_decommission_pool_space_info(&self, index: i32) -> Result<PoolSpaceInfo> {
         if index < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -27,7 +45,7 @@ impl ErasureServerPools {
         })
     }
 
-    pub async fn status(&self, _ctx: &Ctx, index: i32) -> Result<PoolStatus> {
+    async fn decommission_status(&self, _ctx: &Ctx, index: i32) -> Result<PoolStatus> {
         if index < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -50,7 +68,7 @@ impl ErasureServerPools {
         Ok(pool_info)
     }
 
-    pub async fn reload_pool_meta(&self, ctx: &Ctx) -> Result<()> {
+    async fn reload_decommission_meta(&self, ctx: &Ctx) -> Result<()> {
         let mut metadata = PoolMeta::default();
 
         metadata.load(ctx, &self.server_pools[0], &self.server_pools).await?;
@@ -61,7 +79,7 @@ impl ErasureServerPools {
         Ok(())
     }
 
-    pub async fn decommission_cancel(&self, ctx: &Ctx, index: i32) -> Result<()> {
+    async fn cancel_decommission(&self, ctx: &Ctx, index: i32) -> Result<()> {
         if index < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -91,18 +109,18 @@ impl ErasureServerPools {
     }
 
     // Saves the pool metadata and tells the other nodes to read it.
-    pub async fn persist_pool_meta(&self, ctx: &Ctx) -> Result<()> {
+    async fn persist_pool_meta(&self, ctx: &Ctx) -> Result<()> {
         let metadata = self.pool_meta.read().clone();
         metadata.save(ctx, &self.server_pools).await?;
         self.deps.notify.notification_sys.reload_pool_meta(ctx).await;
         Ok(())
     }
 
-    pub async fn decommission_failed(&self, ctx: &Ctx, index: i32) -> Result<()> {
+    async fn decommission_failed(&self, ctx: &Ctx, index: i32) -> Result<()> {
         self.finish_decommission(ctx, index, PoolMeta::decommission_failed).await
     }
 
-    pub async fn complete_decommission(&self, ctx: &Ctx, index: i32) -> Result<()> {
+    async fn complete_decommission(&self, ctx: &Ctx, index: i32) -> Result<()> {
         self.finish_decommission(ctx, index, PoolMeta::decommission_complete).await
     }
 
@@ -131,7 +149,7 @@ impl ErasureServerPools {
         res
     }
 
-    pub async fn get_buckets_to_decommission(&self, ctx: &Ctx) -> Result<Vec<DecomBucketInfo>> {
+    async fn get_buckets_to_decommission(&self, ctx: &Ctx) -> Result<Vec<DecomBucketInfo>> {
         let buckets = self.list_buckets(ctx, BucketOptions::default()).await?;
 
         // Buckets data are dispersed in multiple zones/sets, make
@@ -151,7 +169,7 @@ impl ErasureServerPools {
         Ok(decom_buckets)
     }
 
-    pub async fn start_decommission(&self, ctx: &Ctx, indices: &[i32]) -> Result<()> {
+    async fn start_decommission(&self, ctx: &Ctx, indices: &[i32]) -> Result<()> {
         if indices.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }

@@ -1,4 +1,5 @@
 //! The decommission of the first pool of a node: what it moves, what it cannot move and how the failures read to an admin.
+use s3lite_services::cmd::PoolDecommissionControl;
 use crate::fixture::{BUCKET, Cluster, DRIVES, V1, V2, committed_in, delete_of, delete_v1_from_first_pool, once, once_when, payload};
 use crate::warm::{Removal, TIER, register_tier, transition_in};
 use s3lite_ctx::Ctx;

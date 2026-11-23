@@ -8,8 +8,15 @@ use crate::internal::hash;
 use crate::admin_types;
 use super::*;
 
-impl ErasureServerPools {
-    pub async fn save_rebalance_stats(&self, ctx: &Ctx, pool_idx: usize, options: RebalSaveOpts) -> Result<()> {
+/// Methods of `ErasureServerPools` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureServerPoolsPoolRebalance3 {
+    async fn persist_rebalance_stats(&self, ctx: &Ctx, pool_idx: usize, options: RebalSaveOpts) -> Result<()>;
+    async fn save_rebalance_stats_locked(&self, ctx: &Ctx, pool_idx: usize, options: RebalSaveOpts) -> Result<()>;
+}
+
+impl ErasureServerPoolsPoolRebalance3 for ErasureServerPools {
+    async fn persist_rebalance_stats(&self, ctx: &Ctx, pool_idx: usize, options: RebalSaveOpts) -> Result<()> {
         let lock = self.server_pools[0].new_ns_lock(self.sys().meta(), &[REBAL_META_NAME]);
         let lock_ctx = match lock.get_lock(ctx, &self.deps.operation_timeout).await {
             Ok(lock_ctx) => lock_ctx,
@@ -66,8 +73,20 @@ pub async fn audit_log_rebalance(runtime: &RuntimeState, ctx: &Ctx, audit: Movem
     audit_log_movement(runtime, ctx, "rebalance", audit, err);
 }
 
-impl ErasureServerPools {
-    pub async fn rebalance_object(&self, ctx: &Ctx, pool_idx: usize, bucket: &str, reader: &mut GetObjectReader) -> Result<()> {
+/// Methods of `ErasureServerPools` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureServerPoolsPoolRebalance4 {
+    async fn rebalance_object(&self, ctx: &Ctx, pool_idx: usize, bucket: &str, reader: &mut GetObjectReader) -> Result<()>;
+    fn start_rebalancing(self: &Arc<Self>);
+    // The pools that take part in the rebalance, and have not completed it.
+    fn participating_pools(&self) -> Vec<usize>;
+    // StopRebalance signals the rebalance goroutine running on this node (if any)
+    // to stop, using the context.CancelFunc(s) saved at the time ofStartRebalance.
+    fn stop_rebalancing(&self) -> Result<()>;
+}
+
+impl ErasureServerPoolsPoolRebalance4 for ErasureServerPools {
+    async fn rebalance_object(&self, ctx: &Ctx, pool_idx: usize, bucket: &str, reader: &mut GetObjectReader) -> Result<()> {
         let object_info = reader.obj_info.clone();
         let copy = ObjectCopy { pools: self, ctx, bucket, source_pool: pool_idx, object_info: &object_info, label: "rebalanceObject", part_checksums: false };
         let error = copy.run(reader).await;
@@ -79,7 +98,7 @@ impl ErasureServerPools {
         error
     }
 
-    pub fn start_rebalance(self: &Arc<Self>) {
+    fn start_rebalancing(self: &Arc<Self>) {
         let ctx;
         {
             // z.rebalMu.Lock()
@@ -116,7 +135,7 @@ impl ErasureServerPools {
 
     // StopRebalance signals the rebalance goroutine running on this node (if any)
     // to stop, using the context.CancelFunc(s) saved at the time ofStartRebalance.
-    pub fn stop_rebalance(&self) -> Result<()> {
+    fn stop_rebalancing(&self) -> Result<()> {
         let guard = self.rebal_meta.write();
         if guard.is_none() {
             // rebalance not running in this node, nothing to do
@@ -130,11 +149,6 @@ impl ErasureServerPools {
     }
 }
 
-// for rebalance trace support
-#[derive(Default)]
-pub struct RebalanceMetrics {}
-
-
 pub const REBALANCE_METRIC_REBALANCE_BUCKETS: RebalanceMetric = RebalanceMetric(0);
 pub const REBALANCE_METRIC_REBALANCE_BUCKET: RebalanceMetric = RebalanceMetric(1);
 pub const REBALANCE_METRIC_REBALANCE_OBJECT: RebalanceMetric = RebalanceMetric(2);
@@ -143,81 +157,6 @@ pub const REBALANCE_METRIC_SAVE_METADATA: RebalanceMetric = RebalanceMetric(4);
 
 pub use s3lite_types::reloc::erasure::DataMovementError;
 
-// What one finished rebalance step reports to the trace subscribers.
-struct RebalanceStep<'a> {
-    metric: RebalanceMetric,
-    pool_idx: usize,
-    start_time: Timestamp,
-    duration: Duration,
-    err: Option<&'a Error>,
-    path: &'a str,
-    size: i64,
-}
-
-fn rebalance_trace(runtime: &RuntimeState, step: RebalanceStep<'_>) -> admin_types::TraceInfo {
-    admin_types::TraceInfo {
-        trace_type: admin_types::TRACE_REBALANCE,
-        time: step.start_time,
-        node_name: runtime.local_node_name.read().clone(),
-        func_name: format!("rebalance.{} (pool-id={})", step.metric.string(), step.pool_idx),
-        duration: step.duration,
-        path: step.path.to_string(),
-        error: step.err.map(ToString::to_string).unwrap_or_default(),
-        bytes: step.size,
-        ..Default::default()
-    }
-}
-
-impl RebalanceMetrics {
-    pub fn log(&self, deps: &ObjectLayerDeps, metric: RebalanceMetric, pool_idx: usize, paths: &[String]) -> StopFn {
-        let start_time = Timestamp::now();
-        let paths: Vec<String> = paths.to_vec();
-        let (runtime, tele) = (deps.rt, deps.tele);
-        Box::new(move |size: i64, err: Option<&Error>| {
-            let duration = (Timestamp::now() - start_time).to_std().unwrap_or_default();
-            if tele.trace.num_subscribers(admin_types::TRACE_REBALANCE) > 0 {
-                tele.trace.publish(rebalance_trace(runtime, RebalanceStep { metric, pool_idx, start_time, duration, err, path: &paths.join(" "), size }));
-            }
-        })
-    }
-}
-
-// rebalanceSrcReader adapts the (async) GetObjectReader that rebalanceObject streams from to the sync
-// reader hash::NewReader reads from. `left` limits the bytes read (Go: io.LimitReader(gr, n)); a negative
-// value reads to the end. The caller keeps the GetObjectReader (and closes it) and uses the hash reader
-// only while it is alive, as in Go where both share the pointer.
-pub struct RebalanceSrcReader {
-    gr: *mut GetObjectReader,
-    left: i64,
-}
-
-unsafe impl Send for RebalanceSrcReader {}
-
-impl RebalanceSrcReader {
-    pub fn new(gr: &mut GetObjectReader, limit: i64) -> RebalanceSrcReader {
-        RebalanceSrcReader { gr: gr as *mut GetObjectReader, left: limit }
-    }
-}
-
-impl std::io::Read for RebalanceSrcReader {
-    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        let mut n = buffer.len();
-        if self.left >= 0 {
-            if self.left == 0 {
-                return Ok(0);
-            }
-            n = n.min(self.left as usize);
-        }
-        let gr = unsafe { &mut *self.gr };
-        let k = s3lite_rt::block_on(tokio::io::AsyncReadExt::read(gr, &mut buffer[..n]))?;
-        if self.left >= 0 {
-            self.left -= k as i64;
-        }
-        Ok(k)
-    }
-}
-
-impl hash::AnyReader for RebalanceSrcReader {}
 
 /// Rebalances one pool, supervised: a panic restarts it (the rebalance state is read again from the saved meta).
 fn spawn_rebalance_pool(z: Arc<ErasureServerPools>, ctx: Ctx, pool_idx: usize) {
@@ -231,9 +170,3 @@ fn spawn_rebalance_pool(z: Arc<ErasureServerPools>, ctx: Ctx, pool_idx: usize) {
     });
 }
 
-// Rebalance failures.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum RebalanceError {
-    #[error("source and destination pool are the same")]
-    SrcDstPoolSame,
-}

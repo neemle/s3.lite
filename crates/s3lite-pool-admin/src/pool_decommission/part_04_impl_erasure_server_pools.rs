@@ -13,7 +13,7 @@ use super::*;
 const ENV_DECOM_WORKERS: &str = "_S3LITE_DECOMMISSION_WORKERS";
 
 // PoolWalk moves the versions of the objects of one bucket out of one pool being decommissioned.
-struct PoolWalk {
+pub struct PoolWalk {
     pools: Arc<ErasureServerPools>,
     ctx: Ctx,
     index: usize,
@@ -26,10 +26,18 @@ struct PoolWalk {
     verify_err: parking_lot::Mutex<Option<Error>>,
 }
 
-impl ErasureServerPools {
+/// Methods of `ErasureServerPools` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureServerPoolsPoolDecommission3 {
     // decommissionPoolWalk walks bucket bi of pool idx once and returns the number
     // of snapshot versions verified absent from every online source drive afterwards.
-    pub async fn decommission_pool_walk(&self, ctx: &Ctx, index: usize, pool: &Arc<ErasureSets>, bucket_info: &DecomBucketInfo) -> Result<i64> {
+    async fn decommission_pool_walk(&self, ctx: &Ctx, index: usize, pool: &Arc<ErasureSets>, bucket_info: &DecomBucketInfo) -> Result<i64>;
+}
+
+impl ErasureServerPoolsPoolDecommission3 for ErasureServerPools {
+    // decommissionPoolWalk walks bucket bi of pool idx once and returns the number
+    // of snapshot versions verified absent from every online source drive afterwards.
+    async fn decommission_pool_walk(&self, ctx: &Ctx, index: usize, pool: &Arc<ErasureSets>, bucket_info: &DecomBucketInfo) -> Result<i64> {
         if let Some(err) = context_error(ctx) {
             return Err(err);
         }
@@ -249,7 +257,7 @@ impl PoolWalk {
 }
 
 // How one attempt to move the data of a version went.
-enum Attempt {
+pub enum Attempt {
     Moved,
     // The version is gone, or was overwritten by a client; there is nothing to move.
     Ignored,
@@ -257,7 +265,7 @@ enum Attempt {
 }
 
 // EntryMove moves the versions of one listed object, and remembers what it may retire from the source.
-struct EntryMove<'a> {
+pub struct EntryMove<'a> {
     walk: &'a PoolWalk,
     set: &'a ErasureObjects,
     // The key's history in all pools, read once for its versions.

@@ -5,8 +5,26 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use super::*;
 
-impl ErasureServerPools {
-    pub async fn is_rebalance_started(&self, ctx: &Ctx) -> bool {
+/// Methods of `ErasureServerPools` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureServerPoolsPoolRebalance1 {
+    async fn rebalance_is_started(&self, ctx: &Ctx) -> bool;
+    async fn rebalance_buckets(self: &Arc<Self>, ctx: &Ctx, pool_idx: usize) -> Result<()>;
+    // Rebalances the buckets of the pool one after the other, until none is left or the goal is reached.
+    async fn rebalance_pending_buckets(self: &Arc<Self>, ctx: &Ctx, pool_idx: usize) -> std::result::Result<(), s3lite_errkit::Shared>;
+    async fn rebalance_next_bucket(self: &Arc<Self>, ctx: &Ctx, bucket: &str, pool_idx: usize) -> std::result::Result<(), s3lite_errkit::Shared>;
+    // Update rebalance.bin periodically once every 5-10s, chosen randomly
+    // to avoid multiple pool leaders herding to update around the same
+    // time; once more when the rebalance ends.
+    async fn save_stats_until_done(self: Arc<Self>, pool_idx: usize, done_rx: tokio::sync::mpsc::Receiver<Option<Error>>);
+    // Records the final status of the pool in the rebalance metadata and returns what the save is traced as.
+    async fn record_rebalance_end(&self, pool_idx: usize, rebal_err: Option<Error>) -> String;
+    async fn save_stats_once(&self, pool_idx: usize, trace_msg: &str, notify: bool);
+    fn check_if_rebalance_done(&self, pool_idx: usize) -> bool;
+}
+
+impl ErasureServerPoolsPoolRebalance1 for ErasureServerPools {
+    async fn rebalance_is_started(&self, ctx: &Ctx) -> bool {
         let _ = self.load_rebalance_meta(ctx).await;
         let _guard = self.rebal_mu.read().await;
 
@@ -21,18 +39,7 @@ impl ErasureServerPools {
         })
     }
 
-    pub fn is_pool_rebalancing(&self, pool_index: usize) -> bool {
-        let guard = self.rebal_meta.read();
-
-        let Some(meta) = guard.as_ref() else { return false };
-        if !meta.stopped_at.is_zero() {
-            return false;
-        }
-        let stats = meta.pool_stats[pool_index].as_ref().unwrap();
-        stats.participating && stats.info.status == REBAL_STARTED
-    }
-
-    pub async fn rebalance_buckets(self: &Arc<Self>, ctx: &Ctx, pool_idx: usize) -> Result<()> {
+    async fn rebalance_buckets(self: &Arc<Self>, ctx: &Ctx, pool_idx: usize) -> Result<()> {
         if ctx.is_cancelled() {
             return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
         }
@@ -141,7 +148,7 @@ impl ErasureServerPools {
         rebalance_log_if(&GLOBAL_CONTEXT, saved.as_ref().err(), &[]);
     }
 
-    pub fn check_if_rebalance_done(&self, pool_idx: usize) -> bool {
+    fn check_if_rebalance_done(&self, pool_idx: usize) -> bool {
         let mut guard = self.rebal_meta.write();
 
         // check if enough objects have been rebalanced

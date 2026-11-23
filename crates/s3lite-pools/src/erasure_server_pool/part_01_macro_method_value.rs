@@ -46,12 +46,25 @@ pub struct ErasureServerPools {
 
     // Rust-only: back-reference so that `&self` methods can obtain the Arc (Go has *erasureServerPools).
     pub self_ref: std::sync::Weak<ErasureServerPools>,
+
+    // The administration of the pools (decommission, rebalance, heal of fresh drives), installed by the crate that runs it.
+    pub engine: std::sync::OnceLock<Arc<dyn PoolEngine>>,
 }
 
 impl ErasureServerPools {
     /// The system directory of this deployment.
     pub fn sys(&self) -> &SysDirs {
         &self.deps.sys
+    }
+
+    /// Installs the administration of the pools (once, before `start`).
+    pub fn install_engine(&self, engine: Arc<dyn PoolEngine>) {
+        let _ = self.engine.set(engine);
+    }
+
+    /// The installed administration.
+    pub fn engine(&self) -> &Arc<dyn PoolEngine> {
+        self.engine.get().expect("the pool administration is installed when the pools are built")
     }
 
     // Rust-only helper: Go passes the *erasureServerPools pointer around freely.
@@ -132,8 +145,8 @@ impl PoolsBuilder<'_> {
     }
 }
 
-// Initialize new pool of erasure sets.
-pub async fn new_erasure_server_pools(ctx: &Ctx, endpoint_server_pools: EndpointServerPools, deps: Arc<ObjectLayerDeps>) -> Result<ObjectLayerParts> {
+// Initialize new pool of erasure sets (the administration is installed and the pools are started by `new_erasure_server_pools` of the pool administration crate).
+pub async fn assemble_server_pools(ctx: &Ctx, endpoint_server_pools: EndpointServerPools, deps: Arc<ObjectLayerDeps>) -> Result<Arc<ErasureServerPools>> {
     let s3_peer = Arc::new(new_s3_peer_sys(&endpoint_server_pools, &deps));
     let mut builder = PoolsBuilder {
         ctx,
@@ -155,9 +168,7 @@ pub async fn new_erasure_server_pools(ctx: &Ctx, endpoint_server_pools: Endpoint
         deps.drives.replace_map(drives); // globalLocalDrivesMap
     }
 
-    let z = ErasureServerPools::assemble(server_pools, deployment_id_bytes, s3_peer, deps.clone());
-    let leader_lock = z.start(ctx, &deps).await;
-    Ok(ObjectLayerParts { objects: z, leader_lock })
+    Ok(ErasureServerPools::assemble(server_pools, deployment_id_bytes, s3_peer, deps.clone()))
 }
 
 impl ErasureServerPools {
@@ -178,6 +189,7 @@ impl ErasureServerPools {
             mp_cache: dashmap::DashMap::new(),
             deps,
             self_ref: weak.clone(),
+            engine: std::sync::OnceLock::new(),
         });
 
         // Initialize the pool meta, but set it to not save.
@@ -189,7 +201,7 @@ impl ErasureServerPools {
     }
 
     // Starts what runs on the object layer, and returns the leader lock.
-    async fn start(self: &Arc<Self>, ctx: &Ctx, deps: &Arc<ObjectLayerDeps>) -> Arc<SharedLock> {
+    pub async fn start(self: &Arc<Self>, ctx: &Ctx, deps: &Arc<ObjectLayerDeps>) -> Arc<SharedLock> {
         let leader_lock = bootstrap_trace(&**deps, "newSharedLock", async {
             new_shared_lock(GLOBAL_CONTEXT.clone(), self.clone(), "leader.lock".to_string(), deps.shared_lock_timeout.clone())
         }).await;
@@ -197,7 +209,7 @@ impl ErasureServerPools {
         // Start self healing after the object initialization
         // so various tasks will be useful
         bootstrap_trace(&**deps, "initAutoHeal", async {
-            init_auto_heal(&GLOBAL_CONTEXT, self.clone()).await;
+            self.engine().start_auto_heal().await;
         }).await;
 
         // initialize the object layer.

@@ -83,6 +83,20 @@ pub trait BatchRotatePools: Send + Sync {
     async fn copy_in_pool(&self, pool: usize, bucket: &str, object: &str, src_info: ObjectInfo, src_opts: ObjectOptions, dst_opts: ObjectOptions) -> Result<()>;
 }
 
+/// The background work of the pool layer that the administration crate runs for it (installed when the pools are built).
+#[async_trait::async_trait]
+pub trait PoolBackground: Send + Sync {
+    /// Starts the heal of drives that were replaced.
+    async fn start_auto_heal(&self);
+    /// Restarts the decommission routine of a pool whose decommission was running when the node stopped.
+    async fn restart_decommission(&self, ctx: &Ctx, pool_index: usize);
+}
+
+/// Everything the administration crate gives the pool layer: its background work, the decommission and the rebalance.
+pub trait PoolEngine: PoolBackground + PoolDecommissionControl + PoolRebalanceControl + PoolRebalanceRunner + Send + Sync {}
+
+impl<T: PoolBackground + PoolDecommissionControl + PoolRebalanceControl + PoolRebalanceRunner + Send + Sync> PoolEngine for T {}
+
 /// Everything the pool layer offers its consumers, as the one object the process state holds (`app.infra.pools`).
 pub trait PoolsHandle: HubAny + PoolAdministrationHandle + TierRemoteOwnership + PoolsMaintenance + BatchRotatePools + Send + Sync {}
 

@@ -72,8 +72,6 @@ pub mod replication_trust;
 pub use replication_trust::*;
 pub mod restore_attempt;
 pub use restore_attempt::*;
-pub mod global_heal;
-pub use global_heal::*;
 
 pub(crate) mod lowered;
 pub use lowered::*;
@@ -98,3 +96,7 @@ pub mod object_layer_parts;
 pub use object_layer_parts::*;
 pub mod restore_stage_pools;
 pub use restore_stage_pools::*;
+pub mod pool_admin_types;
+pub use pool_admin_types::*;
+pub mod pool_admin_reads;
+pub use pool_admin_reads::*;

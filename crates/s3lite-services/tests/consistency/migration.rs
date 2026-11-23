@@ -1,5 +1,6 @@
 //! A pool that is decommissioned hands its versions to the other pool and drops its own copies, also of versions that
 //! the other pool holds already, and versions that a lifecycle rule expires are expired, not moved.
+use s3lite_services::cmd::PoolDecommissionControl;
 use crate::fixture::{BUCKET, Cluster, DRIVES, V1, V2, V3, delete_of, expire_noncurrent_after_a_day};
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::{ObjectOptions, ObjectRef};

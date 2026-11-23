@@ -1,0 +1,12 @@
+//! Go `ctx.Err()`: the context here is a cancellation token.
+use super::*;
+use crate::prelude::*;
+use s3lite_ctx::Ctx;
+
+pub fn context_error(ctx: &Ctx) -> Option<Error> {
+    if ctx.is_cancelled() {
+        Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))
+    } else {
+        None
+    }
+}

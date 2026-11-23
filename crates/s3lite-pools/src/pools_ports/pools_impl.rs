@@ -8,19 +8,19 @@ use super::super::ErasureServerPools;
 #[async_trait::async_trait]
 impl PoolDecommissionControl for ErasureServerPools {
     async fn decommission(&self, ctx: &Ctx, indices: &[i32]) -> Result<()> {
-        ErasureServerPools::decommission(self, ctx, indices).await
+        self.engine().decommission(ctx, indices).await
     }
     async fn decommission_cancel(&self, ctx: &Ctx, index: i32) -> Result<()> {
-        ErasureServerPools::decommission_cancel(self, ctx, index).await
+        self.engine().decommission_cancel(ctx, index).await
     }
     fn is_decommission_running(&self) -> bool {
-        ErasureServerPools::is_decommission_running(self)
+        self.engine().is_decommission_running()
     }
-    async fn status(&self, _ctx: &Ctx, index: i32) -> Result<PoolStatus> {
-        ErasureServerPools::status(self, _ctx, index).await
+    async fn status(&self, ctx: &Ctx, index: i32) -> Result<PoolStatus> {
+        self.engine().status(ctx, index).await
     }
     async fn reload_pool_meta(&self, ctx: &Ctx) -> Result<()> {
-        ErasureServerPools::reload_pool_meta(self, ctx).await
+        self.engine().reload_pool_meta(ctx).await
     }
 }
 
@@ -30,13 +30,13 @@ impl PoolRebalanceControl for ErasureServerPools {
         ErasureServerPools::init_rebalance_meta(self, ctx, buckets).await
     }
     async fn is_rebalance_started(&self, ctx: &Ctx) -> bool {
-        ErasureServerPools::is_rebalance_started(self, ctx).await
+        self.engine().is_rebalance_started(ctx).await
     }
     fn stop_rebalance(&self) -> Result<()> {
-        ErasureServerPools::stop_rebalance(self)
+        self.engine().stop_rebalance()
     }
     async fn save_rebalance_stats(&self, ctx: &Ctx, pool_idx: usize, options: RebalSaveOpts) -> Result<()> {
-        ErasureServerPools::save_rebalance_stats(self, ctx, pool_idx, options).await
+        self.engine().save_rebalance_stats(ctx, pool_idx, options).await
     }
     async fn load_rebalance_meta(&self, ctx: &Ctx) -> Result<()> {
         ErasureServerPools::load_rebalance_meta(self, ctx).await
@@ -64,6 +64,6 @@ impl PoolInventory for ErasureServerPools {
 
 impl PoolRebalanceRunner for ErasureServerPools {
     fn start_rebalance(&self) {
-        ErasureServerPools::start_rebalance(&self.arc())
+        self.engine().start_rebalance()
     }
 }

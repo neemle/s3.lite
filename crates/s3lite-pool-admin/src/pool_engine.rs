@@ -1,0 +1,86 @@
+//! The administration of the pools as the engine the pool layer calls: the decommission, the rebalance and the background heal of fresh
+//! drives run here, the pool layer holds this engine behind the narrow ports (`PoolEngine`) and `new_erasure_server_pools` builds both.
+#![warn(unused_must_use)]
+use super::*;
+use crate::prelude::*;
+use s3lite_ctx::Ctx;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use std::sync::{Arc, Weak};
+
+/// Builds the server pools over the given endpoints, installs their administration and starts them.
+pub async fn new_erasure_server_pools(ctx: &Ctx, endpoint_server_pools: EndpointServerPools, deps: Arc<ObjectLayerDeps>) -> Result<ObjectLayerParts> {
+    let pools = assemble_server_pools(ctx, endpoint_server_pools, deps.clone()).await?;
+    pools.install_engine(Arc::new(PoolAdministration::new(&pools)));
+    let leader_lock = pools.start(ctx, &deps).await;
+    Ok(ObjectLayerParts { objects: pools, leader_lock })
+}
+
+/// What the pool layer asks of its administration (the pool layer holds it behind `PoolEngine`; the pools own it, it only watches them).
+pub struct PoolAdministration {
+    pools: Weak<ErasureServerPools>,
+}
+
+impl PoolAdministration {
+    pub fn new(pools: &Arc<ErasureServerPools>) -> Self {
+        Self { pools: Arc::downgrade(pools) }
+    }
+
+    fn pools(&self) -> Arc<ErasureServerPools> {
+        self.pools.upgrade().expect("the pools outlive their administration")
+    }
+}
+
+#[async_trait::async_trait]
+impl PoolBackground for PoolAdministration {
+    async fn start_auto_heal(&self) {
+        init_auto_heal(&GLOBAL_CONTEXT, self.pools()).await;
+    }
+
+    async fn restart_decommission(&self, ctx: &Ctx, pool_index: usize) {
+        self.pools().do_decommission_in_routine(ctx, pool_index).await;
+    }
+}
+
+#[async_trait::async_trait]
+impl PoolDecommissionControl for PoolAdministration {
+    async fn decommission(&self, ctx: &Ctx, indices: &[i32]) -> Result<()> {
+        self.pools().decommission_pools(ctx, indices).await
+    }
+    async fn decommission_cancel(&self, ctx: &Ctx, index: i32) -> Result<()> {
+        self.pools().cancel_decommission(ctx, index).await
+    }
+    fn is_decommission_running(&self) -> bool {
+        self.pools().decommission_is_running()
+    }
+    async fn status(&self, ctx: &Ctx, index: i32) -> Result<PoolStatus> {
+        self.pools().decommission_status(ctx, index).await
+    }
+    async fn reload_pool_meta(&self, ctx: &Ctx) -> Result<()> {
+        self.pools().reload_decommission_meta(ctx).await
+    }
+}
+
+#[async_trait::async_trait]
+impl PoolRebalanceControl for PoolAdministration {
+    async fn init_rebalance_meta(&self, ctx: &Ctx, buckets: &[String]) -> Result<String> {
+        self.pools().init_rebalance_meta(ctx, buckets).await
+    }
+    async fn is_rebalance_started(&self, ctx: &Ctx) -> bool {
+        self.pools().rebalance_is_started(ctx).await
+    }
+    fn stop_rebalance(&self) -> Result<()> {
+        self.pools().stop_rebalancing()
+    }
+    async fn save_rebalance_stats(&self, ctx: &Ctx, pool_idx: usize, options: RebalSaveOpts) -> Result<()> {
+        self.pools().persist_rebalance_stats(ctx, pool_idx, options).await
+    }
+    async fn load_rebalance_meta(&self, ctx: &Ctx) -> Result<()> {
+        self.pools().load_rebalance_meta(ctx).await
+    }
+}
+
+impl PoolRebalanceRunner for PoolAdministration {
+    fn start_rebalance(&self) {
+        self.pools().start_rebalancing();
+    }
+}

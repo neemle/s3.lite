@@ -4,14 +4,21 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use super::*;
 
-impl ErasureServerPools {
-    pub fn is_decommission_running(&self) -> bool {
+/// Methods of `ErasureServerPools` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureServerPoolsPoolDecommission1 {
+    fn decommission_is_running(&self) -> bool;
+    async fn decommission_object(&self, ctx: &Ctx, index: usize, bucket: &str, reader: &mut GetObjectReader) -> Result<()>;
+}
+
+impl ErasureServerPoolsPoolDecommission1 for ErasureServerPools {
+    fn decommission_is_running(&self) -> bool {
         // z.poolMetaMutex.RLock() -- poolMeta is guarded by its own lock here
         let metadata = self.pool_meta.read();
         metadata.pools.iter().any(|pool| pool.decommission.as_ref().is_some_and(|decommission| !decommission.complete && !decommission.failed && !decommission.canceled))
     }
 
-    pub async fn decommission_object(&self, ctx: &Ctx, index: usize, bucket: &str, reader: &mut GetObjectReader) -> Result<()> {
+    async fn decommission_object(&self, ctx: &Ctx, index: usize, bucket: &str, reader: &mut GetObjectReader) -> Result<()> {
         let object_info = reader.obj_info.clone();
         let copy = ObjectCopy { pools: self, ctx, bucket, source_pool: index, object_info: &object_info, label: "decommissionObject", part_checksums: true };
         let error = copy.run(reader).await;
@@ -21,17 +28,6 @@ impl ErasureServerPools {
         let audit = MovementAudit { api_name: "DecomCopyData", bucket: &object_info.bucket, object: &object_info.name, version_id: &object_info.version_id };
         audit_log_decom(&self.deps.rt, ctx, audit, error.as_ref().err()).await;
         error
-    }
-}
-
-// versionsSorter sorts FileInfo slices by version.
-//
-//msgp:ignore versionsSorter
-pub struct VersionsSorter<'a>(pub &'a mut Vec<FileInfo>);
-
-impl<'a> VersionsSorter<'a> {
-    pub fn reverse(&mut self) {
-        self.0.sort_by(|left, right| left.mod_time.cmp(&right.mod_time));
     }
 }
 
@@ -55,7 +51,9 @@ impl ErasureObjectsErasureServerPoolDecom1 for ErasureObjects {
     }
 }
 
-impl ErasureServerPools {
+/// Methods of `ErasureServerPools` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureServerPoolsPoolDecommission2 {
     // decommissionPool moves bucket bi out of pool idx. A key below another key
     // ("k/b" under "k") is a directory inside the directory of that key, and the
     // listing does not descend into the directory of an object: a walk sees "k/b"
@@ -63,7 +61,18 @@ impl ErasureServerPools {
     // source versions, so each pass moves the keys that the previous one
     // uncovered. Each repeat needs a version removed from the pool, which takes
     // no new writes, so the repeats end.
-    pub async fn decommission_pool(&self, ctx: &Ctx, index: usize, pool: &Arc<ErasureSets>, bucket_info: &DecomBucketInfo) -> Result<()> {
+    async fn decommission_pool(&self, ctx: &Ctx, index: usize, pool: &Arc<ErasureSets>, bucket_info: &DecomBucketInfo) -> Result<()>;
+}
+
+impl ErasureServerPoolsPoolDecommission2 for ErasureServerPools {
+    // decommissionPool moves bucket bi out of pool idx. A key below another key
+    // ("k/b" under "k") is a directory inside the directory of that key, and the
+    // listing does not descend into the directory of an object: a walk sees "k/b"
+    // only once "k" has left the pool. The walk is repeated while it removes
+    // source versions, so each pass moves the keys that the previous one
+    // uncovered. Each repeat needs a version removed from the pool, which takes
+    // no new writes, so the repeats end.
+    async fn decommission_pool(&self, ctx: &Ctx, index: usize, pool: &Arc<ErasureSets>, bucket_info: &DecomBucketInfo) -> Result<()> {
         loop {
             if let Some(error) = context_error(ctx) {
                 return Err(error);

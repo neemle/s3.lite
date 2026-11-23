@@ -12,7 +12,7 @@ use super::*;
 const ENV_REBALANCE_WORKERS: &str = "_S3LITE_REBALANCE_WORKERS";
 
 // RebalanceWalk moves the versions of the objects of one bucket out of one pool that is being rebalanced.
-struct RebalanceWalk {
+pub struct RebalanceWalk {
     pools: Arc<ErasureServerPools>,
     ctx: Ctx,
     pool_idx: usize,
@@ -21,9 +21,16 @@ struct RebalanceWalk {
     workers: workers::Workers,
 }
 
-impl ErasureServerPools {
+/// Methods of `ErasureServerPools` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureServerPoolsPoolRebalance2 {
     // rebalanceBucket rebalances objects under bucket in poolIdx pool
-    pub async fn rebalance_bucket(self: &Arc<Self>, ctx: &Ctx, bucket: &str, pool_idx: usize) -> Result<()> {
+    async fn rebalance_bucket(self: &Arc<Self>, ctx: &Ctx, bucket: &str, pool_idx: usize) -> Result<()>;
+}
+
+impl ErasureServerPoolsPoolRebalance2 for ErasureServerPools {
+    // rebalanceBucket rebalances objects under bucket in poolIdx pool
+    async fn rebalance_bucket(self: &Arc<Self>, ctx: &Ctx, bucket: &str, pool_idx: usize) -> Result<()> {
         if ctx.is_cancelled() {
             return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
         }
@@ -169,7 +176,7 @@ impl RebalanceWalk {
 }
 
 // How one attempt to move the data of a version went.
-enum Attempt {
+pub enum Attempt {
     Moved,
     // The version is gone, or was overwritten by a client; there is nothing to move.
     Ignored,
@@ -177,7 +184,7 @@ enum Attempt {
 }
 
 // EntryMove moves the versions of one listed object, and remembers what it may retire from the source.
-struct EntryMove<'a> {
+pub struct EntryMove<'a> {
     walk: &'a RebalanceWalk,
     set: &'a ErasureObjects,
     // The key's history in all pools, read once for its versions.
