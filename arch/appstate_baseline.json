@@ -9,7 +9,7 @@
   "app_state_type": 102,
   "hub_concrete": 6,
   "slice_accessor": 0,
-  "slice_field": 437
+  "slice_field": 438
  },
  "s3lite-app": {
   "app_state_type": 5,
@@ -30,10 +30,10 @@
   "slice_field": 13
  },
  "s3lite-iam": {
-  "app_state_type": 0,
-  "hub_concrete": 7,
+  "app_state_type": 2,
+  "hub_concrete": 0,
   "slice_accessor": 0,
-  "slice_field": 46
+  "slice_field": 73
  },
  "s3lite-kernel": {
   "app_state_type": 0,
@@ -55,15 +55,27 @@
  },
  "s3lite-notify-svc": {
   "app_state_type": 6,
-  "hub_concrete": 1,
+  "hub_concrete": 0,
   "slice_accessor": 0,
-  "slice_field": 20
+  "slice_field": 21
+ },
+ "s3lite-pools": {
+  "app_state_type": 25,
+  "hub_concrete": 0,
+  "slice_accessor": 0,
+  "slice_field": 160
  },
  "s3lite-ports": {
   "app_state_type": 0,
   "hub_concrete": 5,
   "slice_accessor": 0,
   "slice_field": 0
+ },
+ "s3lite-replication": {
+  "app_state_type": 49,
+  "hub_concrete": 0,
+  "slice_accessor": 0,
+  "slice_field": 60
  },
  "s3lite-rpc-client": {
   "app_state_type": 0,
@@ -84,10 +96,10 @@
   "slice_field": 1
  },
  "s3lite-service-core": {
-  "app_state_type": 387,
+  "app_state_type": 323,
   "hub_concrete": 2,
   "slice_accessor": 0,
-  "slice_field": 762
+  "slice_field": 526
  },
  "s3lite-services": {
   "app_state_type": 1,
@@ -97,9 +109,9 @@
  },
  "s3lite-site-repl": {
   "app_state_type": 1,
-  "hub_concrete": 1,
+  "hub_concrete": 0,
   "slice_accessor": 0,
-  "slice_field": 83
+  "slice_field": 85
  },
  "s3lite-state": {
   "app_state_type": 4,

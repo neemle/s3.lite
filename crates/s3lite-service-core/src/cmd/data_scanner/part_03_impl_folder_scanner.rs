@@ -184,7 +184,8 @@ impl<'a> FolderScan<'a> {
         }
         let svc = self.scanner.svc;
         let directory = path_join(&[&self.scanner.root, &self.folder.name]);
-        read_dir_fn(&**svc.host, &directory, |entry_name: String, file_mode: FileMode| self.visit_entry(&mut listing, rules, entry_name, file_mode))?;
+        let host: Arc<dyn s3lite_xl_storage::host::XlStorageHost> = svc.host.clone().unwrap_or_else(|| Arc::new(s3lite_xl_storage::host::DefaultXlStorageHost::new()));
+        read_dir_fn(&*host, &directory, |entry_name: String, file_mode: FileMode| self.visit_entry(&mut listing, rules, entry_name, file_mode))?;
         Ok(listing)
     }
 
