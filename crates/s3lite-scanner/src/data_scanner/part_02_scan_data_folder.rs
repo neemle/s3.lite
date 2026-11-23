@@ -101,7 +101,7 @@ impl DataFolderScan {
     fn folder_scanner(&self, ctx: &Ctx, root: String, update_current_path: Arc<dyn Fn(&str) + Send + Sync>) -> FolderScanner {
         let info = &self.cache.info;
         // Healing runs in XL mode unless the cache skips it.
-        let healing = self.svc.rt.is_erasure.load(Ordering::SeqCst) && !info.skip_healing;
+        let healing = self.svc.node.is_erasure() && !info.skip_healing;
         FolderScanner {
             svc: self.svc,
             root,

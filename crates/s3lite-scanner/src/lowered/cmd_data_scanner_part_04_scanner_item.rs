@@ -127,7 +127,7 @@ impl ScannerItem {
                 ..Default::default()
             },
             user_agent: "Scanner".to_string(),
-            host: svc.rt.local_node_name.read().clone(),
+            host: svc.node.local_node_name(),
             resp_elements: details.clone(),
             ..Default::default()
         });

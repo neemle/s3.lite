@@ -150,7 +150,7 @@ impl<'a> FolderScan<'a> {
             self.scanner.svc.sleep(self.ctx, DATA_SCANNER_SLEEP_PER_FOLDER).await;
         }
         let mut listing = self.read_folder(&rules)?;
-        if listing.found_objects && self.scanner.svc.rt.is_erasure.load(Ordering::SeqCst) {
+        if listing.found_objects && self.scanner.svc.node.is_erasure() {
             // If we found an object in erasure mode, we skip subdirs (only datadirs)...
             return Ok(());
         }
@@ -207,7 +207,7 @@ impl<'a> FolderScan<'a> {
     /// Stops the listing when the entry is outside of a valid bucket.
     fn check_bucket(&self, bucket: &str, entry_name: &str) -> Result<()> {
         // The name is below the folder, which is a bucket or below one, so its first element is not empty.
-        if is_reserved_or_invalid_bucket(bucket, false, &self.scanner.svc.rt.sys_dirs()) {
+        if is_reserved_or_invalid_bucket(bucket, false, &self.scanner.svc.node.sys_dirs()) {
             self.debug(format_args!("{} invalid bucket: {bucket}, entry: {entry_name}\n", self.log_prefix));
             return Err(anyhow::Error::new(StorageError::DoneForNow));
         }
@@ -317,7 +317,7 @@ impl<'a> FolderScan<'a> {
             bucket_name: self.scanner.root.clone(),
             object: ObjectInfo { name: prefix_name.to_string(), size: total_folders as i64, ..Default::default() },
             user_agent: "Scanner".to_string(),
-            host: svc.rt.srv_host.read().clone(),
+            host: svc.node.srv_host(),
             ..Default::default()
         });
     }

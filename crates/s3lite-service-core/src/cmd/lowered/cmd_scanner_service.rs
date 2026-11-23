@@ -26,6 +26,8 @@ pub struct ScannerService {
     pub host: &'static Svc<dyn XlStorageHost>,
     /// The topology and mode flags of the node (erasure mode, node name, host).
     pub rt: &'static RuntimeState,
+    /// The facts of the node the scan reads (erasure mode, node name, host) as the narrow ports.
+    pub node: &'static dyn s3lite_ports::hubs::node::NodeFacts,
     /// The trace bus the scan publishes to.
     pub tele: &'static TeleState,
     /// The process state, for the lifecycle, versioning and event contexts the scan acts through.
@@ -36,7 +38,7 @@ impl ScannerService {
     /// The service over a process state.
     pub fn of(app: &'static AppState) -> Self {
         Self { scanner: &app.scanner, heal: &app.heal, leader_lock: &app.infra.leader_lock,
-            host: &app.infra.xl_host, rt: &app.rt, tele: &app.tele, app }
+            host: &app.infra.xl_host, rt: &app.rt, node: &app.rt, tele: &app.tele, app }
     }
 
     /// Sleeps `base` times the scanner sleeper factor and records the time the scanner yielded.
