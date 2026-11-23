@@ -39,7 +39,7 @@ impl ReportAnonymizer {
         let host = app.host_ports();
         ReportAnonymizer {
             strict: query.get_value(ANONYMIZE_PARAM) == ANONYMIZE_STRICT,
-            hosts: HostAnonymizer::of_deployment(app),
+            hosts: HostAnonymizer::of_deployment(app.host_ports()),
             distributed: host.node.is_dist_erasure(),
             local_node_name: host.node.local_node_name(),
         }

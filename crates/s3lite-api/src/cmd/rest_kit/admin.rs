@@ -192,7 +192,7 @@ fn native_handler(app: &'static AppState, name: &'static str, f: Handler) -> Nat
             let request_id = must_get_request_id(started);
             let api = name.rsplit('.').next().unwrap_or(name);
             let api = api.strip_suffix("Handler").unwrap_or(api);
-            let ctx = request_context(app, api, &request, &vars, &request_id);
+            let ctx = request_context(app.host_ports(), api, &request, &vars, &request_id);
             let head = request.head();
             let call = AdminCall::new(app, api, request, (ctx.clone(), vars));
             let claims = must_get_claims_from_head_with(&AuthCtx::of(app), &call.head);
@@ -209,6 +209,6 @@ fn native_handler(app: &'static AppState, name: &'static str, f: Handler) -> Nat
 
 /// The request context of a call: the request info (API name, request id, caller address, host, bucket and object of the
 /// route) that the loggers and the audit read.
-pub(super) fn request_context(app: &AppState, name: &str, rest_request: &RestReq, vars: &StdHashMap<String, String>, request_id: &str) -> Ctx {
-    new_context(app.host_ports(), &rest_request.ctx, &rest_request.head(), &vars.clone().into_iter().collect(), (name, request_id))
+pub(super) fn request_context(host: HostPorts<'static>, name: &str, rest_request: &RestReq, vars: &StdHashMap<String, String>, request_id: &str) -> Ctx {
+    new_context(host, &rest_request.ctx, &rest_request.head(), &vars.clone().into_iter().collect(), (name, request_id))
 }

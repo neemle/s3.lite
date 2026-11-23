@@ -87,15 +87,15 @@ fn a_deployment_names_its_servers_by_pool_and_number() {
         pools.add_entry(PoolEndpoints { endpoints: Endpoints(endpoints), ..Default::default() }).expect("a pool");
     }
     *state.cells.rt.endpoints.write() = pools;
-    let hosts = HostAnonymizer::of_deployment(state);
+    let hosts = HostAnonymizer::of_deployment(state.host_ports());
     let known: Vec<Option<&str>> = ["a:9000", "b:9000", "c:9000", "d:9000"].iter().map(|host| hosts.get(host).map(String::as_str)).collect();
     assert_eq!(known, [Some("pool1.server1:9000"), Some("pool1.server2:9000"), Some("pool2.server3:9000"), Some("pool2.server4:9000")]);
     let single: &'static AppState = Box::leak(Box::new(AppState::new()));
     *single.cells.rt.local_node_name.write() = "10.0.0.1:9000".to_string();
     *single.cells.rt.srv_endpoint.write() = "http://10.0.0.1:9000".to_string();
-    assert_eq!(HostAnonymizer::of_deployment(single).get("10.0.0.1:9000").map(String::as_str), Some("server1"));
+    assert_eq!(HostAnonymizer::of_deployment(single.host_ports()).get("10.0.0.1:9000").map(String::as_str), Some("server1"));
     *single.cells.rt.srv_endpoint.write() = "not a url".to_string();
-    assert_eq!(HostAnonymizer::of_deployment(single).get("10.0.0.1:9000").map(String::as_str), Some("server1"), "an address that is no URL is left out");
+    assert_eq!(HostAnonymizer::of_deployment(single.host_ports()).get("10.0.0.1:9000").map(String::as_str), Some("server1"), "an address that is no URL is left out");
 }
 
 #[test]

@@ -125,8 +125,9 @@ impl<'a> ConfigApplier<'a> {
     }
 
     pub fn store_server_config(&self, server_config: &config::Config, sub_sys: &str) {
-        let _g = self.app.cells.cfg.server_config_mu.write();
-        if let Some(cfg) = self.app.cells.cfg.server_config.write().as_mut() {
+        let cfg = &self.app.cells.cfg;
+        let _g = cfg.server_config_mu.write();
+        if let Some(cfg) = cfg.server_config.write().as_mut() {
             cfg.insert(sub_sys.to_string(), server_config.sub(sub_sys).clone());
         }
     }
@@ -152,6 +153,7 @@ impl<'a> ConfigApplier<'a> {
     }
 
     pub async fn lookup_dns_webhook(&self, ctx: &Ctx) {
+        let cfg = &self.app.cells.cfg;
         let (dns_url, dns_user, dns_pass, error) = match env::lookup_env(config::ENV_DNS_WEBHOOK) {
             Ok((url, user, password)) => (url, user, password, None),
             Err(err) => (String::new(), String::new(), String::new(), Some(err)),
@@ -167,10 +169,10 @@ impl<'a> ConfigApplier<'a> {
             }
             match dns::new_operator_dns(&dns_url, options) {
                 Ok(store) => {
-                    *self.app.cells.cfg.dns_config.write() = Some(store);
+                    *cfg.dns_config.write() = Some(store);
                 }
                 Err(err) => {
-                    *self.app.cells.cfg.dns_config.write() = None;
+                    *cfg.dns_config.write() = None;
                     config_log_if(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {err}")), &[]);
                 }
             }
@@ -178,6 +180,7 @@ impl<'a> ConfigApplier<'a> {
     }
 
     pub async fn lookup_etcd(&self, ctx: &Ctx, server_config: &config::Config) -> etcd::Config {
+        let cfg = &self.app.cells.cfg;
         let etcd_cfg = match etcd::lookup_config(server_config.kv(config::ETCD_SUB_SYS, config::DEFAULT), global_root_ca_ders(self.app.host_ports())) {
             Ok(etcd_config) => etcd_config,
             Err(err) => {
@@ -189,10 +192,10 @@ impl<'a> ConfigApplier<'a> {
             bootstrap_trace_msg(self.app, "initialize etcd store");
             match etcd::new(etcd_cfg.clone()).await {
                 Ok(etcd_config) => {
-                    *self.app.cells.cfg.etcd_client.write() = etcd_config.map(Arc::new);
+                    *cfg.etcd_client.write() = etcd_config.map(Arc::new);
                 }
                 Err(err) => {
-                    *self.app.cells.cfg.etcd_client.write() = None;
+                    *cfg.etcd_client.write() = None;
                     config_log_if(ctx, Some(&anyhow!("Unable to initialize etcd config: {err}")), &[]);
                 }
             }
@@ -234,6 +237,7 @@ impl<'a> ConfigApplier<'a> {
     }
 
     pub fn lookup_site_and_crypto(&self, ctx: &Ctx, server_config: &config::Config) {
+        let cfg = &self.app.cells.cfg;
         let site_cfg = match config::lookup_site(server_config.kv(config::SITE_SUB_SYS, config::DEFAULT), server_config.kv(config::REGION_SUB_SYS, config::DEFAULT)) {
             Ok(site_config) => site_config,
             Err(err) => {
@@ -241,10 +245,10 @@ impl<'a> ConfigApplier<'a> {
                 Default::default()
             }
         };
-        self.app.cells.cfg.site.write().update(site_cfg);
+        cfg.site.write().update(site_cfg);
 
-        self.app.cells.cfg.auto_encryption.store(crypto::lookup_auto_encryption(), Ordering::SeqCst); // Enable auto-encryption if enabled
-        if self.app.cells.cfg.auto_encryption.load(Ordering::SeqCst) && self.host.kms.kms().is_none() {
+        cfg.auto_encryption.store(crypto::lookup_auto_encryption(), Ordering::SeqCst); // Enable auto-encryption if enabled
+        if cfg.auto_encryption.load(Ordering::SeqCst) && self.host.kms.kms().is_none() {
             logger::log_fatal(&anyhow!("no KMS configured"), "S3LITE_KMS_AUTO_ENCRYPTION requires a valid KMS configuration", &[]);
         }
     }
@@ -266,8 +270,9 @@ impl<'a> ConfigApplier<'a> {
 
     /// Replace the in-memory server config (a fresh `newSrvConfig`).
     pub fn set_server_config(&self, server_config: config::Config) {
-        let _g = self.app.cells.cfg.server_config_mu.write();
-        *self.app.cells.cfg.server_config.write() = Some(server_config);
+        let cfg = &self.app.cells.cfg;
+        let _g = cfg.server_config_mu.write();
+        *cfg.server_config.write() = Some(server_config);
     }
 
     pub fn apply_api(&self, apply_args: &ApplyArgs<'_>) {
@@ -284,12 +289,13 @@ impl<'a> ConfigApplier<'a> {
     }
 
     pub fn apply_compress(&self, apply_args: &ApplyArgs<'_>) -> Result<()> {
+        let cfg = &self.app.cells.cfg;
         let cmp_cfg = match compress::lookup_config(apply_args.server_config.kv(config::COMPRESSION_SUB_SYS, config::DEFAULT)) {
             Ok(compression_config) => compression_config,
             Err(error) => return Err(anyhow!("Unable to setup Compression: {error}")),
         };
-        let _g = self.app.cells.cfg.compress_config_mu.lock();
-        *self.app.cells.cfg.compress_config.write() = cmp_cfg;
+        let _g = cfg.compress_config_mu.lock();
+        *cfg.compress_config.write() = cmp_cfg;
         Ok(())
     }
 

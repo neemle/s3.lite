@@ -177,7 +177,7 @@ impl EventArgs {
         let mut elements: HashMap<String, String> = HashMap::from([
             ("x-amz-request-id".to_string(), lookup(&self.resp_elements, "requestId")),
             ("x-amz-id-2".to_string(), lookup(&self.resp_elements, "nodeId")),
-            ("x-minio-origin-endpoint".to_string(), self.origin_endpoint(app)), // s3.lite specific custom elements.
+            ("x-minio-origin-endpoint".to_string(), self.origin_endpoint(app.host_ports())), // s3.lite specific custom elements.
             // Add deployment as part of response elements.
             ("x-minio-deployment-id".to_string(), host.node.deployment_id()),
         ]);
@@ -188,11 +188,11 @@ impl EventArgs {
         elements
     }
 
-    pub fn origin_endpoint(&self, app: &AppState) -> String {
-        let host = app.host_ports();
+    pub fn origin_endpoint(&self, host: HostPorts<'static>) -> String {
+        let host = host;
         let endpoint = host.node.srv_endpoint();
         if endpoint.is_empty() {
-            return get_api_endpoints(app.host_ports())[0].clone();
+            return get_api_endpoints(host)[0].clone();
         }
         endpoint
     }

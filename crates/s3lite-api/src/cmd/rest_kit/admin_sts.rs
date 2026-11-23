@@ -39,7 +39,7 @@ fn sts_handler(app: &'static AppState, (name, api, filter): (&'static str, &'sta
         Box::pin(async move {
             let (started, clock) = (Timestamp::now(), Instant::now());
             let request_id = must_get_request_id(started);
-            let ctx = request_context(app, api, &request, &vars, &request_id);
+            let ctx = request_context(app.host_ports(), api, &request, &vars, &request_id);
             let head = request.head();
             let call = AdminCall::new(app, api, request, (ctx.clone(), vars));
             let (result, claims) = f(call).await;

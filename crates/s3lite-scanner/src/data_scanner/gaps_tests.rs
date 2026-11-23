@@ -21,7 +21,6 @@ use s3lite_types::cmd::StorageError;
 use anyhow::anyhow;
 use crate::cmd::apply_transition_rule;
 use crate::cmd::count_replication_status;
-use crate::cmd::eval_action_from_lifecycle;
 use s3lite_types::reloc::usage_cache::hash_path;
 use crate::cmd::new_transition_state;
 use s3lite_admin_types as admin_types;
