@@ -10,9 +10,9 @@ use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{
-    ActiveWorkerStatUpdate, AuthPorts, BUCKET_REPLICATION_CONFIG, BucketConfigUpdates,
-    HealingTrackerPersist, KmsAccess, PoolDecommissionControl, ReplicationStatsUpdates,
-    SrDepsPorts, ZipIn, buckets, config,
+    ActiveWorkerStatUpdate, AuthPorts, BUCKET_POLICY_CONFIG, BUCKET_REPLICATION_CONFIG,
+    BUCKET_TAGGING_CONFIG, BucketConfigUpdates, HealingTrackerPersist, KmsAccess,
+    PoolDecommissionControl, ReplicationStatsUpdates, SrDepsPorts, ZipIn, buckets, config,
 };
 use s3lite_types::cmd::EndpointsListExt;
 use s3lite_types::cmd::bucket_options::BucketOptions;

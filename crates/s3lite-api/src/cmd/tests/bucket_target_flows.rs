@@ -11,6 +11,7 @@ use s3lite_services::cmd::{
     BucketConfigUpdates, PoolDecommissionControl, RemoteTargetAdministration,
     ReplicationStatsUpdates,
 };
+use s3lite_types::cmd::endpoint;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

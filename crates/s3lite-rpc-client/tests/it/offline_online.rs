@@ -10,6 +10,7 @@ use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::Type as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_types::prelude::Type as _;
+use s3lite_rpc_proto::cmd::{STORAGE_REST_METHOD_HEALTH, STORAGE_REST_PREFIX, STORAGE_REST_VERSION};
 use s3lite_types::cmd::StorageError;
 
 const DISK: &str = "/data/disk1";

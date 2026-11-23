@@ -412,3 +412,11 @@ def snake(name):
 
 def line_count(text):
     return text.count("\n") + (0 if text.endswith("\n") or not text else 1)
+
+
+FMT_ARG = re.compile(r"(?<!\{)\{([A-Za-z_][A-Za-z0-9_]*)(?::[^{}]*)?\}")
+
+
+def fmt_idents(string_text):
+    """identifiers captured by inline format arguments: "{name}" and "{name:?}" """
+    return set(FMT_ARG.findall(string_text))

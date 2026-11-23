@@ -22,8 +22,8 @@ use s3lite_types::reloc::api_errors::{
     MAX_E_CONFIG_JSON_SIZE,
 };
 use s3lite_types::reloc::iam::{
-    EXP_CLAIM, LDAP_ACTUAL_USER, LDAP_USER, LDAP_USER_N, NewServiceAccountOpts, SRV_USERS_SYS_TYPE,
-    UpdateServiceAccountOpts,
+    EXP_CLAIM, LDAP_ACTUAL_USER, LDAP_ATTRIB_PREFIX, LDAP_USER, LDAP_USER_N, NewServiceAccountOpts,
+    SRV_USERS_SYS_TYPE, UpdateServiceAccountOpts,
 };
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

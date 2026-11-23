@@ -1,6 +1,6 @@
 //! Uploads: single PUT (streaming signature, unsigned, buffered), multipart, unknown size and the low level Core API.
 use crate::{ObjectUpload};
-use crate::tests::common::{boxed, client, constant, core, rd};
+use crate::tests::common::{SK, boxed, client, constant, core, rd};
 use super::fake::{Req, Resp};
 use super::memstore::{md5_hex, MemS3};
 use hmac::{Hmac, KeyInit, Mac};

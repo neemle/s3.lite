@@ -427,8 +427,7 @@ use s3lite_logger::internal::store::Store as _;
 // ---- xl.meta: a version chain written, loaded, listed and edited ----
 
 mod xl_meta_logic {
-    use crate::cmd::HIGHWAY_HASH256_S;
-use crate::cmd::storage_datatypes::FileInfo;
+    use crate::cmd::storage_datatypes::FileInfo;
 use crate::cmd::xl_storage_format_v1::{ChecksumInfo, ErasureInfo, ObjectPartInfo};
 use crate::cmd::xl_storage_format_v2::{FileInfoRequest, XlMetaV2};
 use base64::Engine as _;

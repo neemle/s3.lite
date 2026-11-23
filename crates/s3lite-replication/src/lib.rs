@@ -26,6 +26,8 @@ use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
 use s3lite_erasure::prelude::Store as _;
 use s3lite_erasure::prelude::Type as _;
+use s3lite_types::reloc::replication::{OBJECT_LOCK_RETENTION_TIMESTAMP, TAGGING_TIMESTAMP};
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 pub use s3lite_service_core::cmd::*;
 pub use s3lite_request_auth::signed_header_names;
 pub use s3lite_heal::*;

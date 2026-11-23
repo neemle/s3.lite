@@ -18,9 +18,10 @@ use s3lite_service_core::cmd::site_replication_types::SITE_REPLICATOR_SVC_ACC;
 use s3lite_types::reloc::iam::{
     GroupInfo, IAMUserType, IAM_CONFIG_GROUPS_PREFIX, IAM_CONFIG_POLICIES_PREFIX,
     IAM_CONFIG_POLICY_DB_PREFIX, IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX, IAM_CONFIG_STS_PREFIX,
-    IAM_CONFIG_USERS_PREFIX, IamRevision, MappedPolicy, PolicyDoc, REG_USER, STS_USER, SVC_USER,
-    UserIdentity, get_group_info_path, get_mapped_policy_path, get_policy_doc_path,
-    get_user_identity_path, snapshot,
+    IAM_CONFIG_USERS_PREFIX, IAM_GROUP_MEMBERS_FILE, IAM_IDENTITY_FILE, IAM_POLICY_FILE,
+    IamRevision, MappedPolicy, PolicyDoc, REG_USER, STS_USER, SVC_USER, UserIdentity,
+    get_group_info_path, get_mapped_policy_path, get_policy_doc_path, get_user_identity_path,
+    snapshot,
 };
 use base64::Engine as _;
 use crate::ReaderPtr as _;

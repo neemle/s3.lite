@@ -6,6 +6,7 @@ use s3lite_etcd::cmd::ConfigError;
 use s3lite_iam::AuthPorts;
 use s3lite_iam::iam_replication_protocol::IamRevisionProgress;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::{BucketMetadataStore, BucketVersioningQueries, delete_config, read_config, save_config};
 use s3lite_service_core::cmd::hub_ports::{

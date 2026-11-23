@@ -23,6 +23,8 @@ use s3lite_types::cmd::{FileInfo, ObjectInfo, UpdateMetadataOpts, to_object_err}
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::reloc::misc::extract_e_tag;
+use s3lite_types::reloc::replication::TAGGING_TIMESTAMP;
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3lite_xl_storage::cmd::mod_time;
 use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;

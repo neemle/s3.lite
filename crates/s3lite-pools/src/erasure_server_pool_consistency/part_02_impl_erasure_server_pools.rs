@@ -32,7 +32,10 @@ use s3lite_types::cmd::{
     with_object_info,
 };
 use s3lite_types::reloc::ilm::{LC_EVENT_SRC_DECOM, LC_EVENT_SRC_NONE, LcEventSrc, new_lifecycle_audit_event};
-use s3lite_types::reloc::replication::ReplicateDecision;
+use s3lite_types::reloc::replication::{
+    OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP, OBJECT_LOCK_RETENTION_TIMESTAMP, ReplicateDecision,
+};
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -17,7 +17,7 @@ import collections
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from index import Index, read  # noqa: E402
-from rsx import scan, parse_items, parse_use, match_close, snake, line_count  # noqa: E402
+from rsx import scan, parse_items, parse_use, match_close, snake, line_count, fmt_idents  # noqa: E402
 
 REPO = os.environ.get("HUBS_REPO", os.getcwd()).replace(chr(92), "/")
 KEYWORDS = {"as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let",
@@ -33,12 +33,17 @@ NAMED = ("fn", "struct", "enum", "union", "trait", "type", "const", "static")
 
 def names_in(text):
     """(names, tails, macros): identifiers a piece of source uses (see unglob.used_names)"""
-    toks = [t for t in scan(text, keep_comments=False) if t.k in ("id", "p")]
+    toks = [t for t in scan(text, keep_comments=False) if t.k in ("id", "p", "st")]
     n = len(toks)
     names, tails, macros = set(), set(), set()
     skip_until = -1
     for i, t in enumerate(toks):
-        if t.s < skip_until or t.k != "id":
+        if t.s < skip_until:
+            continue
+        if t.k == "st":
+            names |= fmt_idents(t.t)
+            continue
+        if t.k != "id":
             continue
         if t.t == "use" and (i == 0 or toks[i - 1].t != "::"):
             j = i

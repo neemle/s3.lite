@@ -1,8 +1,6 @@
 //! PORT OF go-src/cmd/object-api-interface.go (397 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use s3lite_types::reloc::replication::REPLICATION_STATUS;
-use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use crate::cmd::engine_vocab::{
     DeleteAllMatch, DeleteAllResult, ObjectLockState, ObjectMetaEncryptFn, ReplicaContentGuardFn,
     RestoreOwner, RestoreRequestStatus, SRBucketDeleteOp,
@@ -21,9 +19,10 @@ use s3lite_types::reloc::ilm::{LcAuditEvent, RestoreObjectRequest};
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::readers::{GetObjectReader, PutObjReader};
 use s3lite_types::reloc::replication::{
-    ReplicateDecision, ReplicationState, VersionPurgeStatusType, replication_statuses_map,
-    version_purge_statuses_map,
+    REPLICATION_STATUS, ReplicateDecision, ReplicationState, VersionPurgeStatusType,
+    replication_statuses_map, version_purge_statuses_map,
 };
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3lite_types::reloc::usage::{DeletedObject, ObjectToDelete};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

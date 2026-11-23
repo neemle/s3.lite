@@ -22,7 +22,10 @@ use s3lite_service_core::cmd::hub_ports::{
 use s3lite_service_core::cmd::logging::repl_log_once_if;
 use s3lite_service_core::cmd::replication_types::{ReplicatedTargetInfo, TargetClient, get_replication_config};
 use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo, ReplicateObjectInfo, rfc3339_nano};
-use s3lite_types::reloc::replication::{ReplicateDecision, target_reset_header};
+use s3lite_types::reloc::replication::{
+    REPLICATION_STATUS, REPLICATION_TIMESTAMP, ReplicateDecision, target_reset_header,
+};
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

@@ -1,6 +1,5 @@
 //! The msgp codecs of the wire types: every codec encodes, decodes to the same bytes, leaves what follows its value,
 //! rejects every strict prefix of its encoding, and the map codecs skip fields they do not know.
-use crate::cmd::HIGHWAY_HASH256_S;
 use crate::cmd::bucket_stats::{
     BucketReplicationStat, BucketReplicationStats, BucketStats, BucketStatsMap, ReplQNodeStats,
     ReplicationLatency, ReplicationQueueStats,

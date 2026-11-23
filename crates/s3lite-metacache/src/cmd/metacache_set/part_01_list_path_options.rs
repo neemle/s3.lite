@@ -11,6 +11,7 @@ use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::cmd::FileInfo;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3lite_types::reloc::usage_cache::ReplicationConfig;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

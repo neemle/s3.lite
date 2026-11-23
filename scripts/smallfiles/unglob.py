@@ -15,7 +15,7 @@ import collections
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from index import Index, Ent, read  # noqa: E402
-from rsx import scan, parse_use  # noqa: E402
+from rsx import scan, parse_use, fmt_idents  # noqa: E402
 
 REPO = os.environ.get("HUBS_REPO", os.getcwd()).replace(chr(92), "/")
 LINE = 120
@@ -58,7 +58,7 @@ def used_names(m, ix):
         if c.inline and c.file == m.file and c.decl_item is not None:
             skip.append((c.decl_item.start, c.decl_item.end))
     use_ranges = [(it.start, it.end) for it in m.items if it.kind == "use"]
-    toks = [t for t in m.toks if m.lo <= t.s and t.e <= m.hi and t.k in ("id", "p")]
+    toks = [t for t in m.toks if m.lo <= t.s and t.e <= m.hi and t.k in ("id", "p", "st")]
     toks_all = toks
     names = set()
     tails = set()
@@ -70,6 +70,9 @@ def used_names(m, ix):
         if t.s < in_use_until:
             continue
         if any(a <= t.s < b for a, b in skip):
+            continue
+        if t.k == "st":
+            names |= fmt_idents(t.t)
             continue
         if t.k != "id":
             continue

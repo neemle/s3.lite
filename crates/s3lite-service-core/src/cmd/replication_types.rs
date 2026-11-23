@@ -19,8 +19,9 @@ use s3lite_types::reloc::api_errors::APIError;
 use s3lite_types::reloc::readers::GetObjectReader;
 use s3lite_types::reloc::replication::{
     OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP, OBJECT_LOCK_RETENTION_TIMESTAMP,
-    REPLICATION_SSEC_CHECKSUM_HEADER, VersionPurgeStatusType, equals,
+    REPLICATION_SSEC_CHECKSUM_HEADER, TAGGING_TIMESTAMP, VersionPurgeStatusType, equals,
 };
+use s3lite_types::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
 use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

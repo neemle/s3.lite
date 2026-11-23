@@ -1,4 +1,5 @@
 use s3lite_host_ports::host::HostPorts;
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

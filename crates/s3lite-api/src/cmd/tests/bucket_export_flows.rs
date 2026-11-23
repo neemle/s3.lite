@@ -9,12 +9,13 @@ use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{
-    ActiveWorkerStatUpdate, BUCKET_LIFECYCLE_CONFIG, BUCKET_POLICY_CONFIG,
+    ActiveWorkerStatUpdate, BUCKET_CORS_CONFIG, BUCKET_LIFECYCLE_CONFIG, BUCKET_POLICY_CONFIG,
     BUCKET_QUOTA_CONFIG_FILE, BUCKET_REPLICATION_CONFIG, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG,
-    BUCKET_VERSIONING_CONFIG, BucketConfigUpdates, BucketMetadataRegistry, HealingTrackerPersist,
-    OBJECT_LOCK_CONFIG, PoolDecommissionControl, ReplicationStatsUpdates, SrDepsPorts,
-    TierConfigEditing, ZipIn, config,
+    BUCKET_TARGETS_FILE, BUCKET_VERSIONING_CONFIG, BucketConfigUpdates, BucketMetadataRegistry,
+    HealingTrackerPersist, OBJECT_LOCK_CONFIG, PoolDecommissionControl, ReplicationStatsUpdates,
+    SrDepsPorts, TierConfigEditing, ZipIn, config,
 };
+use s3lite_types::cmd::endpoint;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

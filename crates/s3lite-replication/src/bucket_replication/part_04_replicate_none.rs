@@ -3,6 +3,8 @@ use crate::bucket_replication::part_03_replicate_delete_to_target::REPLICATE_MET
 use s3lite_service_core::cmd::strings_has_prefix_fold;
 use s3lite_service_core::cmd::replication_types::{CaseInsensitiveMap, ObjectRetentionGetter, ReplicationAction};
 use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::reloc::replication::{OBJECT_LOCK_RETENTION_TIMESTAMP, TAGGING_TIMESTAMP};
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use crate::ReaderPtr as _;

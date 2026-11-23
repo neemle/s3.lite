@@ -6,8 +6,8 @@ use crate::cmd::healthcheck_router::{HEALTH_CHECK_CLUSTER_PATH, HEALTH_CHECK_CLU
 use crate::cmd::peer_rest_server::reply;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_services::cmd::{
-    AppState, AuthPorts, HEALTH_CHECK_LIVENESS_PATH, HEALTH_CHECK_READINESS_PATH,
-    PoolDecommissionControl, SrDepsPorts, TierLookup, iam,
+    AppState, AuthPorts, HEALTH_CHECK_LIVENESS_PATH, HEALTH_CHECK_PATH_PREFIX,
+    HEALTH_CHECK_READINESS_PATH, PoolDecommissionControl, SrDepsPorts, TierLookup, iam,
 };
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

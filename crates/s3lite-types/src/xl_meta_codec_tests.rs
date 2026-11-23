@@ -1,6 +1,5 @@
 //! The msgp codecs of the xl.meta types: every codec encodes, decodes to the same bytes, leaves what follows its value,
 //! rejects every strict prefix of its encoding, and the map codecs skip fields they do not know.
-use crate::cmd::HIGHWAY_HASH256_S;
 use crate::cmd::xl_storage_format_v1::{
     ChecksumInfo, ErasureInfo, ObjectPartInfo, StatInfo, XlMetaV1Object, XlMetaV1ObjectSrv,
 };
@@ -14,7 +13,7 @@ use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use crate::codec_check_tests::{check_codec, Encoded};
-use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, marker, version_bytes};
+use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, legacy_object, marker, version_bytes};
 use indexmap::IndexMap;
 use s3lite_msgp as msgp;
 use s3lite_time::Timestamp;

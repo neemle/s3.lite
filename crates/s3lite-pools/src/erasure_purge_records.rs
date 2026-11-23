@@ -23,7 +23,7 @@ use s3lite_service_core::cmd::logging::repl_log_if;
 use s3lite_service_core::cmd::replication_types::get_replication_config;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::cmd::bucket_options::BucketOptions;
-use s3lite_types::reloc::misc::MAX_OBJECT_LIST;
+use s3lite_types::reloc::misc::{BUCKET_META_PREFIX, MAX_OBJECT_LIST};
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;

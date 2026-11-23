@@ -15,7 +15,11 @@ use s3lite_service_core::cmd::{AppState, BucketVersioningQueries, clone_mss};
 use s3lite_service_core::cmd::hub_ports::{NotificationTargets, TierLookup};
 use s3lite_service_core::cmd::replication_types::{ReplicatedTargetInfo, ResyncOpts};
 use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo, ReplicateObjectInfo};
-use s3lite_types::reloc::replication::{ReplicateDecision, ReplicationState, target_reset_header};
+use s3lite_types::reloc::replication::{
+    REPLICATION_RESET, REPLICATION_TIMESTAMP, ReplicateDecision, ReplicationState,
+    target_reset_header,
+};
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3lite_types::reloc::usage::{ObjectToDelete, ObjectV};
 use s3lite_types::reloc::usage_cache::ReplicationConfig;
 use s3lite_xl_storage::cmd::rename;

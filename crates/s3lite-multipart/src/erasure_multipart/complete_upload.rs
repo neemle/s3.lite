@@ -34,7 +34,8 @@ use s3lite_types::cmd::{
     missing_part_checksum, to_object_err,
 };
 use s3lite_types::reloc::locking::LockContext;
-use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;
+use s3lite_types::reloc::replication::{REPLICATION_SSEC_CHECKSUM_HEADER, TAGGING_TIMESTAMP};
+use s3lite_types::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

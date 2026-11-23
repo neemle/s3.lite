@@ -1,7 +1,6 @@
 //! The older encodings of an xl.meta that are still read: the version headers of format versions 1 and 2, the version
 //! entries of metadata version 1, the xl.json of the first format, and the repairs a load applies to files that older
 //! releases wrote.
-use crate::cmd::HIGHWAY_HASH256_S;
 use crate::cmd::storage_errors::StorageError;
 use crate::cmd::xl_storage_format_v1::{
     ChecksumInfo, ErasureInfo, ObjectPartInfo, XlMetaV1Object, is_xl_meta_erasure_info_valid,

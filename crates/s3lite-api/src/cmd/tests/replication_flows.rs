@@ -13,6 +13,7 @@ use s3lite_services::cmd::{
     BucketConfigUpdates, HealingTrackerPersist, ObjectIO, PoolDecommissionControl,
     RemoteTargetAdministration, ReplicationStatsUpdates, SrDepsPorts, metrics,
 };
+use s3lite_types::cmd::endpoint;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -10,6 +10,7 @@ use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
 use s3lite_batch::batch_policy_port::BatchPolicySnapshotHandle;
 use s3lite_ilm::ExpiryOp;
 use s3lite_ports::ports::iam::IAMStorageAPI;

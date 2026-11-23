@@ -11,6 +11,8 @@ use s3lite_service_core::cmd::replication_types::{
 };
 use s3lite_types::cmd::{ObjectInfo, ReplicateObjectInfo, is_err_method_not_allowed};
 use s3lite_types::reloc::api_errors::{ERROR_CODES, ERR_SSE_ENCRYPTED_OBJECT};
+use s3lite_types::reloc::replication::{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP, OBJECT_LOCK_RETENTION_TIMESTAMP};
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

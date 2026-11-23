@@ -30,8 +30,11 @@ use s3lite_types::cmd::{
     ReplicateObjectInfo, is_err_invalid_range,
 };
 use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_NONE};
-use s3lite_types::reloc::replication::{ReplicateDecision, equals, replication_statuses_map, version_purge_statuses_map};
-use s3lite_types::reloc::reserved::ACCESS_DIRECTIVE;
+use s3lite_types::reloc::replication::{
+    REPLICATION_TIMESTAMP, ReplicateDecision, equals, replication_statuses_map,
+    version_purge_statuses_map,
+};
+use s3lite_types::reloc::reserved::{ACCESS_DIRECTIVE, RESERVED_METADATA_PREFIX_LOWER};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

@@ -10,7 +10,7 @@ use s3lite_iam::AuthPorts;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_service_core::cmd::{BucketMetadataRegistry, ZipOut, batch};
+use s3lite_service_core::cmd::{BucketMetadataRegistry, COMMIT_ID, RELEASE_TAG, SRV_UA_NAME, ZipOut, batch};
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, TierLookup};
 use s3lite_types::cmd::{EndpointsListExt, InsufficientWriteQuorum};
 use s3lite_xl_storage::host::XlStorageHost;

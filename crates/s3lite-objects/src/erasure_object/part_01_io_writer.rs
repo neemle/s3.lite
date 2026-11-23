@@ -32,6 +32,8 @@ use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::misc::must_get_uuid;
 use s3lite_types::reloc::readers::GetObjectReader;
+use s3lite_types::reloc::replication::TAGGING_TIMESTAMP;
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_xl_storage::cmd::{MetaTarget, mod_time, open};
 use base64::Engine as _;

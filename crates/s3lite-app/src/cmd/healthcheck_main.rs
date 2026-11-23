@@ -8,7 +8,7 @@ use s3lite_services::cmd::{
     AppState, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
     BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, ConfigDirectories,
     HEALTH_CHECK_LIVENESS_PATH, HEALTH_CHECK_PATH_PREFIX, HEALTH_CHECK_READINESS_PATH,
-    LifecycleSysHandle, PRIVATE_KEY_FILE, PUBLIC_CERT_FILE, PoolDecommissionControl,
+    LifecycleSysHandle, PRIVATE_KEY_FILE, PUBLIC_CERT_FILE, PoolDecommissionControl, RELEASE_TAG,
     ReplicationStatsReports, cfg, is_file,
 };
 use s3lite_types::cmd::HTTPRangeSpecMethods;

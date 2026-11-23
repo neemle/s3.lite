@@ -1,5 +1,6 @@
 //! Small functions of the services that take plain inputs: the object errors the answers of a target convert to, the words
 //! of the encoded user metadata headers, the checks of a request head, and the transports a configuration builds.
+use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
 use s3lite_service_core::cmd::{
     AppState, GLOBAL_MAX_OBJECT_SIZE, error_resp_to_object_error, get_resource, go_uuid_parse_err,
     has_space_be, is_err_ignored, is_file, is_max_object_size,

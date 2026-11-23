@@ -2,6 +2,8 @@ use s3lite_time::Timestamp;
 use chrono::{DateTime, Utc};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::reloc::replication::TAGGING_TIMESTAMP;
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

@@ -12,7 +12,7 @@ use s3lite_types::reloc::api_errors::{
     ERROR_CODES, ERR_ADMIN_CONFIG_BAD_JSON, ERR_ADMIN_LDAP_EXPECTED_LOGIN_NAME,
     ERR_ADMIN_LDAP_NOT_ENABLED, ERR_ADMIN_NO_SUCH_USER, MAX_E_CONFIG_JSON_SIZE,
 };
-use s3lite_types::reloc::iam::{LDAP_ACTUAL_USER, LDAP_USER, LDAP_USER_N, NewServiceAccountOpts};
+use s3lite_types::reloc::iam::{LDAP_ACTUAL_USER, LDAP_ATTRIB_PREFIX, LDAP_USER, LDAP_USER_N, NewServiceAccountOpts};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

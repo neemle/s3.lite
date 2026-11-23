@@ -8,6 +8,7 @@ use s3lite_service_core::internal;
 use s3lite_service_core::cmd::{PoolObjInfo, lock_revision_time};
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::replication::{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP, OBJECT_LOCK_RETENTION_TIMESTAMP};
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
