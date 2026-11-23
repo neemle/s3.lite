@@ -426,7 +426,7 @@ impl<'a> CompleteUpload<'a> {
 
         // Save the final object size and modtime.
         file_info.size = totals.size;
-        file_info.mod_time = if timestamp_is_zero(&self.options.m_time) { utc_now() } else { self.options.m_time };
+        file_info.mod_time = if timestamp_is_zero(&self.options.m_time) { self.set.deps.clock.now() } else { self.options.m_time };
 
         // Save successfully calculated md5sum.
         // for replica, newMultipartUpload would have already sent the replication ETag

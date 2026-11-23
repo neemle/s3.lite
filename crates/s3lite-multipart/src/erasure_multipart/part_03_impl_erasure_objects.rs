@@ -218,7 +218,7 @@ impl ErasureObjectsErasureMultipart4 for ErasureObjects {
 
         // Fill all the necessary metadata.
         // Update `xl.meta` content on each disks.
-        let mod_time = if timestamp_is_zero(&options.m_time) { utc_now() } else { options.m_time };
+        let mod_time = if timestamp_is_zero(&options.m_time) { self.deps.clock.now() } else { options.m_time };
         for metadata in &mut parts_metadata {
             (metadata.fresh, metadata.mod_time, metadata.metadata) = (true, mod_time, user_defined.clone());
         }

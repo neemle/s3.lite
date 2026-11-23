@@ -31,6 +31,8 @@ s3lite_state::state_struct! {
         let mut g = c.mu.write();
         g.list_quorum = "strict".to_string();
         g.root_access = true;
+        // the snapshot that the views read starts with the same values as the fields behind the lock
+        c.published.publish(g.clone());
     }
     c
 });

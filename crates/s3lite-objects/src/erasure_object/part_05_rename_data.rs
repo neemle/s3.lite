@@ -227,7 +227,7 @@ impl ErasureObjects {
         let encoding = write.encode(reader, &online_disks).await?;
         let index = options.index_cb.as_ref().map(|callback| callback()).unwrap_or_default();
 
-        let mod_time = utc_now();
+        let mod_time = self.deps.clock.now();
         let actual_size = reader.reader.actual_size();
         for ((disk, metadata), shard) in online_disks.iter_mut().zip(parts_metadata.iter_mut()).zip(encoding.shards) {
             match shard {
