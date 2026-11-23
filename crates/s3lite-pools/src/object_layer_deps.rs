@@ -226,9 +226,7 @@ impl ObjectLayerParts {
     /// Publishes the parts in the process state: the leader lock first, then the object layer (so that a reader that
     /// sees the object layer finds the leader lock), and returns the object layer.
     pub fn install(self, app: &'static AppState) -> Arc<dyn ObjectLayer> {
-        // the heal queue and the batch metrics are what the object layer reports to (idempotent: a state that has them keeps them)
         install_heal(app);
-        install_batch(app);
         *app.infra.leader_lock.write() = Some(self.leader_lock);
         let pools: Arc<dyn PoolsHandle> = self.objects.clone();
         *app.infra.pools.write() = Some(pools);

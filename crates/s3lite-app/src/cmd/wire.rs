@@ -54,7 +54,7 @@ fn wire_cluster_systems(app: App, ctx: &Ctx) {
 
     // The heal queue and the batch job metrics.
     install_heal(app);
-    install_batch(app);
+    install_batch(&app.batch);
 }
 
 /// Policy, lifecycle, encryption, object lock, quota and versioning subsystems.

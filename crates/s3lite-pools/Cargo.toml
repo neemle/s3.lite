@@ -9,7 +9,6 @@ publish = false
 
 [dependencies]
 s3lite-service-core = { path = "../s3lite-service-core" }
-s3lite-batch = { path = "../s3lite-batch" }
 s3lite-heal = { path = "../s3lite-heal" }
 s3lite-ilm = { path = "../s3lite-ilm" }
 s3lite-scanner = { path = "../s3lite-scanner" }
@@ -65,6 +64,7 @@ dirs = { workspace = true }
 which = { workspace = true }
 
 [dev-dependencies]
+s3lite-batch = { path = "../s3lite-batch" }
 tokio = { workspace = true, features = ["full", "test-util"] }
 
 [lints]
