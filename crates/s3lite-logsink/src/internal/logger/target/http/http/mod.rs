@@ -11,6 +11,7 @@ mod log_once_fn;
 mod block_batch;
 mod config;
 mod target;
+mod target_stores;
 mod target_start_log;
 
 pub(crate) use constants::LOG_CH_LOCK;

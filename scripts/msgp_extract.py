@@ -16,7 +16,7 @@ NORM = re.compile(r'[^a-z0-9]')
 # Go fields that never travel (function values) and generated files that are written by hand as a whole (they carry
 # their own primitives): neither is part of the model.
 UNSERIALIZED = re.compile(r'^func\(')
-HAND_FILES = ('crates/s3lite-grid/src/internal/grid/msg_gen.rs',)
+HAND_FILES = ('crates/s3lite-grid/src/internal/grid/msg_gen.rs', 'crates/s3lite-grid/src/internal/grid/msg_gen/mod.rs')
 
 # types whose codec the tree has no `impl` of yet (so the file cannot be found by it)
 HOST_HINTS = {'rebalanceMetrics': 'crates/s3lite-services/src/cmd/erasure_server_pool_rebalance_gen.rs'}
