@@ -34,14 +34,14 @@ use s3s::dto::{PutObjectInput, PutObjectOutput, StreamingBlob};
 use s3s::{S3Request, S3Response, S3Result, TrailingHeaders};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use crate::put::constants::MIN_COMPRESSIBLE_SIZE;
+use crate::put::MIN_COMPRESSIBLE_SIZE;
 use crate::put::put_functions::{checked_size, compress, hashed, metadata_of, payload_sha256, precheck, put_opts, trailer_slot};
-use crate::put::origin::Origin;
-use crate::put::pipeline::Pipeline;
-use crate::put::input::Input;
-use crate::put::compression::Compression;
-use crate::put::hash_mode::HashMode;
-use crate::put::trailers::Trailers;
+use crate::put::Origin;
+use crate::put::Pipeline;
+use crate::put::Input;
+use crate::put::Compression;
+use crate::put::HashMode;
+use crate::put::Trailers;
 
 pub(super) struct Job {
     pub(super) origin: Origin,

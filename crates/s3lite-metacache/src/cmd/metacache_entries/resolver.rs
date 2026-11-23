@@ -18,7 +18,7 @@ use crate::domain::kernel::pathx;
 use crate::pkg::console;
 use futures::future::BoxFuture;
 use tokio::sync::mpsc::{Receiver, Sender};
-use crate::cmd::metacache_entries::meta_cache_entry::MetaCacheEntry;
+use crate::cmd::metacache_entries::MetaCacheEntry;
 
 // Resolver is the callback of `mergeEntryChannelsWithResolver` that resolves a group of entries with the same name.
 pub(super) type Resolver<'a, 'r> =

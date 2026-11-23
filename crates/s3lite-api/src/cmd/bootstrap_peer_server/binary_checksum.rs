@@ -8,11 +8,11 @@ use crate::pkg::{env, set};
 use crate::internal::{grid, logger};
 use s3lite_kernel::pkg::envname;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
-use crate::cmd::bootstrap_peer_server::bootstrap_rest_server::BootstrapRESTServer;
-use crate::cmd::bootstrap_peer_server::server_system_config::ServerSystemConfig;
+use crate::cmd::bootstrap_peer_server::BootstrapRESTServer;
+use crate::cmd::bootstrap_peer_server::ServerSystemConfig;
 use crate::cmd::bootstrap_peer_server::constants::{BINARY_CHECKSUM, BOOTSTRAP_GO_CHECKSUM_ENV, SERVER_VERIFY_HANDLER, SKIP_ENVS};
-use crate::cmd::bootstrap_peer_server::bootstrap_rest_client::BootstrapRESTClient;
-use crate::cmd::bootstrap_peer_server::verification_findings::VerificationFindings;
+use crate::cmd::bootstrap_peer_server::BootstrapRESTClient;
+use crate::cmd::bootstrap_peer_server::VerificationFindings;
 use crate::cmd::bootstrap_peer_server::peer_verification::PeerVerification;
 
 // helper for Go's %v formatting of a string slice

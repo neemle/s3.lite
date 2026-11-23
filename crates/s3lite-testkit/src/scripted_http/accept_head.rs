@@ -1,10 +1,10 @@
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use crate::scripted_http::req::Req;
-use crate::scripted_http::resp::Resp;
-use crate::scripted_http::handler::Handler;
-use crate::scripted_http::request_log::RequestLog;
+use crate::scripted_http::Req;
+use crate::scripted_http::Resp;
+use crate::scripted_http::Handler;
+use crate::scripted_http::RequestLog;
 
 /// Serves every accepted connection of `listener` on its own task, until the listener fails.
 pub(super) async fn accept_loop(listener: TcpListener, handler: Arc<Handler>, log: RequestLog) {

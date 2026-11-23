@@ -3,7 +3,7 @@ use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-use crate::cmd::xl_storage_meta_inline::constants::XL_META_INLINE_DATA_VER;
+use crate::cmd::xl_storage_meta_inline::XL_META_INLINE_DATA_VER;
 use crate::cmd::xl_storage_meta_inline::xl_storage_meta_inline_functions::{collect_keys, inline_data_error, read_entry, remove_key_matcher};
 
 // xlMetaInlineData is serialized data in [string][]byte pairs.

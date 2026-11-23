@@ -2,10 +2,10 @@
 
 #![warn(unused_must_use)]
 
-mod go_duration;
-mod go_bytes;
-mod go_headers;
-mod sorted_map;
+pub mod go_duration;
+pub(crate) mod go_bytes;
+pub(crate) mod go_headers;
+pub(crate) mod sorted_map;
 mod trace_type;
 mod constants;
 mod trace_info;

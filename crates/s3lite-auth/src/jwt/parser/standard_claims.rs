@@ -5,8 +5,8 @@ use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
 use base64::Engine;
-use crate::jwt::parser::jwtgo::jwtgo;
-use crate::jwt::parser::jsonparser::jsonparser;
+use crate::jwt::parser::jwtgo;
+use crate::jwt::parser::jsonparser;
 use crate::jwt::parser::claims_token::{claim_number, claim_string};
 
 // StandardClaims are basically standard claims with "accessKey"

@@ -7,7 +7,7 @@ use std::fmt;
 use std::sync::Arc;
 
 /// A visitor that accepts whatever shape the document has.
-struct Any;
+pub(super) struct Any;
 
 impl<'de> Visitor<'de> for Any {
     type Value = ();

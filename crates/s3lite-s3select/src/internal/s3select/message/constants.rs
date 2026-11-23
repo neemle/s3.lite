@@ -10,7 +10,7 @@ use crate::prelude::Result;
 use std::time::Duration;
 use std::io::Write;
 use tokio::time::{Instant, interval_at};
-use crate::internal::s3select::message::message_len::payload_len_for_msg_len;
+use crate::internal::s3select::message::payload_len_for_msg_len;
 
 // Refer genRecordsHeader().
 pub(crate) static RECORDS_HEADER: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:content-type\x07\x00\x18application/octet-stream\x0b:event-type\x07\x00\x07Records";

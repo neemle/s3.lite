@@ -8,10 +8,10 @@ use crate::pkg::{env, set};
 use crate::internal::{grid, logger};
 use s3lite_kernel::pkg::envname;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
-use crate::cmd::bootstrap_peer_server::server_system_config::ServerSystemConfig;
+use crate::cmd::bootstrap_peer_server::ServerSystemConfig;
 use crate::cmd::bootstrap_peer_server::binary_checksum::{get_server_system_cfg, new_bootstrap_rest_clients, waiting_messages};
-use crate::cmd::bootstrap_peer_server::bootstrap_rest_client::BootstrapRESTClient;
-use crate::cmd::bootstrap_peer_server::verification_findings::VerificationFindings;
+use crate::cmd::bootstrap_peer_server::BootstrapRESTClient;
+use crate::cmd::bootstrap_peer_server::VerificationFindings;
 
 /// The check of the server configuration against the peers at start-up: it asks them in rounds until at least half of
 /// them are online with a configuration that matches.

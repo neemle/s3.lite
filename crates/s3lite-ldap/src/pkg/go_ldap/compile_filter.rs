@@ -110,7 +110,7 @@ pub(super) fn decode_escaped_symbols(source: &str) -> Result<Vec<u8>> {
 }
 
 // hexPair - the byte of two hex digits, or the hex.InvalidByteError text of the first bad one.
-fn hex_pair(high_char: u8, low_char: u8) -> Result<u8> {
+pub(crate) fn hex_pair(high_char: u8, low_char: u8) -> Result<u8> {
     match (hexval(high_char), hexval(low_char)) {
         (Some(high), Some(low)) => Ok(high << 4 | low),
         (high, _) => {

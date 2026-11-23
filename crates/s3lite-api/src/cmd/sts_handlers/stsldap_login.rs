@@ -18,13 +18,13 @@ use crate::admin_types;
 use s3lite_ctx::Ctx;
 use sha2::{Digest, Sha256};
 use crate::cmd::sts_handlers::constants::{CLIENT_CERTIFICATE, CLIENT_GRANTS, CUSTOM_TOKEN_IDENTITY, LDAP_IDENTITY, STS_ACTION, STS_API_VERSION, STS_LDAP_PASSWORD, STS_LDAP_USERNAME, STS_TOKEN, STS_VERSION, STS_WEB_IDENTITY_TOKEN, WEB_IDENTITY};
-use crate::cmd::sts_handlers::sts_claims::StsClaims;
-use crate::cmd::sts_handlers::sts_api_handlers::StsAPIHandlers;
-use crate::cmd::sts_handlers::sts_ldap_login_rate_limiter::StsLDAPLoginRateLimiter;
-use crate::cmd::sts_handlers::sts_ldap_login_reservation::StsLDAPLoginReservation;
-use crate::cmd::sts_handlers::sts_ldap_login_key_limiter_set_inner::StsLDAPLoginKeyLimiterSetInner;
-use crate::cmd::sts_handlers::sts_ldap_login_key_limiter_set::StsLDAPLoginKeyLimiterSet;
-use crate::cmd::sts_handlers::sts_ldap_error::StsLdapError;
+use crate::cmd::sts_handlers::StsClaims;
+use crate::cmd::sts_handlers::StsAPIHandlers;
+use crate::cmd::sts_handlers::StsLDAPLoginRateLimiter;
+use crate::cmd::sts_handlers::StsLDAPLoginReservation;
+use crate::cmd::sts_handlers::StsLDAPLoginKeyLimiterSetInner;
+use crate::cmd::sts_handlers::StsLDAPLoginKeyLimiterSet;
+use crate::cmd::sts_handlers::StsLdapError;
 
 /// A form post without query parameters (the AssumeRole family that reads its parameters from the body).
 fn form_post_without_query(request: &RouteReq) -> bool {

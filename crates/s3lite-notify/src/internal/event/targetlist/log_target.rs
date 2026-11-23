@@ -10,8 +10,8 @@ use tokio_util::sync::CancellationToken;
 use crate::internal::{logger, store};
 use s3lite_ctx::Ctx;
 use crate::internal::event::targetlist::constants::{LOG_SUBSYS, MAX_CONCURRENT_ASYNC_SEND};
-use crate::internal::event::targetlist::target_list::TargetList;
-use crate::internal::event::targetlist::async_event::AsyncEvent;
+use crate::internal::event::targetlist::TargetList;
+use crate::internal::event::targetlist::AsyncEvent;
 
 // Logs (once) a failure of the target `id`, tagged with its ID.
 pub(super) fn log_target_error(id: &TargetID, err: &Error) {

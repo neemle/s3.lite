@@ -9,12 +9,12 @@ use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
 use crate::pkg::go_ldap::constants_scope::{ERROR_NETWORK, LDAP_RESULT_CONNECT_ERROR};
 use crate::pkg::go_ldap::error_fold::{decode_ber_value, hex_byte, new_error, strip_leading_and_trailing_spaces};
-use crate::pkg::go_ldap::attribute_type_and_value::AttributeTypeAndValue;
-use crate::pkg::go_ldap::relative_dn::RelativeDN;
-use crate::pkg::go_ldap::dn::DN;
+use crate::pkg::go_ldap::AttributeTypeAndValue;
+use crate::pkg::go_ldap::RelativeDN;
+use crate::pkg::go_ldap::DN;
 use crate::pkg::go_ldap::dn_parser::DnParser;
-use crate::pkg::go_ldap::dial_opt::DialOpt;
-use crate::pkg::go_ldap::conn::Conn;
+use crate::pkg::go_ldap::DialOpt;
+use crate::pkg::go_ldap::Conn;
 use crate::pkg::go_ldap::conn_stream::ConnStream;
 use crate::pkg::go_ldap::no_verify::NoVerify;
 
@@ -123,7 +123,7 @@ pub(crate) fn tls_config_with_roots(roots: rustls::RootCertStore) -> Arc<rustls:
 }
 
 // splitURL - "scheme://host[:port]" -> (scheme, host, port).  IPv6 hosts are written "[::1]".
-fn split_url(address: &str) -> Result<(String, String, u16)> {
+pub(crate) fn split_url(address: &str) -> Result<(String, String, u16)> {
     let (scheme, rest) = match address.split_once("://") {
         Some((scheme, remainder)) => (scheme.to_ascii_lowercase(), remainder),
         None => return Err(new_error(ERROR_NETWORK, format!("ldap: invalid URL {:?}: missing scheme", address))),
@@ -162,7 +162,7 @@ fn tcp_connect(host: &str, port: u16, timeout: Option<Duration>) -> Result<TcpSt
 }
 
 // connectAny - the first address that accepts the connection; the last failure otherwise.
-fn connect_any(addrs: &[SocketAddr], timeout: Option<Duration>) -> Result<TcpStream> {
+pub(crate) fn connect_any(addrs: &[SocketAddr], timeout: Option<Duration>) -> Result<TcpStream> {
     let mut last = "no address resolved".to_string();
     for address in addrs {
         let result = timeout.map_or_else(|| TcpStream::connect(address), |duration| TcpStream::connect_timeout(address, duration));

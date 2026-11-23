@@ -12,7 +12,7 @@ use crate::reloc::erasure::{
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use std::collections::HashMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use crate::cmd::xl_storage_format_v1::checksum_info::ChecksumInfo;
+use crate::cmd::xl_storage_format_v1::ChecksumInfo;
 
 /// ErasureInfo holds erasure coding and bitrot related information.
 // Go's json.Unmarshal leaves a missing key at its zero value (older xl.json files lack some keys)

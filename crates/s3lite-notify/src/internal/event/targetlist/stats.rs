@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use tokio_util::sync::CancellationToken;
 use crate::internal::{logger, store};
 use s3lite_ctx::Ctx;
-use crate::internal::event::targetlist::target_stat::TargetStat;
+use crate::internal::event::targetlist::TargetStat;
 
 // Stats is a collection of stats for multiple targets.
 #[derive(Debug, Clone, Default)]

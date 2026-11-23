@@ -32,8 +32,8 @@ use s3lite_types::cmd::endpoint::EndpointServerPools;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use s3lite_kernel::domain::kernel::gojson;
-use crate::cmd::peer_rest_client::constants::CONSOLE_LOG_RPC;
-use crate::cmd::peer_rest_client::peer_rest_client::PeerRESTClient;
+use crate::cmd::peer_rest_client::CONSOLE_LOG_RPC;
+use crate::cmd::peer_rest_client::PeerRESTClient;
 
 // Go stdlib errors: Is
  // encoding/gob

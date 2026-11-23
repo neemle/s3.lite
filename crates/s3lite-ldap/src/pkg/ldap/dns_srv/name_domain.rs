@@ -2,7 +2,7 @@ use anyhow::Result;
 use std::time::Duration;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
-use crate::pkg::ldap::dns_srv::srv::SRV;
+use crate::pkg::ldap::dns_srv::SRV;
 
 // readName - a (possibly compressed) domain name, rooted: "ldap1.example.com."
 pub(super) fn read_name(message: &[u8], mut pos: usize) -> std::result::Result<(String, usize), String> {

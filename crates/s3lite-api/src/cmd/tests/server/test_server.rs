@@ -15,9 +15,9 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tower::ServiceExt;
 use crate::cmd::tests::server::constants::{DRIVES, ROOT_ACCESS_KEY, ROOT_SECRET_KEY};
-use crate::cmd::tests::server::reply::Reply;
-use crate::cmd::tests::server::call::Call;
-use crate::cmd::tests::server::setup::Setup;
+use crate::cmd::tests::server::Reply;
+use crate::cmd::tests::server::Call;
+use crate::cmd::tests::server::Setup;
 use crate::cmd::tests::server::server_functions::{free_port, initialize, listen_on, signed_request, wire};
 
 pub struct TestServer {

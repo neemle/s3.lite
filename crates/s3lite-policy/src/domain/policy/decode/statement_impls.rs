@@ -10,8 +10,8 @@ use crate::domain::policy::types::{Action, Effect, ID, intern};
 use serde::Deserialize;
 use crate::domain::kernel::set;
 use serde::de::Deserializer;
-use crate::domain::policy::decode::document_decoder::DocumentDecoder;
-use crate::domain::policy::decode::node_policy::decode_raw;
+use crate::domain::policy::decode::DocumentDecoder;
+use crate::domain::policy::decode::decode_raw;
 
 impl<'de> serde::Deserialize<'de> for Statement {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Statement, D::Error> {

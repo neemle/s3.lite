@@ -15,7 +15,7 @@ use crate::internal::s3select::sql::value::{
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use crate::internal::s3select::sql::timestamp_text::{Time, parse_sql_timestamp};
-use crate::internal::s3select::sql::funceval::err_handle::err_cast_failure;
+use crate::internal::s3select::sql::funceval::err_cast_failure;
 
 pub(crate) fn string_cast(value: &Value) -> Result<String> {
     match &value.value {

@@ -11,6 +11,4 @@ use crate::internal::config::dns;
 
 pub(super) type Failable<T> = std::result::Result<T, AdminErr>;
 
-pub(super) type Failable<T> = std::result::Result<T, AdminErr>;
 
-pub(super) type Failable<T> = std::result::Result<T, AdminErr>;

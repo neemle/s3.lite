@@ -7,7 +7,7 @@ use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
-use crate::pkg::go_ldap::error_fold::ldap_result_code_map;
+use crate::pkg::go_ldap::ldap_result_code_map;
 
 // ------------------------------------------------------------------------------------------------
 // Error

@@ -2,8 +2,8 @@ use crate::tests::fake::{Fake, Req, Resp};
 use md5::Digest;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
-use crate::tests::memstore::state::State;
-use crate::tests::memstore::stored::Stored;
+use crate::tests::memstore::State;
+use crate::tests::memstore::Stored;
 use crate::tests::memstore::object_put::{md5_hex, method_not_allowed, parse_range, xml_tag};
 
 /// The status and body for the `Range` header of the request; the error is the 416 answer.

@@ -10,8 +10,8 @@ use crate::prelude::Result;
 use std::io::{BufRead, Read};
 use crate::pkg::env;
 use crate::internal::config::config::register_kvs::{add_missing_keys, sub_sys_defaults};
-use crate::internal::config::config::kvs::KVS;
-use crate::internal::config::config::config::Config;
+use crate::internal::config::config::KVS;
+use crate::internal::config::config::Config;
 
 /// The rename and deleted-key tables a config merge applies.
 pub(super) struct MergeTables<'a> {

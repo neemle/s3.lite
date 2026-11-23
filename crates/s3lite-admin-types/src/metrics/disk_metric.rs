@@ -10,8 +10,8 @@ use crate::site_replication::ReplicateInfo;
 use s3lite_kernel::internal::net::NetDevLine;
 use std::time::SystemTime;
 use crate::metrics::opt_merge::{merge_timed_map, merge_u64_map};
-use crate::metrics::disk_io_stats::DiskIOStats;
-use crate::metrics::disk_metric_last_minute::DiskMetricLastMinute;
+use crate::metrics::DiskIOStats;
+use crate::metrics::DiskMetricLastMinute;
 
 // DiskMetric contains metrics for one or more disks.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

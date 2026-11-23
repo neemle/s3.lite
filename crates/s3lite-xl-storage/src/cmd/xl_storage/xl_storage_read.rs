@@ -58,9 +58,9 @@ use s3lite_ports::ports::storage::{FileSlice, RenameMove, StoragePath, VersionLo
 use s3lite_logger::internal::logger::ReqInfoPtr;
 use std::collections::HashSet;
 use uuid::Uuid;
-use crate::cmd::xl_storage::format_xl::check_path_length;
-use crate::cmd::xl_storage::xl_storage::XlStorage;
-use crate::cmd::xl_storage::volume_file::VolumeFile;
+use crate::cmd::xl_storage::check_path_length;
+use crate::cmd::xl_storage::XlStorage;
+use crate::cmd::xl_storage::VolumeFile;
 
 impl XlStorage {
 pub(crate) fn read_raw(&self, ctx: &Ctx, file: &VolumeFile<'_>, read_data: bool) -> Result<(Vec<u8>, Timestamp)> {

@@ -12,7 +12,7 @@ use s3lite_api::kms_go::kes;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_kernel::pkg::envname;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
-use crate::cmd::common_main::default_key_store::DefaultKeyStore;
+use crate::cmd::common_main::DefaultKeyStore;
 
 pub(super) async fn handle_public_i_ps_env(app: App) -> BootResult<()> {
     let public_i_ps = env::get_value(config::ENV_PUBLIC_I_PS, "");

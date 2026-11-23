@@ -8,12 +8,12 @@ use crate::internal::kms::Error;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::LazyLock;
 use crate::internal::admin_types;
-use crate::internal::kms::kms::list_request::ListRequest;
-use crate::internal::kms::kms::create_key_request::CreateKeyRequest;
-use crate::internal::kms::kms::generate_key_request::GenerateKeyRequest;
-use crate::internal::kms::kms::decrypt_request::DecryptRequest;
-use crate::internal::kms::kms::mac_request::MACRequest;
-use crate::internal::kms::kms::metrics::Metrics;
+use crate::internal::kms::kms::ListRequest;
+use crate::internal::kms::kms::CreateKeyRequest;
+use crate::internal::kms::kms::GenerateKeyRequest;
+use crate::internal::kms::kms::DecryptRequest;
+use crate::internal::kms::kms::MACRequest;
+use crate::internal::kms::kms::Metrics;
 
 // KMS is a connection to a key management system.
 // It implements various cryptographic operations,

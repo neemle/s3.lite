@@ -5,10 +5,10 @@ use std::cell::RefCell;
 use crate::vendor::participle;
 use crate::vendor::participle::{engine, lexer};
 use engine::{Conv, FieldDef, StructDef};
-use crate::internal::s3select::sql::parser::compare::Compare;
-use crate::internal::s3select::sql::parser::like::Like;
-use crate::internal::s3select::sql::parser::between::Between;
-use crate::internal::s3select::sql::parser::in_items::In;
+use crate::internal::s3select::sql::parser::Compare;
+use crate::internal::s3select::sql::parser::Like;
+use crate::internal::s3select::sql::parser::Between;
+use crate::internal::s3select::sql::parser::In;
 
 // ConditionRHS represents the right-hand-side of Compare, Between, In or Like expressions.
 #[derive(Debug, Clone)]

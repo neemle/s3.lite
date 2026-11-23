@@ -8,7 +8,7 @@ use crate::pkg::{env, set};
 use crate::internal::{grid, logger};
 use s3lite_kernel::pkg::envname;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
-use crate::cmd::bootstrap_peer_server::server_system_config::ServerSystemConfig;
+use crate::cmd::bootstrap_peer_server::ServerSystemConfig;
 use crate::cmd::bootstrap_peer_server::binary_checksum::{declared_binary_checksum, get_binary_checksum};
 
 // skipEnvs lists the variables (primary spelling) that are not compared between the nodes: credentials, per-node settings

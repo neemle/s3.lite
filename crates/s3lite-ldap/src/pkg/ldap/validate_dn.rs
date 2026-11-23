@@ -7,8 +7,8 @@ use std::sync::{Arc, LazyLock};
 use std::fmt;
 use std::time::Duration;
 use crate::pkg::ldap::constants::{DUMMY_DN, DUMMY_USER, VALID_ATTRIBUTE_REGEX};
-use crate::pkg::ldap::dn_search::lookup_dn;
-use crate::pkg::ldap::base_dn_info::BaseDNInfo;
+use crate::pkg::ldap::lookup_dn;
+use crate::pkg::ldap::BaseDNInfo;
 
 // Validates that the given DNs are present in the LDAP server.
 pub(super) fn validate_and_parse_base_dn_list(connection: &mut goldap::Conn, base_dn_list: &[String]) -> Result<Vec<BaseDNInfo>> {

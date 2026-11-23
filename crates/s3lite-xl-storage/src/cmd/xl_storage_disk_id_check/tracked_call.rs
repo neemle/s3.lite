@@ -34,7 +34,7 @@ use s3lite_types::reloc::erasure::{BitrotVerifier, WalkDirOptions};
 use s3lite_types::reloc::usage_cache::DataUsageCache;
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use crate::domain::kernel::pathx;
-use crate::cmd::xl_storage_disk_id_check::done_func::DoneFunc;
+use crate::cmd::xl_storage_disk_id_check::DoneFunc;
 
 /// One call of the drive that is tracked for its health and its metrics: the context to call with and the end of the
 /// call, which reports the outcome.

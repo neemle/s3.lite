@@ -59,7 +59,7 @@ use s3lite_logger::internal::logger::ReqInfoPtr;
 use std::collections::HashSet;
 use uuid::Uuid;
 use crate::cmd::xl_storage::error_glob::{abandoned_base_dir, stale_inline_entries};
-use crate::cmd::xl_storage::xl_storage::XlStorage;
+use crate::cmd::xl_storage::XlStorage;
 
 impl XlStorage {
 // CleanAbandonedData will read metadata of the object on disk

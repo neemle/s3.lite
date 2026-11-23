@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use std::io::{BufReader, Read};
-use crate::domain::bucket_rules::cors::cors::validate_wildcard::match_single_wildcard;
+use crate::domain::bucket_rules::cors::cors::match_single_wildcard;
 
 /// Rule is a single <CORSRule>.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

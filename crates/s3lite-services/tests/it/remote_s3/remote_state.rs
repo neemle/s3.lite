@@ -3,9 +3,9 @@ use parking_lot::Mutex;
 use s3lite_testkit::scripted_http::{Fake, Req, Resp};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
-use crate::repl_bed::remote_s3::remote_version::RemoteVersion;
-use crate::repl_bed::remote_s3::injected::Injected;
-use crate::repl_bed::remote_s3::upload::Upload;
+use super::remote_version::RemoteVersion;
+use super::injected::Injected;
+use super::upload::Upload;
 
 pub struct RemoteState {
     pub bucket: String,

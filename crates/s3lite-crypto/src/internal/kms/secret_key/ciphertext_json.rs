@@ -1,3 +1,4 @@
+use super::b64vec;
 use rand::TryRng as _;
 use crate::internal::kms::conn::{BUILTIN, Conn, DEK};
 use crate::internal::kms::errors::{ERR_DECRYPT, ERR_KEY_EXISTS, ERR_KEY_NOT_FOUND, ERR_NOT_SUPPORTED};

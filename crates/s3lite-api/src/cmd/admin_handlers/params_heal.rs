@@ -21,10 +21,10 @@ use std::sync::LazyLock;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::s3_client::pkg::set;
 use crate::cmd::admin_handlers::constants::{MGMT_BUCKET, MGMT_CLIENT_TOKEN, MGMT_FORCE_START, MGMT_FORCE_STOP, MGMT_PREFIX};
-use crate::cmd::admin_handlers::service_peer_result::ServicePeerResult;
-use crate::cmd::admin_handlers::metrics_params::MetricsParams;
+use crate::cmd::admin_handlers::ServicePeerResult;
+use crate::cmd::admin_handlers::MetricsParams;
 use crate::cmd::admin_handlers::lock_table::LockTable;
-use crate::cmd::admin_handlers::heal_init_params::HealInitParams;
+use crate::cmd::admin_handlers::HealInitParams;
 
 /// Hands the signal to the process loop once the reply is on its way.
 pub(crate) fn signal_after_reply(life: &'static LifeState, signal: ServiceSignal) {

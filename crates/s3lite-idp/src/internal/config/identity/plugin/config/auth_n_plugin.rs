@@ -16,10 +16,10 @@ use anyhow::anyhow;
 use std::time::Duration;
 use crate::internal::config::identity::plugin::config::constants::{HEALTH_CHECK_INTERVAL, HEALTH_CHECK_TIMEOUT};
 use crate::internal::config::identity::plugin::config::id_plugin::success_of;
-use crate::internal::config::identity::plugin::config::plugin_metrics::PluginMetrics;
-use crate::internal::config::identity::plugin::config::auth_n_error_response::AuthNErrorResponse;
-use crate::internal::config::identity::plugin::config::auth_n_response::AuthNResponse;
-use crate::internal::config::identity::plugin::config::metrics::Metrics;
+use crate::internal::config::identity::plugin::config::PluginMetrics;
+use crate::internal::config::identity::plugin::config::AuthNErrorResponse;
+use crate::internal::config::identity::plugin::config::AuthNResponse;
+use crate::internal::config::identity::plugin::config::Metrics;
 
 // AuthNPlugin - implements pluggable authentication via webhook.
 pub struct AuthNPlugin {

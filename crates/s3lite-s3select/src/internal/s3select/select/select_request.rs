@@ -18,19 +18,19 @@ use crate::internal::s3select::progress::{ProgressReader, ProgressReaderHandle, 
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
 use crate::internal::s3select::comperr::CompErr;
 use std::io::Read;
-use crate::internal::s3select::select::record_reader::RecordReader;
+use crate::internal::s3select::select::RecordReader;
 use crate::internal::s3select::select::read_closer::{errors_is_compressor_err, new_limited_read_closer, new_parquet_reader, scan_start};
-use crate::internal::s3select::select::compression_type::CompressionType;
-use crate::internal::s3select::select::constants::PARQUET_SUPPORT;
-use crate::internal::s3select::select::input_format::InputFormat;
-use crate::internal::s3select::select::input_serialization::InputSerialization;
-use crate::internal::s3select::select::output_serialization::OutputSerialization;
-use crate::internal::s3select::select::request_progress::RequestProgress;
-use crate::internal::s3select::select::scan_range::ScanRange;
-use crate::internal::s3select::select::sub_s3_select::SubS3Select;
-use crate::internal::s3select::select::s3_select::S3Select;
-use crate::internal::s3select::select::read_seek_closer::ReadSeekCloser;
-use crate::internal::s3select::select::shared_read_seek_closer::SharedReadSeekCloser;
+use crate::internal::s3select::select::CompressionType;
+use crate::internal::s3select::PARQUET_SUPPORT;
+use crate::internal::s3select::select::InputFormat;
+use crate::internal::s3select::select::InputSerialization;
+use crate::internal::s3select::select::OutputSerialization;
+use crate::internal::s3select::select::RequestProgress;
+use crate::internal::s3select::select::ScanRange;
+use crate::internal::s3select::SubS3Select;
+use crate::internal::s3select::S3Select;
+use crate::internal::s3select::select::ReadSeekCloser;
+use crate::internal::s3select::select::SharedReadSeekCloser;
 
 /// S3Select - filters the contents on a simple structured query language (SQL) statement. This is the request, parsed
 /// and validated: it represents elements inside <SelectRequest/> in request XML specified in detail at

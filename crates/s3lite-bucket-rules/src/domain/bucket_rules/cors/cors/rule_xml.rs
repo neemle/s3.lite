@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use std::io::{BufReader, Read};
-use crate::domain::bucket_rules::cors::cors::cors_xml_unknown::CorsXMLUnknown;
-use crate::domain::bucket_rules::cors::cors::cors_xml_value::CorsXMLValue;
+use crate::domain::bucket_rules::cors::cors::CorsXMLUnknown;
+use crate::domain::bucket_rules::cors::cors::CorsXMLValue;
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct RuleXML {

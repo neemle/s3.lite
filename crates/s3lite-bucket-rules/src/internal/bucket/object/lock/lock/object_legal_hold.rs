@@ -1,3 +1,4 @@
+use crate::internal::bucket::object::lock::lock::lock_object::is_empty_status;
 use crate::internal::bucket::object::lock::lock::ntp_clock::*;
 use s3lite_time::Timestamp;
 use crate::internal::bucket::object::lock::lock::utc_now_ntp;
@@ -10,9 +11,8 @@ use crate::internal::{amztime, logger};
 use crate::domain::kernel::global_context::GLOBAL_CONTEXT;
 use std::collections::HashMap;
 use chrono::Utc;
-use crate::internal::bucket::object::lock::lock::ntp_clock::utc_now_ntp;
 use crate::internal::bucket::object::lock::lock::lock_object::{check_legal_hold_root, next_start_element};
-use crate::internal::bucket::object::lock::lock::legal_hold_status::LegalHoldStatus;
+use crate::internal::bucket::object::lock::lock::LegalHoldStatus;
 
 /// ObjectLegalHold specified in
 /// https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObjectLegalHold.html

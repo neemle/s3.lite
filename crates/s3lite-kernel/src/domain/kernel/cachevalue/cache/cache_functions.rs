@@ -3,10 +3,10 @@ use std::sync::Arc;
 use std::time::Duration;
 use arc_swap::ArcSwapOption;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use crate::domain::kernel::cachevalue::cache::opts::Opts;
-use crate::domain::kernel::cachevalue::cache::update_fn::UpdateFn;
+use crate::domain::kernel::cachevalue::cache::Opts;
+use crate::domain::kernel::cachevalue::cache::UpdateFn;
 use crate::domain::kernel::cachevalue::cache::cache_cfg::CacheCfg;
-use crate::domain::kernel::cachevalue::cache::cache::Cache;
+use crate::domain::kernel::cachevalue::cache::Cache;
 
 pub(super) fn now_ms() -> i64 {
     std::time::SystemTime::now()

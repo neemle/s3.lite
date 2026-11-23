@@ -13,8 +13,8 @@ use crate::types::{
 };
 use crate::client::meta_part::{complete_part_of, part_from_response, send_all};
 use crate::client::part_read::{check_part_number, complete_upload_body, drop_kms_key_for_amazon, list_request, optimal_part_info, read_exact, read_up_to};
-use crate::client::object_ref::ObjectRef;
-use crate::client::upload_ref::UploadRef;
+use crate::client::ObjectRef;
+use crate::client::UploadRef;
 use crate::client::put_args::PutArgs;
 use crate::client::part_slice::PartSlice;
 use crate::client::list_cursor::ListCursor;

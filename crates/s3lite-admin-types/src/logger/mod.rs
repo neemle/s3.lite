@@ -3,8 +3,8 @@
 mod log_mask;
 mod constants;
 mod log_kind;
-mod log;
-mod audit;
+pub mod log;
+pub mod audit;
 
 pub use log_mask::LogMask;
 pub use constants::{

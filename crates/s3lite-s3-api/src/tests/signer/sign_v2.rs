@@ -2,9 +2,9 @@ use s3lite_time::Timestamp;
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 use crate::tests::signer::constants::{ISO8601_DATE_FORMAT, SIGN_V2_ALGORITHM, SIGN_V4_ALGORITHM, STREAMING_SIGN_ALGORITHM, UNSIGNED_PAYLOAD};
-use crate::tests::signer::sign_request::SignRequest;
-use crate::tests::signer::signing_scope::SigningScope;
-use crate::tests::signer::sign_params::SignParams;
+use crate::tests::signer::SignRequest;
+use crate::tests::signer::SigningScope;
+use crate::tests::signer::SignParams;
 
 pub fn sum256(data: &[u8]) -> Vec<u8> {
     let mut hasher = Sha256::new();

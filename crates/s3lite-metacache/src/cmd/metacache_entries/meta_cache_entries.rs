@@ -18,11 +18,11 @@ use crate::domain::kernel::pathx;
 use crate::pkg::console;
 use futures::future::BoxFuture;
 use tokio::sync::mpsc::{Receiver, Sender};
-use crate::cmd::metacache_entries::meta_cache_entry::MetaCacheEntry;
+use crate::cmd::metacache_entries::MetaCacheEntry;
 use crate::cmd::metacache_entries::merge_entry::merge_disagreeing;
-use crate::cmd::metacache_entries::metadata_resolution_params::MetadataResolutionParams;
+use crate::cmd::metacache_entries::MetadataResolutionParams;
 use crate::cmd::metacache_entries::resolve_scan::ResolveScan;
-use crate::cmd::metacache_entries::meta_cache_entries_sorted::MetaCacheEntriesSorted;
+use crate::cmd::metacache_entries::MetaCacheEntriesSorted;
 
 // metaCacheEntries is a slice of metacache entries.
 #[derive(Clone, Default)]

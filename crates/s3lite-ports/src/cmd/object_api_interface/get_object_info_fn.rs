@@ -39,7 +39,7 @@ use crate::ports::object::{
     BucketPrefix, CopyPartSpec, CopySpec, ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs,
     ListVersionsArgs, ObjectLayer, ObjectRef, PartRef, PartsPage, ReadRequest, UploadRef,
 };
-use crate::cmd::object_api_interface::object_options::ObjectOptions;
+use crate::cmd::object_api_interface::ObjectOptions;
 
 // GetObjectInfoFn is the signature of GetObjectInfo function.
 pub type GetObjectInfoFn = Arc<dyn Fn(Ctx, String, String, ObjectOptions) -> BoxFuture<'static, Result<ObjectInfo>> + Send + Sync>;

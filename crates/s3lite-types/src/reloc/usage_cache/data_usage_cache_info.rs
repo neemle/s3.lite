@@ -1,7 +1,7 @@
 use s3lite_msgp as msgp;
 use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
-use crate::reloc::usage_cache::{admin_types, msgp};
+use crate::reloc::usage_cache::{};
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use s3lite_kernel::domain::kernel::{pathx, units};
 use std::collections::{HashMap, HashSet};
@@ -14,8 +14,8 @@ use anyhow::anyhow;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use crate::prelude::Result;
 use std::io::{Read, Write};
-use crate::reloc::usage_cache::replication_config::ReplicationConfig;
-use crate::reloc::usage_cache::data_usage_entry::DataUsageEntry;
+use crate::reloc::usage_cache::ReplicationConfig;
+use crate::reloc::usage_cache::DataUsageEntry;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "dataUsageCacheInfo")]

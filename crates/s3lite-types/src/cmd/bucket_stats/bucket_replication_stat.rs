@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
 use crate::admin_types;
-use crate::cmd::bucket_stats::replication_latency::ReplicationLatency;
+use crate::cmd::bucket_stats::ReplicationLatency;
 
 impl BucketReplicationStat {
 // copyStat - a deep copy of the target stat (the ErrCounts map of `Failed` is copied by its clone).

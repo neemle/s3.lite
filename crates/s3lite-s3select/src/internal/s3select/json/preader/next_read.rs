@@ -10,7 +10,7 @@ use crate::internal::ioutil::IoReadCloser;
 use crate::internal::s3select::csv::{BufioErr, BufioReader, bufio_new_reader_size, io_eof};
 use crate::internal::s3select::{jstream, sql};
 use crate::internal::s3select::json::preader::shared_rc::SharedRC;
-use crate::internal::s3select::json::preader::p_reader::PReader;
+use crate::internal::s3select::json::preader::PReader;
 use crate::internal::s3select::json::preader::constants::{JSON_SPLIT_SIZE, MAX_CHARS_PER_RECORD};
 
 /// nextSplit (free function form of PReader.nextSplit so that the splitter thread can call it).

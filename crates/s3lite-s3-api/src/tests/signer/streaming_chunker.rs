@@ -3,7 +3,7 @@ use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 use crate::tests::signer::constants::{EMPTY_SHA256, ISO8601_DATE_FORMAT, STREAMING_PAYLOAD_HDR};
 use crate::tests::signer::sign_v2::{sum256, sum_hmac};
-use crate::tests::signer::signing_scope::SigningScope;
+use crate::tests::signer::SigningScope;
 
 /// StreamingReader state computing the aws-chunked framing of a payload.
 pub(crate) struct StreamingChunker {

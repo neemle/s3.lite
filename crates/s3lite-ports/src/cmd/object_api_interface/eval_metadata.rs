@@ -39,9 +39,9 @@ use crate::ports::object::{
     BucketPrefix, CopyPartSpec, CopySpec, ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs,
     ListVersionsArgs, ObjectLayer, ObjectRef, PartRef, PartsPage, ReadRequest, UploadRef,
 };
-use crate::cmd::object_api_interface::eval_metadata_fn::EvalMetadataFn;
-use crate::cmd::object_api_interface::object_options::ObjectOptions;
-use crate::cmd::object_api_interface::get_object_target::GetObjectTarget;
+use crate::cmd::object_api_interface::EvalMetadataFn;
+use crate::cmd::object_api_interface::ObjectOptions;
+use crate::cmd::object_api_interface::GetObjectTarget;
 
 // evalMetadataFnSync adapts a purely synchronous metadata evaluation (no awaits needed) to an EvalMetadataFn.
 pub fn eval_metadata_fn_sync<F>(f: F) -> EvalMetadataFn

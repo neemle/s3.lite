@@ -1,9 +1,9 @@
-use crate::tier::b64bytes::b64bytes;
+use crate::tier::b64bytes;
 use base64::Engine as _;
 use s3lite_time::Timestamp;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use crate::tier::service_principal_auth::ServicePrincipalAuth;
+use crate::tier::ServicePrincipalAuth;
 
 /// TierCreds is used to pass remote tier credentials in a tier-edit operation.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

@@ -27,7 +27,6 @@ use s3lite_types::reloc::readers::{
 use std::sync::LazyLock;
 use rand::{RngExt, SeedableRng};
 use s3lite_rt::io;
-#[cfg(not(target_arch = "x86_64"))]
 use crate::object_api_utils::compress_options::platform_compress_options;
 
 // Pad Encrypted+Compressed files to a multiple of this.

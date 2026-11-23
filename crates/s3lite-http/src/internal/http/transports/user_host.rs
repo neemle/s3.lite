@@ -20,7 +20,7 @@ use s3lite_kernel::domain::kernel::roundtrip::{
     body_reader, collect_response, empty_body, full_body, round_trip_ctx,
 };
 use hyper_util::client::legacy::connect::{Connected, Connection};
-use crate::internal::http::transports::ua_transport::UaTransport;
+use crate::internal::http::transports::UaTransport;
 
 // WithUserAgent wraps an existing transport with custom User-Agent
 pub fn with_user_agent(runtime: Arc<dyn RoundTripper>, get_ua: impl Fn() -> String) -> Arc<dyn RoundTripper> {

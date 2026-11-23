@@ -1,3 +1,4 @@
+use crate::cmd::object_api_datatypes::zero_i64::is_zero_i64;
 use s3lite_time::Timestamp;
 use crate::cmd::xl_storage_format_v1::ObjectPartInfo;
 use crate::reloc::readers::PutObjReader;
@@ -14,8 +15,8 @@ use chrono::Utc;
 use crate::internal::bucket::replication;
 use crate::internal::hash;
 use crate::admin_types;
-use crate::cmd::object_api_datatypes::object_attributes_checksum::ObjectAttributesChecksum;
-use crate::cmd::object_api_datatypes::object_attributes_parts::ObjectAttributesParts;
+use crate::cmd::object_api_datatypes::ObjectAttributesChecksum;
+use crate::cmd::object_api_datatypes::ObjectAttributesParts;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename = "getObjectAttributesResponse")]

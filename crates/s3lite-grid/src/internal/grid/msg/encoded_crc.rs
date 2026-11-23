@@ -5,7 +5,7 @@ use s3lite_types::cmd::byte_pool::{get_byte_buffer, put_byte_buffer};
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::time::SystemTime;
-use crate::internal::grid::msg::sender::Sender;
+use crate::internal::grid::msg::Sender;
 
 // The encoding of one of the messages of the grid itself (the frame header, a ping, the connect messages): these cannot
 // fail to encode, only the payloads of callers can.

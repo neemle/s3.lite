@@ -12,12 +12,12 @@ use crate::internal::event::target::mqtt::STORE_PREFIX;
 use crate::internal::event::target::outcome::deliver_stored;
 use std::time::Duration;
 #[cfg(feature = "nats")]
-use crate::internal::event::target::nats::nats_conn::NatsConn;
+use crate::internal::event::target::nats::NatsConn;
 #[cfg(feature = "nats")]
 use crate::internal::event::target::nats::constants::FLUSH_TIMEOUT;
-use crate::internal::event::target::nats::nats_args::NATSArgs;
+use crate::internal::event::target::nats::NATSArgs;
 #[cfg(feature = "nats")]
-use crate::internal::event::target::nats::nats_target::NATSTarget;
+use crate::internal::event::target::nats::NATSTarget;
 
 // xnet "pkg/net"
 

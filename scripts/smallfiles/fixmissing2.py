@@ -87,6 +87,11 @@ for fn, names in want.items():
     for name in sorted(names):
         c = cdefs.get(name, [])
         if not c:
+            modrs = os.path.join(REPO, os.path.dirname(fn), "mod.rs")
+            rx_macro = re.compile(r"(?m)^[^/]*(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(name))
+            if os.path.exists(modrs) and rx_macro.search(open(modrs, encoding="utf8").read()) and not fn.endswith("/mod.rs"):
+                adds[fn].append("use super::%s;" % name)  # made by a macro call of the facade (generic_error_type!(Name, ..))
+                continue
             miss.append((fn, name))
             continue
         here = os.path.dirname(REPO + "/" + fn)

@@ -10,7 +10,7 @@ use crate::reloc::erasure::{ERASURE_ALGORITHM, VERSION_PURGE_STATUS_KEY, hash_or
 use crate::reloc::misc::BLOCK_SIZE_V2;
 use crate::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
 use crate::internal::crypto;
-use crate::cmd::storage_datatypes::rename_data_handler_params::RenameDataHandlerParams;
+use crate::cmd::storage_datatypes::RenameDataHandlerParams;
 
 // RenameDataInlineHandlerParams are parameters for RenameDataHandler with a buffer for inline data.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]

@@ -4,7 +4,7 @@ use anyhow::{anyhow, bail};
 use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::users::group_policy_entities::GroupPolicyEntities;
+use crate::users::GroupPolicyEntities;
 
 /// UserPolicyEntities - policy entities for a user.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

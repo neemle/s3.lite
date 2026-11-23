@@ -3,15 +3,15 @@
 #![warn(unused_must_use)]
 
 #[cfg(test)]
-mod tests;
+mod server_flags_tests;
 #[cfg(test)]
-mod tests;
+mod merge_server_ctxt_from_config_file_tests;
 #[cfg(test)]
-mod tests;
+mod set_global_internode_interface_tests;
 #[cfg(test)]
-mod tests;
+mod server_main_tests;
 #[cfg(test)]
-mod tests;
+mod new_object_layer_tests;
 
 mod server_config;
 mod initialize_server;

@@ -11,7 +11,7 @@ use serde::Deserialize;
 use crate::domain::kernel::set;
 use serde::de::Deserializer;
 use crate::domain::policy::decode::jr::JR;
-use crate::domain::policy::decode::document_decoder::DocumentDecoder;
+use crate::domain::policy::decode::DocumentDecoder;
 
 /// stringset_from_node - set.StringSet.UnmarshalJSON: an array of anything or a single value, every element
 /// printed with %v; it never fails.

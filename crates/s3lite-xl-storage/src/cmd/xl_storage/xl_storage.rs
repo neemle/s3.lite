@@ -58,9 +58,9 @@ use s3lite_ports::ports::storage::{FileSlice, RenameMove, StoragePath, VersionLo
 use s3lite_logger::internal::logger::ReqInfoPtr;
 use std::collections::HashSet;
 use uuid::Uuid;
-use crate::cmd::xl_storage::constants::ALIGNED_BUF;
-use crate::cmd::xl_storage::format_xl::check_path_length;
-use crate::cmd::xl_storage::xl_storage_format_state::XlStorageFormatState;
+use crate::cmd::xl_storage::ALIGNED_BUF;
+use crate::cmd::xl_storage::check_path_length;
+use crate::cmd::xl_storage::XlStorageFormatState;
 
 // xlStorage - implements StorageAPI interface.
 pub struct XlStorage {

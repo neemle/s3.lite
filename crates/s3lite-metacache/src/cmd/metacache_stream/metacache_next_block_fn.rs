@@ -12,7 +12,7 @@ use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use futures::future::BoxFuture;
-use crate::cmd::metacache_stream::metacache_block::MetacacheBlock;
+use crate::cmd::metacache_stream::MetacacheBlock;
 
 // nextBlock callback type of newMetacacheBlockWriter.
 pub(crate) type MetacacheNextBlockFn = Box<dyn for<'a> FnMut(&'a mut MetacacheBlock) -> BoxFuture<'a, Result<()>> + Send>;

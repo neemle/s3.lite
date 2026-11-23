@@ -1,9 +1,9 @@
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use crate::scripted_http::req::Req;
-use crate::scripted_http::resp::Resp;
-use crate::scripted_http::handler::Handler;
+use crate::scripted_http::Req;
+use crate::scripted_http::Resp;
+use crate::scripted_http::Handler;
 use crate::scripted_http::accept_head::{accept_early, accept_loop};
 
 /// Running fake endpoint; dropping it stops the accept loop.

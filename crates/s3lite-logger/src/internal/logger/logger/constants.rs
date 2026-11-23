@@ -16,8 +16,8 @@ use crate::internal::logger::reqinfo::{ReqInfo, request_info};
 use crate::internal::logger::targets::{CONSOLE_TGT, system_targets};
 use anyhow::anyhow;
 use std::collections::HashMap;
-use crate::internal::logger::logger::log_entry::default_error_format;
-use crate::internal::logger::logger::err_critical_t::ErrCriticalT;
+use crate::internal::logger::logger::default_error_format;
+use crate::internal::logger::logger::ErrCriticalT;
 
 // HighwayHash key for logging in anonymous mode
 pub const MAGIC_HIGHWAY_HASH256_KEY: [u8; 32] = [

@@ -11,7 +11,7 @@ use crate::admin_types;
 use crate::internal::config::{etcd, storageclass};
 use crate::internal::config::identity::openid;
 use crate::cmd::admin_handlers_config_kv::admin_handlers_config_kv_functions::{apply_dynamic, config_body, parse_history_count, restart_reply, set_config_kv, split_sub_sys_key};
-use crate::cmd::admin_handlers_config_kv::bad_config_err::BadConfigErr;
+use crate::cmd::admin_handlers_config_kv::BadConfigErr;
 
 impl AdminAPIHandlers {
 // DelConfigKVHandler - DELETE /api/v1/config/kv

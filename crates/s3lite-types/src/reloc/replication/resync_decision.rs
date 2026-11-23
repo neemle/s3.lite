@@ -10,7 +10,7 @@ use regex::Regex;
 use s3lite_kernel::domain::kernel::units;
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
-use crate::reloc::replication::resync_target_decision::ResyncTargetDecision;
+use crate::reloc::replication::ResyncTargetDecision;
 
 /// ResyncDecision is a struct representing a map with target's individual resync decisions
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

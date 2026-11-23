@@ -14,7 +14,7 @@ use s3lite_kernel::pkg::envname;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use crate::cmd::common_main::server_ctxt::{is_valid_env_name, trim_export_prefix};
 use crate::cmd::common_main::handle_root::{check_root_credential_env, handle_public_i_ps_env, is_valid_xnet_url_endpoint};
-use crate::cmd::common_main::env_kv::EnvKV;
+use crate::cmd::common_main::EnvKV;
 use crate::cmd::common_main::constants::DOCKER_SECRETS_DIR;
 
 pub(crate) fn pars_env_entry(env_entry: &str) -> Result<EnvKV> {
@@ -92,7 +92,7 @@ pub(crate) fn read_from_secret(sp: &str) -> Result<String> {
 
 /// The content of the secret file `sp`, which is a path or the name of a file in `secrets_dir` (docker secrets); nothing when the
 /// file does not exist.
-fn read_secret_file(secrets_dir: &str, sp: &str) -> Result<String> {
+pub(crate) fn read_secret_file(secrets_dir: &str, sp: &str) -> Result<String> {
     let mut sp = sp.to_string();
     // Supports reading path from docker secrets, filename is
     // relative to the secrets directory.
@@ -211,7 +211,7 @@ pub(crate) async fn server_handle_env_vars(app: App) -> BootResult<()> {
     check_root_credential_env()
 }
 
-fn handle_server_url_env(app: App) -> BootResult<()> {
+pub(crate) fn handle_server_url_env(app: App) -> BootResult<()> {
     let server_url = env::get_value(config::ENV_SRV_SERVER_URL, "");
     if server_url.is_empty() {
         return Ok(());
@@ -228,14 +228,14 @@ fn handle_server_url_env(app: App) -> BootResult<()> {
     Ok(())
 }
 
-fn handle_fso_sync_env(app: App) -> BootResult<()> {
+pub(crate) fn handle_fso_sync_env(app: App) -> BootResult<()> {
     let enabled = config::parse_bool(&env::get_value(config::ENV_FSO_SYNC, config::ENABLE_OFF))
         .map_err(|error| BootError::fatal("Invalid S3LITE_FS_OSYNC value in environment variable", config::err_invalid_fso_sync_value(Some(&error))))?;
     app.cells.rt.fso_sync.store(enabled, Ordering::SeqCst);
     Ok(())
 }
 
-fn handle_root_disk_threshold_env(app: App) -> BootResult<()> {
+pub(crate) fn handle_root_disk_threshold_env(app: App) -> BootResult<()> {
     let root_disk_size = env::get_value(config::ENV_ROOT_DRIVE_THRESHOLD_SIZE, "");
     if root_disk_size.is_empty() {
         return Ok(());
@@ -245,7 +245,7 @@ fn handle_root_disk_threshold_env(app: App) -> BootResult<()> {
     Ok(())
 }
 
-fn handle_domain_env(app: App) -> BootResult<()> {
+pub(crate) fn handle_domain_env(app: App) -> BootResult<()> {
     let domains = env::get_value(config::ENV_DOMAIN, "");
     if domains.is_empty() {
         return Ok(());

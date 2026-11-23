@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use crate::internal::bpool;
 use std::any::Any;
 use crate::internal::grid::stream::Stream;
-use crate::internal::grid::handlers::remote_err::RemoteErr;
+use crate::internal::grid::handlers::RemoteErr;
 
 // StreamHandlerFn must process a request with its initial payload and answer on 'out'.
 // The handler should never close out.

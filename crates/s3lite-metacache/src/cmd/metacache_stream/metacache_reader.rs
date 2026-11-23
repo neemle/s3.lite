@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use futures::future::BoxFuture;
 use crate::cmd::metacache_stream::metacache_stream_functions::{mcs_eof, mcs_eof_to_unexpected, mcs_is_eof, mcs_unexpected_eof};
-use crate::cmd::metacache_stream::metacache_msgp_reader::MetacacheMsgpReader;
+use crate::cmd::metacache_stream::MetacacheMsgpReader;
 
 // metacacheReader allows reading a cache stream.
 pub struct MetacacheReader {

@@ -72,7 +72,6 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use arc_swap::ArcSwap;
 use s3lite_ctx::Ctx;
 use crate::internal::{cachevalue, logger};
-use crate::cmd::StorageMetric;
 use crate::support::{context_canceled, erase_writer_lifetime, storage_log_always_if};
 use s3lite_ports::ports::storage::{
     DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StoragePath, VersionLoc,

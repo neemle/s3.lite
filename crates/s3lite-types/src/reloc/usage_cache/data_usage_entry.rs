@@ -1,7 +1,7 @@
 use s3lite_msgp as msgp;
 use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
-use crate::reloc::usage_cache::{admin_types, msgp};
+use crate::reloc::usage_cache::{};
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use s3lite_kernel::domain::kernel::{pathx, units};
 use std::collections::{HashMap, HashSet};
@@ -14,13 +14,13 @@ use anyhow::anyhow;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use crate::prelude::Result;
 use std::io::{Read, Write};
-use crate::reloc::usage_cache::scanner_log::new_all_tier_stats;
-use crate::reloc::usage_cache::size_summary::SizeSummary;
-use crate::reloc::usage_cache::data_usage_hash::DataUsageHash;
-use crate::reloc::usage_cache::size_histogram::SizeHistogram;
-use crate::reloc::usage_cache::versions_histogram::VersionsHistogram;
-use crate::reloc::usage_cache::all_tier_stats::AllTierStats;
-use crate::reloc::usage_cache::data_usage_hash_map::DataUsageHashMap;
+use crate::reloc::usage_cache::new_all_tier_stats;
+use crate::reloc::usage_cache::SizeSummary;
+use crate::reloc::usage_cache::DataUsageHash;
+use crate::reloc::usage_cache::SizeHistogram;
+use crate::reloc::usage_cache::VersionsHistogram;
+use crate::reloc::usage_cache::AllTierStats;
+use crate::reloc::usage_cache::DataUsageHashMap;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "dataUsageEntry")]

@@ -162,6 +162,8 @@ for fn, names in want.items():
             path = cache[d].get(name)
         if path is None and name in PRELUDE and "mod prelude" in open(REPO + "/crates/" + fn.split("/")[1] + "/src/lib.rs", encoding="utf-8").read():
             path = PRELUDE[name]
+        if path is None and "--no-fallback" in sys.argv:
+            continue
         if path is None:
             cd = fn.split("/")[1]
             lib = open(REPO + "/crates/" + cd + "/src/lib.rs", encoding="utf-8").read()

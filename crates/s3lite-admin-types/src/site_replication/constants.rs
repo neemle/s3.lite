@@ -1,5 +1,5 @@
 use crate::BktOp;
-use crate::site_replication::part_01_site_repl_api_version::SREntityType;
+use crate::site_replication::SREntityType;
 use crate::SiteResyncOp;
 use crate::SyncStatus;
 use s3lite_msgp as msgp;

@@ -14,8 +14,8 @@ use sha2::{Digest, Sha256};
 use std::cell::RefCell;
 use std::sync::atomic::Ordering;
 use crate::cmd::boot::obj::Obj;
-use crate::cmd::boot::boot_warnings::BootWarnings;
-use crate::cmd::boot::boot_init::wired;
+use crate::cmd::boot::BootWarnings;
+use crate::cmd::boot::wired;
 
 /// Bucket metadata, replication resync, site replication and the federator backend (all need the bucket list).
 pub(super) async fn init_bucket_services(app: App, new_object: &Obj, buckets: &[String]) {

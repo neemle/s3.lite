@@ -2,7 +2,7 @@ use base64::Engine as _;
 use s3lite_time::Timestamp;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use crate::tier::tier_type::TierType;
+use crate::tier::TierType;
 
 // ---------------------------------------------------------------------------
 // Errors

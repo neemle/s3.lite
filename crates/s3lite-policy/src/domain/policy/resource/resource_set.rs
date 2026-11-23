@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 use crate::domain::kernel::wildcard;
 use std::fmt;
 use std::ops::{Deref, DerefMut};
-use crate::domain::policy::resource::resource::Resource;
+use crate::domain::policy::resource::Resource;
 
 /// ResourceSet - set of resources in policy statement.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

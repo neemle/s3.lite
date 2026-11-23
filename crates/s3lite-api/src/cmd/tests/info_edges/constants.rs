@@ -16,4 +16,4 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
-pub(super) const CA_PEM: &[u8] = include_bytes!("../../../../s3lite-tlskit/tests/fixtures/valid.crt");
+pub(super) const CA_PEM: &[u8] = include_bytes!("../../../../../s3lite-tlskit/tests/fixtures/valid.crt");

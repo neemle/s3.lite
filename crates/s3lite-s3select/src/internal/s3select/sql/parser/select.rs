@@ -5,10 +5,10 @@ use std::cell::RefCell;
 use crate::vendor::participle;
 use crate::vendor::participle::{engine, lexer};
 use engine::{Conv, FieldDef, StructDef};
-use crate::internal::s3select::sql::parser::select_expression::SelectExpression;
-use crate::internal::s3select::sql::parser::table_expression::TableExpression;
-use crate::internal::s3select::sql::parser::expression::Expression;
-use crate::internal::s3select::sql::parser::lit_value::LitValue;
+use crate::internal::s3select::sql::parser::SelectExpression;
+use crate::internal::s3select::sql::parser::TableExpression;
+use crate::internal::s3select::sql::parser::Expression;
+use crate::internal::s3select::sql::parser::LitValue;
 
 // The `parser:"..."` struct tags of Go's parser.go are kept in part_03_grammar.rs: the participle engine compiled from
 // them decides which statements Go accepts and what it says about the others, and the hand written parser in

@@ -13,7 +13,7 @@ use crate::internal::event::target::outcome::existing_only;
 use std::sync::Arc;
 use crate::internal::{event, logger, once, store};
 use crate::internal::event::target::kafka::kafka_conn::{kafka_block, offline_if_kafka_conn, parse_kafka_version, producer_config};
-use crate::internal::event::target::kafka::kafka_args::KafkaArgs;
+use crate::internal::event::target::kafka::KafkaArgs;
 
 pub struct KafkaTarget {
     pub init_once: once::Init,

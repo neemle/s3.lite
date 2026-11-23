@@ -41,17 +41,17 @@ use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 
 /// Whether the console output of the process is colored: both outputs are terminals, `NO_COLOR` is not set and the terminal is
 /// not `dumb`.
-fn color_enabled(stdout_is_terminal: bool, stderr_is_terminal: bool, no_color: &str, term: &str) -> bool {
+pub(crate) fn color_enabled(stdout_is_terminal: bool, stderr_is_terminal: bool, no_color: &str, term: &str) -> bool {
     stdout_is_terminal && stderr_is_terminal && no_color.is_empty() && term != "dumb"
 }
 
 /// Whether the process runs in a CI/CD pipeline: either variable is set.
-fn is_ci_cd(ci_cd: &str, ci: &str) -> bool {
+pub(crate) fn is_ci_cd(ci_cd: &str, ci: &str) -> bool {
     !ci_cd.is_empty() || !ci.is_empty()
 }
 
 /// Colors stay on only where they are wanted.
-fn apply_color_choice(enabled: bool) {
+pub(crate) fn apply_color_choice(enabled: bool) {
     if !enabled {
         color::turn_off();
     }
@@ -111,7 +111,7 @@ pub(crate) fn build_server_ctxt(ctx: &StartArgs, ctxt: &mut ServerCtxt) -> BootR
 }
 
 /// The flags of the command line that select the output mode and the listen addresses.
-fn set_server_ctxt_addrs(ctx: &StartArgs, ctxt: &mut ServerCtxt) {
+pub(crate) fn set_server_ctxt_addrs(ctx: &StartArgs, ctxt: &mut ServerCtxt) {
     // Get "json" flag from command line argument and
     ctxt.json = ctx.json;
     // Get quiet flag from command line argument.
@@ -128,7 +128,7 @@ fn set_server_ctxt_addrs(ctx: &StartArgs, ctxt: &mut ServerCtxt) {
 }
 
 /// The memory limit: `--memlimit` capped by the available memory.
-fn set_server_ctxt_mem_limit(ctx: &StartArgs, ctxt: &mut ServerCtxt) -> Result<()> {
+pub(crate) fn set_server_ctxt_mem_limit(ctx: &StartArgs, ctxt: &mut ServerCtxt) -> Result<()> {
     let mem_avail = available_memory();
     if let Some(memlimit) = ctx.memlimit.clone() {
         let mlimit = units::parse_bytes(&memlimit)?;
@@ -185,7 +185,7 @@ fn set_server_host_port(app: App, address: &str) -> BootResult<()> {
 }
 
 /// Set the certs and CAs directories.
-fn init_certs_dirs(app: App, certs_dir: &str) -> BootResult<()> {
+pub(crate) fn init_certs_dirs(app: App, certs_dir: &str) -> BootResult<()> {
     let directory = if certs_dir.is_empty() { app.cells.rt.default_certs_dir.get_value() } else { certs_dir.to_string() };
     *app.cells.rt.certs_dir.write() = new_config_dir(&directory).or_boot_error("Unable to initialize the certs directory")?;
     *app.cells.rt.certs_ca_dir.write() = Arc::new(ConfigDir { path: std::path::Path::new(&app.cells.rt.certs_dir.read().get_value()).join(CERTS_CA_DIR).to_string_lossy().to_string() });

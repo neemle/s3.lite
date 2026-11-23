@@ -22,8 +22,8 @@ use std::time::Duration;
 use crate::internal::{config, logger, mountinfo};
 use crate::cmd::SetupType::{DistErasureSetupType, ErasureSDSetupType, ErasureSetupType};
 use crate::cmd::setup_type::SetupType;
-use crate::cmd::endpoint::endpoint::Endpoint;
-use crate::cmd::endpoint::endpoint_endpoints::host_resolve_to_localhost;
+use crate::cmd::endpoint::Endpoint;
+use crate::cmd::endpoint::host_resolve_to_localhost;
 
 // LocalityResolver - the state of one endpoint locality discovery run (UpdateIsLocal).
 pub(super) struct LocalityResolver<'a, 'e> {
@@ -118,7 +118,7 @@ pub(super) fn new(server: &'a EndpointCtx<'e>, tick_period: Duration) -> Self {
     }
 
 // logSlowResolve - log error only if more than a second has elapsed
-    fn log_slow_resolve(&self, req_info: logger::ReqInfo, err: &Error, hostname: &str) {
+    pub(crate) fn log_slow_resolve(&self, req_info: logger::ReqInfo, err: &Error, hostname: &str) {
         let time_elapsed = Timestamp::now() - self.start_time;
         if time_elapsed > chrono::Duration::seconds(1) {
             let elapsed = units::duration_text(time_elapsed.to_std().unwrap_or_default(), "elapsed");

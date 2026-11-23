@@ -58,14 +58,14 @@ use s3lite_ports::ports::storage::{FileSlice, RenameMove, StoragePath, VersionLo
 use s3lite_logger::internal::logger::ReqInfoPtr;
 use std::collections::HashSet;
 use uuid::Uuid;
-use crate::cmd::xl_storage::format_xl::check_path_length;
+use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::err_error::{check_written, common_open_error};
-use crate::cmd::xl_storage::xl_storage::XlStorage;
-use crate::cmd::xl_storage::byte_range::ByteRange;
-use crate::cmd::xl_storage::sync_file_source::SyncFileSource;
-use crate::cmd::xl_storage::direct_write::DirectWrite;
-use crate::cmd::xl_storage::write_spec::WriteSpec;
-use crate::cmd::xl_storage::part_check::PartCheck;
+use crate::cmd::xl_storage::XlStorage;
+use crate::cmd::xl_storage::ByteRange;
+use crate::cmd::xl_storage::SyncFileSource;
+use crate::cmd::xl_storage::DirectWrite;
+use crate::cmd::xl_storage::WriteSpec;
+use crate::cmd::xl_storage::PartCheck;
 
 impl XlStorage {
 // ReadFileStream - Returns the read stream of the file.

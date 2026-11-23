@@ -7,13 +7,13 @@ use s3lite_time::Timestamp;
 use anyhow::anyhow;
 use serde_json::{Map, Value};
 use crate::jwt_v4::constants::{DIGEST_INFO_SHA256, DIGEST_INFO_SHA384, DIGEST_INFO_SHA3_256, DIGEST_INFO_SHA3_384, DIGEST_INFO_SHA3_512, DIGEST_INFO_SHA512, ERR_HASH_UNAVAILABLE, SIGNING_METHODS, VALIDATION_ERROR_CLAIMS_INVALID, VALIDATION_ERROR_MALFORMED, VALIDATION_ERROR_UNVERIFIABLE};
-use crate::jwt_v4::validation_error::ValidationError;
-use crate::jwt_v4::crypto::crypto;
-use crate::jwt_v4::signing_method_2::SigningMethod;
+use crate::jwt_v4::ValidationError;
+use crate::jwt_v4::crypto;
+use crate::jwt_v4::SigningMethod;
 use crate::jwt_v4::signing_method_fn::SigningMethodFn;
-use crate::jwt_v4::ecdsa_private_key::EcdsaPrivateKey;
-use crate::jwt_v4::claims::Claims;
-use crate::jwt_v4::token::Token;
+use crate::jwt_v4::EcdsaPrivateKey;
+use crate::jwt_v4::Claims;
+use crate::jwt_v4::Token;
 
 /// NewValidationError is a helper for constructing a ValidationError with a string error message
 pub fn new_validation_error(error_text: &str, error_flags: u32) -> ValidationError {

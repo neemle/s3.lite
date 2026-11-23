@@ -38,9 +38,9 @@ use crate::domain::types::typed_errors::RequestError;
 use crate::cmd::xl_storage_format_v2::constants::{DELETE_TYPE, OBJECT_TYPE, XL_META_VERSION};
 use crate::cmd::xl_storage_format_v2::sys_meta::{check_xl2_v1, decode_versions, decode_xl_headers, has_compressed_part_index, is_indexed_meta_v2, is_xl2_v1_format, time_unix_nano};
 use crate::cmd::xl_storage_format_v2::bytes_version::{clear_small_part_indices, skip_verified_legacy_crc};
-use crate::cmd::xl_storage_format_v2::xl_meta_v2_version::XlMetaV2Version;
-use crate::cmd::xl_storage_format_v2::xl_meta_v2_shallow_version::XlMetaV2ShallowVersion;
-use crate::cmd::xl_storage_format_v2::xl_meta_buf::XlMetaBuf;
+use crate::cmd::xl_storage_format_v2::XlMetaV2Version;
+use crate::cmd::xl_storage_format_v2::XlMetaV2ShallowVersion;
+use crate::cmd::xl_storage_format_v2::XlMetaBuf;
 
 //msgp:ignore xlMetaV2 xlMetaV2ShallowVersion
 

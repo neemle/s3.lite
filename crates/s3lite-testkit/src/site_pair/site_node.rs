@@ -16,7 +16,7 @@ use tokio::net::TcpListener;
 use tokio::task::{JoinHandle, JoinSet};
 use tonic::Status;
 use tower::Service;
-use crate::site_pair::faults::Faults;
+use crate::site_pair::Faults;
 use crate::site_pair::faulty_backend::FaultyBackend;
 use crate::site_pair::answer_object::accept_peers;
 use crate::site_pair::scratch::Scratch;

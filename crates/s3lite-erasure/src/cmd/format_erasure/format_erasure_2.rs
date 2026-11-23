@@ -24,9 +24,9 @@ use std::collections::HashMap;
 use crate::domain::kernel::units;
 use crate::internal::{color, config, logger};
 use crate::internal::config::storageclass;
-use crate::cmd::format_erasure::format_erasure_v3::FormatErasureV3;
+use crate::cmd::format_erasure::FormatErasureV3;
 use crate::cmd::format_erasure::format_erasure::{new_format_erasure_v3, write_format_erasure};
-use crate::cmd::format_erasure::format_layout::FormatLayout;
+use crate::cmd::format_erasure::FormatLayout;
 
 // Get backend Erasure format in quorum `format.json`.
 pub fn get_format_erasure_in_quorum(formats: &[Option<FormatErasureV3>]) -> Result<FormatErasureV3> {

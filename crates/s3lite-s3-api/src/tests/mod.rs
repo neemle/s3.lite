@@ -11,7 +11,7 @@ mod selects;
 mod signer;
 
 mod access;
-mod audit;
+pub mod audit;
 mod bucket_config;
 mod batch;
 mod buckets;

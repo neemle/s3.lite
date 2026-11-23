@@ -12,10 +12,10 @@ use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use futures::future::BoxFuture;
-use crate::cmd::metacache_stream::bytes_buffer_writer::BytesBufferWriter;
-use crate::cmd::metacache_stream::metacache_writer::MetacacheWriter;
-use crate::cmd::metacache_stream::metacache_next_block_fn::MetacacheNextBlockFn;
-use crate::cmd::metacache_stream::metacache_block::MetacacheBlock;
+use crate::cmd::metacache_stream::BytesBufferWriter;
+use crate::cmd::metacache_stream::MetacacheWriter;
+use crate::cmd::metacache_stream::MetacacheNextBlockFn;
+use crate::cmd::metacache_stream::MetacacheBlock;
 
 // BlockPipeline cuts the entries it receives into blocks and hands every finished block to nextBlock.
 pub(super) struct BlockPipeline {

@@ -35,7 +35,7 @@ use s3lite_types::reloc::usage_cache::DataUsageCache;
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use crate::domain::kernel::pathx;
 use crate::cmd::xl_storage_disk_id_check::disk_health::{clamp_to_timeout, now_nano};
-use crate::cmd::xl_storage_disk_id_check::xl_storage_disk_id_check::XlStorageDiskIDCheck;
+use crate::cmd::xl_storage_disk_id_check::XlStorageDiskIDCheck;
 use crate::cmd::xl_storage_disk_id_check::constants::TO_WRITE;
 
 impl XlStorageDiskIDCheck {

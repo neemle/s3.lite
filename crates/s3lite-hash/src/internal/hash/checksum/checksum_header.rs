@@ -11,9 +11,9 @@ use crate::internal::hash::crc::CRC64_TABLE;
 use crate::internal::hash::reader::ERR_INVALID_CHECKSUM;
 use crate::internal::hash::checksum::constants::{BASE_CHECKSUM_TYPES, CHECKSUM_CRC64_NVME, CHECKSUM_FULL_OBJECT, CHECKSUM_INCLUDES_MULTIPART, CHECKSUM_MULTIPART, CHECKSUM_NONE, CHECKSUM_TRAILING};
 use crate::internal::hash::checksum::checksum_read::{binary_uvarint, h_get, new_checksum_type};
-use crate::internal::hash::checksum::algorithm_checksum::read_content_checksum;
-use crate::internal::hash::checksum::checksum_type::ChecksumType;
-use crate::internal::hash::checksum::checksum::Checksum;
+use crate::internal::hash::checksum::read_content_checksum;
+use crate::internal::hash::checksum::ChecksumType;
+use crate::internal::hash::checksum::Checksum;
 
 // NewChecksumWithType is similar to NewChecksumString but expects input algo of ChecksumType.
 pub(crate) fn new_checksum_with_type(alg: ChecksumType, value: &str) -> Option<Checksum> {

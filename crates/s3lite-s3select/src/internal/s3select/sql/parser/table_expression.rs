@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use crate::vendor::participle;
 use crate::vendor::participle::{engine, lexer};
 use engine::{Conv, FieldDef, StructDef};
-use crate::internal::s3select::sql::parser::json_path::JSONPath;
+use crate::internal::s3select::sql::parser::JSONPath;
 
 // TableExpression represents the FROM clause
 #[derive(Debug, Clone)]

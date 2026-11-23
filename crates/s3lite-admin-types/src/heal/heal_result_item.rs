@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use crate::info::Disk;
 use crate::heal::constants::{DRIVE_STATE_CORRUPT, DRIVE_STATE_MISSING};
-use crate::heal::heal_item_type::HealItemType;
-use crate::heal::heal_result_drives::HealResultDrives;
+use crate::heal::HealItemType;
+use crate::heal::HealResultDrives;
 use crate::heal::zero_usize::count_state;
 
 // HealResultItem - struct for an individual heal result item

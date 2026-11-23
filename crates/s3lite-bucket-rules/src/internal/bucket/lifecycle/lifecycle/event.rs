@@ -13,9 +13,9 @@ use std::io::Read;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::replication;
 use chrono::{TimeZone, Utc};
-use crate::internal::bucket::lifecycle::lifecycle::lifecycle_event::zero_time;
-use crate::internal::bucket::lifecycle::lifecycle::constants::NONE_ACTION;
-use crate::internal::bucket::lifecycle::lifecycle::action::Action;
+use crate::internal::bucket::lifecycle::lifecycle::zero_time;
+use crate::internal::bucket::lifecycle::lifecycle::NONE_ACTION;
+use crate::internal::bucket::lifecycle::lifecycle::Action;
 
 /// Event contains a lifecycle action with associated info
 #[derive(Debug, Clone)]

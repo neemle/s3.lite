@@ -21,7 +21,7 @@ use std::sync::LazyLock;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::s3_client::pkg::set;
 use crate::cmd::admin_handlers::constants::{ANONYMIZE_PARAM, ANONYMIZE_STRICT, POOL_ARGUMENT, SERVER_COMMAND};
-use crate::cmd::admin_handlers::host_anonymizer::HostAnonymizer;
+use crate::cmd::admin_handlers::HostAnonymizer;
 
 /// What the health report shows instead of the hosts, when the request asks for the `strict` anonymization.
 pub(crate) struct ReportAnonymizer {

@@ -10,9 +10,8 @@ use crate::internal::{amztime, logger};
 use crate::domain::kernel::global_context::GLOBAL_CONTEXT;
 use std::collections::HashMap;
 use chrono::Utc;
-use crate::internal::bucket::object::lock::lock::ntp_clock::utc_now_ntp;
 use crate::internal::bucket::object::lock::lock::lock_object::err_of;
-use crate::internal::bucket::object::lock::lock::object_lock_error::ObjectLockError;
+use crate::internal::bucket::object::lock::lock::ObjectLockError;
 
 /// RetentionDate is a embedded type containing time.Time to unmarshal
 /// Date in Retention

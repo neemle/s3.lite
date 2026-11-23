@@ -11,7 +11,7 @@ use std::time::Duration;
 use crate::internal::{event, logger, once, store};
 use std::io::{Read, Write};
 use std::path::Path;
-use crate::internal::event::target::nsq::nsq_args_tls::NSQArgsTLS;
+use crate::internal::event::target::nsq::NSQArgsTLS;
 
 // NSQArgs - NSQ target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]

@@ -5,11 +5,11 @@ use s3lite_types::cmd::byte_pool::{get_byte_buffer, put_byte_buffer};
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::time::SystemTime;
-use crate::internal::grid::msg::op::Op;
-use crate::internal::grid::msg::handler_id::HandlerID;
+use crate::internal::grid::msg::Op;
+use crate::internal::grid::msg::HandlerID;
 use crate::internal::grid::msg::constants::{FLAG_CR_CXXH3, FLAG_PAYLOAD_IS_ZERO, FLAG_SUBROUTE};
-use crate::internal::grid::msg::flags::Flags;
-use crate::internal::grid::msg::sender::Sender;
+use crate::internal::grid::msg::Flags;
+use crate::internal::grid::msg::Sender;
 use crate::internal::grid::msg::encoded_crc::{check_crc, split_subroute};
 
 // This struct cannot be changed and retain backwards compatibility.

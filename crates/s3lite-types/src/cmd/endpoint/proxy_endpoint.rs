@@ -22,7 +22,7 @@ use std::time::Duration;
 use crate::internal::{config, logger, mountinfo};
 use crate::cmd::SetupType::{DistErasureSetupType, ErasureSDSetupType, ErasureSetupType};
 use crate::cmd::setup_type::SetupType;
-use crate::cmd::endpoint::endpoint::Endpoint;
+use crate::cmd::endpoint::Endpoint;
 
 // ProxyEndpoint - endpoint used for proxy redirects
 // See proxyRequest() for details.

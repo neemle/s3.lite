@@ -12,8 +12,8 @@ use crate::internal::event::target::mqtt::STORE_PREFIX;
 use crate::internal::event::target::outcome::existing_only;
 use std::sync::Arc;
 use crate::internal::{event, logger, once, store};
-use crate::internal::event::target::kafka::kafka_args::KafkaArgs;
-use crate::internal::event::target::kafka::kafka_target::KafkaTarget;
+use crate::internal::event::target::kafka::KafkaArgs;
+use crate::internal::event::target::kafka::KafkaTarget;
 
 // xnet "pkg/net"
 

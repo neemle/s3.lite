@@ -9,7 +9,7 @@ use crate::internal::bpool;
 use crate::internal::ioutil::IoReadCloser;
 use crate::internal::s3select::csv::{BufioErr, BufioReader, bufio_new_reader_size, io_eof};
 use crate::internal::s3select::{jstream, sql};
-use crate::internal::s3select::json::preader::queue_item::QueueItem;
+use crate::internal::s3select::json::preader::QueueItem;
 
 /// A parser worker: turns blocks of raw input into decoded records.
 pub(super) struct BlockParser {

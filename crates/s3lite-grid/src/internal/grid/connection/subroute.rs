@@ -1,3 +1,4 @@
+use crate::internal::grid::connection::into_err::IntoErr;
 use s3lite_msgp as msgp;
 use crate::pkg::net as xnet;
 use crate::internal::grid::grid::{
@@ -33,16 +34,15 @@ use crate::internal::grid::errors::MuxProtoError;
 use crate::internal::grid::stream::Stream;
 use anyhow::anyhow;
 use s3lite_types::cmd::byte_pool::{get_byte_buffer, get_byte_buffer_cap, put_byte_buffer};
-use crate::internal::grid::connection::msgp;
 use crate::internal::grid::panics::panic_text;
 use tokio::io::AsyncWriteExt;
 use crate::internal::grid::debug::{
     DEBUG_BLOCK_INBOUND_MESSAGES, DEBUG_KILL_INBOUND, DEBUG_KILL_OUTBOUND,
     DEBUG_SET_CLIENT_PING_DURATION, DEBUG_SET_CONN_PING_DURATION, DEBUG_SHUTDOWN, DebugMsg,
 };
-use crate::internal::grid::connection::grid_log::err_disconnected;
-use crate::internal::grid::connection::connection::Connection;
-use crate::internal::grid::connection::constants::STATE_CONNECTED;
+use crate::internal::grid::connection::err_disconnected;
+use crate::internal::grid::connection::Connection;
+use crate::internal::grid::connection::STATE_CONNECTED;
 
 // Subroute is a connection subroute that can be used to route to a specific handler with the same handler ID.
 pub struct Subroute {

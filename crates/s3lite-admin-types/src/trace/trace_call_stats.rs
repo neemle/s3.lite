@@ -1,4 +1,4 @@
-use crate::trace::go_duration::go_duration;
+use crate::trace::go_duration;
 use s3lite_time::Timestamp;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};

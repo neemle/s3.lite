@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use crate::internal::http::listener::idle_state::IdleState;
+use crate::internal::http::listener::IdleState;
 
 // IdleHandle - what net/http hands to ConnState callbacks as net.Conn (the *deadlineconn.DeadlineConn in Go).
 #[derive(Clone)]

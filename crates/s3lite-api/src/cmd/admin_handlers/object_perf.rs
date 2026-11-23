@@ -21,7 +21,7 @@ use std::sync::LazyLock;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::s3_client::pkg::set;
 use crate::cmd::admin_handlers::constants::OPERATION_TIMEOUT;
-use crate::cmd::admin_handlers::params_heal::erasure_server_pools;
+use crate::cmd::admin_handlers::erasure_server_pools;
 use crate::cmd::admin_handlers::info_fetch::{fetch_kms_status, fetch_lambda_info, fetch_logger_info};
 use crate::cmd::admin_handlers::object_layer_info::ObjectLayerInfo;
 

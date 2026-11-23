@@ -17,7 +17,7 @@ use crate::internal::config::identity::openid;
 use crate::admin_types;
 use s3lite_ctx::Ctx;
 use sha2::{Digest, Sha256};
-use crate::cmd::sts_handlers::sts_ldap_login_key_limiter::StsLDAPLoginKeyLimiter;
+use crate::cmd::sts_handlers::StsLDAPLoginKeyLimiter;
 
 // fields guarded by stsLDAPLoginKeyLimiterSet.mu
 pub(crate) struct StsLDAPLoginKeyLimiterSetInner {

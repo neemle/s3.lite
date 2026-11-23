@@ -59,8 +59,8 @@ use s3lite_logger::internal::logger::ReqInfoPtr;
 use std::collections::HashSet;
 use uuid::Uuid;
 use crate::cmd::xl_storage::err_error::{get_disk_info, new_xl_storage_disk_info_cache};
-use crate::cmd::xl_storage::xl_storage_format_state::XlStorageFormatState;
-use crate::cmd::xl_storage::xl_storage::XlStorage;
+use crate::cmd::xl_storage::XlStorageFormatState;
+use crate::cmd::xl_storage::XlStorage;
 
 // isValidVolname verifies a volname name in accordance with object
 // layer requirements.

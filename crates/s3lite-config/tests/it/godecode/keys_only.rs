@@ -7,7 +7,7 @@ use std::fmt;
 use std::sync::Arc;
 
 /// A map visitor that only reads keys (the probe refuses the second key).
-struct KeysOnly;
+pub(super) struct KeysOnly;
 
 impl<'de> Visitor<'de> for KeysOnly {
     type Value = ();

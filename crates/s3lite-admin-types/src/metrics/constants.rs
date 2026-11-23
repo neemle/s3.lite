@@ -7,7 +7,7 @@ use crate::metrics::cpu_stats::{AvgStat, TimesStat};
 use crate::site_replication::ReplicateInfo;
 use s3lite_kernel::internal::net::NetDevLine;
 use std::time::SystemTime;
-use crate::metrics::metric_type::MetricType;
+use crate::metrics::MetricType;
 
 // MetricsNone indicates no metrics.
 pub const METRICS_NONE: MetricType = MetricType(0);

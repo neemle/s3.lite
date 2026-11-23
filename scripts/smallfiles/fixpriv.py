@@ -46,11 +46,12 @@ for raw in open(sys.argv[1], encoding="utf8", errors="ignore"):
                 if "private" in (s.get("label") or "") or "defined here" in (s.get("label") or "") or "defined here" in c.get("message", ""):
                     if not s["file_name"].startswith("/"):
                         widen_line(s["file_name"].replace(chr(92), "/"), s["line_start"], s["column_start"])
-    elif code == "E0616":
-        mm = re.match(r"field `(\w+)` of struct `(?:[\w:]*::)?(\w+)` is private", d["message"])
+    elif code in ("E0616", "E0451"):
+        mm = re.match(r"fields? ((?:`\w+`(?:, | and )?)+) of struct `(?:[\w:]*::)?(\w+)` (?:is|are) private", d["message"])
         sp = [s for s in d.get("spans", []) if s.get("is_primary")]
         if mm and sp:
-            fields.add((sp[0]["file_name"].split("/")[1], mm.group(1), mm.group(2)))
+            for fld in re.findall(r"`(\w+)`", mm.group(1)):
+                fields.add((sp[0]["file_name"].split("/")[1], fld, mm.group(2)))
 
 # fields: find `struct S` in the crate, then the field line
 for crate, field, struct in sorted(fields):
@@ -92,7 +93,7 @@ for path, lines_map in edits.items():
         s = lines[ln - 1]
         ind = len(s) - len(s.lstrip())
         body = s[ind:]
-        if col is not None and body.startswith("use "):
+        if col is not None and VIS.sub("", body).startswith("use "):
             col = None
         if col is not None and col - 1 >= ind and col - 1 < len(s):
             head, body = s[: col - 1], s[col - 1:]

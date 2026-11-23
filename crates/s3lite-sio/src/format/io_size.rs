@@ -1,8 +1,8 @@
 use crate::prelude::Result;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use crate::format::constants::{ERR_CIPHERTEXT_TOO_LARGE, ERR_PAYLOAD_TOO_SHORT, ERR_PLAINTEXT_TOO_LARGE, ERR_UNEXPECTED_EOF, HEADER_SIZE, MAX_DECRYPTED_SIZE, MAX_ENCRYPTED_SIZE, MAX_PACKAGE_SIZE, MAX_PAYLOAD_SIZE, TAG_SIZE};
-use crate::format::sio_error::SioError;
-use crate::format::cipher::Cipher;
+use crate::format::SioError;
+use crate::format::Cipher;
 
 pub(in super::super) fn io_err(error: SioError) -> std::io::Error {
     let kind = if error == ERR_UNEXPECTED_EOF { std::io::ErrorKind::UnexpectedEof } else { std::io::ErrorKind::InvalidData };

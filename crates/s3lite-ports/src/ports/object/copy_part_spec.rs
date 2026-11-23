@@ -20,7 +20,7 @@ use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use s3lite_ctx::Ctx;
 use async_trait::async_trait;
-use crate::ports::object::copy_spec::CopySpec;
+use crate::ports::object::CopySpec;
 
 // CopyPartSpec describes a server side copy of a byte range into a part of a multipart upload.
 pub struct CopyPartSpec<'a> {

@@ -1,8 +1,8 @@
 use s3lite_time::Timestamp;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use crate::internal::bucket::lifecycle::error::xml_start_element::XmlStartElement;
-use crate::internal::bucket::lifecycle::error::xml_encoder::XmlEncoder;
+use crate::internal::bucket::lifecycle::error::XmlStartElement;
+use crate::internal::bucket::lifecycle::error::XmlEncoder;
 
 /// encoding/xml.Marshaler (and, for plain types, the reflection based encoding)
 pub trait XmlMarshaler {

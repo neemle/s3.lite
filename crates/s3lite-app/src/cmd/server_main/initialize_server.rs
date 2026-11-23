@@ -12,8 +12,8 @@ use s3lite_api::internal::config::notify;
 use s3lite_time::Timestamp;
 use s3lite_api::s3_client::pkg::set;
 use std::future::Future;
-use crate::cmd::server_main::io_write_closer::IoWriteCloser;
-use crate::cmd::server_main::os_stderr::OsStderr;
+use crate::cmd::server_main::IoWriteCloser;
+use crate::cmd::server_main::OsStderr;
 
 pub(crate) async fn initialize_server_config(app: App, ctx: Ctx, new_object: Arc<dyn ObjectLayer>) -> Result<()> {
     let t1 = std::time::Instant::now();
@@ -88,14 +88,14 @@ pub(crate) fn set_global_internode_interface(app: App, interface_name: &str) {
 }
 
 /// The name of the last network interface that has the address `ip`.
-fn interface_of_ip(ip: &str) -> Option<String> {
+pub(crate) fn interface_of_ip(ip: &str) -> Option<String> {
     let interfaces = if_addrs::get_if_addrs().unwrap_or_default();
     interfaces.into_iter().rfind(|interface| interface.ip().to_string() == ip).map(|interface| interface.name)
 }
 
 /// The IP address of the local node: its host when that is an address, else the first address the host resolves to
 /// (the loopback when the node has no host or it does not resolve).
-fn local_node_ip(app: App) -> String {
+pub(crate) fn local_node_ip(app: App) -> String {
     let (host, _) = must_split_host_port(&app.cells.rt.local_node_name.read());
     if host.is_empty() {
         return "127.0.0.1".to_string();

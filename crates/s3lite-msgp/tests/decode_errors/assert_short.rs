@@ -15,7 +15,7 @@ fn mistyped(method: &str, encoded: &str) -> String {
 
 /// Every prefix of `encoded` that is cut short fails with the short bytes error; the whole input decodes.
 #[track_caller]
-pub(super) fn assert_short_at_every_cut_with(encoded: &[u8], read: impl Fn(&[u8]) -> anyhow::Result<()>) {
+pub(crate) fn assert_short_at_every_cut_with(encoded: &[u8], read: impl Fn(&[u8]) -> anyhow::Result<()>) {
     for cut in 0..encoded.len() {
         assert_eq!(message(read(&encoded[..cut])), SHORT, "cut at {cut} of {encoded:02x?}");
     }

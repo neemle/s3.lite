@@ -13,10 +13,10 @@ use tokio_util::sync::CancellationToken;
 use crate::kms_go::{CertificateSource, KesHttp, kes};
 use crate::internal::pkg::{certs, ellipses, env};
 use s3lite_kernel::pkg::envname;
-use crate::internal::kms::config::tls::tls;
+use crate::internal::kms::config::tls;
 use crate::internal::kms::config::kes_complete::{expand_endpoints, is_present};
 use crate::internal::kms::config::constants::{ENV_KESAPI_KEY, ENV_KES_CLIENT_CERT, ENV_KES_CLIENT_KEY, ENV_KES_CLIENT_PASSWORD, ENV_KES_DEFAULT_KEY, ENV_KES_ENDPOINT, ENV_KES_SERVER_CA, ENV_KMSAPI_KEY, ENV_KMS_DEFAULT_KEY, ENV_KMS_ENCLAVE, ENV_KMS_ENDPOINT, ENV_KMS_SECRET_KEY, ENV_KMS_SECRET_KEY_FILE, REPLICATE_KEY_ID};
-use crate::internal::kms::config::connection_options::ConnectionOptions;
+use crate::internal::kms::config::ConnectionOptions;
 
 // tls.X509KeyPair: the PEM certificate chain + the (first) PEM private key as DER.
 fn x509_key_pair(cert_pem_block: &[u8], key_pem_block: &[u8]) -> Result<tls::Certificate> {

@@ -22,7 +22,7 @@ use std::time::Duration;
 use crate::internal::{config, logger, mountinfo};
 use crate::cmd::SetupType::{DistErasureSetupType, ErasureSDSetupType, ErasureSetupType};
 use crate::cmd::setup_type::SetupType;
-use crate::cmd::endpoint::endpoints::Endpoints;
+use crate::cmd::endpoint::Endpoints;
 
 // PoolEndpoints represent endpoints in a given pool
 // along with its setCount and setDriveCount.

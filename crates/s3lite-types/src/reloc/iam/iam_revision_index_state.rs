@@ -10,9 +10,9 @@ use s3lite_s3client::pkg::set;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use crate::reloc::iam::constants::{IAM_CONFIG_USERS_PREFIX, IAM_IDENTITY_FILE};
-use crate::reloc::iam::path_policy::snapshot;
-use crate::reloc::iam::iam_revision::IamRevision;
-use crate::reloc::iam::iam_parent_revision::IamParentRevision;
+use crate::reloc::iam::snapshot;
+use crate::reloc::iam::IamRevision;
+use crate::reloc::iam::IamParentRevision;
 
 // NOTE(port): fields guarded by `mu` live in iamRevisionIndexState. The state owns its invariants: `generation` moves with
 // every change of `items`, a dropped item never keeps its parent view.

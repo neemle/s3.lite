@@ -6,7 +6,7 @@ use std::any::Any;
 use s3lite_time::Timestamp;
 use anyhow::anyhow;
 use serde_json::{Map, Value};
-use crate::jwt_v4::ecdsa_public_key::EcdsaPublicKey;
+use crate::jwt_v4::EcdsaPublicKey;
 
 /// A verification key as handed to the parser by a key function (Go: `any` holding *rsa.PublicKey,
 /// *ecdsa.PublicKey or ed25519.PublicKey).

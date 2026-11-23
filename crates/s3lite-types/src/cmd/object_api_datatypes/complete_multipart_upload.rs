@@ -14,7 +14,7 @@ use chrono::Utc;
 use crate::internal::bucket::replication;
 use crate::internal::hash;
 use crate::admin_types;
-use crate::cmd::object_api_datatypes::complete_part::CompletePart;
+use crate::cmd::object_api_datatypes::CompletePart;
 
 // CompleteMultipartUpload - represents list of parts which are completed, this is sent by the
 // client during CompleteMultipartUpload request.

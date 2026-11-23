@@ -5,12 +5,12 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use crate::ldap_server::fake::constants::PAGING_OID;
+use crate::ldap_server::fake::PAGING_OID;
 use crate::ldap_server::fake::decode_result::{bind_result, done, entry, message, norm_dn, paged, result, result_op, select};
-use crate::ldap_server::fake::op::Op;
-use crate::ldap_server::fake::req::Req;
-use crate::ldap_server::fake::out::Out;
-use crate::ldap_server::fake::entry::Entry;
+use crate::ldap_server::fake::Op;
+use crate::ldap_server::fake::Req;
+use crate::ldap_server::fake::Out;
+use crate::ldap_server::fake::Entry;
 use crate::ldap_server::fake::search_parameters::SearchParameters;
 
 #[derive(Clone, Debug, Default)]

@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use futures::future::BoxFuture;
 use crate::cmd::metacache_stream::constants::SKIP_DEPTH;
 use crate::cmd::metacache_stream::metacache_stream_functions::{mcs_io_err, mcs_vre};
-use crate::cmd::metacache_stream::s2_stream_reader::S2StreamReader;
+use crate::cmd::metacache_stream::S2StreamReader;
 
 // metacacheMsgpReader is the msgp.Reader (over an s2 reader) stand-in.
 pub(crate) struct MetacacheMsgpReader {

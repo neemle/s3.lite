@@ -6,14 +6,14 @@ use crate::users::{AddOrUpdateUserReq, GroupAddRemove, GroupDesc, UserInfo, admi
 use crate::gomap::GoMap;
 use std::time::Duration;
 use crate::prelude::Result;
-use crate::site_replication::peer_info::PeerInfo;
-use crate::site_replication::sr_bucket_stats_summary::SRBucketStatsSummary;
-use crate::site_replication::sr_policy_stats_summary::SRPolicyStatsSummary;
-use crate::site_replication::sr_user_stats_summary::SRUserStatsSummary;
-use crate::site_replication::sr_group_stats_summary::SRGroupStatsSummary;
-use crate::site_replication::srilm_expiry_stats_summary::SRILMExpiryStatsSummary;
-use crate::site_replication::sr_site_summary::SRSiteSummary;
-use crate::site_replication::sr_metrics_summary::SRMetricsSummary;
+use crate::site_replication::PeerInfo;
+use crate::site_replication::SRBucketStatsSummary;
+use crate::site_replication::SRPolicyStatsSummary;
+use crate::site_replication::SRUserStatsSummary;
+use crate::site_replication::SRGroupStatsSummary;
+use crate::site_replication::SRILMExpiryStatsSummary;
+use crate::site_replication::SRSiteSummary;
+use crate::site_replication::SRMetricsSummary;
 
 /// SRStatusInfo returns detailed status on site replication status
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

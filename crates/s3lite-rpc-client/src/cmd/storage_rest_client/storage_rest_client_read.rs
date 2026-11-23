@@ -51,10 +51,10 @@ use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::reloc::misc::EMPTY_DISK_ID;
 use crate::cmd::storage_rest_client::constants::{STORAGE_DELETE_FILE_RPC, STORAGE_LIST_DIR_RPC, STORAGE_READ_ALL_RPC, STORAGE_READ_VERSION_RPC, STORAGE_READ_XLRPC, STORAGE_RENAME_PART_RPC};
 use crate::cmd::storage_rest_client::restore_msgp::{context_with_timeout, decode_msgp_body, encode_versions, read_delete_versions_errs, read_full, same_err_for_all, to_storage_err};
-use crate::cmd::storage_rest_client::cancel_func::CancelFunc;
-use crate::cmd::storage_rest_client::storage_rest_client::StorageRESTClient;
-use crate::cmd::storage_rest_client::rest_req::RestReq;
-use crate::cmd::storage_rest_client::values::Values;
+use crate::cmd::storage_rest_client::CancelFunc;
+use crate::cmd::storage_rest_client::StorageRESTClient;
+use crate::cmd::storage_rest_client::RestReq;
+use crate::cmd::storage_rest_client::Values;
 
 impl StorageRESTClient {
 pub(crate) async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, options: ReadOptions) -> Result<FileInfo> {

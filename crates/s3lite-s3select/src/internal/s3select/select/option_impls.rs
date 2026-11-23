@@ -18,7 +18,7 @@ use crate::internal::s3select::progress::{ProgressReader, ProgressReaderHandle, 
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
 use crate::internal::s3select::comperr::CompErr;
 use std::io::Read;
-use crate::internal::s3select::select::read_closer::stats_of;
+use crate::internal::s3select::select::stats_of;
 
 impl ProgressSource for Option<Arc<ProgressReader>> {
     fn bytes(&self) -> (i64, i64) {

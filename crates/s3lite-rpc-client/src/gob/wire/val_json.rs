@@ -2,11 +2,11 @@ use anyhow::{Result, anyhow};
 use std::collections::HashMap;
 use std::io::Read;
 use serde_json::Value;
-use crate::gob::wire::schema::Schema;
-use crate::gob::wire::val::Val;
+use crate::gob::wire::Schema;
+use crate::gob::wire::Val;
 use crate::gob::wire::put_result::{json_bytes, json_fields, json_list, list, schema_for};
-use crate::gob::wire::encoder::Encoder;
-use crate::gob::wire::decoder::Decoder;
+use crate::gob::wire::Encoder;
+use crate::gob::wire::Decoder;
 
 /// to_val converts the JSON form of a Rust value into a gob value of type `s` (null and missing members are zero).
 pub(crate) fn to_val(schema: &Schema, value: &Value) -> Result<Val> {

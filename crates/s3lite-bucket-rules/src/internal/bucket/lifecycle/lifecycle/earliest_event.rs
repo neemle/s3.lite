@@ -14,8 +14,8 @@ use crate::internal::bucket::object::lock;
 use crate::internal::bucket::replication;
 use chrono::{TimeZone, Utc};
 use crate::internal::bucket::lifecycle::lifecycle::lifecycle_event::event_order;
-use crate::internal::bucket::lifecycle::lifecycle::constants::NONE_ACTION;
-use crate::internal::bucket::lifecycle::lifecycle::event::Event;
+use crate::internal::bucket::lifecycle::lifecycle::NONE_ACTION;
+use crate::internal::bucket::lifecycle::lifecycle::Event;
 
 /// The event to act on first, or the no-op event when there is none.
 pub(super) fn earliest_event(mut events: Vec<Event>, now: Timestamp) -> Event {

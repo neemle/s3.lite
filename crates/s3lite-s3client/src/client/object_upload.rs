@@ -1,4 +1,4 @@
-use crate::client::object_ref::ObjectRef;
+use crate::client::ObjectRef;
 
 /// The object `Client.PutObject` uploads: where it goes, the reader that supplies it and its size (`-1`: unknown, streamed).
 pub struct ObjectUpload<'a, R> {

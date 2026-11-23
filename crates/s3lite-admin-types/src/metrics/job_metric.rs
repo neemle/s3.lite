@@ -7,9 +7,9 @@ use crate::metrics::cpu_stats::{AvgStat, TimesStat};
 use crate::site_replication::ReplicateInfo;
 use s3lite_kernel::internal::net::NetDevLine;
 use std::time::SystemTime;
-use crate::metrics::key_rotation_info::KeyRotationInfo;
-use crate::metrics::expiration_info::ExpirationInfo;
-use crate::metrics::catalog_info::CatalogInfo;
+use crate::metrics::KeyRotationInfo;
+use crate::metrics::ExpirationInfo;
+use crate::metrics::CatalogInfo;
 
 // JobMetric contains metrics for a single batch job
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

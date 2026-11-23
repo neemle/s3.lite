@@ -24,7 +24,7 @@ use std::collections::HashMap;
 use crate::domain::kernel::units;
 use crate::internal::{color, config, logger};
 use crate::internal::config::storageclass;
-use crate::cmd::format_erasure::format_erasure_version_detect_erasure::FormatErasureVersionDetectErasure;
+use crate::cmd::format_erasure::FormatErasureVersionDetectErasure;
 
 // Used to detect the version of "xl" format.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

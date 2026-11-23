@@ -1,13 +1,13 @@
 use s3lite_time::Timestamp;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use crate::internal::bucket::lifecycle::error::error::Error;
-use crate::internal::bucket::lifecycle::error::xml_name::XmlName;
-use crate::internal::bucket::lifecycle::error::xml_start_element::XmlStartElement;
-use crate::internal::bucket::lifecycle::error::xml_token::XmlToken;
-use crate::internal::bucket::lifecycle::error::xml_marshaler::XmlMarshaler;
-use crate::internal::bucket::lifecycle::error::xml_document::XmlDocument;
-use crate::internal::bucket::lifecycle::error::xml_encoder::XmlEncoder;
+use crate::internal::bucket::lifecycle::error::Error;
+use crate::internal::bucket::lifecycle::error::XmlName;
+use crate::internal::bucket::lifecycle::error::XmlStartElement;
+use crate::internal::bucket::lifecycle::error::XmlToken;
+use crate::internal::bucket::lifecycle::error::XmlMarshaler;
+use crate::internal::bucket::lifecycle::error::XmlDocument;
+use crate::internal::bucket::lifecycle::error::XmlEncoder;
 
 /// Errorf - formats according to a format specifier and returns
 /// the string as a value that satisfies error of type tagging.Error

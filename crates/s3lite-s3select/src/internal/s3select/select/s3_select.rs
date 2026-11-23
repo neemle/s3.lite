@@ -18,9 +18,9 @@ use crate::internal::s3select::progress::{ProgressReader, ProgressReaderHandle, 
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
 use crate::internal::s3select::comperr::CompErr;
 use std::io::Read;
-use crate::internal::s3select::select::record_reader::RecordReader;
-use crate::internal::s3select::select::read_closer::stats_of;
-use crate::internal::s3select::select::output_format::OutputFormat;
+use crate::internal::s3select::select::RecordReader;
+use crate::internal::s3select::select::stats_of;
+use crate::internal::s3select::select::OutputFormat;
 use crate::internal::s3select::select::step::Step;
 use crate::internal::s3select::select::row_flow::RowFlow;
 use crate::internal::s3select::select::eval_queue::EvalQueue;

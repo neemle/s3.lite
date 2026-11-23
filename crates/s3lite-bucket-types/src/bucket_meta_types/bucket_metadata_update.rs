@@ -34,7 +34,7 @@ use s3lite_crypto::internal::crypto::Type;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_crypto::internal::{crypto, kms};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use crate::bucket_meta_types::bucket_metadata::BucketMetadata;
+use crate::bucket_meta_types::BucketMetadata;
 
 // bucketMetadataUpdate returns the committed snapshot to the caller. meta and
 // updatedAt hold the saved state only when changed is true. Local writes always

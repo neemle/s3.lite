@@ -17,12 +17,12 @@ use crate::internal::s3select::csv::recordtransform::RecordTransform;
 use s3lite_errkit::Shared;
 use crate::internal::s3select::sql;
 use crate::internal::s3select::csv::reader::eof_read::{io_eof, is_eof, new_reader, next_split};
-use crate::internal::s3select::csv::reader::bufio_reader::BufioReader;
-use crate::internal::s3select::csv::reader::queue_item::QueueItem;
-use crate::internal::s3select::csv::reader::new_csv_reader::NewCsvReader;
+use crate::internal::s3select::csv::reader::BufioReader;
+use crate::internal::s3select::csv::reader::QueueItem;
+use crate::internal::s3select::csv::reader::NewCsvReader;
 use crate::internal::s3select::csv::reader::splitter::Splitter;
 use crate::internal::s3select::csv::reader::block_parser::BlockParser;
-use crate::internal::s3select::csv::reader::constants::CSV_SPLIT_SIZE;
+use crate::internal::s3select::csv::reader::CSV_SPLIT_SIZE;
 
 // ---- Reader -------------------------------------------------------------------------------------
 

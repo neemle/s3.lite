@@ -6,7 +6,7 @@ use crate::users::{AddOrUpdateUserReq, GroupAddRemove, GroupDesc, UserInfo, admi
 use crate::gomap::GoMap;
 use std::time::Duration;
 use crate::prelude::Result;
-use crate::site_replication::resync_bucket_status::ResyncBucketStatus;
+use crate::site_replication::ResyncBucketStatus;
 
 /// SRResyncOpStatus - status of resync operation
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

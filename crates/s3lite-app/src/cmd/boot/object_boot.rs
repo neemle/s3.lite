@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256};
 use std::cell::RefCell;
 use std::sync::atomic::Ordering;
 use crate::cmd::boot::obj::Obj;
-use crate::cmd::boot::boot_warnings::BootWarnings;
+use crate::cmd::boot::BootWarnings;
 use crate::cmd::boot::config_init::{init_server_config, new_object_layer, set_node_names_hex, spawn_background_init, spawn_iam, wait_for_quorum, warn_default_credentials};
 
 /// What the stages after the object layer share.

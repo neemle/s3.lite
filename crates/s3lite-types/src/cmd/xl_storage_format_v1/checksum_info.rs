@@ -12,7 +12,7 @@ use crate::reloc::erasure::{
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use std::collections::HashMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use crate::cmd::xl_storage_format_v1::checksum_info_json::ChecksumInfoJSON;
+use crate::cmd::xl_storage_format_v1::ChecksumInfoJSON;
 
 /// ChecksumInfo - carries checksums of individual scattered parts per disk.
 #[derive(Clone, Debug, Default)]

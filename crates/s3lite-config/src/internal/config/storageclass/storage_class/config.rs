@@ -5,7 +5,7 @@ use crate::internal::config;
 use std::sync::LazyLock;
 use crate::pkg::env;
 use crate::internal::config::storageclass::storage_class::constants::{KI_BYTE, RRS};
-use crate::internal::config::storageclass::storage_class::storage_class::StorageClass;
+use crate::internal::config::storageclass::storage_class::StorageClass;
 
 // Config storage class configuration
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]

@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use crate::vendor::participle;
 use crate::vendor::participle::{engine, lexer};
 use engine::{Conv, FieldDef, StructDef};
-use crate::internal::s3select::sql::parser::unary_term::UnaryTerm;
+use crate::internal::s3select::sql::parser::UnaryTerm;
 
 // MultOp represents a single term followed by an optional sequence of terms separated by *, / or % operators.
 #[derive(Debug, Clone)]

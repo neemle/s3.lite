@@ -15,11 +15,11 @@ use crate::internal::grid::stream::Stream;
 use s3lite_types::cmd::byte_pool::{get_byte_buffer_cap, put_byte_buffer};
 use crate::internal::grid::errors::MuxProtoError;
 use anyhow::anyhow;
-use crate::internal::grid::muxclient::chan_tx::ChanTx;
+use crate::internal::grid::muxclient::ChanTx;
 use crate::internal::grid::muxclient::muxclient_functions::{deliver_error_and_close, tick_opt};
-use crate::internal::grid::muxclient::mux_client_resp::MuxClientResp;
-use crate::internal::grid::muxclient::response::Response;
-use crate::internal::grid::muxclient::stream_error::StreamError;
+use crate::internal::grid::muxclient::MuxClientResp;
+use crate::internal::grid::muxclient::Response;
+use crate::internal::grid::muxclient::StreamError;
 
 // muxClient is a stateful connection to a remote.
 pub struct MuxClient {

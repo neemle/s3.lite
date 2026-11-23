@@ -38,8 +38,8 @@ use crate::domain::types::typed_errors::RequestError;
 use crate::cmd::xl_storage_format_v2::constants::{META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID};
 use crate::cmd::xl_storage_format_v2::sys_meta::{is_free_version_bookkeeping_key, meta_data_pool_get, meta_data_pool_put, sys_get, sys_has, time_unix_nano, uuid_string};
 use crate::cmd::xl_storage_format_v2::bytes_version::fill_parts;
-use crate::cmd::xl_storage_format_v2::erasure_algo::ErasureAlgo;
-use crate::cmd::xl_storage_format_v2::checksum_algo::ChecksumAlgo;
+use crate::cmd::xl_storage_format_v2::ErasureAlgo;
+use crate::cmd::xl_storage_format_v2::ChecksumAlgo;
 
 /// xlMetaV2Object defines the data struct for object journal type
 #[derive(Clone, Debug, Default)]

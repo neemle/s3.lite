@@ -6,13 +6,13 @@ use crate::types::ErrorResponse;
 use crate::request::constants::STREAM_CHUNK_SIZE;
 use crate::request::http_err::{resp_to_error, set_chunked_headers};
 use crate::request::signing::Signing;
-use crate::request::client_inner::ClientInner;
+use crate::request::ClientInner;
 use crate::request::buffered::Buffered;
 use crate::request::pump_job::PumpJob;
 use crate::request::body_chunk::BodyChunk;
 use crate::request::pump::Pump;
 use crate::request::sync_stream::SyncStream;
-use crate::request::req_meta::ReqMeta;
+use crate::request::ReqMeta;
 
 impl ClientInner {
 /// Region mismatch: remembers the right region of the bucket; true when it differs from the one used so far.

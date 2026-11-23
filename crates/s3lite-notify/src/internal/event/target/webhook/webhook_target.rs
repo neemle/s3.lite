@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use crate::internal::{event, logger, once, store};
 use std::path::Path;
-use crate::internal::event::target::webhook::webhook_args::WebhookArgs;
+use crate::internal::event::target::webhook::WebhookArgs;
 use crate::internal::event::target::webhook::client_webhook::{client_with_certificate, connect_to_first};
 
 // WebhookTarget - Webhook target.

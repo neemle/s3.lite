@@ -14,8 +14,8 @@ use crate::internal::rest::log_hook::{rest_log_event, rest_log_once_if};
 use crate::internal::rest::rpc_stats::count_error;
 use anyhow::anyhow;
 use rand::{RngExt, SeedableRng};
-use crate::internal::rest::client::http_request::HttpRequest;
-use crate::internal::rest::client::http_response::HttpResponse;
+use crate::internal::rest::client::HttpRequest;
+use crate::internal::rest::client::HttpResponse;
 
 /// http.RoundTripper
 #[async_trait::async_trait]

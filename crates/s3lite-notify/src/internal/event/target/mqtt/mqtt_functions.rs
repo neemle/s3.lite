@@ -10,9 +10,9 @@ use crate::internal::event::target::{deliver_stored, log_message};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use crate::internal::event::target::mqtt::constants::{RECONNECT_INTERVAL, STORE_PREFIX};
-use crate::internal::event::target::mqtt::mqtt_args::MQTTArgs;
+use crate::internal::event::target::mqtt::MQTTArgs;
 #[cfg(feature = "mqtt")]
-use crate::internal::event::target::mqtt::mqtt_target::MQTTTarget;
+use crate::internal::event::target::mqtt::MQTTTarget;
 
 // The rumqttc options for the broker of the target.
 #[cfg(feature = "mqtt")]

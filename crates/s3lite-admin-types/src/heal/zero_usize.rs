@@ -4,8 +4,8 @@ use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use crate::info::Disk;
-use crate::heal::heal_drive_info::HealDriveInfo;
-use crate::heal::set_status::SetStatus;
+use crate::heal::HealDriveInfo;
+use crate::heal::SetStatus;
 
 pub(crate) fn is_zero_usize(value: &usize) -> bool {
     *value == 0

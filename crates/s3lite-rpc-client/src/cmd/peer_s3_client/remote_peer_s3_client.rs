@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use crate::admin_types;
 use s3lite_ctx::Ctx;
-use crate::cmd::peer_s3_client::heal_peer::heal_bucket_peer_mss;
+use crate::cmd::peer_s3_client::heal_bucket_peer_mss;
 
 // client to talk to peer Nodes.
 pub struct RemotePeerS3Client {

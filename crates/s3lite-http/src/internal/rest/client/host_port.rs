@@ -14,14 +14,14 @@ use crate::internal::rest::log_hook::{rest_log_event, rest_log_once_if};
 use crate::internal::rest::rpc_stats::count_error;
 use anyhow::anyhow;
 use rand::{RngExt, SeedableRng};
-use crate::internal::rest::client::constants::ONLINE;
-use crate::internal::rest::client::nop_closer::NopCloser;
-use crate::internal::rest::client::no_body::NoBody;
-use crate::internal::rest::client::request_body::RequestBody;
-use crate::internal::rest::client::http_request::HttpRequest;
-use crate::internal::rest::client::round_tripper::RoundTripper;
-use crate::internal::rest::client::http_client::HttpClient;
-use crate::internal::rest::client::client::Client;
+use crate::internal::rest::client::ONLINE;
+use crate::internal::rest::client::NopCloser;
+use crate::internal::rest::client::NoBody;
+use crate::internal::rest::client::RequestBody;
+use crate::internal::rest::client::HttpRequest;
+use crate::internal::rest::client::RoundTripper;
+use crate::internal::rest::client::HttpClient;
+use crate::internal::rest::client::Client;
 
 /// The host of a URL with its port (`host:port`, or just `host` when the URL names no port).
 pub(super) fn host_with_port(target: &url::Url) -> String {

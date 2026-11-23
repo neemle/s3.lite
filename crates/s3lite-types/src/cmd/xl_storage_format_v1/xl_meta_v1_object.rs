@@ -13,10 +13,10 @@ use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use std::collections::HashMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::cmd::xl_storage_format_v1::xl_meta::{is_xl_meta_erasure_info_valid, is_xl_meta_format_valid};
-use crate::cmd::xl_storage_format_v1::xl_meta_v1_object_srv::XlMetaV1ObjectSrv;
-use crate::cmd::xl_storage_format_v1::stat_info::StatInfo;
-use crate::cmd::xl_storage_format_v1::erasure_info::ErasureInfo;
-use crate::cmd::xl_storage_format_v1::object_part_info::ObjectPartInfo;
+use crate::cmd::xl_storage_format_v1::XlMetaV1ObjectSrv;
+use crate::cmd::xl_storage_format_v1::StatInfo;
+use crate::cmd::xl_storage_format_v1::ErasureInfo;
+use crate::cmd::xl_storage_format_v1::ObjectPartInfo;
 
 impl XlMetaV1Object {
 /// Valid - tells us if the format is sane by validating

@@ -5,8 +5,8 @@ use std::cell::RefCell;
 use crate::vendor::participle;
 use crate::vendor::participle::{engine, lexer};
 use engine::{Conv, FieldDef, StructDef};
-use crate::internal::s3select::sql::parser::primary_term::PrimaryTerm;
-use crate::internal::s3select::sql::parser::trim_where::TrimWhere;
+use crate::internal::s3select::sql::parser::PrimaryTerm;
+use crate::internal::s3select::sql::parser::TrimWhere;
 
 // TrimFunc represents TRIM sql function
 #[derive(Debug, Clone)]

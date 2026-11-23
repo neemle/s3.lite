@@ -17,6 +17,6 @@ use sha2::digest::DynDigest;
 use tokio_util::sync::CancellationToken;
 use crate::internal::{etag, ioutil};
 use std::collections::HashMap;
-use crate::internal::hash::reader::invalid_checksum_error::InvalidChecksumError;
+use crate::internal::hash::reader::InvalidChecksumError;
 
 pub static ERR_INVALID_CHECKSUM: InvalidChecksumError = InvalidChecksumError;

@@ -35,8 +35,8 @@ use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
 use crate::cmd::xl_storage_delete_marker::delete_marker_metadata;
 use crate::domain::types::typed_errors::RequestError;
-use crate::cmd::xl_storage_format_v2::merge_versions::count_xlv2_versions;
-use crate::cmd::xl_storage_format_v2::xl_meta_v2_shallow_version::XlMetaV2ShallowVersion;
+use crate::cmd::xl_storage_format_v2::count_xlv2_versions;
+use crate::cmd::xl_storage_format_v2::XlMetaV2ShallowVersion;
 
 /// The latest version found among the tops, and how many of them agree on it.
 #[derive(Default)]

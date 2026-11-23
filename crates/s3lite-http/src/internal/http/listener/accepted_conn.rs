@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use crate::internal::http::listener::idle_handle::IdleHandle;
+use crate::internal::http::listener::IdleHandle;
 
 // AcceptedConn - an accepted connection with what net.Conn would answer: RemoteAddr / LocalAddr and the
 // deadline handle that ConnState callbacks adjust.

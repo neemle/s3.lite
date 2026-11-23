@@ -1,6 +1,6 @@
 use crate::prelude::Result;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
-use crate::format::sio_error::SioError;
+use crate::format::SioError;
 
 // ---------------------------------------------------------------------------------------------
 // Constants

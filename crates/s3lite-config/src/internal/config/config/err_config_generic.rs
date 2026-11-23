@@ -9,8 +9,8 @@ use crate::internal::config::constants::{ENV_REGION, ENV_REGION_NAME, ENV_SITE_N
 use crate::prelude::Result;
 use std::io::{BufRead, Read};
 use crate::pkg::env;
-use crate::internal::config::config::error_config::ErrorConfig;
-use crate::internal::config::config::register_kvs::error;
+use crate::internal::config::config::ErrorConfig;
+use crate::internal::config::config::error;
 
 /// ErrConfigGeneric is a generic config type
 #[derive(Debug, Clone, Default)]

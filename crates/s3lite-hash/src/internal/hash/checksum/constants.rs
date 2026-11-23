@@ -9,8 +9,8 @@ use anyhow::anyhow;
 use std::collections::HashMap;
 use crate::internal::hash::crc::CRC64_TABLE;
 use crate::internal::hash::reader::ERR_INVALID_CHECKSUM;
-use crate::internal::hash::checksum::log_if_fn::LogIfFn;
-use crate::internal::hash::checksum::checksum_type::ChecksumType;
+use crate::internal::hash::checksum::LogIfFn;
+use crate::internal::hash::checksum::ChecksumType;
 
 pub(super) static LOG_IF_HOOK: std::sync::OnceLock<LogIfFn> = std::sync::OnceLock::new();
 

@@ -15,9 +15,9 @@ use anyhow::anyhow;
 use std::time::Duration;
 use std::path::Path;
 use crate::internal::logger::target::stored::existing_only;
-use crate::internal::logger::target::kafka::kafka::constants::STATUS_OFFLINE;
-use crate::internal::logger::target::kafka::kafka::config::Config;
-use crate::internal::logger::target::kafka::kafka::target::Target;
+use crate::internal::logger::target::kafka::kafka::STATUS_OFFLINE;
+use crate::internal::logger::target::kafka::kafka::Config;
+use crate::internal::logger::target::kafka::kafka::Target;
 
 // New initializes a new logger target which
 // sends log over http to the specified endpoint

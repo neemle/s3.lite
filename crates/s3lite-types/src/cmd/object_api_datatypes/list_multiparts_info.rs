@@ -14,7 +14,7 @@ use chrono::Utc;
 use crate::internal::bucket::replication;
 use crate::internal::hash;
 use crate::admin_types;
-use crate::cmd::object_api_datatypes::multipart_info::MultipartInfo;
+use crate::cmd::object_api_datatypes::MultipartInfo;
 
 impl ListMultipartsInfo {
 

@@ -17,11 +17,11 @@ use std::collections::HashMap;
 use crate::internal::bpool;
 use std::any::Any;
 use crate::internal::grid::stream::Stream;
-use crate::internal::grid::handlers::remote_err::RemoteErr;
-use crate::internal::grid::handlers::sub_handler_id::SubHandlerID;
-use crate::internal::grid::handlers::round_tripper::RoundTripper;
-use crate::internal::grid::handlers::single_handler::SingleHandler;
-use crate::internal::grid::handlers::stream_type_handler::StreamTypeHandler;
+use crate::internal::grid::handlers::RemoteErr;
+use crate::internal::grid::handlers::SubHandlerID;
+use crate::internal::grid::handlers::RoundTripper;
+use crate::internal::grid::handlers::SingleHandler;
+use crate::internal::grid::handlers::StreamTypeHandler;
 
 // NewRemoteErr creates a new remote error.
 // The error type is not preserved.

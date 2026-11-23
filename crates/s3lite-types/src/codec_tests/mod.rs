@@ -1,8 +1,22 @@
 //! The msgp codecs of the wire types: every codec encodes, decodes to the same bytes, leaves what follows its value,
 //! rejects every strict prefix of its encoding, and the map codecs skip fields they do not know.
 
-//! The msgp codecs of the wire types: every codec encodes, decodes to the same bytes, leaves what follows its value,
-//! rejects every strict prefix of its encoding, and the map codecs skip fields they do not know.
+use crate::codec_tests::part_info::part_info;
+use crate::codec_tests::part_info::all_tier_stats;
+use crate::codec_tests::part_info::delete_options;
+use crate::codec_tests::part_info::erasure;
+use crate::codec_tests::part_info::file_info;
+use crate::codec_tests::part_info::moment;
+use crate::codec_tests::part_info::multipart_info;
+use crate::codec_tests::part_info::object_info;
+use crate::codec_tests::part_info::part;
+use crate::codec_tests::part_info::sma;
+use crate::codec_tests::part_info::text;
+use crate::codec_tests::part_info::tier_stats;
+use crate::codec_tests::part_info::transitioned;
+use crate::codec_tests::part_info::usage_entry;
+use crate::codec_tests::part_info::xfer;
+
 
 mod part_info;
 

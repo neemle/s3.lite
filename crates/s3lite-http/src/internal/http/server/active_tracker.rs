@@ -24,7 +24,7 @@ use crate::internal::http::server::surface::{
     shutdown_reply, surface_for,
 };
 use crate::internal::http::server::upgrade::{UpgradeSlot, UpgradedConn, UpgradedIo, UpgradedIoAdapter};
-use crate::internal::http::server::conn_state::ConnState;
+use crate::internal::http::server::ConnState;
 use crate::internal::http::server::serve_cfg::ServeCfg;
 use crate::internal::http::server::req_guard::ReqGuard;
 

@@ -9,7 +9,7 @@ use crate::types::{
 };
 use crate::request::signing::Signing;
 use crate::request::body_chunk::BodyChunk;
-use crate::request::req_meta::ReqMeta;
+use crate::request::ReqMeta;
 
 // ---------------------------------------------------------------------------------------------
 // The HTTP stack of a client (Go: the `Transport` of `s3c.Options`).

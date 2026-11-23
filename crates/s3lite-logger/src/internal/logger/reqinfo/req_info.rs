@@ -3,11 +3,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use crate::internal::auth;
 use s3lite_ctx::Ctx;
-use crate::internal::logger::reqinfo::req_field::ReqField;
-use crate::internal::logger::reqinfo::req_info_2::ReqInfo;
-use crate::internal::logger::reqinfo::request_origin::RequestOrigin;
+use crate::internal::logger::reqinfo::ReqField;
+use crate::internal::logger::reqinfo::ReqInfo;
+use crate::internal::logger::reqinfo::RequestOrigin;
 
-fn req_field_is_empty(f: &ReqField<String>) -> bool {
+pub(super) fn req_field_is_empty(f: &ReqField<String>) -> bool {
     f.0.read().is_empty()
 }
 

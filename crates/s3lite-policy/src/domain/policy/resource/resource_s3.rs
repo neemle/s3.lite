@@ -7,9 +7,9 @@ use crate::domain::kernel::wildcard;
 use std::fmt;
 use std::ops::{Deref, DerefMut};
 use crate::domain::policy::resource::constants::{ARN_PREFIX_TO_TYPE, RESOURCE_ARNS3, RESOURCE_ARNS3_TABLES, RESOURCE_ARN_ALL, UNKNOWN_ARN};
-use crate::domain::policy::resource::resource::Resource;
-use crate::domain::policy::resource::resource_set::ResourceSet;
-use crate::domain::policy::resource::into_resource_list::IntoResourceList;
+use crate::domain::policy::resource::Resource;
+use crate::domain::policy::resource::ResourceSet;
+use crate::domain::policy::resource::IntoResourceList;
 
 /// NewResource - creates new resource with the default ARN type of S3.
 pub fn new_resource(pattern: &str) -> Resource {

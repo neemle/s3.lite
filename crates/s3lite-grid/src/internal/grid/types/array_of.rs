@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 use crate::internal::bpool;
 use crate::internal::grid::handlers::RoundTripper;
-use crate::internal::grid::types::array::Array;
+use crate::internal::grid::types::Array;
 
 // ArrayOf wraps an array of Messagepack compatible objects.
 pub struct ArrayOf<T: RoundTripper> {

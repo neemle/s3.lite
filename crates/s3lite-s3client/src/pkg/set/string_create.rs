@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::borrow::Borrow;
 use std::collections::BTreeSet;
-use crate::pkg::set::string_set::StringSet;
+use crate::pkg::set::StringSet;
 
 /// NewStringSet - creates new string set.
 pub fn new_string_set() -> StringSet {

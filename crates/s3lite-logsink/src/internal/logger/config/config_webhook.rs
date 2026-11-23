@@ -13,10 +13,10 @@ use crate::internal::logger::target::{http, kafka};
 use crate::pkg::env;
 use std::time::Duration;
 use s3lite_time::{SignedDuration, parse_signed_duration};
-use crate::internal::logger::config::console::Console;
+use crate::internal::logger::config::Console;
 use crate::internal::logger::config::constants::{AUDIT_WEBHOOK, AUTH_TOKEN, BATCH_SIZE, CLIENT_CERT, CLIENT_KEY, DEFAULT_AUDIT_KAFKA_KVS, DEFAULT_AUDIT_WEBHOOK_KVS, DEFAULT_LOGGER_WEBHOOK_KVS, ENDPOINT, ENV_KAFKA_BROKERS, ENV_KAFKA_CLIENT_TLS_CERT, ENV_KAFKA_CLIENT_TLS_KEY, ENV_KAFKA_ENABLE, ENV_KAFKA_QUEUE_DIR, ENV_KAFKA_QUEUE_SIZE, ENV_KAFKA_SASL_ENABLE, ENV_KAFKA_SASL_MECHANISM, ENV_KAFKA_SASL_PASSWORD, ENV_KAFKA_SASL_USERNAME, ENV_KAFKA_TLS, ENV_KAFKA_TLS_CLIENT_AUTH, ENV_KAFKA_TLS_SKIP_VERIFY, ENV_KAFKA_TOPIC, ENV_KAFKA_VERSION, HTTP_TIMEOUT, KAFKA_BROKERS, KAFKA_CLIENT_TLS_CERT, KAFKA_CLIENT_TLS_KEY, KAFKA_QUEUE_DIR, KAFKA_QUEUE_SIZE, KAFKA_SASL, KAFKA_SASL_MECHANISM, KAFKA_SASL_PASSWORD, KAFKA_SASL_USERNAME, KAFKA_TLS, KAFKA_TLS_CLIENT_AUTH, KAFKA_TLS_SKIP_VERIFY, KAFKA_TOPIC, KAFKA_VERSION, LOGGER_WEBHOOK, MAX_RETRY, PROXY, QUEUE_DIR, QUEUE_SIZE, RETRY_INTERVAL};
 use crate::internal::logger::config::config_sub::parse_http_timeout;
-use crate::internal::logger::config::config::Config;
+use crate::internal::logger::config::Config;
 use crate::internal::logger::config::webhook_env::WebhookEnv;
 use crate::internal::logger::config::webhook_spec::WebhookSpec;
 

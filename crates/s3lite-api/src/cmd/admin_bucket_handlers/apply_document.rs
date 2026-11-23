@@ -18,9 +18,9 @@ use bytes::Bytes;
 use std::time::Duration;
 use crate::domain::kernel::pathx;
 use s3lite_kernel::domain::kernel::gojson;
-use crate::cmd::admin_bucket_handlers::constants::REPLICATED_IMPORTS;
-use crate::cmd::admin_bucket_handlers::imported_config::ImportedConfig;
-use crate::cmd::admin_bucket_handlers::import_metadata_fields::ImportMetadataFields;
+use crate::cmd::admin_bucket_handlers::REPLICATED_IMPORTS;
+use crate::cmd::admin_bucket_handlers::ImportedConfig;
+use crate::cmd::admin_bucket_handlers::ImportMetadataFields;
 use crate::cmd::admin_bucket_handlers::step::Step;
 
 /// The query of the request as values (the update operations of a remote target are query keys).

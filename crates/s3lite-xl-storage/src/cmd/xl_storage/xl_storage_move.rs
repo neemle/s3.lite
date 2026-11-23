@@ -58,8 +58,8 @@ use s3lite_ports::ports::storage::{FileSlice, RenameMove, StoragePath, VersionLo
 use s3lite_logger::internal::logger::ReqInfoPtr;
 use std::collections::HashSet;
 use uuid::Uuid;
-use crate::cmd::xl_storage::xl_storage::XlStorage;
-use crate::cmd::xl_storage::send_ptr::SendPtr;
+use crate::cmd::xl_storage::XlStorage;
+use crate::cmd::xl_storage::SendPtr;
 
 impl XlStorage {
 pub(crate) fn move_to_trash_no_deadline(&self, file_path: &str, recursive: bool, immediate_purge: bool) -> Result<()> {

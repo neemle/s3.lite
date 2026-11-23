@@ -9,9 +9,9 @@ use crate::internal::bpool;
 use crate::internal::ioutil::IoReadCloser;
 use crate::internal::s3select::csv::{BufioErr, BufioReader, bufio_new_reader_size, io_eof};
 use crate::internal::s3select::{jstream, sql};
-use crate::internal::s3select::json::preader::queue_item::QueueItem;
-use crate::internal::s3select::json::preader::next_read::next_split;
-use crate::internal::s3select::json::preader::constants::JSON_SPLIT_SIZE;
+use crate::internal::s3select::json::preader::QueueItem;
+use crate::internal::s3select::json::preader::next_split;
+use crate::internal::s3select::json::preader::JSON_SPLIT_SIZE;
 
 /// The splitter thread: cuts the input into blocks and hands them to the queue and to the parsers.
 pub(super) struct Splitter {

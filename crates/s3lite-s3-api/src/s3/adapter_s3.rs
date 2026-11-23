@@ -7,7 +7,7 @@ use crate::{
     tagging, tagging_get,
 };
 use s3s::{S3, S3Request, S3Response, S3Result};
-use crate::s3::adapter::Adapter;
+use crate::s3::Adapter;
 
 #[async_trait::async_trait]
 impl S3 for Adapter {

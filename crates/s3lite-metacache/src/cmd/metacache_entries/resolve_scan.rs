@@ -18,9 +18,9 @@ use crate::domain::kernel::pathx;
 use crate::pkg::console;
 use futures::future::BoxFuture;
 use tokio::sync::mpsc::{Receiver, Sender};
-use crate::cmd::metacache_entries::meta_cache_entry::MetaCacheEntry;
-use crate::cmd::metacache_entries::match_side::MatchSide;
-use crate::cmd::metacache_entries::metadata_resolution_params::MetadataResolutionParams;
+use crate::cmd::metacache_entries::MetaCacheEntry;
+use crate::cmd::metacache_entries::MatchSide;
+use crate::cmd::metacache_entries::MetadataResolutionParams;
 
 // ResolveScan is the outcome of the first pass of `metaCacheEntries::resolve` over the entries.
 #[derive(Default)]

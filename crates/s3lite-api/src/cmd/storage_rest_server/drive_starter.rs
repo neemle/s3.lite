@@ -21,7 +21,7 @@ use axum::response::{IntoResponse, Response};
 use chrono::{TimeZone, Utc};
 use futures::TryStreamExt;
 use http::{Method, StatusCode};
-use crate::cmd::storage_rest_server::validate_storage::log_fatal_errs;
+use crate::cmd::storage_rest_server::log_fatal_errs;
 
 /// Brings up the storage of one local drive: the first attempt runs at registration, the retries (the drive may not be
 /// ready yet) in a background task.

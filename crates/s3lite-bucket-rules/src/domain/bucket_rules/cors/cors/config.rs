@@ -4,10 +4,10 @@ use serde::{Deserialize, Serialize};
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use std::io::{BufReader, Read};
-use crate::domain::bucket_rules::cors::cors::constants::MAX_CORS_RULES;
+use crate::domain::bucket_rules::cors::cors::MAX_CORS_RULES;
 use crate::domain::bucket_rules::cors::cors::validate_wildcard::validate_cors_rule;
-use crate::domain::bucket_rules::cors::cors::xml_name::XmlName;
-use crate::domain::bucket_rules::cors::cors::rule::Rule;
+use crate::domain::bucket_rules::cors::cors::XmlName;
+use crate::domain::bucket_rules::cors::cors::Rule;
 
 /// Config is the S3 <CORSConfiguration> document.
 // TODO(port): serialize with quick_xml::se::to_string_with_root("CORSConfiguration", &cfg)

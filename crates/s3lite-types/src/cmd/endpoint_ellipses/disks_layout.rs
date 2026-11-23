@@ -9,8 +9,8 @@ use crate::cmd::endpoint::{EndpointCtx, EndpointServerPools, PoolEndpoints, crea
 use crate::cmd::setup_type::SetupType;
 use crate::reloc::layout::{DisksLayout, PoolDisksLayout, ServerCtxt};
 use crate::cmd::endpoint_ellipses::fmt_size::{add_arg_to_endpoints_list, fmt_slice_s, get_all_sets};
-use crate::cmd::endpoint_ellipses::endpoints_list::EndpointsList;
-use crate::cmd::endpoint_ellipses::pool_args::PoolArgs;
+use crate::cmd::endpoint_ellipses::EndpointsList;
+use crate::cmd::endpoint_ellipses::PoolArgs;
 
 // pushDisksAtIndex - appends the disk number `i` of every node to `eps`.
 // Returns true once a node has no disk number `i` anymore.

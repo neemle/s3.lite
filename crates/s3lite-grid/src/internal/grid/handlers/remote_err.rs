@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use crate::internal::bpool;
 use std::any::Any;
 use crate::internal::grid::stream::Stream;
-use crate::internal::grid::handlers::remote_err_2::is_remote_err;
+use crate::internal::grid::handlers::is_remote_err;
 
 // RemoteErr is a remote error type.
 // Any error seen on a remote will be returned like this.

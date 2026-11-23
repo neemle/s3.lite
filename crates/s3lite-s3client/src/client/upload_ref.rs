@@ -1,4 +1,4 @@
-use crate::client::object_ref::ObjectRef;
+use crate::client::ObjectRef;
 
 /// A multipart upload: the object it builds and its upload id.
 #[derive(Debug, Clone, Copy)]

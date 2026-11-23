@@ -1,7 +1,7 @@
 use s3lite_time::Timestamp;
 use std::sync::Arc;
 use std::time::Instant;
-use crate::hubs::runtime::rng::Rng;
+use crate::hubs::runtime::Rng;
 
 /// A random source that is the same on every run: a splitmix64 sequence from a seed (deterministic tests).
 #[derive(Debug)]

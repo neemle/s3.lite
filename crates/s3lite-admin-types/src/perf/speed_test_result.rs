@@ -1,6 +1,6 @@
 use std::time::Duration as StdDuration;
 use serde::{Deserialize, Serialize};
-use crate::perf::speed_test_stats::SpeedTestStats;
+use crate::perf::SpeedTestStats;
 
 /// SpeedTestResult - result of an object speedtest.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

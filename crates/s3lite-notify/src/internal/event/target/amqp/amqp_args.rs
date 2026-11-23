@@ -1,3 +1,4 @@
+use crate::internal::event::target::amqp::amqp_uri_2::de_amqp_uri;
 use s3lite_logger::internal::store::Store;
 use s3lite_ctx::Ctx;
 use crate::internal::event::target::format::log_message;
@@ -10,7 +11,7 @@ use std::sync::Arc;
 use crate::internal::{event, logger, once, store};
 use std::path::Path;
 use std::str::FromStr;
-use crate::internal::event::target::amqp::amqp_uri::AmqpURI;
+use crate::internal::event::target::amqp::AmqpURI;
 #[cfg(not(feature = "amqp"))]
 use crate::internal::event::target::amqp::amqp_uri_2::validate_amqp_url_without_client;
 

@@ -6,11 +6,11 @@ use crate::users::{AddOrUpdateUserReq, GroupAddRemove, GroupDesc, UserInfo, admi
 use crate::gomap::GoMap;
 use std::time::Duration;
 use crate::prelude::Result;
-use crate::site_replication::timed_err_stats::TimedErrStats;
-use crate::site_replication::latency_stat::LatencyStat;
-use crate::site_replication::xfer_stats::XferStats;
-use crate::site_replication::repl_mrf_stats::ReplMRFStats;
-use crate::site_replication::downtime_info::DowntimeInfo;
+use crate::site_replication::TimedErrStats;
+use crate::site_replication::LatencyStat;
+use crate::site_replication::XferStats;
+use crate::site_replication::ReplMRFStats;
+use crate::site_replication::DowntimeInfo;
 
 /// SRMetric captures replication metrics for a deployment
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

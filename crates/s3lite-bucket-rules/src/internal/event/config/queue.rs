@@ -11,7 +11,7 @@ use crate::internal::event::targetlookup::TargetLookup;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use crate::internal::event::config::common::Common;
+use crate::internal::event::config::Common;
 use crate::internal::event::config::queue_xml::QueueXML;
 
 // Queue - represents elements inside <QueueConfiguration>

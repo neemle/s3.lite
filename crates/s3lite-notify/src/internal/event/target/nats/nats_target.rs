@@ -15,10 +15,10 @@ use std::time::Duration;
 use crate::internal::event::target::nats::nats_servers::{flush_for_close, nats_block, not_connected_if_no_servers, store_dialed};
 use crate::internal::event::target::nats::nats_servers::is_nats_err_no_servers;
 #[cfg(feature = "nats")]
-use crate::internal::event::target::nats::nats_conn::NatsConn;
+use crate::internal::event::target::nats::NatsConn;
 #[cfg(feature = "nats")]
-use crate::internal::event::target::nats::nats_jet_stream::NatsJetStream;
-use crate::internal::event::target::nats::nats_args::NATSArgs;
+use crate::internal::event::target::nats::NatsJetStream;
+use crate::internal::event::target::nats::NATSArgs;
 
 // NATSTarget - NATS target.
 #[cfg(feature = "nats")]

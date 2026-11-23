@@ -5,7 +5,7 @@ use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
 use base64::Engine;
-use crate::jwt::parser::jwtgo::jwtgo;
+use crate::jwt::parser::jwtgo;
 
 // MapClaims - implements custom unmarshaller
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

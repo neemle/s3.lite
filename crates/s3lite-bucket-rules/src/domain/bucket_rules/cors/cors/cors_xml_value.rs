@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use std::io::{BufReader, Read};
-use crate::domain::bucket_rules::cors::cors::cors_xml_unknown::CorsXMLUnknown;
+use crate::domain::bucket_rules::cors::cors::CorsXMLUnknown;
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct CorsXMLValue {

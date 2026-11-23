@@ -3,13 +3,13 @@
 #![warn(unused_must_use)]
 
 #[cfg(test)]
-mod tests;
+mod server_debug_log_tests;
 #[cfg(test)]
-mod tests;
+mod build_server_ctxt_tests;
 #[cfg(test)]
-mod tests;
+mod read_from_secret_tests;
 #[cfg(test)]
-mod tests;
+mod handle_kms_config_tests;
 
 mod server_ctxt;
 mod env_handle;

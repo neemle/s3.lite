@@ -11,7 +11,7 @@ use base64::Engine;
 use sha1::Digest;
 use std::time::Duration;
 use crate::internal::config::identity::openid::provider;
-use crate::internal::config::identity::openid::openid::constants::DUMMY_ROLE_ARN;
+use crate::internal::config::identity::openid::openid::DUMMY_ROLE_ARN;
 use crate::internal::config::identity::openid::openid::err_provider::{err_provider_config_not_found, err_single_provider, provider_settings, role_arn_of};
 
 /// Config - OpenID Config

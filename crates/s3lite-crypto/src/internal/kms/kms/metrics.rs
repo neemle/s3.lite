@@ -1,3 +1,4 @@
+use super::latency_by_nanoseconds;
 use crate::internal::kms::conn::{Conn, DEK, Type};
 use crate::internal::kms::context::Context;
 use crate::prelude::Result;

@@ -33,7 +33,6 @@ use crate::internal::grid::errors::MuxProtoError;
 use crate::internal::grid::stream::Stream;
 use anyhow::anyhow;
 use s3lite_types::cmd::byte_pool::{get_byte_buffer, get_byte_buffer_cap, put_byte_buffer};
-use crate::internal::grid::connection::msgp;
 use crate::internal::grid::panics::panic_text;
 use tokio::io::AsyncWriteExt;
 use crate::internal::grid::debug::{
@@ -41,7 +40,7 @@ use crate::internal::grid::debug::{
     DEBUG_SET_CLIENT_PING_DURATION, DEBUG_SET_CONN_PING_DURATION, DEBUG_SHUTDOWN, DebugMsg,
 };
 use crate::internal::grid::connection::encode_frame::encode_frame_length;
-use crate::internal::grid::connection::ws::ws;
+use crate::internal::grid::connection::ws;
 
 // wsWriter writes websocket messages.
 pub(crate) struct WsWriter {

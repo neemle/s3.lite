@@ -3,10 +3,10 @@ use parking_lot::Mutex;
 use s3lite_testkit::scripted_http::{Fake, Req, Resp};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
-use crate::repl_bed::remote_s3::remote_version::RemoteVersion;
-use crate::repl_bed::remote_s3::injected::Injected;
-use crate::repl_bed::remote_s3::remote_state::RemoteState;
-use crate::repl_bed::remote_s3::call_object::{handle, next_version_id};
+use super::remote_version::RemoteVersion;
+use super::injected::Injected;
+use super::remote_state::RemoteState;
+use super::call_object::{handle, next_version_id};
 
 pub struct RemoteS3 {
     pub fake: Fake,

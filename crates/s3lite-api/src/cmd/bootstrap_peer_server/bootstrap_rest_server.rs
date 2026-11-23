@@ -8,8 +8,8 @@ use crate::pkg::{env, set};
 use crate::internal::{grid, logger};
 use s3lite_kernel::pkg::envname;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
-use crate::cmd::bootstrap_peer_server::server_system_config::ServerSystemConfig;
-use crate::cmd::bootstrap_peer_server::binary_checksum::get_server_system_cfg;
+use crate::cmd::bootstrap_peer_server::ServerSystemConfig;
+use crate::cmd::bootstrap_peer_server::get_server_system_cfg;
 
 // To abstract a node over network.
 pub(crate) struct BootstrapRESTServer {

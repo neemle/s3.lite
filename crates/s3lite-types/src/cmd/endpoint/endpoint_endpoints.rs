@@ -22,10 +22,10 @@ use std::time::Duration;
 use crate::internal::{config, logger, mountinfo};
 use crate::cmd::SetupType::{DistErasureSetupType, ErasureSDSetupType, ErasureSetupType};
 use crate::cmd::setup_type::SetupType;
-use crate::cmd::endpoint::endpoint_type::EndpointType;
-use crate::cmd::endpoint::endpoint::Endpoint;
+use crate::cmd::endpoint::EndpointType;
+use crate::cmd::endpoint::Endpoint;
 use crate::cmd::endpoint::local_pool::host_i_ps;
-use crate::cmd::endpoint::endpoints::Endpoints;
+use crate::cmd::endpoint::Endpoints;
 
 pub(crate) fn is_valid_url_endpoint(url: &url::URL) -> bool {
     // URL style of endpoint.
@@ -97,7 +97,7 @@ fn parse_url_style_endpoint(mut url: url::URL) -> Result<url::URL> {
 }
 
 // parsePathStyleEndpoint - builds a local path style endpoint URL from an argument.
-fn parse_path_style_endpoint(arg: &str, working_dir: std::io::Result<std::path::PathBuf>) -> Result<url::URL> {
+pub(super) fn parse_path_style_endpoint(arg: &str, working_dir: std::io::Result<std::path::PathBuf>) -> Result<url::URL> {
     // Only check if the arg is an ip address and ask for scheme since its absent.
     // localhost, example.com, any FQDN cannot be disambiguated from a regular file path such as
     // /mnt/export1. So we go ahead and start s3.lite in FS mode in these cases.

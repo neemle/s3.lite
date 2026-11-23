@@ -10,15 +10,14 @@ use crate::internal::{amztime, logger};
 use crate::domain::kernel::global_context::GLOBAL_CONTEXT;
 use std::collections::HashMap;
 use chrono::Utc;
-use crate::internal::bucket::object::lock::lock::ntp_clock::utc_now_ntp;
 use crate::internal::bucket::object::lock::lock::constants::{AMZ_OBJECT_LOCK_BYPASS_RET_GOVERNANCE, AMZ_OBJECT_LOCK_LEGAL_HOLD, AMZ_OBJECT_LOCK_MODE, AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, LEGAL_HOLD_OFF, LEGAL_HOLD_ON, LOG_SUBSYS, MAX_OBJECT_LOCK_CONFIG_SIZE, MAX_OBJECT_RETENTION_SIZE, RET_COMPLIANCE, RET_GOVERNANCE};
-use crate::internal::bucket::object::lock::lock::ret_mode::RetMode;
-use crate::internal::bucket::object::lock::lock::legal_hold_status::LegalHoldStatus;
-use crate::internal::bucket::object::lock::lock::config::Config;
-use crate::internal::bucket::object::lock::lock::retention_date::RetentionDate;
-use crate::internal::bucket::object::lock::lock::object_lock_error::ObjectLockError;
-use crate::internal::bucket::object::lock::lock::object_retention::ObjectRetention;
-use crate::internal::bucket::object::lock::lock::object_legal_hold::ObjectLegalHold;
+use crate::internal::bucket::object::lock::lock::RetMode;
+use crate::internal::bucket::object::lock::lock::LegalHoldStatus;
+use crate::internal::bucket::object::lock::lock::Config;
+use crate::internal::bucket::object::lock::lock::RetentionDate;
+use crate::internal::bucket::object::lock::lock::ObjectLockError;
+use crate::internal::bucket::object::lock::lock::ObjectRetention;
+use crate::internal::bucket::object::lock::lock::ObjectLegalHold;
 
 pub(crate) fn lock_log_if(err: Error) {
     // TODO(port): ctx dropped
@@ -67,7 +66,7 @@ pub fn parse_object_lock_config(reader: &mut dyn std::io::Read) -> Result<Config
     Ok(config)
 }
 
-pub(super) fn is_empty_mode(mode: &RetMode) -> bool {
+pub(crate) fn is_empty_mode(mode: &RetMode) -> bool {
     mode.0.is_empty()
 }
 
@@ -226,7 +225,7 @@ pub fn parse_object_lock_legal_hold_headers(headers: &http::HeaderMap) -> Result
     Ok(lhold)
 }
 
-pub(super) fn is_empty_status(status: &LegalHoldStatus) -> bool {
+pub(crate) fn is_empty_status(status: &LegalHoldStatus) -> bool {
     status.0.is_empty()
 }
 

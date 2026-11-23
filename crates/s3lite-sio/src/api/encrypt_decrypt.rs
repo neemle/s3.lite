@@ -9,8 +9,8 @@ use crate::format::{
     AEAD, Cipher, Config, DecCore, ERR_INVALID_KEY_SIZE, EncCore, NOT_AUTHENTIC, SioError,
     TAG_SIZE, io_err,
 };
-use crate::api::from_dare::FromDare;
-use crate::api::dst_buffer::DstBuffer;
+use crate::api::FromDare;
+use crate::api::DstBuffer;
 
 // ---------------------------------------------------------------------------------------------
 // Public API

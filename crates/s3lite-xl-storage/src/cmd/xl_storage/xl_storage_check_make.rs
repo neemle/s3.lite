@@ -58,10 +58,10 @@ use s3lite_ports::ports::storage::{FileSlice, RenameMove, StoragePath, VersionLo
 use s3lite_logger::internal::logger::ReqInfoPtr;
 use std::collections::HashSet;
 use uuid::Uuid;
-use crate::cmd::xl_storage::format_xl::is_valid_volname;
+use crate::cmd::xl_storage::is_valid_volname;
 use crate::cmd::xl_storage::err_error::{list_vols, parse_format_file};
-use crate::cmd::xl_storage::error_glob::map_os_error;
-use crate::cmd::xl_storage::xl_storage::XlStorage;
+use crate::cmd::xl_storage::map_os_error;
+use crate::cmd::xl_storage::XlStorage;
 
 impl XlStorage {
 // The storage error of an error of reading format.json of the drive.

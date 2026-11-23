@@ -16,10 +16,10 @@ use crate::types::{
     PutObjectPartOptions, RemoveObjectOptions, URL,
     encode_user_tags,
 };
-use crate::client::client::Client;
-use crate::client::object_ref::ObjectRef;
-use crate::client::upload_ref::UploadRef;
-use crate::client::core::Core;
+use crate::client::Client;
+use crate::client::ObjectRef;
+use crate::client::UploadRef;
+use crate::client::Core;
 
 /// New - instantiate s3.lite client Client, adds automatic verification of signature.
 pub fn new<O: IntoOptions>(endpoint: &str, options: O) -> Result<Client> {

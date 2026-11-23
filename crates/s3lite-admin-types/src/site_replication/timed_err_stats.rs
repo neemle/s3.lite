@@ -6,7 +6,7 @@ use crate::users::{AddOrUpdateUserReq, GroupAddRemove, GroupDesc, UserInfo, admi
 use crate::gomap::GoMap;
 use std::time::Duration;
 use crate::prelude::Result;
-use crate::site_replication::r_stat::RStat;
+use crate::site_replication::RStat;
 
 /// TimedErrStats has failed replication stats across time windows
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

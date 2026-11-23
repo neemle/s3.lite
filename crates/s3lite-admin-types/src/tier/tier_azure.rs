@@ -2,7 +2,7 @@ use base64::Engine as _;
 use s3lite_time::Timestamp;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use crate::tier::service_principal_auth::ServicePrincipalAuth;
+use crate::tier::ServicePrincipalAuth;
 
 // ---------------------------------------------------------------------------
 // Per-backend configs

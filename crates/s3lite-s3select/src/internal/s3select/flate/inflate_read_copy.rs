@@ -1,11 +1,11 @@
 use std::io::{BufRead, BufReader, Read};
-use crate::internal::s3select::flate::br::Br;
-use crate::internal::s3select::flate::f_err::FErr;
+use crate::internal::s3select::flate::Br;
+use crate::internal::s3select::flate::FErr;
 use crate::internal::s3select::flate::eof_read::{no_eof, read_full};
 use crate::internal::s3select::flate::constants::{DEC_CODE_TO_LEN, MAX_NUM_DIST, MAX_NUM_LIT};
 use crate::internal::s3select::flate::step::Step;
 use crate::internal::s3select::flate::which::Which;
-use crate::internal::s3select::flate::inflate::Inflate;
+use crate::internal::s3select::flate::Inflate;
 
 impl Inflate {
 // a stored block

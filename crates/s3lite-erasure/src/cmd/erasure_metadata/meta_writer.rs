@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::crypto;
-use crate::cmd::erasure_metadata::meta_target::MetaTarget;
+use crate::cmd::erasure_metadata::MetaTarget;
 
 // Writes the `xl.meta` of an object to the disks of a set.
 pub(super) struct MetaWriter<'a> {

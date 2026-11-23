@@ -18,7 +18,7 @@ use bytes::Bytes;
 use std::time::Duration;
 use crate::domain::kernel::pathx;
 use s3lite_kernel::domain::kernel::gojson;
-use crate::cmd::admin_bucket_handlers::imported_config::ImportedConfig;
+use crate::cmd::admin_bucket_handlers::ImportedConfig;
 
 /// The largest body of a quota or remote target document.
 pub(super) const MAX_TARGET_BODY_SIZE: usize = 1 << 20;

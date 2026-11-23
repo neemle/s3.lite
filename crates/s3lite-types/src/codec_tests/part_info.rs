@@ -40,15 +40,15 @@ use std::collections::HashMap;
 
 // ---- storage REST types ----
 
-fn moment() -> Timestamp {
+pub(crate) fn moment() -> Timestamp {
     Timestamp::from_secs_nanos(1_700_000_000, 123_456_789)
 }
 
-fn text(value: &str) -> String {
+pub(crate) fn text(value: &str) -> String {
     value.to_string()
 }
 
-fn part() -> ObjectPartInfo {
+pub(crate) fn part() -> ObjectPartInfo {
     ObjectPartInfo {
         e_tag: text("etag"),
         number: 1,
@@ -61,7 +61,7 @@ fn part() -> ObjectPartInfo {
     }
 }
 
-fn erasure() -> ErasureInfo {
+pub(crate) fn erasure() -> ErasureInfo {
     ErasureInfo {
         algorithm: text("ReedSolomon"),
         data_blocks: 4,
@@ -73,7 +73,7 @@ fn erasure() -> ErasureInfo {
     }
 }
 
-fn file_info() -> FileInfo {
+pub(crate) fn file_info() -> FileInfo {
     FileInfo {
         volume: text("volume"),
         name: text("name"),
@@ -120,7 +120,7 @@ fn file_info_stored() -> FileInfo {
     }
 }
 
-fn delete_options() -> DeleteOptions {
+pub(crate) fn delete_options() -> DeleteOptions {
     DeleteOptions { recursive: true, immediate: true, undo_write: true, old_data_dir: text("old"), ..Default::default() }
 }
 
@@ -137,11 +137,11 @@ fn volumes_info_codec() {
 
 // ---- object API types ----
 
-fn transitioned() -> TransitionedObject {
+pub(crate) fn transitioned() -> TransitionedObject {
     TransitionedObject { name: text("n"), version_id: text("v"), tier: text("t"), free_version: true, status: text("complete") }
 }
 
-fn object_info() -> ObjectInfo {
+pub(crate) fn object_info() -> ObjectInfo {
     ObjectInfo {
         bucket: text("bucket"),
         name: text("name"),
@@ -189,7 +189,7 @@ fn object_info_bookkeeping() -> ObjectInfo {
     }
 }
 
-fn part_info() -> PartInfo {
+pub(super) fn part_info() -> PartInfo {
     PartInfo {
         part_number: 1,
         last_modified: moment(),
@@ -204,21 +204,21 @@ fn part_info() -> PartInfo {
     }
 }
 
-fn multipart_info() -> MultipartInfo {
+pub(crate) fn multipart_info() -> MultipartInfo {
     MultipartInfo { bucket: text("b"), object: text("o"), upload_id: text("u"), initiated: moment(), user_defined: HashMap::from([(text("k"), text("v"))]) }
 }
 
 // ---- the same types with their collections and options filled ----
 
-fn tier_stats() -> TierStats {
+pub(crate) fn tier_stats() -> TierStats {
     TierStats { total_size: 1, num_versions: 2, num_objects: 3 }
 }
 
-fn all_tier_stats() -> AllTierStats {
+pub(crate) fn all_tier_stats() -> AllTierStats {
     AllTierStats { tiers: HashMap::from([(text("WARM"), tier_stats())]) }
 }
 
-fn usage_entry() -> DataUsageEntry {
+pub(crate) fn usage_entry() -> DataUsageEntry {
     DataUsageEntry {
         children: [text("bucket/prefix")].into_iter().collect(),
         size: 1,
@@ -231,10 +231,10 @@ fn usage_entry() -> DataUsageEntry {
     }
 }
 
-fn sma() -> SMA {
+pub(crate) fn sma() -> SMA {
     SMA { buf: vec![1.0, 2.0], window: 2, idx: 1, c_avg: 1.5, prev_sma: 1.0, filled_buf: true }
 }
 
-fn xfer() -> XferStats {
+pub(crate) fn xfer() -> XferStats {
     XferStats { curr: 1.0, avg: 2.0, peak: 3.0, n: 4, measure: None, sma: Some(sma()) }
 }

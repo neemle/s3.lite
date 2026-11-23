@@ -9,14 +9,14 @@ use crate::internal::config::constants::{ENV_REGION, ENV_REGION_NAME, ENV_SITE_N
 use crate::prelude::Result;
 use std::io::{BufRead, Read};
 use crate::pkg::env;
-use crate::internal::config::config::error_config::ErrorConfig;
-use crate::internal::config::config::err_config_generic::ErrConfigGeneric;
-use crate::internal::config::config::keys_env::get_sub_sys;
+use crate::internal::config::config::ErrorConfig;
+use crate::internal::config::config::ErrConfigGeneric;
+use crate::internal::config::config::get_sub_sys;
 use crate::internal::config::config::constants_default::{COMMENT, DEFAULT, DEFAULT_KVS, DEFAULT_REGION_KVS, DEFAULT_SITE_KVS, HELP_DEPRECATED_SUB_SYS_MAP, HELP_SUB_SYS_MAP, KV_COMMENT, NAME_KEY, REGION_KEY, REGION_NAME, REGION_SUB_SYS, SITE_SUB_SYS, SUB_SYSTEMS, VALID_REGION, VALID_SITE_NAME};
-use crate::internal::config::config::kv::KV;
-use crate::internal::config::config::kvs::KVS;
-use crate::internal::config::config::config::Config;
-use crate::internal::config::config::site::Site;
+use crate::internal::config::config::KV;
+use crate::internal::config::config::KVS;
+use crate::internal::config::config::Config;
+use crate::internal::config::config::Site;
 
 /// Error creates an error message and wraps
 /// it with the error type specified in the type parameter

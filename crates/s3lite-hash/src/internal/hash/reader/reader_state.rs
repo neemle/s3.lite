@@ -17,9 +17,9 @@ use sha2::digest::DynDigest;
 use tokio_util::sync::CancellationToken;
 use crate::internal::{etag, ioutil};
 use std::collections::HashMap;
-use crate::internal::hash::reader::any_reader::AnyReader;
+use crate::internal::hash::reader::AnyReader;
 use crate::internal::hash::reader::read_reader::{classify_read, map_read_error};
-use crate::internal::hash::reader::constants::ERR_INVALID_CHECKSUM;
+use crate::internal::hash::reader::ERR_INVALID_CHECKSUM;
 
 pub(crate) struct ReaderState {
     pub src: Box<dyn AnyReader>,

@@ -8,9 +8,9 @@ use anyhow::anyhow;
 use serde_json::{Map, Value};
 use crate::jwt_v4::constants::{VALIDATION_ERROR_MALFORMED, VALIDATION_ERROR_SIGNATURE_INVALID};
 use crate::jwt_v4::signing_method::{decode_segment, lookup_key, malformed, parse_header_segment, signature_error, signing_method_of, v_err, validate_claims};
-use crate::jwt_v4::signing_method_2::SigningMethod;
-use crate::jwt_v4::claims::Claims;
-use crate::jwt_v4::token::Token;
+use crate::jwt_v4::SigningMethod;
+use crate::jwt_v4::Claims;
+use crate::jwt_v4::Token;
 
 // ---------------------------------------------------------------------------------------------
 // Parser

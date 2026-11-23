@@ -10,11 +10,11 @@ use crate::reloc::erasure::{ERASURE_ALGORITHM, VERSION_PURGE_STATUS_KEY, hash_or
 use crate::reloc::misc::BLOCK_SIZE_V2;
 use crate::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
 use crate::internal::crypto;
-use crate::cmd::storage_datatypes::file_info::FileInfo;
-use crate::cmd::storage_datatypes::rename_data_handler_params::RenameDataHandlerParams;
-use crate::cmd::storage_datatypes::rename_data_inline_handler_params::RenameDataInlineHandlerParams;
+use crate::cmd::storage_datatypes::FileInfo;
+use crate::cmd::storage_datatypes::RenameDataHandlerParams;
+use crate::cmd::storage_datatypes::RenameDataInlineHandlerParams;
 
-pub(super) fn is_zero_u32(value: &u32) -> bool {
+pub(crate) fn is_zero_u32(value: &u32) -> bool {
     *value == 0
 }
 

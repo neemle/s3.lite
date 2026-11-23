@@ -8,8 +8,8 @@ use anyhow::anyhow;
 use serde_json::{Map, Value};
 use crate::jwt_v4::constants::{ERR_ED25519_VERIFICATION, ERR_INVALID_KEY_TYPE};
 use crate::jwt_v4::signing_method::{decode_segment, encode_segment};
-use crate::jwt_v4::signing_method_2::SigningMethod;
-use crate::jwt_v4::public_key::PublicKey;
+use crate::jwt_v4::SigningMethod;
+use crate::jwt_v4::PublicKey;
 
 /// SigningMethodEd25519 implements the EdDSA signing method.
 /// Expects ed25519.PrivateKey for signing and ed25519.PublicKey for verification

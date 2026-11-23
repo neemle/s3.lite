@@ -19,7 +19,7 @@ use crate::domain::kernel::roundtrip::{DEFAULT_TRANSPORT, RoundTripper};
 use tokio_util::task::TaskTracker;
 use crate::internal::logger::target::stored::existing_only;
 use crate::internal::logger::target::http::http::queue_worker::QueueWorker;
-use crate::internal::logger::target::http::http::log_once_fn::LogOnceFn;
+use crate::internal::logger::target::http::http::LogOnceFn;
 
 // Config http logger target
 #[derive(Default, Clone, Serialize, Deserialize)]

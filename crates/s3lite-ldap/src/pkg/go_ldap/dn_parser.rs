@@ -8,9 +8,9 @@ use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, Server
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
 use crate::pkg::go_ldap::tls_dial::{decode_string, set_value};
-use crate::pkg::go_ldap::attribute_type_and_value::AttributeTypeAndValue;
-use crate::pkg::go_ldap::relative_dn::RelativeDN;
-use crate::pkg::go_ldap::dn::DN;
+use crate::pkg::go_ldap::AttributeTypeAndValue;
+use crate::pkg::go_ldap::RelativeDN;
+use crate::pkg::go_ldap::DN;
 
 // The state of ParseDN: the DN and RDN built so far, the pair being read and where its current part started.
 pub(super) struct DnParser<'a> {

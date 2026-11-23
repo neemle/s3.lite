@@ -15,9 +15,9 @@ use anyhow::anyhow;
 use std::time::Duration;
 use std::path::Path;
 use crate::internal::logger::target::stored::existing_only;
-use crate::internal::logger::target::kafka::kafka::log_once_fn::LogOnceFn;
-use crate::internal::logger::target::kafka::kafka::config_tls::ConfigTLS;
-use crate::internal::logger::target::kafka::kafka::config_sasl::ConfigSASL;
+use crate::internal::logger::target::kafka::kafka::LogOnceFn;
+use crate::internal::logger::target::kafka::kafka::ConfigTLS;
+use crate::internal::logger::target::kafka::kafka::ConfigSASL;
 
 // Config - kafka target arguments.
 #[derive(Default, Clone, Serialize, Deserialize)]

@@ -36,7 +36,7 @@ use crate::reloc::xl_consts::NULL_VERSION_ID;
 use crate::cmd::xl_storage_delete_marker::delete_marker_metadata;
 use crate::domain::types::typed_errors::RequestError;
 use crate::cmd::xl_storage_format_v2::merge_versions::{count_xlv2_versions, single_null_version_streams};
-use crate::cmd::xl_storage_format_v2::xl_meta_v2_shallow_version::XlMetaV2ShallowVersion;
+use crate::cmd::xl_storage_format_v2::XlMetaV2ShallowVersion;
 use crate::cmd::xl_storage_format_v2::null_recount::NullRecount;
 use crate::cmd::xl_storage_format_v2::latest_vote::LatestVote;
 

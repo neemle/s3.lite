@@ -7,8 +7,8 @@ use crate::prelude::Result;
 use std::collections::HashMap;
 use crate::pkg::encrypt::ServerSide;
 use crate::transport::{IntoClientTransport, TransportHandle};
-use crate::types::object_info::ObjectInfo;
-use crate::types::common_prefix::CommonPrefix;
+use crate::types::ObjectInfo;
+use crate::types::CommonPrefix;
 
 /// ListBucketV2Result is the result of a ListObjectsV2 (Core) call.
 #[derive(Debug, Clone, Default)]

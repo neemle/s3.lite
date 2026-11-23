@@ -34,7 +34,7 @@ use s3lite_crypto::internal::crypto::Type;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_crypto::internal::{crypto, kms};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use crate::bucket_meta_types::bucket_metadata::BucketMetadata;
+use crate::bucket_meta_types::BucketMetadata;
 use crate::bucket_meta_types::constants::{BUCKET_METADATA_FILE, BUCKET_METADATA_FORMAT, BUCKET_METADATA_VERSION, ENABLED_BUCKET_OBJECT_LOCK_CONFIG, ENABLED_BUCKET_VERSIONING_CONFIG, LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG, LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG_FILE, LEGACY_CONFIG_FILES};
 use crate::bucket_meta_types::bucket_config::{bucket_targets_kms_context, effective_bucket_versioning, encrypt_bucket_metadata, parse_bucket_quota, parse_present};
 

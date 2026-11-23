@@ -5,14 +5,14 @@ use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
 use base64::Engine;
-use crate::jwt::parser::jwtgo::jwtgo;
-use crate::jwt::parser::jsonparser::jsonparser;
-use crate::jwt::parser::crypto_hash::CryptoHash;
-use crate::jwt::parser::signing_method_hmac::SigningMethodHMAC;
+use crate::jwt::parser::jwtgo;
+use crate::jwt::parser::jsonparser;
+use crate::jwt::parser::CryptoHash;
+use crate::jwt::parser::SigningMethodHMAC;
 use crate::jwt::parser::constants::{BASE64_BUFFER_SIZE, BASE64_BUF_POOL, HMAC_SIGNERS};
-use crate::jwt::parser::parse_unverified::parse_unverified_map_claims;
-use crate::jwt::parser::standard_claims::StandardClaims;
-use crate::jwt::parser::map_claims::MapClaims;
+use crate::jwt::parser::parse_unverified_map_claims;
+use crate::jwt::parser::StandardClaims;
+use crate::jwt::parser::MapClaims;
 
 /// init - Go's package init(): builds the buffer pool and the signer table (both are built on first use otherwise).
 pub fn init() {

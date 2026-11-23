@@ -7,7 +7,7 @@ use crate::prelude::Result;
 use std::collections::HashMap;
 use crate::pkg::encrypt::ServerSide;
 use crate::transport::{IntoClientTransport, TransportHandle};
-use crate::types::advanced_object_tagging_options::AdvancedObjectTaggingOptions;
+use crate::types::AdvancedObjectTaggingOptions;
 
 #[derive(Debug, Clone, Default)]
 pub struct RemoveObjectTaggingOptions {

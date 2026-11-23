@@ -5,7 +5,7 @@ use crate::prelude::{Error, Result};
 use std::sync::LazyLock;
 use std::fmt;
 use std::collections::HashMap;
-use crate::domain::kernel::net::port::Port;
+use crate::domain::kernel::net::Port;
 use crate::domain::kernel::net::port_host::{join_host_and_port, parse_host};
 
 // ------------------------------------------------------------------------------------------------

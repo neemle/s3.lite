@@ -9,10 +9,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 use crate::internal::bpool;
 use crate::internal::grid::handlers::RoundTripper;
-use crate::internal::grid::types::recycler::Recycler;
+use crate::internal::grid::types::Recycler;
 use crate::internal::grid::types::bytes_msgp::{msgp_append_array_header, msgp_append_nil, msgp_read_array_header_bytes, msgp_read_nil_bytes, new_array_of};
 use crate::internal::grid::types::constants::{MSGP_ARRAY_HEADER_SIZE, MSGP_NIL_SIZE};
-use crate::internal::grid::types::array_of::ArrayOf;
+use crate::internal::grid::types::ArrayOf;
 
 // Array provides a wrapper for an underlying array of serializable objects.
 pub struct Array<T: RoundTripper> {

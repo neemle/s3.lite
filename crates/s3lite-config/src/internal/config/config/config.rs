@@ -9,11 +9,11 @@ use crate::internal::config::constants::{ENV_REGION, ENV_REGION_NAME, ENV_SITE_N
 use crate::prelude::Result;
 use std::io::{BufRead, Read};
 use crate::pkg::env;
-use crate::internal::config::config::err_config_not_found::ErrConfigNotFound;
+use crate::internal::config::config::ErrConfigNotFound;
 use crate::internal::config::config::register_kvs::{check_valid_keys, error, errorf, fill_defaults, invalid_key_names, merge, new, redact_key};
 use crate::internal::config::config::keys_env::{apply_set_kvs, check_required_keys, check_unknown_env_vars, del_keys_from, env_target_prefixes, get_sub_sys, parse_set_fields};
 use crate::internal::config::config::constants_default::{COMMENT, DEFAULT, DEFAULT_KVS, DELETED_SUB_SYS_KEYS, EMPTY_KVS, EMPTY_SUBSYS, ENABLE, HELP_SUB_SYS_MAP, KV_COMMENT, RENAMED_SUBSYS, SUB_SYSTEMS, SUB_SYSTEMS_DYNAMIC, SUB_SYSTEMS_SINGLE_TARGETS};
-use crate::internal::config::config::kvs::KVS;
+use crate::internal::config::config::KVS;
 use crate::internal::config::config::merge_tables::MergeTables;
 
 /// Config - s3.lite server config structure.

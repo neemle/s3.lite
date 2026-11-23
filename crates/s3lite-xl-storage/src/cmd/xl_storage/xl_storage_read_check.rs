@@ -58,11 +58,11 @@ use s3lite_ports::ports::storage::{FileSlice, RenameMove, StoragePath, VersionLo
 use s3lite_logger::internal::logger::ReqInfoPtr;
 use std::collections::HashSet;
 use uuid::Uuid;
-use crate::cmd::xl_storage::format_xl::check_path_length;
+use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::err_error::{common_open_error, direct_open_error, read_file_open_error, read_verified};
-use crate::cmd::xl_storage::error_glob::convert_access_error;
-use crate::cmd::xl_storage::xl_storage::XlStorage;
-use crate::cmd::xl_storage::volume_file::VolumeFile;
+use crate::cmd::xl_storage::convert_access_error;
+use crate::cmd::xl_storage::XlStorage;
+use crate::cmd::xl_storage::VolumeFile;
 
 impl XlStorage {
 // ReadVersion - reads metadata and returns FileInfo at path `xl.meta`

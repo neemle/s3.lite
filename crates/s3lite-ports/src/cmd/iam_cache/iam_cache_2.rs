@@ -14,8 +14,8 @@ use crate::s3_client::pkg::set;
 use s3lite_ctx::Ctx;
 use s3lite_auth::jwt;
 use crate::ports::iam::MappedPolicyKey;
-use crate::cmd::iam_cache::iam_cache::IamCache;
-use crate::cmd::iam_cache::iam_replication_at::IamReplicationAt;
+use crate::cmd::iam_cache::IamCache;
+use crate::cmd::iam_cache::IamReplicationAt;
 
 pub fn new_iam_cache() -> IamCache {
     IamCache {

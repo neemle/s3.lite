@@ -18,10 +18,10 @@ use crate::internal::s3select::progress::{ProgressReader, ProgressReaderHandle, 
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
 use crate::internal::s3select::comperr::CompErr;
 use std::io::Read;
-use crate::internal::s3select::select::input_serialization::InputSerialization;
-use crate::internal::s3select::select::output_serialization::OutputSerialization;
-use crate::internal::s3select::select::request_progress::RequestProgress;
-use crate::internal::s3select::select::scan_range_args::ScanRangeArgs;
+use crate::internal::s3select::select::InputSerialization;
+use crate::internal::s3select::select::OutputSerialization;
+use crate::internal::s3select::select::RequestProgress;
+use crate::internal::s3select::select::ScanRangeArgs;
 
 /// Make subtype to avoid recursive UnmarshalXML().
 #[derive(Default, Deserialize)]

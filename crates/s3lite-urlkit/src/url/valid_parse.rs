@@ -2,8 +2,8 @@ use crate::escape::{Mode, escape, should_escape, unescape};
 use crate::values::{Values, parse_query_partial};
 use anyhow::{Result, anyhow};
 use std::fmt;
-use crate::url::userinfo::Userinfo;
-use crate::url::url::URL;
+use crate::url::Userinfo;
+use crate::url::URL;
 
 fn get_scheme(raw: &str) -> Result<(&str, &str), String> {
     for (i, character) in raw.char_indices() {

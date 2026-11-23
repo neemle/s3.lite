@@ -5,8 +5,8 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use crate::ldap_server::fake::ctl::Ctl;
-use crate::ldap_server::fake::op::Op;
+use crate::ldap_server::fake::Ctl;
+use crate::ldap_server::fake::Op;
 
 #[derive(Clone, Debug)]
 pub struct Req {

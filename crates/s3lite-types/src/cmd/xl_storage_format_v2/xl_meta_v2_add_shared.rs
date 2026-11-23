@@ -38,12 +38,12 @@ use crate::domain::types::typed_errors::RequestError;
 use crate::cmd::xl_storage_format_v2::constants::{DELETE_TYPE, LEGACY_TYPE, OBJECT_TYPE};
 use crate::cmd::xl_storage_format_v2::sys_meta::uuid_string;
 use crate::cmd::xl_storage_format_v2::bytes_version::{apply_metadata_update, new_object_version, requested_version_bytes, version_id_bytes};
-use crate::cmd::xl_storage_format_v2::xl_meta_v2_delete_marker::XlMetaV2DeleteMarker;
-use crate::cmd::xl_storage_format_v2::xl_meta_v2_version::XlMetaV2Version;
-use crate::cmd::xl_storage_format_v2::xl_meta_v2_shallow_version::XlMetaV2ShallowVersion;
-use crate::cmd::xl_storage_format_v2::xl_meta_v2::XlMetaV2;
-use crate::cmd::xl_storage_format_v2::xl_meta_data_dir_decoder::XlMetaDataDirDecoder;
-use crate::cmd::xl_storage_format_v2::file_info_request::FileInfoRequest;
+use crate::cmd::xl_storage_format_v2::XlMetaV2DeleteMarker;
+use crate::cmd::xl_storage_format_v2::XlMetaV2Version;
+use crate::cmd::xl_storage_format_v2::XlMetaV2ShallowVersion;
+use crate::cmd::xl_storage_format_v2::XlMetaV2;
+use crate::cmd::xl_storage_format_v2::XlMetaDataDirDecoder;
+use crate::cmd::xl_storage_format_v2::FileInfoRequest;
 use crate::cmd::xl_storage_format_v2::version_scan::VersionScan;
 
 impl XlMetaV2 {

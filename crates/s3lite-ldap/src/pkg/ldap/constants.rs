@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 use std::fmt;
 use std::time::Duration;
-use crate::pkg::ldap::result_kind::ResultKind;
+use crate::pkg::ldap::ResultKind;
 
 // ---------------------------------------------------------------------------------------------
 // DN helpers

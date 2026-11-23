@@ -7,10 +7,10 @@ use crate::prelude::Result;
 use std::collections::HashMap;
 use crate::pkg::encrypt::ServerSide;
 use crate::transport::{IntoClientTransport, TransportHandle};
-use crate::types::constants::BUCKET_LOOKUP_AUTO;
-use crate::types::bucket_lookup_type::BucketLookupType;
-use crate::types::client_options::ClientOptions;
-use crate::types::into_options::IntoOptions;
+use crate::types::BUCKET_LOOKUP_AUTO;
+use crate::types::BucketLookupType;
+use crate::types::ClientOptions;
+use crate::types::IntoOptions;
 
 // ---------------------------------------------------------------------------------------------
 // Options

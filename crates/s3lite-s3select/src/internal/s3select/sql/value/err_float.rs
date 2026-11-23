@@ -4,8 +4,8 @@ use crate::prelude::{Error, Result};
 use crate::internal::s3select::sql::value_contrib::timestamp_compare;
 use crate::internal::s3select::sql::errors::err_invalid_data_type;
 use crate::internal::s3select::sql::evaluate::FLOAT_CMP_TOLERANCE;
-use crate::internal::s3select::sql::value::value_data::ValueData;
-use crate::internal::s3select::sql::value::value::Value;
+use crate::internal::s3select::sql::value::ValueData;
+use crate::internal::s3select::sql::value::Value;
 
 pub(crate) fn err_arith_mismatched_types() -> Error { anyhow!("cannot perform arithmetic on mismatched types") }
 

@@ -1,7 +1,7 @@
 use s3lite_time::Timestamp;
 use std::sync::Arc;
 use std::time::Instant;
-use crate::hubs::runtime::setting_cell::SettingCell;
+use crate::hubs::runtime::SettingCell;
 
 /// Edit access to a [`SettingCell`]; see [`SettingCell::write`].
 pub struct SettingWrite<'a, T: Clone> {

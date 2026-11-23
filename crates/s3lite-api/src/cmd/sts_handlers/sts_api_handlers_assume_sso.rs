@@ -18,8 +18,8 @@ use crate::admin_types;
 use s3lite_ctx::Ctx;
 use sha2::{Digest, Sha256};
 use crate::cmd::sts_handlers::constants::{CLIENT_GRANTS, ISS_CLAIM, LDAP_IDENTITY, STS_ACTION, STS_DURATION_SECONDS, STS_LDAP_PASSWORD, STS_LDAP_USERNAME, STS_ROLE_ARN, STS_TOKEN, STS_WEB_IDENTITY_ACCESS_TOKEN, STS_WEB_IDENTITY_TOKEN, WEB_IDENTITY};
-use crate::cmd::sts_handlers::sts_claims::StsClaims;
-use crate::cmd::sts_handlers::sts_api_handlers::StsAPIHandlers;
+use crate::cmd::sts_handlers::StsClaims;
+use crate::cmd::sts_handlers::StsAPIHandlers;
 use crate::cmd::sts_handlers::stsldap_login::{check_sts_action, check_sts_version, ldap_bind_error_to_sts, ldap_claims, ldap_off_runtime, openid_parent_user, reserve_stsldap_login, sso_response, sso_token_err_code, string_claim};
 
 impl StsAPIHandlers {

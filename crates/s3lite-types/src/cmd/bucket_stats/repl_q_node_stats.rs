@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
 use crate::admin_types;
-use crate::cmd::bucket_stats::r_metric_name::RMetricName;
+use crate::cmd::bucket_stats::RMetricName;
 
 /// ReplQNodeStats holds queue stats for replication per node
 #[derive(Clone, Default, Serialize, Deserialize)]

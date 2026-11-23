@@ -10,17 +10,17 @@ use std::sync::Arc;
 use crate::internal::{event, logger, once, store};
 use std::path::Path;
 use std::str::FromStr;
-use crate::internal::event::target::amqp::amqp_uri::AmqpURI;
+use crate::internal::event::target::amqp::AmqpURI;
 use crate::internal::event::target::amqp::amqp_uri_obj::AmqpUriObj;
 #[cfg(feature = "amqp")]
-use crate::internal::event::target::amqp::amqp_connection::AmqpConnection;
-use crate::internal::event::target::amqp::amqp_args::AMQPArgs;
+use crate::internal::event::target::amqp::AmqpConnection;
+use crate::internal::event::target::amqp::AMQPArgs;
 #[cfg(feature = "amqp")]
-use crate::internal::event::target::amqp::amqp_target::AMQPTarget;
+use crate::internal::event::target::amqp::AMQPTarget;
 
 /// de_amqp_uri reads the "url" field of a legacy config.json. Go marshals an amqp091.URI as an object (Scheme, Host, Port,
 /// Username, Password, Vhost, ...); the port keeps the URI in its string form (URI.String()), which is also accepted here.
-fn de_amqp_uri<'de, D: serde::Deserializer<'de>>(de: D) -> std::result::Result<AmqpURI, D::Error> {
+pub(crate) fn de_amqp_uri<'de, D: serde::Deserializer<'de>>(de: D) -> std::result::Result<AmqpURI, D::Error> {
     #[derive(serde::Deserialize)]
     #[serde(untagged)]
     enum Repr {

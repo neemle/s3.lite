@@ -21,7 +21,7 @@ use std::sync::LazyLock;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::s3_client::pkg::set;
 use crate::cmd::admin_handlers::constants::OPERATION_TIMEOUT;
-use crate::cmd::admin_handlers::object_perf::get_pools_info;
+use crate::cmd::admin_handlers::get_pools_info;
 use crate::cmd::admin_handlers::data_usage_summary::DataUsageSummary;
 
 /// The parts of the info of the cluster that the object layer answers: the mode, the data usage, the backend and the pools.

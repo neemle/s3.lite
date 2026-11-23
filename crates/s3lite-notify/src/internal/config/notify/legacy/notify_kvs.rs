@@ -3,7 +3,7 @@ use std::time::Duration;
 use crate::internal::config;
 use crate::internal::config::{KV, KVS};
 use crate::internal::event::target;
-use crate::internal::config::notify::legacy::legacy_database_target_error::LegacyDatabaseTargetError;
+use crate::internal::config::notify::legacy::LegacyDatabaseTargetError;
 
 // Local shorthand for the Go composite literal `config.KV{Key: k, Value: v}`.
 pub(super) fn kv(key: &str, value: String) -> KV {

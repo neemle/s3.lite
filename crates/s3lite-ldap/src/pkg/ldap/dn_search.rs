@@ -8,11 +8,11 @@ use std::fmt;
 use std::time::Duration;
 use crate::pkg::ldap::constants::{LOOKUP_BIND_ERROR, LOOKUP_BIND_SUGGESTION};
 use crate::pkg::ldap::validate_dn::{parse_base_dn_list_offline, validate_and_parse_base_dn_list};
-use crate::pkg::ldap::dn_search_result::DNSearchResult;
-use crate::pkg::ldap::base_dn_info::BaseDNInfo;
-use crate::pkg::ldap::result_kind::ResultKind;
-use crate::pkg::ldap::validation::Validation;
-use crate::pkg::ldap::tls_config::TlsConfig;
+use crate::pkg::ldap::DNSearchResult;
+use crate::pkg::ldap::BaseDNInfo;
+use crate::pkg::ldap::ResultKind;
+use crate::pkg::ldap::Validation;
+use crate::pkg::ldap::TlsConfig;
 
 /// noAttrsSpec should be used in an LDAP search when no attributes are requested to be fetched. Ref:
 /// https://www.rfc-editor.org/rfc/rfc4511#section-4.5.1.8

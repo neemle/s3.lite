@@ -21,7 +21,7 @@ use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::crypto;
 use crate::cmd::erasure_metadata::obj_props::ObjProps;
-use crate::cmd::erasure_metadata::meta_target::MetaTarget;
+use crate::cmd::erasure_metadata::MetaTarget;
 use crate::cmd::erasure_metadata::meta_writer::MetaWriter;
 
 // objectPartIndex - returns the index of matching object part number.

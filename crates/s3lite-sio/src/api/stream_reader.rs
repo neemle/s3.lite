@@ -10,8 +10,8 @@ use crate::format::{
     TAG_SIZE, io_err,
 };
 use crate::api::encrypt_decrypt::{encrypt, stream_header};
-use crate::api::constants::DEFAULT_BUF_SIZE;
-use crate::api::stream::Stream;
+use crate::api::DEFAULT_BUF_SIZE;
+use crate::api::Stream;
 
 /// StreamReader is the reader returned by Stream::{Encrypt,Decrypt}Reader.
 pub struct StreamReader<R> {

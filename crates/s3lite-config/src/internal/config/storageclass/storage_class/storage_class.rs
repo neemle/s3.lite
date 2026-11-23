@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use crate::internal::config;
 use std::sync::LazyLock;
 use crate::pkg::env;
-use crate::internal::config::storageclass::storage_class::constants::SCHEME_PREFIX;
-use crate::internal::config::storageclass::storage_class::validate_parity::parse_storage_class;
+use crate::internal::config::storageclass::storage_class::SCHEME_PREFIX;
+use crate::internal::config::storageclass::storage_class::parse_storage_class;
 
 // StorageClass - holds storage class information
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]

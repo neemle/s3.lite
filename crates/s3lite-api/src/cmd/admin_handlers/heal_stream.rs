@@ -20,7 +20,7 @@ use crate::admin_types::logger::log;
 use std::sync::LazyLock;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::s3_client::pkg::set;
-use crate::cmd::admin_handlers::heal_resp::HealResp;
+use crate::cmd::admin_handlers::HealResp;
 
 /// The reply of a heal call while the heal still runs: filler bytes every ten seconds, then the result of the heal.
 pub(crate) struct HealStream {

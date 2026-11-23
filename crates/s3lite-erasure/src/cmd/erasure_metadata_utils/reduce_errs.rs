@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use s3lite_ctx::Ctx;
 use crate::cmd::erasure_metadata_utils::voted::Voted;
-use crate::cmd::erasure_metadata_utils::version_source::VersionSource;
+use crate::cmd::erasure_metadata_utils::VersionSource;
 
 // The signature of a drive's versions: its first 8 bytes, big endian (a drive that returned fewer has none).
 fn version_signature(versions: &[u8]) -> Option<u64> {

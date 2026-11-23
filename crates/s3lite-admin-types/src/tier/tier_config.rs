@@ -3,12 +3,12 @@ use s3lite_time::Timestamp;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use crate::tier::constants::{AZURE, GCS, S3, SRV, TIER_CONFIG_VER};
-use crate::tier::tier_type::TierType;
-use crate::tier::tier_azure::TierAzure;
-use crate::tier::tier_gcs::TierGCS;
-use crate::tier::tier_srv::TierSrv;
-use crate::tier::tier_s3::TierS3;
-use crate::tier::tier_config_error::TierConfigError;
+use crate::tier::TierType;
+use crate::tier::TierAzure;
+use crate::tier::TierGCS;
+use crate::tier::TierSrv;
+use crate::tier::TierS3;
+use crate::tier::TierConfigError;
 
 // ---------------------------------------------------------------------------
 // TierConfig

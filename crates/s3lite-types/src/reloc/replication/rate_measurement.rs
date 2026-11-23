@@ -10,9 +10,9 @@ use regex::Regex;
 use s3lite_kernel::domain::kernel::units;
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
-use crate::reloc::replication::constants::BETA;
-use crate::reloc::replication::target_replication::exponential_moving_average;
-use crate::reloc::replication::rate_measurement_data::RateMeasurementData;
+use crate::reloc::replication::BETA;
+use crate::reloc::replication::exponential_moving_average;
+use crate::reloc::replication::RateMeasurementData;
 
 pub struct RateMeasurement {
     pub lock: Mutex<RateMeasurementData>,

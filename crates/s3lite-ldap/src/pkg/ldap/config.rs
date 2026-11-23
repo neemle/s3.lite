@@ -7,9 +7,9 @@ use std::sync::{Arc, LazyLock};
 use std::fmt;
 use std::time::Duration;
 use crate::pkg::ldap::dn_search::{dial_start_tls, get_groups, host_and_address, no_attrs_spec, search_user_base, whole_subtree_search};
-use crate::pkg::ldap::dn_search_result::DNSearchResult;
-use crate::pkg::ldap::base_dn_info::BaseDNInfo;
-use crate::pkg::ldap::tls_config::TlsConfig;
+use crate::pkg::ldap::DNSearchResult;
+use crate::pkg::ldap::BaseDNInfo;
+use crate::pkg::ldap::TlsConfig;
 
 /// Config contains configuration to connect to an LDAP server.
 #[derive(Clone, Debug, Default)]

@@ -12,8 +12,8 @@ use anyhow::anyhow;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 use crate::cmd::erasure_healing_common::meta_corrupted::drop_corrupt_metas;
-use crate::cmd::erasure_healing_common::constants::TIME_SENTINEL;
-use crate::cmd::erasure_healing_common::parts_audit::PartsAudit;
+use crate::cmd::erasure_healing_common::TIME_SENTINEL;
+use crate::cmd::erasure_healing_common::PartsAudit;
 use crate::cmd::erasure_healing_common::parts_check::PartsCheck;
 
 // The most frequent non-empty etag and how many times it occurs; the first one seen wins a tie.

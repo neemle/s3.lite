@@ -58,16 +58,16 @@ use s3lite_ports::ports::storage::{FileSlice, RenameMove, StoragePath, VersionLo
 use s3lite_logger::internal::logger::ReqInfoPtr;
 use std::collections::HashSet;
 use uuid::Uuid;
-use crate::cmd::xl_storage::constants::XL_STORAGE_FORMAT_FILE_BACKUP;
-use crate::cmd::xl_storage::format_xl::check_path_length;
+use crate::cmd::xl_storage::XL_STORAGE_FORMAT_FILE_BACKUP;
+use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::err_error::{rename_legacy_err, version_not_found_err};
-use crate::cmd::xl_storage::error_glob::convert_access_error;
-use crate::cmd::xl_storage::xl_storage::XlStorage;
-use crate::cmd::xl_storage::delete_version_req::DeleteVersionReq;
-use crate::cmd::xl_storage::volume_path::VolumePath;
-use crate::cmd::xl_storage::meta_target::MetaTarget;
-use crate::cmd::xl_storage::volume_file::VolumeFile;
-use crate::cmd::xl_storage::write_spec::WriteSpec;
+use crate::cmd::xl_storage::convert_access_error;
+use crate::cmd::xl_storage::XlStorage;
+use crate::cmd::xl_storage::DeleteVersionReq;
+use crate::cmd::xl_storage::VolumePath;
+use crate::cmd::xl_storage::MetaTarget;
+use crate::cmd::xl_storage::VolumeFile;
+use crate::cmd::xl_storage::WriteSpec;
 
 impl XlStorage {
 // The xl.meta bytes (not empty) of the object of DeleteVersion and whether they are the legacy xl.json of an older

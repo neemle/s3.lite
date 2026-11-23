@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use s3lite_errkit::Shared;
 use crate::reloc::erasure::DataMovementError;
 use crate::cmd::object_api_errors::object_err::anyhow_source;
-use crate::cmd::object_api_errors::rq_err_type::RQErrType;
+use crate::cmd::object_api_errors::RQErrType;
 
 // InsufficientReadQuorum storage cannot satisfy quorum for read operation.
 #[derive(Debug, Default, Clone)]

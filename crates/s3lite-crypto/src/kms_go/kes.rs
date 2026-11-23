@@ -59,12 +59,12 @@ pub struct APIKey {
 
 /// ParseAPIKey parses a KES API key string ("kes:v1:...").
 pub fn parse_api_key(text: &str) -> Result<APIKey> {
-    Ok(APIKey { seed: super::super::kes_impl::api_key_seed(text)? })
+    Ok(APIKey { seed: super::kes_impl::api_key_seed(text)? })
 }
 
 /// GenerateCertificate generates a self-signed client certificate from an API key.
 pub fn generate_certificate(key: &APIKey) -> crate::internal::kms::tls::Certificate {
-    super::super::kes_impl::generate_certificate(&key.seed)
+    super::kes_impl::generate_certificate(&key.seed)
 }
 
 /// Client is a KES client (cheap to clone).
@@ -73,17 +73,17 @@ pub struct Client {
     /// Endpoints are the KES server endpoints.
     pub(crate) endpoints: Vec<String>,
     /// The HTTP stack: root CAs and the client certificate.
-    pub(crate) http: Arc<super::super::kes_impl::KesHttp>,
+    pub(crate) http: Arc<super::kes_impl::KesHttp>,
 }
 
 impl Client {
     /// A client of the KES servers at `endpoints`, talking through `http`.
-    pub(crate) fn new(endpoints: Vec<String>, http: super::super::kes_impl::KesHttp) -> Client {
+    pub(crate) fn new(endpoints: Vec<String>, http: super::kes_impl::KesHttp) -> Client {
         Client { endpoints, http: Arc::new(http) }
     }
 }
 
-use super::super::kes_impl::{b64, esc, unb64};
+use super::kes_impl::{b64, esc, unb64};
 
 /// The string member `name` of a JSON object, or "" when it is absent.
 fn string_member<'a>(json: &'a serde_json::Value, name: &str) -> &'a str {

@@ -21,7 +21,7 @@ use axum::response::{IntoResponse, Response};
 use chrono::{TimeZone, Utc};
 use futures::TryStreamExt;
 use http::{Method, StatusCode};
-use crate::cmd::storage_rest_server::storage_rest_server::StorageRESTServer;
+use crate::cmd::storage_rest_server::StorageRESTServer;
 
 /// The drives of this node by their path prefix.
 pub(crate) struct StorageHttp {

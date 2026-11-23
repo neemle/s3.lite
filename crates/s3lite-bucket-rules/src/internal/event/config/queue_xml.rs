@@ -11,7 +11,7 @@ use crate::internal::event::targetlookup::TargetLookup;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use crate::internal::event::config::s3_key::S3Key;
+use crate::internal::event::config::S3Key;
 
 // quick-xml cannot deserialize through `#[serde(flatten)]` (lists and nested elements fail), so the embedded
 // `common` struct of Go is read through this flat mirror.

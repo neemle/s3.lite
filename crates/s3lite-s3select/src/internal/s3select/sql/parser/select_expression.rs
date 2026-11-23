@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use crate::vendor::participle;
 use crate::vendor::participle::{engine, lexer};
 use engine::{Conv, FieldDef, StructDef};
-use crate::internal::s3select::sql::parser::aliased_expression::AliasedExpression;
+use crate::internal::s3select::sql::parser::AliasedExpression;
 
 // SelectExpression represents the items requested in the select statement (`all` is `*`, then there are no
 // expressions)

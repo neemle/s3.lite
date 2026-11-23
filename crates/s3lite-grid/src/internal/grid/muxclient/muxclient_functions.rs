@@ -15,10 +15,10 @@ use crate::internal::grid::stream::Stream;
 use s3lite_types::cmd::byte_pool::{get_byte_buffer_cap, put_byte_buffer};
 use crate::internal::grid::errors::MuxProtoError;
 use anyhow::anyhow;
-use crate::internal::grid::muxclient::chan_tx::ChanTx;
-use crate::internal::grid::muxclient::mux_client_resp::MuxClientResp;
-use crate::internal::grid::muxclient::mux_client::MuxClient;
-use crate::internal::grid::muxclient::response::Response;
+use crate::internal::grid::muxclient::ChanTx;
+use crate::internal::grid::muxclient::MuxClientResp;
+use crate::internal::grid::muxclient::MuxClient;
+use crate::internal::grid::muxclient::Response;
 
 // Optional ticker: pending forever when None (nil channel).
 pub(crate) async fn tick_opt(interval: &mut Option<tokio::time::Interval>) {

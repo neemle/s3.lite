@@ -16,8 +16,8 @@ use chrono::{TimeZone, Utc};
 use crate::internal::bucket::lifecycle::lifecycle::lifecycle_event::{collect_rule_events, err_lifecycle_bucket_locked, err_lifecycle_duplicate_id, err_lifecycle_no_rule, err_lifecycle_too_many_rules, is_zero_time, parse_lifecycle_config, restored_expiry_event, rule_covers_prefix, rule_is_active, zero_time};
 use crate::internal::bucket::lifecycle::lifecycle::earliest_event::{earliest_event, set_header};
 use crate::internal::bucket::lifecycle::lifecycle::constants::{DELETE_ACTION, DELETE_ALL_VERSIONS_ACTION, DELETE_VERSION_ACTION, DEL_MARKER_DELETE_ALL_VERSIONS_ACTION, TRANSITION_ACTION, TRANSITION_VERSION_ACTION};
-use crate::internal::bucket::lifecycle::lifecycle::object_opts::ObjectOpts;
-use crate::internal::bucket::lifecycle::lifecycle::event::Event;
+use crate::internal::bucket::lifecycle::lifecycle::ObjectOpts;
+use crate::internal::bucket::lifecycle::lifecycle::Event;
 use crate::internal::bucket::lifecycle::lifecycle::eval_ctx::EvalCtx;
 use crate::internal::bucket::lifecycle::lifecycle::rule_flow::RuleFlow;
 

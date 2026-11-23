@@ -18,8 +18,8 @@ use crate::domain::kernel::pathx;
 use crate::pkg::console;
 use futures::future::BoxFuture;
 use tokio::sync::mpsc::{Receiver, Sender};
-use crate::cmd::metacache_entries::meta_cache_entry::MetaCacheEntry;
-use crate::cmd::metacache_entries::list_scope::ListScope;
+use crate::cmd::metacache_entries::MetaCacheEntry;
+use crate::cmd::metacache_entries::ListScope;
 
 // ObjectListing collects the objects and common prefixes of a delimiter listing of sorted entries.
 pub(super) struct ObjectListing<'a> {

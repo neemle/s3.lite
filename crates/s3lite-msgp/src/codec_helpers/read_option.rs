@@ -11,8 +11,8 @@ use s3lite_time::Timestamp;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{BuildHasher, Hash};
 use std::sync::Arc;
-use crate::codec_helpers::set_slot::SetSlot;
-use crate::codec_helpers::field_decoder::FieldDecoder;
+use crate::codec_helpers::SetSlot;
+use crate::codec_helpers::FieldDecoder;
 
 /// Reads a Go `map[K]struct{}` into a set type (replacing its content); the empty values are skipped.
 pub fn read_set_into<'a, K: Default, S: SetSlot<K>>(

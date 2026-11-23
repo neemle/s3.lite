@@ -23,7 +23,7 @@ use crate::internal::{config, logger, mountinfo};
 use crate::cmd::SetupType::{DistErasureSetupType, ErasureSDSetupType, ErasureSetupType};
 use crate::cmd::setup_type::SetupType;
 use crate::cmd::endpoint::endpoint_endpoints::{is_assumed_local_pool_endpoint, unify_locality_per_host, wrap_unable_to_resolve_dns};
-use crate::cmd::endpoint::endpoints::Endpoints;
+use crate::cmd::endpoint::Endpoints;
 use crate::cmd::endpoint::locality_resolver::LocalityResolver;
 
 // PoolEndpointList is a temporary type to holds the list of endpoints

@@ -9,7 +9,7 @@ use crate::cmd::tests::server::Reply;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use crate::cmd::tests::faulty_objects::faulty_objects::FaultyObjects;
+use crate::cmd::tests::faulty_objects::FaultyObjects;
 
 impl FaultyObjects {
 /// Puts a faulty layer over the object layer of the server; the handlers see it from the next call on.

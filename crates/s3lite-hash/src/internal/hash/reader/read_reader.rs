@@ -17,16 +17,16 @@ use sha2::digest::DynDigest;
 use tokio_util::sync::CancellationToken;
 use crate::internal::{etag, ioutil};
 use std::collections::HashMap;
-use crate::internal::hash::reader::any_reader::AnyReader;
-use crate::internal::hash::reader::plain_reader::PlainReader;
-use crate::internal::hash::reader::async_adapter::AsyncAdapter;
-use crate::internal::hash::reader::etag_wrap_reader::EtagWrapReader;
-use crate::internal::hash::reader::etag_reader::EtagReader;
-use crate::internal::hash::reader::shared_any::SharedAny;
-use crate::internal::hash::reader::reader::Reader;
-use crate::internal::hash::reader::reader_state::ReaderState;
-use crate::internal::hash::reader::options::Options;
-use crate::internal::hash::reader::plain_reader2::PlainReader2;
+use crate::internal::hash::reader::AnyReader;
+use crate::internal::hash::reader::PlainReader;
+use crate::internal::hash::reader::AsyncAdapter;
+use crate::internal::hash::reader::EtagWrapReader;
+use crate::internal::hash::reader::EtagReader;
+use crate::internal::hash::reader::SharedAny;
+use crate::internal::hash::reader::Reader;
+use crate::internal::hash::reader::ReaderState;
+use crate::internal::hash::reader::Options;
+use crate::internal::hash::reader::PlainReader2;
 
 // io.Reader over an AsyncRead: the read is polled to completion on the calling thread.
 pub(super) fn read_blocking<T: AsyncRead + Unpin>(source: &mut T, buffer: &mut [u8]) -> std::io::Result<usize> {

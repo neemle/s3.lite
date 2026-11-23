@@ -13,8 +13,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use futures::future::BoxFuture;
 use crate::cmd::metacache_stream::metacache_stream_functions::mcs_eof;
-use crate::cmd::metacache_stream::metacache_reader::MetacacheReader;
-use crate::cmd::metacache_stream::read_filter::ReadFilter;
+use crate::cmd::metacache_stream::MetacacheReader;
+use crate::cmd::metacache_stream::ReadFilter;
 
 impl MetacacheReader {
 // readN will return all the requested number of entries in order

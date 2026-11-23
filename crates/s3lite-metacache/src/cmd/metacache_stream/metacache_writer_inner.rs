@@ -12,9 +12,9 @@ use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use futures::future::BoxFuture;
-use crate::cmd::metacache_stream::s2_stream_writer::S2StreamWriter;
-use crate::cmd::metacache_stream::walk_dir_writer::WalkDirWriter;
-use crate::cmd::metacache_stream::mem_sink::MemSink;
+use crate::cmd::metacache_stream::S2StreamWriter;
+use crate::cmd::metacache_stream::WalkDirWriter;
+use crate::cmd::metacache_stream::MemSink;
 
 // metacacheWriterInner is the s2 writer + msgp writer pair (w.mw) together with the output.
 pub(crate) struct MetacacheWriterInner {

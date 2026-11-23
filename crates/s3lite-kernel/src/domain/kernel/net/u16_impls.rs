@@ -5,7 +5,7 @@ use crate::prelude::{Error, Result};
 use std::sync::LazyLock;
 use std::fmt;
 use std::collections::HashMap;
-use crate::domain::kernel::net::port::Port;
+use crate::domain::kernel::net::Port;
 
 impl From<Port> for u16 {
     fn from(port: Port) -> Self {

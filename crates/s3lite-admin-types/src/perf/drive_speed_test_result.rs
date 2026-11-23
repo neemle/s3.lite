@@ -1,6 +1,6 @@
 use std::time::Duration as StdDuration;
 use serde::{Deserialize, Serialize};
-use crate::perf::drive_perf::DrivePerf;
+use crate::perf::DrivePerf;
 
 /// DriveSpeedTestResult - result of the drive speed test of one node.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

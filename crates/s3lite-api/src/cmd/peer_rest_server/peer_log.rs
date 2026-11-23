@@ -17,14 +17,14 @@ use crate::cmd::rest_kit::{
 use crate::domain::kernel::units;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
-use futures::future::{BoxFuture, FutureExt};
+use futures::future::{BoxFuture};
 use http::StatusCode;
 use s3lite_rpc_client::gob;
 use std::sync::atomic::Ordering;
-use crate::cmd::peer_rest_server::peer_rest_server::PeerRESTServer;
-use crate::cmd::peer_rest_server::peer_reply::PeerReply;
+use crate::cmd::peer_rest_server::PeerRESTServer;
+use crate::cmd::peer_rest_server::PeerReply;
 use crate::cmd::peer_rest_server::peer_registration::PeerRegistration;
-use crate::cmd::peer_rest_server::mrf_buffer::MrfBuffer;
+use crate::cmd::peer_rest_server::MrfBuffer;
 use crate::cmd::peer_rest_server::constants::ROUTES;
 
 // Go stdlib errors: Is
@@ -55,7 +55,7 @@ use crate::cmd::peer_rest_server::constants::ROUTES;
 // Grid handlers are sync closures in the Rust grid port while the handlers below are async;
 // bridge with block_in_place + block_on (same approach as lock-rest-server).
 // TODO(port): revisit once grid handlers can be async.
-pub(super) fn peer_block_on<F: std::future::Future>(f: F) -> F::Output {
+pub(crate) fn peer_block_on<F: std::future::Future>(f: F) -> F::Output {
     s3lite_rt::block_on(f)
 }
 

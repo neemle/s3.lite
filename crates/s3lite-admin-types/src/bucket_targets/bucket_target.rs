@@ -1,4 +1,4 @@
-use crate::bucket_targets::admin_duration_ns::admin_duration_ns;
+use crate::bucket_targets::admin_duration_ns;
 use crate::ServiceType;
 use crate::info::is_zero_i64;
 use s3lite_time::Timestamp;

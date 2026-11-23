@@ -9,13 +9,13 @@ use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
 use crate::pkg::go_ldap::constants_scope::{APPLICATION_BIND_REQUEST, APPLICATION_BIND_RESPONSE, APPLICATION_EXTENDED_REQUEST, APPLICATION_SEARCH_REQUEST, APPLICATION_SEARCH_RESULT_ENTRY, APPLICATION_UNBIND_REQUEST, CONTROL_TYPE_PAGING, ERROR_EMPTY_PASSWORD, ERROR_NETWORK, ERROR_UNEXPECTED_RESPONSE, START_TLSOID};
 use crate::pkg::go_ldap::constants_application::{APPLICATION_EXTENDED_RESPONSE, TAG_ENUMERATED, TAG_INTEGER, TAG_OCTET_STRING, TAG_SEQUENCE};
-use crate::pkg::go_ldap::error_fold::new_error;
+use crate::pkg::go_ldap::new_error;
 use crate::pkg::go_ldap::tls_dial::{insecure_tls_config, take_plain, tls_wrap};
 use crate::pkg::go_ldap::decode_enc::{absorb_search_message, compile_filter, concat, decode_controls, enc_bool, enc_int, enc_octets, encode_controls, paging_cookie, read_frame_from, request_controls, tlv};
-use crate::pkg::go_ldap::search_request::SearchRequest;
-use crate::pkg::go_ldap::entry_attribute::EntryAttribute;
-use crate::pkg::go_ldap::entry::Entry;
-use crate::pkg::go_ldap::search_result::SearchResult;
+use crate::pkg::go_ldap::SearchRequest;
+use crate::pkg::go_ldap::EntryAttribute;
+use crate::pkg::go_ldap::Entry;
+use crate::pkg::go_ldap::SearchResult;
 use crate::pkg::go_ldap::conn_stream::ConnStream;
 use crate::pkg::go_ldap::ldap_result::LDAPResult;
 use crate::pkg::go_ldap::message::Message;
@@ -45,7 +45,7 @@ pub(super) fn stream(&mut self) -> Result<&mut ConnStream> {
         self.stream.as_mut().ok_or_else(|| new_error(ERROR_NETWORK, "ldap: connection closed"))
     }
 
-fn next_id(&mut self) -> i32 {
+pub(crate) fn next_id(&mut self) -> i32 {
         self.msg_id = if self.msg_id >= i32::MAX - 1 { 1 } else { self.msg_id + 1 };
         self.msg_id
     }

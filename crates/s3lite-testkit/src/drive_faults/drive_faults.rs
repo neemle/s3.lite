@@ -15,8 +15,8 @@ use s3lite_types::reloc::usage_cache::DataUsageCache;
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use std::sync::Arc;
 use tokio::io::{AsyncRead, AsyncWrite};
-use crate::drive_faults::op::Op;
-use crate::drive_faults::rule::Rule;
+use crate::drive_faults::Op;
+use crate::drive_faults::Rule;
 
 /// The rules of a server, shared by all its drives.
 #[derive(Default)]

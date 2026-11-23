@@ -10,7 +10,7 @@ use s3lite_ctx::Ctx;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio_util::sync::CancellationToken;
 use s3lite_tlskit::config::{};
-use crate::pkg::certs::cert_pool::CertPool;
+use crate::pkg::certs::CertPool;
 
 impl From<CertPool> for Vec<Vec<u8>> {
     fn from(pool: CertPool) -> Vec<Vec<u8>> {

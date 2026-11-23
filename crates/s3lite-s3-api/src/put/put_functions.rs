@@ -35,12 +35,12 @@ use s3s::{S3Request, S3Response, S3Result, TrailingHeaders};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use crate::put::constants::EMPTY_SHA256;
-use crate::put::origin::Origin;
+use crate::put::Origin;
 use crate::put::job::Job;
-use crate::put::input::Input;
-use crate::put::compression::Compression;
-use crate::put::hash_mode::HashMode;
-use crate::put::trailers::Trailers;
+use crate::put::Input;
+use crate::put::Compression;
+use crate::put::HashMode;
+use crate::put::Trailers;
 
 pub(crate) async fn put_object(request: S3Request<PutObjectInput>) -> S3Result<S3Response<PutObjectOutput>> {
     put_object_as(request, Origin::PUT).await

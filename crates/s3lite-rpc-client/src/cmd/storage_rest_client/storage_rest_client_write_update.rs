@@ -51,7 +51,7 @@ use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::reloc::misc::EMPTY_DISK_ID;
 use crate::cmd::storage_rest_client::constants::{STORAGE_CHECK_PARTS_RPC, STORAGE_DELETE_VERSION_RPC, STORAGE_RENAME_DATA_INLINE_RPC, STORAGE_RENAME_DATA_RPC, STORAGE_UPDATE_METADATA_RPC, STORAGE_WRITE_ALL_RPC, STORAGE_WRITE_METADATA_RPC};
 use crate::cmd::storage_rest_client::restore_msgp::{context_with_timeout, to_storage_err};
-use crate::cmd::storage_rest_client::storage_rest_client::StorageRESTClient;
+use crate::cmd::storage_rest_client::StorageRESTClient;
 
 impl StorageRESTClient {
 pub(crate) async fn write_metadata(&self, ctx: &Ctx, origvolume: String, path: StoragePath, file_info: FileInfo) -> Result<()> {

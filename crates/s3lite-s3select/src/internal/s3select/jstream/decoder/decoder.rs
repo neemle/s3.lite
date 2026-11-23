@@ -7,7 +7,7 @@ use crate::internal::s3select::jstream::scratch::Scratch;
 use std::io::Read;
 use crossbeam_channel::{Receiver, Sender, bounded};
 use std::sync::atomic::Ordering;
-use crate::internal::s3select::jstream::decoder::decoder_core::DecoderCore;
+use crate::internal::s3select::jstream::decoder::DecoderCore;
 
 /// Decoder wraps an io.Reader to provide incremental decoding of JSON values: the values of the top level are streamed,
 /// objects keep the order of their keys, and nesting is limited to 100 levels.

@@ -8,8 +8,8 @@ use crate::pkg::{env, set};
 use crate::internal::{grid, logger};
 use s3lite_kernel::pkg::envname;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
-use crate::cmd::bootstrap_peer_server::server_system_config::ServerSystemConfig;
-use crate::cmd::bootstrap_peer_server::constants::SERVER_VERIFY_HANDLER;
+use crate::cmd::bootstrap_peer_server::ServerSystemConfig;
+use crate::cmd::bootstrap_peer_server::SERVER_VERIFY_HANDLER;
 
 // client to talk to bootstrap NEndpoints.
 pub(crate) struct BootstrapRESTClient {

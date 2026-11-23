@@ -25,7 +25,7 @@ use crate::internal::http::server::surface::{
 };
 use crate::internal::http::server::upgrade::{UpgradeSlot, UpgradedConn, UpgradedIo, UpgradedIoAdapter};
 use crate::internal::http::server::server_serve::serve_conn;
-use crate::internal::http::server::conn_state_fn::ConnStateFn;
+use crate::internal::http::server::ConnStateFn;
 use crate::internal::http::server::serve_cfg::ServeCfg;
 
 // HttpServer - stand-in for the embedded net/http.Server

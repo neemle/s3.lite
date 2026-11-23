@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use crate::internal::bpool;
 use std::any::Any;
 use crate::internal::grid::stream::Stream;
-use crate::internal::grid::handlers::round_tripper::RoundTripper;
+use crate::internal::grid::handlers::RoundTripper;
 
 // TypedStream is a stream with specific types.
 pub struct TypedStream<Resp: RoundTripper> {

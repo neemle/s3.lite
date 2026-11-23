@@ -15,8 +15,8 @@ use crate::internal::grid::stream::Stream;
 use s3lite_types::cmd::byte_pool::{get_byte_buffer_cap, put_byte_buffer};
 use crate::internal::grid::errors::MuxProtoError;
 use anyhow::anyhow;
-use crate::internal::grid::muxclient::chan_tx::ChanTx;
-use crate::internal::grid::muxclient::response::Response;
+use crate::internal::grid::muxclient::ChanTx;
+use crate::internal::grid::muxclient::Response;
 
 // State guarded by respMu.
 pub(crate) struct MuxClientResp {

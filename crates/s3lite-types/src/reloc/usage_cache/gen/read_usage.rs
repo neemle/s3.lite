@@ -1,3 +1,5 @@
+use crate::reloc::usage_cache::DataUsageCacheInfo;
+use crate::reloc::usage_cache::DataUsageHashMap;
 use crate::prelude::{Error, Result};
 use crate::reloc::usage_cache::msgp;
 use std::collections::HashMap;
@@ -80,7 +82,7 @@ pub(super) fn usage_tuple_header(bytes: &[u8], want: u32) -> Result<&[u8]> {
 }
 
 /// The `Info` / `Cache` map of a legacy cache file; `read_entry` decodes one entry of the cache's version.
-fn usage_read_legacy_cache<'a, E: Default>(
+pub(crate) fn usage_read_legacy_cache<'a, E: Default>(
     info: &mut DataUsageCacheInfo,
     cache: &mut HashMap<String, E>,
     bytes: &'a [u8],

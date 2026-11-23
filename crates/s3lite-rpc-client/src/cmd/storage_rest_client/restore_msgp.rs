@@ -50,10 +50,10 @@ use s3lite_types::reloc::xl_consts::ReadOptions;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::reloc::misc::EMPTY_DISK_ID;
 use crate::cmd::storage_rest_client::constants::INVALID_HANDLER;
-use crate::cmd::storage_rest_client::storage_resp_body::StorageRespBody;
-use crate::cmd::storage_rest_client::cancel_func::CancelFunc;
-use crate::cmd::storage_rest_client::msgp_reader::MsgpReader;
-use crate::cmd::storage_rest_client::msgp_type::MsgpType;
+use crate::cmd::storage_rest_client::StorageRespBody;
+use crate::cmd::storage_rest_client::CancelFunc;
+use crate::cmd::storage_rest_client::MsgpReader;
+use crate::cmd::storage_rest_client::MsgpType;
 
 // Helper standing in for errors.Is(err, target): walks the error chain and compares messages.
 pub fn storage_errors_is(err: &anyhow::Error, target: &dyn std::fmt::Display) -> bool {

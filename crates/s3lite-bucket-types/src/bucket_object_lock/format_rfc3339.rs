@@ -7,7 +7,6 @@ use crate::cmd::{
     retain_until_key, retention_timestamp_key, stored_object_lock_state,
 };
 use s3lite_ctx::Ctx;
-use s3lite_ports::cmd::engine_vocab::ObjectLockState;
 use crate::object_lock_overwrite::go_zero_time;
 use crate::object_lock_put::ObjectLockStateOps;
 use std::collections::HashMap;

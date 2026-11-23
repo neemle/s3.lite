@@ -1,7 +1,7 @@
 use s3lite_msgp as msgp;
 use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
-use crate::reloc::usage_cache::{admin_types, msgp};
+use crate::reloc::usage_cache::{};
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use s3lite_kernel::domain::kernel::{pathx, units};
 use std::collections::{HashMap, HashSet};
@@ -15,12 +15,12 @@ use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use crate::prelude::Result;
 use std::io::{Read, Write};
 use crate::reloc::usage_cache::scanner_log::{collect_compact_leaves, hash_path, mark_reachable, scanner_log_if, scanner_log_once_if};
-use crate::reloc::usage_cache::constants::DATA_SCANNER_FORCE_COMPACT_AT_FOLDERS;
-use crate::reloc::usage_cache::data_usage_hash::DataUsageHash;
-use crate::reloc::usage_cache::data_usage_entry::DataUsageEntry;
-use crate::reloc::usage_cache::data_usage_cache_info::DataUsageCacheInfo;
+use crate::reloc::usage_cache::DATA_SCANNER_FORCE_COMPACT_AT_FOLDERS;
+use crate::reloc::usage_cache::DataUsageHash;
+use crate::reloc::usage_cache::DataUsageEntry;
+use crate::reloc::usage_cache::DataUsageCacheInfo;
 use crate::reloc::usage_cache::compact_leaf::CompactLeaf;
-use crate::reloc::usage_cache::data_usage_hash_map::DataUsageHashMap;
+use crate::reloc::usage_cache::DataUsageHashMap;
 
 // dataUsageCache contains a cache of data usage entries latest version.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

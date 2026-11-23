@@ -86,7 +86,7 @@ macro_rules! str_newtype {
     };
 }
 
-pub(crate) mod admin_rawjson;
+pub mod admin_rawjson;
 mod constants;
 mod user_auth_info;
 mod user_info;

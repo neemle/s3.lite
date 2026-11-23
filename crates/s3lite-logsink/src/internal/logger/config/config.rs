@@ -13,7 +13,7 @@ use crate::internal::logger::target::{http, kafka};
 use crate::pkg::env;
 use std::time::Duration;
 use s3lite_time::{SignedDuration, parse_signed_duration};
-use crate::internal::logger::config::console::Console;
+use crate::internal::logger::config::Console;
 
 // Config console and http logger targets
 #[derive(Clone, Default, Serialize, Deserialize)]

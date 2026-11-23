@@ -10,7 +10,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use crate::domain::kernel::set;
 use std::io::Read;
-use crate::domain::policy::policy::policy::Policy;
+use crate::domain::policy::policy::Policy;
 
 /// DefaultPolicy - canned default policy.
 #[derive(Clone, Debug)]

@@ -6,11 +6,11 @@ use crate::users::{AddOrUpdateUserReq, GroupAddRemove, GroupDesc, UserInfo, admi
 use crate::gomap::GoMap;
 use std::time::Duration;
 use crate::prelude::Result;
-use crate::site_replication::sr_state_info::SRStateInfo;
-use crate::site_replication::sr_bucket_info::SRBucketInfo;
-use crate::site_replication::sr_policy_mapping::SRPolicyMapping;
-use crate::site_replication::sriam_policy::SRIAMPolicy;
-use crate::site_replication::ilm_expiry_rule::ILMExpiryRule;
+use crate::site_replication::SRStateInfo;
+use crate::site_replication::SRBucketInfo;
+use crate::site_replication::SRPolicyMapping;
+use crate::site_replication::SRIAMPolicy;
+use crate::site_replication::ILMExpiryRule;
 
 // ---------------------------------------------------------------------------------------------
 // SRInfo / status

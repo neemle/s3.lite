@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use crate::admin_types;
 use s3lite_ctx::Ctx;
-use crate::cmd::peer_s3_client::remote_peer_s3_client::RemotePeerS3Client;
+use crate::cmd::peer_s3_client::RemotePeerS3Client;
 
 // healBucketPeerMSS encodes the bucket heal options a peer applies to its
 // local drives. Peers that predate the dry-run key ignore it.

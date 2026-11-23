@@ -3,6 +3,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use crate::dto_roundtrip::constants::CANDIDATES;
 use crate::dto_roundtrip::probe::Probe;
+use super::cases;
 
 fn is_zero_leaf(value: &Value) -> bool {
     match value {
@@ -189,11 +190,11 @@ fn positional_form<T: Serialize + DeserializeOwned>(filled: &Value) -> Result<()
     Ok(())
 }
 
-fn check_eq<T: Serialize + DeserializeOwned + Default + Clone + PartialEq + std::fmt::Debug>() -> Result<usize, String> {
+pub(super) fn check_eq<T: Serialize + DeserializeOwned + Default + Clone + PartialEq + std::fmt::Debug>() -> Result<usize, String> {
     check_with::<T>(T::clone, Some(|left, right| left == right))
 }
 
-fn check_plain<T: Serialize + DeserializeOwned + Default + Clone + std::fmt::Debug>() -> Result<usize, String> {
+pub(super) fn check_plain<T: Serialize + DeserializeOwned + Default + Clone + std::fmt::Debug>() -> Result<usize, String> {
     check_with::<T>(T::clone, None)
 }
 

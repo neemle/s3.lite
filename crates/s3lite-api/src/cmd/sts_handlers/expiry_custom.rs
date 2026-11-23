@@ -18,7 +18,7 @@ use crate::admin_types;
 use s3lite_ctx::Ctx;
 use sha2::{Digest, Sha256};
 use crate::cmd::sts_handlers::constants::MAX_INTERMEDIATE_C_AS;
-use crate::cmd::sts_handlers::sts_claims::StsClaims;
+use crate::cmd::sts_handlers::StsClaims;
 use crate::cmd::sts_handlers::client_certs::ClientCerts;
 
 /// Sorts the peer certificates in leaf and CA certificates. An unparsable certificate is ignored. Returns the number of CA

@@ -20,8 +20,8 @@ use s3lite_kernel::domain::kernel::roundtrip::{
     body_reader, collect_response, empty_body, full_body, round_trip_ctx,
 };
 use hyper_util::client::legacy::connect::{Connected, Connection};
-use crate::internal::http::transports::x509_cert_pool::X509CertPool;
-use crate::internal::http::transports::transport::Transport;
+use crate::internal::http::transports::X509CertPool;
+use crate::internal::http::transports::Transport;
 use crate::internal::http::transports::constants::{READ_BUFFER_SIZE, TLS_CLIENT_SESSION_CACHE_SIZE, WRITE_BUFFER_SIZE};
 
 // ConnSettings - contains connection settings.

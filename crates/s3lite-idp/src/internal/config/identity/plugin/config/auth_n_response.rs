@@ -14,8 +14,8 @@ use crate::internal::config::{HelpKV, HelpKVS, KV, KVS};
 use crate::pkg::env;
 use anyhow::anyhow;
 use std::time::Duration;
-use crate::internal::config::identity::plugin::config::auth_n_success_response::AuthNSuccessResponse;
-use crate::internal::config::identity::plugin::config::auth_n_error_response::AuthNErrorResponse;
+use crate::internal::config::identity::plugin::config::AuthNSuccessResponse;
+use crate::internal::config::identity::plugin::config::AuthNErrorResponse;
 
 // AuthNResponse - represents a result of the authentication operation.
 #[derive(Clone, Default)]

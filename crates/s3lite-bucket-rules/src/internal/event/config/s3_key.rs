@@ -11,7 +11,7 @@ use crate::internal::event::targetlookup::TargetLookup;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use crate::internal::event::config::filter_rule_list::FilterRuleList;
+use crate::internal::event::config::FilterRuleList;
 
 // S3Key - represents elements inside <S3Key>...</S3Key>
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

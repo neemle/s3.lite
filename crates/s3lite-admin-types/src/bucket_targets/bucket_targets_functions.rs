@@ -7,9 +7,9 @@ use std::time::Duration;
 use crate::users::{ser_go_time, str_newtype};
 use crate::{Credentials, LatencyStat};
 use crate::bucket_targets::constants::{BANDWIDTH_LIMIT_UPDATE_TYPE, CREDENTIALS_UPDATE_TYPE, HEALTH_CHECK_DURATION_UPDATE_TYPE, PATH_UPDATE_TYPE, PROXY_UPDATE_TYPE, SYNC_UPDATE_TYPE};
-use crate::bucket_targets::arn::ARN;
-use crate::bucket_targets::bucket_target::BucketTarget;
-use crate::bucket_targets::target_update_type::TargetUpdateType;
+use crate::bucket_targets::ARN;
+use crate::bucket_targets::BucketTarget;
+use crate::bucket_targets::TargetUpdateType;
 
 /// ParseARN return ARN struct from string in arn format.
 pub fn parse_arn(text: &str) -> Result<ARN> {

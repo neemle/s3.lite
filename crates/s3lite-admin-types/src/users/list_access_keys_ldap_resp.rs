@@ -4,7 +4,7 @@ use anyhow::{anyhow, bail};
 use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::users::service_account_info::ServiceAccountInfo;
+use crate::users::ServiceAccountInfo;
 
 /// ListAccessKeysLDAPResp is the response body of the list access keys call for LDAP.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

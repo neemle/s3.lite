@@ -5,10 +5,10 @@ use crate::internal::s3select::sql::value_contrib::timestamp_compare;
 use crate::internal::s3select::sql::errors::err_invalid_data_type;
 use crate::internal::s3select::sql::evaluate::FLOAT_CMP_TOLERANCE;
 use crate::internal::s3select::sql::value::err_float::{err_arith_divide_by_zero, err_cmp_invalid_bool_operator};
-use crate::internal::s3select::sql::value::value_data::ValueData;
-use crate::internal::s3select::sql::value::value::Value;
-use crate::internal::s3select::sql::value::cmp_op::CmpOp;
-use crate::internal::s3select::sql::value::arith_op::ArithOp;
+use crate::internal::s3select::sql::value::ValueData;
+use crate::internal::s3select::sql::value::Value;
+use crate::internal::s3select::sql::value::CmpOp;
+use crate::internal::s3select::sql::value::ArithOp;
 
 pub(crate) fn infer_type_as_timestamp(value: &mut Value) -> Result<()> {
     let text = match &value.value {

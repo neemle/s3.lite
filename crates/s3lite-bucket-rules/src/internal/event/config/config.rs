@@ -12,9 +12,9 @@ use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use crate::internal::event::config::s3_duplicate::check_duplicate_queues;
-use crate::internal::event::config::queue::Queue;
-use crate::internal::event::config::lambda::Lambda;
-use crate::internal::event::config::topic::Topic;
+use crate::internal::event::config::Queue;
+use crate::internal::event::config::Lambda;
+use crate::internal::event::config::Topic;
 
 // Config - notification configuration described in
 // http://docs.aws.amazon.com/AmazonS3/latest/dev/NotificationHowTo.html

@@ -13,7 +13,7 @@ use s3lite_services::first_start::spec::BootstrapSpec;
 use sha2::{Digest, Sha256};
 use std::cell::RefCell;
 use std::sync::atomic::Ordering;
-use crate::cmd::boot::boot_warnings::BootWarnings;
+use crate::cmd::boot::BootWarnings;
 use crate::cmd::boot::boot_init::in_order;
 use crate::cmd::boot::init_bucket::init_server_client;
 use crate::cmd::boot::object_boot::ObjectBoot;

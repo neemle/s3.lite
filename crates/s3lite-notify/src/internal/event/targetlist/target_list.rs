@@ -1,3 +1,4 @@
+use super::Target;
 use parking_lot::RwLock as PlRwLock;
 use s3lite_bucket_rules::internal::event::{Event, TargetID, TargetIDSet, TargetLookup};
 use anyhow::anyhow;
@@ -9,11 +10,11 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use tokio_util::sync::CancellationToken;
 use crate::internal::{logger, store};
 use s3lite_ctx::Ctx;
-use crate::internal::event::targetlist::constants::MAX_CONCURRENT_ASYNC_SEND;
-use crate::internal::event::targetlist::stats::Stats;
-use crate::internal::event::targetlist::target_stat::TargetStat;
-use crate::internal::event::targetlist::target_stat_snapshot::TargetStatSnapshot;
-use crate::internal::event::targetlist::async_event::AsyncEvent;
+use crate::internal::event::targetlist::MAX_CONCURRENT_ASYNC_SEND;
+use crate::internal::event::targetlist::Stats;
+use crate::internal::event::targetlist::TargetStat;
+use crate::internal::event::targetlist::TargetStatSnapshot;
+use crate::internal::event::targetlist::AsyncEvent;
 use crate::internal::event::targetlist::log_target::{log_target_error, run_send_worker};
 
 // TargetList - holds list of targets indexed by target ID.

@@ -11,16 +11,16 @@ use anyhow::anyhow;
 use crate::prelude::Result;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use crate::drwmutex::log_lock::{is_locked, lock_quorum, log, with_timeout};
-use crate::drwmutex::release_lock::lock;
+use crate::drwmutex::lock;
 use crate::drwmutex::constants::{DRW_MUTEX_INFINITE, DRW_MUTEX_UNLOCK_CALL_TIMEOUT, LOCK_RETRY_BACK_OFF};
-use crate::drwmutex::drw_mutex_state::DRWMutexState;
-use crate::drwmutex::options::Options;
-use crate::drwmutex::lock_attempt::LockAttempt;
+use crate::drwmutex::DRWMutexState;
+use crate::drwmutex::Options;
+use crate::drwmutex::LockAttempt;
 use crate::drwmutex::background_release::BackgroundRelease;
 use crate::drwmutex::lock_refresher::LockRefresher;
-use crate::drwmutex::lock_owner::LockOwner;
-use crate::drwmutex::lock_request::LockRequest;
-use crate::drwmutex::release_target::ReleaseTarget;
+use crate::drwmutex::LockOwner;
+use crate::drwmutex::LockRequest;
+use crate::drwmutex::ReleaseTarget;
 
 // A DRWMutex is a distributed mutual exclusion lock.
 pub struct DRWMutex {

@@ -1,7 +1,7 @@
 use crate::internal::s3select::comperr::CompErr;
 use std::io::Read;
 use crate::internal::s3select::lz4frame::constants::{LEGACY_BLOCK, LEGACY_BOUND, MAGIC_LEGACY};
-use crate::internal::s3select::lz4frame::xxh32::Xxh32;
+use crate::internal::s3select::lz4frame::Xxh32;
 
 // the frame
 pub(super) struct Frame {

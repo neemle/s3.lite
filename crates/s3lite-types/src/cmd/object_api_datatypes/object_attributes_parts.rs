@@ -14,7 +14,7 @@ use chrono::Utc;
 use crate::internal::bucket::replication;
 use crate::internal::hash;
 use crate::admin_types;
-use crate::cmd::object_api_datatypes::object_attributes_part::ObjectAttributesPart;
+use crate::cmd::object_api_datatypes::ObjectAttributesPart;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename = "objectAttributesParts")]

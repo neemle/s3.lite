@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use crate::internal::bpool;
 use std::any::Any;
 use crate::internal::grid::stream::Stream;
-use crate::internal::grid::handlers::stream_handler_fn::StreamHandlerFn;
+use crate::internal::grid::handlers::StreamHandlerFn;
 
 // StreamHandler handles server to caller streams, with flow control: the caller releases the output capacity
 // as it takes the responses.

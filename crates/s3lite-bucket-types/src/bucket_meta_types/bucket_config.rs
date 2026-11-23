@@ -34,12 +34,12 @@ use s3lite_crypto::internal::crypto::Type;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_crypto::internal::{crypto, kms};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use crate::bucket_meta_types::bucket_metadata::BucketMetadata;
+use crate::bucket_meta_types::BucketMetadata;
 use crate::bucket_meta_types::constants::{BUCKET_METADATA_FILE, ENABLED_BUCKET_VERSIONING_CONFIG, REPLICATED_BUCKET_CONFIGS};
-use crate::bucket_meta_types::bucket_canonical::bucket_config_payload;
-use crate::bucket_meta_types::bucket_metadata_locked_bucket::BucketMetadataLockedBucket;
-use crate::bucket_meta_types::bucket_config_file::BucketConfigFile;
-use crate::bucket_meta_types::bucket_config_state::BucketConfigState;
+use crate::bucket_meta_types::bucket_config_payload;
+use crate::bucket_meta_types::BucketMetadataLockedBucket;
+use crate::bucket_meta_types::BucketConfigFile;
+use crate::bucket_meta_types::BucketConfigState;
 
 // Load - loads the metadata of bucket by name from ObjectLayer api.
 // If an error is returned the returned metadata will be default initialized.

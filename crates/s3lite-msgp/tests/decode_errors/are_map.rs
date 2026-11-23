@@ -1,3 +1,4 @@
+use crate::assert_short::assert_short_at_every_cut_with;
 use s3lite_msgp as msgp;
 use s3lite_time::Timestamp;
 use crate::constants::{SHORT, SKIPPABLE_OBJECTS};

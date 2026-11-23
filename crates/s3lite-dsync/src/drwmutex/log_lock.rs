@@ -10,11 +10,11 @@ use rand::RngExt;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
-use crate::drwmutex::cancel_func::CancelFunc;
+use crate::drwmutex::CancelFunc;
 use crate::drwmutex::constants::{DRW_MUTEX_REFRESH_INTERVAL, DSYNC_LOG, LOCK_RETRY_MIN_INTERVAL};
-use crate::drwmutex::drw_mutex_state::DRWMutexState;
-use crate::drwmutex::drw_mutex::DRWMutex;
-use crate::drwmutex::refresh_result::RefreshResult;
+use crate::drwmutex::DRWMutexState;
+use crate::drwmutex::DRWMutex;
+use crate::drwmutex::RefreshResult;
 
 /// context.WithTimeout(parent, d). Must be called inside a tokio runtime.
 pub fn with_timeout(parent: &CancellationToken, timeout: Duration) -> (CancellationToken, CancelFunc) {

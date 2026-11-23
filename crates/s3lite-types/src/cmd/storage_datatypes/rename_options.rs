@@ -10,7 +10,7 @@ use crate::reloc::erasure::{ERASURE_ALGORITHM, VERSION_PURGE_STATUS_KEY, hash_or
 use crate::reloc::misc::BLOCK_SIZE_V2;
 use crate::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
 use crate::internal::crypto;
-use crate::cmd::storage_datatypes::base_options::BaseOptions;
+use crate::cmd::storage_datatypes::BaseOptions;
 
 // RenameOptions represents rename API options, currently its same as BaseOptions
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]

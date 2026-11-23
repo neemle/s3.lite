@@ -11,9 +11,9 @@ use anyhow::anyhow;
 use crate::prelude::Result;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use crate::drwmutex::log_lock::{is_locked, log, request_lock, with_timeout};
-use crate::drwmutex::granted::Granted;
-use crate::drwmutex::lock_attempt::LockAttempt;
-use crate::drwmutex::release_target::ReleaseTarget;
+use crate::drwmutex::Granted;
+use crate::drwmutex::LockAttempt;
+use crate::drwmutex::ReleaseTarget;
 
 // Waits until we have either
 //

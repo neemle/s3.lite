@@ -39,10 +39,10 @@ use crate::ports::object::{
     BucketPrefix, CopyPartSpec, CopySpec, ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs,
     ListVersionsArgs, ObjectLayer, ObjectRef, PartRef, PartsPage, ReadRequest, UploadRef,
 };
-use crate::cmd::object_api_interface::object_options::ObjectOptions;
-use crate::cmd::object_api_interface::walk_options::WalkOptions;
-use crate::cmd::object_api_interface::make_bucket_options::MakeBucketOptions;
-use crate::cmd::object_api_interface::delete_bucket_options::DeleteBucketOptions;
+use crate::cmd::object_api_interface::ObjectOptions;
+use crate::cmd::object_api_interface::WalkOptions;
+use crate::cmd::object_api_interface::MakeBucketOptions;
+use crate::cmd::object_api_interface::DeleteBucketOptions;
 
 // Forwarding impls so Arc<dyn ObjectLayer> / &dyn ObjectLayer coerce to &dyn ObjectLayer (Go: interface values).
 #[async_trait]

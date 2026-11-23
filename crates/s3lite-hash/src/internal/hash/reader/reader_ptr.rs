@@ -17,8 +17,8 @@ use sha2::digest::DynDigest;
 use tokio_util::sync::CancellationToken;
 use crate::internal::{etag, ioutil};
 use std::collections::HashMap;
-use crate::internal::hash::reader::reader::Reader;
-use crate::internal::hash::reader::arc_reader_io::ArcReaderIo;
+use crate::internal::hash::reader::Reader;
+use crate::internal::hash::reader::ArcReaderIo;
 
 /// Method forwards on the nilable `*hash.Reader` (`Option<Arc<Reader>>`), as Go calls them through the pointer.
 pub trait ReaderPtr {

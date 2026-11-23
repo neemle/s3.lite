@@ -9,7 +9,7 @@ use crate::internal::event::target::{EventFormat, deliver_stored, log_unless_off
 use std::path::Path;
 use s3lite_logger::internal::store::Store;
 use crate::internal::event::target::mqtt::STORE_PREFIX;
-use crate::internal::event::target::postgresql::psql_conn::validate_psql_table_name;
+use crate::internal::event::target::postgresql::validate_psql_table_name;
 
 // PostgreSQLArgs - PostgreSQL target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]

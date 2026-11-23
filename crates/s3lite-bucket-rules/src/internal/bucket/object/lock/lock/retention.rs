@@ -10,9 +10,8 @@ use crate::internal::{amztime, logger};
 use crate::domain::kernel::global_context::GLOBAL_CONTEXT;
 use std::collections::HashMap;
 use chrono::Utc;
-use crate::internal::bucket::object::lock::lock::ntp_clock::utc_now_ntp;
-use crate::internal::bucket::object::lock::lock::lock_object::lock_log_if;
-use crate::internal::bucket::object::lock::lock::ret_mode::RetMode;
+use crate::internal::bucket::object::lock::lock::lock_log_if;
+use crate::internal::bucket::object::lock::lock::RetMode;
 
 /// Retention - bucket level retention configuration.
 #[derive(Debug, Clone)]

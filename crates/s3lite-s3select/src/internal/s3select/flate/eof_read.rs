@@ -1,6 +1,6 @@
 use std::io::{BufRead, BufReader, Read};
-use crate::internal::s3select::flate::br::Br;
-use crate::internal::s3select::flate::f_err::FErr;
+use crate::internal::s3select::flate::Br;
+use crate::internal::s3select::flate::FErr;
 use crate::internal::s3select::flate::huff::Huff;
 
 // noEOF: io.EOF becomes io.ErrUnexpectedEOF

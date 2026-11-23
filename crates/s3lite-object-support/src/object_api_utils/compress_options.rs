@@ -28,7 +28,7 @@ use std::sync::LazyLock;
 use rand::{RngExt, SeedableRng};
 use s3lite_rt::io;
 use crate::object_api_utils::constants::{COMPRESS_OPTS, COMP_MIN_INDEX_SIZE, COMP_PAD_ENCRYPTED, SELF_TEST_ERROR};
-use crate::object_api_utils::s2_compressed::S2Compressed;
+use crate::object_api_utils::S2Compressed;
 use crate::object_api_utils::s2_read_closer::S2ReadCloser;
 
 // returns a slice of hosts by reading a slice of DNS records

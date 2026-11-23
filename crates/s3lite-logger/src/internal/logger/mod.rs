@@ -3,7 +3,7 @@
 
 pub mod message;
 pub mod target;
-mod audit;
+pub mod audit;
 pub use audit::*;
 mod console;
 pub use console::*;

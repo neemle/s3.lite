@@ -10,7 +10,7 @@ use crate::prelude::Result;
 use std::time::Duration;
 use std::io::Write;
 use tokio::time::{Instant, interval_at};
-use crate::internal::s3select::message::progress_source::ProgressSource;
+use crate::internal::s3select::message::ProgressSource;
 
 impl<F: Fn() -> (i64, i64) + Send + Sync> ProgressSource for F {
     fn bytes(&self) -> (i64, i64) {

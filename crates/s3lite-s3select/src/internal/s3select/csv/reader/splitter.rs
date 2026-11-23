@@ -16,10 +16,10 @@ use crate::internal::s3select::csv::record::Record;
 use crate::internal::s3select::csv::recordtransform::RecordTransform;
 use s3lite_errkit::Shared;
 use crate::internal::s3select::sql;
-use crate::internal::s3select::csv::reader::eof_read::next_split;
-use crate::internal::s3select::csv::reader::bufio_reader::BufioReader;
-use crate::internal::s3select::csv::reader::queue_item::QueueItem;
-use crate::internal::s3select::csv::reader::constants::CSV_SPLIT_SIZE;
+use crate::internal::s3select::csv::reader::next_split;
+use crate::internal::s3select::csv::reader::BufioReader;
+use crate::internal::s3select::csv::reader::QueueItem;
+use crate::internal::s3select::csv::reader::CSV_SPLIT_SIZE;
 
 /// The splitter thread: cuts the input into blocks and hands them to the queue and to the parsers.
 pub(super) struct Splitter {

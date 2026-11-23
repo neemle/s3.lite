@@ -1,3 +1,4 @@
+use crate::reloc::replication::target_replication::ser_go_float;
 use crate::reloc::replication::timed::*;
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};

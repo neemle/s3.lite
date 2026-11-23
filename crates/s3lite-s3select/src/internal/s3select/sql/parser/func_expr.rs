@@ -5,14 +5,14 @@ use std::cell::RefCell;
 use crate::vendor::participle;
 use crate::vendor::participle::{engine, lexer};
 use engine::{Conv, FieldDef, StructDef};
-use crate::internal::s3select::sql::parser::expression::Expression;
-use crate::internal::s3select::sql::parser::simple_func::SimpleFunc;
-use crate::internal::s3select::sql::parser::cast_func::CastFunc;
-use crate::internal::s3select::sql::parser::substring_func::SubstringFunc;
-use crate::internal::s3select::sql::parser::extract_func::ExtractFunc;
-use crate::internal::s3select::sql::parser::trim_func::TrimFunc;
-use crate::internal::s3select::sql::parser::date_add_func::DateAddFunc;
-use crate::internal::s3select::sql::parser::date_diff_func::DateDiffFunc;
+use crate::internal::s3select::sql::parser::Expression;
+use crate::internal::s3select::sql::parser::SimpleFunc;
+use crate::internal::s3select::sql::parser::CastFunc;
+use crate::internal::s3select::sql::parser::SubstringFunc;
+use crate::internal::s3select::sql::parser::ExtractFunc;
+use crate::internal::s3select::sql::parser::TrimFunc;
+use crate::internal::s3select::sql::parser::DateAddFunc;
+use crate::internal::s3select::sql::parser::DateDiffFunc;
 
 // FuncExpr represents a function call
 #[derive(Debug, Clone)]

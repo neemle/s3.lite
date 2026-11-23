@@ -7,9 +7,9 @@ use crate::domain::kernel::wildcard;
 use std::fmt;
 use std::ops::{Deref, DerefMut};
 use crate::domain::policy::resource::constants::{ARN_PREFIX_TO_TYPE, RESOURCE_ARNKMS, RESOURCE_ARNS3, RESOURCE_ARNS3_TABLES, RESOURCE_ARN_ALL, UNKNOWN_ARN};
-use crate::domain::policy::resource::resource_arn_type::ResourceARNType;
+use crate::domain::policy::resource::ResourceARNType;
 use crate::domain::policy::resource::resource_s3::substitute_variables;
-use crate::domain::policy::resource::into_resource_list::IntoResourceList;
+use crate::domain::policy::resource::IntoResourceList;
 
 /// Resource - resource in policy statement.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]

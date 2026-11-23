@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use tokio::sync::mpsc;
 use crate::internal::grid::panics::panic_text;
 use anyhow::anyhow;
-use crate::internal::grid::muxserver::mux_server::MuxServer;
+use crate::internal::grid::muxserver::MuxServer;
 use crate::internal::grid::muxserver::ack_gate::AckGate;
 
 pub(crate) fn new_mux_stream(ctx: &Ctx, msg: Message, connection: Arc<Connection>, handler: StreamHandler) -> Arc<MuxServer> {

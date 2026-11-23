@@ -25,7 +25,7 @@ use crate::internal::http::transports::pool_inner::PoolInner;
 use crate::internal::http::transports::transport_pool::TransportPool;
 use crate::internal::http::transports::sent_signal::SentSignal;
 use crate::internal::http::transports::transport_conn_settings::TransportConnSettings;
-use crate::internal::http::transports::transport_connector::TransportConnector;
+use crate::internal::http::transports::TransportConnector;
 
 // http.Transport (only the fields used here)
 #[derive(Default)]

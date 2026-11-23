@@ -1,9 +1,12 @@
+use super::tap::Tap;
+use crate::support::{request_ctx, request_head, ObjectScope};
+use s3lite_testkit::services_server::{TestServer, ROOT_ACCESS_KEY, ROOT_SECRET_KEY};
 use crate::prelude::*;
-use crate::support::{ObjectScope, request_ctx, request_head};
+use crate::support::{};
 use s3lite_ctx::Ctx;
 use s3lite_services::internal::auth;
 use s3lite_services::pkg::policy;
-use s3lite_testkit::services_server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
+use s3lite_testkit::services_server::{};
 
 pub(super) fn allow_policy(actions: &[&str], resources: &[&str]) -> String {
     serde_json::json!({

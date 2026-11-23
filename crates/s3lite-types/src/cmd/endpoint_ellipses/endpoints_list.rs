@@ -8,8 +8,8 @@ use anyhow::anyhow;
 use crate::cmd::endpoint::{EndpointCtx, EndpointServerPools, PoolEndpoints, create_pool_endpoints};
 use crate::cmd::setup_type::SetupType;
 use crate::reloc::layout::{DisksLayout, PoolDisksLayout, ServerCtxt};
-use crate::cmd::endpoint_ellipses::ellipses_node::EllipsesNode;
-use crate::cmd::endpoint_ellipses::endpoints_list_ext::EndpointsListExt;
+use crate::cmd::endpoint_ellipses::EllipsesNode;
+use crate::cmd::endpoint_ellipses::EndpointsListExt;
 
 pub(crate) type EndpointsList = Vec<EllipsesNode>;
 

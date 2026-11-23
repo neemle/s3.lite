@@ -4,7 +4,7 @@ use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use crate::info::Disk;
-use crate::heal::heal_start_success::HealStartSuccess;
+use crate::heal::HealStartSuccess;
 
 // HealStopSuccess - holds information about a successfully stopped
 // heal operation.

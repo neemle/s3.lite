@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use crate::info::Disk;
 use crate::heal::zero_usize::{merge_set, push_missing};
-use crate::heal::set_status::SetStatus;
-use crate::heal::mrf_status::MRFStatus;
+use crate::heal::SetStatus;
+use crate::heal::MRFStatus;
 
 // BgHealState represents the status of the background heal
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

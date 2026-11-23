@@ -4,7 +4,7 @@ use crate::prelude::{Error, Result};
 use crate::internal::s3select::sql::value_contrib::timestamp_compare;
 use crate::internal::s3select::sql::errors::err_invalid_data_type;
 use crate::internal::s3select::sql::evaluate::FLOAT_CMP_TOLERANCE;
-use crate::internal::s3select::sql::value::cmp_op::CmpOp;
+use crate::internal::s3select::sql::value::CmpOp;
 
 // CompareOperator is the operator of a comparison as written in the statement. `<>` parses, but Go has no
 // implementation of it: evaluating it is an error. IS and IS NOT test for null and missing, and compare like = and !=

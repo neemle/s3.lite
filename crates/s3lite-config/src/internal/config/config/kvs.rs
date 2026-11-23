@@ -11,8 +11,8 @@ use crate::internal::config::constants::{ENV_REGION, ENV_REGION_NAME, ENV_SITE_N
 use crate::prelude::Result;
 use std::io::{BufRead, Read};
 use crate::pkg::env;
-use crate::internal::config::config::constants_default::KV_SPACE_SEPARATOR;
-use crate::internal::config::config::kv::KV;
+use crate::internal::config::config::KV_SPACE_SEPARATOR;
+use crate::internal::config::config::KV;
 
 /// KVS - is a shorthand for some wrapper functions
 /// to operate on list of key values.

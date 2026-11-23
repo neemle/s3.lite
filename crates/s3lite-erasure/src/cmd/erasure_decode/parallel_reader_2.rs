@@ -11,8 +11,8 @@ use crate::cmd::erasure_utils::write_data_blocks;
 use s3lite_kernel::domain::kernel::miscutil::ceil_frac;
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_ctx::Ctx;
-use crate::cmd::erasure_decode::reader_at_shared::ReaderAtShared;
-use crate::cmd::erasure_decode::parallel_reader::ParallelReader;
+use crate::cmd::erasure_decode::ReaderAtShared;
+use crate::cmd::erasure_decode::ParallelReader;
 
 // newParallelReader returns parallelReader. `prefer` is empty or has one flag per reader: the flagged readers are
 // tried first (a slice of another length is ignored).

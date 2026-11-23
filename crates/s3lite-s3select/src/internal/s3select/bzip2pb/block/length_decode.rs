@@ -1,7 +1,7 @@
 use crate::internal::s3select::bzip2pb::block::tree_read::{inverse_bwt, read_block};
 use crate::internal::s3select::bzip2pb::block::bit_reader::BitReader;
 use crate::internal::s3select::bzip2pb::block::crc::Crc;
-use crate::internal::s3select::bzip2pb::block::decoded::Decoded;
+use crate::internal::s3select::bzip2pb::block::Decoded;
 
 // readFromBlock to the end: the run length decoding of the bytes in tt
 fn run_length_decode(tt: &[u32], mut t_pos: u32) -> Vec<u8> {

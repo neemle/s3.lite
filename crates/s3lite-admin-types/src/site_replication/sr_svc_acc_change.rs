@@ -6,9 +6,9 @@ use crate::users::{AddOrUpdateUserReq, GroupAddRemove, GroupDesc, UserInfo, admi
 use crate::gomap::GoMap;
 use std::time::Duration;
 use crate::prelude::Result;
-use crate::site_replication::sr_svc_acc_create::SRSvcAccCreate;
-use crate::site_replication::sr_svc_acc_update::SRSvcAccUpdate;
-use crate::site_replication::sr_svc_acc_delete::SRSvcAccDelete;
+use crate::site_replication::SRSvcAccCreate;
+use crate::site_replication::SRSvcAccUpdate;
+use crate::site_replication::SRSvcAccDelete;
 
 /// SRSvcAccChange - sum-type to represent an svc account change.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

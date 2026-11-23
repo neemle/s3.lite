@@ -11,7 +11,7 @@ use s3lite_time::Timestamp;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{BuildHasher, Hash};
 use std::sync::Arc;
-use crate::codec_helpers::wide::Wide;
+use crate::codec_helpers::Wide;
 
 /// A primitive number a wire reader produces or a Rust field holds; the conversion between two of them is `as`.
 pub trait Number: Copy {

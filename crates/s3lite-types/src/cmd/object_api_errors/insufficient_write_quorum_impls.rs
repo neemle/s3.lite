@@ -1,3 +1,4 @@
+use super::InsufficientWriteQuorum;
 use crate::cmd::object_api_datatypes::ObjectInfo;
 use crate::cmd::storage_errors::StorageError;
 use crate::domain::types::erasure_errors::ErasureError;

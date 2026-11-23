@@ -30,7 +30,7 @@ use std::sync::{Arc, LazyLock};
 use crate::reloc::msgp_read::{read_field, read_map_fields};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::reloc::erasure::constants::MAGIC_HIGHWAY_HASH256_KEY;
+use crate::reloc::erasure::MAGIC_HIGHWAY_HASH256_KEY;
 
 /// HighwayHash-256 keyed with `magicHighwayHash256Key`; the sum is the four little endian u64 words
 /// (the on-disk bitrot contract, pinned by `bitrotSelfTest`).

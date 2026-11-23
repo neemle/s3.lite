@@ -14,7 +14,7 @@ use chrono::Utc;
 use crate::internal::bucket::replication;
 use crate::internal::hash;
 use crate::admin_types;
-use crate::cmd::object_api_datatypes::part_info::PartInfo;
+use crate::cmd::object_api_datatypes::PartInfo;
 
 // ListPartsInfo - represents list of all parts.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

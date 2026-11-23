@@ -1,6 +1,6 @@
 //! Unit tests of the OS and memory collectors against fixture trees.
 use super::super::sysroot::{block_on, Fixture};
-use pub(crate) super::*;
+use super::*;
 
 fn os_release(id: &str) -> String {
     format!("NAME=\"Fixture Linux\"\nID={id}\nVERSION_ID='12'\n# comment line\n")

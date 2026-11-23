@@ -5,9 +5,9 @@ use crate::prelude::{Error, Result};
 use std::sync::LazyLock;
 use std::fmt;
 use std::collections::HashMap;
-use crate::domain::kernel::net::parse_url::parse_url;
+use crate::domain::kernel::net::parse_url;
 use crate::domain::kernel::net::constants::FALLBACK_NETWORK_DOWN_ERRORS;
-use crate::domain::kernel::net::url::URL;
+use crate::domain::kernel::net::URL;
 
 /// ParseHTTPURL - parses a string into HTTP URL, string is expected to be of form http:// or https://
 pub fn parse_httpurl(text: &str) -> Result<URL> {

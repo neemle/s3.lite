@@ -17,7 +17,7 @@ use sha2::digest::DynDigest;
 use tokio_util::sync::CancellationToken;
 use crate::internal::{etag, ioutil};
 use std::collections::HashMap;
-use crate::internal::hash::reader::any_reader::AnyReader;
+use crate::internal::hash::reader::AnyReader;
 
 // Plain io.Reader (neither *Reader nor Tagger).
 pub struct PlainReader(pub Box<dyn Read + Send>);

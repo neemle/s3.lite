@@ -9,18 +9,18 @@ use crate::internal::config::constants::{ENV_REGION, ENV_REGION_NAME, ENV_SITE_N
 use crate::prelude::Result;
 use std::io::{BufRead, Read};
 use crate::pkg::env;
-use crate::internal::config::config::register_kvs::errorf;
+use crate::internal::config::config::errorf;
 use crate::internal::config::config::keys_env::{default_param_value, get_env_var_name, is_secret_param};
 use crate::internal::config::config::constants_default::{COMMENT, DEFAULT, DEFAULT_KVS, HELP_SUB_SYS_MAP};
 use crate::internal::config::config::constants_resolvable::{RESOLVABLE_SUBSYSTEMS, VALUE_SOURCE_ABSENT, VALUE_SOURCE_CFG, VALUE_SOURCE_DEF, VALUE_SOURCE_ENV};
-use crate::internal::config::config::kv::KV;
-use crate::internal::config::config::kvs::KVS;
-use crate::internal::config::config::config::Config;
-use crate::internal::config::config::value_source::ValueSource;
+use crate::internal::config::config::KV;
+use crate::internal::config::config::KVS;
+use crate::internal::config::config::Config;
+use crate::internal::config::config::ValueSource;
 use crate::internal::config::config::param_key::ParamKey;
-use crate::internal::config::config::kv_src::KVSrc;
-use crate::internal::config::config::env_pair::EnvPair;
-use crate::internal::config::config::subsys_info::SubsysInfo;
+use crate::internal::config::config::KVSrc;
+use crate::internal::config::config::EnvPair;
+use crate::internal::config::config::SubsysInfo;
 
 impl Config {
 /// ResolveConfigParam returns the effective value of a configuration parameter,

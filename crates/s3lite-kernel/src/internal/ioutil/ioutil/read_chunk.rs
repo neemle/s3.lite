@@ -10,8 +10,8 @@ use tokio_util::sync::CancellationToken;
 use crate::domain::kernel::bpool;
 use s3lite_sysio::disk;
 use s3lite_rt::io::IoCloser;
-use crate::internal::ioutil::ioutil::copy_deadline::io_read_full;
-use crate::internal::ioutil::ioutil::constants::DIRECTIO_ALIGN_SIZE;
+use crate::internal::ioutil::ioutil::io_read_full;
+use crate::internal::ioutil::ioutil::DIRECTIO_ALIGN_SIZE;
 use crate::internal::ioutil::ioutil::chunk_write::ChunkWrite;
 
 /// Reads the next chunk (at most the bytes still promised) into `alignedBuf`; the flag tells that EOF was hit.

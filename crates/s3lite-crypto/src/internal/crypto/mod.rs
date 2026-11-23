@@ -3,7 +3,7 @@
 
 mod auto_encryption;
 pub use auto_encryption::*;
-mod crypto;
+pub mod crypto;
 pub use crypto::*;
 mod error;
 pub use error::*;

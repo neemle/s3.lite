@@ -1,5 +1,5 @@
 use crate::types::PutObjectOptions;
-use crate::client::object_ref::ObjectRef;
+use crate::client::ObjectRef;
 
 /// An upload as the internals see it: destination, size, options and the optional digests of the caller.
 pub(in super::super) struct PutArgs<'a> {

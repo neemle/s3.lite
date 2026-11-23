@@ -13,7 +13,7 @@ use std::io::Read;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::replication;
 use chrono::{TimeZone, Utc};
-use crate::internal::bucket::lifecycle::lifecycle::action::Action;
+use crate::internal::bucket::lifecycle::lifecycle::Action;
 
 /// TransitionComplete marks completed transition
 pub const TRANSITION_COMPLETE: &str = "complete";

@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
-use crate::domain::policy::gojson::k::K;
-use crate::domain::policy::gojson::node::Node;
-use crate::domain::policy::gojson::scan_err::ScanErr;
+use crate::domain::policy::gojson::K;
+use crate::domain::policy::gojson::Node;
+use crate::domain::policy::gojson::ScanErr;
 use crate::domain::policy::gojson::format_marshaler::format_g;
 use crate::domain::policy::gojson::sc::Sc;
 

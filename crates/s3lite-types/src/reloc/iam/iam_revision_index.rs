@@ -9,11 +9,11 @@ use s3lite_policy::domain::policy;
 use s3lite_s3client::pkg::set;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::reloc::iam::constants::IAM_CONFIG_PREFIX;
+use crate::reloc::iam::IAM_CONFIG_PREFIX;
 use crate::reloc::iam::path_policy::{iam_mapping_parent_path, snapshot};
-use crate::reloc::iam::mapped_policy::MappedPolicy;
-use crate::reloc::iam::iam_revision::IamRevision;
-use crate::reloc::iam::iam_revision_index_state::IamRevisionIndexState;
+use crate::reloc::iam::MappedPolicy;
+use crate::reloc::iam::IamRevision;
+use crate::reloc::iam::IamRevisionIndexState;
 
 impl IamRevisionIndex {
 pub fn parent_revision(&self, user: &str) -> IamRevision {

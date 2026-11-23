@@ -49,7 +49,7 @@ use s3lite_types::reloc::erasure::{BitrotVerifier, WalkDirOptions};
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::reloc::misc::EMPTY_DISK_ID;
-use crate::cmd::storage_rest_client::restore_msgp::msgp_marshal;
+use crate::cmd::storage_rest_client::msgp_marshal;
 
 /// MsgpType is implemented by the types that have a Go msgp codec (the inherent MarshalMsg/UnmarshalMsg of the
 /// *_gen.rs files) so that the REST call sites can encode and decode them generically.

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use crate::users::{ser_go_time, str_newtype};
 use crate::{Credentials, LatencyStat};
-use crate::bucket_targets::constants::HARD_QUOTA;
+use crate::bucket_targets::HARD_QUOTA;
 
 impl QuotaType {
 /// IsValid returns true if quota type is one of Hard

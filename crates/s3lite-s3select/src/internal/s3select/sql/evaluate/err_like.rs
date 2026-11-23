@@ -17,7 +17,7 @@ use crate::internal::s3select::sql::value::{
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
-use crate::internal::s3select::sql::evaluate::constants::FLOAT_CMP_TOLERANCE;
+use crate::internal::s3select::sql::evaluate::FLOAT_CMP_TOLERANCE;
 
 pub(crate) fn err_expected_bool() -> Error { anyhow!("expected bool") }
 

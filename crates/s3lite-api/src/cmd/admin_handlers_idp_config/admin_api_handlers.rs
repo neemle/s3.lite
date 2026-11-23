@@ -5,7 +5,7 @@ use crate::admin_types;
 use crate::pkg::{ldap, policy};
 use crate::s3_client::pkg::set;
 use crate::cmd::admin_handlers_idp_config::failable::Failable;
-use crate::cmd::admin_handlers_idp_config::idp_kind::IdpKind;
+use crate::cmd::admin_handlers_idp_config::IdpKind;
 use crate::cmd::admin_handlers_idp_config::idp_config::{handle_create_update_validation, idp_config_line, idp_config_type, idp_target};
 
 impl AdminAPIHandlers {

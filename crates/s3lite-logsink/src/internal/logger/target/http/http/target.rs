@@ -20,10 +20,10 @@ use tokio_util::task::TaskTracker;
 use crate::internal::logger::target::stored::existing_only;
 use crate::internal::logger::target::http::http::queue_worker::QueueWorker;
 use crate::internal::logger::target::http::http::constants::{CONTENT_TYPE, HTTP_LOGGER_EXTENSION, SRV_DEPLOYMENT_ID, SRV_VERSION, STATUS_CLOSED, STATUS_OFFLINE, STATUS_ONLINE, WEBHOOK_EVENT_PAYLOAD_COUNT};
-use crate::internal::logger::target::http::http::log_chan::LogChan;
-use crate::internal::logger::target::http::http::payload::Payload;
+use crate::internal::logger::target::http::http::LogChan;
+use crate::internal::logger::target::http::http::Payload;
 use crate::internal::logger::target::http::http::block_batch::entry_to_value;
-use crate::internal::logger::target::http::http::config::Config;
+use crate::internal::logger::target::http::http::Config;
 
 // Target implements logger.Target and sends the json
 // format of a log entry to the configured http endpoint.

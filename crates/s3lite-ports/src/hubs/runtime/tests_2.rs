@@ -1,12 +1,13 @@
+use crate::hubs::runtime::clock::Clock;
 use s3lite_time::Timestamp;
 use std::sync::Arc;
 use std::time::Instant;
-use crate::hubs::runtime::system_clock::SystemClock;
-use crate::hubs::runtime::rng::Rng;
-use crate::hubs::runtime::manual_clock::ManualClock;
-use crate::hubs::runtime::seeded_rng::SeededRng;
-use crate::hubs::runtime::config_view::ConfigView;
-use crate::hubs::runtime::setting_cell::SettingCell;
+use crate::hubs::runtime::SystemClock;
+use crate::hubs::runtime::Rng;
+use crate::hubs::runtime::ManualClock;
+use crate::hubs::runtime::SeededRng;
+use crate::hubs::runtime::ConfigView;
+use crate::hubs::runtime::SettingCell;
 
 #[test]
 fn a_setting_is_published_on_every_write_and_views_follow() {

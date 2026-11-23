@@ -11,7 +11,7 @@ use crate::internal::event::targetlookup::TargetLookup;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use crate::internal::event::config::filter_rule::FilterRule;
+use crate::internal::event::config::FilterRule;
 
 // FilterRuleList - represents multiple <FilterRule>...</FilterRule>
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

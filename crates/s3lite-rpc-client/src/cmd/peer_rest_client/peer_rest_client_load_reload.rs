@@ -34,9 +34,9 @@ use tokio::sync::mpsc;
 use s3lite_kernel::domain::kernel::gojson;
 use crate::cmd::peer_rest_client::constants::{CLEANUP_UPLOAD_ID_CACHE_META_RPC, CONSOLE_LOG_RPC, GET_BACKGROUND_HEAL_STATUS_RPC, LOAD_GROUP_RPC, LOAD_REBALANCE_META_RPC, LOAD_SVC_ACT_RPC, LOAD_TRANSITION_TIER_CONFIG_RPC, RELOAD_POOL_META_RPC, RELOAD_SITE_REPLICATION_CONFIG_RPC, STOP_REBALANCE_RPC};
 use crate::cmd::peer_rest_client::peer_rest::{as_requester, as_streamer, forward_log_frame, forward_trace_frame, pause_before_retry};
-use crate::cmd::peer_rest_client::peer_rest_client::PeerRESTClient;
-use crate::cmd::peer_rest_client::peer_request::PeerRequest;
-use crate::cmd::peer_rest_client::binary_release::BinaryRelease;
+use crate::cmd::peer_rest_client::PeerRESTClient;
+use crate::cmd::peer_rest_client::PeerRequest;
+use crate::cmd::peer_rest_client::BinaryRelease;
 
 impl PeerRESTClient {
 // LoadServiceAccount - reload a specific service account.

@@ -11,7 +11,7 @@ use s3lite_time::Timestamp;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{BuildHasher, Hash};
 use std::sync::Arc;
-use crate::codec_helpers::field_fn::FieldFn;
+use crate::codec_helpers::FieldFn;
 
 /// One entry of the field table of a generated map codec: the wire name, the bit that marks an `omitempty` field as seen
 /// (0 for a field no clearing needs), and the decoder of the field.

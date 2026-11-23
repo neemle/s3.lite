@@ -36,8 +36,8 @@ use crate::reloc::xl_consts::NULL_VERSION_ID;
 use crate::cmd::xl_storage_delete_marker::delete_marker_metadata;
 use crate::domain::types::typed_errors::RequestError;
 use crate::cmd::xl_storage_format_v2::constants::{XL_FLAG_FREE_VERSION, XL_FLAG_USES_DATA_DIR};
-use crate::cmd::xl_storage_format_v2::version_type::VersionType;
-use crate::cmd::xl_storage_format_v2::xl_flags::XlFlags;
+use crate::cmd::xl_storage_format_v2::VersionType;
+use crate::cmd::xl_storage_format_v2::XlFlags;
 
 //msgp:tuple xlMetaV2VersionHeader
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

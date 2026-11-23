@@ -8,9 +8,9 @@ use anyhow::anyhow;
 use serde_json::{Map, Value};
 use crate::jwt_v4::constants::{ERR_INVALID_KEY, ERR_INVALID_KEY_TYPE};
 use crate::jwt_v4::signing_method::{decode_segment, encode_segment, pkcs1v15_scheme};
-use crate::jwt_v4::crypto::crypto;
-use crate::jwt_v4::signing_method_2::SigningMethod;
-use crate::jwt_v4::public_key::PublicKey;
+use crate::jwt_v4::crypto;
+use crate::jwt_v4::SigningMethod;
+use crate::jwt_v4::PublicKey;
 
 // ---- RSA ------------------------------------------------------------------------------------
 

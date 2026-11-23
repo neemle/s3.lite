@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use base64::Engine;
 use hmac::{Hmac, Mac};
 use md5::Digest;
-use crate::internal::etag::etag::e_tag::ETag;
+use crate::internal::etag::etag::ETag;
 use crate::internal::etag::etag::constants::{CONTENT_MD5, DARE_HEADER_SIZE, DARE_TAG_SIZE};
 
 // FromContentMD5 decodes and returns the Content-MD5

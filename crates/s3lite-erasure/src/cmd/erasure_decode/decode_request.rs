@@ -11,8 +11,8 @@ use crate::cmd::erasure_utils::write_data_blocks;
 use s3lite_kernel::domain::kernel::miscutil::ceil_frac;
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_ctx::Ctx;
-use crate::cmd::erasure_decode::decode_range::DecodeRange;
-use crate::cmd::erasure_decode::read_plan::ReadPlan;
+use crate::cmd::erasure_decode::DecodeRange;
+use crate::cmd::erasure_decode::ReadPlan;
 
 // One Decode call: the byte range to serve and the plan of the shard reads.
 #[derive(Clone, Copy)]

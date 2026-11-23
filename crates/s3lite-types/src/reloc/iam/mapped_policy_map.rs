@@ -9,7 +9,7 @@ use s3lite_policy::domain::policy;
 use s3lite_s3client::pkg::set;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::reloc::iam::mapped_policy::MappedPolicy;
+use crate::reloc::iam::MappedPolicy;
 
 // The concurrent map of the policy names mapped to users, STS accounts or groups.
 pub type MappedPolicyMap = dashmap::DashMap<String, MappedPolicy>;

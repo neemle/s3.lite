@@ -11,7 +11,7 @@ use s3lite_kernel::domain::kernel::amztime;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 use s3lite_s3client::pkg::tags;
 use s3lite_s3select::internal::s3select;
-use crate::reloc::ilm::s3_location::S3Location;
+use crate::reloc::ilm::S3Location;
 
 // OutputLocation specifies bucket where object needs to be restored
 #[derive(Debug, Clone, Default, Deserialize)]

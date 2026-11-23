@@ -20,7 +20,7 @@ use crate::domain::kernel::pathx;
 use s3lite_kernel::domain::kernel::gojson;
 use crate::cmd::admin_bucket_handlers::constants::{MAX_BUCKET_METADATA_IMPORT_SIZE, MAX_TARGET_BODY_SIZE, STREAM_TICK};
 use crate::cmd::admin_bucket_handlers::apply_document::{apply_target_update, json_lines, query_values, rendered, versioning_document};
-use crate::cmd::admin_bucket_handlers::exported_config::ExportedConfig;
+use crate::cmd::admin_bucket_handlers::ExportedConfig;
 use crate::cmd::admin_bucket_handlers::bucket_metadata_import::BucketMetadataImport;
 
 impl AdminAPIHandlers {

@@ -2,8 +2,8 @@ use crate::perf::nil_when::empty_when_nil;
 use crate::perf::nil_when::nil_when_empty;
 use std::time::Duration as StdDuration;
 use serde::{Deserialize, Serialize};
-use crate::perf::timings::Timings;
-use crate::perf::speed_test_stat_server::SpeedTestStatServer;
+use crate::perf::Timings;
+use crate::perf::SpeedTestStatServer;
 
 /// SpeedTestStats - throughput / latency of GET or PUT operations.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

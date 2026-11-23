@@ -6,7 +6,7 @@ use anyhow::{anyhow, bail};
 use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::users::service_account_info::ServiceAccountInfo;
+use crate::users::ServiceAccountInfo;
 
 /// ListServiceAccountsResp is the response body of the list service accounts call
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

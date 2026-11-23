@@ -7,4 +7,3 @@ use crate::s3_client::pkg::set;
 
 pub(super) type Failable<T> = std::result::Result<T, AdminErr>;
 
-pub(super) type Failable<T> = std::result::Result<T, AdminErr>;

@@ -58,10 +58,10 @@ use s3lite_ports::ports::storage::{FileSlice, RenameMove, StoragePath, VersionLo
 use s3lite_logger::internal::logger::ReqInfoPtr;
 use std::collections::HashSet;
 use uuid::Uuid;
-use crate::cmd::xl_storage::format_xl::check_path_length;
+use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::err_error::delete_file_error;
-use crate::cmd::xl_storage::xl_storage::XlStorage;
-use crate::cmd::xl_storage::part_check::PartCheck;
+use crate::cmd::xl_storage::XlStorage;
+use crate::cmd::xl_storage::PartCheck;
 
 impl XlStorage {
 /// checkPartLstatError classifies why the part file could not be stat'ed.

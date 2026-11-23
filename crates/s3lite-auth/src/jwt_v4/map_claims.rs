@@ -8,8 +8,8 @@ use anyhow::anyhow;
 use serde_json::{Map, Value};
 use crate::jwt_v4::constants::{VALIDATION_ERROR_EXPIRED, VALIDATION_ERROR_ISSUED_AT, VALIDATION_ERROR_NOT_VALID_YET};
 use crate::jwt_v4::signing_method::{now_unix, number_of, v_err};
-use crate::jwt_v4::claims::Claims;
-use crate::jwt_v4::map_claims_ext::MapClaimsExt;
+use crate::jwt_v4::Claims;
+use crate::jwt_v4::MapClaimsExt;
 
 /// MapClaims is a claims type that uses the map[string]interface{} for JSON decoding.
 pub type MapClaims = Map<String, Value>;

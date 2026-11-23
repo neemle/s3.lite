@@ -12,7 +12,7 @@ use s3lite_api::internal::config::notify;
 use s3lite_time::Timestamp;
 use s3lite_api::s3_client::pkg::set;
 use std::future::Future;
-use crate::cmd::server_main::io_write_closer::IoWriteCloser;
+use crate::cmd::server_main::IoWriteCloser;
 
 // adapter: io_WriteCloser -> std::io::Write
 pub(crate) struct WriteCloserWriter(pub Arc<dyn IoWriteCloser>);

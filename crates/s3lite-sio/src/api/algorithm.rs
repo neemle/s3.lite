@@ -9,7 +9,7 @@ use crate::format::{
     AEAD, Cipher, Config, DecCore, ERR_INVALID_KEY_SIZE, EncCore, NOT_AUTHENTIC, SioError,
     TAG_SIZE, io_err,
 };
-use crate::api::stream::Stream;
+use crate::api::Stream;
 
 // ---------------------------------------------------------------------------------------------
 // secure-io/sio-go subset: Algorithm / Stream (STREAM construction, used for KMS-managed config encryption)

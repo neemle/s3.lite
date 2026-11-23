@@ -1,6 +1,6 @@
 use std::time::Duration as StdDuration;
 use serde::{Deserialize, Serialize};
-use crate::perf::speed_test_stat_server::SpeedTestStatServer;
+use crate::perf::SpeedTestStatServer;
 
 /// Go appends to a nil slice: before the first server result `servers` is `null`, never `[]`.
 pub(super) fn nil_when_empty<S: serde::Serializer>(value: &[SpeedTestStatServer], serializer: S) -> std::result::Result<S::Ok, S::Error> {

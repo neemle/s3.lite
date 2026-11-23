@@ -33,9 +33,9 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use s3lite_kernel::domain::kernel::gojson;
 use crate::cmd::peer_rest_client::constants::{DELETE_BUCKET_METADATA_RPC, DELETE_POLICY_RPC, DELETE_SVC_ACT_RPC, DELETE_USER_RPC, GET_ALL_BUCKET_STATS_RPC, GET_BUCKET_STATS_RPC, GET_CP_US_HANDLER, GET_MEM_INFO_RPC, GET_NET_INFO_RPC, GET_OS_INFO_RPC, GET_PARTITIONS_RPC, GET_PROC_INFO_RPC, GET_SYS_CONFIG_RPC, GET_SYS_ERRORS_RPC, GET_SYS_SERVICES_RPC, LOAD_BUCKET_METADATA_RPC, LOAD_POLICY_MAPPING_RPC, LOAD_POLICY_RPC, LOAD_USER_RPC, LOCAL_STORAGE_INFO_RPC, SERVER_INFO_RPC};
-use crate::cmd::peer_rest_client::peer_rest::as_requester;
-use crate::cmd::peer_rest_client::peer_reach_error::PeerReachError;
-use crate::cmd::peer_rest_client::peer_request::PeerRequest;
+use crate::cmd::peer_rest_client::as_requester;
+use crate::cmd::peer_rest_client::PeerReachError;
+use crate::cmd::peer_rest_client::PeerRequest;
 
 // rest::RoundTripper over a reqwest client (the internode transport): the impl lives next to the trait, in s3lite-http.
 

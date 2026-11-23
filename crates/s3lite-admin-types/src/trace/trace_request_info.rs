@@ -1,5 +1,5 @@
-use crate::trace::go_bytes::go_bytes;
-use crate::trace::go_headers::go_headers;
+use crate::trace::go_bytes;
+use crate::trace::go_headers;
 use s3lite_time::Timestamp;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};

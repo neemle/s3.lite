@@ -7,7 +7,7 @@ use parking_lot::Mutex;
 use crate::pkg::credentials::credentials::{Provider, Value};
 use crate::types::ErrorResponse;
 use crate::xml;
-use crate::pkg::credentials::providers::http_resp::HttpResp;
+use crate::pkg::credentials::providers::HttpResp;
 
 /// Runs `job` on a short lived named thread and waits for it; a panic of the job becomes an error.
 pub(crate) fn on_helper_thread(job: Box<dyn FnOnce() -> Result<HttpResp> + Send>) -> Result<HttpResp> {

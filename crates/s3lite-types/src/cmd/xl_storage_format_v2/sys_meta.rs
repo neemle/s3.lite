@@ -38,7 +38,7 @@ use crate::domain::types::typed_errors::RequestError;
 use crate::cmd::xl_storage_format_v2::constants::{META_DATA_POOL, META_DATA_READ_DEFAULT, XL_HEADER, XL_HEADER_VERSION, XL_META_VERSION, XL_VERSION_MAJOR};
 use crate::cmd::xl_storage_format_v2::bytes_version::bytes_contains;
 use crate::cmd::xl_storage_format_v2::no_data_reader::NoDataReader;
-use crate::cmd::xl_storage_format_v2::xl_meta_buf::XlMetaBuf;
+use crate::cmd::xl_storage_format_v2::XlMetaBuf;
 
 // ---- local helpers (Go stdlib: time.Unix / UnixNano / uuid.UUID.String, msgp codegen replacement) ----
 

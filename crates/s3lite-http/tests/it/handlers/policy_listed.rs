@@ -5,7 +5,7 @@ use s3lite_kernel::pkg::env;
 use std::sync::Arc;
 use crate::handlers::policy::Policy;
 use crate::handlers::req::Req;
-use crate::handlers::src::src;
+use crate::handlers::src;
 
 pub(super) fn request(remote: &str, headers: &[(&str, &str)]) -> Req {
     let mut map = http::HeaderMap::new();

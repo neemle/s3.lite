@@ -58,10 +58,10 @@ use s3lite_ports::ports::storage::{FileSlice, RenameMove, StoragePath, VersionLo
 use s3lite_logger::internal::logger::ReqInfoPtr;
 use std::collections::HashSet;
 use uuid::Uuid;
-use crate::cmd::xl_storage::format_xl::check_path_length;
+use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::error_glob::{convert_access_error, glob_star, map_os_error, rename_part_error};
-use crate::cmd::xl_storage::xl_storage::XlStorage;
-use crate::cmd::xl_storage::bitrot_spec::BitrotSpec;
+use crate::cmd::xl_storage::XlStorage;
+use crate::cmd::xl_storage::BitrotSpec;
 
 impl XlStorage {
 // RenamePart - rename part path to destination path atomically, this is meant to be used

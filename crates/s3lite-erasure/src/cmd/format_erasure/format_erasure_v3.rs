@@ -24,7 +24,7 @@ use std::collections::HashMap;
 use crate::domain::kernel::units;
 use crate::internal::{color, config, logger};
 use crate::internal::config::storageclass;
-use crate::cmd::format_erasure::format_erasure_v3_erasure::FormatErasureV3Erasure;
+use crate::cmd::format_erasure::FormatErasureV3Erasure;
 
 // formatErasureV3 struct is same as formatErasureV2 struct except that formatErasureV3.Erasure.Version is "3" indicating
 // the simplified multipart backend which is a flat hierarchy now.

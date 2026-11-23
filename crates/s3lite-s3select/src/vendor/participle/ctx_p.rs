@@ -10,7 +10,7 @@ use crate::internal::s3select::sql::{
     SimpleFunc, SubstringFunc, TableExpression, TimePart, TrimFunc, TrimWhere, UnaryTerm,
 };
 use crate::vendor::participle::engine;
-use crate::vendor::participle::ctx::Ctx;
+use crate::vendor::participle::Ctx;
 
 impl<'a> Ctx<'a> {
 //   @@ | @@ | "IN" @@ | @@

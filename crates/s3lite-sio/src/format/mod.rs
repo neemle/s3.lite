@@ -4,7 +4,7 @@ mod io_size;
 mod config;
 mod cipher;
 mod settings;
-mod sioutil;
+pub mod sioutil;
 mod aead;
 mod enc_core;
 mod dec_core;

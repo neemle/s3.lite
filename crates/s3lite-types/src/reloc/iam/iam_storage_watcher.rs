@@ -9,7 +9,7 @@ use s3lite_policy::domain::policy;
 use s3lite_s3client::pkg::set;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::reloc::iam::iam_watch_event::IamWatchEvent;
+use crate::reloc::iam::IamWatchEvent;
 
 // iamStorageWatcher is implemented by `IAMStorageAPI` implementers that
 // additionally support watching storage for changes.

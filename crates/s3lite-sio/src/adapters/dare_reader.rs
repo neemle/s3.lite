@@ -9,7 +9,7 @@ use crate::format::{
     EncCore, FINAL_FLAG, HEADER_SIZE, MAX_PAYLOAD_SIZE, SioError, TAG_SIZE, VERSION10, VERSION20,
     io_err,
 };
-use crate::adapters::core::Core;
+use crate::adapters::Core;
 
 // ---------------------------------------------------------------------------------------------
 // Reader adapter (EncryptReader / DecryptReader)

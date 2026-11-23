@@ -5,7 +5,7 @@
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-mod tests;
+mod compressed_offsets_tests;
 
 mod constants;
 mod compress_options;

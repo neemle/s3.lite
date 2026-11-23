@@ -5,7 +5,7 @@ use regex::Regex;
 use crate::internal::config;
 use crate::pkg::env;
 use crate::internal::handlers::proxy::constants::{FORWARDED, FOR_REGEX, PROTO_REGEX, X_FORWARDED_FOR, X_FORWARDED_PROTO, X_FORWARDED_SCHEME, X_REAL_IP};
-use crate::internal::handlers::proxy::source_req::SourceReq;
+use crate::internal::handlers::proxy::SourceReq;
 
 pub(crate) fn remote_addr(source_request: &SourceReq<'_>) -> String {
     source_request.remote.to_string()

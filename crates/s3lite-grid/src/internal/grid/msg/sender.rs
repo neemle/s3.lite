@@ -5,7 +5,7 @@ use s3lite_types::cmd::byte_pool::{get_byte_buffer, put_byte_buffer};
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::time::SystemTime;
-use crate::internal::grid::msg::op::Op;
+use crate::internal::grid::msg::Op;
 
 // msgp.MarshalSizer + Op()
 pub trait Sender: Send + Sync {

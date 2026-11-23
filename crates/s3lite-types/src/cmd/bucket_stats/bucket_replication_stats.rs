@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
 use crate::admin_types;
-use crate::cmd::bucket_stats::bucket_replication_stat::BucketReplicationStat;
+use crate::cmd::bucket_stats::BucketReplicationStat;
 
 /// BucketReplicationStats represents inline replication statistics
 /// such as pending, failed and completed bytes in total for a bucket

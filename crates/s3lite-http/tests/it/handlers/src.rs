@@ -1,6 +1,7 @@
 //! The helpers under test, on a `Req`.
 
-use super::super::{handlers, Req};
+use super::req::Req;
+use s3lite_http::internal::handlers;
 
 pub fn get_source_ip(req: &Req) -> String {
     handlers::get_source_ip(&req.view())

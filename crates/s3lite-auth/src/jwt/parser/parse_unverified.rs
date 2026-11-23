@@ -5,10 +5,10 @@ use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
 use base64::Engine;
-use crate::jwt::parser::jwtgo::jwtgo;
-use crate::jwt::parser::signing_method_hmac::SigningMethodHMAC;
+use crate::jwt::parser::jwtgo;
+use crate::jwt::parser::SigningMethodHMAC;
 use crate::jwt::parser::claims_token::{decode_unverified_parts, find_signer, malformed_token};
-use crate::jwt::parser::map_claims::MapClaims;
+use crate::jwt::parser::MapClaims;
 
 // ParseUnverifiedMapClaims - WARNING: Don't use this method unless you know what you're doing
 //

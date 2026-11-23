@@ -18,7 +18,7 @@ use crate::internal::s3select::progress::{ProgressReader, ProgressReaderHandle, 
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
 use crate::internal::s3select::comperr::CompErr;
 use std::io::Read;
-use crate::internal::s3select::select::scan_range_args::ScanRangeArgs;
+use crate::internal::s3select::select::ScanRangeArgs;
 
 /// The part of the object a request reads: from an offset, the last bytes, or a window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

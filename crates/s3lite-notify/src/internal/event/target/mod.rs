@@ -1,27 +1,27 @@
 //! Go package `internal/event/target`. Files are glob re-exported to mimic Go's package-wide namespace.
 #![warn(unused_must_use)]
 
-mod amqp;
+pub(crate) mod amqp;
 pub use amqp::*;
-mod elasticsearch;
+pub(crate) mod elasticsearch;
 pub use elasticsearch::*;
 mod format;
 pub(crate) use format::*;
-mod kafka;
+pub(crate) mod kafka;
 pub use kafka::*;
-mod mqtt;
+pub(crate) mod mqtt;
 pub use mqtt::*;
-mod mysql;
+pub(crate) mod mysql;
 pub use mysql::*;
-mod nats;
+pub(crate) mod nats;
 pub use nats::*;
-mod nsq;
+pub(crate) mod nsq;
 pub use nsq::*;
 mod outcome;
 pub use outcome::*;
-mod postgresql;
+pub(crate) mod postgresql;
 pub use postgresql::*;
-mod redis;
+pub(crate) mod redis;
 pub use redis::*;
 mod webhook;
 pub use webhook::*;

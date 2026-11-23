@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use crate::vendor::participle;
 use crate::vendor::participle::{engine, lexer};
 use engine::{Conv, FieldDef, StructDef};
-use crate::internal::s3select::sql::parser::identifier::Identifier;
+use crate::internal::s3select::sql::parser::Identifier;
 
 // ObjectKey is a type for parsed strings occurring in key paths
 #[derive(Debug, Clone)]

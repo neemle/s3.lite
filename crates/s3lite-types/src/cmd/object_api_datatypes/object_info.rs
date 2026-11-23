@@ -14,7 +14,7 @@ use chrono::Utc;
 use crate::internal::bucket::replication;
 use crate::internal::hash;
 use crate::admin_types;
-use crate::cmd::object_api_datatypes::transitioned_object::TransitionedObject;
+use crate::cmd::object_api_datatypes::TransitionedObject;
 
 // ObjectInfo - represents object metadata.
 impl std::fmt::Debug for ObjectInfo {

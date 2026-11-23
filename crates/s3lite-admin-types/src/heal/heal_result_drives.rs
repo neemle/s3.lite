@@ -4,7 +4,7 @@ use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use crate::info::Disk;
-use crate::heal::heal_drive_info::HealDriveInfo;
+use crate::heal::HealDriveInfo;
 
 // HealResultDrives holds the before/after drive lists of a HealResultItem.
 // (anonymous struct in Go)

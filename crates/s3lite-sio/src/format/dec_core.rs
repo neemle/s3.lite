@@ -1,7 +1,7 @@
 use crate::prelude::Result;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
-use crate::format::cipher::Cipher;
-use crate::format::aead::AEAD;
+use crate::format::Cipher;
+use crate::format::AEAD;
 
 pub(in super::super) struct DecCore {
     pub(crate) cfg_min: u8,

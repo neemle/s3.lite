@@ -9,8 +9,8 @@ use crate::internal::config::constants::{ENV_REGION, ENV_REGION_NAME, ENV_SITE_N
 use crate::prelude::Result;
 use std::io::{BufRead, Read};
 use crate::pkg::env;
-use crate::internal::config::config::kv::KV;
-use crate::internal::config::config::kvs::KVS;
+use crate::internal::config::config::KV;
+use crate::internal::config::config::KVS;
 use crate::internal::config::config::name_pattern::NamePattern;
 
 // Default keys

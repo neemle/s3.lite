@@ -15,11 +15,11 @@ use crate::pkg::env;
 use anyhow::anyhow;
 use std::time::Duration;
 use crate::internal::config::identity::plugin::config::constants::{AUTH_TOKEN, DEFAULT_KVS, ENV_IDENTITY_PLUGIN_AUTH_TOKEN, ENV_IDENTITY_PLUGIN_ROLE_ID, ENV_IDENTITY_PLUGIN_ROLE_POLICY, ENV_IDENTITY_PLUGIN_URL, MAX_VALIDITY_DURATION_SECONDS, MIN_VALIDITY_DURATION_SECONDS, ROLE_ID, ROLE_POLICY, URL};
-use crate::internal::config::identity::plugin::config::args::Args;
-use crate::internal::config::identity::plugin::config::plugin_metrics::PluginMetrics;
-use crate::internal::config::identity::plugin::config::auth_n_plugin::AuthNPlugin;
+use crate::internal::config::identity::plugin::config::Args;
+use crate::internal::config::identity::plugin::config::PluginMetrics;
+use crate::internal::config::identity::plugin::config::AuthNPlugin;
 use crate::internal::config::identity::plugin::config::plugin_settings::PluginSettings;
-use crate::internal::config::identity::plugin::config::auth_n_success_response::AuthNSuccessResponse;
+use crate::internal::config::identity::plugin::config::AuthNSuccessResponse;
 
 // Allows only Base64 URL encoding characters.
 fn is_valid_role_id(role_id: &str) -> bool {

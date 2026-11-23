@@ -18,9 +18,9 @@ use futures::future::BoxFuture;
 use crate::internal::grid::debug::DebugMsg;
 use crate::internal::grid::errors::MuxProtoError;
 use crate::internal::grid::handlers::{SingleHandlerFn, StreamHandler, make_sub_handler_id, make_zero_sub_handler_id};
-use crate::internal::grid::manager::http_request::HttpRequest;
-use crate::internal::grid::manager::manager::Manager;
-use crate::internal::grid::manager::manager_options::ManagerOptions;
+use crate::internal::grid::manager::HttpRequest;
+use crate::internal::grid::manager::Manager;
+use crate::internal::grid::manager::ManagerOptions;
 use crate::internal::grid::manager::manager_setup::ManagerSetup;
 
 // ws.UpgradeHTTP(req, w): validates the opening handshake like gobwas does, answers 101 and returns the connection.

@@ -2,7 +2,7 @@ use bytes::Bytes;
 use crate::base::Result;
 use crate::xml;
 use crate::request::constants::DEFAULT_REGION;
-use crate::request::http_err::resp_to_error;
+use crate::request::resp_to_error;
 
 /// An answer whose body has been read to its end.
 pub(in super::super) struct Buffered {

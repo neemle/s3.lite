@@ -17,11 +17,11 @@ use std::collections::HashMap;
 use crate::internal::bpool;
 use std::any::Any;
 use crate::internal::grid::stream::Stream;
-use crate::internal::grid::handlers::remote_err::RemoteErr;
-use crate::internal::grid::handlers::stream_handler::StreamHandler;
-use crate::internal::grid::handlers::round_tripper::RoundTripper;
-use crate::internal::grid::handlers::typed_stream::TypedStream;
-use crate::internal::grid::handlers::streamer::Streamer;
+use crate::internal::grid::handlers::RemoteErr;
+use crate::internal::grid::handlers::StreamHandler;
+use crate::internal::grid::handlers::RoundTripper;
+use crate::internal::grid::handlers::TypedStream;
+use crate::internal::grid::handlers::Streamer;
 
 // StreamTypeHandler is a type safe handler for streaming requests: the caller sends a payload, the server answers with a
 // stream of responses.

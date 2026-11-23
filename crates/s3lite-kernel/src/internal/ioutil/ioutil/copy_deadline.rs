@@ -10,15 +10,15 @@ use tokio_util::sync::CancellationToken;
 use crate::domain::kernel::bpool;
 use s3lite_sysio::disk;
 use s3lite_rt::io::IoCloser;
-use crate::internal::ioutil::ioutil::io_write_closer::IoWriteCloser;
+use crate::internal::ioutil::ioutil::IoWriteCloser;
 use crate::internal::ioutil::ioutil::read_chunk::{read_chunk, write_chunk};
 use crate::internal::ioutil::ioutil::constants::{DEADLINE_WORK_PANICS, MAX_DEADLINE_WORK_PANIC_STACKS, O_DIRECT_POOL_MEDIUM};
-use crate::internal::ioutil::ioutil::aligned_byte_pool::AlignedBytePool;
-use crate::internal::ioutil::ioutil::ioret::Ioret;
-use crate::internal::ioutil::ioutil::deadline_worker::DeadlineWorker;
-use crate::internal::ioutil::ioutil::deadline_writer::DeadlineWriter;
-use crate::internal::ioutil::ioutil::skip_reader::SkipReader;
-use crate::internal::ioutil::ioutil::writer_only::WriterOnly;
+use crate::internal::ioutil::ioutil::AlignedBytePool;
+use crate::internal::ioutil::ioutil::Ioret;
+use crate::internal::ioutil::ioutil::DeadlineWorker;
+use crate::internal::ioutil::ioutil::DeadlineWriter;
+use crate::internal::ioutil::ioutil::SkipReader;
+use crate::internal::ioutil::ioutil::WriterOnly;
 use crate::internal::ioutil::ioutil::chunk_write::ChunkWrite;
 
 // io_ReadFull - stand-in for io.ReadFull; both io.EOF (nothing read) and io.ErrUnexpectedEOF (a short read) are reported as

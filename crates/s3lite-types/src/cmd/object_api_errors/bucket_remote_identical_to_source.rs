@@ -8,7 +8,7 @@ use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, decode_dir_object
 use serde::{Deserialize, Serialize};
 use s3lite_errkit::Shared;
 use crate::reloc::erasure::DataMovementError;
-use crate::cmd::object_api_errors::generic_error::GenericError;
+use crate::cmd::object_api_errors::GenericError;
 
 // BucketRemoteIdenticalToSource remote already exists for this target type.
 #[derive(Debug, Clone, Default)]

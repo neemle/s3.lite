@@ -14,8 +14,8 @@ use sha2::{Digest, Sha256};
 use std::cell::RefCell;
 use std::sync::atomic::Ordering;
 use crate::cmd::boot::obj::Obj;
-use crate::cmd::boot::boot_warnings::BootWarnings;
-use crate::cmd::boot::boot_init::wired;
+use crate::cmd::boot::BootWarnings;
+use crate::cmd::boot::wired;
 use crate::cmd::boot::init_bucket::{init_batch_jobs, init_bucket_services, warn_standard_parity};
 use crate::cmd::boot::constants::FIRST_START_MESSAGE;
 

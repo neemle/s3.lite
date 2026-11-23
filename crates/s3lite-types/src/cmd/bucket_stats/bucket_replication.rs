@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
 use crate::admin_types;
-use crate::cmd::bucket_stats::bucket_replication_stats::BucketReplicationStats;
+use crate::cmd::bucket_stats::BucketReplicationStats;
 
 pub fn new_bucket_replication_stats() -> Box<BucketReplicationStats> {
     Box::new(BucketReplicationStats {

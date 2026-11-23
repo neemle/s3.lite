@@ -18,8 +18,8 @@ use crate::admin_types;
 use s3lite_ctx::Ctx;
 use sha2::{Digest, Sha256};
 use crate::cmd::sts_handlers::constants::{AUD_CLAIM, CUSTOM_TOKEN_IDENTITY, ISS_CLAIM, STS_ACTION, STS_DURATION_SECONDS, STS_ROLE_ARN, STS_TOKEN};
-use crate::cmd::sts_handlers::sts_claims::StsClaims;
-use crate::cmd::sts_handlers::sts_api_handlers::StsAPIHandlers;
+use crate::cmd::sts_handlers::StsClaims;
+use crate::cmd::sts_handlers::StsAPIHandlers;
 use crate::cmd::sts_handlers::stsldap_login::check_sts_action;
 use crate::cmd::sts_handlers::expiry_custom::{cert_expiry, custom_token_claims, custom_token_expiry, sort_client_certs};
 

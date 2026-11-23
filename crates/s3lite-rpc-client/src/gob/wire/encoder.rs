@@ -2,8 +2,8 @@ use anyhow::{Result, anyhow};
 use std::collections::HashMap;
 use std::io::Read;
 use serde_json::Value;
-use crate::gob::wire::schema::Schema;
-use crate::gob::wire::val::Val;
+use crate::gob::wire::Schema;
+use crate::gob::wire::Val;
 use crate::gob::wire::constants::FIRST_USER_ID;
 use crate::gob::wire::put_result::{basic_id, children, message, put_bytes, put_common, put_int, put_uint, put_val, type_name};
 

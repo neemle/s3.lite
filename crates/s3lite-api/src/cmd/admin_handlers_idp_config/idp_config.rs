@@ -5,7 +5,7 @@ use crate::admin_types;
 use crate::pkg::{ldap, policy};
 use crate::s3_client::pkg::set;
 use crate::cmd::admin_handlers_idp_config::failable::Failable;
-use crate::cmd::admin_handlers_idp_config::idp_kind::IdpKind;
+use crate::cmd::admin_handlers_idp_config::IdpKind;
 
 /// The identity provider of the route, when its type is one of those.
 pub fn idp_config_type(call: &AdminCall) -> Failable<IdpKind> {

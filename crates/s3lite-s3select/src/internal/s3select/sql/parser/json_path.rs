@@ -5,8 +5,8 @@ use std::cell::RefCell;
 use crate::vendor::participle;
 use crate::vendor::participle::{engine, lexer};
 use engine::{Conv, FieldDef, StructDef};
-use crate::internal::s3select::sql::parser::identifier::Identifier;
-use crate::internal::s3select::sql::parser::json_path_element::JSONPathElement;
+use crate::internal::s3select::sql::parser::Identifier;
+use crate::internal::s3select::sql::parser::JSONPathElement;
 
 // JSONPath represents a keypath.
 // Instances should be treated idempotent and not change once created.

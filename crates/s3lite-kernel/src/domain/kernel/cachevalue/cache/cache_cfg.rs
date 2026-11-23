@@ -3,9 +3,9 @@ use std::sync::Arc;
 use std::time::Duration;
 use arc_swap::ArcSwapOption;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use crate::domain::kernel::cachevalue::cache::opts::Opts;
-use crate::domain::kernel::cachevalue::cache::update_fn::UpdateFn;
-use crate::domain::kernel::cachevalue::cache::async_update_fn::AsyncUpdateFn;
+use crate::domain::kernel::cachevalue::cache::Opts;
+use crate::domain::kernel::cachevalue::cache::UpdateFn;
+use crate::domain::kernel::cachevalue::cache::AsyncUpdateFn;
 
 pub(super) struct CacheCfg<T> {
     /// updateFn must return an updated value.

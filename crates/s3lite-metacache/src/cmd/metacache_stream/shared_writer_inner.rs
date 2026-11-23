@@ -12,6 +12,6 @@ use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use futures::future::BoxFuture;
-use crate::cmd::metacache_stream::metacache_writer_inner::MetacacheWriterInner;
+use crate::cmd::metacache_stream::MetacacheWriterInner;
 
 pub(super) type SharedWriterInner = Arc<tokio::sync::Mutex<MetacacheWriterInner>>;

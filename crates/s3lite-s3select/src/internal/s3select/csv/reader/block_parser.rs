@@ -17,8 +17,8 @@ use crate::internal::s3select::csv::recordtransform::RecordTransform;
 use s3lite_errkit::Shared;
 use crate::internal::s3select::sql;
 use crate::internal::s3select::csv::reader::eof_read::read_all_records;
-use crate::internal::s3select::csv::reader::queue_item::QueueItem;
-use crate::internal::s3select::csv::reader::new_csv_reader::NewCsvReader;
+use crate::internal::s3select::csv::reader::QueueItem;
+use crate::internal::s3select::csv::reader::NewCsvReader;
 
 /// A parser worker: turns blocks of raw input into decoded records.
 pub(super) struct BlockParser {

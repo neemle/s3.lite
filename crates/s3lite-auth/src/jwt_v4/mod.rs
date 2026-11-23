@@ -11,7 +11,7 @@ mod constants;
 mod jwt_error;
 mod validation_error;
 mod signing_method;
-mod crypto;
+pub mod crypto;
 mod into_key;
 mod signing_method_2;
 mod signing_method_fn;

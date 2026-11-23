@@ -8,7 +8,7 @@ use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, Server
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
 use crate::pkg::go_ldap::constants_scope::RESULT_CODE_NAMES;
-use crate::pkg::go_ldap::error::Error;
+use crate::pkg::go_ldap::Error;
 
 /// LDAPResultCodeMap - human readable names for result codes.
 pub fn ldap_result_code_map(code: u16) -> Option<&'static str> {

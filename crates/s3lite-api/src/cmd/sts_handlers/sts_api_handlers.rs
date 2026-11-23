@@ -18,9 +18,9 @@ use crate::admin_types;
 use s3lite_ctx::Ctx;
 use sha2::{Digest, Sha256};
 use crate::cmd::sts_handlers::constants::{ASSUME_ROLE, STS_ACTION, STS_DURATION_SECONDS, STS_LDAP_LOGIN_BURST, STS_LDAP_LOGIN_ENTRY_TTL};
-use crate::cmd::sts_handlers::sts_claims::StsClaims;
+use crate::cmd::sts_handlers::StsClaims;
 use crate::cmd::sts_handlers::stsldap_login::{api_to_sts_error, check_sts_action, check_sts_version, new_stsldap_login_rate_limiter};
-use crate::cmd::sts_handlers::sts_ldap_login_rate_limiter::StsLDAPLoginRateLimiter;
+use crate::cmd::sts_handlers::StsLDAPLoginRateLimiter;
 
 // stsAPIHandlers implements and provides http handlers for AWS STS API.
 #[derive(Clone, Copy)]

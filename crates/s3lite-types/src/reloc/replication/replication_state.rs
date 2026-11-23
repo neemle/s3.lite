@@ -11,7 +11,7 @@ use s3lite_kernel::domain::kernel::units;
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use crate::reloc::replication::target_replication::{get_composite_replication_status, get_composite_version_purge_status};
-use crate::reloc::replication::version_purge_status_type::VersionPurgeStatusType;
+use crate::reloc::replication::VersionPurgeStatusType;
 
 /// ReplicationState represents internal replication state
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

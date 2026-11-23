@@ -7,10 +7,10 @@ use crate::prelude::Result;
 use std::collections::HashMap;
 use crate::pkg::encrypt::ServerSide;
 use crate::transport::{IntoClientTransport, TransportHandle};
-use crate::types::retention_mode::RetentionMode;
-use crate::types::legal_hold_status::LegalHoldStatus;
+use crate::types::RetentionMode;
+use crate::types::LegalHoldStatus;
 use crate::types::user_header::{encode_user_tags, user_metadata_header};
-use crate::types::advanced_put_options::AdvancedPutOptions;
+use crate::types::AdvancedPutOptions;
 
 /// PutObjectOptions represents options specified by user for PutObject call
 #[derive(Debug, Clone, Default)]

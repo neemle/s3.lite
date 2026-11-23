@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
 use crate::admin_types;
-use crate::cmd::bucket_stats::bucket_stats::BucketStats;
+use crate::cmd::bucket_stats::BucketStats;
 
 /// BucketStatsMap captures bucket statistics for all buckets
 #[derive(Clone, Default, Serialize, Deserialize)]

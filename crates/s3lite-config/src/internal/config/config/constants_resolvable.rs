@@ -10,7 +10,7 @@ use crate::prelude::Result;
 use std::io::{BufRead, Read};
 use crate::pkg::env;
 use crate::internal::config::config::constants_default::{IDENTITY_LDAP_SUB_SYS, IDENTITY_OPEN_ID_SUB_SYS, POLICY_PLUGIN_SUB_SYS};
-use crate::internal::config::config::value_source::ValueSource;
+use crate::internal::config::config::ValueSource;
 
 pub static RESOLVABLE_SUBSYSTEMS: LazyLock<set::StringSet> = LazyLock::new(|| {
     set::create_string_set(vec![

@@ -20,7 +20,7 @@ use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use s3lite_ctx::Ctx;
 use async_trait::async_trait;
-use crate::ports::object::upload_ref::UploadRef;
+use crate::ports::object::UploadRef;
 
 // PartRef addresses one part of a multipart upload.
 #[derive(Clone, Copy, Debug)]

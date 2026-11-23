@@ -1,3 +1,5 @@
+use crate::reloc::usage_cache::AllTierStats;
+use crate::reloc::usage_cache::TierStats;
 use crate::prelude::{Error, Result};
 use crate::reloc::usage_cache::msgp;
 use std::collections::HashMap;

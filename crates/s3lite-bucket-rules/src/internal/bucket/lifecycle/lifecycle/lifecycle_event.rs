@@ -13,11 +13,11 @@ use std::io::Read;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::replication;
 use chrono::{TimeZone, Utc};
-use crate::internal::bucket::lifecycle::lifecycle::earliest_event::expected_expiry_time;
+use crate::internal::bucket::lifecycle::lifecycle::expected_expiry_time;
 use crate::internal::bucket::lifecycle::lifecycle::constants::{DELETE_ACTION, DELETE_ALL_VERSIONS_ACTION, DELETE_RESTORED_ACTION, DELETE_RESTORED_VERSION_ACTION, DELETE_VERSION_ACTION, DEL_MARKER_DELETE_ALL_VERSIONS_ACTION, TRANSITION_ACTION, TRANSITION_COMPLETE, TRANSITION_VERSION_ACTION};
-use crate::internal::bucket::lifecycle::lifecycle::action::Action;
-use crate::internal::bucket::lifecycle::lifecycle::lifecycle::Lifecycle;
-use crate::internal::bucket::lifecycle::lifecycle::event::Event;
+use crate::internal::bucket::lifecycle::lifecycle::Action;
+use crate::internal::bucket::lifecycle::lifecycle::Lifecycle;
+use crate::internal::bucket::lifecycle::lifecycle::Event;
 use crate::internal::bucket::lifecycle::lifecycle::eval_ctx::EvalCtx;
 use crate::internal::bucket::lifecycle::lifecycle::rule_flow::RuleFlow;
 

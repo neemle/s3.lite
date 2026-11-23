@@ -2,9 +2,9 @@ use anyhow::Result;
 use std::time::Duration;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
-use crate::pkg::ldap::dns_srv::srv::SRV;
-use crate::pkg::ldap::dns_srv::dns_error::DNSError;
-use crate::pkg::ldap::dns_srv::dns_conf::DnsConf;
+use crate::pkg::ldap::dns_srv::SRV;
+use crate::pkg::ldap::dns_srv::DNSError;
+use crate::pkg::ldap::dns_srv::DnsConf;
 use crate::pkg::ldap::dns_srv::name_domain::{is_domain_name, read_name, sort_by_priority_weight};
 use crate::pkg::ldap::dns_srv::reply::Reply;
 

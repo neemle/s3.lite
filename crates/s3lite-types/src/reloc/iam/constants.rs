@@ -9,7 +9,7 @@ use s3lite_policy::domain::policy;
 use s3lite_s3client::pkg::set;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::reloc::iam::iam_user_type::IAMUserType;
+use crate::reloc::iam::IAMUserType;
 
 // `cmd::config::sysConfigPrefix` (not part of this crate yet): the config prefix inside the meta bucket.
 const SYS_CONFIG_PREFIX: &str = "config";

@@ -10,7 +10,7 @@ use crate::format::{
     TAG_SIZE, io_err,
 };
 use crate::api::encrypt_decrypt::{decrypt_reader, encrypt_reader};
-use crate::api::stream_reader::StreamReader;
+use crate::api::StreamReader;
 
 /// Stream provides STREAM-style authenticated encryption of byte streams.
 pub struct Stream {

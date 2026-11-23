@@ -11,7 +11,7 @@ use crate::internal::config::dns;
 use crate::cmd::admin_handlers_users::item_account::{add_service_account_resp, new_service_account_item, updated_service_account_item};
 use crate::cmd::admin_handlers_users::service_policy::{add_expiration_to_cond_values, can_manage_root_credentials, has_active_session_policy};
 use crate::cmd::admin_handlers_users::failable::Failable;
-use crate::cmd::admin_handlers_users::service_account_call::ServiceAccountCall;
+use crate::cmd::admin_handlers_users::ServiceAccountCall;
 
 impl AdminAPIHandlers {
 /// Reads and authorizes the request that creates a service account (for the LDAP variant of the API too).

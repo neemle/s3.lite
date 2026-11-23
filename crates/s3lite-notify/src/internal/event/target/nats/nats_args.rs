@@ -14,8 +14,8 @@ use std::time::Duration;
 #[cfg(feature = "nats")]
 use crate::internal::event::target::nats::nats_servers::nats_block;
 #[cfg(feature = "nats")]
-use crate::internal::event::target::nats::nats_conn::NatsConn;
-use crate::internal::event::target::nats::nats_args_jet_stream::NATSArgsJetStream;
+use crate::internal::event::target::nats::NatsConn;
+use crate::internal::event::target::nats::NATSArgsJetStream;
 
 // NATSArgs - NATS target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]

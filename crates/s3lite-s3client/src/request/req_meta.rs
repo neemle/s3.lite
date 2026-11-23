@@ -2,7 +2,7 @@ use s3lite_time::Timestamp;
 use bytes::Bytes;
 use std::collections::HashMap;
 use crate::pkg::s3utils;
-use crate::request::parse_header::format_rfc3339_nano;
+use crate::request::format_rfc3339_nano;
 
 /// Request description handed to [`ClientInner::execute`].
 #[derive(Default, Clone)]

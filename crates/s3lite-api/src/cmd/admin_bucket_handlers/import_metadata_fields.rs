@@ -18,7 +18,7 @@ use bytes::Bytes;
 use std::time::Duration;
 use crate::domain::kernel::pathx;
 use s3lite_kernel::domain::kernel::gojson;
-use crate::cmd::admin_bucket_handlers::imported_config::ImportedConfig;
+use crate::cmd::admin_bucket_handlers::ImportedConfig;
 
 // type importMetadataFields map[string]struct{}
 /// The config files of one bucket that the import has set.

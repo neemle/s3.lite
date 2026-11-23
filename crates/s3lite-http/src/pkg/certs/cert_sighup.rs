@@ -11,13 +11,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tokio_util::sync::CancellationToken;
 use s3lite_tlskit::config::{};
 use crate::pkg::certs::constants::SIGHUP_RELOADS;
-use crate::pkg::certs::cert_pool::CertPool;
+use crate::pkg::certs::CertPool;
 use crate::pkg::certs::sig_stream::SigStream;
-use crate::pkg::certs::load_x509_key_pair_func::LoadX509KeyPairFunc;
+use crate::pkg::certs::LoadX509KeyPairFunc;
 use crate::pkg::certs::certificate_inner::CertificateInner;
-use crate::pkg::certs::certificate::Certificate;
+use crate::pkg::certs::Certificate;
 use crate::pkg::certs::manager_inner::ManagerInner;
-use crate::pkg::certs::manager::Manager;
+use crate::pkg::certs::Manager;
 use crate::pkg::certs::hostname_matcher::HostnameMatcher;
 
 /// NewCertPool returns an empty pool.

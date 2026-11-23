@@ -10,8 +10,8 @@ use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use crate::domain::kernel::set;
 use std::io::Read;
-use crate::domain::policy::policy::claims_lookup::ClaimsLookup;
-use crate::domain::policy::policy::policy::Policy;
+use crate::domain::policy::policy::ClaimsLookup;
+use crate::domain::policy::policy::Policy;
 
 /// add_csv - adds the comma separated, trimmed, non-empty parts of raw (empty strings are ignored, considerate
 /// towards some user errors).

@@ -14,7 +14,7 @@ use crate::internal::config::{HelpKV, HelpKVS, KV, KVS};
 use crate::pkg::env;
 use anyhow::anyhow;
 use std::time::Duration;
-use crate::internal::config::identity::plugin::config::service_rtt_minute_stats::ServiceRTTMinuteStats;
+use crate::internal::config::identity::plugin::config::ServiceRTTMinuteStats;
 
 pub(crate) struct MetricsInner {
     pub last_check_success: Timestamp,

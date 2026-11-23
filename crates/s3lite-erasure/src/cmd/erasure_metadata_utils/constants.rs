@@ -9,7 +9,7 @@ use crate::prelude::Error;
 use std::collections::HashMap;
 use std::sync::Arc;
 use s3lite_ctx::Ctx;
-use crate::cmd::erasure_metadata_utils::ignored_errs_list::IgnoredErrsList;
+use crate::cmd::erasure_metadata_utils::IgnoredErrsList;
 
 pub static OBJECT_OP_IGNORED_ERRS: std::sync::LazyLock<IgnoredErrsList> = std::sync::LazyLock::new(|| {
     let extra = [StorageError::DiskAccessDenied, StorageError::UnformattedDisk, StorageError::DiskOngoingReq];

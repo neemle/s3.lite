@@ -2,6 +2,9 @@
 
 #![warn(unused_must_use)]
 
+use crate::cmd::peer_rest_server::peer_log::peer_block_on;
+
+
 /// Registers a request/response grid call of the peer server (grid handlers are sync closures, see peerBlockOn).
 macro_rules! register_peer_call {
     ($registration:expr, $rpc:expr_2021, $method:ident) => {{
@@ -40,7 +43,7 @@ pub(crate) use signal_error::SignalError;
 pub(crate) use update_error::UpdateError;
 pub(crate) use mrf_buffer::MrfBuffer;
 
-use peer_log::{peer_block_on, pools_of};
+use peer_log::{pools_of};
 use peer_registration::{PeerRegistration};
 use reply::{Reply};
 use handler::{Handler};

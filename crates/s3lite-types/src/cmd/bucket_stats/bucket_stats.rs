@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
 use crate::admin_types;
-use crate::cmd::bucket_stats::bucket_replication_stats::BucketReplicationStats;
-use crate::cmd::bucket_stats::replication_queue_stats::ReplicationQueueStats;
+use crate::cmd::bucket_stats::BucketReplicationStats;
+use crate::cmd::bucket_stats::ReplicationQueueStats;
 
 /// BucketStats bucket statistics
 #[derive(Clone, Default, Serialize, Deserialize)]

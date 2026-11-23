@@ -17,10 +17,10 @@ use std::collections::HashMap;
 use crate::internal::bpool;
 use std::any::Any;
 use crate::internal::grid::stream::Stream;
-use crate::internal::grid::handlers::constants_handler::HANDLER_LAST;
-use crate::internal::grid::handlers::single_handler_fn::SingleHandlerFn;
-use crate::internal::grid::handlers::stream_handler::StreamHandler;
-use crate::internal::grid::handlers::sub_handler_id::SubHandlerID;
+use crate::internal::grid::handlers::HANDLER_LAST;
+use crate::internal::grid::handlers::SingleHandlerFn;
+use crate::internal::grid::handlers::StreamHandler;
+use crate::internal::grid::handlers::SubHandlerID;
 
 pub struct Handlers {
     pub single: Vec<Option<SingleHandlerFn>>,             // [handlerLast]

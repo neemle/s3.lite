@@ -37,11 +37,11 @@ use crate::cmd::xl_storage_delete_marker::delete_marker_metadata;
 use crate::domain::types::typed_errors::RequestError;
 use crate::cmd::xl_storage_format_v2::constants::{DELETE_TYPE, LEGACY_TYPE, OBJECT_TYPE, SIGNATURE_ERR, XL_FLAG_FREE_VERSION, XL_FLAG_INLINE_DATA, XL_FLAG_USES_DATA_DIR};
 use crate::cmd::xl_storage_format_v2::sys_meta::{time_unix_nano, uuid_string};
-use crate::cmd::xl_storage_format_v2::version_type::VersionType;
-use crate::cmd::xl_storage_format_v2::xl_meta_v2_delete_marker::XlMetaV2DeleteMarker;
-use crate::cmd::xl_storage_format_v2::xl_meta_v2_object::XlMetaV2Object;
-use crate::cmd::xl_storage_format_v2::xl_flags::XlFlags;
-use crate::cmd::xl_storage_format_v2::xl_meta_v2_version_header::XlMetaV2VersionHeader;
+use crate::cmd::xl_storage_format_v2::VersionType;
+use crate::cmd::xl_storage_format_v2::XlMetaV2DeleteMarker;
+use crate::cmd::xl_storage_format_v2::XlMetaV2Object;
+use crate::cmd::xl_storage_format_v2::XlFlags;
+use crate::cmd::xl_storage_format_v2::XlMetaV2VersionHeader;
 
 /// xlMetaV2Version describes the journal entry, Type defines
 /// the current journal entry type other types might be nil based

@@ -17,13 +17,13 @@ use crate::cmd::rest_kit::{
 use crate::domain::kernel::units;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
-use futures::future::{BoxFuture, FutureExt};
+use futures::future::{BoxFuture};
 use http::StatusCode;
 use s3lite_rpc_client::gob;
 use std::sync::atomic::Ordering;
 use crate::cmd::peer_rest_server::peer_log::{encode_mrf_entries, failed_speed_test, is_unstable_disconnect, speed_test_duration};
-use crate::cmd::peer_rest_server::peer_rest_server::PeerRESTServer;
-use crate::cmd::peer_rest_server::update_error::UpdateError;
+use crate::cmd::peer_rest_server::PeerRESTServer;
+use crate::cmd::peer_rest_server::UpdateError;
 use crate::cmd::peer_rest_server::reply::Reply;
 
 impl PeerRESTServer {

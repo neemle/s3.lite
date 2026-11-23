@@ -7,7 +7,7 @@ use std::fmt;
 use std::sync::Arc;
 
 /// A visitor that never looks at a sequence: the probe cannot learn an element type.
-struct Lazy;
+pub(super) struct Lazy;
 
 impl<'de> Visitor<'de> for Lazy {
     type Value = ();

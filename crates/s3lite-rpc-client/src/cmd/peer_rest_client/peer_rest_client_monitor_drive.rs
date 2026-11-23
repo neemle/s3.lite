@@ -32,10 +32,10 @@ use s3lite_types::cmd::endpoint::EndpointServerPools;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use s3lite_kernel::domain::kernel::gojson;
-use crate::cmd::peer_rest_client::constants::GET_BANDWIDTH_RPC;
+use crate::cmd::peer_rest_client::GET_BANDWIDTH_RPC;
 use crate::cmd::peer_rest_client::peer_rest::{as_requester, peer_wait_for_http_response};
-use crate::cmd::peer_rest_client::peer_rest_client::PeerRESTClient;
-use crate::cmd::peer_rest_client::peer_request::PeerRequest;
+use crate::cmd::peer_rest_client::PeerRESTClient;
+use crate::cmd::peer_rest_client::PeerRequest;
 
 impl PeerRESTClient {
 // MonitorBandwidth - send http trace request to peer nodes

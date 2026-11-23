@@ -10,7 +10,7 @@ use rand::RngExt;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
-use crate::drwmutex::lock_request::LockRequest;
+use crate::drwmutex::LockRequest;
 
 /// Who asks for a lock: the request id and where from.
 #[derive(Debug, Clone, Copy)]

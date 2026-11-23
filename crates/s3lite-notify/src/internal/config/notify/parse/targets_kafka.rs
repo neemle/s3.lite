@@ -1,3 +1,4 @@
+use super::{new_amqp_target, new_elasticsearch_target, new_kafka_target, new_mqtt_target, new_my_sql_target, new_nats_target, new_nsq_target, new_postgre_sql_target, new_redis_target};
 use crate::pkg::net as xnet;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};

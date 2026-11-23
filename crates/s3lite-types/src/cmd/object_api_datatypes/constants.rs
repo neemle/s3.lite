@@ -14,7 +14,7 @@ use chrono::Utc;
 use crate::internal::bucket::replication;
 use crate::internal::hash;
 use crate::admin_types;
-use crate::cmd::object_api_datatypes::backend_type::BackendType;
+use crate::cmd::object_api_datatypes::BackendType;
 
 // Enum for different backend types.
 pub const UNKNOWN: BackendType = admin_types::UNKNOWN as BackendType;

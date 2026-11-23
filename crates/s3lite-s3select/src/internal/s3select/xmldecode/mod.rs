@@ -8,7 +8,7 @@
 #![warn(unused_must_use)]
 
 mod decoder;
-mod lexer;
+pub(crate) mod lexer;
 mod names;
 mod numparse;
 mod rawtoken;

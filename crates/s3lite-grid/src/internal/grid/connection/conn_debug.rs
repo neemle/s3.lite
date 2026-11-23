@@ -33,15 +33,14 @@ use crate::internal::grid::errors::MuxProtoError;
 use crate::internal::grid::stream::Stream;
 use anyhow::anyhow;
 use s3lite_types::cmd::byte_pool::{get_byte_buffer, get_byte_buffer_cap, put_byte_buffer};
-use crate::internal::grid::connection::msgp;
 use crate::internal::grid::panics::panic_text;
 use tokio::io::AsyncWriteExt;
 use crate::internal::grid::debug::{
     DEBUG_BLOCK_INBOUND_MESSAGES, DEBUG_KILL_INBOUND, DEBUG_KILL_OUTBOUND,
     DEBUG_SET_CLIENT_PING_DURATION, DEBUG_SET_CONN_PING_DURATION, DEBUG_SHUTDOWN, DebugMsg,
 };
-use crate::internal::grid::connection::conn_handle::ConnHandle;
-use crate::internal::grid::connection::constants::CONN_PING_INTERVAL;
+use crate::internal::grid::connection::ConnHandle;
+use crate::internal::grid::connection::CONN_PING_INTERVAL;
 
 // State guarded by connMu.
 pub(crate) struct ConnDebug {

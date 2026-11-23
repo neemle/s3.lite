@@ -12,8 +12,8 @@ use s3lite_bucket_rules::domain::bucket_rules::replication;
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use crate::reloc::replication::constants::XFER_RATE_WINDOW;
 use crate::reloc::replication::target_replication::{calc_avg, new_rate_measurement, new_sma};
-use crate::reloc::replication::rate_measurement::RateMeasurement;
-use crate::reloc::replication::sma::SMA;
+use crate::reloc::replication::RateMeasurement;
+use crate::reloc::replication::SMA;
 
 // XferStats has transfer stats for replication
 #[derive(Default, Serialize, Deserialize)]

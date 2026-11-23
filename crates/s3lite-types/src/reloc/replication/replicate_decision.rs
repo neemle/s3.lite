@@ -10,7 +10,7 @@ use regex::Regex;
 use s3lite_kernel::domain::kernel::units;
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
-use crate::reloc::replication::replicate_target_decision::ReplicateTargetDecision;
+use crate::reloc::replication::ReplicateTargetDecision;
 
 /// ReplicateDecision represents replication decision for each target
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

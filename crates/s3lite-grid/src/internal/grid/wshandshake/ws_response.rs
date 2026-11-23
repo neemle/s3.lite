@@ -3,9 +3,9 @@ use base64::Engine;
 use std::collections::HashMap;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use crate::internal::grid::wshandshake::constants::{WS_GUID, WS_MAX_HEAD_SIZE, WS_NONCE_SIZE};
-use crate::internal::grid::wshandshake::ws_target::WsTarget;
-use crate::internal::grid::wshandshake::ws_response_head::WsResponseHead;
-use crate::internal::grid::wshandshake::ws_handshake_error::WsHandshakeError;
+use crate::internal::grid::wshandshake::WsTarget;
+use crate::internal::grid::wshandshake::WsResponseHead;
+use crate::internal::grid::wshandshake::WsHandshakeError;
 
 // wsAcceptKey is the Sec-WebSocket-Accept value for the given Sec-WebSocket-Key.
 pub fn ws_accept_key(key: &str) -> String {

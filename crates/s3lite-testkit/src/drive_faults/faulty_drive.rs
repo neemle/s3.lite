@@ -16,8 +16,8 @@ use s3lite_types::reloc::xl_consts::ReadOptions;
 use std::sync::Arc;
 use tokio::io::{AsyncRead, AsyncWrite};
 use crate::drive_faults::result::Result;
-use crate::drive_faults::op::Op;
-use crate::drive_faults::drive_faults::DriveFaults;
+use crate::drive_faults::Op;
+use crate::drive_faults::DriveFaults;
 
 /// A drive of the server with the faults of its [`DriveFaults`].
 pub(crate) struct FaultyDrive {

@@ -6,7 +6,7 @@ use crate::users::{AddOrUpdateUserReq, GroupAddRemove, GroupDesc, UserInfo, admi
 use crate::gomap::GoMap;
 use std::time::Duration;
 use crate::prelude::Result;
-use crate::site_replication::proxy_metric::ProxyMetric;
+use crate::site_replication::ProxyMetric;
 
 /// ReplProxyMetric holds stats for replication proxying
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

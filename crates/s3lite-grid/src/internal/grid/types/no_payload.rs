@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 use crate::internal::bpool;
 use crate::internal::grid::handlers::RoundTripper;
-use crate::internal::grid::types::recycler::Recycler;
+use crate::internal::grid::types::Recycler;
 
 // NoPayload is a type that can be used for handlers that do not use a payload.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

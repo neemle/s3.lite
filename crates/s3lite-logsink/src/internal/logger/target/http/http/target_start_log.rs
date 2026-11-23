@@ -20,10 +20,10 @@ use tokio_util::task::TaskTracker;
 use crate::internal::logger::target::stored::existing_only;
 use crate::internal::logger::target::http::http::queue_worker::QueueWorker;
 use crate::internal::logger::target::http::http::constants::{LOG_CH_BUFFERS, LOG_CH_LOCK, STATUS_CLOSED};
-use crate::internal::logger::target::http::http::log_chan::LogChan;
-use crate::internal::logger::target::http::http::payload::Payload;
+use crate::internal::logger::target::http::http::LogChan;
+use crate::internal::logger::target::http::http::Payload;
 use crate::internal::logger::target::http::http::block_batch::{batch_count, block_on};
-use crate::internal::logger::target::http::http::target::Target;
+use crate::internal::logger::target::http::http::Target;
 
 impl Target {
 // Blocking worker (Go goroutine); run it via spawn_blocking.

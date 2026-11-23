@@ -18,14 +18,14 @@ use crate::internal::s3select::progress::{ProgressReader, ProgressReaderHandle, 
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
 use crate::internal::s3select::comperr::CompErr;
 use std::io::Read;
-use crate::internal::s3select::select::record_reader::RecordReader;
-use crate::internal::s3select::select::compression_type::CompressionType;
-use crate::internal::s3select::select::select_request::SelectRequest;
-use crate::internal::s3select::select::read_seek_closer::ReadSeekCloser;
-use crate::internal::s3select::select::limited_reader::LimitedReader;
-use crate::internal::s3select::select::limited_read_closer::LimitedReadCloser;
-use crate::internal::s3select::select::object_segment_reader_fn::ObjectSegmentReaderFn;
-use crate::internal::s3select::select::object_read_seek_closer::ObjectReadSeekCloser;
+use crate::internal::s3select::select::RecordReader;
+use crate::internal::s3select::select::CompressionType;
+use crate::internal::s3select::SelectRequest;
+use crate::internal::s3select::select::ReadSeekCloser;
+use crate::internal::s3select::select::LimitedReader;
+use crate::internal::s3select::select::LimitedReadCloser;
+use crate::internal::s3select::select::ObjectSegmentReaderFn;
+use crate::internal::s3select::ObjectReadSeekCloser;
 
 // newParquetReader opens the Parquet input.
 pub(crate) fn new_parquet_reader(rsc: Box<dyn ReadSeekCloser>) -> Result<Box<dyn RecordReader>> {

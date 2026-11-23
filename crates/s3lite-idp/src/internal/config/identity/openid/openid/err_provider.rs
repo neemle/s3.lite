@@ -12,7 +12,7 @@ use sha1::Digest;
 use std::time::Duration;
 use crate::internal::config::identity::openid::provider;
 use crate::internal::config::identity::openid::openid::constants::{CONFIG_URL, JWKS_URL, SCOPES};
-use crate::internal::config::identity::openid::openid::config::Config;
+use crate::internal::config::identity::openid::openid::Config;
 
 pub(crate) fn err_single_provider() -> Error {
     config::errorf("Only one OpenID provider can be configured if not using role policy mapping".to_string())

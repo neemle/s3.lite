@@ -9,10 +9,10 @@ use crate::internal::event::target::{EventFormat, deliver_stored, log_unless_off
 use std::path::Path;
 use s3lite_logger::internal::store::Store;
 use crate::internal::event::target::mqtt::STORE_PREFIX;
-use crate::internal::event::target::postgresql::psql_stmt::PsqlStmt;
+use crate::internal::event::target::postgresql::PsqlStmt;
 use crate::internal::event::target::postgresql::psql_conn::{prepared, psql_block, psql_fmt};
 use crate::internal::event::target::postgresql::constants::{PSQL_CREATE_ACCESS_TABLE, PSQL_CREATE_NAMESPACE_TABLE, PSQL_DELETE_ROW, PSQL_INSERT_ROW, PSQL_TABLE_EXISTS, PSQL_UPDATE_ROW};
-use crate::internal::event::target::postgresql::postgre_sql_args::PostgreSQLArgs;
+use crate::internal::event::target::postgresql::PostgreSQLArgs;
 
 // PostgreSQLTarget - PostgreSQL target.
 #[cfg(feature = "postgres")]

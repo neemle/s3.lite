@@ -35,9 +35,9 @@ use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
 use crate::cmd::xl_storage_delete_marker::delete_marker_metadata;
 use crate::domain::types::typed_errors::RequestError;
-use crate::cmd::xl_storage_format_v2::constants::OBJECT_TYPE;
+use crate::cmd::xl_storage_format_v2::OBJECT_TYPE;
 use crate::cmd::xl_storage_format_v2::sys_meta::uuid_string;
-use crate::cmd::xl_storage_format_v2::xl_meta_v2::XlMetaV2;
+use crate::cmd::xl_storage_format_v2::XlMetaV2;
 use crate::cmd::xl_storage_format_v2::delete_version_ctx::DeleteVersionCtx;
 
 impl XlMetaV2 {

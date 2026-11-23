@@ -24,7 +24,7 @@ use std::collections::HashMap;
 use crate::domain::kernel::units;
 use crate::internal::{color, config, logger};
 use crate::internal::config::storageclass;
-use crate::cmd::format_erasure::format_erasure_v2_erasure::FormatErasureV2Erasure;
+use crate::cmd::format_erasure::FormatErasureV2Erasure;
 
 // Represents the V2 backend disk structure version
 // under `.minio.sys` and actual data namespace.

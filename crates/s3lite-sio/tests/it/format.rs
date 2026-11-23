@@ -1,5 +1,4 @@
 //! Format constants, configuration validation, sizes, round trips and golden structure.
-use crate::format::sioutil::sioutil;
 
 use crate::common::*;
 use s3lite_sio::*;

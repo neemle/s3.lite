@@ -4,8 +4,8 @@ use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use crate::info::Disk;
-use crate::heal::heal_scan_mode::HealScanMode;
-use crate::heal::heal_item_type::HealItemType;
+use crate::heal::HealScanMode;
+use crate::heal::HealItemType;
 
 // HealUnknownScan default is unknown
 pub const HEAL_UNKNOWN_SCAN: HealScanMode = HealScanMode(0);

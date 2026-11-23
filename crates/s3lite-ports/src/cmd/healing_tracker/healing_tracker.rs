@@ -11,7 +11,7 @@ use crate::admin_types;
 use crate::s3_client::pkg::set;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
-use crate::cmd::healing_tracker::constants::HEALING_TRACKER_FILENAME;
+use crate::cmd::healing_tracker::HEALING_TRACKER_FILENAME;
 
 // healingTracker is used to persist healing information during a heal.
 #[derive(Clone, Default, Serialize, Deserialize)]

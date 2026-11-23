@@ -18,11 +18,11 @@ use crate::domain::kernel::pathx;
 use crate::pkg::console;
 use futures::future::BoxFuture;
 use tokio::sync::mpsc::{Receiver, Sender};
-use crate::cmd::metacache_entries::meta_cache_entry::MetaCacheEntry;
-use crate::cmd::metacache_entries::match_side::MatchSide;
-use crate::cmd::metacache_entries::metadata_resolution_params::MetadataResolutionParams;
-use crate::cmd::metacache_entries::merge_streams::MergeStreams;
-use crate::cmd::metacache_entries::merge_hooks::MergeHooks;
+use crate::cmd::metacache_entries::MetaCacheEntry;
+use crate::cmd::metacache_entries::MatchSide;
+use crate::cmd::metacache_entries::MetadataResolutionParams;
+use crate::cmd::metacache_entries::MergeStreams;
+use crate::cmd::metacache_entries::MergeHooks;
 use crate::cmd::metacache_entries::merger::Merger;
 
 // compareVersionLists decides between two decoded entries of the same name: which side is preferred and whether

@@ -8,9 +8,9 @@ use std::fmt;
 use std::time::Duration;
 use crate::pkg::ldap::constants::{CONFIG_OK, CONNECTIVITY_ERROR, GROUP_MEMBERSHIPS_LOOKUP_ERROR, LOOKUP_CONNECT_SUGGESTION, USER_DN_LOOKUP_ERROR};
 use crate::pkg::ldap::dn_search::{failure, lookup_bind_failure};
-use crate::pkg::ldap::validation::Validation;
-use crate::pkg::ldap::user_lookup_result::UserLookupResult;
-use crate::pkg::ldap::config::Config;
+use crate::pkg::ldap::Validation;
+use crate::pkg::ldap::UserLookupResult;
+use crate::pkg::ldap::Config;
 
 impl Config {
 /// ValidateLookup takes a test username and performs user and group lookup (if configured) and returns the

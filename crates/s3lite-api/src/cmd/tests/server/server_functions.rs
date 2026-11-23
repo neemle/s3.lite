@@ -15,7 +15,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tower::ServiceExt;
 use crate::cmd::tests::server::constants::{REGION, ROOT_ACCESS_KEY, ROOT_SECRET_KEY};
-use crate::cmd::tests::server::call::Call;
+use crate::cmd::tests::server::Call;
 
 /// The request of a call, signed with SigV4 for the service `s3`.
 pub(super) fn signed_request(call: Call<'_>) -> http::Request<Body> {

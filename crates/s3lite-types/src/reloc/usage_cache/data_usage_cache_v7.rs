@@ -1,7 +1,7 @@
 use s3lite_msgp as msgp;
 use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
-use crate::reloc::usage_cache::{admin_types, msgp};
+use crate::reloc::usage_cache::{};
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use s3lite_kernel::domain::kernel::{pathx, units};
 use std::collections::{HashMap, HashSet};
@@ -14,11 +14,11 @@ use anyhow::anyhow;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use crate::prelude::Result;
 use std::io::{Read, Write};
-use crate::reloc::usage_cache::size_histogram::SizeHistogram;
-use crate::reloc::usage_cache::data_usage_entry::DataUsageEntry;
-use crate::reloc::usage_cache::data_usage_entry_v7::DataUsageEntryV7;
-use crate::reloc::usage_cache::data_usage_cache::DataUsageCache;
-use crate::reloc::usage_cache::data_usage_cache_info::DataUsageCacheInfo;
+use crate::reloc::usage_cache::SizeHistogram;
+use crate::reloc::usage_cache::DataUsageEntry;
+use crate::reloc::usage_cache::DataUsageEntryV7;
+use crate::reloc::usage_cache::DataUsageCache;
+use crate::reloc::usage_cache::DataUsageCacheInfo;
 use crate::reloc::usage_cache::legacy_usage_cache::LegacyUsageCache;
 
 // dataUsageCacheV7 contains a cache of data usage entries version 7.

@@ -3,8 +3,8 @@ use crate::internal::s3select::{Bzip2Reader, Lz4Reader, ZstdReader, gzip_new_rea
 use std::io::{Cursor, Read, Write};
 use crate::internal::s3select::codec_robustness_tests::decode::Decode;
 use crate::internal::s3select::codec_robustness_tests::constants::{BZIP2_MAGIC_IN_BLOCK, BZIP2_MULTI_BLOCK, BZIP2_SMALL, LZ4_LEGACY_MAGIC, LZ4_MAGIC, LZ4_SKIPPABLE_MAGIC};
-use crate::internal::s3select::codec_robustness_tests::lz4_block::Lz4Block;
-use crate::internal::s3select::codec_robustness_tests::lz4_options::Lz4Options;
+use crate::internal::s3select::codec_robustness_tests::Lz4Block;
+use crate::internal::s3select::codec_robustness_tests::Lz4Options;
 
 pub(in super::super) fn read_all(mut reader: impl Read) -> std::io::Result<Vec<u8>> {
     let mut out = Vec::new();

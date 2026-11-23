@@ -22,12 +22,12 @@ use xxhash_rust::xxh3::xxh3_64;
 use crate::s3_client::pkg::set;
 use crate::cmd::admin_handlers::constants::{HEAL_KEEP_ALIVE, MAX_HEAL_BODY_SIZE};
 use crate::cmd::admin_handlers::params_heal::{extract_heal_init_params, force_unlock_lockers, get_aggregated_background_heal_state, parse_metrics_params, parse_top_locks_count, peer_service_result, service_action_signal, signal_after_reply, top_lock_entries};
-use crate::cmd::admin_handlers::service_peer_result::ServicePeerResult;
-use crate::cmd::admin_handlers::service_result::ServiceResult;
-use crate::cmd::admin_handlers::metrics_stream::MetricsStream;
-use crate::cmd::admin_handlers::heal_init_params::HealInitParams;
-use crate::cmd::admin_handlers::heal_resp::HealResp;
-use crate::cmd::admin_handlers::heal_stream::HealStream;
+use crate::cmd::admin_handlers::ServicePeerResult;
+use crate::cmd::admin_handlers::ServiceResult;
+use crate::cmd::admin_handlers::MetricsStream;
+use crate::cmd::admin_handlers::HealInitParams;
+use crate::cmd::admin_handlers::HealResp;
+use crate::cmd::admin_handlers::HealStream;
 
 impl AdminAPIHandlers {
 /// Whether the cluster runs on several nodes.

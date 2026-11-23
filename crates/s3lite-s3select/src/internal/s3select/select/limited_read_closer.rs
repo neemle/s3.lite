@@ -18,7 +18,7 @@ use crate::internal::s3select::progress::{ProgressReader, ProgressReaderHandle, 
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
 use crate::internal::s3select::comperr::CompErr;
 use std::io::Read;
-use crate::internal::s3select::select::limited_reader::LimitedReader;
+use crate::internal::s3select::select::LimitedReader;
 
 /// limitedReadCloser is like io.LimitedReader, but also implements io.Closer.
 pub(crate) struct LimitedReadCloser {

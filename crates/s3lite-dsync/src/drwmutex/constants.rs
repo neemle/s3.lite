@@ -10,8 +10,8 @@ use rand::RngExt;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
-use crate::drwmutex::log_lock::retry_interval_from_env;
-use crate::drwmutex::timeouts::Timeouts;
+use crate::drwmutex::retry_interval_from_env;
+use crate::drwmutex::Timeouts;
 
 // Indicator if logging is enabled.
 // Check for S3LITE_DSYNC_TRACE env variable, if set logging will be enabled for failed REST operations.

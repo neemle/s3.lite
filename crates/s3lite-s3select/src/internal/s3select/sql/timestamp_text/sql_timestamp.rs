@@ -4,7 +4,7 @@ use chrono::{Datelike, NaiveDate, TimeZone, Timelike};
 use crate::internal::s3select::sql::timestamp_text::Part::{
     Day, Fraction, Hour, Literal, Minute, Month, Second, SecondBeforeFraction, Year, Zone,
 };
-use crate::internal::s3select::sql::timestamp_text::time::Time;
+use crate::internal::s3select::sql::timestamp_text::Time;
 use crate::internal::s3select::sql::timestamp_text::constants::{LAYOUTS, LAYOUT_DAY, LAYOUT_MINUTE, LAYOUT_MONTH, LAYOUT_NANOSECOND, LAYOUT_SECOND, LAYOUT_YEAR};
 use crate::internal::s3select::sql::timestamp_text::text_parser::TextParser;
 

@@ -16,10 +16,10 @@ use base64::Engine;
 use hmac::Mac;
 use crate::internal::crypto::hmac_sha256;
 use crate::internal::admin_types;
-use crate::internal::kms::secret_key::secret_key_type::SecretKeyType;
-use crate::internal::kms::secret_key::secret_key::SecretKey;
+use crate::internal::kms::secret_key::SecretKeyType;
+use crate::internal::kms::secret_key::SecretKey;
 use crate::internal::kms::secret_key::sealed_parts::SealedParts;
-use crate::internal::kms::secret_key::ciphertext::Ciphertext;
+use crate::internal::kms::secret_key::Ciphertext;
 
 // sioutil.Random(N)
 pub(super) fn random_bytes<const N: usize>() -> [u8; N] {

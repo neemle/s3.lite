@@ -17,7 +17,7 @@ use sha2::digest::DynDigest;
 use tokio_util::sync::CancellationToken;
 use crate::internal::{etag, ioutil};
 use std::collections::HashMap;
-use crate::internal::hash::reader::reader::Reader;
+use crate::internal::hash::reader::Reader;
 
 /// Shared handle on a `hash.Reader` (Go passes the `*hash.Reader` pointer around and reads through it).
 pub struct ArcReaderIo(pub Arc<Reader>);

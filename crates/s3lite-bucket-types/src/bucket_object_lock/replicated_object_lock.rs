@@ -7,13 +7,12 @@ use crate::cmd::{
     retain_until_key, retention_timestamp_key, stored_object_lock_state,
 };
 use s3lite_ctx::Ctx;
-use s3lite_ports::cmd::engine_vocab::ObjectLockState;
 use crate::object_lock_overwrite::go_zero_time;
 use crate::object_lock_put::ObjectLockStateOps;
 use std::collections::HashMap;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_kernel::domain::kernel::amztime;
-use crate::bucket_object_lock::format_rfc3339::format_rfc3339_nano;
+use crate::bucket_object_lock::format_rfc3339_nano;
 
 /// The Object Lock a PUT, CopyObject, or multipart-initiation request carries, with what orders it against the stored
 /// state of the addressed version.

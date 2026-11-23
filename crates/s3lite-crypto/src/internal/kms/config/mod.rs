@@ -2,7 +2,7 @@
 
 #![warn(unused_must_use)]
 
-mod tls;
+pub mod tls;
 mod key_kes;
 mod kes_complete;
 mod constants;

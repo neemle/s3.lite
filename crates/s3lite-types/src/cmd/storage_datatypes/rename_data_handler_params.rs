@@ -10,8 +10,8 @@ use crate::reloc::erasure::{ERASURE_ALGORITHM, VERSION_PURGE_STATUS_KEY, hash_or
 use crate::reloc::misc::BLOCK_SIZE_V2;
 use crate::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
 use crate::internal::crypto;
-use crate::cmd::storage_datatypes::rename_options::RenameOptions;
-use crate::cmd::storage_datatypes::file_info::FileInfo;
+use crate::cmd::storage_datatypes::RenameOptions;
+use crate::cmd::storage_datatypes::FileInfo;
 
 // RenameDataHandlerParams are parameters for RenameDataHandler.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]

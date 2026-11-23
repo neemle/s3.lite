@@ -9,11 +9,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 use s3lite_ctx::Ctx;
-use crate::internal::grid::debug::test_grid::TestGrid;
-use crate::internal::grid::debug::http_test_server::HttpTestServer;
-use crate::internal::grid::debug::mux_router::MuxRouter;
+use crate::internal::grid::debug::TestGrid;
+use crate::internal::grid::debug::HttpTestServer;
+use crate::internal::grid::debug::MuxRouter;
 use crate::internal::grid::debug::routes::Routes;
-use crate::internal::grid::debug::net_dialer::NetDialer;
+use crate::internal::grid::debug::NetDialer;
 
 // SetupTestGrid creates a new grid for testing purposes.
 // Select the number of hosts to create.

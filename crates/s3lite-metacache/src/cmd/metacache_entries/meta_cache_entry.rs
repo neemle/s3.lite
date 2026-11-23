@@ -19,8 +19,8 @@ use crate::pkg::console;
 use futures::future::BoxFuture;
 use tokio::sync::mpsc::{Receiver, Sender};
 use crate::cmd::metacache_entries::constants::OS_MODE_DIR;
-use crate::cmd::metacache_entries::listing_set::ListingSet;
-use crate::cmd::metacache_entries::match_side::MatchSide;
+use crate::cmd::metacache_entries::ListingSet;
+use crate::cmd::metacache_entries::MatchSide;
 use crate::cmd::metacache_entries::merge_entry::compare_version_lists;
 
 // metaCacheEntry is an object or a directory within an unknown bucket.

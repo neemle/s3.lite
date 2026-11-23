@@ -39,12 +39,12 @@ use crate::ports::object::{
     BucketPrefix, CopyPartSpec, CopySpec, ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs,
     ListVersionsArgs, ObjectLayer, ObjectRef, PartRef, PartsPage, ReadRequest, UploadRef,
 };
-use crate::cmd::object_api_interface::check_precondition_fn::CheckPreconditionFn;
-use crate::cmd::object_api_interface::eval_metadata_fn::EvalMetadataFn;
-use crate::cmd::object_api_interface::eval_retention_bypass_fn::EvalRetentionBypassFn;
-use crate::cmd::object_api_interface::get_object_info_fn::GetObjectInfoFn;
-use crate::cmd::object_api_interface::expiration_options::ExpirationOptions;
-use crate::cmd::object_api_interface::transition_options::TransitionOptions;
+use crate::cmd::object_api_interface::CheckPreconditionFn;
+use crate::cmd::object_api_interface::EvalMetadataFn;
+use crate::cmd::object_api_interface::EvalRetentionBypassFn;
+use crate::cmd::object_api_interface::GetObjectInfoFn;
+use crate::cmd::object_api_interface::ExpirationOptions;
+use crate::cmd::object_api_interface::TransitionOptions;
 
 // ObjectOptions represents object options for ObjectLayer object operations
 #[derive(Clone, Default)]

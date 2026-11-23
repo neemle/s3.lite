@@ -8,8 +8,8 @@ use crate::metrics::cpu_stats::{AvgStat, TimesStat};
 use crate::site_replication::ReplicateInfo;
 use s3lite_kernel::internal::net::NetDevLine;
 use std::time::SystemTime;
-use crate::metrics::metrics::Metrics;
-use crate::metrics::disk_metric::DiskMetric;
+use crate::metrics::Metrics;
+use crate::metrics::DiskMetric;
 
 // RealtimeMetrics provides realtime metrics.
 // This is intended to be expanded over time to cover more types.

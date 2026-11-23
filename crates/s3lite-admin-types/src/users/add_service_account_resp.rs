@@ -4,7 +4,7 @@ use anyhow::{anyhow, bail};
 use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::users::credentials::Credentials;
+use crate::users::Credentials;
 
 /// AddServiceAccountResp is the response body of the add service account admin call
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

@@ -1,4 +1,6 @@
 //! Unit tests of the Go naming helpers of the decoder.
+use serde_json::Value;
+
 use super::*;
 use serde_json::json;
 

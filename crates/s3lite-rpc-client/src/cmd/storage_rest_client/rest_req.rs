@@ -49,7 +49,7 @@ use s3lite_types::reloc::erasure::{BitrotVerifier, WalkDirOptions};
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::reloc::misc::EMPTY_DISK_ID;
-use crate::cmd::storage_rest_client::values::Values;
+use crate::cmd::storage_rest_client::Values;
 
 /// What a storage REST call sends: the query values and an optional body of `length` bytes (-1 when unknown).
 pub struct RestReq {

@@ -13,10 +13,10 @@ use std::str::FromStr;
 #[cfg(feature = "amqp")]
 use crate::internal::event::target::amqp::amqp_uri_2::{amqp_block, dial_amqp, is_amqp_closed_err};
 #[cfg(feature = "amqp")]
-use crate::internal::event::target::amqp::amqp_connection::AmqpConnection;
+use crate::internal::event::target::amqp::AmqpConnection;
 #[cfg(feature = "amqp")]
-use crate::internal::event::target::amqp::amqp_channel::AmqpChannel;
-use crate::internal::event::target::amqp::amqp_args::AMQPArgs;
+use crate::internal::event::target::amqp::AmqpChannel;
+use crate::internal::event::target::amqp::AMQPArgs;
 
 // AMQPTarget - AMQP target
 #[cfg(feature = "amqp")]

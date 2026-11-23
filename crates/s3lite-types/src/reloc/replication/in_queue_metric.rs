@@ -10,7 +10,7 @@ use regex::Regex;
 use s3lite_kernel::domain::kernel::units;
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
-use crate::reloc::replication::q_stat::QStat;
+use crate::reloc::replication::QStat;
 
 // InQueueMetric holds queue stats for replication
 // TODO(port): msgp short names (cq/aq/pq) are accepted as aliases only

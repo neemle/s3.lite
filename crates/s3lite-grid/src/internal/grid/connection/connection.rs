@@ -1,3 +1,4 @@
+use crate::internal::grid::connection::into_err::IntoErr;
 use s3lite_msgp as msgp;
 use crate::pkg::net as xnet;
 use crate::internal::grid::grid::{
@@ -33,7 +34,6 @@ use crate::internal::grid::errors::MuxProtoError;
 use crate::internal::grid::stream::Stream;
 use anyhow::anyhow;
 use s3lite_types::cmd::byte_pool::{get_byte_buffer, get_byte_buffer_cap, put_byte_buffer};
-use crate::internal::grid::connection::msgp;
 use crate::internal::grid::panics::panic_text;
 use tokio::io::AsyncWriteExt;
 use crate::internal::grid::debug::{
@@ -41,13 +41,13 @@ use crate::internal::grid::debug::{
     DEBUG_SET_CLIENT_PING_DURATION, DEBUG_SET_CONN_PING_DURATION, DEBUG_SHUTDOWN, DebugMsg,
 };
 use crate::internal::grid::connection::grid_log::{counting_hook, err_disconnected, is_secure_host};
-use crate::internal::grid::connection::map_of::MapOf;
-use crate::internal::grid::connection::ws::ws;
-use crate::internal::grid::connection::conn_runtime::ConnRuntime;
-use crate::internal::grid::connection::conn_debug::ConnDebug;
-use crate::internal::grid::connection::subroute::Subroute;
-use crate::internal::grid::connection::constants::STATE_CONNECTED;
-use crate::internal::grid::connection::connection_params::ConnectionParams;
+use crate::internal::grid::connection::MapOf;
+use crate::internal::grid::connection::ws;
+use crate::internal::grid::connection::ConnRuntime;
+use crate::internal::grid::connection::ConnDebug;
+use crate::internal::grid::connection::Subroute;
+use crate::internal::grid::connection::STATE_CONNECTED;
+use crate::internal::grid::connection::ConnectionParams;
 
 // A Connection is a remote connection.
 // There is no distinction externally whether the connection was initiated from

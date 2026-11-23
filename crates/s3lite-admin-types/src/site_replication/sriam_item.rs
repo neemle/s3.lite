@@ -6,12 +6,12 @@ use crate::users::{AddOrUpdateUserReq, GroupAddRemove, GroupDesc, UserInfo, admi
 use crate::gomap::GoMap;
 use std::time::Duration;
 use crate::prelude::Result;
-use crate::site_replication::sr_policy_mapping::SRPolicyMapping;
-use crate::site_replication::sriam_user::SRIAMUser;
-use crate::site_replication::sr_group_info::SRGroupInfo;
-use crate::site_replication::sr_svc_acc_change::SRSvcAccChange;
-use crate::site_replication::srsts_credential::SRSTSCredential;
-use crate::site_replication::ilm_expiry_rule::ILMExpiryRule;
+use crate::site_replication::SRPolicyMapping;
+use crate::site_replication::SRIAMUser;
+use crate::site_replication::SRGroupInfo;
+use crate::site_replication::SRSvcAccChange;
+use crate::site_replication::SRSTSCredential;
+use crate::site_replication::ILMExpiryRule;
 
 /// SRIAMItem - represents an IAM object that will be copied to a peer.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

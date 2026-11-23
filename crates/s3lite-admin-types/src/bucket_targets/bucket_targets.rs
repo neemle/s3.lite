@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use crate::users::{ser_go_time, str_newtype};
 use crate::{Credentials, LatencyStat};
-use crate::bucket_targets::bucket_target::BucketTarget;
+use crate::bucket_targets::BucketTarget;
 
 /// BucketTargets represents a slice of bucket targets by type and endpoint
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

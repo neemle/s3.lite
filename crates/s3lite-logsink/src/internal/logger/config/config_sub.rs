@@ -14,7 +14,7 @@ use crate::pkg::env;
 use std::time::Duration;
 use s3lite_time::{SignedDuration, parse_signed_duration};
 use crate::internal::logger::config::config_webhook::{legacy_audit_webhook_config, legacy_logger_webhook_config, lookup_audit_kafka_config, lookup_audit_webhook_config, lookup_logger_webhook_config};
-use crate::internal::logger::config::config::Config;
+use crate::internal::logger::config::Config;
 
 pub(super) fn parse_http_timeout(value: &str) -> Result<Duration> {
     let http_timeout_val = parse_signed_duration(value)?;

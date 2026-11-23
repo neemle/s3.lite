@@ -24,8 +24,8 @@ use crate::cmd::admin_handlers::constants::{SPEED_TEST_BEAT, STATUS_FORBIDDEN, S
 use crate::cmd::admin_handlers::params_heal::{drive_speed_test_opts, get_aggregated_background_heal_state, is_allowed_rw_access, net_perf_duration, object_speed_frames};
 use crate::cmd::admin_handlers::object_perf::{cleanup_object_perf_bucket, console_log_kind, drive_speed_frames, extract_trace_options, get_server_info, make_object_perf_bucket, should_trace, spawn_console_encoder, validate_obj_perf_options};
 use crate::cmd::admin_handlers::info_fetch::{fetch_health_info, health_deadline, health_info_frames, initial_health_info};
-use crate::cmd::admin_handlers::perf_lock::PerfLock;
-use crate::cmd::admin_handlers::object_speed_params::ObjectSpeedParams;
+use crate::cmd::admin_handlers::PerfLock;
+use crate::cmd::admin_handlers::ObjectSpeedParams;
 
 impl AdminAPIHandlers {
 /// Takes the namespace lock `name` of the meta bucket for a speed test; the reply of the caller when it is not free.

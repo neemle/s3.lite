@@ -20,7 +20,7 @@ use crate::admin_types::logger::log;
 use std::sync::LazyLock;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::s3_client::pkg::set;
-use crate::cmd::admin_handlers::metrics_params::MetricsParams;
+use crate::cmd::admin_handlers::MetricsParams;
 
 /// The metrics of a streaming reply: one JSON report per interval until `n` reports are sent or the client is gone.
 pub(crate) struct MetricsStream {

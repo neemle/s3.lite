@@ -1,6 +1,6 @@
 #![warn(unused_must_use)]
 
-mod admin_duration_ns;
+pub(crate) mod admin_duration_ns;
 mod constants;
 mod service_type_impls;
 mod arn;

@@ -12,7 +12,7 @@ use s3lite_api::internal::config::notify;
 use s3lite_time::Timestamp;
 use s3lite_api::s3_client::pkg::set;
 use std::future::Future;
-use crate::cmd::server_main::initialize_server::set_global_internode_interface;
+use crate::cmd::server_main::set_global_internode_interface;
 
 // cli
 
@@ -118,7 +118,7 @@ pub(crate) fn merge_server_ctxt_from_config_file(config_file: &str, ctxt: &mut S
 }
 
 /// The pools of a version 1 config file: the list of arguments of each pool.
-fn pools_of_config_v1(reader: &[u8], set_drive_count: u64) -> Result<Vec<PoolArgs>> {
+pub(crate) fn pools_of_config_v1(reader: &[u8], set_drive_count: u64) -> Result<Vec<PoolArgs>> {
     let cf_v1: config::ServerConfigV1 = serde_yaml_ng::from_slice(reader)?;
 
     let mut pools = Vec::with_capacity(cf_v1.pools.len());
@@ -132,7 +132,7 @@ fn pools_of_config_v1(reader: &[u8], set_drive_count: u64) -> Result<Vec<PoolArg
 }
 
 /// The pools of a version 2 config file: the arguments and the set drive count of each pool (the environment wins).
-fn pools_of_config_v2(reader: &[u8], set_drive_count: u64) -> Result<Vec<PoolArgs>> {
+pub(crate) fn pools_of_config_v2(reader: &[u8], set_drive_count: u64) -> Result<Vec<PoolArgs>> {
     let cf: config::ServerConfig = serde_yaml_ng::from_slice(reader)?;
 
     let mut pools = Vec::with_capacity(cf.pools.len());
@@ -185,7 +185,7 @@ pub(crate) fn server_handle_cmd_args(app: App, ctxt: ServerCtxt) -> BootResult<(
 }
 
 /// Check and load the TLS certificates and the Root CAs.
-fn load_tls_and_root_c_as(app: App) -> BootResult<()> {
+pub(crate) fn load_tls_and_root_c_as(app: App) -> BootResult<()> {
     // Check and load TLS certificates.
     let (public_certs, tls_certs, is_tls) = get_tls_config(app).or_boot_error("Unable to load the TLS configuration")?;
     *app.cells.rt.public_certs.write() = public_certs;
@@ -207,7 +207,7 @@ fn load_tls_and_root_c_as(app: App) -> BootResult<()> {
 }
 
 /// Create the endpoints of the layout and record the setup type they make.
-fn setup_server_endpoints(app: App, ctxt: &ServerCtxt) -> BootResult<()> {
+pub(crate) fn setup_server_endpoints(app: App, ctxt: &ServerCtxt) -> BootResult<()> {
     let (endpoints, setup_type) = s3lite_services::envs::types_env::with_endpoint_ctx(&app.life, &app.cells.rt, |server| create_server_endpoints(&app.cells.rt.srv_addr.read(), &ctxt.layout.pools, ctxt.layout.legacy, server))
         .or_boot_error("Invalid command line arguments")?;
     *app.cells.rt.endpoints.write() = endpoints;
@@ -220,7 +220,7 @@ fn setup_server_endpoints(app: App, ctxt: &ServerCtxt) -> BootResult<()> {
 }
 
 /// A distributed setup cannot let the system choose the port of the server (the other nodes could not find it).
-fn require_fixed_port(dynamic_port: bool, distributed: bool, address: &str) -> BootResult<()> {
+pub(crate) fn require_fixed_port(dynamic_port: bool, distributed: bool, address: &str) -> BootResult<()> {
     if dynamic_port && distributed {
         return Err(BootError::fatal(format!("Invalid --address=\"{address}\", port '0' is not allowed in a distributed erasure coded setup"), RequestError::InvalidArgument));
     }
@@ -228,7 +228,7 @@ fn require_fixed_port(dynamic_port: bool, distributed: bool, address: &str) -> B
 }
 
 /// The transports to the other nodes and to the remote targets, the proxy endpoints and the forwarder over them.
-fn setup_transports(app: App, ctxt: &ServerCtxt) {
+pub(crate) fn setup_transports(app: App, ctxt: &ServerCtxt) {
     // allow transport to be HTTP/1.1 for proxying.
     *app.infra.internode_transport.write() = Some(new_internode_http_transport(app.host_ports(), ctxt.max_idle_conns_per_host as i32)());
     *app.repl.remote_target_transport.write() = Some(new_remote_target_http_transport(app.host_ports(), false)());

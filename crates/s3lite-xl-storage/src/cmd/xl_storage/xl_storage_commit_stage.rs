@@ -58,10 +58,10 @@ use s3lite_ports::ports::storage::{FileSlice, RenameMove, StoragePath, VersionLo
 use s3lite_logger::internal::logger::ReqInfoPtr;
 use std::collections::HashSet;
 use uuid::Uuid;
-use crate::cmd::xl_storage::constants::XL_STORAGE_FORMAT_FILE_BACKUP;
+use crate::cmd::xl_storage::XL_STORAGE_FORMAT_FILE_BACKUP;
 use crate::cmd::xl_storage::err_error::ctx_canceled_err;
-use crate::cmd::xl_storage::xl_storage::XlStorage;
-use crate::cmd::xl_storage::write_spec::WriteSpec;
+use crate::cmd::xl_storage::XlStorage;
+use crate::cmd::xl_storage::WriteSpec;
 use crate::cmd::xl_storage::rename_state::RenameState;
 
 impl XlStorage {

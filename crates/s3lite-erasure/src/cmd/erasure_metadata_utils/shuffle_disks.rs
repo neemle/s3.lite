@@ -9,7 +9,7 @@ use crate::prelude::Error;
 use std::collections::HashMap;
 use std::sync::Arc;
 use s3lite_ctx::Ctx;
-use crate::cmd::erasure_metadata_utils::reduce_errs::shuffle_with_dist;
+use crate::cmd::erasure_metadata_utils::shuffle_with_dist;
 
 // shuffleDisks - shuffle input disks slice depending on the
 // erasure distribution. Return shuffled slice of disks with

@@ -7,7 +7,7 @@ use crate::prelude::Result;
 use std::collections::HashMap;
 use crate::pkg::encrypt::ServerSide;
 use crate::transport::{IntoClientTransport, TransportHandle};
-use crate::types::error_response::ErrorResponse;
+use crate::types::ErrorResponse;
 
 /// ToErrorResponse - Returns parsed ErrorResponse struct from body and
 /// http headers.

@@ -10,13 +10,13 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use crate::internal::{event, logger, once, store};
 use std::path::Path;
-use crate::internal::event::target::redis::redis_args::RedisArgs;
+use crate::internal::event::target::redis::RedisArgs;
 #[cfg(feature = "redis")]
-use crate::internal::event::target::redis::redis_conn::RedisConn;
+use crate::internal::event::target::redis::RedisConn;
 #[cfg(feature = "redis")]
-use crate::internal::event::target::redis::redis_pool::RedisPool;
+use crate::internal::event::target::redis::RedisPool;
 #[cfg(feature = "redis")]
-use crate::internal::event::target::redis::redis_target::RedisTarget;
+use crate::internal::event::target::redis::RedisTarget;
 
 // NewRedisTarget - creates new Redis target.
 #[cfg(feature = "redis")]

@@ -22,7 +22,7 @@ use std::time::Duration;
 use crate::internal::{config, logger, mountinfo};
 use crate::cmd::SetupType::{DistErasureSetupType, ErasureSDSetupType, ErasureSetupType};
 use crate::cmd::setup_type::SetupType;
-use crate::cmd::endpoint::endpoint_type::EndpointType;
+use crate::cmd::endpoint::EndpointType;
 
 impl std::fmt::Display for Endpoint {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

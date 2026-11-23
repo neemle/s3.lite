@@ -1,3 +1,4 @@
+use crate::cmd::xl_storage_disk_id_check::rename_move_paths::RenameMovePaths;
 use crate::internal::ioutil as xioutil;
 use crate::cmd::xl_storage::{ByteRange, DeleteVersionReq, MetaTarget, SyncFileSource, VolumePath, XlStorage};
 use s3lite_types::cmd::{
@@ -35,9 +36,9 @@ use s3lite_types::reloc::usage_cache::DataUsageCache;
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use crate::domain::kernel::pathx;
 use crate::cmd::xl_storage_disk_id_check::disk_health::{ctx_err, no_size};
-use crate::cmd::xl_storage_disk_id_check::xl_storage_disk_id_check::XlStorageDiskIDCheck;
-use crate::cmd::xl_storage_disk_id_check::async_read_to_read::AsyncReadToRead;
-use crate::cmd::xl_storage_disk_id_check::read_to_async_read::ReadToAsyncRead;
+use crate::cmd::xl_storage_disk_id_check::XlStorageDiskIDCheck;
+use crate::cmd::xl_storage_disk_id_check::AsyncReadToRead;
+use crate::cmd::xl_storage_disk_id_check::ReadToAsyncRead;
 
 /// The local drive: every call first checks the disk ID against the one remembered, is counted and timed, and runs
 /// under the deadline of the drive.

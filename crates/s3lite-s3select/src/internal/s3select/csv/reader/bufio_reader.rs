@@ -16,7 +16,7 @@ use crate::internal::s3select::csv::record::Record;
 use crate::internal::s3select::csv::recordtransform::RecordTransform;
 use s3lite_errkit::Shared;
 use crate::internal::s3select::sql;
-use crate::internal::s3select::csv::reader::bufio_err::BufioErr;
+use crate::internal::s3select::csv::reader::BufioErr;
 
 /// bufio.Reader - only the parts used here (ReadSlice and Read).
 pub(crate) struct BufioReader {

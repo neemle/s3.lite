@@ -10,8 +10,8 @@ use std::collections::HashMap;
 use crate::internal::hash::crc::CRC64_TABLE;
 use crate::internal::hash::reader::ERR_INVALID_CHECKSUM;
 use crate::internal::hash::checksum::constants::{BASE_TYPE_MASK, CHECKSUM_CRC32, CHECKSUM_CRC32_C, CHECKSUM_CRC64_NVME, CHECKSUM_FULL_OBJECT, CHECKSUM_INCLUDES_MULTIPART, CHECKSUM_INVALID, CHECKSUM_MULTIPART, CHECKSUM_NONE, CHECKSUM_SHA1, CHECKSUM_SHA256, CHECKSUM_TRAILING};
-use crate::internal::hash::checksum::crc_kind::CrcKind;
-use crate::internal::hash::checksum::crc_hasher::CrcHasher;
+use crate::internal::hash::checksum::CrcKind;
+use crate::internal::hash::checksum::CrcHasher;
 
 // ChecksumType contains information about the checksum type.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

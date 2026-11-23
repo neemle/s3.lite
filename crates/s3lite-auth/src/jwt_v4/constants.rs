@@ -6,14 +6,14 @@ use std::any::Any;
 use s3lite_time::Timestamp;
 use anyhow::anyhow;
 use serde_json::{Map, Value};
-use crate::jwt_v4::jwt_error::JwtError;
-use crate::jwt_v4::crypto::crypto;
-use crate::jwt_v4::signing_method_2::SigningMethod;
+use crate::jwt_v4::JwtError;
+use crate::jwt_v4::crypto;
+use crate::jwt_v4::SigningMethod;
 use crate::jwt_v4::signing_method_fn::SigningMethodFn;
-use crate::jwt_v4::signing_method_hmac::SigningMethodHMAC;
-use crate::jwt_v4::signing_method_rsa::SigningMethodRSA;
-use crate::jwt_v4::signing_method_ecdsa::SigningMethodECDSA;
-use crate::jwt_v4::signing_method_ed25519::SigningMethodEd25519;
+use crate::jwt_v4::SigningMethodHMAC;
+use crate::jwt_v4::SigningMethodRSA;
+use crate::jwt_v4::SigningMethodECDSA;
+use crate::jwt_v4::SigningMethodEd25519;
 
 // ---------------------------------------------------------------------------------------------
 // Errors

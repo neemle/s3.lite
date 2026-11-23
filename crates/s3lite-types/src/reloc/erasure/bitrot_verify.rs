@@ -31,10 +31,10 @@ use crate::reloc::msgp_read::{read_field, read_map_fields};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use crate::reloc::erasure::constants::{BITROT_ALGORITHMS, HIGHWAY_HASH256_S, VERSION_PURGE_STATUS_KEY};
-use crate::reloc::erasure::bitrot_hash::BitrotHash;
-use crate::reloc::erasure::bitrot_algorithm::BitrotAlgorithm;
-use crate::reloc::erasure::bitrot_verifier::BitrotVerifier;
-use crate::reloc::erasure::bitrot_stream_spec::BitrotStreamSpec;
+use crate::reloc::erasure::BitrotHash;
+use crate::reloc::erasure::BitrotAlgorithm;
+use crate::reloc::erasure::BitrotVerifier;
+use crate::reloc::erasure::BitrotStreamSpec;
 
 // 1970 used for special cases when xlmeta.version == 0
 

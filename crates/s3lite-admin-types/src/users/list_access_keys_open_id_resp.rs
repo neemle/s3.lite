@@ -4,7 +4,7 @@ use anyhow::{anyhow, bail};
 use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::users::open_id_user_access_keys::OpenIDUserAccessKeys;
+use crate::users::OpenIDUserAccessKeys;
 
 /// ListAccessKeysOpenIDResp is the response body of the list access keys call for OpenID.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

@@ -20,9 +20,9 @@ use crate::admin_types::logger::log;
 use std::sync::LazyLock;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::s3_client::pkg::set;
-use crate::cmd::admin_handlers::object_perf::get_server_info;
+use crate::cmd::admin_handlers::get_server_info;
 use crate::cmd::admin_handlers::info_fetch::{get_kubernetes_info, get_tls_info};
-use crate::cmd::admin_handlers::report_anonymizer::ReportAnonymizer;
+use crate::cmd::admin_handlers::ReportAnonymizer;
 
 /// The gathering of the health report: a section at a time, this node and its peers, and the report written to the
 /// stream every time it has grown.

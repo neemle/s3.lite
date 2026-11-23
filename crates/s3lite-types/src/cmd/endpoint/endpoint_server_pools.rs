@@ -22,11 +22,11 @@ use std::time::Duration;
 use crate::internal::{config, logger, mountinfo};
 use crate::cmd::SetupType::{DistErasureSetupType, ErasureSDSetupType, ErasureSetupType};
 use crate::cmd::setup_type::SetupType;
-use crate::cmd::endpoint::endpoint_type::EndpointType;
-use crate::cmd::endpoint::node::Node;
-use crate::cmd::endpoint::endpoint::Endpoint;
+use crate::cmd::endpoint::EndpointType;
+use crate::cmd::endpoint::Node;
+use crate::cmd::endpoint::Endpoint;
 use crate::cmd::endpoint::endpoint_endpoints::peer_serves_port;
-use crate::cmd::endpoint::pool_endpoints::PoolEndpoints;
+use crate::cmd::endpoint::PoolEndpoints;
 
 // EndpointServerPools - list of list of endpoints
 #[derive(Clone, Default)]

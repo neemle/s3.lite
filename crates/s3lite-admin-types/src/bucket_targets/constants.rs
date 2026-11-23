@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use crate::users::{ser_go_time, str_newtype};
 use crate::{Credentials, LatencyStat};
-use crate::bucket_targets::target_update_type::TargetUpdateType;
+use crate::bucket_targets::TargetUpdateType;
 
 /// ReplicationService specifies replication service
 pub const REPLICATION_SERVICE: ServiceType = ServiceType::from_static("replication");

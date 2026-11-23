@@ -37,7 +37,7 @@ use crate::cmd::xl_storage_delete_marker::delete_marker_metadata;
 use crate::domain::types::typed_errors::RequestError;
 use crate::cmd::xl_storage_format_v2::constants::{XL_HEADER, XL_HEADER_VERSION, XL_META_VERSION, XL_VERSION_CURRENT};
 use crate::cmd::xl_storage_format_v2::sys_meta::{append_meta_crc, meta_data_pool_get, meta_data_pool_put};
-use crate::cmd::xl_storage_format_v2::xl_meta_v2::XlMetaV2;
+use crate::cmd::xl_storage_format_v2::XlMetaV2;
 
 impl XlMetaV2 {
 /// AppendTo will marshal the data in z and append it to the provided slice.

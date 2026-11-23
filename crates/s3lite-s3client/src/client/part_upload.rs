@@ -1,4 +1,4 @@
-use crate::client::upload_ref::UploadRef;
+use crate::client::UploadRef;
 
 /// One part `Core.PutObjectPart` uploads: the upload it belongs to, its number, the reader and the size (`-1`: unknown, buffered).
 pub struct PartUpload<'a, R> {

@@ -58,11 +58,11 @@ use s3lite_ports::ports::storage::{FileSlice, RenameMove, StoragePath, VersionLo
 use s3lite_logger::internal::logger::ReqInfoPtr;
 use std::collections::HashSet;
 use uuid::Uuid;
-use crate::cmd::xl_storage::constants::ALMOST_FILLED_PERCENT;
+use crate::cmd::xl_storage::ALMOST_FILLED_PERCENT;
 use crate::cmd::xl_storage::format_xl::{check_path_length, is_valid_volname, refresh_disk_info};
-use crate::cmd::xl_storage::error_glob::map_os_error;
-use crate::cmd::xl_storage::xl_storage::XlStorage;
-use crate::cmd::xl_storage::direct_write::DirectWrite;
+use crate::cmd::xl_storage::map_os_error;
+use crate::cmd::xl_storage::XlStorage;
+use crate::cmd::xl_storage::DirectWrite;
 
 // newXLStorageDiskInfoCache initializes the DiskInfo cache of a set up xlStorage.
 pub(super) fn new_xl_storage_disk_info_cache(storage: &Arc<XlStorage>) {

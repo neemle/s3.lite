@@ -7,7 +7,7 @@ use std::fmt;
 use std::sync::Arc;
 
 /// An integer visitor that fails with its own message (not serde's "invalid value").
-struct Fails;
+pub(super) struct Fails;
 
 impl<'de> Visitor<'de> for Fails {
     type Value = ();

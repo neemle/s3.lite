@@ -12,10 +12,10 @@ use crate::internal::event::target::mqtt::STORE_PREFIX;
 use crate::internal::event::target::outcome::existing_only;
 use std::sync::Arc;
 use crate::internal::{event, logger, once, store};
-use crate::internal::event::target::kafka::kafka_conn::parse_kafka_version;
-use crate::internal::event::target::kafka::kafka_args_tls::KafkaArgsTLS;
-use crate::internal::event::target::kafka::kafka_args_sasl::KafkaArgsSASL;
-use crate::internal::event::target::kafka::kafka_args_producer::KafkaArgsProducer;
+use crate::internal::event::target::kafka::parse_kafka_version;
+use crate::internal::event::target::kafka::KafkaArgsTLS;
+use crate::internal::event::target::kafka::KafkaArgsSASL;
+use crate::internal::event::target::kafka::KafkaArgsProducer;
 
 // KafkaArgs - Kafka target arguments.
 // Go json leaves a missing or null key at its zero value (the pre-KV config.json holds "brokers":null)

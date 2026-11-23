@@ -12,7 +12,7 @@ use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use futures::future::BoxFuture;
-use crate::cmd::metacache_stream::walk_dir_writer::WalkDirWriter;
+use crate::cmd::metacache_stream::WalkDirWriter;
 use crate::cmd::metacache_stream::shared_writer_inner::SharedWriterInner;
 
 // WriterState is where a metacache writer is in its life: its output is only turned into a stream by the first write.

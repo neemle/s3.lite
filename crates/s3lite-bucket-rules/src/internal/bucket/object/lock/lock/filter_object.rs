@@ -10,7 +10,6 @@ use crate::internal::{amztime, logger};
 use crate::domain::kernel::global_context::GLOBAL_CONTEXT;
 use std::collections::HashMap;
 use chrono::Utc;
-use crate::internal::bucket::object::lock::lock::ntp_clock::utc_now_ntp;
 use crate::internal::bucket::object::lock::lock::constants::{AMZ_OBJECT_LOCK_LEGAL_HOLD, AMZ_OBJECT_LOCK_MODE, AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE};
 use crate::internal::bucket::object::lock::lock::lock_object::{get_object_legal_hold_meta, get_object_retention_meta};
 

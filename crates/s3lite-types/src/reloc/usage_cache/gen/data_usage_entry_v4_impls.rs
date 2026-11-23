@@ -1,3 +1,4 @@
+use crate::reloc::usage_cache::DataUsageEntryV4;
 use crate::prelude::{Error, Result};
 use crate::reloc::usage_cache::msgp;
 use std::collections::HashMap;

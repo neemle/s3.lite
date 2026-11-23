@@ -10,8 +10,8 @@ use tokio_util::sync::CancellationToken;
 use crate::domain::kernel::bpool;
 use s3lite_sysio::disk;
 use s3lite_rt::io::IoCloser;
-use crate::internal::ioutil::ioutil::copy_deadline::new_aligned_byte_pool;
-use crate::internal::ioutil::ioutil::aligned_byte_pool::AlignedBytePool;
+use crate::internal::ioutil::ioutil::new_aligned_byte_pool;
+use crate::internal::ioutil::ioutil::AlignedBytePool;
 
 // Block sizes constant.
 pub const SMALL_BLOCK: usize = 32 * 1024;

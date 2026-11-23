@@ -1,4 +1,4 @@
-use crate::client::upload_ref::UploadRef;
+use crate::client::UploadRef;
 
 /// One part of a multipart upload that is read from a reader: which part and how many bytes.
 pub(super) struct PartSlice<'a> {

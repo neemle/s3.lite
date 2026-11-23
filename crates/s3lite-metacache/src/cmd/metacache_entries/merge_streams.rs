@@ -18,7 +18,7 @@ use crate::domain::kernel::pathx;
 use crate::pkg::console;
 use futures::future::BoxFuture;
 use tokio::sync::mpsc::{Receiver, Sender};
-use crate::cmd::metacache_entries::meta_cache_entry::MetaCacheEntry;
+use crate::cmd::metacache_entries::MetaCacheEntry;
 
 // The channels of a merge: the sorted `inputs` are merged into `output` and an entry is kept when `read_quorum` inputs
 // carry it.

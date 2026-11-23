@@ -5,8 +5,8 @@ use std::cell::RefCell;
 use crate::vendor::participle;
 use crate::vendor::participle::{engine, lexer};
 use engine::{Conv, FieldDef, StructDef};
-use crate::internal::s3select::sql::parser::expression::Expression;
-use crate::internal::s3select::sql::parser::cast_type::CastType;
+use crate::internal::s3select::sql::parser::Expression;
+use crate::internal::s3select::sql::parser::CastType;
 
 // CastFunc represents CAST sql function
 #[derive(Debug, Clone)]

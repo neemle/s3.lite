@@ -10,12 +10,12 @@ use s3lite_s3client::pkg::set;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use crate::reloc::iam::constants::{IAM_CONFIG_GROUPS_PREFIX, IAM_CONFIG_POLICIES_PREFIX, IAM_CONFIG_POLICY_DBSTS_USERS_PREFIX, IAM_CONFIG_POLICY_DB_GROUPS_PREFIX, IAM_CONFIG_POLICY_DB_PREFIX, IAM_CONFIG_POLICY_DB_SERVICE_ACCOUNTS_PREFIX, IAM_CONFIG_POLICY_DB_USERS_PREFIX, IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX, IAM_CONFIG_STS_PREFIX, IAM_CONFIG_USERS_PREFIX, IAM_GROUP_MEMBERS_FILE, IAM_IDENTITY_FILE, IAM_POLICY_FILE, REG_USER, STATUS_ENABLED, STS_USER, SVC_USER};
-use crate::reloc::iam::user_identity::UserIdentity;
-use crate::reloc::iam::group_info::GroupInfo;
-use crate::reloc::iam::mapped_policy::MappedPolicy;
-use crate::reloc::iam::mapped_policy_map::MappedPolicyMap;
-use crate::reloc::iam::policy_doc::PolicyDoc;
-use crate::reloc::iam::iam_user_type::IAMUserType;
+use crate::reloc::iam::UserIdentity;
+use crate::reloc::iam::GroupInfo;
+use crate::reloc::iam::MappedPolicy;
+use crate::reloc::iam::MappedPolicyMap;
+use crate::reloc::iam::PolicyDoc;
+use crate::reloc::iam::IAMUserType;
 
 // cmd::UTCNow: the current time in UTC.
 pub(super) fn utc_now() -> Timestamp {
@@ -41,7 +41,7 @@ pub fn get_mapped_policy_path(name: &str, user_type: IAMUserType, is_group: bool
     }
 }
 
-fn go_null_vec<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<String>, D::Error> {
+pub(crate) fn go_null_vec<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<String>, D::Error> {
     use serde::Deserialize;
     Option::<Vec<String>>::deserialize(deserializer).map(Option::unwrap_or_default)
 }
@@ -69,7 +69,7 @@ pub fn new_mapped_policy(policy: &str) -> MappedPolicy {
     MappedPolicy { version: 1, policies: policy.to_string(), updated_at: utc_now(), ..Default::default() }
 }
 
-pub(in super::super) fn iam_store_is_zero(value: &i64) -> bool {
+pub(crate) fn iam_store_is_zero(value: &i64) -> bool {
     *value == 0
 }
 

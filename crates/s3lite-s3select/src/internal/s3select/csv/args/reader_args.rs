@@ -3,7 +3,7 @@ use crate::prelude::Result;
 use serde::Deserialize;
 use crate::internal::s3select::xmldecode::{Decoder, Token, XmlErr};
 use crate::internal::s3select::csv::args::constants::{DEFAULT_COMMENT_CHARACTER, DEFAULT_FIELD_DELIMITER, DEFAULT_QUOTE_CHARACTER, DEFAULT_RECORD_DELIMITER};
-use crate::internal::s3select::csv::args::file_header_info::FileHeaderInfo;
+use crate::internal::s3select::csv::args::FileHeaderInfo;
 use crate::internal::s3select::csv::args::nonempty_char::{set_first_char, set_if_nonempty, single_char_or};
 use crate::internal::s3select::csv::args::sub_reader_args_de::SubReaderArgsDe;
 

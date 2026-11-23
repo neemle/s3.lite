@@ -1,7 +1,7 @@
 use crate::internal::s3select::comperr::CompErr;
 use std::io::Read;
 use crate::internal::s3select::lz4frame::constants::{P1, P2, P3, P4, P5};
-use crate::internal::s3select::lz4frame::xxh32::Xxh32;
+use crate::internal::s3select::lz4frame::Xxh32;
 
 // the errors the select classifier lists (select.go) carry the sentinel identity, the rest are plain
 pub(super) fn listed(text: String) -> CompErr {

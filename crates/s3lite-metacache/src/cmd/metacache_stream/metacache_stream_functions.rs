@@ -12,19 +12,19 @@ use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use futures::future::BoxFuture;
-use crate::cmd::metacache_stream::s2_stream_writer::S2StreamWriter;
-use crate::cmd::metacache_stream::s2_stream_reader::S2StreamReader;
-use crate::cmd::metacache_stream::walk_dir_writer::WalkDirWriter;
-use crate::cmd::metacache_stream::bytes_buffer_writer::BytesBufferWriter;
+use crate::cmd::metacache_stream::S2StreamWriter;
+use crate::cmd::metacache_stream::S2StreamReader;
+use crate::cmd::metacache_stream::WalkDirWriter;
+use crate::cmd::metacache_stream::BytesBufferWriter;
 use crate::cmd::metacache_stream::shared_writer_inner::SharedWriterInner;
 use crate::cmd::metacache_stream::writer_state::WriterState;
-use crate::cmd::metacache_stream::metacache_writer::MetacacheWriter;
-use crate::cmd::metacache_stream::metacache_msgp_reader::MetacacheMsgpReader;
-use crate::cmd::metacache_stream::metacache_reader::MetacacheReader;
-use crate::cmd::metacache_stream::metacache_block_writer::MetacacheBlockWriter;
-use crate::cmd::metacache_stream::metacache_next_block_fn::MetacacheNextBlockFn;
+use crate::cmd::metacache_stream::MetacacheWriter;
+use crate::cmd::metacache_stream::MetacacheMsgpReader;
+use crate::cmd::metacache_stream::MetacacheReader;
+use crate::cmd::metacache_stream::MetacacheBlockWriter;
+use crate::cmd::metacache_stream::MetacacheNextBlockFn;
 use crate::cmd::metacache_stream::block_pipeline::BlockPipeline;
-use crate::cmd::metacache_stream::metacache_block::MetacacheBlock;
+use crate::cmd::metacache_stream::MetacacheBlock;
 
 // The stream is an S2 stream (vendor::s2, byte-compatible with klauspost/compress/s2: Go readers accept it
 // and this reader accepts Go output incl. S2-only blocks). msgp is replaced by rmp (a stand-in).

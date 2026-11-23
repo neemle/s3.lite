@@ -13,7 +13,7 @@ use std::io::Read;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::replication;
 use chrono::{TimeZone, Utc};
-use crate::internal::bucket::lifecycle::lifecycle::object_opts::ObjectOpts;
+use crate::internal::bucket::lifecycle::lifecycle::ObjectOpts;
 
 /// What the object being evaluated looks like at the moment it is evaluated.
 pub(super) struct EvalCtx<'a> {

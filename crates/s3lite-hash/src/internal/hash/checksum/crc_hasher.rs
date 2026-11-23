@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use crate::internal::hash::crc::CRC64_TABLE;
 use crate::internal::hash::reader::ERR_INVALID_CHECKSUM;
 use crate::internal::hash::checksum::algorithm_checksum::crc64_update;
-use crate::internal::hash::checksum::crc_kind::CrcKind;
+use crate::internal::hash::checksum::CrcKind;
 
 // The CRC of everything written so far (zero before the first write).
 #[derive(Clone)]

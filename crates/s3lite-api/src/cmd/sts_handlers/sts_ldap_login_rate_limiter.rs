@@ -17,8 +17,8 @@ use crate::internal::config::identity::openid;
 use crate::admin_types;
 use s3lite_ctx::Ctx;
 use sha2::{Digest, Sha256};
-use crate::cmd::sts_handlers::sts_ldap_login_reservation::StsLDAPLoginReservation;
-use crate::cmd::sts_handlers::sts_ldap_login_key_limiter_set::StsLDAPLoginKeyLimiterSet;
+use crate::cmd::sts_handlers::StsLDAPLoginReservation;
+use crate::cmd::sts_handlers::StsLDAPLoginKeyLimiterSet;
 
 // stsLDAPLoginRateLimiter throttles LDAP STS logins per source IP. It does not
 // bucket by username on purpose: a username-keyed bucket is shared across all

@@ -10,8 +10,8 @@ use crate::pkg::policy;
 use crate::admin_types;
 use crate::internal::config::{etcd, storageclass};
 use crate::internal::config::identity::openid;
-use crate::cmd::admin_handlers_config_kv::bad_config_err::BadConfigErr;
-use crate::cmd::admin_handlers_config_kv::set_config_result::SetConfigResult;
+use crate::cmd::admin_handlers_config_kv::BadConfigErr;
+use crate::cmd::admin_handlers_config_kv::SetConfigResult;
 
 /// The body of a config call (kv text, at most `maxEConfigJSONSize` bytes).
 pub async fn config_body(call: &mut AdminCall) -> std::result::Result<bytes::Bytes, AdminErr> {

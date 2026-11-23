@@ -6,8 +6,8 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use crate::ldap_server::fake::decode_result::serve;
-use crate::ldap_server::fake::req::Req;
-use crate::ldap_server::fake::handler::Handler;
+use crate::ldap_server::fake::Req;
+use crate::ldap_server::fake::Handler;
 
 /// The accept loop of a server: one thread per connection, every request logged.
 pub(super) struct Acceptor {

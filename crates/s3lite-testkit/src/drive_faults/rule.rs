@@ -15,8 +15,8 @@ use s3lite_types::reloc::usage_cache::DataUsageCache;
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use std::sync::Arc;
 use tokio::io::{AsyncRead, AsyncWrite};
-use crate::drive_faults::op::Op;
-use crate::drive_faults::drive_hook::DriveHook;
+use crate::drive_faults::Op;
+use crate::drive_faults::DriveHook;
 
 /// What a rule does to the calls it matches.
 #[derive(Clone)]

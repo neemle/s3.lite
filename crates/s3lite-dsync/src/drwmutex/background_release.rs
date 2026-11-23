@@ -10,8 +10,8 @@ use rand::RngExt;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
-use crate::drwmutex::release_lock::release_all;
-use crate::drwmutex::release_target::ReleaseTarget;
+use crate::drwmutex::release_all;
+use crate::drwmutex::ReleaseTarget;
 
 // Everything the background unlock task needs: the lockers, who owns the locks and how to wait between the attempts.
 pub(super) struct BackgroundRelease {

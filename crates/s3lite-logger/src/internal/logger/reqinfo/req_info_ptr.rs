@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use crate::internal::auth;
 use s3lite_ctx::Ctx;
-use crate::internal::logger::reqinfo::key_val::KeyVal;
-use crate::internal::logger::reqinfo::req_info_2::ReqInfo;
+use crate::internal::logger::reqinfo::KeyVal;
+use crate::internal::logger::reqinfo::ReqInfo;
 
 /// Go `logger.GetReqInfo(ctx).SetTags(...)` -- GetReqInfo returns `Option<Arc<ReqInfo>>` here; these are the
 /// nil-tolerant method forwards on that pointer.

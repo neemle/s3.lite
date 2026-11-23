@@ -14,10 +14,10 @@ use base64::Engine;
 use highway::HighwayHash;
 use std::collections::HashMap;
 use crate::internal::event::target::json_bytes;
-use crate::internal::event::target::elasticsearch::ctx::Ctx;
+use crate::internal::event::target::elasticsearch::Ctx;
 #[cfg(feature = "elasticsearch")]
 use crate::internal::event::target::elasticsearch::es_document::es_block;
-use crate::internal::event::target::elasticsearch::elasticsearch_args::ElasticsearchArgs;
+use crate::internal::event::target::elasticsearch::ElasticsearchArgs;
 
 // ES Client definitions and methods
 

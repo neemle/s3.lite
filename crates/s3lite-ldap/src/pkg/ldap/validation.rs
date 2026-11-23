@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 use std::fmt;
 use std::time::Duration;
-use crate::pkg::ldap::constants::CONFIG_OK;
-use crate::pkg::ldap::result_kind::ResultKind;
+use crate::pkg::ldap::CONFIG_OK;
+use crate::pkg::ldap::ResultKind;
 
 /// Validation returns feedback on the configuration. The `Suggestion` field needs to be "printed" for friendly
 /// display (it can contain escaped newlines `\n`).

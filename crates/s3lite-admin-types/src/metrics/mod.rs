@@ -7,7 +7,7 @@ mod cpu_stats;
 #[path = "helpers_tests.rs"]
 mod tests;
 
-mod go_systime;
+pub mod go_systime;
 mod metric_type;
 mod constants;
 mod metrics;

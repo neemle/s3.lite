@@ -8,10 +8,10 @@ use crate::pkg::credentials::credentials::{Provider, Value};
 use crate::types::ErrorResponse;
 use crate::xml;
 use crate::pkg::credentials::providers::constants::{DEFAULT_EXPIRY_WINDOW, STS_VERSION};
-use crate::pkg::credentials::providers::expiry::Expiry;
+use crate::pkg::credentials::providers::Expiry;
 use crate::pkg::credentials::providers::helper_sts::{blocking_http, json_credentials, sts_error, sts_token_request};
-use crate::pkg::credentials::providers::eks_identity::EKSIdentity;
-use crate::pkg::credentials::providers::iam_environment::IamEnvironment;
+use crate::pkg::credentials::providers::EKSIdentity;
+use crate::pkg::credentials::providers::IamEnvironment;
 
 /// A IAM retrieves credentials from the EC2 service, and keeps track if
 /// those credentials are expired.

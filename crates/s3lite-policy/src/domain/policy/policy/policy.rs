@@ -10,10 +10,10 @@ use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use crate::domain::kernel::set;
 use std::io::Read;
-use crate::domain::policy::policy::constants::DEFAULT_VERSION;
-use crate::domain::policy::policy::args::Args;
-use crate::domain::policy::policy::policies_parse::merge_all_policies;
-use crate::domain::policy::policy::decision::Decision;
+use crate::domain::policy::policy::DEFAULT_VERSION;
+use crate::domain::policy::policy::Args;
+use crate::domain::policy::policy::merge_all_policies;
+use crate::domain::policy::policy::Decision;
 
 /// Policy - iam bucket iamp.
 #[derive(Clone, Debug, Default, PartialEq)]

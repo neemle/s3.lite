@@ -25,8 +25,8 @@ use crate::internal::http::server::surface::{
 };
 use crate::internal::http::server::upgrade::{UpgradeSlot, UpgradedConn, UpgradedIo, UpgradedIoAdapter};
 use crate::internal::http::server::constants::{DEFAULT_MAX_HEADER_BYTES, H2_PREFACE};
-use crate::internal::http::server::conn_state::ConnState;
-use crate::internal::http::server::http_server::HttpServer;
+use crate::internal::http::server::ConnState;
+use crate::internal::http::server::HttpServer;
 use crate::internal::http::server::serve_cfg::ServeCfg;
 use crate::internal::http::server::served_conn::ServedConn;
 use crate::internal::http::server::rewind::Rewind;
@@ -34,7 +34,7 @@ use crate::internal::http::server::req_guard::ReqGuard;
 use crate::internal::http::server::conn_info::ConnInfo;
 use crate::internal::http::server::guarded_body::GuardedBody;
 use crate::internal::http::server::shared_incoming::SharedIncoming;
-use crate::internal::http::server::server::Server;
+use crate::internal::http::server::Server;
 
 // 1 * humanize.MiByte
 

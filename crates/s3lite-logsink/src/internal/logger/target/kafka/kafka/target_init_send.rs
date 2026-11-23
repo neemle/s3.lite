@@ -16,7 +16,7 @@ use std::time::Duration;
 use std::path::Path;
 use crate::internal::logger::target::stored::existing_only;
 use crate::internal::logger::target::kafka::kafka::constants::{KAFKA_LOGGER_EXTENSION, STATUS_OFFLINE, STATUS_ONLINE};
-use crate::internal::logger::target::kafka::kafka::target::Target;
+use crate::internal::logger::target::kafka::kafka::Target;
 
 impl Target {
 pub fn validate(&self) -> Result<()> {

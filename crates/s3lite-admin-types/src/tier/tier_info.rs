@@ -2,8 +2,8 @@ use base64::Engine as _;
 use s3lite_time::Timestamp;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use crate::tier::tier_stats::TierStats;
-use crate::tier::daily_tier_stats::DailyTierStats;
+use crate::tier::TierStats;
+use crate::tier::DailyTierStats;
 
 /// TierInfo contains tier name, type and statistics
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

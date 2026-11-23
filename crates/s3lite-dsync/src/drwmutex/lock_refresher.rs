@@ -10,7 +10,7 @@ use rand::RngExt;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
-use crate::drwmutex::cancel_func::CancelFunc;
+use crate::drwmutex::CancelFunc;
 use crate::drwmutex::log_lock::{force_unlock, refresh_lock};
 
 // The refresh of a held lock: every `interval` the lockers are asked whether they still know the lock.

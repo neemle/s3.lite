@@ -10,7 +10,7 @@ use rand::RngExt;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
-use crate::drwmutex::log_lock::is_locked;
+use crate::drwmutex::is_locked;
 
 // Granted - represents a structure of a granted lock.
 #[derive(Debug, Clone, Default)]

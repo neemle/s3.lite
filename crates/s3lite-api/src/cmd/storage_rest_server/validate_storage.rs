@@ -22,12 +22,12 @@ use chrono::{TimeZone, Utc};
 use futures::TryStreamExt;
 use http::{Method, StatusCode};
 use crate::cmd::storage_rest_server::constants::{DEFAULT_SKEW_TIME, ROUTES};
-use crate::cmd::storage_rest_server::storage_rest_server::StorageRESTServer;
+use crate::cmd::storage_rest_server::StorageRESTServer;
 use crate::cmd::storage_rest_server::drive_error_report::DriveErrorReport;
-use crate::cmd::storage_rest_server::grid_resp::GridResp;
+use crate::cmd::storage_rest_server::GridResp;
 use crate::cmd::storage_rest_server::grid_registration::GridRegistration;
 use crate::cmd::storage_rest_server::drive_starter::DriveStarter;
-use crate::cmd::storage_rest_server::storage_http::StorageHttp;
+use crate::cmd::storage_rest_server::StorageHttp;
 
 // validateStorageRequestToken will validate the token against the provided audience.
 pub(crate) fn validate_storage_request_token(iam: &IamState, token: &str) -> Result<()> {

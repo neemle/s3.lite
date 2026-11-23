@@ -13,7 +13,7 @@ use std::io::Read;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::replication;
 use chrono::{TimeZone, Utc};
-use crate::internal::bucket::lifecycle::lifecycle::lifecycle_event::zero_time;
+use crate::internal::bucket::lifecycle::lifecycle::zero_time;
 
 /// ObjectOpts provides information to deduce the lifecycle actions
 /// which can be triggered on the resultant object.

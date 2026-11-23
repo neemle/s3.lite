@@ -4,8 +4,8 @@ use anyhow::{anyhow, bail};
 use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::users::iam_err_entity::IAMErrEntity;
-use crate::users::iam_err_policy_entity::IAMErrPolicyEntity;
+use crate::users::IAMErrEntity;
+use crate::users::IAMErrPolicyEntity;
 
 /// IAMErrEntities - represents errored out IAM entities while importing.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

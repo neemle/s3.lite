@@ -15,7 +15,7 @@ use crate::request::http_err::{is_http_status_retryable, is_request_error_retrya
 use crate::request::signing::Signing;
 use crate::request::buffered::Buffered;
 use crate::request::attempt::Attempt;
-use crate::request::req_meta::ReqMeta;
+use crate::request::ReqMeta;
 
 pub(in super::super) struct ClientInner {
     pub endpoint_url: URL,

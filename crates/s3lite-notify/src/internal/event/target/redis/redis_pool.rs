@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime};
 use crate::internal::{event, logger, once, store};
 use std::path::Path;
 #[cfg(feature = "redis")]
-use crate::internal::event::target::redis::redis_conn::RedisConn;
+use crate::internal::event::target::redis::RedisConn;
 
 // redigo redis.Pool: a small idle-connection pool (MaxIdle / IdleTimeout / Dial / TestOnBorrow).
 #[cfg(feature = "redis")]

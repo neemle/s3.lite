@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 use s3lite_ctx::Ctx;
-use crate::internal::grid::debug::debug_msg::DebugMsg;
+use crate::internal::grid::debug::DebugMsg;
 
 pub const DEBUG_SHUTDOWN: DebugMsg = DebugMsg(0);
 

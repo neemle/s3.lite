@@ -6,9 +6,9 @@ use std::any::Any;
 use s3lite_time::Timestamp;
 use anyhow::anyhow;
 use serde_json::{Map, Value};
-use crate::jwt_v4::signing_method::encode_segment;
-use crate::jwt_v4::into_key::IntoKey;
-use crate::jwt_v4::signing_method_2::SigningMethod;
+use crate::jwt_v4::encode_segment;
+use crate::jwt_v4::IntoKey;
+use crate::jwt_v4::SigningMethod;
 
 // ---------------------------------------------------------------------------------------------
 // Token

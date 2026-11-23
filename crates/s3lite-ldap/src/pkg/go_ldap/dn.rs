@@ -7,7 +7,7 @@ use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
-use crate::pkg::go_ldap::relative_dn::RelativeDN;
+use crate::pkg::go_ldap::RelativeDN;
 
 /// DN - a distinguished name made of RDNs (most specific first, as written).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]

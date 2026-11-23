@@ -17,7 +17,7 @@ use crate::internal::s3select::sql::value::{
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
-use crate::internal::s3select::sql::evaluate::err_like::json_to_value;
+use crate::internal::s3select::sql::evaluate::json_to_value;
 
 impl JSONPath {
 pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {

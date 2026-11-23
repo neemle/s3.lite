@@ -19,7 +19,7 @@ use crate::domain::kernel::roundtrip::{DEFAULT_TRANSPORT, RoundTripper};
 use tokio_util::task::TaskTracker;
 use crate::internal::logger::target::stored::existing_only;
 use crate::internal::logger::target::http::http::queue_worker::QueueWorker;
-use crate::internal::logger::target::http::http::log_chan::LogChan;
+use crate::internal::logger::target::http::http::LogChan;
 
 // Header names of the webhook request (the http crate owns the full header tables; the values are wire contract).
 pub(super) const CONTENT_TYPE: &str = "Content-Type";

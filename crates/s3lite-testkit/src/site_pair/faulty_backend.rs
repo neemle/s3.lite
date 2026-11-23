@@ -16,7 +16,7 @@ use tokio::net::TcpListener;
 use tokio::task::{JoinHandle, JoinSet};
 use tonic::Status;
 use tower::Service;
-use crate::site_pair::faults::Faults;
+use crate::site_pair::Faults;
 
 /// The site backend of a site behind the faults.
 pub(super) struct FaultyBackend {

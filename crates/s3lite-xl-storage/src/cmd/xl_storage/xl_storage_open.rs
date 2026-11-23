@@ -59,7 +59,7 @@ use s3lite_logger::internal::logger::ReqInfoPtr;
 use std::collections::HashSet;
 use uuid::Uuid;
 use crate::cmd::xl_storage::err_error::write_open_error;
-use crate::cmd::xl_storage::xl_storage::XlStorage;
+use crate::cmd::xl_storage::XlStorage;
 
 impl XlStorage {
 pub(crate) fn open_file(&self, file_path: &str, mode: i32, skip_parent: &str) -> Result<std::fs::File> {

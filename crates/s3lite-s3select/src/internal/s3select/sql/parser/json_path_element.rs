@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use crate::vendor::participle;
 use crate::vendor::participle::{engine, lexer};
 use engine::{Conv, FieldDef, StructDef};
-use crate::internal::s3select::sql::parser::object_key::ObjectKey;
+use crate::internal::s3select::sql::parser::ObjectKey;
 
 // JSONPathElement represents a keypath component
 #[derive(Debug, Clone)]

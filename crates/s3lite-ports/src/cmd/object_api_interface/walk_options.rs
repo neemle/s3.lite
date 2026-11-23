@@ -39,7 +39,7 @@ use crate::ports::object::{
     BucketPrefix, CopyPartSpec, CopySpec, ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs,
     ListVersionsArgs, ObjectLayer, ObjectRef, PartRef, PartsPage, ReadRequest, UploadRef,
 };
-use crate::cmd::object_api_interface::walk_versions_sort_order::WalkVersionsSortOrder;
+use crate::cmd::object_api_interface::WalkVersionsSortOrder;
 
 // WalkOptions provides filtering, marker and other Walk() specific options.
 #[derive(Clone, Default, Serialize, Deserialize)]

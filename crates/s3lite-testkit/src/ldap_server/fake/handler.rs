@@ -5,8 +5,8 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use crate::ldap_server::fake::req::Req;
-use crate::ldap_server::fake::out::Out;
+use crate::ldap_server::fake::Req;
+use crate::ldap_server::fake::Out;
 
 // ------------------------------------------------------------------------------------------------
 // the server

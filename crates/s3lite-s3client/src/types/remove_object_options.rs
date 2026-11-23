@@ -7,7 +7,7 @@ use crate::prelude::Result;
 use std::collections::HashMap;
 use crate::pkg::encrypt::ServerSide;
 use crate::transport::{IntoClientTransport, TransportHandle};
-use crate::types::advanced_remove_options::AdvancedRemoveOptions;
+use crate::types::AdvancedRemoveOptions;
 
 /// RemoveObjectOptions represents options specified by user for RemoveObject call
 #[derive(Debug, Clone, Default)]

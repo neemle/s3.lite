@@ -6,7 +6,7 @@ use crate::users::{AddOrUpdateUserReq, GroupAddRemove, GroupDesc, UserInfo, admi
 use crate::gomap::GoMap;
 use std::time::Duration;
 use crate::prelude::Result;
-use crate::site_replication::q_stat::QStat;
+use crate::site_replication::QStat;
 
 /// InQueueMetric holds stats for objects in replication queue
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]

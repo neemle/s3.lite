@@ -11,12 +11,12 @@ use s3lite_kernel::domain::kernel::units;
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use crate::reloc::replication::constants::{DEFAULT_WINDOW_SIZE, REPLICATION_RESET, REPL_STATUS_REGEX, XFER_RATE_WINDOW};
-use crate::reloc::replication::replicate_target_decision::ReplicateTargetDecision;
-use crate::reloc::replication::version_purge_status_type::VersionPurgeStatusType;
-use crate::reloc::replication::rate_measurement_data::RateMeasurementData;
-use crate::reloc::replication::rate_measurement::RateMeasurement;
-use crate::reloc::replication::xfer_stats::XferStats;
-use crate::reloc::replication::sma::SMA;
+use crate::reloc::replication::ReplicateTargetDecision;
+use crate::reloc::replication::VersionPurgeStatusType;
+use crate::reloc::replication::RateMeasurementData;
+use crate::reloc::replication::RateMeasurement;
+use crate::reloc::replication::XferStats;
+use crate::reloc::replication::SMA;
 
 /// matches k1 with all keys, returns 'true' if one of them matches
 pub fn equals(k1: &str, keys: &[&str]) -> bool {
@@ -109,7 +109,7 @@ pub fn exponential_moving_average(beta_: f64, previous_avg: f64, increment_avg: 
 }
 
 /// Go marshals an integral float64 as `12`, not `12.0`.
-fn ser_go_float<S: serde::Serializer>(value: &f64, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+pub(crate) fn ser_go_float<S: serde::Serializer>(value: &f64, serializer: S) -> std::result::Result<S::Ok, S::Error> {
     if value.fract() == 0.0 && value.abs() < 1e15 { serializer.serialize_i64(*value as i64) } else { serializer.serialize_f64(*value) }
 }
 

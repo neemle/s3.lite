@@ -10,12 +10,12 @@ pub(in super::super) struct Lz4Block {
 }
 
 impl Lz4Block {
-pub(super) fn new() -> Self {
+pub(crate) fn new() -> Self {
         Lz4Block { bytes: Vec::new(), produced: Vec::new() }
     }
 
 /// `literals`, then `length` bytes copied from `offset` bytes back (the bytes before this block are `history`).
-    pub(super) fn sequence(mut self, history: &[u8], literals: &[u8], offset: usize, length: usize) -> Self {
+    pub(crate) fn sequence(mut self, history: &[u8], literals: &[u8], offset: usize, length: usize) -> Self {
         self.bytes.push((literals.len().min(15) as u8) << 4 | (length - 4).min(15) as u8);
         lz4_length_extension(&mut self.bytes, literals.len());
         self.bytes.extend_from_slice(literals);
@@ -31,7 +31,7 @@ pub(super) fn new() -> Self {
     }
 
 /// The closing sequence: literals only. Returns (block, what it decodes to).
-    pub(super) fn finish(mut self, literals: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    pub(crate) fn finish(mut self, literals: &[u8]) -> (Vec<u8>, Vec<u8>) {
         self.bytes.push((literals.len().min(15) as u8) << 4);
         lz4_length_extension(&mut self.bytes, literals.len());
         self.bytes.extend_from_slice(literals);

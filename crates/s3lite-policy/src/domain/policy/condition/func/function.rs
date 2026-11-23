@@ -3,7 +3,7 @@ use crate::domain::policy::condition::datefunc::{
     DateFunc, new_date_equals_func, new_date_greater_than_equals_func, new_date_greater_than_func,
     new_date_less_than_equals_func, new_date_less_than_func, new_date_not_equals_func,
 };
-use crate::domain::policy::condition::decode::functions_from_node;
+use crate::domain::policy::condition::functions_from_node;
 use crate::domain::policy::condition::ipfunc::{IpAddrFunc, parse_ip_address_func, parse_not_ip_address_func};
 use crate::domain::policy::condition::key::{Key, KeySet, new_key_set};
 use crate::domain::policy::condition::name::{
@@ -31,7 +31,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::ops::{Deref, DerefMut};
 use serde::de::Deserializer;
 use serde::ser::Serializer;
-use crate::domain::policy::condition::func::into_function_list::IntoFunctionList;
+use crate::domain::policy::condition::func::IntoFunctionList;
 
 /// Function - a condition function: an operator applied to one key.
 #[derive(Clone, Debug, PartialEq)]

@@ -10,8 +10,8 @@ use s3lite_ctx::Ctx;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio_util::sync::CancellationToken;
 use s3lite_tlskit::config::{};
-use crate::pkg::certs::load_x509_key_pair_func::LoadX509KeyPairFunc;
-use crate::pkg::certs::certificate::Certificate;
+use crate::pkg::certs::LoadX509KeyPairFunc;
+use crate::pkg::certs::Certificate;
 
 // -------------------------------------------------------------------------------------------
 // Manager

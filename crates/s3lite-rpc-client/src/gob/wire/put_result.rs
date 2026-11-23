@@ -2,10 +2,10 @@ use anyhow::{Result, anyhow};
 use std::collections::HashMap;
 use std::io::Read;
 use serde_json::Value;
-use crate::gob::wire::schema::Schema;
-use crate::gob::wire::val::Val;
+use crate::gob::wire::Schema;
+use crate::gob::wire::Val;
 use crate::gob::wire::constants::MAX_MESSAGE;
-use crate::gob::wire::val_json::to_val;
+use crate::gob::wire::to_val;
 
 // ---- primitives ----
 

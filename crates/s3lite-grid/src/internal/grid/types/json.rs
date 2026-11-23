@@ -9,9 +9,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 use crate::internal::bpool;
 use crate::internal::grid::handlers::RoundTripper;
-use crate::internal::grid::types::recycler::Recycler;
+use crate::internal::grid::types::Recycler;
 use crate::internal::grid::types::bytes_msgp::{msgp_append_bytes, msgp_append_nil, msgp_read_bytes_zc, msgp_read_nil_bytes, new_json_pool};
-use crate::internal::grid::types::json_pool::JSONPool;
+use crate::internal::grid::types::JSONPool;
 
 // JSON is a wrapper around a T object that can be serialized.
 // There is an internal value

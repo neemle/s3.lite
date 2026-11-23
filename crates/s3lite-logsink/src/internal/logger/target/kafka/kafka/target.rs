@@ -15,8 +15,8 @@ use anyhow::anyhow;
 use std::time::Duration;
 use std::path::Path;
 use crate::internal::logger::target::stored::existing_only;
-use crate::internal::logger::target::kafka::kafka::log_chan::LogChan;
-use crate::internal::logger::target::kafka::kafka::config::Config;
+use crate::internal::logger::target::kafka::kafka::LogChan;
+use crate::internal::logger::target::kafka::kafka::Config;
 use crate::internal::logger::target::kafka::kafka::entry_value::entry_to_value;
 
 // Target - Kafka target.

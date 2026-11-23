@@ -10,8 +10,8 @@ use rand::RngExt;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
-use crate::drwmutex::options::Options;
-use crate::drwmutex::lock_request::LockRequest;
+use crate::drwmutex::Options;
+use crate::drwmutex::LockRequest;
 
 impl LockAttempt<'_> {
 // The trace line of an attempt.

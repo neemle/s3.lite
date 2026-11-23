@@ -22,9 +22,9 @@ use std::time::Duration;
 use crate::internal::{config, logger, mountinfo};
 use crate::cmd::SetupType::{DistErasureSetupType, ErasureSDSetupType, ErasureSetupType};
 use crate::cmd::setup_type::SetupType;
-use crate::cmd::endpoint::endpoint_type::EndpointType;
-use crate::cmd::endpoint::proxy_endpoint::ProxyEndpoint;
-use crate::cmd::endpoint::endpoint_server_pools::EndpointServerPools;
+use crate::cmd::endpoint::EndpointType;
+use crate::cmd::endpoint::ProxyEndpoint;
+use crate::cmd::endpoint::EndpointServerPools;
 
 // GetProxyEndpoints - get all endpoints that can be used to proxy list request.
 pub fn get_proxy_endpoints(endpoint_server_pools: &EndpointServerPools, transport: Option<Arc<dyn RoundTripper>>) -> Vec<ProxyEndpoint> {

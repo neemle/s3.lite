@@ -7,8 +7,8 @@ use std::fmt;
 use std::collections::HashMap;
 use crate::domain::kernel::net::port_host::{escape_bytes, escape_fragment, join_host_and_port, parse_host, should_escape_path, valid_optional_port};
 use crate::domain::kernel::net::err_conn::path_clean;
-use crate::domain::kernel::net::userinfo::Userinfo;
-use crate::domain::kernel::net::url::URL;
+use crate::domain::kernel::net::Userinfo;
+use crate::domain::kernel::net::URL;
 
 /// ParseQuery parses a URL query string into values (Go url.ParseQuery).
 pub fn parse_query(query: &str) -> HashMap<String, Vec<String>> {

@@ -5,8 +5,8 @@ use std::cell::RefCell;
 use crate::vendor::participle;
 use crate::vendor::participle::{engine, lexer};
 use engine::{Conv, FieldDef, StructDef};
-use crate::internal::s3select::sql::parser::condition_rhs::ConditionRHS;
-use crate::internal::s3select::sql::parser::operand::Operand;
+use crate::internal::s3select::sql::parser::ConditionRHS;
+use crate::internal::s3select::sql::parser::Operand;
 
 // ConditionOperand is a operand followed by an optional operation expression.
 #[derive(Debug, Clone)]

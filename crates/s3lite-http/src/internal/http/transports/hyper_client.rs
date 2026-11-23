@@ -20,6 +20,6 @@ use s3lite_kernel::domain::kernel::roundtrip::{
     body_reader, collect_response, empty_body, full_body, round_trip_ctx,
 };
 use hyper_util::client::legacy::connect::{Connected, Connection};
-use crate::internal::http::transports::transport_connector::TransportConnector;
+use crate::internal::http::transports::TransportConnector;
 
 pub(super) type HyperClient = hyper_util::client::legacy::Client<TransportConnector, ReqBody>;

@@ -10,8 +10,8 @@ use crate::internal::s3select::sql::{
     SimpleFunc, SubstringFunc, TableExpression, TimePart, TrimFunc, TrimWhere, UnaryTerm,
 };
 use crate::vendor::participle::engine;
-use crate::vendor::participle::lexer::lexer;
-use crate::vendor::participle::ctx::Ctx;
+use crate::vendor::participle::lexer;
+use crate::vendor::participle::Ctx;
 use crate::vendor::participle::nesting_unquote::check_nesting;
 
 // ---------------------------------------------------------------------------------------------

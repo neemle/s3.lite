@@ -7,10 +7,10 @@ use crate::internal::s3select::jstream::scratch::Scratch;
 use std::io::Read;
 use crossbeam_channel::{Receiver, Sender, bounded};
 use std::sync::atomic::Ordering;
-use crate::internal::s3select::jstream::decoder::kv::KV;
-use crate::internal::s3select::jstream::decoder::kvs::KVS;
-use crate::internal::s3select::jstream::decoder::decoder::Decoder;
-use crate::internal::s3select::jstream::decoder::decoder_core::DecoderCore;
+use crate::internal::s3select::jstream::decoder::KV;
+use crate::internal::s3select::jstream::decoder::KVS;
+use crate::internal::s3select::jstream::decoder::Decoder;
+use crate::internal::s3select::jstream::decoder::DecoderCore;
 
 /// goMarshalValue appends the encoding/json encoding of v: float64 numbers are printed the way Go does
 /// (`1`, not serde_json's `1.0`), everything else is delegated to serde_json.

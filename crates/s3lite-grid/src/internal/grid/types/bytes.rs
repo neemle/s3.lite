@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 use crate::internal::bpool;
 use crate::internal::grid::handlers::RoundTripper;
-use crate::internal::grid::types::recycler::Recycler;
+use crate::internal::grid::types::Recycler;
 use crate::internal::grid::types::bytes_msgp::{msgp_append_bytes, msgp_append_nil, msgp_read_bytes_zc, msgp_read_nil_bytes};
 use crate::internal::grid::types::constants::{MSGP_ARRAY_HEADER_SIZE, MSGP_NIL_SIZE};
 

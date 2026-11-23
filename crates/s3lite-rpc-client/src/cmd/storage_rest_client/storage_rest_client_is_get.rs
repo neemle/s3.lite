@@ -50,13 +50,13 @@ use s3lite_types::reloc::xl_consts::ReadOptions;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::reloc::misc::EMPTY_DISK_ID;
 use crate::cmd::storage_rest_client::constants::{STORAGE_DISK_INFO_RPC, STORAGE_NS_SCANNER_RPC, STORAGE_STAT_VOL_RPC};
-use crate::cmd::storage_rest_client::storage_resp_body::StorageRespBody;
-use crate::cmd::storage_rest_client::sync_req_body::SyncReqBody;
+use crate::cmd::storage_rest_client::StorageRespBody;
+use crate::cmd::storage_rest_client::SyncReqBody;
 use crate::cmd::storage_rest_client::restore_msgp::{context_with_timeout, forward_scanner_resp, to_storage_err, wait_for_http_response};
-use crate::cmd::storage_rest_client::storage_erase::erase_reader_lifetime;
-use crate::cmd::storage_rest_client::storage_rest_client::StorageRESTClient;
-use crate::cmd::storage_rest_client::rest_req::RestReq;
-use crate::cmd::storage_rest_client::values::Values;
+use crate::cmd::storage_rest_client::erase_reader_lifetime;
+use crate::cmd::storage_rest_client::StorageRESTClient;
+use crate::cmd::storage_rest_client::RestReq;
+use crate::cmd::storage_rest_client::Values;
 
 impl StorageRESTClient {
 // Retrieve location indexes.

@@ -9,9 +9,9 @@ use crate::internal::{event, logger, once, store};
 use crate::internal::event::target::{deliver_stored, log_message};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use crate::internal::event::target::mqtt::mqtt_args::MQTTArgs;
+use crate::internal::event::target::mqtt::MQTTArgs;
 #[cfg(feature = "mqtt")]
-use crate::internal::event::target::mqtt::mqtt_client::MQTTClient;
+use crate::internal::event::target::mqtt::MQTTClient;
 #[cfg(feature = "mqtt")]
 use crate::internal::event::target::mqtt::mqtt_functions::{mqtt_options, spawn_connection_driver, wait_connected};
 

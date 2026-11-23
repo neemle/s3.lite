@@ -38,9 +38,9 @@ use crate::domain::types::typed_errors::RequestError;
 use crate::cmd::xl_storage_format_v2::constants::{DELETE_TYPE, EMPTY_UUID, LEGACY_TYPE, META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, OBJECT_TYPE};
 use crate::cmd::xl_storage_format_v2::sys_meta::{sys_string, uuid_string};
 use crate::cmd::xl_storage_format_v2::bytes_version::{delete_target_bytes, inline_data_key, needs_version_update, set_delete_marker_replication_meta};
-use crate::cmd::xl_storage_format_v2::xl_meta_v2_delete_marker::XlMetaV2DeleteMarker;
-use crate::cmd::xl_storage_format_v2::xl_meta_v2_version::XlMetaV2Version;
-use crate::cmd::xl_storage_format_v2::xl_meta_v2::XlMetaV2;
+use crate::cmd::xl_storage_format_v2::XlMetaV2DeleteMarker;
+use crate::cmd::xl_storage_format_v2::XlMetaV2Version;
+use crate::cmd::xl_storage_format_v2::XlMetaV2;
 use crate::cmd::xl_storage_format_v2::delete_version_ctx::DeleteVersionCtx;
 
 impl XlMetaV2 {

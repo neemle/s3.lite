@@ -7,7 +7,7 @@ use crate::internal::s3select::jstream::scratch::Scratch;
 use std::io::Read;
 use crossbeam_channel::{Receiver, Sender, bounded};
 use std::sync::atomic::Ordering;
-use crate::internal::s3select::jstream::decoder::kv::KV;
+use crate::internal::s3select::jstream::decoder::KV;
 use crate::internal::s3select::jstream::decoder::go_marshal::{go_marshal_key, go_marshal_value};
 
 /// KVS - represents key values in an JSON object

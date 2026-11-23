@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 use crate::domain::kernel::wildcard;
 use std::fmt;
 use std::ops::{Deref, DerefMut};
-use crate::domain::policy::resource::resource_arn_type::ResourceARNType;
+use crate::domain::policy::resource::ResourceARNType;
 
 /// ResourceARNPrefix - resource S3 ARN prefix as per S3 specification.
 pub const RESOURCE_ARN_PREFIX: &str = "arn:aws:s3:::";

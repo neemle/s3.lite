@@ -11,12 +11,12 @@ use crate::internal::event::targetlookup::TargetLookup;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use crate::internal::event::config::s3_key::S3Key;
-use crate::internal::event::config::queue::Queue;
-use crate::internal::event::config::config::Config;
+use crate::internal::event::config::S3Key;
+use crate::internal::event::config::Queue;
+use crate::internal::event::config::Config;
 
 // S3Key.MarshalXML writes nothing for an empty rule list, so the <Filter> element is omitted.
-fn s3_key_is_empty(k: &S3Key) -> bool {
+pub(crate) fn s3_key_is_empty(k: &S3Key) -> bool {
     k.rule_list.is_empty()
 }
 

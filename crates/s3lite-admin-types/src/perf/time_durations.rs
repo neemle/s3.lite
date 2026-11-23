@@ -1,6 +1,6 @@
 use std::time::Duration as StdDuration;
 use serde::{Deserialize, Serialize};
-use crate::perf::timings::Timings;
+use crate::perf::Timings;
 use crate::perf::sorted_durations::SortedDurations;
 
 /// TimeDurations is a list of durations (Go: `type TimeDurations []time.Duration`).

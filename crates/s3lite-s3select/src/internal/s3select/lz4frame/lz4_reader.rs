@@ -2,7 +2,7 @@ use crate::internal::s3select::comperr::CompErr;
 use std::io::Read;
 use crate::internal::s3select::lz4frame::constants::{DESCRIPTOR_RESERVED, ERR_BAD_MAGIC, ERR_BLOCK_CHECKSUM, ERR_BLOCK_SIZE, ERR_DESCRIPTOR, ERR_HEADER_CHECKSUM, ERR_INVALID_SOURCE, MAGIC, MAGIC_LEGACY, SKIP_MAGIC};
 use crate::internal::s3select::lz4frame::listed_plain::{checksum_zero, decode_block, listed, plain, unexpected_eof, word};
-use crate::internal::s3select::lz4frame::xxh32::Xxh32;
+use crate::internal::s3select::lz4frame::Xxh32;
 use crate::internal::s3select::lz4frame::frame::Frame;
 use crate::internal::s3select::lz4frame::st::St;
 use crate::internal::s3select::lz4frame::blk::Blk;

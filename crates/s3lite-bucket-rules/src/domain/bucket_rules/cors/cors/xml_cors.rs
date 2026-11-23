@@ -5,13 +5,13 @@ use quick_xml::events::Event;
 use quick_xml::Reader;
 use std::io::{BufReader, Read};
 use crate::domain::bucket_rules::cors::cors::constants::MAX_XML_DEPTH;
-use crate::domain::bucket_rules::cors::cors::xml_name::XmlName;
-use crate::domain::bucket_rules::cors::cors::config::Config;
-use crate::domain::bucket_rules::cors::cors::rule::Rule;
-use crate::domain::bucket_rules::cors::cors::cors_xml_unknown::CorsXMLUnknown;
-use crate::domain::bucket_rules::cors::cors::cors_xml_value::CorsXMLValue;
-use crate::domain::bucket_rules::cors::cors::config_xml::ConfigXML;
-use crate::domain::bucket_rules::cors::cors::rule_xml::RuleXML;
+use crate::domain::bucket_rules::cors::cors::XmlName;
+use crate::domain::bucket_rules::cors::cors::Config;
+use crate::domain::bucket_rules::cors::cors::Rule;
+use crate::domain::bucket_rules::cors::cors::CorsXMLUnknown;
+use crate::domain::bucket_rules::cors::cors::CorsXMLValue;
+use crate::domain::bucket_rules::cors::cors::ConfigXML;
+use crate::domain::bucket_rules::cors::cors::RuleXML;
 use crate::domain::bucket_rules::cors::cors::x_elem::XElem;
 
 /// supportedMethods are the HTTP methods permitted in an AllowedMethod element.

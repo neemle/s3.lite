@@ -12,8 +12,8 @@ pub(in super::super) const LZ4_SKIPPABLE_MAGIC: u32 = 0x184D_2A50;
 
 // ---- bzip2
 
-pub(super) const BZIP2_MULTI_BLOCK: &[u8] = include_bytes!("../../../tests/fixtures/bzip2/multi_block.bz2");
+pub(super) const BZIP2_MULTI_BLOCK: &[u8] = include_bytes!("../../../../tests/fixtures/bzip2/multi_block.bz2");
 
-pub(super) const BZIP2_MAGIC_IN_BLOCK: &[u8] = include_bytes!("../../../tests/fixtures/bzip2/magic_in_block.bz2");
+pub(super) const BZIP2_MAGIC_IN_BLOCK: &[u8] = include_bytes!("../../../../tests/fixtures/bzip2/magic_in_block.bz2");
 
-pub(super) const BZIP2_SMALL: &[u8] = include_bytes!("../../../tests/fixtures/bzip2/small.bz2");
+pub(super) const BZIP2_SMALL: &[u8] = include_bytes!("../../../../tests/fixtures/bzip2/small.bz2");

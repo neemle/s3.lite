@@ -10,7 +10,7 @@ use crate::site_replication::ReplicateInfo;
 use s3lite_kernel::internal::net::NetDevLine;
 use std::time::SystemTime;
 use crate::metrics::opt_merge::{merge_timed_map, merge_u64_map};
-use crate::metrics::os_metrics_last_minute::OSMetricsLastMinute;
+use crate::metrics::OSMetricsLastMinute;
 
 // OSMetrics contains metrics for OS operations.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

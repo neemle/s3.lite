@@ -6,7 +6,7 @@ use crate::users::{AddOrUpdateUserReq, GroupAddRemove, GroupDesc, UserInfo, admi
 use crate::gomap::GoMap;
 use std::time::Duration;
 use crate::prelude::Result;
-use crate::site_replication::downtime_stat::DowntimeStat;
+use crate::site_replication::DowntimeStat;
 
 /// DowntimeInfo - replication.DowntimeInfo: the link information of a peer
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

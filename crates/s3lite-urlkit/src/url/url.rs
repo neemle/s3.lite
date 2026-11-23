@@ -2,7 +2,7 @@ use crate::escape::{Mode, escape, should_escape, unescape};
 use crate::values::{Values, parse_query_partial};
 use anyhow::{Result, anyhow};
 use std::fmt;
-use crate::url::userinfo::Userinfo;
+use crate::url::Userinfo;
 use crate::url::valid_parse::{parse_text, split_host_port, valid_encoded};
 
 /// A URL represents a parsed URL (technically, a URI reference).

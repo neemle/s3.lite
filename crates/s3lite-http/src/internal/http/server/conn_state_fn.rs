@@ -24,7 +24,7 @@ use crate::internal::http::server::surface::{
     shutdown_reply, surface_for,
 };
 use crate::internal::http::server::upgrade::{UpgradeSlot, UpgradedConn, UpgradedIo, UpgradedIoAdapter};
-use crate::internal::http::server::conn_state::ConnState;
+use crate::internal::http::server::ConnState;
 
 // ConnStateFn - func(conn net.Conn, state http.ConnState); conn is passed as `&dyn Any`
 // so that callers can type-switch (e.g. *deadlineconn.DeadlineConn, *tls.Conn).

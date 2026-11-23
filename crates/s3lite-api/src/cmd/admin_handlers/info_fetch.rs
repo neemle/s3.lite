@@ -20,9 +20,9 @@ use crate::admin_types::logger::log;
 use std::sync::LazyLock;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::s3_client::pkg::set;
-use crate::cmd::admin_handlers::constants::KUBERNETES_VERSION_ENDPOINT;
-use crate::cmd::admin_handlers::report_anonymizer::ReportAnonymizer;
-use crate::cmd::admin_handlers::health_collector::HealthCollector;
+use crate::cmd::admin_handlers::KUBERNETES_VERSION_ENDPOINT;
+use crate::cmd::admin_handlers::ReportAnonymizer;
+use crate::cmd::admin_handlers::HealthCollector;
 
 /// The Kubernetes version the endpoint answers (the error text when it does not answer).
 pub(crate) async fn get_kubernetes_info(dctx: &Ctx, endpoint: &str) -> admin_types::KubernetesInfo {

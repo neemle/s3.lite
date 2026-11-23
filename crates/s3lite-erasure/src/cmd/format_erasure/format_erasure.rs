@@ -25,10 +25,10 @@ use crate::domain::kernel::units;
 use crate::internal::{color, config, logger};
 use crate::internal::config::storageclass;
 use crate::cmd::format_erasure::constants::{FORMAT_BACKEND_ERASURE, FORMAT_BACKEND_ERASURE_SINGLE, FORMAT_ERASURE_VERSION_V1, FORMAT_ERASURE_VERSION_V2, FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1, FORMAT_ERASURE_VERSION_V3, FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V3};
-use crate::cmd::format_erasure::format_erasure_version_detect::FormatErasureVersionDetect;
-use crate::cmd::format_erasure::format_erasure_v1::FormatErasureV1;
-use crate::cmd::format_erasure::format_erasure_v2::FormatErasureV2;
-use crate::cmd::format_erasure::format_erasure_v3::FormatErasureV3;
+use crate::cmd::format_erasure::FormatErasureVersionDetect;
+use crate::cmd::format_erasure::FormatErasureV1;
+use crate::cmd::format_erasure::FormatErasureV2;
+use crate::cmd::format_erasure::FormatErasureV3;
 
 // Returns formatErasure.Erasure.Version
 pub fn new_format_erasure_v3(num_sets: usize, set_len: usize) -> FormatErasureV3 {

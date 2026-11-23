@@ -14,6 +14,7 @@ mod log_target;
 
 pub(crate) use constants::{LOG_SUBSYS, MAX_CONCURRENT_ASYNC_SEND};
 pub use event_target::EventTarget;
+pub use event_target::EventTarget as Target;
 pub use target_store::TargetStore;
 pub use stats::Stats;
 pub use target_stat::TargetStat;

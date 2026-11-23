@@ -74,7 +74,7 @@ fn resolv_conf_defaults_and_limits() {
 // the real Go resolver's answers for scripted DNS replies (tests/fixtures/go_dnssrv/cases.json, scripts/gen_go_dnssrv.sh)
 #[test]
 fn matches_the_go_resolver() {
-    let fx: serde_json::Value = serde_json::from_str(include_str!("../fixtures/go_dnssrv/cases.json")).unwrap();
+    let fx: serde_json::Value = serde_json::from_str(include_str!("../../fixtures/go_dnssrv/cases.json")).unwrap();
     for case in fx.as_array().unwrap() {
         let recs = case["recs"].as_array().cloned().unwrap_or_default();
         let recs: Vec<_> = recs

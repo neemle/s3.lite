@@ -4,7 +4,7 @@ use crate::internal::s3select::lz4frame::constants::{ERR_CONTENT_SIZE, ERR_FRAME
 use crate::internal::s3select::lz4frame::listed_plain::{listed, plain, unexpected_eof};
 use crate::internal::s3select::lz4frame::st::St;
 use crate::internal::s3select::lz4frame::blk::Blk;
-use crate::internal::s3select::lz4frame::lz4_reader::Lz4Reader;
+use crate::internal::s3select::lz4frame::Lz4Reader;
 
 impl Lz4Reader {
 // Frame.CloseR

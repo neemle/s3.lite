@@ -58,10 +58,10 @@ use s3lite_ports::ports::storage::{FileSlice, RenameMove, StoragePath, VersionLo
 use s3lite_logger::internal::logger::ReqInfoPtr;
 use std::collections::HashSet;
 use uuid::Uuid;
-use crate::cmd::xl_storage::format_xl::check_path_length;
+use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::err_error::almost_filled;
 use crate::cmd::xl_storage::error_glob::{convert_access_error, map_os_error};
-use crate::cmd::xl_storage::xl_storage::XlStorage;
+use crate::cmd::xl_storage::XlStorage;
 
 impl XlStorage {
 // StatVol - get volume info.

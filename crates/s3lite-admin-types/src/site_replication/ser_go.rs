@@ -1,4 +1,4 @@
-use crate::site_replication::part_01_site_repl_api_version::SREntityType;
+use crate::site_replication::SREntityType;
 use s3lite_msgp as msgp;
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};

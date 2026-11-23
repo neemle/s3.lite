@@ -11,7 +11,7 @@ use s3lite_time::Timestamp;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{BuildHasher, Hash};
 use std::sync::Arc;
-use crate::codec_helpers::number::Number;
+use crate::codec_helpers::Number;
 
 // ---- wire conversions ----
 

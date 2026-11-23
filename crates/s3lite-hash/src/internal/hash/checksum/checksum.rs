@@ -11,7 +11,7 @@ use crate::internal::hash::crc::CRC64_TABLE;
 use crate::internal::hash::reader::ERR_INVALID_CHECKSUM;
 use crate::internal::hash::checksum::constants::{BINARY_MAX_VARINT_LEN32, CHECKSUM_INCLUDES_MULTIPART, CHECKSUM_INVALID, CHECKSUM_MULTIPART, CHECKSUM_NONE, CHECKSUM_TRAILING};
 use crate::internal::hash::checksum::checksum_read::{binary_put_uvarint, hash_log_if};
-use crate::internal::hash::checksum::checksum_type::ChecksumType;
+use crate::internal::hash::checksum::ChecksumType;
 
 // Checksum is a type and base 64 encoded value.
 #[derive(Clone, Debug, Default, PartialEq)]

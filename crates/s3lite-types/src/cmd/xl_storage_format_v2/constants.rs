@@ -35,10 +35,10 @@ use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
 use crate::cmd::xl_storage_delete_marker::delete_marker_metadata;
 use crate::domain::types::typed_errors::RequestError;
-use crate::cmd::xl_storage_format_v2::version_type::VersionType;
-use crate::cmd::xl_storage_format_v2::erasure_algo::ErasureAlgo;
-use crate::cmd::xl_storage_format_v2::checksum_algo::ChecksumAlgo;
-use crate::cmd::xl_storage_format_v2::xl_flags::XlFlags;
+use crate::cmd::xl_storage_format_v2::VersionType;
+use crate::cmd::xl_storage_format_v2::ErasureAlgo;
+use crate::cmd::xl_storage_format_v2::ChecksumAlgo;
+use crate::cmd::xl_storage_format_v2::XlFlags;
 
 // XL header specifies the format
 pub(crate) static XL_HEADER: [u8; 4] = [b'X', b'L', b'2', b' '];

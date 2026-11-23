@@ -113,7 +113,7 @@ fn a_cache_file_with_a_key_it_does_not_know_still_reads() {
     assert_eq!(cache.info.name, "bucket");
 }
 
-fn busy_entry() -> DataUsageEntry {
+pub(crate) fn busy_entry() -> DataUsageEntry {
     let mut busy = entry(1 << 20, 4);
     busy.children = ["bucket/a".to_string()].into_iter().collect(); // one child: the order of a set is not part of the bytes
     busy.delete_markers = 2;

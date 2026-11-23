@@ -16,7 +16,7 @@ use base64::Engine;
 use hmac::Mac;
 use crate::internal::crypto::hmac_sha256;
 use crate::internal::admin_types;
-use crate::internal::kms::secret_key::secret_key_type::SecretKeyType;
+use crate::internal::kms::secret_key::SecretKeyType;
 use crate::internal::kms::secret_key::constants::{AES256GCM, CHACHA20POLY1305, IV_SIZE, NONCE_SIZE};
 use crate::internal::kms::secret_key::ciphertext_json::CiphertextJSON;
 

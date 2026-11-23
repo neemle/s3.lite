@@ -1,3 +1,5 @@
+use std::time::Duration;
+use std::net::SocketAddr;
 // Unit tests of the resolver internals (child module of dns_srv.rs: they reach its private items).
 use super::*;
 

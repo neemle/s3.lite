@@ -14,7 +14,7 @@ use chrono::Utc;
 use crate::internal::bucket::replication;
 use crate::internal::hash;
 use crate::admin_types;
-use crate::cmd::object_api_datatypes::object_info::ObjectInfo;
+use crate::cmd::object_api_datatypes::ObjectInfo;
 
 // ListObjectsInfo - container for list objects.
 #[derive(Clone, Default, Serialize, Deserialize)]

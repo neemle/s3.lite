@@ -14,9 +14,9 @@ use crate::internal::config::{HelpKV, HelpKVS, KV, KVS};
 use crate::pkg::env;
 use anyhow::anyhow;
 use std::time::Duration;
-use crate::internal::config::identity::plugin::config::id_plugin::new;
-use crate::internal::config::identity::plugin::config::service_rtt_minute_stats::ServiceRTTMinuteStats;
-use crate::internal::config::identity::plugin::config::metrics_inner::MetricsInner;
+use crate::internal::config::identity::plugin::config::new;
+use crate::internal::config::identity::plugin::config::ServiceRTTMinuteStats;
+use crate::internal::config::identity::plugin::config::MetricsInner;
 
 // sync.Mutex embedded in Go struct -> Mutex wrapping the guarded fields
 pub struct PluginMetrics {

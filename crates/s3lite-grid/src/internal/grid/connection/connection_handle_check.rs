@@ -33,7 +33,6 @@ use crate::internal::grid::errors::MuxProtoError;
 use crate::internal::grid::stream::Stream;
 use anyhow::anyhow;
 use s3lite_types::cmd::byte_pool::{get_byte_buffer, get_byte_buffer_cap, put_byte_buffer};
-use crate::internal::grid::connection::msgp;
 use crate::internal::grid::panics::panic_text;
 use tokio::io::AsyncWriteExt;
 use crate::internal::grid::debug::{
@@ -41,9 +40,9 @@ use crate::internal::grid::debug::{
     DEBUG_SET_CLIENT_PING_DURATION, DEBUG_SET_CONN_PING_DURATION, DEBUG_SHUTDOWN, DebugMsg,
 };
 use crate::internal::grid::connection::grid_log::{drain_out_queue, err_disconnected, unix_nano_now, wait_until_true};
-use crate::internal::grid::connection::conn_handle::ConnHandle;
-use crate::internal::grid::connection::connection::Connection;
-use crate::internal::grid::connection::state::State;
+use crate::internal::grid::connection::ConnHandle;
+use crate::internal::grid::connection::Connection;
+use crate::internal::grid::connection::State;
 use crate::internal::grid::connection::constants::{STATE_CONNECTED, STATE_CONNECTION_ERROR, STATE_SHUTDOWN};
 
 impl Connection {

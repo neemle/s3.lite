@@ -18,8 +18,8 @@ use crate::internal::s3select::progress::{ProgressReader, ProgressReaderHandle, 
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
 use crate::internal::s3select::comperr::CompErr;
 use std::io::Read;
-use crate::internal::s3select::select::output_format::OutputFormat;
-use crate::internal::s3select::select::output_serialization::OutputSerialization;
+use crate::internal::s3select::select::OutputFormat;
+use crate::internal::s3select::select::OutputSerialization;
 
 /// Make subtype to avoid recursive UnmarshalXML(): the elements of the request as they are, before the check that
 /// exactly one format is named.

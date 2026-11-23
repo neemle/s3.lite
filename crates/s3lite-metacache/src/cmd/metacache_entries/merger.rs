@@ -18,7 +18,7 @@ use crate::domain::kernel::pathx;
 use crate::pkg::console;
 use futures::future::BoxFuture;
 use tokio::sync::mpsc::{Receiver, Sender};
-use crate::cmd::metacache_entries::meta_cache_entry::MetaCacheEntry;
+use crate::cmd::metacache_entries::MetaCacheEntry;
 use crate::cmd::metacache_entries::merge_entry::merge_cancelled;
 use crate::cmd::metacache_entries::resolver::Resolver;
 use crate::cmd::metacache_entries::terminal_err::TerminalErr;

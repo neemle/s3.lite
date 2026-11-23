@@ -1,10 +1,10 @@
 use s3lite_time::Timestamp;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use crate::internal::bucket::lifecycle::error::errorf_xml::xml_escape;
-use crate::internal::bucket::lifecycle::error::xml_name::XmlName;
-use crate::internal::bucket::lifecycle::error::xml_start_element::XmlStartElement;
-use crate::internal::bucket::lifecycle::error::xml_marshaler::XmlMarshaler;
+use crate::internal::bucket::lifecycle::error::xml_escape;
+use crate::internal::bucket::lifecycle::error::XmlName;
+use crate::internal::bucket::lifecycle::error::XmlStartElement;
+use crate::internal::bucket::lifecycle::error::XmlMarshaler;
 
 /// encoding/xml.Encoder writing into a String.
 #[derive(Default)]

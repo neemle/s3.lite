@@ -6,7 +6,7 @@ use anyhow::{anyhow, bail};
 use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::users::user_auth_info::UserAuthInfo;
+use crate::users::UserAuthInfo;
 
 /// UserInfo carries information about long term users.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

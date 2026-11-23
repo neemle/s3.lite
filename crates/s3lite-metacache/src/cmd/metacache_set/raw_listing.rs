@@ -27,7 +27,7 @@ use tokio::sync::mpsc::Receiver;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::reloc::erasure::WalkDirOptions;
 use anyhow::anyhow;
-use crate::cmd::metacache_set::list_path_raw_options::ListPathRawOptions;
+use crate::cmd::metacache_set::ListPathRawOptions;
 use crate::cmd::metacache_set::raw_round::RawRound;
 
 // RawListing is the state of one `listPathRaw` run.

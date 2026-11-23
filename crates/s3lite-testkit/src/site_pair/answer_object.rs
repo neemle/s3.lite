@@ -16,10 +16,10 @@ use tokio::net::TcpListener;
 use tokio::task::{JoinHandle, JoinSet};
 use tonic::Status;
 use tower::Service;
-use crate::site_pair::faults::Faults;
+use crate::site_pair::Faults;
 use crate::site_pair::body::Body;
 use crate::site_pair::scratch::Scratch;
-use crate::site_pair::site_node::SiteNode;
+use crate::site_pair::SiteNode;
 
 fn answer(status: u16, body: String) -> http::Response<Body> {
     http::Response::builder().status(status).header("content-type", "application/xml").body(Body::new(Full::new(Bytes::from(body)))).unwrap()

@@ -1,5 +1,5 @@
 use std::fmt::Write as _;
-use crate::domain::policy::gojson::node::Node;
+use crate::domain::policy::gojson::Node;
 
 /// K - the value of a JSON node (object members keep their order and duplicates, numbers keep their text).
 #[derive(Clone, Debug, PartialEq)]

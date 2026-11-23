@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use crate::vendor::participle;
 use crate::vendor::participle::{engine, lexer};
 use engine::{Conv, FieldDef, StructDef};
-use crate::internal::s3select::sql::parser::time_part::TimePart;
+use crate::internal::s3select::sql::parser::TimePart;
 
 // ExtractPart is what EXTRACT takes of a timestamp.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

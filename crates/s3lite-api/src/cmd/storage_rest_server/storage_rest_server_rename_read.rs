@@ -21,7 +21,7 @@ use axum::response::{IntoResponse, Response};
 use chrono::{TimeZone, Utc};
 use futures::TryStreamExt;
 use http::{Method, StatusCode};
-use crate::cmd::storage_rest_server::storage_rest_server::StorageRESTServer;
+use crate::cmd::storage_rest_server::StorageRESTServer;
 
 impl StorageRESTServer {
 // CheckPartsHandler - check if a file parts exists.

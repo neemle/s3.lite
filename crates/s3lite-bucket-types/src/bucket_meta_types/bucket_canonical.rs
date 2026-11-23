@@ -34,8 +34,8 @@ use s3lite_crypto::internal::crypto::Type;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_crypto::internal::{crypto, kms};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use crate::bucket_meta_types::bucket_metadata::BucketMetadata;
-use crate::bucket_meta_types::constants::REPLICATED_BUCKET_CONFIGS;
+use crate::bucket_meta_types::BucketMetadata;
+use crate::bucket_meta_types::REPLICATED_BUCKET_CONFIGS;
 use crate::bucket_meta_types::bucket_config::{effective_bucket_versioning, parse_bucket_quota, replicated_bucket_config};
 
 // Validate with the same parsers as Save. Policy's established empty-policy

@@ -9,10 +9,10 @@ use crate::internal::event::target::{EventFormat, deliver_stored, log_unless_off
 use std::path::Path;
 use s3lite_logger::internal::store::Store;
 use crate::internal::event::target::mqtt::STORE_PREFIX;
-use crate::internal::event::target::postgresql::psql_stmt::PsqlStmt;
-use crate::internal::event::target::postgresql::postgre_sql_args::PostgreSQLArgs;
+use crate::internal::event::target::postgresql::PsqlStmt;
+use crate::internal::event::target::postgresql::PostgreSQLArgs;
 #[cfg(feature = "postgres")]
-use crate::internal::event::target::postgresql::postgre_sql_target::PostgreSQLTarget;
+use crate::internal::event::target::postgresql::PostgreSQLTarget;
 
 // Go blocking calls -> async tokio-postgres; bridge with block_on.
 pub(super) fn psql_block<F: std::future::Future>(f: F) -> F::Output {

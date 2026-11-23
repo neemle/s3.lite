@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use crate::vendor::participle;
 use crate::vendor::participle::{engine, lexer};
 use engine::{Conv, FieldDef, StructDef};
-use crate::internal::s3select::sql::parser::operand::Operand;
+use crate::internal::s3select::sql::parser::Operand;
 
 // Compare represents the RHS of a comparison expression
 #[derive(Debug, Clone)]

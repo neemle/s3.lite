@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use crate::vendor::participle;
 use crate::vendor::participle::{engine, lexer};
 use engine::{Conv, FieldDef, StructDef};
-use crate::internal::s3select::sql::parser::and_condition::AndCondition;
+use crate::internal::s3select::sql::parser::AndCondition;
 
 // Grammar for Expression
 //

@@ -11,8 +11,8 @@ use s3lite_kernel::domain::kernel::amztime;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 use s3lite_s3client::pkg::tags;
 use s3lite_s3select::internal::s3select;
-use crate::reloc::ilm::encryption::Encryption;
-use crate::reloc::ilm::metadata_entry::MetadataEntry;
+use crate::reloc::ilm::Encryption;
+use crate::reloc::ilm::MetadataEntry;
 
 // S3Location specifies s3 location that receives result of a restore object request
 #[derive(Debug, Clone, Default, Deserialize)]

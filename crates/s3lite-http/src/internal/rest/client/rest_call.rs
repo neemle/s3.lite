@@ -14,7 +14,7 @@ use crate::internal::rest::log_hook::{rest_log_event, rest_log_once_if};
 use crate::internal::rest::rpc_stats::count_error;
 use anyhow::anyhow;
 use rand::{RngExt, SeedableRng};
-use crate::internal::rest::client::request_body::RequestBody;
+use crate::internal::rest::client::RequestBody;
 
 /// One REST call: the remote method with its query values and, optionally, a body (`length` is its size, -1 when unknown).
 pub struct RestCall<'a> {

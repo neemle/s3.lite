@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 use crate::internal::bpool;
 use crate::internal::grid::handlers::RoundTripper;
-use crate::internal::grid::types::json::JSON;
+use crate::internal::grid::types::JSON;
 
 // JSONPool is a pool for JSON objects that unmarshal into T.
 pub struct JSONPool<T> {

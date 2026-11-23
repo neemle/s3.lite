@@ -25,10 +25,10 @@ use crate::internal::http::server::surface::{
 };
 use crate::internal::http::server::upgrade::{UpgradeSlot, UpgradedConn, UpgradedIo, UpgradedIoAdapter};
 use crate::internal::http::server::server_serve::{http_err_server_closed, rearm_read_deadline};
-use crate::internal::http::server::conn_state::ConnState;
-use crate::internal::http::server::conn_state_fn::ConnStateFn;
-use crate::internal::http::server::http_server::HttpServer;
-use crate::internal::http::server::serve_fn::ServeFn;
+use crate::internal::http::server::ConnState;
+use crate::internal::http::server::ConnStateFn;
+use crate::internal::http::server::HttpServer;
+use crate::internal::http::server::ServeFn;
 
 // Server - extended http.Server supports multiple addresses to serve and enhanced connection handling.
 pub struct Server {

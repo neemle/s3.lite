@@ -19,7 +19,7 @@ use crate::internal::ioutil::{IoCloser, IoReadCloser};
 use crate::internal::s3select::comperr::CompErr;
 use std::io::Read;
 use crate::internal::s3select::select::constants::{BUF_POOL, MAX_RECORD_SIZE};
-use crate::internal::s3select::select::s3_select::S3Select;
+use crate::internal::s3select::S3Select;
 
 /// The output records waiting to be sent (Go keeps a slice with len/cap; the records beyond len are
 /// reused later, so this is a fixed-size Vec of `cap` slots plus an explicit length), the message

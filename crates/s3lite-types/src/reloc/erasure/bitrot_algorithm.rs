@@ -32,8 +32,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use crate::reloc::erasure::constants::{BITROT_ALGORITHMS, BLAKE2B512, HIGHWAY_HASH256, HIGHWAY_HASH256_S, SHA256};
 use crate::reloc::erasure::bitrot_verify::unsupported_bitrot_algorithm;
-use crate::reloc::erasure::highway_bitrot::HighwayBitrot;
-use crate::reloc::erasure::bitrot_hash::BitrotHash;
+use crate::reloc::erasure::HighwayBitrot;
+use crate::reloc::erasure::BitrotHash;
 
 impl BitrotAlgorithm {
 // New returns a new hash.Hash calculating the given bitrot algorithm.

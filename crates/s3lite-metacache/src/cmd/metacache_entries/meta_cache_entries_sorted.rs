@@ -18,10 +18,10 @@ use crate::domain::kernel::pathx;
 use crate::pkg::console;
 use futures::future::BoxFuture;
 use tokio::sync::mpsc::{Receiver, Sender};
-use crate::cmd::metacache_entries::meta_cache_entry::MetaCacheEntry;
+use crate::cmd::metacache_entries::MetaCacheEntry;
 use crate::cmd::metacache_entries::merge_entry::versions_after;
-use crate::cmd::metacache_entries::meta_cache_entries::MetaCacheEntries;
-use crate::cmd::metacache_entries::list_scope::ListScope;
+use crate::cmd::metacache_entries::MetaCacheEntries;
+use crate::cmd::metacache_entries::ListScope;
 use crate::cmd::metacache_entries::object_listing::ObjectListing;
 
 // metaCacheEntriesSorted contains metacache entries that are sorted.

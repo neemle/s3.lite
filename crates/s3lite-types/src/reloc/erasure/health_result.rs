@@ -30,7 +30,7 @@ use std::sync::{Arc, LazyLock};
 use crate::reloc::msgp_read::{read_field, read_map_fields};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::reloc::erasure::health_result_es_health::HealthResultESHealth;
+use crate::reloc::erasure::HealthResultESHealth;
 
 // HealthResult returns the current state of the system, also
 // additionally with any specific heuristic information which

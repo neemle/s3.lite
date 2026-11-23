@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime};
 use crate::internal::{event, logger, once, store};
 use std::path::Path;
 #[cfg(feature = "redis")]
-use crate::internal::event::target::redis::redis_conn::RedisConn;
+use crate::internal::event::target::redis::RedisConn;
 
 // RedisArgs - Redis target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]

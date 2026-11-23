@@ -5,8 +5,8 @@ use s3lite_types::cmd::byte_pool::{get_byte_buffer, put_byte_buffer};
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::time::SystemTime;
-use crate::internal::grid::msg::op::Op;
-use crate::internal::grid::msg::constants::OP_PING;
+use crate::internal::grid::msg::Op;
+use crate::internal::grid::msg::OP_PING;
 
 #[derive(Clone, Debug)]
 pub struct PingMsg {

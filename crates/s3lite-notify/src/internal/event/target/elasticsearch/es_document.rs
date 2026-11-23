@@ -15,11 +15,11 @@ use highway::HighwayHash;
 use std::collections::HashMap;
 use crate::internal::event::target::json_bytes;
 use crate::internal::event::target::elasticsearch::constants::{MAGIC_HIGHWAY_HASH256_KEY, OLDEST_SUPPORTED_MAJOR_VERSION};
-use crate::internal::event::target::elasticsearch::elasticsearch_args::ElasticsearchArgs;
+use crate::internal::event::target::elasticsearch::ElasticsearchArgs;
 #[cfg(feature = "elasticsearch")]
-use crate::internal::event::target::elasticsearch::elasticsearch_target::ElasticsearchTarget;
+use crate::internal::event::target::elasticsearch::ElasticsearchTarget;
 #[cfg(feature = "elasticsearch")]
-use crate::internal::event::target::elasticsearch::es_client_v7::EsClientV7;
+use crate::internal::event::target::elasticsearch::EsClientV7;
 
 // Go blocking calls -> async reqwest; bridge with block_on.
 #[cfg(feature = "elasticsearch")]

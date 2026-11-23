@@ -3,7 +3,7 @@ use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use crate::internal::pubsub::Maskable;
-use crate::trace::trace_type::TraceType;
+use crate::trace::TraceType;
 
 // TraceOS tracing (OS Calls)
 pub const TRACE_OS: TraceType = TraceType(1 << 0);

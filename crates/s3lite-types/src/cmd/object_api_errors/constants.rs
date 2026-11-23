@@ -10,7 +10,7 @@ use s3lite_errkit::Shared;
 use crate::reloc::erasure::DataMovementError;
 use crate::cmd::object_api_errors::object_err::{bucket_err_rules, object_err_rules, quorum_err_rules};
 use crate::cmd::object_api_errors::object_err_rule::ObjectErrRule;
-use crate::cmd::object_api_errors::rq_err_type::RQErrType;
+use crate::cmd::object_api_errors::RQErrType;
 
 // The storage errors toObjectErr converts, in the order they are matched.
 pub(super) static OBJECT_ERR_RULES: std::sync::LazyLock<Vec<ObjectErrRule>> = std::sync::LazyLock::new(|| {

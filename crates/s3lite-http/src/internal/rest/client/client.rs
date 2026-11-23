@@ -15,14 +15,14 @@ use crate::internal::rest::rpc_stats::count_error;
 use anyhow::anyhow;
 use rand::{RngExt, SeedableRng};
 use crate::internal::rest::client::constants::{CLOSED, ERR_CLIENT_CLOSED, LOG_SUBSYS, OFFLINE, ONLINE, STATUS_OK, STATUS_PRECONDITION_FAILED};
-use crate::internal::rest::client::request_body::RequestBody;
-use crate::internal::rest::client::http_request::HttpRequest;
-use crate::internal::rest::client::http_response::HttpResponse;
-use crate::internal::rest::client::http_client::HttpClient;
+use crate::internal::rest::client::RequestBody;
+use crate::internal::rest::client::HttpRequest;
+use crate::internal::rest::client::HttpResponse;
+use crate::internal::rest::client::HttpClient;
 use crate::internal::rest::client::host_port::{attach_body, exponential_backoff_wait, host_with_port, join_path, probe_health, unix_nano, url_values_encode};
-use crate::internal::rest::client::network_error::NetworkError;
-use crate::internal::rest::client::resp_body_monitor::RespBodyMonitor;
-use crate::internal::rest::client::rest_call::RestCall;
+use crate::internal::rest::client::NetworkError;
+use crate::internal::rest::client::RespBodyMonitor;
+use crate::internal::rest::client::RestCall;
 
 /// Client - http based RPC client.
 pub struct Client {

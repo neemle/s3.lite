@@ -5,8 +5,8 @@ use crate::prelude::{Error, Result};
 use std::sync::LazyLock;
 use std::fmt;
 use std::collections::HashMap;
-use crate::domain::kernel::net::port::Port;
-use crate::domain::kernel::net::host::Host;
+use crate::domain::kernel::net::Port;
+use crate::domain::kernel::net::Host;
 use crate::domain::kernel::net::constants::HOST_LABEL_REGEXP;
 
 /// ParsePort - parses string into Port

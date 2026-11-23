@@ -20,7 +20,7 @@ use crate::admin_types::logger::log;
 use std::sync::LazyLock;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::s3_client::pkg::set;
-use crate::cmd::admin_handlers::service_peer_result::ServicePeerResult;
+use crate::cmd::admin_handlers::ServicePeerResult;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "serviceResult")]

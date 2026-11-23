@@ -12,7 +12,7 @@ mod context;
 pub use context::*;
 mod errors;
 pub use errors::*;
-mod kes;
+pub mod kes;
 mod kms;
 pub use kms::*;
 mod secret_key;

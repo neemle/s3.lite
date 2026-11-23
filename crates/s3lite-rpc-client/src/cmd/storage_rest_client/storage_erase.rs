@@ -50,8 +50,8 @@ use s3lite_types::reloc::xl_consts::ReadOptions;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::reloc::misc::EMPTY_DISK_ID;
 use crate::cmd::storage_rest_client::restore_msgp::{context_with_timeout, msgp_decode, to_storage_err};
-use crate::cmd::storage_rest_client::storage_rest_client::StorageRESTClient;
-use crate::cmd::storage_rest_client::msgp_reader::MsgpReader;
+use crate::cmd::storage_rest_client::StorageRESTClient;
+use crate::cmd::storage_rest_client::MsgpReader;
 
 // moved down: shared by the local and the remote drive
 

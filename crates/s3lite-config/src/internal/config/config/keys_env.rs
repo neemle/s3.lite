@@ -9,10 +9,10 @@ use crate::internal::config::constants::{ENV_REGION, ENV_REGION_NAME, ENV_SITE_N
 use crate::prelude::Result;
 use std::io::{BufRead, Read};
 use crate::pkg::env;
-use crate::internal::config::config::err_config_not_found::ErrConfigNotFound;
+use crate::internal::config::config::ErrConfigNotFound;
 use crate::internal::config::config::register_kvs::{error, errorf};
 use crate::internal::config::config::constants_default::{COMMENT, DEFAULT, DEFAULT_KVS, ENABLE, ENABLE_ON, ENV_PREFIX, HELP_SUB_SYS_MAP, KV_SEPARATOR, KV_SPACE_SEPARATOR, SUB_SYSTEMS, SUB_SYSTEMS_SINGLE_TARGETS, SUB_SYSTEM_SEPARATOR};
-use crate::internal::config::config::kvs::KVS;
+use crate::internal::config::config::KVS;
 
 /// Resets every whitespace separated key of `delKeys` in `currKVS` to its default (or drops it without one).
 pub(super) fn del_keys_from(mut curr_kvs: KVS, sub_sys: &str, del_keys: &str) -> Result<KVS> {

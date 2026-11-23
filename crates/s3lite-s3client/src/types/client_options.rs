@@ -7,7 +7,7 @@ use crate::prelude::Result;
 use std::collections::HashMap;
 use crate::pkg::encrypt::ServerSide;
 use crate::transport::{IntoClientTransport, TransportHandle};
-use crate::types::bucket_lookup_type::BucketLookupType;
+use crate::types::BucketLookupType;
 
 /// Transport-erased options kept by the client.
 #[derive(Debug, Clone, Default)]

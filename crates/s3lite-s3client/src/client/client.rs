@@ -14,8 +14,8 @@ use crate::types::{
     RemoveObjectTaggingOptions, RetentionMode, StatObjectOptions, URL, UploadInfo, to_error_response,
 };
 use crate::client::meta_part::{partial_stat, remove_meta, tagging_meta};
-use crate::client::object_ref::ObjectRef;
-use crate::client::object_upload::ObjectUpload;
+use crate::client::ObjectRef;
+use crate::client::ObjectUpload;
 use crate::client::put_args::PutArgs;
 
 /// Client implements Amazon S3 compatible methods. Cheap to clone (shared state).

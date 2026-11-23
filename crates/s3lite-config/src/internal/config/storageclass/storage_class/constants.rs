@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::internal::config;
 use std::sync::LazyLock;
 use crate::pkg::env;
-use crate::internal::config::storageclass::storage_class::log_once_fn::LogOnceFn;
+use crate::internal::config::storageclass::storage_class::LogOnceFn;
 
 // humanize.KiByte
 pub(super) const KI_BYTE: u64 = 1024;

@@ -10,10 +10,10 @@ use crate::prelude::Result;
 use std::time::Duration;
 use std::io::Write;
 use tokio::time::{Instant, interval_at};
-use crate::internal::s3select::message::bytes_buffer::BytesBuffer;
+use crate::internal::s3select::message::BytesBuffer;
 use crate::internal::s3select::message::message_len::{new_error_message, new_progress_message, new_records_message, new_stats_message, next_progress_tick};
 use crate::internal::s3select::message::constants::{BUF_LENGTH, CONTINUATION_MESSAGE, END_MESSAGE};
-use crate::internal::s3select::message::progress_source::ProgressSource;
+use crate::internal::s3select::message::ProgressSource;
 
 pub(crate) struct MessageWriter {
     pub writer: Arc<PMutex<ResponseSink>>,

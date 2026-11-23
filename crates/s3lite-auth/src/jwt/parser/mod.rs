@@ -2,8 +2,8 @@
 
 #![warn(unused_must_use)]
 
-mod jwtgo;
-mod jsonparser;
+pub mod jwtgo;
+pub mod jsonparser;
 mod crypto_hash;
 mod signing_method_hmac;
 mod constants;

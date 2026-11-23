@@ -10,7 +10,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use crate::domain::kernel::set;
 use std::io::Read;
-use crate::domain::policy::policy::default_policy::DefaultPolicy;
+use crate::domain::policy::policy::DefaultPolicy;
 
 /// DefaultVersion - default policy version as per AWS S3 specification.
 pub const DEFAULT_VERSION: &str = "2012-10-17";

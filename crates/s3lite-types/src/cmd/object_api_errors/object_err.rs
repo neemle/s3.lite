@@ -1,3 +1,17 @@
+use super::BucketExists;
+use super::BucketNotEmpty;
+use super::BucketNotFound;
+use super::DataMovementOverwriteErr;
+use super::IncompleteBody;
+use super::InsufficientWriteQuorum;
+use super::MethodNotAllowed;
+use super::ObjectExistsAsDirectory;
+use super::ObjectNameInvalid;
+use super::ObjectNotFound;
+use super::ObjectTooLarge;
+use super::ObjectTooSmall;
+use super::PrefixAccessDenied;
+use super::VersionNotFound;
 use crate::cmd::object_api_datatypes::ObjectInfo;
 use crate::cmd::storage_errors::StorageError;
 use crate::domain::types::erasure_errors::ErasureError;
@@ -8,20 +22,20 @@ use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, decode_dir_object
 use serde::{Deserialize, Serialize};
 use s3lite_errkit::Shared;
 use crate::reloc::erasure::DataMovementError;
-use crate::cmd::object_api_errors::object_info_error::ObjectInfoError;
+use crate::cmd::object_api_errors::ObjectInfoError;
 use crate::cmd::object_api_errors::object_err_builder::ObjectErrBuilder;
 use crate::cmd::object_api_errors::object_err_rule::ObjectErrRule;
 use crate::cmd::object_api_errors::constants::OBJECT_ERR_RULES;
-use crate::cmd::object_api_errors::signature_does_not_match::SignatureDoesNotMatch;
-use crate::cmd::object_api_errors::storage_full::StorageFull;
-use crate::cmd::object_api_errors::slow_down::SlowDown;
-use crate::cmd::object_api_errors::insufficient_read_quorum::InsufficientReadQuorum;
-use crate::cmd::object_api_errors::invalid_range::InvalidRange;
-use crate::cmd::object_api_errors::invalid_upload_id::InvalidUploadID;
-use crate::cmd::object_api_errors::sentinel_wrap::SentinelWrap;
-use crate::cmd::object_api_errors::multipart_checksum_error::MultipartChecksumError;
-use crate::cmd::object_api_errors::pre_condition_failed::PreConditionFailed;
-use crate::cmd::object_api_errors::replication_permission_check::ReplicationPermissionCheck;
+use crate::cmd::object_api_errors::SignatureDoesNotMatch;
+use crate::cmd::object_api_errors::StorageFull;
+use crate::cmd::object_api_errors::SlowDown;
+use crate::cmd::object_api_errors::InsufficientReadQuorum;
+use crate::cmd::object_api_errors::InvalidRange;
+use crate::cmd::object_api_errors::InvalidUploadID;
+use crate::cmd::object_api_errors::SentinelWrap;
+use crate::cmd::object_api_errors::MultipartChecksumError;
+use crate::cmd::object_api_errors::PreConditionFailed;
+use crate::cmd::object_api_errors::ReplicationPermissionCheck;
 
 // ---- porting helpers (no Go counterpart) ----
 // anyhow::Error -> &dyn std::error::Error, used for Go's `Unwrap() error`.

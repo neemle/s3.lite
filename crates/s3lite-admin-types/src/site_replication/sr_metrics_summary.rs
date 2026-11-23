@@ -6,11 +6,11 @@ use crate::users::{AddOrUpdateUserReq, GroupAddRemove, GroupDesc, UserInfo, admi
 use crate::gomap::GoMap;
 use std::time::Duration;
 use crate::prelude::Result;
-use crate::site_replication::worker_stat::WorkerStat;
-use crate::site_replication::in_queue_metric::InQueueMetric;
-use crate::site_replication::repl_proxy_metric::ReplProxyMetric;
-use crate::site_replication::sr_metric::SRMetric;
-use crate::site_replication::counter::Counter;
+use crate::site_replication::WorkerStat;
+use crate::site_replication::InQueueMetric;
+use crate::site_replication::ReplProxyMetric;
+use crate::site_replication::SRMetric;
+use crate::site_replication::Counter;
 
 /// SRMetricsSummary captures summary of replication counts across buckets on site
 /// along with op metrics rollup.

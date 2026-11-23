@@ -37,8 +37,8 @@ use crate::cmd::xl_storage_delete_marker::delete_marker_metadata;
 use crate::domain::types::typed_errors::RequestError;
 use crate::cmd::xl_storage_format_v2::constants::{HIGHWAY_HASH, META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, REED_SOLOMON};
 use crate::cmd::xl_storage_format_v2::sys_meta::{has_reserved_prefix_longer_equal_fold, rfc3339_nano, uuid_string};
-use crate::cmd::xl_storage_format_v2::xl_meta_v2_delete_marker::XlMetaV2DeleteMarker;
-use crate::cmd::xl_storage_format_v2::xl_meta_v2_object::XlMetaV2Object;
+use crate::cmd::xl_storage_format_v2::XlMetaV2DeleteMarker;
+use crate::cmd::xl_storage_format_v2::XlMetaV2Object;
 
 /// Empties the part indexes of the parts that are too small to have had one. Returns whether anything changed.
 pub(super) fn clear_small_part_indices(o2: &mut XlMetaV2Object) -> bool {

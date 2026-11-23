@@ -9,9 +9,9 @@ use crate::internal::config::constants::{ENV_REGION, ENV_REGION_NAME, ENV_SITE_N
 use crate::prelude::Result;
 use std::io::{BufRead, Read};
 use crate::pkg::env;
-use crate::internal::config::config::error_config::ErrorConfig;
-use crate::internal::config::config::err_config_generic::ErrConfigGeneric;
-use crate::internal::config::config::register_kvs::error;
+use crate::internal::config::config::ErrorConfig;
+use crate::internal::config::config::ErrConfigGeneric;
+use crate::internal::config::config::error;
 
 /// ErrConfigNotFound is an error to indicate
 /// that a config parameter is not found

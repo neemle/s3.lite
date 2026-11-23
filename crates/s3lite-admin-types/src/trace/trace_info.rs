@@ -1,13 +1,13 @@
-use crate::trace::go_duration::go_duration;
-use crate::trace::sorted_map::sorted_map;
+use crate::trace::go_duration;
+use crate::trace::sorted_map;
 use crate::info::is_zero_i64;
 use s3lite_time::Timestamp;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use crate::internal::pubsub::Maskable;
-use crate::trace::trace_type::TraceType;
-use crate::trace::trace_http_stats::TraceHTTPStats;
+use crate::trace::TraceType;
+use crate::trace::TraceHTTPStats;
 
 // TraceInfo - represents a trace record, additionally
 // also reports errors if any while listening on trace.

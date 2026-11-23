@@ -6,7 +6,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use crate::ldap_server::fake::decode_result::{entry, substr_match, substring_pattern};
-use crate::ldap_server::fake::entry::Entry;
+use crate::ldap_server::fake::Entry;
 
 // ------------------------------------------------------------------------------------------------
 // filters

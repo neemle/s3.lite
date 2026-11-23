@@ -8,16 +8,16 @@ use crate::site_replication::ReplicateInfo;
 use s3lite_kernel::internal::net::NetDevLine;
 use std::time::SystemTime;
 use crate::metrics::opt_merge::{merge_opt, merge_opt_new};
-use crate::metrics::runtime_metrics::RuntimeMetrics;
-use crate::metrics::scanner_metrics::ScannerMetrics;
-use crate::metrics::disk_metric::DiskMetric;
-use crate::metrics::os_metrics::OSMetrics;
-use crate::metrics::batch_job_metrics::BatchJobMetrics;
-use crate::metrics::site_resync_metrics::SiteResyncMetrics;
-use crate::metrics::net_metrics::NetMetrics;
-use crate::metrics::mem_metrics::MemMetrics;
-use crate::metrics::cpu_metrics::CPUMetrics;
-use crate::metrics::rpc_metrics::RPCMetrics;
+use crate::metrics::RuntimeMetrics;
+use crate::metrics::ScannerMetrics;
+use crate::metrics::DiskMetric;
+use crate::metrics::OSMetrics;
+use crate::metrics::BatchJobMetrics;
+use crate::metrics::SiteResyncMetrics;
+use crate::metrics::NetMetrics;
+use crate::metrics::MemMetrics;
+use crate::metrics::CPUMetrics;
+use crate::metrics::RPCMetrics;
 
 // Metrics contains all metric types.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

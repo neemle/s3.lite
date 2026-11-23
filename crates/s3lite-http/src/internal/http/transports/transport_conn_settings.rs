@@ -21,7 +21,7 @@ use s3lite_kernel::domain::kernel::roundtrip::{
 };
 use hyper_util::client::legacy::connect::{Connected, Connection};
 use crate::internal::http::transports::user_host::{bare_host, is_loopback_host, proxy_tunnel};
-use crate::internal::http::transports::transport_conn::TransportConn;
+use crate::internal::http::transports::TransportConn;
 
 pub(super) struct TransportConnSettings {
     pub(super) dial: DialContext,

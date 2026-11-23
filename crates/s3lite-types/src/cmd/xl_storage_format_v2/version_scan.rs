@@ -36,10 +36,10 @@ use crate::reloc::xl_consts::NULL_VERSION_ID;
 use crate::cmd::xl_storage_delete_marker::delete_marker_metadata;
 use crate::domain::types::typed_errors::RequestError;
 use crate::cmd::xl_storage_format_v2::sys_meta::time_unix_nano;
-use crate::cmd::xl_storage_format_v2::xl_meta_v2_version::XlMetaV2Version;
-use crate::cmd::xl_storage_format_v2::xl_meta_v2_shallow_version::XlMetaV2ShallowVersion;
-use crate::cmd::xl_storage_format_v2::xl_meta_v2::XlMetaV2;
-use crate::cmd::xl_storage_format_v2::file_info_request::FileInfoRequest;
+use crate::cmd::xl_storage_format_v2::XlMetaV2Version;
+use crate::cmd::xl_storage_format_v2::XlMetaV2ShallowVersion;
+use crate::cmd::xl_storage_format_v2::XlMetaV2;
+use crate::cmd::xl_storage_format_v2::FileInfoRequest;
 
 /// The state of the walk over the versions of an xl.meta looking for the requested one.
 pub(super) struct VersionScan {

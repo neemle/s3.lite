@@ -10,8 +10,8 @@ use tokio_util::sync::CancellationToken;
 use crate::domain::kernel::bpool;
 use s3lite_sysio::disk;
 use s3lite_rt::io::IoCloser;
-use crate::internal::ioutil::ioutil::io_write_closer::IoWriteCloser;
-use crate::internal::ioutil::ioutil::copy_deadline::with_deadline;
+use crate::internal::ioutil::ioutil::IoWriteCloser;
+use crate::internal::ioutil::ioutil::with_deadline;
 
 // DeadlineWriter deadline writer with timeout
 pub struct DeadlineWriter {

@@ -11,9 +11,9 @@ use s3lite_kernel::domain::kernel::amztime;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 use s3lite_s3client::pkg::tags;
 use s3lite_s3select::internal::s3select;
-use crate::reloc::ilm::restore_request_type::RestoreRequestType;
-use crate::reloc::ilm::output_location::OutputLocation;
-use crate::reloc::ilm::select_parameters::SelectParameters;
+use crate::reloc::ilm::RestoreRequestType;
+use crate::reloc::ilm::OutputLocation;
+use crate::reloc::ilm::SelectParameters;
 
 // RestoreObjectRequest - xml to restore a transitioned object
 #[derive(Debug, Clone, Default, Deserialize)]

@@ -1,10 +1,10 @@
 use s3lite_time::Timestamp;
 use std::sync::Arc;
 use std::time::Instant;
-use crate::hubs::runtime::config_view::ConfigView;
-use crate::hubs::runtime::config_publisher::ConfigPublisher;
-use crate::hubs::runtime::setting_read::SettingRead;
-use crate::hubs::runtime::setting_write::SettingWrite;
+use crate::hubs::runtime::ConfigView;
+use crate::hubs::runtime::ConfigPublisher;
+use crate::hubs::runtime::SettingRead;
+use crate::hubs::runtime::SettingWrite;
 
 /// A setting that the process state owns and that is published as a snapshot on every change (DOS-106). The read side is
 /// a [`ConfigView`] handed to the services that must not know the process state; the owner keeps the lock-style accessors

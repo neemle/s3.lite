@@ -10,10 +10,10 @@ use crate::prelude::Result;
 use std::time::Duration;
 use std::io::Write;
 use tokio::time::{Instant, interval_at};
-use crate::internal::s3select::message::bytes_buffer::BytesBuffer;
+use crate::internal::s3select::message::BytesBuffer;
 use crate::internal::s3select::message::constants::{BUF_LENGTH, PROGRESS_HEADER, RECORDS_HEADER, STATS_HEADER};
-use crate::internal::s3select::message::progress_source::ProgressSource;
-use crate::internal::s3select::message::message_writer::MessageWriter;
+use crate::internal::s3select::message::ProgressSource;
+use crate::internal::s3select::message::MessageWriter;
 
 /// A message is in the format specified in
 /// https://docs.aws.amazon.com/AmazonS3/latest/API/images/s3select-frame-diagram-frame-overview.png

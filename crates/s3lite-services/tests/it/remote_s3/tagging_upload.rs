@@ -3,10 +3,10 @@ use parking_lot::Mutex;
 use s3lite_testkit::scripted_http::{Fake, Req, Resp};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
-use crate::repl_bed::remote_s3::remote_version::RemoteVersion;
-use crate::repl_bed::remote_s3::upload::Upload;
-use crate::repl_bed::remote_s3::remote_state::RemoteState;
-use crate::repl_bed::remote_s3::call_object::{decoded_body, error, find_version, next_version_id, stored_headers};
+use super::remote_version::RemoteVersion;
+use super::upload::Upload;
+use super::remote_state::RemoteState;
+use super::call_object::{decoded_body, error, find_version, next_version_id, stored_headers};
 
 pub(super) fn get_tagging(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
     let Some(version) = find_version(state, request, key) else {

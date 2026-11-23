@@ -5,7 +5,7 @@ use crate::internal::s3select::sql::value_contrib::timestamp_compare;
 use crate::internal::s3select::sql::errors::err_invalid_data_type;
 use crate::internal::s3select::sql::evaluate::FLOAT_CMP_TOLERANCE;
 use crate::internal::s3select::sql::value::err_float::{csv_array_string, format_float_g, marshal_array_json};
-use crate::internal::s3select::sql::value::value_data::ValueData;
+use crate::internal::s3select::sql::value::ValueData;
 
 // Value represents a value of restricted type reduced from an
 // expression represented by an ASTNode. Only one of the fields is

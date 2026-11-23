@@ -7,7 +7,7 @@ use crate::prelude::Result;
 use std::collections::HashMap;
 use crate::pkg::encrypt::ServerSide;
 use crate::transport::{IntoClientTransport, TransportHandle};
-use crate::types::client_options::ClientOptions;
+use crate::types::ClientOptions;
 
 /// Accepts both `Options{..}` and `&Options{..}` (Go passes `*Options`).
 pub trait IntoOptions {

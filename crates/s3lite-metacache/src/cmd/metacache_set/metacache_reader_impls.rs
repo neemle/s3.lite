@@ -27,7 +27,7 @@ use tokio::sync::mpsc::Receiver;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::reloc::erasure::WalkDirOptions;
 use anyhow::anyhow;
-use crate::cmd::metacache_set::list_path_options::ListPathOptions;
+use crate::cmd::metacache_set::ListPathOptions;
 use crate::cmd::metacache_set::metacache_list::lists_entry;
 
 impl MetacacheReader {

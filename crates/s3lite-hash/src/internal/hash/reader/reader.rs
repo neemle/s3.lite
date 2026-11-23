@@ -17,10 +17,10 @@ use sha2::digest::DynDigest;
 use tokio_util::sync::CancellationToken;
 use crate::internal::{etag, ioutil};
 use std::collections::HashMap;
-use crate::internal::hash::reader::any_reader::AnyReader;
-use crate::internal::hash::reader::plain_reader::PlainReader;
-use crate::internal::hash::reader::reader_state::ReaderState;
-use crate::internal::hash::reader::constants::ERR_INVALID_CHECKSUM;
+use crate::internal::hash::reader::AnyReader;
+use crate::internal::hash::reader::PlainReader;
+use crate::internal::hash::reader::ReaderState;
+use crate::internal::hash::reader::ERR_INVALID_CHECKSUM;
 
 // A Reader wraps an io.Reader and computes the MD5 checksum
 // of the read content as ETag. Optionally, it also computes

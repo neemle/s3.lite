@@ -20,9 +20,9 @@ use tokio_util::task::TaskTracker;
 use crate::internal::logger::target::stored::existing_only;
 use crate::internal::logger::target::http::http::queue_worker::QueueWorker;
 use crate::internal::logger::target::http::http::constants::{LOG_CH_BUFFERS, LOG_CH_LOCK, MAX_WORKERS, MAX_WORKERS_WITH_BATCH_EVENTS, STATUS_OFFLINE};
-use crate::internal::logger::target::http::http::log_chan::LogChan;
-use crate::internal::logger::target::http::http::config::Config;
-use crate::internal::logger::target::http::http::target::Target;
+use crate::internal::logger::target::http::http::LogChan;
+use crate::internal::logger::target::http::http::Config;
+use crate::internal::logger::target::http::http::Target;
 
 // run a future to completion from a blocking (processor) thread.
 pub(super) fn block_on<F: std::future::Future>(f: F) -> F::Output {

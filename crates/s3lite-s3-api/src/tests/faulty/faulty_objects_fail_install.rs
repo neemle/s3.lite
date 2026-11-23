@@ -28,7 +28,7 @@ use s3lite_types::reloc::usage::{DeletedObject, ObjectToDelete};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use crate::tests::faulty::faulty_objects::FaultyObjects;
+use crate::tests::FaultyObjects;
 
 impl FaultyObjects {
 /// Puts a faulty layer over the object layer of the server; the operations see it from the next call on.

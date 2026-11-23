@@ -11,8 +11,8 @@ use crate::admin_types;
 use crate::s3_client::pkg::set;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
-use crate::cmd::healing_tracker::constants::HEALING_TRACKER_FILENAME;
-use crate::cmd::healing_tracker::healing_tracker::HealingTracker;
+use crate::cmd::healing_tracker::HEALING_TRACKER_FILENAME;
+use crate::cmd::healing_tracker::HealingTracker;
 
 // loadHealingTracker will load the healing tracker from the supplied disk.
 // The disk ID will be validated against the loaded one.

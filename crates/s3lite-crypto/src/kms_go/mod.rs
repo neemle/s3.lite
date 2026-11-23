@@ -8,7 +8,7 @@
 mod kes_impl;
 
 mod api_error;
-mod kes;
+pub mod kes;
 
 pub use api_error::ApiError;
 pub(crate) use crate::kms_go::kes_impl::CertificateSource;

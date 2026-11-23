@@ -12,7 +12,7 @@ use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use futures::future::BoxFuture;
-use crate::cmd::metacache_stream::bytes_buffer_writer::BytesBufferWriter;
+use crate::cmd::metacache_stream::BytesBufferWriter;
 
 // MemSink is the in-memory sink the s2 writer compresses into; drain() forwards it to the output.
 pub type MemSink = BytesBufferWriter;

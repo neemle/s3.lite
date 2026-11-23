@@ -17,10 +17,10 @@ use crate::internal::s3select::csv::recordtransform::RecordTransform;
 use s3lite_errkit::Shared;
 use crate::internal::s3select::sql;
 use crate::internal::s3select::csv::reader::shared_rc::SharedRC;
-use crate::internal::s3select::csv::reader::bufio_err::BufioErr;
-use crate::internal::s3select::csv::reader::bufio_reader::BufioReader;
-use crate::internal::s3select::csv::reader::reader::Reader;
-use crate::internal::s3select::csv::reader::new_csv_reader::NewCsvReader;
+use crate::internal::s3select::csv::reader::BufioErr;
+use crate::internal::s3select::csv::reader::BufioReader;
+use crate::internal::s3select::csv::reader::Reader;
+use crate::internal::s3select::csv::reader::NewCsvReader;
 use crate::internal::s3select::csv::reader::constants::{CSV_SPLIT_SIZE, MAX_CHARS_PER_RECORD};
 
 // csvparser

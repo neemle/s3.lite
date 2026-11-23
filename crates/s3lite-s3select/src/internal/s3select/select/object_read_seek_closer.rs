@@ -18,7 +18,7 @@ use crate::internal::s3select::progress::{ProgressReader, ProgressReaderHandle, 
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
 use crate::internal::s3select::comperr::CompErr;
 use std::io::Read;
-use crate::internal::s3select::select::object_segment_reader_fn::ObjectSegmentReaderFn;
+use crate::internal::s3select::select::ObjectSegmentReaderFn;
 
 /// ObjectReadSeekCloser implements ReadSeekCloser interface for reading objects.
 /// It uses a function that returns a io.ReadCloser for the object.

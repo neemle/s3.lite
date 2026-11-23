@@ -4,9 +4,9 @@ use anyhow::{anyhow, bail};
 use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::users::info_service_account_resp::InfoServiceAccountResp;
-use crate::users::open_id_specific_access_key_info::OpenIDSpecificAccessKeyInfo;
-use crate::users::ldap_specific_access_key_info::LDAPSpecificAccessKeyInfo;
+use crate::users::InfoServiceAccountResp;
+use crate::users::OpenIDSpecificAccessKeyInfo;
+use crate::users::LDAPSpecificAccessKeyInfo;
 
 /// InfoAccessKeyResp is the response body of the info access key call
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

@@ -11,7 +11,7 @@ use crate::internal::hash::crc::CRC64_TABLE;
 use crate::internal::hash::reader::ERR_INVALID_CHECKSUM;
 use crate::internal::hash::checksum::constants::{BASE_CHECKSUM_TYPES, CHECKSUM_CRC64_NVME, CHECKSUM_FULL_OBJECT, CHECKSUM_INVALID, CHECKSUM_NONE};
 use crate::internal::hash::checksum::checksum_read::{h_get, new_checksum_header};
-use crate::internal::hash::checksum::checksum_type::ChecksumType;
+use crate::internal::hash::checksum::ChecksumType;
 
 // algorithmChecksum returns the checksum type and value selected by the x-amz-checksum-algorithm header.
 fn algorithm_checksum(headers: &http::HeaderMap) -> (ChecksumType, String) {

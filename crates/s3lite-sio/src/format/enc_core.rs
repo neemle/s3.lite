@@ -1,10 +1,10 @@
 use crate::prelude::Result;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use crate::format::constants::{FINAL_FLAG, HEADER_SIZE, MAX_PAYLOAD_SIZE, VERSION20};
-use crate::format::sio_error::SioError;
-use crate::format::config::Config;
-use crate::format::cipher::Cipher;
-use crate::format::aead::AEAD;
+use crate::format::SioError;
+use crate::format::Config;
+use crate::format::Cipher;
+use crate::format::AEAD;
 
 // ---------------------------------------------------------------------------------------------
 // Transform cores (IO-agnostic state machines)

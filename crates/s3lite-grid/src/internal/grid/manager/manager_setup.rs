@@ -18,7 +18,7 @@ use futures::future::BoxFuture;
 use crate::internal::grid::debug::DebugMsg;
 use crate::internal::grid::errors::MuxProtoError;
 use crate::internal::grid::handlers::{SingleHandlerFn, StreamHandler, make_sub_handler_id, make_zero_sub_handler_id};
-use crate::internal::grid::manager::auth_fn::AuthFn;
+use crate::internal::grid::manager::AuthFn;
 
 // The options a manager cannot work without.
 pub(super) struct ManagerSetup {

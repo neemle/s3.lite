@@ -1,3 +1,4 @@
+use super::STORAGE_METRIC_NAMES;
 use crate::internal::ioutil as xioutil;
 use crate::cmd::xl_storage::{ByteRange, DeleteVersionReq, MetaTarget, SyncFileSource, VolumePath, XlStorage};
 use s3lite_types::cmd::{

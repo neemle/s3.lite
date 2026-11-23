@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use crate::internal::http::listener::raw_conn::RawConn;
+use crate::internal::http::listener::RawConn;
 
 // ControlFn - stand-in for net.ListenConfig.Control / net.Dialer.Control
 // func(network, address string, c syscall.RawConn) error

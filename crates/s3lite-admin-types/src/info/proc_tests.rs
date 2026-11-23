@@ -1,9 +1,4 @@
 //! Unit tests of the process collector against a fixture /proc.
-
-use crate::info::info_time::boot_time;
-use crate::info::info_time::clock_ticks;
-use crate::info::info_time::mem_total;
-use crate::info::info_time::times_total;
 use super::super::sysroot::{block_on, Fixture};
 use super::*;
 

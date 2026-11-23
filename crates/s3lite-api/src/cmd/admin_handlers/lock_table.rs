@@ -20,7 +20,7 @@ use crate::admin_types::logger::log;
 use std::sync::LazyLock;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::s3_client::pkg::set;
-use crate::cmd::admin_handlers::params_heal::lri_to_lock_entry;
+use crate::cmd::admin_handlers::lri_to_lock_entry;
 
 /// The locks of all peers by lock (name and uid): a lock held on several peers is one entry that names them all.
 pub(super) struct LockTable {

@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use crate::internal::{event, logger, once, store};
 use std::path::Path;
-use crate::internal::event::target::webhook::webhook_args::WebhookArgs;
-use crate::internal::event::target::webhook::webhook_target::WebhookTarget;
+use crate::internal::event::target::webhook::WebhookArgs;
+use crate::internal::event::target::webhook::WebhookTarget;
 
 // A client that offers the client certificate of the target to the endpoint. A reqwest::Client cannot be re-configured
 // once built, so a client with the same client-certificate resolver (re-read on every handshake, hence picking up reloads)

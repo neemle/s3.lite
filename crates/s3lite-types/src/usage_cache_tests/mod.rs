@@ -1,5 +1,6 @@
 //! The data-usage cache the scanner keeps per bucket: entries and their tier statistics, the tree operations (replace,
 //! copy, compact, flatten, merge) and the cache file with its older versions.
+use crate::usage_cache_tests::legacy_entry::busy_entry;
 
 mod entry_its;
 mod that_cache;

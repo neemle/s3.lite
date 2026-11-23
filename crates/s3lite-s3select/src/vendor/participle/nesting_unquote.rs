@@ -10,7 +10,7 @@ use crate::internal::s3select::sql::{
     SimpleFunc, SubstringFunc, TableExpression, TimePart, TrimFunc, TrimWhere, UnaryTerm,
 };
 use crate::vendor::participle::engine;
-use crate::vendor::participle::lexer::lexer;
+use crate::vendor::participle::lexer;
 use crate::vendor::participle::constants::{MAX_NESTING, MAX_NOT_RUN};
 
 /// check_nesting rejects a token stream that nests deeper than the parser can recurse. Linear time, so the check

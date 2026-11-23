@@ -17,10 +17,10 @@ use std::collections::HashMap;
 use crate::internal::bpool;
 use std::any::Any;
 use crate::internal::grid::stream::Stream;
-use crate::internal::grid::handlers::remote_err::RemoteErr;
+use crate::internal::grid::handlers::RemoteErr;
 use crate::internal::grid::handlers::remote_err_2::with_trace_param;
-use crate::internal::grid::handlers::round_tripper::RoundTripper;
-use crate::internal::grid::handlers::requester::Requester;
+use crate::internal::grid::handlers::RoundTripper;
+use crate::internal::grid::handlers::Requester;
 
 // SingleHandler is a type safe handler for single roundtrip requests.
 pub struct SingleHandler<Req: RoundTripper, Resp: RoundTripper> {

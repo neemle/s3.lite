@@ -1,7 +1,7 @@
 use s3lite_time::Timestamp;
 use std::sync::Arc;
 use std::time::Instant;
-use crate::hubs::runtime::clock::Clock;
+use crate::hubs::runtime::Clock;
 
 /// The clock of the system.
 #[derive(Debug, Default, Clone, Copy)]

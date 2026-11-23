@@ -18,7 +18,7 @@ use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;
 use s3lite_crypto::internal::crypto;
 use s3lite_hash::internal::hash;
 use s3lite_s3client::pkg::encrypt;
-use crate::object_api_options::opts_put::parse_source_time;
+use crate::object_api_options::parse_source_time;
 
 /// The timestamps and the ETag a trusted replication source sends along with a write (all empty otherwise).
 pub(super) struct ReplicationSource {

@@ -22,9 +22,9 @@ use chrono::{TimeZone, Utc};
 use futures::TryStreamExt;
 use http::{Method, StatusCode};
 use crate::cmd::storage_rest_server::constants::{MAX_APPEND_FILE_PREALLOC, MAX_META_BODY};
-use crate::cmd::storage_rest_server::storage_rest_server::StorageRESTServer;
+use crate::cmd::storage_rest_server::StorageRESTServer;
 use crate::cmd::storage_rest_server::validate_storage::{log_stream_error, strconv_parse_bool, validate_headers};
-use crate::cmd::storage_rest_server::close_notifier::CloseNotifier;
+use crate::cmd::storage_rest_server::CloseNotifier;
 use crate::cmd::storage_rest_server::reply::Reply;
 
 impl StorageRESTServer {

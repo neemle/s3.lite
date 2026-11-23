@@ -1,7 +1,21 @@
 //! PORT OF go-src/cmd/data-usage-cache_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
 //! scripts/msgp_gen.py. The field readers go through the small helpers right below the imports.
-
 #![warn(unused_must_use)]
+
+use crate::reloc::usage_cache::DataUsageCacheV2;
+use crate::reloc::usage_cache::DataUsageCacheV3;
+use crate::reloc::usage_cache::DataUsageCacheV4;
+use crate::reloc::usage_cache::DataUsageCacheV5;
+use crate::reloc::usage_cache::DataUsageCacheV6;
+use crate::reloc::usage_cache::DataUsageCacheV7;
+use crate::reloc::usage_cache::DataUsageEntryV2;
+use crate::reloc::usage_cache::DataUsageEntryV3;
+use crate::reloc::usage_cache::DataUsageEntryV4;
+use crate::reloc::usage_cache::DataUsageEntryV5;
+use crate::reloc::usage_cache::DataUsageEntryV6;
+use crate::reloc::usage_cache::DataUsageEntryV7;
+use crate::reloc::usage_cache::r#gen::read_usage::usage_read_legacy_cache;
+
 
 macro_rules! usage_cache_legacy {
     ($($cache:ident => $entry:ident),* $(,)?) => {

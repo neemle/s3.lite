@@ -2,7 +2,7 @@
 //! `ws.Dialer.Dial` on the client and `ws.UpgradeHTTP` / `HTTPUpgrader.Upgrade` on the server.
 //!
 //! This is the transport shim ("vendor websocket"): no websocket crate is used, the frame layer lives in
-//! `connection::ws` / `part_02_wsutil::wsutil` (ported from gobwas/ws) and only the HTTP/1.1
+//! `connection::ws` / `connection::wsutil` (ported from gobwas/ws) and only the HTTP/1.1
 //! upgrade exchange is implemented here on top of `sha1` and `base64`, which were already dependencies.
 //!
 //! Client request (gobwas `writeHandshakeRequest`, header order as gobwas writes it):

@@ -11,9 +11,9 @@ use std::time::Duration;
 use crate::internal::{event, logger, once, store};
 use std::io::{Read, Write};
 use std::path::Path;
-use crate::internal::event::target::nsq::nsq_args::NSQArgs;
+use crate::internal::event::target::nsq::NSQArgs;
 #[cfg(feature = "nsq")]
-use crate::internal::event::target::nsq::nsq_producer::NSQProducer;
+use crate::internal::event::target::nsq::NSQProducer;
 
 // NSQTarget - NSQ target.
 #[cfg(feature = "nsq")]

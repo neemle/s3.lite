@@ -13,17 +13,17 @@ use crate::types::{
     CompletePart, GetObjectOptions, ListBucketV2Result, ObjectInfo, ObjectPart, PutObjectOptions,
     PutObjectPartOptions, UploadInfo,
 };
-use crate::client::client::Client;
+use crate::client::Client;
 use crate::client::meta_part::{check_part_args, copy_object_meta, copy_source_headers, error_document, parse_list_result, part_from_response, part_request_meta};
 use crate::client::part_read::read_to_end;
-use crate::client::object_ref::ObjectRef;
-use crate::client::upload_ref::UploadRef;
-use crate::client::object_upload::ObjectUpload;
-use crate::client::payload_checksums::PayloadChecksums;
-use crate::client::part_upload::PartUpload;
-use crate::client::copy_object_options::CopyObjectOptions;
+use crate::client::ObjectRef;
+use crate::client::UploadRef;
+use crate::client::ObjectUpload;
+use crate::client::PayloadChecksums;
+use crate::client::PartUpload;
+use crate::client::CopyObjectOptions;
 use crate::client::put_args::PutArgs;
-use crate::client::list_v2_args::ListV2Args;
+use crate::client::ListV2Args;
 
 // ---------------------------------------------------------------------------------------------
 // Core -- low level API: no automatic multipart, raw responses.

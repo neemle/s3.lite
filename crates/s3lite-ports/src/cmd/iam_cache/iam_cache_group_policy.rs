@@ -14,9 +14,9 @@ use crate::s3_client::pkg::set;
 use s3lite_ctx::Ctx;
 use s3lite_auth::jwt;
 use crate::ports::iam::MappedPolicyKey;
-use crate::cmd::iam_cache::iam_cache::IamCache;
+use crate::cmd::iam_cache::IamCache;
 use crate::cmd::iam_cache::iam_cache_2::join_group_policies;
-use crate::cmd::iam_cache::iam_mapping_loader::IamMappingLoader;
+use crate::cmd::iam_cache::IamMappingLoader;
 
 impl IamCache {
 pub async fn policy_db_get_groups(&self, store: &dyn IamMappingLoader, user_policy_present: bool, groups: &[String]) -> Result<Vec<String>> {

@@ -11,10 +11,10 @@ use std::time::Duration;
 use crate::internal::{event, logger, once, store};
 use std::io::{Read, Write};
 use std::path::Path;
-use crate::internal::event::target::nsq::constants::MAX_RESPONSE_FRAME;
-use crate::internal::event::target::nsq::nsq_args::NSQArgs;
+use crate::internal::event::target::nsq::MAX_RESPONSE_FRAME;
+use crate::internal::event::target::nsq::NSQArgs;
 #[cfg(feature = "nsq")]
-use crate::internal::event::target::nsq::nsq_target::NSQTarget;
+use crate::internal::event::target::nsq::NSQTarget;
 
 // The answer to a PUB: a frame of size(4) frameType(4) data. The outer error is the connection failing, the inner one the
 // error frame of the server.

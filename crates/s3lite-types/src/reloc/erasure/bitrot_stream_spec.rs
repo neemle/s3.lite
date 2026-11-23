@@ -30,7 +30,7 @@ use std::sync::{Arc, LazyLock};
 use crate::reloc::msgp_read::{read_field, read_map_fields};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::reloc::erasure::bitrot_algorithm::BitrotAlgorithm;
+use crate::reloc::erasure::BitrotAlgorithm;
 
 // BitrotStreamSpec describes the stream `bitrotVerify` checks: the expected file size, the part and shard sizes it
 // was written with and the algorithm.

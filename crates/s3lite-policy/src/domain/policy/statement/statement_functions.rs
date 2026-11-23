@@ -10,7 +10,7 @@ use crate::domain::policy::resource::{ResourceSet, is_table_resource_string};
 use crate::domain::policy::types::{ALLOW, Action, AdminAction, Effect, ID, errorf};
 use crate::prelude::Result;
 use std::sync::LazyLock;
-use crate::domain::policy::statement::statement::Statement;
+use crate::domain::policy::statement::Statement;
 use crate::domain::policy::statement::constants::LEGACY_BUCKET_RESOURCE_MATCH;
 
 /// sensitive_bucket_resource - the resource string of a bucket level request and whether its trailing slash was

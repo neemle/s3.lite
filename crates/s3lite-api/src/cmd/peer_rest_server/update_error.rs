@@ -17,7 +17,7 @@ use crate::cmd::rest_kit::{
 use crate::domain::kernel::units;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
-use futures::future::{BoxFuture, FutureExt};
+use futures::future::{BoxFuture};
 use http::StatusCode;
 use s3lite_rpc_client::gob;
 use std::sync::atomic::Ordering;

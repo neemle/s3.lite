@@ -16,7 +16,7 @@ use base64::Engine;
 use hmac::Mac;
 use crate::internal::crypto::hmac_sha256;
 use crate::internal::admin_types;
-use crate::internal::kms::secret_key::secret_key_type::SecretKeyType;
+use crate::internal::kms::secret_key::SecretKeyType;
 use crate::internal::kms::secret_key::parse_decrypt::{decrypt_aes256_gcm, decrypt_cha_cha20_poly1305, parse_ciphertext, random_bytes, split_trailer};
 use crate::internal::kms::secret_key::constants::RAND_SIZE;
 use crate::internal::kms::secret_key::sealed_parts::SealedParts;

@@ -21,7 +21,7 @@ use axum::response::{IntoResponse, Response};
 use chrono::{TimeZone, Utc};
 use futures::TryStreamExt;
 use http::{Method, StatusCode};
-use crate::cmd::storage_rest_server::validate_storage::strconv_parse_bool;
+use crate::cmd::storage_rest_server::strconv_parse_bool;
 
 // To abstract a disk over network.
 #[derive(Clone)]

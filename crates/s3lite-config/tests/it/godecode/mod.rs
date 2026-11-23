@@ -1,5 +1,9 @@
 //! The Go-style decoder behind `quick::LoadConfig`: one probe type per serde `Deserializer` entry point, decoded from a
 //! valid document, from a null, and (inside a slice or a map) from the wrong JSON kind, which names the Go type.
+use crate::godecode::any::Any;
+use crate::godecode::fails::Fails;
+use crate::godecode::keys_only::KeysOnly;
+use crate::godecode::lazy::Lazy;
 
 macro_rules! kind {
     ($name:ident, |$d:ident| $call:expr_2021) => {

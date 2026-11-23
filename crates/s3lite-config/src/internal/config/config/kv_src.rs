@@ -9,7 +9,7 @@ use crate::internal::config::constants::{ENV_REGION, ENV_REGION_NAME, ENV_SITE_N
 use crate::prelude::Result;
 use std::io::{BufRead, Read};
 use crate::pkg::env;
-use crate::internal::config::config::value_source::ValueSource;
+use crate::internal::config::config::ValueSource;
 
 /// KVSrc represents a configuration parameter key and value along with the
 /// source of the value.

@@ -9,13 +9,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 use crate::internal::bpool;
 use crate::internal::grid::handlers::RoundTripper;
-use crate::internal::grid::types::mss::MSS;
+use crate::internal::grid::types::MSS;
 use crate::internal::grid::types::constants::{MSS_POOL, URL_VALUES_POOL};
-use crate::internal::grid::types::bytes::Bytes;
-use crate::internal::grid::types::url_values::URLValues;
-use crate::internal::grid::types::json_pool::JSONPool;
-use crate::internal::grid::types::no_payload::NoPayload;
-use crate::internal::grid::types::array_of::ArrayOf;
+use crate::internal::grid::types::Bytes;
+use crate::internal::grid::types::URLValues;
+use crate::internal::grid::types::JSONPool;
+use crate::internal::grid::types::NoPayload;
+use crate::internal::grid::types::ArrayOf;
 
 // NewMSS returns a new MSS.
 pub fn new_mss() -> MSS {

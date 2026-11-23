@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use crate::internal::bpool;
 use std::any::Any;
 use crate::internal::grid::stream::Stream;
-use crate::internal::grid::handlers::remote_err_2::new_stream;
+use crate::internal::grid::handlers::new_stream;
 
 // Streamer creates a stream.
 #[async_trait::async_trait]

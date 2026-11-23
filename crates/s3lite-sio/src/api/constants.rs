@@ -9,7 +9,7 @@ use crate::format::{
     AEAD, Cipher, Config, DecCore, ERR_INVALID_KEY_SIZE, EncCore, NOT_AUTHENTIC, SioError,
     TAG_SIZE, io_err,
 };
-use crate::api::algorithm::Algorithm;
+use crate::api::Algorithm;
 
 pub const AES_256_GCM: Algorithm = Algorithm::Aes256Gcm;
 

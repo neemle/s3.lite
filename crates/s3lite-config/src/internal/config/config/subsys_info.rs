@@ -10,8 +10,8 @@ use crate::prelude::Result;
 use std::io::{BufRead, Read};
 use crate::pkg::env;
 use crate::internal::config::config::constants_default::{DEFAULT, ENABLE, ENABLE_ON, ENV_SEPARATOR, KV_COMMENT, KV_NEWLINE, KV_SPACE_SEPARATOR, SUB_SYSTEM_SEPARATOR};
-use crate::internal::config::config::kvs::KVS;
-use crate::internal::config::config::env_pair::EnvPair;
+use crate::internal::config::config::KVS;
+use crate::internal::config::config::EnvPair;
 
 /// SubsysInfo holds config info for a subsystem target.
 #[derive(Debug, Clone, Default)]

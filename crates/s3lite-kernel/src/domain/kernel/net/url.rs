@@ -7,7 +7,7 @@ use std::fmt;
 use std::collections::HashMap;
 use crate::domain::kernel::net::port_host::{escape_bytes, escape_fragment, escape_host, parse_host, should_escape_path, split_host_port_loose, valid_encoded};
 use crate::domain::kernel::net::parse_url::{parse_query, parse_url};
-use crate::domain::kernel::net::userinfo::Userinfo;
+use crate::domain::kernel::net::Userinfo;
 
 /// URL - a parsed URL with the field layout of Go's net/url.URL.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]

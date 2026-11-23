@@ -21,8 +21,8 @@ use axum::response::{IntoResponse, Response};
 use chrono::{TimeZone, Utc};
 use futures::TryStreamExt;
 use http::{Method, StatusCode};
-use crate::cmd::storage_rest_server::storage_rest_server::StorageRESTServer;
-use crate::cmd::storage_rest_server::validate_storage::grid_single;
+use crate::cmd::storage_rest_server::StorageRESTServer;
+use crate::cmd::storage_rest_server::grid_single;
 
 /// Registers the grid calls of one local drive's server.
 pub(super) struct GridRegistration<'a> {

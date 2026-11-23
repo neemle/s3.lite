@@ -8,7 +8,7 @@ use crate::metrics::cpu_stats::{AvgStat, TimesStat};
 use crate::site_replication::ReplicateInfo;
 use s3lite_kernel::internal::net::NetDevLine;
 use std::time::SystemTime;
-use crate::metrics::float64_histogram::Float64Histogram;
+use crate::metrics::Float64Histogram;
 
 // RuntimeMetrics contains metrics for the go runtime (runtime/metrics); histograms are {counts, buckets} objects.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

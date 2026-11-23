@@ -3,7 +3,7 @@ use crate::base::Result;
 use crate::signer;
 use crate::request::constants::STREAM_CHUNK_SIZE;
 use crate::request::http_err::report_eof;
-use crate::request::parse_header::read_some;
+use crate::request::read_some;
 use crate::request::body_chunk::BodyChunk;
 
 /// Reads the request body from the reader and feeds it, optionally aws-chunked framed, to the sender of the HTTP stack.

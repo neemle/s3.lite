@@ -22,7 +22,7 @@ use chrono::Utc;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::{lifecycle, replication};
 use s3lite_kernel::domain::kernel::amztime;
-use crate::cmd::erasure_metadata_impls::tier_refuses::tier_refuses_delete_all;
+use crate::cmd::erasure_metadata_impls::tier_refuses_delete_all;
 
 impl FileInfo {
 // IsRemote returns true if this object version's contents are in its remote

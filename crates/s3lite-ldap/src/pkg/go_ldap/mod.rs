@@ -5,11 +5,9 @@
 #![warn(unused_must_use)]
 
 #[cfg(test)]
-#[path = "part_03_dial_url_tests.rs"]
-mod tests;
+mod dial_url_tests;
 #[cfg(test)]
-#[path = "part_04_ber_tests.rs"]
-mod tests;
+mod ber_tests;
 
 mod constants_scope;
 mod constants_application;

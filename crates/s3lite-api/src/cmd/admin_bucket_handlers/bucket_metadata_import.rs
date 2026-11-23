@@ -20,9 +20,9 @@ use crate::domain::kernel::pathx;
 use s3lite_kernel::domain::kernel::gojson;
 use crate::cmd::admin_bucket_handlers::constants::MAX_BUCKET_VERSIONING_CONFIG_SIZE;
 use crate::cmd::admin_bucket_handlers::apply_document::{cors_document, malformed_xml, policy_document, quota_document, store_document, tagging_document, versioning_document};
-use crate::cmd::admin_bucket_handlers::import_meta_report::ImportMetaReport;
-use crate::cmd::admin_bucket_handlers::imported_config::ImportedConfig;
-use crate::cmd::admin_bucket_handlers::import_metadata_fields::ImportMetadataFields;
+use crate::cmd::admin_bucket_handlers::ImportMetaReport;
+use crate::cmd::admin_bucket_handlers::ImportedConfig;
+use crate::cmd::admin_bucket_handlers::ImportMetadataFields;
 
 /// The import of the zip of one request: it reads the configs of the archive into the metadata of their buckets, then
 /// commits every bucket it touched and tells the peers of the site replication. What went wrong is in the report.

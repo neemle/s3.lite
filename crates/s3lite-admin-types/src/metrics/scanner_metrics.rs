@@ -11,7 +11,7 @@ use crate::site_replication::ReplicateInfo;
 use s3lite_kernel::internal::net::NetDevLine;
 use std::time::SystemTime;
 use crate::metrics::opt_merge::{merge_timed_map, merge_u64_map};
-use crate::metrics::scanner_metrics_last_minute::ScannerMetricsLastMinute;
+use crate::metrics::ScannerMetricsLastMinute;
 
 // ScannerMetrics contains scanner information.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
