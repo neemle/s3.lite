@@ -29,15 +29,15 @@ COMPOSITION_ROOT = {"s3lite-app", "s3lite"}
 # consumer that was not switched to the narrow ports (s3lite-ports::hubs, core hub_ports).  The count may only go down; the
 # composition root and the facade are exempt.
 HUBS = {
-    "IAMSys": "s3lite-iam",
-    "IAMStoreSys": "s3lite-iam",
-    "NotificationSys": "s3lite-notify-svc",
-    "SiteReplicationSys": "s3lite-site-repl",
-    "ErasureServerPools": "s3lite-pools",
-    "ReplicationPool": "s3lite-replication",
-    "ReplicationStats": "s3lite-replication",
-    "BucketTargetSys": "s3lite-replication",
-    "ApiConfig": "s3lite-service-core",
+    "IAMSys": ("s3lite-iam",),
+    "IAMStoreSys": ("s3lite-iam", "s3lite-iam-store"),
+    "NotificationSys": ("s3lite-notify-svc",),
+    "SiteReplicationSys": ("s3lite-site-repl", "s3lite-site-repl-metrics"),
+    "ErasureServerPools": ("s3lite-pools", "s3lite-pool-admin", "s3lite-restore", "s3lite-sets"),
+    "ReplicationPool": ("s3lite-replication",),
+    "ReplicationStats": ("s3lite-replication", "s3lite-replication-state"),
+    "BucketTargetSys": ("s3lite-replication", "s3lite-replication-state"),
+    "ApiConfig": ("s3lite-service-core",),
 }
 HUB_EXEMPT = {"s3lite-app", "s3lite", "s3lite-services", "s3lite-testkit"}
 HUB_RX = re.compile(r"\b(%s)\b" % "|".join(HUBS))
@@ -62,7 +62,7 @@ def count():
                 for k, rx in PATTERNS.items():
                     row[k] += len(rx.findall(text))
                 if name not in HUB_EXEMPT:
-                    row["hub_concrete"] += sum(1 for h in HUB_RX.findall(text) if HUBS[h] != name)
+                    row["hub_concrete"] += sum(1 for h in HUB_RX.findall(text) if name not in HUBS[h])
         if any(row.values()):
             out[name] = row
     return out
