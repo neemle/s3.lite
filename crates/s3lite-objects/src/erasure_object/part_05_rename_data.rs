@@ -196,7 +196,7 @@ impl ErasureObjects {
     // The number of data and parity drives of a metacache object, by its storage class.
     fn metacache_drive_split(&self, options: &ObjectOptions, drive_count: usize) -> (isize, isize) {
         let storage_class = options.user_defined.get(xhttp::AMZ_STORAGE_CLASS).cloned().unwrap_or_default();
-        let parity_drives = self.deps.cfg.storage_class.read().get_parity_for_sc(&storage_class) as isize;
+        let parity_drives = self.deps.storage_class.snapshot().get_parity_for_sc(&storage_class) as isize;
         let parity_drives = if parity_drives < 0 { self.default_parity_count as isize } else { parity_drives };
         (drive_count as isize - parity_drives, parity_drives)
     }

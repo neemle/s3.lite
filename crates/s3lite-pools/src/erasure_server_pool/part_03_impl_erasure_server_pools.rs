@@ -206,11 +206,11 @@ impl ErasureServerPools {
         let mut backend = admin_types::BackendInfo::default();
         backend.type_ = admin_types::ERASURE;
 
-        let mut sc_parity = self.deps.cfg.storage_class.read().get_parity_for_sc(storageclass::STANDARD);
+        let mut sc_parity = self.deps.storage_class.snapshot().get_parity_for_sc(storageclass::STANDARD);
         if sc_parity < 0 {
             sc_parity = self.server_pools[0].default_parity_count as i32;
         }
-        let rr_sc_parity = self.deps.cfg.storage_class.read().get_parity_for_sc(storageclass::RRS);
+        let rr_sc_parity = self.deps.storage_class.snapshot().get_parity_for_sc(storageclass::RRS);
 
         // Data blocks can vary per pool, but parity is same.
         for (index, set_drive_count) in self.set_drive_counts().into_iter().enumerate() {

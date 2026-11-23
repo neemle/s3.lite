@@ -21,7 +21,7 @@ macro_rules! open {
 
 /// Registers the routes of the family.
 pub fn register(table: &mut RouteTable, app: &'static AppState) {
-    let api = AdminAPIHandlers { app };
+    let api = AdminAPIHandlers::of(app);
     register_info(table, app, api);
     register_diagnostics(table, app, api);
 }

@@ -64,6 +64,7 @@ fn read_entry(reader: &mut dyn Read, limit: u64) -> Result<Vec<u8>> {
 /// commits every bucket it touched and tells the peers of the site replication. What went wrong is in the report.
 struct BucketMetadataImport {
     app: &'static AppState,
+    host: HostPorts,
     ctx: Ctx,
     object_api: Arc<dyn ObjectLayer>,
     report: ImportMetaReport,
@@ -78,6 +79,7 @@ impl BucketMetadataImport {
     fn new(app: &'static AppState, ctx: Ctx, object_api: Arc<dyn ObjectLayer>) -> Self {
         BucketMetadataImport {
             app,
+            host: HostPorts::of(app),
             ctx,
             object_api,
             report: ImportMetaReport::default(),
@@ -270,7 +272,7 @@ impl BucketMetadataImport {
     }
 
     fn notification_document(&self, reader: &mut dyn Read, size: i64) -> Result<Vec<u8>> {
-        let region = self.app.cfg.site.read().region();
+        let region = self.host.site.snapshot().region();
         let config = event::parse_config(reader.take(size as u64), &region, &self.app.notify.event_notifier.target_list).map_err(malformed_xml)?;
         xml::marshal(&config)
     }
@@ -295,7 +297,7 @@ impl BucketMetadataImport {
     /// Checks that the KMS is there and, when a key is named, that it can be used.
     async fn probe_kms_key(&self, key_name: String) -> Result<()> {
         // Return error if KMS is not initialized
-        let Some(kms_service) = self.app.cfg.kms.as_ref() else {
+        let Some(kms_service) = self.host.kms.as_ref() else {
             return Err(anyhow!("{}", ERROR_CODES[&ERR_KMS_NOT_CONFIGURED].description));
         };
         if key_name.is_empty() {

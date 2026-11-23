@@ -7,7 +7,7 @@ use crate::internal::grid;
 const NOT_INITIALIZED: &str = "Server not initialized, please try again";
 
 pub(super) fn peer_of(app: &'static AppState) -> PeerRESTServer {
-    PeerRESTServer { app }
+    PeerRESTServer::of(app)
 }
 
 pub(super) fn without_object_layer() -> PeerRESTServer {

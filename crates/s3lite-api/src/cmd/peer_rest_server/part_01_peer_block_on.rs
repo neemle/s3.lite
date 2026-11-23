@@ -39,6 +39,15 @@ pub(super) fn peer_block_on<F: std::future::Future>(f: F) -> F::Output {
 pub(crate) struct PeerRESTServer {
     /// The process state this server reads (an explicit dependency, not a process-wide accessor).
     pub app: &'static AppState,
+    /// The ports of the node facts and the configuration snapshots this handler set reads (DOS-106).
+    pub host: HostPorts,
+}
+
+impl PeerRESTServer {
+    /// The handler set over a process state (the ports are taken from it once).
+    pub fn of(app: &'static AppState) -> Self {
+        Self { app, host: HostPorts::of(app) }
+    }
 }
 
 /// What a peer call answers: the payload and the error, if any.

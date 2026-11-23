@@ -13,20 +13,20 @@ impl PeerRESTServer {
     // GetSysConfigHandler - returns system config information.
     // (only the config that are of concern to s3.lite)
     pub(crate) async fn get_sys_config_handler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::SysConfig>, Option<grid::RemoteErr>) {
-        let info = admin_types::get_sys_config(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        let info = admin_types::get_sys_config(&Ctx::background(), &self.host.node.local_node_name()).await;
         (ADMIN_TYPES_SYS_CONFIG.new_json_with(Box::new(info)), None)
     }
 
     // GetSysServicesHandler - returns system services information.
     // (only the services that are of concern to s3.lite)
     pub(crate) async fn get_sys_services_handler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::SysServices>, Option<grid::RemoteErr>) {
-        let info = admin_types::get_sys_services(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        let info = admin_types::get_sys_services(&Ctx::background(), &self.host.node.local_node_name()).await;
         (ADMIN_TYPES_SYS_SERVICES.new_json_with(Box::new(info)), None)
     }
 
     // GetSysErrorsHandler - returns system level errors
     pub(crate) async fn get_sys_errors_handler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::SysErrors>, Option<grid::RemoteErr>) {
-        let info = admin_types::get_sys_errors(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        let info = admin_types::get_sys_errors(&Ctx::background(), &self.host.node.local_node_name()).await;
         (ADMIN_TYPES_SYS_ERRORS.new_json_with(Box::new(info)), None)
     }
 

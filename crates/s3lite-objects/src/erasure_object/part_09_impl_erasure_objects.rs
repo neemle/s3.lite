@@ -43,7 +43,7 @@ impl Transition<'_> {
             return Ok(());
         };
         let trace_fn = self.erasure_objects.deps.ilm.lifecycle_sys().trace(self.object_info(&file_info));
-        let destination = gen_transition_obj_name(&self.erasure_objects.deps.rt.deployment_id(), self.bucket);
+        let destination = gen_transition_obj_name(&self.erasure_objects.deps.node.deployment_id(), self.bucket);
         let remote_version = self.upload(&file_info, meta_arr, online_disks, &destination).await.inspect_err(|error| trace_fn(ILM_TRANSITION, None, Some(error)))?;
         file_info.transition_status = lifecycle::TRANSITION_COMPLETE.to_string();
         file_info.transitioned_obj_name = destination;
@@ -68,7 +68,7 @@ impl Transition<'_> {
             bucket_name: self.bucket.to_string(),
             object: object_info,
             user_agent: "Internal: [ILM-Transition]".to_string(),
-            host: deps.rt.local_node_name.read().clone(),
+            host: deps.node.local_node_name(),
             ..Default::default()
         });
     }

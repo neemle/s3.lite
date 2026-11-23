@@ -85,7 +85,7 @@ impl FormatHealing<'_> {
         erasure_sets.erasure_disks.write()[set_index][drive_index] = Some(disk.clone());
 
         if disk.is_local() {
-            let dist = erasure_sets.deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst);
+            let dist = erasure_sets.deps.node.is_dist_erasure();
             erasure_sets.deps.drives.register(DrivePos { pool: erasure_sets.pool_index, set: set_index, drive: drive_index }, &disk, dist);
         }
     }

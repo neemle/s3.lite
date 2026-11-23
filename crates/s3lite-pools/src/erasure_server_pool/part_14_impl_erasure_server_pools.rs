@@ -129,7 +129,7 @@ impl ErasureServerPools {
                 healing_log_if(&log_ctx, Some(&anyhow!("Total drives to be healed {drives_healing}")), &[]);
             }
 
-        let using_defaults = self.deps.cfg.storage_class.read().get_parity_for_sc(storageclass::STANDARD) < 0;
+        let using_defaults = self.deps.storage_class.snapshot().get_parity_for_sc(storageclass::STANDARD) < 0;
         let mut report = HealthReport::new(log_ctx, &options, &self.backend_info(), using_defaults);
         for (pool_idx, pool_sets) in sets.iter().enumerate() {
             for (set_idx, set) in pool_sets.iter().enumerate() {

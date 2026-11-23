@@ -111,7 +111,7 @@ impl ErasureServerPoolsPoolRebalance4 for ErasureServerPools {
 
         for pool_idx in self.participating_pools() {
             // nothing to do if this node is not pool's first node (i.e pool's rebalance 'leader').
-            if !self.deps.rt.endpoints.read()[pool_idx].endpoints[0].is_local {
+            if !self.deps.node.endpoints()[pool_idx].endpoints[0].is_local {
                 continue;
             }
 

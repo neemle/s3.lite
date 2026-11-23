@@ -14,7 +14,7 @@ impl AdminAPIHandlers {
     pub(crate) async fn list_identity_provider_cfg(&self, call: AdminCall) -> AdminResult {
         call.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
         let kind = idp_config_type(&call)?;
-        let config = self.app.cfg.server_config.read().clone().unwrap_or_default();
+        let config = (*self.host.server_config.snapshot()).clone().unwrap_or_default();
         let cfg_list = match kind {
             IdpKind::OpenId => self.app.iam.iam_sys.open_id_config().read().get_config_list(&config),
             IdpKind::Ldap => self.app.iam.iam_sys.ldap_config().read().get_config_list(&config),
@@ -35,7 +35,7 @@ impl AdminAPIHandlers {
 
     /// The configuration of one identity provider, as the server config and the environment give it.
     fn idp_config_infos(&self, call: &AdminCall, kind: IdpKind, cfg_name: &str) -> Failable<Vec<admin_types::IDPCfgInfo>> {
-        let cfg = self.app.cfg.server_config.read().clone().unwrap_or_default();
+        let cfg = (*self.host.server_config.snapshot()).clone().unwrap_or_default();
         let infos = match kind {
             IdpKind::OpenId => self.app.iam.iam_sys.open_id_config().read().get_config_info(&cfg, cfg_name),
             IdpKind::Ldap => self.app.iam.iam_sys.ldap_config().read().get_config_info(&cfg, cfg_name),

@@ -26,7 +26,7 @@ pub async fn init_federator_backend(app: &'static AppState, buckets: Vec<String>
     if buckets.is_empty() {
         return;
     }
-    BucketFederation { app, buckets }.register().await;
+    BucketFederation { app, host: HostPorts::of(app), buckets }.register().await;
 }
 
 /// How a local bucket stands with the DNS store.
@@ -50,6 +50,7 @@ struct RegistrationPlan {
 /// buckets that are gone.
 struct BucketFederation {
     app: &'static AppState,
+    host: HostPorts,
     buckets: Vec<String>,
 }
 

@@ -14,7 +14,7 @@ macro_rules! n {
 
 /// Registers the routes of the family.
 pub fn register(table: &mut RouteTable, app: &'static AppState) {
-    let api = AdminAPIHandlers { app };
+    let api = AdminAPIHandlers::of(app);
     table.route(&[Method::PUT], "/site-replication").native(n!(app, api, site_replication_add, "SiteReplicationAdd"));
     table.route(&[Method::DELETE], "/site-replication").native(n!(app, api, site_replication_remove, "SiteReplicationRemove"));
     table.route(&[Method::GET], "/site-replication").native(n!(app, api, site_replication_info, "SiteReplicationInfo"));

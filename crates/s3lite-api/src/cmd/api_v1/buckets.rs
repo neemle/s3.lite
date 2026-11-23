@@ -31,7 +31,7 @@ pub fn register(table: &mut RouteTable, app: &'static AppState) {
 // ---- quota, replication and bucket metadata ----
 
 fn register_replication(table: &mut RouteTable, app: &'static AppState) {
-    let admin_api = AdminAPIHandlers { app };
+    let admin_api = AdminAPIHandlers::of(app);
     table.route(&[Method::GET], "/buckets/{bucket}/quota").native(n!(app, admin_api, get_bucket_quota_config_handler, "GetBucketQuotaConfigHandler"));
     table.route(&[Method::PUT], "/buckets/{bucket}/quota").native(n!(app, admin_api, put_bucket_quota_config_handler, "PutBucketQuotaConfigHandler"));
     table.route(&[Method::GET], "/buckets/{bucket}/replication-targets").native(n!(app, admin_api, list_remote_targets_handler, "ListRemoteTargetsHandler"));
@@ -50,7 +50,7 @@ fn register_replication(table: &mut RouteTable, app: &'static AppState) {
 // ---- tiers, batch jobs, pools and rebalance ----
 
 fn register_tiers(table: &mut RouteTable, app: &'static AppState) {
-    let admin_api = AdminAPIHandlers { app };
+    let admin_api = AdminAPIHandlers::of(app);
     table.route(&[Method::GET], "/tiers").native(n!(app, admin_api, list_tier_handler, "ListTierHandler"));
     table.route(&[Method::PUT], "/tiers").native(n!(app, admin_api, add_tier_handler, "AddTierHandler"));
     table.route(&[Method::POST], "/tiers/{tier}").native(n!(app, admin_api, edit_tier_handler, "EditTierHandler"));
@@ -60,7 +60,7 @@ fn register_tiers(table: &mut RouteTable, app: &'static AppState) {
 }
 
 fn register_batch(table: &mut RouteTable, app: &'static AppState) {
-    let admin_api = AdminAPIHandlers { app };
+    let admin_api = AdminAPIHandlers::of(app);
     table.route(&[Method::POST], "/batch/jobs").native(n!(app, admin_api, start_batch_job, "StartBatchJob"));
     table.route(&[Method::GET], "/batch/jobs").native(n!(app, admin_api, list_batch_jobs, "ListBatchJobs"));
     table.route(&[Method::GET], "/batch/jobs/{jobId}").native(n!(app, admin_api, describe_batch_job, "DescribeBatchJob"));
@@ -73,7 +73,7 @@ fn register_pools(table: &mut RouteTable, app: &'static AppState) {
     if !(app.rt.is_dist_erasure.load(Ordering::SeqCst) || app.rt.is_erasure.load(Ordering::SeqCst)) {
         return;
     }
-    let admin_api = AdminAPIHandlers { app };
+    let admin_api = AdminAPIHandlers::of(app);
     table.route(&[Method::GET], "/pools").native(n!(app, admin_api, list_pools, "ListPools"));
     table.route(&[Method::GET], "/pools/{pool}").native(n!(app, admin_api, status_pool, "StatusPool"));
     table.route(&[Method::POST], "/pools/{pool}/decommission").native(n!(app, admin_api, start_decommission, "StartDecommission"));

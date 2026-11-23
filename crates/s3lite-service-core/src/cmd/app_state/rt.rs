@@ -248,3 +248,9 @@ impl s3lite_ports::hubs::node::ClusterTopology for RuntimeState {
         self.domain_names.read().clone()
     }
 }
+
+impl s3lite_ports::hubs::node::DeploymentRecorder for RuntimeState {
+    fn record_deployment_id(&self, id: &str) {
+        self.deployment_id_ptr.store(Some(Arc::new(id.to_string())));
+    }
+}

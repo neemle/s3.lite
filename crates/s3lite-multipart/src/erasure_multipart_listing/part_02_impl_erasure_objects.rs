@@ -101,7 +101,7 @@ impl<'a> CandidateReader<'a> {
         if !is_legacy && (!valid || !native_id) {
             return Err(anyhow::Error::new(MultipartListingError::MultipartListingIdentity));
         }
-        Ok(is_legacy.then(|| multipart_upload_info(&self.set.deps.rt.deployment_id(), &stored_bucket, &stored_object, self.upload_uuid, file_info.mod_time)))
+        Ok(is_legacy.then(|| multipart_upload_info(&self.set.deps.node.deployment_id(), &stored_bucket, &stored_object, self.upload_uuid, file_info.mod_time)))
     }
 
     /// Picks the upload the quorum of the drives agrees on.
@@ -127,7 +127,7 @@ impl<'a> CandidateReader<'a> {
                 return Err(anyhow!("{}: inconsistent copies at {}", MultipartListingError::MultipartListingIdentity, self.candidate));
             }
         }
-        let info = multipart_upload_info(&self.set.deps.rt.deployment_id(), &stored_bucket, &stored_object, self.upload_uuid, file_info.mod_time);
+        let info = multipart_upload_info(&self.set.deps.node.deployment_id(), &stored_bucket, &stored_object, self.upload_uuid, file_info.mod_time);
         if legacy {
             return Ok((info, false, true));
         }

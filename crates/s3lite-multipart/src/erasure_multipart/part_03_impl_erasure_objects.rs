@@ -142,7 +142,7 @@ impl ErasureObjectsErasureMultipart4 for ErasureObjects {
                 };
                 fallback = disk.read_version(&GLOBAL_CONTEXT, location, ReadOptions::default()).await.map_err(|error| to_object_err(error, &[bucket, object]))?.mod_time;
             }
-            uploads.push(multipart_upload_info(&self.deps.rt.deployment_id(), bucket, object, &upload_id, fallback));
+            uploads.push(multipart_upload_info(&self.deps.node.deployment_id(), bucket, object, &upload_id, fallback));
         }
         Ok(uploads)
     }
@@ -243,7 +243,7 @@ impl ErasureObjectsErasureMultipart4 for ErasureObjects {
     /// A new upload ID, and the directory of the upload.
     fn new_upload_id(&self, bucket: &str, object: &str, mod_time: Timestamp) -> (String, String) {
         let upload_uuid = format!("{}x{}", must_get_uuid(), mod_time.timestamp_nanos_opt().unwrap_or_default());
-        let upload_id = RawURLEncoding.encode(format!("{}.{}", self.deps.rt.deployment_id(), upload_uuid).as_bytes());
+        let upload_id = RawURLEncoding.encode(format!("{}.{}", self.deps.node.deployment_id(), upload_uuid).as_bytes());
         (upload_id, self.get_upload_id_dir(bucket, object, &upload_uuid))
     }
 
@@ -280,7 +280,7 @@ impl ErasureObjectsErasureMultipart4 for ErasureObjects {
     /// The data and parity drive counts of a new upload, based on the storage class metadata. When the storage class is
     /// availability optimized, the parity is raised by the number of offline drives.
     fn upload_drive_counts(&self, bucket: &str, object: &str, online_disks: &[Option<Arc<dyn StorageAPI>>], user_defined: &mut HashMap<String, String>) -> Result<(i32, i32)> {
-        let storage_class = self.deps.cfg.storage_class.read();
+        let storage_class = self.deps.storage_class.snapshot();
         let mut parity_drives = storage_class.get_parity_for_sc(&user_defined.get(xhttp::AMZ_STORAGE_CLASS).cloned().unwrap_or_default());
         if parity_drives < 0 {
             parity_drives = self.default_parity_count as i32;

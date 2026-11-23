@@ -13,7 +13,7 @@ macro_rules! n {
 
 /// Registers the routes of the family.
 pub fn register(table: &mut RouteTable, app: &'static AppState) {
-    let kms_api = KmsAPIHandlers { app };
+    let kms_api = KmsAPIHandlers::of(app);
     table.route(&[Method::GET], "/kms/status").native(n!(app, kms_api, kms_status_handler, "KMSStatusHandler"));
     table.route(&[Method::GET], "/kms/metrics").native(n!(app, kms_api, kms_metrics_handler, "KMSMetricsHandler"));
     table.route(&[Method::GET], "/kms/apis").native(n!(app, kms_api, kmsap_is_handler, "KMSAPIsHandler"));

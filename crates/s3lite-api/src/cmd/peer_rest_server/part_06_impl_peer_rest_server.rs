@@ -12,7 +12,7 @@ impl PeerRESTServer {
     /// The bucket a call names: the buckets of the system itself are not for peers.
     fn named_bucket(&self, mss: &grid::MSS) -> Result<String> {
         let bucket = mss.get_value(PEER_S3_BUCKET);
-        if is_sys_meta_bucket(&self.app.rt.sys_dirs(), &bucket) {
+        if is_sys_meta_bucket(&self.host.node.sys_dirs(), &bucket) {
             return Err(RequestError::InvalidArgument.into());
         }
         Ok(bucket)
@@ -23,7 +23,7 @@ impl PeerRESTServer {
         let result = async {
             let bucket = self.named_bucket(mss)?;
             let deleted = mss.get_value(PEER_S3_BUCKET_DELETED) == "true";
-            let bucket_info = get_bucket_info_local(&self.app.infra.drives, &Ctx::background(), &bucket, BucketOptions { deleted, ..Default::default() }, &self.app.rt.sys_dirs()).await?;
+            let bucket_info = get_bucket_info_local(&self.app.infra.drives, &Ctx::background(), &bucket, BucketOptions { deleted, ..Default::default() }, &self.host.node.sys_dirs()).await?;
             Ok(VolInfo {
                 name: bucket_info.name,
                 created: bucket_info.created,
@@ -169,7 +169,7 @@ impl PeerRegistration<'_> {
 // registerPeerRESTHandlers - register peer rest router.
 /// Registers the grid calls of the peer server and returns the router of its HTTP calls.
 pub(crate) fn register_peer_rest_handlers(app: &'static AppState, manager: &grid::Manager) -> axum::Router {
-    let server = Arc::new(PeerRESTServer { app });
+    let server = Arc::new(PeerRESTServer::of(app));
     PeerRegistration { server: server.clone(), manager }.register_all();
     peer_http_router(server)
 }

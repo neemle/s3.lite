@@ -50,7 +50,7 @@ impl ErasureSetsInit {
     // The drive of a position, or, in a distributed setup, the local drive that is registered for it.
     fn drive_at(&self, set_index: usize, drive_index: usize, deps: &ObjectLayerDeps) -> Option<Arc<dyn StorageAPI>> {
         let disk = self.storage_disks[set_index * self.set_drive_count() + drive_index].clone()?;
-        if disk.is_local() && deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+        if disk.is_local() && deps.node.is_dist_erasure() {
             let local_disk = deps.drives.at(DrivePos { pool: self.pool_index, set: set_index, drive: drive_index })?;
             let _ = disk.close(); // Go ignores the returned error
             return Some(local_disk);
@@ -87,7 +87,7 @@ impl ErasureSetsInit {
     fn into_erasure_sets(self, ctx: &Ctx, deps: &Arc<ObjectLayerDeps>) -> Arc<ErasureSets> {
         let erasure_disks = self.formatted_drives(ctx, deps);
         let erasure_lockers = self.lockers(deps);
-        let ns_mutex = new_ns_lock(deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst));
+        let ns_mutex = new_ns_lock(deps.node.is_dist_erasure());
         let deployment_id = *uuid::Uuid::parse_str(&self.format.format_meta_v1.id).expect("uuid.MustParse").as_bytes();
 
         Arc::new_cyclic(|weak| ErasureSets {
@@ -96,7 +96,7 @@ impl ErasureSetsInit {
             erasure_disks_mu: RWMutex::new(()),
             erasure_disks: RWMutex::new(erasure_disks),
             erasure_lockers,
-            erasure_lock_owner: deps.rt.local_node_name.read().clone(),
+            erasure_lock_owner: deps.node.local_node_name(),
             endpoint_strings: self.endpoints.endpoints.iter().map(|endpoint| endpoint.string()).collect(),
             set_count: self.set_count(),
             set_drive_count: self.set_drive_count(),
@@ -144,7 +144,7 @@ pub async fn new_erasure_sets(ctx: &Ctx, init: ErasureSetsInit, deps: Arc<Object
     });
 
     // Start the disk monitoring and connect routine.
-    if !deps.rt.is_testing.load(std::sync::atomic::Ordering::SeqCst) {
+    if !deps.node.is_testing() {
         let monitor = (erasure_sets.clone(), ctx.clone());
         spawn_supervised("monitor and connect endpoints", ctx.to_token(), move || {
             let (erasure_sets, ctx) = monitor.clone();

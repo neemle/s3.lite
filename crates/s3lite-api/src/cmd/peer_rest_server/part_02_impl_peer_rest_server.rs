@@ -122,50 +122,50 @@ impl PeerRESTServer {
 
     // ServerInfoHandler - returns Server Info
     pub async fn server_info_handler(&self, parameters: &mut grid::MSS) -> (grid::JSON<admin_types::ServerProperties>, Option<grid::RemoteErr>) {
-        let host = self.app.rt.local_node_name.read().clone();
+        let host = self.host.node.local_node_name();
         let metrics = match crate::domain::kernel::parse::parse_bool(&parameters.get_value(PEER_REST_METRICS)) {
             Ok(metrics) => metrics,
             Err(err) => {
                 return (ADMIN_TYPES_SERVER_PROPERTIES.new_json(), grid::new_remote_err(Some(&anyhow::Error::from(err))));
             }
         };
-        let info = get_local_server_property(self.app, self.app.rt.endpoints.read().clone(), Some(host.as_str()), metrics).await;
+        let info = get_local_server_property(self.app, self.host.node.endpoints(), Some(host.as_str()), metrics).await;
         (ADMIN_TYPES_SERVER_PROPERTIES.new_json_with(Box::new(info)), None)
     }
 
     // GetCPUsHandler - returns CPU info.
     pub(crate) async fn get_cp_us_handler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::CPUs>, Option<grid::RemoteErr>) {
-        let info = admin_types::get_cp_us(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        let info = admin_types::get_cp_us(&Ctx::background(), &self.host.node.local_node_name()).await;
         (ADMIN_TYPES_CP_US.new_json_with(Box::new(info)), None)
     }
 
     // GetNetInfoHandler - returns network information.
     pub(crate) async fn get_net_info_handler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::NetInfo>, Option<grid::RemoteErr>) {
-        let info = admin_types::get_net_info(&self.app.rt.local_node_name.read(), &self.app.infra.internode_interface.read());
+        let info = admin_types::get_net_info(&self.host.node.local_node_name(), &self.app.infra.internode_interface.read());
         (ADMIN_TYPES_NET_INFO.new_json_with(Box::new(info)), None)
     }
 
     // GetPartitionsHandler - returns disk partition information.
     pub(crate) async fn get_partitions_handler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::Partitions>, Option<grid::RemoteErr>) {
-        let info = admin_types::get_partitions(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        let info = admin_types::get_partitions(&Ctx::background(), &self.host.node.local_node_name()).await;
         (ADMIN_TYPES_PARTITIONS.new_json_with(Box::new(info)), None)
     }
 
     // GetOSInfoHandler - returns operating system's information.
     pub(crate) async fn get_os_info_handler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::OSInfo>, Option<grid::RemoteErr>) {
-        let info = admin_types::get_os_info(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        let info = admin_types::get_os_info(&Ctx::background(), &self.host.node.local_node_name()).await;
         (ADMIN_TYPES_OS_INFO.new_json_with(Box::new(info)), None)
     }
 
     // GetProcInfoHandler - returns this s3.lite process information.
     pub(crate) async fn get_proc_info_handler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::ProcInfo>, Option<grid::RemoteErr>) {
-        let info = admin_types::get_proc_info(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        let info = admin_types::get_proc_info(&Ctx::background(), &self.host.node.local_node_name()).await;
         (ADMIN_TYPES_PROC_INFO.new_json_with(Box::new(info)), None)
     }
 
     // GetMemInfoHandler - returns memory information.
     pub(crate) async fn get_mem_info_handler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::MemInfo>, Option<grid::RemoteErr>) {
-        let info = admin_types::get_mem_info(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        let info = admin_types::get_mem_info(&Ctx::background(), &self.host.node.local_node_name()).await;
         (ADMIN_TYPES_MEM_INFO.new_json_with(Box::new(info)), None)
     }
 

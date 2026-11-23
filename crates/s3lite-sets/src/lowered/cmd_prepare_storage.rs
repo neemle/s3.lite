@@ -86,7 +86,7 @@ impl FormatPool<'_> {
             return;
         }
         let endpoint = &self.endpoints[index];
-        let retriable = deps.rt.endpoints.read().n_endpoints() > 1;
+        let retriable = deps.node.endpoints().n_endpoints() > 1;
         if verbose_logging && s3lite_errkit::has(drive_err, &StorageError::DiskNotFound) {
             let resolvable = format!("{:?}", is_server_resolvable(deps.infra, endpoint, Duration::from_secs(1)).await.err());
             if retriable {
@@ -230,7 +230,7 @@ pub async fn wait_for_format_erasure(deps: &ObjectLayerDeps, pool: &FormatPool<'
     let format = load_formats_when_ready(deps, pool, &storage_disks, started).await?;
     // Assign globalDeploymentID() on first run for the
     // s3.lite server managing the first disk
-    deps.rt.deployment_id_ptr.store(Some(Arc::new(format.format_meta_v1.id.clone())));
+    deps.deployment.record_deployment_id(&format.format_meta_v1.id);
     Ok((storage_disks, format))
 }
 

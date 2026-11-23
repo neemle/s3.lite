@@ -38,7 +38,7 @@ impl ObjectLayerDepsFromState for ObjectLayerDeps {
             shared_lock_timeout: app.infra.shared_lock_timeout.clone(),
             xl: Arc::new(RootXlStorageHost::of(app)),
             metacache: metacache_of(app),
-            rt: &app.rt, cfg: &app.cfg, api_config: app.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &app.tele, life: &app.life, infra: &app.infra,
+            rt: &app.rt, cfg: &app.cfg, node: &app.rt, deployment: &app.rt, storage_class: app.cfg.storage_class.view(), drive_config: app.cfg.drive_config.view(), api_config: app.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &app.tele, life: &app.life, infra: &app.infra,
             buckets: &app.buckets, ilm: &app.ilm, notify: &app.notify, tiers: &app.tiers, repl: &app.repl,
             sys: app.rt.sys_dirs(),
             app,

@@ -146,6 +146,8 @@ impl StsClaims {
 pub struct StsAPIHandlers {
     /// The process state the handlers read (an explicit dependency, not a process-wide accessor).
     pub app: &'static AppState,
+    /// The ports of the node facts and the configuration snapshots this handler set reads (DOS-106).
+    pub host: HostPorts,
     /// The per-source limiter of the LDAP login attempts of this handler set (Go: `globalSTSLDAPLoginRateLimiter`).
     pub ldap_login_limiter: &'static StsLDAPLoginRateLimiter,
 }
@@ -155,7 +157,7 @@ impl StsAPIHandlers {
     /// process).
     pub fn new(app: &'static AppState) -> StsAPIHandlers {
         let limiter = new_stsldap_login_rate_limiter(Duration::from_secs(60) / (STS_LDAP_LOGIN_BURST as u32), STS_LDAP_LOGIN_BURST, STS_LDAP_LOGIN_ENTRY_TTL);
-        StsAPIHandlers { app, ldap_login_limiter: Box::leak(Box::new(limiter)) }
+        StsAPIHandlers { app, host: HostPorts::of(app), ldap_login_limiter: Box::leak(Box::new(limiter)) }
     }
 
     /// What authentication and authorization read: the IAM and configuration state of this handler set.

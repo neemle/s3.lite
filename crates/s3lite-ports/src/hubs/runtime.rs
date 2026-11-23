@@ -125,12 +125,14 @@ impl<T> ConfigView<T> {
 #[derive(Debug)]
 pub struct ConfigPublisher<T> {
     sender: tokio::sync::watch::Sender<Arc<T>>,
+    /// The view the publisher keeps for the holders of the owner (`&'static` handles are `Copy`).
+    own_view: ConfigView<T>,
 }
 
 impl<T> ConfigPublisher<T> {
     pub fn new(value: T) -> Self {
-        let (sender, _receiver) = tokio::sync::watch::channel(Arc::new(value));
-        Self { sender }
+        let (sender, receiver) = tokio::sync::watch::channel(Arc::new(value));
+        Self { sender, own_view: ConfigView { receiver } }
     }
 
     /// Replaces the configuration; every view sees the new one from now on.
@@ -139,7 +141,12 @@ impl<T> ConfigPublisher<T> {
     }
 
     pub fn view(&self) -> ConfigView<T> {
-        ConfigView { receiver: self.sender.subscribe() }
+        self.own_view.clone()
+    }
+
+    /// The read handle of the publisher itself, by reference (a `&'static` publisher hands out a `Copy` handle).
+    pub fn view_ref(&self) -> &ConfigView<T> {
+        &self.own_view
     }
 }
 
@@ -171,6 +178,11 @@ impl<T> SettingCell<T> {
     /// The read handle of the setting: always the latest snapshot.
     pub fn view(&self) -> ConfigView<T> {
         self.publisher().view()
+    }
+
+    /// The read handle by reference (a state that lives for the process hands out `&'static` handles, which are `Copy`).
+    pub fn view_ref(&self) -> &ConfigView<T> {
+        self.publisher().view_ref()
     }
 
     /// The setting as of now (a shared snapshot, never torn); derefs to the value like the read guard of the lock it replaces.

@@ -47,7 +47,7 @@ impl AdminAPIHandlers {
     /// The buckets the account listing covers: those of the DNS federation when it is configured, else of the object layer.
     async fn account_buckets(&self, call: &AdminCall, object_api: &Arc<dyn ObjectLayer>) -> std::result::Result<Vec<BucketInfo>, AdminErr> {
         // If etcd, dns federation configured list buckets from etcd.
-        if let Some(dns_config) = self.app.cfg.dns_config.as_ref()
+        if let Some(dns_config) = self.host.dns.as_ref()
             && self.app.cfg.bucket_federation.load(std::sync::atomic::Ordering::SeqCst)
         {
             return federated_buckets(call, dns_config.as_ref()).await;

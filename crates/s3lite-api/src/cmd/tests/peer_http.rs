@@ -24,7 +24,7 @@ impl Reply {
 
 impl PeerCalls {
     pub(super) fn of(server: &TestServer) -> PeerCalls {
-        PeerCalls { router: peer_http_router(Arc::new(PeerRESTServer { app: server.app })), token: server.internode_token() }
+        PeerCalls { router: peer_http_router(Arc::new(PeerRESTServer::of(server.app))), token: server.internode_token() }
     }
 
     pub(super) async fn send(&self, method: &str, call: &str, query: &[(&str, &str)], body: Vec<u8>) -> Reply {

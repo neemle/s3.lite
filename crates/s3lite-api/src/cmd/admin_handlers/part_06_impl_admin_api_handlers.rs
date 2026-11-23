@@ -83,7 +83,7 @@ impl AdminAPIHandlers {
     // NetperfHandler - perform mesh style network throughput test
     pub(crate) async fn netperf_handler(&self, call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
-        if !self.app.rt.is_dist_erasure.load(Ordering::SeqCst) {
+        if !self.host.node.is_dist_erasure() {
             return Err(call.fail(ERR_NOT_IMPLEMENTED));
         }
         let lock = self.perf_lock(&call, &object_api, "netperf").await?;

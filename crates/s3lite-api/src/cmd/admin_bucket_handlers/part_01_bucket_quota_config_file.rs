@@ -96,7 +96,7 @@ impl AdminAPIHandlers {
     async fn parse_remote_target(&self, call: &mut AdminCall, bucket: &str) -> std::result::Result<admin_types::BucketTarget, AdminErr> {
         let body = call.body(MAX_TARGET_BODY_SIZE).await?;
         let mut target: admin_types::BucketTarget = serde_json::from_slice(&body).map_err(|err| call.fail_api(ERROR_CODES.to_api_err_with_err(ERR_ADMIN_CONFIG_BAD_JSON, Some(&Error::from(err)))))?;
-        let same_target = is_local_host(&target.url().hostname(), &target.url().port(), &self.app.rt.srv_port.read()).unwrap_or(false);
+        let same_target = is_local_host(&target.url().hostname(), &target.url().port(), &self.host.node.srv_port()).unwrap_or(false);
         if same_target && bucket == target.target_bucket {
             return Err(call.fail(ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE));
         }

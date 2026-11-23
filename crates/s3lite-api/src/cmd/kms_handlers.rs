@@ -15,12 +15,21 @@ use subtle::ConstantTimeEq;
 pub struct KmsAPIHandlers {
     /// The process state the handlers read (an explicit dependency, not a process-wide accessor).
     pub app: &'static AppState,
+    /// The ports of the node facts and the configuration snapshots this handler set reads (DOS-106).
+    pub host: HostPorts,
+}
+
+impl KmsAPIHandlers {
+    /// The handler set over a process state (the ports are taken from it once).
+    pub fn of(app: &'static AppState) -> Self {
+        Self { app, host: HostPorts::of(app) }
+    }
 }
 
 impl KmsAPIHandlers {
     /// The KMS of the server, or the reply that says there is none.
     fn kms(&self, call: &AdminCall) -> std::result::Result<Arc<kms::KMS>, AdminErr> {
-        self.app.cfg.kms.read().clone().ok_or_else(|| call.fail(ERR_KMS_NOT_CONFIGURED))
+        self.host.kms.read().clone().ok_or_else(|| call.fail(ERR_KMS_NOT_CONFIGURED))
     }
 
     /// The caller of a request for which the action was already checked, and whether it is the owner: what the checks of

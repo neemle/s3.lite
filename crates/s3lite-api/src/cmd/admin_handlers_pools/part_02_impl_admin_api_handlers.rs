@@ -9,7 +9,7 @@ impl AdminAPIHandlers {
     /// The pool calls of rebalance are coordinated from the first pool's first node: hands the call to it when that is
     /// another node.
     async fn proxy_to_rebalance_node(&self, call: &AdminCall) -> Option<Response> {
-        let endpoint = self.app.rt.endpoints.read()[0].endpoints[0].clone();
+        let endpoint = self.host.node.endpoints()[0].endpoints[0].clone();
         if endpoint.is_local {
             return None;
         }

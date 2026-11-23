@@ -127,7 +127,7 @@ async fn failure<T>(result: Result<T, AdminErr>) -> (u16, serde_json::Value) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_handler_called_without_an_object_layer_ends_with_the_json_error() {
     let app = fresh();
-    let api = AdminAPIHandlers { app };
+    let api = AdminAPIHandlers::of(app);
     let vars = [("bucket", "photos")];
     let (status, body) = failure(api.get_bucket_quota_config_handler(call(app, "GET", "/api/v1/buckets/photos/quota", &vars)).await).await;
     assert_eq!(status, 503);

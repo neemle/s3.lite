@@ -270,9 +270,9 @@ impl PutObject<'_> {
             return Ok(max_parity);
         }
         let storage_class = user_defined.get(xhttp::AMZ_STORAGE_CLASS).cloned().unwrap_or_default();
-        let configured = deps.cfg.storage_class.read().get_parity_for_sc(&storage_class) as isize;
+        let configured = deps.storage_class.snapshot().get_parity_for_sc(&storage_class) as isize;
         let parity_drives = if configured < 0 { self.erasure_objects.default_parity_count as isize } else { configured };
-        if !deps.cfg.storage_class.read().availability_optimized() {
+        if !deps.storage_class.snapshot().availability_optimized() {
             return Ok(parity_drives);
         }
         // If we have offline disks upgrade the number of erasure codes for this object.
@@ -356,7 +356,7 @@ impl PutObject<'_> {
         let size = reader.size();
         let block_size = staged.file_info.erasure.block_size;
         let mut buffer = self.encoding_buffer(size, block_size);
-        let inline = self.erasure_objects.deps.cfg.storage_class.read().should_inline(erasure.shard_file_size(reader.reader.actual_size()), self.options.versioned);
+        let inline = self.erasure_objects.deps.storage_class.snapshot().should_inline(erasure.shard_file_size(reader.reader.actual_size()), self.options.versioned);
         let mut shard_writers = self.open_writers(erasure, staged, size, inline);
         let mut source = Self::encoding_source(reader, size, block_size);
         let written = shard_writers.encode(&mut *source, &mut buffer, staged.write_quorum as i64).await.map_err(|error| self.object_error(error))?;

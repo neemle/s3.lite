@@ -29,6 +29,7 @@ pub type AdminResult = std::result::Result<Response, AdminErr>;
 /// One request of a native handler.
 pub struct AdminCall {
     pub app: &'static AppState,
+    pub host: HostPorts,
     /// The name of the API in logs and traces (`KMSStatus`).
     pub api: &'static str,
     pub request: RestReq,
@@ -43,7 +44,7 @@ pub struct AdminCall {
 impl AdminCall {
     pub fn new(app: &'static AppState, api: &'static str, rest_request: RestReq, (ctx, vars): (Ctx, StdHashMap<String, String>)) -> AdminCall {
         let head = rest_request.head();
-        AdminCall { app, api, request: rest_request, ctx, vars, head }
+        AdminCall { app, host: HostPorts::of(app), api, request: rest_request, ctx, vars, head }
     }
 
     /// A query parameter (first value), else the route variable of that name, else "".
@@ -92,7 +93,7 @@ impl AdminCall {
     /// The table entry of an API error code, worded with the region of the site where the table does (a malformed
     /// authorization header names the expected region).
     fn api_error(&self, code: APIErrorCode) -> APIError {
-        ERROR_CODES.to_api_err_with_region(code, None, &self.app.cfg.site.read().region())
+        ERROR_CODES.to_api_err_with_region(code, None, &self.host.site.snapshot().region())
     }
 
     pub(crate) fn fail_api(&self, error: APIError) -> AdminErr {

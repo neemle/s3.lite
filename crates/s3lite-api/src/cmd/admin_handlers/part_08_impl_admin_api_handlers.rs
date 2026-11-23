@@ -62,7 +62,7 @@ impl AdminAPIHandlers {
             let (ctx, app) = (call.ctx.clone(), self.app);
             tokio::spawn(async move { app.tele.bootstrap_tracer.publish(&ctx, &app.tele.trace) });
         }
-        let (peers, _) = new_peer_rest_clients(&self.app.rt.endpoints.read(), rpc_host_of(self.app));
+        let (peers, _) = new_peer_rest_clients(&self.host.node.endpoints(), rpc_host_of(self.app));
         for peer in peers.iter() {
             peer.trace(call.ctx.clone(), trace_tx.clone(), trace_opts.clone());
         }
@@ -91,7 +91,7 @@ impl AdminAPIHandlers {
         let limit_lines: i64 = call.form("limit").parse::<i64>().unwrap_or(10);
         let log_kind = console_log_kind(&call.form("logType"));
         let (log_tx, log_ch) = mpsc::channel::<log::Info>(1000);
-        let (peers, _) = new_peer_rest_clients(&self.app.rt.endpoints.read(), rpc_host_of(self.app));
+        let (peers, _) = new_peer_rest_clients(&self.host.node.endpoints(), rpc_host_of(self.app));
         let (encoded_tx, encoded_ch) = mpsc::channel::<Vec<u8>>(1000 + peers.len() * 1000);
         let Some(console) = self.app.tele.console_sys.as_ref() else { return Err(call.fail(ERR_INTERNAL_ERROR)) };
         console.subscribe(log_tx, call.ctx.to_token().clone(), LogSubscription { node: &node, last: limit_lines as i32, log_kind, filter: None }).await.map_err(|error| call.fail_err(&error))?;

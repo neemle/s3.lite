@@ -86,7 +86,7 @@ impl PeerRESTServer {
     async fn node_metrics(&self, groups: Vec<Arc<MetricsGroupV2>>) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
         let mut res: Vec<MetricV2> = Vec::with_capacity(groups.len());
         populate_and_publish(&groups, |mut metric: MetricV2| {
-            metric.variable_labels.insert(SERVER_NAME.to_string(), self.app.rt.local_node_name.read().clone());
+            metric.variable_labels.insert(SERVER_NAME.to_string(), self.host.node.local_node_name());
             res.push(metric);
             std::future::ready(true)
         }).await;
@@ -122,7 +122,7 @@ impl PeerRESTServer {
     pub(crate) async fn heal_bucket_handler(&self, mss: &mut grid::MSS) -> (grid::JSON<admin_types::HealResultItem>, Option<grid::RemoteErr>) {
         let np = ADMIN_TYPES_HEAL_RESULT_ITEM.new_json();
         let bucket = mss.get_value(PEER_S3_BUCKET);
-        if is_sys_meta_bucket(&self.app.rt.sys_dirs(), &bucket) {
+        if is_sys_meta_bucket(&self.host.node.sys_dirs(), &bucket) {
             return (np, grid::new_remote_err(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
         }
 
@@ -133,13 +133,13 @@ impl PeerRESTServer {
             remove: bucket_deleted,
             dry_run: dry_run,
             ..Default::default()
-        }, &self.app.rt.sys_dirs()).await.expect("healing the local drives reports their state instead of failing");
+        }, &self.host.node.sys_dirs()).await.expect("healing the local drives reports their state instead of failing");
 
         (ADMIN_TYPES_HEAL_RESULT_ITEM.new_json_with(Box::new(res)), None)
     }
 
     pub(crate) async fn list_buckets_handler(&self, options: &mut BucketOptions) -> (grid::Array<BucketInfo>, Option<grid::RemoteErr>) {
-        let buckets = match list_buckets_local(&self.app.infra.drives, &Ctx::background(), options.clone(), &self.app.rt.sys_dirs()).await {
+        let buckets = match list_buckets_local(&self.app.infra.drives, &Ctx::background(), options.clone(), &self.host.node.sys_dirs()).await {
             Ok(buckets_info) => buckets_info,
             Err(error) => {
                 return (AO_BUCKET_INFO.new(), grid::new_remote_err(Some(&error)));

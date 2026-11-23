@@ -10,7 +10,7 @@ impl ErasureObjects {
     // HealObject - heal the given object, automatically deletes the object if stale/corrupted if `remove` is true.
     pub async fn heal_object(&self, ctx: &Ctx, object: ObjectRef<'_>, version_id: &str, options: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
         let mut options = options;
-        let heal_ctx = Self::heal_context(&self.deps.rt.deployment_id(), ctx, object, options.no_lock);
+        let heal_ctx = Self::heal_context(&self.deps.node.deployment_id(), ctx, object, options.no_lock);
 
         // Healing directories handle it separately.
         if has_suffix(object.object, SLASH_SEPARATOR) {

@@ -92,7 +92,7 @@ impl AdminAPIHandlers {
         let sub_sys = kind.sub_sys();
         let cfg_target = idp_target(&call, kind)?;
         // Check that this is a valid Create vs Update API call.
-        let server_config = self.app.cfg.server_config.read().clone().unwrap_or_default();
+        let server_config = (*self.host.server_config.snapshot()).clone().unwrap_or_default();
         let api_err_code = handle_create_update_validation(&self.app.iam, &server_config, kind, &cfg_target, is_update);
         if api_err_code != ERR_NONE {
             return Err(call.fail(api_err_code));

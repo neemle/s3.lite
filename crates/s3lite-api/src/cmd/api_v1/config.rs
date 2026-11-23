@@ -13,7 +13,7 @@ macro_rules! n {
 
 /// Registers the routes of the family.
 pub fn register(table: &mut RouteTable, app: &'static AppState) {
-    let admin_api = AdminAPIHandlers { app };
+    let admin_api = AdminAPIHandlers::of(app);
     table.route(&[Method::GET], "/config").native(n!(app, admin_api, get_config_handler, "GetConfigHandler"));
     table.route(&[Method::PUT], "/config").native(n!(app, admin_api, set_config_handler, "SetConfigHandler"));
     table.route(&[Method::GET], "/config/kv").native(n!(app, admin_api, get_config_kv_handler, "GetConfigKVHandler")).queries(&["key", "{key:.*}"]);

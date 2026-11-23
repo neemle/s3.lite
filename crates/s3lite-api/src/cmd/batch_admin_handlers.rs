@@ -126,7 +126,7 @@ impl AdminAPIHandlers {
         self.authorize_batch_job(&call, &creds, &mut job).await?;
         //  Validate the incoming job request
         job.ensure_valid(self.app, &call.ctx, &object_api).await.map_err(|error| call.fail_s3(&error))?;
-        job.id = format!("{}-{}{}{}", job.type_(), crate::domain::kernel::ids::short_uuid(), get_key_separator(), get_proxy_endpoint_local_index(&self.app.rt.proxy_endpoints.read()));
+        job.id = format!("{}-{}{}{}", job.type_(), crate::domain::kernel::ids::short_uuid(), get_key_separator(), get_proxy_endpoint_local_index(&self.host.node.proxy_endpoints()));
         job.user = Some(creds.parent_user.clone()).filter(|user| !user.is_empty()).unwrap_or_else(|| creds.access_key.clone());
         job.started = Timestamp::now();
         job.save(self.app, &call.ctx, &object_api).await.map_err(|error| call.fail_s3(&error))?;

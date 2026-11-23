@@ -163,7 +163,7 @@ pub async fn assemble_server_pools(ctx: &Ctx, endpoint_server_pools: EndpointSer
     }
     let PoolsBuilder { deployment_id_bytes, server_pools, local_drives, .. } = builder;
 
-    if !deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+    if !deps.node.is_dist_erasure() {
         let drives: HashMap<String, Arc<dyn StorageAPI>> = local_drives.iter().map(|drive| (drive.endpoint().string(), drive.clone())).collect();
         deps.drives.replace_map(drives); // globalLocalDrivesMap
     }

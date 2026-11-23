@@ -13,7 +13,7 @@ impl AdminAPIHandlers {
     /// ellipses).
     fn erasure_pools<'a>(&self, call: &AdminCall, object_api: &'a Arc<dyn ObjectLayer>) -> PoolsResult<'a> {
         // Legacy args style such as non-ellipses style is not supported with this API.
-        if self.app.rt.endpoints.read().legacy() {
+        if self.host.node.endpoints().legacy() {
             return Err(call.fail(ERR_NOT_IMPLEMENTED));
         }
         Ok(pool_administration(object_api.as_ref()).expect("the object layer of the server is the erasure server pools"))
@@ -21,7 +21,7 @@ impl AdminAPIHandlers {
 
     /// The index of the pool a call names: `pool` is its index with `by-id=true`, else its command line argument.
     fn pool_index(&self, pool: &str, by_id: bool) -> i32 {
-        let endpoints = self.app.rt.endpoints.read();
+        let endpoints = self.host.node.endpoints();
         if !by_id {
             return endpoints.get_pool_idx(pool) as i32;
         }
@@ -34,7 +34,7 @@ impl AdminAPIHandlers {
         let invalid = || call.fail_err(&anyhow::Error::new(RequestError::InvalidArgument));
         call.form("pool").split(',').map(|pool| {
             // We didn't find any matching pools, invalid input
-            let index = if by_id { pool.parse::<i32>().map_err(|_| invalid())? } else { self.app.rt.endpoints.read().get_pool_idx(pool) as i32 };
+            let index = if by_id { pool.parse::<i32>().map_err(|_| invalid())? } else { self.host.node.endpoints().get_pool_idx(pool) as i32 };
             usize::try_from(index).ok().filter(|&i| i < erasure_server_pools.pool_count()).map(|_| index).ok_or_else(invalid)
         }).collect()
     }
@@ -53,7 +53,7 @@ impl AdminAPIHandlers {
             return Err(call.fail(ERR_ADMIN_REBALANCE_ALREADY_STARTED));
         }
         let pool_indices = self.decommission_indices(&call, z)?;
-        let decom_ep = self.app.rt.endpoints.read()[pool_indices[0] as usize].endpoints[0].clone();
+        let decom_ep = self.host.node.endpoints()[pool_indices[0] as usize].endpoints[0].clone();
         if let Some(proxied) = self.proxy_decommission(&call, &decom_ep).await {
             return Ok(proxied);
         }
@@ -70,7 +70,7 @@ impl AdminAPIHandlers {
             // We didn't find any matching pools, invalid input
             return Err(call.fail_err(&anyhow::Error::new(RequestError::InvalidArgument)));
         }
-        let decom_ep = self.app.rt.endpoints.read()[index as usize].endpoints[0].clone();
+        let decom_ep = self.host.node.endpoints()[index as usize].endpoints[0].clone();
         if let Some(proxied) = self.proxy_decommission(&call, &decom_ep).await {
             return Ok(proxied);
         }
@@ -98,7 +98,7 @@ impl AdminAPIHandlers {
     pub(crate) async fn list_pools(&self, call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth([policy::SERVER_INFO_ADMIN_ACTION, policy::DECOMMISSION_ADMIN_ACTION]).await?;
         let pools = self.erasure_pools(&call, &object_api)?;
-        let n_pools = self.app.rt.endpoints.read().len();
+        let n_pools = self.host.node.endpoints().len();
         let mut pools_status: Vec<PoolStatus> = Vec::with_capacity(n_pools);
         for index in 0..n_pools {
             pools_status.push(pools.status(&call.ctx, index as i32).await.expect("the status of a pool"));

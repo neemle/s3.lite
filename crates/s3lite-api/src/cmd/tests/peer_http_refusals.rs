@@ -38,7 +38,7 @@ impl Answer {
 impl Calls {
     fn of(app: &'static AppState) -> Calls {
         let token = authenticate_node(&app.iam.active_cred.read().access_key, &app.iam.active_cred.read().secret_key).expect("a token");
-        Calls { router: peer_http_router(Arc::new(PeerRESTServer { app })), token }
+        Calls { router: peer_http_router(Arc::new(PeerRESTServer::of(app))), token }
     }
 
     /// The calls of a node that has not started: root credentials, no object layer.

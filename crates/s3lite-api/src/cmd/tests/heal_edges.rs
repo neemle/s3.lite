@@ -84,7 +84,7 @@ async fn the_stream_of_a_heal_ends_with_its_result_or_when_the_client_is_gone() 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_reply_waits_for_the_start_of_the_heal_and_then_streams_it() {
     let server = TestServer::start("heal-reply").await;
-    let handlers = AdminAPIHandlers { app: server.app };
+    let handlers = AdminAPIHandlers::of(server.app);
     let wait = Duration::from_millis(100);
     let (sender, receiver) = mpsc::channel(1);
     sender.send(result_of(b"{\"started\":true}", NO_ERROR.clone(), "")).await.unwrap();

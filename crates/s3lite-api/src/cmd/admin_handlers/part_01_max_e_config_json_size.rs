@@ -61,12 +61,12 @@ pub(crate) fn erasure_server_pools(object_api: &dyn ObjectLayer) -> &ErasureServ
 impl AdminAPIHandlers {
     /// Whether the cluster runs on several nodes.
     pub(crate) fn dist_erasure(&self) -> bool {
-        self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst)
+        self.host.node.is_dist_erasure()
     }
 
     /// The name of this node in replies ("127.0.0.1" when it has none).
     pub(crate) fn local_host_name(&self) -> String {
-        Some(self.app.rt.local_node_name.read().clone()).filter(|name| !name.is_empty()).unwrap_or_else(|| "127.0.0.1".to_string())
+        Some(self.host.node.local_node_name()).filter(|name| !name.is_empty()).unwrap_or_else(|| "127.0.0.1".to_string())
     }
 
     // ServerUpdateV2Handler - POST /api/v1/update?updateURL={updateURL}

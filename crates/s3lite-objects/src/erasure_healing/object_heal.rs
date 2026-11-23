@@ -47,7 +47,7 @@ impl<'a> HealTrace<'a> {
         let mut trace = admin_types::TraceInfo {
             trace_type: admin_types::TRACE_HEALING,
             time: self.start_time,
-            node_name: deps.rt.local_node_name.read().clone(),
+            node_name: deps.node.local_node_name(),
             func_name: format!("heal.{}", healing_metric_string(self.metric)),
             duration: (Timestamp::now() - self.start_time).to_std().unwrap_or_default(),
             path: path_join(&[self.object.bucket, &decode_dir_object(self.object.object)]),

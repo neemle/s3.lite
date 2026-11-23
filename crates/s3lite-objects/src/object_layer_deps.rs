@@ -62,6 +62,14 @@ pub struct ObjectLayerDeps {
     pub rt: &'static RuntimeState,
     /// The reloadable configuration the engine reads (storage class, api, drive config).
     pub cfg: &'static ConfigState,
+    /// The process facts of the node the engine reads (name, deployment id, mode, endpoints), as the narrow ports.
+    pub node: &'static dyn s3lite_ports::hubs::node::NodeFacts,
+    /// Where the engine records the deployment id it reads from the format of the drives.
+    pub deployment: &'static dyn s3lite_ports::hubs::node::DeploymentRecorder,
+    /// The storage class (parity of the standard and the reduced redundancy class, inline blocks) as a snapshot that every reload replaces.
+    pub storage_class: s3lite_ports::hubs::runtime::ConfigView<crate::internal::config::storageclass::Config>,
+    /// The drive configuration (the drive timeout) as a snapshot that every reload replaces.
+    pub drive_config: s3lite_ports::hubs::runtime::ConfigView<crate::internal::config::drive::Config>,
     /// The API configuration as a snapshot that every reload replaces (no read of the process state).
     pub api_config: s3lite_ports::hubs::runtime::ConfigView<ApiConfigFields>,
     /// The clock and the randomness of the engine (the system's unless a test hands another).
@@ -127,7 +135,7 @@ impl ObjectLayerDeps {
             shared_lock_timeout: new_shared_lock_timeout(),
             xl: Arc::new(DefaultXlStorageHost::new()),
             metacache: MetacacheManager::new(Arc::new(DefaultMetacacheHost)),
-            rt: &a.rt, cfg: &a.cfg, api_config: a.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &a.tele, life: &a.life, infra: &a.infra,
+            rt: &a.rt, cfg: &a.cfg, node: &a.rt, deployment: &a.rt, storage_class: a.cfg.storage_class.view(), drive_config: a.cfg.drive_config.view(), api_config: a.cfg.api_config.view(), clock: Arc::new(s3lite_ports::hubs::runtime::SystemClock), rng: Arc::new(ThreadRng), tele: &a.tele, life: &a.life, infra: &a.infra,
             buckets: &a.buckets, ilm: &a.ilm, notify: &a.notify, tiers: &a.tiers, repl: &a.repl,
             sys: sys_dirs,
             app: a,

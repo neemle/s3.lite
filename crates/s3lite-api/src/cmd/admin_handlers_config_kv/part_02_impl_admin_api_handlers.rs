@@ -32,7 +32,7 @@ impl AdminAPIHandlers {
     // This is a reporting API and config secrets are redacted in the response.
     pub(crate) async fn get_config_kv_handler(&self, call: AdminCall) -> AdminResult {
         call.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
-        let config = self.app.cfg.server_config.read().clone().unwrap_or_default();
+        let config = (*self.host.server_config.snapshot()).clone().unwrap_or_default();
         let (sub_sys, target) = split_sub_sys_key(&call.form("key"));
         let sub_sys_configs = config.get_subsys_info(&sub_sys, &target, true).map_err(|error| call.fail_err(&error))?;
         let mut text = String::new();
@@ -106,7 +106,7 @@ impl AdminAPIHandlers {
     // Secrets are not redacted.
     pub(crate) async fn get_config_handler(&self, call: AdminCall) -> AdminResult {
         call.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
-        let cfg = self.app.cfg.server_config.read().clone().unwrap_or_default();
+        let cfg = (*self.host.server_config.snapshot()).clone().unwrap_or_default();
         let mut text = String::new();
         let hkvs = config::HELP_SUB_SYS_MAP.read().get("").cloned().unwrap_or_default();
         for hkv in hkvs.iter() {

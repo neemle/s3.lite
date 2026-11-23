@@ -111,7 +111,7 @@ async fn the_network_tests_wait_for_their_lock_and_give_up_with_the_client() {
     server.app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     let objects = server.objects();
     let meta = objects.sys_dirs().meta().to_string();
-    let handlers = AdminAPIHandlers { app: server.app };
+    let handlers = AdminAPIHandlers::of(server.app);
     let (call, _) = admin_call(&server, "POST", "/api/v1/speedtest/site?duration=1s", &[]);
     let not_enabled = handlers.site_net_perf(&call, &objects).await.err().expect("no site replication");
     assert_eq!(not_enabled.0.status(), 501);

@@ -181,7 +181,7 @@ async fn failure(value: Result<axum::response::Response, AdminErr>) -> (u16, Str
 
 #[tokio::test(flavor = "multi_thread")]
 async fn unknown_service_action_is_a_malformed_request() {
-    let admin_api_handlers = AdminAPIHandlers { app: fresh(false) };
+    let admin_api_handlers = AdminAPIHandlers::of(fresh(false));
     for action in ["bogus", ""] {
         let (status, body) = failure(admin_api_handlers.service_v2_handler(call(admin_api_handlers.app, "POST", &format!("{API_ROOT}/service/{action}"), &[("action", action)])).await).await;
         assert_eq!(status, 400, "{action:?}");
@@ -192,7 +192,7 @@ async fn unknown_service_action_is_a_malformed_request() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn known_service_action_checks_the_caller_first() {
-    let admin_api_handlers = AdminAPIHandlers { app: fresh(false) };
+    let admin_api_handlers = AdminAPIHandlers::of(fresh(false));
     let (status, body) = failure(admin_api_handlers.service_v2_handler(call(admin_api_handlers.app, "POST", &format!("{API_ROOT}/service/freeze"), &[("action", "freeze")])).await).await;
     assert_eq!(status, 503, "no object layer yet: {body}");
     assert!(!admin_api_handlers.app.life.service_freeze.read().is_some(), "nothing was frozen");
@@ -200,7 +200,7 @@ async fn known_service_action_checks_the_caller_first() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn handlers_that_need_the_object_layer_answer_not_initialized() {
-    let admin_api_handlers = AdminAPIHandlers { app: fresh(true) };
+    let admin_api_handlers = AdminAPIHandlers::of(fresh(true));
     let value = |text: &str| format!("{API_ROOT}{text}");
     let replies = [
         failure(admin_api_handlers.heal_handler(call(admin_api_handlers.app, "POST", &value("/heal/bucket"), &[("bucket", "bucket")])).await).await,
@@ -220,7 +220,7 @@ async fn handlers_that_need_the_object_layer_answer_not_initialized() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn info_asks_for_credentials_without_the_object_layer() {
-    let admin_api_handlers = AdminAPIHandlers { app: fresh(true) };
+    let admin_api_handlers = AdminAPIHandlers::of(fresh(true));
     let value = |text: &str| format!("{API_ROOT}{text}");
     let replies = [
         failure(admin_api_handlers.server_info_handler(call(admin_api_handlers.app, "GET", &value("/info"), &[])).await).await,

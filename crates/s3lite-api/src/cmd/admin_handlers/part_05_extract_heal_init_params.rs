@@ -134,7 +134,7 @@ impl AdminAPIHandlers {
         let nh = nh.filter(|nh| !nh.has_ended() && !nh.mutex.read().current_status.items.is_empty())?;
         let mut client_token = nh.client_token.clone();
         if self.dist_erasure() {
-            client_token = format!("{}{}{}", nh.client_token, get_key_separator(), get_proxy_endpoint_local_index(&self.app.rt.proxy_endpoints.read()));
+            client_token = format!("{}{}{}", nh.client_token, get_key_separator(), get_proxy_endpoint_local_index(&self.host.node.proxy_endpoints()));
         }
         // Client token not specified but a heal sequence exists on a path, send the token back to client.
         Some(call.ok_json(&admin_types::HealStartSuccess { client_token: client_token, client_address: nh.client_address.clone(), start_time: nh.start_time, ..Default::default() }))

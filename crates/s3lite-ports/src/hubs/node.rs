@@ -55,6 +55,11 @@ pub trait ClusterTopology: Send + Sync {
     fn domain_names(&self) -> Vec<String>;
 }
 
+/// Records what the boot code of the object layer learns about the deployment (the id is in the format on the drives).
+pub trait DeploymentRecorder: Send + Sync {
+    fn record_deployment_id(&self, id: &str);
+}
+
 /// All the process facts of a node: what the holder of the process state offers; consumers ask for the narrow traits.
 pub trait NodeFacts: NodeIdentity + DeploymentMode + TransportFacts + ClusterTopology {}
 

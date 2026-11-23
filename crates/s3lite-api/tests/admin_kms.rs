@@ -82,7 +82,7 @@ async fn only_the_admin_surface_is_a_management_surface() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_handler_called_directly_answers_the_same_error() {
-    let kms_api_handlers = KmsAPIHandlers { app: fresh() };
+    let kms_api_handlers = KmsAPIHandlers::of(fresh());
     let req = http::Request::builder().method("GET").uri(format!("{API_ROOT}/version")).body(Body::empty()).unwrap();
     let admin_call = AdminCall::new(kms_api_handlers.app, "Test", RestReq::new(req), (s3lite_ctx::Ctx::background(), Default::default()));
     let AdminErr(response) = kms_api_handlers.kms_version_handler(admin_call).await.err().expect("an error reply");

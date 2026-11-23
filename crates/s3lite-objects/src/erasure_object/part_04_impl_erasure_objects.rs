@@ -222,7 +222,7 @@ impl FileInfoLookup {
     // not know the storage class of the object yet
     fn min_disks(&self) -> usize {
         let set_drive_count = self.objects.set_drive_count;
-        let parity = self.objects.deps.cfg.storage_class.read().get_parity_for_sc("") as isize;
+        let parity = self.objects.deps.storage_class.snapshot().get_parity_for_sc("") as isize;
         let data_drives = if parity > -1 && parity < set_drive_count as isize { (set_drive_count as isize - parity) as usize } else { set_drive_count - self.objects.default_parity_count };
         let min_disks = data_drives.max(1);
         // when data and parity are same we must atleast

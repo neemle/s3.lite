@@ -328,4 +328,9 @@ impl ApiConfig {
         self.published.view()
     }
 
+    /// The same handle by reference (the state lives for the process, so the reference is `Copy`).
+    pub fn view_ref(&self) -> &ConfigView<ApiConfigFields> {
+        self.published.view_ref()
+    }
+
 }

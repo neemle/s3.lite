@@ -84,7 +84,7 @@ pub(crate) fn drive_speed_frames() -> impl FnMut(Frame<admin_types::DriveSpeedTe
 impl AdminAPIHandlers {
     /// Unless the root access is permitted for the speed test, the caller needs read and write access to its bucket.
     async fn check_perf_bucket_access(&self, call: &AdminCall, creds: &auth::Credentials) -> std::result::Result<(), AdminErr> {
-        if self.app.cfg.api_config.permit_root_access() {
+        if self.host.api.snapshot().permit_root_access() {
             return Ok(());
         }
         let (reader, wr) = is_allowed_rw_access(self.app, call, creds, GLOBAL_OBJECT_PERF_BUCKET).await;
