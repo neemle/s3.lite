@@ -56,10 +56,13 @@ def rekey_clippy(moves):
 
 
 def rekey_coverage(moves):
+    only = set(os.environ.get("REKEY_CRATES", "").split(",")) - {""}  # coverage files of these crates only
     d = os.path.join(REPO, "arch/coverage")
     n = 0
     for name in sorted(os.listdir(d)):
         if not name.endswith(".json"):
+            continue
+        if only and name[:-5] not in only:
             continue
         p = os.path.join(d, name)
         doc = json.load(open(p, encoding="utf8"))

@@ -1,8 +1,15 @@
 //! What the failed objects of a node are checked against when they are healed, the checksum a multipart replica is sent with,
 //! and how the failed objects of a bucket are reported.
+use crate::MRFReplicateEntries;
+use crate::MRFReplicateEntry;
+use crate::MRF_META_VERSION;
 use super::*;
-use crate::internal::hash;
+use crate::*;
+use crate::prelude::*;
+use crate::internal::http as xhttp;
 use s3lite_ctx::Ctx;
+use crate::admin_types;
+use crate::internal::hash;
 use std::time::Duration;
 
 const VERSION: &str = "00000000-0000-4000-8000-000000000001";

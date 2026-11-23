@@ -1,264 +1,768 @@
 {
- "schema": "cov-baseline/1",
- "crate": "s3lite-iam",
- "gate": null,
- "exempt": [],
- "tool": "",
- "mode": "pkg",
- "measured": "2026-11-21",
- "gated_files": [],
- "lines": {
-  "covered": 2205,
-  "total": 2334
- },
- "functions": {
-  "covered": 388,
-  "total": 395
- },
- "regions": {
-  "covered": 3248,
-  "total": 3528
- },
  "branches": {
   "covered": 595,
   "total": 702
  },
+ "crate": "s3lite-iam",
+ "exempt": [],
  "files": {
-  "crates/s3lite-iam/src/auth_handler_unread_tags/part_01_with_scoped_req_object.rs": {
-   "lines": [
-    280,
-    291
+  "crates/s3lite-iam/src/auth_handler_unread_tags/authorize_versioned.rs": {
+   "branches": [
+    23,
+    26
    ],
    "functions": [
-    43,
-    43
-   ],
-   "regions": [
-    412,
-    430
-   ],
-   "branches": [
-    78,
-    92
-   ]
-  },
-  "crates/s3lite-iam/src/auth_handler_unread_tags/part_02_can_return_object_tags_header.rs": {
-   "lines": [
-    225,
-    237
-   ],
-   "functions": [
-    34,
-    36
-   ],
-   "regions": [
-    338,
-    355
-   ],
-   "branches": [
-    65,
-    72
-   ]
-  },
-  "crates/s3lite-iam/src/iam_replication_protocol/part_01_iam_revision_protocol.rs": {
-   "lines": [
-    228,
-    246
-   ],
-   "functions": [
-    51,
-    52
-   ],
-   "regions": [
-    365,
-    399
-   ],
-   "branches": [
-    76,
-    94
-   ]
-  },
-  "crates/s3lite-iam/src/iam_sys/part_01_users_sys_type.rs": {
-   "lines": [
-    13,
+    12,
     13
+   ],
+   "lines": [
+    82,
+    86
+   ],
+   "regions": [
+    123,
+    129
+   ]
+  },
+  "crates/s3lite-iam/src/auth_handler_unread_tags/constants.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    2,
+    2
+   ]
+  },
+  "crates/s3lite-iam/src/auth_handler_unread_tags/explicit_deny_check.rs": {
+   "branches": [
+    7,
+    8
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    27,
+    28
+   ],
+   "regions": [
+    40,
+    42
+   ]
+  },
+  "crates/s3lite-iam/src/auth_handler_unread_tags/mod.rs": {
+   "branches": [
+    6,
+    6
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    11,
+    12
+   ],
+   "regions": [
+    16,
+    17
+   ]
+  },
+  "crates/s3lite-iam/src/auth_handler_unread_tags/object_tags.rs": {
+   "branches": [
+    21,
+    23
+   ],
+   "functions": [
+    11,
+    11
+   ],
+   "lines": [
+    74,
+    78
+   ],
+   "regions": [
+    111,
+    117
+   ]
+  },
+  "crates/s3lite-iam/src/auth_handler_unread_tags/tag_demands.rs": {
+   "branches": [
+    5,
+    6
+   ],
+   "functions": [
+    2,
+    3
+   ],
+   "lines": [
+    19,
+    20
+   ],
+   "regions": [
+    29,
+    30
+   ]
+  },
+  "crates/s3lite-iam/src/auth_handler_unread_tags/unread_tag_mappings.rs": {
+   "branches": [
+    3,
+    3
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    11,
+    12
+   ],
+   "regions": [
+    17,
+    18
+   ]
+  },
+  "crates/s3lite-iam/src/iam_replication_protocol/constants.rs": {
+   "branches": [
+    0,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    3
+   ],
+   "regions": [
+    4,
+    5
+   ]
+  },
+  "crates/s3lite-iam/src/iam_replication_protocol/iam_apply.rs": {
+   "branches": [
+    24,
+    30
+   ],
+   "functions": [
+    16,
+    16
+   ],
+   "lines": [
+    73,
+    79
+   ],
+   "regions": [
+    117,
+    128
+   ]
+  },
+  "crates/s3lite-iam/src/iam_replication_protocol/iam_group_snapshot.rs": {
+   "branches": [
+    0,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    3
+   ],
+   "regions": [
+    4,
+    5
+   ]
+  },
+  "crates/s3lite-iam/src/iam_replication_protocol/iam_revision_batch_error.rs": {
+   "branches": [
+    3,
+    4
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    10,
+    11
+   ],
+   "regions": [
+    17,
+    18
+   ]
+  },
+  "crates/s3lite-iam/src/iam_replication_protocol/iam_revision_progress.rs": {
+   "branches": [
+    4,
+    5
    ],
    "functions": [
     3,
     3
    ],
-   "regions": [
-    16,
-    16
+   "lines": [
+    14,
+    15
    ],
+   "regions": [
+    22,
+    25
+   ]
+  },
+  "crates/s3lite-iam/src/iam_replication_protocol/iam_revision_status.rs": {
    "branches": [
+    2,
+    3
+   ],
+   "functions": [
+    1,
+    2
+   ],
+   "lines": [
+    8,
+    9
+   ],
+   "regions": [
+    14,
+    15
+   ]
+  },
+  "crates/s3lite-iam/src/iam_replication_protocol/iam_store_sys_iam_replication_protocol1.rs": {
+   "branches": [
+    3,
+    4
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    11,
+    12
+   ],
+   "regions": [
+    19,
+    20
+   ]
+  },
+  "crates/s3lite-iam/src/iam_replication_protocol/mod.rs": {
+   "branches": [
+    10,
+    10
+   ],
+   "functions": [
+    7,
+    7
+   ],
+   "lines": [
+    18,
+    18
+   ],
+   "regions": [
+    26,
+    27
+   ]
+  },
+  "crates/s3lite-iam/src/iam_replication_protocol/replication_item_builder.rs": {
+   "branches": [
+    29,
+    36
+   ],
+   "functions": [
+    19,
+    20
+   ],
+   "lines": [
+    89,
+    96
+   ],
+   "regions": [
+    142,
+    156
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/claims.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/constants.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/iam_store_slots.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/iam_sys.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    5,
+    5
+   ],
+   "regions": [
+    6,
+    7
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/iam_sys_batch.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/iam_sys_directory_reload.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
     2,
     2
    ]
   },
-  "crates/s3lite-iam/src/iam_sys/part_02_impl_iam_sys.rs": {
-   "lines": [
-    255,
-    260
+  "crates/s3lite-iam/src/iam_sys/iam_sys_get_is.rs": {
+   "branches": [
+    0,
+    1
    ],
    "functions": [
-    47,
-    47
+    0,
+    0
+   ],
+   "lines": [
+    4,
+    5
    ],
    "regions": [
-    385,
-    398
-   ],
-   "branches": [
-    54,
-    60
+    5,
+    6
    ]
   },
-  "crates/s3lite-iam/src/iam_sys/part_03_impl_iam_sys.rs": {
-   "lines": [
-    202,
-    227
+  "crates/s3lite-iam/src/iam_sys/iam_sys_get_list.rs": {
+   "branches": [
+    1,
+    1
    ],
    "functions": [
-    42,
-    43
+    1,
+    1
+   ],
+   "lines": [
+    5,
+    5
    ],
    "regions": [
-    311,
-    348
-   ],
-   "branches": [
-    45,
-    56
+    6,
+    7
    ]
   },
-  "crates/s3lite-iam/src/iam_sys/part_04_impl_iam_sys.rs": {
-   "lines": [
-    154,
-    161
+  "crates/s3lite-iam/src/iam_sys/iam_sys_get_normalize.rs": {
+   "branches": [
+    1,
+    1
    ],
    "functions": [
-    37,
-    38
+    1,
+    1
+   ],
+   "lines": [
+    5,
+    5
    ],
    "regions": [
-    222,
-    251
-   ],
-   "branches": [
-    28,
-    34
+    6,
+    7
    ]
   },
-  "crates/s3lite-iam/src/iam_sys/part_05_marshal_service_account_policy.rs": {
-   "lines": [
-    178,
-    195
+  "crates/s3lite-iam/src/iam_sys/iam_sys_get_purge.rs": {
+   "branches": [
+    1,
+    1
    ],
    "functions": [
-    24,
-    25
+    1,
+    1
+   ],
+   "lines": [
+    5,
+    6
    ],
    "regions": [
-    240,
-    284
-   ],
-   "branches": [
-    57,
-    74
+    6,
+    7
    ]
   },
-  "crates/s3lite-iam/src/iam_sys/part_06_impl_iam_sys.rs": {
-   "lines": [
-    161,
-    164
+  "crates/s3lite-iam/src/iam_sys/iam_sys_iam_secret_keys.rs": {
+   "branches": [
+    0,
+    0
    ],
    "functions": [
-    23,
-    23
+    0,
+    0
+   ],
+   "lines": [
+    3,
+    3
    ],
    "regions": [
-    236,
-    247
-   ],
-   "branches": [
-    51,
-    54
+    3,
+    3
    ]
   },
-  "crates/s3lite-iam/src/iam_sys/part_07_impl_iam_sys.rs": {
-   "lines": [
-    218,
-    220
+  "crates/s3lite-iam/src/iam_sys/iam_sys_initialization.rs": {
+   "branches": [
+    9,
+    9
    ],
    "functions": [
-    33,
-    33
+    9,
+    9
    ],
-   "regions": [
-    318,
-    326
-   ],
-   "branches": [
-    60,
-    64
-   ]
-  },
-  "crates/s3lite-iam/src/iam_sys/part_08_impl_iam_sys.rs": {
    "lines": [
-    98,
-    112
-   ],
-   "functions": [
-    19,
-    19
-   ],
-   "regions": [
-    158,
-    195
-   ],
-   "branches": [
     16,
-    30
-   ]
-  },
-  "crates/s3lite-iam/src/iam_sys/part_09_impl_iam_sys.rs": {
-   "lines": [
-    122,
-    133
-   ],
-   "functions": [
-    18,
-    19
+    17
    ],
    "regions": [
-    162,
-    187
-   ],
-   "branches": [
-    49,
-    54
-   ]
-  },
-  "crates/s3lite-iam/src/iam_sys/part_10_impl_iam_sys.rs": {
-   "lines": [
-    71,
-    75
-   ],
-   "functions": [
-    14,
-    14
-   ],
-   "regions": [
-    85,
-    92
-   ],
-   "branches": [
-    14,
+    16,
     16
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/iam_sys_is_combined.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    4,
+    5
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/iam_sys_list_delete.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    3,
+    3
+   ],
+   "regions": [
+    4,
+    4
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/iam_sys_policy_ldap.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    3,
+    4
+   ],
+   "regions": [
+    4,
+    5
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/iam_sys_start_list.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    6,
+    6
+   ],
+   "regions": [
+    7,
+    7
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/keypair_normalizer.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    2,
+    2
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/ldap_credential_index.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/mapping_import.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    2
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/mod.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/policy_mapping_change.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/provider_init.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    3,
+    3
+   ],
+   "regions": [
+    4,
+    4
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/refresh_schedule.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/service_account.rs": {
+   "branches": [
+    0,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    5,
+    6
+   ]
+  },
+  "crates/s3lite-iam/src/iam_sys/watched_record.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
    ]
   }
  },
+ "functions": {
+  "covered": 388,
+  "total": 395
+ },
+ "gate": null,
+ "gated_files": [],
  "inline_test_modules": 0,
+ "lines": {
+  "covered": 2205,
+  "total": 2334
+ },
+ "measured": "2026-11-21",
+ "mode": "pkg",
+ "regions": {
+  "covered": 3248,
+  "total": 3528
+ },
+ "schema": "cov-baseline/1",
+ "tool": "",
  "unwrap_expect": 0
 }

@@ -144,8 +144,70 @@ def insert_before(text, offset, ins):
     return text[:offset] + ins + text[offset:]
 
 
+def tuple_fields_widen(text):
+    """private fields of a tuple struct `struct S(A, B);` -> pub(super)"""
+    toks = [t for t in scan(text, keep_comments=False)]
+    k = 0
+    n = len(toks)
+    while k < n and not (toks[k].k == "id" and toks[k].t == "struct"):
+        k += 1
+    if k + 2 >= n:
+        return None
+    j = k + 2
+    if toks[j].t == "<":
+        d = 0
+        while j < n:
+            if toks[j].t == "<":
+                d += 1
+            elif toks[j].t == ">":
+                d -= 1
+                if d == 0:
+                    j += 1
+                    break
+            j += 1
+    if j >= n or toks[j].t != "(":
+        return None
+    ins = []
+    depth = 0
+    angle = 0
+    want = True
+    i = j
+    while i < n:
+        t = toks[i]
+        if depth == 1 and t.t == "<":
+            angle += 1
+        elif depth == 1 and t.t == ">" and not (i and toks[i - 1].t == "-"):
+            angle -= 1
+        if t.k == "p" and t.t in "([{":
+            depth += 1
+            if depth == 1:
+                want = True
+                i += 1
+                continue
+        elif t.k == "p" and t.t in ")]}":
+            depth -= 1
+            if depth == 0:
+                break
+        if depth == 1 and want:
+            if t.t == "#" and i + 1 < n and toks[i + 1].t == "[":
+                i = match_close(toks, i + 1) + 1
+                continue
+            if not (t.k == "id" and t.t == "pub"):
+                ins.append(t.s)
+            want = False
+        elif depth == 1 and t.t == "," and angle <= 0:
+            want = True
+        i += 1
+    for off in sorted(ins, reverse=True):
+        text = insert_before(text, off, "pub(super) ")
+    return text
+
+
 def fields_widen(text):
     """private named fields of a struct body -> pub(super)"""
+    tf = tuple_fields_widen(text)
+    if tf is not None:
+        return tf
     br = body_range(text)
     if br is None:
         return text
@@ -277,6 +339,7 @@ class Plan:
         self.keep_items = []  # items kept in mod.rs
         self.tests = None
         self.env = []  # [(attrs, path tuple, alias)]
+        self.globs = []  # [(attrs, absolute path)] private `use x::*` of the unit (and of its slices): kept in every piece
         self.used_stems = set()
         self.part_mods = []
 
@@ -343,14 +406,16 @@ class Plan:
                 ap = self.absolute(mod, segs)
                 if item.vis != "" and not any(re.match(r"part_\d+", seg) for seg in ap):
                     self.reexports.append((attrs, item.vis, ap, None, True))
+                    self.globs.append((tuple(attrs), tuple(ap)))
+                elif item.vis == "" and not any(re.match(r"part_\d+", seg) for seg in ap) and tuple(ap) != ("crate",) + tuple(self.mod.path):
+                    self.globs.append((tuple(attrs), tuple(ap)))
                 continue
             path = self.absolute(mod, segs)
             if any(re.match(r"part_\d+", seg) for seg in path):
                 continue
             if item.vis != "":
                 self.reexports.append((attrs, item.vis, path, alias, False))
-            else:
-                self.env.append((tuple(attrs), path, alias))
+            self.env.append((tuple(attrs), path, alias))  # the unit's own items saw the re-exported names: the pieces need them too
 
     def absolute(self, mod, segs):
         if not segs:
@@ -603,12 +668,20 @@ class Plan:
             if e not in seen:
                 seen.add(e)
                 env.append(e)
-        self.env = env
+        plain = {(path, alias) for attrs, path, alias in env if not attrs}
+        self.env = [e for e in env if e[0] == () or (e[1], e[2]) not in plain]
+        gseen = []
+        gplain = {path for attrs, path in self.globs if not attrs}
+        for g in self.globs:
+            if g not in gseen and (g[0] == () or g[1] not in gplain):
+                gseen.append(g)
+        self.globs = gseen
         owner = {}
         for p in self.pieces:
             for n in p.defs:
                 owner[n] = p
         self.owner = owner
+        self.reexported = {(alias or path[-1]) for attrs, vis, path, alias, glob_ in self.reexports if not glob_}
         child_names, child_tails = set(), set()
         for cname, c in self.mod.children.items():
             if c.inline or re.match(r"part_\d+", cname):
@@ -705,14 +778,16 @@ class Plan:
         return hdr + "\n" + "\n\n".join(out) + "\n" + ftr.lstrip("\n")
 
     # ---- output
-    def import_lines(self, p):
+    def import_lines(self, p, siblings=True):
         names, tails, macros = p.uses
         lines = []
+        for attrs, path in self.globs:
+            lines.append("".join(a + NL for a in attrs) + "use %s::*;" % "::".join(path))
         groups = collections.OrderedDict()
         local = set(p.defs)
         for attrs, path, alias in self.env:
             nm = alias or path[-1]
-            if nm in local or nm == "self":
+            if nm in local or nm == "self" or nm in self.owner or (not siblings and nm in self.reexported):
                 continue
             if alias is None and len(path) >= 2:
                 groups.setdefault((attrs, tuple(path[:-1])), []).append(path[-1])
@@ -740,7 +815,7 @@ class Plan:
         # siblings
         sib = collections.OrderedDict()
         base = ("crate",) + self.mod.path
-        for q in self.pieces:
+        for q in self.pieces if siblings else []:
             if q is p:
                 continue
             for n in sorted(q.defs):
@@ -831,6 +906,12 @@ class Plan:
             for stem, ns, cf in priv:
                 lines.append("".join(a + NL for a in cf) + "use %s::{%s};" % (stem, ", ".join(ns)))
             out.append("\n".join(lines))
+        if self.keep_items:
+            kp = Piece("__mod__")
+            kp.uses = names_in(NL.join(i.text for i in self.keep_items))
+            imp = self.import_lines(kp, siblings=False)
+            if imp:
+                out.append(NL.join(imp))
         for i in self.keep_items:
             out.append(i.text)
         return "\n\n".join(x for x in out if x.strip()).rstrip("\n") + "\n"
