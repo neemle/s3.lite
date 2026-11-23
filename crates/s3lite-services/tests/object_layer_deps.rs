@@ -90,7 +90,7 @@ fn the_host_ports_of_a_state_are_copies_of_references_that_see_the_state_change(
 
 #[test]
 fn an_object_layer_stamps_with_the_clock_of_its_deps_not_with_the_wall_clock() {
-    use s3lite_ports::hubs::runtime::{Clock, ManualClock};
+    use s3lite_ports::hubs::runtime::ManualClock;
     let start = s3lite_time::Timestamp::from_unix(1_700_000_000, 0).expect("a valid time");
     let clock = Arc::new(ManualClock::at(start));
     let mut deps = (*ObjectLayerDeps::standalone()).clone();

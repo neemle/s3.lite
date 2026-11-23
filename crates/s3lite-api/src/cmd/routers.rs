@@ -3,7 +3,6 @@
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use std::sync::atomic::Ordering;
 use crate::internal::grid;
 use crate::internal::http as xhttp;
 use super::rest_kit::{self, RestReq};

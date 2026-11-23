@@ -7,7 +7,6 @@
 use super::*;
 use crate::prelude::*;
 use s3lite_rpc_client::RpcClientHost;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 /// The host of the running server.

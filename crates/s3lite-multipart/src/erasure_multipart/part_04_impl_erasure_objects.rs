@@ -7,7 +7,6 @@ use crate::internal::logger;
 use crate::pkg::sync::errgroup;
 use crate::prelude::*;
 use crate::sio;
-use s3lite_time::Timestamp;
 
 pub type DiskList = Vec<Option<Arc<dyn StorageAPI>>>;
 

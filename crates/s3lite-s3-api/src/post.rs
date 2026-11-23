@@ -21,7 +21,6 @@ use s3lite_types::reloc::api_errors::{ERR_MALFORMED_POST_REQUEST, ERR_NOT_IMPLEM
 use s3s::dto::{ETag, PostObjectInput, PostObjectOutput, PutObjectInput, PutObjectOutput};
 use s3s::{S3Error, S3Request, S3Response, S3Result};
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 /// The form fields (lower-case names) that are request headers of the write; `x-amz-meta-*`, the SSE parameters and the

@@ -2,7 +2,6 @@
 use super::super::rest_kit::{self, routes::RouteTable};
 use super::super::*;
 use ::http::Method;
-use std::sync::atomic::Ordering;
 
 /// A native route handler for a method of the admin handler set (the object layer is required).
 macro_rules! n {

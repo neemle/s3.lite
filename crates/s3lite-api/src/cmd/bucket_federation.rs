@@ -58,7 +58,7 @@ impl BucketFederation {
     async fn register(&self) {
         // Get buckets in the DNS
         // A store that has nothing to list (or cannot list at all) has no entries: every local bucket is new to it.
-        let (dns_buckets, error) = match self.app.cfg.dns_config.list_all().await {
+        let (dns_buckets, error) = match self.host.dns.list_all().await {
             Ok(listed) => (listed, None),
             Err(error) => (HashMap::new(), Some(error)),
         };
@@ -126,8 +126,8 @@ impl BucketFederation {
     async fn put_entries(&self, to_update: &[String]) -> bool {
         let group = errgroup::with_n_errs(to_update.len()).with_concurrency(50);
         for (index, bucket) in to_update.iter().cloned().enumerate() {
-            let app = self.app;
-            group.go(async move { app.cfg.dns_config.put(&bucket).await }, index);
+            let host = self.host;
+            group.go(async move { host.dns.put(&bucket).await }, index);
         }
         let Some(error) = group.wait().await.into_iter().flatten().next() else {
             return true;
@@ -150,16 +150,16 @@ impl BucketFederation {
             if local.contains(bucket.as_str()) || self.app.rt.domain_i_ps.read().intersection(set::create_string_set(get_hosts_slice(records))).is_blank() {
                 continue;
             }
-            tasks.spawn(Self::delete_entry(self.app, bucket.clone()));
+            tasks.spawn(Self::delete_entry(self.host, bucket.clone()));
         }
         tasks.close();
         tasks.wait().await;
     }
 
-    async fn delete_entry(app: &'static AppState, bucket: String) {
+    async fn delete_entry(host: HostPorts<'static>, bucket: String) {
         // We go to here, so we know the bucket no longer exists,
         // but is registered in DNS to this server
-        if let Err(error) = app.cfg.dns_config.delete(&bucket).await {
+        if let Err(error) = host.dns.delete(&bucket).await {
             dns_log_if(&GLOBAL_CONTEXT, anyhow!("Failed to remove DNS entry for {} due to {}", bucket, error), &[]);
         }
     }

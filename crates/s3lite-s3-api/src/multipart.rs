@@ -32,7 +32,6 @@ use s3s::dto::{
 };
 use s3s::{S3Request, S3Response, S3Result};
 use std::collections::HashMap;
-use std::sync::atomic::Ordering;
 use std::sync::LazyLock;
 use std::time::Duration;
 

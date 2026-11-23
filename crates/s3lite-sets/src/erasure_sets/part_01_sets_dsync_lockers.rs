@@ -7,7 +7,6 @@ use s3lite_erasure::env::EngineHost;
 use crate::internal::dsync;
 use crate::pkg::console;
 use parking_lot::RwLock as RWMutex;
-use rand::RngExt;
 
  // s3client/pkg/set
  // s3client/pkg/tags

@@ -3,7 +3,6 @@
 use super::super::rest_kit::{native, native_checked, routes::RouteTable};
 use super::super::*;
 use ::http::Method;
-use std::sync::atomic::Ordering::SeqCst;
 
 // A handler that needs the object layer answers ServerNotInitialized while there is none; `open` ones check it themselves.
 macro_rules! checked {

@@ -92,7 +92,7 @@ mod tests;
 
 use s3lite_http::internal::http::FrontService;
 use s3lite_services::cmd::AppState;
-use s3lite_services::cmd::HostPorts;
+
 use std::sync::Arc;
 
 /// The front service that answers every request no surface claimed with `s3s` (install it with `Server::UseFrontService`); the state is the
