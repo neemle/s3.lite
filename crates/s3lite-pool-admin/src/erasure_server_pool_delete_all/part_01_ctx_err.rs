@@ -5,14 +5,6 @@ use s3lite_ctx::Ctx;
 
  // Go stdlib errors: Is, As
 
-// Go ctx.Err(): the context here is a CancellationToken
-pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
-    if ctx.is_cancelled() {
-        Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))
-    } else {
-        None
-    }
-}
 
 // An expiry of all versions of a key (ExpiredObjectAllVersions,
 // DelMarkerExpiration, a batch expiry that keeps no versions) removes the
@@ -76,11 +68,20 @@ pub struct DeleteAllVersion {
     pub copies: Vec<DeleteAllCopy>,
 }
 
-impl ErasureServerPools {
+/// Methods of `ErasureServerPools` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureServerPoolsErasureServerPoolDeleteAll1 {
     // deleteAllHistory returns the versions of object in all pools, newest first,
     // with the copies of each, from the authoritative history of each pool. It
     // fails when a pool cannot tell the history.
-    pub async fn delete_all_history(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<Vec<DeleteAllVersion>> {
+    async fn delete_all_history(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<Vec<DeleteAllVersion>>;
+}
+
+impl ErasureServerPoolsErasureServerPoolDeleteAll1 for ErasureServerPools {
+    // deleteAllHistory returns the versions of object in all pools, newest first,
+    // with the copies of each, from the authoritative history of each pool. It
+    // fails when a pool cannot tell the history.
+    async fn delete_all_history(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<Vec<DeleteAllVersion>> {
         // TODO(port): Go uses goroutines + WaitGroup; emulated with join_all
         let results: Vec<Result<Vec<FileInfo>>> = futures::future::join_all(self.server_pools.iter().map(|pool| {
             let set = pool.get_hashed_set(object);

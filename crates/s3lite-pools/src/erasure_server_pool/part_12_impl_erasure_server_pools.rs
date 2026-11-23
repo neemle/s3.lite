@@ -298,7 +298,7 @@ impl ListingMerge {
         let mut resolver = move |group: Vec<MetaCacheEntry>| -> BoxFuture<'_, Result<Option<MetaCacheEntry>>> {
             let (pools, ctx, bucket) = (pools.clone(), resolver_ctx.clone(), bucket.clone());
             Box::pin(async move {
-                pools.resolve_listing_group(&ctx, &bucket, group).await
+                pools.engine().resolve_listing_group(&ctx, &bucket, group).await
             })
         };
         let mhost = self.pools.deps.metacache.host();

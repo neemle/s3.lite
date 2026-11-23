@@ -42,6 +42,23 @@ impl PoolBackground for PoolAdministration {
 }
 
 #[async_trait::async_trait]
+impl PoolDeleteAllVersions for PoolAdministration {
+    async fn delete_all_versions(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        self.pools().delete_all_versions(ctx, bucket, object, options).await
+    }
+}
+
+#[async_trait::async_trait]
+impl PoolListing for PoolAdministration {
+    async fn list_path(&self, ctx: &Ctx, options: &mut ListPathOptions) -> (MetaCacheEntriesSorted, Option<Error>) {
+        self.pools().list_path(ctx, options).await
+    }
+    async fn resolve_listing_group(&self, ctx: &Ctx, bucket: &str, group: Vec<MetaCacheEntry>) -> Result<Option<MetaCacheEntry>> {
+        self.pools().resolve_listing_group(ctx, bucket, group).await
+    }
+}
+
+#[async_trait::async_trait]
 impl PoolDecommissionControl for PoolAdministration {
     async fn decommission(&self, ctx: &Ctx, indices: &[i32]) -> Result<()> {
         self.pools().decommission_pools(ctx, indices).await

@@ -178,13 +178,24 @@ impl DeleteAllPurge<'_> {
     }
 }
 
-impl ErasureServerPools {
+/// Methods of `ErasureServerPools` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureServerPoolsErasureServerPoolDeleteAll2 {
     // deleteAllVersions deletes every version of object, whose expiry of all
     // versions opts describe, and nothing else, see the comment above. The
     // caller holds the object lock. It returns the approved latest version, and
     // what it confirmed in opts.DeleteAllResult, also on an error. A key without
     // versions is a success that removes nothing.
-    pub async fn delete_all_versions(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+    async fn delete_all_versions(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo>;
+}
+
+impl ErasureServerPoolsErasureServerPoolDeleteAll2 for ErasureServerPools {
+    // deleteAllVersions deletes every version of object, whose expiry of all
+    // versions opts describe, and nothing else, see the comment above. The
+    // caller holds the object lock. It returns the approved latest version, and
+    // what it confirmed in opts.DeleteAllResult, also on an error. A key without
+    // versions is a success that removes nothing.
+    async fn delete_all_versions(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         // TODO(port): Go returns (ObjectInfo{Bucket, Name}, err) on failure; only the error is returned here
         let result = options
             .delete_all_result
@@ -334,12 +345,22 @@ fn check_revision(check: DeleteAllCheck<'_>, file_info: &FileInfo, writes: &mut 
     Ok(())
 }
 
-impl ErasureServerPools {
+/// Methods of `ErasureServerPools` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureServerPoolsErasureServerPoolDeleteAll3 {
     // deleteAllCopies deletes every copy of the version: the older writes of
     // its ID first, the copy that reads choose last, so that a failure leaves
     // what a read returned before. It deletes on the drives that drives holds
     // for the pool of a copy.
-    pub async fn delete_all_copies(&self, ctx: &Ctx, object: ObjectRef<'_>, version: &DeleteAllVersion, drives: &[PoolDrives]) -> Result<()> {
+    async fn delete_all_copies(&self, ctx: &Ctx, object: ObjectRef<'_>, version: &DeleteAllVersion, drives: &[PoolDrives]) -> Result<()>;
+}
+
+impl ErasureServerPoolsErasureServerPoolDeleteAll3 for ErasureServerPools {
+    // deleteAllCopies deletes every copy of the version: the older writes of
+    // its ID first, the copy that reads choose last, so that a failure leaves
+    // what a read returned before. It deletes on the drives that drives holds
+    // for the pool of a copy.
+    async fn delete_all_copies(&self, ctx: &Ctx, object: ObjectRef<'_>, version: &DeleteAllVersion, drives: &[PoolDrives]) -> Result<()> {
         for copy in version.copies.iter().rev() {
             let set = self.server_pools[copy.pool].get_hashed_set(object.object);
             if let Err(error) = set.purge_version(ctx, object, &version.id, &drives[copy.pool]).await {

@@ -14,6 +14,7 @@ s3lite-sets = { path = "../s3lite-sets" }
 s3lite-multipart = { path = "../s3lite-multipart" }
 s3lite-objects = { path = "../s3lite-objects" }
 s3lite-service-core = { path = "../s3lite-service-core" }
+s3lite-pool-listing = { path = "../s3lite-pool-listing" }
 s3lite-heal = { path = "../s3lite-heal" }
 s3lite-ilm = { path = "../s3lite-ilm" }
 s3lite-scanner = { path = "../s3lite-scanner" }

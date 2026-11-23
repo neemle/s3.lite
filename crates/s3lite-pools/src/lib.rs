@@ -53,8 +53,6 @@ pub mod erasure_server_pool_consistency;
 pub use erasure_server_pool_consistency::*;
 pub mod erasure_server_pool_decom;
 pub use erasure_server_pool_decom::*;
-pub mod erasure_server_pool_delete_all;
-pub use erasure_server_pool_delete_all::*;
 pub mod erasure_server_pool_lifecycle;
 pub use erasure_server_pool_lifecycle::*;
 pub mod erasure_server_pool_locks;
@@ -65,9 +63,6 @@ pub mod erasure_server_pool_rebalance;
 pub use erasure_server_pool_rebalance::*;
 pub mod erasure_server_pool_tier_ownership;
 pub use erasure_server_pool_tier_ownership::*;
-pub mod metacache_server_pool;
-pub mod replication_trust;
-pub use replication_trust::*;
 pub mod restore_attempt;
 pub use restore_attempt::*;
 

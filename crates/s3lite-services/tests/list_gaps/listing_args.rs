@@ -1,5 +1,6 @@
 //! The request a listing is made from: a delimiter that is not a slash, a bucket that cannot exist, and the listing of a
 //! bucket of the system, whose caches are never kept.
+use s3lite_services::cmd::ErasureServerPoolsMetacacheServerPool1;
 use crate::fixture::{BUCKET, Cluster};
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::ListObjectsArgs;

@@ -27,7 +27,7 @@ impl PoolsDelete<'_> {
         // A purge of all versions approves and deletes on the history it reads
         // itself. The checks below decide by other options and would discard it.
         if self.options.delete_all_versions {
-            return self.pools.delete_all_versions(self.ctx, bucket, object, self.options).await;
+            return self.pools.engine().delete_all_versions(self.ctx, bucket, object, self.options).await;
         }
 
         self.refuse_locked_marker_replacement().await?;

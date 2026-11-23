@@ -1,5 +1,7 @@
 //! The history of an object that a purge of all versions deletes by: the versions the drives of every pool hold
 //! authoritatively, and what the purge does when a drive cannot be read or its metadata does not decode.
+use s3lite_services::cmd::ErasureServerPoolsErasureServerPoolDeleteAll1;
+use s3lite_services::cmd::ErasureServerPoolsErasureServerPoolDeleteAll2;
 use crate::bed::{heal_queue, is_a};
 use crate::fixture::{BUCKET, Cluster, DRIVES, V1, V2};
 use s3lite_ctx::Ctx;

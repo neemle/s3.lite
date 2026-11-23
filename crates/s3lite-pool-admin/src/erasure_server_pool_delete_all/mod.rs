@@ -6,3 +6,5 @@ mod part_02_impl_erasure_server_pools;
 pub use part_01_ctx_err::*;
 pub use part_02_impl_erasure_server_pools::*;
 pub use part_02_impl_erasure_server_pools::{ErasureObjectsErasureServerPoolDeleteAll1, ErasureObjectsErasureServerPoolDeleteAll2};
+pub use part_01_ctx_err::{ErasureServerPoolsErasureServerPoolDeleteAll1};
+pub use part_02_impl_erasure_server_pools::{ErasureServerPoolsErasureServerPoolDeleteAll2, ErasureServerPoolsErasureServerPoolDeleteAll3};

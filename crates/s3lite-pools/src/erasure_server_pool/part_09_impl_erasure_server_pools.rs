@@ -195,7 +195,7 @@ impl ObjectListing<'_> {
     async fn list_page(&self, options: ListPathOptions, limit_to: i32) -> Result<ListObjectsInfo> {
         let ListObjectsArgs { bucket, prefix, delimiter, .. } = self.args;
         let mut options = options;
-        let (mut merged, err) = self.pools.arc().list_path(self.ctx, &mut options).await;
+        let (mut merged, err) = self.pools.engine().list_path(self.ctx, &mut options).await;
         let listed_all = err.is_none();
         if let Some(err) = err
             && !s3lite_errkit::is_stream_end(&err)

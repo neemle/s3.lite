@@ -24,6 +24,19 @@ pub trait PoolRebalanceControl: Send + Sync {
     async fn load_rebalance_meta(&self, ctx: &Ctx) -> Result<()>;
 }
 
+/// Removes every version of an object once the callers have agreed on what is deleted (the delete-all-versions request).
+#[async_trait::async_trait]
+pub trait PoolDeleteAllVersions: Send + Sync {
+    async fn delete_all_versions(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo>;
+}
+
+/// The listing over the pools: the merged walk of the listing caches and the resolution of one group of entries.
+#[async_trait::async_trait]
+pub trait PoolListing: Send + Sync {
+    async fn list_path(&self, ctx: &Ctx, options: &mut ListPathOptions) -> (MetaCacheEntriesSorted, Option<Error>);
+    async fn resolve_listing_group(&self, ctx: &Ctx, bucket: &str, group: Vec<MetaCacheEntry>) -> Result<Option<MetaCacheEntry>>;
+}
+
 /// How many pools there are and what they store.
 #[async_trait::async_trait]
 pub trait PoolInventory: Send + Sync {
@@ -93,9 +106,9 @@ pub trait PoolBackground: Send + Sync {
 }
 
 /// Everything the administration crate gives the pool layer: its background work, the decommission and the rebalance.
-pub trait PoolEngine: PoolBackground + PoolDecommissionControl + PoolRebalanceControl + PoolRebalanceRunner + Send + Sync {}
+pub trait PoolEngine: PoolBackground + PoolDecommissionControl + PoolRebalanceControl + PoolRebalanceRunner + PoolDeleteAllVersions + PoolListing + Send + Sync {}
 
-impl<T: PoolBackground + PoolDecommissionControl + PoolRebalanceControl + PoolRebalanceRunner + Send + Sync> PoolEngine for T {}
+impl<T: PoolBackground + PoolDecommissionControl + PoolRebalanceControl + PoolRebalanceRunner + PoolDeleteAllVersions + PoolListing + Send + Sync> PoolEngine for T {}
 
 /// Everything the pool layer offers its consumers, as the one object the process state holds (`app.infra.pools`).
 pub trait PoolsHandle: HubAny + PoolAdministrationHandle + TierRemoteOwnership + PoolsMaintenance + BatchRotatePools + Send + Sync {}

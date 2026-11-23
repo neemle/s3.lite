@@ -178,7 +178,7 @@ impl ErasureServerPools {
 
         let mut options = self.version_list_options(ctx, &args).await;
 
-        let (mut merged, err) = self.arc().list_path(ctx, &mut options).await;
+        let (mut merged, err) = self.engine().list_path(ctx, &mut options).await;
         let listed_all = err.is_none();
         if let Some(err) = err
             && !s3lite_errkit::is_stream_end(&err)
