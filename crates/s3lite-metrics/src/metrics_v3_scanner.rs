@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/metrics-v3-scanner.go (66 lines)
 #![warn(unused_must_use)]
 use s3lite_service_core::cmd::ScannerState;
-use s3lite_service_core::cmd::AppState;
 use s3lite_service_core::cmd::MetricDescriptor;
 use s3lite_service_core::cmd::MetricValues;
 use s3lite_service_core::cmd::MetricsCache;

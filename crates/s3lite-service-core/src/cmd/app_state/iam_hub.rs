@@ -4,7 +4,6 @@
 #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
-use crate::pkg::policy;
 use s3lite_ports::hubs::iam::IamHub;
 
 /// The IAM revision protocol of a peer's call (site replication).

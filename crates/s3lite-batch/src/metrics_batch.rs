@@ -1,8 +1,10 @@
-//! PORT OF go-src/cmd/metrics-batch.go (78 lines)
+//! PORT OF go-src/cmd/metrics-batch.go (the types moved to the core vocabulary `batch_types`; the tests stay here)
 #![warn(unused_must_use)]
-use s3lite_time::Timestamp;
+#[cfg(test)]
 use super::*;
-use crate::prelude::*;
+#[cfg(test)]
+use s3lite_time::Timestamp;
+#[cfg(test)]
 use crate::admin_types;
 
 #[cfg(test)]

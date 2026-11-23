@@ -2,7 +2,6 @@
 
 use s3lite_ctx::Ctx;
 use crate::metrics_v3_replication::set_queue_metrics;
-use crate::*;
 use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
 use s3lite_types::cmd::LARGE;

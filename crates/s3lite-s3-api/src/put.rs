@@ -15,7 +15,7 @@ use futures::{StreamExt, TryStreamExt};
 use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
 use s3lite_ports::ports::object::ObjectRef;
 use s3lite_services::cmd::{
-    AppState, extract_metadata_from_req, get_must_replicate_options, is_compressible, is_max_object_size,
+    extract_metadata_from_req, get_must_replicate_options, is_compressible, is_max_object_size,
     is_raw_ssec_replica, is_replica_trusted, must_get_uuid_bytes, new_obj_sweeper, new_s2_compress_reader, put_opts_from_req,
     ObjSweeper, ObjRef,
 };

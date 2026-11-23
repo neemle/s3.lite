@@ -5,10 +5,6 @@ use crate::internal::handlers::{self, SourceTrust};
 use crate::internal::http as xhttp;
 use ::http::{HeaderMap, Method, Uri};
 use s3lite_urlkit as url;
-use crate::cmd::AuthCtx;
-use anyhow::Result;
-use crate::cmd::get_claims_from_token_with_secret_with;
-use std::collections::HashMap;
 
 /// A request without its body.
 #[derive(Clone, Debug)]

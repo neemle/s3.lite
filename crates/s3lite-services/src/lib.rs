@@ -21,8 +21,8 @@ pub mod cmd {
     pub use s3lite_site_repl::*;
     pub use s3lite_replication::*;
     pub use s3lite_pools::*;
-    pub use s3lite_heal::*;
-    pub use s3lite_ilm::*;
+    
+    
     pub use s3lite_scanner::*;
-    pub use s3lite_batch::*;
+    
 }

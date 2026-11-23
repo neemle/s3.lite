@@ -1,49 +1,14 @@
 //! Items lowered out of `cmd/data_scanner/part_05_eval_action_from_lifecycle` so that the crates form a DAG (services split, phase A).
 
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use s3lite_ports::ports::object::ObjectLayer;
-use crate::cmd::IlmState;
-use crate::cmd::APPLY_ACTIONS_LOG_PREFIX;
 use crate::cmd::AppState;
-use std::sync::Arc;
-use crate::cmd::AuditLogOptions;
-use crate::cmd::DeleteAllError;
-use s3lite_ports::cmd::DeleteAllResult;
-use std::time::Duration;
-use anyhow::Error;
-use crate::cmd::EventArgs;
-use s3lite_ports::cmd::ExpirationOptions;
-use std::collections::HashMap;
-use crate::cmd::ILM_EXPIRY;
-use crate::cmd::IlmExpiryReport;
-use s3lite_types::reloc::ilm::LcAuditEvent;
-use s3lite_types::reloc::ilm::LcEventSrc;
 use s3lite_types::cmd::ObjectInfo;
-use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::reloc::usage_cache::ReplTargetSizeSummary;
-use crate::cmd::SERVER_DEBUG_LOG;
 use crate::cmd::ScannerItem;
 use s3lite_types::reloc::usage_cache::SizeSummary;
-use anyhow::anyhow;
-use crate::cmd::audit_log_internal;
-use crate::cmd::audit_log_lifecycle;
-use s3lite_kernel::domain::kernel::objnames::encode_dir_object;
-use crate::cmd::enforce_retention_for_deletion;
 use crate::cmd::enqueue_replication_heal;
-use crate::cmd::expire_transitioned_object;
-use crate::cmd::ilm_expiry_event_name;
-use crate::cmd::ilm_expiry_not_done;
-use crate::cmd::ilm_log_once_if;
-use s3lite_types::reloc::ilm::new_lifecycle_audit_event;
-use crate::cmd::schedule_ilm_expiry_replication;
-use crate::cmd::send_event_to;
-use crate::cmd::with_ilm_expiry_replication;
 use s3lite_ctx::Ctx;
-use s3lite_bucket_rules::internal::bucket::lifecycle;
-use s3lite_bucket_rules::internal::bucket::object::lock;
 use s3lite_bucket_rules::internal::bucket::replication;
-use crate::internal::event;
-use s3lite_config::pkg::console;
 
 impl ScannerItem {
     // objectPath returns the prefix and object name.

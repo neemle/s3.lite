@@ -120,4 +120,3 @@ mod tests;
 pub mod listing_trigger;
 pub use listing_trigger::*;
 pub mod metacache_host;
-pub use metacache_host::*;

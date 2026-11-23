@@ -1,6 +1,5 @@
 //! Vocabulary of the scanner context that the core and the crates below the scanner crate share.
 #![warn(unused_must_use)]
-use super::*;
 use std::sync::Arc;
 use std::time::Duration;
 

@@ -1,15 +1,13 @@
 //! PORT OF go-src/cmd/restore-capability.go (235 lines)
 #![warn(unused_must_use)]
+#[cfg(test)]
+use async_trait::async_trait;
+#[cfg(test)]
+use s3lite_ctx::Ctx;
 use std::collections::HashMap;
 
-use s3lite_rpc_client::cmd::PeerOfflineError;
-use s3lite_rpc_client::cmd::RESTORE_CAPABILITY_RPC;
-use crate::cmd::RestoreCapabilityPeer;
 
-use anyhow::Result;
 use crate::cmd::{NATIVE_RESTORE_CAPABILITY, PEER_REST_RESTORE_CAPABILITY};
-use async_trait::async_trait;
-use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid;
 
 // Native restore is a protocol among the servers of a cluster

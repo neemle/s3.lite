@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/metrics-v3-cluster-usage.go (182 lines)
 #![warn(unused_must_use)]
 use s3lite_service_core::cmd::BucketsState;
-use s3lite_service_core::cmd::AppState;
 use std::sync::Arc;
 use s3lite_types::cmd::BucketUsageInfo;
 use s3lite_service_core::cmd::ClusterUsage;

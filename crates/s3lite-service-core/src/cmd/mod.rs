@@ -21,7 +21,7 @@ use s3lite_rpc_proto::cmd::*;
 use s3lite_erasure::cmd::*;
 use s3lite_etcd::cmd::*;
 use s3lite_types::reloc::{
-    api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*,
+    api_errors::*, hostnet::*, iam::*, layout::*, locking::*, misc::*,
     replication::*, reserved::*, usage::*, usage_cache::*,
 };
 use s3lite_kernel::domain::kernel::hostaddr::*;
@@ -85,13 +85,10 @@ pub mod heal_types;
 pub use heal_types::*;
 pub mod restore_capability_types;
 pub use restore_capability_types::*;
-pub use heal_types::*;
 pub mod batch_types;
 pub use batch_types::*;
-pub use heal_types::*;
 pub mod auth_types;
 pub use auth_types::*;
-pub use heal_types::*;
 pub mod pools_types;
 pub use pools_types::*;
 pub mod iam_types;

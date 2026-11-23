@@ -1,7 +1,6 @@
 use crate::cmd::AUDIT_SUBSYSTEM;
 use crate::cmd::AppState;
 use std::sync::Arc;
-use crate::cmd::BG_HEALING_UUID;
 use crate::cmd::COUNTER_METRIC;
 use std::time::Duration;
 use crate::cmd::GAUGE_METRIC;

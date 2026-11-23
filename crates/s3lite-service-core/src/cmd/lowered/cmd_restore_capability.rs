@@ -1,7 +1,6 @@
 
 
 
-use std::collections::HashMap;
 use crate::cmd::PEER_REST_RESTORE_CAPABILITY;
 use s3lite_rpc_client::cmd::PeerOfflineError;
 use s3lite_rpc_client::cmd::RESTORE_CAPABILITY_RPC;

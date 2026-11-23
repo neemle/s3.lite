@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::admin_types;
 use parking_lot::Mutex as PMutex;
 
 // batchCounts are outcomes of a batch job that a later run of the job would

@@ -1,9 +1,7 @@
 use crate::cmd::AuthCtx;
-use crate::cmd::ReqHead;
 use anyhow::Result;
 use crate::cmd::get_claims_from_token_with_secret_with;
 use std::collections::HashMap;
-use crate::internal::http as xhttp;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

@@ -11,7 +11,7 @@ use axum::extract::{Extension, Request};
 use axum::middleware::Next;
 use axum::response::Response;
 use http::HeaderValue;
-use s3lite_services::cmd::{GLOBAL_OBJECT_PERF_USER_METADATA, AppState};
+use s3lite_services::cmd::GLOBAL_OBJECT_PERF_USER_METADATA;
 use s3lite_types::reloc::api_errors::ERR_TOO_MANY_REQUESTS;
 use std::sync::Arc;
 use std::time::{Duration, Instant};

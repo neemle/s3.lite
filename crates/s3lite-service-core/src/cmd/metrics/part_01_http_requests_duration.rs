@@ -1,6 +1,5 @@
 use super::super::*;
 use crate::cmd::AppState;
-use crate::cmd::BG_HEALING_UUID;
 use crate::cmd::COMMIT_ID;
 use std::time::Duration;
 use crate::cmd::HTTP_REQUESTS_DURATION;
