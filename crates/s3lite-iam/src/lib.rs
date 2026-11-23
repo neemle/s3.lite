@@ -13,7 +13,6 @@ use s3lite_types::domain::types::*;
 use s3lite_ports::cmd::*;
 use s3lite_xl_storage::cmd::*;
 use s3lite_rpc_client::cmd::*;
-use s3lite_erasure::cmd::*;
 use s3lite_etcd::cmd::*;
 use s3lite_types::reloc::{
     api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, reserved::*, usage::*, usage_cache::*,

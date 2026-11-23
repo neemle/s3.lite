@@ -4,7 +4,6 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
-use super::*;
 
 /// Methods of `ErasureServerPools` that live in this crate (an extension of the type of a lower crate).
 #[allow(async_fn_in_trait)]

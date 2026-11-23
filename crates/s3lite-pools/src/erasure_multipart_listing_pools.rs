@@ -1,6 +1,5 @@
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use tokio::sync::mpsc;
 
 use super::*;
 

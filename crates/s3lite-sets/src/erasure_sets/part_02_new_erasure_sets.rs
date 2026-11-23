@@ -6,7 +6,6 @@ use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 use crate::internal::dsync;
-use crate::internal::logger;
 use parking_lot::RwLock as RWMutex;
 use siphasher::sip::SipHasher24;
 use std::hash::Hasher;

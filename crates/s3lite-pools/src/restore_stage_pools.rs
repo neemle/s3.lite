@@ -1,13 +1,6 @@
-use s3lite_ports::ports::locking::RWLocker;
-use crate::cmd::RestoreConvergence::{RestoreCommitted, RestoreConverged, RestoreStopped};
-use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-use const_format::concatcp;
 use s3lite_ctx::Ctx;
-use crate::internal::bucket::lifecycle;
-use crate::pkg::sync::errgroup;
 
 impl ErasureServerPools {
     // takeRestoreOwner takes the restore lock of a version. With a nil timeout it

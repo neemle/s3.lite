@@ -17,9 +17,7 @@ s3lite-service-core = { path = "../s3lite-service-core" }
 s3lite-heal = { path = "../s3lite-heal" }
 s3lite-ilm = { path = "../s3lite-ilm" }
 s3lite-scanner = { path = "../s3lite-scanner" }
-s3lite-urlkit = { path = "../s3lite-urlkit" }
 # workspace crates (rank order: arch/modules.toml [cargo.ranks]); archlint --cargo checks the edges
-s3lite-sysio = { path = "../s3lite-sysio" }
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-ctx = { path = "../s3lite-ctx" }
@@ -28,8 +26,6 @@ s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-config = { path = "../s3lite-config" }
 s3lite-etcd = { path = "../s3lite-etcd" }
-s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
-s3lite-rpc-proto = { path = "../s3lite-rpc-proto" }
 s3lite-types = { path = "../s3lite-types" }
 s3lite-ports = { path = "../s3lite-ports" }
 s3lite-grid = { path = "../s3lite-grid" }
@@ -39,33 +35,15 @@ s3lite-xl-storage = { path = "../s3lite-xl-storage" }
 s3lite-erasure = { path = "../s3lite-erasure" }
 
 tokio = { workspace = true, features = ["full"] }
-tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
 futures = { workspace = true }
-object_store = { workspace = true }
 async-trait = { workspace = true }
 bytes = { workspace = true }
 anyhow = { workspace = true }
 thiserror = { workspace = true }
-serde = { workspace = true, features = ["derive", "rc"] }
-serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 http = { workspace = true }
-url = { workspace = true }
-sha2 = { workspace = true, features = ["oid"] }
-crc32fast = { workspace = true }
 rand = { workspace = true }
-base64 = { workspace = true }
-hex = { workspace = true }
-uuid = { workspace = true, features = ["v4", "v7", "serde"] }
-chrono = { workspace = true, features = ["serde"] }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
-dashmap = { workspace = true }
-arc-swap = { workspace = true }
-zip = { workspace = true }
-glob = { workspace = true }
 scopeguard = { workspace = true }
-const_format = { workspace = true }
-siphasher = { workspace = true }
-dirs = { workspace = true }
 which = { workspace = true }
 
 [dev-dependencies]

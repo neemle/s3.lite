@@ -1,9 +1,6 @@
 use super::*;
 use crate::prelude::*;
-use sha2::Digest;
 use s3lite_ctx::Ctx;
-use crate::internal::crypto;
-use crate::internal::hash::sha256;
 
 impl ErasureServerPools {
     /// The guard that options carry: refuses a replica that would replace the content of a protected version.

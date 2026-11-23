@@ -12,14 +12,12 @@ use s3lite_types::cmd::*;
 use s3lite_types::domain::types::*;
 use s3lite_ports::cmd::*;
 use s3lite_xl_storage::cmd::*;
-use s3lite_xl_storage::host::XlStorageHost;
 use s3lite_metacache::cmd::*;
 use s3lite_rpc_client::cmd::*;
-use s3lite_rpc_proto::cmd::*;
 use s3lite_erasure::cmd::*;
 use s3lite_etcd::cmd::*;
 use s3lite_types::reloc::{
-    api_errors::*, api_shapes::*, erasure::*, hostnet::*, ilm::*, layout::*, locking::*, misc::*,
+    api_errors::*, erasure::*, hostnet::*, ilm::*, layout::*, locking::*, misc::*,
     replication::*, reserved::*, usage::*, usage_cache::*,
 };
 use s3lite_kernel::domain::kernel::hostaddr::*;
@@ -67,14 +65,12 @@ pub use erasure_server_pool_rebalance::*;
 pub mod erasure_server_pool_tier_ownership;
 pub use erasure_server_pool_tier_ownership::*;
 pub mod metacache_server_pool;
-pub use metacache_server_pool::*;
 pub mod replication_trust;
 pub use replication_trust::*;
 pub mod restore_attempt;
 pub use restore_attempt::*;
 
 pub(crate) mod lowered;
-pub use lowered::*;
 pub mod pools_ports;
 pub use pools_ports::*;
 pub mod erasure_server_pool_decom_gen;
@@ -85,18 +81,12 @@ pub use erasure_server_pool_rebalance_gen::*;
 pub mod prefix_usage;
 pub use prefix_usage::*;
 pub mod erasure_multipart_listing_pools;
-pub use erasure_multipart_listing_pools::*;
 pub mod erasure_version_purge_pools;
-pub use erasure_version_purge_pools::*;
 pub mod replica_content_pools;
-pub use replica_content_pools::*;
 pub mod restore_generation_pools;
-pub use restore_generation_pools::*;
 pub mod object_layer_parts;
 pub use object_layer_parts::*;
 pub mod restore_stage_pools;
-pub use restore_stage_pools::*;
 pub mod pool_admin_types;
 pub use pool_admin_types::*;
 pub mod pool_admin_reads;
-pub use pool_admin_reads::*;

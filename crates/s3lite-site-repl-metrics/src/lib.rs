@@ -4,6 +4,8 @@
 //! names of the core `cmd` namespace through the environment below; the core reaches this crate only through the traits of
 //! `s3lite-ports::hubs` (installed in the process state by the composition root).
 #![warn(unused_must_use)]
+// The name environment below is a shim of the Go-port layout (explicit imports: DOS-94); most of it is used by the tests only.
+#![allow(unused_imports)]
 #![recursion_limit = "256"]
 
 // Name environment of the core `cmd` namespace.

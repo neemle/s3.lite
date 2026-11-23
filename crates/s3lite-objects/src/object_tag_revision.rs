@@ -1,11 +1,7 @@
 use s3lite_time::Timestamp;
 use chrono::{DateTime, Utc};
-use futures::future::BoxFuture;
 use super::*;
 use crate::prelude::*;
-use futures::StreamExt;
-use s3lite_ctx::Ctx;
-use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
 
 // Pass the stored tag value explicitly: ObjectInfo.UserDefined excludes it,

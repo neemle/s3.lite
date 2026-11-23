@@ -171,7 +171,7 @@ fn release_held(held: Vec<Held>) {
 }
 
 // All locks of an attempt, and the context that ends when any of their leases is lost.
-pub struct Attempt {
+pub struct NsLockAttempt {
     held: Vec<Held>,
     lock_ctx: Ctx,
 }
@@ -217,7 +217,7 @@ impl NsLockAcquisition<'_, '_> {
         Error::from(OperationTimedOut {})
     }
 
-    fn granted(&self, attempt: Attempt) -> (LockContext, Box<dyn FnOnce() + Send>) {
+    fn granted(&self, attempt: NsLockAttempt) -> (LockContext, Box<dyn FnOnce() + Send>) {
         self.timeout.log_success(self.start.elapsed());
         if attempt.held.is_empty() {
             return (LockContext { ctx: self.ctx.clone(), cancel: Some(Arc::new(|| {})) }, Box::new(|| {}));
@@ -226,7 +226,7 @@ impl NsLockAcquisition<'_, '_> {
     }
 
     // Takes every lock in their order, each in the context of the one before.
-    async fn attempt(&self) -> std::result::Result<Attempt, AttemptFailure> {
+    async fn attempt(&self) -> std::result::Result<NsLockAttempt, AttemptFailure> {
         let mut held: Vec<Held> = Vec::with_capacity(self.locks.len());
         let mut lock_ctx = self.ctx.clone();
         for (position, request) in self.locks.iter().enumerate() {
@@ -250,7 +250,7 @@ impl NsLockAcquisition<'_, '_> {
                 }
             }
         }
-        Ok(Attempt { held, lock_ctx })
+        Ok(NsLockAttempt { held, lock_ctx })
     }
 
     async fn take(&self, request: &NsLockRequest<'_>, lock_ctx: &Ctx, wait: Duration) -> Result<(Arc<dyn RWLocker>, LockContext)> {

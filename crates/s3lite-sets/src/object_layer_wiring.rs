@@ -1,17 +1,14 @@
 // What wires an `ObjectLayerDeps` to the running server: the engine host over the process state, the deps of a state, the parts a
 // built object layer hands to the composition code.
-use crate::internal::grid;
-use s3lite_metacache::DefaultMetacacheHost;
 use std::time::Duration;
 use super::*;
 use crate::cmd::available_memory;
 use crate::internal::bpool;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use s3lite_erasure::env::{DefaultEngineHost, EngineHost};
-use s3lite_rpc_client::{DefaultRpcClientHost, RpcClientHost};
-use s3lite_xl_storage::host::{DefaultXlStorageHost, XlStorageHost};
-use s3lite_types::reloc::misc::BLOCK_SIZE_V2;
+use s3lite_erasure::env::EngineHost;
+use s3lite_rpc_client::RpcClientHost;
+use s3lite_xl_storage::host::XlStorageHost;
 
 /// Methods of `ObjectLayerDeps` that live in this crate (an extension of the type of a lower crate).
 #[allow(async_fn_in_trait)]

@@ -49,7 +49,6 @@ base64 = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 const_format = { workspace = true }
-num_cpus = { workspace = true }
 which = { workspace = true }
 
 [dev-dependencies]

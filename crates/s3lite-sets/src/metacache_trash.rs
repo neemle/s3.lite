@@ -2,10 +2,6 @@ use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use super::*;
 use crate::domain::kernel::pathx;
 use crate::prelude::*;
-use s3lite_ctx::Ctx;
-use crate::internal::grid;
-use futures::future::BoxFuture;
-use std::ops::ControlFlow;
 
 pub fn rename_all_bucket_metacache(host: RootXlStorageHost, ep_path: &str, sys_dirs: &SysDirs) -> Result<()> {
     // Rename all previous listing caches of the buckets (`<bucket>/.metacache` below the meta directory)

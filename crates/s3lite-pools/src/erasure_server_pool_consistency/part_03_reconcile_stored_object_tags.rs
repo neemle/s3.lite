@@ -4,7 +4,6 @@ use crate::prelude::*;
 use futures::StreamExt;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
-use crate::internal::http as xhttp;
 use super::*;
 
 // A restored version still owns its tier reference even while IsRemote is

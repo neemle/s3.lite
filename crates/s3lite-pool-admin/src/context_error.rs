@@ -1,5 +1,4 @@
 //! Go `ctx.Err()`: the context here is a cancellation token.
-use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 

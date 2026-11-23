@@ -39,7 +39,7 @@ pub(crate) mod prelude {
 }
 /// The old `crate::cmd::...` paths of the moved stems.
 pub(crate) mod cmd {
-    pub use super::*;
+    
 }
 
 pub use s3lite_objects::*;

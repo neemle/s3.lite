@@ -12,15 +12,12 @@ use s3lite_types::cmd::*;
 use s3lite_types::domain::types::*;
 use s3lite_ports::cmd::*;
 use s3lite_xl_storage::cmd::*;
-use s3lite_xl_storage::host::XlStorageHost;
 use s3lite_metacache::cmd::*;
 use s3lite_rpc_client::cmd::*;
-use s3lite_rpc_proto::cmd::*;
 use s3lite_erasure::cmd::*;
 use s3lite_etcd::cmd::*;
 use s3lite_types::reloc::{
-    api_errors::*, api_shapes::*, erasure::*, hostnet::*, ilm::*, layout::*, locking::*, misc::*,
-    replication::*, reserved::*, usage::*, usage_cache::*,
+    api_errors::*, erasure::*, hostnet::*, ilm::*, layout::*, locking::*, misc::*, reserved::*, usage::*, usage_cache::*,
 };
 use s3lite_kernel::domain::kernel::hostaddr::*;
 use s3lite_kernel::domain::kernel::miscutil::*;
@@ -48,8 +45,6 @@ pub mod erasure_sets;
 pub use erasure_sets::*;
 pub mod prepare_storage;
 pub use prepare_storage::*;
-pub mod prepare_storage_tests;
-pub use prepare_storage_tests::*;
 pub mod peer_s3_client;
 pub use peer_s3_client::*;
 pub(crate) mod lowered;

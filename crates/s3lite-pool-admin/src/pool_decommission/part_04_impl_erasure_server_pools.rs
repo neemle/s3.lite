@@ -151,7 +151,7 @@ impl PoolWalk {
         // to create the appropriate stack.
         VersionsSorter(&mut listed.versions).reverse();
 
-        let mut moves = EntryMove { walk: self, set, history: tokio::sync::Mutex::new(MigrationHistory::default()), candidates: Vec::new(), expired: Vec::new() };
+        let mut moves = DecommissionEntryMove { walk: self, set, history: tokio::sync::Mutex::new(MigrationHistory::default()), candidates: Vec::new(), expired: Vec::new() };
         moves.move_versions(&listed.versions).await;
         self.retire_entry(&entry, &listed, &moves).await;
         self.track_progress(&entry).await;
@@ -200,7 +200,7 @@ impl PoolWalk {
     // Retire only successful moves and eligible expiries. A concurrently
     // deleted or failed sibling must not strand the successful copies.
     // Skipped versions are checked for absence, never purged here.
-    async fn retire_entry(&self, entry: &MetaCacheEntry, listed: &FileInfoVersions, moves: &EntryMove<'_>) {
+    async fn retire_entry(&self, entry: &MetaCacheEntry, listed: &FileInfoVersions, moves: &DecommissionEntryMove<'_>) {
         let (bucket, ctx) = (self.bucket.name.as_str(), &self.ctx);
         let stop_fn = DecomMetrics {}.log(&self.pools.deps, DECOM_METRIC_DECOMMISSION_REMOVE_OBJECT, self.index, &[bucket.to_string(), entry.name.clone()]);
         let object = ObjectRef::new(bucket, &entry.name);
@@ -257,15 +257,15 @@ impl PoolWalk {
 }
 
 // How one attempt to move the data of a version went.
-pub enum Attempt {
+pub enum DecommissionAttempt {
     Moved,
     // The version is gone, or was overwritten by a client; there is nothing to move.
     Ignored,
     Failed { retry: bool },
 }
 
-// EntryMove moves the versions of one listed object, and remembers what it may retire from the source.
-pub struct EntryMove<'a> {
+// DecommissionEntryMove moves the versions of one listed object, and remembers what it may retire from the source.
+pub struct DecommissionEntryMove<'a> {
     walk: &'a PoolWalk,
     set: &'a ErasureObjects,
     // The key's history in all pools, read once for its versions.
@@ -274,7 +274,7 @@ pub struct EntryMove<'a> {
     expired: Vec<MigrationExpiredVersion>,
 }
 
-impl EntryMove<'_> {
+impl DecommissionEntryMove<'_> {
     async fn move_versions(&mut self, versions: &[FileInfo]) {
         for version in versions {
             let stop_fn = DecomMetrics {}.log(&self.walk.pools.deps, DECOM_METRIC_DECOMMISSION_OBJECT, self.walk.index, &[self.walk.bucket.name.clone(), version.name.clone(), version.version_id.clone()]);
@@ -353,29 +353,29 @@ impl EntryMove<'_> {
 
     // Moves the data of the version, up to three times. Returns false when it failed.
     async fn move_data(&mut self, version: &FileInfo, stop_fn: &StopFn) -> bool {
-        let mut attempt = Attempt::Failed { retry: true };
+        let mut attempt = DecommissionAttempt::Failed { retry: true };
         // gr.Close() is ensured by decommissionObject().
         for _ in 0..3 {
             attempt = if version.is_remote() { self.move_tiered(version, stop_fn).await } else { self.move_hot(version, stop_fn).await };
-            if !matches!(attempt, Attempt::Failed { retry: true }) {
+            if !matches!(attempt, DecommissionAttempt::Failed { retry: true }) {
                 break;
             }
         }
         match attempt {
-            Attempt::Ignored => true,
-            Attempt::Moved => {
+            DecommissionAttempt::Ignored => true,
+            DecommissionAttempt::Moved => {
                 self.walk.count_item(version.size, false).await;
                 self.candidates.push(version.clone());
                 true
             }
-            Attempt::Failed { .. } => {
+            DecommissionAttempt::Failed { .. } => {
                 self.walk.count_item(version.size, true).await;
                 false
             }
         }
     }
 
-    async fn move_tiered(&self, version: &FileInfo, stop_fn: &StopFn) -> Attempt {
+    async fn move_tiered(&self, version: &FileInfo, stop_fn: &StopFn) -> DecommissionAttempt {
         let walk = self.walk;
         let options = ObjectOptions {
             version_id: migration_version_key(&version.version_id),
@@ -389,14 +389,14 @@ impl EntryMove<'_> {
         let err = moved.err().filter(|err| !is_data_movement_superseded(err));
         if err.as_ref().is_some_and(is_gone_or_overwritten) {
             stop_fn(0, None);
-            return Attempt::Ignored;
+            return DecommissionAttempt::Ignored;
         }
         stop_fn(version.size, err.as_ref());
         decom_log_if(&walk.ctx, err.as_ref(), &[]);
-        if err.is_some() { Attempt::Failed { retry: false } } else { Attempt::Moved }
+        if err.is_some() { DecommissionAttempt::Failed { retry: false } } else { DecommissionAttempt::Moved }
     }
 
-    async fn move_hot(&self, version: &FileInfo, stop_fn: &StopFn) -> Attempt {
+    async fn move_hot(&self, version: &FileInfo, stop_fn: &StopFn) -> DecommissionAttempt {
         let walk = self.walk;
         let options = ObjectOptions {
             version_id: migration_version_key(&version.version_id),
@@ -411,7 +411,7 @@ impl EntryMove<'_> {
             Err(err) if is_err_object_not_found(&err) || is_err_version_not_found(&err) => {
                 // object deleted by the application, nothing to do here we move on.
                 stop_fn(0, None);
-                return Attempt::Ignored;
+                return DecommissionAttempt::Ignored;
             }
             Err(err) => return self.open_failed(version, err, stop_fn),
         };
@@ -419,31 +419,31 @@ impl EntryMove<'_> {
             Err(err) if !is_data_movement_superseded(&err) => self.copy_failed(version, err, stop_fn),
             _ => {
                 stop_fn(version.size, None);
-                Attempt::Moved
+                DecommissionAttempt::Moved
             }
         }
     }
 
-    fn open_failed(&self, version: &FileInfo, err: Error, stop_fn: &StopFn) -> Attempt {
+    fn open_failed(&self, version: &FileInfo, err: Error, stop_fn: &StopFn) -> DecommissionAttempt {
         let walk = self.walk;
         // if usage-cache.bin is not readable log and ignore it.
         if walk.bucket.name == walk.pools.sys().meta() && version.name.contains(DATA_USAGE_CACHE_NAME) {
             stop_fn(version.size, Some(&err));
             decom_log_if(&walk.ctx, Some(&err), &[]);
-            return Attempt::Ignored;
+            return DecommissionAttempt::Ignored;
         }
         decom_log_if(&walk.ctx, Some(&err), &[]);
         stop_fn(version.size, Some(&err));
-        Attempt::Failed { retry: true }
+        DecommissionAttempt::Failed { retry: true }
     }
 
-    fn copy_failed(&self, version: &FileInfo, err: Error, stop_fn: &StopFn) -> Attempt {
+    fn copy_failed(&self, version: &FileInfo, err: Error, stop_fn: &StopFn) -> DecommissionAttempt {
         if is_gone_or_overwritten(&err) {
             stop_fn(0, None);
-            return Attempt::Ignored;
+            return DecommissionAttempt::Ignored;
         }
         stop_fn(version.size, Some(&err));
         decom_log_if(&self.walk.ctx, Some(&err), &[]);
-        Attempt::Failed { retry: true }
+        DecommissionAttempt::Failed { retry: true }
     }
 }

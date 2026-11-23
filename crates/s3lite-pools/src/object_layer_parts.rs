@@ -1,15 +1,5 @@
-use crate::internal::grid;
-use s3lite_metacache::DefaultMetacacheHost;
-use std::time::Duration;
 use super::*;
-use crate::cmd::available_memory;
-use crate::internal::bpool;
 use crate::prelude::*;
-use s3lite_ctx::Ctx;
-use s3lite_erasure::env::{DefaultEngineHost, EngineHost};
-use s3lite_rpc_client::{DefaultRpcClientHost, RpcClientHost};
-use s3lite_xl_storage::host::{DefaultXlStorageHost, XlStorageHost};
-use s3lite_types::reloc::misc::BLOCK_SIZE_V2;
 
 /// What `newErasureServerPools` produces, for the composition code to publish.
 pub struct ObjectLayerParts {

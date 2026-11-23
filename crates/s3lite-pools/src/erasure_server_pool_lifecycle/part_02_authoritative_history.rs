@@ -4,8 +4,6 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
-use crate::internal::bucket::replication;
-use crate::internal::http as xhttp;
 use super::*;
 
 // One revision of a version and the drives that hold it.

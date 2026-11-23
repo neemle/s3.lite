@@ -12,15 +12,12 @@ use s3lite_types::cmd::*;
 use s3lite_types::domain::types::*;
 use s3lite_ports::cmd::*;
 use s3lite_xl_storage::cmd::*;
-use s3lite_xl_storage::host::XlStorageHost;
 use s3lite_metacache::cmd::*;
 use s3lite_rpc_client::cmd::*;
-use s3lite_rpc_proto::cmd::*;
 use s3lite_erasure::cmd::*;
 use s3lite_etcd::cmd::*;
 use s3lite_types::reloc::{
-    api_errors::*, api_shapes::*, erasure::*, hostnet::*, ilm::*, layout::*, locking::*, misc::*,
-    replication::*, reserved::*, usage::*, usage_cache::*,
+    api_errors::*, erasure::*, hostnet::*, ilm::*, layout::*, locking::*, misc::*, reserved::*, usage::*, usage_cache::*,
 };
 use s3lite_kernel::domain::kernel::hostaddr::*;
 use s3lite_kernel::domain::kernel::miscutil::*;

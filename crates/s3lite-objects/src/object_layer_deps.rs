@@ -6,18 +6,15 @@
 //! explicit [`ObjectLayerDeps`] and hands back an [`ObjectLayerParts`]; the composition code ([`ObjectLayerParts::install`])
 //! is the only place that publishes them.
 #![warn(unused_must_use)]
-use crate::cmd::available_memory;
 use super::*;
 use crate::internal::bpool;
 use crate::internal::grid;
 use s3lite_types::reloc::misc::BLOCK_SIZE_V2;
 use crate::prelude::*;
-use s3lite_ctx::Ctx;
 use s3lite_erasure::env::{DefaultEngineHost, EngineHost};
 use s3lite_rpc_client::{DefaultRpcClientHost, RpcClientHost};
 use s3lite_metacache::DefaultMetacacheHost;
 use s3lite_xl_storage::host::{DefaultXlStorageHost, XlStorageHost};
-use std::time::Duration;
 
 /// The shared handles of one object layer. Cloning shares them (every field is an `Arc`).
 #[derive(Clone)]

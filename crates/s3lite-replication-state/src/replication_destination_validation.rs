@@ -1,15 +1,11 @@
-use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_urlkit as url;
 use crate::admin_types;
-use crate::s3_client as s3c;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
-use crate::internal::crypto;
 use crate::internal::http as xhttp;
-use crate::internal::event;
 
 /// validateReplicationDestination returns error if replication destination bucket missing or not configured
 /// It also returns true if replication destination is same as this server.

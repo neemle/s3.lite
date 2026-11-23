@@ -1,6 +1,5 @@
 use super::*;
 use crate::prelude::*;
-use s3lite_ctx::Ctx;
 
 // errDeleteAllUnsupported: only a single-object delete of the pools
 // purges all versions. Any other layer would turn the request into

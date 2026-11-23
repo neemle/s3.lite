@@ -27,7 +27,6 @@ pub use s3lite_service_core::cmd::*;
 pub use s3lite_heal::*;
 pub use s3lite_ilm::*;
 pub use s3lite_scanner::*;
-use s3lite_iam::*;
 pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kms_go};
 pub use s3lite_grid::{impl_round_tripper_inherent, impl_round_tripper_msgp, impl_round_tripper_serde};
 pub(crate) mod prelude {
@@ -48,6 +47,5 @@ pub use bucket_replication_metrics::*;
 pub mod replication_state_slots;
 pub use replication_state_slots::*;
 pub mod replication_state_ports;
-pub use replication_state_ports::*;
 pub mod replication_destination_validation;
 pub use replication_destination_validation::*;

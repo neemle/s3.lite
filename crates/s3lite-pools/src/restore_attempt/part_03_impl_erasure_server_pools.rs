@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::internal::http as xhttp;
-use super::*;
 
 /// A POST restore on its way to the pools: the object, what POST asked for, the version it resolved and the restore lock
 /// R it holds for the restore.

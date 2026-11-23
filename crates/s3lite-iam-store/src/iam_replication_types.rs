@@ -1,8 +1,3 @@
-use super::*;
-use crate::prelude::*;
-use std::sync::LazyLock;
-use crate::admin_types;
-use s3lite_ctx::Ctx;
 
 pub const IAM_STS_DELETE_TYPE: &str = "silo-sts-revocation";
 

@@ -121,7 +121,7 @@ impl RebalanceWalk {
         // to create the appropriate stack.
         VersionsSorter(&mut listed.versions).reverse();
 
-        let mut moves = EntryMove { walk: self, set, history: tokio::sync::Mutex::new(MigrationHistory::default()), candidates: Vec::new(), expired: Vec::new() };
+        let mut moves = RebalanceEntryMove { walk: self, set, history: tokio::sync::Mutex::new(MigrationHistory::default()), candidates: Vec::new(), expired: Vec::new() };
         moves.move_versions(&listed.versions).await;
 
         // A skipped or failed sibling does not prevent retiring successful
@@ -163,7 +163,7 @@ impl RebalanceWalk {
         lifecycle::NONE_ACTION
     }
 
-    async fn retire_entry(&self, entry: &MetaCacheEntry, moves: &EntryMove<'_>) {
+    async fn retire_entry(&self, entry: &MetaCacheEntry, moves: &RebalanceEntryMove<'_>) {
         let stop_fn = RebalanceMetrics {}.log(&self.pools.deps, REBALANCE_METRIC_REBALANCE_REMOVE_OBJECT, self.pool_idx, &[self.bucket.clone(), entry.name.clone()]);
         let moved = MovedVersions { object: ObjectRef::new(&self.bucket, &entry.name), source: self.pool_idx, versions: &moves.candidates };
         let err = self.pools.remove_moved_versions(&self.ctx, moved, &moves.expired).await.err();
@@ -176,15 +176,15 @@ impl RebalanceWalk {
 }
 
 // How one attempt to move the data of a version went.
-pub enum Attempt {
+pub enum RebalanceAttempt {
     Moved,
     // The version is gone, or was overwritten by a client; there is nothing to move.
     Ignored,
     Failed,
 }
 
-// EntryMove moves the versions of one listed object, and remembers what it may retire from the source.
-pub struct EntryMove<'a> {
+// RebalanceEntryMove moves the versions of one listed object, and remembers what it may retire from the source.
+pub struct RebalanceEntryMove<'a> {
     walk: &'a RebalanceWalk,
     set: &'a ErasureObjects,
     // The key's history in all pools, read once for its versions.
@@ -193,7 +193,7 @@ pub struct EntryMove<'a> {
     expired: Vec<MigrationExpiredVersion>,
 }
 
-impl EntryMove<'_> {
+impl RebalanceEntryMove<'_> {
     async fn move_versions(&mut self, versions: &[FileInfo]) {
         for version in versions {
             let stop_fn = RebalanceMetrics {}.log(&self.walk.pools.deps, REBALANCE_METRIC_REBALANCE_OBJECT, self.walk.pool_idx, &[self.walk.bucket.clone(), version.name.clone(), version.version_id.clone()]);
@@ -271,25 +271,25 @@ impl EntryMove<'_> {
 
     // Moves the data of the version, up to three times. Returns false when it failed.
     async fn move_data(&mut self, version: &FileInfo, stop_fn: &StopFn) -> bool {
-        let mut attempt = Attempt::Failed;
+        let mut attempt = RebalanceAttempt::Failed;
         for _ in 0..3 {
             attempt = self.attempt(version, stop_fn).await;
-            if !matches!(attempt, Attempt::Failed) {
+            if !matches!(attempt, RebalanceAttempt::Failed) {
                 break;
             }
         }
         match attempt {
-            Attempt::Ignored => true,
-            Attempt::Moved => {
+            RebalanceAttempt::Ignored => true,
+            RebalanceAttempt::Moved => {
                 self.walk.pools.update_pool_stats(self.walk.pool_idx, &self.walk.bucket, version);
                 self.candidates.push(version.clone());
                 true
             }
-            Attempt::Failed => false,
+            RebalanceAttempt::Failed => false,
         }
     }
 
-    async fn attempt(&self, version: &FileInfo, stop_fn: &StopFn) -> Attempt {
+    async fn attempt(&self, version: &FileInfo, stop_fn: &StopFn) -> RebalanceAttempt {
         let walk = self.walk;
         let mut reader = match self.open(version).await {
             Ok(reader) => reader,
@@ -299,7 +299,7 @@ impl EntryMove<'_> {
             Err(err) if !is_data_movement_superseded(&err) => self.copy_failed(version, err, stop_fn),
             _ => {
                 stop_fn(version.size, None);
-                Attempt::Moved
+                RebalanceAttempt::Moved
             }
         }
     }
@@ -316,27 +316,27 @@ impl EntryMove<'_> {
         self.set.get_object_n_info(ObjectRef::new(&self.walk.bucket, &encode_dir_object(&version.name)), None, &::http::HeaderMap::new(), options).await
     }
 
-    fn open_failed(&self, err: Error, stop_fn: &StopFn) -> Attempt {
+    fn open_failed(&self, err: Error, stop_fn: &StopFn) -> RebalanceAttempt {
         if is_err_object_not_found(&err) || is_err_version_not_found(&err) {
             // object deleted by the application, nothing to do here we move on.
             stop_fn(0, None);
-            return Attempt::Ignored;
+            return RebalanceAttempt::Ignored;
         }
         rebalance_log_if(&self.walk.ctx, Some(&err), &[]);
         stop_fn(0, Some(&err));
-        Attempt::Failed
+        RebalanceAttempt::Failed
     }
 
-    fn copy_failed(&self, version: &FileInfo, err: Error, stop_fn: &StopFn) -> Attempt {
+    fn copy_failed(&self, version: &FileInfo, err: Error, stop_fn: &StopFn) -> RebalanceAttempt {
         // This can happen when rebalance stop races with ongoing rebalance workers.
         // These rebalance failures can be ignored.
         if is_gone_or_overwritten(&err) {
             stop_fn(0, None);
-            return Attempt::Ignored;
+            return RebalanceAttempt::Ignored;
         }
         rebalance_log_if(&self.walk.ctx, Some(&err), &[]);
         stop_fn(version.size, Some(&err));
-        Attempt::Failed
+        RebalanceAttempt::Failed
     }
 }
 

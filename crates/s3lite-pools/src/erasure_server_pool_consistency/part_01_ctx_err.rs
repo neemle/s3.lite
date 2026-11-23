@@ -2,7 +2,6 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;

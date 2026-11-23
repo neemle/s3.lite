@@ -2,6 +2,7 @@
 //! the pool crate: they need the whole server, which the engine crates cannot build).
 #![allow(dead_code, unused_imports)]
 
+#[allow(ambiguous_glob_reexports)]
 pub mod env;
 pub mod object_pool;
 pub mod pure_helpers;

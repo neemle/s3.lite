@@ -1,6 +1,5 @@
 //! Recursive removal of a prefix on every drive of a set.
 use super::*;
-use crate::prelude::*;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 
 impl ErasureObjects {

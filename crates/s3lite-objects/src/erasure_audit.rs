@@ -1,14 +1,7 @@
-use s3lite_ports::ports::locking::RWLocker;
 use super::*;
 use crate::prelude::*;
-use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_ctx::Ctx;
-use crate::admin_types;
-use crate::internal::dsync;
 use crate::internal::logger;
-use parking_lot::RwLock as RWMutex;
-use siphasher::sip::SipHasher24;
-use std::hash::Hasher;
 
 // Add erasure set information to the current context
 pub fn audit_object_erasure_set(ctx: &Ctx, api: &str, object: &str, set: &ErasureObjects) {

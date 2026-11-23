@@ -4,7 +4,6 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
-use super::*;
 
 // lockRevisionsOrdered reports whether the copies of a version agree on the
 // legal hold and on the retention, each on its own, or carry revisions with
