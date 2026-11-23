@@ -43,6 +43,8 @@ HUBS = {
     "ApiConfig": ("s3lite-service-core",),
 }
 HUB_EXEMPT = {"s3lite-app", "s3lite", "s3lite-services", "s3lite-testkit"}
+# an import names a type, it is no use of it: cutting a file into pieces repeats the `use` lines, so they are not counted
+USE_ITEM = re.compile(r"^[ 	]*(?:pub(?:\([^)]*\))?[ 	]+)?use[ 	][^;]*;", re.M)
 STRING_LITERAL = re.compile(r'"(?:[^"\\\n]|\\.)*"')
 HUB_RX = re.compile(r"\b(%s)\b" % "|".join(HUBS))
 
@@ -57,12 +59,12 @@ def count():
         row = {k: 0 for k in PATTERNS}
         row["hub_concrete"] = 0
         for r, dirs, files in os.walk(src):
-            dirs[:] = [d for d in dirs if d not in ("tests", "testkit")]
+            dirs[:] = [d for d in dirs if d not in ("tests", "testkit") and not d.endswith("_tests")]  # a cut test module is a folder `<unit>_tests/`
             for f in files:
                 if not f.endswith(".rs") or f.endswith("_tests.rs") or f == "tests.rs":
                     continue
                 with open(os.path.join(r, f), encoding="utf8", errors="ignore") as fh:
-                    text = fh.read()
+                    text = USE_ITEM.sub("", fh.read())
                 for k, rx in PATTERNS.items():
                     row[k] += len(rx.findall(text))
                 if name not in HUB_EXEMPT:
