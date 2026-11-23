@@ -2,7 +2,12 @@
 //! belong to it: policy-type constants, the key prefixes of the stored IAM items, the session-policy checks and the
 //! marshalling of the embedded service-account policy. (The IAM service itself is the crate `s3lite-iam`.)
 #![warn(unused_must_use)]
+use crate::cmd::hub_ports::{PoolDecommissionControl, RemoteTargetAdministration, ReplicationStatsUpdates};
+use crate::cmd::iam_types::extract_jwt_claims;
+use crate::cmd::logging::iam_log_if;
 use crate::cmd::lowered::AuthCtx;
+use crate::cmd::utils::iam_policy_claim_name_sa;
+use s3lite_bucket_types::bucket_meta_ports::{BucketConfigUpdates, BucketPolicyQueries};
 use s3lite_ports::hubs::iam::RequestAuthorizer;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

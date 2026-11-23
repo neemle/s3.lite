@@ -1,4 +1,5 @@
 #![warn(unused_must_use)]
+use crate::bucket_replication_stats::ReplicationStats;
 use crate::bucket_targets::BucketTargetSys;
 use base64::Engine as _;
 use crate::ReaderPtr as _;

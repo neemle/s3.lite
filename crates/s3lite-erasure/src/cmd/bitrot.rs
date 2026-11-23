@@ -1,5 +1,9 @@
 //! PORT OF go-src/cmd/bitrot.go (255 lines)
 #![warn(unused_must_use)]
+use crate::cmd::bitrot_streaming::{ShardReadSpec, ShardWriter, new_streaming_bitrot_reader};
+use crate::cmd::bitrot_whole::new_whole_bitrot_reader;
+use crate::cmd::erasure_coding::default_byte_pool;
+use s3lite_ports::ports::storage::StorageAPI;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

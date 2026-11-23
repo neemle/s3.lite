@@ -1,5 +1,11 @@
 //! PORT OF go-src/cmd/admin-server-info.go (171 lines)
 #![warn(unused_must_use)]
+use crate::cmd::app_state::{AppState, life};
+use crate::cmd::build_constants::{COMMIT_ID, VERSION};
+use crate::cmd::hub_ports::get_offline_disks;
+use crate::cmd::pools_types::is_server_resolvable;
+use s3lite_types::cmd::endpoint;
+use s3lite_types::cmd::endpoint::EndpointServerPools;
 use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

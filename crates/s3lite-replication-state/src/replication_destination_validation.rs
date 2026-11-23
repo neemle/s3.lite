@@ -1,5 +1,16 @@
-use s3lite_service_core::cmd::{NO_ERROR, to_api_error};
-use s3lite_types::cmd::endpoint;
+use crate::replication_state_slots::ReplicationStateSlots;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_service_core::cmd::{
+    AppState, BucketConfigRules, BucketEncryptionQueries, BucketMetadataStore,
+    BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
+    NO_ERROR, to_api_error,
+};
+use s3lite_service_core::cmd::hub_ports::{
+    LifecycleSysHandle, NotificationTargets, RemoteTargetCatalog, ReplicationStatsReports,
+};
+use s3lite_service_core::cmd::replication_types::{TargetClient, ValidateReplicationDestinationOptions};
+use s3lite_types::cmd::{BucketRemoteIdenticalToSource, HTTPRangeSpecMethods, endpoint};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

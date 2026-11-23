@@ -2,6 +2,9 @@
 #![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
 use crate::internal::event::target::format;
+use crate::internal::event::target::format::{EventFormat, json_bytes};
+use crate::internal::event::target::mqtt::STORE_PREFIX;
+use crate::internal::event::target::outcome::{deliver_stored, log_unless_offline, not_connected_if_refused};
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

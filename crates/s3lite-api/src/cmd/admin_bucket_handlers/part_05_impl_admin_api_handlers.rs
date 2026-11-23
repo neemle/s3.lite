@@ -1,7 +1,11 @@
 //! The replication streams of a bucket: the diff of unreplicated versions and the backlog of failed entries.
 use super::super::rest_kit::{AdminCall, AdminResult, Frame, StreamKind, json_line, pump, stream_reply};
 use crate::cmd::admin_bucket_handlers::part_01_bucket_quota_config_file::query_values;
-use s3lite_services::cmd::to_api_error;
+use crate::cmd::admin_router::AdminAPIHandlers;
+use s3lite_services::cmd::{
+    AuthPorts, ClusterMetricStreams, RemoteTargetCatalog, SrDepsPorts, TierLookup,
+    extract_replicate_diff_opts, get_replication_diff, to_api_error,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

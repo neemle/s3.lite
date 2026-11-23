@@ -1,6 +1,7 @@
 //! PORT OF go-src/cmd/erasure-coding.go (224 lines)
 #![warn(unused_must_use)]
 use crate::cmd::bitrot::ShardIo;
+use crate::cmd::shard_coder::{ShardCoder, ShardError};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

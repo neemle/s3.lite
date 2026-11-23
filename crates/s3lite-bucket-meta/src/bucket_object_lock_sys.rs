@@ -1,5 +1,6 @@
 //! The object lock system of the buckets: the retention default of a bucket read through the bucket metadata slot.
 #![warn(unused_must_use)]
+use s3lite_service_core::cmd::{BucketConfigRules, BucketMetaSlot};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

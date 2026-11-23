@@ -1,6 +1,14 @@
 //! A drive of a script: it is faulty (its disk info fails with `FaultyDisk`) or healthy, and a number of calls are waiting on
 //! it. Every other call is outside what the tests ask of a drive and ends the test.
-use s3lite_types::cmd::endpoint;
+use s3lite_ports::cmd::healing_tracker::HealingTracker;
+use s3lite_ports::ports::storage::{DeleteVersionOpts, NSScannerOpts, RenameMove, StorageAPI, VersionLoc};
+use s3lite_services::cmd::{read_parts, rename_data};
+use s3lite_types::cmd::{
+    CheckPartsResp, DeleteOptions, DiskInfo, DiskInfoOptions, FileInfo, FileInfoVersions,
+    ObjectPartInfo, RawFileInfo, RenameDataResp, RenameOptions, StatInfo, UpdateMetadataOpts,
+    VolInfo, endpoint,
+};
+use s3lite_types::cmd::endpoint::Endpoint;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -1,4 +1,5 @@
 use crate::erasure_multipart::part_01_io_writer::MultipartListEntry;
+use s3lite_types::cmd::{ListMultipartsInfo, MultipartInfo};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

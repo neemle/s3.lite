@@ -1,5 +1,6 @@
 //! AppState step B, lane 1: the lifecycle gates read the state they are given, not a process-wide accessor. Each test
 //! builds its own `AppState` (leaked: the handlers need `&'static`).
+use s3lite_services::cmd::{AppState, DataUsageCacheIO, ServiceControlBroadcast};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

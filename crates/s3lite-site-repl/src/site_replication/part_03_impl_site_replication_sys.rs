@@ -3,7 +3,15 @@ use s3lite_time::Timestamp;
 use crate::site_replication::part_01_macro_sentinel::{
     PeerSiteInfo, SiteReplicationSys, err_sr_peer_resp, err_sriam_config_mismatch,
 };
-use s3lite_service_core::cmd::{netperf, site_netperf};
+use crate::sr_deps_ports::SrDepsPorts;
+use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_service_core::cmd::{BucketReplicationSources, BucketVersioningQueries, netperf, site_netperf};
+use s3lite_service_core::cmd::hub_ports::{
+    RemoteTargetLocks, SitePeerReplicationOperations, SiteReplicationDiagnostics,
+    SiteReplicationState,
+};
+use s3lite_service_core::cmd::site_replication_types::{SrState, get_site_client, time_is_zero, wrap_sr_err};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -4,7 +4,7 @@ use s3lite_rpc_client::cmd::lock_rest_client::{
     LOCK_RPCR_LOCK, LOCK_RPCR_UNLOCK, LOCK_RPC_FORCE_UNLOCK, LOCK_RPC_LOCK, LOCK_RPC_REFRESH,
     LOCK_RPC_UNLOCK,
 };
-use s3lite_services::cmd::new_local_locker;
+use s3lite_services::cmd::{AppState, LocalLocker, RemoteTargetLocks, new_local_locker};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

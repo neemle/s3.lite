@@ -1,6 +1,9 @@
 //! What the handlers read of a request before they act on it: the copy and tagging directives, the user metadata a request
 //! carries, the effective value of a field that may sit in a header or in the query, and the parameters and elements an event
 //! notification reports.
+use crate::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
+use s3lite_bucket_types::bucket_meta_ports::BucketMetadataStore;
+use s3lite_types::cmd::EndpointsListExt;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

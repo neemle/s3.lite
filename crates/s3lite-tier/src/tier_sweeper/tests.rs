@@ -2,6 +2,7 @@
 
 use s3lite_ctx::Ctx;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
+use s3lite_service_core::cmd::BucketVersioningQueries;
 use base64::Engine as _;
 use crate::ReqInfoPtr as _;
 use crate::Store as _;

@@ -3,6 +3,7 @@ use crate::common::{FakeServer, Reply, dead_addr, env, rpc_host};
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid;
 use s3lite_rpc_client::cmd::peer_rest_client;
+use s3lite_rpc_client::cmd::peer_rest_client::{BinaryRelease, PeerRESTClient, PeerReachError, new_peer_rest_client};
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

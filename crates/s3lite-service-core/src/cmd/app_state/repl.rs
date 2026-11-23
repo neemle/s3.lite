@@ -1,5 +1,10 @@
 //! Process-state context `repl`: Bucket and site replication, bucket targets, bandwidth monitor, transports.
 #![warn(unused_must_use)]
+use crate::cmd::hub_ports::{
+    BucketTargetsHandle, DisabledSiteReplication, ReplicationPoolHandle, ReplicationScheduling,
+    ReplicationStatsHandle, SiteReplicationHandle,
+};
+use crate::cmd::site_replication_types::{SiteReplicatorCred, SiteResyncMetrics};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

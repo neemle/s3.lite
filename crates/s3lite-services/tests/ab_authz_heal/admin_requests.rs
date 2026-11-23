@@ -1,6 +1,13 @@
 //! The caller of an admin or STS request: who signed it, and whether the IAM lets that caller do what the admin action says.
+use s3lite_iam::AuthPorts;
 use s3lite_ports::hubs::iam::ServiceAccountAdministration;
+use s3lite_request_auth::validate_admin_signature_with;
+use s3lite_request_auth::auth_handler::{
+    check_admin_request_auth_with, must_get_claims_from_head_with, signed_sts_caller,
+};
 use s3lite_service_core::cmd::{AuthCtx, service};
+use s3lite_service_core::cmd::auth_types::ReqHead;
+use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

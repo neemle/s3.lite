@@ -5,6 +5,14 @@ use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{self, setup_test_grid, SingleHandler, TestGrid};
 use s3lite_http::internal::rest;
 use s3lite_rpc_client::cmd::peer_rest_client;
+use s3lite_rpc_client::cmd::peer_rest_client::{
+    CLEANUP_UPLOAD_ID_CACHE_META_RPC, DELETE_BUCKET_METADATA_RPC, DELETE_POLICY_RPC,
+    DELETE_SVC_ACT_RPC, DELETE_USER_RPC, LOAD_BUCKET_METADATA_RPC, LOAD_GROUP_RPC,
+    LOAD_POLICY_MAPPING_RPC, LOAD_POLICY_RPC, LOAD_REBALANCE_META_RPC, LOAD_SVC_ACT_RPC,
+    LOAD_TRANSITION_TIER_CONFIG_RPC, LOAD_USER_RPC, PeerRESTClient, RELOAD_POOL_META_RPC,
+    RELOAD_SITE_REPLICATION_CONFIG_RPC, RESTORE_CAPABILITY_RPC, SIGNAL_SERVICE_RPC,
+    STOP_REBALANCE_RPC, as_requester,
+};
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

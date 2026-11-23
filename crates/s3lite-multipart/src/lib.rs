@@ -7,15 +7,19 @@
 #![recursion_limit = "256"]
 
 // Name environment of the core `cmd` namespace.
+use s3lite_types::cmd::{FileInfo, MultipartInfo, SlowDown};
 use base64::Engine as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReqInfoPtr as _;
 use s3lite_types::prelude::Store as _;
 use s3lite_types::prelude::Type as _;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::storage::{StorageAPI, StoragePath, VersionLoc};
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::ReqInfoPtr as _;
 use s3lite_ports::prelude::Store as _;
 use s3lite_ports::prelude::Type as _;
+use s3lite_xl_storage::cmd::open;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
@@ -32,6 +36,12 @@ use s3lite_erasure::prelude::ReqInfoPtr as _;
 use s3lite_erasure::prelude::Store as _;
 use s3lite_erasure::prelude::Type as _;
 pub use s3lite_service_core::cmd::*;
+#[cfg(test)]
+use s3lite_service_core::cmd::{BucketMetadataStore, buckets, cfg, new_ns_lock};
+#[cfg(test)]
+use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, NotificationRules, RemoteTargetAdministration};
+#[cfg(test)]
+use s3lite_service_core::cmd::pools_types::MultipartListingError;
 #[cfg(test)]
 use s3lite_service_core::cmd::Type as _;
 #[cfg(test)]

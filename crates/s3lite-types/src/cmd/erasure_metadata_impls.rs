@@ -4,7 +4,11 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::cmd::meta_decrypter::MetaDecrypter;
+use crate::cmd::object_api_datatypes::{ObjectInfo, TransitionedObject};
+use crate::cmd::object_api_errors::InvalidRange;
+use crate::cmd::storage_datatypes::FileInfo;
 use crate::cmd::subsys_log::internal_log_if;
+use crate::cmd::xl_storage_format_v1::{ChecksumInfo, ErasureInfo, ObjectPartInfo};
 use crate::reloc::erasure::{
     DEFAULT_BITROT_ALGORITHM, TIER_FVID, TIER_FV_MARKER, TIER_SKIP_FVID, X_SRV_DATA_MOV,
     X_SRV_HEALING,

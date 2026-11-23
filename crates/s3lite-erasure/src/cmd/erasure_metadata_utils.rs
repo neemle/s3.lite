@@ -1,6 +1,9 @@
 //! PORT OF go-src/cmd/erasure-metadata-utils.go (381 lines)
 #![warn(unused_must_use)]
 use crate::support::{context_canceled, is_err_ignored};
+use s3lite_ports::ports::storage::{StorageAPI, StoragePath, VersionLoc};
+use s3lite_types::cmd::FileInfo;
+use s3lite_types::cmd::storage_errors::BASE_IGNORED_ERRS;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

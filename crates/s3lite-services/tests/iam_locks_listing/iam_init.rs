@@ -3,9 +3,10 @@
 use crate::common::ctx;
 use crate::memory_etcd::MemoryEtcd;
 use crate::server::{TestServer, apply_config_lines};
-use s3lite_iam::IAMSys;
+use s3lite_iam::{IAMSys, new_iam_sys_with};
 use s3lite_ports::hubs::iam::{IamLifecycle, IdentityProviderSettings, UserAdministration};
-use s3lite_service_core::cmd::{AuthCtx, etcd};
+use s3lite_service_core::cmd::{AuthCtx, BucketMetadataRegistry, BucketQuotaQueries, etcd, iam};
+use s3lite_service_core::cmd::hub_ports::{SiteReplicationStartup, TierConfigReloading};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

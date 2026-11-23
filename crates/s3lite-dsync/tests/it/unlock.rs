@@ -1,6 +1,6 @@
 //! Asynchronous unlock: retried until a quorum of lockers released, abandoned after `Timeouts.UnlockCall`.
 use crate::common::{advance, dsync_of, dsync_slots, lockers, mutex, settle, slots, token, within};
-use s3lite_dsync::{DEFAULT_TIMEOUTS, DRWMutex, Timeouts};
+use s3lite_dsync::{DEFAULT_TIMEOUTS, DRWMutex, LockOwner, NetLocker, Timeouts};
 use std::sync::Arc;
 use std::time::Duration;
 

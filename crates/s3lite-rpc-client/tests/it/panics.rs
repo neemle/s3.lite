@@ -3,6 +3,7 @@ use crate::common::{FakeServer, Reply, storage_client};
 use s3lite_ctx::Ctx;
 use s3lite_rpc_client::cmd::storage_rest_client;
 use s3lite_rpc_client::cmd::lock_rest_client::LockRESTClient;
+use s3lite_rpc_client::cmd::storage_rest_client::{msgp_decode_bytes, msgp_marshal};
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

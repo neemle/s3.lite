@@ -3,7 +3,14 @@
 use s3lite_ctx::Ctx;
 use s3lite_services::admin_types::TierConfigError;
 use anyhow::{Error, anyhow};
-use s3lite_service_core::cmd::{to_admin_api_err, to_admin_api_err_code};
+use s3lite_etcd::cmd::ConfigError;
+use s3lite_ports::cmd::warm_backend::{TIER_PUT, TierPermErr};
+use s3lite_service_core::cmd::{
+    IntoAdminActions, PoolOpError, export_error, import_error, import_error_with_api_err,
+    to_admin_api_err, to_admin_api_err_code,
+};
+use s3lite_service_core::cmd::pools_types::DecomError;
+use s3lite_service_core::cmd::site_replication_types::SRError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

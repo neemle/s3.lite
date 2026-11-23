@@ -1,6 +1,15 @@
 //! The older encodings of an xl.meta that are still read: the version headers of format versions 1 and 2, the version
 //! entries of metadata version 1, the xl.json of the first format, and the repairs a load applies to files that older
 //! releases wrote.
+use crate::cmd::xl_storage_format_v1::{
+    ChecksumInfo, ErasureInfo, ObjectPartInfo, XlMetaV1Object, is_xl_meta_erasure_info_valid,
+    is_xl_meta_format_valid,
+};
+use crate::cmd::xl_storage_format_v2::{
+    DELETE_TYPE, HIGHWAY_HASH, OBJECT_TYPE, REED_SOLOMON, XL_FLAG_FREE_VERSION, XL_HEADER_VERSION,
+    XL_META_VERSION, XlMetaV2, XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version,
+    XlMetaV2VersionHeader,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

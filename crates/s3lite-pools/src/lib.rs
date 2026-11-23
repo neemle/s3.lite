@@ -7,6 +7,12 @@
 #![recursion_limit = "256"]
 
 // Name environment of the core `cmd` namespace.
+use s3lite_types::cmd::{
+    ChecksumInfo, DELETE_TYPE, InsufficientReadQuorum, LEGACY_TYPE, OBJECT_TYPE, ObjectInfo,
+    TransitionedObject, XL_FLAG_FREE_VERSION, XL_META_VERSION, XlFlags, XlMetaV1Object,
+    XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2ShallowVersion, XlMetaV2Version,
+    XlMetaV2VersionHeader, to_object_err,
+};
 use base64::Engine as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReqInfoPtr as _;
@@ -33,6 +39,8 @@ use s3lite_erasure::prelude::Type as _;
 use s3lite_types::reloc::erasure::HIGHWAY_HASH256_S;
 pub use s3lite_service_core::cmd::*;
 pub use s3lite_request_auth::{authorize_request_with, signed_header_names, validate_admin_signature_with};
+#[cfg(test)]
+use s3lite_service_core::cmd::{PoolObjInfo, cfg};
 #[cfg(test)]
 use s3lite_service_core::cmd::Type as _;
 #[cfg(test)]

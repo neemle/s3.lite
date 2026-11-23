@@ -1,5 +1,10 @@
 //! The scanner and the heal of objects: the objects it selects for a heal check, the deep scan, the folders a drive lost since
 //! the last cycle, and the report of folders with too many subfolders.
+use s3lite_heal::init_background_healing;
+use s3lite_iam::IamStoreSlots;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_service_core::cmd::{ObjectDeleter, ObjectIO};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

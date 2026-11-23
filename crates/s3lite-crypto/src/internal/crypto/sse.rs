@@ -3,6 +3,11 @@
 use crate::internal::crypto::{key, metadata};
 use crate::internal::crypto::error::{SseError, errorf};
 use crate::internal::crypto::header::SsecCopy;
+use crate::internal::crypto::key::{ObjectKey, ObjectPath, SealedKey};
+use crate::internal::crypto::metadata::{META_ALGORITHM, META_DATA_ENCRYPTION_KEY, META_IV, META_KEY_ID, is_encrypted};
+use crate::internal::crypto::sse_c::{SSEC, Ssec};
+use crate::internal::crypto::sse_kms::{KmsDataKey, S3KMS, Ssekms};
+use crate::internal::crypto::sse_s3::{S3, Sses3};
 use base64::Engine as _;
 use crate::internal::crypto::sse::Type as _;
 use hmac::KeyInit as _;

@@ -6,6 +6,7 @@
 //! the S3 listener except the [`ConnMeta`] request extension that carries the connection facts (peer address, TLS
 //! state, connection context, protocol upgrade).
 use crate::internal::http::headers;
+use crate::internal::http::front::FrontService;
 use crate::internal::http::server::{
     ConnInfo, GuardedBody, ReqGuard, RespBody, SharedIncoming, drain_request_body,
     http_err_server_closed, surface,

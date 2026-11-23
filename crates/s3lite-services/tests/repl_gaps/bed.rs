@@ -1,9 +1,21 @@
 //! What the tests of this binary share on top of the replication bed of `tests/it`: a source bucket with two targets, the
 //! context and the head of a request, users, and the replication pool of a server.
 use s3lite_ctx::Ctx;
+use s3lite_iam::AuthPorts;
+use s3lite_pools::HealingTrackerPersist;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::hubs::iam::{CredentialLookup, UserAdministration};
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_replication::BucketTargetSys;
+use s3lite_replication::{ActiveWorkerStatUpdate, BucketTargetSys, ReplicationStateSlots};
+use s3lite_replication::bucket_replication::{MustReplicateOptions, ReplicationPool, must_replicate};
+use s3lite_replication::replication_ports::ReplicationSlots;
+use s3lite_service_core::cmd::BucketConfigUpdates;
+use s3lite_service_core::cmd::auth_types::ReqHead;
+use s3lite_service_core::cmd::hub_ports::{
+    NotificationTargets, RemoteTargetAdministration, RemoteTargetCatalog, ReplicationStatsUpdates,
+};
+use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

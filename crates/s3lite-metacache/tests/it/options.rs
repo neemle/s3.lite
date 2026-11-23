@@ -7,8 +7,13 @@ use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use s3lite_ctx::Ctx;
-use s3lite_metacache::cmd::metacache;
+use s3lite_metacache::cmd::{
+    METACACHE_STREAM_VERSION, MetaCacheEntriesSorted, MetaCacheEntry, MetacacheBlock, metacache,
+};
 use s3lite_metacache::cmd::metacache::{SCAN_STATE_STARTED, base_dir_from_prefix};
+use s3lite_metacache::cmd::metacache_set::{
+    ListPathOptions, METACACHE_PREFIX, get_metacache_block_info, metacache_prefix_for_id,
+};
 use s3lite_types::cmd::FileInfo;
 use std::sync::Arc;
 

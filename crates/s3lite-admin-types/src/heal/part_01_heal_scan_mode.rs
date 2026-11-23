@@ -5,6 +5,7 @@ use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use base64::Engine as _;
+use crate::info::Disk;
 
 // HealScanMode represents the type of healing scan
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

@@ -13,8 +13,26 @@ use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use anyhow::{Error, Result, anyhow};
 use s3lite_bucket_meta::bucket_metadata_sys::new_bucket_metadata_sys;
+use s3lite_bucket_meta::bucket_object_lock_sys::new_bucket_object_lock_sys_over;
+use s3lite_pools::HealingTrackerPersist;
+use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, MakeBucketOptions, ObjectOptions, TransitionOptions};
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_replication::ActiveWorkerStatUpdate;
 use s3lite_rpc_proto::cmd::AuthTokenError;
-use s3lite_service_core::cmd::AuthCtx;
+use s3lite_service_core::cmd::{
+    AppState, AuthCtx, BucketConfigUpdates, BucketEncryptionQueries, BucketMetadataStore,
+    BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
+    OBJECT_LOCK_CONFIG, PutObjectLock, buckets, check_bucket_delete_metadata,
+    check_object_locked_for_overwrite, check_version_locked_for_overwrite,
+    enforce_retention_for_deletion, iam, refuse_locked_marker_overwrite,
+};
+use s3lite_service_core::cmd::auth_types::ReqHead;
+use s3lite_service_core::cmd::hub_ports::{
+    LifecycleSysHandle, PoolDecommissionControl, ReplicationStatsReports, ReplicationStatsUpdates,
+};
+use s3lite_service_core::cmd::object_lock_requests::{DeleteRetentionCheck, PutLockCheck, PutRetentionRequest};
+use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;
 use s3lite_services::internal::auth;

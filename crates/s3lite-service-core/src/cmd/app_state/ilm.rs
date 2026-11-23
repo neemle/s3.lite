@@ -1,5 +1,11 @@
 //! Process-state context `ilm`: Lifecycle system, expiry and transition state, restore capability.
 #![warn(unused_must_use)]
+use crate::cmd::hub_ports::{ExpiryStateHandle, LifecycleSysHandle, TransitionStateHandle};
+use crate::cmd::pools_types::RESTORE_PUBLICATION_DELAYS;
+use s3lite_kernel::domain::kernel::dynamic_timeouts::{DynamicTimeout, new_dynamic_timeout};
+use s3lite_metrics_types::ilm_incomplete::{ILM_INCOMPLETE_REASONS, IlmIncompleteStats, new_ilm_incomplete_stats};
+use s3lite_rpc_client::restore_capability::RestoreCapabilityGate;
+use s3lite_types::cmd::restore_attempt::{RESTORE_CLEANUP_TIMEOUT, RESTORE_RECOVERY_DELAYS};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

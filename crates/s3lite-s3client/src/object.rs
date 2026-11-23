@@ -13,7 +13,7 @@ use tokio::io::{AsyncRead, ReadBuf};
 use crate::request::{ClientInner, ReqMeta, check_bucket, check_object, header_map_of, to_object_info};
 use base64::Engine as _;
 use crate::header::Header;
-use crate::types::GetObjectOptions;
+use crate::types::{GetObjectOptions, ObjectInfo};
 
 type BodyStream = Pin<Box<dyn Stream<Item = std::result::Result<Bytes, std::io::Error>> + Send>>;
 

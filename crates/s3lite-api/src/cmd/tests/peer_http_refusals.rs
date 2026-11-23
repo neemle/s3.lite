@@ -2,7 +2,16 @@
 //! known user running a speed test, a network sink that breaks off, and the pieces that size them.
 use super::server::TestServer;
 use crate::admin_types;
-use s3lite_services::cmd::SpeedTestResult;
+use crate::cmd::peer_rest_server::{
+    PeerRESTServer, encode_mrf_entries, is_unstable_disconnect, peer_http_router,
+    speed_test_duration,
+};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_services::cmd::{
+    AppState, AuthPorts, DataUsageCacheIO, GLOBAL_NET_PERF_MIN_DURATION, PoolDecommissionControl,
+    SpeedTestResult, TierLookup, authenticate_node,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -1,5 +1,8 @@
 //! The histograms of the data usage cache: object sizes and version counts fall into fixed intervals.
-use crate::reloc::usage_cache::{DATA_USAGE_BUCKET_LEN, DATA_USAGE_VERSION_LEN};
+use crate::reloc::usage_cache::{
+    DATA_USAGE_BUCKET_LEN, DATA_USAGE_VERSION_LEN, SizeHistogram, SizeHistogramV1,
+    VersionsHistogram,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

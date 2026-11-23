@@ -1,7 +1,15 @@
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use crate::erasure_multipart::part_01_io_writer::ErasureObjectsErasureMultipart2;
 use crate::erasure_multipart::part_04_impl_erasure_objects::ErasureObjectsErasureMultipart5;
+use s3lite_erasure::cmd::{OBJECT_OP_IGNORED_ERRS, object_part_index_nums, reduce_read_quorum_errs};
 use s3lite_objects::erasure::ErasureObjects;
+use s3lite_objects::erasure_audit::audit_object_erasure_set;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::{PartsPage, UploadRef};
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_service_core::cmd::{BucketMetadataStore, clone_mss};
+use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
+use s3lite_types::cmd::{FileInfo, InvalidPart, ListPartsInfo, ObjectPartInfo, PartInfo, to_object_err};
 use s3lite_types::reloc::api_shapes::MAX_PARTS_LIST;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

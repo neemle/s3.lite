@@ -2,6 +2,8 @@
 //! allows inherent impls in the crate of the type, so they follow the type into this crate (pure predicates over the
 //! options, no engine state).
 #![warn(unused_must_use)]
+use crate::cmd::object_api_interface::{ObjectOptions, TransitionOptions};
+use crate::ports::object::ObjectLayer;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

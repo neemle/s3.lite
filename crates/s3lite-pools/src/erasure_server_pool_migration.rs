@@ -1,11 +1,34 @@
 //! PORT OF go-src/cmd/erasure-server-pool-migration.go (173 lines)
 #![warn(unused_must_use)]
+use crate::erasure_server_pool::ErasureServerPools;
+use crate::erasure_server_pool_lifecycle::MigrationHistory;
+use crate::pool_admin_types::RebalanceSrcReader;
+use s3lite_erasure::cmd::disk_count;
+use s3lite_ilm::lifecycle_actions::eval_action_from_lifecycle;
+use s3lite_metacache::cmd::{MetaCacheEntries, MetaCacheEntry, MetadataResolutionParams};
+use s3lite_metacache::cmd::metacache_set::ListPathRawOptions;
 use s3lite_multipart::erasure_multipart::{
     ErasureObjectsErasureMultipart4, ErasureObjectsErasureMultipart5,
     ErasureObjectsErasureMultipart8,
 };
 use s3lite_multipart::erasure_multipart::complete_upload::ErasureObjectsErasureMultipart1;
 use s3lite_objects::erasure::ErasureObjects;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::{ObjectRef, PartRef, UploadRef};
+use s3lite_ports::ports::storage::{StorageAPI, StoragePath};
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_service_core::cmd::{
+    BucketConfigRules, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
+    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, HostDecrypter, ObjectIO,
+    clone_mss,
+};
+use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports};
+use s3lite_service_core::cmd::replication_types::get_replication_config;
+use s3lite_types::cmd::{
+    CompletePart, FileInfo, ObjectInfo, ObjectPartInfo, PartInfo, XL_STORAGE_FORMAT_FILE_V1,
+    get_all_file_info_versions, is_data_movement_over_write_err, is_err_object_not_found,
+    is_err_version_not_found, to_object_err,
+};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

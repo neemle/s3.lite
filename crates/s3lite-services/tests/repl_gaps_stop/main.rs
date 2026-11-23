@@ -12,7 +12,21 @@ mod remote_s3;
 mod support;
 
 use s3lite_ctx::Ctx;
+use s3lite_pools::HealingTrackerPersist;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_replication::{ActiveWorkerStatUpdate, ReplicationStateSlots};
+use s3lite_replication::bucket_replication::{
+    DeletedObjectReplicationInfo, MustReplicateOptions, ReplicationPool,
+    ReplicationWorkerOperation, must_replicate, schedule_replication, schedule_replication_delete,
+};
+use s3lite_replication::replication_ports::ReplicationSlots;
+use s3lite_service_core::cmd::{BucketConfigUpdates, ObjectIO};
+use s3lite_service_core::cmd::hub_ports::{
+    NotificationTargets, RemoteTargetAdministration, RemoteTargetCatalog,
+    ReplicationNodeQueueStats, ReplicationStatsUpdates,
+};
+use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
 use s3lite_types::reloc::usage::DeletedObject;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

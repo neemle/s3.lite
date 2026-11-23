@@ -2,6 +2,11 @@
 use crate::common::{FakeServer, Reply, storage_client};
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::{FileSlice, FileSource, StoragePath};
+use s3lite_rpc_proto::cmd::{
+    STORAGE_REST_BITROT_ALGO, STORAGE_REST_BITROT_HASH, STORAGE_REST_DISK_ID,
+    STORAGE_REST_FILE_PATH, STORAGE_REST_LENGTH, STORAGE_REST_OFFSET, STORAGE_REST_ORIG_VOLUME,
+    STORAGE_REST_VOLUME,
+};
 use s3lite_types::cmd::StorageError;
 
 const DISK: &str = "/data/disk1";

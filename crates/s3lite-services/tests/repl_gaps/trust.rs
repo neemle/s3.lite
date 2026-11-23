@@ -2,7 +2,9 @@
 //! signature covers the controls.
 use crate::bed::{request_ctx, root_credentials, user_without_rights};
 use s3lite_ctx::Ctx;
+use s3lite_replication::replication_trust::{evaluate_replication_trust, replication_permission_allowed};
 use s3lite_service_core::cmd::{AuthCtx, ObjRef};
+use s3lite_service_core::cmd::auth_types::ReqHead;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -1,4 +1,15 @@
 //! Heal, user and service-account DTOs: validation rules, counters and merges.
+use s3lite_admin_types::{
+    AddServiceAccountReq, IAMErrEntity, IAMErrPolicyEntity, PolicyAssociationReq,
+    UpdateServiceAccountReq,
+};
+use s3lite_admin_types::heal::{
+    BgHealState, DRIVE_STATE_CORRUPT, DRIVE_STATE_MISSING, DRIVE_STATE_OFFLINE, DRIVE_STATE_OK,
+    HEAL_DEEP_SCAN, HEAL_ITEM_BUCKET, HEAL_ITEM_BUCKET_METADATA, HEAL_ITEM_METADATA,
+    HEAL_ITEM_OBJECT, HEAL_NORMAL_SCAN, HEAL_UNKNOWN_SCAN, HealDriveInfo, HealItemType, HealOpts,
+    HealResultDrives, HealResultItem, HealScanMode, MRFStatus, SetStatus,
+};
+use s3lite_admin_types::info::Disk;
 use base64::Engine as _;
 
 #[test]

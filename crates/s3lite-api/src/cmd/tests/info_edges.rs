@@ -3,6 +3,21 @@
 use super::admin_support::mark_healing;
 use super::server::TestServer;
 use crate::admin_types;
+use crate::cmd::admin_handlers::{
+    HealthCollector, HostAnonymizer, MetricsStream, ReportAnonymizer, fetch_kms_status,
+    fetch_lambda_info, fetch_logger_info, get_kubernetes_info, get_tls_info, health_info_frames,
+    parse_metrics_params,
+};
+use crate::cmd::peer_rest_server::reply;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_services::cmd::{
+    AppState, AuthPorts, BucketMetadataRegistry, IamStoreSlots, KmsAccess, NotificationTargets,
+    PoolDecommissionControl, TierConfigEditing, TlsMaterial,
+};
+use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::cmd::endpoint::{Endpoint, EndpointServerPools, Endpoints, PoolEndpoints, new_endpoint};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

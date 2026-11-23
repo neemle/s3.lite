@@ -1,6 +1,13 @@
 //! `ConfigApplier` (AppState step B, lane 2): a reload writes the state the applier was given and nothing else, so a
 //! test can apply configuration to its own `AppState` without touching, or being touched by, the process state.
 use s3lite_ctx::Ctx;
+use s3lite_config_svc::{ApplyArgs, ConfigApplier};
+use s3lite_config_svc::config_current::init_help;
+use s3lite_service_core::cmd::{
+    AppState, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
+    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
+};
+use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

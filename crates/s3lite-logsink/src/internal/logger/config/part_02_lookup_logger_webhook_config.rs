@@ -15,6 +15,8 @@ use crate::internal::logger::config::part_01_console::{
     get_cfg_val, kv, legacy_audit_webhook_config, legacy_logger_webhook_config,
     lookup_audit_kafka_config,
 };
+use s3lite_ctx::Ctx;
+use s3lite_logger::internal::logger::LogSink;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

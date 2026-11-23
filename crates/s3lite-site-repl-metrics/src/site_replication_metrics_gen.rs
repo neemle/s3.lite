@@ -2,6 +2,20 @@
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 #[cfg(test)]
+use s3lite_iam::IamStoreSlots;
+#[cfg(test)]
+use s3lite_ports::ports::storage::StorageAPI;
+#[cfg(test)]
+use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
+#[cfg(test)]
+use s3lite_service_core::cmd::{BucketConfigUpdates, BucketMetadataRegistry, cfg};
+#[cfg(test)]
+use s3lite_service_core::cmd::hub_ports::{ReplicationStatsUpdates, SiteReplicationDiagnostics};
+#[cfg(test)]
+use s3lite_service_core::cmd::replication_types::ReplStat;
+#[cfg(test)]
+use s3lite_service_core::cmd::site_replication_types::{SRMetric, SRMetricsSummary, SRStats, SRStatus};
+#[cfg(test)]
 use s3lite_types::cmd::endpoint;
 #[cfg(test)]
 use base64::Engine as _;

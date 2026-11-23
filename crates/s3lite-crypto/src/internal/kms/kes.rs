@@ -1,5 +1,11 @@
 //! PORT OF go-src/internal/kms/kes.go (273 lines)
 #![warn(unused_must_use)]
+use crate::internal::kms::conn::DEK;
+use crate::internal::kms::errors::{
+    ERR_DECRYPT, ERR_KEY_EXISTS, ERR_KEY_NOT_FOUND, ERR_NOT_SUPPORTED, ERR_PERMISSION,
+    err_decryption_failed, err_key_creation_failed, err_key_generation_failed,
+};
+use crate::internal::kms::kms::{CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest, MACRequest};
 use base64::Engine as _;
 use crate::internal::crypto::Type as _;
 use crate::internal::kms::conn::Conn as Kms;

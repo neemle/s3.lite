@@ -10,6 +10,8 @@ use s3lite_logger::internal::store::Store as _;
 use crate::drives::{ScriptedDrive, as_drive};
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;
+use s3lite_metacache::cmd::{MetaCacheEntries, MetaCacheEntry};
+use s3lite_metacache::cmd::metacache_set::{ListPathRawOptions, list_path_raw};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::storage_errors::StorageError;
 use std::sync::{Arc, Mutex};

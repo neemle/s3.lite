@@ -1,5 +1,9 @@
 //! The secure-io/sio-go STREAM subset: `Algorithm`, `Stream`, `StreamReader`.
 use crate::common::{Src, data, io_root, key, root};
+use s3lite_sio::{
+    AES_256_GCM, Algorithm, CHA_CHA20_POLY1305, ERR_INVALID_KEY_SIZE, NOT_AUTHENTIC, SioError,
+    decrypt, encrypt_reader,
+};
 use std::io::Read;
 
 const NONCE: [u8; 8] = [100, 101, 102, 103, 104, 105, 106, 107];

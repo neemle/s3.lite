@@ -4,9 +4,12 @@ use crate::cmd::metacache::{
     METACACHE_MAX_RUNNING_AGE, SCAN_STATE_ERROR, SCAN_STATE_NONE, SCAN_STATE_STARTED,
     SCAN_STATE_SUCCESS,
 };
+use crate::cmd::metacache_bucket::{BucketMetacache, new_bucket_metacache};
+use crate::cmd::metacache_set::ListPathOptions;
 use crate::host::MetacacheHost;
 use crate::peer::MetacachePeerRef;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_ports::ports::storage::StorageAPI;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

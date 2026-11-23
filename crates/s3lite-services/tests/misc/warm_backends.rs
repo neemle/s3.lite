@@ -3,6 +3,12 @@
 use crate::memory_s3::{FailRule, ObjectSpec};
 use crate::tier_bed::{TierBed, TIER_BUCKET};
 use s3lite_services::admin_types::TierConfig;
+use s3lite_service_core::cmd::{
+    BucketEncryptionQueries, BucketMetadataRegistry, BucketMetadataStore, BucketObjectLockQueries,
+    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
+};
+use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports, TierConfigEditing};
+use s3lite_tier::new_warm_backend;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

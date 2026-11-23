@@ -6,6 +6,7 @@
 //! notifier needs the process state, so the dependency is inverted across a layer boundary; each trait has >= 2 consumers.
 #![warn(unused_must_use)]
 use crate::cmd::lowered::EventArgs;
+use s3lite_bucket_types::bucket_meta_types::BucketMetadata;
 use s3lite_host_ports::hub_any::HubAny;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

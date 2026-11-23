@@ -1,5 +1,10 @@
 //! Contract of the AppState (step A of the AppState migration): the process state is one `AppState` the composition root builds, a
 //! fresh one can be built for a test, an uninstalled service is a typed error and never a bare panic string.
+use s3lite_iam::{AuthPorts, IamStoreSlots};
+use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
+use s3lite_service_core::cmd::AppState;
+use s3lite_service_core::cmd::hub_ports::{ServiceControlBroadcast, StorageTuning, TierLookup};
+use s3lite_state::NotInitialized;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

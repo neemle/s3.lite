@@ -1,5 +1,6 @@
 //! Contract of the inbound crate through its public API: the health endpoints' paths, the legacy cross-domain policy, the
 //! copy-part range rules (S3 UploadPartCopy).
+use s3lite_api::cmd::{HEALTH_CHECK_CLUSTER_PATH, HEALTH_CHECK_CLUSTER_READ_PATH};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

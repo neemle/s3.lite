@@ -5,6 +5,14 @@ use crate::cmd::engine_vocab::{
     DeleteAllMatch, DeleteAllResult, ObjectLockState, ObjectMetaEncryptFn, ReplicaContentGuardFn,
     RestoreOwner, RestoreRequestStatus, SRBucketDeleteOp,
 };
+use crate::ports::storage::StorageAPI;
+use s3lite_types::cmd::{
+    BucketInfo, CompletePart, FileInfo, HTTPRangeSpec, HTTPRangeSpecMethods, ListMultipartsInfo,
+    ListObjectVersionsInfo, ListObjectsInfo, ListObjectsV2Info, ListPartsInfo, MultipartInfo,
+    NewMultipartUploadResult, ObjectInfo, PartInfo, StorageInfo,
+};
+use s3lite_types::cmd::data_usage_utils::DataUsageInfo;
+use s3lite_types::cmd::restore_attempt::RestoreAttempt;
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::usage::{DeletedObject, ObjectToDelete};
 use base64::Engine as _;

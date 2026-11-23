@@ -1,4 +1,13 @@
 use crate::metrics;
+use crate::lowered_metrics::DataUsageInfoTiers;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_service_core::cmd::{
+    BucketEncryptionQueries, BucketMetadataRegistry, BucketMetadataStore, BucketObjectLockQueries,
+    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, buckets, cfg, infra,
+};
+use s3lite_service_core::cmd::hub_ports::{
+    LifecycleSysHandle, ReplicationStatsReports, SiteReplicationState, TierLookup,
+};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

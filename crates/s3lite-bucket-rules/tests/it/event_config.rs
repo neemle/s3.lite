@@ -1,6 +1,10 @@
 //! Bucket notification configuration: AWS `NotificationConfiguration` documents, validation against a target
 //! lookup, region handling and the derived rules map.
 use crate::common::{Targets, tid};
+use s3lite_bucket_rules::internal::event::{
+    Config, OBJECT_CREATED_PUT, OBJECT_REMOVED_DELETE, OBJECT_REMOVED_DELETE_MARKER_CREATED,
+    TargetLookup, is_event_error, parse_config,
+};
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use std::sync::Arc;

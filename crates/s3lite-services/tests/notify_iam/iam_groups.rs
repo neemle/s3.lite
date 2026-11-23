@@ -3,11 +3,12 @@ use crate::common::ctx;
 use crate::memory_etcd::MemoryEtcd;
 use crate::server::TestServer;
 use s3lite_services::admin_types::{ACCOUNT_ENABLED, AddOrUpdateUserReq};
+use s3lite_iam::new_iam_sys_with;
 use s3lite_ports::hubs::iam::{
     CredentialLookup, GroupAdministration, ServiceAccountAdministration, TemporaryCredentials,
     UserAdministration,
 };
-use s3lite_service_core::cmd::{AuthCtx, etcd};
+use s3lite_service_core::cmd::{AppState, AuthCtx, etcd, iam};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -10,8 +10,16 @@ use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_batch::batch_authz::new_batch_job_submitter_with;
+use s3lite_batch::batch_replicate::{
+    BATCH_JOB_REPLICATE_RESOURCE_REMOTE, BATCH_JOB_REPLICATE_RESOURCE_S3,
+    BatchJobReplicateResourceType, BatchReplicateFilter,
+};
 use s3lite_pools::{ErasureObjectsErasureMultipart1, ErasureObjectsErasureMultipart4, ErasureObjectsErasureMultipart5};
-use s3lite_service_core::cmd::AuthCtx;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::{ObjectLayer, PartRef, UploadRef};
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_service_core::cmd::{AuthCtx, ObjectDeleter};
 use s3lite_ctx::Ctx;
 use s3lite_services::internal::hash;
 use crate::memory_s3::{FailRule, ObjectSpec};

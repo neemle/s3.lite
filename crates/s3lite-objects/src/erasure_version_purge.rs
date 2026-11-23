@@ -1,6 +1,7 @@
 //! PORT OF go-src/cmd/erasure-version-purge.go (87 lines)
 #![warn(unused_must_use)]
 use crate::erasure::ErasureObjects;
+use s3lite_erasure::cmd::{VersionSource, read_all_file_info};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

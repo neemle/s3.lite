@@ -3,6 +3,11 @@
 #![warn(unused_must_use)]
 use crate::internal::logger::{config, target};
 use crate::internal::logger::config::Config;
+use s3lite_ctx::Ctx;
+use s3lite_logger::internal::logger::{
+    AUDIT_TARGETS, LogSink, SYSTEM_TARGETS, TargetsList, cancel_targets, error, split_targets,
+};
+use LogSink as Target;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

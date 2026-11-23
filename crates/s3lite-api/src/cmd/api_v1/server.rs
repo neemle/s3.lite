@@ -1,6 +1,8 @@
 //! The `/api/v1` routes of the server family: server and cluster information, service control, update, heal, locks,
 //! speed tests, trace and log.
 use super::super::rest_kit::{native, native_checked, routes::RouteTable};
+use crate::cmd::admin_router::AdminAPIHandlers;
+use s3lite_services::cmd::{AppState, AuthPorts};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

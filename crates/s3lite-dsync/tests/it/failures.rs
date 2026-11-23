@@ -1,6 +1,10 @@
 //! Failure handling of the building blocks: locker errors, release helpers and the quorum predicates.
 use crate::common::{MemLocker, Slot, dsync_of, dsync_slots, lockers, mutex, settle, slots, token, within};
-use s3lite_dsync::{DEFAULT_TIMEOUTS, Granted, is_locked};
+use s3lite_dsync::{
+    DEFAULT_TIMEOUTS, Dsync, Granted, LockArgs, LockAttempt, LockOwner, LockRequest, NetLocker,
+    ReleaseTarget, check_failed_unlocks, check_quorum_locked, is_locked, lock, release_all,
+    send_release,
+};
 use std::sync::Arc;
 
 fn uids(texts: &[&str]) -> Vec<String> {

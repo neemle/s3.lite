@@ -1,5 +1,9 @@
 //! Stale bucket create guard (upstream #241): a create that is older than the deletion tombstone of the bucket must not
 //! resurrect it. Hand-written, not part of the Go split.
+use s3lite_erasure::cmd::TIME_SENTINEL;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_service_core::cmd::site_replication_types::{SRError, sr_cause, time_is_zero};
+use s3lite_types::cmd::is_err_bucket_not_found;
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;

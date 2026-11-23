@@ -1,6 +1,13 @@
 //! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/bucket-replication-utils_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
+use crate::bucket_replication_utils::{
+    BucketReplicationResyncStatus, MRFReplicateEntries, MRFReplicateEntry, MRF_META_VERSION,
+    ResyncTarget, ResyncTargetsInfo,
+};
+use s3lite_replication_state::replication_state_slots::ReplicationStateSlots;
+use s3lite_service_core::cmd::cfg;
+use s3lite_service_core::cmd::hub_ports::NotificationTargets;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

@@ -3,6 +3,8 @@
 use super::peer_calls::{message, parameters, peer_of, without_object_layer};
 use super::scripted_drive::ScriptedDrive;
 use super::server::TestServer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_services::cmd::{DataUsageCacheIO, ServiceSignal};
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

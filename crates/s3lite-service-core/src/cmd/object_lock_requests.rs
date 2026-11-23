@@ -1,7 +1,19 @@
 #![warn(unused_must_use)]
 use crate::internal::http as xhttp;
-use crate::cmd::hub_ports::RequestAuthorization;
-use crate::cmd::lowered::get_opts;
+use crate::cmd::hub_ports::{
+    LifecycleSysHandle, PoolDecommissionControl, ReplicationStatsReports, RequestAuthorization,
+    TierLookup,
+};
+use crate::cmd::lowered::{get_opts, to_api_error_code};
+use s3lite_bucket_types::bucket_meta_ports::{
+    BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries,
+    BucketQuotaQueries, BucketVersioningQueries,
+};
+use s3lite_bucket_types::bucket_meta_types::retention_active_at;
+use s3lite_bucket_types::object_lock_overwrite::{go_zero_time, is_not_found_or_marker};
+use s3lite_bucket_types::object_lock_put::{LockResult, PutObjectLock};
+use s3lite_bucket_types::timestamps::timestamp_is_zero;
+use s3lite_ports::cmd::object_api_interface::GetObjectInfoFn;
 use s3lite_ports::hubs::iam::RequestAuthorizer;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

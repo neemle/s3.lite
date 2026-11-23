@@ -2,6 +2,7 @@
 //! replication types, and the typed accessors the crate's own code and the inbound adapters use to reach the concrete
 //! types behind the process-state slots.
 #![warn(unused_must_use)]
+use crate::bucket_replication::ReplicationPool;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

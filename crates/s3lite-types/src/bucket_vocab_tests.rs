@@ -1,6 +1,13 @@
 //! The bucket vocabulary: usage JSON, restore attempts, bucket options and the buffer pool.
 use crate::cmd::bucket_options;
 use crate::cmd::bucket_options::BucketOptions;
+use crate::cmd::data_usage_utils::{BucketTargetUsageInfo, BucketUsageInfo, DataUsageInfo};
+use crate::cmd::object_api_datatypes::ObjectInfo;
+use crate::cmd::restore_attempt::{
+    RESTORE_ATTEMPT_KEY, RESTORE_CLEANUP_TIMEOUT, RESTORE_RECOVERY_DELAYS,
+    RESTORE_RESET_ATTEMPT_TIMEOUT, RESTORE_TAKEOVER_WAIT, RestoreError, RestoreResetError,
+    new_restore_attempt, restore_version_id,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

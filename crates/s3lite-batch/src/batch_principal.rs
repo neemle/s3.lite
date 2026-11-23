@@ -1,6 +1,7 @@
 //! The principal a batch job runs as and the session policy it carries (the IAM crate asks for them).
 #![warn(unused_must_use)]
 use s3lite_service_core::cmd::AuthCtx;
+use s3lite_service_core::cmd::iam_support::SESSION_POLICY_NAME_EXTRACTED;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

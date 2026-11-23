@@ -2,6 +2,8 @@
 //! network test of the sites that ends the way a peer ends it: with its data, or by going away early or late.
 use super::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
 use crate::cmd::api_v1::{SiteRpc, status_of};
+use s3lite_services::cmd::{DataUsageCacheIO, err_sr_invalid_request};
+use s3lite_types::cmd::{InsufficientReadQuorum, NotImplemented, PreConditionFailed};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

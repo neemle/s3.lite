@@ -1,5 +1,6 @@
 //! Principal (principal.go).
 use crate::domain::policy::principal;
+use crate::domain::policy::gojson::marshal_string;
 use base64::Engine as _;
 use std::fmt::Write as _;
 use crate::domain::kernel::{set, wildcard};

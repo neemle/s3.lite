@@ -1,7 +1,20 @@
 //! Heal sequences of the admin API: the state that tracks them, their launch, refusal, stop and status, the results they
 //! hand to the client and the traversal that heals buckets and objects through the background heal routine.
 use anyhow::{Error, Result, anyhow};
+use s3lite_heal::{
+    HealDoneCh, HealOpsError, HealResult, HealSequence, HealSequenceState, HealSequenceStatus,
+    HealSource, HealTask, MAX_UNCONSUMED_HEAL_RESULT_ITEMS, err_fn_heal_from_api_err, errors_is_,
+    new_heal_state,
+};
+use s3lite_heal::admin_heal_ops::{HealSequenceRequest, new_heal_sequence, sort_disks};
 use s3lite_heal::heal_ports::HealSlots;
+use s3lite_iam::{AuthPorts, IamStoreSlots};
+use s3lite_ports::cmd::healing_tracker::HealingTracker;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_service_core::cmd::{AppState, ObjectIO};
+use s3lite_service_core::cmd::heal_types::BackgroundHealView;
+use s3lite_service_core::cmd::hub_ports::SiteReplicationHealing;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

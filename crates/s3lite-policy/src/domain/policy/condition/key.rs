@@ -1,5 +1,7 @@
 //! Key and KeySet (key.go).
 use crate::domain::policy::condition::{key, name};
+use crate::domain::policy::condition::keyname::KeyName;
+use crate::domain::policy::condition::keynames_gen::ALL_SUPPORTED_KEYS;
 use std::fmt;
 use std::collections::BTreeSet;
 use std::ops::Deref;

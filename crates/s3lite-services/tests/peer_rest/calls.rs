@@ -7,10 +7,17 @@ use s3lite_rpc_proto::cmd::{
 };
 use s3lite_services::admin_types;
 use s3lite_service_core::cmd::{
-    ADMIN_TYPES_REALTIME_METRICS, GET_LAST_DAY_TIER_STATS_RPC, GET_LOCKS_RPC,
-    GET_METACACHE_LISTING_RPC, GET_METRICS_RPC, GET_PEER_BUCKET_METRICS_RPC, GET_PEER_METRICS_RPC,
-    GET_RESOURCE_METRICS_RPC, GET_SR_METRICS_RPC, UPDATE_METACACHE_LISTING_RPC,
+    ADMIN_TYPES_REALTIME_METRICS, CollectMetricsOpts, DailyAllTierStats,
+    GET_LAST_DAY_TIER_STATS_RPC, GET_LOCKS_RPC, GET_METACACHE_LISTING_RPC, GET_METRICS_RPC,
+    GET_PEER_BUCKET_METRICS_RPC, GET_PEER_METRICS_RPC, GET_RESOURCE_METRICS_RPC,
+    GET_SR_METRICS_RPC, LastDayTierStats, LocalLockMap, LockRequesterInfo, MetricDescription,
+    MetricV2, UPDATE_METACACHE_LISTING_RPC, tiers,
 };
+use s3lite_service_core::cmd::batch_types::RealtimeMetrics;
+use s3lite_service_core::cmd::hub_ports::{ClusterMetricStreams, ClusterStorageInfo, ClusterUsageReports};
+use s3lite_service_core::cmd::peer_rest_client::PeerRESTClientRoot;
+use s3lite_service_core::cmd::service::ServiceSignal;
+use s3lite_service_core::cmd::site_replication_types::SRMetricsSummary;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

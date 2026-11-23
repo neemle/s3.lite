@@ -6,7 +6,12 @@ use s3lite_ports::hubs::iam::{
     PolicyAdministration, PolicyAssignment, RequestAuthorizer, ServiceAccountAdministration,
     TemporaryCredentials, UserAdministration,
 };
-use s3lite_service_core::cmd::service;
+use s3lite_service_core::cmd::{BucketPolicyQueries, iam, service};
+use s3lite_service_core::cmd::iam_support::{
+    SESSION_POLICY_NAME_EXTRACTED, is_allowed_by_session_policy,
+    is_allowed_by_session_policy_for_service_account,
+};
+use s3lite_service_core::cmd::request_auth_types::account;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

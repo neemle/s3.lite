@@ -1,7 +1,17 @@
 //! The backend of the site-to-site RPC (`s3lite-sitepb`): what this site does when a peer calls it. The inbound surface that
 //! serves it is the admin router of `s3lite-api`; the calls themselves dispatch to the site replication system and the IAM
 //! revision protocol of this crate (`site_peer`).
+use crate::cmd::app_state::AppState;
+use crate::cmd::globals::GLOBAL_NET_PERF_MIN_DURATION;
+use crate::cmd::hub_ports::{
+    SitePeerReplicationOperations, SitePeerRpcOperations, SiteReplicationDiagnostics,
+    SiteReplicationHandle,
+};
+use crate::cmd::logging::admin_log_if;
 use crate::cmd::lowered::{site_netperf, to_admin_api_err};
+use crate::cmd::site_client::{join_from_pb, peer_info_from_pb, peers_from_pb, status_opts_from_pb, time_from_pb};
+use crate::cmd::site_peer::{peer_iam_revisions, site_caller_secret};
+use crate::cmd::site_replication_types::err_sr_invalid_request;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

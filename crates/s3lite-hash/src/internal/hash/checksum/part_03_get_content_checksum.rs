@@ -4,6 +4,11 @@ use crate::internal::hash::checksum::part_01_hash_log_if::{
     BASE_CHECKSUM_TYPES, CHECKSUM_CRC64_NVME, CHECKSUM_FULL_OBJECT, CHECKSUM_INVALID,
     CHECKSUM_NONE, CHECKSUM_TRAILING, Checksum, ChecksumType, h_get, new_checksum_header,
 };
+use crate::internal::hash::checksum::part_02_read_check_sums::{
+    has_unsupported_checksum_header, is_supported_checksum_header, new_checksum_with_type,
+};
+use crate::internal::hash::crc::CRC64_TABLE;
+use crate::internal::hash::reader::{ERR_INVALID_CHECKSUM, ReaderPtr};
 use base64::Engine as _;
 use crate::prelude::{Error, Result};
 use sha2::digest::{DynDigest, InvalidBufferSize};

@@ -6,6 +6,9 @@ use s3lite_ports::hubs::iam::{
     GroupAdministration, PolicyAdministration, PolicyAssignment, PolicyEntityQueries,
     ServiceAccountAdministration, TemporaryCredentials, UserAdministration,
 };
+use s3lite_service_core::cmd::{ObjectIO, iam};
+use s3lite_service_core::cmd::hub_ports::PoolDecommissionControl;
+use s3lite_service_core::cmd::request_auth_types::account;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -1,6 +1,12 @@
 //! Tier ownership and pool maintenance: the narrow ports forward to the inherent methods of `ErasureServerPools`.
 #![warn(unused_must_use)]
 use crate::erasure_purge_records::sweep_purged_markers;
+use crate::erasure_server_pool::ErasureServerPools;
+use crate::prefix_usage::load_prefix_usage_of_pools;
+use s3lite_ports::cmd::object_api_interface::DeleteBucketOptions;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_service_core::cmd::hub_ports::{PoolsMaintenance, TierRemoteOwnership};
+use s3lite_service_core::cmd::pools_types::TierRemoteTuple;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

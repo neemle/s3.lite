@@ -1,7 +1,10 @@
 //! Narrow ports of the replication pool (DOS-102): what the object layer, the lifecycle and scanner loops, the admin and peer
 //! APIs, site replication and the notification fan-out ask of it. The pool itself is the crate `s3lite-replication`.
 #![warn(unused_must_use)]
+use crate::cmd::app_state::AppState;
+use crate::cmd::replication_types::ResyncOpts;
 use s3lite_host_ports::hub_any::HubAny;
+use s3lite_types::cmd::ReplicateObjectInfo;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

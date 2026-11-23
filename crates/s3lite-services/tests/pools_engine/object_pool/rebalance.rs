@@ -1,5 +1,18 @@
 //! Rebalancing a pool: its objects move to the other pools until the free space goal is reached, and a stop ends it.
 use super::fixture::TestServer;
+use s3lite_pool_admin::pool_rebalance::{ErasureServerPoolsPoolRebalance1, REBAL_SAVE_STATS, REBAL_SAVE_STOPPED_AT};
+use s3lite_pools::HealingTrackerPersist;
+use s3lite_pools::erasure_server_pool::ErasureServerPools;
+use s3lite_pools::erasure_server_pool_rebalance::{REBAL_COMPLETED, REBAL_STARTED, RebalanceInfo, RebalanceMeta};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
+use s3lite_service_core::cmd::{BucketMetadataRegistry, BucketMetadataStore, ObjectIO, PoolOpError};
+use s3lite_service_core::cmd::hub_ports::{
+    PoolDecommissionControl, PoolRebalanceControl, PoolRebalanceRunner, PoolTopologyBroadcast,
+    TierConfigEditing,
+};
+use s3lite_service_core::cmd::pools_types::RebalStatus;
+use s3lite_types::cmd::FileInfo;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

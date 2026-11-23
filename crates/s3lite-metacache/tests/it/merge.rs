@@ -8,6 +8,7 @@ use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;
+use s3lite_metacache::cmd::{MergeHooks, MergeStreams, MetaCacheEntry, merge_entry_channels_with_resolver};
 use std::sync::Arc;
 use s3lite_metacache::MetacacheHost;
 use tokio::sync::mpsc::{channel, Receiver, Sender};

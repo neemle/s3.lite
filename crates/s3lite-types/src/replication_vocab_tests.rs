@@ -1,5 +1,12 @@
 //! The replication metrics: transfer rates, moving averages, queue and worker statistics, and the per-bucket statistics
 //! the admin API reports.
+use crate::cmd::bucket_stats::{
+    BucketReplicationStat, BucketReplicationStats, LARGE, ReplicationLatency, SMALL, TOTAL,
+    new_bucket_replication_stats,
+};
+use crate::cmd::bucket_stats_gen::r_metric_name_marshal_msg;
+use crate::cmd::endpoint_ellipses::EndpointsListExt;
+use crate::cmd::httprange::HTTPRangeSpecMethods;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

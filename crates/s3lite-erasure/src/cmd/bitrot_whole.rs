@@ -4,6 +4,7 @@
 //! every new shard file with streaming bitrot, and objects written by older servers are verified here.
 #![warn(unused_must_use)]
 use crate::cmd::bitrot::ReadAt;
+use s3lite_ports::ports::storage::{FileSlice, StorageAPI, StoragePath};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

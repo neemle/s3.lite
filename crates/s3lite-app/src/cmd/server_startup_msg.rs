@@ -5,6 +5,7 @@
 #![warn(unused_must_use)]
 use crate::cmd::App;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_services::cmd::{NotificationRules, cfg, new_console_logger};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

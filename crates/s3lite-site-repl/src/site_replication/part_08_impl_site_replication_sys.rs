@@ -4,7 +4,24 @@ use crate::site_replication::part_01_macro_sentinel::{
     SiteReplicationSys, err_sr_backend_issue, err_sr_bucket_config_error, err_sr_bucket_meta_error,
     err_sriam_error,
 };
+use crate::site_replication::part_06_impl_site_replication_sys::new_bucket_cors_replication_event;
+use crate::site_replication_metadata::initial_bucket_config_replication_event;
+use crate::sr_deps_ports::SrDepsPorts;
+use s3lite_iam::{AuthPorts, IamStoreSlots};
+use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
 use s3lite_ports::hubs::iam::IamRecordSnapshots;
+use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_service_core::cmd::{
+    BUCKET_POLICY_CONFIG, BUCKET_QUOTA_CONFIG_FILE, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG,
+    BucketMetadata, OBJECT_LOCK_CONFIG, buckets, ensure_bucket_metadata_created,
+};
+use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, SiteReplicationHooks};
+use s3lite_service_core::cmd::request_auth_types::account;
+use s3lite_service_core::cmd::site_replication_types::{
+    ReplicationNote, SITE_REPLICATOR_SVC_ACC, log_bucket_config_replication, wrap_sr_err,
+};
+use s3lite_types::cmd::BucketInfo;
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
@@ -34,6 +51,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use crate::admin_types;
 use crate::internal::bucket::lifecycle;
+use crate::site_replication::part_14_impl_site_replication_sys::expiry_only_lifecycle;
 use crate::site_replication::ReaderPtr as _;
 use crate::site_replication::ReqInfoPtr as _;
 use crate::site_replication::Store as _;

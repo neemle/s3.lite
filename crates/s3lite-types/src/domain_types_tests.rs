@@ -1,5 +1,9 @@
 //! The batch job vocabulary (validation, wildcard matching, durations and sizes of a job description), the erasure
 //! errors, the last minute latency and the wrong-length arrays of the tuple encoded types.
+use crate::cmd::object_api_datatypes::{BackendType, GetObjectAttributesResponse};
+use crate::cmd::object_api_datatypes_gen::{backend_type_marshal_msg, backend_type_unmarshal_msg};
+use crate::cmd::storage_datatypes::{DiskInfo, FileInfo, FileInfoVersions, VolInfo};
+use crate::cmd::storage_datatypes_gen::vols_info_unmarshal_msg;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

@@ -1,6 +1,12 @@
 //! A request as plain data: where it points, who it claims to be and how it authenticates.
 use ::http::{HeaderMap, HeaderName, HeaderValue, Method, Uri};
-use s3lite_service_core::cmd::AuthType;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_service_core::cmd::{
+    AuthType, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
+    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
+};
+use s3lite_service_core::cmd::auth_types::ReqHead;
+use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

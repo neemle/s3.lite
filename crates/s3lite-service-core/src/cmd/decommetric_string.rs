@@ -1,5 +1,9 @@
 //! PORT OF go-src/cmd/decommetric_string.go (26 lines)
 #![warn(unused_must_use)]
+use crate::cmd::pools_types::{
+    DECOM_METRIC_DECOMMISSION_BUCKET, DECOM_METRIC_DECOMMISSION_OBJECT,
+    DECOM_METRIC_DECOMMISSION_REMOVE_OBJECT, DecomMetric,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

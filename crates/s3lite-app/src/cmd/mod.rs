@@ -25,6 +25,7 @@ use s3lite_erasure::prelude::Type as _;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 // The application and inbound layers (the whole `cmd` namespace of s3lite-services is part of s3lite-api's).
+use s3lite_services::cmd::AppState;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
 use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;

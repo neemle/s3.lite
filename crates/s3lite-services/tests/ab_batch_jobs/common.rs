@@ -1,7 +1,13 @@
 //! Helpers of the batch job tests: the identities a job can be submitted as and the context it runs in.
 use anyhow::{Error, Result};
+use s3lite_batch::batch_authz::{BatchAuthzRequest, BatchJobSubmitter, new_batch_job_submitter_with};
+use s3lite_iam::AuthPorts;
 use s3lite_ports::hubs::iam::{CredentialLookup, ServiceAccountAdministration, TemporaryCredentials, UserAdministration};
-use s3lite_service_core::cmd::{AuthCtx, service};
+use s3lite_request_auth::payload_hash;
+use s3lite_service_core::cmd::{AppState, AuthCtx, service};
+use s3lite_service_core::cmd::auth_types::ReqHead;
+use s3lite_service_core::cmd::hub_ports::{IamPeerBroadcast, PoolDecommissionControl};
+use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

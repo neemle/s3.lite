@@ -3,7 +3,25 @@ use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_time::Timestamp;
 use crate::erasure;
 use crate::erasure::ErasureObjects;
-use s3lite_erasure::cmd::{EncodeSink, close_bitrot_writers};
+use crate::erasure_object::part_03_pick_latest_quorum_files_info::g14_ignored_targets;
+use s3lite_erasure::cmd::{
+    EncodeSink, Erasure, ShardWriter, close_bitrot_writers, eval_disks,
+    new_streaming_bitrot_writer_buffer, reduce_common_data_dir, reduce_common_versions,
+    reduce_write_quorum_errs, shuffle_disks_and_parts_metadata, write_unique_file_info,
+};
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::storage::{DeleteVersionOpts, RenameMove, StorageAPI, StoragePath};
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_service_core::cmd::{
+    BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries,
+    BucketQuotaQueries, BucketVersioningQueries, HostDecrypter,
+};
+use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports};
+use s3lite_types::cmd::{
+    DeleteOptions, FileInfo, ObjectInfo, ObjectPartInfo, RenameOptions, new_file_info,
+    to_object_err,
+};
+use s3lite_xl_storage::cmd::{MetaTarget, mod_time, rename};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

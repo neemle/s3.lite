@@ -1,5 +1,14 @@
 //! PORT OF go-src/cmd/config-dir.go (134 lines)
 #![warn(unused_must_use)]
+use crate::cmd::app_state::{AppState, cfg};
+use crate::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports};
+use s3lite_bucket_types::bucket_meta_ports::{
+    BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries,
+    BucketQuotaQueries, BucketVersioningQueries,
+};
+use s3lite_host_ports::access::ConfigDirectories;
+use s3lite_host_ports::config_dir::ConfigDir;
+use s3lite_types::cmd::os_is_permission;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

@@ -1,6 +1,8 @@
 //! The behaviour of `ObjectInfo` (lifecycle options, replication state, actual and decrypted sizes, multipart detection,
 //! the sealed part checksums) and its copies.
 use crate::cmd::meta_decrypter::{MetaDecrypter, NoDecrypter};
+use crate::cmd::object_api_datatypes::{ObjectInfo, ReplicateObjectInfo, TransitionedObject};
+use crate::cmd::xl_storage_format_v1::ObjectPartInfo;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

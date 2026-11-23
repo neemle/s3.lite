@@ -11,7 +11,17 @@
 //! Additive on-disk state only: a new object under `buckets/<bucket>/.purged-markers/` of the system bucket, which
 //! older nodes never read.
 #![warn(unused_must_use)]
+use crate::erasure_server_pool::ErasureServerPools;
+use s3lite_etcd::cmd::ConfigError;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ListObjectsArgs;
+use s3lite_service_core::cmd::{buckets, delete_config, read_config, save_config};
+use s3lite_service_core::cmd::logging::repl_log_if;
+use s3lite_service_core::cmd::replication_types::get_replication_config;
+use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

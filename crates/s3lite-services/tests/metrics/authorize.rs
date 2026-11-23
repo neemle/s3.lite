@@ -14,7 +14,9 @@ use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use http::{HeaderMap, Method, Uri};
 use s3lite_ctx::Ctx;
+use s3lite_metrics::metrics::metrics_authorize;
 use s3lite_service_core::cmd::AuthCtx;
+use s3lite_service_core::cmd::auth_types::ReqHead;
 use s3lite_testkit::services_server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY};
 use serde_json::json;
 

@@ -1,6 +1,14 @@
 //! The behaviour of `FileInfo` and `ErasureInfo`: part bookkeeping, validity, quorums, the conversion to an `ObjectInfo`,
 //! the markers kept in the metadata (tier free version, healing, data movement) and the storage REST parameters.
+use crate::cmd::erasure_metadata_impls::tier_refuses_delete_all;
 use crate::cmd::meta_decrypter::NoDecrypter;
+use crate::cmd::object_api_datatypes::ObjectInfo;
+use crate::cmd::object_api_errors::InvalidRange;
+use crate::cmd::storage_datatypes::{
+    DiskMetrics, FileInfo, FileInfoVersions, RenameDataInlineHandlerParams, new_file_info,
+    new_rename_data_inline_handler_params,
+};
+use crate::cmd::xl_storage_format_v1::{ChecksumInfo, ErasureInfo, ObjectPartInfo};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

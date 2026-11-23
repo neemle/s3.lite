@@ -5,7 +5,8 @@ use s3lite_hash::internal::hash::{
     CHECKSUM_CRC32, CHECKSUM_CRC64_NVME, CHECKSUM_FULL_OBJECT, CHECKSUM_INCLUDES_MULTIPART,
     CHECKSUM_INVALID, CHECKSUM_MULTIPART, CHECKSUM_NONE, CHECKSUM_SHA1, CHECKSUM_SHA256,
     CHECKSUM_TRAILING, Checksum, ChecksumType, binary_put_uvarint, binary_uvarint,
-    new_checksum_from_data, new_checksum_type,
+    checksum_from_bytes, get_content_checksum, new_checksum_from_data, new_checksum_type,
+    read_check_sums, read_part_check_sums,
 };
 use base64::Engine as _;
 

@@ -28,6 +28,8 @@ use s3lite_rpc_client::prelude::ReqInfoPtr as _;
 pub use s3lite_service_core::cmd::*;
 pub use s3lite_request_auth::{authorize_request_with, signed_header_names, validate_admin_signature_with};
 #[cfg(test)]
+use s3lite_service_core::cmd::cfg;
+#[cfg(test)]
 use s3lite_batch::ReaderPtr as _;
 #[cfg(test)]
 use s3lite_batch::ReqInfoPtr as _;

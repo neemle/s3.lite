@@ -2,10 +2,20 @@
 //! stats, lock maps, metacache, speed test, service signals): they are an extension trait of `peerRESTClient`
 //! (call syntax unchanged) and move down with the types they name.
 #![warn(unused_must_use)]
+use crate::cmd::batch_types::RealtimeMetrics;
+use crate::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration, TierConfigEditing};
 use crate::cmd::lowered::{
     GET_LAST_DAY_TIER_STATS_RPC, GET_LOCKS_RPC, GET_METACACHE_LISTING_RPC, GET_METRICS_RPC,
     GET_PEER_BUCKET_METRICS_RPC, GET_PEER_METRICS_RPC, GET_RESOURCE_METRICS_RPC,
     GET_SR_METRICS_RPC, SpeedTestOpts, SpeedTestResult, UPDATE_METACACHE_LISTING_RPC,
+};
+use crate::cmd::service::ServiceSignal;
+use crate::cmd::site_replication_types::SRMetricsSummary;
+use s3lite_bucket_types::bucket_meta_ports::BucketMetadataStore;
+use s3lite_locks::LockRequesterInfo;
+use s3lite_metrics_types::{CollectMetricsOpts, DailyAllTierStats, MetricV2};
+use s3lite_rpc_client::cmd::peer_rest_client::{
+    PeerRequest, SIGNAL_SERVICE_RPC, as_requester, peer_wait_for_http_response,
 };
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

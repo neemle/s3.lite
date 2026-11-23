@@ -1,7 +1,9 @@
 //! The collaborators the IAM system reads from its `AuthCtx` (the context slices it was built over), named by what they are:
 //! the crate code asks the context for them here instead of reaching into the slices field by field.
 #![warn(unused_must_use)]
-use s3lite_service_core::cmd::AuthCtx;
+use s3lite_service_core::cmd::{AuthCtx, IamHandle, PolicySysHandle};
+use s3lite_service_core::cmd::hub_ports::{KmsAccess, NotificationHandle, SiteReplicationHandle};
+use s3lite_service_core::cmd::site_replication_types::SiteReplicatorCred;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

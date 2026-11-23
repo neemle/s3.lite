@@ -2,8 +2,15 @@
 //! before any tag is returned or changed, and a replica that cannot be read fails closed.
 use crate::bed::{Pair, request_ctx, request_head, root_credentials, target_system, user_without_rights};
 use s3lite_ctx::Ctx;
+use s3lite_iam::IamStoreSlots;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_replication::ReplicationStateSlots;
+use s3lite_replication::bucket_replication::{
+    ProxyRequest, get_proxy_targets, proxy_get_tagging_to_rep_target, proxy_tagging_to_rep_target,
+};
 use s3lite_service_core::cmd::AuthCtx;
+use s3lite_service_core::cmd::hub_ports::{NotificationTargets, RemoteTargetAdministration, RemoteTargetCatalog};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

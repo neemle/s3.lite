@@ -3,9 +3,10 @@ use crate::common::{ABC_SHA256, DIGITS, DIGITS_CRC32C_B64, DIGITS_CRC32_B64, DIG
 use s3lite_hash::internal::hash::{
     BASE_CHECKSUM_TYPES, CHECKSUM_CRC32, CHECKSUM_CRC32_C, CHECKSUM_CRC64_NVME,
     CHECKSUM_FULL_OBJECT, CHECKSUM_INCLUDES_MULTIPART, CHECKSUM_INVALID, CHECKSUM_MULTIPART,
-    CHECKSUM_NONE, CHECKSUM_SHA1, CHECKSUM_SHA256, CHECKSUM_TRAILING, Checksum, ChecksumType,
-    binary_put_uvarint, binary_uvarint, checksum_string_to_type, new_checksum_from_data,
-    new_checksum_type,
+    CHECKSUM_NONE, CHECKSUM_SHA1, CHECKSUM_SHA256, CHECKSUM_TRAILING, Checksum, ChecksumMismatch,
+    ChecksumType, binary_put_uvarint, binary_uvarint, checksum_from_bytes, checksum_string_to_type,
+    is_checksum_mismatch, new_checksum_from_data, new_checksum_string, new_checksum_type,
+    read_check_sums, read_part_check_sums,
 };
 use base64::Engine as _;
 

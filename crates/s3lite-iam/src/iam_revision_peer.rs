@@ -1,6 +1,10 @@
 //! The IAM revision protocol of a peer's call (the site replication RPC `IamRevisions`).
 #![warn(unused_must_use)]
-use s3lite_service_core::cmd::AuthCtx;
+use crate::iam_replication_protocol::{IAMStoreSysIamReplicationProtocol1, apply_iam_replication_item};
+use crate::iam_sys::IamStoreSlots;
+use s3lite_service_core::cmd::{AppState, AuthCtx, batch, invalid_request};
+use s3lite_service_core::cmd::iam_types::{IAM_REVISION_PROTOCOL, IamRevisionBatch, MAX_IAM_REVISION_BATCH};
+use s3lite_service_core::cmd::site_replication_types::err_sr_invalid_request;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

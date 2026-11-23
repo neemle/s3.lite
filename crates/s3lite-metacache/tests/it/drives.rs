@@ -10,6 +10,7 @@ use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
+use s3lite_metacache::cmd::MetaCacheEntry;
 use s3lite_ports::ports::storage::{
     DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StorageAPI, StoragePath,
     VersionLoc,

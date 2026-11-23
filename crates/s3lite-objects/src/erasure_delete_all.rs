@@ -1,5 +1,9 @@
 //! Recursive removal of a prefix on every drive of a set.
 use crate::erasure::ErasureObjects;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_service_core::cmd::BucketConfigUpdates;
+use s3lite_service_core::cmd::hub_ports::{RemoteTargetAdministration, ReplicationStatsUpdates};
+use s3lite_types::cmd::DeleteOptions;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

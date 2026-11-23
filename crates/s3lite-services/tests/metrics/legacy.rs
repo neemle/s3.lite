@@ -11,6 +11,8 @@ use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_metrics::metrics::{METRICS_CONTENT_TYPE, init_metrics, metrics_legacy_scrape};
+use s3lite_service_core::cmd::{ObjectIO, tele};
 
 fn assert_capacity_and_drives(exposition: &Exposition) {
     assert!(exposition.value("minio_capacity_raw_total", &[]) > 0.0);

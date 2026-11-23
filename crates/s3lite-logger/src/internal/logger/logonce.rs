@@ -1,5 +1,9 @@
 //! PORT OF go-src/internal/logger/logonce.go (158 lines)
 #![warn(unused_must_use)]
+use crate::internal::logger::console::error;
+use crate::internal::logger::logger::{console_log_if, log_if_error};
+use crate::internal::logger::utils::{AsLogErr, is_ignored_error};
+use s3lite_ctx::Ctx;
 use base64::Engine as _;
 use crate::internal::logger::reqinfo::ReqInfoPtr as _;
 use crate::internal::store::Store as _;

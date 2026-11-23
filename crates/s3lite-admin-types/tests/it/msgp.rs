@@ -1,6 +1,11 @@
 //! MessagePack codecs of the tier configuration and the site replication statistics (used by the bucket metadata and
 //! the replication metrics files): round trips, tolerant readers, truncated input.
 use s3lite_msgp as msgp;
+use s3lite_admin_types::{LatencyStat, ProxyMetric, RStat, TimedErrStats};
+use s3lite_admin_types::tier::{
+    S3, ServicePrincipalAuth, TIER_CONFIG_VER, TierAzure, TierConfig, TierGCS, TierS3, TierSrv,
+    UNSUPPORTED,
+};
 use base64::Engine as _;
 use std::time::Duration;
 

@@ -3,6 +3,7 @@
 use crate::support::{ConnectAs, RawPeer, ServerUnderTest};
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
+use s3lite_grid::internal::grid::{HttpRequest, UpgradeFn, dummy_request_validate};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};

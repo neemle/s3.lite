@@ -3,7 +3,11 @@
 //! calls also check the action against the key name.
 use super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use s3lite_ports::hubs::iam::RequestAuthorizer;
-use s3lite_services::cmd::metrics;
+use s3lite_services::cmd::{
+    AppState, AuthPorts, BucketPolicyQueries, KmsAccess, PoolDecommissionControl, ReqHead,
+    SrDepsPorts, get_condition_values, metrics, validate_admin_signature_with,
+};
+use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

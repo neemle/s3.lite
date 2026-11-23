@@ -4,7 +4,11 @@
 //! crate as the extension trait `healingTrackerPersist`.
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
+use crate::cmd::object_api_interface::get_object;
+use crate::ports::object::ObjectLayer;
+use crate::ports::storage::StorageAPI;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use s3lite_types::cmd::{BucketInfo, DeleteOptions, HTTPRangeSpecMethods};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

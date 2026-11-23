@@ -1,7 +1,14 @@
 //! The remote targets of a bucket: adding, updating, listing and removing them, and what is checked about the remote bucket.
 use s3lite_ctx::Ctx;
+use s3lite_pools::HealingTrackerPersist;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_replication::BucketTargetSys;
+use s3lite_replication::{ActiveWorkerStatUpdate, BucketTargetSys, ReplicationStateSlots};
+use s3lite_service_core::cmd::BucketConfigUpdates;
+use s3lite_service_core::cmd::hub_ports::{
+    NotificationTargets, RemoteTargetAdministration, RemoteTargetCatalog, ReplicationStatsUpdates,
+};
+use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -1,7 +1,12 @@
 //! The metadata calls, the directory walk and the scan of a guarded storage: a payload that names a path outside the volume,
 //! or erasure parameters that cannot size a shard, is refused before the drive is asked.
 use super::server::TestServer;
+use crate::cmd::storage_rest_server_guard::GuardedStorage;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::{DeleteVersionOpts, NSScannerOpts, StorageAPI, VersionLoc};
 use s3lite_services::cmd::ErasureObjectsErasureMultipart4;
+use s3lite_types::cmd::{DeleteOptions, FileInfo, FileInfoVersions, ObjectPartInfo, RenameOptions, UpdateMetadataOpts};
+use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

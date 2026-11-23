@@ -1,5 +1,9 @@
 //! Typed access to the batch job pool behind the slot of the process state (`app.batch`).
 #![warn(unused_must_use)]
+use crate::batch_handlers::BatchJobPool;
+use crate::batch_job_info::BatchJobMetrics;
+use s3lite_service_core::cmd::batch;
+use s3lite_service_core::cmd::batch_types::{BatchJobMetricsReport, BatchMetricsView};
 use s3lite_service_core::cmd::hub_ports::{HubAny, HubSlot};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

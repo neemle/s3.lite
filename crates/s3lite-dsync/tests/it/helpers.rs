@@ -6,7 +6,7 @@ use s3lite_dsync::{
     DEFAULT_TIMEOUTS, DRW_MUTEX_ACQUIRE_TIMEOUT, DRW_MUTEX_FORCE_UNLOCK_CALL_TIMEOUT,
     DRW_MUTEX_INFINITE, DRW_MUTEX_REFRESH_CALL_TIMEOUT, DRW_MUTEX_REFRESH_INTERVAL,
     DRW_MUTEX_UNLOCK_CALL_TIMEOUT, DSYNC_LOG, LOCK_RETRY_BACK_OFF, LOCK_RETRY_MIN_INTERVAL,
-    Options, Timeouts, log, log_to, retry_interval_from_env, with_timeout,
+    Options, Timeouts, backoff_wait, log, log_to, retry_interval_from_env, with_timeout,
 };
 use std::time::Duration;
 

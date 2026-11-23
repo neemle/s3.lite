@@ -12,7 +12,21 @@ use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use crate::memory_s3::{FailRule, ObjectSpec};
-use s3lite_service_core::cmd::AuthCtx;
+use s3lite_batch::batch_authz::new_batch_job_submitter_with;
+use s3lite_batch::batch_handlers::{BATCH_JOB_REPORTS_PREFIX, BATCH_REPL_NAME, batch_pull_object_lock, notify_endpoint};
+use s3lite_batch::batch_job_info::BatchJobInfo;
+use s3lite_batch::batch_replicate::{
+    BATCH_JOB_REPLICATE_RESOURCE_REMOTE, BATCH_JOB_REPLICATE_RESOURCE_S3,
+    BatchJobReplicateCredentials, BatchJobReplicateResourceType, BatchJobReplicateSource,
+    BatchJobReplicateTarget, BatchReplicateFilter,
+};
+use s3lite_batch::batch_retry::is_batch_job_unavailable;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_service_core::cmd::{AppState, AuthCtx, ObjectDeleter, ObjectIO, older_than, save_config};
+use s3lite_service_core::cmd::hub_ports::TierLookup;
 use s3lite_ctx::Ctx;
 use std::collections::HashMap;
 use std::time::Duration;

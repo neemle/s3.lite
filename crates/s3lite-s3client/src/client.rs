@@ -28,10 +28,12 @@ use crate::request::{
 use super::signer;
 use crate::header::Header;
 use crate::types::{
-    ABS_MIN_PART_SIZE, ClientOptions, ErrorResponse, GetObjectOptions, GetObjectTaggingOptions,
-    IntoOptions, ListObjectsOptions, MAX_MULTIPART_PUT_OBJECT_SIZE, MAX_PARTS_COUNT, MIN_PART_SIZE,
-    PutObjectOptions, PutObjectTaggingOptions, RemoveObjectOptions, RemoveObjectTaggingOptions,
-    RetentionMode, StatObjectOptions, URL, encode_user_tags, to_error_response,
+    ABS_MIN_PART_SIZE, BucketInfo, BucketVersioningConfiguration, ClientOptions, CommonPrefix,
+    CompletePart, CopySrcOptions, ErrorResponse, GetObjectOptions, GetObjectTaggingOptions,
+    IntoOptions, ListBucketV2Result, ListObjectsOptions, MAX_MULTIPART_PUT_OBJECT_SIZE,
+    MAX_PARTS_COUNT, MIN_PART_SIZE, ObjectInfo, ObjectPart, PutObjectOptions, PutObjectPartOptions,
+    PutObjectTaggingOptions, RemoveObjectOptions, RemoveObjectTaggingOptions, RetentionMode,
+    StatObjectOptions, URL, UploadInfo, encode_user_tags, to_error_response,
 };
 use super::xml::{self, el, XML_HEADER};
 

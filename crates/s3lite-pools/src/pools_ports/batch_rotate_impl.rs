@@ -1,6 +1,12 @@
 //! The batch key rotation port on `ErasureServerPools`: the copies of a version in every pool, and the rewrite in one pool.
 #![warn(unused_must_use)]
-use s3lite_service_core::cmd::check_get_obj_args;
+use crate::erasure_server_pool::ErasureServerPools;
+use s3lite_batch::batch_rotate::{batch_authoritative_read, batch_authoritative_version, batch_rotate_read};
+use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
+use s3lite_ports::ports::object::{CopySpec, ObjectRef};
+use s3lite_service_core::cmd::{ObjectIO, check_get_obj_args};
+use s3lite_service_core::cmd::hub_ports::{BatchRotatePools, PoolInventory};
+use s3lite_types::cmd::ObjectInfo;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

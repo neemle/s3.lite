@@ -4,6 +4,11 @@
 use super::peer_calls::{message, parameters, peer_of};
 use super::server::TestServer;
 use crate::admin_types;
+use crate::cmd::peer_rest_server::{reload_tier_config, stream_console_log};
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_services::cmd::{
+    DataUsageCacheIO, LifecycleSysHandle, NotificationRules, ObjectIO, TierConfigReloading, tiers,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

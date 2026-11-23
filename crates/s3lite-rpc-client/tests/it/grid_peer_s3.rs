@@ -4,6 +4,11 @@ use crate::common::{env, rpc_host};
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{self, RemoteErr, setup_test_grid, TestGrid};
 use s3lite_ports::cmd::{DeleteBucketOptions, MakeBucketOptions};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_rpc_client::cmd::peer_rest_client::{
+    AO_BUCKET_INFO, DELETE_BUCKET_RPC, HEAD_BUCKET_RPC, LIST_BUCKETS_RPC, MAKE_BUCKET_RPC,
+};
+use s3lite_rpc_client::cmd::peer_s3_client::RemotePeerS3Client;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

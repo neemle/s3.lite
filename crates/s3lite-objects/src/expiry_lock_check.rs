@@ -1,4 +1,6 @@
 use s3lite_ports::cmd::engine_vocab::ObjectLockState;
+use s3lite_service_core::cmd::{ObjectLockStateOps, lock_revision_time};
+use s3lite_types::cmd::ObjectInfo;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

@@ -3,7 +3,23 @@
 //! `/api/v1/buckets/{bucket}/replication/{reset,reset-status,metrics,check}`. They authorize the S3 action the old S3
 //! subresource handlers asked for, on the bucket.
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
-use s3lite_services::cmd::{NO_ERROR, to_api_error};
+use crate::cmd::admin_router::AdminAPIHandlers;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_services::cmd::{
+    AuthPorts, BucketConfigRules, BucketEncryptionQueries, BucketMetadataStore,
+    BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries,
+    BucketReplicationResyncStatus, BucketReplicationSources, BucketVersioningQueries,
+    ClusterUsageReports, LifecycleSysHandle, NO_ERROR, ObjectIO, PoolDecommissionControl,
+    RemoteTargetAdministration, RemoteTargetCatalog, ReplicationResync, ReplicationSlots,
+    ReplicationStatsReports, ResyncOpts, ResyncTarget, ResyncTargetsInfo, SiteResyncControl,
+    SrDepsPorts, TargetClient, TargetReplicationResyncStatus,
+    ValidateReplicationDestinationOptions, current_replication_stats, load_bucket_resync_metadata,
+    object_err_view, rt, to_api_error, validate_replication_destination,
+};
+use s3lite_types::cmd::{HTTPRangeSpecMethods, RemoteTargetConnectionErr, is_replication_permission_check};
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

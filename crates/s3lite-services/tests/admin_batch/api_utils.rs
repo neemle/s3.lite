@@ -1,5 +1,7 @@
 //! The helpers of the S3 surface: URL encoding of names in listings and the location of a created object.
 use ::http::{HeaderMap, HeaderName, HeaderValue, Method, Uri};
+use s3lite_service_core::cmd::{get_object_location, s3_encode_name, should_escape};
+use s3lite_service_core::cmd::auth_types::ReqHead;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

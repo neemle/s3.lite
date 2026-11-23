@@ -4,6 +4,17 @@
 use super::faulty_objects::FaultyObjects;
 use super::server::{Reply, TestServer};
 use crate::cmd::rest_kit;
+use crate::cmd::peer_rest_server::reply;
+use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_services::cmd::{
+    ActiveWorkerStatUpdate, AuthPorts, BUCKET_REPLICATION_CONFIG, BucketConfigUpdates,
+    HealingTrackerPersist, KmsAccess, PoolDecommissionControl, ReplicationStatsUpdates,
+    SrDepsPorts, ZipIn, buckets,
+};
+use s3lite_types::cmd::EndpointsListExt;
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

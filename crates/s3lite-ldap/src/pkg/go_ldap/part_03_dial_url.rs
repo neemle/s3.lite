@@ -12,6 +12,9 @@ use crate::pkg::go_ldap::part_01_scope_base_object::{
     LDAP_RESULT_TIMEOUT, SCOPE_WHOLE_SUBTREE, get_ldap_error, is_error_with_code,
     ldap_result_code_map, new_error,
 };
+use crate::pkg::go_ldap::part_02_encode_string::{
+    Conn, Control, ControlString, DialOpt, Entry, EntryAttribute, SearchRequest, SearchResult,
+};
 use crate::pkg::go_ldap::part_04_ber::compile_filter;
 use crate::pkg::go_ldap::part_04_ber::{
     Elem, TAG_BOOLEAN, TAG_ENUMERATED, TAG_INTEGER, TAG_OCTET_STRING, TAG_SEQUENCE, concat,

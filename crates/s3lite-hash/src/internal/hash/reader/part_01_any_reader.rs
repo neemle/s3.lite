@@ -2,6 +2,8 @@
 use s3lite_ctx::Ctx;
 use crate::internal::hash::sha256;
 use crate::internal::hash::checksum::{Checksum, ChecksumType};
+use crate::internal::hash::errors::{BadDigest, SHA256Mismatch, SizeMismatch};
+use crate::internal::hash::reader::part_02_impl_reader::ReaderPtr;
 use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};

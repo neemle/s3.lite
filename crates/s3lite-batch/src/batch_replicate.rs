@@ -1,6 +1,9 @@
 //! PORT OF go-src/cmd/batch-replicate.go (184 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
+use crate::batch_handlers::BatchJobPrefix;
+use s3lite_service_core::cmd::hub_ports::TierLookup;
+use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

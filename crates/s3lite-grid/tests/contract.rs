@@ -4,6 +4,12 @@
 //! The wire formats themselves are pinned byte for byte in grid_wire.rs / grid_transport.rs; this file pins what a
 //! service crate relies on when it registers a handler or a payload type on the transport.
 use s3lite_ctx::Ctx;
+use s3lite_grid::internal::grid::{HandlerID, MSS, NoPayload, Receiver, Sender, URLValues, encoded, setup_test_grid};
+use s3lite_grid::internal::grid::handlers::{
+    HANDLER_INVALID, HANDLER_LAST, HANDLER_LOCK_LOCK, HANDLER_READ_ALL, HANDLER_RESTORE_CAPABILITY,
+    HANDLER_STAT_VOL, HANDLER_TEST, HANDLER_TEST2, HANDLER_TRACE, RemoteErr, Requester,
+    RoundTripper, SingleHandler, SingleHandlerFn, StreamHandler, Streamer, new_single_handler,
+};
 use base64::Engine as _;
 use s3lite_testkit::catch_panic;
 use serde::{Deserialize, Serialize};

@@ -12,6 +12,8 @@ use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_services::admin_types;
+use s3lite_metrics::metrics_realtime::collect_local_metrics;
+use s3lite_service_core::cmd::{BucketMetadataRegistry, CollectMetricsOpts, ObjectIO};
 
 /// The drives of the node, as the metrics name them.
 async fn drive_paths(server: &TestServer) -> Vec<String> {

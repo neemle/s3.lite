@@ -1,6 +1,17 @@
 //! PORT OF go-src/internal/bucket/lifecycle/rule.go (194 lines)
 #![warn(unused_must_use)]
 use crate::internal::bucket::lifecycle::prefix;
+use crate::internal::bucket::lifecycle::delmarker_expiration::DelMarkerExpiration;
+use crate::internal::bucket::lifecycle::error::{
+    XmlDecoder, XmlEncoder, XmlMarshaler, XmlName, XmlStartElement, XmlUnmarshaler, errorf,
+    xml_start,
+};
+use crate::internal::bucket::lifecycle::expiration::Expiration;
+use crate::internal::bucket::lifecycle::filter::Filter;
+use crate::internal::bucket::lifecycle::lifecycle::err_xml_not_well_formed;
+use crate::internal::bucket::lifecycle::noncurrentversion::{NoncurrentVersionExpiration, NoncurrentVersionTransition};
+use crate::internal::bucket::lifecycle::prefix::Prefix;
+use crate::internal::bucket::lifecycle::transition::Transition;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use anyhow::anyhow;

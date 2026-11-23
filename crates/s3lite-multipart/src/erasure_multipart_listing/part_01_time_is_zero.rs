@@ -6,7 +6,11 @@ use crate::erasure_multipart::{
     MULTIPART_META_OBJECT,
 };
 use s3lite_objects::erasure::ErasureObjects;
+use s3lite_ports::ports::storage::{StorageAPI, StoragePath};
+use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::is_valid_bucket_or_sys_name;
+use s3lite_types::cmd::{FileInfo, SlowDown};
+use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

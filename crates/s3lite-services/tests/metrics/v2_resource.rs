@@ -12,6 +12,7 @@ use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_metrics::metrics_resource::{collect_resource_metrics_every, init_metrics_resource};
 use s3lite_ctx::Ctx;
 use std::time::Duration;
 

@@ -1,6 +1,12 @@
 //! PORT OF go-src/internal/bucket/lifecycle/noncurrentversion.go (156 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
+use crate::internal::bucket::lifecycle::error::{
+    XmlDecoder, XmlEncoder, XmlMarshaler, XmlName, XmlStartElement, XmlUnmarshaler, xml_start,
+};
+use crate::internal::bucket::lifecycle::expiration::ExpirationDays;
+use crate::internal::bucket::lifecycle::lifecycle::{ObjectOpts, err_xml_not_well_formed, expected_expiry_time};
+use crate::internal::bucket::lifecycle::transition::TransitionDays;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use crate::prelude::Result;

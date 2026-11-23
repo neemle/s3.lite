@@ -3,6 +3,8 @@ use crate::internal::s3select::errors::{
     err_invalid_compression_format, err_invalid_data_source, err_invalid_request_parameter,
     err_malformed_xml, err_object_serialization_conflict,
 };
+use crate::internal::s3select::message::BytesBuffer;
+use crate::internal::s3select::select::part_03_impl_s3_select::ReadSeekCloser;
 use base64::Engine as _;
 use serde::de::Error as _;
 use anyhow::anyhow;

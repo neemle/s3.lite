@@ -3,7 +3,14 @@ use crate::common::{
     Mode, PKG, Pos, SlowSink, Src, TestWriter, V10, V20, Writer, cfg, data, key, open, open_cfg,
     reference, root, seal,
 };
-use s3lite_sio::DareReader;
+use s3lite_sio::{
+    AES_GCM, CHACHA20_POLY1305, Config, DEFAULT_BUF_SIZE, DareReader, ERR_CIPHERTEXT_TOO_LARGE,
+    ERR_INVALID_KEY_SIZE, ERR_NOT_AUTHENTIC, ERR_PACKAGE_OUT_OF_ORDER, ERR_PAYLOAD_TOO_SHORT,
+    ERR_PLAINTEXT_TOO_LARGE, ERR_UNEXPECTED_DATA, ERR_UNEXPECTED_EOF, ERR_UNSUPPORTED_CIPHER,
+    ERR_UNSUPPORTED_VERSION, NOT_AUTHENTIC, SioError, VERSION10, VERSION20, decrypt,
+    decrypt_buffer, decrypt_reader, decrypt_writer, decrypted_size, encrypt, encrypt_reader,
+    encrypted_size, sioutil,
+};
 
 const SIZES: [usize; 9] = [0, 1, 100, 65535, 65536, 65537, 131072, 131073, 200000];
 

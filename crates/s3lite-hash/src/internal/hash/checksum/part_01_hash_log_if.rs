@@ -5,6 +5,7 @@ use sha2::digest::DynDigest;
 use tokio_util::sync::CancellationToken;
 use crate::internal::hash::sha256;
 use crate::internal::headers as xhttp;
+use crate::internal::hash::checksum::part_03_get_content_checksum::{CrcHasher, CrcKind};
 
 /// Sink for internal errors of this crate (Go `logger.LogIf(ctx, "hash", err)`). The logger sits at the same
 /// rank, so the root installs it with [`SetLogIfHook`] during start-up.

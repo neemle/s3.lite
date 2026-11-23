@@ -1,5 +1,11 @@
 //! Process-state context `life`: HTTP server handle, signal channels, service freeze gate.
 #![warn(unused_must_use)]
+use crate::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports};
+use crate::cmd::service::ServiceSignalCh;
+use s3lite_bucket_types::bucket_meta_ports::{
+    BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries,
+    BucketQuotaQueries, BucketVersioningQueries,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

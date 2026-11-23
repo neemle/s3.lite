@@ -1,6 +1,8 @@
 //! Request header handling: which SSE type is requested and how the headers parse.
 use crate::common::{ErrOf, b64, hdr, text};
-use s3lite_crypto::internal::crypto::{SSE_COPY, remove_sensitive_headers};
+use s3lite_crypto::internal::crypto::{
+    S3, S3KMS, SSEC, SSE_COPY, Type, is_requested, remove_sensitive_headers, requested,
+};
 use base64::Engine as _;
 use hmac::KeyInit as _;
 use md5::Digest as _;

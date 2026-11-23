@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use base64::Engine as _;
 use std::time::Duration as StdDuration;
 use crate::info::part_01_macro_static_str_newtype::{Buckets, ErasureBackend, Objects, Services, Usage};
+use crate::info::part_02_impl_timed_action::{Disk, GCStats, MemStats, SysErrors, SysServices};
+use crate::info::part_03_sys_config::{CPUs, MemInfo, NetInfo, OSInfo, Partitions, ProcInfo, SysConfig};
 
 /// KubernetesInfo - Information about the kubernetes platform
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

@@ -1,4 +1,5 @@
 use crate::metrics;
+use s3lite_service_core::cmd::cfg;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

@@ -1,5 +1,12 @@
 //! The msgp codecs of the replication statistics the nodes exchange: a populated sample of every shape, and the
 //! readers of what Go writes for a pointer that is absent (nil) or a field this version does not know.
+use crate::cmd::bucket_stats::{
+    BucketReplicationStat, BucketReplicationStats, BucketStats, BucketStatsMap, LARGE, RMetricName,
+    ReplQNodeStats, ReplicationLatency, ReplicationQueueStats, SMALL,
+};
+use crate::cmd::bucket_stats_gen::r_metric_name_marshal_msg;
+#[cfg(test)]
+use crate::cmd::bucket_stats_gen::r_metric_name_unmarshal_msg;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

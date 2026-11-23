@@ -1,7 +1,10 @@
 //! `Validate` of every target kind's arguments. The argument types are compiled whether or not the broker client of the
 //! kind is part of the build, so these run with every feature combination.
 use s3lite_kernel::domain::kernel::net as xnet;
-use s3lite_notify::internal::event::target::AMQPArgs;
+use s3lite_notify::internal::event::target::{
+    AMQPArgs, ElasticsearchArgs, KafkaArgs, MQTTArgs, MySQLArgs, NATSArgs, NSQArgs, PostgreSQLArgs,
+    RedisArgs, WebhookArgs, quote_conn_param, validate_psql_table_name,
+};
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

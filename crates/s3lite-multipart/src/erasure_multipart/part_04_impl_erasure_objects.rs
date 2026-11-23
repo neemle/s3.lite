@@ -1,10 +1,31 @@
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use crate::erasure_multipart::part_01_io_writer::ErasureObjectsErasureMultipart2;
 use crate::erasure_multipart::part_03_impl_erasure_objects::{ErasureObjectsErasureMultipart4, PartRename};
-use s3lite_erasure::cmd::{EncodeSink, close_bitrot_writers};
+use crate::erasure_multipart::part_05_impl_erasure_objects::part_info_of;
+use s3lite_erasure::cmd::{
+    EncodeSink, Erasure, OBJECT_OP_IGNORED_ERRS, ShardFileSpec, ShardWriter, close_bitrot_writers,
+    new_bitrot_writer, new_erasure, reduce_read_quorum_errs, reduce_write_quorum_errs,
+    shuffle_disks,
+};
 use s3lite_objects::erasure;
 use s3lite_objects::erasure::ErasureObjects;
-use s3lite_service_core::cmd::multipart_checksum_type;
+use s3lite_objects::erasure_audit::audit_object_erasure_set;
+use s3lite_objects::erasure_object::{HashReaderSrc, count_online_disks};
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::{PartRef, UploadRef};
+use s3lite_ports::ports::storage::{StorageAPI, StoragePath};
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_service_core::cmd::{
+    BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries,
+    BucketQuotaQueries, BucketVersioningQueries, clone_mss, multipart_checksum_type,
+};
+use s3lite_service_core::cmd::hub_ports::{
+    LifecycleSysHandle, NotificationRules, PoolsMaintenance, RemoteTargetAdministration,
+    ReplicationStatsReports,
+};
+use s3lite_types::cmd::{FileInfo, HTTPRangeSpecMethods, MultipartInfo, ObjectPartInfo, PartInfo, to_object_err};
+use s3lite_xl_storage::cmd::rename;
+use s3lite_xl_storage::cmd::xl_storage::BIG_FILE_THRESHOLD;
 use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

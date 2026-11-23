@@ -1,6 +1,19 @@
 //! PORT OF go-src/cmd/storage-rest-server-guard.go (417 lines)
 #![warn(unused_must_use)]
-use s3lite_services::cmd::ErasureObjectsErasureMultipart4;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::{
+    DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StorageAPI, StoragePath,
+    VersionLoc,
+};
+use s3lite_services::cmd::{
+    BucketConfigUpdates, ErasureObjectsErasureMultipart4, RemoteTargetAdministration,
+    ReplicationStatsUpdates, read_parts, rename_data,
+};
+use s3lite_types::cmd::{
+    CheckPartsResp, DeleteOptions, FileInfo, FileInfoVersions, HTTPRangeSpecMethods,
+    ObjectPartInfo, RawFileInfo, RenameDataResp, RenameOptions, StatInfo, UpdateMetadataOpts,
+};
+use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

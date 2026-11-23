@@ -8,10 +8,15 @@ use s3lite_rpc_proto::cmd::{
     PEER_REST_METHOD_SPEED_TEST, PEER_REST_SIZE,
 };
 use s3lite_services::admin_types;
+use s3lite_iam::{AuthPorts, IamStoreSlots};
 use s3lite_service_core::cmd::{
-    GET_PEER_BUCKET_METRICS_RPC, GET_PEER_METRICS_RPC, GET_RESOURCE_METRICS_RPC, SpeedTestOpts,
-    SpeedTestResult,
+    BucketMetadataRegistry, GET_PEER_BUCKET_METRICS_RPC, GET_PEER_METRICS_RPC,
+    GET_RESOURCE_METRICS_RPC, MetricDescription, MetricV2, SpeedTestOpts, SpeedTestResult, buckets,
 };
+use s3lite_service_core::cmd::hub_ports::{
+    ClusterDiagnostics, ClusterMetricStreams, ServerOptions, SiteReplicationStartup,
+};
+use s3lite_service_core::cmd::peer_rest_client::PeerRESTClientRoot;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

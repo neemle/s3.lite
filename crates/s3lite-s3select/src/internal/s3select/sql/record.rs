@@ -1,5 +1,6 @@
 //! PORT OF go-src/internal/s3select/sql/record.go (142 lines)
 #![warn(unused_must_use)]
+use crate::internal::s3select::sql::value::Value;
 use base64::Engine as _;
 use crate::prelude::Result;
 

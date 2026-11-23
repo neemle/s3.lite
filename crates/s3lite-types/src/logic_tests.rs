@@ -427,7 +427,10 @@ use s3lite_logger::internal::store::Store as _;
 // ---- xl.meta: a version chain written, loaded, listed and edited ----
 
 mod xl_meta_logic {
-    use base64::Engine as _;
+    use crate::cmd::storage_datatypes::FileInfo;
+use crate::cmd::xl_storage_format_v1::{ChecksumInfo, ErasureInfo, ObjectPartInfo};
+use crate::cmd::xl_storage_format_v2::{FileInfoRequest, XlMetaV2};
+use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
@@ -590,7 +593,8 @@ use s3lite_logger::internal::store::Store as _;
 // ---- erasure vocabulary: placement, bitrot algorithms, multipart ids, internal replication metadata ----
 
 mod erasure_logic {
-    use base64::Engine as _;
+    use crate::cmd::httprange::HTTPRangeSpecMethods;
+use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;

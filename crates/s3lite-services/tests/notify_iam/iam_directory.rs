@@ -11,7 +11,7 @@ use s3lite_ports::hubs::iam::{
     CredentialLookup, GroupAdministration, IdentityProviderSettings, LdapDirectory,
     ServiceAccountAdministration, TemporaryCredentials,
 };
-use s3lite_service_core::cmd::etcd;
+use s3lite_service_core::cmd::{etcd, iam};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

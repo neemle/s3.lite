@@ -1,6 +1,16 @@
 //! The answers of the hub while it is not configured (a deployment without it, a bare test state).
 #![warn(unused_must_use)]
+use crate::cmd::hub_ports::site_replication::{
+    SiteIamRevisionMetrics, SitePeerCredentialHandlers, SitePeerIamHandlers,
+    SitePeerReplicationOperations, SitePeerRpcOperations, SiteReplicationAdministration,
+    SiteReplicationDiagnostics, SiteReplicationHealing, SiteReplicationHooks,
+    SiteReplicationStartup, SiteReplicationState, SiteReplicationWiring, SiteResyncControl,
+};
+use crate::cmd::iam_types::{IamReplicationItem, IamRevisionMetrics};
 use crate::cmd::lowered::netperf;
+use crate::cmd::site_client::SiteClient;
+use crate::cmd::site_replication_types::{HealSchedule, SrDeps, SrPeerInfo, SrState, get_site_client};
+use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

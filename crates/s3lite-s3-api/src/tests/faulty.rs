@@ -9,6 +9,11 @@ use parking_lot::Mutex;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::miscutil::ItemOrErr;
 use s3lite_ports::cmd::engine_vocab::RestoreRequestStatus;
+use s3lite_ports::cmd::object_api_interface::{DeleteBucketOptions, MakeBucketOptions, ObjectOptions, WalkOptions};
+use s3lite_ports::ports::object::{
+    BucketPrefix, CopyPartSpec, CopySpec, ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs,
+    ListVersionsArgs, ObjectLayer, ObjectRef, PartRef, PartsPage, ReadRequest, UploadRef,
+};
 use base64::Engine as _;
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::ReqInfoPtr as _;
@@ -22,7 +27,13 @@ use s3lite_ports::ports::locking::RWLocker;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_services::admin_types;
 use s3lite_services::cmd::AppState;
+use s3lite_types::cmd::{
+    BucketInfo, CompletePart, FileInfo, ListMultipartsInfo, ListObjectVersionsInfo,
+    ListObjectsInfo, ListObjectsV2Info, ListPartsInfo, MultipartInfo, NewMultipartUploadResult,
+    ObjectInfo, PartInfo, StorageInfo,
+};
 use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_types::cmd::data_usage_utils::DataUsageInfo;
 use s3lite_types::reloc::erasure::{CopyObjectPlan, HealObjectFn, HealthOptions, HealthResult, ObjectLockRequest};
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::readers::{GetObjectReader, PutObjReader};

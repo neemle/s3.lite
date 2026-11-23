@@ -15,6 +15,17 @@ use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use anyhow::Error;
+use s3lite_batch::batch_authz::{
+    BATCH_AUTHZ_MARKER, BATCH_SERVER_CONDITION_KEYS, BatchAuthzRequest, BatchJobSubmitterPtr,
+    ERR_BATCH_JOB_SECTIONS, batch_conditions_need_variables, batch_context_free,
+    batch_denied_reason, batch_key_supplied, batch_statement_may_apply,
+    batch_statement_needs_request, batch_unsupplied_variable, is_batch_job_authz_error,
+};
+use s3lite_batch::batch_expire::BatchJobExpire;
+use s3lite_batch::batch_handlers::{BatchJobPrefix, BatchJobRequest};
+use s3lite_batch::batch_principal::BatchJobPrincipal;
+use s3lite_batch::batch_replicate::{BatchJobReplicateCredentials, BatchJobReplicateSource, BatchJobReplicateV1};
+use s3lite_batch::batch_rotate::BatchJobKeyRotateV1;
 use s3lite_service_core::cmd::service;
 use s3lite_ctx::Ctx;
 use s3lite_services::pkg::policy;

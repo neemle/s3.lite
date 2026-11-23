@@ -1,5 +1,7 @@
 //! PORT OF go-src/internal/event/arn.go (84 lines)
 #![warn(unused_must_use)]
+use crate::internal::event::errors::ErrInvalidARN;
+use crate::internal::event::targetid::TargetID;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use crate::prelude::Result;

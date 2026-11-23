@@ -1,6 +1,24 @@
 //! Resyncing a bucket to a replication target, resuming a resync after a restart, the difference between a bucket and its
 //! target, and the checks that refuse a replication request.
 use s3lite_ctx::Ctx;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_replication::ReplicationStateSlots;
+use s3lite_replication::bucket_replication::{
+    MustReplicateOptions, ReplicationPool, get_replication_diff, load_bucket_resync_metadata,
+    must_replicate, queue_replication_heal,
+};
+use s3lite_replication::bucket_replication_utils::BucketReplicationResyncStatus;
+use s3lite_replication::replication_ports::ReplicationSlots;
+use s3lite_service_core::cmd::{ObjectDeleter, ObjectIO, save_config};
+use s3lite_service_core::cmd::hub_ports::{
+    LifecycleSysHandle, NotificationTargets, ReplicationResync, SiteResyncControl,
+};
+use s3lite_service_core::cmd::replication_types::{
+    RESYNC_CANCELED, RESYNC_COMPLETED, RESYNC_FAILED, RESYNC_STARTED, ResyncOpts,
+    TargetReplicationResyncStatus,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

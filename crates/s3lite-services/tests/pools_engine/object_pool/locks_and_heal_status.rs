@@ -1,6 +1,9 @@
 //! Object locks of the pool layer taken together, and the heal status a node reports.
 use s3lite_services::cmd::global_heal::get_local_background_heal_status;
 use super::fixture::{PoolShape, TestServer};
+use s3lite_heal::new_bg_heal_sequence;
+use s3lite_service_core::cmd::{AppState, heal};
+use s3lite_service_core::cmd::pools_types::BG_HEALING_UUID;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

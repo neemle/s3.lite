@@ -1,6 +1,12 @@
 //! The bucket federation: at start-up the buckets of this server are registered in the DNS store of the deployment (etcd),
 //! and the registrations of buckets that no longer exist are removed.
 use s3lite_erasure::cmd::ReadAt;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_services::cmd::{
+    AppState, BucketConfigUpdates, RemoteTargetAdministration, ReplicationStatsUpdates,
+    ServerOptions, buckets, dns_log_if, get_hosts_slice,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

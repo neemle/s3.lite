@@ -1,5 +1,11 @@
 //! A whole xl.meta: versions added, found, listed, written and loaded back, in the current layout and in the older ones,
 //! and what a damaged file does.
+use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
+use crate::cmd::xl_storage_format_v2::{
+    OBJECT_TYPE, XL_FLAG_FREE_VERSION, XL_HEADER, XL_META_VERSION, XlMetaV2, XlMetaV2Version,
+    check_xl2_v1,
+};
+use crate::cmd::xl_storage_meta_inline::XlMetaInlineData;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

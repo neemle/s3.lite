@@ -3,7 +3,19 @@
 use s3lite_services::cmd::iam_system;
 use super::server::{Reply, TestServer};
 use crate::cmd::rest_kit::RestReq;
+use crate::cmd::peer_rest_server::reply;
+use crate::cmd::sts_errors::{
+    ERR_STS_ACCESS_DENIED, ERR_STS_CLIENT_GRANTS_EXPIRED_TOKEN, ERR_STS_INTERNAL_ERROR,
+    ERR_STS_INVALID_PARAMETER_VALUE, ERR_STS_NOT_INITIALIZED, ERR_STS_WEB_IDENTITY_EXPIRED_TOKEN,
+    sts_error_body, sts_throttled_body,
+};
+use crate::cmd::sts_handlers::{
+    CLIENT_GRANTS, STS_LDAP_LOGIN_BURST, WEB_IDENTITY, api_to_sts_error, cert_expiry,
+    custom_token_expiry, get_stsldap_login_source_ip, new_stsldap_login_key_limiter_set,
+    sso_token_err_code,
+};
 use s3lite_ports::hubs::iam::IdentityProviderSettings;
+use s3lite_services::cmd::{AuthPorts, IamStoreSlots, PoolDecommissionControl, SrDepsPorts, TierLookup};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

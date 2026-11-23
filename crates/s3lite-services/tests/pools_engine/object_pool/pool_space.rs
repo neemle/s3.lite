@@ -1,4 +1,6 @@
 //! Where a new object goes: the space the pools offer and the weighted choice among them.
+use s3lite_pools::erasure_server_pool::{PoolAvailableSpace, ServerPoolsAvailableSpace};
+use s3lite_service_core::cmd::BucketMetadataRegistry;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

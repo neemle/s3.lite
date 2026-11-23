@@ -1,6 +1,24 @@
 //! What the tests of the scanner share: scans of the whole namespace, lifecycle documents, the capture of the tasks the
 //! scanner hands to the expiry and transition workers, and the capture of the audit entries it writes.
+use s3lite_batch::batch_policy_port::BatchPolicySnapshotHandle;
+use s3lite_bucket_meta::BucketMetadataSys;
 use s3lite_bucket_meta::ports_impl::concrete_bucket_metadata_sys;
+use s3lite_ilm::{
+    ExpiryOp, ExpiryOpMsg, ExpiryState, ExpiryStats, ExpiryTask, NoncurrentVersionsTask,
+    TransitionState, TransitionTask, transition_object,
+};
+use s3lite_ilm::bucket_lifecycle::new_transition_state;
+use s3lite_pools::HealingTrackerPersist;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_replication::ActiveWorkerStatUpdate;
+use s3lite_replication::bucket_replication::ReplicationWorkerOperation;
+use s3lite_service_core::cmd::{BucketConfigUpdates, BucketMetadataStore, BucketVersioningQueries, ObjectDeleter};
+use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration, ReplicationStatsUpdates};
+use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
+use s3lite_tier::{CloudTier, TierSlot, WarmBackendGCS};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

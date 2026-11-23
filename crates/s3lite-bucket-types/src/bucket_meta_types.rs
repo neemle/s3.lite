@@ -1,5 +1,6 @@
 //! Vocabulary of the bucket meta context that the core and the crates below it share.
 #![warn(unused_must_use)]
+use crate::bucket_meta_ports::{BucketMetadataStore, BucketVersioningQueries};
 use s3lite_crypto::internal::crypto::Type as _;
 
 

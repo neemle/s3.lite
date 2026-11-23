@@ -2,7 +2,9 @@
 //! `cmd` (erasure_metadata, erasure_healing, bucket_lifecycle, bucket_replication_utils, object_api_utils, encryption_v1): an inherent
 //! impl must sit in the crate of its type (W3 phase 2). The stems they came from keep only what needs services or globals.
 #![warn(unused_must_use)]
+use crate::cmd::erasure_metadata_impls::tier_refuses_delete_all;
 use crate::cmd::meta_decrypter::MetaDecrypter;
+use crate::cmd::object_api_datatypes::{MultipartInfo, ObjectInfo, ReplicateObjectInfo};
 use crate::cmd::subsys_log::enc_log_if;
 use crate::domain::types::typed_errors::RequestError;
 use crate::reloc::api_errors::TamperError;

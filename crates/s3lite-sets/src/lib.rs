@@ -31,6 +31,8 @@ use s3lite_erasure::prelude::Store as _;
 use s3lite_erasure::prelude::Type as _;
 pub use s3lite_service_core::cmd::*;
 #[cfg(test)]
+use s3lite_service_core::cmd::cfg;
+#[cfg(test)]
 use s3lite_service_core::cmd::Type as _;
 #[cfg(test)]
 use s3lite_service_core::internal::logger::ReqInfoPtr as _;

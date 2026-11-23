@@ -4,8 +4,23 @@ use crate::erasure_multipart::part_01_io_writer::{
     ErasureObjectsErasureMultipart2, MULTIPART_META_BUCKET, MULTIPART_META_OBJECT,
     multipart_upload_info,
 };
+use s3lite_erasure::cmd::{
+    OBJECT_OP_IGNORED_ERRS, S3LITE_ERASURE_UPGRADED, eval_disks, reduce_write_quorum_errs,
+    shuffle_disks_and_parts_metadata, write_all_metadata,
+};
 use s3lite_objects::erasure::ErasureObjects;
-use s3lite_service_core::cmd::check_list_multipart_args;
+use s3lite_objects::erasure_audit::audit_object_erasure_set;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ListUploadsArgs;
+use s3lite_ports::ports::storage::{RenameMove, StorageAPI, StoragePath, VersionLoc};
+use s3lite_service_core::cmd::{BucketMetadataRegistry, check_list_multipart_args, clone_mss, timestamp_is_zero};
+use s3lite_service_core::cmd::hub_ports::SiteReplicationDiagnostics;
+use s3lite_types::cmd::{
+    FileInfo, HTTPRangeSpecMethods, ListMultipartsInfo, MultipartInfo, NewMultipartUploadResult,
+    PreConditionFailed, is_err_object_not_found, is_err_version_not_found, new_file_info,
+    to_object_err,
+};
+use s3lite_xl_storage::cmd::{MetaTarget, mod_time, rename};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

@@ -14,7 +14,11 @@ use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_ctx::Ctx;
 use s3lite_services::admin_types;
+use s3lite_iam::{AuthPorts, IamStoreSlots};
 use s3lite_metrics::metrics;
+use s3lite_metrics::metrics_realtime::{collect_local_metrics, collect_remote_metrics};
+use s3lite_service_core::cmd::{CollectMetricsOpts, ObjectIO, get_local_server_property};
+use s3lite_service_core::cmd::batch_types::RealtimeMetrics;
 use std::collections::HashSet;
 
 async fn collect(server: &TestServer, types: admin_types::MetricType, options: &CollectMetricsOpts) -> RealtimeMetrics {

@@ -7,6 +7,10 @@ use crate::internal::config::config::part_01_error_config::{
     COMMENT, DEFAULT, DEFAULT_KVS, ENABLE, ENABLE_ON, ENV_SEPARATOR, HELP_SUB_SYS_MAP, KV, KVS,
     KV_COMMENT, KV_NEWLINE, KV_SPACE_SEPARATOR, SUB_SYSTEM_SEPARATOR, errorf,
 };
+use crate::internal::config::config::part_02_impl_kvs::Config;
+use crate::internal::config::config::part_04_impl_config::{
+    KVSrc, RESOLVABLE_SUBSYSTEMS, VALUE_SOURCE_DEF, get_env_var_name,
+};
 use rustls::pki_types::pem::PemObject as _;
 
 impl Config {

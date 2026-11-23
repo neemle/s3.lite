@@ -1,5 +1,9 @@
 //! The trace layer of the REST surfaces: byte counters for the internode statistics and the trace events that
 //! the trace stream shows (call type `internal`). The handler names its operation with [`named`].
+use s3lite_services::cmd::{
+    AppState, AuthPorts, BucketMetadataRegistry, DataUsageCacheIO, LifecycleSysHandle,
+    PoolDecommissionControl, redact_ldap_pwd, tele,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

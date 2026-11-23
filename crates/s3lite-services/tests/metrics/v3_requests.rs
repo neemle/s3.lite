@@ -11,6 +11,13 @@ use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_iam::IamStoreSlots;
+use s3lite_metrics::new_metric_groups;
+use s3lite_metrics::metrics_v3_types::metric_type_string;
+use s3lite_replication::GET_OBJECT_API;
+use s3lite_service_core::cmd::{BucketVersioningQueries, CollectorPath, ObjectIO};
+use s3lite_service_core::cmd::hub_ports::{ReplicationNodeQueueStats, ReplicationStatsUpdates};
+use s3lite_site_repl::site_replication::site_replication_system;
 
 fn serve_requests(server: &TestServer, api: &str, bucket: &str) {
     let stats = &server.app.tele.http_stats;

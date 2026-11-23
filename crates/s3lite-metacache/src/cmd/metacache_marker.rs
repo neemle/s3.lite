@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/metacache-marker.go (90 lines)
 #![warn(unused_must_use)]
+use crate::cmd::metacache_set::ListPathOptions;
 use crate::cmd::support::bug_log_if;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

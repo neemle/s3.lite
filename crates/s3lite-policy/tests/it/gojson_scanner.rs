@@ -1,4 +1,9 @@
 //! The Go encoding/json emulation: scanner, error texts, quoting, `%v` formatting and decode state.
+use s3lite_policy::domain::policy::{
+    Dec, JsonErr, K, Node, ScanErr, decode_first, field_index, fold_eq, go_quote,
+    go_string_from_bytes, marshal_string, marshaler_err, parse_first, sprint_float, sprint_node,
+    unmarshal_node, valid,
+};
 use base64::Engine as _;
 use std::fmt::Write as _;
 

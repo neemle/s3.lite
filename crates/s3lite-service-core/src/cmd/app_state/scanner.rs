@@ -1,6 +1,8 @@
 //! Process-state context `scanner`: Data scanner counters, metrics, sleepers, usage caches.
 #![warn(unused_must_use)]
 use crate::cmd::lowered::HEAL_OBJECT_SELECT_PROB;
+use s3lite_kernel::domain::kernel::dynamic_sleeper::{DynamicSleeper, new_dynamic_sleeper};
+use s3lite_metrics_types::ScannerMetrics;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

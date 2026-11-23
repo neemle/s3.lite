@@ -3,6 +3,9 @@
 use crate::internal::crypto::{error, key, metadata};
 use crate::internal::crypto::error::{SseError, errorf, errorf_w};
 use crate::internal::crypto::header::header_get;
+use crate::internal::crypto::key::{ObjectKey, ObjectPath, SealedKey, path_join};
+use crate::internal::crypto::metadata::{ARN_PREFIX, META_CONTEXT, META_SEALED_KEY_KMS, is_encrypted};
+use crate::internal::crypto::sse::{Type, is_requested, parse_sealed_metadata, seal_metadata};
 use base64::Engine as _;
 use crate::internal::crypto::sse::Type as _;
 use hmac::KeyInit as _;

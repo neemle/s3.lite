@@ -3,6 +3,7 @@ use crate::domain::kernel::net::host_port;
 use crate::domain::kernel::net::part_01_port::{
     URL, Userinfo, escape_bytes, escape_fragment, escape_host, parse_host, should_escape_path,
 };
+use crate::domain::kernel::net::part_03_parse_go_url::parse_url;
 use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};

@@ -2,6 +2,18 @@
 #[cfg(test)]
 use s3lite_time::Timestamp;
 use crate::site_replication::part_01_macro_sentinel::SiteReplicationSys;
+use crate::sr_deps_ports::SrDepsPorts;
+use s3lite_iam::AuthPorts;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_service_core::cmd::{BucketMetadata, BucketMetadataRegistry, BucketVersioningQueries, cfg};
+use s3lite_service_core::cmd::hub_ports::{
+    ClusterUsageReports, RemoteTargetLocks, ReplicationWorkers, SiteReplicationDiagnostics,
+    SiteReplicationState, TierConfigEditing,
+};
+use s3lite_service_core::cmd::site_replication_types::{
+    ERR_SR_NOT_ENABLED, SRMetric, SRMetricsSummary, merge_expiry_with_lc_config, rules_by_id,
+    time_is_zero,
+};
 use s3lite_types::cmd::endpoint;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;

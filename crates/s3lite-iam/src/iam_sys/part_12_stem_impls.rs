@@ -1,7 +1,15 @@
 //! `impl IAMSys` blocks that sat inside request-authentication and batch-authorization stems of the Go port (auth-handler-unread-tags, batch-authz); the type and its impl blocks live in one crate now.
 #![warn(unused_must_use)]
+use crate::auth_handler_unread_tags::{UnreadTagMappings, session_policy_of};
 use crate::iam_sys::part_01_users_sys_type::IAMSys;
+use crate::iam_sys::part_10_impl_iam_sys::IamStoreSlots;
+use s3lite_batch::batch_principal::{BATCH_SUBMITTER_ROOT, BatchJobPrincipal, batch_session_policy};
+use s3lite_iam_store::auth_ports::AuthPorts;
+use s3lite_iam_store::batch_policy_reads::batch_policies_named;
+use s3lite_iam_store::batch_policy_snapshot::BatchPolicySnapshot;
 use s3lite_ports::hubs::iam::{CredentialLookup, IamLifecycle, PolicyAssignment, PolicyEntityQueries};
+use s3lite_service_core::cmd::{BucketMetadataRegistry, iam_policy_claim_name_sa};
+use s3lite_service_core::cmd::iam_support::INHERITED_POLICY_TYPE;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

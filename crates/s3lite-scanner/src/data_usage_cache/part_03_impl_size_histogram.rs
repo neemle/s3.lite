@@ -1,4 +1,7 @@
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_service_core::cmd::{ObjectDeleter, buckets};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

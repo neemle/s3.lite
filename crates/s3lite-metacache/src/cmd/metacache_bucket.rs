@@ -2,7 +2,11 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::cmd::metacache::{METACACHE_MAX_CLIENT_WAIT, SCAN_STATE_NONE};
+use crate::cmd::metacache_manager::METACACHE_MAX_ENTRIES;
+use crate::cmd::metacache_set::{ListPathOptions, metacache_prefix_for_id};
 use crate::host::{DeleteAllSupport, MetacacheHost};
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

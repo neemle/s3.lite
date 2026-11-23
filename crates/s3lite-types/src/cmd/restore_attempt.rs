@@ -4,6 +4,7 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::cmd::restore_attempt;
+use crate::cmd::object_api_datatypes::ObjectInfo;
 use crate::reloc::misc::must_get_uuid;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;

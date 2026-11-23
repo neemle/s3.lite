@@ -3,6 +3,12 @@
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
 use s3lite_services::admin_types::logger::audit::Entry;
+use s3lite_iam::IamStoreSlots;
+use s3lite_service_core::cmd::{AppState, AuditLogOptions, BucketMetadataStore, audit_log_internal};
+use s3lite_service_core::cmd::hub_ports::{
+    NotificationRules, PoolDecommissionControl, RemoteTargetAdministration,
+    SiteReplicationDiagnostics,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

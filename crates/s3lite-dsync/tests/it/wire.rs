@@ -1,4 +1,8 @@
 //! Wire contract of the lock RPC messages: field names, response codes, MessagePack map layout.
+use s3lite_dsync::{
+    LockArgs, LockResp, RESP_ERR, RESP_LOCK_CONFLICT, RESP_LOCK_NOT_FOUND,
+    RESP_LOCK_NOT_INITIALIZED, RESP_OK,
+};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 

@@ -8,7 +8,10 @@ use s3lite_types::domain::types::typed_errors::IamError;
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_types::reloc::iam::LDAP_USER;
-use s3lite_service_core::cmd::{AuthCtx, ROLE_ARN_CLAIM};
+use s3lite_iam::iam_system;
+use s3lite_service_core::cmd::{
+    AuthCtx, ROLE_ARN_CLAIM, get_user_with_provider_with, populate_provider_info_from_claims,
+};
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_metacache::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;

@@ -1,6 +1,7 @@
 //! PORT OF go-src/internal/dsync/dsync.go (28 lines)
 #![warn(unused_must_use)]
 use crate::drwmutex::Timeouts;
+use crate::locker::NetLocker;
 use std::sync::Arc;
 
 // Dsync represents dsync client object which is initialized with

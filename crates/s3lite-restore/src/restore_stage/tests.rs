@@ -3,6 +3,11 @@
 use crate::restore_stage::part_01_restore_owner_prefix::{
     check_stageable, distribution_covers, restore_owner_resource, restore_same_content,
 };
+use crate::restore_stage::part_02_restore_published::{KnownEntry, restore_published, restore_unrestored};
+use s3lite_objects::restore_generation_key::RESTORE_FIELD_KEYS;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::cmd::restore_attempt::RestoreError;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

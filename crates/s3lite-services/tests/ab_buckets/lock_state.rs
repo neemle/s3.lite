@@ -2,6 +2,14 @@
 //! ordered against what is stored, and what an update may never weaken.
 use anyhow::{Error, Result, anyhow};
 use s3lite_ports::cmd::engine_vocab::ObjectLockState;
+use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
+use s3lite_service_core::cmd::{
+    ObjectLockStateOps, PoolObjInfo, PutObjectLock, ReplicatedObjectLock, compare_lock_revision,
+    compare_pool_retention, is_not_found_or_marker, legal_hold_key, legal_hold_timestamp_key,
+    mode_key, older_than, reconcile_stored_object_lock, reduce_pool_lock_state,
+    replica_stored_lock, replica_stored_object_info, retain_until_key, retention_active_at,
+    retention_protects, retention_timestamp_key, stored_object_lock_state,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

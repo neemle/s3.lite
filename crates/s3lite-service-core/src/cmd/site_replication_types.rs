@@ -2,8 +2,32 @@
 //! the replicator service-account constant, the heal schedule) without depending on the site replication service, which is
 //! the crate `s3lite-site-repl`.
 #![warn(unused_must_use)]
+use crate::cmd::app_state::{AppState, iam, infra};
+use crate::cmd::hub_ports::{
+    NotificationRules, PoolDecommissionControl, RemoteTargetAdministration, RemoteTargetHealth,
+    ReplicationStatsUpdates, ReplicationWorkers, SiteReplicationDiagnostics, SiteReplicationState,
+    TierConfigEditing,
+};
+use crate::cmd::logging::{repl_log_if, repl_log_once_if};
+use crate::cmd::replication_types::{
+    EpHealth, RESYNC_CANCELED, RESYNC_COMPLETED, RESYNC_FAILED, RESYNC_PENDING, RESYNC_STARTED,
+    ReplStat, ResyncOpts, ResyncStatusType, TargetReplicationResyncStatus,
+};
+use crate::cmd::site_client::SiteClient;
+use s3lite_bucket_types::bucket_config_names::BUCKET_VERSIONING_CONFIG;
+use s3lite_bucket_types::bucket_meta_ports::{
+    BucketConfigUpdates, BucketMetadataRefresh, BucketMetadataRegistry, BucketMetadataStore,
+    BucketVersioningQueries,
+};
+use s3lite_bucket_types::bucket_meta_types::{
+    BucketMetadata, ENABLED_BUCKET_VERSIONING_CONFIG, local_bucket_config_updated_at,
+};
+use s3lite_bucket_types::config_documents::{read_config, save_config};
+use s3lite_ports::cmd::engine_vocab::{MARK_DELETE, NO_OP, SRBucketDeleteOp};
 use s3lite_ports::hubs::iam::{CredentialLookup, IamSecretKeys};
+use s3lite_types::cmd::{LARGE, RMetricName, ReplicationLatency, SMALL, TOTAL, endpoint};
 use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
+use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

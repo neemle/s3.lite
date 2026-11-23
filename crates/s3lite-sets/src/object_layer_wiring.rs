@@ -1,8 +1,17 @@
 // What wires an `ObjectLayerDeps` to the running server: the engine host over the process state, the deps of a state, the parts a
 // built object layer hands to the composition code.
 use std::time::Duration;
-use s3lite_service_core::cmd::{StorageHosts, new_storage_api_impl};
+use crate::lowered::{HealingTrackerPersist, metacache_of};
+use crate::xl_storage_host::RootXlStorageHost;
+use s3lite_objects::object_layer_deps::{ObjectLayerDeps, new_shard_buffer_pool, shard_buffer_count};
+use s3lite_ports::cmd::healing_tracker::HealingTracker;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
+use s3lite_service_core::cmd::{AppState, BucketMetadataStore, RootRpcClientHost, StorageHosts, new_storage_api_impl};
+use s3lite_service_core::cmd::hub_ports::{ThreadRng, TierConfigEditing};
 use s3lite_types::cmd::{byte_pool, endpoint};
+use s3lite_types::cmd::endpoint::Endpoint;
+use s3lite_xl_storage::cmd::rename_all;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

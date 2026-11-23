@@ -19,8 +19,8 @@ use super::pkg::s3utils;
 use super::signer::{self, SignRequest};
 use crate::header::Header;
 use crate::types::{
-    BUCKET_LOOKUP_DNS, BUCKET_LOOKUP_PATH, ClientOptions, DEFAULT_MAX_RETRY, ErrorResponse, URL,
-    is_network_or_host_down, to_error_response,
+    BUCKET_LOOKUP_DNS, BUCKET_LOOKUP_PATH, ClientOptions, DEFAULT_MAX_RETRY, ErrorResponse,
+    ObjectInfo, URL, is_network_or_host_down, to_error_response,
 };
 use base64::Engine as _;
 use super::xml;

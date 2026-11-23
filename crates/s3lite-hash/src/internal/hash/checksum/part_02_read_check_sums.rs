@@ -5,6 +5,8 @@ use crate::internal::hash::checksum::part_01_hash_log_if::{
     CHECKSUM_MULTIPART, CHECKSUM_NONE, CHECKSUM_TRAILING, Checksum, ChecksumType,
     binary_put_uvarint, binary_uvarint, h_get, hash_log_if, new_checksum_type,
 };
+use crate::internal::hash::checksum::part_03_get_content_checksum::get_content_checksum;
+use crate::internal::hash::errors::ChecksumMismatch;
 use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};

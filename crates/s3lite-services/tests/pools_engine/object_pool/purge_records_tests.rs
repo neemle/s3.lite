@@ -1,8 +1,13 @@
 //! The purge barrier of delete markers over a real object layer: which purges leave a record, how a late creation of the
 //! purged marker is answered, and what the sweep of the scanner does with the records (confirm, keep, reclaim, leave).
+use s3lite_etcd::cmd::ConfigError;
 use s3lite_pools::erasure_purge_records::{
     PURGE_RECORD_RETENTION, PurgeRecord, purge_record_path, sweep_purged_markers, unix_nanos,
 };
+use s3lite_ports::cmd::object_api_interface::{MakeBucketOptions, ObjectOptions};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_service_core::cmd::{ObjectDeleter, read_config, save_config};
+use s3lite_types::cmd::ObjectInfo;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

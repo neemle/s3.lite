@@ -3,8 +3,30 @@ use s3lite_ports::ports::locking::RWLocker;
 use s3lite_time::Timestamp;
 use s3lite_ctx::Ctx;
 use crate::erasure::ErasureObjects;
-use s3lite_erasure::cmd::ReadAt;
-use s3lite_service_core::cmd::{check_ssec_read_key, new_get_object_reader, new_get_object_reader_from_reader};
+use crate::erasure_audit::audit_object_erasure_set;
+use crate::erasure_object::part_02_impl_erasure_objects::{DanglingEvidence, ObjectSnapshot, ReadWindow};
+use crate::erasure_object::part_03_pick_latest_quorum_files_info::read_all_xl;
+use crate::object_tag_revision::reconcile_stored_object_tags;
+use crate::replica_content::StagedReplica;
+use s3lite_erasure::cmd::{
+    ReadAt, VersionSource, filter_online_disks_inplace, list_online_disks, object_quorum_from_meta,
+    pick_valid_file_info, read_all_file_info, shuffle_disks_and_parts_metadata_by_index,
+    write_unique_file_info,
+};
+use s3lite_ilm::TransitionedObjectRead;
+use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
+use s3lite_ports::ports::object::{CopySpec, ObjectRef};
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_service_core::cmd::{
+    BucketMetadataRegistry, HostDecrypter, check_object_locked_for_overwrite, check_ssec_read_key,
+    new_get_object_reader, new_get_object_reader_from_reader, reconcile_stored_object_lock,
+    replica_stored_object_info, stored_object_lock_state,
+};
+use s3lite_types::cmd::{
+    FileInfo, HTTPRangeSpec, HTTPRangeSpecMethods, NotImplemented, ObjectInfo, to_object_err,
+    with_object_info,
+};
+use s3lite_xl_storage::cmd::{MetaTarget, mod_time, open};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

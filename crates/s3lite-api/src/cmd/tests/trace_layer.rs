@@ -2,7 +2,10 @@
 //! name of the node as a peer reads it.
 use crate::admin_types;
 use crate::cmd::rest_kit;
-use s3lite_services::cmd::http_stats;
+use s3lite_services::cmd::{
+    AppState, AuthPorts, DataUsageCacheIO, IamStoreSlots, LifecycleSysHandle, TierLookup,
+    http_stats,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

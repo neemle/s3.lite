@@ -1,7 +1,11 @@
 //! Narrow ports of the site replication system (DOS-103): what the write paths, the admin API, the peers and the healer ask of it.
 #![warn(unused_must_use)]
+use crate::cmd::iam_types::{IamReplicationItem, IamRevisionMetrics};
 use crate::cmd::lowered::netperf;
+use crate::cmd::site_client::SiteClient;
+use crate::cmd::site_replication_types::{HealSchedule, SrDeps, SrPeerInfo, SrState, get_site_client};
 use s3lite_host_ports::hub_any::HubAny;
+use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

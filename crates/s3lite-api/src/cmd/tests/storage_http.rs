@@ -1,7 +1,17 @@
 //! The HTTP half of the storage REST server of a drive: authentication, the disk-id check and every call, against a real
 //! drive of the node.
 use super::server::TestServer;
-use s3lite_types::cmd::endpoint;
+use crate::cmd::peer_rest_server::reply;
+use crate::cmd::storage_rest_server::{StorageHttp, StorageRESTServer, storage_http_router};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::{StorageAPI, StoragePath, VersionLoc};
+use s3lite_rpc_client::cmd::storage_rest_client::{msgp_decode_bytes, msgp_marshal};
+use s3lite_services::cmd::{ObjectIO, PoolDecommissionControl};
+use s3lite_types::cmd::{
+    DeleteBulkReq, DeleteVersionsErrsResp, FileInfo, FileInfoVersions, RawFileInfo, ReadPartsReq,
+    endpoint,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

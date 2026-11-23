@@ -11,6 +11,13 @@ use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_batch::batch_expire::{
+    BatchExpireJobError, BatchJobExpire, BatchJobExpireFilter, BatchJobExpirePurge, ExpireObjInfo,
+    MAX_BATCH_RULES, PurgedCounts, parse_tag_map,
+};
+use s3lite_batch::batch_handlers::BatchJobRequest;
+use s3lite_batch::batch_progress::BatchCounts;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ctx::Ctx;
 use s3lite_services::pkg::policy;
 use s3lite_testkit::services_server::TestServer;

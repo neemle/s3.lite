@@ -2,7 +2,9 @@
 //! routers did, the fallbacks for what no route serves, and the claim of the STS surface on the shared root path.
 use axum::body::Body;
 use s3lite_api::cmd::rest_kit::routes::RouteReq;
+use s3lite_api::cmd::sts_routes;
 use s3lite_api::cmd::api_v1::admin_routes;
+use s3lite_services::cmd::{AppState, PoolDecommissionControl, TierLookup};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

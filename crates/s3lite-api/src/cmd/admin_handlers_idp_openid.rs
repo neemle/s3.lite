@@ -1,10 +1,15 @@
 //! PORT OF go-src/cmd/admin-handlers-idp-openid.go (248 lines)
 #![warn(unused_must_use)]
+use crate::cmd::admin_handlers_users::{access_key_info, access_key_list_kinds};
+use crate::cmd::admin_router::AdminAPIHandlers;
 use s3lite_ports::hubs::iam::{
     CredentialLookup, IdentityProviderSettings, PolicyEntityQueries, RequestAuthorizer,
     TemporaryCredentials,
 };
-use s3lite_services::cmd::{ROLE_ARN_CLAIM, SUB_CLAIM};
+use s3lite_services::cmd::{
+    AuthPorts, BucketPolicyQueries, BucketVersioningQueries, IamHandle, ROLE_ARN_CLAIM, SUB_CLAIM,
+    SrDepsPorts, iam,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

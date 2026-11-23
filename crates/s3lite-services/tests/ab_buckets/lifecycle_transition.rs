@@ -13,7 +13,25 @@ use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use crate::common::S3_NAMESPACE;
 use anyhow::Result;
+use s3lite_ilm::{TransitionState, expire_transitioned_object, transition_object};
+use s3lite_ilm::bucket_lifecycle::{new_expiry_state, new_transition_state, validate_transition_tier};
+use s3lite_pools::HealingTrackerPersist;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::hubs::iam::IamLifecycle;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef, ReadRequest};
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_replication::ActiveWorkerStatUpdate;
+use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
+use s3lite_service_core::cmd::{
+    BUCKET_LIFECYCLE_CONFIG, BUCKET_VERSIONING_CONFIG, BucketConfigUpdates, BucketMetadataRegistry,
+    BucketQuotaQueries, DailyAllTierStats, ObjectIO, tiers,
+};
+use s3lite_service_core::cmd::hub_ports::{
+    PoolDecommissionControl, RemoteTargetAdministration, ReplicationStatsUpdates,
+    SiteReplicationStartup, TierConfigReloading, TransitionStateHandle,
+};
+use s3lite_service_core::cmd::pools_types::LifecycleError;
+use s3lite_tier::{CloudTier, TierSlot, WarmBackendGCS};
 use futures::TryStreamExt;
 use object_store::memory::InMemory;
 use s3lite_ctx::Ctx;

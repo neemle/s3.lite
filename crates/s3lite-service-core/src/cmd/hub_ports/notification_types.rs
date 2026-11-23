@@ -1,5 +1,6 @@
 //! Values the cluster notification system returns to its callers.
 #![warn(unused_must_use)]
+use s3lite_types::cmd::endpoint::EndpointServerPools;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

@@ -1,6 +1,8 @@
 //! The HTTP half of the peer REST server: the calls that stream or run long (speed tests,
 //! replication backlog, network sink), against a running node.
 use super::server::TestServer;
+use crate::cmd::peer_rest_server::{PeerRESTServer, peer_http_router, reply};
+use s3lite_services::cmd::{DataUsageCacheIO, PoolDecommissionControl, verify};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

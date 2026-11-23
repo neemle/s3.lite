@@ -1,6 +1,11 @@
 //! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/xl-storage-format-v2_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
+use crate::cmd::xl_storage_format_v2::{
+    ChecksumAlgo, ErasureAlgo, VersionType, XlFlags, XlMetaDataDirDecoder,
+    XlMetaDataDirDecoderObjectV2, XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version,
+    XlMetaV2VersionHeader,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

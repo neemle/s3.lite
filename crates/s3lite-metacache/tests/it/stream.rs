@@ -10,6 +10,10 @@ use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use s3lite_s2 as s2;
+use s3lite_metacache::cmd::{
+    BytesBufferWriter, METACACHE_STREAM_VERSION, MetaCacheEntry, MetacacheBlock, MetacacheReader,
+    ReadFilter, new_metacache_block_writer, new_metacache_writer,
+};
 use s3lite_testkit::catch_panic;
 use std::sync::Arc;
 

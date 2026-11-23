@@ -2,6 +2,13 @@
 #![warn(unused_must_use)]
 
 use crate::ilm_ports::IlmSlots;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_service_core::cmd::{BucketConfigUpdates, BucketVersioningQueries, ObjectDeleter};
+use s3lite_service_core::cmd::hub_ports::{
+    LifecycleSysHandle, PoolsMaintenance, RemoteTargetAdministration, ReplicationStatsUpdates,
+    TierLookup,
+};
+use s3lite_types::cmd::EndpointsListExt;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

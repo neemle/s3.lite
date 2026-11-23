@@ -1,6 +1,8 @@
 //! Process-state context `heal`: Heal state, background heal routine, MRF.
 #![warn(unused_must_use)]
+use crate::cmd::heal_types::{BackgroundHealView, PartialOperation};
 use s3lite_host_ports::hub_any::HubAny;
+use s3lite_kernel::domain::kernel::dynamic_timeouts::{DynamicTimeout, new_dynamic_timeout};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

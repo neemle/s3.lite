@@ -1,6 +1,12 @@
 //! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/object-api-datatypes_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
+use crate::cmd::object_api_datatypes::{
+    BackendType, BucketInfo, CompleteMultipartUpload, CompletePart, DeletedObjectInfo,
+    ListMultipartsInfo, ListObjectVersionsInfo, ListObjectsInfo, ListObjectsV2Info, ListPartsInfo,
+    MultipartInfo, NewMultipartUploadResult, ObjectInfo, PartInfo, ReplicateObjectInfo,
+    TransitionedObject,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

@@ -2,6 +2,7 @@
 #![warn(unused_must_use)]
 use crate::internal::bucket::bandwidth::monitor;
 use crate::internal::bucket::bandwidth::measurement::{BucketMeasurement, new_bucket_measurement};
+use crate::internal::bucket::bandwidth::reader::BucketOptions;
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -23,7 +24,9 @@ use tokio_util::sync::CancellationToken;
 /// Minimal port of golang.org/x/time/rate Limiter (token bucket).
 // TODO(port): golang.org/x/time/rate - simplified reimplementation
 pub(crate) mod rate {
-    use base64::Engine as _;
+    use anyhow::anyhow;
+use crate::prelude::Result;
+use base64::Engine as _;
     use tokio_util::sync::CancellationToken;
 
     pub(crate) type Limit = f64;

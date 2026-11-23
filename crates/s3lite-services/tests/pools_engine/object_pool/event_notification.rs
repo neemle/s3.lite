@@ -1,5 +1,14 @@
 //! Bucket event notifications: the rules of a bucket pick the targets, the arguments become the event.
-use s3lite_service_core::cmd::{EventArgs, send_event_to};
+use s3lite_iam::IamStoreSlots;
+use s3lite_notify_svc::event_notifier::new_event_notifier;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_replication::ReplicationStateSlots;
+use s3lite_request_auth::sigv4_verify::region;
+use s3lite_service_core::cmd::{AppState, BucketMetadata, BucketMetadataStore, EventArgs, send_event_to};
+use s3lite_service_core::cmd::hub_ports::{
+    NotificationRules, NotificationTargets, RemoteTargetAdministration, TierConfigEditing,
+};
+use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

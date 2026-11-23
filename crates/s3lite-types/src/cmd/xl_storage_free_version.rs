@@ -1,5 +1,10 @@
 //! PORT OF go-src/cmd/xl-storage-free-version.go (110 lines)
 #![warn(unused_must_use)]
+use crate::cmd::storage_datatypes::FileInfo;
+use crate::cmd::xl_storage_format_v2::{
+    DELETE_TYPE, OBJECT_TYPE, XlMetaV2, XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version,
+    sys_has,
+};
 use crate::reloc::ilm::{TRANSITIONED_OBJECT_NAME, TRANSITIONED_VERSION_ID, TRANSITION_STATUS, TRANSITION_TIER};
 use crate::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;

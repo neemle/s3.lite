@@ -5,6 +5,7 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::cmd::iam_cache;
+use crate::ports::tier::WarmBackend;
 use s3lite_types::reloc::iam::{
     IamRevision, LDAP_USERS_SYS_TYPE, REG_USER, SRV_USERS_SYS_TYPE, STS_USER, get_group_info_path,
     get_mapped_policy_path,

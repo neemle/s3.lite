@@ -1,5 +1,10 @@
 //! Node collectors (health info): they read the real /proc and /sys of the machine running the tests, so the
 //! assertions are about shape and internal consistency, plus the pure text helpers.
+use s3lite_admin_types::info::{
+    SRV_SE_LINUX, SYS_ERR_AUDIT_ENABLED, SYS_ERR_UPDATEDB_INSTALLED, get_cp_us, get_cpu_freq_stats,
+    get_mem_info, get_net_info, get_os_info, get_partitions, get_proc_info, get_sys_config,
+    get_sys_errors, get_sys_services, go_errno_text, go_io_err,
+};
 use base64::Engine as _;
 
 #[test]

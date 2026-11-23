@@ -1,5 +1,7 @@
 //! PORT OF go-src/cmd/erasure-utils.go (118 lines)
 #![warn(unused_must_use)]
+use crate::cmd::shard_coder::ShardError;
+use s3lite_ports::ports::storage::StorageAPI;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

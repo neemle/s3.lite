@@ -1,6 +1,12 @@
 //! Objects transitioned to a remote tier (an in-memory object store): read through the tier, moved by a decommission,
 //! deleted with their remote copy.
 use super::fixture::TestServer;
+use s3lite_ports::cmd::object_api_interface::{ObjectOptions, TransitionOptions};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_service_core::cmd::{ObjectDeleter, ObjectIO};
+use s3lite_service_core::cmd::hub_ports::PoolDecommissionControl;
+use s3lite_tier::{CloudTier, TierSlot, WarmBackendAzure};
+use s3lite_types::cmd::HTTPRangeSpec;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

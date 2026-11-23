@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/net.go (379 lines)
 #![warn(unused_must_use)]
+use crate::cmd::app_state::rt;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

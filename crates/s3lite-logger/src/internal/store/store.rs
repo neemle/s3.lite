@@ -2,6 +2,7 @@
 #![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
 use crate::internal::store::store;
+use crate::internal::store::queuestore::COMPRESS_EXT;
 use base64::Engine as _;
 use crate::internal::logger::ReqInfoPtr as _;
 use crate::internal::store::store::Store as _;

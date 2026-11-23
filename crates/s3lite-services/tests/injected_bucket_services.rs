@@ -1,6 +1,14 @@
 //! Step B of the AppState migration, bucket metadata lane: the per-config views and the bucket metadata system read the
 //! slot and the notification context they were constructed over, not the state of another system.
 use s3lite_bucket_meta::bucket_metadata_sys::new_bucket_metadata_sys_over;
+use s3lite_bucket_meta::bucket_versioning::new_bucket_versioning_sys_over;
+use s3lite_service_core::cmd::{
+    AppState, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
+    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
+};
+use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports};
+use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
+use s3lite_state::NotInitialized;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

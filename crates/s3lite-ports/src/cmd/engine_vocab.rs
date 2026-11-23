@@ -6,6 +6,8 @@
 //! re-export them.
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
+use s3lite_types::cmd::{FileInfo, ObjectInfo};
+use s3lite_types::cmd::restore_attempt::RestoreAttempt;
 use s3lite_types::reloc::locking::LockContext;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

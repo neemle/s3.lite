@@ -6,13 +6,20 @@ use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_types::domain::types::typed_errors::{IamError, RequestError};
+use s3lite_ports::cmd::iam_cache::IamRecordBoundary;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_types::reloc::iam::{
     IamRevision, MappedPolicy, REG_USER, STS_USER, SVC_USER, UserIdentity, get_group_info_path,
     get_mapped_policy_path, get_user_identity_path, new_group_info,
 };
-use s3lite_service_core::cmd::AuthCtx;
+use s3lite_iam::{
+    IamExpireIdentity, IamGroupRevocation, IamIdentityCreate, IamIdentityEdit, IamRevisionError,
+    IamRevisionTarget, IamStoreSlots, IamUserRevocation, load_iam_revision, save_iam_revision,
+    with_iam_replication_time,
+};
+use s3lite_service_core::cmd::{AuthCtx, ObjectIO};
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_metacache::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;

@@ -1,6 +1,7 @@
 //! PORT OF go-src/cmd/lock-rest-client.go (111 lines)
 #![warn(unused_must_use)]
 use crate::env::RpcClientHost;
+use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_rpc_proto::cmd::LockError;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;

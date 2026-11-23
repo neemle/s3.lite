@@ -1,7 +1,12 @@
 //! PORT OF go-src/cmd/replication-trust.go (193 lines)
 #![warn(unused_must_use)]
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_request_auth::authorize_request_with;
 use s3lite_service_core::internal;
-use s3lite_service_core::cmd::{AuthCtx, ObjRef};
+use s3lite_service_core::cmd::{AuthCtx, ObjRef, cfg};
+use s3lite_service_core::cmd::auth_types::ReqHead;
+use s3lite_service_core::cmd::pools_types::{is_replica_trusted, is_trusted_replication, with_replication_trust};
+use s3lite_types::cmd::HTTPRangeSpecMethods;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

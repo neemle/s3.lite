@@ -7,6 +7,7 @@ use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::storage::{FileSlice, RenameMove, StoragePath, VersionLoc};
 use s3lite_types::cmd::{CHECK_PART_UNKNOWN, FileInfo, StorageError as SE};
 use s3lite_types::reloc::xl_consts::ReadOptions;
+use s3lite_xl_storage::cmd::{read_dir_fn, rename_all};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

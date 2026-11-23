@@ -1,6 +1,8 @@
 //! PORT OF go-src/internal/s3select/json/reader.go (122 lines)
 #![warn(unused_must_use)]
 use crate::internal::s3select::json::reader;
+use crate::internal::s3select::json::errors::err_json_parsing_error;
+use crate::internal::s3select::json::record::Record;
 use base64::Engine as _;
 use crate::prelude::{Error, Result};
 

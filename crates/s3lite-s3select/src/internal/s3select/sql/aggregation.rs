@@ -1,6 +1,12 @@
 //! PORT OF go-src/internal/s3select/sql/aggregation.go (329 lines)
 #![warn(unused_must_use)]
 use crate::internal::s3select::sql::{record, value};
+use crate::internal::s3select::sql::parser::{
+    AliasedExpression, Condition, ConditionOperand, ConditionRHS, Expression, FuncExpr, In,
+    ListExpr, MultOp, Operand, PrimaryTerm,
+};
+use crate::internal::s3select::sql::record::Record;
+use crate::internal::s3select::sql::value::{Value, from_float, from_int, from_null};
 use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};

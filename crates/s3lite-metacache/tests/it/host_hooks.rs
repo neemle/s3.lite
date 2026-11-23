@@ -7,6 +7,7 @@ use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use s3lite_metacache::cmd::metacache::Metacache;
 use s3lite_metacache::cmd::metacache;
+use s3lite_metacache::cmd::metacache_set::{ListPathOptions, metacache_prefix_for_id};
 use s3lite_metacache::{DefaultMetacacheHost, MetacacheHost};
 use std::sync::atomic::Ordering;
 

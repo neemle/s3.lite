@@ -3,6 +3,13 @@
 use crate::bed::{heal_queue, is_a};
 use crate::drive_set::DriveSet;
 use s3lite_ctx::Ctx;
+use s3lite_pools::HealingTrackerPersist;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_replication::ActiveWorkerStatUpdate;
+use s3lite_service_core::cmd::{BucketConfigUpdates, BucketMetadataStore, ObjectIO};
+use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration, ReplicationStatsUpdates};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

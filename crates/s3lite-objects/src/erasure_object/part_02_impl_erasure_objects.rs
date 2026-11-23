@@ -4,7 +4,24 @@ use s3lite_ports::ports::locking::RWLocker;
 use s3lite_time::Timestamp;
 use crate::erasure;
 use crate::erasure::ErasureObjects;
-use s3lite_erasure::cmd::{ReadAt, new_bitrot_reader};
+use crate::erasure_audit::audit_object_erasure_set;
+use crate::erasure_healing::is_object_dangling;
+use crate::erasure_object::part_01_io_writer::missing_version_error;
+use crate::erasure_object::part_03_pick_latest_quorum_files_info::should_check_for_dangling;
+use s3lite_erasure::cmd::{
+    DecodeRange, DecodeRequest, Erasure, ReadAt, ReadPlan, ReaderAtShared, ShardReadSpec,
+    new_bitrot_reader, new_erasure, shuffle_disks_and_parts_metadata_by_index,
+};
+use s3lite_heal::mrf::MrfQueue;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::storage::{DeleteVersionOpts, StorageAPI, StoragePath};
+use s3lite_service_core::cmd::{AuditLogOptions, BucketMetadataRegistry, audit_log_internal};
+use s3lite_service_core::cmd::heal_types::PartialOperation;
+use s3lite_types::cmd::{
+    DeleteOptions, FileInfo, FileInfoOpts, InvalidRange, ObjectInfo, RawFileInfo, get_file_info,
+    to_object_err, with_object_info,
+};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

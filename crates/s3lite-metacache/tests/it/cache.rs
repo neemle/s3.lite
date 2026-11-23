@@ -7,11 +7,12 @@ use s3lite_hash::internal::hash::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;
 use s3lite_metacache::cmd::metacache::Metacache;
-use s3lite_metacache::cmd::metacache;
+use s3lite_metacache::cmd::{METACACHE_MAX_ENTRIES, METACACHE_STREAM_VERSION, metacache, new_bucket_metacache};
 use s3lite_metacache::cmd::metacache::{
     METACACHE_BLOCK_SIZE, METACACHE_MAX_CLIENT_WAIT, METACACHE_MAX_RUNNING_AGE, SCAN_STATE_ERROR,
     SCAN_STATE_NONE, SCAN_STATE_STARTED, SCAN_STATE_SUCCESS,
 };
+use s3lite_metacache::cmd::metacache_set::metacache_prefix_for_id;
 use s3lite_metacache::MetacachePeerRef;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;

@@ -1,5 +1,9 @@
 //! How a node opens the connections of its grid: the dialer reaches a listener over TCP, the connection reads and writes
 //! what the peer sends, the gate holds connecting until the server is up, and the client config trusts the root CAs.
+use crate::cmd::grid::{grid_block_connect, grid_context_dialer, grid_tls_config};
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_services::cmd::AppState;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

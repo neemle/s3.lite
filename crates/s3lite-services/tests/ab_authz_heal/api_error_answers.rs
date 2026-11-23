@@ -2,6 +2,8 @@
 //! error mapped to InternalError tells about itself.
 use anyhow::{Error, anyhow};
 use s3lite_service_core::cmd::to_api_error;
+use s3lite_service_core::cmd::api_errors::{get_api_error, get_api_error_response};
+use s3lite_service_core::cmd::batch_types::BatchReplicationJobError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

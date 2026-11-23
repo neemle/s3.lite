@@ -2,6 +2,7 @@
 use crate::common::{FakeServer, Reply, dead_addr, eventually, storage_client, storage_client_at};
 use s3lite_ctx::Ctx;
 use s3lite_rpc_client::cmd::storage_rest_client;
+use s3lite_rpc_client::cmd::storage_rest_client::StorageRESTClient;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

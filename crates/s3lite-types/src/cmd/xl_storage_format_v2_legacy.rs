@@ -1,6 +1,10 @@
 //! PORT OF go-src/cmd/xl-storage-format-v2-legacy.go (236 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
+use crate::cmd::xl_storage_format_v2::{
+    DELETE_TYPE, VersionType, XL_HEADER_VERSION, XL_META_VERSION, XlFlags, XlMetaV2Version,
+    XlMetaV2VersionHeader, rfc3339_nano,
+};
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

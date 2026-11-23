@@ -2,6 +2,7 @@
 #![warn(unused_must_use)]
 use crate::internal::crypto::key;
 use crate::internal::crypto::error::SseError;
+use crate::internal::crypto::sse::{Type, is_requested};
 use base64::Engine as _;
 use crate::internal::crypto::sse::Type as _;
 use hmac::KeyInit as _;

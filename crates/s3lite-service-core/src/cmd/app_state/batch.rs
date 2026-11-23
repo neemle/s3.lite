@@ -1,5 +1,6 @@
 //! Process-state context `batch`: Batch job metrics, config and pool.
 #![warn(unused_must_use)]
+use crate::cmd::batch_types::{BatchMetricsView, EmptyBatchMetrics};
 use s3lite_host_ports::hub_any::HubAny;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

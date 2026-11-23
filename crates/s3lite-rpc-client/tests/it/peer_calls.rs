@@ -5,6 +5,17 @@ use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{self, setup_test_grid, RemoteErr, SingleHandler, TestGrid};
 use s3lite_http::internal::rest;
+use s3lite_rpc_client::cmd::peer_rest_client::{
+    ADMIN_TYPES_BG_HEAL_STATE, ADMIN_TYPES_CP_US, ADMIN_TYPES_MEM_INFO, ADMIN_TYPES_NET_INFO,
+    ADMIN_TYPES_OS_INFO, ADMIN_TYPES_PARTITIONS, ADMIN_TYPES_PROC_INFO,
+    ADMIN_TYPES_SERVER_PROPERTIES, ADMIN_TYPES_STORAGE_INFO, ADMIN_TYPES_SYS_CONFIG,
+    ADMIN_TYPES_SYS_ERRORS, ADMIN_TYPES_SYS_SERVICES, BinaryRelease, CONSOLE_LOG_RPC,
+    GET_ALL_BUCKET_STATS_RPC, GET_BACKGROUND_HEAL_STATUS_RPC, GET_BANDWIDTH_RPC,
+    GET_BUCKET_STATS_RPC, GET_CP_US_HANDLER, GET_MEM_INFO_RPC, GET_NET_INFO_RPC, GET_OS_INFO_RPC,
+    GET_PARTITIONS_RPC, GET_PROC_INFO_RPC, GET_SYS_CONFIG_RPC, GET_SYS_ERRORS_RPC,
+    GET_SYS_SERVICES_RPC, LOCAL_STORAGE_INFO_RPC, PeerRESTClient,
+    RELOAD_SITE_REPLICATION_CONFIG_RPC, SERVER_INFO_RPC,
+};
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

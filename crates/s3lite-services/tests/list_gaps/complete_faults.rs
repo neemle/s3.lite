@@ -15,6 +15,8 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use crate::prelude::Result;
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::engine_vocab::ReplicaContentGuardFn;
+use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
+use s3lite_ports::ports::tier::WarmBackend;
 use futures::FutureExt as _;
 use std::collections::HashMap;
 use std::sync::Arc;

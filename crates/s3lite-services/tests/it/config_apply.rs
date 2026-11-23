@@ -1,6 +1,8 @@
 //! Applying the dynamic configuration to a running server: what a valid setting changes, and what happens to the settings that
 //! cannot be used.
+use s3lite_config_svc::{ConfigApplier, new_server_config};
 use s3lite_ctx::Ctx;
+use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

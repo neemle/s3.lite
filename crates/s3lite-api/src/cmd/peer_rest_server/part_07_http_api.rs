@@ -3,8 +3,15 @@
 //! `/minio/peer/<version>/<method>`.
 use super::super::rest_kit::{PeerErr, RestReq, empty_reply, gob_bytes, gob_reply, keepalive_response, named, receiver_body};
 use crate::cmd::copy_n_end;
+use crate::cmd::peer_rest_server::part_01_peer_block_on::PeerRESTServer;
+use crate::cmd::storage_rest_server::storage_request_validate;
 use s3lite_ports::hubs::iam::CredentialLookup;
-use s3lite_services::cmd::{SpeedTestOpts, SpeedTestResult, drive_speed_test, mrf, netperf, self_speed_test};
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_services::cmd::{
+    AuthPorts, ClusterDiagnostics, ClusterMetricStreams, GLOBAL_NET_PERF_MIN_DURATION,
+    PeerRESTClientRoot, ReplicationBacklog, ReplicationSlots, SpeedTestOpts, SpeedTestResult,
+    SrDepsPorts, drive_speed_test, mrf, netperf, self_speed_test,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -26,7 +33,6 @@ use s3lite_types::prelude::Store as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReqInfoPtr as _;
 use s3lite_xl_storage::prelude::Store as _;
-use crate::cmd::peer_rest_server::part_01_peer_block_on::PeerRESTServer;
 use crate::domain::kernel::units;
 use crate::admin_types;
 use anyhow::anyhow;

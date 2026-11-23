@@ -1,7 +1,12 @@
 //! The OS calls of the drive, counted and timed per kind of call, and published to the OS trace while somebody listens.
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
+use crate::cmd::os_rename_linux::rename_sys;
+use crate::cmd::os_unix::access;
+use crate::cmd::xl_storage_disk_id_check::LockedLastMinuteLatency;
+use crate::cmd::xl_storage_noatime_supported::WRITE_MODE;
 use s3lite_sysio::fsmode::FileMode;
+use s3lite_types::cmd::EndpointsListExt;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

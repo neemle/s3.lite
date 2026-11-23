@@ -5,6 +5,9 @@
 //! (both spellings are accepted, so objects written with either one read correctly), and a version about to be encoded
 //! is rewritten to the configured one before its header (whose signature covers the keys) is computed.
 #![warn(unused_must_use)]
+use crate::cmd::storage_datatypes::{FileInfo, FileInfoVersions};
+use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
+use crate::cmd::xl_storage_format_v2::{XlMetaV2, XlMetaV2Version};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

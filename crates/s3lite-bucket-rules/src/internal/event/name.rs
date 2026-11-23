@@ -1,6 +1,7 @@
 //! PORT OF go-src/internal/event/name.go (364 lines)
 #![warn(unused_must_use)]
 use crate::internal::event::name;
+use crate::internal::event::errors::ErrInvalidEventName;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use crate::prelude::Result;

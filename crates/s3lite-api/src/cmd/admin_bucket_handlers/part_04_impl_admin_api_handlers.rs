@@ -1,6 +1,31 @@
 //! The import of bucket metadata (`PUT /api/v1/bucket-metadata`) from the zip of the export.
 use super::super::rest_kit::{AdminCall, AdminResult};
-use s3lite_services::cmd::{bg_context, bucket_lifecycle, bucket_policy};
+use crate::cmd::admin_bucket_handlers::part_02_impl_admin_api_handlers::{
+    ImportMetaReport, ImportMetadataFields, ImportedConfig, REPLICATED_IMPORTS,
+    apply_imported_bucket_metadata,
+};
+use crate::cmd::admin_router::AdminAPIHandlers;
+use crate::cmd::kms_handlers::probe_kms_key;
+use s3lite_etcd::cmd::ConfigError;
+use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_services::cmd::{
+    AppState, AuthPorts, BUCKET_VERSIONING_CONFIG, BatchMetricsView, BucketEncryptionQueries,
+    BucketMetadata, BucketMetadataBroadcast, BucketMetadataStore, BucketObjectLockQueries,
+    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, EncryptionError, KmsAccess,
+    LifecycleSysHandle, MAX_BUCKET_CORS_SIZE, MAX_BUCKET_POLICY_SIZE, MAX_BUCKET_SSE_CONFIG_SIZE,
+    NotificationTargets, OBJECT_LOCK_CONFIG, ReplicationStatsReports, SiteReplicationHooks,
+    SiteReplicationState, SrDepsPorts, ZipIn, bg_context, bucket_config_payload, bucket_lifecycle,
+    bucket_policy, canonical_bucket_policy, ensure_bucket_metadata_created, get_replication_config,
+    load_bucket_metadata_parse, local_bucket_config_updated_at, lock_bucket_metadata,
+    new_bucket_cors_replication_event, parse_bucket_policy_strict_bytes, parse_bucket_quota,
+    read_bucket_metadata, region, validate_bucket_sse_config, validate_cors_replication_payload,
+    validate_transition_tier,
+};
+use s3lite_types::cmd::{EndpointsListExt, HTTPRangeSpecMethods};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

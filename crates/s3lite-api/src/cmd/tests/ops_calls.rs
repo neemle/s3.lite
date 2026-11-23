@@ -1,6 +1,13 @@
 //! The operational calls of the admin API: the metrics stream, locks, heal and the speed tests.
 use super::server::TestServer;
-use s3lite_services::cmd::{PeerLocks, new_local_locker};
+use crate::cmd::admin_handlers::{parse_metrics_params, top_lock_entries};
+use crate::cmd::peer_rest_server::reply;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_services::cmd::{
+    AuthPorts, BucketConfigUpdates, IamStoreSlots, LockRequesterInfo, PeerLocks,
+    PoolDecommissionControl, RemoteTargetAdministration, ReplicationStatsUpdates, new_local_locker,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

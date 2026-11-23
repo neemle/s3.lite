@@ -1,3 +1,5 @@
+use s3lite_bucket_types::bucket_meta_ports::BucketVersioningQueries;
+use s3lite_ports::ports::storage::StorageAPI;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

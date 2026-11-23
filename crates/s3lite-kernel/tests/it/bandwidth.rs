@@ -1,6 +1,7 @@
 //! `internal::bucket::bandwidth`: per-bucket replication throttling, measurement and the report.
 use s3lite_kernel::internal::bucket::bandwidth::{
-    BETA_BUCKET, Details, Monitor, exponential_moving_average, new_bucket_measurement, new_monitor,
+    BETA_BUCKET, BucketOptions, Details, Monitor, MonitorReaderOptions, MonitoredReader,
+    exponential_moving_average, new_bucket_measurement, new_monitor, new_monitored_reader,
     select_buckets,
 };
 use base64::Engine as _;

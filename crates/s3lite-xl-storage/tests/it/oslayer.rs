@@ -4,7 +4,10 @@ use crate::common::{BUCKET, bucket_drive, ctx, env, is_storage_err};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::StorageError as SE;
-use s3lite_xl_storage::cmd::is_dir_empty;
+use s3lite_xl_storage::cmd::{
+    access, is_dir_empty, make_all_directories, read_dir, read_dir_fn, read_dir_n,
+    remove_directory_tree, rename_all,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

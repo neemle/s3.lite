@@ -1,6 +1,9 @@
 //! The node-local lock table: grants, refusals, unlocks, refresh, forced unlocks, expiry, the bounded wait for a
 //! listing recovery and the queue limit.
-use s3lite_service_core::cmd::new_local_locker;
+use s3lite_service_core::cmd::{
+    AppState, BucketMetadataRegistry, LocalLockMap, LocalLocker, QueueTicket, new_local_locker,
+};
+use s3lite_service_core::cmd::hub_ports::RemoteTargetLocks;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -1,7 +1,14 @@
 //! The lifecycle rules of a bucket applied by the data scanner: what expires, what is left, and what a versioned bucket
 //! does with the versions below an expired one.
 use s3lite_ctx::Ctx;
+use s3lite_pools::HealingTrackerPersist;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_replication::ActiveWorkerStatUpdate;
+use s3lite_service_core::cmd::{BucketConfigUpdates, BucketVersioningQueries, ObjectDeleter, scanner};
+use s3lite_service_core::cmd::hub_ports::ReplicationStatsUpdates;
+use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

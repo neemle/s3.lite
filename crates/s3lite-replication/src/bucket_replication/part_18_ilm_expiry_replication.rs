@@ -8,6 +8,13 @@
 //! No loop with the delete replication path: the decision is skipped for replication requests
 //! (`ObjectOptions::ReplicationRequest`), and a replicated delete carries the VersionID of the source marker, so a
 //! target that replicates back (active-active) addresses a version the source already holds.
+use crate::bucket_replication::part_02_check_replicate_delete::{DeleteCheck, check_replicate_delete};
+use crate::bucket_replication::part_08_replicate_object_with_multipart::DeletedObjectReplicationInfo;
+use crate::bucket_replication::part_11_proxy_head_to_rep_target::schedule_replication_delete;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_service_core::cmd::AppState;
+use s3lite_service_core::cmd::hub_ports::TierLookup;
+use s3lite_types::cmd::ObjectInfo;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

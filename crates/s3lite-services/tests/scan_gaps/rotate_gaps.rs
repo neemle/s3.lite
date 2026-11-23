@@ -1,7 +1,24 @@
 //! The rewrite of an object by a key rotation: what it keeps of the object, the versions it does not touch, and the pools it
 //! leaves alone while a move empties them.
 use anyhow::Result;
-use s3lite_service_core::cmd::AuthCtx;
+use s3lite_batch::batch_authz::{BatchJobSubmitter, new_batch_job_submitter_with};
+use s3lite_batch::batch_policy_port::BatchPolicySnapshotHandle;
+use s3lite_batch::batch_retry::BatchActor;
+use s3lite_batch::batch_rotate::{
+    BatchJobKeyRotateEncryption, BatchJobKeyRotateV1, ErrBatchRotateMovingError, SSES3,
+    batch_authoritative_version, batch_rotate_read,
+};
+use s3lite_iam::AuthPorts;
+use s3lite_ilm::ExpiryOp;
+use s3lite_pools::erasure_server_pool::ErasureServerPools;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
+use s3lite_replication::bucket_replication::ReplicationWorkerOperation;
+use s3lite_service_core::cmd::{AuthCtx, ObjectIO, set_encryption_metadata};
+use s3lite_service_core::cmd::auth_types::ReqHead;
+use s3lite_service_core::cmd::hub_ports::{BatchRotatePools, KmsAccess, PoolDecommissionControl};
+use s3lite_service_core::cmd::pools_types::{PoolDecommissionInfo, PoolStatus};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

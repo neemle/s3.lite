@@ -316,7 +316,7 @@ class Index:
             if u.glob or not u.segs:
                 continue
             ent = self.resolve(mod, u.segs)
-            if ent is not None and u.name and u.name != "_":
+            if ent is not None and u.name and u.name != "_" and not any(h is mod for h, _ in ent.chain):
                 ex[u.name] = ent.via(mod, u.vis) if ent.kind != "sub" else ent
         for u in mod.uses:
             if not u.glob or not u.segs:
@@ -324,7 +324,7 @@ class Index:
             ent = self.resolve(mod, u.segs)
             if ent is not None and ent.kind == "mod":
                 for n, v in self.exports(ent.mod).items():
-                    if n not in ex:
+                    if n not in ex and not any(h is mod for h, _ in v.chain):
                         ex[n] = v.via(mod, u.vis) if v.kind != "sub" else v
             elif ent is not None and ent.kind == "def" and ent.dkind == "enum":
                 for v in enum_variants(ent.mod.defs[ent.name][2]):

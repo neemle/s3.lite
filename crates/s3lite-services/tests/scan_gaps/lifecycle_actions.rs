@@ -1,6 +1,11 @@
 //! The lifecycle action the scanner chooses for the versions of an object, and what it hands to the workers: the expiry of
 //! an object, of noncurrent versions, of all versions and of delete markers, the transition of current and noncurrent
 //! versions, and what each of them leaves in the usage the scan reports.
+use s3lite_iam::IamStoreSlots;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_service_core::cmd::{ILM_INCOMPLETE_TIER_SKIPPED, ObjectDeleter};
+use s3lite_service_core::cmd::hub_ports::PoolDecommissionControl;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

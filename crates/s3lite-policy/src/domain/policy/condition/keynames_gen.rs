@@ -1,6 +1,7 @@
 // Name tables of the Go policy package (v3.16.1), kept as plain source; tests/it/go_diff.rs compares them with the
 // tables the Go program dumps (tests/fixtures/go_policy).
 use crate::domain::policy::condition::kn;
+use crate::domain::policy::condition::keyname::KeyName;
 use std::sync::LazyLock;
 use base64::Engine as _;
 use std::fmt::Write as _;

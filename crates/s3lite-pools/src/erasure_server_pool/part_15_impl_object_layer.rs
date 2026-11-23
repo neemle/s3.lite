@@ -2,14 +2,31 @@ use s3lite_ports::ports::locking::RWLocker;
 // Rust-only: Go satisfies the ObjectLayer interface structurally; here the trait is
 // implemented by forwarding to the inherent erasureServerPools methods (inherent
 // methods win method resolution, so `self.X(..)` below is the inherent one).
+use crate::erasure_server_pool::part_01_macro_method_value::ErasureServerPools;
+use s3lite_heal::heal_bucket;
+use s3lite_ilm::transition_object;
 use s3lite_multipart::erasure_multipart::{
     ErasureObjectsErasureMultipart4, ErasureObjectsErasureMultipart5,
     ErasureObjectsErasureMultipart6, ErasureObjectsErasureMultipart8,
 };
 use s3lite_multipart::erasure_multipart::complete_upload::ErasureObjectsErasureMultipart1;
 use s3lite_ports::cmd::engine_vocab::RestoreRequestStatus;
-use s3lite_service_core::cmd::ObjRef;
+use s3lite_ports::cmd::object_api_interface::{DeleteBucketOptions, MakeBucketOptions, ObjectOptions, WalkOptions};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::{
+    BucketPrefix, CopyPartSpec, CopySpec, ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs,
+    ListVersionsArgs, ObjectRef, PartRef, PartsPage, ReadRequest, UploadRef,
+};
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_service_core::cmd::{ObjRef, ObjectDeleter, ObjectIO, new_ns_lock};
+use s3lite_service_core::cmd::hub_ports::{ClusterStorageInfo, PoolInventory};
+use s3lite_types::cmd::{
+    BucketInfo, CompletePart, FileInfo, ListMultipartsInfo, ListObjectVersionsInfo,
+    ListObjectsInfo, ListObjectsV2Info, ListPartsInfo, MultipartInfo, NewMultipartUploadResult,
+    ObjectInfo, PartInfo, StorageInfo,
+};
 use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_types::cmd::data_usage_utils::DataUsageInfo;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
@@ -41,7 +58,6 @@ use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_service_core::prelude::{Error, Result};
 use std::sync::Arc;
 use s3lite_ctx::Ctx;
-use crate::erasure_server_pool::part_01_macro_method_value::ErasureServerPools;
 use async_trait::async_trait;
 use crate::s3_client::pkg::tags;
 use crate::admin_types;

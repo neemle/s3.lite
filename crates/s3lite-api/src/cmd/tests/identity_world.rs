@@ -2,8 +2,12 @@
 //! AssumeRole login (with and without a session policy) and service accounts of users, and a call signed as any of them.
 use s3lite_services::cmd::iam_system;
 use super::server::{Reply, ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
+use crate::cmd::peer_rest_server::reply;
 use s3lite_ports::hubs::iam::IdentityProviderSettings;
-use s3lite_services::cmd::AuthCtx;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_services::cmd::{AuthCtx, AuthPorts, IamHandle, PoolDecommissionControl, SrDepsPorts, new_iam_sys_with};
+use s3lite_xl_storage::cmd::open;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

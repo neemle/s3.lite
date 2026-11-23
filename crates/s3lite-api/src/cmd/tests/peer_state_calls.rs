@@ -3,6 +3,17 @@
 use super::peer_calls::{message, parameters, peer_of};
 use super::server::TestServer;
 use s3lite_metacache::cmd::metacache::{Metacache, SCAN_STATE_SUCCESS};
+use s3lite_metacache::cmd::metacache_set::ListPathOptions;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_services::cmd::{
+    ActiveWorkerStatUpdate, AuthPorts, BUCKET_NOTIFICATION_CONFIG, BUCKET_TARGETS_FILE,
+    BucketConfigUpdates, BucketMetadataRegistry, HealingTrackerPersist, KmsAccess,
+    PoolDecommissionControl, RemoteTargetAdministration, ReplicationStatsUpdates, SrDepsPorts,
+    account, current_replication_stats,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -5,7 +5,8 @@ mod common;
 
 use common::{ctx, env, host, manager, opts};
 use s3lite_metacache::cmd::metacache::Metacache;
-use s3lite_metacache::cmd::metacache;
+use s3lite_metacache::cmd::{MetacacheManager, metacache};
+use s3lite_metacache::cmd::metacache_set::metacache_prefix_for_id;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

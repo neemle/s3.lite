@@ -1,5 +1,7 @@
 //! KeyName: the name of a condition key (keyname.go).
 use crate::domain::policy::condition::name;
+use crate::domain::policy::condition::key::{Key, new_key};
+use crate::domain::policy::condition::keynames_gen::{ALL_SUPPORTED_KEYS, COMMON_KEYS};
 use std::fmt;
 use std::borrow::Cow;
 use std::collections::HashMap;

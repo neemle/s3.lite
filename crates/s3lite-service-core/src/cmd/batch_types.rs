@@ -1,6 +1,7 @@
 //! Vocabulary of the batch context that the core and the crates below it share.
 #![warn(unused_must_use)]
 use s3lite_host_ports::hub_any::HubAny;
+use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

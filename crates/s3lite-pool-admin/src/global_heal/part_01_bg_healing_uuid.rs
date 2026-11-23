@@ -1,3 +1,5 @@
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_service_core::cmd::heal;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

@@ -10,7 +10,15 @@ use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
-use s3lite_service_core::cmd::AuthCtx;
+use s3lite_batch::batch_authz::new_batch_job_submitter_with;
+use s3lite_batch::batch_replicate::{
+    BATCH_JOB_REPLICATE_RESOURCE_REMOTE, BATCH_JOB_REPLICATE_RESOURCE_S3,
+    BatchJobReplicateResourceType, BatchReplicateFilter,
+};
+use s3lite_batch::batch_retry::is_batch_job_unavailable;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_service_core::cmd::{AuthCtx, BucketMetadataRegistry};
 use crate::memory_s3::{FailRule, ObjectSpec};
 
 const REMOTE_TYPE: BatchJobReplicateResourceType = BATCH_JOB_REPLICATE_RESOURCE_REMOTE;

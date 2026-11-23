@@ -1,6 +1,7 @@
 //! PORT OF go-src/cmd/data-usage-utils.go (169 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
+use crate::reloc::usage_cache::AllTierStats;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

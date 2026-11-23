@@ -1,3 +1,4 @@
+use s3lite_types::cmd::NotImplemented;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

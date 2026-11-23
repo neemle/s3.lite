@@ -1,5 +1,13 @@
 //! PORT OF go-src/cmd/warm-backend-s3.lite.go (136 lines)
 #![warn(unused_must_use)]
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_service_core::cmd::{
+    BucketEncryptionQueries, BucketMetadataRegistry, BucketMetadataStore, BucketObjectLockQueries,
+    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, ObjectIO, cfg,
+};
+use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports, TierConfigEditing};
+use s3lite_xl_storage::cmd::remove_entries;
 use base64::Engine as _;
 use crate::ReqInfoPtr as _;
 use crate::Store as _;

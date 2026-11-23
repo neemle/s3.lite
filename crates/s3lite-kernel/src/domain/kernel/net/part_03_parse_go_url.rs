@@ -2,6 +2,7 @@
 use crate::domain::kernel::net::part_01_port::{
     URL, escape_bytes, escape_fragment, join_host_and_port, parse_host, should_escape_path,
 };
+use crate::domain::kernel::net::part_02_valid_encoded::{get_scheme, has_ctl_byte, parse_authority};
 use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};

@@ -5,9 +5,17 @@
 //! of the process; nothing here ends the process itself.
 #![warn(unused_must_use)]
 use crate::cmd::{App, signals};
+use crate::cmd::process_handles::RootHandles;
+use crate::cmd::server_main::IoWriteCloser;
 use s3lite_erasure::cmd::ReadAt;
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_services::cmd::{HealSlots, new_http_server_of};
+use s3lite_kernel::domain::kernel::global_context::{GLOBAL_CONTEXT, cancel_global_context};
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_services::cmd::{
+    BucketMetadataStore, DataUsageCacheIO, HealSlots, NotificationRules, PoolDecommissionControl,
+    RemoteTargetAdministration, ServiceSignal, SrDepsPorts, cfg, new_event_notifier,
+    new_http_server_of, restart_process, set_http_server, shutdown_log_if,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -1,8 +1,23 @@
 //! PORT OF go-src/cmd/replica-content.go (205 lines)
 #![warn(unused_must_use)]
 use crate::erasure::ErasureObjects;
+use crate::erasure_object::{ObjectSnapshot, ReadWindow};
 use s3lite_erasure::cmd::ReadAt;
-use s3lite_service_core::cmd::new_get_object_reader;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
+use s3lite_service_core::cmd::{
+    BucketConfigUpdates, HostDecrypter, ObjectIO, ObjectLockStateOps, cfg,
+    enforce_retention_for_deletion, legal_hold_key, mode_key, new_get_object_reader,
+    retain_until_key, stored_object_lock_state,
+};
+use s3lite_service_core::cmd::hub_ports::ReplicationStatsUpdates;
+use s3lite_types::cmd::{
+    FileInfo, ObjectInfo, ObjectPartInfo, is_err_method_not_allowed, is_err_object_not_found,
+    is_err_version_not_found,
+};
+use s3lite_xl_storage::cmd::open;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
