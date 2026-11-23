@@ -1,5 +1,7 @@
 //! Items lowered out of `cmd/sigv4_verify/header` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::Payload;
+use crate::cmd::Scope;
 use subtle::ConstantTimeEq;
 use sha2::Digest;
 use s3lite_types::reloc::api_errors::APIErrorCode;
@@ -35,22 +37,6 @@ use std::time::UNIX_EPOCH;
 pub const ALGORITHM: &str = "AWS4-HMAC-SHA256";
 
 pub const SHA256_HEADER: &str = "x-amz-content-sha256";
-
-/// The scope a request must be signed for: the service of its credential scope and the region of the site (empty: any).
-#[derive(Clone, Copy)]
-pub struct Scope<'a> {
-    pub service: &'static str,
-    pub region: &'a str,
-}
-
-/// Where the payload hash of the canonical request comes from.
-#[derive(Clone, Copy)]
-pub enum Payload<'a> {
-    /// The value the client declared in `x-amz-content-sha256` (the header is required; a streaming one is refused).
-    Declared,
-    /// The body of the request, already read: the hash is its SHA-256.
-    Body(&'a [u8]),
-}
 
 /// Verifies a request signed in its `Authorization` header: the credentials of the access key (with the checks of their
 /// session token and claims), whether they are the owner, and the API error code (`ErrNone` when the signature is right).

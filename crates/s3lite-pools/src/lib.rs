@@ -25,6 +25,7 @@ use s3lite_kernel::domain::kernel::miscutil::*;
 use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_service_core::domain::kernel::dynamic_timeouts::*;
 pub use s3lite_service_core::cmd::*;
+pub use s3lite_request_auth::{authorize_request_with, signed_header_names, validate_admin_signature_with};
 #[cfg(test)]
 use s3lite_batch::*;
 pub use s3lite_heal::*;

@@ -145,6 +145,7 @@ impl Gateway {
         *state.buckets.policy_sys.write() = Some(Arc::new(new_policy_sys_over(&state.buckets.bucket_metadata_sys)));
         state.ilm.set_lifecycle_sys(Arc::from(new_lifecycle_sys_over(&state.buckets.bucket_metadata_sys, &state.tele, &state.rt)));
         *state.buckets.bucket_sse_config_sys.write() = Some(Arc::new(*new_bucket_sse_config_sys(&state.buckets.bucket_metadata_sys)));
+        install_request_auth(&state.iam);
         *state.buckets.bucket_object_lock_sys.write() = Some(Arc::new(new_bucket_object_lock_sys_over(&state.buckets.bucket_metadata_sys)));
         *state.buckets.bucket_quota_sys.write() =
             Some(Arc::new(new_bucket_quota_sys_over(&state.buckets.bucket_metadata_sys, state.buckets.bucket_storage_cache.clone(), &state.infra)));

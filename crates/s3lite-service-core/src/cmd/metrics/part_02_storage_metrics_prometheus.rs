@@ -15,7 +15,6 @@ use crate::cmd::get_total_capacity;
 use crate::cmd::get_total_capacity_free;
 use crate::cmd::get_total_usable_capacity;
 use crate::cmd::get_total_usable_capacity_free;
-use crate::cmd::metrics_request_authenticate_with;
 use crate::cmd::to_admin_api_err;
 use s3lite_auth::auth;
 use s3lite_policy::domain::policy;
@@ -84,7 +83,7 @@ pub const METRICS_CONTENT_TYPE: &str = prom::TEXT_CONTENT_TYPE;
 /// a user that IAM allows to scrape. The error is the answer to give.
 pub async fn metrics_authorize(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead) -> std::result::Result<(), APIError> {
     let denied = || to_admin_api_err(ctx, anyhow::Error::new(AuthTokenError::Authentication));
-    let (claims, groups, owner) = metrics_request_authenticate_with(auth, ctx, request_head).await.map_err(|_| denied())?;
+    let (claims, groups, owner) = auth.iam.request_auth.metrics_request_authenticate(auth, ctx, request_head).await.map_err(|_| denied())?;
     let Some(claims) = claims.filter(|token_claims| crate::cmd::issuer_is(&token_claims.map_claims, "prometheus")) else {
         return Err(denied());
     };

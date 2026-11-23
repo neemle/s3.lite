@@ -14,6 +14,7 @@ s3lite-metrics = { path = "../s3lite-metrics" }
 s3lite-tier = { path = "../s3lite-tier" }
 s3lite-iam = { path = "../s3lite-iam" }
 s3lite-bucket-meta = { path = "../s3lite-bucket-meta" }
+s3lite-request-auth = { path = "../s3lite-request-auth" }
 s3lite-notify-svc = { path = "../s3lite-notify-svc" }
 s3lite-site-repl = { path = "../s3lite-site-repl" }
 s3lite-replication = { path = "../s3lite-replication" }

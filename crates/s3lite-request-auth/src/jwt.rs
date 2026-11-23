@@ -49,14 +49,6 @@ pub fn bearer_token(value: &str) -> Option<String> {
     Some(if bearer { value[7..].to_string() } else { value })
 }
 
-/// `iss` claim check of the metrics bearer token: the claim must be present and equal `want`.
-pub fn issuer_is(claims: &serde_json::Map<String, serde_json::Value>, want: &str) -> bool {
-    match claims.get("iss").and_then(|value| value.as_str()) {
-        Some(iss) if !iss.is_empty() => subtle::ConstantTimeEq::ct_eq(iss.as_bytes(), want.as_bytes()).into(),
-        _ => false,
-    }
-}
-
 // The key a metrics bearer token has to be signed with, and the user it names (none for the root user).
 struct MetricsSigner {
     key: Vec<u8>,

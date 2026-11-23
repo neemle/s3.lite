@@ -67,6 +67,7 @@ fn wire_bucket_subsystems(app: App) {
 
     // Create new bucket encryption subsystem
     *app.buckets.bucket_sse_config_sys.write() = Some(Arc::new(*new_bucket_sse_config_sys(&app.buckets.bucket_metadata_sys)));
+    install_request_auth(&app.iam);
 
     // Create new bucket object lock subsystem
     *app.buckets.bucket_object_lock_sys.write() = Some(Arc::new(new_bucket_object_lock_sys_over(&app.buckets.bucket_metadata_sys)));

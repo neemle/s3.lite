@@ -7,7 +7,6 @@ use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::usage::ObjectToDelete;
 use crate::cmd::ReqHead;
 use anyhow::Result;
-use crate::cmd::authorize_request_with;
 use crate::cmd::clock_now;
 use crate::cmd::get_condition_values;
 use s3lite_types::cmd::is_err_object_not_found;
@@ -101,7 +100,7 @@ impl DeleteRetentionCheck<'_> {
         let req_info = logger::request_info(self.ctx);
         req_info.set_bucket_name(self.bucket.to_string());
         req_info.set_object_name(self.object.object_name.clone());
-        if authorize_request_with(self.auth, self.ctx, self.request_head, policy::BYPASS_GOVERNANCE_RETENTION_ACTION).await != ERR_NONE {
+        if self.auth.iam.request_auth.authorize_request(self.auth, self.ctx, self.request_head, policy::BYPASS_GOVERNANCE_RETENTION_ACTION).await != ERR_NONE {
             return Err(AuthTokenError::Authentication.into());
         }
         Ok(())

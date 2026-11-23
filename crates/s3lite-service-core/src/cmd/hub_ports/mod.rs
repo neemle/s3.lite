@@ -2,6 +2,8 @@
 #![warn(unused_must_use)]
 use std::sync::Arc;
 
+mod request_auth;
+pub use request_auth::*;
 mod bucket_meta;
 pub use bucket_meta::*;
 mod notification;
