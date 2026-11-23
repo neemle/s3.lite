@@ -5,24 +5,23 @@
  "gated_files": [
   "crates/s3lite-service-core/src/cmd/handler_api/part_02_impl_api_config.rs",
   "crates/s3lite-service-core/src/cmd/http_stats/part_01_conn_stats.rs",
-  "crates/s3lite-service-core/src/cmd/http_stats/part_02_impl_http_stats.rs",
-  "crates/s3lite-service-core/src/cmd/local_locker/part_01_lock_mutex_wait_limit.rs"
+  "crates/s3lite-service-core/src/cmd/http_stats/part_02_impl_http_stats.rs"
  ],
  "lines": {
-  "covered": 9292,
-  "total": 9664
+  "covered": 7744,
+  "total": 8076
  },
  "functions": {
-  "covered": 1791,
-  "total": 1856
+  "covered": 1514,
+  "total": 1568
  },
  "regions": {
-  "covered": 13178,
-  "total": 13904
+  "covered": 11022,
+  "total": 11666
  },
  "branches": {
-  "covered": 1840,
-  "total": 2072
+  "covered": 1580,
+  "total": 1784
  },
  "files": {
   "crates/s3lite-service-core/src/cmd/admin_handler_utils.rs": {
@@ -727,96 +726,6 @@
     4
    ]
   },
-  "crates/s3lite-service-core/src/cmd/config.rs": {
-   "lines": [
-    118,
-    120
-   ],
-   "functions": [
-    21,
-    21
-   ],
-   "regions": [
-    206,
-    214
-   ],
-   "branches": [
-    19,
-    20
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/config_current/config_applier.rs": {
-   "lines": [
-    269,
-    283
-   ],
-   "functions": [
-    42,
-    43
-   ],
-   "regions": [
-    421,
-    449
-   ],
-   "branches": [
-    38,
-    50
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/config_current/part_01_init_help.rs": {
-   "lines": [
-    130,
-    130
-   ],
-   "functions": [
-    12,
-    12
-   ],
-   "regions": [
-    169,
-    169
-   ],
-   "branches": [
-    4,
-    4
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/config_current/part_02_validate_sub_sys_config.rs": {
-   "lines": [
-    122,
-    128
-   ],
-   "functions": [
-    24,
-    26
-   ],
-   "regions": [
-    199,
-    212
-   ],
-   "branches": [
-    19,
-    22
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/config_current/part_03_apply_dynamic_config_for_sub_sys.rs": {
-   "lines": [
-    62,
-    72
-   ],
-   "functions": [
-    9,
-    13
-   ],
-   "regions": [
-    77,
-    98
-   ],
-   "branches": [
-    12,
-    12
-   ]
-  },
   "crates/s3lite-service-core/src/cmd/config_dir.rs": {
    "lines": [
     48,
@@ -1231,42 +1140,6 @@
     0
    ]
   },
-  "crates/s3lite-service-core/src/cmd/local_locker/part_01_lock_mutex_wait_limit.rs": {
-   "lines": [
-    360,
-    360
-   ],
-   "functions": [
-    71,
-    71
-   ],
-   "regions": [
-    402,
-    402
-   ],
-   "branches": [
-    84,
-    84
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/local_locker_gen.rs": {
-   "lines": [
-    104,
-    104
-   ],
-   "functions": [
-    29,
-    29
-   ],
-   "regions": [
-    238,
-    238
-   ],
-   "branches": [
-    0,
-    0
-   ]
-  },
   "crates/s3lite-service-core/src/cmd/lock_rest_client.rs": {
    "lines": [
     6,
@@ -1355,42 +1228,6 @@
    "branches": [
     0,
     0
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/namespace_lock/part_01_global_lock_server.rs": {
-   "lines": [
-    101,
-    105
-   ],
-   "functions": [
-    15,
-    16
-   ],
-   "regions": [
-    115,
-    119
-   ],
-   "branches": [
-    17,
-    20
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/namespace_lock/part_02_impl_rw_locker_local_lock_instance.rs": {
-   "lines": [
-    47,
-    49
-   ],
-   "functions": [
-    12,
-    13
-   ],
-   "regions": [
-    62,
-    64
-   ],
-   "branches": [
-    5,
-    6
    ]
   },
   "crates/s3lite-service-core/src/cmd/net.rs": {
@@ -1841,78 +1678,6 @@
    "branches": [
     4,
     4
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/warm_backend_azure.rs": {
-   "lines": [
-    55,
-    55
-   ],
-   "functions": [
-    10,
-    10
-   ],
-   "regions": [
-    63,
-    64
-   ],
-   "branches": [
-    21,
-    24
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/warm_backend_gcs.rs": {
-   "lines": [
-    36,
-    36
-   ],
-   "functions": [
-    7,
-    7
-   ],
-   "regions": [
-    33,
-    34
-   ],
-   "branches": [
-    4,
-    4
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/warm_backend_remote.rs": {
-   "lines": [
-    61,
-    62
-   ],
-   "functions": [
-    10,
-    11
-   ],
-   "regions": [
-    64,
-    66
-   ],
-   "branches": [
-    12,
-    12
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/warm_backend_s3.rs": {
-   "lines": [
-    83,
-    84
-   ],
-   "functions": [
-    15,
-    16
-   ],
-   "regions": [
-    107,
-    109
-   ],
-   "branches": [
-    25,
-    30
    ]
   },
   "crates/s3lite-service-core/src/cmd/xl_storage_disk_id_check.rs": {

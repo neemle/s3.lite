@@ -346,3 +346,13 @@ paths = []
 wave = "W5"
 status = "extracted"
 paths = []
+
+[crates.s3lite-locks]
+paths = []
+wave = "DOS-114"
+status = "extracted"
+
+[crates.s3lite-config-svc]
+paths = []
+wave = "DOS-114"
+status = "extracted"

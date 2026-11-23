@@ -16,9 +16,9 @@
  "s3lite-app": {
   "app_state_type": 5,
   "hub_concrete": 0,
-  "owner_cells": 95,
+  "owner_cells": 93,
   "slice_accessor": 0,
-  "slice_field": 165
+  "slice_field": 163
  },
  "s3lite-batch": {
   "app_state_type": 24,
@@ -33,6 +33,20 @@
   "owner_cells": 0,
   "slice_accessor": 0,
   "slice_field": 14
+ },
+ "s3lite-config": {
+  "app_state_type": 0,
+  "hub_concrete": 0,
+  "owner_cells": 0,
+  "slice_accessor": 0,
+  "slice_field": 3
+ },
+ "s3lite-config-svc": {
+  "app_state_type": 20,
+  "hub_concrete": 0,
+  "owner_cells": 11,
+  "slice_accessor": 0,
+  "slice_field": 17
  },
  "s3lite-grid": {
   "app_state_type": 0,
@@ -70,11 +84,11 @@
   "slice_field": 9
  },
  "s3lite-ilm": {
-  "app_state_type": 22,
+  "app_state_type": 24,
   "hub_concrete": 0,
   "owner_cells": 0,
   "slice_accessor": 0,
-  "slice_field": 26
+  "slice_field": 27
  },
  "s3lite-metacache": {
   "app_state_type": 0,
@@ -105,18 +119,18 @@
   "slice_field": 2
  },
  "s3lite-notify-svc": {
-  "app_state_type": 6,
+  "app_state_type": 9,
   "hub_concrete": 0,
   "owner_cells": 0,
   "slice_accessor": 0,
-  "slice_field": 0
+  "slice_field": 1
  },
  "s3lite-objects": {
   "app_state_type": 3,
   "hub_concrete": 0,
-  "owner_cells": 6,
+  "owner_cells": 2,
   "slice_accessor": 0,
-  "slice_field": 23
+  "slice_field": 20
  },
  "s3lite-pool-admin": {
   "app_state_type": 0,
@@ -170,7 +184,7 @@
  "s3lite-s3-api": {
   "app_state_type": 37,
   "hub_concrete": 0,
-  "owner_cells": 1,
+  "owner_cells": 0,
   "slice_accessor": 0,
   "slice_field": 68
  },
@@ -186,14 +200,14 @@
   "hub_concrete": 0,
   "owner_cells": 0,
   "slice_accessor": 0,
-  "slice_field": 113
+  "slice_field": 106
  },
  "s3lite-service-core": {
-  "app_state_type": 109,
+  "app_state_type": 74,
   "hub_concrete": 0,
-  "owner_cells": 14,
+  "owner_cells": 2,
   "slice_accessor": 0,
-  "slice_field": 122
+  "slice_field": 86
  },
  "s3lite-services": {
   "app_state_type": 1,
@@ -205,9 +219,9 @@
  "s3lite-sets": {
   "app_state_type": 23,
   "hub_concrete": 0,
-  "owner_cells": 5,
+  "owner_cells": 1,
   "slice_accessor": 0,
-  "slice_field": 32
+  "slice_field": 29
  },
  "s3lite-site-repl": {
   "app_state_type": 1,
@@ -226,9 +240,16 @@
  "s3lite-testkit": {
   "app_state_type": 10,
   "hub_concrete": 0,
-  "owner_cells": 8,
+  "owner_cells": 6,
   "slice_accessor": 0,
-  "slice_field": 39
+  "slice_field": 37
+ },
+ "s3lite-tier": {
+  "app_state_type": 0,
+  "hub_concrete": 0,
+  "owner_cells": 0,
+  "slice_accessor": 0,
+  "slice_field": 14
  },
  "s3lite-types": {
   "app_state_type": 1,
