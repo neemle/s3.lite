@@ -14,7 +14,7 @@ pub fn global_root_cert_store(runtime: &RuntimeState) -> Option<Arc<rustls::Root
 }
 
 // globalRootCADers is globalRootCAs: the DER certificates of the trusted roots (what the etcd client verifies against).
-pub(crate) fn global_root_ca_ders(runtime: &RuntimeState) -> Option<Vec<Vec<u8>>> {
+pub fn global_root_ca_ders(runtime: &RuntimeState) -> Option<Vec<Vec<u8>>> {
     runtime.root_c_as.read().clone().map(|cas| cas.iter().cloned().collect())
 }
 

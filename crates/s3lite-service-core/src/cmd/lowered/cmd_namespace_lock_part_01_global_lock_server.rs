@@ -57,7 +57,7 @@ pub struct LockRequest<'a> {
 
 impl NsLockMap {
     /// Takes a reference to the entry of the resource, creating it when it is not there.
-    pub(crate) fn acquire_entry(&self, resource: &str) -> Arc<NsLock> {
+    pub fn acquire_entry(&self, resource: &str) -> Arc<NsLock> {
         let mut lock_map = self.lock_map.lock();
         // Add a count to indicate that a parallel unlock doesn't clear this entry.
         let ns_lock = lock_map
@@ -70,7 +70,7 @@ impl NsLockMap {
     }
 
     /// Drops one reference to the entry of the resource; the last one removes it from the map.
-    pub(crate) fn release_entry(&self, resource: &str, ns_lock: &NsLock) {
+    pub fn release_entry(&self, resource: &str, ns_lock: &NsLock) {
         let mut lock_map = self.lock_map.lock();
         let remaining = ns_lock.r#ref.fetch_sub(1, Ordering::SeqCst) - 1;
         if remaining == 0 {
@@ -100,7 +100,7 @@ impl NsLockMap {
     }
 
     /// Unlock the namespace resource.
-    pub(crate) fn unlock(&self, volume: &str, path: &str, read_lock: bool) {
+    pub fn unlock(&self, volume: &str, path: &str, read_lock: bool) {
         let resource = path_join(&[volume, path]);
         let Some(ns_lock) = self.lock_map.lock().get(&resource).cloned() else {
             return;
@@ -115,7 +115,7 @@ impl NsLockMap {
 }
 
 /// dsync's distributed lock instance.
-pub(crate) struct DistLockInstance {
+pub struct DistLockInstance {
     pub rw_mutex: dsync::DRWMutex,
     pub ops_id: String,
 }
@@ -123,7 +123,7 @@ pub(crate) struct DistLockInstance {
 impl DistLockInstance {
     /// Takes the lock on a child context of `ctx`, which is canceled when the lock is lost or released; the context is
     /// canceled at once when the lock cannot be taken.
-    pub(crate) async fn acquire(&self, ctx: &Ctx, timeout: &DynamicTimeout, lock_source: &str, read_lock: bool) -> Result<LockContext> {
+    pub async fn acquire(&self, ctx: &Ctx, timeout: &DynamicTimeout, lock_source: &str, read_lock: bool) -> Result<LockContext> {
         let start = utc_now();
         let new_ctx = ctx.child();
         let cancel = new_ctx.clone();
@@ -150,7 +150,7 @@ impl DistLockInstance {
 }
 
 /// localLockInstance - frontend/top-level interface for namespace locks.
-pub(crate) struct LocalLockInstance {
+pub struct LocalLockInstance {
     pub ns: Arc<NsLockMap>,
     pub volume: String,
     pub paths: Vec<String>,

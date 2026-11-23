@@ -12,13 +12,13 @@ pub static BUCKET_HTTP_REQUESTS_DURATION: LazyLock<prom::HistogramVec> = LazyLoc
     ttfb_histogram("Time taken by requests served by current s3.lite server instance per bucket", &["api", "bucket"])
 });
 
-pub(crate) fn ttfb_histogram(help: &str, labels: &[&str]) -> prom::HistogramVec {
+pub fn ttfb_histogram(help: &str, labels: &[&str]) -> prom::HistogramVec {
     let options = prom::HistogramOpts::new("s3_ttfb_seconds", help).buckets(vec![0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0]);
     prom::HistogramVec::new(options, labels).expect("s3_ttfb_seconds histogram")
 }
 
 /// A family of const samples: the fully qualified name, the help and the label names they share.
-pub(crate) struct SampleFamily {
+pub struct SampleFamily {
     pub namespace: &'static str,
     pub subsystem: &'static str,
     pub name: &'static str,
@@ -31,7 +31,7 @@ impl SampleFamily {
         SampleFamily { namespace, subsystem, name, help, label_names: &[] }
     }
 
-    pub(crate) fn labelled(mut self, label_names: &'static [&'static str]) -> SampleFamily {
+    pub fn labelled(mut self, label_names: &'static [&'static str]) -> SampleFamily {
         self.label_names = label_names;
         self
     }
@@ -40,11 +40,11 @@ impl SampleFamily {
         prom::Sample::new(prom::fq_name(self.namespace, self.subsystem, self.name), self.help, kind, value).labels(self.label_names, label_values)
     }
 
-    pub(crate) fn gauge(&self, value: f64, label_values: &[&str]) -> prom::Sample {
+    pub fn gauge(&self, value: f64, label_values: &[&str]) -> prom::Sample {
         self.sample(prom::Kind::Gauge, value, label_values)
     }
 
-    pub(crate) fn counter(&self, value: f64, label_values: &[&str]) -> prom::Sample {
+    pub fn counter(&self, value: f64, label_values: &[&str]) -> prom::Sample {
         self.sample(prom::Kind::Counter, value, label_values)
     }
 }

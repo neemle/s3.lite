@@ -1,6 +1,7 @@
 //! What a finished CopyObject answers and announces: the CopyObjectResult document, the response headers (ETag, version id,
 //! lifecycle prediction, checksums, SSE parameters of the destination), the replication of the new object, the event and
 //! the tiering follow-ups.
+use s3lite_services::cmd::IlmSlots;
 use http::HeaderMap;
 use crate::convert::{etag, non_empty, ts};
 use crate::copy::Job;

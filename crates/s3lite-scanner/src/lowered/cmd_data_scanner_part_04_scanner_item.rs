@@ -1,5 +1,7 @@
 //! Items lowered out of `cmd/data_scanner/part_04_scanner_item` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::APPLY_ACTIONS_LOG_PREFIX;
+use s3lite_ilm::IlmSlots;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::object::ObjectRef;
@@ -72,8 +74,6 @@ impl ScannerItem {
         self.object_name = split[split.len() - 1].clone();
     }
 }
-
-pub(crate) static APPLY_ACTIONS_LOG_PREFIX: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| color::green("applyActions:"));
 
 impl ScannerItem {
     pub(crate) async fn apply_healing(&self, ctx: &Ctx, object_layer: Arc<dyn ObjectLayer>, object_info: ObjectInfo) -> i64 {

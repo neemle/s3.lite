@@ -53,13 +53,13 @@ impl MetricsGroup {
     }
 
     /// Describe - the descriptors of all metrics of the group.
-    pub(crate) fn describe(&self) -> Vec<prom::Desc> {
+    pub fn describe(&self) -> Vec<prom::Desc> {
         let prefix = self.collector_path.metric_prefix();
         self.descriptors.iter().map(|descriptor| descriptor.to_prom_desc(&prefix, &self.extra_labels)).collect()
     }
 
     /// Collect - loads the metrics of the group.
-    pub(crate) fn collect_samples(&self) -> Vec<prom::Sample> {
+    pub fn collect_samples(&self) -> Vec<prom::Sample> {
         let mut metric_values = new_metric_values(self.descriptor_map.clone());
 
         let cache = self.cache.as_ref().expect("metrics cache not set");
@@ -105,7 +105,7 @@ impl MetricsGroup {
     }
 }
 
-pub(crate) struct SendMutexPointer(pub *const parking_lot::Mutex<()>);
+pub struct SendMutexPointer(pub *const parking_lot::Mutex<()>);
 
 impl prom::Collector for MetricsGroup {
     fn desc(&self) -> Vec<&prom::Desc> {

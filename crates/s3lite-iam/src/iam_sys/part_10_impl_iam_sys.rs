@@ -122,7 +122,10 @@ pub fn new_iam_sys_with(auth: AuthCtx<'static>) -> IAMSys {
 
 // The IAM system as the process state holds it (what the composition root and the test beds install).
 pub fn new_iam_handle(auth: AuthCtx<'static>) -> Arc<dyn IamHandle> {
-    Arc::new(new_iam_sys_with(auth))
+    let iam = auth.iam;
+    let sys = Arc::new(new_iam_sys_with(auth));
+    iam.install_batch_policies(sys.clone());
+    sys
 }
 
 // The concrete IAM system of a state (test beds and the composition root; production code goes through the traits).

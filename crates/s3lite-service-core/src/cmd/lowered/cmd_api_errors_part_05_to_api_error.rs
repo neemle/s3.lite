@@ -29,7 +29,7 @@ use s3lite_xmlio as xml;
 use s3lite_urlkit as url;
 
 // isRangeError reports whether err carries an integer that does not fit its type (Go strconv.ErrRange).
-pub(crate) fn is_range_error(err: &Error) -> bool {
+pub fn is_range_error(err: &Error) -> bool {
     use std::num::IntErrorKind::{NegOverflow, PosOverflow};
     err.chain()
         .filter_map(|cause| cause.downcast_ref::<std::num::ParseIntError>())
@@ -37,12 +37,12 @@ pub(crate) fn is_range_error(err: &Error) -> bool {
 }
 
 // A 400 answer with the given S3 error code.
-pub(crate) fn bad_request(code: impl Into<String>, description: String) -> APIError {
+pub fn bad_request(code: impl Into<String>, description: String) -> APIError {
     APIError { code: code.into(), description, http_status_code: http_status(::http::StatusCode::BAD_REQUEST), ..Default::default() }
 }
 
 // The answer for a malformed XML document: the table's MalformedXML entry plus the parser's message.
-pub(crate) fn malformed_xml(cause: &dyn std::fmt::Display) -> APIError {
+pub fn malformed_xml(cause: &dyn std::fmt::Display) -> APIError {
     APIError {
         code: "MalformedXML".to_string(),
         description: format!("{} ({})", ERROR_CODES[&ERR_MALFORMED_XML].description, cause),
@@ -52,7 +52,7 @@ pub(crate) fn malformed_xml(cause: &dyn std::fmt::Display) -> APIError {
 }
 
 // The answer for an error that reached the client as a remote server's error response.
-pub(crate) fn remote_error_response(response: &s3c::ErrorResponse) -> APIError {
+pub fn remote_error_response(response: &s3c::ErrorResponse) -> APIError {
     if response.message.contains("KMS is not configured") {
         return APIError {
             code: "NotImplemented".to_string(),
@@ -66,7 +66,7 @@ pub(crate) fn remote_error_response(response: &s3c::ErrorResponse) -> APIError {
 
 // Translates an error that the code table maps to InternalError: the first interpreter that recognises the error's type
 // decides the answer.
-pub(crate) const INTERNAL_ERROR_INTERPRETERS: &[fn(&Error) -> Option<APIError>] = &[
+pub const INTERNAL_ERROR_INTERPRETERS: &[fn(&Error) -> Option<APIError>] = &[
     |err| {
         s3lite_errkit::find::<_, kms::Error>(err).map(|kms_error| APIError {
             code: kms_error.api_code.to_string(),
@@ -125,7 +125,7 @@ pub(crate) const INTERNAL_ERROR_INTERPRETERS: &[fn(&Error) -> Option<APIError>] 
 ];
 
 // The description of a multipart checksum failure is the error text without the sentinel's own prefix.
-pub(crate) fn multipart_checksum_description(err: &Error) -> Option<String> {
+pub fn multipart_checksum_description(err: &Error) -> Option<String> {
     [
         MultipartChecksumError::CompleteMultipartChecksumMismatch,
         MultipartChecksumError::CompleteMultipartChecksumTypeMismatch,
@@ -137,7 +137,7 @@ pub(crate) fn multipart_checksum_description(err: &Error) -> Option<String> {
 }
 
 // The answer for an InternalError code: some underlying errors have a meaningful S3 answer of their own.
-pub(crate) fn interpret_internal_error(api_err: &APIError, err: &Error) -> APIError {
+pub fn interpret_internal_error(api_err: &APIError, err: &Error) -> APIError {
     if let Some(interpreted) = INTERNAL_ERROR_INTERPRETERS.iter().find_map(|interpreter| interpreter(err)) {
         return interpreted;
     }

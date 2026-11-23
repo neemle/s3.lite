@@ -36,7 +36,7 @@ use std::borrow::Cow;
 use std::time::UNIX_EPOCH;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 
-pub(crate) fn get_bucket_s3_requests_canceled_md() -> MetricDescription {
+pub fn get_bucket_s3_requests_canceled_md() -> MetricDescription {
     MetricDescription::new(BUCKET_METRIC_NAMESPACE, REQUESTS_SUBSYSTEM, CANCELED_TOTAL, "Total number of S3 requests that were canceled from the client while processing on a bucket".to_string(), COUNTER_METRIC)
 }
 
@@ -65,7 +65,7 @@ fn transition_metrics(app: &AppState) -> Vec<MetricV2> {
     descriptions.into_iter().zip(values).map(|(description, value)| MetricV2::of(description, value)).collect()
 }
 
-pub(crate) fn get_ilm_node_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub fn get_ilm_node_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         ..Default::default()
@@ -81,7 +81,7 @@ pub(crate) fn get_ilm_node_metrics(app: &'static AppState) -> Arc<MetricsGroupV2
     Arc::new(group)
 }
 
-pub(crate) fn get_scanner_node_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub fn get_scanner_node_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         ..Default::default()
@@ -108,7 +108,7 @@ pub(crate) fn get_scanner_node_metrics(app: &'static AppState) -> Arc<MetricsGro
     Arc::new(mg)
 }
 
-pub(crate) fn get_iam_node_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn get_iam_node_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         metrics_group_opts: options,

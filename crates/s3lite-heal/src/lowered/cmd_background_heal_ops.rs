@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/background_heal_ops` so that the crates form a DAG (services split, phase A).
 
+use crate::heal_ports::HealSlots;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::object::ObjectRef;
 use crate::cmd::AppState;
@@ -94,15 +95,15 @@ pub async fn init_background_healing(app: &'static AppState, ctx: &Ctx, obj_api:
     let (heal, runtime) = (&app.heal, &app.rt);
     let bg_seq = new_bg_heal_sequence(app);
     // Run the background healer
-    for _ in 0..heal.background_heal_routine.workers {
+    for _ in 0..heal.background_heal_routine().workers {
         let (ctx, obj_api, bg_seq) = (ctx.clone(), obj_api.clone(), bg_seq.clone());
         spawn_supervised("background heal worker", ctx.to_token(), move || {
             let (ctx, obj_api, bg_seq) = (ctx.clone(), obj_api.clone(), bg_seq.clone());
-            async move { heal.background_heal_routine.add_worker(&ctx, obj_api, Some(bg_seq)).await }
+            async move { heal.background_heal_routine().add_worker(&ctx, obj_api, Some(bg_seq)).await }
         });
     }
 
-    heal.background_heal_state.launch_new_heal_sequence(runtime, bg_seq, obj_api).await;
+    heal.background_heal_state().launch_new_heal_sequence(runtime, bg_seq, obj_api).await;
 }
 
 impl HealRoutine {

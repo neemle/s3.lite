@@ -21,7 +21,7 @@ use crate::cmd::clone_mss;
 use s3lite_ctx::Ctx;
 use std::borrow::Cow;
 
-pub(crate) fn prepare_resource_metrics(tele: &TeleState, rm: &ResourceMetric, sub_sys: MetricSubsystem, require_avg_max: bool) -> Vec<MetricV2> {
+pub fn prepare_resource_metrics(tele: &TeleState, rm: &ResourceMetric, sub_sys: MetricSubsystem, require_avg_max: bool) -> Vec<MetricV2> {
     let help = tele.resource_metrics_help_map.read().get(&rm.name).cloned().unwrap_or_default();
     let name = rm.name.clone();
     let mut metrics: Vec<MetricV2> = Vec::with_capacity(3);
@@ -55,7 +55,7 @@ pub(crate) fn prepare_resource_metrics(tele: &TeleState, rm: &ResourceMetric, su
     metrics
 }
 
-pub(crate) fn get_resource_metric_description(sub_sys: MetricSubsystem, name: MetricName, help: String) -> MetricDescription {
+pub fn get_resource_metric_description(sub_sys: MetricSubsystem, name: MetricName, help: String) -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, sub_sys, name, help, GAUGE_METRIC)
 }
 

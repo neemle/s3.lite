@@ -241,7 +241,7 @@ pub use crate::domain::kernel::objnames::{GLOBAL_MAX_PART_ID, SLASH_PATH_SEPARAT
 // Directory-object / part-id helpers and the small pure helpers (moved down into the kernel, W3 relocation R1).
 pub use crate::domain::kernel::miscutil::{utc_now, ceil_frac, ItemOrErr, unwrap_all};
 pub use crate::domain::kernel::objnames::{decode_dir_object, encode_dir_object, is_dir_object, is_max_part_id};
-pub(crate) const GLOBAL_MIN_PART_SIZE: i64 = 5 * units::MIB;
+pub const GLOBAL_MIN_PART_SIZE: i64 = 5 * units::MIB;
 
 // isMaxObjectSize - verify if max object size
 pub fn is_max_object_size(size: i64) -> bool {

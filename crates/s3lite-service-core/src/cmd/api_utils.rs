@@ -17,7 +17,7 @@ pub fn should_escape(byte: u8) -> bool {
 // while considering some S3 exceptions:
 //   - Avoid encoding '/' and '*'
 //   - Force encoding of '~'
-pub(crate) fn s3_url_encode(text: &str) -> String {
+pub fn s3_url_encode(text: &str) -> String {
     const HEX_DIGITS: &[u8; 16] = b"0123456789ABCDEF";
     let mut encoded: Vec<u8> = Vec::with_capacity(text.len());
     for &byte in text.as_bytes() {

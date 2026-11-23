@@ -88,7 +88,7 @@ impl BucketMetadataSys {
     }
 
     // The metadata of a bucket, and whether it was loaded from disk for this call.
-    pub(crate) async fn present_config(&self, ctx: &Ctx, bucket: &str) -> Result<(BucketMetadata, bool)> {
+    pub async fn present_config(&self, ctx: &Ctx, bucket: &str) -> Result<(BucketMetadata, bool)> {
         let (metadata, reloaded, result) = self.get_config(ctx, bucket).await;
         result?;
         Ok((metadata, reloaded))

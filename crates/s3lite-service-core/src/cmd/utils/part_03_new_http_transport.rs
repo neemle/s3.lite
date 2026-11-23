@@ -68,7 +68,7 @@ pub fn trim_leading_slash(endpoint: &str) -> String {
 // depending on input, additionally also handles situations such as
 // `//` are normalized as `/`, also removes any `/` prefix before
 // returning.
-pub(crate) fn unescape_generic(path: &str, escape_fn: impl Fn(&str) -> Result<String>) -> Result<String> {
+pub fn unescape_generic(path: &str, escape_fn: impl Fn(&str) -> Result<String>) -> Result<String> {
     let endpoint = escape_fn(path)?;
     Ok(trim_leading_slash(&endpoint))
 }
@@ -76,7 +76,7 @@ pub(crate) fn unescape_generic(path: &str, escape_fn: impl Fn(&str) -> Result<St
 // similar to unescapeGeneric but never returns any error if the unescaping
 // fails, returns the input as is in such occasion, not meant to be
 // used where strict validation is expected.
-pub(crate) fn likely_unescape_generic(path: &str, escape_fn: impl Fn(&str) -> Result<String>) -> String {
+pub fn likely_unescape_generic(path: &str, escape_fn: impl Fn(&str) -> Result<String>) -> String {
     match unescape_generic(path, escape_fn) {
         Ok(endpoint) => endpoint,
         Err(_err) => path.to_string(),
@@ -120,7 +120,7 @@ pub fn lcp_suffix(strs: &[String]) -> String {
     lcp(strs, false)
 }
 
-pub(crate) fn lcp(strs: &[String], pre: bool) -> String {
+pub fn lcp(strs: &[String], pre: bool) -> String {
     // short-circuit empty list
     let Some((first, others)) = strs.split_first() else {
         return String::new();
@@ -158,7 +158,7 @@ pub(crate) fn lcp(strs: &[String], pre: bool) -> String {
 }
 
 // Returns the mode in which s3.lite is running
-pub(crate) fn get_srv_mode(runtime: &RuntimeState) -> String {
+pub fn get_srv_mode(runtime: &RuntimeState) -> String {
     use std::sync::atomic::Ordering::SeqCst;
     if runtime.is_dist_erasure.load(SeqCst) {
         GLOBAL_SRV_MODE_DIST_ERASURE.to_string()

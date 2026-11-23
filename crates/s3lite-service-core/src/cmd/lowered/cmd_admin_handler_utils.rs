@@ -25,7 +25,7 @@ use s3lite_types::reloc::usage::AdminError;
 
 // An answer the admin API gives for a known error value: the S3 error code, the HTTP status, and either a fixed text or
 // the error's own message.
-pub(crate) struct KnownErrorAnswer {
+pub struct KnownErrorAnswer {
     pub matches: fn(&Error) -> bool,
     pub code: &'static str,
     pub status: ::http::StatusCode,
@@ -33,7 +33,7 @@ pub(crate) struct KnownErrorAnswer {
 }
 
 impl KnownErrorAnswer {
-    pub(crate) fn answer(&self, err: &Error) -> APIError {
+    pub fn answer(&self, err: &Error) -> APIError {
         APIError {
             code: self.code.to_string(),
             description: self.fixed_description.map_or_else(|| err.to_string(), str::to_string),
@@ -53,7 +53,7 @@ macro_rules! known_error {
 }
 
 // Errors of a known value, checked in order after the typed errors.
-pub(crate) const KNOWN_ERRORS: &[KnownErrorAnswer] = &[
+pub const KNOWN_ERRORS: &[KnownErrorAnswer] = &[
     known_error!(|err| s3lite_errkit::has(err, &IamError::TooManyPolicies) => "XMinioAdminInvalidRequest", BAD_REQUEST),
     known_error!(|err| s3lite_errkit::has(err, &PoolOpError::DecommissionAlreadyRunning) => "XMinioDecommissionNotAllowed", BAD_REQUEST),
     known_error!(|err| s3lite_errkit::has(err, &PoolOpError::DecommissionComplete) => "XMinioDecommissionNotAllowed", BAD_REQUEST),
@@ -76,7 +76,7 @@ pub(crate) const KNOWN_ERRORS: &[KnownErrorAnswer] = &[
 ];
 
 // Errors that carry their own answer, checked in order before the known values.
-pub(crate) const TYPED_ERRORS: &[fn(&Error) -> Option<APIError>] = &[
+pub const TYPED_ERRORS: &[fn(&Error) -> Option<APIError>] = &[
     |err| {
         s3lite_errkit::find::<_, policy::Error>(err).map(|policy_error| APIError {
             code: "XMinioMalformedIAMPolicy".to_string(),

@@ -9,7 +9,7 @@ pub fn record_heal_activity(server: &TestServer) {
     let root = s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
     let sequence = [format!("{root}/"), root.to_string(), format!("/{root}"), format!("/{root}/")]
         .iter()
-        .find_map(|path| server.app.heal.background_heal_state.get_heal_sequence(path).0)
+        .find_map(|path| server.app.heal.background_heal_state().get_heal_sequence(path).0)
         .expect("the node runs a background heal");
     let mut state = sequence.mutex.write();
     state.last_heal_activity = Some(Timestamp::now() - Duration::from_secs(3));

@@ -53,7 +53,7 @@ async fn saving_the_tracker_writes_it_to_the_drive_and_publishes_its_status() {
     let pools = objects.as_any().downcast_ref::<ErasureServerPools>().unwrap();
     let loaded = load_healing_tracker(&ctx, Some(disk), pools.sys()).await.unwrap();
     assert_eq!(loaded.heal_id, "heal-id");
-    assert_eq!(server.app.heal.background_heal_state.get_local_healing_disks().len(), 1, "the status is published");
+    assert_eq!(server.app.heal.background_heal_state().get_local_healing_disks().len(), 1, "the status is published");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

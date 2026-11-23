@@ -42,17 +42,17 @@ pub const GLOBAL_REFRESH_IAM_INTERVAL: Duration = Duration::from_secs(10 * 60);
 pub const MAX_BUCKET_SSE_CONFIG_SIZE: i64 = 1 * (1 << 20);
 
 // diskFillFraction is the fraction of a disk we allow to be filled.
-pub(crate) const DISK_FILL_FRACTION: f64 = 0.99;
+pub const DISK_FILL_FRACTION: f64 = 0.99;
 
 // diskReserveFraction is the fraction of a disk where we will fill other server pools first.
 // If all pools reach this, we will use all pools with regular placement.
 pub const DISK_RESERVE_FRACTION: f64 = 0.15;
 
 // diskAssumeUnknownSize is the size to assume when an unknown size upload is requested.
-pub(crate) const DISK_ASSUME_UNKNOWN_SIZE: i64 = 1 << 30;
+pub const DISK_ASSUME_UNKNOWN_SIZE: i64 = 1 << 30;
 
 // diskMinInodes is the minimum number of inodes we want free on a disk to perform writes.
-pub(crate) const DISK_MIN_INODES: i64 = 1000;
+pub const DISK_MIN_INODES: i64 = 1000;
 
 pub use s3lite_types::reloc::layout::{DisksLayout, PoolDisksLayout, ServerCtxt};
 

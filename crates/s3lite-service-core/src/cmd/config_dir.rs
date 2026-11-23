@@ -7,11 +7,11 @@ use std::path::Path;
 
 // New installations use the s3.lite-branded directory. The legacy directory is
 // still selected when it is the only existing choice.
-pub(crate) const DEFAULT_NATIVE_CONFIG_DIR: &str = ".silo";
-pub(crate) const LEGACY_CONFIG_DIR: &str = ".minio";
+pub const DEFAULT_NATIVE_CONFIG_DIR: &str = ".silo";
+pub const LEGACY_CONFIG_DIR: &str = ".minio";
 
 // Directory contains below files/directories for HTTPS configuration.
-pub(crate) const CERTS_DIR: &str = "certs";
+pub const CERTS_DIR: &str = "certs";
 
 // Directory contains all CA certificates other than system defaults for HTTPS.
 pub const CERTS_CA_DIR: &str = "CAs";
@@ -37,11 +37,11 @@ pub struct ConfigDir {
     pub path: String,
 }
 
-pub(crate) fn filepath_join(base: &str, name: &str) -> String {
+pub fn filepath_join(base: &str, name: &str) -> String {
     Path::new(base).join(name).to_string_lossy().to_string()
 }
 
-pub(crate) fn select_default_config_dir(home_dir: &str) -> (String, DefaultConfigDirState) {
+pub fn select_default_config_dir(home_dir: &str) -> (String, DefaultConfigDirState) {
     let native_dir = filepath_join(home_dir, DEFAULT_NATIVE_CONFIG_DIR);
     let legacy_dir = filepath_join(home_dir, LEGACY_CONFIG_DIR);
     let native_err = std::fs::metadata(&native_dir);
@@ -62,14 +62,14 @@ pub(crate) fn select_default_config_dir(home_dir: &str) -> (String, DefaultConfi
     }
 }
 
-pub(crate) fn get_default_config_dir() -> (String, DefaultConfigDirState) {
+pub fn get_default_config_dir() -> (String, DefaultConfigDirState) {
     // homedir.Dir()
     dirs::home_dir().map_or((String::new(), DefaultConfigDirNew), |home| select_default_config_dir(&home.to_string_lossy()))
 }
 
 // var ( defaultConfigDirPath, defaultConfigDirSelection = getDefaultConfigDir() )
 static DEFAULT_CONFIG_DIR_PATH_AND_SELECTION: LazyLock<(String, DefaultConfigDirState)> = LazyLock::new(get_default_config_dir);
-pub(crate) static DEFAULT_CONFIG_DIR_PATH: LazyLock<String> = LazyLock::new(|| DEFAULT_CONFIG_DIR_PATH_AND_SELECTION.0.clone());
+pub static DEFAULT_CONFIG_DIR_PATH: LazyLock<String> = LazyLock::new(|| DEFAULT_CONFIG_DIR_PATH_AND_SELECTION.0.clone());
 
 
 
@@ -100,7 +100,7 @@ pub fn mkdir_all_ignore_perm(path: &str) -> Result<()> {
     error
 }
 
-pub(crate) fn get_config_file(runtime: &RuntimeState) -> String {
+pub fn get_config_file(runtime: &RuntimeState) -> String {
     filepath_join(&runtime.config_dir.read().get_value(), SYS_CONFIG_FILE)
 }
 

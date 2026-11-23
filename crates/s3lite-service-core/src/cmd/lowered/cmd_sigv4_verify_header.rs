@@ -32,9 +32,9 @@ use s3s_sigv4::ParseAuthorizationError;
 use sha2::Sha256;
 use std::time::UNIX_EPOCH;
 
-pub(crate) const ALGORITHM: &str = "AWS4-HMAC-SHA256";
+pub const ALGORITHM: &str = "AWS4-HMAC-SHA256";
 
-pub(crate) const SHA256_HEADER: &str = "x-amz-content-sha256";
+pub const SHA256_HEADER: &str = "x-amz-content-sha256";
 
 /// The scope a request must be signed for: the service of its credential scope and the region of the site (empty: any).
 #[derive(Clone, Copy)]
@@ -77,7 +77,7 @@ pub async fn verify(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, (scope, paylo
 }
 
 /// The payload hash the canonical request carries.
-pub(crate) fn payload_hash(head: &ReqHead, payload: Payload<'_>) -> Verdict<String> {
+pub fn payload_hash(head: &ReqHead, payload: Payload<'_>) -> Verdict<String> {
     match payload {
         Payload::Body(body) => Ok(hex::encode(Sha256::digest(body))),
         Payload::Declared => match head.header(SHA256_HEADER) {
@@ -88,7 +88,7 @@ pub(crate) fn payload_hash(head: &ReqHead, payload: Payload<'_>) -> Verdict<Stri
     }
 }
 
-pub(crate) fn parse_authorization<'a>(head: &'a ReqHead) -> Verdict<AuthorizationV4<'a>> {
+pub fn parse_authorization<'a>(head: &'a ReqHead) -> Verdict<AuthorizationV4<'a>> {
     let value = head.header("authorization");
     if !value.starts_with(ALGORITHM) {
         return Err(ERR_ACCESS_DENIED);
@@ -111,7 +111,7 @@ pub fn signed_header_names(head: &ReqHead) -> Option<Vec<String>> {
 }
 
 /// The access key, the region and the service of the credential scope.
-pub(crate) fn check_scope(credential: &CredentialV4<'_>, scope: Scope<'_>) -> Verdict<()> {
+pub fn check_scope(credential: &CredentialV4<'_>, scope: Scope<'_>) -> Verdict<()> {
     if !auth::is_access_key_valid(credential.access_key_id) {
         return Err(ERR_INVALID_ACCESS_KEY_ID);
     }
@@ -127,7 +127,7 @@ pub(crate) fn check_scope(credential: &CredentialV4<'_>, scope: Scope<'_>) -> Ve
 
 /// The signed headers with their values, in the order of the list: `host` must be signed, a signed header must be on the
 /// request, and no `x-amz-*` header may be left unsigned (it could change what the signed request does).
-pub(crate) fn signed_headers(head: &ReqHead, names: &[&str]) -> Verdict<Vec<(String, String)>> {
+pub fn signed_headers(head: &ReqHead, names: &[&str]) -> Verdict<Vec<(String, String)>> {
     let names: Vec<String> = names.iter().map(|name| name.to_ascii_lowercase()).collect();
     if !names.iter().any(|name| name == "host") {
         return Err(ERR_UNSIGNED_HEADERS);
@@ -145,7 +145,7 @@ pub(crate) fn signed_headers(head: &ReqHead, names: &[&str]) -> Verdict<Vec<(Str
 
 /// The values of a signed header: the ones on the request, else what the server loop keeps out of the header map (the host,
 /// the length) or an `Expect` it does not pass on.
-pub(crate) fn header_values(head: &ReqHead, name: &str) -> Verdict<Vec<String>> {
+pub fn header_values(head: &ReqHead, name: &str) -> Verdict<Vec<String>> {
     // A value that is not UTF-8 is read lossily, so its signature does not match: such a header is rejected as on AWS.
     let present: Vec<String> = head.headers.get_all(name).iter().map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned()).collect();
     match (present.is_empty(), name) {
@@ -159,7 +159,7 @@ pub(crate) fn header_values(head: &ReqHead, name: &str) -> Verdict<Vec<String>> 
 
 /// The date of the request (`x-amz-date`, else `Date`): it must be the date of the credential scope and within the clock skew
 /// the server allows.
-pub(crate) fn request_date(head: &ReqHead, credential: &CredentialV4<'_>) -> Verdict<AmzDate> {
+pub fn request_date(head: &ReqHead, credential: &CredentialV4<'_>) -> Verdict<AmzDate> {
     let value = [head.header("x-amz-date"), head.header("date")].into_iter().find(|value| !value.is_empty()).ok_or(ERR_MISSING_DATE_HEADER)?;
     let date = AmzDate::parse(value).map_err(|_| ERR_MALFORMED_DATE)?;
     if date.fmt_date().as_str() != credential.date {
@@ -185,7 +185,7 @@ pub struct Signed<'a> {
 impl Signed<'_> {
     /// The canonical request: the method, the decoded path (encoded again by the canonicalization), the query, the signed
     /// headers and the payload hash.
-    pub(crate) fn canonical_request(&self) -> String {
+    pub fn canonical_request(&self) -> String {
         let path = url::parse_request_uri(&self.head.target).map(|target| target.path).unwrap_or_default();
         let query: Vec<(&str, &str)> = self.head.form().0.iter().flat_map(|(key, values)| values.iter().map(move |value| (key.as_str(), value.as_str()))).collect();
         let headers: Vec<(&str, &str)> = self.headers.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
@@ -193,7 +193,7 @@ impl Signed<'_> {
     }
 
     /// Checks the signature of the header against the secret key of the account.
-    pub(crate) fn check(&self, secret_key: &str) -> Verdict<()> {
+    pub fn check(&self, secret_key: &str) -> Verdict<()> {
         let CredentialV4 { aws_region: region, aws_service: service, .. } = self.authz.credential;
         let to_sign = s3s_sigv4::create_string_to_sign(&self.canonical_request(), self.date, region, service);
         let signature = s3s_sigv4::calculate_signature(&to_sign, secret_key, self.date, region, service);

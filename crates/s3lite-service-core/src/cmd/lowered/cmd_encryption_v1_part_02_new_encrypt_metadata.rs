@@ -35,7 +35,7 @@ pub struct SealRequest<'a> {
     pub crypto_ctx: kms::Context,
 }
 
-pub(crate) async fn new_encrypt_metadata_with(config: &ConfigState, request: SealRequest<'_>, metadata: &mut HashMap<String, String>) -> Result<crypto::ObjectKey> {
+pub async fn new_encrypt_metadata_with(config: &ConfigState, request: SealRequest<'_>, metadata: &mut HashMap<String, String>) -> Result<crypto::ObjectKey> {
     if kind_is(request.kind, &crypto::S3) {
         request.seal_with_default_kms_key(config, metadata).await
     } else if kind_is(request.kind, &crypto::S3KMS) {
@@ -49,7 +49,7 @@ pub(crate) async fn new_encrypt_metadata_with(config: &ConfigState, request: Sea
 
 impl SealRequest<'_> {
     /// SSE-S3: the key comes from the default KMS key.
-    pub(crate) async fn seal_with_default_kms_key(&self, config: &ConfigState, metadata: &mut HashMap<String, String>) -> Result<crypto::ObjectKey> {
+    pub async fn seal_with_default_kms_key(&self, config: &ConfigState, metadata: &mut HashMap<String, String>) -> Result<crypto::ObjectKey> {
         let kms = config.kms.as_ref().ok_or_else(|| anyhow::Error::new(EncryptionError::KMSNotConfigured))?;
         let generated = kms
             .generate_key(&mut kms::GenerateKeyRequest { associated_data: kms::Context::from([(self.bucket.to_string(), pathx::join(&[self.bucket, self.object]))]), ..Default::default() })
@@ -62,7 +62,7 @@ impl SealRequest<'_> {
     }
 
     /// SSE-KMS: the key is the one the client names.
-    pub(crate) async fn seal_with_named_kms_key(&self, config: &ConfigState, metadata: &mut HashMap<String, String>) -> Result<crypto::ObjectKey> {
+    pub async fn seal_with_named_kms_key(&self, config: &ConfigState, metadata: &mut HashMap<String, String>) -> Result<crypto::ObjectKey> {
         let kms = config.kms.as_ref().ok_or_else(|| anyhow::Error::new(EncryptionError::KMSNotConfigured))?;
 
         // If the context does not contain the bucket key
@@ -89,7 +89,7 @@ impl SealRequest<'_> {
     }
 
     /// SSE-C: the key is the one the client provides.
-    pub(crate) fn seal_with_customer_key(&self, metadata: &mut HashMap<String, String>) -> crypto::ObjectKey {
+    pub fn seal_with_customer_key(&self, metadata: &mut HashMap<String, String>) -> crypto::ObjectKey {
         let object_key = crypto::generate_key(self.key, None);
         let sealed_key = object_key.seal(self.key, crypto::generate_iv(None), &crypto::SSEC.string(), crypto::ObjectPath { bucket: self.bucket, object: self.object });
         *metadata = crypto::SSEC.create_metadata(Some(std::mem::take(metadata)), &sealed_key);
@@ -140,7 +140,7 @@ pub async fn decrypt_object_meta_with(config: &ConfigState, key: &[u8], bucket: 
 
 // DecryptRequestWithSequenceNumberR - same as
 // DecryptRequestWithSequenceNumber but with a reader
-pub(crate) async fn decrypt_request_with_sequence_number_r(config: &ConfigState, client: Box<dyn Read + Send>, headers: &::http::HeaderMap, source: &DecryptSource<'_>) -> Result<Box<dyn Read + Send>> {
+pub async fn decrypt_request_with_sequence_number_r(config: &ConfigState, client: Box<dyn Read + Send>, headers: &::http::HeaderMap, source: &DecryptSource<'_>) -> Result<Box<dyn Read + Send>> {
     if crypto::SSEC.is_encrypted(source.metadata) {
         let key = parse_sse_customer_header(headers)?;
         return new_decrypt_reader(config, client, &key, source).await;
@@ -149,14 +149,14 @@ pub(crate) async fn decrypt_request_with_sequence_number_r(config: &ConfigState,
 }
 
 /// The stored object whose stream is decrypted, with the sequence number the decryption starts at.
-pub(crate) struct DecryptSource<'a> {
+pub struct DecryptSource<'a> {
     pub object: ObjectRef<'a>,
     pub seq_number: u32,
     pub metadata: &'a HashMap<String, String>,
 }
 
 /// The part of a stored object whose blocks are decrypted.
-pub(crate) struct BlocksRequest<'a> {
+pub struct BlocksRequest<'a> {
     pub seq_number: u32,
     pub part_start: usize,
     pub object_info: &'a ObjectInfo,
@@ -165,7 +165,7 @@ pub(crate) struct BlocksRequest<'a> {
 
 // DecryptCopyRequestR - same as DecryptCopyRequest, but with a
 // Reader
-pub(crate) async fn decrypt_copy_request_r(config: &ConfigState, client: Box<dyn Read + Send>, headers: &::http::HeaderMap, source: &DecryptSource<'_>) -> Result<Box<dyn Read + Send>> {
+pub async fn decrypt_copy_request_r(config: &ConfigState, client: Box<dyn Read + Send>, headers: &::http::HeaderMap, source: &DecryptSource<'_>) -> Result<Box<dyn Read + Send>> {
     let mut key: Vec<u8> = Vec::new();
     if crypto::SSE_COPY.is_requested(headers) {
         key = parse_sse_copy_customer_request(headers, source.metadata)?;
@@ -190,12 +190,12 @@ pub fn check_ssec_read_key(headers: &::http::HeaderMap, oi: &ObjectInfo, options
     }
 }
 
-pub(crate) async fn new_decrypt_reader(config: &ConfigState, client: Box<dyn Read + Send>, key: &[u8], source: &DecryptSource<'_>) -> Result<Box<dyn Read + Send>> {
+pub async fn new_decrypt_reader(config: &ConfigState, client: Box<dyn Read + Send>, key: &[u8], source: &DecryptSource<'_>) -> Result<Box<dyn Read + Send>> {
     let object_encryption_key = decrypt_object_meta_with(config, key, source.object.bucket, source.object.object, source.metadata).await?;
     new_decrypt_reader_with_object_key(client, &object_encryption_key, source.seq_number)
 }
 
-pub(crate) fn new_decrypt_reader_with_object_key(client: Box<dyn Read + Send>, object_encryption_key: &[u8], seq_number: u32) -> Result<Box<dyn Read + Send>> {
+pub fn new_decrypt_reader_with_object_key(client: Box<dyn Read + Send>, object_encryption_key: &[u8], seq_number: u32) -> Result<Box<dyn Read + Send>> {
     match sio::decrypt_reader(client, sio::Config { key: object_encryption_key.to_vec(), sequence_number: seq_number, ..Default::default() }) {
         Ok(reader) => Ok(reader),
         Err(_) => Err(anyhow::Error::new(crypto::SseError::InvalidCustomerKey)),
@@ -204,7 +204,7 @@ pub(crate) fn new_decrypt_reader_with_object_key(client: Box<dyn Read + Send>, o
 
 // DecryptBlocksRequestR - same as DecryptBlocksRequest but with a
 // reader
-pub(crate) async fn decrypt_blocks_request_r(config: &ConfigState, input_reader: Box<dyn Read + Send>, headers: &::http::HeaderMap, request: BlocksRequest<'_>) -> Result<Box<dyn Read + Send>> {
+pub async fn decrypt_blocks_request_r(config: &ConfigState, input_reader: Box<dyn Read + Send>, headers: &::http::HeaderMap, request: BlocksRequest<'_>) -> Result<Box<dyn Read + Send>> {
     let BlocksRequest { seq_number, part_start, object_info: oi, copy_source } = request;
     // Single part case
     if !oi.is_multipart() {
@@ -227,7 +227,7 @@ pub(crate) async fn decrypt_blocks_request_r(config: &ConfigState, input_reader:
 /// In case of SSE-C, we have to decrypt the OEK using the client-provided key.
 /// In case of a SSE-C server-side copy, the client might provide two keys,
 /// one for the source and one for the target. This reader is the source.
-pub(crate) fn source_client_key(headers: &::http::HeaderMap, object_info: &ObjectInfo, copy_source: bool) -> Result<Vec<u8>> {
+pub fn source_client_key(headers: &::http::HeaderMap, object_info: &ObjectInfo, copy_source: bool) -> Result<Vec<u8>> {
     if !crypto::SSEC.is_encrypted(&object_info.user_defined) {
         return Ok(Vec::new());
     }
@@ -236,7 +236,7 @@ pub(crate) fn source_client_key(headers: &::http::HeaderMap, object_info: &Objec
 }
 
 // helper for the Go pattern of wrapping one io.Reader repeatedly (io.LimitReader(d.reader, n))
-pub(crate) struct SharedReader(pub Arc<parking_lot::Mutex<Box<dyn Read + Send>>>);
+pub struct SharedReader(pub Arc<parking_lot::Mutex<Box<dyn Read + Send>>>);
 
 impl Read for SharedReader {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
@@ -246,7 +246,7 @@ impl Read for SharedReader {
 
 // DecryptBlocksReader - decrypts multipart parts, while implementing
 // a io.Reader compatible interface.
-pub(crate) struct DecryptBlocksReader {
+pub struct DecryptBlocksReader {
     // Source of the encrypted content that will be decrypted
     pub reader: Arc<parking_lot::Mutex<Box<dyn Read + Send>>>,
     // Current decrypter for the current encrypted data block
@@ -278,7 +278,7 @@ impl DecryptBlocksReader {
         }
     }
 
-    pub(crate) fn build_decrypter(&mut self, part_id: i32) -> Result<()> {
+    pub fn build_decrypter(&mut self, part_id: i32) -> Result<()> {
         let part_i_dbin: [u8; 4] = (part_id as u32).to_le_bytes(); // marshal part ID
 
         // derive part encryption key from part ID and object key
@@ -295,7 +295,7 @@ impl DecryptBlocksReader {
     }
 
     /// Reads from the current part, which holds more than the buffer.
-    pub(crate) fn read_in_part(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+    pub fn read_in_part(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         let count = self.decrypter.as_mut().unwrap().read(buffer)?;
         if count == 0 && !buffer.is_empty() {
             return Ok(0); // io.EOF
@@ -305,7 +305,7 @@ impl DecryptBlocksReader {
     }
 
     /// Reads the rest of the current part and goes on in the next one.
-    pub(crate) fn read_to_part_end(&mut self, buffer: &mut [u8], unread_len: usize) -> std::io::Result<usize> {
+    pub fn read_to_part_end(&mut self, buffer: &mut [u8], unread_len: usize) -> std::io::Result<usize> {
         self.decrypter.as_mut().unwrap().read_exact(&mut buffer[..unread_len])?;
 
         // We should now proceed to next part, reset all

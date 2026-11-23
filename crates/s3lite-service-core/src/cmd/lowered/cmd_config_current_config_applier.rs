@@ -47,7 +47,7 @@ pub struct ApplyArgs<'x> {
 }
 
 /// Outcome of one group: `Err` aborts the reload, `Ok(Some(e))` is reported after the server config was updated.
-pub(crate) type Applied = Result<Option<Error>>;
+pub type Applied = Result<Option<Error>>;
 
 pub struct ConfigApplier<'a> {
     pub app: &'a AppState,
@@ -80,7 +80,7 @@ impl<'a> ConfigApplier<'a> {
             .map_or(Ok(()), Err)
     }
 
-    pub(crate) async fn apply_group(&self, apply_args: &ApplyArgs<'_>, sub_sys: &str) -> Applied {
+    pub async fn apply_group(&self, apply_args: &ApplyArgs<'_>, sub_sys: &str) -> Applied {
         match sub_sys {
             config::API_SUB_SYS | config::COMPRESSION_SUB_SYS | config::STORAGE_CLASS_SUB_SYS
             | config::DRIVE_SUB_SYS => self.apply_basic(apply_args, sub_sys),
@@ -94,7 +94,7 @@ impl<'a> ConfigApplier<'a> {
         }
     }
 
-    pub(crate) fn apply_basic(&self, apply_args: &ApplyArgs<'_>, sub_sys: &str) -> Applied {
+    pub fn apply_basic(&self, apply_args: &ApplyArgs<'_>, sub_sys: &str) -> Applied {
         match sub_sys {
             config::API_SUB_SYS => self.apply_api(apply_args),
             config::COMPRESSION_SUB_SYS => return self.apply_compress(apply_args).map(|_| None),
@@ -104,7 +104,7 @@ impl<'a> ConfigApplier<'a> {
         Ok(None)
     }
 
-    pub(crate) fn apply_workers(&self, apply_args: &ApplyArgs<'_>, sub_sys: &str) -> Option<Error> {
+    pub fn apply_workers(&self, apply_args: &ApplyArgs<'_>, sub_sys: &str) -> Option<Error> {
         match sub_sys {
             config::HEAL_SUB_SYS => self.apply_heal(apply_args),
             config::BATCH_SUB_SYS => self.apply_batch(apply_args),
@@ -113,7 +113,7 @@ impl<'a> ConfigApplier<'a> {
         }
     }
 
-    pub(crate) async fn apply_logging(&self, apply_args: &ApplyArgs<'_>, sub_sys: &str) {
+    pub async fn apply_logging(&self, apply_args: &ApplyArgs<'_>, sub_sys: &str) {
         match sub_sys {
             config::LOGGER_WEBHOOK_SUB_SYS => apply_logger_webhook(self.app, apply_args).await,
             config::AUDIT_WEBHOOK_SUB_SYS => apply_audit_webhook(self.app, apply_args).await,
@@ -121,7 +121,7 @@ impl<'a> ConfigApplier<'a> {
         }
     }
 
-    pub(crate) fn store_server_config(&self, server_config: &config::Config, sub_sys: &str) {
+    pub fn store_server_config(&self, server_config: &config::Config, sub_sys: &str) {
         let _g = self.app.cfg.server_config_mu.write();
         if let Some(cfg) = self.app.cfg.server_config.write().as_mut() {
             cfg.insert(sub_sys.to_string(), server_config.sub(sub_sys).clone());
@@ -129,7 +129,7 @@ impl<'a> ConfigApplier<'a> {
     }
 
     /// Initial load: DNS store, etcd, site, auto-encryption, target lists, then the dynamic groups.
-    pub(crate) async fn lookup_configs(&self, server_config: &mut config::Config, obj_api: &dyn ObjectLayer) {
+    pub async fn lookup_configs(&self, server_config: &mut config::Config, obj_api: &dyn ObjectLayer) {
         let ctx = &GLOBAL_CONTEXT;
         self.lookup_dns_webhook(ctx).await;
         let etcd_cfg = self.lookup_etcd(ctx, server_config).await;
@@ -148,7 +148,7 @@ impl<'a> ConfigApplier<'a> {
         }
     }
 
-    pub(crate) async fn lookup_dns_webhook(&self, ctx: &Ctx) {
+    pub async fn lookup_dns_webhook(&self, ctx: &Ctx) {
         let (dns_url, dns_user, dns_pass, error) = match env::lookup_env(config::ENV_DNS_WEBHOOK) {
             Ok((url, user, password)) => (url, user, password, None),
             Err(err) => (String::new(), String::new(), String::new(), Some(err)),
@@ -174,7 +174,7 @@ impl<'a> ConfigApplier<'a> {
         }
     }
 
-    pub(crate) async fn lookup_etcd(&self, ctx: &Ctx, server_config: &config::Config) -> etcd::Config {
+    pub async fn lookup_etcd(&self, ctx: &Ctx, server_config: &config::Config) -> etcd::Config {
         let etcd_cfg = match etcd::lookup_config(server_config.kv(config::ETCD_SUB_SYS, config::DEFAULT), global_root_ca_ders(&self.app.rt)) {
             Ok(etcd_config) => etcd_config,
             Err(err) => {
@@ -198,7 +198,7 @@ impl<'a> ConfigApplier<'a> {
         etcd_cfg
     }
 
-    pub(crate) async fn lookup_core_dns(&self, ctx: &Ctx, etcd_cfg: &etcd::Config) {
+    pub async fn lookup_core_dns(&self, ctx: &Ctx, etcd_cfg: &etcd::Config) {
         let runtime = &self.app.rt;
         let cfg = &self.app.cfg;
         if !(!runtime.domain_names.read().is_empty() && !runtime.domain_i_ps.read().is_blank() && cfg.etcd_client.read().is_some()) {
@@ -230,7 +230,7 @@ impl<'a> ConfigApplier<'a> {
         }
     }
 
-    pub(crate) fn lookup_site_and_crypto(&self, ctx: &Ctx, server_config: &config::Config) {
+    pub fn lookup_site_and_crypto(&self, ctx: &Ctx, server_config: &config::Config) {
         let site_cfg = match config::lookup_site(server_config.kv(config::SITE_SUB_SYS, config::DEFAULT), server_config.kv(config::REGION_SUB_SYS, config::DEFAULT)) {
             Ok(site_config) => site_config,
             Err(err) => {
@@ -246,7 +246,7 @@ impl<'a> ConfigApplier<'a> {
         }
     }
 
-    pub(crate) async fn lookup_targets(&self, ctx: &Ctx, server_config: &config::Config) {
+    pub async fn lookup_targets(&self, ctx: &Ctx, server_config: &config::Config) {
         let transport = cfg_http_client(&self.app.rt);
 
         bootstrap_trace_msg(self.app, "initialize the event notification targets");
@@ -267,7 +267,7 @@ impl<'a> ConfigApplier<'a> {
         *self.app.cfg.server_config.write() = Some(server_config);
     }
 
-    pub(crate) fn apply_api(&self, apply_args: &ApplyArgs<'_>) {
+    pub fn apply_api(&self, apply_args: &ApplyArgs<'_>) {
         let api_config = match api::lookup_config(apply_args.server_config.kv(config::API_SUB_SYS, config::DEFAULT)) {
             Ok(api_config) => api_config,
             Err(error) => {
@@ -280,7 +280,7 @@ impl<'a> ConfigApplier<'a> {
         self.app.repl.set_instance_transport(Arc::new(new_http_transport_with_timeout(&self.app.rt, api_config.remote_transport_deadline.to_std_deadline())));
     }
 
-    pub(crate) fn apply_compress(&self, apply_args: &ApplyArgs<'_>) -> Result<()> {
+    pub fn apply_compress(&self, apply_args: &ApplyArgs<'_>) -> Result<()> {
         let cmp_cfg = match compress::lookup_config(apply_args.server_config.kv(config::COMPRESSION_SUB_SYS, config::DEFAULT)) {
             Ok(compression_config) => compression_config,
             Err(error) => return Err(anyhow!("Unable to setup Compression: {error}")),
@@ -290,7 +290,7 @@ impl<'a> ConfigApplier<'a> {
         Ok(())
     }
 
-    pub(crate) fn apply_storage_class(&self, apply_args: &ApplyArgs<'_>) {
+    pub fn apply_storage_class(&self, apply_args: &ApplyArgs<'_>) {
         for (i, set_drive_count) in apply_args.drive_counts.iter().enumerate() {
             let sc = match storageclass::lookup_config(apply_args.server_config.kv(config::STORAGE_CLASS_SUB_SYS, config::DEFAULT), *set_drive_count) {
                 Ok(sc) => sc,
@@ -305,7 +305,7 @@ impl<'a> ConfigApplier<'a> {
         }
     }
 
-    pub(crate) fn apply_drive(&self, apply_args: &ApplyArgs<'_>) {
+    pub fn apply_drive(&self, apply_args: &ApplyArgs<'_>) {
         match drive::lookup_config(apply_args.server_config.kv(config::DRIVE_SUB_SYS, config::DEFAULT)) {
             Err(error) => {
                 config_log_if(apply_args.ctx, Some(&anyhow!("Unable to load drive config: {error}")), &[]);
@@ -318,7 +318,7 @@ impl<'a> ConfigApplier<'a> {
         }
     }
 
-    pub(crate) fn apply_heal(&self, apply_args: &ApplyArgs<'_>) -> Option<Error> {
+    pub fn apply_heal(&self, apply_args: &ApplyArgs<'_>) -> Option<Error> {
         match heal::lookup_config(apply_args.server_config.kv(config::HEAL_SUB_SYS, config::DEFAULT)) {
             Err(err) => Some(anyhow!("Unable to apply heal config: {err}")),
             Ok(heal_cfg) => {
@@ -328,7 +328,7 @@ impl<'a> ConfigApplier<'a> {
         }
     }
 
-    pub(crate) fn apply_batch(&self, apply_args: &ApplyArgs<'_>) -> Option<Error> {
+    pub fn apply_batch(&self, apply_args: &ApplyArgs<'_>) -> Option<Error> {
         match batch::lookup_config(apply_args.server_config.kv(config::BATCH_SUB_SYS, config::DEFAULT)) {
             Err(err) => Some(anyhow!("Unable to apply batch config: {err}")),
             Ok(batch_cfg) => {
@@ -338,7 +338,7 @@ impl<'a> ConfigApplier<'a> {
         }
     }
 
-    pub(crate) fn apply_scanner(&self, apply_args: &ApplyArgs<'_>) -> Option<Error> {
+    pub fn apply_scanner(&self, apply_args: &ApplyArgs<'_>) -> Option<Error> {
         let scanner_cfg = match scanner::lookup_config(apply_args.server_config.kv(config::SCANNER_SUB_SYS, config::DEFAULT)) {
             Err(err) => return Some(anyhow!("Unable to apply scanner config: {err}")),
             Ok(scanner_config) => scanner_config,
@@ -353,23 +353,23 @@ impl<'a> ConfigApplier<'a> {
         None
     }
 
-    pub(crate) fn apply_ilm(&self, apply_args: &ApplyArgs<'_>) -> Option<Error> {
+    pub fn apply_ilm(&self, apply_args: &ApplyArgs<'_>) -> Option<Error> {
         let ilm_cfg = match { let (ilm_config, err) = ilm::lookup_config(apply_args.server_config.kv(config::ILM_SUB_SYS, config::DEFAULT)); err.map(|_| ilm_config) } {
             Err(err) => return Some(anyhow!("Unable to apply ilm config: {err}")),
             Ok(ilm_config) => ilm_config,
         };
         if let Some(ts) = self.app.ilm.transition_state.as_ref() {
-            ts.update_workers(ilm_cfg.transition_workers as i32);
+            ts.set_worker_count(ilm_cfg.transition_workers as i32);
         }
         if let Some(es) = self.app.ilm.expiry_state.as_ref() {
-            es.resize_workers(ilm_cfg.expiration_workers as i32);
+            es.set_worker_count(ilm_cfg.expiration_workers as i32);
         }
         self.app.ilm.ilm_config.update(ilm_cfg);
         None
     }
 }
 
-pub(crate) async fn apply_logger_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
+pub async fn apply_logger_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
     let mut logger_cfg = match logger::lookup_config_for_sub_sys(apply_args.ctx, apply_args.server_config, config::LOGGER_WEBHOOK_SUB_SYS) {
         Ok(logger_config) => logger_config,
         Err(error) => {
@@ -392,7 +392,7 @@ pub(crate) async fn apply_logger_webhook(app: &AppState, apply_args: &ApplyArgs<
     }
 }
 
-pub(crate) async fn apply_audit_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
+pub async fn apply_audit_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
     let mut logger_cfg = match logger::lookup_config_for_sub_sys(apply_args.ctx, apply_args.server_config, config::AUDIT_WEBHOOK_SUB_SYS) {
         Ok(logger_config) => logger_config,
         Err(error) => {
@@ -416,7 +416,7 @@ pub(crate) async fn apply_audit_webhook(app: &AppState, apply_args: &ApplyArgs<'
     }
 }
 
-pub(crate) async fn apply_audit_kafka(app: &AppState, apply_args: &ApplyArgs<'_>) {
+pub async fn apply_audit_kafka(app: &AppState, apply_args: &ApplyArgs<'_>) {
     let mut logger_cfg = match logger::lookup_config_for_sub_sys(apply_args.ctx, apply_args.server_config, config::AUDIT_KAFKA_SUB_SYS) {
         Ok(logger_config) => logger_config,
         Err(error) => {

@@ -42,33 +42,33 @@ use s3lite_admin_types as admin_types;
 pub const RESOURCE_METRICS_COLLECTION_INTERVAL: Duration = Duration::from_secs(60);
 
 // drive stats
-pub(crate) const TOTAL_INODES: MetricName = Cow::Borrowed("total_inodes");
-pub(crate) const READS_PER_SEC: MetricName = Cow::Borrowed("reads_per_sec");
-pub(crate) const WRITES_PER_SEC: MetricName = Cow::Borrowed("writes_per_sec");
-pub(crate) const READS_KB_PER_SEC: MetricName = Cow::Borrowed("reads_kb_per_sec");
-pub(crate) const WRITES_KB_PER_SEC: MetricName = Cow::Borrowed("writes_kb_per_sec");
-pub(crate) const READS_AWAIT: MetricName = Cow::Borrowed("reads_await");
-pub(crate) const WRITES_AWAIT: MetricName = Cow::Borrowed("writes_await");
-pub(crate) const PERC_UTIL: MetricName = Cow::Borrowed("perc_util");
-pub(crate) const USED_INODES: MetricName = Cow::Borrowed("used_inodes");
+pub const TOTAL_INODES: MetricName = Cow::Borrowed("total_inodes");
+pub const READS_PER_SEC: MetricName = Cow::Borrowed("reads_per_sec");
+pub const WRITES_PER_SEC: MetricName = Cow::Borrowed("writes_per_sec");
+pub const READS_KB_PER_SEC: MetricName = Cow::Borrowed("reads_kb_per_sec");
+pub const WRITES_KB_PER_SEC: MetricName = Cow::Borrowed("writes_kb_per_sec");
+pub const READS_AWAIT: MetricName = Cow::Borrowed("reads_await");
+pub const WRITES_AWAIT: MetricName = Cow::Borrowed("writes_await");
+pub const PERC_UTIL: MetricName = Cow::Borrowed("perc_util");
+pub const USED_INODES: MetricName = Cow::Borrowed("used_inodes");
 
 // network stats
-pub(crate) const INTERFACE_RX_BYTES: MetricName = Cow::Borrowed("rx_bytes");
-pub(crate) const INTERFACE_RX_ERRORS: MetricName = Cow::Borrowed("rx_errors");
-pub(crate) const INTERFACE_TX_BYTES: MetricName = Cow::Borrowed("tx_bytes");
-pub(crate) const INTERFACE_TX_ERRORS: MetricName = Cow::Borrowed("tx_errors");
+pub const INTERFACE_RX_BYTES: MetricName = Cow::Borrowed("rx_bytes");
+pub const INTERFACE_RX_ERRORS: MetricName = Cow::Borrowed("rx_errors");
+pub const INTERFACE_TX_BYTES: MetricName = Cow::Borrowed("tx_bytes");
+pub const INTERFACE_TX_ERRORS: MetricName = Cow::Borrowed("tx_errors");
 
 // cpu stats
-pub(crate) const CPU_USER: MetricName = Cow::Borrowed("user");
-pub(crate) const CPU_SYSTEM: MetricName = Cow::Borrowed("system");
-pub(crate) const CPU_NICE: MetricName = Cow::Borrowed("nice");
-pub(crate) const CPU_STEAL: MetricName = Cow::Borrowed("steal");
-pub(crate) const CPU_LOAD1: MetricName = Cow::Borrowed("load1");
-pub(crate) const CPU_LOAD5: MetricName = Cow::Borrowed("load5");
-pub(crate) const CPU_LOAD15: MetricName = Cow::Borrowed("load15");
-pub(crate) const CPU_LOAD1_PERC: MetricName = Cow::Borrowed("load1_perc");
-pub(crate) const CPU_LOAD5_PERC: MetricName = Cow::Borrowed("load5_perc");
-pub(crate) const CPU_LOAD15_PERC: MetricName = Cow::Borrowed("load15_perc");
+pub const CPU_USER: MetricName = Cow::Borrowed("user");
+pub const CPU_SYSTEM: MetricName = Cow::Borrowed("system");
+pub const CPU_NICE: MetricName = Cow::Borrowed("nice");
+pub const CPU_STEAL: MetricName = Cow::Borrowed("steal");
+pub const CPU_LOAD1: MetricName = Cow::Borrowed("load1");
+pub const CPU_LOAD5: MetricName = Cow::Borrowed("load5");
+pub const CPU_LOAD15: MetricName = Cow::Borrowed("load15");
+pub const CPU_LOAD1_PERC: MetricName = Cow::Borrowed("load1_perc");
+pub const CPU_LOAD5_PERC: MetricName = Cow::Borrowed("load5_perc");
+pub const CPU_LOAD15_PERC: MetricName = Cow::Borrowed("load15_perc");
 
 
 
@@ -185,7 +185,7 @@ pub fn update_resource_metrics(tele: &TeleState, (sub_sys, name): (MetricSubsyst
 }
 
 // updateDriveIOStats - Updates the drive IO stats by calculating the difference between the current and latest updated values.
-pub(crate) fn update_drive_io_stats(tele: &TeleState, current_stats: admin_types::DiskIOStats, latest_stats: admin_types::DiskIOStats, labels: &HashMap<String, String>) {
+pub fn update_drive_io_stats(tele: &TeleState, current_stats: admin_types::DiskIOStats, latest_stats: admin_types::DiskIOStats, labels: &HashMap<String, String>) {
     let diff_in_seconds = SystemTime::now().duration_since(*tele.last_drive_stats_refresh.read()).unwrap_or_default().as_secs_f64();
     if diff_in_seconds == 0.0 {
         // too soon to update the stats
@@ -229,7 +229,7 @@ fn update_drive_io_metrics(tele: &TeleState, realtime: &RealtimeMetrics) {
     *tele.last_drive_stats_refresh.write() = SystemTime::now();
 }
 
-pub(crate) async fn collect_drive_metrics(app: &AppState, realtime: &RealtimeMetrics) {
+pub async fn collect_drive_metrics(app: &AppState, realtime: &RealtimeMetrics) {
     let tele = &app.tele;
     update_drive_io_metrics(tele, realtime);
 
@@ -308,7 +308,7 @@ impl ResourceUpdater<'_> {
     }
 }
 
-pub(crate) async fn collect_local_resource_metrics(app: &AppState) {
+pub async fn collect_local_resource_metrics(app: &AppState) {
     let types = admin_types::METRICS_DISK | admin_types::METRIC_NET | admin_types::METRICS_MEM | admin_types::METRICS_CPU;
 
     let realtime = collect_local_metrics(app, types, &CollectMetricsOpts::default()).await;
@@ -323,7 +323,7 @@ pub(crate) async fn collect_local_resource_metrics(app: &AppState) {
     collect_drive_metrics(app, &realtime).await;
 }
 
-pub(crate) async fn init_latest_values(app: &AppState) {
+pub async fn init_latest_values(app: &AppState) {
     let tele = &app.tele;
     let realtime = collect_local_metrics(app, admin_types::METRICS_DISK, &CollectMetricsOpts::default()).await;
     let _g = tele.latest_drive_stats_mu.write();

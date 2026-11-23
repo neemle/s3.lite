@@ -10,7 +10,7 @@ use s3lite_kernel::domain::kernel::cachevalue;
 
 // v2MetricsMaxBuckets enforces a bucket count limit on metrics for v2 calls.
 // If people hit this limit, they should move to v3, as certain calls explode with high bucket count.
-pub(crate) const V2_METRICS_MAX_BUCKETS: usize = 100;
+pub const V2_METRICS_MAX_BUCKETS: usize = 100;
 
 // MetricNamespace is top level grouping of metrics to create the metric name.
 pub type MetricNamespace = Cow<'static, str>;
@@ -18,28 +18,28 @@ pub type MetricNamespace = Cow<'static, str>;
 // MetricSubsystem is the sub grouping for metrics within a namespace.
 pub type MetricSubsystem = Cow<'static, str>;
 
-pub(crate) const NODE_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio_node");
+pub const NODE_METRIC_NAMESPACE: MetricNamespace = Cow::Borrowed("minio_node");
 
-pub(crate) const DRIVE_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("drive");
+pub const DRIVE_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("drive");
 
-pub(crate) const INTERFACE_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("if");
+pub const INTERFACE_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("if");
 
-pub(crate) const MEM_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("mem");
+pub const MEM_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("mem");
 
 pub const CPU_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("cpu_avg");
 
 pub const REPLICATION_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("replication");
 
-pub(crate) const TIER_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("tier");
+pub const TIER_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("tier");
 
 // MetricName are the individual names for the metric.
 pub type MetricName = Cow<'static, str>;
 
-pub(crate) const TTLB_DISTRIBUTION: MetricName = Cow::Borrowed("ttlb_seconds_distribution");
+pub const TTLB_DISTRIBUTION: MetricName = Cow::Borrowed("ttlb_seconds_distribution");
 
-pub(crate) const TIER_REQUESTS_SUCCESS: MetricName = Cow::Borrowed("requests_success");
+pub const TIER_REQUESTS_SUCCESS: MetricName = Cow::Borrowed("requests_success");
 
-pub(crate) const TIER_REQUESTS_FAILURE: MetricName = Cow::Borrowed("requests_failure");
+pub const TIER_REQUESTS_FAILURE: MetricName = Cow::Borrowed("requests_failure");
 
 // MetricTypeV2 for the types of metrics supported
 pub type MetricTypeV2 = Cow<'static, str>;
@@ -94,13 +94,13 @@ impl MetricV2 {
     }
 
     /// The metric with the variable labels `labels` (name, value).
-    pub(crate) fn labelled<const N: usize>(mut self, labels: [(&str, String); N]) -> MetricV2 {
+    pub fn labelled<const N: usize>(mut self, labels: [(&str, String); N]) -> MetricV2 {
         self.variable_labels = labels.into_iter().map(|(name, value)| (name.to_string(), value)).collect();
         self
     }
 
     /// A histogram metric: its buckets, named by the label `bucket_label`.
-    pub(crate) fn histogram(description: MetricDescription, bucket_label: &str, histogram: HashMap<String, u64>) -> MetricV2 {
+    pub fn histogram(description: MetricDescription, bucket_label: &str, histogram: HashMap<String, u64>) -> MetricV2 {
         MetricV2 { description, histogram_bucket_label: bucket_label.to_string(), histogram, ..Default::default() }
     }
 }

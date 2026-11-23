@@ -6,7 +6,7 @@ use std::sync::Arc;
 use s3lite_metacache::MetacachePeerRef;
 
 /// The peer that owns a listing cache, as the cache crate sees it.
-pub(crate) struct MetacachePeerClient(pub Arc<PeerRESTClient>);
+pub struct MetacachePeerClient(pub Arc<PeerRESTClient>);
 
 // metacachePeer is the peer a listing cache entry is kept alive on: the remote node, or (`None`) the local manager.
 pub fn metacache_peer(client: Option<Arc<PeerRESTClient>>, local: &Arc<MetacacheManager>) -> MetacachePeerRef {

@@ -25,7 +25,7 @@ use crate::internal::logger;
 
 impl BucketMetadataSys {
     // loadShared loads the metadata of a bucket for the callers that wait on one load (the error is shared with them).
-    pub(crate) async fn load_shared(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, bucket: &str) -> (BucketMetadata, Option<s3lite_errkit::Shared>) {
+    pub async fn load_shared(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, bucket: &str) -> (BucketMetadata, Option<s3lite_errkit::Shared>) {
         match load_bucket_metadata(self.app, ctx, obj_api, bucket).await {
             Ok(metadata) => (metadata, None),
             Err(error) => {
@@ -79,7 +79,7 @@ impl BucketMetadataSys {
     }
 
     // concurrently load bucket metadata to speed up loading bucket metadata.
-    pub(crate) async fn concurrent_load(&self, ctx: &Ctx, buckets: &[String]) {
+    pub async fn concurrent_load(&self, ctx: &Ctx, buckets: &[String]) {
         let obj_api = self.obj_api.read().clone().unwrap();
         // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
         let results = futures::future::join_all(buckets.iter().map(|bucket| self.load_staggered(ctx, &obj_api, bucket))).await;
@@ -117,7 +117,7 @@ impl BucketMetadataSys {
     }
 
     // Loads the metadata of one bucket at startup, after a random pause.
-    pub(crate) async fn load_staggered(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<BucketMetadata> {
+    pub async fn load_staggered(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<BucketMetadata> {
         // Sleep and stagger to avoid blocked CPU and thundering
         // herd upon start up sequence.
         let jitter_nanos: u64 = rand::rng().random_range(0..Duration::from_millis(100).as_nanos() as u64);
@@ -152,7 +152,7 @@ impl BucketMetadataSys {
 
     // One pass over the buckets on disk: the resident ones that are gone from disk are dropped,
     // and the rest are loaded again, paced by the sleeper.
-    pub(crate) async fn refresh_all_buckets(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, sleeper: &Arc<DynamicSleeper>) {
+    pub async fn refresh_all_buckets(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, sleeper: &Arc<DynamicSleeper>) {
         let buckets = match obj_api.list_buckets(ctx, BucketOptions { no_metadata: true, ..Default::default() }).await {
             Ok(buckets) => buckets,
             Err(error) => {
@@ -178,7 +178,7 @@ impl BucketMetadataSys {
     }
 
     // Replaces the resident metadata of a bucket with the one on disk when that is newer.
-    pub(crate) async fn refresh_bucket(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, bucket: &str) {
+    pub async fn refresh_bucket(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, bucket: &str) {
         let metadata = match load_bucket_metadata(self.app, ctx, obj_api, bucket).await {
             Ok(metadata) => metadata,
             Err(error) => {
@@ -245,7 +245,7 @@ impl BucketMetadataSys {
 }
 
 /// The refresh loop of the bucket metadata of a distributed setup, supervised: a panic restarts it.
-pub(crate) fn spawn_metadata_refresh(sys: Arc<BucketMetadataSys>, ctx: Ctx) {
+pub fn spawn_metadata_refresh(sys: Arc<BucketMetadataSys>, ctx: Ctx) {
     spawn_supervised("bucket metadata refresh", ctx.to_token(), move || {
         let (sys, ctx) = (sys.clone(), ctx.clone());
         async move { sys.refresh_buckets_metadata_loop(&ctx).await }

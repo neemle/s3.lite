@@ -1,5 +1,30 @@
 //! Items lowered out of `cmd/global_heal/part_01_bg_healing_uuid` so that the crates form a DAG (services split, phase A).
 
+use crate::prelude::*;
+use crate::cmd::*;
+use crate::internal::auth;
+use s3lite_ctx::Ctx;
+use s3lite_time::Timestamp;
+use std::sync::LazyLock;
+use futures::future::BoxFuture;
+use crate::s3_client;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use std::sync::atomic::AtomicI64;
+use parking_lot::RwLock as PLRwLock;
+use parking_lot::RwLock;
+use crate::internal::bucket::lifecycle;
+use crate::internal::bucket::versioning;
+use crate::internal::bucket::replication;
+use crate::internal::bucket::object::lock as objectlock;
+use crate::internal::logger;
+use crate::internal::crypto;
+use crate::internal::hash;
+use crate::internal::http as xhttp;
+use crate::internal::kms;
+use chrono::{DateTime, Utc};
+use tokio::sync::mpsc;
+use s3lite_urlkit as url;
+
 use crate::cmd::HEAL_DELETE_DANGLING;
 use crate::cmd::HEAL_NOT_STARTED_STATUS;
 use std::collections::HashMap;

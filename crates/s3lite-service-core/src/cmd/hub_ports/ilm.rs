@@ -19,7 +19,7 @@ pub struct ExpiryFigures {
 /// The expiry workers as the core reads and tunes them.
 pub trait ExpiryStateHandle: HubAny + Send + Sync {
     fn figures(&self) -> ExpiryFigures;
-    fn resize_workers(self: Arc<Self>, worker_count: i32);
+    fn set_worker_count(self: Arc<Self>, worker_count: i32);
 }
 
 /// The transition workers as the core reads and tunes them.
@@ -27,7 +27,7 @@ pub trait TransitionStateHandle: HubAny + Send + Sync {
     fn pending_tasks(&self) -> usize;
     fn active_tasks(&self) -> i64;
     fn missed_immediate_tasks(&self) -> i64;
-    fn update_workers(self: Arc<Self>, worker_count: i32);
+    fn set_worker_count(self: Arc<Self>, worker_count: i32);
 }
 
 /// The audit trace of a lifecycle action: (action, tags, error).

@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/bucket_lifecycle/part_03_enqueue_transition_immediate` so that the crates form a DAG (services split, phase A).
 
+use crate::ilm_ports::IlmSlots;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::object::ObjectRef;

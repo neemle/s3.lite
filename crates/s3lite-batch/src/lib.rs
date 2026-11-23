@@ -34,9 +34,9 @@ use s3lite_service_core::domain::types::last_minute::*;
 use s3lite_service_core::domain::types::typed_errors::*;
 use s3lite_service_core::domain::types::batch_job_common_types::*;
 pub use s3lite_service_core::cmd::*;
-use s3lite_heal::*;
-use s3lite_ilm::*;
-use s3lite_scanner::*;
+pub use s3lite_heal::*;
+pub use s3lite_ilm::*;
+pub use s3lite_scanner::*;
 pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kms_go};
 pub use s3lite_grid::{impl_round_tripper_inherent, impl_round_tripper_msgp, impl_round_tripper_serde};
 pub mod batch_ports;
@@ -80,3 +80,9 @@ pub use metrics_batch::*;
 
 pub mod batch_job_info;
 pub use batch_job_info::*;
+
+pub mod batch_principal;
+pub use batch_principal::*;
+
+pub mod batch_policy_port;
+pub use batch_policy_port::*;

@@ -1,6 +1,10 @@
 //! Vocabulary of the batch context that the core and the crates below it share.
 #![warn(unused_must_use)]
 use super::*;
+use super::super::*;
+use std::time::Duration;
+use crate::s3_client::pkg::tags;
+use crate::pkg::policy::condition;
 
 use parking_lot::Mutex as PMutex;
 
@@ -39,7 +43,7 @@ pub struct BatchReplicationJobError {
 }
 
 impl BatchReplicationJobError {
-    fn new(code: &str, description: String, status: ::http::StatusCode) -> Self {
+    pub fn new(code: &str, description: String, status: ::http::StatusCode) -> Self {
         BatchReplicationJobError { code: code.to_string(), description, http_status_code: i64::from(status.as_u16()) }
     }
 
@@ -55,22 +59,6 @@ impl std::fmt::Display for BatchReplicationJobError {
 }
 
 impl std::error::Error for BatchReplicationJobError {}
-
-// batchJobPrincipal is a submitter resolved against current IAM state.
-#[derive(Clone, Default)]
-pub struct BatchJobPrincipal {
-    pub ctx: Option<Ctx>,
-    // What the evaluation reads (IAM, configuration); set by the submitter that resolves the principal.
-    pub auth: Option<AuthCtx<'static>>,
-    pub typ: String,
-    pub access_key: String,
-    pub parent_user: String,
-    pub groups: Vec<String>,
-    pub claims: HashMap<String, serde_json::Value>,
-    pub owner: bool,
-    pub temp: bool,    // evaluated as a temporary credential
-    pub service: bool, // evaluated as a service account
-}
 
 // Go embeds admin_types.RealtimeMetrics; the outer `aggregated` / `by_host` shadow the embedded ones (encoding/json keeps
 // only the outermost field of a name), so the wire object is errors, hosts, by_disk, final (embedded, field order of
@@ -255,4 +243,5 @@ impl<'de> Deserialize<'de> for RealtimeMetrics {
         })
     }
 }
+
 

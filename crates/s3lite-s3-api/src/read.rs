@@ -1,6 +1,7 @@
 //! What GetObject and HeadObject share: the request context, the authorization with the stored tags of the object, the
 //! replication trust, the range, the expiry rule applied on read, the object lock filter and the response headers.
 //! The old handlers `getObjectHandler` and `headObjectHandler` did these steps inline; here each is a function.
+use s3lite_services::cmd::IlmSlots;
 use crate::ctx::{event_params, Cx};
 use anyhow::Error;
 use http::{HeaderMap, HeaderName, HeaderValue};

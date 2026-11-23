@@ -80,7 +80,7 @@ pub fn try_decrypt_e_tag(key: &[u8], encrypted_e_tag: &str, is_sses3: bool) -> S
 
 /// Where the requested range of a decrypted object lies in the encrypted stream.
 #[derive(Default)]
-pub(crate) struct EncryptedRange {
+pub struct EncryptedRange {
     pub enc_off: i64,
     pub enc_length: i64,
     pub skip_len: i64,
@@ -90,7 +90,7 @@ pub(crate) struct EncryptedRange {
 
 /// The sum of the sizes of the parts before the current one, as plain and as encrypted.
 #[derive(Default)]
-pub(crate) struct PartCursor {
+pub struct PartCursor {
     pub plain: i64,
     pub encrypted: i64,
 }
@@ -103,7 +103,7 @@ impl PartCursor {
 
     /// The index of the part, from `first` on, that holds the offset; the cursor ends at the start of it.
     /// (The offset is validated, so it lies in the last part when no earlier one holds it.)
-    pub(crate) fn find_part(&mut self, sizes: &[i64], first: usize, offset: i64) -> usize {
+    pub fn find_part(&mut self, sizes: &[i64], first: usize, offset: i64) -> usize {
         let last = sizes.len().saturating_sub(1);
         for (index, size) in sizes.iter().copied().enumerate().take(last).skip(first) {
             if offset < self.plain + size {
@@ -116,7 +116,7 @@ impl PartCursor {
 }
 
 /// The range (decrypted offset, length) of an object of the part sizes in the encrypted stream.
-pub(crate) fn locate_encrypted_range(sizes: &[i64], off: i64, length: i64) -> EncryptedRange {
+pub fn locate_encrypted_range(sizes: &[i64], off: i64, length: i64) -> EncryptedRange {
     // Locate the part containing the start of the required range
     let mut cursor = PartCursor::default();
     let part_start = cursor.find_part(sizes, 0, off);
@@ -143,7 +143,7 @@ pub(crate) fn locate_encrypted_range(sizes: &[i64], off: i64, length: i64) -> En
 }
 
 /// The decrypted size of each part (of the object for a single part object).
-pub(crate) fn decrypted_part_sizes(info: &ObjectInfo) -> Result<Vec<i64>> {
+pub fn decrypted_part_sizes(info: &ObjectInfo) -> Result<Vec<i64>> {
     let tampered = |_| anyhow::Error::new(TamperError::ObjectTampered);
     if !info.is_multipart() {
         return Ok(vec![sio::decrypted_size(info.size as u64).map_err(tampered)? as i64]);
@@ -151,7 +151,7 @@ pub(crate) fn decrypted_part_sizes(info: &ObjectInfo) -> Result<Vec<i64>> {
     info.parts.iter().map(|part| sio::decrypted_size(part.size as u64).map(|size| size as i64).map_err(tampered)).collect()
 }
 
-pub(crate) fn encrypted_range(info: &ObjectInfo, rs: Option<&HTTPRangeSpec>) -> Result<EncryptedRange> {
+pub fn encrypted_range(info: &ObjectInfo, rs: Option<&HTTPRangeSpec>) -> Result<EncryptedRange> {
     let (_, ok) = crypto::is_encrypted(&info.user_defined);
     if !ok {
         return Err(anyhow!("Object is not encrypted"));
@@ -210,7 +210,7 @@ impl ObjectInfoEncRange for ObjectInfo {
 }
 
 // (async because decryptObjectMeta needs the KMS)
-pub(crate) type ObjectMetaDecryptFn = Arc<dyn Fn(String, Vec<u8>) -> futures::future::BoxFuture<'static, Result<Vec<u8>>> + Send + Sync>;
+pub type ObjectMetaDecryptFn = Arc<dyn Fn(String, Vec<u8>) -> futures::future::BoxFuture<'static, Result<Vec<u8>>> + Send + Sync>;
 
 // metadataEncrypter returns a function that will read data from input,
 // encrypt it using the provided key and return the result.

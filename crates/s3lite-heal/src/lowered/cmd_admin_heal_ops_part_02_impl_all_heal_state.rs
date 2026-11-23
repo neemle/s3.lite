@@ -1,6 +1,6 @@
 //! Items lowered out of `cmd/admin_heal_ops/part_02_impl_all_heal_state` so that the crates form a DAG (services split, phase A).
 
-use crate::cmd::lowered::cmd_api_errors_part_02_err_parse_invalid_context_for_wildcard_i::ErrorCodeMapExt;
+use crate::cmd::ErrorCodeMapExt;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::object::ObjectLayer;

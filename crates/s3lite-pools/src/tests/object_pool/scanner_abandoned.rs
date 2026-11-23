@@ -204,7 +204,7 @@ async fn the_heal_of_an_abandoned_folder_stops_when_the_scan_stops_healing() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn without_background_healing_an_abandoned_folder_is_left_alone() {
     let bed = bed("abandoned-no-bg", true).await;
-    bed.server.app.heal.background_heal_state.rw_mutex.write().heal_seq_map.clear();
+    bed.server.app.heal.background_heal_state().rw_mutex.write().heal_seq_map.clear();
     let old = bed.first_cache().await;
     let lost = bed.lose_alpha();
 

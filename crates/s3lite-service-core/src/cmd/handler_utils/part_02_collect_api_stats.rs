@@ -81,7 +81,7 @@ fn proxy_error_reply(ctx: &Ctx, error: APIError, req_path: &str) -> ProxiedReply
 
 // Proxy any request to an endpoint: whether it worked, and the reply of the other node (with `returnErr` the error of a
 // failed proxying is a reply as well).
-pub(crate) async fn proxy_request(pc: &ProxyCtx<'_>, head: &ReqHead, body: &Bytes, endpoint: ProxyEndpoint, return_err: bool) -> (bool, Option<ProxiedReply>) {
+pub async fn proxy_request(pc: &ProxyCtx<'_>, head: &ReqHead, body: &Bytes, endpoint: ProxyEndpoint, return_err: bool) -> (bool, Option<ProxiedReply>) {
     let ctx = pc.ctx;
     let scheme = if pc.rt.is_tls.load(Ordering::SeqCst) { "https" } else { "http" };
     // handlers::Forwarder (reqwest/http-crate based) is not used: the reverse proxy (PassHost: true, ErrorHandler below)

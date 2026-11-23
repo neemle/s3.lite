@@ -161,7 +161,7 @@ impl BatchJobPrincipal {
 
     // The mapped and the session policy of the principal; an error that says the principal has no policy is a denial.
     async fn local_policies_or_denial(&self, args: &policy::Args, use_mapped: bool, snapshot: Option<&dyn BatchPolicySnapshotHandle>, denied: &BatchJobAuthzError) -> Result<(Option<policy::Policy>, Option<policy::Policy>)> {
-        let err = match self.auth_ctx().iam.iam_sys.batch_local_policies(self, args, use_mapped, snapshot).await {
+        let err = match self.auth_ctx().iam.batch_policies().batch_local_policies(self, args, use_mapped, snapshot).await {
             Ok(policies) => return Ok(policies),
             Err(err) => err,
         };
@@ -200,7 +200,7 @@ impl BatchJobPrincipal {
         let ctx = self.ctx.clone().unwrap_or_else(|| GLOBAL_CONTEXT.clone());
         let auth = self.auth_ctx();
         let plugin = auth.iam.authz_plugin();
-        let snapshot = if plugin.is_none() && !args.is_owner { Some(auth.iam.iam_sys.batch_snapshot(&ctx).await) } else { None };
+        let snapshot = if plugin.is_none() && !args.is_owner { Some(auth.iam.batch_policies().batch_snapshot(&ctx).await) } else { None };
         let (mapped, session) = self.local_policies_or_denial(&args, plugin.is_none(), snapshot.as_deref(), &denied).await?;
         let (mapped, session, session_narrowed) = match request {
             Some(request) => drop_context_dependent_statements(mapped, session, &args, request, &denied)?,
@@ -326,6 +326,3 @@ pub fn batch_denied_reason(request: &BatchAuthzRequest) -> String {
     format!("the batch job submitter is not allowed {} on {}", request.action, resource)
 }
 
-// batchIAMLoadTimeout bounds one storage read of a lazy IAM load during
-// batch authorization, as MergePolicies bounds a policy document load.
-pub const BATCH_IAM_LOAD_TIMEOUT: Duration = Duration::from_secs(5);

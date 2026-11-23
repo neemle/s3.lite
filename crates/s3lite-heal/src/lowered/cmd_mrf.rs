@@ -7,6 +7,7 @@ use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::storage::StoragePath;
 use crate::cmd::AllHealState;
 use std::sync::Arc;
+use crate::cmd::PartialOperation;
 use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 use s3lite_types::cmd::DeleteOptions;
 use serde::Deserialize;

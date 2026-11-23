@@ -12,12 +12,12 @@ use crate::cmd::new_gauge_md;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
-pub(crate) const EXPIRY_PENDING_TASKS: &str = "expiry_pending_tasks";
-pub(crate) const TRANSITION_ACTIVE_TASKS: &str = "transition_active_tasks";
-pub(crate) const TRANSITION_PENDING_TASKS: &str = "transition_pending_tasks";
-pub(crate) const TRANSITION_MISSED_IMMEDIATE_TASKS: &str = "transition_missed_immediate_tasks";
-pub(crate) const VERSIONS_SCANNED: &str = "versions_scanned";
-pub(crate) const EXPIRY_INCOMPLETE_TOTAL: &str = "expiry_incomplete_total";
+pub const EXPIRY_PENDING_TASKS: &str = "expiry_pending_tasks";
+pub const TRANSITION_ACTIVE_TASKS: &str = "transition_active_tasks";
+pub const TRANSITION_PENDING_TASKS: &str = "transition_pending_tasks";
+pub const TRANSITION_MISSED_IMMEDIATE_TASKS: &str = "transition_missed_immediate_tasks";
+pub const VERSIONS_SCANNED: &str = "versions_scanned";
+pub const EXPIRY_INCOMPLETE_TOTAL: &str = "expiry_incomplete_total";
 
 pub static ILM_EXPIRY_PENDING_TASKS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(EXPIRY_PENDING_TASKS, "Number of pending ILM expiry tasks in the queue", &[]));
 pub static ILM_TRANSITION_ACTIVE_TASKS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(TRANSITION_ACTIVE_TASKS, "Number of active ILM transition tasks", &[]));

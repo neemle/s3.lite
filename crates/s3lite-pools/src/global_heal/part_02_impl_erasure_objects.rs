@@ -366,7 +366,7 @@ struct SetHealer<'set> {
 
 impl<'set> SetHealer<'set> {
     fn new(erasure_objects: &'set ErasureObjects, ctx: &'set Ctx, tracker: Arc<SharedHealingTracker>, results: mpsc::Sender<HealEntryResult>) -> Result<Self> {
-        let Some(sequence) = erasure_objects.deps.heal.background_heal_state.get_heal_sequence_by_token(BG_HEALING_UUID).0 else {
+        let Some(sequence) = erasure_objects.deps.heal.background_heal_state().get_heal_sequence_by_token(BG_HEALING_UUID).0 else {
             return Err(anyhow!("no local healing sequence initialized, unable to heal the drive"));
         };
         let Some(object_layer) = erasure_objects.deps.app.infra.object_layer() else {

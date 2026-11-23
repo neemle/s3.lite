@@ -47,7 +47,7 @@ pub fn get_default_opts(header: &::http::HeaderMap, metadata: Option<HashMap<Str
     Ok(options)
 }
 
-pub(crate) fn requested_part_number(request_head: &ReqHead) -> Result<i32> {
+pub fn requested_part_number(request_head: &ReqHead) -> Result<i32> {
     let text = request_head.form().get_value(xhttp::PART_NUMBER);
     if text.is_empty() {
         return Ok(0);
@@ -63,7 +63,7 @@ pub(crate) fn requested_part_number(request_head: &ReqHead) -> Result<i32> {
 }
 
 /// The version ID a request addresses: empty, the null version or a UUID.
-pub(crate) fn requested_version_id(request_head: &ReqHead, bucket: &str, object: &str) -> Result<String> {
+pub fn requested_version_id(request_head: &ReqHead, bucket: &str, object: &str) -> Result<String> {
     let version_id = request_head.form().get_value(xhttp::VERSION_ID).trim().to_string();
     if !version_id.is_empty() && version_id != NULL_VERSION_ID && uuid::Uuid::parse_str(&version_id).is_err() {
         return Err(InvalidVersionID { bucket: bucket.to_string(), object: object.to_string(), version_id, ..Default::default() }.into());

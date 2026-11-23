@@ -16,7 +16,7 @@ impl ExpiryStateHandle for ExpiryState {
             workers: self.stats.num_workers(),
         }
     }
-    fn resize_workers(self: Arc<Self>, worker_count: i32) {
+    fn set_worker_count(self: Arc<Self>, worker_count: i32) {
         ExpiryState::resize_workers(&self, worker_count)
     }
 }
@@ -31,14 +31,14 @@ impl TransitionStateHandle for TransitionState {
     fn missed_immediate_tasks(&self) -> i64 {
         TransitionState::missed_immediate_tasks(self)
     }
-    fn update_workers(self: Arc<Self>, worker_count: i32) {
+    fn set_worker_count(self: Arc<Self>, worker_count: i32) {
         TransitionState::update_workers(&self, worker_count)
     }
 }
 
 #[async_trait::async_trait]
 impl LifecycleSysHandle for LifecycleSys {
-    async fn get_value(&self, bucket_name: &str) -> Result<crate::internal::bucket::lifecycle::Lifecycle> {
+    async fn get_value(&self, bucket_name: &str) -> anyhow::Result<crate::internal::bucket::lifecycle::Lifecycle> {
         LifecycleSys::get_value(self, bucket_name).await
     }
     fn trace(&self, object: ObjectInfo) -> LifecycleTrace {

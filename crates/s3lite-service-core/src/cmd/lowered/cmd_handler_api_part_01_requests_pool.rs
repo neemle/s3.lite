@@ -59,7 +59,7 @@ pub struct ApiConfig {
 }
 
 // How many API requests one node serves at once: the configured maximum shared over the nodes, or what the memory allows.
-pub(crate) fn requests_max_per_node(app: &AppState, cfg: &api::Config, set_drive_counts: &[isize], legacy: bool) -> i64 {
+pub fn requests_max_per_node(app: &AppState, cfg: &api::Config, set_drive_counts: &[isize], legacy: bool) -> i64 {
     if cfg.requests_max > 0 {
         return cfg.requests_max / total_node_count(&app.rt) as i64;
     }
@@ -202,7 +202,7 @@ impl ApiConfigFields {
         fields.object_max_versions
     }
 
-    pub(crate) fn resize_requests_pool(&mut self, capacity: usize) {
+    pub fn resize_requests_pool(&mut self, capacity: usize) {
         if self.requests_pool.as_ref().map_or(0, |pool| pool.cap()) != capacity {
             // Only replace if needed.
             // Existing requests will use the previous limit,
@@ -213,7 +213,7 @@ impl ApiConfigFields {
         }
     }
 
-    pub(crate) fn apply_replication(&mut self, app: &AppState, cfg: &api::Config) {
+    pub fn apply_replication(&mut self, app: &AppState, cfg: &api::Config) {
         if let Some(replication_pool) = app.repl.replication_pool.get_non_blocking()
             && (cfg.replication_priority != self.replication_priority || cfg.replication_max_workers != self.replication_max_workers || cfg.replication_max_l_workers != self.replication_max_l_workers) {
                 replication_pool.resize_worker_priority(&cfg.replication_priority, cfg.replication_max_workers as usize, cfg.replication_max_l_workers as usize);
@@ -223,7 +223,7 @@ impl ApiConfigFields {
         self.replication_max_l_workers = cfg.replication_max_l_workers;
     }
 
-    pub(crate) fn apply_stale_uploads_cleanup_interval(&mut self, app: &AppState, interval: SignedDuration) {
+    pub fn apply_stale_uploads_cleanup_interval(&mut self, app: &AppState, interval: SignedDuration) {
         if self.stale_uploads_cleanup_interval != interval {
             self.stale_uploads_cleanup_interval = interval;
 
@@ -308,7 +308,7 @@ impl ApiConfig {
 
         // N B api.transition_workers will be deprecated
         if let Some(transition_state) = app.ilm.transition_state.as_ref() {
-            transition_state.update_workers(cfg.transition_workers as i32);
+            transition_state.set_worker_count(cfg.transition_workers as i32);
         }
         fields.transition_workers = cfg.transition_workers;
 

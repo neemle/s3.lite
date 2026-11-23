@@ -1,5 +1,6 @@
 
 
+
 use std::collections::HashMap;
 use crate::cmd::PEER_REST_RESTORE_CAPABILITY;
 use s3lite_rpc_client::cmd::PeerOfflineError;
@@ -17,19 +18,19 @@ use async_trait::async_trait;
 use s3lite_ctx::Ctx;
 
 // nativeRestoreCapability is the native restore protocol this server speaks.
-pub(crate) const NATIVE_RESTORE_CAPABILITY: &str = "2";
+pub const NATIVE_RESTORE_CAPABILITY: &str = "2";
 
 // restoreCapabilityTTL bounds how long a positive answer is reused while
 // no server reconnected.
-pub(crate) const RESTORE_CAPABILITY_TTL: Duration = Duration::from_secs(10);
+pub const RESTORE_CAPABILITY_TTL: Duration = Duration::from_secs(10);
 
 // restoreCapabilityTimeout bounds the question to each server.
-pub(crate) const RESTORE_CAPABILITY_TIMEOUT: Duration = Duration::from_secs(5);
+pub const RESTORE_CAPABILITY_TIMEOUT: Duration = Duration::from_secs(5);
 
 // nativeRestoreUnreachableError is errNativeRestorePeerUnreachable naming
 // the server.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct NativeRestoreUnreachableError {
+pub struct NativeRestoreUnreachableError {
     pub server: String,
 }
 
@@ -61,21 +62,21 @@ pub trait RestoreCapabilityPeer: Send + Sync {
     async fn restore_capability(&self, ctx: &Ctx) -> Result<String>;
 }
 
-pub(crate) struct RestorePeerClient {
+pub struct RestorePeerClient {
     pub peer_rest_client: Arc<PeerRESTClient>,
 }
 
 // restoreCapabilityGate decides whether native restore may run, caching a
 // positive answer for restoreCapabilityTTL while the connections to all
 // servers stay the same. A negative answer is not cached.
-pub(crate) struct RestoreCapabilityGate {
+pub struct RestoreCapabilityGate {
     pub peers: Box<dyn Fn(&NotifyState) -> Vec<Arc<dyn RestoreCapabilityPeer>> + Send + Sync>,
 
     pub turn: tokio::sync::Semaphore, // one check at a time (chan struct{} of capacity 1)
     pub state: parking_lot::Mutex<(Option<std::time::Instant>, Vec<String>)>, // checked, keys
 }
 
-pub(crate) fn notification_restore_peers(notify: &NotifyState) -> Vec<Arc<dyn RestoreCapabilityPeer>> {
+pub fn notification_restore_peers(notify: &NotifyState) -> Vec<Arc<dyn RestoreCapabilityPeer>> {
     let Some(sys) = notify.notification_sys.as_ref() else { return Vec::new() };
     sys.peer_clients().iter().map(|client| Arc::new(RestorePeerClient { peer_rest_client: client.clone() }) as Arc<dyn RestoreCapabilityPeer>).collect()
 }
@@ -88,7 +89,7 @@ pub async fn native_restore_available(ilm: &IlmState, notify: &NotifyState, ctx:
 }
 
 /// The key of the current connection to each peer; a peer that is not connected is an error that names it.
-pub(crate) fn connection_keys(peers: &[Arc<dyn RestoreCapabilityPeer>]) -> Result<Vec<String>> {
+pub fn connection_keys(peers: &[Arc<dyn RestoreCapabilityPeer>]) -> Result<Vec<String>> {
     peers
         .iter()
         .map(|peer| match peer.restore_connection() {
@@ -99,7 +100,7 @@ pub(crate) fn connection_keys(peers: &[Arc<dyn RestoreCapabilityPeer>]) -> Resul
 }
 
 /// Asks every peer, concurrently, whether it speaks the native restore protocol.
-pub(crate) async fn ask_peers(peers: &[Arc<dyn RestoreCapabilityPeer>], ctx: &Ctx) -> Vec<bool> {
+pub async fn ask_peers(peers: &[Arc<dyn RestoreCapabilityPeer>], ctx: &Ctx) -> Vec<bool> {
     let answers: Arc<parking_lot::Mutex<Vec<bool>>> = Arc::new(parking_lot::Mutex::new(vec![false; peers.len()]));
     let mut questions = Vec::new();
     for (peer_index, peer) in peers.iter().enumerate() {
@@ -118,12 +119,12 @@ pub(crate) async fn ask_peers(peers: &[Arc<dyn RestoreCapabilityPeer>], ctx: &Ct
 
 impl RestoreCapabilityGate {
     /// Whether a positive answer for the same connections is still fresh.
-    pub(crate) fn answer_is_fresh(&self, keys: &[String]) -> bool {
+    pub fn answer_is_fresh(&self, keys: &[String]) -> bool {
         let state = self.state.lock();
         state.0.is_some_and(|checked| checked.elapsed() < RESTORE_CAPABILITY_TTL && keys == state.1)
     }
 
-    pub(crate) async fn check(&self, notify: &NotifyState, ctx: &Ctx) -> Result<()> {
+    pub async fn check(&self, notify: &NotifyState, ctx: &Ctx) -> Result<()> {
         // One deadline covers the wait for another check and the questions.
         let ctx = ctx.with_timeout(RESTORE_CAPABILITY_TIMEOUT);
         let deadline = ctx.clone();
@@ -162,7 +163,7 @@ impl RestoreCapabilityGate {
 
 // Why a native restore is unavailable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub(crate) enum NativeRestoreError {
+pub enum NativeRestoreError {
     /// errNativeRestoreUnavailable is the refusal of a native restore. The gate
     /// returns an error that wraps it and names the reason, so that an operator
     /// looks for a server that is not connected, not for an older binary.

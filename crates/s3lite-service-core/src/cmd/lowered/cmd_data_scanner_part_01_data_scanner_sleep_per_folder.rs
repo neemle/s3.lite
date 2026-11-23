@@ -4,4 +4,4 @@
 
 pub const HEAL_DELETE_DANGLING: bool = true;
 
-pub(crate) const HEAL_OBJECT_SELECT_PROB: u32 = 1024; // Overall probability of a file being scanned; one in n.
+pub const HEAL_OBJECT_SELECT_PROB: u32 = 1024; // Overall probability of a file being scanned; one in n.

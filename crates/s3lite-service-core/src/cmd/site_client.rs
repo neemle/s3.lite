@@ -15,7 +15,7 @@ pub struct SiteClient {
 }
 
 /// The error of a failed call: the message of the status and the transport errors behind it.
-pub(crate) fn rpc_err(status: tonic::Status) -> anyhow::Error {
+pub fn rpc_err(status: tonic::Status) -> anyhow::Error {
     let mut msg = status.message().to_string();
     let mut source = std::error::Error::source(&status);
     while let Some(err) = source {
@@ -132,7 +132,7 @@ fn site_tls_config(app: &AppState) -> Arc<rustls::ClientConfig> {
     Arc::new(crate::internal::http::roots_client_config(roots))
 }
 
-pub(crate) fn time_to_pb(t: &Timestamp) -> pb::Time {
+pub fn time_to_pb(t: &Timestamp) -> pb::Time {
     pb::Time { seconds: t.unix(), nanos: t.timestamp_subsec_nanos() }
 }
 
@@ -140,7 +140,7 @@ pub fn time_from_pb(t: Option<pb::Time>) -> Timestamp {
     t.map_or_else(Timestamp::default, |t| Timestamp::from_secs_nanos(t.seconds, i64::from(t.nanos)))
 }
 
-pub(crate) fn peer_info_to_pb(p: &admin_types::PeerInfo) -> pb::PeerInfo {
+pub fn peer_info_to_pb(p: &admin_types::PeerInfo) -> pb::PeerInfo {
     pb::PeerInfo {
         endpoint: p.endpoint.clone(),
         name: p.name.clone(),
@@ -151,7 +151,7 @@ pub(crate) fn peer_info_to_pb(p: &admin_types::PeerInfo) -> pb::PeerInfo {
     }
 }
 
-pub(crate) fn peer_info_from_pb(p: pb::PeerInfo) -> admin_types::PeerInfo {
+pub fn peer_info_from_pb(p: pb::PeerInfo) -> admin_types::PeerInfo {
     let bw = p.default_bandwidth.unwrap_or_default();
     admin_types::PeerInfo {
         endpoint: p.endpoint,
@@ -163,15 +163,15 @@ pub(crate) fn peer_info_from_pb(p: pb::PeerInfo) -> admin_types::PeerInfo {
     }
 }
 
-pub(crate) fn peers_to_pb(peers: &HashMap<String, admin_types::PeerInfo>) -> HashMap<String, pb::PeerInfo> {
+pub fn peers_to_pb(peers: &HashMap<String, admin_types::PeerInfo>) -> HashMap<String, pb::PeerInfo> {
     peers.iter().map(|(id, p)| (id.clone(), peer_info_to_pb(p))).collect()
 }
 
-pub(crate) fn peers_from_pb(peers: HashMap<String, pb::PeerInfo>) -> HashMap<String, admin_types::PeerInfo> {
+pub fn peers_from_pb(peers: HashMap<String, pb::PeerInfo>) -> HashMap<String, admin_types::PeerInfo> {
     peers.into_iter().map(|(id, p)| (id, peer_info_from_pb(p))).collect()
 }
 
-pub(crate) fn join_to_pb(r: &admin_types::SRPeerJoinReq) -> pb::JoinRequest {
+pub fn join_to_pb(r: &admin_types::SRPeerJoinReq) -> pb::JoinRequest {
     pb::JoinRequest {
         svc_acct_access_key: r.svc_acct_access_key.clone(),
         svc_acct_secret_key: r.svc_acct_secret_key.clone(),
@@ -181,7 +181,7 @@ pub(crate) fn join_to_pb(r: &admin_types::SRPeerJoinReq) -> pb::JoinRequest {
     }
 }
 
-pub(crate) fn join_from_pb(r: pb::JoinRequest) -> admin_types::SRPeerJoinReq {
+pub fn join_from_pb(r: pb::JoinRequest) -> admin_types::SRPeerJoinReq {
     admin_types::SRPeerJoinReq {
         svc_acct_access_key: r.svc_acct_access_key,
         svc_acct_secret_key: r.svc_acct_secret_key,
@@ -191,7 +191,7 @@ pub(crate) fn join_from_pb(r: pb::JoinRequest) -> admin_types::SRPeerJoinReq {
     }
 }
 
-pub(crate) fn status_opts_to_pb(o: &admin_types::SRStatusOptions) -> pb::MetaInfoRequest {
+pub fn status_opts_to_pb(o: &admin_types::SRStatusOptions) -> pb::MetaInfoRequest {
     pb::MetaInfoRequest {
         buckets: o.buckets,
         policies: o.policies,
@@ -206,7 +206,7 @@ pub(crate) fn status_opts_to_pb(o: &admin_types::SRStatusOptions) -> pb::MetaInf
     }
 }
 
-pub(crate) fn status_opts_from_pb(o: pb::MetaInfoRequest) -> admin_types::SRStatusOptions {
+pub fn status_opts_from_pb(o: pb::MetaInfoRequest) -> admin_types::SRStatusOptions {
     admin_types::SRStatusOptions {
         buckets: o.buckets,
         policies: o.policies,

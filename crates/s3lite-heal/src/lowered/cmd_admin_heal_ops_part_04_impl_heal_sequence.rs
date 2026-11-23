@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/admin_heal_ops/part_04_impl_heal_sequence` so that the crates form a DAG (services split, phase A).
 
+use crate::heal_ports::HealSlots;
 use s3lite_ports::ports::object::ObjectLayer;
 use std::sync::Arc;
 use crate::cmd::BG_HEALING_UUID;
@@ -260,7 +261,7 @@ impl HealSequence {
     // Puts the task in the queue without waiting for room or for the result.
     pub(crate) fn try_queue_heal_task(&self, task: HealTask) {
         // Err: task queue is full, no more workers, we shall move on and heal later.
-        let _ = self.heal.background_heal_routine.tasks.try_send(task);
+        let _ = self.heal.background_heal_routine().tasks.try_send(task);
     }
 
     // The heal result of a task becomes a result item for the client: failures and quorum loss are described in its detail.
@@ -323,8 +324,9 @@ impl HealSequence {
         // even if we aren't listening.
         let (response_sender, response_receiver) = mpsc::channel::<HealResult>(1);
         task.resp_ch = Some(response_sender);
+        let routine = self.heal.background_heal_routine();
         tokio::select! {
-            _queued = self.heal.background_heal_routine.tasks.send(task) => {}
+            _queued = routine.tasks.send(task) => {}
             _ = self.ctx.cancelled() => {
                 return Ok(());
             }

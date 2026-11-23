@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use crate::cmd::ScannerMetric;
 use s3lite_admin_types as admin_types;
 
-pub(crate) fn scanner_trace(metric: ScannerMetric, start_time: std::time::SystemTime, duration: Duration, path: &str, custom: HashMap<String, String>) -> admin_types::TraceInfo {
+pub fn scanner_trace(metric: ScannerMetric, start_time: std::time::SystemTime, duration: Duration, path: &str, custom: HashMap<String, String>) -> admin_types::TraceInfo {
     admin_types::TraceInfo {
         trace_type: admin_types::TRACE_SCANNER,
         time: start_time.into(),

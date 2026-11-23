@@ -1,5 +1,6 @@
 //! What a successful write answers and announces: the response headers (`setPutObjHeaders`, SSE echo, checksums), the
 //! object-created events with the many-versions notice, and the replication of the written object.
+use s3lite_services::cmd::IlmSlots;
 use crate::ctx::event_params;
 use crate::reply::Sink;
 use crate::write::Write;

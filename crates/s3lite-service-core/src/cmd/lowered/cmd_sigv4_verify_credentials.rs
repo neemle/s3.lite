@@ -40,7 +40,7 @@ pub async fn check_key_valid(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str, access_
 }
 
 /// The account of an access key: the root account or an IAM account (a disabled one is not usable).
-pub(crate) async fn account(auth: &AuthCtx<'_>, ctx: &Ctx, access_key: &str) -> Verdict<auth::Credentials> {
+pub async fn account(auth: &AuthCtx<'_>, ctx: &Ctx, access_key: &str) -> Verdict<auth::Credentials> {
     let root = auth.iam.active_cred.read().clone();
     if root.access_key == access_key {
         return Ok(root);
@@ -57,7 +57,7 @@ pub(crate) async fn account(auth: &AuthCtx<'_>, ctx: &Ctx, access_key: &str) -> 
 
 /// Whether the account is the owner: the root account or one of its (non-replicator) accounts, unless a session policy
 /// narrows it. Root access may be turned off.
-pub(crate) fn owner_of(auth: &AuthCtx<'_>, cred: &auth::Credentials, claims: Option<&HashMap<String, serde_json::Value>>) -> Verdict<bool> {
+pub fn owner_of(auth: &AuthCtx<'_>, cred: &auth::Credentials, claims: Option<&HashMap<String, serde_json::Value>>) -> Verdict<bool> {
     let root = auth.iam.active_cred.read().access_key.clone();
     let owner = cred.access_key == root || (cred.parent_user == root && cred.access_key != SITE_REPLICATOR_SVC_ACC);
     if owner && !auth.cfg.api_config.permit_root_access() {
@@ -67,7 +67,7 @@ pub(crate) fn owner_of(auth: &AuthCtx<'_>, cred: &auth::Credentials, claims: Opt
 }
 
 /// The rule of the session token of an account that the token itself breaks, if any.
-pub(crate) fn token_rule_broken(token: &str, cred: &auth::Credentials) -> Option<APIErrorCode> {
+pub fn token_rule_broken(token: &str, cred: &auth::Credentials) -> Option<APIErrorCode> {
     let (temp, service) = (cred.is_temp(), cred.is_service_account());
     let same = bool::from(token.as_bytes().ct_eq(cred.session_token.as_bytes()));
     let rules = [
@@ -84,7 +84,7 @@ pub(crate) fn token_rule_broken(token: &str, cred: &auth::Credentials) -> Option
 
 /// The key that signed the token of an account: the root secret, or the signing key of the site replication for the accounts
 /// it replicates. A service account signs its own token.
-pub(crate) fn token_secret(auth: &AuthCtx<'_>, cred: &auth::Credentials) -> Result<String> {
+pub fn token_secret(auth: &AuthCtx<'_>, cred: &auth::Credentials) -> Result<String> {
     let (root_key, mut secret) = {
         let root = auth.iam.active_cred.read();
         (root.access_key.clone(), root.secret_key.clone())

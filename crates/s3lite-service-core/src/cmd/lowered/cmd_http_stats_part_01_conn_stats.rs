@@ -103,7 +103,7 @@ pub struct BucketHTTPAPIStats {
 }
 
 impl BucketHTTPAPIStats {
-    pub(crate) fn count_response(&self, api: &str, response_class: ResponseClass) {
+    pub fn count_response(&self, api: &str, response_class: ResponseClass) {
         match response_class {
             ResponseClass::Unrecorded => {}
             ResponseClass::Canceled => self.total_s3_canceled.inc(api),

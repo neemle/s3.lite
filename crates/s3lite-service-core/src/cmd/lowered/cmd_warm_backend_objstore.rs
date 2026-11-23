@@ -27,7 +27,7 @@ use tokio::io::AsyncRead;
 pub const CHUNK: usize = 8 << 20;
 
 /// Parts of one upload that are in flight at the same time.
-pub(crate) const UPLOAD_CONCURRENCY: usize = 4;
+pub const UPLOAD_CONCURRENCY: usize = 4;
 
 /// A tier bucket (container) of a cloud object store, below an optional prefix. `StorageClass` is what uploads are stored as
 /// (empty: the default of the store).
@@ -45,11 +45,11 @@ pub fn tier_retry_config() -> object_store::RetryConfig {
 }
 
 /// The HTTP client options of the cloud clients: no total request timeout (objects can be large), 30 s to connect.
-pub(crate) fn tier_client_options() -> object_store::ClientOptions {
+pub fn tier_client_options() -> object_store::ClientOptions {
     object_store::ClientOptions::new().with_timeout_disabled().with_connect_timeout(Duration::from_secs(30))
 }
 
-pub(crate) async fn read_chunk(reader: &mut (dyn AsyncRead + Unpin + Send), n: usize) -> Result<Vec<u8>> {
+pub async fn read_chunk(reader: &mut (dyn AsyncRead + Unpin + Send), n: usize) -> Result<Vec<u8>> {
     let mut buffer = Vec::with_capacity(n.min(CHUNK));
     reader.take(n as u64).read_to_end(&mut buffer).await?;
     Ok(buffer)
@@ -68,7 +68,7 @@ impl CloudTier {
     }
 
     // the user metadata and the storage class (the Azure access tier) of an upload
-    pub(crate) fn attributes(&self, meta: HashMap<String, String>) -> Attributes {
+    pub fn attributes(&self, meta: HashMap<String, String>) -> Attributes {
         let mut attrs = Attributes::new();
         for (k, value) in meta {
             attrs.insert(Attribute::Metadata(k.into()), AttributeValue::from(value));
@@ -101,7 +101,7 @@ impl CloudTier {
         Ok(res.version.unwrap_or_default())
     }
 
-    pub(crate) async fn put_multipart(
+    pub async fn put_multipart(
         &self,
         path: &StorePath,
         attributes: Attributes,

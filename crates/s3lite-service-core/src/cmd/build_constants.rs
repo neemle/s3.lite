@@ -35,7 +35,7 @@ pub const RELEASE_TAG: &str = "DEVELOPMENT.GOGET";
 pub const COMMIT_ID: &str = "DEVELOPMENT.GOGET";
 
 /// CopyrightYear - dynamic value of the copyright end year
-pub(crate) const COPYRIGHT_YEAR: &str = "0000";
+pub const COPYRIGHT_YEAR: &str = "0000";
 
 /// SrvStoreName - s3.lite product name. The identifier is retained to avoid a
 /// source-only rename across compatibility-sensitive code.

@@ -177,7 +177,7 @@ impl DriveConnector {
             }
         };
         if disk.is_local() && disk.healing().is_some_and(|tracker| !tracker.finished) {
-            deps.heal.background_heal_state.push_heal_local_disks(&[disk.endpoint()]);
+            deps.heal.background_heal_state().push_heal_local_disks(&[disk.endpoint()]);
         }
         self.place(disk, &format);
     }
@@ -186,7 +186,7 @@ impl DriveConnector {
         let deps = &self.erasure_sets.deps;
         let unformatted = s3lite_errkit::has(error, &StorageError::UnformattedDisk) || error.chain().any(|cause| cause.to_string() == StorageError::UnformattedDisk.to_string());
         if self.endpoint.is_local && unformatted {
-            deps.heal.background_heal_state.push_heal_local_disks(&[self.endpoint.clone()]);
+            deps.heal.background_heal_state().push_heal_local_disks(&[self.endpoint.clone()]);
         } else if !s3lite_errkit::has(error, &StorageError::DriveIsRoot) && self.log {
             print_endpoint_error(deps.rt, &self.endpoint, error, true);
         }

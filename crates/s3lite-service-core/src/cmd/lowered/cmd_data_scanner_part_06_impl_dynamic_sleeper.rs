@@ -13,7 +13,7 @@ use s3lite_ctx::Ctx;
 
 /// The func returned by `dynamicSleeper.Timer`: awaiting it sleeps for the time elapsed since the timer started.
 /// Resolves to the time it yielded (`None` when the sleep was cut short or too small to sleep).
-pub(crate) type SleeperWait = futures::future::BoxFuture<'static, Option<Duration>>;
+pub type SleeperWait = futures::future::BoxFuture<'static, Option<Duration>>;
 
 impl DynamicSleeper {
     // Timer returns a timer that has started.
@@ -53,7 +53,7 @@ impl DynamicSleeper {
     }
 
     /// Sleeps for the time. Returns the outcome of `sleep`, or none when the factor was updated before the time elapsed.
-    pub(crate) async fn wait_for(ctx: &Ctx, want_sleep: Duration, cycle: &tokio::sync::Notify) -> Option<Option<Duration>> {
+    pub async fn wait_for(ctx: &Ctx, want_sleep: Duration, cycle: &tokio::sync::Notify) -> Option<Option<Duration>> {
         let timer = tokio::time::sleep(want_sleep);
         tokio::pin!(timer);
         let notified = cycle.notified();
@@ -84,7 +84,7 @@ impl DynamicSleeper {
 pub const ILM_EXPIRY: &str = "ilm:expiry";
 
 // ILMFreeVersionDelete - audit trail for ILM free-version delete
-pub(crate) const ILM_FREE_VERSION_DELETE: &str = "ilm:free-version-delete";
+pub const ILM_FREE_VERSION_DELETE: &str = "ilm:free-version-delete";
 
 // ILMTransition - audit trail for ILM transitioning.
 pub const ILM_TRANSITION: &str = " ilm:transition";

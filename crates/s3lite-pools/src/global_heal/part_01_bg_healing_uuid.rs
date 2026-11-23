@@ -12,7 +12,7 @@ use s3lite_config::internal::config::storageclass;
 
 // getLocalBackgroundHealStatus will return the heal status of the local node
 pub async fn get_local_background_heal_status(heal: &HealState, ctx: &Ctx, object_layer: Option<Arc<dyn ObjectLayer>>) -> (admin_types::BgHealState, bool) {
-    let Some(sequence) = heal.background_heal_state.get_heal_sequence_by_token(BG_HEALING_UUID).0 else {
+    let Some(sequence) = heal.background_heal_state().get_heal_sequence_by_token(BG_HEALING_UUID).0 else {
         return (admin_types::BgHealState::default(), false);
     };
 
@@ -22,7 +22,7 @@ pub async fn get_local_background_heal_status(heal: &HealState, ctx: &Ctx, objec
     };
 
     let Some(object_layer) = object_layer else {
-        let healing = heal.background_heal_state.get_local_healing_disks();
+        let healing = heal.background_heal_state().get_local_healing_disks();
         status.heal_disks.extend(healing.values().map(|disk| disk.endpoint.clone()));
         return (status, true);
     };

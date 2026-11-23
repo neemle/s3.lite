@@ -57,7 +57,7 @@ pub fn admin_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) 
     logger::log_if(ctx, "admin", error, err_kind);
 }
 
-pub(crate) fn auth_n_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+pub fn auth_n_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_if(ctx, "authN", error, err_kind);
 }
@@ -111,7 +111,7 @@ pub fn batch_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) 
     logger::log_if(ctx, "batch", error, err_kind);
 }
 
-pub(crate) fn batch_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+pub fn batch_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_once_if(ctx, "batch", error, id, err_kind);
 }
@@ -137,7 +137,7 @@ pub fn internal_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, e
     logger::subsys_log_once_if(ctx, logger::Subsys::INTERNAL, error, id, err_kind);
 }
 
-pub(crate) fn transition_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+pub fn transition_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_if(ctx, "transition", error, err_kind);
 }
@@ -152,7 +152,7 @@ pub fn config_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err
     logger::log_once_if(ctx, "config", error, id, err_kind);
 }
 
-pub(crate) fn config_log_once_console_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+pub fn config_log_once_console_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_once_console_if(ctx, "config", error, id, err_kind);
 }
@@ -167,12 +167,12 @@ pub fn scanner_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, er
     logger::log_once_if(ctx, "scanner", error, id, err_kind);
 }
 
-pub(crate) fn ilm_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+pub fn ilm_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_once_if(ctx, "ilm", error, id, err_kind);
 }
 
-pub(crate) fn enc_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+pub fn enc_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     logger::subsys_log_if(ctx, logger::Subsys::ENCRYPTION, error, err_kind);
 }
 
@@ -224,7 +224,7 @@ pub fn sts_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     logger::log_if(ctx, "sts", error, err_kind);
 }
 
-pub(crate) fn tier_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
+pub fn tier_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_if(ctx, "tier", error, err_kind);
 }

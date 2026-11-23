@@ -151,7 +151,7 @@ fn open_sealed_meta(key: &[u8], base_key: &str, input: &[u8]) -> Result<Vec<u8>>
 // decryptObjectMetaNoHeader: `ObjectInfo::metadataDecrypter` for a caller that holds no request header, run to completion
 // (the port `MetaDecrypter` of s3lite-types is synchronous, see `ObjectInfo::decryptStoredPartsChecksumsWith`).
 // `ssecKey` is the customer key of an SSE-C object or empty.
-pub(crate) fn decrypt_object_meta_no_header(config: &ConfigState, oi: &ObjectInfo, ssec_key: &[u8], base_key: &str, input: Vec<u8>) -> Result<Vec<u8>> {
+pub fn decrypt_object_meta_no_header(config: &ConfigState, oi: &ObjectInfo, ssec_key: &[u8], base_key: &str, input: Vec<u8>) -> Result<Vec<u8>> {
     if input.is_empty() {
         return Ok(input);
     }

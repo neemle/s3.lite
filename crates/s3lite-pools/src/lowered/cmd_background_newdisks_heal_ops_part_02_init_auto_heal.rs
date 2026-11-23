@@ -1,7 +1,8 @@
 //! Items lowered out of `cmd/background_newdisks_heal_ops/part_02_init_auto_heal` so that the crates form a DAG (services split, phase A).
 
+use s3lite_heal::HealSlots;
 use crate::cmd::{DataUsageCacheIO, DataUsageCacheUsage};
-use crate::cmd::lowered::cmd_background_newdisks_heal_ops_part_01_default_monitor_new_disk_interval::HealingTrackerPersist;
+use crate::cmd::HealingTrackerPersist;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
@@ -57,7 +58,7 @@ pub async fn init_auto_heal(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
     let heal = pools.deps.heal;
     init_background_healing(pools.deps.app, ctx, obj_api.clone()).await; // start quick background healing
     if env::get_value("_S3LITE_AUTO_DRIVE_HEALING", config::ENABLE_ON) == config::ENABLE_ON {
-        heal.background_heal_state.push_heal_local_disks(&get_local_disks_to_heal(&pools.deps.drives, pools.deps.rt).await);
+        heal.background_heal_state().push_heal_local_disks(&get_local_disks_to_heal(&pools.deps.drives, pools.deps.rt).await);
         spawn_disk_monitor(ctx, obj_api.clone());
     }
     spawn_mrf_routines(ctx, obj_api.clone(), pools);
@@ -80,11 +81,11 @@ pub(crate) fn spawn_mrf_routines(ctx: &Ctx, _obj_api: Arc<dyn ObjectLayer>, pool
     let meta_dir = sys.meta().to_string();
     spawn_supervised("MRF persistence", ctx.to_token(), move || {
         let (drives, sys) = (drives.clone(), sys.clone());
-        async move { heal.mrf_state.start_mrf_persistence(&drives, &sys).await }
+        async move { heal.mrf_state().start_mrf_persistence(&drives, &sys).await }
     });
     spawn_supervised("MRF heal routine", ctx.to_token(), move || {
-        let (background_heal, meta_dir) = (heal.background_heal_state.clone(), meta_dir.clone());
-        async move { heal.mrf_state.heal_routine(background_heal, &meta_dir).await }
+        let (background_heal, meta_dir) = (heal.background_heal_state().clone(), meta_dir.clone());
+        async move { heal.mrf_state().heal_routine(background_heal, &meta_dir).await }
     });
 }
 
@@ -303,7 +304,7 @@ impl FreshDiskHealing<'_> {
 
 // One tick of the monitor: the replaced disks are formatted and a heal is started for each.
 pub async fn heal_replaced_disks(ctx: &Ctx, erasure_server_pools: &ErasureServerPools) {
-    let heal_disks = erasure_server_pools.deps.heal.background_heal_state.get_heal_local_disk_endpoints();
+    let heal_disks = erasure_server_pools.deps.heal.background_heal_state().get_heal_local_disk_endpoints();
     if heal_disks.is_empty() {
         return;
     }
@@ -324,11 +325,11 @@ pub async fn heal_replaced_disks(ctx: &Ctx, erasure_server_pools: &ErasureServer
 pub(crate) fn spawn_fresh_disk_healing(ctx: Ctx, erasure_server_pools: Arc<ErasureServerPools>, disk: Endpoint) {
     let heal = erasure_server_pools.deps.heal;
     tokio::spawn(async move {
-        heal.background_heal_state.set_disk_healing_status(disk.clone(), true);
+        heal.background_heal_state().set_disk_healing_status(disk.clone(), true);
         match heal_fresh_disk(&ctx, &erasure_server_pools, disk.clone()).await {
-            Ok(()) => heal.background_heal_state.pop_heal_local_disks(&[disk]),
+            Ok(()) => heal.background_heal_state().pop_heal_local_disks(&[disk]),
             Err(error) => {
-                heal.background_heal_state.set_disk_healing_status(disk.clone(), false);
+                heal.background_heal_state().set_disk_healing_status(disk.clone(), false);
                 let timed_out = s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some();
                 let canceled = error_chain_has(&error, "context canceled");
                 if !canceled && !timed_out && !s3lite_errkit::has(&error, &AutoHealError::RetryHealing) {

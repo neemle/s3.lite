@@ -4,50 +4,50 @@ use crate::cmd::DriveIOStatMetrics;
 use crate::cmd::MetricValues;
 use s3lite_admin_types as admin_types;
 
-pub(crate) const DRIVE_HEALTH_OFFLINE: f64 = 0.0;
+pub const DRIVE_HEALTH_OFFLINE: f64 = 0.0;
 
-pub(crate) const DRIVE_HEALTH_ONLINE: f64 = 1.0;
+pub const DRIVE_HEALTH_ONLINE: f64 = 1.0;
 
-pub(crate) const DRIVE_HEALTH_HEALING: f64 = 2.0;
+pub const DRIVE_HEALTH_HEALING: f64 = 2.0;
 
-pub(crate) const DRIVE_USED_BYTES: &str = "used_bytes";
+pub const DRIVE_USED_BYTES: &str = "used_bytes";
 
-pub(crate) const DRIVE_FREE_BYTES: &str = "free_bytes";
+pub const DRIVE_FREE_BYTES: &str = "free_bytes";
 
-pub(crate) const DRIVE_TOTAL_BYTES: &str = "total_bytes";
+pub const DRIVE_TOTAL_BYTES: &str = "total_bytes";
 
-pub(crate) const DRIVE_USED_INODES: &str = "used_inodes";
+pub const DRIVE_USED_INODES: &str = "used_inodes";
 
-pub(crate) const DRIVE_FREE_INODES: &str = "free_inodes";
+pub const DRIVE_FREE_INODES: &str = "free_inodes";
 
-pub(crate) const DRIVE_TOTAL_INODES: &str = "total_inodes";
+pub const DRIVE_TOTAL_INODES: &str = "total_inodes";
 
-pub(crate) const DRIVE_TIMEOUT_ERRORS_TOTAL: &str = "timeout_errors_total";
+pub const DRIVE_TIMEOUT_ERRORS_TOTAL: &str = "timeout_errors_total";
 
-pub(crate) const DRIVE_IO_ERRORS_TOTAL: &str = "io_errors_total";
+pub const DRIVE_IO_ERRORS_TOTAL: &str = "io_errors_total";
 
-pub(crate) const DRIVE_AVAILABILITY_ERRORS_TOTAL: &str = "availability_errors_total";
+pub const DRIVE_AVAILABILITY_ERRORS_TOTAL: &str = "availability_errors_total";
 
-pub(crate) const DRIVE_WAITING_IO: &str = "waiting_io";
+pub const DRIVE_WAITING_IO: &str = "waiting_io";
 
-pub(crate) const DRIVE_API_LATENCY_MICROS: &str = "api_latency_micros";
+pub const DRIVE_API_LATENCY_MICROS: &str = "api_latency_micros";
 
-pub(crate) const DRIVE_HEALTH: &str = "health";
+pub const DRIVE_HEALTH: &str = "health";
 
 // iostat related
-pub(crate) const DRIVE_READS_PER_SEC: &str = "reads_per_sec";
+pub const DRIVE_READS_PER_SEC: &str = "reads_per_sec";
 
-pub(crate) const DRIVE_READS_KB_PER_SEC: &str = "reads_kb_per_sec";
+pub const DRIVE_READS_KB_PER_SEC: &str = "reads_kb_per_sec";
 
-pub(crate) const DRIVE_READS_AWAIT: &str = "reads_await";
+pub const DRIVE_READS_AWAIT: &str = "reads_await";
 
-pub(crate) const DRIVE_WRITES_PER_SEC: &str = "writes_per_sec";
+pub const DRIVE_WRITES_PER_SEC: &str = "writes_per_sec";
 
-pub(crate) const DRIVE_WRITES_KB_PER_SEC: &str = "writes_kb_per_sec";
+pub const DRIVE_WRITES_KB_PER_SEC: &str = "writes_kb_per_sec";
 
-pub(crate) const DRIVE_WRITES_AWAIT: &str = "writes_await";
+pub const DRIVE_WRITES_AWAIT: &str = "writes_await";
 
-pub(crate) const DRIVE_PERC_UTIL: &str = "perc_util";
+pub const DRIVE_PERC_UTIL: &str = "perc_util";
 
 impl MetricValues {
     pub fn set_drive_basic_metrics(&mut self, drive: &admin_types::Disk, labels: &[&str]) {

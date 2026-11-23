@@ -31,7 +31,7 @@ pub fn filter_storage_class(life: &LifeState, ctx: &Ctx, text: &str) -> String {
 }
 
 // mapKeysSorted returns the map keys as a sorted slice.
-pub(crate) fn map_keys_sorted<K: Ord + Clone + std::hash::Hash + Eq, V>(map: &HashMap<K, V>) -> Vec<K> {
+pub fn map_keys_sorted<K: Ord + Clone + std::hash::Hash + Eq, V>(map: &HashMap<K, V>) -> Vec<K> {
     let mut res: Vec<K> = Vec::with_capacity(map.len());
     for k in map.keys() {
         res.push(k.clone());

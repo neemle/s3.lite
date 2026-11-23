@@ -10,14 +10,19 @@ use crate::cmd::PartialOperation;
 
 
 
-impl HealState {
+/// The queue of partial writes of a process state.
+pub trait MrfQueue {
     /// Queue a partial operation for the MRF healer: the test hook, when set, receives it in place of the queue.
-    pub fn add_partial_op(&self, op: PartialOperation) {
+    fn add_partial_op(&self, op: PartialOperation);
+}
+
+impl MrfQueue for HealState {
+    fn add_partial_op(&self, op: PartialOperation) {
         if let Some(f) = self.mrf_partial_op_hook.load_full() {
             (*f)(op);
             return;
         }
-        self.mrf_state.add_partial_op(op);
+        self.mrf_state().add_partial_op(op);
     }
 }
 

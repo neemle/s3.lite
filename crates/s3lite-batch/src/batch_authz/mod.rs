@@ -8,3 +8,5 @@ mod part_04_impl_batch_job_info;
 pub use part_01_batch_job_submitter::*;
 pub use part_02_batch_server_condition_keys::*;
 pub use part_03_batch_policy_helpers::*;
+
+pub use crate::batch_job_info::*;

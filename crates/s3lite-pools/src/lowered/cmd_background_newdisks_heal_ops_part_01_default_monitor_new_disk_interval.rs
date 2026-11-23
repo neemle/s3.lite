@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/background_newdisks_heal_ops/part_01_default_monitor_new_disk_interval` so that the crates form a DAG (services split, phase A).
 
+use s3lite_heal::HealSlots;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::storage::StorageAPI;
 use crate::cmd::AppState;
@@ -153,7 +154,7 @@ impl HealingTrackerPersist for HealingTracker {
 
     // second (asynchronous) half of save: publishes the status and writes the marshalled tracker to the disk.
     async fn save_write(app: &AppState, ctx: &Ctx, htracker_bytes: Vec<u8>, snapshot: &HealingTracker) -> Result<()> {
-        app.heal.background_heal_state.update_heal_status(snapshot);
+        app.heal.background_heal_state().update_heal_status(snapshot);
         snapshot.disk.as_ref().unwrap().write_all(ctx, snapshot.sys_dirs().meta().to_string(),
             path_join(&[BUCKET_META_PREFIX, HEALING_TRACKER_FILENAME]),
             htracker_bytes).await

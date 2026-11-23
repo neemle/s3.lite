@@ -162,7 +162,7 @@ impl EventArgs {
     }
 
     // The sequencer orders the events of one object: the modification time of the object, else the time of the event.
-    pub(crate) fn sequencer(&self, event_nanos: i64) -> String {
+    pub fn sequencer(&self, event_nanos: i64) -> String {
         if self.object.mod_time.is_zero() {
             format!("{event_nanos:X}")
         } else {
@@ -170,7 +170,7 @@ impl EventArgs {
         }
     }
 
-    pub(crate) fn response_elements(&self, app: &AppState) -> HashMap<String, String> {
+    pub fn response_elements(&self, app: &AppState) -> HashMap<String, String> {
         let mut elements: HashMap<String, String> = HashMap::from([
             ("x-amz-request-id".to_string(), lookup(&self.resp_elements, "requestId")),
             ("x-amz-id-2".to_string(), lookup(&self.resp_elements, "nodeId")),
@@ -185,7 +185,7 @@ impl EventArgs {
         elements
     }
 
-    pub(crate) fn origin_endpoint(&self, app: &AppState) -> String {
+    pub fn origin_endpoint(&self, app: &AppState) -> String {
         let endpoint = app.rt.srv_endpoint.read().clone();
         if endpoint.is_empty() {
             return get_api_endpoints(app)[0].clone();
@@ -194,7 +194,7 @@ impl EventArgs {
     }
 
     // The S3 description of the object; a removal event carries only its name and version.
-    pub(crate) fn event_object(&self, sequencer: String, escape: bool) -> event::Object {
+    pub fn event_object(&self, sequencer: String, escape: bool) -> event::Object {
         let mut object = event::Object {
             // url.QueryEscape: the S3 escaping (byte_serialize leaves `*` and escapes `~`)
             key: if escape { s3lite_urlkit::s3_escape(&self.object.name) } else { self.object.name.clone() },

@@ -185,7 +185,7 @@ pub use cmd_bucket_quota::*;
 mod cmd_bucket_versioning;
 pub use cmd_bucket_versioning::*;
 mod cmd_ilm_config;
-pub(crate) use cmd_ilm_config::*;
+pub use cmd_ilm_config::*;
 mod cmd_restore_capability;
 pub use cmd_restore_capability::*;
 mod cmd_jwt;

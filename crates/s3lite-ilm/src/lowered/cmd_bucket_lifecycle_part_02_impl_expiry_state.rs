@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/bucket_lifecycle/part_02_impl_expiry_state` so that the crates form a DAG (services split, phase A).
 
+use crate::ilm_ports::IlmSlots;
 use s3lite_ports::ports::object::ObjectLayer;
 use crate::cmd::AppState;
 use std::sync::Arc;

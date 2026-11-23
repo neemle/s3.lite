@@ -50,11 +50,11 @@ pub struct SpeedTestResult {
     pub error: String,
 }
 
-pub(crate) fn new_random_reader(size: usize) -> Box<dyn Read + Send> {
+pub fn new_random_reader(size: usize) -> Box<dyn Read + Send> {
     Box::new(randreader::new().take(size as u64))
 }
 
-pub(crate) struct FirstByteRecorder {
+pub struct FirstByteRecorder {
     pub first_byte: Option<Instant>,
     pub source: Box<dyn Read + Send>,
 }
@@ -75,7 +75,7 @@ impl Read for FirstByteRecorder {
 }
 
 /// The client that drives a speed test: the server's own, or a signed one when root access is not permitted.
-pub(crate) fn speed_test_client(app: &AppState, opts: &SpeedTestOpts) -> Result<Arc<s3c::Client>> {
+pub fn speed_test_client(app: &AppState, opts: &SpeedTestOpts) -> Result<Arc<s3c::Client>> {
     let client = app.rt.srv_client.read().clone().unwrap();
     if app.cfg.api_config.permit_root_access() {
         return Ok(client);
@@ -98,7 +98,7 @@ pub(crate) fn speed_test_client(app: &AppState, opts: &SpeedTestOpts) -> Result<
 }
 
 /// What the workers of one speed test share: the options, the object names, the counters and the first failure.
-pub(crate) struct SpeedTestRun {
+pub struct SpeedTestRun {
     pub opts: SpeedTestOpts,
     pub object_name_prefix: String,
     pub objects_per_worker: Vec<AtomicU64>,
@@ -137,11 +137,11 @@ impl SpeedTestRun {
         phase_ctx.cancel();
     }
 
-    pub(crate) fn object_name(&self, worker: usize, object_index: u64) -> String {
+    pub fn object_name(&self, worker: usize, object_index: u64) -> String {
         path_join(&[&self.object_name_prefix, &format!("{worker}/{object_index}")])
     }
 
-    pub(crate) async fn upload_worker(&self, ctx: &Ctx, client: &s3c::Client, put_options: s3c::PutObjectOptions, worker: usize) {
+    pub async fn upload_worker(&self, ctx: &Ctx, client: &s3c::Client, put_options: s3c::PutObjectOptions, worker: usize) {
         loop {
             // Go's PutObject fails as soon as uploadsCtx's deadline passes; the Rust client does not abort a
             // request on its context, so the loop observes the deadline itself.
@@ -166,7 +166,7 @@ impl SpeedTestRun {
         }
     }
 
-    pub(crate) async fn run_uploads(self: &Arc<Self>, ctx: &Ctx, client: &Arc<s3c::Client>) {
+    pub async fn run_uploads(self: &Arc<Self>, ctx: &Ctx, client: &Arc<s3c::Client>) {
         let put_options = s3c::PutObjectOptions {
             // Bypass S3 API freeze
             user_metadata: HashMap::from([(GLOBAL_OBJECT_PERF_USER_METADATA.to_string(), "true".to_string())]),
@@ -186,7 +186,7 @@ impl SpeedTestRun {
     }
 
     /// Reads one downloaded object to its end, noting how long that took and when its first byte arrived.
-    pub(crate) fn drain_download(&self, object: impl Read + Send + 'static, started: Instant) -> Result<()> {
+    pub fn drain_download(&self, object: impl Read + Send + 'static, started: Instant) -> Result<()> {
         let mut recorder = FirstByteRecorder { first_byte: None, source: Box::new(object) };
         let mut discard = xioutil::Discard;
         let copied = xioutil::copy(&mut discard, &mut recorder).map_err(Error::from)?;
@@ -202,7 +202,7 @@ impl SpeedTestRun {
     }
 
     /// Starts the download of one object; none when it is gone, for the worker to go on with the next one.
-    pub(crate) async fn open_download(&self, ctx: &Ctx, core: &s3c::Core, get_options: &s3c::GetObjectOptions, object_name: &str) -> Result<Option<Box<dyn Read + Send>>> {
+    pub async fn open_download(&self, ctx: &Ctx, core: &s3c::Core, get_options: &s3c::GetObjectOptions, object_name: &str) -> Result<Option<Box<dyn Read + Send>>> {
         match core.get_object(ctx, &self.opts.bucket_name, object_name, get_options.clone()).await {
             Ok((object, _, _)) => Ok(Some(Box::new(object))),
             Err(error) => {
@@ -212,7 +212,7 @@ impl SpeedTestRun {
         }
     }
 
-    pub(crate) async fn download_worker(&self, ctx: &Ctx, core: &s3c::Core, get_options: s3c::GetObjectOptions, worker: usize) {
+    pub async fn download_worker(&self, ctx: &Ctx, core: &s3c::Core, get_options: s3c::GetObjectOptions, worker: usize) {
         let mut object_index: u64 = 0;
         if self.objects_per_worker[worker].load(Ordering::SeqCst) == 0 {
             return;
@@ -243,7 +243,7 @@ impl SpeedTestRun {
         }
     }
 
-    pub(crate) async fn run_downloads(self: &Arc<Self>, ctx: &Ctx, client: &Arc<s3c::Client>) {
+    pub async fn run_downloads(self: &Arc<Self>, ctx: &Ctx, client: &Arc<s3c::Client>) {
         let mut get_options = s3c::GetObjectOptions::default();
         get_options.set(GLOBAL_OBJECT_PERF_USER_METADATA, "true"); // Bypass S3 API freeze
         let core = Arc::new(s3c::Core { client: (**client).clone() });
@@ -258,7 +258,7 @@ impl SpeedTestRun {
         }
     }
 
-    pub(crate) fn result(&self) -> SpeedTestResult {
+    pub fn result(&self) -> SpeedTestResult {
         SpeedTestResult {
             uploads: self.bytes_written.load(Ordering::SeqCst),
             downloads: self.bytes_read.load(Ordering::SeqCst),
@@ -327,7 +327,7 @@ impl NetPerfRX {
         }
     }
 
-    pub(crate) fn active_connections(&self) -> u64 {
+    pub fn active_connections(&self) -> u64 {
         let _g = self.rw_mutex.read();
         self.active_connections.load(Ordering::SeqCst)
     }
@@ -347,7 +347,7 @@ impl NetPerfRX {
 }
 
 // Reader to read random data.
-pub(crate) struct NetperfReader {
+pub struct NetperfReader {
     pub bytes_sent: AtomicU64,
     pub eof: tokio_util::sync::CancellationToken, // chan struct{}, closed to signal EOF
     pub buf: Vec<u8>,
@@ -355,7 +355,7 @@ pub(crate) struct NetperfReader {
 
 impl NetperfReader {
     /// A reader over a buffer of random data.
-    pub(crate) fn random() -> Arc<NetperfReader> {
+    pub fn random() -> Arc<NetperfReader> {
         let mut buf = vec![0u8; 128 * units::KIB as usize];
         rand::rng().fill_bytes(&mut buf);
         Arc::new(NetperfReader { bytes_sent: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf })

@@ -41,7 +41,7 @@ pub fn new_metrics_cache(app: &'static AppState) -> Arc<MetricsCache> {
 }
 
 
-pub(crate) fn new_nodes_up_down_cache(notify: &'static NotifyState) -> Arc<cachevalue::Cache<NodesOnline>> {
+pub fn new_nodes_up_down_cache(notify: &'static NotifyState) -> Arc<cachevalue::Cache<NodesOnline>> {
     let load_nodes_up_down = move || -> Result<NodesOnline> {
         let mut nodes = NodesOnline::default();
         let (online, offline) = notify.notification_sys.get_peer_online_count();
@@ -58,7 +58,7 @@ pub(crate) fn new_nodes_up_down_cache(notify: &'static NotifyState) -> Arc<cache
 
 
 
-pub(crate) fn new_data_usage_info_cache(app: &'static AppState) -> Arc<cachevalue::Cache<DataUsageInfo>> {
+pub fn new_data_usage_info_cache(app: &'static AppState) -> Arc<cachevalue::Cache<DataUsageInfo>> {
     let load_data_usage = move || -> Result<DataUsageInfo> {
         let usage = DataUsageInfo::default();
         let obj_layer = app.infra.object_layer();
@@ -74,7 +74,7 @@ pub(crate) fn new_data_usage_info_cache(app: &'static AppState) -> Arc<cachevalu
     )
 }
 
-pub(crate) fn new_e_set_health_result_cache(app: &'static AppState) -> Arc<cachevalue::Cache<HealthResult>> {
+pub fn new_e_set_health_result_cache(app: &'static AppState) -> Arc<cachevalue::Cache<HealthResult>> {
     let load_health = move || -> Result<HealthResult> {
         let health = HealthResult::default();
         let obj_layer = app.infra.object_layer();
@@ -92,7 +92,7 @@ pub(crate) fn new_e_set_health_result_cache(app: &'static AppState) -> Arc<cache
 
 // The kernel counters restart from zero when a drive is replaced or its stats reset (Go's uint64 subtraction wraps
 // there; a debug build panicked in the metrics task instead): a counter that went backwards counts as no activity.
-pub(crate) fn get_diff_stats(initial_stats: &admin_types::DiskIOStats, current_stats: &admin_types::DiskIOStats) -> admin_types::DiskIOStats {
+pub fn get_diff_stats(initial_stats: &admin_types::DiskIOStats, current_stats: &admin_types::DiskIOStats) -> admin_types::DiskIOStats {
     admin_types::DiskIOStats {
         read_i_os: current_stats.read_i_os.saturating_sub(initial_stats.read_i_os),
         write_i_os: current_stats.write_i_os.saturating_sub(initial_stats.write_i_os),
@@ -105,7 +105,7 @@ pub(crate) fn get_diff_stats(initial_stats: &admin_types::DiskIOStats, current_s
     }
 }
 
-pub(crate) fn get_drive_io_stat_metrics(io_stats: &admin_types::DiskIOStats, duration: Duration) -> DriveIOStatMetrics {
+pub fn get_drive_io_stat_metrics(io_stats: &admin_types::DiskIOStats, duration: Duration) -> DriveIOStatMetrics {
     let mut metrics = DriveIOStatMetrics::default();
     let duration_secs = duration.as_secs_f64();
 
@@ -153,7 +153,7 @@ impl PreviousDriveStats {
     }
 }
 
-pub(crate) fn new_drive_metrics_cache(app: &'static AppState) -> Arc<cachevalue::Cache<StorageMetrics>> {
+pub fn new_drive_metrics_cache(app: &'static AppState) -> Arc<cachevalue::Cache<StorageMetrics>> {
     // prevDriveIOStats is used to calculate "per second"
     // values for IOStat related disk metrics e.g. reads/sec.
     let previous_drive_stats: Arc<parking_lot::RwLock<PreviousDriveStats>> = Arc::new(parking_lot::RwLock::new(PreviousDriveStats::default()));
@@ -189,7 +189,7 @@ fn local_realtime_metrics(app: &'static AppState, types: admin_types::MetricType
     s3lite_rt::block_on(collect_local_metrics(app, types, &options))
 }
 
-pub(crate) fn new_cpu_metrics_cache(app: &'static AppState) -> Arc<cachevalue::Cache<admin_types::CPUMetrics>> {
+pub fn new_cpu_metrics_cache(app: &'static AppState) -> Arc<cachevalue::Cache<admin_types::CPUMetrics>> {
     let load_cpu_metrics = move || -> Result<admin_types::CPUMetrics> {
         let realtime = local_realtime_metrics(app, admin_types::METRICS_CPU);
         Ok(realtime.by_host.values().find_map(|host| host.metrics.cpu.clone()).unwrap_or_default())
@@ -202,7 +202,7 @@ pub(crate) fn new_cpu_metrics_cache(app: &'static AppState) -> Arc<cachevalue::C
     )
 }
 
-pub(crate) fn new_memory_metrics_cache(app: &'static AppState) -> Arc<cachevalue::Cache<admin_types::MemInfo>> {
+pub fn new_memory_metrics_cache(app: &'static AppState) -> Arc<cachevalue::Cache<admin_types::MemInfo>> {
     let load_memory_metrics = move || -> Result<admin_types::MemInfo> {
         let realtime = local_realtime_metrics(app, admin_types::METRICS_MEM);
         let reported = realtime.by_host.values().find_map(|host| host.metrics.mem.as_ref().filter(|mem| !mem.info.node_common.addr.is_empty()));
@@ -216,7 +216,7 @@ pub(crate) fn new_memory_metrics_cache(app: &'static AppState) -> Arc<cachevalue
     )
 }
 
-pub(crate) fn new_cluster_storage_info_cache(app: &'static AppState) -> Arc<cachevalue::Cache<StorageMetrics>> {
+pub fn new_cluster_storage_info_cache(app: &'static AppState) -> Arc<cachevalue::Cache<StorageMetrics>> {
     let load_storage_info = move || -> Result<StorageMetrics> {
         let Some(obj_layer) = app.infra.object_layer() else { return Ok(StorageMetrics::default()) };
         let storage_info = s3lite_rt::block_on(obj_layer.storage_info(&GLOBAL_CONTEXT, true));

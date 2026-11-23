@@ -34,7 +34,7 @@ fn empty_slot(sets: &ErasureSets, set: usize, drive: usize) {
 }
 
 fn queued_for_heal(sets: &ErasureSets, endpoint: &Endpoint) -> bool {
-    sets.deps.heal.background_heal_state.get_heal_local_disk_endpoints().iter().any(|queued| queued.string() == endpoint.string())
+    sets.deps.heal.background_heal_state().get_heal_local_disk_endpoints().iter().any(|queued| queued.string() == endpoint.string())
 }
 
 /// What was printed about the endpoint: the errors and how many times each was counted.

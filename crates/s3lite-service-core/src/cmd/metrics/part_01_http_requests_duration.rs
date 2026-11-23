@@ -13,7 +13,7 @@ use s3lite_time::Timestamp;
 use s3lite_promkit as prom;
 use std::sync::LazyLock;
 
-pub(crate) static SRV_VERSION_INFO: LazyLock<prom::GaugeVec> = LazyLock::new(|| {
+pub static SRV_VERSION_INFO: LazyLock<prom::GaugeVec> = LazyLock::new(|| {
     prom::GaugeVec::new(
         prom::Opts::new("version_info", "Version of current s3.lite server instance").namespace("minio"),
         // current version, commit-id of the current version
@@ -23,12 +23,12 @@ pub(crate) static SRV_VERSION_INFO: LazyLock<prom::GaugeVec> = LazyLock::new(|| 
 });
 
 
-pub(crate) const HEAL_METRICS_NAMESPACE: &str = "self_heal";
-pub(crate) const S3_NAMESPACE: &str = "s3";
-pub(crate) const BUCKET_NAMESPACE: &str = "bucket";
-pub(crate) const SRV_NAMESPACE: &str = "minio";
-pub(crate) const DISK_NAMESPACE: &str = "disk";
-pub(crate) const INTER_NODE_NAMESPACE: &str = "internode";
+pub const HEAL_METRICS_NAMESPACE: &str = "self_heal";
+pub const S3_NAMESPACE: &str = "s3";
+pub const BUCKET_NAMESPACE: &str = "bucket";
+pub const SRV_NAMESPACE: &str = "minio";
+pub const DISK_NAMESPACE: &str = "disk";
+pub const INTER_NODE_NAMESPACE: &str = "internode";
 
 // Go `func init()` of metrics.go. TODO(port): must be called once at startup.
 pub fn init_metrics(app: &'static AppState) {
@@ -43,12 +43,12 @@ pub fn init_metrics(app: &'static AppState) {
 }
 
 // newSrvCollector describes the collector: one placeholder descriptor, the samples are produced on every scrape.
-pub(crate) fn new_srv_collector(app: &'static AppState) -> prom::Unchecked {
+pub fn new_srv_collector(app: &'static AppState) -> prom::Unchecked {
     prom::Unchecked::new("minio_stats", "Statistics exposed by s3.lite server", move || srv_samples(app)).expect("minio_stats descriptor")
 }
 
 // srvSamples is the Collect of the server collector.
-pub(crate) fn srv_samples(app: &'static AppState) -> Vec<prom::Sample> {
+pub fn srv_samples(app: &'static AppState) -> Vec<prom::Sample> {
     let tele = &app.tele;
     // Expose s3.lite's version information
     SRV_VERSION_INFO.with_label_values(&[VERSION, COMMIT_ID]).set(1.0);
@@ -65,7 +65,7 @@ pub(crate) fn srv_samples(app: &'static AppState) -> Vec<prom::Sample> {
 
 
 
-pub(crate) fn node_health_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
+pub fn node_health_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
     let (nodes_up, nodes_down) = app.notify.notification_sys.get_peer_online_count();
     out.push(SampleFamily::new(SRV_NAMESPACE, "nodes", "online", "Total number of s3.lite nodes online").gauge(nodes_up as f64, &[]));
     out.push(SampleFamily::new(SRV_NAMESPACE, "nodes", "offline", "Total number of s3.lite nodes offline").gauge(nodes_down as f64, &[]));
@@ -73,7 +73,7 @@ pub(crate) fn node_health_metrics_prometheus(app: &AppState, out: &mut Vec<prom:
 
 // collects healing specific metrics for s3.lite instance in Prometheus specific format
 // and sends to given channel
-pub(crate) fn healing_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
+pub fn healing_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
     let Some(bg_seq) = app.heal.background_view.as_ref() else { return };
     if !bg_seq.is_running() {
         return;
@@ -98,7 +98,7 @@ pub(crate) fn healing_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sam
 
 // collects http metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
-pub(crate) fn http_metrics_prometheus(tele: &TeleState, out: &mut Vec<prom::Sample>) {
+pub fn http_metrics_prometheus(tele: &TeleState, out: &mut Vec<prom::Sample>) {
     let http_stats = tele.http_stats.to_server_http_stats(true);
 
     for (api, value) in &http_stats.current_s3_requests.api_stats {
@@ -120,7 +120,7 @@ pub(crate) fn http_metrics_prometheus(tele: &TeleState, out: &mut Vec<prom::Samp
 
 // collects network metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
-pub(crate) fn network_metrics_prometheus(tele: &TeleState, out: &mut Vec<prom::Sample>) {
+pub fn network_metrics_prometheus(tele: &TeleState, out: &mut Vec<prom::Sample>) {
     let conn_stats = tele.conn_stats.to_server_conn_stats();
 
     // Network Sent/Received Bytes (internode)
@@ -136,7 +136,7 @@ pub(crate) fn network_metrics_prometheus(tele: &TeleState, out: &mut Vec<prom::S
 
 // Populates prometheus with bucket usage metrics, this metrics
 // is only enabled if scanner is enabled.
-pub(crate) fn bucket_usage_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
+pub fn bucket_usage_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
     let obj_layer = app.infra.object_layer();
     // Service not initialized yet
     let Some(obj_layer) = obj_layer else { return };

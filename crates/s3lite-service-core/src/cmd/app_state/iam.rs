@@ -21,6 +21,8 @@ s3lite_state::state_struct! {
         pub cred_via_env: AtomicBool = AtomicBool::new(false);
         /// Was `static globalIAMSys`.
         pub iam_sys: Svc<dyn IamHandle> = Svc::new();
+        /// The batch policy port of the IAM system (installed with it).
+        pub batch_policies: Svc<dyn HubAny> = Svc::new();
         /// Was `static globalNodeAuthToken`.
         pub node_auth_token: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new(String::new()));
         /// Was `static globalAuthPluginMutex`.

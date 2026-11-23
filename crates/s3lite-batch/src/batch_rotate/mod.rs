@@ -11,3 +11,5 @@ pub use part_03_impl_batch_job_key_rotate_v1::*;
 #[cfg(any())]
 #[path = "../../../../s3lite-pools/src/tests/object_pool/fixture.rs"]
 pub(crate) mod test_fixture;
+
+pub use crate::batch_job_info::*;

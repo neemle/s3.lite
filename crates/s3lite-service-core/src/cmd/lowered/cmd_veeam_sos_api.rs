@@ -25,7 +25,7 @@ use s3lite_ctx::Ctx;
 // "internal/logger"
 use crate::internal::logger;
 
-pub(crate) fn is_zero_int(value: &i32) -> bool {
+pub fn is_zero_int(value: &i32) -> bool {
     *value == 0
 }
 
@@ -83,7 +83,7 @@ pub(crate) fn is_zero_int(value: &i32) -> bool {
 // - The current protocol version is 1.0.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "apiEndpoints")]
-pub(crate) struct ApiEndpoints {
+pub struct ApiEndpoints {
     #[serde(rename = "IAMEndpoint")]
     pub iam_endpoint: String,
     #[serde(rename = "STSEndpoint")]
@@ -94,7 +94,7 @@ pub(crate) struct ApiEndpoints {
 // anonymous struct in systemInfo.ProtocolCapabilities
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "systemInfoProtocolCapabilities")]
-pub(crate) struct SystemInfoProtocolCapabilities {
+pub struct SystemInfoProtocolCapabilities {
     #[serde(rename = "CapacityInfo")]
     pub capacity_info: bool,
     #[serde(rename = "UploadSessions")]
@@ -106,7 +106,7 @@ pub(crate) struct SystemInfoProtocolCapabilities {
 // anonymous struct in systemInfo.SystemRecommendations
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "systemInfoSystemRecommendations")]
-pub(crate) struct SystemInfoSystemRecommendations {
+pub struct SystemInfoSystemRecommendations {
     #[serde(rename = "S3ConcurrentTaskLimit", skip_serializing_if = "is_zero_int")]
     pub s3_concurrent_task_limit: i32,
     #[serde(rename = "S3MultiObjectDeleteLimit", skip_serializing_if = "is_zero_int")]
@@ -119,7 +119,7 @@ pub(crate) struct SystemInfoSystemRecommendations {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "SystemInfo")]
-pub(crate) struct SystemInfo {
+pub struct SystemInfo {
     #[serde(rename = "ProtocolVersion")]
     pub protocol_version: String,
     #[serde(rename = "ModelName")]
@@ -138,7 +138,7 @@ pub(crate) struct SystemInfo {
 // will augment the Veeam user interface and statistics, including free space warnings.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "CapacityInfo")]
-pub(crate) struct CapacityInfo {
+pub struct CapacityInfo {
     #[serde(rename = "Capacity")]
     pub capacity: i64,
     #[serde(rename = "Available")]
@@ -147,11 +147,11 @@ pub(crate) struct CapacityInfo {
     pub used: i64,
 }
 
-pub(crate) const SYSTEM_XML_OBJECT: &str = ".system-d26a9498-cb7c-4a87-a44a-8ae204f5ba6c/system.xml";
+pub const SYSTEM_XML_OBJECT: &str = ".system-d26a9498-cb7c-4a87-a44a-8ae204f5ba6c/system.xml";
 
-pub(crate) const CAPACITY_XML_OBJECT: &str = ".system-d26a9498-cb7c-4a87-a44a-8ae204f5ba6c/capacity.xml";
+pub const CAPACITY_XML_OBJECT: &str = ".system-d26a9498-cb7c-4a87-a44a-8ae204f5ba6c/capacity.xml";
 
-pub(crate) const VEEAM_AGENT_SUBSTR: &str = "APN/1.0 Veeam/1.0";
+pub const VEEAM_AGENT_SUBSTR: &str = "APN/1.0 Veeam/1.0";
 
 pub fn is_veeam_sosapi_object(object: &str) -> bool {
     matches!(object, SYSTEM_XML_OBJECT | CAPACITY_XML_OBJECT)
@@ -180,7 +180,7 @@ pub async fn veeam_sosapi_head_object(host: VeeamHost<'_>, ctx: &Ctx, object: Ob
 }
 
 /// The system.xml answer: the protocol the server speaks and what it recommends.
-pub(crate) fn system_info_response() -> Vec<u8> {
+pub fn system_info_response() -> Vec<u8> {
     let mut system_info = SystemInfo {
         protocol_version: "\"1.0\"".to_string(),
         model_name: "\"s3.lite ".to_string() + RELEASE_TAG + "\"",
@@ -195,7 +195,7 @@ pub(crate) fn system_info_response() -> Vec<u8> {
 }
 
 /// The capacity.xml answer: the capacity of the bucket (its quota, else what the drives can hold) and what is used.
-pub(crate) async fn capacity_info_response(host: VeeamHost<'_>, ctx: &Ctx, bucket: &str) -> Vec<u8> {
+pub async fn capacity_info_response(host: VeeamHost<'_>, ctx: &Ctx, bucket: &str) -> Vec<u8> {
     let quota = host.buckets.bucket_quota_sys.get_value(ctx, bucket).await.unwrap_or(None);
     let usage = host.buckets.bucket_quota_sys.get_bucket_usage_info(ctx, bucket).await;
 
@@ -230,7 +230,7 @@ pub async fn veeam_sosapi_get_object(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef
 }
 
 /// The reader of the (range of the) generated document of a SOS API object.
-pub(crate) async fn xml_object_reader(bucket: &str, object: &str, buffer: Vec<u8>, range: Option<&HTTPRangeSpec>, options: &ObjectOptions) -> Result<GetObjectReader> {
+pub async fn xml_object_reader(bucket: &str, object: &str, buffer: Vec<u8>, range: Option<&HTTPRangeSpec>, options: &ObjectOptions) -> Result<GetObjectReader> {
     let etag = get_md5_hash(&buffer);
     let mut reader = std::io::Cursor::new(buffer);
     let reader_size = reader.get_ref().len() as i64;

@@ -19,7 +19,7 @@ async fn bed(tag: &str, sequence: bool) -> Bed {
     if sequence {
         init_background_healing(server.app, &ctx, server.objects()).await;
     } else {
-        server.app.heal.background_heal_state.rw_mutex.write().heal_seq_map.clear();
+        server.app.heal.background_heal_state().rw_mutex.write().heal_seq_map.clear();
     }
     server.make_bucket(BUCKET).await;
     server.put_object(BUCKET, "obj", &[3u8; 300_000]).await;

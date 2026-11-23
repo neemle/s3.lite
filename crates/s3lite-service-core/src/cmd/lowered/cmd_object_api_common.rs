@@ -22,7 +22,7 @@ use s3lite_xl_storage::host::XlStorageHost;
 // so blockSizeV2 should be used for all future purposes.
 // this value is kept here to calculate the max API
 // requests based on RAM size for existing content.
-pub(crate) const BLOCK_SIZE_V1: i64 = 10 * units::MIB;
+pub const BLOCK_SIZE_V1: i64 = 10 * units::MIB;
 
 // Deleted Buckets prefix.
 pub const DELETED_BUCKETS_PREFIX: &str = ".deleted";

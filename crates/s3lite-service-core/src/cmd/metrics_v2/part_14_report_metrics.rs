@@ -33,7 +33,7 @@ async fn publish_metric(app: &AppState, channel: mpsc::Sender<MetricV2>, ctx: to
 }
 
 // ReportMetrics reports serialized metrics to the channel passed for the metrics generated.
-pub(crate) fn report_metrics(app: &'static AppState, ctx: &Ctx, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> mpsc::Receiver<MetricV2> {
+pub fn report_metrics(app: &'static AppState, ctx: &Ctx, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> mpsc::Receiver<MetricV2> {
     let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
     let (channel, receiver) = mpsc::channel::<MetricV2>(1);
     tokio::spawn(async move {
@@ -80,7 +80,7 @@ impl prom::SampleSource for SrvNodeCollector {
     }
 }
 
-pub(crate) fn get_ordered_label_value_arrays(labels_with_value: &HashMap<String, String>) -> (Vec<String>, Vec<String>) {
+pub fn get_ordered_label_value_arrays(labels_with_value: &HashMap<String, String>) -> (Vec<String>, Vec<String>) {
     let mut labels: Vec<String> = Vec::with_capacity(labels_with_value.len());
     let mut values: Vec<String> = Vec::with_capacity(labels_with_value.len());
     for (label, value) in labels_with_value.iter() {
@@ -92,14 +92,14 @@ pub(crate) fn get_ordered_label_value_arrays(labels_with_value: &HashMap<String,
 
 // newSrvCollectorNode describes the collector
 // and returns reference of srvCollector for version 2
-pub(crate) fn new_srv_collector_node(app: &'static AppState, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> Arc<SrvNodeCollector> {
+pub fn new_srv_collector_node(app: &'static AppState, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> Arc<SrvNodeCollector> {
     Arc::new(SrvNodeCollector { app, metrics_groups })
 }
 
 // A scrape handler is built when the router is registered, which can be before the collectors exist (`init_metrics_v2` /
 // `init_metrics_resource` fill the telemetry slots), so the collector is looked up on every scrape; until it exists the
 // scrape is answered 503 ServerNotInitialized instead of unwrapping an empty slot at registration.
-pub(crate) type SampleSlot = fn(&TeleState) -> Option<Arc<dyn prom::SampleSource>>;
+pub type SampleSlot = fn(&TeleState) -> Option<Arc<dyn prom::SampleSource>>;
 
 /// A scrape endpoint of the v2 metrics: the samples of one collector, optionally merged with the families of a registry.
 pub struct ScrapeSource {
@@ -125,7 +125,7 @@ impl ScrapeSource {
 }
 
 // metricsHTTPHandler serves the samples of the collector in the Prometheus text format.
-pub(crate) fn metrics_http_handler(tele: &'static TeleState, slot: SampleSlot, func_name: &'static str) -> ScrapeSource {
+pub fn metrics_http_handler(tele: &'static TeleState, slot: SampleSlot, func_name: &'static str) -> ScrapeSource {
     ScrapeSource { tele, slot, extra: None, func_name }
 }
 
@@ -145,7 +145,7 @@ pub fn metrics_node_handler(tele: &'static TeleState) -> ScrapeSource {
 }
 
 /// A camel case name in snake case: an underscore goes before a capital letter that follows a lower case letter or precedes one.
-pub(crate) fn to_snake(camel: &str) -> String {
+pub fn to_snake(camel: &str) -> String {
     let characters: Vec<char> = camel.chars().collect();
     let is_lower = |position: usize| characters.get(position).is_some_and(|character| *character >= 'a');
     let mut snake = String::with_capacity(camel.len() + 4);

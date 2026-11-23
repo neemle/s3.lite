@@ -172,7 +172,7 @@ async fn all_bucket_usage_metrics(app: &AppState, ctx: &Ctx) -> Vec<MetricV2> {
     metrics
 }
 
-pub(crate) fn get_bucket_usage_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn get_bucket_usage_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut group = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
         metrics_group_opts: options,
@@ -182,21 +182,21 @@ pub(crate) fn get_bucket_usage_metrics(app: &'static AppState, options: MetricsG
     Arc::new(group)
 }
 
-pub(crate) fn get_cluster_transitioned_bytes_md() -> MetricDescription {
+pub fn get_cluster_transitioned_bytes_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, ILM_SUBSYSTEM, TRANSITIONED_BYTES, "Total bytes transitioned to a tier".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_cluster_transitioned_objects_md() -> MetricDescription {
+pub fn get_cluster_transitioned_objects_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, ILM_SUBSYSTEM, TRANSITIONED_OBJECTS, "Total number of objects transitioned to a tier".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_cluster_transitioned_versions_md() -> MetricDescription {
+pub fn get_cluster_transitioned_versions_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, ILM_SUBSYSTEM, TRANSITIONED_VERSIONS, "Total number of versions transitioned to a tier".to_string(), GAUGE_METRIC)
 }
 
 
 
-pub(crate) fn get_cluster_tier_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub fn get_cluster_tier_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(60),
         metrics_group_opts: options,

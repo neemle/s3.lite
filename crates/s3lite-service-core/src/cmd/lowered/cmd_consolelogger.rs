@@ -26,7 +26,7 @@ pub struct LogSubscription<'a> {
 }
 
 /// number of log messages to buffer
-pub(crate) const DEFAULT_LOG_BUFFER_COUNT: usize = 10000;
+pub const DEFAULT_LOG_BUFFER_COUNT: usize = 10000;
 
 /// Minimal stand-in for Go's container/ring (fixed-size circular list).
 // TODO(port): container/ring has no std equivalent; this keeps the same Value/Next/Do semantics.
@@ -40,7 +40,7 @@ impl RingRing {
         RingRing { buf: vec![None; n], pos: 0 }
     }
     /// r.Value = v
-    pub(crate) fn set_value(&mut self, value: log::Info) {
+    pub fn set_value(&mut self, value: log::Info) {
         self.buf[self.pos] = Some(value);
     }
     /// r = r.Next()
@@ -88,7 +88,7 @@ impl HTTPConsoleLoggerSys {
 
     /// HasLogListeners returns true if console log listeners are registered
     /// for this node or peers
-    pub(crate) fn has_log_listeners(&self) -> bool {
+    pub fn has_log_listeners(&self) -> bool {
         // sys != nil && ...
         self.pubsub.subscribers() > 0
     }
@@ -117,7 +117,7 @@ impl HTTPConsoleLoggerSys {
     }
 
     /// The last `last` console log messages for the node, oldest first.
-    pub(crate) fn last_entries(&self, node: &str, log_kind: admin_types::LogMask, last: usize) -> Vec<log::Info> {
+    pub fn last_entries(&self, node: &str, log_kind: admin_types::LogMask, last: usize) -> Vec<log::Info> {
         let mut last_n: Vec<log::Info> = vec![log::Info::default(); last];
         let mut count: usize = 0;
         let guard = self.rw_mutex.read();
@@ -189,7 +189,7 @@ impl HTTPConsoleLoggerSys {
         self.send_entry(ctx, entry)
     }
 
-    pub(crate) fn send_entry(&self, _ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
+    pub fn send_entry(&self, _ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
         let mut info = log::Info::default();
         if let Some(log_entry) = entry.downcast_ref::<log::Entry>() {
             info = log::Info { entry: log_entry.clone(), node_name: self.node_name.lock().clone(), ..Default::default() };

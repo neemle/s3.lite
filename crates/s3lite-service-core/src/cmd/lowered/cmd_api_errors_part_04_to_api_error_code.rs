@@ -219,11 +219,11 @@ impl<'a> ErrorProbe<'a> {
     }
 
     // Is the leaf, or an error it carries (the payload of an `io::Error`, a `Shared` failure), of type `Typed`?
-    pub(crate) fn is_typed<Typed: std::error::Error + 'static>(&self) -> bool {
+    pub fn is_typed<Typed: std::error::Error + 'static>(&self) -> bool {
         s3lite_errkit::find::<_, Typed>(self.leaf).is_some()
     }
 
-    pub(crate) fn first_code(&self, rules: &[Rule]) -> Option<APIErrorCode> {
+    pub fn first_code(&self, rules: &[Rule]) -> Option<APIErrorCode> {
         rules.iter().find(|rule| (rule.matches)(self)).map(|rule| rule.code)
     }
 }
@@ -243,7 +243,7 @@ macro_rules! by_type {
 }
 
 // Sentinel errors (Go: switch err { ... }), checked in order.
-pub(crate) const SENTINEL_RULES: &[Rule] = &[
+pub const SENTINEL_RULES: &[Rule] = &[
     by_value!(MultipartListingError::MultipartListingIdentity => ERR_MULTIPART_LISTING_IDENTITY),
     by_value!(MultipartChecksumError::CompleteMultipartChecksumMismatch => ERR_BAD_DIGEST),
     by_value!(MultipartChecksumError::CompleteMultipartChecksumTypeMismatch => ERR_BAD_DIGEST),
@@ -305,7 +305,7 @@ pub(crate) const SENTINEL_RULES: &[Rule] = &[
 ];
 
 // Typed errors (Go: switch err.(type) { ... }), checked in order.
-pub(crate) const TYPED_RULES: &[Rule] = &[
+pub const TYPED_RULES: &[Rule] = &[
     by_type!(SlowDown => ERR_SLOW_DOWN),
     by_type!(StorageFull => ERR_STORAGE_FULL),
     by_type!(hash::BadDigest => ERR_BAD_DIGEST),

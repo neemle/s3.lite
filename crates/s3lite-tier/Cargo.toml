@@ -12,6 +12,9 @@ s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-ports = { path = "../s3lite-ports" }
 s3lite-service-core = { path = "../s3lite-service-core" }
+s3lite-heal = { path = "../s3lite-heal" }
+s3lite-ilm = { path = "../s3lite-ilm" }
+s3lite-scanner = { path = "../s3lite-scanner" }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-types = { path = "../s3lite-types" }
 s3lite-xl-storage = { path = "../s3lite-xl-storage" }

@@ -490,7 +490,7 @@ impl<'a> FolderScan<'a> {
         if self.scanner.disks.is_empty() || self.scanner.disks_quorum == 0 {
             return;
         }
-        let sequence = match self.scanner.svc.heal.background_heal_state.get_heal_sequence_by_token(BG_HEALING_UUID) {
+        let sequence = match self.scanner.svc.heal.background_heal_state().get_heal_sequence_by_token(BG_HEALING_UUID) {
             (Some(cached), true) => cached,
             _ => return,
         };

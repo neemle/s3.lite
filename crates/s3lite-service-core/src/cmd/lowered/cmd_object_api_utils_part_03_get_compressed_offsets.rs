@@ -37,7 +37,7 @@ pub struct CompressedStart {
 }
 
 /// The offsets of the compression block that holds the uncompressed offset `skip`, from a stored block index.
-pub(crate) fn locate_in_index(stored_index: &[u8], skip: i64) -> Option<(i64, i64)> {
+pub fn locate_in_index(stored_index: &[u8], skip: i64) -> Option<(i64, i64)> {
     let mut index = s2::Index::default();
     index.load(&s2::restore_index_headers(stored_index)).ok()?;
     index.find(skip).ok()
@@ -75,7 +75,7 @@ impl CompressedStart {
     }
 
     /// Moves the start to the compression block that holds the part skip, as far as the stored index tells.
-    pub(crate) async fn skip_with_index(&mut self, config: &'static ConfigState, oi: &ObjectInfo, stored_index: &[u8], decrypt_headers: Option<&::http::HeaderMap>) {
+    pub async fn skip_with_index(&mut self, config: &'static ConfigState, oi: &ObjectInfo, stored_index: &[u8], decrypt_headers: Option<&::http::HeaderMap>) {
         let (_, is_encrypted) = crypto::is_encrypted(&oi.user_defined);
         if !is_encrypted {
             if let Some((compressed_block, uncompressed_block)) = locate_in_index(stored_index, self.part_skip) {
@@ -126,7 +126,7 @@ pub async fn new_get_object_reader_from_reader(
 }
 
 /// Calls the cleanup functions of a reader that could not be built, the last registered first.
-pub(crate) fn run_cleanups(cleanup_fns: Vec<Box<dyn FnOnce() + Send>>) {
+pub fn run_cleanups(cleanup_fns: Vec<Box<dyn FnOnce() + Send>>) {
     for cleanup in cleanup_fns.into_iter().rev() {
         cleanup();
     }
@@ -134,7 +134,7 @@ pub(crate) fn run_cleanups(cleanup_fns: Vec<Box<dyn FnOnce() + Send>>) {
 
 /// The cleanup functions of a reader that is being built: they run when the building fails, and go to the reader when it
 /// succeeds.
-pub(crate) struct Cleanups(Vec<Box<dyn FnOnce() + Send>>);
+pub struct Cleanups(Vec<Box<dyn FnOnce() + Send>>);
 
 impl Cleanups {
     pub fn release(mut self) -> Vec<Box<dyn FnOnce() + Send>> {
@@ -153,7 +153,7 @@ impl Drop for Cleanups {
 // encryption parameters. cleanupFns allow cleanup funcs to be
 // registered for calling after usage of the reader.
 // NOTE: the function is async (decryption setup awaits); callers must `.await` the result.
-pub(crate) type ObjReaderFn = Box<
+pub type ObjReaderFn = Box<
     dyn FnMut(Box<dyn tokio::io::AsyncRead + Send + Unpin>, &::http::HeaderMap, Vec<Box<dyn FnOnce() + Send>>) -> futures::future::BoxFuture<'static, Result<GetObjectReader>> + Send,
 >;
 
@@ -177,7 +177,7 @@ impl std::io::Read for SyncIoReader {
 }
 
 /// What a read of one object needs to know to pick its reader.
-pub(crate) struct ObjectReadRequest<'a> {
+pub struct ObjectReadRequest<'a> {
     pub config: &'static ConfigState,
     pub object_info: &'a ObjectInfo,
     pub range: &'a Option<HTTPRangeSpec>,
@@ -188,14 +188,14 @@ pub(crate) struct ObjectReadRequest<'a> {
 
 /// Where the decrypter of a read starts: the block sequence number and the index of the first part.
 #[derive(Clone, Copy)]
-pub(crate) struct DecryptStart {
+pub struct DecryptStart {
     pub sequence_number: u32,
     pub first_part: usize,
 }
 
 impl DecryptStart {
     /// Attaches the decrypter on the reader of the stored stream.
-    pub(crate) async fn attach(self, config: &'static ConfigState, input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, headers: &::http::HeaderMap, oi: &ObjectInfo) -> Result<Box<dyn std::io::Read + Send>> {
+    pub async fn attach(self, config: &'static ConfigState, input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, headers: &::http::HeaderMap, oi: &ObjectInfo) -> Result<Box<dyn std::io::Read + Send>> {
         let copy_source = !headers
             .get(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_ALGORITHM)
             .and_then(|value| value.to_str().ok())
@@ -205,7 +205,7 @@ impl DecryptStart {
 }
 
 /// The read of a compressed object (decrypting first when it is encrypted as well).
-pub(crate) struct CompressedRead {
+pub struct CompressedRead {
     pub config: &'static ConfigState,
     pub object_info: ObjectInfo,
     pub is_encrypted: bool,
@@ -220,7 +220,7 @@ pub(crate) struct CompressedRead {
 
 impl CompressedRead {
     /// The plan of the read next to the offset and length of the stored stream it needs.
-    pub(crate) async fn plan(request: &ObjectReadRequest<'_>) -> Result<(CompressedRead, i64, i64)> {
+    pub async fn plan(request: &ObjectReadRequest<'_>) -> Result<(CompressedRead, i64, i64)> {
         let object_info = request.object_info;
         // firstPart is an index to Parts slice,
         // make sure that PartNumber uses the
@@ -250,7 +250,7 @@ impl CompressedRead {
     }
 
     /// Narrows the plan to the requested range; returns the length of the stored stream it needs.
-    pub(crate) async fn apply_range(&mut self, request: &ObjectReadRequest<'_>, actual_size: i64) -> Result<i64> {
+    pub async fn apply_range(&mut self, request: &ObjectReadRequest<'_>, actual_size: i64) -> Result<i64> {
         let (range_offset, range_length) = request.range.get_offset_length(actual_size)?;
         // In case of range based queries on multiparts, the offset and length are reduced.
         let decrypt_headers = request.is_encrypted.then_some(request.headers);
@@ -264,7 +264,7 @@ impl CompressedRead {
         Ok(request.object_info.size - self.stored_offset)
     }
 
-    pub(crate) fn into_reader_fn(self) -> ObjReaderFn {
+    pub fn into_reader_fn(self) -> ObjReaderFn {
         let plan = Arc::new(self);
         Box::new(move |input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, headers: &::http::HeaderMap, cleanup_fns: Vec<Box<dyn FnOnce() + Send>>| {
             let (plan, headers) = (plan.clone(), headers.clone());
@@ -307,7 +307,7 @@ impl CompressedRead {
 }
 
 /// The read of an encrypted object that is not compressed.
-pub(crate) struct EncryptedRead {
+pub struct EncryptedRead {
     pub config: &'static ConfigState,
     pub object_info: ObjectInfo,
     pub decrypt_start: DecryptStart,
@@ -317,7 +317,7 @@ pub(crate) struct EncryptedRead {
 
 impl EncryptedRead {
     /// The plan of the read next to the offset and length of the stored stream it needs.
-    pub(crate) fn plan(request: &ObjectReadRequest<'_>) -> Result<(EncryptedRead, i64, i64)> {
+    pub fn plan(request: &ObjectReadRequest<'_>) -> Result<(EncryptedRead, i64, i64)> {
         let object_info = request.object_info;
         let (offset, length, skip_length, sequence_number, first_part, range_error) = object_info.get_decrypted_range(request.range.as_ref());
         if let Some(error) = range_error {
@@ -334,7 +334,7 @@ impl EncryptedRead {
 
     // The closure performs decryption given a reader that returns the desired range of
     // encrypted bytes. The header parameter is used to provide encryption parameters.
-    pub(crate) fn into_reader_fn(self) -> ObjReaderFn {
+    pub fn into_reader_fn(self) -> ObjReaderFn {
         let plan = Arc::new(self);
         Box::new(move |input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, headers: &::http::HeaderMap, cleanup_fns: Vec<Box<dyn FnOnce() + Send>>| {
             let (plan, headers) = (plan.clone(), headers.clone());
@@ -360,7 +360,7 @@ impl EncryptedRead {
 }
 
 /// The reader of an object that is stored as it is read: the stored stream, as the object.
-pub(crate) fn plain_reader_fn(object_info: ObjectInfo) -> ObjReaderFn {
+pub fn plain_reader_fn(object_info: ObjectInfo) -> ObjReaderFn {
     Box::new(move |input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, _: &::http::HeaderMap, cleanup_fns: Vec<Box<dyn FnOnce() + Send>>| {
         let reader = GetObjectReader { obj_info: object_info.clone(), reader: input_reader, clean_up_fns: cleanup_fns, once: std::sync::Once::new() };
         let ready: futures::future::BoxFuture<'static, Result<GetObjectReader>> = Box::pin(futures::future::ready(Ok(reader)));
@@ -369,7 +369,7 @@ pub(crate) fn plain_reader_fn(object_info: ObjectInfo) -> ObjReaderFn {
 }
 
 /// Whether the stored stream of the object is encrypted and whether it is compressed, as this read has to treat it.
-pub(crate) fn stored_form(oi: &ObjectInfo, options: &ObjectOptions) -> Result<(bool, bool)> {
+pub fn stored_form(oi: &ObjectInfo, options: &ObjectOptions) -> Result<(bool, bool)> {
     let (_, is_encrypted) = crypto::is_encrypted(&oi.user_defined);
     let is_compressed = oi.is_compressed_ok()?;
     // if object is encrypted and it is a restore request or if NoDecryption

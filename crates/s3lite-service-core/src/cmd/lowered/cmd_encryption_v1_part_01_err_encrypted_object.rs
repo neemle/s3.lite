@@ -23,7 +23,7 @@ pub const SSEDARE_PACKAGE_BLOCK_SIZE: i64 = 64 * 1024; // 64KiB bytes
 pub const SSEDARE_PACKAGE_META_SIZE: i64 = 32; // 32 bytes
 
 // helper: Go compares crypto.Type interface values with ==; here via String()
-pub(crate) fn kind_is(kind: Option<&dyn crypto::Type>, want: &dyn crypto::Type) -> bool {
+pub fn kind_is(kind: Option<&dyn crypto::Type>, want: &dyn crypto::Type) -> bool {
     match kind {
         Some(k) => k.string() == want.string(),
         None => false,
@@ -31,14 +31,14 @@ pub(crate) fn kind_is(kind: Option<&dyn crypto::Type>, want: &dyn crypto::Type) 
 }
 
 // helper: hmac.New(sha256.New, key); mac.Write(data); mac.Sum(nil)
-pub(crate) fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
+pub fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
     let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(key).expect("HMAC can take key of any size");
     mac.update(data);
     mac.finalize().into_bytes().to_vec()
 }
 
 // helper: subtle.ConstantTimeCompare(a, b) == 1
-pub(crate) fn constant_time_eq(left: &[u8], bytes: &[u8]) -> bool {
+pub fn constant_time_eq(left: &[u8], bytes: &[u8]) -> bool {
     left.len() == bytes.len() && bool::from(left.ct_eq(bytes))
 }
 
@@ -54,7 +54,7 @@ pub fn parse_sse_copy_customer_request(headers: &::http::HeaderMap, metadata: &H
 
 // ParseSSECustomerHeader parses the SSE-C header fields and returns
 // the client provided key on success.
-pub(crate) fn parse_sse_customer_header(header: &::http::HeaderMap) -> Result<Vec<u8>> {
+pub fn parse_sse_customer_header(header: &::http::HeaderMap) -> Result<Vec<u8>> {
     if crypto::S3.is_requested(header) && crypto::SSEC.is_requested(header) {
         return Err(anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod)); // Go also returns the (nil) key here
     }
@@ -64,7 +64,7 @@ pub(crate) fn parse_sse_customer_header(header: &::http::HeaderMap) -> Result<Ve
 }
 
 /// What `rotateKeyWithTargetWith` rotates the object key to (one value instead of eight arguments).
-pub(crate) struct KeyRotation<'a> {
+pub struct KeyRotation<'a> {
     pub old_key: &'a [u8],
     pub target_kind: Option<&'static dyn crypto::Type>,
     pub new_key_id: &'a str,
@@ -75,7 +75,7 @@ pub(crate) struct KeyRotation<'a> {
     pub replace_context: bool,
 }
 
-pub(crate) async fn rotate_key_with_target_with(config: &ConfigState, _ctx: &Ctx, mut rotation: KeyRotation<'_>, metadata: &mut HashMap<String, String>) -> Result<()> {
+pub async fn rotate_key_with_target_with(config: &ConfigState, _ctx: &Ctx, mut rotation: KeyRotation<'_>, metadata: &mut HashMap<String, String>) -> Result<()> {
     let (kind, _) = crypto::is_encrypted(metadata);
     if rotation.target_kind.is_none() {
         rotation.target_kind = kind;
@@ -95,7 +95,7 @@ pub(crate) async fn rotate_key_with_target_with(config: &ConfigState, _ctx: &Ctx
 
 impl KeyRotation<'_> {
     /// Rotates the SSE-C key of the object from the old to the new key.
-    pub(crate) fn rotate_ssec(&self, metadata: &mut HashMap<String, String>) -> Result<()> {
+    pub fn rotate_ssec(&self, metadata: &mut HashMap<String, String>) -> Result<()> {
         let (bucket, object) = (self.bucket, self.object);
         let mut object_key = crypto::ObjectKey([0u8; 32]);
         let mut sealed_key = crypto::SSEC.parse_metadata(metadata)?;
@@ -116,7 +116,7 @@ impl KeyRotation<'_> {
     }
 
     /// Unseals the object key of an SSE-S3 or SSE-KMS object.
-    pub(crate) async fn unseal_key(&mut self, config: &ConfigState, kind: Option<&'static dyn crypto::Type>, metadata: &HashMap<String, String>) -> Result<crypto::ObjectKey> {
+    pub async fn unseal_key(&mut self, config: &ConfigState, kind: Option<&'static dyn crypto::Type>, metadata: &HashMap<String, String>) -> Result<crypto::ObjectKey> {
         let (bucket, object) = (self.bucket, self.object);
         if kind_is(kind, &crypto::S3) {
             let key_manager = config.kms.as_ref().ok_or(EncryptionError::KMSNotConfigured)?;
@@ -148,7 +148,7 @@ impl KeyRotation<'_> {
     }
 
     /// Seals the object key as an SSE-S3 object with the default key of the KMS.
-    pub(crate) async fn seal_with_default_key(&self, config: &ConfigState, object_key: &crypto::ObjectKey, metadata: &mut HashMap<String, String>) -> Result<()> {
+    pub async fn seal_with_default_key(&self, config: &ConfigState, object_key: &crypto::ObjectKey, metadata: &mut HashMap<String, String>) -> Result<()> {
         let (bucket, object) = (self.bucket, self.object);
         let key_manager = config.kms.as_ref().unwrap();
         let gen_key = key_manager
@@ -168,7 +168,7 @@ impl KeyRotation<'_> {
     }
 
     /// Seals the object key as an SSE-KMS object with the new key.
-    pub(crate) async fn seal_with_new_key(&self, config: &ConfigState, object_key: &crypto::ObjectKey, metadata: &mut HashMap<String, String>) -> Result<()> {
+    pub async fn seal_with_new_key(&self, config: &ConfigState, object_key: &crypto::ObjectKey, metadata: &mut HashMap<String, String>) -> Result<()> {
         let (bucket, object) = (self.bucket, self.object);
         // If the context does not contain the bucket key
         // we must add it for key generation. However,

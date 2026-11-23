@@ -59,9 +59,9 @@ fn the_scanner_service_of_a_state_points_into_that_state() {
 async fn a_partial_operation_is_queued_for_the_mrf_healer() {
     let heal = HealState::new();
     heal.add_partial_op(partial("b1"));
-    let got = heal.mrf_state.op_ch_rx.lock().await.try_recv().expect("queued");
+    let got = heal.mrf_state().op_ch_rx.lock().await.try_recv().expect("queued");
     assert_eq!(got.bucket, "b1");
-    assert!(heal.mrf_state.op_ch_rx.lock().await.try_recv().is_err(), "queued once");
+    assert!(heal.mrf_state().op_ch_rx.lock().await.try_recv().is_err(), "queued once");
 }
 
 #[tokio::test]
@@ -74,11 +74,11 @@ async fn the_mrf_test_hook_takes_a_partial_operation_in_place_of_the_queue() {
 
     heal.add_partial_op(partial("b2"));
     assert_eq!(*seen.lock(), vec!["b2".to_string()]);
-    assert!(heal.mrf_state.op_ch_rx.lock().await.try_recv().is_err(), "the hook replaces the queue");
+    assert!(heal.mrf_state().op_ch_rx.lock().await.try_recv().is_err(), "the hook replaces the queue");
 
     // the queue itself (mrfState) never looks at the hook
-    heal.mrf_state.add_partial_op(partial("b3"));
-    assert_eq!(heal.mrf_state.op_ch_rx.lock().await.try_recv().unwrap().bucket, "b3");
+    heal.mrf_state().add_partial_op(partial("b3"));
+    assert_eq!(heal.mrf_state().op_ch_rx.lock().await.try_recv().unwrap().bucket, "b3");
     assert_eq!(seen.lock().len(), 1);
 }
 

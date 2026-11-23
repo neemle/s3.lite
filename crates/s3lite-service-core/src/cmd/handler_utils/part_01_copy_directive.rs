@@ -15,8 +15,8 @@ use s3lite_auth::auth;
 use crate::internal::handlers;
 use crate::internal::http as xhttp;
 
-pub(crate) const COPY_DIRECTIVE: &str = "COPY";
-pub(crate) const REPLACE_DIRECTIVE: &str = "REPLACE";
+pub const COPY_DIRECTIVE: &str = "COPY";
+pub const REPLACE_DIRECTIVE: &str = "REPLACE";
 // accessDirective (moved down into s3lite-types, W3 relocation R3).
 
 // Validates input location is same as configured region
@@ -27,7 +27,7 @@ pub fn is_valid_location(config: &ConfigState, location: &str) -> bool {
 }
 
 // Supported headers that needs to be extracted.
-pub(crate) static SUPPORTED_HEADERS: LazyLock<Vec<String>> = LazyLock::new(|| vec![
+pub static SUPPORTED_HEADERS: LazyLock<Vec<String>> = LazyLock::new(|| vec![
     "content-type".to_string(),
     "cache-control".to_string(),
     "content-language".to_string(),
@@ -48,7 +48,7 @@ pub(crate) static SUPPORTED_HEADERS: LazyLock<Vec<String>> = LazyLock::new(|| ve
 
 
 // mapping of replication headers to internal headers
-pub(crate) static REPLICATION_TO_INTERNAL_HEADERS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+pub static REPLICATION_TO_INTERNAL_HEADERS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     m.insert("X-Minio-Replication-Server-Side-Encryption-Sealed-Key".to_string(), format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Sealed-Key"));
     m.insert("X-Minio-Replication-Server-Side-Encryption-Seal-Algorithm".to_string(), format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Seal-Algorithm"));
@@ -67,7 +67,7 @@ pub fn is_directive_valid(v: &str) -> bool {
 }
 
 // Check if the directive COPY is requested.
-pub(crate) fn is_directive_copy(value: &str) -> bool {
+pub fn is_directive_copy(value: &str) -> bool {
     // By default if directive is not set we
     // treat it as 'COPY' this function returns true.
     value == COPY_DIRECTIVE || value.is_empty()
@@ -110,7 +110,7 @@ pub fn get_request_header_or_query_value(request_head: &ReqHead, name: &str) -> 
 
 
 
-pub(crate) fn extract_metadata(ctx: &Ctx, mimes_header: &[&xhttp::hdr::GoMap]) -> Result<HashMap<String, String>> {
+pub fn extract_metadata(ctx: &Ctx, mimes_header: &[&xhttp::hdr::GoMap]) -> Result<HashMap<String, String>> {
     let mut metadata: HashMap<String, String> = HashMap::new();
 
     for hdr in mimes_header {
@@ -154,7 +154,7 @@ pub(crate) fn extract_metadata(ctx: &Ctx, mimes_header: &[&xhttp::hdr::GoMap]) -
 }
 
 // extractMetadata extracts metadata from map values.
-pub(crate) fn extract_metadata_from_mime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap>, map: &mut HashMap<String, String>) -> Result<()> {
+pub fn extract_metadata_from_mime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap>, map: &mut HashMap<String, String>) -> Result<()> {
     let Some(v) = v else {
         bug_log_if(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
@@ -255,7 +255,7 @@ pub fn extract_resp_elements(headers: &::http::HeaderMap) -> HashMap<String, Str
 // Streaming signature clients can have custom content-encoding such as
 // `aws-chunked,gzip` here we need to only save `gzip`.
 // For more refer http://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-streaming.html
-pub(crate) fn trim_aws_chunked_content_encoding(content_enc: &str) -> String {
+pub fn trim_aws_chunked_content_encoding(content_enc: &str) -> String {
     if content_enc.is_empty() {
         return content_enc.to_string();
     }

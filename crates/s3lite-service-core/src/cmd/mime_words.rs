@@ -29,7 +29,7 @@ impl WordEncoder {
     /// EncodeGoStr is Encode for a String that carries the bytes of a Go string: bytes that are not UTF-8 are escaped as
     /// U+FDD0 followed by U+F700+byte (a genuine U+FDD0 is doubled), see msgp::GoStringFromBytes. The words are built over
     /// the original bytes, like Go encodes the raw string.
-    pub(crate) fn encode_go_str(&self, charset: &str, text: &str) -> String {
+    pub fn encode_go_str(&self, charset: &str, text: &str) -> String {
         self.encode_bytes(charset, &go_string_bytes(text))
     }
 

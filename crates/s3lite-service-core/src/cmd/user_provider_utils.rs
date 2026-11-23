@@ -86,7 +86,7 @@ pub fn populate_provider_info_from_claims(auth: &AuthCtx<'_>, claims: &HashMap<S
     }
 }
 
-pub(crate) fn get_open_id_cfg_name_from_claims_with(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> (String, bool) {
+pub fn get_open_id_cfg_name_from_claims_with(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> (String, bool) {
     let server_config = auth.cfg.server_config.read().clone().unwrap_or_default();
     let configs = auth.iam.iam_sys.open_id_config().read().get_config_list(&server_config).unwrap_or_default();
     match config_name_of_role(&configs, claims.get(ROLE_ARN_CLAIM)) {
@@ -101,7 +101,7 @@ fn config_name_of_role(configs: &[admin_types::IDPListItem], role_arn: Option<&s
     configs.iter().find(|config| config.role_arn == role_arn).map(|config| config.name.clone())
 }
 
-pub(crate) fn get_open_id_info_from_claims_with(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> admin_types::OpenIDSpecificAccessKeyInfo {
+pub fn get_open_id_info_from_claims_with(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> admin_types::OpenIDSpecificAccessKeyInfo {
     let (cfg_name, ok) = get_open_id_cfg_name_from_claims_with(auth, claims);
     if !ok {
         return admin_types::OpenIDSpecificAccessKeyInfo::default();
@@ -130,7 +130,7 @@ fn open_id_info(config_name: &str, (display_name_claim, id_claim): (&str, &str),
     info
 }
 
-pub(crate) fn get_ldap_info_from_claims(claims: &HashMap<String, serde_json::Value>) -> admin_types::LDAPSpecificAccessKeyInfo {
+pub fn get_ldap_info_from_claims(claims: &HashMap<String, serde_json::Value>) -> admin_types::LDAPSpecificAccessKeyInfo {
     let mut info = admin_types::LDAPSpecificAccessKeyInfo::default();
 
     if let Some(name) = claims.get(LDAP_USER).and_then(|claim| claim.as_str()) {

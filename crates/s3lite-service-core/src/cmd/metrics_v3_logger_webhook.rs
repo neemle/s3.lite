@@ -11,13 +11,13 @@ use crate::internal::logger;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
-pub(crate) const WEBHOOK_QUEUE_LENGTH: &str = "queue_length";
-pub(crate) const WEBHOOK_TOTAL_MESSAGES: &str = "total_messages";
-pub(crate) const WEBHOOK_FAILED_MESSAGES: &str = "failed_messages";
-pub(crate) const NAME_L: &str = "name";
-pub(crate) const ENDPOINT_L: &str = "endpoint";
+pub const WEBHOOK_QUEUE_LENGTH: &str = "queue_length";
+pub const WEBHOOK_TOTAL_MESSAGES: &str = "total_messages";
+pub const WEBHOOK_FAILED_MESSAGES: &str = "failed_messages";
+pub const NAME_L: &str = "name";
+pub const ENDPOINT_L: &str = "endpoint";
 
-pub(crate) static ALL_WEBHOOK_LABELS: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![NAME_L, ENDPOINT_L]);
+pub static ALL_WEBHOOK_LABELS: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![NAME_L, ENDPOINT_L]);
 pub static WEBHOOK_FAILED_MESSAGES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_counter_md(WEBHOOK_FAILED_MESSAGES, "Number of messages that failed to send", &ALL_WEBHOOK_LABELS)
 });

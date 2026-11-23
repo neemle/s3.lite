@@ -9,3 +9,5 @@ pub use part_01_batch_job_expire_purge::*;
 pub use part_02_impl_deref_mut_expire_obj_info::*;
 pub use part_03_impl_batch_job_expire::*;
 pub use part_04_impl_batch_expire_job_error::*;
+
+pub use crate::batch_job_info::*;

@@ -11,12 +11,12 @@ use s3lite_types::cmd::DiskInfo;
 use anyhow::Result;
 use crate::cmd::peers_log_if;
 /// The drive when it is online and has a capacity (offline, no inodes or something else is wrong otherwise).
-pub(crate) fn usable_disk(disk: &Option<DiskInfo>) -> Option<&DiskInfo> {
+pub fn usable_disk(disk: &Option<DiskInfo>) -> Option<&DiskInfo> {
     disk.as_ref().filter(|disk| disk.total != 0)
 }
 
 /// Logs why each drive that cannot take data cannot.
-pub(crate) fn log_unusable_disks(disks: &[Option<DiskInfo>]) {
+pub fn log_unusable_disks(disks: &[Option<DiskInfo>]) {
     let reasons: Vec<String> = disks
         .iter()
         .enumerate()
@@ -34,7 +34,7 @@ pub(crate) fn log_unusable_disks(disks: &[Option<DiskInfo>]) {
 }
 
 /// Whether every drive has `per_disk` bytes free, ignoring diskFillFraction (and enough inodes where they are counted).
-pub(crate) fn each_disk_fits(runtime: &RuntimeState, usable: &[&DiskInfo], per_disk: i64) -> bool {
+pub fn each_disk_fits(runtime: &RuntimeState, usable: &[&DiskInfo], per_disk: i64) -> bool {
     let counts_inodes = !runtime.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst);
     usable.iter().all(|disk| {
         // We have an inode count, but not enough inodes.

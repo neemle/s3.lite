@@ -2,7 +2,7 @@
 #![warn(unused_must_use)]
 use std::sync::LazyLock;
 
-pub(crate) static LDAP_PWD_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("(?s)(^.*?)LDAPPassword=([^&]*?)(&(.*?))?$").unwrap());
+pub static LDAP_PWD_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("(?s)(^.*?)LDAPPassword=([^&]*?)(&(.*?))?$").unwrap());
 
 // redact LDAP password if part of string
 pub fn redact_ldap_pwd(text: &str) -> String {

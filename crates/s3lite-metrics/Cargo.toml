@@ -15,6 +15,9 @@ s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-promkit = { path = "../s3lite-promkit" }
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-service-core = { path = "../s3lite-service-core" }
+s3lite-heal = { path = "../s3lite-heal" }
+s3lite-ilm = { path = "../s3lite-ilm" }
+s3lite-scanner = { path = "../s3lite-scanner" }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-types = { path = "../s3lite-types" }
 

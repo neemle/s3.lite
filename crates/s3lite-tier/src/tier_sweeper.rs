@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/tier-sweeper.go (155 lines)
 #![warn(unused_must_use)]
+use s3lite_ilm::IlmSlots;
 use crate::*;
 use s3lite_service_core::cmd::Jentry;
 use s3lite_ports::cmd::ObjectOptions;
@@ -134,7 +135,7 @@ impl ObjSweeper {
     pub fn sweep(&self, ilm: &IlmState) {
         let (je, ok) = self.should_remove_remote_object();
         if ok
-            && let Some(es) = ilm.expiry_state.read().as_ref() {
+            && let Some(es) = ilm.expiry_state_now() {
                 es.enqueue_tier_journal_entry(je);
             }
     }

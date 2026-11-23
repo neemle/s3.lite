@@ -66,7 +66,7 @@ pub fn effective_bucket_versioning(data: &[u8], lock_enabled: bool) -> Vec<u8> {
 }
 
 // The canonical text of a JSON value: object keys in order, arrays sorted by the text of their canonical elements.
-pub(crate) fn canonical_text(value: &serde_json::Value) -> String {
+pub fn canonical_text(value: &serde_json::Value) -> String {
     match value {
         serde_json::Value::Array(elements) => {
             let mut texts: Vec<String> = elements.iter().map(canonical_text).collect();
@@ -83,7 +83,7 @@ pub(crate) fn canonical_text(value: &serde_json::Value) -> String {
 }
 
 // The value of a plain data type (strings, sets, maps of strings) as JSON; such a type always serializes.
-pub(crate) fn json_of<Data: Serialize>(data: &Data) -> serde_json::Value {
+pub fn json_of<Data: Serialize>(data: &Data) -> serde_json::Value {
     serde_json::to_value(data).unwrap_or_default()
 }
 
@@ -95,7 +95,7 @@ pub fn canonical_bucket_policy(config: &policy::BucketPolicy) -> Result<Option<V
 }
 
 // The canonical form of a policy; none for a blank policy.
-pub(crate) fn canonical_policy_key(config: &policy::BucketPolicy) -> Option<Vec<u8>> {
+pub fn canonical_policy_key(config: &policy::BucketPolicy) -> Option<Vec<u8>> {
     if config.is_blank() {
         return None;
     }
@@ -110,7 +110,7 @@ pub(crate) fn canonical_policy_key(config: &policy::BucketPolicy) -> Option<Vec<
 }
 
 // The fields of one policy statement by their document names; the optional ones only when they are set.
-pub(crate) fn canonical_statement(statement: &policy::BPStatement) -> serde_json::Map<String, serde_json::Value> {
+pub fn canonical_statement(statement: &policy::BPStatement) -> serde_json::Map<String, serde_json::Value> {
     let mut fields = serde_json::Map::new();
     fields.insert("Effect".to_string(), json_of(&statement.effect));
     fields.insert("Principal".to_string(), json_of(&statement.principal));
@@ -131,13 +131,13 @@ pub(crate) fn canonical_statement(statement: &policy::BPStatement) -> serde_json
 }
 
 // A document with itself as its comparison key.
-pub(crate) fn keyed_by_data(data: Vec<u8>) -> (Vec<u8>, Vec<u8>) {
+pub fn keyed_by_data(data: Vec<u8>) -> (Vec<u8>, Vec<u8>) {
     (data.clone(), data)
 }
 
 // Policy's established empty-policy semantics are deletion; replication uses explicit null as a tombstone.
 // Ordinary policy PUTs validate their JSON before entering this metadata path.
-pub(crate) fn policy_payload(bucket: &str, data: Vec<u8>) -> Result<(Vec<u8>, Vec<u8>)> {
+pub fn policy_payload(bucket: &str, data: Vec<u8>) -> Result<(Vec<u8>, Vec<u8>)> {
     if data.trim_ascii() == b"null" {
         return Ok((Vec::new(), Vec::new()));
     }
@@ -214,7 +214,7 @@ impl BucketConfigState {
 
     // The order of two states of one file: a valid state beats an invalid one, a real change beats a baseline,
     // later source time beats earlier, and at equal source time a real deletion wins (it prevents resurrection).
-    pub(crate) fn ordering(&self, other: &Self) -> std::cmp::Ordering {
+    pub fn ordering(&self, other: &Self) -> std::cmp::Ordering {
         self.valid.cmp(&other.valid)
             .then(self.real.cmp(&other.real))
             .then_with(|| if self.real { self.at.cmp(&other.at).then(self.data.is_empty().cmp(&other.data.is_empty())) } else { std::cmp::Ordering::Equal })

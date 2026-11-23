@@ -7,25 +7,6 @@ use crate::prelude::*;
 use crate::pkg::policy;
 use s3lite_ports::hubs::iam::IamHub;
 
-/// The snapshot of the identity store a batch job authorization reads under one lock (opaque here: the IAM service made it).
-pub trait BatchPolicySnapshotHandle: Send + Sync + 'static {
-    fn as_any(&self) -> &dyn std::any::Any;
-}
-
-/// The batch job authorization asks the IAM service for the local policies of a job principal.
-#[async_trait::async_trait]
-pub trait IamBatchPolicies: Send + Sync {
-    /// Takes the snapshot of the store (the writer mutex, then the cache read lock); it is released when it is dropped.
-    async fn batch_snapshot(&self, ctx: &Ctx) -> Box<dyn BatchPolicySnapshotHandle>;
-    async fn batch_local_policies(
-        &self,
-        principal: &BatchJobPrincipal,
-        args: &policy::Args,
-        with_mapped: bool,
-        snapshot: Option<&dyn BatchPolicySnapshotHandle>,
-    ) -> Result<(Option<policy::Policy>, Option<policy::Policy>)>;
-}
-
 /// The IAM revision protocol of a peer's call (site replication).
 #[async_trait::async_trait]
 pub trait IamRevisionProtocol: Send + Sync {
@@ -33,6 +14,6 @@ pub trait IamRevisionProtocol: Send + Sync {
 }
 
 /// The one object the process state holds for IAM; consumers upcast it to the narrow trait they need.
-pub trait IamHandle: IamHub + IamBatchPolicies + IamRevisionProtocol + HubAny {}
+pub trait IamHandle: IamHub + IamRevisionProtocol + HubAny {}
 
-impl<T: IamHub + IamBatchPolicies + IamRevisionProtocol + HubAny> IamHandle for T {}
+impl<T: IamHub + IamRevisionProtocol + HubAny> IamHandle for T {}

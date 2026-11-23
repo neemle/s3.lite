@@ -3,8 +3,8 @@ use crate::cmd::host_stats;
 use s3lite_types::reloc::misc::BLOCK_SIZE_V2;
 use s3lite_kernel::domain::kernel::units;
 
-pub(crate) const CGROUP_V1_MEM_LIMIT_FILE: &str = "/sys/fs/cgroup/memory/memory.limit_in_bytes";
-pub(crate) const CGROUP_V2_MEM_LIMIT_FILE: &str = "/sys/fs/cgroup/memory.max";
+pub const CGROUP_V1_MEM_LIMIT_FILE: &str = "/sys/fs/cgroup/memory/memory.limit_in_bytes";
+pub const CGROUP_V2_MEM_LIMIT_FILE: &str = "/sys/fs/cgroup/memory.max";
 
 pub fn cgroup_mem_limit() -> u64 {
     cgroup_limit_of(&[CGROUP_V2_MEM_LIMIT_FILE, CGROUP_V1_MEM_LIMIT_FILE])

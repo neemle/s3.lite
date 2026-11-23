@@ -46,7 +46,7 @@ pub async fn authorize_request_with_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, req
 }
 
 // What the authorization of one request reads: the caller (from the request info) and the object the action is on.
-pub(crate) struct HeadAuthorization<'a, 'auth> {
+pub struct HeadAuthorization<'a, 'auth> {
     pub auth: &'a AuthCtx<'auth>,
     pub head: &'a ReqHead,
     pub tags: TagCtx<'a>,
@@ -75,7 +75,7 @@ impl HeadAuthorization<'_, '_> {
     }
 
     // Anonymous checks are not meant for ListAllBuckets action
-    pub(crate) fn is_anonymous(&self) -> bool {
+    pub fn is_anonymous(&self) -> bool {
         self.action != policy::LIST_ALL_MY_BUCKETS_ACTION && self.cred.access_key.is_empty()
     }
 
@@ -120,7 +120,7 @@ impl HeadAuthorization<'_, '_> {
     }
 }
 
-pub(crate) async fn authorize_head_with_tags(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {
+pub async fn authorize_head_with_tags(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {
     let req_info = logger::request_info(ctx);
     HeadAuthorization {
         auth,

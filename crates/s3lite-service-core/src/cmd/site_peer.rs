@@ -13,7 +13,7 @@ pub fn invalid_request() -> Error {
 
 /// The secret key of the account `access_key` when the account is valid and its policy allows the admin action `action`
 /// (what the admin API checks after the signature of a request); None otherwise.
-pub(crate) async fn site_caller_secret(app: &'static AppState, access_key: &str, action: policy::AdminAction) -> Option<String> {
+pub async fn site_caller_secret(app: &'static AppState, access_key: &str, action: policy::AdminAction) -> Option<String> {
     let auth = AuthCtx::of(app);
     let head = ReqHead::new(&::http::Method::POST, &::http::Uri::from_static("/"), &::http::HeaderMap::new(), "", false);
     let (credentials, owner, error) = crate::cmd::check_key_valid(&auth, &Ctx::background(), "", access_key).await;

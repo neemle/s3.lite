@@ -5,6 +5,7 @@
 //! [`metacacheOf`] (`infra.metacache`, installed while the process state is wired); tests build their own
 //! manager over their own host.
 #![warn(unused_must_use)]
+use s3lite_ilm::IlmSlots;
 use std::sync::Arc;
 use s3lite_metacache::cmd::ListPathOptions;
 use s3lite_metacache::cmd::MetaCacheEntry;
@@ -51,7 +52,7 @@ impl MetacacheHost for RootMetacacheHost {
     }
 
     async fn bucket_listing_meta(&self, ctx: &Ctx, bucket: &str) -> BucketListingMeta {
-        let lc = self.app.ilm.lifecycle_sys.get_value(bucket).await.ok().map(Arc::new);
+        let lc = self.app.ilm.lifecycle_sys().get_value(bucket).await.ok().map(Arc::new);
         let vc = self.app.buckets.bucket_versioning_sys.get_value(bucket).await.ok();
 
         // Check if bucket is object locked.

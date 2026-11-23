@@ -19,3 +19,5 @@ pub use part_05_batch_job_info::*;
 pub use part_08_batch_replication_job_error::*;
 pub use part_10_batch_job_pool::*;
 pub use part_11_batch_job_trace::*;
+
+pub use crate::batch_job_info::*;

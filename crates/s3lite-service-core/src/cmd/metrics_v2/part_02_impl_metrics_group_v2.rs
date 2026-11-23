@@ -28,103 +28,103 @@ use std::borrow::Cow;
 
 
 
-pub(crate) fn get_cluster_buckets_total_md() -> MetricDescription {
+pub fn get_cluster_buckets_total_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, BUCKETS_SUBSYSTEM, TOTAL_METRIC, "Total number of buckets in the cluster".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_cluster_capacity_total_bytes_md() -> MetricDescription {
+pub fn get_cluster_capacity_total_bytes_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, CAPACITY_RAW_SUBSYSTEM, TOTAL_BYTES, "Total capacity online in the cluster".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_cluster_capacity_free_bytes_md() -> MetricDescription {
+pub fn get_cluster_capacity_free_bytes_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, CAPACITY_RAW_SUBSYSTEM, FREE_BYTES, "Total free capacity online in the cluster".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_cluster_capacity_usage_bytes_md() -> MetricDescription {
+pub fn get_cluster_capacity_usage_bytes_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, CAPACITY_USABLE_SUBSYSTEM, TOTAL_BYTES, "Total usable capacity online in the cluster".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_cluster_capacity_usage_free_bytes_md() -> MetricDescription {
+pub fn get_cluster_capacity_usage_free_bytes_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, CAPACITY_USABLE_SUBSYSTEM, FREE_BYTES, "Total free usable capacity online in the cluster".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_node_drive_api_latency_md() -> MetricDescription {
+pub fn get_node_drive_api_latency_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, LATENCY_MICRO_SEC, "Average last minute latency in µs for drive API storage operations".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_node_drive_used_bytes_md() -> MetricDescription {
+pub fn get_node_drive_used_bytes_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, USED_BYTES, "Total storage used on a drive".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_node_drive_timeout_errors_md() -> MetricDescription {
+pub fn get_node_drive_timeout_errors_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, Cow::Borrowed("errors_timeout"), "Total number of drive timeout errors since server uptime".to_string(), COUNTER_METRIC)
 }
 
-pub(crate) fn get_node_drive_io_errors_md() -> MetricDescription {
+pub fn get_node_drive_io_errors_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, Cow::Borrowed("errors_ioerror"), "Total number of drive I/O errors since server uptime".to_string(), COUNTER_METRIC)
 }
 
-pub(crate) fn get_node_drive_availability_errors_md() -> MetricDescription {
+pub fn get_node_drive_availability_errors_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, Cow::Borrowed("errors_availability"), "Total number of drive I/O errors, timeouts since server uptime".to_string(), COUNTER_METRIC)
 }
 
-pub(crate) fn get_node_drive_waiting_iomd() -> MetricDescription {
+pub fn get_node_drive_waiting_iomd() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, Cow::Borrowed("io_waiting"), "Total number I/O operations waiting on drive".to_string(), COUNTER_METRIC)
 }
 
-pub(crate) fn get_node_drive_free_bytes_md() -> MetricDescription {
+pub fn get_node_drive_free_bytes_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, FREE_BYTES, "Total storage available on a drive".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_cluster_drives_offline_total_md() -> MetricDescription {
+pub fn get_cluster_drives_offline_total_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, OFFLINE_TOTAL, "Total drives offline in this cluster".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_cluster_drives_online_total_md() -> MetricDescription {
+pub fn get_cluster_drives_online_total_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, ONLINE_TOTAL, "Total drives online in this cluster".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_cluster_drives_total_md() -> MetricDescription {
+pub fn get_cluster_drives_total_md() -> MetricDescription {
     MetricDescription::new(CLUSTER_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, TOTAL_METRIC, "Total drives in this cluster".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_node_drives_offline_total_md() -> MetricDescription {
+pub fn get_node_drives_offline_total_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, OFFLINE_TOTAL, "Total drives offline in this node".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_node_drives_online_total_md() -> MetricDescription {
+pub fn get_node_drives_online_total_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, ONLINE_TOTAL, "Total drives online in this node".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_node_drives_total_md() -> MetricDescription {
+pub fn get_node_drives_total_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, TOTAL_METRIC, "Total drives in this node".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_node_standard_parity_md() -> MetricDescription {
+pub fn get_node_standard_parity_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, STORAGE_CLASS_SUBSYSTEM, Cow::Borrowed("standard_parity"), "standard storage class parity".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_node_rrs_parity_md() -> MetricDescription {
+pub fn get_node_rrs_parity_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, STORAGE_CLASS_SUBSYSTEM, Cow::Borrowed("rrs_parity"), "reduced redundancy storage class parity".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_node_drives_free_inodes_md() -> MetricDescription {
+pub fn get_node_drives_free_inodes_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, FREE_INODES, "Free inodes on a drive".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_node_drive_total_bytes_md() -> MetricDescription {
+pub fn get_node_drive_total_bytes_md() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE, DRIVE_SUBSYSTEM, TOTAL_BYTES, "Total storage on a drive".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_usage_last_scan_activity_md() -> MetricDescription {
+pub fn get_usage_last_scan_activity_md() -> MetricDescription {
     MetricDescription::new(SRV_METRIC_NAMESPACE, USAGE_SUBSYSTEM, LAST_ACTIVITY_TIME, "Time elapsed (in nano seconds) since last scan activity".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_bucket_usage_last_scan_activity_md() -> MetricDescription {
+pub fn get_bucket_usage_last_scan_activity_md() -> MetricDescription {
     MetricDescription::new(BUCKET_METRIC_NAMESPACE, USAGE_SUBSYSTEM, LAST_ACTIVITY_TIME, "Time elapsed (in nano seconds) since last scan activity".to_string(), GAUGE_METRIC)
 }
 
-pub(crate) fn get_bucket_usage_quota_total_bytes_md() -> MetricDescription {
+pub fn get_bucket_usage_quota_total_bytes_md() -> MetricDescription {
     MetricDescription::new(BUCKET_METRIC_NAMESPACE, QUOTA_SUBSYSTEM, TOTAL_BYTES, "Total bucket quota size in bytes".to_string(), GAUGE_METRIC)
 }
 

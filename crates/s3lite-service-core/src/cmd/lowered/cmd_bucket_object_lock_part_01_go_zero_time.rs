@@ -27,13 +27,13 @@ use s3lite_bucket_rules::internal::bucket::object::lock as objectlock;
 use crate::internal::logger;
 
 // time.Time{} (year 1).
-pub(crate) fn go_zero_time() -> Timestamp {
+pub fn go_zero_time() -> Timestamp {
     Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 
 // The NTP clock, or None (and a log entry) when it cannot be read: callers treat that as "cannot prove that the
 // retention expired".
-pub(crate) fn clock_now(ctx: &Ctx) -> Option<Timestamp> {
+pub fn clock_now(ctx: &Ctx) -> Option<Timestamp> {
     match objectlock::utc_now_ntp() {
         Ok(now) => Some(now),
         Err(error) => {
@@ -62,7 +62,7 @@ pub fn is_not_found_or_marker(error: &Error) -> bool {
     is_err_object_not_found(error) || is_err_version_not_found(error) || s3lite_errkit::find::<_, MethodNotAllowed>(error).is_some()
 }
 
-pub(crate) fn object_locked(bucket: &str, object: &str, version_id: &str) -> Error {
+pub fn object_locked(bucket: &str, object: &str, version_id: &str) -> Error {
     ObjectLocked { bucket: bucket.to_string(), object: object.to_string(), version_id: version_id.to_string(), ..Default::default() }.into()
 }
 
@@ -98,7 +98,7 @@ pub fn enforce_retention_for_deletion(ctx: &Ctx, obj_info: &ObjectInfo) -> bool 
 
 // The stored version as read under the write lock, or None when there is nothing to protect (the object or version is
 // missing, or it is a delete marker).
-pub(crate) async fn read_stored_version(ctx: &Ctx, get_object_info_fn: &GetObjectInfoFn, object: ObjectRef<'_>, options: ObjectOptions) -> Result<Option<ObjectInfo>> {
+pub async fn read_stored_version(ctx: &Ctx, get_object_info_fn: &GetObjectInfoFn, object: ObjectRef<'_>, options: ObjectOptions) -> Result<Option<ObjectInfo>> {
     match get_object_info_fn(ctx.clone(), object.bucket.to_string(), object.object.to_string(), options).await {
         Ok(object_info) => Ok(Some(object_info)),
         Err(error) if is_not_found_or_marker(&error) => Ok(None),

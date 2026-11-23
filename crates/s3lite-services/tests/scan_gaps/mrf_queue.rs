@@ -114,11 +114,11 @@ async fn the_queue_is_saved_on_a_drive_at_shutdown_and_closed_for_new_operations
     heal.add_partial_op(PartialOperation { versions: vec![9u8; 32], bitrot_scan: true, ..operation("b", 20) });
     heal.add_partial_op(operation("", 30));
 
-    heal.mrf_state.shutdown(&pools.deps.drives, pools.sys()).await;
+    heal.mrf_state().shutdown(&pools.deps.drives, pools.sys()).await;
 
     // later operations are dropped
     heal.add_partial_op(operation("late", 0));
-    assert!(heal.mrf_state.op_ch_rx.lock().await.try_recv().is_err(), "the queue is closed and emptied");
+    assert!(heal.mrf_state().op_ch_rx.lock().await.try_recv().is_err(), "the queue is closed and emptied");
     let saved: Vec<Vec<u8>> = drive_paths(&server).iter().filter_map(|drive| std::fs::read(drive.join(list_file(&server))).ok()).collect();
     assert_eq!(saved.len(), 1, "the first drive that takes the list is the only one");
     let list = &saved[0];

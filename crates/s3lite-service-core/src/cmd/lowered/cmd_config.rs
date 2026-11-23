@@ -22,7 +22,7 @@ use s3lite_kernel::domain::kernel::pathx;
 pub use s3lite_types::reloc::misc::SYS_CONFIG_PREFIX;
 
 // s3.lite configuration file.
-pub(crate) const SYS_CONFIG_FILE: &str = "config.json";
+pub const SYS_CONFIG_FILE: &str = "config.json";
 
 pub async fn save_server_config_with<T: Serialize + ?Sized>(state: &ConfigState, ctx: &Ctx, obj_api: &dyn ObjectLayer, cfg: &T) -> Result<()> {
     let mut data = serde_json::to_vec(cfg)?;
@@ -83,7 +83,7 @@ impl ConfigSys {
 }
 
 /// Initialize and load config from remote etcd or local config directory
-pub(crate) async fn init_config_with(app: &AppState, obj_api: &dyn ObjectLayer) -> Result<()> {
+pub async fn init_config_with(app: &AppState, obj_api: &dyn ObjectLayer) -> Result<()> {
     bootstrap_trace_msg(app, "load the configuration");
     let res: Result<()> = async {
         let mut srv_cfg = read_config_without_migrate_with(app, &GLOBAL_CONTEXT, obj_api).await?;

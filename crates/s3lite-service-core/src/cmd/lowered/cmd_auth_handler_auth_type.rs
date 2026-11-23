@@ -19,13 +19,13 @@ use s3lite_urlkit as url;
 /// SigV4 and SigV2 algorithm names, and the payload hashes of the streaming uploads.
 pub const SIGN_V4_ALGORITHM: &str = "AWS4-HMAC-SHA256";
 
-pub(crate) const SIGN_V2_ALGORITHM: &str = "AWS";
+pub const SIGN_V2_ALGORITHM: &str = "AWS";
 
-pub(crate) const STREAMING_CONTENT_SHA256: &str = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD";
+pub const STREAMING_CONTENT_SHA256: &str = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD";
 
-pub(crate) const STREAMING_CONTENT_SHA256_TRAILER: &str = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD-TRAILER";
+pub const STREAMING_CONTENT_SHA256_TRAILER: &str = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD-TRAILER";
 
-pub(crate) const UNSIGNED_PAYLOAD_TRAILER: &str = "STREAMING-UNSIGNED-PAYLOAD-TRAILER";
+pub const UNSIGNED_PAYLOAD_TRAILER: &str = "STREAMING-UNSIGNED-PAYLOAD-TRAILER";
 
 // Authorization type.
 //
@@ -50,7 +50,7 @@ pub enum AuthType {
 
 // The type of the authorization of a request given as plain parts: its method, headers and parsed query (None when the query
 // does not parse). The order of the checks is the one of the old request-based function.
-pub(crate) fn classify_auth_type(method: &str, header: &::http::HeaderMap, form: Option<&url::Values>) -> AuthType {
+pub fn classify_auth_type(method: &str, header: &::http::HeaderMap, form: Option<&url::Values>) -> AuthType {
     let Some(form) = form else {
         return AuthTypeUnknown;
     };
@@ -73,7 +73,7 @@ pub(crate) fn classify_auth_type(method: &str, header: &::http::HeaderMap, form:
 }
 
 // Whether the method and the content type are the ones of a POST policy form.
-pub(crate) fn is_post_policy_form(method: &str, content_type: &str) -> bool {
+pub fn is_post_policy_form(method: &str, content_type: &str) -> bool {
     let Ok(media_type) = content_type.parse::<mime::Mime>() else {
         return false;
     };

@@ -6,19 +6,6 @@ use crate::pkg::policy;
 use crate::pkg::policy::condition;
 use super::*;
 
-// The session policy that the principal's claims carry, decoded; none without one.
-pub fn batch_session_policy(principal: &BatchJobPrincipal) -> Result<Option<policy::Policy>> {
-    let Some(claim) = principal.claims.get(&*SESSION_POLICY_NAME_EXTRACTED) else {
-        return Ok(None);
-    };
-    let Some(text) = claim.as_str() else {
-        return Err(AuthTokenError::Authentication.into());
-    };
-    Ok(Some(policy::parse_config(&mut std::io::Cursor::new(text.as_bytes()))?))
-}
-
-
-
 // batchStatementNeedsRequest reports whether a statement may apply to args
 // and depends on request context that the job does not supply: a condition
 // key, or a policy variable in a resource or a condition value. Applying

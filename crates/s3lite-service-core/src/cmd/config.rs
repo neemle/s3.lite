@@ -21,10 +21,10 @@ use s3lite_kernel::domain::kernel::pathx;
 
 // moved down into s3lite-types `reloc::misc` (the local drive creates the config volume)
 pub use s3lite_types::reloc::misc::SYS_CONFIG_PREFIX;
-pub(crate) const KV_PREFIX: &str = ".kv";
+pub const KV_PREFIX: &str = ".kv";
 
 // Captures all the previous SetKV operations and allows rollback.
-pub(crate) const SYS_CONFIG_HISTORY_PREFIX: &str = const_format::concatcp!(SYS_CONFIG_PREFIX, "/history");
+pub const SYS_CONFIG_HISTORY_PREFIX: &str = const_format::concatcp!(SYS_CONFIG_PREFIX, "/history");
 
 
 pub async fn list_server_config_history(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, with_data: bool, count: i32) -> Result<Vec<admin_types::ConfigHistoryEntry>> {

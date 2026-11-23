@@ -33,16 +33,16 @@ impl LastDayTierStats {
         msgp::read_map_fields(self, bytes, LAST_DAY_TIER_STATS_FIELDS)
     }
 
-    pub(crate) fn decode_field_bins<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn decode_field_bins<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_fixed_array_into(bytes, &mut self.bins[..], |bytes, slot| slot.unmarshal_msg(bytes)), &["Bins"])
     }
 
-    pub(crate) fn decode_field_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn decode_field_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.updated_at, msgp::read_go_time_bytes), &["UpdatedAt"])
     }
 }
 
-pub(crate) const LAST_DAY_TIER_STATS_FIELDS: &[msgp::FieldDecoder<LastDayTierStats>] = &[
+pub const LAST_DAY_TIER_STATS_FIELDS: &[msgp::FieldDecoder<LastDayTierStats>] = &[
     msgp::FieldDecoder { name: "Bins", bit: 0, decode: LastDayTierStats::decode_field_bins },
     msgp::FieldDecoder { name: "UpdatedAt", bit: 0, decode: LastDayTierStats::decode_field_updated_at },
 ];

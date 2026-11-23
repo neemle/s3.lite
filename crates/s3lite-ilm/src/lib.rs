@@ -34,7 +34,7 @@ use s3lite_service_core::domain::types::last_minute::*;
 use s3lite_service_core::domain::types::typed_errors::*;
 use s3lite_service_core::domain::types::batch_job_common_types::*;
 pub use s3lite_service_core::cmd::*;
-use s3lite_heal::*;
+pub use s3lite_heal::*;
 pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kms_go};
 pub use s3lite_grid::{impl_round_tripper_inherent, impl_round_tripper_msgp, impl_round_tripper_serde};
 pub mod ilm_ports;
@@ -53,8 +53,9 @@ pub mod bucket_lifecycle_audit;
 pub use bucket_lifecycle_audit::*;
 pub mod restore_capability;
 pub use restore_capability::*;
-pub mod ilm_config;
-pub use ilm_config::*;
 
 pub(crate) mod lowered;
 pub use lowered::*;
+
+pub mod lifecycle_actions;
+pub use lifecycle_actions::*;

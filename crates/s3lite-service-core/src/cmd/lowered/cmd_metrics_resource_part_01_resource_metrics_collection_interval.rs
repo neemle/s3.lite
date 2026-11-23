@@ -10,12 +10,12 @@ use std::collections::HashMap;
 use crate::cmd::MetricName;
 use crate::cmd::MetricsGroupV2;
 use serde::Serialize;
-pub(crate) const RESOURCE_METRICS_CACHE_INTERVAL: Duration = Duration::from_secs(60);
+pub const RESOURCE_METRICS_CACHE_INTERVAL: Duration = Duration::from_secs(60);
 
 // ResourceMetrics is a map of unique key identifying
 // a resource metric (e.g. reads_per_sec_{node}_{drive})
 // to its data
-pub(crate) type ResourceMetrics = HashMap<String, ResourceMetric>;
+pub type ResourceMetrics = HashMap<String, ResourceMetric>;
 
 // ResourceMetric represents a single resource metric
 // The metrics are collected from all servers periodically
@@ -24,7 +24,7 @@ pub(crate) type ResourceMetrics = HashMap<String, ResourceMetric>;
 // was collected since the server started, and the sum,
 // average and max values across the same.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub(crate) struct ResourceMetric {
+pub struct ResourceMetric {
     #[serde(rename = "Name")]
     pub name: MetricName,
     #[serde(rename = "Labels")]
@@ -51,7 +51,7 @@ pub(crate) struct ResourceMetric {
 }
 
 // srvResourceCollector is the Collector for resource metrics
-pub(crate) struct SrvResourceCollector {
+pub struct SrvResourceCollector {
     pub app: &'static AppState,
     pub metrics_groups: Vec<Arc<MetricsGroupV2>>,
 }

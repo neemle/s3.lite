@@ -9,11 +9,11 @@ use s3lite_admin_types as admin_types;
 use s3lite_s3client as s3c;
 use s3lite_s3client::pkg::credentials;
 
-pub(crate) struct WarmBackendRemote {
+pub struct WarmBackendRemote {
     pub warm_backend_s3: WarmBackendS3,
 }
 
-pub(crate) fn new_warm_backend_srv(replication: &ReplState, conf: admin_types::TierSrv, tier: &str) -> Result<WarmBackendRemote> {
+pub fn new_warm_backend_srv(replication: &ReplState, conf: admin_types::TierSrv, tier: &str) -> Result<WarmBackendRemote> {
     // Validation of credentials
     if conf.access_key.is_empty() || conf.secret_key.is_empty() {
         return Err(anyhow::anyhow!("both access and secret keys are required"));

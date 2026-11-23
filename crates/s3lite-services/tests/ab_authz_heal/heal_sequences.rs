@@ -54,7 +54,7 @@ fn request<'a>(bucket: &'a str, prefix: &'a str, force_start: bool) -> HealSeque
 fn serve_heal_tasks(app: &'static AppState, answer: impl Fn(&HealTask) -> HealResult + Send + 'static) -> JoinHandle<()> {
     tokio::spawn(async move {
         loop {
-            let task = app.heal.background_heal_routine.tasks_rx.lock().await.recv().await;
+            let task = app.heal.background_heal_routine().tasks_rx.lock().await.recv().await;
             let Some(task) = task else { return };
             let reply = answer(&task);
             if let Some(responder) = task.resp_ch {
@@ -279,7 +279,7 @@ async fn a_task_without_waiting_is_queued_when_there_is_room_and_dropped_when_th
     sequence.queue_heal_task(source("first"), admin_types::HEAL_ITEM_OBJECT).await.unwrap();
     sequence.queue_heal_task(source("second"), admin_types::HEAL_ITEM_OBJECT).await.unwrap();
     assert_eq!(sequence.get_scanned_items_map()[&admin_types::HEAL_ITEM_OBJECT], 2);
-    let mut receiver = app.heal.background_heal_routine.tasks_rx.lock().await;
+    let mut receiver = app.heal.background_heal_routine().tasks_rx.lock().await;
     let task = receiver.try_recv().expect("the first task is queued");
     assert_eq!((task.object.as_str(), task.opts.scan_mode), ("first", admin_types::HEAL_NORMAL_SCAN));
     assert!(task.resp_ch.is_none());
@@ -293,7 +293,7 @@ async fn a_task_with_options_keeps_them_and_a_task_without_gets_the_normal_scan(
     let options = HealOpts { scan_mode: admin_types::HEAL_DEEP_SCAN, remove: true, ..Default::default() };
     let source = HealSource { bucket: "bucket".into(), object: "o".into(), version_id: "v1".into(), no_wait: true, opts: Some(options) };
     sequence.queue_heal_task(source, admin_types::HEAL_ITEM_OBJECT).await.unwrap();
-    let task = app.heal.background_heal_routine.tasks_rx.lock().await.try_recv().unwrap();
+    let task = app.heal.background_heal_routine().tasks_rx.lock().await.try_recv().unwrap();
     assert_eq!((task.version_id.as_str(), task.opts.scan_mode, task.opts.remove), ("v1", admin_types::HEAL_DEEP_SCAN, true));
 }
 
@@ -368,7 +368,7 @@ async fn without_progress_reports_only_a_failure_is_an_error_and_a_skipped_item_
 
     // the heal routine itself answers a task of no bucket with "skip": that is not a failure of the sequence
     let app = bare_app();
-    let routine = app.heal.background_heal_routine.clone();
+    let routine = app.heal.background_heal_routine().clone();
     let objects = TestServer::start("heal-skip").await.objects();
     let workers = tokio::spawn({
         let (ctx, routine) = (Ctx::background(), routine.clone());

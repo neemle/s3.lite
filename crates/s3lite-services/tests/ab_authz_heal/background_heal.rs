@@ -192,7 +192,7 @@ async fn the_background_healing_starts_with_its_workers_and_the_sequence_that_ne
     let server = TestServer::start("bgheal-init").await;
     let ctx = Ctx::background().child();
     init_background_healing(server.app, &ctx, server.objects()).await;
-    let (sequence, found) = server.app.heal.background_heal_state.get_heal_sequence_by_token("0000-0000-0000-0000");
+    let (sequence, found) = server.app.heal.background_heal_state().get_heal_sequence_by_token("0000-0000-0000-0000");
     assert!(found && sequence.is_some());
     assert!(!sequence.unwrap().has_ended());
     ctx.cancel();
@@ -205,7 +205,7 @@ async fn the_automatic_healing_starts_the_monitor_of_the_drives_unless_it_is_tur
     // SAFETY: the variable is private to this test, which is the only one of the binary that sets it.
     unsafe { std::env::set_var("_S3LITE_AUTO_DRIVE_HEALING", "off") };
     init_auto_heal(&ctx, server.objects()).await;
-    assert!(server.app.heal.background_heal_state.get_heal_local_disk_endpoints().is_empty());
+    assert!(server.app.heal.background_heal_state().get_heal_local_disk_endpoints().is_empty());
     unsafe { std::env::set_var("_S3LITE_AUTO_DRIVE_HEALING", "on") };
     init_auto_heal(&ctx, server.objects()).await;
     unsafe { std::env::remove_var("_S3LITE_AUTO_DRIVE_HEALING") };
@@ -266,13 +266,13 @@ async fn the_heal_of_a_replaced_drive_runs_through_the_monitor_of_the_drives() {
     let objects = pools_of(&server);
     let pools = erasure_pools(&objects);
     let endpoint = first_endpoint(&server);
-    server.app.heal.background_heal_state.push_heal_local_disks(&[endpoint.clone()]);
+    server.app.heal.background_heal_state().push_heal_local_disks(&[endpoint.clone()]);
     let ctx = Ctx::background().child();
     heal_replaced_disks(&ctx, pools).await;
     // the heal is started in the background and a drive that heals leaves the list
     tokio::time::timeout(Duration::from_secs(60), async {
-        while !server.app.heal.background_heal_state.get_heal_local_disk_endpoints().is_empty()
-            || server.app.heal.background_heal_state.rw_mutex.read().heal_local_disks.contains_key(&endpoint)
+        while !server.app.heal.background_heal_state().get_heal_local_disk_endpoints().is_empty()
+            || server.app.heal.background_heal_state().rw_mutex.read().heal_local_disks.contains_key(&endpoint)
         {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
