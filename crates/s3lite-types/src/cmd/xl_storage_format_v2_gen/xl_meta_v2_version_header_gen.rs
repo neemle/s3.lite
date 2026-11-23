@@ -65,6 +65,3 @@ impl XlMetaV2VersionHeader {
         msgp::wrap(msgp::read_value_into(bytes, &mut self.ec_m, msgp::read_uint8_bytes), &["EcM"])
     }
 }
-
-
-// MANUAL(msgp_gen): xlMetaDataDirDecoder: decode-only helper that reads just the data dir of a version (hand written reader)

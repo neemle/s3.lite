@@ -1,4 +1,3 @@
-use s3lite_api::cmd::*;
 use s3lite_types::cmd::*;
 use crate::cache_legacy::{arr, bin, cat, dm_bytes, dm_signature, i64_, map, msgp_uint, str_};
 use crate::constants::{MOD_NS, VID};

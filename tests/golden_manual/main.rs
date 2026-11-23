@@ -10,6 +10,3 @@ mod assert_roundtrip;
 mod xor_shift;
 mod go_time_field;
 
-use replication_assert::{assert_sr_metric_roundtrip, assert_sr_metrics_summary_roundtrip, bare_sr_stats, build_sr_metric, cat, msgp_str, own_state};
-use xor_shift::{XorShift};
-use go_time_field::{GoTimeField};

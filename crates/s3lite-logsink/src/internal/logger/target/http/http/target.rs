@@ -1,22 +1,16 @@
 use crate::internal::logger::target::loggertypes as types;
-use crate::pkg::net as xnet;
-use s3lite_logger::internal::store::Store;
 use s3lite_ctx::Ctx;
 use anyhow::anyhow;
-use bytes::Bytes;
 use crate::prelude::Result;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use std::path::Path;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
-use crate::internal::{logger, once, store};
-use crate::domain::kernel::roundtrip::{DEFAULT_TRANSPORT, RoundTripper};
+use crate::internal::{once, store};
 use tokio_util::task::TaskTracker;
-use crate::internal::logger::target::http::http::constants::{CONTENT_TYPE, HTTP_LOGGER_EXTENSION, SRV_DEPLOYMENT_ID, SRV_VERSION, STATUS_CLOSED, STATUS_OFFLINE, STATUS_ONLINE, WEBHOOK_EVENT_PAYLOAD_COUNT};
+use crate::internal::logger::target::http::http::constants::STATUS_ONLINE;
 use crate::internal::logger::target::http::http::LogChan;
-use crate::internal::logger::target::http::http::Payload;
 use crate::internal::logger::target::http::http::block_batch::entry_to_value;
 use crate::internal::logger::target::http::http::Config;
 

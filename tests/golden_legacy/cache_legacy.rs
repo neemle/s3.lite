@@ -1,5 +1,4 @@
 use s3lite_api::cmd::*;
-use s3lite_types::cmd::*;
 use crate::constants::{MOD_NS, NEW_LEN, V1_LEN, VID};
 use crate::v7_entry::V7Entry;
 

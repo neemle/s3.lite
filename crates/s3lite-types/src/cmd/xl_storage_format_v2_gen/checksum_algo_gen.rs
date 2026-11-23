@@ -107,5 +107,3 @@ const XL_META_V2_DELETE_MARKER_FIELDS: &[msgp::FieldDecoder<XlMetaV2DeleteMarker
     msgp::FieldDecoder { name: "MTime", bit: 0, decode: XlMetaV2DeleteMarker::decode_field_mod_time },
     msgp::FieldDecoder { name: "MetaSys", bit: 0x1, decode: XlMetaV2DeleteMarker::decode_field_meta_sys },
 ];
-
-// MANUAL(msgp_gen): xlMetaDataDirDecoder: decode-only helper that reads just the data dir of a version (hand written reader)

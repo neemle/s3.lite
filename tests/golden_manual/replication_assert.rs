@@ -2,8 +2,6 @@ use s3lite_api::cmd::*;
 use s3lite_types::cmd::*;
 use s3lite_ports::cmd::*;
 use s3lite_metacache::cmd::*;
-use s3lite_msgp as msgp;
-use s3lite_time::Timestamp;
 
 /// A state of its own for a test (leaked: the constructors take `&'static`).
 pub(super) fn own_state() -> &'static AppState {

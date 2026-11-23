@@ -1,11 +1,4 @@
-use s3lite_api::cmd::*;
-use s3lite_types::cmd::*;
 use s3lite_erasure::cmd::*;
-use s3lite_msgp as msgp;
-use s3lite_time::Timestamp;
-use chrono::{TimeZone, Utc};
-use indexmap::IndexMap;
-use std::collections::HashMap;
 use crate::vectors_info::vec_bytes;
 
 /// format.json as written by Go (encoding/json of formatErasureV3).

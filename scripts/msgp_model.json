@@ -12,7 +12,7 @@
 },
 "crates/s3lite-batch/src/batch_replicate_gen/batch_job_replicate_credentials_gen.rs": {
   "sources": ["go-src/cmd/batch-replicate_gen.go"],
-  "uses": [],
+  "uses": ["use crate::batch_replicate::{", "    BatchJobReplicateCredentials, BatchJobReplicateFlags, BatchJobReplicateResourceType, BatchJobReplicateSource,", "    BatchJobReplicateTarget, BatchJobReplicateV1,", "};", "use crate::msgp;", "use crate::prelude::Result;"],
   "manual": [],
   "go_types": {"BatchJobPrefix": {"kind": "slice", "under": "[]string"}, "BatchJobReplicateResourceType": {"kind": "scalar", "under": "string"}},
   "rust_types": {"BatchJobPrefix": {"inner": "Vec<String>", "kind": "newtype"}, "BatchJobReplicateResourceType": {"inner": "Cow<'static, str>", "kind": "newtype"}},
@@ -28,7 +28,7 @@
 },
 "crates/s3lite-batch/src/batch_replicate_gen/batch_replicate_filter_gen.rs": {
   "sources": ["go-src/cmd/batch-replicate_gen.go"],
-  "uses": [],
+  "uses": ["use crate::batch_replicate::BatchReplicateFilter;", "use crate::msgp;", "use crate::prelude::Result;"],
   "manual": [],
   "go_types": {"BatchJobPrefix": {"kind": "slice", "under": "[]string"}, "BatchJobReplicateResourceType": {"kind": "scalar", "under": "string"}},
   "rust_types": {"BatchJobPrefix": {"inner": "Vec<String>", "kind": "newtype"}, "BatchJobReplicateResourceType": {"inner": "Cow<'static, str>", "kind": "newtype"}},
@@ -563,7 +563,7 @@
 "crates/s3lite-types/src/cmd/xl_storage_format_v2_gen/checksum_algo_gen.rs": {
   "sources": ["go-src/cmd/xl-storage-format-v2_gen.go"],
   "uses": ["use crate::cmd::xl_storage_format_v2::{ChecksumAlgo, ErasureAlgo, VersionType, XlFlags, XlMetaV2DeleteMarker};", "use crate::prelude::Result;", "use crate::reloc::usage_cache::msgp;"],
-  "manual": [["xlMetaDataDirDecoder", "decode-only helper that reads just the data dir of a version (hand written reader)"]],
+  "manual": [],
   "go_types": {"ChecksumAlgo": {"kind": "scalar", "under": "uint8"}, "ErasureAlgo": {"kind": "scalar", "under": "uint8"}, "VersionType": {"kind": "scalar", "under": "uint8"}, "xlFlags": {"kind": "scalar", "under": "uint8"}},
   "rust_types": {"ChecksumAlgo": {"inner": "u8", "kind": "newtype"}, "ErasureAlgo": {"inner": "u8", "kind": "newtype"}, "VersionType": {"inner": "u8", "kind": "newtype"}, "XlFlags": {"inner": "u8", "kind": "newtype"}},
   "test_module": false,
@@ -578,7 +578,7 @@
 "crates/s3lite-types/src/cmd/xl_storage_format_v2_gen/xl_meta_v2_object_gen.rs": {
   "sources": ["go-src/cmd/xl-storage-format-v2_gen.go"],
   "uses": ["use crate::cmd::xl_storage_format_v2::{XlMetaV2Object, XlMetaV2Version};", "use crate::prelude::Result;", "use crate::reloc::usage_cache::msgp;"],
-  "manual": [["xlMetaDataDirDecoder", "decode-only helper that reads just the data dir of a version (hand written reader)"]],
+  "manual": [],
   "go_types": {"ChecksumAlgo": {"kind": "scalar", "under": "uint8"}, "ErasureAlgo": {"kind": "scalar", "under": "uint8"}, "VersionType": {"kind": "scalar", "under": "uint8"}, "xlFlags": {"kind": "scalar", "under": "uint8"}},
   "rust_types": {"ChecksumAlgo": {"inner": "u8", "kind": "newtype"}, "ErasureAlgo": {"inner": "u8", "kind": "newtype"}, "VersionType": {"inner": "u8", "kind": "newtype"}, "XlFlags": {"inner": "u8", "kind": "newtype"}},
   "test_module": false,
@@ -590,7 +590,7 @@
 "crates/s3lite-types/src/cmd/xl_storage_format_v2_gen/xl_meta_v2_version_header_gen.rs": {
   "sources": ["go-src/cmd/xl-storage-format-v2_gen.go"],
   "uses": ["use crate::cmd::xl_storage_format_v2::XlMetaV2VersionHeader;", "use crate::prelude::Result;", "use crate::reloc::usage_cache::msgp;"],
-  "manual": [["xlMetaDataDirDecoder", "decode-only helper that reads just the data dir of a version (hand written reader)"]],
+  "manual": [],
   "go_types": {"ChecksumAlgo": {"kind": "scalar", "under": "uint8"}, "ErasureAlgo": {"kind": "scalar", "under": "uint8"}, "VersionType": {"kind": "scalar", "under": "uint8"}, "xlFlags": {"kind": "scalar", "under": "uint8"}},
   "rust_types": {"ChecksumAlgo": {"inner": "u8", "kind": "newtype"}, "ErasureAlgo": {"inner": "u8", "kind": "newtype"}, "VersionType": {"inner": "u8", "kind": "newtype"}, "XlFlags": {"inner": "u8", "kind": "newtype"}},
   "test_module": false,

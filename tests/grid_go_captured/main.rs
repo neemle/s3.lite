@@ -12,7 +12,3 @@ mod canon_sized;
 mod check;
 mod tally;
 
-use constants::{FIXTURES};
-use canon_sized::{table};
-use check::{Check};
-use tally::{Tally};

@@ -249,5 +249,3 @@ const XL_META_V2_VERSION_FIELDS: &[msgp::FieldDecoder<XlMetaV2Version>] = &[
     msgp::FieldDecoder { name: "DelObj", bit: 0x4, decode: XlMetaV2Version::decode_field_delete_marker },
     msgp::FieldDecoder { name: "v", bit: 0, decode: XlMetaV2Version::decode_field_written_by_version },
 ];
-
-// MANUAL(msgp_gen): xlMetaDataDirDecoder: decode-only helper that reads just the data dir of a version (hand written reader)

@@ -1,10 +1,4 @@
 use s3lite_api::cmd::*;
-use s3lite_types::cmd::*;
-use s3lite_erasure::cmd::*;
-use s3lite_time::Timestamp;
-use chrono::DateTime;
-use serde_json::Value;
-use std::path::PathBuf;
 use crate::fi_canon::undecodable_notify_targets;
 
 /// The sections of the config document that do not decode on their own (the whole document fails with one message).

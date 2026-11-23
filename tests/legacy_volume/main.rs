@@ -14,7 +14,3 @@ mod undecodable_sections;
 mod drive;
 mod legacy_host;
 
-use constants::{VECTORS};
-use fi_canon::{rand_suffix, undecodable_notify_targets};
-use drive::{Drive};
-use legacy_host::{LegacyHost};

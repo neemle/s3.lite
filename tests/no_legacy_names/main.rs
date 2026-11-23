@@ -19,8 +19,3 @@ mod rule;
 mod allow;
 mod scan;
 
-use constants::{MAX_FILE_BYTES, SKIP_DIRS};
-use allow_baseline::{ignored, load_allow, parse_allow, residual, scan_all, words};
-use rule::{Rule};
-use allow::{Allow};
-use scan::{Scan};

@@ -1,7 +1,5 @@
 use s3lite_api::cmd::*;
 use s3lite_types::cmd::*;
-use s3lite_ports::cmd::*;
-use s3lite_metacache::cmd::*;
 use s3lite_msgp as msgp;
 use s3lite_time::Timestamp;
 use crate::replication_assert::{assert_sr_metric_roundtrip, assert_sr_metrics_summary_roundtrip, bare_sr_stats, build_sr_metric, cat, msgp_str, own_state};

@@ -18,6 +18,3 @@ mod file_info;
 mod go_vectors;
 mod file_info_spec;
 
-use constants::{CONTAINER_DD1, CONTAINER_DD2, CONTAINER_VID1, CONTAINER_VID2, CONTAINER_VID3, ETAG1, HELLO, VECTORS};
-use vectors_info::{erasure_info, file_info_replication_state, file_info_trailer, first_diff, mt, vec_bytes};
-use file_info_spec::{FileInfoSpec};

@@ -1,11 +1,6 @@
-use s3lite_api::cmd::*;
-use s3lite_types::cmd::*;
-use s3lite_erasure::cmd::*;
-use s3lite_time::Timestamp;
-use crate::golden_common::{TempDir, gunzip, read, untar};
+use crate::golden_common::TempDir;
 use serde_json::Value;
-use s3lite_ctx::Ctx;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 pub(super) struct Vol {
     pub(super) _tmp: TempDir,

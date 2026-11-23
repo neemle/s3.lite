@@ -1,7 +1,7 @@
 //! Codec of the grid message (msgp:tuple).
 use super::vm;
 use crate::prelude::Result;
-use crate::internal::grid::Message;
+use crate::internal::grid::{Flags, HandlerID, Message, Op};
 
 // ---------------------------------------------------------------------------
 // message (msgp:tuple)

@@ -1,6 +1,3 @@
-use regex::Regex;
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 use crate::allow_baseline::{ignored, load_allow, parse_allow, residual, scan_all, words};
 
 #[test]

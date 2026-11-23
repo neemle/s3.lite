@@ -11,6 +11,3 @@ mod header_assert;
 mod constants;
 mod v7_entry;
 
-use cache_legacy::{arr, bin, cat, dm_bytes, dm_signature, i64_, map, msgp_uint, str_};
-use constants::{MOD_NS, NEW_LEN, V1_LEN, VID};
-use v7_entry::{V7Entry};

@@ -1,5 +1,4 @@
 use s3lite_api::internal::config as iamcfg;
-use serde::{Deserialize, Serialize};
 use s3lite_api::internal::{crypto, kms};
 use std::collections::HashMap;
 use std::path::PathBuf;

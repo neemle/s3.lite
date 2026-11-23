@@ -8,10 +8,8 @@
 //! (scripts/gen_go_iam.sh crypto). The test also writes what Rust produces into
 //! $GOLDEN_RUST_OUT/rust_out.json so the Go program can decrypt it (scripts/gen_go_iam.sh checkcrypto).
 
-mod b64_2;
+mod b64;
 mod vectors;
 mod rust_out;
 mod kms_go;
 
-use vectors::{Vectors};
-use rust_out::{RustOut};

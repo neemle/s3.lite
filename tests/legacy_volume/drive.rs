@@ -1,9 +1,3 @@
-use s3lite_api::cmd::*;
-use s3lite_types::cmd::*;
-use s3lite_erasure::cmd::*;
-use s3lite_time::Timestamp;
-use chrono::DateTime;
-use serde_json::Value;
 use std::path::PathBuf;
 use crate::fi_canon::rand_suffix;
 

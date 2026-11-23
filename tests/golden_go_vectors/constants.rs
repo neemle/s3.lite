@@ -1,11 +1,3 @@
-use s3lite_api::cmd::*;
-use s3lite_types::cmd::*;
-use s3lite_erasure::cmd::*;
-use s3lite_msgp as msgp;
-use s3lite_time::Timestamp;
-use chrono::{TimeZone, Utc};
-use indexmap::IndexMap;
-use std::collections::HashMap;
 
 pub(super) const VECTORS: &str = include_str!("../fixtures/go_oracle/go_vectors.json");
 

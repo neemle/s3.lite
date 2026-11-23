@@ -4,7 +4,6 @@ use s3lite_erasure::cmd::*;
 use s3lite_time::Timestamp;
 use chrono::DateTime;
 use serde_json::Value;
-use std::path::PathBuf;
 use crate::constants::VECTORS;
 use crate::drive::Drive;
 use crate::legacy_host::LegacyHost;

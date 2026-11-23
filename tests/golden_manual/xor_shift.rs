@@ -1,9 +1,3 @@
-use s3lite_api::cmd::*;
-use s3lite_types::cmd::*;
-use s3lite_ports::cmd::*;
-use s3lite_metacache::cmd::*;
-use s3lite_msgp as msgp;
-use s3lite_time::Timestamp;
 
 // ---- byte-safe strings ----
 

@@ -1,5 +1,3 @@
-use s3lite_api::cmd::*;
-use s3lite_types::cmd::*;
 
 // ---- legacy usage caches ----
 

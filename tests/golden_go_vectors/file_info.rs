@@ -1,13 +1,9 @@
 use s3lite_api::cmd::*;
 use s3lite_types::cmd::*;
-use s3lite_erasure::cmd::*;
-use s3lite_msgp as msgp;
 use s3lite_time::Timestamp;
-use chrono::{TimeZone, Utc};
-use indexmap::IndexMap;
 use std::collections::HashMap;
 use crate::constants::{CONTAINER_DD1, CONTAINER_DD2, CONTAINER_VID1, CONTAINER_VID2, CONTAINER_VID3, ETAG1, HELLO};
-use crate::vectors_info::{erasure_info, file_info_replication_state, file_info_trailer, first_diff, mt, vec_bytes};
+use crate::vectors_info::{check_msgp_vector, erasure_info, file_info_replication_state, file_info_trailer, first_diff, mt, vec_bytes};
 use crate::file_info_spec::FileInfoSpec;
 
 fn file_info() -> FileInfo {

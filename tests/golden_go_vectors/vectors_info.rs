@@ -1,6 +1,5 @@
 use s3lite_api::cmd::*;
 use s3lite_types::cmd::*;
-use s3lite_erasure::cmd::*;
 use s3lite_msgp as msgp;
 use s3lite_time::Timestamp;
 use chrono::{TimeZone, Utc};
@@ -34,7 +33,7 @@ pub(super) fn first_diff(test_bytes: &[u8], go_bytes: &[u8]) -> String {
     format!("len {} vs {}, first difference at {}: rust {} | go {}", test_bytes.len(), go_bytes.len(), n, hex::encode(&test_bytes[n.saturating_sub(8)..(n + 24).min(test_bytes.len())]), hex::encode(&go_bytes[n.saturating_sub(8)..(n + 24).min(go_bytes.len())]))
 }
 
-fn check_msgp_vector<T, E, M, U>(name: &str, built: T, marshal: M, unmarshal: U)
+pub(super) fn check_msgp_vector<T, E, M, U>(name: &str, built: T, marshal: M, unmarshal: U)
 where
     T: Default,
     E: std::fmt::Debug + std::fmt::Display,
