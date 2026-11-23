@@ -12,7 +12,7 @@ use s3lite_ports::hubs::iam::{
 };
 use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
 use s3lite_services::cmd::{
-    AuthPorts, IamPeerBroadcast, MAX_BUCKET_POLICY_SIZE, SiteReplicationHooks, SrDepsPorts,
+    AuthPorts, IamPeerBroadcast, MAX_BUCKET_POLICY_SIZE, SiteReplicationHooks, SrDepsPorts, err_eq,
     has_space_be, iam, iam_log_if, parse_policy_strict_bytes, repl_log_if,
 };
 use s3lite_types::domain::types::typed_errors::IamError;

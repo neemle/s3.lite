@@ -25,6 +25,7 @@ KEYWORDS = {"as", "break", "const", "continue", "crate", "else", "enum", "extern
             "type", "unsafe", "use", "where", "while", "async", "await", "dyn", "gen", "abstract", "become", "box", "do", "final",
             "macro", "override", "priv", "typeof", "unsized", "virtual", "yield", "try"}
 NL = chr(10)
+DATA_TABLES = {"mimedb_db", "tables"}  # data tables stay whole (listed as exempt in the file-size baseline)
 CHUNK = 250
 PACK = 250
 NAMED = ("fn", "struct", "enum", "union", "trait", "type", "const", "static")
@@ -191,6 +192,18 @@ def dominant(names):
     if k * 2 >= len(names) or len(c) == 1:
         return w
     return None
+
+
+def chunk_name(base, names):
+    """name of a file of methods: the type and the dominant verbs of the methods"""
+    c = collections.Counter(verb(n) for n in names if n)
+    words = [w for w, k in c.most_common(3)]
+    if not words:
+        return base + "_methods"
+    first = words[0]
+    if c[first] * 2 >= len(names):
+        return base + "_" + first
+    return base + "_" + "_".join(words[:2])
 
 
 def file_stem(base, used):
@@ -374,7 +387,7 @@ class Plan:
     def build(self):
         self.collect()
         groups, order = self.group()
-        mod_stem = self.mod.name or "unit"
+        mod_stem = self.mod.name or os.path.basename(self.mod.file)[:-3]
         used = set(self.mod.children) - {n for n in self.mod.children if re.match(r"part_\d+", n)}
         used |= {"mod"}
         for key in order:
@@ -391,7 +404,7 @@ class Plan:
             elif kind == "mod":
                 self.pack(key[1], its, used, split=False)
             elif kind == "const":
-                self.pack("constants", its, used, split=False)
+                self.const_runs(its, used)
             elif kind == "fn":
                 self.fn_run(its, used, mod_stem)
         # decide widening, imports and the facade
@@ -431,48 +444,87 @@ class Plan:
                 self.add_item(p, i)
             return
         defs = [i for i in its if i.kind != "impl"]
-        impls = [i for i in its if i.kind == "impl"]
+        inherent = [i for i in its if i.kind == "impl" and i.trait is None]
+        traits = [i for i in its if i.kind == "impl" and i.trait is not None]
         p = self.new_piece(base, used)
         for i in defs:
             self.add_item(p, i)
         cur = p
-        for i in impls:
+        for i in traits:
             n = lines_of(i.text) + 1
-            if i.trait is not None or n <= self.limit - 40:
-                if cur.lines() + n > self.limit:
-                    cur = self.new_piece(base + "_" + (snake(i.trait or "impl")), used)
-                self.add_item(cur, i)
-                continue
+            if cur.lines() + n > self.limit and cur.items:
+                cur = self.new_piece(base + "_" + snake(i.trait or "impl"), used)
+            self.add_item(cur, i)
+        # inherent impls: the methods of all blocks, cut into chunks that keep their block header
+        chunks = []  # [(header, footer, [method Item])]
+        size = 0
+        for i in inherent:
             parts = methods_of(i.text)
             if parts is None:
-                self.add_item(cur, i)
+                chunks.append(("", "", [], i))
                 continue
             hdr, ms, ftr = parts
-            ms = [m for m in ms if m.kind not in ("trivia",)]
-            chunk, size = [], 0
-            chunks = []
+            ms = [m for m in ms if m.kind != "trivia"]
+            blk, size = [], 0
             for m in ms:
                 ml = lines_of(m.text) + 1
-                if chunk and size + ml > CHUNK:
-                    chunks.append(chunk)
-                    chunk, size = [], 0
-                chunk.append(m)
+                if blk and size + ml > CHUNK:
+                    chunks.append((hdr, ftr, blk, i))
+                    blk, size = [], 0
+                blk.append(m)
                 size += ml
-            if chunk:
-                chunks.append(chunk)
-            for ci, ch in enumerate(chunks):
-                hint = dominant([m.name for m in ch if m.kind == "fn"]) or (ch[0].name or "items")
-                if ci == 0 and cur.lines() + size < self.limit:
-                    tgt = cur
-                else:
-                    tgt = self.new_piece(base + "_" + hint, used)
-                body = "\n\n".join(strip_generated(m.text).strip("\n") for m in ch)
-                text = hdr + "\n" + body + "\n" + ftr.lstrip("\n")
-                cp = It(i.item, i.mod, i.shift)
-                cp.text = text
+            if blk:
+                chunks.append((hdr, ftr, blk, i))
+        files = []  # [[chunk, ...]] packed up to CHUNK lines
+        for ch in chunks:
+            n = sum(lines_of(m.text) + 1 for m in ch[2]) + 3 if ch[2] else lines_of(ch[3].text)
+            if files and files[-1][1] + n <= CHUNK and ch[2]:
+                files[-1][0].append(ch)
+                files[-1][1] += n
+            else:
+                files.append([[ch], n])
+        for fi, (group, n) in enumerate(files):
+            names = [m.name for ch in group for m in ch[2] if m.kind == "fn"]
+            if fi == 0 and cur.lines() + n <= self.limit:
+                tgt = cur
+            else:
+                tgt = self.new_piece(chunk_name(base, names), used)
+            for hdr, ftr, ms, orig in group:
+                if not ms:
+                    self.add_item(tgt, orig)
+                    continue
+                body = (NL * 2).join(strip_generated(m.text).strip(NL) for m in ms)
+                cp = It(orig.item, orig.mod, orig.shift)
+                cp.text = hdr + NL + body + NL + ftr.lstrip(NL)
                 cp.kind = "impl"
                 self.add_item(tgt, cp)
-                cur = tgt
+            cur = tgt
+
+    def const_runs(self, its, used):
+        run, size = [], 0
+        runs = []
+        for i in its:
+            n = lines_of(i.text) + 1
+            if run and size + n > PACK:
+                runs.append(run)
+                run, size = [], 0
+            run.append(i)
+            size += n
+        if run:
+            runs.append(run)
+        for r in runs:
+            words = [(i.name or "").lower().split("_") for i in r if i.name]
+            pre = []
+            for tup in zip(*words) if words else []:
+                if len(set(tup)) == 1:
+                    pre.append(tup[0])
+                else:
+                    break
+            hint = "_".join(pre[:3]) if pre else (words[0][0] if words else "items")
+            stem = "constants" if len(runs) == 1 else "constants_" + (hint or "items")
+            p = self.new_piece(stem, used)
+            for i in r:
+                self.add_item(p, i)
 
     def fn_run(self, its, used, mod_stem):
         run, size = [], 0
@@ -761,7 +813,7 @@ def apply_plan(pl, ix):
     mod = pl.mod
     d = out_dir(mod)
     os.makedirs(d, exist_ok=True)
-    mod_rs = d + "/mod.rs"
+    mod_rs = d + ("/main.rs" if mod.parent is None else "/mod.rs")
     for c in pl.part_mods:
         os.remove(c.file)
     if os.path.basename(mod.file) != "mod.rs":
@@ -771,18 +823,40 @@ def apply_plan(pl, ix):
             fh.write(pl.render_piece(p))
     with open(mod_rs, "w", encoding="utf-8", newline="") as fh:
         fh.write(pl.render_mod())
+    record_map(pl, d, mod_rs)
+
+
+def rel(path):
+    return os.path.relpath(path, REPO).replace(chr(92), "/")
+
+
+def record_map(pl, d, mod_rs):
+    """old file -> new files with their sizes, for re-keying the coverage and clippy baselines (one json line per unit)"""
+    import json
+    out = os.environ.get("RECUT_MAP")
+    if not out:
+        return
+    new = [(rel(d + "/" + p.stem + ".rs"), line_count(read(d + "/" + p.stem + ".rs"))) for p in pl.pieces]
+    new.append((rel(mod_rs), line_count(read(mod_rs))))
+    old = [rel(pl.mod.file)] + [rel(c.file) for c in pl.part_mods]
+    with open(out, "a", encoding="utf-8", newline="") as fh:
+        fh.write(json.dumps({"old": old, "new": new}) + NL)
 
 
 def candidates(ix, limit, crates=None):
     out = []
     for m in ix.mods:
-        if m.inline or m.parent is None:
+        if m.inline:
+            continue
+        if m.parent is None and not (m.crate.kind == "test" and os.path.basename(m.file) not in ("main.rs", "mod.rs")):
             continue
         if os.path.basename(m.file) in ("lib.rs", "main.rs"):
             continue
         if crates and m.crate.dir.split("/")[-1] not in crates:
             continue
         if m.crate.dir == ix.repo:
+            continue
+        if m.file.endswith("_gen.rs") or "/tests/fixtures" in m.file or m.name in DATA_TABLES:
             continue
         has_parts = any(re.match(r"part_\d+", n) and not c.inline for n, c in m.children.items())
         n = line_count(m.text)

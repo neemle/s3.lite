@@ -8,7 +8,7 @@ use crate::domain::policy::gojson::Dec;
 use crate::domain::policy::policy::{DEFAULT_VERSION, object_document, read_all};
 use crate::domain::policy::principal::Principal;
 use crate::domain::policy::resource::ResourceSet;
-use crate::domain::policy::types::{ALLOW, DENY, Effect, ID};
+use crate::domain::policy::types::{ALLOW, DENY, Effect, ID, errorf};
 use crate::prelude::Result;
 use std::collections::HashMap;
 use base64::Engine as _;

@@ -8,7 +8,7 @@ use crate::domain::policy::action::{
 use crate::domain::policy::actionset::ActionSet;
 use crate::domain::policy::policy::Args;
 use crate::domain::policy::resource::{ResourceSet, is_table_resource_string};
-use crate::domain::policy::types::{ALLOW, Effect, ID};
+use crate::domain::policy::types::{ALLOW, Effect, ID, errorf};
 use crate::prelude::Result;
 use base64::Engine as _;
 use std::fmt::Write as _;

@@ -102,6 +102,13 @@ def used_names(m, ix):
             macros.add(t.t)
             continue
         names.add(t.t)
+    MB = getattr(ix, "macro_bodies", None)
+    if MB is not None:
+        for mname in list(macros):
+            b = MB.get(mname)
+            if b:
+                names |= b[0]
+                tails |= b[1]
     return names, tails, macros
 
 

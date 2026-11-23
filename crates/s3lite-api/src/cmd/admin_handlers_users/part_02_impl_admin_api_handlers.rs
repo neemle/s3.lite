@@ -8,8 +8,8 @@ use s3lite_ports::hubs::iam::{
 };
 use s3lite_s3client::pkg::credentials;
 use s3lite_services::cmd::{
-    AuthPorts, BucketPolicyQueries, BucketVersioningQueries, IamPeerBroadcast, SrDepsPorts, groups,
-    has_space_be, iam,
+    AuthPorts, BucketPolicyQueries, BucketVersioningQueries, IamPeerBroadcast, SrDepsPorts, err_eq,
+    groups, has_space_be, iam,
 };
 use s3lite_types::domain::types::typed_errors::IamError;
 use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_ADMIN_RESOURCE_INVALID_ARGUMENT};
