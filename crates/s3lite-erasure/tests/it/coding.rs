@@ -1,5 +1,5 @@
 //! Reed-Solomon coding: construction guards, encode / reconstruct round trips, shard arithmetic and the block writer.
-use crate::common::ctx;
+use crate::common::*;
 use s3lite_erasure::cmd::{new_erasure, Erasure, ShardCoder, ShardError};
 use s3lite_testkit::catch_panic;
 

@@ -1,6 +1,5 @@
 //! `LocalDrives`: the registry of the drives of this node (the endpoint map and the pool / set / drive matrix).
-use crate::common::FakeStorage;
-use base64::Engine as _;
+use crate::common::*;
 use s3lite_ports::cmd::{DrivePos, LocalDrives};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::Endpoint;

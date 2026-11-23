@@ -1,6 +1,6 @@
 //! The KES connection against servers that misbehave: every error status and body shape the client maps, answers that
 //! are not what the protocol says, several endpoints, endpoints that are down, and a connection that breaks mid-answer.
-use crate::common::{env_with, text};
+use super::common::*;
 use super::kes::{connect, failure, serve, start_mock, start_mock_counting};
 use axum::http::StatusCode;
 use axum::routing::{get, post};

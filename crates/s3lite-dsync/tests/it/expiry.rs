@@ -1,5 +1,5 @@
 //! Entries that are not refreshed expire at the locker; a stale owner must not disturb the new holder.
-use crate::common::{advance, dsync_of, lockers_ttl, mutex, settle, token, within};
+use crate::common::*;
 use s3lite_dsync::LockOwner;
 use std::time::Duration;
 

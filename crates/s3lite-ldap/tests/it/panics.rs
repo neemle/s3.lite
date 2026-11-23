@@ -2,7 +2,7 @@
 //! hostile bytes from either side of the wire. A panic must never corrupt shared state, and parsing must never
 //! panic on input it did not expect.
 use crate::ber::{cat, int, oct, seq, tlv};
-use s3lite_testkit::ldap_server::fake::{Op, Out, Server, done, entry, message, paging_control, result_op};
+use crate::fake::*;
 use crate::testdir::{self, ALICE, BASE, PEOPLE, SVC_DN, SVC_PW};
 use s3lite_ldap::pkg::go_ldap;
 use s3lite_ldap::pkg::ldap::{self, Config};

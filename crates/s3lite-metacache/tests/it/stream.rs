@@ -1,15 +1,8 @@
 //! The persisted cache stream (S2 compressed msgp: version, then `true, name, metadata` per entry, `false` at the end):
 //! writer and reader contract, truncation and corruption, the block writer, and the Go-written golden stream.
-use crate::common::{
-    FALSE, TRUE, VERSION2, deleted, dir, env, is_eof, live, names, raw_stream, reader, s2_of, str_,
-    write_stream,
-};
-use base64::Engine as _;
+use super::common::*;
 use s3lite_s2 as s2;
-use s3lite_metacache::cmd::{
-    BytesBufferWriter, METACACHE_STREAM_VERSION, MetaCacheEntry, MetacacheBlock, MetacacheReader,
-    ReadFilter, new_metacache_block_writer, new_metacache_writer,
-};
+use s3lite_metacache::cmd::*;
 use s3lite_testkit::catch_panic;
 use std::sync::Arc;
 

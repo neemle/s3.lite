@@ -1,15 +1,6 @@
 //! Replication rules: element validation, defaults of the optional elements, rule selection and the small value types.
-use crate::common::s3_doc;
-use s3lite_bucket_rules::domain::bucket_rules::replication::{
-    ALL_REPLICATION_TYPE, And, COMPLETED, COMPLETED_LEGACY, Config, DELETE_REPLICATION_TYPE,
-    DISABLED, DeleteMarkerReplication, DeleteReplication, Destination, ENABLED,
-    EXISTING_OBJECT_REPLICATION_TYPE, Error, ExistingObjectReplication, FAILED, Filter,
-    HEAL_REPLICATION_TYPE, METADATA_REPLICATION_TYPE, OBJECT_REPLICATION_TYPE, ObjectOpts, PENDING,
-    REPLICA, RESYNC_REPLICATION_TYPE, ReplicaModifications, Rule, SourceSelectionCriteria,
-    StatusType, Tag, Type, VERSION_PURGE_COMPLETE, VERSION_PURGE_FAILED, VERSION_PURGE_PENDING,
-    VersionPurgeStatusType, errorf, parse_config,
-};
-use base64::Engine as _;
+use super::common::*;
+use s3lite_bucket_rules::internal::bucket::replication::*;
 
 const ARN: &str = "arn:minio:replication::6f1c1e5d-9a0e-4cf1-a2f7-3a63b7d6f001:dest";
 const OTHER_ARN: &str = "arn:minio:replication::6f1c1e5d-9a0e-4cf1-a2f7-3a63b7d6f002:dest2";

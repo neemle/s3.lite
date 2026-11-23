@@ -1,9 +1,6 @@
 //! Replication configuration: AWS-shaped documents, defaults, validation and rule selection.
-use crate::common::s3_doc;
-use s3lite_bucket_rules::domain::bucket_rules::replication::{
-    Config, DELETE_REPLICATION_TYPE, DISABLED, OBJECT_REPLICATION_TYPE, ObjectOpts, parse_config,
-};
-use base64::Engine as _;
+use super::common::*;
+use s3lite_bucket_rules::internal::bucket::replication::*;
 
 const ARN: &str = "arn:minio:replication::6f1c1e5d-9a0e-4cf1-a2f7-3a63b7d6f001:dest";
 

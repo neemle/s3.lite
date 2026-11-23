@@ -1,37 +1,7 @@
 //! Hand written logic of the contract that is not plain serde: kernel versions, config constants, trace and log masks,
 //! tier configuration, bucket targets and quotas, batch job types, GoMap and the speedtest timings.
 use s3lite_admin_types::gomap::{null_if_empty_vec, vec_null_ok, GoMap};
-use s3lite_admin_types::{
-    ARN, BANDWIDTH_LIMIT_UPDATE_TYPE, BucketQuota, BucketTarget, BucketTargets,
-    CONFIGURATION_UPDATE_TYPE, CREDENTIALS_UPDATE_TYPE, HARD_QUOTA,
-    HEALTH_CHECK_DURATION_UPDATE_TYPE, LDAPIDP_CFG, OPENID_IDP_CFG, PATH_UPDATE_TYPE,
-    PROXY_UPDATE_TYPE, ProxyMetric, QuotaType, ReplProxyMetric, SYNC_UPDATE_TYPE, ServiceType,
-    SpeedTestStatServer, SpeedTestStats, TimeDurations, Timings, VALID_IDP_CONFIG_TYPES,
-    get_target_update_ops, info, parse_arn,
-};
-use s3lite_admin_types::batch::{
-    BATCH_JOB_CATALOG, BATCH_JOB_EXPIRE, BATCH_JOB_KEY_ROTATE, BATCH_JOB_REPLICATE, BatchJobType,
-    ListBatchJobsResult,
-};
-use s3lite_admin_types::logger::{
-    LOG_KIND_ALL, LOG_KIND_APPLICATION, LOG_KIND_ERROR, LOG_KIND_EVENT, LOG_KIND_FATAL,
-    LOG_KIND_INFO, LOG_KIND_SRV, LOG_KIND_WARNING, LOG_MASK_ALL, LOG_MASK_APPLICATION,
-    LOG_MASK_ERROR, LOG_MASK_EVENT, LOG_MASK_FATAL, LOG_MASK_INFO, LOG_MASK_SRV, LOG_MASK_WARNING,
-    LogKind, LogMask,
-};
-use s3lite_admin_types::tier::{
-    AZURE, GCS, S3, SRV, TIER_CONFIG_VER, TierAzure, TierConfig, TierGCS, TierS3, TierSrv,
-    TierType, UNSUPPORTED,
-};
-use s3lite_admin_types::trace::{
-    ServiceTraceOpts, TRACE_ALL, TRACE_BATCH, TRACE_BATCH_EXPIRE, TRACE_BATCH_KEY_ROTATION,
-    TRACE_BATCH_REPLICATION, TRACE_BOOTSTRAP, TRACE_DECOMMISSION, TRACE_HEALING, TRACE_ILM,
-    TRACE_INTERNAL, TRACE_KMS, TRACE_OS, TRACE_REBALANCE, TRACE_REPLICATION_RESYNC, TRACE_S3,
-    TRACE_SCANNER, TRACE_STORAGE, TraceCallStats, TraceInfo, TraceRequestInfo, TraceResponseInfo,
-    TraceType,
-};
-use s3lite_config::consts::{IDENTITY_PLUGIN_SUB_SYS, NOTIFY_KAFKA_SUB_SYS, SUB_SYSTEMS, has_space, sanitize_value};
-use base64::Engine as _;
+use s3lite_admin_types::*;
 use std::collections::HashMap;
 use std::time::Duration;
 

@@ -1,19 +1,11 @@
 //! `remotePeerS3Client` over the grid: request keys of the bucket calls, typed error mapping, and the lenient answers
 //! while the grid connection to the peer is not up.
-use crate::common::{env, rpc_host};
+use crate::common::*;
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{self, RemoteErr, setup_test_grid, TestGrid};
 use s3lite_ports::cmd::{DeleteBucketOptions, MakeBucketOptions};
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_rpc_client::cmd::peer_rest_client::{
-    AO_BUCKET_INFO, DELETE_BUCKET_RPC, HEAD_BUCKET_RPC, LIST_BUCKETS_RPC, MAKE_BUCKET_RPC,
-};
-use s3lite_rpc_client::cmd::peer_s3_client::RemotePeerS3Client;
-use base64::Engine as _;
-use s3lite_rpc_proto::cmd::peer_s3_common::{
-    PEER_S3_BUCKET, PEER_S3_BUCKET_DELETED, PEER_S3_BUCKET_FORCE_CREATE,
-    PEER_S3_BUCKET_FORCE_DELETE,
-};
+use s3lite_rpc_client::cmd::*;
+use s3lite_rpc_proto::cmd::*;
 use s3lite_types::cmd::{BucketInfo, BucketOptions, Node, StorageError, VolInfo};
 use std::sync::{Arc, Mutex};
 

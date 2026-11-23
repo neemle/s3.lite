@@ -1,8 +1,4 @@
-use s3lite_kernel::domain::kernel::ellipses::{
-    ArgPattern, Pattern, arg_expander, err_invalid_ellipses_format_fn, err_invalid_list_format_fn,
-    find_ellipses_patterns, find_list_patterns, has_ellipses, has_list,
-};
-use base64::Engine as _;
+use s3lite_kernel::domain::kernel::ellipses::*;
 
 fn seq(texts: &[&str]) -> Vec<String> {
     texts.iter().map(std::string::ToString::to_string).collect()

@@ -1,6 +1,6 @@
 //! Panic paths: bucket configuration documents come straight from the network, so malformed, truncated, hostile or
 //! oddly encoded input must come back as an error and never unwind. Each parser is fed the same corpus.
-use crate::common::{Targets, tid};
+use super::common::*;
 use s3lite_bucket_rules::domain::bucket_rules::{cors, replication, versioning};
 use s3lite_bucket_rules::internal::bucket::encryption::parse_bucket_sse_config;
 use s3lite_bucket_rules::internal::bucket::lifecycle::parse_lifecycle_config;

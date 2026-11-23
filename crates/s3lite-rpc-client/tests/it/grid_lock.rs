@@ -1,14 +1,9 @@
 //! `lockRESTClient` over the grid: the answer codes of the lock server and the connection states.
-use crate::common::{env, eventually};
+use crate::common::*;
 use s3lite_ctx::Ctx;
 use s3lite_dsync::{LockArgs, LockResp, NetLocker};
 use s3lite_grid::internal::grid::{self, setup_test_grid, TestGrid};
-use s3lite_rpc_client::cmd::lock_rest_client;
-use s3lite_rpc_client::cmd::lock_rest_client::{
-    LOCK_RPCR_LOCK, LOCK_RPCR_UNLOCK, LOCK_RPC_LOCK, LOCK_RPC_REFRESH, LOCK_RPC_UNLOCK,
-    LockRESTClient,
-};
-use base64::Engine as _;
+use s3lite_rpc_client::cmd::*;
 use s3lite_rpc_proto::cmd::LockError;
 use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;

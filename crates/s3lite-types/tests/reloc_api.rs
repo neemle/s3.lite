@@ -1,12 +1,6 @@
 //! Contract tests of the relocated S3 API vocabulary (R4 `api_shapes`, R8 `api_errors`), through the public paths.
-use s3lite_types::reloc::api_errors::{
-    APIErrorCode, APIErrorResponse, API_ERR_CODE_END, ERROR_CODES, ERR_ACCESS_DENIED,
-    ERR_ADMIN_CONFIG_INVALID_IDP_TYPE, ERR_AUTHORIZATION_HEADER_MALFORMED, ERR_BAD_DIGEST,
-    ERR_HEAL_ALREADY_RUNNING, ERR_HEAL_OVERLAPPING_PATHS, ERR_INTERNAL_ERROR,
-    ERR_INVALID_COPY_SOURCE, ERR_NONE, ERR_NO_SUCH_BUCKET, ERR_SLOW_DOWN,
-};
-use base64::Engine as _;
-use s3lite_types::reloc::api_shapes::{Bucket, Metadata, MetadataItem, Object, ObjectInternalInfo, Owner};
+use s3lite_types::reloc::api_errors::*;
+use s3lite_types::reloc::api_shapes::*;
 
 #[test]
 fn metadata_set_adds_new_keys_and_replaces_duplicates_in_place() {

@@ -1,10 +1,8 @@
 //! Offline / online transitions of the REST clients (retry and health semantics of the crate documentation).
-use crate::common::{FakeServer, Reply, dead_addr, eventually, storage_client, storage_client_at};
+use crate::common::*;
 use s3lite_ctx::Ctx;
-use s3lite_rpc_client::cmd::storage_rest_client;
-use s3lite_rpc_client::cmd::storage_rest_client::StorageRESTClient;
-use base64::Engine as _;
-use s3lite_rpc_proto::cmd::{STORAGE_REST_METHOD_HEALTH, STORAGE_REST_PREFIX, STORAGE_REST_VERSION};
+use s3lite_rpc_client::cmd::*;
+use s3lite_rpc_proto::cmd::*;
 use s3lite_types::cmd::StorageError;
 
 const DISK: &str = "/data/disk1";

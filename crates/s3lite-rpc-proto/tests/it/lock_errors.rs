@@ -1,5 +1,5 @@
 //! Sentinel errors of the lock REST server (go-src cmd/lock-rest-server-common.go): their texts travel to peers.
-use s3lite_rpc_proto::cmd::LockError;
+use s3lite_rpc_proto::cmd::*;
 
 #[test]
 fn lock_sentinel_texts_are_the_go_texts() {

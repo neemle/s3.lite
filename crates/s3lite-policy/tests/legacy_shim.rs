@@ -1,8 +1,6 @@
 //! The legacy bucket-resource switch of statement evaluation (environment variable, read once per process). It
 //! lives in its own test binary (one process) because the other tests rely on the default.
-use s3lite_policy::domain::policy::{Args, PUT_BUCKET_VERSIONING_ACTION, Policy, Statement};
-use base64::Engine as _;
-use std::fmt::Write as _;
+use s3lite_policy::domain::policy::*;
 
 fn statement() -> Statement {
     let doc = br#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:PutBucketVersioning"],"Resource":["arn:aws:s3:::b/*"]}]}"#;

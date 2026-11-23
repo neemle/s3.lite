@@ -1,7 +1,6 @@
 //! CORS configuration: AWS `CORSConfiguration` documents, validation limits and request matching.
 use super::common::s3_doc;
-use s3lite_bucket_rules::domain::bucket_rules::cors::{Config, match_single_wildcard, parse_bucket_cors_config};
-use base64::Engine as _;
+use s3lite_bucket_rules::domain::bucket_rules::cors::*;
 
 fn rule(origins: &[&str], methods: &[&str], extra: &str) -> String {
     let test_origins: String = origins.iter().map(|origin| format!("<AllowedOrigin>{origin}</AllowedOrigin>")).collect();

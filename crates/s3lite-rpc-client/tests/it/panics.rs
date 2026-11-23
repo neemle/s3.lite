@@ -1,10 +1,7 @@
 //! Panic paths: what the clients do with corrupt peer data, missing pieces and a panicking environment hook.
-use crate::common::{FakeServer, Reply, storage_client};
+use crate::common::*;
 use s3lite_ctx::Ctx;
-use s3lite_rpc_client::cmd::storage_rest_client;
-use s3lite_rpc_client::cmd::lock_rest_client::LockRESTClient;
-use s3lite_rpc_client::cmd::storage_rest_client::{msgp_decode_bytes, msgp_marshal};
-use base64::Engine as _;
+use s3lite_rpc_client::cmd::*;
 use s3lite_testkit::catch_panic;
 use s3lite_types::cmd::FileInfo;
 use std::cell::Cell;

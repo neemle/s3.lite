@@ -1,7 +1,7 @@
 //! The xl.meta copies of an object across the drives of a set: which copies agree in quorum, how they are written to and
 //! read from real drives (with the revert of a failed write quorum), the shuffles by distribution and the common values
 //! of per-drive answers.
-use crate::common::{Drive, apis, ctx, open_drives, version_of};
+use crate::common::*;
 use s3lite_erasure::cmd::{
     disk_count, object_part_index, object_part_index_nums, pick_valid_file_info, read_all_file_info, reduce_common_data_dir,
     reduce_common_versions, shuffle_disks_and_parts_metadata, shuffle_disks_and_parts_metadata_by_index, shuffle_parts_metadata,

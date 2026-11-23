@@ -1,6 +1,6 @@
 //! Contention: mutual exclusion under many writers, lock timeouts, cancellation and late grants.
-use crate::common::{advance, dsync_of, lockers, mutex, settle, token, within};
-use s3lite_dsync::{Dsync, LockOwner, NetLocker, Options};
+use crate::common::*;
+use s3lite_dsync::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;

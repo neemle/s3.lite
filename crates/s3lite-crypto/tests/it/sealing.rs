@@ -1,15 +1,8 @@
 //! Object key generation, sealing and unsealing, part keys and ETag sealing.
 use hmac::KeyInit as _;
-use crate::common::{EXT_KEY, ErrOf, text};
+use super::common::*;
 use hmac::{Hmac, Mac};
-use s3lite_crypto::internal::crypto::{
-    INSECURE_SEAL_ALGORITHM, ObjectKey, ObjectPath, SEAL_ALGORITHM, SealedKey, generate_iv,
-    generate_key, is_e_tag_sealed, path_clean, path_join,
-};
-use base64::Engine as _;
-use hmac::KeyInit as _;
-use rand::TryRng as _;
-use s3lite_crypto::internal::crypto::Digest as _;
+use s3lite_crypto::internal::crypto::*;
 use sha2::{Digest, Sha256};
 use std::io::Cursor;
 

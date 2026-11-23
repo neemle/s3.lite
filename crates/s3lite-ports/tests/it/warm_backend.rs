@@ -1,7 +1,6 @@
 //! `checkWarmBackend`: the probe that decides whether a tier's credentials are good enough, and the error vocabulary
 //! around it.
-use crate::common::FakeWarmBackend;
-use base64::Engine as _;
+use crate::common::*;
 use s3lite_ports::cmd::warm_backend::{
     check_warm_backend, err_is_tier_perm_error, RemoteVersionID, TIER_DELETE, TIER_GET, TierOp, TierPermErr, TIER_PUT,
     WarmBackendGetOpts, ERR_TIER_BUCKET_NOT_FOUND, ERR_TIER_INVALID_CREDENTIALS, PROBE_OBJECT,

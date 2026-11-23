@@ -1,8 +1,7 @@
 //! Compile-time contract: every port that is used as a trait object in the root crate stays object safe and
 //! `Send + Sync`, and the facade re-exports name the traits of their owner crates (so an implementer written against the
 //! old path and one written against the owner crate are the same trait).
-use crate::common::{FakeIamStore, FakeObjectLayer, FakeRWLocker, FakeStorage, FakeWarmBackend};
-use base64::Engine as _;
+use crate::common::*;
 use s3lite_ports::cmd::iam_cache::IamMappingLoader;
 use s3lite_ports::ports::iam::{IAMStorageAPI, IamConfigWatcher};
 use s3lite_ports::ports::locking::{NetLocker, RWLocker};

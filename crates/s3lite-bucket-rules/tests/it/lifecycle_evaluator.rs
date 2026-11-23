@@ -1,12 +1,6 @@
 //! The multi-version evaluator (locks, replication, delete-all) and the choice between several due events.
-use crate::common::{at, s3_doc};
-use s3lite_bucket_rules::internal::bucket::lifecycle::{
-    Action, DELETE_ACTION, DELETE_ALL_VERSIONS_ACTION, DELETE_RESTORED_ACTION,
-    DELETE_RESTORED_VERSION_ACTION, DELETE_VERSION_ACTION, DEL_MARKER_DELETE_ALL_VERSIONS_ACTION,
-    Evaluator, Event, Lifecycle, NONE_ACTION, ObjectOpts, TRANSITION_ACTION, TRANSITION_COMPLETE,
-    TRANSITION_VERSION_ACTION, new_evaluator, parse_lifecycle_config, zero_time,
-};
-use base64::Engine as _;
+use super::common::*;
+use s3lite_bucket_rules::internal::bucket::lifecycle::*;
 use s3lite_bucket_rules::internal::bucket::object::lock::{self, AMZ_OBJECT_LOCK_LEGAL_HOLD, AMZ_OBJECT_LOCK_MODE, AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE};
 use s3lite_bucket_rules::internal::bucket::replication;
 use s3lite_time::Timestamp;

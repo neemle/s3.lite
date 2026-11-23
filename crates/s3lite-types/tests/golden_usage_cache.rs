@@ -5,8 +5,7 @@
 mod golden_common;
 
 use golden_common::{read, testdata};
-use s3lite_types::reloc::usage_cache::DataUsageCache;
-use base64::Engine as _;
+use s3lite_types::reloc::usage_cache::*;
 
 fn assert_cache_info(cache: &DataUsageCache) {
     assert_eq!(cache.info.name, "/");

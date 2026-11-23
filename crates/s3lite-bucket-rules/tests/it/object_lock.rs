@@ -1,14 +1,6 @@
 //! Object lock: bucket configuration, object retention / legal hold documents and request headers.
-use crate::common::s3_doc;
-use s3lite_bucket_rules::internal::bucket::object::lock::{
-    AMZ_OBJECT_LOCK_BYPASS_RET_GOVERNANCE, AMZ_OBJECT_LOCK_LEGAL_HOLD, AMZ_OBJECT_LOCK_MODE,
-    AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, Config, LEGAL_HOLD_OFF, LEGAL_HOLD_ON, RET_COMPLIANCE,
-    RET_GOVERNANCE, is_object_lock_governance_bypass_set, is_object_lock_legal_hold_requested,
-    is_object_lock_requested, is_object_lock_retention_requested, parse_legal_hold_status,
-    parse_object_legal_hold, parse_object_lock_config, parse_object_lock_legal_hold_headers,
-    parse_object_lock_retention_headers, parse_object_retention, parse_ret_mode,
-};
-use base64::Engine as _;
+use super::common::*;
+use s3lite_bucket_rules::internal::bucket::object::lock::*;
 use http::{HeaderMap, HeaderName, HeaderValue};
 
 fn config(body: &str) -> anyhow::Result<Config> {

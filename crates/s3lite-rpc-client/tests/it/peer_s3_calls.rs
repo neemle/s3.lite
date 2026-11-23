@@ -4,13 +4,7 @@ use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{self, setup_test_grid, Manager, RemoteErr};
 use s3lite_ports::cmd::{DeleteBucketOptions, MakeBucketOptions};
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_rpc_client::cmd::peer_rest_client::{
-    ADMIN_TYPES_HEAL_RESULT_ITEM, DELETE_BUCKET_RPC, HEAD_BUCKET_RPC, HEAL_BUCKET_RPC,
-    LIST_BUCKETS_RPC, MAKE_BUCKET_RPC,
-};
-use s3lite_rpc_client::cmd::peer_s3_client::new_peer_s3_client;
-use base64::Engine as _;
+use s3lite_rpc_client::cmd::*;
 use s3lite_rpc_client::RpcClientHost;
 use s3lite_types::cmd::{BucketInfo, BucketOptions, Node, StorageError, VolInfo};
 use std::sync::atomic::{AtomicBool, Ordering};

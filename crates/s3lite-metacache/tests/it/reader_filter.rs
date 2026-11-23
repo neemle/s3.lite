@@ -1,6 +1,5 @@
 //! `metacacheReader::filter` (the cache-side listing: prefix, marker, delimiter, limit).
-use crate::common::{deleted, dir, env, is_eof, live, names, opts, reader, write_stream};
-use base64::Engine as _;
+use super::common::*;
 
 async fn tree() -> Vec<u8> {
     write_stream(vec![dir("x/"), live("x/a"), live("x/b"), deleted("x/c"), dir("y/"), live("y/z"), live("z")]).await

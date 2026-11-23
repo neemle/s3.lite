@@ -1,14 +1,9 @@
 //! The OS layer on files that are not what the drive expects: sockets and links in a directory, links that lead
 //! nowhere, a rename across file systems, and the retries when a directory is not what it seems.
-use crate::common::{BUCKET, bucket_drive, ctx, env, is_storage_err};
-use s3lite_ports::ports::storage::StorageAPI;
+use crate::common::*;
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::StorageError as SE;
-use s3lite_xl_storage::cmd::{
-    access, is_dir_empty, make_all_directories, read_dir, read_dir_fn, read_dir_n,
-    remove_directory_tree, rename_all,
-};
-use base64::Engine as _;
+use s3lite_xl_storage::cmd::*;
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 

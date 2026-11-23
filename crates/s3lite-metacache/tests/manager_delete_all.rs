@@ -5,9 +5,7 @@ mod common;
 
 use common::{ctx, env, host, manager, opts};
 use s3lite_metacache::cmd::metacache::Metacache;
-use s3lite_metacache::cmd::{MetacacheManager, metacache};
-use s3lite_metacache::cmd::metacache_set::metacache_prefix_for_id;
-use base64::Engine as _;
+use s3lite_metacache::cmd::*;
 
 #[tokio::test]
 async fn delete_all_wipes_every_bucket_and_forgets_them() {

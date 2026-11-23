@@ -1,13 +1,9 @@
 //! The lock client through the `NetLocker` trait the lock quorum uses, the defaults of the host and the log wrappers.
-use crate::common::env;
+use crate::common::*;
 use s3lite_ctx::Ctx;
 use s3lite_dsync::{LockArgs, LockResp, NetLocker};
 use s3lite_grid::internal::grid::{self, setup_test_grid, RemoteErr, TestGrid};
-use s3lite_rpc_client::cmd::lock_rest_client::{
-    LOCK_RPCR_LOCK, LOCK_RPCR_UNLOCK, LOCK_RPC_FORCE_UNLOCK, LOCK_RPC_LOCK, LOCK_RPC_REFRESH,
-    LOCK_RPC_UNLOCK, LockRESTClient, newlock_rest_client,
-};
-use base64::Engine as _;
+use s3lite_rpc_client::cmd::*;
 use s3lite_rpc_client::logging::{bug_log_if, peers_log_if};
 use s3lite_rpc_client::{DefaultRpcClientHost, RpcClientHost};
 use std::sync::{Arc, Mutex};

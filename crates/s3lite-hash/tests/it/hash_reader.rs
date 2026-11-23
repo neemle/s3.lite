@@ -1,5 +1,5 @@
 //! `hash::NewReader`: MD5/SHA-256 computation and verification, size limits, truncated streams.
-use crate::common::{ABC_SHA256, DIGITS, DIGITS_MD5, EMPTY_MD5, EMPTY_SHA256, HELLO_MD5, cause, ctx, read_all, src};
+use super::common::*;
 use s3lite_hash::internal::hash::{self, BadDigest, Options, SHA256Mismatch, SizeTooLarge, SizeTooSmall};
 use std::io::Read;
 

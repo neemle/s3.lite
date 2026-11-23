@@ -1,6 +1,6 @@
 //! Which drives hold the newest copy of an object (`list_online_disks`) and what state its parts are in on each of them
 //! (`check_object_with_all_parts`), against real shard files that are corrupted, truncated or removed on disk.
-use crate::common::{Drive, apis, ctx, open_drives, shard_io, version_of};
+use crate::common::*;
 use s3lite_admin_types::{HealScanMode, HEAL_DEEP_SCAN, HEAL_NORMAL_SCAN};
 use s3lite_erasure::cmd::{
     check_object_with_all_parts, close_bitrot_writers, count_part_not_success, filter_online_disks_inplace, list_online_disks, new_bitrot_writer,

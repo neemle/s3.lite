@@ -2,10 +2,7 @@
 use super::common::s3_doc;
 use http::HeaderMap;
 use s3lite_bucket_rules::domain::bucket_rules::{cors, versioning};
-use s3lite_bucket_rules::internal::bucket::encryption::{
-    Algorithm, ApplyOptions, BucketSSEConfig, parse_bucket_sse_config,
-};
-use base64::Engine as _;
+use s3lite_bucket_rules::internal::bucket::encryption::*;
 
 fn cors_document(body: &str) -> anyhow::Result<cors::Config> {
     cors::parse_bucket_cors_config(s3_doc("CORSConfiguration", body).as_bytes())

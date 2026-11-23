@@ -1,6 +1,6 @@
 //! KES authentication with a client certificate and private key read from files (`S3LITE_KMS_KES_CERT_FILE` /
 //! `S3LITE_KMS_KES_KEY_FILE`), the optional key password and the CA path.
-use crate::common::{env_with, text};
+use super::common::*;
 use super::kes::{api_key, start_mock};
 use s3lite_crypto::internal::kms::{self, ConnectionOptions, KMS};
 use s3lite_crypto::kms_go::kes;

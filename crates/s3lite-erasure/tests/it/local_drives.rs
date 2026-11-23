@@ -1,7 +1,7 @@
 //! `LocalDrives`: the registry of the drives of this node that replaced `globalLocalDrivesMap`,
 //! `globalLocalSetDrives` and `globalLocalDrivesMu`. Real drives, no process state: two registries never see each
 //! other's drives.
-use crate::common::open_drive;
+use super::common::*;
 use s3lite_ports::cmd::{DrivePos, LocalDrives};
 use s3lite_ports::ports::storage::StorageAPI;
 use std::collections::HashMap;

@@ -1,7 +1,6 @@
 //! Files: WriteAll / ReadAll / AppendFile / CreateFile / ReadFile / ReadFileStream / ListDir / RenameFile / Delete /
 //! StatInfoFile, with the bytes checked on the filesystem.
-use crate::common::{Drive, ctx, is_storage_err, open_drive};
-use s3lite_ports::ports::storage::StorageAPI;
+use crate::common::*;
 use s3lite_ports::ports::storage::{FileSlice, FileSource, RenameMove, StoragePath};
 use s3lite_types::cmd::{DeleteOptions, StorageError as SE};
 use tokio::io::AsyncReadExt;

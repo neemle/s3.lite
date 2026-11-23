@@ -1,13 +1,6 @@
 //! Panic paths: the documented `CriticalIf` panics on programming errors, and panics inside a KMS implementation.
-use crate::common::EXT_KEY;
-use s3lite_crypto::internal::crypto::{
-    INSECURE_SEAL_ALGORITHM, KmsDataKey, ObjectKey, ObjectPath, S3, S3KMS, SEAL_ALGORITHM, SSEC,
-    SealedKey, generate_iv, generate_key,
-};
-use base64::Engine as _;
-use hmac::KeyInit as _;
-use rand::TryRng as _;
-use s3lite_crypto::internal::crypto::Digest as _;
+use super::common::*;
+use s3lite_crypto::internal::crypto::*;
 use s3lite_crypto::internal::kms::{self, Context, GenerateKeyRequest};
 use s3lite_logger::internal::logger::ErrCriticalT;
 use s3lite_testkit::catch_panic;

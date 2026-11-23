@@ -1,15 +1,6 @@
 //! Condition keys, key names, key sets, operator names, values and value sets.
 use crate::common::cv;
-use s3lite_policy::domain::policy::condition::{
-    ALL_SUPPORTED_ADMIN_KEYS, ALL_SUPPORTED_KEYS, ALL_SUPPORTED_STS_KEYS, AWS_SOURCE_IP,
-    AWS_USERNAME, COMMON_KEYS, COMMON_KEYS_MAP, DATE_GREATER_THAN_EQUALS, FOR_ALL_VALUES,
-    FOR_ANY_VALUE, JWT_CLIENT_ID, JWT_KEYS, JWT_SUB, KeyName, LDAP_USER, NAMES, Name, QUALIFIERS,
-    S3_PREFIX, S3_X_AMZ_COPY_SOURCE, STRING_EQUALS, STRING_LIKE, STS_DURATION_SECONDS, Value,
-    ValueSet, check_valid_bucket_name, get_values_by_key, go_atoi, go_base64_decode, go_parse_bool,
-    new_key, new_string_value, new_value_set, parse_name, path2_bucket_and_object,
-};
-use base64::Engine as _;
-use std::fmt::Write as _;
+use s3lite_policy::domain::policy::condition::*;
 
 #[test]
 fn plain_key_names() {

@@ -1,10 +1,9 @@
 //! How peer clients come to be: built for every other node of the pools, reaching the grid connection of their peer when
 //! it first exists, and probing the peer's health on their own.
-use crate::common::{FakeServer, Reply, dead_addr, rpc_host};
+use crate::common::*;
 use s3lite_grid::internal::grid::{setup_test_grid, Manager};
 use s3lite_kernel::domain::kernel::net::must_parse_host;
-use s3lite_rpc_client::cmd::peer_rest_client::{as_requester, new_peer_rest_client, new_peer_rest_clients};
-use base64::Engine as _;
+use s3lite_rpc_client::cmd::*;
 use s3lite_rpc_client::RpcClientHost;
 use s3lite_types::cmd::{new_endpoint, EndpointServerPools, Endpoints, PoolEndpoints};
 use std::sync::Arc;

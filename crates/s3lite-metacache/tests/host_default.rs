@@ -4,9 +4,7 @@ mod common;
 
 use common::{ctx, dir, live};
 use s3lite_metacache::cmd::metacache::Metacache;
-use s3lite_metacache::cmd::{ListScope, MetaCacheEntries, new_bucket_metacache};
-use s3lite_metacache::cmd::metacache_set::ListPathOptions;
-use base64::Engine as _;
+use s3lite_metacache::cmd::*;
 use s3lite_metacache::{DefaultMetacacheHost, DeleteAllSupport, MetacacheHost};
 use std::sync::Arc;
 

@@ -1,14 +1,8 @@
 //! `storageRESTClient` over REST: the request shapes of the bulk / streaming calls and the mapping of the answers.
-use crate::common::{FakeServer, Reply, TOKEN, storage_client};
+use crate::common::*;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::{FileSlice, FileSource, StoragePath};
-use s3lite_rpc_proto::cmd::{
-    STORAGE_REST_BITROT_ALGO, STORAGE_REST_BITROT_HASH, STORAGE_REST_DISK_ID,
-    STORAGE_REST_FILE_PATH, STORAGE_REST_LENGTH, STORAGE_REST_METHOD_APPEND_FILE,
-    STORAGE_REST_METHOD_CREATE_FILE, STORAGE_REST_METHOD_READ_FILE,
-    STORAGE_REST_METHOD_READ_FILE_STREAM, STORAGE_REST_OFFSET, STORAGE_REST_ORIG_VOLUME,
-    STORAGE_REST_PREFIX, STORAGE_REST_VERSION, STORAGE_REST_VOLUME,
-};
+use s3lite_rpc_proto::cmd::*;
 use s3lite_types::cmd::StorageError;
 
 const DISK: &str = "/data/disk1";

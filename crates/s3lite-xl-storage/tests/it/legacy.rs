@@ -1,10 +1,6 @@
 //! Drives of the legacy layout (`CRCMOD` distribution): objects written as `xl.json` plus part files are still read,
 //! replaced and deleted, and the legacy data survives an overwrite.
-use crate::common::{
-    BUCKET, Drive, ctx, format_json, get_version, is_storage_err, object_version, open_formatted,
-    rename_in, stage_data, staged_move,
-};
-use s3lite_ports::ports::storage::StorageAPI;
+use crate::common::*;
 use s3lite_ports::ports::storage::{DeleteVersionOpts, StoragePath, VersionLoc};
 use s3lite_types::cmd::{DeleteOptions, FileInfoVersions, RenameOptions, StorageError as SE};
 use s3lite_types::reloc::xl_consts::ReadOptions;

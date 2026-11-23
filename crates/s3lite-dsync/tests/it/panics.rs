@@ -1,7 +1,7 @@
 //! Panic paths: run-time errors raised on purpose, and panicking locker / callback code. The mutex state must stay
 //! usable afterwards (its internal lock is a parking_lot mutex: a panic never poisons it).
-use crate::common::{advance, dsync_of, lockers, lockers_ttl, mutex, settle, token, within};
-use s3lite_dsync::{LockArgs, LockOwner, NetLocker, backoff_wait, retry_interval_from_env};
+use crate::common::*;
+use s3lite_dsync::*;
 use s3lite_testkit::catch_panic;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;

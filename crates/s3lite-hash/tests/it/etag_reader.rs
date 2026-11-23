@@ -1,5 +1,5 @@
 //! `etag::{NewReader, Wrap}`: the MD5 computing reader and the tag-carrying wrapper.
-use crate::common::{DIGITS, DIGITS_MD5, EMPTY_MD5, HELLO_MD5, cause, ctx};
+use super::common::*;
 use s3lite_hash::internal::etag::{self, ETag, Tagger, VerifyError};
 use tokio::io::AsyncReadExt;
 

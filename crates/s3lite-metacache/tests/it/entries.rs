@@ -1,8 +1,7 @@
 //! Sorted listing entries: ordering, forwarding, filtering, the two-way merge, entry classification and the quorum
 //! resolution of one name across several drives.
-use crate::common::{Ver, deleted, dir, file_info, live, names, obj, obj_edited, sorted, vid};
-use base64::Engine as _;
-use s3lite_metacache::cmd::{MatchSide, MetaCacheEntries, MetaCacheEntry, MetadataResolutionParams};
+use super::common::*;
+use s3lite_metacache::cmd::*;
 use std::sync::Arc;
 
 fn es(entries: Vec<MetaCacheEntry>) -> MetaCacheEntries {
