@@ -1,5 +1,3 @@
-use crate::prelude::Result;
-use aes_gcm::aead::{Aead, KeyInit, Payload};
 use crate::format::Cipher;
 
 /// The checked and defaulted parts of a [`Config`]: what the transform cores are built from.

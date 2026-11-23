@@ -1,7 +1,3 @@
-use crate::tests::{FaultyObjects, Gateway, Reply, Req, Setup, run};
-use futures::future::BoxFuture;
-use http::StatusCode;
-use std::sync::Arc;
 
 pub(super) const VERSIONING_ON: &str = "<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>";
 

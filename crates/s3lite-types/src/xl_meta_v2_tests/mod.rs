@@ -5,5 +5,3 @@ mod constants;
 mod version_object;
 mod older_file;
 
-use constants::{SECOND};
-use version_object::{is};

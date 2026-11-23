@@ -1,11 +1,6 @@
 use crate::ServiceType;
-use s3lite_time::Timestamp;
 use anyhow::anyhow;
 use crate::prelude::Result;
-use serde::{Deserialize, Serialize};
-use std::time::Duration;
-use crate::users::{ser_go_time, str_newtype};
-use crate::{Credentials, LatencyStat};
 use crate::bucket_targets::constants::{BANDWIDTH_LIMIT_UPDATE_TYPE, CREDENTIALS_UPDATE_TYPE, HEALTH_CHECK_DURATION_UPDATE_TYPE, PATH_UPDATE_TYPE, PROXY_UPDATE_TYPE, SYNC_UPDATE_TYPE};
 use crate::bucket_targets::ARN;
 use crate::bucket_targets::BucketTarget;
@@ -35,7 +30,7 @@ pub fn parse_arn(text: &str) -> Result<ARN> {
     })
 }
 
-fn is_zero_i64(value: &i64) -> bool {
+pub(super) fn is_zero_i64(value: &i64) -> bool {
     *value == 0
 }
 

@@ -1,7 +1,4 @@
 use s3lite_grid::internal::grid::*;
-use s3lite_msgp as msgp;
-use std::collections::HashMap;
-use std::time::{Duration, SystemTime};
 
 #[test]
 fn client_checks_the_server_reply() {

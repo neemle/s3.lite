@@ -23,5 +23,3 @@ pub use lambda::Lambda;
 pub use topic::Topic;
 pub use config::Config;
 
-use s3_duplicate::{check_duplicate_queues};
-use queue_xml::{QueueXML};

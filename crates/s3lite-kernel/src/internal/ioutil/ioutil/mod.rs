@@ -24,6 +24,7 @@ pub use copy_deadline::{
     new_deadline_worker, new_deadline_writer, new_skip_reader, os_mode, os_same_file, same_file,
     with_deadline,
 };
+#[cfg(test)]
 pub(crate) use copy_deadline::into_result;
 pub use read_chunk::safe_close;
 pub use constants::{
@@ -38,5 +39,3 @@ pub(crate) use skip_reader::SkipReader;
 pub use writer_only::WriterOnly;
 pub use s3lite_rt::io::IoCloser;
 
-use read_chunk::{read_chunk, write_chunk};
-use chunk_write::{ChunkWrite};

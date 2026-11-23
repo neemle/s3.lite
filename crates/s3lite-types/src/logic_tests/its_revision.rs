@@ -6,10 +6,7 @@ use crate::reloc::iam::{
     new_policy_doc, new_user_identity,
 };
 use s3lite_time::Timestamp;
-use crate::reloc::ilm::{
-    LcEventSrc, completed_restore_obj, is_restored_object_on_disk, ongoing_restore_obj,
-    parse_restore_obj_status, parse_restore_request,
-};
+use crate::reloc::ilm::{LcEventSrc, completed_restore_obj, is_restored_object_on_disk, ongoing_restore_obj, parse_restore_obj_status};
 use crate::logic_tests::constants::USER_PATH;
 
 fn at(text: &str) -> Timestamp {

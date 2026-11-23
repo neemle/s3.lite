@@ -27,6 +27,4 @@ pub use credentials::Credentials;
 pub use exp_any::ExpAny;
 pub use credential_error::CredentialError;
 
-use credentials_key::{default_expiration, is_zero};
 use sorted_claims::{sorted_claims};
-use rand_reader::{RandReader};

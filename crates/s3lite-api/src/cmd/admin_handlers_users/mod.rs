@@ -39,7 +39,7 @@ macro_rules! err_eq {
 
 mod constants;
 mod item_account;
-mod service_policy;
+pub(crate) mod service_policy;
 mod admin_api_handlers;
 mod admin_api_handlers_2;
 mod admin_api_handlers_3;
@@ -52,10 +52,8 @@ mod iam_import;
 mod mapping;
 
 pub use constants::{ALL_POLICIES_FILE, ALL_SVC_ACCTS_FILE, IAM_ASSETS_DIR, IAM_EXPORT_FILES};
-pub(crate) use constants::{
-    ALL_GROUPS_FILE, ALL_USERS_FILE, GROUP_POLICY_MAPPINGS_FILE, STS_USER_POLICY_MAPPINGS_FILE,
-    USER_POLICY_MAPPINGS_FILE,
-};
+#[cfg(test)]
+pub(crate) use constants::{ALL_GROUPS_FILE, ALL_USERS_FILE, GROUP_POLICY_MAPPINGS_FILE, STS_USER_POLICY_MAPPINGS_FILE, USER_POLICY_MAPPINGS_FILE};
 pub use item_account::{
     access_key_info, access_key_list_kinds, add_service_account_resp, group_change_item,
     is_attach_operation, mapped_policy_names, new_service_account_item, policy_association_resp,
@@ -63,15 +61,5 @@ pub use item_account::{
     user_change_item,
 };
 pub use service_policy::{add_expiration_to_cond_values, encode_json_line};
-pub(crate) use service_policy::{
-    can_manage_root_credentials, fail_with, has_active_session_policy,
-    is_allowed_service_account_action, set_req_info_policy_name,
-};
 pub(crate) use service_account_call::ServiceAccountCall;
 
-use constants::{MAX_GROUP_UPDATE_BODY, MAX_IAM_IMPORT_SIZE};
-use item_account::{account_cond_values, deleted_service_account_item, exported_user, federated_buckets, import_fail, import_failed, imported_session_policy, infer_token_revoke_type, json_document, policy_mapping_item, read_policy_body, updated_service_account_item, zip_entry_json};
-use service_policy::{imported_service_account_opts, os_err_not_exist_is, policy_indented};
-use failable::{Failable};
-use iam_import::{IamImport};
-use mapping::{Mapping};

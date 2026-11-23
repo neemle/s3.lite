@@ -1,9 +1,6 @@
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use quick_xml::events::Event;
-use quick_xml::Reader;
-use std::io::{BufReader, Read};
 use crate::domain::bucket_rules::cors::cors::MAX_CORS_RULES;
 use crate::domain::bucket_rules::cors::cors::validate_wildcard::validate_cors_rule;
 use crate::domain::bucket_rules::cors::cors::XmlName;

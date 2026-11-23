@@ -28,16 +28,14 @@ mod ws_response_head;
 mod ws_handshake_error;
 mod prefixed_conn;
 
-pub(crate) use constants::WS_GUID;
 pub use constants::WS_NONCE_SIZE;
 pub use ws_response::{
     ws_accept_key, ws_check_response, ws_client_request, ws_new_key, ws_parse_response_head,
     ws_parse_url, ws_server_handshake, ws_server_response_headers,
 };
-pub(crate) use ws_response::{ws_client_handshake, ws_header_has_token};
+pub(crate) use ws_response::ws_client_handshake;
 pub use ws_target::WsTarget;
 pub use ws_response_head::WsResponseHead;
 pub use ws_handshake_error::WsHandshakeError;
 pub use prefixed_conn::PrefixedConn;
 
-use constants::{WS_MAX_HEAD_SIZE};

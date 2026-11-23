@@ -1,13 +1,6 @@
-use crate::pkg::net as xnet;
-use anyhow::anyhow;
-use crate::prelude::{Error, Result};
-use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
-use s3lite_ctx::Ctx;
-use tokio_util::sync::CancellationToken;
-use crate::internal::{config, event, logger};
-use crate::internal::config::{KV, KVS};
-use crate::internal::event::target;
+use crate::prelude::Result;
+use crate::internal::config;
+use crate::internal::config::KVS;
 use crate::pkg::env;
 
 // Resolves the settings of one merged target entry: each one comes from the environment variable

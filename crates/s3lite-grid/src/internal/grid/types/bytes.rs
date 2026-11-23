@@ -1,14 +1,6 @@
-use s3lite_urlkit::Values as url_Values;
-use s3lite_urlkit::s3_escape as url_QueryEscape;
-use parking_lot::Mutex as PMutex;
-use s3lite_types::cmd::byte_pool::{MAX_BUFFER_SIZE, get_byte_buffer, get_byte_buffer_cap, put_byte_buffer};
-use anyhow::{anyhow, bail};
-use crate::prelude::{Error, Result};
+use s3lite_types::cmd::byte_pool::{MAX_BUFFER_SIZE, get_byte_buffer_cap, put_byte_buffer};
+use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
-use crate::internal::bpool;
-use crate::internal::grid::handlers::RoundTripper;
 use crate::internal::grid::types::Recycler;
 use crate::internal::grid::types::bytes_msgp::{msgp_append_bytes, msgp_append_nil, msgp_read_bytes_zc, msgp_read_nil_bytes};
 use crate::internal::grid::types::constants::{MSGP_ARRAY_HEADER_SIZE, MSGP_NIL_SIZE};

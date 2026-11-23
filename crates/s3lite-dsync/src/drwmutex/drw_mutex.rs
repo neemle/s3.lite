@@ -1,15 +1,8 @@
 use parking_lot::Mutex as PMutex;
 use crate::dsync::Dsync;
-use crate::utils::backoff_wait;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
-use crate::lock_args::LockArgs;
-use crate::locker::NetLocker;
-use rand::RngExt;
-use anyhow::anyhow;
-use crate::prelude::Result;
-use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use crate::drwmutex::log_lock::{is_locked, lock_quorum, log, with_timeout};
 use crate::drwmutex::lock;
 use crate::drwmutex::constants::{DRW_MUTEX_INFINITE, DRW_MUTEX_UNLOCK_CALL_TIMEOUT, LOCK_RETRY_BACK_OFF};

@@ -1,6 +1,3 @@
-use s3lite_time::Timestamp;
-use crate::prelude::Result;
-use serde::{Deserialize, Serialize};
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

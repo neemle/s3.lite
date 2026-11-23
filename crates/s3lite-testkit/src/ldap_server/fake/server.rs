@@ -1,10 +1,5 @@
-use crate::ldap_server::ber;
-use crate::ldap_server::ber::{El, cat, int, oct, seq, tlv};
-use std::collections::HashMap;
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use crate::ldap_server::fake::START_TLS_OID;
 use crate::ldap_server::fake::result;
 use crate::ldap_server::fake::Op;

@@ -1,8 +1,5 @@
 use s3lite_logger::internal::store as store;
-use crate::common::ctx;
-use anyhow::Result;
-use s3lite_logger::internal::store::{BatchConfig, Key, Store, StoreTarget, new_batch, new_queue_store};
-use std::path::PathBuf;
+use s3lite_logger::internal::store::{BatchConfig, Store, StoreTarget, new_batch, new_queue_store};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;

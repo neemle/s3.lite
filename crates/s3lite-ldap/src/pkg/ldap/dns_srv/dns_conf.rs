@@ -1,7 +1,4 @@
-use anyhow::Result;
 use std::time::Duration;
-use std::io::{Read, Write};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 use crate::pkg::ldap::dns_srv::lookup_srv::{default_search, ensure_rooted, join_host_port53};
 
 /// DnsConf - the parts of /etc/resolv.conf the resolver uses.

@@ -1,4 +1,4 @@
-use crate::sql_features::{CSV_NONE, CSV_USE, DOCUMENTS, JSON_LINES, JSON_OUT, PEOPLE, Table, check};
+use crate::sql_features::{CSV_NONE, PEOPLE, Table, check};
 use crate::support::CSV_OUT;
 
 #[tokio::test]

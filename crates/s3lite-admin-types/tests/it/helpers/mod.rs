@@ -4,4 +4,3 @@
 mod go_trace;
 mod tier_config;
 
-use go_trace::{json};

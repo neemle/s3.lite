@@ -386,22 +386,148 @@
     40
    ]
   },
-  "crates/s3lite-s3client/src/pkg/credentials/providers.rs": {
+  "crates/s3lite-s3client/src/pkg/credentials/providers/constants.rs": {
    "branches": [
-    66,
-    66
+    2,
+    2
    ],
    "functions": [
-    42,
-    42
+    1,
+    1
    ],
    "lines": [
-    226,
-    226
+    7,
+    7
    ],
    "regions": [
-    334,
-    334
+    10,
+    10
+   ]
+  },
+  "crates/s3lite-s3client/src/pkg/credentials/providers/eks_identity.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    10,
+    10
+   ],
+   "regions": [
+    14,
+    14
+   ]
+  },
+  "crates/s3lite-s3client/src/pkg/credentials/providers/expiry.rs": {
+   "branches": [
+    5,
+    5
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    20,
+    20
+   ],
+   "regions": [
+    29,
+    29
+   ]
+  },
+  "crates/s3lite-s3client/src/pkg/credentials/providers/helper_sts.rs": {
+   "branches": [
+    19,
+    19
+   ],
+   "functions": [
+    12,
+    12
+   ],
+   "lines": [
+    67,
+    67
+   ],
+   "regions": [
+    99,
+    99
+   ]
+  },
+  "crates/s3lite-s3client/src/pkg/credentials/providers/http_resp.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    7,
+    7
+   ],
+   "regions": [
+    11,
+    11
+   ]
+  },
+  "crates/s3lite-s3client/src/pkg/credentials/providers/iam.rs": {
+   "branches": [
+    22,
+    22
+   ],
+   "functions": [
+    14,
+    14
+   ],
+   "lines": [
+    76,
+    76
+   ],
+   "regions": [
+    113,
+    113
+   ]
+  },
+  "crates/s3lite-s3client/src/pkg/credentials/providers/iam_environment.rs": {
+   "branches": [
+    6,
+    6
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    23,
+    23
+   ],
+   "regions": [
+    34,
+    34
+   ]
+  },
+  "crates/s3lite-s3client/src/pkg/credentials/providers/mod.rs": {
+   "branches": [
+    8,
+    8
+   ],
+   "functions": [
+    6,
+    6
+   ],
+   "lines": [
+    16,
+    16
+   ],
+   "regions": [
+    24,
+    24
    ]
   },
   "crates/s3lite-s3client/src/pkg/encrypt.rs": {
@@ -458,22 +584,76 @@
     75
    ]
   },
-  "crates/s3lite-s3client/src/pkg/set/part_01_string_set.rs": {
+  "crates/s3lite-s3client/src/pkg/set/mod.rs": {
    "branches": [
-    8,
-    8
+    2,
+    2
    ],
    "functions": [
-    26,
-    26
+    4,
+    4
    ],
    "lines": [
-    106,
-    106
+    10,
+    10
    ],
    "regions": [
-    106,
-    106
+    10,
+    10
+   ]
+  },
+  "crates/s3lite-s3client/src/pkg/set/string_create.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    9,
+    9
+   ],
+   "regions": [
+    9,
+    9
+   ]
+  },
+  "crates/s3lite-s3client/src/pkg/set/string_set.rs": {
+   "branches": [
+    5,
+    5
+   ],
+   "functions": [
+    16,
+    16
+   ],
+   "lines": [
+    68,
+    68
+   ],
+   "regions": [
+    68,
+    68
+   ]
+  },
+  "crates/s3lite-s3client/src/pkg/set/string_set_visitor.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    19,
+    19
+   ],
+   "regions": [
+    19,
+    19
    ]
   },
   "crates/s3lite-s3client/src/pkg/tags.rs": {
@@ -782,43 +962,349 @@
     47
    ]
   },
-  "crates/s3lite-s3client/src/types/part_01_header.rs": {
+  "crates/s3lite-s3client/src/types/advanced_get_options.rs": {
    "branches": [
-    46,
-    46
+    0,
+    0
    ],
    "functions": [
-    12,
-    12
+    0,
+    0
    ],
    "lines": [
-    93,
-    93
+    0,
+    0
    ],
    "regions": [
-    104,
-    104
+    0,
+    0
    ]
   },
-  "crates/s3lite-s3client/src/types/part_02_impl_into_options_options.rs": {
+  "crates/s3lite-s3client/src/types/advanced_object_tagging_options.rs": {
    "branches": [
-    28,
-    28
+    0,
+    0
    ],
    "functions": [
-    22,
-    22
+    0,
+    0
    ],
    "lines": [
-    121,
-    121
+    0,
+    0
    ],
    "regions": [
-    153,
-    153
+    0,
+    0
    ]
   },
-  "crates/s3lite-s3client/src/types/part_03_copy_src_options.rs": {
+  "crates/s3lite-s3client/src/types/advanced_put_options.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-s3client/src/types/advanced_remove_options.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/bucket_info.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/bucket_lookup_type.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/bucket_versioning_configuration.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/client_options.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/common_prefix.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/complete_part.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/constants.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-s3client/src/types/copy_src_options.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/error_response.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-s3client/src/types/get_object_options.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-s3client/src/types/get_object_tagging_options.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/into_options.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/legal_hold_status.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/list_bucket_v2_result.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-s3client/src/types/list_objects_options.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/mod.rs": {
    "branches": [
     0,
     0
@@ -828,12 +1314,264 @@
     4
    ],
    "lines": [
-    35,
-    35
+    19,
+    19
    ],
    "regions": [
-    33,
-    33
+    17,
+    17
+   ]
+  },
+  "crates/s3lite-s3client/src/types/object_info.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    3,
+    3
+   ],
+   "regions": [
+    3,
+    3
+   ]
+  },
+  "crates/s3lite-s3client/src/types/object_part.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-s3client/src/types/options.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-s3client/src/types/put_object_options.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    2,
+    2
+   ]
+  },
+  "crates/s3lite-s3client/src/types/put_object_part_options.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/put_object_tagging_options.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/remove_object_options.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/remove_object_tagging_options.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/replication_status.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/retention_mode.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/stat_object_options.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/upload_info.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-s3client/src/types/url.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    2,
+    2
+   ]
+  },
+  "crates/s3lite-s3client/src/types/user_header.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    2,
+    2
    ]
   },
   "crates/s3lite-s3client/src/xml.rs": {

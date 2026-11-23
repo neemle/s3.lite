@@ -5,7 +5,6 @@ use s3lite_bucket_rules::internal::bucket::object::lock::{
     AMZ_OBJECT_LOCK_LEGAL_HOLD, AMZ_OBJECT_LOCK_MODE, AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE,
 };
 use s3lite_bucket_rules::internal::bucket::replication;
-use s3lite_time::Timestamp;
 use std::collections::HashMap;
 use crate::lifecycle_evaluator::constants::{ARN, NOW};
 

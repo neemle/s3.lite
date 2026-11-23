@@ -62,4 +62,4 @@ pub use rpc_metrics::RPCMetrics;
 pub use crate::metrics::cpu_stats::*;
 pub use s3lite_kernel::internal::net::NetDevLine;
 
-use opt_merge::{go_zero_time, is_zero_i32, merge_opt, merge_opt_new, merge_timed, merge_timed_map, merge_u64_map, nil_if_empty, null_default, sorted, sorted_opt};
+use opt_merge::{null_default, sorted, sorted_opt};

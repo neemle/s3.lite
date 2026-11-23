@@ -9,9 +9,3 @@ mod stored;
 mod inputs;
 mod audited;
 
-use constants::{BLOCK, BUCKET, DATA_DIR, OBJECT, SIZE};
-use disks::{Disks};
-use parts_are::{all, audit, inputs, statuses, stored};
-use stored::{Stored};
-use inputs::{Inputs};
-use audited::{Audited};

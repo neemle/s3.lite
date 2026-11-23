@@ -8,7 +8,6 @@ use s3lite_services::pkg::policy;
 use s3lite_testkit::services_server::TestServer;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
 use crate::rotate_jobs::constants::KEY_ID;
 
 pub(super) fn install_kms(server: &TestServer) {

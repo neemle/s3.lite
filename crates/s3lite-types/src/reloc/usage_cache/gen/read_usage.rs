@@ -3,7 +3,7 @@ use crate::reloc::usage_cache::DataUsageHashMap;
 use crate::prelude::{Error, Result};
 use crate::reloc::usage_cache::msgp;
 use std::collections::HashMap;
-use crate::reloc::msgp_read::{read_field, read_map_fields};
+use crate::reloc::msgp_read::read_map_fields;
 
 // Decoding helpers shared by the UnmarshalMsg bodies below.
 

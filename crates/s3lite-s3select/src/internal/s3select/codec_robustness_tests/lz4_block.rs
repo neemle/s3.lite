@@ -1,6 +1,3 @@
-use crate::internal::s3select::lz4frame::checksum_zero;
-use crate::internal::s3select::{Bzip2Reader, Lz4Reader, ZstdReader, gzip_new_reader};
-use std::io::{Cursor, Read, Write};
 use crate::internal::s3select::codec_robustness_tests::decode_lz4::lz4_length_extension;
 
 /// An LZ4 block under construction: its bytes and what it decodes to.

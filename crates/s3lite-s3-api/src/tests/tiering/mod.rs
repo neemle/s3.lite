@@ -4,4 +4,3 @@ mod its_tier;
 mod tier_upload;
 mod constants;
 
-use constants::{RESTORE_ONE_DAY, TRANSITION_NOW};

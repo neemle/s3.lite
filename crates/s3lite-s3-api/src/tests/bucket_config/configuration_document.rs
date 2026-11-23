@@ -1,6 +1,6 @@
 use base64::Engine as _;
 use sha2::Digest as _;
-use crate::tests::{Gateway, Req, Setup, gateway, run};
+use crate::tests::{Req, gateway, run};
 use http::StatusCode;
 use crate::tests::bucket_config::constants::VERSIONING_ON;
 use crate::tests::bucket_config::bucket_stored::bucket;

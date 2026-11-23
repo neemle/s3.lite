@@ -1,6 +1,9 @@
 //! The service calls of a peer and the streams it opens on this node when the node is under strain or the state behind a call is
 //! broken: a signal that names a time long past, a configuration that cannot be read, the limit of subscribers, a peer that
 //! leaves a console log stream.
+
+use crate::cmd::peer_rest_server::peer_log::reload_tier_config;
+use crate::cmd::peer_rest_server::peer_log::stream_console_log;
 use super::peer_calls::{message, parameters, peer_of};
 use super::server::TestServer;
 use crate::admin_types;

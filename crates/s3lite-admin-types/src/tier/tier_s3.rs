@@ -1,7 +1,4 @@
-use crate::info::is_zero_i64;
-use base64::Engine as _;
-use s3lite_time::Timestamp;
-use crate::prelude::Result;
+use super::zero_i64::is_zero_i64;
 use serde::{Deserialize, Serialize};
 
 /// TierS3 represents the remote tier configuration for AWS S3 compatible backend.

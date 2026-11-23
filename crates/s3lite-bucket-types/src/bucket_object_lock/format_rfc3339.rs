@@ -3,15 +3,9 @@ use chrono::SecondsFormat;
 use s3lite_ports::cmd::{GetObjectInfoFn, ObjectLockState};
 use anyhow::Result;
 use crate::cmd::{
-    PutObjectLock, legal_hold_key, legal_hold_timestamp_key, mode_key, replica_stored_object_info,
-    retain_until_key, retention_timestamp_key, stored_object_lock_state,
+    replica_stored_object_info, stored_object_lock_state,
 };
 use s3lite_ctx::Ctx;
-use crate::object_lock_overwrite::go_zero_time;
-use crate::object_lock_put::ObjectLockStateOps;
-use std::collections::HashMap;
-use s3lite_kernel::domain::kernel::miscutil::utc_now;
-use s3lite_kernel::domain::kernel::amztime;
 
 // t.Format(time.RFC3339Nano)
 pub fn format_rfc3339_nano(timestamp: &Timestamp) -> String {

@@ -3,7 +3,6 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_services::pkg::policy;
 use s3lite_testkit::services_server::TestServer;
-use std::collections::HashMap;
 
 pub(super) fn parse(document: &serde_json::Value) -> policy::Policy {
     policy::parse_config(document.to_string().as_bytes()).expect("policy")

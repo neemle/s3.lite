@@ -36,4 +36,3 @@ pub use set_status::SetStatus;
 pub use mrf_status::MRFStatus;
 pub use bg_heal_state::BgHealState;
 
-use zero_usize::{count_state, is_zero_usize, merge_set, push_missing};

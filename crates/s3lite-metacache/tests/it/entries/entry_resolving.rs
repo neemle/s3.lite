@@ -1,6 +1,5 @@
 use crate::common::*;
 use s3lite_metacache::cmd::*;
-use std::sync::Arc;
 use crate::entries::name_directory::es;
 
 #[test]

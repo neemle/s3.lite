@@ -1,11 +1,7 @@
 use crate::tests::common::{client, constant, core, rd};
-use crate::tests::fake::{Fake, Resp};
+use crate::tests::fake::Resp;
 use crate::tests::memstore::MemS3;
-use crate::{
-    AdvancedRemoveOptions, CompletePart, CopyObjectOptions, CopySrcOptions, GetObjectOptions,
-    ListObjectsOptions, ListV2Args, ObjectRef, ObjectUpload, PartUpload, PutObjectOptions,
-    PutObjectPartOptions, RemoveObjectOptions, ReplicationStatus, UploadRef, to_error_response,
-};
+use crate::{AdvancedRemoveOptions, CompletePart, CopyObjectOptions, CopySrcOptions, GetObjectOptions, ListV2Args, ObjectRef, PartUpload, PutObjectOptions, PutObjectPartOptions, RemoveObjectOptions, ReplicationStatus, UploadRef, to_error_response};
 use s3lite_time::Timestamp;
 use tokio::sync::mpsc;
 

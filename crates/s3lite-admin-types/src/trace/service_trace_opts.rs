@@ -1,9 +1,6 @@
 use crate::trace::go_duration;
-use s3lite_time::Timestamp;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use crate::internal::pubsub::Maskable;
 use crate::trace::TraceType;
 use crate::trace::constants::{TRACE_BATCH_EXPIRE, TRACE_BATCH_KEY_ROTATION, TRACE_BATCH_REPLICATION, TRACE_BOOTSTRAP, TRACE_DECOMMISSION, TRACE_HEALING, TRACE_ILM, TRACE_INTERNAL, TRACE_KMS, TRACE_OS, TRACE_REBALANCE, TRACE_REPLICATION_RESYNC, TRACE_S3, TRACE_SCANNER, TRACE_STORAGE};
 

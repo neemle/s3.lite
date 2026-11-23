@@ -1,11 +1,6 @@
 use crate::internal::http::dial_dnscache::Conn;
-use crate::internal::http::dial_linux::set_tcp_parameters_fn;
-use anyhow::anyhow;
-use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 use crate::internal::http::listener::raw_listen::idle_timed_out;
 use crate::internal::http::listener::IdleState;
 use crate::internal::http::listener::IdleHandle;

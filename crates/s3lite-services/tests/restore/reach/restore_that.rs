@@ -1,4 +1,4 @@
-use crate::fixture::{BUCKET, Node, eventually, has_restored_copy, payload, rewrite_entry};
+use crate::fixture::{BUCKET, Node, eventually, payload, rewrite_entry};
 use s3lite_ctx::Ctx;
 use s3lite_errkit::{find, has};
 use s3lite_ports::cmd::{ObjectLayer, ObjectOptions, ObjectRef};

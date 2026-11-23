@@ -1,5 +1,5 @@
 use s3lite_services::cmd::*;
-use crate::common::{READ_DATA_POLICY, ctx, policy_of, text, user_request};
+use crate::common::{READ_DATA_POLICY, ctx, policy_of, user_request};
 use crate::server::TestServer;
 use s3lite_services::admin_types;
 use s3lite_services::admin_types::{GroupAddRemove, SRGroupInfo, SRIAMItem, SRIAMUser, SRPolicyMapping};

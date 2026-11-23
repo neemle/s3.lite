@@ -1,12 +1,8 @@
-use crate::fixture::{BUCKET, Node, eventually, has_restored_copy, payload, rewrite_entry};
+use crate::fixture::{BUCKET, has_restored_copy, rewrite_entry};
 use s3lite_ctx::Ctx;
-use s3lite_errkit::{find, has};
-use s3lite_ports::cmd::{ObjectLayer, ObjectOptions, ObjectRef};
-use s3lite_testkit::drive_faults::{DriveFaults, DriveHook, Op, Rule};
-use s3lite_types::cmd::{EndpointCtx, InsufficientWriteQuorum, RestoreError, create_server_endpoints};
-use s3lite_types::reloc::layout::PoolDisksLayout;
+use s3lite_ports::cmd::ObjectLayer;
+use s3lite_testkit::drive_faults::{Op, Rule};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 use crate::reach::restore_that::{drive_paths, node_with_object};
 

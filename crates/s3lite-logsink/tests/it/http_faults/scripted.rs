@@ -1,17 +1,10 @@
-use s3lite_kernel::domain::kernel::net as xnet;
-use crate::common::{clean, ctx, wait_for};
 use anyhow::Result;
 use async_trait::async_trait;
 use bytes::Bytes;
 use parking_lot::Mutex;
 use s3lite_kernel::domain::kernel::roundtrip::{HttpRequest, HttpResponse, ReqBody, RoundTripper};
-use s3lite_logsink::internal::logger::target::http;
-use s3lite_logsink::internal::logger::LogSink;
-use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::time::Duration;
-use tokio_util::sync::CancellationToken;
 use crate::http_faults::answer::Answer;
 
 /// A transport that answers from a script (200 when the script is used up) and keeps the requests it got.

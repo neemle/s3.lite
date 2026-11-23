@@ -4,4 +4,3 @@
 mod object_tier;
 mod tier_data;
 
-use object_tier::{audit_of, data, eventually, expire_after_a_day, old_options, read_object, remote_objects, tiered_server, transition_event, transitioned};

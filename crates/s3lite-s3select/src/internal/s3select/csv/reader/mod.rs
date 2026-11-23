@@ -14,15 +14,10 @@ mod block_parser;
 mod constants;
 
 pub(crate) use eof_read::{bufio_new_reader_size, io_eof, new_reader, next_split};
-pub use eof_read::is_eof;
 pub(crate) use bufio_err::BufioErr;
 pub(crate) use bufio_reader::BufioReader;
 pub use reader::Reader;
 pub(crate) use queue_item::QueueItem;
 pub(crate) use new_csv_reader::NewCsvReader;
-pub(crate) use constants::{CSV_SPLIT_SIZE, MAX_CHARS_PER_RECORD};
+pub(crate) use constants::CSV_SPLIT_SIZE;
 
-use eof_read::{read_all_records};
-use shared_rc::{SharedRC};
-use splitter::{Splitter};
-use block_parser::{BlockParser};

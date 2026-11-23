@@ -1,6 +1,6 @@
 use s3lite_policy::domain::policy::condition::*;
 use s3lite_policy::domain::policy::*;
-use crate::common::{args, args_cv, cv, invalid, statement};
+use crate::common::{args, invalid, statement};
 use crate::statements::statements_validation::allows;
 use crate::statements::constants::GET_IN_B;
 

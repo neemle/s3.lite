@@ -16,16 +16,7 @@ mod version_object;
 mod percent_date;
 mod reply;
 
-pub use request::Request;
-pub use stored_version::StoredVersion;
 pub use object_spec::ObjectSpec;
 pub use fail_rule::FailRule;
 pub use memory_s3::MemoryS3;
 
-use bucket::{Bucket};
-use upload::{Upload};
-use state::{State};
-use version_upload::{accept_loop, find_version, store_version};
-use version_object::{delete_object, get_object, get_tagging, list_objects, list_versions, payload};
-use percent_date::{fingerprint, http_date, iso_date, parse_range, percent_decode, percent_encode, xml_values};
-use reply::{Reply};

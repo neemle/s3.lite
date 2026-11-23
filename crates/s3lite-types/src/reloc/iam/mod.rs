@@ -53,4 +53,3 @@ pub use iam_revision_index_state::IamRevisionIndexState;
 pub use new_service_account_opts::NewServiceAccountOpts;
 pub use update_service_account_opts::UpdateServiceAccountOpts;
 
-use path_policy::{utc_now};

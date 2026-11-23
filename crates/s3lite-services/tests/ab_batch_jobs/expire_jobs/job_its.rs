@@ -1,6 +1,6 @@
 use crate::common::*;
 use crate::prelude::*;
-use crate::start_authorized::{expire_job, info_of};
+use crate::start_authorized::info_of;
 use s3lite_ctx::Ctx;
 use s3lite_testkit::services_server::TestServer;
 use std::time::Duration;

@@ -1,4 +1,4 @@
-use crate::cmd::httprange::{HTTPRangeSpec, HTTPRangeSpecMethods, parse_request_range_spec};
+use crate::cmd::httprange::{HTTPRangeSpec, HTTPRangeSpecMethods};
 use crate::cmd::object_api_datatypes::ObjectInfo;
 use crate::cmd::object_api_errors::{
     AllAccessDisabled, BucketAlreadyExists, BucketAlreadyOwnedByYou, BucketExists,
@@ -24,12 +24,6 @@ use crate::cmd::object_api_errors::{
     object_info_of_err, to_object_err, with_object_info,
 };
 use crate::cmd::storage_errors::StorageError;
-use crate::cmd::xl_storage_errors::{
-    is_sys_err_cross_device, is_sys_err_invalid_arg, is_sys_err_io, is_sys_err_is_dir,
-    is_sys_err_no_space, is_sys_err_not_dir, is_sys_err_not_empty, is_sys_err_path_not_found,
-    is_sys_err_too_long, is_sys_err_too_many_files, is_sys_err_too_many_symlinks, os_is_exist,
-    os_is_not_exist, os_is_permission,
-};
 use crate::domain::types::erasure_errors::ErasureError;
 use crate::domain::types::typed_errors::{PeerError, RequestError};
 use crate::reloc::erasure::DataMovementError;

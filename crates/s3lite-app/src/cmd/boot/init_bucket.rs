@@ -1,17 +1,8 @@
 use crate::cmd::*;
 use s3lite_api::prelude::*;
-use parking_lot::Mutex as PLMutex;
-use s3lite_api::internal::http as xhttp;
 use s3lite_api::s3_client as s3c;
-use s3lite_api::internal::{auth, color, config, logger};
-use s3lite_api::internal::config::api;
-use s3lite_api::pkg::{certs, env};
 use s3lite_api::s3_client::pkg::credentials;
-use s3lite_ctx::Ctx;
 use s3lite_rt::supervisor::spawn_supervised;
-use s3lite_services::first_start::spec::BootstrapSpec;
-use sha2::{Digest, Sha256};
-use std::cell::RefCell;
 use std::sync::atomic::Ordering;
 use crate::cmd::boot::obj::Obj;
 use crate::cmd::boot::BootWarnings;
@@ -63,14 +54,14 @@ pub(super) async fn init_batch_jobs(app: App, new_object: &Obj) {
 }
 
 /// A standard parity of 0 outside of a single-drive setup loses data on the first failed drive.
-pub(super) fn warn_standard_parity(app: App, standard_parity: i32, warnings: &BootWarnings) {
+pub(crate) fn warn_standard_parity(app: App, standard_parity: i32, warnings: &BootWarnings) {
     if standard_parity == 0 && !app.cells.rt.is_erasure_sd.load(Ordering::SeqCst) {
         warnings.push("The standard parity is set to 0. This can lead to data loss.");
     }
 }
 
 /// S21: the internal S3 client of the server (signed with the root credentials, over the remote-target transport).
-pub(super) async fn init_server_client(app: App) -> BootResult<()> {
+pub(crate) async fn init_server_client(app: App) -> BootResult<()> {
     let site_region = app.cells.cfg.site.read().region();
     let region = if site_region.is_empty() { "us-east-1".to_string() } else { site_region };
     bootstrap_trace(app, "globalSrvClient", async {

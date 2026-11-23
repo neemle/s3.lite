@@ -1,4 +1,3 @@
-use std::io::{BufRead, BufReader, Read};
 
 /// The errors of the decompressor.
 #[derive(Debug, Clone, PartialEq, Eq)]

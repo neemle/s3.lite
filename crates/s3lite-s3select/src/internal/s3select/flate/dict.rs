@@ -1,4 +1,3 @@
-use std::io::{BufRead, BufReader, Read};
 use crate::internal::s3select::flate::constants::HIST_SIZE;
 
 /// dictDecoder: the 32 KiB sliding window.

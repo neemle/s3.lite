@@ -1,9 +1,5 @@
 use crate::trace::go_duration;
-use s3lite_time::Timestamp;
-use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use crate::internal::pubsub::Maskable;
 
 // TraceCallStats records request stats
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

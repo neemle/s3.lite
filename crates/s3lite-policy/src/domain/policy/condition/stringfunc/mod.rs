@@ -18,7 +18,6 @@ mod flags;
 mod constants;
 mod quantum;
 
-pub(crate) use string_func::substitute;
 pub use string_func::{
     go_base64_decode, new_binary_equals_func, parse_binary_equals_func, parse_string_equals_func,
     parse_string_equals_ignore_case_func, parse_string_like_func, parse_string_not_equals_func,
@@ -27,31 +26,9 @@ pub use string_func::{
 pub use bucket_name::check_valid_bucket_name;
 pub use string_func_2::StringFunc;
 
-use string_func::{like_decision};
-use flags::{Flags};
-use constants::{BINARY, EQ, EQ_IGNORE_CASE, NE, NE_IGNORE_CASE};
-use quantum::{Quantum};
 
-use base64::Engine as _;
 use crate::domain::policy::condition::func::Function;
 use crate::domain::policy::condition::key::Key;
-use crate::domain::policy::condition::keyname::KeyName;
-use crate::domain::policy::condition::keynames_gen::{
-    COMMON_KEYS, S3_X_AMZ_CONTENT_SHA256, S3_X_AMZ_COPY_SOURCE, S3_X_AMZ_METADATA_DIRECTIVE,
-    S3_X_AMZ_SERVER_SIDE_ENCRYPTION, S3_X_AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM,
-};
-use crate::domain::policy::condition::name::{
-    BINARY_EQUALS, FOR_ALL_VALUES, Name, QUALIFIERS, STRING_EQUALS, STRING_EQUALS_IGNORE_CASE,
-    STRING_LIKE, STRING_NOT_EQUALS, STRING_NOT_EQUALS_IGNORE_CASE, STRING_NOT_LIKE,
-};
-use crate::domain::policy::condition::value::{
-    Value, ValueSet, get_values_by_key, new_string_value, new_value_set, path2_bucket_and_object,
-};
-use crate::domain::policy::gojson::{go_quote, go_string_from_bytes};
-use crate::domain::policy::types::go_to_lower;
-use s3lite_kernel::domain::kernel::wildcard;
-use std::collections::HashMap;
-use crate::domain::kernel::set::StringSet;
 
 string_ctor!(
     /// NewStringEqualsFunc - returns new StringEquals function.

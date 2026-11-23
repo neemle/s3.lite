@@ -1,5 +1,4 @@
 use anyhow::Result;
-use std::time::Duration;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 use crate::pkg::ldap::dns_srv::SRV;
@@ -34,7 +33,7 @@ pub(super) fn ensure_rooted(text: &str) -> String {
 
 // resolverConf - the system configuration (/etc/resolv.conf). A hermetic setup (tests, containers without a usable
 // resolv.conf) names its own through `Config::Resolver` and `LookupSRVWith`.
-pub(super) fn resolver_conf() -> DnsConf {
+pub(crate) fn resolver_conf() -> DnsConf {
     let text = std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
     let host = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
     DnsConf::parse(&text, host.trim())
@@ -103,7 +102,7 @@ fn exchange(conf: &DnsConf, server: &str, fqdn: &str) -> std::result::Result<Rep
     parse_reply(id, &response)
 }
 
-pub(super) fn io_message(error: &std::io::Error, _server: &str) -> String {
+pub(crate) fn io_message(error: &std::io::Error, _server: &str) -> String {
     match error.kind() {
         std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut => "i/o timeout".to_string(),
         std::io::ErrorKind::ConnectionRefused => "connection refused".to_string(),
@@ -112,19 +111,19 @@ pub(super) fn io_message(error: &std::io::Error, _server: &str) -> String {
 }
 
 // firstAddr - the first address of a resolved server name.
-pub(super) fn first_addr(addrs: &mut dyn Iterator<Item = SocketAddr>) -> std::io::Result<SocketAddr> {
+pub(crate) fn first_addr(addrs: &mut dyn Iterator<Item = SocketAddr>) -> std::io::Result<SocketAddr> {
     addrs
         .next()
         .ok_or(std::io::Error::new(std::io::ErrorKind::InvalidInput, "bad server"))
 }
 
 // The first address of `server` ("host:port"); a text that does not resolve is the error of the resolution.
-pub(super) fn server_address(server: &str) -> std::io::Result<SocketAddr> {
+pub(crate) fn server_address(server: &str) -> std::io::Result<SocketAddr> {
     first_addr(&mut server.to_socket_addrs()?)
 }
 
 // The local address a UDP socket binds to for a server at `address`: the wildcard of the same family, any port.
-pub(super) fn wildcard_for(address: &SocketAddr) -> SocketAddr {
+pub(crate) fn wildcard_for(address: &SocketAddr) -> SocketAddr {
     let wildcards = [IpAddr::V4(Ipv4Addr::UNSPECIFIED), IpAddr::V6(Ipv6Addr::UNSPECIFIED)];
     SocketAddr::new(wildcards[usize::from(address.is_ipv6())], 0)
 }
@@ -162,7 +161,7 @@ fn read_length_prefixed(stream: &mut TcpStream) -> std::io::Result<Vec<u8>> {
     })
 }
 
-pub(super) fn build_query(id: u16, fqdn: &str) -> std::result::Result<Vec<u8>, String> {
+pub(crate) fn build_query(id: u16, fqdn: &str) -> std::result::Result<Vec<u8>, String> {
     let mut reply = Vec::new();
     reply.extend_from_slice(&id.to_be_bytes());
     reply.extend_from_slice(&[0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0]); // RD, one question
@@ -178,7 +177,7 @@ pub(super) fn build_query(id: u16, fqdn: &str) -> std::result::Result<Vec<u8>, S
     Ok(reply)
 }
 
-pub(super) fn parse_reply(id: u16, message: &[u8]) -> std::result::Result<Reply, String> {
+pub(crate) fn parse_reply(id: u16, message: &[u8]) -> std::result::Result<Reply, String> {
     if message.len() < 12 || u16::from_be_bytes([message[0], message[1]]) != id {
         return Err("server misbehaving".to_string());
     }
@@ -210,20 +209,20 @@ pub(super) fn parse_reply(id: u16, message: &[u8]) -> std::result::Result<Reply,
 }
 
 // readHeader - owner name, type, rdata offset and rdata length of the resource record at `pos`
-pub(super) fn read_header(message: &[u8], pos: usize) -> std::result::Result<(String, u16, usize, usize), String> {
+pub(crate) fn read_header(message: &[u8], pos: usize) -> std::result::Result<(String, u16, usize, usize), String> {
     let (name, position) = read_name(message, pos)?;
     let rr = message.get(position..position + 10).ok_or("short read")?;
     Ok((name, u16::from_be_bytes([rr[0], rr[1]]), position + 10, u16::from_be_bytes([rr[8], rr[9]]) as usize))
 }
 
 // readSRV - priority, weight, port and target of the SRV rdata at `rd`
-pub(super) fn read_srv(message: &[u8], reader: usize) -> std::result::Result<SRV, String> {
+pub(crate) fn read_srv(message: &[u8], reader: usize) -> std::result::Result<SRV, String> {
     let f = message.get(reader..reader + 6).ok_or("short read")?;
     let (target, _) = read_name(message, reader + 6)?;
     Ok(SRV { priority: u16::from_be_bytes([f[0], f[1]]), weight: u16::from_be_bytes([f[2], f[3]]), port: u16::from_be_bytes([f[4], f[5]]), target: target })
 }
 
-pub(super) fn skip_name(message: &[u8], mut pos: usize) -> std::result::Result<usize, String> {
+pub(crate) fn skip_name(message: &[u8], mut pos: usize) -> std::result::Result<usize, String> {
     loop {
         let length = *message.get(pos).ok_or("short read")? as usize;
         if length == 0 {

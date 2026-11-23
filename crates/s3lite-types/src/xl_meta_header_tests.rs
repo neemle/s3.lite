@@ -1,9 +1,26 @@
 //! The xl.meta file header, the algorithm and flag vocabulary, and the version headers that index the versions of a file.
+
+use crate::cmd::xl_storage_format_v2::constants::DELETE_TYPE;
+use crate::cmd::xl_storage_format_v2::erasure_algo::ErasureAlgo;
+use crate::cmd::xl_storage_format_v2::constants::HIGHWAY_HASH;
+use crate::cmd::xl_storage_format_v2::constants::INVALID_ERASURE_ALGO;
+use crate::cmd::xl_storage_format_v2::constants::INVALID_VERSION_TYPE;
+use crate::cmd::xl_storage_format_v2::constants::LAST_CHECKSUM_ALGO;
+use crate::cmd::xl_storage_format_v2::constants::LAST_ERASURE_ALGO;
+use crate::cmd::xl_storage_format_v2::constants::LEGACY_TYPE;
+use crate::cmd::xl_storage_format_v2::constants::XL_VERSION_CURRENT;
+use crate::cmd::xl_storage_format_v2::xl_flags::XlFlags;
+use crate::cmd::xl_storage_format_v2::xl_meta_v2_version_header::XlMetaV2VersionHeader;
+use crate::cmd::xl_storage_format_v2::sys_meta::check_xl2_v1;
+use crate::cmd::xl_storage_format_v2::sys_meta::is_xl2_v1_format;
+use crate::cmd::xl_storage_format_v2::constants::XL_HEADER;
+use crate::cmd::xl_storage_format_v2::constants::LAST_VERSION_TYPE;
+use crate::cmd::xl_storage_format_v2::constants::INVALID_CHECKSUM_ALGO;
 use crate::cmd::xl_storage_format_v2::{
-    DELETE_TYPE, ErasureAlgo, HIGHWAY_HASH, INVALID_CHECKSUM_ALGO, INVALID_ERASURE_ALGO,
-    INVALID_VERSION_TYPE, LAST_CHECKSUM_ALGO, LAST_ERASURE_ALGO, LAST_VERSION_TYPE, LEGACY_TYPE,
+
+
     OBJECT_TYPE, REED_SOLOMON, XL_FLAG_FREE_VERSION, XL_FLAG_INLINE_DATA, XL_FLAG_USES_DATA_DIR,
-    XL_HEADER, XL_VERSION_CURRENT, XlFlags, XlMetaV2VersionHeader, check_xl2_v1, is_xl2_v1_format,
+
 };
 
 #[test]

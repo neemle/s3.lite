@@ -1,7 +1,6 @@
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::Deserialize;
-use crate::internal::s3select::xmldecode::{Decoder, Token, XmlErr};
 
 // the new value when it is present and not empty, otherwise `destination` keeps what it has
 pub(super) fn set_if_nonempty(destination: &mut String, value: Option<String>) {

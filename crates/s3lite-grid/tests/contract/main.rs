@@ -44,13 +44,7 @@ mod constants;
 
 use serde_payload::{SerdePayload};
 use msgp_payload::{MsgpPayload};
-use constants::{HANDLER_NAMES};
 
-use s3lite_grid::internal::grid::*;
-use s3lite_ctx::Ctx;
-use s3lite_testkit::catch_panic;
-use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 
 s3lite_grid::impl_round_tripper_serde!(SerdePayload);
 

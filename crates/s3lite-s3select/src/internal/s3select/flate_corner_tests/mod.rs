@@ -7,5 +7,3 @@ mod gzip_decode;
 mod bits;
 mod flaky;
 
-use bits::{Bits};
-use flaky::{Flaky};

@@ -1,6 +1,3 @@
-use base64::Engine as _;
-use s3lite_time::Timestamp;
-use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 
 /// TierSrv represents the remote tier configuration for s3.lite object storage backend.

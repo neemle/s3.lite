@@ -1,3 +1,4 @@
+use crate::cmd::xl_storage_format_v2::sys_meta::decode_versions;
 use s3lite_msgp as msgp;
 use crate::cmd::storage_datatypes::FileInfo;
 use crate::cmd::storage_errors::StorageError;
@@ -5,11 +6,7 @@ use crate::cmd::xl_storage_format_utils::{
     FileInfoOpts, get_all_file_info_versions, get_file_info, get_file_info_versions,
 };
 use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
-use crate::cmd::xl_storage_format_v2::{
-    DELETE_TYPE, LEGACY_TYPE, META_DATA_READ_DEFAULT, OBJECT_TYPE, XL_HEADER_VERSION,
-    XL_META_VERSION, XlMetaBuf, XlMetaDataDirDecoder, XlMetaDataDirDecoderObjectV2, XlMetaV2,
-    XlMetaV2Object, XlMetaV2Version, decode_versions, decode_xl_headers, read_xl_meta_no_data,
-};
+use crate::cmd::xl_storage_format_v2::{LEGACY_TYPE, META_DATA_READ_DEFAULT, XL_HEADER_VERSION, XL_META_VERSION, XlMetaBuf, XlMetaV2, XlMetaV2Version, decode_xl_headers, read_xl_meta_no_data};
 use crate::cmd::xl_storage_meta_prefix::XlMetaSettings;
 use crate::internal::bucket::replication;
 use crate::xl_meta_fixtures_tests::{

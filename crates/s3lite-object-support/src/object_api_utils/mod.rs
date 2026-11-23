@@ -13,12 +13,12 @@ mod sync_get_object_reader;
 mod s2_compressed;
 mod s2_read_closer;
 
-pub(crate) use constants::COMP_PAD_ENCRYPTED;
 pub use constants::{COMPRESS_OPTS, COMP_MIN_INDEX_SIZE};
 pub use compress_options::{
     compress_self_test, compression_index_encrypter, get_hosts_slice, is_compressible,
     new_s2_compress_reader, new_s2_compress_stream,
 };
+#[cfg(test)]
 pub(crate) use compress_options::{check_roundtrip, exclude_for_compression, has_pattern, has_string_suffix_in_slice};
 pub use sync_get_object_reader::SyncGetObjectReader;
 pub use s2_compressed::S2Compressed;
@@ -45,9 +45,5 @@ pub use s3lite_types::reloc::readers::SealMD5CurrFn;
 pub use s3lite_types::reloc::readers::seal_e_tag;
 pub use s3lite_types::reloc::readers::seal_e_tag_fn;
 
-use constants::{SELF_TEST_ERROR};
-#[cfg(target_arch = "x86_64")]
-use compress_options::{platform_compress_options};
 #[cfg(not(target_arch = "x86_64"))]
 use compress_options::{platform_compress_options};
-use s2_read_closer::{S2ReadCloser};

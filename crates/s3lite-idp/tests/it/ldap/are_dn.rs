@@ -1,4 +1,4 @@
-use crate::common::{cfg, clean, env_with, without_defaults};
+use crate::common::{cfg, clean, env_with};
 use crate::fake::Server;
 use crate::testdir;
 use crate::testdir::{ALICE, BOB, GROUPS, PEOPLE, SVC_DN, SVC_PW};

@@ -1,6 +1,5 @@
 use crate::fixture::{
-    Cluster, Failure, V1, V2, compliance_lock, delete_of, metadata_gate, precondition,
-    replication_to, retention_gate,
+    Cluster, V1, V2, compliance_lock, metadata_gate, precondition, retention_gate,
 };
 use s3lite_ports::cmd::ObjectOptions;
 use s3lite_types::cmd::ObjectLocked;

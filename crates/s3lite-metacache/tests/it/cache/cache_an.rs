@@ -1,9 +1,6 @@
 use crate::common::*;
 use s3lite_metacache::cmd::*;
 use s3lite_metacache::cmd::metacache::Metacache;
-use s3lite_metacache::MetacachePeerRef;
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
 use std::time::Duration;
 
 pub(super) fn ago(secs: i64) -> s3lite_time::Timestamp {

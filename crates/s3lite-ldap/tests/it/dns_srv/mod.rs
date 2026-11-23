@@ -7,4 +7,3 @@
 mod conf_are;
 mod replies_are;
 
-use conf_are::{conf, lookup};

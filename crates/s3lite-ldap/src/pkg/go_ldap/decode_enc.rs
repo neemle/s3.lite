@@ -1,12 +1,5 @@
-use std::fmt;
 use anyhow::{Result, anyhow};
-use std::sync::Arc;
-use std::time::Duration;
-use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{DigitallySignedStruct, SignatureScheme};
+use std::io::Read;
 use crate::pkg::go_ldap::constants_scope::{APPLICATION_SEARCH_RESULT_DONE, APPLICATION_SEARCH_RESULT_ENTRY, APPLICATION_SEARCH_RESULT_REFERENCE, CONTROL_TYPE_PAGING, ERROR_FILTER_COMPILE, ERROR_NETWORK, ERROR_UNEXPECTED_RESPONSE, LDAP_RESULT_REFERRAL, LDAP_RESULT_TIMEOUT};
 use crate::pkg::go_ldap::constants_application::{TAG_BOOLEAN, TAG_OCTET_STRING, TAG_SEQUENCE};
 use crate::pkg::go_ldap::new_error;
@@ -163,7 +156,7 @@ pub(super) fn read_frame_from(stream: &mut ConnStream) -> Result<Vec<u8>> {
     Ok(content)
 }
 
-pub(super) fn enc_len(out: &mut Vec<u8>, n: usize) {
+pub(crate) fn enc_len(out: &mut Vec<u8>, n: usize) {
     if n < 0x80 {
         out.push(n as u8);
     } else {
@@ -175,7 +168,7 @@ pub(super) fn enc_len(out: &mut Vec<u8>, n: usize) {
 }
 
 /// tlv - tag + length + contents.
-pub(super) fn tlv(tag: u8, content: &[u8]) -> Vec<u8> {
+pub(crate) fn tlv(tag: u8, content: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(content.len() + 6);
     out.push(tag);
     enc_len(&mut out, content.len());
@@ -183,7 +176,7 @@ pub(super) fn tlv(tag: u8, content: &[u8]) -> Vec<u8> {
     out
 }
 
-pub(super) fn enc_int(tag: u8, value: i64) -> Vec<u8> {
+pub(crate) fn enc_int(tag: u8, value: i64) -> Vec<u8> {
     let bytes = value.to_be_bytes();
     let mut start = 0;
     while start < 7 && ((bytes[start] == 0 && bytes[start + 1] & 0x80 == 0) || (bytes[start] == 0xff && bytes[start + 1] & 0x80 != 0)) {
@@ -192,20 +185,20 @@ pub(super) fn enc_int(tag: u8, value: i64) -> Vec<u8> {
     tlv(tag, &bytes[start..])
 }
 
-pub(super) fn enc_bool(value: bool) -> Vec<u8> {
+pub(crate) fn enc_bool(value: bool) -> Vec<u8> {
     tlv(TAG_BOOLEAN, &[if value { 0xff } else { 0x00 }])
 }
 
-pub(super) fn enc_octets(tag: u8, content: &[u8]) -> Vec<u8> {
+pub(crate) fn enc_octets(tag: u8, content: &[u8]) -> Vec<u8> {
     tlv(tag, content)
 }
 
-pub(super) fn concat(parts: &[Vec<u8>]) -> Vec<u8> {
+pub(crate) fn concat(parts: &[Vec<u8>]) -> Vec<u8> {
     parts.iter().flat_map(|part| part.iter().copied()).collect()
 }
 
 /// decodeElem - decodes one element from the front of `buf`, returns it and the remaining bytes.
-pub(super) fn decode_elem(buffer: &[u8]) -> Result<(Elem<'_>, &[u8])> {
+pub(crate) fn decode_elem(buffer: &[u8]) -> Result<(Elem<'_>, &[u8])> {
     if buffer.len() < 2 {
         return Err(anyhow!("ber: short buffer"));
     }
@@ -254,7 +247,7 @@ pub(super) fn filter_err(message: impl std::fmt::Display) -> anyhow::Error {
 }
 
 // DecodeRuneInString: (RuneError, 0) at the end of the string.
-pub(super) fn decode_rune(text: &str, pos: usize) -> (char, usize) {
+pub(crate) fn decode_rune(text: &str, pos: usize) -> (char, usize) {
     text.get(pos..)
         .and_then(|text| text.chars().next())
         .map_or(('\u{fffd}', 0), |character| (character, character.len_utf8()))

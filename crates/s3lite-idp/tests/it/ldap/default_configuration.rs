@@ -1,12 +1,10 @@
-use crate::common::{cfg, clean, env_with, without_defaults};
+use crate::common::{cfg, clean, without_defaults};
 use crate::fake::Server;
 use crate::testdir;
-use crate::testdir::{ALICE, BOB, GROUPS, PEOPLE, SVC_DN, SVC_PW};
+use crate::testdir::GROUPS;
 use s3lite_config::internal::config;
 use s3lite_idp::internal::config::identity::ldap;
 use s3lite_idp::internal::config::identity::ldap::is_auth_error;
-use std::collections::HashMap;
-use std::time::Duration;
 use crate::ldap::are_dn::{lines, lookup};
 
 #[test]

@@ -86,5 +86,4 @@ pub(crate) use trim_where::TrimWhere;
 pub(crate) use date_add_func::DateAddFunc;
 pub(crate) use date_diff_func::DateDiffFunc;
 pub(crate) use lit_value::LitValue;
-pub(crate) use constants::{SQL_LEXER, SQL_PARSER};
-pub use constants::GRAMMAR;
+pub(crate) use constants::SQL_PARSER;

@@ -1,7 +1,3 @@
-use crate::tests::fake::{Fake, Req, Resp};
-use md5::Digest;
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Default)]
 pub(crate) struct Stored {

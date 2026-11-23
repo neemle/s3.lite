@@ -20,11 +20,8 @@ pub use upgrade_fn::UpgradeFn;
 pub use http_response::HttpResponse;
 pub use http_handler_func::HttpHandlerFunc;
 pub use auth_req_fn::AuthReqFn;
-pub(crate) use upgrade_manager::upgrade_http;
 pub use upgrade_manager::new_manager;
 pub use manager::Manager;
 pub use manager_options::ManagerOptions;
 pub use auth_fn::AuthFn;
 
-use upgrade_manager::{mark_local_host};
-use manager_setup::{ManagerSetup};

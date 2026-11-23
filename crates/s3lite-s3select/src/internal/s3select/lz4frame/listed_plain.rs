@@ -1,5 +1,4 @@
 use crate::internal::s3select::comperr::CompErr;
-use std::io::Read;
 use crate::internal::s3select::lz4frame::constants::{P1, P2, P3, P4, P5};
 use crate::internal::s3select::lz4frame::Xxh32;
 

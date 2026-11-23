@@ -3,7 +3,6 @@ use crate::prelude::*;
 use s3lite_services::internal::kms;
 use s3lite_testkit::services_server::TestServer;
 use s3lite_time::Timestamp;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 pub(super) fn builtin_kms() -> Arc<kms::KMS> {

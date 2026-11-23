@@ -1,4 +1,3 @@
-use crate::common::*;
 use s3lite_bucket_rules::internal::bucket::replication::*;
 use crate::replication_rules::constants::{ARN, OTHER_ARN};
 use crate::replication_rules::are_validated::{ids, opts, parse, rule_xml, valid_rule};

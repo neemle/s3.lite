@@ -56,4 +56,3 @@ pub use crate::reloc::usage_cache::OBJECTS_HISTOGRAM_INTERVALS;
 pub use crate::reloc::usage_cache::OBJECTS_HISTOGRAM_INTERVALS_V1;
 pub use crate::reloc::usage_cache::OBJECTS_VERSION_COUNT_INTERVALS;
 
-use zero_i64::{is_zero_i64};

@@ -1,6 +1,5 @@
 use crate::common::*;
 use s3lite_metacache::cmd::*;
-use s3lite_metacache::cmd::metacache::Metacache;
 use s3lite_metacache::MetacachePeerRef;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;

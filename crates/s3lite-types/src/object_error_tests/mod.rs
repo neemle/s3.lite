@@ -10,5 +10,3 @@ mod object_error;
 mod range_header;
 mod constants;
 
-use object_error::{range};
-use constants::{DISK};

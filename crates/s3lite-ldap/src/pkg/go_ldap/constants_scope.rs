@@ -1,12 +1,3 @@
-use std::fmt;
-use anyhow::{Result, anyhow};
-use std::sync::Arc;
-use std::time::Duration;
-use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{DigitallySignedStruct, SignatureScheme};
 
 // ------------------------------------------------------------------------------------------------
 // Constants
@@ -242,18 +233,18 @@ pub const CONTROL_TYPE_PAGING: &str = "1.2.840.113556.1.4.319";
 /// OID of the StartTLS extended operation (RFC 4511 4.14).
 pub(crate) const START_TLSOID: &str = "1.3.6.1.4.1.1466.20037";
 
-pub(super) const APPLICATION_BIND_REQUEST: u8 = 0x60;
+pub(crate) const APPLICATION_BIND_REQUEST: u8 = 0x60;
 
-pub(super) const APPLICATION_BIND_RESPONSE: u8 = 0x61;
+pub(crate) const APPLICATION_BIND_RESPONSE: u8 = 0x61;
 
 pub(super) const APPLICATION_UNBIND_REQUEST: u8 = 0x42;
 
-pub(super) const APPLICATION_SEARCH_REQUEST: u8 = 0x63;
+pub(crate) const APPLICATION_SEARCH_REQUEST: u8 = 0x63;
 
-pub(super) const APPLICATION_SEARCH_RESULT_ENTRY: u8 = 0x64;
+pub(crate) const APPLICATION_SEARCH_RESULT_ENTRY: u8 = 0x64;
 
-pub(super) const APPLICATION_SEARCH_RESULT_DONE: u8 = 0x65;
+pub(crate) const APPLICATION_SEARCH_RESULT_DONE: u8 = 0x65;
 
 pub(super) const APPLICATION_SEARCH_RESULT_REFERENCE: u8 = 0x73;
 
-pub(super) const APPLICATION_EXTENDED_REQUEST: u8 = 0x77;
+pub(crate) const APPLICATION_EXTENDED_REQUEST: u8 = 0x77;

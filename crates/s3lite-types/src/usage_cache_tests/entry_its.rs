@@ -1,16 +1,4 @@
-use s3lite_msgp as msgp;
-use crate::codec_check_tests::codec;
-use crate::reloc::usage_cache::{
-    AllTierStats, CurrentScannerCycle, DATA_SCANNER_FORCE_COMPACT_AT_FOLDERS,
-    DATA_USAGE_BUCKET_LEN, DATA_USAGE_BUCKET_LEN_V1, DATA_USAGE_CACHE_VER_CURRENT,
-    DATA_USAGE_CACHE_VER_V1, DATA_USAGE_CACHE_VER_V2, DATA_USAGE_CACHE_VER_V3,
-    DATA_USAGE_CACHE_VER_V4, DATA_USAGE_CACHE_VER_V5, DATA_USAGE_CACHE_VER_V6,
-    DATA_USAGE_CACHE_VER_V7, DATA_USAGE_CACHE_VER_V9, DATA_USAGE_VERSION_LEN, DataUsageCache,
-    DataUsageCacheInfo, DataUsageCacheV2, DataUsageCacheV3, DataUsageCacheV4, DataUsageCacheV5,
-    DataUsageCacheV6, DataUsageCacheV7, DataUsageEntry, ReplicationConfig, SizeHistogram,
-    SizeSummary, TierStats, VersionsHistogram, hash_path, new_all_tier_stats,
-};
-use s3lite_time::Timestamp;
+use crate::reloc::usage_cache::{AllTierStats, DataUsageCache, DataUsageCacheInfo, DataUsageEntry, SizeSummary, TierStats, hash_path, new_all_tier_stats};
 use std::collections::HashMap;
 
 pub(super) fn entry(size: i64, objects: u64) -> DataUsageEntry {

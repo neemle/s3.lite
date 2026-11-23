@@ -22,9 +22,3 @@ pub use produced_message::ProducedMessage;
 pub use fake_kafka::FakeKafka;
 pub use serve_sasl::tls_server_config;
 
-use constants::{API_VERSIONS, METADATA, NO_ERROR, PRODUCE, SASL_AUTHENTICATE, SASL_AUTHENTICATION_FAILED, SASL_HANDSHAKE, UNSUPPORTED_SASL_MECHANISM};
-use observed::{Observed};
-use shared::{Shared};
-use serve_sasl::{accept_loop};
-use reader::{Reader};
-use writer::{Writer};

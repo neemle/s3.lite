@@ -1,7 +1,6 @@
-use crate::internal::grid::connection::ContextDialer;
 use crate::internal::grid::grid::{NetConn, connect_ws};
 use crate::internal::grid::manager::{
-    HttpHandlerFunc, HttpRequest, Manager, ManagerOptions, ROUTE_PATH, UpgradeFn, new_manager,
+    HttpRequest, ManagerOptions, ROUTE_PATH, UpgradeFn, new_manager,
 };
 use anyhow::anyhow;
 use crate::prelude::Result;

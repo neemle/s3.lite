@@ -1,10 +1,6 @@
-use crate::pkg::go_ldap::*;
 use crate::pkg::go_ldap as goldap;
 use anyhow::anyhow;
 use crate::prelude::Result;
-use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
-use std::fmt;
 use std::time::Duration;
 use crate::pkg::ldap::dn_search::{dial_start_tls, get_groups, host_and_address, no_attrs_spec, search_user_base, whole_subtree_search};
 use crate::pkg::ldap::DNSearchResult;

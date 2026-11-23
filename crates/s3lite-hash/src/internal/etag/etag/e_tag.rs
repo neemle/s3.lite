@@ -1,9 +1,4 @@
-use anyhow::anyhow;
-use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use base64::Engine;
-use hmac::{Hmac, Mac};
-use md5::Digest;
 
 // ETag is a single S3 ETag.
 //

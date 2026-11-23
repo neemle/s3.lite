@@ -46,16 +46,13 @@ pub use constants_handler::{
     HANDLER_WRITE_ALL, HANDLER_WRITE_METADATA,
 };
 pub(crate) use constants_handler::{HANDLER_CHECK_PARTS, HANDLER_CHECK_PARTS2, HANDLER_LISTEN, HANDLER_RENAME_DATA};
-pub(crate) use constants_handler_2::{
-    BOOTSTRAP_PREFIX, HANDLER_PREFIXES, HEAL_PREFIX, LOCK_PREFIX, PEER_PREFIX, PEER_PREFIX_S3,
-    STORAGE_PREFIX,
-};
+pub(crate) use constants_handler_2::HANDLER_PREFIXES;
 pub use remote_err::RemoteErr;
 pub use remote_err_2::{
     is_remote_err, make_sub_handler_id, new_np_err, new_remote_err, new_remote_err_string,
     new_single_handler, new_stream,
 };
-pub(crate) use remote_err_2::{make_zero_sub_handler_id, recycle_func};
+pub(crate) use remote_err_2::make_zero_sub_handler_id;
 pub use single_handler_fn::SingleHandlerFn;
 pub use stream_handler_fn::StreamHandlerFn;
 pub use stream_handler::StreamHandler;
@@ -70,4 +67,3 @@ pub use typed_stream::TypedStream;
 pub use streamer::Streamer;
 pub use s3lite_ctx::Ctx;
 
-use remote_err_2::{with_trace_param};

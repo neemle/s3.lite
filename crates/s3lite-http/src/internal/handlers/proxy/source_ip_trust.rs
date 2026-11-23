@@ -1,9 +1,3 @@
-use crate::prelude::Error;
-use std::net::IpAddr;
-use std::sync::LazyLock;
-use regex::Regex;
-use crate::internal::config;
-use crate::pkg::env;
 
 // sourceIPTrust decides which peers may tell the server where a request came
 // from. The address they choose becomes aws:SourceIp and the audit client

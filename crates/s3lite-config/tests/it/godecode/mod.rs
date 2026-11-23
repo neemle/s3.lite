@@ -34,20 +34,9 @@ mod quiet_visitor;
 mod k_enum_bad;
 mod fails;
 
-use no_etcd::{NoEtcd};
-use holder::{Holder};
-use slice_case::{SliceCase};
-use quiet::{Quiet};
-use quiet_visitor::{QuietVisitor};
-use k_enum_bad::{KEnumBad};
 
-use crate::common::scratch;
-use s3lite_config::pkg::quick;
-use serde::{Deserialize, Serialize, de};
-use serde::de::{DeserializeOwned, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
-use std::collections::BTreeMap;
-use std::fmt;
-use std::sync::Arc;
+use serde::{Deserialize, Serialize};
+use serde::de::Deserializer;
 
 kind!(KAny, |deserializer| deserializer.deserialize_any(Any));
 

@@ -20,17 +20,8 @@ mod assert_value;
 mod sample;
 mod constants;
 
-use header_map::{array_of_one_number, decode_number, decode_text, decode_texts, encode_text, nil, text};
-use sample::{Sample};
-use constants::{SAMPLE_FIELDS};
 
-use s3lite_msgp as msgp;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::sync::Arc;
-use anyhow::{Result, anyhow};
-use indexmap::IndexMap;
 use s3lite_msgp::{FromWire, Number, Wide};
-use s3lite_time::Timestamp;
 
 numbers_convert!(
     convert_i8: i8, convert_i16: i16, convert_i32: i32, convert_i64: i64, convert_isize: isize, convert_u8: u8,

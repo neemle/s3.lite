@@ -1,63 +1,30 @@
-use crate::internal::ioutil as xioutil;
-use s3lite_time::Timestamp;
-use crate::cmd::os_instrumented::{
-    check_access, fdatasync, lstat, mod_time, open_file, open_file_direct_io, remove_entries,
-    rename,
-};
-use crate::cmd::os_reliable::{make_all_directories, open_file_all, remove_directory_tree, rename_all};
-use crate::host::{NsScanRequest, WalkDirWriter, XlStorageHost};
+use crate::host::XlStorageHost;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::objnames::{
-    SLASH_PATH_SEPARATOR, SLASH_SEPARATOR, encode_dir_object, has_bad_path_component, has_suffix,
+    SLASH_SEPARATOR, has_suffix,
     retain_slash,
 };
-use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::{
-    CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, CHECK_PART_UNKNOWN,
-    CHECK_PART_VOLUME_NOT_FOUND, CheckPartsResp, DeleteOptions, DiskInfo, DiskInfoOptions,
-    FileInfo, FileInfoOpts, FileInfoVersions, LEGACY_DATA_DIR, META_DATA_READ_DEFAULT,
-    ObjectPartInfo, RawFileInfo, RenameDataResp, RenameOptions, StatInfo, UpdateMetadataOpts,
-    VolInfo, XL_STORAGE_FORMAT_FILE_V1, XlMetaV1Object, XlMetaV2, get_file_info,
-    is_sys_err_cross_device, is_sys_err_invalid_arg, is_sys_err_io, is_sys_err_is_dir,
-    is_sys_err_no_space, is_sys_err_not_dir, is_sys_err_not_empty, is_sys_err_path_not_found,
-    is_sys_err_too_long, is_sys_err_too_many_files, is_xl2_v1_format, meta_data_pool_get,
-    meta_data_pool_put, os_is_not_exist, os_is_permission, read_xl_meta_no_data,
+    DiskInfo,
+    FileInfo, RenameDataResp,
+    VolInfo, XlMetaV2,
+    is_sys_err_cross_device, is_sys_err_invalid_arg, is_sys_err_io, is_sys_err_is_dir, is_sys_err_not_dir, is_sys_err_not_empty, is_sys_err_path_not_found,
+    is_sys_err_too_long, os_is_not_exist,
 };
-use s3lite_types::cmd::endpoint::Endpoint;
-use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
-use s3lite_types::domain::types::typed_errors::{PeerError, RequestError};
+use s3lite_types::cmd::storage_errors::StorageError;
 use crate::prelude::{Error, Result};
-use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
-use std::sync::{Arc, LazyLock};
-use std::sync::atomic::{AtomicI32, Ordering};
-use tokio::sync::mpsc;
+use std::sync::Arc;
 use s3lite_ctx::Ctx;
-use crate::domain::kernel::{pathx, units};
-use crate::internal::{cachevalue, disk, logger};
-use s3lite_types::reloc::xl_consts::{NULL_VERSION_ID, ReadOptions, XL_STORAGE_FORMAT_FILE};
-use crate::cmd::xl_storage_noatime_supported::{READ_MODE, WRITE_MODE};
-use crate::format_identity::{DiskFormat, disk_format_index_of};
-use crate::support::{bug_log_if, context_canceled, internal_log_if, storage_log_once_if};
+use crate::domain::kernel::pathx;
+use crate::internal::{cachevalue, disk};
+use crate::format_identity::DiskFormat;
+use crate::support::bug_log_if;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use s3lite_ports::cmd::healing_tracker::{HEALING_TRACKER_FILENAME, HealingTracker, new_healing_tracker};
-use s3lite_types::domain::types::format_meta::FORMAT_CONFIG_FILE;
-use s3lite_types::reloc::misc::{BUCKET_META_PREFIX, must_get_uuid};
 use anyhow::anyhow;
 use std::time::Duration;
-use s3lite_sysio::fsops;
-use s3lite_sysio::fsops::oflag;
-use s3lite_types::reloc::erasure::{
-    BitrotAlgorithm, BitrotStreamSpec, BitrotVerifier, WalkDirOptions, bitrot_verify,
-    conv_part_err_to_int,
-};
-use s3lite_types::reloc::usage_cache::DataUsageCache;
+use s3lite_types::reloc::erasure::BitrotVerifier;
 use crate::cmd::os_readdir_common::read_dir;
-use crate::cmd::xl_storage_disk_id_check::{disk_health_check_ok, disk_health_reader, disk_health_writer};
-use crate::cmd::os_unix::{global_sync, list_entries, read_dir_fn};
-use s3lite_ports::ports::storage::{FileSlice, RenameMove, StoragePath, VersionLoc};
-use s3lite_logger::internal::logger::ReqInfoPtr;
-use std::collections::HashSet;
-use uuid::Uuid;
+use s3lite_ports::ports::storage::RenameMove;
 use crate::cmd::xl_storage::ALMOST_FILLED_PERCENT;
 use crate::cmd::xl_storage::format_xl::{check_path_length, is_valid_volname, refresh_disk_info};
 use crate::cmd::xl_storage::map_os_error;
@@ -88,7 +55,7 @@ fn is_root_drive(host: &dyn XlStorageHost, drive_path: &str, total: u64) -> Resu
 }
 
 // The storage error of an error of getDiskInfo.
-pub(super) fn disk_info_err(error: Error) -> Error {
+pub(crate) fn disk_info_err(error: Error) -> Error {
     if os_is_not_exist(&error) {
         StorageError::DiskNotFound.into()
     } else if is_sys_err_too_long(&error) {
@@ -109,7 +76,7 @@ pub(crate) fn get_disk_info(host: &dyn XlStorageHost, drive_path: &str) -> Resul
 }
 
 // The storage error of an error of reading the volumes of a drive.
-pub(super) fn list_vols_err(err: Error) -> Error {
+pub(crate) fn list_vols_err(err: Error) -> Error {
     if s3lite_errkit::has(&err, &StorageError::FileAccessDenied) {
         return StorageError::DiskAccessDenied.into();
     }
@@ -147,7 +114,7 @@ pub fn list_vols(host: &dyn XlStorageHost, _ctx: &Ctx, dir_path: &str) -> Result
 
 /// Whether the free space or the free inodes of a drive are a small part of what is used (a drive that holds nothing
 /// is never almost filled).
-pub(super) fn almost_filled(info: &DiskInfo) -> bool {
+pub(crate) fn almost_filled(info: &DiskInfo) -> bool {
     if info.used == 0 || info.used_inodes == 0 {
         return false;
     }
@@ -163,7 +130,7 @@ pub(super) fn version_not_found_err(file_info: &FileInfo) -> Error {
 }
 
 // The error of renameLegacyMetadata for an error of renaming xl.json to xl.meta.
-pub(super) fn rename_legacy_err(err: Error, src_file_path: &str, dst_file_path: &str) -> Error {
+pub(crate) fn rename_legacy_err(err: Error, src_file_path: &str, dst_file_path: &str) -> Error {
     if is_sys_err_not_dir(&err) || is_sys_err_path_not_found(&err) {
         return StorageError::FileNotFound.into();
     }
@@ -177,7 +144,7 @@ pub(super) fn rename_legacy_err(err: Error, src_file_path: &str, dst_file_path: 
 }
 
 /// The storage error of an error of opening a file for writing through O_DIRECT.
-pub(super) fn direct_open_error(err: Error) -> Error {
+pub(crate) fn direct_open_error(err: Error) -> Error {
     if is_sys_err_invalid_arg(&err) {
         StorageError::UnsupportedDisk.into()
     } else if is_sys_err_not_dir(&err) {
@@ -191,7 +158,7 @@ pub(super) fn direct_open_error(err: Error) -> Error {
 
 /// The storage error of an error of opening a file for writing; one of the parents being a file (so that the path
 /// cannot be verified) is an access error as well.
-pub(super) fn write_open_error(err: Error) -> Error {
+pub(crate) fn write_open_error(err: Error) -> Error {
     if is_sys_err_is_dir(&err) {
         StorageError::IsNotRegular.into()
     } else if is_sys_err_not_dir(&err) {
@@ -207,7 +174,7 @@ pub(crate) fn common_open_error(err: Error) -> Error {
 }
 
 /// readFileOpenError maps the error of opening the file of ReadFile.
-pub(super) fn read_file_open_error(err: Error) -> Error {
+pub(crate) fn read_file_open_error(err: Error) -> Error {
     if os_is_not_exist(&err) {
         StorageError::FileNotFound.into()
     } else if is_sys_err_not_dir(&err) {
@@ -244,7 +211,7 @@ pub(super) fn check_written(written: i64, target: &DirectWrite<'_>) -> Result<()
 
 /// deleteFileError is the outcome of deleteFile for a failed removal: a non-empty directory or a missing file is not an
 /// error (a non-empty directory with a trailing slash means an empty prefix), anything else maps to a storage error.
-pub(super) fn delete_file_error(err: Error, delete_path: &str) -> Result<()> {
+pub(crate) fn delete_file_error(err: Error, delete_path: &str) -> Result<()> {
     if is_sys_err_not_empty(&err) {
         // if object is a directory, but if its not empty
         // return FileNotFound to indicate its an empty prefix.

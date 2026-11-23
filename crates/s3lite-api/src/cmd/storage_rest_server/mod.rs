@@ -38,23 +38,12 @@ mod reply;
 mod handler;
 mod storage_http;
 
-pub(crate) use constants::{DEFAULT_SKEW_TIME, MAX_APPEND_FILE_PREALLOC};
 pub use constants::MAX_READ_FILE_LENGTH;
 pub(crate) use storage_rest_server::StorageRESTServer;
-pub(crate) use validate_storage::{
-    grid_single, grid_stream, log_fatal_errs, log_stream_error, register_storage_rest_handlers,
-    storage_http_router, storage_request_validate, strconv_parse_bool,
-    validate_storage_request_token,
-};
+pub(crate) use validate_storage::{grid_single, grid_stream, log_fatal_errs, register_storage_rest_handlers, storage_request_validate, strconv_parse_bool, validate_storage_request_token};
+#[cfg(test)]
+pub(crate) use validate_storage::{log_stream_error, storage_http_router};
 pub(crate) use close_notifier::CloseNotifier;
 pub use grid_resp::GridResp;
 pub(crate) use storage_http::StorageHttp;
 
-use constants::{MAX_META_BODY, ROUTES};
-use validate_storage::{validate_headers};
-use drive_fault::{DriveFault};
-use drive_error_report::{DriveErrorReport};
-use grid_registration::{GridRegistration};
-use drive_starter::{DriveStarter};
-use reply::{Reply};
-use handler::{Handler};

@@ -19,4 +19,3 @@ pub use mux_client::MuxClient;
 pub use response::Response;
 pub use stream_error::StreamError;
 
-use muxclient_functions::{deliver_error_and_close};

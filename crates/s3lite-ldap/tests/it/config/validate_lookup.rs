@@ -1,11 +1,10 @@
 use crate::fake::*;
-use crate::{dnsstub, testdir, tls};
-use crate::testdir::{ALICE, BOB, GROUPS, PEOPLE, PEOPLE2, SVC_DN, SVC_PW};
-use s3lite_ldap::pkg::{go_ldap, ldap};
-use s3lite_ldap::pkg::ldap::{Config, TlsConfig, Validation, dns_srv};
+use crate::{dnsstub, testdir};
+use crate::testdir::{ALICE, GROUPS, PEOPLE, PEOPLE2, SVC_DN};
+use s3lite_ldap::pkg::ldap;
+use s3lite_ldap::pkg::ldap::{Config, Validation};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 use crate::config::constants::GROUP_FILTER;
 use crate::config::connect_srv::{cfg, expect_ok, srv_cfg, with_resolver};
 

@@ -1,6 +1,3 @@
-use s3lite_auth::auth::*;
-use s3lite_time::Timestamp;
-use serde_json::{Value, json};
 use std::io::Read;
 
 /// A reader that serves a fixed byte pattern and then fails.

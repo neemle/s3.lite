@@ -26,12 +26,3 @@ pub use metacache_list::{get_metacache_block_info, list_path_raw, metacache_pref
 pub use constants::METACACHE_PREFIX;
 pub use list_path_raw_options::ListPathRawOptions;
 
-use gathered_results::{GatheredResults};
-use gathered_sender::{GatheredSender};
-use gathered_receiver::{GatheredReceiver};
-use metacache_list::{await_results, list_path_raw_inner, lists_entry};
-use disk::{Disk};
-use pipe_writer::{PipeWriter};
-use fallback_disks::{FallbackDisks};
-use raw_listing::{RawListing};
-use raw_round::{RawRound};

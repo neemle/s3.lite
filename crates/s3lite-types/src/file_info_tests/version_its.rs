@@ -1,23 +1,8 @@
-use crate::cmd::{BLAKE2B512, DEFAULT_BITROT_ALGORITHM};
-use crate::cmd::erasure_metadata_impls::tier_refuses_delete_all;
 use crate::cmd::meta_decrypter::NoDecrypter;
 use crate::cmd::object_api_datatypes::ObjectInfo;
-use crate::cmd::object_api_errors::InvalidRange;
-use crate::cmd::storage_datatypes::{
-    DiskMetrics, FileInfo, FileInfoVersions, RenameDataInlineHandlerParams, new_file_info,
-    new_rename_data_inline_handler_params,
-};
-use crate::cmd::xl_storage_format_v1::{ChecksumInfo, ErasureInfo, ObjectPartInfo};
-use crate::internal::bucket::lifecycle;
-use crate::internal::crypto;
-use crate::reloc::erasure::{ERASURE_ALGORITHM, TIER_FVID, X_SRV_DATA_MOV, X_SRV_HEALING};
-use crate::reloc::misc::BLOCK_SIZE_V2;
-use crate::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
+use crate::cmd::storage_datatypes::{DiskMetrics, FileInfo, FileInfoVersions, RenameDataInlineHandlerParams, new_rename_data_inline_handler_params};
 use crate::reloc::xl_consts::NULL_VERSION_ID;
-use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::objnames::GLOBAL_DIR_SUFFIX;
-use s3lite_time::Timestamp;
-use std::collections::HashMap;
 use crate::file_info_tests::part_version::{erasure, metadata, moment, part};
 
 #[test]

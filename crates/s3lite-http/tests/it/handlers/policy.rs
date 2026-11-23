@@ -1,8 +1,5 @@
-use crate::common::{app, header_of, reply, serve};
-use bytes::Bytes;
 use s3lite_http::internal::handlers;
 use s3lite_kernel::pkg::env;
-use std::sync::Arc;
 
 /// Holds the global env lock and the installed trust policy; restores "unset" when dropped.
 pub(super) struct Policy {

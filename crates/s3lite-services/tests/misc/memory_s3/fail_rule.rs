@@ -1,7 +1,3 @@
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
 use crate::memory_s3::request::Request;
 
 /// A request that fails on purpose: it matches by method, a part of the path and a query key.

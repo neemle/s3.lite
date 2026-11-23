@@ -2,12 +2,12 @@ use crate::common::{FakeRWLocker, ctx};
 use s3lite_time::Timestamp;
 use s3lite_bucket_rules::internal::bucket::replication;
 use s3lite_ports::cmd::engine_vocab::{
-    DeleteAllMatch, DeleteAllResult, MARK_DELETE, NO_OP, ObjectLockState, PURGE, SRBucketDeleteOp,
+    DeleteAllMatch, DeleteAllResult, MARK_DELETE, NO_OP, PURGE, SRBucketDeleteOp,
     delete_all_version_id,
 };
 use s3lite_ports::cmd::object_api_interface::{
-    BucketOptions, DeleteBucketOptions, ExpirationOptions, MakeBucketOptions, ObjectOptions,
-    TransitionOptions, WALK_VERSIONS_SORT_ASC, WALK_VERSIONS_SORT_DESC, WalkOptions,
+    DeleteBucketOptions, ExpirationOptions, ObjectOptions,
+    TransitionOptions,
     eval_metadata_fn_sync,
 };
 use s3lite_types::reloc::replication::{ReplicateDecision, new_replicate_target_decision};

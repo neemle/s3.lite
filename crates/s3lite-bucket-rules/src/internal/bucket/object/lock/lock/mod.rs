@@ -19,16 +19,12 @@ mod object_lock_error;
 mod object_retention;
 mod object_legal_hold;
 
-pub(crate) use constants::{
-    LOG_SUBSYS, MAXIMUM_RETENTION_DAYS, MAXIMUM_RETENTION_YEARS, MAX_OBJECT_LOCK_CONFIG_SIZE,
-    MAX_OBJECT_RETENTION_SIZE,
-};
 pub use constants::{
     AMZ_OBJECT_LOCK_BYPASS_RET_GOVERNANCE, AMZ_OBJECT_LOCK_LEGAL_HOLD, AMZ_OBJECT_LOCK_MODE,
     AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, ENABLED, LEGAL_HOLD_OFF, LEGAL_HOLD_ON, RET_COMPLIANCE,
     RET_GOVERNANCE,
 };
-pub(crate) use lock_object::{lock_log_if, lookup_meta_fold};
+pub(crate) use lock_object::lock_log_if;
 pub use lock_object::{
     get_object_legal_hold_meta, get_object_retention_meta, is_object_lock_governance_bypass_set,
     is_object_lock_legal_hold_requested, is_object_lock_requested,
@@ -49,4 +45,3 @@ pub use object_retention::ObjectRetention;
 pub use object_legal_hold::ObjectLegalHold;
 pub use crate::internal::bucket::object::lock::lock::ntp_clock::*;
 
-use lock_object::{check_legal_hold_root, err_of, hget, is_empty_mode, is_empty_status, next_start_element};

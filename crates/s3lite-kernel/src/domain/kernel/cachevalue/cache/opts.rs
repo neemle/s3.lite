@@ -1,8 +1,3 @@
-use crate::prelude::Result;
-use std::sync::Arc;
-use std::time::Duration;
-use arc_swap::ArcSwapOption;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 /// Opts contains options for the cache.
 #[derive(Debug, Clone, Copy, Default)]

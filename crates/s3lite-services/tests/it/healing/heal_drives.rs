@@ -1,7 +1,6 @@
 use crate::prelude::*;
 use crate::drive_set::DriveSet;
-use s3lite_admin_types::{HEAL_DEEP_SCAN, HealOpts};
-use std::path::PathBuf;
+use s3lite_admin_types::HealOpts;
 use crate::healing::constants::BUCKET;
 use crate::healing::an_drive::{body_of, collecting_healer, heal, object_dir, shard_file, states};
 

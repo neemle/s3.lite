@@ -1,6 +1,3 @@
-use crate::tests::remote::Tier;
-use crate::tests::Req;
-use http::StatusCode;
 
 pub(super) const RESTORE_ONE_DAY: &str = "<RestoreRequest><Days>1</Days></RestoreRequest>";
 

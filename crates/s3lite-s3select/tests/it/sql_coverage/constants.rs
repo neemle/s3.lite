@@ -1,5 +1,4 @@
-use crate::sql_features::{CSV_NONE, CSV_USE, DOCUMENTS, JSON_LINES, JSON_OUT, PEOPLE, Table, check};
-use crate::support::CSV_OUT;
+use crate::sql_features::Table;
 
 pub(super) const CASTS_TABLE: Table<'static> = &[
     ("select cast(1 as int), cast(1 as float), cast('1.5' as float), cast(5 as string), cast(true as bool), cast(2.5 as float), cast('x' as string) from s3object s limit 1", "1,1,1.5,5,true,2.5,x\n"),

@@ -1,9 +1,3 @@
-use crate::internal::s3select::sql::timestamp_text::{Time, format_sql_timestamp, parse_sql_timestamp};
-use anyhow::anyhow;
-use crate::prelude::{Error, Result};
-use crate::internal::s3select::sql::value_contrib::timestamp_compare;
-use crate::internal::s3select::sql::errors::err_invalid_data_type;
-use crate::internal::s3select::sql::evaluate::FLOAT_CMP_TOLERANCE;
 use crate::internal::s3select::sql::value::CmpOp;
 
 // CompareOperator is the operator of a comparison as written in the statement. `<>` parses, but Go has no

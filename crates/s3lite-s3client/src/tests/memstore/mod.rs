@@ -15,8 +15,5 @@ pub(crate) use state::State;
 pub(crate) use stored::Stored;
 pub(crate) use upload::Upload;
 pub(crate) use mem_s3::MemS3;
-pub(crate) use object_put::{decode_chunked, md5_hex};
+pub(crate) use object_put::md5_hex;
 
-use object_put::{handle, method_not_allowed, parse_range, xml_tag};
-use list_prefix::{apply_range, bucket_level, head_response, pct};
-use object_target::{ObjectTarget};

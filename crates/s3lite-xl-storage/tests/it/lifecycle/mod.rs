@@ -6,5 +6,3 @@ mod knobs;
 mod drive_disk;
 mod an_server;
 
-use knobs::{Knobs};
-use drive_disk::{fresh_dir, open_with, purgeable_entries};

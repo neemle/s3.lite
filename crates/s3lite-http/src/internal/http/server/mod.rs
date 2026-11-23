@@ -42,12 +42,7 @@ pub use crate::internal::http::server::upgrade::UpgradedConn;
 pub use crate::internal::http::server::upgrade::UpgradedIo;
 pub use crate::internal::http::server::ConnState::*;
 
-use constants::{H2_PREFACE};
-use server_serve::{connection_service, drain_request_body, linger_close, rearm_read_deadline, serve_conn, sniff_h2c};
-use serve_cfg::{ServeCfg};
-use served_conn::{ServedConn};
-use rewind::{Rewind};
-use active_tracker::{ActiveTracker};
+use server_serve::drain_request_body;
 use req_guard::{ReqGuard};
 use conn_info::{ConnInfo};
 use resp_body::{RespBody};

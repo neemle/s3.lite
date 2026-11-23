@@ -1,5 +1,4 @@
 use anyhow::{Result, anyhow};
-use std::collections::HashMap;
 use std::io::Read;
 use serde_json::Value;
 use crate::gob::wire::Schema;

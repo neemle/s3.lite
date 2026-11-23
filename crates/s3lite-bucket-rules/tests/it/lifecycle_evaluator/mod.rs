@@ -4,5 +4,3 @@ mod versions_locked;
 mod transitions_due;
 mod constants;
 
-use versions_locked::{latest, lifecycle, noncurrent, rule, upcoming};
-use constants::{ARN, NOW};

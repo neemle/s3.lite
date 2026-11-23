@@ -1,10 +1,6 @@
-use crate::domain::kernel::net::host_port::*;
 use crate::domain::kernel::net::host_port::{join_host_port, split_host_port};
 use anyhow::anyhow;
-use crate::prelude::{Error, Result};
-use std::sync::LazyLock;
-use std::fmt;
-use std::collections::HashMap;
+use crate::prelude::Result;
 use crate::domain::kernel::net::Port;
 use crate::domain::kernel::net::Host;
 use crate::domain::kernel::net::constants::HOST_LABEL_REGEXP;
@@ -32,7 +28,7 @@ pub fn get_free_port() -> Result<Port> {
 }
 
 // freePortOn binds `addr` and reports the port the OS picked.
-pub(super) fn free_port_on(address: &str) -> Result<Port> {
+pub(crate) fn free_port_on(address: &str) -> Result<Port> {
     let bound = std::net::TcpListener::bind(address).and_then(|listener| listener.local_addr());
     bound.map(|address| Port(address.port())).map_err(anyhow::Error::from)
 }

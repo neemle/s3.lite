@@ -1,4 +1,3 @@
-use crate::cmd::*;
 use std::sync::atomic::Ordering;
 use crate::cmd::common_main::server_ctxt::apply_color_choice;
 use crate::cmd::common_main::server_ctxt::color_enabled;

@@ -1,7 +1,7 @@
 use s3lite_grid::internal::grid::*;
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

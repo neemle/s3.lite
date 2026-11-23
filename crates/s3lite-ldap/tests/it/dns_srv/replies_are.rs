@@ -1,5 +1,5 @@
 use crate::dnsstub::*;
-use s3lite_ldap::pkg::ldap::dns_srv::{DnsConf, SRV, lookup_srv_with};
+use s3lite_ldap::pkg::ldap::dns_srv::lookup_srv_with;
 use std::time::Duration;
 use crate::dns_srv::conf_are::{conf, lookup};
 

@@ -12,4 +12,3 @@ pub use content_dare::{
     parse_text, set,
 };
 
-use constants::{CONTENT_MD5, DARE_HEADER_SIZE, DARE_TAG_SIZE};

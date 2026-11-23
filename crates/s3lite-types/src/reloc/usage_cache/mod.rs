@@ -77,7 +77,6 @@ mod legacy_usage_cache;
 mod data_usage_hash_map;
 mod current_scanner_cycle;
 
-pub(crate) use scanner_log::{scanner_log_if, scanner_log_once_if};
 pub use scanner_log::{hash_path, new_all_tier_stats};
 pub use object_histogram_interval::ObjectHistogramInterval;
 pub use constants::{
@@ -85,11 +84,8 @@ pub use constants::{
     DATA_USAGE_ROOT, DATA_USAGE_VERSION_LEN, OBJECTS_HISTOGRAM_INTERVALS,
     OBJECTS_HISTOGRAM_INTERVALS_V1, OBJECTS_VERSION_COUNT_INTERVALS,
 };
-pub(crate) use constants::{
-    DATA_USAGE_CACHE_VER_CURRENT, DATA_USAGE_CACHE_VER_V1, DATA_USAGE_CACHE_VER_V2,
-    DATA_USAGE_CACHE_VER_V3, DATA_USAGE_CACHE_VER_V4, DATA_USAGE_CACHE_VER_V5,
-    DATA_USAGE_CACHE_VER_V6, DATA_USAGE_CACHE_VER_V7, DATA_USAGE_CACHE_VER_V9,
-};
+#[cfg(test)]
+pub(crate) use constants::{DATA_USAGE_CACHE_VER_CURRENT, DATA_USAGE_CACHE_VER_V1, DATA_USAGE_CACHE_VER_V2, DATA_USAGE_CACHE_VER_V3, DATA_USAGE_CACHE_VER_V4, DATA_USAGE_CACHE_VER_V5, DATA_USAGE_CACHE_VER_V6, DATA_USAGE_CACHE_VER_V7, DATA_USAGE_CACHE_VER_V9};
 pub use size_summary::SizeSummary;
 pub use repl_target_size_summary::ReplTargetSizeSummary;
 pub use replication_config::ReplicationConfig;
@@ -119,23 +115,10 @@ pub use data_usage_hash_map::DataUsageHashMap;
 pub use current_scanner_cycle::CurrentScannerCycle;
 pub use s3lite_ctx::Ctx;
 pub(crate) use s3lite_msgp as msgp;
-pub(crate) use s3lite_admin_types as admin_types;
 
-use scanner_log::{collect_compact_leaves, mark_reachable, read_zstd_payload};
-use compact_leaf::{CompactLeaf};
 use legacy_usage_cache::{LegacyUsageCache};
 
-use s3lite_bucket_rules::domain::bucket_rules::replication;
-use s3lite_kernel::domain::kernel::{pathx, units};
-use std::collections::{HashMap, HashSet};
-use s3lite_time::Timestamp;
-use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-use tokio::sync::mpsc;
-use s3lite_bucket_rules::internal::bucket::lifecycle;
-use anyhow::anyhow;
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use std::collections::HashMap;
 use crate::prelude::Result;
-use std::io::{Read, Write};
 
 legacy_cache_without_compacted_flag!(DataUsageCacheV2, DataUsageCacheV3, DataUsageCacheV4, DataUsageCacheV5);

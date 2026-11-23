@@ -9,8 +9,3 @@ mod complete;
 
 pub(crate) use create_complete::{abort, complete, create};
 
-use create_complete::{fill_checksums, multipart_etag, parts_of, refuse_lock_headers, sweeper, versioning};
-use init::{Init};
-use constants::{FAST_COMPLETION};
-use finished::{Finished};
-use complete::{Complete};

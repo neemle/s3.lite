@@ -1,4 +1,3 @@
-use crate::tests::Reply;
 use anyhow::{Error, Result, anyhow};
 use async_trait::async_trait;
 use parking_lot::Mutex;
@@ -13,7 +12,6 @@ use s3lite_ports::ports::object::{
 use s3lite_ports::ports::locking::RWLocker;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_services::admin_types;
-use s3lite_services::cmd::AppState;
 use s3lite_types::cmd::{
     BucketInfo, CompletePart, FileInfo, ListMultipartsInfo, ListObjectVersionsInfo,
     ListObjectsInfo, ListObjectsV2Info, ListPartsInfo, MultipartInfo, NewMultipartUploadResult,
@@ -26,7 +24,7 @@ use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::readers::{GetObjectReader, PutObjReader};
 use s3lite_types::reloc::usage::{DeletedObject, ObjectToDelete};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
 
 pub(crate) struct FaultyObjects {

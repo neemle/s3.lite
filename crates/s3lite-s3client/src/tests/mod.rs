@@ -37,4 +37,4 @@ mod types;
 mod errors_are;
 mod reading_an;
 
-use errors_are::{inner, utc};
+use errors_are::utc;

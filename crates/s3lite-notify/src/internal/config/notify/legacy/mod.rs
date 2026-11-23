@@ -13,4 +13,3 @@ pub use notify_kvs::{
 pub use notify_kvs_2::{set_notify_mqtt, set_notify_my_sql, set_notify_nats, set_notify_nsq};
 pub use legacy_database_target_error::LegacyDatabaseTargetError;
 
-use notify_kvs::{check_legacy_database_target, enabled_kv, go_duration_string, insert_target, kv};

@@ -1,6 +1,4 @@
-use s3lite_time::Timestamp;
 use std::sync::Arc;
-use std::time::Instant;
 
 /// The snapshot a [`SettingCell::read`] hands out: derefs to the value; `clone()` copies the VALUE (as on the guard of a lock).
 #[derive(Debug)]

@@ -9,6 +9,3 @@ mod redis;
 mod target_an;
 mod queue_an;
 
-use behaviour::{Behaviour};
-use redis::{Redis};
-use target_an::{args_for, serve, target_for};

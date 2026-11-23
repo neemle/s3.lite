@@ -1,7 +1,5 @@
 use s3lite_services::cmd::*;
-use crate::tier_bed::{TIER_BUCKET, TierBed, admin_code};
-use s3lite_services::admin_types;
-use s3lite_services::admin_types::{TierConfig, TierCreds};
+use crate::tier_bed::TierBed;
 use s3lite_ports::cmd::ObjectOptions;
 use crate::tier_manager::remote_tier::store_config_object;
 

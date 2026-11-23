@@ -12,5 +12,3 @@ mod are_assert;
 mod client_checks;
 mod constants;
 
-use message_connect::{hex, hx, t0};
-use constants::{T_EXT};

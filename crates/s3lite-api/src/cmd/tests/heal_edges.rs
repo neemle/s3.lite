@@ -1,5 +1,8 @@
 //! The edges of the heal call: the target and the flags it names, a heal that runs when a second call comes, a token of
 //! another node, the reply that waits for the start of a heal, and the heal state of a cluster.
+
+use crate::cmd::admin_handlers::params_heal::get_aggregated_background_heal_state;
+use crate::cmd::admin_handlers::params_heal::heal_state_of_cluster;
 use super::admin_support::{admin_call, proxy_to};
 use super::server::TestServer;
 use crate::admin_types;

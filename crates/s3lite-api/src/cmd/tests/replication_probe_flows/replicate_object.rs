@@ -1,13 +1,9 @@
 use crate::cmd::*;
-use crate::cmd::tests::faulty_objects::FaultyObjects;
 use crate::cmd::tests::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
 use crate::cmd::rest_kit::{AdminCall, RestReq};
 use axum::body::Body;
 use s3lite_ctx::Ctx;
-use s3lite_testkit::http_server::{HttpServer, Req, Resp};
 use std::collections::HashMap;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use crate::cmd::tests::replication_probe_flows::target_that::{metrics_when, replicating_pair};
 use crate::cmd::tests::replication_probe_flows::unencodable::Unencodable;
 

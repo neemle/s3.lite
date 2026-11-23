@@ -7,8 +7,7 @@ use s3lite_ports::cmd::iam_cache::{
 use s3lite_time::Timestamp;
 use s3lite_types::domain::types::{IamError, RequestError};
 use s3lite_types::reloc::iam::{
-    IamRevision, LDAP_USERS_SYS_TYPE, REG_USER, SRV_USERS_SYS_TYPE, STATUS_DISABLED, STS_USER,
-    UserIdentity, get_group_info_path, get_mapped_policy_path, get_user_identity_path,
+    IamRevision, LDAP_USERS_SYS_TYPE, REG_USER, SRV_USERS_SYS_TYPE, STATUS_DISABLED, get_group_info_path, get_user_identity_path,
     new_mapped_policy,
 };
 use std::collections::HashMap;

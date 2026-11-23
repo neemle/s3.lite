@@ -1,9 +1,3 @@
-use crate::prelude::Error;
-use std::net::IpAddr;
-use std::sync::LazyLock;
-use regex::Regex;
-use crate::internal::config;
-use crate::pkg::env;
 use crate::internal::handlers::proxy::SourceReq;
 use crate::internal::handlers::proxy::get_source_ip_raw;
 

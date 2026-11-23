@@ -1,11 +1,10 @@
 use crate::fake::*;
-use crate::ber::{cat, int, oct, seq, tlv};
+use crate::ber::tlv;
 use crate::{testdir, tls};
-use crate::testdir::{ALICE, BASE, PEOPLE, SVC_DN, SVC_PW};
+use crate::testdir::{ALICE, PEOPLE, SVC_DN, SVC_PW};
 use s3lite_ldap::pkg::go_ldap;
-use std::net::TcpListener;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use crate::conn::constants::T5;
 use crate::conn::controls_are::{assert_protocol_error, attribute, closed_port, code_of, dial, scripted, search_all};
 

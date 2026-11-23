@@ -1,11 +1,6 @@
 use s3lite_api::cmd::*;
-use axum::body::Body;
-use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, RestReq, ZipBuf};
-use s3lite_api::internal::config::Config;
-use s3lite_api::admin_types;
-use s3lite_api::pkg::policy;
+use s3lite_api::cmd::rest_kit::ZipBuf;
 use s3lite_time::Timestamp;
-use tower::ServiceExt;
 
 #[test]
 fn expiration_adds_the_remaining_seconds_to_the_condition_values() {

@@ -1,6 +1,8 @@
 //! The background health checks of a drive and the pieces of the wrapper that need a drive that fails: going offline,
 //! coming back, the watchdog of a hung probe and the health marks of readers and writers. Time is paused where it
 //! decides (the checks wait seconds); the files are real.
+use crate::cmd::xl_storage_disk_id_check::disk_health::clamp_to_timeout;
+
 use super::super::*;
 use anyhow::anyhow;
 use crate::prelude::Error;

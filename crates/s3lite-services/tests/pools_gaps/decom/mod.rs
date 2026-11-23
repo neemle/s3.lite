@@ -5,4 +5,3 @@ mod whose_decommission;
 
 pub use decommission_that::drain;
 
-use decommission_that::{after_the_move_of_w, decommission_first_pool};

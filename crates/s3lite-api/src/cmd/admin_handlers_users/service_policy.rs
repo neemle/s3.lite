@@ -1,13 +1,11 @@
 use crate::cmd::*;
 use crate::prelude::*;
-use crate::pkg::ldap as xldap;
-use crate::cmd::rest_kit::{AdminCall, AdminErr, AdminResult, ZipBuf, parent_or_self};
+use crate::cmd::rest_kit::{AdminCall, AdminErr};
 use crate::admin_types;
 use crate::pkg::policy;
 use s3lite_time::Timestamp;
 use crate::internal::{auth, logger};
 use s3lite_ctx::Ctx;
-use crate::internal::config::dns;
 
 /// The options to create the imported service account with.
 pub(super) fn imported_service_account_opts(user: &str, svc_acct_req: &admin_types::SRSvcAccCreate, session_policy: Option<policy::Policy>) -> NewServiceAccountOpts {

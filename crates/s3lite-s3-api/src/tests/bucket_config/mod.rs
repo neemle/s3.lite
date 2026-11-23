@@ -5,5 +5,3 @@ mod constants;
 mod bucket_stored;
 mod configuration_document;
 
-use constants::{VERSIONING_OFF, VERSIONING_ON};
-use bucket_stored::{bucket};

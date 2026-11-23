@@ -34,10 +34,10 @@ mod object_segment_reader_fn;
 mod object_read_seek_closer;
 
 pub use record_reader::RecordReader;
-pub(crate) use read_closer::{new_limited_read_closer, new_parquet_reader, scan_start, stats_of};
+pub(crate) use read_closer::stats_of;
 pub use read_closer::{new_object_read_seek_closer, new_s3_select};
 pub(crate) use compression_type::CompressionType;
-pub(crate) use constants::{BUF_POOL, LEGACY_XML_NAME, MAX_RECORD_SIZE};
+pub(crate) use constants::{BUF_POOL, LEGACY_XML_NAME};
 pub use constants::PARQUET_SUPPORT;
 pub(crate) use input_format::InputFormat;
 pub(crate) use input_serialization::InputSerialization;
@@ -58,7 +58,3 @@ pub(crate) use limited_read_closer::LimitedReadCloser;
 pub(crate) use object_segment_reader_fn::ObjectSegmentReaderFn;
 pub use object_read_seek_closer::ObjectReadSeekCloser;
 
-use read_closer::{errors_is_compressor_err};
-use step::{Step};
-use row_flow::{RowFlow};
-use eval_queue::{EvalQueue};

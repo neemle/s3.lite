@@ -2,7 +2,7 @@ use crate::common::*;
 use s3lite_types::cmd::StorageError as SE;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::{DeleteVersionOpts, FileSource, StoragePath};
-use s3lite_types::cmd::{DeleteOptions, FileInfo, FileInfoVersions, RenameOptions, UpdateMetadataOpts};
+use s3lite_types::cmd::{DeleteOptions, RenameOptions};
 use uuid::Uuid;
 
 pub(super) fn cancelled() -> Ctx {

@@ -1,12 +1,10 @@
-use s3lite_services::cmd::{BUCKET_LIFECYCLE_CONFIG, ErasureServerPools, PoolDecommissionControl, PoolDecommissionInfo};
-use crate::fixture::{BUCKET, Cluster, DRIVES, V1, V2, V3, delete_of, expire_noncurrent_after_a_day};
+use s3lite_services::cmd::{ErasureServerPools, PoolDecommissionControl};
+use crate::fixture::{BUCKET, Cluster, DRIVES, V1, V2, delete_of, expire_noncurrent_after_a_day};
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::{ObjectOptions, ObjectRef};
 use s3lite_testkit::drive_faults::{DriveHook, Op, Rule};
-use s3lite_testkit::services_server::reader_of;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 use crate::migration::constants::DAY;
 use crate::migration::version_that::{after_the_move_of, boxed, decommission_first_pool, expiring_node};
 

@@ -7,6 +7,3 @@ mod block_stream;
 mod that_stream;
 mod flaky;
 
-use constants::{EMPTY, MULTI_BLOCK, ODD_DIFFER, ODD_EQUAL, RUNS, SMALL};
-use block_stream::{decode, error_of};
-use flaky::{Flaky};

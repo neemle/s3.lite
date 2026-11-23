@@ -1,4 +1,24 @@
 //! Unit tests of the network client (the dial URL, the TLS dial and the BER packets of a search).
+
+use crate::pkg::go_ldap::constants_scope::APPLICATION_BIND_REQUEST;
+use crate::pkg::go_ldap::constants_scope::APPLICATION_BIND_RESPONSE;
+use crate::pkg::go_ldap::constants_scope::APPLICATION_EXTENDED_REQUEST;
+use crate::pkg::go_ldap::constants_application::APPLICATION_EXTENDED_RESPONSE;
+use crate::pkg::go_ldap::constants_scope::APPLICATION_SEARCH_REQUEST;
+use crate::pkg::go_ldap::constants_scope::APPLICATION_SEARCH_RESULT_DONE;
+use crate::pkg::go_ldap::constants_scope::APPLICATION_SEARCH_RESULT_ENTRY;
+use crate::pkg::go_ldap::constants_scope::START_TLSOID;
+use crate::pkg::go_ldap::constants_application::TAG_ENUMERATED;
+use crate::pkg::go_ldap::constants_application::TAG_INTEGER;
+use crate::pkg::go_ldap::constants_application::TAG_OCTET_STRING;
+use crate::pkg::go_ldap::constants_application::TAG_SEQUENCE;
+use crate::pkg::go_ldap::decode_enc::concat;
+use crate::pkg::go_ldap::decode_enc::decode_elem;
+use crate::pkg::go_ldap::decode_enc::enc_int;
+use crate::pkg::go_ldap::decode_enc::enc_octets;
+use crate::pkg::go_ldap::tls_dial::take_plain;
+use crate::pkg::go_ldap::tls_dial::tls_wrap;
+use crate::pkg::go_ldap::decode_enc::tlv;
 use super::*;
 use std::sync::Arc;
 use std::time::Duration;

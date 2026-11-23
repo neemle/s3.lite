@@ -5,5 +5,3 @@ mod cache_an;
 mod cache_bucket;
 mod local_out;
 
-use cache_an::{ago, deleted_for, started};
-use cache_bucket::{peer_state_case};

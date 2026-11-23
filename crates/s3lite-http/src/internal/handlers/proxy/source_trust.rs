@@ -2,15 +2,12 @@ use crate::internal::handlers::proxy::SourceIPTrust::TrustAnyPeer;
 use crate::internal::handlers::proxy::SourceIPTrust::TrustListedPeers;
 use crate::internal::handlers::proxy::SourceIPTrust::TrustNoPeer;
 use crate::prelude::Error;
-use std::net::IpAddr;
-use std::sync::LazyLock;
-use regex::Regex;
 use crate::internal::config;
 use crate::pkg::env;
 use crate::internal::handlers::proxy::constants::{ENV_TRUSTED_PROXIES, ENV_XFF_HEADER, FORWARDED, MAX_FORWARDED_HOPS, TRUST_NO_PROXIES, X_FORWARDED_FOR, X_REAL_IP};
 use crate::internal::handlers::proxy::SourceIPTrust;
 use crate::internal::handlers::proxy::SourceReq;
-use crate::internal::handlers::proxy::ip_forwarded::{canonical_source_ip, first_forwarded_for, forwarded_for_addr, hdr_values, last_value, net_parse_ip, real_ip_or_forwarded, remote_addr, trusts_forwarded_headers};
+use crate::internal::handlers::proxy::ip_forwarded::{canonical_source_ip, first_forwarded_for, forwarded_for_addr, hdr_values, last_value, net_parse_ip, real_ip_or_forwarded, remote_addr};
 
 // SourceTrust is the trust decision about the source address a request claims, made once at start and handed to everything that
 // reads a request (the connection facts of the server carry it, the request head holds it). The default trusts any peer and

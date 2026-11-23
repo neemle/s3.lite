@@ -1,5 +1,4 @@
 use crate::internal::s3select::comperr::CompErr;
-use std::io::Read;
 use crate::internal::s3select::lz4frame::constants::{ERR_CONTENT_SIZE, ERR_FRAME_CHECKSUM};
 use crate::internal::s3select::lz4frame::listed_plain::{listed, plain, unexpected_eof};
 use crate::internal::s3select::lz4frame::st::St;

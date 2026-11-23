@@ -1,14 +1,12 @@
 use s3lite_api::cmd::*;
 use axum::body::Body;
-use bytes::Bytes;
-use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, Frame, RestReq, StreamKind, chunk_frames, json_line, stream_reply};
+use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, RestReq};
 use s3lite_api::admin_types;
 use s3lite_ctx::Ctx;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tower::ServiceExt;
-use crate::heal_params::admin_call;
 use crate::constants::{API_ROOT, ROUTES};
 
 /// API_ROOT state of its own, as the heal and lock routes exist only on erasure setups.

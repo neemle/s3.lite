@@ -29,10 +29,8 @@ pub use constants::{
     SIGNAL_SERVICE_RPC, STOP_REBALANCE_RPC,
 };
 pub use peer_rest::{as_requester, new_peer_rest_client, new_peer_rest_clients, peer_wait_for_http_response};
-pub(crate) use peer_rest::as_streamer;
 pub use peer_rest_client::PeerRESTClient;
 pub use peer_reach_error::PeerReachError;
 pub use peer_request::PeerRequest;
 pub use binary_release::BinaryRelease;
 
-use peer_rest::{forward_log_frame, forward_trace_frame, pause_before_retry};

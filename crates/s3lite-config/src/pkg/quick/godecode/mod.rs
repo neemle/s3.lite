@@ -46,13 +46,7 @@ mod probe_map;
 
 pub(crate) use de_err::DeErr;
 pub(crate) use names::Names;
+#[cfg(test)]
 pub(crate) use kind_type::kind_of;
 pub use kind_type::decode;
 
-use kind_type::{container_type, match_field, merge_duplicates, type_err, wanted};
-use go_de::{GoDe};
-use go_seq::{GoSeq};
-use go_map::{GoMap};
-use probe::{Probe};
-use probe_seq::{ProbeSeq};
-use probe_map::{ProbeMap};

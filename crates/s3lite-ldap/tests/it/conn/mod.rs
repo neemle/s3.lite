@@ -7,6 +7,3 @@ mod connection_dial;
 mod tls_start;
 mod opaque;
 
-use constants::{T5};
-use controls_are::{assert_protocol_error, attribute, bind_error_for, closed_port, code_of, dial, msg, scripted, search_all};
-use opaque::{Opaque};

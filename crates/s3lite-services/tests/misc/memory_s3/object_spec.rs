@@ -1,7 +1,3 @@
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
 use crate::memory_s3::stored_version::StoredVersion;
 
 /// What a test stores: the builder of a [`StoredVersion`].

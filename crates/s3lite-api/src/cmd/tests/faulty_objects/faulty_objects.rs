@@ -5,7 +5,6 @@ use crate::s3_client::pkg::tags;
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::StorageAPI;
-use crate::cmd::tests::server::Reply;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

@@ -1,4 +1,4 @@
-use crate::prelude::{Error, Result};
+use crate::prelude::Result;
 use anyhow::{anyhow};
 use crate::vendor::csvparser::rune_index::{decode_rune, encode_rune, index_any, index_rune, io_eof, length_nl, next_rune, record_fields, rune_len, valid_delim};
 use crate::vendor::csvparser::rec_parse::RecParse;

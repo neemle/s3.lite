@@ -1,4 +1,4 @@
-use super::*;
+use crate::domain::kernel::net::port_host::free_port_on;
 
 #[test]
 fn free_port_lookup_reports_a_bind_failure() {

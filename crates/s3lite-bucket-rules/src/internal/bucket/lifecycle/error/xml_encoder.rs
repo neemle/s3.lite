@@ -1,6 +1,3 @@
-use s3lite_time::Timestamp;
-use crate::prelude::Result;
-use serde::{Deserialize, Serialize};
 use crate::internal::bucket::lifecycle::error::xml_escape;
 use crate::internal::bucket::lifecycle::error::XmlName;
 use crate::internal::bucket::lifecycle::error::XmlStartElement;

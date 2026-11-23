@@ -17,7 +17,7 @@ mod rest_error;
 mod resp_body_monitor;
 mod rest_call;
 
-pub(crate) use constants::{CLOSED, LOG_SUBSYS, OFFLINE, ONLINE};
+pub(crate) use constants::ONLINE;
 pub use constants::{DEFAULT_TIMEOUT, ERR_CLIENT_CLOSED};
 pub use nop_closer::NopCloser;
 pub(crate) use no_body::NoBody;
@@ -33,5 +33,3 @@ pub use rest_error::RestError;
 pub(crate) use resp_body_monitor::RespBodyMonitor;
 pub use rest_call::RestCall;
 
-use constants::{STATUS_OK, STATUS_PRECONDITION_FAILED};
-use host_port::{attach_body, host_with_port, join_path, probe_health, unix_nano, url_values_encode};

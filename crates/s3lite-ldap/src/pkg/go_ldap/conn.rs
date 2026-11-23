@@ -1,12 +1,7 @@
-use std::fmt;
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 use std::sync::Arc;
 use std::time::Duration;
-use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{DigitallySignedStruct, SignatureScheme};
+use std::io::Write;
 use crate::pkg::go_ldap::constants_scope::{APPLICATION_BIND_REQUEST, APPLICATION_BIND_RESPONSE, APPLICATION_EXTENDED_REQUEST, APPLICATION_SEARCH_REQUEST, APPLICATION_SEARCH_RESULT_ENTRY, APPLICATION_UNBIND_REQUEST, CONTROL_TYPE_PAGING, ERROR_EMPTY_PASSWORD, ERROR_NETWORK, ERROR_UNEXPECTED_RESPONSE, START_TLSOID};
 use crate::pkg::go_ldap::constants_application::{APPLICATION_EXTENDED_RESPONSE, TAG_ENUMERATED, TAG_INTEGER, TAG_OCTET_STRING, TAG_SEQUENCE};
 use crate::pkg::go_ldap::new_error;

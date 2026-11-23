@@ -1,4 +1,4 @@
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, Read};
 use crate::internal::s3select::flate::Br;
 use crate::internal::s3select::flate::FErr;
 use crate::internal::s3select::flate::huff::Huff;

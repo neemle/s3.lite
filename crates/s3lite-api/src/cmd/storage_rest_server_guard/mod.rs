@@ -6,6 +6,5 @@ mod guarded_storage;
 mod guard_paths;
 
 pub(crate) use guarded_storage::GuardedStorage;
-pub(crate) use guard_paths::{
-    guard_erasure_params, guard_object_paths, guard_paths, guard_versions, is_volume_root_alias,
-};
+#[cfg(test)]
+pub(crate) use guard_paths::{guard_erasure_params, guard_object_paths, guard_paths, guard_versions, is_volume_root_alias};

@@ -29,4 +29,3 @@ pub use netperf_result::NetperfResult;
 pub use site_net_perf_node_result::SiteNetPerfNodeResult;
 pub use site_net_perf_result::SiteNetPerfResult;
 
-use sorted_durations::{SortedDurations};

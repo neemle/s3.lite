@@ -1,10 +1,4 @@
-use crate as s2;
-use std::io::Read;
-use std::path::PathBuf;
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
-use crate::tests::Sink;
-use s3lite_rt::block_on;
 use crate::tests::golden::gen_go::{gen_mixed, gen_random, gen_repeat, gen_text_v};
 
 #[derive(Debug, Clone, Deserialize)]

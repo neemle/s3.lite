@@ -1,11 +1,10 @@
-use s3lite_kernel::domain::kernel::net as xnet;
-use crate::common::{TempDir, clean, dead_addr, ev, wait_for};
+use crate::common::{clean, ev};
 use parking_lot::Mutex;
-use s3lite_bucket_rules::internal::event::{ACCESS_FORMAT, NAMESPACE_FORMAT, OBJECT_REMOVED_DELETE};
+use s3lite_bucket_rules::internal::event::{NAMESPACE_FORMAT, OBJECT_REMOVED_DELETE};
 use s3lite_notify::internal::event::target;
 use s3lite_notify::internal::event::target::{MySQLArgs, MySQLTarget};
 use std::io::{Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::sync::Arc;
 use crate::mysql_target::behaviour::Behaviour;
 use crate::mysql_target::mysql::Mysql;

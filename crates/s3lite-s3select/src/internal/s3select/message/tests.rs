@@ -1,4 +1,12 @@
 //! The message writer: what it writes and when (paused time), in which order, and what it does when the response goes away.
+
+use crate::internal::s3select::message::constants::BUF_LENGTH;
+use crate::internal::s3select::message::constants::CONTINUATION_MESSAGE;
+use crate::internal::s3select::message::constants::END_MESSAGE;
+use crate::internal::s3select::message::message_len::new_error_message;
+use crate::internal::s3select::message::message_len::new_progress_message;
+use crate::internal::s3select::message::message_len::new_records_message;
+use crate::internal::s3select::message::message_len::new_stats_message;
 use super::super::BUF_POOL;
 use super::*;
 use crate::internal::ResponseSink;

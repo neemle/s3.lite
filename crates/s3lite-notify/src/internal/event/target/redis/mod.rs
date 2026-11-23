@@ -27,7 +27,3 @@ pub use redis_target::RedisTarget;
 #[cfg(feature = "redis")]
 pub use redis_target_2::new_redis_target;
 
-#[cfg(feature = "redis")]
-use redis_target_2::{ping_redis};
-#[cfg(feature = "redis")]
-use redis_records::{RedisRecords};

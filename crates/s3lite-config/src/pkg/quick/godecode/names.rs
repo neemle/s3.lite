@@ -1,7 +1,3 @@
-use serde::de;
-use serde::de::{DeserializeSeed, Deserializer, IntoDeserializer, MapAccess, SeqAccess, Visitor};
-use serde_json::Value;
-use std::cell::RefCell;
 
 /// How struct types are named in messages: the Go package.
 pub(crate) struct Names {

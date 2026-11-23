@@ -1,10 +1,7 @@
 use crate::common::*;
 use crate::prelude::*;
-use s3lite_services::internal::kms;
-use s3lite_testkit::services_server::TestServer;
 use s3lite_time::Timestamp;
 use std::collections::HashMap;
-use std::sync::Arc;
 use crate::bucket_metadata_files::metadata_bucket::{builtin_kms, has_not_found, store_legacy_files};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

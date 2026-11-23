@@ -20,7 +20,6 @@ use crate::codec_tests::part_info::xfer;
 
 mod part_info;
 
-use crate::cmd::HIGHWAY_HASH256_S;
 use crate::cmd::bucket_stats::{
     BucketReplicationStat, BucketReplicationStats, BucketStats, BucketStatsMap, ReplQNodeStats,
     ReplicationLatency, ReplicationQueueStats,
@@ -30,16 +29,7 @@ use crate::cmd::object_api_datatypes::{
     ListObjectVersionsInfo, ListObjectsInfo, ListObjectsV2Info, ListPartsInfo, MultipartInfo,
     NewMultipartUploadResult, ObjectInfo, PartInfo, ReplicateObjectInfo, TransitionedObject,
 };
-use crate::cmd::storage_datatypes::{
-    BaseOptions, CheckPartsHandlerParams, CheckPartsResp, DeleteBulkReq, DeleteFileHandlerParams,
-    DeleteOptions, DeleteVersionHandlerParams, DeleteVersionsErrsResp, DiskInfo, DiskInfoOptions,
-    DiskMetrics, FileInfo, FileInfoVersions, FilesInfo, ListDirResult, LocalDiskIDs,
-    MetadataHandlerParams, RawFileInfo, ReadAllHandlerParams, ReadPartsReq, ReadPartsResp,
-    RenameDataHandlerParams, RenameDataInlineHandlerParams, RenameDataResp,
-    RenameFileHandlerParams, RenameOptions, RenamePartHandlerParams, UpdateMetadataOpts, VolInfo,
-    VolsInfo, WriteAllHandlerParams,
-};
-use crate::cmd::storage_datatypes_gen::{vols_info_marshal_msg, vols_info_unmarshal_msg};
+use crate::cmd::storage_datatypes::{BaseOptions, CheckPartsHandlerParams, CheckPartsResp, DeleteBulkReq, DeleteFileHandlerParams, DeleteOptions, DeleteVersionHandlerParams, DeleteVersionsErrsResp, DiskInfo, DiskInfoOptions, DiskMetrics, FileInfo, FileInfoVersions, FilesInfo, ListDirResult, LocalDiskIDs, MetadataHandlerParams, RawFileInfo, ReadAllHandlerParams, ReadPartsReq, ReadPartsResp, RenameDataHandlerParams, RenameDataInlineHandlerParams, RenameDataResp, RenameFileHandlerParams, RenameOptions, RenamePartHandlerParams, UpdateMetadataOpts, VolInfo, WriteAllHandlerParams};
 use crate::cmd::xl_storage_format_v1::{ChecksumInfo, ErasureInfo, ObjectPartInfo, StatInfo, XlMetaV1Object};
 use crate::cmd::xl_storage_format_v2::{XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version, XlMetaV2VersionHeader};
 use crate::domain::types::batch_job_common_types::{
@@ -56,8 +46,7 @@ use crate::reloc::usage_cache::{
     AllTierStats, CurrentScannerCycle, DataUsageCache, DataUsageCacheInfo, DataUsageEntry,
     SizeHistogram, TierStats, VersionsHistogram,
 };
-use crate::codec_check_tests::{check_codec, codec};
-use s3lite_time::Timestamp;
+use crate::codec_check_tests::codec;
 use std::collections::HashMap;
 
 codec!(acc_elem, AccElem, AccElem { total: 5, size: 6, n: 7 });

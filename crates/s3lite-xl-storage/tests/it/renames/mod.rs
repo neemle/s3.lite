@@ -4,4 +4,3 @@
 mod object_data;
 mod deleting_missing;
 
-use object_data::{cancelled, object_dir};

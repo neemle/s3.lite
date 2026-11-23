@@ -1,6 +1,5 @@
 use crate::common::*;
 use crate::prelude::*;
-use s3lite_ctx::Ctx;
 use s3lite_services::pkg::policy;
 use s3lite_testkit::services_server::TestServer;
 use std::collections::HashMap;

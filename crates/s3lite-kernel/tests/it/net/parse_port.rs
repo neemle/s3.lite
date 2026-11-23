@@ -1,6 +1,4 @@
 use s3lite_kernel::domain::kernel::net::*;
-use std::io::Error as IoError;
-use std::io::ErrorKind;
 
 pub(super) fn err(test_error: impl std::error::Error + Send + Sync + 'static) -> anyhow::Error {
     anyhow::Error::new(test_error)

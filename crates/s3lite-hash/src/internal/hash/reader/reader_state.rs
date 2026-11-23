@@ -1,22 +1,14 @@
-use parking_lot::Mutex as PMutex;
 use base64::Engine as _;
-use s3lite_ctx::Ctx;
-use crate::internal::hash::sha256;
 use crate::internal::hash::checksum::{
-    CHECKSUM_NONE, Checksum, ChecksumType, get_content_checksum, new_checksum_with_type,
+    Checksum, ChecksumType, new_checksum_with_type,
 };
 use crate::internal::hash::errors::{
-    BadDigest, ChecksumMismatch, SHA256Mismatch, SizeMismatch, SizeTooLarge, SizeTooSmall,
+    ChecksumMismatch, SHA256Mismatch, SizeTooLarge, SizeTooSmall,
 };
-use anyhow::anyhow;
 use crate::prelude::{Error, Result};
-use std::sync::Arc;
 use std::io::Read;
-use tokio::io::AsyncRead;
 use sha2::digest::DynDigest;
-use tokio_util::sync::CancellationToken;
-use crate::internal::{etag, ioutil};
-use std::collections::HashMap;
+use crate::internal::etag;
 use crate::internal::hash::reader::AnyReader;
 use crate::internal::hash::reader::read_reader::{classify_read, map_read_error};
 use crate::internal::hash::reader::ERR_INVALID_CHECKSUM;

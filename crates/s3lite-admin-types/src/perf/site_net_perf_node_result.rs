@@ -1,4 +1,4 @@
-use crate::info::dur_ns;
+use super::dur_ns;
 use std::time::Duration as StdDuration;
 use serde::{Deserialize, Serialize};
 

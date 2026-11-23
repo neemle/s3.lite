@@ -23,7 +23,6 @@ mod block_pipeline;
 mod metacache_block;
 
 pub use constants::METACACHE_STREAM_VERSION;
-pub(crate) use metacache_stream_functions::{new_s2_stream_reader, new_s2_stream_writer};
 pub use metacache_stream_functions::{new_metacache_block_writer, new_metacache_reader, new_metacache_writer};
 pub(crate) use s2_stream_writer::S2StreamWriter;
 pub(crate) use s2_stream_reader::S2StreamReader;
@@ -39,8 +38,3 @@ pub use metacache_block_writer::MetacacheBlockWriter;
 pub(crate) use metacache_next_block_fn::MetacacheNextBlockFn;
 pub use metacache_block::MetacacheBlock;
 
-use constants::{SKIP_DEPTH};
-use metacache_stream_functions::{mcs_eof, mcs_eof_to_unexpected, mcs_io_err, mcs_is_eof, mcs_unexpected_eof, mcs_vre, stream_entries};
-use shared_writer_inner::{SharedWriterInner};
-use writer_state::{WriterState};
-use block_pipeline::{BlockPipeline};

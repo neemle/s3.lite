@@ -1,7 +1,4 @@
 use s3lite_admin_types::*;
-use s3lite_time::Timestamp;
-use s3lite_admin_types::{AvgStat, TimesStat};
-use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 use crate::metrics::metrics_merge::{disk_metric, rpc};
 

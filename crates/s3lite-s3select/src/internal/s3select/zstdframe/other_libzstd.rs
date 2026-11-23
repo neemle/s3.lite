@@ -1,7 +1,4 @@
 use crate::internal::s3select::comperr::CompErr;
-use std::io::Read;
-use xxhash_rust::xxh64::Xxh64;
-use zstd::stream::raw::Operation;
 
 pub(super) fn other(text: &str) -> CompErr {
     CompErr::Other(text.to_string())

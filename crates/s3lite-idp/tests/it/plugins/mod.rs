@@ -6,6 +6,3 @@ mod authn_lookup;
 mod lookup_opa;
 mod authn;
 
-use close_fn::{CloseFn};
-use authn_lookup::{counter, pol_args};
-use authn::{Authn};

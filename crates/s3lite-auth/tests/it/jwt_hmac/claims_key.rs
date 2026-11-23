@@ -1,4 +1,4 @@
-use crate::common::{b64, hs_sum, hs_token, now, token_with_header};
+use crate::common::{b64, hs_token, now, token_with_header};
 use s3lite_auth::jwt;
 use s3lite_auth::jwt::jwtgo;
 use crate::jwt_hmac::constants::KEY;

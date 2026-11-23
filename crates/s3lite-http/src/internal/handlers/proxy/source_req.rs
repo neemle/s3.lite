@@ -1,9 +1,3 @@
-use crate::prelude::Error;
-use std::net::IpAddr;
-use std::sync::LazyLock;
-use regex::Regex;
-use crate::internal::config;
-use crate::pkg::env;
 use crate::internal::handlers::proxy::SourceTrust;
 
 /// What the source-address helpers need to know about a request: its headers, the peer address ("ip:port"), whether the

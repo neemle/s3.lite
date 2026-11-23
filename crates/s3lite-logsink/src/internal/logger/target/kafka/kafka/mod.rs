@@ -14,11 +14,10 @@ mod entry_value;
 
 pub(crate) use log_chan::LogChan;
 pub(crate) use log_once_fn::LogOnceFn;
-pub(crate) use constants::{KAFKA_LOGGER_EXTENSION, STATUS_OFFLINE, STATUS_ONLINE};
+pub(crate) use constants::STATUS_OFFLINE;
 pub use config_tls::ConfigTLS;
 pub use config_sasl::ConfigSASL;
 pub use config::Config;
 pub use target::Target;
 pub use entry_value::new;
 
-use entry_value::{entry_to_value};

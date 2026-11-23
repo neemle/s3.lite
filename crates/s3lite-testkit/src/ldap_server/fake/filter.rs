@@ -1,11 +1,5 @@
-use crate::ldap_server::ber;
-use crate::ldap_server::ber::{El, cat, int, oct, seq, tlv};
-use std::collections::HashMap;
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
-use crate::ldap_server::fake::decode_result::{entry, substr_match, substring_pattern};
+use crate::ldap_server::ber::El;
+use crate::ldap_server::fake::decode_result::{substr_match, substring_pattern};
 use crate::ldap_server::fake::Entry;
 
 // ------------------------------------------------------------------------------------------------

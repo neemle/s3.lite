@@ -1,8 +1,5 @@
-use crate::internal::s3select::sql::timestamp_text::{Time, format_sql_timestamp, parse_sql_timestamp};
-use anyhow::anyhow;
+use crate::internal::s3select::sql::timestamp_text::parse_sql_timestamp;
 use crate::prelude::{Error, Result};
-use crate::internal::s3select::sql::value_contrib::timestamp_compare;
-use crate::internal::s3select::sql::errors::err_invalid_data_type;
 use crate::internal::s3select::sql::evaluate::FLOAT_CMP_TOLERANCE;
 use crate::internal::s3select::sql::value::err_float::{err_arith_divide_by_zero, err_cmp_invalid_bool_operator};
 use crate::internal::s3select::sql::value::ValueData;

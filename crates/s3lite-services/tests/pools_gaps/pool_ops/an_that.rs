@@ -1,22 +1,10 @@
-use crate::fixture::{BUCKET, Cluster, DRIVES, V1, V2, V3, compliance_lock, payload, precondition};
-use crate::warm::register_tier;
-use s3lite_services::admin_types::HealOpts;
+use crate::fixture::{BUCKET, Cluster, V1, V2, payload};
 use s3lite_ctx::Ctx;
-use s3lite_ports::cmd::{CopySpec, ObjectOptions, ObjectRef, TransitionOptions};
-use s3lite_services::cmd::PoolDecommissionInfo;
+use s3lite_ports::cmd::{CopySpec, ObjectOptions};
 use s3lite_testkit::drive_faults::{Op, Rule};
-use s3lite_testkit::services_server::reader_of;
 use s3lite_types::cmd::{
-    InsufficientWriteQuorum, ObjectInfo, ObjectLocked, ObjectNameInvalid, ObjectNotFound,
-    PreConditionFailed, VersionNotFound, is_data_movement_over_write_err,
+    InsufficientWriteQuorum, ObjectInfo, ObjectNotFound, VersionNotFound,
 };
-use s3lite_types::reloc::erasure::HealthOptions;
-use s3lite_types::reloc::readers::new_put_obj_reader;
-use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
-use s3lite_types::reloc::replication::TAGGING_TIMESTAMP;
-use s3lite_types::reloc::usage::{DeletedObject, ObjectToDelete, ObjectV};
-use std::collections::HashMap;
-use std::sync::Arc;
 use crate::pool_ops::object_copy::{batch, named, spec_of};
 
 #[tokio::test(flavor = "multi_thread")]

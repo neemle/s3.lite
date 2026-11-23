@@ -13,4 +13,3 @@ pub use userinfo::Userinfo;
 pub use url::URL;
 pub use valid_parse::{parse_request_uri, parse_text};
 
-use valid_parse::{split_host_port, valid_encoded};

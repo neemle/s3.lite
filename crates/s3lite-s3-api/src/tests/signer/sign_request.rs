@@ -1,6 +1,3 @@
-use s3lite_time::Timestamp;
-use hmac::{Hmac, Mac};
-use sha2::{Digest, Sha256};
 
 /// Minimal view of an HTTP request for signing. Header keys are canonical-case, values raw.
 #[derive(Debug, Clone, Default)]

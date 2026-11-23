@@ -1,10 +1,9 @@
 use s3lite_services::cmd::*;
-use crate::common::{READ_DATA_POLICY, ctx, policy_of, text, user_request};
+use crate::common::{ctx, text, user_request};
 use crate::server::TestServer;
 use s3lite_services::admin_types;
-use s3lite_services::admin_types::{GroupAddRemove, SRGroupInfo, SRIAMItem, SRIAMUser, SRPolicyMapping};
+use s3lite_services::admin_types::{GroupAddRemove, SRGroupInfo, SRIAMUser};
 use s3lite_time::Timestamp;
-use std::collections::HashMap;
 use std::time::Duration;
 use crate::iam_protocol::names_peer::{later, names, sender_item};
 

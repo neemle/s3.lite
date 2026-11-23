@@ -1,10 +1,6 @@
-use crate::common::{TempDir, clean, dead_addr, ev, wait_for};
-use parking_lot::Mutex;
+use crate::common::{TempDir, clean, dead_addr, ev};
 use s3lite_notify::internal::event::target;
-use s3lite_notify::internal::event::target::{AMQPArgs, AMQPTarget};
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::Arc;
+use s3lite_notify::internal::event::target::AMQPArgs;
 use crate::amqp_target::broker::Broker;
 use crate::amqp_target::an_error::{args_for, recording_logger, stored_with_url, target_for};
 

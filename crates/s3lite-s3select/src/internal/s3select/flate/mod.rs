@@ -19,9 +19,3 @@ pub(crate) use f_err::FErr;
 pub(crate) use eof_read::{read_byte, read_full};
 pub(crate) use inflate::Inflate;
 
-use eof_read::{fixed_decoder, no_eof};
-use constants::{CHUNK_BITS, CODE_ORDER, COUNT_MASK, DEC_CODE_TO_LEN, HIST_SIZE, MAX_NUM_DIST, MAX_NUM_LIT, NUM_CHUNKS, NUM_CODES, VALUE_SHIFT};
-use huff::{Huff};
-use dict::{Dict};
-use step::{Step};
-use which::{Which};

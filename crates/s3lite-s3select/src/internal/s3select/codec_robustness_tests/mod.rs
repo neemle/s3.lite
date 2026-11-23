@@ -9,11 +9,8 @@ mod constants;
 mod lz4_block;
 mod lz4_options;
 
-pub(super) use decode_lz4::{lz4_decode, lz4_frame, read_all};
-pub(super) use constants::{LZ4_LEGACY_MAGIC, LZ4_MAGIC, LZ4_SKIPPABLE_MAGIC};
+pub(super) use decode_lz4::{lz4_decode, lz4_frame};
+pub(super) use constants::{LZ4_LEGACY_MAGIC, LZ4_MAGIC};
 pub(super) use lz4_block::Lz4Block;
 pub(super) use lz4_options::Lz4Options;
 
-use decode::{Decode};
-use decode_lz4::{lz4_length_extension};
-use constants::{BZIP2_MAGIC_IN_BLOCK, BZIP2_MULTI_BLOCK, BZIP2_SMALL};

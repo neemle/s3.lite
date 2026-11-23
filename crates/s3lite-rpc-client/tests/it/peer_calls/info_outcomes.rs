@@ -13,7 +13,6 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::sync::mpsc;
 use crate::peer_calls::gob_answers::GobAnswers;
 
 pub(super) fn peer_with(connection: Option<Arc<grid::Connection>>, rest_address: &str) -> PeerRESTClient {

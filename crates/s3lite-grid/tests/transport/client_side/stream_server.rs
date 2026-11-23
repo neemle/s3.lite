@@ -1,11 +1,8 @@
 use crate::support::*;
 use s3lite_grid::internal::grid::*;
-use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::AsyncWriteExt;
-use tokio::sync::mpsc;
 use crate::client_side::answer_assert::{connected, open_stream, register_stream, streaming_pair};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

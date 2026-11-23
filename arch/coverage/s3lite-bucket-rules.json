@@ -1,289 +1,1675 @@
 {
- "schema": "cov-baseline/1",
- "crate": "s3lite-bucket-rules",
- "gate": 100,
- "lines": {
-  "covered": 3269,
-  "total": 3269,
+ "branches": {
+  "covered": 1008,
   "percent": 100.0,
+  "total": 1008,
   "uncovered": 0
+ },
+ "crate": "s3lite-bucket-rules",
+ "exempt": [],
+ "files": {
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/cors/cors/config.rs": {
+   "branches": [
+    3,
+    3
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    8,
+    8
+   ],
+   "regions": [
+    9,
+    9
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/cors/cors/config_xml.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/cors/cors/constants.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    3,
+    3
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/cors/cors/cors_xml_unknown.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/cors/cors/cors_xml_value.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/cors/cors/mod.rs": {
+   "branches": [
+    7,
+    7
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    9,
+    9
+   ],
+   "regions": [
+    10,
+    10
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/cors/cors/rule.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    7,
+    7
+   ],
+   "regions": [
+    8,
+    8
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/cors/cors/rule_xml.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    2,
+    2
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/cors/cors/validate_wildcard.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    6,
+    6
+   ],
+   "regions": [
+    7,
+    7
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/cors/cors/x_elem.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    2,
+    2
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/cors/cors/xml_cors.rs": {
+   "branches": [
+    9,
+    9
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    26,
+    26
+   ],
+   "regions": [
+    29,
+    29
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/cors/cors/xml_name.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/and.rs": {
+   "branches": [
+    6,
+    6
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    21,
+    21
+   ],
+   "regions": [
+    23,
+    23
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/datatypes.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    14,
+    14
+   ],
+   "lines": [
+    26,
+    26
+   ],
+   "regions": [
+    31,
+    31
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/destination.rs": {
+   "branches": [
+    16,
+    16
+   ],
+   "functions": [
+    10,
+    10
+   ],
+   "lines": [
+    57,
+    57
+   ],
+   "regions": [
+    63,
+    63
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/error.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    7,
+    7
+   ],
+   "lines": [
+    18,
+    18
+   ],
+   "regions": [
+    23,
+    23
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/filter.rs": {
+   "branches": [
+    26,
+    26
+   ],
+   "functions": [
+    9,
+    9
+   ],
+   "lines": [
+    54,
+    54
+   ],
+   "regions": [
+    64,
+    64
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/replication.rs": {
+   "branches": [
+    90,
+    90
+   ],
+   "functions": [
+    15,
+    15
+   ],
+   "lines": [
+    164,
+    164
+   ],
+   "regions": [
+    185,
+    185
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/rule.rs": {
+   "branches": [
+    44,
+    44
+   ],
+   "functions": [
+    14,
+    14
+   ],
+   "lines": [
+    105,
+    105
+   ],
+   "regions": [
+    119,
+    119
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/sourceselectioncriteria.rs": {
+   "branches": [
+    8,
+    8
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    24,
+    24
+   ],
+   "regions": [
+    26,
+    26
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/tag.rs": {
+   "branches": [
+    6,
+    6
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    16,
+    16
+   ],
+   "regions": [
+    20,
+    20
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/versioning/error.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    7,
+    7
+   ],
+   "lines": [
+    18,
+    18
+   ],
+   "regions": [
+    23,
+    23
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/domain/bucket_rules/versioning/versioning.rs": {
+   "branches": [
+    28,
+    28
+   ],
+   "functions": [
+    9,
+    9
+   ],
+   "lines": [
+    66,
+    66
+   ],
+   "regions": [
+    77,
+    77
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/encryption/bucket_sse_config.rs": {
+   "branches": [
+    20,
+    20
+   ],
+   "functions": [
+    10,
+    10
+   ],
+   "lines": [
+    76,
+    76
+   ],
+   "regions": [
+    90,
+    90
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/action_string.rs": {
+   "branches": [
+    4,
+    4
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    12,
+    12
+   ],
+   "regions": [
+    19,
+    19
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/and.rs": {
+   "branches": [
+    36,
+    36
+   ],
+   "functions": [
+    7,
+    7
+   ],
+   "lines": [
+    75,
+    75
+   ],
+   "regions": [
+    97,
+    97
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/delmarker_expiration.rs": {
+   "branches": [
+    6,
+    6
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "lines": [
+    30,
+    30
+   ],
+   "regions": [
+    35,
+    35
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/error/error.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/error/errorf_xml.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    3,
+    3
+   ],
+   "regions": [
+    4,
+    4
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/error/mod.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    6,
+    6
+   ],
+   "regions": [
+    7,
+    7
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/error/xml_decoder.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    2,
+    2
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/error/xml_document.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/error/xml_encoder.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/error/xml_marshaler.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/error/xml_name.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/error/xml_start_element.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/error/xml_token.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/error/xml_unmarshaler.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    2,
+    2
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/evaluator.rs": {
+   "branches": [
+    40,
+    40
+   ],
+   "functions": [
+    10,
+    10
+   ],
+   "lines": [
+    85,
+    85
+   ],
+   "regions": [
+    99,
+    99
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/expiration.rs": {
+   "branches": [
+    52,
+    52
+   ],
+   "functions": [
+    23,
+    23
+   ],
+   "lines": [
+    131,
+    131
+   ],
+   "regions": [
+    171,
+    171
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/filter.rs": {
+   "branches": [
+    38,
+    38
+   ],
+   "functions": [
+    16,
+    16
+   ],
+   "lines": [
+    124,
+    124
+   ],
+   "regions": [
+    155,
+    155
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/lifecycle/action.rs": {
+   "branches": [
+    4,
+    4
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    9,
+    9
+   ],
+   "regions": [
+    14,
+    14
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/lifecycle/constants.rs": {
+   "branches": [
+    4,
+    4
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    11,
+    11
+   ],
+   "regions": [
+    17,
+    17
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/lifecycle/earliest_event.rs": {
+   "branches": [
+    5,
+    5
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    11,
+    11
+   ],
+   "regions": [
+    18,
+    18
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/lifecycle/eval_ctx.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    7,
+    7
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/lifecycle/event.rs": {
+   "branches": [
+    3,
+    3
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    8,
+    8
+   ],
+   "regions": [
+    13,
+    13
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/lifecycle/lifecycle.rs": {
+   "branches": [
+    20,
+    20
+   ],
+   "functions": [
+    7,
+    7
+   ],
+   "lines": [
+    47,
+    47
+   ],
+   "regions": [
+    72,
+    72
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/lifecycle/lifecycle_event.rs": {
+   "branches": [
+    23,
+    23
+   ],
+   "functions": [
+    8,
+    8
+   ],
+   "lines": [
+    54,
+    54
+   ],
+   "regions": [
+    82,
+    82
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/lifecycle/mod.rs": {
+   "branches": [
+    8,
+    8
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "lines": [
+    12,
+    12
+   ],
+   "regions": [
+    15,
+    15
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/lifecycle/object_opts.rs": {
+   "branches": [
+    6,
+    6
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    14,
+    14
+   ],
+   "regions": [
+    21,
+    21
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/lifecycle/rule_flow.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    6,
+    6
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/noncurrentversion.rs": {
+   "branches": [
+    30,
+    30
+   ],
+   "functions": [
+    10,
+    10
+   ],
+   "lines": [
+    90,
+    90
+   ],
+   "regions": [
+    105,
+    105
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/prefix.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    15,
+    15
+   ],
+   "regions": [
+    19,
+    19
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/rule.rs": {
+   "branches": [
+    42,
+    42
+   ],
+   "functions": [
+    16,
+    16
+   ],
+   "lines": [
+    126,
+    126
+   ],
+   "regions": [
+    166,
+    166
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/tag.rs": {
+   "branches": [
+    14,
+    14
+   ],
+   "functions": [
+    10,
+    10
+   ],
+   "lines": [
+    55,
+    55
+   ],
+   "regions": [
+    62,
+    62
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/transition.rs": {
+   "branches": [
+    38,
+    38
+   ],
+   "functions": [
+    16,
+    16
+   ],
+   "lines": [
+    103,
+    103
+   ],
+   "regions": [
+    126,
+    126
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/config.rs": {
+   "branches": [
+    8,
+    8
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    22,
+    22
+   ],
+   "regions": [
+    26,
+    26
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/config_rule.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    5,
+    5
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/constants.rs": {
+   "branches": [
+    4,
+    4
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    11,
+    11
+   ],
+   "regions": [
+    13,
+    13
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/default_retention.rs": {
+   "branches": [
+    3,
+    3
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    10,
+    10
+   ],
+   "regions": [
+    12,
+    12
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/filter_object.rs": {
+   "branches": [
+    3,
+    3
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    8,
+    8
+   ],
+   "regions": [
+    10,
+    10
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/legal_hold_status.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    6,
+    6
+   ],
+   "regions": [
+    7,
+    7
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/lock_object.rs": {
+   "branches": [
+    20,
+    20
+   ],
+   "functions": [
+    7,
+    7
+   ],
+   "lines": [
+    57,
+    57
+   ],
+   "regions": [
+    67,
+    67
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/mod.rs": {
+   "branches": [
+    9,
+    9
+   ],
+   "functions": [
+    8,
+    8
+   ],
+   "lines": [
+    18,
+    18
+   ],
+   "regions": [
+    20,
+    20
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/ntp_clock.rs": {
+   "branches": [
+    16,
+    16
+   ],
+   "functions": [
+    12,
+    12
+   ],
+   "lines": [
+    67,
+    67
+   ],
+   "regions": [
+    106,
+    106
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/object_legal_hold.rs": {
+   "branches": [
+    5,
+    5
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    13,
+    13
+   ],
+   "regions": [
+    16,
+    16
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/object_lock_error.rs": {
+   "branches": [
+    3,
+    3
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    8,
+    8
+   ],
+   "regions": [
+    10,
+    10
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/object_retention.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    7,
+    7
+   ],
+   "regions": [
+    8,
+    8
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/ret_mode.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    6,
+    6
+   ],
+   "regions": [
+    7,
+    7
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/retention.rs": {
+   "branches": [
+    3,
+    3
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    9,
+    9
+   ],
+   "regions": [
+    11,
+    11
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/retention_date.rs": {
+   "branches": [
+    5,
+    5
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    15,
+    15
+   ],
+   "regions": [
+    17,
+    17
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/arn.rs": {
+   "branches": [
+    14,
+    14
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "lines": [
+    35,
+    35
+   ],
+   "regions": [
+    37,
+    37
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/config/common.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    7,
+    7
+   ],
+   "regions": [
+    8,
+    8
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/config/config.rs": {
+   "branches": [
+    6,
+    6
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    23,
+    23
+   ],
+   "regions": [
+    27,
+    27
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/config/filter_rule.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    6,
+    6
+   ],
+   "regions": [
+    7,
+    7
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/config/filter_rule_list.rs": {
+   "branches": [
+    4,
+    4
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    15,
+    15
+   ],
+   "regions": [
+    18,
+    18
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/config/lambda.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    5,
+    5
+   ],
+   "regions": [
+    6,
+    6
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/config/mod.rs": {
+   "branches": [
+    7,
+    7
+   ],
+   "functions": [
+    6,
+    6
+   ],
+   "lines": [
+    13,
+    13
+   ],
+   "regions": [
+    14,
+    14
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/config/queue.rs": {
+   "branches": [
+    6,
+    6
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    24,
+    24
+   ],
+   "regions": [
+    28,
+    28
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/config/queue_xml.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    7,
+    7
+   ],
+   "regions": [
+    9,
+    9
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/config/s3_duplicate.rs": {
+   "branches": [
+    4,
+    4
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    15,
+    15
+   ],
+   "regions": [
+    18,
+    18
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/config/s3_key.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    5,
+    5
+   ],
+   "regions": [
+    6,
+    6
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/config/topic.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    5,
+    5
+   ],
+   "regions": [
+    6,
+    6
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/errors.rs": {
+   "branches": [
+    20,
+    20
+   ],
+   "functions": [
+    23,
+    23
+   ],
+   "lines": [
+    80,
+    80
+   ],
+   "regions": [
+    111,
+    111
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/event.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    12,
+    12
+   ],
+   "regions": [
+    12,
+    12
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/name.rs": {
+   "branches": [
+    4,
+    4
+   ],
+   "functions": [
+    12,
+    12
+   ],
+   "lines": [
+    42,
+    42
+   ],
+   "regions": [
+    53,
+    53
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/rules.rs": {
+   "branches": [
+    14,
+    14
+   ],
+   "functions": [
+    10,
+    10
+   ],
+   "lines": [
+    70,
+    70
+   ],
+   "regions": [
+    82,
+    82
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/rulesmap.rs": {
+   "branches": [
+    4,
+    4
+   ],
+   "functions": [
+    10,
+    10
+   ],
+   "lines": [
+    53,
+    53
+   ],
+   "regions": [
+    62,
+    62
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/targetid.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    6,
+    6
+   ],
+   "lines": [
+    26,
+    26
+   ],
+   "regions": [
+    27,
+    27
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/targetidset.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    7,
+    7
+   ],
+   "lines": [
+    35,
+    35
+   ],
+   "regions": [
+    35,
+    35
+   ]
+  },
+  "crates/s3lite-bucket-rules/src/internal/event/targetlookup.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    6,
+    6
+   ],
+   "regions": [
+    6,
+    6
+   ]
+  }
  },
  "functions": {
   "covered": 505,
-  "total": 505,
   "percent": 100.0,
+  "total": 505,
   "uncovered": 0
  },
+ "gate": 100,
+ "inline_test_modules": 0,
+ "lines": {
+  "covered": 3269,
+  "percent": 100.0,
+  "total": 3269,
+  "uncovered": 0
+ },
+ "measured": "2026-11-18",
+ "mode": "pkg",
  "regions": {
   "covered": 3962,
+  "percent": 100.0,
   "total": 3962,
-  "percent": 100.0,
   "uncovered": 0
  },
- "branches": {
-  "covered": 1008,
-  "total": 1008,
-  "percent": 100.0,
-  "uncovered": 0
- },
- "files": {
-  "crates/s3lite-bucket-rules/src/domain/bucket_rules/cors/cors/part_01_max_cors_rules.rs": {
-   "lines": [253, 253],
-   "functions": [22, 22],
-   "regions": [293, 293],
-   "branches": [60, 60]
-  },
-  "crates/s3lite-bucket-rules/src/domain/bucket_rules/cors/cors/part_02_impl_rule.rs": {
-   "lines": [66, 66],
-   "functions": [6, 6],
-   "regions": [74, 74],
-   "branches": [24, 24]
-  },
-  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/and.rs": {
-   "lines": [21, 21],
-   "functions": [3, 3],
-   "regions": [23, 23],
-   "branches": [6, 6]
-  },
-  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/datatypes.rs": {
-   "lines": [26, 26],
-   "functions": [14, 14],
-   "regions": [31, 31],
-   "branches": [2, 2]
-  },
-  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/destination.rs": {
-   "lines": [57, 57],
-   "functions": [10, 10],
-   "regions": [63, 63],
-   "branches": [16, 16]
-  },
-  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/error.rs": {
-   "lines": [18, 18],
-   "functions": [7, 7],
-   "regions": [23, 23],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/filter.rs": {
-   "lines": [54, 54],
-   "functions": [9, 9],
-   "regions": [64, 64],
-   "branches": [26, 26]
-  },
-  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/replication.rs": {
-   "lines": [164, 164],
-   "functions": [15, 15],
-   "regions": [185, 185],
-   "branches": [90, 90]
-  },
-  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/rule.rs": {
-   "lines": [105, 105],
-   "functions": [14, 14],
-   "regions": [119, 119],
-   "branches": [44, 44]
-  },
-  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/sourceselectioncriteria.rs": {
-   "lines": [24, 24],
-   "functions": [4, 4],
-   "regions": [26, 26],
-   "branches": [8, 8]
-  },
-  "crates/s3lite-bucket-rules/src/domain/bucket_rules/replication/tag.rs": {
-   "lines": [16, 16],
-   "functions": [3, 3],
-   "regions": [20, 20],
-   "branches": [6, 6]
-  },
-  "crates/s3lite-bucket-rules/src/domain/bucket_rules/versioning/error.rs": {
-   "lines": [18, 18],
-   "functions": [7, 7],
-   "regions": [23, 23],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-bucket-rules/src/domain/bucket_rules/versioning/versioning.rs": {
-   "lines": [66, 66],
-   "functions": [9, 9],
-   "regions": [77, 77],
-   "branches": [28, 28]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/encryption/bucket_sse_config.rs": {
-   "lines": [76, 76],
-   "functions": [10, 10],
-   "regions": [90, 90],
-   "branches": [20, 20]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/action_string.rs": {
-   "lines": [12, 12],
-   "functions": [2, 2],
-   "regions": [19, 19],
-   "branches": [4, 4]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/and.rs": {
-   "lines": [75, 75],
-   "functions": [7, 7],
-   "regions": [97, 97],
-   "branches": [36, 36]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/delmarker_expiration.rs": {
-   "lines": [30, 30],
-   "functions": [5, 5],
-   "regions": [35, 35],
-   "branches": [6, 6]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/error/part_01_error.rs": {
-   "lines": [204, 204],
-   "functions": [35, 35],
-   "regions": [230, 230],
-   "branches": [16, 16]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/error/part_02_impl_xml_marshaler_i64.rs": {
-   "lines": [14, 14],
-   "functions": [4, 4],
-   "regions": [19, 19],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/evaluator.rs": {
-   "lines": [85, 85],
-   "functions": [10, 10],
-   "regions": [99, 99],
-   "branches": [40, 40]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/expiration.rs": {
-   "lines": [131, 131],
-   "functions": [23, 23],
-   "regions": [171, 171],
-   "branches": [52, 52]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/filter.rs": {
-   "lines": [124, 124],
-   "functions": [16, 16],
-   "regions": [155, 155],
-   "branches": [38, 38]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/lifecycle/part_01_err_lifecycle_too_many_rules.rs": {
-   "lines": [182, 182],
-   "functions": [29, 29],
-   "regions": [212, 212],
-   "branches": [80, 80]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/lifecycle/part_02_impl_default_event.rs": {
-   "lines": [174, 174],
-   "functions": [26, 26],
-   "regions": [265, 265],
-   "branches": [76, 76]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/noncurrentversion.rs": {
-   "lines": [90, 90],
-   "functions": [10, 10],
-   "regions": [105, 105],
-   "branches": [30, 30]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/prefix.rs": {
-   "lines": [15, 15],
-   "functions": [4, 4],
-   "regions": [19, 19],
-   "branches": [2, 2]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/rule.rs": {
-   "lines": [126, 126],
-   "functions": [16, 16],
-   "regions": [166, 166],
-   "branches": [42, 42]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/tag.rs": {
-   "lines": [55, 55],
-   "functions": [10, 10],
-   "regions": [62, 62],
-   "branches": [14, 14]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/lifecycle/transition.rs": {
-   "lines": [103, 103],
-   "functions": [16, 16],
-   "regions": [126, 126],
-   "branches": [38, 38]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/ntp_clock.rs": {
-   "lines": [67, 67],
-   "functions": [12, 12],
-   "regions": [106, 106],
-   "branches": [16, 16]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/part_01_log_subsys.rs": {
-   "lines": [140, 140],
-   "functions": [26, 26],
-   "regions": [164, 164],
-   "branches": [24, 24]
-  },
-  "crates/s3lite-bucket-rules/src/internal/bucket/object/lock/lock/part_02_impl_deserialize_retention_date.rs": {
-   "lines": [194, 194],
-   "functions": [24, 24],
-   "regions": [229, 229],
-   "branches": [70, 70]
-  },
-  "crates/s3lite-bucket-rules/src/internal/event/arn.rs": {
-   "lines": [35, 35],
-   "functions": [5, 5],
-   "regions": [37, 37],
-   "branches": [14, 14]
-  },
-  "crates/s3lite-bucket-rules/src/internal/event/config.rs": {
-   "lines": [125, 125],
-   "functions": [18, 18],
-   "regions": [147, 147],
-   "branches": [34, 34]
-  },
-  "crates/s3lite-bucket-rules/src/internal/event/errors.rs": {
-   "lines": [80, 80],
-   "functions": [23, 23],
-   "regions": [111, 111],
-   "branches": [20, 20]
-  },
-  "crates/s3lite-bucket-rules/src/internal/event/event.rs": {
-   "lines": [12, 12],
-   "functions": [4, 4],
-   "regions": [12, 12],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-bucket-rules/src/internal/event/name.rs": {
-   "lines": [42, 42],
-   "functions": [12, 12],
-   "regions": [53, 53],
-   "branches": [4, 4]
-  },
-  "crates/s3lite-bucket-rules/src/internal/event/rules.rs": {
-   "lines": [70, 70],
-   "functions": [10, 10],
-   "regions": [82, 82],
-   "branches": [14, 14]
-  },
-  "crates/s3lite-bucket-rules/src/internal/event/rulesmap.rs": {
-   "lines": [53, 53],
-   "functions": [10, 10],
-   "regions": [62, 62],
-   "branches": [4, 4]
-  },
-  "crates/s3lite-bucket-rules/src/internal/event/targetid.rs": {
-   "lines": [26, 26],
-   "functions": [6, 6],
-   "regions": [27, 27],
-   "branches": [2, 2]
-  },
-  "crates/s3lite-bucket-rules/src/internal/event/targetidset.rs": {
-   "lines": [35, 35],
-   "functions": [7, 7],
-   "regions": [35, 35],
-   "branches": [2, 2]
-  },
-  "crates/s3lite-bucket-rules/src/internal/event/targetlookup.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [6, 6],
-   "branches": [0, 0]
-  }
- },
- "exempt": [],
- "inline_test_modules": 0,
- "unwrap_expect": 0,
+ "schema": "cov-baseline/1",
  "tool": "cargo-llvm-cov 0.9.1 (stable, RUSTC_BOOTSTRAP branch)",
- "mode": "pkg",
- "measured": "2026-11-18"
+ "unwrap_expect": 0
 }

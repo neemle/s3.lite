@@ -27,7 +27,3 @@ pub use userinfo::Userinfo;
 pub use url::URL;
 pub use crate::domain::kernel::net::host_port::*;
 
-use port_host::{escape_bytes, escape_fragment, escape_host, escape_user, free_port_on, is_valid_host, should_escape_path, split_host_port_loose, valid_encoded, valid_optional_port};
-use parse_url::{get_scheme, has_ctl_byte, parse_authority, parse_go_url_no_frag, parse_host_part, valid_userinfo};
-use err_conn::{contains_any, err_chain, io_error_of, is_canceled_err, is_timeout_err, path_clean};
-use constants::{FALLBACK_NETWORK_DOWN_ERRORS, HOST_LABEL_REGEXP};

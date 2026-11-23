@@ -33,12 +33,3 @@ pub use list_scope::ListScope;
 pub use merge_streams::MergeStreams;
 pub use merge_hooks::MergeHooks;
 
-use constants::{OS_MODE_DIR};
-use merge_entry::{compare_version_lists, merge_cancelled, merge_disagreeing, reserialize, versions_after};
-use resolve_scan::{ResolveScan};
-use object_listing::{ObjectListing};
-use resolver::{Resolver};
-use terminal_err::{TerminalErr};
-use merge_plan::{MergePlan};
-use duplicate_versions::{DuplicateVersions};
-use merger::{Merger};

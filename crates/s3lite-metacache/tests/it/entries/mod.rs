@@ -5,4 +5,3 @@ mod name_directory;
 mod entry_resolving;
 mod resolving_buffers;
 
-use name_directory::{es};

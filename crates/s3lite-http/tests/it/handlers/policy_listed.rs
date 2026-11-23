@@ -1,7 +1,6 @@
 use crate::common::{app, header_of, reply, serve};
 use bytes::Bytes;
 use s3lite_http::internal::handlers;
-use s3lite_kernel::pkg::env;
 use std::sync::Arc;
 use crate::handlers::policy::Policy;
 use crate::handlers::req::Req;

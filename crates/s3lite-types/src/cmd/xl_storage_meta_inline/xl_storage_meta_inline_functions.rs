@@ -1,7 +1,6 @@
 use s3lite_msgp as msgp;
 use anyhow::anyhow;
 use crate::prelude::Result;
-use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 /// Reads one key/value entry of the inline data map: (key, value, rest). None when either part is malformed.

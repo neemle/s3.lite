@@ -2,10 +2,7 @@ use crate::cmd::*;
 use crate::cmd::tests::server::TestServer;
 use crate::cmd::rest_kit::routes::{Claim, RouteReq, RouteTable};
 use crate::cmd::rest_kit;
-use crate::cmd::rest_kit::{
-    AdminCall, Frame, RestReq, StreamKind, StreamOut, json_line, keepalive_response, ok_json_line,
-    pump, stream_reply,
-};
+use crate::cmd::rest_kit::{AdminCall, RestReq, json_line, keepalive_response, ok_json_line};
 use crate::pkg::policy;
 use anyhow::anyhow;
 use axum::body::Body;
@@ -18,8 +15,6 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
 use crate::cmd::tests::rest_kit_units::unencodable::Unencodable;
 

@@ -1,11 +1,7 @@
 use crate::AccountStatus;
 use crate::ser_go_time;
-use str_newtype;
 use s3lite_time::Timestamp;
-use anyhow::{anyhow, bail};
-use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use crate::users::UserAuthInfo;
 
 /// UserInfo carries information about long term users.

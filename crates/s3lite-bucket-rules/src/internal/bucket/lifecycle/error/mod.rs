@@ -25,4 +25,3 @@ pub(crate) use xml_document::XmlDocument;
 pub use xml_decoder::XmlDecoder;
 pub use xml_encoder::XmlEncoder;
 
-use errorf_xml::{end_tag_position};

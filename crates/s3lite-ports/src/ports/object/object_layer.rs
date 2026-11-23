@@ -6,7 +6,7 @@ use crate::ports::locking::RWLocker;
 use crate::ports::storage::StorageAPI;
 use s3lite_kernel::domain::kernel::miscutil::ItemOrErr;
 use s3lite_types::cmd::{
-    BucketInfo, CompletePart, DataUsageInfo, FileInfo, HTTPRangeSpec, ListMultipartsInfo,
+    BucketInfo, CompletePart, DataUsageInfo, FileInfo, ListMultipartsInfo,
     ListObjectVersionsInfo, ListObjectsInfo, ListObjectsV2Info, ListPartsInfo, MultipartInfo,
     NewMultipartUploadResult, ObjectInfo, PartInfo, StorageInfo,
 };

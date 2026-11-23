@@ -5,4 +5,3 @@
 mod pools_result;
 mod admin_api_handlers;
 
-use pools_result::{PoolsResult};

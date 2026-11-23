@@ -1,4 +1,4 @@
-use crate::common::{clean, env_with, kvs};
+use crate::common::{clean, env_with};
 use s3lite_config::internal::config;
 use s3lite_config::internal::config::{KVS, compress, drive, heal, ilm, scanner};
 use std::time::Duration;

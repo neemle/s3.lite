@@ -1,13 +1,7 @@
-use crate::common::{cfg, clean, client, env_with};
-use crate::idp::{Idp, KID, b64, jwk_of};
+use crate::common::{cfg, clean, env_with};
+use crate::idp::Idp;
 use s3lite_config::internal::config;
 use s3lite_idp::internal::config::identity::openid;
-use s3lite_idp::internal::config::identity::openid::{CryptoPublicKey, DUMMY_ROLE_ARN};
-use s3lite_kernel::domain::kernel::arn;
-use sha1::Digest;
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
 use std::time::Duration;
 use crate::openid::lookup_are::{claim_cfg, lookup};
 

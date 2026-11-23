@@ -23,13 +23,8 @@ pub use bucket_targets::BucketTargets;
 pub use target_update_type::TargetUpdateType;
 pub use bucket_quota::BucketQuota;
 
-use s3lite_time::Timestamp;
-use anyhow::anyhow;
-use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
-use crate::users::{ser_go_time, str_newtype};
-use crate::{Credentials, LatencyStat};
+use crate::users::str_newtype;
 
 // ---------------------------------------------------------------------------------------------
 // ServiceType / ARN

@@ -6,6 +6,3 @@ mod routes_query;
 mod heal_params;
 mod constants;
 
-use routes_query::{call, fresh, query};
-use heal_params::{admin_call};
-use constants::{API_ROOT, ROUTES};

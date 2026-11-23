@@ -1,10 +1,7 @@
-use crate::pkg::go_ldap::*;
 use crate::pkg::go_ldap as goldap;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
-use std::fmt;
 use std::time::Duration;
 use crate::pkg::ldap::constants::{LOOKUP_BIND_ERROR, LOOKUP_BIND_SUGGESTION};
 use crate::pkg::ldap::validate_dn::{parse_base_dn_list_offline, validate_and_parse_base_dn_list};

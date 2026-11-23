@@ -6,6 +6,3 @@ mod scripted;
 mod target_that;
 mod global_when;
 
-use answer::{Answer};
-use scripted::{Scripted};
-use target_that::{config, recording, stop};

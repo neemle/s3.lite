@@ -1,15 +1,9 @@
-use s3lite_logger::internal::store::Store;
-use s3lite_ctx::Ctx;
 use crate::internal::event::target::format::log_message;
-use crate::internal::event::target::mqtt::STORE_PREFIX;
 use crate::internal::event::target::outcome::{deliver_stored, not_connected_if_down};
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
-use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use std::time::Duration;
 use crate::internal::{event, logger, once, store};
-use std::path::Path;
 use crate::internal::event::target::webhook::WebhookArgs;
 use crate::internal::event::target::webhook::client_webhook::{client_with_certificate, connect_to_first};
 

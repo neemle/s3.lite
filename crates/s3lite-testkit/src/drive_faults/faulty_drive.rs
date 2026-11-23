@@ -8,7 +8,7 @@ use s3lite_ports::ports::storage::{
 use s3lite_types::cmd::{
     CHECK_PART_FILE_CORRUPT, CheckPartsResp, DeleteOptions, DiskInfo, DiskInfoOptions, Endpoint,
     FileInfo, FileInfoVersions, ObjectPartInfo, RawFileInfo, RenameDataResp, RenameOptions,
-    StatInfo, StorageError, UpdateMetadataOpts, VolInfo,
+    StatInfo, UpdateMetadataOpts, VolInfo,
 };
 use s3lite_types::reloc::erasure::{BitrotVerifier, WalkDirOptions};
 use s3lite_types::reloc::usage_cache::DataUsageCache;

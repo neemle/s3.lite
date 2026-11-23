@@ -1,12 +1,8 @@
 use parking_lot::Mutex as PMutex;
-use crate::internal::s3select::jstream::errors::{DecoderError, ERR_MAX_DEPTH, ERR_SYNTAX, ERR_UNEXPECTED_EOF};
-use crate::internal::s3select::jstream::scanner::{Scanner, new_scanner};
-use crate::prelude::{Error, Result};
+use crate::internal::s3select::jstream::errors::DecoderError;
+use crate::prelude::Error;
 use std::sync::Arc;
-use crate::internal::s3select::jstream::scratch::Scratch;
-use std::io::Read;
-use crossbeam_channel::{Receiver, Sender, bounded};
-use std::sync::atomic::Ordering;
+use crossbeam_channel::Receiver;
 use crate::internal::s3select::jstream::decoder::DecoderCore;
 
 /// Decoder wraps an io.Reader to provide incremental decoding of JSON values: the values of the top level are streamed,

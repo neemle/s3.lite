@@ -15,7 +15,7 @@ pub use policies_parse::{
     get_policies_from_claims, get_values_from_claims, merge_all_policies, parse_config,
     parse_config_strict,
 };
-pub(super) use policies_parse::{object_document, read_all, trim_space};
+pub(super) use policies_parse::{object_document, read_all};
 pub use policy::Policy;
 pub use decision::Decision;
 pub use default_policy::DefaultPolicy;

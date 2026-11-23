@@ -1,11 +1,5 @@
-use s3lite_kernel::domain::kernel::net as xnet;
-use crate::common::{TempDir, clean, dead_addr, ev, is_not_connected, wait_for};
 use parking_lot::Mutex;
-use s3lite_bucket_rules::internal::event::{ACCESS_FORMAT, NAMESPACE_FORMAT, OBJECT_REMOVED_DELETE};
-use s3lite_notify::internal::event::target;
-use s3lite_notify::internal::event::target::{RedisArgs, RedisTarget};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::sync::Arc;
 use crate::redis_target::behaviour::Behaviour;
 use crate::redis_target::target_an::serve;

@@ -1,61 +1,163 @@
 {
- "schema": "cov-baseline/1",
- "crate": "s3lite-msgp",
- "gate": 100,
- "lines": {
-  "covered": 601,
-  "total": 601,
+ "branches": {
+  "covered": 82,
   "percent": 100.0,
+  "total": 82,
   "uncovered": 0
+ },
+ "crate": "s3lite-msgp",
+ "exempt": [],
+ "files": {
+  "crates/s3lite-msgp/src/append.rs": {
+   "branches": [
+    32,
+    32
+   ],
+   "functions": [
+    22,
+    22
+   ],
+   "lines": [
+    141,
+    141
+   ],
+   "regions": [
+    174,
+    174
+   ]
+  },
+  "crates/s3lite-msgp/src/error.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    17,
+    17
+   ],
+   "lines": [
+    71,
+    71
+   ],
+   "regions": [
+    97,
+    97
+   ]
+  },
+  "crates/s3lite-msgp/src/go.rs": {
+   "branches": [
+    16,
+    16
+   ],
+   "functions": [
+    24,
+    24
+   ],
+   "lines": [
+    116,
+    116
+   ],
+   "regions": [
+    122,
+    122
+   ]
+  },
+  "crates/s3lite-msgp/src/read/constants.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    6,
+    6
+   ],
+   "regions": [
+    11,
+    11
+   ]
+  },
+  "crates/s3lite-msgp/src/read/mod.rs": {
+   "branches": [
+    3,
+    3
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    12,
+    12
+   ],
+   "regions": [
+    21,
+    21
+   ]
+  },
+  "crates/s3lite-msgp/src/read/read_bytes.rs": {
+   "branches": [
+    18,
+    18
+   ],
+   "functions": [
+    26,
+    26
+   ],
+   "lines": [
+    156,
+    156
+   ],
+   "regions": [
+    276,
+    276
+   ]
+  },
+  "crates/s3lite-msgp/src/read/read_bytes_2.rs": {
+   "branches": [
+    11,
+    11
+   ],
+   "functions": [
+    16,
+    16
+   ],
+   "lines": [
+    99,
+    99
+   ],
+   "regions": [
+    175,
+    175
+   ]
+  }
  },
  "functions": {
   "covered": 109,
-  "total": 109,
   "percent": 100.0,
+  "total": 109,
   "uncovered": 0
  },
+ "gate": 100,
+ "inline_test_modules": 0,
+ "lines": {
+  "covered": 601,
+  "percent": 100.0,
+  "total": 601,
+  "uncovered": 0
+ },
+ "measured": "2026-11-18",
+ "mode": "pkg",
  "regions": {
   "covered": 876,
+  "percent": 100.0,
   "total": 876,
-  "percent": 100.0,
   "uncovered": 0
  },
- "branches": {
-  "covered": 82,
-  "total": 82,
-  "percent": 100.0,
-  "uncovered": 0
- },
- "files": {
-  "crates/s3lite-msgp/src/append.rs": {
-   "lines": [141, 141],
-   "functions": [22, 22],
-   "regions": [174, 174],
-   "branches": [32, 32]
-  },
-  "crates/s3lite-msgp/src/error.rs": {
-   "lines": [71, 71],
-   "functions": [17, 17],
-   "regions": [97, 97],
-   "branches": [2, 2]
-  },
-  "crates/s3lite-msgp/src/go.rs": {
-   "lines": [116, 116],
-   "functions": [24, 24],
-   "regions": [122, 122],
-   "branches": [16, 16]
-  },
-  "crates/s3lite-msgp/src/read.rs": {
-   "lines": [273, 273],
-   "functions": [46, 46],
-   "regions": [483, 483],
-   "branches": [32, 32]
-  }
- },
- "exempt": [],
- "inline_test_modules": 0,
- "unwrap_expect": 0,
+ "schema": "cov-baseline/1",
  "tool": "cargo-llvm-cov 0.9.1 (stable, RUSTC_BOOTSTRAP=1 --branch)",
- "mode": "pkg",
- "measured": "2026-11-18"
+ "unwrap_expect": 0
 }

@@ -1,6 +1,4 @@
-use s3lite_time::Timestamp;
 use crate::prelude::Result;
-use serde::{Deserialize, Serialize};
 use crate::internal::bucket::lifecycle::error::errorf_xml::end_tag_position;
 use crate::internal::bucket::lifecycle::error::XmlToken;
 use crate::internal::bucket::lifecycle::error::XmlUnmarshaler;

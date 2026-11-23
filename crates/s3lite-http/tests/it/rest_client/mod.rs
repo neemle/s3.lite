@@ -7,7 +7,3 @@ mod fake;
 mod client_error;
 mod reqwest_adapter;
 
-use seen::{Seen};
-use answer::{Answer};
-use fake::{Fake};
-use client_error::{no_values};

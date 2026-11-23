@@ -1,4 +1,4 @@
-use crate::tests::{Gateway, Req, gateway, run};
+use crate::tests::{Req, gateway, run};
 use http::StatusCode;
 use crate::tests::objects::object_conditional::bucket;
 

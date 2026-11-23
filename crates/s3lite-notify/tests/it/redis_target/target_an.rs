@@ -5,7 +5,7 @@ use s3lite_bucket_rules::internal::event::{ACCESS_FORMAT, NAMESPACE_FORMAT, OBJE
 use s3lite_notify::internal::event::target;
 use s3lite_notify::internal::event::target::{RedisArgs, RedisTarget};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::sync::Arc;
 use crate::redis_target::behaviour::Behaviour;
 use crate::redis_target::redis::Redis;

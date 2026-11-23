@@ -1,8 +1,4 @@
-use md5::{Digest, Md5};
-use parking_lot::Mutex;
-use s3lite_testkit::scripted_http::{Fake, Req, Resp};
-use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
+use std::collections::BTreeMap;
 
 pub(super) struct Upload {
     pub(super) key: String,

@@ -8,8 +8,3 @@ mod sink;
 mod notifier;
 mod down_kms;
 
-use constants::{CA_PEM};
-use health_are::{endpoint, reports};
-use sink::{Sink};
-use notifier::{Notifier};
-use down_kms::{DownKms};

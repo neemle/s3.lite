@@ -1,17 +1,11 @@
 use crate::common::*;
 use crate::prelude::*;
-use crate::common::S3_NAMESPACE;
 use futures::TryStreamExt;
 use object_store::memory::InMemory;
 use s3lite_ctx::Ctx;
-use s3lite_services::admin_types;
 use s3lite_services::internal::bucket::lifecycle;
-use s3lite_testkit::services_server::TestServer;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
-use tokio::io::AsyncReadExt;
-use tokio::sync::mpsc;
 use crate::lifecycle_transition::object_tier::{audit_of, data, eventually, expire_after_a_day, old_options, read_object, remote_objects, tiered_server, transition_event, transitioned};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -23,6 +23,3 @@ pub(crate) use compression::Compression;
 pub(crate) use hash_mode::HashMode;
 pub(crate) use trailers::Trailers;
 
-use constants::{EMPTY_SHA256};
-use put_functions::{compress, precheck, put_opts};
-use job::{Job};

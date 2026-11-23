@@ -1,25 +1,8 @@
-use s3lite_service_core::cmd::{
-    AppState, SyncIoReader, check_object_name_for_length_and_slash, get_complete_multipart_md5,
-    get_disk_infos, has_prefix, has_space_for, is_string_equal, is_valid_bucket_name,
-    is_valid_bucket_or_sys_name, new_get_object_reader_from_reader, part_number_to_range_spec,
-};
+use s3lite_service_core::cmd::{AppState, SyncIoReader, get_disk_infos, new_get_object_reader_from_reader};
 use std::sync::Arc;
-use s3lite_types::cmd::{CompletePart, DiskInfo, ObjectInfo, ObjectNamePrefixAsSlash, ObjectNameTooLong, ObjectPartInfo};
+use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
-use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
-use crate::{
-    SyncGetObjectReader, check_roundtrip, compress_self_test, compression_index_encrypter,
-    exclude_for_compression, get_hosts_slice, has_pattern, has_string_suffix_in_slice,
-    is_compressible, new_s2_compress_reader, new_s2_compress_stream,
-};
-use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
-use s3lite_types::reloc::api_errors::TamperError;
-use s3lite_kernel::domain::kernel::pathjoin::{get_key_separator, paths_join_prefix};
-use s3lite_types::domain::types::get_md5_hash;
-use s3lite_kernel::domain::kernel::bucketname::{
-    is_reserved_or_invalid_bucket, is_sys_meta_bucket, is_sys_reserved_bucket,
-};
-use s3lite_service_core::internal::config::{compress, dns};
+use crate::{SyncGetObjectReader, compression_index_encrypter, is_compressible, new_s2_compress_reader, new_s2_compress_stream};
 use s3lite_crypto::internal::crypto;
 use crate::object_api_utils::tests::an_object::{cleanup_log, compression, headers};
 

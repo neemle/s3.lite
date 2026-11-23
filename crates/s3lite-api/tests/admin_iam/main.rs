@@ -7,4 +7,3 @@ mod constants;
 mod route_json;
 mod expiration_adds;
 
-use constants::{BASE, NEEDS_QUERY, OLD_PATHS, ROUTES};

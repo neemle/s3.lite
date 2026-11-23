@@ -1,7 +1,6 @@
 use s3lite_auth::auth::*;
 use s3lite_time::Timestamp;
 use serde_json::{Value, json};
-use std::io::Read;
 
 fn future() -> Timestamp {
     Timestamp::from_unix(Timestamp::now().timestamp() + 3600, 0).unwrap()

@@ -1,11 +1,5 @@
-use crate::pkg::go_ldap::*;
 use crate::pkg::go_ldap as goldap;
-use anyhow::anyhow;
-use crate::prelude::Result;
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
-use std::fmt;
-use std::time::Duration;
 
 /// DNSearchResult contains the result of a DN search. The attibutes map may be empty if no attributes were requested
 /// or if no attributes were found.

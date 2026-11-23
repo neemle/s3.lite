@@ -19,7 +19,7 @@ mod acceptor;
 
 pub use constants::{PAGING_OID, START_TLS_OID};
 pub use filter::Filter;
-pub(crate) use decode_result::{decode_req, result};
+pub(crate) use decode_result::result;
 pub use decode_result::{bind_result, done, entry, message, norm_dn, paging_control, result_op};
 pub use ctl::Ctl;
 pub use op::Op;
@@ -30,7 +30,3 @@ pub use dir::Dir;
 pub(crate) use handler::Handler;
 pub use server::Server;
 
-use decode_result::{paged, select, serve, substr_match, substring_pattern};
-use search_parameters::{SearchParameters};
-use stream::{Stream};
-use acceptor::{Acceptor};

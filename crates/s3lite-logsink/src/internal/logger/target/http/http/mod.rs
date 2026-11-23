@@ -13,10 +13,7 @@ mod config;
 mod target;
 mod target_start_log;
 
-pub(crate) use constants::{
-    LOG_CH_LOCK, MAX_WORKERS, MAX_WORKERS_WITH_BATCH_EVENTS, STATUS_CLOSED, STATUS_OFFLINE,
-    STATUS_ONLINE,
-};
+pub(crate) use constants::LOG_CH_LOCK;
 pub use constants::{HTTP_LOGGER_EXTENSION, LOG_CH_BUFFERS};
 pub(crate) use log_chan::LogChan;
 pub use payload::Payload;
@@ -25,5 +22,4 @@ pub use block_batch::{create_or_adjust_global_buffer, new};
 pub use config::Config;
 pub use target::Target;
 
-use constants::{CONTENT_TYPE, SRV_DEPLOYMENT_ID, SRV_VERSION, WEBHOOK_EVENT_PAYLOAD_COUNT};
-use block_batch::{batch_count, block_on, entry_to_value};
+use block_batch::block_on;

@@ -39,9 +39,8 @@ mod send_ptr;
 
 pub use constants::{ALIGNED_BUF, BIG_FILE_THRESHOLD};
 pub(crate) use constants::{ALMOST_FILLED_PERCENT, XL_STORAGE_FORMAT_FILE_BACKUP};
-pub(crate) use format_xl::{check_path_length, get_valid_path, is_valid_volname, make_format_erasure_meta_volumes};
+pub(crate) use format_xl::{check_path_length, is_valid_volname};
 pub use format_xl::new_xl_storage;
-pub(crate) use err_error::{common_open_error, get_disk_info};
 pub use err_error::list_vols;
 pub(crate) use error_glob::map_os_error;
 pub use error_glob::convert_access_error;
@@ -62,7 +61,3 @@ pub use s3lite_types::reloc::xl_consts::ReadOptions;
 pub use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 pub use s3lite_types::reloc::xl_consts::XL_STORAGE_FORMAT_FILE;
 
-use format_xl::{format_migrate_err, new_xl_storage_inner, refresh_disk_info};
-use err_error::{almost_filled, check_written, ctx_canceled_err, data_paths, delete_file_error, direct_open_error, disk_info_err, list_vols_err, new_xl_storage_disk_info_cache, parse_format_file, read_file_open_error, read_verified, rename_legacy_err, replace_version_data, version_not_found_err, write_open_error};
-use error_glob::{abandoned_base_dir, add_renamed_version, glob_star, rename_part_error, stale_inline_entries};
-use rename_state::{RenameState};

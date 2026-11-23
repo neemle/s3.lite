@@ -6,5 +6,3 @@ mod probe_never;
 mod panicking_hook;
 mod constants;
 
-use probe_never::{guarded};
-use constants::{HOSTILE_BASE_NAMES};

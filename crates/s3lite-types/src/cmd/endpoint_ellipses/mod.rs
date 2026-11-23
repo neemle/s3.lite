@@ -12,6 +12,7 @@ mod endpoints_list_ext;
 mod pool_args;
 
 pub use fmt_size::get_divisible_size;
+#[cfg(test)]
 pub(crate) use fmt_size::{get_all_sets, get_set_indexes, get_total_sizes, parse_endpoint_set};
 pub use disks_layout::{build_disks_layout_from_conf_file, create_server_endpoints, merge_disks_layout_from_args};
 pub(crate) use endpoint_set::EndpointSet;
@@ -22,4 +23,3 @@ pub(crate) use endpoints_list::EndpointsList;
 pub use endpoints_list_ext::EndpointsListExt;
 pub use pool_args::PoolArgs;
 
-use fmt_size::{add_arg_to_endpoints_list, fmt_slice_d, fmt_slice_s};

@@ -4,4 +4,3 @@
 mod calls_carry;
 mod notification_outcomes;
 
-use calls_carry::{gctx, pair, refuse_every_notification};

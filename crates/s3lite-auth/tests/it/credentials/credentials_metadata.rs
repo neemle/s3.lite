@@ -1,7 +1,6 @@
 use s3lite_auth::auth::*;
 use s3lite_time::Timestamp;
-use serde_json::{Value, json};
-use std::io::Read;
+use serde_json::json;
 use crate::credentials::pattern::Pattern;
 
 #[test]

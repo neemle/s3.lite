@@ -1,7 +1,6 @@
-use std::io::{BufRead, BufReader, Read};
 use crate::internal::s3select::flate::Br;
 use crate::internal::s3select::flate::FErr;
-use crate::internal::s3select::flate::eof_read::{fixed_decoder, no_eof, read_byte, read_full};
+use crate::internal::s3select::flate::eof_read::{fixed_decoder, no_eof, read_byte};
 use crate::internal::s3select::flate::constants::{CODE_ORDER, MAX_NUM_DIST, MAX_NUM_LIT, NUM_CODES, VALUE_SHIFT};
 use crate::internal::s3select::flate::huff::Huff;
 use crate::internal::s3select::flate::dict::Dict;

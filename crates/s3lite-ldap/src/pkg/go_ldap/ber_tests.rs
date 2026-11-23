@@ -1,3 +1,14 @@
+use crate::pkg::go_ldap::compile_filter::decode_escaped_symbols;
+use crate::pkg::go_ldap::decode_enc::enc_len;
+use crate::pkg::go_ldap::constants_application::TAG_ENUMERATED;
+use crate::pkg::go_ldap::constants_application::TAG_INTEGER;
+use crate::pkg::go_ldap::decode_enc::concat;
+use crate::pkg::go_ldap::decode_enc::decode_elem;
+use crate::pkg::go_ldap::decode_enc::decode_rune;
+use crate::pkg::go_ldap::decode_enc::enc_bool;
+use crate::pkg::go_ldap::decode_enc::enc_int;
+use crate::pkg::go_ldap::decode_enc::enc_octets;
+use crate::pkg::go_ldap::decode_enc::tlv;
 use crate::pkg::go_ldap::compile_filter::hex_pair;
 // Unit tests of the BER helpers (child module of part_04_ber.rs: they reach its private items).
 use super::*;

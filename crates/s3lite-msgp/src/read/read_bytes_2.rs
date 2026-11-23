@@ -1,9 +1,8 @@
 use crate::error::{
-    ArrayError, err_short_bytes, int_overflow, recursion_error, type_err, uint_below_zero,
+    recursion_error, type_err,
     uint_overflow,
 };
-use crate::go::go_string_from_bytes;
-use anyhow::{Error, Result, anyhow};
+use anyhow::{Result, anyhow};
 use s3lite_time::Timestamp;
 use crate::read::read_bytes::{be16, be32, be64, need, read_array_header_bytes, read_int64_bytes, read_map_header_bytes, read_str_header, read_uint64_bytes};
 use crate::read::constants::MAX_SKIP_DEPTH;

@@ -1,10 +1,7 @@
 use crate::common::*;
 use s3lite_metacache::cmd::*;
-use futures::future::BoxFuture;
-use s3lite_ctx::Ctx;
-use std::sync::Arc;
 use s3lite_metacache::MetacacheHost;
-use tokio::sync::mpsc::{Receiver, Sender, channel};
+use tokio::sync::mpsc::channel;
 use crate::merge::merge_resolver::{broken, drain, inputs, pending, run};
 use crate::merge::answer::Answer;
 

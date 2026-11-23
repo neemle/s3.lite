@@ -2,8 +2,6 @@ use s3lite_policy::domain::policy as pol;
 use serde_json::Value;
 use s3lite_policy::domain::policy::condition;
 use std::collections::{BTreeMap, HashMap};
-use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
 use crate::go_diff::args_canon::{bp_args_of, check_decisions, check_marshal, cond_map, expect_one_of, guard, op_merge, op_policy, outcome, string_field, strings};
 use crate::go_diff::res::Res;
 

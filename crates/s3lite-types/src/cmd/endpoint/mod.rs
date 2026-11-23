@@ -28,10 +28,9 @@ pub use endpoint_type::EndpointType;
 pub use proxy_endpoint::ProxyEndpoint;
 pub use node::Node;
 pub use endpoint::Endpoint;
-pub(crate) use endpoint_endpoints::{
-    check_cross_device_mounts, host_resolve_to_localhost, is_empty_layout, is_single_drive_layout,
-    is_valid_url_endpoint, new_endpoints,
-};
+pub(crate) use endpoint_endpoints::host_resolve_to_localhost;
+#[cfg(test)]
+pub(crate) use endpoint_endpoints::{check_cross_device_mounts, is_empty_layout, is_single_drive_layout, is_valid_url_endpoint, new_endpoints};
 pub use endpoint_endpoints::new_endpoint;
 pub(crate) use local_pool::create_pool_endpoints;
 pub use local_pool::{get_local_peer, get_proxy_endpoint_local_index};
@@ -42,8 +41,5 @@ pub use endpoints::Endpoints;
 pub(crate) use pool_endpoint_list::PoolEndpointList;
 pub use crate::cmd::endpoint::env::*;
 
-use endpoint_endpoints::{invalid_erasure_endpoints, is_assumed_local_pool_endpoint, peer_serves_port, pool_layout_endpoints, single_drive_endpoints, unify_locality_per_host, wrap_unable_to_resolve_dns};
-use local_pool::{host_i_ps};
-use locality_resolver::{LocalityResolver};
-use constants::{LOCALITY_RETRY_PERIOD};
-use local_endpoint_stats::{LocalEndpointStats};
+#[cfg(test)]
+use locality_resolver::LocalityResolver;

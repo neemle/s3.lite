@@ -1,5 +1,4 @@
 use std::time::Duration as StdDuration;
-use serde::{Deserialize, Serialize};
 
 /// Durations in ascending order, never empty: the order is what the percentiles and the extremes read.
 pub(super) struct SortedDurations(pub(super) Vec<StdDuration>);

@@ -1,5 +1,9 @@
 //! The edges of the speed tests: the capacity they need, who may run the object test and in which bucket, the bucket that the
 //! test makes and removes, and the locks of the network tests.
+
+use crate::cmd::admin_handlers::params_heal::is_allowed_rw_access;
+use crate::cmd::admin_handlers::object_perf::make_object_perf_bucket;
+use crate::cmd::admin_handlers::object_perf::validate_obj_perf_options;
 use super::admin_support::admin_call;
 use super::faulty_objects::FaultyObjects;
 use super::server::TestServer;

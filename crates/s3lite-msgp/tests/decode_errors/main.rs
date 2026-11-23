@@ -12,5 +12,3 @@ mod constants;
 mod assert_short;
 mod are_map;
 
-use constants::{SHORT, SIGNED_INTEGERS, SKIPPABLE_OBJECTS, UNSIGNED_INTEGERS};
-use assert_short::{assert_short_at_every_cut_with, message};

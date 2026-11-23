@@ -4,4 +4,3 @@
 mod put_bucket;
 mod domain_that;
 
-use put_bucket::{opts, store};

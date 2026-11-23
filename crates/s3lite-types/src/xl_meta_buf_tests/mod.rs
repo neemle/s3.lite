@@ -5,5 +5,3 @@ mod constants;
 mod read_versions;
 mod metadata_file;
 
-use constants::{SECOND};
-use read_versions::{metadata_only, read_metadata};

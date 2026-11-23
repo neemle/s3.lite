@@ -1,5 +1,3 @@
-use crate::prelude::Result;
-use aes_gcm::aead::{Aead, KeyInit, Payload};
 
 // ---------------------------------------------------------------------------------------------
 // Errors

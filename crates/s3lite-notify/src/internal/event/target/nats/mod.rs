@@ -32,8 +32,3 @@ pub use nats_args::NATSArgs;
 #[cfg(feature = "nats")]
 pub use nats_target::NATSTarget;
 
-#[cfg(feature = "nats")]
-use nats_servers::{flush_for_close, nats_block, not_connected_if_no_servers, store_dialed};
-use nats_servers::{is_nats_err_no_servers};
-#[cfg(feature = "nats")]
-use constants::{FLUSH_TIMEOUT};

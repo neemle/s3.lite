@@ -15,13 +15,6 @@ mod seen;
 mod webhook;
 
 pub use b64_webhook::b64;
-pub use entry::Entry;
-pub use logged::Logged;
-pub use state::State;
 pub use gateway::Gateway;
-pub use seen::Seen;
 pub use webhook::Webhook;
 
-use b64_webhook::{accept_webhook_connections, prefix_end, select};
-use mem::{Mem};
-use mem_watch::{MemWatch};

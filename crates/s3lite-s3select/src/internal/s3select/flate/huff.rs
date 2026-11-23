@@ -1,4 +1,3 @@
-use std::io::{BufRead, BufReader, Read};
 use crate::internal::s3select::flate::constants::{CHUNK_BITS, COUNT_MASK, NUM_CHUNKS, VALUE_SHIFT};
 
 /// huffmanDecoder: the table is kept between blocks like Go keeps it.

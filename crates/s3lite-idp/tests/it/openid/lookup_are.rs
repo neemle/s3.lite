@@ -8,7 +8,6 @@ use sha1::Digest;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
 pub(super) async fn lookup(lines: &[&str], region: &str) -> anyhow::Result<openid::Config> {
     let mut test_cfg = cfg(lines);

@@ -1,7 +1,5 @@
 use anyhow::anyhow;
 use crate::prelude::Result;
-use serde::Deserialize;
-use crate::internal::s3select::xmldecode::{Decoder, Token, XmlErr};
 
 /// What <FileHeaderInfo> says about the first record of the input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

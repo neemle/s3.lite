@@ -12,7 +12,3 @@ mod assert_connect;
 mod disconnect_fixture;
 mod peer_fixture;
 
-use single_stream::{blocking_single_handler, echo, signalling_stream_handler};
-use ping_connect::{assert_connect_accepted, assert_upgrade_head, decode_connect_response, peer_manager, send_frame, should_connect, websocket_handshake};
-use disconnect_fixture::{DisconnectFixture};
-use peer_fixture::{PeerFixture};

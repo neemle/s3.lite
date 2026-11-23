@@ -41,6 +41,3 @@ pub use lock_owner::LockOwner;
 pub use lock_request::LockRequest;
 pub use release_target::ReleaseTarget;
 
-use log_lock::{lock_quorum, request_lock};
-use background_release::{BackgroundRelease};
-use lock_refresher::{LockRefresher};

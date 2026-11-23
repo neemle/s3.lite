@@ -1,7 +1,6 @@
-use crate::tests::{FaultyObjects, Gateway, Reply, Req, Setup, run};
+use crate::tests::{Gateway, Reply, Req, Setup, run};
 use futures::future::BoxFuture;
 use http::StatusCode;
-use std::sync::Arc;
 use crate::tests::faults::constants::{CORS, ENCRYPTION, LIFECYCLE, LOCK, NOTIFICATION, TAGS, VERSIONING_ON};
 use crate::tests::faults::site::Site;
 use crate::tests::faults::start::Start;

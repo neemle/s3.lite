@@ -1,6 +1,3 @@
-use s3lite_time::Timestamp;
-use hmac::{Hmac, Mac};
-use sha2::{Digest, Sha256};
 
 /// Who signs and where: the credentials of a signature and its region (the `location` of the scope).
 #[derive(Debug, Clone, Copy)]

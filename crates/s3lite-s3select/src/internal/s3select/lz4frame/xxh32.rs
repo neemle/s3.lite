@@ -1,5 +1,3 @@
-use crate::internal::s3select::comperr::CompErr;
-use std::io::Read;
 use crate::internal::s3select::lz4frame::constants::{P1, P2, P5};
 use crate::internal::s3select::lz4frame::listed_plain::{avalanche, mix_tail, round, word};
 

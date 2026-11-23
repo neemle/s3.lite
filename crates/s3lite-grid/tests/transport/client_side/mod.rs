@@ -4,4 +4,3 @@
 mod answer_assert;
 mod stream_server;
 
-use answer_assert::{connected, open_stream, register_stream, streaming_pair};

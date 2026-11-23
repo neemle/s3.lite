@@ -1,6 +1,10 @@
 //! The helpers of the identity handlers that decide for a credential: whether it carries a session policy, whether it may manage
 //! the credentials of the root user, whether an expiration is acceptable, and what a self-service action of a plain user is checked
 //! against.
+
+use crate::cmd::admin_handlers_users::service_policy::can_manage_root_credentials;
+use crate::cmd::admin_handlers_users::service_policy::has_active_session_policy;
+use crate::cmd::admin_handlers_users::service_policy::is_allowed_service_account_action;
 use super::identity_world::READ_POLICY;
 use super::server::TestServer;
 use crate::cmd::*;

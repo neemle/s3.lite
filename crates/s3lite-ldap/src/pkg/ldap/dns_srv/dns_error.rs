@@ -1,7 +1,3 @@
-use anyhow::Result;
-use std::time::Duration;
-use std::io::{Read, Write};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 
 /// DNSError - net.DNSError.
 #[derive(Clone, Debug)]

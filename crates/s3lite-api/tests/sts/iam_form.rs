@@ -2,8 +2,6 @@ use s3lite_api::cmd::*;
 use axum::body::Body;
 use s3lite_api::cmd::rest_kit::routes::RouteReq;
 use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, RestReq, is_form_content_type, sts_form_values};
-use s3lite_time::Timestamp;
-use std::time::Duration;
 use tower::ServiceExt;
 use crate::constants::{FORM, SIGNED};
 use crate::reply::Reply;

@@ -6,6 +6,5 @@ mod opts_put;
 mod replication_source;
 
 pub use opts_put::{complete_multipart_opts, copy_dst_opts, copy_src_opts, del_opts, parse_rfc3339, put_opts_from_req};
-pub(crate) use opts_put::{parse_source_time, put_opts_from_headers};
+pub(crate) use opts_put::parse_source_time;
 
-use replication_source::{ReplicationSource};

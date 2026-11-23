@@ -5,5 +5,3 @@ mod constants;
 mod an_that;
 mod upload_that;
 
-use constants::{DAY, HADOOP};
-use an_that::{as_client, list, names, open_upload, uploads_of};

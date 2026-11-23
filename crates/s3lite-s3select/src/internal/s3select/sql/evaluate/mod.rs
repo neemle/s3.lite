@@ -20,7 +20,6 @@ mod json_path_impls;
 mod primary_term_impls;
 mod lit_value_impls;
 
-pub(crate) use err_like::{err_expected_bool, err_like_invalid_escape, err_like_non_str_arg, json_to_value};
+pub(crate) use err_like::json_to_value;
 pub(crate) use constants::FLOAT_CMP_TOLERANCE;
 
-use err_like::{in_element_equals, like_text, truth_of};

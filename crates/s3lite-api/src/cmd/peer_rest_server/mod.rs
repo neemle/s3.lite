@@ -17,7 +17,7 @@ macro_rules! register_peer_call {
     }};
 }
 
-mod peer_log;
+pub(crate) mod peer_log;
 mod peer_rest_server;
 mod peer_rest_server_get;
 mod peer_rest_server_reload_load;
@@ -32,19 +32,10 @@ mod handler;
 mod mrf_buffer;
 mod constants;
 
-pub(crate) use peer_log::{
-    encode_mrf_entries, failed_speed_test, is_unstable_disconnect, no_payload, peer_http_router,
-    register_peer_rest_handlers, reload_tier_config, reply, required_value, speed_test_duration,
-    stream_console_log, waiting_drives_node,
-};
+pub(crate) use peer_log::{register_peer_rest_handlers, waiting_drives_node};
 pub(crate) use peer_rest_server::PeerRESTServer;
 pub(crate) use peer_reply::PeerReply;
 pub(crate) use signal_error::SignalError;
 pub(crate) use update_error::UpdateError;
 pub(crate) use mrf_buffer::MrfBuffer;
 
-use peer_log::{pools_of};
-use peer_registration::{PeerRegistration};
-use reply::{Reply};
-use handler::{Handler};
-use constants::{ROUTES};

@@ -1,8 +1,3 @@
-use crate::internal::s3select::bzip2pb::bitstream::{
-    BLOCK_MAGIC, BitWriter, EOS_MAGIC, find_trailing_magic_and_crc, scan, shift_right,
-};
-use crate::internal::s3select::bzip2pb::scanner::Scanner;
-use crate::internal::s3select::bzip2pb::Bzip2Reader;
 use std::io::{Cursor, Read};
 
 /// A source that fails for good after `limit` bytes; every other read is interrupted.

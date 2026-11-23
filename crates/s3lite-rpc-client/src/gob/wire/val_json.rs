@@ -1,10 +1,9 @@
 use anyhow::{Result, anyhow};
-use std::collections::HashMap;
 use std::io::Read;
 use serde_json::Value;
 use crate::gob::wire::Schema;
 use crate::gob::wire::Val;
-use crate::gob::wire::put_result::{json_bytes, json_fields, json_list, list, schema_for};
+use crate::gob::wire::put_result::{json_bytes, json_fields, json_list, schema_for};
 use crate::gob::wire::Encoder;
 use crate::gob::wire::Decoder;
 

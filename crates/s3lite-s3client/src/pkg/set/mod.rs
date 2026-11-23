@@ -13,4 +13,3 @@ mod string_set_visitor;
 pub use string_set::StringSet;
 pub use string_create::{create_string_set, new_string_set};
 
-use string_set_visitor::{StringSetVisitor};

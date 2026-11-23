@@ -1,10 +1,4 @@
-use crate::ldap_server::ber;
-use crate::ldap_server::ber::{El, cat, int, oct, seq, tlv};
 use std::collections::HashMap;
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use crate::ldap_server::fake::PAGING_OID;
 use crate::ldap_server::fake::decode_result::{bind_result, done, entry, message, norm_dn, paged, result, result_op, select};
 use crate::ldap_server::fake::Op;

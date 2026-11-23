@@ -1,5 +1,7 @@
 //! The HTTP half of the peer REST server: the calls that stream or run long (speed tests,
 //! replication backlog, network sink), against a running node.
+
+use crate::cmd::peer_rest_server::peer_log::peer_http_router;
 use super::server::TestServer;
 use crate::cmd::*;
 use axum::body::Body;

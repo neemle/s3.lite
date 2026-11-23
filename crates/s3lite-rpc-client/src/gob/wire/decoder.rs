@@ -1,9 +1,8 @@
 use anyhow::{Result, anyhow};
 use std::collections::HashMap;
 use std::io::Read;
-use serde_json::Value;
 use crate::gob::wire::Val;
-use crate::gob::wire::put_result::{list, read_message};
+use crate::gob::wire::put_result::read_message;
 use crate::gob::wire::def::Def;
 use crate::gob::wire::cursor::Cursor;
 

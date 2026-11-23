@@ -26,14 +26,9 @@ mod case;
 
 pub use zero_fill::check_with;
 
-use constants::{CANDIDATES};
-use probe::{Probe};
 use case::Case;
 use zero_fill::{check_eq, check_plain};
 
-use serde::de::{DeserializeOwned, Deserializer, Visitor};
-use serde::Serialize;
-use serde_json::{Value, json};
 
 all_types! {
     eq: [

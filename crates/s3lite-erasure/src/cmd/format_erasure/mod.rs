@@ -18,10 +18,6 @@ mod format_erasure;
 mod format_erasure_2;
 mod format_layout;
 
-pub(crate) use constants::{
-    FORMAT_BACKEND_ERASURE, FORMAT_BACKEND_ERASURE_SINGLE, FORMAT_ERASURE_VERSION_V1,
-    FORMAT_ERASURE_VERSION_V2, FORMAT_ERASURE_VERSION_V3,
-};
 pub use constants::{
     FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1,
     FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V2,
@@ -41,7 +37,6 @@ pub use format_erasure::{
     load_format_erasure_all, new_format_erasure_v3, quorum_unformatted_disks, save_format_erasure,
     should_init_erasure_disks,
 };
-pub(crate) use format_erasure::write_format_erasure;
 pub use format_erasure_2::{
     close_storage_disks, ec_drives_no_config, format_erasure_v3_check,
     get_format_erasure_in_quorum, init_format_erasure, init_storage_disks_with_errors,
@@ -49,4 +44,5 @@ pub use format_erasure_2::{
 };
 pub use format_layout::FormatLayout;
 
-use format_erasure_2::{host_warnings};
+#[cfg(test)]
+use format_erasure_2::host_warnings;

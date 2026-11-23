@@ -1,6 +1,6 @@
-use crate::common::{MULTI, SECRETS, clean, env_with, kvs};
+use crate::common::{MULTI, clean, env_with, kvs};
 use s3lite_config::internal::config;
-use s3lite_config::internal::config::{Config, KVS, ValueSource};
+use s3lite_config::internal::config::{Config, KVS};
 use std::collections::HashMap;
 
 pub(super) fn defaults() -> HashMap<String, KVS> {

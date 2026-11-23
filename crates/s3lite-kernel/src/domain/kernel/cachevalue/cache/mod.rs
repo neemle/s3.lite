@@ -16,6 +16,3 @@ pub use async_update_fn::AsyncUpdateFn;
 pub use cache::Cache;
 pub use cache_functions::{new, new_from_func};
 
-use cache_cfg::{CacheCfg};
-use fast_read::{FastRead};
-use cache_functions::{now_ms};

@@ -19,21 +19,17 @@ mod constants;
 mod default_key_store;
 
 pub use server_ctxt::init;
-pub(crate) use server_ctxt::{
-    build_server_ctxt, dns_refresh_interval, handle_common_args, is_valid_env_name,
-    new_config_dir, refresh_dns_cache, run_dns_cache, trim_export_prefix,
-};
-pub(crate) use env_handle::{
-    init_meta_prefix, init_sys_dirs, load_env_vars_from_files, pars_env_entry, read_from_secret,
-    server_handle_early_env_vars, server_handle_env_vars, srv_environ_from_file,
-    warn_legacy_env_names,
-};
-pub(crate) use handle_root::{
-    auto_generate_root_credentials, ensure_default_key, get_tls_config, handle_kms_config,
-    load_root_credentials,
-};
+pub(crate) use server_ctxt::{build_server_ctxt, handle_common_args, run_dns_cache};
+#[cfg(test)]
+pub(crate) use server_ctxt::{dns_refresh_interval, is_valid_env_name, new_config_dir, refresh_dns_cache, trim_export_prefix};
+pub(crate) use env_handle::{load_env_vars_from_files, server_handle_early_env_vars, server_handle_env_vars, warn_legacy_env_names};
+#[cfg(test)]
+pub(crate) use env_handle::{init_meta_prefix, init_sys_dirs, pars_env_entry, read_from_secret, srv_environ_from_file};
+pub(crate) use handle_root::{auto_generate_root_credentials, get_tls_config, handle_kms_config, load_root_credentials};
+#[cfg(test)]
+pub(crate) use handle_root::ensure_default_key;
 pub(crate) use env_kv::EnvKV;
 pub(crate) use default_key_store::DefaultKeyStore;
 
+#[cfg(test)]
 use handle_root::{check_root_credential_env, handle_public_i_ps_env, is_valid_xnet_url_endpoint};
-use constants::{DOCKER_SECRETS_DIR};

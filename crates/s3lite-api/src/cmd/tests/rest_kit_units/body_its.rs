@@ -1,20 +1,17 @@
+use crate::cmd::peer_rest_server::peer_log::failed_speed_test;
 use crate::cmd::*;
 use crate::cmd::tests::server::TestServer;
-use crate::cmd::rest_kit::routes::{Claim, RouteReq, RouteTable};
+use crate::cmd::rest_kit::routes::RouteTable;
 use crate::cmd::rest_kit;
-use crate::cmd::rest_kit::{
-    AdminCall, Frame, RestReq, StreamKind, StreamOut, json_line, keepalive_response, ok_json_line,
-    pump, stream_reply,
-};
+use crate::cmd::rest_kit::{AdminCall, Frame, StreamKind, StreamOut, keepalive_response, pump, stream_reply};
 use crate::pkg::policy;
 use anyhow::anyhow;
 use axum::body::Body;
 use axum::response::Response;
 use bytes::Bytes;
 use futures::FutureExt;
-use http::{Method, StatusCode};
+use http::Method;
 use s3lite_ctx::Ctx;
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;

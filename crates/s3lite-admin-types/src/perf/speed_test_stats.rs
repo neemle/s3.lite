@@ -1,6 +1,5 @@
 use crate::perf::nil_when::empty_when_nil;
 use crate::perf::nil_when::nil_when_empty;
-use std::time::Duration as StdDuration;
 use serde::{Deserialize, Serialize};
 use crate::perf::Timings;
 use crate::perf::SpeedTestStatServer;

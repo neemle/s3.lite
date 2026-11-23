@@ -1,10 +1,7 @@
 use crate::trace::go_bytes;
 use crate::trace::go_headers;
 use s3lite_time::Timestamp;
-use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use crate::internal::pubsub::Maskable;
 
 // TraceRequestInfo represents trace of http request
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

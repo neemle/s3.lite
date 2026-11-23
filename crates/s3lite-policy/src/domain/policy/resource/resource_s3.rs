@@ -1,11 +1,7 @@
 use crate::domain::policy::condition;
-use crate::domain::policy::gojson::marshal_string;
-use crate::domain::policy::types::{errorf, path_clean};
+use crate::domain::policy::types::errorf;
 use crate::prelude::Result;
-use std::collections::{BTreeSet, HashMap};
-use crate::domain::kernel::wildcard;
-use std::fmt;
-use std::ops::{Deref, DerefMut};
+use std::collections::HashMap;
 use crate::domain::policy::resource::constants::{ARN_PREFIX_TO_TYPE, RESOURCE_ARNS3, RESOURCE_ARNS3_TABLES, RESOURCE_ARN_ALL, UNKNOWN_ARN};
 use crate::domain::policy::resource::Resource;
 use crate::domain::policy::resource::ResourceSet;

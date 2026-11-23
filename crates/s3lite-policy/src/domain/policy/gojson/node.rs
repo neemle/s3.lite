@@ -1,4 +1,3 @@
-use std::fmt::Write as _;
 use crate::domain::policy::gojson::K;
 
 /// Node - a decoded JSON value and the byte range it occupied in the input (`start..end`).

@@ -1,8 +1,3 @@
-use crate::prelude::Result;
-use std::time::Duration;
-use crate::internal::config;
-use crate::internal::config::{KV, KVS};
-use crate::internal::event::target;
 
 // LegacyDatabaseTargetError reports a pre-KV database notification target
 // that cannot be migrated safely. It deliberately carries no configuration

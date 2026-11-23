@@ -10,8 +10,7 @@ mod log_once_fn;
 
 pub use constants::{DEFAULT_KVS, RRS, STANDARD};
 pub(crate) use constants::{
-    CLASS_RRS, CLASS_STANDARD, DEFAULT_RRS_PARITY, INLINE_BLOCK, INLINE_BLOCK_ENV, OPTIMIZE,
-    OPTIMIZE_ENV, RRS_ENV, SCHEME_PREFIX, STANDARD_ENV,
+    CLASS_RRS, CLASS_STANDARD, OPTIMIZE, SCHEME_PREFIX,
 };
 pub use storage_class::StorageClass;
 pub use config::Config;
@@ -21,4 +20,3 @@ pub use validate_parity::{
 };
 pub(crate) use log_once_fn::LogOnceFn;
 
-use constants::{KI_BYTE, LOG_ONCE_HOOK};

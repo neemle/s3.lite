@@ -15,10 +15,8 @@ pub use reduce_errs::{
     shuffle_disks_and_parts_metadata, shuffle_disks_and_parts_metadata_by_index,
     shuffle_parts_metadata, shuffle_with_dist,
 };
-pub(crate) use reduce_errs::reduce_quorum_errs;
 pub use shuffle_disks::{eval_disks, shuffle_disks};
 pub use version_source::VersionSource;
 pub use ignored_errs_list::IgnoredErrsList;
 pub use constants::OBJECT_OP_IGNORED_ERRS;
 
-use voted::{Voted};

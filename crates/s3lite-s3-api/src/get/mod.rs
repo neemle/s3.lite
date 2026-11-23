@@ -12,7 +12,5 @@ mod pipe_stream;
 
 pub(crate) use open_proxy::get_object;
 
-use gate::{Gate};
-use open_proxy::{after_first_block};
-use closing::{Closing};
-use pipe_stream::{PipeStream};
+#[cfg(test)]
+use open_proxy::after_first_block;

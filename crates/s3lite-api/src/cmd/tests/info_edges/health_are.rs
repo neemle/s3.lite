@@ -1,11 +1,14 @@
+use crate::cmd::admin_handlers::info_fetch::fetch_lambda_info;
+use crate::cmd::admin_handlers::info_fetch::fetch_logger_info;
+use crate::cmd::admin_handlers::info_fetch::get_kubernetes_info;
+use crate::cmd::admin_handlers::info_fetch::get_tls_info;
 use crate::cmd::*;
-use crate::internal::logger::target::loggertypes as types;
 use s3lite_testkit::ldap_server::fake::Server as LdapServer;
 use s3lite_urlkit as url;
 use crate::cmd::tests::admin_support::mark_healing;
 use crate::cmd::tests::server::TestServer;
 use crate::admin_types;
-use crate::internal::event::{EventTarget, TargetID};
+use crate::internal::event::EventTarget;
 use crate::internal::{kms, logger};
 use crate::internal::logger::LogSink;
 use s3lite_ctx::Ctx;

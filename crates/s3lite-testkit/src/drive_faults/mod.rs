@@ -16,4 +16,3 @@ pub use rule::Rule;
 pub use drive_faults::DriveFaults;
 pub(crate) use faulty_drive::FaultyDrive;
 
-use result::{Result};

@@ -1,7 +1,6 @@
 use base64::Engine as _;
 use crate::prelude::Result;
-use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 use std::any::Any;
 use s3lite_time::Timestamp;
 use anyhow::anyhow;

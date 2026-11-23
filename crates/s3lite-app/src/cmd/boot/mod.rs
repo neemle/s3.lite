@@ -27,10 +27,7 @@ pub(crate) use boot_warnings::BootWarnings;
 pub(crate) use app_runner::AppRunner;
 pub(crate) use boot_init::{build, wired};
 
-use obj::{Obj};
+#[cfg(test)]
 use boot_init::{boot_configuration, check_tls_consistency, console_surface_for, first_failed_self_test, first_start_spec, in_order};
-use config_init::{config_init_failure, init_server_config, new_http_server, new_object_layer, serve_http, set_node_names_hex, spawn_background_init, spawn_iam, until_read_healthy, verify_system_config, wait_for_quorum, warn_default_credentials};
-use init_bucket::{init_batch_jobs, init_bucket_services, init_server_client, warn_standard_parity};
-use stage::{Stage};
-use object_boot::{ObjectBoot};
-use constants::{DEFAULT_CONSOLE_DIR, FIRST_START_MESSAGE};
+#[cfg(test)]
+use object_boot::ObjectBoot;

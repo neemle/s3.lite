@@ -14,7 +14,3 @@ pub use faults::Faults;
 pub use answer_object::two_sites;
 pub use site_node::SiteNode;
 
-use faulty_backend::{FaultyBackend};
-use body::{Body};
-use answer_object::{accept_peers};
-use scratch::{Scratch};

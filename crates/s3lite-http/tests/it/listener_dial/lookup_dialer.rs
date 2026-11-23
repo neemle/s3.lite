@@ -2,7 +2,7 @@ use s3lite_http::internal::http as x;
 use anyhow::anyhow;
 use futures::FutureExt;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 use crate::listener_dial::listener_address::{base_dialer, lookup};

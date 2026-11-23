@@ -1,55 +1,469 @@
 {
- "schema": "cov-baseline/1",
- "crate": "s3lite-sio",
- "gate": 100,
- "lines": {
-  "covered": 583,
-  "total": 583,
+ "branches": {
+  "covered": 140,
   "percent": 100.0,
+  "total": 140,
   "uncovered": 0
+ },
+ "crate": "s3lite-sio",
+ "exempt": [],
+ "files": {
+  "crates/s3lite-sio/src/adapters/core.rs": {
+   "branches": [
+    9,
+    9
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    35,
+    35
+   ],
+   "regions": [
+    43,
+    43
+   ]
+  },
+  "crates/s3lite-sio/src/adapters/dare_reader.rs": {
+   "branches": [
+    17,
+    17
+   ],
+   "functions": [
+    6,
+    6
+   ],
+   "lines": [
+    65,
+    65
+   ],
+   "regions": [
+    78,
+    78
+   ]
+  },
+  "crates/s3lite-sio/src/adapters/dare_writer.rs": {
+   "branches": [
+    14,
+    14
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "lines": [
+    52,
+    52
+   ],
+   "regions": [
+    63,
+    63
+   ]
+  },
+  "crates/s3lite-sio/src/adapters/dec_core_impls.rs": {
+   "branches": [
+    27,
+    27
+   ],
+   "functions": [
+    11,
+    11
+   ],
+   "lines": [
+    104,
+    104
+   ],
+   "regions": [
+    125,
+    125
+   ]
+  },
+  "crates/s3lite-sio/src/adapters/mod.rs": {
+   "branches": [
+    3,
+    3
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    7,
+    7
+   ],
+   "regions": [
+    7,
+    7
+   ]
+  },
+  "crates/s3lite-sio/src/api/algorithm.rs": {
+   "branches": [
+    4,
+    4
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    25,
+    25
+   ],
+   "regions": [
+    36,
+    36
+   ]
+  },
+  "crates/s3lite-sio/src/api/constants.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    7,
+    7
+   ],
+   "regions": [
+    11,
+    11
+   ]
+  },
+  "crates/s3lite-sio/src/api/dst_buffer.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    11,
+    11
+   ],
+   "regions": [
+    16,
+    16
+   ]
+  },
+  "crates/s3lite-sio/src/api/encrypt_decrypt.rs": {
+   "branches": [
+    5,
+    5
+   ],
+   "functions": [
+    6,
+    6
+   ],
+   "lines": [
+    35,
+    35
+   ],
+   "regions": [
+    51,
+    51
+   ]
+  },
+  "crates/s3lite-sio/src/api/from_dare.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    17,
+    17
+   ],
+   "regions": [
+    25,
+    25
+   ]
+  },
+  "crates/s3lite-sio/src/api/mod.rs": {
+   "branches": [
+    5,
+    5
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    12,
+    12
+   ],
+   "regions": [
+    13,
+    13
+   ]
+  },
+  "crates/s3lite-sio/src/api/stream.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    14,
+    14
+   ],
+   "regions": [
+    20,
+    20
+   ]
+  },
+  "crates/s3lite-sio/src/api/stream_reader.rs": {
+   "branches": [
+    8,
+    8
+   ],
+   "functions": [
+    8,
+    8
+   ],
+   "lines": [
+    49,
+    49
+   ],
+   "regions": [
+    70,
+    70
+   ]
+  },
+  "crates/s3lite-sio/src/format/aead.rs": {
+   "branches": [
+    3,
+    3
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    13,
+    13
+   ],
+   "regions": [
+    18,
+    18
+   ]
+  },
+  "crates/s3lite-sio/src/format/cipher.rs": {
+   "branches": [
+    3,
+    3
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    11,
+    11
+   ],
+   "regions": [
+    15,
+    15
+   ]
+  },
+  "crates/s3lite-sio/src/format/config.rs": {
+   "branches": [
+    4,
+    4
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    16,
+    16
+   ],
+   "regions": [
+    23,
+    23
+   ]
+  },
+  "crates/s3lite-sio/src/format/constants.rs": {
+   "branches": [
+    5,
+    5
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    18,
+    18
+   ],
+   "regions": [
+    26,
+    26
+   ]
+  },
+  "crates/s3lite-sio/src/format/dec_core.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    7,
+    7
+   ],
+   "regions": [
+    10,
+    10
+   ]
+  },
+  "crates/s3lite-sio/src/format/enc_core.rs": {
+   "branches": [
+    10,
+    10
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "lines": [
+    37,
+    37
+   ],
+   "regions": [
+    52,
+    52
+   ]
+  },
+  "crates/s3lite-sio/src/format/io_size.rs": {
+   "branches": [
+    4,
+    4
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    17,
+    17
+   ],
+   "regions": [
+    24,
+    24
+   ]
+  },
+  "crates/s3lite-sio/src/format/mod.rs": {
+   "branches": [
+    8,
+    8
+   ],
+   "functions": [
+    7,
+    7
+   ],
+   "lines": [
+    16,
+    16
+   ],
+   "regions": [
+    19,
+    19
+   ]
+  },
+  "crates/s3lite-sio/src/format/settings.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    5,
+    5
+   ]
+  },
+  "crates/s3lite-sio/src/format/sio_error.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    5,
+    5
+   ],
+   "regions": [
+    8,
+    8
+   ]
+  },
+  "crates/s3lite-sio/src/format/sioutil.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    6,
+    6
+   ],
+   "regions": [
+    9,
+    9
+   ]
+  }
  },
  "functions": {
   "covered": 80,
-  "total": 80,
   "percent": 100.0,
+  "total": 80,
   "uncovered": 0
  },
+ "gate": 100,
+ "inline_test_modules": 0,
+ "lines": {
+  "covered": 583,
+  "percent": 100.0,
+  "total": 583,
+  "uncovered": 0
+ },
+ "measured": "2026-11-18",
+ "mode": "pkg",
  "regions": {
   "covered": 767,
+  "percent": 100.0,
   "total": 767,
-  "percent": 100.0,
   "uncovered": 0
  },
- "branches": {
-  "covered": 140,
-  "total": 140,
-  "percent": 100.0,
-  "uncovered": 0
- },
- "files": {
-  "crates/s3lite-sio/src/adapters.rs": {
-   "lines": [263, 263],
-   "functions": [28, 28],
-   "regions": [316, 316],
-   "branches": [70, 70]
-  },
-  "crates/s3lite-sio/src/api.rs": {
-   "lines": [170, 170],
-   "functions": [29, 29],
-   "regions": [242, 242],
-   "branches": [28, 28]
-  },
-  "crates/s3lite-sio/src/format.rs": {
-   "lines": [150, 150],
-   "functions": [23, 23],
-   "regions": [209, 209],
-   "branches": [42, 42]
-  }
- },
- "exempt": [],
- "inline_test_modules": 0,
- "unwrap_expect": 2,
+ "schema": "cov-baseline/1",
  "tool": "cargo-llvm-cov 0.9.1 (stable toolchain, RUSTC_BOOTSTRAP=1 --branch)",
- "mode": "pkg",
- "measured": "2026-11-18"
+ "unwrap_expect": 2
 }

@@ -30,9 +30,3 @@ pub use format_marshaler::{field_index, fold_eq, marshaler_err};
 pub use json_err::JsonErr;
 pub use dec::Dec;
 
-use sr::{SR};
-use rune_quote::{bad_at, has_escaped_utf16_prefix, invalid_escape};
-use format_marshaler::{format_g, pointer_token};
-use frame::{Frame};
-use sc::{Sc};
-use constants::{MAX_DEPTH};

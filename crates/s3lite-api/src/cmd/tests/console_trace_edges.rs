@@ -1,5 +1,7 @@
 //! The log and the trace streams of the admin API: what a log kind asks for, the encoder of the console log, the trace
 //! filters, and the streams of a server whose subscribers are used up.
+
+use crate::cmd::admin_handlers::object_perf::spawn_console_encoder;
 use super::server::TestServer;
 use crate::admin_types;
 use crate::admin_types::logger::log;

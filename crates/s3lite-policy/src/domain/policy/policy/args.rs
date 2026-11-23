@@ -1,15 +1,7 @@
-use crate::domain::policy::policy::Decision::*;
-use anyhow::anyhow;
-use crate::domain::policy::constants_gen::default_policies;
-use crate::domain::policy::decode::{DocumentDecoder, policy_from_json, policy_from_node};
-use crate::domain::policy::gojson::{Dec, Node, decode_first, unmarshal_node};
-use crate::domain::policy::statement::Statement;
-use crate::domain::policy::types::{ALLOW, Action, DENY, ID, errorf};
-use crate::prelude::Result;
+use crate::domain::policy::types::Action;
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use crate::domain::kernel::set;
-use std::io::Read;
 use crate::domain::policy::policy::get_policies_from_claims;
 
 /// Args - arguments to policy to check whether it is allowed. The JSON form (Go json tags) is what is sent to OPA and

@@ -4,4 +4,3 @@
 mod lookup_are;
 mod sts_duration;
 
-use lookup_are::{claim_cfg, lookup};

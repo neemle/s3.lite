@@ -1,16 +1,8 @@
 use crate::pkg::net as xnet;
 use anyhow::anyhow;
-use crate::prelude::{Error, Result};
+use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-use crate::internal::{event, logger, once, store};
 use std::path::Path;
-use s3lite_logger::internal::store::Store;
-use s3lite_ctx::Ctx;
-use crate::internal::event::target::format::log_message;
-use crate::internal::event::target::mqtt::STORE_PREFIX;
-use crate::internal::event::target::outcome::deliver_stored;
-use std::time::Duration;
 #[cfg(feature = "nats")]
 use crate::internal::event::target::nats::nats_servers::nats_block;
 #[cfg(feature = "nats")]

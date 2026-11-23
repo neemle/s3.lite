@@ -117,20 +117,8 @@ pub use unsupported_metadata::UnsupportedMetadata;
 pub use pre_condition_failed::PreConditionFailed;
 pub use replication_permission_check::ReplicationPermissionCheck;
 
-use object_err::{anyhow_source, bucket_err_rules, object_err_rules, quorum_err_rules};
-use object_err_builder::{ObjectErrBuilder};
-use object_err_rule::{ObjectErrRule};
-use constants::{OBJECT_ERR_RULES};
 
-use crate::cmd::object_api_datatypes::ObjectInfo;
-use crate::cmd::storage_errors::StorageError;
-use crate::domain::types::erasure_errors::ErasureError;
-use crate::domain::types::typed_errors::{PeerError, RequestError};
-use crate::prelude::Error;
-use s3lite_kernel::domain::kernel::miscutil::unwrap_all;
-use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, decode_dir_object};
-use serde::{Deserialize, Serialize};
-use s3lite_errkit::Shared;
+use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use crate::reloc::erasure::DataMovementError;
 
 // InsufficientWriteQuorum storage cannot satisfy quorum for write operation.

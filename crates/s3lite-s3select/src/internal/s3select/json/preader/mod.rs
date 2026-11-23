@@ -13,8 +13,5 @@ mod constants;
 pub(crate) use p_reader::PReader;
 pub(crate) use queue_item::QueueItem;
 pub(crate) use next_read::{new_p_reader, next_split};
-pub(crate) use constants::{JSON_SPLIT_SIZE, MAX_CHARS_PER_RECORD};
+pub(crate) use constants::JSON_SPLIT_SIZE;
 
-use shared_rc::{SharedRC};
-use splitter::{Splitter};
-use block_parser::{BlockParser};

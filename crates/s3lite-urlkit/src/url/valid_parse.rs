@@ -1,7 +1,5 @@
-use crate::escape::{Mode, escape, should_escape, unescape};
-use crate::values::{Values, parse_query_partial};
+use crate::escape::{Mode, should_escape, unescape};
 use anyhow::{Result, anyhow};
-use std::fmt;
 use crate::url::Userinfo;
 use crate::url::URL;
 

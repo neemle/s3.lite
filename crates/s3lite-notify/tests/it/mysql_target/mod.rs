@@ -11,7 +11,3 @@ mod packet_answer;
 mod refused_an;
 mod reply;
 
-use behaviour::{Behaviour};
-use mysql::{Mysql};
-use packet_answer::{args_for, quiet, serve, target_for};
-use reply::{Reply};

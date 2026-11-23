@@ -13,7 +13,3 @@ mod zstd_reader;
 
 pub(crate) use zstd_reader::ZstdReader;
 
-use constants::{FCS_UNKNOWN, MAX_COMPRESSED_BLOCK, MAX_DECODED, MAX_WINDOW, MIN_WINDOW};
-use other_libzstd::{libzstd_header, other, zstd_err};
-use frame::{Frame};
-use hdr::{Hdr};

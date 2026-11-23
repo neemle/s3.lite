@@ -1,9 +1,4 @@
-use crate::cmd::*;
-use crate::cmd::rest_kit::{AdminCall, AdminErr, AdminResult};
-use crate::internal::config;
 use crate::admin_types;
-use crate::pkg::{ldap, policy};
-use crate::s3_client::pkg::set;
 
 /// The identity providers whose configs the admin API serves.
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -1,4 +1,3 @@
-use std::fmt::Write as _;
 
 /// ScanErr - why the scanner stopped.
 #[derive(Debug)]

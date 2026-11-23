@@ -9,7 +9,3 @@ mod replicate_object;
 mod scripted_target;
 mod unencodable;
 
-use constants::{ACCESS_DENIED, VERSIONING_ENABLED};
-use target_that::{metrics_when, replicating_pair};
-use scripted_target::{ScriptedTarget};
-use unencodable::{Unencodable};

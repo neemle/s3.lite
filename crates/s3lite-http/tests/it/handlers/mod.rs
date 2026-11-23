@@ -7,6 +7,3 @@ mod policy_listed;
 mod host_keeps;
 mod src;
 
-use policy::{Policy};
-use req::{Req};
-use policy_listed::{lines, proxied, request, upstream};

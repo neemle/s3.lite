@@ -1,15 +1,14 @@
 use anyhow::anyhow;
-use crate::prelude::{Error, Result};
-use std::sync::{Arc, LazyLock};
+use crate::prelude::Result;
+use std::sync::Arc;
 use std::time::Duration;
 use std::future::Future;
 use std::io::{Read, Write};
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::Ordering;
 use futures::FutureExt;
 use tokio_util::sync::CancellationToken;
 use crate::domain::kernel::bpool;
 use s3lite_sysio::disk;
-use s3lite_rt::io::IoCloser;
 use crate::internal::ioutil::ioutil::IoWriteCloser;
 use crate::internal::ioutil::ioutil::read_chunk::{read_chunk, write_chunk};
 use crate::internal::ioutil::ioutil::constants::{DEADLINE_WORK_PANICS, MAX_DEADLINE_WORK_PANIC_STACKS, O_DIRECT_POOL_MEDIUM};

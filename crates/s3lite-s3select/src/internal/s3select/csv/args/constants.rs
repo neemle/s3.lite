@@ -1,7 +1,3 @@
-use anyhow::anyhow;
-use crate::prelude::Result;
-use serde::Deserialize;
-use crate::internal::s3select::xmldecode::{Decoder, Token, XmlErr};
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

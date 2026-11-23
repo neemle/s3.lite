@@ -4,4 +4,4 @@
 mod lock_resource;
 mod writer_listing;
 
-use lock_resource::{args, listing_args, listing_source, locker, read_lock, token, write_lock};
+use lock_resource::locker;

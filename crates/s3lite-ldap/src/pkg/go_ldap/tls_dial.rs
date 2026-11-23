@@ -1,12 +1,8 @@
-use std::fmt;
 use anyhow::{Result, anyhow};
 use std::sync::Arc;
 use std::time::Duration;
-use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{DigitallySignedStruct, SignatureScheme};
+use rustls::pki_types::ServerName;
 use crate::pkg::go_ldap::constants_scope::{ERROR_NETWORK, LDAP_RESULT_CONNECT_ERROR};
 use crate::pkg::go_ldap::error_fold::{decode_ber_value, hex_byte, new_error, strip_leading_and_trailing_spaces};
 use crate::pkg::go_ldap::AttributeTypeAndValue;
@@ -178,7 +174,7 @@ pub(crate) fn connect_any(addrs: &[SocketAddr], timeout: Option<Duration>) -> Re
 }
 
 // takePlain - the TCP socket of a connection that is not encrypted yet.
-pub(super) fn take_plain(stream: Option<ConnStream>) -> Result<TcpStream> {
+pub(crate) fn take_plain(stream: Option<ConnStream>) -> Result<TcpStream> {
     match stream {
         Some(ConnStream::Plain(stream)) => Ok(stream),
         Some(ConnStream::Tls(_)) => Err(new_error(ERROR_NETWORK, "ldap: already encrypted")),
@@ -186,7 +182,7 @@ pub(super) fn take_plain(stream: Option<ConnStream>) -> Result<TcpStream> {
     }
 }
 
-pub(super) fn tls_wrap(tcp: TcpStream, host: &str, config: Arc<rustls::ClientConfig>) -> Result<ConnStream> {
+pub(crate) fn tls_wrap(tcp: TcpStream, host: &str, config: Arc<rustls::ClientConfig>) -> Result<ConnStream> {
     let name = ServerName::try_from(host.to_string()).map_err(|error| new_error(ERROR_NETWORK, format!("ldap: invalid TLS server name {:?}: {}", host, error)))?;
     let connection = rustls::ClientConnection::new(config, name).expect("a client configuration of this crate accepts a valid server name");
     let mut stream = rustls::StreamOwned::new(connection, tcp);

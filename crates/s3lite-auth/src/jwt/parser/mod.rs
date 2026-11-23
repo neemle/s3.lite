@@ -23,4 +23,3 @@ pub use parse_unverified::parse_unverified_map_claims;
 pub use standard_claims::StandardClaims;
 pub use map_claims::MapClaims;
 
-use claims_token::{borrow_hasher_bufs, claim_number, claim_string, decode_unverified_parts, find_signer, malformed_token, split_signature, split_token, truncated_token, verify_hmac};

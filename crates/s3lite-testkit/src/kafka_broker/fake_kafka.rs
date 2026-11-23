@@ -1,6 +1,5 @@
 use std::sync::{Arc, Mutex};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use crate::kafka_broker::BrokerSettings;
 use crate::kafka_broker::ProducedMessage;

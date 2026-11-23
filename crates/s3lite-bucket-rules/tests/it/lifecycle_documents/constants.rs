@@ -1,8 +1,3 @@
-use crate::common::*;
-use s3lite_bucket_rules::internal::bucket::lifecycle::*;
-use s3lite_bucket_rules::internal::bucket::object::lock;
-use s3lite_time::Timestamp;
-use std::collections::HashMap;
 
 pub(super) const EXPIRE: &str = "<Expiration><Days>5</Days></Expiration>";
 

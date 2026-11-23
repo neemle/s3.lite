@@ -1,10 +1,6 @@
-use crate::common::scratch;
-use s3lite_config::pkg::quick;
-use serde::{Deserialize, Serialize, de};
-use serde::de::{DeserializeOwned, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
-use std::collections::BTreeMap;
+use serde::{Deserialize, de};
+use serde::de::{Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use std::fmt;
-use std::sync::Arc;
 
 /// A visitor that accepts whatever shape the document has.
 pub(super) struct Any;

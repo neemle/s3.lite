@@ -1,14 +1,8 @@
-use crate::pkg::net as xnet;
-use s3lite_logger::internal::store::Store;
-use anyhow::anyhow;
 use crate::prelude::Result;
-use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
 use crate::internal::{event, logger, once, store};
 use crate::internal::event::target::{deliver_stored, log_message};
-use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use crate::internal::event::target::mqtt::MQTTArgs;
 #[cfg(feature = "mqtt")]
 use crate::internal::event::target::mqtt::MQTTClient;

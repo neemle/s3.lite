@@ -1,9 +1,6 @@
-use s3lite_time::Timestamp;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use crate::info::Disk;
 use crate::heal::HealScanMode;
 use crate::heal::constants::{HEAL_DEEP_SCAN, HEAL_NORMAL_SCAN};
 

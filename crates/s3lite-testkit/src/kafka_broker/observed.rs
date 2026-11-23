@@ -1,7 +1,3 @@
-use std::sync::{Arc, Mutex};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
-use tokio::task::JoinHandle;
 use crate::kafka_broker::ProducedMessage;
 
 #[derive(Default)]

@@ -1,8 +1,5 @@
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use crate::internal::auth;
-use s3lite_ctx::Ctx;
 use crate::internal::logger::reqinfo::KeyVal;
 use crate::internal::logger::reqinfo::ReqInfo;
 

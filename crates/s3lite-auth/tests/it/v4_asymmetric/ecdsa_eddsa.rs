@@ -1,9 +1,8 @@
 use s3lite_auth::jwt_v4 as jwt;
 use crate::common::b64;
-use crate::keys::{ec_private, ec_public, ec_xy, ed_sk, p256_sk, p384_sk, rsa_a, rsa_b};
-use s3lite_auth::jwt_v4::{EcdsaPublicKey, PublicKey, SigningMethod, crypto};
+use crate::keys::{ec_private, ec_public, ec_xy, ed_sk, rsa_a};
+use s3lite_auth::jwt_v4::{EcdsaPublicKey, PublicKey};
 use std::any::Any;
-use std::sync::Arc;
 use crate::v4_asymmetric::constants::SIGNING;
 use crate::v4_asymmetric::rsa_ecdsa::method;
 

@@ -1,4 +1,3 @@
-use std::fmt::Write as _;
 
 /// format_g - strconv 'g' with the shortest digits: %e when the exponent is < -4 or >= 6 (the shortest form uses
 /// precision 6 for this decision), else %f.

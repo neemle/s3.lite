@@ -12,11 +12,3 @@ mod failing_sink;
 mod memory_shards;
 mod failing_source;
 
-use constants::{BLOCK, SHARD, TOTAL};
-use that_are::{encoded_to_memory, erasure, memory_writers, payload, serving, shards_of};
-use behaviour::{Behaviour};
-use scripted::{Scripted};
-use shelf::{Shelf};
-use failing_sink::{FailingSink};
-use memory_shards::{MemoryShards};
-use failing_source::{FailingSource};

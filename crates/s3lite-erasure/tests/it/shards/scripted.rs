@@ -1,15 +1,6 @@
-use crate::common::*;
-use s3lite_types::cmd::StorageError as SE;
-use s3lite_erasure::cmd::{
-    DecodeRange, DecodeRequest, EncodeSink, Erasure, ReadAt, ReadPlan, ReaderAtShared,
-    ShardFileSpec, ShardIo, ShardWriter, close_bitrot_writers, new_bitrot_writer, new_erasure,
-    new_streaming_bitrot_writer_buffer,
-};
-use s3lite_types::domain::types::{ErasureError, RequestError};
-use std::pin::Pin;
+use s3lite_erasure::cmd::ReadAt;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
-use std::task::{Context, Poll};
+use std::sync::Arc;
 use crate::shards::behaviour::Behaviour;
 
 pub(super) struct Scripted {

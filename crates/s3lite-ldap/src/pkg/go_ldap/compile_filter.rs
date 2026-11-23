@@ -1,12 +1,4 @@
-use std::fmt;
-use anyhow::{Result, anyhow};
-use std::sync::Arc;
-use std::time::Duration;
-use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{DigitallySignedStruct, SignatureScheme};
+use anyhow::Result;
 use crate::pkg::go_ldap::constants_application::{FILTER_AND, FILTER_NOT, FILTER_OR};
 use crate::pkg::go_ldap::error_fold::hexval;
 use crate::pkg::go_ldap::decode_enc::{close_paren, decode_rune, enc_octets, filter_err};
@@ -87,7 +79,7 @@ fn compile_simple_filter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
 }
 
 // decodeEscapedSymbols: "\xx" hex escapes (go-ldap filter.go decodeEscapedSymbols). Everything else is copied bytewise.
-pub(super) fn decode_escaped_symbols(source: &str) -> Result<Vec<u8>> {
+pub(crate) fn decode_escaped_symbols(source: &str) -> Result<Vec<u8>> {
     let bytes = source.as_bytes();
     let mut buffer: Vec<u8> = Vec::with_capacity(bytes.len());
     let mut i = 0usize;

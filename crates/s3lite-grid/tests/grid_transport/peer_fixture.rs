@@ -1,11 +1,5 @@
 use s3lite_grid::internal::grid::*;
-use futures::future::BoxFuture;
-use s3lite_ctx::Ctx;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::sync::mpsc;
 use crate::ping_connect::{peer_manager, should_connect};
 
 // A manager that is the server side for a peer that dials it, behind a real HTTP server.

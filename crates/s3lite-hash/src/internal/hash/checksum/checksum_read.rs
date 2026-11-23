@@ -1,14 +1,8 @@
 use base64::Engine as _;
 use crate::internal::headers as xhttp;
-use crate::prelude::{Error, Result};
-use sha2::digest::{DynDigest, InvalidBufferSize};
+use crate::prelude::Error;
 use tokio_util::sync::CancellationToken;
-use crate::internal::hash::sha256;
-use crate::internal::hash::errors::ChecksumMismatch;
-use anyhow::anyhow;
 use std::collections::HashMap;
-use crate::internal::hash::crc::CRC64_TABLE;
-use crate::internal::hash::reader::ERR_INVALID_CHECKSUM;
 use crate::internal::hash::checksum::LogIfFn;
 use crate::internal::hash::checksum::constants::{CHECKSUM_CRC32, CHECKSUM_CRC32_C, CHECKSUM_CRC64_NVME, CHECKSUM_FULL_OBJECT, CHECKSUM_INCLUDES_MULTIPART, CHECKSUM_INVALID, CHECKSUM_MULTIPART, CHECKSUM_NONE, CHECKSUM_SHA1, CHECKSUM_SHA256, LOG_IF_HOOK};
 use crate::internal::hash::checksum::ChecksumType;

@@ -1,6 +1,4 @@
 use s3lite_grid::internal::grid::*;
-use s3lite_msgp as msgp;
-use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 use crate::constants::T_EXT;
 

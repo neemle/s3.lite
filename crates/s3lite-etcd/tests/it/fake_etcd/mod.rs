@@ -19,12 +19,3 @@ mod lock_method;
 
 pub use fake_etcd::FakeEtcd;
 
-use constants::{DELETE, PUT};
-use cluster::{Cluster};
-use shared::{Shared};
-use services::{Services};
-use free_lock::{free_address, lock_when_free, matches, wait_until_listening};
-use lock_request::{LockRequest};
-use lock_response::{LockResponse};
-use lock_server::{LockServer};
-use lock_method::{LockMethod};

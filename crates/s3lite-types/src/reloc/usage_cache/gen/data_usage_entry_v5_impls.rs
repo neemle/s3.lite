@@ -1,8 +1,6 @@
 use crate::reloc::usage_cache::DataUsageEntryV5;
-use crate::prelude::{Error, Result};
+use crate::prelude::Result;
 use crate::reloc::usage_cache::msgp;
-use std::collections::HashMap;
-use crate::reloc::msgp_read::{read_field, read_map_fields};
 use crate::reloc::usage_cache::r#gen::read_usage::{usage_read_children, usage_tuple_header};
 
 impl DataUsageEntryV5 {

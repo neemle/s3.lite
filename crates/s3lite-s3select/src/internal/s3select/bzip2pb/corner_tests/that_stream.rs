@@ -1,9 +1,4 @@
-use crate::internal::s3select::bzip2pb::bitstream::{
-    BLOCK_MAGIC, BitWriter, EOS_MAGIC, find_trailing_magic_and_crc, scan, shift_right,
-};
-use crate::internal::s3select::bzip2pb::scanner::Scanner;
-use crate::internal::s3select::bzip2pb::Bzip2Reader;
-use std::io::{Cursor, Read};
+use crate::internal::s3select::bzip2pb::bitstream::{BLOCK_MAGIC, EOS_MAGIC, scan, shift_right};
 use crate::internal::s3select::bzip2pb::corner_tests::constants::ODD_EQUAL;
 use crate::internal::s3select::bzip2pb::corner_tests::block_stream::{decode, error_of};
 

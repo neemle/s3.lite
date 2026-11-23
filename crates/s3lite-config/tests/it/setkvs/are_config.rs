@@ -1,8 +1,7 @@
 use crate::common::{MULTI, SECRETS, clean, env_with, kvs};
 use s3lite_config::internal::config;
-use s3lite_config::internal::config::{Config, KVS, ValueSource};
+use s3lite_config::internal::config::{Config, ValueSource};
 use std::collections::HashMap;
-use crate::setkvs::kvs_keys::defaults;
 
 #[test]
 fn available_targets_merge_store_and_env() {

@@ -1,15 +1,9 @@
 use crate::common::*;
 use s3lite_types::cmd::StorageError as SE;
 use s3lite_erasure::cmd::{
-    FormatLayout, check_format_erasure_value, check_format_erasure_values, close_storage_disks,
-    count_errs, ec_drives_no_config, format_erasure_migrate, format_erasure_migrate_v1_to_v2,
-    format_erasure_v3_check, format_get_backend_erasure_version, get_format_erasure_in_quorum,
-    init_format_erasure, load_format_erasure, load_format_erasure_all, new_format_erasure_v3,
-    new_heal_format_sets, quorum_unformatted_disks, save_format_erasure,
-    should_init_erasure_disks,
+    check_format_erasure_values, close_storage_disks, format_erasure_migrate, format_erasure_migrate_v1_to_v2, format_get_backend_erasure_version, load_format_erasure, new_format_erasure_v3,
+    new_heal_format_sets, save_format_erasure,
 };
-use s3lite_testkit::catch_panic;
-use std::collections::HashSet;
 use crate::format::format_drive::{some, tmpdir, write_format};
 use crate::format::burning_host::BurningHost;
 use crate::format::one_drive::OneDrive;

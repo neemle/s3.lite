@@ -1,6 +1,4 @@
-use crate::escape::{Mode, escape, should_escape, unescape};
-use crate::values::{Values, parse_query_partial};
-use anyhow::{Result, anyhow};
+use crate::escape::{Mode, escape};
 use std::fmt;
 
 /// Userinfo is the username and the optional password of a URL.

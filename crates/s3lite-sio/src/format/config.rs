@@ -1,5 +1,3 @@
-use crate::prelude::Result;
-use aes_gcm::aead::{Aead, KeyInit, Payload};
 use crate::format::constants::{ERR_INVALID_KEY_SIZE, ERR_UNSUPPORTED_VERSION, VERSION10, VERSION20};
 use crate::format::SioError;
 use crate::format::default_ciphers;

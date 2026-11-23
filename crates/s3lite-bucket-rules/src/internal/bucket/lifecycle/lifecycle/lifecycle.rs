@@ -1,18 +1,14 @@
 use crate::internal::http as xhttp;
 use s3lite_time::Timestamp;
 use crate::internal::bucket::lifecycle::error::{
-    XmlDecoder, XmlEncoder, XmlMarshaler, XmlName, XmlStartElement, XmlUnmarshaler, errorf,
-    xml_marshal, xml_new_decoder, xml_start,
+    XmlDecoder, XmlEncoder, XmlMarshaler, XmlName, XmlStartElement, XmlUnmarshaler,
+    xml_marshal, xml_start,
 };
 use crate::internal::bucket::lifecycle::rule::{DISABLED, Rule};
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::io::Read;
 use crate::internal::bucket::object::lock;
-use crate::internal::bucket::replication;
-use chrono::{TimeZone, Utc};
 use crate::internal::bucket::lifecycle::lifecycle::lifecycle_event::{collect_rule_events, err_lifecycle_bucket_locked, err_lifecycle_duplicate_id, err_lifecycle_no_rule, err_lifecycle_too_many_rules, is_zero_time, parse_lifecycle_config, restored_expiry_event, rule_covers_prefix, rule_is_active, zero_time};
 use crate::internal::bucket::lifecycle::lifecycle::earliest_event::{earliest_event, set_header};
 use crate::internal::bucket::lifecycle::lifecycle::constants::{DELETE_ACTION, DELETE_ALL_VERSIONS_ACTION, DELETE_VERSION_ACTION, DEL_MARKER_DELETE_ALL_VERSIONS_ACTION, TRANSITION_ACTION, TRANSITION_VERSION_ACTION};

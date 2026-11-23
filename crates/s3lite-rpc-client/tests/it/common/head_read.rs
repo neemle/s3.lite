@@ -6,7 +6,6 @@ use s3lite_grid::internal::grid::{
 use s3lite_http::internal::http::{ConnSettings, RoundTripper};
 use s3lite_rpc_client::cmd::{StorageRESTClient, new_storage_rest_client};
 use s3lite_rpc_client::RpcClientHost;
-use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;

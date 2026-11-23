@@ -1,5 +1,3 @@
-use crate::internal::s3select::comperr::CompErr;
-use std::io::Read;
 
 pub(super) const MAGIC: u32 = 0x184D2204;
 

@@ -1,23 +1,6 @@
-use crate::*;
 use s3lite_service_core::internal::http as xhttp;
-use s3lite_rpc_proto::cmd::AuthTokenError;
-use std::collections::HashMap;
-use s3lite_service_core::cmd::{
-    ObjRef, ReqHead, check_bucket_delete_metadata, get_default_opts, get_opts, invalid_argument,
-    is_replica_trusted, is_trusted_replication, parse_bool_header, parse_sse_customer_request,
-};
-use s3lite_ports::cmd::ObjectOptions;
-use anyhow::{Result, anyhow};
-use s3lite_kernel::domain::kernel::objnames::is_dir_object;
+use anyhow::Result;
 use s3lite_time::Timestamp;
-use s3lite_ctx::Ctx;
-use chrono::{DateTime, Utc};
-use s3lite_crypto::internal::crypto::Type;
-use std::sync::Arc;
-use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;
-use s3lite_crypto::internal::crypto;
-use s3lite_hash::internal::hash;
-use s3lite_s3client::pkg::encrypt;
 use crate::object_api_options::parse_source_time;
 
 /// The timestamps and the ETag a trusted replication source sends along with a write (all empty otherwise).

@@ -1,12 +1,5 @@
-use std::fmt;
-use anyhow::{Result, anyhow};
-use std::sync::Arc;
-use std::time::Duration;
 use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{DigitallySignedStruct, SignatureScheme};
+use std::net::TcpStream;
 
 /// ConnStream - the transport below a Conn: plain TCP or TLS over TCP.
 pub(super) enum ConnStream {

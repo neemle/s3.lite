@@ -1,6 +1,5 @@
 use s3lite_policy::domain::policy::condition::*;
-use crate::common::{bool_func, cv};
-use std::collections::HashMap;
+use crate::common::cv;
 
 pub(super) fn strs(values: &[&str]) -> ValueSet {
     new_value_set(values.iter().map(|value_set| new_string_value(value_set)))

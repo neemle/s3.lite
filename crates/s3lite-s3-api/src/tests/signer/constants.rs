@@ -1,6 +1,3 @@
-use s3lite_time::Timestamp;
-use hmac::{Hmac, Mac};
-use sha2::{Digest, Sha256};
 
 pub const SIGN_V4_ALGORITHM: &str = "AWS4-HMAC-SHA256";
 

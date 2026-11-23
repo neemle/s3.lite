@@ -4,4 +4,3 @@
 mod stream_an;
 mod block_writer;
 
-use stream_an::{filter, read_to_end};

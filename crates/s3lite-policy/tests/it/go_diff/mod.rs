@@ -14,6 +14,3 @@ mod op_static;
 mod policy_engine;
 mod res;
 
-use args_canon::{bp_args_of, check_decisions, check_marshal, cond_map, expect_one_of, fixture, guard, op_merge, op_policy, outcome, string_field, strings};
-use op_static::{run_case};
-use res::{Res};

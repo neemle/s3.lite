@@ -1,7 +1,4 @@
-use crate::tests::fake::{Fake, Req, Resp};
-use md5::Digest;
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use crate::tests::fake::{Req, Resp};
 use crate::tests::memstore::State;
 use crate::tests::memstore::Stored;
 use crate::tests::memstore::object_put::{md5_hex, method_not_allowed, parse_range, xml_tag};

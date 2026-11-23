@@ -18,7 +18,7 @@ mod bitrot_verifier;
 mod bitrot_stream_spec;
 mod data_movement_error;
 
-pub(crate) use constants::{BITROT_ALGORITHMS, ERASURE_ALGORITHM, TIER_FVID, TIER_FV_MARKER, TIER_SKIP_FVID};
+pub(crate) use constants::{ERASURE_ALGORITHM, TIER_FVID, TIER_FV_MARKER, TIER_SKIP_FVID};
 pub use constants::{
     BLAKE2B512, DEFAULT_BITROT_ALGORITHM, HIGHWAY_HASH256, HIGHWAY_HASH256_S,
     MAGIC_HIGHWAY_HASH256_KEY, SHA256, TIME_SENTINEL1970, VERSION_PURGE_STATUS_KEY,
@@ -43,4 +43,3 @@ pub use bitrot_verifier::BitrotVerifier;
 pub use bitrot_stream_spec::BitrotStreamSpec;
 pub use data_movement_error::DataMovementError;
 
-use bitrot_verify::{unsupported_bitrot_algorithm};

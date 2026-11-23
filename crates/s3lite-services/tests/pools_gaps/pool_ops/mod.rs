@@ -6,5 +6,3 @@ mod that_pool;
 mod object_copy;
 mod an_that;
 
-use that_pool::{tags_in};
-use object_copy::{batch, named, spec_of};

@@ -6,5 +6,3 @@ mod call_counted;
 mod slow_meta;
 mod reentrant;
 
-use slow_meta::{SlowMeta};
-use reentrant::{Reentrant};

@@ -1,11 +1,4 @@
-use crate::pkg::go_ldap::*;
 use crate::pkg::go_ldap as goldap;
-use anyhow::anyhow;
-use crate::prelude::Result;
-use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
-use std::fmt;
-use std::time::Duration;
 use crate::pkg::ldap::constants::{ATTR_DELIMITER, CONFIG_OK, CONNECTION_PARAM_MISCONFIGURED, CONNECTIVITY_ERROR, CONNECT_SUGGESTION, DN_DELIMITER, GROUP_SEARCH_PARAMS_MISCONFIGURED, LOOKUP_BIND_ERROR, USER_SEARCH_PARAMS_MISCONFIGURED};
 use crate::pkg::ldap::dn_search::{failure, lookup_bind_failure, parse_base_d_ns, split_and_trim};
 use crate::pkg::ldap::validate_dn::{check_for_dn_overlaps, compile_filter_expression, validate_attributes};

@@ -29,4 +29,3 @@ pub use kafka_args_sasl::KafkaArgsSASL;
 pub use kafka_args_producer::KafkaArgsProducer;
 pub use kafka_target::KafkaTarget;
 
-use kafka_conn::{kafka_block, offline_if_kafka_conn, producer_config};

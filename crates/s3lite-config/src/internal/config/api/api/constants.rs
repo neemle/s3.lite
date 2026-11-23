@@ -1,9 +1,4 @@
-use anyhow::anyhow;
-use crate::prelude::Result;
-use serde::{Deserialize, Serialize};
 use crate::internal::config;
-use crate::pkg::env;
-use s3lite_time::{SignedDuration, parse_signed_duration};
 
 // API sub-system constants
 pub(crate) const API_REQUESTS_MAX: &str = "requests_max";

@@ -17,9 +17,8 @@ pub use log_entry::{
     fatal_if, hash_string, is_json, log_always_if, log_if, log_if_not, register_error,
 };
 pub(crate) use log_entry::{
-    build_log_entry, console_log_if, err_to_entry, log_always_if_option, log_if_error,
-    log_if_option, log_to_entry, send_log,
+    console_log_if, log_always_if_option, log_if_error,
+    log_if_option,
 };
 pub use err_critical_t::ErrCriticalT;
 
-use fatal_option::{fatal_if_option};

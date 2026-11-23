@@ -1,10 +1,8 @@
 use crate::error::{
-    ArrayError, err_short_bytes, int_overflow, recursion_error, type_err, uint_below_zero,
-    uint_overflow,
+    ArrayError, err_short_bytes, int_overflow, type_err, uint_below_zero,
 };
 use crate::go::go_string_from_bytes;
-use anyhow::{Error, Result, anyhow};
-use s3lite_time::Timestamp;
+use anyhow::{Error, Result};
 
 /// The decoded bytes must hold at least `n` bytes.
 pub(super) fn need(bytes: &[u8], n: usize) -> Result<()> {

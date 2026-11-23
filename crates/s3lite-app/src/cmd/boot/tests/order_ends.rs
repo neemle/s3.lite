@@ -1,29 +1,12 @@
 use crate::cmd::*;
-use super::*;
-use crate::testkit::{fresh_app, Environment, TempDir};
+use crate::testkit::{TempDir, fresh_app};
 use crate::cmd::BootError;
 use crate::cmd::wire;
 use crate::cmd::boot::*;
 use s3lite_testkit::catch_panic;
-use std::sync::atomic::AtomicUsize;
-use parking_lot::Mutex as PLMutex;
-use s3lite_api::internal::auth;
-use s3lite_api::internal::color;
-use s3lite_api::internal::config;
-use s3lite_api::internal::config::api;
-use s3lite_api::internal::http as xhttp;
-use s3lite_api::internal::logger;
-use s3lite_api::pkg::certs;
-use s3lite_api::pkg::env;
 use s3lite_api::prelude::*;
-use s3lite_api::s3_client as s3c;
-use s3lite_api::s3_client::pkg::credentials;
 use s3lite_ctx::Ctx;
-use s3lite_rt::supervisor::spawn_supervised;
-use s3lite_services::first_start::spec::BootstrapSpec;
-use sha2::{Digest, Sha256};
 use std::cell::RefCell;
-use std::sync::atomic::Ordering;
 
 #[tokio::test]
 async fn the_stages_run_in_order_and_the_first_failure_ends_the_boot() {

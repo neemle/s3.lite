@@ -5,5 +5,3 @@ mod constants;
 mod rsa_ecdsa;
 mod ecdsa_eddsa;
 
-use constants::{SIGNING};
-use rsa_ecdsa::{method};

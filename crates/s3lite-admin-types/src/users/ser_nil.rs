@@ -1,8 +1,5 @@
-use str_newtype;
 use s3lite_time::Timestamp;
-use anyhow::{anyhow, bail};
-use crate::prelude::{Error, Result};
-use serde::{Deserialize, Serialize};
+use crate::prelude::Error;
 use std::collections::HashMap;
 
 // Go nil slices marshal as `null` (an allocated empty slice as `[]`); the Rust values cannot tell them apart, so the

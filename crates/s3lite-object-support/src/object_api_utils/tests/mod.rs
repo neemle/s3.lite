@@ -4,4 +4,3 @@
 mod an_object;
 mod reader_stream;
 
-use an_object::{cleanup_log, compression, headers};

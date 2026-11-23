@@ -1,15 +1,8 @@
-use std::sync::Arc as StdArc;
-use anyhow::anyhow;
-use crate::prelude::Result;
-use std::collections::HashSet;
 use crate::internal::s3select::sql::{
-    Aggregate, AliasedExpression, AndCondition, ArithOp, Between, CastFunc, CastType, Compare,
-    CompareOperator, Condition, ConditionOperand, ConditionRHS, DateAddFunc, DateDiffFunc,
-    Expression, ExtractFunc, ExtractPart, FuncExpr, Identifier, In, JSONPath, JSONPathElement,
-    Like, ListExpr, LitValue, MultOp, ObjectKey, Operand, PrimaryTerm, Select, SelectExpression,
-    SimpleFunc, SubstringFunc, TableExpression, TimePart, TrimFunc, TrimWhere, UnaryTerm,
+    ArithOp, Between, Compare,
+    CompareOperator, ConditionRHS, In,
+    Like, MultOp, Operand,
 };
-use crate::vendor::participle::engine;
 use crate::vendor::participle::Ctx;
 
 impl<'a> Ctx<'a> {

@@ -14,8 +14,5 @@ pub use constants::TOKEN;
 pub use seen::Seen;
 pub use reply::Reply;
 pub use fake_server::FakeServer;
-pub use head_read::{dead_addr, env, eventually, manager_for, rpc_host, storage_client, storage_client_at};
-pub use test_env::TestEnv;
+pub use head_read::{dead_addr, env, eventually, rpc_host, storage_client, storage_client_at};
 
-use responder::{Responder};
-use head_read::{accept_loop};

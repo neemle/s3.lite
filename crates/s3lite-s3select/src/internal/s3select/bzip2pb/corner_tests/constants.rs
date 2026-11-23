@@ -1,9 +1,3 @@
-use crate::internal::s3select::bzip2pb::bitstream::{
-    BLOCK_MAGIC, BitWriter, EOS_MAGIC, find_trailing_magic_and_crc, scan, shift_right,
-};
-use crate::internal::s3select::bzip2pb::scanner::Scanner;
-use crate::internal::s3select::bzip2pb::Bzip2Reader;
-use std::io::{Cursor, Read};
 
 pub(super) const MULTI_BLOCK: &[u8] = include_bytes!("../../../../../tests/fixtures/bzip2/multi_block.bz2");
 

@@ -41,5 +41,3 @@ pub use bucket_metadata_locked_bucket::BucketMetadataLockedBucket;
 pub use bucket_config_file::BucketConfigFile;
 pub use bucket_config_state::BucketConfigState;
 
-use constants::{LEGACY_CONFIG_FILES};
-use bucket_config::{parse_present};

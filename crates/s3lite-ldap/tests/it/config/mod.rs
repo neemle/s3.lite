@@ -7,5 +7,3 @@ mod lookup_username;
 mod validate_user;
 mod validate_lookup;
 
-use constants::{GROUP_FILTER};
-use connect_srv::{cfg, closed_addr, expect_ok, srv_cfg, verdict, with_resolver};

@@ -36,4 +36,3 @@ pub use constants::ERR_INVALID_CHECKSUM;
 pub use reader_ptr::ReaderPtr;
 pub use arc_reader_io::ArcReaderIo;
 
-use read_reader::{classify_read, map_read_error, read_blocking};

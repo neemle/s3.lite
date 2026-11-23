@@ -7,8 +7,3 @@ mod file_an;
 mod items_store;
 mod flaky;
 
-use constants::{POISON, SEQ};
-use item::{Item};
-use dir::{Dir};
-use file_an::{open};
-use flaky::{Flaky};

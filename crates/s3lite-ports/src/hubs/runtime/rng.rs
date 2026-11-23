@@ -1,6 +1,3 @@
-use s3lite_time::Timestamp;
-use std::sync::Arc;
-use std::time::Instant;
 
 /// Where random numbers come from (jitter, picks of a drive or a node, identifiers).
 pub trait Rng: Send + Sync {

@@ -16,7 +16,7 @@ pub use constants::{
     VERSION20,
 };
 pub(super) use constants::{
-    FINAL_FLAG, HEADER_SIZE, MAX_DECRYPTED_SIZE, MAX_ENCRYPTED_SIZE, MAX_PACKAGE_SIZE,
+    FINAL_FLAG, HEADER_SIZE,
     MAX_PAYLOAD_SIZE, TAG_SIZE,
 };
 pub use sio_error::SioError;

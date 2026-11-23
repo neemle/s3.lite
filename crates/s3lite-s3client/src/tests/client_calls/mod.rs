@@ -4,4 +4,3 @@
 mod reads_object;
 mod uploads_size;
 
-use reads_object::{collect};

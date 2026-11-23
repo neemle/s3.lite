@@ -1,3 +1,13 @@
+use crate::pkg::ldap::dns_srv::lookup_srv::build_query;
+use crate::pkg::ldap::dns_srv::lookup_srv::first_addr;
+use crate::pkg::ldap::dns_srv::lookup_srv::io_message;
+use crate::pkg::ldap::dns_srv::lookup_srv::parse_reply;
+use crate::pkg::ldap::dns_srv::lookup_srv::read_header;
+use crate::pkg::ldap::dns_srv::lookup_srv::read_srv;
+use crate::pkg::ldap::dns_srv::lookup_srv::resolver_conf;
+use crate::pkg::ldap::dns_srv::lookup_srv::server_address;
+use crate::pkg::ldap::dns_srv::lookup_srv::skip_name;
+use crate::pkg::ldap::dns_srv::lookup_srv::wildcard_for;
 use std::time::Duration;
 use std::net::SocketAddr;
 // Unit tests of the resolver internals (child module of dns_srv.rs: they reach its private items).

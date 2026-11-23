@@ -14,5 +14,3 @@ pub use read_bytes_2::{
     read_time_bytes, read_uint32_bytes, read_uint8_bytes, read_uint_bytes, skip, unsafe_string,
 };
 
-use read_bytes::{be16, be32, be64, need, read_str_header};
-use constants::{MAX_SKIP_DEPTH};

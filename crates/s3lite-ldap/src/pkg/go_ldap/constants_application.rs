@@ -1,25 +1,16 @@
-use std::fmt;
-use anyhow::{Result, anyhow};
-use std::sync::Arc;
-use std::time::Duration;
-use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{DigitallySignedStruct, SignatureScheme};
 use crate::pkg::go_ldap::read_state::ReadState;
 
-pub(super) const APPLICATION_EXTENDED_RESPONSE: u8 = 0x78;
+pub(crate) const APPLICATION_EXTENDED_RESPONSE: u8 = 0x78;
 
 pub(super) const TAG_BOOLEAN: u8 = 0x01;
 
-pub(super) const TAG_INTEGER: u8 = 0x02;
+pub(crate) const TAG_INTEGER: u8 = 0x02;
 
-pub(super) const TAG_OCTET_STRING: u8 = 0x04;
+pub(crate) const TAG_OCTET_STRING: u8 = 0x04;
 
-pub(super) const TAG_ENUMERATED: u8 = 0x0a;
+pub(crate) const TAG_ENUMERATED: u8 = 0x0a;
 
-pub(super) const TAG_SEQUENCE: u8 = 0x30;
+pub(crate) const TAG_SEQUENCE: u8 = 0x30;
 
 #[cfg(test)]
 pub(super) const TAG_SET: u8 = 0x31;

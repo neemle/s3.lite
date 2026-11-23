@@ -1,5 +1,9 @@
 //! The discovery of which endpoints are local: one run of the locality resolver and the passes of a pool endpoint list.
 
+use crate::cmd::endpoint::endpoint_endpoints::is_assumed_local_pool_endpoint;
+use crate::cmd::endpoint::endpoint_endpoints::unify_locality_per_host;
+use crate::cmd::endpoint::endpoint_endpoints::wrap_unable_to_resolve_dns;
+
 use std::time::Duration;
 use crate::prelude::Error;
 use s3lite_time::Timestamp;

@@ -1,6 +1,5 @@
 use crate::internal::s3select::comperr::CompErr;
 use std::io::Read;
-use xxhash_rust::xxh64::Xxh64;
 use zstd::stream::raw::Operation;
 use crate::internal::s3select::zstdframe::constants::{FCS_UNKNOWN, MAX_COMPRESSED_BLOCK};
 use crate::internal::s3select::zstdframe::other_libzstd::{other, zstd_err};

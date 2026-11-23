@@ -1,17 +1,8 @@
-use s3lite_time::Timestamp;
 use crate::cmd::storage_datatypes::FileInfo;
-use crate::cmd::storage_errors::StorageError;
-use crate::cmd::subsys_log::internal_log_if;
 use crate::cmd::xl_storage_format_utils::hash_deterministic_string;
 use crate::cmd::xl_storage_format_v2::{meta_data_pool_get, meta_data_pool_put};
-use crate::prelude::{Error, Result};
-use crate::reloc::erasure::{
-    BLAKE2B512, BitrotAlgorithm, DEFAULT_BITROT_ALGORITHM, HIGHWAY_HASH256, HIGHWAY_HASH256_S,
-    SHA256, bitrot_algorithm_from_string,
-};
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use std::collections::HashMap;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 use crate::cmd::xl_storage_format_v1::xl_meta::{is_xl_meta_erasure_info_valid, is_xl_meta_format_valid};
 use crate::cmd::xl_storage_format_v1::XlMetaV1ObjectSrv;
 use crate::cmd::xl_storage_format_v1::StatInfo;

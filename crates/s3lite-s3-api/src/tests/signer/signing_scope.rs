@@ -1,8 +1,6 @@
 use s3lite_time::Timestamp;
-use hmac::{Hmac, Mac};
-use sha2::{Digest, Sha256};
 use crate::tests::signer::constants::{ISO8601_DATE_FORMAT, SIGN_V4_ALGORITHM, YYYYMMDD};
-use crate::tests::signer::sign_v2::{canonical_request, sum256, sum_hmac};
+use crate::tests::signer::sign_v2::{sum256, sum_hmac};
 
 /// The scope of a v4 signature: the day (`time`), the region and the service it is valid for.
 #[derive(Debug, Clone, Copy)]

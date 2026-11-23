@@ -1,7 +1,6 @@
 //! The private helpers of the endpoint parser.
 
 use crate::cmd::endpoint::endpoint_endpoints::parse_path_style_endpoint;
-use super::*;
 
 fn gone() -> std::io::Result<std::path::PathBuf> {
     Err(std::io::Error::other("working directory is gone"))

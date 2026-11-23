@@ -31,8 +31,5 @@ pub(crate) use constants::{
 #[cfg(feature = "amqp")]
 pub use amqp_target::AMQPTarget;
 
-use amqp_uri_obj::{AmqpUriObj};
-#[cfg(feature = "amqp")]
-use amqp_uri_2::{amqp_block, dial_amqp, is_amqp_closed_err};
 #[cfg(not(feature = "amqp"))]
 use amqp_uri_2::{validate_amqp_url_without_client};

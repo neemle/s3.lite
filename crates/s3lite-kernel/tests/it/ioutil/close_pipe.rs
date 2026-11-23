@@ -1,7 +1,6 @@
 use s3lite_kernel::internal::ioutil::*;
 use anyhow::anyhow;
 use std::io::{Cursor, Read, Write};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;

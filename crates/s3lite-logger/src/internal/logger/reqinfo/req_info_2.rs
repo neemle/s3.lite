@@ -1,9 +1,7 @@
 use super::req_info::req_field_is_empty;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::Arc;
 use crate::internal::auth;
-use s3lite_ctx::Ctx;
 use crate::internal::logger::reqinfo::KeyVal;
 use crate::internal::logger::reqinfo::ObjectVersion;
 use crate::internal::logger::reqinfo::ReqField;

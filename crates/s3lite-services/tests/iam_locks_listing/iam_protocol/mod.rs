@@ -4,4 +4,3 @@
 mod names_peer;
 mod completed_stored;
 
-use names_peer::{later, names, sender_item};

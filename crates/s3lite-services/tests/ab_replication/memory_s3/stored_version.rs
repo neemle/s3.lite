@@ -1,7 +1,3 @@
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
 use crate::memory_s3::decode_percent::fingerprint;
 
 /// A version of an object: its data (as parts for a multipart object) and what a read reports about it.

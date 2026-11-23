@@ -1,14 +1,12 @@
 use crate::cmd::*;
 use crate::prelude::*;
-use crate::pkg::ldap as xldap;
-use crate::cmd::rest_kit::{AdminCall, AdminErr, AdminResult, ZipBuf, parent_or_self};
+use crate::cmd::rest_kit::{AdminCall, AdminErr, AdminResult};
 use crate::admin_types;
 use crate::pkg::policy;
 use s3lite_time::Timestamp;
-use crate::internal::{auth, logger};
+use crate::internal::auth;
 use s3lite_ctx::Ctx;
-use crate::internal::config::dns;
-use crate::cmd::admin_handlers_users::item_account::{access_key_info, infer_token_revoke_type, is_attach_operation, policy_association_resp, policy_mapping_item, read_policy_body};
+use crate::cmd::admin_handlers_users::item_account::{infer_token_revoke_type, is_attach_operation, policy_association_resp, policy_mapping_item, read_policy_body};
 use crate::cmd::admin_handlers_users::service_policy::{can_manage_root_credentials, fail_with, is_allowed_service_account_action, policy_indented, set_req_info_policy_name};
 
 impl AdminAPIHandlers {

@@ -1,5 +1,10 @@
 //! The HTTP half of the peer REST server in the cases the calls of a healthy peer do not reach: a node that has not started, a
 //! known user running a speed test, a network sink that breaks off, and the pieces that size them.
+
+use crate::cmd::peer_rest_server::peer_log::encode_mrf_entries;
+use crate::cmd::peer_rest_server::peer_log::is_unstable_disconnect;
+use crate::cmd::peer_rest_server::peer_log::peer_http_router;
+use crate::cmd::peer_rest_server::peer_log::speed_test_duration;
 use super::server::TestServer;
 use crate::admin_types;
 use crate::cmd::*;

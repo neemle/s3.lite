@@ -9,4 +9,3 @@ mod replicate_object_info_impls;
 mod target_replication;
 mod multipart_info_impls;
 
-use target_replication::{log_checksum_decrypt_error, target_replication_status_of};

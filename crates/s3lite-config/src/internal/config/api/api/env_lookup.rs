@@ -1,6 +1,5 @@
 use anyhow::anyhow;
 use crate::prelude::Result;
-use serde::{Deserialize, Serialize};
 use crate::internal::config;
 use crate::pkg::env;
 use s3lite_time::{SignedDuration, parse_signed_duration};

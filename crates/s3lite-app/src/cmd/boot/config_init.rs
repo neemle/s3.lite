@@ -1,17 +1,11 @@
 use crate::cmd::*;
 use s3lite_api::prelude::*;
-use parking_lot::Mutex as PLMutex;
 use s3lite_api::internal::http as xhttp;
-use s3lite_api::s3_client as s3c;
-use s3lite_api::internal::{auth, color, config, logger};
-use s3lite_api::internal::config::api;
-use s3lite_api::pkg::{certs, env};
-use s3lite_api::s3_client::pkg::credentials;
+use s3lite_api::internal::{auth, logger};
+use s3lite_api::pkg::certs;
 use s3lite_ctx::Ctx;
-use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_services::first_start::spec::BootstrapSpec;
 use sha2::{Digest, Sha256};
-use std::cell::RefCell;
 use std::sync::atomic::Ordering;
 use crate::cmd::boot::obj::Obj;
 use crate::cmd::boot::BootWarnings;
@@ -60,7 +54,7 @@ pub(super) async fn serve_http(app: App, http_server: Arc<xhttp::Server>) {
 }
 
 /// S13: in a distributed setup, validate the setup and configuration against the peers.
-pub(super) async fn verify_system_config(app: App) -> BootResult<()> {
+pub(crate) async fn verify_system_config(app: App) -> BootResult<()> {
     if !app.cells.rt.is_dist_erasure.load(Ordering::SeqCst) {
         return Ok(());
     }
@@ -98,7 +92,7 @@ pub(super) async fn wait_for_quorum(app: App, new_object: &Obj) {
 }
 
 /// Probes the object layer until it reports read quorum, with a random pause of less than a second between the probes.
-pub(super) async fn until_read_healthy<Probe, Outcome>(mut probe: Probe)
+pub(crate) async fn until_read_healthy<Probe, Outcome>(mut probe: Probe)
 where
     Probe: FnMut() -> Outcome,
     Outcome: std::future::Future<Output = HealthResult>,
@@ -124,7 +118,7 @@ pub(super) async fn init_server_config(app: App, new_object: &Obj) -> BootResult
 }
 
 /// A config error that is the user's to fix ends the server; anything else is logged and carried on.
-pub(super) fn config_init_failure(error: Error) -> BootResult<Error> {
+pub(crate) fn config_init_failure(error: Error) -> BootResult<Error> {
     // For any config error, we don't need to drop into safe-mode
     // instead its a user error and should be fixed by user.
     if fatal_server_config_error(&error) {
@@ -140,7 +134,7 @@ pub(super) fn config_init_failure(error: Error) -> BootResult<Error> {
     Ok(error)
 }
 
-pub(super) fn warn_default_credentials(app: App, warnings: &BootWarnings) {
+pub(crate) fn warn_default_credentials(app: App, warnings: &BootWarnings) {
     if app.iam.active_cred.read().equal(&auth::default_credentials()) {
         warnings.push(&format!("Detected default credentials '{}', we recommend that you change these values with 'S3LITE_ROOT_USER' and 'S3LITE_ROOT_PASSWORD' environment variables",
             app.iam.active_cred.read()));

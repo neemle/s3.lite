@@ -1,12 +1,9 @@
 use s3lite_time::Timestamp;
-use chrono::SecondsFormat;
-use s3lite_ports::cmd::{GetObjectInfoFn, ObjectLockState};
-use anyhow::Result;
+use s3lite_ports::cmd::ObjectLockState;
 use crate::cmd::{
-    PutObjectLock, legal_hold_key, legal_hold_timestamp_key, mode_key, replica_stored_object_info,
-    retain_until_key, retention_timestamp_key, stored_object_lock_state,
+    PutObjectLock, legal_hold_key, legal_hold_timestamp_key, mode_key,
+    retain_until_key, retention_timestamp_key,
 };
-use s3lite_ctx::Ctx;
 use crate::object_lock_overwrite::go_zero_time;
 use crate::object_lock_put::ObjectLockStateOps;
 use std::collections::HashMap;

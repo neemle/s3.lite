@@ -4,5 +4,3 @@ mod constants;
 mod claims_key;
 mod standard_claims;
 
-use constants::{KEY};
-use claims_key::{claims_json, flags, parse};

@@ -1,11 +1,5 @@
 use crate::QuotaType;
-use s3lite_time::Timestamp;
-use anyhow::anyhow;
-use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
-use crate::users::{ser_go_time, str_newtype};
-use crate::{Credentials, LatencyStat};
 
 /// BucketQuota holds bucket quota restrictions
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

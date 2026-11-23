@@ -1,11 +1,4 @@
-use crate::common::{TempDir, clean, dead_addr, ev, is_not_connected, wait_for};
 use parking_lot::Mutex;
-use s3lite_bucket_rules::internal::event::{ACCESS_FORMAT, NAMESPACE_FORMAT, OBJECT_REMOVED_DELETE};
-use s3lite_notify::internal::event::target;
-use s3lite_notify::internal::event::target::{PostgreSQLArgs, PostgreSQLTarget};
-use std::io::{Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::Arc;
 use crate::pg_target::behaviour::Behaviour;
 use crate::pg_target::error_format::{bind_values, cstring_at, error_response, int16_at, message, parameter_types, statement_failure, static_answer};
 

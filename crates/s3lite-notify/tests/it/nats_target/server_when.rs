@@ -1,11 +1,7 @@
 use s3lite_kernel::domain::kernel::net as xnet;
-use crate::common::{TempDir, clean, dead_addr, ev, install_crypto_provider, is_not_connected, wait_for};
-use parking_lot::Mutex;
+use crate::common::{TempDir, clean, dead_addr, ev, is_not_connected, wait_for};
 use s3lite_notify::internal::event::target;
-use s3lite_notify::internal::event::target::{NATSArgs, NATSTarget};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::Arc;
+use s3lite_notify::internal::event::target::NATSArgs;
 use crate::nats_target::nats::Nats;
 use crate::nats_target::an_error::{args_for, recording_logger, target_for};
 

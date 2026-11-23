@@ -9,11 +9,7 @@ mod remote_s3;
 mod call_object;
 mod tagging_upload;
 
-pub use remote_version::RemoteVersion;
-pub use remote_state::RemoteState;
 pub use remote_s3::RemoteS3;
+#[allow(unused_imports)]
+pub use remote_version::RemoteVersion;
 
-use injected::{Injected};
-use upload::{Upload};
-use call_object::{decoded_body, error, find_version, handle, next_version_id, stored_headers};
-use tagging_upload::{complete_upload, get_tagging, put_part, start_upload};

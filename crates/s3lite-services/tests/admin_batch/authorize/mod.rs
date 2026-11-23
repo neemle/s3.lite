@@ -5,4 +5,3 @@ mod policy_judged;
 mod replication_delete;
 mod tap;
 
-use policy_judged::{allow_policy, set_bucket_policy};

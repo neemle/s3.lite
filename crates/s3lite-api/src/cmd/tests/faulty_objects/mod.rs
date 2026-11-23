@@ -8,4 +8,3 @@ mod refused_lock;
 
 pub(crate) use faulty_objects::FaultyObjects;
 
-use refused_lock::{RefusedLock};

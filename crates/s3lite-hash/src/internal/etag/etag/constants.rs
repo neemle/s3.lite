@@ -1,9 +1,3 @@
-use anyhow::anyhow;
-use crate::prelude::Result;
-use serde::{Deserialize, Serialize};
-use base64::Engine;
-use hmac::{Hmac, Mac};
-use md5::Digest;
 
 pub(super) const CONTENT_MD5: http::HeaderName = http::HeaderName::from_static("content-md5");
 

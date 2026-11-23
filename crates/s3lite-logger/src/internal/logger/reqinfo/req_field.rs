@@ -1,8 +1,3 @@
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::sync::Arc;
-use crate::internal::auth;
-use s3lite_ctx::Ctx;
 
 // ReqField is a ReqInfo field that Go assigns in place through the shared *ReqInfo
 // (`logger.GetReqInfo(ctx).BucketName = ...`). The value sits behind a lock: read it with

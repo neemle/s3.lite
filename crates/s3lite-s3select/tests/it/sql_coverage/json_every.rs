@@ -1,4 +1,4 @@
-use crate::sql_features::{CSV_NONE, CSV_USE, DOCUMENTS, JSON_LINES, JSON_OUT, PEOPLE, Table, check};
+use crate::sql_features::{CSV_USE, DOCUMENTS, JSON_LINES, JSON_OUT, PEOPLE, Table, check};
 use crate::support::CSV_OUT;
 use crate::sql_coverage::constants::{CASTS_TABLE, DATES_TABLE};
 

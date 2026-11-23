@@ -1,6 +1,4 @@
-use s3lite_time::Timestamp;
 use std::sync::Arc;
-use std::time::Instant;
 use crate::hubs::runtime::ConfigPublisher;
 
 /// A read handle on a configuration: always the latest snapshot, replaced as a whole by the owner of the configuration.

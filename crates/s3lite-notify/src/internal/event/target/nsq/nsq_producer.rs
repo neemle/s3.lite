@@ -1,16 +1,6 @@
-use crate::pkg::net as xnet;
-use s3lite_logger::internal::store::Store;
-use crate::internal::event::target::format::log_message;
-use crate::internal::event::target::mqtt::STORE_PREFIX;
-use crate::internal::event::target::outcome::{deliver_stored, log_unless_offline, not_connected_if_refused};
-use anyhow::anyhow;
 use crate::prelude::{Error, Result};
-use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 use std::time::Duration;
-use crate::internal::{event, logger, once, store};
-use std::io::{Read, Write};
-use std::path::Path;
+use std::io::Write;
 #[cfg(feature = "nsq")]
 use crate::internal::event::target::nsq::nsq_functions::read_reply;
 

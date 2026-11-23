@@ -1,5 +1,4 @@
-use std::time::Duration as StdDuration;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use crate::perf::SpeedTestStatServer;
 
 /// Go appends to a nil slice: before the first server result `servers` is `null`, never `[]`.

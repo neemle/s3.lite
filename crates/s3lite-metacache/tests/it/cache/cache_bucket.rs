@@ -4,7 +4,6 @@ use s3lite_metacache::cmd::metacache::Metacache;
 use s3lite_metacache::MetacachePeerRef;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
 use crate::cache::cache_an::{ago, deleted_for, started};
 
 #[tokio::test]

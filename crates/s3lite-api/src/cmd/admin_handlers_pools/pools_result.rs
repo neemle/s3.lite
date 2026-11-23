@@ -1,7 +1,4 @@
 use crate::cmd::*;
-use crate::prelude::*;
-use crate::cmd::rest_kit::{AdminCall, AdminErr, AdminResult};
-use crate::pkg::{env, policy};
-use axum::response::Response;
+use crate::cmd::rest_kit::AdminErr;
 
 pub(super) type PoolsResult<'a> = std::result::Result<&'a dyn PoolAdministrationHandle, AdminErr>;

@@ -6,5 +6,3 @@ mod marker_version;
 mod version_inline;
 mod version_are;
 
-use constants::{SECOND};
-use marker_version::{delete_marker_request, deletion, is, meta_text, tier_deletion, tiered_meta, with_purge};

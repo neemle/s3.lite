@@ -1,4 +1,3 @@
-use std::time::Duration as StdDuration;
 use serde::{Deserialize, Serialize};
 
 /// DrivePerf - result of the speed test of a single drive.

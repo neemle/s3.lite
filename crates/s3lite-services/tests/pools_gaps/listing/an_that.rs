@@ -1,13 +1,11 @@
-use crate::fixture::{BUCKET, Cluster, V1, V2, V3, precondition};
+use crate::fixture::{BUCKET, Cluster, V1, V2, V3};
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::{
-    ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs, ListVersionsArgs, ObjectOptions, PartRef,
-    UploadRef,
+    ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs, ListVersionsArgs, ObjectOptions,
 };
 use s3lite_services::internal::logger::{ReqInfo, set_req_info};
 use s3lite_types::cmd::{
-    BucketNotFound, ListObjectsInfo, NotImplemented, PreConditionFailed,
-    is_data_movement_over_write_err,
+    BucketNotFound, ListObjectsInfo, NotImplemented,
 };
 use crate::listing::constants::{DAY, HADOOP};
 

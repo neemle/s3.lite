@@ -1,97 +1,667 @@
 {
- "schema": "cov-baseline/1",
- "crate": "s3lite-hash",
- "gate": 100,
- "lines": {
-  "covered": 1461,
-  "total": 1461,
+ "branches": {
+  "covered": 502,
   "percent": 100.0,
+  "total": 502,
   "uncovered": 0
+ },
+ "crate": "s3lite-hash",
+ "exempt": [],
+ "files": {
+  "crates/s3lite-hash/src/internal/etag/etag/constants.rs": {
+   "branches": [
+    3,
+    3
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    9,
+    9
+   ],
+   "regions": [
+    12,
+    12
+   ]
+  },
+  "crates/s3lite-hash/src/internal/etag/etag/content_dare.rs": {
+   "branches": [
+    44,
+    44
+   ],
+   "functions": [
+    13,
+    13
+   ],
+   "lines": [
+    113,
+    113
+   ],
+   "regions": [
+    153,
+    153
+   ]
+  },
+  "crates/s3lite-hash/src/internal/etag/etag/e_tag.rs": {
+   "branches": [
+    23,
+    23
+   ],
+   "functions": [
+    7,
+    7
+   ],
+   "lines": [
+    59,
+    59
+   ],
+   "regions": [
+    81,
+    81
+   ]
+  },
+  "crates/s3lite-hash/src/internal/etag/etag/mod.rs": {
+   "branches": [
+    4,
+    4
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    8,
+    8
+   ],
+   "regions": [
+    10,
+    10
+   ]
+  },
+  "crates/s3lite-hash/src/internal/etag/reader.rs": {
+   "branches": [
+    14,
+    14
+   ],
+   "functions": [
+    11,
+    11
+   ],
+   "lines": [
+    63,
+    63
+   ],
+   "regions": [
+    66,
+    66
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/checksum/algorithm_checksum.rs": {
+   "branches": [
+    4,
+    4
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    12,
+    12
+   ],
+   "regions": [
+    15,
+    15
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/checksum/checksum.rs": {
+   "branches": [
+    5,
+    5
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    18,
+    18
+   ],
+   "regions": [
+    22,
+    22
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/checksum/checksum_header.rs": {
+   "branches": [
+    11,
+    11
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    36,
+    36
+   ],
+   "regions": [
+    45,
+    45
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/checksum/checksum_read.rs": {
+   "branches": [
+    11,
+    11
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    36,
+    36
+   ],
+   "regions": [
+    44,
+    44
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/checksum/checksum_type.rs": {
+   "branches": [
+    8,
+    8
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    26,
+    26
+   ],
+   "regions": [
+    33,
+    33
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/checksum/constants.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    9,
+    9
+   ],
+   "regions": [
+    11,
+    11
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/checksum/crc_hasher.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    9,
+    9
+   ],
+   "regions": [
+    11,
+    11
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/checksum/crc_kind.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    5,
+    5
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/checksum/log_if_fn.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    2,
+    2
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/checksum/mod.rs": {
+   "branches": [
+    8,
+    8
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    10,
+    10
+   ],
+   "regions": [
+    12,
+    12
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/crc.rs": {
+   "branches": [
+    26,
+    26
+   ],
+   "functions": [
+    11,
+    11
+   ],
+   "lines": [
+    112,
+    112
+   ],
+   "regions": [
+    158,
+    158
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/errors.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    3,
+    3
+   ],
+   "regions": [
+    3,
+    3
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/reader/any_reader.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    9,
+    9
+   ],
+   "regions": [
+    9,
+    9
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/reader/arc_reader_io.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    9,
+    9
+   ],
+   "regions": [
+    10,
+    10
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/reader/async_adapter.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    8,
+    8
+   ],
+   "regions": [
+    8,
+    8
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/reader/constants.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    5,
+    5
+   ],
+   "regions": [
+    5,
+    5
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/reader/etag_reader.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    8,
+    8
+   ],
+   "regions": [
+    9,
+    9
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/reader/etag_wrap_reader.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    8,
+    8
+   ],
+   "regions": [
+    8,
+    8
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/reader/invalid_checksum_error.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    7,
+    7
+   ],
+   "regions": [
+    7,
+    7
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/reader/mod.rs": {
+   "branches": [
+    10,
+    10
+   ],
+   "functions": [
+    8,
+    8
+   ],
+   "lines": [
+    15,
+    15
+   ],
+   "regions": [
+    19,
+    19
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/reader/options.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    8,
+    8
+   ],
+   "regions": [
+    8,
+    8
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/reader/plain_reader.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    7,
+    7
+   ],
+   "regions": [
+    7,
+    7
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/reader/plain_reader2.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    6,
+    6
+   ],
+   "regions": [
+    7,
+    7
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/reader/read_reader.rs": {
+   "branches": [
+    12,
+    12
+   ],
+   "functions": [
+    7,
+    7
+   ],
+   "lines": [
+    48,
+    48
+   ],
+   "regions": [
+    53,
+    53
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/reader/reader.rs": {
+   "branches": [
+    13,
+    13
+   ],
+   "functions": [
+    7,
+    7
+   ],
+   "lines": [
+    52,
+    52
+   ],
+   "regions": [
+    57,
+    57
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/reader/reader_ptr.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    9,
+    9
+   ],
+   "regions": [
+    10,
+    10
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/reader/reader_state.rs": {
+   "branches": [
+    9,
+    9
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "lines": [
+    37,
+    37
+   ],
+   "regions": [
+    40,
+    40
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/reader/shared_any.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    8,
+    8
+   ],
+   "regions": [
+    8,
+    8
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/reader/sync_adapter.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    6,
+    6
+   ],
+   "regions": [
+    7,
+    7
+   ]
+  },
+  "crates/s3lite-hash/src/internal/hash/sha256/sh256.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    8,
+    8
+   ],
+   "regions": [
+    9,
+    9
+   ]
+  }
  },
  "functions": {
   "covered": 179,
-  "total": 179,
   "percent": 100.0,
+  "total": 179,
   "uncovered": 0
  },
+ "gate": 100,
+ "inline_test_modules": 0,
+ "lines": {
+  "covered": 1461,
+  "percent": 100.0,
+  "total": 1461,
+  "uncovered": 0
+ },
+ "measured": "2026-11-18",
+ "mode": "pkg",
  "regions": {
   "covered": 1794,
+  "percent": 100.0,
   "total": 1794,
-  "percent": 100.0,
   "uncovered": 0
  },
- "branches": {
-  "covered": 502,
-  "total": 502,
-  "percent": 100.0,
-  "uncovered": 0
- },
- "files": {
-  "crates/s3lite-hash/src/internal/etag/etag.rs": {
-   "lines": [189, 189],
-   "functions": [23, 23],
-   "regions": [256, 256],
-   "branches": [74, 74]
-  },
-  "crates/s3lite-hash/src/internal/etag/reader.rs": {
-   "lines": [63, 63],
-   "functions": [11, 11],
-   "regions": [66, 66],
-   "branches": [14, 14]
-  },
-  "crates/s3lite-hash/src/internal/hash/checksum/part_01_hash_log_if.rs": {
-   "lines": [198, 198],
-   "functions": [27, 27],
-   "regions": [227, 227],
-   "branches": [90, 90]
-  },
-  "crates/s3lite-hash/src/internal/hash/checksum/part_02_read_check_sums.rs": {
-   "lines": [302, 302],
-   "functions": [22, 22],
-   "regions": [385, 385],
-   "branches": [134, 134]
-  },
-  "crates/s3lite-hash/src/internal/hash/checksum/part_03_get_content_checksum.rs": {
-   "lines": [162, 162],
-   "functions": [20, 20],
-   "regions": [200, 200],
-   "branches": [52, 52]
-  },
-  "crates/s3lite-hash/src/internal/hash/crc.rs": {
-   "lines": [112, 112],
-   "functions": [11, 11],
-   "regions": [158, 158],
-   "branches": [26, 26]
-  },
-  "crates/s3lite-hash/src/internal/hash/errors.rs": {
-   "lines": [3, 3],
-   "functions": [1, 1],
-   "regions": [3, 3],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-hash/src/internal/hash/reader/part_01_any_reader.rs": {
-   "lines": [174, 174],
-   "functions": [25, 25],
-   "regions": [218, 218],
-   "branches": [50, 50]
-  },
-  "crates/s3lite-hash/src/internal/hash/reader/part_02_impl_reader.rs": {
-   "lines": [250, 250],
-   "functions": [37, 37],
-   "regions": [272, 272],
-   "branches": [62, 62]
-  },
-  "crates/s3lite-hash/src/internal/hash/sha256/sh256.rs": {
-   "lines": [8, 8],
-   "functions": [2, 2],
-   "regions": [9, 9],
-   "branches": [0, 0]
-  }
- },
- "exempt": [],
- "inline_test_modules": 0,
- "unwrap_expect": 11,
+ "schema": "cov-baseline/1",
  "tool": "cargo-llvm-cov 0.9.1 (rustc 1.100, --branch)",
- "mode": "pkg",
- "measured": "2026-11-18"
+ "unwrap_expect": 11
 }

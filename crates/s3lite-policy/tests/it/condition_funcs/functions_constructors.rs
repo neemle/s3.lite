@@ -1,6 +1,5 @@
 use s3lite_policy::domain::policy::condition::*;
-use crate::common::{bool_func, cv};
-use std::collections::HashMap;
+use crate::common::bool_func;
 use crate::condition_funcs::string_ip::{func, owned, strs, user};
 use crate::condition_funcs::date_function::secure;
 

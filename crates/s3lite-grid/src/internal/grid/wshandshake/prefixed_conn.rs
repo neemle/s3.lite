@@ -1,7 +1,4 @@
-use anyhow::{Result, anyhow};
-use base64::Engine;
-use std::collections::HashMap;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncWrite};
 
 // ---------------------------------------------------------------------------
 // bytes read past the request head

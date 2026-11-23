@@ -1,7 +1,3 @@
-use anyhow::{Result, anyhow};
-use std::collections::HashMap;
-use std::io::Read;
-use serde_json::Value;
 
 /// Type description of a gob value (the Go type, by structure).
 #[derive(Clone, Debug)]

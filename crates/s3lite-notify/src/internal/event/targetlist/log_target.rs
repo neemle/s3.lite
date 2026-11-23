@@ -1,13 +1,10 @@
 use parking_lot::RwLock as PlRwLock;
-use s3lite_bucket_rules::internal::event::{Event, TargetID, TargetIDSet, TargetLookup};
-use anyhow::anyhow;
-use crate::prelude::{Error, Result};
+use s3lite_bucket_rules::internal::event::TargetID;
+use crate::prelude::Error;
 use std::collections::HashMap;
 use std::sync::Arc;
-use s3lite_rt::supervisor::spawn_supervised;
-use std::sync::atomic::{AtomicI64, Ordering};
-use tokio_util::sync::CancellationToken;
-use crate::internal::{logger, store};
+use std::sync::atomic::AtomicI64;
+use crate::internal::logger;
 use s3lite_ctx::Ctx;
 use crate::internal::event::targetlist::constants::{LOG_SUBSYS, MAX_CONCURRENT_ASYNC_SEND};
 use crate::internal::event::targetlist::TargetList;

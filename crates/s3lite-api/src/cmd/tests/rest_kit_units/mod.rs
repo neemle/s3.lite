@@ -6,5 +6,3 @@ mod call_its;
 mod body_its;
 mod unencodable;
 
-use call_its::{call_on, fresh, get, gone_after_work, text};
-use unencodable::{Unencodable};

@@ -1,4 +1,3 @@
-use crate::cmd::*;
 use std::sync::atomic::Ordering;
 use s3lite_api::internal::config;
 use s3lite_api::pkg::env;

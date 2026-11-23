@@ -1,22 +1,6 @@
 use s3lite_msgp as msgp;
-use crate::cmd::storage_datatypes::FileInfo;
-use crate::cmd::storage_errors::StorageError;
-use crate::cmd::xl_storage_format_utils::{
-    FileInfoOpts, get_all_file_info_versions, get_file_info, get_file_info_versions,
-};
-use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
-use crate::cmd::xl_storage_format_v2::{
-    DELETE_TYPE, LEGACY_TYPE, META_DATA_READ_DEFAULT, OBJECT_TYPE, XL_HEADER_VERSION,
-    XL_META_VERSION, XlMetaBuf, XlMetaDataDirDecoder, XlMetaDataDirDecoderObjectV2, XlMetaV2,
-    XlMetaV2Object, XlMetaV2Version, decode_versions, decode_xl_headers, read_xl_meta_no_data,
-};
-use crate::cmd::xl_storage_meta_prefix::XlMetaSettings;
-use crate::internal::bucket::replication;
-use crate::xl_meta_fixtures_tests::{
-    FIRST_DIR, FIRST_VERSION, FREE_VERSION_ID, Faulty, MARKER_VERSION, SECOND_DIR, SECOND_VERSION,
-    encoded, file_around, indexed, legacy_layout, legacy_object, legacy_payload, marker, meta_of,
-    object, request, transitioned, version_bytes,
-};
+use crate::cmd::xl_storage_format_v2::{DELETE_TYPE, OBJECT_TYPE, XlMetaDataDirDecoder, XlMetaDataDirDecoderObjectV2, XlMetaV2Object, XlMetaV2Version};
+use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, SECOND_DIR, meta_of, object, request, version_bytes};
 
 #[test]
 fn the_shallow_decoder_reads_the_data_directory_of_an_object_and_nothing_else() {

@@ -1,8 +1,5 @@
 use crate::cmd::*;
 use crate::prelude::*;
-use std::sync::Arc;
-use tokio::io::{AsyncRead, AsyncWrite};
-use s3lite_ctx::Ctx;
 
 // isVolumeRootAlias reports whether p addresses the volume directory itself
 // rather than something inside it, i.e. whether pathJoin(volumeDir, p)

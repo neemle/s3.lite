@@ -24,6 +24,7 @@ pub use dns_conf::DnsConf;
 pub(crate) use lookup_srv::lookup_srv;
 pub use lookup_srv::lookup_srv_with;
 
-use lookup_srv::{build_query, default_search, ensure_rooted, first_addr, io_message, join_host_port53, parse_reply, read_header, read_srv, resolver_conf, server_address, skip_name, wildcard_for};
+#[cfg(test)]
 use name_domain::{domain_byte_ok, is_domain_name, read_name, shuffle_by_weight, sort_by_priority_weight};
-use reply::{Reply};
+#[cfg(test)]
+use reply::Reply;

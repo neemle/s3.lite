@@ -1,5 +1,3 @@
-use crate::prelude::Result;
-use aes_gcm::aead::{Aead, KeyInit, Payload};
 use crate::format::constants::{AES_GCM, CHACHA20_POLY1305, ERR_UNSUPPORTED_CIPHER};
 use crate::format::SioError;
 

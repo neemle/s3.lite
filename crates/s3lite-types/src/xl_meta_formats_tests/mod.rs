@@ -6,5 +6,3 @@ mod constants;
 mod header_version;
 mod are_that;
 
-use constants::{SECOND, WINDOW};
-use header_version::{compressed_object, indexes_after_load, marker_with, sys_text};

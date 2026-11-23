@@ -10,5 +10,3 @@ mod admin_api_handlers;
 pub use idp_kind::IdpKind;
 pub use idp_config::{handle_create_update_validation, idp_config_line, idp_config_type};
 
-use failable::{Failable};
-use idp_config::{idp_target};

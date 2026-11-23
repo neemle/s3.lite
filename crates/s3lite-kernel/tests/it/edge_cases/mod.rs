@@ -7,6 +7,3 @@ mod write_handle;
 mod failing_writer;
 mod flaky;
 
-use write_handle::{WriteHandle};
-use failing_writer::{FailingWriter};
-use flaky::{Flaky};

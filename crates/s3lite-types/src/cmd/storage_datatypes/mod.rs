@@ -74,4 +74,3 @@ pub use delete_bulk_req::DeleteBulkReq;
 pub use delete_versions_errs_resp::DeleteVersionsErrsResp;
 pub use crate::reloc::erasure::VERSION_PURGE_STATUS_KEY;
 
-use zero_u32::{is_zero_u32};

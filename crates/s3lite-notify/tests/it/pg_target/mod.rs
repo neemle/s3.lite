@@ -12,8 +12,3 @@ mod error_format;
 mod connection_queue;
 mod session;
 
-use constants::{JSONB, TEXT, TIMESTAMPTZ};
-use behaviour::{Behaviour};
-use postgres::{Postgres};
-use error_format::{args_for, bind_values, cstring_at, error_response, int16_at, message, parameter_types, quiet, serve, statement_failure, static_answer, target_for};
-use session::{Session};

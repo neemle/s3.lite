@@ -1,16 +1,5 @@
-use crate::internal::pkg::net as xnet;
-use crate::internal::config::identity::openid::jwt::{CloseRespFn, PublicKeys, parse_discovery_doc};
-use crate::internal::config::identity::openid::providercfg::{ProviderCfg, new_provider_cfg_from_config};
-use crate::prelude::{Error, Result};
-use std::collections::HashMap;
-use std::sync::Arc;
-use crate::internal::{admin_types, arn, auth, config};
-use crate::s3_client::pkg::set;
-use crate::internal::pkg::{env, policy};
-use base64::Engine;
-use sha1::Digest;
-use std::time::Duration;
-use crate::internal::config::identity::openid::provider;
+use crate::internal::{arn, config};
+use crate::internal::pkg::policy;
 
 // OpenID keys and envs.
 pub(crate) const CLIENT_ID: &str = "client_id";

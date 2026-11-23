@@ -1,7 +1,4 @@
-use crate::internal::s3select::gzip_new_reader;
-use flate2::write::{DeflateEncoder, GzEncoder};
-use flate2::Compression;
-use std::io::{Cursor, Read, Write};
+use std::io::{Cursor, Read};
 
 // ---- a source that fails
 

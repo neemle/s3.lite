@@ -29,9 +29,3 @@ mod call_log;
 mod verdict;
 mod metadata_logs;
 
-use constants::{DISK, REST_DISK};
-use serve_metadata::{ns_scanner_answer, pair, register_check_parts, register_list_dir, typed};
-use scanner_rest::{check_failed_bulk_calls, check_failed_file_reads, check_failed_part_reads, error_answers};
-use call_log::{CallLog};
-use verdict::{Verdict};
-use metadata_logs::{MetadataLogs};

@@ -76,4 +76,3 @@ pub use common_prefix::CommonPrefix;
 pub use list_bucket_v2_result::ListBucketV2Result;
 pub use crate::header::Header;
 
-use user_header::{is_amz_header, is_srv_header, is_standard_header, is_storage_class_header, user_metadata_header};

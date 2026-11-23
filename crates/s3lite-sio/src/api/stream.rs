@@ -1,15 +1,6 @@
-use crate::prelude::Result;
-use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use std::collections::VecDeque;
-use std::io::{Read, Write};
-use tokio::io::{AsyncRead, AsyncWrite};
-use crate::adapters::{Core, DareReader, DareWriter};
-use crate::format::{
-    AEAD, Cipher, Config, DecCore, ERR_INVALID_KEY_SIZE, EncCore, NOT_AUTHENTIC, SioError,
-    TAG_SIZE, io_err,
-};
-use crate::api::encrypt_decrypt::{decrypt_reader, encrypt_reader};
+use std::io::Read;
+use crate::format::AEAD;
 use crate::api::StreamReader;
 
 /// Stream provides STREAM-style authenticated encryption of byte streams.

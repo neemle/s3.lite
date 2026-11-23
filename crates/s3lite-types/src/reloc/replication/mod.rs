@@ -53,5 +53,3 @@ pub use replication_mrf_stats::ReplicationMRFStats;
 pub use sma::SMA;
 pub use crate::reloc::replication::timed::*;
 
-use constants::{XFER_RATE_WINDOW};
-use running_stat_inner::{RunningStatInner};

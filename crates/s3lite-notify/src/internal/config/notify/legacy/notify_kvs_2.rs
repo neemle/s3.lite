@@ -1,7 +1,6 @@
 use crate::prelude::Result;
-use std::time::Duration;
 use crate::internal::config;
-use crate::internal::config::{KV, KVS};
+use crate::internal::config::KVS;
 use crate::internal::event::target;
 use crate::internal::config::notify::legacy::notify_kvs::{check_legacy_database_target, enabled_kv, go_duration_string, insert_target, kv};
 

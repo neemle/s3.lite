@@ -1,9 +1,5 @@
 use crate::common::*;
-use s3lite_ports::ports::storage::{FileSlice, FileSource, RenameMove, StorageAPI, StoragePath, VersionLoc};
-use s3lite_testkit::catch_panic;
-use s3lite_types::cmd::{DeleteOptions, FileInfo};
 use s3lite_types::reloc::erasure::WalkDirOptions;
-use s3lite_types::reloc::xl_consts::ReadOptions;
 use std::sync::atomic::Ordering;
 use crate::hostile::probe_never::guarded;
 

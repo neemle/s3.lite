@@ -10,7 +10,3 @@ mod outcome;
 mod an_error;
 mod server_when;
 
-use nats::{Nats};
-use shared::{Shared};
-use outcome::{Outcome};
-use an_error::{accept_loop, args_for, recording_logger, target_for};

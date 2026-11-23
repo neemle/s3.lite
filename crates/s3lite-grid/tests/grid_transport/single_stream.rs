@@ -4,7 +4,6 @@ use s3lite_ctx::Ctx;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 
 pub(super) fn echo() -> SingleHandlerFn {

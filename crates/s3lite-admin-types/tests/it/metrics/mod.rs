@@ -3,4 +3,3 @@
 mod metrics_merge;
 mod metrics_realtime;
 
-use metrics_merge::{disk_metric, rpc};

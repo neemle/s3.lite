@@ -1,8 +1,3 @@
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::sync::Arc;
-use crate::internal::auth;
-use s3lite_ctx::Ctx;
 
 // RequestOrigin - who sent a request and which call it is: the identity fields `new_req_info` fills (the empty string stays empty).
 #[derive(Clone, Copy, Debug, Default)]

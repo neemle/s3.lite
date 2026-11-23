@@ -17,4 +17,3 @@ pub use webhook_args::WebhookArgs;
 pub use webhook_target::WebhookTarget;
 pub use client_webhook::new_webhook_target;
 
-use client_webhook::{client_with_certificate, connect_to_first};

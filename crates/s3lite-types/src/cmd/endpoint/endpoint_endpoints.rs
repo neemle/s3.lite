@@ -1,30 +1,19 @@
-use crate::cmd::endpoint::env::*;
 use s3lite_urlkit as url;
-use crate::pkg::net as xnet;
 use anyhow::anyhow;
 use crate::cmd::endpoint::env::EndpointCtx;
 use crate::prelude::{Error, Result};
-use crate::reloc::hostnet::{LOCAL_IP4, check_local_server_addr, get_host_ip, is_local_host, must_split_host_port};
-use s3lite_kernel::domain::kernel::hostaddr::{is_host_ip, sort_i_ps};
+use crate::reloc::hostnet::{get_host_ip, must_split_host_port};
+use s3lite_kernel::domain::kernel::hostaddr::is_host_ip;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
-use std::sync::Arc;
-use std::ops::{Deref, DerefMut};
-use crate::domain::kernel::{net, pathx, units};
-use crate::domain::kernel::roundtrip::RoundTripper;
-use crate::cmd::subsys_log::{boot_log_once_if, internal_log_if};
-use crate::reloc::misc::get_url_scheme;
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use std::collections::{HashMap, HashSet};
+use crate::domain::kernel::{net, pathx};
+use std::collections::HashSet;
 use crate::s3_client::pkg::set;
-use s3lite_time::Timestamp;
 use crate::reloc::layout::PoolDisksLayout;
-use std::time::Duration;
-use crate::internal::{config, logger, mountinfo};
-use crate::cmd::SetupType::{DistErasureSetupType, ErasureSDSetupType, ErasureSetupType};
+use crate::internal::{config, mountinfo};
+use crate::cmd::SetupType::ErasureSDSetupType;
 use crate::cmd::setup_type::SetupType;
 use crate::cmd::endpoint::EndpointType;
 use crate::cmd::endpoint::Endpoint;
-use crate::cmd::endpoint::local_pool::host_i_ps;
 use crate::cmd::endpoint::Endpoints;
 
 pub(crate) fn is_valid_url_endpoint(url: &url::URL) -> bool {
@@ -151,7 +140,7 @@ pub(crate) fn host_resolve_to_localhost(endpoint: &Endpoint) -> bool {
 }
 
 // unifyLocalityPerHost - an endpoint is local when any endpoint of the same host was found local.
-pub(super) fn unify_locality_per_host(endpoints: &mut [Endpoint]) {
+pub(crate) fn unify_locality_per_host(endpoints: &mut [Endpoint]) {
     let local_hosts: HashSet<String> =
         endpoints.iter().filter(|ep| ep.is_local).map(|ep| ep.url.host.clone()).collect();
     for ep in endpoints.iter_mut() {
@@ -201,13 +190,13 @@ pub(crate) fn check_cross_device_mounts(endpoints: &Endpoints) -> Result<()> {
 }
 
 // wrapUnableToResolveDNS - the error logged while a pool endpoint host does not resolve yet.
-pub(super) fn wrap_unable_to_resolve_dns(endpoint: &Endpoint, err: Error) -> Error {
+pub(crate) fn wrap_unable_to_resolve_dns(endpoint: &Endpoint, err: Error) -> Error {
     anyhow!("Unable to resolve DNS for {}: {}", endpoint.string(), err)
 }
 
 // isAssumedLocalPoolEndpoint - endpoints without a host (paths) and the explicitly configured
 // local server of an orchestrated deployment are local without any DNS lookup.
-pub(super) fn is_assumed_local_pool_endpoint(server: &EndpointCtx, endpoint: &Endpoint) -> bool {
+pub(crate) fn is_assumed_local_pool_endpoint(server: &EndpointCtx, endpoint: &Endpoint) -> bool {
     endpoint.url.host == "" || (server.orchestrated && server.server_local == endpoint.url.host)
 }
 

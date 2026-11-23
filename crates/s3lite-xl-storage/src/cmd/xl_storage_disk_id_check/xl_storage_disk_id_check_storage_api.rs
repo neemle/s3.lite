@@ -1,32 +1,20 @@
 use crate::cmd::xl_storage_disk_id_check::rename_move_paths::RenameMovePaths;
 use crate::internal::ioutil as xioutil;
-use crate::cmd::xl_storage::{ByteRange, DeleteVersionReq, MetaTarget, SyncFileSource, VolumePath, XlStorage};
+use crate::cmd::xl_storage::{ByteRange, DeleteVersionReq, MetaTarget, SyncFileSource, VolumePath};
 use s3lite_types::cmd::{
-    CheckPartsResp, DeleteOptions, DiskInfo, DiskInfoOptions, DiskMetrics, FileInfo,
+    CheckPartsResp, DeleteOptions, DiskInfo, DiskInfoOptions, FileInfo,
     FileInfoVersions, ObjectPartInfo, RawFileInfo, RenameDataResp, RenameOptions, StatInfo,
     UpdateMetadataOpts, VolInfo,
 };
-use s3lite_types::domain::types::last_minute::{AccElem, LastMinuteLatency};
-use s3lite_types::reloc::misc::{EMPTY_DISK_ID, must_get_uuid};
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
-use std::time::Duration;
-use s3lite_rt::supervisor::spawn_supervised;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
-use arc_swap::ArcSwap;
+use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
-use crate::internal::{cachevalue, logger};
 use crate::cmd::StorageMetric;
-use crate::support::{context_canceled, erase_writer_lifetime, storage_log_always_if};
+use crate::support::{context_canceled, erase_writer_lifetime};
 use s3lite_ports::ports::storage::{
     DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StoragePath, VersionLoc,
 };
-use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
-use anyhow::anyhow;
-use std::collections::HashMap;
-use std::future::Future;
-use crate::admin_types;
-use rand::RngExt;
 use s3lite_time::Timestamp;
 use crate::host::NsScanRequest;
 use s3lite_ports::cmd::healing_tracker::HealingTracker;

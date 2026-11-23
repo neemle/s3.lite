@@ -1,8 +1,4 @@
-use crate::common::{app, header_of, reply, serve};
-use bytes::Bytes;
 use s3lite_http::internal::handlers;
-use s3lite_kernel::pkg::env;
-use std::sync::Arc;
 
 /// The facts of a request the source-address helpers read.
 pub(super) struct Req {

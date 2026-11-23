@@ -13,9 +13,10 @@ mod checksum_info;
 mod checksum_info_json;
 
 pub use constants::{LEGACY_DATA_DIR, XL_STORAGE_FORMAT_FILE_V1};
-pub(crate) use constants::{XL_META_FORMAT, XL_META_VERSION100, XL_META_VERSION101};
 pub use xl_meta_v1_object::XlMetaV1Object;
-pub(crate) use xl_meta::{is_xl_meta_erasure_info_valid, is_xl_meta_format_valid};
+pub(crate) use xl_meta::is_xl_meta_erasure_info_valid;
+#[cfg(test)]
+pub(crate) use xl_meta::is_xl_meta_format_valid;
 pub use xl_meta_v1_object_srv::XlMetaV1ObjectSrv;
 pub use stat_info::StatInfo;
 pub use erasure_info::ErasureInfo;

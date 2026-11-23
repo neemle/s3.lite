@@ -1,12 +1,5 @@
 use crate::internal::pkg::go_ldap as ldap;
-use crate::internal::pkg::ldap as xldap;
 use crate::prelude::{Error, Result};
-use crate::internal::config::identity::ldap::config::{Config, MAX_LDAP_EXPIRY, MIN_LDAP_EXPIRY};
-use anyhow::anyhow;
-use std::collections::HashMap;
-use std::time::Duration;
-use crate::internal::auth;
-use crate::s3_client::pkg::set;
 use crate::internal::config::identity::ldap::ldap::auth_error::AuthError;
 
 // The text of the "user not found" failure of the LDAP client (matched case-insensitively).

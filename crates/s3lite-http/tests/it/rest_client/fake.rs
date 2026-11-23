@@ -1,13 +1,7 @@
-use crate::common::{app, header_of, reply, serve};
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 use s3lite_http::internal::rest;
-use s3lite_http::internal::rest::{HttpRequest, HttpResponse, RequestBody, RestCall, RoundTripper};
-use std::collections::HashMap;
+use s3lite_http::internal::rest::{HttpRequest, HttpResponse, RoundTripper};
 use std::io::{Cursor, Read};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
-use tokio_util::sync::CancellationToken;
 use crate::rest_client::seen::Seen;
 use crate::rest_client::answer::Answer;
 

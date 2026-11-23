@@ -2,7 +2,6 @@ use s3lite_services::cmd::*;
 use crate::tier_bed::{TIER_BUCKET, TierBed, admin_code};
 use s3lite_services::admin_types;
 use s3lite_services::admin_types::{TierConfig, TierCreds};
-use s3lite_ports::cmd::ObjectOptions;
 
 fn remote_paths(bed: &TierBed, method: &str) -> Vec<String> {
     bed.remote.requests().into_iter().filter(|request| request.method == method).map(|request| request.path).collect()

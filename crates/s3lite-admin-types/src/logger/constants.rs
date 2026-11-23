@@ -1,4 +1,3 @@
-use serde::{Deserialize, Serialize};
 use crate::logger::LogMask;
 
 // madmin-go api-log.go: LogMaskSrv = 1 << iota, then one bit per level, LogMaskAll = (1 << iota) - 1 (iota = 7

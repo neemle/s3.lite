@@ -1,15 +1,6 @@
-use anyhow::anyhow;
-use crate::prelude::{Error, Result};
-use std::sync::{Arc, LazyLock};
+use crate::prelude::Result;
 use std::time::Duration;
-use std::future::Future;
-use std::io::{Read, Write};
-use std::sync::atomic::{AtomicI64, Ordering};
-use futures::FutureExt;
 use tokio_util::sync::CancellationToken;
-use crate::domain::kernel::bpool;
-use s3lite_sysio::disk;
-use s3lite_rt::io::IoCloser;
 use crate::internal::ioutil::ioutil::with_deadline;
 
 // DeadlineWorker implements the deadline/timeout resiliency pattern.

@@ -1,8 +1,4 @@
-use md5::{Digest, Md5};
-use parking_lot::Mutex;
-use s3lite_testkit::scripted_http::{Fake, Req, Resp};
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
 use super::remote_version::RemoteVersion;
 use super::injected::Injected;
 use super::upload::Upload;

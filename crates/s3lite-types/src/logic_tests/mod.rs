@@ -7,4 +7,3 @@ mod replication_logic;
 mod xl_meta_logic;
 mod erasure_logic;
 
-use constants::{USER_PATH};

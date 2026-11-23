@@ -1,11 +1,6 @@
-use base64::Engine as _;
 use crate::prelude::Result;
-use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 use std::any::Any;
-use s3lite_time::Timestamp;
-use anyhow::anyhow;
-use serde_json::{Map, Value};
 use crate::jwt_v4::constants::{ERR_ECDSA_VERIFICATION, ERR_INVALID_KEY, ERR_INVALID_KEY_TYPE};
 use crate::jwt_v4::signing_method::{decode_segment, encode_segment, refuse_short_digest};
 use crate::jwt_v4::crypto;

@@ -16,12 +16,6 @@ mod auth_n_response;
 mod metrics;
 
 pub use constants::{DEFAULT_KVS, HELP, URL};
-pub(crate) use constants::{
-    AUTH_TOKEN, DEFAULT_HELP_POSTFIX, ENV_IDENTITY_PLUGIN_AUTH_TOKEN, ENV_IDENTITY_PLUGIN_ROLE_ID,
-    ENV_IDENTITY_PLUGIN_ROLE_POLICY, ENV_IDENTITY_PLUGIN_URL, HEALTH_CHECK_INTERVAL,
-    HEALTH_CHECK_TIMEOUT, MAX_VALIDITY_DURATION_SECONDS, MIN_VALIDITY_DURATION_SECONDS, ROLE_ID,
-    ROLE_POLICY,
-};
 pub use id_plugin::{enabled, lookup_config, new};
 pub use args::Args;
 pub(crate) use service_rtt_minute_stats::ServiceRTTMinuteStats;
@@ -33,5 +27,3 @@ pub use auth_n_error_response::AuthNErrorResponse;
 pub use auth_n_response::AuthNResponse;
 pub use metrics::Metrics;
 
-use id_plugin::{success_of};
-use plugin_settings::{PluginSettings};

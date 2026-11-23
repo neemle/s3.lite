@@ -19,13 +19,11 @@ pub use constants::{
     CHECKSUM_NONE, CHECKSUM_SHA1, CHECKSUM_SHA256, CHECKSUM_TRAILING, SRV_MULTIPART_CHECKSUM,
     SRV_MULTIPART_CHECKSUM_TYPE,
 };
-pub(crate) use constants::{BASE_TYPE_MASK, BINARY_MAX_VARINT_LEN32};
 pub use checksum_read::{
     binary_put_uvarint, binary_uvarint, checksum_string_to_type, new_checksum_from_data,
     new_checksum_header, new_checksum_type, read_check_sums, read_part_check_sums,
     set_log_if_hook,
 };
-pub(crate) use checksum_read::hash_log_if;
 pub(crate) use checksum_header::new_checksum_with_type;
 pub use checksum_header::{
     add_checksum_header, checksum_from_bytes, get_content_checksum,
@@ -38,6 +36,3 @@ pub use checksum::Checksum;
 pub(crate) use crc_kind::CrcKind;
 pub(crate) use crc_hasher::CrcHasher;
 
-use constants::{LOG_IF_HOOK};
-use checksum_read::{h_get};
-use algorithm_checksum::{crc64_update};

@@ -4,4 +4,3 @@
 mod metadata_bucket;
 mod files_load;
 
-use metadata_bucket::{builtin_kms, has_not_found, store_legacy_files};

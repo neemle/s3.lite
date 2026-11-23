@@ -1,6 +1,5 @@
-use crate::tests::fake::{Fake, Req, Resp};
+use crate::tests::fake::{Req, Resp};
 use md5::Digest;
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use crate::tests::memstore::State;
 use crate::tests::memstore::Stored;

@@ -1,4 +1,3 @@
-use std::time::Duration as StdDuration;
 use serde::{Deserialize, Serialize};
 use crate::perf::SpeedTestStats;
 

@@ -6,5 +6,3 @@ mod statement_functions;
 
 pub use statement::Statement;
 
-use constants::{LEGACY_BUCKET_RESOURCE_MATCH};
-use statement_functions::{action_kind, build_resource};

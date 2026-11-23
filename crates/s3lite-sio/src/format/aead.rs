@@ -1,4 +1,3 @@
-use crate::prelude::Result;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use crate::format::NOT_AUTHENTIC;
 use crate::format::SioError;

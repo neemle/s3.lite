@@ -1,13 +1,5 @@
-use rand::TryRng as _;
-use subtle::ConstantTimeEq;
-use s3lite_time::Timestamp;
 use anyhow::anyhow;
-use crate::prelude::{Error, Result};
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::time::Duration;
-use chrono::{TimeZone, Utc};
-use std::io::Read;
+use crate::prelude::Result;
 use crate::jwt;
 use crate::auth::credentials::constants::{ACCESS_KEY_MAX_LEN, ACCESS_KEY_MIN_LEN, ACCOUNT_ON, SECRET_KEY_MAX_LEN, SECRET_KEY_MIN_LEN};
 use crate::auth::credentials::credentials_key::{is_access_key_valid, is_secret_key_valid, time_sentinel};

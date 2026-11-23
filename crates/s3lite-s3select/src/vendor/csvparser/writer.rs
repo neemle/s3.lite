@@ -1,4 +1,4 @@
-use crate::prelude::{Error, Result};
+use crate::prelude::Result;
 use anyhow::{anyhow};
 
 // ---- Writer ------------------------------------------------------------------------------------

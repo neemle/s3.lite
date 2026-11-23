@@ -7,4 +7,3 @@ mod default_configuration;
 
 pub use are_dn::{lines, lookup};
 
-use constants::{GROUP_FILTER};

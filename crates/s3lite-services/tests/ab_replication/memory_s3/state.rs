@@ -1,7 +1,4 @@
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
 use crate::memory_s3::request::Request;
 use crate::memory_s3::fail_rule::FailRule;
 use crate::memory_s3::bucket::Bucket;

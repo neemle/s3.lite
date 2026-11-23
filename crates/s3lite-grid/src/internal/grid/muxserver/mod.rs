@@ -9,4 +9,3 @@ mod ack_gate;
 pub use mux_server::MuxServer;
 pub(crate) use stream_spawn::new_mux_stream;
 
-use ack_gate::{AckGate};

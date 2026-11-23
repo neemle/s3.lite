@@ -1,7 +1,5 @@
 use crate::support::*;
 use s3lite_grid::internal::grid::*;
-use futures::future::BoxFuture;
-use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use crate::server_side::ends_connection::{assert_echo, assert_input_on_a_stream_that_takes_none_is_refused, assert_stream_acknowledges_answers_and_ends, register_counting_stream, register_echo};

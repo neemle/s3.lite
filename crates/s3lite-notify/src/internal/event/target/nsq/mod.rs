@@ -24,5 +24,3 @@ pub use nsq_functions::new_nsq_target;
 #[cfg(feature = "nsq")]
 pub use nsq_target::NSQTarget;
 
-#[cfg(feature = "nsq")]
-use nsq_functions::{read_reply};

@@ -34,10 +34,6 @@ pub use constants::{
     VALIDATION_ERROR_MALFORMED, VALIDATION_ERROR_NOT_VALID_YET,
     VALIDATION_ERROR_SIGNATURE_INVALID, VALIDATION_ERROR_UNVERIFIABLE,
 };
-pub(crate) use constants::{
-    ERR_ECDSA_VERIFICATION, ERR_ED25519_VERIFICATION, ERR_HASH_UNAVAILABLE, ERR_INVALID_KEY,
-    ERR_INVALID_KEY_TYPE, ERR_SIGNATURE_INVALID,
-};
 pub(crate) use jwt_error::JwtError;
 pub use validation_error::ValidationError;
 pub use signing_method::{
@@ -59,6 +55,3 @@ pub use map_claims_ext::MapClaimsExt;
 pub use token::Token;
 pub use parser::Parser;
 
-use constants::{DIGEST_INFO_SHA256, DIGEST_INFO_SHA384, DIGEST_INFO_SHA3_256, DIGEST_INFO_SHA3_384, DIGEST_INFO_SHA3_512, DIGEST_INFO_SHA512, SIGNING_METHODS};
-use signing_method::{hmac_key, hmac_sum, lookup_key, malformed, new_with_claims_json, now_unix, number_of, padded_rs, parse_header_segment, pkcs1v15_scheme, refuse_short_digest, signature_error, signing_method_of, strip_leading_zeros, v_err, validate_claims};
-use signing_method_fn::{SigningMethodFn};

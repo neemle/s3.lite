@@ -1,4 +1,3 @@
-use crate::cmd::meta_decrypter::{MetaDecrypter, NoDecrypter};
 use crate::cmd::object_api_datatypes::{ObjectInfo, ReplicateObjectInfo, TransitionedObject};
 use crate::cmd::xl_storage_format_v1::ObjectPartInfo;
 use crate::domain::types::typed_errors::RequestError;

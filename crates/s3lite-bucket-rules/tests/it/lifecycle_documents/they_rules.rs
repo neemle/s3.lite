@@ -1,8 +1,5 @@
 use crate::common::*;
 use s3lite_bucket_rules::internal::bucket::lifecycle::*;
-use s3lite_bucket_rules::internal::bucket::object::lock;
-use s3lite_time::Timestamp;
-use std::collections::HashMap;
 use crate::lifecycle_documents::are_validated::{accepted, parse, refused, rule_with};
 use crate::lifecycle_documents::constants::EXPIRE;
 

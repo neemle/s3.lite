@@ -1,7 +1,4 @@
-use std::sync::{Arc, Mutex};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
-use tokio::task::JoinHandle;
+use std::sync::Arc;
 use crate::kafka_broker::constants::NO_ERROR;
 
 /// What the fake broker is told to do.

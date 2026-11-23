@@ -1,7 +1,5 @@
 use s3lite_services::cmd::*;
 use s3lite_services::internal::dsync::{LockArgs, NetLocker};
-use std::time::Duration;
-use tokio_util::sync::CancellationToken;
 use crate::local_locker::lock_resource::{args, listing_args, listing_source, locker, read_lock, token, write_lock};
 
 #[tokio::test]

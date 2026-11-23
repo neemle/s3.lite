@@ -1,7 +1,6 @@
 use crate::reloc::usage_cache::CurrentScannerCycle;
-use crate::prelude::{Error, Result};
+use crate::prelude::Result;
 use crate::reloc::usage_cache::msgp;
-use std::collections::HashMap;
 use crate::reloc::msgp_read::{read_field, read_map_fields};
 
 impl CurrentScannerCycle {

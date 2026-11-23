@@ -1,9 +1,6 @@
-use str_newtype;
-use s3lite_time::Timestamp;
-use anyhow::{anyhow, bail};
-use crate::prelude::{Error, Result};
+use anyhow::bail;
+use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 /// PolicyAssociationReq - request to attach/detach policies from/to a user or group.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

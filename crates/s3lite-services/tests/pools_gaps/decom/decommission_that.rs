@@ -1,13 +1,12 @@
-use s3lite_services::cmd::{DecomError, PoolDecommissionControl, PoolDecommissionInfo, TierSlot};
+use s3lite_services::cmd::{PoolDecommissionControl, PoolDecommissionInfo};
 use crate::fixture::{
-    BUCKET, Cluster, DRIVES, V1, V2, committed_in, delete_of, delete_v1_from_first_pool, once,
+    BUCKET, Cluster, DRIVES, V1, V2, committed_in, delete_v1_from_first_pool, once,
     once_when, payload,
 };
-use crate::warm::{Removal, TIER, register_tier, transition_in};
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::{ObjectOptions, ObjectRef, PartRef, ReadRequest, UploadRef};
 use s3lite_services::admin_types::{TRACE_DECOMMISSION, TraceInfo};
-use s3lite_types::cmd::{CompletePart, StorageError};
+use s3lite_types::cmd::CompletePart;
 use s3lite_testkit::drive_faults::{Op, Rule};
 use s3lite_testkit::services_server::reader_of;
 use std::sync::Arc;

@@ -1,4 +1,3 @@
-use std::io::{BufRead, BufReader, Read};
 use crate::internal::s3select::flate::Br;
 use crate::internal::s3select::flate::FErr;
 use crate::internal::s3select::flate::eof_read::{no_eof, read_full};

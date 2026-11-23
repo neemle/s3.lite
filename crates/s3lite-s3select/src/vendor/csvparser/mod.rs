@@ -22,5 +22,3 @@ pub use rune_index::{new_reader, new_writer};
 pub use reader::Reader;
 pub use writer::Writer;
 
-use rune_index::{decode_rune, encode_rune, index_any, index_rune, io_eof, length_nl, next_rune, record_fields, rune_len, valid_delim};
-use rec_parse::{RecParse};

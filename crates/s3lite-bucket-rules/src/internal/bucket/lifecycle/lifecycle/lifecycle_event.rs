@@ -1,18 +1,10 @@
-use crate::internal::http as xhttp;
 use s3lite_time::Timestamp;
 use crate::internal::bucket::lifecycle::error::{
-    XmlDecoder, XmlEncoder, XmlMarshaler, XmlName, XmlStartElement, XmlUnmarshaler, errorf,
-    xml_marshal, xml_new_decoder, xml_start,
+    errorf, xml_new_decoder,
 };
-use crate::internal::bucket::lifecycle::rule::{DISABLED, Rule};
-use anyhow::anyhow;
+use crate::internal::bucket::lifecycle::rule::Rule;
 use crate::prelude::Result;
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::io::Read;
-use crate::internal::bucket::object::lock;
-use crate::internal::bucket::replication;
-use chrono::{TimeZone, Utc};
 use crate::internal::bucket::lifecycle::lifecycle::expected_expiry_time;
 use crate::internal::bucket::lifecycle::lifecycle::constants::{DELETE_ACTION, DELETE_ALL_VERSIONS_ACTION, DELETE_RESTORED_ACTION, DELETE_RESTORED_VERSION_ACTION, DELETE_VERSION_ACTION, DEL_MARKER_DELETE_ALL_VERSIONS_ACTION, TRANSITION_ACTION, TRANSITION_COMPLETE, TRANSITION_VERSION_ACTION};
 use crate::internal::bucket::lifecycle::lifecycle::Action;

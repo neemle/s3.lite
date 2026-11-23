@@ -7,6 +7,3 @@ mod copies_quorum;
 mod signature_most;
 mod trio;
 
-use constants::{BUCKET};
-use copies_quorum::{positions, trio};
-use trio::{Trio};

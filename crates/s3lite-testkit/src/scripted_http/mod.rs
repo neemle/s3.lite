@@ -15,6 +15,4 @@ pub use resp::Resp;
 pub(crate) use handler::Handler;
 pub use fake::Fake;
 pub(crate) use request_log::RequestLog;
-pub(crate) use accept_head::serve;
 
-use accept_head::{accept_early, accept_loop};

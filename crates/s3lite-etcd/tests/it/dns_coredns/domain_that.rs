@@ -1,11 +1,7 @@
-use crate::common::{cfg_for, core_dns, dead_endpoint};
+use crate::common::core_dns;
 use crate::gateway::Gateway;
 use s3lite_etcd::internal::config::dns;
-use s3lite_etcd::internal::config::dns::{
-    EtcdOption, SrvRecord, Store, core_dns_path, domain_i_ps, domain_names, domain_port,
-};
-use std::collections::HashSet;
-use std::sync::Arc;
+use s3lite_etcd::internal::config::dns::domain_port;
 use crate::dns_coredns::put_bucket::{opts, store};
 
 #[tokio::test]

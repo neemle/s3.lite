@@ -1,16 +1,15 @@
-use crate::fixture::{BUCKET, Cluster, V1, V2, V3, precondition};
+use crate::fixture::{BUCKET, Cluster, precondition};
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::{
-    ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs, ListVersionsArgs, ObjectOptions, PartRef,
+    ListUploadsArgs, ObjectOptions, PartRef,
     UploadRef,
 };
-use s3lite_services::internal::logger::{ReqInfo, set_req_info};
 use s3lite_types::cmd::{
-    BucketNotFound, ListObjectsInfo, NotImplemented, PreConditionFailed,
+    BucketNotFound, PreConditionFailed,
     is_data_movement_over_write_err,
 };
 use crate::listing::constants::HADOOP;
-use crate::listing::an_that::{as_client, list, names, open_upload, uploads_of};
+use crate::listing::an_that::{as_client, list, open_upload, uploads_of};
 
 async fn upload_names(cluster: &Cluster, prefix: &str) -> Vec<String> {
     let page = cluster.objects().list_multipart_uploads(&Ctx::background(), uploads_of(prefix)).await.expect("uploads");

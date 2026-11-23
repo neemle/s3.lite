@@ -1,5 +1,8 @@
 //! The parts of the admin API that decide before they act: the parameters of the speed tests, the options of a trace, the log
 //! type, the options of a site replication status, the encoders and the pump of a streamed reply, and the zip of an export.
+
+use crate::cmd::admin_handlers::object_perf::drive_speed_frames;
+use crate::cmd::admin_handlers::params_heal::object_speed_frames;
 use crate::admin_types;
 use crate::cmd::rest_kit::{Frame, StreamOut, ZipBuf, chunk_frames, json_line, pump};
 use crate::cmd::*;

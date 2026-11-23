@@ -19,7 +19,6 @@ mod rest_adapter;
 
 pub(crate) use x509_cert_pool::X509CertPool;
 pub use transport::Transport;
-pub(crate) use constants::TLS_CLIENT_SESSION_CACHE_SIZE;
 pub use constants::{READ_BUFFER_SIZE, WRITE_BUFFER_SIZE};
 pub use conn_settings::ConnSettings;
 pub(crate) use ua_transport::UaTransport;
@@ -39,9 +38,3 @@ pub use s3lite_kernel::domain::kernel::roundtrip::HttpRequest;
 pub use s3lite_kernel::domain::kernel::roundtrip::HttpResponse;
 pub use s3lite_kernel::domain::kernel::roundtrip::RoundTripper;
 
-use user_host::{bare_host, is_loopback_host, proxy_tunnel, reader_body, transport_error};
-use hyper_client::{HyperClient};
-use pool_inner::{PoolInner};
-use transport_pool::{TransportPool};
-use sent_signal::{SentSignal};
-use transport_conn_settings::{TransportConnSettings};

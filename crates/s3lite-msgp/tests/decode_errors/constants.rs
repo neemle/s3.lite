@@ -1,5 +1,3 @@
-use s3lite_msgp as msgp;
-use s3lite_time::Timestamp;
 
 pub(super) const SHORT: &str = "msgp: too few bytes left to read object";
 

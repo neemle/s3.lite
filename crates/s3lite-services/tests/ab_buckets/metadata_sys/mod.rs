@@ -4,4 +4,3 @@
 mod bucket_configuration;
 mod metadata_that;
 
-use bucket_configuration::{has_config_not_found};

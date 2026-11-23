@@ -4,4 +4,3 @@
 mod listener_address;
 mod lookup_dialer;
 
-use listener_address::{base_dialer, lookup};

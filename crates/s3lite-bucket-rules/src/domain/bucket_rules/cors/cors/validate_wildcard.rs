@@ -1,9 +1,5 @@
 use anyhow::anyhow;
 use crate::prelude::Result;
-use serde::{Deserialize, Serialize};
-use quick_xml::events::Event;
-use quick_xml::Reader;
-use std::io::{BufReader, Read};
 use crate::domain::bucket_rules::cors::cors::constants::{MAX_CORS_MAX_AGE_SECONDS, MAX_CORS_RULE_ID_LEN};
 use crate::domain::bucket_rules::cors::cors::supported_methods;
 use crate::domain::bucket_rules::cors::cors::Rule;

@@ -1,11 +1,10 @@
 use parking_lot::Mutex as PMutex;
-use crate::internal::s3select::jstream::errors::{DecoderError, ERR_MAX_DEPTH, ERR_SYNTAX, ERR_UNEXPECTED_EOF};
-use crate::internal::s3select::jstream::scanner::{Scanner, new_scanner};
+use crate::internal::s3select::jstream::errors::{ERR_SYNTAX, ERR_UNEXPECTED_EOF};
+use crate::internal::s3select::jstream::scanner::Scanner;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use crate::internal::s3select::jstream::scratch::Scratch;
-use std::io::Read;
-use crossbeam_channel::{Receiver, Sender, bounded};
+use crossbeam_channel::Sender;
 use std::sync::atomic::Ordering;
 use crate::internal::s3select::jstream::decoder::go_marshal::{num_value, utf16_decode_rune};
 use crate::internal::s3select::jstream::decoder::any_value::AnyValue;

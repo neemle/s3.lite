@@ -9,5 +9,3 @@ mod trust_headers;
 pub(crate) use read::Read;
 pub(crate) use trust_headers::{access_event, put, sse_headers, trust_replication_of};
 
-use constants::{RESPONSE_OVERRIDES};
-use trust_headers::{marker_headers, response_overrides};
