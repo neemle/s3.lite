@@ -149,7 +149,7 @@ impl IAMStoreSys {
     }
 
     // updateGroups updates the group from the persistent store, and also related policy mapping if any.
-    pub(crate) async fn update_groups(&self, ctx: &Ctx, cache: &mut IamCache) -> Result<Vec<String>> {
+    pub async fn update_groups(&self, ctx: &Ctx, cache: &mut IamCache) -> Result<Vec<String>> {
         let mut group_set = set::new_string_set();
         if let Some(iam_os) = self.iam_storage_api.as_any().downcast_ref::<IAMObjectStore>() {
             let listed_config_items = iam_os.list_all_iam_config_items(ctx).await?;
@@ -268,7 +268,7 @@ impl IAMStoreSys {
     }
 
     // The in-memory policy map a mapping of this kind lives in.
-    pub(super) fn policy_map_of<'cache>(cache: &'cache IamCache, key: MappedPolicyKey<'_>) -> &'cache MappedPolicyMap {
+    pub fn policy_map_of<'cache>(cache: &'cache IamCache, key: MappedPolicyKey<'_>) -> &'cache MappedPolicyMap {
         if key.is_group {
             &cache.iam_group_policy_map
         } else if key.user_type == STS_USER {

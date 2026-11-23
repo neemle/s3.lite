@@ -67,7 +67,7 @@ impl IAMSys {
     }
 
     // Waits until the IAM config is loaded; the context ending first is the error.
-    pub(super) async fn await_config_loaded(&self, ctx: &Ctx) -> Result<()> {
+    pub async fn await_config_loaded(&self, ctx: &Ctx) -> Result<()> {
         tokio::select! {
             _ = self.config_loaded.cancelled() => Ok(()),
             _ = ctx.cancelled() => Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled))),
@@ -107,7 +107,7 @@ impl IAMSys {
 
 impl IAMSys {
     // createCleanEntitiesQuery - maps users to their groups and normalizes user or group DNs if ldap.
-    pub(crate) async fn create_clean_entities_query(&self, query: &admin_types::PolicyEntitiesQuery, ldap: bool) -> CleanEntitiesQuery {
+    pub async fn create_clean_entities_query(&self, query: &admin_types::PolicyEntitiesQuery, ldap: bool) -> CleanEntitiesQuery {
         let mut clean_query = CleanEntitiesQuery {
             users: HashMap::new(),
             groups: set::create_string_set(&query.groups),
@@ -242,7 +242,7 @@ impl IAMSys {
         Ok(updated_at)
     }
 
-    pub(crate) async fn notify_for_service_account(&self, ctx: &Ctx, access_key: &str) {
+    pub async fn notify_for_service_account(&self, ctx: &Ctx, access_key: &str) {
         // Notify all other s3.lite peers to reload the service account
         if !self.has_watcher() {
             log_peer_failures(ctx, &self.auth.notification_sys().load_service_account(ctx, access_key).await);
@@ -251,7 +251,7 @@ impl IAMSys {
 }
 
 // time.Time{}
-pub(super) fn zero_time() -> Timestamp {
+pub fn zero_time() -> Timestamp {
     use chrono::TimeZone;
     Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }

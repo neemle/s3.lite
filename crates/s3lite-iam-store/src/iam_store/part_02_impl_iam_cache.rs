@@ -19,7 +19,7 @@ pub fn set_default_canned_policies(policies: &mut HashMap<String, PolicyDoc>) {
 // Remove a stored policy from cache. A built-in policy's deletion removes its
 // override, so its native definition remains available with native metadata.
 // The durable tombstone is retained separately to reject stale overrides.
-pub(crate) fn remove_policy_from_cache(name: &str, policies: &mut HashMap<String, PolicyDoc>) -> bool {
+pub fn remove_policy_from_cache(name: &str, policies: &mut HashMap<String, PolicyDoc>) -> bool {
     policies.remove(name);
     let Some(default_policy) = policy::DEFAULT_POLICIES.iter().find(|default_policy| default_policy.name == name) else {
         return false;

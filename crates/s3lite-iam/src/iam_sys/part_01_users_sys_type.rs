@@ -74,7 +74,7 @@ impl IAMSys {
 pub use s3lite_types::reloc::iam::{NewServiceAccountOpts, UpdateServiceAccountOpts, REG_USER, STS_USER, SVC_USER, UNKNOWN_IAM_USER_TYPE, IAMUserType};
 
 /// Logs, for each peer that failed to apply a cluster-wide notification, the error it answered with.
-pub(crate) fn log_peer_failures(ctx: &s3lite_ctx::Ctx, peers: &[NotificationPeerErr]) {
+pub fn log_peer_failures(ctx: &s3lite_ctx::Ctx, peers: &[NotificationPeerErr]) {
     for peer in peers {
         if let Some(error) = &peer.err {
             logger::get_req_info(ctx).set_tags("peerAddress", &peer.host.string());

@@ -27,7 +27,7 @@ impl IAMSys {
         Ok((identity.credentials, embedded_policy))
     }
 
-    pub(crate) async fn get_temp_account(&self, ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
+    pub async fn get_temp_account(&self, ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
         use base64::Engine;
         let (identity, claims) = match self.get_account_with_claims(ctx, access_key).await {
             Err(error) if error.to_string() == IamError::NoSuchAccount.to_string() => return Err(IamError::NoSuchTempAccount.into()),
@@ -49,7 +49,7 @@ impl IAMSys {
     }
 
     // getAccountWithClaims - gets information about an account with claims
-    pub(crate) async fn get_account_with_claims(&self, _ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, jwt::MapClaims)> {
+    pub async fn get_account_with_claims(&self, _ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, jwt::MapClaims)> {
         let (identity, found) = self.initialized_store()?.get_user(access_key);
         if !found {
             return Err(IamError::NoSuchAccount.into());
@@ -102,7 +102,7 @@ impl IAMSys {
 
     // purgeExpiredCredentialsForExternalSSO - validates if local credentials are still valid
     // by checking remote IDP if the relevant users are still active and present.
-    pub(crate) async fn purge_expired_credentials_for_external_sso(&self, ctx: &Ctx) {
+    pub async fn purge_expired_credentials_for_external_sso(&self, ctx: &Ctx) {
         let parent_users_map = self.store().get_all_parent_users();
         let mut expired_users: Vec<String> = Vec::new();
         for (parent_user, parent_info) in parent_users_map.iter() {
@@ -138,7 +138,7 @@ impl IAMSys {
 
     // purgeExpiredCredentialsForLDAP - validates if local credentials are still
     // valid by checking LDAP server if the relevant users are still present.
-    pub(crate) async fn purge_expired_credentials_for_ldap(&self, ctx: &Ctx) {
+    pub async fn purge_expired_credentials_for_ldap(&self, ctx: &Ctx) {
         let parent_users = self.store().get_all_parent_users();
         let mut all_dist_names: Vec<String> = Vec::new();
         for (parent_user, parent_info) in parent_users.iter() {
@@ -168,7 +168,7 @@ impl IAMSys {
     }
 
     // updateGroupMembershipsForLDAP - updates the list of groups associated with the credential.
-    pub(crate) async fn update_group_memberships_for_ldap(&self, ctx: &Ctx) {
+    pub async fn update_group_memberships_for_ldap(&self, ctx: &Ctx) {
         // 1. Collect all LDAP users with active creds.
         let index = self.index_ldap_credentials(&self.store().get_sts_and_service_accounts());
 

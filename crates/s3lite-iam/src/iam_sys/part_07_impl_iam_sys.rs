@@ -45,7 +45,7 @@ impl IAMSys {
         (skipped_access_keys, None)
     }
 
-    pub(crate) async fn get_stored_ldap_policy_mapping_keys(&self, _ctx: &Ctx, is_group: bool) -> set::StringSet {
+    pub async fn get_stored_ldap_policy_mapping_keys(&self, _ctx: &Ctx, is_group: bool) -> set::StringSet {
         let mut entity_keys_in_storage = set::new_string_set();
         let store = self.store();
         let cache = store.rlock();
@@ -158,7 +158,7 @@ impl IAMSys {
     }
 
     // Notify all other s3.lite peers to load group.
-    pub(crate) async fn notify_for_group(&self, ctx: &Ctx, group: &str) {
+    pub async fn notify_for_group(&self, ctx: &Ctx, group: &str) {
         if !self.has_watcher() {
             log_peer_failures(ctx, &self.auth.notification_sys().load_group(ctx, group).await);
         }

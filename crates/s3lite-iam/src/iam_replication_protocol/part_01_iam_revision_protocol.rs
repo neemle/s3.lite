@@ -5,10 +5,7 @@ use std::sync::LazyLock;
 use crate::admin_types;
 use s3lite_ctx::Ctx;
 
-pub const IAM_USER_BOUNDARY_TYPE: &str = "silo-user-revocation";
-pub const IAM_GROUP_BOUNDARY_TYPE: &str = "silo-group-revocation";
-pub const IAM_STS_DELETE_TYPE: &str = "silo-sts-revocation";
-pub(crate) static IAM_REVISION_INSTANCE: LazyLock<String> = LazyLock::new(must_get_uuid);
+pub static IAM_REVISION_INSTANCE: LazyLock<String> = LazyLock::new(must_get_uuid);
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "iamRevisionStatus")]
@@ -45,8 +42,14 @@ pub struct IamRevisionProgress {
     pub acknowledged: HashMap<String, String>,
 }
 
-impl IAMStoreSys {
-    pub(crate) fn iam_revision_status(&self) -> IamRevisionStatus {
+/// Methods of `IAMStoreSys` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait IAMStoreSysIamReplicationProtocol1 {
+    fn iam_revision_status(&self) -> IamRevisionStatus;
+}
+
+impl IAMStoreSysIamReplicationProtocol1 for IAMStoreSys {
+    fn iam_revision_status(&self) -> IamRevisionStatus {
         let mut node = self.auth.local_node_name().read().clone();
         if node.is_empty() {
             node = "local".to_string();

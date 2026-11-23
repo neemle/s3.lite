@@ -21,7 +21,7 @@ impl BatchPolicySnapshot {
 
     // The cache the snapshot holds the read lock of. policyDBGet stores lazily loaded
     // mappings into it under that read lock, as in Go (the mapping maps are concurrent maps).
-    pub(crate) fn cache(&self) -> &IamCache {
+    pub fn cache(&self) -> &IamCache {
         &self.cache
     }
 
@@ -34,7 +34,7 @@ impl BatchPolicySnapshot {
         Ok(names)
     }
 
-    pub(crate) async fn load_policy_doc(&self, name: &str, out: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub async fn load_policy_doc(&self, name: &str, out: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         self.read(|ctx| async move { self.iam_store_sys.iam_storage_api.load_policy_doc(&ctx, name, out).await }).await
     }
 }

@@ -39,7 +39,7 @@ impl std::ops::Deref for BatchPolicySnapshot {
 impl IAMStoreSys {
     // batchSnapshot takes the snapshot (writeMu, then the cache read lock, which is not what
     // IAMStoreSys.lock takes); it is released when it is dropped.
-    pub(crate) async fn batch_snapshot(self: &Arc<Self>, ctx: &Ctx) -> BatchPolicySnapshot {
+    pub async fn batch_snapshot(self: &Arc<Self>, ctx: &Ctx) -> BatchPolicySnapshot {
         let write_mu = self.write_mu.clone().lock_owned().await;
         let cache = self.iam_storage_api.cache_lock().read_arc();
         BatchPolicySnapshot { iam_store_sys: self.clone(), ctx: ctx.clone(), cache, _write_mu: write_mu }

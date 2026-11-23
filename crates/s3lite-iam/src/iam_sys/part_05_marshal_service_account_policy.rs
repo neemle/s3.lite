@@ -188,7 +188,7 @@ impl IAMSys {
         Ok((identity.credentials, embedded_policy))
     }
 
-    pub(crate) async fn get_service_account_identity(&self, ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
+    pub async fn get_service_account_identity(&self, ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
         let (identity, jwt_claims) = match self.get_account_with_claims(ctx, access_key).await {
             Ok(found) => found,
             Err(error) if error.to_string() == IamError::NoSuchAccount.to_string() => return Err(IamError::NoSuchServiceAccount.into()),

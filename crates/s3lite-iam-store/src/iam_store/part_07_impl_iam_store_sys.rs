@@ -206,7 +206,7 @@ impl IAMStoreSys {
     }
 
     // Stops the in-flight lookups of the key (they would resurrect a deleted identity).
-    pub(super) fn forget_in_flight(&self, key: &str) {
+    pub fn forget_in_flight(&self, key: &str) {
         if let Some(group) = &self.group {
             group.forget(key);
         }
@@ -345,7 +345,7 @@ impl IAMStoreSys {
 
     // revokeTempUser applies an immutable token's replicated tombstone without
     // touching the parent, its policies, or other (including newer) tokens.
-    pub(crate) async fn revoke_temp_user(&self, ctx: &Ctx, key: &str, expires_at: Timestamp) -> Result<()> {
+    pub async fn revoke_temp_user(&self, ctx: &Ctx, key: &str, expires_at: Timestamp) -> Result<()> {
         let mut cache = self.lock().await;
         let mut identity = UserIdentity { version: 1, deleted: true, expires_at, ..Default::default() };
         self.save_user_identity(ctx, &mut cache, StoredIdentityKey::new(key, STS_USER), &mut identity).await?;

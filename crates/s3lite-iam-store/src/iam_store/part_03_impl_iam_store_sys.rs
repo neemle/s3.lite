@@ -208,12 +208,12 @@ fn write_cache(lock: &parking_lot::RwLock<IamCache>) -> parking_lot::RwLockWrite
 
 impl IamWriteGuard<'_> {
     /// Releases the cache lock only; `writeMu` stays held. The cache is unreachable until `relockCache`.
-    pub(crate) fn unlock_cache(&mut self) {
+    pub fn unlock_cache(&mut self) {
         self.cache = None;
     }
 
     /// Takes the cache write lock back after `unlockCache`.
-    pub(crate) fn relock_cache(&mut self) {
+    pub fn relock_cache(&mut self) {
         if self.cache.is_none() {
             self.cache = Some(write_cache(self.lock));
         }
@@ -378,7 +378,7 @@ impl IAMStoreSys {
 
 /// One removal of members from a group: which group, which members, and whether the change is persisted or only
 /// applied to the in-memory cache.
-pub(crate) struct GroupMemberRemoval<'a> {
+pub struct GroupMemberRemoval<'a> {
     group: &'a str,
     members: &'a [String],
     update_cache_only: bool,
@@ -393,7 +393,7 @@ impl<'a> GroupMemberRemoval<'a> {
 impl IAMStoreSys {
     // helper function - does not take any locks. Updates only cache if
     // updateCacheOnly is set.
-    pub(crate) async fn remove_members_from_group(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, removal: GroupMemberRemoval<'_>) -> Result<Timestamp> {
+    pub async fn remove_members_from_group(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, removal: GroupMemberRemoval<'_>) -> Result<Timestamp> {
         let GroupMemberRemoval { group, members, update_cache_only } = removal;
         let Some(existing) = cache.iam_groups_map.get(group) else {
             return Err(anyhow::Error::new(IamError::NoSuchGroup));

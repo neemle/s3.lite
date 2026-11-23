@@ -20,7 +20,7 @@ use super::*;
 
 impl IAMSys {
     // The store once IAM is initialized, else the error the peer notification handlers answer with.
-    pub(super) fn initialized_store(&self) -> Result<Arc<IAMStoreSys>> {
+    pub fn initialized_store(&self) -> Result<Arc<IAMStoreSys>> {
         if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }

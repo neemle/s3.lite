@@ -98,7 +98,7 @@ pub async fn load_iam_revision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str)
 }
 
 impl IAMStoreSys {
-    pub(crate) async fn check_iam_revision(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, path: &str, deleting: bool) -> Result<()> {
+    pub async fn check_iam_revision(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, path: &str, deleting: bool) -> Result<()> {
         let (at, replicated) = iam_replication_time(ctx);
         if !replicated {
             return Ok(());
@@ -116,7 +116,7 @@ impl IAMStoreSys {
 // This signed claim records the parent's revocation boundary at issuance.
 // Unlike UpdatedAt, it cannot advance when an offline site edits an old child.
 // It travels in the existing service-account Claims and STS SessionToken fields.
-pub(crate) const IAM_PARENT_REVOCATION_CLAIM: &str = "siloParentRevocation";
+pub const IAM_PARENT_REVOCATION_CLAIM: &str = "siloParentRevocation";
 
 pub async fn set_iam_parent_revocation_claim(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, parent: &str, claims: &mut HashMap<String, serde_json::Value>) -> Result<()> {
     claims.remove(IAM_PARENT_REVOCATION_CLAIM);
@@ -133,7 +133,7 @@ pub async fn set_iam_parent_revocation_claim(auth: &AuthCtx<'_>, ctx: &Ctx, stor
     Ok(())
 }
 
-pub(crate) fn iam_credential_survives_revocation(credentials: &auth::Credentials, at: Timestamp) -> bool {
+pub fn iam_credential_survives_revocation(credentials: &auth::Credentials, at: Timestamp) -> bool {
     if at.is_zero() {
         return true;
     }
@@ -146,7 +146,7 @@ pub(crate) fn iam_credential_survives_revocation(credentials: &auth::Credentials
 
 // Parent revocations delete old children even if an offline peer has edited
 // them later. Preserve children that prove issuance after this revocation.
-pub(crate) fn iam_child_deletion_context(ctx: Ctx, child: &UserIdentity) -> (Ctx, bool) {
+pub fn iam_child_deletion_context(ctx: Ctx, child: &UserIdentity) -> (Ctx, bool) {
     let mut ctx = ctx;
     let (at, replicated) = iam_replication_time(&ctx);
     if replicated {
@@ -162,7 +162,7 @@ pub(crate) fn iam_child_deletion_context(ctx: Ctx, child: &UserIdentity) -> (Ctx
 
 // A delayed service account or STS event must not outlive deletion of its
 // built-in parent. The caller must populate Claims from the verified token.
-pub(crate) async fn check_iam_parent_revision(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, credentials: &auth::Credentials) -> Result<()> {
+pub async fn check_iam_parent_revision(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, credentials: &auth::Credentials) -> Result<()> {
     let parent = credentials.parent_user.clone();
     if parent.is_empty() || parent == auth.active_cred().read().access_key {
         return Ok(());
@@ -186,7 +186,7 @@ impl IAMStoreSys {
     // allowing cached authentication reads throughout storage and lock waits: the cache lock is released
     // for the storage call (`cache` is borrowed mutably, so the caller cannot touch the cache meanwhile)
     // and taken back afterwards.
-    pub(crate) async fn with_iam_storage<F, Fut>(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, fn_: F) -> Result<()>
+    pub async fn with_iam_storage<F, Fut>(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, fn_: F) -> Result<()>
     where
         F: FnOnce(Ctx) -> Fut,
         Fut: std::future::Future<Output = Result<()>>,
@@ -205,7 +205,7 @@ impl IAMStoreSys {
         }).await
     }
 
-    pub(crate) async fn check_iam_parent_revision(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, credentials: &auth::Credentials) -> Result<()> {
+    pub async fn check_iam_parent_revision(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, credentials: &auth::Credentials) -> Result<()> {
         self.with_iam_storage(ctx, cache, |ctx| async move {
             check_iam_parent_revision(&self.auth, &ctx, self.iam_storage_api.as_ref(), credentials).await
         }).await

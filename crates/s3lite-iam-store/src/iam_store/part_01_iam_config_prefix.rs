@@ -10,12 +10,12 @@ use super::*;
 pub use s3lite_types::reloc::iam::{IAM_CONFIG_GROUPS_PREFIX, IAM_CONFIG_POLICIES_PREFIX, IAM_CONFIG_POLICY_DB_GROUPS_PREFIX, IAM_CONFIG_POLICY_DB_PREFIX, IAM_CONFIG_POLICY_DB_SERVICE_ACCOUNTS_PREFIX, IAM_CONFIG_POLICY_DBSTS_USERS_PREFIX, IAM_CONFIG_POLICY_DB_USERS_PREFIX, IAM_CONFIG_PREFIX, IAM_CONFIG_STS_PREFIX, IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX, IAM_CONFIG_USERS_PREFIX, IAM_GROUP_MEMBERS_FILE, IAM_IDENTITY_FILE, IAM_POLICY_FILE};
 
 // IAM format file
-pub(crate) const IAM_FORMAT_FILE: &str = "format.json";
+pub const IAM_FORMAT_FILE: &str = "format.json";
 
-pub(crate) const IAM_FORMAT_VERSION1: i64 = 1;
+pub const IAM_FORMAT_VERSION1: i64 = 1;
 
-pub(crate) static MIN_SERVICE_ACCOUNT_EXPIRY: LazyLock<std::time::Duration> = LazyLock::new(|| 15 * std::time::Duration::from_secs(60));
-pub(crate) static MAX_SERVICE_ACCOUNT_EXPIRY: LazyLock<std::time::Duration> = LazyLock::new(|| 365 * 24 * std::time::Duration::from_secs(3600));
+pub static MIN_SERVICE_ACCOUNT_EXPIRY: LazyLock<std::time::Duration> = LazyLock::new(|| 15 * std::time::Duration::from_secs(60));
+pub static MAX_SERVICE_ACCOUNT_EXPIRY: LazyLock<std::time::Duration> = LazyLock::new(|| 365 * 24 * std::time::Duration::from_secs(3600));
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(rename = "iamFormat")]
@@ -24,11 +24,11 @@ pub struct IamFormat {
     pub version: i64,
 }
 
-pub(crate) fn new_iam_format_version1() -> IamFormat {
+pub fn new_iam_format_version1() -> IamFormat {
     IamFormat { version: IAM_FORMAT_VERSION1 }
 }
 
-pub(crate) fn get_iam_format_file_path() -> String {
+pub fn get_iam_format_file_path() -> String {
     IAM_CONFIG_PREFIX.to_string() + SLASH_SEPARATOR + IAM_FORMAT_FILE
 }
 
@@ -85,7 +85,7 @@ pub use s3lite_ports::cmd::iam_cache::{IamCache, IamMappingLoader, new_iam_cache
 
 // Service account failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub(crate) enum SvcAcctError {
+pub enum SvcAcctError {
     #[error("invalid service account expiration")]
     InvalidExpiration,
 }

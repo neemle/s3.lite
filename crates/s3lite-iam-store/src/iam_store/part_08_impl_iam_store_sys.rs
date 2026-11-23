@@ -9,16 +9,16 @@ use crate::internal::jwt;
 use s3lite_ctx::Ctx;
 use super::*;
 
-pub(super) type NamePredicate<'a> = Option<&'a (dyn Fn(&str) -> bool + Send + Sync)>;
-pub(super) type NameDecoder<'a> = Option<&'a (dyn Fn(&str) -> String + Send + Sync)>;
+pub type NamePredicate<'a> = Option<&'a (dyn Fn(&str) -> bool + Send + Sync)>;
+pub type NameDecoder<'a> = Option<&'a (dyn Fn(&str) -> String + Send + Sync)>;
 
 // A name passes when there is no predicate, or the predicate accepts it.
-pub(super) fn passes(predicate: NamePredicate<'_>, name: &str) -> bool {
+pub fn passes(predicate: NamePredicate<'_>, name: &str) -> bool {
     predicate.is_none_or(|accept| accept(name))
 }
 
 // The name as the caller wants to see it.
-pub(super) fn decoded_name(decode_func: NameDecoder<'_>, name: &str) -> String {
+pub fn decoded_name(decode_func: NameDecoder<'_>, name: &str) -> String {
     decode_func.map_or_else(|| name.to_string(), |decode| decode(name))
 }
 
@@ -47,7 +47,7 @@ impl IAMStoreSys {
     }
 
     // assumes store is locked by caller.
-    pub(crate) fn get_parent_users(&self, cache: &IamCache) -> HashMap<String, ParentUserInfo> {
+    pub fn get_parent_users(&self, cache: &IamCache) -> HashMap<String, ParentUserInfo> {
         let mut parents: HashMap<String, ParentUserInfo> = HashMap::new();
         for identity in cache.iam_users_map.values() {
             let credentials = &identity.credentials;
@@ -112,7 +112,7 @@ impl IAMStoreSys {
     }
 
     // Assumes store is locked by caller. If userMap is empty, returns all user mappings.
-    pub(crate) async fn list_user_policy_mappings(&self, cache: &IamCache, user_map: &HashMap<String, set::StringSet>,
+    pub async fn list_user_policy_mappings(&self, cache: &IamCache, user_map: &HashMap<String, set::StringSet>,
         user_predicate: NamePredicate<'_>, decode_func: NameDecoder<'_>,
     ) -> Vec<admin_types::UserPolicyEntities> {
         let sts_map = MappedPolicyMap::new();
@@ -175,7 +175,7 @@ impl IAMStoreSys {
     }
 
     // Assumes store is locked by caller. If groups is empty, returns all group mappings.
-    pub(crate) fn list_group_policy_mappings(&self, cache: &IamCache, groups_set: set::StringSet,
+    pub fn list_group_policy_mappings(&self, cache: &IamCache, groups_set: set::StringSet,
         group_predicate: NamePredicate<'_>, decode_func: NameDecoder<'_>,
     ) -> Vec<admin_types::GroupPolicyEntities> {
         let mut result: Vec<admin_types::GroupPolicyEntities> = Vec::new();

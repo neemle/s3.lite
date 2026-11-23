@@ -10,7 +10,7 @@ use super::*;
 
 impl IAMObjectStore {
     // objAPI accessor (Go field may be nil)
-    pub(super) fn api(&self) -> &dyn ObjectLayer {
+    pub fn api(&self) -> &dyn ObjectLayer {
         self.obj_api.as_ref().unwrap().as_ref()
     }
 
@@ -20,7 +20,7 @@ impl IAMObjectStore {
         self.users_sys_type.clone()
     }
 
-    pub(crate) async fn save_iam_config(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), obj_path: &str, _opts: Vec<Options>) -> Result<()> {
+    pub async fn save_iam_config(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), obj_path: &str, _opts: Vec<Options>) -> Result<()> {
         let sys_dirs = self.auth.rt.sys_dirs();
         if iam_config_name_unstorable(obj_path, &sys_dirs) {
             // What a single drive reports for the same key.
@@ -39,7 +39,7 @@ impl IAMObjectStore {
         Ok(())
     }
 
-    pub(crate) async fn load_iam_config_bytes_with_metadata(&self, ctx: &Ctx, obj_path: &str) -> (Vec<u8>, ObjectInfo, Result<()>) {
+    pub async fn load_iam_config_bytes_with_metadata(&self, ctx: &Ctx, obj_path: &str) -> (Vec<u8>, ObjectInfo, Result<()>) {
         if iam_config_name_unstorable(obj_path, &self.auth.rt.sys_dirs()) {
             // A missing record, not a storage failure: lookups of the
             // identity proceed, while saving its record still fails.
@@ -57,13 +57,13 @@ impl IAMObjectStore {
         (data, metadata, Ok(()))
     }
 
-    pub(crate) async fn load_iam_config(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), obj_path: &str) -> Result<()> {
+    pub async fn load_iam_config(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), obj_path: &str) -> Result<()> {
         let (data, _, error) = self.load_iam_config_bytes_with_metadata(ctx, obj_path).await;
         error?;
         unmarshal_iam_any(&data, item)
     }
 
-    pub(crate) async fn delete_iam_config(&self, ctx: &Ctx, path: &str) -> Result<()> {
+    pub async fn delete_iam_config(&self, ctx: &Ctx, path: &str) -> Result<()> {
         delete_config(ctx, &self.api(), path).await?;
         self.index.forget(path);
         Ok(())
@@ -96,7 +96,7 @@ impl IAMObjectStore {
         Ok(policy_doc)
     }
 
-    pub(crate) async fn load_policy_doc_with_retry(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>, mut retries: i64) -> Result<()> {
+    pub async fn load_policy_doc_with_retry(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>, mut retries: i64) -> Result<()> {
         loop {
             let (data, info, loaded) = self.load_iam_config_bytes_with_metadata(ctx, &get_policy_doc_path(policy)).await;
             match loaded {
@@ -119,14 +119,14 @@ impl IAMObjectStore {
         }
     }
 
-    pub(crate) async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let (policy_doc, error) = self.load_policy(ctx, policy).await;
         error?;
         map.insert(policy.to_string(), policy_doc);
         Ok(())
     }
 
-    pub(crate) async fn load_policy_docs(&self, ctx: &Ctx, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub async fn load_policy_docs(&self, ctx: &Ctx, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
         let mut items = list_iam_config_items(&ctx, self.obj_api.clone().unwrap(), IAM_CONFIG_POLICIES_PREFIX);
@@ -147,7 +147,7 @@ impl IAMObjectStore {
         ctx.err().map_or(Ok(()), |error| Err(error.into()))
     }
 
-    pub(crate) async fn load_secret_key(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> Result<String> {
+    pub async fn load_secret_key(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> Result<String> {
         let mut identity = UserIdentity::default();
         self.load_iam_config(ctx, &mut identity, &get_user_identity_path(user, user_type)).await.map_err(|err| absent_as(err, IamError::NoSuchUser))?;
         if identity.deleted {
@@ -156,7 +156,7 @@ impl IAMObjectStore {
         Ok(identity.credentials.secret_key.clone())
     }
 
-    pub(crate) async fn load_user_identity(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> (UserIdentity, Result<()>) {
+    pub async fn load_user_identity(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> (UserIdentity, Result<()>) {
         let path = get_user_identity_path(user, user_type);
         let mut identity = UserIdentity::default();
         if let Err(err) = self.load_iam_config(ctx, &mut identity, &path).await {
@@ -205,7 +205,7 @@ impl IAMObjectStore {
     }
 
     // NOTE(port): errgroup.WithNErrs + g.Go(closure, index) replaced with join_all over the per-index futures.
-    pub(crate) async fn load_user_concurrent(&self, ctx: &Ctx, user_type: IAMUserType, users: &[String]) -> (Vec<UserIdentity>, Result<()>) {
+    pub async fn load_user_concurrent(&self, ctx: &Ctx, user_type: IAMUserType, users: &[String]) -> (Vec<UserIdentity>, Result<()>) {
         let mut user_identities: Vec<UserIdentity> = vec![UserIdentity::default(); users.len()];
 
         let results = futures::future::join_all((0..users.len()).map(|index| async move {
@@ -229,14 +229,14 @@ impl IAMObjectStore {
         (user_identities, err.map_or(Ok(()), Err))
     }
 
-    pub(crate) async fn load_user(&self, ctx: &Ctx, user: &str, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
+    pub async fn load_user(&self, ctx: &Ctx, user: &str, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
         let (identity, error) = self.load_user_identity(ctx, user, user_type).await;
         error?;
         map.insert(user.to_string(), identity);
         Ok(())
     }
 
-    pub(crate) async fn load_users(&self, ctx: &Ctx, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
+    pub async fn load_users(&self, ctx: &Ctx, user_type: IAMUserType, map: &mut HashMap<String, UserIdentity>) -> Result<()> {
         let ctx = with_iam_expiration_cleanup(ctx);
         let base_prefix = iam_users_prefix(user_type);
 
@@ -267,7 +267,7 @@ impl IAMObjectStore {
         Ok(())
     }
 
-    pub(crate) async fn load_groups(&self, ctx: &Ctx, map: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    pub async fn load_groups(&self, ctx: &Ctx, map: &mut HashMap<String, GroupInfo>) -> Result<()> {
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
         let mut items = list_iam_config_items(&ctx, self.obj_api.clone().unwrap(), IAM_CONFIG_GROUPS_PREFIX);
@@ -285,7 +285,7 @@ impl IAMObjectStore {
         Ok(())
     }
 
-    pub(crate) async fn load_mapped_policy_with_retry(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap, mut retries: i64) -> Result<()> {
+    pub async fn load_mapped_policy_with_retry(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, mapping: &MappedPolicyMap, mut retries: i64) -> Result<()> {
         let path = get_mapped_policy_path(key.name, key.user_type, key.is_group);
         loop {
             let mut policy = MappedPolicy::default();

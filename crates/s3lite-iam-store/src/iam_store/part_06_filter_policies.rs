@@ -8,7 +8,7 @@ use s3lite_ctx::Ctx;
 use super::*;
 
 // helper function - does not take locks.
-pub(crate) fn filter_policies(cache: &IamCache, policy_name: &str, bucket_name: &str) -> (String, policy::Policy) {
+pub fn filter_policies(cache: &IamCache, policy_name: &str, bucket_name: &str) -> (String, policy::Policy) {
     let mut policies: Vec<String> = Vec::new();
     let mut to_merge: Vec<policy::Policy> = Vec::new();
     for policy in new_mapped_policy(policy_name).to_slice() {

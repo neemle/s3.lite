@@ -170,36 +170,36 @@ pub fn iam_replication_marker(item: &IamReplicationItem) -> (String, String) {
 }
 
 impl IAMStoreSys {
-    pub(crate) async fn save_policy_doc(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, policy_name: &str, policy_doc: &mut PolicyDoc) -> Result<()> {
+    pub async fn save_policy_doc(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, policy_name: &str, policy_doc: &mut PolicyDoc) -> Result<()> {
         self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &get_policy_doc_path(policy_name), opts: vec![] }, policy_doc).await
     }
 
-    pub(crate) async fn save_mapped_policy(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: MappedPolicyKey<'_>, mapped_policy: &mut MappedPolicy) -> Result<()> {
+    pub async fn save_mapped_policy(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: MappedPolicyKey<'_>, mapped_policy: &mut MappedPolicy) -> Result<()> {
         let path = get_mapped_policy_path(key.name, key.user_type, key.is_group);
         self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &path, opts: vec![] }, mapped_policy).await
     }
 
-    pub(crate) async fn save_user_identity(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, user: StoredIdentityKey<'_>, identity: &mut UserIdentity) -> Result<()> {
+    pub async fn save_user_identity(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, user: StoredIdentityKey<'_>, identity: &mut UserIdentity) -> Result<()> {
         let target = IamRevisionTarget { path: &get_user_identity_path(user.access_key, user.user_type), opts: vec![] };
         self.save_iam_revision(ctx, cache, target, identity).await
     }
 
-    pub(crate) async fn save_group_info(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str, group_info: &mut GroupInfo) -> Result<()> {
+    pub async fn save_group_info(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str, group_info: &mut GroupInfo) -> Result<()> {
         self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &get_group_info_path(name), opts: vec![] }, group_info).await
     }
 
-    pub(crate) async fn delete_policy_doc(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str) -> Result<()> {
+    pub async fn delete_policy_doc(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str) -> Result<()> {
         let target = IamRevisionTarget { path: &get_policy_doc_path(name), opts: vec![] };
         self.save_iam_revision(ctx, cache, target, &mut PolicyDoc { version: 1, deleted: true, ..Default::default() }).await
     }
 
-    pub(crate) async fn delete_mapped_policy(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: MappedPolicyKey<'_>) -> Result<()> {
+    pub async fn delete_mapped_policy(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: MappedPolicyKey<'_>) -> Result<()> {
         let path = get_mapped_policy_path(key.name, key.user_type, key.is_group);
         let mut deleted = MappedPolicy { version: 1, deleted: true, ..Default::default() };
         self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &path, opts: vec![] }, &mut deleted).await
     }
 
-    pub(crate) async fn delete_user_identity(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str, user_type: IAMUserType) -> Result<()> {
+    pub async fn delete_user_identity(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str, user_type: IAMUserType) -> Result<()> {
         let target = IamRevisionTarget { path: &get_user_identity_path(name, user_type), opts: vec![] };
         self.save_iam_revision(ctx, cache, target, &mut UserIdentity { version: 1, deleted: true, ..Default::default() }).await
     }
