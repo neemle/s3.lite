@@ -307,7 +307,7 @@ impl ApiConfig {
         fields.apply_replication(app, &cfg);
 
         // N B api.transition_workers will be deprecated
-        if let Some(transition_state) = app.ilm.transition_state.read().as_ref() {
+        if let Some(transition_state) = app.ilm.transition_state.as_ref() {
             transition_state.update_workers(cfg.transition_workers as i32);
         }
         fields.transition_workers = cfg.transition_workers;

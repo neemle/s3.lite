@@ -59,7 +59,7 @@ fn wire_bucket_subsystems(app: App) {
     *app.buckets.policy_sys.write() = Some(Arc::new(new_policy_sys_over(&app.buckets.bucket_metadata_sys)));
 
     // Create new lifecycle system.
-    *app.ilm.lifecycle_sys.write() = Some(Arc::from(new_lifecycle_sys_over(&app.buckets.bucket_metadata_sys, &app.tele, &app.rt)));
+    app.ilm.set_lifecycle_sys(Arc::from(new_lifecycle_sys_over(&app.buckets.bucket_metadata_sys, &app.tele, &app.rt)));
 
     // Create new bucket encryption subsystem
     *app.buckets.bucket_sse_config_sys.write() = Some(Arc::from(new_bucket_sse_config_sys(&app.buckets.bucket_metadata_sys)));
@@ -87,7 +87,7 @@ fn wire_replication_and_ilm(app: App) {
     // Create new ILM tier configuration subsystem
     *app.tiers.tier_config_mgr.write() = Some(Arc::new(new_tier_config_mgr(app)));
 
-    *app.ilm.transition_state.write() = Some(new_transition_state(GLOBAL_CONTEXT.clone(), app));
+    app.ilm.set_transition_state(new_transition_state(GLOBAL_CONTEXT.clone(), app));
     *app.repl.site_resync_metrics.write() = Some(new_site_resync_metrics(&app.repl, &app.infra, &GLOBAL_CONTEXT));
 }
 

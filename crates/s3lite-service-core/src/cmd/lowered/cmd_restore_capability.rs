@@ -1,5 +1,10 @@
-//! Items lowered out of `cmd/restore_capability` so that the crates form a DAG (services split, phase A).
 
+
+use std::collections::HashMap;
+use crate::cmd::PEER_REST_RESTORE_CAPABILITY;
+use s3lite_rpc_client::cmd::PeerOfflineError;
+use s3lite_rpc_client::cmd::RESTORE_CAPABILITY_RPC;
+use s3lite_grid::internal::grid;
 use crate::cmd::IlmState;
 use crate::cmd::NotifyState;
 use std::sync::Arc;
@@ -169,4 +174,36 @@ pub(crate) enum NativeRestoreError {
     /// was asked, so its answer does not count.
     #[error("native restore is unavailable during a rolling upgrade: not every server of the cluster supports it yet")]
     NativeRestoreUnsupported,
+}
+
+#[async_trait]
+impl RestoreCapabilityPeer for RestorePeerClient {
+    fn restore_server(&self) -> String {
+        self.peer_rest_client.host.string()
+    }
+
+    fn restore_connection(&self) -> (String, bool) {
+        let connection = (self.peer_rest_client.grid_conn)();
+        let Some(connection) = connection else { return (String::new(), false) };
+        let state = connection.stats();
+        if state.connected == 0 {
+            return (String::new(), false);
+        }
+        // Keys are compared by the position of their server.
+        let nanos = state.last_connect_time.duration_since(std::time::UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_nanos() as i64);
+        (format!("{}/{}", nanos, state.reconnect_count), true)
+    }
+
+    async fn restore_capability(&self, ctx: &Ctx) -> Result<String> {
+        let connection = (self.peer_rest_client.grid_conn)();
+        let Some(connection) = connection else { return Err(anyhow::Error::new(PeerOfflineError::PeerOffline)) };
+        let response = RESTORE_CAPABILITY_RPC
+            .call(
+                grid::Ctx::from(ctx.to_token().clone()),
+                Some(&*connection as &dyn grid::Requester),
+                grid::new_mss(),
+            )
+            .await?;
+        Ok(response.get_value(PEER_REST_RESTORE_CAPABILITY))
+    }
 }

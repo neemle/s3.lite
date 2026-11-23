@@ -71,7 +71,7 @@ async fn put_headers(sink: &mut Sink, oi: &ObjectInfo, checksums: &HashMap<Strin
     }
     if !oi.bucket.is_empty()
         && !oi.name.is_empty()
-        && let Ok(lc) = job.w.state.ilm.lifecycle_sys.get_value(&oi.bucket).await
+        && let Ok(lc) = job.w.state.ilm.lifecycle_sys().get_value(&oi.bucket).await
     {
         { let headers = &mut *out; lc.set_prediction_headers(headers, &oi.to_lifecycle_opts()); }
     }

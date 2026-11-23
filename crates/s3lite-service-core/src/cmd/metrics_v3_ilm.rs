@@ -28,10 +28,10 @@ pub static ILM_EXPIRY_INCOMPLETE_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock
 
 /// loadILMMetrics - `MetricsLoaderFn` for ILM metrics.
 pub fn load_ilm_metrics(app: &AppState, _: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
-    if let Some(exp_state) = app.ilm.expiry_state.read().as_ref() {
-        metrics.set(EXPIRY_PENDING_TASKS, exp_state.pending_tasks() as f64, &[]);
+    if let Some(exp_state) = app.ilm.expiry_state.as_ref() {
+        metrics.set(EXPIRY_PENDING_TASKS, exp_state.figures().pending_tasks as f64, &[]);
     }
-    if let Some(tr_state) = app.ilm.transition_state.read().as_ref() {
+    if let Some(tr_state) = app.ilm.transition_state.as_ref() {
         metrics.set(TRANSITION_ACTIVE_TASKS, tr_state.active_tasks() as f64, &[]);
         metrics.set(TRANSITION_PENDING_TASKS, tr_state.pending_tasks() as f64, &[]);
         metrics.set(TRANSITION_MISSED_IMMEDIATE_TASKS, tr_state.missed_immediate_tasks() as f64, &[]);

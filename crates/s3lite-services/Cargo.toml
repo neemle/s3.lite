@@ -17,6 +17,10 @@ s3lite-notify-svc = { path = "../s3lite-notify-svc" }
 s3lite-site-repl = { path = "../s3lite-site-repl" }
 s3lite-replication = { path = "../s3lite-replication" }
 s3lite-pools = { path = "../s3lite-pools" }
+s3lite-heal = { path = "../s3lite-heal" }
+s3lite-ilm = { path = "../s3lite-ilm" }
+s3lite-scanner = { path = "../s3lite-scanner" }
+s3lite-batch = { path = "../s3lite-batch" }
 s3lite-urlkit = { path = "../s3lite-urlkit" }
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-errkit = { path = "../s3lite-errkit" }

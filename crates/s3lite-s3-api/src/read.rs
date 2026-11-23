@@ -168,7 +168,7 @@ impl Read {
     pub(crate) async fn expire_on_read(&self, oi: &ObjectInfo, source: LcEventSrc) -> S3Result<()> {
         let context = &self.cx;
         let state = context.state;
-        let Ok(lc) = state.ilm.lifecycle_sys.get_value(&self.bucket).await else { return Ok(()) };
+        let Ok(lc) = state.ilm.lifecycle_sys().get_value(&self.bucket).await else { return Ok(()) };
         let locks = state.buckets.bucket_object_lock_sys.get_value(&self.bucket).await.map_err(|error| context.fail(&error))?;
         let replication = get_replication_config(&state.buckets, &context.ctx, &self.bucket).await.map_err(|error| context.fail(&error))?;
         let event = eval_action_from_lifecycle(&context.ctx, lc, locks, replication.as_ref(), oi.clone()).await;

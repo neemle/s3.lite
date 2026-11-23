@@ -187,7 +187,7 @@ pub async fn recheck_read_expiry(app: &AppState, ctx: &Ctx, object_api: &Arc<dyn
     if !evt.action.delete() || evt.action.delete_restored() || !pools.expiry_needs_all_pools(&read_expiry_options(app, &oi, &evt).await) {
         return (oi, evt);
     }
-    let trace_fn = app.ilm.lifecycle_sys.trace(oi.clone());
+    let trace_fn = app.ilm.lifecycle_sys().trace(oi.clone());
     let (versions, events, error) = pools.lifecycle_events_all_pools(ctx, &oi.bucket, &encode_dir_object(&oi.name)).await;
     if error.is_none()
         && let Some(expiring) = expiring_version(&versions, &events, &oi.version_id)

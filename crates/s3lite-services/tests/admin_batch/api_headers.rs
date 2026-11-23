@@ -11,7 +11,7 @@ use std::sync::Arc;
 fn app() -> &'static AppState {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
     *app.buckets.bucket_metadata_sys.write() = Some(Arc::new(new_bucket_metadata_sys(app)));
-    *app.ilm.lifecycle_sys.write() = Some(Arc::from(new_lifecycle_sys_over(&app.buckets.bucket_metadata_sys, &app.tele, &app.rt)));
+    app.ilm.set_lifecycle_sys(Arc::from(new_lifecycle_sys_over(&app.buckets.bucket_metadata_sys, &app.tele, &app.rt)));
     app
 }
 

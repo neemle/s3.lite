@@ -118,7 +118,7 @@ impl LocalCollector<'_> {
             self.report.aggregated.metrics.os = Some(app.tele.os_metrics.report());
         }
         if types.includes(admin_types::METRICS_BATCH_JOBS) {
-            self.report.aggregated.batch_jobs = Some(app.batch.batch_jobs_metrics.report(&self.options.job_id));
+            self.report.aggregated.batch_jobs = app.batch.batch_jobs_metrics.as_ref().map(|metrics| metrics.report(&self.options.job_id));
         }
         if types.includes(admin_types::METRICS_SITE_RESYNC) {
             self.report.aggregated.metrics.site_resync = app.repl.site_resync_metrics.report(&self.options.dep_id);

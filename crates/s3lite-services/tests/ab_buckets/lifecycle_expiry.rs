@@ -52,7 +52,7 @@ fn state_of(server: &TestServer, workers: i32) -> Arc<ExpiryState> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_lifecycle_of_a_bucket_is_read_back_and_traces_its_operations_to_subscribers() {
     let server = server_with_bucket("lcx-trace").await;
-    let sys = server.app.ilm.lifecycle_sys.clone().unwrap();
+    let sys = server.app.ilm.lifecycle_sys();
     assert!(sys.get_value(BUCKET).await.is_err());
     metadata_sys(&server).update(&ctx(), BUCKET, BUCKET_LIFECYCLE_CONFIG, lifecycle_document().into_bytes()).await.unwrap();
     assert_eq!(sys.get_value(BUCKET).await.unwrap().rules.len(), 1);
@@ -120,7 +120,7 @@ async fn the_workers_of_the_expiry_grow_and_shrink_on_request() {
     assert!(state.get_worker_ch(12345).is_some());
     state.ctx.cancel();
     init_background_expiry(server.app, ctx().child(), server.objects());
-    assert!(server.app.ilm.expiry_state.read().is_some());
+    assert!(server.app.ilm.expiry_state_now().is_some());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -228,7 +228,7 @@ async fn an_expiry_task_for_an_object_that_is_gone_is_dropped() {
 async fn an_object_that_a_transition_rule_is_due_for_is_queued_for_transition_right_after_the_upload() {
     let server = server_with_bucket("lcx-immediate").await;
     metadata_sys(&server).update(&ctx(), BUCKET, BUCKET_LIFECYCLE_CONFIG, rule_transitioning_at_once().into_bytes()).await.unwrap();
-    let transition = server.app.ilm.transition_state.read().clone().unwrap();
+    let transition = server.app.ilm.transition_state_now().unwrap();
     let info = server.put_object_with(BUCKET, "fresh", b"data", old_options()).await;
     assert_eq!(transition.pending_tasks(), 0);
 

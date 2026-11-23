@@ -184,7 +184,7 @@ impl ObjectListing<'_> {
         if !event.action.delete() {
             return false;
         }
-        if let Some(expiry_state) = self.pools.deps.ilm.expiry_state.read().as_ref() {
+        if let Some(expiry_state) = self.pools.deps.ilm.expiry_state_now() {
             expiry_state.enqueue_by_days(obj_info.clone(), event.clone(), LC_EVENT_SRC_S3_LIST_OBJECTS);
         }
         // Skip entry if ILM action was DeleteVersionAction or DeleteAction

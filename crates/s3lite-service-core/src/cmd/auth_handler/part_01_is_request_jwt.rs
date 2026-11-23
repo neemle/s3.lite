@@ -42,18 +42,6 @@ use crate::internal::http as xhttp;
 
 
 
-// Fetch the security token set by the client.
-pub(crate) fn get_session_token(request_head: &ReqHead) -> String {
-    let token = xhttp::hdr::get(&request_head.headers, xhttp::AMZ_SECURITY_TOKEN);
-    if !token.is_empty() {
-        return token;
-    }
-    request_head.form().get_value(xhttp::AMZ_SECURITY_TOKEN)
-}
-
-
-
-
 // Fetch claims in the security token returned by the client.
 pub fn get_claims_from_token_with(auth: &AuthCtx<'_>, token: &str) -> Result<HashMap<String, serde_json::Value>> {
     let jwt_claims = get_claims_from_token_with_secret_with(auth, token, &auth.iam.active_cred.read().secret_key)?;

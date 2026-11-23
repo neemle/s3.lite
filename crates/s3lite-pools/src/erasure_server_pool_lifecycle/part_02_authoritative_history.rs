@@ -208,7 +208,7 @@ impl ErasureServerPools {
     }
 
     async fn evaluate_all_pools(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<(Vec<ObjectInfo>, Vec<lifecycle::Event>)> {
-        let lifecycle_config = match self.deps.ilm.lifecycle_sys.get_value(bucket).await {
+        let lifecycle_config = match self.deps.ilm.lifecycle_sys().get_value(bucket).await {
             Ok(lifecycle_config) => lifecycle_config,
             Err(err) if s3lite_errkit::has(&err, &BucketLifecycleNotFound { bucket: bucket.to_string(), ..Default::default() }) => return Err(lifecycle_not_applicable()),
             Err(err) => return Err(err),

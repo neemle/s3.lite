@@ -112,7 +112,7 @@ impl PeerRESTServer {
 
     // GetLastDayTierStatsHandler - returns per-tier stats in the last 24hrs for this server
     pub(crate) async fn get_last_day_tier_stats_handler(&self, _: &mut grid::MSS) -> (DailyAllTierStats, Option<grid::RemoteErr>) {
-        let transition_state = self.app.ilm.transition_state.read().clone();
+        let transition_state = self.app.ilm.transition_state_now();
         let (Some(_), Some(transition_state)) = (self.app.infra.object_layer(), transition_state) else {
             return (DailyAllTierStats::default(), grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         };

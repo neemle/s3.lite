@@ -16,7 +16,7 @@ impl NotificationSys {
             let ctx = peer_ctx.clone();
             Box::pin(async move { Some(client.get_last_day_tier_stats(&ctx).await) })
         }).await;
-        let mut merged = self.app.ilm.transition_state.read().as_ref().unwrap().get_daily_all_tier_stats();
+        let mut merged = self.app.ilm.transition_state_now().unwrap().get_daily_all_tier_stats();
         for (index, reply) in replies.into_iter().enumerate() {
             match reply {
                 None => {}

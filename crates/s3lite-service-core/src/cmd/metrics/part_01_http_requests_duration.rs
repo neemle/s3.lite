@@ -74,11 +74,10 @@ pub(crate) fn node_health_metrics_prometheus(app: &AppState, out: &mut Vec<prom:
 // collects healing specific metrics for s3.lite instance in Prometheus specific format
 // and sends to given channel
 pub(crate) fn healing_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
-    let (bg_seq, exists) = app.heal.background_heal_state.get_heal_sequence_by_token(BG_HEALING_UUID);
-    if !exists {
+    let Some(bg_seq) = app.heal.background_view.as_ref() else { return };
+    if !bg_seq.is_running() {
         return;
     }
-    let bg_seq = bg_seq.unwrap();
 
     let mut dur = Duration::ZERO;
     if let Some(last_heal_activity) = bg_seq.last_heal_activity() {
@@ -86,13 +85,13 @@ pub(crate) fn healing_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sam
     }
 
     out.push(SampleFamily::new(HEAL_METRICS_NAMESPACE, "time", "since_last_activity", "Time elapsed (in nano seconds) since last self healing activity. This is set to -1 until initial self heal activity").gauge(dur.as_nanos() as f64, &[]));
-    for (k, count) in bg_seq.get_scanned_items_map() {
+    for (k, count) in bg_seq.scanned_items() {
         out.push(SampleFamily::new(HEAL_METRICS_NAMESPACE, "objects", "scanned", "Objects scanned since uptime").labelled(&["type"]).counter(count as f64, &[&k.to_string()]));
     }
-    for (k, count) in bg_seq.get_healed_items_map() {
+    for (k, count) in bg_seq.healed_items() {
         out.push(SampleFamily::new(HEAL_METRICS_NAMESPACE, "objects", "healed", "Objects healed since uptime").labelled(&["type"]).counter(count as f64, &[&k.to_string()]));
     }
-    for (k, count) in bg_seq.get_heal_failed_items_map() {
+    for (k, count) in bg_seq.failed_items() {
         out.push(SampleFamily::new(HEAL_METRICS_NAMESPACE, "objects", "heal_failed", "Objects for which healing failed since uptime").labelled(&["type"]).counter(count as f64, &[&k.to_string()]));
     }
 }

@@ -15,14 +15,16 @@ s3lite_state::state_struct! {
         /// Was `static globalHealConfig`.
         pub heal_config: std::sync::LazyLock<parking_lot::RwLock<heal::Config>> = std::sync::LazyLock::new(|| parking_lot::RwLock::new(heal::Config::default()));
         /// Was `static globalAllHealState`.
-        pub all_heal_state: LazyLock<Arc<AllHealState>> = LazyLock::new(|| new_heal_state(GLOBAL_CONTEXT.clone(), true));
+        pub all_heal_state: Svc<dyn HubAny> = Svc::new();
         /// The always present healing routine ready to heal objects
         /// Was `static globalBackgroundHealRoutine`.
-        pub background_heal_routine: LazyLock<Arc<HealRoutine>> = LazyLock::new(|| Arc::new(new_heal_routine()));
+        pub background_heal_routine: Svc<dyn HubAny> = Svc::new();
         /// Was `static globalBackgroundHealState`.
-        pub background_heal_state: LazyLock<Arc<AllHealState>> = LazyLock::new(|| new_heal_state(GLOBAL_CONTEXT.clone(), false));
+        pub background_heal_state: Svc<dyn HubAny> = Svc::new();
         /// Was `static globalMRFState`.
-        pub mrf_state: LazyLock<Arc<MrfState>> = LazyLock::new(|| Arc::new(new_mrf_state()));
+        pub mrf_state: Svc<dyn HubAny> = Svc::new();
+        /// What the metrics read of the background heal sequence (installed with the heal services).
+        pub background_view: Svc<dyn BackgroundHealView> = Svc::new();
         /// mrfPartialOpHook, when set, receives each partial operation in place of
         /// the queue, so that a test observes what is queued without racing the heal
         /// routines that consume it. Production never sets it.

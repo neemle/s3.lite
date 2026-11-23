@@ -69,7 +69,7 @@ async fn a_started_job_is_listed_described_reported_and_canceled() {
 async fn a_server_that_has_no_job_pool_yet_refuses_to_queue_or_cancel_a_job() {
     let server = TestServer::start("batch-nopool").await;
     server.make_bucket("docs").await;
-    server.app.batch.batch_job_pool.store(None);
+    server.app.batch.set_batch_pool(None);
     let started = server.post("/api/v1/batch/jobs", EXPIRE_JOB).await;
     assert_eq!(started.status / 100, 4, "{}", started.text());
     assert!(server.get("/api/v1/batch/jobs").await.json()["jobs"].is_null(), "a job that was not queued leaves no manifest");

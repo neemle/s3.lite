@@ -11,13 +11,13 @@ s3lite_state::state_struct! {
     pub struct IlmState {
         /// globalExpiryState is the per-node instance which manages all ILM expiry tasks.
         /// Was `static globalExpiryState`.
-        pub expiry_state: std::sync::LazyLock<parking_lot::RwLock<Option<Arc<ExpiryState>>>> = std::sync::LazyLock::new(|| parking_lot::RwLock::new(None));
+        pub expiry_state: Svc<dyn ExpiryStateHandle> = Svc::new();
         /// Was `static globalTransitionState`.
-        pub transition_state: std::sync::LazyLock<parking_lot::RwLock<Option<Arc<TransitionState>>>> = std::sync::LazyLock::new(|| parking_lot::RwLock::new(None));
+        pub transition_state: Svc<dyn TransitionStateHandle> = Svc::new();
         /// Was `static globalILMIncomplete`.
         pub ilm_incomplete: std::sync::LazyLock<Box<IlmIncompleteStats>> = std::sync::LazyLock::new(|| new_ilm_incomplete_stats(ILM_INCOMPLETE_REASONS));
         /// Was `static globalLifecycleSys`.
-        pub lifecycle_sys: Svc<LifecycleSys> = Svc::new();
+        pub lifecycle_sys: Svc<dyn LifecycleSysHandle> = Svc::new();
         /// Queued restores retry this wait; keep their failures out of delete timeouts.
         /// Was `static globalRestoreLockTimeout`.
         pub restore_lock_timeout: LazyLock<PLRwLock<Arc<DynamicTimeout>>> = LazyLock::new(|| PLRwLock::new(new_dynamic_timeout(Duration::from_secs(5 * 60), Duration::from_secs(1 * 60))));

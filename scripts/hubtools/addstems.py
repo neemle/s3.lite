@@ -88,6 +88,8 @@ if moved_low:
 for b in mods:
     if re.search(r'^pub mod %s;$' % re.escape(b), lib, re.M):
         continue
+    if not (os.path.exists(crate + '/src/' + b) or os.path.exists(crate + '/src/' + b + '.rs')):
+        continue
     if b.endswith('_tests'):
         continue
     lib = lib.rstrip('\n') + '\npub mod %s;\npub use %s::*;\n' % (b, b)

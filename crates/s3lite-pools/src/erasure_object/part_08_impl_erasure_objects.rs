@@ -85,7 +85,7 @@ impl<'a> ObjectDeletion<'a> {
         }
         let deps = &erasure_objects.deps;
         // Check if the current bucket has a configured lifecycle policy
-        let lifecycle = match deps.ilm.lifecycle_sys.get_value(bucket).await {
+        let lifecycle = match deps.ilm.lifecycle_sys().get_value(bucket).await {
             Ok(lifecycle) => Some(lifecycle),
             Err(error) if s3lite_errkit::find::<_, BucketLifecycleNotFound>(&error).is_some() => None,
             Err(error) => return Err(error),

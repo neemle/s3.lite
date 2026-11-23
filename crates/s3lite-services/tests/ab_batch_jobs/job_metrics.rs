@@ -125,7 +125,7 @@ async fn the_trace_of_an_object_reaches_the_subscribers_of_its_kind_of_job() {
     server.app.tele.trace.subscribe(admin_types::TRACE_BATCH_EXPIRE, sender, stop.clone(), None).unwrap();
 
     let object = ObjectInfo { name: "key".into(), version_id: "v1".into(), ..Default::default() };
-    let trace = server.app.batch.batch_jobs_metrics.trace(server.app, BATCH_JOB_METRIC_EXPIRE, "job-1", 2);
+    let trace = server.app.batch.job_metrics().trace(server.app, BATCH_JOB_METRIC_EXPIRE, "job-1", 2);
     trace(&object, None);
     let event = receiver.recv().await.unwrap();
     assert_eq!(event.trace_type, admin_types::TRACE_BATCH_EXPIRE);
@@ -133,7 +133,7 @@ async fn the_trace_of_an_object_reaches_the_subscribers_of_its_kind_of_job() {
     assert_eq!(event.path, "key (versionID=v1)");
     assert!(event.error.is_empty());
 
-    let first = server.app.batch.batch_jobs_metrics.trace(server.app, BATCH_JOB_METRIC_EXPIRE, "job-1", 0);
+    let first = server.app.batch.job_metrics().trace(server.app, BATCH_JOB_METRIC_EXPIRE, "job-1", 0);
     first(&ObjectToDelete { object_v: ObjectV { object_name: "key".into(), version_id: "v2".into() }, ..Default::default() }, Some(&anyhow!("it failed")));
     let event = receiver.recv().await.unwrap();
     assert!(!event.func_name.contains("attempts"));
@@ -141,7 +141,7 @@ async fn the_trace_of_an_object_reaches_the_subscribers_of_its_kind_of_job() {
     assert_eq!(event.path, "key (versionID=v2)");
 
     // a kind of job nobody subscribed to is not published
-    let rotate = server.app.batch.batch_jobs_metrics.trace(server.app, BATCH_JOB_METRIC_KEY_ROTATION, "job-2", 1);
+    let rotate = server.app.batch.job_metrics().trace(server.app, BATCH_JOB_METRIC_KEY_ROTATION, "job-2", 1);
     rotate(&object, None);
     assert!(receiver.try_recv().is_err());
     stop.cancel();
@@ -155,7 +155,7 @@ async fn a_subscriber_of_all_batch_jobs_gets_the_trace_of_every_kind() {
     server.app.tele.trace.subscribe(admin_types::TRACE_BATCH, sender, stop.clone(), None).unwrap();
     let object = ObjectInfo { name: "key".into(), ..Default::default() };
     for (metric, expected) in [(BATCH_JOB_METRIC_REPLICATION, admin_types::TRACE_BATCH_REPLICATION), (BATCH_JOB_METRIC_KEY_ROTATION, admin_types::TRACE_BATCH_KEY_ROTATION), (BATCH_JOB_METRIC_EXPIRE, admin_types::TRACE_BATCH_EXPIRE), (BatchJobMetric(9), admin_types::TRACE_BATCH_REPLICATION)] {
-        server.app.batch.batch_jobs_metrics.trace(server.app, metric, "job", 1)(&object, None);
+        server.app.batch.job_metrics().trace(server.app, metric, "job", 1)(&object, None);
         assert_eq!(receiver.recv().await.unwrap().trace_type, expected);
     }
     stop.cancel();

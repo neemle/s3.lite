@@ -5,7 +5,7 @@ use crate::cmd::BG_HEALING_UUID;
 use crate::cmd::COUNTER_METRIC;
 use std::time::Duration;
 use crate::cmd::GAUGE_METRIC;
-use crate::cmd::HealSequence;
+use crate::cmd::BackgroundHealView;
 use crate::cmd::MetricDescription;
 use crate::cmd::MetricTypeV2;
 use crate::cmd::MetricV2;
@@ -49,24 +49,25 @@ pub(crate) fn get_srv_healing_metrics(app: &'static AppState, options: MetricsGr
     };
     mg.register_read(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
-        let (Some(bg_seq), true) = app.heal.background_heal_state.get_heal_sequence_by_token(BG_HEALING_UUID) else {
+        let Some(bg_seq) = app.heal.background_view.as_ref() else { return metrics };
+        if !bg_seq.is_running() {
             return metrics;
-        };
+        }
 
         let Some(last_heal_activity) = bg_seq.last_heal_activity() else { return metrics };
 
         metrics = Vec::with_capacity(5);
         metrics.push(MetricV2::of(get_heal_last_activity_time_md(), time_since_nanos(last_heal_activity)));
-        metrics.extend(get_objects_scanned(&bg_seq));
-        metrics.extend(get_healed_items(&bg_seq));
-        metrics.extend(get_failed_items(&bg_seq));
+        metrics.extend(get_objects_scanned(&*bg_seq));
+        metrics.extend(get_healed_items(&*bg_seq));
+        metrics.extend(get_failed_items(&*bg_seq));
         metrics
     });
     Arc::new(mg)
 }
 
-pub(crate) fn get_failed_items(seq: &HealSequence) -> Vec<MetricV2> {
-    let items = seq.get_heal_failed_items_map();
+pub(crate) fn get_failed_items(seq: &dyn BackgroundHealView) -> Vec<MetricV2> {
+    let items = seq.failed_items();
     let mut metrics: Vec<MetricV2> = Vec::with_capacity(items.len());
     for (k, count) in items.iter() {
         metrics.push(MetricV2::of(get_heal_objects_fail_total_md(), *count as f64).labelled([("type", k.to_string())]));
@@ -74,8 +75,8 @@ pub(crate) fn get_failed_items(seq: &HealSequence) -> Vec<MetricV2> {
     metrics
 }
 
-pub(crate) fn get_healed_items(seq: &HealSequence) -> Vec<MetricV2> {
-    let items = seq.get_healed_items_map();
+pub(crate) fn get_healed_items(seq: &dyn BackgroundHealView) -> Vec<MetricV2> {
+    let items = seq.healed_items();
     let mut metrics: Vec<MetricV2> = Vec::with_capacity(items.len());
     for (k, count) in items.iter() {
         metrics.push(MetricV2::of(get_heal_objects_heal_total_md(), *count as f64).labelled([("type", k.to_string())]));
@@ -83,8 +84,8 @@ pub(crate) fn get_healed_items(seq: &HealSequence) -> Vec<MetricV2> {
     metrics
 }
 
-pub(crate) fn get_objects_scanned(seq: &HealSequence) -> Vec<MetricV2> {
-    let items = seq.get_scanned_items_map();
+pub(crate) fn get_objects_scanned(seq: &dyn BackgroundHealView) -> Vec<MetricV2> {
+    let items = seq.scanned_items();
     let mut metrics: Vec<MetricV2> = Vec::with_capacity(items.len());
     for (k, count) in items.iter() {
         metrics.push(MetricV2::of(get_heal_objects_total_md(), *count as f64).labelled([("type", k.to_string())]));

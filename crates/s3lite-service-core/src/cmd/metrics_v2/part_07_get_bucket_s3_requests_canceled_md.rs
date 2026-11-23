@@ -51,8 +51,9 @@ fn expiry_metrics(app: &AppState) -> Vec<MetricV2> {
         MetricDescription::new(NODE_METRIC_NAMESPACE, ILM_SUBSYSTEM, EXPIRY_MISSED_TIER_JOURNAL_TASKS, "Number of tier journal entries cleanup missed due to busy system", COUNTER_METRIC),
         MetricDescription::new(NODE_METRIC_NAMESPACE, ILM_SUBSYSTEM, EXPIRY_NUM_WORKERS, "Number of workers expiring object versions currently", GAUGE_METRIC),
     ];
-    let values = app.ilm.expiry_state.read().clone().map_or([0.0; 5], |state| {
-        [state.pending_tasks() as f64, state.stats.missed_tasks() as f64, state.stats.missed_free_vers_tasks() as f64, state.stats.missed_tier_journal_tasks() as f64, state.stats.num_workers() as f64]
+    let values = app.ilm.expiry_state.as_ref().map_or([0.0; 5], |state| {
+        let figures = state.figures();
+        [figures.pending_tasks as f64, figures.missed_tasks as f64, figures.missed_free_versions as f64, figures.missed_tier_journal_tasks as f64, figures.workers as f64]
     });
     descriptions.into_iter().zip(values).map(|(description, value)| MetricV2::of(description, value)).collect()
 }
@@ -60,7 +61,7 @@ fn expiry_metrics(app: &AppState) -> Vec<MetricV2> {
 /// The transition metrics: all zero until the transition state is up.
 fn transition_metrics(app: &AppState) -> Vec<MetricV2> {
     let descriptions = [get_transition_pending_tasks_md(), get_transition_active_tasks_md(), get_transition_missed_tasks_md()];
-    let values = app.ilm.transition_state.read().clone().map_or([0.0; 3], |state| [state.pending_tasks() as f64, state.active_tasks() as f64, state.missed_immediate_tasks() as f64]);
+    let values = app.ilm.transition_state.as_ref().map_or([0.0; 3], |state| [state.pending_tasks() as f64, state.active_tasks() as f64, state.missed_immediate_tasks() as f64]);
     descriptions.into_iter().zip(values).map(|(description, value)| MetricV2::of(description, value)).collect()
 }
 

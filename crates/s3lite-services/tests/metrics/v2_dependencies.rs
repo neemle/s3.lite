@@ -175,7 +175,7 @@ async fn the_lifecycle_queues_are_reported_once_the_expiry_state_is_up() {
 async fn a_batch_job_is_reported_with_the_objects_it_completed_and_failed() {
     let server = node("metrics-dep-batch").await;
     let job = BatchJobInfo { job_id: "job-1".to_string(), job_type: "replicate".to_string(), bucket: "src".to_string(), objects: 5, objects_failed: 1, ..Default::default() };
-    server.app.batch.batch_jobs_metrics.metrics.write().insert("job-1".to_string(), job);
+    server.app.batch.job_metrics().metrics.write().insert("job-1".to_string(), job);
     refresh(&server);
     let exposition = cluster(&server).await;
     let labels = [("bucket", "src"), ("jobId", "job-1")];

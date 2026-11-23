@@ -114,7 +114,7 @@ impl BucketRules {
         let deps = &erasure_objects.deps;
         rules.versioning = Some(Arc::new(deps.buckets.bucket_versioning_sys.get_value(bucket).await?));
         // Check if the current bucket has a configured lifecycle policy
-        match deps.ilm.lifecycle_sys.get_value(bucket).await {
+        match deps.ilm.lifecycle_sys().get_value(bucket).await {
             Ok(bucket_lifecycle) => rules.lifecycle = Some(Arc::new(bucket_lifecycle)),
             Err(error) if s3lite_errkit::has(&error, &BucketLifecycleNotFound { bucket: bucket.to_string(), ..Default::default() }) => {}
             Err(error) => return Err(error),
@@ -153,7 +153,7 @@ impl LifecycleScheduler {
             // refused. A skipped version would stay without this drive
             // for as long as it is refused. One that is deleted later
             // costs one heal.
-            let expiry_state = self.deps.ilm.expiry_state.read().clone();
+            let expiry_state = self.deps.ilm.expiry_state_now();
             if let Some(expiry_state) = expiry_state {
                 expiry_state.enqueue_by_days(object_info, event, LC_EVENT_SRC_HEAL);
             }

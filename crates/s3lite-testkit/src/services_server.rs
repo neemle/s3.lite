@@ -190,7 +190,7 @@ fn wire(app: &'static AppState) {
     *app.cfg.config_sys.write() = Some(Arc::new(new_config_sys_with(app)));
     *app.iam.iam_sys.write() = Some(new_iam_handle(AuthCtx::of(app)));
     *app.buckets.policy_sys.write() = Some(Arc::new(new_policy_sys_over(&app.buckets.bucket_metadata_sys)));
-    *app.ilm.lifecycle_sys.write() = Some(Arc::from(new_lifecycle_sys_over(&app.buckets.bucket_metadata_sys, &app.tele, &app.rt)));
+    app.ilm.set_lifecycle_sys(Arc::from(new_lifecycle_sys_over(&app.buckets.bucket_metadata_sys, &app.tele, &app.rt)));
     *app.buckets.bucket_sse_config_sys.write() = Some(Arc::from(new_bucket_sse_config_sys(&app.buckets.bucket_metadata_sys)));
     *app.buckets.bucket_object_lock_sys.write() = Some(Arc::new(new_bucket_object_lock_sys_over(&app.buckets.bucket_metadata_sys)));
     *app.buckets.bucket_quota_sys.write() = Some(Arc::new(new_bucket_quota_sys_over(&app.buckets.bucket_metadata_sys, app.buckets.bucket_storage_cache.clone(), &app.infra)));
@@ -201,7 +201,7 @@ fn wire(app: &'static AppState) {
     install_site_replication(app);
     *app.repl.bucket_target_sys.write() = Some(new_bucket_target_sys(GLOBAL_CONTEXT.clone(), app));
     *app.tiers.tier_config_mgr.write() = Some(Arc::new(new_tier_config_mgr(app)));
-    *app.ilm.transition_state.write() = Some(new_transition_state(GLOBAL_CONTEXT.clone(), app));
+    app.ilm.set_transition_state(new_transition_state(GLOBAL_CONTEXT.clone(), app));
     *app.repl.site_resync_metrics.write() = Some(new_site_resync_metrics(&app.repl, &app.infra, &GLOBAL_CONTEXT));
 }
 
@@ -215,7 +215,7 @@ async fn initialize(app: &'static AppState, ctx: &Ctx, objects: Arc<dyn ObjectLa
     let _ = bucket_metadata_sys.initialize(ctx, Vec::new(), Some(objects.clone())).await;
     let tiers = app.tiers.tier_config_mgr.read().clone().unwrap();
     let _ = tiers.initialize(ctx, objects.clone()).await;
-    app.batch.batch_job_pool.store(Some(new_batch_job_pool(GLOBAL_CONTEXT.clone(), objects.clone(), 100, app)));
+    app.batch.set_batch_pool(Some(new_batch_job_pool(GLOBAL_CONTEXT.clone(), objects.clone(), 100, app)));
     init_background_replication(app, GLOBAL_CONTEXT.clone(), objects.clone());
     if let Some(system) = app.repl.site_replication_sys.clone() {
         let _ = system.initialize(ctx, objects).await;

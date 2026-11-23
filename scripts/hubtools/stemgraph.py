@@ -7,12 +7,33 @@ TOK = re.compile(r'[A-Za-z_]\w*')
 BS = chr(92)
 
 
+_KNOWN = None
+
+
+def known_stems():
+    global _KNOWN
+    if _KNOWN is None:
+        names = set()
+        for f in os.listdir(ROOT + '/cmd'):
+            if f == 'lowered' or f == 'mod.rs':
+                continue
+            names.add(f[:-3] if f.endswith('.rs') else f)
+        _KNOWN = sorted(names, key=lambda n: -len(n))
+    return _KNOWN
+
+
 def stem_of(path):
     rel = os.path.relpath(path, ROOT).replace(BS, '/')
     parts = rel.split('/')
     if parts[0] == 'cmd' and len(parts) > 1:
         s = parts[1]
         s = s[:-3] if s.endswith('.rs') else s
+        if s == 'lowered' and len(parts) > 2 and parts[2].startswith('cmd_'):
+            n = parts[2][4:]
+            n = n[:-3] if n.endswith('.rs') else n
+            for k in known_stems():
+                if n == k or n.startswith(k + '_'):
+                    return k
         return s
     return parts[0] + '/' + (parts[1][:-3] if len(parts) > 1 and parts[1].endswith('.rs') else (parts[1] if len(parts) > 1 else ''))
 

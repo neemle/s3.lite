@@ -105,9 +105,9 @@ pub fn take_over_workers(server: &TestServer) -> Workers {
         stats: ExpiryStats::default(),
         app: server.app,
     });
-    *server.app.ilm.expiry_state.write() = Some(state);
+    server.app.ilm.set_expiry_state(state);
     let transitions = new_transition_state(Ctx::background(), server.app);
-    *server.app.ilm.transition_state.write() = Some(transitions.clone());
+    server.app.ilm.set_transition_state(transitions.clone());
     Workers { expiry, transitions }
 }
 

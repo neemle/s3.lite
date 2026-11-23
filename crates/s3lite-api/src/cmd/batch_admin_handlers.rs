@@ -141,7 +141,7 @@ impl AdminAPIHandlers {
         if let (_, Some(proxied)) = call.proxy_by_token(&job_id, bytes::Bytes::new(), true).await {
             return Ok(proxied);
         }
-        let canceled = match self.app.batch.batch_job_pool.load_full() {
+        let canceled = match self.app.batch.batch_pool() {
             Some(pool) => pool.canceler(&job_id, true),
             None => Err(RequestError::InvalidArgument.into()),
         };
@@ -164,7 +164,7 @@ impl AdminAPIHandlers {
 
     /// Hands the saved job to the pool of the node.
     async fn queue_batch_job(&self, call: &AdminCall, object_api: &Arc<dyn ObjectLayer>, job: &BatchJobRequest) -> std::result::Result<(), AdminErr> {
-        let queued = match self.app.batch.batch_job_pool.load_full() {
+        let queued = match self.app.batch.batch_pool() {
             Some(pool) => pool.queue_job(job.clone()),
             None => Err(RequestError::InvalidArgument.into()),
         };

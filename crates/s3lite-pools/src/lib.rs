@@ -27,6 +27,9 @@ use s3lite_kernel::domain::kernel::miscutil::*;
 use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_service_core::domain::kernel::dynamic_timeouts::*;
 pub use s3lite_service_core::cmd::*;
+use s3lite_heal::*;
+use s3lite_ilm::*;
+use s3lite_scanner::*;
 pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kms_go};
 pub use s3lite_grid::{impl_round_tripper_inherent, impl_round_tripper_msgp, impl_round_tripper_serde};
 pub(crate) mod prelude {
@@ -111,3 +114,8 @@ pub use erasure_server_pool_rebalance_gen::*;
 
 #[cfg(test)]
 mod tests;
+
+pub mod listing_trigger;
+pub use listing_trigger::*;
+pub mod metacache_host;
+pub use metacache_host::*;

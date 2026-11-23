@@ -42,7 +42,7 @@ impl Transition<'_> {
         let Some((mut file_info, meta_arr, online_disks)) = self.load_current().await? else {
             return Ok(());
         };
-        let trace_fn = self.erasure_objects.deps.ilm.lifecycle_sys.trace(self.object_info(&file_info));
+        let trace_fn = self.erasure_objects.deps.ilm.lifecycle_sys().trace(self.object_info(&file_info));
         let destination = gen_transition_obj_name(&self.erasure_objects.deps.rt.deployment_id(), self.bucket);
         let remote_version = self.upload(&file_info, meta_arr, online_disks, &destination).await.inspect_err(|error| trace_fn(ILM_TRANSITION, None, Some(error)))?;
         file_info.transition_status = lifecycle::TRANSITION_COMPLETE.to_string();

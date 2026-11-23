@@ -358,10 +358,10 @@ impl<'a> ConfigApplier<'a> {
             Err(err) => return Some(anyhow!("Unable to apply ilm config: {err}")),
             Ok(ilm_config) => ilm_config,
         };
-        if let Some(ts) = self.app.ilm.transition_state.read().as_ref() {
+        if let Some(ts) = self.app.ilm.transition_state.as_ref() {
             ts.update_workers(ilm_cfg.transition_workers as i32);
         }
-        if let Some(es) = self.app.ilm.expiry_state.read().as_ref() {
+        if let Some(es) = self.app.ilm.expiry_state.as_ref() {
             es.resize_workers(ilm_cfg.expiration_workers as i32);
         }
         self.app.ilm.ilm_config.update(ilm_cfg);

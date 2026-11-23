@@ -44,32 +44,6 @@ impl std::error::Error for DecomError {}
 
 pub const BG_HEALING_UUID: &str = "0000-0000-0000-0000";
 
-// NewBgHealSequence creates a background healing sequence
-// operation which scans all objects and heal them.
-pub fn new_bg_heal_sequence(app: &'static AppState) -> Arc<HealSequence> {
-    let req_info = logger::ReqInfo { api: "BackgroundHeal".to_string(), ..Default::default() };
-    let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info).child();
-
-    let (sender, receiver) = mpsc::channel(1); // TODO(port): unbuffered Go channel; tokio mpsc needs capacity >= 1
-
-    Arc::new(HealSequence {
-        object: String::new(),
-        client_address: String::new(),
-        force_started: false,
-        traverse_and_heal_done_ch: HealDoneCh { tx: parking_lot::Mutex::new(Some(sender)), rx: tokio::sync::Mutex::new(receiver) },
-        mutex: parking_lot::RwLock::new(background_heal_state()),
-        start_time: utc_now(),
-        client_token: BG_HEALING_UUID.to_string(),
-        // run-background heal with reserved bucket
-        bucket: SYS_RESERVED_BUCKET.to_string(),
-        cancel_ctx: ctx.clone(),
-        ctx,
-        report_progress: false,
-        heal: &app.heal,
-        app,
-    })
-}
-
 // LifecycleError - a lifecycle action that does not apply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
 pub enum LifecycleError {
@@ -241,27 +215,6 @@ pub async fn list_deleted_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<dyn Sto
         Some(err) => Err(err),
         None => Ok(()),
     }
-}
-
-// triggerExpiryAndRepl applies lifecycle and replication actions on the listing
-// It returns true if the listing is non-versioned and the given object is expired.
-pub fn trigger_expiry_and_repl(app: &'static AppState, ctx: &Ctx, options: &ListPathOptions, entry: &mut MetaCacheEntry) -> bool {
-    let versioned = options.versioning.as_ref().is_some_and(|versioning| versioning.versioned(&entry.name));
-    let Some(skip) = latest_is_expired(app, ctx, options, entry, versioned) else { return false };
-
-    let Ok(file_versions) = entry.file_info_versions(&options.bucket) else { return skip };
-
-    // Expire all versions if needed, if not attempt to queue for replication.
-    for version in file_versions.versions.iter() {
-        let object_info = version.to_object_info(&app.cfg, &options.bucket, &entry.name, versioned);
-
-        if queue_expiry(app, ctx, options, &object_info) {
-            continue;
-        } // queue version for replication upon expired restored copies if needed.
-
-        trigger_block_on(enqueue_replication_heal(app, ctx, object_info, options.replication.clone(), 0));
-    }
-    skip
 }
 
 pub fn get_online_offline_disks_stats(disks_info: &[admin_types::Disk]) -> (admin_types::BackendDisks, admin_types::BackendDisks) {
@@ -539,43 +492,6 @@ async fn count_volumes_of_disk(ctx: &Ctx, disk: Option<&Arc<dyn StorageAPI>>, he
             .or_insert_with(|| VolInfo { name: vol_info.name.clone(), created: vol_info.created.clone(), count: 1, ..Default::default() });
     }
     None
-}
-
-// Whether the lifecycle rules delete the latest version of a listed entry (a restored copy aside): such an entry is
-// left out of a regular, unversioned listing. None when the entry cannot be decoded, which ends the whole trigger.
-fn latest_is_expired(app: &'static AppState, ctx: &Ctx, options: &ListPathOptions, entry: &mut MetaCacheEntry, versioned: bool) -> Option<bool> {
-    // skip latest object from listing only for regular
-    // listObjects calls, versioned based listing cannot
-    // filter out between versions 'obj' cannot be truncated
-    // in such a manner, so look for skipping an object only
-    // for regular ListObjects() call only.
-    if options.versioned || options.v1 {
-        return Some(false);
-    }
-    let file_info = entry.file_info(&options.bucket).ok()?;
-    let object_info = file_info.to_object_info(&app.cfg, &options.bucket, &entry.name, versioned);
-    let Some(lifecycle) = &options.lifecycle else { return Some(false) };
-    let action = trigger_block_on(eval_action_from_lifecycle(ctx, (**lifecycle).clone(), options.retention.clone(), options.replication.config.as_ref(), object_info)).action;
-    Some(action.delete() && !action.delete_restored())
-}
-
-// Queues a version the lifecycle rules delete for expiry; true when it must not be queued for replication (a
-// restored copy still is).
-fn queue_expiry(app: &'static AppState, ctx: &Ctx, options: &ListPathOptions, object_info: &ObjectInfo) -> bool {
-    let Some(lifecycle) = &options.lifecycle else { return false };
-    let event = trigger_block_on(eval_action_from_lifecycle(ctx, (**lifecycle).clone(), options.retention.clone(), options.replication.config.as_ref(), object_info.clone()));
-    if !event.action.delete() {
-        return false;
-    }
-    if let Some(expiry) = app.ilm.expiry_state.read().as_ref() {
-        expiry.enqueue_by_days(object_info.clone(), event.clone(), LC_EVENT_SRC_S3_LIST_OBJECTS);
-    }
-    !event.action.delete_restored()
-}
-
-// triggerBlockOn drives an async call from the sync listing filter (the caller is a sync closure).
-fn trigger_block_on<F: std::future::Future>(future: F) -> F::Output {
-    s3lite_rt::block_on(future)
 }
 
 /// Online and offline drive counters per endpoint, built from a drive report.

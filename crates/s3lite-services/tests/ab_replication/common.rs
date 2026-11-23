@@ -169,7 +169,7 @@ pub struct Report {
 }
 
 pub fn report(env: &Env, id: &str) -> Report {
-    let metrics = env.server.app.batch.batch_jobs_metrics.metrics.read();
+    let metrics = env.server.app.batch.job_metrics().metrics.read();
     let info = metrics.get(id).unwrap_or_else(|| panic!("no report of job {id}"));
     Report {
         objects: info.objects,

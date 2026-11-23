@@ -564,7 +564,7 @@ async fn init_background_services(app: App, new_object: &Obj) {
     }).await;
 
     bootstrap_trace(app, "globalTransitionState.Init", async {
-        wired(app.ilm.transition_state.read().clone(), "transition state").initialize(new_object.clone());
+        wired(app.ilm.transition_state_now(), "transition state").initialize(new_object.clone());
     }).await;
 
     spawn_tier_config_init(app, new_object.clone());
@@ -645,14 +645,14 @@ async fn init_bucket_services(app: App, new_object: &Obj, buckets: &[String]) {
 /// Initialize the batch job pool and its metrics.
 async fn init_batch_jobs(app: App, new_object: &Obj) {
     bootstrap_trace(app, "newBatchJobPool", async {
-        app.batch.batch_job_pool.store(Some(new_batch_job_pool(GLOBAL_CONTEXT.clone(), new_object.clone(), 100, app)));
-        *app.batch.batch_jobs_metrics.metrics.write() = HashMap::new(); // globalBatchJobsMetrics = batchJobMetrics{metrics: make(map[string]*batchJobInfo)}
+        app.batch.set_batch_pool(Some(new_batch_job_pool(GLOBAL_CONTEXT.clone(), new_object.clone(), 100, app)));
+        *app.batch.job_metrics().metrics.write() = HashMap::new(); // globalBatchJobsMetrics = batchJobMetrics{metrics: make(map[string]*batchJobInfo)}
         {
             let new_object = new_object.clone();
-            tokio::spawn(async move { app.batch.batch_jobs_metrics.init(&GLOBAL_CONTEXT, &*new_object).await });
+            tokio::spawn(async move { app.batch.job_metrics().init(&GLOBAL_CONTEXT, &*new_object).await });
         }
         spawn_supervised("batch job metrics purge", GLOBAL_CONTEXT.to_token(), move || async move {
-            app.batch.batch_jobs_metrics.purge_job_metrics(&GLOBAL_CONTEXT, &app.infra, BATCH_METRICS_PURGE_INTERVAL).await
+            app.batch.job_metrics().purge_job_metrics(&GLOBAL_CONTEXT, &app.infra, BATCH_METRICS_PURGE_INTERVAL).await
         });
     }).await;
 }
