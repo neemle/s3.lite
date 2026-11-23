@@ -3,5 +3,5 @@
 
 mod constants;
 mod object_version;
-mod object_version_2;
+mod object_version_file_info;
 

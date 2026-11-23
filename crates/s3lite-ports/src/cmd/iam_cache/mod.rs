@@ -8,7 +8,7 @@
 mod iam_cache;
 mod iam_cache_group_policy;
 mod iam_cache_effective_add;
-mod iam_cache_2;
+mod iam_cache_new;
 mod iam_mapping_loader;
 mod iam_group_grants;
 mod member_grant_mode;
@@ -16,7 +16,7 @@ mod iam_record_boundary;
 mod iam_replication_at;
 
 pub use iam_cache::IamCache;
-pub use iam_cache_2::{iam_replication_time, new_iam_cache};
+pub use iam_cache_new::{iam_replication_time, new_iam_cache};
 pub use iam_mapping_loader::IamMappingLoader;
 pub use iam_group_grants::IamGroupGrants;
 pub use iam_record_boundary::IamRecordBoundary;

@@ -3,7 +3,7 @@ use crate::cmd::{
     HostPorts,
     get_decrypted_e_tag,
 };
-use crate::cmd::lowered::cmd_encryption_v1_impl_object_info::ObjectInfoEncRange;
+use crate::cmd::lowered::encrypted_object_range::ObjectInfoEncRange;
 use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo};
 use std::sync::Arc;
 use anyhow::Result;

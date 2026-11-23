@@ -1,4 +1,4 @@
-use crate::internal::event::target::amqp::amqp_uri_2::de_amqp_uri;
+use crate::internal::event::target::amqp::amqp_uri_dial::de_amqp_uri;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
@@ -6,7 +6,7 @@ use std::path::Path;
 use std::str::FromStr;
 use crate::internal::event::target::amqp::AmqpURI;
 #[cfg(not(feature = "amqp"))]
-use crate::internal::event::target::amqp::amqp_uri_2::validate_amqp_url_without_client;
+use crate::internal::event::target::amqp::amqp_uri_dial::validate_amqp_url_without_client;
 
 // AMQPArgs - AMQP target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]

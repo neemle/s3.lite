@@ -2,7 +2,7 @@
 //! cross-checks between drives, migration of the old versions and hostile files.
 
 mod format_drive;
-mod format_drive_2;
+mod format_drive_migration;
 mod version_drive;
 mod tracker_host;
 mod burning_host;

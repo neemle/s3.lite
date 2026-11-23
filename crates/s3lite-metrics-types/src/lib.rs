@@ -31,8 +31,8 @@ mod internal {
 
 mod http_stats_conn_stats;
 pub use http_stats_conn_stats::*;
-mod http_stats_impl_http_stats;
-pub use http_stats_impl_http_stats::*;
+mod http_stats_counters;
+pub use http_stats_counters::*;
 mod metrics_http_requests_duration;
 pub use metrics_http_requests_duration::*;
 mod metrics_realtime;

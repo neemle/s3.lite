@@ -14,13 +14,13 @@ mod proc_info;
 mod fs_types;
 mod sysroot;
 mod collectors_kauditd_running;
-mod collectors_kauditd_running_impl_ioctlsocket;
+mod ioctl_socket_net_info;
 mod sys_config_procinfo;
 mod sys_config_procinfo_mem_info;
-mod proc_info_impl_process;
-mod macro_static_str_newtype_impl_backenddisks;
+mod process_stats;
+mod backend_disks_info;
 mod impl_timed_action_nodecommon;
-mod kubernetes_info_impl_lockentries;
+mod lock_entries_profiler;
 pub use macro_static_str_newtype::*;
 pub use impl_timed_action::*;
 pub use sys_config::*;
@@ -28,12 +28,12 @@ pub use kubernetes_info::*;
 pub use collectors::*;
 pub use proc_info::*;
 pub use collectors_kauditd_running::*;
-pub use collectors_kauditd_running_impl_ioctlsocket::*;
+pub use ioctl_socket_net_info::*;
 pub use sys_config_procinfo::*;
-pub use proc_info_impl_process::*;
-pub use macro_static_str_newtype_impl_backenddisks::*;
+pub use process_stats::*;
+pub use backend_disks_info::*;
 pub use impl_timed_action_nodecommon::*;
-pub use kubernetes_info_impl_lockentries::*;
+pub use lock_entries_profiler::*;
 
 pub use super::logger::{
     LogKind, LOG_KIND_ALL, LOG_KIND_APPLICATION, LOG_KIND_ERROR, LOG_KIND_EVENT, LOG_KIND_FATAL, LOG_KIND_INFO, LOG_KIND_SRV, LOG_KIND_WARNING, LogMask, LOG_MASK_ALL,

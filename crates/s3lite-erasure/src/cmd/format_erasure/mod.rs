@@ -15,7 +15,7 @@ mod format_erasure_v2;
 mod format_erasure_v3_erasure;
 mod format_erasure_v3;
 mod format_erasure;
-mod format_erasure_2;
+mod format_erasure_quorum;
 mod format_layout;
 
 pub use constants::{
@@ -37,7 +37,7 @@ pub use format_erasure::{
     load_format_erasure_all, new_format_erasure_v3, quorum_unformatted_disks, save_format_erasure,
     should_init_erasure_disks,
 };
-pub use format_erasure_2::{
+pub use format_erasure_quorum::{
     close_storage_disks, ec_drives_no_config, format_erasure_v3_check,
     get_format_erasure_in_quorum, init_format_erasure, init_storage_disks_with_errors,
     new_heal_format_sets,
@@ -45,4 +45,4 @@ pub use format_erasure_2::{
 pub use format_layout::FormatLayout;
 
 #[cfg(test)]
-use format_erasure_2::host_warnings;
+use format_erasure_quorum::host_warnings;

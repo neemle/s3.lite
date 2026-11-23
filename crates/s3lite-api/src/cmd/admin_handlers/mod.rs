@@ -7,7 +7,7 @@ pub(crate) mod params_heal;
 pub(crate) mod object_perf;
 pub(crate) mod info_fetch;
 mod admin_api_handlers;
-mod admin_api_handlers_2;
+mod perf_status_handlers;
 mod service_peer_result;
 mod service_result;
 mod metrics_params;

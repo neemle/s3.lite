@@ -8,7 +8,7 @@ mod redis_access_event;
 mod redis_conn;
 mod redis_pool;
 mod redis_target;
-mod redis_target_2;
+mod redis_target_queue;
 mod redis_records;
 
 pub(crate) use constants::{
@@ -25,5 +25,5 @@ pub use redis_pool::RedisPool;
 #[cfg(feature = "redis")]
 pub use redis_target::RedisTarget;
 #[cfg(feature = "redis")]
-pub use redis_target_2::new_redis_target;
+pub use redis_target_queue::new_redis_target;
 

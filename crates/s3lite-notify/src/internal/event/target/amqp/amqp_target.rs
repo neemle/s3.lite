@@ -6,7 +6,7 @@ use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use crate::internal::{event, logger, once, store};
 #[cfg(feature = "amqp")]
-use crate::internal::event::target::amqp::amqp_uri_2::{amqp_block, dial_amqp, is_amqp_closed_err};
+use crate::internal::event::target::amqp::amqp_uri_dial::{amqp_block, dial_amqp, is_amqp_closed_err};
 #[cfg(feature = "amqp")]
 use crate::internal::event::target::amqp::AmqpConnection;
 #[cfg(feature = "amqp")]

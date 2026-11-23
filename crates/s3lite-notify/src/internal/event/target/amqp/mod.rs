@@ -4,7 +4,7 @@
 
 mod amqp_uri;
 mod amqp_uri_obj;
-mod amqp_uri_2;
+mod amqp_uri_dial;
 mod amqp_connection;
 mod amqp_channel;
 mod amqp_args;
@@ -13,7 +13,7 @@ mod amqp_target;
 
 pub(crate) use amqp_uri::AmqpURI;
 #[cfg(feature = "amqp")]
-pub use amqp_uri_2::new_amqp_target;
+pub use amqp_uri_dial::new_amqp_target;
 #[cfg(feature = "amqp")]
 pub(crate) use amqp_connection::AmqpConnection;
 #[cfg(feature = "amqp")]
@@ -32,4 +32,4 @@ pub(crate) use constants::{
 pub use amqp_target::AMQPTarget;
 
 #[cfg(not(feature = "amqp"))]
-use amqp_uri_2::{validate_amqp_url_without_client};
+use amqp_uri_dial::{validate_amqp_url_without_client};

@@ -14,5 +14,5 @@ mod cmd_bucket_metadata_sys_time_is_zero;
 pub use cmd_bucket_metadata_sys_time_is_zero::*;
 mod cmd_bucket_policy_policy_sys;
 pub use cmd_bucket_policy_policy_sys::*;
-mod cmd_bucket_metadata_sys_impl_bucket_metadata_sys;
-mod cmd_bucket_metadata_sys_impl_bucket_metadata_sys_2;
+mod bucket_metadata_sys_config;
+mod bucket_metadata_sys_load;

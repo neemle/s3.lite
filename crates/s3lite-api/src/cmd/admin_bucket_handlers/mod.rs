@@ -6,7 +6,7 @@ mod constants;
 mod apply_document;
 mod probe_options;
 mod admin_api_handlers;
-mod admin_api_handlers_2;
+mod bucket_replication_handlers;
 mod exported_config;
 mod import_meta_report;
 mod imported_config;

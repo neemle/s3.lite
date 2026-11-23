@@ -3,7 +3,7 @@
 use crate::cmd::TierConfigMgr;
 
 mod tier_config_mgr_impls;
-mod tier_config_mgr_impls_2;
+mod tier_config_mgr_reload;
 mod apply_credentials;
 mod tier_slot;
 

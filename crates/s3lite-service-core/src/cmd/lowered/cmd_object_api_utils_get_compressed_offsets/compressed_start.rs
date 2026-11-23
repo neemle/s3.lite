@@ -2,7 +2,7 @@ use crate::cmd::{
     HostPorts, SSEDARE_PACKAGE_BLOCK_SIZE, SSEDARE_PACKAGE_META_SIZE,
 };
 use s3lite_types::cmd::ObjectInfo;
-use crate::cmd::lowered::cmd_object_api_utils_impl_get_object_reader::ObjectInfoCompressionIndex;
+use crate::cmd::lowered::compression_index_decrypt::ObjectInfoCompressionIndex;
 use s3lite_crypto::internal::crypto;
 use crate::cmd::lowered::cmd_object_api_utils_get_compressed_offsets::object_reader::locate_in_index;
 

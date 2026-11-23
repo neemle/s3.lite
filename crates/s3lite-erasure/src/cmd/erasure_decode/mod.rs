@@ -4,7 +4,7 @@
 
 mod reader_at_shared;
 mod parallel_reader;
-mod parallel_reader_2;
+mod new_parallel_reader;
 mod finished_read;
 mod read_outcome;
 mod read_future;
@@ -17,7 +17,7 @@ mod decode_request;
 
 pub use reader_at_shared::ReaderAtShared;
 pub(crate) use parallel_reader::ParallelReader;
-pub(crate) use parallel_reader_2::new_parallel_reader;
+pub(crate) use new_parallel_reader::new_parallel_reader;
 pub use decode_range::DecodeRange;
 pub use read_plan::ReadPlan;
 pub use decode_request::DecodeRequest;

@@ -11,7 +11,7 @@ use s3lite_ctx::Ctx;
 use s3lite_auth::jwt;
 use crate::ports::iam::MappedPolicyKey;
 use crate::cmd::iam_cache::IamCache;
-use crate::cmd::iam_cache::iam_cache_2::join_group_policies;
+use crate::cmd::iam_cache::iam_cache_new::join_group_policies;
 use crate::cmd::iam_cache::IamMappingLoader;
 
 impl IamCache {

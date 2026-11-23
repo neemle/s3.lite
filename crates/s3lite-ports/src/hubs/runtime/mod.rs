@@ -15,7 +15,7 @@ mod setting_cell;
 mod setting_read;
 mod setting_write;
 #[cfg(test)]
-mod tests_2;
+mod runtime_clock_tests;
 
 pub use clock::Clock;
 pub use system_clock::SystemClock;

@@ -9,7 +9,7 @@ mod error_object;
 mod data_movement_check;
 mod read_snapshot;
 mod erasure_server_pools;
-mod erasure_server_pools_2;
+mod erasure_server_pools_metadata;
 mod migration_expired_version;
 mod migration_expiry;
 mod heal_target;

@@ -13,7 +13,7 @@ macro_rules! string_ctor {
 
 mod string_func;
 mod bucket_name;
-mod string_func_2;
+mod string_func_eval;
 mod flags;
 mod constants;
 mod quantum;
@@ -24,7 +24,7 @@ pub use string_func::{
     parse_string_not_equals_ignore_case_func, parse_string_not_like_func,
 };
 pub use bucket_name::check_valid_bucket_name;
-pub use string_func_2::StringFunc;
+pub use string_func_eval::StringFunc;
 
 
 use crate::domain::policy::condition::func::Function;

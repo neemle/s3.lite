@@ -16,7 +16,7 @@ macro_rules! method_value {
 
 mod erasure_server_pools;
 mod erasure_server_pools_get_pool;
-mod erasure_server_pools_get_pool_2;
+mod erasure_server_pools_pool_info;
 mod erasure_server_pools_make_ns;
 mod erasure_server_pools_get_put;
 mod erasure_server_pools_delete;

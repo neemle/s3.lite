@@ -1,7 +1,7 @@
 //! Decoding from byte slices: every `read_*` returns the value and the bytes after it.
 
 mod read_bytes;
-mod read_bytes_2;
+mod read_uint_bytes;
 mod constants;
 
 pub use read_bytes::{
@@ -9,7 +9,7 @@ pub use read_bytes::{
     read_exact_bytes, read_int32_bytes, read_int64_bytes, read_int_bytes, read_map_header_bytes,
     read_map_key_zc, read_nil_bytes, read_string_bytes, read_uint64_bytes,
 };
-pub use read_bytes_2::{
+pub use read_uint_bytes::{
     is_nil, read_duration_bytes, read_float32_bytes, read_float64_bytes, read_go_time_bytes,
     read_time_bytes, read_uint32_bytes, read_uint8_bytes, read_uint_bytes, skip, unsafe_string,
 };

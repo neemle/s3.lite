@@ -11,7 +11,7 @@ use crate::internal::event::target::redis::RedisConn;
 #[cfg(feature = "redis")]
 use crate::internal::event::target::redis::RedisPool;
 #[cfg(feature = "redis")]
-use crate::internal::event::target::redis::redis_target_2::ping_redis;
+use crate::internal::event::target::redis::redis_target_queue::ping_redis;
 #[cfg(feature = "redis")]
 use crate::internal::event::target::redis::redis_records::RedisRecords;
 

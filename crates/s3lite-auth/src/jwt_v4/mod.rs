@@ -13,7 +13,7 @@ mod validation_error;
 mod signing_method;
 pub mod crypto;
 mod into_key;
-mod signing_method_2;
+mod signing_method_impls;
 mod signing_method_fn;
 mod signing_method_hmac;
 mod signing_method_rsa;
@@ -41,7 +41,7 @@ pub use signing_method::{
     new_with_claims, register_signing_method,
 };
 pub use into_key::IntoKey;
-pub use signing_method_2::SigningMethod;
+pub use signing_method_impls::SigningMethod;
 pub use signing_method_hmac::SigningMethodHMAC;
 pub use signing_method_rsa::SigningMethodRSA;
 pub use ecdsa_public_key::EcdsaPublicKey;

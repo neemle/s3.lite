@@ -8,7 +8,7 @@ use crate::internal::grid::manager::Manager;
 use s3lite_types::cmd::byte_pool::{get_byte_buffer_cap, put_byte_buffer};
 use anyhow::anyhow;
 use crate::internal::grid::handlers::RemoteErr;
-use crate::internal::grid::handlers::remote_err_2::with_trace_param;
+use crate::internal::grid::handlers::remote_err_constructors::with_trace_param;
 use crate::internal::grid::handlers::RoundTripper;
 use crate::internal::grid::handlers::Requester;
 
