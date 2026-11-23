@@ -1,4 +1,5 @@
 //! Opening the drives of a node: local ones from a directory, remote ones over the grid.
+use s3lite_services::cmd::ObjectLayerDepsFromState;
 use s3lite_services::cmd::{ObjectLayerDeps, StorageOpts};
 use s3lite_services::internal::grid::setup_test_grid;
 use s3lite_testkit::services_server::TestServer;

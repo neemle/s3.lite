@@ -15,7 +15,7 @@ use crate::cmd::FormatInitError;
 use crate::cmd::FormatPool;
 use std::collections::HashMap;
 use crate::cmd::ObjectLayerDeps;
-use crate::cmd::ObjectLayerDepsObjectLayerWiring1;
+use crate::cmd::ObjectLayerDepsFromState;
 use s3lite_types::domain::types::PeerError;
 use s3lite_types::domain::types::RequestError;
 use crate::cmd::RootXlStorageHost;

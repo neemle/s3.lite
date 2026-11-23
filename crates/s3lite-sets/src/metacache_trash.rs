@@ -34,3 +34,7 @@ pub fn trash_bucket_metacache(host: &RootXlStorageHost, ep_path: &str, sys_dirs:
         os_err_to_file_err(error).map_or_else(|| "<nil>".to_string(), |file_error| file_error.to_string())
     ))
 }
+
+#[cfg(test)]
+#[path = "metacache_trash_tests.rs"]
+mod tests;

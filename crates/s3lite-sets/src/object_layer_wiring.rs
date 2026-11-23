@@ -15,13 +15,13 @@ use s3lite_types::reloc::misc::BLOCK_SIZE_V2;
 
 /// Methods of `ObjectLayerDeps` that live in this crate (an extension of the type of a lower crate).
 #[allow(async_fn_in_trait)]
-pub trait ObjectLayerDepsObjectLayerWiring1 {
+pub trait ObjectLayerDepsFromState {
     /// The dependencies of the running server: the handles of the given state, with the shard buffer pool sized
     /// for this node (the coders of the object layer take it with `Erasure::with_pool`).
     fn from_state(app: &'static AppState) -> Arc<Self>;
 }
 
-impl ObjectLayerDepsObjectLayerWiring1 for ObjectLayerDeps {
+impl ObjectLayerDepsFromState for ObjectLayerDeps {
     /// The dependencies of the running server: the handles of the given state, with the shard buffer pool sized
     /// for this node (the coders of the object layer take it with `Erasure::with_pool`).
     fn from_state(app: &'static AppState) -> Arc<Self> {
