@@ -31,7 +31,7 @@ s3lite_state::state_struct! {
         /// Ends when the server stops: the retries of a failed restore stop with it.
         pub restore_shutdown: LazyLock<s3lite_ctx::Ctx> = LazyLock::new(|| GLOBAL_CONTEXT.child());
         /// Was `static globalILMConfig`.
-        pub ilm_config: LazyLock<IlmConfig> = LazyLock::new(|| IlmConfig {
+        pub ilm_config: LazyLock<ilm::IlmConfig> = LazyLock::new(|| ilm::IlmConfig {
     mu: PLRwLock::new(()),
     cfg: PLRwLock::new(ilm::Config {
         expiration_workers: 100,
@@ -41,7 +41,6 @@ s3lite_state::state_struct! {
 });
         /// Was `static globalRestoreCapability`.
         pub restore_capability: LazyLock<RestoreCapabilityGate> = LazyLock::new(|| RestoreCapabilityGate {
-    peers: Box::new(notification_restore_peers),
     turn: tokio::sync::Semaphore::new(1),
     state: parking_lot::Mutex::new((None, Vec::new())),
 });

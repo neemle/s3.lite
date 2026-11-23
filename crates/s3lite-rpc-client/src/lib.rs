@@ -83,6 +83,8 @@ pub mod env;
 pub mod gob;
 pub mod logging;
 pub mod cmd;
+pub mod restore_capability;
+pub use restore_capability::*;
 
 pub use env::{DefaultRpcClientHost, RpcClientHost};
 

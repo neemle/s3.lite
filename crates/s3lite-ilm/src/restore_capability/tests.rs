@@ -83,17 +83,28 @@ impl RestoreCapabilityPeer for ScriptedPeer {
     }
 }
 
-fn gate_over(peers: Vec<Arc<ScriptedPeer>>) -> RestoreCapabilityGate {
-    let listed: Vec<Arc<dyn RestoreCapabilityPeer>> = peers.into_iter().map(|peer| peer as Arc<dyn RestoreCapabilityPeer>).collect();
-    RestoreCapabilityGate {
-        peers: Box::new(move |_| listed.clone()),
-        turn: tokio::sync::Semaphore::new(1),
-        state: parking_lot::Mutex::new((None, Vec::new())),
+/// A gate and the servers it is asked about.
+struct ScriptedGate {
+    gate: RestoreCapabilityGate,
+    peers: Vec<Arc<dyn RestoreCapabilityPeer>>,
+}
+
+impl ScriptedGate {
+    async fn check(&self, ctx: &Ctx) -> Result<()> {
+        self.gate.check(self.peers.clone(), ctx).await
     }
 }
 
-async fn check(gate: &RestoreCapabilityGate) -> Result<()> {
-    gate.check(&AppState::new().notify, &Ctx::background()).await
+fn gate_over(peers: Vec<Arc<ScriptedPeer>>) -> ScriptedGate {
+    let listed: Vec<Arc<dyn RestoreCapabilityPeer>> = peers.into_iter().map(|peer| peer as Arc<dyn RestoreCapabilityPeer>).collect();
+    ScriptedGate {
+        gate: RestoreCapabilityGate { turn: tokio::sync::Semaphore::new(1), state: parking_lot::Mutex::new((None, Vec::new())) },
+        peers: listed,
+    }
+}
+
+async fn check(gate: &ScriptedGate) -> Result<()> {
+    gate.check(&Ctx::background()).await
 }
 
 #[test]
@@ -142,7 +153,7 @@ async fn an_answer_older_than_its_lifetime_or_for_another_connection_is_asked_ag
     let gate = gate_over(vec![peer.clone()]);
     check(&gate).await.unwrap();
     let stale = std::time::Instant::now().checked_sub(RESTORE_CAPABILITY_TTL + Duration::from_secs(1)).expect("an instant in the past");
-    gate.state.lock().0 = Some(stale);
+    gate.gate.state.lock().0 = Some(stale);
     check(&gate).await.unwrap();
     assert_eq!(peer.asked.load(Ordering::SeqCst), 2);
     peer.reconnect();
@@ -159,7 +170,7 @@ async fn a_server_that_is_not_connected_is_named_and_forgets_the_earlier_answer(
     let error = check(&gate).await.unwrap_err();
     let unreachable = s3lite_errkit::find::<_, NativeRestoreUnreachableError>(&error).expect("unreachable");
     assert_eq!(unreachable.server, "node2:9000");
-    assert!(gate.state.lock().0.is_none());
+    assert!(gate.gate.state.lock().0.is_none());
 }
 
 #[tokio::test]
@@ -187,7 +198,7 @@ async fn an_answer_for_a_connection_that_changed_meanwhile_does_not_count() {
 #[tokio::test]
 async fn a_check_that_waits_for_another_one_past_its_deadline_gives_up() {
     let gate = gate_over(vec![Arc::new(ScriptedPeer::supporting("a"))]);
-    let _other_check = gate.turn.acquire().await.unwrap();
+    let _other_check = gate.gate.turn.acquire().await.unwrap();
     let error = check(&gate).await.unwrap_err();
     assert!(error.to_string().contains("native restore is unavailable: context deadline exceeded"), "{error:#}");
 }
@@ -208,7 +219,7 @@ async fn a_caller_that_gives_up_while_the_connections_are_read_ends_the_check() 
     let cancel = caller.clone();
     peer.on_connection_read = Some(Box::new(move || cancel.cancel()));
     let gate = gate_over(vec![Arc::new(peer)]);
-    let error = gate.check(&AppState::new().notify, &caller).await.unwrap_err();
+    let error = gate.check(&caller).await.unwrap_err();
     assert!(error.to_string().contains("context deadline exceeded"), "{error:#}");
 }
 
@@ -219,7 +230,7 @@ async fn a_caller_that_gives_up_while_the_servers_are_asked_ends_the_check() {
     let cancel = caller.clone();
     peer.on_ask = Some(Box::new(move |_| cancel.cancel()));
     let gate = gate_over(vec![Arc::new(peer)]);
-    let error = gate.check(&AppState::new().notify, &caller).await.unwrap_err();
+    let error = gate.check(&caller).await.unwrap_err();
     assert!(error.to_string().contains("context deadline exceeded"), "{error:#}");
 }
 

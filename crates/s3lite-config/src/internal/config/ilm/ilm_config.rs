@@ -1,12 +1,11 @@
-//! Items lowered out of `cmd/ilm_config` so that the crates form a DAG (services split, phase A).
-
+//! The worker counts of the lifecycle subsystem as the process holds them (the config applier updates them, the lifecycle workers read them).
+use super::Config;
 use parking_lot::RwLock as PLRwLock;
-use s3lite_config::internal::config::ilm;
 
 // NOTE: Go keeps `mu sync.RWMutex` next to `cfg`; here cfg is additionally wrapped for interior mutability.
 pub struct IlmConfig {
     pub mu: PLRwLock<()>,
-    pub cfg: PLRwLock<ilm::Config>,
+    pub cfg: PLRwLock<Config>,
 }
 
 impl IlmConfig {
@@ -22,7 +21,7 @@ impl IlmConfig {
         self.cfg.read().transition_workers as i64
     }
 
-    pub fn update(&self, cfg: ilm::Config) {
+    pub fn update(&self, cfg: Config) {
         let _g = self.mu.write();
 
         *self.cfg.write() = cfg;

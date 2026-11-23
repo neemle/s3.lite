@@ -5,3 +5,5 @@ mod help;
 pub use help::*;
 mod ilm;
 pub use ilm::*;
+mod ilm_config;
+pub use ilm_config::*;
