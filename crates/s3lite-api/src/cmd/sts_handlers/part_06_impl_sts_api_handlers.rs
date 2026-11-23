@@ -66,7 +66,7 @@ impl StsAPIHandlers {
     /// is valid for client authentication.
     fn verify_client_cert(&self, call: &AdminCall, leaf_der: &[u8], intermediates: &[Vec<u8>], certificate: &s3lite_tlskit::CertSummary) -> std::result::Result<(), AdminErr> {
         if !self.app.iam.iam_sys.sts_tls_config().read().insecure_skip_verify {
-            let roots = self.app.cells.rt.root_c_as.read().clone();
+            let roots = HostPorts::of(self.app).tls.root_cas();
             let roots: &[Vec<u8>] = roots.as_deref().map(std::vec::Vec::as_slice).unwrap_or(&[]);
             return s3lite_tlskit::verify_client_chain(roots, leaf_der, intermediates).map_err(|error| call.sts_fail(ERR_STS_INVALID_CLIENT_CERTIFICATE, &error));
         }

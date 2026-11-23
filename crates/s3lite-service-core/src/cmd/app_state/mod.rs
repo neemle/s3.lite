@@ -42,7 +42,7 @@ pub use life::*;
 
 pub struct AppState {
     /// The owner cells of the process facts and of the reloadable configuration (DOS-106): the composition root, the boot code,
-    /// the config applier and the test beds write them; every other consumer reads them through [`AppState::host`].
+    /// the config applier and the test beds write them; every other consumer reads them through the ports of `HostPorts`.
     pub cells: &'static HostCells,
     pub iam: IamState,
     pub buckets: BucketsState,

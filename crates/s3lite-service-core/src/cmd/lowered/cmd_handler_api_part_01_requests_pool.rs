@@ -67,7 +67,7 @@ pub fn requests_max_per_node(app: &AppState, cfg: &api::Config, set_drive_counts
     let max_set_drives = set_drive_counts.iter().copied().max().unwrap_or(0) as i64;
 
     // Returns 75% of max memory allowed
-    let max_mem = app.cells.rt.server_ctxt.read().mem_limit;
+    let max_mem = HostPorts::of(app).options.server_ctxt().mem_limit;
 
     // max requests per node is calculated as total_ram / ram_per_request, where ram_per_request is
     // (1MiB+32KiB) * driveCount + 2 * 1MiB (default erasure block size v2),

@@ -56,6 +56,32 @@ pub trait ConfigStoreAccess: Send + Sync {
     fn etcd_client(&self) -> Option<Arc<s3lite_etcd::EtcdClient>>;
     /// Held for reading while a consumer reads the server configuration that the applier rewrites under the write side.
     fn server_config_lock(&self) -> &parking_lot::RwLock<()>;
+    /// Bucket federation was requested (the DNS store answers for the buckets of other tenants).
+    fn bucket_federation(&self) -> bool;
+    /// Auto-encryption turns every request that is not SSE-C into an SSE-S3 request.
+    fn auto_encryption(&self) -> bool;
+}
+
+/// What the drives of this node are told about the build and the machine.
+pub trait StorageTuning: Send + Sync {
+    /// The unix timestamp of the version of the binary.
+    fn version_unix(&self) -> u64;
+    /// Writes to the drives are O_SYNC.
+    fn fso_sync(&self) -> bool;
+    /// The root disk threshold of the drive checks (0 when not set).
+    fn root_disk_threshold(&self) -> u64;
+}
+
+impl StorageTuning for RuntimeState {
+    fn version_unix(&self) -> u64 {
+        self.version_unix.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn fso_sync(&self) -> bool {
+        self.fso_sync.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn root_disk_threshold(&self) -> u64 {
+        self.root_disk_threshold.load(std::sync::atomic::Ordering::SeqCst)
+    }
 }
 
 impl TlsMaterial for RuntimeState {
@@ -106,5 +132,11 @@ impl ConfigStoreAccess for ConfigState {
     }
     fn server_config_lock(&self) -> &parking_lot::RwLock<()> {
         &self.server_config_mu
+    }
+    fn bucket_federation(&self) -> bool {
+        self.bucket_federation.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn auto_encryption(&self) -> bool {
+        self.auto_encryption.load(std::sync::atomic::Ordering::SeqCst)
     }
 }

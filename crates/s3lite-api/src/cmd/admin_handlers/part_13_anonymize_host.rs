@@ -16,13 +16,13 @@ impl HostAnonymizer {
     /// The names of this deployment: `pool<N>.server<M>` for the endpoints of a distributed setup, `server1` for a
     /// single server.
     pub(crate) fn of_deployment(app: &'static AppState) -> HostAnonymizer {
-        if !app.cells.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+        if !HostPorts::of(app).node.is_dist_erasure() {
             return Self::of_single_server(app);
         }
         let mut anonymizer = HostAnonymizer::default();
         let mut hosts = set::new_string_set();
         let mut server_number = 0;
-        let pools = app.cells.rt.endpoints.read();
+        let pools = HostPorts::of(app).node.endpoints();
         let endpoints = pools.iter().enumerate().flat_map(|(pool_index, pool)| pool.endpoints.iter().map(move |endpoint| (pool_index, endpoint)));
         for (pool_index, endpoint) in endpoints {
             if !hosts.includes(&endpoint.host) {
@@ -35,7 +35,7 @@ impl HostAnonymizer {
     }
 
     fn of_single_server(app: &'static AppState) -> HostAnonymizer {
-        let mut names = HashMap::from([(app.cells.rt.local_node_name.read().clone(), "server1".to_string())]);
+        let mut names = HashMap::from([(HostPorts::of(app).node.local_node_name(), "server1".to_string())]);
         for endpoint in get_api_endpoints(HostPorts::of(app)).iter().filter(|endpoint| !endpoint.is_empty()) {
             if let Ok(url) = xnet::parse_httpurl(endpoint) {
                 // In FS mode the drive names don't include the host.

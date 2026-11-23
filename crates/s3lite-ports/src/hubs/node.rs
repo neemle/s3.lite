@@ -53,6 +53,8 @@ pub trait ClusterTopology: Send + Sync {
     fn proxy_endpoints(&self) -> Vec<ProxyEndpoint>;
     /// The domain names the S3 API answers for (virtual host style).
     fn domain_names(&self) -> Vec<String>;
+    /// Whether `id` is the hex form of the name of a node of this deployment (the local node included).
+    fn is_node_name_hex(&self, id: &str) -> bool;
 }
 
 /// Records what the boot code of the object layer learns about the deployment (the id is in the format on the drives).
@@ -139,6 +141,9 @@ impl ClusterTopology for FixedNodeFacts {
     }
     fn proxy_endpoints(&self) -> Vec<ProxyEndpoint> {
         Vec::new()
+    }
+    fn is_node_name_hex(&self, _id: &str) -> bool {
+        false
     }
     fn domain_names(&self) -> Vec<String> {
         self.domain_names.clone()

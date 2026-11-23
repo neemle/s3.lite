@@ -137,7 +137,7 @@ impl ObjectLayerInfo {
 
 /// The properties of this server and of its peers.
 async fn all_server_properties(app: &'static AppState, ctx: &Ctx, host: Option<&str>, metrics: bool) -> Vec<admin_types::ServerProperties> {
-    let endpoints_snap = app.cells.rt.endpoints.read().clone();
+    let endpoints_snap = HostPorts::of(app).node.endpoints();
     let local = get_local_server_property(app, endpoints_snap, host, metrics).await;
     let mut servers = app.notify.notification_sys.server_info(ctx, metrics).await;
     servers.push(local);
@@ -169,10 +169,10 @@ pub(crate) async fn get_server_info(app: &'static AppState, ctx: &Ctx, pools: bo
 
     admin_types::InfoMessage {
         mode: layer.mode.to_string(),
-        domain: app.cells.rt.domain_names.read().clone(),
-        region: app.cells.cfg.site.read().region(),
+        domain: HostPorts::of(app).node.domain_names(),
+        region: HostPorts::of(app).site.snapshot().region(),
         sqsarn: app.notify.event_notifier.get_arn_list(),
-        deployment_id: app.cells.rt.deployment_id(),
+        deployment_id: HostPorts::of(app).node.deployment_id(),
         buckets: layer.data.buckets,
         objects: layer.data.objects,
         versions: layer.data.versions,

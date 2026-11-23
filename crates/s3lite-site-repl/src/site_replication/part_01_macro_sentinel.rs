@@ -162,7 +162,7 @@ impl SiteReplicationSys {
 
     /// The deployment ID of this cluster.
     pub fn deployment_id(&self) -> String {
-        self.deps().app.cells.rt.deployment_id()
+        HostPorts::of(self.deps().app).node.deployment_id()
     }
 }
 

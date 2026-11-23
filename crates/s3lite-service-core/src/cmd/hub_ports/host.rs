@@ -36,8 +36,10 @@ pub struct HostPorts<'a> {
     pub dirs: &'a dyn ConfigDirectories,
     /// The listener options and the command line the server was started with.
     pub options: &'a dyn ServerOptions,
-    /// The etcd client of the configuration store.
+    /// The etcd client and the flags of the configuration store.
     pub etcd: &'a dyn ConfigStoreAccess,
+    /// The tuning of the drives (build version, O_SYNC, root disk threshold).
+    pub tuning: &'a dyn StorageTuning,
     /// The bucket DNS store slot (set by the config applier when federation is configured).
     pub dns: &'a Svc<dyn dns::Store>,
 }
@@ -58,6 +60,7 @@ impl<'a> HostPorts<'a> {
             dirs: &cells.rt,
             options: &cells.rt,
             etcd: &cells.cfg,
+            tuning: &cells.rt,
             dns: &cells.cfg.dns_config,
         }
     }

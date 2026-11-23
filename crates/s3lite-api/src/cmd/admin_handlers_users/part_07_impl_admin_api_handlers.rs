@@ -48,7 +48,7 @@ impl AdminAPIHandlers {
     async fn account_buckets(&self, call: &AdminCall, object_api: &Arc<dyn ObjectLayer>) -> std::result::Result<Vec<BucketInfo>, AdminErr> {
         // If etcd, dns federation configured list buckets from etcd.
         if let Some(dns_config) = self.host.dns.as_ref()
-            && self.app.cells.cfg.bucket_federation.load(std::sync::atomic::Ordering::SeqCst)
+            && HostPorts::of(self.app).etcd.bucket_federation()
         {
             return federated_buckets(call, dns_config.as_ref()).await;
         }

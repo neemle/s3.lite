@@ -22,7 +22,6 @@ use s3lite_types::reloc::replication::{REPLICA_STATUS, REPLICA_TIMESTAMP};
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use std::collections::HashMap;
 use s3s::{S3Request, S3Result};
-use std::sync::atomic::Ordering;
 
 /// What the replication trust evaluation decided for the request.
 #[derive(Clone, Copy, Default)]
@@ -150,7 +149,7 @@ impl Write {
     pub(crate) async fn apply_default_encryption(&mut self) {
         let state = self.state;
         let config = state.buckets.bucket_sse_config_sys.get_value(&self.bucket).await.unwrap_or(None);
-        let options = sse::ApplyOptions { auto_encrypt: state.cells.cfg.auto_encryption.load(Ordering::SeqCst), ..Default::default() };
+        let options = sse::ApplyOptions { auto_encrypt: HostPorts::of(state).etcd.auto_encryption(), ..Default::default() };
         sse::BucketSSEConfig::apply(config.as_ref(), &mut self.head.headers, options);
     }
 }

@@ -247,6 +247,9 @@ impl s3lite_ports::hubs::node::ClusterTopology for RuntimeState {
     fn domain_names(&self) -> Vec<String> {
         self.domain_names.read().clone()
     }
+    fn is_node_name_hex(&self, id: &str) -> bool {
+        self.node_names_hex.read().contains_key(id)
+    }
 }
 
 impl s3lite_ports::hubs::node::DeploymentRecorder for RuntimeState {

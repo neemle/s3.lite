@@ -182,7 +182,7 @@ impl AdminAPIHandlers {
             () = call.ctx.cancelled() => Err(call.fail(ERR_CLIENT_DISCONNECTED)),
             _ = ticker.tick() => {
                 // Start writing response to client: 200 OK, as an event stream
-                let state = HealStream { rx: receiver, ticker, ctx: call.ctx.clone(), path: call.request.uri.path().to_string(), deployment_id: call.app.cells.rt.deployment_id(), first: true, done: false };
+                let state = HealStream { rx: receiver, ticker, ctx: call.ctx.clone(), path: call.request.uri.path().to_string(), deployment_id: HostPorts::of(call.app).node.deployment_id(), first: true, done: false };
                 let stream = futures::stream::unfold(state, HealStream::next);
                 let mut resp = axum::response::Response::new(axum::body::Body::from_stream(futures::StreamExt::fuse(stream)));
                 for (name, value) in [("content-type", "text/event-stream"), ("cache-control", "no-cache"), ("x-accel-buffering", "no")] {

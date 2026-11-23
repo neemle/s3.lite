@@ -141,7 +141,7 @@ impl Call {
 
     fn node_name(&self) -> String {
         let app = self.cfg.app;
-        let name = if app.cells.rt.is_dist_erasure.load(Ordering::SeqCst) { app.cells.rt.local_node_name.read().clone() } else { self.host.clone() };
+        let name = if HostPorts::of(app).node.is_dist_erasure() { HostPorts::of(app).node.local_node_name() } else { self.host.clone() };
         match name.rsplit_once(':') {
             Some((host, "443" | "80")) if !host.contains(':') || (host.starts_with('[') && host.ends_with(']')) => {
                 host.trim_start_matches('[').trim_end_matches(']').to_string()
