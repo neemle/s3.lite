@@ -15,7 +15,14 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASELINE = os.path.join(ROOT, "arch", "glob_import_baseline.json")
-SKIP_DIRS = {"target", "node_modules", "fixtures", ".git"}
+SKIP_DIRS = {"node_modules", "fixtures", ".git"}  # "target" only as a cargo build directory, see skipped()
+
+
+def skipped(parent, d):
+    """a directory the walk leaves out; a source folder called `target` (logger/target, event/target) is a source"""
+    if d == "target":
+        return os.path.exists(os.path.join(parent, "Cargo.toml")) or os.path.exists(os.path.join(parent, "target", "CACHEDIR.TAG"))
+    return d in SKIP_DIRS
 GLOB = re.compile(r"^[ \t]*(pub(?:\([^)]*\))?[ \t]+)?use[ \t][^;]*::\*[^;]*;", re.M)
 SUPER_ONLY = re.compile(r"^[ \t]*use[ \t]+(?:super::)+\*;")
 CFG_TEST = re.compile(r"^[ \t]*#\[cfg\(test\)\]", re.M)
@@ -49,7 +56,7 @@ def count(root=ROOT):
         tops += [(d, os.path.join(crates, d)) for d in sorted(os.listdir(crates))]
     for name, top in tops:
         for r, dirs, files in os.walk(top):
-            dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+            dirs[:] = [d for d in dirs if not skipped(r, d)]
             for f in files:
                 if not f.endswith(".rs"):
                     continue

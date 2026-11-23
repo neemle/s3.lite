@@ -17,7 +17,14 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASELINE = os.path.join(ROOT, "arch", "file_size_baseline.json")
 LIMIT = 300
-SKIP_DIRS = {"target", "node_modules", "fixtures", ".git"}
+SKIP_DIRS = {"node_modules", "fixtures", ".git"}  # "target" only as a cargo build directory, see skipped()
+
+
+def skipped(parent, d):
+    """a directory the walk leaves out; a source folder called `target` (logger/target, event/target) is a source"""
+    if d == "target":
+        return os.path.exists(os.path.join(parent, "Cargo.toml")) or os.path.exists(os.path.join(parent, "target", "CACHEDIR.TAG"))
+    return d in SKIP_DIRS
 
 
 def line_count(path):
@@ -31,7 +38,7 @@ def sources(root=ROOT):
     tops = [os.path.join(root, "src"), os.path.join(root, "tests"), os.path.join(root, "crates")]
     for top in tops:
         for r, dirs, files in os.walk(top):
-            dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+            dirs[:] = [d for d in dirs if not skipped(r, d)]
             for f in files:
                 if f.endswith(".rs"):
                     p = os.path.join(r, f)
