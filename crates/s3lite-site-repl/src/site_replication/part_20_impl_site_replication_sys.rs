@@ -7,14 +7,14 @@ use crate::admin_types;
 use super::*;
 
 /// The site that holds the most recent update of an IAM entity, with the stats of the entity on that site.
-pub(super) struct LatestEntity<Stat> {
-    pub(super) deployment_id: String,
-    pub(super) updated_at: Timestamp,
-    pub(super) stat: Stat,
+pub struct LatestEntity<Stat> {
+    pub deployment_id: String,
+    pub updated_at: Timestamp,
+    pub stat: Stat,
 }
 
 /// Finds the site with the most recent update of an entity among its per site stats.
-pub(super) fn latest_entity<Stat: Clone + Default>(stats: &std::collections::HashMap<String, Stat>, updated_at_of: impl Fn(&Stat) -> Timestamp) -> LatestEntity<Stat> {
+pub fn latest_entity<Stat: Clone + Default>(stats: &std::collections::HashMap<String, Stat>, updated_at_of: impl Fn(&Stat) -> Timestamp) -> LatestEntity<Stat> {
     let mut latest = LatestEntity { deployment_id: String::new(), updated_at: Timestamp::default(), stat: Stat::default() };
     for (deployment_id, stat) in stats.iter() {
         let updated_at = updated_at_of(stat);
@@ -26,7 +26,7 @@ pub(super) fn latest_entity<Stat: Clone + Default>(stats: &std::collections::Has
 }
 
 impl SiteReplicationSys {
-    pub(crate) async fn heal_groups(&self, _obj_api: &Arc<dyn ObjectLayer>, group: &str, info: &SrStatusInfo) -> Result<()> {
+    pub async fn heal_groups(&self, _obj_api: &Arc<dyn ObjectLayer>, group: &str, info: &SrStatusInfo) -> Result<()> {
         // create group if missing; fix group policy mapping if missing
         let Some(group_stats) = info.group_stats.get(group) else { return Ok(()) };
         let Some(latest) = self.latest_held_by_this_site(group_stats, |stat| stat.group_desc.updated_at) else { return Ok(()) };
@@ -55,7 +55,7 @@ impl SiteReplicationSys {
 
     /// The latest state of an entity when this site holds it: healing goes from the site with the latest state. `None` when
     /// site replication is not enabled or another site holds the latest state.
-    pub(super) fn latest_held_by_this_site<Stat: Clone + Default>(&self, stats: &std::collections::HashMap<String, Stat>, updated_at_of: impl Fn(&Stat) -> Timestamp) -> Option<LatestEntity<Stat>> {
+    pub fn latest_held_by_this_site<Stat: Clone + Default>(&self, stats: &std::collections::HashMap<String, Stat>, updated_at_of: impl Fn(&Stat) -> Timestamp) -> Option<LatestEntity<Stat>> {
         if !self.is_enabled() {
             return None;
         }
@@ -65,18 +65,18 @@ impl SiteReplicationSys {
     }
 
     /// Sends an IAM item to the peers; a failure is logged once as `<failure_prefix> : <error>`.
-    pub(super) async fn send_iam_heal(&self, item: admin_types::SRIAMItem, failure_prefix: &str, log_id: &str) {
+    pub async fn send_iam_heal(&self, item: admin_types::SRIAMItem, failure_prefix: &str, log_id: &str) {
         if let Err(error) = self.iam_change_hook(item).await {
             repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("{failure_prefix} : {error}"), log_id, &[]);
         }
     }
 }
 
-pub(crate) fn is_group_desc_equal(first: &admin_types::GroupDesc, second: &admin_types::GroupDesc) -> bool {
+pub fn is_group_desc_equal(first: &admin_types::GroupDesc, second: &admin_types::GroupDesc) -> bool {
     first.name == second.name && first.status == second.status && first.policy == second.policy && first.members.len() == second.members.len() && first.members.iter().all(|member| second.members.contains(member))
 }
 
-pub(crate) fn is_user_info_equal(first: &admin_types::UserInfo, second: &admin_types::UserInfo) -> bool {
+pub fn is_user_info_equal(first: &admin_types::UserInfo, second: &admin_types::UserInfo) -> bool {
     // Full-site summaries omit secrets and claims. Equal status alone cannot
     // distinguish a recreated identity or an edited service-account policy.
     first.updated_at == second.updated_at
@@ -87,7 +87,7 @@ pub(crate) fn is_user_info_equal(first: &admin_types::UserInfo, second: &admin_t
         && first.member_of.iter().all(|group| second.member_of.contains(group))
 }
 
-pub(crate) fn is_policy_mapping_equal(p1: &SrPolicyMapping, p2: &SrPolicyMapping) -> bool {
+pub fn is_policy_mapping_equal(p1: &SrPolicyMapping, p2: &SrPolicyMapping) -> bool {
     p1.policy == p2.policy && p1.is_group == p2.is_group && p1.user_or_group == p2.user_or_group
 }
 

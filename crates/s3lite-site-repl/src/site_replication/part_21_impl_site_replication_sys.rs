@@ -190,7 +190,7 @@ fn check_cancellable(status: &SiteResyncStatus) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn new_site_resync_status(deployment_id: &str, buckets: &[BucketInfo]) -> SiteResyncStatus {
+pub fn new_site_resync_status(deployment_id: &str, buckets: &[BucketInfo]) -> SiteResyncStatus {
     let now = utc_now();
     let mut status = SiteResyncStatus {
         version: SITE_RESYNC_META_VERSION as _,

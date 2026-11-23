@@ -174,7 +174,7 @@ impl SiteReplicationSys {
         errs
     }
 
-    pub(crate) async fn update_target_endpoints(&self, replication: &ReplState, prev_info: &admin_types::PeerInfo, peer: &admin_types::PeerInfo) -> Result<()> {
+    pub async fn update_target_endpoints(&self, replication: &ReplState, prev_info: &admin_types::PeerInfo, peer: &admin_types::PeerInfo) -> Result<()> {
         let obj_api = self.object_layer()?;
 
         let buckets = obj_api.list_buckets(&GLOBAL_CONTEXT, BucketOptions::default()).await?;
@@ -231,7 +231,7 @@ impl SiteReplicationSys {
 
     /// PeerEditReq - internal API handler to respond to a peer cluster's request
     /// to edit endpoint.
-    pub(crate) async fn peer_edit_req(&self, arg: admin_types::PeerInfo) -> Result<()> {
+    pub async fn peer_edit_req(&self, arg: admin_types::PeerInfo) -> Result<()> {
         let mut state = self.clone_state();
         let mut our_name = String::new();
 
@@ -267,7 +267,7 @@ impl SiteReplicationSys {
 
     /// PeerStateEditReq - internal API handler to respond to a peer cluster's request
     /// to edit state.
-    pub(crate) async fn peer_state_edit_req(&self, arg: admin_types::SRStateEditReq) -> Result<()> {
+    pub async fn peer_state_edit_req(&self, arg: admin_types::SRStateEditReq) -> Result<()> {
         let mut state = self.clone_state();
         if arg.updated_at <= state.updated_at {
             return Ok(());

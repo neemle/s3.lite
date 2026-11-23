@@ -10,7 +10,7 @@ use super::*;
 
 /// isReplicated returns true if count of replicated matches the number of
 /// sites and there is atmost one unique entry in the set.
-pub(crate) fn is_replicated(cnt_replicated: i32, total: i32, val_set: &set::StringSet) -> bool {
+pub fn is_replicated(cnt_replicated: i32, total: i32, val_set: &set::StringSet) -> bool {
     if cnt_replicated > 0 && cnt_replicated < total {
         return false;
     }
@@ -25,7 +25,7 @@ fn all_match_first<Item>(items: &[Item], same: impl Fn(&Item, &Item) -> bool) ->
 
 /// isIAMPolicyReplicated returns true if count of replicated IAM policies matches total
 /// number of sites and IAM policies are identical.
-pub(crate) fn is_iam_policy_replicated(cnt_replicated: i32, total: i32, policies: &[policy::Policy]) -> bool {
+pub fn is_iam_policy_replicated(cnt_replicated: i32, total: i32, policies: &[policy::Policy]) -> bool {
     if cnt_replicated > 0 && cnt_replicated != total {
         return false;
     }
@@ -35,7 +35,7 @@ pub(crate) fn is_iam_policy_replicated(cnt_replicated: i32, total: i32, policies
 
 /// isPolicyMappingReplicated returns true if count of replicated IAM policy mappings matches total
 /// number of sites and IAM policy mappings are identical.
-pub(crate) fn is_policy_mapping_replicated(cnt_replicated: i32, total: i32, policies: &[admin_types::SRPolicyMapping]) -> bool {
+pub fn is_policy_mapping_replicated(cnt_replicated: i32, total: i32, policies: &[admin_types::SRPolicyMapping]) -> bool {
     if cnt_replicated > 0 && cnt_replicated != total {
         return false;
     }
@@ -43,7 +43,7 @@ pub(crate) fn is_policy_mapping_replicated(cnt_replicated: i32, total: i32, poli
     all_match_first(policies, |first, mapping| first.is_group == mapping.is_group && first.policy == mapping.policy && first.user_or_group == mapping.user_or_group)
 }
 
-pub(crate) fn is_user_info_replicated(cnt_replicated: i32, total: i32, uis: &[admin_types::UserInfo]) -> bool {
+pub fn is_user_info_replicated(cnt_replicated: i32, total: i32, uis: &[admin_types::UserInfo]) -> bool {
     if cnt_replicated > 0 && cnt_replicated != total {
         return false;
     }
@@ -51,7 +51,7 @@ pub(crate) fn is_user_info_replicated(cnt_replicated: i32, total: i32, uis: &[ad
     all_match_first(uis, is_user_info_equal)
 }
 
-pub(crate) fn is_group_desc_replicated(cnt_replicated: i32, total: i32, gds: &[admin_types::GroupDesc]) -> bool {
+pub fn is_group_desc_replicated(cnt_replicated: i32, total: i32, gds: &[admin_types::GroupDesc]) -> bool {
     if cnt_replicated > 0 && cnt_replicated != total {
         return false;
     }
@@ -70,7 +70,7 @@ fn quotas_match(reference: &admin_types::BucketQuota, quota: &admin_types::Bucke
     reference.size == quota.size && reference.quota == quota.quota
 }
 
-pub(crate) fn is_bkt_quota_cfg_replicated(total: i32, quota_cfgs: &[Option<admin_types::BucketQuota>]) -> bool {
+pub fn is_bkt_quota_cfg_replicated(total: i32, quota_cfgs: &[Option<admin_types::BucketQuota>]) -> bool {
     let configured = quota_cfgs.iter().flatten().count() as i32;
     if configured == 0 {
         return true;
@@ -84,7 +84,7 @@ pub(crate) fn is_bkt_quota_cfg_replicated(total: i32, quota_cfgs: &[Option<admin
 
 /// isBktPolicyReplicated returns true if count of replicated bucket policies matches total
 /// number of sites and bucket policies are identical.
-pub(crate) fn is_bkt_policy_replicated(total: i32, policies: &[Option<policy::BucketPolicy>]) -> bool {
+pub fn is_bkt_policy_replicated(total: i32, policies: &[Option<policy::BucketPolicy>]) -> bool {
     let configured = policies.iter().flatten().count() as i32;
     if configured > 0 && configured != total {
         return false;
@@ -111,7 +111,7 @@ fn is_site_replication_rule(rule: &sreplication::Rule) -> bool {
 
 /// isBktReplCfgReplicated returns true if all the sites have same number
 /// of replication rules with all replication features enabled.
-pub(crate) fn is_bkt_repl_cfg_replicated(total: i32, cfgs: &[Option<sreplication::Config>]) -> bool {
+pub fn is_bkt_repl_cfg_replicated(total: i32, cfgs: &[Option<sreplication::Config>]) -> bool {
     let configured = cfgs.iter().flatten().count() as i32;
     if configured > 0 && configured != total {
         return false;
@@ -127,7 +127,7 @@ pub(crate) fn is_bkt_repl_cfg_replicated(total: i32, cfgs: &[Option<sreplication
 
 /// isILMExpRuleReplicated returns true if count of replicated ILM Expiry rules matches total
 /// number of sites and ILM expiry rules are identical.
-pub(crate) fn is_ilm_exp_rule_replicated(cnt_replicated: i32, total: i32, rules: &[lifecycle::Rule]) -> bool {
+pub fn is_ilm_exp_rule_replicated(cnt_replicated: i32, total: i32, rules: &[lifecycle::Rule]) -> bool {
     if cnt_replicated > 0 && cnt_replicated != total {
         return false;
     }
@@ -151,7 +151,7 @@ pub struct SrIAMCache {
 }
 
 impl SiteReplicationSys {
-    pub(crate) fn get_sr_cached_iam_info(&self) -> (admin_types::SRInfo, bool) {
+    pub fn get_sr_cached_iam_info(&self) -> (admin_types::SRInfo, bool) {
         let cache = self.iam_meta_cache.read();
         if time_is_zero(&cache.last_update) {
             return (admin_types::SRInfo::default(), false);
@@ -162,7 +162,7 @@ impl SiteReplicationSys {
         (admin_types::SRInfo::default(), false)
     }
 
-    pub(crate) fn sr_cache_iam_info(&self, info: admin_types::SRInfo) {
+    pub fn sr_cache_iam_info(&self, info: admin_types::SRInfo) {
         let mut cache = self.iam_meta_cache.write();
         cache.sr_iam_info = info;
         cache.last_update = Timestamp::now();

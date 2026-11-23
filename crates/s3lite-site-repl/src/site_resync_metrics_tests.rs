@@ -1,5 +1,5 @@
 //! The in-memory resync status of a site: how the resync of the buckets moves it, on a site without an object layer.
-use super::super::*;
+use super::*;
 use crate::prelude::*;
 
 fn site(enabled: bool) -> &'static AppState {

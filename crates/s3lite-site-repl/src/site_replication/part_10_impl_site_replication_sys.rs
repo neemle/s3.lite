@@ -133,7 +133,7 @@ impl SiteReplicationSys {
 
     /// InternalRemoveReq - sends an unlink request to peer cluster to remove one or more sites
     /// from the site replication configuration.
-    pub(crate) async fn internal_remove_req(&self, replication: &ReplState, object_api: &Arc<dyn ObjectLayer>, rreq: admin_types::SRRemoveReq) -> Result<()> {
+    pub async fn internal_remove_req(&self, replication: &ReplState, object_api: &Arc<dyn ObjectLayer>, rreq: admin_types::SRRemoveReq) -> Result<()> {
         let (snapshot, ok) = self.state_snapshot();
         if !ok {
             return Err(ERR_SR_NOT_ENABLED.clone().into());
@@ -187,7 +187,7 @@ impl SiteReplicationSys {
     }
 
     /// RemoveRemoteTargetsForEndpoint removes replication targets corresponding to endpoint
-    pub(crate) async fn remove_remote_targets_for_endpoint(&self, replication: &ReplState, object_api: &Arc<dyn ObjectLayer>, endpoints: &[String], unlink_self: bool) -> Result<()> {
+    pub async fn remove_remote_targets_for_endpoint(&self, replication: &ReplState, object_api: &Arc<dyn ObjectLayer>, endpoints: &[String], unlink_self: bool) -> Result<()> {
         let doomed_targets = targets_to_remove(replication, endpoints, unlink_self);
         let buckets = object_api.list_buckets(&GLOBAL_CONTEXT, BucketOptions::default()).await.map_err(err_sr_backend_issue)?;
 
@@ -271,7 +271,7 @@ fn targets_to_remove(replication: &ReplState, endpoints: &[String], unlink_self:
 
 // Other helpers
 
-pub(crate) fn get_s3_client(replication: &ReplState, pc: &admin_types::PeerSite) -> Result<s3_client::Client> {
+pub fn get_s3_client(replication: &ReplState, pc: &admin_types::PeerSite) -> Result<s3_client::Client> {
     let ep = url::Url::parse(&pc.endpoint)?;
     if replication.bucket_target_sys.is_offline(&ep) {
         return Err(RemoteTargetConnectionErr {
@@ -292,7 +292,7 @@ pub(crate) fn get_s3_client(replication: &ReplState, pc: &admin_types::PeerSite)
     )
 }
 
-pub(crate) fn get_priority_helper(replication_config: &replication::Config) -> i32 {
+pub fn get_priority_helper(replication_config: &replication::Config) -> i32 {
     let mut max_prio = 0;
     for rule in replication_config.rules.iter() {
         if rule.priority > max_prio {
@@ -306,7 +306,7 @@ pub(crate) fn get_priority_helper(replication_config: &replication::Config) -> i
 
 /// returns a slice with site names participating in site replciation but unspecified while adding
 /// a new site.
-pub(crate) fn get_missing_site_names(old_deps: &set::StringSet, new_deps: &set::StringSet, curr_sites: &[admin_types::PeerInfo]) -> Vec<String> {
+pub fn get_missing_site_names(old_deps: &set::StringSet, new_deps: &set::StringSet, curr_sites: &[admin_types::PeerInfo]) -> Vec<String> {
     let diff = old_deps.difference(new_deps);
     let mut diff_slc: Vec<String> = Vec::new();
     for site in curr_sites.iter() {

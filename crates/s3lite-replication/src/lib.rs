@@ -47,5 +47,3 @@ pub use bucket_replication::*;
 pub mod bucket_replication_utils;
 pub use bucket_replication_utils::*;
 pub mod bucket_replication_utils_gen;
-pub mod bucket_replication_utils_gen_tests;
-pub use bucket_replication_utils_gen_tests::*;

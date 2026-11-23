@@ -315,7 +315,7 @@ fn expiry_rules(lifecycle_config: &lifecycle::Lifecycle) -> impl Iterator<Item =
 }
 
 /// The lifecycle configuration with the expiry rules of `lifecycle_config` only (without their transition details).
-pub(super) fn expiry_only_lifecycle(lifecycle_config: &lifecycle::Lifecycle) -> lifecycle::Lifecycle {
+pub fn expiry_only_lifecycle(lifecycle_config: &lifecycle::Lifecycle) -> lifecycle::Lifecycle {
     let mut expiry_config = lifecycle::Lifecycle::default();
     expiry_config.xml_name = lifecycle_config.xml_name.clone();
     // copy the non transition details of the rule
@@ -324,7 +324,7 @@ pub(super) fn expiry_only_lifecycle(lifecycle_config: &lifecycle::Lifecycle) -> 
 }
 
 /// The expiry rule a site reported: the XML of one `Rule` as the lifecycle marshals it.
-pub(super) fn parse_expiry_rule(rule_xml: &str) -> Result<lifecycle::Rule> {
+pub fn parse_expiry_rule(rule_xml: &str) -> Result<lifecycle::Rule> {
     let document = format!("<LifecycleConfiguration>{rule_xml}</LifecycleConfiguration>");
     lifecycle::Lifecycle::unmarshal_xml_bytes(document.as_bytes())?.rules.into_iter().next().ok_or_else(|| anyhow!("no rule in the expiry rule document"))
 }
@@ -361,7 +361,7 @@ fn collect_expiry_rules(all_rules: &mut HashMap<String, admin_types::ILMExpiryRu
 
 impl SiteReplicationSys {
     /// The stored metadata of a bucket, the metadata of a new bucket when there is none.
-    pub(super) async fn bucket_metadata_or_default(&self, bucket: &str) -> Result<BucketMetadata> {
+    pub async fn bucket_metadata_or_default(&self, bucket: &str) -> Result<BucketMetadata> {
         match self.deps().bucket_metadata_sys().get_config_from_disk(&GLOBAL_CONTEXT, bucket).await {
             Ok(metadata) => Ok(metadata),
             Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => Ok(new_bucket_metadata(bucket)),
@@ -383,7 +383,7 @@ impl SiteReplicationSys {
     }
 
     /// SiteReplicationMetaInfo returns the metadata info on buckets, policies etc for the replicated site
-    pub(crate) async fn site_replication_meta_info(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>, options: admin_types::SRStatusOptions) -> Result<admin_types::SRInfo> {
+    pub async fn site_replication_meta_info(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>, options: admin_types::SRStatusOptions) -> Result<admin_types::SRInfo> {
         let mut info = admin_types::SRInfo::default();
         if !self.fill_peer_state(&mut info, &options) {
             return Ok(info);

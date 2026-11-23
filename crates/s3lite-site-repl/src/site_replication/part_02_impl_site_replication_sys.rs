@@ -10,7 +10,7 @@ use super::*;
 
 impl SiteReplicationSys {
     /// getSiteStatuses gathers more info on the sites being added
-    pub(crate) async fn get_site_statuses(&self, replication: &ReplState, sites: &[admin_types::PeerSite]) -> (Vec<PeerSiteInfo>, Result<()>) {
+    pub async fn get_site_statuses(&self, replication: &ReplState, sites: &[admin_types::PeerSite]) -> (Vec<PeerSiteInfo>, Result<()>) {
         let deps = self.deps();
         let mut psi: Vec<PeerSiteInfo> = Vec::with_capacity(sites.len());
         for site in sites {
@@ -216,7 +216,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerJoinReq - internal API handler to respond to a peer cluster's request to join.
-    pub(crate) async fn peer_join_req(&self, replication: &ReplState, arg: admin_types::SRPeerJoinReq) -> Result<()> {
+    pub async fn peer_join_req(&self, replication: &ReplState, arg: admin_types::SRPeerJoinReq) -> Result<()> {
         let Some(our_name) = arg.peers.iter().find(|(deployment_id, _)| **deployment_id == self.deployment_id()).map(|(_, peer)| peer.name.clone()).filter(|name| !name.is_empty()) else {
             return Err(ERR_SR_SELF_NOT_FOUND.clone().into());
         };
@@ -266,7 +266,7 @@ impl SiteReplicationSys {
 
     /// GetIDPSettings returns info about the configured identity provider. It is
     /// used to validate that all peers have the same IDP.
-    pub(crate) async fn get_idp_settings(&self) -> admin_types::IDPSettings {
+    pub async fn get_idp_settings(&self) -> admin_types::IDPSettings {
         let mut settings = admin_types::IDPSettings::default();
         settings.ldap = admin_types::LDAPSettings {
             is_ldap_enabled: self.deps().iam_sys().ldap_config().read().enabled(),

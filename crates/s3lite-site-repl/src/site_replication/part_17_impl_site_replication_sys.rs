@@ -58,7 +58,7 @@ impl LatestIlmExpiryConfig {
 }
 
 impl SiteReplicationSys {
-    pub(crate) async fn heal_bucket_ilm_expiry(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
+    pub async fn heal_bucket_ilm_expiry(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
         let empty: HashMap<String, SrBucketStatsSummary> = HashMap::new();
         let bucket_stats = info.bucket_stats.get(bucket).unwrap_or(&empty);
 
@@ -97,28 +97,28 @@ impl SiteReplicationSys {
         log_heal_failure(updated.map(|_| ()), &format!("Unable to heal bucket ILM expiry data from peer site {latest_peer_name}"));
     }
 
-    pub(crate) async fn heal_tag_metadata(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
+    pub async fn heal_tag_metadata(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
         self.heal_bucket_config(&GLOBAL_CONTEXT, bucket, BUCKET_TAGGING_CONFIG, info).await
     }
 
-    pub(crate) async fn heal_bucket_policies(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
+    pub async fn heal_bucket_policies(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
         self.heal_bucket_config(&GLOBAL_CONTEXT, bucket, BUCKET_POLICY_CONFIG, info).await
     }
 
-    pub(crate) async fn heal_bucket_quota_config(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
+    pub async fn heal_bucket_quota_config(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
         self.heal_bucket_config(&GLOBAL_CONTEXT, bucket, BUCKET_QUOTA_CONFIG_FILE, info).await
     }
 
-    pub(crate) async fn heal_versioning_metadata(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
+    pub async fn heal_versioning_metadata(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
         self.heal_bucket_config(&GLOBAL_CONTEXT, bucket, BUCKET_VERSIONING_CONFIG, info).await
     }
 
-    pub(crate) async fn heal_sse_metadata(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
+    pub async fn heal_sse_metadata(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
         self.heal_bucket_config(&GLOBAL_CONTEXT, bucket, BUCKET_SSE_CONFIG, info).await
     }
 }
 
-pub(crate) fn latest_cors_config(bs: &HashMap<String, SrBucketStatsSummary>) -> (String, CorsReplicationState, bool) {
+pub fn latest_cors_config(bs: &HashMap<String, SrBucketStatsSummary>) -> (String, CorsReplicationState, bool) {
     let mut latest_id = String::new();
     let mut latest = CorsReplicationState::default();
     let mut ok = false;

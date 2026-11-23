@@ -20,7 +20,7 @@ impl SiteReplicationSys {
 
     /// syncToAllPeers is used for syncing local data to all remote peers, it is
     /// called once during initial "AddPeerClusters" request.
-    pub(crate) async fn sync_to_all_peers(&self, replication: &ReplState, add_opts: admin_types::SRAddOptions) -> Result<()> {
+    pub async fn sync_to_all_peers(&self, replication: &ReplState, add_opts: admin_types::SRAddOptions) -> Result<()> {
         let obj_api = self.object_layer()?;
 
         let buckets = obj_api.list_buckets(&GLOBAL_CONTEXT, BucketOptions::default()).await?;

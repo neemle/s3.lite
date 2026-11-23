@@ -21,18 +21,17 @@ use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_service_core::cmd::*;
 use s3lite_iam::*;
 use s3lite_service_core::{admin_types, internal, pkg, s3_client};
+pub use s3lite_site_repl_metrics::*;
 mod prelude {
     pub use s3lite_service_core::prelude::*;
 }
 pub mod site_replication;
 pub use site_replication::*;
-pub mod site_replication_metadata;
-pub(crate) use site_replication_metadata::*;
-pub mod site_replication_metrics;
-pub use site_replication_metrics::*;
-pub mod site_replication_metrics_gen;
-pub mod site_replication_utils;
-pub mod site_replication_utils_gen;
 
 pub mod sr_deps_ports;
 pub use sr_deps_ports::*;
+pub mod site_replication_metadata;
+pub use site_replication_metadata::*;
+
+#[cfg(test)]
+mod site_resync_metrics_tests;
