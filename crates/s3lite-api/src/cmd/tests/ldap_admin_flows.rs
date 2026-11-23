@@ -1,20 +1,12 @@
 //! The identity calls of the admin API on a server with the LDAP identity: what the internal users and groups API leaves to
 //! the directory, the service accounts of LDAP users, and who lists which access keys of LDAP users. Without the LDAP
 //! identity the calls of the LDAP API refuse.
-use crate::cmd::tests::identity_world::{
-    Who, attach, element, iam_without_documents, lose_drives, send_as, service_account,
-};
-use base64::Engine as _;
+use super::identity_world::*;
 use super::server::{Reply, TestServer};
 use s3lite_testkit::ldap_server::fake::Server as LdapServer;
 use s3lite_testkit::ldap_server::standard_directory::{self, ALICE, BOB, GROUPS, PEOPLE, SVC_DN, SVC_PW};
 use crate::cmd::rest_kit::ZipBuf;
-use crate::cmd::admin_handlers_users::{ALL_GROUPS_FILE, IAM_ASSETS_DIR};
-use crate::cmd::peer_rest_server::reply;
-use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_services::cmd::{PoolDecommissionControl, service};
-use s3lite_types::cmd::EndpointsListExt;
+use crate::cmd::*;
 use s3lite_time::Timestamp;
 use serde_json::json;
 

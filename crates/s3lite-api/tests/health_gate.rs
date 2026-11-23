@@ -4,9 +4,7 @@
 //!   cluster, cluster/read 503 with `x-minio-server-status: offline`.
 //! The S3 API answers 503 until the object layer is installed; the two cluster probes are the readiness signal that fails.
 use axum::body::Body;
-use s3lite_api::cmd::{check_health, health_check_router};
-use s3lite_services::cmd::{AppState, PoolDecommissionControl, SrDepsPorts, TierLookup};
-use base64::Engine as _;
+use s3lite_api::cmd::*;
 use tower::ServiceExt;
 
 fn fresh() -> &'static AppState {

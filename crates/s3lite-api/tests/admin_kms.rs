@@ -2,10 +2,7 @@
 //! an object layer, and that the old surface and the admin copies are gone.
 use axum::body::Body;
 use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, RestReq};
-use s3lite_api::cmd::{KmsAPIHandlers, management_surfaces};
-use s3lite_api::cmd::api_v1::admin_routes;
-use s3lite_services::cmd::{AppState, PoolDecommissionControl, TierLookup};
-use base64::Engine as _;
+use s3lite_api::cmd::*;
 use tower::ServiceExt;
 
 const API_ROOT: &str = "/api/v1/kms";

@@ -1,8 +1,6 @@
 //! The `/api/v1` routes of the kms family: the KMS API (status, metrics, APIs, version and the key calls).
 use super::super::rest_kit::{self, routes::RouteTable};
-use crate::cmd::kms_handlers::KmsAPIHandlers;
-use s3lite_services::cmd::AppState;
-use base64::Engine as _;
+use super::super::*;
 use ::http::Method;
 
 /// A native route handler for a method of the KMS handler set.

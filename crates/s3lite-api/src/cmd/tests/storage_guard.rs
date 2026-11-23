@@ -1,10 +1,5 @@
 //! The path rules of the storage REST server: what an internode payload may name before it reaches a drive.
-use crate::cmd::storage_rest_server_guard::{
-    guard_erasure_params, guard_object_paths, guard_paths, guard_versions, is_volume_root_alias,
-};
-use s3lite_types::cmd::{DeleteOptions, FileInfo, FileInfoVersions, ObjectPartInfo};
-use s3lite_types::cmd::storage_errors::StorageError;
-use base64::Engine as _;
+use crate::cmd::*;
 use crate::prelude::*;
 
 fn denied(result: Result<()>) -> bool {

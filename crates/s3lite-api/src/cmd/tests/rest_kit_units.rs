@@ -4,24 +4,7 @@
 use super::server::TestServer;
 use crate::cmd::rest_kit::routes::{Claim, RouteReq, RouteTable};
 use crate::cmd::rest_kit::{self, AdminCall, Frame, RestReq, StreamKind, StreamOut, json_line, keepalive_response, ok_json_line, pump, stream_reply};
-use crate::cmd::api_v1::admin_routes;
-use crate::cmd::peer_rest_server::{failed_speed_test, reply};
-use crate::cmd::sts_errors::ERR_STS_INTERNAL_ERROR;
-use crate::cmd::sts_handlers::STS_LDAP_LOGIN_RETRY_AFTER_SEC;
-use s3lite_kernel::domain::kernel::pathjoin::get_key_separator;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_rpc_proto::cmd::AuthTokenError;
-use s3lite_services::cmd::{
-    AppState, AuthPorts, DataUsageCacheIO, IamStoreSlots, PoolDecommissionControl, SRV_STORE_NAME,
-    STS_REQUEST_BODY_LIMIT, SrDepsPorts, TierLookup, internal,
-};
-use s3lite_types::cmd::EndpointsListExt;
-use s3lite_types::cmd::endpoint::{Endpoint, ProxyEndpoint};
-use s3lite_types::cmd::storage_errors::StorageError;
-use base64::Engine as _;
+use crate::cmd::*;
 use crate::pkg::policy;
 use anyhow::anyhow;
 use axum::body::Body;

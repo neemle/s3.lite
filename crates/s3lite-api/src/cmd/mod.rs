@@ -5,7 +5,22 @@
 
 // Names of the lower crates (private `use`: visible to the child modules through their `use super::*`, not re-exported).
 pub use s3lite_sysio::fsmode::FileMode;
-use base64::Engine as _;
+use s3lite_types::cmd::*;
+use s3lite_types::domain::types::*;
+use s3lite_ports::cmd::*;
+use s3lite_xl_storage::cmd::*;
+use s3lite_metacache::cmd::*;
+use s3lite_rpc_client::cmd::*;
+use s3lite_rpc_proto::cmd::*;
+use s3lite_erasure::cmd::*;
+use s3lite_etcd::cmd::*;
+use s3lite_types::reloc::{
+    api_errors::*, api_shapes::*, erasure::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, readers::*,
+    replication::*, reserved::*, usage::*, usage_cache::*,
+};
+use s3lite_kernel::domain::kernel::hostaddr::*;
+use s3lite_kernel::domain::kernel::miscutil::*;
+use s3lite_kernel::domain::kernel::objnames::*;
 // The application layer (s3lite-services): its whole `cmd` namespace is part of ours.
 pub use s3lite_services::cmd::*;
 

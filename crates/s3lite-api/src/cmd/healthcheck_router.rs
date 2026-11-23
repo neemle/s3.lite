@@ -1,11 +1,6 @@
 //! The router of the health endpoints: liveness, readiness and the cluster probes, GET and HEAD.
 use super::rest_kit::RestReq;
-use crate::cmd::healthcheck_handler::{
-    cluster_check_handler, cluster_read_check_handler, liveness_check_handler,
-    readiness_check_handler,
-};
-use s3lite_services::cmd::{AppState, HEALTH_CHECK_LIVENESS_PATH, HEALTH_CHECK_PATH_PREFIX, HEALTH_CHECK_READINESS_PATH};
-use base64::Engine as _;
+use super::*;
 use axum::extract::{Request, State};
 use axum::response::Response;
 use axum::routing::get;

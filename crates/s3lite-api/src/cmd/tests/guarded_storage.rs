@@ -1,15 +1,7 @@
 //! The storage an internode call gets: every path of the payload is checked before the drive sees it, and a clean call
 //! reaches the drive of the node.
 use super::server::TestServer;
-use crate::cmd::storage_rest_server_guard::GuardedStorage;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_services::cmd::{
-    BucketConfigUpdates, ErasureObjectsErasureMultipart4, RemoteTargetAdministration,
-    ReplicationStatsUpdates,
-};
-use s3lite_types::cmd::{DeleteOptions, FileInfo};
-use s3lite_types::cmd::storage_errors::StorageError;
-use base64::Engine as _;
+use crate::cmd::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;

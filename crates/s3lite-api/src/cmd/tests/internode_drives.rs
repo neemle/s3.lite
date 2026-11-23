@@ -1,18 +1,7 @@
 //! The drives of a node as a peer uses them: the storage client of the product over the grid and HTTP of the node reads and
 //! writes volumes, files and object metadata, lists and walks directories and scans a drive.
 use super::internode_rig::Rig;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::{DeleteVersionOpts, NSScannerOpts, StorageAPI, VersionLoc};
-use s3lite_rpc_client::cmd::storage_rest_client::StorageRESTClient;
-use s3lite_services::cmd::{
-    BucketConfigUpdates, ErasureObjectsErasureMultipart4, ObjectIO, RemoteTargetAdministration,
-    ReplicationStatsUpdates,
-};
-use s3lite_types::cmd::{DeleteOptions, DiskInfoOptions, FileInfoVersions, RenameOptions, UpdateMetadataOpts};
-use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::reloc::xl_consts::ReadOptions;
-use base64::Engine as _;
+use crate::cmd::*;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::{FileSlice, FileSource, RenameMove, StoragePath};
 use s3lite_types::reloc::erasure::WalkDirOptions;

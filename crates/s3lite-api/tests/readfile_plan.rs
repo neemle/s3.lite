@@ -2,8 +2,7 @@
 //!
 //! Before the fix `length=5368709120` against a file of a few bytes made the node reserve 5 GiB (the only guard was a
 //! 5 GiB ceiling). `planReadFile` is the decision the handler takes after it has looked at the file.
-use s3lite_api::cmd::{MAX_READ_FILE_LENGTH, configured_max_read_file_length, plan_read_file};
-use base64::Engine as _;
+use s3lite_api::cmd::*;
 use s3lite_types::domain::types::RequestError;
 
 const GIB: i64 = 1 << 30;

@@ -1,9 +1,6 @@
 //! The `/api/v1` routes of the buckets family: bucket settings and replication, tiers, batch jobs, pools and rebalance.
 use super::super::rest_kit::{self, routes::RouteTable};
-use crate::cmd::admin_router::AdminAPIHandlers;
-use crate::cmd::rebalance_admin::rebalance_status;
-use s3lite_services::cmd::{AppState, AuthPorts};
-use base64::Engine as _;
+use super::super::*;
 use ::http::Method;
 
 /// A native route handler for a method of the admin handler set (the object layer is required).

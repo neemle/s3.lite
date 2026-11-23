@@ -1,7 +1,6 @@
 //! Every identity call of the admin API refuses a caller that no policy covers, one that signs with a wrong secret and one that
 //! the server does not know: none of them reaches what the call does.
-use crate::cmd::tests::identity_world::{READ_POLICY, Who, send_as, start_with_users};
-use base64::Engine as _;
+use super::identity_world::*;
 
 /// A method, a path and a body of every identity call: the users, the groups, the policies, the service accounts and access
 /// keys, the LDAP and OpenID calls, the identity provider configs, and the export and import of the IAM.

@@ -1,10 +1,5 @@
 //! The report of a node to its peers at start-up: what it leaves out, the checksum of its binary and what it says while it waits.
-use crate::cmd::bootstrap_peer_server::{
-    ServerSystemConfig, VerificationFindings, binary_checksum_of, declared_checksum_of,
-    get_server_system_cfg, waiting_messages,
-};
-use s3lite_types::cmd::endpoint::EndpointServerPools;
-use base64::Engine as _;
+use crate::cmd::*;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 

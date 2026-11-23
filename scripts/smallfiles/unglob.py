@@ -339,7 +339,7 @@ class Tool:
                 continue
             if m.crate.dir == ix.repo:
                 continue  # the root package (golden tests of Tier 1): untouched
-            if m.crate.dir.split("/")[-1] in SKIP_IMPORTERS or (SKIP_DEPENDENTS and "s3lite_service_core" in self.deps.get(m.crate.dir, set())):
+            if m.crate.dir.split("/")[-1] in SKIP_IMPORTERS or (SKIP_DEPENDENTS and ("s3lite_service_core" in self.deps.get(m.crate.dir, set()) or "s3lite_services" in self.deps.get(m.crate.dir, set())):
                 continue
             globs = [u for u in m.uses if u.glob]
             if not globs:

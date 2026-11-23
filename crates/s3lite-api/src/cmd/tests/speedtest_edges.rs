@@ -4,19 +4,7 @@ use super::admin_support::admin_call;
 use super::faulty_objects::FaultyObjects;
 use super::server::TestServer;
 use crate::admin_types;
-use crate::cmd::admin_handlers::{is_allowed_rw_access, make_object_perf_bucket, validate_obj_perf_options};
-use crate::cmd::admin_router::AdminAPIHandlers;
-use crate::cmd::peer_rest_server::reply;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::locking::RWLocker;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_services::cmd::{
-    AuthPorts, BucketConfigRules, BucketVersioningQueries, ClusterStorageInfo,
-    GLOBAL_OBJECT_PERF_BUCKET, IamStoreSlots, PoolDecommissionControl, PoolInventory, SrDepsPorts,
-    get_total_usable_capacity_free, site_replication_system,
-};
-use base64::Engine as _;
+use crate::cmd::*;
 use crate::internal::auth;
 use std::time::Duration;
 

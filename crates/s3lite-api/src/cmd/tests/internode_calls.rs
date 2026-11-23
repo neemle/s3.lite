@@ -2,35 +2,7 @@
 //! meets the handler the boot registered for it.
 use super::internode_rig::Rig;
 use crate::admin_types;
-use s3lite_metacache::cmd::metacache::Metacache;
-use s3lite_metacache::cmd::metacache_set::ListPathOptions;
-use s3lite_ports::cmd::iam_cache::IamMappingLoader;
-use s3lite_ports::hubs::iam::{
-    IamGroupReload, IamPeerReload, PolicyAdministration, ServiceAccountAdministration,
-    UserAdministration,
-};
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::iam::IAMStorageAPI;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_rpc_client::cmd::peer_rest_client::{
-    DELETE_BUCKET_RPC, HEAD_BUCKET_RPC, HEAL_BUCKET_RPC, LIST_BUCKETS_RPC, MAKE_BUCKET_RPC,
-    PeerRESTClient, RESTORE_CAPABILITY_RPC, SIGNAL_SERVICE_RPC, as_requester, new_peer_rest_client,
-};
-use s3lite_rpc_proto::cmd::PEER_REST_SIGNAL;
-use s3lite_rpc_proto::cmd::peer_s3_common::PEER_S3_BUCKET;
-use s3lite_services::cmd::{
-    BucketMetadataBroadcast, ClusterDiagnostics, ClusterHardwareInfo, ClusterMetricStreams,
-    ClusterStorageInfo, ClusterSystemInfo, DataUsageCacheIO, GET_LAST_DAY_TIER_STATS_RPC,
-    GET_LOCKS_RPC, GET_METACACHE_LISTING_RPC, GET_METRICS_RPC, GET_PEER_BUCKET_METRICS_RPC,
-    GET_PEER_METRICS_RPC, GET_RESOURCE_METRICS_RPC, GET_SR_METRICS_RPC, IamAccountPeerBroadcast,
-    IamPeerBroadcast, LifecycleSysHandle, NotificationRules, PoolDecommissionControl,
-    PoolRebalanceControl, PoolTopologyBroadcast, ServiceControlBroadcast, ServiceSignal,
-    SiteReplicationStartup, UPDATE_METACACHE_LISTING_RPC, metrics,
-};
-use s3lite_types::cmd::bucket_options::BucketOptions;
-use base64::Engine as _;
+use crate::cmd::*;
 use crate::internal::grid;
 use crate::pkg::net as xnet;
 use std::sync::Arc;

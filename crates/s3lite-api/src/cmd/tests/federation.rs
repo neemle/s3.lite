@@ -1,8 +1,6 @@
 //! The start-up registration of the buckets of a server in the DNS store of a federation: what is written, what is left alone,
 //! what is reported as taken by another deployment and what is removed.
-use crate::cmd::bucket_federation::init_federator_backend;
-use s3lite_services::cmd::{AppState, SrDepsPorts, buckets, get_hosts_slice};
-use base64::Engine as _;
+use crate::cmd::*;
 use crate::internal::config::dns::{DnsError, SrvRecord, Store};
 use crate::pkg::set;
 use std::collections::HashMap;

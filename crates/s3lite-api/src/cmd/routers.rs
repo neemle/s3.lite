@@ -1,19 +1,7 @@
 //! The surfaces served next to the S3 front: admin (`/api/v1`), STS, internode, health and metrics, each an axum router
 //! mounted by path prefix before the S3 front, which answers everything else.
 #![warn(unused_must_use)]
-use crate::cmd::{console_router, metrics_router};
-use crate::cmd::api_v1::admin_routes;
-use crate::cmd::bootstrap_peer_server::register_bootstrap_rest_handlers;
-use crate::cmd::console_router::CONSOLE_PREFIX;
-use crate::cmd::healthcheck_router::health_check_router;
-use crate::cmd::lock_rest_server::register_lock_rest_handlers;
-use crate::cmd::peer_rest_server::{register_peer_rest_handlers, reply};
-use crate::cmd::storage_rest_server::{register_storage_rest_handlers, storage_request_validate};
-use crate::cmd::sts_handlers::sts_routes;
-use s3lite_rpc_proto::cmd::{PEER_REST_PREFIX, STORAGE_REST_PREFIX};
-use s3lite_services::cmd::{AppState, AuthPorts, HEALTH_CHECK_PATH_PREFIX, PoolDecommissionControl};
-use s3lite_types::cmd::endpoint::EndpointServerPools;
-use base64::Engine as _;
+use super::*;
 use crate::prelude::*;
 use crate::internal::grid;
 use crate::internal::http as xhttp;

@@ -1,9 +1,7 @@
 //! The `/api/v1` routes of the site family: the operator calls of site replication. The calls between the sites are the gRPC
 //! service of `site_rpc`.
 use super::super::rest_kit::{self, routes::RouteTable};
-use crate::cmd::admin_router::AdminAPIHandlers;
-use s3lite_services::cmd::AppState;
-use base64::Engine as _;
+use super::super::*;
 use ::http::Method;
 
 /// A native route handler of the admin API handlers.

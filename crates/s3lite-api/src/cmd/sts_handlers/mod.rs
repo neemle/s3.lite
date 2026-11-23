@@ -11,7 +11,7 @@ mod part_06_impl_sts_api_handlers;
 mod part_07_impl_sts_api_handlers;
 pub use part_01_macro_sts_err::*;
 pub use part_02_new_stsldap_login_key_limiter_set::*;
-use base64::Engine as _;
+use part_03_impl_sts_api_handlers::*;
 pub use part_04_impl_sts_api_handlers::*;
 pub use part_06_impl_sts_api_handlers::*;
 pub use part_07_impl_sts_api_handlers::*;

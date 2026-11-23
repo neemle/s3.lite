@@ -3,24 +3,7 @@
 use s3lite_services::cmd::iam_system;
 use super::server::{Reply, TestServer};
 use crate::cmd::rest_kit::RestReq;
-use crate::cmd::peer_rest_server::reply;
-use crate::cmd::sts_errors::{
-    ERR_STS_ACCESS_DENIED, ERR_STS_CLIENT_GRANTS_EXPIRED_TOKEN, ERR_STS_INTERNAL_ERROR,
-    ERR_STS_INVALID_PARAMETER_VALUE, ERR_STS_NOT_INITIALIZED, ERR_STS_WEB_IDENTITY_EXPIRED_TOKEN,
-    sts_error_body, sts_throttled_body,
-};
-use crate::cmd::sts_handlers::{
-    CLIENT_GRANTS, STS_LDAP_LOGIN_BURST, WEB_IDENTITY, api_to_sts_error, cert_expiry,
-    custom_token_expiry, get_stsldap_login_source_ip, new_stsldap_login_key_limiter_set,
-    sso_token_err_code,
-};
-use s3lite_ports::hubs::iam::IdentityProviderSettings;
-use s3lite_services::cmd::{AuthPorts, IamStoreSlots, PoolDecommissionControl, SrDepsPorts, TierLookup, config};
-use s3lite_types::reloc::api_errors::{
-    ERR_ACCESS_DENIED, ERR_ACCESS_KEY_DISABLED, ERR_INTERNAL_ERROR, ERR_INVALID_ACCESS_KEY_ID,
-    ERR_SERVER_NOT_INITIALIZED, ERR_SIGNATURE_DOES_NOT_MATCH,
-};
-use base64::Engine as _;
+use crate::cmd::*;
 use crate::internal::config::identity::openid;
 use s3lite_testkit::ldap_server::fake::{Out, Server as LdapServer};
 use s3lite_testkit::ldap_server::standard_directory::{self, GROUPS, PEOPLE, SVC_DN, SVC_PW};

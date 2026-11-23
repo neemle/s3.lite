@@ -1,12 +1,7 @@
 //! The trace layer of the REST surfaces: the byte counters of the internode statistics and the trace event of a call, with the
 //! name of the node as a peer reads it.
 use crate::admin_types;
-use crate::cmd::rest_kit;
-use s3lite_services::cmd::{
-    AppState, AuthPorts, DataUsageCacheIO, IamStoreSlots, LifecycleSysHandle, TierLookup,
-    http_stats,
-};
-use base64::Engine as _;
+use crate::cmd::*;
 use crate::internal::http::ConnMeta;
 use axum::body::Body;
 use axum::response::Response;

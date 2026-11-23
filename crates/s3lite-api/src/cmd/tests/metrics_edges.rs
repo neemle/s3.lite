@@ -1,10 +1,7 @@
 //! The edges of the metrics endpoints: public endpoints that need no token, a scrape before the collectors exist, and the
 //! list of the v3 metrics as JSON and as a table.
 use super::server::TestServer;
-use crate::cmd::metrics_router::metrics_router_with;
-use crate::cmd::metrics_v3_handler::{MetricDisplay, V3Answer, new_metrics_v3_server};
-use s3lite_services::cmd::{AppState, PoolDecommissionControl, TierLookup, buckets, metrics};
-use base64::Engine as _;
+use crate::cmd::*;
 use axum::body::Body;
 use tower::ServiceExt;
 

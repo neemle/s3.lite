@@ -2,14 +2,7 @@
 //! to their replies, and the update call that is never available.
 use super::server::TestServer;
 use crate::admin_types;
-use crate::cmd::admin_handlers::{peer_service_result, service_action_signal};
-use crate::cmd::peer_rest_server::reply;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_services::cmd::{
-    AuthPorts, DataUsageCacheIO, IamStoreSlots, NotificationPeerErr, PoolDecommissionControl,
-    ServiceSignal,
-};
-use base64::Engine as _;
+use crate::cmd::*;
 use crate::pkg::net as xnet;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;

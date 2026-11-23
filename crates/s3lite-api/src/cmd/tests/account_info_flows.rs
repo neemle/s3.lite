@@ -1,8 +1,7 @@
 //! The account information of the admin API (`/api/v1/account`): the effective policy and the buckets the caller may list or
 //! write, for local users and under a DNS federation or an authorization plugin, and the policies that the account calls
 //! read (`/api/v1/policies`).
-use crate::cmd::tests::identity_world::{Who, add_user, assume_role, send_as, service_account, start_with_users};
-use base64::Engine as _;
+use super::identity_world::*;
 use super::server::TestServer;
 use crate::internal::config::dns::{DnsError, SrvRecord, Store};
 use s3lite_testkit::http_server::{HttpServer, Resp};

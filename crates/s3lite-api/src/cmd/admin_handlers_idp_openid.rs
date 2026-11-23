@@ -1,20 +1,6 @@
 //! PORT OF go-src/cmd/admin-handlers-idp-openid.go (248 lines)
 #![warn(unused_must_use)]
-use crate::cmd::admin_handlers_users::{access_key_info, access_key_list_kinds};
-use crate::cmd::admin_router::AdminAPIHandlers;
-use s3lite_ports::hubs::iam::{
-    CredentialLookup, IdentityProviderSettings, PolicyEntityQueries, RequestAuthorizer,
-    TemporaryCredentials,
-};
-use s3lite_services::cmd::{
-    AuthPorts, BucketPolicyQueries, BucketVersioningQueries, ErrorCodeMapExt, IamHandle,
-    ROLE_ARN_CLAIM, SUB_CLAIM, SrDepsPorts, config, iam,
-};
-use s3lite_types::reloc::api_errors::{
-    ERROR_CODES, ERR_ACCESS_DENIED, ERR_ADMIN_NO_SUCH_CONFIG_TARGET, ERR_ADMIN_OPEN_ID_NOT_ENABLED,
-    ERR_INVALID_REQUEST,
-};
-use base64::Engine as _;
+use super::*;
 use super::rest_kit::{AdminCall, AdminErr, AdminResult, parent_or_self};
 use crate::internal::auth;
 use crate::admin_types;

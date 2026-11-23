@@ -1,10 +1,6 @@
 //! A zip archive built in memory, for the admin replies that are a zip of small documents (IAM export): the reply is
 //! only sent when the whole archive was written, so a failing entry gives an error reply and not a broken zip.
-use s3lite_erasure::cmd::ReadAt;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_services::cmd::ZipOut;
-use s3lite_types::cmd::EndpointsListExt;
-use base64::Engine as _;
+use super::super::*;
 use axum::body::Body;
 use axum::response::Response;
 use s3lite_time::Timestamp;

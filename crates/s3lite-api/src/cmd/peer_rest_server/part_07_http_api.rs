@@ -2,27 +2,8 @@
 //! stream or run long (speed tests, replication MRF) as axum handlers under
 //! `/minio/peer/<version>/<method>`.
 use super::super::rest_kit::{PeerErr, RestReq, empty_reply, gob_bytes, gob_reply, keepalive_response, named, receiver_body};
-use crate::cmd::copy_n_end;
-use crate::cmd::peer_rest_server::part_01_peer_block_on::PeerRESTServer;
-use crate::cmd::storage_rest_server::storage_request_validate;
-use s3lite_ports::hubs::iam::CredentialLookup;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_rpc_proto::cmd::{
-    AuthTokenError, PEER_RESTURL, PEER_REST_ACCESS_KEY, PEER_REST_BUCKET, PEER_REST_CONCURRENT,
-    PEER_REST_DURATION, PEER_REST_ENABLE_MULTIPART, PEER_REST_ENABLE_SHA256,
-    PEER_REST_METHOD_COMMIT_BINARY, PEER_REST_METHOD_DEV_NULL, PEER_REST_METHOD_DRIVE_SPEED_TEST,
-    PEER_REST_METHOD_GET_REPLICATION_MRF, PEER_REST_METHOD_HEALTH, PEER_REST_METHOD_NETPERF,
-    PEER_REST_METHOD_SPEED_TEST, PEER_REST_METHOD_VERIFY_BINARY, PEER_REST_PREFIX,
-    PEER_REST_RELEASE_INFO, PEER_REST_SHA256_SUM, PEER_REST_SIZE, PEER_REST_STORAGE_CLASS,
-    PEER_REST_VERSION_PREFIX,
-};
-use s3lite_services::cmd::{
-    AuthPorts, ClusterDiagnostics, ClusterMetricStreams, GLOBAL_NET_PERF_MIN_DURATION,
-    PeerRESTClientRoot, ReplicationBacklog, ReplicationSlots, SpeedTestOpts, SpeedTestResult,
-    SrDepsPorts, drive_speed_test, mrf, netperf, peers_log_if, self_speed_test,
-};
-use s3lite_types::domain::types::typed_errors::PeerError;
-use base64::Engine as _;
+use super::super::*;
+use super::*;
 use crate::domain::kernel::units;
 use crate::admin_types;
 use crate::prelude::*;

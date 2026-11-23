@@ -3,14 +3,7 @@
 use super::server::TestServer;
 use crate::admin_types;
 use crate::admin_types::logger::log;
-use crate::cmd::admin_handlers::{console_log_kind, should_trace, spawn_console_encoder};
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_services::cmd::{
-    AuthPorts, IamStoreSlots, LifecycleSysHandle, LogSubscription, PoolDecommissionControl,
-    TierConfigEditing,
-};
-use s3lite_types::cmd::endpoint::{EndpointServerPools, Endpoints, PoolEndpoints, new_endpoint};
-use base64::Engine as _;
+use crate::cmd::*;
 use futures::StreamExt;
 use s3lite_ctx::Ctx;
 use std::time::Duration;

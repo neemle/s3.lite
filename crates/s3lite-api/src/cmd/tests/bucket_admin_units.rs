@@ -2,14 +2,7 @@
 //! names of the config files, the encoder of the replication streams.
 use crate::admin_types;
 use crate::cmd::rest_kit::Frame;
-use crate::cmd::admin_bucket_handlers::{
-    ExportedConfig, ImportMetadataFields, ImportedConfig, REPLICATED_IMPORTS,
-    apply_imported_bucket_metadata, apply_target_update, json_lines, or_absent,
-};
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_services::cmd::{BUCKET_REPLICATION_CONFIG, BucketMetadata, REPLICATED_BUCKET_CONFIGS, config};
-use s3lite_types::cmd::EndpointsListExt;
-use base64::Engine as _;
+use crate::cmd::*;
 
 fn update() -> admin_types::BucketTarget {
     admin_types::BucketTarget { endpoint: "remote:9000".into(), target_bucket: "dst".into(), secure: true, path: "auto".into(), bandwidth_limit: 7, replication_sync: true, disable_proxy: true, ..Default::default() }

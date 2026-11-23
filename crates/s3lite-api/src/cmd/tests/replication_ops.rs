@@ -1,18 +1,7 @@
 //! The replication calls of a bucket that are not S3 protocol: reset, reset status, metrics and the credentials check,
 //! on a bucket whose replication config names a target that does not exist.
 use super::server::TestServer;
-use crate::cmd::peer_rest_server::reply;
-use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
-use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_services::cmd::{
-    ActiveWorkerStatUpdate, BUCKET_REPLICATION_CONFIG, BucketConfigUpdates, HealingTrackerPersist,
-    PoolDecommissionControl, RemoteTargetAdministration, ReplicationStatsUpdates, SrDepsPorts,
-};
-use s3lite_types::cmd::endpoint;
-use base64::Engine as _;
+use crate::cmd::*;
 use s3lite_ctx::Ctx;
 
 const ARN: &str = "arn:minio:replication::target-id:dest";

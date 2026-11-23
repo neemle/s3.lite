@@ -3,8 +3,7 @@
 //! with object rights, a user with no policy, and temporary credentials and service accounts of the root user, of the
 //! administrator and of the user, each with and without a session policy. One row of a table is one call, the cells are the
 //! statuses the callers get, in the order of [`CALLERS`].
-use crate::cmd::tests::identity_world::{READ_POLICY, Who, assume_role, send_as, service_account, start_with_users};
-use base64::Engine as _;
+use super::identity_world::*;
 use super::server::TestServer;
 use serde_json::json;
 

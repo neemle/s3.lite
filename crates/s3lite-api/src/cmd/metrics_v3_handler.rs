@@ -1,11 +1,6 @@
 //! PORT OF go-src/cmd/metrics-v3-handler.go (251 lines)
 #![warn(unused_must_use)]
-use s3lite_services::cmd::{
-    AppState, METRICS_CONTENT_TYPE, MetricsGroup, MetricsV3Collection, buckets, metric_type_string,
-    metrics, new_metric_groups,
-};
-use s3lite_xl_storage::cmd::rename;
-use base64::Engine as _;
+use super::*;
 use crate::prelude::*;
 
 use axum::response::{IntoResponse, Response};

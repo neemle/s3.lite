@@ -1,13 +1,7 @@
 //! The operator calls of site replication (`/api/v1/site-replication`): add, remove, edit, info, status and resync. The
 //! calls between the sites are the gRPC service of `s3lite-sitepb` (`api_v1::site_rpc`).
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
-use crate::cmd::admin_router::AdminAPIHandlers;
-use s3lite_services::cmd::{
-    AuthPorts, ReplicationResync, SiteReplicationAdministration, SiteReplicationState,
-    SiteResyncControl, admin_log_if, err_sr_invalid_request,
-};
-use s3lite_types::domain::types::typed_errors::RequestError;
-use base64::Engine as _;
+use super::super::*;
 use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;

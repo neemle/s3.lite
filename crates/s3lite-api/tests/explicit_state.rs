@@ -1,7 +1,6 @@
 //! AppState step B, lane 1: the lifecycle gates read the state they are given, not a process-wide accessor. Each test
 //! builds its own `AppState` (leaked: the handlers need `&'static`).
-use s3lite_services::cmd::{AppState, DataUsageCacheIO, ServiceControlBroadcast};
-use base64::Engine as _;
+use s3lite_api::cmd::*;
 use std::sync::atomic::Ordering;
 
 fn fresh() -> &'static AppState {

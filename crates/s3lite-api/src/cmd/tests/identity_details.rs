@@ -1,7 +1,6 @@
 //! The identity calls of the admin API one by one: what users, groups, temporary accounts and service accounts tell of
 //! themselves, which requests are refused for their content, and what a change leaves behind.
-use crate::cmd::tests::identity_world::{READ_POLICY, Who, assume_role, send_as, service_account, start_with_users};
-use base64::Engine as _;
+use super::identity_world::*;
 use super::server::{Reply, TestServer};
 use serde_json::json;
 

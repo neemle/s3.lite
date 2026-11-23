@@ -1,8 +1,6 @@
 //! The `/api/v1` routes of the config family: the whole config, the key/value settings and their history.
 use super::super::rest_kit::{self, routes::RouteTable};
-use crate::cmd::admin_router::AdminAPIHandlers;
-use s3lite_services::cmd::AppState;
-use base64::Engine as _;
+use super::super::*;
 use ::http::Method;
 
 /// A native route handler for a method of the admin handler set (the object layer is required).

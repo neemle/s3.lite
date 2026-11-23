@@ -2,8 +2,7 @@
 //! error mapping.
 use super::admin::{AdminCall, AdminErr, AdminResult};
 use super::reply::set_header;
-use s3lite_services::cmd::to_api_error;
-use base64::Engine as _;
+use super::super::*;
 use axum::body::Body;
 use axum::response::Response;
 

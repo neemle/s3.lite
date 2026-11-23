@@ -3,9 +3,7 @@
 //! unsigned or badly signed call is denied in the JSON error format before the readiness of the server shows, and a call
 //! signed with the root credentials passes the authentication.
 use axum::body::Body;
-use s3lite_api::cmd::api_v1::admin_routes;
-use s3lite_services::cmd::{AppState, AuthPorts, PoolDecommissionControl, TierLookup};
-use base64::Engine as _;
+use s3lite_api::cmd::*;
 use s3lite_s3client::signer::{SignParams, SignRequest, sign_v4, EMPTY_SHA256};
 use s3lite_time::Timestamp;
 use tower::ServiceExt;

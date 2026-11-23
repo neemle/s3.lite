@@ -2,14 +2,7 @@
 //! `rest_kit::admin`). Every call checks the KMS action with the SigV4 authentication of the administration API; the key
 //! calls also check the action against the key name.
 use super::rest_kit::{AdminCall, AdminErr, AdminResult};
-use s3lite_ports::hubs::iam::RequestAuthorizer;
-use s3lite_services::cmd::{
-    AppState, AuthPorts, BucketPolicyQueries, HostPorts, KmsAccess, PoolDecommissionControl,
-    ReqHead, SrDepsPorts, get_condition_values, metrics, validate_admin_signature_with,
-};
-use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_INTERNAL_ERROR, ERR_KMS_NOT_CONFIGURED};
-use s3lite_xl_storage::cmd::rename;
-use base64::Engine as _;
+use super::*;
 use crate::internal::auth;
 use crate::internal::kms;
 use crate::admin_types;

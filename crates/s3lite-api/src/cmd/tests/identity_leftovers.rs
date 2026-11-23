@@ -1,18 +1,9 @@
 //! Identity calls on states of the IAM that the ordinary flows do not make: a mapping of policies that cannot be read, a role that
 //! the server does not know, a node whose notification system is not up, and the listings that leave out a user without keys.
-use crate::cmd::tests::identity_world::{
-    Who, add_user, assume_role, plant_unreadable_document, send_as, service_account,
-    start_with_users,
-};
-use base64::Engine as _;
+use super::identity_world::*;
 use super::server::TestServer;
 use crate::cmd::rest_kit::ZipBuf;
-use crate::cmd::admin_handlers_users::{ALL_SVC_ACCTS_FILE, IAM_ASSETS_DIR};
-use crate::cmd::peer_rest_server::reply;
-use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_services::cmd::{AuthPorts, PoolDecommissionControl, SrDepsPorts, notification, service};
-use s3lite_types::cmd::EndpointsListExt;
+use crate::cmd::*;
 use s3lite_testkit::http_server::{HttpServer, Resp};
 use s3lite_time::Timestamp;
 use serde_json::json;

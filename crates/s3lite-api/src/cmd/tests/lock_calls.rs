@@ -1,12 +1,6 @@
 //! The locks a cluster lists and releases: who may call and what a held lock shows.
 use super::server::TestServer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_services::cmd::{
-    AuthPorts, BucketConfigUpdates, IamStoreSlots, PoolDecommissionControl,
-    RemoteTargetAdministration, RemoteTargetLocks, ReplicationStatsUpdates, new_local_locker,
-};
-use base64::Engine as _;
+use crate::cmd::*;
 use crate::internal::dsync::LockArgs;
 use std::sync::Arc;
 
