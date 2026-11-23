@@ -28,7 +28,6 @@ mod cmd_event_notification;
 pub use cmd_event_notification::*;
 mod cmd_handler_api_requests_pool;
 pub use cmd_handler_api_requests_pool::*;
-mod cmd_handler_api_impl_api_config;
 mod cmd_handler_utils_copy_directive;
 pub use cmd_handler_utils_copy_directive::*;
 mod cmd_handler_utils_collect_api_stats;
