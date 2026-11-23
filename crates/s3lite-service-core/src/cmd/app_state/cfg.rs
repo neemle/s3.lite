@@ -2,6 +2,7 @@
 #![warn(unused_must_use)]
 use super::super::*;
 use std::sync::LazyLock;
+use s3lite_ports::hubs::runtime::SettingCell;
 use parking_lot::Mutex as PLMutex;
 use parking_lot::RwLock as PLRwLock;
 use std::sync::atomic::AtomicBool;
@@ -17,7 +18,7 @@ s3lite_state::state_struct! {
     pub struct ConfigState {
         /// globalServerConfig server config.
         /// Was `static globalServerConfig`.
-        pub server_config: LazyLock<PLRwLock<Option<config::Config>>> = LazyLock::new(|| PLRwLock::new(None));
+        pub server_config: SettingCell<Option<config::Config>> = SettingCell::new(Default::default);
         /// Was `static globalServerConfigMu`.
         pub server_config_mu: PLRwLock<()> = PLRwLock::new(());
         /// globalAPIConfig controls S3 API requests throttling,
@@ -42,22 +43,22 @@ s3lite_state::state_struct! {
         pub config_sys: Svc<ConfigSys> = Svc::new();
         /// The global drive config
         /// Was `static globalDriveConfig`.
-        pub drive_config: LazyLock<PLRwLock<drive::Config>> = LazyLock::new(|| PLRwLock::new(Default::default()));
+        pub drive_config: SettingCell<drive::Config> = SettingCell::new(Default::default);
         /// Allocated etcd endpoint for config and bucket DNS.
         /// Was `static globalEtcdClient`.
         pub etcd_client: Svc<s3lite_etcd::EtcdClient> = Svc::new();
         /// Captures site name and region
         /// Was `static globalSite`.
-        pub site: LazyLock<PLRwLock<config::Site>> = LazyLock::new(|| PLRwLock::new(Default::default()));
+        pub site: SettingCell<config::Site> = SettingCell::new(Default::default);
         /// Was `static globalStorageClass`.
-        pub storage_class: LazyLock<PLRwLock<storageclass::Config>> = LazyLock::new(|| PLRwLock::new(Default::default()));
+        pub storage_class: SettingCell<storageclass::Config> = SettingCell::new(Default::default);
         /// Auto-Encryption, if enabled, turns any non-SSE-C request
         /// into an SSE-S3 request. If enabled a valid, non-empty KMS
         /// configuration must be present.
         /// Was `static globalAutoEncryption`.
         pub auto_encryption: AtomicBool = AtomicBool::new(false);
         /// Was `static globalCompressConfig`.
-        pub compress_config: LazyLock<PLRwLock<compress::Config>> = LazyLock::new(|| PLRwLock::new(Default::default()));
+        pub compress_config: SettingCell<compress::Config> = SettingCell::new(Default::default);
         /// Is compression enabled?
         /// Was `static globalCompressConfigMu`.
         pub compress_config_mu: PLMutex<()> = PLMutex::new(());

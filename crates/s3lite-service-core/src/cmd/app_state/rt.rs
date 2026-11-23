@@ -180,3 +180,71 @@ impl RuntimeState {
         self.deployment_id_ptr.load_full().map(|p| (*p).clone()).unwrap_or_default()
     }
 }
+
+// The narrow ports of the process facts (DOS-106): consumers that are handed `&dyn NodeIdentity` & co. read these instead of
+// naming the slice; the cells stay the ones the boot code and the tests write.
+impl s3lite_ports::hubs::node::NodeIdentity for RuntimeState {
+    fn local_node_name(&self) -> String {
+        self.local_node_name.read().clone()
+    }
+    fn local_node_name_hex(&self) -> String {
+        self.local_node_name_hex.read().clone()
+    }
+    fn deployment_id(&self) -> String {
+        RuntimeState::deployment_id(self)
+    }
+    fn sys_dirs(&self) -> SysDirs {
+        RuntimeState::sys_dirs(self)
+    }
+    fn meta_prefix(&self) -> MetaPrefix {
+        RuntimeState::meta_prefix(self)
+    }
+}
+
+impl s3lite_ports::hubs::node::DeploymentMode for RuntimeState {
+    fn is_dist_erasure(&self) -> bool {
+        self.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn is_erasure(&self) -> bool {
+        self.is_erasure.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn is_erasure_sd(&self) -> bool {
+        self.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn is_testing(&self) -> bool {
+        self.is_testing.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn is_cicd(&self) -> bool {
+        self.is_cicd.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl s3lite_ports::hubs::node::TransportFacts for RuntimeState {
+    fn is_tls(&self) -> bool {
+        self.is_tls.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn srv_port(&self) -> String {
+        self.srv_port.read().clone()
+    }
+    fn srv_addr(&self) -> String {
+        self.srv_addr.read().clone()
+    }
+    fn srv_endpoint(&self) -> String {
+        self.srv_endpoint.read().clone()
+    }
+    fn srv_host(&self) -> String {
+        self.srv_host.read().clone()
+    }
+}
+
+impl s3lite_ports::hubs::node::ClusterTopology for RuntimeState {
+    fn endpoints(&self) -> EndpointServerPools {
+        self.endpoints.read().clone()
+    }
+    fn proxy_endpoints(&self) -> Vec<ProxyEndpoint> {
+        self.proxy_endpoints.read().clone()
+    }
+    fn domain_names(&self) -> Vec<String> {
+        self.domain_names.read().clone()
+    }
+}
