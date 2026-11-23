@@ -1,5 +1,3 @@
-use crate::cmd::StopReason::ServiceRestart;
-use crate::cmd::StopReason::ServiceStop;
 use super::*;
 use crate::testkit::{fresh_app, Environment, TempDir};
 use std::sync::atomic::{AtomicUsize, Ordering};

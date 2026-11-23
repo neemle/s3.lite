@@ -4,20 +4,7 @@
 //! the HTTP server, a service signal of the admin API), lets the [`StopEffects`] stop the server and returns the exit status
 //! of the process; nothing here ends the process itself.
 #![warn(unused_must_use)]
-use crate::cmd::{App, signals};
-use crate::cmd::process_handles::RootHandles;
-use crate::cmd::server_main::IoWriteCloser;
-use s3lite_erasure::cmd::ReadAt;
-use s3lite_kernel::domain::kernel::global_context::{GLOBAL_CONTEXT, cancel_global_context};
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_services::cmd::{
-    BucketMetadataStore, DataUsageCacheIO, HealSlots, NotificationRules, PoolDecommissionControl,
-    RemoteTargetAdministration, ServiceSignal, SrDepsPorts, cfg, new_event_notifier,
-    new_http_server_of, restart_process, set_http_server, shutdown_log_if,
-};
-use base64::Engine as _;
-use std::io::Write as _;
+use super::*;
 use s3lite_api::prelude::*;
 
 use s3lite_api::internal::logger;

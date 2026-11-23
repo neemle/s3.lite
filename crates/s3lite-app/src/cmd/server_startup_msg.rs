@@ -3,11 +3,7 @@
 //! What the server prints once it is up: the endpoints of its API, and a notice when the start was incomplete. (The copyright
 //! banner, the root credentials, the region, the documentation link and the notification ARNs of the original are not printed.)
 #![warn(unused_must_use)]
-use crate::cmd::App;
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_services::cmd::{NotificationRules, cfg, new_console_logger};
-use base64::Engine as _;
-use std::io::Write as _;
+use super::*;
 use s3lite_api::prelude::*;
 
 use s3lite_api::internal::color;

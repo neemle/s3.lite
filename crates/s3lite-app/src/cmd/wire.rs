@@ -3,19 +3,7 @@
 //! Go order (a shell may read an earlier one). A service that takes dependencies gets them from `app` here, not from a
 //! process-wide accessor inside its constructor: the lane that owns the service edits its own line.
 #![warn(unused_must_use)]
-use crate::cmd::App;
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_services::cmd::{
-    AppState, AuthCtx, AuthPorts, BucketMetadataRefresh, IlmSlots, SrDepsPorts, cfg, install_batch,
-    install_heal, install_request_auth, install_site_replication, metacache_of,
-    new_bucket_metadata_sys, new_bucket_object_lock_sys_over, new_bucket_quota_sys_over,
-    new_bucket_sse_config_sys, new_bucket_target_sys, new_bucket_versioning_sys_over,
-    new_event_notifier, new_iam_handle, new_lifecycle_sys_over, new_notification_handle,
-    new_policy_sys_over, new_site_resync_metrics, new_tier_config_mgr, new_transition_state,
-    total_node_count,
-};
-use base64::Engine as _;
-use std::io::Write as _;
+use super::*;
 use s3lite_api::internal::bucket::bandwidth;
 use s3lite_api::prelude::*;
 use s3lite_ctx::Ctx;

@@ -3,10 +3,7 @@
 //! `serverMain` creates one [`RootHandles`] and passes clones to the tasks that need them (the signal handler and the
 //! logger start-up).
 #![warn(unused_must_use)]
-use crate::cmd::server_main::{IoWriteCloser, OsStderr};
-use s3lite_services::cmd::cfg;
-use base64::Engine as _;
-use std::io::Write as _;
+use super::*;
 use parking_lot::Mutex;
 use std::sync::Arc;
 

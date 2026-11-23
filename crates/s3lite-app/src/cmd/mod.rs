@@ -5,11 +5,19 @@
 
 // Names of the library crates the entry files use (private `use`: visible to the child modules through their
 // `use super::*`, not re-exported); the layered `cmd` namespace of the crates is the same technique.
-use base64::Engine as _;
+use s3lite_types::cmd::*;
+use s3lite_types::domain::types::*;
+use s3lite_ports::cmd::*;
+use s3lite_xl_storage::cmd::*;
+use s3lite_erasure::cmd::*;
+use s3lite_types::reloc::{
+    erasure::*, hostnet::*, layout::*,
+};
+use s3lite_kernel::domain::kernel::hostaddr::*;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 // The application and inbound layers (the whole `cmd` namespace of s3lite-services is part of s3lite-api's).
-use s3lite_services::cmd::AppState;
+use s3lite_api::cmd::*;
 
 /// The process state the boot code works on: handed down from `main` so no function below reaches for a process-wide accessor.
 pub(crate) type App = &'static AppState;

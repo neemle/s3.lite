@@ -1,14 +1,6 @@
 //! PORT OF go-src/cmd/main.go (229 lines)
 #![warn(unused_must_use)]
-use crate::cmd::{App, healthcheck_main, server_main};
-use crate::cmd::process_handles::{RestartFn, RootHandles};
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_services::cmd::{
-    COMMIT_ID, FORK_COPYRIGHT_START_YEAR, RELEASE_TAG, UPSTREAM_COPYRIGHT_END_YEAR, cfg, cmd,
-    copyright_end_year,
-};
-use base64::Engine as _;
-use std::io::Write as _;
+use super::*;
 
 
 
