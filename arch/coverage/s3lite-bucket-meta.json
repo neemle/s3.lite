@@ -1,0 +1,138 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-bucket-meta",
+ "gate": null,
+ "exempt": [],
+ "tool": "",
+ "mode": "pkg",
+ "measured": "2026-11-21",
+ "gated_files": [],
+ "lines": {
+  "covered": 541,
+  "total": 574
+ },
+ "functions": {
+  "covered": 98,
+  "total": 101
+ },
+ "regions": {
+  "covered": 765,
+  "total": 820
+ },
+ "branches": {
+  "covered": 106,
+  "total": 118
+ },
+ "files": {
+  "crates/s3lite-bucket-meta/src/bucket_encryption.rs": {
+   "lines": [
+    3,
+    15
+   ],
+   "functions": [
+    1,
+    4
+   ],
+   "regions": [
+    3,
+    18
+   ],
+   "branches": [
+    0,
+    2
+   ]
+  },
+  "crates/s3lite-bucket-meta/src/bucket_metadata_replication.rs": {
+   "lines": [
+    183,
+    191
+   ],
+   "functions": [
+    27,
+    27
+   ],
+   "regions": [
+    262,
+    278
+   ],
+   "branches": [
+    54,
+    58
+   ]
+  },
+  "crates/s3lite-bucket-meta/src/bucket_metadata_sys/part_03_impl_bucket_metadata_sys.rs": {
+   "lines": [
+    159,
+    162
+   ],
+   "functions": [
+    29,
+    29
+   ],
+   "regions": [
+    239,
+    243
+   ],
+   "branches": [
+    15,
+    18
+   ]
+  },
+  "crates/s3lite-bucket-meta/src/bucket_policy/part_01_policy_sys.rs": {
+   "lines": [
+    74,
+    76
+   ],
+   "functions": [
+    12,
+    12
+   ],
+   "regions": [
+    104,
+    106
+   ],
+   "branches": [
+    12,
+    14
+   ]
+  },
+  "crates/s3lite-bucket-meta/src/bucket_quota.rs": {
+   "lines": [
+    78,
+    78
+   ],
+   "functions": [
+    17,
+    17
+   ],
+   "regions": [
+    110,
+    112
+   ],
+   "branches": [
+    23,
+    24
+   ]
+  },
+  "crates/s3lite-bucket-meta/src/bucket_versioning.rs": {
+   "lines": [
+    44,
+    52
+   ],
+   "functions": [
+    12,
+    12
+   ],
+   "regions": [
+    47,
+    63
+   ],
+   "branches": [
+    2,
+    2
+   ]
+  }
+ },
+ "inline_test_modules": 0,
+ "unwrap_expect": 0
+}

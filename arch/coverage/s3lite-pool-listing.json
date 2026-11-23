@@ -1,0 +1,84 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-pool-listing",
+ "gate": null,
+ "exempt": [],
+ "tool": "",
+ "mode": "pkg",
+ "measured": "2026-11-21",
+ "gated_files": [],
+ "lines": {
+  "covered": 539,
+  "total": 641
+ },
+ "functions": {
+  "covered": 92,
+  "total": 106
+ },
+ "regions": {
+  "covered": 807,
+  "total": 969
+ },
+ "branches": {
+  "covered": 146,
+  "total": 198
+ },
+ "files": {
+  "crates/s3lite-pool-listing/src/metacache_server_pool/part_01_rename_all_bucket_metacache.rs": {
+   "lines": [
+    199,
+    244
+   ],
+   "functions": [
+    32,
+    38
+   ],
+   "regions": [
+    312,
+    387
+   ],
+   "branches": [
+    82,
+    102
+   ]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/part_02_impl_erasure_server_pools.rs": {
+   "lines": [
+    215,
+    261
+   ],
+   "functions": [
+    40,
+    46
+   ],
+   "regions": [
+    317,
+    391
+   ],
+   "branches": [
+    44,
+    70
+   ]
+  },
+  "crates/s3lite-pool-listing/src/metacache_server_pool/part_03_impl_erasure_server_pools.rs": {
+   "lines": [
+    125,
+    136
+   ],
+   "functions": [
+    20,
+    22
+   ],
+   "regions": [
+    178,
+    191
+   ],
+   "branches": [
+    20,
+    26
+   ]
+  }
+ },
+ "inline_test_modules": 0,
+ "unwrap_expect": 0
+}

@@ -6,24 +6,23 @@
   "crates/s3lite-service-core/src/cmd/handler_api/part_02_impl_api_config.rs",
   "crates/s3lite-service-core/src/cmd/http_stats/part_01_conn_stats.rs",
   "crates/s3lite-service-core/src/cmd/http_stats/part_02_impl_http_stats.rs",
-  "crates/s3lite-service-core/src/cmd/jwt.rs",
   "crates/s3lite-service-core/src/cmd/local_locker/part_01_lock_mutex_wait_limit.rs"
  ],
  "lines": {
-  "covered": 13700,
-  "total": 14116
+  "covered": 12737,
+  "total": 13120
  },
  "functions": {
-  "covered": 2634,
-  "total": 2705
+  "covered": 2448,
+  "total": 2516
  },
  "regions": {
-  "covered": 20147,
-  "total": 20948
+  "covered": 18792,
+  "total": 19537
  },
  "branches": {
-  "covered": 2437,
-  "total": 2698
+  "covered": 2240,
+  "total": 2484
  },
  "files": {
   "crates/s3lite-service-core/src/cmd/admin_handler_utils.rs": {
@@ -476,24 +475,6 @@
     0
    ]
   },
-  "crates/s3lite-service-core/src/cmd/auth_handler/auth_head.rs": {
-   "lines": [
-    58,
-    58
-   ],
-   "functions": [
-    12,
-    12
-   ],
-   "regions": [
-    88,
-    88
-   ],
-   "branches": [
-    13,
-    16
-   ]
-  },
   "crates/s3lite-service-core/src/cmd/auth_handler/auth_type.rs": {
    "lines": [
     24,
@@ -510,78 +491,6 @@
    "branches": [
     14,
     14
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/auth_handler/part_01_is_request_jwt.rs": {
-   "lines": [
-    33,
-    33
-   ],
-   "functions": [
-    3,
-    3
-   ],
-   "regions": [
-    43,
-    43
-   ],
-   "branches": [
-    8,
-    8
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/auth_handler/part_02_authenticate_request.rs": {
-   "lines": [
-    128,
-    128
-   ],
-   "functions": [
-    22,
-    22
-   ],
-   "regions": [
-    170,
-    170
-   ],
-   "branches": [
-    21,
-    22
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/auth_handler/part_03_set_auth_middleware.rs": {
-   "lines": [
-    40,
-    40
-   ],
-   "functions": [
-    6,
-    6
-   ],
-   "regions": [
-    59,
-    59
-   ],
-   "branches": [
-    12,
-    12
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/auth_handler/req_head.rs": {
-   "lines": [
-    59,
-    59
-   ],
-   "functions": [
-    19,
-    19
-   ],
-   "regions": [
-    78,
-    78
-   ],
-   "branches": [
-    2,
-    2
    ]
   },
   "crates/s3lite-service-core/src/cmd/auth_handler_unread_tags/part_03_existing_object_tag_values.rs": {
@@ -674,24 +583,6 @@
     4
    ]
   },
-  "crates/s3lite-service-core/src/cmd/bucket_encryption.rs": {
-   "lines": [
-    3,
-    15
-   ],
-   "functions": [
-    1,
-    4
-   ],
-   "regions": [
-    3,
-    18
-   ],
-   "branches": [
-    0,
-    2
-   ]
-  },
   "crates/s3lite-service-core/src/cmd/bucket_lifecycle_incomplete.rs": {
    "lines": [
     83,
@@ -764,24 +655,6 @@
     0
    ]
   },
-  "crates/s3lite-service-core/src/cmd/bucket_metadata_replication.rs": {
-   "lines": [
-    183,
-    191
-   ],
-   "functions": [
-    27,
-    27
-   ],
-   "regions": [
-    262,
-    278
-   ],
-   "branches": [
-    54,
-    58
-   ]
-  },
   "crates/s3lite-service-core/src/cmd/bucket_metadata_sys/part_01_time_is_zero.rs": {
    "lines": [
     207,
@@ -816,24 +689,6 @@
    "branches": [
     21,
     22
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/bucket_metadata_sys/part_03_impl_bucket_metadata_sys.rs": {
-   "lines": [
-    159,
-    162
-   ],
-   "functions": [
-    29,
-    29
-   ],
-   "regions": [
-    239,
-    243
-   ],
-   "branches": [
-    15,
-    18
    ]
   },
   "crates/s3lite-service-core/src/cmd/bucket_object_lock/part_01_go_zero_time.rs": {
@@ -890,24 +745,6 @@
     24
    ]
   },
-  "crates/s3lite-service-core/src/cmd/bucket_policy/part_01_policy_sys.rs": {
-   "lines": [
-    74,
-    76
-   ],
-   "functions": [
-    12,
-    12
-   ],
-   "regions": [
-    104,
-    106
-   ],
-   "branches": [
-    12,
-    14
-   ]
-  },
   "crates/s3lite-service-core/src/cmd/bucket_policy/part_02_get_condition_values_with_tags.rs": {
    "lines": [
     163,
@@ -926,24 +763,6 @@
     58
    ]
   },
-  "crates/s3lite-service-core/src/cmd/bucket_quota.rs": {
-   "lines": [
-    78,
-    78
-   ],
-   "functions": [
-    17,
-    17
-   ],
-   "regions": [
-    110,
-    112
-   ],
-   "branches": [
-    23,
-    24
-   ]
-  },
   "crates/s3lite-service-core/src/cmd/bucket_targets/part_04_parse_bucket_target_config.rs": {
    "lines": [
     29,
@@ -960,24 +779,6 @@
    "branches": [
     6,
     6
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/bucket_versioning.rs": {
-   "lines": [
-    44,
-    52
-   ],
-   "functions": [
-    12,
-    12
-   ],
-   "regions": [
-    47,
-    63
-   ],
-   "branches": [
-    2,
-    2
    ]
   },
   "crates/s3lite-service-core/src/cmd/build_constants.rs": {
@@ -1518,24 +1319,6 @@
    "branches": [
     0,
     0
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/jwt.rs": {
-   "lines": [
-    86,
-    86
-   ],
-   "functions": [
-    18,
-    18
-   ],
-   "regions": [
-    129,
-    129
-   ],
-   "branches": [
-    30,
-    30
    ]
   },
   "crates/s3lite-service-core/src/cmd/local_locker/part_01_lock_mutex_wait_limit.rs": {
@@ -2418,24 +2201,6 @@
    "branches": [
     22,
     26
-   ]
-  },
-  "crates/s3lite-service-core/src/cmd/sigv4_verify/region.rs": {
-   "lines": [
-    18,
-    18
-   ],
-   "functions": [
-    8,
-    8
-   ],
-   "regions": [
-    23,
-    24
-   ],
-   "branches": [
-    5,
-    6
    ]
   },
   "crates/s3lite-service-core/src/cmd/site_client.rs": {

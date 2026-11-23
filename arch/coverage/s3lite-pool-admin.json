@@ -8,22 +8,58 @@
  "measured": "2026-11-21",
  "gated_files": [],
  "lines": {
-  "covered": 1632,
-  "total": 1735
+  "covered": 1910,
+  "total": 2049
  },
  "functions": {
-  "covered": 259,
-  "total": 268
+  "covered": 311,
+  "total": 325
  },
  "regions": {
-  "covered": 2403,
-  "total": 2592
+  "covered": 2831,
+  "total": 3079
  },
  "branches": {
-  "covered": 324,
-  "total": 422
+  "covered": 384,
+  "total": 518
  },
  "files": {
+  "crates/s3lite-pool-admin/src/erasure_server_pool_delete_all/part_01_ctx_err.rs": {
+   "lines": [
+    56,
+    63
+   ],
+   "functions": [
+    11,
+    12
+   ],
+   "regions": [
+    78,
+    88
+   ],
+   "branches": [
+    10,
+    18
+   ]
+  },
+  "crates/s3lite-pool-admin/src/erasure_server_pool_delete_all/part_02_impl_erasure_server_pools.rs": {
+   "lines": [
+    222,
+    251
+   ],
+   "functions": [
+    41,
+    45
+   ],
+   "regions": [
+    350,
+    399
+   ],
+   "branches": [
+    50,
+    78
+   ]
+  },
   "crates/s3lite-pool-admin/src/global_heal/part_01_bg_healing_uuid.rs": {
    "lines": [
     97,

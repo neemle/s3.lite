@@ -316,3 +316,18 @@ paths = []
 wave = "W7"
 status = "extracted"
 paths = []
+
+[crates.s3lite-bucket-meta]
+wave = "W5"
+status = "extracted"
+paths = []
+
+[crates.s3lite-request-auth]
+wave = "W5"
+status = "extracted"
+paths = []
+
+[crates.s3lite-pool-listing]
+wave = "W5"
+status = "extracted"
+paths = []

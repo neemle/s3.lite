@@ -592,7 +592,7 @@ modules = [
   "cmd::erasure_metadata_utils", "cmd::erasure_multipart", "cmd::erasure_multipart_listing",
   "cmd::erasure_object", "cmd::erasure_server_pool", "cmd::erasure_server_pool_consistency",
   "cmd::erasure_server_pool_decom", "cmd::erasure_server_pool_decom_gen",
-  "cmd::erasure_server_pool_delete_all", "cmd::erasure_server_pool_lifecycle",
+  "cmd::erasure_server_pool_lifecycle",
   "cmd::erasure_server_pool_locks", "cmd::erasure_server_pool_migration",
   "cmd::erasure_server_pool_rebalance", "cmd::erasure_server_pool_rebalance_gen",
   "cmd::erasure_server_pool_tier_ownership", "cmd::erasure_sets", "cmd::erasure_utils",
@@ -1496,7 +1496,16 @@ s3lite-pools = [
   "cmd::erasure_server_pool", "cmd::erasure_server_pool_consistency", "cmd::erasure_server_pool_delete_all", "cmd::erasure_server_pool_lifecycle", "cmd::erasure_server_pool_locks", "cmd::erasure_server_pool_migration", "cmd::erasure_server_pool_tier_ownership", "cmd::metacache_server_pool", "cmd::replication_trust", "cmd::restore_attempt",
 ]
 s3lite-pool-admin = [
-  "cmd::erasure_server_pool_decom", "cmd::erasure_server_pool_decom_gen", "cmd::erasure_server_pool_rebalance", "cmd::erasure_server_pool_rebalance_gen", "cmd::global_heal",
+  "cmd::erasure_server_pool_decom", "cmd::erasure_server_pool_decom_gen", "cmd::erasure_server_pool_delete_all", "cmd::erasure_server_pool_rebalance", "cmd::erasure_server_pool_rebalance_gen", "cmd::global_heal",
+]
+s3lite-pool-listing = [
+  "cmd::metacache_server_pool",
+]
+s3lite-bucket-meta = [
+  "cmd::bucket_encryption", "cmd::bucket_metadata_sys", "cmd::bucket_object_lock_sys", "cmd::bucket_policy", "cmd::bucket_quota", "cmd::bucket_versioning",
+]
+s3lite-request-auth = [
+  "cmd::auth_handler", "cmd::jwt", "cmd::sigv4_verify",
 ]
 s3lite-iam-store = [
   "cmd::iam_etcd_store", "cmd::iam_group_revision", "cmd::iam_object_store", "cmd::iam_revision", "cmd::iam_revision_index", "cmd::iam_store",

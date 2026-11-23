@@ -8,20 +8,20 @@
  "measured": "2026-11-21",
  "gated_files": [],
  "lines": {
-  "covered": 3498,
-  "total": 3747
+  "covered": 3611,
+  "total": 3860
  },
  "functions": {
-  "covered": 598,
-  "total": 630
+  "covered": 619,
+  "total": 651
  },
  "regions": {
-  "covered": 5147,
-  "total": 5616
+  "covered": 5288,
+  "total": 5758
  },
  "branches": {
-  "covered": 789,
-  "total": 994
+  "covered": 822,
+  "total": 1028
  },
  "files": {
   "crates/s3lite-replication/src/bucket_replication/part_01_throttle_deadline.rs": {
@@ -418,6 +418,24 @@
    "branches": [
     0,
     0
+   ]
+  },
+  "crates/s3lite-replication/src/replication_trust.rs": {
+   "lines": [
+    113,
+    113
+   ],
+   "functions": [
+    21,
+    21
+   ],
+   "regions": [
+    141,
+    142
+   ],
+   "branches": [
+    33,
+    34
    ]
   }
  },

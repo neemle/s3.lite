@@ -10,20 +10,20 @@
   "crates/s3lite-pools/src/erasure_server_pool_decom/part_01_ctx_err.rs"
  ],
  "lines": {
-  "covered": 6777,
-  "total": 7295
+  "covered": 5847,
+  "total": 6227
  },
  "functions": {
-  "covered": 1193,
-  "total": 1253
+  "covered": 1028,
+  "total": 1069
  },
  "regions": {
-  "covered": 10182,
-  "total": 11170
+  "covered": 8806,
+  "total": 9572
  },
  "branches": {
-  "covered": 1717,
-  "total": 2178
+  "covered": 1478,
+  "total": 1850
  },
  "files": {
   "crates/s3lite-pools/src/erasure_purge_records.rs": {
@@ -404,42 +404,6 @@
     72
    ]
   },
-  "crates/s3lite-pools/src/erasure_server_pool_delete_all/part_01_ctx_err.rs": {
-   "lines": [
-    56,
-    63
-   ],
-   "functions": [
-    11,
-    12
-   ],
-   "regions": [
-    78,
-    88
-   ],
-   "branches": [
-    10,
-    18
-   ]
-  },
-  "crates/s3lite-pools/src/erasure_server_pool_delete_all/part_02_impl_erasure_server_pools.rs": {
-   "lines": [
-    222,
-    251
-   ],
-   "functions": [
-    41,
-    45
-   ],
-   "regions": [
-    350,
-    399
-   ],
-   "branches": [
-    50,
-    78
-   ]
-  },
   "crates/s3lite-pools/src/erasure_server_pool_lifecycle/part_01_ctx_err.rs": {
    "lines": [
     199,
@@ -600,78 +564,6 @@
    "branches": [
     27,
     50
-   ]
-  },
-  "crates/s3lite-pools/src/metacache_server_pool/part_01_rename_all_bucket_metacache.rs": {
-   "lines": [
-    199,
-    244
-   ],
-   "functions": [
-    32,
-    38
-   ],
-   "regions": [
-    312,
-    387
-   ],
-   "branches": [
-    82,
-    102
-   ]
-  },
-  "crates/s3lite-pools/src/metacache_server_pool/part_02_impl_erasure_server_pools.rs": {
-   "lines": [
-    215,
-    261
-   ],
-   "functions": [
-    40,
-    46
-   ],
-   "regions": [
-    317,
-    391
-   ],
-   "branches": [
-    44,
-    70
-   ]
-  },
-  "crates/s3lite-pools/src/metacache_server_pool/part_03_impl_erasure_server_pools.rs": {
-   "lines": [
-    125,
-    136
-   ],
-   "functions": [
-    20,
-    22
-   ],
-   "regions": [
-    178,
-    191
-   ],
-   "branches": [
-    20,
-    26
-   ]
-  },
-  "crates/s3lite-pools/src/replication_trust.rs": {
-   "lines": [
-    113,
-    113
-   ],
-   "functions": [
-    21,
-    21
-   ],
-   "regions": [
-    141,
-    142
-   ],
-   "branches": [
-    33,
-    34
    ]
   },
   "crates/s3lite-pools/src/restore_attempt/part_01_restore_attempt_key.rs": {

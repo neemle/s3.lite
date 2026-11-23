@@ -1,0 +1,158 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-request-auth",
+ "gate": null,
+ "exempt": [],
+ "tool": "",
+ "mode": "pkg",
+ "measured": "2026-11-21",
+ "gated_files": [
+  "crates/s3lite-request-auth/src/jwt.rs"
+ ],
+ "lines": {
+  "covered": 422,
+  "total": 422
+ },
+ "functions": {
+  "covered": 88,
+  "total": 88
+ },
+ "regions": {
+  "covered": 590,
+  "total": 591
+ },
+ "branches": {
+  "covered": 91,
+  "total": 96
+ },
+ "files": {
+  "crates/s3lite-request-auth/src/auth_handler/auth_head.rs": {
+   "lines": [
+    58,
+    58
+   ],
+   "functions": [
+    12,
+    12
+   ],
+   "regions": [
+    88,
+    88
+   ],
+   "branches": [
+    13,
+    16
+   ]
+  },
+  "crates/s3lite-request-auth/src/auth_handler/part_01_is_request_jwt.rs": {
+   "lines": [
+    33,
+    33
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "regions": [
+    43,
+    43
+   ],
+   "branches": [
+    8,
+    8
+   ]
+  },
+  "crates/s3lite-request-auth/src/auth_handler/part_02_authenticate_request.rs": {
+   "lines": [
+    128,
+    128
+   ],
+   "functions": [
+    22,
+    22
+   ],
+   "regions": [
+    170,
+    170
+   ],
+   "branches": [
+    21,
+    22
+   ]
+  },
+  "crates/s3lite-request-auth/src/auth_handler/part_03_set_auth_middleware.rs": {
+   "lines": [
+    40,
+    40
+   ],
+   "functions": [
+    6,
+    6
+   ],
+   "regions": [
+    59,
+    59
+   ],
+   "branches": [
+    12,
+    12
+   ]
+  },
+  "crates/s3lite-request-auth/src/auth_handler/req_head.rs": {
+   "lines": [
+    59,
+    59
+   ],
+   "functions": [
+    19,
+    19
+   ],
+   "regions": [
+    78,
+    78
+   ],
+   "branches": [
+    2,
+    2
+   ]
+  },
+  "crates/s3lite-request-auth/src/jwt.rs": {
+   "lines": [
+    86,
+    86
+   ],
+   "functions": [
+    18,
+    18
+   ],
+   "regions": [
+    129,
+    129
+   ],
+   "branches": [
+    30,
+    30
+   ]
+  },
+  "crates/s3lite-request-auth/src/sigv4_verify/region.rs": {
+   "lines": [
+    18,
+    18
+   ],
+   "functions": [
+    8,
+    8
+   ],
+   "regions": [
+    23,
+    24
+   ],
+   "branches": [
+    5,
+    6
+   ]
+  }
+ },
+ "inline_test_modules": 0,
+ "unwrap_expect": 0
+}
