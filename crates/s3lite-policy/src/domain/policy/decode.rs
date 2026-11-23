@@ -10,6 +10,7 @@ use crate::domain::policy::principal::{Principal, new_principal};
 use crate::domain::policy::resource::{Resource, ResourceSet, parse_resource};
 use crate::domain::policy::statement::Statement;
 use crate::domain::policy::types::{Effect, ID, intern};
+use serde::Deserialize;
 use base64::Engine as _;
 use std::fmt::Write as _;
 use crate::domain::kernel::set;

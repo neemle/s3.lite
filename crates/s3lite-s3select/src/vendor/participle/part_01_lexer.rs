@@ -14,8 +14,8 @@ pub(crate) mod lexer {
     use anyhow::anyhow;
 use crate::prelude::Result;
 use crate::vendor::participle::engine;
-use std::sync::StdArc;
 use base64::Engine as _;
+use std::sync::Arc as StdArc;
 
     /// A lexed token.
     #[derive(Debug, Clone, Default)]

@@ -8,7 +8,6 @@ use s3lite_iam::{
     deletion_replication_items, iam_deletion_item, iam_deletion_path, iam_replication_marker,
 };
 use s3lite_iam::iam_replication_protocol::apply_iam_replication_item;
-use s3lite_logger::internal::logger::target::types;
 use s3lite_ports::hubs::iam::{
     CredentialLookup, GroupAdministration, PolicyAdministration, PolicyAssignment,
     ServiceAccountAdministration, UserAdministration,
@@ -34,6 +33,7 @@ use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::logger::target::loggertypes as types;
 use s3lite_logger::internal::store::Store as _;
 use s3lite_metacache::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::ReaderPtr as _;

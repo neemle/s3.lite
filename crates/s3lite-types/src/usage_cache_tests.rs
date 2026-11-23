@@ -12,6 +12,7 @@ use crate::reloc::usage_cache::{
     SizeSummary, TierStats, VersionsHistogram, hash_path, new_all_tier_stats,
 };
 use s3lite_bucket_rules::domain::bucket_rules::replication;
+use serde::Deserialize;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

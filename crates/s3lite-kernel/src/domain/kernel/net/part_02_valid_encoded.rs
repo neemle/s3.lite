@@ -5,6 +5,7 @@ use crate::domain::kernel::net::{
     should_escape_path,
 };
 use crate::prelude::{Error, Result};
+use serde::Deserialize;
 use base64::Engine as _;
 use std::collections::HashMap;
 use std::fmt;

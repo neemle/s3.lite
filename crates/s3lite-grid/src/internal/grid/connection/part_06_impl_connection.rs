@@ -2,10 +2,9 @@
 use anyhow::anyhow;
 use crate::internal::grid::connection;
 use crate::internal::grid::connection::{
-    ConnHandle, Connection, STATE_CONNECTED, WRITE_BUFFER_SIZE, WsWriter, grid_log_if,
+    ConnHandle, Connection, STATE_CONNECTED, WRITE_BUFFER_SIZE, WsWriter, grid_log_if, msgp,
     unix_nano_now, ws,
 };
-use crate::internal::grid::connection::part_01_grid_err::msgp;
 use crate::internal::grid::grid::MAX_MERGE_MESSAGES;
 use crate::internal::grid::handlers::{
     RemoteErr, RoundTripper, SingleHandlerFn, StreamHandler, SubHandlerID, new_remote_err_string,

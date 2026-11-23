@@ -101,6 +101,9 @@ def used_names(m, ix):
     return names, tails, macros
 
 
+EXT_TRAITS = {"Serialize": {"serialize"}, "Deserialize": {"deserialize"}}
+
+
 def trait_methods(ent):
     it = ent.mod.defs[ent.name][2]
     return set(re.findall(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)", it.text))
@@ -294,6 +297,8 @@ class Tool:
                     want = name in names
                     if ent.kind == "ext" and name in macros:
                         want = True
+                    if not want and ent.kind == "ext" and EXT_TRAITS.get(name) and EXT_TRAITS[name] & tails:
+                        want = True
                     if not want and ent.kind == "def" and ent.dkind == "trait":
                         try:
                             want = bool(trait_methods(ent) & tails)
@@ -331,8 +336,10 @@ class Tool:
                 if name == "_":
                     anon_lines.append("use %s as _;" % "::".join(path))
                     continue
+                if path[-1] != name:
+                    anon_lines.append("use %s as %s;" % ("::".join(path), name))
+                    continue
                 if len(path) < 2:
-                    line = "use %s;" % path[0] if path[-1] == name else None
                     groups.setdefault((), []).append((name, path))
                     continue
                 groups.setdefault(tuple(path[:-1]), []).append((name, path))

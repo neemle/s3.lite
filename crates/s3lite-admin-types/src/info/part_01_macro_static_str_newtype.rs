@@ -89,8 +89,9 @@ macro_rules! impl_node_info {
 
 /// Go time.Duration as integer nanoseconds.
 pub(super) mod dur_ns {
-    use std::time::StdDuration;
+    use serde::Deserialize;
 use base64::Engine as _;
+use std::time::Duration as StdDuration;
     pub fn serialize<S: serde::Serializer>(value: &StdDuration, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         serializer.serialize_i64(value.as_nanos() as i64)
     }
@@ -101,8 +102,9 @@ use base64::Engine as _;
 
 /// Go []time.Duration as integer nanoseconds.
 pub(super) mod dur_ns_vec {
-    use std::time::StdDuration;
+    use serde::Deserialize;
 use base64::Engine as _;
+use std::time::Duration as StdDuration;
     pub fn serialize<S: serde::Serializer>(value: &Vec<StdDuration>, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         serializer.collect_seq(value.iter().map(|duration| duration.as_nanos() as i64))
     }

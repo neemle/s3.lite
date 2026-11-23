@@ -2,7 +2,6 @@
 //! JSON form.
 use crate::support::{NODE_NAME, node};
 use s3lite_iam::{AuthPorts, IamStoreSlots};
-use s3lite_logger::internal::logger::target::types;
 use s3lite_metrics::metrics;
 use s3lite_metrics::metrics_realtime::{collect_local_metrics, collect_remote_metrics};
 use s3lite_ports::ports::cluster::PeerS3Client;
@@ -19,6 +18,7 @@ use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::logger::target::loggertypes as types;
 use s3lite_logger::internal::store::Store as _;
 use s3lite_metacache::prelude::ReaderPtr as _;
 use s3lite_ports::prelude::ReaderPtr as _;

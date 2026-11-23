@@ -2,6 +2,7 @@
 use anyhow::anyhow;
 use crate::domain::kernel::net::host_port::{join_host_port, split_host_port};
 use crate::prelude::Result;
+use serde::Deserialize;
 use base64::Engine as _;
 use std::sync::LazyLock;
 use std::fmt;

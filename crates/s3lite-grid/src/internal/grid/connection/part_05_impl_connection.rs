@@ -4,9 +4,8 @@ use crate::internal::grid::{connection, msg};
 use crate::internal::grid::connection::{
     CONN_WRITE_TIMEOUT, ConnHandle, ConnWriterRef, Connection, READ_BUFFER_SIZE, STATE_CONNECTED,
     STATE_CONNECTION_ERROR, STATE_SHUTDOWN, State, WRITE_BUFFER_SIZE, err_disconnected,
-    grid_log_if, grid_log_if_not, ws, wsutil,
+    grid_log_if, grid_log_if_not, msgp, ws, wsutil,
 };
-use crate::internal::grid::connection::part_01_grid_err::msgp;
 use crate::internal::grid::grid::{NetConn, read_all_into};
 use crate::internal::grid::msg::{Message, OP_MERGED, Receiver, Sender};
 use crate::internal::grid::panics::panic_text;

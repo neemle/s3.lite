@@ -8,14 +8,12 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use crate::pkg::go_ldap::{
     Conn, Control, ControlString, DialOpt, ERROR_EMPTY_PASSWORD, ERROR_NETWORK,
-    ERROR_UNEXPECTED_RESPONSE, Entry, EntryAttribute, LDAP_RESULT_CONNECT_ERROR,
+    ERROR_UNEXPECTED_RESPONSE, Elem, Entry, EntryAttribute, LDAP_RESULT_CONNECT_ERROR,
     LDAP_RESULT_INVALID_CREDENTIALS, LDAP_RESULT_REFERRAL, LDAP_RESULT_SUCCESS,
-    LDAP_RESULT_TIMEOUT, SCOPE_WHOLE_SUBTREE, SearchRequest, SearchResult, compile_filter,
-    get_ldap_error, is_error_with_code, ldap_result_code_map, new_error,
-};
-use crate::pkg::go_ldap::part_03_dial_url::{
-    Elem, TAG_BOOLEAN, TAG_ENUMERATED, TAG_INTEGER, TAG_OCTET_STRING, TAG_SEQUENCE, TAG_SET,
-    concat, decode_elem, enc_bool, enc_int, enc_octets, tlv,
+    LDAP_RESULT_TIMEOUT, SCOPE_WHOLE_SUBTREE, SearchRequest, SearchResult, TAG_BOOLEAN,
+    TAG_ENUMERATED, TAG_INTEGER, TAG_OCTET_STRING, TAG_SEQUENCE, TAG_SET, compile_filter, concat,
+    decode_elem, enc_bool, enc_int, enc_octets, get_ldap_error, is_error_with_code,
+    ldap_result_code_map, new_error, tlv,
 };
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};

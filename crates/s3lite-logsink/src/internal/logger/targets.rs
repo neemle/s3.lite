@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/logger/targets.go (286 lines): the part that builds http and kafka targets from the
 //! configuration (the registry itself lives in crate `s3lite-logger`).
 #![warn(unused_must_use)]
-use Target;
 use crate::internal::logger::{config, target};
 use crate::internal::logger::config::Config;
 use s3lite_ctx::Ctx;
@@ -11,6 +10,7 @@ use s3lite_logger::internal::logger::{
 };
 use std::collections::HashMap;
 use std::sync::Arc;
+use LogSink as Target;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

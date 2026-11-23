@@ -8,7 +8,7 @@ use crate::internal::grid::types::{
     new_json_pool,
 };
 use crate::prelude::Result;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use base64::Engine as _;
 
