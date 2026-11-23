@@ -12,6 +12,8 @@ use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::{StorageAPI, StoragePath};
 use s3lite_service_core::cmd::{AppState, BucketMetadataStore, ObjectIO, new_ns_lock};
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, PoolListing, RemoteTargetAdministration};
+use s3lite_types::cmd::{endpoint, new_file_info};
+use s3lite_types::cmd::endpoint::new_endpoint;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -5,6 +5,7 @@ use s3lite_bucket_types::bucket_meta_types::{
     read_bucket_metadata,
 };
 use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::locking::RWLocker;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

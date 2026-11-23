@@ -8,20 +8,24 @@ use crate::bucket_replication::part_11_proxy_head_to_rep_target::{ProxyRequest, 
 use crate::bucket_replication_utils::parse_size_from_content_range;
 use crate::replication_ports::{ReplicationSlots, install_replication_scheduling};
 use s3lite_erasure::cmd::ReadAt;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_replication_state::bucket_replication_stats::new_replication_stats;
 use s3lite_replication_state::replication_state_slots::ReplicationStateSlots;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{AppState, BucketMetadataStore, REPLICATION_SUBSYSTEM, new_get_object_reader};
 use s3lite_service_core::cmd::hub_ports::{
-    ApiBackgroundSettings, NotificationRules, NotificationTargets, RemoteTargetAdministration,
-    RemoteTargetCatalog, ReplicationPoolHandle, ReplicationStatsHandle, ReplicationStatsUpdates,
-    ReplicationWorkers,
+    ApiBackgroundSettings, HostPorts, LARGE_WORKER_COUNT, NotificationRules, NotificationTargets,
+    RemoteTargetAdministration, RemoteTargetCatalog, ReplicationPoolHandle, ReplicationStatsHandle,
+    ReplicationStatsUpdates, ReplicationWorkers, WORKER_MAX_LIMIT,
 };
 use s3lite_service_core::cmd::logging::repl_log_once_if;
 use s3lite_service_core::cmd::replication_types::{TargetClient, get_replication_config};
 use s3lite_types::cmd::{EndpointsListExt, HTTPRangeSpec, ObjectInfo, ReplicateObjectInfo};
+use s3lite_types::reloc::readers::GetObjectReader;
+use s3lite_types::reloc::replication::{MIN_LARGE_OBJ_SIZE, ResyncDecision};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

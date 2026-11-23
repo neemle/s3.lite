@@ -7,16 +7,20 @@ use s3lite_erasure::cmd::{
     get_format_erasure_in_quorum, init_storage_disks_with_errors, load_format_erasure_all,
     new_heal_format_sets, save_format_erasure,
 };
+use s3lite_erasure::env::StorageOpts;
 use s3lite_ilm::transition_object;
 use s3lite_objects::metacache_set::calc_common_writes_deletes;
 use s3lite_ports::cmd::DrivePos;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_rpc_client::cmd::storage_rest_client::new_storage_rest_client;
 use s3lite_service_core::cmd::heal;
 use s3lite_service_core::cmd::logging::healing_log_if;
 use s3lite_types::cmd::{DiskInfo, FileInfo, HTTPRangeSpecMethods, ObjectInfo};
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::erasure_errors::ErasureError;
+use s3lite_types::reloc::misc::must_get_uuid;
 use s3lite_xl_storage::cmd::xl_storage_disk_id_check::XlStorageDiskIDCheck;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

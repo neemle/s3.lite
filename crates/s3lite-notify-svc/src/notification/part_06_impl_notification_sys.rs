@@ -3,7 +3,7 @@ use crate::notification::part_01_notification_sys::{NotificationDeps, Notificati
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_rpc_client::cmd::peer_rest_client::{PeerRESTClient, new_peer_rest_clients};
-use s3lite_service_core::cmd::{AppState, BucketMetadataRegistry, rpc_host_of};
+use s3lite_service_core::cmd::{AppState, BucketMetadataRegistry, notify, rpc_host_of};
 use s3lite_service_core::cmd::hub_ports::{
     ClusterSystemInfo, HubAny, NotificationHandle, PeerDirectory, get_offline_disks,
 };

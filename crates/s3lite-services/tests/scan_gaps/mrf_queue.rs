@@ -11,6 +11,8 @@ use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_replication::bucket_replication::ReplicationWorkerOperation;
 use s3lite_service_core::cmd::{ObjectIO, heal};
 use s3lite_service_core::cmd::heal_types::PartialOperation;
+use s3lite_types::cmd::endpoint;
+use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

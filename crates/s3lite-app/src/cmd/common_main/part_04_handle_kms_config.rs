@@ -8,7 +8,7 @@ use s3lite_services::cmd::{
     AuthPorts, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
     BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, ConfigDir, ConfigDirectories,
     KmsAccess, LifecycleSysHandle, NotificationRules, PRIVATE_KEY_FILE, PUBLIC_CERT_FILE,
-    RemoteTargetAdministration, ReplicationStatsReports, cfg, get_private_key_file,
+    RemoteTargetAdministration, ReplicationStatsReports, boot_log_if, cfg, get_private_key_file,
     get_public_cert_file, is_file,
 };
 use base64::Engine as _;

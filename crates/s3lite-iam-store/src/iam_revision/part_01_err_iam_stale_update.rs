@@ -7,6 +7,7 @@ use s3lite_etcd::cmd::{ConfigError, DEFAULT_CONTEXT_TIMEOUT, Options};
 use s3lite_ports::ports::iam::IAMStorageAPI;
 use s3lite_service_core::cmd::AuthCtx;
 use s3lite_service_core::cmd::site_replication_types::wrap_sr_err;
+use s3lite_types::reloc::iam::{GroupInfo, REG_USER, UserIdentity, get_user_identity_path};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

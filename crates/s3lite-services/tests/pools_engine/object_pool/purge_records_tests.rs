@@ -6,8 +6,11 @@ use s3lite_pools::erasure_purge_records::{
 };
 use s3lite_ports::cmd::object_api_interface::{MakeBucketOptions, ObjectOptions};
 use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::locking::RWLocker;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::{ObjectDeleter, read_config, save_config};
 use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::reloc::misc::MAX_OBJECT_LIST;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

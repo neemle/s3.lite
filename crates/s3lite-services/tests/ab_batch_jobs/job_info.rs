@@ -18,6 +18,7 @@ use s3lite_batch::batch_rotate::BatchJobKeyRotateV1;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{read_config, save_config};
 use s3lite_service_core::cmd::batch_types::BatchError;
+use s3lite_types::cmd::ObjectInfo;
 use crate::start_authorized::{expire_job, info_of};
 use s3lite_ctx::Ctx;
 use s3lite_services::admin_types;

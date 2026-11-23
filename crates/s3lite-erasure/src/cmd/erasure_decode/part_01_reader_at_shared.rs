@@ -3,6 +3,8 @@ use crate::cmd::bitrot::ReadAt;
 use crate::cmd::erasure_coding::Erasure;
 use crate::cmd::erasure_encode::WrappedErr;
 use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::erasure_errors::ErasureError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

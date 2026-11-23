@@ -5,6 +5,7 @@ use crate::pool_decommission::part_03_impl_erasure_server_pools::{
 };
 use crate::pool_decommission::part_05_decom_metrics::{DecomMetrics, ErasureServerPoolsPoolDecommission4};
 use crate::pool_decommission::part_06_impl_erasure_server_pools::{MovementAudit, audit_log_decom};
+use s3lite_kernel::domain::kernel::objnames::encode_dir_object;
 use s3lite_metacache::cmd::MetaCacheEntry;
 use s3lite_objects::erasure::ErasureObjects;
 use s3lite_pools::erasure_server_pool::ErasureServerPools;
@@ -16,10 +17,11 @@ use s3lite_pools::erasure_server_pool_migration::{
 };
 use s3lite_pools::pool_admin_types::VersionsSorter;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{
     BucketConfigUpdates, BucketMetadataStore, DATA_USAGE_CACHE_NAME, ObjectDeleter, ObjectIO,
+    context_canceled,
 };
 use s3lite_service_core::cmd::hub_ports::{
     NotificationRules, PoolDecommissionControl, PoolTopologyBroadcast, PoolsMaintenance,
@@ -34,6 +36,8 @@ use s3lite_types::cmd::{
     FileInfo, FileInfoVersions, is_data_movement_superseded, is_err_object_not_found,
     is_err_version_not_found,
 };
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::reloc::ilm::{LC_EVENT_SRC_DECOM, new_lifecycle_audit_event};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

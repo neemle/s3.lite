@@ -4,6 +4,7 @@ use crate::site_replication::part_01_macro_sentinel::{SiteReplicationSys, err_sr
 use crate::sr_deps_ports::SrDepsPorts;
 use s3lite_etcd::cmd::ConfigError;
 use s3lite_iam::{AuthPorts, DataUsageCacheIO, IamStoreSlots};
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::hubs::iam::{GroupAdministration, UserAdministration};
 use s3lite_ports::ports::iam::IAMStorageAPI;
 use s3lite_ports::ports::object::ObjectLayer;
@@ -16,6 +17,9 @@ use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, RemoteTargetL
 use s3lite_service_core::cmd::site_replication_types::{SITE_REPLICATOR_SVC_ACC, time_is_zero, wrap_sr_err};
 use s3lite_types::cmd::{BucketInfo, HTTPRangeSpecMethods, is_err_bucket_not_found};
 use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_types::reloc::iam::{
+    IAMUserType, MappedPolicyMap, PolicyDoc, REG_USER, STS_USER, SVC_USER, UserIdentity, snapshot,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

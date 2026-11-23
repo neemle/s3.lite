@@ -1,16 +1,12 @@
 //! Rules that only show up on unusual input (one test per rule).
-use s3lite_admin_types::ItemState;
-use s3lite_admin_types::BackendTypeName;
-use s3lite_admin_types::ProfilerType;
-use s3lite_admin_types::QuotaType;
-use s3lite_admin_types::AccountStatus;
 use s3lite_admin_types::{
-    AccountInfo, BucketQuota, BucketTarget, BucketTargets, CREDENTIALS_UPDATE_TYPE, Credentials,
-    HARD_QUOTA, IAMErrPolicyEntity, PATH_UPDATE_TYPE, RStat, SYNC_UPDATE_TYPE,
-    SiteNetPerfNodeResult, TimeDurations, WorkerStat, get_target_update_ops, metrics,
+    AccountInfo, AccountStatus, BucketQuota, BucketTarget, BucketTargets, CREDENTIALS_UPDATE_TYPE,
+    Credentials, HARD_QUOTA, IAMErrPolicyEntity, PATH_UPDATE_TYPE, QuotaType, RStat,
+    SYNC_UPDATE_TYPE, SiteNetPerfNodeResult, TimeDurations, WorkerStat, get_target_update_ops,
+    metrics,
 };
 use s3lite_admin_types::batch::BatchJobType;
-use s3lite_admin_types::info::{ERASURE_TYPE, ITEM_ONLINE, TimedAction};
+use s3lite_admin_types::info::{BackendTypeName, ERASURE_TYPE, ITEM_ONLINE, ItemState, ProfilerType, TimedAction};
 use s3lite_admin_types::metrics::ScannerMetrics;
 use s3lite_admin_types::tier::{
     AZURE, GCS, S3, SRV, ServicePrincipalAuth, TIER_CONFIG_VER, TierAzure, TierConfig,

@@ -2,6 +2,8 @@
 use s3lite_time::Timestamp;
 use crate::site_replication::part_01_macro_sentinel::{SiteReplicationSys, err_sr_backend_issue, err_sr_peer_resp};
 use crate::sr_deps_ports::SrDepsPorts;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{BUCKET_TARGETS_FILE, BucketConfigUpdates, BucketVersioningQueries, buckets};
@@ -9,7 +11,7 @@ use s3lite_service_core::cmd::hub_ports::{
     NotificationTargets, RemoteTargetAdministration, RemoteTargetCatalog, ReplicationStatsUpdates,
     SiteReplicationDiagnostics, SiteReplicationState, TierLookup,
 };
-use s3lite_service_core::cmd::logging::{repl_log_if, repl_log_once_if};
+use s3lite_service_core::cmd::logging::{bug_log_if, repl_log_if, repl_log_once_if};
 use s3lite_service_core::cmd::site_replication_types::{
     ERR_SR_NOT_ENABLED, SrState, err_sr_invalid_request, site_url_host,
 };

@@ -3,6 +3,7 @@ use crate::cmd::storage_rest_server::part_01_err_disk_stale::StorageRESTServer;
 use s3lite_ports::ports::storage::{RenameMove, StorageAPI, StoragePath};
 use s3lite_services::cmd::ErasureObjectsErasureMultipart4;
 use s3lite_types::cmd::RenamePartHandlerParams;
+use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

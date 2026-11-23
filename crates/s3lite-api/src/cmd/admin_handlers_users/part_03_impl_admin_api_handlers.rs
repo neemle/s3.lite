@@ -13,6 +13,12 @@ use s3lite_services::cmd::{
     AuthPorts, BucketPolicyQueries, BucketVersioningQueries, PoolDecommissionControl, SrDepsPorts,
     has_space_be, iam,
 };
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::reloc::api_errors::{
+    ERR_ACCESS_DENIED, ERR_ADD_USER_INVALID_ARGUMENT, ERR_ADMIN_RESOURCE_INVALID_ARGUMENT,
+    MAX_E_CONFIG_JSON_SIZE,
+};
+use s3lite_types::reloc::iam::{STATUS_DISABLED, STATUS_ENABLED};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -6,6 +6,7 @@ use s3lite_ports::hubs::iam::{
     GroupAdministration, PolicyAdministration, PolicyAssignment, PolicyEntityQueries,
     ServiceAccountAdministration, TemporaryCredentials, UserAdministration,
 };
+use s3lite_ports::ports::iam::MappedPolicyKey;
 use s3lite_service_core::cmd::{ObjectIO, iam};
 use s3lite_service_core::cmd::hub_ports::PoolDecommissionControl;
 use s3lite_service_core::cmd::request_auth_types::account;

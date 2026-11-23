@@ -13,11 +13,21 @@ use s3lite_batch::{DataUsageCacheIO, ExpiryOp};
 use s3lite_batch::batch_policy_port::BatchPolicySnapshotHandle;
 use s3lite_erasure::cmd::TIME_SENTINEL;
 use s3lite_etcd::cmd::{ConfigError, DEFAULT_CONTEXT_TIMEOUT, Options};
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ports::cmd::iam_cache::{IamRecordBoundary, iam_replication_time};
 use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::locking::RWLocker;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::{AuthCtx, BucketMetadataStore, GLOBAL_MAX_SKEW_TIME};
 use s3lite_service_core::cmd::hub_ports::TierConfigEditing;
 use s3lite_service_core::cmd::iam_types::extract_jwt_claims;
+use s3lite_types::domain::types::typed_errors::{IamError, RequestError};
+use s3lite_types::reloc::iam::{
+    GroupInfo, IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX, IAM_CONFIG_STS_PREFIX, IamRevision,
+    MappedPolicy, PolicyDoc, REG_USER, UserIdentity, get_user_identity_path,
+    iam_mapping_parent_path,
+};
+use s3lite_types::reloc::misc::SYS_CONFIG_PREFIX;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;
@@ -52,7 +62,6 @@ use std::any::Any;
 use sha2::{Digest, Sha256};
 use crate::internal::auth;
 use s3lite_ctx::Ctx;
-use s3lite_types::reloc::iam::IamRevision;
 
 // Writes the record timestamp back into whichever IAM record `item` holds.
 fn set_iam_record_updated_at(item: &mut (dyn Any + Send + Sync), updated_at: &Timestamp) {

@@ -12,6 +12,7 @@ use s3lite_service_core::cmd::replication_types::{
     validate_replication_destination,
 };
 use s3lite_types::cmd::endpoint;
+use s3lite_types::reloc::api_errors::APIError;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

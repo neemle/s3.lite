@@ -6,12 +6,13 @@ use crate::site_replication::part_06_impl_site_replication_sys::decode_peer_payl
 use crate::sr_deps_ports::SrDepsPorts;
 use s3lite_iam::{AuthPorts, iam_replication_error, with_iam_replication_time};
 use s3lite_iam::iam_replication_protocol::IamGroupSnapshot;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::cmd::iam_cache::IamMappingLoader;
 use s3lite_ports::hubs::iam::{
     GroupAdministration, IamRecordSnapshots, IdentityProviderSettings, PolicyAssignment,
     PolicyEntityQueries, ServiceAccountAdministration, TemporaryCredentials, UserAdministration,
 };
-use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{
     AuthCtx, BUCKET_VERSIONING_CONFIG, BucketConfigUpdates, BucketVersioningQueries,
@@ -25,6 +26,11 @@ use s3lite_service_core::cmd::iam_support::svc_acct_claims_have_embedded_policy;
 use s3lite_service_core::cmd::logging::iam_log_if;
 use s3lite_service_core::cmd::request_auth_types::account;
 use s3lite_service_core::cmd::site_replication_types::{err_sr_invalid_request, time_is_zero, wrap_sr_err};
+use s3lite_types::domain::types::typed_errors::{IamError, RequestError};
+use s3lite_types::reloc::iam::{
+    IAMUserType, LDAP_USERS_SYS_TYPE, LDAP_USER_N, NewServiceAccountOpts, STS_USER,
+    UpdateServiceAccountOpts,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

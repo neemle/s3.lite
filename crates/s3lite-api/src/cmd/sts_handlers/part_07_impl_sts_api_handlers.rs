@@ -9,6 +9,7 @@ use crate::cmd::sts_handlers::part_01_macro_sts_err::{
     CUSTOM_TOKEN_IDENTITY, STS_ACTION, STS_DURATION_SECONDS, STS_ROLE_ARN, STS_TOKEN,
     StsAPIHandlers, StsClaims,
 };
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_kernel::domain::kernel::pathjoin::get_key_separator;
 use s3lite_ports::hubs::iam::{IamLifecycle, PolicyEntityQueries};
 use s3lite_ports::ports::storage::StorageAPI;
@@ -20,6 +21,8 @@ use s3lite_services::cmd::{
     SrDepsPorts, encode_response,
 };
 use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::domain::types::typed_errors::IamError;
+use s3lite_types::reloc::iam::EXP_CLAIM;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -45,7 +48,6 @@ use crate::internal::arn;
 use crate::internal::config::identity::plugin as idplugin;
 use s3lite_urlkit as url;
 use crate::cmd::sts_handlers::part_03_impl_sts_api_handlers::check_sts_action;
-use s3lite_types::reloc::iam::EXP_CLAIM;
 
 /// The expiry in seconds of the credentials of a custom token login: the minimum of the requested value (when there is one)
 /// and the value allowed by the authentication plugin.

@@ -7,18 +7,24 @@ use crate::restore_stage::part_01_restore_owner_prefix::{
     RESTORE_INLINE_KEY, RestorePublication, RestoreStage, file_info_revision, restore_same_content,
 };
 use s3lite_erasure::cmd::{count_errs, shuffle_disks, write_unique_file_info};
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_objects::erasure::ErasureObjects;
 use s3lite_objects::erasure_object::{count_online_disks, read_all_raw_file_info};
 use s3lite_objects::object_version_revision::{RevisionKey, version_revision};
 use s3lite_objects::restore_generation::VersionRef;
 use s3lite_objects::restore_generation_key::{RESTORE_FIELD_KEYS, RestoreGeneration, sleep_unless_cancelled};
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::{RenameMove, StorageAPI, StoragePath};
 use s3lite_service_core::cmd::{BucketMetadataRegistry, ObjRef};
 use s3lite_service_core::cmd::hub_ports::NotificationTargets;
+use s3lite_service_core::cmd::logging::storage_log_if;
 use s3lite_types::cmd::{FileInfo, HTTPRangeSpecMethods, RawFileInfo, RenameOptions, XlMetaV2, to_object_err};
 use s3lite_types::cmd::restore_attempt::RestoreError;
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::erasure_errors::ErasureError;
+use s3lite_types::reloc::ilm::completed_restore_obj;
+use s3lite_types::reloc::locking::LockContext;
 use s3lite_xl_storage::cmd::MetaTarget;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

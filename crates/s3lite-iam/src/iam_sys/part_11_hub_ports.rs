@@ -14,13 +14,18 @@ use s3lite_ports::hubs::iam::{
     PolicyEntityQueries, RequestAuthorizer, ServiceAccountAdministration, TemporaryCredentials,
     UserAdministration,
 };
-use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::{
     AppState, BucketMetadataRegistry, BucketPolicyQueries, BucketQuotaQueries, IamRevisionProtocol,
     peer_iam_revisions,
 };
 use s3lite_service_core::cmd::hub_ports::{
     IamAccountPeerBroadcast, IamPeerBroadcast, SiteReplicationStartup, TierConfigReloading,
+};
+use s3lite_types::reloc::iam::{
+    IAMUserType, MappedPolicy, NewServiceAccountOpts, PolicyDoc, UpdateServiceAccountOpts,
+    UserIdentity, UsersSysType, snapshot,
 };
 use base64::Engine as _;
 use crate::ReaderPtr as _;

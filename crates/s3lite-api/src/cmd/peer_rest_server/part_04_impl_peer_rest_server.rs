@@ -5,19 +5,25 @@ use crate::cmd::admin_handlers::should_trace;
 use crate::cmd::peer_rest_server::part_01_peer_block_on::PeerRESTServer;
 use crate::cmd::peer_rest_server::part_03_impl_peer_rest_server::{SignalError, waiting_drives_node};
 use s3lite_erasure::cmd::ReadAt;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::hubs::iam::IamLifecycle;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_rpc_client::cmd::peer_rest_client::ADMIN_TYPES_BG_HEAL_STATE;
+use s3lite_rpc_proto::cmd::{
+    PEER_REST_EXEC_AT, PEER_REST_SIGNAL, PEER_REST_START_REBALANCE, PEER_REST_SUB_SYS,
+    PEER_REST_UPLOAD_ID, RESTART_UPDATE_DELAY,
+};
 use s3lite_services::cmd::{
     AuthPorts, BucketEncryptionQueries, BucketMetadataRegistry, BucketMetadataStore,
     BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
     ConfigApplier, LifecycleSysHandle, PoolAdministrationHandle, PoolDecommissionControl,
     PoolInventory, PoolRebalanceControl, PoolRebalanceRunner, PoolTopologyBroadcast,
     ReplicationStatsReports, SiteReplicationStartup, SrDepsPorts, TierConfigReloading,
-    get_valid_config_with, pool_administration,
+    get_valid_config_with, peers_log_if, pool_administration,
 };
+use s3lite_types::domain::types::typed_errors::PeerError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

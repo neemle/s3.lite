@@ -8,6 +8,7 @@ use s3lite_service_core::cmd::{
     new_ilm_incomplete_stats,
 };
 use s3lite_service_core::cmd::pools_types::{DeleteAllError, LifecycleError};
+use s3lite_types::cmd::{EndpointsListExt, InsufficientReadQuorum, InsufficientWriteQuorum, ObjectInfo};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

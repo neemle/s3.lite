@@ -5,6 +5,8 @@ use crate::cmd::bucket_stats::{
     BucketReplicationStat, BucketReplicationStats, BucketStats, BucketStatsMap, RMetricName,
     ReplQNodeStats, ReplicationLatency, ReplicationQueueStats,
 };
+use crate::prelude::Result;
+use crate::reloc::usage_cache::msgp;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

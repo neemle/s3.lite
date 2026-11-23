@@ -3,7 +3,7 @@ use super::fixture::TestServer;
 use s3lite_services::admin_types;
 use s3lite_ports::cmd::object_api_interface::{MakeBucketOptions, ObjectOptions};
 use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_service_core::cmd::ObjectIO;
 use s3lite_types::cmd::is_err_object_not_found;
 use base64::Engine as _;

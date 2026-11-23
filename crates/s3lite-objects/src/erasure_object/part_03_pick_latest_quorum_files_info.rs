@@ -5,12 +5,18 @@ use s3lite_erasure::cmd::{
     OBJECT_OP_IGNORED_ERRS, count_errs, list_online_disks, object_quorum_from_meta,
     pick_valid_file_info, reduce_read_quorum_errs,
 };
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::objnames::decode_dir_object;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_service_core::cmd::is_err;
 use s3lite_types::cmd::{
     FileInfo, FileInfoRequest, InsufficientReadQuorum, RQ_INCONSISTENT_META, RawFileInfo, XlMetaV2,
     XlMetaV2ShallowVersion, merge_xlv2_versions,
 };
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::erasure_errors::ErasureError;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_xl_storage::cmd::mod_time;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

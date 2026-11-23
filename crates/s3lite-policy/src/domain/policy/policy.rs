@@ -1,12 +1,11 @@
 //! Policy and Args: evaluation, merging and parsing of IAM policies (policy.go).
-use crate::domain::policy::Action;
 use anyhow::anyhow;
 use crate::domain::policy::{policy, resource, statement};
 use crate::domain::policy::constants_gen::default_policies;
 use crate::domain::policy::decode::{DocumentDecoder, policy_from_json, policy_from_node};
 use crate::domain::policy::gojson::{Dec, Node, decode_first, unmarshal_node};
 use crate::domain::policy::statement::Statement;
-use crate::domain::policy::types::{ALLOW, DENY, ID, errorf};
+use crate::domain::policy::types::{ALLOW, Action, DENY, ID, errorf};
 use crate::prelude::Result;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};

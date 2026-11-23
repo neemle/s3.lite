@@ -4,6 +4,8 @@ use crate::cmd::storage_datatypes::part_01_delete_options::{DeleteOptions, FileI
 use crate::cmd::xl_storage_format_v1::{ErasureInfo, ObjectPartInfo};
 use crate::reloc::erasure::{ERASURE_ALGORITHM, hash_order};
 use crate::reloc::misc::BLOCK_SIZE_V2;
+use crate::reloc::replication::equals;
+use crate::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

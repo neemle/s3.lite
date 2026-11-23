@@ -3,6 +3,7 @@ use crate::cmd::admin_handlers::part_07_impl_admin_api_handlers::{extract_trace_
 use crate::cmd::admin_router::AdminAPIHandlers;
 use s3lite_rpc_client::cmd::peer_rest_client::new_peer_rest_clients;
 use s3lite_services::cmd::{LifecycleSysHandle, LogSubscription, check_admin_request_auth_with, rpc_host_of};
+use s3lite_types::reloc::api_errors::{ERR_INTERNAL_ERROR, ERR_INVALID_REQUEST, ERR_NONE};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

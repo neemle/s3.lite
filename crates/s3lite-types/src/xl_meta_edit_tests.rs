@@ -1,6 +1,7 @@
 //! Changing a loaded xl.meta: deleting a version in all the ways the object layer asks for, updating an object version,
 //! the free versions that track tiered content, and the data directories that versions share.
 use crate::cmd::storage_datatypes::FileInfo;
+use crate::cmd::storage_errors::StorageError;
 use crate::cmd::xl_storage_format_v1::{ErasureInfo, ObjectPartInfo, StatInfo, XlMetaV1Object};
 use crate::cmd::xl_storage_format_v2::{
     FileInfoRequest, LEGACY_TYPE, META_TIER_NAME, META_TIER_STATUS, OBJECT_TYPE, VersionType,

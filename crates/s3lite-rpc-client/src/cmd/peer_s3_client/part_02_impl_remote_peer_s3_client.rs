@@ -13,6 +13,9 @@ use s3lite_rpc_proto::cmd::peer_s3_common::{
     PEER_S3_BUCKET, PEER_S3_BUCKET_DELETED, PEER_S3_BUCKET_DRY_RUN, PEER_S3_BUCKET_FORCE_CREATE,
     PEER_S3_BUCKET_FORCE_DELETE,
 };
+use s3lite_types::cmd::BucketInfo;
+use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_types::cmd::endpoint::Node;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

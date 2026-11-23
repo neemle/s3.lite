@@ -14,6 +14,7 @@ use s3lite_types::cmd::setup_type::{
     GLOBAL_SRV_MODE_DIST_ERASURE, GLOBAL_SRV_MODE_ERASURE, GLOBAL_SRV_MODE_ERASURE_SD,
     GLOBAL_SRV_MODE_FS,
 };
+use s3lite_types::reloc::usage::ObjectV;
 use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

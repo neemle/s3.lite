@@ -3,10 +3,10 @@
 
 use crate::ilm_ports::IlmSlots;
 use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_service_core::cmd::{BucketConfigUpdates, BucketVersioningQueries, ObjectDeleter};
+use s3lite_service_core::cmd::{BucketConfigUpdates, BucketVersioningQueries, ObjectDeleter, ilm};
 use s3lite_service_core::cmd::hub_ports::{
-    LifecycleSysHandle, PoolsMaintenance, RemoteTargetAdministration, ReplicationStatsUpdates,
-    TierLookup,
+    HostPorts, LifecycleSysHandle, PoolsMaintenance, RemoteTargetAdministration,
+    ReplicationStatsUpdates, TierLookup,
 };
 use s3lite_types::cmd::EndpointsListExt;
 use base64::Engine as _;

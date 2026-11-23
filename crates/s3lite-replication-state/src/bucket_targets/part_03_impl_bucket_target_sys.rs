@@ -6,6 +6,8 @@ use crate::bucket_targets::part_01_default_health_check_duration::{
 use crate::bucket_targets::part_05_health_probe::HealthClient;
 use crate::replication_state_slots::ReplicationStateSlots;
 use s3lite_erasure::cmd::TIME_SENTINEL;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{
     AppState, BucketMetadata, BucketMetadataRefresh, BucketMetadataRegistry,
@@ -17,6 +19,7 @@ use s3lite_service_core::cmd::hub_ports::{
 use s3lite_service_core::cmd::logging::repl_log_if;
 use s3lite_service_core::cmd::replication_types::{TargetClient, get_replication_config};
 use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::reloc::misc::must_get_uuid;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

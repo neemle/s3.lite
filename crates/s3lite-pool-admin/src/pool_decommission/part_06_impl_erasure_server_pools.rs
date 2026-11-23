@@ -5,17 +5,20 @@ use s3lite_pools::erasure_server_pool_decom::PoolMeta;
 use s3lite_pools::pool_admin_types::PoolSpaceInfo;
 use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
 use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::{
     AuditLogOptions, BucketMetadataStore, PoolOpError, audit_log_internal, buckets,
     get_total_usable_capacity, get_total_usable_capacity_free,
 };
 use s3lite_service_core::cmd::hub_ports::{
-    ClusterStorageInfo, PoolDecommissionControl, PoolInventory, PoolTopologyBroadcast,
+    ClusterStorageInfo, HostPorts, PoolDecommissionControl, PoolInventory, PoolTopologyBroadcast,
     TierConfigEditing,
 };
 use s3lite_service_core::cmd::pools_types::{DecomBucketInfo, PoolDecommissionInfo, PoolStatus};
 use s3lite_sets::HealingTrackerPersist;
 use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::reloc::misc::{BUCKET_META_PREFIX, SYS_CONFIG_PREFIX};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

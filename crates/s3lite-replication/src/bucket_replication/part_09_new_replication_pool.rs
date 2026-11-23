@@ -10,10 +10,14 @@ use crate::bucket_replication::part_12_impl_replication_config::newresyncer;
 use s3lite_iam::{BatchPolicySnapshotHandle, IamStoreSlots};
 use s3lite_ilm::ExpiryOp;
 use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_replication_state::bucket_replication_stats::ReplicationStats;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::AppState;
-use s3lite_service_core::cmd::hub_ports::ReplicationWorkers;
+use s3lite_service_core::cmd::hub_ports::{
+    LARGE_WORKER_COUNT, ReplicationPoolOpts, ReplicationWorkers, WORKER_MAX_LIMIT,
+};
+use s3lite_service_core::cmd::logging::bug_log_if;
 use s3lite_types::cmd::ReplicateObjectInfo;
 use base64::Engine as _;
 use crate::ReaderPtr as _;

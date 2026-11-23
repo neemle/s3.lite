@@ -5,6 +5,10 @@ use s3lite_bucket_types::bucket_meta_ports::{
     BucketEncryptionQueries, BucketMetadataRegistry, BucketMetadataStore, BucketObjectLockQueries,
     BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
 };
+use s3lite_kernel::domain::kernel::metaprefix::has_internal_prefix;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_types::cmd::HTTPRangeSpecMethods;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

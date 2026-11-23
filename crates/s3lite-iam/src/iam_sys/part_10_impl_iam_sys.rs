@@ -3,10 +3,12 @@ use crate::iam_sys::part_01_users_sys_type::IAMSys;
 use s3lite_batch::batch_policy_port::IamBatchSlots;
 use s3lite_iam_store::auth_ports::AuthPorts;
 use s3lite_iam_store::iam_store::IAMStoreSys;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::hubs::iam::{CredentialLookup, IdentityProviderSettings, PolicyAssignment, RequestAuthorizer};
 use s3lite_service_core::cmd::{AuthCtx, BucketPolicyQueries, IamHandle, iam};
 use s3lite_service_core::cmd::hub_ports::HubAny;
 use s3lite_service_core::cmd::logging::{auth_z_log_if, iam_log_if};
+use s3lite_types::reloc::iam::{SRV_USERS_SYS_TYPE, UsersSysType};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;
@@ -38,7 +40,6 @@ use std::sync::atomic::AtomicU64;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use tokio_util::sync::CancellationToken;
 use crate::pkg::policy;
-use s3lite_types::reloc::iam::{SRV_USERS_SYS_TYPE, UsersSysType};
 
 impl IAMSys {
     // GetCombinedPolicy returns a combined policy combining all policies

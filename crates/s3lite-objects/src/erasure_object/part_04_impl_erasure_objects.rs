@@ -11,16 +11,21 @@ use s3lite_erasure::cmd::{
     object_quorum_from_meta, pick_valid_file_info, reduce_read_quorum_errs,
 };
 use s3lite_heal::mrf::MrfQueue;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::{StorageAPI, StoragePath, VersionLoc};
-use s3lite_service_core::cmd::{BucketMetadataRegistry, HostDecrypter};
+use s3lite_service_core::cmd::{BucketMetadataRegistry, HostDecrypter, is_err, lookup};
 use s3lite_service_core::cmd::heal_types::PartialOperation;
 use s3lite_service_core::cmd::hub_ports::TierLookup;
+use s3lite_service_core::cmd::logging::storage_log_once_if;
 use s3lite_types::cmd::{
     FileInfo, HTTPRangeSpecMethods, InsufficientReadQuorum, ObjectInfo, RQ_INCONSISTENT_META,
     RawFileInfo, to_object_err,
 };
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::reloc::xl_consts::ReadOptions;
 use s3lite_xl_storage::cmd::mod_time;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

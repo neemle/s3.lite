@@ -594,6 +594,11 @@ use s3lite_logger::internal::store::Store as _;
 
 mod erasure_logic {
     use crate::cmd::httprange::HTTPRangeSpecMethods;
+use crate::cmd::storage_datatypes::{
+    CHECK_PART_DISK_NOT_FOUND, CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND,
+    CHECK_PART_SUCCESS, CHECK_PART_UNKNOWN, CHECK_PART_VOLUME_NOT_FOUND,
+};
+use crate::cmd::storage_errors::StorageError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

@@ -3,6 +3,8 @@ use crate::site_replication::part_01_macro_sentinel::{
     ERR_SR_RESYNC_CANCELED, ERR_SR_RESYNC_STARTED, ERR_SR_RESYNC_TO_SELF, SiteReplicationSys,
 };
 use crate::sr_deps_ports::SrDepsPorts;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
@@ -26,6 +28,7 @@ use s3lite_service_core::cmd::site_replication_types::{
 };
 use s3lite_types::cmd::{BucketInfo, HTTPRangeSpecMethods};
 use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_types::reloc::misc::must_get_uuid;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

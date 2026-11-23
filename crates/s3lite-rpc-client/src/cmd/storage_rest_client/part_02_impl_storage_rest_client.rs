@@ -17,6 +17,14 @@ use s3lite_rpc_proto::cmd::{
     STORAGE_REST_LENGTH, STORAGE_REST_METHOD_APPEND_FILE, STORAGE_REST_METHOD_CREATE_FILE,
     STORAGE_REST_ORIG_VOLUME, STORAGE_REST_VOLUME,
 };
+use s3lite_types::cmd::{
+    DeleteVersionHandlerParams, DiskInfo, DiskInfoOptions, FileInfo, HTTPRangeSpecMethods,
+    MetadataHandlerParams, UpdateMetadataOpts, VolInfo, endpoint,
+};
+use s3lite_types::cmd::endpoint::Endpoint;
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::reloc::usage_cache::{DataUsageCache, DataUsageEntry};
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

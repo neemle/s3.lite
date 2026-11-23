@@ -3,6 +3,7 @@
 use crate::cmd::app_state::iam_hub::IamHandle;
 use crate::cmd::hub_ports::RequestAuthHandle;
 use s3lite_host_ports::hub_any::HubAny;
+use s3lite_state::Svc;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

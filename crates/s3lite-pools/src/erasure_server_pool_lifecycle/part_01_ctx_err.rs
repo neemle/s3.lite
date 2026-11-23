@@ -3,8 +3,11 @@ use crate::erasure_server_pool_lifecycle::part_02_authoritative_history::authori
 use s3lite_objects::erasure::ErasureObjects;
 use s3lite_objects::erasure_object::read_all_raw_file_info;
 use s3lite_objects::object_version_revision::VersionQuorum;
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_types::cmd::{EndpointsListExt, FileInfo, RawFileInfo, XlMetaV2, XlMetaV2ShallowVersion, to_object_err};
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::erasure_errors::ErasureError;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

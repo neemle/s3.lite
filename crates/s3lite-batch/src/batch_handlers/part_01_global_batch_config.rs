@@ -12,7 +12,7 @@ use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{
     BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries,
-    BucketQuotaQueries, BucketVersioningQueries, buckets, mode_key,
+    BucketQuotaQueries, BucketVersioningQueries, buckets, mode_key, notify,
 };
 use s3lite_service_core::cmd::hub_ports::{
     LifecycleSysHandle, NotificationRules, PoolDecommissionControl, RemoteTargetAdministration,

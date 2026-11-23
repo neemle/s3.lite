@@ -2,6 +2,7 @@
 use crate::cmd::admin_router::AdminAPIHandlers;
 use crate::cmd::rebalance_admin::rebalance_status;
 use s3lite_etcd::cmd::ConfigError;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
@@ -12,6 +13,9 @@ use s3lite_services::cmd::{
 };
 use s3lite_types::cmd::endpoint;
 use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_types::reloc::api_errors::{
+    ERR_ADMIN_REBALANCE_ALREADY_STARTED, ERR_ADMIN_REBALANCE_NOT_STARTED, ERR_NOT_IMPLEMENTED,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

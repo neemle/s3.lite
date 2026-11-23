@@ -5,16 +5,22 @@ use crate::object_version_revision::{RevisionKey, VersionQuorum, version_revisio
 use crate::restore_generation_key::{RESTORE_FIELD_KEYS, RestoreGeneration, Revision, restore_neutral_revision};
 use s3lite_erasure::cmd::{shuffle_disks_and_parts_metadata, write_unique_file_info};
 use s3lite_ports::cmd::object_api_interface::{ObjectOptions, TransitionOptions};
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{BucketMetadataRegistry, HostDecrypter};
 use s3lite_service_core::cmd::hub_ports::NotificationTargets;
+use s3lite_service_core::cmd::logging::storage_log_if;
 use s3lite_types::cmd::{
     FileInfo, FileInfoOpts, ObjectInfo, RawFileInfo, XlMetaV2, XlMetaV2ShallowVersion,
     get_file_info, is_err_bucket_not_found, is_err_method_not_allowed, is_err_object_not_found,
     is_err_version_not_found, to_object_err,
 };
 use s3lite_types::cmd::restore_attempt::{RESTORE_ATTEMPT_KEY, RestoreAttempt, RestoreError, restore_version_id};
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::erasure_errors::ErasureError;
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::reloc::ilm::{RestoreObjectRequest, parse_restore_obj_status};
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_xl_storage::cmd::MetaTarget;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

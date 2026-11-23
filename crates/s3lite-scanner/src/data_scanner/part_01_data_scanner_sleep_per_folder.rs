@@ -1,7 +1,9 @@
 use crate::data_usage_cache::DataUsageCacheIO;
+use s3lite_ports::ports::locking::RWLocker;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{heal, scanner};
-use s3lite_service_core::cmd::hub_ports::PoolsMaintenance;
+use s3lite_service_core::cmd::hub_ports::{HostPorts, PoolsMaintenance};
 use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

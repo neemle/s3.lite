@@ -4,11 +4,14 @@ use crate::cmd::admin_handlers::part_09_get_pools_info::get_server_info;
 use crate::cmd::admin_handlers::part_10_fetch_health_info::fetch_health_info;
 use crate::cmd::admin_router::AdminAPIHandlers;
 use s3lite_kernel::domain::kernel::dynamic_timeouts::new_dynamic_timeout;
+use s3lite_ports::ports::locking::RWLocker;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_rpc_proto::cmd::PEER_REST_METRICS;
 use s3lite_services::cmd::{
-    AuthPorts, KmsAccess, NotificationTargets, PoolDecommissionControl, ReplicationStateSlots,
-    SiteReplicationDiagnostics, TlsMaterial, cfg, kms_log_if, metrics, rt,
+    AuthPorts, HostPorts, KmsAccess, NotificationTargets, PoolDecommissionControl,
+    ReplicationStateSlots, SiteReplicationDiagnostics, TlsMaterial, cfg, kms_log_if, metrics,
+    notify, rt,
 };
 use s3lite_types::cmd::{HTTPRangeSpecMethods, endpoint};
 use base64::Engine as _;

@@ -1,9 +1,9 @@
 //! Bucket policies: statements with principals, evaluation, validation and parsing.
 use crate::common::{bool_func, cv, resource_strings};
 use s3lite_policy::domain::policy::{
-    ALLOW, ActionSet, BPStatement, BucketPolicy, BucketPolicyArgs, DENY, Effect, GET_OBJECT_ACTION,
-    ID, LIST_BUCKET_ACTION, PUT_OBJECT_ACTION, Principal, ResourceSet, condition, new_action_set,
-    new_principal, parse_bucket_policy_config,
+    ALLOW, Action, ActionSet, BPStatement, BucketPolicy, BucketPolicyArgs, DENY, Effect,
+    GET_OBJECT_ACTION, ID, LIST_BUCKET_ACTION, PUT_OBJECT_ACTION, Principal, ResourceSet,
+    condition, new_action_set, new_principal, parse_bucket_policy_config,
 };
 use base64::Engine as _;
 use std::fmt::Write as _;

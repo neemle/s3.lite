@@ -3,9 +3,13 @@ use crate::iam_etcd_store::part_01_default_context_timeout::IAMEtcdStore;
 use s3lite_etcd::cmd::Options;
 use s3lite_ports::cmd::iam_cache::{IamCache, IamMappingLoader};
 use s3lite_ports::hubs::iam::{IamGroupReload, IamSecretKeys, PolicyEntityQueries};
-use s3lite_ports::ports::iam::{IAMStorageAPI, IamConfigWatcher};
+use s3lite_ports::ports::iam::{IAMStorageAPI, IamConfigWatcher, MappedPolicyKey};
 use s3lite_service_core::cmd::hub_ports::IamAccountPeerBroadcast;
 use s3lite_service_core::cmd::logging::iam_log_if;
+use s3lite_types::reloc::iam::{
+    GroupInfo, IAMUserType, IamRevisionIndex, IamStorageWatcher, IamWatchEvent, MappedPolicyMap,
+    PolicyDoc, UserIdentity, UsersSysType,
+};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

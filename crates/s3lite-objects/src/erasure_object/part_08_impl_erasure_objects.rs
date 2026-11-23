@@ -8,8 +8,9 @@ use crate::restore_generation::VersionRef;
 use s3lite_ilm::restored_copy_expires;
 use s3lite_ilm::ilm_ports::IlmSlots;
 use s3lite_ilm::lifecycle_actions::eval_action_from_lifecycle;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{
@@ -23,9 +24,11 @@ use s3lite_service_core::cmd::hub_ports::{
 use s3lite_service_core::cmd::pools_types::LifecycleError;
 use s3lite_service_core::cmd::replication_types::get_replication_config;
 use s3lite_types::cmd::{
-    FileInfo, InsufficientReadQuorum, ObjectInfo, is_err_object_not_found,
+    FileInfo, InsufficientReadQuorum, InsufficientWriteQuorum, ObjectInfo, is_err_object_not_found,
     is_err_version_not_found, to_object_err,
 };
+use s3lite_types::reloc::misc::must_get_uuid;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

@@ -19,6 +19,7 @@ use anyhow::Error;
 use s3lite_bucket_meta::{BucketMetadataSys, lifecycle_delete_config, load_bucket_metadata};
 use s3lite_bucket_meta::bucket_metadata_sys::new_bucket_metadata_sys;
 use s3lite_bucket_meta::bucket_quota::enforce_bucket_quota_hard;
+use s3lite_config_svc::config;
 use s3lite_etcd::cmd::ConfigError;
 use s3lite_iam::{AuthPorts, IamStoreSlots};
 use s3lite_pools::{HealingTrackerPersist, erasure};

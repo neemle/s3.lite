@@ -3,8 +3,9 @@ use s3lite_ports::ports::locking::RWLocker;
 use crate::erasure_server_pool::part_01_macro_method_value::ErasureServerPools;
 use crate::erasure_server_pool_consistency::absent_object_error;
 use crate::pool_admin_types::RebalanceError;
+use s3lite_kernel::domain::kernel::objnames::encode_dir_object;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_service_core::cmd::{
     ObjRef, ObjectDeleter, ObjectIO, VeeamHost, check_del_obj_args, check_get_obj_args,
     check_put_object_args, veeam_sosapi_head_object,
@@ -14,6 +15,8 @@ use s3lite_types::cmd::{
     ObjectInfo, is_err_object_not_found, is_err_version_not_found, object_info_of_err,
     with_object_info,
 };
+use s3lite_types::reloc::locking::LockContext;
+use s3lite_types::reloc::readers::PutObjReader;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

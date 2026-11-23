@@ -1,5 +1,6 @@
 //! A whole xl.meta: versions added, found, listed, written and loaded back, in the current layout and in the older ones,
 //! and what a damaged file does.
+use crate::cmd::storage_errors::StorageError;
 use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
 use crate::cmd::xl_storage_format_v2::{
     OBJECT_TYPE, XL_FLAG_FREE_VERSION, XL_HEADER, XL_META_VERSION, XlMetaV2, XlMetaV2Version,

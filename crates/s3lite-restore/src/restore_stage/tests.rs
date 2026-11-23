@@ -8,6 +8,7 @@ use s3lite_objects::restore_generation_key::RESTORE_FIELD_KEYS;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::HTTPRangeSpecMethods;
 use s3lite_types::cmd::restore_attempt::RestoreError;
+use s3lite_types::reloc::ilm::completed_restore_obj;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

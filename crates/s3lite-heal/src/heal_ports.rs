@@ -5,6 +5,7 @@ use crate::lowered::{
     AllHealState, HealRoutine, HealSequence, MrfState, background_heal_state, new_heal_routine,
     new_heal_state, new_mrf_state,
 };
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_service_core::admin_types;
 use s3lite_service_core::cmd::{AppState, heal};
 use s3lite_service_core::cmd::heal_types::BackgroundHealView;

@@ -12,7 +12,7 @@ use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{
     AuthPorts, BucketMetadataRegistry, BucketReplicationSources, DataUsageCacheIO, EncryptionError,
     IamStoreSlots, KmsAccess, ObjectDeleter, PoolDecommissionControl, SrDepsPorts,
-    TierConfigEditing, buckets, service,
+    TierConfigEditing, buckets, notification, service,
 };
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

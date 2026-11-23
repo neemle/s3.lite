@@ -23,6 +23,8 @@ use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::BucketMetadataStore;
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
+use s3lite_types::cmd::{InsufficientReadQuorum, MultipartInfo, SlowDown};
+use s3lite_types::cmd::storage_errors::StorageError;
 use std::time::Duration;
 
 async fn scan_as(set: &DriveSet, ctx: &Ctx, bucket: &str) -> Result<Vec<MultipartInfo>> {

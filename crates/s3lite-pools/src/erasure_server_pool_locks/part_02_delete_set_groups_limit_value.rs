@@ -4,8 +4,10 @@ use crate::erasure_server_pool_locks::part_01_ctx_err::{NsLockRequest, get_ns_lo
 use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
 use s3lite_objects::erasure::ErasureObjects;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::batch;
 use s3lite_service_core::cmd::hub_ports::TierConfigEditing;
+use s3lite_types::reloc::usage::{DeletedObject, ObjectToDelete};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

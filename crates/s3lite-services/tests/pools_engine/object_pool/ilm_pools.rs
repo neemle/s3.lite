@@ -1,11 +1,12 @@
 //! Lifecycle rules evaluated over the versions an object has in all pools: which expiry applies, and what a data movement
 //! leaves to the expiry instead of moving.
 use super::fixture::{TestServer, put_reader};
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_pools::HealingTrackerPersist;
 use s3lite_pools::erasure_server_pool_lifecycle::{MigrationHistory, recheck_read_expiry};
 use s3lite_ports::cmd::object_api_interface::{ExpirationOptions, MakeBucketOptions, ObjectOptions, TransitionOptions};
 use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_replication::ActiveWorkerStatUpdate;
 use s3lite_service_core::cmd::{BUCKET_LIFECYCLE_CONFIG, BucketConfigUpdates, ObjectIO};
 use s3lite_service_core::cmd::hub_ports::ReplicationStatsUpdates;

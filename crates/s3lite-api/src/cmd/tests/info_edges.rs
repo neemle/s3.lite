@@ -9,6 +9,7 @@ use crate::cmd::admin_handlers::{
     parse_metrics_params,
 };
 use crate::cmd::peer_rest_server::reply;
+use s3lite_ports::ports::locking::RWLocker;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;

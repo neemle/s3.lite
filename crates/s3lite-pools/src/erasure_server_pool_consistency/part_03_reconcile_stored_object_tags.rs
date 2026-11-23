@@ -2,16 +2,22 @@
 use crate::erasure_server_pool::ErasureServerPools;
 use crate::erasure_server_pool_consistency::part_02_impl_erasure_server_pools::merged_pool_object_info;
 use crate::erasure_server_pool_migration::migration_version_key;
+use s3lite_kernel::domain::kernel::objnames::decode_dir_object;
 use s3lite_ports::cmd::engine_vocab::ObjectLockState;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::ObjectRef;
-use s3lite_service_core::cmd::{ObjectDeleter, PoolObjInfo, batch, refuse_locked_marker_overwrite};
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
+use s3lite_service_core::cmd::{ObjectDeleter, PoolObjInfo, batch, lookup, refuse_locked_marker_overwrite};
 use s3lite_service_core::cmd::hub_ports::PoolDecommissionControl;
 use s3lite_service_core::cmd::pools_types::LifecycleError;
 use s3lite_types::cmd::{
-    ObjectInfo, PreConditionFailed, is_err_object_not_found, is_err_read_quorum,
-    is_err_version_not_found, to_object_err,
+    InsufficientWriteQuorum, ObjectInfo, PreConditionFailed, is_err_object_not_found,
+    is_err_read_quorum, is_err_version_not_found, to_object_err,
 };
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::reloc::replication::ReplicationState;
+use s3lite_types::reloc::usage::{DeletedObject, ObjectToDelete};
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

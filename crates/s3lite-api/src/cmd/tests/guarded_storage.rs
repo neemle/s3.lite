@@ -8,6 +8,7 @@ use s3lite_services::cmd::{
     ReplicationStatsUpdates,
 };
 use s3lite_types::cmd::{DeleteOptions, FileInfo};
+use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -9,13 +9,22 @@ use crate::iam_store::part_10_updated_service_account_credentials::{
 };
 use s3lite_batch::ExpiryOp;
 use s3lite_batch::batch_policy_port::BatchPolicySnapshotHandle;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
+use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_ports::cmd::iam_cache::{IamCache, iam_replication_time};
 use s3lite_ports::hubs::iam::CredentialLookup;
 use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, TierConfigEditing};
 use s3lite_service_core::cmd::iam_support::CleanEntitiesQuery;
 use s3lite_service_core::cmd::iam_types::extract_jwt_claims;
 use s3lite_types::cmd::EndpointsListExt;
+use s3lite_types::domain::types::typed_errors::{IamError, RequestError};
+use s3lite_types::reloc::iam::{
+    IAM_CONFIG_PREFIX, MappedPolicy, MappedPolicyMap, REG_USER, STS_USER, SVC_USER,
+    UpdateServiceAccountOpts, UserIdentity, get_mapped_policy_path, get_user_identity_path,
+    new_user_identity, snapshot,
+};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;
@@ -51,10 +60,6 @@ use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use s3lite_ctx::Ctx;
 use crate::iam_store::part_08_impl_iam_store_sys::{NameDecoder, NamePredicate, decoded_name, passes};
-use s3lite_types::reloc::iam::{
-    IAM_CONFIG_PREFIX, MappedPolicy, UserIdentity, get_mapped_policy_path, get_user_identity_path,
-    new_user_identity,
-};
 
 /// How the mappings of users and groups are filtered and shown: which users and groups are listed, and how their
 /// names are decoded for the caller.

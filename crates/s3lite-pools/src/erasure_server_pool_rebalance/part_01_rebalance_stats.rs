@@ -3,6 +3,7 @@ use s3lite_time::Timestamp;
 use crate::erasure_server_pool::ErasureServerPools;
 use s3lite_etcd::cmd::ConfigError;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{
     BucketConfigUpdates, BucketMetadataStore, ObjectIO, buckets, read_config_with_metadata,

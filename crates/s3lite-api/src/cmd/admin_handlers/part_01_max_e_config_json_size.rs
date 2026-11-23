@@ -2,6 +2,7 @@
 use crate::cmd::admin_router::AdminAPIHandlers;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_services::cmd::{AuthPorts, ServiceSignal, life};
+use s3lite_types::reloc::api_errors::ERR_METHOD_NOT_ALLOWED;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

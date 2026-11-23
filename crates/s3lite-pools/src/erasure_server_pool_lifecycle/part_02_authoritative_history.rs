@@ -6,6 +6,7 @@ use crate::erasure_server_pool_lifecycle::part_03_lock_revisions_ordered::{
     lock_revisions_ordered, replication_states_agree,
 };
 use s3lite_ilm::ilm_ports::IlmSlots;
+use s3lite_kernel::domain::kernel::objnames::decode_dir_object;
 use s3lite_objects::expiry_lock_check::lifecycle_lock_state;
 use s3lite_objects::object_version_revision::{RevisionKey, version_revision};
 use s3lite_ports::cmd::engine_vocab::ObjectLockState;
@@ -19,6 +20,7 @@ use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsRe
 use s3lite_service_core::cmd::pools_types::LifecycleError;
 use s3lite_service_core::cmd::replication_types::get_replication_config;
 use s3lite_types::cmd::{FileInfo, ObjectInfo, XlMetaV2ShallowVersion, merge_xlv2_versions};
+use s3lite_types::domain::types::erasure_errors::ErasureError;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

@@ -5,6 +5,7 @@ use crate::cmd::cli::StartArgs;
 use crate::cmd::common_main::part_01_server_debug_log::new_config_dir;
 use crate::cmd::server_main::{merge_server_ctxt_from_config_file, server_cmd_args};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::hostaddr::GLOBAL_DNS_CACHE;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{
@@ -15,6 +16,8 @@ use s3lite_services::cmd::{
     mkdir_all_ignore_perm, scanner,
 };
 use s3lite_types::cmd::{ENV_ERASURE_SET_DRIVE_COUNT, HTTPRangeSpecMethods, merge_disks_layout_from_args};
+use s3lite_types::reloc::hostnet::must_split_host_port;
+use s3lite_types::reloc::layout::ServerCtxt;
 use s3lite_xl_storage::cmd::open;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;

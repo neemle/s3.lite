@@ -11,6 +11,7 @@ use s3lite_services::cmd::{
     read_server_config_with, save_server_config_history_with, save_server_config_with,
     validate_config,
 };
+use s3lite_types::reloc::api_errors::{ERR_ADMIN_CONFIG_BAD_JSON, ERR_INVALID_REQUEST};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

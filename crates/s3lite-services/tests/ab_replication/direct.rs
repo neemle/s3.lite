@@ -22,6 +22,7 @@ use s3lite_batch::batch_retry::BatchActor;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{AppState, AuthCtx};
+use s3lite_types::cmd::{ObjectInfo, is_err_object_not_found};
 use s3lite_ctx::Ctx;
 use s3lite_services::cmd::batch_handlers::replication_run::{RemoteEndpoint, ReplicationEnv};
 use s3lite_services::internal::bucket::replication::VersionPurgeStatusType;

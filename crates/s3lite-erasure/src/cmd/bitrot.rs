@@ -4,6 +4,8 @@ use crate::cmd::bitrot_streaming::{ShardReadSpec, ShardWriter, new_streaming_bit
 use crate::cmd::bitrot_whole::new_whole_bitrot_reader;
 use crate::cmd::erasure_coding::default_byte_pool;
 use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::reloc::erasure::{BLAKE2B512, BitrotAlgorithm, HIGHWAY_HASH256, HIGHWAY_HASH256_S, SHA256};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

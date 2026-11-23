@@ -9,6 +9,7 @@ use crate::cmd::peer_rest_client::part_01_as_requester::{
 use crate::env::RpcClientHost;
 use crate::logging::{bug_log_if, peers_log_if};
 use s3lite_rpc_proto::cmd::{PEER_REST_LOG_MASK, PEER_REST_START_REBALANCE, PEER_REST_UPLOAD_ID};
+use s3lite_types::cmd::endpoint::EndpointServerPools;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

@@ -2,13 +2,15 @@
 use crate::bucket_replication::part_01_throttle_deadline::{mark_offline_when_down, send_not_tracked};
 use crate::bucket_replication::part_03_replicate_delete_to_target::{get_copy_obj_metadata, target_lacks_version};
 use crate::bucket_replication::part_04_replicate_none::{REPLICATE_ALL, REPLICATE_NONE, ReplicaComparison};
-use s3lite_service_core::cmd::{AppState, BucketMetadataStore, object_err_view, parse_rfc3339_nano};
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_service_core::cmd::{AppState, BucketMetadataStore, ErrorCodeMapExt, object_err_view, parse_rfc3339_nano};
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
 use s3lite_service_core::cmd::logging::repl_log_if;
 use s3lite_service_core::cmd::replication_types::{
     CaseInsensitiveMap, ReplicationAction, TargetClient, replication_tagging_timestamp,
 };
 use s3lite_types::cmd::{ObjectInfo, ReplicateObjectInfo, is_err_method_not_allowed};
+use s3lite_types::reloc::api_errors::{ERROR_CODES, ERR_SSE_ENCRYPTED_OBJECT};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

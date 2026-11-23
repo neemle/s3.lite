@@ -6,6 +6,7 @@ use s3lite_replication_state::replication_state_slots::ReplicationStateSlots;
 use s3lite_service_core::cmd::hub_ports::{NotificationTargets, TierLookup};
 use s3lite_service_core::cmd::replication_types::{ReplicatedTargetInfo, ReplicationAction};
 use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::reloc::replication::VersionPurgeStatusType;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

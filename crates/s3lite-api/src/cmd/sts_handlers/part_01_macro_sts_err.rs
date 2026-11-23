@@ -5,9 +5,14 @@ use crate::cmd::sts_handlers::part_02_new_stsldap_login_key_limiter_set::new_sts
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{
     AppState, AuthCtx, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
-    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, LifecycleSysHandle,
-    ReplicationStatsReports, SIGN_V4_ALGORITHM, TOKEN_REVOKE_TYPE_CLAIM,
+    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, HostPorts,
+    LifecycleSysHandle, ReplicationStatsReports, SIGN_V4_ALGORITHM, TOKEN_REVOKE_TYPE_CLAIM,
     parse_session_policy_strict_bytes,
+};
+use s3lite_types::domain::types::typed_errors::IamError;
+use s3lite_types::reloc::api_errors::{
+    APIErrorCode, ERR_ACCESS_KEY_DISABLED, ERR_INTERNAL_ERROR, ERR_INVALID_ACCESS_KEY_ID,
+    ERR_SERVER_NOT_INITIALIZED, ERR_SIGNATURE_DOES_NOT_MATCH,
 };
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

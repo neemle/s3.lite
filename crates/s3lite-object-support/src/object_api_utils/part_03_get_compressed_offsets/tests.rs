@@ -1,4 +1,5 @@
 //! Where a ranged read of a compressed object starts: which part, which compression block, which encrypted package.
+use s3lite_service_core::cmd::hub_ports::HostPorts;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

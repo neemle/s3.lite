@@ -5,9 +5,11 @@ use crate::erasure_server_pool_migration::migration_version_key;
 use s3lite_batch::batch_policy_port::BatchPolicySnapshotHandle;
 use s3lite_ilm::{ExpiryOp, ilm_expiry_not_done};
 use s3lite_ilm::ilm_ports::IlmSlots;
+use s3lite_kernel::domain::kernel::objnames::{decode_dir_object, encode_dir_object};
 use s3lite_objects::expiry_lock_check::lifecycle_lock_state;
 use s3lite_ports::cmd::engine_vocab::ObjectLockState;
 use s3lite_ports::cmd::object_api_interface::{ExpirationOptions, ObjectOptions};
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{
@@ -19,7 +21,9 @@ use s3lite_service_core::cmd::hub_ports::{
     ReplicationStatsUpdates,
 };
 use s3lite_service_core::cmd::pools_types::LifecycleError;
-use s3lite_types::cmd::{EndpointsListExt, ObjectInfo, is_err_read_quorum};
+use s3lite_types::cmd::{EndpointsListExt, InsufficientWriteQuorum, ObjectInfo, is_err_read_quorum};
+use s3lite_types::reloc::replication::{replication_statuses_map, version_purge_statuses_map};
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

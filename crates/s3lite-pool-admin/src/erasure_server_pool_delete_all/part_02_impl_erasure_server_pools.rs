@@ -6,6 +6,7 @@ use crate::erasure_server_pool_delete_all::part_01_ctx_err::{
     ErasureServerPoolsErasureServerPoolDeleteAll1, delete_all_approved,
 };
 use s3lite_erasure::cmd::{OBJECT_OP_IGNORED_ERRS, reduce_write_quorum_errs};
+use s3lite_kernel::domain::kernel::objnames::decode_dir_object;
 use s3lite_objects::delete_all_errors::err_delete_all_history_unavailable;
 use s3lite_objects::erasure::ErasureObjects;
 use s3lite_objects::erasure_object::read_all_raw_file_info;
@@ -13,7 +14,7 @@ use s3lite_pools::erasure_server_pool::ErasureServerPools;
 use s3lite_pools::erasure_server_pool_lifecycle::{LifecycleAllPools, UndecodableHistory};
 use s3lite_ports::cmd::engine_vocab::{DeleteAllResult, delete_all_version_id};
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::{DeleteVersionOpts, StorageAPI, StoragePath};
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{
@@ -24,9 +25,10 @@ use s3lite_service_core::cmd::heal_types::PartialOperation;
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports};
 use s3lite_service_core::cmd::pools_types::DeleteAllError;
 use s3lite_types::cmd::{
-    DeleteOptions, EndpointsListExt, FileInfo, NoDecrypter, ObjectInfo, RawFileInfo, XlMetaV2,
-    is_err_read_quorum, to_object_err,
+    DeleteOptions, EndpointsListExt, FileInfo, InsufficientWriteQuorum, NoDecrypter, ObjectInfo,
+    RawFileInfo, XlMetaV2, is_err_read_quorum, to_object_err,
 };
+use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

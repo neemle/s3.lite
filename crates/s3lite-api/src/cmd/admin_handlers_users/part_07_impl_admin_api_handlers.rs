@@ -15,11 +15,13 @@ use s3lite_services::cmd::{
     AuthPorts, BucketConfigDocuments, BucketEncryptionQueries, BucketMetadataStore,
     BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries, BucketReplicationSources,
     BucketVersioningQueries, ConfigStoreAccess, LifecycleSysHandle, ReplicationStatsReports,
-    SrDepsPorts, admin_log_if, buckets, get_condition_values, iam, load_prefix_usage_from_backend,
-    prefix_usage,
+    SrDepsPorts, admin_log_if, buckets, config, get_condition_values, iam, is_err_ignored,
+    load_prefix_usage_from_backend, prefix_usage,
 };
 use s3lite_types::cmd::BucketInfo;
 use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_types::domain::types::typed_errors::IamError;
+use s3lite_types::reloc::iam::new_mapped_policy;
 use s3lite_xl_storage::cmd::access;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

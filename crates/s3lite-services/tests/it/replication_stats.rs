@@ -5,6 +5,7 @@ use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_replication::{GET_OBJECT_API, HEAD_OBJECT_API};
 use s3lite_service_core::cmd::tiers;
 use s3lite_service_core::cmd::hub_ports::{ReplicationNodeQueueStats, ReplicationStatsReports};
+use s3lite_types::cmd::data_usage_utils::DataUsageInfo;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

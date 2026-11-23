@@ -7,6 +7,7 @@ use crate::pool_rebalance::part_04_impl_erasure_server_pools::{
     ErasureServerPoolsPoolRebalance4, REBALANCE_METRIC_REBALANCE_OBJECT,
     REBALANCE_METRIC_REBALANCE_REMOVE_OBJECT, audit_log_rebalance,
 };
+use s3lite_kernel::domain::kernel::objnames::encode_dir_object;
 use s3lite_metacache::cmd::MetaCacheEntry;
 use s3lite_objects::erasure::ErasureObjects;
 use s3lite_pools::erasure_server_pool::ErasureServerPools;
@@ -18,7 +19,7 @@ use s3lite_pools::erasure_server_pool_migration::{
 };
 use s3lite_pools::pool_admin_types::{RebalanceMetrics, VersionsSorter};
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{BucketConfigUpdates, BucketMetadataStore, ObjectDeleter, ObjectIO};
 use s3lite_service_core::cmd::hub_ports::{
@@ -28,6 +29,8 @@ use s3lite_service_core::cmd::logging::rebalance_log_if;
 use s3lite_service_core::cmd::pools_types::RebalSaveOpts;
 use s3lite_sets::erasure_sets::ErasureSets;
 use s3lite_types::cmd::{FileInfo, is_data_movement_superseded, is_err_object_not_found, is_err_version_not_found};
+use s3lite_types::reloc::ilm::LC_EVENT_SRC_REBAL;
+use s3lite_types::reloc::readers::GetObjectReader;
 use s3lite_xl_storage::cmd::open;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

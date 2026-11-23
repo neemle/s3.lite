@@ -5,17 +5,21 @@ use crate::erasure_server_pool::part_06_impl_erasure_server_pools::deletes_data;
 use crate::erasure_server_pool_consistency::DeleteBatch;
 use crate::erasure_server_pool_lifecycle::LifecycleAllPools;
 use crate::erasure_server_pool_locks::{ErasureSetsErasureServerPoolLocks1, SetsDelete};
+use s3lite_kernel::domain::kernel::objnames::{decode_dir_object, encode_dir_object};
 use s3lite_objects::delete_all_errors::err_delete_all_unsupported;
 use s3lite_ports::cmd::engine_vocab::ObjectLockState;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::CopySpec;
+use s3lite_ports::ports::locking::RWLocker;
+use s3lite_ports::ports::object::{CopySpec, ObjectLayer};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{
-    batch, check_copy_obj_args, check_del_obj_args, copy_rewrites_object_data, is_string_equal,
+    batch, check_copy_obj_args, check_del_obj_args, copy_rewrites_object_data, ilm,
+    is_string_equal,
 };
 use s3lite_service_core::cmd::hub_ports::{PoolDeleteAllVersions, PoolInventory, TierConfigEditing};
-use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::cmd::{HTTPRangeSpecMethods, InsufficientWriteQuorum};
+use s3lite_types::reloc::usage::{DeletedObject, ObjectToDelete};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

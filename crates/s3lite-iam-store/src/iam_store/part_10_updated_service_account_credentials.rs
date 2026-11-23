@@ -20,6 +20,11 @@ use s3lite_service_core::cmd::iam_support::{
 };
 use s3lite_service_core::cmd::iam_types::extract_jwt_claims;
 use s3lite_service_core::cmd::request_auth_types::get_claims_from_token_with_secret_with;
+use s3lite_types::domain::types::typed_errors::{IamError, RequestError};
+use s3lite_types::reloc::iam::{
+    IAMUserType, REG_USER, STS_USER, SVC_USER, UpdateServiceAccountOpts, UserIdentity,
+    get_user_identity_path, new_user_identity,
+};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;
@@ -55,7 +60,6 @@ use crate::internal::auth;
 use crate::internal::jwt;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
-use s3lite_types::reloc::iam::{UserIdentity, get_user_identity_path, new_user_identity};
 
 // updatedServiceAccountCredentials returns credentials, the stored credential of
 // service account accessKey, with the edits of opts and a session token

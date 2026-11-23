@@ -14,6 +14,7 @@ use s3lite_service_core::cmd::{
 };
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports, ReplicationStatsUpdates};
 use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
+use s3lite_types::cmd::data_usage_utils::{BucketUsageInfo, DataUsageInfo};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

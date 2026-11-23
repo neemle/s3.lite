@@ -6,6 +6,7 @@ use crate::cmd::batch_admin_handlers::{
     batch_authorization_error, batch_request_of_id, collect_batch_jobs, parse_batch_job,
 };
 use crate::cmd::peer_rest_server::reply;
+use s3lite_kernel::domain::kernel::miscutil::ItemOrErr;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;

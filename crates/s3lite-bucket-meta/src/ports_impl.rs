@@ -3,6 +3,7 @@
 use crate::bucket_object_lock_sys::BucketObjectLockSys;
 use crate::lowered::{BucketMetadataSys, BucketQuotaSys, BucketSSEConfigSys, BucketVersioningSys, PolicySys};
 use s3lite_ports::hubs::iam::{IamLifecycle, RequestAuthorizer};
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{
@@ -10,7 +11,7 @@ use s3lite_service_core::cmd::{
     BucketEncryptionQueries, BucketMetadata, BucketMetadataHandle, BucketMetadataRefresh,
     BucketMetadataRegistry, BucketMetadataStore, BucketMetadataUpdate, BucketObjectLockQueries,
     BucketPolicyQueries, BucketQuotaQueries, BucketReplicationSources, BucketVersioningQueries,
-    buckets,
+    Svc, buckets,
 };
 use s3lite_service_core::cmd::hub_ports::{
     HubAny, LifecycleSysHandle, NotificationRules, RemoteTargetAdministration,

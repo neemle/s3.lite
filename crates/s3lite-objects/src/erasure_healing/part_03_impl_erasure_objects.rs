@@ -7,11 +7,16 @@ use crate::erasure_healing::part_01_healing_metric::{
     HEALING_METRIC_CHECK_ABANDONED_PARTS, error_equals, object_err_to_drive_state,
 };
 use s3lite_erasure::cmd::{count_errs, disk_count};
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::{StorageAPI, StoragePath};
 use s3lite_service_core::cmd::BucketConfigUpdates;
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, RemoteTargetAdministration, ReplicationStatsUpdates};
-use s3lite_types::cmd::{DeleteOptions, FileInfo, HTTPRangeSpecMethods, endpoint};
+use s3lite_types::cmd::{
+    CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, DeleteOptions, FileInfo, HTTPRangeSpecMethods,
+    endpoint,
+};
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::reloc::locking::LockContext;
 use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

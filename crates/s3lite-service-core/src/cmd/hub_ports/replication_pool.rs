@@ -4,7 +4,10 @@
 use crate::cmd::app_state::AppState;
 use crate::cmd::replication_types::ResyncOpts;
 use s3lite_host_ports::hub_any::HubAny;
-use s3lite_types::cmd::ReplicateObjectInfo;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_types::cmd::{ObjectInfo, ReplicateObjectInfo};
+use s3lite_types::reloc::usage_cache::ReplicationConfig;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

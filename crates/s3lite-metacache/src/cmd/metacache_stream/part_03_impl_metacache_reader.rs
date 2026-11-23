@@ -4,6 +4,7 @@ use crate::cmd::metacache_stream::part_01_metacache_stream_version::{
     mcs_eof, mcs_eof_to_unexpected, mcs_is_eof, mcs_unexpected_eof,
 };
 use crate::cmd::metacache_stream::part_02_impl_metacache_msgp_reader::MetacacheReader;
+use s3lite_types::cmd::{meta_data_pool_get, meta_data_pool_put};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

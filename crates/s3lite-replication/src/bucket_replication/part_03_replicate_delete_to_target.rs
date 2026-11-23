@@ -5,6 +5,7 @@ use crate::bucket_replication::part_01_throttle_deadline::{
 };
 use crate::bucket_replication::part_08_replicate_object_with_multipart::DeletedObjectReplicationInfo;
 use crate::bucket_replication_utils::ReplicationStateTargetState;
+use s3lite_kernel::domain::kernel::metaprefix::has_internal_prefix;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{AppState, BucketConfigUpdates, object_err_view};
 use s3lite_service_core::cmd::hub_ports::{RemoteTargetAdministration, RemoteTargetHealth, ReplicationStatsUpdates};
@@ -14,6 +15,7 @@ use s3lite_types::cmd::{
     HTTPRangeSpecMethods, ObjectInfo, is_err_method_not_allowed, is_err_object_not_found,
     is_err_read_quorum, is_err_version_not_found, is_err_write_quorum,
 };
+use s3lite_types::reloc::replication::equals;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

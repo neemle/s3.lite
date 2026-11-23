@@ -3,12 +3,13 @@ use s3lite_ports::ports::locking::RWLocker;
 use s3lite_time::Timestamp;
 use crate::erasure_server_pool::part_01_macro_method_value::ErasureServerPools;
 use s3lite_etcd::cmd::ConfigError;
+use s3lite_kernel::domain::kernel::objnames::encode_dir_object;
 use s3lite_multipart::erasure_multipart_listing::ErasureObjectsErasureMultipartListing2;
 use s3lite_objects::erasure::ErasureObjects;
 use s3lite_objects::erasure::namespace_scan::ScanCycle;
 use s3lite_ports::cmd::object_api_interface::{DeleteBucketOptions, MakeBucketOptions, ObjectOptions};
 use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::{ObjectRef, ReadRequest};
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef, ReadRequest};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_scanner::data_usage_cache::{DataUsageCacheIO, DataUsageCacheUsage};
 use s3lite_service_core::cmd::{
@@ -20,11 +21,17 @@ use s3lite_service_core::cmd::bucket_metadata_loading::{load_bucket_metadata_par
 use s3lite_service_core::cmd::hub_ports::{
     NotificationRules, PoolInventory, RemoteTargetAdministration, TierConfigEditing,
 };
+use s3lite_service_core::cmd::logging::scanner_log_if;
 use s3lite_service_core::cmd::site_replication_types::enable_peer_bucket_versioning;
 use s3lite_sets::HealingTrackerPersist;
 use s3lite_types::cmd::{BucketInfo, ObjectInfo, PreConditionFailed, to_object_err, with_object_info};
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use s3lite_types::cmd::data_usage_utils::DataUsageInfo;
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::reloc::locking::LockContext;
+use s3lite_types::reloc::readers::GetObjectReader;
+use s3lite_types::reloc::usage_cache::{DATA_USAGE_ROOT, DataUsageCache, DataUsageCacheInfo};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

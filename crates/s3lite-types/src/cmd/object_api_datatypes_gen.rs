@@ -7,6 +7,8 @@ use crate::cmd::object_api_datatypes::{
     MultipartInfo, NewMultipartUploadResult, ObjectInfo, PartInfo, ReplicateObjectInfo,
     TransitionedObject,
 };
+use crate::prelude::Result;
+use crate::reloc::usage_cache::msgp;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

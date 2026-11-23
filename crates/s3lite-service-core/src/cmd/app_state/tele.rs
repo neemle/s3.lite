@@ -7,6 +7,7 @@ use s3lite_metrics_types::{
 use s3lite_metrics_types::bootstrap_tracer::BootstrapTracer;
 use s3lite_metrics_types::console_logger::HTTPConsoleLoggerSys;
 use s3lite_metrics_types::resource_metric_types::ResourceMetrics;
+use s3lite_state::Svc;
 use s3lite_xl_storage::cmd::OsMetrics;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

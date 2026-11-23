@@ -16,6 +16,7 @@ use s3lite_service_core::cmd::hub_ports::{
     NotificationTargets, RemoteTargetAdministration, RemoteTargetCatalog, ReplicationStatsUpdates,
 };
 use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
+use s3lite_types::cmd::ObjectInfo;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -5,6 +5,11 @@ use crate::cmd::storage_rest_server::StorageRESTServer;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_rpc_proto::cmd::{
+    NsScannerOptions, STORAGE_REST_COUNT, STORAGE_REST_DIR_PATH, STORAGE_REST_DISK_ID,
+    STORAGE_REST_FILE_PATH, STORAGE_REST_HEALING, STORAGE_REST_INCL_FREE_VERSIONS,
+    STORAGE_REST_VOLUME,
+};
 use s3lite_services::cmd::{BucketMetadataStore, NotificationRules, ObjectIO, RemoteTargetAdministration};
 use s3lite_types::cmd::{
     CheckPartsHandlerParams, DeleteFileHandlerParams, DeleteOptions, DeleteVersionHandlerParams,
@@ -12,6 +17,9 @@ use s3lite_types::cmd::{
     RenameDataInlineHandlerParams, RenameFileHandlerParams, RenamePartHandlerParams,
     WriteAllHandlerParams,
 };
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::reloc::erasure::WalkDirOptions;
+use s3lite_types::reloc::usage_cache::DataUsageCache;
 use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

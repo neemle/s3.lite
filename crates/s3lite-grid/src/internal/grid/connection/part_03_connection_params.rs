@@ -15,6 +15,7 @@ use crate::internal::grid::msg::{FLAG_CR_CXXH3, Flags, HandlerID};
 use crate::internal::grid::muxclient::{MuxClient, new_mux_client};
 use crate::internal::grid::stream::Stream;
 use crate::internal::grid::trace::Tracer;
+use s3lite_ctx::Ctx;
 use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};

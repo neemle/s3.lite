@@ -9,6 +9,7 @@ use crate::internal::grid::connection::part_02_wsutil::{
 use crate::internal::grid::grid::{NetConn, read_all_into};
 use crate::internal::grid::msg::{Message, OP_MERGED, Receiver, Sender};
 use crate::internal::grid::panics::panic_text;
+use s3lite_ctx::Ctx;
 use s3lite_types::cmd::byte_pool::put_byte_buffer;
 use base64::Engine as _;
 use anyhow::anyhow;

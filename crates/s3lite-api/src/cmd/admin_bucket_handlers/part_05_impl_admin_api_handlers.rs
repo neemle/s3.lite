@@ -3,9 +3,10 @@ use super::super::rest_kit::{AdminCall, AdminResult, Frame, StreamKind, json_lin
 use crate::cmd::admin_bucket_handlers::part_01_bucket_quota_config_file::query_values;
 use crate::cmd::admin_router::AdminAPIHandlers;
 use s3lite_services::cmd::{
-    AuthPorts, ClusterMetricStreams, RemoteTargetCatalog, SrDepsPorts, TierLookup,
+    AuthPorts, ClusterMetricStreams, ErrorCodeMapExt, RemoteTargetCatalog, SrDepsPorts, TierLookup,
     extract_replicate_diff_opts, get_replication_diff, to_api_error,
 };
+use s3lite_types::reloc::api_errors::{ERROR_CODES, ERR_INVALID_REQUEST};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

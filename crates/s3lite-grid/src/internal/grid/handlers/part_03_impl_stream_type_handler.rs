@@ -7,13 +7,13 @@ use crate::internal::grid::handlers::part_02_handlers::{RoundTripper, StreamType
 use crate::internal::grid::manager::Manager;
 use crate::internal::grid::msg::{HandlerID, Receiver, Sender};
 use crate::internal::grid::stream::Stream;
+use s3lite_ctx::Ctx;
 use s3lite_types::cmd::byte_pool::{get_byte_buffer_cap, put_byte_buffer};
 use base64::Engine as _;
 use crate::prelude::Result;
 use std::sync::Arc;
 use futures::future::BoxFuture;
 use tokio::sync::mpsc;
-use s3lite_ctx::Ctx;
 
 impl<Payload: RoundTripper, Resp: RoundTripper> StreamTypeHandler<Payload, Resp> {
     // WithSharedResponse indicates it is unsafe to reuse the response.

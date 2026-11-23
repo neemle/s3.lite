@@ -7,6 +7,7 @@ use crate::bucket_replication::{
 };
 use crate::bucket_replication_utils::part_01_t_is_zero::ReplicatedInfos;
 use crate::bucket_replication_utils::part_03_impl_resync_status_type::BucketReplicationResyncStatus;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_replication_state::replication_state_slots::ReplicationStateSlots;
@@ -14,6 +15,9 @@ use s3lite_service_core::cmd::{AppState, BucketVersioningQueries, clone_mss};
 use s3lite_service_core::cmd::hub_ports::{NotificationTargets, TierLookup};
 use s3lite_service_core::cmd::replication_types::{ReplicatedTargetInfo, ResyncOpts};
 use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo, ReplicateObjectInfo};
+use s3lite_types::reloc::replication::{ReplicateDecision, ReplicationState, target_reset_header};
+use s3lite_types::reloc::usage::{ObjectToDelete, ObjectV};
+use s3lite_types::reloc::usage_cache::ReplicationConfig;
 use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
@@ -48,7 +52,6 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use crate::internal::bucket::replication;
 use crate::internal::crypto;
-use s3lite_types::reloc::replication::{ReplicateDecision, ReplicationState};
 
 pub use s3lite_types::reloc::replication::{replication_statuses_map, version_purge_statuses_map, get_composite_replication_status, get_composite_version_purge_status, VersionPurgeStatusType};
 

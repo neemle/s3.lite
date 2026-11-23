@@ -2,8 +2,9 @@
 use crate::batch_handlers::part_01_global_batch_config::BatchJobRequest;
 use crate::batch_replicate::BatchJobReplicateV1;
 use crate::batch_retry::batch_listing_error;
+use s3lite_kernel::domain::kernel::miscutil::ItemOrErr;
 use s3lite_ports::cmd::object_api_interface::WalkOptions;
-use s3lite_ports::ports::object::BucketPrefix;
+use s3lite_ports::ports::object::{BucketPrefix, ObjectLayer};
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{
     AppState, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,

@@ -4,13 +4,19 @@ use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{
     AppState, BucketConfigRules, BucketEncryptionQueries, BucketMetadataStore,
     BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
-    NO_ERROR, to_api_error,
+    ErrorCodeMapExt, NO_ERROR, to_api_error,
 };
 use s3lite_service_core::cmd::hub_ports::{
-    LifecycleSysHandle, NotificationTargets, RemoteTargetCatalog, ReplicationStatsReports,
+    HostPorts, LifecycleSysHandle, NotificationTargets, RemoteTargetCatalog,
+    ReplicationStatsReports,
 };
 use s3lite_service_core::cmd::replication_types::{TargetClient, ValidateReplicationDestinationOptions};
 use s3lite_types::cmd::{BucketRemoteIdenticalToSource, HTTPRangeSpecMethods, endpoint};
+use s3lite_types::reloc::api_errors::{
+    APIError, ERROR_CODES, ERR_BUCKET_REMOTE_ARN_INVALID, ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE,
+    ERR_REMOTE_DESTINATION_NOT_FOUND_ERROR, ERR_REPLICATION_DESTINATION_MISSING_LOCK,
+};
+use s3lite_types::reloc::hostnet::is_local_host;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

@@ -7,13 +7,15 @@ use s3lite_erasure::cmd::TIME_SENTINEL;
 use s3lite_etcd::cmd::ConfigError;
 use s3lite_ports::cmd::iam_cache::{IamCache, IamMappingLoader, iam_replication_time, new_iam_cache};
 use s3lite_ports::hubs::iam::{IamPeerReload, PolicyEntityQueries};
-use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{
     BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries,
     BucketQuotaQueries, BucketVersioningQueries,
 };
 use s3lite_service_core::cmd::hub_ports::{IamAccountPeerBroadcast, LifecycleSysHandle, ReplicationStatsReports};
+use s3lite_types::domain::types::typed_errors::IamError;
+use s3lite_types::reloc::iam::{IAMUserType, MappedPolicy, REG_USER, SRV_USERS_SYS_TYPE, STS_USER, SVC_USER, snapshot};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;
@@ -46,7 +48,6 @@ use s3lite_service_core::prelude::{Error, Result};
 use crate::internal::config;
 use crate::pkg::env;
 use s3lite_ctx::Ctx;
-use s3lite_types::reloc::iam::MappedPolicy;
 
 // A user or config record that is not there yet is not a failure of a lookup.
 fn is_absent(error: &Error) -> bool {

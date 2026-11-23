@@ -8,10 +8,12 @@ use crate::cmd::admin_handlers_users::part_09_impl_admin_api_handlers::{
 };
 use crate::cmd::admin_handlers_users::part_12_add_expiration_to_cond_values::os_err_not_exist_is;
 use crate::cmd::admin_router::AdminAPIHandlers;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::hubs::iam::{
     CredentialLookup, GroupAdministration, IdentityProviderSettings, LdapDirectory,
     PolicyAdministration, PolicyAssignment, ServiceAccountAdministration, UserAdministration,
 };
+use s3lite_ports::ports::iam::MappedPolicyKey;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_services::cmd::{
     AuthPorts, BucketVersioningQueries, IamAccountPeerBroadcast, IamPeerBroadcast,
@@ -19,6 +21,15 @@ use s3lite_services::cmd::{
     import_error_with_api_err, parse_policy_snapshot_bytes, svc_acct_claims_have_embedded_policy,
 };
 use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::domain::types::typed_errors::IamError;
+use s3lite_types::reloc::api_errors::{
+    APIErrorCode, ERR_ADD_USER_INVALID_ARGUMENT, ERR_ADMIN_CONFIG_BAD_JSON,
+    ERR_ADMIN_RESOURCE_INVALID_ARGUMENT, ERR_INVALID_REQUEST,
+};
+use s3lite_types::reloc::iam::{
+    GroupInfo, IAMUserType, MappedPolicy, NewServiceAccountOpts, REG_USER, STATUS_DISABLED,
+    STATUS_ENABLED, STS_USER, UNKNOWN_IAM_USER_TYPE,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

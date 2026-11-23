@@ -6,6 +6,7 @@ use s3lite_services::cmd::{
     AuthPorts, ReplicationResync, SiteReplicationAdministration, SiteReplicationState,
     SiteResyncControl, admin_log_if, err_sr_invalid_request,
 };
+use s3lite_types::domain::types::typed_errors::RequestError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

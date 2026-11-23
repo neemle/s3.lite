@@ -10,6 +10,7 @@ use crate::site_replication::part_09_impl_conc_err::log_heal_failure;
 use crate::site_replication::part_10_impl_site_replication_sys::SrBucketMetaInfo;
 use crate::site_replication::part_16_impl_site_replication_sys::{SrBucketStatsSummary, SrStatusInfo};
 use crate::sr_deps_ports::SrDepsPorts;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::{
     BUCKET_POLICY_CONFIG, BUCKET_QUOTA_CONFIG_FILE, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG,

@@ -10,6 +10,8 @@ use s3lite_services::cmd::{
     PoolTopology, ReplicationStatsReports, pool_administration, to_admin_api_err,
 };
 use s3lite_types::cmd::endpoint::Endpoint;
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::reloc::api_errors::{ERR_ADMIN_REBALANCE_ALREADY_STARTED, ERR_NOT_IMPLEMENTED};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

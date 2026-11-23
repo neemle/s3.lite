@@ -24,6 +24,7 @@ use s3lite_batch::batch_rotate::{
     BatchKeyRotationJobError, BatchKeyRotationType, SSEKMS, SSES3, batch_key_rotate_context,
     batch_rotate_read,
 };
+use s3lite_config_svc::config;
 use s3lite_iam::AuthPorts;
 use s3lite_ilm::RestoreObjectRequestValidate;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
@@ -32,6 +33,7 @@ use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{EncryptionError, ObjectIO, set_encryption_metadata};
 use s3lite_service_core::cmd::auth_types::ReqHead;
 use s3lite_service_core::cmd::hub_ports::{BatchRotatePools, KmsAccess};
+use s3lite_types::cmd::ObjectInfo;
 use crate::start_authorized::info_of;
 use s3lite_ctx::Ctx;
 use s3lite_services::internal::crypto::Type as _;

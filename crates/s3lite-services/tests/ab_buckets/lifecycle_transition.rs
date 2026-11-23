@@ -32,6 +32,7 @@ use s3lite_service_core::cmd::hub_ports::{
 };
 use s3lite_service_core::cmd::pools_types::LifecycleError;
 use s3lite_tier::{CloudTier, TierSlot, WarmBackendGCS};
+use s3lite_types::cmd::{HTTPRangeSpec, ObjectInfo, TransitionedObject};
 use futures::TryStreamExt;
 use object_store::memory::InMemory;
 use s3lite_ctx::Ctx;

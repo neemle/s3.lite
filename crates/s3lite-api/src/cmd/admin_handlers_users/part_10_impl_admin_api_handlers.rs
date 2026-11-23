@@ -7,6 +7,7 @@ use crate::cmd::admin_handlers_users::part_09_impl_admin_api_handlers::{
     GROUP_POLICY_MAPPINGS_FILE, IAM_ASSETS_DIR, IAM_EXPORT_FILES, USER_POLICY_MAPPINGS_FILE,
 };
 use crate::cmd::admin_router::AdminAPIHandlers;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::hubs::iam::PolicyAdministration;
 use s3lite_ports::ports::iam::IAMStorageAPI;
 use s3lite_services::cmd::{
@@ -14,6 +15,10 @@ use s3lite_services::cmd::{
     admin_log_if, export_error, iam, service_account_snapshot,
 };
 use s3lite_types::cmd::EndpointsListExt;
+use s3lite_types::reloc::iam::{
+    GroupInfo, IAMUserType, MappedPolicy, MappedPolicyMap, REG_USER, STS_USER, SVC_USER,
+    UserIdentity, mapped_policies_to_map, snapshot,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

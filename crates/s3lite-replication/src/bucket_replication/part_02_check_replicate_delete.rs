@@ -9,7 +9,10 @@ use crate::bucket_replication::part_08_replicate_object_with_multipart::{
 };
 use crate::bucket_replication_utils::{ReplicatedInfos, get_replication_state, parse_replicate_decision};
 use crate::replication_ports::ReplicationSlots;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::locking::RWLocker;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_replication_state::bucket_replication_metrics::ActiveWorkerStatUpdate;
 use s3lite_replication_state::replication_state_slots::{ReplicationStateSlots, concrete_replication_stats};
 use s3lite_service_core::cmd::{
@@ -23,6 +26,10 @@ use s3lite_service_core::cmd::hub_ports::{
 use s3lite_service_core::cmd::logging::repl_log_once_if;
 use s3lite_service_core::cmd::replication_types::{ReplicatedTargetInfo, get_replication_config};
 use s3lite_types::cmd::{ObjectInfo, is_err_version_not_found};
+use s3lite_types::reloc::replication::{
+    ReplicateDecision, ReplicateTargetDecision, ReplicationState, new_replicate_target_decision,
+};
+use s3lite_types::reloc::usage::ObjectToDelete;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

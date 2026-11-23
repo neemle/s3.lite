@@ -10,6 +10,7 @@ use s3lite_ports::ports::iam::IAMStorageAPI;
 use s3lite_ports::ports::object::{ObjectLayer, ObjectRef, ReadRequest};
 use s3lite_replication::bucket_replication::ReplicationWorkerOperation;
 use s3lite_service_core::cmd::ObjectIO;
+use s3lite_types::cmd::ObjectInfo;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -8,7 +8,7 @@ use crate::cmd::grid::{init_global_grid, init_global_lock_grid};
 use crate::cmd::routers::{configure_surfaces, internode_surface};
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_services::cmd::{AppState, AuthPorts, IamStoreSlots, TierConfigEditing};
+use s3lite_services::cmd::{AppState, AuthPorts, IamStoreSlots, TierConfigEditing, config};
 use s3lite_types::cmd::HTTPRangeSpecMethods;
 use s3lite_types::cmd::endpoint::EndpointServerPools;
 use base64::Engine as _;

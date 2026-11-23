@@ -6,6 +6,7 @@ use s3lite_pools::erasure_purge_records::{
     PurgeRecord, SweepAction, creation_barred, keeps_barrier, purge_record_path,
     purge_record_prefix, records_purge,
 };
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

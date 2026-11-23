@@ -3,7 +3,7 @@
 use crate::cmd::{App, healthcheck_main, server_main};
 use crate::cmd::process_handles::{RestartFn, RootHandles};
 use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_services::cmd::{FORK_COPYRIGHT_START_YEAR, cfg, copyright_end_year};
+use s3lite_services::cmd::{FORK_COPYRIGHT_START_YEAR, cfg, cmd, copyright_end_year};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

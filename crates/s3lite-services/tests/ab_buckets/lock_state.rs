@@ -10,6 +10,8 @@ use s3lite_service_core::cmd::{
     replica_stored_lock, replica_stored_object_info, retain_until_key, retention_active_at,
     retention_protects, retention_timestamp_key, stored_object_lock_state,
 };
+use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

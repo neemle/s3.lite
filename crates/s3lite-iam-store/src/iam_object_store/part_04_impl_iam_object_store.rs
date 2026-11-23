@@ -7,15 +7,22 @@ use crate::iam_object_store::part_03_impl_iam_object_store::{
 };
 use crate::iam_store::{IAM_FORMAT_FILE, set_default_canned_policies};
 use s3lite_batch::DataUsageCacheIO;
+use s3lite_kernel::domain::kernel::miscutil::ItemOrErr;
+use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_ports::cmd::iam_cache::{IamCache, IamMappingLoader};
 use s3lite_ports::cmd::object_api_interface::WalkOptions;
 use s3lite_ports::hubs::iam::{IamGroupReload, IamPeerReload};
-use s3lite_ports::ports::iam::IAMStorageAPI;
-use s3lite_ports::ports::object::BucketPrefix;
+use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
+use s3lite_ports::ports::object::{BucketPrefix, ObjectLayer};
 use s3lite_service_core::cmd::{batch, bootstrap_trace_msg};
 use s3lite_service_core::cmd::hub_ports::{IamAccountPeerBroadcast, IamPeerBroadcast, LifecycleSysHandle};
 use s3lite_service_core::cmd::logging::iam_log_if;
 use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::domain::types::typed_errors::{IamError, PeerError};
+use s3lite_types::reloc::iam::{
+    IAM_CONFIG_PREFIX, MappedPolicyMap, PolicyDoc, REG_USER, SRV_USERS_SYS_TYPE, STS_USER,
+    SVC_USER, UserIdentity, snapshot,
+};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

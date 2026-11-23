@@ -8,6 +8,7 @@ use crate::cmd::admin_handlers::{is_allowed_rw_access, make_object_perf_bucket, 
 use crate::cmd::admin_router::AdminAPIHandlers;
 use crate::cmd::peer_rest_server::reply;
 use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::locking::RWLocker;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{

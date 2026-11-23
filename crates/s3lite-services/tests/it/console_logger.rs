@@ -11,6 +11,7 @@ use s3lite_service_core::cmd::{
     new_console_logger,
 };
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, SiteReplicationStartup, TierConfigReloading};
+use s3lite_types::cmd::HTTPRangeSpecMethods;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

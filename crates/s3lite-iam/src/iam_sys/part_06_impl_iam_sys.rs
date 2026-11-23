@@ -3,6 +3,7 @@ use s3lite_time::Timestamp;
 use crate::iam_sys::part_01_users_sys_type::{IAMSys, log_peer_failures};
 use crate::iam_sys::part_10_impl_iam_sys::IamStoreSlots;
 use s3lite_iam_store::auth_ports::AuthPorts;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::cmd::iam_cache::iam_replication_time;
 use s3lite_ports::hubs::iam::{
     CredentialLookup, IamChangeNotifier, IamPeerReload, IamRecordSnapshots,
@@ -12,6 +13,8 @@ use s3lite_service_core::cmd::{BucketVersioningQueries, get_token_signing_key};
 use s3lite_service_core::cmd::hub_ports::{IamAccountPeerBroadcast, IamPeerBroadcast};
 use s3lite_service_core::cmd::iam_types::extract_jwt_claims;
 use s3lite_service_core::cmd::logging::iam_log_if;
+use s3lite_types::domain::types::typed_errors::IamError;
+use s3lite_types::reloc::iam::{LDAP_ACTUAL_USER, LDAP_USER_N, SVC_USER, UserIdentity};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;
@@ -44,7 +47,6 @@ use crate::internal::auth;
 use crate::internal::jwt;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
-use s3lite_types::reloc::iam::SVC_USER;
 
 impl IAMSys {
     // GetTemporaryAccount - wrapper method to get information about a temporary account

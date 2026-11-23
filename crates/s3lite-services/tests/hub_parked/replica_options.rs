@@ -14,6 +14,7 @@ use s3lite_batch::batch_policy_port::BatchPolicySnapshotHandle;
 use s3lite_ilm::ExpiryOp;
 use s3lite_ports::ports::iam::IAMStorageAPI;
 use s3lite_service_core::cmd::AppState;
+use s3lite_service_core::cmd::hub_ports::HostPorts;
 use s3lite_service_core::cmd::replication_types::{PartReader, put_replication_opts};
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_metacache::prelude::ReaderPtr as _;

@@ -2,6 +2,9 @@
 #![warn(unused_must_use)]
 use crate::erasure::ErasureObjects;
 use s3lite_erasure::cmd::{VersionSource, read_all_file_info};
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_types::cmd::InsufficientWriteQuorum;
+use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

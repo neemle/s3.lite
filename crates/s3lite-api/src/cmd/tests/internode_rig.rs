@@ -7,6 +7,7 @@ use crate::cmd::grid::{grid_context_dialer, grid_tls_config, init_global_grid, i
 use crate::cmd::peer_rest_server::register_peer_rest_handlers;
 use crate::cmd::routers::internode_surface;
 use crate::cmd::storage_rest_server::{register_storage_rest_handlers, validate_storage_request_token};
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::hubs::iam::IamLifecycle;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;

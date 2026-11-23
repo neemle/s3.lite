@@ -5,6 +5,7 @@ use s3lite_services::cmd::{
     AuthPorts, SrDepsPorts, authorize_head_with, check_admin_request_auth_with,
     validate_admin_signature_with,
 };
+use s3lite_types::reloc::api_errors::{ERR_NONE, ERR_SERVER_NOT_INITIALIZED};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

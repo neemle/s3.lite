@@ -13,15 +13,21 @@ use s3lite_erasure::cmd::{
     new_bitrot_reader, new_erasure, shuffle_disks_and_parts_metadata_by_index,
 };
 use s3lite_heal::mrf::MrfQueue;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::{DeleteVersionOpts, StorageAPI, StoragePath};
 use s3lite_service_core::cmd::{AuditLogOptions, BucketMetadataRegistry, audit_log_internal};
 use s3lite_service_core::cmd::heal_types::PartialOperation;
+use s3lite_service_core::cmd::hub_ports::HostPorts;
 use s3lite_types::cmd::{
-    DeleteOptions, FileInfo, FileInfoOpts, InvalidRange, ObjectInfo, RawFileInfo, get_file_info,
-    to_object_err, with_object_info,
+    CHECK_PART_DISK_NOT_FOUND, DeleteOptions, FileInfo, FileInfoOpts, InvalidRange, ObjectInfo,
+    RawFileInfo, get_file_info, to_object_err, with_object_info,
 };
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::erasure_errors::ErasureError;
+use s3lite_types::reloc::locking::LockContext;
+use s3lite_types::reloc::misc::must_get_uuid;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

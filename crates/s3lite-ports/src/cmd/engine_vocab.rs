@@ -9,6 +9,8 @@ use s3lite_time::Timestamp;
 use s3lite_types::cmd::{FileInfo, ObjectInfo};
 use s3lite_types::cmd::restore_attempt::RestoreAttempt;
 use s3lite_types::reloc::locking::LockContext;
+use s3lite_types::reloc::readers::GetObjectReader;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

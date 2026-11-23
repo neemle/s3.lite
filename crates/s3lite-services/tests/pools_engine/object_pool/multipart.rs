@@ -7,7 +7,7 @@ use s3lite_pools::{
 };
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::{CopySpec, ListUploadsArgs, PartRef, PartsPage, UploadRef};
+use s3lite_ports::ports::object::{CopySpec, ListUploadsArgs, ObjectLayer, PartRef, PartsPage, UploadRef};
 use s3lite_service_core::cmd::ObjectIO;
 use s3lite_types::cmd::{CompletePart, ObjectInfo};
 use base64::Engine as _;

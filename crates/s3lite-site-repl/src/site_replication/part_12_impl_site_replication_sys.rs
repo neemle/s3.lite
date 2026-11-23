@@ -17,6 +17,7 @@ use crate::site_replication::part_16_impl_site_replication_sys::{
     SrStatusInfo, SrUserStatsSummary,
 };
 use s3lite_iam::AuthPorts;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{

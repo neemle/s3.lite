@@ -7,28 +7,35 @@ use crate::erasure_multipart::part_03_impl_erasure_objects::ErasureObjectsErasur
 use crate::erasure_multipart::part_05_impl_erasure_objects::{obj_part_to_part_err, read_parts};
 use s3lite_erasure::cmd::{object_part_index, shuffle_disks_and_parts_metadata_by_index};
 use s3lite_heal::mrf::MrfQueue;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_objects::erasure::ErasureObjects;
 use s3lite_objects::erasure_audit::audit_object_erasure_set;
 use s3lite_objects::erasure_object::{ObjectInfoGetFn, er_get_object_info_fn, rename_data};
 use s3lite_objects::object_tag_revision::reconcile_stored_object_tags;
 use s3lite_objects::replica_content::StagedReplica;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::{ObjectRef, UploadRef};
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef, UploadRef};
 use s3lite_ports::ports::storage::{RenameMove, StorageAPI, StoragePath};
+use s3lite_rpc_proto::cmd::AuthTokenError;
 use s3lite_service_core::cmd::{
     BucketMetadataStore, HostDecrypter, canonicalize_e_tag, check_object_locked_for_overwrite,
     check_version_locked_for_overwrite, decrypt_object_meta_with, get_complete_multipart_md5,
-    is_min_allowed_part_size, metadata_encrypter, reconcile_stored_object_lock,
-    stored_object_lock_state, timestamp_is_zero, try_decrypt_e_tag,
+    internal_log_if, is_min_allowed_part_size, lookup, metadata_encrypter,
+    reconcile_stored_object_lock, stored_object_lock_state, timestamp_is_zero, try_decrypt_e_tag,
 };
 use s3lite_service_core::cmd::heal_types::PartialOperation;
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, PoolsMaintenance, RemoteTargetAdministration};
+use s3lite_service_core::cmd::logging::bug_log_if;
 use s3lite_types::cmd::{
     CompletePart, FileInfo, HTTPRangeSpecMethods, InvalidPart, ObjectInfo, ObjectPartInfo,
     PartTooSmall, complete_multipart_checksum_mismatch, complete_multipart_checksum_type_mismatch,
     is_err_method_not_allowed, is_err_object_not_found, is_err_version_not_found,
     missing_part_checksum, to_object_err,
 };
+use s3lite_types::reloc::locking::LockContext;
+use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

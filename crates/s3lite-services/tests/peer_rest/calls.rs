@@ -6,6 +6,7 @@ use s3lite_rpc_proto::cmd::{
     PEER_REST_JOB_ID, PEER_REST_METRICS_TYPES, PEER_REST_SIGNAL, PEER_REST_SUB_SYS,
 };
 use s3lite_services::admin_types;
+use s3lite_metacache::peer::MetacachePeer;
 use s3lite_service_core::cmd::{
     ADMIN_TYPES_REALTIME_METRICS, CollectMetricsOpts, DailyAllTierStats,
     GET_LAST_DAY_TIER_STATS_RPC, GET_LOCKS_RPC, GET_METACACHE_LISTING_RPC, GET_METRICS_RPC,

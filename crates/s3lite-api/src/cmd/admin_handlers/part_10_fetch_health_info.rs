@@ -13,7 +13,7 @@ use s3lite_services::cmd::{
     BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, ClusterHardwareInfo,
     ClusterSystemInfo, CollectMetricsOpts, LifecycleSysHandle, RealtimeMetrics,
     ReplicationStatsReports, SiteReplicationDiagnostics, SrDepsPorts, collect_local_metrics,
-    collect_remote_metrics, is_docker, is_kubernetes, metrics, read_server_config_with,
+    collect_remote_metrics, config, is_docker, is_kubernetes, metrics, read_server_config_with,
 };
 use s3lite_types::cmd::endpoint;
 use base64::Engine as _;

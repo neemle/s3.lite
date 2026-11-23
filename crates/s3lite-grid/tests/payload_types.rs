@@ -1,7 +1,7 @@
 //! The payload containers of the grid (`MSS`, `Bytes`, `URLValues`, `JSON<T>`, `Array<T>`, `NoPayload`) and the serde
 //! helpers: the values they hold, what they write and what they refuse to read.
 use s3lite_grid::internal::grid::{
-    Array, ArrayOf, JSON, JSONPool, MSS, NoPayload, Receiver, Recycler, Sender, URLValues,
+    Array, ArrayOf, Bytes, JSON, JSONPool, MSS, NoPayload, Receiver, Recycler, Sender, URLValues,
     new_array_of, new_bytes, new_bytes_with, new_bytes_with_copy_of, new_json_pool, new_mss,
     new_mss_with, new_no_payload, new_url_values, new_url_values_with, rt_serde_marshal,
     rt_serde_size, rt_serde_unmarshal,

@@ -2,6 +2,10 @@
 use crate::cmd::storage_rest_server::part_01_err_disk_stale::StorageRESTServer;
 use s3lite_ports::ports::storage::{RenameMove, StorageAPI, StoragePath};
 use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_rpc_proto::cmd::{
+    STORAGE_REST_COUNT, STORAGE_REST_DIR_PATH, STORAGE_REST_DISK_ID, STORAGE_REST_FILE_PATH,
+    STORAGE_REST_ORIG_VOLUME, STORAGE_REST_VOLUME,
+};
 use s3lite_services::cmd::{
     BucketConfigUpdates, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
     BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, LifecycleSysHandle,
@@ -12,6 +16,7 @@ use s3lite_types::cmd::{
     ReadAllHandlerParams, RenameDataHandlerParams, RenameDataInlineHandlerParams, RenameDataResp,
     RenameFileHandlerParams, WriteAllHandlerParams,
 };
+use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

@@ -1,3 +1,4 @@
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::heal;
 use base64::Engine as _;

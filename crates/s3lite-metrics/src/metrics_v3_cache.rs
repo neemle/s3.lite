@@ -3,10 +3,13 @@
 
 use crate::metrics;
 use crate::metrics_v3_system_drive::load_drive_metrics;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{
     BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries,
     BucketQuotaQueries, BucketVersioningQueries, cfg, infra, load_cpu_metrics, load_memory_metrics,
+    notify,
 };
 use s3lite_service_core::cmd::hub_ports::{
     ClusterStorageInfo, LifecycleSysHandle, PeerDirectory, PoolInventory, ReplicationStatsReports,

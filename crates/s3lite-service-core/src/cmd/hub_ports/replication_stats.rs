@@ -2,8 +2,10 @@
 #![warn(unused_must_use)]
 use crate::cmd::replication_types::{ReplProxyAPI, ReplicatedTargetInfo};
 use crate::cmd::site_replication_types::SRMetricsSummary;
+use s3lite_admin_types::ProxyMetric;
 use s3lite_host_ports::hub_any::HubAny;
 use s3lite_types::cmd::{BucketReplicationStats, BucketStats, ReplQNodeStats};
+use s3lite_types::cmd::data_usage_utils::BucketUsageInfo;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

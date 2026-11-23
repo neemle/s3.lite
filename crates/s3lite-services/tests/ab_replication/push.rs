@@ -20,6 +20,8 @@ use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::{ObjectLayer, PartRef, UploadRef};
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{AuthCtx, ObjectDeleter};
+use s3lite_types::cmd::{CompletePart, ObjectInfo};
+use s3lite_types::reloc::readers::new_put_obj_reader;
 use s3lite_ctx::Ctx;
 use s3lite_services::internal::hash;
 use crate::memory_s3::{FailRule, ObjectSpec};

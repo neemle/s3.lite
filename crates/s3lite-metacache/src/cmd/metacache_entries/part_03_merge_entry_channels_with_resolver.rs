@@ -2,6 +2,9 @@
 use crate::cmd::metacache_entries::part_01_os_mode_dir::MetaCacheEntry;
 use crate::cmd::metacache_entries::part_02_impl_meta_cache_entries::reserialize;
 use crate::host::MetacacheHost;
+use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;
+use s3lite_types::cmd::{XlMetaV2, XlMetaV2ShallowVersion, merge_xlv2_versions, meta_data_pool_put};
+use s3lite_types::domain::types::typed_errors::RequestError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

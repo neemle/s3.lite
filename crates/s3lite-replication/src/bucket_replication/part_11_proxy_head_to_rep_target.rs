@@ -9,6 +9,7 @@ use s3lite_iam::auth_handler_unread_tags::{
     authorize_versioned_request_with_existing_tags, authorize_versioned_request_with_unread_tags,
 };
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_replication_state::bucket_replication_metrics::ActiveWorkerStatUpdate;
 use s3lite_replication_state::replication_state_slots::ReplicationStateSlots;
@@ -28,6 +29,9 @@ use s3lite_types::cmd::{
     HTTPRangeSpec, HTTPRangeSpecMethods, InvalidRange, ObjectInfo, RemoteTargetConnectionErr,
     ReplicateObjectInfo, is_err_invalid_range,
 };
+use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_NONE};
+use s3lite_types::reloc::replication::{ReplicateDecision, equals, replication_statuses_map, version_purge_statuses_map};
+use s3lite_types::reloc::reserved::ACCESS_DIRECTIVE;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

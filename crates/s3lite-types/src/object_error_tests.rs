@@ -2,7 +2,7 @@
 use crate::cmd::httprange::{HTTPRangeSpec, HTTPRangeSpecMethods, parse_request_range_spec};
 use crate::cmd::object_api_datatypes::ObjectInfo;
 use crate::cmd::object_api_errors::{
-    BucketRemoteIdenticalToSource, InsufficientReadQuorum, InvalidRange,
+    BucketRemoteIdenticalToSource, InsufficientReadQuorum, InsufficientWriteQuorum, InvalidRange,
     InvalidUploadIDKeyCombination, PreConditionFailed, RQErrType, RQ_INCONSISTENT_META,
     RQ_INSUFFICIENT_ONLINE_DRIVES, RemoteTargetConnectionErr, ReplicationPermissionCheck,
     SignatureDoesNotMatch, SlowDown, StorageFull, UnsupportedMetadata,
@@ -12,6 +12,7 @@ use crate::cmd::object_api_errors::{
     is_err_version_not_found, is_err_write_quorum, is_replication_permission_check,
     object_info_of_err, to_object_err, with_object_info,
 };
+use crate::cmd::storage_errors::StorageError;
 use crate::cmd::xl_storage_errors::{
     is_sys_err_cross_device, is_sys_err_invalid_arg, is_sys_err_io, is_sys_err_is_dir,
     is_sys_err_no_space, is_sys_err_not_dir, is_sys_err_not_empty, is_sys_err_path_not_found,

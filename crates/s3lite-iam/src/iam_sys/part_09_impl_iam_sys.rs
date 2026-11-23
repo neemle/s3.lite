@@ -2,6 +2,7 @@
 use crate::iam_sys::part_01_users_sys_type::IAMSys;
 use crate::iam_sys::part_10_impl_iam_sys::IamStoreSlots;
 use s3lite_iam_store::auth_ports::AuthPorts;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::hubs::iam::{PolicyAssignment, PolicyEntityQueries, RequestAuthorizer};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{BucketPolicyQueries, PARENT_CLAIM, iam_policy_claim_name_sa};
@@ -11,6 +12,7 @@ use s3lite_service_core::cmd::iam_support::{
 };
 use s3lite_service_core::cmd::logging::iam_log_if;
 use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::reloc::iam::new_mapped_policy;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

@@ -1,7 +1,9 @@
 //! PORT OF go-src/cmd/httprange.go (197 lines)
 #![warn(unused_must_use)]
+use anyhow::anyhow;
 use crate::cmd::object_api_errors::InvalidRange;
 use crate::domain::types::typed_errors::RequestError;
+use crate::prelude::Result;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

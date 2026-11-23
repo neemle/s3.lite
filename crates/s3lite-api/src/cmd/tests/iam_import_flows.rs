@@ -30,6 +30,7 @@ use crate::cmd::admin_handlers_users::{
     GROUP_POLICY_MAPPINGS_FILE, IAM_ASSETS_DIR, STS_USER_POLICY_MAPPINGS_FILE,
     USER_POLICY_MAPPINGS_FILE,
 };
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{DataUsageCacheIO, IamStoreSlots, PoolDecommissionControl, service};
 use s3lite_types::cmd::EndpointsListExt;

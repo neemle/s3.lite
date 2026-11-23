@@ -7,7 +7,7 @@ use s3lite_ports::hubs::iam::{
     CredentialLookup, GroupAdministration, IamPeerReload, PolicyAdministration, PolicyAssignment,
     ServiceAccountAdministration, UserAdministration,
 };
-use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{AuthCtx, ObjectIO, iam};
 use s3lite_service_core::cmd::hub_ports::{IamAccountPeerBroadcast, IamPeerBroadcast};

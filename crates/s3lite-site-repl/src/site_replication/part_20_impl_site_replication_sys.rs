@@ -3,6 +3,7 @@ use s3lite_time::Timestamp;
 use crate::site_replication::part_01_macro_sentinel::SiteReplicationSys;
 use crate::site_replication::part_11_sr_policy_mapping::SrPolicyMapping;
 use crate::site_replication::part_16_impl_site_replication_sys::SrStatusInfo;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::hub_ports::{
     PoolDecommissionControl, SiteReplicationDiagnostics, SiteReplicationHooks,

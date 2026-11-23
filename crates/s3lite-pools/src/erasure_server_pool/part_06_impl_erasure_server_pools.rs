@@ -2,18 +2,20 @@
 use crate::erasure_server_pool::part_01_macro_method_value::ErasureServerPools;
 use crate::erasure_server_pool::part_02_server_pools_available_space_filter_max_::PoolErrs;
 use crate::pool_admin_types::RebalanceError;
+use s3lite_kernel::domain::kernel::objnames::decode_dir_object;
 use s3lite_objects::erasure_object::count_online_disks;
 use s3lite_objects::replica_content::lookup_options;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::ObjectRef;
-use s3lite_service_core::cmd::{ObjectDeleter, PoolObjInfo, refuse_locked_marker_overwrite};
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
+use s3lite_service_core::cmd::{ObjectDeleter, PoolObjInfo, lookup, refuse_locked_marker_overwrite};
 use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, PoolDeleteAllVersions, PoolInventory};
 use s3lite_sets::erasure_sets::ErasureSets;
 use s3lite_types::cmd::{
-    InsufficientReadQuorum, ObjectInfo, PreConditionFailed, RQ_INCONSISTENT_META,
-    is_err_method_not_allowed, is_err_object_not_found, is_err_read_quorum,
+    InsufficientReadQuorum, InsufficientWriteQuorum, ObjectInfo, PreConditionFailed,
+    RQ_INCONSISTENT_META, is_err_method_not_allowed, is_err_object_not_found, is_err_read_quorum,
     is_err_version_not_found, object_info_of_err,
 };
+use s3lite_types::reloc::usage::ObjectToDelete;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

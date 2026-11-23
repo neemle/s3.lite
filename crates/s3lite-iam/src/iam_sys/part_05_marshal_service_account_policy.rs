@@ -17,6 +17,8 @@ use s3lite_service_core::cmd::iam_support::{
     embedded_service_account_policy, marshal_service_account_policy,
 };
 use s3lite_service_core::cmd::site_replication_types::SITE_REPLICATOR_SVC_ACC;
+use s3lite_types::domain::types::typed_errors::{IamError, RequestError};
+use s3lite_types::reloc::iam::{NewServiceAccountOpts, UpdateServiceAccountOpts, UserIdentity};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;
@@ -48,7 +50,6 @@ use crate::admin_types;
 use crate::internal::auth;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
-use s3lite_types::reloc::iam::{NewServiceAccountOpts, UpdateServiceAccountOpts};
 
 impl IAMSys {
     // NewServiceAccount - create a new service account

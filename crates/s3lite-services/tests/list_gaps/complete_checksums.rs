@@ -16,6 +16,7 @@ use crate::prelude::Error;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_service_core::cmd::BucketMetadataStore;
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
+use s3lite_types::cmd::{CompletePart, InvalidPart, MultipartChecksumError, PartInfo};
 use s3lite_services::internal::hash;
 
 /// The options of the opening of an upload for the checksum: a request marks the algorithm as one of a multipart upload.

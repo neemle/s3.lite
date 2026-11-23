@@ -16,12 +16,14 @@ use crate::batch_retry::{
     BatchActor, BatchRun, batch_listing_error, batch_unavailable, is_batch_job_stopped,
     is_batch_job_unavailable,
 };
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{
     AppState, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
-    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
+    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, notify,
 };
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports, TierConfigEditing};
 use s3lite_service_core::cmd::logging::{batch_log_if, batch_log_once_if};

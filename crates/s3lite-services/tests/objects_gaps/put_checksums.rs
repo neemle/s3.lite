@@ -8,6 +8,7 @@ use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::{BucketMetadataStore, ObjectIO};
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
+use s3lite_types::reloc::readers::{PutObjReader, new_put_obj_reader};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

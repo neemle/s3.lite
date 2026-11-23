@@ -8,11 +8,13 @@ use s3lite_ilm::lifecycle_actions::{
     apply_expiry_on_non_transitioned_objects, apply_expiry_on_transitioned_object,
     eval_action_from_lifecycle,
 };
+use s3lite_kernel::domain::kernel::objnames::{decode_dir_object, encode_dir_object};
 use s3lite_objects::erasure::ErasureObjects;
 use s3lite_objects::object_tag_revision::{tagging_timestamp_key, time_parse_rfc3339_nano};
 use s3lite_ports::cmd::engine_vocab::ObjectLockState;
 use s3lite_ports::cmd::object_api_interface::{ObjectOptions, eval_metadata_fn_sync};
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::locking::RWLocker;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{
     BucketConfigRules, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
@@ -29,6 +31,9 @@ use s3lite_types::cmd::{
     FileInfo, ObjectInfo, PreConditionFailed, is_err_object_not_found, is_err_version_not_found,
     with_object_info,
 };
+use s3lite_types::reloc::ilm::{LC_EVENT_SRC_DECOM, LC_EVENT_SRC_NONE, LcEventSrc, new_lifecycle_audit_event};
+use s3lite_types::reloc::replication::ReplicateDecision;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

@@ -4,6 +4,8 @@ use crate::support::context_canceled;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::{RenameMove, StorageAPI};
 use s3lite_types::cmd::{DiskInfo, DiskInfoOptions, EndpointsListExt, FileInfo, FileInfoVersions, HTTPRangeSpecMethods};
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::reloc::misc::EMPTY_DISK_ID;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

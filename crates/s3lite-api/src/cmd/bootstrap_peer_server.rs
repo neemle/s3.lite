@@ -7,8 +7,9 @@ use s3lite_rpc_client::cmd::storage_rest_client::is_network_error;
 use s3lite_services::cmd::{
     ActiveWorkerStatUpdate, AppState, BucketConfigUpdates, BucketEncryptionQueries,
     BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries,
-    BucketVersioningQueries, HealingTrackerPersist, LifecycleSysHandle, ReplicationStatsReports,
-    ReplicationStatsUpdates, SrDepsPorts, TierConfigEditing, bootstrap_trace_msg, envs, verify,
+    BucketVersioningQueries, HealingTrackerPersist, HostPorts, LifecycleSysHandle,
+    ReplicationStatsReports, ReplicationStatsUpdates, SrDepsPorts, TierConfigEditing,
+    boot_log_once_if, bootstrap_trace_msg, envs, verify,
 };
 use s3lite_types::cmd::{HTTPRangeSpecMethods, endpoint};
 use s3lite_types::cmd::endpoint::EndpointServerPools;

@@ -1,7 +1,7 @@
 //! Typed handlers, remote errors, handler ids, subroutes and manager registration over a two node grid.
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{
-    Connection, DEBUG_SET_CONN_PING_DURATION, DEBUG_SHUTDOWN, DebugArg, ERR_DISCONNECTED,
+    Bytes, Connection, DEBUG_SET_CONN_PING_DURATION, DEBUG_SHUTDOWN, DebugArg, ERR_DISCONNECTED,
     HandlerID, MSS, Manager, ManagerOptions, MuxProtoError, NoPayload, OP_PING, ROUTE_PATH,
     STATE_CONNECTED, Subroute, TestGrid, URLValues, connect_ws, dummy_new_token,
     dummy_token_validate, new_bytes, new_bytes_with, new_manager, new_mss, new_no_payload,

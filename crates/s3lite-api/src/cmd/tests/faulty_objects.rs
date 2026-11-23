@@ -3,10 +3,12 @@
 //! every call of that method fail, `fail_after("put_object", 1)` lets one call pass first.
 use crate::cmd::peer_rest_server::reply;
 use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
+use s3lite_kernel::domain::kernel::miscutil::ItemOrErr;
 use s3lite_ports::cmd::engine_vocab::RestoreRequestStatus;
 use s3lite_ports::cmd::object_api_interface::{DeleteBucketOptions, MakeBucketOptions, ObjectOptions, WalkOptions};
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::locking::RWLocker;
 use s3lite_ports::ports::object::{
     BucketPrefix, CopyPartSpec, CopySpec, ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs,
     ListVersionsArgs, ObjectLayer, ObjectRef, PartRef, PartsPage, ReadRequest, UploadRef,
@@ -26,6 +28,10 @@ use s3lite_types::cmd::{
 };
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use s3lite_types::cmd::data_usage_utils::DataUsageInfo;
+use s3lite_types::reloc::erasure::{CopyObjectPlan, HealObjectFn, HealthOptions, HealthResult, ObjectLockRequest};
+use s3lite_types::reloc::locking::LockContext;
+use s3lite_types::reloc::readers::{GetObjectReader, PutObjReader};
+use s3lite_types::reloc::usage::{DeletedObject, ObjectToDelete};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

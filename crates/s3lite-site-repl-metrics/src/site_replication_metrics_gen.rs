@@ -18,6 +18,8 @@ use s3lite_service_core::cmd::site_replication_types::{SRMetric, SRMetricsSummar
 #[cfg(test)]
 use s3lite_types::cmd::endpoint;
 #[cfg(test)]
+use s3lite_types::reloc::replication::new_xfer_stats;
+#[cfg(test)]
 use base64::Engine as _;
 #[cfg(test)]
 use s3lite_erasure::prelude::ReaderPtr as _;

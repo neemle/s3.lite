@@ -15,7 +15,11 @@ use crate::cmd::sts_handlers::{
     sso_token_err_code,
 };
 use s3lite_ports::hubs::iam::IdentityProviderSettings;
-use s3lite_services::cmd::{AuthPorts, IamStoreSlots, PoolDecommissionControl, SrDepsPorts, TierLookup};
+use s3lite_services::cmd::{AuthPorts, IamStoreSlots, PoolDecommissionControl, SrDepsPorts, TierLookup, config};
+use s3lite_types::reloc::api_errors::{
+    ERR_ACCESS_DENIED, ERR_ACCESS_KEY_DISABLED, ERR_INTERNAL_ERROR, ERR_INVALID_ACCESS_KEY_ID,
+    ERR_SERVER_NOT_INITIALIZED, ERR_SIGNATURE_DOES_NOT_MATCH,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -4,6 +4,7 @@
 use super::fixture::{PoolShape, TestServer, put_reader};
 use s3lite_erasure::cmd::ReadAt;
 use s3lite_heal::heal_ports::HealSlots;
+use s3lite_kernel::domain::kernel::objnames::DELETED_BUCKETS_PREFIX;
 use s3lite_pools::{
     ErasureObjectsErasureMultipart4, ErasureObjectsErasureMultipart8, ErasureSets,
     HealingTrackerPersist, formats_to_drives_info,
@@ -11,7 +12,7 @@ use s3lite_pools::{
 use s3lite_ports::cmd::healing_tracker::init_healing_tracker;
 use s3lite_ports::cmd::object_api_interface::{MakeBucketOptions, ObjectOptions};
 use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::{CopySpec, ListUploadsArgs, ObjectRef, ReadRequest, UploadRef};
+use s3lite_ports::ports::object::{CopySpec, ListUploadsArgs, ObjectLayer, ObjectRef, ReadRequest, UploadRef};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{BucketMetadataStore, ObjectDeleter, ObjectIO, cfg};
@@ -19,6 +20,9 @@ use s3lite_service_core::cmd::hub_ports::{ServerOptions, TierConfigEditing};
 use s3lite_service_core::cmd::pools_types::list_deleted_buckets;
 use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo, VolInfo, endpoint};
 use s3lite_types::cmd::endpoint::Endpoint;
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

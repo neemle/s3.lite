@@ -31,6 +31,7 @@ use s3lite_testkit::ldap_server::standard_directory::{self, ALICE, BOB, GROUPS, 
 use crate::cmd::rest_kit::ZipBuf;
 use crate::cmd::admin_handlers_users::{ALL_GROUPS_FILE, IAM_ASSETS_DIR};
 use crate::cmd::peer_rest_server::reply;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{PoolDecommissionControl, service};
 use s3lite_types::cmd::EndpointsListExt;

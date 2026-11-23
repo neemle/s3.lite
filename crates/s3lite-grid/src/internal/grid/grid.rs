@@ -7,6 +7,7 @@ use crate::internal::grid::connection::{
 use crate::internal::grid::handlers::RemoteErr;
 use crate::internal::grid::manager::{AuthFn, ROUTE_PATH};
 use crate::internal::grid::wshandshake::{WsTarget, ws_client_handshake, ws_parse_url};
+use s3lite_ctx::Ctx;
 use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};

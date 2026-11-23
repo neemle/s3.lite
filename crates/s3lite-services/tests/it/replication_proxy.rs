@@ -9,6 +9,7 @@ use s3lite_replication::bucket_replication::{
     proxy_head_to_replication_target,
 };
 use s3lite_service_core::cmd::hub_ports::NotificationTargets;
+use s3lite_types::cmd::HTTPRangeSpec;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

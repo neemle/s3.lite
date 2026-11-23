@@ -19,6 +19,7 @@ use s3lite_service_core::cmd::replication_types::{
     RESYNC_CANCELED, RESYNC_COMPLETED, RESYNC_FAILED, RESYNC_STARTED, ResyncOpts,
     TargetReplicationResyncStatus,
 };
+use s3lite_types::cmd::ObjectInfo;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

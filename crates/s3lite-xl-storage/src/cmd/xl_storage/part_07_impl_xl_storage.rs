@@ -15,7 +15,12 @@ use s3lite_types::cmd::{
     FileInfo, FileInfoOpts, META_DATA_READ_DEFAULT, get_file_info, is_sys_err_invalid_arg,
     is_sys_err_is_dir, is_sys_err_not_dir, meta_data_pool_get, meta_data_pool_put, os_is_not_exist,
 };
-use s3lite_types::cmd::storage_errors::os_err_to_file_err;
+use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
+use s3lite_types::domain::types::hasher;
+use s3lite_types::domain::types::format_meta::FORMAT_CONFIG_FILE;
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::reloc::erasure::BitrotVerifier;
+use s3lite_types::reloc::xl_consts::{NULL_VERSION_ID, ReadOptions};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
@@ -26,7 +31,6 @@ use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;
 use s3lite_sysio::fsops;
 use crate::domain::kernel::units;
-use s3lite_types::reloc::xl_consts::{NULL_VERSION_ID, ReadOptions};
 
 impl XlStorage {
     // ReadVersion - reads metadata and returns FileInfo at path `xl.meta`

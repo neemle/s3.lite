@@ -2,7 +2,7 @@
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_rpc_client::cmd::peer_rest_client::PeerRESTClient;
 use s3lite_service_core::cmd::{AppState, context_canceled};
-use s3lite_service_core::cmd::hub_ports::{NotificationPeerErr, PeerDirectory};
+use s3lite_service_core::cmd::hub_ports::{HostPorts, NotificationPeerErr, PeerDirectory};
 use s3lite_service_core::cmd::logging::peers_log_once_if;
 use s3lite_types::cmd::HTTPRangeSpecMethods;
 use base64::Engine as _;

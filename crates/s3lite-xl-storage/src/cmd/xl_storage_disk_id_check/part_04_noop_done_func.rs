@@ -18,7 +18,9 @@ use s3lite_types::cmd::{
     UpdateMetadataOpts, VolInfo, endpoint,
 };
 use s3lite_types::cmd::endpoint::Endpoint;
-use s3lite_types::reloc::erasure::WalkDirOptions;
+use s3lite_types::reloc::erasure::{BitrotVerifier, WalkDirOptions};
+use s3lite_types::reloc::usage_cache::DataUsageCache;
+use s3lite_types::reloc::xl_consts::ReadOptions;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

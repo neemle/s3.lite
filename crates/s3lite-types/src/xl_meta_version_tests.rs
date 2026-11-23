@@ -1,5 +1,6 @@
 //! One version of an xl.meta: the object, the delete marker and the legacy object, their validity, signature, header
 //! and conversion into the `FileInfo` the object layer works with.
+use crate::cmd::storage_errors::StorageError;
 use crate::cmd::xl_storage_format_v1::{ErasureInfo, ObjectPartInfo, StatInfo, XlMetaV1Object, XlMetaV1ObjectSrv};
 use crate::cmd::xl_storage_format_v2::{
     DELETE_TYPE, HIGHWAY_HASH, INVALID_CHECKSUM_ALGO, INVALID_ERASURE_ALGO, LEGACY_TYPE,

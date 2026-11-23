@@ -13,12 +13,14 @@ use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_rpc_proto::cmd::AuthTokenError;
 use s3lite_services::cmd::{
     AppState, AuthPorts, DataUsageCacheIO, IamStoreSlots, PoolDecommissionControl, SRV_STORE_NAME,
-    STS_REQUEST_BODY_LIMIT, SrDepsPorts, TierLookup,
+    STS_REQUEST_BODY_LIMIT, SrDepsPorts, TierLookup, internal,
 };
 use s3lite_types::cmd::EndpointsListExt;
 use s3lite_types::cmd::endpoint::{Endpoint, ProxyEndpoint};
+use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -23,6 +23,7 @@ use s3lite_service_core::cmd::iam_types::{
     IAM_REVISION_PROTOCOL, IamReplicationItem, IamRevisionBatch, MAX_IAM_REVISION_BATCH,
 };
 use s3lite_service_core::cmd::site_replication_types::{SrDeps, get_sr_bucket_delete_op};
+use s3lite_types::reloc::iam::{IamRevision, snapshot};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

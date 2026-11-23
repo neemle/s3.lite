@@ -2,11 +2,15 @@
 #![warn(unused_must_use)]
 use crate::erasure_server_pool::ErasureServerPools;
 use s3lite_batch::batch_rotate::{batch_authoritative_read, batch_authoritative_version, batch_rotate_read};
+use s3lite_kernel::domain::kernel::objnames::encode_dir_object;
 use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
-use s3lite_ports::ports::object::{CopySpec, ObjectRef};
+use s3lite_ports::ports::locking::RWLocker;
+use s3lite_ports::ports::object::{CopySpec, ObjectLayer, ObjectRef};
 use s3lite_service_core::cmd::{ObjectIO, check_get_obj_args};
 use s3lite_service_core::cmd::hub_ports::{BatchRotatePools, PoolInventory};
 use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::reloc::readers::GetObjectReader;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

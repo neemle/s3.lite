@@ -21,12 +21,14 @@ use s3lite_batch::batch_replicate::{
     BatchJobReplicateTarget, BatchReplicateFilter,
 };
 use s3lite_batch::batch_retry::is_batch_job_unavailable;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{AppState, AuthCtx, ObjectDeleter, ObjectIO, older_than, save_config};
 use s3lite_service_core::cmd::hub_ports::TierLookup;
+use s3lite_types::cmd::ObjectInfo;
 use s3lite_ctx::Ctx;
 use std::collections::HashMap;
 use std::time::Duration;

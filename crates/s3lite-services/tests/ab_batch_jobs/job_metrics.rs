@@ -29,6 +29,7 @@ use s3lite_service_core::cmd::batch_types::{BatchError, BatchMetricsView};
 use s3lite_service_core::cmd::hub_ports::{
     LifecycleSysHandle, RemoteTargetAdministration, ReplicationStatsUpdates, TierConfigEditing,
 };
+use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo};
 use crate::start_authorized::{expire_job, info_of};
 use s3lite_ctx::Ctx;
 use s3lite_services::admin_types;

@@ -6,14 +6,17 @@ use crate::cmd::xl_storage::part_12_impl_xl_storage::{convert_access_error, map_
 use crate::cmd::xl_storage_disk_id_check::{disk_health_check_ok, disk_health_reader};
 use crate::cmd::xl_storage_noatime_supported::READ_MODE;
 use crate::support::{context_canceled, storage_log_once_if};
+use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, has_suffix};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::storage::{RenameMove, StorageAPI};
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::{
-    CheckPartsResp, FileInfo, HTTPRangeSpecMethods, ObjectPartInfo, StatInfo, is_sys_err_not_dir,
-    is_sys_err_not_empty, os_is_not_exist,
+    CHECK_PART_UNKNOWN, CheckPartsResp, FileInfo, HTTPRangeSpecMethods, ObjectPartInfo, StatInfo,
+    is_sys_err_not_dir, is_sys_err_not_empty, os_is_not_exist,
 };
-use s3lite_types::cmd::storage_errors::os_err_to_file_err;
+use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
+use s3lite_types::domain::types::typed_errors::PeerError;
+use s3lite_types::reloc::erasure::{BitrotAlgorithm, BitrotStreamSpec, bitrot_verify, conv_part_err_to_int};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

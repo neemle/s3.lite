@@ -2,6 +2,8 @@
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult, ZipBuf};
 use crate::cmd::admin_router::AdminAPIHandlers;
 use s3lite_etcd::cmd::ConfigError;
+use s3lite_kernel::domain::kernel::objnames::path_clean;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_services::cmd::{
@@ -9,7 +11,7 @@ use s3lite_services::cmd::{
     BUCKET_QUOTA_CONFIG_FILE, BUCKET_REPLICATION_CONFIG, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG,
     BUCKET_TARGETS_FILE, BUCKET_VERSIONING_CONFIG, BucketConfigDocuments, BucketConfigRules,
     BucketMetadata, BucketReplicationSources, OBJECT_LOCK_CONFIG, PoolDecommissionControl,
-    SrDepsPorts, canonical_bucket_policy, export_error, local_cors_updated_at,
+    SrDepsPorts, canonical_bucket_policy, config, export_error, local_cors_updated_at,
 };
 use s3lite_types::cmd::EndpointsListExt;
 use s3lite_types::cmd::bucket_options::BucketOptions;

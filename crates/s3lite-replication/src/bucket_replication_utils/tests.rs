@@ -18,6 +18,7 @@ use s3lite_service_core::cmd::replication_types::{
     ReplicatedTargetInfo, TargetReplicationResyncStatus,
 };
 use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::reloc::replication::{ReplicationState, VersionPurgeStatusType};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

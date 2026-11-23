@@ -3,6 +3,7 @@
 use super::fixture::TestServer;
 use s3lite_pools::erasure_server_pool_tier_ownership::tier_ownership_unavailable;
 use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::ObjectIO;
 use s3lite_service_core::cmd::hub_ports::TierRemoteOwnership;
 use s3lite_service_core::cmd::pools_types::TierRemoteTuple;

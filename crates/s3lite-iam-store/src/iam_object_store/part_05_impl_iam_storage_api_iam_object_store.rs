@@ -3,8 +3,12 @@ use crate::iam_object_store::part_01_iam_object_store::IAMObjectStore;
 use s3lite_etcd::cmd::Options;
 use s3lite_ports::cmd::iam_cache::{IamCache, IamMappingLoader};
 use s3lite_ports::hubs::iam::{IamGroupReload, IamSecretKeys, PolicyEntityQueries};
-use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
 use s3lite_service_core::cmd::hub_ports::IamAccountPeerBroadcast;
+use s3lite_types::reloc::iam::{
+    GroupInfo, IAMUserType, IamRevisionIndex, MappedPolicyMap, PolicyDoc, UserIdentity,
+    UsersSysType,
+};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

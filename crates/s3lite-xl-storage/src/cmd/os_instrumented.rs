@@ -7,6 +7,7 @@ use crate::cmd::xl_storage_disk_id_check::LockedLastMinuteLatency;
 use crate::cmd::xl_storage_noatime_supported::WRITE_MODE;
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::EndpointsListExt;
+use s3lite_types::domain::types::last_minute;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

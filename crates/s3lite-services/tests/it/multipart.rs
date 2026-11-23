@@ -11,6 +11,10 @@ use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::{ListUploadsArgs, ObjectLayer, PartRef, PartsPage, UploadRef};
 use s3lite_service_core::cmd::BucketMetadataStore;
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
+use s3lite_types::cmd::{
+    CompletePart, InsufficientWriteQuorum, InvalidPart, InvalidUploadID, MalformedUploadID,
+    ObjectInfo, PartInfo, PartTooSmall,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -4,7 +4,7 @@ use s3lite_policy::domain::policy::condition::{AWS_SECURE_TRANSPORT, AWS_USERNAM
 use base64::Engine as _;
 use std::fmt::Write as _;
 use s3lite_policy::domain::policy::{
-    Args, GET_OBJECT_ACTION, LIST_ALL_MY_BUCKETS_ACTION, LIST_BUCKET_ACTION,
+    Action, Args, GET_OBJECT_ACTION, LIST_ALL_MY_BUCKETS_ACTION, LIST_BUCKET_ACTION,
     PUT_BUCKET_POLICY_ACTION, PUT_BUCKET_VERSIONING_ACTION, PUT_OBJECT_ACTION,
 };
 

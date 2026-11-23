@@ -7,7 +7,7 @@ use crate::cmd::admin_handlers::{
     extract_trace_options, net_perf_duration, object_speed_frames, should_trace,
 };
 use crate::cmd::admin_handlers_site_replication::sr_status_options;
-use s3lite_services::cmd::{GLOBAL_NET_PERF_MIN_DURATION, ZipIn};
+use s3lite_services::cmd::{GLOBAL_NET_PERF_MIN_DURATION, ZipIn, internal};
 use s3lite_types::cmd::EndpointsListExt;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

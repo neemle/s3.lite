@@ -6,6 +6,14 @@ use s3lite_rpc_proto::cmd::AuthTokenError;
 use s3lite_service_core::cmd::{BucketMetadataError, EncryptionError, to_api_error_code};
 use s3lite_service_core::cmd::batch_types::BatchError;
 use s3lite_service_core::cmd::pools_types::{LifecycleError, MultipartListingError};
+use s3lite_types::cmd::{
+    BackendDown, InsufficientReadQuorum, InsufficientWriteQuorum, InvalidPart, InvalidUploadID,
+    InvalidUploadIDKeyCombination, MalformedUploadID, MultipartChecksumError, NotImplemented,
+    OperationTimedOut, PartTooBig, PartTooSmall, PreConditionFailed, RemoteTargetConnectionErr,
+    SignatureDoesNotMatch, SlowDown, StorageFull, UnsupportedMetadata,
+};
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::reloc::api_errors::TamperError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

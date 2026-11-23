@@ -21,6 +21,7 @@ use s3lite_service_core::cmd::peer_rest_client::PeerRESTClientRoot;
 use s3lite_service_core::cmd::service::ServiceSignal;
 use s3lite_service_core::cmd::site_replication_types::SRMetricsSummary;
 use s3lite_types::cmd::{BucketStats, BucketStatsMap, StorageInfo};
+use s3lite_types::reloc::iam::IAMUserType;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;

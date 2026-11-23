@@ -2,6 +2,7 @@
 use crate::cmd::metacache_entries::MetaCacheEntry;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_types::cmd::meta_data_pool_put;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

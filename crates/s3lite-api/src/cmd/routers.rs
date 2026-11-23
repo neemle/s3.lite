@@ -10,6 +10,7 @@ use crate::cmd::lock_rest_server::register_lock_rest_handlers;
 use crate::cmd::peer_rest_server::{register_peer_rest_handlers, reply};
 use crate::cmd::storage_rest_server::{register_storage_rest_handlers, storage_request_validate};
 use crate::cmd::sts_handlers::sts_routes;
+use s3lite_rpc_proto::cmd::{PEER_REST_PREFIX, STORAGE_REST_PREFIX};
 use s3lite_services::cmd::{AppState, AuthPorts, HEALTH_CHECK_PATH_PREFIX, PoolDecommissionControl};
 use s3lite_types::cmd::endpoint::EndpointServerPools;
 use base64::Engine as _;

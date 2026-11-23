@@ -9,6 +9,8 @@ use crate::replication_ports::ReplicationSlots;
 use s3lite_service_core::cmd::{AppState, heal, is_veeam_sosapi_object};
 use s3lite_service_core::cmd::hub_ports::TierLookup;
 use s3lite_types::cmd::{ObjectInfo, ReplicateObjectInfo};
+use s3lite_types::reloc::usage::{DeleteMarkerMTime, DeletedObject};
+use s3lite_types::reloc::usage_cache::ReplicationConfig;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

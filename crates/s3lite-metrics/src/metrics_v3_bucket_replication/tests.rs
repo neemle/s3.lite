@@ -1,6 +1,7 @@
 //! The v3 replication metrics of a bucket: what it replicated to each of its targets and what it proxied.
 use crate::metrics_v3_bucket_replication::set_bucket_replication_metrics;
 use crate::metrics;
+use s3lite_admin_types::ProxyMetric;
 use s3lite_service_core::cmd::BucketConfigUpdates;
 use s3lite_service_core::cmd::hub_ports::ReplicationStatsUpdates;
 use base64::Engine as _;

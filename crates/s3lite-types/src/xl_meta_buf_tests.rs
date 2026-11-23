@@ -1,6 +1,7 @@
 //! The reads that work on the indexed metadata of an xl.meta without decoding every version, and the helpers that choose
 //! between them and the full load: `get_file_info`, the version listings and the read of the metadata part of a file.
 use crate::cmd::storage_datatypes::FileInfo;
+use crate::cmd::storage_errors::StorageError;
 use crate::cmd::xl_storage_format_utils::{
     FileInfoOpts, corrupt_guard, get_all_file_info_versions, get_file_info, get_file_info_versions,
     hash_deterministic_bytes, hash_deterministic_string,

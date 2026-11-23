@@ -16,6 +16,7 @@ use crate::internal::grid::msg::{
     OP_DISCONNECT_SERVER_MUX, Op, PingMsg, PongMsg, Receiver,
 };
 use crate::internal::grid::muxclient::{MuxClient, Response};
+use s3lite_ctx::Ctx;
 use s3lite_types::cmd::byte_pool::put_byte_buffer;
 use base64::Engine as _;
 use crate::prelude::Error;

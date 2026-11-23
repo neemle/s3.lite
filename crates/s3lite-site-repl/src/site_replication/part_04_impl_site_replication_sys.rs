@@ -12,6 +12,7 @@ use s3lite_iam::{
     load_iam_revision, with_iam_replication_time,
 };
 use s3lite_iam::iam_replication_protocol::execute_iam_revision_request;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::cmd::object_api_interface::{DeleteBucketOptions, MakeBucketOptions};
 use s3lite_ports::hubs::iam::PolicyAdministration;
 use s3lite_ports::ports::object::ObjectLayer;

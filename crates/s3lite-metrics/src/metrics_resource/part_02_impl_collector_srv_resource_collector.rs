@@ -1,4 +1,5 @@
 use crate::metrics;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{
     BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries,

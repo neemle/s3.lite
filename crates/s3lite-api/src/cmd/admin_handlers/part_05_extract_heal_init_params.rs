@@ -7,7 +7,9 @@ use crate::cmd::admin_handlers::part_04_impl_admin_api_handlers::HealInitParams;
 use crate::cmd::admin_router::AdminAPIHandlers;
 use crate::cmd::peer_rest_server::reply;
 use s3lite_kernel::domain::kernel::bucketname::is_reserved_or_invalid_bucket;
-use s3lite_kernel::domain::kernel::pathjoin::get_key_separator;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::objnames::is_valid_object_prefix;
+use s3lite_kernel::domain::kernel::pathjoin::{get_key_separator, path_join};
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_services::cmd::{
     AppState, AuthPorts, ClusterStorageInfo, HealSequenceRequest, HealSlots, NO_ERROR,
@@ -15,6 +17,12 @@ use s3lite_services::cmd::{
     encode_response_json, get_api_error_response, new_heal_sequence,
 };
 use s3lite_types::cmd::endpoint::get_proxy_endpoint_local_index;
+use s3lite_types::domain::types::typed_errors::PeerError;
+use s3lite_types::reloc::api_errors::{
+    APIError, APIErrorCode, ERR_CLIENT_DISCONNECTED, ERR_HEAL_MISSING_BUCKET,
+    ERR_INVALID_BUCKET_NAME, ERR_INVALID_OBJECT_NAME, ERR_INVALID_REQUEST, ERR_NONE,
+    ERR_REQUEST_BODY_PARSE,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -10,6 +10,8 @@ use s3lite_iam_store::batch_policy_snapshot::BatchPolicySnapshot;
 use s3lite_ports::hubs::iam::{CredentialLookup, IamLifecycle, PolicyAssignment, PolicyEntityQueries};
 use s3lite_service_core::cmd::{BucketMetadataRegistry, iam_policy_claim_name_sa};
 use s3lite_service_core::cmd::iam_support::INHERITED_POLICY_TYPE;
+use s3lite_types::domain::types::typed_errors::{IamError, PeerError};
+use s3lite_types::reloc::iam::{UserIdentity, new_mapped_policy, snapshot};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

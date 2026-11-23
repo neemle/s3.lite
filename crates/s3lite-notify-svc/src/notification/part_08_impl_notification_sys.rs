@@ -8,7 +8,7 @@ use s3lite_service_core::cmd::{
     BucketQuotaQueries, BucketVersioningQueries, DailyAllTierStats, repl, rt,
 };
 use s3lite_service_core::cmd::hub_ports::{
-    ClusterMetricStreams, ClusterUsageReports, LifecycleSysHandle, PeerDirectory,
+    ClusterMetricStreams, ClusterUsageReports, HostPorts, LifecycleSysHandle, PeerDirectory,
     ReplicationBacklog, ReplicationStatsReports,
 };
 use s3lite_service_core::cmd::logging::peers_log_once_if;

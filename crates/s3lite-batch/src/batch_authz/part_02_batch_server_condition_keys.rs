@@ -5,8 +5,11 @@ use crate::batch_authz::part_03_batch_policy_helpers::batch_statement_needs_requ
 use crate::batch_policy_port::{BatchPolicySnapshotHandle, IamBatchPolicies, IamBatchSlots};
 use crate::batch_principal::BatchJobPrincipal;
 use crate::batch_retry::batch_unavailable;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ports::hubs::iam::RequestAuthorizer;
 use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_rpc_proto::cmd::AuthTokenError;
 use s3lite_service_core::cmd::{AuthCtx, BucketPolicyQueries, PARENT_CLAIM, condition_values, iam_policy_claim_name_sa};
 use s3lite_service_core::cmd::condition_values::principal_type;
 use s3lite_service_core::cmd::iam_support::{
@@ -14,6 +17,8 @@ use s3lite_service_core::cmd::iam_support::{
     is_allowed_by_session_policy_for_service_account,
 };
 use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::domain::types::typed_errors::IamError;
+use s3lite_types::reloc::iam::snapshot;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

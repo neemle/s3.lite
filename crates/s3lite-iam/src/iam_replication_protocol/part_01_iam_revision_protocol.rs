@@ -23,6 +23,12 @@ use s3lite_service_core::cmd::iam_types::{
 };
 use s3lite_service_core::cmd::request_auth_types::account;
 use s3lite_service_core::cmd::site_replication_types::err_sr_invalid_request;
+use s3lite_types::domain::types::typed_errors::{IamError, RequestError};
+use s3lite_types::reloc::iam::{
+    GroupInfo, REG_USER, STS_USER, SVC_USER, UserIdentity, get_group_info_path,
+    get_user_identity_path, snapshot,
+};
+use s3lite_types::reloc::misc::must_get_uuid;
 use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use crate::ReaderPtr as _;

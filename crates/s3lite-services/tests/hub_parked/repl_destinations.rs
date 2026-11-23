@@ -12,6 +12,7 @@ use s3lite_types::reloc::api_errors::{
     APIError, APIErrorCode, ERROR_CODES, ERR_BUCKET_REMOTE_ARN_INVALID,
     ERR_REMOTE_DESTINATION_NOT_FOUND_ERROR,
 };
+use s3lite_service_core::cmd::ErrorCodeMapExt;
 use s3lite_service_core::cmd::replication_types::{
     ValidateReplicationDestinationOptions, get_replication_config,
     validate_replication_destination,
@@ -20,6 +21,7 @@ use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_metacache::prelude::ReaderPtr as _;
 use s3lite_service_core::prelude::ReaderPtr as _;
 use super::repl_bed::{Replication, SOURCE};
+use s3lite_config_svc::config;
 use s3lite_services::internal::bucket::replication;
 use s3lite_ctx::Ctx;
 

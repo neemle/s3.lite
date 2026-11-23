@@ -9,11 +9,12 @@ use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_services::cmd::{
     AppState, AuthPorts, BucketVersioningQueries, ClusterSystemInfo, DATA_USAGE_CACHE_NAME,
-    DataUsageCacheIO, DataUsageCacheUsage, NotificationTargets, PoolDecommissionControl,
+    DataUsageCacheIO, DataUsageCacheUsage, HostPorts, NotificationTargets, PoolDecommissionControl,
     PoolTopology, SiteReplicationDiagnostics, SrDepsPorts, get_local_server_property,
     get_online_offline_disks_stats, iam, load_data_usage_from_backend, metrics,
 };
 use s3lite_types::cmd::endpoint;
+use s3lite_types::reloc::usage_cache::{DATA_USAGE_ROOT, DataUsageCache};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

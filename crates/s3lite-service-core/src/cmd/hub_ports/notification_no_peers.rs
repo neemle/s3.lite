@@ -11,7 +11,9 @@ use crate::cmd::lowered::{PeerLocks, SpeedTestOpts, SpeedTestResult, drive_speed
 use crate::cmd::service::ServiceSignal;
 use crate::cmd::site_replication_types::SRMetricsSummary;
 use s3lite_metrics_types::{CollectMetricsOpts, DailyAllTierStats, MetricV2};
-use s3lite_types::cmd::{BucketStats, BucketStatsMap};
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_types::cmd::{BucketStats, BucketStatsMap, StorageInfo};
+use s3lite_types::reloc::iam::IAMUserType;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

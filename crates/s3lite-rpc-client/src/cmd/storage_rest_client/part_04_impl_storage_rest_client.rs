@@ -23,6 +23,13 @@ use s3lite_rpc_proto::cmd::{
     STORAGE_REST_OFFSET, STORAGE_REST_ORIG_VOLUME, STORAGE_REST_TOTAL_VERSIONS,
     STORAGE_REST_VERSION_ID, STORAGE_REST_VOLUME,
 };
+use s3lite_types::cmd::{
+    DeleteFileHandlerParams, DeleteOptions, DeleteVersionsErrsResp, FileInfo, FileInfoVersions,
+    HTTPRangeSpecMethods, ListDirResult, ObjectPartInfo, RawFileInfo, ReadAllHandlerParams,
+    ReadPartsReq, ReadPartsResp, RenamePartHandlerParams,
+};
+use s3lite_types::reloc::erasure::BitrotVerifier;
+use s3lite_types::reloc::xl_consts::ReadOptions;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

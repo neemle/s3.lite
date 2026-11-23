@@ -14,6 +14,7 @@ use s3lite_xl_storage::prelude::ReaderPtr as _;
 use anyhow::{Error, Result, anyhow};
 use s3lite_bucket_meta::bucket_metadata_sys::new_bucket_metadata_sys;
 use s3lite_bucket_meta::bucket_object_lock_sys::new_bucket_object_lock_sys_over;
+use s3lite_config_svc::config;
 use s3lite_pools::HealingTrackerPersist;
 use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, MakeBucketOptions, ObjectOptions, TransitionOptions};
 use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
@@ -33,6 +34,7 @@ use s3lite_service_core::cmd::hub_ports::{
 };
 use s3lite_service_core::cmd::object_lock_requests::{DeleteRetentionCheck, PutLockCheck, PutRetentionRequest};
 use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
+use s3lite_types::cmd::ObjectInfo;
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;
 use s3lite_services::internal::auth;

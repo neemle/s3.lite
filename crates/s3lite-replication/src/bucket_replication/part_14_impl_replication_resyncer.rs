@@ -14,13 +14,15 @@ use crate::bucket_replication::part_13_impl_replication_resyncer::{
 use crate::bucket_replication::part_15_impl_replication_pool::{load_bucket_resync_metadata, save_resync_status};
 use crate::bucket_replication_utils::{ReplicatedInfos, ReplicationResyncer, get_heal_replicate_object_info};
 use s3lite_iam::AuthPorts;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::miscutil::{ItemOrErr, utc_now};
 use s3lite_ports::cmd::object_api_interface::WalkOptions;
-use s3lite_ports::ports::object::BucketPrefix;
+use s3lite_ports::ports::object::{BucketPrefix, ObjectLayer};
 use s3lite_replication_state::replication_state_slots::ReplicationStateSlots;
 use s3lite_service_core::cmd::{AppState, heal, repl};
 use s3lite_service_core::cmd::hub_ports::{
-    LifecycleSysHandle, NotificationTargets, PoolDecommissionControl, RemoteTargetCatalog,
-    TierLookup,
+    HostPorts, LifecycleSysHandle, NotificationTargets, PoolDecommissionControl,
+    RemoteTargetCatalog, TierLookup,
 };
 use s3lite_service_core::cmd::logging::repl_log_if;
 use s3lite_service_core::cmd::replication_types::{
@@ -28,6 +30,8 @@ use s3lite_service_core::cmd::replication_types::{
     ResyncStatusType, TargetClient, TargetReplicationResyncStatus, get_replication_config,
 };
 use s3lite_types::cmd::{ObjectInfo, ReplicateObjectInfo};
+use s3lite_types::reloc::usage::{DeleteMarkerMTime, DeletedObject};
+use s3lite_types::reloc::usage_cache::ReplicationConfig;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

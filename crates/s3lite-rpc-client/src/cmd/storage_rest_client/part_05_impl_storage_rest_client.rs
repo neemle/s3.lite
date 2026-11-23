@@ -20,6 +20,16 @@ use s3lite_rpc_proto::cmd::{
     STORAGE_REST_METHOD_STAT_INFO_FILE, STORAGE_REST_METHOD_VERIFY_FILE, STORAGE_REST_PREFIX,
     STORAGE_REST_VERSION, STORAGE_REST_VOLUME,
 };
+use s3lite_types::cmd::{
+    CheckPartsResp, DeleteBulkReq, DeleteOptions, DiskInfo, DiskInfoOptions, FileInfo,
+    FileInfoVersions, HTTPRangeSpecMethods, ObjectPartInfo, RawFileInfo, RenameDataResp,
+    RenameFileHandlerParams, RenameOptions, StatInfo, UpdateMetadataOpts, VolInfo, endpoint,
+};
+use s3lite_types::cmd::endpoint::Endpoint;
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::reloc::erasure::{BitrotVerifier, WalkDirOptions};
+use s3lite_types::reloc::usage_cache::DataUsageCache;
+use s3lite_types::reloc::xl_consts::ReadOptions;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

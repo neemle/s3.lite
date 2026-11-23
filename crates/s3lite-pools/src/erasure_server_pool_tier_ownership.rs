@@ -1,7 +1,10 @@
 //! PORT OF go-src/cmd/erasure-server-pool-tier-ownership.go (210 lines)
 #![warn(unused_must_use)]
 use crate::erasure_server_pool::ErasureServerPools;
+use s3lite_kernel::domain::kernel::objnames::{decode_dir_object, encode_dir_object};
 use s3lite_objects::erasure_object::read_all_raw_file_info;
+use s3lite_ports::ports::locking::RWLocker;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::{DeleteVersionOpts, StorageAPI, StoragePath};
 use s3lite_service_core::cmd::tiers;
 use s3lite_service_core::cmd::hub_ports::delete_object_from_remote_tier;
@@ -12,6 +15,8 @@ use s3lite_types::cmd::{
     is_err_object_not_found, is_err_version_not_found,
 };
 use s3lite_types::cmd::erasure_metadata_impls::tier_refuses_delete_all;
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::erasure_errors::ErasureError;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

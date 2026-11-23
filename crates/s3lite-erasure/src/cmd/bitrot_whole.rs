@@ -5,6 +5,8 @@
 #![warn(unused_must_use)]
 use crate::cmd::bitrot::ReadAt;
 use s3lite_ports::ports::storage::{FileSlice, StorageAPI, StoragePath};
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::reloc::erasure::BitrotVerifier;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

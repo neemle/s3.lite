@@ -8,6 +8,11 @@ use crate::cmd::storage_rest_client::part_01_storage_resp_body::{
 };
 use crate::env::RpcClientHost;
 use s3lite_ports::ports::storage::RenameMove;
+use s3lite_types::cmd::{
+    CheckPartsHandlerParams, CheckPartsResp, DeleteBulkReq, DeleteVersionsErrsResp, FileInfo,
+    FileInfoVersions, RawFileInfo, ReadPartsReq, ReadPartsResp, RenameDataHandlerParams,
+    RenameDataInlineHandlerParams, RenameDataResp, RenameOptions, StatInfo, WriteAllHandlerParams,
+};
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

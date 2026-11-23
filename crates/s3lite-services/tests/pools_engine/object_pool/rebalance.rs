@@ -5,6 +5,7 @@ use s3lite_pools::HealingTrackerPersist;
 use s3lite_pools::erasure_server_pool::ErasureServerPools;
 use s3lite_pools::erasure_server_pool_rebalance::{REBAL_COMPLETED, REBAL_STARTED, RebalanceInfo, RebalanceMeta};
 use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{BucketMetadataRegistry, BucketMetadataStore, ObjectIO, PoolOpError};
 use s3lite_service_core::cmd::hub_ports::{

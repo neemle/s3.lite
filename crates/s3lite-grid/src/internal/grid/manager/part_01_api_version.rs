@@ -8,6 +8,7 @@ use crate::internal::grid::handlers::RoundTripper;
 use crate::internal::grid::msg::{ConnectReq, ConnectResp, Message, OP_CONNECT, OP_CONNECT_RESPONSE, Receiver, Sender};
 use crate::internal::grid::panics::panic_text;
 use crate::internal::grid::wshandshake::{WsHandshakeError, ws_server_handshake, ws_server_response_headers};
+use s3lite_ctx::Ctx;
 use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};

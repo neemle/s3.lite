@@ -7,12 +7,14 @@ use s3lite_iam_store::auth_ports::AuthPorts;
 use s3lite_iam_store::iam_etcd_store::new_iam_etcd_store;
 use s3lite_iam_store::iam_object_store::new_iam_object_store;
 use s3lite_iam_store::iam_store::{IAMStoreSys, save_iam_format, set_default_canned_policies};
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::hubs::iam::{IamLifecycle, IamRecordSnapshots, IamRefreshStatistics, IdentityProviderSettings};
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{
     BucketEncryptionQueries, BucketMetadataRegistry, BucketMetadataStore, BucketObjectLockQueries,
     BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, bootstrap_trace_msg,
-    cfg_http_client, config_retriable_errors, drain_resp_fn, global_root_cert_store, iam,
+    cfg_http_client, config_retriable_errors, drain_resp_fn, global_root_cert_store, iam, lookup,
 };
 use s3lite_service_core::cmd::hub_ports::{
     ConfigStoreAccess, LifecycleSysHandle, NotificationRules, RemoteTargetAdministration,
@@ -20,6 +22,8 @@ use s3lite_service_core::cmd::hub_ports::{
 };
 use s3lite_service_core::cmd::logging::iam_log_if;
 use s3lite_service_core::cmd::site_replication_types::SITE_REPLICATOR_SVC_ACC;
+use s3lite_types::domain::types::typed_errors::PeerError;
+use s3lite_types::reloc::iam::{IAMUserType, LDAP_USERS_SYS_TYPE, SVC_USER};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;
@@ -63,7 +67,6 @@ use s3lite_ctx::Ctx;
 use s3lite_etcd::EtcdClient;
 use s3lite_rt::singleflight::Group;
 use s3lite_errkit::Shared;
-use s3lite_types::reloc::iam::{IAMUserType, LDAP_USERS_SYS_TYPE, SVC_USER};
 
 impl IAMSys {
     // The store once IAM is initialized, else the error the peer notification handlers answer with.

@@ -4,6 +4,10 @@ use crate::cmd::metacache_entries::part_01_os_mode_dir::{
 };
 use crate::cmd::support::bug_log_if;
 use crate::host::MetacacheHost;
+use s3lite_types::cmd::{
+    FileInfo, FileInfoVersions, ObjectInfo, XlMetaV2, merge_xlv2_versions, meta_data_pool_get,
+    meta_data_pool_put,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

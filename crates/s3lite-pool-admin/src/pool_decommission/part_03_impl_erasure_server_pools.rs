@@ -12,6 +12,7 @@ use s3lite_service_core::cmd::hub_ports::PoolDecommissionControl;
 use s3lite_service_core::cmd::pools_types::DecomBucketInfo;
 use s3lite_sets::erasure_sets::ErasureSets;
 use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::reloc::readers::GetObjectReader;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

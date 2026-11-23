@@ -6,7 +6,7 @@
 use crate::cmd::App;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_services::cmd::{
-    AppState, AuthCtx, AuthPorts, BucketMetadataRefresh, SrDepsPorts, cfg, install_batch,
+    AppState, AuthCtx, AuthPorts, BucketMetadataRefresh, IlmSlots, SrDepsPorts, cfg, install_batch,
     install_heal, install_request_auth, install_site_replication, metacache_of,
     new_bucket_metadata_sys, new_bucket_object_lock_sys_over, new_bucket_quota_sys_over,
     new_bucket_sse_config_sys, new_bucket_target_sys, new_bucket_versioning_sys_over,

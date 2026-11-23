@@ -2,6 +2,7 @@
 //! metadata filters: an object is replicated when it matches them, and left out when it does not.
 use s3lite_services::cmd::batch_handlers::replication_filter::ObjectFilter;
 use s3lite_batch::batch_replicate::BatchReplicateFilter;
+use s3lite_types::cmd::{FileInfo, ObjectInfo};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

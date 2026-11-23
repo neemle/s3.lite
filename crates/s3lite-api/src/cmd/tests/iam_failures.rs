@@ -33,6 +33,7 @@ use crate::cmd::admin_handlers_users::{
     USER_POLICY_MAPPINGS_FILE,
 };
 use crate::cmd::peer_rest_server::reply;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;

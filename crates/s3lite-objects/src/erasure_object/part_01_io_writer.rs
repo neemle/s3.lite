@@ -14,8 +14,9 @@ use s3lite_erasure::cmd::{
     write_unique_file_info,
 };
 use s3lite_ilm::TransitionedObjectRead;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
-use s3lite_ports::ports::object::{CopySpec, ObjectRef};
+use s3lite_ports::ports::object::{CopySpec, ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{
     BucketMetadataRegistry, HostDecrypter, check_object_locked_for_overwrite, check_ssec_read_key,
@@ -26,6 +27,12 @@ use s3lite_types::cmd::{
     FileInfo, HTTPRangeSpec, HTTPRangeSpecMethods, NotImplemented, ObjectInfo, to_object_err,
     with_object_info,
 };
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::reloc::locking::LockContext;
+use s3lite_types::reloc::misc::must_get_uuid;
+use s3lite_types::reloc::readers::GetObjectReader;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_xl_storage::cmd::{MetaTarget, mod_time, open};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

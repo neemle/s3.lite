@@ -7,10 +7,11 @@ use s3lite_pools::erasure_server_pool_decom::{POOL_META_NAME, PoolMeta, new_pool
 use s3lite_pools::pool_admin_types::PoolSpaceInfo;
 use s3lite_ports::cmd::object_api_interface::{MakeBucketOptions, ObjectOptions};
 use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ListObjectsArgs;
+use s3lite_ports::ports::object::{ListObjectsArgs, ObjectLayer};
 use s3lite_service_core::cmd::{ObjectDeleter, ObjectIO, PoolOpError, save_config};
 use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, PoolTopologyBroadcast};
 use s3lite_service_core::cmd::pools_types::{DecomBucketInfo, PoolDecommissionInfo, PoolStatus};
+use s3lite_types::domain::types::typed_errors::RequestError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

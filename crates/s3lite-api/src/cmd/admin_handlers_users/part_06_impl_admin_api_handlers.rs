@@ -6,7 +6,8 @@ use s3lite_ports::hubs::iam::{
     CredentialLookup, RequestAuthorizer, ServiceAccountAdministration, TemporaryCredentials,
     UserAdministration,
 };
-use s3lite_services::cmd::{AuthPorts, BucketPolicyQueries, SrDepsPorts, iam};
+use s3lite_services::cmd::{AuthPorts, BucketPolicyQueries, ErrorCodeMapExt, SrDepsPorts, iam};
+use s3lite_types::reloc::api_errors::{ERROR_CODES, ERR_ACCESS_DENIED, ERR_INVALID_REQUEST};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

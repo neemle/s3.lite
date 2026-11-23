@@ -7,6 +7,7 @@ use s3lite_ports::cmd::engine_vocab::ReplicaContentOpenFn;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{legal_hold_key, mode_key, retain_until_key, stored_object_lock_state};
 use s3lite_types::cmd::{ObjectInfo, ObjectPartInfo};
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

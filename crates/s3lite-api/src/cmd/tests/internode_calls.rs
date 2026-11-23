@@ -18,6 +18,8 @@ use s3lite_rpc_client::cmd::peer_rest_client::{
     DELETE_BUCKET_RPC, HEAD_BUCKET_RPC, HEAL_BUCKET_RPC, LIST_BUCKETS_RPC, MAKE_BUCKET_RPC,
     PeerRESTClient, RESTORE_CAPABILITY_RPC, SIGNAL_SERVICE_RPC, as_requester, new_peer_rest_client,
 };
+use s3lite_rpc_proto::cmd::PEER_REST_SIGNAL;
+use s3lite_rpc_proto::cmd::peer_s3_common::PEER_S3_BUCKET;
 use s3lite_services::cmd::{
     BucketMetadataBroadcast, ClusterDiagnostics, ClusterHardwareInfo, ClusterMetricStreams,
     ClusterStorageInfo, ClusterSystemInfo, DataUsageCacheIO, GET_LAST_DAY_TIER_STATS_RPC,

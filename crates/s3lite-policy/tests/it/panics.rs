@@ -11,8 +11,9 @@ use s3lite_policy::domain::policy::condition::{
 use base64::Engine as _;
 use std::fmt::Write as _;
 use s3lite_policy::domain::policy::{
-    ALLOW, BucketPolicy, GET_OBJECT_ACTION, Policy, Statement, new_action_set, new_principal,
-    new_resource, parse_bucket_policy_config, parse_config, parse_config_strict, parse_resource,
+    ALLOW, Action, AdminAction, BucketPolicy, GET_OBJECT_ACTION, Policy, Statement, new_action_set,
+    new_principal, new_resource, parse_bucket_policy_config, parse_config, parse_config_strict,
+    parse_resource,
 };
 use s3lite_testkit::catch_panic;
 

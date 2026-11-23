@@ -12,7 +12,7 @@ use s3lite_api::cmd::api_v1::admin_routes;
 use s3lite_services::cmd::{
     AppState, BUCKET_LIFECYCLE_CONFIG, BUCKET_POLICY_CONFIG, BUCKET_QUOTA_CONFIG_FILE,
     BUCKET_TARGETS_FILE, BUCKET_VERSIONING_CONFIG, OBJECT_LOCK_CONFIG, PoolDecommissionControl,
-    TierLookup,
+    TierLookup, config,
 };
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

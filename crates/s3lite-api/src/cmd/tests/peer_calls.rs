@@ -2,6 +2,10 @@
 //! server that has no object layer yet and names the parameter it misses.
 use super::server::TestServer;
 use crate::cmd::peer_rest_server::PeerRESTServer;
+use s3lite_rpc_proto::cmd::{
+    PEER_REST_GROUP, PEER_REST_POLICY, PEER_REST_USER, PEER_REST_USER_OR_GROUP,
+    PEER_REST_USER_TEMP, PEER_REST_USER_TYPE,
+};
 use s3lite_services::cmd::{AppState, BucketMetadataStore, NotificationRules, RemoteTargetAdministration};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

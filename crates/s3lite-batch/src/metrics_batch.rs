@@ -1,6 +1,8 @@
 //! PORT OF go-src/cmd/metrics-batch.go (the types moved to the core vocabulary `batch_types`; the tests stay here)
 #![warn(unused_must_use)]
 #[cfg(test)]
+use s3lite_ports::ports::object::ObjectLayer;
+#[cfg(test)]
 use s3lite_service_core::cmd::cfg;
 #[cfg(test)]
 use s3lite_service_core::cmd::batch_types::{

@@ -3,8 +3,13 @@
 use crate::cmd::admin_handlers_site_replication::json_body;
 use s3lite_ports::hubs::iam::RequestAuthorizer;
 use s3lite_services::cmd::{
-    AuthPorts, BucketPolicyQueries, SiteReplicationHooks, SrDepsPorts, get_condition_values,
-    repl_log_if, validate_admin_signature_with,
+    AuthPorts, BucketPolicyQueries, ErrorCodeMapExt, SiteReplicationHooks, SrDepsPorts,
+    get_condition_values, repl_log_if, validate_admin_signature_with,
+};
+use s3lite_types::domain::types::typed_errors::IamError;
+use s3lite_types::reloc::api_errors::{
+    ERROR_CODES, ERR_ADMIN_CONFIG_BAD_JSON, ERR_ADMIN_CONFIG_TOO_LARGE, ERR_NONE,
+    ERR_SERVER_NOT_INITIALIZED,
 };
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

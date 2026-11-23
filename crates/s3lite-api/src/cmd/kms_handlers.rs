@@ -4,9 +4,10 @@
 use super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use s3lite_ports::hubs::iam::RequestAuthorizer;
 use s3lite_services::cmd::{
-    AppState, AuthPorts, BucketPolicyQueries, KmsAccess, PoolDecommissionControl, ReqHead,
-    SrDepsPorts, get_condition_values, metrics, validate_admin_signature_with,
+    AppState, AuthPorts, BucketPolicyQueries, HostPorts, KmsAccess, PoolDecommissionControl,
+    ReqHead, SrDepsPorts, get_condition_values, metrics, validate_admin_signature_with,
 };
+use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_INTERNAL_ERROR, ERR_KMS_NOT_CONFIGURED};
 use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

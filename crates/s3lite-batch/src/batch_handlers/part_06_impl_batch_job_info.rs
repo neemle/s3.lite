@@ -12,11 +12,14 @@ use crate::batch_rotate::{
     BATCH_KEY_ROTATION_NAME,
 };
 use s3lite_etcd::cmd::ConfigError;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{SERVER_DEBUG_LOG, read_config, save_config};
 use s3lite_service_core::cmd::batch_types::BatchError;
 use s3lite_service_core::cmd::logging::batch_log_if;
 use s3lite_types::cmd::{ObjectInfo, is_err_object_not_found};
+use s3lite_types::domain::types::typed_errors::RequestError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

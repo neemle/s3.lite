@@ -1,6 +1,7 @@
 //! PORT OF go-src/cmd/erasure-common.go (84 lines)
 #![warn(unused_must_use)]
 use crate::erasure::ErasureObjects;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::DiskInfoOptions;
 use base64::Engine as _;

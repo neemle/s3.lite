@@ -2,7 +2,7 @@
 //! the trace stream shows (call type `internal`). The handler names its operation with [`named`].
 use s3lite_services::cmd::{
     AppState, AuthPorts, BucketMetadataRegistry, DataUsageCacheIO, LifecycleSysHandle,
-    PoolDecommissionControl, redact_ldap_pwd, tele,
+    PoolDecommissionControl, config, redact_ldap_pwd, tele,
 };
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

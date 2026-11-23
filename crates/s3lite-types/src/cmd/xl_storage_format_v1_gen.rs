@@ -4,6 +4,8 @@
 use crate::cmd::xl_storage_format_v1::{
     ChecksumInfo, ErasureInfo, ObjectPartInfo, StatInfo, XlMetaV1Object, XlMetaV1ObjectSrv,
 };
+use crate::prelude::Result;
+use crate::reloc::usage_cache::msgp;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

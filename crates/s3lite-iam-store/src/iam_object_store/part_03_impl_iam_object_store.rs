@@ -2,7 +2,9 @@
 use crate::iam_object_store::part_01_iam_object_store::{IAMObjectStore, absent_as, policy_db_prefix};
 use crate::iam_object_store::part_04_impl_iam_object_store::list_iam_config_items;
 use s3lite_ports::cmd::iam_cache::IamMappingLoader;
-use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
+use s3lite_types::domain::types::typed_errors::IamError;
+use s3lite_types::reloc::iam::{IAMUserType, MappedPolicy, MappedPolicyMap, get_mapped_policy_path};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

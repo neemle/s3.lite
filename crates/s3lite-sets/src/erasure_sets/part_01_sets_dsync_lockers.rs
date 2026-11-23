@@ -4,17 +4,20 @@ use crate::erasure_sets;
 use crate::lowered::print_endpoint_error;
 use crate::monitor_intervals::DEFAULT_MONITOR_NEW_DISK_INTERVAL;
 use s3lite_erasure::cmd::{
-    FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1, FormatErasureV3, ReadAt,
+    FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1, FormatErasureV3, OFFLINE_DISK_UUID, ReadAt,
     format_erasure_v3_check, load_format_erasure,
 };
+use s3lite_erasure::env::StorageOpts;
 use s3lite_heal::heal_ports::HealSlots;
 use s3lite_objects::erasure::ErasureObjects;
 use s3lite_objects::object_layer_deps::ObjectLayerDeps;
 use s3lite_ports::cmd::DrivePos;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::SERVER_DEBUG_LOG;
 use s3lite_types::cmd::{HTTPRangeSpecMethods, endpoint};
 use s3lite_types::cmd::endpoint::{Endpoint, PoolEndpoints};
+use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

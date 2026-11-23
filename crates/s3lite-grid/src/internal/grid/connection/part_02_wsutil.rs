@@ -22,6 +22,7 @@ use tokio::sync::mpsc;
 pub mod wsutil {
     use crate::internal::grid::connection::part_01_grid_err::{ConnWriterRef, ws};
 use crate::internal::grid::connection::part_07_impl_connection::WsWriter;
+use crate::prelude::Result;
 use base64::Engine as _;
 
     pub(crate) fn io_eof() -> std::io::Error {

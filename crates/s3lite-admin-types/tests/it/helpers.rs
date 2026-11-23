@@ -1,15 +1,13 @@
 //! Hand written logic of the contract that is not plain serde: kernel versions, config constants, trace and log masks,
 //! tier configuration, bucket targets and quotas, batch job types, GoMap and the speedtest timings.
-use s3lite_admin_types::QuotaType;
-use s3lite_admin_types::ServiceType;
 use s3lite_admin_types::gomap::{null_if_empty_vec, vec_null_ok, GoMap};
 use s3lite_admin_types::{
     ARN, BANDWIDTH_LIMIT_UPDATE_TYPE, BucketQuota, BucketTarget, BucketTargets,
     CONFIGURATION_UPDATE_TYPE, CREDENTIALS_UPDATE_TYPE, HARD_QUOTA,
     HEALTH_CHECK_DURATION_UPDATE_TYPE, LDAPIDP_CFG, OPENID_IDP_CFG, PATH_UPDATE_TYPE,
-    PROXY_UPDATE_TYPE, ProxyMetric, ReplProxyMetric, SYNC_UPDATE_TYPE, SpeedTestStatServer,
-    SpeedTestStats, TimeDurations, Timings, VALID_IDP_CONFIG_TYPES, get_target_update_ops, info,
-    parse_arn,
+    PROXY_UPDATE_TYPE, ProxyMetric, QuotaType, ReplProxyMetric, SYNC_UPDATE_TYPE, ServiceType,
+    SpeedTestStatServer, SpeedTestStats, TimeDurations, Timings, VALID_IDP_CONFIG_TYPES,
+    get_target_update_ops, info, parse_arn,
 };
 use s3lite_admin_types::batch::{
     BATCH_JOB_CATALOG, BATCH_JOB_EXPIRE, BATCH_JOB_KEY_ROTATE, BATCH_JOB_REPLICATE, BatchJobType,

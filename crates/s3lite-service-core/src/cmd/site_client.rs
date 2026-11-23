@@ -6,6 +6,8 @@ use crate::cmd::iam_types::IamRevisionBatch;
 use crate::cmd::site_replication_types::SrDeps;
 use s3lite_bucket_types::bucket_meta_ports::BucketReplicationSources;
 use s3lite_host_ports::access::TlsMaterial;
+use s3lite_host_ports::host::HostPorts;
+use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::{EndpointsListExt, endpoint};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

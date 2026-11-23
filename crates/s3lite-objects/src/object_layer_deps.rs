@@ -9,8 +9,8 @@
 use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
 use s3lite_metacache::cmd::MetacacheManager;
 use s3lite_ports::cmd::LocalDrives;
-use s3lite_service_core::cmd::{AppState, BootTrace, BucketObjectLockQueries, LocalLocker, available_memory};
-use s3lite_service_core::cmd::hub_ports::{ApiConfigFields, ThreadRng};
+use s3lite_service_core::cmd::{AppState, BootTrace, BucketObjectLockQueries, LocalLocker, Svc, available_memory};
+use s3lite_service_core::cmd::hub_ports::{ApiConfigFields, HostPorts, ThreadRng};
 use s3lite_service_core::cmd::pools_types::{
     new_delete_operation_timeout, new_listing_operation_timeout, new_operation_timeout,
     new_shared_lock_timeout,

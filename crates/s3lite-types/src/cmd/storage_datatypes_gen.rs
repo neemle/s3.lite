@@ -10,6 +10,8 @@ use crate::cmd::storage_datatypes::{
     RenameFileHandlerParams, RenameOptions, RenamePartHandlerParams, UpdateMetadataOpts, VolInfo,
     VolsInfo, WriteAllHandlerParams,
 };
+use crate::prelude::Result;
+use crate::reloc::usage_cache::msgp;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

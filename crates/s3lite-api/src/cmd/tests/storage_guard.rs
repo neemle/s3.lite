@@ -3,6 +3,7 @@ use crate::cmd::storage_rest_server_guard::{
     guard_erasure_params, guard_object_paths, guard_paths, guard_versions, is_volume_root_alias,
 };
 use s3lite_types::cmd::{DeleteOptions, FileInfo, FileInfoVersions, ObjectPartInfo};
+use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

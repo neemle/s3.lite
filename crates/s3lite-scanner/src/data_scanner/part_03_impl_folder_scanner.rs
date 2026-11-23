@@ -1,6 +1,7 @@
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use crate::data_usage_cache::DataUsageCacheIO;
 use s3lite_heal::heal_ports::HealSlots;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{BucketVersioningQueries, heal, scanner};
 use s3lite_service_core::cmd::hub_ports::TierLookup;

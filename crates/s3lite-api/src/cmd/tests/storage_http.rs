@@ -3,10 +3,22 @@
 use super::server::TestServer;
 use crate::cmd::peer_rest_server::reply;
 use crate::cmd::storage_rest_server::{StorageHttp, StorageRESTServer, storage_http_router};
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::{StorageAPI, StoragePath, VersionLoc};
 use s3lite_rpc_client::cmd::storage_rest_client::{msgp_decode_bytes, msgp_marshal};
+use s3lite_rpc_proto::cmd::{
+    STORAGE_REST_DISK_ID, STORAGE_REST_FILE_PATH, STORAGE_REST_HEALING,
+    STORAGE_REST_INCL_FREE_VERSIONS, STORAGE_REST_LENGTH, STORAGE_REST_METHOD_APPEND_FILE,
+    STORAGE_REST_METHOD_CLEAN_ABANDONED, STORAGE_REST_METHOD_CREATE_FILE,
+    STORAGE_REST_METHOD_DELETE_BULK, STORAGE_REST_METHOD_DELETE_VERSIONS,
+    STORAGE_REST_METHOD_HEALTH, STORAGE_REST_METHOD_READ_FILE,
+    STORAGE_REST_METHOD_READ_FILE_STREAM, STORAGE_REST_METHOD_READ_PARTS,
+    STORAGE_REST_METHOD_READ_VERSION, STORAGE_REST_METHOD_READ_XL,
+    STORAGE_REST_METHOD_STAT_INFO_FILE, STORAGE_REST_METHOD_VERIFY_FILE, STORAGE_REST_OFFSET,
+    STORAGE_REST_PREFIX, STORAGE_REST_TOTAL_VERSIONS, STORAGE_REST_VOLUME,
+};
 use s3lite_services::cmd::{ObjectIO, PoolDecommissionControl};
 use s3lite_types::cmd::{
     DeleteBulkReq, DeleteVersionsErrsResp, FileInfo, FileInfoVersions, RawFileInfo, ReadPartsReq,

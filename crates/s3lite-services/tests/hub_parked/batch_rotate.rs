@@ -10,6 +10,7 @@ use s3lite_iam::AuthPorts;
 use s3lite_service_core::cmd::{ObjectDeleter, SealRequest, new_encrypt_reader, set_encryption_metadata};
 use s3lite_service_core::cmd::auth_types::ReqHead;
 use s3lite_service_core::cmd::hub_ports::KmsAccess;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

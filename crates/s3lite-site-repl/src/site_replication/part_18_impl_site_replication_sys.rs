@@ -14,6 +14,8 @@ use crate::site_replication::part_16_impl_site_replication_sys::{SrBucketStatsSu
 use crate::site_replication::part_17_impl_site_replication_sys::latest_cors_config;
 use crate::sr_deps_ports::SrDepsPorts;
 use s3lite_iam::heal_bucket;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::objnames::DELETED_BUCKETS_PREFIX;
 use s3lite_ports::cmd::engine_vocab::{MARK_DELETE, NO_OP, PURGE, SRBucketDeleteOp};
 use s3lite_ports::cmd::object_api_interface::{DeleteBucketOptions, MakeBucketOptions};
 use s3lite_ports::ports::object::ObjectLayer;
@@ -31,6 +33,7 @@ use s3lite_service_core::cmd::replication_types::{
     ValidateReplicationDestinationOptions, validate_replication_destination,
 };
 use s3lite_service_core::cmd::site_replication_types::{SrState, time_is_zero, wrap_sr_err};
+use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -6,6 +6,8 @@ use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::{DeleteVersionOpts, NSScannerOpts, StorageAPI, VersionLoc};
 use s3lite_services::cmd::ErasureObjectsErasureMultipart4;
 use s3lite_types::cmd::{DeleteOptions, FileInfo, FileInfoVersions, ObjectPartInfo, RenameOptions, UpdateMetadataOpts};
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::reloc::xl_consts::ReadOptions;
 use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

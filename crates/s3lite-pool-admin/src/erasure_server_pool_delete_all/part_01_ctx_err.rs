@@ -3,6 +3,7 @@ use s3lite_pools::erasure_server_pool::ErasureServerPools;
 use s3lite_pools::erasure_server_pool_lifecycle::ErasureObjectsErasureServerPoolLifecycle1;
 use s3lite_ports::ports::object::ObjectRef;
 use s3lite_types::cmd::{FileInfo, ObjectInfo, to_object_err};
+use s3lite_types::domain::types::erasure_errors::ErasureError;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

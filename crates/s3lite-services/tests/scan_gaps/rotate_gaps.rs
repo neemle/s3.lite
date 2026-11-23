@@ -19,6 +19,7 @@ use s3lite_service_core::cmd::{AuthCtx, ObjectIO, set_encryption_metadata};
 use s3lite_service_core::cmd::auth_types::ReqHead;
 use s3lite_service_core::cmd::hub_ports::{BatchRotatePools, KmsAccess, PoolDecommissionControl};
 use s3lite_service_core::cmd::pools_types::{PoolDecommissionInfo, PoolStatus};
+use s3lite_types::cmd::ObjectInfo;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

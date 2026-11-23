@@ -12,13 +12,17 @@ use s3lite_multipart::erasure_multipart::ErasureObjectsErasureMultipart2;
 use s3lite_objects::erasure::ErasureObjects;
 use s3lite_objects::object_layer_deps::ObjectLayerDeps;
 use s3lite_ports::cmd::DrivePos;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{NsLockMap, formatted_drives, new_lock_api, new_ns_lock};
 use s3lite_service_core::cmd::hub_ports::{
     ApiBackgroundSettings, ClusterStorageInfo, PoolInventory, SiteReplicationDiagnostics,
 };
+use s3lite_service_core::cmd::logging::boot_log_if;
 use s3lite_types::cmd::{HTTPRangeSpecMethods, StorageInfo, endpoint};
 use s3lite_types::cmd::endpoint::PoolEndpoints;
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::hasher;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

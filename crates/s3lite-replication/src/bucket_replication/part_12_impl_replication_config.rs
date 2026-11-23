@@ -4,7 +4,10 @@ use crate::bucket_replication::part_01_throttle_deadline::{get_must_replicate_op
 use crate::bucket_replication::part_15_impl_replication_pool::save_resync_status;
 use crate::bucket_replication_utils::{BucketReplicationResyncStatus, ReplicationResyncer};
 use s3lite_erasure::cmd::TIME_SENTINEL;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_replication_state::replication_state_slots::ReplicationStateSlots;
 use s3lite_service_core::cmd::{AppState, BucketMetadataStore, clone_mss};
 use s3lite_service_core::cmd::hub_ports::{
@@ -16,6 +19,10 @@ use s3lite_service_core::cmd::replication_types::{
     TargetReplicationResyncStatus,
 };
 use s3lite_types::cmd::{ObjectInfo, ReplicateObjectInfo};
+use s3lite_types::reloc::replication::{
+    ReplicateDecision, ResyncDecision, ResyncTargetDecision, new_replicate_target_decision,
+};
+use s3lite_types::reloc::usage_cache::ReplicationConfig;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

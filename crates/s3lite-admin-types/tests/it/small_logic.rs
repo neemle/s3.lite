@@ -1,9 +1,7 @@
 //! Remaining hand written helpers of the info, site replication, tier and trace families.
-use s3lite_admin_types::SREntityType;
-use s3lite_admin_types::SyncStatus;
 use s3lite_admin_types::{
-    RStat, SRILM_EXPIRY_RULE_ENTITY, SR_BUCKET_ENTITY, SR_GROUP_ENTITY, SR_POLICY_ENTITY,
-    SR_USER_ENTITY, SYNC_ENABLED, TimedErrStats, get_sr_entity_type,
+    RStat, SREntityType, SRILM_EXPIRY_RULE_ENTITY, SR_BUCKET_ENTITY, SR_GROUP_ENTITY,
+    SR_POLICY_ENTITY, SR_USER_ENTITY, SYNC_ENABLED, SyncStatus, TimedErrStats, get_sr_entity_type,
 };
 use s3lite_admin_types::info::{
     BackendDisks, CPUs, LockEntries, LockEntry, MemInfo, NetInfo, NodeCommon, NodeInfo, OSInfo,

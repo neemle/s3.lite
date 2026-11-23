@@ -5,6 +5,7 @@ use crate::sr_deps_ports::SrDepsPorts;
 use s3lite_etcd::cmd::ConfigError;
 use s3lite_iam::AuthPorts;
 use s3lite_iam::iam_replication_protocol::IamRevisionProgress;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::{BucketMetadataStore, BucketVersioningQueries, delete_config, read_config, save_config};
 use s3lite_service_core::cmd::hub_ports::{
@@ -14,6 +15,14 @@ use s3lite_service_core::cmd::hub_ports::{
 use s3lite_service_core::cmd::iam_types::IamRevisionMetrics;
 use s3lite_service_core::cmd::logging::{repl_log_if, repl_log_once_if};
 use s3lite_service_core::cmd::site_replication_types::{SRError, SrDeps, SrState, SrStateV1, sr_cause};
+use s3lite_types::reloc::api_errors::{
+    ERR_SERVER_NOT_INITIALIZED, ERR_SITE_REPLICATION_BACKEND_ISSUE,
+    ERR_SITE_REPLICATION_BUCKET_CONFIG_ERROR, ERR_SITE_REPLICATION_BUCKET_META_ERROR,
+    ERR_SITE_REPLICATION_CONFIG_MISSING, ERR_SITE_REPLICATION_IAM_CONFIG_MISMATCH,
+    ERR_SITE_REPLICATION_IAM_ERROR, ERR_SITE_REPLICATION_INVALID_REQUEST,
+    ERR_SITE_REPLICATION_PEER_RESP, ERR_SITE_REPLICATION_SERVICE_ACCOUNT_ERROR,
+};
+use s3lite_types::reloc::misc::SYS_CONFIG_PREFIX;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -14,6 +14,7 @@ use s3lite_replication::bucket_replication::ReplicationWorkerOperation;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{AppState, BucketConfigUpdates, BucketMetadataStore, get_storage_via_endpoint};
 use s3lite_service_core::cmd::hub_ports::{ReplicationStatsUpdates, TierConfigEditing};
+use s3lite_types::cmd::endpoint;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

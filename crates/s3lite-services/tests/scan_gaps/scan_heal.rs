@@ -5,6 +5,7 @@ use s3lite_iam::IamStoreSlots;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::{ObjectDeleter, ObjectIO};
+use s3lite_types::cmd::endpoint;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

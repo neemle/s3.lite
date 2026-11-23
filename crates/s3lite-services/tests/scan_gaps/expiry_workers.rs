@@ -1,11 +1,13 @@
 //! What an expiry worker does with the expiry of all versions of a key: it removes them, it reports what it could not remove,
 //! and it leaves a key with a version in a tier alone.
+use s3lite_config_svc::config;
 use s3lite_ilm::ExpiryState;
 use s3lite_ilm::bucket_lifecycle::new_expiry_state;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::{BucketConfigRules, ILM_INCOMPLETE_TIER_UNSUPPORTED};
 use s3lite_service_core::cmd::hub_ports::TransitionStateHandle;
+use s3lite_types::cmd::{ObjectInfo, TransitionedObject};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

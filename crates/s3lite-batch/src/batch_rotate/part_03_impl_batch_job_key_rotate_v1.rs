@@ -13,9 +13,11 @@ use crate::batch_rotate::part_02_impl_batch_job_key_rotate_v1::{
     BATCH_KEY_ROTATE_API_VERSION, BATCH_KEY_ROTATE_JOB_DEFAULT_RETRIES,
     BATCH_KEY_ROTATE_JOB_DEFAULT_RETRY_DELAY, ERR_BATCH_ROTATE_MOVING,
 };
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::miscutil::ItemOrErr;
 use s3lite_ports::cmd::object_api_interface::WalkOptions;
 use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::BucketPrefix;
+use s3lite_ports::ports::object::{BucketPrefix, ObjectLayer};
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{
@@ -23,10 +25,14 @@ use s3lite_service_core::cmd::{
     BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
     EncryptionError, audit_log_internal,
 };
-use s3lite_service_core::cmd::hub_ports::{KmsAccess, LifecycleSysHandle, ReplicationStatsReports, TierConfigEditing};
+use s3lite_service_core::cmd::hub_ports::{
+    HostPorts, KmsAccess, LifecycleSysHandle, ReplicationStatsReports, TierConfigEditing,
+};
 use s3lite_service_core::cmd::logging::batch_log_if;
 use s3lite_types::cmd::{FileInfo, ObjectInfo, is_err_bucket_not_found};
 use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_types::domain::types::batch_job_common_types::BatchJobKV;
+use s3lite_types::domain::types::typed_errors::RequestError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

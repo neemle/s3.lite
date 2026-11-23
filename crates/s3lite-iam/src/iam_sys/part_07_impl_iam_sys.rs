@@ -9,12 +9,14 @@ use s3lite_ports::hubs::iam::{
     CredentialLookup, GroupAdministration, IamChangeNotifier, IamGroupReload, IamLifecycle,
     IamPeerReload, IdentityProviderSettings, PolicyAssignment,
 };
-use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::BucketMetadataRegistry;
 use s3lite_service_core::cmd::hub_ports::{IamAccountPeerBroadcast, IamPeerBroadcast, TierConfigEditing};
 use s3lite_service_core::cmd::logging::{iam_log_event, iam_log_if, iam_log_once_if};
 use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::domain::types::typed_errors::{IamError, PeerError};
+use s3lite_types::reloc::iam::{MappedPolicy, SRV_USERS_SYS_TYPE, STS_USER, UserIdentity, new_user_identity, snapshot};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;
@@ -48,7 +50,6 @@ use crate::internal::config::identity::ldap::Config as LdapConfig;
 use crate::pkg::ldap;
 use s3lite_ctx::Ctx;
 use crate::iam_sys::part_04_impl_iam_sys::zero_time;
-use s3lite_types::reloc::iam::{SRV_USERS_SYS_TYPE, STS_USER};
 
 impl IAMSys {
 

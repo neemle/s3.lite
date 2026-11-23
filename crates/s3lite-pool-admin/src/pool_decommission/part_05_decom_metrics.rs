@@ -4,15 +4,20 @@ use s3lite_time::Timestamp;
 use crate::context_error;
 use crate::pool_decommission::part_03_impl_erasure_server_pools::ErasureServerPoolsPoolDecommission2;
 use crate::pool_decommission::part_06_impl_erasure_server_pools::ErasureServerPoolsPoolDecommission5;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_objects::erasure::ErasureObjects;
 use s3lite_objects::object_layer_deps::ObjectLayerDeps;
 use s3lite_pools::erasure_server_pool::ErasureServerPools;
 use s3lite_pools::erasure_server_pool_migration::ErasureObjectsErasureServerPoolMigration1;
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::{StorageAPI, StoragePath};
-use s3lite_service_core::cmd::{BucketMetadataStore, DATA_USAGE_CACHE_NAME, ERR_TIER_NOT_FOUND, buckets, tele};
+use s3lite_service_core::cmd::{
+    BucketMetadataStore, DATA_USAGE_CACHE_NAME, ERR_TIER_NOT_FOUND, buckets, context_canceled,
+    tele,
+};
 use s3lite_service_core::cmd::hub_ports::{
-    LifecycleSysHandle, PoolDecommissionControl, PoolInventory, TierConfigEditing,
+    HostPorts, LifecycleSysHandle, PoolDecommissionControl, PoolInventory, TierConfigEditing,
     TierRemoteOwnership,
 };
 use s3lite_service_core::cmd::logging::{decom_log_event, decom_log_if};
@@ -24,6 +29,9 @@ use s3lite_types::cmd::{
     FileInfo, HTTPRangeSpecMethods, XL_STORAGE_FORMAT_FILE_V1, is_err_object_not_found,
     is_err_version_not_found, to_object_err,
 };
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::erasure_errors::ErasureError;
+use s3lite_types::domain::types::typed_errors::RequestError;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

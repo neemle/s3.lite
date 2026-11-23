@@ -4,7 +4,7 @@ use super::fixture::TestServer;
 use s3lite_pools::pool_admin_types::PoolSpaceInfo;
 use s3lite_ports::cmd::object_api_interface::{ObjectOptions, TransitionOptions};
 use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_service_core::cmd::ObjectIO;
 use s3lite_service_core::cmd::hub_ports::PoolDecommissionControl;
 use s3lite_tier::{CloudTier, TierSlot, WarmBackendAzure};

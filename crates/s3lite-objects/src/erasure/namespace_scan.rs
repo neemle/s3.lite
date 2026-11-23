@@ -1,10 +1,15 @@
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use crate::erasure::part_01_bucket_op_ignored_errs::ErasureObjects;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::{NSScannerOpts, StorageAPI};
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{BucketMetadataStore, DATA_USAGE_CACHE_NAME, ObjectIO, buckets, scanner};
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration, TierConfigEditing};
+use s3lite_service_core::cmd::logging::{scanner_log_if, scanner_log_once_if};
 use s3lite_types::cmd::BucketInfo;
+use s3lite_types::reloc::usage_cache::{
+    DATA_USAGE_ROOT, DataUsageCache, DataUsageCacheInfo, DataUsageEntry, DataUsageEntryInfo,
+};
 use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

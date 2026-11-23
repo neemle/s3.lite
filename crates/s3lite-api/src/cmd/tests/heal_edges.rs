@@ -14,10 +14,14 @@ use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{
-    AppState, AuthPorts, IamStoreSlots, NO_ERROR, NotificationPeerErr, ObjectIO,
+    AppState, AuthPorts, ErrorCodeMapExt, IamStoreSlots, NO_ERROR, NotificationPeerErr, ObjectIO,
     PoolDecommissionControl, SrDepsPorts, TierConfigEditing, TierLookup, new_notification_handle,
 };
 use s3lite_types::cmd::endpoint::{EndpointServerPools, Endpoints, PoolEndpoints, new_endpoint};
+use s3lite_types::domain::types::typed_errors::PeerError;
+use s3lite_types::reloc::api_errors::{
+    APIError, ERROR_CODES, ERR_HEAL_MISSING_BUCKET, ERR_INVALID_OBJECT_NAME, ERR_INVALID_REQUEST,
+};
 use s3lite_xl_storage::cmd::open;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

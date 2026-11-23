@@ -3,10 +3,23 @@
 use super::scripted_drive::ScriptedDrive;
 use super::server::TestServer;
 use crate::cmd::storage_rest_server::{StorageHttp, StorageRESTServer, log_stream_error, storage_http_router};
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_rpc_client::cmd::storage_rest_client::msgp_marshal;
+use s3lite_rpc_proto::cmd::{
+    STORAGE_REST_BITROT_ALGO, STORAGE_REST_BITROT_HASH, STORAGE_REST_FILE_PATH,
+    STORAGE_REST_HEALING, STORAGE_REST_INCL_FREE_VERSIONS, STORAGE_REST_LENGTH,
+    STORAGE_REST_METHOD_APPEND_FILE, STORAGE_REST_METHOD_CLEAN_ABANDONED,
+    STORAGE_REST_METHOD_CREATE_FILE, STORAGE_REST_METHOD_DELETE_BULK,
+    STORAGE_REST_METHOD_DELETE_VERSIONS, STORAGE_REST_METHOD_HEALTH, STORAGE_REST_METHOD_READ_FILE,
+    STORAGE_REST_METHOD_READ_FILE_STREAM, STORAGE_REST_METHOD_READ_PARTS,
+    STORAGE_REST_METHOD_READ_VERSION, STORAGE_REST_METHOD_READ_XL,
+    STORAGE_REST_METHOD_STAT_INFO_FILE, STORAGE_REST_METHOD_VERIFY_FILE, STORAGE_REST_OFFSET,
+    STORAGE_REST_PREFIX, STORAGE_REST_TOTAL_VERSIONS, STORAGE_REST_VERSION, STORAGE_REST_VOLUME,
+};
 use s3lite_services::cmd::{AppState, AuthPorts, PoolDecommissionControl, TierLookup, authenticate_node};
 use s3lite_types::cmd::{FileInfo, HTTPRangeSpecMethods, ObjectPartInfo, ReadPartsReq, endpoint};
+use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -1,5 +1,7 @@
 //! Bucket event notifications: the rules of a bucket pick the targets, the arguments become the event.
+use s3lite_config_svc::config;
 use s3lite_iam::IamStoreSlots;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_notify_svc::event_notifier::new_event_notifier;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_replication::ReplicationStateSlots;

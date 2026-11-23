@@ -3,9 +3,10 @@ use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{
     AppState, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
-    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, LifecycleSysHandle,
-    ReplicationStatsReports, SrDepsPorts,
+    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, HostPorts,
+    LifecycleSysHandle, ReplicationStatsReports, SrDepsPorts,
 };
+use s3lite_types::domain::types::typed_errors::PeerError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

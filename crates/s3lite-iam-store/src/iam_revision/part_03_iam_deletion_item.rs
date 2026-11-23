@@ -7,13 +7,21 @@ use crate::iam_revision::part_02_save_iam_revision::save_iam_revision;
 use crate::iam_store::{IAMStoreSys, IamWriteGuard, StoredIdentityKey};
 use s3lite_batch::DataUsageCacheIO;
 use s3lite_etcd::cmd::ConfigError;
-use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
+use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{AuthCtx, BucketConfigUpdates, iam};
 use s3lite_service_core::cmd::hub_ports::{RemoteTargetAdministration, ReplicationStatsUpdates};
 use s3lite_service_core::cmd::iam_types::{IamGroupBoundary, IamReplicationItem, IamUserBoundary};
 use s3lite_service_core::cmd::logging::iam_log_if;
 use s3lite_service_core::cmd::site_replication_types::SITE_REPLICATOR_SVC_ACC;
+use s3lite_types::reloc::iam::{
+    GroupInfo, IAMUserType, IAM_CONFIG_GROUPS_PREFIX, IAM_CONFIG_POLICIES_PREFIX,
+    IAM_CONFIG_POLICY_DB_PREFIX, IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX, IAM_CONFIG_STS_PREFIX,
+    IAM_CONFIG_USERS_PREFIX, IamRevision, MappedPolicy, PolicyDoc, REG_USER, STS_USER, SVC_USER,
+    UserIdentity, get_group_info_path, get_mapped_policy_path, get_policy_doc_path,
+    get_user_identity_path, snapshot,
+};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;
@@ -47,7 +55,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use crate::admin_types;
 use s3lite_ctx::Ctx;
-use s3lite_types::reloc::iam::IamRevision;
 
 // trimIAMKey strips the config `prefix` and the trailing `suffix` (the identity file name) from `path`.
 fn trim_iam_key<'a>(path: &'a str, prefix: &str, suffix: &str) -> &'a str {

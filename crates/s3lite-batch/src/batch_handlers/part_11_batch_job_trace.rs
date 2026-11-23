@@ -7,14 +7,16 @@ use crate::batch_handlers::part_10_batch_job_pool::{
     BatchJobMetric,
 };
 use crate::batch_job_info::{BatchJobInfo, BatchJobMetrics};
+use s3lite_kernel::domain::kernel::miscutil::ItemOrErr;
 use s3lite_ports::cmd::object_api_interface::WalkOptions;
-use s3lite_ports::ports::object::BucketPrefix;
+use s3lite_ports::ports::object::{BucketPrefix, ObjectLayer};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{AppState, BucketConfigUpdates, infra};
 use s3lite_service_core::cmd::batch_types::{BatchError, BatchJobMetricsReport};
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, RemoteTargetAdministration, ReplicationStatsUpdates};
 use s3lite_service_core::cmd::logging::batch_log_if;
 use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo};
+use s3lite_types::reloc::usage::ObjectToDelete;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

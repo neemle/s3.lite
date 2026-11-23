@@ -39,18 +39,19 @@ use s3lite_services::cmd::{
     AuthPorts, BATCH_METRICS_PURGE_INTERVAL, BatchMetricsView, BatchSlots, BucketEncryptionQueries,
     BucketMetadataRefresh, BucketMetadataRegistry, BucketMetadataStore, BucketObjectLockQueries,
     BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, ConfigStoreAccess,
-    DataUsageCacheIO, GLOBAL_REFRESH_IAM_INTERVAL, IamStoreSlots, LifecycleSysHandle,
+    DataUsageCacheIO, GLOBAL_REFRESH_IAM_INTERVAL, IamStoreSlots, IlmSlots, LifecycleSysHandle,
     NotificationRules, NotificationTargets, RELEASE_TAG, RESOURCE_METRICS_COLLECTION_INTERVAL,
     RemoteTargetAdministration, ReplicationResync, ReplicationStatsReports, ScannerService,
     ServerOptions, SiteReplicationDiagnostics, SiteReplicationStartup, SrDepsPorts,
-    TierConfigReloading, authenticate_node, bootstrap_trace, bootstrap_trace_msg,
+    TierConfigReloading, authenticate_node, boot_log_if, bootstrap_trace, bootstrap_trace_msg,
     bucket_metadata_sys, buckets, cfg, collect_resource_metrics_every, compress_self_test,
-    config_retriable_errors, get_api_endpoints, init_background_expiry,
+    config_retriable_errors, event_notifier, get_api_endpoints, init_background_expiry,
     init_background_replication, init_data_scanner, init_help, new_batch_job_pool,
     new_console_logger, new_tls_config, region, service, set_http_server,
 };
 use s3lite_types::cmd::{HTTPRangeSpecMethods, create_server_endpoints};
 use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_types::reloc::erasure::{HealthOptions, HealthResult};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

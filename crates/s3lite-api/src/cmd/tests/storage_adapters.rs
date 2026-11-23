@@ -5,6 +5,7 @@ use crate::cmd::storage_rest_server::{grid_single, grid_stream, log_fatal_errs};
 use s3lite_services::cmd::{BucketMetadataStore, NotificationRules, RemoteTargetAdministration};
 use s3lite_types::cmd::{VolInfo, endpoint};
 use s3lite_types::cmd::endpoint::Endpoint;
+use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

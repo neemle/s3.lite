@@ -9,6 +9,7 @@ use s3lite_types::cmd::{
     VolInfo, endpoint,
 };
 use s3lite_types::cmd::endpoint::Endpoint;
+use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

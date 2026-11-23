@@ -10,14 +10,32 @@ use crate::cmd::storage_rest_server::part_01_err_disk_stale::{
 use crate::cmd::storage_rest_server::part_04_impl_storage_rest_server::{CloseNotifier, strconv_parse_bool};
 use crate::cmd::storage_rest_server_guard::GuardedStorage;
 use s3lite_erasure::cmd::ReadAt;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::{FileSlice, FileSource, StorageAPI, StoragePath, VersionLoc};
 use s3lite_rpc_client::cmd::storage_rest_client::{msgp_decode, msgp_decode_bytes, msgp_marshal};
-use s3lite_services::cmd::{bearer_token, iam, read_parts};
+use s3lite_rpc_proto::cmd::{
+    AuthTokenError, STORAGE_REST_BITROT_ALGO, STORAGE_REST_BITROT_HASH, STORAGE_REST_DISK_ID,
+    STORAGE_REST_FILE_PATH, STORAGE_REST_GLOB, STORAGE_REST_HEALING,
+    STORAGE_REST_INCL_FREE_VERSIONS, STORAGE_REST_LENGTH, STORAGE_REST_METHOD_APPEND_FILE,
+    STORAGE_REST_METHOD_CLEAN_ABANDONED, STORAGE_REST_METHOD_CREATE_FILE,
+    STORAGE_REST_METHOD_DELETE_BULK, STORAGE_REST_METHOD_DELETE_VERSIONS,
+    STORAGE_REST_METHOD_HEALTH, STORAGE_REST_METHOD_READ_FILE,
+    STORAGE_REST_METHOD_READ_FILE_STREAM, STORAGE_REST_METHOD_READ_PARTS,
+    STORAGE_REST_METHOD_READ_VERSION, STORAGE_REST_METHOD_READ_XL,
+    STORAGE_REST_METHOD_STAT_INFO_FILE, STORAGE_REST_METHOD_VERIFY_FILE, STORAGE_REST_OFFSET,
+    STORAGE_REST_ORIG_VOLUME, STORAGE_REST_TOTAL_VERSIONS, STORAGE_REST_VERSION_ID,
+    STORAGE_REST_VOLUME,
+};
+use s3lite_services::cmd::{bearer_token, iam, read_parts, storage_log_if};
 use s3lite_types::cmd::{
     DeleteBulkReq, DeleteOptions, DeleteVersionsErrsResp, FileInfo, FileInfoVersions, ReadPartsReq,
     ReadPartsResp, meta_data_pool_put,
 };
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::reloc::erasure::{bitrot_algorithm_from_string, new_bitrot_verifier};
+use s3lite_types::reloc::xl_consts::ReadOptions;
 use s3lite_xl_storage::cmd::RenameMovePaths;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

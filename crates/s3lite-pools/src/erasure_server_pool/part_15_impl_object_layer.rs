@@ -5,6 +5,7 @@ use s3lite_ports::ports::locking::RWLocker;
 use crate::erasure_server_pool::part_01_macro_method_value::ErasureServerPools;
 use s3lite_heal::heal_bucket;
 use s3lite_ilm::transition_object;
+use s3lite_kernel::domain::kernel::miscutil::ItemOrErr;
 use s3lite_multipart::erasure_multipart::{
     ErasureObjectsErasureMultipart4, ErasureObjectsErasureMultipart5,
     ErasureObjectsErasureMultipart6, ErasureObjectsErasureMultipart8,
@@ -15,7 +16,7 @@ use s3lite_ports::cmd::object_api_interface::{DeleteBucketOptions, MakeBucketOpt
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::{
     BucketPrefix, CopyPartSpec, CopySpec, ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs,
-    ListVersionsArgs, ObjectRef, PartRef, PartsPage, ReadRequest, UploadRef,
+    ListVersionsArgs, ObjectLayer, ObjectRef, PartRef, PartsPage, ReadRequest, UploadRef,
 };
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{ObjRef, ObjectDeleter, ObjectIO, new_ns_lock};
@@ -27,6 +28,10 @@ use s3lite_types::cmd::{
 };
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use s3lite_types::cmd::data_usage_utils::DataUsageInfo;
+use s3lite_types::reloc::erasure::{CopyObjectPlan, HealObjectFn, HealthOptions, HealthResult, ObjectLockRequest};
+use s3lite_types::reloc::locking::LockContext;
+use s3lite_types::reloc::readers::{GetObjectReader, PutObjReader};
+use s3lite_types::reloc::usage::{DeletedObject, ObjectToDelete};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

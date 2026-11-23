@@ -7,6 +7,7 @@
 // visible to the child modules through their `use super::*`, not re-exported).
 use s3lite_types::cmd::{DiskInfo, endpoint};
 use s3lite_types::cmd::endpoint::new_endpoint;
+use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

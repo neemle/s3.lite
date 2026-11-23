@@ -3,8 +3,10 @@ use s3lite_ports::ports::locking::RWLocker;
 use crate::erasure_server_pool_decom::{PoolMeta, new_pool_meta};
 use crate::erasure_server_pool_rebalance::RebalanceMeta;
 use s3lite_erasure::cmd::{FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V3, FormatErasureV3, ec_drives_no_config};
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_objects::object_layer_deps::ObjectLayerDeps;
 use s3lite_ports::hubs::iam::IamLifecycle;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{
     BucketMetadataRefresh, BucketMetadataRegistry, BucketMetadataStore, BucketQuotaQueries,
@@ -15,6 +17,7 @@ use s3lite_service_core::cmd::hub_ports::{
     RemoteTargetAdministration, SiteReplicationDiagnostics, SiteReplicationStartup,
     TierConfigReloading,
 };
+use s3lite_service_core::cmd::logging::storage_log_if;
 use s3lite_sets::{FormatPool, wait_for_format_erasure};
 use s3lite_sets::erasure_sets::{ErasureSets, ErasureSetsInit, new_erasure_sets};
 use s3lite_sets::peer_s3_client::{S3PeerSys, new_s3_peer_sys};

@@ -7,6 +7,7 @@ use crate::cmd::xl_storage::part_12_impl_xl_storage::{SendPtr, convert_access_er
 use crate::cmd::xl_storage_disk_id_check::disk_health_check_ok;
 use crate::host::XlStorageHost;
 use crate::support::context_canceled;
+use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, encode_dir_object, has_suffix};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::storage::{StorageAPI, StoragePath};
 use s3lite_ports::ports::tier::WarmBackend;
@@ -15,6 +16,9 @@ use s3lite_types::cmd::{
     XlMetaV2, is_sys_err_no_space, is_sys_err_not_empty, meta_data_pool_get, meta_data_pool_put,
     os_is_not_exist,
 };
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::reloc::misc::must_get_uuid;
+use s3lite_types::reloc::xl_consts::{NULL_VERSION_ID, XL_STORAGE_FORMAT_FILE};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;
@@ -25,7 +29,6 @@ use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
 use crate::internal::ioutil as xioutil;
-use s3lite_types::reloc::xl_consts::{NULL_VERSION_ID, XL_STORAGE_FORMAT_FILE};
 
 /// Whether the free space or the free inodes of a drive are a small part of what is used (a drive that holds nothing
 /// is never almost filled).

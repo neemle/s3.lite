@@ -8,6 +8,7 @@ use s3lite_ilm::{
     TransitionState, TransitionTask, transition_object,
 };
 use s3lite_ilm::bucket_lifecycle::new_transition_state;
+use s3lite_ilm::ilm_ports::IlmSlots;
 use s3lite_pools::HealingTrackerPersist;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::iam::IAMStorageAPI;
@@ -19,6 +20,8 @@ use s3lite_service_core::cmd::{BucketConfigUpdates, BucketMetadataStore, BucketV
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration, ReplicationStatsUpdates};
 use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
 use s3lite_tier::{CloudTier, TierSlot, WarmBackendGCS};
+use s3lite_types::cmd::{ObjectInfo, endpoint};
+use s3lite_types::cmd::data_usage_utils::DataUsageInfo;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

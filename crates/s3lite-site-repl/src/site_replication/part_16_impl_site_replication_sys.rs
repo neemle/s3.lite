@@ -12,6 +12,7 @@ use s3lite_service_core::cmd::{BucketMetadataRefresh, buckets, merge_context};
 use s3lite_service_core::cmd::hub_ports::{SiteReplicationDiagnostics, SiteReplicationHealing, SiteReplicationState};
 use s3lite_service_core::cmd::replication_types::ValidateReplicationDestinationOptions;
 use s3lite_service_core::cmd::site_replication_types::{HealSchedule, time_is_zero, wrap_sr_err};
+use s3lite_types::reloc::locking::LockContext;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

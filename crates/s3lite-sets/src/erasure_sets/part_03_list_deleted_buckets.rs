@@ -8,7 +8,9 @@ use s3lite_multipart::erasure_multipart::{
 use s3lite_multipart::erasure_multipart::complete_upload::ErasureObjectsErasureMultipart1;
 use s3lite_objects::delete_all_errors::err_delete_all_unsupported;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::{CopySpec, ListUploadsArgs, ObjectRef, PartRef, PartsPage, ReadRequest, UploadRef};
+use s3lite_ports::ports::object::{
+    CopySpec, ListUploadsArgs, ObjectLayer, ObjectRef, PartRef, PartsPage, ReadRequest, UploadRef,
+};
 use s3lite_service_core::cmd::{ObjectDeleter, ObjectIO};
 use s3lite_service_core::cmd::hub_ports::PoolDeleteAllVersions;
 use s3lite_types::cmd::{
@@ -16,6 +18,11 @@ use s3lite_types::cmd::{
     NewMultipartUploadResult, ObjectInfo, PartInfo,
 };
 use s3lite_types::cmd::endpoint::Endpoints;
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::reloc::misc::MAX_UPLOADS_LIST;
+use s3lite_types::reloc::readers::{GetObjectReader, PutObjReader};
+use s3lite_types::reloc::usage::{DeletedObject, ObjectToDelete};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

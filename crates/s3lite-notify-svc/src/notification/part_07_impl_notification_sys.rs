@@ -2,6 +2,7 @@
 use crate::notification::part_01_notification_sys::{
     NotificationSys, close_when_done, forward_channel, log_peer_errors, peer_log_ctx, with_n_peers,
 };
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_rpc_client::cmd::peer_rest_client::PeerRESTClient;
 use s3lite_service_core::cmd::{

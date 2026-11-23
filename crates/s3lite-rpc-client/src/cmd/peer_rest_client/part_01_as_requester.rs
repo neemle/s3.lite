@@ -4,6 +4,7 @@ use crate::env::{RpcClientHost, internode_transport};
 use crate::logging::bug_log_if;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_rpc_proto::cmd::{PEER_REST_METHOD_HEALTH, PEER_REST_PATH};
+use s3lite_types::cmd::HTTPRangeSpecMethods;
 use base64::Engine as _;
 use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_logger::internal::store::Store as _;

@@ -5,8 +5,11 @@ use crate::batch_rotate::part_01_batch_key_rotation_type::{
     BatchJobKeyRotateV1, SSEKMS, SSES3, batch_authoritative_version,
 };
 use s3lite_ilm::RestoreObjectRequestValidate;
+use s3lite_kernel::domain::kernel::metaprefix::has_internal_prefix;
+use s3lite_kernel::domain::kernel::objnames::encode_dir_object;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::{CopySpec, ObjectRef, ReadRequest};
+use s3lite_ports::ports::locking::RWLocker;
+use s3lite_ports::ports::object::{CopySpec, ObjectLayer, ObjectRef, ReadRequest};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{
     AppState, AuthCtx, BucketVersioningQueries, EncryptionError, KeyRotation, ObjectIO,
@@ -15,6 +18,8 @@ use s3lite_service_core::cmd::{
 };
 use s3lite_service_core::cmd::hub_ports::{BatchRotatePools, PoolsHandle, TierLookup};
 use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::reloc::readers::{GetObjectReader, new_put_obj_reader};
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

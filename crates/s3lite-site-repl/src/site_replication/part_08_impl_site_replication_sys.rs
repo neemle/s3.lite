@@ -8,6 +8,7 @@ use crate::site_replication::part_06_impl_site_replication_sys::new_bucket_cors_
 use crate::site_replication_metadata::initial_bucket_config_replication_event;
 use crate::sr_deps_ports::SrDepsPorts;
 use s3lite_iam::{AuthPorts, IamStoreSlots};
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
 use s3lite_ports::hubs::iam::IamRecordSnapshots;
 use s3lite_ports::ports::iam::IAMStorageAPI;
@@ -23,6 +24,10 @@ use s3lite_service_core::cmd::site_replication_types::{
 };
 use s3lite_types::cmd::BucketInfo;
 use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_types::reloc::iam::{
+    GroupInfo, IAMUserType, MappedPolicyMap, REG_USER, STS_USER, SVC_USER, UNKNOWN_IAM_USER_TYPE,
+    UserIdentity, snapshot,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

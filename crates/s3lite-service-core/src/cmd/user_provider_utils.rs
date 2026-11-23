@@ -5,6 +5,8 @@ use crate::cmd::app_state::cfg;
 use crate::cmd::lowered::{AuthCtx, ROLE_ARN_CLAIM, SUB_CLAIM};
 use s3lite_ports::cmd::iam_cache::IamMappingLoader;
 use s3lite_ports::hubs::iam::{CredentialLookup, IdentityProviderSettings, PolicyEntityQueries};
+use s3lite_types::domain::types::typed_errors::IamError;
+use s3lite_types::reloc::iam::{LDAP_USER, LDAP_USERS_SYS_TYPE};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

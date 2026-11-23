@@ -41,6 +41,7 @@ use s3lite_types::cmd::{
     endpoint,
 };
 use s3lite_types::cmd::endpoint::new_endpoint;
+use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::erasure::WalkDirOptions;
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use s3lite_types::reloc::usage_cache::{DataUsageCache, DataUsageCacheInfo, DataUsageEntry};

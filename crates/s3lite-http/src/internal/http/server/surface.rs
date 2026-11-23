@@ -5,7 +5,7 @@
 //! request goes to the fallback service. A surface can later move to its own listener: nothing in it depends on
 //! the S3 listener except the [`ConnMeta`] request extension that carries the connection facts (peer address, TLS
 //! state, connection context, protocol upgrade).
-use crate::prelude::Arc;
+use anyhow::anyhow;
 use crate::internal::http::headers;
 use crate::internal::http::front::FrontService;
 use crate::internal::http::server::{
@@ -13,8 +13,10 @@ use crate::internal::http::server::{
     http_err_server_closed, surface,
 };
 use crate::internal::http::server::upgrade::{UpgradeSlot, UpgradedConn};
+use crate::prelude::Result;
 use s3lite_ctx::Ctx;
 use s3lite_tlskit::peer::TlsConnInfo;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
 use base64::Engine as _;
 use http_body_util::BodyExt as _;

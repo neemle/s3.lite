@@ -2,6 +2,7 @@
 use crate::cmd::App;
 use crate::cmd::boot_error::{BootError, BootResult, OrBootError};
 use crate::cmd::common_main::part_02_build_server_ctxt::srv_environ_from_file;
+use s3lite_kernel::domain::kernel::hostaddr::{GLOBAL_DNS_CACHE, is_domain_name};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
@@ -10,11 +11,12 @@ use s3lite_services::cmd::{
     AuthPorts, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
     BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, DataUsageCacheIO,
     IamStoreSlots, KmsAccess, LifecycleSysHandle, NotificationRules, RemoteTargetAdministration,
-    ReplicationStatsReports, ServerOptions, StorageTuning, TierConfigEditing, cfg, is_file,
-    lcp_suffix,
+    ReplicationStatsReports, ServerOptions, StorageTuning, TierConfigEditing, cfg, is_err_ignored,
+    is_file, lcp_suffix,
 };
 use s3lite_types::cmd::{HTTPRangeSpecMethods, endpoint, os_is_not_exist};
 use s3lite_types::cmd::endpoint::update_domain_i_ps;
+use s3lite_types::reloc::hostnet::must_get_local_ip4;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

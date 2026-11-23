@@ -23,10 +23,11 @@ use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{
     AuthPorts, BucketEncryptionQueries, BucketMetadataRegistry, BucketMetadataStore,
     BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
-    LifecycleSysHandle, ROLE_ARN_CLAIM, ReplicationStatsReports, SUB_CLAIM, SrDepsPorts,
+    LifecycleSysHandle, ROLE_ARN_CLAIM, ReplicationStatsReports, SUB_CLAIM, SrDepsPorts, config,
     encode_response, get_sts_condition_values,
 };
 use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::domain::types::typed_errors::IamError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

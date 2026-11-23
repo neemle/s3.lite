@@ -9,7 +9,7 @@ use crate::bucket_replication::part_05_replicate_object::replicate_object;
 use crate::bucket_replication::part_07_impl_replicate_object_info::{HeadOutcome, MetadataCopy, TargetComparison};
 use s3lite_erasure::cmd::ReadAt;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::{ObjectRef, ReadRequest};
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef, ReadRequest};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{AppState, BucketVersioningQueries, ObjectIO};
 use s3lite_service_core::cmd::hub_ports::{RemoteTargetHealth, TierLookup};
@@ -19,6 +19,8 @@ use s3lite_service_core::cmd::replication_types::{
     UploadTarget, put_replication_opts,
 };
 use s3lite_types::cmd::{ObjectInfo, ReplicateObjectInfo, is_err_object_not_found, is_err_version_not_found};
+use s3lite_types::reloc::readers::GetObjectReader;
+use s3lite_types::reloc::replication::MIN_LARGE_OBJ_SIZE;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

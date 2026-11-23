@@ -2,10 +2,11 @@ use crate::metrics;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{
     BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries,
-    BucketQuotaQueries, BucketVersioningQueries, cfg, rt, tele,
+    BucketQuotaQueries, BucketVersioningQueries, ErrorCodeMapExt, cfg, rt, tele,
 };
 use s3lite_service_core::cmd::hub_ports::{
-    LifecycleSysHandle, NotificationRules, RemoteTargetAdministration, ReplicationStatsReports,
+    HostPorts, LifecycleSysHandle, NotificationRules, RemoteTargetAdministration,
+    ReplicationStatsReports,
 };
 use base64::Engine as _;
 use crate::ReaderPtr as _;

@@ -10,8 +10,10 @@ use crate::batch_ports::BatchSlots;
 use crate::batch_principal::BatchJobPrincipal;
 use crate::batch_progress::{BatchCounts, BatchProgress, new_batch_progress};
 use crate::batch_retry::{is_batch_job_stopped, is_batch_job_unavailable};
+use s3lite_kernel::domain::kernel::objnames::encode_dir_object;
 use s3lite_ports::cmd::engine_vocab::{DeleteAllMatch, DeleteAllResult};
 use s3lite_ports::cmd::object_api_interface::{EvalRetentionBypassFn, ObjectOptions};
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{
@@ -23,6 +25,7 @@ use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsRe
 use s3lite_service_core::cmd::logging::batch_log_if;
 use s3lite_service_core::cmd::pools_types::DeleteAllError;
 use s3lite_types::cmd::{ObjectInfo, is_err_method_not_allowed, is_err_object_not_found, is_err_version_not_found};
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

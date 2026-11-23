@@ -8,10 +8,13 @@ use crate::site_replication::part_20_impl_site_replication_sys::{
 };
 use crate::sr_deps_ports::SrDepsPorts;
 use s3lite_iam::AuthPorts;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::hubs::iam::{CredentialLookup, UserAdministration};
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, SiteReplicationDiagnostics};
 use s3lite_service_core::cmd::logging::repl_log_once_if;
+use s3lite_types::domain::types::typed_errors::IamError;
+use s3lite_types::reloc::iam::UNKNOWN_IAM_USER_TYPE;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

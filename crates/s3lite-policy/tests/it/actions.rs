@@ -3,11 +3,12 @@ use s3lite_policy::domain::policy::condition::{AWS_SOURCE_IP, S3_PREFIX, S3_TABL
 use base64::Engine as _;
 use std::fmt::Write as _;
 use s3lite_policy::domain::policy::{
-    ALL_ACTIONS, ALL_ADMIN_ACTIONS, ALL_S3_TABLES_ACTIONS, ActionConditionKeyMap, ActionSet,
-    CONFIG_UPDATE_ADMIN_ACTION, DELETE_OBJECT_ACTION, GET_OBJECT_ACTION, GET_OBJECT_VERSION_ACTION,
-    HEAL_ADMIN_ACTION, IAM_ACTION_CONDITION_KEY_MAP, LIST_BUCKET_ACTION, PUT_OBJECT_ACTION,
-    STSAction, TableAction, VECTORS_ACTION_CONDITION_KEY_MAP, VectorsAction, admin_action_keys,
-    kms_action_is_valid, new_action_set, sts_action_keys, table_action_keys, vectors_action_keys,
+    ALL_ACTIONS, ALL_ADMIN_ACTIONS, ALL_S3_TABLES_ACTIONS, Action, ActionConditionKeyMap,
+    ActionSet, AdminAction, CONFIG_UPDATE_ADMIN_ACTION, DELETE_OBJECT_ACTION, GET_OBJECT_ACTION,
+    GET_OBJECT_VERSION_ACTION, HEAL_ADMIN_ACTION, IAM_ACTION_CONDITION_KEY_MAP, LIST_BUCKET_ACTION,
+    PUT_OBJECT_ACTION, STSAction, TableAction, VECTORS_ACTION_CONDITION_KEY_MAP, VectorsAction,
+    admin_action_keys, kms_action_is_valid, new_action_set, sts_action_keys, table_action_keys,
+    vectors_action_keys,
 };
 use std::collections::BTreeSet;
 

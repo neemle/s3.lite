@@ -5,6 +5,7 @@ use crate::site_replication::part_07_apply_bucket_cors_metadata::{CorsUpdate, ap
 use crate::site_replication::part_10_impl_site_replication_sys::SrBucketMetaInfo;
 use crate::sr_deps_ports::SrDepsPorts;
 use s3lite_iam::AuthPorts;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::{
     BUCKET_POLICY_CONFIG, BUCKET_QUOTA_CONFIG_FILE, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG,
@@ -18,6 +19,7 @@ use s3lite_service_core::cmd::logging::repl_log_once_if;
 use s3lite_service_core::cmd::site_replication_types::{
     ReplicationNote, SrDeps, log_bucket_config_replication, time_is_zero, wrap_sr_err,
 };
+use s3lite_types::domain::types::typed_errors::RequestError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

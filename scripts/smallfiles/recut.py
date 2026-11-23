@@ -81,6 +81,10 @@ class It:
         self.cfg_test = item.cfg_test
 
 
+def cfg_attrs(i):
+    return tuple(a for a in i.item.attrs if a.replace(" ", "").startswith("#[cfg(")) if hasattr(i, "item") and i.item is not None else ()
+
+
 def lines_of(text):
     return text.count("\n") + 1
 
@@ -643,12 +647,15 @@ class Plan:
                     t = self.widen_methods(t, others_tails | others_names, len(type_files[i.self_ty]) > 1)
                 i.final = t
         self.exports = collections.OrderedDict()
+        self.cfg_by_name = {}
         for p in self.pieces:
             for i in p.items:
                 if i.kind in NAMED and i.name:
                     v = i.vis
                     if v.startswith("pub") and not v.startswith("pub(in"):
-                        self.exports.setdefault(p.stem, []).append((i.name, v))
+                        self.exports.setdefault(p.stem, []).append((i.name, v, cfg_attrs(i)))
+                if i.kind in NAMED and i.name:
+                    self.cfg_by_name[i.name] = cfg_attrs(i)
 
     def insert_head(self, text, i, ins):
         # position of the item keyword after attributes/doc comments inside i.final
@@ -729,13 +736,14 @@ class Plan:
                 continue
             for n in sorted(q.defs):
                 if n in names or n in macros:
-                    sib.setdefault(q.stem, []).append(n)
-        for stem, ns in sib.items():
+                    sib.setdefault((q.stem, self.cfg_by_name.get(n, ())), []).append(n)
+        for (stem, cfgs), ns in sib.items():
             path = "::".join(base + (stem,))
+            pre = "".join(a + NL for a in cfgs)
             if len(ns) == 1:
-                lines.append("use %s::%s;" % (path, ns[0]))
+                lines.append(pre + "use %s::%s;" % (path, ns[0]))
             else:
-                lines.append("use %s::{%s};" % (path, ", ".join(ns)))
+                lines.append(pre + "use %s::{%s};" % (path, ", ".join(ns)))
         return lines
 
     def render_piece(self, p, header_for=None):
@@ -767,22 +775,23 @@ class Plan:
         re_lines = []
         for stem, lst in self.exports.items():
             by_vis = collections.OrderedDict()
-            for n, v in lst:
-                by_vis.setdefault(v, []).append(n)
-            for v, ns in by_vis.items():
+            for n, v, cf in lst:
+                by_vis.setdefault((v, cf), []).append(n)
+            for (v, cf), ns in by_vis.items():
                 if v == "pub(super)":
                     continue
+                cfp = "".join(a + NL for a in cf)
                 if v == "pub(crate)" or v.startswith("pub("):
                     kw = v
                 else:
                     kw = "pub"
                 ns = sorted(set(ns))
                 if len(ns) == 1:
-                    re_lines.append("%s use %s::%s;" % (kw, stem, ns[0]))
+                    re_lines.append(cfp + "%s use %s::%s;" % (kw, stem, ns[0]))
                 else:
                     one = "%s use %s::{%s};" % (kw, stem, ", ".join(ns))
                     if len(one) <= 120:
-                        re_lines.append(one)
+                        re_lines.append(cfp + one)
                     else:
                         body, cur = [], ""
                         for n in ns:
@@ -791,13 +800,16 @@ class Plan:
                                 cur = ""
                             cur += n + ", "
                         body.append("    " + cur.strip())
-                        re_lines.append("%s use %s::{\n%s\n};" % (kw, stem, "\n".join(body)))
+                        re_lines.append(cfp + "%s use %s::{" % (kw, stem) + NL + NL.join(body) + NL + "};")
         # private names that siblings or the tests of the unit reach as `super::name`
         priv = []
-        for stem, lst in collections.OrderedDict((p.stem, [(i.name, i.vis) for i in p.items if i.kind in NAMED and i.name]) for p in self.pieces).items():
-            ns = sorted({n for n, v in lst if v == "pub(super)"})
-            if ns:
-                priv.append((stem, ns))
+        for p in self.pieces:
+            by_cfg = collections.OrderedDict()
+            for i in p.items:
+                if i.kind in NAMED and i.name and i.vis == "pub(super)":
+                    by_cfg.setdefault(cfg_attrs(i), set()).add(i.name)
+            for cf, ns in by_cfg.items():
+                priv.append((p.stem, sorted(ns), cf))
         for attrs, vis, path, alias, glob_ in self.reexports:
             t = "".join(a + "\n" for a in attrs) + "%s use %s%s;" % (vis, "::".join(path) + ("::*" if glob_ else ""), " as " + alias if alias else "")
             re_lines.append(t)
@@ -805,8 +817,8 @@ class Plan:
             out.append("\n".join(re_lines))
         if priv:
             lines = []
-            for stem, ns in priv:
-                lines.append("use %s::{%s};" % (stem, ", ".join(ns)))
+            for stem, ns, cf in priv:
+                lines.append("".join(a + NL for a in cf) + "use %s::{%s};" % (stem, ", ".join(ns)))
             out.append("\n".join(lines))
         for i in self.keep_items:
             out.append(i.text)

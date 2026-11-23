@@ -6,6 +6,7 @@ use crate::bucket_replication::{
 };
 use crate::replication_ports::slots::ReplicationSchedulingService;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::buckets;
 use s3lite_service_core::cmd::hub_ports::{
     ReplicationBacklog, ReplicationResync, ReplicationScheduling, ReplicationWorkers,
@@ -13,6 +14,7 @@ use s3lite_service_core::cmd::hub_ports::{
 };
 use s3lite_service_core::cmd::replication_types::ResyncOpts;
 use s3lite_types::cmd::{ObjectInfo, ReplicateObjectInfo};
+use s3lite_types::reloc::usage_cache::ReplicationConfig;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

@@ -12,6 +12,7 @@ mod remote_s3;
 mod support;
 
 use s3lite_ctx::Ctx;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_pools::HealingTrackerPersist;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
@@ -27,6 +28,7 @@ use s3lite_service_core::cmd::hub_ports::{
     ReplicationNodeQueueStats, ReplicationStatsUpdates,
 };
 use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
+use s3lite_types::cmd::{ObjectInfo, ReplicateObjectInfo};
 use s3lite_types::reloc::usage::DeletedObject;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

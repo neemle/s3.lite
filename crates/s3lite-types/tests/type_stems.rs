@@ -6,6 +6,7 @@ use s3lite_types::cmd::data_usage_utils::BucketUsageInfo;
 use s3lite_types::cmd::endpoint::{EndpointType, new_endpoint};
 use s3lite_types::cmd::restore_attempt::{RESTORE_ATTEMPT_KEY, new_restore_attempt, restore_version_id};
 use s3lite_types::cmd::setup_type::{GLOBAL_SRV_MODE_DIST_ERASURE, SetupType};
+use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

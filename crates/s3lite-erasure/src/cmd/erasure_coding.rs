@@ -3,6 +3,9 @@
 use crate::cmd::bitrot::ShardIo;
 use crate::cmd::shard_coder::{ShardCoder, ShardError};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::miscutil::ceil_frac;
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::reloc::misc::BLOCK_SIZE_V2;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

@@ -15,6 +15,7 @@ use anyhow::anyhow;
 use s3lite_batch::batch_retry::{batch_service_unavailable, validate_batch_job_admin_req};
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::auth_types::ReqHead;
+use s3lite_types::cmd::bucket_options::BucketOptions;
 use s3lite_ctx::Ctx;
 use s3lite_services::internal::auth;
 use s3lite_testkit::services_server::TestServer;

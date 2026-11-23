@@ -16,8 +16,9 @@ use s3lite_erasure::cmd::{
 };
 use s3lite_heal::mrf::MrfQueue;
 use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::{RenameMove, StorageAPI, StoragePath};
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{
@@ -28,10 +29,19 @@ use s3lite_service_core::cmd::{
 };
 use s3lite_service_core::cmd::heal_types::PartialOperation;
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, PoolsMaintenance, ReplicationStatsReports};
+use s3lite_service_core::cmd::logging::bug_log_if;
 use s3lite_types::cmd::{
     FileInfo, HTTPRangeSpecMethods, ObjectInfo, ObjectPartInfo, PreConditionFailed,
     is_err_object_not_found, is_err_version_not_found, new_file_info, to_object_err,
 };
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::erasure_errors::ErasureError;
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::reloc::locking::LockContext;
+use s3lite_types::reloc::misc::must_get_uuid;
+use s3lite_types::reloc::readers::PutObjReader;
+use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_xl_storage::cmd::mod_time;
 use s3lite_xl_storage::cmd::xl_storage::BIG_FILE_THRESHOLD;
 use s3lite_xl_storage::host::XlStorageHost;

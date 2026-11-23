@@ -5,6 +5,7 @@ use crate::erasure_server_pool::ErasureServerPools;
 use s3lite_batch::batch_policy_port::BatchPolicySnapshotHandle;
 use s3lite_ilm::ExpiryOp;
 use s3lite_objects::erasure::ErasureObjects;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_sets::erasure_sets::ErasureSets;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

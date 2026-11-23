@@ -3,6 +3,7 @@ use crate::batch_expire::part_01_batch_job_expire_purge::{BATCH_EXPIRE_API_VERSI
 use crate::batch_expire::part_03_impl_batch_job_expire::BatchExpireJobError;
 use crate::batch_handlers::BatchJobRequest;
 use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_types::cmd::is_err_bucket_not_found;
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use base64::Engine as _;

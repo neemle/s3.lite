@@ -7,7 +7,7 @@ use crate::batch_handlers::part_01_global_batch_config::{
 use crate::batch_principal::BatchJobPrincipal;
 use crate::batch_replicate::BatchJobReplicateV1;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::{ObjectRef, PartRef, UploadRef};
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef, PartRef, UploadRef};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{
     AuthCtx, BucketVersioningQueries, ObjectDeleter, ObjectIO, buckets, clone_mss,
@@ -15,6 +15,8 @@ use s3lite_service_core::cmd::{
 };
 use s3lite_service_core::cmd::logging::batch_log_if;
 use s3lite_types::cmd::{CompletePart, ObjectInfo};
+use s3lite_types::reloc::readers::new_put_obj_reader;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

@@ -1,6 +1,7 @@
 //! What damaged or impossible input does to the xl.meta reads and edits: every step that can fail reports the failure, and
 //! the failure of the first step does not hide behind a later one.
 use crate::cmd::storage_datatypes::FileInfo;
+use crate::cmd::storage_errors::StorageError;
 use crate::cmd::xl_storage_format_utils::{
     FileInfoOpts, get_all_file_info_versions, get_file_info, get_file_info_versions,
 };

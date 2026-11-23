@@ -18,6 +18,10 @@ use s3lite_rpc_client::cmd::peer_rest_client::{
     RELOAD_SITE_REPLICATION_CONFIG_RPC, RESTORE_CAPABILITY_RPC, SERVER_INFO_RPC,
     SIGNAL_SERVICE_RPC, STOP_REBALANCE_RPC,
 };
+use s3lite_rpc_proto::cmd::peer_s3_common::{
+    PEER_S3_BUCKET, PEER_S3_BUCKET_DELETED, PEER_S3_BUCKET_FORCE_CREATE,
+    PEER_S3_BUCKET_FORCE_DELETE,
+};
 use s3lite_services::cmd::{
     AppState, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
     BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, GET_LAST_DAY_TIER_STATS_RPC,
@@ -28,6 +32,7 @@ use s3lite_services::cmd::{
 };
 use s3lite_types::cmd::VolInfo;
 use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_types::domain::types::typed_errors::RequestError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

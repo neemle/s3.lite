@@ -7,6 +7,11 @@ use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::{DeleteVersionOpts, NSScannerOpts, StorageAPI, StoragePath, VersionLoc};
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_rpc_client::cmd::storage_rest_client::STORAGE_NS_SCANNER_RPC;
+use s3lite_rpc_proto::cmd::{
+    NsScannerOptions, NsScannerResp, STORAGE_REST_DISK_ID, STORAGE_REST_FILE_PATH,
+    STORAGE_REST_HEALING, STORAGE_REST_INCL_FREE_VERSIONS, STORAGE_REST_ORIG_VOLUME,
+    STORAGE_REST_VERSION_ID, STORAGE_REST_VOLUME,
+};
 use s3lite_services::cmd::{
     ActiveWorkerStatUpdate, BucketConfigUpdates, BucketEncryptionQueries, BucketMetadataStore,
     BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
@@ -16,6 +21,9 @@ use s3lite_types::cmd::{
     DeleteVersionHandlerParams, DiskInfo, DiskInfoOptions, FileInfo, MetadataHandlerParams,
     VolInfo,
 };
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::reloc::usage_cache::DataUsageEntry;
+use s3lite_types::reloc::xl_consts::ReadOptions;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

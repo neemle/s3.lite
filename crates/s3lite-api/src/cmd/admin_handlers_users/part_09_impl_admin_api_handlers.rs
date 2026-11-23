@@ -18,6 +18,11 @@ use s3lite_services::cmd::{
     TOKEN_REVOKE_TYPE_CLAIM, err_eq, get_condition_values, get_user_with_provider_with,
     guess_user_provider, iam, populate_provider_info_from_claims,
 };
+use s3lite_types::domain::types::typed_errors::IamError;
+use s3lite_types::reloc::api_errors::{
+    ERR_ACCESS_DENIED, ERR_ADMIN_INVALID_ARGUMENT, ERR_ADMIN_NO_SUCH_ACCESS_KEY,
+    ERR_INVALID_REQUEST, ERR_NO_TOKEN_REVOKE_TYPE, MAX_E_CONFIG_JSON_SIZE,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

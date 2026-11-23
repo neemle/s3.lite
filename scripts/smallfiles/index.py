@@ -105,6 +105,31 @@ def enum_variants(item):
     return out
 
 
+def visible_to(vis, mod, who):
+    """can module `who` name an item of `mod` that has visibility `vis`"""
+    v = vis.replace(" ", "")
+    if v == "":
+        return who.descends_from(mod)
+    if v == "pub(super)":
+        return who.descends_from(mod.parent or mod)
+    if v == "pub(self)":
+        return who.descends_from(mod)
+    if v == "pub":
+        return True
+    return who.crate is mod.crate  # pub(crate), pub(in path)
+
+
+def effective_vis(ent, tgt):
+    """visibility of the name `ent` as module `tgt` has it in its table"""
+    if ent.chain and ent.chain[-1][0] is tgt:
+        return ent.chain[-1][1]
+    if ent.kind == "mod" and ent.mod.parent is tgt:
+        return ent.mod.vis
+    if ent.kind in ("def", "variant") and ent.mod is tgt:
+        return ent.vis
+    return "pub"
+
+
 class Ent:
     """What a name stands for: kind mod | def | ext | sub; chain = re-export hops [(Mod, vis)] from the definition outward."""
     __slots__ = ("kind", "mod", "name", "dkind", "vis", "ext", "chain")
@@ -324,7 +349,7 @@ class Index:
             ent = self.resolve(mod, u.segs)
             if ent is not None and ent.kind == "mod":
                 for n, v in self.exports(ent.mod).items():
-                    if n not in ex and not any(h is mod for h, _ in v.chain):
+                    if n not in ex and not any(h is mod for h, _ in v.chain) and visible_to(effective_vis(v, ent.mod), ent.mod, mod):
                         ex[n] = v.via(mod, u.vis) if v.kind != "sub" else v
             elif ent is not None and ent.kind == "def" and ent.dkind == "enum":
                 for v in enum_variants(ent.mod.defs[ent.name][2]):

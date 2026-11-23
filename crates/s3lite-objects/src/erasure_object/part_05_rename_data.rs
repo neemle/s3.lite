@@ -9,7 +9,9 @@ use s3lite_erasure::cmd::{
     new_streaming_bitrot_writer_buffer, reduce_common_data_dir, reduce_common_versions,
     reduce_write_quorum_errs, shuffle_disks_and_parts_metadata, write_unique_file_info,
 };
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::{DeleteVersionOpts, RenameMove, StorageAPI, StoragePath};
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{
@@ -17,10 +19,16 @@ use s3lite_service_core::cmd::{
     BucketQuotaQueries, BucketVersioningQueries, HostDecrypter,
 };
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports};
+use s3lite_service_core::cmd::logging::bug_log_if;
 use s3lite_types::cmd::{
     DeleteOptions, FileInfo, ObjectInfo, ObjectPartInfo, RenameOptions, new_file_info,
     to_object_err,
 };
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::erasure_errors::ErasureError;
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::reloc::misc::must_get_uuid;
+use s3lite_types::reloc::readers::PutObjReader;
 use s3lite_xl_storage::cmd::{MetaTarget, mod_time, rename};
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

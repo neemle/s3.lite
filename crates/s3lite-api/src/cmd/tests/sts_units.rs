@@ -4,7 +4,7 @@ use crate::cmd::sts_handlers::{
     get_stsldap_login_canonical_ip, get_stsldap_login_peer_addr, ldap_bind_error_to_sts,
     ldap_off_runtime, new_stsldap_login_key_limiter_set,
 };
-use s3lite_services::cmd::BucketVersioningQueries;
+use s3lite_services::cmd::{BucketVersioningQueries, config};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

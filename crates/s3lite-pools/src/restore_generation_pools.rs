@@ -1,5 +1,6 @@
 use s3lite_ports::ports::locking::RWLocker;
 use crate::erasure_server_pool::ErasureServerPools;
+use s3lite_ports::ports::object::ObjectLayer;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

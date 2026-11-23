@@ -16,6 +16,7 @@ use s3lite_service_core::cmd::{
     read_config, save_config, scanner,
 };
 use s3lite_service_core::cmd::hub_ports::ReplicationStatsUpdates;
+use s3lite_types::cmd::data_usage_utils::DataUsageInfo;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

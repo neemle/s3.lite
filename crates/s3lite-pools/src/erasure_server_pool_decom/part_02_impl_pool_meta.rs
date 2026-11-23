@@ -4,6 +4,8 @@ use crate::erasure_server_pool_decom::part_01_ctx_err::PoolMeta;
 use crate::pool_admin_types::PoolSpaceInfo;
 use s3lite_etcd::cmd::ConfigError;
 use s3lite_ilm::RestoreObjectRequestValidate;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{
@@ -14,11 +16,12 @@ use s3lite_service_core::cmd::hub_ports::{
     PoolBackground, PoolDecommissionControl, PoolRebalanceControl, PoolRebalanceRunner,
     PoolTopologyBroadcast, TierConfigEditing,
 };
-use s3lite_service_core::cmd::logging::decom_log_if;
+use s3lite_service_core::cmd::logging::{decom_log_if, storage_log_if};
 use s3lite_service_core::cmd::pools_types::{PoolDecommissionInfo, PoolStatus};
 use s3lite_sets::HealingTrackerPersist;
 use s3lite_sets::erasure_sets::ErasureSets;
 use s3lite_types::cmd::is_err_object_not_found;
+use s3lite_types::domain::types::typed_errors::RequestError;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

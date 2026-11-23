@@ -11,6 +11,7 @@ use s3lite_replication::bucket_replication::{
 };
 use s3lite_service_core::cmd::AuthCtx;
 use s3lite_service_core::cmd::hub_ports::{NotificationTargets, RemoteTargetAdministration, RemoteTargetCatalog};
+use s3lite_types::cmd::HTTPRangeSpecMethods;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

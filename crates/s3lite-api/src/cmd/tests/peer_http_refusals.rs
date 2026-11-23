@@ -8,10 +8,19 @@ use crate::cmd::peer_rest_server::{
 };
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_rpc_proto::cmd::{
+    PEER_RESTURL, PEER_REST_ACCESS_KEY, PEER_REST_BUCKET, PEER_REST_CONCURRENT, PEER_REST_DURATION,
+    PEER_REST_ENABLE_MULTIPART, PEER_REST_ENABLE_SHA256, PEER_REST_METHOD_COMMIT_BINARY,
+    PEER_REST_METHOD_DEV_NULL, PEER_REST_METHOD_DRIVE_SPEED_TEST,
+    PEER_REST_METHOD_GET_REPLICATION_MRF, PEER_REST_METHOD_HEALTH, PEER_REST_METHOD_NETPERF,
+    PEER_REST_METHOD_SPEED_TEST, PEER_REST_METHOD_VERIFY_BINARY, PEER_REST_RELEASE_INFO,
+    PEER_REST_SHA256_SUM, PEER_REST_SIZE, PEER_REST_STORAGE_CLASS,
+};
 use s3lite_services::cmd::{
     AppState, AuthPorts, DataUsageCacheIO, GLOBAL_NET_PERF_MIN_DURATION, PoolDecommissionControl,
     SpeedTestResult, TierLookup, authenticate_node,
 };
+use s3lite_types::domain::types::typed_errors::PeerError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

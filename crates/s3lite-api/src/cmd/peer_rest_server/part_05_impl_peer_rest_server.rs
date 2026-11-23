@@ -5,15 +5,18 @@ use s3lite_kernel::domain::kernel::bucketname::is_sys_meta_bucket;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_rpc_client::cmd::peer_rest_client::{ADMIN_TYPES_HEAL_RESULT_ITEM, AO_BUCKET_INFO};
+use s3lite_rpc_proto::cmd::PEER_REST_LOG_MASK;
+use s3lite_rpc_proto::cmd::peer_s3_common::{PEER_S3_BUCKET, PEER_S3_BUCKET_DELETED, PEER_S3_BUCKET_DRY_RUN};
 use s3lite_services::cmd::{
     AO_METRICS_GROUP, AuthPorts, BucketEncryptionQueries, BucketMetadataStore,
     BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
-    DailyAllTierStats, LifecycleSysHandle, LogSubscription, MetricV2, MetricsGroupV2,
+    DailyAllTierStats, IlmSlots, LifecycleSysHandle, LogSubscription, MetricV2, MetricsGroupV2,
     ReplicationStatsReports, SERVER_NAME, SrDepsPorts, buckets, get_resource_metrics,
     heal_bucket_local, list_buckets_local, populate_and_publish,
 };
 use s3lite_types::cmd::BucketInfo;
 use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_types::domain::types::typed_errors::{PeerError, RequestError};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -12,9 +12,9 @@ use s3lite_api::cmd::{
 };
 use s3lite_api::cmd::api_v1::admin_routes;
 use s3lite_services::cmd::{
-    AppState, AuthPorts, BucketMetadataRegistry, GLOBAL_NET_PERF_MIN_DURATION, IamStoreSlots,
-    LockRequesterInfo, NO_ERROR, NotificationPeerErr, PeerLocks, PoolDecommissionControl,
-    ServiceControlBroadcast, TierLookup, erasure,
+    AppState, AuthPorts, BucketMetadataRegistry, ErrorCodeMapExt, GLOBAL_NET_PERF_MIN_DURATION,
+    IamStoreSlots, LockRequesterInfo, NO_ERROR, NotificationPeerErr, PeerLocks,
+    PoolDecommissionControl, ServiceControlBroadcast, TierLookup, erasure,
 };
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

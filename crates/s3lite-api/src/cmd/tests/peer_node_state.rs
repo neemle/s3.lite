@@ -6,6 +6,7 @@ use crate::cmd::peer_rest_server::waiting_drives_node;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_rpc_proto::cmd::{PEER_REST_BUCKET, PEER_REST_START_REBALANCE};
 use s3lite_services::cmd::{BucketMetadataRegistry, ObjectIO, SrDepsPorts};
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use base64::Engine as _;

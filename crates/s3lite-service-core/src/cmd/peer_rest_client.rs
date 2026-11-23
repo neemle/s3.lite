@@ -13,9 +13,17 @@ use crate::cmd::service::ServiceSignal;
 use crate::cmd::site_replication_types::SRMetricsSummary;
 use s3lite_bucket_types::bucket_meta_ports::BucketMetadataStore;
 use s3lite_locks::LockRequesterInfo;
+use s3lite_metacache::cmd::metacache_set::ListPathOptions;
 use s3lite_metrics_types::{CollectMetricsOpts, DailyAllTierStats, MetricV2};
 use s3lite_rpc_client::cmd::peer_rest_client::{
-    PeerRequest, SIGNAL_SERVICE_RPC, as_requester, peer_wait_for_http_response,
+    PeerRESTClient, PeerRequest, SIGNAL_SERVICE_RPC, as_requester, peer_wait_for_http_response,
+};
+use s3lite_rpc_proto::cmd::{
+    PEER_REST_ACCESS_KEY, PEER_REST_BUCKET, PEER_REST_CONCURRENT, PEER_REST_DEP_ID, PEER_REST_DISK,
+    PEER_REST_DRY_RUN, PEER_REST_DURATION, PEER_REST_ENABLE_MULTIPART, PEER_REST_ENABLE_SHA256,
+    PEER_REST_EXEC_AT, PEER_REST_HOST, PEER_REST_JOB_ID, PEER_REST_METHOD_SPEED_TEST,
+    PEER_REST_METRICS_TYPES, PEER_REST_SIGNAL, PEER_REST_SIZE, PEER_REST_STORAGE_CLASS,
+    PEER_REST_SUB_SYS,
 };
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

@@ -10,6 +10,7 @@ use crate::internal::grid::msg::{
 use crate::internal::grid::muxclient::part_01_chan_tx::{ChanTx, MuxClient, MuxClientResp, Response, tick_opt};
 use crate::internal::grid::muxclient::part_03_impl_mux_client::StreamError;
 use crate::internal::grid::stream::Stream;
+use s3lite_ctx::Ctx;
 use s3lite_types::cmd::byte_pool::get_byte_buffer_cap;
 use base64::Engine as _;
 use crate::prelude::{Error, Result};

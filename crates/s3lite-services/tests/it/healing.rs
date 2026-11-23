@@ -10,6 +10,7 @@ use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{BucketMetadataStore, ObjectDeleter};
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, NotificationRules, RemoteTargetAdministration};
+use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

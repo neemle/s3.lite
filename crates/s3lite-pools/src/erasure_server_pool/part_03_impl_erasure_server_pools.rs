@@ -2,13 +2,15 @@
 use crate::erasure_server_pool::part_01_macro_method_value::ErasureServerPools;
 use crate::erasure_server_pool::part_02_server_pools_available_space_filter_max_::PoolErrs;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_ports::ports::object::ObjectRef;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_service_core::cmd::PoolObjInfo;
 use s3lite_service_core::cmd::hub_ports::{ClusterStorageInfo, PoolInventory};
+use s3lite_service_core::cmd::logging::storage_log_if;
 use s3lite_types::cmd::{
     StorageInfo, is_err_object_not_found, is_err_read_quorum, is_err_version_not_found,
     to_object_err,
 };
+use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

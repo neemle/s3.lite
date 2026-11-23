@@ -7,7 +7,7 @@ use crate::cmd::admin_bucket_handlers::{
     apply_imported_bucket_metadata, apply_target_update, json_lines, or_absent,
 };
 use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_services::cmd::{BUCKET_REPLICATION_CONFIG, BucketMetadata, REPLICATED_BUCKET_CONFIGS};
+use s3lite_services::cmd::{BUCKET_REPLICATION_CONFIG, BucketMetadata, REPLICATED_BUCKET_CONFIGS, config};
 use s3lite_types::cmd::EndpointsListExt;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

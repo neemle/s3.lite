@@ -4,6 +4,7 @@ use s3lite_time::Timestamp;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::BucketMetadataRegistry;
 use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, TierConfigEditing};
+use s3lite_types::reloc::iam::GroupInfo;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

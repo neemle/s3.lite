@@ -32,6 +32,7 @@ pub use s3lite_heal::*;
 pub use s3lite_ilm::*;
 pub use s3lite_scanner::*;
 use s3lite_service_core::cmd::replication_types::{ObjectRetentionGetter, ReplicationAction};
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_iam::ReaderPtr as _;
 use s3lite_iam::ReqInfoPtr as _;
 use s3lite_iam::Store as _;

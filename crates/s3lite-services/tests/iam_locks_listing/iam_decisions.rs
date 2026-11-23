@@ -6,6 +6,7 @@ use s3lite_ports::hubs::iam::{
     PolicyAdministration, PolicyAssignment, RequestAuthorizer, ServiceAccountAdministration,
     TemporaryCredentials, UserAdministration,
 };
+use s3lite_ports::ports::iam::MappedPolicyKey;
 use s3lite_service_core::cmd::{BucketPolicyQueries, iam, service};
 use s3lite_service_core::cmd::iam_support::{
     SESSION_POLICY_NAME_EXTRACTED, is_allowed_by_session_policy,

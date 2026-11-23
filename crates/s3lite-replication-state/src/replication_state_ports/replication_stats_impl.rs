@@ -5,13 +5,13 @@ use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{
     BucketConfigUpdates, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
-    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
+    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, is_err,
 };
 use s3lite_service_core::cmd::hub_ports::{
     LifecycleSysHandle, RemoteTargetAdministration, ReplicationNodeQueueStats,
     ReplicationStatsReports, ReplicationStatsUpdates,
 };
-use s3lite_service_core::cmd::replication_types::{ReplProxyAPI, ReplicatedTargetInfo};
+use s3lite_service_core::cmd::replication_types::{ProxyMetric, ReplProxyAPI, ReplicatedTargetInfo};
 use s3lite_service_core::cmd::site_replication_types::SRMetricsSummary;
 use s3lite_types::cmd::{BucketReplicationStats, BucketStats, ReplQNodeStats};
 use s3lite_types::cmd::data_usage_utils::BucketUsageInfo;

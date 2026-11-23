@@ -1,8 +1,11 @@
 //! Where a drive belongs in the topology of the sets: the format of the drives and the drive map of a set.
 use super::fixture::{PoolShape, TestServer};
-use s3lite_erasure::cmd::FormatErasureV3;
+use s3lite_erasure::cmd::{FormatErasureV3, OFFLINE_DISK_UUID};
 use s3lite_pools::{find_disk_index, find_disk_index_by_disk_id, formats_to_drives_info};
+use s3lite_ports::ports::locking::RWLocker;
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::hub_ports::{ClusterStorageInfo, PoolInventory};
+use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

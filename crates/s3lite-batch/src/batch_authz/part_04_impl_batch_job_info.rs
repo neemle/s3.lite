@@ -5,6 +5,7 @@ use crate::batch_handlers::BatchJobRequest;
 use crate::batch_job_info::BatchJobInfo;
 use crate::batch_ports::BatchSlots;
 use crate::batch_retry::{BatchRun, batch_unavailable, is_batch_job_unavailable};
+use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{AppState, AuthCtx, BucketMetadataStore};
 use s3lite_service_core::cmd::hub_ports::TierConfigEditing;

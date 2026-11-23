@@ -18,6 +18,7 @@ use s3lite_batch::batch_expire::{
 use s3lite_batch::batch_handlers::BatchJobRequest;
 use s3lite_batch::batch_progress::BatchCounts;
 use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_types::cmd::ObjectInfo;
 use s3lite_ctx::Ctx;
 use s3lite_services::pkg::policy;
 use s3lite_testkit::services_server::TestServer;

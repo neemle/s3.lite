@@ -13,6 +13,7 @@ use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_ports::prelude::ReaderPtr as _;
 use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_types::reloc::replication::{ReplicateDecision, new_replicate_target_decision};
+use s3lite_ports::ports::locking::RWLocker;
 use s3lite_service_core::cmd::{AppState, BucketMetadataRegistry, BucketMetadataStore, ObjectDeleter};
 use s3lite_service_core::cmd::hub_ports::{
     NotificationRules, NotificationTargets, RemoteTargetAdministration, RemoteTargetCatalog,

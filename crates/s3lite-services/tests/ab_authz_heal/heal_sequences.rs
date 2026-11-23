@@ -15,6 +15,8 @@ use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{AppState, ObjectIO};
 use s3lite_service_core::cmd::heal_types::BackgroundHealView;
 use s3lite_service_core::cmd::hub_ports::SiteReplicationHealing;
+use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::cmd::endpoint::new_endpoint;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

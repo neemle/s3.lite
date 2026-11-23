@@ -5,9 +5,11 @@ use s3lite_etcd::cmd::DEFAULT_CONTEXT_TIMEOUT;
 use s3lite_ports::hubs::iam::IamLifecycle;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_services::cmd::{
-    ApiRequestLimits, AppState, AuthPorts, BucketMetadataRegistry, ConfigStoreAccess, KmsAccess,
-    SrDepsPorts, buckets, cfg, get_api_error, iam, infra, tele, to_api_error,
+    ApiRequestLimits, AppState, AuthPorts, BucketMetadataRegistry, ConfigStoreAccess, HostPorts,
+    KmsAccess, SrDepsPorts, buckets, cfg, get_api_error, iam, infra, tele, to_api_error,
 };
+use s3lite_types::reloc::api_errors::{APIError, ERR_BUSY};
+use s3lite_types::reloc::erasure::HealthOptions;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -8,7 +8,7 @@ use s3lite_ports::hubs::iam::{
     GroupAdministration, IamGroupReload, IamSecretKeys, PolicyAdministration, PolicyAssignment,
     PolicyEntityQueries, ServiceAccountAdministration, UserAdministration,
 };
-use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
 use s3lite_service_core::cmd::{etcd, iam};
 use s3lite_service_core::cmd::hub_ports::{IamAccountPeerBroadcast, IamPeerBroadcast};
 use base64::Engine as _;

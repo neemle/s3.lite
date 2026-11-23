@@ -3,15 +3,17 @@ use crate::pool_rebalance::part_03_impl_erasure_server_pools::{ErasureServerPool
 use crate::pool_rebalance::part_04_impl_erasure_server_pools::{
     REBALANCE_METRIC_REBALANCE_BUCKET, REBALANCE_METRIC_SAVE_METADATA,
 };
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_metacache::cmd::metacache_set::list_path_raw;
 use s3lite_objects::erasure::ErasureObjects;
 use s3lite_pools::erasure_server_pool::ErasureServerPools;
 use s3lite_pools::erasure_server_pool_migration::{MetaCacheEntryCallback, data_movement_listing};
 use s3lite_pools::erasure_server_pool_rebalance::{REBAL_COMPLETED, REBAL_FAILED, REBAL_STOPPED};
 use s3lite_pools::pool_admin_types::RebalanceMetrics;
-use s3lite_service_core::cmd::{BucketMetadataError, BucketMetadataRefresh};
+use s3lite_service_core::cmd::{BucketMetadataError, BucketMetadataRefresh, notify};
 use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, PoolRebalanceControl, PoolTopologyBroadcast};
 use s3lite_service_core::cmd::logging::{rebalance_log_event, rebalance_log_if};
+use s3lite_types::domain::types::typed_errors::PeerError;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

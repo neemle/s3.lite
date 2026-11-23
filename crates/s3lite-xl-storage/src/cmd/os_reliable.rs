@@ -3,12 +3,14 @@
 use crate::cmd::os_instrumented::{lstat, open_file, open_file_direct_io, remove_all, rename};
 use crate::cmd::os_unix::os_mkdir_all;
 use crate::cmd::xl_storage::check_path_length;
+use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::{
     is_sys_err_cross_device, is_sys_err_not_dir, is_sys_err_not_empty, is_sys_err_path_not_found,
     os_is_not_exist,
 };
-use s3lite_types::cmd::storage_errors::os_err_to_file_err;
+use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
+use s3lite_types::domain::types::typed_errors::RequestError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

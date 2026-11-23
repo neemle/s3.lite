@@ -16,6 +16,15 @@ use s3lite_services::cmd::{
     SrDepsPorts, has_space_be, iam_policy_claim_name_sa, parse_session_policy_strict_bytes,
     to_admin_api_err,
 };
+use s3lite_types::domain::types::typed_errors::IamError;
+use s3lite_types::reloc::api_errors::{
+    ERR_ACCESS_DENIED, ERR_ADD_USER_INVALID_ARGUMENT, ERR_ADMIN_RESOURCE_INVALID_ARGUMENT,
+    MAX_E_CONFIG_JSON_SIZE,
+};
+use s3lite_types::reloc::iam::{
+    EXP_CLAIM, LDAP_ACTUAL_USER, LDAP_USER, LDAP_USER_N, NewServiceAccountOpts, SRV_USERS_SYS_TYPE,
+    UpdateServiceAccountOpts,
+};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

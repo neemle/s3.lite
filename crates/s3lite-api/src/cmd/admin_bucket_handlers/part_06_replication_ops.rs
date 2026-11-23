@@ -4,6 +4,8 @@
 //! subresource handlers asked for, on the bucket.
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use crate::cmd::admin_router::AdminAPIHandlers;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
+use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
@@ -12,15 +14,24 @@ use s3lite_services::cmd::{
     AuthPorts, BucketConfigRules, BucketEncryptionQueries, BucketMetadataStore,
     BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries,
     BucketReplicationResyncStatus, BucketReplicationSources, BucketVersioningQueries,
-    ClusterUsageReports, LifecycleSysHandle, NO_ERROR, ObjectIO, PoolDecommissionControl,
-    RemoteTargetAdministration, RemoteTargetCatalog, ReplicationResync, ReplicationSlots,
-    ReplicationStatsReports, ResyncOpts, ResyncTarget, ResyncTargetsInfo, SiteResyncControl,
-    SrDepsPorts, TargetClient, TargetReplicationResyncStatus,
-    ValidateReplicationDestinationOptions, current_replication_stats, load_bucket_resync_metadata,
-    object_err_view, rt, to_api_error, validate_replication_destination,
+    ClusterUsageReports, ErrorCodeMapExt, HostPorts, LifecycleSysHandle, NO_ERROR, ObjectIO,
+    PoolDecommissionControl, RemoteTargetAdministration, RemoteTargetCatalog, ReplicationResync,
+    ReplicationSlots, ReplicationStatsReports, ResyncOpts, ResyncTarget, ResyncTargetsInfo,
+    SiteResyncControl, SrDepsPorts, TargetClient, TargetReplicationResyncStatus,
+    ValidateReplicationDestinationOptions, config, current_replication_stats,
+    load_bucket_resync_metadata, object_err_view, rt, to_api_error,
+    validate_replication_destination,
 };
 use s3lite_types::cmd::{HTTPRangeSpecMethods, RemoteTargetConnectionErr, is_replication_permission_check};
 use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_types::reloc::api_errors::{
+    ERROR_CODES, ERR_BAD_REQUEST, ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE,
+    ERR_REMOTE_TARGET_NOT_FOUND_ERROR, ERR_REMOTE_TARGET_NOT_VERSIONED_ERROR,
+    ERR_REPLICATION_CONFIGURATION_NOT_FOUND_ERROR, ERR_REPLICATION_NEEDS_VERSIONING_ERROR,
+    ERR_REPLICATION_NO_EXISTING_OBJECTS, ERR_REPLICATION_REMOTE_CONNECTION_ERROR,
+    ERR_REPLICATION_VALIDATION_ERROR,
+};
+use s3lite_types::reloc::misc::must_get_uuid;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

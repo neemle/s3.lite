@@ -9,15 +9,19 @@ use crate::cmd::sts_handlers::part_01_macro_sts_err::{
     ASSUME_ROLE, STS_ACTION, STS_API_VERSION, STS_DURATION_SECONDS, STS_VERSION, StsAPIHandlers,
     StsClaims, api_to_sts_error,
 };
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ports::hubs::iam::{PolicyAssignment, TemporaryCredentials};
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{
     AuthPorts, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
-    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, IamStoreSlots,
-    LifecycleSysHandle, PARENT_CLAIM, ReplicationStatsReports, SiteReplicationHooks, SrDepsPorts,
-    encode_response, get_token_signing_key, iam_store, repl_log_if,
+    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, ErrorCodeMapExt,
+    IamStoreSlots, LifecycleSysHandle, PARENT_CLAIM, ReplicationStatsReports, SiteReplicationHooks,
+    SrDepsPorts, encode_response, get_token_signing_key, iam_store, repl_log_if,
     set_iam_parent_revocation_claim, signed_sts_caller,
 };
+use s3lite_types::domain::types::typed_errors::IamError;
+use s3lite_types::reloc::api_errors::{ERROR_CODES, ERR_NONE};
+use s3lite_types::reloc::iam::EXP_CLAIM;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
@@ -45,7 +49,6 @@ use crate::admin_types;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use s3lite_urlkit as url;
-use s3lite_types::reloc::iam::EXP_CLAIM;
 
 // The handlers answer in the STS formats: `c.sts_fail*` is the XML error reply, `c.ok_xml` the XML success reply. The
 // `claims` a handler fills go to its audit entry (the kit writes it when the reply is built).
