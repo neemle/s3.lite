@@ -45,15 +45,16 @@ def main():
             continue
         item = hit[0]
         own = [p for p in files if p.startswith(base + "/prelude")]
-        pat = re.compile(r"(?<![A-Za-z0-9_])(?:crate|%s|super|self)::prelude\b|(?<![A-Za-z0-9_:])prelude::" % ident)
+        inner = re.compile(r"(?<![A-Za-z0-9_])(?:crate|super|self)::prelude|(?<![A-Za-z0-9_:])prelude::")
+        outer = re.compile(r"(?<![A-Za-z0-9_])%s::prelude" % ident)
         used = []
         for p, t in files.items():
-            if p in own or p == lib and False:
+            if p in own:
                 continue
             body = t
             if p == lib:
                 body = t[: item.start] + t[item.end :]
-            if pat.search(body):
+            if (p.startswith(base + "/") and inner.search(body)) or outer.search(body):
                 used.append(p)
         if used:
             print("keep", cdir, "named by", len(used), "files", os.path.relpath(used[0], REPO))

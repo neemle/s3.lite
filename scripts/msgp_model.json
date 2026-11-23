@@ -12,7 +12,7 @@
 },
 "crates/s3lite-metacache/src/cmd/metacache_gen.rs": {
   "sources": ["go-src/cmd/metacache_gen.go"],
-  "uses": ["use super::*;", "use crate::prelude::*;"],
+  "uses": ["use crate::cmd::metacache::ScanStatus;", "use s3lite_msgp as msgp;", "use crate::prelude::Result;"],
   "manual": [],
   "go_types": {"scanStatus": {"kind": "scalar", "under": "uint8"}},
   "rust_types": {"ScanStatus": {"inner": "u8", "kind": "alias"}},
@@ -24,7 +24,7 @@
 },
 "crates/s3lite-metacache/src/cmd/metacache_set_gen.rs": {
   "sources": ["go-src/cmd/metacache-set_gen.go"],
-  "uses": ["use super::*;", "use crate::prelude::*;"],
+  "uses": ["use crate::cmd::metacache_set::ListPathOptions;", "use s3lite_msgp as msgp;", "use crate::prelude::Result;"],
   "manual": [],
   "go_types": {},
   "rust_types": {},
@@ -35,7 +35,7 @@
 },
 "crates/s3lite-ports/src/cmd/background_newdisks_heal_ops_gen.rs": {
   "sources": ["go-src/cmd/background-newdisks-heal-ops_gen.go"],
-  "uses": ["use super::*;", "use crate::prelude::*;"],
+  "uses": ["use crate::cmd::healing_tracker::HealingTracker;", "use s3lite_msgp as msgp;", "use crate::prelude::Result;"],
   "manual": [],
   "go_types": {},
   "rust_types": {},
@@ -46,7 +46,7 @@
 },
 "crates/s3lite-ports/src/cmd/object_api_interface_gen.rs": {
   "sources": ["go-src/cmd/object-api-interface_gen.go"],
-  "uses": ["use super::*;", "use crate::prelude::*;"],
+  "uses": ["use crate::cmd::object_api_interface::{ExpirationOptions, MakeBucketOptions, WalkOptions, WalkVersionsSortOrder};", "use s3lite_msgp as msgp;", "use crate::prelude::Result;"],
   "manual": [],
   "go_types": {"WalkVersionsSortOrder": {"kind": "scalar", "under": "uint8"}},
   "rust_types": {"WalkVersionsSortOrder": {"inner": "u8", "kind": "alias"}},
@@ -60,7 +60,7 @@
 },
 "crates/s3lite-rpc-proto/src/cmd/storage_rest_common_gen.rs": {
   "sources": ["go-src/cmd/storage-rest-common_gen.go"],
-  "uses": ["use super::*;", "use crate::prelude::*;"],
+  "uses": ["use crate::cmd::storage_rest_common::{NsScannerOptions, NsScannerResp};", "use s3lite_msgp as msgp;", "use crate::prelude::Result;"],
   "manual": [],
   "go_types": {},
   "rust_types": {},
@@ -291,7 +291,7 @@
 },
 "crates/s3lite-types/src/cmd/bucket_stats_gen.rs": {
   "sources": ["go-src/cmd/bucket-stats_gen.go"],
-  "uses": ["use super::*;"],
+  "uses": ["use crate::cmd::bucket_stats::{", "    BucketReplicationStat, BucketReplicationStats, BucketStats, BucketStatsMap, RMetricName,", "    ReplQNodeStats, ReplicationLatency, ReplicationQueueStats,", "};", "use crate::prelude::Result;", "use crate::reloc::usage_cache::msgp;"],
   "manual": [],
   "go_types": {"LastMinuteHistogram": {"kind": "other", "under": "[sizeLastElemMarker]lastMinuteLatency"}, "RMetricName": {"kind": "scalar", "under": "string"}},
   "rust_types": {"LastMinuteHistogram": {"inner": "[LastMinuteLatency; SIZE_LAST_ELEM_MARKER]", "kind": "newtype"}},
@@ -309,7 +309,7 @@
 },
 "crates/s3lite-types/src/cmd/object_api_datatypes_gen.rs": {
   "sources": ["go-src/cmd/object-api-datatypes_gen.go"],
-  "uses": ["use super::*;"],
+  "uses": ["use crate::cmd::object_api_datatypes::{", "    BackendType, BucketInfo, CompleteMultipartUpload, CompletePart, DeletedObjectInfo,", "    ListMultipartsInfo, ListObjectVersionsInfo, ListObjectsInfo, ListObjectsV2Info, ListPartsInfo,", "    MultipartInfo, NewMultipartUploadResult, ObjectInfo, PartInfo, ReplicateObjectInfo,", "    TransitionedObject,", "};", "use crate::prelude::Result;", "use crate::reloc::usage_cache::msgp;"],
   "manual": [],
   "go_types": {"BackendType": {"kind": "scalar", "under": "int"}, "VersionPurgeStatusType": {"kind": "other", "under": "= replication.VersionPurgeStatusType"}},
   "rust_types": {"VersionPurgeStatusType": {"inner": "replication::VersionPurgeStatusType", "kind": "alias"}},
@@ -335,7 +335,7 @@
 },
 "crates/s3lite-types/src/cmd/storage_datatypes_gen.rs": {
   "sources": ["go-src/cmd/storage-datatypes_gen.go"],
-  "uses": ["use super::*;"],
+  "uses": ["use crate::cmd::storage_datatypes::{", "    BaseOptions, CheckPartsHandlerParams, CheckPartsResp, DeleteBulkReq, DeleteFileHandlerParams,", "    DeleteOptions, DeleteVersionHandlerParams, DeleteVersionsErrsResp, DiskInfo, DiskInfoOptions,", "    DiskMetrics, FileInfo, FileInfoVersions, FilesInfo, ListDirResult, LocalDiskIDs,", "    MetadataHandlerParams, RawFileInfo, ReadAllHandlerParams, ReadPartsReq, ReadPartsResp,", "    RenameDataHandlerParams, RenameDataInlineHandlerParams, RenameDataResp,", "    RenameFileHandlerParams, RenameOptions, RenamePartHandlerParams, UpdateMetadataOpts, VolInfo,", "    VolsInfo, WriteAllHandlerParams,", "};", "use crate::prelude::Result;", "use crate::reloc::usage_cache::msgp;"],
   "manual": [],
   "go_types": {"VolsInfo": {"kind": "slice", "under": "[]VolInfo"}},
   "rust_types": {},
@@ -376,7 +376,7 @@
 },
 "crates/s3lite-types/src/cmd/xl_storage_format_v1_gen.rs": {
   "sources": ["go-src/cmd/xl-storage-format-v1_gen.go"],
-  "uses": ["use super::*;"],
+  "uses": ["use crate::cmd::xl_storage_format_v1::{", "    ChecksumInfo, ErasureInfo, ObjectPartInfo, StatInfo, XlMetaV1Object, XlMetaV1ObjectSrv,", "};", "use crate::prelude::Result;", "use crate::reloc::usage_cache::msgp;"],
   "manual": [],
   "go_types": {"BitrotAlgorithm": {"kind": "scalar", "under": "uint"}},
   "rust_types": {"BitrotAlgorithm": {"inner": "u32", "kind": "newtype"}},
@@ -392,7 +392,7 @@
 },
 "crates/s3lite-types/src/cmd/xl_storage_format_v2_gen.rs": {
   "sources": ["go-src/cmd/xl-storage-format-v2_gen.go"],
-  "uses": ["use super::*;"],
+  "uses": ["use crate::cmd::xl_storage_format_v2::{", "    ChecksumAlgo, ErasureAlgo, VersionType, XlFlags, XlMetaDataDirDecoder,", "    XlMetaDataDirDecoderObjectV2, XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version,", "    XlMetaV2VersionHeader,", "};", "use crate::prelude::Result;", "use crate::reloc::usage_cache::msgp;"],
   "manual": [["xlMetaDataDirDecoder", "decode-only helper that reads just the data dir of a version (hand written reader)"]],
   "go_types": {"ChecksumAlgo": {"kind": "scalar", "under": "uint8"}, "ErasureAlgo": {"kind": "scalar", "under": "uint8"}, "VersionType": {"kind": "scalar", "under": "uint8"}, "xlFlags": {"kind": "scalar", "under": "uint8"}},
   "rust_types": {"ChecksumAlgo": {"inner": "u8", "kind": "newtype"}, "ErasureAlgo": {"inner": "u8", "kind": "newtype"}, "VersionType": {"inner": "u8", "kind": "newtype"}, "XlFlags": {"inner": "u8", "kind": "newtype"}},
@@ -410,7 +410,7 @@
 },
 "crates/s3lite-types/src/domain/types/batch_job_common_types_gen.rs": {
   "sources": ["go-src/cmd/batch-job-common-types_gen.go"],
-  "uses": ["use super::*;", "use crate::prelude::*;", "use s3lite_msgp as msgp;"],
+  "uses": ["use crate::domain::types::batch_job_common_types::{", "    BatchJobKV, BatchJobNotification, BatchJobRetry, BatchJobSize, BatchJobSizeFilter,", "    BatchJobSnowball,", "};", "use crate::prelude::Result;", "use s3lite_msgp as msgp;"],
   "manual": [],
   "go_types": {"BatchJobSize": {"kind": "scalar", "under": "int64"}},
   "rust_types": {"BatchJobSize": {"inner": "i64", "kind": "newtype"}},
@@ -426,7 +426,7 @@
 },
 "crates/s3lite-types/src/domain/types/last_minute_gen.rs": {
   "sources": ["go-src/cmd/last-minute_gen.go"],
-  "uses": ["use super::*;", "use crate::prelude::*;", "use s3lite_msgp as msgp;"],
+  "uses": ["use crate::domain::types::last_minute::{AccElem, LastMinuteHistogram, LastMinuteLatency};", "use crate::prelude::Result;", "use s3lite_msgp as msgp;"],
   "manual": [],
   "go_types": {"LastMinuteHistogram": {"kind": "other", "under": "[sizeLastElemMarker]lastMinuteLatency"}},
   "rust_types": {},
@@ -439,7 +439,7 @@
 },
 "crates/s3lite-types/src/reloc/replication/msgp_gen.rs": {
   "sources": ["go-src/cmd/bucket-replication-metrics_gen.go", "go-src/cmd/bucket-replication-utils_gen.go", "go-src/cmd/bucket-stats_gen.go", "go-src/cmd/site-replication-metrics_gen.go"],
-  "uses": ["use super::*;"],
+  "uses": ["use crate::prelude::Result;", "use crate::reloc::replication::{", "    ActiveWorkerStat, InQueueMetric, QStat, ReplicateDecision, ReplicationMRFStats,", "    ReplicationState, ResyncDecision, ResyncTargetDecision, SMA, XferStats,", "};", "use crate::reloc::replication::timed::{RStat, RTimedMetrics, ReplicationLastHour, ReplicationLastMinute};", "use s3lite_msgp as msgp;"],
   "manual": [],
   "go_types": {"VersionPurgeStatusType": {"kind": "other", "under": "= replication.VersionPurgeStatusType"}},
   "rust_types": {"VersionPurgeStatusType": {"inner": "replication::VersionPurgeStatusType", "kind": "alias"}},
