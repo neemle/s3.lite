@@ -1,5 +1,6 @@
 {
  "crates/s3lite-pools/src/erasure_purge_records.rs|clippy::min_ident_chars": 4,
+ "crates/s3lite-pools/src/metacache_host.rs|clippy::min_ident_chars": 2,
  "crates/s3lite-pools/src/object_layer_deps.rs|clippy::min_ident_chars": 1,
  "crates/s3lite-service-core/src/cmd/app_state|clippy::min_ident_chars": 5,
  "crates/s3lite-service-core/src/cmd/bucket_encryption.rs|clippy::min_ident_chars": 1,
@@ -8,7 +9,6 @@
  "crates/s3lite-service-core/src/cmd/handler_utils|clippy::min_ident_chars": 9,
  "crates/s3lite-service-core/src/cmd/host_stats.rs|clippy::min_ident_chars": 5,
  "crates/s3lite-service-core/src/cmd/http_tracer.rs|clippy::min_ident_chars": 1,
- "crates/s3lite-service-core/src/cmd/metacache_host.rs|clippy::min_ident_chars": 2,
  "crates/s3lite-service-core/src/cmd/metacache_peer.rs|clippy::min_ident_chars": 3,
  "crates/s3lite-service-core/src/cmd/mime_words.rs|clippy::min_ident_chars": 12,
  "crates/s3lite-service-core/src/cmd/net.rs|clippy::min_ident_chars": 1,

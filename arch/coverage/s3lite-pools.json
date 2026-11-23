@@ -10,20 +10,20 @@
   "crates/s3lite-pools/src/erasure_server_pool_decom/part_01_ctx_err.rs"
  ],
  "lines": {
-  "covered": 16362,
-  "total": 17543
+  "covered": 16397,
+  "total": 17580
  },
  "functions": {
-  "covered": 2928,
-  "total": 3080
+  "covered": 2940,
+  "total": 3093
  },
  "regions": {
-  "covered": 24735,
-  "total": 26971
+  "covered": 24775,
+  "total": 27013
  },
  "branches": {
-  "covered": 3872,
-  "total": 4860
+  "covered": 3873,
+  "total": 4862
  },
  "files": {
   "crates/s3lite-pools/src/background_newdisks_heal_ops/part_01_default_monitor_new_disk_interval.rs": {
@@ -1356,6 +1356,24 @@
    "branches": [
     75,
     104
+   ]
+  },
+  "crates/s3lite-pools/src/metacache_host.rs": {
+   "lines": [
+    35,
+    37
+   ],
+   "functions": [
+    12,
+    13
+   ],
+   "regions": [
+    40,
+    42
+   ],
+   "branches": [
+    1,
+    2
    ]
   },
   "crates/s3lite-pools/src/metacache_server_pool/part_01_rename_all_bucket_metacache.rs": {

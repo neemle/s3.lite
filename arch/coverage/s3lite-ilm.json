@@ -1,0 +1,120 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-ilm",
+ "gate": null,
+ "exempt": [],
+ "tool": "",
+ "mode": "pkg",
+ "measured": "2026-11-21",
+ "gated_files": [],
+ "lines": {
+  "covered": 635,
+  "total": 647
+ },
+ "functions": {
+  "covered": 119,
+  "total": 120
+ },
+ "regions": {
+  "covered": 899,
+  "total": 922
+ },
+ "branches": {
+  "covered": 147,
+  "total": 162
+ },
+ "files": {
+  "crates/s3lite-ilm/src/bucket_lifecycle/part_01_disabled.rs": {
+   "lines": [
+    108,
+    108
+   ],
+   "functions": [
+    27,
+    27
+   ],
+   "regions": [
+    143,
+    143
+   ],
+   "branches": [
+    12,
+    12
+   ]
+  },
+  "crates/s3lite-ilm/src/bucket_lifecycle/part_02_impl_expiry_state.rs": {
+   "lines": [
+    218,
+    225
+   ],
+   "functions": [
+    39,
+    40
+   ],
+   "regions": [
+    316,
+    331
+   ],
+   "branches": [
+    59,
+    66
+   ]
+  },
+  "crates/s3lite-ilm/src/bucket_lifecycle/part_03_enqueue_transition_immediate.rs": {
+   "lines": [
+    167,
+    172
+   ],
+   "functions": [
+    24,
+    24
+   ],
+   "regions": [
+    251,
+    258
+   ],
+   "branches": [
+    36,
+    42
+   ]
+  },
+  "crates/s3lite-ilm/src/bucket_lifecycle/part_04_impl_restore_object_request.rs": {
+   "lines": [
+    46,
+    46
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "regions": [
+    56,
+    56
+   ],
+   "branches": [
+    20,
+    22
+   ]
+  },
+  "crates/s3lite-ilm/src/restore_capability.rs": {
+   "lines": [
+    96,
+    96
+   ],
+   "functions": [
+    24,
+    24
+   ],
+   "regions": [
+    133,
+    134
+   ],
+   "branches": [
+    20,
+    20
+   ]
+  }
+ },
+ "inline_test_modules": 0,
+ "unwrap_expect": 0
+}

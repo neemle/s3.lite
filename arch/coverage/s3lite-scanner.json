@@ -1,0 +1,192 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-scanner",
+ "gate": null,
+ "exempt": [],
+ "tool": "",
+ "mode": "pkg",
+ "measured": "2026-11-21",
+ "gated_files": [],
+ "lines": {
+  "covered": 1519,
+  "total": 1616
+ },
+ "functions": {
+  "covered": 220,
+  "total": 227
+ },
+ "regions": {
+  "covered": 2056,
+  "total": 2243
+ },
+ "branches": {
+  "covered": 322,
+  "total": 413
+ },
+ "files": {
+  "crates/s3lite-scanner/src/data_scanner/part_01_data_scanner_sleep_per_folder.rs": {
+   "lines": [
+    154,
+    156
+   ],
+   "functions": [
+    24,
+    24
+   ],
+   "regions": [
+    231,
+    235
+   ],
+   "branches": [
+    30,
+    32
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner/part_02_scan_data_folder.rs": {
+   "lines": [
+    61,
+    67
+   ],
+   "functions": [
+    6,
+    6
+   ],
+   "regions": [
+    76,
+    86
+   ],
+   "branches": [
+    11,
+    18
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner/part_03_impl_folder_scanner.rs": {
+   "lines": [
+    507,
+    526
+   ],
+   "functions": [
+    75,
+    77
+   ],
+   "regions": [
+    692,
+    727
+   ],
+   "branches": [
+    124,
+    150
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner/part_04_scanner_item.rs": {
+   "lines": [
+    198,
+    218
+   ],
+   "functions": [
+    25,
+    27
+   ],
+   "regions": [
+    269,
+    309
+   ],
+   "branches": [
+    37,
+    49
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner_metric.rs": {
+   "lines": [
+    186,
+    190
+   ],
+   "functions": [
+    29,
+    29
+   ],
+   "regions": [
+    216,
+    220
+   ],
+   "branches": [
+    41,
+    46
+   ]
+  },
+  "crates/s3lite-scanner/src/data_usage.rs": {
+   "lines": [
+    110,
+    117
+   ],
+   "functions": [
+    24,
+    24
+   ],
+   "regions": [
+    167,
+    183
+   ],
+   "branches": [
+    27,
+    34
+   ]
+  },
+  "crates/s3lite-scanner/src/data_usage_cache/part_03_impl_size_histogram.rs": {
+   "lines": [
+    105,
+    111
+   ],
+   "functions": [
+    14,
+    16
+   ],
+   "regions": [
+    127,
+    138
+   ],
+   "branches": [
+    12,
+    18
+   ]
+  },
+  "crates/s3lite-scanner/src/data_usage_utils.rs": {
+   "lines": [
+    49,
+    54
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "regions": [
+    45,
+    50
+   ],
+   "branches": [
+    7,
+    10
+   ]
+  },
+  "crates/s3lite-scanner/src/xl_storage.rs": {
+   "lines": [
+    149,
+    177
+   ],
+   "functions": [
+    20,
+    21
+   ],
+   "regions": [
+    233,
+    295
+   ],
+   "branches": [
+    33,
+    56
+   ]
+  }
+ },
+ "inline_test_modules": 0,
+ "unwrap_expect": 0
+}

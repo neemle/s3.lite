@@ -1,0 +1,102 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-heal",
+ "gate": null,
+ "exempt": [],
+ "tool": "",
+ "mode": "pkg",
+ "measured": "2026-11-21",
+ "gated_files": [],
+ "lines": {
+  "covered": 232,
+  "total": 238
+ },
+ "functions": {
+  "covered": 38,
+  "total": 39
+ },
+ "regions": {
+  "covered": 316,
+  "total": 327
+ },
+ "branches": {
+  "covered": 39,
+  "total": 44
+ },
+ "files": {
+  "crates/s3lite-heal/src/admin_heal_ops/part_01_heal_status_summary.rs": {
+   "lines": [
+    53,
+    53
+   ],
+   "functions": [
+    11,
+    11
+   ],
+   "regions": [
+    59,
+    60
+   ],
+   "branches": [
+    6,
+    6
+   ]
+  },
+  "crates/s3lite-heal/src/admin_heal_ops/part_03_new_heal_sequence.rs": {
+   "lines": [
+    39,
+    39
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "regions": [
+    38,
+    38
+   ],
+   "branches": [
+    0,
+    0
+   ]
+  },
+  "crates/s3lite-heal/src/healingmetric_string.rs": {
+   "lines": [
+    7,
+    10
+   ],
+   "functions": [
+    1,
+    2
+   ],
+   "regions": [
+    12,
+    15
+   ],
+   "branches": [
+    2,
+    4
+   ]
+  },
+  "crates/s3lite-heal/src/mrf.rs": {
+   "lines": [
+    133,
+    136
+   ],
+   "functions": [
+    24,
+    24
+   ],
+   "regions": [
+    207,
+    214
+   ],
+   "branches": [
+    31,
+    34
+   ]
+  }
+ },
+ "inline_test_modules": 0,
+ "unwrap_expect": 0
+}
