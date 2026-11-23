@@ -21,6 +21,7 @@ REPO = os.environ.get("HUBS_REPO", os.getcwd()).replace(chr(92), "/")
 LINE = 120
 # globs of these crates' facades stay in their dependents: the process-state slice types are defined by macros and the slice
 # accessors share names with private modules (DEBT of DOS-94)
+SKIP_IMPORTERS = set(x for x in os.environ.get("SKIP_IMPORTERS", "s3lite-service-core").split(",") if x)
 KEEP_TARGETS = set(x for x in os.environ.get("KEEP_TARGETS", "s3lite_service_core").split(",") if x)
 
 
@@ -337,6 +338,8 @@ class Tool:
                 continue
             if m.crate.dir == ix.repo:
                 continue  # the root package (golden tests of Tier 1): untouched
+            if m.crate.dir.split("/")[-1] in SKIP_IMPORTERS:
+                continue
             globs = [u for u in m.uses if u.glob]
             if not globs:
                 continue
