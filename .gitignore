@@ -23,3 +23,7 @@
 
 __pycache__/
 *.pyc
+
+# Built hook scripts: machine-local, regenerated on target from the MCP-served contracts (the wiring lives in the tracked .claude/settings.json).
+/.claude/hooks/
+/.claude/scheduled_tasks.lock
