@@ -8,5 +8,6 @@ mod file_info_impls;
 mod file_info_impls_2;
 mod erasure_info_impls;
 mod tier_refuses;
+mod file_info_impls_base_object_info;
 
 pub use tier_refuses::tier_refuses_delete_all;

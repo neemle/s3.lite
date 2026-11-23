@@ -82,20 +82,20 @@
   },
   "crates/s3lite-idp/src/internal/config/identity/ldap/ldap/config_impls.rs": {
    "branches": [
-    34,
-    34
+    17,
+    17
    ],
    "functions": [
-    14,
-    14
+    7,
+    7
    ],
    "lines": [
-    133,
-    133
+    69,
+    69
    ],
    "regions": [
-    181,
-    181
+    95,
+    95
    ]
   },
   "crates/s3lite-idp/src/internal/config/identity/ldap/ldap/mod.rs": {
@@ -132,6 +132,24 @@
    "regions": [
     23,
     23
+   ]
+  },
+  "crates/s3lite-idp/src/internal/config/identity/ldap/ldap\\config_impls_bind.rs": {
+   "branches": [
+    17,
+    17
+   ],
+   "functions": [
+    7,
+    7
+   ],
+   "lines": [
+    64,
+    64
+   ],
+   "regions": [
+    86,
+    86
    ]
   },
   "crates/s3lite-idp/src/internal/config/identity/ldap/legacy.rs": {

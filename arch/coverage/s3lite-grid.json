@@ -1184,16 +1184,16 @@
     0
    ],
    "functions": [
-    3,
-    3
+    1,
+    1
    ],
    "lines": [
-    29,
-    29
+    13,
+    13
    ],
    "regions": [
-    36,
-    36
+    16,
+    16
    ]
   },
   "crates/s3lite-grid/src/internal/grid/manager/manager_options.rs": {
@@ -1284,6 +1284,24 @@
    "regions": [
     7,
     7
+   ]
+  },
+  "crates/s3lite-grid/src/internal/grid/manager\\manager_incoming_conn.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    16,
+    16
+   ],
+   "regions": [
+    20,
+    20
    ]
   },
   "crates/s3lite-grid/src/internal/grid/msg/connect_req.rs": {

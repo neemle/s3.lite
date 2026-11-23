@@ -15,6 +15,7 @@ mod bucket_metadata_import;
 mod bucket_metadata_import_announce_merge;
 mod step;
 mod reset_plan;
+mod admin_api_handlers_export_bucket_metadata_handler;
 
 pub(crate) use constants::REPLICATED_IMPORTS;
 pub use apply_document::{apply_target_update, json_lines, or_absent, query_values};

@@ -13,6 +13,7 @@ mod manager;
 mod manager_options;
 mod manager_setup;
 mod auth_fn;
+mod manager_incoming_conn;
 
 pub use constants::{ROUTE_LOCK_PATH, ROUTE_PATH};
 pub use http_request::HttpRequest;

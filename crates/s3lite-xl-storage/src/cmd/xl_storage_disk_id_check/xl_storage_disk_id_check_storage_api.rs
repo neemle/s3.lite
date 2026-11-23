@@ -168,7 +168,6 @@ impl s3lite_ports::cmd::storage_interface::StorageAPI for XlStorageDiskIDCheck {
         call.end(0, errs.iter().find_map(Option::as_ref));
         errs
     }
-
     async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
         let mut tracked: Vec<&str> = vec![&volume];
         tracked.extend(paths.iter().map(String::as_str));

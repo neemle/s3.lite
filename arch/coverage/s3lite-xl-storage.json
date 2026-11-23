@@ -1040,16 +1040,34 @@
     0
    ],
    "functions": [
-    18,
-    18
+    8,
+    8
    ],
    "lines": [
-    31,
-    31
+    14,
+    14
    ],
    "regions": [
-    51,
-    51
+    24,
+    24
+   ]
+  },
+  "crates/s3lite-xl-storage/src/cmd/xl_storage_disk_id_check\\xl_storage_disk_id_check_storage_api_delete_bulk.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    10,
+    10
+   ],
+   "lines": [
+    17,
+    17
+   ],
+   "regions": [
+    27,
+    27
    ]
   },
   "crates/s3lite-xl-storage/src/format_identity.rs": {

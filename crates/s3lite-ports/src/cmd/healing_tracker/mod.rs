@@ -8,6 +8,7 @@
 mod constants;
 mod healing_tracker;
 mod healing_tracker_2;
+mod healing_tracker_update_prepare;
 
 pub use constants::HEALING_TRACKER_FILENAME;
 pub use healing_tracker::HealingTracker;

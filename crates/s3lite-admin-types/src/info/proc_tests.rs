@@ -1,4 +1,18 @@
 //! Unit tests of the process collector against a fixture /proc.
+
+use crate::info::proc_info::Process;
+use crate::info::proc_info::boot_time;
+use crate::info::proc_info::clock_ticks;
+use crate::info::proc_info::cpu_percent_of;
+use crate::info::proc_info::create_time_of;
+use crate::info::proc_info::mem_total;
+use crate::info::proc_info::memory_percent_of;
+use crate::info::proc_info::page_size;
+use crate::info::proc_info::parse_ids;
+use crate::info::proc_info::stat_u64;
+use crate::info::proc_info::status_name;
+use crate::info::proc_info::times_total;
+use crate::info::proc_info::user_name;
 use super::super::sysroot::{block_on, Fixture};
 use super::*;
 

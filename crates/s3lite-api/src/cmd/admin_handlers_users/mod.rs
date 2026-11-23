@@ -50,6 +50,7 @@ mod failable;
 mod service_account_call;
 mod iam_import;
 mod mapping;
+mod admin_api_handlers_5_attach_detach_policy_builtin;
 
 pub use constants::{ALL_POLICIES_FILE, ALL_SVC_ACCTS_FILE, IAM_ASSETS_DIR, IAM_EXPORT_FILES};
 #[cfg(test)]

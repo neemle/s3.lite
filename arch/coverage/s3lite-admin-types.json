@@ -548,6 +548,168 @@
     5
    ]
   },
+  "crates/s3lite-admin-types/src/info/collectors.rs": {
+   "branches": [
+    25,
+    25
+   ],
+   "functions": [
+    38,
+    38
+   ],
+   "lines": [
+    184,
+    184
+   ],
+   "regions": [
+    247,
+    247
+   ]
+  },
+  "crates/s3lite-admin-types/src/info/collectors_kauditd_running.rs": {
+   "branches": [
+    26,
+    26
+   ],
+   "functions": [
+    38,
+    38
+   ],
+   "lines": [
+    187,
+    187
+   ],
+   "regions": [
+    250,
+    250
+   ]
+  },
+  "crates/s3lite-admin-types/src/info/collectors_kauditd_running_impl_ioctlsocket.rs": {
+   "branches": [
+    9,
+    9
+   ],
+   "functions": [
+    13,
+    13
+   ],
+   "lines": [
+    60,
+    60
+   ],
+   "regions": [
+    80,
+    80
+   ]
+  },
+  "crates/s3lite-admin-types/src/info/impl_timed_action.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    14,
+    14
+   ],
+   "regions": [
+    15,
+    15
+   ]
+  },
+  "crates/s3lite-admin-types/src/info/impl_timed_action_nodecommon.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    4,
+    4
+   ]
+  },
+  "crates/s3lite-admin-types/src/info/kubernetes_info.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "lines": [
+    19,
+    19
+   ],
+   "regions": [
+    24,
+    24
+   ]
+  },
+  "crates/s3lite-admin-types/src/info/kubernetes_info_impl_lockentries.rs": {
+   "branches": [
+    1,
+    1
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    4,
+    4
+   ],
+   "regions": [
+    5,
+    5
+   ]
+  },
+  "crates/s3lite-admin-types/src/info/macro_static_str_newtype.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    21,
+    21
+   ],
+   "lines": [
+    68,
+    68
+   ],
+   "regions": [
+    77,
+    77
+   ]
+  },
+  "crates/s3lite-admin-types/src/info/macro_static_str_newtype_impl_backenddisks.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    11,
+    11
+   ],
+   "lines": [
+    35,
+    35
+   ],
+   "regions": [
+    40,
+    40
+   ]
+  },
   "crates/s3lite-admin-types/src/info/mod.rs": {
    "branches": [
     14,
@@ -566,112 +728,94 @@
     65
    ]
   },
-  "crates/s3lite-admin-types/src/info/part_01_macro_static_str_newtype.rs": {
+  "crates/s3lite-admin-types/src/info/proc_info.rs": {
    "branches": [
-    4,
-    4
+    7,
+    7
    ],
    "functions": [
     32,
     32
    ],
    "lines": [
-    103,
-    103
+    133,
+    133
    ],
    "regions": [
-    117,
-    117
+    187,
+    187
    ]
   },
-  "crates/s3lite-admin-types/src/info/part_02_impl_timed_action.rs": {
+  "crates/s3lite-admin-types/src/info/proc_info_impl_process.rs": {
    "branches": [
-    2,
-    2
+    7,
+    7
+   ],
+   "functions": [
+    32,
+    32
+   ],
+   "lines": [
+    130,
+    130
+   ],
+   "regions": [
+    183,
+    183
+   ]
+  },
+  "crates/s3lite-admin-types/src/info/sys_config.rs": {
+   "branches": [
+    7,
+    7
+   ],
+   "functions": [
+    14,
+    14
+   ],
+   "lines": [
+    75,
+    75
+   ],
+   "regions": [
+    89,
+    89
+   ]
+  },
+  "crates/s3lite-admin-types/src/info/sys_config_procinfo.rs": {
+   "branches": [
+    8,
+    8
+   ],
+   "functions": [
+    16,
+    16
+   ],
+   "lines": [
+    84,
+    84
+   ],
+   "regions": [
+    100,
+    100
+   ]
+  },
+  "crates/s3lite-admin-types/src/info/sys_config_procinfo_mem_info.rs": {
+   "branches": [
+    3,
+    3
    ],
    "functions": [
     5,
     5
    ],
    "lines": [
-    18,
-    18
+    21,
+    21
    ],
    "regions": [
-    19,
-    19
-   ]
-  },
-  "crates/s3lite-admin-types/src/info/part_03_sys_config.rs": {
-   "branches": [
-    18,
-    18
-   ],
-   "functions": [
-    35,
-    35
-   ],
-   "lines": [
-    180,
-    180
-   ],
-   "regions": [
-    214,
-    214
-   ]
-  },
-  "crates/s3lite-admin-types/src/info/part_04_kubernetes_info.rs": {
-   "branches": [
-    2,
-    2
-   ],
-   "functions": [
-    7,
-    7
-   ],
-   "lines": [
-    23,
-    23
-   ],
-   "regions": [
-    29,
-    29
-   ]
-  },
-  "crates/s3lite-admin-types/src/info/part_05_collectors.rs": {
-   "branches": [
-    60,
-    60
-   ],
-   "functions": [
-    89,
-    89
-   ],
-   "lines": [
-    431,
-    431
-   ],
-   "regions": [
-    577,
-    577
-   ]
-  },
-  "crates/s3lite-admin-types/src/info/part_06_proc_info.rs": {
-   "branches": [
-    14,
-    14
-   ],
-   "functions": [
-    64,
-    64
-   ],
-   "lines": [
-    263,
-    263
-   ],
-   "regions": [
-    370,
-    370
+    25,
+    25
    ]
   },
   "crates/s3lite-admin-types/src/info/sysroot.rs": {
