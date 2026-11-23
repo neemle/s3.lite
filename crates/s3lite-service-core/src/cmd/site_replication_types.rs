@@ -2,6 +2,7 @@
 //! the replicator service-account constant, the heal schedule) without depending on the site replication service, which is
 //! the crate `s3lite-site-repl`.
 #![warn(unused_must_use)]
+use s3lite_msgp as msgp;
 use crate::cmd::app_state::{AppState, iam, infra};
 use crate::cmd::hub_ports::{
     NotificationRules, PoolDecommissionControl, RemoteTargetAdministration, RemoteTargetHealth,
