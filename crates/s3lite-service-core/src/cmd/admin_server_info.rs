@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/admin-server-info.go (171 lines)
 #![warn(unused_must_use)]
+use crate::cmd::LifeState;
 use crate::cmd::app_state::{AppState, life};
 use crate::cmd::build_constants::{COMMIT_ID, VERSION};
 use crate::cmd::hub_ports::get_offline_disks;

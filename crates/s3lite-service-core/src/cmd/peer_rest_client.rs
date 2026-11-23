@@ -37,7 +37,7 @@ use s3lite_urlkit as url;
 use s3lite_rpc_client::gob;
 use tokio::sync::mpsc;
 use s3lite_time::Timestamp;
-use super::metacache::Metacache;
+use s3lite_metacache::cmd::metacache::Metacache;
 
 pub use s3lite_rpc_client::cmd::peer_rest_client::*;
 

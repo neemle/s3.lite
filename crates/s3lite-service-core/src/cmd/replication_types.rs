@@ -4,6 +4,9 @@
 //! `s3lite-replication`.
 #![warn(unused_must_use)]
 #![allow(unused_imports, reason = "a pull-back target: it keeps the broad name environment of the stems its items were cut from")]
+use crate::cmd::BucketsState;
+use crate::cmd::ReplState;
+use s3lite_bucket_rules::internal::crypto::Type;
 use s3lite_msgp as msgp;
 use crate::cmd::app_state::{AppState, buckets};
 use crate::cmd::hub_ports::{RemoteTargetValidation, ReplicationStatsHandle, TierConfigEditing};

@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/api-headers.go (277 lines)
 #![warn(unused_must_use)]
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use crate::cmd::hub_ports::{LifecycleSysHandle, NotificationRules, RemoteTargetAdministration, ReplicationStatsReports};
 use s3lite_bucket_types::bucket_meta_ports::{
     BucketEncryptionQueries, BucketMetadataRegistry, BucketMetadataStore, BucketObjectLockQueries,

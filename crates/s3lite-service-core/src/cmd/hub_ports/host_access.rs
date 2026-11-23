@@ -1,6 +1,8 @@
 //! The access ports of `s3lite-host-ports` implemented over the owner cells: the KMS slot, the TLS material, the directories of
 //! the configuration, the listener options and the etcd client of the configuration store live in the cells.
 #![warn(unused_must_use)]
+use crate::cmd::ConfigState;
+use crate::cmd::RuntimeState;
 use crate::cmd::config_dir;
 use crate::cmd::hub_ports::bucket_targets::RemoteTargetAdministration;
 use crate::cmd::hub_ports::event_notifier::NotificationRules;

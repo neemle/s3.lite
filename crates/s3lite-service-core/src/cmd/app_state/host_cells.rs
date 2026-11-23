@@ -2,6 +2,8 @@
 //! slices of the process state any more (DOS-106): the composition root builds them, writes them at boot, and the config
 //! applier writes the settings; everything else reads through the narrow ports of [`HostPorts`](crate::cmd::HostPorts).
 #![warn(unused_must_use)]
+use crate::cmd::ConfigState;
+use crate::cmd::RuntimeState;
 use base64::Engine as _;
 
 /// Process facts and reloadable configuration of one node (one per process, one per test bed).

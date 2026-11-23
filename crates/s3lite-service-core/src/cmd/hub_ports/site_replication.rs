@@ -1,5 +1,6 @@
 //! Narrow ports of the site replication system (DOS-103): what the write paths, the admin API, the peers and the healer ask of it.
 #![warn(unused_must_use)]
+use crate::cmd::ReplState;
 use crate::cmd::iam_types::{IamReplicationItem, IamRevisionMetrics};
 use crate::cmd::lowered::netperf;
 use crate::cmd::site_client::SiteClient;

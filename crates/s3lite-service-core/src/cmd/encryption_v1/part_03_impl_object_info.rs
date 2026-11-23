@@ -1,3 +1,4 @@
+use s3lite_bucket_rules::internal::crypto::Type;
 use s3lite_bucket_types::bucket_meta_ports::BucketMetadataRegistry;
 use s3lite_host_ports::host::HostPorts;
 use base64::Engine as _;
