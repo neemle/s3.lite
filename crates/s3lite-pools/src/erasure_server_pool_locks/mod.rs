@@ -5,6 +5,4 @@ mod part_01_ctx_err;
 mod part_02_delete_set_groups_limit_value;
 pub use part_01_ctx_err::*;
 pub use part_02_delete_set_groups_limit_value::*;
-#[cfg(test)]
-mod locks_tests;
 pub use part_01_ctx_err::{ErasureSetsErasureServerPoolLocks1};

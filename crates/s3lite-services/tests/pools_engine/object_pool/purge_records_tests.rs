@@ -1,8 +1,10 @@
 //! The purge barrier of delete markers over a real object layer: which purges leave a record, how a late creation of the
 //! purged marker is answered, and what the sweep of the scanner does with the records (confirm, keep, reclaim, leave).
-use super::*;
-use crate::cmd::erasure_sets::test_fixture::TestServer;
+use crate::env::*;
+use super::fixture::TestServer;
 use s3lite_ctx::Ctx;
+use s3lite_services::prelude::Result;
+use std::time::Duration;
 
 const BUCKET: &str = "purged";
 const OTHER_VERSION: &str = "22222222-2222-4222-8222-222222222222";

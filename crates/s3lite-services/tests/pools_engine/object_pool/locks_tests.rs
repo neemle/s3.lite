@@ -1,9 +1,8 @@
 //! The acquisition of several locks (in order, transactionally, with the waits and retries between attempts) over locks
 //! that follow a script, the contexts of a lock request, and the bulk delete of a pool whose sets keep separate locks.
-use super::super::*;
-use super::*;
-use crate::cmd::erasure_sets::test_fixture::{PoolShape, TestServer};
-use crate::prelude::*;
+use crate::env::*;
+use super::fixture::{PoolShape, TestServer};
+use s3lite_services::prelude::*;
 use s3lite_ctx::{Ctx, CtxError};
 
 const BUCKET: &str = "locks-bucket";
@@ -332,8 +331,8 @@ async fn the_context_with_a_timeout_ends_at_the_deadline_or_when_it_is_canceled_
     tokio::time::sleep(Duration::from_millis(80)).await;
     assert_eq!(short.err(), Some(CtxError::DeadlineExceeded));
     assert!(parent.err().is_none());
-    assert_eq!(context_error(&bounded).map(|error| error.to_string()), Some("context canceled".to_string()));
-    assert!(context_error(&parent).is_none());
+    assert_eq!(bounded.err().map(|error| error.to_string()), Some("context canceled".to_string()));
+    assert!(parent.err().is_none());
 }
 
 // ----------------------------------------------------------------------------- the locks of objects and the bulk delete

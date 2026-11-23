@@ -57,3 +57,9 @@ pub mod tier_ownership;
 pub mod scanner_abandoned;
 
 pub mod heal_set_direct;
+
+mod sets_tests;
+
+mod locks_tests;
+
+mod purge_records_tests;

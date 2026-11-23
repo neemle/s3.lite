@@ -1,11 +1,10 @@
 //! The set topology of a pool: how a drive that was lost is connected again and put back at its place (or refused), what
 //! is reported about the drives that cannot be connected, the list of deleted buckets of the drives, and the operations
 //! of the sets over objects (copy between sets, uploads, bulk and prefix deletes).
-use super::super::*;
-use super::test_fixture::{PoolShape, TestServer, put_reader};
-use super::*;
-use crate::admin_types;
-use crate::prelude::*;
+use super::fixture::{PoolShape, TestServer, put_reader};
+use crate::env::*;
+use s3lite_services::admin_types;
+use s3lite_services::prelude::*;
 use s3lite_ctx::Ctx;
 use std::path::PathBuf;
 
