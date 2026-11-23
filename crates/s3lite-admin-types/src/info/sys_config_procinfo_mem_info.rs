@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
 use crate::info::sys_config::MemInfo;
+#[cfg(test)]
+use crate::info::sys_config_procinfo::{get_mem_info, get_os_info};
 use super::sysroot::sys_path;
 pub(crate) fn mem_info(address: &str) -> MemInfo {
     let mut memory = MemInfo::default();

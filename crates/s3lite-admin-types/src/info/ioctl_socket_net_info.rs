@@ -12,6 +12,15 @@ use std::io;
 
 use crate::info::collectors::{go_errno_text, Res};
 use crate::info::sys_config_procinfo::{NetInfo, NetSettings};
+// the unit tests of the collectors (`collectors_tests.rs`, a child of this module) name these through `use super::*`
+#[cfg(test)]
+use crate::info::collectors::{get_cpu_freq_stats, get_sys_config, get_sys_services, SRV_NOT_INSTALLED, SRV_SE_LINUX, SYS_ERR_AUDIT_ENABLED, SYS_ERR_UPDATEDB_INSTALLED};
+#[cfg(test)]
+use crate::info::collectors_kauditd_running::{get_partitions, get_sys_errors};
+#[cfg(test)]
+use crate::info::sys_config::{CPUFreqStats, Partition};
+#[cfg(test)]
+use crate::info::sys_config_procinfo::get_cp_us;
 impl Ethtool for IoctlSocket {
     fn drvinfo(&self, iface: &str) -> Res<EthtoolDrvinfo> {
         let mut di: EthtoolDrvinfo = unsafe { std::mem::zeroed() };
