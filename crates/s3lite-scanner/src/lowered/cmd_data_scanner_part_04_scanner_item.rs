@@ -282,7 +282,7 @@ impl ItemActions<'_> {
 
     pub fn evaluate(&self, options: &[lifecycle::ObjectOpts]) -> Option<Vec<lifecycle::Event>> {
         let evaluator = lifecycle::new_evaluator((**self.item.life_cycle.as_ref().unwrap()).clone()).with_lock_retention(Some(self.retention.clone())).with_replication_config(self.item.replication.config.clone());
-        match evaluator.evaluate(options) {
+        match evaluator.evaluate_at(options, self.svc.rt.clock.now()) {
             Ok(events) => Some(events),
             Err(error) => {
                 // This error indicates that the objOpts passed to Eval is invalid.

@@ -131,12 +131,17 @@ impl Evaluator {
     }
     /// Eval will return a lifecycle event for each object in objs
     pub fn evaluate(&self, objs: &[ObjectOpts]) -> Result<Vec<Event>> {
-        if objs.len() == 0 {
+        self.evaluate_at(objs, Timestamp::now())
+    }
+
+    /// Eval at the given instant (a scanner that holds a clock passes its own now).
+    pub fn evaluate_at(&self, objs: &[ObjectOpts], now: Timestamp) -> Result<Vec<Event>> {
+        if objs.is_empty() {
             return Ok(Vec::new());
         }
         if objs.len() as isize != objs[0].num_versions {
             return Err(anyhow!("number of versions mismatch, expected {}, got {}", objs[0].num_versions, objs.len()));
         }
-        Ok(self.eval(objs, Timestamp::now()))
+        Ok(self.eval(objs, now))
     }
 }

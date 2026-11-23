@@ -42,7 +42,12 @@ use crate::internal::event;
 use s3lite_config::pkg::console;
 
 pub async fn eval_action_from_lifecycle(ctx: &Ctx, lc: lifecycle::Lifecycle, lr: lock::Retention, rcfg: Option<&replication::Config>, object: ObjectInfo) -> lifecycle::Event {
-    let event = lc.evaluate(&object.to_lifecycle_opts());
+    eval_action_from_lifecycle_at(ctx, lc, lr, rcfg, object, s3lite_time::Timestamp::now()).await
+}
+
+/// The lifecycle event of an object at the instant `now` (a caller that holds a clock passes its own).
+pub async fn eval_action_from_lifecycle_at(ctx: &Ctx, lc: lifecycle::Lifecycle, lr: lock::Retention, rcfg: Option<&replication::Config>, object: ObjectInfo, now: s3lite_time::Timestamp) -> lifecycle::Event {
+    let event = lc.eval(&object.to_lifecycle_opts(), now, 0);
     if *SERVER_DEBUG_LOG {
         console::debugf(&format!("{} lifecycle: Secondary scan: {:?}
 ", *APPLY_ACTIONS_LOG_PREFIX, event.action));

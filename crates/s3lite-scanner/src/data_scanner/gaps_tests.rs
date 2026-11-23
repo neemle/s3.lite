@@ -38,8 +38,11 @@ fn leaked_app() -> &'static AppState {
     Box::leak(Box::new(AppState::new()))
 }
 
+/// The instant the test objects are aged from: one fixed value, so that no clock read decides a rule that fires at a day edge.
+static TEST_NOW: std::sync::LazyLock<Timestamp> = std::sync::LazyLock::new(|| Timestamp(chrono::Utc::now()));
+
 fn days_ago(days: i64) -> Timestamp {
-    Timestamp(chrono::Utc::now() - chrono::Duration::days(days))
+    Timestamp(TEST_NOW.0 - chrono::Duration::days(days))
 }
 
 // ----------------------------------------------------------------------------- the lifecycle action of a version
@@ -76,7 +79,7 @@ fn latest_version() -> ObjectInfo {
 }
 
 async fn action_for(lifecycle: &lifecycle::Lifecycle, retention: lock::Retention, replication: Option<&replication::Config>, object: ObjectInfo) -> lifecycle::Action {
-    eval_action_from_lifecycle(&Ctx::background(), lifecycle.clone(), retention, replication, object).await.action
+    s3lite_ilm::eval_action_from_lifecycle_at(&Ctx::background(), lifecycle.clone(), retention, replication, object, *TEST_NOW).await.action
 }
 
 #[tokio::test]
