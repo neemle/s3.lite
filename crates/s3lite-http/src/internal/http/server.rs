@@ -214,9 +214,9 @@ impl ServedConn {
             self.idle.set_read_deadline_strict(false);
         }
 
-        let tracker = Arc::new(ActiveTracker { n: std::sync::atomic::AtomicUsize::new(0), cfg: self.config.clone(), idle: self.idle.clone(), h2, tls: tls_state.clone() });
+        let tracker = Arc::new(ActiveTracker { n: std::sync::atomic::AtomicUsize::new(0), serve: self.config.clone(), idle: self.idle.clone(), h2, tls: tls_state.clone() });
         let info = Arc::new(ConnInfo {
-            cfg: self.config.clone(),
+            serve: self.config.clone(),
             remote: self.remote_addr.clone(),
             tls: tls_state,
             ctx: self.conn_ctx.clone(),
@@ -371,7 +371,7 @@ async fn linger_close(mut io: Conn) {
 // activeTracker - turns request start / end on a connection into ConnState transitions.
 struct ActiveTracker {
     n: std::sync::atomic::AtomicUsize,
-    cfg: Arc<ServeCfg>,
+    serve: Arc<ServeCfg>,
     idle: IdleHandle,
     h2: bool,
     tls: Option<TlsConnInfo>,
@@ -381,8 +381,8 @@ impl ActiveTracker {
     // the `net.Conn` handed to ConnState: the deadline handle, except on HTTP/2 where only the TLS state is offered
     fn notify(&self, state: ConnState) {
         match (&self.tls, self.h2) {
-            (Some(tracker), true) => self.cfg.state(tracker, state),
-            _ => self.cfg.state(&self.idle, state),
+            (Some(tracker), true) => self.serve.state(tracker, state),
+            _ => self.serve.state(&self.idle, state),
         }
     }
     fn begin(self: &Arc<Self>) -> ReqGuard {
@@ -407,7 +407,7 @@ impl Drop for ReqGuard {
 }
 
 struct ConnInfo {
-    cfg: Arc<ServeCfg>,
+    serve: Arc<ServeCfg>,
     remote: String,
     tls: Option<TlsConnInfo>,
     ctx: Ctx,
@@ -503,7 +503,7 @@ async fn serve_by_front(
     if expectation(&req).unsupported {
         return expectation_failed(guard);
     }
-    let gate = ci.cfg.gate.clone();
+    let gate = ci.serve.gate.clone();
     if !enter_gate(&gate) {
         return shutdown_reply(guard);
     }
@@ -514,15 +514,15 @@ async fn serve_by_front(
 
 async fn serve_one(ci: Arc<ConnInfo>, req: hyper::Request<hyper::body::Incoming>) -> hyper::Response<GuardedBody> {
     let guard = ci.tracker.begin();
-    if let Some(surface) = surface_for(&ci.cfg.surfaces, &req).cloned() {
-        let gate = ci.cfg.gate.clone();
+    if let Some(surface) = surface_for(&ci.serve.surfaces, &req).cloned() {
+        let gate = ci.serve.gate.clone();
         return serve_surface(SurfaceCall { ci, surface, guard, gate }, req).await;
     }
-    if let Some(front) = ci.cfg.front.clone() {
+    if let Some(front) = ci.serve.front.clone() {
         return serve_by_front(&ci, front, guard, req).await;
     }
-    let service = ci.cfg.fallback.clone();
-    let gate = ci.cfg.gate.clone();
+    let service = ci.serve.fallback.clone();
+    let gate = ci.serve.gate.clone();
     serve_fallback(FallbackCall { ci, service, guard, gate }, req).await
 }
 

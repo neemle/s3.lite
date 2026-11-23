@@ -1,4 +1,4 @@
-//! AppState context `iam`: IAM system, auth plugins, active credentials.
+//! Process-state context `iam`: IAM system, auth plugins, active credentials.
 #![warn(unused_must_use)]
 use super::super::*;
 use std::sync::LazyLock;

@@ -14,7 +14,7 @@ fn outcome<T>(result: Result<T, tonic::Status>) -> String {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_site_that_is_no_member_of_a_replication_answers_what_it_is_and_refuses_the_rest() {
     let server = TestServer::start("site-rpc").await;
-    let rpc = SiteRpc {host: HostPorts::of(server.app),  app: server.app };
+    let rpc = SiteRpc { host: HostPorts::of(server.app), app: server.app };
     let info = rpc.info(pb::Empty {}).await.unwrap();
     assert_eq!(info.deployment_id, server.app.rt.deployment_id());
     let settings = rpc.idp_settings(pb::Empty {}).await.unwrap();

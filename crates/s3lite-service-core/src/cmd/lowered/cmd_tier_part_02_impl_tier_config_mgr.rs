@@ -397,7 +397,7 @@ pub fn apply_azure_credentials(azure: &mut admin_types::TierAzure, creds: &admin
 
 // NewTierConfigMgr - creates new tier configuration manager,
 pub fn new_tier_config_mgr(app: &'static AppState) -> TierConfigMgr {
-    TierConfigMgr {host: HostPorts::of(app), 
+    TierConfigMgr { host: HostPorts::of(app), 
         app,
         rw_mutex: PLRwLock::new(()),
         drivercache: PLRwLock::new(HashMap::new()),

@@ -48,7 +48,7 @@ struct CacheCfg<T> {
 /// for a specific amount of time.
 /// An Update function must be set to provide an updated value when needed.
 pub struct Cache<T> {
-    cfg: parking_lot::RwLock<CacheCfg<T>>,
+    limits: parking_lot::RwLock<CacheCfg<T>>,
 
     /// Once can be used to initialize values for lazy initialization.
     /// Should be set before calling Get().
@@ -85,7 +85,7 @@ fn now_ms() -> i64 {
 /// `.TnitOnce`.
 pub fn new<T: Clone + Send + Sync + 'static>() -> Arc<Cache<T>> {
     Arc::new(Cache {
-        cfg: parking_lot::RwLock::new(CacheCfg {
+        limits: parking_lot::RwLock::new(CacheCfg {
             update_fn: None,
             async_update_fn: None,
             ttl: Duration::ZERO,
@@ -104,7 +104,7 @@ pub fn new<T: Clone + Send + Sync + 'static>() -> Arc<Cache<T>> {
 /// update function, making it ready for use.
 pub fn new_from_func<T: Clone + Send + Sync + 'static>(ttl: Duration, options: Opts, update: UpdateFn<T>) -> Arc<Cache<T>> {
     Arc::new(Cache {
-        cfg: parking_lot::RwLock::new(CacheCfg {
+        limits: parking_lot::RwLock::new(CacheCfg {
             update_fn: Some(update),
             async_update_fn: None,
             ttl,
@@ -124,7 +124,7 @@ impl<T: Clone + Send + Sync + 'static> Cache<T> {
     /// guaranteed to be called only once.
     pub fn init_once(&self, ttl: Duration, options: Opts, update: UpdateFn<T>) {
         self.once.call_once(|| {
-            let mut config = self.cfg.write();
+            let mut config = self.limits.write();
             config.ttl = ttl;
             config.update_fn = Some(update);
             config.opts = options;
@@ -134,7 +134,7 @@ impl<T: Clone + Send + Sync + 'static> Cache<T> {
     /// InitOnceAsync is InitOnce with an async update function; read the cache with GetAsync.
     pub fn init_once_async(&self, ttl: Duration, options: Opts, update: AsyncUpdateFn<T>) {
         self.once.call_once(|| {
-            let mut config = self.cfg.write();
+            let mut config = self.limits.write();
             config.ttl = ttl;
             config.async_update_fn = Some(update);
             config.opts = options;
@@ -170,7 +170,7 @@ impl<T: Clone + Send + Sync + 'static> Cache<T> {
     fn fast_read(&self) -> (FastRead<T>, i64) {
         let value = self.val.load_full();
         let (ttl, options) = {
-            let config = self.cfg.read();
+            let config = self.limits.read();
             (config.ttl, config.opts)
         };
         let ttl_ms = ttl.as_millis() as i64;
@@ -230,7 +230,7 @@ impl<T: Clone + Send + Sync + 'static> Cache<T> {
 
     async fn update_async(&self) -> Result<()> {
         let (update_fn, options) = {
-            let config = self.cfg.read();
+            let config = self.limits.read();
             (config.async_update_fn.clone(), config.opts)
         };
         let update_fn = update_fn.expect("cachevalue: asyncUpdateFn not set");
@@ -289,7 +289,7 @@ impl<T: Clone + Send + Sync + 'static> Cache<T> {
     pub fn update(&self) -> Result<()> {
         let cache = self;
         let (update_fn, async_update_fn, options) = {
-            let config = cache.cfg.read();
+            let config = cache.limits.read();
             (config.update_fn.clone(), config.async_update_fn.clone(), config.opts)
         };
         // A cache initialised with InitOnceAsync read through the sync API: drive the async update to completion.

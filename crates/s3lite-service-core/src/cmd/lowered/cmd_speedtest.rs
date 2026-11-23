@@ -124,7 +124,8 @@ pub fn formatted_drives(app: &AppState) -> (Vec<(String, String)>, Vec<String>) 
     (drives, ignored)
 }
 
-pub async fn drive_speed_test(app: &AppState, ctx: &Ctx, options: admin_types::DriveSpeedTestOpts) -> admin_types::DriveSpeedTestResult { let host = HostPorts::of(app);
+pub async fn drive_speed_test(app: &AppState, ctx: &Ctx, options: admin_types::DriveSpeedTestOpts) -> admin_types::DriveSpeedTestResult {
+    let host = HostPorts::of(app);
     let ctx: CancellationToken = ctx.to_token();
     let (drives, ignored_paths) = formatted_drives(app);
 

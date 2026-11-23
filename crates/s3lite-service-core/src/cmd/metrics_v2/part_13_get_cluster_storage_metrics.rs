@@ -80,7 +80,8 @@ pub fn get_cluster_storage_metrics(app: &'static AppState, options: MetricsGroup
     Arc::new(mg)
 }
 
-pub fn get_kms_node_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> { let host = HostPorts::of(app);
+pub fn get_kms_node_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+    let host = HostPorts::of(app);
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         metrics_group_opts: options,
@@ -121,7 +122,8 @@ pub fn get_webhook_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     Arc::new(group)
 }
 
-pub fn get_kms_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> { let host = HostPorts::of(app);
+pub fn get_kms_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+    let host = HostPorts::of(app);
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         metrics_group_opts: options,

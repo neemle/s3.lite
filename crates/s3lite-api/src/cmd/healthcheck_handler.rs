@@ -63,7 +63,8 @@ fn cluster_headers(resp: &mut Response, quorum_header: &str, quorum: i32, using_
 }
 
 // ClusterCheckHandler returns if the server is ready for requests.
-pub(crate) async fn cluster_check_handler(app: &AppState, rest_request: RestReq) -> Response { let host = HostPorts::of(app);
+pub(crate) async fn cluster_check_handler(app: &AppState, rest_request: RestReq) -> Response {
+    let host = HostPorts::of(app);
     let obj_layer = match check_health(&app.buckets, &app.iam, &app.infra) {
         Ok(object_layer) => object_layer,
         Err(resp) => return named("health.Cluster", resp),
@@ -78,7 +79,8 @@ pub(crate) async fn cluster_check_handler(app: &AppState, rest_request: RestReq)
 }
 
 // ClusterReadCheckHandler returns if the server is ready for read requests.
-pub(crate) async fn cluster_read_check_handler(app: &AppState, rest_request: RestReq) -> Response { let host = HostPorts::of(app);
+pub(crate) async fn cluster_read_check_handler(app: &AppState, rest_request: RestReq) -> Response {
+    let host = HostPorts::of(app);
     let obj_layer = match check_health(&app.buckets, &app.iam, &app.infra) {
         Ok(object_layer) => object_layer,
         Err(resp) => return named("health.ClusterRead", resp),

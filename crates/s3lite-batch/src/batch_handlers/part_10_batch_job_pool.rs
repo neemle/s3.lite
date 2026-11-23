@@ -26,7 +26,7 @@ pub struct BatchJobPool {
 pub fn new_batch_job_pool(ctx: Ctx, object_layer: Arc<dyn ObjectLayer>, workers: i64, app: &'static AppState) -> Arc<BatchJobPool> {
     let (job_ch, job_ch_rx) = tokio::sync::mpsc::channel::<Arc<BatchJobRequest>>(10000);
     let (worker_kill_ch, worker_kill_rx) = tokio::sync::mpsc::channel::<()>(std::cmp::max(workers, 1) as usize);
-    let pool = Arc::new(BatchJobPool {host: HostPorts::of(app), 
+    let pool = Arc::new(BatchJobPool { host: HostPorts::of(app), 
         ctx,
         obj_layer: object_layer,
         mu: parking_lot::Mutex::new(()),

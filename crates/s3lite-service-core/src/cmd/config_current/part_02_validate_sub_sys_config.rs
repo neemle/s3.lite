@@ -32,7 +32,7 @@ use s3lite_kernel::pkg::env;
 
 
 pub async fn validate_sub_sys_config(app: &AppState, ctx: &Ctx, config: &config::Config, sub_sys: &str, obj_api: Option<&dyn ObjectLayer>) -> Result<()> {
-    let validator = SubSysValidator {host: HostPorts::of(app),  app, config, obj_api };
+    let validator = SubSysValidator { host: HostPorts::of(app), app, config, obj_api };
     if !validator.validate_lookup(sub_sys)? {
         match sub_sys {
             config::STORAGE_CLASS_SUB_SYS => validator.validate_storage_class()?,

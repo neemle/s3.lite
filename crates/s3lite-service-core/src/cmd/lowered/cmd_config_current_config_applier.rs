@@ -58,7 +58,7 @@ pub struct ConfigApplier<'a> {
 
 impl<'a> ConfigApplier<'a> {
     pub fn new(app: &'a AppState) -> Self {
-        ConfigApplier {host: HostPorts::of(app),  app }
+        ConfigApplier { host: HostPorts::of(app), app }
     }
 
     /// applyDynamicConfig will apply dynamic config values.

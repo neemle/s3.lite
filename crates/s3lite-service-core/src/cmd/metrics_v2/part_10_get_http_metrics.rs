@@ -132,7 +132,8 @@ pub fn get_http_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Ar
     Arc::new(group)
 }
 
-pub fn get_network_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> { let host = HostPorts::of(app);
+pub fn get_network_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+    let host = HostPorts::of(app);
     let tele: &'static TeleState = &app.tele;
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),

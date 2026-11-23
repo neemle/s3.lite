@@ -172,7 +172,8 @@ impl EventArgs {
         }
     }
 
-    pub fn response_elements(&self, app: &AppState) -> HashMap<String, String> { let host = HostPorts::of(app);
+    pub fn response_elements(&self, app: &AppState) -> HashMap<String, String> {
+        let host = HostPorts::of(app);
         let mut elements: HashMap<String, String> = HashMap::from([
             ("x-amz-request-id".to_string(), lookup(&self.resp_elements, "requestId")),
             ("x-amz-id-2".to_string(), lookup(&self.resp_elements, "nodeId")),
@@ -187,7 +188,8 @@ impl EventArgs {
         elements
     }
 
-    pub fn origin_endpoint(&self, app: &AppState) -> String { let host = HostPorts::of(app);
+    pub fn origin_endpoint(&self, app: &AppState) -> String {
+        let host = HostPorts::of(app);
         let endpoint = host.node.srv_endpoint();
         if endpoint.is_empty() {
             return get_api_endpoints(&app.rt)[0].clone();

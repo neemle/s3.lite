@@ -116,7 +116,8 @@ fn split(path: &S3Path) -> (String, String) {
 }
 
 /// The credentials of the access key (session token and claims are checked here), recorded in the request info.
-pub(crate) async fn identify(state: &AppState, ctx: &Ctx, head: &ReqHead, access_key: Option<&str>) -> S3Result<Caller> { let host = HostPorts::of(state);
+pub(crate) async fn identify(state: &AppState, ctx: &Ctx, head: &ReqHead, access_key: Option<&str>) -> S3Result<Caller> {
+    let host = HostPorts::of(state);
     let info = logger::request_info(ctx);
     info.set_region(host.site.snapshot().region());
     let Some(ak) = access_key else {

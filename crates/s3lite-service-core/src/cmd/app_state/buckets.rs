@@ -1,4 +1,4 @@
-//! AppState context `buckets`: Bucket metadata and per-bucket configuration systems.
+//! Process-state context `buckets`: Bucket metadata and per-bucket configuration systems.
 #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;

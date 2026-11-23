@@ -272,7 +272,7 @@ impl SiteNode {
 
     fn serve(&self, listener: TcpListener) {
         let app = self.server.app;
-        let routes = s3lite_sitepb::routes(FaultyBackend { inner: SiteRpc {host: HostPorts::of(app),  app }, faults: self.faults.clone() });
+        let routes = s3lite_sitepb::routes(FaultyBackend { inner: SiteRpc { host: HostPorts::of(app), app }, faults: self.faults.clone() });
         let (scratch, faults) = (self.scratch.clone(), self.faults.clone());
         let front = tokio::spawn(accept_peers(listener, routes, app, (scratch, faults)));
         *self.front.lock().unwrap() = Some(front);

@@ -51,7 +51,7 @@ use crate::internal::logger;
 // 2. when a transitioned object expires (based on an ILM rule).
 pub async fn expire_transitioned_object(app: &'static AppState, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lae: LcAuditEvent) -> Result<()> {
     let trace: IlmTraceFn = Arc::from(app.ilm.lifecycle_sys().trace(oi.clone()));
-    TransitionedExpiry {host: HostPorts::of(app),  app, ctx, object_api, object: oi, audit_event: lae, trace }.run().await
+    TransitionedExpiry { host: HostPorts::of(app), app, ctx, object_api, object: oi, audit_event: lae, trace }.run().await
 }
 
 pub(crate) type IlmTraceFn = Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>;

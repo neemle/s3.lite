@@ -1,4 +1,4 @@
-//! AppState context `scanner`: Data scanner counters, metrics, sleepers, usage caches.
+//! Process-state context `scanner`: Data scanner counters, metrics, sleepers, usage caches.
 #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;

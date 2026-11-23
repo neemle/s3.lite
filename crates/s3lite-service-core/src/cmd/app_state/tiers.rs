@@ -1,4 +1,4 @@
-//! AppState context `tiers`: Tier configuration manager and metrics.
+//! Process-state context `tiers`: Tier configuration manager and metrics.
 #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;

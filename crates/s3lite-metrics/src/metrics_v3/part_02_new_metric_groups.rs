@@ -669,7 +669,8 @@ fn group_gatherers(groups: &[Arc<MetricsGroup>]) -> HashMap<CollectorPath, Arc<p
 }
 
 /// Labels the groups, gives them the cache and registers one collector per group path.
-fn register_metric_groups(app: &'static AppState, mut all_metric_groups: Vec<MetricsGroup>) -> MetricsV3Collection { let host = HostPorts::of(app);
+fn register_metric_groups(app: &'static AppState, mut all_metric_groups: Vec<MetricsGroup>) -> MetricsV3Collection {
+    let host = HostPorts::of(app);
     // Add the serverName and poolIndex labels to all non-cluster metrics.
     //
     // Also set the cache.

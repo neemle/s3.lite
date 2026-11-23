@@ -1,4 +1,4 @@
-//! AppState context `cfg`: Reloadable configuration groups, KMS, DNS store, etcd client (design: ConfigHandles).
+//! Process-state context `cfg`: Reloadable configuration groups, KMS, DNS store, etcd client (design: ConfigHandles).
 #![warn(unused_must_use)]
 use super::super::*;
 use std::sync::LazyLock;

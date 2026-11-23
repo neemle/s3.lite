@@ -85,10 +85,10 @@ impl ConnMeta {
             tls: ci.tls.clone(),
             conn_ctx: ci.ctx.clone(),
             req_ctx,
-            source_trust: ci.cfg.source_trust.clone(),
+            source_trust: ci.serve.source_trust.clone(),
             upgrade: ci.upgrade.clone(),
             h2: ci.h2,
-            error_log: ci.cfg.error_log.clone(),
+            error_log: ci.serve.error_log.clone(),
         }
     }
 

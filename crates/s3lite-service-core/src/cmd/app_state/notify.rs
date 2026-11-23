@@ -1,4 +1,4 @@
-//! AppState context `notify`: Notification system, event notifier, target lists.
+//! Process-state context `notify`: Notification system, event notifier, target lists.
 #![warn(unused_must_use)]
 use super::super::*;
 use crate::internal::event;

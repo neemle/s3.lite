@@ -292,7 +292,8 @@ impl ApiConfig {
         self.mu.read().get_object_max_versions()
     }
 
-    pub fn init(&self, app: &AppState, cfg: api::Config, set_drive_counts: &[isize], legacy: bool) { let host = HostPorts::of(app);
+    pub fn init(&self, app: &AppState, cfg: api::Config, set_drive_counts: &[isize], legacy: bool) {
+        let host = HostPorts::of(app);
         let mut fields = self.mu.write();
 
         fields.cluster_deadline = if cfg.cluster_deadline == SignedDuration::ZERO { SignedDuration(10_000_000_000) } else { cfg.cluster_deadline };

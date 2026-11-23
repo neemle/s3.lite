@@ -18,7 +18,8 @@ use s3lite_kernel::domain::kernel::cachevalue;
 impl MetricsGroupOpts {
     /// Whether everything that the group depends on is up (a group whose dependencies are not up reports nothing).
     // `depend_global_background_heal_state` needs no check: the background heal state is a non-nilable Arc in Rust.
-    pub fn dependencies_are_up(&self, app: &AppState) -> bool { let host = HostPorts::of(app);
+    pub fn dependencies_are_up(&self, app: &AppState) -> bool {
+        let host = HostPorts::of(app);
         (!self.depend_global_object_api || app.infra.object_layer().is_some())
             && (!self.depend_global_auth_n_plugin || app.iam.auth_n_plugin.read().is_some())
             && (!self.depend_global_site_replication_sys || app.repl.site_replication_sys.is_enabled())

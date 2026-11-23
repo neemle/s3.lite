@@ -1,4 +1,4 @@
-//! AppState context `ilm`: Lifecycle system, expiry and transition state, restore capability.
+//! Process-state context `ilm`: Lifecycle system, expiry and transition state, restore capability.
 #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;

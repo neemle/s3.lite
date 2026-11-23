@@ -464,7 +464,7 @@ pub async fn delete_object_versions(
     targets: Vec<ObjectToDelete>,
     lc_event: &[lifecycle::Event],
 ) {
-    let batch = ExpiryBatch {host: HostPorts::of(app),  app, bucket, events: lc_event };
+    let batch = ExpiryBatch { host: HostPorts::of(app), app, bucket, events: lc_event };
     for chunk in targets.chunks(MAX_DELETE_LIST as usize) {
         batch.delete_chunk(object_layer, chunk).await;
     }

@@ -124,7 +124,8 @@ pub struct ScannerMetrics {
 impl ScannerMetrics {
     /// log scanner action.
     /// Use for s > scannerMetricStartTrace
-    pub fn log<'a>(&'a self, app: &'a AppState, metric: ScannerMetric, paths: &[&str]) -> Box<dyn FnOnce(HashMap<String, String>) + Send + 'a> { let host = HostPorts::of(app);
+    pub fn log<'a>(&'a self, app: &'a AppState, metric: ScannerMetric, paths: &[&str]) -> Box<dyn FnOnce(HashMap<String, String>) + Send + 'a> {
+        let host = HostPorts::of(app);
         let start_time = Timestamp::now();
         let start_instant = std::time::Instant::now();
         let paths: Vec<String> = paths.iter().map(std::string::ToString::to_string).collect();

@@ -1,4 +1,4 @@
-//! AppState context `life`: HTTP server handle, signal channels, service freeze gate.
+//! Process-state context `life`: HTTP server handle, signal channels, service freeze gate.
 #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;

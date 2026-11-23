@@ -1,4 +1,4 @@
-//! AppState context `rt`: Topology, listener addresses, server mode flags, TLS material, config directories (design: RuntimeInfo).
+//! Process-state context `rt`: Topology, listener addresses, server mode flags, TLS material, config directories (design: RuntimeInfo).
 #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;

@@ -21,7 +21,8 @@ pub trait ObjectLayerDepsFromState {
 impl ObjectLayerDepsFromState for ObjectLayerDeps {
     /// The dependencies of the running server: the handles of the given state, with the shard buffer pool sized
     /// for this node (the coders of the object layer take it with `Erasure::with_pool`).
-    fn from_state(app: &'static AppState) -> Arc<Self> { let host = HostPorts::of(app);
+    fn from_state(app: &'static AppState) -> Arc<Self> {
+        let host = HostPorts::of(app);
         let byte_pool = shard_buffer_pool_for(&app.rt);
         Arc::new(Self {
             drives: app.infra.drives.clone(),

@@ -1,4 +1,4 @@
-//! AppState context `infra`: Object layer slot, local drives, locks, grid, transports, operation timeouts, pool metrics.
+//! Process-state context `infra`: Object layer slot, local drives, locks, grid, transports, operation timeouts, pool metrics.
 #![warn(unused_must_use)]
 use super::super::*;
 use std::sync::LazyLock;

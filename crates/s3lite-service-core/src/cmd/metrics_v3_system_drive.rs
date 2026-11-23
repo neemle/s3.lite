@@ -123,7 +123,8 @@ pub static DRIVE_PERC_UTIL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     new_gauge_md(DRIVE_PERC_UTIL, "Percentage of time the disk was busy", &ALL_DRIVE_LABELS)
 });
 
-pub fn get_current_drive_io_stats(app: &AppState) -> HashMap<String, admin_types::DiskIOStats> { let host = HostPorts::of(app);
+pub fn get_current_drive_io_stats(app: &AppState) -> HashMap<String, admin_types::DiskIOStats> {
+    let host = HostPorts::of(app);
     let types = admin_types::METRICS_DISK;
     let drive_realtime_metrics = s3lite_rt::block_on(collect_local_metrics(
         app,

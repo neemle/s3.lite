@@ -1,4 +1,4 @@
-//! AppState context `heal`: Heal state, background heal routine, MRF.
+//! Process-state context `heal`: Heal state, background heal routine, MRF.
 #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;

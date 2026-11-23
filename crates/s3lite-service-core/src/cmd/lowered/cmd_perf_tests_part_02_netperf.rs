@@ -129,7 +129,7 @@ pub async fn site_netperf(app: &'static AppState, ctx: &Ctx, duration: Duration)
     let connections_per_peer = 3 + (29 + cluster_infos.sites.len() - 1) / cluster_infos.sites.len();
 
     let errors: Arc<parking_lot::Mutex<String>> = Arc::new(parking_lot::Mutex::new(String::new()));
-    let senders = SiteSenders {host: HostPorts::of(app),  app, ctx: ctx.clone(), duration, reader: reader.clone(), errors: errors.clone() }.spawn(&cluster_infos.sites, connections_per_peer);
+    let senders = SiteSenders { host: HostPorts::of(app), app, ctx: ctx.clone(), duration, reader: reader.clone(), errors: errors.clone() }.spawn(&cluster_infos.sites, connections_per_peer);
     tokio::time::sleep(duration).await;
     let (mut receiver, delta) = stop_site_run(&app.infra, ctx, &reader, senders).await;
     let mut error_text = errors.lock().clone();

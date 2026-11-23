@@ -1,4 +1,4 @@
-//! AppState context `batch`: Batch job metrics, config and pool.
+//! Process-state context `batch`: Batch job metrics, config and pool.
 #![warn(unused_must_use)]
 use super::super::*;
 use std::sync::LazyLock;

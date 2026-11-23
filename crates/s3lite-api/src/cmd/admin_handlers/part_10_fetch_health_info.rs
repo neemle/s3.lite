@@ -35,7 +35,8 @@ pub(crate) struct ReportAnonymizer {
 }
 
 impl ReportAnonymizer {
-    pub(crate) fn new(app: &'static AppState, query: &url::Values) -> ReportAnonymizer { let host = HostPorts::of(app);
+    pub(crate) fn new(app: &'static AppState, query: &url::Values) -> ReportAnonymizer {
+        let host = HostPorts::of(app);
         ReportAnonymizer {
             strict: query.get_value(ANONYMIZE_PARAM) == ANONYMIZE_STRICT,
             hosts: HostAnonymizer::of_deployment(app),
@@ -382,7 +383,8 @@ impl HealthCollector {
     }
 }
 
-pub(crate) fn fetch_health_info(app: &'static AppState, health_ctx: Ctx, object_api: Arc<dyn ObjectLayer>, query: url::Values, out: (mpsc::Sender<admin_types::HealthInfo>, admin_types::HealthInfo)) { let host = HostPorts::of(app);
+pub(crate) fn fetch_health_info(app: &'static AppState, health_ctx: Ctx, object_api: Arc<dyn ObjectLayer>, query: url::Values, out: (mpsc::Sender<admin_types::HealthInfo>, admin_types::HealthInfo)) {
+    let host = HostPorts::of(app);
     let (stream, info) = out;
     let collector = HealthCollector {
         app,

@@ -1,4 +1,4 @@
-//! AppState context `tele`: Trace bus, request statistics, metric collectors, bootstrap tracer.
+//! Process-state context `tele`: Trace bus, request statistics, metric collectors, bootstrap tracer.
 #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;

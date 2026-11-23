@@ -308,7 +308,8 @@ impl<'a> PeerVerification<'a> {
     /// After this many rounds without success the waiting is logged.
     const ROUNDS_BEFORE_LOGGING: i32 = 20;
 
-    fn new(app: &'a AppState, ctx: &'a Ctx, endpoint_server_pools: &EndpointServerPools, gm: &grid::Manager) -> Self { let host = HostPorts::of(app);
+    fn new(app: &'a AppState, ctx: &'a Ctx, endpoint_server_pools: &EndpointServerPools, gm: &grid::Manager) -> Self {
+        let host = HostPorts::of(app);
         PeerVerification {
             app,
             ctx,

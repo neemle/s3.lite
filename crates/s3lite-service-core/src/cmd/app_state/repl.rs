@@ -1,4 +1,4 @@
-//! AppState context `repl`: Bucket and site replication, bucket targets, bandwidth monitor, transports.
+//! Process-state context `repl`: Bucket and site replication, bucket targets, bandwidth monitor, transports.
 #![warn(unused_must_use)]
 use super::super::*;
 use std::sync::LazyLock;

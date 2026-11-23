@@ -18,7 +18,8 @@ use crate::cmd::host_stats;
 
 
 //// The name this node reports its metrics under; none when the hosts asked for do not include this node.
-async fn reporting_host_name(app: &AppState, options: &CollectMetricsOpts) -> Option<String> { let host = HostPorts::of(app);
+async fn reporting_host_name(app: &AppState, options: &CollectMetricsOpts) -> Option<String> {
+    let host = HostPorts::of(app);
     let mut host_name = host.node.srv_addr();
     if !options.hosts.is_empty() {
         let endpoints = host.node.endpoints();

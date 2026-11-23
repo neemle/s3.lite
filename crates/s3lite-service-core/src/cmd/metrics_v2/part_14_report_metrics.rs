@@ -93,7 +93,7 @@ pub fn get_ordered_label_value_arrays(labels_with_value: &HashMap<String, String
 // newSrvCollectorNode describes the collector
 // and returns reference of srvCollector for version 2
 pub fn new_srv_collector_node(app: &'static AppState, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> Arc<SrvNodeCollector> {
-    Arc::new(SrvNodeCollector {host: HostPorts::of(app),  app, metrics_groups })
+    Arc::new(SrvNodeCollector { host: HostPorts::of(app), app, metrics_groups })
 }
 
 // A scrape handler is built when the router is registered, which can be before the collectors exist (`init_metrics_v2` /
