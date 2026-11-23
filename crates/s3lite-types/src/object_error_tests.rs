@@ -31,7 +31,6 @@ use crate::cmd::xl_storage_errors::{
     is_sys_err_too_long, is_sys_err_too_many_files, is_sys_err_too_many_symlinks, os_is_exist,
     os_is_not_exist, os_is_permission,
 };
-use base64::Engine as _;
 use crate::domain::types::erasure_errors::ErasureError;
 use crate::domain::types::typed_errors::{PeerError, RequestError};
 use crate::reloc::erasure::DataMovementError;

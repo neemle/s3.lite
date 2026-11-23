@@ -2,7 +2,6 @@
 use crate::prelude::Error;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use base64::Engine as _;
 use std::sync::atomic::{AtomicI32, AtomicI64};
 use crossbeam_channel::{Receiver, Sender};
 use serde_json::Value;

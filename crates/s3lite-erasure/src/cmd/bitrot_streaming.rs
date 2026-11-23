@@ -3,11 +3,8 @@
 use crate::cmd::bitrot::{ReadAt, ShardIo};
 use s3lite_kernel::domain::kernel::miscutil::ceil_frac;
 use s3lite_ports::ports::storage::{FileSource, StorageAPI, StoragePath};
-use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::domain::types::hasher;
 use s3lite_types::reloc::erasure::{BitrotAlgorithm, BitrotHash, DEFAULT_BITROT_ALGORITHM};
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;

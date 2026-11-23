@@ -20,7 +20,6 @@ use crate::prelude::Result;
 use crate::reloc::replication::{REPLICATION_TIMESTAMP, REPLICA_TIMESTAMP};
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use base64::Engine as _;
 use s3lite_msgp as msgp;
 
 impl XlMetaV2 {

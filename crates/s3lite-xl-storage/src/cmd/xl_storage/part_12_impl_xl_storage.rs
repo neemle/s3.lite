@@ -2,18 +2,15 @@
 use crate::cmd::os_unix::read_dir_fn;
 use crate::cmd::xl_storage::part_01_null_version_id::XlStorage;
 use crate::cmd::xl_storage_disk_id_check::disk_health_check_ok;
-use crate::host::XlStorageHost;
 use s3lite_kernel::domain::kernel::objnames::{SLASH_PATH_SEPARATOR, SLASH_SEPARATOR};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::{
-    HTTPRangeSpecMethods, XlMetaV2, is_sys_err_io, is_sys_err_too_many_files, is_xl2_v1_format,
+    XlMetaV2, is_sys_err_io, is_sys_err_too_many_files, is_xl2_v1_format,
     meta_data_pool_get, meta_data_pool_put, os_is_not_exist, os_is_permission,
 };
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::xl_consts::XL_STORAGE_FORMAT_FILE;
-use base64::Engine as _;
 use crate::prelude::{Error, Result};
 use std::collections::HashSet;
 use uuid::Uuid;

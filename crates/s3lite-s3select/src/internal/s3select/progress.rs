@@ -5,10 +5,8 @@ use crate::internal::s3select::comperr::CompErr;
 use crate::internal::s3select::errors::{err_invalid_compression, err_truncated_input};
 use crate::internal::s3select::gzipreader::gzip_new_reader;
 use crate::internal::s3select::lz4frame::Lz4Reader;
-use crate::internal::s3select::select::{CompressionType, RecordReader};
+use crate::internal::s3select::select::CompressionType;
 use crate::internal::s3select::zstdframe::ZstdReader;
-use base64::Engine as _;
-use serde::de::Error as _;
 use crate::prelude::Result;
 use std::sync::Arc;
 

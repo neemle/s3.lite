@@ -11,7 +11,6 @@ use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use serde::Serialize;
 use std::sync::Arc;
-use base64::Engine as _;
 use serde::de::DeserializeOwned;
 
 mod godecode;

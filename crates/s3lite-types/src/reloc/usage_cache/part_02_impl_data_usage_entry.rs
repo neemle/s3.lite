@@ -1,6 +1,5 @@
 use anyhow::anyhow;
 use std::collections::{HashMap, HashSet};
-use base64::Engine as _;
 use crate::reloc::usage_cache::{scanner_log_if, scanner_log_once_if};
 use crate::reloc::usage_cache::part_00_vocabulary::DATA_SCANNER_FORCE_COMPACT_AT_FOLDERS;
 use crate::reloc::usage_cache::part_01_data_usage_hash::{DataUsageCache, DataUsageEntry, DataUsageHash};

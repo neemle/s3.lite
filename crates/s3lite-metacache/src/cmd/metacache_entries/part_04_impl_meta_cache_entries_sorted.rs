@@ -2,7 +2,6 @@
 use crate::cmd::metacache_entries::part_01_os_mode_dir::{MetaCacheEntries, MetaCacheEntry};
 use crate::cmd::metacache_entries::part_02_impl_meta_cache_entries::MetaCacheEntriesSorted;
 use s3lite_types::cmd::meta_data_pool_put;
-use base64::Engine as _;
 
 impl MetaCacheEntriesSorted {
     // merge will merge other into m.

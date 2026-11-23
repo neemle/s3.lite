@@ -8,14 +8,12 @@ use crate::internal::grid::msg::Flags;
 use crate::internal::grid::muxclient::MuxClient;
 use crate::internal::grid::muxserver::MuxServer;
 use crate::internal::grid::trace::Tracer;
-use base64::Engine as _;
 use crate::prelude::Result;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use crate::internal::logger;
 use futures::future::BoxFuture;
 use std::sync::atomic::{AtomicI64, AtomicU32, AtomicU64};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 
 // github.com/gobwas/ws/wsutil (only what is used here)
@@ -25,7 +23,6 @@ use tokio::io::AsyncWriteExt;
 use crate::internal::grid::connection::part_01_grid_err::{ConnWriterRef, ws};
 use crate::internal::grid::connection::part_07_impl_connection::WsWriter;
 use crate::prelude::Result;
-use base64::Engine as _;
 
     pub(crate) fn io_eof() -> std::io::Error {
         std::io::Error::new(std::io::ErrorKind::Other, "EOF")

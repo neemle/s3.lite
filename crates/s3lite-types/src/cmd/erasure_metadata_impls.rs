@@ -21,7 +21,6 @@ use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_kernel::domain::kernel::miscutil::ceil_frac;
 use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, decode_dir_object, has_suffix};
-use base64::Engine as _;
 use chrono::Utc;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;

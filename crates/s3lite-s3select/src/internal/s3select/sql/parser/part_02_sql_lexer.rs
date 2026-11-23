@@ -2,7 +2,6 @@
 use crate::vendor::participle;
 use crate::vendor::participle::lexer;
 use crate::internal::s3select::sql::parser::part_03_grammar::GRAMMAR;
-use base64::Engine as _;
 
 pub(crate) static SQL_LEXER: std::sync::LazyLock<lexer::Definition> = std::sync::LazyLock::new(|| {
     lexer::Definition::new(

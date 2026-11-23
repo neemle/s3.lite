@@ -7,7 +7,6 @@ use crate::internal::event::target::nats::part_01_nats_block::{
     NATSArgs, NATSTarget, NatsConn, is_nats_err_no_servers, nats_block,
 };
 use crate::internal::event::target::outcome::deliver_stored;
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;

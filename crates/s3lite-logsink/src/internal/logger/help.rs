@@ -7,7 +7,6 @@ use crate::internal::logger::config::{
     KAFKA_TLS_SKIP_VERIFY, KAFKA_TOPIC, KAFKA_VERSION, MAX_RETRY, PROXY, QUEUE_DIR, QUEUE_SIZE,
     RETRY_INTERVAL,
 };
-use base64::Engine as _;
 
 use std::sync::LazyLock;
 

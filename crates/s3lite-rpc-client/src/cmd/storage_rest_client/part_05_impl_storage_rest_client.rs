@@ -9,29 +9,19 @@ use crate::cmd::storage_rest_client::part_03_impl_storage_rest_client::{MsgpRead
 use crate::env::RpcClientHost;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::cmd::healing_tracker::HealingTracker;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::{
-    DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StorageAPI, StoragePath,
-    VersionLoc,
-};
+use s3lite_ports::ports::storage::{DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StoragePath, VersionLoc};
 use s3lite_rpc_proto::cmd::{
     STORAGE_REST_FILE_PATH, STORAGE_REST_GLOB, STORAGE_REST_METHOD_CLEAN_ABANDONED,
     STORAGE_REST_METHOD_DELETE_BULK, STORAGE_REST_METHOD_HEALTH,
     STORAGE_REST_METHOD_STAT_INFO_FILE, STORAGE_REST_METHOD_VERIFY_FILE, STORAGE_REST_PREFIX,
     STORAGE_REST_VERSION, STORAGE_REST_VOLUME,
 };
-use s3lite_types::cmd::{
-    CheckPartsResp, DeleteBulkReq, DeleteOptions, DiskInfo, DiskInfoOptions, FileInfo,
-    FileInfoVersions, HTTPRangeSpecMethods, ObjectPartInfo, RawFileInfo, RenameDataResp,
-    RenameFileHandlerParams, RenameOptions, StatInfo, UpdateMetadataOpts, VolInfo, endpoint,
-};
+use s3lite_types::cmd::{CheckPartsResp, DeleteBulkReq, DeleteOptions, DiskInfo, DiskInfoOptions, FileInfo, FileInfoVersions, ObjectPartInfo, RawFileInfo, RenameDataResp, RenameFileHandlerParams, RenameOptions, StatInfo, UpdateMetadataOpts, VolInfo};
 use s3lite_types::cmd::endpoint::Endpoint;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::erasure::{BitrotVerifier, WalkDirOptions};
 use s3lite_types::reloc::usage_cache::DataUsageCache;
 use s3lite_types::reloc::xl_consts::ReadOptions;
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;
 use std::sync::Arc;

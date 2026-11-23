@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/s3select/jstream/errors.go (52 lines)
 #![warn(unused_must_use)]
 use crate::prelude::Error;
-use base64::Engine as _;
 
 /// Predefined errors
 pub(crate) const ERR_SYNTAX: DecoderError = DecoderError { msg: "invalid character", context: String::new(), pos: [0, 0], at_char: 0, reader_err: None };

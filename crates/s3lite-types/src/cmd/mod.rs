@@ -5,10 +5,6 @@
 
 // Names the stems of this crate used to get from sibling stems of `cmd` that live in lower crates or moved earlier
 // (W3 phase 1 relocations). Private `use`: visible to the child modules through their `use super::*`, not re-exported.
-use base64::Engine as _;
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_admin_types::ProxyMetric;
-use s3lite_sio as sio;
 
 mod subsys_log;
 pub(crate) mod meta_decrypter;
@@ -41,7 +37,6 @@ pub use storage_datatypes_gen::*;
 pub mod storage_errors;
 pub use storage_errors::*;
 pub(crate) mod xl_storage_delete_marker;
-pub(crate) use xl_storage_delete_marker::*;
 pub(crate) mod xl_storage_errors;
 pub use xl_storage_errors::*;
 pub(crate) mod xl_storage_format_utils;

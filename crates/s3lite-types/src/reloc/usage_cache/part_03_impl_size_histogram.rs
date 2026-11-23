@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use base64::Engine as _;
 use s3lite_kernel::domain::kernel::units;
 use crate::reloc::usage_cache::part_00_vocabulary::{
     DATA_USAGE_BUCKET_LEN, DATA_USAGE_VERSION_LEN, OBJECTS_HISTOGRAM_INTERVALS,

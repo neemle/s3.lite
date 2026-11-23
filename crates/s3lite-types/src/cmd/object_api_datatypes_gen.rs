@@ -9,7 +9,6 @@ use crate::cmd::object_api_datatypes::{
 };
 use crate::prelude::Result;
 use crate::reloc::usage_cache::msgp;
-use base64::Engine as _;
 
 pub fn backend_type_marshal_msg(value: &BackendType, bytes: Vec<u8>) -> Result<Vec<u8>> {
     let output = bytes;

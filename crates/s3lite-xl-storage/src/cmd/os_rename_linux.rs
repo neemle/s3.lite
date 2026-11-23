@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/os-rename_linux.go (30 lines)
 #![warn(unused_must_use)]
 use crate::cmd::os_rename_nolinux::rename_typed;
-use base64::Engine as _;
 use crate::prelude::Result;
 
 //go:build linux

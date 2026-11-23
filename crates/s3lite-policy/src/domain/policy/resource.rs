@@ -1,11 +1,9 @@
 //! Resource and ResourceSet (resource.go, resourceset.go).
-use crate::domain::policy::{condition, resource};
+use crate::domain::policy::condition;
 use crate::domain::policy::gojson::marshal_string;
 use crate::domain::policy::types::{errorf, path_clean};
 use crate::prelude::Result;
 use std::collections::HashMap;
-use base64::Engine as _;
-use std::fmt::Write as _;
 use crate::domain::kernel::wildcard;
 use std::collections::BTreeSet;
 use std::fmt;

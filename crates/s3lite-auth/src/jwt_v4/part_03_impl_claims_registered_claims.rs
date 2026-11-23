@@ -5,8 +5,6 @@ use crate::jwt_v4::part_01_validation_error_malformed::{
     get_signing_method, v_err,
 };
 use crate::jwt_v4::part_02_pkcs1v15_scheme::{Claims, decode_segment, encode_segment};
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::Result;
 use std::sync::Arc;
 use serde_json::{Map, Value};

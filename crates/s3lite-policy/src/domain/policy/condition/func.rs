@@ -1,5 +1,4 @@
 //! Function and Functions (func.go).
-use crate::domain::policy::condition::{key, name, value};
 use crate::domain::policy::condition::boolnull::{BooleanFunc, NullFunc, new_boolean_func, new_null_func};
 use crate::domain::policy::condition::datefunc::{
     DateFunc, new_date_equals_func, new_date_greater_than_equals_func, new_date_greater_than_func,
@@ -31,8 +30,6 @@ use crate::domain::policy::gojson::marshal_string;
 use std::fmt;
 use std::collections::{BTreeMap, HashMap};
 use std::ops::{Deref, DerefMut};
-use base64::Engine as _;
-use std::fmt::Write as _;
 use serde::de::Deserializer;
 use serde::ser::Serializer;
 

@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/once/singleton.go (46 lines)
 #![warn(unused_must_use)]
 use std::sync::Arc;
-use base64::Engine as _;
 
 // Singleton contains a single value that will be set at some point.
 // The value can be retrieved with Get.

@@ -4,7 +4,6 @@ use crate::cmd::byte_pool::{
     get_byte_buffer_cap, put_byte_buffer,
 };
 use crate::cmd::object_api_datatypes::{BucketInfo, ObjectInfo};
-use base64::Engine as _;
 
 #[test]
 fn the_info_of_a_bucket_goes_through_json() {

@@ -8,7 +8,6 @@ use crate::cmd::xl_storage_format_v2::{
     FileInfoRequest, LEGACY_TYPE, META_TIER_NAME, META_TIER_STATUS, OBJECT_TYPE, VersionType,
     XlMetaV2, XlMetaV2Version,
 };
-use base64::Engine as _;
 use crate::internal::bucket::replication;
 use crate::internal::http as xhttp;
 use crate::reloc::erasure::{X_SRV_DATA_MOV, X_SRV_HEALING};

@@ -5,7 +5,6 @@ use crate::domain::types::batch_job_common_types::{
     BatchJobKV, BatchJobNotification, BatchJobRetry, BatchJobSize, BatchJobSizeFilter,
     BatchJobSnowball,
 };
-use base64::Engine as _;
 use crate::prelude::Result;
 use s3lite_msgp as msgp;
 

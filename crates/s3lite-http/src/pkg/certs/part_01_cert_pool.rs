@@ -4,7 +4,6 @@ use anyhow::anyhow;
 use crate::prelude::Result;
 use std::sync::Arc;
 use std::time::Duration;
-use base64::Engine as _;
 use s3lite_tlskit::TlsCertificate;
 pub use s3lite_tlskit::{ClientHelloInfo, GetCertificateFunc, GetClientCertificateFunc};
 use s3lite_ctx::Ctx;

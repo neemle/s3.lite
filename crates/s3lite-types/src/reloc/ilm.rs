@@ -3,7 +3,6 @@
 use s3lite_time::Timestamp;
 use anyhow::anyhow;
 use crate::prelude::Result;
-use base64::Engine as _;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::Arc;

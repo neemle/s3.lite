@@ -9,9 +9,6 @@ use crate::domain::policy::principal::Principal;
 use crate::domain::policy::resource::{Resource, ResourceSet};
 use crate::domain::policy::statement::Statement;
 use crate::domain::policy::types::Effect;
-use serde::Serialize;
-use base64::Engine as _;
-use std::fmt::Write as _;
 use serde::ser::Serializer;
 
 type MR = std::result::Result<(), String>;

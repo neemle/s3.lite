@@ -2,11 +2,8 @@
 use crate::cmd::bitrot::ReadAt;
 use crate::cmd::erasure_coding::Erasure;
 use crate::cmd::erasure_encode::WrappedErr;
-use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::erasure_errors::ErasureError;
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use futures::stream::{FuturesUnordered, StreamExt};

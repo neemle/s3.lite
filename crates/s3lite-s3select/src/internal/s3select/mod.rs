@@ -10,22 +10,21 @@ pub(crate) mod sql;
 mod errors;
 pub(crate) use errors::*;
 mod comperr;
-pub(crate) use comperr::*;
 pub(crate) mod xmldecode;
 mod bzip2pb;
-pub(crate) use bzip2pb::Bzip2Reader;
+#[cfg(test)]
+use bzip2pb::Bzip2Reader;
 mod flate;
 pub(crate) mod rawbytes;
 mod zstdframe;
-pub(crate) use zstdframe::ZstdReader;
+#[cfg(test)]
+use zstdframe::ZstdReader;
 mod lz4frame;
-pub(crate) use lz4frame::Lz4Reader;
+#[cfg(test)]
+use lz4frame::Lz4Reader;
 mod gzipreader;
-pub(crate) use gzipreader::*;
 mod message;
-pub(crate) use message::*;
 mod progress;
-pub(crate) use progress::*;
 mod select;
 pub(crate) use select::*;
 

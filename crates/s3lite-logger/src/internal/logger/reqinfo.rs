@@ -3,8 +3,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use base64::Engine as _;
-use crate::internal::logger::reqinfo::ReqInfoPtr as _;
 
 
 use crate::internal::auth;

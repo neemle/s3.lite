@@ -4,7 +4,6 @@ use s3lite_time::Timestamp;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use base64::Engine as _;
 use crate::internal::pubsub::Maskable;
 
 // serde helper: std::time::Duration <-> Go time.Duration (int64 nanoseconds).

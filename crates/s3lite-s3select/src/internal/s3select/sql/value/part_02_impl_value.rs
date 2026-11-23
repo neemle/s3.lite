@@ -7,7 +7,6 @@ use crate::internal::s3select::sql::value::part_03_infer_types_for_cmp::{
     array_compare, bool_compare, float_compare, infer_types_for_cmp, int_compare, string_compare,
 };
 use crate::internal::s3select::sql::value_contrib::timestamp_compare;
-use base64::Engine as _;
 use crate::prelude::Result;
 
 // csvArrayString - the JSON form of an array, with the elements that fail to marshal left out.

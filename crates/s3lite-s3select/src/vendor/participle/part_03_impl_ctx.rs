@@ -4,7 +4,6 @@ use crate::internal::s3select::sql::{
     LitValue, MultOp, Operand, PrimaryTerm, SimpleFunc, SubstringFunc, TimePart, TrimFunc, TrimWhere, UnaryTerm,
 };
 use crate::vendor::participle::part_01_lexer::Ctx;
-use base64::Engine as _;
 
 impl<'a> Ctx<'a> {
 

@@ -12,8 +12,7 @@ use crate::cmd::storage_rest_client::part_03_impl_storage_rest_client::{
     MsgpReader, MsgpType, msgp_decode, msgp_new_reader,
 };
 use crate::cmd::storage_rest_client::part_05_impl_storage_rest_client::Values;
-use crate::env::RpcClientHost;
-use s3lite_ports::ports::storage::{FileSlice, RenameMove, StorageAPI, StoragePath, VersionLoc};
+use s3lite_ports::ports::storage::{FileSlice, RenameMove, StoragePath, VersionLoc};
 use s3lite_rpc_proto::cmd::{
     STORAGE_REST_BITROT_ALGO, STORAGE_REST_BITROT_HASH, STORAGE_REST_COUNT, STORAGE_REST_DIR_PATH,
     STORAGE_REST_DISK_ID, STORAGE_REST_FILE_PATH, STORAGE_REST_HEALING,
@@ -23,15 +22,9 @@ use s3lite_rpc_proto::cmd::{
     STORAGE_REST_OFFSET, STORAGE_REST_ORIG_VOLUME, STORAGE_REST_TOTAL_VERSIONS,
     STORAGE_REST_VERSION_ID, STORAGE_REST_VOLUME,
 };
-use s3lite_types::cmd::{
-    DeleteFileHandlerParams, DeleteOptions, DeleteVersionsErrsResp, FileInfo, FileInfoVersions,
-    HTTPRangeSpecMethods, ListDirResult, ObjectPartInfo, RawFileInfo, ReadAllHandlerParams,
-    ReadPartsReq, ReadPartsResp, RenamePartHandlerParams,
-};
+use s3lite_types::cmd::{DeleteFileHandlerParams, DeleteOptions, DeleteVersionsErrsResp, FileInfo, FileInfoVersions, ListDirResult, ObjectPartInfo, RawFileInfo, ReadAllHandlerParams, ReadPartsReq, ReadPartsResp, RenamePartHandlerParams};
 use s3lite_types::reloc::erasure::BitrotVerifier;
 use s3lite_types::reloc::xl_consts::ReadOptions;
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;
 use std::sync::Arc;

@@ -4,6 +4,5 @@
 mod args;
 pub(crate) use args::*;
 mod errors;
-pub(crate) use errors::*;
 mod reader;
 pub(crate) use reader::*;

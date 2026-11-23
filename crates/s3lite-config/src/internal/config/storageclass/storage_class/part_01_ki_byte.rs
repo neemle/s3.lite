@@ -2,7 +2,6 @@
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use base64::Engine as _;
 use crate::internal::config;
 use std::sync::LazyLock;
 

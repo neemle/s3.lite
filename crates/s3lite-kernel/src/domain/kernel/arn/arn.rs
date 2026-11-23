@@ -3,7 +3,6 @@
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use base64::Engine as _;
 
 // Copyright (c) 2015-2023 MinIO, Inc.
 // (GNU AGPLv3, see original source header)

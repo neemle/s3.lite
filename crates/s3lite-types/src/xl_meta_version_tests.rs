@@ -9,7 +9,6 @@ use crate::cmd::xl_storage_format_v2::{
     REED_SOLOMON, SIGNATURE_ERR, VersionType, XL_FLAG_INLINE_DATA, XlFlags, XlMetaV2DeleteMarker,
     XlMetaV2Object, XlMetaV2Version,
 };
-use base64::Engine as _;
 use crate::internal::http as xhttp;
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use crate::xl_meta_fixtures_tests::{

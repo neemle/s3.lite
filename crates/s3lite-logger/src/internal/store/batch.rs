@@ -1,10 +1,7 @@
 //! PORT OF go-src/internal/store/batch.go (140 lines)
 #![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
-use crate::internal::store::{batch, store};
 use crate::internal::store::store::{Logger, Store};
-use base64::Engine as _;
-use crate::internal::store::store::Store as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::sync::Arc;

@@ -3,7 +3,6 @@
 use crate::internal::s3select::sql::parser::{ExtractPart, TimePart};
 use crate::internal::s3select::sql::timestamp_text::Time;
 use crate::internal::s3select::sql::value::{Value, from_int, from_timestamp};
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 

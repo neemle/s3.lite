@@ -2,9 +2,7 @@
 //! scheme helper, the erasure block size, the zip-archive metadata keys, the link-error test and the string-map form of
 //! the internal replication state. The stems they came from re-export them.
 #![warn(unused_must_use)]
-use anyhow::anyhow;
 use std::collections::HashMap;
-use base64::Engine as _;
 use crate::reloc::erasure::parse_internal_replication_state;
 use crate::reloc::replication::ReplicationState;
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;

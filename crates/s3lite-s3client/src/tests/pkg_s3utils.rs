@@ -3,7 +3,6 @@ use s3lite_kernel::domain::kernel::bucketname::{
     check_valid_bucket_name, check_valid_bucket_name_strict, is_valid_bucket_name,
     is_valid_bucket_name_strict,
 };
-use base64::Engine as _;
 
 const INVALID_BUCKET_CASES: [(&str, &str); 7] = [
     ("", "Bucket name cannot be empty"),

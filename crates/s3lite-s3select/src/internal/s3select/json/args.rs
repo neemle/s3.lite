@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/s3select/json/args.go (96 lines)
 #![warn(unused_must_use)]
 use crate::internal::s3select::json::errors::err_invalid_json_type;
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use serde::Deserialize;

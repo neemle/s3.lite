@@ -6,8 +6,6 @@ use crate::internal::bucket::lifecycle::error::{
     xml_start,
 };
 use crate::internal::bucket::lifecycle::lifecycle::{err_xml_not_well_formed, is_zero_time, zero_time};
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use chrono::{DateTime, Utc, Timelike};

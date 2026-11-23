@@ -1,8 +1,6 @@
 //! PORT OF go-src/internal/ioutil/discard.go (40 lines)
 #![warn(unused_must_use)]
-use crate::internal::ioutil::discard;
 use crate::internal::ioutil::ioutil::{IoWriter, copy};
-use base64::Engine as _;
 use std::io::{Read, Write};
 
 // Discard is just like io.Discard without the io.ReaderFrom compatible

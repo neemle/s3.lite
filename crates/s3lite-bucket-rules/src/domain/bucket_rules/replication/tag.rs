@@ -1,8 +1,6 @@
 //! PORT OF go-src/internal/bucket/replication/tag.go (57 lines)
 #![warn(unused_must_use)]
-use crate::domain::bucket_rules::replication::{error, tag};
 use crate::domain::bucket_rules::replication::error::err_clone;
-use base64::Engine as _;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 

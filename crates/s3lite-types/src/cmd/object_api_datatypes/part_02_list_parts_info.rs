@@ -3,7 +3,6 @@ use s3lite_time::Timestamp;
 use crate::cmd::object_api_datatypes::part_01_backend_type::{MultipartInfo, ObjectInfo};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use base64::Engine as _;
 
 // ListPartsInfo - represents list of all parts.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

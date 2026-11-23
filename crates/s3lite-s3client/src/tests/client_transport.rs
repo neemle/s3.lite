@@ -1,7 +1,7 @@
 //! `Options.Transport` (a `RoundTripper`) is honoured: every request of the client goes through it. It used to be
 //! dropped on the floor, so a transport wrapper of the caller never ran.
 use crate::{ObjectUpload};
-use crate::tests::common::{AK, SK, client, constant, rd};
+use crate::tests::common::{AK, SK, constant, rd};
 use super::fake::Resp;
 use s3lite_kernel::domain::kernel::roundtrip::{ReqBody, RoundTripper};
 use crate::{credentials, Options};

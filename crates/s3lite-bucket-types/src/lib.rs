@@ -32,12 +32,6 @@ mod internal {
 }
 
 mod prelude;
-use s3lite_msgp as msgp;
-use s3lite_host_ports::{HostPorts, HubAny};
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_state::Svc;
-use s3lite_types::cmd::BucketUsageInfo;
-use s3lite_types::cmd::{ObjectExistsAsDirectory, ObjectInfo};
 use s3lite_admin_types as admin_types;
 
 pub mod bucket_meta_types;

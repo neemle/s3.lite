@@ -13,18 +13,12 @@ use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::cmd::healing_tracker::{HEALING_TRACKER_FILENAME, HealingTracker, new_healing_tracker};
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_sysio::fsmode::FileMode;
-use s3lite_types::cmd::{
-    DiskInfo, HTTPRangeSpecMethods, endpoint, is_sys_err_invalid_arg, is_sys_err_io,
-    is_sys_err_too_long, os_is_not_exist, os_is_permission, read_xl_meta_no_data,
-};
+use s3lite_types::cmd::{DiskInfo, is_sys_err_invalid_arg, is_sys_err_io, is_sys_err_too_long, os_is_not_exist, os_is_permission, read_xl_meta_no_data};
 use s3lite_types::cmd::endpoint::Endpoint;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::format_meta::FORMAT_CONFIG_FILE;
 use s3lite_types::reloc::misc::{BUCKET_META_PREFIX, must_get_uuid};
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;

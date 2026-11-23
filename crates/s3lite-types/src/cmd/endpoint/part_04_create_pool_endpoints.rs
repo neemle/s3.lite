@@ -2,7 +2,6 @@
 use crate::cmd::SetupType::DistErasureSetupType;
 use crate::cmd::SetupType::ErasureSDSetupType;
 use crate::cmd::SetupType::ErasureSetupType;
-use crate::cmd::{endpoint, setup_type};
 use crate::cmd::endpoint::env::EndpointCtx;
 use crate::cmd::endpoint::part_01_endpoint_type::{
     Endpoint, EndpointServerPools, EndpointType, ProxyEndpoint, new_endpoint,
@@ -12,7 +11,6 @@ use crate::cmd::endpoint::part_03_impl_endpoints::{
     PoolEndpointList, check_cross_device_mounts, is_empty_layout, is_single_drive_layout,
     new_endpoints,
 };
-use crate::cmd::httprange::HTTPRangeSpecMethods;
 use crate::cmd::setup_type::SetupType;
 use crate::prelude::{Error, Result};
 use crate::reloc::hostnet::{check_local_server_addr, get_host_ip};
@@ -20,7 +18,6 @@ use crate::reloc::layout::PoolDisksLayout;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use base64::Engine as _;
 use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::domain::kernel::net;

@@ -4,7 +4,6 @@
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::Deserialize;
-use base64::Engine as _;
 use std::fmt;
 
 /// Duration is a wrapper around time.Duration that supports YAML/JSON (un)marshalling

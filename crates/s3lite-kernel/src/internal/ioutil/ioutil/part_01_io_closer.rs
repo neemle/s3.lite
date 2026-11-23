@@ -3,7 +3,6 @@ use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use std::time::Duration;
-use base64::Engine as _;
 use std::future::Future;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicI64, Ordering};

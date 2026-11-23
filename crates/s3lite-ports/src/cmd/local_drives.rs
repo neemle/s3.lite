@@ -9,11 +9,7 @@
 //! without it.
 #![warn(unused_must_use)]
 use crate::ports::storage::StorageAPI;
-use crate::ports::tier::WarmBackend;
-use s3lite_types::cmd::{HTTPRangeSpecMethods, endpoint};
 use s3lite_types::cmd::endpoint::Endpoint;
-use s3lite_types::reloc::iam::snapshot;
-use base64::Engine as _;
 use parking_lot::RwLock;
 use std::collections::HashMap;
 use std::sync::Arc;

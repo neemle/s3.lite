@@ -6,7 +6,6 @@ use crate::reloc::usage_cache::part_01_data_usage_hash::TierStats;
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use s3lite_kernel::domain::kernel::units;
 use std::collections::HashMap;
-use base64::Engine as _;
 
 #[derive(Clone, Debug, Default)]
 pub struct ObjectHistogramInterval {

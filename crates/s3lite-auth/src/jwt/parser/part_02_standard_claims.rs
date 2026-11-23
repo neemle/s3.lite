@@ -4,7 +4,6 @@ use crate::jwt::parser::part_03_parse_with_claims::{
     base64_decode_bytes, decode_unverified_parts, find_signer, malformed_token, split_signature,
     truncated_token, verify_hmac,
 };
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};

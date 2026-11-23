@@ -22,7 +22,6 @@ use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::metaprefix::to_logical;
-use base64::Engine as _;
 use s3lite_msgp as msgp;
 use indexmap::IndexMap;
 

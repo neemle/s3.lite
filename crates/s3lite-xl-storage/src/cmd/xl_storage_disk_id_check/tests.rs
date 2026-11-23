@@ -7,7 +7,6 @@ use crate::prelude::Error;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use std::sync::Arc;
 use std::time::Duration;
-use base64::Engine as _;
 use super::*;
 use s3lite_ctx::Ctx;
 use std::sync::atomic::{AtomicU64, Ordering};

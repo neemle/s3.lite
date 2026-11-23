@@ -1,7 +1,6 @@
 //! Directory listings.
 #![warn(unused_must_use)]
 use crate::cmd::os_unix::list_entries;
-use base64::Engine as _;
 use crate::prelude::Result;
 use crate::host::XlStorageHost;
 

@@ -19,7 +19,6 @@ use crate::reloc::misc::get_internal_replication_state;
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3lite_kernel::domain::kernel::metaprefix::{MetaPrefix, to_logical};
 use std::collections::HashMap;
-use base64::Engine as _;
 use std::sync::LazyLock;
 use s3lite_msgp as msgp;
 use crate::internal::bucket::lifecycle;

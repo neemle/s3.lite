@@ -5,7 +5,6 @@ use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
 use crate::prelude::Result;
 use s3lite_kernel::domain::kernel::metaprefix::{MetaPrefix, has_internal_prefix_longer};
 use serde::{Deserialize, Serialize};
-use base64::Engine as _;
 use std::sync::LazyLock;
 pub use s3lite_msgp as msgp;
 use indexmap::IndexMap;

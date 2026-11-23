@@ -9,7 +9,6 @@
 pub mod errgroup {
     use anyhow::anyhow;
 use crate::prelude::{Error, Result};
-use base64::Engine as _;
     use std::future::Future;
     use std::pin::Pin;
 

@@ -1,12 +1,10 @@
 //! PORT OF go-src/internal/bucket/replication/rule.go (256 lines)
 #![warn(unused_must_use)]
-use crate::domain::bucket_rules::replication::{error, rule};
 use crate::domain::bucket_rules::replication::destination::Destination;
 use crate::domain::bucket_rules::replication::error::err_clone;
 use crate::domain::bucket_rules::replication::filter::Filter;
 use crate::domain::bucket_rules::replication::replication::ObjectOpts;
 use crate::domain::bucket_rules::replication::sourceselectioncriteria::SourceSelectionCriteria;
-use base64::Engine as _;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 

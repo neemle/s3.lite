@@ -12,7 +12,6 @@ use crate::cmd::storage_datatypes::{
 };
 use crate::prelude::Result;
 use crate::reloc::usage_cache::msgp;
-use base64::Engine as _;
 
 impl BaseOptions {
     /// EncodeMsg appends the encoding (it cannot fail)

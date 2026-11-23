@@ -1,10 +1,7 @@
 //! PORT OF go-src/internal/http/listener.go (194 lines)
 #![warn(unused_must_use)]
-use crate::internal::http::{close, listener};
 use crate::internal::http::dial_dnscache::Conn;
 use crate::internal::http::dial_linux::set_tcp_parameters_fn;
-use base64::Engine as _;
-use http_body_util::BodyExt as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;

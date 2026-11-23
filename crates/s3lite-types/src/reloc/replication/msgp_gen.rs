@@ -7,7 +7,6 @@ use crate::reloc::replication::{
     ReplicationState, ResyncDecision, ResyncTargetDecision, SMA, XferStats,
 };
 use crate::reloc::replication::timed::{RStat, RTimedMetrics, ReplicationLastHour, ReplicationLastMinute};
-use base64::Engine as _;
 use s3lite_msgp as msgp;
 
 impl ActiveWorkerStat {

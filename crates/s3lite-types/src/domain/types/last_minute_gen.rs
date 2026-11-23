@@ -2,7 +2,6 @@
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 use crate::domain::types::last_minute::{AccElem, LastMinuteHistogram, LastMinuteLatency};
-use base64::Engine as _;
 use crate::prelude::Result;
 use s3lite_msgp as msgp;
 

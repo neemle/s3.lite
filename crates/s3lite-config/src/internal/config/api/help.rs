@@ -7,7 +7,6 @@ use crate::internal::config::api::api::{
     API_STALE_UPLOADS_CLEANUP_INTERVAL, API_STALE_UPLOADS_EXPIRY, API_SYNC_EVENTS,
     API_TRANSITION_WORKERS, DEFAULT_KVS,
 };
-use base64::Engine as _;
 use crate::internal::config;
 
 pub fn default_help_postfix(key: &str) -> String {

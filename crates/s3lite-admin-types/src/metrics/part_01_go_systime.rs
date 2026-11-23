@@ -2,7 +2,6 @@
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use base64::Engine as _;
 use crate::info::TimedAction;
 use crate::metrics::part_02_impl_disk_metric::{
     BatchJobMetrics, CPUMetrics, MemMetrics, NetMetrics, OSMetrics, SiteResyncMetrics,

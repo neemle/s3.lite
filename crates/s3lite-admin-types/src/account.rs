@@ -4,7 +4,6 @@ use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use base64::Engine as _;
 
 // ---------------------------------------------------------------------------------------------
 // Account info

@@ -7,7 +7,6 @@ use crate::internal::rest::client::part_01_log_subsys::{
 };
 use crate::internal::rest::log_hook::rest_log_once_if;
 use crate::internal::rest::rpc_stats::count_error;
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::collections::HashMap;

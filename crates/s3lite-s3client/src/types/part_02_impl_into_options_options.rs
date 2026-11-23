@@ -2,7 +2,6 @@
 use s3lite_time::Timestamp;
 use crate::prelude::Result;
 use std::collections::HashMap;
-use base64::Engine as _;
 use super::super::pkg::encrypt::ServerSide;
 use crate::types::part_01_header::{
     ClientOptions, IntoOptions, LegalHoldStatus, Options, ReplicationStatus, RetentionMode,

@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::prelude::Result;
-use base64::Engine as _;
 use const_format::concatcp;
 use parking_lot::RwLock as PLRwLock;
 use s3lite_auth::auth;
@@ -52,7 +51,6 @@ pub fn get_mapped_policy_path(name: &str, user_type: IAMUserType, is_group: bool
 mod go_time_map {
     use s3lite_time::timestamp::Timestamp;
 use std::collections::HashMap;
-use base64::Engine as _;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
     #[derive(Serialize, Deserialize)]

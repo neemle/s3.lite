@@ -5,7 +5,6 @@ use crate::pkg::env;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::time::{Duration, SystemTime};
-use base64::Engine as _;
 use s3lite_time::Timestamp;
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 use std::sync::LazyLock;

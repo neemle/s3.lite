@@ -1,7 +1,6 @@
 //! pkg shim `words` (owner: G5) -- pkg/words
 #![warn(unused_must_use)]
 use std::collections::HashMap;
-use base64::Engine as _;
 
 /// DamerauLevenshteinDistance calculates distance between two strings using an algorithm
 /// described in https://en.wikipedia.org/wiki/Damerau%E2%80%93Levenshtein_distance

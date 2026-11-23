@@ -1,7 +1,6 @@
 //! Relocation step: see `reloc/mod.rs`.
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -10,11 +9,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use parking_lot::Mutex;
 use std::sync::LazyLock;
 use regex::Regex;
-use s3lite_msgp as msgp;
 use s3lite_kernel::domain::kernel::{units};
 use s3lite_bucket_rules::domain::bucket_rules::replication;
-use s3lite_admin_types as admin_types;
-use s3lite_s3client as s3c;
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 
 mod msgp_gen;

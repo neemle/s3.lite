@@ -2,8 +2,6 @@
 #![warn(unused_must_use)]
 use crate::internal::config::constants::{ENV_ACCESS_KEY, ENV_ROOT_PASSWORD, ENV_ROOT_USER, ENV_SECRET_KEY};
 use crate::internal::config::errors_utils::{Err, new_err_fn};
-use base64::Engine as _;
-use rustls::pki_types::pem::PemObject as _;
 
 // UI errors
 // Go: `ErrXxx = newErrFn(msg, action, hint)` package vars of type ErrFn, called as `ErrXxx(err)`.

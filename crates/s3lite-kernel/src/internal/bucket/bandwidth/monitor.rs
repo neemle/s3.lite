@@ -1,9 +1,7 @@
 //! PORT OF go-src/internal/bucket/bandwidth/monitor.go (215 lines)
 #![warn(unused_must_use)]
-use crate::internal::bucket::bandwidth::monitor;
 use crate::internal::bucket::bandwidth::measurement::{BucketMeasurement, new_bucket_measurement};
 use crate::internal::bucket::bandwidth::reader::BucketOptions;
-use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -26,7 +24,6 @@ use tokio_util::sync::CancellationToken;
 pub(crate) mod rate {
     use anyhow::anyhow;
 use crate::prelude::Result;
-use base64::Engine as _;
     use tokio_util::sync::CancellationToken;
 
     pub(crate) type Limit = f64;

@@ -4,7 +4,6 @@ use s3lite_time::Timestamp;
 use crate::prelude::Error;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use base64::Engine as _;
 
 // ReplDiffOpts holds options for the replication diff call
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

@@ -10,7 +10,6 @@ use s3lite_admin_types::ProxyMetric;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
-use base64::Engine as _;
 use crate::admin_types;
 
 pub use crate::reloc::replication::{ReplicationLastMinute, ReplicationLastHour};

@@ -11,7 +11,6 @@ use s3lite_types::cmd::restore_attempt::RestoreAttempt;
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::readers::GetObjectReader;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
-use base64::Engine as _;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

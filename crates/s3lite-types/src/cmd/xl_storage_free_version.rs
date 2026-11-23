@@ -10,7 +10,6 @@ use crate::reloc::ilm::{TRANSITIONED_OBJECT_NAME, TRANSITIONED_VERSION_ID, TRANS
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use crate::reloc::usage_cache::msgp;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
-use base64::Engine as _;
 use uuid::Uuid;
 use crate::internal::bucket::lifecycle;
 

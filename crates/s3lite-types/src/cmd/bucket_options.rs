@@ -5,7 +5,6 @@
 use crate::prelude::Result;
 use crate::reloc::usage_cache::msgp;
 use serde::{Deserialize, Serialize};
-use base64::Engine as _;
 
 // BucketOptions provides options for ListBuckets and GetBucketInfo call.
 #[derive(Clone, Default, Serialize, Deserialize)]

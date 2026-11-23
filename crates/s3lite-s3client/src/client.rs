@@ -13,7 +13,6 @@ use bytes::Bytes;
 use crate::prelude::Result;
 use std::collections::HashMap;
 use std::sync::Arc;
-use base64::Engine as _;
 use reqwest::Method;
 use tokio::sync::mpsc;
 

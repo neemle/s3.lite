@@ -1,6 +1,5 @@
 //! msgp codecs of the tier configuration (moved from cmd::tier_gen: inherent impls must live next to their types).
 use crate::prelude::Result;
-use base64::Engine as _;
 use s3lite_msgp as msgp;
 
 // PORTED(msgp): admin_types.TierConfig and its parts. UNVERIFIED: the madmin-go module (v3.0.110) is not vendored in

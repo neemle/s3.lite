@@ -7,7 +7,6 @@ use crate::internal::s3select::sql::{
 };
 use crate::vendor::participle::engine;
 use crate::vendor::participle::part_01_lexer::{Ctx, lexer};
-use base64::Engine as _;
 
 impl<'a> Ctx<'a> {
     pub(super) fn peek(&self) -> &lexer::Token {

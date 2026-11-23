@@ -11,9 +11,6 @@ use crate::reloc::usage_cache::{
     DataUsageCacheV6, DataUsageCacheV7, DataUsageEntry, ReplicationConfig, SizeHistogram,
     SizeSummary, TierStats, VersionsHistogram, hash_path, new_all_tier_stats,
 };
-use s3lite_bucket_rules::domain::bucket_rules::replication;
-use serde::Deserialize;
-use base64::Engine as _;
 use s3lite_msgp as msgp;
 use s3lite_time::Timestamp;
 use std::collections::HashMap;

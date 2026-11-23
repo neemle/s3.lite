@@ -8,7 +8,6 @@ use s3lite_types::cmd::{
     FileInfo, FileInfoVersions, ObjectInfo, XlMetaV2, merge_xlv2_versions, meta_data_pool_get,
     meta_data_pool_put,
 };
-use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::versioning;
 

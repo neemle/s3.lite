@@ -6,7 +6,6 @@ use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
-use base64::Engine as _;
 use crate::internal::event;
 use super::{deliver_stored, log_message};
 use crate::internal::logger;

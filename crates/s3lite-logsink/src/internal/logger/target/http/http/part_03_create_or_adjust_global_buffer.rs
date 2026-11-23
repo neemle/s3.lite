@@ -2,7 +2,6 @@
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::sync::Arc;
-use base64::Engine as _;
 use std::sync::atomic::{AtomicI32, AtomicI64};
 use std::time::Instant;
 use crossbeam_channel::{bounded, Receiver, Sender};

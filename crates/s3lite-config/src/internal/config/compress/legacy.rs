@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/config/compress/legacy.go (59 lines)
 #![warn(unused_must_use)]
 use crate::internal::config::compress::compress::{Config, EXTENSIONS, MIME_TYPES};
-use base64::Engine as _;
 use crate::internal::config;
 
 // Legacy envs.

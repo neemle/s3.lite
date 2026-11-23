@@ -6,7 +6,6 @@ use crate::cmd::xl_storage::part_01_null_version_id::{XlStorage, check_path_leng
 use crate::cmd::xl_storage::part_06_impl_xl_storage::VolumeFile;
 use crate::cmd::xl_storage::part_12_impl_xl_storage::{convert_access_error, map_os_error};
 use crate::cmd::xl_storage_noatime_supported::{READ_MODE, WRITE_MODE};
-use crate::host::XlStorageHost;
 use crate::support::context_canceled;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::storage::{FileSlice, StoragePath, VersionLoc};
@@ -16,13 +15,10 @@ use s3lite_types::cmd::{
     is_sys_err_is_dir, is_sys_err_not_dir, meta_data_pool_get, meta_data_pool_put, os_is_not_exist,
 };
 use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
-use s3lite_types::domain::types::hasher;
 use s3lite_types::domain::types::format_meta::FORMAT_CONFIG_FILE;
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::reloc::erasure::BitrotVerifier;
 use s3lite_types::reloc::xl_consts::{NULL_VERSION_ID, ReadOptions};
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;
 use s3lite_sysio::fsops;

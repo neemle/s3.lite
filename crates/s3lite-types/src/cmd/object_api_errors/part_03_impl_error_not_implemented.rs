@@ -8,7 +8,6 @@ use crate::cmd::storage_errors::StorageError;
 use crate::domain::types::typed_errors::RequestError;
 use crate::prelude::Error;
 use crate::reloc::erasure::DataMovementError;
-use base64::Engine as _;
 
 impl std::error::Error for NotImplemented {}
 

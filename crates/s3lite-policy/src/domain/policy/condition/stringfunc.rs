@@ -1,6 +1,5 @@
 //! String condition functions: StringEquals, StringNotEquals, ...IgnoreCase, StringLike, StringNotLike, BinaryEquals
 //! (stringfunc.go).
-use crate::domain::policy::condition::{key, value};
 use crate::domain::policy::condition::func::Function;
 use crate::domain::policy::condition::key::Key;
 use crate::domain::policy::condition::keyname::KeyName;
@@ -20,7 +19,6 @@ use crate::domain::policy::types::go_to_lower;
 use s3lite_kernel::domain::kernel::wildcard;
 use std::collections::HashMap;
 use base64::Engine as _;
-use std::fmt::Write as _;
 use crate::domain::kernel::set::StringSet;
 
 /// substitute - replaces the policy variables (${aws:username}, ${jwt:sub}, ...) of a condition value with the first

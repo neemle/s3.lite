@@ -2,7 +2,6 @@
 //! Extension -> MIME type database: the real 1203 entry table (generated from db.go).
 #![warn(unused_must_use)]
 use std::collections::HashMap;
-use base64::Engine as _;
 use std::sync::LazyLock;
 
 #[path = "mimedb_db.rs"]

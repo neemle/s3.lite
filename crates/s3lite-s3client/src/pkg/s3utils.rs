@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use anyhow::anyhow;
 use crate::prelude::Result;
-use base64::Engine as _;
 
 const AMAZON_SUFFIX: &str = ".amazonaws.com";
 const AMAZON_CHINA_SUFFIX: &str = ".amazonaws.com.cn";

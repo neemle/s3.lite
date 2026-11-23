@@ -2,8 +2,6 @@
 use crate::internal::logger::target::http::http::part_01_log_chan::{
     LOG_CH_BUFFERS, LOG_CH_LOCK, LogChan, Payload, Target, block_on,
 };
-use crate::internal::logger::target::http::http::part_03_create_or_adjust_global_buffer::new;
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::sync::Arc;

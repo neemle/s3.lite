@@ -4,8 +4,6 @@ use crate::internal::bucket::lifecycle::error::{
     XmlDecoder, XmlEncoder, XmlMarshaler, XmlName, XmlStartElement, XmlUnmarshaler, errorf,
     xml_start,
 };
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 

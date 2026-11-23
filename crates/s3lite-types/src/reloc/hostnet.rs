@@ -7,7 +7,6 @@
 //! `s3lite_kernel::domain::kernel::hostaddr`.
 #![warn(unused_must_use)]
 use crate::prelude::{Error, Result};
-use base64::Engine as _;
 use std::sync::LazyLock;
 use s3lite_config::internal::config;
 use s3lite_kernel::domain::kernel::hostaddr::GLOBAL_DNS_CACHE;

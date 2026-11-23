@@ -4,7 +4,6 @@ use crate::cmd::xl_storage_format_v1::{ErasureInfo, ObjectPartInfo};
 use crate::domain::types::last_minute::AccElem;
 use crate::reloc::replication::ReplicationState;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
-use base64::Engine as _;
 use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 

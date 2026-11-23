@@ -4,7 +4,6 @@ use crate::metrics::sorted_opt;
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use base64::Engine as _;
 use crate::info::{MemInfo, TimedAction};
 use crate::metrics::cpu_stats::{AvgStat, TimesStat};
 use crate::metrics::part_01_go_systime::{DiskMetric, merge_timed_map, merge_u64_map};

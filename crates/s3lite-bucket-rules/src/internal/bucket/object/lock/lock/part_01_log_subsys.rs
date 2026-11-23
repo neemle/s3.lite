@@ -4,7 +4,6 @@ use super::utc_now_ntp;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};
-use base64::Engine as _;
 use std::io::Read;
 use std::sync::LazyLock;
 use crate::internal::amztime;

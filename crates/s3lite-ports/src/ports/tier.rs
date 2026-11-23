@@ -1,7 +1,6 @@
 //! Tiering port. Replaces Go `WarmBackend` (cmd/warm-backend.go).
 use crate::cmd::warm_backend::{RemoteVersionID, WarmBackendGetOpts};
 use crate::prelude::Result;
-use base64::Engine as _;
 use async_trait::async_trait;
 use std::collections::HashMap;
 

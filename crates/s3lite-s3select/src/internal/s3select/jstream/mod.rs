@@ -4,9 +4,7 @@
 mod decoder;
 pub(crate) use decoder::*;
 mod errors;
-pub(crate) use errors::*;
 pub(crate) mod scanner;
-pub(crate) use scanner::*;
 mod scratch;
 #[cfg(test)]
 mod corner_tests;

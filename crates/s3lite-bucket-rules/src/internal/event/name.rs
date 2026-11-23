@@ -1,8 +1,6 @@
 //! PORT OF go-src/internal/event/name.go (364 lines)
 #![warn(unused_must_use)]
-use crate::internal::event::name;
 use crate::internal::event::errors::ErrInvalidEventName;
-use base64::Engine as _;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 

@@ -2,7 +2,6 @@ use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use base64::Engine as _;
 use tokio::sync::mpsc;
 use s3lite_admin_types as admin_types;
 use s3lite_bucket_rules::internal::bucket::lifecycle;

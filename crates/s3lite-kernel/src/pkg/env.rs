@@ -8,7 +8,6 @@
 use hmac::KeyInit as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
-use base64::Engine as _;
 use super::envname;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};

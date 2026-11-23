@@ -19,7 +19,6 @@ use crate::admin_types;
 use crate::s3_client::pkg::tags;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
-use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use async_trait::async_trait;
 

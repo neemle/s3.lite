@@ -4,7 +4,6 @@ use s3lite_time::Timestamp;
 use crate::reloc::usage_cache::AllTierStats;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use base64::Engine as _;
 
 // BucketTargetUsageInfo - bucket target usage info provides
 // - replicated size for all objects sent to this target

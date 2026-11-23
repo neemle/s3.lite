@@ -11,7 +11,6 @@ use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, ReadBuf};
 
 use crate::request::{ClientInner, ReqMeta, check_bucket, check_object, header_map_of, to_object_info};
-use base64::Engine as _;
 use crate::header::Header;
 use crate::types::{GetObjectOptions, ObjectInfo};
 

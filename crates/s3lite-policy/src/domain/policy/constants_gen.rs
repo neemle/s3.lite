@@ -45,8 +45,6 @@ use crate::domain::policy::tables::{
     UPDATE_POLICY_ASSOCIATION_ACTION, UPDATE_SERVICE_ACCOUNT_ADMIN_ACTION,
 };
 use crate::domain::policy::types::{ALLOW, ID};
-use base64::Engine as _;
-use std::fmt::Write as _;
 
 /// canned_statement - an Allow statement without a Sid and without conditions.
 fn canned_statement(actions: ActionSet, resources: ResourceSet) -> Statement {

@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use crate::prelude::Error;
 use std::sync::Arc;
-use base64::Engine as _;
 
 use std::io::Read;
 use std::sync::atomic::{AtomicI64, Ordering};

@@ -3,7 +3,6 @@
 use crate::prelude::Error;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use base64::Engine as _;
 use s3lite_admin_types as admin_types;
 use s3lite_s3client as s3c;
 use crate::domain::types::last_minute::{AccElem, LastMinuteLatency};

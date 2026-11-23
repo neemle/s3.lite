@@ -3,7 +3,6 @@
 use s3lite_ctx::Ctx;
 use crate::internal::grid::grid::ended_with;
 use crate::internal::grid::muxclient::{Response, StreamError};
-use base64::Engine as _;
 use crate::prelude::{Error, Result};
 
 use s3lite_errkit::Shared;

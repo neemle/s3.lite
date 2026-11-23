@@ -5,12 +5,10 @@ use crate::cmd::os_unix::list_entries;
 use crate::cmd::xl_storage::part_01_null_version_id::{ALMOST_FILLED_PERCENT, XlStorage, check_path_length};
 use crate::cmd::xl_storage::part_12_impl_xl_storage::{SendPtr, convert_access_error, map_os_error};
 use crate::cmd::xl_storage_disk_id_check::disk_health_check_ok;
-use crate::host::XlStorageHost;
 use crate::support::context_canceled;
 use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, encode_dir_object, has_suffix};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use s3lite_ports::ports::storage::{StorageAPI, StoragePath};
-use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_ports::ports::storage::StoragePath;
 use s3lite_types::cmd::{
     DeleteOptions, DiskInfo, FileInfo, FileInfoVersions, VolInfo, XL_STORAGE_FORMAT_FILE_V1,
     XlMetaV2, is_sys_err_no_space, is_sys_err_not_empty, meta_data_pool_get, meta_data_pool_put,
@@ -19,8 +17,6 @@ use s3lite_types::cmd::{
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::misc::must_get_uuid;
 use s3lite_types::reloc::xl_consts::{NULL_VERSION_ID, XL_STORAGE_FORMAT_FILE};
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;

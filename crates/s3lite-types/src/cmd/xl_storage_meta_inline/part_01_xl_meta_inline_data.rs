@@ -2,7 +2,6 @@
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use base64::Engine as _;
 use s3lite_msgp as msgp;
 
 // xlMetaInlineData is serialized data in [string][]byte pairs.

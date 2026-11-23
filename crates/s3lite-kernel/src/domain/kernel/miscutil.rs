@@ -3,9 +3,9 @@
 //! crates above the kernel can use them without depending on the root crate.
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
+#[cfg(test)]
 use anyhow::anyhow;
 use crate::prelude::Error;
-use base64::Engine as _;
 
 // UTCNow - returns current UTC time.
 pub fn utc_now() -> Timestamp {

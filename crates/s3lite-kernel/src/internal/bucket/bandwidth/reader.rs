@@ -1,12 +1,12 @@
 //! PORT OF go-src/internal/bucket/bandwidth/reader.go (107 lines)
 #![warn(unused_must_use)]
-use crate::internal::bucket::bandwidth::{monitor, reader};
-use crate::internal::bucket::bandwidth::monitor::{BucketThrottle, Monitor, new_monitor, rate};
-use base64::Engine as _;
-use anyhow::anyhow;
+use crate::internal::bucket::bandwidth::monitor::{BucketThrottle, Monitor, rate};
+#[cfg(test)]
+use crate::internal::bucket::bandwidth::monitor::new_monitor;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+#[cfg(test)]
 use std::time::Duration;
 use futures::future::BoxFuture;
 use std::pin::Pin;

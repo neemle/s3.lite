@@ -3,8 +3,6 @@
 use crate::domain::policy::condition::kn;
 use crate::domain::policy::condition::keyname::KeyName;
 use std::sync::LazyLock;
-use base64::Engine as _;
-use std::fmt::Write as _;
 pub(crate) const S3_TABLES_KMS_KEY_ARN: KeyName = kn("s3tables:KMSKeyArn");
 pub(crate) const S3_TABLES_SSE_ALGORITHM: KeyName = kn("s3tables:SSEAlgorithm");
 pub(crate) const S3_TABLES_NAMESPACE: KeyName = kn("s3tables:namespace");

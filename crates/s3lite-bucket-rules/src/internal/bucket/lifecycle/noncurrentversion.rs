@@ -7,7 +7,6 @@ use crate::internal::bucket::lifecycle::error::{
 use crate::internal::bucket::lifecycle::expiration::ExpirationDays;
 use crate::internal::bucket::lifecycle::lifecycle::{ObjectOpts, err_xml_not_well_formed, expected_expiry_time};
 use crate::internal::bucket::lifecycle::transition::TransitionDays;
-use base64::Engine as _;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 

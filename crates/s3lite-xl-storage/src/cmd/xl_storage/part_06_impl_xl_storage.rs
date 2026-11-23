@@ -6,10 +6,8 @@ use crate::cmd::os_unix::global_sync;
 use crate::cmd::xl_storage::part_01_null_version_id::{XL_STORAGE_FORMAT_FILE_BACKUP, XlStorage, check_path_length};
 use crate::cmd::xl_storage::part_08_impl_read_send_file_reader::WriteSpec;
 use crate::cmd::xl_storage::part_12_impl_xl_storage::convert_access_error;
-use crate::host::XlStorageHost;
 use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, has_suffix};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::{
     DeleteOptions, FileInfo, RawFileInfo, UpdateMetadataOpts, XL_STORAGE_FORMAT_FILE_V1, XlMetaV2,
     is_sys_err_cross_device, is_sys_err_not_dir, is_sys_err_path_not_found, is_xl2_v1_format,
@@ -18,7 +16,6 @@ use s3lite_types::cmd::{
 use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::reloc::xl_consts::XL_STORAGE_FORMAT_FILE;
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;

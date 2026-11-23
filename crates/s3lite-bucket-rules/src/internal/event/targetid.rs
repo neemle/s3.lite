@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/event/targetid.go (74 lines)
 #![warn(unused_must_use)]
 use crate::internal::event::arn::ARN;
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};

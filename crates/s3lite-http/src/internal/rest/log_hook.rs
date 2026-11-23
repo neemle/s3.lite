@@ -4,7 +4,6 @@
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 use crate::prelude::Error;
-use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use std::fmt::Display;
 

@@ -7,10 +7,6 @@ use crate::internal::kms::kms::{
     CreateKeyRequest, DEFAULT_LATENCY_BUCKETS, DecryptRequest, GenerateKeyRequest, KMS,
     ListRequest, MACRequest,
 };
-use base64::Engine as _;
-use crate::internal::kms::conn::Conn as Kms;
-use rand::TryRng as _;
-use rustls_pki_types::pem::PemObject as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::Deserialize;

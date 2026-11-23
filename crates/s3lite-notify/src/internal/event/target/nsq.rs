@@ -1,11 +1,9 @@
 //! PORT OF go-src/internal/event/target/nsq.go (288 lines)
 #![warn(unused_must_use)]
 use s3lite_logger::internal::store::Store;
-use crate::internal::event::target::outcome;
 use crate::internal::event::target::format::log_message;
 use crate::internal::event::target::mqtt::STORE_PREFIX;
 use crate::internal::event::target::outcome::{deliver_stored, log_unless_offline, not_connected_if_refused};
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};

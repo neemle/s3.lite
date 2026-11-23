@@ -5,7 +5,6 @@ use crate::reloc::hostnet::{
     is_local_host, local_ips_or_fatal, must_get_local_i_ps, must_get_local_ip4,
     must_split_host_port,
 };
-use base64::Engine as _;
 use s3lite_s3client::pkg::set::{StringSet, create_string_set};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering};

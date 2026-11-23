@@ -1,13 +1,10 @@
 //! Bool and Null condition functions (boolfunc.go, nullfunc.go).
-use crate::domain::policy::condition::{key, value};
 use crate::domain::policy::condition::func::Function;
 use crate::domain::policy::condition::key::Key;
 use crate::domain::policy::condition::keynames_gen::AWS_SECURE_TRANSPORT;
 use crate::domain::policy::condition::name::{BOOLEAN, NULL};
 use crate::domain::policy::condition::value::{Value, ValueSet, get_values_by_key, new_value_set};
 use std::collections::HashMap;
-use base64::Engine as _;
-use std::fmt::Write as _;
 
 /// go_parse_bool - strconv.ParseBool.
 pub fn go_parse_bool(text: &str) -> Option<bool> {

@@ -9,24 +9,18 @@ use crate::cmd::storage_rest_client::part_01_storage_resp_body::{
     wait_for_http_response,
 };
 use crate::cmd::storage_rest_client::part_05_impl_storage_rest_client::{Values, erase_reader_lifetime};
-use crate::env::RpcClientHost;
 use s3lite_ports::cmd::healing_tracker::HealingTracker;
-use s3lite_ports::ports::storage::{DeleteVersionOpts, FileSource, NSScannerOpts, StorageAPI, StoragePath};
+use s3lite_ports::ports::storage::{DeleteVersionOpts, FileSource, NSScannerOpts, StoragePath};
 use s3lite_rpc_proto::cmd::{
     NsScannerOptions, NsScannerResp, STORAGE_REST_DISK_ID, STORAGE_REST_FILE_PATH,
     STORAGE_REST_LENGTH, STORAGE_REST_METHOD_APPEND_FILE, STORAGE_REST_METHOD_CREATE_FILE,
     STORAGE_REST_ORIG_VOLUME, STORAGE_REST_VOLUME,
 };
-use s3lite_types::cmd::{
-    DeleteVersionHandlerParams, DiskInfo, DiskInfoOptions, FileInfo, HTTPRangeSpecMethods,
-    MetadataHandlerParams, UpdateMetadataOpts, VolInfo, endpoint,
-};
+use s3lite_types::cmd::{DeleteVersionHandlerParams, DiskInfo, DiskInfoOptions, FileInfo, MetadataHandlerParams, UpdateMetadataOpts, VolInfo};
 use s3lite_types::cmd::endpoint::Endpoint;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::reloc::usage_cache::{DataUsageCache, DataUsageEntry};
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;
 use std::sync::Arc;

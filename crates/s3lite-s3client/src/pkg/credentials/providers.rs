@@ -11,9 +11,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 
-use crate::pkg::credentials::credentials;
 use crate::pkg::credentials::credentials::{Provider, Value};
-use base64::Engine as _;
 use crate::types::ErrorResponse;
 use crate::xml;
 

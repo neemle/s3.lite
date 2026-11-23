@@ -4,7 +4,6 @@ use crate::metrics::sorted;
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use base64::Engine as _;
 use std::time::SystemTime;
 
 // RPCMetrics contains metrics for RPC operations.

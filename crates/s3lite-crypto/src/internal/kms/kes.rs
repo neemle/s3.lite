@@ -6,10 +6,6 @@ use crate::internal::kms::errors::{
     err_decryption_failed, err_key_creation_failed, err_key_generation_failed,
 };
 use crate::internal::kms::kms::{CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest, MACRequest};
-use base64::Engine as _;
-use crate::internal::kms::conn::Conn as Kms;
-use rand::TryRng as _;
-use rustls_pki_types::pem::PemObject as _;
 use crate::prelude::Result;
 use std::collections::HashMap;
 use std::sync::Arc;

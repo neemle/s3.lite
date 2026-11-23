@@ -22,7 +22,6 @@ use crate::types::{
     BUCKET_LOOKUP_DNS, BUCKET_LOOKUP_PATH, ClientOptions, DEFAULT_MAX_RETRY, ErrorResponse,
     ObjectInfo, URL, is_network_or_host_down, to_error_response,
 };
-use base64::Engine as _;
 use super::xml;
 
 pub(super) const LIBRARY_VERSION: &str = "7.0.0";

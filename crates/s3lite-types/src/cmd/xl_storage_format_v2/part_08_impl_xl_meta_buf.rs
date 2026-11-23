@@ -9,7 +9,6 @@ use crate::cmd::xl_storage_format_v2::part_03_impl_xl_meta_v2_object::{decode_ve
 use crate::cmd::xl_storage_format_v2::part_06_impl_xl_meta_v2::{FileInfoRequest, requested_version_bytes};
 use crate::cmd::xl_storage_format_v2::part_07_merge_xlv2_versions::XlMetaBuf;
 use crate::prelude::Result;
-use base64::Engine as _;
 
 impl XlMetaBuf {
     /// ToFileInfo converts xlMetaV2 into a common FileInfo datastructure

@@ -5,7 +5,6 @@ use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use std::time::Duration;
-use base64::Engine as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use crossbeam_channel::{bounded, Receiver};

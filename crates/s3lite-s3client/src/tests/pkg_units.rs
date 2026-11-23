@@ -1,7 +1,6 @@
 //! Small units of the helper packages and the data types: string sets, encryption descriptors, tags, options, URLs,
 //! transports, credentials of the signer.
 use crate::pkg::encrypt::{ServerSide, new_sse, new_ssec, new_ssekms};
-use base64::Engine as _;
 use crate::pkg::set::{StringSet, create_string_set};
 use crate::pkg::tags::{Tag, TagSet, Tags, parse_bucket_xml, parse_object_tags, parse_text};
 use crate::{GetObjectOptions, IntoClientTransport, TransportHandle, URL};

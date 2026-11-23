@@ -6,11 +6,10 @@ use crate::cmd::os_unix::global_sync;
 use crate::cmd::xl_storage::part_01_null_version_id::{XL_STORAGE_FORMAT_FILE_BACKUP, XlStorage, check_path_length};
 use crate::cmd::xl_storage::part_08_impl_read_send_file_reader::WriteSpec;
 use crate::cmd::xl_storage_disk_id_check::disk_health_check_ok;
-use crate::host::XlStorageHost;
 use crate::support::{context_canceled, storage_log_once_if};
 use s3lite_kernel::domain::kernel::objnames::{SLASH_PATH_SEPARATOR, SLASH_SEPARATOR, retain_slash};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use s3lite_ports::ports::storage::{RenameMove, StorageAPI};
+use s3lite_ports::ports::storage::RenameMove;
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::{
     FileInfo, LEGACY_DATA_DIR, RenameDataResp, RenameOptions, XlMetaV1Object, XlMetaV2,
@@ -18,7 +17,6 @@ use s3lite_types::cmd::{
 };
 use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
 use s3lite_types::reloc::xl_consts::{NULL_VERSION_ID, XL_STORAGE_FORMAT_FILE};
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;

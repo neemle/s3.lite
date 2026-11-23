@@ -4,7 +4,6 @@
 //! `the notification hub` are still concrete structs of `s3lite-rpc-client` / the root crate, not traits.
 use crate::cmd::{BucketOptions, DeleteBucketOptions, MakeBucketOptions};
 use crate::prelude::Result;
-use base64::Engine as _;
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
 use s3lite_admin_types as admin_types;

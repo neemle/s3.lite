@@ -1,14 +1,9 @@
 //! PORT OF go-src/internal/config/certs.go (114 lines)
 #![warn(unused_must_use)]
 use rustls::pki_types::pem::PemObject as _;
-use crate::internal::config::certs;
-use crate::internal::config::config::error;
 use crate::internal::config::errors::{
     err_tls_no_password, err_tls_read_error, err_tls_unexpected_data, err_tls_wrong_password,
 };
-use crate::internal::config::errors_utils::Err;
-use base64::Engine as _;
-use rustls::pki_types::pem::PemObject as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 

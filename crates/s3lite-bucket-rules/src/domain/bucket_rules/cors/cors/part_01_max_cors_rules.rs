@@ -2,7 +2,6 @@
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use base64::Engine as _;
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use std::io::{BufReader, Read};

@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use std::sync::Arc;
 use std::time::Duration;
-use base64::Engine as _;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 pub const DYNAMIC_TIMEOUT_INCREASE_THRESHOLD_PCT: f64 = 0.33; // Upper threshold for failures in order to increase timeout

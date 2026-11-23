@@ -5,7 +5,6 @@ use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
-use base64::Engine as _;
 use super::users::{ser_go_time, str_newtype};
 use super::{Credentials, LatencyStat};
 

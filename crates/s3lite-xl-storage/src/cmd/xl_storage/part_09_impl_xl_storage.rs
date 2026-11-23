@@ -7,7 +7,6 @@ use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, has_suffix};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::cmd::{CheckPartsResp, DeleteOptions, FileInfo, is_sys_err_not_empty, os_is_not_exist};
 use s3lite_types::cmd::storage_errors::StorageError;
-use base64::Engine as _;
 use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;

@@ -4,7 +4,6 @@ use crate::prelude::{Error, Result};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
-use base64::Engine as _;
 use std::io::Read;
 use std::sync::atomic::{AtomicI32, AtomicI64};
 use tokio_util::sync::CancellationToken;

@@ -3,7 +3,6 @@ use crate::cmd::xl_storage_format_v2::{
     DELETE_TYPE, OBJECT_TYPE, XL_FLAG_FREE_VERSION, XlMetaV2ShallowVersion, XlMetaV2VersionHeader,
     count_xlv2_versions, merge_xlv2_versions, single_null_version_streams,
 };
-use base64::Engine as _;
 
 type Stream = Vec<XlMetaV2ShallowVersion>;
 

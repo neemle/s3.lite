@@ -19,7 +19,6 @@ use crate::reloc::replication::{
 use crate::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use std::collections::HashMap;
-use base64::Engine as _;
 use s3lite_sio as sio;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;

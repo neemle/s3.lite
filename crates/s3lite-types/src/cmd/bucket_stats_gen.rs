@@ -7,7 +7,6 @@ use crate::cmd::bucket_stats::{
 };
 use crate::prelude::Result;
 use crate::reloc::usage_cache::msgp;
-use base64::Engine as _;
 
 impl BucketReplicationStat {
     /// EncodeMsg appends the encoding (it cannot fail)

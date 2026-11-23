@@ -8,7 +8,6 @@ use s3lite_rpc_proto::cmd::{
     PEER_REST_METHOD_DRIVE_SPEED_TEST, PEER_REST_METHOD_GET_REPLICATION_MRF,
     PEER_REST_METHOD_NETPERF,
 };
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;

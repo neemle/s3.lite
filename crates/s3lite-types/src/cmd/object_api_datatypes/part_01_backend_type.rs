@@ -8,7 +8,6 @@ use crate::reloc::usage_cache::{TierStats, msgp};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use base64::Engine as _;
 use chrono::Utc;
 use crate::internal::bucket::replication;
 use crate::internal::hash;

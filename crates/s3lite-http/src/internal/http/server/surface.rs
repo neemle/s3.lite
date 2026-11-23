@@ -6,11 +6,9 @@
 //! the S3 listener except the [`ConnMeta`] request extension that carries the connection facts (peer address, TLS
 //! state, connection context, protocol upgrade).
 use anyhow::anyhow;
-use crate::internal::http::headers;
-use crate::internal::http::front::FrontService;
 use crate::internal::http::server::{
     ConnInfo, GuardedBody, ReqGuard, RespBody, SharedIncoming, drain_request_body,
-    http_err_server_closed, surface,
+    http_err_server_closed,
 };
 use crate::internal::http::server::upgrade::{UpgradeSlot, UpgradedConn};
 use crate::prelude::Result;
@@ -18,8 +16,6 @@ use s3lite_ctx::Ctx;
 use s3lite_tlskit::peer::TlsConnInfo;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
-use base64::Engine as _;
-use http_body_util::BodyExt as _;
 use crate::internal::handlers::SourceTrust;
 use axum::body::Body;
 use futures::TryStreamExt;

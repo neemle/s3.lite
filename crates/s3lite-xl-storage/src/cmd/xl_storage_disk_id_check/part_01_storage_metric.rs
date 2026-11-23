@@ -1,11 +1,8 @@
 use crate::cmd::xl_storage::XlStorage;
 use crate::cmd::xl_storage_disk_id_check::part_02_impl_xl_storage_disk_id_check::DiskHealthTracker;
-use crate::host::XlStorageHost;
-use s3lite_types::cmd::{DiskInfo, DiskMetrics};
+use s3lite_types::cmd::DiskMetrics;
 use s3lite_types::domain::types::last_minute::{AccElem, LastMinuteLatency};
 use s3lite_types::reloc::misc::EMPTY_DISK_ID;
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use std::time::Duration;

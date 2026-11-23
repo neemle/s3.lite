@@ -5,7 +5,6 @@ use s3lite_ctx::Ctx;
 use crate::internal::event::target::format::log_message;
 use crate::internal::event::target::mqtt::STORE_PREFIX;
 use crate::internal::event::target::outcome::{deliver_stored, is_offline_error, not_connected_if_refused};
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};

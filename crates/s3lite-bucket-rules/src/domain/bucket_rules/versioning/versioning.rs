@@ -1,8 +1,6 @@
 //! PORT OF go-src/internal/bucket/versioning/versioning.go (167 lines)
 #![warn(unused_must_use)]
-use crate::domain::bucket_rules::versioning::{error, versioning};
 use crate::domain::bucket_rules::versioning::error::{err_clone, errorf};
-use base64::Engine as _;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 

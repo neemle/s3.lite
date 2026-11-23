@@ -4,7 +4,6 @@ use crate::cmd::endpoint_ellipses::{
     PoolArgs, build_disks_layout_from_conf_file, get_all_sets, get_divisible_size, get_set_indexes,
     get_total_sizes, merge_disks_layout_from_args, parse_endpoint_set,
 };
-use base64::Engine as _;
 use crate::reloc::layout::{DisksLayout, PoolDisksLayout, ServerCtxt};
 use s3lite_kernel::domain::kernel::ellipses;
 

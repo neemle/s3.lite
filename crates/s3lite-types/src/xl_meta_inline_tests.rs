@@ -1,6 +1,5 @@
 //! The inline data of an xl.meta: the small objects whose content is stored next to the metadata, as key/value pairs.
 use crate::cmd::xl_storage_meta_inline::XlMetaInlineData;
-use base64::Engine as _;
 
 fn data_of(entries: &[(&str, &[u8])]) -> XlMetaInlineData {
     let mut data = XlMetaInlineData::default();

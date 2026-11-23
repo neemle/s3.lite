@@ -1,8 +1,6 @@
 //! PORT OF go-src/internal/pubsub/pubsub.go (196 lines)
 #![warn(unused_must_use)]
-use crate::domain::kernel::pubsub::mask;
 use crate::domain::kernel::pubsub::mask::{Mask, Maskable};
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::Serialize;

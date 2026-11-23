@@ -3,7 +3,6 @@ use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::collections::HashMap;
 use std::time::Duration;
-use base64::Engine as _;
 use crate::internal::event;
 use crate::internal::store;
 use crate::internal::event::target::elasticsearch::part_01_ctx::{Ctx, ElasticsearchArgs, EsClientV7, es_block};

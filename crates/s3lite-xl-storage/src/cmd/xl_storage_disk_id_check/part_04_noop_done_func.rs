@@ -5,24 +5,15 @@ use crate::cmd::xl_storage_disk_id_check::part_01_storage_metric::{XlStorageDisk
 use crate::cmd::xl_storage_disk_id_check::part_02_impl_xl_storage_disk_id_check::{
     AsyncReadToRead, ReadToAsyncRead, RenameMovePaths, no_size,
 };
-use crate::host::{NsScanRequest, XlStorageHost};
+use crate::host::NsScanRequest;
 use crate::support::{context_canceled, erase_writer_lifetime};
 use s3lite_ports::cmd::healing_tracker::HealingTracker;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::{
-    DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StorageAPI, StoragePath,
-    VersionLoc,
-};
-use s3lite_types::cmd::{
-    CheckPartsResp, DeleteOptions, DiskInfo, DiskInfoOptions, FileInfo, FileInfoVersions,
-    HTTPRangeSpecMethods, ObjectPartInfo, RawFileInfo, RenameDataResp, RenameOptions, StatInfo,
-    UpdateMetadataOpts, VolInfo, endpoint,
-};
+use s3lite_ports::ports::storage::{DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StoragePath, VersionLoc};
+use s3lite_types::cmd::{CheckPartsResp, DeleteOptions, DiskInfo, DiskInfoOptions, FileInfo, FileInfoVersions, ObjectPartInfo, RawFileInfo, RenameDataResp, RenameOptions, StatInfo, UpdateMetadataOpts, VolInfo};
 use s3lite_types::cmd::endpoint::Endpoint;
 use s3lite_types::reloc::erasure::{BitrotVerifier, WalkDirOptions};
 use s3lite_types::reloc::usage_cache::DataUsageCache;
 use s3lite_types::reloc::xl_consts::ReadOptions;
-use base64::Engine as _;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use s3lite_ctx::Ctx;

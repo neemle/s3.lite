@@ -8,4 +8,3 @@ mod part_04_int_arith_op;
 pub use part_01_err_arith_mismatched_types::*;
 pub(crate) use part_02_impl_value::*;
 pub(crate) use part_03_infer_types_for_cmp::*;
-pub(crate) use part_04_int_arith_op::*;

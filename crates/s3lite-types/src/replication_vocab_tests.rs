@@ -5,9 +5,6 @@ use crate::cmd::bucket_stats::{
     new_bucket_replication_stats,
 };
 use crate::cmd::bucket_stats_gen::r_metric_name_marshal_msg;
-use crate::cmd::endpoint_ellipses::EndpointsListExt;
-use crate::cmd::httprange::HTTPRangeSpecMethods;
-use base64::Engine as _;
 use crate::reloc::replication::{
     ActiveWorkerStat, BETA, DEFAULT_WINDOW_SIZE, InQueueMetric, MIN_LARGE_OBJ_SIZE, QStat,
     RunningStat, XferStats, calc_avg, exponential_moving_average, new_rate_measurement, new_sma,

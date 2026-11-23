@@ -4,7 +4,6 @@ use crate::domain::types::last_minute::{
     SIZE_LAST_ELEM_MARKER, SIZE_LESS_THAN10_MI_B, SIZE_LESS_THAN1_KI_B, size_tag_to_string,
     size_to_tag,
 };
-use base64::Engine as _;
 use std::time::Duration;
 
 fn element(total: i64, size: i64, n: i64) -> AccElem {

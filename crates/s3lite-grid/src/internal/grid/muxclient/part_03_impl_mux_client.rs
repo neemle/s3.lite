@@ -5,7 +5,6 @@ use crate::internal::grid::handlers::RemoteErr;
 use crate::internal::grid::msg::PongMsg;
 use crate::internal::grid::muxclient::part_01_chan_tx::{MuxClient, MuxClientResp, Response};
 use s3lite_types::cmd::byte_pool::put_byte_buffer;
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Error;
 use std::sync::atomic::Ordering;

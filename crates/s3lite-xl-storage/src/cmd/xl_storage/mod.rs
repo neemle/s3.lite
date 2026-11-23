@@ -14,9 +14,7 @@ mod part_10_impl_xl_storage;
 mod part_11_impl_xl_storage;
 mod part_12_impl_xl_storage;
 pub use part_01_null_version_id::*;
-pub(crate) use part_02_new_xl_storage_inner::*;
 pub(crate) use part_06_impl_xl_storage::*;
-pub(crate) use part_07_impl_xl_storage::*;
 pub(crate) use part_08_impl_read_send_file_reader::*;
 pub use part_12_impl_xl_storage::*;
 

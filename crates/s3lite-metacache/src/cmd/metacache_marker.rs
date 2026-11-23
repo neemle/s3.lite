@@ -3,7 +3,6 @@
 use crate::cmd::metacache_set::ListPathOptions;
 use crate::cmd::support::bug_log_if;
 use s3lite_types::reloc::misc::must_get_uuid;
-use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_ctx::Ctx;
 

@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/bucket/lifecycle/and.go (105 lines)
 #![warn(unused_must_use)]
-use crate::internal::bucket::lifecycle::tag;
 use crate::internal::bucket::lifecycle::error::{
     XmlDecoder, XmlEncoder, XmlMarshaler, XmlName, XmlStartElement, XmlUnmarshaler, errorf,
     xml_start,
@@ -8,8 +7,6 @@ use crate::internal::bucket::lifecycle::error::{
 use crate::internal::bucket::lifecycle::lifecycle::err_xml_not_well_formed;
 use crate::internal::bucket::lifecycle::prefix::Prefix;
 use crate::internal::bucket::lifecycle::tag::Tag;
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;

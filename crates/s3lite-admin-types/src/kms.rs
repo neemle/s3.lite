@@ -3,7 +3,6 @@
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use base64::Engine as _;
 
 /// KMSStatus contains various informations about
 /// the KMS connected to a s3.lite server - like

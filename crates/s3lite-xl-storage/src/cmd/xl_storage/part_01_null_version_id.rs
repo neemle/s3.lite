@@ -6,13 +6,11 @@ use crate::cmd::xl_storage::part_02_new_xl_storage_inner::{new_xl_storage_disk_i
 use crate::host::XlStorageHost;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;
-use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::{DiskInfo, os_is_not_exist};
 use s3lite_types::cmd::endpoint::Endpoint;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::typed_errors::RequestError;
-use base64::Engine as _;
 use crate::prelude::Result;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use std::sync::Arc;

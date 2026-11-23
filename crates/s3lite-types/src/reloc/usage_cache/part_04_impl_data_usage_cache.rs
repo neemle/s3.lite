@@ -3,7 +3,6 @@ use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use base64::Engine as _;
 use std::io::{Read, Write};
 use s3lite_kernel::domain::kernel::pathx;
 use crate::reloc::usage_cache::msgp;

@@ -3,8 +3,9 @@
 // JSON shape.
 use s3lite_time::Timestamp;
 use crate::info::part_02_impl_timed_action::{SysErrors, SysService, SysServices, TimeInfo};
-use crate::info::part_03_sys_config::{CPUFreqStats, NetInfo, NetSettings, Partition, Partitions, SysConfig, get_cp_us};
-use base64::Engine as _;
+use crate::info::part_03_sys_config::{CPUFreqStats, NetInfo, NetSettings, Partition, Partitions, SysConfig};
+#[cfg(test)]
+use crate::info::part_03_sys_config::get_cp_us;
 use super::sysroot::sys_path;
 
 type Res<T> = std::result::Result<T, String>;

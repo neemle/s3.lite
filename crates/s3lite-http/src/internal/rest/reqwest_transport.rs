@@ -3,7 +3,6 @@
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 use crate::internal::rest::client::{HttpRequest, HttpResponse, NopCloser, RoundTripper};
-use base64::Engine as _;
 use crate::prelude::Result;
 
 #[async_trait::async_trait]

@@ -5,13 +5,11 @@ use crate::internal::s3select::errors::{
 };
 use crate::internal::s3select::message::BytesBuffer;
 use crate::internal::s3select::select::part_03_impl_s3_select::ReadSeekCloser;
-use base64::Engine as _;
 use serde::de::Error as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::Deserialize;
 use std::sync::LazyLock;
-use serde::de::Error as _;
 use crate::internal::bpool;
 use crate::internal::config;
 use crate::internal::s3select::csv;

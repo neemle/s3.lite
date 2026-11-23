@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
-use base64::Engine as _;
 
 pub const DEFAULT_TTL: u32 = 30;
 

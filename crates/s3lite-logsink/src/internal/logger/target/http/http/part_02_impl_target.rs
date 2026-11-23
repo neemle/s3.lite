@@ -3,7 +3,6 @@ use s3lite_ctx::Ctx;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
-use base64::Engine as _;
 use std::sync::atomic::Ordering;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;

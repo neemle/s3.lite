@@ -2,15 +2,9 @@
 #![warn(unused_must_use)]
 use hmac::KeyInit as _;
 use rand::TryRng as _;
-use crate::internal::crypto::key;
 use crate::internal::crypto::error::{SseError, errorf};
 use crate::internal::crypto::metadata::is_e_tag_sealed;
 use crate::internal::crypto::sse::{INSECURE_SEAL_ALGORITHM, SEAL_ALGORITHM};
-use base64::Engine as _;
-use sha2::Digest as _;
-use crate::internal::crypto::sse::Type as _;
-use hmac::KeyInit as _;
-use rand::TryRng as _;
 use crate::domain::kernel::global_context::GLOBAL_CONTEXT;
 use anyhow::anyhow;
 use crate::prelude::Result;

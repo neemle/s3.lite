@@ -7,7 +7,6 @@ use crate::reloc::erasure::{
     HighwayBitrot, SHA256, TIME_SENTINEL1970, WalkDirOptions, bitrot_shard_file_size,
     bitrot_verify, multipart_upload_time,
 };
-use base64::Engine as _;
 use digest::DynDigest;
 use s3lite_logger::internal::logger;
 use std::io::Cursor;

@@ -11,7 +11,6 @@ use crate::reloc::replication::{
 };
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3lite_kernel::domain::kernel::metaprefix::to_logical;
-use base64::Engine as _;
 use std::collections::HashMap;
 
 /// deleteMarkerMetadata preserves the complete stored marker state during

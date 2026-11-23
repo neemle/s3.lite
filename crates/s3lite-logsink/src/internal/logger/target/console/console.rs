@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
-use base64::Engine as _;
 
 use std::io::Write;
 

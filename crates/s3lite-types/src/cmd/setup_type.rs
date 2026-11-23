@@ -1,8 +1,6 @@
 //! PORT OF go-src/cmd/setup-type.go (53 lines)
 #![warn(unused_must_use)]
-use crate::cmd::httprange::HTTPRangeSpecMethods;
 use serde::{Deserialize, Serialize};
-use base64::Engine as _;
 
 // The server modes (moved from `cmd::globals`, which re-exports them): the text a `SetupType` prints as.
 pub const GLOBAL_SRV_MODE_FS: &str = "mode-server-fs";

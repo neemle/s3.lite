@@ -14,7 +14,6 @@ use s3lite_ports::ports::object::{
     BucketPrefix, CopyPartSpec, CopySpec, ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs,
     ListVersionsArgs, ObjectLayer, ObjectRef, PartRef, PartsPage, ReadRequest, UploadRef,
 };
-use base64::Engine as _;
 use s3lite_ports::ports::locking::RWLocker;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_services::admin_types;

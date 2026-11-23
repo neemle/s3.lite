@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/grid/grid.go (243 lines)
 #![warn(unused_must_use)]
-use crate::internal::grid::{connection, stream};
 use crate::internal::grid::connection::{
     ContextDialer, DEFAULT_DIAL_TIMEOUT, MAX_DEADLINE, READ_BUFFER_SIZE, WRITE_BUFFER_SIZE, wsutil,
 };
@@ -8,7 +7,6 @@ use crate::internal::grid::handlers::RemoteErr;
 use crate::internal::grid::manager::{AuthFn, ROUTE_PATH};
 use crate::internal::grid::wshandshake::{WsTarget, ws_client_handshake, ws_parse_url};
 use s3lite_ctx::Ctx;
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;

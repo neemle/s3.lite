@@ -1,11 +1,9 @@
 //! PORT OF go-src/internal/handlers/forwarder.go (234 lines)
 #![warn(unused_must_use)]
-use crate::internal::handlers::forwarder;
 use crate::internal::handlers::proxy::{
     FORWARDED, RemoteAddr, SourceReq, SourceTrust, TlsInfo, X_FORWARDED_HOST, X_FORWARDED_PORT,
     X_FORWARDED_PROTO, X_REAL_IP, has_tls, net_split_host_port, req_host, trusts_forwarded_headers,
 };
-use base64::Engine as _;
 use bytes::Bytes;
 use crate::prelude::Error;
 use std::sync::Arc;

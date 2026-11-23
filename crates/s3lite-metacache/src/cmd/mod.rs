@@ -5,13 +5,7 @@
 
 // Names the stems of this crate used to get from sibling stems of `cmd` that live in lower crates (private `use`:
 // visible to the child modules through their `use super::*`, not re-exported).
-use base64::Engine as _;
-use s3lite_msgp as msgp;
-use s3lite_kernel::domain::kernel::pathjoin::path_join;
 
-use crate::host::{DefaultMetacacheHost, DeleteAllSupport, MetacacheHost};
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use crate::peer::MetacachePeerRef;
 
 mod support;
 pub mod metacache;

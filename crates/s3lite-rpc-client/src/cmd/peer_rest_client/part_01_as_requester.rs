@@ -2,10 +2,7 @@
 use crate::cmd::storage_rest_client::is_network_error;
 use crate::env::{RpcClientHost, internode_transport};
 use crate::logging::bug_log_if;
-use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_rpc_proto::cmd::{PEER_REST_METHOD_HEALTH, PEER_REST_PATH};
-use s3lite_types::cmd::HTTPRangeSpecMethods;
-use base64::Engine as _;
 use anyhow::anyhow;
 use std::collections::HashMap;
 use std::sync::Arc;

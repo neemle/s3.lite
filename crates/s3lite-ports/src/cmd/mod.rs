@@ -5,9 +5,6 @@
 
 // Names the stems of this crate used to get from sibling stems of `cmd` that live in lower crates (private `use`:
 // visible to the child modules through their `use super::*`, not re-exported).
-use base64::Engine as _;
-use s3lite_msgp as msgp;
-use s3lite_kernel::domain::kernel::pathjoin::path_join;
 
 pub(crate) mod background_newdisks_heal_ops_gen;
 pub mod engine_vocab;

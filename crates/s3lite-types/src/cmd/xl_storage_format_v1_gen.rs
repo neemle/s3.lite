@@ -6,7 +6,6 @@ use crate::cmd::xl_storage_format_v1::{
 };
 use crate::prelude::Result;
 use crate::reloc::usage_cache::msgp;
-use base64::Engine as _;
 
 impl ChecksumInfo {
     /// EncodeMsg appends the encoding (it cannot fail)

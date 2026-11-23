@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/bucket/lifecycle/filter.go (270 lines)
 #![warn(unused_must_use)]
-use crate::internal::bucket::lifecycle::{and, tag};
 use crate::internal::bucket::lifecycle::and::And;
 use crate::internal::bucket::lifecycle::error::{
     XmlDecoder, XmlEncoder, XmlMarshaler, XmlName, XmlStartElement, XmlUnmarshaler, errorf,
@@ -9,8 +8,6 @@ use crate::internal::bucket::lifecycle::error::{
 use crate::internal::bucket::lifecycle::lifecycle::err_xml_not_well_formed;
 use crate::internal::bucket::lifecycle::prefix::Prefix;
 use crate::internal::bucket::lifecycle::tag::{Tag, err_unknown_xml_tag};
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

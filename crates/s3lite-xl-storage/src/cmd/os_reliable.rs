@@ -11,7 +11,6 @@ use s3lite_types::cmd::{
 };
 use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
 use s3lite_types::domain::types::typed_errors::RequestError;
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use crate::host::XlStorageHost;

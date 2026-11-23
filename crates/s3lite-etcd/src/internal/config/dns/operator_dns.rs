@@ -3,7 +3,6 @@
 use crate::internal::config::dns::etcd_dns::DnsError;
 use crate::internal::config::dns::store::{ErrBucketConflict, ErrInvalidBucketName, Store};
 use crate::internal::config::dns::types::SrvRecord;
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;

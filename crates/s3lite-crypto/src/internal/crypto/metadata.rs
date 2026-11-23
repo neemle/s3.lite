@@ -1,15 +1,9 @@
 //! PORT OF go-src/internal/crypto/metadata.go (174 lines)
 #![warn(unused_must_use)]
-use crate::internal::crypto::metadata;
 use crate::internal::crypto::sse::Type;
 use crate::internal::crypto::sse_c::SSEC;
 use crate::internal::crypto::sse_kms::S3KMS;
 use crate::internal::crypto::sse_s3::S3;
-use base64::Engine as _;
-use sha2::Digest as _;
-use crate::internal::crypto::sse::Type as _;
-use hmac::KeyInit as _;
-use rand::TryRng as _;
 use std::collections::HashMap;
 use crate::internal::http as xhttp;
 use const_format::concatcp;

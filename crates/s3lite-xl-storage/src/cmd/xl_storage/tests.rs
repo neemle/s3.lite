@@ -11,7 +11,6 @@ use super::super::*;
 use crate::prelude::Error;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use std::sync::Arc;
-use base64::Engine as _;
 use super::*;
 
 fn errno(code: i32) -> Error {

@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use crate::internal::event::errors::ErrInvalidARN;
 use crate::internal::event::targetid::TargetID;
-use base64::Engine as _;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 

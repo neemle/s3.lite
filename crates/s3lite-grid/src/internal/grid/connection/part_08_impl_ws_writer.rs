@@ -2,7 +2,6 @@
 use crate::internal::grid::connection::part_01_grid_err::ws;
 use crate::internal::grid::connection::part_02_wsutil::Connection;
 use crate::internal::grid::connection::part_07_impl_connection::WsWriter;
-use base64::Engine as _;
 
 impl WsWriter {
     // writeMessage writes a message to w without allocations.

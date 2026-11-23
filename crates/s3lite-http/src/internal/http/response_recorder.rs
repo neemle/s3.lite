@@ -1,6 +1,5 @@
 //! What the HTTP statistics read of an answered request: its status and the time to its first byte.
 use std::time::Duration;
-use base64::Engine as _;
 
 // ResponseStats - the status and the time to first byte of a response, as the front service knows them once the answer
 // ended (it builds its replies as values, there is no writer that records into it).

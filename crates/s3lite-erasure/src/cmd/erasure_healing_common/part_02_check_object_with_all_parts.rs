@@ -3,7 +3,6 @@ use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::{CheckPartsResp, FileInfo};
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::erasure::{BitrotStreamSpec, bitrot_verify, conv_part_err_to_int};
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::collections::HashMap;

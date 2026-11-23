@@ -9,7 +9,6 @@ use serde::Deserialize;
 use std::time::Duration;
 
 use crate::kms_go::part_01_api_error::kes::{Client, ConnError};
-use base64::Engine as _;
 use super::ApiError;
 use crate::internal::kms::tls::Certificate;
 

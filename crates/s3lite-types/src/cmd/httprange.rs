@@ -4,7 +4,6 @@ use anyhow::anyhow;
 use crate::cmd::object_api_errors::InvalidRange;
 use crate::domain::types::typed_errors::RequestError;
 use crate::prelude::Result;
-use base64::Engine as _;
 
 pub(crate) const BYTE_RANGE_PREFIX: &str = "bytes=";
 

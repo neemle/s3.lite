@@ -9,7 +9,6 @@ use crate::info::is_zero_u64;
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use base64::Engine as _;
 use std::time::Duration as StdDuration;
 use crate::info::part_01_macro_static_str_newtype::{
     Buckets, DeleteMarkers, ErasureBackend, Objects, Services, TimedAction, Usage, Versions,

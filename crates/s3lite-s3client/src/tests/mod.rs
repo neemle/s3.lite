@@ -34,7 +34,6 @@ mod types;
 
 use s3lite_time::Timestamp;
 use crate::client::{check_part_number, drop_kms_key_for_amazon, optimal_part_info};
-use base64::Engine as _;
 use crate::pkg::credentials;
 use crate::request::{
     ClientInner, ReqMeta, Signing, canonical_header_key, check_bucket, check_object,

@@ -4,9 +4,7 @@
 //! `GetObjectReader` carries the `ObjectInfo` of what it reads (the type lives in this crate since W3 phase 2).
 #![warn(unused_must_use)]
 use crate::cmd::ObjectInfo;
-use anyhow::anyhow;
 use crate::prelude::Result;
-use base64::Engine as _;
 use rand::Rng;
 use s3lite_crypto::internal::crypto;
 use tokio::io::{AsyncRead, ReadBuf};

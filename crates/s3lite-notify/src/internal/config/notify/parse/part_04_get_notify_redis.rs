@@ -3,7 +3,6 @@ use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;
 use std::sync::Arc;
-use base64::Engine as _;
 use std::sync::LazyLock;
 use crate::internal::config;
 use crate::internal::config::KVS;

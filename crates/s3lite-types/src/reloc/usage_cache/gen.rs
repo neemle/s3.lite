@@ -11,7 +11,6 @@ use crate::reloc::usage_cache::part_01_data_usage_hash::{
 };
 use crate::reloc::usage_cache::part_04_impl_data_usage_cache::{CurrentScannerCycle, DataUsageHashMap};
 use std::collections::HashMap;
-use base64::Engine as _;
 use crate::reloc::msgp_read::{read_field, read_map_fields};
 
 // Decoding helpers shared by the UnmarshalMsg bodies below.

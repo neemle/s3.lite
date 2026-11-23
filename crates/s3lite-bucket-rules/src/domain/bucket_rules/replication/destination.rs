@@ -1,8 +1,6 @@
 //! PORT OF go-src/internal/bucket/replication/destination.go (136 lines)
 #![warn(unused_must_use)]
-use crate::domain::bucket_rules::replication::destination;
 use crate::domain::bucket_rules::replication::error::errorf;
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};

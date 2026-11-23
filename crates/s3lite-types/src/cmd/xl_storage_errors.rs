@@ -1,8 +1,6 @@
 //! PORT OF go-src/cmd/xl-storage-errors.go (141 lines)
 #![warn(unused_must_use)]
-use anyhow::anyhow;
 use crate::reloc::misc::is_link_error;
-use base64::Engine as _;
 
 // errors.Is(err, syscall.Errno) / errors.As(err, &pathErr) helpers (Go stdlib semantics)
 fn errno_is(err: &anyhow::Error, errno: i32) -> bool {

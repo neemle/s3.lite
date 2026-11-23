@@ -7,7 +7,6 @@
 use crate::internal::ioutil::{IoCloser, IoWriter};
 use crate::prelude::Result;
 use std::sync::Arc;
-use base64::Engine as _;
 use parking_lot::{Condvar, Mutex};
 use std::collections::VecDeque;
 

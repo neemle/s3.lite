@@ -2,7 +2,6 @@
 use s3lite_ctx::Ctx;
 use std::collections::HashMap;
 use std::sync::Arc;
-use base64::Engine as _;
 use std::sync::atomic::AtomicI64;
 use parking_lot::RwLock as PlRwLock;
 use crate::internal::event::targetlist::part_01_log_subsys::{AsyncEvent, MAX_CONCURRENT_ASYNC_SEND, TargetList};

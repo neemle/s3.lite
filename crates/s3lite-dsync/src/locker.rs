@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/dsync/locker.go (67 lines)
 #![warn(unused_must_use)]
-use crate::drwmutex::force_unlock;
 use crate::lock_args::LockArgs;
 use crate::prelude::Result;
 

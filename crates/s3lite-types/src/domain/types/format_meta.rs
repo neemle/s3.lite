@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/format-meta.go (52 lines)
 #![warn(unused_must_use)]
 use serde::{Deserialize, Serialize};
-use base64::Engine as _;
 
 // Format related consts
 // Format config file carries backend format specific details.

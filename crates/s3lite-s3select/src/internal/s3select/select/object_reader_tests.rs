@@ -3,7 +3,6 @@ use super::*;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::sync::Arc;
-use base64::Engine as _;
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicUsize, Ordering};

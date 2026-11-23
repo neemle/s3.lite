@@ -12,7 +12,6 @@ mod part_08_impl_xl_meta_buf;
 pub use part_01_xl_header::*;
 pub use part_02_impl_xl_meta_v2_version_header::*;
 pub use part_03_impl_xl_meta_v2_object::*;
-pub(crate) use part_04_impl_xl_meta_v2::*;
 pub(crate) use part_05_impl_xl_meta_v2::*;
 pub use part_06_impl_xl_meta_v2::*;
 pub use part_07_merge_xlv2_versions::*;

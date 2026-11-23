@@ -3,7 +3,6 @@ use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
-use base64::Engine as _;
 use crate::pkg::net as xnet;
 use std::path::Path;
 

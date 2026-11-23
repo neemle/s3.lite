@@ -2,13 +2,11 @@
 use anyhow::anyhow;
 use crate::cmd::endpoint::env::EndpointCtx;
 use crate::cmd::endpoint::part_02_impl_endpoint_server_pools::Endpoints;
-use crate::cmd::httprange::HTTPRangeSpecMethods;
 use crate::prelude::Result;
 use crate::reloc::hostnet::is_local_host;
 use s3lite_kernel::domain::kernel::hostaddr::is_host_ip;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use std::sync::Arc;
-use base64::Engine as _;
 use std::ops::Deref;
 use crate::domain::kernel::net;
 use crate::domain::kernel::roundtrip::RoundTripper;

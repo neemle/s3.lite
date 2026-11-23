@@ -3,7 +3,6 @@
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use base64::Engine as _;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

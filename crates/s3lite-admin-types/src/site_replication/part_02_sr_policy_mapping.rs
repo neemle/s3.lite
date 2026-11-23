@@ -2,7 +2,6 @@
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use base64::Engine as _;
 use super::super::users::{ser_go_time, admin_rawjson, UserInfo, GroupDesc, AddOrUpdateUserReq, GroupAddRemove};
 use crate::site_replication::part_01_site_repl_api_version::{SRBucketInfo, SREntityType, SRStateInfo};
 use crate::gomap::GoMap;

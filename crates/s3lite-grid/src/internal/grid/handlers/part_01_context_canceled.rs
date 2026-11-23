@@ -2,7 +2,6 @@
 use crate::internal::grid::msg::HandlerID;
 use crate::internal::grid::types::NoPayload;
 use s3lite_ctx::Ctx;
-use base64::Engine as _;
 use crate::prelude::Error;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

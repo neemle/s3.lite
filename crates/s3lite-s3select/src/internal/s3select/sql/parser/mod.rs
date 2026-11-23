@@ -6,4 +6,3 @@ mod part_02_sql_lexer;
 mod part_03_grammar;
 pub(crate) use part_01_boolean::*;
 pub(crate) use part_02_sql_lexer::*;
-pub use part_03_grammar::GRAMMAR;

@@ -7,16 +7,13 @@ use crate::cmd::erasure_metadata_utils::{
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::storage::{StorageAPI, StoragePath};
 use s3lite_types::cmd::{
-    DeleteOptions, FileInfo, HTTPRangeSpecMethods, InsufficientReadQuorum, RQErrType,
+    DeleteOptions, FileInfo, InsufficientReadQuorum, RQErrType,
     RQ_INCONSISTENT_META, RQ_INSUFFICIENT_ONLINE_DRIVES,
 };
 use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::domain::types::hasher;
 use s3lite_types::domain::types::erasure_errors::ErasureError;
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
 use s3lite_types::reloc::xl_consts::XL_STORAGE_FORMAT_FILE;
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::collections::HashMap;
 use std::sync::Arc;

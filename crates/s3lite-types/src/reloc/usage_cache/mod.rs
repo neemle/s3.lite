@@ -9,14 +9,9 @@
 #![warn(unused_must_use)]
 // Names that the moved parts used to get from the `cmd` namespace, from the std prelude of the root crate or from
 // sibling stems.
-pub(crate) use crate::prelude::*;
-pub(crate) use s3lite_bucket_rules::internal::bucket::replication;
 pub use s3lite_ctx::Ctx;
 pub(crate) use s3lite_msgp as msgp;
-pub(crate) use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 pub(crate) use s3lite_admin_types as admin_types;
-pub(crate) use s3lite_kernel::domain::kernel::units;
-pub(crate) use std::collections::HashMap;
 
 // cmd::scannerLogIf: logs `err` under the "scanner" subsystem.
 pub(crate) fn scanner_log_if(ctx: &Ctx, error: impl s3lite_logger::internal::logger::AsLogErr, err_kind: &[&str]) {
@@ -36,5 +31,4 @@ mod part_04_impl_data_usage_cache;
 mod r#gen;
 pub use part_00_vocabulary::*;
 pub use part_01_data_usage_hash::*;
-pub(crate) use part_03_impl_size_histogram::*;
 pub use part_04_impl_data_usage_cache::*;

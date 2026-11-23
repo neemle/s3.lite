@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/event/config.go (326 lines)
 #![warn(unused_must_use)]
-use crate::internal::event::config;
 use crate::internal::event::arn::ARN;
 use crate::internal::event::errors::{
     ErrARNNotFound, ErrDuplicateEventName, ErrDuplicateQueueConfiguration, ErrFilterNamePrefix,
@@ -10,7 +9,6 @@ use crate::internal::event::name::Name;
 use crate::internal::event::rules::new_pattern;
 use crate::internal::event::rulesmap::{RulesMap, new_rules_map};
 use crate::internal::event::targetlookup::TargetLookup;
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};

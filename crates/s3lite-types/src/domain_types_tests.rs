@@ -4,7 +4,6 @@ use crate::cmd::object_api_datatypes::{BackendType, GetObjectAttributesResponse}
 use crate::cmd::object_api_datatypes_gen::{backend_type_marshal_msg, backend_type_unmarshal_msg};
 use crate::cmd::storage_datatypes::{DiskInfo, FileInfo, FileInfoVersions, VolInfo};
 use crate::cmd::storage_datatypes_gen::vols_info_unmarshal_msg;
-use base64::Engine as _;
 use crate::domain::types::batch_job_common_types::{
     BatchJobKV, BatchJobRetry, BatchJobSize, BatchJobSizeFilter, BatchJobSnowball, BatchJobYamlErr,
 };

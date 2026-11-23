@@ -5,11 +5,9 @@ use crate::cmd::xl_storage::part_01_null_version_id::{XlStorage, check_path_leng
 use crate::cmd::xl_storage::part_07_impl_xl_storage::common_open_error;
 use crate::cmd::xl_storage_disk_id_check::disk_health_writer;
 use crate::cmd::xl_storage_noatime_supported::READ_MODE;
-use crate::host::XlStorageHost;
 use crate::support::context_canceled;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use s3lite_ports::ports::storage::{StorageAPI, StoragePath};
-use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_ports::ports::storage::StoragePath;
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::{
     CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, CHECK_PART_UNKNOWN,
@@ -19,8 +17,6 @@ use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
 use s3lite_types::domain::types::format_meta::FORMAT_CONFIG_FILE;
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::reloc::misc::must_get_uuid;
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;
 use s3lite_sysio::fsops::{self, oflag};

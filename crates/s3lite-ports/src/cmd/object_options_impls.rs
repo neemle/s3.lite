@@ -3,9 +3,7 @@
 //! options, no engine state).
 #![warn(unused_must_use)]
 use crate::cmd::object_api_interface::{ObjectOptions, TransitionOptions};
-use crate::ports::object::ObjectLayer;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use crate::internal::bucket::replication;

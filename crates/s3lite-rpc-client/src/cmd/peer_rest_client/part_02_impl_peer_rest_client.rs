@@ -10,7 +10,6 @@ use crate::cmd::peer_rest_client::part_00_handlers::{
     SERVER_INFO_RPC,
 };
 use crate::cmd::peer_rest_client::part_01_as_requester::{PeerRESTClient, PeerReachError, as_requester};
-use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_rpc_proto::cmd::{
     PEER_RESTURL, PEER_REST_BUCKET, PEER_REST_GROUP, PEER_REST_IS_GROUP,
     PEER_REST_METHOD_COMMIT_BINARY, PEER_REST_METHOD_DOWNLOAD_PROFILING_DATA,
@@ -18,10 +17,8 @@ use s3lite_rpc_proto::cmd::{
     PEER_REST_POLICY, PEER_REST_PROFILER, PEER_REST_RELEASE_INFO, PEER_REST_SHA256_SUM,
     PEER_REST_USER, PEER_REST_USER_OR_GROUP, PEER_REST_USER_TEMP, PEER_REST_USER_TYPE,
 };
-use s3lite_types::cmd::{BucketStats, BucketStatsMap, HTTPRangeSpecMethods, StorageInfo};
+use s3lite_types::cmd::{BucketStats, BucketStatsMap, StorageInfo};
 use s3lite_types::reloc::iam::IAMUserType;
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;
 use crate::gob;

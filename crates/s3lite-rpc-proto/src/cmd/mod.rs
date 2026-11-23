@@ -5,8 +5,6 @@
 
 // Names that the stems of this crate used to get from sibling stems of `cmd` (private `use`: visible to the child
 // modules through their `use super::*`, not re-exported).
-use s3lite_msgp as msgp;
-use s3lite_kernel::domain::kernel::objnames::{SYS_RESERVED_BUCKET_PATH, SLASH_SEPARATOR};
 
 pub(crate) mod auth_token_error;
 pub(crate) mod lock_rest_server_common;

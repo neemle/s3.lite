@@ -6,8 +6,6 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use std::time::Duration;
-use base64::Engine as _;
-use crate::internal::logger::reqinfo::ReqInfoPtr as _;
 
 use std::sync::LazyLock;
 

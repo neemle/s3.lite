@@ -1,11 +1,7 @@
 //! PORT OF go-src/internal/logger/logrotate.go (239 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use crate::internal::logger::message;
-use crate::internal::logger::console::error;
 use crate::internal::logger::logger::ERROR_KIND;
-use base64::Engine as _;
-use crate::internal::logger::reqinfo::ReqInfoPtr as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;

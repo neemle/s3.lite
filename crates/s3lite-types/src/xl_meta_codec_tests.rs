@@ -8,9 +8,8 @@ use crate::cmd::xl_storage_format_v2::{
     DELETE_TYPE, HIGHWAY_HASH, LEGACY_TYPE, OBJECT_TYPE, REED_SOLOMON, XL_FLAG_INLINE_DATA,
     XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version, XlMetaV2VersionHeader,
 };
-use base64::Engine as _;
 use crate::codec_check_tests::{check_codec, Encoded};
-use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, marker, version_bytes};
+use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, version_bytes};
 use indexmap::IndexMap;
 use s3lite_msgp as msgp;
 use s3lite_time::Timestamp;

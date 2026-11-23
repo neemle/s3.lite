@@ -4,14 +4,10 @@
 mod aggregation;
 pub(crate) use aggregation::*;
 mod analysis;
-pub(crate) use analysis::*;
 mod errors;
-pub(crate) use errors::*;
 mod evaluate;
-pub(crate) use evaluate::*;
 mod funceval;
 mod jsonpath;
-pub(crate) use jsonpath::*;
 mod parser;
 pub(crate) use parser::*;
 mod record;
@@ -19,17 +15,13 @@ pub(crate) use record::*;
 mod statement;
 pub(crate) use statement::*;
 mod stringfuncs;
-pub(crate) use stringfuncs::*;
 mod timestamp_text;
 pub(crate) use timestamp_text::*;
 mod timestampfuncs;
-pub(crate) use timestampfuncs::*;
 mod utils;
-pub(crate) use utils::*;
 mod value;
 pub(crate) use value::*;
 mod value_contrib;
-pub(crate) use value_contrib::*;
 #[cfg(test)]
 mod parser_tests;
 #[cfg(test)]

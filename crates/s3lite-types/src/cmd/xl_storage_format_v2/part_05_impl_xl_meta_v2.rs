@@ -16,7 +16,6 @@ use crate::reloc::erasure::VERSION_PURGE_STATUS_KEY;
 use crate::reloc::replication::{REPLICATION_STATUS, REPLICATION_TIMESTAMP, REPLICA_STATUS, REPLICA_TIMESTAMP};
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
-use base64::Engine as _;
 use s3lite_msgp as msgp;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;

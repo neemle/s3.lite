@@ -1,13 +1,9 @@
 use crate::cmd::xl_storage_disk_id_check::part_01_storage_metric::{XlStorageDiskIDCheck, now_nano};
 use crate::cmd::xl_storage_disk_id_check::part_02_impl_xl_storage_disk_id_check::HealthDiskCtxValue;
-use crate::host::XlStorageHost;
 use crate::support::{context_canceled, storage_log_always_if};
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_types::cmd::{DeleteOptions, HTTPRangeSpecMethods};
+use s3lite_types::cmd::DeleteOptions;
 use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
 use s3lite_types::reloc::misc::must_get_uuid;
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Error;
 use std::sync::Arc;

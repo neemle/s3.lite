@@ -1,11 +1,8 @@
 //! PORT OF go-src/cmd/warm-backend.go (159 lines): the WarmBackend port and the probe that checks a tier's privileges.
 //! `newWarmBackend`, which instantiates the concrete tier adapters, stays in the root crate.
 #![warn(unused_must_use)]
-use crate::ports::storage::StorageAPI;
-use s3lite_types::cmd::{BackendDown, HTTPRangeSpecMethods, is_err_bucket_not_found, is_err_signature_does_not_match};
+use s3lite_types::cmd::{BackendDown, is_err_bucket_not_found, is_err_signature_does_not_match};
 use s3lite_types::reloc::usage::AdminError;
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::Result;
 use std::sync::LazyLock;
 

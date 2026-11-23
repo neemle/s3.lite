@@ -2,10 +2,8 @@
 use crate::cmd::metacache_entries::{MetaCacheEntries, MetaCacheEntry};
 use crate::cmd::metacache_stream::{MetacacheReader, new_metacache_reader};
 use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_types::cmd::HTTPRangeSpecMethods;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::erasure::WalkDirOptions;
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;

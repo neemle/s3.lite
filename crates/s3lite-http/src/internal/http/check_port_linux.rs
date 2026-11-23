@@ -3,8 +3,6 @@
 use crate::internal::http::dial_dnscache::net_join_host_port;
 use crate::internal::http::dial_linux::syscall_setsockopt_string;
 use crate::internal::http::listener::{RawConn, TCPOptions, new_socket, raw_conn_of};
-use base64::Engine as _;
-use http_body_util::BodyExt as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 //go:build linux

@@ -4,7 +4,6 @@ use crate::cmd::iam_cache::IamCache;
 use crate::prelude::Result;
 use std::collections::HashMap;
 use std::sync::Arc;
-use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use s3lite_etcd::cmd::Options;
 use s3lite_types::reloc::iam::{

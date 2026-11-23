@@ -11,7 +11,6 @@ use crate::cmd::storage_datatypes::{
     new_rename_data_inline_handler_params,
 };
 use crate::cmd::xl_storage_format_v1::{ChecksumInfo, ErasureInfo, ObjectPartInfo};
-use base64::Engine as _;
 use crate::internal::bucket::lifecycle;
 use crate::internal::crypto;
 use crate::reloc::erasure::{ERASURE_ALGORITHM, TIER_FVID, X_SRV_DATA_MOV, X_SRV_HEALING};

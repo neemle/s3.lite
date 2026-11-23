@@ -7,7 +7,6 @@ use crate::prelude::Result;
 use crate::reloc::erasure::TIME_SENTINEL1970;
 use crate::reloc::usage_cache::msgp;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
-use base64::Engine as _;
 use xxhash_rust::xxh3;
 
 /// getFileInfoVersions partitions this object's versions such that,

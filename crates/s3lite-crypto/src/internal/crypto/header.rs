@@ -1,17 +1,11 @@
 //! PORT OF go-src/internal/crypto/header.go (84 lines)
 #![warn(unused_must_use)]
-use crate::internal::crypto::key;
 use crate::internal::crypto::error::SseError;
-use crate::internal::crypto::sse::{Type, is_requested};
 use base64::Engine as _;
 use sha2::Digest as _;
-use crate::internal::crypto::sse::Type as _;
-use hmac::KeyInit as _;
-use rand::TryRng as _;
-use anyhow::anyhow;
 use crate::prelude::Result;
 use crate::internal::http as xhttp;
-use md5::{Digest as _, Md5};
+use md5::Md5;
 
 // h.Get(key) (Go: http.Header.Get): the first value of the header; "" if missing (or not visible ASCII).
 pub(crate) fn header_get(headers: &http::HeaderMap, key: &str) -> String {

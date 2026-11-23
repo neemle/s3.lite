@@ -1,5 +1,5 @@
 //! Client construction, presigning, user agent, health check and process wide knobs.
-use crate::tests::common::{client, client_with, constant, core};
+use crate::tests::common::{client, client_with, constant};
 use super::fake::{Fake, Resp};
 use crate::{Options, to_error_response};
 

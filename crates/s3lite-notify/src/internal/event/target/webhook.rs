@@ -2,11 +2,9 @@
 #![warn(unused_must_use)]
 use s3lite_logger::internal::store::Store;
 use s3lite_ctx::Ctx;
-use crate::internal::event::target::outcome;
 use crate::internal::event::target::format::log_message;
 use crate::internal::event::target::mqtt::STORE_PREFIX;
 use crate::internal::event::target::outcome::{deliver_stored, not_connected_if_down};
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};

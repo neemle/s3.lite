@@ -19,7 +19,6 @@
 #![warn(unused_must_use)]
 use super::{ConnectReq, ConnectResp, Message, MuxConnectError, PingMsg, PongMsg, Flags, HandlerID, Op};
 use crate::prelude::Result;
-use base64::Engine as _;
 
 // ---------------------------------------------------------------------------
 // tinylib/msgp primitives (byte slice flavour)

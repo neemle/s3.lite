@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use crate::prelude::Result;
 use serde::Deserialize;
-use base64::Engine as _;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::ops::{Deref, DerefMut};

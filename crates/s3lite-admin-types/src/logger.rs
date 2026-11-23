@@ -2,9 +2,7 @@
 //! madmin-go v3 `logger` package: `logger/log` (console/server log entries) and `logger/audit`
 //! (audit log entries), plus the `LogKind` / `LogMask` helpers from the admin_types root package
 //! (re-exported from `info.rs` so `admin_types::LogMask` resolves through the glob re-exports).
-use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
-use base64::Engine as _;
 
 // ---------------------------------------------------------------------------
 // LogKind / LogMask (admin_types root package)
@@ -140,7 +138,6 @@ pub mod log {
 use s3lite_time::timestamp::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use base64::Engine as _;
     
     
 
@@ -288,7 +285,6 @@ pub mod audit {
     use s3lite_time::timestamp::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use base64::Engine as _;
     
     
 

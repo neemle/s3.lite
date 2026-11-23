@@ -3,7 +3,6 @@ use crate::cmd::metacache_entries::MetaCacheEntry;
 use crate::cmd::metacache_stream::part_01_metacache_stream_version::{
     MetacacheMsgpReader, mcs_io_err, mcs_vre, new_s2_stream_reader,
 };
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::io::Read;

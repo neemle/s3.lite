@@ -5,18 +5,16 @@
 
 // Names the stems of this crate used to get from sibling stems of `cmd` that live in lower crates (private `use`:
 // visible to the child modules through their `use super::*`, not re-exported).
-use s3lite_types::cmd::{DiskInfo, endpoint};
+#[cfg(test)]
+use s3lite_types::cmd::DiskInfo;
+#[cfg(test)]
 use s3lite_types::cmd::endpoint::new_endpoint;
+#[cfg(test)]
 use s3lite_types::cmd::storage_errors::StorageError;
-use base64::Engine as _;
+#[cfg(test)]
 use s3lite_types::domain::types::typed_errors::PeerError;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_sysio::fsmode::FileMode;
-use crate::host::{NsScanRequest, WalkDirWriter, XlStorageHost};
-use s3lite_types::reloc::erasure::WalkDirOptions;
+#[cfg(test)]
+use crate::host::XlStorageHost;
 
 pub(crate) mod is_dir_empty_linux;
 pub(crate) mod os_instrumented;
@@ -33,8 +31,6 @@ pub use is_dir_empty_linux::*;
 pub use os_instrumented::*;
 pub use os_readdir_common::*;
 pub use os_reliable::*;
-pub(crate) use os_rename_linux::*;
-pub(crate) use os_rename_nolinux::*;
 pub use os_unix::*;
 pub use xl_storage::*;
 pub use xl_storage_disk_id_check::*;

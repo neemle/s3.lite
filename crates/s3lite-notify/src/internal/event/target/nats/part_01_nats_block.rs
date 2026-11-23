@@ -3,7 +3,6 @@ use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use base64::Engine as _;
 use crate::internal::event;
 use crate::internal::logger;
 use crate::internal::once;

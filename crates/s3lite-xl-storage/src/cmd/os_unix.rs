@@ -5,8 +5,6 @@ use crate::cmd::os_instrumented::{fetch_stat, mkdir};
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::{is_sys_err_path_not_found, is_sys_err_too_many_symlinks, os_is_exist, os_is_not_exist};
 use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::Result;
 use std::ops::ControlFlow;
 use std::os::unix::ffi::OsStrExt;

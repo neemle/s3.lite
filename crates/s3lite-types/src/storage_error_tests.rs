@@ -10,7 +10,6 @@ use crate::cmd::object_api_errors::{
 use crate::cmd::storage_datatypes::{DeleteOptions, DiskMetrics};
 use crate::cmd::storage_errors::{StorageError, os_err_to_file_err};
 use crate::cmd::xl_storage_errors::is_sys_err_path_not_found;
-use base64::Engine as _;
 use crate::codec_check_tests::codec;
 use crate::domain::types::AccElem;
 use crate::reloc::misc::RenameError;

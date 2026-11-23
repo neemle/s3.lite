@@ -6,7 +6,6 @@ use crate::cmd::erasure_coding::default_byte_pool;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::erasure::{BLAKE2B512, BitrotAlgorithm, HIGHWAY_HASH256, HIGHWAY_HASH256_S, SHA256};
-use base64::Engine as _;
 use anyhow::bail;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;

@@ -8,8 +8,6 @@ use crate::internal::s3select::select::part_01_record_reader::{
     SubInputSerialization, SubOutputSerialization,
 };
 use crate::internal::s3select::select::part_02_scan_range_nilable::{LEGACY_XML_NAME, SubS3Select};
-use base64::Engine as _;
-use serde::de::Error as _;
 use anyhow::{anyhow, Result};
 use crate::internal::s3select::xmldecode::{Decoder, Name, StartElement};
 use crate::internal::s3select::{csv, json, parquet};

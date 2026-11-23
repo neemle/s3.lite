@@ -5,8 +5,6 @@ use s3lite_types::cmd::DiskInfo;
 use s3lite_types::cmd::endpoint::Endpoint;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::typed_errors::PeerError;
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::Result;
 use s3lite_errkit::WireCode;
 use std::sync::Arc;

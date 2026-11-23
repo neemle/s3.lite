@@ -4,8 +4,6 @@ use crate::cmd::endpoint::{
     get_local_peer, get_proxy_endpoint_local_index, get_proxy_endpoints, is_valid_url_endpoint,
     new_endpoint,
 };
-use crate::cmd::httprange::HTTPRangeSpecMethods;
-use base64::Engine as _;
 use s3lite_kernel::domain::kernel::net::parse_host;
 use s3lite_urlkit as url;
 

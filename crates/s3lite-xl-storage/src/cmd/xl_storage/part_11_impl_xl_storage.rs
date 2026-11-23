@@ -9,16 +9,12 @@ use crate::cmd::xl_storage_noatime_supported::READ_MODE;
 use crate::support::{context_canceled, storage_log_once_if};
 use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, has_suffix};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use s3lite_ports::ports::storage::{RenameMove, StorageAPI};
+use s3lite_ports::ports::storage::RenameMove;
 use s3lite_sysio::fsmode::FileMode;
-use s3lite_types::cmd::{
-    CHECK_PART_UNKNOWN, CheckPartsResp, FileInfo, HTTPRangeSpecMethods, ObjectPartInfo, StatInfo,
-    is_sys_err_not_dir, is_sys_err_not_empty, os_is_not_exist,
-};
+use s3lite_types::cmd::{CHECK_PART_UNKNOWN, CheckPartsResp, FileInfo, ObjectPartInfo, StatInfo, is_sys_err_not_dir, is_sys_err_not_empty, os_is_not_exist};
 use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
 use s3lite_types::domain::types::typed_errors::PeerError;
 use s3lite_types::reloc::erasure::{BitrotAlgorithm, BitrotStreamSpec, bitrot_verify, conv_part_err_to_int};
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;

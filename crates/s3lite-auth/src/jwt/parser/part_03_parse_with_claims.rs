@@ -4,8 +4,7 @@ use crate::jwt::parser::part_01_jwtgo::{
     jwtgo,
 };
 use crate::jwt::parser::part_02_standard_claims::{MapClaims, borrow_hasher_bufs};
-use base64::Engine as _;
-use anyhow::{anyhow, bail};
+use anyhow::bail;
 use crate::prelude::Result;
 use base64::Engine;
 

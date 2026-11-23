@@ -3,7 +3,6 @@
 use crate::internal::config::ilm::help::{
     ENV_ILM_EXPIRATION_WORKERS, ENV_ILM_TRANSITION_WORKERS, EXPIRATION_WORKERS, TRANSITION_WORKERS,
 };
-use base64::Engine as _;
 use crate::prelude::Result;
 
 use std::sync::LazyLock;

@@ -7,8 +7,6 @@ use crate::host::{DeleteAllSupport, MetacacheHost};
 use crate::peer::MetacachePeerRef;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;
-use s3lite_ports::ports::object::ObjectLayer;
-use base64::Engine as _;
 use anyhow::anyhow;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

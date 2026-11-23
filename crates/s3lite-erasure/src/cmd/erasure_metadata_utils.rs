@@ -6,7 +6,6 @@ use s3lite_types::cmd::FileInfo;
 use s3lite_types::cmd::storage_errors::{BASE_IGNORED_ERRS, StorageError};
 use s3lite_types::domain::types::erasure_errors::ErasureError;
 use s3lite_types::reloc::xl_consts::ReadOptions;
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Error;
 use std::collections::HashMap;

@@ -3,7 +3,6 @@ use crate::reloc::usage_cache::{
     DATA_USAGE_BUCKET_LEN, DATA_USAGE_VERSION_LEN, SizeHistogram, SizeHistogramV1,
     VersionsHistogram,
 };
-use base64::Engine as _;
 
 const KIB: i64 = 1024;
 const MIB: i64 = 1024 * 1024;

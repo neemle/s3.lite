@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use anyhow::anyhow;
 use crate::prelude::Error;
-use base64::Engine as _;
 use crate::internal::s3select::S3Error;
 
 // Copyright (c) 2015-2021 MinIO, Inc.

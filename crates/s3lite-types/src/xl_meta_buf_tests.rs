@@ -11,7 +11,6 @@ use crate::cmd::xl_storage_format_v2::{
     XlMetaBuf, XlMetaV2, XlMetaV2VersionHeader, is_indexed_meta_v2, read_xl_meta_no_data,
 };
 use crate::cmd::xl_storage_meta_inline::XlMetaInlineData;
-use base64::Engine as _;
 use crate::reloc::erasure::TIME_SENTINEL1970;
 use crate::xl_meta_fixtures_tests::{
     FIRST_DIR, FIRST_VERSION, FREE_VERSION_ID, Faulty, MARKER_VERSION, SECOND_DIR, SECOND_VERSION,

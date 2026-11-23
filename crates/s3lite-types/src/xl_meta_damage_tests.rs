@@ -12,7 +12,6 @@ use crate::cmd::xl_storage_format_v2::{
     XlMetaV2Object, XlMetaV2Version, decode_versions, decode_xl_headers, read_xl_meta_no_data,
 };
 use crate::cmd::xl_storage_meta_prefix::XlMetaSettings;
-use base64::Engine as _;
 use crate::internal::bucket::replication;
 use crate::xl_meta_fixtures_tests::{
     FIRST_DIR, FIRST_VERSION, FREE_VERSION_ID, Faulty, MARKER_VERSION, SECOND_DIR, SECOND_VERSION,

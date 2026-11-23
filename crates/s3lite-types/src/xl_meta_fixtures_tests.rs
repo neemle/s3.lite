@@ -8,7 +8,6 @@ use crate::cmd::xl_storage_format_v2::{
     is_indexed_meta_v2,
 };
 use crate::cmd::xl_storage_meta_inline::XlMetaInlineData;
-use base64::Engine as _;
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3lite_msgp as msgp;
 use s3lite_time::Timestamp;

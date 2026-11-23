@@ -6,14 +6,12 @@ use crate::cmd::storage_rest_client::part_00_handlers::{
 use crate::cmd::storage_rest_client::part_01_storage_resp_body::{
     StorageRESTClient, context_with_timeout, to_storage_err,
 };
-use crate::env::RpcClientHost;
 use s3lite_ports::ports::storage::RenameMove;
 use s3lite_types::cmd::{
     CheckPartsHandlerParams, CheckPartsResp, DeleteBulkReq, DeleteVersionsErrsResp, FileInfo,
     FileInfoVersions, RawFileInfo, ReadPartsReq, ReadPartsResp, RenameDataHandlerParams,
     RenameDataInlineHandlerParams, RenameDataResp, RenameOptions, StatInfo, WriteAllHandlerParams,
 };
-use base64::Engine as _;
 use crate::prelude::Result;
 use std::sync::Arc;
 use parking_lot::Mutex;

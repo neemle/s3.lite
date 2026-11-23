@@ -6,7 +6,6 @@
 //! [`errorCodeMap::ToAPIErrWithRegion`].
 #![warn(unused_must_use)]
 use crate::prelude::Error;
-use base64::Engine as _;
 use std::sync::LazyLock;
 use http::StatusCode;
 use s3lite_xmlio as xml;

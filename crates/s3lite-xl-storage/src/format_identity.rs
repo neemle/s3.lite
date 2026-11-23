@@ -6,7 +6,6 @@
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use base64::Engine as _;
 use s3lite_types::cmd::storage_errors::StorageError;
 
 /// `formatErasureVersionV2DistributionAlgoV1`: the legacy distribution algorithm of format version 2.

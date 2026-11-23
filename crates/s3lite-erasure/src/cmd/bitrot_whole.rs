@@ -7,7 +7,6 @@ use crate::cmd::bitrot::ReadAt;
 use s3lite_ports::ports::storage::{FileSlice, StorageAPI, StoragePath};
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::erasure::BitrotVerifier;
-use base64::Engine as _;
 use crate::prelude::Result;
 use std::sync::Arc;
 use s3lite_ctx::Ctx;

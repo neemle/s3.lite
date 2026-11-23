@@ -26,7 +26,6 @@ use crate::prelude::Result;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use std::sync::Arc;
 use std::time::Duration;
-use base64::Engine as _;
 use s3lite_config::internal::config::{drive, storageclass};
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::pubsub::{self, PubSub};

@@ -3,7 +3,6 @@
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use base64::Engine as _;
 
 use base64::Engine;
 use hmac::{Hmac, Mac};

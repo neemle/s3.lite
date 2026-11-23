@@ -12,7 +12,6 @@ use crate::cmd::xl_storage_format_v2::{
     XL_META_VERSION, XlMetaV2, XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version,
     XlMetaV2VersionHeader,
 };
-use base64::Engine as _;
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX;
 use crate::xl_meta_fixtures_tests::{
     FIRST_DIR, FIRST_VERSION, MARKER_VERSION, encoded, key, object, stored_version, version_bytes,

@@ -14,8 +14,6 @@ use crate::internal::s3select::select::part_03_impl_s3_select::{
     ReadSeekCloser, SharedReadSeekCloser, errors_is_compressor_err, new_limited_read_closer,
     scan_start,
 };
-use base64::Engine as _;
-use serde::de::Error as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use serde::Deserialize;

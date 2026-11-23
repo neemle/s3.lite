@@ -3,7 +3,6 @@ use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::collections::HashMap;
 use std::sync::Arc;
-use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;

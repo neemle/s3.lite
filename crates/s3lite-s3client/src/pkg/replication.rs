@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
-use base64::Engine as _;
 
 // Error is the error type for this module.
 #[derive(Debug, Clone, PartialEq, Eq)]

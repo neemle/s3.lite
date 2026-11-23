@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use base64::Engine as _;
 
 use crate::internal::event::target;
 

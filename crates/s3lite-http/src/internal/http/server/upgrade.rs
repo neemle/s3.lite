@@ -2,8 +2,6 @@
 use crate::internal::http::dial_dnscache::Conn;
 use s3lite_ctx::Ctx;
 use std::sync::Arc;
-use base64::Engine as _;
-use http_body_util::BodyExt as _;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};

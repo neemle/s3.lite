@@ -2,8 +2,6 @@
 use crate::cmd::metacache_entries::{MetaCacheEntries, MetaCacheEntriesSorted, MetaCacheEntry};
 use crate::cmd::metacache_set::part_01_list_path_options::ListPathOptions;
 use crate::cmd::metacache_stream::{MetacacheReader, ReadFilter};
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::Error;
 
 impl MetacacheReader {

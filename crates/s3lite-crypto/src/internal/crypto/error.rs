@@ -1,8 +1,6 @@
 //! PORT OF go-src/internal/crypto/error.go (102 lines)
 #![warn(unused_must_use)]
 use std::sync::Arc;
-use base64::Engine as _;
-use crate::internal::crypto::sse::Type as _;
 
 // Error is the generic type for any error happening during decrypting
 // an object. It indicates that the object itself or its metadata was

@@ -1,8 +1,6 @@
 //! PORT OF go-src/internal/logger/legacy.go (74 lines)
 #![warn(unused_must_use)]
 use crate::internal::logger::config::{AUTH_TOKEN, ENDPOINT};
-use s3lite_logger::internal::logger::LogSink;
-use base64::Engine as _;
 
 use crate::internal::config;
 use crate::internal::config::{KV, KVS};

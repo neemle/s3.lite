@@ -10,7 +10,6 @@ use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
 use crate::cmd::xl_storage_format_v2::{XlMetaV2, XlMetaV2Version};
 use crate::reloc::usage_cache::msgp;
 use std::collections::HashMap;
-use base64::Engine as _;
 use indexmap::IndexMap;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 

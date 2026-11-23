@@ -5,7 +5,6 @@ use crate::cmd::metacache_stream::part_01_metacache_stream_version::{
 };
 use crate::cmd::metacache_stream::part_02_impl_metacache_msgp_reader::MetacacheReader;
 use s3lite_types::cmd::{meta_data_pool_get, meta_data_pool_put};
-use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 

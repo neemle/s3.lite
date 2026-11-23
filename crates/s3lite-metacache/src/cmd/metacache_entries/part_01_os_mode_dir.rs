@@ -8,8 +8,6 @@ use s3lite_types::cmd::{
 };
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::erasure::TIME_SENTINEL1970;
-use base64::Engine as _;
-use anyhow::anyhow;
 use crate::prelude::Result;
 use std::sync::Arc;
 

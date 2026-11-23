@@ -7,7 +7,6 @@ use crate::cmd::bucket_stats::{
 use crate::cmd::bucket_stats_gen::r_metric_name_marshal_msg;
 #[cfg(test)]
 use crate::cmd::bucket_stats_gen::r_metric_name_unmarshal_msg;
-use base64::Engine as _;
 use crate::codec_check_tests::codec;
 use crate::domain::types::LastMinuteHistogram;
 use crate::reloc::replication::{ActiveWorkerStat, InQueueMetric, QStat, ReplicationMRFStats, XferStats};

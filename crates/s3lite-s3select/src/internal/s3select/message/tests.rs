@@ -3,7 +3,6 @@ use super::super::BUF_POOL;
 use super::*;
 use crate::internal::ResponseSink;
 use std::sync::Arc;
-use base64::Engine as _;
 use parking_lot::Mutex as PMutex;
 use std::io::Write;
 use std::sync::atomic::AtomicI64;

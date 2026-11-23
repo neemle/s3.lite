@@ -3,7 +3,6 @@
 use crate::internal::event::arn::ARN;
 use crate::internal::event::config::Queue;
 use crate::internal::event::name::Name;
-use base64::Engine as _;
 use crate::prelude::Error;
 
 // IsEventError - checks whether given error is event error or not.

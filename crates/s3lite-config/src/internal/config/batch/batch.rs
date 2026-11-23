@@ -3,7 +3,6 @@
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
-use base64::Engine as _;
 use crate::internal::config;
 use crate::pkg::env;
 use s3lite_time::{parse_signed_duration, SignedDuration};

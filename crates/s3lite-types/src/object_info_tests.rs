@@ -3,7 +3,6 @@
 use crate::cmd::meta_decrypter::{MetaDecrypter, NoDecrypter};
 use crate::cmd::object_api_datatypes::{ObjectInfo, ReplicateObjectInfo, TransitionedObject};
 use crate::cmd::xl_storage_format_v1::ObjectPartInfo;
-use base64::Engine as _;
 use crate::domain::types::typed_errors::RequestError;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication::{StatusType, VersionPurgeStatusType};
