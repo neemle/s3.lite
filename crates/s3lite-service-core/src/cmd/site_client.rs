@@ -1,20 +1,8 @@
 //! The client of the site-to-site RPC of site replication (`s3lite-sitepb`): one peer, the typed calls, and the conversions
 //! between the replication structs of `admin_types` and the messages of the RPC (used by the server side as well).
-use crate::cmd::app_state::{batch, cfg, rt};
-use crate::cmd::hub_ports::{SiteReplicationDiagnostics, TierLookup};
-use crate::cmd::iam_types::IamRevisionBatch;
-use crate::cmd::site_replication_types::SrDeps;
-use s3lite_bucket_types::bucket_meta_ports::BucketReplicationSources;
-use s3lite_host_ports::access::TlsMaterial;
-use s3lite_host_ports::host::HostPorts;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_types::cmd::{EndpointsListExt, endpoint};
-use base64::Engine as _;
+use super::*;
 use crate::admin_types;
-use anyhow::anyhow;
-use crate::prelude::Result;
-use std::collections::HashMap;
-use std::sync::Arc;
+use crate::prelude::*;
 use s3lite_sitepb::{self as sitepb, pb};
 use s3lite_time::Timestamp;
 use std::time::Duration;

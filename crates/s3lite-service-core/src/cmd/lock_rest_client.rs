@@ -2,5 +2,5 @@
 //! `newLocker`) and therefore stays in the root crate.
 #![warn(unused_must_use)]
 
-use base64::Engine as _;
+use super::*;
 pub use s3lite_rpc_client::cmd::lock_rest_client::*;

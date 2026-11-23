@@ -5,14 +5,8 @@
 //! Why seams (§302.1): the slot is read by crates below the tier crate (the object engines, the S3 API, the scanner) and the type
 //! needs the process state above this crate, so the dependency is inverted across a layer boundary; every trait has >= 2 consumers.
 #![warn(unused_must_use)]
-use crate::cmd::app_state::tiers;
-use s3lite_bucket_types::bucket_meta_ports::BucketMetadataRegistry;
-use s3lite_host_ports::hub_any::HubAny;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_xl_storage::cmd::remove_entries;
-use base64::Engine as _;
-use crate::prelude::Result;
-use std::sync::Arc;
+use super::super::*;
+use crate::prelude::*;
 use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;

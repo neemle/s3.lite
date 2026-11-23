@@ -2,8 +2,7 @@
 //! into the metadata, the streams encrypted and decrypted again, the ETags and ranges of encrypted objects, and the rotation of
 //! the keys.
 use super::super::*;
-use anyhow::anyhow;
-use base64::Engine as _;
+use crate::prelude::*;
 use std::sync::Arc;
 use crate::cmd::BlocksRequest;
 use crate::cmd::DecryptSource;

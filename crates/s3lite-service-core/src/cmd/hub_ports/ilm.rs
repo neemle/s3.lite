@@ -1,9 +1,7 @@
 //! Narrow ports of the lifecycle services (what the metrics, the config applier and the response headers ask of them); the ILM
 //! crate implements them over its expiry and transition workers and its lifecycle system.
 #![warn(unused_must_use)]
-use s3lite_host_ports::hub_any::HubAny;
-use s3lite_types::cmd::ObjectInfo;
-use base64::Engine as _;
+use super::super::*;
 use crate::internal::bucket::lifecycle;
 use std::collections::HashMap;
 use std::sync::Arc;

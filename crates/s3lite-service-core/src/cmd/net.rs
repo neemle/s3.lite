@@ -1,10 +1,6 @@
 //! PORT OF go-src/cmd/net.go (379 lines)
 #![warn(unused_must_use)]
-use crate::cmd::app_state::rt;
-use s3lite_host_ports::host::HostPorts;
-use s3lite_types::reloc::hostnet::{LOCAL_IP4, LOCAL_IP6};
-use s3lite_types::reloc::misc::get_url_scheme;
-use base64::Engine as _;
+use super::*;
 
 use crate::domain::kernel::net;
 

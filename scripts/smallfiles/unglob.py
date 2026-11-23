@@ -379,7 +379,7 @@ class Tool:
                     verdicts.append("test-super")
                 elif self.target(m, u) is None:
                     verdicts.append("external-or-enum")
-                elif self.target(m, u).crate.ident in KEEP_TARGETS and m.crate.ident != self.target(m, u).crate.ident:
+                elif self.target(m, u).crate.ident in KEEP_TARGETS:
                     verdicts.append("kept-facade")
                 else:
                     verdicts.append(None)

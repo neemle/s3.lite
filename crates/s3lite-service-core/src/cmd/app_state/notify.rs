@@ -1,8 +1,6 @@
 //! Process-state context `notify`: Notification system, event notifier, target lists.
 #![warn(unused_must_use)]
-use crate::cmd::hub_ports::{EventNotifierHandle, NotificationHandle};
-use s3lite_state::Svc;
-use base64::Engine as _;
+use super::super::*;
 use crate::internal::event;
 
 s3lite_state::state_struct! {

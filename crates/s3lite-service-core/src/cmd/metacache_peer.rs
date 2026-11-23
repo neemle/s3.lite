@@ -2,8 +2,7 @@
 //! crate owns the trait so it does not depend on the client, this stem adapts `peerRESTClient` (a type of the rpc-client
 //! crate, so the trait is implemented on a local newtype: the orphan rule allows no impl of a foreign trait for it here).
 #![warn(unused_must_use)]
-use crate::cmd::peer_rest_client::PeerRESTClientRoot;
-use base64::Engine as _;
+use super::*;
 use s3lite_metacache::cmd::ListPathOptions;
 use crate::cmd::MetacachePeerClient;
 use s3lite_rpc_client::cmd::PeerRESTClient;

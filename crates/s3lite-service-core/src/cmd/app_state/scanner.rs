@@ -1,12 +1,7 @@
 //! Process-state context `scanner`: Data scanner counters, metrics, sleepers, usage caches.
 #![warn(unused_must_use)]
-use crate::cmd::lowered::HEAL_OBJECT_SELECT_PROB;
-use s3lite_kernel::domain::kernel::dynamic_sleeper::{DynamicSleeper, new_dynamic_sleeper};
-use s3lite_metrics_types::ScannerMetrics;
-use base64::Engine as _;
-use std::collections::HashMap;
-use std::sync::Arc;
-use std::time::Duration;
+use super::super::*;
+use crate::prelude::*;
 use std::sync::LazyLock;
 use std::sync::atomic::AtomicI32;
 use std::sync::atomic::AtomicI64;

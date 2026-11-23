@@ -1,12 +1,6 @@
 //! Narrow ports of the replication statistics (DOS-102): what the admin API, the metrics collectors, the object layer and the workers ask of them.
 #![warn(unused_must_use)]
-use crate::cmd::replication_types::{ReplProxyAPI, ReplicatedTargetInfo};
-use crate::cmd::site_replication_types::SRMetricsSummary;
-use s3lite_admin_types::ProxyMetric;
-use s3lite_host_ports::hub_any::HubAny;
-use s3lite_types::cmd::{BucketReplicationStats, BucketStats, ReplQNodeStats};
-use s3lite_types::cmd::data_usage_utils::BucketUsageInfo;
-use base64::Engine as _;
+use super::super::*;
 use crate::internal::bucket::replication;
 use std::collections::HashMap;
 

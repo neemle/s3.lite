@@ -1,13 +1,10 @@
 //! Vocabulary of the batch context that the core and the crates below it share.
 #![warn(unused_must_use)]
-use s3lite_host_ports::hub_any::HubAny;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_xl_storage::cmd::rename;
-use base64::Engine as _;
+use super::*;
 
 
 use s3lite_time::Timestamp;
-use serde::{Deserialize, Serialize};
+use crate::prelude::*;
 use crate::admin_types;
 use std::collections::HashMap;
 

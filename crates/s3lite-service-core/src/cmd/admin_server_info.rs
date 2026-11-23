@@ -1,19 +1,7 @@
 //! PORT OF go-src/cmd/admin-server-info.go (171 lines)
 #![warn(unused_must_use)]
-use crate::cmd::app_state::{AppState, life};
-use crate::cmd::build_constants::{COMMIT_ID, VERSION};
-use crate::cmd::hub_ports::get_offline_disks;
-use crate::cmd::pools_types::is_server_resolvable;
-use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_kernel::domain::kernel::miscutil::utc_now;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_types::cmd::endpoint;
-use s3lite_types::cmd::endpoint::{Endpoint, EndpointServerPools};
-use s3lite_xl_storage::host::XlStorageHost;
-use base64::Engine as _;
-use std::collections::{HashMap, HashSet};
-use std::time::Duration;
+use super::*;
+use crate::prelude::*;
 use crate::admin_types;
 use crate::internal::config;
 use crate::internal::kms;
