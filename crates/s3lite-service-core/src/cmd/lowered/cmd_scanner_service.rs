@@ -40,7 +40,7 @@ impl ScannerService {
     /// The service over a process state.
     pub fn of(app: &'static AppState) -> Self {
         Self { scanner: &app.scanner, heal: &app.heal, leader_lock: &app.infra.leader_lock,
-            host: &app.infra.xl_host, rt: app.host_ports(), node: &app.cells.rt, tele: &app.tele, app }
+            host: &app.infra.xl_host, rt: app.host_ports(), node: app.host_ports().node, tele: &app.tele, app }
     }
 
     /// Times and traces one scanner action (`ScannerMetrics::log` over the trace bus and the node of this service).

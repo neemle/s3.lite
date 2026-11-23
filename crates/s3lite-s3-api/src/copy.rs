@@ -205,8 +205,8 @@ async fn authorize_destination(writer: &Write) -> S3Result<()> {
 
 /// A destination bucket that lives on another deployment (bucket federation) is not served: that feature is dropped.
 pub(crate) async fn refuse_federation(writer: &Write, src: &Source) -> S3Result<()> {
-    let config = &writer.state.cells.cfg;
-    if src.bucket == writer.bucket || config.dns_config.is_none() || !config.bucket_federation.load(Ordering::SeqCst) {
+    let host = writer.state.host_ports();
+    if src.bucket == writer.bucket || host.dns.is_none() || !host.etcd.bucket_federation() {
         return Ok(());
     }
     let missing = match writer.cx.objects.get_bucket_info(&writer.cx.ctx, &writer.bucket, BucketOptions::default()).await {
