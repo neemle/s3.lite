@@ -1,4 +1,4 @@
-use super::part_02_load_format_erasure::host_warnings;
+use super::host_warnings;
 
 fn drives(hosts: &[&str]) -> Vec<(String, String)> {
     hosts.iter().enumerate().map(|(index, host)| (host.to_string(), format!("drive-{index}"))).collect()

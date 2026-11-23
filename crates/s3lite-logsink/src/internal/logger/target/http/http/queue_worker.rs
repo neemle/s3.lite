@@ -1,5 +1,5 @@
 // The queue worker of one http target: it collects log entries into a batch and sends it, retrying failed sends.
-use crate::internal::logger::target::http::http::part_01_log_chan::{
+use crate::internal::logger::target::http::http::{
     LOG_CH_BUFFERS, LOG_CH_LOCK, LogChan, Payload, Target, block_on,
 };
 use anyhow::anyhow;

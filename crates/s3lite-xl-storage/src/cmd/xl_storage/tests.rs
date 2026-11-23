@@ -1,12 +1,12 @@
 //! The mapping of OS errors to storage errors. A drive cannot be made to fail with an I/O error, a refused access (the
 //! tests run as root) or an exhausted descriptor table, so these cases are pinned on errors built from the errno.
-use super::part_02_new_xl_storage_inner::{disk_info_err, format_migrate_err};
-use super::part_04_impl_xl_storage::list_vols_err;
-use super::part_05_impl_xl_storage::almost_filled;
-use super::part_06_impl_xl_storage::rename_legacy_err;
-use super::part_07_impl_xl_storage::{direct_open_error, read_file_open_error, write_open_error};
-use super::part_09_impl_xl_storage::delete_file_error;
-use super::part_11_impl_xl_storage::rename_part_error;
+use super::{disk_info_err, format_migrate_err};
+use super::list_vols_err;
+use super::almost_filled;
+use super::rename_legacy_err;
+use super::{direct_open_error, read_file_open_error, write_open_error};
+use super::delete_file_error;
+use super::rename_part_error;
 use super::super::*;
 use crate::prelude::Error;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;

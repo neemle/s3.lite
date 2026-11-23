@@ -3,11 +3,11 @@
 //! internal/s3select/select.go, each step as the reflection based decoder takes it (repeated elements overwrite, unknown
 //! elements are skipped, number and entity errors read like Go's). DOS-83.
 use crate::internal::s3select::errors::{S3Error, err_malformed_xml};
-use crate::internal::s3select::select::part_01_record_reader::{
+use crate::internal::s3select::select::{
     CompressionType, InputSerialization, OutputSerialization, RequestProgress, ScanRangeArgs,
     SubInputSerialization, SubOutputSerialization,
 };
-use crate::internal::s3select::select::part_02_scan_range_nilable::{LEGACY_XML_NAME, SubS3Select};
+use crate::internal::s3select::select::{LEGACY_XML_NAME, SubS3Select};
 use anyhow::{anyhow, Result};
 use crate::internal::s3select::xmldecode::{Decoder, Name, StartElement};
 use crate::internal::s3select::{csv, json, parquet};

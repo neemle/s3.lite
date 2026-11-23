@@ -1,4 +1,6 @@
 //! Unit tests of the private serde helpers of the metrics types.
+
+use std::collections::HashMap;
 use super::*;
 
 #[derive(serde::Serialize)]

@@ -981,7 +981,7 @@ def candidates(ix, limit, crates=None):
             continue
         if m.crate.dir == ix.repo:
             continue
-        if m.file.endswith("_gen.rs") or "/tests/fixtures" in m.file or m.name in DATA_TABLES:
+        if m.file.endswith("_gen.rs") or "/tests/fixtures" in m.file or m.name in DATA_TABLES or os.path.basename(m.file)[:-3] in DATA_TABLES:
             continue
         has_parts = any(re.match(r"part_\d+", n) and not c.inline for n, c in m.children.items())
         n = line_count(m.text)
@@ -1039,6 +1039,8 @@ def main():
     done = 0
     removed = collections.defaultdict(set)
     for m in targets:
+        if not os.path.exists(m.file):  # a module file declared twice (two test targets) was cut with its first declaration
+            continue
         try:
             pl = plan_for(ix, m, limit)
         except Exception as e:  # keep going: the unit is reported and left alone

@@ -6,7 +6,7 @@
 #[path = "../it/prelude.rs"]
 mod prelude;
 #[allow(dead_code, unused_imports)]
-#[path = "../it/remote_s3.rs"]
+#[path = "../it/remote_s3/mod.rs"]
 mod remote_s3;
 #[allow(dead_code, unused_imports)]
 #[path = "../it/replication.rs"]

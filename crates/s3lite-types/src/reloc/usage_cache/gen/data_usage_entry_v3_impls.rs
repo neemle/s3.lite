@@ -1,0 +1,17 @@
+use crate::prelude::{Error, Result};
+use crate::reloc::usage_cache::msgp;
+use std::collections::HashMap;
+use crate::reloc::msgp_read::{read_field, read_map_fields};
+use crate::reloc::usage_cache::r#gen::read_usage::{usage_read_children, usage_tuple_header};
+
+impl DataUsageEntryV3 {
+pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let z = self;
+        let mut bytes = usage_tuple_header(bytes, 4)?;
+        (z.size, bytes) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Size"])?;
+        (z.objects, bytes) = msgp::wrap(msgp::read_uint64_bytes(bytes), &["Objects"])?;
+        bytes = msgp::wrap(z.obj_sizes.unmarshal_msg(bytes), &["ObjSizes"])?;
+        (z.children, bytes) = usage_read_children(bytes)?;
+        Ok(bytes)
+    }
+}

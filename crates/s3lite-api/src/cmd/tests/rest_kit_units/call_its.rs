@@ -1,0 +1,269 @@
+use crate::cmd::*;
+use crate::cmd::tests::server::TestServer;
+use crate::cmd::rest_kit::routes::{Claim, RouteReq, RouteTable};
+use crate::cmd::rest_kit;
+use crate::cmd::rest_kit::{
+    AdminCall, Frame, RestReq, StreamKind, StreamOut, json_line, keepalive_response, ok_json_line,
+    pump, stream_reply,
+};
+use crate::pkg::policy;
+use anyhow::anyhow;
+use axum::body::Body;
+use axum::response::Response;
+use bytes::Bytes;
+use futures::FutureExt;
+use http::{Method, StatusCode};
+use s3lite_ctx::Ctx;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+use tower::ServiceExt;
+use crate::cmd::tests::rest_kit_units::unencodable::Unencodable;
+
+pub(super) fn fresh() -> &'static AppState {
+    Box::leak(Box::new(AppState::new()))
+}
+
+pub(super) fn call_on(app: &'static AppState, request: http::Request<Body>) -> AdminCall {
+    AdminCall::new(app, "Test", RestReq::new(request), (Ctx::background(), HashMap::new()))
+}
+
+pub(super) fn get(path: &str) -> http::Request<Body> {
+    http::Request::builder().uri(path).header("host", "127.0.0.1:9000").body(Body::empty()).unwrap()
+}
+
+pub(super) async fn text(response: Response) -> (u16, String) {
+    let (parts, body) = response.into_parts();
+    (parts.status.as_u16(), String::from_utf8_lossy(&axum::body::to_bytes(body, 1 << 20).await.unwrap()).into_owned())
+}
+
+#[tokio::test]
+async fn a_call_on_a_node_that_has_not_started_is_answered_server_not_initialized() {
+    let app = fresh();
+    let call = call_on(app, get("/api/v1/users"));
+    let refused = call.auth(policy::LIST_USERS_ADMIN_ACTION).await.err().expect("no object layer");
+    assert_eq!(text(refused.0).await.0, 503);
+    let signed = call.signed().await.err().expect("no object layer");
+    assert_eq!(text(signed.0).await.0, 503);
+    let (status, body) = text(admin_routes(app).oneshot(get("/api/v1/users")).await.unwrap()).await;
+    assert_eq!(status, 503, "{body}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_signed_with_the_wrong_secret_or_by_a_user_without_rights_is_refused_before_it_runs() {
+    let server = TestServer::start("kit-auth").await;
+    server.make_bucket("docs").await;
+    let wrong = server.send(server.call("GET", "/api/v1/users").as_user("rootaccesskey", "not-the-secret-123")).await;
+    assert_eq!(wrong.status, 403, "{}", wrong.text());
+    assert_eq!(server.put("/api/v1/users/bob", r#"{"secretKey":"bob-secret-1234","status":"enabled"}"#).await.status, 200);
+    for path in ["/api/v1/buckets/docs/replication/metrics", "/api/v1/profiling/start?profilerType=cpu", "/api/v1/idp/openid/accesskeys-bulk?all=true"] {
+        let bob = server.send(server.call("GET", path).as_user("bob", "bob-secret-1234")).await;
+        assert_eq!(bob.status / 100, 4, "{path}: {}", bob.text());
+        let unsigned = server.send(server.call("GET", path).as_user("rootaccesskey", "not-the-secret-123")).await;
+        assert_eq!(unsigned.status / 100, 4, "{path}: {}", unsigned.text());
+    }
+}
+
+#[tokio::test]
+async fn a_body_larger_than_its_limit_is_refused_by_its_declared_length() {
+    let request = http::Request::builder().uri("/api/v1/config").header("content-length", "100").body(Body::from(vec![b'x'; 100])).unwrap();
+    let mut call = call_on(fresh(), request);
+    let refused = call.body_within(10).await.err().expect("a body of 100 bytes against a limit of 10");
+    assert_eq!(text(refused.0).await.0, 400);
+}
+
+#[tokio::test]
+async fn a_value_without_a_json_form_is_an_internal_error_of_the_reply() {
+    let call = call_on(fresh(), get("/api/v1/info"));
+    let failed = call.ok_json(&Unencodable).err().expect("the value does not encode");
+    let (status, body) = text(failed.0).await;
+    assert_eq!(status, 500);
+    assert!(body.contains("no JSON form"), "{body}");
+    assert!(json_line(&Unencodable).is_none());
+    let failed_line = ok_json_line(&call, &Unencodable).err().expect("the value does not encode");
+    assert_eq!(text(failed_line.0).await.0, 500);
+}
+
+/// A second node: it answers what is proxied to it.
+async fn target_node() -> TestServer {
+    TestServer::start_listening("kit-proxy-target").await
+}
+
+fn proxy_endpoint(address: &str, is_local: bool) -> ProxyEndpoint {
+    let url = s3lite_urlkit::URL { scheme: "http".to_string(), host: address.to_string(), ..Default::default() };
+    ProxyEndpoint { endpoint: Endpoint { url, is_local, ..Default::default() }, transport: None }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_is_proxied_to_the_node_a_token_or_a_host_names() {
+    let target = target_node().await;
+    let source = fresh();
+    *source.cells.rt.proxy_endpoints.write() = vec![proxy_endpoint("127.0.0.1:9", true), proxy_endpoint(target.address(), false), proxy_endpoint("127.0.0.1:9", false)];
+    let call = call_on(source, get("/api/v1/info"));
+
+    let reply = call.proxy_by_node(1, false).await.expect("the other node answers");
+    assert_eq!(reply.status(), StatusCode::FORBIDDEN, "an unsigned call is refused by the node it was proxied to");
+    assert!(call.proxy_by_node(0, false).await.is_none(), "the node itself is not proxied to");
+    assert!(call.proxy_by_node(7, false).await.is_none(), "there is no such node");
+    assert!(call.proxy_by_node(2, false).await.is_none(), "a node that is not reachable gives no reply");
+    assert!(call.proxy_by_node(2, true).await.is_none(), "a failed proxying is no reply of the other node");
+
+    let token = format!("sequence{}1", get_key_separator());
+    let (sub_token, proxied) = call.proxy_by_token(&token, Bytes::new(), false).await;
+    assert_eq!(sub_token, "sequence");
+    assert_eq!(proxied.expect("the node of the token answers").status(), StatusCode::FORBIDDEN);
+    let (failed_token, failed) = call.proxy_by_token(&format!("sequence{}2", get_key_separator()), Bytes::new(), true).await;
+    assert_eq!(failed_token, "sequence");
+    assert!(failed.expect("the failure of the proxying is the reply of a token").status().is_server_error());
+    let (silent_token, silent) = call.proxy_by_token(&format!("sequence{}2", get_key_separator()), Bytes::new(), false).await;
+    assert!((silent_token.as_str(), silent.is_none()) == ("sequence", true));
+    let (own_token, own) = call.proxy_by_token("sequence", Bytes::new(), false).await;
+    assert!((own_token.as_str(), own.is_none()) == ("sequence", true), "a token without a node is this node's");
+
+    assert!(call.proxy_to_host(target.address()).await.is_some());
+    assert!(call.proxy_to_host("127.0.0.1:9").await.is_none(), "a host of this node, or one nobody serves, is not proxied to");
+    assert!(call.proxy_to_host("nobody:1").await.is_none());
+}
+
+#[test]
+fn the_form_of_an_sts_call_is_its_body_then_its_query() {
+    let form = "application/x-www-form-urlencoded; charset=utf-8";
+    let values = rest_kit::sts_form_values("Action=AssumeRole&Version=2011-06-15&Extra=2", form, b"Action=Other&Extra=1").expect("a form");
+    assert_eq!(values.0["Action"], ["Other", "AssumeRole"], "the body comes first");
+    assert_eq!(values.0["Extra"], ["1", "2"]);
+    let query_only = rest_kit::sts_form_values("Action=AssumeRole", "text/plain", b"Action=Ignored").expect("a form");
+    assert_eq!(query_only.0["Action"], ["AssumeRole"], "the body of another content type is not a form");
+    assert!(rest_kit::sts_form_values("Action=%zz", form, b"").is_err(), "a malformed pair of the query");
+    assert!(rest_kit::sts_form_values("", form, b"a=%zz").is_err(), "a malformed pair of the body");
+    assert!(rest_kit::is_form_content_type("Application/X-WWW-Form-Urlencoded"));
+    assert!(!rest_kit::is_form_content_type(""));
+}
+
+#[tokio::test]
+async fn the_body_of_an_sts_call_is_read_only_for_a_form_and_only_up_to_its_limit() {
+    let form = |body: Vec<u8>| http::Request::builder().method("POST").uri("/").header("content-type", "application/x-www-form-urlencoded").header("content-length", body.len()).body(Body::from(body)).unwrap();
+    let mut small = call_on(fresh(), form(b"Action=AssumeRole".to_vec()));
+    assert_eq!(small.sts_body().await.expect("a small form"), Bytes::from_static(b"Action=AssumeRole"));
+    let mut plain = call_on(fresh(), http::Request::builder().method("POST").uri("/").header("content-type", "text/plain").body(Body::from("ignored")).unwrap());
+    assert!(plain.sts_body().await.expect("not a form").is_empty());
+    let mut large = call_on(fresh(), form(vec![b'a'; usize::try_from(STS_REQUEST_BODY_LIMIT).unwrap() + 1]));
+    assert_eq!(large.sts_body().await.expect_err("past the limit").to_string(), "http: POST too large");
+    let mut unreadable = call_on(fresh(), form(b"a=%zz".to_vec()));
+    let refused = unreadable.sts_read_form().await.err().expect("a malformed form");
+    assert_eq!(text(refused.0).await.0, 400);
+}
+
+#[tokio::test]
+async fn an_sts_call_that_is_throttled_is_told_when_to_try_again_and_an_internal_error_is_a_500() {
+    let call = call_on(fresh(), get("/"));
+    let (status, body) = text(call.sts_throttled().0).await;
+    assert_eq!(status, 429);
+    assert!(body.contains("Error"), "{body}");
+    let throttled = call.sts_throttled().0;
+    assert_eq!(throttled.headers().get("retry-after").and_then(|value| value.to_str().ok()), Some(STS_LDAP_LOGIN_RETRY_AFTER_SEC.to_string().as_str()));
+    let internal = call.sts_fail(ERR_STS_INTERNAL_ERROR, &anyhow!("the identity provider broke"));
+    let (status, body) = text(internal.0).await;
+    assert_eq!(status, 500);
+    assert!(body.contains("the identity provider broke"), "{body}");
+}
+
+fn answer_with(text: &'static str) -> rest_kit::routes::Native {
+    Arc::new(move |request: RestReq, vars: HashMap<String, String>| {
+        let mut names: Vec<String> = vars.iter().map(|(key, value)| format!("{key}={value}")).collect();
+        names.sort();
+        let reply = format!("{text} {} {}", request.method, names.join(","));
+        async move { Response::new(Body::from(reply)) }.boxed()
+    })
+}
+
+#[tokio::test]
+async fn a_route_table_picks_by_method_query_and_matcher_and_says_why_a_call_found_nothing() {
+    let mut table = RouteTable::new("/t");
+    table.route(&[Method::GET], "/plain").native(answer_with("plain"));
+    table.route(&[Method::GET], "/query").queries(&["mode", "fast", "id", "{id:[0-9]+}", "free", "{any}"]).native(answer_with("query"));
+    table.route(&[Method::GET], "/query").matcher(|request: &RouteReq| request.headers.contains_key("x-special")).native(answer_with("special"));
+    table.route(&[Method::GET], "/rest/{name:.*}").no_compress().native(answer_with("rest"));
+    table.route(&[Method::GET], "/silent");
+    let router = table.into_router();
+    let ask = |method: &'static str, uri: &'static str, special: bool| {
+        let mut request = http::Request::builder().method(method).uri(uri);
+        if special {
+            request = request.header("x-special", "1");
+        }
+        let router = router.clone();
+        async move { text(router.oneshot(request.body(Body::empty()).unwrap()).await.unwrap()).await }
+    };
+    assert_eq!(ask("GET", "/t/plain", false).await, (200, "plain GET ".to_string()));
+    assert_eq!(ask("GET", "/t/query?mode=fast&id=42&free=whatever", false).await, (200, "query GET any=whatever,id=42".to_string()));
+    assert_eq!(ask("GET", "/t/query?mode=slow&id=42&free=x", true).await, (200, "special GET ".to_string()));
+    assert_eq!(ask("GET", "/t/rest/a/b", false).await, (200, "rest GET name=a/b".to_string()));
+    let (status, body) = ask("GET", "/t/query?mode=slow&id=42&free=x", false).await;
+    assert_eq!(status, 404, "{body}");
+    let (status, body) = ask("POST", "/t/plain", false).await;
+    assert_eq!(status, 405);
+    assert!(body.contains("MethodNotAllowed") || body.contains("not allowed"), "{body}");
+    assert_eq!(ask("GET", "/t/silent", false).await.0, 404, "a route without a handler serves nothing");
+    assert_eq!(ask("GET", "/t/missing", false).await.0, 404);
+}
+
+#[test]
+fn a_table_claims_the_calls_its_literal_routes_serve() {
+    let mut table = RouteTable::new("");
+    table.route(&[Method::POST], "/").queries(&["Action", "AssumeRole"]);
+    let claim: Claim = table.claim();
+    let claims = |method: Method, uri: &str| claim.matches(&RouteReq { method: &method, uri: &uri.parse().unwrap(), headers: &http::HeaderMap::new() });
+    assert!(claims(Method::POST, "/?Action=AssumeRole"));
+    assert!(!claims(Method::POST, "/?Action=Other"));
+    assert!(!claims(Method::GET, "/?Action=AssumeRole"));
+    assert!(!claims(Method::POST, "/elsewhere?Action=AssumeRole"));
+}
+
+#[test]
+fn a_storage_error_answers_with_the_status_that_tells_the_client_what_happened() {
+    let status = |error: anyhow::Error| rest_kit::StorageErr(error).status().as_u16();
+    assert_eq!(status(StorageError::DiskStale.into()), 412);
+    assert_eq!(status(StorageError::FileNotFound.into()), 404);
+    assert_eq!(status(StorageError::FileVersionNotFound.into()), 404);
+    assert_eq!(status(AuthTokenError::NoAuthToken.into()), 401);
+    assert_eq!(status(anyhow!("context canceled")), 499);
+    assert_eq!(status(anyhow!("context deadline exceeded")), 499);
+    assert_eq!(status(anyhow!("something else")), 403);
+}
+
+#[test]
+fn a_header_that_cannot_be_written_is_left_out_of_a_reply() {
+    let mut reply = rest_kit::empty_reply();
+    rest_kit::set_header(&mut reply, "x-fine", "yes");
+    rest_kit::set_header(&mut reply, "bad name", "no");
+    rest_kit::set_header(&mut reply, "x-bad-value", "line\nbreak");
+    assert_eq!(reply.headers().len(), 1);
+    assert_eq!(reply.headers()["x-fine"], "yes");
+}
+
+#[tokio::test]
+async fn a_body_larger_than_its_limit_cannot_be_read() {
+    let mut request = RestReq::new(http::Request::builder().body(Body::from(vec![b'x'; 100])).unwrap());
+    assert!(request.body_bytes(10).await.is_err());
+}
+
+pub(super) fn gone_after_work() -> (Arc<AtomicBool>, rest_kit::KeepAlive) {
+    let finished = Arc::new(AtomicBool::new(false));
+    let flag = finished.clone();
+    let work = async move {
+        tokio::time::sleep(Duration::from_secs(25)).await;
+        flag.store(true, Ordering::SeqCst);
+        Ok(b"payload".to_vec())
+    };
+    (finished, work.boxed())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_keep_alive_operation_runs_to_its_end_when_the_client_has_left() {
+    let (finished, work) = gone_after_work();
+    drop(keepalive_response(work, Ctx::background(), None).await);
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    assert!(finished.load(Ordering::SeqCst), "the operation was not stopped with the reply");
+}
