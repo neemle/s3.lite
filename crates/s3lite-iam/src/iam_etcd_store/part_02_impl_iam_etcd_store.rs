@@ -33,7 +33,7 @@ impl IAMEtcdStore {
     pub(crate) async fn save_iam_config(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), item_path: &str, opts: Vec<Options>) -> Result<()> {
         let mut data = marshal_iam_any(item)?;
         let plain = data.clone();
-        let gkms = self.auth.cfg.kms.read().clone();
+        let gkms = self.auth.kms().read().clone();
         if let Some(gkms) = gkms {
             data = config::encrypt_bytes(&gkms, &data, &kms::Context::from([
                 (self.auth.rt.sys_dirs().meta().to_string(), pathx::join(&[self.auth.rt.sys_dirs().meta(), item_path])),

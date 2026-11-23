@@ -35,7 +35,7 @@ impl IAMSys {
     // IsAllowed - checks given policy args is allowed to continue the Rest API.
     pub async fn is_allowed(&self, args: policy::Args) -> bool {
         // If opa is configured, use OPA always.
-        if let Some(authz) = self.auth.iam.authz_plugin() {
+        if let Some(authz) = self.auth.authz_plugin() {
             return match authz.is_allowed(args.clone()).await {
                 Ok(allowed) => allowed,
                 Err(error) => {

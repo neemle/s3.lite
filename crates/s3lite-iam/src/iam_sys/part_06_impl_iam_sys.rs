@@ -71,7 +71,7 @@ impl IAMSys {
         self.store().delete_user(ctx, access_key, SVC_USER).await?;
 
         if notify_peers && !self.has_watcher() {
-            log_peer_failures(ctx, &self.auth.notify.notification_sys.delete_service_account(ctx, access_key).await);
+            log_peer_failures(ctx, &self.auth.notification_sys().delete_service_account(ctx, access_key).await);
         }
 
         Ok(())
@@ -256,7 +256,7 @@ impl IAMSys {
 
         let jwt_claims = if cred.is_service_account() {
             auth::extract_claims(&cred.session_token, &cred.secret_key)
-                .or_else(|_| auth::extract_claims(&cred.session_token, &self.auth.iam.active_cred.read().secret_key))
+                .or_else(|_| auth::extract_claims(&cred.session_token, &self.auth.active_cred().read().secret_key))
         } else {
             let secret_key = get_token_signing_key(&self.auth).ok()?;
             auth::extract_claims(&cred.session_token, &secret_key)

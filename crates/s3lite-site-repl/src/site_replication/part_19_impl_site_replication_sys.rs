@@ -142,7 +142,7 @@ impl SiteReplicationSys {
     async fn user_heal_item(&self, user: &str, latest: &LatestEntity<SrUserStatsSummary>, route: &HealRoute<'_>) -> Option<(admin_types::SRIAMItem, &'static str)> {
         // Disabled identities are valid replication sources. CheckKey returns
         // their stored record even though authentication is denied.
-        let Ok((identity, _)) = self.deps().iam.iam_sys.check_key(&GLOBAL_CONTEXT, user).await else { return None };
+        let Ok((identity, _)) = self.deps().iam_sys().check_key(&GLOBAL_CONTEXT, user).await else { return None };
         let creds = identity.credentials;
         if creds.access_key.is_empty() || creds.is_expired() {
             return None;
@@ -163,7 +163,7 @@ impl SiteReplicationSys {
     /// The policy of the parent of a temporary credential, empty when the parent is "virtual". `None` (after the log) when
     /// the parent cannot be looked up.
     async fn parent_policy_of(&self, user: &str, parent_user: &str, route: &HealRoute<'_>) -> Option<String> {
-        match self.deps().iam.iam_sys.get_user_info(&GLOBAL_CONTEXT, parent_user).await {
+        match self.deps().iam_sys().get_user_info(&GLOBAL_CONTEXT, parent_user).await {
             Ok(parent) => Some(parent.policy_name),
             // Parent may be "virtual" (for ldap, oidc, client tls auth, custom auth plugin), so in such cases we apply no
             // parent policy. The session token will contain info about policy to be applied.

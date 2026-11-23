@@ -149,7 +149,7 @@ pub struct SiteReplicationSys {
 impl SiteReplicationSys {
     /// The object layer of the process; an error while the boot has not installed it yet.
     pub fn object_layer(&self) -> Result<Arc<dyn ObjectLayer>> {
-        self.deps().infra.object_layer().ok_or_else(|| ERR_SR_OBJECT_LAYER_NOT_READY.clone().into())
+        self.deps().object_layer().ok_or_else(|| ERR_SR_OBJECT_LAYER_NOT_READY.clone().into())
     }
 
     pub fn set_deps(&self, deps: SrDeps) {
@@ -268,7 +268,7 @@ impl SiteReplicationSys {
 
         save_config(&GLOBAL_CONTEXT, &obj_api, &get_sr_state_file_path(), &buffer).await?;
 
-        for error in self.deps().notify.notification_sys.reload_site_replication_config(&GLOBAL_CONTEXT).await {
+        for error in self.deps().notification_sys().reload_site_replication_config(&GLOBAL_CONTEXT).await {
             repl_log_if(&GLOBAL_CONTEXT, error, &[]);
         }
 
@@ -283,7 +283,7 @@ impl SiteReplicationSys {
 
         delete_config(&GLOBAL_CONTEXT, &obj_api, &get_sr_state_file_path()).await?;
 
-        for error in self.deps().notify.notification_sys.reload_site_replication_config(&GLOBAL_CONTEXT).await {
+        for error in self.deps().notification_sys().reload_site_replication_config(&GLOBAL_CONTEXT).await {
             repl_log_if(&GLOBAL_CONTEXT, error, &[]);
         }
 

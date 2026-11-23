@@ -55,7 +55,7 @@ impl CorsUpdate<'_> {
         };
         metadata.cors_config_xml = self.config_data.clone().unwrap_or_default();
         metadata.cors_config_updated_at = updated_at;
-        deps.buckets.bucket_metadata_sys.save_metadata(&GLOBAL_CONTEXT, object_api, &mut metadata).await?;
+        deps.bucket_metadata_sys().save_metadata(&GLOBAL_CONTEXT, object_api, &mut metadata).await?;
         Ok((updated_at, true))
     }
 }
@@ -71,7 +71,7 @@ pub(crate) async fn apply_bucket_cors_metadata(deps: SrDeps, object_api: &Arc<dy
     unlock();
     let (updated_at, saved) = merged?;
     if saved {
-        deps.notify.notification_sys.load_bucket_metadata(&GLOBAL_CONTEXT, update.bucket).await;
+        deps.notification_sys().load_bucket_metadata(&GLOBAL_CONTEXT, update.bucket).await;
     }
     Ok(updated_at)
 }
@@ -101,7 +101,7 @@ impl SiteReplicationSys {
 
     /// PeerBucketLCConfigHandler - copies/deletes lifecycle config to local cluster
     pub(crate) async fn peer_bucket_lc_config_handler(&self, bucket: &str, exp_lc_config: Option<String>, updated_at: Timestamp) -> Result<()> {
-        let metadata_sys = &self.deps().buckets.bucket_metadata_sys;
+        let metadata_sys = &self.deps().bucket_metadata_sys();
         // skip overwrite if local update is newer than peer update.
         if !time_is_zero(&updated_at) && metadata_sys.get_lifecycle_config(bucket).await.is_ok_and(|(config, _)| config.expiry_updated_at.is_some_and(|stamp| stamp > updated_at)) {
             return Ok(());

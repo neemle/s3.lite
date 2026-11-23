@@ -1,7 +1,7 @@
 //! In-memory IAM cache (`iamCache`) with the operations over it that need no storage: the group membership maps, the
 //! policy-mapping resolution (`policyDBGet`, `policyDBGetGroups`, `iamMappingLoader`) and the revision bookkeeping. It
 //! lives next to `IAMStorageAPI` (whose `cacheLock` hands it out) and moved with its four inherent impl blocks as one
-//! unit; the stores (object, etcd) and `IAMStoreSys` stay in the root crate.
+//! unit; the stores (object, etcd) and `the IAM store` stay in the root crate.
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::*;
@@ -103,7 +103,7 @@ impl IamCache {
 
 // iamMappingLoader is what policyDBGet and policyDBGetGroups need of the
 // store: the identity backend in use and the loads of a mapping or a group
-// the cache does not hold. *IAMStoreSys loads under the lock its caller
+// the cache does not hold. *the IAM store loads under the lock its caller
 // holds; a caller that must not hold the cache lock across a storage read
 // wraps it (see batchPolicySnapshot).
 #[async_trait::async_trait]

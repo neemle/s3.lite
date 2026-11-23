@@ -1,7 +1,7 @@
 //! Cluster ports. `peerS3Client` (Go `peerS3Client`, cmd/peer-s3-client.go) is what the bucket fan-out (`S3PeerSys`)
 //! asks of one node: list, inspect, create, delete and heal buckets on that node. Implementers: `remotePeerS3Client`
 //! (over the grid, in `s3lite-rpc-client`) and `localPeerS3Client` (this node, in the root crate). `peerRESTClient` and
-//! `NotificationSys` are still concrete structs of `s3lite-rpc-client` / the root crate, not traits.
+//! `the notification hub` are still concrete structs of `s3lite-rpc-client` / the root crate, not traits.
 use crate::cmd::{BucketOptions, DeleteBucketOptions, MakeBucketOptions};
 use crate::prelude::*;
 use async_trait::async_trait;

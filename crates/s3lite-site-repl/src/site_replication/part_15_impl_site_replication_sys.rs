@@ -224,7 +224,7 @@ impl SiteReplicationSys {
             Ok(targets_json) => targets_json,
             Err(err) => return bug_log_if(&GLOBAL_CONTEXT, anyhow::Error::from(err), &[]),
         };
-        if let Err(err) = self.deps().buckets.bucket_metadata_sys.update(&GLOBAL_CONTEXT, bucket, BUCKET_TARGETS_FILE, targets_json).await {
+        if let Err(err) = self.deps().bucket_metadata_sys().update(&GLOBAL_CONTEXT, bucket, BUCKET_TARGETS_FILE, targets_json).await {
             repl_log_if(&GLOBAL_CONTEXT, err, &[]);
         }
     }

@@ -274,7 +274,7 @@ impl SiteReplicationSys {
     /// none, a rule points to a stale target ARN or endpoint, or the remote targets do not validate.
     async fn replication_config_mismatch(&self, state: &SrState, bucket: &str, bucket_stats: &HashMap<String, SrBucketStatsSummary>, options: &ValidateReplicationDestinationOptions) -> Result<bool> {
         let sites_disagree = bucket_stats.values().any(|summary| summary.replication_cfg_mismatch);
-        let config = match self.deps().buckets.bucket_metadata_sys.get_replication_config(&GLOBAL_CONTEXT, bucket).await {
+        let config = match self.deps().bucket_metadata_sys().get_replication_config(&GLOBAL_CONTEXT, bucket).await {
             Ok((config, _)) => (*config).clone(),
             Err(error) if s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&error).is_some() => return Ok(true),
             Err(error) => return Err(error),

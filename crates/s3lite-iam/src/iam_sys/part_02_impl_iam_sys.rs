@@ -106,14 +106,14 @@ impl IAMSys {
         self.last_refresh_time_unix_nano.store((load_start_wall + load_duration).duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64, Ordering::SeqCst);
         self.total_refresh_successes.fetch_add(1, Ordering::SeqCst);
 
-        if !self.auth.repl.site_replicator_cred.is_valid()
+        if !self.auth.site_replicator_cred().is_valid()
             && let Ok((service_account, _)) = self.get_service_account_identity(ctx, SITE_REPLICATOR_SVC_ACC).await {
-                self.auth.repl.site_replicator_cred.set(&service_account.credentials.secret_key);
+                self.auth.site_replicator_cred().set(&service_account.credentials.secret_key);
             }
 
         if first_time {
             bootstrap_trace_msg(&self.auth, &format!("globalIAMSys.Load(): (duration: {load_duration:?})"));
-            if self.auth.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+            if self.auth.is_dist_erasure().load(std::sync::atomic::Ordering::SeqCst) {
                 logger::info("IAM load(startup) finished. (duration: %s)", &[&format!("{load_duration:?}")]);
             }
         }
@@ -196,7 +196,7 @@ impl IAMSys {
                 roles.insert(arn.clone(), role.clone());
             }
         }
-        if let Some(authn) = self.auth.iam.authn_plugin() {
+        if let Some(authn) = self.auth.authn_plugin() {
             roles.extend(authn.get_role_info());
         }
         *self.roles_map.write() = roles;

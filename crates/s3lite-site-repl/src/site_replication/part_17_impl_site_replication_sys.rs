@@ -93,7 +93,7 @@ impl SiteReplicationSys {
     /// (issue #105). The merged blob is recomputed from the locked current document here rather than from an earlier
     /// unlocked read.
     async fn heal_local_ilm_expiry(&self, bucket: &str, latest: &LatestIlmExpiryConfig, latest_peer_name: &str) {
-        let updated = self.deps().buckets.bucket_metadata_sys.update_expiry_lc_config(&GLOBAL_CONTEXT, bucket, latest.config.as_deref(), latest.updated_at).await;
+        let updated = self.deps().bucket_metadata_sys().update_expiry_lc_config(&GLOBAL_CONTEXT, bucket, latest.config.as_deref(), latest.updated_at).await;
         log_heal_failure(updated.map(|_| ()), &format!("Unable to heal bucket ILM expiry data from peer site {latest_peer_name}"));
     }
 

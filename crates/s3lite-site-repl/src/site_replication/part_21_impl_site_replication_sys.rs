@@ -45,7 +45,7 @@ impl SiteResyncRun<'_> {
 
     async fn start_bucket(&self, bucket: &str) -> std::result::Result<(), admin_types::ResyncBucketStatus> {
         let failure = |error: anyhow::Error| admin_types::ResyncBucketStatus { err_detail: error.to_string(), bucket: bucket.to_string(), ..Default::default() };
-        if let Err(error) = self.site.deps().buckets.bucket_metadata_sys.get_replication_config(&GLOBAL_CONTEXT, bucket).await {
+        if let Err(error) = self.site.deps().bucket_metadata_sys().get_replication_config(&GLOBAL_CONTEXT, bucket).await {
             return Err(admin_types::ResyncBucketStatus { status: RESYNC_FAILED.string(), ..failure(error) });
         }
         // mark remote target for this deployment with the new reset id
@@ -95,7 +95,7 @@ impl SiteReplicationSys {
         replication.bucket_target_sys.set_target(&GLOBAL_CONTEXT, bucket, target, true).await?;
         let targets = replication.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, bucket)?;
         let targets_json = serde_json::to_vec(&targets)?;
-        self.deps().buckets.bucket_metadata_sys.update(&GLOBAL_CONTEXT, bucket, BUCKET_TARGETS_FILE, targets_json).await?;
+        self.deps().bucket_metadata_sys().update(&GLOBAL_CONTEXT, bucket, BUCKET_TARGETS_FILE, targets_json).await?;
         Ok(())
     }
 

@@ -47,7 +47,7 @@ pub struct IamRevisionProgress {
 
 impl IAMStoreSys {
     pub(crate) fn iam_revision_status(&self) -> IamRevisionStatus {
-        let mut node = self.auth.rt.local_node_name.read().clone();
+        let mut node = self.auth.local_node_name().read().clone();
         if node.is_empty() {
             node = "local".to_string();
         }
@@ -279,7 +279,7 @@ async fn apply_group_boundary(iam_sys: &dyn IamHandle, ctx: &Ctx, item: &IamRepl
 }
 
 async fn apply_policy(auth: &AuthCtx<'_>, item: &IamReplicationItem) -> Result<()> {
-    let site = &auth.repl.site_replication_sys;
+    let site = &auth.site_replication_sys();
     if item.policy.is_empty() {
         return site.peer_add_policy_handler(&item.name, None, item.updated_at.clone()).await;
     }
@@ -292,7 +292,7 @@ async fn apply_policy(auth: &AuthCtx<'_>, item: &IamReplicationItem) -> Result<(
 
 pub async fn apply_iam_replication_item(auth: &AuthCtx<'_>, ctx: &Ctx, item: IamReplicationItem) -> Result<()> {
     let ctx = replication_context(ctx, &item)?;
-    let iam_sys = auth.iam.iam_sys.read().as_ref().unwrap().clone();
+    let iam_sys = auth.iam_sys().read().as_ref().unwrap().clone();
     match item.type_.as_str() {
         IAM_STS_DELETE_TYPE => apply_sts_revocation(&*iam_sys, &ctx, &item).await,
         IAM_USER_BOUNDARY_TYPE => apply_user_boundary(&*iam_sys, &ctx, &item).await,
@@ -303,7 +303,7 @@ pub async fn apply_iam_replication_item(auth: &AuthCtx<'_>, ctx: &Ctx, item: Iam
 
 // The items the site replication handlers of this node apply as they are.
 async fn apply_site_item(auth: &AuthCtx<'_>, item: &IamReplicationItem) -> Result<()> {
-    let site = &auth.repl.site_replication_sys;
+    let site = &auth.site_replication_sys();
     match item.type_.as_str() {
         admin_types::SRIAM_ITEM_POLICY => apply_policy(auth, item).await,
         admin_types::SRIAM_ITEM_SVC_ACC => site.peer_svc_acc_change_handler(item.svc_acc_change.clone(), item.updated_at.clone()).await,

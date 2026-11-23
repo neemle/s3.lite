@@ -213,7 +213,7 @@ impl SiteMetaInfoCollector<'_> {
         let deps = self.site.deps();
         info.user_info_map = GoMap::make();
         if self.options.entity == admin_types::SR_USER_ENTITY {
-            if let Ok(user_info) = deps.iam.iam_sys.get_user_info(&GLOBAL_CONTEXT, &self.options.entity_value).await {
+            if let Ok(user_info) = deps.iam_sys().get_user_info(&GLOBAL_CONTEXT, &self.options.entity_value).await {
                 info.user_info_map.insert(self.options.entity_value.clone(), user_info);
             }
             return Ok(());
@@ -270,7 +270,7 @@ impl SiteMetaInfoCollector<'_> {
         let deps = self.site.deps();
         info.group_desc_map = GoMap::make();
         if self.options.entity == admin_types::SR_GROUP_ENTITY {
-            if let Ok(description) = deps.iam.iam_sys.get_group_description(&self.options.entity_value).await {
+            if let Ok(description) = deps.iam_sys().get_group_description(&self.options.entity_value).await {
                 info.group_desc_map.insert(self.options.entity_value.clone(), description);
             }
             return Ok(());
@@ -279,7 +279,7 @@ impl SiteMetaInfoCollector<'_> {
         let groups = deps.iam.store().list_cached_groups(&GLOBAL_CONTEXT).await.map_err(err_sr_backend_issue)?;
         let mut group_desc_map: HashMap<String, admin_types::GroupDesc> = HashMap::with_capacity(groups.len());
         for group in groups.iter() {
-            let description = deps.iam.iam_sys.get_group_description(group).await.map_err(err_sr_backend_issue)?;
+            let description = deps.iam_sys().get_group_description(group).await.map_err(err_sr_backend_issue)?;
             group_desc_map.insert(group.clone(), description);
         }
         info.group_desc_map.extend(group_desc_map);
@@ -362,7 +362,7 @@ fn collect_expiry_rules(all_rules: &mut HashMap<String, admin_types::ILMExpiryRu
 impl SiteReplicationSys {
     /// The stored metadata of a bucket, the metadata of a new bucket when there is none.
     pub(super) async fn bucket_metadata_or_default(&self, bucket: &str) -> Result<BucketMetadata> {
-        match self.deps().buckets.bucket_metadata_sys.get_config_from_disk(&GLOBAL_CONTEXT, bucket).await {
+        match self.deps().bucket_metadata_sys().get_config_from_disk(&GLOBAL_CONTEXT, bucket).await {
             Ok(metadata) => Ok(metadata),
             Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => Ok(new_bucket_metadata(bucket)),
             Err(error) => Err(err_sr_backend_issue(error)),

@@ -63,7 +63,7 @@ impl PeerRESTServer {
     }
 
     // GetBucketStatsHandler - fetches current in-memory bucket stats, currently only
-    // returns BucketStats, that currently includes ReplicationStats.
+    // returns BucketStats, that currently includes the replication statistics.
     pub(crate) async fn get_bucket_stats_handler(&self, vars: &mut grid::MSS) -> (BucketStats, Option<grid::RemoteErr>) {
         let Ok(bucket_name) = required_value(vars, PEER_REST_BUCKET, "Bucket name is missing") else {
             return (BucketStats::default(), grid::new_remote_err_string("Bucket name is missing"));

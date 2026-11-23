@@ -14,7 +14,7 @@ impl IAMSys {
         let store = self.store();
         let cache = store.rlock();
         let role_arn = (policy::Args { claims: cred.claims.clone(), ..Default::default() }).get_role_arn();
-        if *name == self.auth.iam.active_cred.read().access_key {
+        if *name == self.auth.active_cred().read().access_key {
             return Some(Vec::new());
         }
         if derived && !role_arn.is_empty() {
@@ -68,7 +68,7 @@ impl IAMSys {
         let store = self.store();
         let cache = store.rlock();
         let role_arn = (policy::Args { claims: cred.claims.clone(), ..Default::default() }).get_role_arn();
-        if *name == self.auth.iam.active_cred.read().access_key {
+        if *name == self.auth.active_cred().read().access_key {
             return Some(Vec::new());
         }
         if derived && !role_arn.is_empty() {
@@ -128,7 +128,7 @@ impl IAMSys {
     // The names of the policies that are mapped to the principal.
     async fn batch_mapped_policy_names(&self, principal: &BatchJobPrincipal, args: &policy::Args, snapshot: &BatchPolicySnapshot) -> Result<Vec<String>> {
         let derived = principal.temp || principal.service;
-        let owner_derived = derived && principal.parent_user == self.auth.iam.active_cred.read().access_key;
+        let owner_derived = derived && principal.parent_user == self.auth.active_cred().read().access_key;
         if principal.typ == BATCH_SUBMITTER_ROOT || owner_derived {
             return Ok(Vec::new());
         }

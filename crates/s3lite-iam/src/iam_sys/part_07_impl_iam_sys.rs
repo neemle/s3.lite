@@ -119,8 +119,8 @@ impl IAMSys {
             return Ok((UserIdentity::default(), false));
         }
 
-        if access_key == self.auth.iam.active_cred.read().access_key {
-            return Ok((new_user_identity(self.auth.iam.active_cred.read().clone()), true));
+        if access_key == self.auth.active_cred().read().access_key {
+            return Ok((new_user_identity(self.auth.active_cred().read().clone()), true));
         }
 
         let mut load_error: Option<Error> = None;
@@ -160,7 +160,7 @@ impl IAMSys {
     // Notify all other s3.lite peers to load group.
     pub(crate) async fn notify_for_group(&self, ctx: &Ctx, group: &str) {
         if !self.has_watcher() {
-            log_peer_failures(ctx, &self.auth.notify.notification_sys.load_group(ctx, group).await);
+            log_peer_failures(ctx, &self.auth.notification_sys().load_group(ctx, group).await);
         }
     }
 

@@ -106,7 +106,7 @@ impl SiteReplicationSys {
         let saved = self.merge_bucket_metadata(&object_api, &mut item, cors_config_data.as_deref()).await;
         unlock();
         if saved? {
-            self.deps().notify.notification_sys.load_bucket_metadata(&GLOBAL_CONTEXT, &item.bucket).await;
+            self.deps().notification_sys().load_bucket_metadata(&GLOBAL_CONTEXT, &item.bucket).await;
         }
         Ok(())
     }
@@ -132,13 +132,13 @@ impl SiteReplicationSys {
         if !configs_changed && !cors_changed {
             return Ok(false);
         }
-        self.deps().buckets.bucket_metadata_sys.save_metadata(&GLOBAL_CONTEXT, object_api, &mut metadata).await?;
+        self.deps().bucket_metadata_sys().save_metadata(&GLOBAL_CONTEXT, object_api, &mut metadata).await?;
         Ok(true)
     }
 
     /// Replaces one configuration document of a bucket with what a peer sent (a delete when it sent none).
     pub(crate) async fn update_bucket_config_from_peer(&self, bucket: &str, config_file: &str, data: Vec<u8>, updated_at: Timestamp) -> Result<()> {
-        match self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, BucketConfigChange::new(bucket, config_file, data).unparsed().at_source_time(updated_at)).await {
+        match self.deps().bucket_metadata_sys().update_and_parse_metadata(&GLOBAL_CONTEXT, BucketConfigChange::new(bucket, config_file, data).unparsed().at_source_time(updated_at)).await {
             (_, Some(error)) => Err(wrap_sr_err(error).into()),
             (_, None) => Ok(()),
         }

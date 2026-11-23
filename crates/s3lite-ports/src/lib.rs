@@ -31,7 +31,7 @@
 //! | [`ports::dns`] | `DnsStore` (the `dns::Store` trait of `s3lite-etcd`) | `CoreDNS`, `OperatorDNS` in `s3lite-etcd` |
 //! | [`ports::context`] | `Ctx` (the request context of `s3lite-ctx`) | not a trait |
 //!
-//! `ports::cluster` (`PeerS3Client`, `PeerClient`, `NotificationSys`) is *not* in this crate: those three are still
+//! `ports::cluster` (`PeerS3Client`, `PeerClient`, `the notification hub`) is *not* in this crate: those three are still
 //! concrete structs of the root crate (the planned `PeerClient` / `PeerS3Client` traits do not exist yet), so the module
 //! stays a root-only re-export file. The planned ports `SystemObjectStore`, `ConfigStore` and `RemoteTarget` of the
 //! split plan have no trait yet either; the object-store variants of the config and the replication target are still

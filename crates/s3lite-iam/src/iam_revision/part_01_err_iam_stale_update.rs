@@ -120,7 +120,7 @@ pub(crate) const IAM_PARENT_REVOCATION_CLAIM: &str = "siloParentRevocation";
 
 pub async fn set_iam_parent_revocation_claim(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, parent: &str, claims: &mut HashMap<String, serde_json::Value>) -> Result<()> {
     claims.remove(IAM_PARENT_REVOCATION_CLAIM);
-    if parent.is_empty() || parent == auth.iam.active_cred.read().access_key {
+    if parent.is_empty() || parent == auth.active_cred().read().access_key {
         return Ok(());
     }
     let revision = load_iam_revision(ctx, store, &get_user_identity_path(parent, REG_USER)).await?;
@@ -164,7 +164,7 @@ pub(crate) fn iam_child_deletion_context(ctx: Ctx, child: &UserIdentity) -> (Ctx
 // built-in parent. The caller must populate Claims from the verified token.
 pub(crate) async fn check_iam_parent_revision(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, credentials: &auth::Credentials) -> Result<()> {
     let parent = credentials.parent_user.clone();
-    if parent.is_empty() || parent == auth.iam.active_cred.read().access_key {
+    if parent.is_empty() || parent == auth.active_cred().read().access_key {
         return Ok(());
     }
     let revision = load_iam_revision(ctx, store, &get_user_identity_path(&parent, REG_USER)).await?;

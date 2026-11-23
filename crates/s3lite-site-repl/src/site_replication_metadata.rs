@@ -148,7 +148,7 @@ impl BucketConfigHeal<'_> {
     async fn push_to_peer(&self, deployment_id: &str, latest: &BucketConfigState, incoming: &BucketConfigState) -> Option<Error> {
         let deps = self.site.deps();
         if deployment_id == self.site.deployment_id() {
-            let metadata_sys = deps.buckets.bucket_metadata_sys.read().clone().unwrap();
+            let metadata_sys = deps.bucket_metadata_sys().read().clone().unwrap();
             let (_, error) = metadata_sys.update_and_parse_metadata(self.ctx, BucketConfigChange::new(self.bucket, self.file, latest.data.clone()).unparsed().at_source_time(latest.at)).await;
             return error;
         }

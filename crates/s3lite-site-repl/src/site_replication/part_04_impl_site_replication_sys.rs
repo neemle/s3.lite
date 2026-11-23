@@ -28,7 +28,7 @@ impl SiteReplicationSys {
         result.map_err(|error| self.make_bucket_failure(error))?;
 
         // Load updated bucket metadata into memory as new metadata updated.
-        self.deps().notify.notification_sys.load_bucket_metadata(&GLOBAL_CONTEXT, bucket).await;
+        self.deps().notification_sys().load_bucket_metadata(&GLOBAL_CONTEXT, bucket).await;
         Ok(())
     }
 
@@ -58,7 +58,7 @@ impl SiteReplicationSys {
                 metadata.object_lock_config_updated_at = metadata.created;
             }
         }
-        self.deps().buckets.bucket_metadata_sys.save_metadata(&GLOBAL_CONTEXT, obj_api, &mut metadata).await
+        self.deps().bucket_metadata_sys().save_metadata(&GLOBAL_CONTEXT, obj_api, &mut metadata).await
     }
 
     /// PeerBucketConfigureReplHandler - configures replication remote and
@@ -86,7 +86,7 @@ impl SiteReplicationSys {
 
         let obj_api = self.object_layer()?;
 
-        if let Some(dns) = self.deps().cfg.dns_config.as_ref() {
+        if let Some(dns) = self.deps().dns_config().as_ref() {
             dns.delete(bucket).await?;
         }
         if let Err(error) = obj_api.delete_bucket(&GLOBAL_CONTEXT, bucket, options).await {
@@ -94,13 +94,13 @@ impl SiteReplicationSys {
             return Err(error);
         }
 
-        self.deps().notify.notification_sys.delete_bucket_metadata(&GLOBAL_CONTEXT, bucket).await;
+        self.deps().notification_sys().delete_bucket_metadata(&GLOBAL_CONTEXT, bucket).await;
 
         Ok(())
     }
 
     async fn restore_bucket_dns_entry(&self, bucket: &str) {
-        let Some(dns) = self.deps().cfg.dns_config.as_ref() else {
+        let Some(dns) = self.deps().dns_config().as_ref() else {
             return;
         };
         if let Err(error) = dns.put(bucket).await {
@@ -190,7 +190,7 @@ impl SiteReplicationSys {
     /// causes the named policy to be deleted.
     pub(crate) async fn peer_add_policy_handler(&self, policy_name: &str, new_policy: Option<policy::Policy>, updated_at: Timestamp) -> Result<()> {
         let ctx = with_iam_replication_time(&GLOBAL_CONTEXT, updated_at);
-        let iam_sys = &self.deps().iam.iam_sys;
+        let iam_sys = &self.deps().iam_sys();
         // skip overwrite of local update if peer sent stale info
         if !time_is_zero(&updated_at) && self.deps().iam.store().get_policy_doc(policy_name).is_ok_and(|existing| existing.update_date > updated_at) {
             return Ok(());
@@ -244,7 +244,7 @@ impl PeerReplicationSetup<'_> {
 
     /// The replication configuration of the bucket in the type of the S3 client, empty when the bucket has none.
     async fn current_replication_config(&self) -> Result<replication::Config> {
-        let server_config = match self.deps.buckets.bucket_metadata_sys.get_replication_config(&GLOBAL_CONTEXT, self.bucket).await {
+        let server_config = match self.deps.bucket_metadata_sys().get_replication_config(&GLOBAL_CONTEXT, self.bucket).await {
             Ok((config, _)) => config,
             Err(error) if s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&error).is_some() => return Ok(replication::Config::default()),
             Err(error) => return Err(error),
@@ -327,7 +327,7 @@ impl PeerReplicationSetup<'_> {
     async fn persist_targets(&self) -> Result<()> {
         let targets = self.repl.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, self.bucket)?;
         let targets_json = serde_json::to_vec(&targets)?;
-        self.deps.buckets.bucket_metadata_sys.update(&GLOBAL_CONTEXT, self.bucket, BUCKET_TARGETS_FILE, targets_json).await?;
+        self.deps.bucket_metadata_sys().update(&GLOBAL_CONTEXT, self.bucket, BUCKET_TARGETS_FILE, targets_json).await?;
         Ok(())
     }
 
@@ -344,7 +344,7 @@ impl PeerReplicationSetup<'_> {
         server_config.ensure_valid(self.bucket, same_target)?;
         // Config looks good, so we save it.
         let config_data = xml_marshal(&server_config)?;
-        let saved = self.deps.buckets.bucket_metadata_sys.update(&GLOBAL_CONTEXT, self.bucket, BUCKET_REPLICATION_CONFIG, config_data).await.map(|_| ());
+        let saved = self.deps.bucket_metadata_sys().update(&GLOBAL_CONTEXT, self.bucket, BUCKET_REPLICATION_CONFIG, config_data).await.map(|_| ());
         self.state.annotate_peer_err(&self.peer.name, "Error updating replication configuration", saved)
     }
 }

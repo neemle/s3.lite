@@ -33,3 +33,6 @@ pub use site_replication_metrics::*;
 pub mod site_replication_metrics_gen;
 pub mod site_replication_utils;
 pub mod site_replication_utils_gen;
+
+pub mod sr_deps_ports;
+pub use sr_deps_ports::*;

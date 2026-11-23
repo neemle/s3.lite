@@ -122,7 +122,7 @@ impl SiteReplicationSys {
     }
 
     async fn bucket_creation_time(&self, bucket: &str, options: &MakeBucketOptions) -> Timestamp {
-        let created_at = self.deps().buckets.bucket_metadata_sys.created_at(bucket).await.unwrap_or_default();
+        let created_at = self.deps().bucket_metadata_sys().created_at(bucket).await.unwrap_or_default();
         if !time_is_zero(&created_at) {
             return created_at;
         }

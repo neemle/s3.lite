@@ -130,16 +130,16 @@ pub async fn policy_existing_object_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, req
     let (bucket, object) = (req_info.bucket_name.get(), req_info.object_name.get());
     let mut demands = TagDemands::default();
     if req_info.cred.read().access_key.is_empty() {
-        let Ok(bucket_policy) = auth.buckets.policy_sys.get_value(&bucket).await else {
+        let Ok(bucket_policy) = auth.policy_sys().get_value(&bucket).await else {
             return Vec::new();
         };
         let values = get_condition_values(auth.iam, request_head, &req_info.region.get(), &auth::anonymous_credentials());
         let args = policy::BucketPolicyArgs { action, bucket_name: bucket, object_name: object, condition_values: values.clone(), ..Default::default() };
         demands.collect_bucket_policy(&bucket_policy, &args, &values);
-    } else if auth.iam.authz_plugin().is_none() && auth.iam.iam_sys.initialized() {
+    } else if auth.authz_plugin().is_none() && auth.iam_sys().initialized() {
         let values = get_condition_values(auth.iam, request_head, "", &req_info.cred.get());
         let args = policy::Args { action, bucket_name: bucket, object_name: object, condition_values: values.clone(), ..Default::default() };
-        for policies in auth.iam.iam_sys.unread_tag_policy_sets(&req_info.cred.get()).await.iter() {
+        for policies in auth.iam_sys().unread_tag_policy_sets(&req_info.cred.get()).await.iter() {
             demands.collect_policy_set(policies, &args, &values);
         }
     }

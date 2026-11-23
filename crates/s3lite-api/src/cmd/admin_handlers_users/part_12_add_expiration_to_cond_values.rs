@@ -20,7 +20,7 @@ pub fn add_expiration_to_cond_values(exp: &Option<Timestamp>, cond_values: &mut 
     Ok(())
 }
 
-// hasActiveSessionPolicy follows the same credential dispatch as IAMSys.IsAllowed.
+// hasActiveSessionPolicy follows the same credential dispatch as the IAM system.IsAllowed.
 // Expiring service accounts also satisfy IsTemp and are evaluated as STS there.
 // Callers use this only after authorization under built-in IAM.
 pub(crate) fn has_active_session_policy(cred: &auth::Credentials) -> bool {

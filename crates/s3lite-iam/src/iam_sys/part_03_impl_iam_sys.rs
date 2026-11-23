@@ -167,7 +167,7 @@ impl IAMSys {
         }
 
         // Notify all other s3.lite peers to delete policy
-        log_peer_failures(ctx, &self.auth.notify.notification_sys.delete_policy(ctx, policy_name).await);
+        log_peer_failures(ctx, &self.auth.notification_sys().delete_policy(ctx, policy_name).await);
 
         Ok(())
     }
@@ -237,7 +237,7 @@ impl IAMSys {
 
         if !self.has_watcher() {
             // Notify all other s3.lite peers to reload policy
-            log_peer_failures(ctx, &self.auth.notify.notification_sys.load_policy(ctx, policy_name).await);
+            log_peer_failures(ctx, &self.auth.notification_sys().load_policy(ctx, policy_name).await);
         }
         Ok(updated_at)
     }
@@ -258,7 +258,7 @@ impl IAMSys {
         for key in keys.iter() {
             self.notify_for_user(ctx, key, true).await;
             // Offline peers recover this same record through IAM deletion healing.
-            let hook_result = self.auth.repl.site_replication_sys.iam_change_hook(admin_types::SRIAMItem { type_: IAM_STS_DELETE_TYPE.to_string(), name: key.to_string(), ..Default::default() }).await;
+            let hook_result = self.auth.site_replication_sys().iam_change_hook(admin_types::SRIAMItem { type_: IAM_STS_DELETE_TYPE.to_string(), name: key.to_string(), ..Default::default() }).await;
             iam_log_if(ctx, hook_result.err().as_ref(), &[]);
         }
         error.map_or(Ok(()), Err)
@@ -282,7 +282,7 @@ impl IAMSys {
             if retained {
                 self.notify_for_user(ctx, access_key, false).await;
             } else {
-                log_peer_failures(ctx, &self.auth.notify.notification_sys.delete_user(ctx, access_key).await);
+                log_peer_failures(ctx, &self.auth.notification_sys().delete_user(ctx, access_key).await);
             }
         }
         if has_cleanup_err {
@@ -306,7 +306,7 @@ impl IAMSys {
     pub(crate) async fn notify_for_user(&self, ctx: &Ctx, access_key: &str, is_temp: bool) {
         // Notify all other s3.lite peers to reload user.
         if !self.has_watcher() {
-            log_peer_failures(ctx, &self.auth.notify.notification_sys.load_user_by_access_key(ctx, access_key, is_temp).await);
+            log_peer_failures(ctx, &self.auth.notification_sys().load_user_by_access_key(ctx, access_key, is_temp).await);
         }
     }
 }

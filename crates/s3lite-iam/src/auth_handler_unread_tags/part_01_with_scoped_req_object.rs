@@ -105,7 +105,7 @@ impl ExplicitDenyCheck<'_, '_> {
 
     // Does a Deny statement of the bucket policy match the anonymous request?
     async fn denied_for_anonymous(&self) -> bool {
-        let Ok(bucket_policy) = self.auth.buckets.policy_sys.get_value(&self.bucket).await else {
+        let Ok(bucket_policy) = self.auth.policy_sys().get_value(&self.bucket).await else {
             return false;
         };
         let args = policy::BucketPolicyArgs {
@@ -137,8 +137,8 @@ impl ExplicitDenyCheck<'_, '_> {
             deny_only: true,
             ..Default::default()
         };
-        let iam_sys = &self.auth.iam.iam_sys;
-        if self.auth.iam.authz_plugin().is_some() {
+        let iam_sys = &self.auth.iam_sys();
+        if self.auth.authz_plugin().is_some() {
             return !iam_sys.is_allowed(args).await;
         }
         if !iam_sys.initialized() {
@@ -262,7 +262,7 @@ fn statement_could_allow(statement: &policy::BPStatement, args: &policy::BucketP
 // Does any Allow statement of the bucket policy match the anonymous request, ignoring conditions?
 async fn anonymous_could_allow(auth: &AuthCtx<'_>, request_head: &ReqHead, req_info: &logger::ReqInfo, action: policy::Action, target: ObjRef<'_>) -> bool {
     let ObjRef { bucket, object } = target;
-    let Ok(bucket_policy) = auth.buckets.policy_sys.get_value(bucket).await else {
+    let Ok(bucket_policy) = auth.policy_sys().get_value(bucket).await else {
         return false;
     };
     let values = get_condition_values(auth.iam, request_head, &req_info.region.get(), &auth::anonymous_credentials());
@@ -285,7 +285,7 @@ async fn credentials_could_allow(auth: &AuthCtx<'_>, request_head: &ReqHead, cre
         claims: credentials.claims.clone(),
         ..Default::default()
     };
-    for policies in auth.iam.iam_sys.policy_sets_for_explicit_deny(credentials).await {
+    for policies in auth.iam_sys().policy_sets_for_explicit_deny(credentials).await {
         let set_allows = policies.iter().flat_map(|policy| policy.statements.iter()).filter(|statement| statement.effect == policy::ALLOW).any(|statement| {
             let mut probe = statement.clone();
             probe.conditions = Default::default();
@@ -294,7 +294,7 @@ async fn credentials_could_allow(auth: &AuthCtx<'_>, request_head: &ReqHead, cre
         if !policies.is_empty() && !set_allows {
             return false;
         }
-        let root_access_key = auth.iam.active_cred.read().access_key.clone();
+        let root_access_key = auth.active_cred().read().access_key.clone();
         if policies.is_empty() && credentials.parent_user != root_access_key && credentials.access_key != root_access_key {
             return false;
         }
@@ -314,7 +314,7 @@ pub async fn can_potentially_allow_action_with(auth: &AuthCtx<'_>, ctx: &Ctx, re
     if credentials.access_key.is_empty() {
         return anonymous_could_allow(auth, request_head, &req_info, action, target).await;
     }
-    if auth.iam.authz_plugin().is_some() || !auth.iam.iam_sys.initialized() {
+    if auth.authz_plugin().is_some() || !auth.iam_sys().initialized() {
         return true;
     }
     credentials_could_allow(auth, request_head, &credentials, action, target).await

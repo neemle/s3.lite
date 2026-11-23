@@ -202,7 +202,7 @@ impl SiteReplicationSys {
 
     /// Drops the replication rules of a bucket that point to one of the targets; the whole configuration when none is left.
     async fn remove_replication_rules_to(&self, bucket: &str, doomed_targets: &HashMap<String, admin_types::BucketTarget>) -> Result<()> {
-        let metadata_sys = &self.deps().buckets.bucket_metadata_sys;
+        let metadata_sys = &self.deps().bucket_metadata_sys();
         let mut config = match metadata_sys.get_replication_config(&GLOBAL_CONTEXT, bucket).await {
             Ok((config, _)) => (*config).clone(),
             Err(error) if s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&error).is_some_and(|missing| missing.bucket == bucket) => return Ok(()),
@@ -228,7 +228,7 @@ impl SiteReplicationSys {
         }
         let targets = replication.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, &target.source_bucket)?;
         let targets_json = serde_json::to_vec(&targets)?;
-        self.deps().buckets.bucket_metadata_sys.update(&GLOBAL_CONTEXT, &target.source_bucket, BUCKET_TARGETS_FILE, targets_json).await?;
+        self.deps().bucket_metadata_sys().update(&GLOBAL_CONTEXT, &target.source_bucket, BUCKET_TARGETS_FILE, targets_json).await?;
         Ok(())
     }
 }

@@ -13,7 +13,7 @@ impl IAMSys {
             return false;
         }
 
-        let is_owner_derived = parent_user == self.auth.iam.active_cred.read().access_key;
+        let is_owner_derived = parent_user == self.auth.active_cred().read().access_key;
         let Some(combined_policy) = self.combined_service_account_policy(&args, parent_user, is_owner_derived).await else {
             return false;
         };
@@ -107,7 +107,7 @@ impl IAMSys {
     // applying policies.
     pub(crate) async fn is_allowed_sts(&self, args: policy::Args, parent_user: &str) -> bool {
         // 1. Determine mapped policies and 2. combine them into a single combined policy.
-        let is_owner_derived = parent_user == self.auth.iam.active_cred.read().access_key;
+        let is_owner_derived = parent_user == self.auth.active_cred().read().access_key;
         let Some(combined_policy) = self.combined_sts_policy(&args, parent_user, is_owner_derived).await else {
             return false;
         };

@@ -15,7 +15,7 @@
 //! |---|---|---|
 //! | [`cmd::storage_rest_client::storageRESTClient`] | `ports::storage::StorageAPI` (remote drive; created by `newStorageRESTClient`) | metadata and small-object calls over grid (`storage*RPC` handlers, wire `storageRESTVersion`); bulk and streaming calls (`CreateFile`, `AppendFile`, `ReadFile`, `ReadFileStream`, `DeleteVersions`, `ReadParts`, ...) over REST; `NSScanner`, `ListDir`, `CheckParts` are grid streams |
 //! | [`cmd::lock_rest_client::lockRESTClient`] | `dsync::NetLocker` (remote lock server; `newlockRESTClient`) | grid only (`lockRPC*` handlers over the lock grid) |
-//! | [`cmd::peer_rest_client::peerRESTClient`] | the peer calls of `NotificationSys` (load / delete users, policies, buckets metadata, server info, profiling, trace and listen streams, bandwidth, speed tests, ...) | grid (`*RPC` handlers) with REST for the big or legacy calls (speed tests, netperf, binary update, profiling) |
+//! | [`cmd::peer_rest_client::peerRESTClient`] | the peer calls of `the notification hub` (load / delete users, policies, buckets metadata, server info, profiling, trace and listen streams, bandwidth, speed tests, ...) | grid (`*RPC` handlers) with REST for the big or legacy calls (speed tests, netperf, binary update, profiling) |
 //! | [`cmd::peer_s3_client::remotePeerS3Client`] | [`cmd::peer_s3_client::peerS3Client`] (`PeerS3Client` of `ports::cluster`): `ListBuckets`, `HealBucket`, `GetBucketInfo`, `MakeBucket`, `DeleteBucket` against one peer | grid (`listBucketsRPC`, `headBucketRPC`, `makeBucketRPC`, ...) |
 //!
 //! The typed grid handler definitions (`storage*RPC`, `lockRPC*`, the peer `*RPC` and the JSON pools) live here too

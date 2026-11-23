@@ -100,7 +100,7 @@ impl SiteReplicationSys {
         if !self.is_enabled() {
             return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
-        let peer_metrics = self.deps().notify.notification_sys.get_cluster_site_metrics(&GLOBAL_CONTEXT).await;
+        let peer_metrics = self.deps().notification_sys().get_cluster_site_metrics(&GLOBAL_CONTEXT).await;
         let mut summary = admin_types::SRMetricsSummary::default();
         summary.metrics = crate::admin_types::gomap::GoMap::make();
 

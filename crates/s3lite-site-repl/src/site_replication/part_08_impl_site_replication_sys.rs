@@ -109,7 +109,7 @@ impl SiteReplicationSys {
 
     /// Replicates the IAM policies on local to all peers.
     async fn sync_policies(&self) -> Result<()> {
-        let all_policy_docs = self.deps().iam.iam_sys.list_policy_docs(&GLOBAL_CONTEXT, "").await.map_err(err_sr_backend_issue)?;
+        let all_policy_docs = self.deps().iam_sys().list_policy_docs(&GLOBAL_CONTEXT, "").await.map_err(err_sr_backend_issue)?;
         for (policy_name, policy_doc) in all_policy_docs.iter() {
             let policy_json = serde_json::to_vec(&policy_doc.policy).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?;
             let item = admin_types::SRIAMItem {

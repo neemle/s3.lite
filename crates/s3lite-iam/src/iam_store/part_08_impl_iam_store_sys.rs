@@ -59,7 +59,7 @@ impl IAMStoreSys {
             let Some(claims) = self.session_token_claims(credentials) else {
                 continue;
             };
-            if credentials.parent_user.is_empty() || credentials.parent_user == self.auth.iam.active_cred.read().access_key {
+            if credentials.parent_user.is_empty() || credentials.parent_user == self.auth.active_cred().read().access_key {
                 continue;
             }
 

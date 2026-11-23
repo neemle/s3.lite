@@ -25,7 +25,7 @@ fn parse_session_policy(raw: &[u8]) -> Result<Option<policy::Policy>> {
 impl SiteReplicationSys {
     /// Whether the local service account is newer than the change a peer sent, so that the change is stale.
     async fn service_account_is_newer(&self, ctx: &s3lite_ctx::Ctx, access_key: &str, updated_at: Timestamp) -> bool {
-        !time_is_zero(&updated_at) && self.deps().iam.iam_sys.get_service_account_identity(ctx, access_key).await.is_ok_and(|(account, _)| account.updated_at > updated_at)
+        !time_is_zero(&updated_at) && self.deps().iam_sys().get_service_account_identity(ctx, access_key).await.is_ok_and(|(account, _)| account.updated_at > updated_at)
     }
 
     /// PeerIAMUserChangeHandler - copies IAM user to local.
@@ -34,7 +34,7 @@ impl SiteReplicationSys {
         let Some(change) = change else {
             return Err(err_sr_invalid_request(sentinel!(RequestError::InvalidArgument)));
         };
-        let iam_sys = &self.deps().iam.iam_sys;
+        let iam_sys = &self.deps().iam_sys();
         // skip overwrite of local update if peer sent stale info
         if !change.is_delete_req && !time_is_zero(&updated_at) && iam_sys.get_user_info(&ctx, &change.access_key).await.is_ok_and(|user_info| user_info.updated_at > updated_at) {
             return Ok(());
@@ -52,7 +52,7 @@ impl SiteReplicationSys {
     }
 
     async fn save_peer_user(&self, ctx: &s3lite_ctx::Ctx, access_key: &str, user_req: admin_types::AddOrUpdateUserReq) -> Result<()> {
-        let iam_sys = &self.deps().iam.iam_sys;
+        let iam_sys = &self.deps().iam_sys();
         if !user_req.status.is_empty() && user_req.secret_key.is_empty() {
             // Status is set without secretKey updates means we are
             // only changing the account status.
@@ -77,7 +77,7 @@ impl SiteReplicationSys {
         // skip overwrite of local update if peer sent stale info
         if !time_is_zero(&updated_at)
             && (!update_request.is_remove || !update_request.members.is_empty())
-            && self.deps().iam.iam_sys.get_group_description(&update_request.group).await.is_ok_and(|description| description.updated_at > updated_at)
+            && self.deps().iam_sys().get_group_description(&update_request.group).await.is_ok_and(|description| description.updated_at > updated_at)
         {
             return Ok(());
         }
@@ -89,7 +89,7 @@ impl SiteReplicationSys {
     }
 
     async fn apply_group_change(&self, ctx: &s3lite_ctx::Ctx, update_request: &admin_types::GroupAddRemove) -> Result<()> {
-        let iam_sys = &self.deps().iam.iam_sys;
+        let iam_sys = &self.deps().iam_sys();
         if update_request.is_remove {
             return iam_sys.remove_users_from_group(ctx, &update_request.group, update_request.members.clone()).await.1;
         }
@@ -147,7 +147,7 @@ impl SiteReplicationSys {
             expiration: create.expiration,
             ..Default::default()
         };
-        self.deps().iam.iam_sys.new_service_account(ctx, &create.parent, create.groups.clone(), options).await.map(|_| ())
+        self.deps().iam_sys().new_service_account(ctx, &create.parent, create.groups.clone(), options).await.map(|_| ())
     }
 
     async fn update_service_account_from_peer(&self, ctx: &s3lite_ctx::Ctx, update: &admin_types::SRSvcAccUpdate, updated_at: Timestamp) -> Result<()> {
@@ -165,7 +165,7 @@ impl SiteReplicationSys {
             expiration: update.expiration,
             ..Default::default()
         };
-        self.deps().iam.iam_sys.update_service_account(ctx, &update.access_key, options).await.map(|_| ())
+        self.deps().iam_sys().update_service_account(ctx, &update.access_key, options).await.map(|_| ())
     }
 
     async fn delete_service_account_from_peer(&self, ctx: &s3lite_ctx::Ctx, access_key: &str, updated_at: Timestamp) -> Result<()> {
@@ -173,7 +173,7 @@ impl SiteReplicationSys {
         if self.service_account_is_newer(ctx, access_key, updated_at).await {
             return Ok(());
         }
-        self.deps().iam.iam_sys.delete_service_account(ctx, access_key, true).await
+        self.deps().iam_sys().delete_service_account(ctx, access_key, true).await
     }
 
     /// PeerPolicyMappingHandler - copies policy mapping to local.
@@ -187,17 +187,17 @@ impl SiteReplicationSys {
         let user_type = mapping.user_type as IAMUserType;
         let mut entity_name = mapping.user_or_group.clone();
 
-        if !mapping.policy.is_empty() && self.deps().iam.iam_sys.get_users_sys_type() == LDAP_USERS_SYS_TYPE && user_type == STS_USER {
+        if !mapping.policy.is_empty() && self.deps().iam_sys().get_users_sys_type() == LDAP_USERS_SYS_TYPE && user_type == STS_USER {
             entity_name = self.ldap_entity_name(&ctx, &entity_name, mapping.is_group)?;
         }
 
-        let result = self.deps().iam.iam_sys.policy_db_set(&ctx, MappedPolicyKey { name: &entity_name, user_type, is_group: mapping.is_group }, &mapping.policy).await.map(|_| ());
+        let result = self.deps().iam_sys().policy_db_set(&ctx, MappedPolicyKey { name: &entity_name, user_type, is_group: mapping.is_group }, &mapping.policy).await.map(|_| ());
         result.or_else(iam_replication_result)
     }
 
     /// Validates that the user or group exists in LDAP and returns the normalized form of its name (an LDAP DN).
     fn ldap_entity_name(&self, ctx: &s3lite_ctx::Ctx, entity_name: &str, is_group: bool) -> Result<String> {
-        let ldap_config = self.deps().iam.iam_sys.ldap_config().read();
+        let ldap_config = self.deps().iam_sys().ldap_config().read();
         if is_group {
             return match ldap_config.get_validated_group_dn(None, entity_name) {
                 Err(error) => {
@@ -226,7 +226,7 @@ impl SiteReplicationSys {
         let Some(sts_cred) = sts_cred else {
             return Err(err_sr_invalid_request(sentinel!(RequestError::InvalidArgument)));
         };
-        let iam_sys = &self.deps().iam.iam_sys;
+        let iam_sys = &self.deps().iam_sys();
         // skip overwrite of local update if peer sent stale info
         if !time_is_zero(&updated_at) && iam_sys.get_temp_account(&ctx, &sts_cred.access_key).await.is_ok_and(|(account, _)| account.updated_at > updated_at) {
             return Ok(());

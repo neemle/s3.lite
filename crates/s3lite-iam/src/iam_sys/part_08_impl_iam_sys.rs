@@ -31,7 +31,7 @@ impl IAMSys {
     // Notify all other s3.lite peers to reload policy
     async fn notify_policy_mapping(&self, ctx: &Ctx, name: &str, user_type: IAMUserType, is_group: bool) {
         if !self.has_watcher() {
-            log_peer_failures(ctx, &self.auth.notify.notification_sys.load_policy_mapping(ctx, name, user_type, is_group).await);
+            log_peer_failures(ctx, &self.auth.notification_sys().load_policy_mapping(ctx, name, user_type, is_group).await);
         }
     }
 
@@ -71,7 +71,7 @@ impl IAMSys {
 
         // When the user is root credential you are not allowed to
         // add policies for root user.
-        if user == self.auth.iam.active_cred.read().access_key {
+        if user == self.auth.active_cred().read().access_key {
             return Err(IamError::IAMActionNotAllowed.into());
         }
 
@@ -149,7 +149,7 @@ impl IAMSys {
     async fn publish_policy_mapping(&self, ctx: &Ctx, change: PolicyMappingChange<'_>) {
         self.notify_policy_mapping(ctx, change.name, change.user_type, change.is_group).await;
 
-        let hook_result = self.auth.repl.site_replication_sys.iam_change_hook(admin_types::SRIAMItem {
+        let hook_result = self.auth.site_replication_sys().iam_change_hook(admin_types::SRIAMItem {
             type_: admin_types::SRIAM_ITEM_POLICY_MAPPING.into(),
             policy_mapping: Some(admin_types::SRPolicyMapping {
                 user_or_group: change.name.to_string(),

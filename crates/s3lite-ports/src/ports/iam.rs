@@ -26,7 +26,7 @@ pub trait IAMStorageAPI: Send + Sync {
     // The role of the read-write lock is to prevent go routines from
     // concurrently reading and writing the IAM storage. Go's lock()/rlock()
     // hand out the iamCache while the lock is held; here the lock owns the
-    // cache and IAMStoreSys::lock()/rlock() return guards that release it on
+    // cache and the IAM store::lock()/rlock() return guards that release it on
     // drop. The cache can be written to only through the write guard.
     fn cache_lock(&self) -> &Arc<parking_lot::RwLock<IamCache>>;
     fn get_users_sys_type(&self) -> UsersSysType;

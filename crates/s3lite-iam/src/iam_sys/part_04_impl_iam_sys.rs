@@ -54,7 +54,7 @@ impl IAMSys {
         self.initialized_store()?;
 
         let mut policy_name = policy_name.to_string();
-        if self.auth.iam.authz_plugin().is_some() {
+        if self.auth.authz_plugin().is_some() {
             // If OPA is set, we do not need to set a policy mapping.
             policy_name = String::new();
         }
@@ -245,7 +245,7 @@ impl IAMSys {
     pub(crate) async fn notify_for_service_account(&self, ctx: &Ctx, access_key: &str) {
         // Notify all other s3.lite peers to reload the service account
         if !self.has_watcher() {
-            log_peer_failures(ctx, &self.auth.notify.notification_sys.load_service_account(ctx, access_key).await);
+            log_peer_failures(ctx, &self.auth.notification_sys().load_service_account(ctx, access_key).await);
         }
     }
 }
