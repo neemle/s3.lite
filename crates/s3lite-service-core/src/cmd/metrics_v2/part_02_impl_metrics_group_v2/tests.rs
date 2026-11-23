@@ -58,7 +58,7 @@ fn counting_group(app: &'static AppState, options: MetricsGroupOpts, reads: &Arc
 
 #[test]
 fn a_group_without_dependencies_is_always_up() {
-    assert!(MetricsGroupOpts::default().dependencies_are_up(app()));
+    assert!(app().dependencies_are_up(&MetricsGroupOpts::default()));
 }
 
 #[test]
@@ -77,7 +77,7 @@ fn a_group_is_down_while_any_service_it_depends_on_is_not_up() {
     for (service, depend_on) in cases {
         let mut options = MetricsGroupOpts::default();
         depend_on(&mut options);
-        assert!(!options.dependencies_are_up(app), "{service} is not up");
+        assert!(!app.dependencies_are_up(&options), "{service} is not up");
     }
 }
 
@@ -85,9 +85,9 @@ fn a_group_is_down_while_any_service_it_depends_on_is_not_up() {
 fn a_distributed_deployment_and_site_replication_are_up_when_they_are_configured() {
     let app = app();
     let distributed = MetricsGroupOpts { depend_global_is_dist_erasure: true, ..Default::default() };
-    assert!(!distributed.dependencies_are_up(app));
+    assert!(!app.dependencies_are_up(&distributed));
     app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
-    assert!(distributed.dependencies_are_up(app));
+    assert!(app.dependencies_are_up(&distributed));
     // DEBT(DOS-103, stage 2): the enabled site replication needs the s3lite-site-repl system; covered by the services metrics tests
 }
 

@@ -4,7 +4,7 @@ use crate::cmd::Loader;
 use crate::cmd::MetricDescriptor;
 use crate::cmd::MetricsGroup;
 use crate::cmd::MetricsLoaderFn;
-use crate::cmd::lowered::SendMutexPointer;
+use crate::cmd::SendMutexPointer;
 
 /// NewMetricsGroup creates a new MetricsGroup. To create a metrics group for
 /// metrics with a `bucket` dimension (label), use `NewBucketMetricsGroup`.
@@ -24,7 +24,6 @@ pub fn new_bucket_metrics_group(path: CollectorPath, descriptors: Vec<MetricDesc
 }
 
 
-unsafe impl Send for SendMutexPointer {}
 
 
 #[cfg(test)]

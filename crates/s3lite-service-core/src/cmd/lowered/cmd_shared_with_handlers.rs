@@ -358,53 +358,6 @@ pub fn get_user_agent(mode: impl AsRef<str>) -> String {
     user_agent.text
 }
 
-// serverConnStats holds transferred bytes from/to the server
-#[derive(Debug, Clone, Default)]
-pub struct ServerConnStats {
-    pub internode_input_bytes: u64,
-    pub internode_output_bytes: u64,
-    pub s3_input_bytes: u64,
-    pub s3_output_bytes: u64,
-}
-
-// ServerHTTPAPIStats holds total number of HTTP operations from/to the server,
-// including the average duration the call was spent.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ServerHTTPAPIStats {
-    #[serde(rename = "apiStats")]
-    pub api_stats: HashMap<String, i64>,
-}
-
-// ServerHTTPStats holds all type of http operations performed to/from the server
-// including their average execution time.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ServerHTTPStats {
-    #[serde(rename = "s3RequestsInQueue")]
-    pub s3_requests_in_queue: i32,
-    #[serde(rename = "s3RequestsIncoming")]
-    pub s3_requests_incoming: u64,
-    #[serde(rename = "currentS3Requests")]
-    pub current_s3_requests: ServerHTTPAPIStats,
-    #[serde(rename = "totalS3Requests")]
-    pub total_s3_requests: ServerHTTPAPIStats,
-    #[serde(rename = "totalS3Errors")]
-    pub total_s3_errors: ServerHTTPAPIStats,
-    #[serde(rename = "totalS35xxErrors")]
-    pub total_s35xx_errors: ServerHTTPAPIStats,
-    #[serde(rename = "totalS34xxErrors")]
-    pub total_s34xx_errors: ServerHTTPAPIStats,
-    #[serde(rename = "totalS3Canceled")]
-    pub total_s3_canceled: ServerHTTPAPIStats,
-    #[serde(rename = "totalS3RejectedAuth")]
-    pub total_s3_rejected_auth: u64,
-    #[serde(rename = "totalS3RejectedTime")]
-    pub total_s3_rejected_time: u64,
-    #[serde(rename = "totalS3RejectedHeader")]
-    pub total_s3_rejected_header: u64,
-    #[serde(rename = "totalS3RejectedInvalid")]
-    pub total_s3_rejected_invalid: u64,
-}
-
 // PeerLocks holds server information result of one node
 #[derive(Debug, Clone, Default)]
 pub struct PeerLocks {

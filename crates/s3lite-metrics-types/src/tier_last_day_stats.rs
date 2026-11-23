@@ -1,6 +1,5 @@
 //! Items lowered out of `cmd/tier_last_day_stats` so that the crates form a DAG (services split, phase A).
 
-use crate::cmd::{time_zero, timestamp_is_zero};
 use chrono::Timelike;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -24,7 +23,7 @@ impl Default for LastDayTierStats {
     fn default() -> Self {
         LastDayTierStats {
             bins: std::array::from_fn(|_| TierStats::default()),
-            updated_at: time_zero(),
+            updated_at: Timestamp::default(),
         }
     }
 }
@@ -40,7 +39,7 @@ impl LastDayTierStats {
 
     // forwardTo moves time to t, clearing entries between last update and t.
     pub fn forward_to(&mut self, mut timestamp: Timestamp) {
-        if timestamp_is_zero(&timestamp) {
+        if timestamp.is_zero() {
             timestamp = Timestamp::now();
         }
 

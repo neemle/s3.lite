@@ -45,6 +45,7 @@ s3lite-ports = { path = "../s3lite-ports" }
 s3lite-state = { path = "../s3lite-state" }
 s3lite-host-ports = { path = "../s3lite-host-ports" }
 s3lite-bucket-types = { path = "../s3lite-bucket-types" }
+s3lite-metrics-types = { path = "../s3lite-metrics-types" }
 s3lite-grid = { path = "../s3lite-grid" }
 s3lite-rpc-client = { path = "../s3lite-rpc-client" }
 s3lite-metacache = { path = "../s3lite-metacache" }

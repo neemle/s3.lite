@@ -152,6 +152,7 @@ pub(crate) use warm_backend_remote::*;
 pub(crate) mod warm_backend_s3;
 pub(crate) mod lowered_metrics_types;
 pub use lowered_metrics_types::*;
+pub use s3lite_metrics_types::*;
 pub(crate) mod lowered_object_support;
 pub use lowered_object_support::*;
 // Pulled back down from the peeled crates (services split): the core needs them.

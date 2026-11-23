@@ -107,6 +107,8 @@ impl MetricsGroup {
 
 pub struct SendMutexPointer(pub *const parking_lot::Mutex<()>);
 
+unsafe impl Send for SendMutexPointer {}
+
 impl prom::Collector for MetricsGroup {
     fn desc(&self) -> Vec<&prom::Desc> {
         self.descs.get_or_init(|| self.describe()).iter().collect()
