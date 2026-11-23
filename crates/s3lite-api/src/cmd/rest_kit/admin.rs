@@ -4,14 +4,51 @@
 //! authenticate (SigV4, as before), build the replies in the JSON error format of administration and finish the audit.
 //!
 //! Errors are values: `?` on an `AdminErr` ends the handler with that reply.
-use super::super::*;
+use axum::http::header;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_services::cmd::{
+    AppState, AuthCtx, AuthPorts, HostPorts, IntoAdminActions, PoolDecommissionControl, ReqHead,
+    SRV_STORE_NAME, SrDepsPorts, TierLookup, api, check_admin_request_auth_with, host,
+    must_get_claims_from_head_with, must_get_request_id, new_context, rt, to_admin_api_err,
+};
+use s3lite_types::prelude::Error;
+use s3lite_types::reloc::api_errors::{
+    APIError, APIErrorCode, ERROR_CODES, ERR_ACCESS_DENIED, ERR_INTERNAL_ERROR,
+    ERR_INVALID_REQUEST, ERR_NONE, ERR_SERVER_NOT_INITIALIZED,
+};
+use s3lite_xl_storage::host::XlStorageHost;
+use std::collections::HashMap;
+use std::sync::Arc;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use super::reply::{json_error, set_header};
 use super::req::RestReq;
 use super::trace::named;
 use super::routes::Native;
 use crate::internal::auth;
 use crate::internal::logger;
-use crate::prelude::*;
+use crate::prelude::ReaderPtr as _;
+use crate::prelude::ReqInfoPtr as _;
+use crate::prelude::Store as _;
 use axum::body::Body;
 use axum::response::Response;
 use futures::future::BoxFuture;

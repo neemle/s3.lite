@@ -1,14 +1,19 @@
 //! `*s3c.Object`: the body of a GET response as a reader (api-get-object.go).
 #![warn(unused_must_use)]
-use super::base::*;
+use anyhow::anyhow;
+use bytes::Bytes;
+use crate::base::Result;
+use std::sync::Arc;
 use futures::{Stream, StreamExt};
 use parking_lot::Mutex;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, ReadBuf};
 
-use super::request::*;
-use super::types::*;
+use crate::header::Header;
+use crate::request::{ClientInner, ReqMeta, check_bucket, check_object, header_map_of, to_object_info};
+use crate::types::{GetObjectOptions, ObjectInfo};
+use base64::Engine as _;
 
 type BodyStream = Pin<Box<dyn Stream<Item = std::result::Result<Bytes, std::io::Error>> + Send>>;
 

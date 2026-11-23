@@ -1,7 +1,22 @@
 //! Process-state context `tele`: Trace bus, request statistics, metric collectors, bootstrap tracer.
 #![warn(unused_must_use)]
-use super::super::*;
-use crate::prelude::*;
+use s3lite_metrics_types::{
+    BucketConnStats, BucketHTTPStats, ConnStats, HTTPStats, MetricName, MetricSubsystem,
+    MetricsGroupV2, new_bucket_conn_stats, new_bucket_http_stats, new_conn_stats, new_http_stats,
+};
+use s3lite_metrics_types::bootstrap_tracer::BootstrapTracer;
+use s3lite_metrics_types::console_logger::HTTPConsoleLoggerSys;
+use s3lite_metrics_types::resource_metric_types::ResourceMetrics;
+use s3lite_state::Svc;
+use s3lite_xl_storage::cmd::OsMetrics;
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::SystemTime;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use std::sync::LazyLock;
 use crate::admin_types;
 use s3lite_promkit as prom;

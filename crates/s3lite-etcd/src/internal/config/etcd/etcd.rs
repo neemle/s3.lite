@@ -1,6 +1,8 @@
 //! PORT OF go-src/internal/config/etcd/etcd.go (182 lines)
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use crate::prelude::Result;
+use std::time::Duration;
+use base64::Engine as _;
 use crate::internal::config;
 use crate::pkg::env;
 use crate::pkg::net as xnet;

@@ -1,7 +1,15 @@
 //! PORT OF go-src/internal/config/compress/compress.go (171 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::internal::config::compress::compress;
+use crate::internal::config::compress::legacy::{
+    ENV_COMPRESS, ENV_COMPRESS_ALLOW_ENCRYPTION_LEGACY, ENV_COMPRESS_ENABLE_LEGACY,
+    ENV_COMPRESS_EXTENSIONS_LEGACY, ENV_COMPRESS_MIME_TYPES_LEGACY1,
+    ENV_COMPRESS_MIME_TYPES_LEGACY2,
+};
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
 use crate::internal::config;
 use crate::pkg::env;
 

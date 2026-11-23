@@ -1,5 +1,18 @@
 //! Bucket policies: BPStatement, BucketPolicy, BucketPolicyArgs (bucket-policy.go, bucket-policy-statement.go).
-use super::*;
+use anyhow::anyhow;
+use crate::domain::policy::{action, condition, policy, resource, statement};
+use crate::domain::policy::action::IAM_ACTION_CONDITION_KEY_MAP;
+use crate::domain::policy::actionset::ActionSet;
+use crate::domain::policy::decode::{DocumentDecoder, bucket_policy_from_json};
+use crate::domain::policy::gojson::Dec;
+use crate::domain::policy::policy::{DEFAULT_VERSION, object_document, read_all};
+use crate::domain::policy::principal::Principal;
+use crate::domain::policy::resource::ResourceSet;
+use crate::domain::policy::types::{ALLOW, DENY, Effect, ID};
+use crate::prelude::Result;
+use std::collections::HashMap;
+use base64::Engine as _;
+use std::fmt::Write as _;
 use std::io::Read;
 
 /// BucketPolicyArgs - arguments to policy to check whether it is allowed

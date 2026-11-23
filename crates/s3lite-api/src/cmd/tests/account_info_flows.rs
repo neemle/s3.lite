@@ -1,7 +1,37 @@
 //! The account information of the admin API (`/api/v1/account`): the effective policy and the buckets the caller may list or
 //! write, for local users and under a DNS federation or an authorization plugin, and the policies that the account calls
 //! read (`/api/v1/policies`).
-use super::identity_world::*;
+use anyhow::anyhow;
+use async_trait::async_trait;
+use crate::cmd::{bucket, policy};
+use crate::cmd::admin_handlers_site_replication::failed;
+use crate::cmd::peer_rest_server::reply;
+use crate::cmd::tests::identity_world::{Who, add_user, assume_role, send_as, service_account, start_with_users};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_services::cmd::{ConfigStoreAccess, IamStoreSlots, PoolDecommissionControl, SrDepsPorts};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use super::server::TestServer;
 use crate::internal::config::dns::{DnsError, SrvRecord, Store};
 use s3lite_testkit::http_server::{HttpServer, Resp};

@@ -1,4 +1,4 @@
-use super::*;
+use s3lite_ports::ports::locking::RWLocker;
 use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
 use crate::cmd::LocalLockInstance;
 use s3lite_types::reloc::locking::LockContext;

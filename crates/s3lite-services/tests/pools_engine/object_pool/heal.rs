@@ -1,7 +1,23 @@
 //! Damaged drives: format healing, healing an object, dangling objects that cannot be read any more.
 use super::fixture::TestServer;
 use s3lite_services::admin_types;
-use crate::env::*;
+use anyhow::Result;
+use s3lite_config::internal::config::drive;
+use s3lite_ports::cmd::object_api_interface::{MakeBucketOptions, ObjectOptions};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
+use s3lite_service_core::cmd::ObjectIO;
+use s3lite_types::cmd::is_err_object_not_found;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_ctx::Ctx;
 use std::path::PathBuf;
 

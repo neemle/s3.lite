@@ -1,5 +1,6 @@
 // Wire shapes of the CPU realtime metrics (the field names of the former gopsutil cpu.TimesStat and load.AvgStat).
-use crate::prelude::*;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
 
 /// TimesStat contains the amounts of time the CPU has spent performing different kinds of work (seconds).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

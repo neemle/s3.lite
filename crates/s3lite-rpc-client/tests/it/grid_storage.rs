@@ -1,10 +1,23 @@
 //! `storageRESTClient` over the grid: two in-process managers over real TCP + websocket, the fake drive is a typed
 //! handler registered on the far manager under the drive's sub-route.
-use crate::common::*;
+use crate::common::{env, eventually, rpc_host};
+use s3lite_rpc_client::cmd::storage_rest_client::{StorageRESTClient, new_storage_rest_client};
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{self, RemoteErr, setup_test_grid, TestGrid};
-use s3lite_rpc_client::cmd::*;
-use s3lite_rpc_proto::cmd::*;
+use anyhow::anyhow;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_rpc_client::cmd::storage_rest_client;
+use s3lite_rpc_client::cmd::storage_rest_client::{STORAGE_DISK_INFO_RPC, STORAGE_READ_ALL_RPC, STORAGE_STAT_VOL_RPC};
+use s3lite_rpc_proto::cmd::{STORAGE_REST_DISK_ID, STORAGE_REST_VOLUME};
+use s3lite_types::cmd::endpoint;
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::Type as _;
 use s3lite_types::cmd::{DiskInfo, DiskInfoOptions, ReadAllHandlerParams, StorageError, VolInfo};
 use std::sync::{Arc, Mutex};
 

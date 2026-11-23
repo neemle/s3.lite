@@ -1,7 +1,11 @@
 //! In-memory `NetLocker` used by every test: a lock table with read/write holders, optional entry expiry
 //! (like the local locker's maintenance), call recording and fault injection per operation.
 use async_trait::async_trait;
-use s3lite_dsync::*;
+use anyhow::anyhow;
+use s3lite_dsync::{
+    DEFAULT_TIMEOUTS, DRWMutex, Dsync, LockArgs, NetLocker, Options, Timeouts, force_unlock,
+    locker, new_drw_mutex,
+};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

@@ -1,6 +1,7 @@
 //! The probe request the webhook style plugins (AuthN, AuthZ, OPA) send to validate their endpoint.
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use crate::prelude::Result;
+use std::sync::Arc;
 use crate::pkg::net as xnet;
 
 /// What a plugin does with the response of its validation request (the product drops it, closing the body).

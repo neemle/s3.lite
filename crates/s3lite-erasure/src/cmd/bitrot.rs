@@ -1,7 +1,23 @@
 //! PORT OF go-src/cmd/bitrot.go (255 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use anyhow::bail;
+use async_trait::async_trait;
+use crate::cmd::bitrot_streaming::{ShardReadSpec, ShardWriter, new_streaming_bitrot_reader};
+use crate::cmd::bitrot_whole::new_whole_bitrot_reader;
+use crate::cmd::erasure_coding::default_byte_pool;
+use s3lite_hash::internal::hash;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::prelude::{Error, Result};
+use s3lite_types::reloc::erasure::{BLAKE2B512, BitrotAlgorithm, HIGHWAY_HASH256, HIGHWAY_HASH256_S, SHA256};
+use s3lite_types::reloc::usage_cache::LegacyUsageCache;
+use std::sync::Arc;
+use std::time::Duration;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 
 pub use s3lite_types::reloc::erasure::{bitrot_algorithm_from_string, BitrotVerifier, new_bitrot_verifier};
 

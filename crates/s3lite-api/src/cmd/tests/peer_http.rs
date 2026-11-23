@@ -1,7 +1,37 @@
 //! The HTTP half of the peer REST server: the calls that stream or run long (speed tests,
 //! replication backlog, network sink), against a running node.
 use super::server::TestServer;
-use crate::cmd::*;
+use crate::cmd::drive;
+use crate::cmd::peer_rest_server::{PeerRESTServer, peer_http_router, reply};
+use s3lite_rpc_proto::cmd::{
+    PEER_RESTURL, PEER_REST_ACCESS_KEY, PEER_REST_BUCKET, PEER_REST_DURATION,
+    PEER_REST_METHOD_COMMIT_BINARY, PEER_REST_METHOD_DEV_NULL, PEER_REST_METHOD_DRIVE_SPEED_TEST,
+    PEER_REST_METHOD_GET_REPLICATION_MRF, PEER_REST_METHOD_HEALTH, PEER_REST_METHOD_NETPERF,
+    PEER_REST_METHOD_SPEED_TEST, PEER_REST_METHOD_VERIFY_BINARY, PEER_REST_RELEASE_INFO,
+    PEER_REST_SHA256_SUM,
+};
+use s3lite_services::cmd::{DataUsageCacheIO, PoolDecommissionControl, verify};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use axum::body::Body;
 use std::sync::Arc;
 use tower::ServiceExt;

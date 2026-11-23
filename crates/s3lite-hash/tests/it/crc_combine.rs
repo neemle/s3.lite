@@ -1,6 +1,11 @@
 //! `Checksum::AddPart`, `crc32Combine`, `crc64Combine`: merging part CRCs as if the contents were appended.
-use super::common::*;
-use s3lite_hash::internal::hash::*;
+use crate::common::DIGITS;
+use s3lite_hash::internal::hash::{
+    CHECKSUM_CRC32, CHECKSUM_CRC32_C, CHECKSUM_CRC64_NVME, CHECKSUM_SHA256, CRC32_CASTAGNOLI,
+    CRC32_IEEE, CRC64_NVME_POLYNOMIAL, Checksum, ChecksumType, crc32_combine, crc64_combine,
+    new_checksum_from_data,
+};
+use base64::Engine as _;
 
 fn of(checksum_type: ChecksumType, data: &[u8]) -> Checksum {
     new_checksum_from_data(checksum_type, data).expect("checksum")

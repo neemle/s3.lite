@@ -2,8 +2,16 @@
 //! allows inherent impls in the crate of the type, so they follow the type into this crate (pure predicates over the
 //! options, no engine state).
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::cmd::object_api_interface::{ObjectOptions, TransitionOptions};
+use crate::ports::object::ObjectLayer;
+use s3lite_types::prelude::Result;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use crate::internal::bucket::replication;
 use s3lite_msgp as msgp;
 

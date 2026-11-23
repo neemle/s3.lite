@@ -1,8 +1,21 @@
 //! PORT OF go-src/internal/kms/secret-key.go (312 lines)
 #![warn(unused_must_use)]
 use rand::TryRng as _;
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::internal::kms::conn::{BUILTIN, DEK, Kms};
+use crate::internal::kms::errors::{ERR_DECRYPT, ERR_KEY_EXISTS, ERR_KEY_NOT_FOUND, ERR_NOT_SUPPORTED};
+use crate::internal::kms::kms::{
+    CreateKeyRequest, DEFAULT_LATENCY_BUCKETS, DecryptRequest, GenerateKeyRequest, KMS,
+    ListRequest, MACRequest,
+};
+use crate::prelude::Result;
+use serde::Deserialize;
+use std::collections::HashMap;
+use base64::Engine as _;
+use crate::internal::crypto::Type as _;
+use rand::TryRng as _;
+use rustls_pki_types::pem::PemObject as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

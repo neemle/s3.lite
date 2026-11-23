@@ -7,13 +7,24 @@
 #![recursion_limit = "256"]
 
 // Name environment of the core `cmd` namespace.
-use s3lite_types::cmd::*;
-use s3lite_types::domain::types::*;
-use s3lite_ports::cmd::*;
-use s3lite_rpc_client::cmd::*;
-use s3lite_types::reloc::iam::*;
-use s3lite_kernel::domain::kernel::miscutil::*;
-use s3lite_service_core::cmd::*;
+use base64::Engine as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_service_core::cmd::ReaderPtr as _;
+use s3lite_service_core::cmd::ReqInfoPtr as _;
+use s3lite_service_core::cmd::Store as _;
+use s3lite_service_core::cmd::Type as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_service_core::prelude::Type as _;
 use s3lite_service_core::{admin_types, internal, pkg};
 mod prelude {
     pub use s3lite_service_core::prelude::*;

@@ -1,8 +1,14 @@
-use crate::prelude::*;
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use std::collections::VecDeque;
 use std::io::{Read, Write};
 use tokio::io::{AsyncRead, AsyncWrite};
-use super::*;
+use crate::adapters::{Core, DareReader, DareWriter};
+use crate::format::{
+    AEAD, Cipher, Config, DecCore, ERR_INVALID_KEY_SIZE, EncCore, NOT_AUTHENTIC, SioError,
+    TAG_SIZE, io_err,
+};
 
 // ---------------------------------------------------------------------------------------------
 // Output-type polymorphism

@@ -1,6 +1,9 @@
 //! PORT OF go-src/internal/etag/etag.go (424 lines)
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
 
 use base64::Engine;
 use hmac::{Hmac, Mac};

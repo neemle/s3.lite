@@ -1,6 +1,11 @@
 //! The byte buffers of the transport and the default deadline of a single request: the behaviour of the Go build
 //! (the Go package-level `GetByteBuffer` / `PutByteBuffer` function variables are plain pool operations here).
-use s3lite_grid::internal::grid::*;
+use s3lite_grid::internal::grid::DEFAULT_SINGLE_REQUEST_TIMEOUT;
+use s3lite_types::cmd::byte_pool::{
+    BIGGER_BUF_MIN, DEFAULT_BUFFER_SIZE, MAX_BUFFER_SIZE, get_byte_buffer, get_byte_buffer_cap,
+    put_byte_buffer,
+};
+use base64::Engine as _;
 use std::time::Duration;
 
 #[test]

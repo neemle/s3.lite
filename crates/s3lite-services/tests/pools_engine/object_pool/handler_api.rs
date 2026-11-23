@@ -1,7 +1,30 @@
 //! The API configuration: defaults, the request pool, memory based limits and what a changed configuration does.
-use crate::env::*;
+use s3lite_bucket_rules::domain::bucket_rules::replication;
+use s3lite_iam::{AuthPorts, IamStoreSlots};
+use s3lite_rpc_client::env::RpcClientHost;
+use s3lite_service_core::cmd::{
+    ApiConfig, AppState, BucketMetadataRefresh, available_memory, available_memory_of,
+    cgroup_limit_of, cgroup_mem_limit,
+};
+use s3lite_service_core::cmd::hub_ports::{
+    ApiBackgroundSettings, ApiRequestLimits, ApiStorageSettings, LARGE_WORKER_COUNT, RequestsPool,
+    ServerOptions, WORKER_MAX_LIMIT,
+};
+use s3lite_types::reloc::misc::BLOCK_SIZE_V2;
+use s3lite_xl_storage::host::XlStorageHost;
+use std::sync::Arc;
+use std::time::Duration;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_services::internal::config::api;
-use s3lite_services::prelude::*;
 use s3lite_time::SignedDuration;
 
 fn own_state() -> &'static AppState {

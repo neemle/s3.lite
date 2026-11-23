@@ -1,6 +1,42 @@
 //! Authorization of a request: who may do what to which bucket and object, for the owner, for IAM users, for anonymous
 //! callers under a bucket policy, per version, and the checks that look for an explicit deny or for a possible grant.
-use crate::prelude::*;
+use anyhow::{Error, anyhow};
+use s3lite_iam::AuthPorts;
+use s3lite_iam::auth_handler_unread_tags::{
+    authorize_versioned_request_with_existing_tags,
+    authorize_versioned_request_with_potential_tags,
+    authorize_versioned_request_with_tag_candidates, authorize_versioned_request_with_tags_with,
+    authorize_versioned_request_with_unread_tags, can_potentially_allow_action_with,
+    is_action_explicitly_denied_with, object_version_action, with_scoped_req_object,
+};
+use s3lite_pools::HealingTrackerPersist;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_replication::ActiveWorkerStatUpdate;
+use s3lite_request_auth::{
+    action_uses_object_version, authorize_request_with, authorize_request_with_existing_tags_with,
+    authorize_request_with_tags_with,
+};
+use s3lite_request_auth::auth_handler::{
+    PutCaller, authorize_bucket_request_with, authorize_head_with,
+    authorize_replication_delete_with, delete_object_action, is_put_action_allowed_caller_with,
+};
+use s3lite_s3client::pkg::credentials;
+use s3lite_service_core::cmd::{AuthCtx, BUCKET_POLICY_CONFIG, BucketConfigUpdates, ObjRef, TagCtx, document};
+use s3lite_service_core::cmd::auth_types::ReqHead;
+use s3lite_service_core::cmd::hub_ports::ReplicationStatsUpdates;
+use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
+use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_NONE};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use crate::support::{request_ctx, request_head, ObjectScope};
 use s3lite_ctx::Ctx;
 use s3lite_services::internal::auth;

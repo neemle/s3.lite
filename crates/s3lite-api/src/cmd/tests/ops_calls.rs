@@ -1,6 +1,36 @@
 //! The operational calls of the admin API: the metrics stream, locks, heal and the speed tests.
 use super::server::TestServer;
-use crate::cmd::*;
+use crate::cmd::{policy, resource};
+use crate::cmd::admin_handlers::{parse_metrics_params, top_lock_entries};
+use crate::cmd::peer_rest_server::reply;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_rpc_client::env::RpcClientHost;
+use s3lite_services::cmd::{
+    AuthPorts, BucketConfigUpdates, IamStoreSlots, LockRequesterInfo, PeerLocks,
+    PoolDecommissionControl, RemoteTargetAdministration, ReplicationStatsUpdates, new_local_locker,
+};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use std::collections::HashMap;
 
 fn lock(name: &str, uid: &str, quorum: i64, writer: bool) -> LockRequesterInfo {

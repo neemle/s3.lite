@@ -1,6 +1,8 @@
 //! pkg shim `ellipses` (owner: G5) -- pkg/ellipses
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::prelude::{Error, Result};
+use base64::Engine as _;
 use std::sync::LazyLock;
 use regex::Regex;
 use std::ops::{Deref, DerefMut};

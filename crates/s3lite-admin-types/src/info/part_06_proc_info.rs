@@ -1,6 +1,8 @@
 // madmin-go health.go GetProcInfo on top of gopsutil process (linux):
 // /proc/<pid>/{stat,status,statm,io,smaps_rollup,fd}.
-use super::*;
+use crate::info::{ProcInfo, go_io_err};
+use std::io;
+use base64::Engine as _;
 use super::sysroot::sys_path;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

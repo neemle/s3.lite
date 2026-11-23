@@ -1,5 +1,6 @@
 //! Per-interface network counters (`NetDevLine`, the wire type of the node metrics) and the procfs reader.
-use crate::prelude::*;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
 
 /// Per-interface network counters (mirrors the procfs net/dev columns). The serde names are the admin API wire format.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

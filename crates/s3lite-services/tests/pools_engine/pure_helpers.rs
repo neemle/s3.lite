@@ -1,6 +1,28 @@
 //! Small functions of the services that take plain inputs: the object errors the answers of a target convert to, the words
 //! of the encoded user metadata headers, the checks of a request head, and the transports a configuration builds.
-use crate::env::*;
+use anyhow::anyhow;
+use crate::env::is_err_ignored;
+use s3lite_service_core::cmd::{
+    AppState, GLOBAL_MAX_OBJECT_SIZE, error_resp_to_object_error, get_resource, go_uuid_parse_err,
+    has_space_be, is_file, is_max_object_size, new_http_transport_with_client_certs,
+    new_internode_http_transport, object_err_view, resp_to_object_error,
+    validate_length_and_checksum,
+};
+use s3lite_service_core::cmd::auth_types::ReqHead;
+use s3lite_types::cmd::{
+    BackendDown, InsufficientReadQuorum, InvalidPart, InvalidRange, InvalidUploadID, PartTooSmall,
+    PreConditionFailed, ReplicationPermissionCheck,
+};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_services::internal::hash;
 use s3lite_services::s3_client as s3c;
 

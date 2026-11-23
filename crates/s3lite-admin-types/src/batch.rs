@@ -1,8 +1,9 @@
 //! madmin-go shim: batch.go (batch job types)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use crate::prelude::*;
-use super::*;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
+use crate::metrics::JobMetric;
 
 // BatchJobType type to refer to the different types of batch jobs.
 // Backed by a `&'static str` so the constants below can be used as match patterns

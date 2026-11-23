@@ -3,7 +3,31 @@
 //! with object rights, a user with no policy, and temporary credentials and service accounts of the root user, of the
 //! administrator and of the user, each with and without a session policy. One row of a table is one call, the cells are the
 //! statuses the callers get, in the order of [`CALLERS`].
-use super::identity_world::*;
+use crate::cmd::tests::identity_world::{READ_POLICY, Who, assume_role, send_as, service_account, start_with_users};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_services::cmd::{PoolDecommissionControl, target};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use super::server::TestServer;
 use serde_json::json;
 

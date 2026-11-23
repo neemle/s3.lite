@@ -7,27 +7,52 @@
 #![recursion_limit = "256"]
 
 // Name environment of the core `cmd` namespace.
-use s3lite_ports::hubs::iam::*;
-use s3lite_types::cmd::*;
-use s3lite_types::domain::types::*;
-use s3lite_ports::cmd::*;
-use s3lite_xl_storage::cmd::*;
-use s3lite_metacache::cmd::*;
-use s3lite_rpc_client::cmd::*;
-use s3lite_erasure::cmd::*;
-use s3lite_etcd::cmd::*;
-use s3lite_types::reloc::{
-    api_errors::*, erasure::*, hostnet::*, ilm::*, layout::*, locking::*, misc::*,
-    replication::*, reserved::*, usage::*, usage_cache::*,
+use std::collections::HashMap;
+use anyhow::anyhow;
+use s3lite_types::cmd::{
+    ChecksumInfo, DELETE_TYPE, InsufficientReadQuorum, LEGACY_TYPE, OBJECT_TYPE, ObjectInfo,
+    TransitionedObject, XL_FLAG_FREE_VERSION, XL_META_VERSION, XlFlags, XlMetaV1Object,
+    XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2ShallowVersion, XlMetaV2Version,
+    XlMetaV2VersionHeader, to_object_err,
 };
-use s3lite_kernel::domain::kernel::hostaddr::*;
-use s3lite_kernel::domain::kernel::miscutil::*;
-use s3lite_kernel::domain::kernel::objnames::*;
-use s3lite_service_core::domain::kernel::dynamic_timeouts::*;
+use s3lite_types::domain::types::erasure_errors::ErasureError;
+use s3lite_types::reloc::erasure::HIGHWAY_HASH256_S;
+use base64::Engine as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use s3lite_xl_storage::prelude::Type as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_metacache::prelude::Type as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
 pub use s3lite_service_core::cmd::*;
 pub use s3lite_request_auth::{authorize_request_with, signed_header_names, validate_admin_signature_with};
 #[cfg(test)]
-use s3lite_batch::*;
+use s3lite_service_core::cmd::{PoolObjInfo, cfg, tier};
+#[cfg(test)]
+use s3lite_service_core::cmd::Type as _;
+#[cfg(test)]
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+#[cfg(test)]
+use s3lite_service_core::prelude::ReaderPtr as _;
+#[cfg(test)]
+use s3lite_service_core::prelude::Store as _;
+#[cfg(test)]
+use s3lite_service_core::prelude::Type as _;
 pub use s3lite_heal::*;
 pub use s3lite_ilm::*;
 pub use s3lite_scanner::*;

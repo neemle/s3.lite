@@ -1,5 +1,5 @@
 //! Environment knobs and the exported TLS cipher lists.
-use super::common::*;
+use crate::common::env_with;
 use s3lite_crypto::internal::crypto;
 use s3lite_tlskit::CipherSuite as suite;
 use s3lite_tlskit as tls;

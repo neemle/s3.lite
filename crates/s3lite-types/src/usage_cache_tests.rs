@@ -1,7 +1,22 @@
 //! The data-usage cache the scanner keeps per bucket: entries and their tier statistics, the tree operations (replace,
 //! copy, compact, flatten, merge) and the cache file with its older versions.
 use crate::codec_check_tests::codec;
-use crate::reloc::usage_cache::*;
+use crate::reloc::usage_cache::{
+    AllTierStats, CurrentScannerCycle, DATA_SCANNER_FORCE_COMPACT_AT_FOLDERS,
+    DATA_USAGE_BUCKET_LEN, DATA_USAGE_BUCKET_LEN_V1, DATA_USAGE_CACHE_VER_CURRENT,
+    DATA_USAGE_CACHE_VER_V1, DATA_USAGE_CACHE_VER_V2, DATA_USAGE_CACHE_VER_V3,
+    DATA_USAGE_CACHE_VER_V4, DATA_USAGE_CACHE_VER_V5, DATA_USAGE_CACHE_VER_V6,
+    DATA_USAGE_CACHE_VER_V7, DATA_USAGE_CACHE_VER_V9, DATA_USAGE_VERSION_LEN, DataUsageCache,
+    DataUsageCacheInfo, DataUsageCacheV2, DataUsageCacheV3, DataUsageCacheV4, DataUsageCacheV5,
+    DataUsageCacheV6, DataUsageCacheV7, DataUsageEntry, ReplicationConfig, SizeHistogram,
+    SizeSummary, TierStats, VersionsHistogram, hash_path, new_all_tier_stats,
+};
+use s3lite_bucket_rules::domain::bucket_rules::replication;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use s3lite_msgp as msgp;
 use s3lite_time::Timestamp;
 use std::collections::HashMap;

@@ -1,7 +1,14 @@
 //! PORT OF go-src/internal/config/dns/operator_dns.go (240 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::internal::config::dns::etcd_dns::DnsError;
+use crate::internal::config::dns::store::{ErrBucketConflict, ErrInvalidBucketName, Store};
+use crate::internal::config::dns::types::SrvRecord;
+use crate::prelude::Result;
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+use base64::Engine as _;
 use crate::internal::config;
 
 pub const DEFAULT_OPERATOR_CONTEXT_TIMEOUT: Duration = Duration::from_secs(10);

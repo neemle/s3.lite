@@ -1,11 +1,81 @@
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use super::super::*;
-use super::*;
+use anyhow::{Result, anyhow};
+use crate::bug_log_if;
+use crate::erasure_multipart::{
+    ErasureObjectsErasureMultipart2, ErasureObjectsErasureMultipart4, PartRename, part_info_of,
+};
+use s3lite_erasure::cmd::{
+    EncodeSink, Erasure, OBJECT_OP_IGNORED_ERRS, ShardFileSpec, ShardWriter, close_bitrot_writers,
+    new_bitrot_writer, new_erasure, reduce_read_quorum_errs, reduce_write_quorum_errs,
+    shuffle_disks,
+};
+use s3lite_erasure::env::EngineHost;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
+use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
+use s3lite_metacache::host::MetacacheHost;
+use s3lite_objects::erasure;
+use s3lite_objects::erasure::ErasureObjects;
+use s3lite_objects::erasure_audit::audit_object_erasure_set;
+use s3lite_objects::erasure_object::{HashReaderSrc, count_online_disks};
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::locking::RWLocker;
+use s3lite_ports::ports::object::{ObjectLayer, PartRef, UploadRef};
+use s3lite_ports::ports::storage::{StorageAPI, StoragePath};
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_rpc_client::cmd::peer_rest_client::rest;
+use s3lite_rpc_client::env::RpcClientHost;
+use s3lite_service_core::cmd::{
+    BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries,
+    BucketQuotaQueries, BucketVersioningQueries, Type, clone_mss, multipart_checksum_type,
+};
+use s3lite_service_core::cmd::hub_ports::{
+    LifecycleSysHandle, NotificationRules, PoolsMaintenance, RemoteTargetAdministration,
+    ReplicationStatsReports,
+};
+use s3lite_types::cmd::{FileInfo, HTTPRangeSpecMethods, MultipartInfo, ObjectPartInfo, PartInfo, to_object_err};
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::typed_errors::{PeerError, RequestError};
+use s3lite_types::prelude::Error;
+use s3lite_types::reloc::api_errors::TamperError;
+use s3lite_types::reloc::misc::must_get_uuid;
+use s3lite_types::reloc::readers::PutObjReader;
+use s3lite_xl_storage::cmd::{disk, rename};
+use s3lite_xl_storage::cmd::xl_storage::BIG_FILE_THRESHOLD;
+use s3lite_xl_storage::host::XlStorageHost;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use base64::Engine as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_metacache::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_service_core::cmd::Type as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_service_core::prelude::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use s3lite_xl_storage::prelude::Type as _;
 use crate::internal::crypto;
 use crate::internal::hash;
 use crate::internal::logger;
 use crate::pkg::sync::errgroup;
-use crate::prelude::*;
 use crate::sio;
 
 pub type DiskList = Vec<Option<Arc<dyn StorageAPI>>>;

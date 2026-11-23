@@ -1,6 +1,32 @@
 //! A zip archive built in memory, for the admin replies that are a zip of small documents (IAM export): the reply is
 //! only sent when the whole archive was written, so a failing entry gives an error reply and not a broken zip.
-use super::super::*;
+use anyhow::anyhow;
+use s3lite_erasure::cmd::ReadAt;
+use s3lite_ports::ports::locking::NetLocker;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_services::cmd::ZipOut;
+use s3lite_types::cmd::EndpointsListExt;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use axum::body::Body;
 use axum::response::Response;
 use s3lite_time::Timestamp;

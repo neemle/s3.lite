@@ -1,6 +1,7 @@
 //! PORT OF go-src/internal/s3select/sql/errors.go (110 lines)
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use crate::prelude::Error;
+use base64::Engine as _;
 use crate::internal::s3select::S3Error;
 
 pub(crate) fn err_invalid_data_type(err: Error) -> S3Error {

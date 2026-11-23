@@ -1,7 +1,30 @@
 //! Facade: moved to the crate `s3lite-xl-storage` (W4); the old `cmd` path keeps resolving.
 
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use super::*;
+use crate::data_usage_cache::DataUsageCacheIO;
+use s3lite_config::internal::config::drive;
+use s3lite_ilm::ilm_ports::IlmSlots;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_service_core::cmd::{
+    BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries,
+    BucketQuotaQueries, BucketReplicationSources, BucketVersioningQueries, buckets, done, ilm,
+    repl, tier, tiers,
+};
+use s3lite_service_core::cmd::hub_ports::{
+    LifecycleSysHandle, PoolDecommissionControl, RemoteTargetCatalog, ReplicationStatsReports,
+    TierLookup,
+};
+use s3lite_types::cmd::EndpointsListExt;
+use s3lite_types::reloc::xl_consts::XL_STORAGE_FORMAT_FILE;
+use s3lite_xl_storage::cmd::xl_storage::XlStorage;
+use s3lite_xl_storage::host::XlStorageHost;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use crate::cmd::ActionsAccountingFn;
 use crate::cmd::AppState;
 use crate::cmd::HostDecrypter;

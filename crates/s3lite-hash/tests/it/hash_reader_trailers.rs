@@ -1,6 +1,15 @@
 //! Trailing checksums (the value arrives after the body), transferring checksum headers, and the shared reader handles.
-use super::common::*;
-use s3lite_hash::internal::hash::*;
+use crate::common::{
+    ABC_SHA256, DIGITS, DIGITS_CRC32C_B64, DIGITS_CRC32_B64, DIGITS_MD5, EMPTY_SHA256, cause, ctx,
+    headers, read_all, src,
+};
+use s3lite_hash::internal::hash::{
+    CHECKSUM_CRC32, CHECKSUM_TRAILING, ChecksumMismatch, InvalidChecksumError, Options, Reader,
+    ReaderPtr, add_checksum_header, checksum, create_reader, new_reader, sha256,
+    transfer_checksum_header,
+};
+use std::collections::HashMap;
+use base64::Engine as _;
 use s3lite_testkit::catch_panic;
 use std::sync::{Arc, Mutex};
 

@@ -1,4 +1,6 @@
-use crate::prelude::*;
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
 use s3lite_msgp as msgp;
 use super::ReplProxyMetric;
 

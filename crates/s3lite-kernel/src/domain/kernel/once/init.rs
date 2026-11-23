@@ -1,6 +1,7 @@
 //! PORT OF go-src/internal/once/init.go (77 lines)
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use crate::prelude::Result;
+use base64::Engine as _;
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio_util::sync::CancellationToken;

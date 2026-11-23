@@ -2,12 +2,45 @@
 //! `rest_kit::admin`). Every call checks the KMS action with the SigV4 authentication of the administration API; the key
 //! calls also check the action against the key name.
 use super::rest_kit::{AdminCall, AdminErr, AdminResult};
-use super::*;
+use crate::cmd::resource;
+use s3lite_ports::hubs::iam::RequestAuthorizer;
+use s3lite_s3client::pkg::credentials;
+use s3lite_services::cmd::{
+    AppState, AuthPorts, BucketPolicyQueries, HostPorts, KmsAccess, PoolDecommissionControl,
+    ReqHead, SrDepsPorts, get_condition_values, metrics, validate_admin_signature_with,
+};
+use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_INTERNAL_ERROR, ERR_KMS_NOT_CONFIGURED};
+use s3lite_xl_storage::cmd::rename;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use crate::internal::auth;
 use crate::internal::kms;
 use crate::admin_types;
 use crate::pkg::policy;
-use crate::prelude::*;
+use crate::prelude::ReaderPtr as _;
+use crate::prelude::ReqInfoPtr as _;
+use crate::prelude::Store as _;
 use subtle::ConstantTimeEq;
 
 /// The handlers of the KMS API.

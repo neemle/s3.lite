@@ -1,7 +1,51 @@
 //! The Object Lock of buckets and writes: what a bucket configures, what a write may carry, what protects a stored version
 //! against deletion and overwrite, and who may change a retention.
-use crate::common::*;
-use crate::prelude::*;
+use anyhow::{Error, Result, anyhow};
+use crate::common::{BUCKET, Failure, ctx, lock_with_default_retention, metadata_sys, request_ctx, server_with_bucket};
+use s3lite_bucket_meta::bucket_metadata_sys::new_bucket_metadata_sys;
+use s3lite_bucket_meta::bucket_object_lock_sys::new_bucket_object_lock_sys_over;
+use s3lite_bucket_rules::domain::bucket_rules::versioning;
+use s3lite_bucket_rules::internal::bucket::object::lock;
+use s3lite_config::internal::config;
+use s3lite_erasure::env::EngineHost;
+use s3lite_metacache::host::MetacacheHost;
+use s3lite_notify::internal::event::target;
+use s3lite_pools::HealingTrackerPersist;
+use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, MakeBucketOptions, ObjectOptions, TransitionOptions};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_replication::ActiveWorkerStatUpdate;
+use s3lite_rpc_proto::cmd::AuthTokenError;
+use s3lite_service_core::cmd::{
+    AppState, AuthCtx, BucketConfigUpdates, BucketEncryptionQueries, BucketMetadataStore,
+    BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
+    OBJECT_LOCK_CONFIG, PutObjectLock, buckets, check_bucket_delete_metadata,
+    check_object_locked_for_overwrite, check_version_locked_for_overwrite,
+    enforce_retention_for_deletion, iam, refuse_locked_marker_overwrite,
+};
+use s3lite_service_core::cmd::auth_types::ReqHead;
+use s3lite_service_core::cmd::hub_ports::{
+    LifecycleSysHandle, PoolDecommissionControl, ReplicationStatsReports, ReplicationStatsUpdates,
+};
+use s3lite_service_core::cmd::object_lock_requests::{DeleteRetentionCheck, PutLockCheck, PutRetentionRequest};
+use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
+use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::reloc::api_errors::{
+    APIErrorCode, ERR_ACCESS_DENIED, ERR_INVALID_BUCKET_OBJECT_LOCK_CONFIGURATION, ERR_NONE,
+    ERR_OBJECT_LOCKED,
+};
+use s3lite_types::reloc::usage::{ObjectToDelete, ObjectV};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;
 use s3lite_services::internal::auth;

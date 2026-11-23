@@ -1,7 +1,37 @@
 //! PORT OF go-src/cmd/metrics-v3-handler.go (251 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::cmd::{scrape, serve};
+use s3lite_services::cmd::{
+    AppState, METRICS_CONTENT_TYPE, MetricsGroup, MetricsV3Collection, buckets, metric_type_string,
+    metrics, new_metric_groups,
+};
+use s3lite_xl_storage::cmd::rename;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use crate::prelude::ReaderPtr as _;
+use crate::prelude::ReqInfoPtr as _;
+use crate::prelude::Store as _;
 
 use axum::response::{IntoResponse, Response};
 use ::http::StatusCode;

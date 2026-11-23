@@ -1,7 +1,20 @@
 //! Who owns a batch job on this node: queued, running, paused, canceled and finished jobs, and how a paused job comes
 //! back. The pool has no workers here, so the tests move the jobs through the states themselves.
 use s3lite_ctx::Ctx;
-use crate::prelude::*;
+use anyhow::anyhow;
+use s3lite_batch::batch_handlers::{BatchJobPool, BatchJobRequest, new_batch_job_pool};
+use s3lite_batch::batch_retry::{batch_iam_ready, batch_unavailable};
+use s3lite_service_core::cmd::AppState;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_testkit::services_server::TestServer;
 use std::sync::Arc;
 use std::time::{Duration, Instant};

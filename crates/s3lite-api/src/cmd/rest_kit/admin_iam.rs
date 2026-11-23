@@ -1,11 +1,45 @@
 //! Helpers of the IAM administration handlers (users, groups, service accounts, access keys) on top of [`AdminCall`]: the
 //! signed caller, policy arguments of the caller, the JSON request body, and the site replication hook.
-use super::super::*;
+use crate::cmd::admin_handlers_site_replication::json_body;
+use s3lite_ports::hubs::iam::RequestAuthorizer;
+use s3lite_services::cmd::{
+    AuthPorts, BucketPolicyQueries, ErrorCodeMapExt, SiteReplicationHooks, SrDepsPorts,
+    get_condition_values, repl_log_if, validate_admin_signature_with,
+};
+use s3lite_types::domain::types::typed_errors::IamError;
+use s3lite_types::prelude::{Error, Result};
+use s3lite_types::reloc::api_errors::{
+    ERROR_CODES, ERR_ADMIN_CONFIG_BAD_JSON, ERR_ADMIN_CONFIG_TOO_LARGE, ERR_NONE,
+    ERR_SERVER_NOT_INITIALIZED,
+};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use super::admin::{AdminCall, AdminErr};
 use crate::internal::auth;
 use crate::admin_types;
 use crate::pkg::policy;
-use crate::prelude::*;
+use crate::prelude::ReaderPtr as _;
+use crate::prelude::ReqInfoPtr as _;
+use crate::prelude::Store as _;
 
 /// The user a credential acts for: its parent for derived credentials (service account, STS), else itself.
 pub fn parent_or_self(cred: &auth::Credentials) -> &str {

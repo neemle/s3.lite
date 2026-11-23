@@ -1,6 +1,7 @@
 //! PORT OF go-src/internal/bpool/bpool.go (117 lines)
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use std::collections::VecDeque;
+use base64::Engine as _;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

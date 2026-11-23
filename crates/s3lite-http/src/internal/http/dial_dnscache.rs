@@ -1,7 +1,13 @@
 //! PORT OF go-src/internal/http/dial_dnscache.go (80 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use anyhow::{anyhow, bail};
+use crate::internal::http::dial_linux::DialContext;
+use crate::internal::http::listener::{ControlFn, new_socket, raw_conn_of};
+use crate::prelude::{Error, Result};
+use std::sync::Arc;
+use std::time::Duration;
+use base64::Engine as _;
+use http_body_util::BodyExt as _;
 use futures::future::BoxFuture;
 use futures::FutureExt;
 use tokio::io::{AsyncRead, AsyncWrite};

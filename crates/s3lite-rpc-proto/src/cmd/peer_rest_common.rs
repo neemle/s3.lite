@@ -1,6 +1,6 @@
 //! PORT OF go-src/cmd/peer-rest-common.go (84 lines)
 #![warn(unused_must_use)]
-use super::*;
+use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, SYS_RESERVED_BUCKET_PATH};
 use std::time::Duration;
 
 pub const PEER_REST_VERSION: &str = "v39"; // add more flags to speedtest API

@@ -1,7 +1,12 @@
 //! PORT OF go-src/internal/bucket/replication/sourceselectioncriteria.go (76 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::domain::bucket_rules::replication::error::err_clone;
+use crate::domain::bucket_rules::replication::replication::ReplicationConfigError;
+use crate::domain::bucket_rules::replication::rule::{DISABLED, ENABLED, Status};
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 
 /// ReplicaModifications specifies if replica modification sync is enabled
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

@@ -1,6 +1,6 @@
 //! Less common client paths: early rejections, truncated bodies, unusual headers, idle health checks.
 use crate::{ObjectUpload, PayloadChecksums, UploadRef};
-use super::common::*;
+use crate::tests::common::{client, client_with, constant, core, rd};
 use super::fake::{Fake, Resp};
 use super::memstore::MemS3;
 use crate::{credentials, GetObjectOptions, Options, PutObjectOptions, to_error_response};

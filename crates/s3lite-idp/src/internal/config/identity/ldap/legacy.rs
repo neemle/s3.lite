@@ -1,7 +1,7 @@
 //! PORT OF go-src/internal/config/identity/ldap/legacy.go (67 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::internal::config::identity::ldap::config::{GROUP_SEARCH_BASE_DN, GROUP_SEARCH_FILTER, SERVER_ADDR};
+use serde::{Deserialize, Serialize};
 use crate::internal::config;
 
 /// LegacyConfig contains AD/LDAP server connectivity information from old config

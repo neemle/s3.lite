@@ -4,7 +4,7 @@
 #[path = "it/common.rs"]
 mod common;
 
-use common::*;
+use crate::common::{apis, ctx, open_drives, sys};
 use s3lite_erasure::cmd::{ec_drives_no_config, init_format_erasure, FormatLayout};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

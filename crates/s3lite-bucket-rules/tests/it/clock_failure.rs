@@ -5,7 +5,12 @@ use super::common::{at, s3_doc};
 use super::ntp_clock::ScriptedServer;
 use http::{HeaderMap, HeaderName, HeaderValue};
 use s3lite_bucket_rules::internal::bucket::lifecycle::{new_evaluator, Lifecycle, ObjectOpts};
-use s3lite_bucket_rules::internal::bucket::object::lock::*;
+use s3lite_bucket_rules::internal::bucket::object::lock::{
+    AMZ_OBJECT_LOCK_MODE, AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, Retention, parse_object_lock_config,
+    parse_object_lock_retention_headers, parse_object_retention, utc_now_ntp,
+};
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use std::collections::HashMap;
 use std::process::Command;
 

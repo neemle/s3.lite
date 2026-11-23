@@ -1,8 +1,33 @@
 //! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/bootstrap-peer-server_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
 //! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::cmd::msgp;
+use crate::cmd::bootstrap_peer_server::ServerSystemConfig;
+use s3lite_types::prelude::Result;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use crate::prelude::ReaderPtr as _;
+use crate::prelude::ReqInfoPtr as _;
+use crate::prelude::Store as _;
 
 impl ServerSystemConfig {
     /// MarshalMsg implements msgp.Marshaler

@@ -1,18 +1,40 @@
 //! What the replication tests of the crate share: a versioned source bucket on the server of the object pool tests, a scripted
 //! remote S3 endpoint as its replication target, and a rule that replicates everything to it. The calls under test are made
 //! directly, so their answers are read back and not waited for.
-use s3lite_types::cmd::*;
-use s3lite_types::domain::types::*;
-use s3lite_ports::cmd::*;
-use s3lite_xl_storage::cmd::*;
-use s3lite_types::reloc::{api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, replication::*, reserved::*, usage::*, usage_cache::*};
-use s3lite_iam::*;
-use s3lite_replication::*;
-use s3lite_site_repl::*;
-use s3lite_pools::*;
+use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo};
+use s3lite_types::reloc::replication::ReplicationState;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_crypto::internal::crypto::Type;
+use s3lite_kernel::domain::kernel::arn;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_service_core::cmd::{BucketConfigUpdates, ObjectDeleter};
+use s3lite_service_core::cmd::hub_ports::{
+    NotificationTargets, RemoteTargetAdministration, RemoteTargetCatalog, ReplicationStatsUpdates,
+};
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_replication::{ActiveWorkerStatUpdate, BucketTargetSys, ReplicationStateSlots};
+use s3lite_replication::bucket_replication::{
+    DeleteCheck, DeletedObjectReplicationInfo, check_replicate_delete, replicate_delete,
+};
+use s3lite_replication::bucket_replication_utils::ReplicatedInfos;
+use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
+use s3lite_pools::HealingTrackerPersist;
+use s3lite_ports::ports::locking::NetLocker;
 use super::fixture::TestServer;
 use s3lite_services::admin_types;
-use s3lite_services::cmd::*;
+use s3lite_notify::internal::event::target;
 use s3lite_services::internal::bucket::replication;
 use s3lite_ctx::Ctx;
 use s3lite_types::reloc::usage::{DeleteMarkerMTime, DeletedObject, ObjectToDelete, ObjectV};

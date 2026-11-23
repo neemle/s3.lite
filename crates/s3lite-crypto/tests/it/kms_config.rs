@@ -1,6 +1,6 @@
 //! KMS configuration from the environment: which KMS is present, errors for incomplete or conflicting settings,
 //! and `Connect` against an in-process KES.
-use super::common::*;
+use crate::common::{b64, env_with, meta, temp_file, text};
 use super::kes::{api_key, serve, start_mock};
 use s3lite_crypto::internal::kms::{self, Context, CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest};
 use tokio_util::sync::CancellationToken;

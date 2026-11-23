@@ -1,7 +1,10 @@
 //! pkg shim `xtime` (owner: G5) -- pkg/xtime
 //! Duration with day ("d") and week ("w") units, used by batch job YAML.
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use serde::Deserialize;
+use base64::Engine as _;
 use std::fmt;
 
 /// Duration is a wrapper around time.Duration that supports YAML/JSON (un)marshalling

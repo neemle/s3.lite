@@ -1,7 +1,26 @@
 //! The replication metrics: transfer rates, moving averages, queue and worker statistics, and the per-bucket statistics
 //! the admin API reports.
-use crate::cmd::*;
-use crate::reloc::replication::*;
+use anyhow::anyhow;
+use crate::cmd::bucket_stats::{
+    BucketReplicationStat, BucketReplicationStats, LARGE, ReplicationLatency, SMALL, TOTAL,
+    new_bucket_replication_stats,
+};
+use crate::cmd::bucket_stats_gen::r_metric_name_marshal_msg;
+use crate::cmd::endpoint_ellipses::EndpointsListExt;
+use crate::cmd::httprange::HTTPRangeSpecMethods;
+use crate::reloc::replication::{
+    ActiveWorkerStat, BETA, DEFAULT_WINDOW_SIZE, InQueueMetric, MIN_LARGE_OBJ_SIZE, QStat,
+    RunningStat, XferStats, calc_avg, exponential_moving_average, new_rate_measurement, new_sma,
+    new_xfer_stats, target_reset_header,
+};
+use crate::reloc::reserved::{ACCESS_DIRECTIVE, RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
+use s3lite_kernel::domain::kernel::metaprefix::has_internal_prefix;
+use s3lite_kernel::domain::kernel::objnames::{SYS_RESERVED_BUCKET, SYS_RESERVED_BUCKET_PATH};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use s3lite_time::Timestamp;
 use std::time::Duration;
 

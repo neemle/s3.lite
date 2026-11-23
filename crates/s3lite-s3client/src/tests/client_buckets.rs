@@ -1,5 +1,5 @@
 //! Bucket level calls against the scripted endpoint.
-use super::common::*;
+use crate::tests::common::client;
 use super::fake::{Fake, Resp};
 use crate::{to_error_response};
 

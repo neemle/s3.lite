@@ -1,6 +1,9 @@
 //! PORT OF go-src/internal/config/etcd/help.go (68 lines)
 #![warn(unused_must_use)]
-use super::*;
+use crate::internal::config::etcd::etcd::{
+    CLIENT_CERT, CLIENT_CERT_KEY, CORE_DNS_PATH, DEFAULT_KVS, ENDPOINTS, PATH_PREFIX,
+};
+use base64::Engine as _;
 use crate::internal::config;
 
 // etcd config documented in default config

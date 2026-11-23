@@ -1,6 +1,6 @@
 //! What every call does when something goes wrong: the server refuses, an answer breaks off, a reader fails, a name is not valid,
 //! the HTTP stack cannot be built or the transport of the caller fails.
-use super::common::*;
+use crate::tests::common::{AK, Rd, SK, boxed, client, client_with, constant, core, rd};
 use super::fake::Resp;
 use super::memstore::MemS3;
 use crate::{to_error_response, ListV2Args, ObjectRef, ObjectUpload, PartUpload, PayloadChecksums, PutObjectOptions, UploadRef};

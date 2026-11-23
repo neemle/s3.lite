@@ -1,6 +1,10 @@
 //! PORT OF go-src/internal/s3select/csv/record.go (148 lines)
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use std::collections::HashMap;
+use std::sync::Arc;
+use base64::Engine as _;
 
 use std::any::Any;
 

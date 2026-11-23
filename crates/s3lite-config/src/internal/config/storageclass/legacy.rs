@@ -1,6 +1,7 @@
 //! PORT OF go-src/internal/config/storageclass/legacy.go (40 lines)
 #![warn(unused_must_use)]
-use super::*;
+use crate::internal::config::storageclass::storage_class::{CLASS_RRS, CLASS_STANDARD, Config};
+use base64::Engine as _;
 use crate::internal::config;
 
 // SetStorageClass - One time migration code needed, for migrating from older config to new for StorageClass.

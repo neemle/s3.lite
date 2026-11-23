@@ -1,5 +1,5 @@
 //! Malformed or unusual server answers: every parser reports garbage as an error, optional parts may be missing.
-use super::common::*;
+use crate::tests::common::{client, constant};
 use super::fake::{Resp};
 use crate::{ListObjectsOptions};
 

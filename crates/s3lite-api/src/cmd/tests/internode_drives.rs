@@ -1,7 +1,40 @@
 //! The drives of a node as a peer uses them: the storage client of the product over the grid and HTTP of the node reads and
 //! writes volumes, files and object metadata, lists and walks directories and scans a drive.
 use super::internode_rig::Rig;
-use crate::cmd::*;
+use crate::cmd::drive;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::{DeleteVersionOpts, NSScannerOpts, StorageAPI, VersionLoc};
+use s3lite_rpc_client::cmd::storage_rest_client::StorageRESTClient;
+use s3lite_services::cmd::{
+    BucketConfigUpdates, ErasureObjectsErasureMultipart4, ObjectIO, RemoteTargetAdministration,
+    ReplicationStatsUpdates,
+};
+use s3lite_types::cmd::{DeleteOptions, DiskInfoOptions, FileInfoVersions, RenameOptions, UpdateMetadataOpts};
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::reloc::xl_consts::ReadOptions;
+use s3lite_xl_storage::host::XlStorageHost;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::{FileSlice, FileSource, RenameMove, StoragePath};
 use s3lite_types::reloc::erasure::WalkDirOptions;

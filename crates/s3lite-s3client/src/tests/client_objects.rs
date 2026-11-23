@@ -1,5 +1,5 @@
 //! Object calls: stat, get (lazy reader, ranges, seeking), remove, copy, tagging, retention.
-use super::common::*;
+use crate::tests::common::{client, constant};
 use super::fake::{Fake, Resp};
 use crate::{ObjectRef};
 use crate::{tags, Client, GetObjectOptions, to_error_response};

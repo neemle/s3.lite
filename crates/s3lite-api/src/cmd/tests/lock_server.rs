@@ -1,6 +1,32 @@
 //! The lock server of a node: exclusive and shared locks, refresh, unlock and force unlock answer with the reply codes the
 //! dsync client reads, and the maintenance loop discards the locks nobody refreshes.
-use crate::cmd::*;
+use anyhow::anyhow;
+use crate::cmd::resource;
+use crate::cmd::lock_rest_server::{LOCK_MAINTENANCE_INTERVAL, LockRESTServer, lock_maintenance};
+use crate::cmd::peer_rest_server::reply;
+use s3lite_rpc_proto::cmd::LockError;
+use s3lite_services::cmd::{AppState, new_local_locker};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use crate::internal::dsync::{self, LockArgs};
 use std::sync::Arc;
 use std::time::Duration;

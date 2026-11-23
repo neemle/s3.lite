@@ -1,5 +1,9 @@
 //! The string valued enums of the wire contract (Go `type X string`): constructors, conversions, comparisons, serde.
-use s3lite_admin_types::*;
+use s3lite_admin_types::info::{
+    PROFILER_BLOCK, PROFILER_CPU, PROFILER_CPUIO, PROFILER_GOROUTINES, PROFILER_MEM,
+    PROFILER_MUTEX, PROFILER_THREADS, PROFILER_TRACE,
+};
+use base64::Engine as _;
 use std::borrow::Cow;
 
 fn text<T: serde::Serialize>(value: &T) -> String {

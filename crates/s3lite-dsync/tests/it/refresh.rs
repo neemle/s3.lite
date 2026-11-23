@@ -1,6 +1,9 @@
 //! Continuous lock refresh: a held lock is refreshed every 10 s, a lost quorum force-unlocks and notifies the owner.
-use crate::common::*;
-use s3lite_dsync::*;
+use crate::common::{
+    MemLocker, advance, dsync_of, dsync_slots, locker, lockers, lockers_ttl, mutex, settle, slots,
+    token, within,
+};
+use s3lite_dsync::{DEFAULT_TIMEOUTS, LockArgs, LockOwner, NetLocker, force_unlock, refresh_lock};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;

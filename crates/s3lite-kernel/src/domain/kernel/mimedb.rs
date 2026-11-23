@@ -1,7 +1,8 @@
 //! pkg shim `mimedb` (owner: G5) -- pkg/mimedb (db.go + resolve-db.go, v3.16.1)
 //! Extension -> MIME type database: the real 1203 entry table (generated from db.go).
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use std::collections::HashMap;
+use base64::Engine as _;
 use std::sync::LazyLock;
 
 #[path = "mimedb_db.rs"]

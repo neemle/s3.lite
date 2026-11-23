@@ -1,6 +1,12 @@
 //! Principal, Resource and ResourceSet.
 use crate::common::{cv, resource_strings};
-use s3lite_policy::domain::policy::*;
+use s3lite_kernel::domain::kernel::set;
+use s3lite_policy::domain::policy::{
+    Error, Principal, RESOURCE_ARNKMS, RESOURCE_ARNS3, RESOURCE_ARNS3_TABLES, RESOURCE_ARN_ALL,
+    Resource, ResourceSet, new_principal, new_resource, new_resource_set, parse_resource, resource,
+};
+use base64::Engine as _;
+use std::fmt::Write as _;
 
 #[test]
 fn principal_constructors_and_accessors() {

@@ -1,7 +1,12 @@
 //! Relocation step: see `reloc/mod.rs`.
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use crate::prelude::*;
+use crate::prelude::Result;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use const_format::concatcp;
 use parking_lot::RwLock as PLRwLock;
 use s3lite_auth::auth;
@@ -49,7 +54,13 @@ pub fn get_mapped_policy_path(name: &str, user_type: IAMUserType, is_group: bool
 // 0001-01-01T00:00:00Z (the port keeps the Unix epoch internally, see vendor::time::go_json) and a nil
 // slice is read from `null`.
 mod go_time_map {
-    use super::*;
+    use s3lite_time::timestamp::Timestamp;
+use std::collections::HashMap;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
     #[derive(Serialize, Deserialize)]

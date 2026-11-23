@@ -1,6 +1,10 @@
 //! RenameData and the delete / update paths that go with it, on current and on legacy (xl.json) drives, including the
 //! failures that must leave nothing behind.
-use crate::common::*;
+use crate::common::{
+    BUCKET, Drive, bucket_drive, ctx, get_version, is_storage_err, object_version, put_version,
+    rename_in, stage_data, staged_move,
+};
+use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::{DeleteVersionOpts, FileSource, StoragePath};
 use s3lite_types::cmd::{

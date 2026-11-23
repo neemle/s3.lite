@@ -1,6 +1,7 @@
 //! PORT OF go-src/internal/pubsub/mask.go (66 lines)
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
 
 // type Mask uint64
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]

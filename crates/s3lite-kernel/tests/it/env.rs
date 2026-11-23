@@ -1,6 +1,11 @@
 //! pkg::env: every test takes `LockSetEnv()` (the global on/off switch and the process environment are shared)
 //! and uses its own variable names.
-use s3lite_kernel::pkg::env::*;
+use s3lite_kernel::pkg::env::{
+    get_env_value_from_http, get_int, get_value, is_set, list_all, lock_set_env, lookup_env,
+    register_global_c_as, set_env_off, set_env_on,
+};
+use base64::Engine as _;
+use hmac::KeyInit as _;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::time::Duration;

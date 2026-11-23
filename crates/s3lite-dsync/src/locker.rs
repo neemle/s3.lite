@@ -1,7 +1,8 @@
 //! PORT OF go-src/internal/dsync/locker.go (67 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::drwmutex::force_unlock;
+use crate::lock_args::LockArgs;
+use crate::prelude::Result;
 
 use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;

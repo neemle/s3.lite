@@ -1,7 +1,8 @@
 //! PORT OF go-src/internal/amztime/iso8601_time.go (59 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use crate::prelude::*;
+use crate::prelude::Result;
+use base64::Engine as _;
 use chrono::{DateTime, Utc, NaiveDateTime, TimeZone};
 
 // Copyright (c) 2015-2022 MinIO, Inc.

@@ -1,6 +1,11 @@
 //! PORT OF go-src/cmd/is-dir-empty_linux.go (43 lines)
 #![warn(unused_must_use)]
-use super::*;
+use crate::cmd::os_readdir_common::read_dir_n;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use crate::host::XlStorageHost;
 
 // Returns true if no error and there is no object or prefix inside this directory

@@ -1,6 +1,6 @@
 //! PORT OF go-src/cmd/storage-rest-common.go (85 lines)
 #![warn(unused_must_use)]
-use super::*;
+use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR, SYS_RESERVED_BUCKET_PATH};
 
 use const_format::concatcp;
 use s3lite_types::reloc::usage_cache::{DataUsageCache, DataUsageEntry};

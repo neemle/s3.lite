@@ -2,8 +2,9 @@
 //! because of the orphan rule; the response body is buffered.
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::internal::rest::client::{HttpRequest, HttpResponse, NopCloser, RoundTripper};
+use crate::prelude::Result;
+use base64::Engine as _;
 
 #[async_trait::async_trait]
 impl RoundTripper for reqwest::Client {

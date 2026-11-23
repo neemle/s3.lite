@@ -2,8 +2,29 @@
 //! `cmd` (erasure_metadata, erasure_healing, bucket_lifecycle, bucket_replication_utils, object_api_utils, encryption_v1): an inherent
 //! impl must sit in the crate of its type (W3 phase 2). The stems they came from keep only what needs services or globals.
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::cmd::sio;
+use crate::cmd::erasure_metadata_impls::tier_refuses_delete_all;
+use crate::cmd::meta_decrypter::MetaDecrypter;
+use crate::cmd::object_api_datatypes::{MultipartInfo, ObjectInfo, ReplicateObjectInfo};
+use crate::cmd::subsys_log::enc_log_if;
+use crate::domain::types::typed_errors::RequestError;
+use crate::prelude::{Error, Result};
+use crate::reloc::api_errors::TamperError;
+use crate::reloc::ilm::is_restored_object_on_disk;
+use crate::reloc::misc::{COMPRESSION_ALGORITHM_V1, COMPRESSION_ALGORITHM_V2, kms_key_id_from_metadata};
+use crate::reloc::replication::{
+    REPLICATION_RESET, REPL_STATUS_REGEX, ReplicationState, replication_statuses_map,
+    version_purge_statuses_map,
+};
+use crate::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use std::collections::HashMap;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;

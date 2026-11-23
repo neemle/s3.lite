@@ -1,7 +1,27 @@
 //! The policy condition values of a request given as plain data (`ReqHead`): what a policy condition can read of the
 //! request, the credentials and the tags, and what a client cannot make it read.
 use http::{HeaderMap, HeaderName, HeaderValue, Method, Uri};
-use s3lite_services::cmd::*;
+use s3lite_bucket_meta::bucket_policy::get_sts_condition_values;
+use s3lite_iam::AuthPorts;
+use s3lite_notify::internal::event::target;
+use s3lite_request_auth::req_head;
+use s3lite_s3client::pkg::credentials;
+use s3lite_service_core::cmd::{AppState, BucketMetadataStore, TagCtx};
+use s3lite_service_core::cmd::auth_types::ReqHead;
+use s3lite_service_core::cmd::condition_values::{
+    get_condition_values, get_condition_values_with_existing_tags, get_condition_values_with_tags,
+};
+use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_services::internal::auth;
 use std::collections::HashMap;
 

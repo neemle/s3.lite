@@ -7,19 +7,51 @@
 #![recursion_limit = "256"]
 
 // Name environment of the core `cmd` namespace.
-use s3lite_types::cmd::*;
-use s3lite_types::domain::types::*;
-use s3lite_ports::cmd::*;
-use s3lite_erasure::cmd::*;
-use s3lite_etcd::cmd::*;
-use s3lite_types::reloc::{
-    api_errors::*, iam::*, locking::*, misc::*,
-    replication::*,
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
+use s3lite_types::cmd::{config, xml};
+use std::collections::HashMap;
+use base64::Engine as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_service_core::cmd::{
+    AppState, BucketMetadata, BucketVersioningQueries, buckets, cfg, document, done,
+    new_bucket_metadata,
 };
-use s3lite_kernel::domain::kernel::miscutil::*;
-use s3lite_kernel::domain::kernel::objnames::*;
-use s3lite_service_core::cmd::*;
-use s3lite_iam::*;
+use s3lite_service_core::cmd::batch_types::BatchMetricsView;
+use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, TierConfigEditing, lock};
+use s3lite_service_core::cmd::replication_types::{
+    RESYNC_CANCELED, RESYNC_COMPLETED, RESYNC_FAILED, RESYNC_PENDING, RESYNC_STARTED, ResyncOpts,
+    ResyncStatusType, TargetReplicationResyncStatus,
+};
+use s3lite_service_core::cmd::site_replication_types::{
+    SiteResyncMetrics, SiteResyncMetricsState, SiteResyncStatus, enable_peer_bucket_versioning,
+    site_resync_status,
+};
+use s3lite_service_core::cmd::ReaderPtr as _;
+use s3lite_service_core::cmd::ReqInfoPtr as _;
+use s3lite_service_core::cmd::Store as _;
+use s3lite_service_core::cmd::Type as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_service_core::prelude::Type as _;
+use s3lite_iam::DataUsageCacheIO;
+use s3lite_iam::ReaderPtr as _;
+use s3lite_iam::ReqInfoPtr as _;
+use s3lite_iam::Store as _;
+use s3lite_iam::Type as _;
 use s3lite_service_core::{admin_types, internal, pkg, s3_client};
 pub use s3lite_site_repl_metrics::*;
 mod prelude {

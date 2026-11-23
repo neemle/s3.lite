@@ -1,6 +1,15 @@
 //! The host helpers of the endpoint code: host:port splitting, local addresses, DNS lookups and the `--address` check.
 use crate::internal::logger;
-use crate::reloc::hostnet::*;
+use crate::reloc::hostnet::{
+    LOCAL_IP4, LOCAL_IP6, LOCAL_LOOPBACKS, check_local_server_addr, get_host_ip, is_local_address,
+    is_local_host, local_ips_or_fatal, must_get_local_i_ps, must_get_local_ip4,
+    must_split_host_port,
+};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use s3lite_s3client::pkg::set::{StringSet, create_string_set};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering};

@@ -1,14 +1,16 @@
 //! A running replication pool and the transition workers follow the API configuration (the case needs the replication service).
-use s3lite_types::cmd::*;
-use s3lite_types::domain::types::*;
-use s3lite_ports::cmd::*;
-use s3lite_xl_storage::cmd::*;
-use s3lite_types::reloc::{api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, replication::*, reserved::*, usage::*, usage_cache::*};
-use s3lite_iam::*;
-use s3lite_replication::*;
-use s3lite_site_repl::*;
-use s3lite_pools::*;
-use s3lite_services::cmd::*;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_service_core::cmd::BucketMetadataRefresh;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_replication::replication_ports::ReplicationSlots;
 use s3lite_services::internal::config::api;
 use s3lite_testkit::services_server::TestServer;
 #[tokio::test(flavor = "multi_thread")]

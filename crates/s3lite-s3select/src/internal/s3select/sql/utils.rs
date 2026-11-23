@@ -1,7 +1,12 @@
 //! PORT OF go-src/internal/s3select/sql/utils.go (134 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::internal::s3select::sql::parser::{
+    Condition, ConditionOperand, Expression, Identifier, JSONPath, JSONPathElement, MultOp,
+    ObjectKey, Operand, PrimaryTerm, TableExpression, UnaryTerm,
+};
+use crate::internal::s3select::sql::statement::BASE_TABLE_NAME;
+use std::sync::Arc;
+use base64::Engine as _;
 use std::cell::RefCell;
 
 // String functions

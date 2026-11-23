@@ -18,7 +18,8 @@
 //!   pongMsg                map(3): "nf" bool, "e" str or nil, "t" time ext 5.
 #![warn(unused_must_use)]
 use super::{ConnectReq, ConnectResp, Message, MuxConnectError, PingMsg, PongMsg, Flags, HandlerID, Op};
-use crate::prelude::*;
+use crate::prelude::Result;
+use base64::Engine as _;
 
 // ---------------------------------------------------------------------------
 // tinylib/msgp primitives (byte slice flavour)

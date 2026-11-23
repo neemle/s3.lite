@@ -2,7 +2,8 @@
 //!
 //! A port of the Go package: the key names, the condition operators with their value validation and evaluation,
 //! the JSON (un)marshalling of `Condition` blocks and the policy variable substitution.
-use super::*;
+use base64::Engine as _;
+use std::fmt::Write as _;
 use crate::domain::kernel::wildcard;
 use std::sync::LazyLock;
 use std::borrow::Cow;

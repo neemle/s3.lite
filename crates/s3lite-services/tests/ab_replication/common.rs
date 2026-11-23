@@ -1,6 +1,33 @@
 //! What the replication tests share: a server of this cluster next to an in-memory remote S3, the definition of a job in
 //! either direction, running it, and reading what it reports and what it left in the local buckets.
-use crate::prelude::*;
+use anyhow::Result;
+use s3lite_batch::batch_authz::{BatchJobSubmitter, new_batch_job_submitter_with};
+use s3lite_batch::batch_handlers::{BatchJobPrefix, BatchJobRequest};
+use s3lite_batch::batch_ports::BatchSlots;
+use s3lite_batch::batch_replicate::{
+    BATCH_JOB_REPLICATE_RESOURCE_REMOTE, BatchJobReplicateCredentials, BatchJobReplicateFlags,
+    BatchJobReplicateResourceType, BatchJobReplicateSource, BatchJobReplicateTarget,
+    BatchJobReplicateV1, BatchReplicateFilter,
+};
+use s3lite_metrics::metrics;
+use s3lite_notify::internal::event::target;
+use s3lite_ports::cmd::object_api_interface::{MakeBucketOptions, ObjectOptions};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef, ReadRequest};
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_service_core::cmd::{AuthCtx, ObjectIO};
+use s3lite_types::cmd::{ObjectInfo, env};
+use s3lite_types::domain::types::batch_job_common_types::{BatchJobRetry, BatchJobSnowball};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_ctx::Ctx;
 use s3lite_services::internal::auth;
 use crate::memory_s3::MemoryS3;

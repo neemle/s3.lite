@@ -5,7 +5,9 @@
 //! is dropped. A writer fails as soon as the buffer is closed, also while it waits for space.
 #![warn(unused_must_use)]
 use crate::internal::ioutil::{IoCloser, IoWriter};
-use crate::prelude::*;
+use crate::prelude::Result;
+use std::sync::Arc;
+use base64::Engine as _;
 use parking_lot::{Condvar, Mutex};
 use std::collections::VecDeque;
 

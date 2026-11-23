@@ -1,10 +1,12 @@
 //! Corner cases of the request machinery: expired tokens, fixed regions, readers that fail, kept response headers,
 //! the IAM provider's environment decisions.
-use super::common::*;
+use crate::tests::common::{AK, SK, client, client_with, constant};
 use super::fake::{Fake, Resp};
 use crate::credentials::{self, Provider, Value};
-use crate::pkg::credentials::*;
-use crate::request::*;
+use anyhow::anyhow;
+use crate::pkg::credentials::{EKSIdentity, IAM, IamEnvironment};
+use base64::Engine as _;
+use crate::request::{read_some, to_object_info};
 use crate::to_error_response;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;

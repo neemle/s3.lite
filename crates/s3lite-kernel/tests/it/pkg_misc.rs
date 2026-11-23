@@ -1,6 +1,11 @@
 //! pkg::os, pkg::sync::errgroup, internal::init, internal::net, dynamic timeouts.
 use anyhow::anyhow;
-use s3lite_kernel::domain::kernel::dynamic_timeouts::*;
+use s3lite_kernel::domain::kernel::dynamic_timeouts::{
+    DYNAMIC_TIMEOUT_DECREASE_THRESHOLD_PCT, DYNAMIC_TIMEOUT_INCREASE_THRESHOLD_PCT,
+    DYNAMIC_TIMEOUT_LOG_SIZE, DynamicTimeoutOpts, MAX_DURATION, MAX_DYNAMIC_TIMEOUT,
+    new_dynamic_timeout, new_dynamic_timeout_with_opts,
+};
+use base64::Engine as _;
 use s3lite_kernel::internal::net::{get_interface_net_stats, NetDevLine};
 use s3lite_kernel::pkg::os;
 use s3lite_kernel::pkg::sync::errgroup;

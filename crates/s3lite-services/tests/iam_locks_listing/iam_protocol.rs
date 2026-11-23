@@ -3,7 +3,43 @@
 use crate::common::{READ_DATA_POLICY, ctx, policy_of, text, user_request};
 use crate::server::TestServer;
 use s3lite_services::admin_types::{self, GroupAddRemove, SRGroupInfo, SRIAMItem, SRIAMUser, SRPolicyMapping};
-use s3lite_services::cmd::*;
+use s3lite_iam::{
+    AuthPorts, IAM_GROUP_BOUNDARY_TYPE, IAM_STS_DELETE_TYPE, IAM_USER_BOUNDARY_TYPE,
+    deletion_replication_items, iam_deletion_item, iam_deletion_path, iam_replication_marker,
+};
+use s3lite_iam::iam_replication_protocol::apply_iam_replication_item;
+use s3lite_logger::internal::logger::target::types;
+use s3lite_ports::hubs::iam::{
+    CredentialLookup, GroupAdministration, PolicyAdministration, PolicyAssignment,
+    ServiceAccountAdministration, UserAdministration,
+};
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_service_core::cmd::{AuthCtx, BucketConfigUpdates, auth, iam, peer_iam_revisions, policy};
+use s3lite_service_core::cmd::hub_ports::{
+    IamAccountPeerBroadcast, RemoteTargetAdministration, ReplicationStatsUpdates,
+    SitePeerCredentialHandlers,
+};
+use s3lite_service_core::cmd::iam_types::{
+    IAM_REVISION_PROTOCOL, IamGroupBoundary, IamReplicationItem, IamRevisionBatch, IamUserBoundary,
+    MAX_IAM_REVISION_BATCH,
+};
+use s3lite_service_core::cmd::request_auth_types::account;
+use s3lite_service_core::cmd::site_replication_types::SITE_REPLICATOR_SVC_ACC;
+use s3lite_types::reloc::iam::{
+    IamRevision, NewServiceAccountOpts, REG_USER, STS_USER, SVC_USER, get_group_info_path,
+    get_mapped_policy_path, get_policy_doc_path, get_user_identity_path, snapshot,
+};
+use s3lite_xl_storage::host::XlStorageHost;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_time::Timestamp;
 use std::collections::HashMap;
 use std::time::Duration;

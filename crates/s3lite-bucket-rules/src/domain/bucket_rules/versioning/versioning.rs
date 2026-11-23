@@ -1,7 +1,11 @@
 //! PORT OF go-src/internal/bucket/versioning/versioning.go (167 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::domain::bucket_rules::versioning::{error, versioning};
+use crate::domain::bucket_rules::versioning::error::{err_clone, errorf};
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 
 use crate::pkg::wildcard;
 

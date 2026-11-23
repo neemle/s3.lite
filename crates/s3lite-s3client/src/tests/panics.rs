@@ -1,6 +1,6 @@
 //! Panic paths: user supplied callbacks and readers that panic must not poison the client or its credentials.
 use crate::{ObjectUpload};
-use super::common::*;
+use crate::tests::common::{boxed, client, rd};
 use super::memstore::MemS3;
 use crate::{PutObjectOptions};
 use s3lite_testkit::panic_message;

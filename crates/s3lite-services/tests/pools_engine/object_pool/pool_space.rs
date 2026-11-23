@@ -1,5 +1,16 @@
 //! Where a new object goes: the space the pools offer and the weighted choice among them.
-use crate::env::*;
+use s3lite_pools::erasure_server_pool::{PoolAvailableSpace, ServerPoolsAvailableSpace};
+use s3lite_service_core::cmd::BucketMetadataRegistry;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 
 fn space(offers: &[(u64, i32)]) -> ServerPoolsAvailableSpace {
     ServerPoolsAvailableSpace(offers.iter().enumerate().map(|(index, (available, max_used_pct))| PoolAvailableSpace { index, available: *available, max_used_pct: *max_used_pct }).collect())

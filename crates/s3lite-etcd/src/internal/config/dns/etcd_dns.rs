@@ -1,8 +1,15 @@
 //! PORT OF go-src/internal/config/dns/etcd_dns.go (291 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::internal::config;
+use crate::internal::config::dns::dns_path::{msg_path, msg_un_path};
+use crate::internal::config::dns::store::Store;
+use crate::internal::config::dns::types::{DEFAULT_TTL, SrvRecord};
+use crate::prelude::Result;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use base64::Engine as _;
 use crate::client::{EtcdClient, EtcdConfig};
 
 pub const ETCD_PATH_SEPARATOR: &str = "/";

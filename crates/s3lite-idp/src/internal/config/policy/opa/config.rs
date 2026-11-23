@@ -1,7 +1,9 @@
 //! PORT OF go-src/internal/config/policy/opa/config.go (230 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::internal::config::policy::opa::legacy::{ENV_IAM_OPA_AUTH_TOKEN, ENV_IAM_OPA_URL};
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use crate::internal::config;
 use std::sync::LazyLock;
 use crate::pkg::env;

@@ -1,6 +1,7 @@
 //! PORT OF go-src/internal/lsync/lrwmutex.go (192 lines)
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use std::time::Duration;
+use base64::Engine as _;
 
 use rand::RngExt;
 use std::num::NonZeroU32;

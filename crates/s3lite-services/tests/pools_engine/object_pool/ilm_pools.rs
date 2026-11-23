@@ -1,7 +1,30 @@
 //! Lifecycle rules evaluated over the versions an object has in all pools: which expiry applies, and what a data movement
 //! leaves to the expiry instead of moving.
 use super::fixture::{TestServer, put_reader};
-use crate::env::*;
+use crate::env::xml;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
+use s3lite_pools::HealingTrackerPersist;
+use s3lite_pools::erasure_server_pool_lifecycle::{MigrationHistory, recheck_read_expiry};
+use s3lite_ports::cmd::object_api_interface::{ExpirationOptions, MakeBucketOptions, ObjectOptions, TransitionOptions};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
+use s3lite_replication::ActiveWorkerStatUpdate;
+use s3lite_service_core::cmd::{BUCKET_LIFECYCLE_CONFIG, BucketConfigUpdates, ObjectIO, pools};
+use s3lite_service_core::cmd::hub_ports::ReplicationStatsUpdates;
+use s3lite_service_core::cmd::pools_types::LifecycleError;
+use s3lite_service_core::internal::event;
+use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
+use s3lite_types::cmd::ObjectInfo;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_services::internal::bucket::lifecycle;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;

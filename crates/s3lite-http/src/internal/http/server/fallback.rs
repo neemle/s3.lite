@@ -5,7 +5,13 @@
 //! body nobody read, the `503` of a draining server, the in-flight counter and the recovery from a panic of the service
 //! (logged, answered `500`; the server keeps serving).
 use super::surface::{Admitted, admit, enter_gate, guarded, shutdown_reply};
-use super::*;
+use crate::internal::http::headers;
+use crate::internal::http::server::{ConnInfo, GuardedBody, ReqGuard, RespBody};
+use crate::internal::http::server::surface::{ConnMeta, SurfaceGate};
+use crate::prelude::Error;
+use std::sync::Arc;
+use base64::Engine as _;
+use http_body_util::BodyExt as _;
 use axum::body::Body;
 use futures::FutureExt;
 use http_body_util::BodyExt;

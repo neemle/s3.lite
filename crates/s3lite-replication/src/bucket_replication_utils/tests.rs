@@ -1,7 +1,49 @@
 //! The replication state bookkeeping: statuses of the targets of an object version, the decision strings and the resync
 //! status of a bucket.
 use super::*;
-use crate::*;
+use crate::bucket_replication_utils::{
+    RESYNC_META_VERSION, ReplicateDecisionError, ReplicatedInfos, ReplicationStateTargetState,
+    get_replication_state, new_bucket_resync_status, parse_replicate_decision,
+    parse_size_from_content_range,
+};
+use s3lite_kernel::domain::kernel::arn;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_replication_state::replication_state_slots::ReplicationStateSlots;
+use s3lite_service_core::cmd::{Type, done};
+use s3lite_service_core::cmd::hub_ports::NotificationTargets;
+use s3lite_service_core::cmd::replication_types::{
+    NO_RESYNC, RESYNC_CANCELED, RESYNC_COMPLETED, RESYNC_FAILED, RESYNC_PENDING, RESYNC_STARTED,
+    ReplicatedTargetInfo, TargetReplicationResyncStatus,
+};
+use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::reloc::replication::{ReplicationState, VersionPurgeStatusType};
+use base64::Engine as _;
+use crate::ReaderPtr as _;
+use crate::ReqInfoPtr as _;
+use crate::Store as _;
+use crate::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_service_core::cmd::Type as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_service_core::prelude::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use s3lite_xl_storage::prelude::Type as _;
 use crate::cmd::{REPLICATE_ALL, REPLICATE_METADATA, REPLICATE_NONE, target_reset_header};
 use crate::internal::bucket::replication;
 use s3lite_ctx::Ctx;

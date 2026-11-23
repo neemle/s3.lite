@@ -1,7 +1,7 @@
 //! `ldap::Config`: connecting (plain, ldaps, StartTLS, DNS SRV), the lookup bind, user and group lookups,
 //! and every verdict of `Validate` / `ValidateOffline` / `ValidateLookup`, against the fake directory.
 use crate::dnsstub;
-use crate::fake::*;
+use s3lite_testkit::ldap_server::fake::{Filter, Op, START_TLS_OID, Server, bind_result, done, entry};
 use crate::testdir::{self, ALICE, BOB, GROUPS, PEOPLE, PEOPLE2, SVC_DN, SVC_PW};
 use crate::tls;
 use s3lite_ldap::pkg::go_ldap;

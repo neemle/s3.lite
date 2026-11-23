@@ -1,7 +1,9 @@
 #![warn(unused_must_use)]
 //! madmin-go v3 kms-commands.go types (+ the `KMS` info struct from info-commands.go).
 use s3lite_time::Timestamp;
-use crate::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use base64::Engine as _;
 
 /// KMSStatus contains various informations about
 /// the KMS connected to a s3.lite server - like

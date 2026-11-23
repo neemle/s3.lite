@@ -1,5 +1,6 @@
 //! Part checks, part metadata, stat of files (with patterns), renames of files and parts, and the listing edges.
-use crate::common::*;
+use crate::common::{BUCKET, bucket_drive, ctx, is_storage_err, object_version, put_version};
+use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::storage::{RenameMove, StoragePath};
 use s3lite_types::cmd::{
     CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, CHECK_PART_UNKNOWN, CHECK_PART_VOLUME_NOT_FOUND, ObjectPartInfo,

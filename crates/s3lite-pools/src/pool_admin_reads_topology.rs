@@ -1,7 +1,40 @@
 //! The pools of an object layer and the erasure sets of each pool, as the admin handlers read them (DOS-106): the handlers ask the
 //! object layer through this trait instead of naming the concrete pools type; only this crate knows the downcast.
 #![warn(unused_must_use)]
-use super::*;
+use crate::set;
+use crate::erasure_server_pool::ErasureServerPools;
+use s3lite_batch::batch_policy_port::BatchPolicySnapshotHandle;
+use s3lite_ilm::ExpiryOp;
+use s3lite_objects::erasure::ErasureObjects;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_sets::erasure_sets::ErasureSets;
+use base64::Engine as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_metacache::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_service_core::cmd::Type as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_service_core::prelude::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use s3lite_xl_storage::prelude::Type as _;
 use s3lite_ports::ports::locking::NetLocker;
 use std::sync::Arc;
 

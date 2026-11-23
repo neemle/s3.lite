@@ -1,6 +1,10 @@
 //! policy.Error, ID, Effect, the string-typed Action newtypes and the small Go helpers (path.Clean,
 //! http.CanonicalHeaderKey) the policy engine needs.
-use super::*;
+use anyhow::anyhow;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use base64::Engine as _;
+use std::fmt::Write as _;
 use std::sync::LazyLock;
 use serde::ser::Serializer;
 use std::fmt;

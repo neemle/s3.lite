@@ -1,10 +1,56 @@
 //! The bucket quota and the remote replication targets of a bucket: `/api/v1/buckets/{bucket}/quota` and
 //! `/api/v1/buckets/{bucket}/replication-targets`.
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
-use super::super::*;
+use crate::cmd::{bucket, config};
+use crate::cmd::admin_router::AdminAPIHandlers;
+use s3lite_kernel::domain::kernel::objnames::path_clean;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_rpc_client::env::RpcClientHost;
+use s3lite_services::cmd::{
+    ActiveWorkerStatUpdate, AuthPorts, BUCKET_QUOTA_CONFIG_FILE, BUCKET_TARGETS_FILE,
+    BucketConfigRules, BucketConfigUpdates, BucketReplicationSources, ErrorCodeMapExt,
+    HealingTrackerPersist, RemoteTargetAdministration, RemoteTargetCatalog,
+    ReplicationStatsUpdates, SiteReplicationHooks, SiteReplicationState, SrDepsPorts, TierLookup,
+    parse_bucket_quota, repl_log_if, site_replication, target, to_api_error,
+};
+use s3lite_types::cmd::RemoteTargetConnectionErr;
+use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_types::prelude::Error;
+use s3lite_types::reloc::api_errors::{
+    ERROR_CODES, ERR_ADMIN_CONFIG_BAD_JSON, ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE,
+    ERR_REMOTE_TARGET_DENY_ADD_ERROR, ERR_REMOTE_TARGET_NOT_FOUND_ERROR,
+    ERR_REPLICATION_BANDWIDTH_LIMIT_ERROR, ERR_REPLICATION_REMOTE_CONNECTION_ERROR,
+};
+use s3lite_types::reloc::hostnet::is_local_host;
+use std::sync::Arc;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use crate::admin_types;
 use crate::pkg::policy;
-use crate::prelude::*;
+use crate::prelude::ReaderPtr as _;
+use crate::prelude::ReqInfoPtr as _;
+use crate::prelude::Store as _;
 
 /// The largest body of a quota or remote target document.
 const MAX_TARGET_BODY_SIZE: usize = 1 << 20;

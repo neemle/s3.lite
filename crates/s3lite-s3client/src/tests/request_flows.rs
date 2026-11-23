@@ -1,8 +1,10 @@
 //! Request flows: bucket regions, region corrections, expired credentials, default ports, streaming bodies.
-use super::common::*;
+use crate::tests::common::{AK, SK, client, client_with, constant, rd};
 use super::fake::{Fake, Resp};
 use crate::credentials::{self, Provider, Value};
-use crate::request::*;
+use anyhow::anyhow;
+use crate::request::{ClientInner, new_http_client};
+use base64::Engine as _;
 use crate::{ClientOptions, ObjectUpload, Options, PutObjectOptions, URL};
 use s3lite_kernel::domain::kernel::roundtrip::{ReqBody, RoundTripper};
 use std::sync::atomic::{AtomicI32, Ordering};

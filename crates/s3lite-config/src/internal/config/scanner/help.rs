@@ -1,6 +1,7 @@
 //! PORT OF go-src/internal/config/scanner/help.go (48 lines)
 #![warn(unused_must_use)]
-use super::*;
+use crate::internal::config::scanner::scanner::{DEFAULT_KVS, EXCESS_FOLDERS, EXCESS_VERSIONS, SPEED};
+use base64::Engine as _;
 use crate::internal::config;
 use std::sync::LazyLock;
 

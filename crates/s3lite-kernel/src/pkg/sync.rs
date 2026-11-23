@@ -7,7 +7,9 @@
 /// index. `Go` accepts a future (`async move { .. }`), a plain closure returning
 /// `Result<()>` or a closure returning such a future. Must be used inside a tokio runtime.
 pub mod errgroup {
-    use crate::prelude::*;
+    use anyhow::anyhow;
+use crate::prelude::{Error, Result};
+use base64::Engine as _;
     use std::future::Future;
     use std::pin::Pin;
 

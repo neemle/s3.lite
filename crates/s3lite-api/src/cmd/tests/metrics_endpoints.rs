@@ -1,7 +1,30 @@
 //! The metrics endpoints: a scrape needs a prometheus token of an allowed user unless the endpoints are public, and the
 //! v3 paths list and serve the metric groups below them.
 use super::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
-use crate::cmd::*;
+use crate::cmd::{content_type, metrics_router, policy, scrape};
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_services::cmd::{PoolDecommissionControl, TierLookup};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use axum::body::Body;
 use tower::ServiceExt;
 

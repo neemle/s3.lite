@@ -1,5 +1,6 @@
 //! Disk identity: `format.json` gives the drive its ID and its position; the wrapper refuses a drive whose ID changed.
-use crate::common::*;
+use crate::common::{ctx, format_json, is_storage_err, open_drive, open_formatted};
+use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::StorageError as SE;
 use std::time::Duration;
 

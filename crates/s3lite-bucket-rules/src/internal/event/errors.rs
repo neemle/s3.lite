@@ -1,7 +1,11 @@
 //! PORT OF go-src/internal/event/errors.go (153 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::internal::event::arn::ARN;
+use crate::internal::event::config::Queue;
+use crate::internal::event::name::Name;
+use crate::prelude::Error;
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 
 // IsEventError - checks whether given error is event error or not.
 pub fn is_event_error(err: &Error) -> bool {

@@ -5,7 +5,10 @@
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use crate::prelude::*;
+use std::time::Duration;
+use base64::Engine as _;
+use crate::internal::logger::reqinfo::ReqInfoPtr as _;
+use crate::internal::store::Store as _;
 
 use std::sync::LazyLock;
 

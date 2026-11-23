@@ -1,5 +1,5 @@
 //! The reader of a response body (`Object`): async, blocking and closing.
-use super::common::*;
+use crate::tests::common::core;
 use super::memstore::MemS3;
 use crate::{GetObjectOptions, Object};
 use s3lite_rt::io::ReadCloser;

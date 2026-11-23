@@ -1,6 +1,6 @@
 //! Sync `Read` adapters: output-type polymorphism, partial IO, IO failures.
-use crate::common::*;
-use s3lite_sio::*;
+use crate::common::{Src, V20, cfg, data, io_root, open_cfg, seal};
+use s3lite_sio::{AES_GCM, DareReader, ERR_UNEXPECTED_EOF, decrypt_reader, encrypt_reader};
 use std::io::Read;
 
 fn read_in_pieces(mut read: impl Read, piece: usize) -> std::io::Result<Vec<u8>> {

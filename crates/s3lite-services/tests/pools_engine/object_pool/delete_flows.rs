@@ -1,7 +1,25 @@
 //! Deletes over several pools: copies of one object in more than one pool, delete markers, conditional deletes and the purge
 //! of all versions.
 use super::fixture::{TestServer, put_reader};
-use crate::env::*;
+use anyhow::anyhow;
+use s3lite_notify::internal::event::target;
+use s3lite_ports::cmd::engine_vocab::{DeleteAllMatch, DeleteAllResult};
+use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, MakeBucketOptions, ObjectOptions};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::{ListVersionsArgs, ObjectLayer, ObjectRef};
+use s3lite_service_core::cmd::{ObjectDeleter, ObjectIO, batch, pools};
+use s3lite_service_core::cmd::pools_types::DeleteAllError;
+use s3lite_types::cmd::{ObjectInfo, PreConditionFailed, is_err_object_not_found};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use futures::FutureExt;
 use s3lite_ctx::Ctx;
 use std::path::Path;

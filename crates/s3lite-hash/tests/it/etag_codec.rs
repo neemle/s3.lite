@@ -1,5 +1,5 @@
 //! `etag::{Parse, ETag, Multipart}`: textual form, classification and the multipart construction.
-use super::common::*;
+use crate::common::{DIGITS_MD5, EMPTY_MD5, HELLO_MD5, headers};
 use s3lite_hash::internal::etag::{self, ETag};
 
 const PART_A_MD5: &str = "74b87337454200d4d33f80c4663dc5e5"; // md5("aaaa")

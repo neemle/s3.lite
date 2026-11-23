@@ -3,7 +3,30 @@
 use crate::common::{READ_DATA_POLICY, WRITE_DATA_POLICY, ctx, policy_of, text, user_request};
 use crate::memory_etcd::MemoryEtcd;
 use crate::server::TestServer;
-use s3lite_services::cmd::*;
+use s3lite_config::internal::config::drive;
+use s3lite_iam::{IAMSys, IamStoreSlots};
+use s3lite_ports::cmd::iam_cache::IamMappingLoader;
+use s3lite_ports::hubs::iam::{
+    GroupAdministration, IamGroupReload, IamSecretKeys, PolicyAdministration, PolicyAssignment,
+    PolicyEntityQueries, ServiceAccountAdministration, UserAdministration,
+};
+use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
+use s3lite_service_core::cmd::{etcd, groups, iam, policies};
+use s3lite_service_core::cmd::hub_ports::{IamAccountPeerBroadcast, IamPeerBroadcast};
+use s3lite_types::reloc::iam::{
+    GroupInfo, NewServiceAccountOpts, PolicyDoc, REG_USER, SRV_USERS_SYS_TYPE, STS_USER, SVC_USER,
+    UserIdentity,
+};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_types::reloc::iam::MappedPolicyMap;
 use std::collections::HashMap;
 use std::sync::Arc;

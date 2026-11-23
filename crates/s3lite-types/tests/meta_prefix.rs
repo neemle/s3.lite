@@ -2,7 +2,12 @@
 //! the configured one (`S3LITE_INTERNAL_META_PREFIX`), and loading accepts both spellings.
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_time::Timestamp;
-use s3lite_types::cmd::*;
+use s3lite_types::cmd::{FileInfo, FileInfoRequest, FileInfoVersions, ObjectPartInfo, XlMetaV2, new_file_info};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use s3lite_types::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
 
 const PREFIXES: [MetaPrefix; 2] = [MetaPrefix::S3lite, MetaPrefix::Upstream];

@@ -1,6 +1,65 @@
 //! The import of bucket metadata (`PUT /api/v1/bucket-metadata`) from the zip of the export.
 use super::super::rest_kit::{AdminCall, AdminResult};
-use super::super::*;
+use anyhow::anyhow;
+use crate::cmd::{bucket, config, replication};
+use crate::cmd::admin_bucket_handlers::{
+    ImportMetaReport, ImportMetadataFields, ImportedConfig, REPLICATED_IMPORTS,
+    apply_imported_bucket_metadata, versioning_document,
+};
+use crate::cmd::admin_router::AdminAPIHandlers;
+use crate::cmd::kms_handlers::probe_kms_key;
+use s3lite_crypto::internal::crypto::Type;
+use s3lite_etcd::cmd::ConfigError;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
+use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;
+use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::locking::NetLocker;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_services::cmd::{
+    AppState, AuthPorts, BUCKET_VERSIONING_CONFIG, BatchMetricsView, BucketEncryptionQueries,
+    BucketMetadata, BucketMetadataBroadcast, BucketMetadataStore, BucketObjectLockQueries,
+    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, EncryptionError, HostPorts,
+    KmsAccess, LifecycleSysHandle, MAX_BUCKET_CORS_SIZE, MAX_BUCKET_POLICY_SIZE,
+    MAX_BUCKET_SSE_CONFIG_SIZE, NotificationTargets, OBJECT_LOCK_CONFIG, ReplicationStatsReports,
+    SiteReplicationHooks, SiteReplicationState, SrDepsPorts, ZipIn, bg_context,
+    bucket_config_payload, bucket_lifecycle, bucket_policy, canonical_bucket_policy, document,
+    ensure_bucket_metadata_created, get_replication_config, load_bucket_metadata_parse,
+    local_bucket_config_updated_at, lock_bucket_metadata, new_bucket_cors_replication_event,
+    parse_bucket_policy_strict_bytes, parse_bucket_quota, read_bucket_metadata, region,
+    validate_bucket_sse_config, validate_cors_replication_payload, validate_transition_tier,
+};
+use s3lite_types::cmd::{EndpointsListExt, HTTPRangeSpecMethods};
+use s3lite_types::prelude::{Error, Result};
+use s3lite_types::reloc::api_errors::{
+    ERROR_CODES, ERR_ENTITY_TOO_LARGE, ERR_INVALID_REQUEST, ERR_KMS_NOT_CONFIGURED,
+    ERR_MALFORMED_XML, ERR_POLICY_INVALID_VERSION, ERR_POLICY_TOO_LARGE,
+};
+use std::collections::HashMap;
+use std::sync::Arc;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::versioning;
@@ -8,7 +67,9 @@ use crate::internal::event;
 use crate::internal::kms;
 use crate::admin_types;
 use crate::pkg::policy;
-use crate::prelude::*;
+use crate::prelude::ReaderPtr as _;
+use crate::prelude::ReqInfoPtr as _;
+use crate::prelude::Store as _;
 use crate::s3_client::pkg::tags;
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
@@ -16,7 +77,6 @@ use s3lite_time::Timestamp;
 use s3lite_xmlio as xml;
 use std::collections::HashSet;
 use std::io::Read;
-use super::*;
 
 /// The largest zip of bucket metadata that is imported.
 const MAX_BUCKET_METADATA_IMPORT_SIZE: usize = 1 << 30;

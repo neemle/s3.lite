@@ -1,7 +1,46 @@
 //! Which restore attempt owns a generation of a version, what heal may copy of a restore status and what makes two entries
 //! of a version differ in their restore fields only.
-use crate::cmd::*;
-use crate::prelude::*;
+use s3lite_ctx::Ctx;
+use s3lite_objects::restore_generation_key::{
+    RestoreAttemptGeneration, restore_fields_of, restore_heal_meta, restore_neutral_revision,
+    sleep_unless_cancelled,
+};
+use s3lite_ports::ports::locking::NetLocker;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
+use s3lite_service_core::cmd::{AppState, Type};
+use s3lite_service_core::cmd::pools_types::RESTORE_PUBLICATION_DELAYS;
+use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::cmd::restore_attempt::RESTORE_RECOVERY_DELAYS;
+use s3lite_types::domain::types::erasure_errors::ErasureError;
+use std::time::Duration;
+use base64::Engine as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_metacache::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_service_core::cmd::Type as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_service_core::prelude::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use s3lite_xl_storage::prelude::Type as _;
 use s3lite_types::cmd::FileInfo;
 use std::collections::HashMap;
 use s3lite_types::cmd::RESTORE_ATTEMPT_KEY;

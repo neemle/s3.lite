@@ -1,10 +1,40 @@
 //! Authentication of the native handlers on the routes that do not need the object layer (registered with `nx!`).
 use super::admin::{AdminCall, AdminErr};
-use super::super::*;
+use crate::cmd::bucket;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_services::cmd::{
+    AuthPorts, SrDepsPorts, authorize_head_with, check_admin_request_auth_with,
+    validate_admin_signature_with,
+};
+use s3lite_types::reloc::api_errors::{ERR_NONE, ERR_SERVER_NOT_INITIALIZED};
+use std::sync::Arc;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use crate::internal::auth;
 use crate::internal::logger;
 use crate::pkg::policy;
-use crate::prelude::*;
+use crate::prelude::ReaderPtr as _;
+use crate::prelude::ReqInfoPtr as _;
+use crate::prelude::Store as _;
 
 impl AdminCall {
     /// Authenticates the request (SigV4) for one action without asking for the object layer: the credentials of the caller

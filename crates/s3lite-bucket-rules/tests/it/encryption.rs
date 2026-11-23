@@ -1,6 +1,9 @@
 //! Bucket default encryption: `ServerSideEncryptionConfiguration` documents and applying them to PUT headers.
 use super::common::s3_doc;
-use s3lite_bucket_rules::internal::bucket::encryption::*;
+use anyhow::anyhow;
+use s3lite_bucket_rules::internal::bucket::encryption::{ApplyOptions, BucketSSEConfig, parse_bucket_sse_config};
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use http::{HeaderMap, HeaderName, HeaderValue};
 
 fn rule(algo: &str, key: &str) -> String {

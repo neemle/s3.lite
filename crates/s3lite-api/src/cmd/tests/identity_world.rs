@@ -2,7 +2,38 @@
 //! AssumeRole login (with and without a session policy) and service accounts of users, and a call signed as any of them.
 use s3lite_services::cmd::iam_system;
 use super::server::{Reply, ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
-use crate::cmd::*;
+use crate::cmd::{drive, policy};
+use crate::cmd::peer_rest_server::reply;
+use s3lite_ports::hubs::iam::IdentityProviderSettings;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_s3client::pkg::credentials;
+use s3lite_services::cmd::{
+    AuthCtx, AuthPorts, IamHandle, PoolDecommissionControl, SrDepsPorts, document,
+    new_iam_sys_with,
+};
+use s3lite_xl_storage::cmd::open;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use std::sync::Arc;
 
 pub(crate) const FORM: &str = "application/x-www-form-urlencoded";

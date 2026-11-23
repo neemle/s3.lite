@@ -1,5 +1,6 @@
 //! `pkg::set::StringSet`: construction from every accepted input, set algebra, matching, JSON.
-use crate::set::*;
+use crate::pkg::set::{StringSet, create_string_set, new_string_set};
+use base64::Engine as _;
 
 fn s(texts: &[&str]) -> StringSet {
     create_string_set(texts.to_vec())

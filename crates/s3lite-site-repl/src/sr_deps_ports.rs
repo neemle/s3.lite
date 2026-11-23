@@ -1,6 +1,32 @@
 //! The collaborators site replication reads from its `SrDeps` (the context slices it was built over), named by what they are.
 #![warn(unused_must_use)]
-use super::*;
+use crate::iam_sys;
+use s3lite_iam::AuthPorts;
+use s3lite_service_core::cmd::{BucketMetadataHandle, IamHandle, Svc};
+use s3lite_service_core::cmd::hub_ports::NotificationHandle;
+use s3lite_service_core::cmd::site_replication_types::SrDeps;
+use base64::Engine as _;
+use crate::ReaderPtr as _;
+use crate::ReqInfoPtr as _;
+use crate::Store as _;
+use crate::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_service_core::cmd::Type as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_service_core::prelude::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
 use std::sync::Arc;
 
 pub trait SrDepsPorts {

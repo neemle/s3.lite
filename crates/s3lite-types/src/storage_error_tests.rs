@@ -1,6 +1,21 @@
 //! The conversion of operating system errors to storage errors, the object errors that carry no fields of the bucket, and
 //! the tuple codecs of the storage options that leave a field out.
-use crate::cmd::*;
+use anyhow::anyhow;
+use crate::cmd::object_api_datatypes::ObjectInfo;
+use crate::cmd::object_api_errors::{
+    BackendDown, BucketRemoteIdenticalToSource, GenericError, InvalidPart, MalformedUploadID,
+    MultipartChecksumError, NotImplemented, ObjectInfoError, OperationTimedOut, PartTooBig,
+    PartTooSmall, SignatureDoesNotMatch, complete_multipart_checksum_mismatch,
+    complete_multipart_checksum_type_mismatch, missing_part_checksum, with_object_info,
+};
+use crate::cmd::storage_datatypes::{DeleteOptions, DiskMetrics};
+use crate::cmd::storage_errors::{StorageError, os_err_to_file_err};
+use crate::cmd::xl_storage_errors::is_sys_err_path_not_found;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use crate::codec_check_tests::codec;
 use crate::domain::types::AccElem;
 use crate::reloc::misc::RenameError;

@@ -3,7 +3,41 @@
 //! lacks, and the replication that stands in the way of a versioning change.
 use super::faulty_objects::FaultyObjects;
 use super::server::{Reply, TestServer};
-use crate::cmd::*;
+use crate::cmd::{bucket, config, rest_kit};
+use crate::cmd::peer_rest_server::reply;
+use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_s3client::pkg::set;
+use s3lite_services::cmd::{
+    ActiveWorkerStatUpdate, AuthPorts, BUCKET_REPLICATION_CONFIG, BucketConfigUpdates,
+    HealingTrackerPersist, KmsAccess, PoolDecommissionControl, ReplicationStatsUpdates,
+    SrDepsPorts, ZipIn, buckets, document,
+};
+use s3lite_types::cmd::EndpointsListExt;
+use s3lite_types::cmd::bucket_options::BucketOptions;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 

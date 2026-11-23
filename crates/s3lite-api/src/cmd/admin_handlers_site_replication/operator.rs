@@ -1,10 +1,40 @@
 //! The operator calls of site replication (`/api/v1/site-replication`): add, remove, edit, info, status and resync. The
 //! calls between the sites are the gRPC service of `s3lite-sitepb` (`api_v1::site_rpc`).
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
-use super::super::*;
+use anyhow::anyhow;
+use crate::cmd::admin_router::AdminAPIHandlers;
+use s3lite_services::cmd::{
+    AuthPorts, ReplicationResync, SiteReplicationAdministration, SiteReplicationState,
+    SiteResyncControl, admin_log_if, err_sr_invalid_request,
+};
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::prelude::Error;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use crate::admin_types;
 use crate::pkg::policy;
-use crate::prelude::*;
+use crate::prelude::ReaderPtr as _;
+use crate::prelude::ReqInfoPtr as _;
+use crate::prelude::Store as _;
 
 /// The largest body of an operator call.
 const MAX_BODY: usize = 4 << 20;

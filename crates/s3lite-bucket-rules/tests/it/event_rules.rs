@@ -1,6 +1,11 @@
 //! Event rule matching: prefix/suffix patterns, per-pattern target sets, and the event-name keyed rules map.
 use super::common::tid;
-use s3lite_bucket_rules::internal::event::*;
+use s3lite_bucket_rules::internal::event::{
+    OBJECT_CREATED_ALL, OBJECT_CREATED_COPY, OBJECT_CREATED_POST, OBJECT_CREATED_PUT,
+    OBJECT_REMOVED_DELETE, Rules, TargetIDSet, new_pattern, new_rules_map, rules,
+};
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 
 fn ids(set: &TargetIDSet) -> Vec<String> {
     let mut test_set: Vec<String> = set.iter().map(s3lite_bucket_rules::internal::event::TargetID::string).collect();

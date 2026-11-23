@@ -1,7 +1,25 @@
 //! Objects transitioned to a remote tier (an in-memory object store): read through the tier, moved by a decommission,
 //! deleted with their remote copy.
 use super::fixture::TestServer;
-use crate::env::*;
+use anyhow::Result;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
+use s3lite_ports::cmd::object_api_interface::{ObjectOptions, TransitionOptions};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_service_core::cmd::{ObjectDeleter, ObjectIO, pools};
+use s3lite_service_core::cmd::hub_ports::PoolDecommissionControl;
+use s3lite_tier::{CloudTier, TierSlot, WarmBackendAzure};
+use s3lite_types::cmd::HTTPRangeSpec;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use object_store::memory::InMemory;
 use s3lite_ctx::Ctx;
 use std::path::Path;

@@ -1,7 +1,15 @@
 //! Wire formats of the cache types: the msgp maps of `metacache` and `listPathOptions` (they travel between nodes) and the
 //! JSON names of the cache state. Key sets, order, round trips, truncation and corruption.
 use s3lite_metacache::cmd::metacache::Metacache;
-use s3lite_metacache::cmd::*;
+use s3lite_metacache::cmd::{METACACHE_STREAM_VERSION, metacache, scan_status_marshal_msg, scan_status_unmarshal_msg};
+use s3lite_metacache::cmd::metacache::{SCAN_STATE_NONE, SCAN_STATE_SUCCESS};
+use s3lite_metacache::cmd::metacache_set::ListPathOptions;
+use s3lite_types::reloc::usage_cache::LegacyUsageCache;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use s3lite_testkit::catch_panic;
 
 fn map_keys(bytes: &[u8]) -> Vec<String> {

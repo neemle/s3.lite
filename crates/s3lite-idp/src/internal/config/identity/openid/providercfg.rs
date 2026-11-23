@@ -1,7 +1,13 @@
 //! PORT OF go-src/internal/config/identity/openid/providercfg.go (161 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::internal::config::identity::openid::jwt::DiscoveryDoc;
+use crate::internal::config::identity::openid::openid::{
+    CLAIM_NAME, CLAIM_PREFIX, CLAIM_USERINFO, CLIENT_ID, CLIENT_SECRET, KEY_CLOAK_ADMIN_URL,
+    KEY_CLOAK_REALM, ROLE_POLICY, USER_ID_CLAIM, USER_READABLE_CLAIM, VENDOR,
+};
+use crate::prelude::Result;
+use std::sync::Arc;
 use crate::internal::arn;
 use crate::internal::config;
 use crate::internal::config::identity::openid::provider;

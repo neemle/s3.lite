@@ -1,6 +1,9 @@
 //! PORT OF go-src/internal/config/legacy.go (33 lines)
 #![warn(unused_must_use)]
-use super::*;
+use crate::internal::config::config;
+use crate::internal::config::config::{Config, DEFAULT, KV, KVS, REGION_NAME, REGION_SUB_SYS};
+use base64::Engine as _;
+use rustls::pki_types::pem::PemObject as _;
 
 // One time migration code section
 

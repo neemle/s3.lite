@@ -1,6 +1,6 @@
 //! PORT OF go-src/internal/config/policy/plugin/help.go (56 lines)
 #![warn(unused_must_use)]
-use super::*;
+use crate::internal::config::policy::plugin::config::{AUTH_TOKEN, DEFAULT_KVS, ENABLE_HTTP2, URL};
 use crate::internal::config;
 use std::sync::LazyLock;
 

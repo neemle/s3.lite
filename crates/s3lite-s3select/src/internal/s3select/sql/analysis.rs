@@ -1,7 +1,14 @@
 //! PORT OF go-src/internal/s3select/sql/analysis.go (343 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::internal::s3select::sql::aggregation::Aggregate;
+use crate::internal::s3select::sql::parser::{
+    Condition, ConditionOperand, ConditionRHS, Expression, FuncExpr, In, JSONPath, ListExpr,
+    MultOp, Operand, PrimaryTerm, Select, SelectExpression, SimpleFunc, SubstringFunc,
+};
+use crate::internal::s3select::sql::timestampfuncs::{date_add, date_diff, extract};
+use crate::prelude::Error;
+use base64::Engine as _;
 
 // Query analysis - The query is analyzed to determine if it involves
 // aggregation.

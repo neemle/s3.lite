@@ -1,5 +1,20 @@
 //! Which erasure set an object name belongs to: the distribution algorithms of the format.
-use crate::env::*;
+use s3lite_erasure::cmd::{
+    FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1, FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V2,
+    FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V3,
+};
+use s3lite_pools::{crc_hash_mod, hash_key, sip_hash_mod};
+use s3lite_s3client::pkg::set;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 
 fn deployment_id() -> [u8; 16] {
     std::array::from_fn(|index| index as u8)

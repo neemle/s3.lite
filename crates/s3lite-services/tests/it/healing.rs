@@ -1,7 +1,31 @@
 //! Healing of objects on real drives: shards and metadata that are missing, damaged or outdated are rebuilt from the others.
 use crate::drive_set::DriveSet;
 use s3lite_admin_types::{HEAL_DEEP_SCAN, HealOpts};
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::prelude::Error;
+use s3lite_config::internal::config::drive;
+use s3lite_ctx::Ctx;
+use s3lite_iam::passes;
+use s3lite_metacache::cmd::MetaCacheEntry;
+use s3lite_pools::{HealEntryFn, HealListing};
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_s3client::pkg::set;
+use s3lite_service_core::cmd::{BucketMetadataStore, ObjectDeleter, done};
+use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, NotificationRules, RemoteTargetAdministration};
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_xl_storage::host::XlStorageHost;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use std::path::PathBuf;
 
 const BUCKET: &str = "bkt";

@@ -1,6 +1,16 @@
 //! Action, AdminAction, KMSAction, STSAction, TableAction, VectorsAction: validity and matching
 //! (action.go, admin-action.go, kms-action.go, sts-action.go, table-action.go, vectors-action.go).
-use super::*;
+use crate::domain::policy::{action, condition};
+use crate::domain::policy::tables::{
+    ADMIN_ACTIONS_WITH_RESOURCE, ALL_ACTIONS, IAM_ACTION_CONDITION_KEY_EXTRAS,
+    SENSITIVE_BUCKET_MUTATION_ACTIONS, SUPPORTED_ACTIONS, SUPPORTED_ADMIN_ACTIONS,
+    SUPPORTED_KMS_ACTIONS, SUPPORTED_OBJECT_ACTIONS, SUPPORTED_STS_ACTIONS,
+    SUPPORTED_TABLE_ACTIONS, SUPPORTED_VECTORS_ACTIONS, TABLE_ACTION_CONDITION_KEY_EXTRAS,
+};
+use s3lite_kernel::domain::kernel::set;
+use std::collections::{BTreeMap, HashSet};
+use base64::Engine as _;
+use std::fmt::Write as _;
 use crate::domain::kernel::wildcard;
 use std::sync::LazyLock;
 

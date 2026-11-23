@@ -1,6 +1,9 @@
 //! tokio `AsyncRead` / `AsyncWrite` adapters, including pending polls and failing peers.
-use crate::common::*;
-use s3lite_sio::*;
+use crate::common::{Mode, SlowSink, V20, cfg, data, decrypting, io_root, open_cfg, seal};
+use s3lite_sio::{
+    AES_GCM, CHACHA20_POLY1305, DareReader, ERR_UNEXPECTED_EOF, NOT_AUTHENTIC, decrypt_reader,
+    encrypt_reader,
+};
 use std::pin::Pin;
 use std::sync::atomic::Ordering;
 use std::task::{Context, Poll};

@@ -1,8 +1,28 @@
 //! The completion of an upload under the conditions of a replica, of a data movement and of a speed test, and with drives
 //! that fail at the rename: what the caller is told and what is left on the drives.
 use crate::drive_set::DriveSet;
-use crate::parts::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::parts::{BUCKET, complete, named, open_upload, pattern, put_part, upload_candidates};
+use crate::prelude::Result;
+use s3lite_config::internal::config::drive;
+use s3lite_ctx::Ctx;
+use s3lite_ports::cmd::engine_vocab::ReplicaContentGuardFn;
+use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_s3client::pkg::set;
+use s3lite_service_core::cmd::done;
+use s3lite_types::cmd::{CompletePart, ObjectInfo};
+use s3lite_types::cmd::storage_errors::StorageError;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use futures::FutureExt as _;
 use std::collections::HashMap;
 use std::sync::Arc;

@@ -1,7 +1,14 @@
 //! PORT OF go-src/internal/event/rulesmap.go (84 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::internal::event::{name, rules};
+use crate::internal::event::name::Name;
+use crate::internal::event::rules::Rules;
+use crate::internal::event::targetid::TargetID;
+use crate::internal::event::targetidset::TargetIDSet;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 
 // RulesMap - map of rules for every event name.
 // (Go: map[Name]Rules)

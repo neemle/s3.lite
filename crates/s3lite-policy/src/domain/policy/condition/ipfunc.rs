@@ -1,5 +1,13 @@
 //! IpAddress / NotIpAddress (ipaddrfunc.go) with the parts of Go's net package they use.
-use super::*;
+use crate::domain::policy::condition::{key, value};
+use crate::domain::policy::condition::func::Function;
+use crate::domain::policy::condition::key::Key;
+use crate::domain::policy::condition::keynames_gen::AWS_SOURCE_IP;
+use crate::domain::policy::condition::name::{IP_ADDRESS, NOT_IP_ADDRESS, Name};
+use crate::domain::policy::condition::value::{Value, ValueSet, get_values_by_key, new_value_set};
+use std::collections::HashMap;
+use base64::Engine as _;
+use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::str::FromStr;
 

@@ -3,7 +3,10 @@
 //! answers and error texts of Go's `net.Resolver.LookupSRV` for scripted DNS replies; a UDP stub replays the same replies here.
 //! The other tests cover what the Go fixture cannot: the TCP fallback, several servers, timeouts, retries, search lists
 //! and broken replies.
-use crate::dnsstub::*;
+use crate::dnsstub::{
+    Rec, answer, dead_udp_server, encode_name, logged_stub, reply, srv_rr, stub, truncating_stub,
+    udp_server, udp_socket_without_tcp,
+};
 use s3lite_ldap::pkg::ldap::dns_srv::{DnsConf, lookup_srv_with, SRV};
 use std::time::Duration;
 

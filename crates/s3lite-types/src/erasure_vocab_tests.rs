@@ -2,7 +2,17 @@
 //! other nodes, and the algorithm table.
 use crate::codec_check_tests::codec;
 use crate::cmd::StorageError;
-use crate::reloc::erasure::*;
+use anyhow::anyhow;
+use crate::reloc::erasure::{
+    BLAKE2B512, BitrotAlgorithm, BitrotStreamSpec, HIGHWAY_HASH256, HIGHWAY_HASH256_S,
+    HighwayBitrot, SHA256, TIME_SENTINEL1970, WalkDirOptions, bitrot_shard_file_size,
+    bitrot_verify, multipart_upload_time,
+};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use digest::DynDigest;
 use s3lite_logger::internal::logger;
 use std::io::Cursor;

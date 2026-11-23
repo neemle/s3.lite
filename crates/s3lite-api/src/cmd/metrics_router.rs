@@ -1,9 +1,42 @@
 //! The router of the metrics endpoints (`/minio/v2/metrics/...`, `/minio/prometheus/metrics`, `/minio/metrics/v3/...`).
 //! The scrape needs a prometheus bearer token unless `S3LITE_PROMETHEUS_AUTH_TYPE` is `public`.
 use super::rest_kit::{RestReq, json_error, named, set_header};
-use super::*;
+use crate::cmd::auth;
+use crate::cmd::metrics_v3_handler::{MetricsV3Server, new_metrics_v3_server};
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_services::cmd::{
+    AppState, AuthCtx, BatchJobSubmitterPtr, BucketEncryptionQueries, BucketMetadataStore,
+    BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
+    LifecycleSysHandle, METRICS_CONTENT_TYPE, ReplicationStatsReports, ScrapeSource,
+    metrics_authorize, metrics_bucket_handler, metrics_legacy_scrape, metrics_node_handler,
+    metrics_resource_handler, metrics_server_handler,
+};
+use std::sync::Arc;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use crate::pkg::env;
-use crate::prelude::*;
+use crate::prelude::ReaderPtr as _;
+use crate::prelude::ReqInfoPtr as _;
+use crate::prelude::Store as _;
 use axum::extract::{Request, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;

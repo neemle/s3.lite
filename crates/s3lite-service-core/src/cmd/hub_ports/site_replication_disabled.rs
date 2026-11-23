@@ -1,7 +1,25 @@
 //! The answers of the hub while it is not configured (a deployment without it, a bare test state).
 #![warn(unused_must_use)]
-use super::super::*;
-use crate::prelude::*;
+use anyhow::{Result, anyhow};
+use async_trait::async_trait;
+use crate::cmd::hub_ports::site_replication::{
+    SiteIamRevisionMetrics, SitePeerCredentialHandlers, SitePeerIamHandlers,
+    SitePeerReplicationOperations, SitePeerRpcOperations, SiteReplicationAdministration,
+    SiteReplicationDiagnostics, SiteReplicationHealing, SiteReplicationHooks,
+    SiteReplicationStartup, SiteReplicationState, SiteReplicationWiring, SiteResyncControl,
+};
+use crate::cmd::iam_types::{IamReplicationItem, IamRevisionMetrics};
+use crate::cmd::lowered::netperf;
+use crate::cmd::site_client::SiteClient;
+use crate::cmd::site_replication_types::{HealSchedule, SrDeps, SrPeerInfo, SrState, get_site_client};
+use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
+use s3lite_ports::ports::object::ObjectLayer;
+use std::sync::Arc;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use crate::admin_types;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;

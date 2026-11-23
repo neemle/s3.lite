@@ -1,6 +1,14 @@
 //! The locking ports: the namespace locker (`RWLocker`) that guards `restoreOwner`, and the dsync `NetLocker` as seen
 //! through the ports re-export.
-use crate::common::*;
+use anyhow::anyhow;
+use async_trait::async_trait;
+use crate::common::{FakeNetLocker, FakeRWLocker, ctx};
+use s3lite_ports::ports::storage::StorageAPI;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use s3lite_dsync::LockArgs;
 use s3lite_ports::cmd::engine_vocab::{RestoreOwner, RestoreRequestStatus};
 use s3lite_ports::ports::locking::{NetLocker, RWLocker};

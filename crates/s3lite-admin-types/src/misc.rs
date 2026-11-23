@@ -1,6 +1,7 @@
 #![warn(unused_must_use)]
 //! madmin-go v3 misc items: admin API version, service actions, notification target status.
-use crate::prelude::*;
+use std::collections::HashMap;
+use base64::Engine as _;
 use super::users::str_newtype;
 
 

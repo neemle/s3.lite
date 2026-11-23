@@ -1,7 +1,21 @@
 //! Typed access to the heal services behind the slots of the process state (`app.heal`): the core only keeps the objects, this
 //! crate and the crates above it read the concrete types back here; the composition root installs them with [`install_heal`].
 #![warn(unused_must_use)]
-use super::*;
+use crate::lowered::{
+    AllHealState, HealRoutine, HealSequence, MrfState, background_heal_state, new_heal_routine,
+    new_heal_state, new_mrf_state,
+};
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_service_core::admin_types;
+use s3lite_service_core::cmd::{AppState, heal};
+use s3lite_service_core::cmd::heal_types::BackgroundHealView;
+use s3lite_service_core::cmd::hub_ports::HubSlot;
+use s3lite_service_core::cmd::pools_types::BG_HEALING_UUID;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use std::sync::Arc;
 
 s3lite_service_core::impl_hub_any!(AllHealState, HealRoutine, MrfState);

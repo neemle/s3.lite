@@ -1,5 +1,8 @@
 //! Condition operator names and set qualifiers (name.go).
-use super::*;
+use crate::domain::policy::condition::name;
+use std::fmt;
+use base64::Engine as _;
+use std::fmt::Write as _;
 
 pub const STRING_EQUALS: &str = "StringEquals";
 pub(crate) const STRING_NOT_EQUALS: &str = "StringNotEquals";

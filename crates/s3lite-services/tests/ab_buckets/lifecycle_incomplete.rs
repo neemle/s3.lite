@@ -1,5 +1,25 @@
 //! Expiries of the lifecycle that end without removing what they addressed: how they are classified, counted and reported.
-use crate::prelude::*;
+use anyhow::{Error, anyhow};
+use s3lite_ilm::{IlmExpiryReport, ilm_expiry_event_name, ilm_expiry_not_done, ilm_expiry_refused};
+use s3lite_service_core::cmd::{
+    AppState, ILM_INCOMPLETE_BUDGET, ILM_INCOMPLETE_CHANGED, ILM_INCOMPLETE_ERROR,
+    ILM_INCOMPLETE_HISTORY_UNAVAILABLE, ILM_INCOMPLETE_LOCKED, ILM_INCOMPLETE_NOT_APPLICABLE,
+    ILM_INCOMPLETE_REASONS, ILM_INCOMPLETE_TIER_SKIPPED, ILM_INCOMPLETE_TIER_UNSUPPORTED,
+    new_ilm_incomplete_stats,
+};
+use s3lite_service_core::cmd::pools_types::{DeleteAllError, LifecycleError};
+use s3lite_types::cmd::{EndpointsListExt, InsufficientReadQuorum, ObjectInfo};
+use s3lite_types::reloc::ilm::LC_EVENT_SRC_SCANNER;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_ctx::Ctx;
 use s3lite_services::internal::bucket::lifecycle;
 use s3lite_services::internal::event;

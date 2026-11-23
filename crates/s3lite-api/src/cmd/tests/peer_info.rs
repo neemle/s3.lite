@@ -2,7 +2,32 @@
 //! statistics, tier statistics, metrics and the heal status.
 use super::peer_calls::{message, parameters, peer_of, without_object_layer};
 use super::server::TestServer;
-use crate::cmd::*;
+use s3lite_ports::ports::locking::NetLocker;
+use s3lite_rpc_proto::cmd::{
+    PEER_REST_BUCKET, PEER_REST_DISK, PEER_REST_HOST, PEER_REST_METRICS, PEER_REST_METRICS_TYPES,
+};
+use s3lite_services::cmd::{RemoteTargetLocks, new_local_locker};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use crate::internal::grid;
 use std::sync::Arc;
 

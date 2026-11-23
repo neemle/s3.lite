@@ -2,7 +2,11 @@
 // and the cpufreq part of GetCPUs): the same sources as Go (procfs, sysfs, ethtool ioctl, gopsutil), the same
 // JSON shape.
 use s3lite_time::Timestamp;
-use super::*;
+use crate::info::{
+    CPUFreqStats, NetInfo, NetSettings, Partition, Partitions, SysConfig, SysErrors, SysService,
+    SysServices, TimeInfo, cpus, get_cp_us,
+};
+use base64::Engine as _;
 use super::sysroot::sys_path;
 
 type Res<T> = std::result::Result<T, String>;

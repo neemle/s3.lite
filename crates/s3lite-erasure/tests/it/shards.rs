@@ -1,7 +1,7 @@
 //! The shard pipeline against readers, writers, sources and sinks that fail on cue: which damage a decode reports so that
 //! the caller heals, how the read quorum failure counts the offline drives, which readers are tried first, short and
 //! inconsistent shards, and the failures of encode and heal.
-use crate::common::*;
+use crate::common::{Drive, ctx, open_drives};
 use s3lite_erasure::cmd::{
     close_bitrot_writers, new_bitrot_writer, new_erasure, new_streaming_bitrot_writer_buffer, DecodeRange, DecodeRequest, EncodeSink, Erasure,
     ReadAt, ReadPlan, ReaderAtShared, ShardFileSpec, ShardIo, ShardWriter,

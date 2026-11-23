@@ -1,7 +1,11 @@
 //! PORT OF go-src/internal/bucket/replication/tag.go (57 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::domain::bucket_rules::replication::{error, tag};
+use crate::domain::bucket_rules::replication::error::err_clone;
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 
 
 /// Tag - a tag for a replication configuration Rule filter.

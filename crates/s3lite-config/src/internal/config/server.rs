@@ -1,6 +1,7 @@
 //! PORT OF go-src/internal/config/server.go (62 lines)
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
 
 /// ServerConfigVersion struct is used to extract the version
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

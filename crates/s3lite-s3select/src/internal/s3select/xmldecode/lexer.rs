@@ -1,6 +1,6 @@
 //! Byte level reading of encoding/xml: getc / ungetc / space / names / character data with entities.
 use super::decoder::{Decoder, Name, XmlErr};
-use super::names::*;
+use crate::internal::s3select::xmldecode::names::{is_in_character_range, is_name, is_name_byte};
 
 // what Decoder.text does after looking at one byte
 enum Step {

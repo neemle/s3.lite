@@ -32,7 +32,8 @@ pub struct ProcStat {
 }
 
 mod imp {
-    use super::*;
+    use anyhow::Result;
+use crate::cmd::proc_self::{ProcIo, ProcLimits, ProcStat};
     use procfs::process::{Limit, LimitValue, Process};
 
     fn soft(l: &Limit) -> u64 {

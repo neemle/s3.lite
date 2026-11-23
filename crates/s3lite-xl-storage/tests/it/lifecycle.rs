@@ -1,7 +1,11 @@
 //! Opening a drive under the conditions a server meets: a path that is no drive, a root disk, a failing format
 //! file, single-drive mode, O_DIRECT and sync modes, a drive that disappears or is replaced, and the cleanup of the
 //! trash.
-use crate::common::*;
+use crate::common::{
+    BUCKET, Drive, ctx, endpoint, format_json, host, is_storage_err, object_version, open_drive,
+    rename_in, sys,
+};
+use s3lite_ports::ports::storage::StorageAPI;
 use async_trait::async_trait;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_ports::cmd::healing_tracker::{HEALING_TRACKER_FILENAME, new_healing_tracker};

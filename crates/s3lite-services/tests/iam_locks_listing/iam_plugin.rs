@@ -1,7 +1,25 @@
 //! An authorization plugin decides instead of the local policies: its answers, its failures, and what IAM stores while one
 //! is configured.
 use crate::common::{ctx, get_object, put_object, user_request};
-use s3lite_services::cmd::*;
+use s3lite_iam::{IAMSys, IamStoreSlots, new_iam_sys_with};
+use s3lite_ports::hubs::iam::{
+    CredentialLookup, IamLifecycle, RequestAuthorizer, TemporaryCredentials, UserAdministration,
+};
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_s3client::pkg::credentials;
+use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
+use s3lite_service_core::cmd::{AuthCtx, BucketMetadataRegistry, BucketPolicyQueries, BucketQuotaQueries, iam};
+use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, SiteReplicationStartup, TierConfigReloading};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use crate::server::{Setup, TestServer};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

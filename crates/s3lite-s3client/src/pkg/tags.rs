@@ -1,6 +1,10 @@
 //! s3client/pkg/tags -- object/bucket tagging.
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use base64::Engine as _;
 
 // Error contains tag specific error.
 #[derive(Debug, Clone, PartialEq, Eq)]

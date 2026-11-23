@@ -1,5 +1,5 @@
 //! Retry policy, error response decoding and failing transports.
-use super::common::*;
+use crate::tests::common::{AK, SK, client, client_with, constant};
 use super::fake::{Fake, Resp};
 use crate::{credentials, is_network_or_host_down, Options};
 use std::sync::atomic::{AtomicI32, Ordering};

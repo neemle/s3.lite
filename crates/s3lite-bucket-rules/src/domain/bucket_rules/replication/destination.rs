@@ -1,7 +1,12 @@
 //! PORT OF go-src/internal/bucket/replication/destination.go (136 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::domain::bucket_rules::replication::destination;
+use crate::domain::bucket_rules::replication::error::errorf;
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 
 use crate::pkg::wildcard;
 

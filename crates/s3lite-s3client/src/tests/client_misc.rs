@@ -1,6 +1,6 @@
 //! Remaining client paths: signature flavours of streaming uploads and the health check probe outcomes.
 use crate::{ObjectUpload};
-use super::common::*;
+use crate::tests::common::{client_with, rd};
 use super::memstore::MemS3;
 use crate::{credentials, PutObjectOptions};
 

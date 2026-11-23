@@ -1,7 +1,22 @@
 //! PORT OF go-src/cmd/xl-storage-format-v1.go (279 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use super::*;
+use anyhow::anyhow;
+use crate::cmd::httprange::HTTPRangeSpecMethods;
+use crate::cmd::storage_datatypes::FileInfo;
+use crate::cmd::storage_errors::StorageError;
+use crate::cmd::subsys_log::internal_log_if;
+use crate::cmd::xl_storage_format_utils::hash_deterministic_string;
+use crate::cmd::xl_storage_format_v2::{meta_data_pool_get, meta_data_pool_put};
+use crate::prelude::{Error, Result};
+use crate::reloc::erasure::bitrot_algorithm_from_string;
+use crate::reloc::usage_cache::LegacyUsageCache;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use std::collections::HashMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 

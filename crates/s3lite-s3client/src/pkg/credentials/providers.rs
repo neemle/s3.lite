@@ -5,11 +5,15 @@
 //! its own runtime (safe to call from inside a tokio worker).
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use crate::base::*;
+use anyhow::anyhow;
+use crate::base::Result;
+use std::time::Duration;
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 
-use super::*;
+use crate::pkg::credentials::credentials;
+use crate::pkg::credentials::credentials::{Provider, Value};
+use base64::Engine as _;
 use crate::types::ErrorResponse;
 use crate::xml;
 

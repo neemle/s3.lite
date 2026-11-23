@@ -8,7 +8,85 @@
 //! Every stage takes the process state explicitly ([`App`]); nothing below `main` reaches for a process-wide accessor. A stage
 //! that cannot go on returns a [`BootError`]; the stages never end the process.
 #![warn(unused_must_use)]
-use super::*;
+use anyhow::anyhow;
+use crate::cmd::{App, RpcClientHost, boot, boot_log_if, cli, drive, run, wire};
+use crate::cmd::boot_error::{BootError, BootResult, OrBootError};
+use crate::cmd::cli::StartArgs;
+use crate::cmd::common_main::{
+    auto_generate_root_credentials, build_server_ctxt, handle_kms_config, load_env_vars_from_files,
+    load_root_credentials, run_dns_cache, server_handle_early_env_vars, server_handle_env_vars,
+    warn_legacy_env_names,
+};
+use crate::cmd::process_handles::RootHandles;
+use crate::cmd::server_main::{
+    WriteCloserWriter, create_object_layer, fatal_server_config_error, get_server_listen_addrs,
+    initialize_log_rotate, initialize_server_config, server_handle_cmd_args,
+};
+use crate::cmd::server_rlimit::set_max_resources;
+use crate::cmd::server_startup_msg::print_startup_message;
+use crate::cmd::signals::sd_notify;
+use s3lite_api::cmd::{
+    configure_surfaces, console_surface, grid, init_federator_backend, is_console_dir,
+    verify_server_system_config,
+};
+use s3lite_api::cmd::grid::{init_global_grid, init_global_lock_grid};
+use s3lite_erasure::cmd::{SelfTestError, bitrot_self_test, erasure_self_test};
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_ports::hubs::iam::{IamLifecycle, tls};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::locking::NetLocker;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_services::cmd::{
+    AuthPorts, BATCH_METRICS_PURGE_INTERVAL, BatchMetricsView, BatchSlots, BucketEncryptionQueries,
+    BucketMetadataRefresh, BucketMetadataRegistry, BucketMetadataStore, BucketObjectLockQueries,
+    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, ConfigStoreAccess,
+    DataUsageCacheIO, GLOBAL_REFRESH_IAM_INTERVAL, IamStoreSlots, IlmSlots, LifecycleSysHandle,
+    NotificationRules, NotificationTargets, Probe, RELEASE_TAG,
+    RESOURCE_METRICS_COLLECTION_INTERVAL, RemoteTargetAdministration, ReplicationResync,
+    ReplicationStatsReports, ScannerService, ServerOptions, SiteReplicationDiagnostics,
+    SiteReplicationStartup, SrDepsPorts, TierConfigReloading, Type, authenticate_node,
+    bootstrap_trace, bootstrap_trace_msg, bucket_metadata_sys, buckets, cfg,
+    collect_resource_metrics_every, compress_self_test, config_retriable_errors, event_notifier,
+    get_api_endpoints, iam_sys, init_background_expiry, init_background_replication,
+    init_data_scanner, init_help, new_batch_job_pool, new_console_logger, new_tls_config, probe,
+    region, replication_pool, service, set_http_server,
+};
+use s3lite_types::cmd::{HTTPRangeSpecMethods, create_server_endpoints};
+use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_types::prelude::{Error, Result};
+use s3lite_types::reloc::erasure::{HealthOptions, HealthResult};
+use s3lite_xl_storage::host::XlStorageHost;
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+use base64::Engine as _;
+use crate::cmd::ReaderPtr as _;
+use crate::cmd::ReqInfoPtr as _;
+use crate::cmd::Store as _;
+use crate::cmd::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_services::cmd::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use s3lite_xl_storage::prelude::Type as _;
+use std::io::Write as _;
 use parking_lot::Mutex as PLMutex;
 use s3lite_api::internal::auth;
 use s3lite_api::internal::color;
@@ -18,7 +96,10 @@ use s3lite_api::internal::http as xhttp;
 use s3lite_api::internal::logger;
 use s3lite_api::pkg::certs;
 use s3lite_api::pkg::env;
-use s3lite_api::prelude::*;
+use s3lite_api::prelude::ReaderPtr as _;
+use s3lite_api::prelude::ReqInfoPtr as _;
+use s3lite_api::prelude::Store as _;
+use s3lite_api::prelude::Type as _;
 use s3lite_api::s3_client as s3c;
 use s3lite_api::s3_client::pkg::credentials;
 use s3lite_ctx::Ctx;

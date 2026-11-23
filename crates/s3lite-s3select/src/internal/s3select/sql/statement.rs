@@ -1,7 +1,17 @@
 //! PORT OF go-src/internal/s3select/sql/statement.go (348 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::internal::s3select::sql::{evaluate, value};
+use crate::internal::s3select::sql::errors::{
+    err_bad_table_name, err_data_source, err_query_analysis_failure, err_query_parse_failure,
+};
+use crate::internal::s3select::sql::jsonpath::{PathNode, Shape, jsonpath_eval};
+use crate::internal::s3select::sql::parser::{JSONPathElement, LitValue, SQL_PARSER, Select, TableExpression};
+use crate::internal::s3select::sql::record::{Record, SELECT_FMT_JSON};
+use crate::internal::s3select::sql::utils::get_last_keypath_component;
+use crate::prelude::{Error, Result};
+use std::sync::Arc;
+use base64::Engine as _;
 
 use crate::internal::s3select::json;
 use crate::internal::s3select::jstream;

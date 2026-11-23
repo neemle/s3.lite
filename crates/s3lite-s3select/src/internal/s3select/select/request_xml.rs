@@ -2,11 +2,16 @@
 //! `InputSerialization.UnmarshalXML`, `OutputSerialization.UnmarshalXML` and `CompressionType.UnmarshalXML` of
 //! internal/s3select/select.go, each step as the reflection based decoder takes it (repeated elements overwrite, unknown
 //! elements are skipped, number and entity errors read like Go's). DOS-83.
-use super::super::*;
+use crate::internal::s3select::errors::{S3Error, err_malformed_xml};
+use crate::internal::s3select::select::{
+    CompressionType, InputSerialization, LEGACY_XML_NAME, OutputSerialization, RequestProgress,
+    ScanRangeArgs, SubInputSerialization, SubOutputSerialization, SubS3Select,
+};
+use base64::Engine as _;
+use serde::de::Error as _;
 use anyhow::{anyhow, Result};
 use crate::internal::s3select::xmldecode::{Decoder, Name, StartElement};
 use crate::internal::s3select::{csv, json, parquet};
-use super::*;
 
 /// decodeRequest is `xml.NewDecoder(r).Decode(&S3Select{})` up to (and including) the checks of S3Select.UnmarshalXML
 /// that run before the semantic validation of `fromSub`.

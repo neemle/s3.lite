@@ -1,6 +1,18 @@
 //! upstream #241: a replayed or stale bucket create must not resurrect a bucket that was deleted on this site.
 //! The receiving site compares the create time with the deletion tombstone (`.minio.sys/buckets/.deleted/<bucket>`).
-use s3lite_services::cmd::*;
+use anyhow::anyhow;
+use s3lite_site_repl::site_replication::{ERR_SR_STALE_BUCKET_CREATE, is_stale_bucket_create};
+use s3lite_types::reloc::api_errors::ERR_SITE_REPLICATION_INVALID_REQUEST;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_time::Timestamp;
 
 fn at(secs: i64) -> Timestamp {

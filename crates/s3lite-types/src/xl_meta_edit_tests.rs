@@ -1,11 +1,28 @@
 //! Changing a loaded xl.meta: deleting a version in all the ways the object layer asks for, updating an object version,
 //! the free versions that track tiered content, and the data directories that versions share.
-use crate::cmd::*;
+use anyhow::anyhow;
+use crate::cmd::storage_datatypes::FileInfo;
+use crate::cmd::storage_errors::StorageError;
+use crate::cmd::xl_storage_format_v1::{ErasureInfo, ObjectPartInfo, StatInfo, XlMetaV1Object};
+use crate::cmd::xl_storage_format_v2::{
+    FileInfoRequest, LEGACY_TYPE, META_TIER_NAME, META_TIER_STATUS, OBJECT_TYPE, VersionType,
+    XlMetaV2, XlMetaV2Version,
+};
+use crate::reloc::erasure::VERSION_PURGE_STATUS_KEY;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use crate::internal::bucket::replication;
 use crate::internal::http as xhttp;
 use crate::reloc::erasure::{X_SRV_DATA_MOV, X_SRV_HEALING};
 use crate::domain::types::RequestError;
-use crate::xl_meta_fixtures_tests::*;
+use crate::xl_meta_fixtures_tests::{
+    FIRST_DIR, FIRST_VERSION, FREE_VERSION_ID, MARKER_VERSION, SECOND_DIR, SECOND_VERSION, ids,
+    key, legacy_layout, legacy_object, marker, meta_of, object, request, stored_version,
+    transitioned, version_bytes, with_free_version,
+};
 use s3lite_time::Timestamp;
 use std::collections::HashMap;
 

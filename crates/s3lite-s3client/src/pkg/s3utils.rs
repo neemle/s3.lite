@@ -1,6 +1,8 @@
 //! s3client/pkg/s3utils
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use base64::Engine as _;
 
 const AMAZON_SUFFIX: &str = ".amazonaws.com";
 const AMAZON_CHINA_SUFFIX: &str = ".amazonaws.com.cn";

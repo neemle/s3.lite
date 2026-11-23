@@ -5,14 +5,24 @@
 //! `api-error-response.go` and `bucket-cache.go` of S3 client v7.
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use super::base::*;
+use anyhow::anyhow;
+use bytes::Bytes;
+use crate::base::Result;
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 
 use super::pkg::credentials::Value;
 use super::pkg::s3utils;
 use super::signer::{self, SignRequest};
-use super::types::*;
+use crate::header::Header;
+use crate::types::{
+    BUCKET_LOOKUP_DNS, BUCKET_LOOKUP_PATH, ClientOptions, DEFAULT_MAX_RETRY, ErrorResponse,
+    ObjectInfo, URL, is_network_or_host_down, to_error_response,
+};
+use base64::Engine as _;
 use super::xml;
 
 pub(super) const LIBRARY_VERSION: &str = "7.0.0";

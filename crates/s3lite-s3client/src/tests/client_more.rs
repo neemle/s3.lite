@@ -1,5 +1,5 @@
 //! Corner cases of the client calls: answers that are no XML, version listing markers, partial content, upload options.
-use super::common::*;
+use crate::tests::common::{client, constant, core, rd};
 use super::fake::{Fake, Resp};
 use super::memstore::MemS3;
 use crate::{to_error_response, GetObjectOptions, ListObjectsOptions, ListV2Args, ObjectRef, ObjectUpload, PutObjectOptions, UploadRef};

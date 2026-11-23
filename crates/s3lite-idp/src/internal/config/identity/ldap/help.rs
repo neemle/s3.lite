@@ -1,6 +1,10 @@
 //! PORT OF go-src/internal/config/identity/ldap/help.go (118 lines)
 #![warn(unused_must_use)]
-use super::*;
+use crate::internal::config::identity::ldap::config::{
+    DEFAULT_KVS, GROUP_SEARCH_BASE_DN, GROUP_SEARCH_FILTER, LOOKUP_BIND_DN, LOOKUP_BIND_PASSWORD,
+    SERVER_ADDR, SERVER_INSECURE, SERVER_START_TLS, SRV_RECORD_NAME, STS_TRUSTED_PROXIES,
+    TLS_SKIP_VERIFY, USER_DN_ATTRIBUTES, USER_DN_SEARCH_BASE_DN, USER_DN_SEARCH_FILTER,
+};
 use crate::internal::config;
 
 // Help template for LDAP identity feature.

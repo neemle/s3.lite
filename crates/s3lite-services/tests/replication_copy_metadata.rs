@@ -3,7 +3,17 @@
 //! the canonical spellings: HTTP header names are case-insensitive, so two spellings go out as two values and the
 //! target refuses the request with `duplicate header: content-type`.
 use std::collections::HashMap;
-use s3lite_services::cmd::*;
+use s3lite_replication::bucket_replication::get_copy_obj_metadata;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_types::cmd::ObjectInfo;
 
 fn tagged_object() -> ObjectInfo {

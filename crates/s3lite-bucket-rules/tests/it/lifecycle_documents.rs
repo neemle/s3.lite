@@ -1,6 +1,15 @@
 //! Lifecycle documents: every token kind the decoder sees, the validation of each element and the XML written back.
-use super::common::*;
-use s3lite_bucket_rules::internal::bucket::lifecycle::*;
+use crate::common::{at, s3_doc};
+use anyhow::anyhow;
+use s3lite_bucket_rules::internal::bucket::lifecycle::{
+    ACTION_COUNT, Action, DELETE_ACTION, DELETE_ALL_VERSIONS_ACTION, DELETE_RESTORED_ACTION,
+    DELETE_RESTORED_VERSION_ACTION, DELETE_VERSION_ACTION, DEL_MARKER_DELETE_ALL_VERSIONS_ACTION,
+    Error, ExpirationDays, Filter, Lifecycle, NONE_ACTION, NoncurrentVersionExpiration, ObjectOpts,
+    TRANSITION_ACTION, TRANSITION_VERSION_ACTION, error, errorf, expiration, lifecycle,
+    parse_lifecycle_config, parse_lifecycle_config_with_id, rule, transition,
+};
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_bucket_rules::internal::bucket::object::lock;
 use s3lite_time::Timestamp;
 use std::collections::HashMap;

@@ -1,7 +1,33 @@
 //! Multipart uploads on a set of real drives: the parts, the completion and the listings, with drives that vanish.
 use crate::drive_set::DriveSet;
 use crate::support::reader_of;
-use crate::prelude::*;
+use crate::prelude::Result;
+use s3lite_config::internal::config::drive;
+use s3lite_pools::{
+    ErasureObjectsErasureMultipart1, ErasureObjectsErasureMultipart2,
+    ErasureObjectsErasureMultipart4, ErasureObjectsErasureMultipart5,
+    ErasureObjectsErasureMultipart6, ErasureObjectsErasureMultipart8,
+};
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::{ListUploadsArgs, ObjectLayer, PartRef, PartsPage, UploadRef};
+use s3lite_rpc_client::cmd::peer_rest_client::rest;
+use s3lite_s3client::pkg::set;
+use s3lite_service_core::cmd::BucketMetadataStore;
+use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
+use s3lite_types::cmd::{
+    CompletePart, InvalidPart, InvalidUploadID, MalformedUploadID, ObjectInfo, PartInfo,
+    PartTooSmall,
+};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 
 const BUCKET: &str = "bkt";
 const MIB: usize = 1 << 20;

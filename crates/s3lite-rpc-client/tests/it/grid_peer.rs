@@ -1,12 +1,36 @@
 //! `peerRESTClient` over the grid: the request keys of the notification calls (one typed handler per call), the
 //! lenient answers without a connection, and the typed answers of the info calls.
-use crate::common::*;
+use crate::common::{env, eventually, handle};
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{self, setup_test_grid, SingleHandler, TestGrid};
 use s3lite_http::internal::rest;
-use s3lite_rpc_client::cmd::*;
+use anyhow::anyhow;
+use s3lite_ports::cmd::iam_cache::IamMappingLoader;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_rpc_client::cmd::peer_rest_client;
+use s3lite_rpc_client::cmd::peer_rest_client::{
+    CLEANUP_UPLOAD_ID_CACHE_META_RPC, DELETE_BUCKET_METADATA_RPC, DELETE_POLICY_RPC,
+    DELETE_SVC_ACT_RPC, DELETE_USER_RPC, LOAD_BUCKET_METADATA_RPC, LOAD_GROUP_RPC,
+    LOAD_POLICY_MAPPING_RPC, LOAD_POLICY_RPC, LOAD_REBALANCE_META_RPC, LOAD_SVC_ACT_RPC,
+    LOAD_TRANSITION_TIER_CONFIG_RPC, LOAD_USER_RPC, PeerRESTClient, RELOAD_POOL_META_RPC,
+    RELOAD_SITE_REPLICATION_CONFIG_RPC, RESTORE_CAPABILITY_RPC, SIGNAL_SERVICE_RPC,
+    STOP_REBALANCE_RPC, as_requester,
+};
+use s3lite_rpc_proto::cmd::{
+    PEER_REST_BUCKET, PEER_REST_GROUP, PEER_REST_IS_GROUP, PEER_REST_POLICY,
+    PEER_REST_START_REBALANCE, PEER_REST_UPLOAD_ID, PEER_REST_USER, PEER_REST_USER_OR_GROUP,
+    PEER_REST_USER_TEMP, PEER_REST_USER_TYPE,
+};
+use s3lite_types::cmd::endpoint::url;
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::Type as _;
 use s3lite_rpc_client::env::internode_transport;
-use s3lite_rpc_proto::cmd::*;
 use s3lite_types::reloc::iam::STS_USER;
 use std::future::Future;
 use std::sync::{Arc, Mutex};

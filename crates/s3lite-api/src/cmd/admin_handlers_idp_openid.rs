@@ -1,11 +1,52 @@
 //! PORT OF go-src/cmd/admin-handlers-idp-openid.go (248 lines)
 #![warn(unused_must_use)]
-use super::*;
+use anyhow::anyhow;
+use crate::cmd::config;
+use crate::cmd::admin_handlers_users::{access_key_info, access_key_list_kinds};
+use crate::cmd::admin_router::AdminAPIHandlers;
+use s3lite_kernel::domain::kernel::arn;
+use s3lite_ports::hubs::iam::{
+    CredentialLookup, IdentityProviderSettings, PolicyEntityQueries, RequestAuthorizer,
+    TemporaryCredentials, openid,
+};
+use s3lite_s3client::pkg::credentials;
+use s3lite_services::cmd::{
+    AuthPorts, BucketPolicyQueries, BucketVersioningQueries, ErrorCodeMapExt, IamHandle,
+    ROLE_ARN_CLAIM, SUB_CLAIM, SrDepsPorts, iam,
+};
+use s3lite_types::reloc::api_errors::{
+    ERROR_CODES, ERR_ACCESS_DENIED, ERR_ADMIN_NO_SUCH_CONFIG_TARGET, ERR_ADMIN_OPEN_ID_NOT_ENABLED,
+    ERR_INVALID_REQUEST,
+};
+use std::collections::HashMap;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use super::rest_kit::{AdminCall, AdminErr, AdminResult, parent_or_self};
 use crate::internal::auth;
 use crate::admin_types;
 use crate::pkg::policy;
-use crate::prelude::*;
+use crate::prelude::ReaderPtr as _;
+use crate::prelude::ReqInfoPtr as _;
+use crate::prelude::Store as _;
 
 pub(crate) const DUMMY_ROLE_ARN: &str = "dummy-internal";
 

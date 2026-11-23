@@ -1,11 +1,41 @@
 //! The replication streams of a bucket: the diff of unreplicated versions and the backlog of failed entries.
 use super::super::rest_kit::{AdminCall, AdminResult, Frame, StreamKind, json_line, pump, stream_reply};
-use super::super::*;
+use anyhow::anyhow;
+use crate::cmd::bucket;
+use crate::cmd::admin_bucket_handlers::query_values;
+use crate::cmd::admin_router::AdminAPIHandlers;
+use s3lite_services::cmd::{
+    AuthPorts, ClusterMetricStreams, ErrorCodeMapExt, RemoteTargetCatalog, SrDepsPorts, TierLookup,
+    extract_replicate_diff_opts, get_replication_diff, to_api_error,
+};
+use s3lite_types::reloc::api_errors::{ERROR_CODES, ERR_INVALID_REQUEST};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use crate::pkg::policy;
-use crate::prelude::*;
+use crate::prelude::ReaderPtr as _;
+use crate::prelude::ReqInfoPtr as _;
+use crate::prelude::Store as _;
 use bytes::Bytes;
 use std::time::Duration;
-use super::*;
 
 /// How long a replication stream may be silent before it writes the filler that keeps the client connected.
 const STREAM_TICK: Duration = Duration::from_millis(500);

@@ -1,7 +1,17 @@
 //! PORT OF go-src/internal/crypto/metadata.go (174 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::internal::crypto::metadata;
+use crate::internal::crypto::sse::Type;
+use crate::internal::crypto::sse_c::SSEC;
+use crate::internal::crypto::sse_kms::S3KMS;
+use crate::internal::crypto::sse_s3::S3;
+use std::collections::HashMap;
+use base64::Engine as _;
+use crate::internal::crypto::sse::Type as _;
+use hmac::KeyInit as _;
+use md5::Digest as _;
+use rand::TryRng as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use crate::internal::http as xhttp;
 use const_format::concatcp;
 use s3lite_kernel::domain::kernel::metaprefix::LOGICAL_CANONICAL;

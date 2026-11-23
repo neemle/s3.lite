@@ -1,6 +1,42 @@
 //! The pure decisions of a native restore: when a staged copy may be published, what the published and the taken-back entries
 //! of a drive look like.
-use crate::cmd::*;
+use crate::restore_stage::{
+    KnownEntry, check_stageable, distribution_covers, restore_owner_resource, restore_published,
+    restore_same_content, restore_unrestored,
+};
+use s3lite_objects::restore_generation_key::RESTORE_FIELD_KEYS;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_service_core::cmd::Type;
+use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::cmd::restore_attempt::RestoreError;
+use s3lite_types::reloc::ilm::completed_restore_obj;
+use base64::Engine as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_metacache::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_service_core::cmd::Type as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_service_core::prelude::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use s3lite_xl_storage::prelude::Type as _;
 use s3lite_types::cmd::FileInfo;
 use std::collections::HashMap;
 use std::collections::HashSet;

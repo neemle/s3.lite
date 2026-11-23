@@ -1,0 +1,427 @@
+"""Expand glob imports (`use a::b::*;`) into explicit imports, workspace wide, without rustc.
+
+For every module the tool computes what the glob target exports (index.py), intersects it with the identifiers the module
+(and the test modules that `use super::*` of it) uses, and replaces the glob by `use <defining path>::{names};`.  Methods of
+exported traits that are called count as a use of the trait.  The result over-approximates: the compiler's unused-import
+warnings (applysugg.py / fixwarn.py in scripts/hubtools) take the rest away.
+
+usage: unglob.py [--apply] [--crates a,b] [--keep-pub] [--report]
+Kept on purpose: `use super::*` inside test modules, `pub use x::*` re-exports, globs of enums and of external crates.
+"""
+import os
+import re
+import sys
+import collections
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from index import Index, Ent, read  # noqa: E402
+from rsx import scan, parse_use  # noqa: E402
+
+REPO = os.environ.get("HUBS_REPO", os.getcwd()).replace(chr(92), "/")
+LINE = 120
+
+
+def crate_deps(ix):
+    out = {}
+    for c in ix.crates:
+        d = c.dir
+        if d in out:
+            continue
+        toml = read(d + "/Cargo.toml")
+        names = set()
+        sec = None
+        for line in toml.splitlines():
+            s = line.strip()
+            m = re.match(r"\[(.*)\]", s)
+            if m:
+                sec = m.group(1)
+                mm = re.match(r"(?:.*\.)?(?:dev-|build-)?dependencies\.(.+)", sec)
+                if mm:
+                    names.add(mm.group(1).strip('"').replace("-", "_"))
+                continue
+            if sec and re.search(r"(^|\.)(dev-|build-)?dependencies$", sec):
+                mm = re.match(r"([A-Za-z0-9_\-]+)\s*(=|\.)", s)
+                if mm:
+                    names.add(mm.group(1).replace("-", "_"))
+        out[d] = names
+    return out
+
+
+class Scope:
+    pass
+
+
+def used_names(m, ix):
+    """(identifiers used as names, identifiers used as method or path tail, macro names) of the module's own tokens."""
+    skip = []
+    for c in m.children.values():
+        if c.inline and c.file == m.file and c.decl_item is not None:
+            skip.append((c.decl_item.start, c.decl_item.end))
+    use_ranges = [(it.start, it.end) for it in m.items if it.kind == "use"]
+    toks = [t for t in m.toks if m.lo <= t.s and t.e <= m.hi and t.k in ("id", "p")]
+    toks_all = toks
+    names = set()
+    tails = set()
+    macros = set()
+    n = len(toks_all)
+    # tokens that are inside `use` declarations of nested blocks (fn bodies) are skipped by a scan for `use ... ;`
+    in_use_until = -1
+    for i, t in enumerate(toks_all):
+        if t.s < in_use_until:
+            continue
+        if any(a <= t.s < b for a, b in skip):
+            continue
+        if t.k != "id":
+            continue
+        if t.t == "use" and (i == 0 or toks_all[i - 1].t != "::"):
+            # skip to the next `;`
+            j = i
+            while j < n and toks_all[j].t != ";":
+                j += 1
+            in_use_until = toks_all[j].e if j < n else t.e
+            continue
+        prev = toks_all[i - 1] if i > 0 else None
+        prev2 = toks_all[i - 2] if i > 1 else None
+        nxt = toks_all[i + 1] if i + 1 < n else None
+        nxt2 = toks_all[i + 2] if i + 2 < n else None
+        if prev is not None and prev.t == "." and prev.e == t.s:
+            if not (prev2 is not None and prev2.t == "." and prev2.e == prev.s):
+                tails.add(t.t)
+                continue
+        if prev is not None and prev.t == ":" and prev2 is not None and prev2.t == ":" and prev2.e == prev.s and prev.e == t.s:
+            tails.add(t.t)
+            continue
+        if nxt is not None and nxt.t == ":" and nxt.s == t.e and not (nxt2 is not None and nxt2.t == ":" and nxt2.s == nxt.e):
+            # `name: Type` (parameter, field, label): not a reference to an item
+            continue
+        if nxt is not None and nxt.t == "!" and nxt.s == t.e:
+            macros.add(t.t)
+            continue
+        names.add(t.t)
+    return names, tails, macros
+
+
+def trait_methods(ent):
+    it = ent.mod.defs[ent.name][2]
+    return set(re.findall(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)", it.text))
+
+
+def accessible_mod(ix, x, d, upto_vis=""):
+    """can module x name module d by an absolute path (every module on the way visible)"""
+    chain = []
+    m = d
+    while m.parent is not None:
+        chain.append(m)
+        m = m.parent
+    same = x.crate is d.crate
+    for c in chain:
+        v = c.vis
+        if same:
+            if v == "" and not x.descends_from(c.parent):
+                return False
+        else:
+            if v != "pub":
+                return False
+    return True
+
+
+def sliced(d):
+    """a module inside a part_NN slice (the slices are going away: never name them)"""
+    return any(re.match(r"part_\d+", p) for p in d.path)
+
+
+def vis_ok(x, d, vis):
+    same = x.crate is d.crate
+    if not same:
+        return vis == "pub"
+    if vis == "":
+        return x.descends_from(d)
+    if vis.replace(" ", "") == "pub(super)":
+        return x.descends_from(d.parent if d.parent else d)
+    if vis.replace(" ", "") == "pub(self)":
+        return x.descends_from(d)
+    return True
+
+
+def path_of(x, d):
+    if x.crate is d.crate:
+        return ["crate"] + list(d.path)
+    return [d.crate.ident] + list(d.path)
+
+
+class Tool:
+    def __init__(self, repo, crates=None):
+        self.ix = Index(repo)
+        self.deps = crate_deps(self.ix)
+        self.only = set(crates) if crates else None
+        self.stats = collections.Counter()
+        self.kept = collections.defaultdict(list)
+
+    def dep_ok(self, x, d):
+        if x.crate is d.crate or x.crate.dir == d.crate.dir:
+            return True
+        return d.crate.ident in self.deps.get(x.crate.dir, set())
+
+    def candidates(self, x, ent, glob_segs, name):
+        """import paths for an entity in preference order"""
+        out = []
+        if ent.kind == "def":
+            d = ent.mod
+            if ent.dkind == "macro":
+                if ent.vis == "pub" and self.dep_ok(x, d):
+                    out.append([ "crate" if x.crate is d.crate else d.crate.ident, name])
+            elif accessible_mod(self.ix, x, d) and vis_ok(x, d, ent.vis) and self.dep_ok(x, d) and not sliced(d):
+                out.append(path_of(x, d) + [name])
+        elif ent.kind == "mod":
+            d = ent.mod
+            if d.path and accessible_mod(self.ix, x, d) and self.dep_ok(x, d) and not sliced(d):
+                out.append(path_of(x, d))
+        elif ent.kind == "ext":
+            out.append(list(ent.ext))
+        if ent.kind in ("def", "mod"):
+            for hop, uvis in ent.chain:
+                if not hop.path and hop.parent is None:
+                    base_ok = True
+                else:
+                    base_ok = accessible_mod(self.ix, x, hop)
+                same = x.crate is hop.crate
+                if not (base_ok and self.dep_ok(x, hop)) or sliced(hop):
+                    continue
+                if same and uvis == "" and not x.descends_from(hop):
+                    continue
+                if not same and uvis != "pub":
+                    continue
+                out.append(path_of(x, hop) + [name])
+        out.append(list(glob_segs) + [name])
+        return out
+
+    def run(self):
+        ix = self.ix
+        plan = {}
+        # demand propagation: retained `super` globs
+        demand = {}
+        info = {}
+        for m in ix.mods:
+            if m.parent is None and not m.path and m.file.endswith(("lib.rs", "main.rs")) and False:
+                continue
+            info[id(m)] = used_names(m, ix)
+        retained_children = collections.defaultdict(list)
+        for m in ix.mods:
+            for u in m.uses:
+                if u.glob and self.is_retained_super(m, u):
+                    t = self.target(m, u)
+                    if t is not None:
+                        retained_children[id(t)].append(m)
+        def demand_of(m, seen=()):
+            names, tails, macros = info[id(m)]
+            names, tails, macros = set(names), set(tails), set(macros)
+            for c in retained_children.get(id(m), []):
+                if id(c) in seen:
+                    continue
+                n2, t2, m2 = demand_of(c, seen + (id(m),))
+                local = set(c.defs) | {u.name for u in c.uses if not u.glob} | set(c.children)
+                names |= (n2 - local)
+                tails |= t2
+                macros |= m2
+            return names, tails, macros
+        for m in ix.mods:
+            if self.only is not None and m.crate.dir.split("/")[-1] not in self.only:
+                continue
+            if m.crate.dir == ix.repo:
+                continue  # the root package (golden tests of Tier 1): untouched
+            globs = [u for u in m.uses if u.glob]
+            if not globs:
+                continue
+            edits = self.module_edits(m, globs, demand_of(m))
+            if edits:
+                plan.setdefault(m.file, []).extend(edits)
+        return plan
+
+    def target(self, m, u):
+        ent = self.ix.resolve(m, u.segs) if u.segs else None
+        if ent is not None and ent.kind == "mod":
+            return ent.mod
+        return None
+
+    def is_retained_super(self, m, u):
+        if not m.is_test():
+            return False
+        return all(s == "super" for s in u.segs) and u.vis == ""
+
+    def module_edits(self, m, globs, dem):
+        ix = self.ix
+        names, tails, macros = dem
+        local = set(m.defs) | set(m.children)
+        for u in m.uses:
+            if not u.glob and u.name:
+                local.add(u.name)
+        edits = []
+        taken = set()
+        anon_seen = set()
+        by_item = collections.OrderedDict()
+        for u in globs:
+            by_item.setdefault(id(u.item), (u.item, []))[1].append(u)
+        for it, us in by_item.values():
+            verdicts = []
+            for u in us:
+                if u.vis != "":
+                    verdicts.append("reexport")
+                elif self.is_retained_super(m, u):
+                    verdicts.append("test-super")
+                elif self.target(m, u) is None:
+                    verdicts.append("external-or-enum")
+                else:
+                    verdicts.append(None)
+            if any(v is not None for v in verdicts):
+                multi = len(us) > 1 or len(parse_use(it)) > 1
+                if multi and any(v is None for v in verdicts):
+                    self.kept["mixed-item"].append((m, us[0]))
+                    continue
+                for u, v in zip(us, verdicts):
+                    if v is not None:
+                        self.kept[v].append((m, u))
+                if all(v is not None for v in verdicts):
+                    continue
+            lst = []
+            for u, v in zip(us, verdicts):
+                if v is not None:
+                    continue
+                t = self.target(m, u)
+                take = []
+                for name, ent in sorted(ix.exports(t).items()):
+                    if name in local or name in taken or ent.kind == "sub":
+                        continue
+                    want = name in names
+                    if ent.kind == "ext" and name in macros:
+                        want = True
+                    if not want and ent.kind == "def" and ent.dkind == "trait":
+                        try:
+                            want = bool(trait_methods(ent) & tails)
+                        except Exception:
+                            want = False
+                    if ent.kind == "def" and ent.dkind == "macro":
+                        want = name in macros and ent.vis == "pub"
+                    if not want:
+                        continue
+                    cands = self.candidates(m, ent, u.segs, name)
+                    take.append((name, cands[0], ent))
+                    taken.add(name)
+                for au, aent in ix.anon_imports(t):
+                    cands = self.candidates(m, aent, u.segs, aent.name or (aent.ext[-1] if aent.ext else "_"))
+                    path = cands[0]
+                    if path[-1] == "_":
+                        continue
+                    key = tuple(path)
+                    if key in anon_seen:
+                        continue
+                    anon_seen.add(key)
+                    take.append(("_", path, aent))
+                lst.append((u, take))
+            edits.append((it, lst))
+        return edits
+
+    # ---- text
+    def render(self, m, it, lst):
+        attrs = [a for a in it.attrs if not a.startswith("#![")]
+        pref = "".join(a + "\n" for a in attrs)
+        groups = collections.OrderedDict()
+        anon_lines = []
+        for u, take in lst:
+            for name, path, ent in take:
+                if name == "_":
+                    anon_lines.append("use %s as _;" % "::".join(path))
+                    continue
+                if len(path) < 2:
+                    line = "use %s;" % path[0] if path[-1] == name else None
+                    groups.setdefault((), []).append((name, path))
+                    continue
+                groups.setdefault(tuple(path[:-1]), []).append((name, path))
+        # explicit entries of a mixed `use a::{X, y::*}` item are kept
+        extra = []
+        all_entries = []
+        try:
+            from rsx import parse_use
+            all_entries = parse_use(it)
+        except Exception:
+            all_entries = []
+        for segs, alias, glob_ in all_entries:
+            if not glob_:
+                extra.append("use %s%s;" % ("::".join(segs), " as " + alias if alias else ""))
+        lines = []
+        for prefix, names in sorted(groups.items()):
+            ns = sorted(set(n for n, p in names))
+            if not prefix:
+                for n in ns:
+                    lines.append("use %s;" % n)
+                continue
+            base = "::".join(prefix)
+            ent_names = []
+            for n in ns:
+                ent_names.append(n)
+            if len(ent_names) == 1:
+                lines.append("use %s::%s;" % (base, ent_names[0]))
+            else:
+                one = "use %s::{%s};" % (base, ", ".join(ent_names))
+                if len(one) <= LINE:
+                    lines.append(one)
+                else:
+                    body = []
+                    cur = ""
+                    for n in ent_names:
+                        piece = n + ","
+                        if len(cur) + len(piece) + 5 > 100:
+                            body.append("    " + cur.strip())
+                            cur = ""
+                        cur += piece + " "
+                    body.append("    " + cur.strip())
+                    lines.append("use %s::{\n%s\n};" % (base, "\n".join(body)))
+        lines += sorted(set(anon_lines))
+        lines += extra
+        return "".join(pref + l + "\n" for l in lines).rstrip("\n")
+
+    def apply(self, plan):
+        n = 0
+        for file, edits in plan.items():
+            text = read(file)
+            mods = self.ix.by_file[file]
+            m0 = mods[0]
+            # edits carry the module (for access checks): re-render with the module of the item
+            items = []
+            for it, lst in edits:
+                items.append((it.astart, it.end, it, lst))
+            items.sort(key=lambda x: -x[0])
+            for s, e, it, lst in items:
+                owner = next(mm for mm in mods if it in mm.items)
+                new = self.render(owner, it, lst)
+                if new == "" and text[e : e + 1] == chr(10):
+                    e += 1
+                text = text[:s] + new + text[e:]
+                n += 1
+            with open(file, "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+        return n
+
+
+def main():
+    args = sys.argv[1:]
+    crates = None
+    if "--crates" in args:
+        crates = args[args.index("--crates") + 1].split(",")
+    t = Tool(REPO, crates)
+    plan = t.run()
+    cnt = sum(len(v) for v in plan.values())
+    kept = {k: len(v) for k, v in t.kept.items()}
+    print("files", len(plan), "glob items to rewrite", cnt, "kept", kept)
+    if "--report" in args:
+        per = collections.Counter()
+        for k, lst in t.kept.items():
+            for m, u in lst:
+                per[(m.crate.dir.split("/")[-1], k)] += 1
+        for k, v in sorted(per.items()):
+            print(k, v)
+    if "--apply" in args:
+        print("applied", t.apply(plan))
+
+
+if __name__ == "__main__":
+    main()

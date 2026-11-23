@@ -1,6 +1,26 @@
 //! A pull into a bucket with Object Lock: the lock a pulled version carries, and a locked version a pull must not replace.
-use crate::common::*;
-use crate::prelude::*;
+use crate::common::{Env, Plan, entry_of, report, run, version};
+use s3lite_batch::batch_replicate::{BATCH_JOB_REPLICATE_RESOURCE_REMOTE, BatchJobReplicateResourceType};
+use s3lite_pools::HealingTrackerPersist;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_replication::ActiveWorkerStatUpdate;
+use s3lite_service_core::cmd::{BucketConfigUpdates, OBJECT_LOCK_CONFIG, document};
+use s3lite_service_core::cmd::hub_ports::ReplicationStatsUpdates;
+use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
+use s3lite_types::cmd::env;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use crate::memory_s3::ObjectSpec;
 use std::collections::HashMap;
 

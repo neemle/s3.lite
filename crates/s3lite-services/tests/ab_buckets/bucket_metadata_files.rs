@@ -1,7 +1,50 @@
 //! The metadata file of a bucket: how it is read and written, the migration of the configuration files of older releases,
 //! the encryption of the remote targets, and the parsing of every configuration kind.
-use crate::common::*;
-use crate::prelude::*;
+use anyhow::Error;
+use crate::common::{
+    BUCKET, Failure, POLICY_DOCUMENT, QUOTA_DOCUMENT, cors_document, ctx, encoded_metadata,
+    lifecycle_document, lock_document, metadata_file, metadata_sys, put_system_file,
+    remove_metadata_file, server_with_bucket, sse_document, tagging_document, versioning_document,
+};
+use s3lite_bucket_meta::load_bucket_metadata;
+use s3lite_erasure::env::EngineHost;
+use s3lite_etcd::cmd::ConfigError;
+use s3lite_iam::AuthPorts;
+use s3lite_metacache::host::MetacacheHost;
+use s3lite_pools::HealingTrackerPersist;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_replication::{ActiveWorkerStatUpdate, ReplicationStateSlots};
+use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
+use s3lite_service_core::cmd::{
+    BUCKET_LIFECYCLE_CONFIG, BUCKET_NOTIFICATION_CONFIG, BUCKET_POLICY_CONFIG,
+    BUCKET_QUOTA_CONFIG_FILE, BUCKET_REPLICATION_CONFIG, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG,
+    BUCKET_TARGETS_FILE, BucketConfigDocuments, BucketConfigUpdates, BucketEncryptionQueries,
+    BucketMetadata, BucketMetadataRefresh, BucketMetadataRegistry, BucketMetadataStore,
+    BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries, BucketReplicationSources,
+    BucketVersioningQueries, ENABLED_BUCKET_OBJECT_LOCK_CONFIG, ENABLED_BUCKET_VERSIONING_CONFIG,
+    EncryptionError, LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG,
+    LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG_FILE, OBJECT_LOCK_CONFIG, bucket_metadata_lock_held,
+    bucket_targets_kms_context, cfg, decrypt_bucket_metadata, document, encrypt_bucket_metadata,
+    new_bucket_metadata, read_bucket_metadata,
+};
+use s3lite_service_core::cmd::bucket_metadata_loading::{load_bucket_metadata_parse, lock_bucket_metadata};
+use s3lite_service_core::cmd::hub_ports::{
+    KmsAccess, LifecycleSysHandle, NotificationTargets, ReplicationStatsReports,
+    ReplicationStatsUpdates, TierConfigEditing,
+};
+use s3lite_types::domain::types::typed_errors::RequestError;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_services::internal::kms;
 use s3lite_testkit::services_server::TestServer;
 use s3lite_time::Timestamp;

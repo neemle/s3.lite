@@ -1,10 +1,45 @@
 //! The policy side of the service accounts: credentials that a session policy limits do not make or change keys even when the
 //! policy allows the action, an authorization plugin decides instead of those rules, an account whose policy is empty has the
 //! policies of its user, and the account of the site replication is not removed.
-use super::identity_world::*;
+use crate::cmd::admin_handlers_users::{ALL_SVC_ACCTS_FILE, IAM_ASSETS_DIR};
+use crate::cmd::tests::identity_world::{
+    ADMIN_POLICY, READ_POLICY, Who, add_user, assume_role, send_as, service_account,
+    start_with_users,
+};
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use s3lite_ports::hubs::iam::ServiceAccountAdministration;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_services::cmd::{
+    AuthPorts, BucketConfigUpdates, BucketVersioningQueries, PoolDecommissionControl,
+    RemoteTargetAdministration, ReplicationStatsUpdates, SITE_REPLICATOR_SVC_ACC, SrDepsPorts,
+    accounts, site_replication_system,
+};
+use s3lite_types::cmd::EndpointsListExt;
+use s3lite_types::reloc::iam::NewServiceAccountOpts;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use super::server::TestServer;
 use crate::cmd::rest_kit::ZipBuf;
-use crate::cmd::*;
 use s3lite_testkit::http_server::{HttpServer, Resp};
 use s3lite_time::Timestamp;
 use serde_json::json;

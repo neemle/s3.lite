@@ -1,7 +1,7 @@
 //! Minimal BER encoder / decoder and RFC 4515 filter compiler for the LDAP client (`Conn`).
 //! Only the subset of ASN.1 BER needed by LDAPv3 (definite lengths, single-byte tags) is implemented.
 use anyhow::{anyhow, Result};
-use super::*;
+use crate::pkg::go_ldap::{ERROR_FILTER_COMPILE, hexval, new_error};
 
 pub(super) const TAG_BOOLEAN: u8 = 0x01;
 pub(super) const TAG_INTEGER: u8 = 0x02;

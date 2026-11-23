@@ -1,5 +1,12 @@
 //! Key and KeySet (key.go).
-use super::*;
+use crate::domain::policy::condition::{key, name};
+use crate::domain::policy::condition::keyname::KeyName;
+use crate::domain::policy::condition::keynames_gen::ALL_SUPPORTED_KEYS;
+use std::fmt;
+use std::collections::BTreeSet;
+use std::ops::Deref;
+use base64::Engine as _;
+use std::fmt::Write as _;
 
 /// Key - conditional key whose name and it's optional variable.
 /// Examples are `aws:SourceIp`, `s3:ExistingObjectTag/tag-key`.

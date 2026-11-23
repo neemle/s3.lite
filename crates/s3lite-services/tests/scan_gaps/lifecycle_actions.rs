@@ -1,8 +1,30 @@
 //! The lifecycle action the scanner chooses for the versions of an object, and what it hands to the workers: the expiry of
 //! an object, of noncurrent versions, of all versions and of delete markers, the transition of current and noncurrent
 //! versions, and what each of them leaves in the usage the scan reports.
-use crate::prelude::*;
-use crate::support::*;
+use s3lite_iam::IamStoreSlots;
+use s3lite_kernel::domain::kernel::workers;
+use s3lite_logger::internal::logger::message::audit;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_service_core::cmd::{ILM_INCOMPLETE_TIER_SKIPPED, ObjectDeleter};
+use s3lite_service_core::cmd::hub_ports::PoolDecommissionControl;
+use s3lite_service_core::internal::event;
+use s3lite_types::reloc::ilm::LC_EVENT_SRC_SCANNER;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use crate::support::{
+    BUCKET, audited, delete_marker_at, enable_versioning, normal_scan, put_at, scan, set_lifecycle,
+    take_over_workers, transition_to_warm, warm_tier,
+};
 use s3lite_ctx::Ctx;
 use s3lite_services::admin_types::HEAL_NORMAL_SCAN;
 use s3lite_services::internal::bucket::lifecycle;

@@ -1,5 +1,15 @@
-use crate::prelude::*;
-use super::*;
+use anyhow::anyhow;
+use std::collections::{HashMap, HashSet};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use crate::reloc::usage_cache::{
+    DATA_SCANNER_FORCE_COMPACT_AT_FOLDERS, DataUsageCache, DataUsageEntry, DataUsageHash,
+    DataUsageHashMap, hash_path, scanner_log_if, scanner_log_once_if,
+};
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 
 impl DataUsageEntry {
     // addChild will add a child based on its hash.

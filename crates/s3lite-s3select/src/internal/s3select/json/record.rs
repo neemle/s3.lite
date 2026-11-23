@@ -1,6 +1,8 @@
 //! PORT OF go-src/internal/s3select/json/record.go (208 lines)
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use base64::Engine as _;
 
 use std::any::Any;
 

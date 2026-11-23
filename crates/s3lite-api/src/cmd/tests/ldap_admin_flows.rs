@@ -1,12 +1,41 @@
 //! The identity calls of the admin API on a server with the LDAP identity: what the internal users and groups API leaves to
 //! the directory, the service accounts of LDAP users, and who lists which access keys of LDAP users. Without the LDAP
 //! identity the calls of the LDAP API refuse.
-use super::identity_world::*;
+use crate::cmd::policy;
+use crate::cmd::admin_handlers_users::{ALL_GROUPS_FILE, IAM_ASSETS_DIR};
+use crate::cmd::peer_rest_server::reply;
+use crate::cmd::tests::identity_world::{
+    Who, attach, element, iam_without_documents, lose_drives, send_as, service_account,
+};
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_services::cmd::{PoolDecommissionControl, groups, service};
+use s3lite_types::cmd::EndpointsListExt;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use super::server::{Reply, TestServer};
 use s3lite_testkit::ldap_server::fake::Server as LdapServer;
 use s3lite_testkit::ldap_server::standard_directory::{self, ALICE, BOB, GROUPS, PEOPLE, SVC_DN, SVC_PW};
 use crate::cmd::rest_kit::ZipBuf;
-use crate::cmd::*;
 use s3lite_time::Timestamp;
 use serde_json::json;
 

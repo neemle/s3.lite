@@ -1,9 +1,41 @@
 //! The trace layer of the REST surfaces: byte counters for the internode statistics and the trace events that
 //! the trace stream shows (call type `internal`). The handler names its operation with [`named`].
-use super::super::*;
+use crate::cmd::{config, serve};
+use s3lite_rpc_client::env::RpcClientHost;
+use s3lite_services::cmd::{
+    AppState, AuthPorts, BucketMetadataRegistry, DataUsageCacheIO, LifecycleSysHandle,
+    PoolDecommissionControl, done, host, redact_ldap_pwd, tele,
+};
+use s3lite_types::prelude::Error;
+use s3lite_xl_storage::host::XlStorageHost;
+use std::sync::Arc;
+use std::time::Duration;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use crate::internal::http::ConnMeta;
 use crate::admin_types;
-use crate::prelude::*;
+use crate::prelude::ReaderPtr as _;
+use crate::prelude::ReqInfoPtr as _;
+use crate::prelude::Store as _;
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::middleware::Next;

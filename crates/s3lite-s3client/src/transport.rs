@@ -5,7 +5,11 @@
 //! into a `reqwest::Response`, so everything above `dispatch` (retry, error decoding, streaming bodies) is the same for
 //! both stacks.
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use anyhow::anyhow;
+use bytes::Bytes;
+use crate::prelude::Result;
+use std::sync::Arc;
+use base64::Engine as _;
 use http_body_util::BodyExt;
 pub use s3lite_kernel::domain::kernel::roundtrip::RoundTripper;
 use s3lite_kernel::domain::kernel::roundtrip::{empty_body, full_body, ReqBody};

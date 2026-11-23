@@ -6,7 +6,9 @@
 //! (`IsSet`), `LookupEnv` follows `env://` / `env+tls://` values to a remote server.
 #![warn(unused_must_use)]
 use hmac::KeyInit as _;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use base64::Engine as _;
 use super::envname;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};

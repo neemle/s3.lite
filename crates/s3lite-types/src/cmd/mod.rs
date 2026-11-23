@@ -5,18 +5,13 @@
 
 // Names the stems of this crate used to get from sibling stems of `cmd` that live in lower crates or moved earlier
 // (W3 phase 1 relocations). Private `use`: visible to the child modules through their `use super::*`, not re-exported.
-use crate::reloc::{
-    api_errors::*, erasure::*, hostnet::*, ilm::*, layout::*, readers::*, replication::*,
-    reserved::*, usage_cache::*, xl_consts::*,
-};
-use s3lite_kernel::domain::kernel::hostaddr::*;
-use s3lite_kernel::domain::kernel::miscutil::*;
-use s3lite_kernel::domain::kernel::objnames::*;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_admin_types::ProxyMetric;
-use crate::domain::types::*;
-use crate::reloc::misc::*;
-use subsys_log::*;
 use s3lite_sio as sio;
 
 mod subsys_log;

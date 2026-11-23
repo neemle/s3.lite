@@ -1,6 +1,7 @@
 //! The typed causes a verifying reader reports (inside `io::Error` or `anyhow::Error`).
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use crate::prelude::Error;
+use base64::Engine as _;
 
 // SHA256Mismatch - when content sha256 does not match with what was sent from client.
 #[derive(Clone, Debug, Default, PartialEq, thiserror::Error)]

@@ -1,5 +1,7 @@
 //! Public data types: option headers, checksum types, URL helpers and the XML helpers.
-use crate::*;
+use crate::header;
+use crate::types::{ErrorResponse, PutObjectOptions, URL};
+use base64::Engine as _;
 
 fn first(hash_map: &std::collections::HashMap<String, Vec<String>>, key: &str) -> Option<String> {
     hash_map.get(key).and_then(|value| value.first()).cloned()

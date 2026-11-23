@@ -2,7 +2,25 @@
 //! notification targets) and the logging sub-systems that have an enabled target. The tests share the process environment
 //! and the logger, so they run one at a time.
 use s3lite_ctx::Ctx;
-use s3lite_services::cmd::*;
+use anyhow::anyhow;
+use s3lite_config_svc::{ApplyArgs, ConfigApplier, save_server_config_with};
+use s3lite_config_svc::config::new_config_sys_with;
+use s3lite_config_svc::config_current::init_help;
+use s3lite_ports::hubs::iam::{IamLifecycle, tls};
+use s3lite_service_core::cmd::{AppState, BucketMetadataRegistry, BucketQuotaQueries};
+use s3lite_service_core::cmd::hub_ports::{ConfigStoreAccess, SiteReplicationStartup, TierConfigReloading, TierLookup};
+use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
+use s3lite_types::cmd::endpoint;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_services::internal::config;
 use s3lite_testkit::http_server::{HttpServer, Resp};
 use s3lite_testkit::services_server::TestServer;

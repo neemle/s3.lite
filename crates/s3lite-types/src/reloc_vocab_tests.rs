@@ -1,9 +1,23 @@
 //! The small vocabulary of the relocated stems: admin errors, deleted objects, the lock context, metadata clean-up and the
 //! readers of object PUT and GET.
-use crate::reloc::locking::*;
-use crate::reloc::misc::*;
-use crate::reloc::replication::*;
-use crate::reloc::usage::*;
+use crate::reloc::locking::{LockContext, NsObjects};
+use crate::reloc::misc::{
+    HTTPS_SCHEME, HTTP_SCHEME, ROLLBACK_ID_KEY, clean_metadata, clean_metadata_keys, extract_e_tag,
+    get_url_scheme, kms_key_id_from_metadata, must_get_uuid, must_get_uuid_bytes,
+    remove_standard_storage_class,
+};
+use crate::reloc::replication::ReplicationState;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use crate::reloc::replication::{replication_statuses_map, version_purge_statuses_map};
+use crate::reloc::usage::{
+    AdminError, DeleteMarkerMTime, DeletedObject, ERR_TIER_BACKEND_IN_USE,
+    ERR_TIER_BACKEND_NOT_EMPTY, ERR_TIER_INVALID_CONFIG, ERR_TIER_MISSING_CREDENTIALS,
+    ERR_TIER_TYPE_UNSUPPORTED, ObjectToDelete, ObjectV,
+};
 use s3lite_bucket_rules::internal::bucket::replication;
 use s3lite_crypto::internal::crypto;
 use std::collections::HashMap;
@@ -164,7 +178,12 @@ fn generated_identifiers_are_unique_uuids() {
 // ---- the readers of object PUT and GET ----
 
 mod readers {
-    use crate::reloc::readers::*;
+    use crate::reloc::readers::{PutObjReader, new_put_obj_reader, seal_e_tag, seal_e_tag_fn};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
     use s3lite_crypto::internal::crypto;
     use s3lite_ctx::Ctx;
     use s3lite_hash::internal::hash;
@@ -274,7 +293,13 @@ mod readers {
 // ---- IAM documents ----
 
 mod iam_documents {
-    use crate::reloc::iam::*;
+    use crate::reloc::iam::{GroupInfo, MappedPolicy, PolicyDoc, default_policy_doc, new_group_info, new_mapped_policy};
+use s3lite_s3client::pkg::set;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
     use s3lite_time::Timestamp;
     use std::collections::HashMap;
 
@@ -320,7 +345,17 @@ mod iam_documents {
 // ---- lifecycle and restore vocabulary ----
 
 mod lifecycle_vocabulary {
-    use crate::reloc::ilm::*;
+    use crate::reloc::ilm::{
+    LC_EVENT_SRC_NONE, LC_EVENT_SRC_SCANNER, LcAuditEvent, MAX_RESTORE_OBJECT_REQUEST_SIZE,
+    SELECT_RESTORE_REQUEST, SelectParameters, new_lifecycle_audit_event, parse_restore_request,
+    xml,
+};
+use s3lite_s3client::pkg::tags;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
     use s3lite_bucket_rules::internal::bucket::lifecycle;
     use s3lite_time::Timestamp;
 
@@ -386,7 +421,12 @@ mod lifecycle_vocabulary {
 }
 
 mod iam_revision_index {
-    use crate::reloc::iam::*;
+    use crate::reloc::iam::{IamRevisionIndex, snapshot};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
     use s3lite_time::Timestamp;
     use std::time::Duration;
 

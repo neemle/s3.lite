@@ -1,7 +1,22 @@
 //! PORT OF go-src/cmd/erasure-coding.go (224 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use anyhow::{anyhow, bail};
+use crate::cmd::bitrot::ShardIo;
+use crate::cmd::shard_coder::{ShardCoder, ShardError};
+use s3lite_config::internal::config;
+use s3lite_hash::internal::hash;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::miscutil::ceil_frac;
+use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::prelude::{Error, Result};
+use s3lite_types::reloc::misc::BLOCK_SIZE_V2;
+use std::sync::Arc;
+use std::time::Duration;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use s3lite_ctx::Ctx;
 use crate::internal::bpool;
 use xxhash_rust::xxh64::Xxh64;

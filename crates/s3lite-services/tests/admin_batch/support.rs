@@ -1,5 +1,16 @@
 //! Helpers of the authorization tests: request heads and the request context they run under.
-use crate::prelude::*;
+use s3lite_notify::internal::event::target;
+use s3lite_service_core::cmd::auth_types::ReqHead;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 
 /// The head of a request with no signature: method and target as the request line carries them.
 pub fn request_head(method: &str, target: &str) -> ReqHead {

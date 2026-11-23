@@ -1,6 +1,11 @@
 //! The log hook of the checksum encoder (installed by the root crate at start-up). A binary of its own: the
 //! hook is process wide and write once.
-use s3lite_hash::internal::hash::*;
+use anyhow::anyhow;
+use s3lite_hash::internal::hash::{
+    CHECKSUM_CRC32, CHECKSUM_INCLUDES_MULTIPART, CHECKSUM_MULTIPART, Checksum, checksum,
+    set_log_if_hook,
+};
+use base64::Engine as _;
 use std::sync::Mutex;
 
 static SEEN: Mutex<Vec<String>> = Mutex::new(Vec::new());

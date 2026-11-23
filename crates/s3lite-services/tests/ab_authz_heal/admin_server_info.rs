@@ -1,6 +1,22 @@
 //! The properties of the local server as the admin API reports them: its state, drives, nodes and the redacted
 //! environment of the process.
-use crate::prelude::*;
+use s3lite_iam::{AuthPorts, IamStoreSlots};
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_rpc_client::env::RpcClientHost;
+use s3lite_service_core::cmd::{AppState, VERSION, get_local_server_property, pools};
+use s3lite_sysio::disk;
+use s3lite_types::cmd::endpoint::{EndpointServerPools, Endpoints, PoolEndpoints, new_endpoint};
+use s3lite_xl_storage::host::XlStorageHost;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_services::admin_types;
 use s3lite_testkit::services_server::TestServer;
 

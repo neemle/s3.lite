@@ -5,14 +5,12 @@
 
 // Names the stems of this crate used to get from sibling stems of `cmd` that live in lower crates (private `use`:
 // visible to the child modules through their `use super::*`, not re-exported).
-use s3lite_types::cmd::*;
-use s3lite_types::domain::types::*;
-use s3lite_types::reloc::{
-    erasure::*, iam::*, ilm::*, locking::*, misc::*, readers::*,
-    replication::*, reserved::*, usage::*, xl_consts::*,
-};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use s3lite_msgp as msgp;
-use s3lite_kernel::domain::kernel::miscutil::*;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 
 pub(crate) mod background_newdisks_heal_ops_gen;

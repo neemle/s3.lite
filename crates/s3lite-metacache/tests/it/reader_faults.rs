@@ -1,7 +1,13 @@
 //! The cache stream reader against damaged and unusual streams: every read call after a failure, cuts at every place of an
 //! entry, wrong element types, hostile nesting, and the entry that was peeked before another read call.
-use super::common::*;
-use s3lite_metacache::cmd::*;
+use anyhow::anyhow;
+use crate::common::{FALSE, TRUE, VERSION2, deleted, dir, is_eof, live, names, raw_stream, reader, s2_of, write_stream};
+use s3lite_metacache::cmd::{MetacacheReader, ReadFilter};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 
 fn filter(prefix: &str) -> ReadFilter<'_> {
     ReadFilter { incl_deleted: true, incl_dirs: true, incl_versions: true, prefix }

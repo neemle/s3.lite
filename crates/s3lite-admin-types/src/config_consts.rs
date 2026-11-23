@@ -1,7 +1,8 @@
 //! madmin-go shim: config constants (config-commands / constants)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use crate::prelude::*;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
 
 // The constants, SubSystems, SanitizeValue and HasSpace live in s3lite-config.
 pub use s3lite_config::consts::*;

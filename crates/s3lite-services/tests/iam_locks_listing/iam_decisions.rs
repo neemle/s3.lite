@@ -2,7 +2,32 @@
 //! lacks what the decision needs is refused, a role grants the policy of the role, and a session policy only narrows.
 use crate::common::{READ_DATA_POLICY, ctx, get_object, policy_of, put_object, user_request};
 use crate::server::TestServer;
-use s3lite_services::cmd::*;
+use s3lite_crypto::internal::crypto::Type;
+use s3lite_ports::hubs::iam::{
+    PolicyAdministration, PolicyAssignment, RequestAuthorizer, ServiceAccountAdministration,
+    TemporaryCredentials, UserAdministration,
+};
+use s3lite_ports::ports::iam::MappedPolicyKey;
+use s3lite_ports::ports::locking::NetLocker;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_service_core::cmd::{BucketPolicyQueries, iam, service};
+use s3lite_service_core::cmd::iam_support::{
+    SESSION_POLICY_NAME_EXTRACTED, is_allowed_by_session_policy,
+    is_allowed_by_session_policy_for_service_account,
+};
+use s3lite_service_core::cmd::request_auth_types::account;
+use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::reloc::iam::{NewServiceAccountOpts, REG_USER};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_services::pkg::policy;
 use serde_json::{Value, json};
 use std::collections::HashMap;

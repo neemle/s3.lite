@@ -1,7 +1,20 @@
 //! PORT OF go-src/internal/event/config.go (326 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::internal::event::config;
+use crate::internal::event::arn::ARN;
+use crate::internal::event::errors::{
+    ErrARNNotFound, ErrDuplicateEventName, ErrDuplicateQueueConfiguration, ErrFilterNamePrefix,
+    ErrFilterNameSuffix, ErrInvalidFilterName, ErrUnknownRegion, ErrUnsupportedConfiguration,
+};
+use crate::internal::event::name::Name;
+use crate::internal::event::rules::new_pattern;
+use crate::internal::event::rulesmap::{RulesMap, new_rules_map};
+use crate::internal::event::targetlookup::TargetLookup;
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 
 use std::collections::HashSet as StringSet; // stands in for S3 client set.StringSet
 

@@ -2,7 +2,10 @@
 //! against a one-shot HTTP server on the loopback interface.
 use bytes::Bytes;
 use http_body_util::BodyExt;
-use s3lite_kernel::domain::kernel::roundtrip::*;
+use s3lite_kernel::domain::kernel::roundtrip::{
+    DEFAULT_TRANSPORT, HttpRequest, RoundTripper, async_reader_body, body_reader, collect_response,
+    empty_body, full_body, round_trip_ctx,
+};
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;

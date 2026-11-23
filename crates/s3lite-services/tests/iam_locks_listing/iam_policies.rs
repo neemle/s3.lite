@@ -3,7 +3,25 @@
 use crate::common::{DENY_SECRET_POLICY, READ_DATA_POLICY, WRITE_DATA_POLICY, ctx, get_object, policy_of, put_object, text, user_request};
 use crate::server::TestServer;
 use s3lite_services::admin_types::PolicyAssociationReq;
-use s3lite_services::cmd::*;
+use s3lite_iam::IamStoreSlots;
+use s3lite_ports::hubs::iam::{
+    GroupAdministration, IamPeerReload, PolicyAdministration, PolicyAssignment, RequestAuthorizer,
+    UserAdministration,
+};
+use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
+use s3lite_service_core::cmd::{BucketPolicyQueries, iam, policies};
+use s3lite_service_core::cmd::hub_ports::IamPeerBroadcast;
+use s3lite_types::reloc::iam::REG_USER;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 
 fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|name| name.to_string()).collect()

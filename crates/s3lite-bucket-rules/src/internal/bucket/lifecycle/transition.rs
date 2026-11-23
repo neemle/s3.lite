@@ -1,8 +1,18 @@
 //! PORT OF go-src/internal/bucket/lifecycle/transition.go (178 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::internal::bucket::lifecycle::error::{
+    XmlDecoder, XmlEncoder, XmlMarshaler, XmlName, XmlStartElement, XmlUnmarshaler, errorf,
+    xml_start,
+};
+use crate::internal::bucket::lifecycle::lifecycle::{
+    ObjectOpts, err_xml_not_well_formed, expected_expiry_time, is_zero_time, zero_time,
+};
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use chrono::{DateTime, Utc, Timelike};
 
 // Copyright (c) 2015-2021 MinIO, Inc.

@@ -1,6 +1,8 @@
 //! The text form of SQL timestamps: the six layouts S3 Select accepts, parsed the way Go's `time.Parse` does, error
 //! texts included (`parsing time "x" as "2006-01-02T15:04:05.999999999Z07:00": cannot parse "x" as "2006"`).
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::prelude::{Error, Result};
+use base64::Engine as _;
 
 use chrono::{Datelike, NaiveDate, TimeZone, Timelike};
 

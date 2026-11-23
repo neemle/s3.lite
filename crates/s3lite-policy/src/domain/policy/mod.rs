@@ -17,7 +17,7 @@
 //!  * Go decodes JSON with `encoding/json`; `gojson.rs` and `decode.rs` reproduce its decode semantics and error
 //!    texts for the policy types.  Not reproduced: a repeated "Statement" key merging into the previous array.
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use base64::Engine as _;
 #[macro_use]
 mod types;
 mod action;

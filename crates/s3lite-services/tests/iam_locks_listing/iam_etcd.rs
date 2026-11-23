@@ -4,7 +4,26 @@ use crate::common::{READ_DATA_POLICY, WRITE_DATA_POLICY, ctx, get_object, policy
 use crate::memory_etcd::MemoryEtcd;
 use crate::server::TestServer;
 use s3lite_services::admin_types::{ACCOUNT_DISABLED, PolicyAssociationReq};
-use s3lite_services::cmd::*;
+use s3lite_ports::hubs::iam::{
+    CredentialLookup, GroupAdministration, PolicyAdministration, PolicyAssignment,
+    RequestAuthorizer, ServiceAccountAdministration, TemporaryCredentials, UserAdministration,
+};
+use s3lite_ports::ports::iam::MappedPolicyKey;
+use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
+use s3lite_service_core::cmd::{BucketPolicyQueries, condition, etcd, iam, policies};
+use s3lite_service_core::cmd::hub_ports::{IamAccountPeerBroadcast, IamPeerBroadcast};
+use s3lite_service_core::cmd::request_auth_types::account;
+use s3lite_types::reloc::iam::{NewServiceAccountOpts, REG_USER};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use std::time::Duration;
 
 fn names(list: &[&str]) -> Vec<String> {

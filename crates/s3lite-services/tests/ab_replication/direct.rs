@@ -1,8 +1,30 @@
 //! The copy of one object, called as the job calls it: with the objects and the submitters the run would never hand it,
 //! so that the refusals and failures of a single copy show.
-use crate::common::*;
+use anyhow::Result;
+use crate::common::{Env, Plan, report, run, version};
+use s3lite_batch::batch_authz::{BatchJobSubmitter, is_batch_job_authz_error, new_batch_job_submitter_with};
+use s3lite_batch::batch_replicate::{
+    BATCH_JOB_REPLICATE_RESOURCE_REMOTE, BATCH_JOB_REPLICATE_RESOURCE_S3,
+    BatchJobReplicateResourceType, BatchJobReplicateV1,
+};
+use s3lite_batch::batch_retry::BatchActor;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_s3client::pkg::credentials;
+use s3lite_service_core::cmd::{AppState, AuthCtx};
+use s3lite_types::cmd::{ObjectInfo, env, is_err_object_not_found};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use crate::memory_s3::ObjectSpec;
-use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_services::cmd::batch_handlers::replication_run::{RemoteEndpoint, ReplicationEnv};
 use s3lite_services::internal::bucket::replication::VersionPurgeStatusType;

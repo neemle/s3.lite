@@ -4,7 +4,40 @@
 //! paths are gone, and the helpers behind the handlers (target updates, absent configs, query values, stream lines).
 use axum::body::Body;
 use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, Frame, RestReq};
-use s3lite_api::cmd::*;
+use anyhow::anyhow;
+use s3lite_api::cmd::{
+    AdminAPIHandlers, ExportedConfig, ImportMetaReport, apply_target_update, config, json_lines,
+    or_absent, query_values,
+};
+use s3lite_api::cmd::api_v1::admin_routes;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_services::cmd::{
+    AppState, BUCKET_LIFECYCLE_CONFIG, BUCKET_POLICY_CONFIG, BUCKET_QUOTA_CONFIG_FILE,
+    BUCKET_TARGETS_FILE, BUCKET_VERSIONING_CONFIG, OBJECT_LOCK_CONFIG, PoolDecommissionControl,
+    TierLookup, api,
+};
+use s3lite_types::prelude::Result;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use s3lite_api::admin_types;
 use tower::ServiceExt;
 

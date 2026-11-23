@@ -1,6 +1,14 @@
 //! Policy and Args: evaluation, merging, claims, canned policies and document parsing.
 use crate::common::{args, args_cv, cv, policy, reject};
-use s3lite_policy::domain::policy::*;
+use s3lite_kernel::domain::kernel::set;
+use s3lite_policy::domain::policy::{
+    DEFAULT_POLICIES, DEFAULT_VERSION, DELETE_OBJECT_ACTION, GET_OBJECT_ACTION, ID,
+    LIST_BUCKET_ACTION, POLICY_NAME, PUT_OBJECT_ACTION, Policy, SESSION_POLICY_NAME,
+    get_policies_from_claims, get_values_from_claims, merge_all_policies,
+    parse_bucket_policy_config, parse_config, parse_config_strict,
+};
+use base64::Engine as _;
+use std::fmt::Write as _;
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap};
 

@@ -1,7 +1,20 @@
 //! PORT OF go-src/internal/crypto/sse-kms.go (259 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::internal::crypto::{error, key, metadata};
+use crate::internal::crypto::error::{SseError, errorf, errorf_w};
+use crate::internal::crypto::header::header_get;
+use crate::internal::crypto::key::{ObjectKey, ObjectPath, SealedKey, path_join};
+use crate::internal::crypto::metadata::{ARN_PREFIX, META_CONTEXT, META_SEALED_KEY_KMS, is_encrypted};
+use crate::internal::crypto::sse::{Type, is_requested, parse_sealed_metadata, seal_metadata};
+use crate::prelude::Result;
+use std::collections::HashMap;
+use base64::Engine as _;
+use crate::internal::crypto::sse::Type as _;
+use hmac::KeyInit as _;
+use md5::Digest as _;
+use rand::TryRng as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use crate::internal::http as xhttp;
 use crate::internal::kms;
 

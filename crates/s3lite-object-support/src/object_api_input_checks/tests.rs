@@ -1,6 +1,25 @@
 //! The argument checks of the object API: which bucket, object, prefix and upload ID shapes each call refuses, and how.
 use s3lite_ctx::Ctx;
-use crate::*;
+use s3lite_service_core::cmd::{
+    check_abort_multipart_args, check_complete_multipart_args, check_copy_obj_args,
+    check_del_obj_args, check_get_obj_args, check_list_parts_args, check_multipart_object_args,
+    check_put_object_part_args,
+};
+use base64::Engine as _;
+use crate::ReqInfoPtr as _;
+use crate::Store as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use s3lite_types::cmd::InvalidUploadIDKeyCombination;
 use s3lite_types::cmd::MalformedUploadID;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;

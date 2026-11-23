@@ -1,7 +1,10 @@
 //! `go_ldap::Conn` against the fake server: dialing, simple bind, search, paging, controls, StartTLS, ldaps,
 //! timeouts and what a misbehaving server can do to the client.
 use crate::ber::{cat, int, oct, seq, tlv};
-use crate::fake::*;
+use s3lite_testkit::ldap_server::fake::{
+    Op, Out, PAGING_OID, START_TLS_OID, Server, bind_result, done, entry, message, paging_control,
+    result_op,
+};
 use crate::testdir::{self, ALICE, BASE, PEOPLE, SVC_DN, SVC_PW};
 use crate::tls;
 use s3lite_ldap::pkg::go_ldap;

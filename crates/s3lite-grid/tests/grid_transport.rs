@@ -6,7 +6,21 @@
 //! that a Go peer would talk to. The last tests drive a manager with a hand written websocket client (frames built
 //! from the Go sources, see grid_wire.rs) instead of a second Rust manager.
 use futures::future::BoxFuture;
-use s3lite_grid::internal::grid::*;
+use s3lite_grid::internal::grid::{
+    AuthFn, CLIENT_PING_INTERVAL, ConnectReq, ConnectResp, Connection, DEBUG_KILL_INBOUND,
+    DEBUG_KILL_OUTBOUND, DEBUG_SET_CLIENT_PING_DURATION, DEBUG_SET_CONN_PING_DURATION,
+    DEBUG_SHUTDOWN, DebugArg, FLAG_EOF, Flags, HandlerID, HttpTestServer, Manager, ManagerOptions,
+    Message, MuxConnectError, MuxRouter, NetDialer, OP_CONNECT, OP_CONNECT_RESPONSE, OP_MERGED,
+    OP_MUX_CONNECT_ERROR, OP_PING, OP_PONG, OP_REQUEST, OP_RESPONSE, PingMsg, PongMsg, ROUTE_PATH,
+    Receiver, STATE_CONNECTED, Sender, TestGrid, connect_ws, connection, dummy_new_token,
+    dummy_request_validate, dummy_token_validate, get_hosts, grid, manager, msg, new_manager,
+    setup_test_grid, start_http_server, stream, ws, wsutil,
+};
+use s3lite_grid::internal::grid::handlers::{
+    HANDLER_TEST, HANDLER_TEST2, RemoteErr, Requester, RoundTripper, SingleHandlerFn,
+    StreamHandler, StreamHandlerFn, Streamer, is_remote_err,
+};
+use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;

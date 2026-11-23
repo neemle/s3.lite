@@ -1,6 +1,8 @@
 //! Vocabulary of the bucket meta context that the core and the crates below it share.
 #![warn(unused_must_use)]
-use super::*;
+use crate::bucket_meta_ports::{BucketMetadataStore, BucketVersioningQueries};
+use s3lite_host_ports::host::HostPorts;
+use s3lite_crypto::internal::crypto::Type as _;
 
 
 use s3lite_types::cmd::ObjectInfo;

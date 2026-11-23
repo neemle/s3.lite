@@ -1,7 +1,9 @@
 //! PORT OF go-src/internal/etag/reader.go (198 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::internal::etag::{etag, reader};
+use crate::internal::etag::etag::{ETag, equal};
+use std::sync::Arc;
+use base64::Engine as _;
 
 use md5::Digest;
 use std::pin::Pin;

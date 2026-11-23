@@ -1,5 +1,6 @@
 //! Healing helper of the drive: the tracker file below `.minio.sys/buckets` and what `Healing()` makes of it.
-use crate::common::*;
+use crate::common::{Drive, open_drive};
+use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::cmd::healing_tracker::{HEALING_TRACKER_FILENAME, new_healing_tracker};
 
 fn tracker_path(drive: &Drive) -> std::path::PathBuf {

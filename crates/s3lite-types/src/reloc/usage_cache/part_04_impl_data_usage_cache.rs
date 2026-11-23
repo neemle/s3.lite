@@ -1,8 +1,22 @@
 use s3lite_time::Timestamp;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use std::io::{Read, Write};
 use s3lite_kernel::domain::kernel::pathx;
-use super::*;
+use crate::reloc::usage_cache::{
+    DATA_USAGE_CACHE_VER_CURRENT, DATA_USAGE_CACHE_VER_V1, DATA_USAGE_CACHE_VER_V2,
+    DATA_USAGE_CACHE_VER_V3, DATA_USAGE_CACHE_VER_V4, DATA_USAGE_CACHE_VER_V5,
+    DATA_USAGE_CACHE_VER_V6, DATA_USAGE_CACHE_VER_V7, DATA_USAGE_CACHE_VER_V9, DATA_USAGE_ROOT,
+    DataUsageCache, DataUsageCacheV2, DataUsageCacheV3, DataUsageCacheV4, DataUsageCacheV5,
+    DataUsageCacheV6, DataUsageCacheV7, DataUsageEntry, DataUsageHash, SizeHistogram, msgp,
+};
 
 impl DataUsageCache {
     // serialize the contents of the cache.

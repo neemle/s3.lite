@@ -1,6 +1,35 @@
 //! PORT OF go-src/cmd/main.go (229 lines)
 #![warn(unused_must_use)]
-use super::*;
+use crate::cmd::{App, healthcheck_main, restart, server_main, tests};
+use crate::cmd::process_handles::{RestartFn, RootHandles};
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_services::cmd::{FORK_COPYRIGHT_START_YEAR, cfg, cmd, copyright_end_year};
+use base64::Engine as _;
+use crate::cmd::ReaderPtr as _;
+use crate::cmd::ReqInfoPtr as _;
+use crate::cmd::Store as _;
+use crate::cmd::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_services::cmd::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use s3lite_xl_storage::prelude::Type as _;
+use std::io::Write as _;
 
 
 

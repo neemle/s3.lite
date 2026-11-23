@@ -1,6 +1,11 @@
 //! The helper packages and the small data types: XML tree, endpoint helpers, replication rules.
-use crate::pkg::replication::*;
-use crate::pkg::s3utils::*;
+use crate::pkg::replication::{And, Config, DISABLED, ENABLED, Error, Filter, MetricName, Rule, RuleSpec, Tag};
+use base64::Engine as _;
+use crate::pkg::s3utils::{
+    check_valid_object_name, check_valid_object_name_prefix, get_region_from_url,
+    is_amazon_endpoint, is_google_endpoint, is_virtual_host_supported, sum_md5_base64,
+    sum_sha256_hex,
+};
 use crate::xml;
 
 #[test]

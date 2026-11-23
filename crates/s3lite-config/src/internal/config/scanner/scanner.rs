@@ -1,6 +1,10 @@
 //! PORT OF go-src/internal/config/scanner/scanner.go (202 lines)
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
+use base64::Engine as _;
 use crate::internal::config;
 use std::sync::LazyLock;
 use crate::pkg::env;

@@ -1,7 +1,19 @@
 //! Object lock: retention and legal hold as stored in object metadata, request headers, documents and bucket defaults.
-use super::common::*;
+use crate::common::{at, s3_doc};
 use http::{HeaderMap, HeaderName, HeaderValue};
-use s3lite_bucket_rules::internal::bucket::object::lock::*;
+use s3lite_bucket_rules::internal::bucket::object::lock::{
+    AMZ_OBJECT_LOCK_LEGAL_HOLD, AMZ_OBJECT_LOCK_MODE, AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, Config,
+    ConfigRule, DefaultRetention, LEGAL_HOLD_OFF, LEGAL_HOLD_ON, LegalHoldStatus, ObjectLegalHold,
+    ObjectLockError, ObjectRetention, RET_COMPLIANCE, RET_GOVERNANCE, RetMode, Retention,
+    RetentionDate, filter_object_lock_metadata, get_object_legal_hold_meta,
+    get_object_retention_meta, is_object_lock_governance_bypass_set,
+    is_object_lock_legal_hold_requested, is_object_lock_requested,
+    is_object_lock_retention_requested, parse_legal_hold_status, parse_object_legal_hold,
+    parse_object_lock_config, parse_object_lock_legal_hold_headers,
+    parse_object_lock_retention_headers, parse_object_retention, parse_ret_mode,
+};
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_time::Timestamp;
 use std::collections::HashMap;
 

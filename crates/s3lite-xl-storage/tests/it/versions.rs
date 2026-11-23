@@ -1,5 +1,6 @@
 //! Versions: xl.meta written, read, updated and deleted through the StorageAPI, with the on-disk layout asserted.
-use crate::common::*;
+use crate::common::{Drive, ctx, is_storage_err, open_drive};
+use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_time::Timestamp;
 use s3lite_ports::ports::storage::{DeleteVersionOpts, FileSource, RenameMove, StoragePath, VersionLoc};
 use s3lite_types::cmd::{new_file_info, FileInfo, ObjectPartInfo, RenameOptions, StorageError as SE, UpdateMetadataOpts};

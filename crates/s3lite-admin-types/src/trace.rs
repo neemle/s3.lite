@@ -1,7 +1,10 @@
 //! madmin-go shim: trace.go (TraceType bitmask, TraceInfo and friends)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use crate::prelude::*;
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use base64::Engine as _;
 use crate::internal::pubsub::Maskable;
 
 // serde helper: std::time::Duration <-> Go time.Duration (int64 nanoseconds).

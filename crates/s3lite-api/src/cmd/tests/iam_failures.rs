@@ -1,9 +1,47 @@
 //! What the identity calls answer when the IAM cannot do its part: a node whose IAM did not finish its start, a node that lost
 //! the drives that hold the IAM documents, and documents that cannot be read.
-use super::identity_world::*;
+use crate::cmd::drive;
+use crate::cmd::admin_handlers_site_replication::failed;
+use crate::cmd::admin_handlers_users::{
+    ALL_GROUPS_FILE, ALL_POLICIES_FILE, ALL_SVC_ACCTS_FILE, ALL_USERS_FILE,
+    GROUP_POLICY_MAPPINGS_FILE, IAM_ASSETS_DIR, STS_USER_POLICY_MAPPINGS_FILE,
+    USER_POLICY_MAPPINGS_FILE,
+};
+use crate::cmd::peer_rest_server::reply;
+use crate::cmd::tests::identity_world::{
+    READ_POLICY, Who, assume_role, iam_without_documents, lose_drives, service_account,
+    start_with_users,
+};
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_services::cmd::{PoolDecommissionControl, ZipIn, account, accounts, document, service};
+use s3lite_types::cmd::EndpointsListExt;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use super::server::TestServer;
 use crate::cmd::rest_kit::ZipBuf;
-use crate::cmd::*;
 use s3lite_time::Timestamp;
 use serde_json::json;
 

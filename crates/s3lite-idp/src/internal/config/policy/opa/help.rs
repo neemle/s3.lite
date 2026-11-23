@@ -1,6 +1,6 @@
 //! PORT OF go-src/internal/config/policy/opa/help.go (50 lines)
 #![warn(unused_must_use)]
-use super::*;
+use crate::internal::config::policy::opa::config::{AUTH_TOKEN, DEFAULT_KVS, URL};
 use crate::internal::config;
 use std::sync::LazyLock;
 

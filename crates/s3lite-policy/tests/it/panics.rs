@@ -4,8 +4,17 @@
 //! documents come from the admin API), so a panic here is a remote crash of the request, or of the node when
 //! it happens inside a lock. Every case runs through `catch_panic` and has to come back `Ok`.
 use crate::common::{args_cv, cv, resource_strings};
-use s3lite_policy::domain::policy::condition::*;
-use s3lite_policy::domain::policy::*;
+use s3lite_policy::domain::policy::{
+    ALLOW, BucketPolicy, GET_OBJECT_ACTION, Policy, Statement, new_action_set, new_principal,
+    new_resource, parse_bucket_policy_config, parse_config, parse_config_strict, parse_resource,
+};
+use s3lite_policy::domain::policy::condition::{
+    AWS_CURRENT_TIME, Functions, S3_PREFIX, action, key, new_date_equals_func,
+    new_date_greater_than_func, new_date_less_than_equals_func, new_key, new_string_value,
+    new_value_set, resource,
+};
+use base64::Engine as _;
+use std::fmt::Write as _;
 use s3lite_testkit::catch_panic;
 
 /// Strings that stress byte slicing: multi-byte characters at every offset, truncation, NUL, huge values.

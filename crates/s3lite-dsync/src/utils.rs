@@ -1,6 +1,6 @@
 //! PORT OF go-src/internal/dsync/utils.go (39 lines)
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use std::time::Duration;
 
 use rand::RngExt;
 

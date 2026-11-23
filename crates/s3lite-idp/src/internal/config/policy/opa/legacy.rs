@@ -1,6 +1,6 @@
 //! PORT OF go-src/internal/config/policy/opa/legacy.go (46 lines)
 #![warn(unused_must_use)]
-use super::*;
+use crate::internal::config::policy::opa::config::{AUTH_TOKEN, Args, URL};
 use crate::internal::config;
 
 // Legacy OPA envs

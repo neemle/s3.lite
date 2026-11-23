@@ -1,9 +1,17 @@
 //! Single calls and streams at the edges: answers that come too late, duplicated stream openings, empty messages and
 //! mux clients that were closed before they were used.
-use super::support::*;
+use crate::support::{RawPeer, ServerUnderTest};
+use s3lite_grid::internal::grid::{
+    ERR_DISCONNECTED, FLAG_EOF, Manager, Message, OP_REQUEST, OP_RESPONSE, Receiver, Sender,
+    setup_test_grid,
+};
+use s3lite_grid::internal::grid::handlers::{
+    HANDLER_TEST, HANDLER_TEST2, RemoteErr, Requester, StreamHandler, StreamHandlerFn,
+};
+use super::support::{connection, grid, manager, stream};
+use base64::Engine as _;
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;
-use s3lite_grid::internal::grid::*;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;

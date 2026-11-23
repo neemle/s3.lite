@@ -5,7 +5,8 @@ use crate::internal::s3select::sql::{
     Expression, Identifier, In, JSONPath, JSONPathElement, Like, ListExpr, MultOp, ObjectKey, Operand, Select,
     SelectExpression, TableExpression,
 };
-use super::*;
+use crate::vendor::participle::{Ctx, engine, lexer};
+use base64::Engine as _;
 
 impl<'a> Ctx<'a> {
     pub(super) fn peek(&self) -> &lexer::Token {

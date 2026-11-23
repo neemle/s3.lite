@@ -1,6 +1,15 @@
 //! PORT OF go-src/internal/logger/help.go (274 lines)
 #![warn(unused_must_use)]
-use super::*;
+use crate::internal::logger::config::{
+    AUTH_TOKEN, BATCH_SIZE, CLIENT_CERT, CLIENT_KEY, ENDPOINT, HTTP_TIMEOUT, KAFKA_BROKERS,
+    KAFKA_CLIENT_TLS_CERT, KAFKA_CLIENT_TLS_KEY, KAFKA_SASL, KAFKA_SASL_MECHANISM,
+    KAFKA_SASL_PASSWORD, KAFKA_SASL_USERNAME, KAFKA_TLS, KAFKA_TLS_CLIENT_AUTH,
+    KAFKA_TLS_SKIP_VERIFY, KAFKA_TOPIC, KAFKA_VERSION, MAX_RETRY, PROXY, QUEUE_DIR, QUEUE_SIZE,
+    RETRY_INTERVAL,
+};
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 
 use std::sync::LazyLock;
 

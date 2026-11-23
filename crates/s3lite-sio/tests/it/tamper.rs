@@ -1,6 +1,10 @@
 //! Negative paths of decryption: tampering, reordering, truncation, trailing data, wrong keys.
-use crate::common::*;
-use s3lite_sio::*;
+use crate::common::{PKG, Src, V10, V20, cfg, data, io_root, key, open, open_cfg, root, seal};
+use s3lite_sio::{
+    AES_GCM, Config, DareReader, ERR_PACKAGE_OUT_OF_ORDER, ERR_PAYLOAD_TOO_SHORT,
+    ERR_UNEXPECTED_DATA, ERR_UNEXPECTED_EOF, ERR_UNSUPPORTED_CIPHER, ERR_UNSUPPORTED_VERSION,
+    NOT_AUTHENTIC, SioError, decrypt_buffer, decrypt_reader,
+};
 
 fn v2(n: usize) -> Vec<u8> {
     seal(cfg(V20, AES_GCM), &data(n))

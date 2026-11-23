@@ -1,6 +1,18 @@
 //! Vocabulary of the auth context that the core and the crates below it share.
 #![warn(unused_must_use)]
-use super::*;
+use crate::cmd::host;
+use crate::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports};
+use crate::cmd::lowered::{AuthType, classify_auth_type};
+use s3lite_bucket_types::bucket_meta_ports::{
+    BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries,
+    BucketQuotaQueries, BucketVersioningQueries,
+};
+use s3lite_ports::ports::tier::WarmBackend;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use crate::internal::handlers::{self, SourceTrust};
 use crate::internal::http as xhttp;
 use ::http::{HeaderMap, Method, Uri};

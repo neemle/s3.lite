@@ -1,7 +1,10 @@
 //! PORT OF go-src/internal/config/dns/store.go (53 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::internal::config::dns::types::SrvRecord;
+use crate::prelude::Result;
+use std::collections::HashMap;
+use base64::Engine as _;
 
 // Error - DNS related errors error.
 #[derive(Debug)]

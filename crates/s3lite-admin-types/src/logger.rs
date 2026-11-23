@@ -3,7 +3,8 @@
 //! (audit log entries), plus the `LogKind` / `LogMask` helpers from the admin_types root package
 //! (re-exported from `info.rs` so `admin_types::LogMask` resolves through the glob re-exports).
 use s3lite_time::Timestamp;
-use crate::prelude::*;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
 
 // ---------------------------------------------------------------------------
 // LogKind / LogMask (admin_types root package)
@@ -135,7 +136,11 @@ impl From<&str> for LogKind {
 // ---------------------------------------------------------------------------
 
 pub mod log {
-    use super::*;
+    use crate::logger::{LogKind, LogMask};
+use s3lite_time::timestamp::Timestamp;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use base64::Engine as _;
     
     
 
@@ -280,7 +285,10 @@ pub mod log {
 // ---------------------------------------------------------------------------
 
 pub mod audit {
-    use super::*;
+    use s3lite_time::timestamp::Timestamp;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use base64::Engine as _;
     
     
 

@@ -1,7 +1,10 @@
 //! PORT OF go-src/internal/event/event.go (102 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::internal::event::name::Name;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use crate::internal::admin_types; // madmin-go/v3
 
 // NamespaceFormat - namespace log format used in some event targets.

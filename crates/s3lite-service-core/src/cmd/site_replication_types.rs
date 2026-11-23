@@ -2,8 +2,66 @@
 //! the replicator service-account constant, the heal schedule) without depending on the site replication service, which is
 //! the crate `s3lite-site-repl`.
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use anyhow::{Result, anyhow};
+use crate::cmd::{host, msgp};
+use crate::cmd::app_state::{AppState, iam, infra};
+use crate::cmd::hub_ports::{
+    NotificationRules, PoolDecommissionControl, RemoteTargetAdministration, RemoteTargetHealth,
+    ReplicationStatsUpdates, ReplicationWorkers, SiteReplicationDiagnostics, SiteReplicationState,
+    TierConfigEditing,
+};
+use crate::cmd::logging::{repl_log_if, repl_log_once_if};
+use crate::cmd::lowered::url;
+use crate::cmd::replication_types::{
+    EpHealth, RESYNC_CANCELED, RESYNC_COMPLETED, RESYNC_FAILED, RESYNC_PENDING, RESYNC_STARTED,
+    ReplStat, ResyncOpts, ResyncStatusType, TargetReplicationResyncStatus,
+};
+use crate::cmd::site_client::SiteClient;
+use crate::internal::config;
+use s3lite_admin_types::ProxyMetric;
+use s3lite_bucket_rules::domain::bucket_rules::replication;
+use s3lite_bucket_types::bucket_config_names::BUCKET_VERSIONING_CONFIG;
+use s3lite_bucket_types::bucket_meta_ports::{
+    BucketConfigUpdates, BucketMetadataRefresh, BucketMetadataRegistry, BucketMetadataStore,
+    BucketVersioningQueries,
+};
+use s3lite_bucket_types::bucket_meta_types::{
+    BucketMetadata, ENABLED_BUCKET_VERSIONING_CONFIG, local_bucket_config_updated_at,
+};
+use s3lite_bucket_types::config_documents::{read_config, save_config};
+use s3lite_crypto::internal::crypto::Type;
+use s3lite_etcd::cmd::ConfigError;
+use s3lite_host_ports::host::HostPorts;
+use s3lite_http::internal::rest;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
+use s3lite_ports::cmd::engine_vocab::{MARK_DELETE, NO_OP, SRBucketDeleteOp};
+use s3lite_ports::hubs::iam::{CredentialLookup, IamSecretKeys};
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_s3client::pkg::set;
+use s3lite_types::cmd::{
+    HTTPRangeSpecMethods, LARGE, RMetricName, RemoteTargetConnectionErr, ReplicationLatency, SMALL,
+    TOTAL, endpoint,
+};
+use s3lite_types::domain::types::typed_errors::PeerError;
+use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_INTERNAL_ERROR, ERR_SITE_REPLICATION_INVALID_REQUEST};
+use s3lite_types::reloc::iam::SVC_USER;
+use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
+use s3lite_types::reloc::replication::{
+    ActiveWorkerStat, InQueueMetric, MIN_LARGE_OBJ_SIZE, RTimedMetrics, XferStats, new_xfer_stats,
+};
+use s3lite_types::reloc::usage_cache::LegacyUsageCache;
+use s3lite_xl_storage::cmd::rename;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use crate::admin_types;
 use crate::internal::auth;
 use s3lite_ctx::Ctx;

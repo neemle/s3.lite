@@ -1,6 +1,26 @@
 //! The configuration files of a bucket that sites replicate: which files are ordered by source time, how a document is
 //! validated and compared, and which of two states wins.
-use crate::prelude::*;
+use s3lite_bucket_meta::bucket_metadata_replication::canonical_bucket_policy_json;
+use s3lite_service_core::cmd::{
+    BUCKET_LIFECYCLE_CONFIG, BUCKET_NOTIFICATION_CONFIG, BUCKET_POLICY_CONFIG,
+    BUCKET_QUOTA_CONFIG_FILE, BUCKET_REPLICATION_CONFIG, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG,
+    BUCKET_VERSIONING_CONFIG, BucketConfigFile, BucketConfigState, BucketMetadata,
+    ENABLED_BUCKET_VERSIONING_CONFIG, OBJECT_LOCK_CONFIG, apply_bucket_config,
+    bucket_config_payload, bucket_config_update_only, canonical_bucket_policy,
+    compare_bucket_config_states, effective_bucket_versioning, is_replicated_bucket_config,
+    local_bucket_config_updated_at, new_bucket_config_state, rebase_bucket_config_defaults,
+    replicated_bucket_config,
+};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_services::pkg::policy;
 use s3lite_time::Timestamp;
 use std::time::Duration;

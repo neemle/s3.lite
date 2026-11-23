@@ -1,8 +1,39 @@
 //! The list quorum a client asks for and the choice of the drives whose counters of writes and deletes agree with most of the
 //! set, which a listing trusts.
 
-use crate::cmd::*;
-use crate::prelude::*;
+use crate::metacache_set::{
+    calc_common_counter, calc_common_writes_deletes, get_list_quorum, get_quorum_disk_infos,
+    get_quorum_disks,
+};
+use s3lite_ports::ports::storage::StorageAPI;
+use std::sync::Arc;
+use base64::Engine as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_metacache::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_service_core::cmd::Type as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_service_core::prelude::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use s3lite_xl_storage::prelude::Type as _;
 use s3lite_types::cmd::DiskInfo;
 fn info(writes: u64, deletes: u64, error: &str) -> DiskInfo {
     let mut info = DiskInfo::default();

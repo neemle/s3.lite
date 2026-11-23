@@ -1,5 +1,10 @@
 //! Small decoding helpers shared by the hand-shaped msgp `UnmarshalMsg` bodies of the relocated types.
-use crate::prelude::*;
+use crate::prelude::Result;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use s3lite_msgp as msgp;
 
 /// Walks the entries of a msgp map: `field` consumes the value of one key and returns the rest of the buffer.

@@ -1,8 +1,19 @@
 //! PORT OF go-src/internal/logger/audit.go (150 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::internal::logger::target;
+use crate::internal::logger::console::error;
+use crate::internal::logger::hooks::{ResponseInfo, deployment_id};
+use crate::internal::logger::logonce::log_once_if;
+use crate::internal::logger::reqinfo::{ReqInfo, request_info};
+use crate::internal::logger::targets::{LogSink, audit_targets};
+use s3lite_ctx::Ctx;
+use std::collections::HashMap;
+use std::sync::Arc;
+use base64::Engine as _;
+use crate::internal::logger::reqinfo::ReqInfoPtr as _;
+use crate::internal::store::Store as _;
 
 use crate::admin_types::logger::audit;
 use crate::internal::logger::message::audit as internalAudit;

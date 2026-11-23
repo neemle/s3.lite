@@ -1,8 +1,14 @@
 //! PORT OF go-src/internal/config/identity/openid/jwt.go (283 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::internal::config::identity::openid::provider;
+use crate::internal::config::identity::openid::jwks::{CryptoPublicKey, JWKS};
+use crate::internal::config::identity::openid::openid::{Config, get_default_expiration};
+use crate::prelude::{Error, Result};
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::Arc;
 use crate::internal::arn;
 use crate::internal::auth;
 use crate::internal::jwt_v4 as jwtgo; // github.com/golang-jwt/jwt/v4

@@ -1,6 +1,9 @@
 //! The object as the engine reads it: a seekable reader that opens a segment of the object at the offset it was moved to.
 use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use std::sync::Arc;
+use base64::Engine as _;
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicUsize, Ordering};

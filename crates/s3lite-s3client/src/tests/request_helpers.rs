@@ -1,5 +1,6 @@
 //! Error responses, request metadata and object info decoding.
-use crate::request::*;
+use crate::request::{ReqMeta, expiry_date_of, resp_to_error, to_object_info};
+use base64::Engine as _;
 use super::utc;
 use s3lite_time::Timestamp;
 

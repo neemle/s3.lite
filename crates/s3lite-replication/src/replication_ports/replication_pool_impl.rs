@@ -1,7 +1,49 @@
 //! The narrow ports of the replication pool forward to its inherent methods.
 #![warn(unused_must_use)]
-use super::super::*;
-use crate::prelude::*;
+use anyhow::Result;
+use async_trait::async_trait;
+use crate::bucket_replication::{
+    ReplicationPool, enqueue_replication_heal_in, schedule_ilm_expiry_replication_task,
+    with_ilm_expiry_replication_in,
+};
+use crate::replication_ports::slots::ReplicationSchedulingService;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_service_core::cmd::buckets;
+use s3lite_service_core::cmd::hub_ports::{
+    ReplicationBacklog, ReplicationResync, ReplicationScheduling, ReplicationWorkers,
+    enqueue_replication_heal, schedule_ilm_expiry_replication, with_ilm_expiry_replication,
+};
+use s3lite_service_core::cmd::replication_types::ResyncOpts;
+use s3lite_types::cmd::{ObjectInfo, ReplicateObjectInfo};
+use s3lite_types::reloc::usage_cache::{LegacyUsageCache, ReplicationConfig};
+use base64::Engine as _;
+use crate::ReaderPtr as _;
+use crate::ReqInfoPtr as _;
+use crate::Store as _;
+use crate::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_service_core::cmd::Type as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_service_core::prelude::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use s3lite_xl_storage::prelude::Type as _;
 use crate::admin_types;
 use s3lite_ctx::Ctx;
 use std::sync::Arc;

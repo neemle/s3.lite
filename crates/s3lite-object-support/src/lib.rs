@@ -3,13 +3,21 @@
 #![recursion_limit = "256"]
 
 // Name environment of the core `cmd` namespace (services split).
-use s3lite_types::cmd::*;
-use s3lite_xl_storage::cmd::*;
-use s3lite_types::reloc::{
-    misc::*, readers::*, reserved::*,
-};
-use s3lite_kernel::domain::kernel::objnames::*;
-use s3lite_service_core::cmd::*;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_service_core::cmd::ReqInfoPtr as _;
+use s3lite_service_core::cmd::Store as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::Store as _;
 
 mod object_api_common;
 pub use object_api_common::*;

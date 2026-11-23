@@ -2,10 +2,69 @@ use s3lite_ports::ports::locking::RWLocker;
 // Rust-only: Go satisfies the ObjectLayer interface structurally; here the trait is
 // implemented by forwarding to the inherent erasureServerPools methods (inherent
 // methods win method resolution, so `self.X(..)` below is the inherent one).
-use super::super::*;
-use crate::prelude::*;
+use anyhow::Result;
+use crate::erasure_server_pool::ErasureServerPools;
+use s3lite_heal::heal_bucket;
+use s3lite_ilm::transition_object;
+use s3lite_kernel::domain::kernel::miscutil::ItemOrErr;
+use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
+use s3lite_multipart::erasure_multipart::{
+    ErasureObjectsErasureMultipart4, ErasureObjectsErasureMultipart5,
+    ErasureObjectsErasureMultipart6, ErasureObjectsErasureMultipart8,
+};
+use s3lite_multipart::erasure_multipart::complete_upload::ErasureObjectsErasureMultipart1;
+use s3lite_ports::cmd::engine_vocab::RestoreRequestStatus;
+use s3lite_ports::cmd::object_api_interface::{DeleteBucketOptions, MakeBucketOptions, ObjectOptions, WalkOptions};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::{
+    BucketPrefix, CopyPartSpec, CopySpec, ListObjectsArgs, ListObjectsV2Args, ListUploadsArgs,
+    ListVersionsArgs, ObjectLayer, ObjectRef, PartRef, PartsPage, ReadRequest, UploadRef,
+};
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_service_core::cmd::{ObjRef, ObjectDeleter, ObjectIO, new_ns_lock};
+use s3lite_service_core::cmd::hub_ports::{ClusterStorageInfo, PoolInventory};
+use s3lite_types::cmd::{
+    BucketInfo, CompletePart, FileInfo, ListMultipartsInfo, ListObjectVersionsInfo,
+    ListObjectsInfo, ListObjectsV2Info, ListPartsInfo, MultipartInfo, NewMultipartUploadResult,
+    ObjectInfo, PartInfo, StorageInfo,
+};
+use s3lite_types::cmd::bucket_options::BucketOptions;
+use s3lite_types::cmd::data_usage_utils::DataUsageInfo;
+use s3lite_types::prelude::Error;
+use s3lite_types::reloc::erasure::{CopyObjectPlan, HealObjectFn, HealthOptions, HealthResult, ObjectLockRequest};
+use s3lite_types::reloc::locking::LockContext;
+use s3lite_types::reloc::readers::{GetObjectReader, PutObjReader};
+use s3lite_types::reloc::usage::{DeletedObject, ObjectToDelete};
+use s3lite_xl_storage::host::XlStorageHost;
+use std::sync::Arc;
+use base64::Engine as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_metacache::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_service_core::cmd::Type as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_service_core::prelude::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use s3lite_xl_storage::prelude::Type as _;
 use s3lite_ctx::Ctx;
-use super::*;
 use async_trait::async_trait;
 use crate::s3_client::pkg::tags;
 use crate::admin_types;

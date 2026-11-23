@@ -1,4 +1,10 @@
-use s3lite_kernel::domain::kernel::net::*;
+use anyhow::anyhow;
+use s3lite_kernel::domain::kernel::net::{
+    Host, Port, URL, Userinfo, is_conn_refused_err, is_conn_reset_err, is_network_or_host_down,
+    join_host_and_port, must_parse_host, parse_go_url, parse_host, parse_port, parse_query,
+    parse_url, split_host_and_port,
+};
+use base64::Engine as _;
 use std::io::{Error as IoError, ErrorKind};
 
 fn err(test_error: impl std::error::Error + Send + Sync + 'static) -> anyhow::Error {

@@ -1,5 +1,5 @@
 //! Corners of the signer the documentation examples do not reach: session tokens and the root path.
-use crate::signer::*;
+use crate::signer::{EMPTY_SHA256, SignParams, SignRequest, canonical_query, sign_v4, sum_hmac};
 use s3lite_time::Timestamp;
 
 fn signed(path: &str, session_token: &str) -> SignRequest {

@@ -5,7 +5,26 @@ use ::http::{HeaderMap, HeaderName, HeaderValue, Method, Uri};
 use s3lite_ctx::Ctx;
 use s3lite_s3client::signer::{SignParams, SignRequest, EMPTY_SHA256, sign_v4_with};
 use s3lite_services::cmd::sigv4_verify::{Payload, Scope, signed_region, verify_header_v4};
-use s3lite_services::cmd::*;
+use s3lite_iam::AuthPorts;
+use s3lite_request_auth::sigv4_verify::region;
+use s3lite_s3client::pkg::credentials;
+use s3lite_service_core::cmd::{AppState, AuthCtx, hash};
+use s3lite_service_core::cmd::auth_types::ReqHead;
+use s3lite_types::reloc::api_errors::{
+    APIErrorCode, ERR_ACCESS_DENIED, ERR_AUTHORIZATION_HEADER_MALFORMED, ERR_INVALID_SERVICE_S3,
+    ERR_INVALID_SERVICE_STS, ERR_INVALID_TOKEN, ERR_NONE, ERR_REQUEST_TIME_TOO_SKEWED,
+    ERR_SIGNATURE_DOES_NOT_MATCH, ERR_UNSIGNED_HEADERS,
+};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_services::internal::auth;
 use s3lite_time::Timestamp;
 

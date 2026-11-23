@@ -1,7 +1,22 @@
 //! PORT OF go-src/cmd/bitrot-streaming.go (215 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use async_trait::async_trait;
+use crate::cmd::bitrot::{ReadAt, ShardIo};
+use s3lite_hash::internal::hash;
+use s3lite_kernel::domain::kernel::miscutil::ceil_frac;
+use s3lite_ports::ports::storage::{FileSource, StorageAPI, StoragePath};
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::domain::types::hasher;
+use s3lite_types::prelude::{Error, Result};
+use s3lite_types::reloc::erasure::{BitrotAlgorithm, BitrotHash, DEFAULT_BITROT_ALGORITHM};
+use std::sync::Arc;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use s3lite_ctx::Ctx;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio_util::task::TaskTracker;

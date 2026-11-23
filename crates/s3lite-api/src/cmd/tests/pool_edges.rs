@@ -3,7 +3,40 @@
 use super::admin_support::{host_of, lose_drives};
 use super::server::TestServer;
 use crate::admin_types;
-use crate::cmd::*;
+use crate::cmd::node;
+use crate::cmd::peer_rest_server::reply;
+use crate::cmd::rebalance_admin::{RebalancePoolSpace, RebalanceReport, go_float_to_duration, pool_space};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::locking::NetLocker;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_services::cmd::{
+    BatchPolicySnapshotHandle, BucketConfigUpdates, ErasureServerPools, ExpiryOp,
+    PoolDecommissionControl, RebalStatus, RebalanceInfo, RebalanceMeta, RebalanceStats,
+    RemoteTargetAdministration, ReplicationStatsUpdates, ReplicationWorkerOperation, done, pools,
+};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use s3lite_time::Timestamp;
 use s3lite_testkit::http_server::{HttpServer, Resp};
 

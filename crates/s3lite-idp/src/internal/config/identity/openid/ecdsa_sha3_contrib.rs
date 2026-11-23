@@ -1,6 +1,6 @@
 //! PORT OF go-src/internal/config/identity/openid/ecdsa-sha3_contrib.go (50 lines)
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use std::sync::Arc;
 use crate::internal::jwt_v4 as jwt; // github.com/golang-jwt/jwt/v4
 
 // Needed for SHA3 to work - See: https://golang.org/src/crypto/crypto.go?s=1034:1288

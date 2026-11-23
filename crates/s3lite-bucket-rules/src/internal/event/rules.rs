@@ -1,7 +1,11 @@
 //! PORT OF go-src/internal/event/rules.go (113 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::internal::event::targetid::TargetID;
+use crate::internal::event::targetidset::{TargetIDSet, new_target_id_set};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use crate::pkg::wildcard; // pkg/wildcard
 
 // NewPattern - create new pattern for prefix/suffix.

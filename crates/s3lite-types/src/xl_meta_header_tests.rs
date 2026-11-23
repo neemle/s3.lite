@@ -1,5 +1,16 @@
 //! The xl.meta file header, the algorithm and flag vocabulary, and the version headers that index the versions of a file.
-use crate::cmd::*;
+use crate::cmd::httprange::HTTPRangeSpecMethods;
+use crate::cmd::xl_storage_format_v2::{
+    DELETE_TYPE, ErasureAlgo, HIGHWAY_HASH, INVALID_CHECKSUM_ALGO, INVALID_ERASURE_ALGO,
+    INVALID_VERSION_TYPE, LAST_CHECKSUM_ALGO, LAST_ERASURE_ALGO, LAST_VERSION_TYPE, LEGACY_TYPE,
+    OBJECT_TYPE, REED_SOLOMON, XL_FLAG_FREE_VERSION, XL_FLAG_INLINE_DATA, XL_FLAG_USES_DATA_DIR,
+    XL_HEADER, XL_VERSION_CURRENT, XlFlags, XlMetaV2VersionHeader, check_xl2_v1, is_xl2_v1_format,
+};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 
 #[test]
 fn the_vocabulary_is_valid_between_its_sentinels() {

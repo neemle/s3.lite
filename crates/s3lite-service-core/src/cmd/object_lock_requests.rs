@@ -1,6 +1,30 @@
 #![warn(unused_must_use)]
 use crate::internal::http as xhttp;
-use super::*;
+use crate::cmd::hub_ports::{
+    LifecycleSysHandle, PoolDecommissionControl, ReplicationStatsReports, RequestAuthorization,
+    TierLookup,
+};
+use crate::cmd::lowered::{get_opts, to_api_error_code};
+use s3lite_bucket_rules::internal::bucket::object::lock;
+use s3lite_bucket_types::bucket_meta_ports::{
+    BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries,
+    BucketQuotaQueries, BucketVersioningQueries,
+};
+use s3lite_bucket_types::bucket_meta_types::retention_active_at;
+use s3lite_bucket_types::object_lock_overwrite::{go_zero_time, is_not_found_or_marker};
+use s3lite_bucket_types::object_lock_put::{LockResult, PutObjectLock};
+use s3lite_bucket_types::timestamps::timestamp_is_zero;
+use s3lite_kernel::domain::kernel::objnames::is_dir_object;
+use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
+use s3lite_ports::hubs::iam::RequestAuthorizer;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_INVALID_BUCKET_OBJECT_LOCK_CONFIGURATION, ERR_OBJECT_LOCKED};
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use crate::cmd::AuthCtx;
 use s3lite_rpc_proto::cmd::AuthTokenError;
 use s3lite_types::reloc::api_errors::ERR_NONE;

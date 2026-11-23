@@ -1,8 +1,44 @@
 //! PORT OF go-src/cmd/rebalance-admin.go (113 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use super::*;
-use crate::prelude::*;
+use crate::cmd::admin_handlers::erasure_server_pools;
+use s3lite_crypto::internal::crypto::Type;
+use s3lite_ports::ports::locking::NetLocker;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_services::cmd::{
+    ClusterStorageInfo, DataUsageCacheIO, PoolDecommissionControl, PoolInventory, PoolTopology,
+    RebalanceMeta, RebalanceStats, pools,
+};
+use s3lite_sysio::disk;
+use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::prelude::Result;
+use s3lite_xl_storage::cmd::rename;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use crate::prelude::ReaderPtr as _;
+use crate::prelude::ReqInfoPtr as _;
+use crate::prelude::Store as _;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 

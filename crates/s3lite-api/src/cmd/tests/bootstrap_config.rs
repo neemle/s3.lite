@@ -1,5 +1,34 @@
 //! The configuration a node reports to its peers at start-up and the comparison of two reports.
-use crate::cmd::*;
+use crate::cmd::bootstrap_peer_server::{
+    BOOTSTRAP_GO_CHECKSUM_ENV, BootstrapRESTServer, SKIP_ENVS, ServerSystemConfig,
+    declared_binary_checksum, get_binary_checksum, get_server_system_cfg,
+};
+use crate::cmd::peer_rest_server::reply;
+use s3lite_rpc_client::cmd::peer_rest_client::rest;
+use s3lite_rpc_client::env::RpcClientHost;
+use s3lite_services::cmd::{AppState, runtime};
+use s3lite_types::cmd::endpoint::EndpointServerPools;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_kernel::domain::kernel::sysdirs::{LEGACY_SYS_DIR, SysDirs};
 use s3lite_kernel::pkg::envname;

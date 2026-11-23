@@ -1,6 +1,8 @@
 //! PORT OF go-src/internal/ioutil/wait_pipe.go (63 lines)
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use crate::prelude::{Error, Result};
+use std::sync::Arc;
+use base64::Engine as _;
 use std::io::{Read, Write};
 use parking_lot::{Condvar, Mutex};
 

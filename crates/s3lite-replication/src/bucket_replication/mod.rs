@@ -35,7 +35,43 @@ pub use part_13_impl_replication_resyncer::*;
 pub use part_15_impl_replication_pool::*;
 pub use part_16_queue_replication_heal::*;
 pub use part_18_ilm_expiry_replication::*;
-use part_17_impl_replication_pool::*;
+use anyhow::{Result, anyhow};
+use async_trait::async_trait;
+use crate::bucket_replication::{
+    REPLICATE_ALL, REPLICATE_METADATA, REPLICATE_NONE, ReplicaComparison,
+    retention_removed_at_source, target_retention_confirmed_absent,
+};
+use s3lite_service_core::cmd::cfg;
+use s3lite_service_core::cmd::replication_types::{ObjectRetentionGetter, ReplicationAction};
+use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
+use base64::Engine as _;
+use crate::ReaderPtr as _;
+use crate::ReqInfoPtr as _;
+use crate::Store as _;
+use crate::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_service_core::cmd::Type as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_service_core::prelude::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use s3lite_xl_storage::prelude::Type as _;
 
 #[cfg(test)]
 mod tests;

@@ -1,7 +1,23 @@
 //! The tier evidence of an object on the drives of the pools: an object that never moved to a tier has none, the cleanup of a
 //! remote copy has nothing to delete then, and an evidence that cannot be read is reported as such.
 use super::fixture::TestServer;
-use crate::env::*;
+use anyhow::anyhow;
+use s3lite_pools::erasure_server_pool_tier_ownership::tier_ownership_unavailable;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_service_core::cmd::{ObjectIO, pools};
+use s3lite_service_core::cmd::hub_ports::TierRemoteOwnership;
+use s3lite_service_core::cmd::pools_types::TierRemoteTuple;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_ctx::Ctx;
 
 fn tuple() -> TierRemoteTuple {

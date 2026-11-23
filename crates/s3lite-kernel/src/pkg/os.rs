@@ -1,6 +1,7 @@
 //! pkg shim `os` (owner: G5) -- pkg/os
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use crate::prelude::Error;
+use base64::Engine as _;
 
 fn io_kind(err: &Error) -> Option<std::io::ErrorKind> {
     for cause in err.chain() {

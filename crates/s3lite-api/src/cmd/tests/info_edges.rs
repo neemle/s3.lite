@@ -3,7 +3,56 @@
 use super::admin_support::mark_healing;
 use super::server::TestServer;
 use crate::admin_types;
-use crate::cmd::*;
+use anyhow::anyhow;
+use async_trait::async_trait;
+use crate::cmd::admin_handlers::{
+    HealthCollector, HostAnonymizer, MetricsStream, ReportAnonymizer, fetch_kms_status,
+    fetch_lambda_info, fetch_logger_info, get_kubernetes_info, get_tls_info, health_info_frames,
+    parse_metrics_params,
+};
+use crate::cmd::peer_rest_server::reply;
+use crate::cmd::rest_kit::admin_stream::Frame;
+use s3lite_crypto::internal::crypto::Type;
+use s3lite_erasure::env::EngineHost;
+use s3lite_metacache::cmd::metacache_set::lock;
+use s3lite_metacache::host::MetacacheHost;
+use s3lite_ports::hubs::iam::tls;
+use s3lite_ports::ports::locking::{NetLocker, RWLocker};
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_rpc_client::env::RpcClientHost;
+use s3lite_services::cmd::{
+    AppState, AuthPorts, BucketMetadataRegistry, IamStoreSlots, KmsAccess, NotificationTargets,
+    PoolDecommissionControl, TierConfigEditing, TlsMaterial, audit, deliver_entry, host, pools,
+    target,
+};
+use s3lite_sysio::disk;
+use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::cmd::endpoint::{Endpoint, EndpointServerPools, Endpoints, PoolEndpoints, new_endpoint};
+use s3lite_types::reloc::usage_cache::LegacyUsageCache;
+use s3lite_xl_storage::host::XlStorageHost;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use crate::internal::event::{EventTarget, TargetID};
 use crate::internal::kms;
 use crate::internal::logger::target::loggertypes as types;

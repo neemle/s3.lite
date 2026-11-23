@@ -6,8 +6,8 @@ mod server;
 #[path = "common/probe.rs"]
 mod probe;
 
-use probe::*;
-use server::*;
+use crate::probe::{http_client, signal_this_process, status_of, wait_until};
+use crate::server::{ROOT_PASSWORD, ROOT_USER, TempDir, free_port, start_server, wait_for_exit};
 use s3lite_api::s3_client as s3c;
 use s3lite_api::s3_client::pkg::credentials;
 use std::time::Duration;

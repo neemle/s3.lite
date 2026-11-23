@@ -1,8 +1,20 @@
 //! PORT OF go-src/cmd/data-usage-cache_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
 //! scripts/msgp_gen.py. The field readers go through the small helpers right below the imports.
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::prelude::{Error, Result};
+use crate::reloc::usage_cache::{
+    AllTierStats, CurrentScannerCycle, DataUsageCache, DataUsageCacheInfo, DataUsageCacheV2,
+    DataUsageCacheV3, DataUsageCacheV4, DataUsageCacheV5, DataUsageCacheV6, DataUsageCacheV7,
+    DataUsageEntry, DataUsageEntryV2, DataUsageEntryV3, DataUsageEntryV4, DataUsageEntryV5,
+    DataUsageEntryV6, DataUsageEntryV7, DataUsageHashMap, SizeHistogram, SizeHistogramV1,
+    TierStats, VersionsHistogram, msgp,
+};
+use std::collections::HashMap;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use crate::reloc::msgp_read::{read_field, read_map_fields};
 
 // Decoding helpers shared by the UnmarshalMsg bodies below.

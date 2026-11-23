@@ -1,7 +1,39 @@
 //! The bucket metadata of the admin API: a bucket with every kind of config is exported as a zip, the zip is imported into
 //! another server, and the quota calls read what the import wrote.
 use super::server::TestServer;
-use crate::cmd::*;
+use crate::cmd::{lifecycle, rest_kit};
+use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_services::cmd::{
+    ActiveWorkerStatUpdate, AuthPorts, BUCKET_LIFECYCLE_CONFIG, BUCKET_POLICY_CONFIG,
+    BUCKET_QUOTA_CONFIG_FILE, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG, BUCKET_VERSIONING_CONFIG,
+    BucketConfigUpdates, HealingTrackerPersist, KmsAccess, OBJECT_LOCK_CONFIG,
+    PoolDecommissionControl, ReplicationStatsUpdates, SrDepsPorts, ZipIn, cors, document, target,
+};
+use s3lite_types::cmd::EndpointsListExt;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use s3lite_ctx::Ctx;
 
 const BUCKET: &str = "docs";

@@ -1,5 +1,5 @@
 //! `etag::{Set, Get, FromContentMD5, ContentMD5Requested}` over `http::HeaderMap`.
-use super::common::*;
+use crate::common::{DIGITS_MD5, HELLO_MD5, headers};
 use s3lite_hash::internal::etag;
 
 #[test]

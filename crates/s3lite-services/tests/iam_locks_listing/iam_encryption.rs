@@ -4,7 +4,27 @@ use crate::common::{ctx, user_request};
 use crate::memory_etcd::MemoryEtcd;
 use crate::server::{Setup, TestServer};
 use base64::Engine as _;
-use s3lite_services::cmd::*;
+use s3lite_erasure::env::EngineHost;
+use s3lite_iam::IamStoreSlots;
+use s3lite_metacache::host::MetacacheHost;
+use s3lite_ports::hubs::iam::{CredentialLookup, GroupAdministration, IamPeerReload, UserAdministration};
+use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
+use s3lite_service_core::cmd::{ObjectIO, etcd, iam};
+use s3lite_service_core::cmd::hub_ports::IamPeerBroadcast;
+use s3lite_types::reloc::iam::{REG_USER, UserIdentity};
+use s3lite_types::reloc::usage_cache::LegacyUsageCache;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|window| window == needle)

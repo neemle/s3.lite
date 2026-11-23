@@ -5,22 +5,25 @@
 
 // Names of the lower crates (private `use`: visible to the child modules through their `use super::*`, not re-exported).
 pub use s3lite_sysio::fsmode::FileMode;
-use s3lite_types::cmd::*;
-use s3lite_types::domain::types::*;
-use s3lite_ports::cmd::*;
-use s3lite_xl_storage::cmd::*;
-use s3lite_metacache::cmd::*;
-use s3lite_rpc_client::cmd::*;
-use s3lite_rpc_proto::cmd::*;
-use s3lite_erasure::cmd::*;
-use s3lite_etcd::cmd::*;
-use s3lite_types::reloc::{
-    api_errors::*, api_shapes::*, erasure::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, readers::*,
-    replication::*, reserved::*, usage::*, usage_cache::*,
-};
-use s3lite_kernel::domain::kernel::hostaddr::*;
-use s3lite_kernel::domain::kernel::miscutil::*;
-use s3lite_kernel::domain::kernel::objnames::*;
+use anyhow::anyhow;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
 // The application layer (s3lite-services): its whole `cmd` namespace is part of ours.
 pub use s3lite_services::cmd::*;
 

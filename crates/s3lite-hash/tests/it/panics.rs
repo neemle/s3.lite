@@ -1,7 +1,9 @@
 //! Panic paths: documented panics on malformed input and panicking sources.
-use super::common::*;
+use crate::common::{DIGITS, DIGITS_MD5, ctx, read_all};
+use s3lite_hash::internal::hash::AnyReader;
 use s3lite_hash::internal::etag::ETag;
-use s3lite_hash::internal::hash::*;
+use s3lite_hash::internal::hash::{CHECKSUM_NONE, Checksum, Options, checksum, new_reader, reader};
+use base64::Engine as _;
 use s3lite_testkit::catch_panic;
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};

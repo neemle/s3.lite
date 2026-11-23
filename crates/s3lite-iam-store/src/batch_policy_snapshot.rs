@@ -1,8 +1,38 @@
 //! The snapshot of the identity store that a batch job authorization reads its policies from (the mappings and policy documents of a
 //! submitter), and the reads of the policies by name. Moved out of the batch authorization with the store layer.
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::iam_store::IAMStoreSys;
+use s3lite_batch::batch_policy_port::BatchPolicySnapshotHandle;
+use s3lite_ports::cmd::iam_cache::IamCache;
+use s3lite_ports::ports::iam::IAMStorageAPI;
+use std::sync::Arc;
+use base64::Engine as _;
+use crate::ReaderPtr as _;
+use crate::ReqInfoPtr as _;
+use crate::Store as _;
+use crate::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_service_core::cmd::Type as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_service_core::prelude::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use s3lite_xl_storage::prelude::Type as _;
 use s3lite_ctx::Ctx;
 
 // batchPolicySnapshot reads the mappings and policy documents of a submitter

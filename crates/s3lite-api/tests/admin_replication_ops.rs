@@ -3,7 +3,32 @@
 //! unsigned or badly signed call is denied in the JSON error format before the readiness of the server shows, and a call
 //! signed with the root credentials passes the authentication.
 use axum::body::Body;
-use s3lite_api::cmd::*;
+use axum::http::header;
+use s3lite_api::cmd::content_type;
+use s3lite_api::cmd::api_v1::admin_routes;
+use s3lite_s3client::pkg::credentials;
+use s3lite_services::cmd::{AppState, AuthPorts, PoolDecommissionControl, TierLookup};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use s3lite_s3client::signer::{SignParams, SignRequest, sign_v4, EMPTY_SHA256};
 use s3lite_time::Timestamp;
 use tower::ServiceExt;

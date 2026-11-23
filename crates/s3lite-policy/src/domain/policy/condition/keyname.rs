@@ -1,5 +1,13 @@
 //! KeyName: the name of a condition key (keyname.go).
-use super::*;
+use crate::domain::policy::condition::name;
+use crate::domain::policy::condition::key::{Key, new_key};
+use crate::domain::policy::condition::keynames_gen::{ALL_SUPPORTED_KEYS, COMMON_KEYS};
+use std::fmt;
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::sync::LazyLock;
+use base64::Engine as _;
+use std::fmt::Write as _;
 
 /// KeyName - conditional key which is used to fetch values for any condition.
 /// Refer https://docs.aws.amazon.com/IAM/latest/UserGuide/list_s3.html

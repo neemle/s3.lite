@@ -1,7 +1,47 @@
 //! The expiry and replication triggers of a listing (they reach the ILM and scanner crates, which sit below this one).
 #![warn(unused_must_use)]
 use s3lite_service_core::cmd::HostDecrypter;
-use super::*;
+use crate::lifecycle;
+use s3lite_bucket_rules::domain::bucket_rules::versioning;
+use s3lite_ilm::ilm_ports::IlmSlots;
+use s3lite_ilm::lifecycle_actions::eval_action_from_lifecycle;
+use s3lite_metacache::cmd::MetaCacheEntry;
+use s3lite_metacache::cmd::metacache_set::ListPathOptions;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_service_core::cmd::{AppState, BucketConfigUpdates, cfg, ilm};
+use s3lite_service_core::cmd::hub_ports::{
+    HostPorts, RemoteTargetAdministration, ReplicationStatsUpdates, enqueue_replication_heal,
+};
+use s3lite_service_core::internal::event;
+use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::reloc::ilm::LC_EVENT_SRC_S3_LIST_OBJECTS;
+use base64::Engine as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_metacache::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_service_core::cmd::Type as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_service_core::prelude::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use s3lite_xl_storage::prelude::Type as _;
 use s3lite_ctx::Ctx;
 
 // triggerExpiryAndRepl applies lifecycle and replication actions on the listing

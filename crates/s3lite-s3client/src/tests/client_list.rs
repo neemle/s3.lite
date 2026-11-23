@@ -1,5 +1,5 @@
 //! Listing and multi-object delete.
-use super::common::*;
+use crate::tests::common::{client, constant};
 use super::fake::{Resp};
 use super::memstore::MemS3;
 use crate::{ListObjectsOptions, ObjectInfo, to_error_response};

@@ -1,6 +1,41 @@
 //! The background heal routine: its workers and tasks, the throttle on the HTTP load, the heal of a replaced drive and the
 //! start of the automatic healing of a server.
-use crate::prelude::*;
+use s3lite_batch::batch_policy_port::BatchPolicySnapshotHandle;
+use s3lite_heal::{
+    HealDoneCh, HealResult, HealSequence, HealSequenceState, HealSequenceStatus, HealTask,
+    active_listeners, current_httpio, heal_disk_format, init_background_healing, new_heal_routine,
+    wait_for_low_http_req, wait_for_low_io,
+};
+use s3lite_heal::heal_ports::HealSlots;
+use s3lite_ilm::ExpiryOp;
+use s3lite_pool_admin::{
+    get_local_disks_to_heal, heal_fresh_disk, heal_replaced_disks, init_auto_heal,
+    monitor_local_disks_and_heal,
+};
+use s3lite_pools::HealingTrackerPersist;
+use s3lite_pools::erasure_server_pool::ErasureServerPools;
+use s3lite_ports::cmd::healing_tracker::{init_healing_tracker, load_healing_tracker};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_replication::bucket_replication::ReplicationWorkerOperation;
+use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
+use s3lite_service_core::cmd::{AppState, BucketMetadataStore, ObjectIO, get_storage_via_endpoint, pools};
+use s3lite_service_core::cmd::hub_ports::TierConfigEditing;
+use s3lite_sysio::disk;
+use s3lite_types::cmd::endpoint;
+use s3lite_types::cmd::endpoint::{Endpoint, new_endpoint};
+use s3lite_types::cmd::storage_errors::StorageError;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_ctx::Ctx;
 use s3lite_services::admin_types::{self, HealOpts};
 use s3lite_testkit::services_server::TestServer;

@@ -1,7 +1,42 @@
 //! A drive of a script: it is faulty (its disk info fails with `FaultyDisk`) or healthy, and a number of calls are waiting on
 //! it. Every other call is outside what the tests ask of a drive and ends the test.
-use crate::cmd::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use async_trait::async_trait;
+use s3lite_ports::cmd::healing_tracker::HealingTracker;
+use s3lite_ports::ports::storage::{DeleteVersionOpts, NSScannerOpts, RenameMove, StorageAPI, VersionLoc};
+use s3lite_services::cmd::{read_parts, rename_data};
+use s3lite_types::cmd::{
+    CheckPartsResp, DeleteOptions, DiskInfo, DiskInfoOptions, FileInfo, FileInfoVersions,
+    ObjectPartInfo, RawFileInfo, RenameDataResp, RenameOptions, StatInfo, UpdateMetadataOpts,
+    VolInfo, endpoint,
+};
+use s3lite_types::cmd::endpoint::Endpoint;
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::prelude::Result;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use crate::prelude::ReaderPtr as _;
+use crate::prelude::ReqInfoPtr as _;
+use crate::prelude::Store as _;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::{FileSlice, FileSource, StoragePath};
 use s3lite_types::reloc::erasure::{BitrotVerifier, WalkDirOptions};

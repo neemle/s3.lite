@@ -1,7 +1,12 @@
 //! msgp codecs of the option structs and of the healing tracker: byte compatible with the Go build, never a panic on
 //! hostile input.
 use s3lite_time::Timestamp;
-use crate::common::*;
+use crate::common::FakeStorage;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use s3lite_ports::cmd::healing_tracker::{init_healing_tracker, new_healing_tracker};
 use s3lite_ports::cmd::object_api_interface::{BucketOptions, ExpirationOptions, MakeBucketOptions, WalkOptions, WALK_VERSIONS_SORT_DESC};
 use s3lite_ports::cmd::object_api_interface_gen::{walk_versions_sort_order_marshal_msg, walk_versions_sort_order_unmarshal_msg};

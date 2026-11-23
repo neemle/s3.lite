@@ -1,5 +1,5 @@
 //! Edges of the ETag text and header forms.
-use super::common::*;
+use crate::common::{DIGITS_MD5, headers};
 use s3lite_hash::internal::etag::{self, ETag};
 
 #[test]

@@ -1,7 +1,10 @@
 //! PORT OF go-src/internal/config/ilm/ilm.go (83 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::internal::config::ilm::help::{
+    ENV_ILM_EXPIRATION_WORKERS, ENV_ILM_TRANSITION_WORKERS, EXPIRATION_WORKERS, TRANSITION_WORKERS,
+};
+use crate::prelude::Result;
+use base64::Engine as _;
 
 use std::sync::LazyLock;
 

@@ -1,7 +1,14 @@
 //! The stored (binary) checksum forms read back from xl.meta, including damaged ones, and the flag combinations of the
 //! request headers.
-use super::common::*;
-use s3lite_hash::internal::hash::*;
+use crate::common::{DIGITS, DIGITS_CRC32C_B64, DIGITS_CRC32_B64, DIGITS_CRC64NVME_B64, headers};
+use s3lite_hash::internal::hash::{
+    CHECKSUM_CRC32, CHECKSUM_CRC64_NVME, CHECKSUM_FULL_OBJECT, CHECKSUM_INCLUDES_MULTIPART,
+    CHECKSUM_INVALID, CHECKSUM_MULTIPART, CHECKSUM_NONE, CHECKSUM_SHA1, CHECKSUM_SHA256,
+    CHECKSUM_TRAILING, Checksum, ChecksumType, Result, binary_put_uvarint, binary_uvarint,
+    checksum, checksum_from_bytes, get_content_checksum, new_checksum_from_data, new_checksum_type,
+    read_check_sums, read_part_check_sums,
+};
+use base64::Engine as _;
 
 /// One stored checksum: the type as a varint, the digest and whatever follows (counts, part digests).
 fn stored(kind: ChecksumType, raw: &[u8], tail: &[u8]) -> Vec<u8> {

@@ -1,5 +1,5 @@
 //! The static-key KMS (`S3LITE_KMS_SECRET_KEY`): data keys, legacy ciphertexts, key management calls, metrics.
-use super::common::*;
+use crate::common::{b64, builtin, meta, text};
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use hmac::{Hmac, Mac};
 use s3lite_crypto::internal::kms::{self, Context, CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest, MACRequest, KMS};

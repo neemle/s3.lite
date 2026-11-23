@@ -1,7 +1,8 @@
 //! The items of other `cmd` stems that the etcd stem uses (relocated here to cut the back edge into the root crate).
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use std::time::Duration;
+use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use s3lite_logger::internal::logger;
 

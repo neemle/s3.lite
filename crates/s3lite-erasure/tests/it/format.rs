@@ -1,6 +1,7 @@
 //! `format.json` (formatErasureV3): construction, wire shape, writing and loading on real drives, quorum selection,
 //! cross-checks between drives, migration of the old versions and hostile files.
-use crate::common::*;
+use crate::common::{Drive, LegacyHost, apis, ctx, is_err, open_drive, open_drive_at, open_drives, sys};
+use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_erasure::cmd::{
     check_format_erasure_value, check_format_erasure_values, close_storage_disks, FormatLayout, count_errs, ec_drives_no_config, format_erasure_migrate,
     format_erasure_migrate_v1_to_v2, new_heal_format_sets,

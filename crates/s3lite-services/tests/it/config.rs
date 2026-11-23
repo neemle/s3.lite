@@ -1,7 +1,31 @@
 //! The server configuration in the backend: load at start-up, the legacy config.json of the releases before the key-value
 //! format, and the history of the changes.
 use crate::support::TestServer;
-use crate::prelude::*;
+use crate::prelude::{Result, auth};
+use s3lite_config_svc::{read_server_config_with, save_server_config_with};
+use s3lite_config_svc::config::{
+    del_server_config_history, list_server_config_history, new_config_sys_with,
+    read_server_config_history, save_server_config_history_with,
+};
+use s3lite_ctx::Ctx;
+use s3lite_erasure::env::EngineHost;
+use s3lite_iam::AuthPorts;
+use s3lite_metacache::host::MetacacheHost;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::hubs::iam::IamLifecycle;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_service_core::cmd::{AuthCtx, BucketMetadataRegistry, BucketQuotaQueries, ObjectDeleter};
+use s3lite_service_core::cmd::hub_ports::{ConfigDir, ConfigDirectories, SiteReplicationStartup, TierConfigReloading};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 
 /// The legacy config.json a Go server of the old key-value-less format wrote.
 const LEGACY_CONFIG: &str = include_str!("../../../../tests/fixtures/go_legacy/config_v33.json");

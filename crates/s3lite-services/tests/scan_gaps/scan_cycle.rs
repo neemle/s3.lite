@@ -1,6 +1,22 @@
 //! The cycles of the scanner loop when the records of the scanner cannot be read or written, and on a node with a single
 //! drive, which keeps no record of the heal.
-use crate::prelude::*;
+use s3lite_config::internal::config::drive;
+use s3lite_iam::IamStoreSlots;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_scanner::data_scanner::init_data_scanner;
+use s3lite_service_core::cmd::{ObjectIO, ScannerService, read_config};
+use s3lite_xl_storage::host::XlStorageHost;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use crate::support::BUCKET;
 use s3lite_ctx::Ctx;
 use s3lite_testkit::drive_faults::{DriveFaults, Op, Rule};

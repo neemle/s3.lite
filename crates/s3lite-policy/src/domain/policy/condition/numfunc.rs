@@ -1,5 +1,17 @@
 //! Numeric condition functions (numericfunc.go).
-use super::*;
+use crate::domain::policy::condition::{key, value};
+use crate::domain::policy::condition::func::Function;
+use crate::domain::policy::condition::key::Key;
+use crate::domain::policy::condition::name::{
+    NUMERIC_EQUALS, NUMERIC_GREATER_THAN, NUMERIC_GREATER_THAN_EQUALS,
+    NUMERIC_GREATER_THAN_IF_EXISTS, NUMERIC_LESS_THAN, NUMERIC_LESS_THAN_EQUALS,
+    NUMERIC_NOT_EQUALS, Name,
+};
+use crate::domain::policy::condition::value::{Value, ValueSet, get_values_by_key, new_value_set};
+use crate::domain::policy::gojson::go_quote;
+use std::collections::HashMap;
+use base64::Engine as _;
+use std::fmt::Write as _;
 
 /// Cond - the comparison of a numeric / date function.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

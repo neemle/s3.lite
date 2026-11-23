@@ -1,7 +1,23 @@
 //! The v3 groups of the cluster and of the services of a node: health, erasure sets, configuration, IAM, usage, scanner,
 //! lifecycle, replication, notifications and the log targets.
 use crate::fake_target::{self, FakeTarget};
-use crate::support::*;
+use crate::support::{Exposition, NODE_NAME, V3Scrape, node, scan_usage};
+use s3lite_logger::internal::logger::message::audit;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_s3client::pkg::set;
+use s3lite_service_core::cmd::ObjectIO;
+use s3lite_testkit::services_server::TestServer;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 
 fn scrape(server: &TestServer, path: &str) -> Exposition {
     V3Scrape::of(server).scrape(path, &[]).unwrap_or_else(|| panic!("a group below {path}"))

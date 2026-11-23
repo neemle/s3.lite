@@ -1,9 +1,32 @@
 //! The realtime metrics a node collects about itself for the admin API: the drives, the host, the services and their
 //! JSON form.
-use crate::support::*;
+use crate::support::{NODE_NAME, node};
+use s3lite_iam::{AuthPorts, IamStoreSlots};
+use s3lite_logger::internal::logger::target::types;
+use s3lite_metrics::metrics;
+use s3lite_metrics::metrics_realtime::{collect_local_metrics, collect_remote_metrics};
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_rpc_client::env::RpcClientHost;
+use s3lite_service_core::cmd::{CollectMetricsOpts, ObjectIO, get_local_server_property};
+use s3lite_service_core::cmd::batch_types::RealtimeMetrics;
+use s3lite_sysio::disk;
+use s3lite_testkit::services_server::TestServer;
+use s3lite_types::cmd::endpoint;
+use s3lite_xl_storage::host::XlStorageHost;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_ctx::Ctx;
 use s3lite_services::admin_types;
-use s3lite_services::cmd::*;
 use std::collections::HashSet;
 
 async fn collect(server: &TestServer, types: admin_types::MetricType, options: &CollectMetricsOpts) -> RealtimeMetrics {

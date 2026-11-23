@@ -5,7 +5,12 @@
 //! require that the caller sees the panic as an error answer and that later calls on the same connection still work.
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;
-use s3lite_grid::internal::grid::*;
+use s3lite_grid::internal::grid::{Manager, grid, manager, setup_test_grid, stream};
+use s3lite_grid::internal::grid::handlers::{
+    HANDLER_TEST, HANDLER_TEST2, RemoteErr, Requester, SingleHandlerFn, StreamHandler,
+    StreamHandlerFn, Streamer,
+};
+use base64::Engine as _;
 use std::sync::Arc;
 use tokio::sync::mpsc;
 

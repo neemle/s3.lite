@@ -1,14 +1,42 @@
 //! The information calls of `peerRESTClient` (JSON answers over the grid, gob and filler-protocol answers over REST),
 //! the traced and console log streams, and the lazy grid connection of a peer.
-use crate::common::*;
+use crate::common::{FakeServer, Reply, env, handle};
 use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{self, setup_test_grid, RemoteErr, SingleHandler, TestGrid};
 use s3lite_http::internal::rest;
-use s3lite_rpc_client::cmd::*;
+use anyhow::anyhow;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_rpc_client::cmd::config;
+use s3lite_rpc_client::cmd::peer_rest_client::{
+    ADMIN_TYPES_BG_HEAL_STATE, ADMIN_TYPES_CP_US, ADMIN_TYPES_MEM_INFO, ADMIN_TYPES_NET_INFO,
+    ADMIN_TYPES_OS_INFO, ADMIN_TYPES_PARTITIONS, ADMIN_TYPES_PROC_INFO,
+    ADMIN_TYPES_SERVER_PROPERTIES, ADMIN_TYPES_STORAGE_INFO, ADMIN_TYPES_SYS_CONFIG,
+    ADMIN_TYPES_SYS_ERRORS, ADMIN_TYPES_SYS_SERVICES, BinaryRelease, CONSOLE_LOG_RPC,
+    GET_ALL_BUCKET_STATS_RPC, GET_BACKGROUND_HEAL_STATUS_RPC, GET_BANDWIDTH_RPC,
+    GET_BUCKET_STATS_RPC, GET_CP_US_HANDLER, GET_MEM_INFO_RPC, GET_NET_INFO_RPC, GET_OS_INFO_RPC,
+    GET_PARTITIONS_RPC, GET_PROC_INFO_RPC, GET_SYS_CONFIG_RPC, GET_SYS_ERRORS_RPC,
+    GET_SYS_SERVICES_RPC, LOCAL_STORAGE_INFO_RPC, PeerRESTClient,
+    RELOAD_SITE_REPLICATION_CONFIG_RPC, SERVER_INFO_RPC,
+};
+use s3lite_rpc_proto::cmd::{
+    PEER_REST_BUCKET, PEER_REST_METHOD_DOWNLOAD_PROFILING_DATA, PEER_REST_METHOD_DRIVE_SPEED_TEST,
+    PEER_REST_METHOD_GET_REPLICATION_MRF, PEER_REST_METHOD_NETPERF, PEER_REST_METHOD_VERIFY_BINARY,
+    PEER_REST_SHA256_SUM,
+};
+use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::cmd::endpoint::url;
+use base64::Engine as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::Type as _;
 use s3lite_rpc_client::env::internode_transport;
 use s3lite_rpc_client::gob;
-use s3lite_rpc_proto::cmd::*;
 use s3lite_types::cmd::{BucketStats, BucketStatsMap};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

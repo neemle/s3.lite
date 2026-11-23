@@ -1,6 +1,11 @@
 //! The in-memory resync status of a site: how the resync of the buckets moves it, on a site without an object layer.
 use super::*;
-use crate::prelude::*;
+use std::collections::HashMap;
+use base64::Engine as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_service_core::prelude::Type as _;
 
 fn site(enabled: bool) -> &'static AppState {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));

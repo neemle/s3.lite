@@ -2,7 +2,50 @@
 //! arguments that do not parse, bodies that are not what the call reads, and a read that fails in the middle.
 use super::scripted_drive::ScriptedDrive;
 use super::server::TestServer;
-use crate::cmd::*;
+use crate::cmd::{drive, hash};
+use crate::cmd::storage_rest_server::{StorageHttp, StorageRESTServer, log_stream_error, storage_http_router};
+use s3lite_crypto::internal::crypto::Type;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use s3lite_ports::ports::locking::NetLocker;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_rpc_client::cmd::storage_rest_client::msgp_marshal;
+use s3lite_rpc_client::env::RpcClientHost;
+use s3lite_rpc_proto::cmd::{
+    STORAGE_REST_BITROT_ALGO, STORAGE_REST_BITROT_HASH, STORAGE_REST_FILE_PATH,
+    STORAGE_REST_HEALING, STORAGE_REST_INCL_FREE_VERSIONS, STORAGE_REST_LENGTH,
+    STORAGE_REST_METHOD_APPEND_FILE, STORAGE_REST_METHOD_CLEAN_ABANDONED,
+    STORAGE_REST_METHOD_CREATE_FILE, STORAGE_REST_METHOD_DELETE_BULK,
+    STORAGE_REST_METHOD_DELETE_VERSIONS, STORAGE_REST_METHOD_HEALTH, STORAGE_REST_METHOD_READ_FILE,
+    STORAGE_REST_METHOD_READ_FILE_STREAM, STORAGE_REST_METHOD_READ_PARTS,
+    STORAGE_REST_METHOD_READ_VERSION, STORAGE_REST_METHOD_READ_XL,
+    STORAGE_REST_METHOD_STAT_INFO_FILE, STORAGE_REST_METHOD_VERIFY_FILE, STORAGE_REST_OFFSET,
+    STORAGE_REST_PREFIX, STORAGE_REST_TOTAL_VERSIONS, STORAGE_REST_VERSION, STORAGE_REST_VOLUME,
+};
+use s3lite_services::cmd::{AppState, AuthPorts, PoolDecommissionControl, TierLookup, authenticate_node};
+use s3lite_types::cmd::{FileInfo, HTTPRangeSpecMethods, ObjectPartInfo, ReadPartsReq, endpoint};
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_xl_storage::host::XlStorageHost;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use axum::body::Body;
 use bytes::Bytes;
 use s3lite_ctx::Ctx;

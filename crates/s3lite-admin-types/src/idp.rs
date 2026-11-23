@@ -1,6 +1,8 @@
 #![warn(unused_must_use)]
 //! madmin-go v3 identity provider (IDP / LDAP / OpenID) types (part B).
-use crate::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use base64::Engine as _;
 
 // Identity provider names (used for access key `userProvider` and similar).
 pub const BUILTIN_PROVIDER: &str = "builtin";

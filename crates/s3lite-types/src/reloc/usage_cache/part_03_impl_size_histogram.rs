@@ -1,6 +1,15 @@
-use crate::prelude::*;
+use std::collections::HashMap;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 use s3lite_kernel::domain::kernel::units;
-use super::*;
+use crate::reloc::usage_cache::{
+    DATA_USAGE_BUCKET_LEN, DATA_USAGE_VERSION_LEN, DataUsageCache, DataUsageEntry, DataUsageHash,
+    OBJECTS_HISTOGRAM_INTERVALS, OBJECTS_HISTOGRAM_INTERVALS_V1, OBJECTS_VERSION_COUNT_INTERVALS,
+    SizeHistogram, SizeHistogramV1, VersionsHistogram, hash_path,
+};
 
 impl SizeHistogram {
     // add a size to the histogram.

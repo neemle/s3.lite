@@ -1,5 +1,5 @@
 //! KMS value types: Context canonical JSON, DEK text form, errors, the public `Kms` trait.
-use super::common::*;
+use crate::common::{b64, meta, text};
 use s3lite_crypto::internal::kms::{self, Context, CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest, MACRequest};
 
 fn marshal(pairs: &[(&str, &str)]) -> String {

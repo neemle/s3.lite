@@ -1,7 +1,15 @@
 //! PORT OF go-src/internal/kms/conn.go (167 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::internal::kms::conn::Kms;
+use crate::internal::kms::kms::{CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest, MACRequest};
+use crate::prelude::Result;
+use serde::{Deserialize, Serialize};
+use base64::Engine as _;
+use crate::internal::crypto::Type as _;
+use rand::TryRng as _;
+use rustls_pki_types::pem::PemObject as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

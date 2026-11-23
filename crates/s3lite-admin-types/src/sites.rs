@@ -1,7 +1,10 @@
 //! madmin-go shim: replication diff / MRF types (replication.go) -- site/bucket replication helpers
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use crate::prelude::*;
+use crate::prelude::Error;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use base64::Engine as _;
 
 // ReplDiffOpts holds options for the replication diff call
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

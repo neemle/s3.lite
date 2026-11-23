@@ -1,6 +1,6 @@
 //! The client calls the other test files do not reach: bucket listings and settings, retention, removal, the low level
 //! multipart, copy and listing primitives, uploads of unknown size, version listings.
-use super::common::*;
+use crate::tests::common::{client, constant, core, rd};
 use super::fake::{Fake, Resp};
 use super::memstore::MemS3;
 use crate::{

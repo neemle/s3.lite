@@ -2,20 +2,35 @@
 //! written again. The steps are driven one by one on a running server, because only a version on a legacy drive format
 //! reaches them through a rotation job.
 use super::fixture::TestServer;
-use s3lite_services::cmd::*;
+use s3lite_batch::batch_rotate::{
+    BatchJobKeyRotateEncryption, BatchJobKeyRotateV1, BatchKeyRotationType, ObjectRewrite,
+    RewritePlan, SSEKMS, SSES3, keep_tags_and_expiry,
+};
+use s3lite_iam::AuthPorts;
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_service_core::cmd::{ObjectDeleter, SealRequest, new_encrypt_reader, set_encryption_metadata};
+use s3lite_service_core::cmd::auth_types::ReqHead;
+use s3lite_service_core::cmd::hub_ports::KmsAccess;
+use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_services::internal::kms;
-use s3lite_batch::*;
 use std::collections::HashMap;
 use std::sync::Arc;
 use anyhow::Result;
 use s3lite_services::internal::crypto;
-use s3lite_types::cmd::*;
-use s3lite_types::domain::types::*;
-use s3lite_ports::cmd::*;
-use s3lite_xl_storage::cmd::*;
-use s3lite_types::reloc::{api_errors::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, replication::*, reserved::*, usage::*, usage_cache::*};
 use s3lite_services::admin_types;
-use s3lite_services::cmd::*;
 use s3lite_services::internal::bucket::replication;
 use s3lite_types::reloc::usage::{DeleteMarkerMTime, DeletedObject, ObjectToDelete, ObjectV};
 use s3lite_ctx::Ctx;

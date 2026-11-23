@@ -1,6 +1,17 @@
 //! PORT OF go-src/cmd/storage-errors.go (192 lines)
 #![warn(unused_must_use)]
-use super::*;
+use anyhow::anyhow;
+use crate::cmd::subsys_log::storage_log_if;
+use crate::cmd::xl_storage_errors::{
+    is_sys_err_invalid_arg, is_sys_err_io, is_sys_err_is_dir, is_sys_err_no_space,
+    is_sys_err_not_dir, is_sys_err_too_many_files, os_is_not_exist, os_is_permission,
+};
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_hash::internal::hash::ReaderPtr as _;
+use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_logger::internal::store::Store as _;
 
 // StorageError is the typed form of the storage-layer sentinels. The `Display` text of a variant is the wire
 // string that travels between nodes (it is compared by `toStorageErr` on the receiving side): it is frozen and pinned

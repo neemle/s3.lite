@@ -1,8 +1,55 @@
 //! `impl SiteReplicationSys` blocks that sat inside the IAM revision and site-peer stems of the Go port; the type and its impl blocks live in one crate now.
 #![warn(unused_must_use)]
-use super::super::*;
-use crate::prelude::*;
-use super::*;
+use crate::policy;
+use crate::site_replication::SiteReplicationSys;
+use s3lite_erasure::cmd::TIME_SENTINEL;
+use s3lite_iam::{AuthPorts, IamStoreSlots, deletion_replication_items, iam_replication_marker};
+use s3lite_iam::iam_replication_protocol::{
+    IamRevisionBatchError, IamRevisionProgress, ReplicationItemBuilder,
+    execute_iam_revision_request,
+};
+use s3lite_ports::cmd::object_api_interface::{DeleteBucketOptions, MakeBucketOptions};
+use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_service_core::cmd::{
+    AppState, BucketReplicationSources, SiteClient, batch, invalid_request,
+    parse_bucket_policy_strict_bytes, parse_bucket_quota, parse_policy_snapshot_bytes, repl,
+    time_from_pb,
+};
+use s3lite_service_core::cmd::hub_ports::{
+    HubAny, SiteIamRevisionMetrics, SitePeerCredentialHandlers, SitePeerIamHandlers,
+    SiteReplicationDiagnostics, SiteReplicationWiring,
+};
+use s3lite_service_core::cmd::iam_types::{
+    IAM_REVISION_PROTOCOL, IamReplicationItem, IamRevisionBatch, MAX_IAM_REVISION_BATCH,
+};
+use s3lite_service_core::cmd::site_replication_types::{SrDeps, get_sr_bucket_delete_op};
+use s3lite_types::prelude::{Error, Result};
+use s3lite_types::reloc::iam::{IamRevision, snapshot};
+use std::collections::HashMap;
+use std::sync::Arc;
+use base64::Engine as _;
+use crate::ReaderPtr as _;
+use crate::ReqInfoPtr as _;
+use crate::Store as _;
+use crate::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_service_core::cmd::Type as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_service_core::prelude::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
 use crate::admin_types;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;

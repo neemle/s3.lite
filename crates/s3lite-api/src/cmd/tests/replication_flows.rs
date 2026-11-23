@@ -2,7 +2,41 @@
 //! on a loopback port. The remote target is set and checked against the live peer, and the reset, status, metrics and diff calls
 //! of the bucket run with a target that answers.
 use super::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
-use crate::cmd::*;
+use crate::cmd::peer_rest_server::reply;
+use s3lite_kernel::domain::kernel::arn;
+use s3lite_ports::cmd::object_api_interface::MakeBucketOptions;
+use s3lite_ports::ports::cluster::PeerS3Client;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_ports::ports::storage::StorageAPI;
+use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_rpc_client::env::RpcClientHost;
+use s3lite_s3client::pkg::set;
+use s3lite_services::cmd::{
+    ActiveWorkerStatUpdate, BUCKET_REPLICATION_CONFIG, BUCKET_VERSIONING_CONFIG,
+    BucketConfigUpdates, HealingTrackerPersist, ObjectIO, PoolDecommissionControl,
+    RemoteTargetAdministration, ReplicationStatsUpdates, SrDepsPorts, metrics, target,
+};
+use base64::Engine as _;
+use s3lite_crypto::internal::crypto::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_metacache::prelude::ReaderPtr as _;
+use s3lite_metacache::prelude::ReqInfoPtr as _;
+use s3lite_metacache::prelude::Store as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_services::cmd::ReaderPtr as _;
+use s3lite_services::cmd::ReqInfoPtr as _;
+use s3lite_services::cmd::Store as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
 use s3lite_ctx::Ctx;
 
 fn target_json(endpoint: &str, source_bucket: &str, target_bucket: &str) -> String {

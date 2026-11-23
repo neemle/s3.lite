@@ -1,7 +1,12 @@
 //! PORT OF go-src/internal/http/dial_linux.go (134 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
+use crate::internal::http::dial_dnscache::{Conn, NetDialer, net_split_host_port};
+use crate::internal::http::listener::{ControlFn, IdleConn, RawConn, TCPOptions};
+use crate::prelude::Result;
+use std::sync::Arc;
+use std::time::Duration;
+use base64::Engine as _;
+use http_body_util::BodyExt as _;
 //go:build linux
 
 use futures::future::BoxFuture;

@@ -3,7 +3,10 @@
 //! Go models `ServerSide` as an interface; call sites compare (`!=`), clone and store it in
 //! `Option<ServerSide>`, so it is a closed enum here.
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use std::collections::HashMap;
+use base64::Engine as _;
 
 pub(crate) const SSE_GENERIC_HEADER: &str = "X-Amz-Server-Side-Encryption";
 pub(crate) const SSE_KMS_KEY_ID: &str = "X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id";

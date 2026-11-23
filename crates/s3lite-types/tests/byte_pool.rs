@@ -1,5 +1,8 @@
 //! The byte buffer pool is process wide: this test owns the process, so it sees what it put in and nothing else.
-use s3lite_types::cmd::byte_pool::*;
+use s3lite_types::cmd::byte_pool::{
+    BIGGER_BUF_MAX, BIGGER_BUF_MIN, DEFAULT_BUFFER_SIZE, MAX_BUFFER_SIZE, MIN_BUFFER_SIZE,
+    get_byte_buffer, get_byte_buffer_cap, put_byte_buffer,
+};
 
 #[test]
 fn buffers_are_recycled_by_their_size_and_never_too_small() {

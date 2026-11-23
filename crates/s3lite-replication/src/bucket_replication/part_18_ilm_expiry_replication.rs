@@ -8,10 +8,46 @@
 //! No loop with the delete replication path: the decision is skipped for replication requests
 //! (`ObjectOptions::ReplicationRequest`), and a replicated delete carries the VersionID of the source marker, so a
 //! target that replicates back (active-active) addresses a version the source already holds.
-use super::super::*;
-use super::*;
+use crate::bucket_replication::{
+    DeleteCheck, DeletedObjectReplicationInfo, check_replicate_delete, schedule_replication_delete,
+};
+use s3lite_ports::cmd::object_api_interface::ObjectOptions;
+use s3lite_ports::ports::object::ObjectLayer;
+use s3lite_service_core::cmd::AppState;
+use s3lite_service_core::cmd::hub_ports::TierLookup;
+use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::prelude::Error;
+use s3lite_types::reloc::replication::ReplicateDecision;
+use s3lite_types::reloc::usage::{DeleteMarkerMTime, DeletedObject, ObjectToDelete, ObjectV};
+use std::sync::Arc;
+use base64::Engine as _;
+use crate::ReaderPtr as _;
+use crate::ReqInfoPtr as _;
+use crate::Store as _;
+use crate::Type as _;
+use s3lite_erasure::prelude::ReaderPtr as _;
+use s3lite_erasure::prelude::ReqInfoPtr as _;
+use s3lite_erasure::prelude::Store as _;
+use s3lite_erasure::prelude::Type as _;
+use s3lite_ports::prelude::ReaderPtr as _;
+use s3lite_ports::prelude::ReqInfoPtr as _;
+use s3lite_ports::prelude::Store as _;
+use s3lite_ports::prelude::Type as _;
+use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_service_core::cmd::Type as _;
+use s3lite_service_core::internal::logger::ReqInfoPtr as _;
+use s3lite_service_core::prelude::ReaderPtr as _;
+use s3lite_service_core::prelude::Store as _;
+use s3lite_service_core::prelude::Type as _;
+use s3lite_types::prelude::ReaderPtr as _;
+use s3lite_types::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Store as _;
+use s3lite_types::prelude::Type as _;
+use s3lite_xl_storage::prelude::ReaderPtr as _;
+use s3lite_xl_storage::prelude::ReqInfoPtr as _;
+use s3lite_xl_storage::prelude::Store as _;
+use s3lite_xl_storage::prelude::Type as _;
 use crate::internal::bucket::replication;
-use crate::prelude::*;
 use s3lite_ctx::Ctx;
 
 /// ReplicateILMDelete - audit trail of the replication of a delete that a lifecycle expiry made.

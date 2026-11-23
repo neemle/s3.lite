@@ -1,6 +1,9 @@
 //! `Credentials`: the cache of a provider, expiry, forced refresh, panicking providers.
 use crate::credentials::{new, new_static_v4, Credentials, Provider, Value};
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::prelude::Result;
+use std::sync::Arc;
+use base64::Engine as _;
 use s3lite_testkit::catch_panic;
 use std::sync::atomic::{AtomicI32, Ordering};
 

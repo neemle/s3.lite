@@ -1,7 +1,9 @@
 //! Vendor specific user directory of an OpenID provider (Keycloak is the only vendor): the user record and the
 //! "access token expired" error that tells the caller to log in again.
 #![warn(unused_must_use)]
-use crate::prelude::*;
+use anyhow::anyhow;
+use crate::prelude::Error;
+use serde::{Deserialize, Serialize};
 
 /// User represents information about user.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]

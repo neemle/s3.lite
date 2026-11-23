@@ -1,4 +1,4 @@
-use s3lite_kernel::panics::*;
+use s3lite_kernel::panics::{TaskError, TaskPanic, guarded, join_result, panic_message, spawn_isolated, supervise};
 use s3lite_testkit::panic_message as testkit_message;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
