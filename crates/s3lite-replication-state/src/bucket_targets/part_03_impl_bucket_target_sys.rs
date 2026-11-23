@@ -18,7 +18,10 @@ use s3lite_service_core::cmd::hub_ports::{
 };
 use s3lite_service_core::cmd::logging::repl_log_if;
 use s3lite_service_core::cmd::replication_types::{TargetClient, get_replication_config};
-use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::cmd::{
+    BucketRemoteArnInvalid, BucketRemoteRemoveDisallowed, BucketRemoteTargetNotFound,
+    HTTPRangeSpecMethods,
+};
 use s3lite_types::reloc::misc::must_get_uuid;
 use base64::Engine as _;
 use crate::ReaderPtr as _;

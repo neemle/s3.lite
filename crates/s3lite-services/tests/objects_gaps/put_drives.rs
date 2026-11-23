@@ -11,7 +11,7 @@ use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_replication::ActiveWorkerStatUpdate;
 use s3lite_service_core::cmd::{BucketConfigUpdates, BucketMetadataStore, ObjectIO};
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration, ReplicationStatsUpdates};
-use s3lite_types::cmd::InsufficientWriteQuorum;
+use s3lite_types::cmd::{IncompleteBody, InsufficientWriteQuorum};
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::readers::new_put_obj_reader;
 use base64::Engine as _;

@@ -28,10 +28,10 @@ use s3lite_service_core::cmd::heal_types::PartialOperation;
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, PoolsMaintenance, RemoteTargetAdministration};
 use s3lite_service_core::cmd::logging::bug_log_if;
 use s3lite_types::cmd::{
-    CompletePart, FileInfo, HTTPRangeSpecMethods, InvalidPart, ObjectInfo, ObjectPartInfo,
-    PartTooSmall, complete_multipart_checksum_mismatch, complete_multipart_checksum_type_mismatch,
-    is_err_method_not_allowed, is_err_object_not_found, is_err_version_not_found,
-    missing_part_checksum, to_object_err,
+    CompletePart, FileInfo, HTTPRangeSpecMethods, InvalidArgument, InvalidPart, ObjectInfo,
+    ObjectPartInfo, PartTooSmall, complete_multipart_checksum_mismatch,
+    complete_multipart_checksum_type_mismatch, is_err_method_not_allowed, is_err_object_not_found,
+    is_err_version_not_found, missing_part_checksum, to_object_err,
 };
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::replication::{REPLICATION_SSEC_CHECKSUM_HEADER, TAGGING_TIMESTAMP};

@@ -17,7 +17,10 @@ use s3lite_service_core::cmd::hub_ports::{
     ReplicationStatsUpdates, SiteReplicationDiagnostics, SiteReplicationState,
 };
 use s3lite_service_core::cmd::site_replication_types::{ERR_SR_NOT_ENABLED, SrState, site_url_host, xml_marshal};
-use s3lite_types::cmd::{HTTPRangeSpecMethods, RemoteTargetConnectionErr, endpoint};
+use s3lite_types::cmd::{
+    BucketRemoteTargetNotFound, BucketReplicationConfigNotFound, HTTPRangeSpecMethods,
+    RemoteTargetConnectionErr, endpoint,
+};
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use s3lite_types::reloc::iam::snapshot;
 use base64::Engine as _;

@@ -14,8 +14,8 @@ use s3lite_service_core::cmd::{HostDecrypter, ObjRef};
 use s3lite_service_core::cmd::hub_ports::NotificationTargets;
 use s3lite_service_core::cmd::logging::storage_log_if;
 use s3lite_types::cmd::{
-    HTTPRangeSpecMethods, ObjectInfo, OperationTimedOut, is_err_object_not_found,
-    is_err_version_not_found,
+    HTTPRangeSpecMethods, InvalidObjectState, ObjectInfo, OperationTimedOut, VersionNotFound,
+    is_err_object_not_found, is_err_version_not_found,
 };
 use s3lite_types::cmd::restore_attempt::{
     RESTORE_ATTEMPT_KEY, RESTORE_TAKEOVER_WAIT, RestoreAttempt, RestoreError, RestoreResetError,

@@ -12,8 +12,8 @@ use s3lite_service_core::cmd::{
 };
 use s3lite_service_core::cmd::hub_ports::{PoolDeleteAllVersions, PoolInventory};
 use s3lite_types::cmd::{
-    ObjectInfo, is_err_object_not_found, is_err_version_not_found, object_info_of_err,
-    with_object_info,
+    DataMovementOverwriteErr, InvalidArgument, ObjectInfo, is_err_object_not_found,
+    is_err_version_not_found, object_info_of_err, with_object_info,
 };
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::readers::PutObjReader;

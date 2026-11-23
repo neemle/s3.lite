@@ -5,6 +5,7 @@ use s3lite_service_core::cmd::{
     check_del_obj_args, check_get_obj_args, check_list_parts_args, check_multipart_object_args,
     check_put_object_part_args,
 };
+use s3lite_types::cmd::InvalidArgument;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

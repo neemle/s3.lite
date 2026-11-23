@@ -6,7 +6,7 @@ use crate::restore_stage::part_01_restore_owner_prefix::{
 use crate::restore_stage::part_02_restore_published::{KnownEntry, restore_published, restore_unrestored};
 use s3lite_objects::restore_generation_key::RESTORE_FIELD_KEYS;
 use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_types::cmd::HTTPRangeSpecMethods;
+use s3lite_types::cmd::{HTTPRangeSpecMethods, InvalidObjectState};
 use s3lite_types::cmd::restore_attempt::RestoreError;
 use s3lite_types::reloc::ilm::completed_restore_obj;
 use base64::Engine as _;

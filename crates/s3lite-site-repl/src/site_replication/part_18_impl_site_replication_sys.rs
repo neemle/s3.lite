@@ -33,6 +33,7 @@ use s3lite_service_core::cmd::replication_types::{
     ValidateReplicationDestinationOptions, validate_replication_destination,
 };
 use s3lite_service_core::cmd::site_replication_types::{SrState, time_is_zero, wrap_sr_err};
+use s3lite_types::cmd::BucketReplicationConfigNotFound;
 use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;

@@ -16,6 +16,7 @@ use s3lite_services::cmd::{
     SiteReplicationState, SpeedTestOpts, SrDepsPorts, get_sr_bucket_delete_op,
     get_total_usable_capacity_free, has_prefix, object_speed_test, repl, to_api_error,
 };
+use s3lite_types::cmd::BucketExists;
 use s3lite_types::reloc::usage::AdminError;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

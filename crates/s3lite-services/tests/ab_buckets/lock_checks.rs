@@ -34,7 +34,7 @@ use s3lite_service_core::cmd::hub_ports::{
 };
 use s3lite_service_core::cmd::object_lock_requests::{DeleteRetentionCheck, PutLockCheck, PutRetentionRequest};
 use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
-use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::cmd::{MethodNotAllowed, ObjectInfo, ObjectLocked, ObjectNotFound, VersionNotFound};
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;
 use s3lite_services::internal::auth;

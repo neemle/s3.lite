@@ -17,7 +17,7 @@ use s3lite_service_core::cmd::{BucketMetadataRegistry, BucketMetadataStore, inte
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, PoolDecommissionControl, RemoteTargetAdministration};
 use s3lite_service_core::cmd::logging::bug_log_if;
 use s3lite_service_core::cmd::peer_rest_client::PeerRESTClientRoot;
-use s3lite_types::cmd::{FileInfo, InsufficientReadQuorum, UpdateMetadataOpts};
+use s3lite_types::cmd::{FileInfo, InsufficientReadQuorum, ObjectNotFound, UpdateMetadataOpts};
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::readers::new_put_obj_reader;
 use base64::Engine as _;

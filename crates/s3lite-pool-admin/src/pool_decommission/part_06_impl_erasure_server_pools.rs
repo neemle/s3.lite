@@ -16,6 +16,7 @@ use s3lite_service_core::cmd::hub_ports::{
 };
 use s3lite_service_core::cmd::pools_types::{DecomBucketInfo, PoolDecommissionInfo, PoolStatus};
 use s3lite_sets::HealingTrackerPersist;
+use s3lite_types::cmd::BucketExists;
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::reloc::misc::{BUCKET_META_PREFIX, SYS_CONFIG_PREFIX};

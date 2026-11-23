@@ -24,7 +24,10 @@ use s3lite_service_core::cmd::hub_ports::{
 use s3lite_service_core::cmd::logging::scanner_log_if;
 use s3lite_service_core::cmd::site_replication_types::enable_peer_bucket_versioning;
 use s3lite_sets::HealingTrackerPersist;
-use s3lite_types::cmd::{BucketInfo, ObjectInfo, PreConditionFailed, to_object_err, with_object_info};
+use s3lite_types::cmd::{
+    BucketExists, BucketInfo, BucketNameInvalid, ObjectInfo, PreConditionFailed, to_object_err,
+    with_object_info,
+};
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use s3lite_types::cmd::data_usage_utils::DataUsageInfo;
 use s3lite_types::cmd::storage_errors::StorageError;

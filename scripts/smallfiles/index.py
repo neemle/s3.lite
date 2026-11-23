@@ -301,6 +301,17 @@ class Index:
                     if mm:
                         vis = "pub" if re.search(r"\bpub\s+(?:struct|enum|union|type|trait)\s+\$", it.text) else ""
                         defining[(m.crate.dir, it.name)] = vis
+        changed = True
+        while changed:
+            changed = False
+            for m in self.mods:
+                for it in m.items:
+                    if it.kind == "macro_rules" and it.name and (m.crate.dir, it.name) not in defining:
+                        for mm in re.finditer(r"([A-Za-z_]\w*)!\s*[({\[]\s*\$\s*[A-Za-z_]", it.text):
+                            if (m.crate.dir, mm.group(1)) in defining:
+                                defining[(m.crate.dir, it.name)] = defining[(m.crate.dir, mm.group(1))]
+                                changed = True
+                                break
         for m in self.mods:
             for it in m.items:
                 if it.kind != "macro_call" or (m.crate.dir, it.macro_name) not in defining:

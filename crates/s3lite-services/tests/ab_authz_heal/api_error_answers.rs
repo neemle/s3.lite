@@ -5,8 +5,9 @@ use s3lite_service_core::cmd::to_api_error;
 use s3lite_service_core::cmd::api_errors::{get_api_error, get_api_error_response};
 use s3lite_service_core::cmd::batch_types::BatchReplicationJobError;
 use s3lite_types::cmd::{
-    BackendDown, InvalidRange, NotImplemented, complete_multipart_checksum_mismatch,
-    complete_multipart_checksum_type_mismatch, missing_part_checksum,
+    BackendDown, BucketNotFound, InvalidRange, NotImplemented,
+    complete_multipart_checksum_mismatch, complete_multipart_checksum_type_mismatch,
+    missing_part_checksum,
 };
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

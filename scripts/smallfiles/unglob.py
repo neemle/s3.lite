@@ -258,7 +258,7 @@ class Tool:
             out.append(list(ent.ext))
         if ent.kind in ("def", "mod"):
             for hop, uvis in ent.chain:
-                if uvis == "" or (ent.kind == "def" and ent.name != name):
+                if uvis == "":
                     continue
                 if scope is not None and not hop.descends_from(scope):
                     continue
@@ -268,7 +268,7 @@ class Tool:
                     continue
                 if not same and uvis != "pub":
                     continue
-                out.append(path_of(x, hop) + [name])
+                out.append(path_of(x, hop) + [ent.name if ent.kind == "def" and ent.name != name else name])
         out += late
         if not out and ent.kind == "def" and scope is not None:
             out.append(path_of(x, ent.mod) + [ent.name])

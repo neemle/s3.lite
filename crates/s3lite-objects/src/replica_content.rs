@@ -16,8 +16,8 @@ use s3lite_service_core::cmd::{
 };
 use s3lite_service_core::cmd::hub_ports::ReplicationStatsUpdates;
 use s3lite_types::cmd::{
-    FileInfo, ObjectInfo, ObjectPartInfo, is_err_method_not_allowed, is_err_object_not_found,
-    is_err_version_not_found,
+    FileInfo, ObjectInfo, ObjectLocked, ObjectPartInfo, is_err_method_not_allowed,
+    is_err_object_not_found, is_err_version_not_found,
 };
 use s3lite_types::domain::types::hasher;
 use s3lite_types::reloc::readers::GetObjectReader;

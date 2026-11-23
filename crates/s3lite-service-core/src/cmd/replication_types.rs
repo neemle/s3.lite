@@ -13,7 +13,10 @@ use s3lite_host_ports::host::HostPorts;
 use s3lite_kernel::domain::kernel::metaprefix::has_internal_prefix;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_types::cmd::{EndpointsListExt, HTTPRangeSpecMethods, ObjectInfo, ObjectPartInfo, endpoint};
+use s3lite_types::cmd::{
+    BucketReplicationConfigNotFound, EndpointsListExt, HTTPRangeSpecMethods, ObjectInfo,
+    ObjectPartInfo, endpoint,
+};
 use s3lite_types::domain::types::last_minute::LastMinuteLatency;
 use s3lite_types::reloc::api_errors::APIError;
 use s3lite_types::reloc::readers::GetObjectReader;

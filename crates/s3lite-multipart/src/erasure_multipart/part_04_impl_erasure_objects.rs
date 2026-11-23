@@ -27,7 +27,10 @@ use s3lite_service_core::cmd::hub_ports::{
     ReplicationStatsReports,
 };
 use s3lite_service_core::cmd::logging::bug_log_if;
-use s3lite_types::cmd::{FileInfo, HTTPRangeSpecMethods, MultipartInfo, ObjectPartInfo, PartInfo, to_object_err};
+use s3lite_types::cmd::{
+    FileInfo, HTTPRangeSpecMethods, IncompleteBody, InvalidArgument, MultipartInfo, ObjectPartInfo,
+    PartInfo, to_object_err,
+};
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::typed_errors::{PeerError, RequestError};
 use s3lite_types::reloc::api_errors::TamperError;

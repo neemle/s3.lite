@@ -14,7 +14,7 @@ use s3lite_service_core::cmd::{BucketReplicationSources, buckets};
 use s3lite_service_core::cmd::bucket_metadata_loading::lock_bucket_metadata;
 use s3lite_service_core::cmd::hub_ports::PoolsMaintenance;
 use s3lite_service_core::cmd::logging::{healing_log_once_if, s3_log_if};
-use s3lite_types::cmd::{BucketInfo, ObjectInfo, is_err_bucket_not_found, to_object_err};
+use s3lite_types::cmd::{BucketInfo, BucketNameInvalid, ObjectInfo, is_err_bucket_not_found, to_object_err};
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::erasure_errors::ErasureError;

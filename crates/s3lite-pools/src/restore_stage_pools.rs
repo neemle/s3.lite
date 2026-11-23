@@ -13,7 +13,7 @@ use s3lite_restore::restore_stage::{
     restore_owner_resource,
 };
 use s3lite_service_core::cmd::{ObjRef, native_restore_available};
-use s3lite_types::cmd::{OperationTimedOut, is_err_object_not_found};
+use s3lite_types::cmd::{OperationTimedOut, VersionNotFound, is_err_object_not_found};
 use s3lite_types::cmd::restore_attempt::{
     RESTORE_RESET_ATTEMPT_TIMEOUT, RestoreError, RestoreResetError, restore_version_id,
 };

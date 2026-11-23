@@ -11,8 +11,9 @@ use s3lite_service_core::cmd::{ObjectDeleter, PoolObjInfo, lookup, refuse_locked
 use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, PoolDeleteAllVersions, PoolInventory};
 use s3lite_sets::erasure_sets::ErasureSets;
 use s3lite_types::cmd::{
-    InsufficientReadQuorum, InsufficientWriteQuorum, ObjectInfo, PreConditionFailed,
-    RQ_INCONSISTENT_META, is_err_method_not_allowed, is_err_object_not_found, is_err_read_quorum,
+    DataMovementOverwriteErr, InsufficientReadQuorum, InsufficientWriteQuorum, ObjectInfo,
+    ObjectNotFound, PreConditionFailed, RQ_INCONSISTENT_META, VersionNotFound,
+    is_err_method_not_allowed, is_err_object_not_found, is_err_read_quorum,
     is_err_version_not_found, object_info_of_err,
 };
 use s3lite_types::reloc::usage::ObjectToDelete;

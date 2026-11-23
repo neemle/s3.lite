@@ -3,6 +3,7 @@ use s3lite_service_core::cmd::{
     BucketQuotaQueries, BucketVersioningQueries, buckets,
 };
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports};
+use s3lite_types::cmd::InvalidVersionID;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

@@ -21,7 +21,10 @@ use s3lite_replication::ActiveWorkerStatUpdate;
 use s3lite_service_core::cmd::{BUCKET_VERSIONING_CONFIG, BucketConfigUpdates, buckets};
 use s3lite_service_core::cmd::auth_types::ReqHead;
 use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, ReplicationStatsUpdates};
-use s3lite_types::cmd::{HTTPRangeSpecMethods, NotImplemented, ObjectInfo, TransitionedObject};
+use s3lite_types::cmd::{
+    HTTPRangeSpecMethods, InvalidArgument, InvalidVersionID, NotImplemented, ObjectInfo,
+    TransitionedObject,
+};
 use s3lite_ctx::Ctx;
 use s3lite_services::internal::bucket::lifecycle;
 use s3lite_services::internal::bucket::object::lock;

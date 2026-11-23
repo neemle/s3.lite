@@ -19,7 +19,10 @@ use s3lite_ports::ports::storage::{RenameMove, StorageAPI, StoragePath};
 use s3lite_service_core::cmd::{BucketMetadataRegistry, ObjRef};
 use s3lite_service_core::cmd::hub_ports::NotificationTargets;
 use s3lite_service_core::cmd::logging::storage_log_if;
-use s3lite_types::cmd::{FileInfo, HTTPRangeSpecMethods, RawFileInfo, RenameOptions, XlMetaV2, to_object_err};
+use s3lite_types::cmd::{
+    FileInfo, HTTPRangeSpecMethods, InvalidObjectState, RawFileInfo, RenameOptions, XlMetaV2,
+    to_object_err,
+};
 use s3lite_types::cmd::restore_attempt::RestoreError;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::erasure_errors::ErasureError;

@@ -24,7 +24,10 @@ use s3lite_service_core::cmd::{
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports, TierConfigEditing, TierLookup};
 use s3lite_service_core::cmd::logging::batch_log_if;
 use s3lite_service_core::cmd::pools_types::DeleteAllError;
-use s3lite_types::cmd::{ObjectInfo, is_err_method_not_allowed, is_err_object_not_found, is_err_version_not_found};
+use s3lite_types::cmd::{
+    ObjectInfo, ObjectLocked, is_err_method_not_allowed, is_err_object_not_found,
+    is_err_version_not_found,
+};
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

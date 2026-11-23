@@ -38,7 +38,7 @@ use s3lite_service_core::cmd::hub_ports::{
     Jentry, LifecycleSysHandle, ReplicationStatsReports, ReplicationStatsUpdates,
     TransitionStateHandle,
 };
-use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo, TransitionedObject};
+use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo, ObjectNotFound, TransitionedObject};
 use s3lite_services::internal::bucket::lifecycle;
 use s3lite_testkit::services_server::TestServer;
 use s3lite_time::Timestamp;

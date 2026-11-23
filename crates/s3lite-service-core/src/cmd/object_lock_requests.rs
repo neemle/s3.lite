@@ -17,6 +17,7 @@ use s3lite_kernel::domain::kernel::objnames::is_dir_object;
 use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
 use s3lite_ports::hubs::iam::RequestAuthorizer;
 use s3lite_ports::ports::tier::WarmBackend;
+use s3lite_types::cmd::{MethodNotAllowed, ObjectLocked};
 use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_INVALID_BUCKET_OBJECT_LOCK_CONFIGURATION, ERR_OBJECT_LOCKED};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

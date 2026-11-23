@@ -17,7 +17,7 @@ use s3lite_service_core::cmd::{
     new_encrypt_reader, rotate_key_with_target_with,
 };
 use s3lite_service_core::cmd::hub_ports::{BatchRotatePools, PoolsHandle, TierLookup};
-use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::cmd::{ObjectInfo, ObjectLocked};
 use s3lite_types::reloc::readers::{GetObjectReader, new_put_obj_reader};
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;

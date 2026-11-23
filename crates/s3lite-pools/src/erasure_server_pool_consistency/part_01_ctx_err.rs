@@ -10,8 +10,9 @@ use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_service_core::cmd::{PoolObjInfo, lookup};
 use s3lite_service_core::cmd::hub_ports::TierConfigEditing;
 use s3lite_types::cmd::{
-    FileInfo, ObjectInfo, PreConditionFailed, is_err_method_not_allowed, is_err_object_not_found,
-    is_err_version_not_found, object_info_of_err, to_object_err,
+    DataMovementOverwriteErr, FileInfo, ObjectInfo, ObjectNotFound, PreConditionFailed,
+    VersionNotFound, is_err_method_not_allowed, is_err_object_not_found, is_err_version_not_found,
+    object_info_of_err, to_object_err,
 };
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::typed_errors::RequestError;

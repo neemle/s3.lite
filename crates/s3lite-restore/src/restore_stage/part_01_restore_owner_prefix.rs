@@ -16,7 +16,7 @@ use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{BucketMetadataRegistry, HostDecrypter};
 use s3lite_service_core::cmd::hub_ports::PoolsMaintenance;
-use s3lite_types::cmd::{CHECK_PART_SUCCESS, FileInfo, XlMetaV2, to_object_err};
+use s3lite_types::cmd::{CHECK_PART_SUCCESS, FileInfo, IncompleteBody, InvalidObjectState, XlMetaV2, to_object_err};
 use s3lite_types::cmd::restore_attempt::{RestoreAttempt, restore_version_id};
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::erasure_errors::ErasureError;

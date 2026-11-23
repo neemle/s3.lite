@@ -21,8 +21,8 @@ use s3lite_service_core::cmd::{
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports};
 use s3lite_service_core::cmd::logging::bug_log_if;
 use s3lite_types::cmd::{
-    DeleteOptions, FileInfo, ObjectInfo, ObjectPartInfo, RenameOptions, new_file_info,
-    to_object_err,
+    DeleteOptions, FileInfo, IncompleteBody, ObjectInfo, ObjectPartInfo, RenameOptions,
+    new_file_info, to_object_err,
 };
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::erasure_errors::ErasureError;

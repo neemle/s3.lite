@@ -19,7 +19,7 @@ use s3lite_service_core::cmd::{
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports};
 use s3lite_service_core::cmd::pools_types::LifecycleError;
 use s3lite_service_core::cmd::replication_types::get_replication_config;
-use s3lite_types::cmd::{FileInfo, ObjectInfo, XlMetaV2ShallowVersion, merge_xlv2_versions};
+use s3lite_types::cmd::{BucketLifecycleNotFound, FileInfo, ObjectInfo, XlMetaV2ShallowVersion, merge_xlv2_versions};
 use s3lite_types::domain::types::erasure_errors::ErasureError;
 use s3lite_types::reloc::replication::{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP, OBJECT_LOCK_RETENTION_TIMESTAMP};
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;

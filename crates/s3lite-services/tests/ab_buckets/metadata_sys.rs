@@ -43,6 +43,10 @@ use s3lite_service_core::cmd::hub_ports::{
     ReplicationStatsReports, ReplicationStatsUpdates, SiteReplicationStartup, TierConfigEditing,
     TierConfigReloading,
 };
+use s3lite_types::cmd::{
+    BucketLifecycleNotFound, BucketNotFound, BucketObjectLockConfigNotFound, BucketPolicyNotFound,
+    BucketReplicationConfigNotFound, BucketSSEConfigNotFound, BucketTaggingNotFound,
+};
 use s3lite_ctx::Ctx;
 use s3lite_services::s3_client::pkg::set;
 use s3lite_testkit::services_server::TestServer;

@@ -26,7 +26,7 @@ use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsRe
 use s3lite_service_core::cmd::pools_types::DeleteAllError;
 use s3lite_types::cmd::{
     DeleteOptions, EndpointsListExt, FileInfo, InsufficientWriteQuorum, NoDecrypter, ObjectInfo,
-    RawFileInfo, XlMetaV2, is_err_read_quorum, to_object_err,
+    ObjectLocked, RawFileInfo, XlMetaV2, is_err_read_quorum, to_object_err,
 };
 use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;

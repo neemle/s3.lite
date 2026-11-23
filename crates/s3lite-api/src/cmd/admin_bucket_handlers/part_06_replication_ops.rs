@@ -22,7 +22,10 @@ use s3lite_services::cmd::{
     load_bucket_resync_metadata, object_err_view, rt, to_api_error,
     validate_replication_destination,
 };
-use s3lite_types::cmd::{HTTPRangeSpecMethods, RemoteTargetConnectionErr, is_replication_permission_check};
+use s3lite_types::cmd::{
+    HTTPRangeSpecMethods, InvalidArgument, RemoteTargetConnectionErr,
+    is_replication_permission_check,
+};
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use s3lite_types::reloc::api_errors::{
     ERROR_CODES, ERR_BAD_REQUEST, ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE,

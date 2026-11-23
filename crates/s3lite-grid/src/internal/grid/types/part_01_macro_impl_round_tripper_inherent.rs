@@ -9,8 +9,8 @@ use crate::internal::grid::types::part_02_new_json_pool::{
 };
 use s3lite_types::cmd::byte_pool::{MAX_BUFFER_SIZE, get_byte_buffer, get_byte_buffer_cap, put_byte_buffer};
 use base64::Engine as _;
-use s3lite_urlkit::escape::s3_escape as url_QueryEscape;
-use s3lite_urlkit::values::Values as url_Values;
+use s3lite_urlkit::Values as url_Values;
+use s3lite_urlkit::s3_escape as url_QueryEscape;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};

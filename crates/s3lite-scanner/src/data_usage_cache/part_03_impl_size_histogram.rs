@@ -3,6 +3,7 @@ use s3lite_ctx::Ctx;
 use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{ObjectDeleter, buckets};
+use s3lite_types::cmd::{BucketNotFound, ObjectNotFound};
 use s3lite_types::reloc::usage_cache::{AllTierStats, DataUsageCache, new_all_tier_stats};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

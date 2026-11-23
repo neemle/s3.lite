@@ -13,7 +13,10 @@ use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::clone_mss;
 use s3lite_service_core::cmd::hub_ports::{ClusterStorageInfo, PoolInventory};
 use s3lite_service_core::cmd::logging::{healing_log_if, storage_log_if};
-use s3lite_types::cmd::{FileInfo, HTTPRangeSpecMethods, ObjectInfo, is_err_object_not_found, is_err_version_not_found};
+use s3lite_types::cmd::{
+    DataMovementOverwriteErr, FileInfo, HTTPRangeSpecMethods, ObjectInfo, is_err_object_not_found,
+    is_err_version_not_found,
+};
 use s3lite_types::reloc::erasure::{HealthOptions, HealthResult, HealthResultESHealth};
 use s3lite_types::reloc::locking::LockContext;
 use base64::Engine as _;

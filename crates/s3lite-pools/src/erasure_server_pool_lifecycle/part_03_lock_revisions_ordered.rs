@@ -21,7 +21,10 @@ use s3lite_service_core::cmd::hub_ports::{
     ReplicationStatsUpdates,
 };
 use s3lite_service_core::cmd::pools_types::LifecycleError;
-use s3lite_types::cmd::{EndpointsListExt, InsufficientWriteQuorum, ObjectInfo, is_err_read_quorum};
+use s3lite_types::cmd::{
+    EndpointsListExt, InsufficientWriteQuorum, ObjectInfo, ObjectNotFound, VersionNotFound,
+    is_err_read_quorum,
+};
 use s3lite_types::reloc::replication::{replication_statuses_map, version_purge_statuses_map};
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;

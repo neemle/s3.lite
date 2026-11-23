@@ -7,10 +7,21 @@ use s3lite_service_core::cmd::{BucketMetadataError, EncryptionError, to_api_erro
 use s3lite_service_core::cmd::batch_types::BatchError;
 use s3lite_service_core::cmd::pools_types::{LifecycleError, MultipartListingError};
 use s3lite_types::cmd::{
-    BackendDown, InsufficientReadQuorum, InsufficientWriteQuorum, InvalidPart, InvalidUploadID,
-    InvalidUploadIDKeyCombination, MalformedUploadID, MultipartChecksumError, NotImplemented,
-    OperationTimedOut, PartTooBig, PartTooSmall, PreConditionFailed, RemoteTargetConnectionErr,
-    SignatureDoesNotMatch, SlowDown, StorageFull, UnsupportedMetadata,
+    AllAccessDisabled, BackendDown, BucketAlreadyExists, BucketAlreadyOwnedByYou, BucketExists,
+    BucketLifecycleNotFound, BucketNameInvalid, BucketNotEmpty, BucketNotFound,
+    BucketObjectLockConfigNotFound, BucketPolicyNotFound, BucketQuotaConfigNotFound,
+    BucketQuotaExceeded, BucketRemoteAlreadyExists, BucketRemoteArnInvalid,
+    BucketRemoteArnTypeInvalid, BucketRemoteDestinationNotFound, BucketRemoteLabelInUse,
+    BucketRemoteRemoveDisallowed, BucketRemoteTargetNotFound, BucketRemoteTargetNotVersioned,
+    BucketReplicationConfigNotFound, BucketReplicationSourceNotVersioned, BucketSSEConfigNotFound,
+    BucketTaggingNotFound, IncompleteBody, InsufficientReadQuorum, InsufficientWriteQuorum,
+    InvalidObjectState, InvalidPart, InvalidUploadID, InvalidUploadIDKeyCombination,
+    InvalidVersionID, MalformedUploadID, MethodNotAllowed, MultipartChecksumError, NotImplemented,
+    ObjectAlreadyExists, ObjectExistsAsDirectory, ObjectLocked, ObjectNameInvalid,
+    ObjectNamePrefixAsSlash, ObjectNameTooLong, ObjectNotFound, OperationTimedOut, PartTooBig,
+    PartTooSmall, PreConditionFailed, PrefixAccessDenied, RemoteTargetConnectionErr,
+    SignatureDoesNotMatch, SlowDown, StorageFull, TransitionStorageClassNotFound,
+    UnsupportedMetadata, VersionNotFound,
 };
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::api_errors::TamperError;

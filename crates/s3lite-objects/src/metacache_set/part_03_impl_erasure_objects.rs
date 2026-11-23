@@ -11,7 +11,7 @@ use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::{StorageAPI, StoragePath, VersionLoc};
 use s3lite_service_core::cmd::{BucketMetadataStore, context_canceled, internal_log_if, metacache_peer};
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, PeerDirectory, RemoteTargetAdministration};
-use s3lite_types::cmd::{DiskInfo, FileInfo, InsufficientReadQuorum, to_object_err};
+use s3lite_types::cmd::{DiskInfo, FileInfo, InsufficientReadQuorum, ObjectNotFound, to_object_err};
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use base64::Engine as _;

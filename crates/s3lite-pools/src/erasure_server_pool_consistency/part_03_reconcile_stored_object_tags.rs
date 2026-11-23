@@ -10,8 +10,8 @@ use s3lite_service_core::cmd::{ObjectDeleter, PoolObjInfo, batch, lookup, refuse
 use s3lite_service_core::cmd::hub_ports::PoolDecommissionControl;
 use s3lite_service_core::cmd::pools_types::LifecycleError;
 use s3lite_types::cmd::{
-    InsufficientWriteQuorum, ObjectInfo, PreConditionFailed, is_err_object_not_found,
-    is_err_read_quorum, is_err_version_not_found, to_object_err,
+    InsufficientWriteQuorum, ObjectInfo, PreConditionFailed, VersionNotFound,
+    is_err_object_not_found, is_err_read_quorum, is_err_version_not_found, to_object_err,
 };
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::typed_errors::RequestError;

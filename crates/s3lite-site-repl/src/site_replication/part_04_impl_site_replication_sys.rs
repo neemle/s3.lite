@@ -38,7 +38,7 @@ use s3lite_service_core::cmd::site_replication_types::{
     ERR_SR_NOT_ENABLED, SrDeps, SrState, enable_peer_bucket_versioning, site_url_host,
     time_is_zero, wrap_sr_err, xml_marshal,
 };
-use s3lite_types::cmd::endpoint;
+use s3lite_types::cmd::{BucketAlreadyExists, BucketExists, BucketReplicationConfigNotFound, endpoint};
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -23,8 +23,9 @@ use s3lite_service_core::cmd::hub_ports::{
 };
 use s3lite_service_core::cmd::logging::storage_log_once_if;
 use s3lite_types::cmd::{
-    ListMultipartsInfo, ListObjectsInfo, MultipartInfo, NewMultipartUploadResult, ObjectInfo,
-    is_err_bucket_not_found, object_info_of_err, to_object_err,
+    DataMovementOverwriteErr, ListMultipartsInfo, ListObjectsInfo, MultipartInfo,
+    NewMultipartUploadResult, ObjectInfo, is_err_bucket_not_found, object_info_of_err,
+    to_object_err,
 };
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use s3lite_types::reloc::ilm::LC_EVENT_SRC_S3_LIST_OBJECTS;

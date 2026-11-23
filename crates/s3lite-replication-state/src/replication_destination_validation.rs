@@ -11,7 +11,10 @@ use s3lite_service_core::cmd::hub_ports::{
     ReplicationStatsReports,
 };
 use s3lite_service_core::cmd::replication_types::{TargetClient, ValidateReplicationDestinationOptions};
-use s3lite_types::cmd::{BucketRemoteIdenticalToSource, HTTPRangeSpecMethods, endpoint};
+use s3lite_types::cmd::{
+    BucketRemoteArnTypeInvalid, BucketRemoteIdenticalToSource, BucketRemoteTargetNotFound,
+    HTTPRangeSpecMethods, endpoint,
+};
 use s3lite_types::reloc::api_errors::{
     APIError, ERROR_CODES, ERR_BUCKET_REMOTE_ARN_INVALID, ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE,
     ERR_REMOTE_DESTINATION_NOT_FOUND_ERROR, ERR_REPLICATION_DESTINATION_MISSING_LOCK,

@@ -9,8 +9,11 @@ use s3lite_service_core::cmd::{
 };
 use s3lite_service_core::cmd::auth_types::ReqHead;
 use s3lite_types::cmd::{
-    BackendDown, InsufficientReadQuorum, InsufficientWriteQuorum, InvalidPart, InvalidRange,
-    InvalidUploadID, PartTooSmall, PreConditionFailed, ReplicationPermissionCheck,
+    BackendDown, BucketAlreadyOwnedByYou, BucketLifecycleNotFound, BucketNameInvalid,
+    BucketNotEmpty, BucketNotFound, BucketPolicyNotFound, InsufficientReadQuorum,
+    InsufficientWriteQuorum, InvalidPart, InvalidRange, InvalidUploadID, ObjectNameInvalid,
+    ObjectNotFound, PartTooSmall, PreConditionFailed, PrefixAccessDenied,
+    ReplicationPermissionCheck,
 };
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

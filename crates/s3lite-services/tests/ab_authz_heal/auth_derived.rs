@@ -23,6 +23,7 @@ use s3lite_service_core::cmd::hub_ports::ReplicationStatsUpdates;
 use s3lite_service_core::cmd::iam_support::SESSION_POLICY_NAME_EXTRACTED;
 use s3lite_service_core::cmd::request_auth_types::get_claims_from_token_with_secret_with;
 use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
+use s3lite_types::cmd::ObjectNotFound;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -29,7 +29,7 @@ use s3lite_service_core::cmd::replication_types::{
     RESYNC_CANCELED, RESYNC_COMPLETED, RESYNC_FAILED, RESYNC_PENDING, RESYNC_STARTED, ResyncOpts,
     ResyncStatusType, TargetClient, TargetReplicationResyncStatus, get_replication_config,
 };
-use s3lite_types::cmd::{ObjectInfo, ReplicateObjectInfo};
+use s3lite_types::cmd::{BucketReplicationConfigNotFound, ObjectInfo, ReplicateObjectInfo};
 use s3lite_types::reloc::usage::{DeleteMarkerMTime, DeletedObject};
 use s3lite_types::reloc::usage_cache::ReplicationConfig;
 use base64::Engine as _;

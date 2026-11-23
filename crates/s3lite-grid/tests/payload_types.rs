@@ -8,8 +8,8 @@ use s3lite_grid::internal::grid::{
 };
 use s3lite_grid::internal::grid::handlers::RoundTripper;
 use base64::Engine as _;
-use s3lite_urlkit::escape::s3_escape as url_QueryEscape;
-use s3lite_urlkit::values::Values as url_Values;
+use s3lite_urlkit::Values as url_Values;
+use s3lite_urlkit::s3_escape as url_QueryEscape;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;

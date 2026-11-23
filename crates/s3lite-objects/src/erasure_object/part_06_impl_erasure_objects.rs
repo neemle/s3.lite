@@ -31,7 +31,7 @@ use s3lite_service_core::cmd::heal_types::PartialOperation;
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, PoolsMaintenance, ReplicationStatsReports};
 use s3lite_service_core::cmd::logging::bug_log_if;
 use s3lite_types::cmd::{
-    FileInfo, HTTPRangeSpecMethods, ObjectInfo, ObjectPartInfo, PreConditionFailed,
+    FileInfo, HTTPRangeSpecMethods, IncompleteBody, ObjectInfo, ObjectPartInfo, PreConditionFailed,
     is_err_object_not_found, is_err_version_not_found, new_file_info, to_object_err,
 };
 use s3lite_types::cmd::storage_errors::StorageError;

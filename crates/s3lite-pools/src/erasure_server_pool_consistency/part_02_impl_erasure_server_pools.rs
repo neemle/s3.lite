@@ -28,8 +28,8 @@ use s3lite_service_core::cmd::hub_ports::{
 };
 use s3lite_service_core::cmd::replication_types::get_replication_config;
 use s3lite_types::cmd::{
-    FileInfo, ObjectInfo, PreConditionFailed, is_err_object_not_found, is_err_version_not_found,
-    with_object_info,
+    FileInfo, MethodNotAllowed, ObjectInfo, ObjectNotFound, PreConditionFailed, VersionNotFound,
+    is_err_object_not_found, is_err_version_not_found, with_object_info,
 };
 use s3lite_types::reloc::ilm::{LC_EVENT_SRC_DECOM, LC_EVENT_SRC_NONE, LcEventSrc, new_lifecycle_audit_event};
 use s3lite_types::reloc::replication::{

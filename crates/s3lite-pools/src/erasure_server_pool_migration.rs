@@ -27,9 +27,9 @@ use s3lite_service_core::cmd::{
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports};
 use s3lite_service_core::cmd::replication_types::get_replication_config;
 use s3lite_types::cmd::{
-    CompletePart, FileInfo, ObjectInfo, ObjectPartInfo, PartInfo, XL_STORAGE_FORMAT_FILE_V1,
-    get_all_file_info_versions, is_data_movement_over_write_err, is_err_object_not_found,
-    is_err_version_not_found, to_object_err,
+    BucketLifecycleNotFound, CompletePart, FileInfo, ObjectInfo, ObjectPartInfo, PartInfo,
+    XL_STORAGE_FORMAT_FILE_V1, get_all_file_info_versions, is_data_movement_over_write_err,
+    is_err_object_not_found, is_err_version_not_found, to_object_err,
 };
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::erasure_errors::ErasureError;

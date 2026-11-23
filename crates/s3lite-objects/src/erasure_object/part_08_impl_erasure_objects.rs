@@ -24,8 +24,9 @@ use s3lite_service_core::cmd::hub_ports::{
 use s3lite_service_core::cmd::pools_types::LifecycleError;
 use s3lite_service_core::cmd::replication_types::get_replication_config;
 use s3lite_types::cmd::{
-    FileInfo, InsufficientReadQuorum, InsufficientWriteQuorum, ObjectInfo, is_err_object_not_found,
-    is_err_version_not_found, to_object_err,
+    BucketLifecycleNotFound, FileInfo, InsufficientReadQuorum, InsufficientWriteQuorum, ObjectInfo,
+    ObjectNotFound, VersionNotFound, is_err_object_not_found, is_err_version_not_found,
+    to_object_err,
 };
 use s3lite_types::reloc::misc::must_get_uuid;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;

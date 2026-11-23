@@ -27,7 +27,10 @@ use s3lite_service_core::cmd::hub_ports::{
 };
 use s3lite_service_core::cmd::logging::{repl_log_if, repl_log_once_if};
 use s3lite_service_core::cmd::replication_types::get_crc_meta;
-use s3lite_types::cmd::{DeleteOptions, ObjectInfo, is_err_method_not_allowed, object_info_of_err, os_is_not_exist};
+use s3lite_types::cmd::{
+    DeleteOptions, MethodNotAllowed, ObjectInfo, is_err_method_not_allowed, object_info_of_err,
+    os_is_not_exist,
+};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

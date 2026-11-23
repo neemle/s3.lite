@@ -13,7 +13,11 @@ use s3lite_services::cmd::{
     BucketMetadata, BucketReplicationSources, OBJECT_LOCK_CONFIG, PoolDecommissionControl,
     SrDepsPorts, canonical_bucket_policy, config, export_error, local_cors_updated_at,
 };
-use s3lite_types::cmd::EndpointsListExt;
+use s3lite_types::cmd::{
+    BucketLifecycleNotFound, BucketObjectLockConfigNotFound, BucketPolicyNotFound,
+    BucketReplicationConfigNotFound, BucketSSEConfigNotFound, BucketTaggingNotFound,
+    EndpointsListExt,
+};
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

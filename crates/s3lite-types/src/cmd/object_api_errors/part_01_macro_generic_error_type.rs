@@ -2,7 +2,10 @@
 use anyhow::anyhow;
 use crate::cmd::httprange::HTTPRangeSpecMethods;
 use crate::cmd::object_api_datatypes::ObjectInfo;
-use crate::cmd::object_api_errors::part_02_generic_error_type::InvalidUploadID;
+use crate::cmd::object_api_errors::part_02_generic_error_type::{
+    BucketExists, IncompleteBody, InvalidUploadID, MethodNotAllowed, ObjectExistsAsDirectory,
+    ObjectNameInvalid, ObjectTooLarge, ObjectTooSmall, PrefixAccessDenied,
+};
 use crate::cmd::storage_errors::StorageError;
 use crate::domain::types::erasure_errors::ErasureError;
 use crate::domain::types::typed_errors::{PeerError, RequestError};

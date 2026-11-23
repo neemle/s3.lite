@@ -26,8 +26,8 @@ use s3lite_service_core::cmd::pools_types::BG_HEALING_UUID;
 use s3lite_service_core::cmd::replication_types::get_replication_config;
 use s3lite_sets::{HealingTrackerPersist, SharedHealingTracker};
 use s3lite_types::cmd::{
-    DiskInfoOptions, FileInfo, HTTPRangeSpecMethods, is_err_object_not_found,
-    is_err_version_not_found,
+    BucketLifecycleNotFound, DiskInfoOptions, FileInfo, HTTPRangeSpecMethods,
+    is_err_object_not_found, is_err_version_not_found,
 };
 use s3lite_types::domain::types::typed_errors::PeerError;
 use s3lite_types::reloc::ilm::{LC_EVENT_SRC_HEAL, new_lifecycle_audit_event};

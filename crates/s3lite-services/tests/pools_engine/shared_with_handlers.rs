@@ -12,7 +12,7 @@ use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{BucketMetadataRegistry, COMMIT_ID, RELEASE_TAG, SRV_UA_NAME, ZipOut, batch};
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, TierLookup};
-use s3lite_types::cmd::{EndpointsListExt, InsufficientWriteQuorum};
+use s3lite_types::cmd::{EndpointsListExt, InsufficientWriteQuorum, InvalidArgument};
 use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

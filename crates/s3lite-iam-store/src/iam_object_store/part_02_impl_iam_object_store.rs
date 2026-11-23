@@ -16,7 +16,7 @@ use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::{delete_config, read_config_with_metadata, save_config};
 use s3lite_service_core::cmd::hub_ports::{IamAccountPeerBroadcast, IamPeerBroadcast, KmsAccess};
 use s3lite_service_core::cmd::iam_types::{decrypt_data_with, extract_jwt_claims};
-use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::cmd::{ObjectInfo, ObjectNameInvalid};
 use s3lite_types::domain::types::typed_errors::IamError;
 use s3lite_types::reloc::iam::{
     GroupInfo, IAMUserType, IAM_CONFIG_GROUPS_PREFIX, IAM_CONFIG_POLICIES_PREFIX, IamRevisionIndex,

@@ -5,7 +5,7 @@ use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::{ListObjectsArgs, ListObjectsV2Args, ListVersionsArgs, ObjectLayer, ObjectRef};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{BucketMetadataRegistry, ObjectDeleter, ObjectIO, buckets};
-use s3lite_types::cmd::{HTTPRangeSpec, HTTPRangeSpecMethods, is_err_object_not_found};
+use s3lite_types::cmd::{BucketNotEmpty, BucketNotFound, HTTPRangeSpec, HTTPRangeSpecMethods, is_err_object_not_found};
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use s3lite_types::reloc::usage::{ObjectToDelete, ObjectV};
 use base64::Engine as _;

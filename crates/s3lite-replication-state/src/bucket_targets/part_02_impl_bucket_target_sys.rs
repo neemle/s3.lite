@@ -14,7 +14,10 @@ use s3lite_service_core::cmd::hub_ports::{
     ReplicationStatsUpdates,
 };
 use s3lite_service_core::cmd::replication_types::{EpHealth, TargetClient};
-use s3lite_types::cmd::RemoteTargetConnectionErr;
+use s3lite_types::cmd::{
+    BucketRemoteAlreadyExists, BucketRemoteArnTypeInvalid, BucketRemoteTargetNotFound,
+    BucketRemoteTargetNotVersioned, BucketReplicationSourceNotVersioned, RemoteTargetConnectionErr,
+};
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;
