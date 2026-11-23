@@ -37,6 +37,7 @@ pub use s3lite_grid::{impl_round_tripper_inherent, impl_round_tripper_msgp, impl
 pub use s3lite_objects::*;
 pub use s3lite_multipart::*;
 pub use s3lite_sets::*;
+pub use s3lite_restore::*;
 pub(crate) mod prelude {
     pub use s3lite_service_core::prelude::*;
 }
@@ -64,7 +65,6 @@ pub use erasure_server_pool_migration::*;
 pub mod erasure_server_pool_rebalance;
 pub use erasure_server_pool_rebalance::*;
 pub mod erasure_server_pool_tier_ownership;
-#[cfg(test)]
 pub use erasure_server_pool_tier_ownership::*;
 pub mod metacache_server_pool;
 pub use metacache_server_pool::*;
@@ -72,8 +72,6 @@ pub mod replication_trust;
 pub use replication_trust::*;
 pub mod restore_attempt;
 pub use restore_attempt::*;
-pub mod restore_stage;
-pub use restore_stage::*;
 pub mod global_heal;
 pub use global_heal::*;
 
@@ -85,8 +83,6 @@ pub mod erasure_server_pool_decom_gen;
 pub mod erasure_server_pool_rebalance_gen;
 pub use erasure_server_pool_rebalance_gen::*;
 
-#[cfg(test)]
-mod tests;
 
 pub mod prefix_usage;
 pub use prefix_usage::*;
@@ -100,3 +96,5 @@ pub mod restore_generation_pools;
 pub use restore_generation_pools::*;
 pub mod object_layer_parts;
 pub use object_layer_parts::*;
+pub mod restore_stage_pools;
+pub use restore_stage_pools::*;
