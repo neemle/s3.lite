@@ -4,6 +4,8 @@
 mod decoder;
 pub(crate) use decoder::*;
 mod errors;
+#[cfg(test)]
+pub(crate) use errors::*;
 pub(crate) mod scanner;
 mod scratch;
 #[cfg(test)]

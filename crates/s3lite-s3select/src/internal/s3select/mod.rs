@@ -10,6 +10,8 @@ pub(crate) mod sql;
 mod errors;
 pub(crate) use errors::*;
 mod comperr;
+#[cfg(test)]
+pub(crate) use comperr::*;
 pub(crate) mod xmldecode;
 mod bzip2pb;
 #[cfg(test)]
@@ -23,8 +25,12 @@ mod lz4frame;
 #[cfg(test)]
 use lz4frame::Lz4Reader;
 mod gzipreader;
+#[cfg(test)]
+pub(crate) use gzipreader::*;
 mod message;
 mod progress;
+#[cfg(test)]
+pub(crate) use progress::*;
 mod select;
 pub(crate) use select::*;
 

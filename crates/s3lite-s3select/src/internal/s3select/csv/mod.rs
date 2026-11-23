@@ -9,6 +9,8 @@ pub(crate) use reader::*;
 mod record;
 pub(crate) use record::*;
 mod recordtransform;
+#[cfg(test)]
+pub(crate) use recordtransform::*;
 
 #[cfg(test)]
 mod recordtransform_tests;
