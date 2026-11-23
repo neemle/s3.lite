@@ -33,12 +33,12 @@ async fn publish_metric(rt: HostPorts<'_>, channel: mpsc::Sender<MetricV2>, ctx:
 }
 
 // ReportMetrics reports serialized metrics to the channel passed for the metrics generated.
-pub fn report_metrics(app: &'static AppState, ctx: &Ctx, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> mpsc::Receiver<MetricV2> {
+pub fn report_metrics(host: HostPorts<'static>, ctx: &Ctx, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> mpsc::Receiver<MetricV2> {
     let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
     let (channel, receiver) = mpsc::channel::<MetricV2>(1);
     tokio::spawn(async move {
         // defer xioutil.SafeClose(ch) -- ch is dropped when this task ends
-        populate_and_publish(&metrics_groups, |metric: MetricV2| publish_metric(HostPorts::of(app), channel.clone(), ctx.clone(), metric)).await;
+        populate_and_publish(&metrics_groups, |metric: MetricV2| publish_metric(host, channel.clone(), ctx.clone(), metric)).await;
     });
     receiver
 }

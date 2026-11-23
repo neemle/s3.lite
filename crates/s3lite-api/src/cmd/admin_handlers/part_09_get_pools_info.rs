@@ -25,10 +25,10 @@ pub(crate) async fn get_pools_info(object_api: &Arc<dyn ObjectLayer>, ctx: &Ctx,
 }
 
 /// The erasure set of a drive, with the object counts and the usage of its data usage cache.
-async fn erasure_set_with_usage(pools: &ErasureServerPools, ctx: &Ctx, disk: &admin_types::Disk) -> admin_types::ErasureSetInfo {
+async fn erasure_set_with_usage(pools: &dyn ObjectLayer, ctx: &Ctx, disk: &admin_types::Disk) -> admin_types::ErasureSetInfo {
     let mut erasure_set = admin_types::ErasureSetInfo { id: disk.set_index, ..Default::default() };
     let mut cache = DataUsageCache::default();
-    let set = pools.server_pools[disk.pool_index as usize].sets[disk.set_index as usize].clone();
+    let set = pools.erasure_set(disk.pool_index as usize, disk.set_index as usize).expect("the erasure set of a drive of the server");
     // A set that has no data usage cache yet reports no usage.
     let _ = cache.load(&ctx.to_token(), set, DATA_USAGE_CACHE_NAME).await;
     let data_usage_info = cache.dui(DATA_USAGE_ROOT, &[]);
@@ -144,9 +144,9 @@ async fn all_server_properties(app: &'static AppState, ctx: &Ctx, host: Option<&
     servers
 }
 
-async fn kms_status_within_timeout(app: &'static AppState, ctx: &Ctx) -> Vec<admin_types::KMS> {
+async fn kms_status_within_timeout(host: HostPorts<'static>, ctx: &Ctx) -> Vec<admin_types::KMS> {
     let kms_ctx = ctx.with_timeout(OPERATION_TIMEOUT);
-    let kms_status = fetch_kms_status(HostPorts::of(app), &kms_ctx).await;
+    let kms_status = fetch_kms_status(host, &kms_ctx).await;
     kms_ctx.cancel();
     kms_status
 }
@@ -164,7 +164,7 @@ pub(crate) async fn get_server_info(app: &'static AppState, ctx: &Ctx, pools: bo
         Some(object_api) => ObjectLayerInfo::gather(ctx, &object_api, &servers, pools).await,
         None => ObjectLayerInfo::initializing(),
     };
-    let kms_status = kms_status_within_timeout(app, ctx).await;
+    let kms_status = kms_status_within_timeout(HostPorts::of(app), ctx).await;
     let services = admin_types::Services { ldap, logger: log, audit, notifications: notify_target, kms_status, ..Default::default() };
 
     admin_types::InfoMessage {

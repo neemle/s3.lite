@@ -123,7 +123,7 @@ fn call_head(target: &str) -> ReqHead {
 fn object_context(app: &AppState) -> Ctx {
     app.cells.cfg.site.write().region = "eu-west-1".to_string();
     let vars = HashMap::from([("bucket".to_string(), "photos".to_string()), ("object".to_string(), "%2Fdir%2Fmy%20key".to_string())]);
-    new_context(app, &Ctx::background(), &call_head("/photos/dir/my%20key?versionId=%20v1%20"), &vars, ("GetObject", "req-7"))
+    new_context(HostPorts::of(app), &Ctx::background(), &call_head("/photos/dir/my%20key?versionId=%20v1%20"), &vars, ("GetObject", "req-7"))
 }
 
 #[test]
@@ -148,13 +148,13 @@ fn the_context_of_a_call_carries_the_facts_of_its_connection_and_site() {
 #[test]
 fn a_call_without_route_variables_has_a_request_info_without_a_bucket_and_an_object() {
     let app = AppState::new();
-    let ctx = new_context(&app, &Ctx::background(), &call_head("/"), &HashMap::new(), ("ListBuckets", "req-8"));
+    let ctx = new_context(HostPorts::of(&app), &Ctx::background(), &call_head("/"), &HashMap::new(), ("ListBuckets", "req-8"));
     let info = logger::request_info(&ctx);
     assert_eq!((info.bucket_name.get().as_str(), info.object_name.get().as_str(), info.version_id.get().as_str()), ("", "", ""));
     assert_eq!(info.api, "ListBuckets");
     // An object name that cannot be unescaped stays as the route gave it.
     let vars = HashMap::from([("bucket".to_string(), "b".to_string()), ("object".to_string(), "bad%zz".to_string())]);
-    let ctx = new_context(&app, &Ctx::background(), &call_head("/b/bad%25zz"), &vars, ("GetObject", "req-9"));
+    let ctx = new_context(HostPorts::of(&app), &Ctx::background(), &call_head("/b/bad%25zz"), &vars, ("GetObject", "req-9"));
     assert_eq!(logger::request_info(&ctx).object_name.get(), "bad%zz");
 }
 
@@ -163,7 +163,7 @@ fn a_node_of_a_distributed_deployment_names_itself_as_the_host_of_a_call() {
     let app = AppState::new();
     app.cells.rt.is_dist_erasure.store(true, Ordering::SeqCst);
     *app.cells.rt.local_node_name.write() = "node-3:9000".to_string();
-    let ctx = new_context(&app, &Ctx::background(), &call_head("/"), &HashMap::new(), ("ListBuckets", "req-10"));
+    let ctx = new_context(HostPorts::of(&app), &Ctx::background(), &call_head("/"), &HashMap::new(), ("ListBuckets", "req-10"));
     assert_eq!(logger::request_info(&ctx).host, "node-3:9000");
 }
 

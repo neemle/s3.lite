@@ -118,9 +118,9 @@ impl<'a> ConfigApplier<'a> {
 
     pub async fn apply_logging(&self, apply_args: &ApplyArgs<'_>, sub_sys: &str) {
         match sub_sys {
-            config::LOGGER_WEBHOOK_SUB_SYS => apply_logger_webhook(self.app, apply_args).await,
-            config::AUDIT_WEBHOOK_SUB_SYS => apply_audit_webhook(self.app, apply_args).await,
-            _ => apply_audit_kafka(self.app, apply_args).await,
+            config::LOGGER_WEBHOOK_SUB_SYS => apply_logger_webhook(HostPorts::of(self.app), apply_args).await,
+            config::AUDIT_WEBHOOK_SUB_SYS => apply_audit_webhook(HostPorts::of(self.app), apply_args).await,
+            _ => apply_audit_kafka(HostPorts::of(self.app), apply_args).await,
         }
     }
 
@@ -372,7 +372,7 @@ impl<'a> ConfigApplier<'a> {
     }
 }
 
-pub async fn apply_logger_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
+pub async fn apply_logger_webhook(host: HostPorts<'_>, apply_args: &ApplyArgs<'_>) {
     let mut logger_cfg = match logger::lookup_config_for_sub_sys(apply_args.ctx, apply_args.server_config, config::LOGGER_WEBHOOK_SUB_SYS) {
         Ok(logger_config) => logger_config,
         Err(error) => {
@@ -380,12 +380,12 @@ pub async fn apply_logger_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
             Default::default()
         }
     };
-    let user_agent = get_user_agent(get_srv_mode(HostPorts::of(app)));
+    let user_agent = get_user_agent(get_srv_mode(host));
     for (_n, target) in logger_cfg.http.iter_mut() {
         if target.enabled {
             target.log_once_if = Some(config_log_once_console_fn());
             target.user_agent = user_agent.clone();
-            target.transport = Some(new_http_transport_with_client_certs(HostPorts::of(app), &target.client_cert, &target.client_key).await);
+            target.transport = Some(new_http_transport_with_client_certs(host, &target.client_cert, &target.client_key).await);
         }
     }
     // Webhook workers outlive the bounded configuration reload.
@@ -395,7 +395,7 @@ pub async fn apply_logger_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
     }
 }
 
-pub async fn apply_audit_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
+pub async fn apply_audit_webhook(host: HostPorts<'_>, apply_args: &ApplyArgs<'_>) {
     let mut logger_cfg = match logger::lookup_config_for_sub_sys(apply_args.ctx, apply_args.server_config, config::AUDIT_WEBHOOK_SUB_SYS) {
         Ok(logger_config) => logger_config,
         Err(error) => {
@@ -403,12 +403,12 @@ pub async fn apply_audit_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
             Default::default()
         }
     };
-    let user_agent = get_user_agent(get_srv_mode(HostPorts::of(app)));
+    let user_agent = get_user_agent(get_srv_mode(host));
     for (_n, target) in logger_cfg.audit_webhook.iter_mut() {
         if target.enabled {
             target.log_once_if = Some(config_log_once_console_fn());
             target.user_agent = user_agent.clone();
-            target.transport = Some(new_http_transport_with_client_certs(HostPorts::of(app), &target.client_cert, &target.client_key).await);
+            target.transport = Some(new_http_transport_with_client_certs(host, &target.client_cert, &target.client_key).await);
         }
     }
 
@@ -419,7 +419,7 @@ pub async fn apply_audit_webhook(app: &AppState, apply_args: &ApplyArgs<'_>) {
     }
 }
 
-pub async fn apply_audit_kafka(app: &AppState, apply_args: &ApplyArgs<'_>) {
+pub async fn apply_audit_kafka(host: HostPorts<'_>, apply_args: &ApplyArgs<'_>) {
     let mut logger_cfg = match logger::lookup_config_for_sub_sys(apply_args.ctx, apply_args.server_config, config::AUDIT_KAFKA_SUB_SYS) {
         Ok(logger_config) => logger_config,
         Err(error) => {
@@ -430,7 +430,7 @@ pub async fn apply_audit_kafka(app: &AppState, apply_args: &ApplyArgs<'_>) {
     for (_n, target) in logger_cfg.audit_kafka.iter_mut() {
         if target.enabled {
             if target.tls.enable {
-                target.tls.root_c_as = global_root_cert_store(HostPorts::of(app)).map(|apply_args| (*apply_args).clone());
+                target.tls.root_c_as = global_root_cert_store(host).map(|apply_args| (*apply_args).clone());
             }
             target.log_once = Some(config_log_once_fn());
         }

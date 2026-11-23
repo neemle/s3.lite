@@ -47,6 +47,8 @@ pub(crate) mod cmd {
 
 pub mod erasure_purge_records;
 pub use erasure_purge_records::*;
+pub mod pool_admin_reads_topology;
+pub use pool_admin_reads_topology::*;
 pub mod erasure_server_pool;
 pub use erasure_server_pool::*;
 pub mod erasure_server_pool_consistency;

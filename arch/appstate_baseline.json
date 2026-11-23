@@ -7,8 +7,8 @@
   "slice_field": 3
  },
  "s3lite-api": {
-  "app_state_type": 87,
-  "hub_concrete": 4,
+  "app_state_type": 85,
+  "hub_concrete": 0,
   "owner_cells": 0,
   "slice_accessor": 0,
   "slice_field": 336
@@ -161,7 +161,7 @@
   "slice_field": 3
  },
  "s3lite-s3-api": {
-  "app_state_type": 38,
+  "app_state_type": 37,
   "hub_concrete": 0,
   "owner_cells": 1,
   "slice_accessor": 0,
@@ -182,7 +182,7 @@
   "slice_field": 112
  },
  "s3lite-service-core": {
-  "app_state_type": 200,
+  "app_state_type": 194,
   "hub_concrete": 0,
   "owner_cells": 21,
   "slice_accessor": 0,

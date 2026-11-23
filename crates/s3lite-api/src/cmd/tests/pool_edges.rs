@@ -103,7 +103,7 @@ async fn a_decommission_and_a_rebalance_exclude_each_other() {
     let server = TestServer::start_pools("pools-exclusive", 2).await;
     server.make_bucket("docs").await;
     let objects = server.objects();
-    let pools = erasure_server_pools(objects.as_ref());
+    let pools = objects.as_any().downcast_ref::<ErasureServerPools>().expect("the pools");
     let pool_stats = vec![Some(stats(true, Timestamp::now(), Timestamp::default())), Some(stats(false, Timestamp::now(), Timestamp::default()))];
     *pools.rebal_meta.write() = Some(RebalanceMeta { id: "rebalance-id".to_string(), percent_free_goal: 0.5, pool_stats, ..Default::default() });
     let refused_decommission = server.post("/api/v1/pools/1/decommission?by-id=true", "").await;

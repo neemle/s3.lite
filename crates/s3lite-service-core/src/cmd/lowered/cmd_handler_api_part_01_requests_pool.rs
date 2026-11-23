@@ -59,15 +59,15 @@ pub struct ApiConfig {
 }
 
 // How many API requests one node serves at once: the configured maximum shared over the nodes, or what the memory allows.
-pub fn requests_max_per_node(app: &AppState, cfg: &api::Config, set_drive_counts: &[isize], legacy: bool) -> i64 {
+pub fn requests_max_per_node(host: HostPorts<'_>, cfg: &api::Config, set_drive_counts: &[isize], legacy: bool) -> i64 {
     if cfg.requests_max > 0 {
-        return cfg.requests_max / total_node_count(HostPorts::of(app)) as i64;
+        return cfg.requests_max / total_node_count(host) as i64;
     }
 
     let max_set_drives = set_drive_counts.iter().copied().max().unwrap_or(0) as i64;
 
     // Returns 75% of max memory allowed
-    let max_mem = HostPorts::of(app).options.server_ctxt().mem_limit;
+    let max_mem = host.options.server_ctxt().mem_limit;
 
     // max requests per node is calculated as total_ram / ram_per_request, where ram_per_request is
     // (1MiB+32KiB) * driveCount + 2 * 1MiB (default erasure block size v2),
@@ -298,7 +298,7 @@ impl ApiConfig {
         fields.cluster_deadline = if cfg.cluster_deadline == SignedDuration::ZERO { SignedDuration(10_000_000_000) } else { cfg.cluster_deadline };
         fields.cors_allow_origins = if cfg.cors_allow_origin.is_empty() { vec!["*".to_string()] } else { cfg.cors_allow_origin.clone() };
 
-        let api_requests_max_per_node = requests_max_per_node(app, &cfg, set_drive_counts, legacy);
+        let api_requests_max_per_node = requests_max_per_node(HostPorts::of(app), &cfg, set_drive_counts, legacy);
         if host.node.is_dist_erasure() {
             logger::info(&format!("Configured max API requests per node based on available memory: {api_requests_max_per_node}"), &[]);
         }

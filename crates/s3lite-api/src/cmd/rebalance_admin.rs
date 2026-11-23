@@ -66,14 +66,15 @@ fn time_is_zero(timestamp: &Timestamp) -> bool {
     timestamp.is_zero()
 }
 
-pub(crate) async fn rebalance_status(ctx: &Ctx, erasure_server_pools: &ErasureServerPools) -> Result<RebalanceAdminStatus> {
+pub(crate) async fn rebalance_status(ctx: &Ctx, object_api: &dyn ObjectLayer) -> Result<RebalanceAdminStatus> {
+    let erasure_server_pools = object_api;
     // Load latest rebalance status
     let mut metadata = RebalanceMeta::default();
-    metadata.load(ctx, erasure_server_pools.server_pools[0].as_ref()).await?;
+    metadata.load(ctx, erasure_server_pools.pool_sets(0).expect("the first pool").as_ref()).await?;
 
     // Compute disk usage percentage
-    let storage_info = erasure_server_pools.storage_info(ctx, true).await;
-    let space = pool_space(&storage_info.disks, erasure_server_pools.server_pools.len());
+    let storage_info = object_api.storage_info(ctx, true).await;
+    let space = pool_space(&storage_info.disks, erasure_server_pools.pool_count());
     let mut report = RebalanceReport { metadata: &metadata, space, stop_time: metadata.stopped_at };
     let pools = metadata.pool_stats.iter().enumerate().filter_map(|(index, stats)| stats.as_ref().map(|stats| report.pool_status(index, stats))).collect();
     Ok(RebalanceAdminStatus { id: metadata.id.clone(), stopped_at: metadata.stopped_at, pools })

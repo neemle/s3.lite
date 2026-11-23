@@ -94,16 +94,16 @@ pub fn update_req_context(ctx: &Ctx, objects: &[ObjectV]) -> Ctx {
 
 // Returns context with ReqInfo details set in the context: the request info of a call of the head with the route variables
 // (`bucket`, `object`); `api` is the name of the API, `reqID` the id of the request.
-pub fn new_context(app: &AppState, base: &Ctx, head: &ReqHead, vars: &HashMap<String, String>, call: (&str, &str)) -> Ctx {
+pub fn new_context(host: HostPorts<'_>, base: &Ctx, head: &ReqHead, vars: &HashMap<String, String>, call: (&str, &str)) -> Ctx {
     let (api, req_id) = call;
     let bucket = vars.get("bucket").cloned().unwrap_or_default();
     let object = likely_unescape_generic(&vars.get("object").cloned().unwrap_or_default(), url::path_unescape);
     let req_info = logger::ReqInfo {
-        deployment_id: HostPorts::of(app).node.deployment_id(),
+        deployment_id: host.node.deployment_id(),
         request_id: req_id.to_string(),
         remote_host: handlers::get_source_ip(&head.source()),
-        host: get_host_name(HostPorts::of(app), &head.host),
-        site_region: HostPorts::of(app).site.snapshot().region(),
+        host: get_host_name(host, &head.host),
+        site_region: host.site.snapshot().region(),
         user_agent: head.value("User-Agent"),
         api: api.to_string(),
         bucket_name: bucket.into(),

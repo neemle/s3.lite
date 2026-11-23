@@ -209,7 +209,7 @@ impl prom::SampleSource for SrvBucketCollector {
             let Some(notif_sys) = self.app.notify.notification_sys.read().clone() else { return Vec::new() };
             drain_samples(notif_sys.get_bucket_metrics(&GLOBAL_CONTEXT).await).await
         };
-        let (local, peers) = tokio::join!(drain_samples(Some(report_metrics(self.app, &GLOBAL_CONTEXT.clone(), self.metrics_groups.clone()))), peers);
+        let (local, peers) = tokio::join!(drain_samples(Some(report_metrics(HostPorts::of(self.app), &GLOBAL_CONTEXT.clone(), self.metrics_groups.clone()))), peers);
         [local, peers].concat()
     }
 }
@@ -228,7 +228,7 @@ impl prom::SampleSource for SrvClusterCollector {
             let Some(notif_sys) = self.app.notify.notification_sys.read().clone() else { return Vec::new() };
             drain_samples(notif_sys.get_cluster_metrics(&GLOBAL_CONTEXT).await).await
         };
-        let (local, peers) = tokio::join!(drain_samples(Some(report_metrics(self.app, &GLOBAL_CONTEXT.clone(), self.metrics_groups.clone()))), peers);
+        let (local, peers) = tokio::join!(drain_samples(Some(report_metrics(HostPorts::of(self.app), &GLOBAL_CONTEXT.clone(), self.metrics_groups.clone()))), peers);
         [local, peers].concat()
     }
 }

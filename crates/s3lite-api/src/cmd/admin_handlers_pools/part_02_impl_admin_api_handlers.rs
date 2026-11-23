@@ -53,7 +53,7 @@ impl AdminAPIHandlers {
             return Ok(proxied);
         }
         // DEBT(DOS-104): the status report reads pool internals; it moves behind a pool report port
-        match rebalance_status(&call.ctx, erasure_server_pools(object_api.as_ref())).await {
+        match rebalance_status(&call.ctx, object_api.as_ref()).await {
             Ok(rs) => call.ok_json(&rs),
             Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => Err(call.fail(ERR_ADMIN_REBALANCE_NOT_STARTED)),
             Err(error) => {

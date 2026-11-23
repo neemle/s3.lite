@@ -9,7 +9,7 @@ use super::*;
 
 /// The lockers of the first pool, which `ForceUnlockHandler` asks to release a lock.
 fn force_unlock_lockers(object_api: &dyn ObjectLayer) -> Vec<Arc<dyn dsync::NetLocker>> {
-    erasure_server_pools(object_api).server_pools[0].erasure_lockers.iter().flat_map(|lockers| lockers.iter().cloned()).collect()
+    erasure_server_pools(object_api).pool_lockers(0)
 }
 
 /// The number of locks `TopLocksHandler` lists: ten, or what the `count` parameter says.

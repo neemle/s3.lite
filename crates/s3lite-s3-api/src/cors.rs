@@ -189,9 +189,9 @@ fn split_and_trim(text: &str) -> Vec<String> {
 
 /// The global policy (`api cors_allow_origin`, default `*`): the origins that match one of the patterns are echoed back
 /// with credentials, any method and any requested header are allowed. A request the bucket rules govern is left alone.
-pub(crate) fn global_layer(state: &'static AppState) -> CorsLayer {
+pub(crate) fn global_layer(host: HostPorts<'static>) -> CorsLayer {
     let allowed = move |origin: &HeaderValue, parts: &http::request::Parts| {
-        parts.extensions.get::<BucketGoverned>().is_none() && origin.to_str().is_ok_and(|origin_value| origin_allowed(HostPorts::of(state), origin_value))
+        parts.extensions.get::<BucketGoverned>().is_none() && origin.to_str().is_ok_and(|origin_value| origin_allowed(host, origin_value))
     };
     CorsLayer::new()
         .allow_origin(AllowOrigin::predicate(allowed))

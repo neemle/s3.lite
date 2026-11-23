@@ -17,7 +17,7 @@ impl HostAnonymizer {
     /// single server.
     pub(crate) fn of_deployment(app: &'static AppState) -> HostAnonymizer {
         if !HostPorts::of(app).node.is_dist_erasure() {
-            return Self::of_single_server(app);
+            return Self::of_single_server(HostPorts::of(app));
         }
         let mut anonymizer = HostAnonymizer::default();
         let mut hosts = set::new_string_set();
@@ -34,9 +34,9 @@ impl HostAnonymizer {
         anonymizer
     }
 
-    fn of_single_server(app: &'static AppState) -> HostAnonymizer {
-        let mut names = HashMap::from([(HostPorts::of(app).node.local_node_name(), "server1".to_string())]);
-        for endpoint in get_api_endpoints(HostPorts::of(app)).iter().filter(|endpoint| !endpoint.is_empty()) {
+    fn of_single_server(host: HostPorts<'static>) -> HostAnonymizer {
+        let mut names = HashMap::from([(host.node.local_node_name(), "server1".to_string())]);
+        for endpoint in get_api_endpoints(host).iter().filter(|endpoint| !endpoint.is_empty()) {
             if let Ok(url) = xnet::parse_httpurl(endpoint) {
                 // In FS mode the drive names don't include the host.
                 // So mapping just the host should be sufficient.
