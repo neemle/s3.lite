@@ -40,6 +40,7 @@ HUBS = {
     "ApiConfig": ("s3lite-service-core",),
 }
 HUB_EXEMPT = {"s3lite-app", "s3lite", "s3lite-services", "s3lite-testkit"}
+STRING_LITERAL = re.compile(r'"(?:[^"\\\n]|\\.)*"')
 HUB_RX = re.compile(r"\b(%s)\b" % "|".join(HUBS))
 
 
@@ -62,7 +63,9 @@ def count():
                 for k, rx in PATTERNS.items():
                     row[k] += len(rx.findall(text))
                 if name not in HUB_EXEMPT:
-                    row["hub_concrete"] += sum(1 for h in HUB_RX.findall(text) if name not in HUBS[h])
+                    # a hub type inside a string literal is a wire or field name, not a use of the type
+                    code = STRING_LITERAL.sub('""', text)
+                    row["hub_concrete"] += sum(1 for h in HUB_RX.findall(code) if name not in HUBS[h])
         if any(row.values()):
             out[name] = row
     return out
