@@ -114,7 +114,8 @@ def rebase_paths(text):
         if prev is not None and prev.t in (":", ".") and prev.e == t.s:
             continue
         nxt = toks[i + 1] if i + 1 < len(toks) else None
-        if not (nxt is not None and nxt.t == ":" and nxt.s == t.e):
+        nxt2 = toks[i + 2] if i + 2 < len(toks) else None
+        if not (nxt is not None and nxt.t == ":" and nxt.s == t.e and nxt2 is not None and nxt2.t == ":" and nxt2.s == nxt.e):
             continue
         edits.append((t.s, t.e, "super::super" if t.t == "super" else "super"))
     for s, e, r in sorted(edits, reverse=True):
@@ -646,6 +647,7 @@ class Plan:
                     i.vis = "pub(super)"
                 elif i.vis == "pub(super)" and i.mod is self.mod and i.shift:
                     t = self.replace_vis(t, i)
+                    i.shifted_super = True
                 if i.kind == "struct" and i.name and (len(type_files[i.name]) > 1 or i.name in others_names):
                     t = fields_widen(t)
                 if i.kind == "impl" and i.trait is None and i.self_ty:
@@ -657,6 +659,8 @@ class Plan:
             for i in p.items:
                 if i.kind in NAMED and i.name:
                     v = i.vis
+                    if getattr(i, "shifted_super", False):
+                        v = "pub(super)!"
                     if v.startswith("pub") and not v.startswith("pub(in"):
                         self.exports.setdefault(p.stem, []).append((i.name, v, cfg_attrs(i)))
                 if i.kind in NAMED and i.name:
@@ -786,7 +790,9 @@ class Plan:
                 if v == "pub(super)":
                     continue
                 cfp = "".join(a + NL for a in cf)
-                if v == "pub(crate)" or v.startswith("pub("):
+                if v == "pub(super)!":
+                    kw = "pub(super)"
+                elif v == "pub(crate)" or v.startswith("pub("):
                     kw = v
                 else:
                     kw = "pub"
@@ -811,7 +817,7 @@ class Plan:
         for p in self.pieces:
             by_cfg = collections.OrderedDict()
             for i in p.items:
-                if i.kind in NAMED and i.name and i.vis == "pub(super)":
+                if i.kind in NAMED and i.name and i.vis == "pub(super)" and not getattr(i, "shifted_super", False):
                     by_cfg.setdefault(cfg_attrs(i), set()).add(i.name)
             for cf, ns in by_cfg.items():
                 priv.append((p.stem, sorted(ns), cf))

@@ -53,7 +53,7 @@ def entry_names(segs, alias):
     return names
 
 
-def lines_for(entries, attr):
+def lines_for(entries, attr, vis=""):
     groups = collections.OrderedDict()
     singles = []
     for segs, alias in entries:
@@ -65,7 +65,7 @@ def lines_for(entries, attr):
     for prefix, ns in groups.items():
         ns = sorted(set(ns))
         out.append("use %s::%s;" % ("::".join(prefix), ns[0]) if len(ns) == 1 else "use %s::{%s};" % ("::".join(prefix), ", ".join(ns)))
-    return [attr + l for l in out + singles]
+    return [attr + (vis + " " if vis else "") + l for l in out + singles]
 
 
 def main():
@@ -103,9 +103,9 @@ def main():
             if not move:
                 continue
             attrs = "".join(a + NL for a in it.attrs if not a.startswith("#![") and "cfg(test)" not in a.replace(" ", ""))
-            new = lines_for(keep, attrs) if keep else []
+            new = lines_for(keep, attrs, it.vis) if keep else []
             if not test_only and "cfg(test)" not in "".join(it.attrs).replace(" ", ""):
-                new += lines_for(move, attrs + "#[cfg(test)]" + NL)
+                new += lines_for(move, attrs + "#[cfg(test)]" + NL, it.vis)
             edits.append((it.astart, it.end, NL.join(new)))
         done = set()
         for s, e, new in sorted(edits, reverse=True):
