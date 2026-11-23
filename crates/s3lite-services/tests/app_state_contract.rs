@@ -36,7 +36,7 @@ fn states_do_not_share_anything() {
 fn a_service_that_is_not_installed_is_a_typed_error() {
     let app_state = AppState::new();
     let error = app_state.tiers.tier_config_mgr.svc_get().err().expect("tier manager is not installed");
-    assert!(error.service.contains("TierConfigMgr"), "{}", error.service);
+    assert!(error.service.contains("TierManagerHandle"), "{}", error.service);
     assert!(error.to_string().contains("not initialized"), "{}", error);
     assert!(app_state.tiers.tier_config_mgr.svc_arc().is_err());
 }
@@ -46,7 +46,7 @@ fn dereferencing_an_uninstalled_service_panics_with_the_typed_payload() {
     let app_state = AppState::new();
     let payload = catch_unwind(AssertUnwindSafe(|| app_state.tiers.tier_config_mgr.empty())).unwrap_err();
     let ni = NotInitialized::from_payload(payload.as_ref()).expect("the payload is NotInitialized, not a string");
-    assert!(ni.service.contains("TierConfigMgr"));
+    assert!(ni.service.contains("TierManagerHandle"));
     // the shared panic helper only sees a non-string payload
     assert_eq!(catch_panic(|| app_state.tiers.tier_config_mgr.empty()), Err("non-string panic payload".to_string()));
 }
