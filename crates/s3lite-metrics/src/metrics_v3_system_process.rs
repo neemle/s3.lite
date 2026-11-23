@@ -4,7 +4,6 @@
 use s3lite_service_core::cmd::InfraState;
 use s3lite_service_core::cmd::LifeState;
 use s3lite_service_core::cmd::RuntimeState;
-use s3lite_service_core::cmd::AppState;
 use s3lite_service_core::cmd::MetricDescriptor;
 use s3lite_service_core::cmd::MetricValues;
 use s3lite_service_core::cmd::MetricsCache;

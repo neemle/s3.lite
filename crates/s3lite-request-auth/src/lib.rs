@@ -24,11 +24,11 @@ use s3lite_service_core::domain::kernel::dynamic_timeouts::*;
 pub use s3lite_service_core::cmd::*;
 pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kms_go};
 pub use s3lite_grid::{impl_round_tripper_inherent, impl_round_tripper_msgp, impl_round_tripper_serde};
-pub mod prelude {
+pub(crate) mod prelude {
     pub use s3lite_service_core::prelude::*;
 }
 /// The old `crate::cmd::...` paths of the moved stems.
-pub mod cmd {
+pub(crate) mod cmd {
     pub use super::*;
 }
 

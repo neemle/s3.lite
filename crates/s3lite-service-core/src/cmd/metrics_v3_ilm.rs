@@ -1,10 +1,9 @@
 //! PORT OF go-src/cmd/metrics-v3-ilm.go (58 lines)
 #![warn(unused_must_use)]
 
+use crate::cmd::MetricDescriptor;
 use crate::cmd::IlmState;
 use crate::cmd::ScannerState;
-use crate::cmd::AppState;
-use crate::cmd::MetricDescriptor;
 use crate::cmd::MetricValues;
 use crate::cmd::MetricsCache;
 use anyhow::Result;

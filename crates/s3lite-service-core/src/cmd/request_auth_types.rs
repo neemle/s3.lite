@@ -1,6 +1,5 @@
 //! Vocabulary of the request auth context that the core and the crates below it share.
 #![warn(unused_must_use)]
-use super::*;
 use base64::Engine;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use crate::cmd::SESSION_POLICY_NAME_EXTRACTED;
@@ -25,7 +24,6 @@ use s3lite_auth::jwt as xjwt;
 use s3lite_policy::domain::policy;
 use crate::cmd::IamState;
 use subtle::ConstantTimeEq;
-use sha2::Digest;
 use s3lite_types::reloc::api_errors::APIErrorCode;
 use s3lite_types::reloc::api_errors::ERR_INVALID_ACCESS_KEY_ID;
 
