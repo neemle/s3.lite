@@ -213,6 +213,17 @@ class Tool:
                     old = self.ix.macro_bodies.get((m.crate.dir, it.name), (set(), set()))
                     self.ix.macro_bodies[(m.crate.dir, it.name)] = (old[0] | a, old[1] | b)
         self.deps = crate_deps(self.ix)
+        self.need = collections.defaultdict(set)
+        self.ws_deps = set()
+        sec = None
+        for line in read(self.ix.repo + "/Cargo.toml").splitlines():
+            st = line.strip()
+            if st.startswith("["):
+                sec = st
+            elif sec == "[workspace.dependencies]":
+                mm = re.match(r"([A-Za-z0-9_\-]+)\s*=", st)
+                if mm:
+                    self.ws_deps.add(mm.group(1).replace("-", "_"))
         self.only = set(crates) if crates else None
         self.stats = collections.Counter()
         self.kept = collections.defaultdict(list)
@@ -257,6 +268,9 @@ class Tool:
         elif ent.kind == "ext":
             root = ent.ext[0]
             if root in ("std", "core", "alloc") or root in self.deps.get(x.crate.dir, set()):
+                out.append(list(ent.ext))
+            elif root in self.ws_deps:
+                self.need[x.crate.dir].add(root)
                 out.append(list(ent.ext))
         if ent.kind in ("def", "mod", "ext"):
             for hop, uvis in ent.chain:
@@ -508,6 +522,17 @@ class Tool:
                 n += 1
             with open(file, "w", encoding="utf-8", newline="") as f:
                 f.write(text)
+        for cdir, roots in self.need.items():
+            p = cdir + "/Cargo.toml"
+            t = read(p)
+            for root in sorted(roots):
+                if re.search(r"^%s\s*=" % re.escape(root), t, re.M):
+                    continue
+                line = "%s = { workspace = true }" % root.replace("_", "-") if False else "%s = { workspace = true }" % root
+                t = re.sub(r"(?m)^\[dependencies\]\s*$", "[dependencies]" + chr(10) + line, t, count=1)
+            with open(p, "w", encoding="utf-8", newline="") as fh:
+                fh.write(t)
+            print("dependencies added to", p, sorted(roots))
         return n
 
 

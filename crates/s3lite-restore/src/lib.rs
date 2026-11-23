@@ -7,17 +7,10 @@
 #![recursion_limit = "256"]
 
 // Name environment of the core `cmd` namespace.
-use s3lite_types::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
+use base64::Engine as _;
 pub use s3lite_service_core::cmd::*;
 #[cfg(test)]
 use s3lite_service_core::cmd::cfg;
-#[cfg(test)]
-use s3lite_service_core::prelude::Engine as _;
 pub use s3lite_heal::*;
 pub use s3lite_ilm::*;
 pub use s3lite_scanner::*;

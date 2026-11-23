@@ -19,13 +19,7 @@ use s3lite_types::cmd::{
 };
 use s3lite_types::reloc::erasure::{HealthOptions, HealthResult, HealthResultESHealth};
 use s3lite_types::reloc::locking::LockContext;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
 use std::sync::Arc;
@@ -35,7 +29,6 @@ use crate::admin_types;
 use crate::s3_client::pkg::tags;
 use crate::internal::config::storageclass;
 use crate::internal::logger;
-use crate::erasure_server_pool::Engine as _;
 
 // The drives of an erasure set that are online, and healing.
 #[derive(Clone, Default)]

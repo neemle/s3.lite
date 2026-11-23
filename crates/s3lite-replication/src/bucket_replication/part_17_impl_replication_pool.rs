@@ -31,13 +31,7 @@ use s3lite_types::cmd::{
     DeleteOptions, MethodNotAllowed, ObjectInfo, is_err_method_not_allowed, object_info_of_err,
     os_is_not_exist,
 };
-use crate::Engine as _;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
 use std::collections::HashMap;
@@ -49,7 +43,6 @@ use crate::admin_types;
 #[cfg(test)]
 use crate::internal::http as xhttp;
 use crate::internal::logger;
-use crate::bucket_replication::Engine as _;
 
 /// What a worker of the persistence of the failed objects woke up for.
 enum MrfEvent {

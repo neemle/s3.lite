@@ -25,11 +25,7 @@ use s3lite_types::cmd::endpoint::{get_local_peer, get_proxy_endpoints};
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::reloc::hostnet::check_local_server_addr;
 use s3lite_types::reloc::layout::ServerCtxt;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_services::cmd::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use std::io::Write as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
@@ -46,7 +42,6 @@ use s3lite_api::internal::ioutil as xioutil;
 use s3lite_api::internal::logger;
 use s3lite_api::pkg::certs;
 use s3lite_api::pkg::env;
-use crate::cmd::server_main::Engine as _;
 
 pub(crate) fn merge_server_ctxt_from_config_file(config_file: &str, ctxt: &mut ServerCtxt) -> Result<()> {
     let reader = xioutil::read_file(config_file)?;

@@ -8,8 +8,7 @@ use s3lite_rpc_client::cmd::storage_rest_client::{
     STORAGE_DISK_INFO_RPC, STORAGE_READ_ALL_RPC, STORAGE_STAT_VOL_RPC, StorageRESTClient,
     new_storage_rest_client,
 };
-use s3lite_ports::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
+use base64::Engine as _;
 use s3lite_rpc_proto::cmd::{STORAGE_REST_DISK_ID, STORAGE_REST_VOLUME};
 use s3lite_types::cmd::{DiskInfo, DiskInfoOptions, ReadAllHandlerParams, StorageError, VolInfo};
 use std::sync::{Arc, Mutex};

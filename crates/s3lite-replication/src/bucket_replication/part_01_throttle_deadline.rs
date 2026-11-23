@@ -18,13 +18,7 @@ use s3lite_service_core::cmd::replication_types::{TargetClient, get_replication_
 use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo, endpoint};
 use s3lite_types::reloc::replication::{ReplicateDecision, new_replicate_target_decision};
 use s3lite_types::reloc::usage::ObjectToDelete;
-use crate::Engine as _;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use s3lite_service_core::prelude::Error;
 use std::collections::HashMap;
 use std::time::Duration;

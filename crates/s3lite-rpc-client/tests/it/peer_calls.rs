@@ -16,8 +16,7 @@ use s3lite_rpc_client::cmd::peer_rest_client::{
     GET_SYS_SERVICES_RPC, LOCAL_STORAGE_INFO_RPC, PeerRESTClient,
     RELOAD_SITE_REPLICATION_CONFIG_RPC, SERVER_INFO_RPC,
 };
-use s3lite_ports::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
+use base64::Engine as _;
 use s3lite_rpc_client::env::internode_transport;
 use s3lite_rpc_client::gob;
 use s3lite_rpc_proto::cmd::{

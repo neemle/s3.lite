@@ -35,13 +35,7 @@ use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::readers::GetObjectReader;
 use s3lite_types::reloc::usage_cache::{DATA_USAGE_ROOT, DataUsageCache, DataUsageCacheInfo};
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
 use std::sync::Arc;
@@ -50,7 +44,6 @@ use futures::future::join_all;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 use crate::domain::kernel::bucketname;
-use crate::erasure_server_pool::Engine as _;
 
 // ScanShared is what the scans of the sets of all pools share.
 struct ScanShared {

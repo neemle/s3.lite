@@ -16,13 +16,7 @@ use s3lite_types::cmd::{
     is_err_read_quorum, is_err_version_not_found, is_err_write_quorum,
 };
 use s3lite_types::reloc::replication::equals;
-use crate::Engine as _;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::Error;
 use std::collections::HashMap;
@@ -32,7 +26,6 @@ use crate::s3_client as s3c;
 use crate::internal::bucket::replication;
 use crate::internal::config::storageclass;
 use crate::internal::http as xhttp;
-use crate::bucket_replication::Engine as _;
 
 /// Replication of one delete (a delete marker or a version purge) to one remote target.
 pub struct TargetDeletion<'a> {

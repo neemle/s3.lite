@@ -22,13 +22,7 @@ use s3lite_sets::HealingTrackerPersist;
 use s3lite_sets::erasure_sets::ErasureSets;
 use s3lite_types::cmd::is_err_object_not_found;
 use s3lite_types::domain::types::typed_errors::RequestError;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
 use std::collections::HashMap;
@@ -38,7 +32,6 @@ use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_ctx::Ctx;
 use crate::internal::logger;
 use crate::domain::kernel::units;
-use crate::erasure_server_pool_decom::Engine as _;
 
 // A pool that the pool metadata remembers.
 struct RememberedPool {

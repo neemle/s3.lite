@@ -27,13 +27,7 @@ use s3lite_types::cmd::{
 };
 use s3lite_types::reloc::replication::{replication_statuses_map, version_purge_statuses_map};
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
 use std::collections::HashMap;

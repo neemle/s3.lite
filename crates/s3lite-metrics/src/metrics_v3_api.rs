@@ -3,12 +3,7 @@
 use crate::{http_stats, metrics};
 use s3lite_service_core::cmd::{BucketMetadataStore, buckets, tele};
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
-use crate::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use s3lite_service_core::cmd::BUCKET_HTTP_REQUESTS_DURATION;
 use s3lite_service_core::cmd::HTTP_REQUESTS_DURATION;
 use std::collections::HashMap;

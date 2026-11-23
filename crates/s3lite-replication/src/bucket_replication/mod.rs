@@ -35,13 +35,7 @@ pub use part_13_impl_replication_resyncer::*;
 pub use part_15_impl_replication_pool::*;
 pub use part_16_queue_replication_heal::*;
 pub use part_18_ilm_expiry_replication::*;
-use crate::Engine as _;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 
 #[cfg(test)]
 mod tests;

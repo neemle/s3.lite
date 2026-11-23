@@ -11,17 +11,10 @@ use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_service_core::cmd::ObjRef;
 use s3lite_service_core::cmd::hub_ports::PoolsMaintenance;
 use s3lite_types::cmd::restore_attempt::RestoreError;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use s3lite_service_core::prelude::{Error, Result};
 use std::sync::Arc;
 use s3lite_ctx::Ctx;
-use crate::restore_stage::Engine as _;
 use crate::cmd::RestoreConvergence::{RestoreCommitted, RestoreConverged, RestoreStopped};
 
 // restoreHooks tie a restore of one set to its caller.

@@ -31,13 +31,7 @@ use s3lite_types::cmd::{
 };
 use s3lite_types::domain::types::typed_errors::PeerError;
 use s3lite_types::reloc::ilm::{LC_EVENT_SRC_HEAL, new_lifecycle_audit_event};
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
 use std::sync::Arc;

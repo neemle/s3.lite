@@ -7,8 +7,7 @@ use s3lite_types::cmd::{
     RenameFileHandlerParams, RenamePartHandlerParams, VolInfo, WriteAllHandlerParams,
     new_rename_data_inline_handler_params,
 };
-use s3lite_ports::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
+use base64::Engine as _;
 use std::sync::{Arc, LazyLock};
 use crate::internal::grid;
 

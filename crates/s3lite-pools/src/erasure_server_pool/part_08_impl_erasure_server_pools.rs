@@ -25,18 +25,11 @@ use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::misc::MAX_OBJECT_LIST;
 use s3lite_types::reloc::readers::PutObjReader;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::Result;
 use std::sync::Arc;
 use s3lite_ctx::Ctx;
-use crate::erasure_server_pool::Engine as _;
 
 impl ErasureServerPools {
     pub async fn copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {

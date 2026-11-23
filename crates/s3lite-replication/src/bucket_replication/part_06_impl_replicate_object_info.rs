@@ -21,13 +21,7 @@ use s3lite_service_core::cmd::replication_types::{
 use s3lite_types::cmd::{ObjectInfo, ReplicateObjectInfo, is_err_object_not_found, is_err_version_not_found};
 use s3lite_types::reloc::readers::GetObjectReader;
 use s3lite_types::reloc::replication::MIN_LARGE_OBJ_SIZE;
-use crate::Engine as _;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::Error;
 use std::sync::Arc;
@@ -36,7 +30,6 @@ use crate::s3_client as s3c;
 use crate::internal::bucket::bandwidth;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;
-use crate::bucket_replication::Engine as _;
 
 /// Replication of one object version to one remote target: the per target part of an object replication.
 pub struct TargetReplication<'a> {

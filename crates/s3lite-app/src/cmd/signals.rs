@@ -16,11 +16,7 @@ use s3lite_services::cmd::{
     RemoteTargetAdministration, ServiceSignal, SrDepsPorts, cfg, new_event_notifier,
     new_http_server_of, restart_process, set_http_server, shutdown_log_if,
 };
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_services::cmd::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use std::io::Write as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};

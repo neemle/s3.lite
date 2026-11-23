@@ -17,18 +17,11 @@ use s3lite_types::cmd::{
     is_err_version_not_found, object_info_of_err,
 };
 use s3lite_types::reloc::usage::ObjectToDelete;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
-use crate::erasure_server_pool::Engine as _;
 
 // PoolsDelete deletes one object under the lock that the caller holds, from the pool or the pools that hold it.
 struct PoolsDelete<'a> {

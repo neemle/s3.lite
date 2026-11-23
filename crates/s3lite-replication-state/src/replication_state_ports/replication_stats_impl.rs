@@ -15,13 +15,7 @@ use s3lite_service_core::cmd::replication_types::{ProxyMetric, ReplProxyAPI, Rep
 use s3lite_service_core::cmd::site_replication_types::SRMetricsSummary;
 use s3lite_types::cmd::{BucketReplicationStats, BucketStats, ReplQNodeStats};
 use s3lite_types::cmd::data_usage_utils::BucketUsageInfo;
-use crate::Engine as _;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use crate::internal::bucket::replication;
 use std::collections::HashMap;
 use super::super::ReplicationStats;

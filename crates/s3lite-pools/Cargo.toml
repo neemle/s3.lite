@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+base64 = { workspace = true }
 s3lite-restore = { path = "../s3lite-restore" }
 s3lite-sets = { path = "../s3lite-sets" }
 s3lite-multipart = { path = "../s3lite-multipart" }

@@ -26,13 +26,7 @@ use s3lite_service_core::cmd::replication_types::{TargetClient, get_replication_
 use s3lite_types::cmd::{EndpointsListExt, HTTPRangeSpec, ObjectInfo, ReplicateObjectInfo};
 use s3lite_types::reloc::readers::GetObjectReader;
 use s3lite_types::reloc::replication::{MIN_LARGE_OBJ_SIZE, ResyncDecision};
-use crate::Engine as _;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
 use std::sync::Arc;
@@ -44,7 +38,6 @@ use crate::s3_client as s3c;
 use crate::internal::bucket::replication;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
-use crate::bucket_replication::Engine as _;
 
 /// What a full queue of the replication pool is about: a replica task (which also grows the workers of the failed
 /// objects) or a delete task.

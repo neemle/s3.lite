@@ -5,7 +5,7 @@ use super::*;
 use crate::internal::bucket::replication;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::Result;
-use s3lite_service_core::prelude::Engine as _;
+use base64::Engine as _;
 use crate::s3_client as s3c;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;

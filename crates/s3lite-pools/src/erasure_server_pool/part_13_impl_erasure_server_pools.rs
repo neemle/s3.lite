@@ -13,13 +13,7 @@ use s3lite_sets::erasure_sets::ErasureSets;
 use s3lite_types::cmd::{is_err_object_not_found, is_err_version_not_found};
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::erasure::HealObjectFn;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
 use std::sync::Arc;
@@ -27,7 +21,6 @@ use futures::future::join_all;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 use crate::pkg::wildcard;
-use crate::erasure_server_pool::Engine as _;
 
 // EntryHealer heals the versions of the entries that a listing finds.
 struct EntryHealer {

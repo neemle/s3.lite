@@ -8,19 +8,12 @@ use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::batch;
 use s3lite_service_core::cmd::hub_ports::TierConfigEditing;
 use s3lite_types::reloc::usage::{DeletedObject, ObjectToDelete};
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use s3lite_service_core::prelude::Error;
 use std::collections::HashMap;
 use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::set;
 use crate::erasure_server_pool_locks::part_01_ctx_err::context_error;
-use crate::erasure_server_pool_locks::Engine as _;
 
 
 // The results of a bulk delete, which each group of sets writes for its own objects only.

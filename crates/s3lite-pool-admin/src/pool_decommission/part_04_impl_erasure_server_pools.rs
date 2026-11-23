@@ -38,13 +38,7 @@ use s3lite_types::cmd::{
 };
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::ilm::{LC_EVENT_SRC_DECOM, new_lifecycle_audit_event};
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
 use std::sync::Arc;
@@ -56,7 +50,6 @@ use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::workers;
 use crate::domain::kernel::units;
-use crate::pool_decommission::Engine as _;
 
 const ENV_DECOM_WORKERS: &str = "_S3LITE_DECOMMISSION_WORKERS";
 

@@ -5,11 +5,7 @@
 #![warn(unused_must_use)]
 use crate::cmd::server_main::{IoWriteCloser, OsStderr};
 use s3lite_services::cmd::cfg;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_services::cmd::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use std::io::Write as _;
 use parking_lot::Mutex;
 use std::sync::Arc;

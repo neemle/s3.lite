@@ -4,7 +4,7 @@ use super::super::*;
 use super::*;
 use anyhow::anyhow;
 use std::collections::HashMap;
-use s3lite_service_core::prelude::Engine as _;
+use base64::Engine as _;
 
 fn header(id: [u8; 16], flags: XlFlags) -> XlMetaV2VersionHeader {
     XlMetaV2VersionHeader { version_id: id, flags, ..Default::default() }

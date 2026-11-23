@@ -23,13 +23,7 @@ use s3lite_types::reloc::replication::{
     ReplicateDecision, ResyncDecision, ResyncTargetDecision, new_replicate_target_decision,
 };
 use s3lite_types::reloc::usage_cache::ReplicationConfig;
-use crate::Engine as _;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -37,7 +31,6 @@ use std::time::Duration;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::replication;
 use crate::internal::http as xhttp;
-use crate::bucket_replication::Engine as _;
 
 /// Resync decisions of a bucket replication config (the pure part of the impl lives with the type in s3lite-types).
 pub trait ReplicationConfigResync {

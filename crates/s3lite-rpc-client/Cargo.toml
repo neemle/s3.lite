@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+base64 = { workspace = true }
 s3lite-urlkit = { path = "../s3lite-urlkit" }
 thiserror = { workspace = true }
 s3lite-rt = { path = "../s3lite-rt" }

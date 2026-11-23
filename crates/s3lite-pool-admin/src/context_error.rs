@@ -1,7 +1,7 @@
 //! Go `ctx.Err()`: the context here is a cancellation token.
 use anyhow::anyhow;
 use s3lite_service_core::prelude::Error;
-use s3lite_service_core::prelude::Engine as _;
+use base64::Engine as _;
 use s3lite_ctx::Ctx;
 
 pub fn context_error(ctx: &Ctx) -> Option<Error> {

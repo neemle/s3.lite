@@ -13,11 +13,7 @@ use s3lite_services::cmd::{
 };
 use s3lite_types::cmd::HTTPRangeSpecMethods;
 use s3lite_xl_storage::cmd::rename;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_services::cmd::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use std::io::Write as _;
 use anyhow::{anyhow, bail};
 use s3lite_service_core::prelude::Result;

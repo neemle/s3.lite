@@ -32,13 +32,7 @@ use s3lite_types::cmd::{FileInfo, is_data_movement_superseded, is_err_object_not
 use s3lite_types::reloc::ilm::LC_EVENT_SRC_REBAL;
 use s3lite_types::reloc::readers::GetObjectReader;
 use s3lite_xl_storage::cmd::open;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
 use std::sync::Arc;
@@ -48,7 +42,6 @@ use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::workers;
 use crate::domain::kernel::units;
-use crate::pool_rebalance::Engine as _;
 
 const ENV_REBALANCE_WORKERS: &str = "_S3LITE_REBALANCE_WORKERS";
 

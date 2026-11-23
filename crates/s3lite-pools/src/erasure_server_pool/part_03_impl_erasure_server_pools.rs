@@ -11,20 +11,13 @@ use s3lite_types::cmd::{
     to_object_err,
 };
 use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
 use futures::future::join_all;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 use crate::internal::config::storageclass;
-use crate::erasure_server_pool::Engine as _;
 
 impl ErasureServerPools {
     // NOTE: Go returns (PoolObjInfo, []poolErrs, error) and callers use the first two values

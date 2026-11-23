@@ -29,20 +29,13 @@ use s3lite_types::cmd::{
     ObjectLocked, RawFileInfo, XlMetaV2, is_err_read_quorum, to_object_err,
 };
 use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
 use std::collections::HashSet;
 use std::sync::Arc;
 use s3lite_ctx::Ctx;
 use crate::internal::http as xhttp;
-use crate::erasure_server_pool_delete_all::Engine as _;
 
 // The drive handles that deleteAllDrives read, per pool.
 pub type PoolDrives = Vec<Option<Arc<dyn StorageAPI>>>;

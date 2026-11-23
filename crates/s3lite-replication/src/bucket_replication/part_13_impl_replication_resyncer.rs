@@ -8,18 +8,11 @@ use s3lite_service_core::cmd::replication_types::{
     TargetReplicationResyncStatus,
 };
 use s3lite_types::cmd::ReplicateObjectInfo;
-use crate::Engine as _;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use s3lite_service_core::prelude::Error;
 use s3lite_ctx::Ctx;
 use crate::s3_client as s3c;
 use crate::internal::bucket::replication;
-use crate::bucket_replication::Engine as _;
 
 impl ReplicationResyncer {
     /// sendResyncResult delivers a worker's computed per-object result to ch,

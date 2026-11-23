@@ -8,7 +8,7 @@ use s3lite_ports::ports::storage::{
     DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StorageAPI, StoragePath,
     VersionLoc,
 };
-use s3lite_ports::prelude::Engine as _;
+use base64::Engine as _;
 use s3lite_rpc_client::cmd::storage_rest_client::{
     MsgpType, STORAGE_CHECK_PARTS_RPC, STORAGE_DELETE_FILE_RPC, STORAGE_DELETE_VERSION_RPC,
     STORAGE_DISK_INFO_RPC, STORAGE_LIST_DIR_RPC, STORAGE_NS_SCANNER_RPC, STORAGE_READ_ALL_RPC,
@@ -17,7 +17,6 @@ use s3lite_rpc_client::cmd::storage_rest_client::{
     STORAGE_STAT_VOL_RPC, STORAGE_UPDATE_METADATA_RPC, STORAGE_WRITE_ALL_RPC,
     STORAGE_WRITE_METADATA_RPC, StorageRESTClient, msgp_marshal, new_storage_rest_client,
 };
-use s3lite_types::prelude::Engine as _;
 use s3lite_rpc_proto::cmd::{
     NsScannerOptions, NsScannerResp, STORAGE_REST_BITROT_HASH, STORAGE_REST_COUNT,
     STORAGE_REST_GLOB, STORAGE_REST_METHOD_APPEND_FILE, STORAGE_REST_METHOD_CREATE_FILE,

@@ -30,8 +30,7 @@ use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::erasure::{BitrotVerifier, WalkDirOptions};
 use s3lite_types::reloc::usage_cache::DataUsageCache;
 use s3lite_types::reloc::xl_consts::ReadOptions;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;
@@ -45,7 +44,6 @@ use crate::internal::grid;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::rest;
-use crate::cmd::storage_rest_client::Engine as _;
 
 impl StorageRESTClient {
 

@@ -5,6 +5,7 @@
 use s3lite_api::internal::logger;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::Error;
+use base64::Engine as _;
 
 /// The reason the boot stopped.
 #[derive(Debug)]

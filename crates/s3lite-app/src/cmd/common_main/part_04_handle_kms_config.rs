@@ -11,11 +11,7 @@ use s3lite_services::cmd::{
     RemoteTargetAdministration, ReplicationStatsReports, boot_log_if, cfg, get_private_key_file,
     get_public_cert_file, is_file,
 };
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_services::cmd::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use std::io::Write as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};

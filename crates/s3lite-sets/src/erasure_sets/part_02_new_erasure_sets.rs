@@ -23,13 +23,7 @@ use s3lite_types::cmd::{HTTPRangeSpecMethods, StorageInfo, endpoint};
 use s3lite_types::cmd::endpoint::PoolEndpoints;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::hasher;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use s3lite_service_core::prelude::Result;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -40,7 +34,6 @@ use crate::internal::dsync;
 use parking_lot::RwLock as RWMutex;
 use siphasher::sip::SipHasher24;
 use std::hash::Hasher;
-use crate::erasure_sets::Engine as _;
 
 // The layout of one pool that new_erasure_sets builds its sets from.
 pub struct ErasureSetsInit {

@@ -18,19 +18,12 @@ use s3lite_service_core::cmd::hub_ports::{HostPorts, PoolDecommissionControl};
 use s3lite_service_core::cmd::logging::rebalance_log_if;
 use s3lite_service_core::cmd::pools_types::{RebalSaveOpts, RebalanceMetric};
 use s3lite_types::reloc::readers::GetObjectReader;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
 use std::sync::Arc;
 use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_ctx::Ctx;
-use crate::pool_rebalance::Engine as _;
 
 /// Methods of `ErasureServerPools` that live in this crate (an extension of the type of a lower crate).
 #[allow(async_fn_in_trait)]

@@ -29,13 +29,7 @@ use s3lite_types::domain::types::erasure_errors::ErasureError;
 use s3lite_types::reloc::ilm::completed_restore_obj;
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_xl_storage::cmd::MetaTarget;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result, default_vec};
 use std::collections::HashSet;
@@ -43,7 +37,6 @@ use std::sync::Arc;
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;
 use crate::internal::http as xhttp;
-use crate::restore_stage::Engine as _;
 
 /// Takes the object lock of the version and returns its release.
 pub type RestoreLockFn = Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<(LockContext, Box<dyn FnOnce() + Send>)>> + Send + Sync>;

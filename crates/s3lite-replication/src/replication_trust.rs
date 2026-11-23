@@ -9,13 +9,7 @@ use s3lite_service_core::cmd::pools_types::{is_replica_trusted, is_trusted_repli
 use s3lite_types::cmd::HTTPRangeSpecMethods;
 use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_ACCESS_DENIED, ERR_NONE};
 use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;
-use crate::Engine as _;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::replication as objectreplication;

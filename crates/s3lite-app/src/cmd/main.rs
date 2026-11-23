@@ -7,11 +7,7 @@ use s3lite_services::cmd::{
     COMMIT_ID, FORK_COPYRIGHT_START_YEAR, RELEASE_TAG, UPSTREAM_COPYRIGHT_END_YEAR, cfg, cmd,
     copyright_end_year,
 };
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_services::cmd::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use std::io::Write as _;
 
 

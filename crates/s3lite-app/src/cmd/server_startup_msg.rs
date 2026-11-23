@@ -6,11 +6,7 @@
 use crate::cmd::App;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_services::cmd::{NotificationRules, cfg, new_console_logger};
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_services::cmd::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use std::io::Write as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::Error;

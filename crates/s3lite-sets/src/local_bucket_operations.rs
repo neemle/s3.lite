@@ -25,13 +25,7 @@ use std::sync::Arc;
 use s3lite_kernel::fan_out::fan_out_to;
 use s3lite_service_core::cmd::buckets;
 use s3lite_types::cmd::HTTPRangeSpecMethods;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 
 pub async fn list_buckets_local(drives: &LocalDrives, ctx: &Ctx, options: BucketOptions, sys_dirs: &SysDirs) -> Result<Vec<BucketInfo>> {
     let local_drives = drives.snapshot();

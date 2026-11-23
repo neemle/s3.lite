@@ -10,8 +10,7 @@ use crate::env::RpcClientHost;
 use crate::logging::{bug_log_if, peers_log_if};
 use s3lite_rpc_proto::cmd::{PEER_REST_LOG_MASK, PEER_REST_START_REBALANCE, PEER_REST_UPLOAD_ID};
 use s3lite_types::cmd::endpoint::EndpointServerPools;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;
@@ -23,7 +22,6 @@ use s3lite_kernel::domain::kernel::gojson;
 use crate::admin_types;
 use crate::internal::grid;
 use crate::internal::logger;
-use crate::cmd::peer_rest_client::Engine as _;
 
 impl PeerRESTClient {
 

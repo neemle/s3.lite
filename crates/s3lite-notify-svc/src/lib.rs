@@ -7,9 +7,7 @@
 #![recursion_limit = "256"]
 
 // Name environment of the core `cmd` namespace.
-use s3lite_types::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
+use base64::Engine as _;
 use s3lite_service_core::{admin_types, internal, pkg};
 mod prelude {
     pub use s3lite_service_core::prelude::*;

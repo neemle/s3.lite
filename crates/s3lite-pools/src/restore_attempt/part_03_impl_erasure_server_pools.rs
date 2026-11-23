@@ -22,13 +22,7 @@ use s3lite_types::cmd::restore_attempt::{
     new_restore_attempt, restore_version_id,
 };
 use s3lite_types::reloc::ilm::{completed_restore_obj, ongoing_restore_obj};
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_metacache::prelude::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
 use std::collections::HashMap;

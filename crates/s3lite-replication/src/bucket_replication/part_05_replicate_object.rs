@@ -26,13 +26,7 @@ use s3lite_types::reloc::replication::{
     REPLICATION_STATUS, REPLICATION_TIMESTAMP, ReplicateDecision, target_reset_header,
 };
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
-use crate::Engine as _;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::Error;
 use std::sync::Arc;
@@ -40,7 +34,6 @@ use s3lite_ctx::Ctx;
 use crate::internal::bucket::replication;
 use crate::internal::event;
 use crate::internal::http as xhttp;
-use crate::bucket_replication::Engine as _;
 
 /// replicateObject replicates the specified version of the object to destination bucket
 /// The source object is then updated to reflect the replication status.

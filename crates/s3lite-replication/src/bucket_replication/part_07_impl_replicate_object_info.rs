@@ -13,13 +13,7 @@ use s3lite_types::cmd::{ObjectInfo, ReplicateObjectInfo, is_err_method_not_allow
 use s3lite_types::reloc::api_errors::{ERROR_CODES, ERR_SSE_ENCRYPTED_OBJECT};
 use s3lite_types::reloc::replication::{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP, OBJECT_LOCK_RETENTION_TIMESTAMP};
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
-use crate::Engine as _;
-use s3lite_erasure::prelude::Engine as _;
-use s3lite_etcd::cmd::Engine as _;
-use s3lite_ports::prelude::Engine as _;
-use s3lite_service_core::prelude::Engine as _;
-use s3lite_types::prelude::Engine as _;
-use s3lite_xl_storage::prelude::Engine as _;
+use base64::Engine as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
 use s3lite_ctx::Ctx;
@@ -27,7 +21,6 @@ use crate::s3_client as s3c;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;
 use crate::internal::http as xhttp;
-use crate::bucket_replication::Engine as _;
 
 /// What the target answered when asked about the version that is to be replicated.
 pub enum HeadOutcome {
