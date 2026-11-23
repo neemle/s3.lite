@@ -1,7 +1,6 @@
 //! The bucket quota and the remote replication targets of a bucket: `/api/v1/buckets/{bucket}/quota` and
 //! `/api/v1/buckets/{bucket}/replication-targets`.
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
-use crate::cmd::bucket;
 use crate::cmd::admin_router::AdminAPIHandlers;
 use s3lite_config::internal::config;
 use s3lite_kernel::domain::kernel::objnames::path_clean;

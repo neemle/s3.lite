@@ -3,7 +3,6 @@
 use super::server::TestServer;
 use crate::admin_types;
 use crate::admin_types::logger::log;
-use crate::cmd::node;
 use crate::cmd::admin_handlers::{console_log_kind, should_trace, spawn_console_encoder};
 use s3lite_metacache::cmd::console;
 use s3lite_ports::ports::tier::WarmBackend;

@@ -17,7 +17,6 @@ use s3lite_rpc_proto::cmd::{PEER_REST_PREFIX, STORAGE_REST_PREFIX};
 use s3lite_services::cmd::{AppState, AuthPorts, HEALTH_CHECK_PATH_PREFIX, PoolDecommissionControl, host};
 use s3lite_types::cmd::endpoint::EndpointServerPools;
 use s3lite_types::prelude::Result;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use std::collections::HashMap;
 use std::sync::Arc;
 use base64::Engine as _;

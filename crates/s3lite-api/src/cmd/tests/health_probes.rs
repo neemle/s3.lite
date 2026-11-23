@@ -2,7 +2,6 @@
 //! node that is not initialized, and on a node that lost its drives.
 use super::server::TestServer;
 use axum::http::header;
-use crate::cmd::cluster;
 use crate::cmd::healthcheck_handler::UNAVAILABLE;
 use crate::cmd::healthcheck_router::{HEALTH_CHECK_CLUSTER_PATH, HEALTH_CHECK_CLUSTER_READ_PATH, health_check_router};
 use crate::cmd::peer_rest_server::reply;

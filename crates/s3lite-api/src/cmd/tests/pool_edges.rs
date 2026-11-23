@@ -3,7 +3,6 @@
 use super::admin_support::{host_of, lose_drives};
 use super::server::TestServer;
 use crate::admin_types;
-use crate::cmd::node;
 use crate::cmd::peer_rest_server::reply;
 use crate::cmd::rebalance_admin::{RebalancePoolSpace, RebalanceReport, go_float_to_duration, pool_space};
 use s3lite_ports::ports::cluster::PeerS3Client;
@@ -14,7 +13,7 @@ use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_services::cmd::{
     BatchPolicySnapshotHandle, BucketConfigUpdates, ErasureServerPools, ExpiryOp,
     PoolDecommissionControl, RebalStatus, RebalanceInfo, RebalanceMeta, RebalanceStats,
-    RemoteTargetAdministration, ReplicationStatsUpdates, ReplicationWorkerOperation, done, pools,
+    RemoteTargetAdministration, ReplicationStatsUpdates, ReplicationWorkerOperation, pools,
 };
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

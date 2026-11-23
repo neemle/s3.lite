@@ -7,10 +7,10 @@ use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, Frame, RestReq, StreamKind,
 use anyhow::anyhow;
 use axum::http::header;
 use s3lite_api::cmd::{
-    AdminAPIHandlers, HealInitParams, HealResp, ObjectSpeedParams, console_log_kind, content_type,
-    drive_speed_test_opts, extract_heal_init_params, extract_trace_options, failed,
-    health_deadline, health_info_frames, net_perf_duration, parse_metrics_params,
-    parse_top_locks_count, peer_service_result, service_action_signal, top_lock_entries,
+    AdminAPIHandlers, HealInitParams, HealResp, ObjectSpeedParams, console_log_kind,
+    drive_speed_test_opts, extract_heal_init_params, extract_trace_options, health_deadline,
+    health_info_frames, net_perf_duration, parse_metrics_params, parse_top_locks_count,
+    peer_service_result, service_action_signal, top_lock_entries,
 };
 use s3lite_api::cmd::api_v1::admin_routes;
 use s3lite_policy::domain::policy;

@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/storage-rest-server-guard.go (417 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
-use crate::cmd::bucket;
 use s3lite_crypto::internal::crypto::Type;
 use s3lite_errkit::WireCode;
 use s3lite_kernel::domain::kernel::objnames::{SLASH_SEPARATOR_CHAR, has_bad_path_component};

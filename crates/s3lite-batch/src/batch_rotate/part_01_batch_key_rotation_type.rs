@@ -16,7 +16,6 @@ use s3lite_types::cmd::{FileInfo, ObjectInfo};
 use s3lite_types::domain::types::batch_job_common_types::{BatchJobKV, BatchJobNotification, BatchJobRetry};
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::prelude::Error;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use s3lite_xl_storage::cmd::{mod_time, rename};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

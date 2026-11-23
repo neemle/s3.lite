@@ -2,7 +2,6 @@
 //! request context the test ends), a node the server proxies calls to, and a drive that is healing.
 use super::server::{REGION, ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
 use crate::cmd::rest_kit::{AdminCall, RestReq};
-use crate::cmd::node;
 use s3lite_config::internal::config::drive;
 use s3lite_erasure::env::EngineHost;
 use s3lite_metacache::host::MetacacheHost;

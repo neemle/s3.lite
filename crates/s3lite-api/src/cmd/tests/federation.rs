@@ -2,7 +2,6 @@
 //! what is reported as taken by another deployment and what is removed.
 use anyhow::anyhow;
 use async_trait::async_trait;
-use crate::cmd::bucket;
 use crate::cmd::bucket_federation::init_federator_backend;
 use s3lite_services::cmd::{AppState, SrDepsPorts, buckets, get_hosts_slice, host};
 use base64::Engine as _;

@@ -1,6 +1,5 @@
 //! The export of the bucket metadata (`GET /api/v1/bucket-metadata`) as a zip, and the types of the import report.
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult, ZipBuf};
-use crate::cmd::bucket;
 use crate::cmd::admin_router::AdminAPIHandlers;
 use s3lite_config::internal::config;
 use s3lite_etcd::cmd::ConfigError;
@@ -13,7 +12,7 @@ use s3lite_services::cmd::{
     BUCKET_QUOTA_CONFIG_FILE, BUCKET_REPLICATION_CONFIG, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG,
     BUCKET_TARGETS_FILE, BUCKET_VERSIONING_CONFIG, BucketConfigDocuments, BucketConfigRules,
     BucketMetadata, BucketReplicationSources, OBJECT_LOCK_CONFIG, PoolDecommissionControl,
-    SrDepsPorts, canonical_bucket_policy, document, export_error, local_cors_updated_at,
+    SrDepsPorts, canonical_bucket_policy, export_error, local_cors_updated_at,
 };
 use s3lite_types::cmd::EndpointsListExt;
 use s3lite_types::cmd::bucket_options::BucketOptions;

@@ -25,7 +25,6 @@ use s3lite_types::cmd::{HTTPRangeSpecMethods, StorageInfo, endpoint};
 use s3lite_types::cmd::endpoint::PoolEndpoints;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::hasher;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use s3lite_xl_storage::host::XlStorageHost;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

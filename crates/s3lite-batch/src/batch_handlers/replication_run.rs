@@ -25,11 +25,10 @@ use s3lite_ports::hubs::iam::notify;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_rpc_client::cmd::peer_rest_client::pause_before_retry;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{
     AppState, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
-    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, done,
+    BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries,
 };
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports, TierConfigEditing};
 use s3lite_service_core::cmd::logging::{batch_log_if, batch_log_once_if};

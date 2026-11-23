@@ -1,6 +1,6 @@
 //! `peerRESTClient` over the grid: the request keys of the notification calls (one typed handler per call), the
 //! lenient answers without a connection, and the typed answers of the info calls.
-use crate::common::{env, eventually, handle};
+use crate::common::{env, eventually};
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{self, setup_test_grid, SingleHandler, TestGrid};
 use s3lite_http::internal::rest;

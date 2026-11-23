@@ -11,7 +11,6 @@ use s3lite_erasure::cmd::{
 };
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
-use s3lite_metacache::cmd::metacache_set::fallback;
 use s3lite_objects::erasure::ErasureObjects;
 use s3lite_objects::erasure_audit::audit_object_erasure_set;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
@@ -33,7 +32,6 @@ use s3lite_types::reloc::erasure::multipart_upload_time;
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::misc::must_get_uuid;
 use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use s3lite_xl_storage::cmd::{MetaTarget, disk, mod_time, rename};
 use std::collections::HashMap;

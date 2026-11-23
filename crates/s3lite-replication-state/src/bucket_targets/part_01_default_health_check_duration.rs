@@ -5,7 +5,6 @@ use s3lite_service_core::cmd::{AppState, host};
 use s3lite_service_core::cmd::replication_types::{EpHealth, TargetClient};
 use s3lite_types::cmd::endpoint;
 use s3lite_types::cmd::endpoint::url;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;

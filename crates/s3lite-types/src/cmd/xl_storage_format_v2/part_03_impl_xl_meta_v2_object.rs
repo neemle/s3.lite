@@ -7,7 +7,7 @@ use crate::cmd::xl_storage_format_utils::{hash_deterministic_bytes, hash_determi
 use crate::cmd::xl_storage_format_v1::ObjectPartInfo;
 use crate::cmd::xl_storage_format_v2::{
     META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, XL_HEADER_VERSION,
-    XL_META_VERSION, XlMetaBuf, XlMetaV2Object, XlMetaV2VersionHeader, check_xl2_v1, fill_parts,
+    XL_META_VERSION, XlMetaBuf, XlMetaV2Object, XlMetaV2VersionHeader, check_xl2_v1,
     has_reserved_prefix_longer_equal_fold, sys_get, time_unix_nano, uuid_string,
 };
 use crate::cmd::xl_storage_meta_inline::XlMetaInlineData;

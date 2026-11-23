@@ -38,7 +38,6 @@ use s3lite_types::cmd::{
 use s3lite_types::cmd::subsys_log::internal_log_if;
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_xl_storage::cmd::disk;
 use s3lite_xl_storage::support::bug_log_if;

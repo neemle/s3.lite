@@ -11,7 +11,7 @@ use s3lite_ilm::{
 };
 use s3lite_ilm::bucket_lifecycle::new_transition_state;
 use s3lite_ilm::ilm_ports::IlmSlots;
-use s3lite_pools::{HealingTrackerPersist, deliver_entry};
+use s3lite_pools::HealingTrackerPersist;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::iam::IAMStorageAPI;
 use s3lite_ports::ports::object::ObjectLayer;

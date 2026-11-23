@@ -12,8 +12,8 @@ use s3lite_metacache::host::MetacacheHost;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_rpc_proto::cmd::{PEER_REST_EXEC_AT, PEER_REST_LOG_MASK, PEER_REST_SIGNAL, PEER_REST_START_REBALANCE};
 use s3lite_services::cmd::{
-    DataUsageCacheIO, LifecycleSysHandle, NotificationRules, ObjectIO, TierConfigReloading, done,
-    reload, tiers,
+    DataUsageCacheIO, LifecycleSysHandle, NotificationRules, ObjectIO, TierConfigReloading, reload,
+    tiers,
 };
 use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;

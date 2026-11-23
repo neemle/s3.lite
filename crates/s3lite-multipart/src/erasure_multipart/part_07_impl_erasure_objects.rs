@@ -8,7 +8,6 @@ use s3lite_objects::erasure_audit::audit_object_erasure_set;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_service_core::cmd::hub_ports::PoolsMaintenance;
 use s3lite_types::cmd::{InvalidUploadID, MalformedUploadID, to_object_err};
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;

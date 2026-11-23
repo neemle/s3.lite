@@ -12,7 +12,6 @@ use anyhow::anyhow;
 use crate::cmd::storage_rest_server::MAX_READ_FILE_LENGTH;
 use crate::cmd::storage_rest_server_guard::GuardedStorage;
 use s3lite_ports::ports::storage::{FileSlice, StorageAPI, StoragePath};
-use s3lite_services::cmd::probe;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::prelude::Result;

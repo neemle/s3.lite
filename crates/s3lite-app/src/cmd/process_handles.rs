@@ -4,7 +4,6 @@
 //! logger start-up).
 #![warn(unused_must_use)]
 use anyhow::anyhow;
-use crate::cmd::restart;
 use crate::cmd::server_main::{IoWriteCloser, OsStderr};
 use s3lite_services::cmd::cfg;
 use base64::Engine as _;

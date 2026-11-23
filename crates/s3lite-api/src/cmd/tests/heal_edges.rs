@@ -5,12 +5,10 @@ use super::server::TestServer;
 use crate::admin_types;
 use crate::cmd::rest_kit::RestReq;
 use anyhow::anyhow;
-use crate::cmd::node;
 use crate::cmd::admin_handlers::{
     HealResp, HealStream, extract_heal_init_params, get_aggregated_background_heal_state,
     heal_state_of_cluster,
 };
-use crate::cmd::admin_handlers_site_replication::failed;
 use crate::cmd::admin_router::AdminAPIHandlers;
 use crate::cmd::peer_rest_server::reply;
 use s3lite_erasure::env::EngineHost;
@@ -21,7 +19,7 @@ use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_rpc_client::env::RpcClientHost;
 use s3lite_services::cmd::{
     AppState, AuthPorts, ErrorCodeMapExt, IamStoreSlots, NO_ERROR, NotificationPeerErr, ObjectIO,
-    PoolDecommissionControl, SrDepsPorts, TierConfigEditing, TierLookup, document, handlers,
+    PoolDecommissionControl, SrDepsPorts, TierConfigEditing, TierLookup, handlers,
     new_notification_handle, pools,
 };
 use s3lite_types::cmd::endpoint::{EndpointServerPools, Endpoints, PoolEndpoints, new_endpoint};

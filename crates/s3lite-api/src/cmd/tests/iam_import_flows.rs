@@ -11,9 +11,7 @@ use crate::cmd::tests::identity_world::{READ_POLICY, Who, assume_role, service_a
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::hubs::iam::ldap;
 use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_services::cmd::{
-    DataUsageCacheIO, IamStoreSlots, PoolDecommissionControl, accounts, document, groups, service,
-};
+use s3lite_services::cmd::{DataUsageCacheIO, IamStoreSlots, PoolDecommissionControl, accounts, groups, service};
 use s3lite_types::cmd::EndpointsListExt;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

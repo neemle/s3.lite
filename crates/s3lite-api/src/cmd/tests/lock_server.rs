@@ -1,7 +1,6 @@
 //! The lock server of a node: exclusive and shared locks, refresh, unlock and force unlock answer with the reply codes the
 //! dsync client reads, and the maintenance loop discards the locks nobody refreshes.
 use anyhow::anyhow;
-use crate::cmd::resource;
 use crate::cmd::lock_rest_server::{LOCK_MAINTENANCE_INTERVAL, LockRESTServer, lock_maintenance};
 use crate::cmd::peer_rest_server::reply;
 use s3lite_rpc_proto::cmd::LockError;

@@ -6,7 +6,6 @@ use s3lite_types::cmd::{
     PreConditionFailed, ReplicationPermissionCheck, to_object_err,
 };
 use s3lite_types::domain::types::typed_errors::RequestError;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use std::collections::HashMap;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

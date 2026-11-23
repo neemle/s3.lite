@@ -4,7 +4,6 @@
 //! subresource handlers asked for, on the bucket.
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use anyhow::anyhow;
-use crate::cmd::bucket;
 use crate::cmd::admin_router::AdminAPIHandlers;
 use s3lite_config::internal::config;
 use s3lite_crypto::internal::crypto::Type;

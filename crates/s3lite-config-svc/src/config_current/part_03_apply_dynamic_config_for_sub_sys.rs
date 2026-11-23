@@ -1,4 +1,3 @@
-use crate::config_current::top_level_help;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_xl_storage::cmd::rename;

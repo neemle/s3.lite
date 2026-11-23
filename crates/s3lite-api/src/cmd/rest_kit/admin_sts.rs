@@ -6,7 +6,6 @@ use super::reply::set_header;
 use super::req::RestReq;
 use super::routes::Native;
 use anyhow::anyhow;
-use crate::cmd::content_type;
 use crate::cmd::sts_errors::{
     ERR_STS_INTERNAL_ERROR, ERR_STS_INVALID_PARAMETER_VALUE, ERR_STS_UPSTREAM_ERROR, STSErrorCode,
     sts_error_body, sts_throttled_body,

@@ -5,7 +5,6 @@ use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_types::cmd::meta_data_pool_put;
 use s3lite_types::prelude::{Error, Result};
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use std::sync::Arc;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

@@ -2,7 +2,6 @@
 //! `rest_kit::admin`). Every call checks the KMS action with the SigV4 authentication of the administration API; the key
 //! calls also check the action against the key name.
 use super::rest_kit::{AdminCall, AdminErr, AdminResult};
-use crate::cmd::resource;
 use s3lite_ports::hubs::iam::RequestAuthorizer;
 use s3lite_s3client::pkg::credentials;
 use s3lite_services::cmd::{

@@ -38,7 +38,6 @@ use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::erasure_errors::ErasureError;
 use s3lite_types::prelude::Error;
 use s3lite_types::reloc::readers::{GetObjectReader, new_put_obj_reader};
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use s3lite_types::reloc::xl_consts::{NULL_VERSION_ID, XL_STORAGE_FORMAT_FILE};
 use s3lite_xl_storage::cmd::disk;
 use std::collections::{HashMap, HashSet};

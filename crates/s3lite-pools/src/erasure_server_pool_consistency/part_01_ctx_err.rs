@@ -4,7 +4,6 @@ use anyhow::{Result, anyhow};
 use crate::erasure_server_pool::ErasureServerPools;
 use crate::erasure_server_pool_consistency::replica_copies_info;
 use crate::erasure_server_pool_migration::migration_version_key;
-use s3lite_kernel::domain::kernel::hostaddr::resolve;
 use s3lite_kernel::domain::kernel::objnames::decode_dir_object;
 use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
 use s3lite_ports::hubs::iam::lookup;

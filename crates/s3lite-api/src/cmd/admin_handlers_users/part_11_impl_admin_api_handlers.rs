@@ -19,7 +19,7 @@ use s3lite_ports::ports::locking::NetLocker;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_services::cmd::{
     AuthPorts, BucketVersioningQueries, IamAccountPeerBroadcast, IamPeerBroadcast,
-    PoolDecommissionControl, SrDepsPorts, ZipIn, document, has_space_be, iam, import_error,
+    PoolDecommissionControl, SrDepsPorts, ZipIn, has_space_be, iam, import_error,
     import_error_with_api_err, parse_policy_snapshot_bytes, policies,
     svc_acct_claims_have_embedded_policy,
 };

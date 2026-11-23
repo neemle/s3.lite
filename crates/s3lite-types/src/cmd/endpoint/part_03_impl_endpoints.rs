@@ -10,7 +10,6 @@ use crate::prelude::{Error, Result};
 use crate::reloc::hostnet::is_local_host;
 use crate::reloc::layout::PoolDisksLayout;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_kernel::domain::kernel::hostaddr::resolve;
 use std::collections::HashSet;
 use std::time::Duration;
 use base64::Engine as _;

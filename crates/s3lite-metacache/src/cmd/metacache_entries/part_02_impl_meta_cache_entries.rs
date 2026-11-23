@@ -3,7 +3,6 @@ use crate::cmd::metacache_entries::{MatchSide, MetaCacheEntries, MetaCacheEntry,
 use crate::cmd::support::bug_log_if;
 use crate::host::MetacacheHost;
 use s3lite_config::internal::config;
-use s3lite_kernel::domain::kernel::hostaddr::resolve;
 use s3lite_types::cmd::{
     FileInfo, FileInfoVersions, ObjectInfo, XlMetaV2, merge_xlv2_versions, meta_data_pool_get,
     meta_data_pool_put,

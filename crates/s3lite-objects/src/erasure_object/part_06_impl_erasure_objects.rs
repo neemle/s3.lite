@@ -45,7 +45,6 @@ use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::misc::must_get_uuid;
 use s3lite_types::reloc::readers::PutObjReader;
 use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_xl_storage::cmd::{disk, mod_time};
 use s3lite_xl_storage::cmd::xl_storage::BIG_FILE_THRESHOLD;

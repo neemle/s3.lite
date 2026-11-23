@@ -3,7 +3,6 @@
 use super::peer_calls::{message, parameters, peer_of, without_object_layer};
 use super::scripted_drive::ScriptedDrive;
 use super::server::TestServer;
-use crate::cmd::bucket;
 use crate::cmd::rest_kit::trace::named;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_rpc_proto::cmd::{

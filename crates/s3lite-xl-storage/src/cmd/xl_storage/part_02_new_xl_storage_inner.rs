@@ -27,7 +27,6 @@ use s3lite_types::cmd::subsys_log::internal_log_if;
 use s3lite_types::domain::types::format_meta::FORMAT_CONFIG_FILE;
 use s3lite_types::prelude::{Error, Result};
 use s3lite_types::reloc::misc::{BUCKET_META_PREFIX, must_get_uuid};
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use std::sync::Arc;
 use std::time::Duration;
 use base64::Engine as _;

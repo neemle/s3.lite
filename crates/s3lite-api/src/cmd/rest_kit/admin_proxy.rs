@@ -1,7 +1,6 @@
 //! Proxying of a call to the node that owns a token (heal sequences, batch jobs): the reply of that node is the reply of
 //! this call.
 use super::admin::AdminCall;
-use crate::cmd::node;
 use crate::cmd::peer_rest_server::reply;
 use s3lite_ports::ports::locking::NetLocker;
 use s3lite_ports::ports::storage::StorageAPI;

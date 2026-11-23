@@ -14,7 +14,7 @@ use s3lite_replication::ActiveWorkerStatUpdate;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{
     BUCKET_VERSIONING_CONFIG, BucketConfigUpdates, BucketMetadataStore,
-    ENABLED_BUCKET_VERSIONING_CONFIG, ObjectDeleter, ObjectIO, done,
+    ENABLED_BUCKET_VERSIONING_CONFIG, ObjectDeleter, ObjectIO,
 };
 use s3lite_service_core::cmd::batch_types::BatchMetricsView;
 use s3lite_service_core::cmd::hub_ports::{ReplicationStatsUpdates, TierConfigEditing};

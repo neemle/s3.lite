@@ -26,7 +26,6 @@ use s3lite_types::cmd::is_err_object_not_found;
 use s3lite_types::cmd::subsys_log::storage_log_if;
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::prelude::Error;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;

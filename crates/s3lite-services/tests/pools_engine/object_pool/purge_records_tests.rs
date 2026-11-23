@@ -12,7 +12,6 @@ use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_service_core::cmd::{ObjectDeleter, pools, read_config, save_config};
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::misc::MAX_OBJECT_LIST;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

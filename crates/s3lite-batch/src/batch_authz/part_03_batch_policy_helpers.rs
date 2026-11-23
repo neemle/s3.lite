@@ -5,7 +5,6 @@ use s3lite_crypto::internal::crypto::Type;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::BucketMetadataRegistry;
 use s3lite_types::cmd::HTTPRangeSpecMethods;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

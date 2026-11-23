@@ -1,7 +1,6 @@
 //! The bucket federation: at start-up the buckets of this server are registered in the DNS store of the deployment (etcd),
 //! and the registrations of buckets that no longer exist are removed.
 use anyhow::anyhow;
-use crate::cmd::bucket;
 use s3lite_erasure::cmd::ReadAt;
 use s3lite_erasure::support::is_err_ignored;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;

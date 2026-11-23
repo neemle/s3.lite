@@ -16,7 +16,6 @@ use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_s3client::pkg::credentials;
 use s3lite_types::domain::types::typed_errors::IamError;
 use s3lite_types::reloc::iam::UserIdentity;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use std::collections::HashMap;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

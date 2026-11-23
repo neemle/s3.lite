@@ -30,7 +30,6 @@ use s3lite_sets::peer_s3_client::{S3PeerSys, new_s3_peer_sys};
 use s3lite_types::cmd::{HTTPRangeSpecMethods, MultipartInfo};
 use s3lite_types::cmd::endpoint::{EndpointServerPools, PoolEndpoints};
 use s3lite_types::cmd::subsys_log::storage_log_if;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;

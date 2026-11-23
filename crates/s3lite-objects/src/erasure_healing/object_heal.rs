@@ -7,7 +7,6 @@ use crate::erasure_healing::{
     HEALING_METRIC_OBJECT, is_all_not_found, object_err_to_drive_state, should_heal_object_on_disk,
 };
 use crate::erasure_object::DanglingEvidence;
-use crate::metacache_set::Finished;
 use crate::object_layer_deps::ObjectLayerDeps;
 use crate::restore_generation_key::restore_heal_meta;
 use s3lite_config::internal::config::drive;

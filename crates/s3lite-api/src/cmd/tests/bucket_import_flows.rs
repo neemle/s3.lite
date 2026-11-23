@@ -6,7 +6,6 @@ use super::server::TestServer;
 use crate::admin_types;
 use anyhow::anyhow;
 use async_trait::async_trait;
-use crate::cmd::bucket;
 use crate::cmd::peer_rest_server::reply;
 use crate::cmd::rest_kit::trace::named;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
@@ -19,7 +18,7 @@ use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{
     AuthPorts, BucketMetadataRegistry, BucketReplicationSources, DataUsageCacheIO, EncryptionError,
     IamStoreSlots, KmsAccess, ObjectDeleter, PoolDecommissionControl, SrDepsPorts,
-    TierConfigEditing, buckets, cors, document, notification, service,
+    TierConfigEditing, buckets, cors, notification, service,
 };
 use s3lite_sysio::disk;
 use base64::Engine as _;

@@ -46,7 +46,7 @@ use s3lite_rpc_client::env::RpcClientHost;
 use s3lite_s3client::pkg::set;
 use s3lite_service_core::cmd::{
     AppState, AuthCtx, BucketMetadataRefresh, BucketMetadataRegistry, BucketQuotaQueries, ObjectIO,
-    document, new_console_logger, pools, tiers,
+    new_console_logger, pools, tiers,
 };
 use s3lite_service_core::cmd::hub_ports::{SiteReplicationStartup, TierConfigReloading};
 use s3lite_service_core::cmd::site_replication_types::new_site_resync_metrics;

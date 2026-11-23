@@ -12,7 +12,7 @@ use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_s3client::pkg::set;
-use s3lite_service_core::cmd::{BucketMetadataStore, ObjectDeleter, done};
+use s3lite_service_core::cmd::{BucketMetadataStore, ObjectDeleter};
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, NotificationRules, RemoteTargetAdministration};
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_xl_storage::host::XlStorageHost;

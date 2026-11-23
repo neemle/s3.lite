@@ -1,7 +1,6 @@
 //! The grid half of the storage REST server of a drive: every call answers DiskNotFound for a disk-id that is not the drive's,
 //! and does its work on the drive when the id is right.
 use super::server::TestServer;
-use crate::cmd::node;
 use crate::cmd::storage_rest_server::StorageRESTServer;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;

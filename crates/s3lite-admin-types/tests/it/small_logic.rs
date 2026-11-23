@@ -5,7 +5,7 @@ use s3lite_admin_types::{
 };
 use s3lite_admin_types::info::{
     BackendDisks, CPUs, LockEntries, LockEntry, MemInfo, NetInfo, NodeCommon, NodeInfo, OSInfo,
-    Partitions, ProcInfo, ServerInfo, SysConfig, SysErrors, SysServices, proc_info,
+    Partitions, ProcInfo, ServerInfo, SysConfig, SysErrors, SysServices,
 };
 use s3lite_admin_types::tier::TierCreds;
 use s3lite_admin_types::trace::ServiceTraceOpts;

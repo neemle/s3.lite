@@ -1,7 +1,7 @@
 //! The answer a client gets for an error: the table entry of its code, the description the failing layer adds, and what an
 //! error mapped to InternalError tells about itself.
 use anyhow::{Error, anyhow};
-use s3lite_service_core::cmd::{document, to_api_error};
+use s3lite_service_core::cmd::to_api_error;
 use s3lite_service_core::cmd::api_errors::{get_api_error, get_api_error_response};
 use s3lite_service_core::cmd::batch_types::BatchReplicationJobError;
 use s3lite_types::cmd::{

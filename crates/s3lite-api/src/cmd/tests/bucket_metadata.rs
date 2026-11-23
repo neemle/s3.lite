@@ -11,7 +11,7 @@ use s3lite_services::cmd::{
     ActiveWorkerStatUpdate, AuthPorts, BUCKET_LIFECYCLE_CONFIG, BUCKET_POLICY_CONFIG,
     BUCKET_QUOTA_CONFIG_FILE, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG, BUCKET_VERSIONING_CONFIG,
     BucketConfigUpdates, HealingTrackerPersist, KmsAccess, OBJECT_LOCK_CONFIG,
-    PoolDecommissionControl, ReplicationStatsUpdates, SrDepsPorts, ZipIn, cors, document, target,
+    PoolDecommissionControl, ReplicationStatsUpdates, SrDepsPorts, ZipIn, cors, target,
 };
 use s3lite_types::cmd::EndpointsListExt;
 use base64::Engine as _;

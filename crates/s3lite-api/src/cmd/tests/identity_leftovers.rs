@@ -8,7 +8,7 @@ use crate::cmd::tests::identity_world::{
 };
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_services::cmd::{AuthPorts, PoolDecommissionControl, SrDepsPorts, accounts, document, notification, service};
+use s3lite_services::cmd::{AuthPorts, PoolDecommissionControl, SrDepsPorts, accounts, notification, service};
 use s3lite_types::cmd::EndpointsListExt;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

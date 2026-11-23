@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/batch-progress.go (190 lines)
 #![warn(unused_must_use)]
 use crate::batch_job_info::BatchJobInfo;
-use s3lite_service_core::cmd::done;
 use s3lite_service_core::cmd::batch_types::BatchJobStatusMetric;
 use s3lite_types::cmd::EndpointsListExt;
 use s3lite_xl_storage::cmd::rename;

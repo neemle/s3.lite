@@ -2,7 +2,6 @@
 use anyhow::anyhow;
 use crate::cmd::metacache_entries::{MetaCacheEntry, reserialize};
 use crate::host::MetacacheHost;
-use s3lite_kernel::domain::kernel::hostaddr::resolve;
 use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;
 use s3lite_types::cmd::{XlMetaV2, XlMetaV2ShallowVersion, merge_xlv2_versions, meta_data_pool_put};
 use s3lite_types::domain::types::typed_errors::RequestError;

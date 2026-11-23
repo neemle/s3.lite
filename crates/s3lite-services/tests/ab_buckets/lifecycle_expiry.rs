@@ -33,7 +33,7 @@ use s3lite_service_core::cmd::hub_ports::{
     TransitionStateHandle,
 };
 use s3lite_service_core::internal::event;
-use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo, TransitionedObject, is_zero_i64};
+use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo, TransitionedObject};
 use s3lite_types::reloc::ilm::{LC_EVENT_SRC_S3_PUT_OBJECT, LC_EVENT_SRC_SCANNER};
 use s3lite_types::reloc::usage::{ObjectToDelete, ObjectV};
 use s3lite_xl_storage::host::XlStorageHost;

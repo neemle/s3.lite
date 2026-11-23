@@ -10,7 +10,7 @@ use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::{ObjectLayer, PartRef, UploadRef};
 use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_service_core::cmd::{AuthCtx, ObjectDeleter, document, done};
+use s3lite_service_core::cmd::{AuthCtx, ObjectDeleter};
 use s3lite_types::cmd::{CompletePart, ObjectInfo, env};
 use s3lite_types::domain::types::batch_job_common_types::BatchJobKV;
 use s3lite_types::reloc::readers::new_put_obj_reader;

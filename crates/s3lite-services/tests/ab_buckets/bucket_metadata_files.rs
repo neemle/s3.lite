@@ -26,7 +26,7 @@ use s3lite_service_core::cmd::{
     BucketVersioningQueries, ENABLED_BUCKET_OBJECT_LOCK_CONFIG, ENABLED_BUCKET_VERSIONING_CONFIG,
     EncryptionError, LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG,
     LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG_FILE, OBJECT_LOCK_CONFIG, bucket_metadata_lock_held,
-    bucket_targets_kms_context, cfg, decrypt_bucket_metadata, document, encrypt_bucket_metadata,
+    bucket_targets_kms_context, cfg, decrypt_bucket_metadata, encrypt_bucket_metadata,
     new_bucket_metadata, read_bucket_metadata,
 };
 use s3lite_service_core::cmd::bucket_metadata_loading::{load_bucket_metadata_parse, lock_bucket_metadata};

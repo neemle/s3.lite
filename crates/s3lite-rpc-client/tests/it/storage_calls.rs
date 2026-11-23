@@ -1,7 +1,7 @@
 //! Every call of the remote drive (`StorageAPI` of `StorageRESTClient`): what it sends over the grid or REST, what it
 //! makes of the answer, and what it does when the peer says no. The client is always used through the trait object the
 //! erasure sets hold.
-use crate::common::{FakeServer, Reply, Seen, dead_addr, env, handle, rpc_host, storage_client, storage_client_at};
+use crate::common::{FakeServer, Reply, Seen, dead_addr, env, rpc_host, storage_client, storage_client_at};
 use s3lite_rpc_client::cmd::storage_rest_client::{StorageRESTClient, new_storage_rest_client};
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{self, setup_test_grid, RemoteErr, TestGrid};

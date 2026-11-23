@@ -4,7 +4,6 @@ use super::server::TestServer;
 use crate::admin_types;
 use anyhow::anyhow;
 use crate::cmd::admin_handlers::{peer_service_result, service_action_signal};
-use crate::cmd::admin_handlers_site_replication::failed;
 use crate::cmd::peer_rest_server::reply;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_rpc_client::env::RpcClientHost;

@@ -2,7 +2,7 @@
 use anyhow::anyhow;
 use crate::cmd::storage_rest_server::StorageRESTServer;
 use s3lite_ports::ports::storage::{RenameMove, StorageAPI, StoragePath};
-use s3lite_services::cmd::{ErasureObjectsErasureMultipart4, done};
+use s3lite_services::cmd::ErasureObjectsErasureMultipart4;
 use s3lite_types::cmd::RenamePartHandlerParams;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::prelude::Result;

@@ -7,7 +7,6 @@ use s3lite_batch::batch_retry::{
     BatchJobUnavailableError, batch_job_retry_delay, batch_listing_error, batch_unavailable,
     is_batch_job_stopped, is_batch_job_unavailable,
 };
-use s3lite_replication::bucket_replication::capped;
 use s3lite_types::cmd::EndpointsListExt;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

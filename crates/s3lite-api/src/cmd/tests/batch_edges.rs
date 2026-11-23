@@ -3,7 +3,6 @@
 use super::admin_support::proxy_to;
 use super::server::TestServer;
 use anyhow::anyhow;
-use crate::cmd::node;
 use crate::cmd::batch_admin_handlers::{
     batch_authorization_error, batch_request_of_id, collect_batch_jobs, parse_batch_job,
 };

@@ -3,7 +3,6 @@ use anyhow::anyhow;
 use crate::cmd::metacache_entries::MetaCacheEntry;
 use crate::cmd::metacache_stream::{MetacacheMsgpReader, mcs_io_err, mcs_vre, new_s2_stream_reader};
 use s3lite_types::prelude::{Error, Result};
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

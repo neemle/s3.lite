@@ -22,7 +22,7 @@ use s3lite_request_auth::auth_handler::{
     authorize_replication_delete_with, delete_object_action, is_put_action_allowed_caller_with,
 };
 use s3lite_s3client::pkg::credentials;
-use s3lite_service_core::cmd::{AuthCtx, BUCKET_POLICY_CONFIG, BucketConfigUpdates, ObjRef, TagCtx, document};
+use s3lite_service_core::cmd::{AuthCtx, BUCKET_POLICY_CONFIG, BucketConfigUpdates, ObjRef, TagCtx};
 use s3lite_service_core::cmd::auth_types::ReqHead;
 use s3lite_service_core::cmd::hub_ports::ReplicationStatsUpdates;
 use s3lite_site_repl::sr_deps_ports::SrDepsPorts;

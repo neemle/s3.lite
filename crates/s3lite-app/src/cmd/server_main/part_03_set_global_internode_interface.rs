@@ -2,7 +2,6 @@
 use s3lite_time::Timestamp;
 use crate::cmd::App;
 use crate::cmd::cli::StartArgs;
-use s3lite_api::cmd::node;
 use s3lite_erasure::cmd::ReadAt;
 use s3lite_kernel::domain::kernel::hostaddr::GLOBAL_DNS_CACHE;
 use s3lite_ports::ports::locking::NetLocker;

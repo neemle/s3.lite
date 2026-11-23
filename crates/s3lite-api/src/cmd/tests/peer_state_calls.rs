@@ -2,7 +2,6 @@
 //! metacache of a listing, the replication statistics and the pooled-setup state.
 use super::peer_calls::{message, parameters, peer_of};
 use super::server::TestServer;
-use crate::cmd::bucket;
 use crate::cmd::rest_kit::trace::named;
 use s3lite_metacache::cmd::metacache::{Metacache, SCAN_STATE_SUCCESS};
 use s3lite_metacache::cmd::metacache_set::ListPathOptions;

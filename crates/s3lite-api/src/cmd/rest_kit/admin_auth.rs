@@ -1,6 +1,5 @@
 //! Authentication of the native handlers on the routes that do not need the object layer (registered with `nx!`).
 use super::admin::{AdminCall, AdminErr};
-use crate::cmd::bucket;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_services::cmd::{
     AuthPorts, SrDepsPorts, authorize_head_with, check_admin_request_auth_with,

@@ -7,7 +7,7 @@ use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, ObjectOptions
 use s3lite_ports::ports::object::{ObjectLayer, PartRef, UploadRef};
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_s3client::pkg::set;
-use s3lite_service_core::cmd::{BucketMetadataStore, done};
+use s3lite_service_core::cmd::BucketMetadataStore;
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
 use s3lite_types::cmd::{CompletePart, InvalidPart, ObjectInfo, PreConditionFailed, is_err_object_not_found};
 use base64::Engine as _;

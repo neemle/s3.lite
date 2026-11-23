@@ -11,7 +11,7 @@ use s3lite_ports::ports::locking::NetLocker;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_replication::ActiveWorkerStatUpdate;
-use s3lite_service_core::cmd::{BUCKET_VERSIONING_CONFIG, BucketConfigUpdates, buckets, document};
+use s3lite_service_core::cmd::{BUCKET_VERSIONING_CONFIG, BucketConfigUpdates, buckets};
 use s3lite_service_core::cmd::auth_types::ReqHead;
 use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, ReplicationStatsUpdates};
 use s3lite_types::cmd::{HTTPRangeSpecMethods, NotImplemented, ObjectInfo, TransitionedObject};

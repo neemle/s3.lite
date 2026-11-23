@@ -11,7 +11,6 @@ use s3lite_service_core::cmd::{BucketMetadataStore, PoolOpError, pools};
 use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, TierConfigEditing};
 use s3lite_service_core::cmd::pools_types::{DecomBucketInfo, PoolDecommissionInfo, PoolStatus};
 use s3lite_types::domain::types::typed_errors::RequestError;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use std::time::Duration;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

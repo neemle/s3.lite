@@ -18,15 +18,14 @@ use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_service_core::cmd::{
-    BucketMetadataRegistry, BucketReplicationSources, BucketVersioningQueries, document,
-    parse_bucket_quota, policies, site_client,
+    BucketMetadataRegistry, BucketReplicationSources, BucketVersioningQueries, parse_bucket_quota,
+    policies, site_client,
 };
 use s3lite_service_core::cmd::hub_ports::{SitePeerRpcOperations, SiteReplicationDiagnostics, TierConfigEditing};
 use s3lite_service_core::cmd::logging::repl_log_once_if;
 use s3lite_service_core::cmd::site_replication_types::{SrState, get_site_client, time_is_zero};
 use s3lite_types::cmd::RemoteTargetConnectionErr;
 use s3lite_types::prelude::Result;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

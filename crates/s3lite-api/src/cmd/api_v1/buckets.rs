@@ -1,6 +1,5 @@
 //! The `/api/v1` routes of the buckets family: bucket settings and replication, tiers, batch jobs, pools and rebalance.
 use super::super::rest_kit::{self, routes::RouteTable};
-use crate::cmd::list_batch_jobs;
 use crate::cmd::admin_router::AdminAPIHandlers;
 use crate::cmd::rebalance_admin::rebalance_status;
 use s3lite_rpc_client::env::RpcClientHost;

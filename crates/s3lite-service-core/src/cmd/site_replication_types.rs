@@ -51,7 +51,6 @@ use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 use s3lite_types::reloc::replication::{
     ActiveWorkerStat, InQueueMetric, MIN_LARGE_OBJ_SIZE, RTimedMetrics, XferStats, new_xfer_stats,
 };
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use s3lite_xl_storage::cmd::rename;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

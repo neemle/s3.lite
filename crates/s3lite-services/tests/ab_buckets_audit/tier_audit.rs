@@ -1,7 +1,6 @@
 use anyhow::{Result, anyhow};
 use async_trait::async_trait;
 use s3lite_ilm::audit_tier_actions;
-use s3lite_pools::deliver_entry;
 use s3lite_s3client::pkg::tags;
 use s3lite_service_core::cmd::{AppState, BucketMetadataStore};
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};

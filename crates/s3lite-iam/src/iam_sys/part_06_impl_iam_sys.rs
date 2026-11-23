@@ -15,7 +15,6 @@ use s3lite_service_core::cmd::iam_types::extract_jwt_claims;
 use s3lite_service_core::cmd::logging::iam_log_if;
 use s3lite_types::domain::types::typed_errors::IamError;
 use s3lite_types::reloc::iam::{LDAP_ACTUAL_USER, LDAP_USER_N, SVC_USER, UserIdentity};
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use std::collections::HashMap;
 use base64::Engine as _;
 use crate::ReaderPtr as _;

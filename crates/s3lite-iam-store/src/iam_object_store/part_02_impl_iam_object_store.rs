@@ -15,7 +15,6 @@ use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::hubs::iam::{IamGroupReload, IamPeerReload, policy};
 use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
 use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_rpc_client::cmd::peer_rest_client::pause_before_retry;
 use s3lite_service_core::cmd::{api, delete_config, read_config_with_metadata, save_config};
 use s3lite_service_core::cmd::hub_ports::{IamAccountPeerBroadcast, IamPeerBroadcast, KmsAccess, MetacacheHost};
 use s3lite_service_core::cmd::iam_types::{decrypt_data_with, extract_jwt_claims};

@@ -19,7 +19,7 @@ use s3lite_replication::ActiveWorkerStatUpdate;
 use s3lite_s3client::pkg::tags;
 use s3lite_service_core::cmd::{
     AppState, AuthCtx, BUCKET_POLICY_CONFIG, BucketConfigUpdates, BucketMetadataRegistry, ObjRef,
-    TagCtx, document,
+    TagCtx,
 };
 use s3lite_service_core::cmd::hub_ports::ReplicationStatsUpdates;
 use s3lite_services::cmd::iam_sys;

@@ -10,7 +10,7 @@ use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::locking::NetLocker;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_s3client::pkg::set;
-use s3lite_service_core::cmd::{EncryptionError, done, set_encryption_metadata};
+use s3lite_service_core::cmd::{EncryptionError, set_encryption_metadata};
 use s3lite_service_core::cmd::auth_types::ReqHead;
 use s3lite_service_core::cmd::hub_ports::KmsAccess;
 use s3lite_types::cmd::{CompletePart, HTTPRangeSpecMethods};

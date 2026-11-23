@@ -18,7 +18,7 @@ use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_rpc_client::cmd::peer_rest_client::PeerRESTClient;
 use s3lite_rpc_client::env::RpcClientHost;
 use s3lite_s3client::pkg::set;
-use s3lite_service_core::cmd::{BucketMetadataStore, check_list_objs_args, done, has_prefix, host, metacache_peer};
+use s3lite_service_core::cmd::{BucketMetadataStore, check_list_objs_args, has_prefix, host, metacache_peer};
 use s3lite_service_core::cmd::hub_ports::{
     NotificationRules, PeerDirectory, PoolDecommissionControl, PoolInventory,
     RemoteTargetAdministration, is_err,

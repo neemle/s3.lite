@@ -35,7 +35,6 @@ use s3lite_service_core::cmd::site_replication_types::{SrState, time_is_zero, wr
 use s3lite_types::cmd::bucket_stats;
 use s3lite_types::prelude::Result;
 use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

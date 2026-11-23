@@ -2,7 +2,6 @@
 //! driven through it (`install`) to reach the error branches of the calls that go to the storage. `fail("put_object")` makes
 //! every call of that method fail, `fail_after("put_object", 1)` lets one call pass first.
 use anyhow::anyhow;
-use crate::cmd::{bucket, legacy};
 use crate::cmd::peer_rest_server::reply;
 use s3lite_erasure::env::EngineHost;
 use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;

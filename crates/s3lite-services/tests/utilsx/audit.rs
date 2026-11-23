@@ -5,7 +5,6 @@ use s3lite_ctx::Ctx;
 use s3lite_services::admin_types::logger::audit::Entry;
 use anyhow::anyhow;
 use s3lite_iam::IamStoreSlots;
-use s3lite_pools::deliver_entry;
 use s3lite_service_core::cmd::{AppState, AuditLogOptions, BucketMetadataStore, audit_log_internal};
 use s3lite_service_core::cmd::hub_ports::{
     NotificationRules, PoolDecommissionControl, RemoteTargetAdministration,

@@ -5,7 +5,6 @@ use crate::erasure_server_pool::ErasureServerPools;
 use crate::erasure_server_pool_consistency::absent_object_error;
 use crate::pool_admin_types::RebalanceError;
 use s3lite_bucket_rules::internal::bucket::object::lock;
-use s3lite_kernel::domain::kernel::hostaddr::resolve;
 use s3lite_kernel::domain::kernel::objnames::encode_dir_object;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::locking::NetLocker;

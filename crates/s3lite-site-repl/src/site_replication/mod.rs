@@ -46,7 +46,7 @@ use crate::site_replication::{
 };
 use crate::site_replication::part_14_impl_site_replication_sys::parse_expiry_rule;
 use s3lite_config::internal::config;
-use s3lite_service_core::cmd::{BucketMetadata, BucketVersioningQueries, cfg, document, new_bucket_metadata};
+use s3lite_service_core::cmd::{BucketMetadata, BucketVersioningQueries, cfg, new_bucket_metadata};
 use s3lite_service_core::cmd::hub_ports::{TierConfigEditing, lock};
 use s3lite_service_core::cmd::site_replication_types::enable_peer_bucket_versioning;
 use base64::Engine as _;

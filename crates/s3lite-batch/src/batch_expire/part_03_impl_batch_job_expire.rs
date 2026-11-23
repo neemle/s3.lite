@@ -15,7 +15,7 @@ use s3lite_kernel::domain::kernel::miscutil::ItemOrErr;
 use s3lite_ports::cmd::object_api_interface::{WALK_VERSIONS_SORT_DESC, WalkOptions};
 use s3lite_ports::ports::object::{BucketPrefix, ObjectLayer};
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
-use s3lite_service_core::cmd::{AppState, BucketMetadataStore, batch, done};
+use s3lite_service_core::cmd::{AppState, BucketMetadataStore, batch};
 use s3lite_service_core::cmd::hub_ports::TierConfigEditing;
 use s3lite_service_core::cmd::logging::batch_log_if;
 use s3lite_types::cmd::{EndpointsListExt, ObjectInfo, is_err_bucket_not_found};

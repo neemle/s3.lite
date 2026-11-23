@@ -4,7 +4,6 @@
 use super::server::TestServer;
 use crate::cmd::rest_kit::routes::{Claim, RouteReq, RouteTable};
 use crate::cmd::rest_kit::{self, AdminCall, Frame, RestReq, StreamKind, StreamOut, json_line, keepalive_response, ok_json_line, pump, stream_reply};
-use crate::cmd::admin_handlers_site_replication::failed;
 use crate::cmd::api_v1::admin_routes;
 use crate::cmd::peer_rest_server::{failed_speed_test, reply};
 use crate::cmd::sts_errors::ERR_STS_INTERNAL_ERROR;

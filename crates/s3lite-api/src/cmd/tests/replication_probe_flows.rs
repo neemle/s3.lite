@@ -6,8 +6,6 @@ use super::faulty_objects::FaultyObjects;
 use super::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
 use crate::cmd::admin_bucket_handlers::part_06_replication_ops::json_reply;
 use crate::cmd::rest_kit::{AdminCall, RestReq};
-use crate::cmd::bucket;
-use crate::cmd::admin_handlers_site_replication::failed;
 use crate::cmd::peer_rest_server::reply;
 use s3lite_kernel::domain::kernel::arn;
 use s3lite_metacache::cmd::metacache_set::lock;

@@ -14,7 +14,6 @@ use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{ObjectIO, etcd, iam};
 use s3lite_service_core::cmd::hub_ports::IamPeerBroadcast;
 use s3lite_types::reloc::iam::{REG_USER, UserIdentity};
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

@@ -2,7 +2,6 @@
 //! rebalance record that cannot be read, drives that are gone.
 use super::peer_calls::{message, parameters, peer_of, without_object_layer};
 use super::server::TestServer;
-use crate::cmd::bucket;
 use crate::cmd::peer_rest_server::waiting_drives_node;
 use s3lite_config::internal::config::drive;
 use s3lite_erasure::env::EngineHost;

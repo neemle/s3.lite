@@ -1,10 +1,9 @@
 //! The import of bucket metadata (`PUT /api/v1/bucket-metadata`) from the zip of the export.
 use super::super::rest_kit::{AdminCall, AdminResult};
 use anyhow::anyhow;
-use crate::cmd::bucket;
 use crate::cmd::admin_bucket_handlers::{
     ImportMetaReport, ImportMetadataFields, ImportedConfig, REPLICATED_IMPORTS,
-    apply_imported_bucket_metadata, versioning_document,
+    apply_imported_bucket_metadata,
 };
 use crate::cmd::admin_router::AdminAPIHandlers;
 use crate::cmd::kms_handlers::probe_kms_key;
@@ -27,7 +26,7 @@ use s3lite_services::cmd::{
     KmsAccess, LifecycleSysHandle, MAX_BUCKET_CORS_SIZE, MAX_BUCKET_POLICY_SIZE,
     MAX_BUCKET_SSE_CONFIG_SIZE, NotificationTargets, OBJECT_LOCK_CONFIG, ReplicationStatsReports,
     SiteReplicationHooks, SiteReplicationState, SrDepsPorts, ZipIn, bg_context,
-    bucket_config_payload, bucket_lifecycle, bucket_policy, canonical_bucket_policy, document,
+    bucket_config_payload, bucket_lifecycle, bucket_policy, canonical_bucket_policy,
     ensure_bucket_metadata_created, get_replication_config, load_bucket_metadata_parse,
     local_bucket_config_updated_at, lock_bucket_metadata, new_bucket_cors_replication_event,
     parse_bucket_policy_strict_bytes, parse_bucket_quota, read_bucket_metadata, region,

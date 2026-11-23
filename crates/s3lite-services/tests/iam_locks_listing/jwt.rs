@@ -15,7 +15,6 @@ use s3lite_service_core::cmd::hub_ports::{ApiRequestLimits, IamPeerBroadcast};
 use s3lite_service_core::cmd::request_auth_types::new_cached_auth_token;
 use s3lite_service_core::internal::config;
 use s3lite_types::reloc::iam::{NewServiceAccountOpts, REG_USER};
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

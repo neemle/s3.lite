@@ -1,6 +1,5 @@
 //! What the identity calls answer when the IAM cannot do its part: a node whose IAM did not finish its start, a node that lost
 //! the drives that hold the IAM documents, and documents that cannot be read.
-use crate::cmd::admin_handlers_site_replication::failed;
 use crate::cmd::admin_handlers_users::{
     ALL_GROUPS_FILE, ALL_POLICIES_FILE, ALL_SVC_ACCTS_FILE, ALL_USERS_FILE,
     GROUP_POLICY_MAPPINGS_FILE, IAM_ASSETS_DIR, STS_USER_POLICY_MAPPINGS_FILE,
@@ -17,7 +16,7 @@ use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_services::cmd::{PoolDecommissionControl, ZipIn, account, accounts, document, service};
+use s3lite_services::cmd::{PoolDecommissionControl, ZipIn, account, accounts, service};
 use s3lite_types::cmd::EndpointsListExt;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

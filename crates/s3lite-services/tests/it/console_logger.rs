@@ -11,7 +11,7 @@ use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_rpc_client::env::RpcClientHost;
 use s3lite_service_core::cmd::{
     AppState, BucketMetadataRegistry, BucketQuotaQueries, HTTPConsoleLoggerSys, LogSubscription,
-    done, new_console_logger,
+    new_console_logger,
 };
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, SiteReplicationStartup, TierConfigReloading};
 use s3lite_types::cmd::HTTPRangeSpecMethods;

@@ -14,7 +14,6 @@ use s3lite_erasure::cmd::{
 };
 use s3lite_heal::mrf::MrfQueue;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_kernel::domain::kernel::hostaddr::resolve;
 use s3lite_metacache::cmd::metacache_set::lock;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
@@ -33,7 +32,6 @@ use s3lite_types::prelude::Error;
 use s3lite_types::reloc::iam::snapshot;
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::misc::must_get_uuid;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use s3lite_xl_storage::cmd::disk;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

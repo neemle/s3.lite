@@ -3,7 +3,6 @@
 //! product over them. Calls travel the way a node of a cluster sends them, so the registrations of the handlers and their
 //! HTTP half are exercised as the boot wires them.
 use super::server::{TestServer, free_port};
-use crate::cmd::{node, serve};
 use crate::cmd::grid::{grid_context_dialer, grid_tls_config, init_global_grid, init_global_lock_grid};
 use crate::cmd::peer_rest_server::register_peer_rest_handlers;
 use crate::cmd::routers::internode_surface;

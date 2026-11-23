@@ -9,8 +9,8 @@ use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_service_core::cmd::{
     BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries,
-    BucketQuotaQueries, BucketReplicationSources, BucketVersioningQueries, buckets, done, ilm,
-    repl, tier, tiers,
+    BucketQuotaQueries, BucketReplicationSources, BucketVersioningQueries, buckets, ilm, repl,
+    tier, tiers,
 };
 use s3lite_service_core::cmd::hub_ports::{
     LifecycleSysHandle, PoolDecommissionControl, RemoteTargetCatalog, ReplicationStatsReports,

@@ -21,14 +21,13 @@ use s3lite_services::cmd::{
     GLOBAL_CONTEXT, IamStoreSlots, IlmSlots, MetacacheHost, ObjectDeleter, ObjectIO,
     ObjectLayerDeps, ObjectLayerDepsFromState, RenameMovePaths, RpcClientHost,
     SiteReplicationStartup, SrDepsPorts, TierConfigReloading, XlStorageHost, bucket_metadata_sys,
-    document, drive, iam_sys, init_background_replication, init_help, init_metrics_resource,
-    init_metrics_v2, install_request_auth, install_site_replication, metacache_of,
-    new_batch_job_pool, new_bucket_metadata_sys, new_bucket_object_lock_sys_over,
-    new_bucket_quota_sys_over, new_bucket_sse_config_sys, new_bucket_target_sys,
-    new_bucket_versioning_sys_over, new_config_sys_with, new_console_logger,
-    new_erasure_server_pools, new_event_notifier, new_iam_handle, new_lifecycle_sys_over,
-    new_notification_handle, new_policy_sys_over, new_site_resync_metrics, new_tier_config_mgr,
-    new_transition_state, pools, rename_all, tiers,
+    drive, iam_sys, init_background_replication, init_help, init_metrics_resource, init_metrics_v2,
+    install_request_auth, install_site_replication, metacache_of, new_batch_job_pool,
+    new_bucket_metadata_sys, new_bucket_object_lock_sys_over, new_bucket_quota_sys_over,
+    new_bucket_sse_config_sys, new_bucket_target_sys, new_bucket_versioning_sys_over,
+    new_config_sys_with, new_console_logger, new_erasure_server_pools, new_event_notifier,
+    new_iam_handle, new_lifecycle_sys_over, new_notification_handle, new_policy_sys_over,
+    new_site_resync_metrics, new_tier_config_mgr, new_transition_state, pools, rename_all, tiers,
 };
 use s3lite_types::cmd::endpoint;
 use base64::Engine as _;

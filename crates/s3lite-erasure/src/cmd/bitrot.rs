@@ -10,7 +10,6 @@ use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::prelude::{Error, Result};
 use s3lite_types::reloc::erasure::{BLAKE2B512, BitrotAlgorithm, HIGHWAY_HASH256, HIGHWAY_HASH256_S, SHA256};
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use std::sync::Arc;
 use std::time::Duration;
 use base64::Engine as _;

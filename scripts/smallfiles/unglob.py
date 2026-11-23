@@ -170,6 +170,15 @@ class Tool:
         `use` of an intermediate module is rewritten by this very run, so it is never named), then the slice paths"""
         out = []
         late = []
+        scope = None
+        if ent.kind == "def" and ent.dkind != "macro":
+            v = ent.vis.replace(" ", "")
+            if v in ("", "pub(self)"):
+                scope = ent.mod
+            elif v == "pub(super)":
+                scope = ent.mod.parent or ent.mod
+            if scope is not None and not x.descends_from(scope):
+                return []  # the glob could not bring this name into x: not a use of it
         if ent.kind == "def":
             d = ent.mod
             if ent.dkind == "macro":
@@ -191,6 +200,8 @@ class Tool:
             for hop, uvis in ent.chain:
                 if uvis == "":
                     continue
+                if scope is not None and not hop.descends_from(scope):
+                    continue
                 base_ok = (not hop.path and hop.parent is None) or accessible_mod(self.ix, x, hop)
                 same = x.crate is hop.crate
                 if not (base_ok and self.dep_ok(x, hop)) or sliced(hop):
@@ -199,13 +210,12 @@ class Tool:
                     continue
                 out.append(path_of(x, hop) + [name])
         out += late
-        if not out:
-            if ent.kind == "def":
-                out.append(path_of(x, ent.mod) + [name])
-            elif ent.kind == "mod":
-                out.append(path_of(x, ent.mod))
-            else:
-                out.append(list(glob_segs) + [name])
+        if not out and ent.kind == "def" and scope is not None:
+            out.append(path_of(x, ent.mod) + [name])
+        if not out and ent.kind in ("def", "mod"):
+            out.append(path_of(x, ent.mod) + ([name] if ent.kind == "def" else []))
+        if not out and ent.kind == "ext":
+            out.append(list(ent.ext))
         return out
 
     def run(self):
@@ -319,10 +329,14 @@ class Tool:
                     if not want:
                         continue
                     cands = self.candidates(m, ent, u.segs, name)
+                    if not cands:
+                        continue
                     take.append((name, cands[0], ent))
                     taken.add(name)
                 for au, aent in ix.anon_imports(t):
                     cands = self.candidates(m, aent, u.segs, aent.name or (aent.ext[-1] if aent.ext else "_"))
+                    if not cands:
+                        continue
                     path = cands[0]
                     if path[-1] == "_":
                         continue

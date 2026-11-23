@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/store/queuestore.go (350 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
-use crate::internal::store::item_count;
 use crate::internal::store::store::{Key, Store, parse_key};
 use crate::prelude::{Error, Result};
 use serde::Serialize;

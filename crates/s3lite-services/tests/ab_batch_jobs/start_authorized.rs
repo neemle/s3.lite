@@ -11,7 +11,7 @@ use s3lite_batch::batch_rotate::BatchJobKeyRotateV1;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
-use s3lite_service_core::cmd::{done, save_config};
+use s3lite_service_core::cmd::save_config;
 use s3lite_service_core::cmd::batch_types::BatchMetricsView;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

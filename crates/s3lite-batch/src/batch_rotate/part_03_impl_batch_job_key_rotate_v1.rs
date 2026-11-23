@@ -22,7 +22,6 @@ use s3lite_ports::cmd::object_api_interface::WalkOptions;
 use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::{BucketPrefix, ObjectLayer};
 use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_rpc_client::cmd::peer_rest_client::pause_before_retry;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{
     AppState, AuditLogOptions, BucketEncryptionQueries, BucketMetadataStore,

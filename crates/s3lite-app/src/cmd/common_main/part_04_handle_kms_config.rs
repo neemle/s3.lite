@@ -5,14 +5,13 @@ use crate::cmd::boot_error::{BootError, BootResult, OrBootError};
 use crate::cmd::common_main::auto_generate_root_credentials;
 use s3lite_erasure::support::boot_log_if;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_ports::cmd::probe_error;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{
     AuthPorts, BucketEncryptionQueries, BucketMetadataStore, BucketObjectLockQueries,
     BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, ConfigDir, ConfigDirectories,
     KmsAccess, LifecycleSysHandle, NotificationRules, PRIVATE_KEY_FILE, PUBLIC_CERT_FILE,
     RemoteTargetAdministration, ReplicationStatsReports, cfg, get_private_key_file,
-    get_public_cert_file, is_file, probe,
+    get_public_cert_file, is_file,
 };
 use s3lite_types::prelude::{Error, Result};
 use std::sync::Arc;

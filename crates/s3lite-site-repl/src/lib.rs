@@ -26,10 +26,7 @@ use s3lite_erasure::prelude::ReqInfoPtr as _;
 use s3lite_erasure::prelude::Store as _;
 use s3lite_erasure::prelude::Type as _;
 use s3lite_ports::ports::cluster::PeerS3Client;
-use s3lite_service_core::cmd::{
-    AppState, BucketMetadata, BucketVersioningQueries, buckets, cfg, document, done,
-    new_bucket_metadata,
-};
+use s3lite_service_core::cmd::{AppState, BucketMetadata, BucketVersioningQueries, buckets, cfg, new_bucket_metadata};
 use s3lite_service_core::cmd::batch_types::BatchMetricsView;
 use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, TierConfigEditing, lock};
 use s3lite_service_core::cmd::replication_types::{

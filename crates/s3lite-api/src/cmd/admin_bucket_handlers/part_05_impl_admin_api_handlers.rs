@@ -1,7 +1,6 @@
 //! The replication streams of a bucket: the diff of unreplicated versions and the backlog of failed entries.
 use super::super::rest_kit::{AdminCall, AdminResult, Frame, StreamKind, json_line, pump, stream_reply};
 use anyhow::anyhow;
-use crate::cmd::bucket;
 use crate::cmd::admin_bucket_handlers::query_values;
 use crate::cmd::admin_router::AdminAPIHandlers;
 use s3lite_services::cmd::{

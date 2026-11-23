@@ -11,7 +11,7 @@ use crate::lowered::cmd_admin_heal_ops_part_02_impl_all_heal_state::{HealDoneCh,
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
-use s3lite_service_core::cmd::{AppState, done};
+use s3lite_service_core::cmd::AppState;
 use s3lite_service_core::cmd::pools_types::BG_HEALING_UUID;
 use crate::internal::logger;
 use tokio::sync::mpsc;

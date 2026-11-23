@@ -17,8 +17,7 @@ use s3lite_ports::ports::storage::{StorageAPI, StoragePath};
 use s3lite_s3client::pkg::set;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{
-    BucketMetadataStore, DATA_USAGE_CACHE_NAME, ERR_TIER_NOT_FOUND, Type, buckets, done, runtime,
-    tele,
+    BucketMetadataStore, DATA_USAGE_CACHE_NAME, ERR_TIER_NOT_FOUND, Type, buckets, runtime, tele,
 };
 use s3lite_service_core::cmd::hub_ports::{
     HostPorts, LifecycleSysHandle, PoolDecommissionControl, PoolInventory, TierConfigEditing,

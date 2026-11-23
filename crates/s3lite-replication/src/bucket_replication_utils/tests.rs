@@ -9,7 +9,7 @@ use crate::bucket_replication_utils::{
 use s3lite_kernel::domain::kernel::arn;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_replication_state::replication_state_slots::ReplicationStateSlots;
-use s3lite_service_core::cmd::{Type, done};
+use s3lite_service_core::cmd::Type;
 use s3lite_service_core::cmd::hub_ports::NotificationTargets;
 use s3lite_service_core::cmd::replication_types::{
     NO_RESYNC, RESYNC_CANCELED, RESYNC_COMPLETED, RESYNC_FAILED, RESYNC_PENDING, RESYNC_STARTED,

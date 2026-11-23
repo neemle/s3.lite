@@ -7,7 +7,6 @@ use s3lite_heal::mrf::MrfQueue;
 use s3lite_iam::IamStoreSlots;
 use s3lite_kernel::domain::kernel::dynamic_sleeper::new_dynamic_sleeper;
 use s3lite_pools::{ObjectLayerDeps, ObjectLayerDepsFromState};
-use s3lite_replication::bucket_replication::capped;
 use s3lite_rpc_client::env::RpcClientHost;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{AppState, ScannerService, heal};

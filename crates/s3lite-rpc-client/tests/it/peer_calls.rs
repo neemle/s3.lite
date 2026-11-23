@@ -1,6 +1,6 @@
 //! The information calls of `peerRESTClient` (JSON answers over the grid, gob and filler-protocol answers over REST),
 //! the traced and console log streams, and the lazy grid connection of a peer.
-use crate::common::{FakeServer, Reply, env, handle};
+use crate::common::{FakeServer, Reply, env};
 use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{self, setup_test_grid, RemoteErr, SingleHandler, TestGrid};

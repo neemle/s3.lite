@@ -18,8 +18,8 @@ use s3lite_s3client::pkg::set;
 use s3lite_scanner::data_usage_cache::{DataUsageCacheIO, DataUsageCacheUsage};
 use s3lite_service_core::cmd::{
     BucketMetadataStore, BucketReplicationSources, ENABLED_BUCKET_OBJECT_LOCK_CONFIG, ObjRef,
-    ObjectIO, VeeamHost, bg_context, check_get_obj_args, done, new_bucket_metadata,
-    requested_version_id, scanner, veeam_sosapi_get_object,
+    ObjectIO, VeeamHost, bg_context, check_get_obj_args, new_bucket_metadata, requested_version_id,
+    scanner, veeam_sosapi_get_object,
 };
 use s3lite_service_core::cmd::bucket_metadata_loading::{load_bucket_metadata_parse, lock_bucket_metadata};
 use s3lite_service_core::cmd::hub_ports::{

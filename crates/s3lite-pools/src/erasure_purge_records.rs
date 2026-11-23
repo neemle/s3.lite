@@ -29,7 +29,6 @@ use s3lite_service_core::cmd::replication_types::get_replication_config;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use s3lite_types::reloc::misc::MAX_OBJECT_LIST;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_xl_storage::cmd::rename;
 use serde::{Deserialize, Serialize};

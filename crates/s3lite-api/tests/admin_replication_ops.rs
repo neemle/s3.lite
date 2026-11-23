@@ -4,7 +4,6 @@
 //! signed with the root credentials passes the authentication.
 use axum::body::Body;
 use axum::http::header;
-use s3lite_api::cmd::content_type;
 use s3lite_api::cmd::api_v1::admin_routes;
 use s3lite_s3client::pkg::credentials;
 use s3lite_services::cmd::{AppState, AuthPorts, PoolDecommissionControl, TierLookup};

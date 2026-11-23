@@ -4,7 +4,6 @@
 use axum::http::header;
 use crate::cmd::routers::grid_route;
 use s3lite_services::cmd::{PoolDecommissionControl, TierLookup};
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

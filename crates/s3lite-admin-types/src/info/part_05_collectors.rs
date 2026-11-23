@@ -4,7 +4,7 @@
 use s3lite_time::Timestamp;
 use crate::info::{
     CPUFreqStats, NetInfo, NetSettings, Partition, Partitions, SysConfig, SysErrors, SysService,
-    SysServices, TimeInfo, cpus, get_cp_us,
+    SysServices, TimeInfo, get_cp_us,
 };
 use base64::Engine as _;
 use super::sysroot::sys_path;

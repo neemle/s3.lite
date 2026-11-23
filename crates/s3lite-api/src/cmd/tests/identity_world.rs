@@ -9,10 +9,7 @@ use s3lite_ports::hubs::iam::IdentityProviderSettings;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_s3client::pkg::credentials;
-use s3lite_services::cmd::{
-    AuthCtx, AuthPorts, IamHandle, PoolDecommissionControl, SrDepsPorts, document,
-    new_iam_sys_with,
-};
+use s3lite_services::cmd::{AuthCtx, AuthPorts, IamHandle, PoolDecommissionControl, SrDepsPorts, new_iam_sys_with};
 use s3lite_xl_storage::cmd::open;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

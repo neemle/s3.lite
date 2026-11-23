@@ -10,7 +10,6 @@ use s3lite_ports::cmd::engine_vocab::ReplicaContentGuardFn;
 use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_s3client::pkg::set;
-use s3lite_service_core::cmd::done;
 use s3lite_types::cmd::{CompletePart, ObjectInfo};
 use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;

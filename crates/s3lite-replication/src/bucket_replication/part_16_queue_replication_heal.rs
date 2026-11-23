@@ -5,7 +5,7 @@ use crate::bucket_replication::{
 };
 use crate::bucket_replication_utils::get_heal_replicate_object_info;
 use crate::replication_ports::ReplicationSlots;
-use s3lite_service_core::cmd::{AppState, done, heal, is_veeam_sosapi_object};
+use s3lite_service_core::cmd::{AppState, heal, is_veeam_sosapi_object};
 use s3lite_service_core::cmd::hub_ports::TierLookup;
 use s3lite_types::cmd::{ObjectInfo, ReplicateObjectInfo};
 use s3lite_types::reloc::usage::{DeleteMarkerMTime, DeletedObject};

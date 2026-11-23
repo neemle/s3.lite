@@ -1,7 +1,6 @@
 //! The metadata calls, the directory walk and the scan of a guarded storage: a payload that names a path outside the volume,
 //! or erasure parameters that cannot size a shard, is refused before the drive is asked.
 use super::server::TestServer;
-use crate::cmd::bucket;
 use crate::cmd::storage_rest_server_guard::GuardedStorage;
 use s3lite_config::internal::config::drive;
 use s3lite_ports::ports::object::ObjectLayer;

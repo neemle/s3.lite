@@ -3,7 +3,6 @@
 use super::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
 use crate::cmd::api_v1::{SiteRpc, status_of};
 use anyhow::anyhow;
-use crate::cmd::bucket;
 use s3lite_rpc_proto::cmd::AuthTokenError;
 use s3lite_services::cmd::{DataUsageCacheIO, err_sr_invalid_request};
 use s3lite_types::cmd::{InsufficientReadQuorum, NotImplemented, PreConditionFailed};

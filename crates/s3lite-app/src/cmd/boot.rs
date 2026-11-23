@@ -9,7 +9,7 @@
 //! that cannot go on returns a [`BootError`]; the stages never end the process.
 #![warn(unused_must_use)]
 use anyhow::anyhow;
-use crate::cmd::{App, boot, cli, run, wire};
+use crate::cmd::{App, boot, cli, wire};
 use crate::cmd::boot_error::{BootError, BootResult, OrBootError};
 use crate::cmd::cli::StartArgs;
 use crate::cmd::common_main::{
@@ -46,15 +46,14 @@ use s3lite_services::cmd::{
     BucketMetadataRefresh, BucketMetadataRegistry, BucketMetadataStore, BucketObjectLockQueries,
     BucketPolicyQueries, BucketQuotaQueries, BucketVersioningQueries, ConfigStoreAccess,
     DataUsageCacheIO, GLOBAL_REFRESH_IAM_INTERVAL, IamStoreSlots, IlmSlots, LifecycleSysHandle,
-    NotificationRules, NotificationTargets, Probe, RELEASE_TAG,
-    RESOURCE_METRICS_COLLECTION_INTERVAL, RemoteTargetAdministration, ReplicationResync,
-    ReplicationStatsReports, ScannerService, ServerOptions, SiteReplicationDiagnostics,
-    SiteReplicationStartup, SrDepsPorts, TierConfigReloading, Type, authenticate_node,
-    bootstrap_trace, bootstrap_trace_msg, bucket_metadata_sys, buckets, cfg,
-    collect_resource_metrics_every, compress_self_test, config_retriable_errors, event_notifier,
-    get_api_endpoints, iam_sys, init_background_expiry, init_background_replication,
-    init_data_scanner, init_help, new_batch_job_pool, new_console_logger, new_tls_config, probe,
-    region, replication_pool, service, set_http_server,
+    NotificationRules, NotificationTargets, RELEASE_TAG, RESOURCE_METRICS_COLLECTION_INTERVAL,
+    RemoteTargetAdministration, ReplicationResync, ReplicationStatsReports, ScannerService,
+    ServerOptions, SiteReplicationDiagnostics, SiteReplicationStartup, SrDepsPorts,
+    TierConfigReloading, Type, authenticate_node, bootstrap_trace, bootstrap_trace_msg,
+    bucket_metadata_sys, buckets, cfg, collect_resource_metrics_every, compress_self_test,
+    config_retriable_errors, event_notifier, get_api_endpoints, iam_sys, init_background_expiry,
+    init_background_replication, init_data_scanner, init_help, new_batch_job_pool,
+    new_console_logger, new_tls_config, region, replication_pool, service, set_http_server,
 };
 use s3lite_types::cmd::{HTTPRangeSpecMethods, create_server_endpoints};
 use s3lite_types::cmd::bucket_options::BucketOptions;

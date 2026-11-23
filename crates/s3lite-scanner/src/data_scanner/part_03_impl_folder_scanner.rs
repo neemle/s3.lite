@@ -4,7 +4,6 @@ use s3lite_bucket_rules::domain::bucket_rules::replication;
 use s3lite_erasure::env::EngineHost;
 use s3lite_hash::internal::hash;
 use s3lite_heal::heal_ports::HealSlots;
-use s3lite_kernel::domain::kernel::hostaddr::resolve;
 use s3lite_metacache::host::MetacacheHost;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;

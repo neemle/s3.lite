@@ -5,7 +5,7 @@ use crate::parts::{BUCKET, MIB, checksum_of, complete, named, open_upload, patte
 use crate::prelude::Error;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_s3client::pkg::set;
-use s3lite_service_core::cmd::{BucketMetadataStore, done};
+use s3lite_service_core::cmd::BucketMetadataStore;
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};
 use s3lite_types::cmd::{CompletePart, InvalidPart, MultipartChecksumError, PartInfo};
 use base64::Engine as _;

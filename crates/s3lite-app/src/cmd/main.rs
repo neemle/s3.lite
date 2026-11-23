@@ -1,6 +1,6 @@
 //! PORT OF go-src/cmd/main.go (229 lines)
 #![warn(unused_must_use)]
-use crate::cmd::{App, healthcheck_main, restart, server_main};
+use crate::cmd::{App, healthcheck_main, server_main};
 use crate::cmd::process_handles::{RestartFn, RootHandles};
 use s3lite_kernel::domain::kernel::hostaddr::tests;
 use s3lite_ports::ports::object::ObjectLayer;

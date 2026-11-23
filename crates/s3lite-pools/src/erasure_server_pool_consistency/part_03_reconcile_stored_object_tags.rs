@@ -2,7 +2,6 @@
 use anyhow::{Result, anyhow};
 use crate::erasure_server_pool::ErasureServerPools;
 use crate::erasure_server_pool_consistency::merged_pool_object_info;
-use crate::erasure_server_pool_lifecycle::logical_version;
 use crate::erasure_server_pool_migration::migration_version_key;
 use s3lite_kernel::domain::kernel::objnames::decode_dir_object;
 use s3lite_ports::cmd::engine_vocab::ObjectLockState;

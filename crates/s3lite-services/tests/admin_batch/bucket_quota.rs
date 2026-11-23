@@ -10,8 +10,8 @@ use s3lite_replication::ActiveWorkerStatUpdate;
 use s3lite_service_core::cmd::{
     AppState, BUCKET_QUOTA_CONFIG_FILE, BucketConfigUpdates, BucketEncryptionQueries,
     BucketMetadataStore, BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries,
-    BucketVersioningQueries, DATA_USAGE_OBJ_NAME_PATH, document, get_bucket_quota_size,
-    parse_bucket_quota, save_config,
+    BucketVersioningQueries, DATA_USAGE_OBJ_NAME_PATH, get_bucket_quota_size, parse_bucket_quota,
+    save_config,
 };
 use s3lite_service_core::cmd::hub_ports::{LifecycleSysHandle, ReplicationStatsReports, ReplicationStatsUpdates};
 use s3lite_site_repl::sr_deps_ports::SrDepsPorts;

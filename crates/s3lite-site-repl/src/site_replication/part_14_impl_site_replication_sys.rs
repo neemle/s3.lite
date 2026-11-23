@@ -14,8 +14,8 @@ use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_s3client::pkg::tags;
 use s3lite_service_core::cmd::{
-    BucketMetadata, BucketReplicationSources, BucketVersioningQueries, Type, buckets, document,
-    groups, new_bucket_metadata, versioning,
+    BucketMetadata, BucketReplicationSources, BucketVersioningQueries, Type, buckets, groups,
+    new_bucket_metadata, versioning,
 };
 use s3lite_service_core::cmd::hub_ports::{PoolDecommissionControl, RemoteTargetLocks, SiteReplicationDiagnostics};
 use s3lite_service_core::cmd::site_replication_types::{SITE_REPLICATOR_SVC_ACC, time_is_zero, wrap_sr_err};

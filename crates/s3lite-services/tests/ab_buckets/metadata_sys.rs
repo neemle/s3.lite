@@ -32,7 +32,7 @@ use s3lite_service_core::cmd::{
     BucketConfigRules, BucketConfigUpdates, BucketEncryptionQueries, BucketMetadata,
     BucketMetadataError, BucketMetadataRefresh, BucketMetadataRegistry, BucketMetadataStore,
     BucketObjectLockQueries, BucketPolicyQueries, BucketQuotaQueries, BucketReplicationSources,
-    BucketVersioningQueries, OBJECT_LOCK_CONFIG, document,
+    BucketVersioningQueries, OBJECT_LOCK_CONFIG,
 };
 use s3lite_service_core::cmd::hub_ports::{
     LifecycleSysHandle, NotificationRules, NotificationTargets, RemoteTargetAdministration,

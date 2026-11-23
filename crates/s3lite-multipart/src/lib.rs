@@ -11,7 +11,6 @@ use anyhow::Result;
 use std::sync::Arc;
 use s3lite_s3client::pkg::set;
 use s3lite_types::cmd::{FileInfo, MultipartInfo, SlowDown};
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use base64::Engine as _;
 use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_types::prelude::ReqInfoPtr as _;

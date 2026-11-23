@@ -1,7 +1,7 @@
 //! The metrics endpoints: a scrape needs a prometheus token of an allowed user unless the endpoints are public, and the
 //! v3 paths list and serve the metric groups below them.
 use super::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
-use crate::cmd::{content_type, metrics_router, scrape};
+use crate::cmd::metrics_router;
 use s3lite_policy::domain::policy;
 use s3lite_ports::ports::tier::WarmBackend;
 use s3lite_services::cmd::{PoolDecommissionControl, TierLookup};

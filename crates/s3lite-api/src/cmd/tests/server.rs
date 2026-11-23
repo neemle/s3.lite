@@ -4,7 +4,6 @@
 //! driven the way a caller drives it: signed request in, reply out.
 use axum::body::Body;
 use axum::routing::get;
-use crate::cmd::{bucket, content_type, serve};
 use crate::cmd::api_v1::admin_routes;
 use crate::cmd::routers::configure_surfaces;
 use crate::cmd::sts_handlers::sts_routes;

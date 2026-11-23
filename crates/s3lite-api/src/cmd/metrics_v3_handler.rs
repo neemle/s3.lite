@@ -1,6 +1,5 @@
 //! PORT OF go-src/cmd/metrics-v3-handler.go (251 lines)
 #![warn(unused_must_use)]
-use crate::cmd::{scrape, serve};
 use s3lite_services::cmd::{
     AppState, METRICS_CONTENT_TYPE, MetricsGroup, MetricsV3Collection, buckets, metric_type_string,
     metrics, new_metric_groups,

@@ -3,7 +3,6 @@ use s3lite_ports::ports::locking::RWLocker;
 use anyhow::Result;
 use crate::erasure_server_pool::ErasureServerPools;
 use s3lite_bucket_rules::internal::bucket::object::lock;
-use s3lite_kernel::domain::kernel::hostaddr::resolve;
 use s3lite_kernel::domain::kernel::objnames::encode_dir_object;
 use s3lite_multipart::erasure_multipart::{
     ErasureObjectsErasureMultipart5, ErasureObjectsErasureMultipart6,

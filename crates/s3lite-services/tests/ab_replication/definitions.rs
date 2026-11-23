@@ -15,7 +15,7 @@ use s3lite_ports::ports::cluster::PeerS3Client;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_replication::ActiveWorkerStatUpdate;
-use s3lite_service_core::cmd::{BucketConfigUpdates, OBJECT_LOCK_CONFIG, document, repl};
+use s3lite_service_core::cmd::{BucketConfigUpdates, OBJECT_LOCK_CONFIG, repl};
 use s3lite_service_core::cmd::hub_ports::ReplicationStatsUpdates;
 use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
 use s3lite_types::cmd::{ObjectInfo, endpoint, env};

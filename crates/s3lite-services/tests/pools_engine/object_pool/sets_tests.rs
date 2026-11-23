@@ -22,7 +22,7 @@ use s3lite_ports::ports::object::{CopySpec, ListUploadsArgs, ObjectLayer, Object
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_s3client::pkg::set;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
-use s3lite_service_core::cmd::{BucketMetadataStore, ObjectDeleter, ObjectIO, cfg, document};
+use s3lite_service_core::cmd::{BucketMetadataStore, ObjectDeleter, ObjectIO, cfg};
 use s3lite_service_core::cmd::hub_ports::{ServerOptions, TierConfigEditing};
 use s3lite_service_core::cmd::pools_types::list_deleted_buckets;
 use s3lite_sysio::disk;

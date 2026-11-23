@@ -22,7 +22,6 @@ use s3lite_service_core::cmd::site_replication_types::{
 };
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::prelude::Result;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_erasure::prelude::ReaderPtr as _;

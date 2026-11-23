@@ -12,8 +12,7 @@ use s3lite_ports::hubs::iam::PolicyAdministration;
 use s3lite_ports::ports::iam::IAMStorageAPI;
 use s3lite_services::cmd::{
     AuthPorts, IamStoreSlots, PoolDecommissionControl, SITE_REPLICATOR_SVC_ACC, SrDepsPorts,
-    accounts, admin_log_if, document, export_error, groups, iam, policies,
-    service_account_snapshot,
+    accounts, admin_log_if, export_error, groups, iam, policies, service_account_snapshot,
 };
 use s3lite_types::cmd::EndpointsListExt;
 use s3lite_types::prelude::Result;

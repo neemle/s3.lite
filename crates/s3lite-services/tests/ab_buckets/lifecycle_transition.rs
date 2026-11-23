@@ -15,7 +15,7 @@ use s3lite_replication::ActiveWorkerStatUpdate;
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::{
     BUCKET_LIFECYCLE_CONFIG, BUCKET_VERSIONING_CONFIG, BucketConfigUpdates, BucketMetadataRegistry,
-    BucketQuotaQueries, DailyAllTierStats, ObjectIO, condition, document, tier, tiers,
+    BucketQuotaQueries, DailyAllTierStats, ObjectIO, condition, tier, tiers,
 };
 use s3lite_service_core::cmd::hub_ports::{
     PoolDecommissionControl, RemoteTargetAdministration, ReplicationStatsUpdates,

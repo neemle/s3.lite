@@ -9,7 +9,6 @@ use s3lite_erasure::cmd::{
 use s3lite_erasure::env::EngineHost;
 use s3lite_kernel::domain::kernel::dynamic_sleeper::DynamicSleeper;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_metacache::cmd::metacache_set::fallback;
 use s3lite_objects::erasure::ErasureObjects;
 use s3lite_ports::ports::object::{ObjectLayer, UploadRef};
 use s3lite_ports::ports::storage::{StorageAPI, StoragePath, VersionLoc};
@@ -24,7 +23,6 @@ use s3lite_types::domain::types::hasher::get_sha256_hash;
 use s3lite_types::domain::types::typed_errors::PeerError;
 use s3lite_types::reloc::misc::must_get_uuid;
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use s3lite_xl_storage::cmd::{disk, mod_time, read_dir_fn, remove_entries, rename_all};
 use s3lite_xl_storage::host::XlStorageHost;

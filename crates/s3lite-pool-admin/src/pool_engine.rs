@@ -29,7 +29,6 @@ use s3lite_service_core::cmd::pools_types::{PoolStatus, RebalSaveOpts};
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::cmd::endpoint::EndpointServerPools;
 use s3lite_types::prelude::Error;
-use s3lite_types::reloc::usage_cache::LegacyUsageCache;
 use base64::Engine as _;
 use s3lite_erasure::prelude::ReaderPtr as _;
 use s3lite_erasure::prelude::ReqInfoPtr as _;
