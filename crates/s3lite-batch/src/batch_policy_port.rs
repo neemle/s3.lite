@@ -1,5 +1,6 @@
 //! The port the batch job authorization asks of the IAM service (the IAM crate implements it and installs it with the IAM system).
 #![warn(unused_must_use)]
+use anyhow::anyhow;
 use async_trait::async_trait;
 use crate::batch_principal::BatchJobPrincipal;
 use s3lite_ctx::Ctx;

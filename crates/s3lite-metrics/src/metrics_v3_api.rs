@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/metrics-v3-api.go (224 lines)
 #![warn(unused_must_use)]
+use anyhow::anyhow;
 use crate::{http_stats, metrics};
 use s3lite_service_core::cmd::{BucketMetadataStore, api, buckets, tele};
 use s3lite_service_core::cmd::hub_ports::{NotificationRules, RemoteTargetAdministration};

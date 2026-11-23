@@ -1,5 +1,6 @@
 #![warn(unused_must_use)]
 use crate::internal::http as xhttp;
+use anyhow::anyhow;
 use crate::cmd::hub_ports::{
     LifecycleSysHandle, PoolDecommissionControl, ReplicationStatsReports, RequestAuthorization,
     TierLookup,

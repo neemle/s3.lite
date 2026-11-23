@@ -1,3 +1,4 @@
+use anyhow::anyhow;
 use s3lite_erasure::cmd::ReadAt;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;

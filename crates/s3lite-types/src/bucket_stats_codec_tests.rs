@@ -5,8 +5,10 @@ use crate::cmd::bucket_stats::{
     BucketReplicationStat, BucketReplicationStats, BucketStats, BucketStatsMap, LARGE, RMetricName,
     ReplQNodeStats, ReplicationLatency, ReplicationQueueStats, SMALL,
 };
-use crate::cmd::bucket_stats_gen::{r_metric_name_marshal_msg, r_metric_name_unmarshal_msg};
+use crate::cmd::bucket_stats_gen::r_metric_name_marshal_msg;
 use crate::reloc::replication::{ActiveWorkerStat, InQueueMetric, QStat, ReplicationMRFStats, XferStats};
+#[cfg(test)]
+use crate::cmd::bucket_stats_gen::r_metric_name_unmarshal_msg;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

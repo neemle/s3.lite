@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/api-headers.go (277 lines)
 #![warn(unused_must_use)]
+use anyhow::anyhow;
 use crate::cmd::hub_ports::{LifecycleSysHandle, NotificationRules, RemoteTargetAdministration, ReplicationStatsReports};
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 use s3lite_bucket_types::bucket_meta_ports::{

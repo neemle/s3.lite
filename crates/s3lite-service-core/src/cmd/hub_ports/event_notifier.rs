@@ -5,6 +5,7 @@
 //! Why seams (§302.1): the slot is read by crates below the notification service (S3 API, bucket metadata, metrics, admin API) and the
 //! notifier needs the process state, so the dependency is inverted across a layer boundary; each trait has >= 2 consumers.
 #![warn(unused_must_use)]
+use anyhow::anyhow;
 use crate::cmd::lowered::EventArgs;
 use s3lite_bucket_types::bucket_meta_types::BucketMetadata;
 use s3lite_host_ports::hub_any::HubAny;

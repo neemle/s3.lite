@@ -1,3 +1,4 @@
+use anyhow::anyhow;
 use s3lite_bucket_types::bucket_meta_ports::BucketVersioningQueries;
 use s3lite_erasure::cmd::ReadAt;
 use s3lite_host_ports::host::HostPorts;

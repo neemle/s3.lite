@@ -22,6 +22,7 @@ use s3lite_admin_types as admin_types;
 use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
 use s3lite_ctx::Ctx;
 use std::sync::Arc;
+use anyhow::anyhow;
 use s3lite_kernel::fan_out::fan_out_to;
 use s3lite_ports::cmd::local_drives;
 use s3lite_service_core::cmd::{Type, buckets};

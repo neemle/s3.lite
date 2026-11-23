@@ -1,3 +1,4 @@
+use anyhow::anyhow;
 use crate::internal::config;
 use s3lite_crypto::internal::crypto::Type;
 use s3lite_ctx::Ctx;

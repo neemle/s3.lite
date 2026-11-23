@@ -1,3 +1,4 @@
+use anyhow::anyhow;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_xl_storage::cmd::rename;

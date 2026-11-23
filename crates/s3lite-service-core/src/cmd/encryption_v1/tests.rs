@@ -2,6 +2,7 @@
 //! into the metadata, the streams encrypted and decrypted again, the ETags and ranges of encrypted objects, and the rotation of
 //! the keys.
 use super::super::*;
+use anyhow::anyhow;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_hash::internal::hash::ReaderPtr as _;

@@ -1,5 +1,6 @@
 //! PORT OF go-src/cmd/config.go (227 lines)
 #![warn(unused_must_use)]
+use anyhow::anyhow;
 use s3lite_auth::auth;
 use s3lite_bucket_types::config_documents::ObjectDeleter;
 use s3lite_erasure::env::EngineHost;

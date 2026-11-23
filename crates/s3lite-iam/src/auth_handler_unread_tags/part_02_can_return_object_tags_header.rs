@@ -8,7 +8,6 @@ use crate::auth_handler_unread_tags::part_01_with_scoped_req_object::{
 use crate::lowered::existing_object_tag_values;
 use s3lite_iam_store::auth_ports::AuthPorts;
 use s3lite_iam_store::iam_store::IAMStoreSys;
-use s3lite_kernel::domain::kernel::hostaddr::tests;
 use s3lite_ports::cmd::iam_cache::IamMappingLoader;
 use s3lite_ports::hubs::iam::{IamLifecycle, PolicyEntityQueries, RequestAuthorizer, policies};
 use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
@@ -29,6 +28,8 @@ use s3lite_types::prelude::Error;
 use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_NONE, http_status};
 use s3lite_types::reloc::iam::{GroupInfo, MappedPolicyMap, UsersSysType};
 use std::sync::Arc;
+#[cfg(test)]
+use s3lite_kernel::domain::kernel::hostaddr::tests;
 use base64::Engine as _;
 use crate::ReaderPtr as _;
 use crate::ReqInfoPtr as _;

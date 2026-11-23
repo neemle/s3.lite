@@ -74,6 +74,10 @@ def used_names(m, ix):
         if t.k != "id":
             continue
         if t.t == "use" and (i == 0 or toks_all[i - 1].t != "::"):
+            # `use Enum::*;` names the enum: a use of it
+            if i + 3 < n and toks_all[i + 1].k == "id" and toks_all[i + 2].t == ":" and toks_all[i + 3].t == ":":
+                if toks_all[i + 1].t not in ("crate", "self", "super", "std", "core", "alloc"):
+                    names.add(toks_all[i + 1].t)
             # skip to the next `;`
             j = i
             while j < n and toks_all[j].t != ";":
@@ -102,6 +106,11 @@ def used_names(m, ix):
 
 
 EXT_TRAITS = {"Serialize": {"serialize"}, "Deserialize": {"deserialize"}}
+
+
+def names_of_text(text):
+    from recut import names_in
+    return names_in(text)
 
 
 def trait_methods(ent):
@@ -155,6 +164,12 @@ def path_of(x, d):
 class Tool:
     def __init__(self, repo, crates=None):
         self.ix = Index(repo)
+        self.ix.macro_bodies = {}
+        for m in self.ix.mods:
+            for it in m.items:
+                if it.kind == "macro_rules" and it.name:
+                    a, b, c = names_of_text(it.text)
+                    self.ix.macro_bodies[it.name] = (a, b)
         self.deps = crate_deps(self.ix)
         self.only = set(crates) if crates else None
         self.stats = collections.Counter()
@@ -284,6 +299,7 @@ class Tool:
         edits = []
         taken = set()
         anon_seen = set()
+        cfg_names = set()
         by_item = collections.OrderedDict()
         for u in globs:
             by_item.setdefault(id(u.item), (u.item, []))[1].append(u)
@@ -335,6 +351,13 @@ class Tool:
                     if not cands:
                         continue
                     take.append((name, cands[0], ent))
+                    ent_cfg = False
+                    if ent.kind == "def" and ent.dkind != "macro":
+                        ent_cfg = ent.mod.defs[ent.name][2].cfg_test or (ent.mod.is_test() and not m.is_test())
+                    elif ent.kind in ("mod", "variant"):
+                        ent_cfg = ent.mod.is_test() and not m.is_test()
+                    if ent_cfg:
+                        cfg_names.add(name)
                     taken.add(name)
                 for au, aent in ix.anon_imports(t):
                     cands = self.candidates(m, aent, u.segs, aent.name or (aent.ext[-1] if aent.ext else "_"))
@@ -348,7 +371,7 @@ class Tool:
                         continue
                     anon_seen.add(key)
                     take.append(("_", path, aent))
-                lst.append((u, take))
+                lst.append((u, take, set(cfg_names)))
             edits.append((it, lst))
         return edits
 
@@ -358,18 +381,20 @@ class Tool:
         pref = "".join(a + "\n" for a in attrs)
         groups = collections.OrderedDict()
         anon_lines = []
-        for u, take in lst:
+        CFG = "#[cfg(test)]" + chr(10)
+        for u, take, cfgn in lst:
             for name, path, ent in take:
+                flag = name in cfgn
                 if name == "_":
-                    anon_lines.append("use %s as _;" % "::".join(path))
+                    anon_lines.append((CFG if flag else "") + "use %s as _;" % "::".join(path))
                     continue
                 if path[-1] != name:
-                    anon_lines.append("use %s as %s;" % ("::".join(path), name))
+                    anon_lines.append((CFG if flag else "") + "use %s as %s;" % ("::".join(path), name))
                     continue
                 if len(path) < 2:
-                    groups.setdefault((), []).append((name, path))
+                    groups.setdefault((flag, ()), []).append((name, path))
                     continue
-                groups.setdefault(tuple(path[:-1]), []).append((name, path))
+                groups.setdefault((flag, tuple(path[:-1])), []).append((name, path))
         # explicit entries of a mixed `use a::{X, y::*}` item are kept
         extra = []
         all_entries = []
@@ -382,33 +407,31 @@ class Tool:
             if not glob_:
                 extra.append("use %s%s;" % ("::".join(segs), " as " + alias if alias else ""))
         lines = []
-        for prefix, names in sorted(groups.items()):
+        for (flag, prefix), names in sorted(groups.items()):
+            pre = CFG if flag else ""
             ns = sorted(set(n for n, p in names))
             if not prefix:
                 for n in ns:
-                    lines.append("use %s;" % n)
+                    lines.append(pre + "use %s;" % n)
                 continue
             base = "::".join(prefix)
-            ent_names = []
-            for n in ns:
-                ent_names.append(n)
-            if len(ent_names) == 1:
-                lines.append("use %s::%s;" % (base, ent_names[0]))
+            if len(ns) == 1:
+                lines.append(pre + "use %s::%s;" % (base, ns[0]))
             else:
-                one = "use %s::{%s};" % (base, ", ".join(ent_names))
+                one = "use %s::{%s};" % (base, ", ".join(ns))
                 if len(one) <= LINE:
-                    lines.append(one)
+                    lines.append(pre + one)
                 else:
                     body = []
                     cur = ""
-                    for n in ent_names:
+                    for n in ns:
                         piece = n + ","
                         if len(cur) + len(piece) + 5 > 100:
                             body.append("    " + cur.strip())
                             cur = ""
                         cur += piece + " "
                     body.append("    " + cur.strip())
-                    lines.append("use %s::{\n%s\n};" % (base, "\n".join(body)))
+                    lines.append(pre + "use %s::{" % base + chr(10) + chr(10).join(body) + chr(10) + "};")
         lines += sorted(set(anon_lines))
         lines += extra
         return "".join(pref + l + "\n" for l in lines).rstrip("\n")

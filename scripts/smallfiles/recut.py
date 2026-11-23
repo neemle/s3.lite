@@ -216,7 +216,7 @@ class Piece:
         self.cfg_test = False
 
     def lines(self):
-        return sum(lines_of(t) + 1 for t in self.texts)
+        return sum(lines_of(getattr(i, "final", i.text)) + 1 for i in self.items)
 
 
 class Plan:
@@ -262,7 +262,7 @@ class Plan:
                     item.text = item.text  # the doc lines are cut below
                 if k == "inner_attr":
                     if mod is M:
-                        self.inner_attrs.append(item.text.strip())
+                        self.inner_attrs.append(mod.text[item.astart : item.end].strip())
                     continue
                 if k == "trivia":
                     if its:
@@ -526,6 +526,13 @@ class Plan:
             for n in p.defs:
                 owner[n] = p
         self.owner = owner
+        child_names, child_tails = set(), set()
+        for cname, c in self.mod.children.items():
+            if c.inline or re.match(r"part_\d+", cname):
+                continue
+            a, b, m2 = names_in(c.text)
+            child_names |= a | m2
+            child_tails |= b
         uses = {}
         for p in self.pieces:
             text = "\n".join(i.final for i in p.items)
@@ -545,7 +552,7 @@ class Plan:
                 if i.kind == "impl" and i.self_ty:
                     type_files[i.self_ty].add(p.stem)
         for p in self.pieces:
-            others_names, others_tails = set(), set()
+            others_names, others_tails = set(child_names), set(child_tails)
             for q in self.pieces:
                 if q is not p:
                     others_names |= q.uses[0] | q.uses[2]
@@ -554,6 +561,7 @@ class Plan:
                 t = i.final
                 if i.kind in NAMED and i.vis == "" and i.name in others_names:
                     t = self.insert_head(t, i, "pub(super) ")
+                    i.vis = "pub(super)"
                 elif i.vis == "pub(super)" and i.mod is self.mod and i.shift:
                     t = self.replace_vis(t, i)
                 if i.kind == "struct" and i.name and (len(type_files[i.name]) > 1 or i.name in others_names):
@@ -714,7 +722,7 @@ class Plan:
         # private names that siblings or the tests of the unit reach as `super::name`
         priv = []
         for stem, lst in collections.OrderedDict((p.stem, [(i.name, i.vis) for i in p.items if i.kind in NAMED and i.name]) for p in self.pieces).items():
-            ns = sorted({n for n, v in lst if v in ("pub(super)", "")})
+            ns = sorted({n for n, v in lst if v == "pub(super)"})
             if ns:
                 priv.append((stem, ns))
         for attrs, vis, path, alias, glob_ in self.reexports:
@@ -786,6 +794,29 @@ def candidates(ix, limit, crates=None):
     return out
 
 
+def strip_part_paths(removed):
+    """paths that went through a removed `part_NN_x` module lose that segment (the facade of the unit has the name)"""
+    n = 0
+    for cdir, names in removed.items():
+        if not names:
+            continue
+        rx = re.compile(r"(?<=::)(?:%s)::" % "|".join(sorted(names, key=len, reverse=True)))
+        for top in ("src", "tests", "benches"):
+            for r, dirs, files in os.walk(os.path.join(cdir, top)):
+                for f in files:
+                    if not f.endswith(".rs"):
+                        continue
+                    p = os.path.join(r, f)
+                    with open(p, encoding="utf-8", newline="") as fh:
+                        t = fh.read()
+                    t2 = rx.sub("", t)
+                    if t2 != t:
+                        with open(p, "w", encoding="utf-8", newline="") as fh:
+                            fh.write(t2)
+                        n += 1
+    return n
+
+
 def main():
     args = sys.argv[1:]
     limit = 300
@@ -807,6 +838,7 @@ def main():
                 if not m.inline:
                     targets.append(m)
     done = 0
+    removed = collections.defaultdict(set)
     for m in targets:
         try:
             pl = plan_for(ix, m, limit)
@@ -819,6 +851,10 @@ def main():
         if "--apply" in args:
             apply_plan(pl, ix)
             done += 1
+            for c in pl.part_mods:
+                removed[m.crate.dir].add(c.name)
+    if "--apply" in args:
+        print("part paths stripped in", strip_part_paths(removed), "files")
     print("units", len(targets), "applied", done)
 
 

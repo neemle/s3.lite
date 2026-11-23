@@ -2,6 +2,7 @@
 //! written again. The steps are driven one by one on a running server, because only a version on a legacy drive format
 //! reaches them through a rotation job.
 use super::fixture::TestServer;
+use anyhow::anyhow;
 use s3lite_batch::batch_rotate::{
     BatchJobKeyRotateEncryption, BatchJobKeyRotateV1, BatchKeyRotationType, ObjectRewrite,
     RewritePlan, SSEKMS, SSES3, keep_tags_and_expiry,

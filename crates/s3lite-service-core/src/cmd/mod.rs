@@ -10,6 +10,7 @@ pub mod hub_ports;
 pub use hub_ports::*;
 // Names of the lower crates (private `use`: visible to the child modules through their `use super::*`, not re-exported).
 pub use s3lite_sysio::fsmode::FileMode;
+use anyhow::anyhow;
 use s3lite_types::cmd::env;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::Type as _;

@@ -1,6 +1,7 @@
 //! PORT OF go-src/cmd/metrics-v3-cache.go (277 lines)
 #![warn(unused_must_use)]
 
+use anyhow::anyhow;
 use crate::metrics;
 use crate::metrics_v3_system_drive::load_drive_metrics;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;

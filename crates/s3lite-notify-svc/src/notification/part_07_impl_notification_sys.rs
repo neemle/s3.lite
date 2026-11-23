@@ -3,7 +3,6 @@ use crate::notification::part_01_notification_sys::{
     NotificationSys, close_when_done, forward_channel, log_peer_errors, peer_log_ctx, with_n_peers,
 };
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_kernel::domain::kernel::hostaddr::tests;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_rpc_client::cmd::peer_rest_client::PeerRESTClient;
 use s3lite_rpc_client::env::RpcClientHost;
@@ -25,6 +24,8 @@ use s3lite_xl_storage::host::XlStorageHost;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+#[cfg(test)]
+use s3lite_kernel::domain::kernel::hostaddr::tests;
 use base64::Engine as _;
 use s3lite_crypto::internal::crypto::sse::Type as _;
 use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;

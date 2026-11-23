@@ -16,9 +16,11 @@ use crate::pkg::go_ldap::part_02_encode_string::{
     Conn, Control, ControlString, DialOpt, Entry, EntryAttribute, SearchRequest, SearchResult,
 };
 use crate::pkg::go_ldap::part_04_ber::{
-    Elem, TAG_BOOLEAN, TAG_ENUMERATED, TAG_INTEGER, TAG_OCTET_STRING, TAG_SEQUENCE, TAG_SET,
-    compile_filter, concat, decode_elem, enc_bool, enc_int, enc_octets, tlv,
+    Elem, TAG_BOOLEAN, TAG_ENUMERATED, TAG_INTEGER, TAG_OCTET_STRING, TAG_SEQUENCE, compile_filter,
+    concat, decode_elem, enc_bool, enc_int, enc_octets, tlv,
 };
+#[cfg(test)]
+use crate::pkg::go_ldap::part_04_ber::TAG_SET;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
