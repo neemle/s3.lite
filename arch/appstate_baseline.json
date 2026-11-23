@@ -6,10 +6,10 @@
   "slice_field": 3
  },
  "s3lite-api": {
-  "app_state_type": 88,
+  "app_state_type": 87,
   "hub_concrete": 4,
   "slice_accessor": 0,
-  "slice_field": 357
+  "slice_field": 354
  },
  "s3lite-app": {
   "app_state_type": 5,
