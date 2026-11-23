@@ -1,6 +1,7 @@
 use serde::Deserialize;
 use std::collections::HashMap;
 use serde::Serialize;
+use crate::info::macro_static_str_newtype::{is_false, is_zero_f64, is_zero_i32, is_zero_i64};
 use crate::info::sys_config_procinfo_mem_info::mem_info;
 
 use crate::info::collectors::get_cpu_freq_stats;

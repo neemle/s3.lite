@@ -115,16 +115,16 @@ pub(crate) fn is_zero_i64(value: &i64) -> bool {
 pub(crate) fn is_zero_i32(value: &i32) -> bool {
     *value == 0
 }
-pub(super) fn is_zero_u64(value: &u64) -> bool {
+pub(crate) fn is_zero_u64(value: &u64) -> bool {
     *value == 0
 }
 pub(super) fn is_zero_u32(value: &u32) -> bool {
     *value == 0
 }
-pub(super) fn is_zero_f64(value: &f64) -> bool {
+pub(crate) fn is_zero_f64(value: &f64) -> bool {
     *value == 0.0
 }
-pub(super) fn is_false(value: &bool) -> bool {
+pub(crate) fn is_false(value: &bool) -> bool {
     !*value
 }
 
