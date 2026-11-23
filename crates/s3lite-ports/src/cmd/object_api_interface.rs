@@ -1,6 +1,8 @@
 //! PORT OF go-src/cmd/object-api-interface.go (397 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
+use s3lite_types::reloc::replication::REPLICATION_STATUS;
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use crate::cmd::engine_vocab::{
     DeleteAllMatch, DeleteAllResult, ObjectLockState, ObjectMetaEncryptFn, ReplicaContentGuardFn,
     RestoreOwner, RestoreRequestStatus, SRBucketDeleteOp,

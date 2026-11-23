@@ -1,5 +1,7 @@
 //! The behaviour of `FileInfo` and `ErasureInfo`: part bookkeeping, validity, quorums, the conversion to an `ObjectInfo`,
 //! the markers kept in the metadata (tier free version, healing, data movement) and the storage REST parameters.
+use crate::cmd::BLAKE2B512;
+use crate::cmd::DEFAULT_BITROT_ALGORITHM;
 use crate::cmd::erasure_metadata_impls::tier_refuses_delete_all;
 use crate::cmd::meta_decrypter::NoDecrypter;
 use crate::cmd::object_api_datatypes::ObjectInfo;
