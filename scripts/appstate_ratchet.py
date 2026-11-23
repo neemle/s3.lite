@@ -23,6 +23,9 @@ PATTERNS = {
     "app_state_type": re.compile(r"\bAppState\b"),
     "slice_field": re.compile(r"\.(?:%s)\.[a-z_][a-z_0-9]*" % SLICES),
     "slice_accessor": re.compile(r"\.(?:%s)\(\)\.[a-z_]|\.slice::<" % SLICES),
+    # the owner cells of the process facts and the settings (HostCells, DOS-106): written by the composition root, the config
+    # applier and the test beds; every other reader goes through the ports of HostPorts
+    "owner_cells": re.compile(r"\.cells\b"),
 }
 COMPOSITION_ROOT = {"s3lite-app", "s3lite"}
 # The hubs of the server core (DOS-101..106) and the crate that owns each: a mention of the concrete type outside its owner is a
