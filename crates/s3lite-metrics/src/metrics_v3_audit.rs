@@ -1,12 +1,8 @@
 //! PORT OF go-src/cmd/metrics-v3-audit.go (57 lines)
 #![warn(unused_must_use)]
-use s3lite_service_core::cmd::MetricDescriptor;
-use s3lite_service_core::cmd::MetricName;
-use s3lite_service_core::cmd::MetricValues;
-use s3lite_service_core::cmd::MetricsCache;
+use s3lite_service_core::cmd::{MetricDescriptor, MetricName, MetricValues, MetricsCache};
 use anyhow::Result;
-use crate::new_counter_md;
-use crate::new_gauge_md;
+use crate::{new_counter_md, new_gauge_md};
 use std::borrow::Cow;
 use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;

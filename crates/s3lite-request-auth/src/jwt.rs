@@ -1,13 +1,11 @@
 //! PORT OF go-src/cmd/jwt.go (139 lines)
 #![warn(unused_must_use)]
-use crate::cmd::AuthCtx;
+use crate::cmd::{AuthCtx, ReqHead, get_session_token};
 use s3lite_rpc_proto::cmd::AuthTokenError;
 use std::time::Duration;
 use s3lite_types::reloc::api_errors::ERR_NONE;
-use crate::cmd::ReqHead;
 use anyhow::Result;
 use s3lite_types::reloc::iam::UserIdentity;
-use crate::cmd::get_session_token;
 use s3lite_ctx::Ctx;
 use crate::internal::http as xhttp;
 

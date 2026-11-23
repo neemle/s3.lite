@@ -1,24 +1,17 @@
 //! Items lowered out of `cmd/bucket_lifecycle_incomplete` so that the crates form a DAG (services split, phase A).
 
 use crate::cmd::{ILM_INCOMPLETE_BUDGET, ILM_INCOMPLETE_CHANGED, ILM_INCOMPLETE_ERROR, ILM_INCOMPLETE_HISTORY_UNAVAILABLE, ILM_INCOMPLETE_LOCKED, ILM_INCOMPLETE_NOT_APPLICABLE, ILM_INCOMPLETE_TIER_UNSUPPORTED};
-use s3lite_types::cmd::ObjectLocked;
-use crate::cmd::AppState;
-use crate::cmd::AuditLogOptions;
-use crate::cmd::DeleteAllError;
-use anyhow::Error;
+use s3lite_types::cmd::{
+    ObjectInfo, ObjectLocked, is_err_object_not_found, is_err_read_quorum,
+    is_err_version_not_found, is_err_write_quorum,
+};
+use crate::cmd::{
+    AppState, AuditLogOptions, DeleteAllError, ILM_EXPIRY, LifecycleError, audit_log_internal,
+    ilm_log_once_if,
+};
+use anyhow::{Error, anyhow};
 use std::collections::HashMap;
-use crate::cmd::ILM_EXPIRY;
-use s3lite_types::reloc::ilm::LcEventSrc;
-use crate::cmd::LifecycleError;
-use s3lite_types::cmd::ObjectInfo;
-use anyhow::anyhow;
-use crate::cmd::audit_log_internal;
-use crate::cmd::ilm_log_once_if;
-use s3lite_types::cmd::is_err_object_not_found;
-use s3lite_types::cmd::is_err_read_quorum;
-use s3lite_types::cmd::is_err_version_not_found;
-use s3lite_types::cmd::is_err_write_quorum;
-use s3lite_types::reloc::ilm::new_lifecycle_audit_event;
+use s3lite_types::reloc::ilm::{LcEventSrc, new_lifecycle_audit_event};
 use s3lite_ctx::Ctx;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 use crate::internal::event;

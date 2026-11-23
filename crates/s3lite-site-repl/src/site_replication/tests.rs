@@ -2,8 +2,7 @@
 use super::super::*;
 use super::*;
 use crate::admin_types;
-use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::versioning;
+use crate::internal::bucket::{lifecycle, versioning};
 use crate::internal::bucket::replication as sreplication;
 use crate::pkg::policy;
 use crate::s3_client::pkg::set;

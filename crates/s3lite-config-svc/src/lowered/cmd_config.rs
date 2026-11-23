@@ -1,19 +1,14 @@
 //! Items lowered out of `cmd/config` so that the crates form a DAG (services split, phase A).
 
-use crate::cmd::HostPorts;
+use crate::cmd::{
+    AppState, AuthCtx, ConfigApplier, HostPorts, bootstrap_trace_msg, decrypt_data_with,
+    read_config, read_config_without_migrate_with, save_config,
+};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::object::ObjectLayer;
-use crate::cmd::AppState;
-use crate::cmd::AuthCtx;
-use crate::cmd::ConfigApplier;
 use s3lite_etcd::cmd::ConfigError;
 use anyhow::Result;
 use serde::Serialize;
-use crate::cmd::bootstrap_trace_msg;
-use crate::cmd::decrypt_data_with;
-use crate::cmd::read_config;
-use crate::cmd::read_config_without_migrate_with;
-use crate::cmd::save_config;
 use s3lite_ctx::Ctx;
 use crate::internal::config;
 use s3lite_crypto::internal::kms;

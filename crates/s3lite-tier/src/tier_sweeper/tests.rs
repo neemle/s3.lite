@@ -3,13 +3,10 @@
 use s3lite_ctx::Ctx;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 use crate::*;
-use s3lite_service_core::cmd::AppState;
+use s3lite_service_core::cmd::{AppState, Jentry, delete_object_from_remote_tier};
 use std::sync::Arc;
-use s3lite_service_core::cmd::Jentry;
-use crate::ObjSweeper;
+use crate::{ObjSweeper, new_obj_sweeper};
 use s3lite_types::cmd::TransitionedObject;
-use s3lite_service_core::cmd::delete_object_from_remote_tier;
-use crate::new_obj_sweeper;
 use crate::cmd::new_tier_config_mgr;
 fn transitioned(status: &str) -> TransitionedObject {
     TransitionedObject {

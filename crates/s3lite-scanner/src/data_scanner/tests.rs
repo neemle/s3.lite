@@ -1,8 +1,6 @@
 //! Which kind of scan a cycle of the data scanner is.
-use crate::cmd::HEAL_OBJECT_SELECT_PROB;
-use crate::cmd::get_cycle_scan_mode;
+use crate::cmd::{AppState, HEAL_OBJECT_SELECT_PROB, get_cycle_scan_mode};
 use s3lite_admin_types as admin_types;
-use crate::cmd::AppState;
 use s3lite_time::Timestamp;
 use s3lite_config::internal::config::heal::Config;
 

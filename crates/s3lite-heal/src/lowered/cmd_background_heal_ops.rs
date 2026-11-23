@@ -1,22 +1,16 @@
 //! Items lowered out of `cmd/background_heal_ops` so that the crates form a DAG (services split, phase A).
 
-use crate::cmd::TeleState;
+use crate::cmd::{
+    AppState, HealSequence, NOP_HEAL, TeleState, bug_log_if, new_bg_heal_sequence,
+    new_http_server_of,
+};
 use crate::heal_ports::HealSlots;
-use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_ports::ports::object::ObjectRef;
-use crate::cmd::AppState;
+use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use std::sync::Arc;
 use s3lite_types::domain::types::ErasureError;
-use anyhow::Error;
-use crate::cmd::HealSequence;
-use crate::cmd::NOP_HEAL;
-use anyhow::Result;
+use anyhow::{Error, Result, anyhow};
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_types::cmd::StorageError;
-use anyhow::anyhow;
-use crate::cmd::bug_log_if;
-use crate::cmd::new_bg_heal_sequence;
-use crate::cmd::new_http_server_of;
 use s3lite_rt::supervisor::spawn_supervised;
 use std::time::Duration;
 use s3lite_ctx::Ctx;

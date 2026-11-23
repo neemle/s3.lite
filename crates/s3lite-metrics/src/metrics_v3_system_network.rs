@@ -1,14 +1,9 @@
 //! PORT OF go-src/cmd/metrics-v3-system-network.go (61 lines)
 #![warn(unused_must_use)]
 
-use s3lite_service_core::cmd::HostPorts;
-use s3lite_service_core::cmd::MetricDescriptor;
-use s3lite_service_core::cmd::TeleState;
-use s3lite_service_core::cmd::MetricValues;
-use s3lite_service_core::cmd::MetricsCache;
+use s3lite_service_core::cmd::{HostPorts, MetricDescriptor, MetricValues, MetricsCache, TeleState};
 use anyhow::Result;
-use crate::new_counter_md;
-use crate::new_gauge_md;
+use crate::{new_counter_md, new_gauge_md};
 use s3lite_http::internal::rest;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;

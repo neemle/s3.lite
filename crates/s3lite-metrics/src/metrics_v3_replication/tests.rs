@@ -2,33 +2,20 @@
 
 use s3lite_ctx::Ctx;
 use crate::metrics_v3_replication::set_queue_metrics;
-use s3lite_service_core::cmd::AppState;
+use s3lite_service_core::cmd::{AppState, MetricValues, MetricsCache, new_metric_values};
 use std::sync::Arc;
-use s3lite_types::cmd::LARGE;
-use s3lite_service_core::cmd::MetricValues;
-use s3lite_service_core::cmd::MetricsCache;
-use s3lite_types::reloc::replication::QStat;
-use crate::REPLICATION_AVERAGE_ACTIVE_WORKERS_MD;
-use crate::REPLICATION_AVERAGE_DATA_TRANSFER_RATE_MD;
-use crate::REPLICATION_AVERAGE_QUEUED_BYTES_MD;
-use crate::REPLICATION_AVERAGE_QUEUED_COUNT_MD;
-use crate::REPLICATION_CURRENT_ACTIVE_WORKERS_MD;
-use crate::REPLICATION_CURRENT_DATA_TRANSFER_RATE_MD;
-use crate::REPLICATION_LAST_MINUTE_QUEUED_BYTES_MD;
-use crate::REPLICATION_LAST_MINUTE_QUEUED_COUNT_MD;
-use crate::REPLICATION_MAX_ACTIVE_WORKERS_MD;
-use crate::REPLICATION_MAX_DATA_TRANSFER_RATE_MD;
-use crate::REPLICATION_MAX_QUEUED_BYTES_MD;
-use crate::REPLICATION_MAX_QUEUED_COUNT_MD;
-use crate::REPLICATION_MRF_DROPPED_BYTES_MD;
-use crate::REPLICATION_MRF_DROPPED_OPERATIONS_MD;
-use crate::REPLICATION_RECENT_BACKLOG_COUNT_MD;
-use s3lite_types::cmd::ReplQNodeStats;
-use s3lite_types::cmd::TOTAL;
-use s3lite_types::reloc::replication::XferStats;
-use crate::load_cluster_replication_metrics;
-use s3lite_service_core::cmd::new_metric_values;
-use crate::new_metrics_cache;
+use s3lite_types::cmd::{LARGE, ReplQNodeStats, TOTAL};
+use s3lite_types::reloc::replication::{QStat, XferStats};
+use crate::{
+    REPLICATION_AVERAGE_ACTIVE_WORKERS_MD, REPLICATION_AVERAGE_DATA_TRANSFER_RATE_MD,
+    REPLICATION_AVERAGE_QUEUED_BYTES_MD, REPLICATION_AVERAGE_QUEUED_COUNT_MD,
+    REPLICATION_CURRENT_ACTIVE_WORKERS_MD, REPLICATION_CURRENT_DATA_TRANSFER_RATE_MD,
+    REPLICATION_LAST_MINUTE_QUEUED_BYTES_MD, REPLICATION_LAST_MINUTE_QUEUED_COUNT_MD,
+    REPLICATION_MAX_ACTIVE_WORKERS_MD, REPLICATION_MAX_DATA_TRANSFER_RATE_MD,
+    REPLICATION_MAX_QUEUED_BYTES_MD, REPLICATION_MAX_QUEUED_COUNT_MD,
+    REPLICATION_MRF_DROPPED_BYTES_MD, REPLICATION_MRF_DROPPED_OPERATIONS_MD,
+    REPLICATION_RECENT_BACKLOG_COUNT_MD, load_cluster_replication_metrics, new_metrics_cache,
+};
 fn values(metrics: &MetricValues, name: &str) -> Vec<f64> {
     metrics.values.get(name).map(|samples| samples.iter().map(|sample| sample.value).collect()).unwrap_or_default()
 }

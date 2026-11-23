@@ -1,14 +1,11 @@
 //! PORT OF go-src/cmd/metrics-v3-cluster-health.go (109 lines)
 #![warn(unused_must_use)]
 
-use s3lite_service_core::cmd::MetricDescriptor;
-use s3lite_service_core::cmd::MetricValues;
-use s3lite_service_core::cmd::MetricsCache;
+use s3lite_service_core::cmd::{
+    MetricDescriptor, MetricValues, MetricsCache, get_total_capacity, get_total_capacity_free,
+    get_total_usable_capacity, get_total_usable_capacity_free,
+};
 use anyhow::Result;
-use s3lite_service_core::cmd::get_total_capacity;
-use s3lite_service_core::cmd::get_total_capacity_free;
-use s3lite_service_core::cmd::get_total_usable_capacity;
-use s3lite_service_core::cmd::get_total_usable_capacity_free;
 use crate::new_gauge_md;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;

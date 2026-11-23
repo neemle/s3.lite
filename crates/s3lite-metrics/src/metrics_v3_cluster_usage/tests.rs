@@ -1,18 +1,14 @@
 //! The v3 usage metrics of one bucket: its totals, its quota and its distributions.
 
 use s3lite_ctx::Ctx;
-use crate::metrics_v3_cluster_usage::set_usage_of_bucket;
-use crate::metrics_v3_cluster_usage::set_bucket_usage_metrics;
-use s3lite_service_core::cmd::AppState;
+use crate::metrics_v3_cluster_usage::{set_bucket_usage_metrics, set_usage_of_bucket};
+use s3lite_service_core::cmd::{AppState, MetricValues, new_metric_values};
 use std::sync::Arc;
 use s3lite_types::cmd::BucketUsageInfo;
-use crate::CLUSTER_USAGE_BUCKETS_COLLECTOR_PATH;
+use crate::{CLUSTER_USAGE_BUCKETS_COLLECTOR_PATH, new_metric_groups};
 use std::collections::HashMap;
-use s3lite_service_core::cmd::MetricValues;
 use s3lite_admin_types as admin_types;
 use anyhow::anyhow;
-use crate::new_metric_groups;
-use s3lite_service_core::cmd::new_metric_values;
 fn fresh() -> MetricValues {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
     let collection = new_metric_groups(app);

@@ -1,12 +1,11 @@
 //! Items lowered out of `cmd/data_usage_utils` so that the crates form a DAG (services split, phase A).
 
 use s3lite_types::cmd::DataUsageInfo;
-use crate::cmd::TiersState;
+use crate::cmd::{
+    MetricV2, TiersState, get_cluster_transitioned_bytes_md,
+    get_cluster_transitioned_objects_md, get_cluster_transitioned_versions_md,
+};
 use std::collections::HashMap;
-use crate::cmd::MetricV2;
-use crate::cmd::get_cluster_transitioned_bytes_md;
-use crate::cmd::get_cluster_transitioned_objects_md;
-use crate::cmd::get_cluster_transitioned_versions_md;
 use s3lite_admin_types as admin_types;
 
 pub trait DataUsageInfoTiers {

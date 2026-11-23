@@ -2,15 +2,13 @@
 //! and how a host that cannot tell its CPU times is recorded.
 
 use super::*;
-use crate::cmd::AppState;
-use crate::cmd::CollectMetricsOpts;
-use std::collections::HashMap;
-use std::collections::HashSet;
-use crate::cmd::RealtimeMetricGroups;
-use crate::cmd::RealtimeMetrics;
+use crate::cmd::{
+    AppState, CollectMetricsOpts, RealtimeMetricGroups, RealtimeMetrics,
+    collect_local_disks_metrics,
+};
+use std::collections::{HashMap, HashSet};
 use s3lite_admin_types as admin_types;
 use anyhow::anyhow;
-use crate::cmd::collect_local_disks_metrics;
 fn app() -> &'static AppState {
     Box::leak(Box::new(AppState::new()))
 }

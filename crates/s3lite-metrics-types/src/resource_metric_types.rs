@@ -1,7 +1,6 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use crate::cmd::MetricName;
-use serde::Serialize;
 
 // ResourceMetrics is a map of unique key identifying
 // a resource metric (e.g. reads_per_sec_{node}_{drive})

@@ -1,19 +1,12 @@
 //! The entry points of the admin, KMS and STS surfaces for a request given as plain data ([`ReqHead`]): the authentication
 //! (the one SigV4 verifier, `sigv4_verify`) and the node proxy.
-use s3lite_types::reloc::api_errors::APIErrorCode;
-use crate::cmd::AuthCtx;
+use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_ACCESS_DENIED, ERR_NONE};
+use crate::cmd::{
+    AuthCtx, ProxiedReply, ProxyCtx, ReqHead, get_claims_from_token_with, get_condition_values,
+    proxy_request_by_node_index, proxy_request_by_token, validate_admin_signature_with,
+};
 use bytes::Bytes;
-use s3lite_types::reloc::api_errors::ERR_ACCESS_DENIED;
-use s3lite_types::reloc::api_errors::ERR_NONE;
 use std::collections::HashMap;
-use crate::cmd::ProxiedReply;
-use crate::cmd::ProxyCtx;
-use crate::cmd::ReqHead;
-use crate::cmd::get_claims_from_token_with;
-use crate::cmd::get_condition_values;
-use crate::cmd::proxy_request_by_node_index;
-use crate::cmd::proxy_request_by_token;
-use crate::cmd::validate_admin_signature_with;
 use crate::cmd::{Payload, Scope, verify_header_v4};
 use s3lite_auth::auth;
 use s3lite_policy::domain::policy;

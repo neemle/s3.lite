@@ -1,9 +1,7 @@
 //! PORT OF go-src/cmd/bucket-encryption.go (53 lines)
 #![warn(unused_must_use)]
-use crate::cmd::BucketMetaSlot;
-use crate::cmd::BucketSSEConfigSys;
-use anyhow::Result;
-use anyhow::anyhow;
+use crate::cmd::{BucketMetaSlot, BucketSSEConfigSys};
+use anyhow::{Result, anyhow};
 use s3lite_bucket_rules::internal::bucket::encryption as sse;
 
 

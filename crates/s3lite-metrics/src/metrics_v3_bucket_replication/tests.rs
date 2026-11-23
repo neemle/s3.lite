@@ -1,14 +1,10 @@
 //! The v3 replication metrics of a bucket: what it replicated to each of its targets and what it proxied.
 use crate::metrics_v3_bucket_replication::set_bucket_replication_metrics;
 use crate::*;
-use s3lite_service_core::cmd::AppState;
-use crate::BUCKET_REPLICATION_COLLECTOR_PATH;
-use s3lite_types::cmd::BucketReplicationStat;
-use s3lite_types::cmd::BucketStats;
+use s3lite_service_core::cmd::{AppState, MetricValues, new_metric_values};
+use crate::{BUCKET_REPLICATION_COLLECTOR_PATH, new_metric_groups};
+use s3lite_types::cmd::{BucketReplicationStat, BucketStats};
 use std::time::Duration;
-use s3lite_service_core::cmd::MetricValues;
-use crate::new_metric_groups;
-use s3lite_service_core::cmd::new_metric_values;
 use s3lite_admin_types as admin_types;
 
 fn values_of(group_metrics: &MetricValues, name: &str) -> Vec<f64> {

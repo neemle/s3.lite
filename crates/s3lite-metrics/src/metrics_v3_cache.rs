@@ -2,28 +2,17 @@
 #![warn(unused_must_use)]
 
 use super::*;
-use crate::cmd::AppState;
+use crate::cmd::{
+    AppState, CollectMetricsOpts, DriveIOStatMetrics, KIB, MetricsCache, NodesOnline,
+    RealtimeMetrics, SECTOR_SIZE, StorageMetrics, collect_local_metrics,
+    get_current_drive_io_stats, get_online_offline_disks_stats, load_data_usage_from_backend,
+};
 use std::sync::Arc;
-use crate::cmd::CollectMetricsOpts;
 use s3lite_types::cmd::DataUsageInfo;
-use crate::cmd::DriveIOStatMetrics;
-use std::time::Duration;
-use std::collections::HashMap;
-use std::collections::HashSet;
-use s3lite_types::reloc::erasure::HealthOptions;
-use s3lite_types::reloc::erasure::HealthResult;
-use crate::cmd::KIB;
-use crate::cmd::MetricsCache;
-use crate::cmd::NodesOnline;
-use crate::cmd::RealtimeMetrics;
+use std::time::{Duration, SystemTime};
+use std::collections::{HashMap, HashSet};
+use s3lite_types::reloc::erasure::{HealthOptions, HealthResult};
 use anyhow::Result;
-use crate::cmd::SECTOR_SIZE;
-use crate::cmd::StorageMetrics;
-use std::time::SystemTime;
-use crate::cmd::collect_local_metrics;
-use crate::cmd::get_current_drive_io_stats;
-use crate::cmd::get_online_offline_disks_stats;
-use crate::cmd::load_data_usage_from_backend;
 use s3lite_kernel::domain::kernel::cachevalue;
 use s3lite_admin_types as admin_types;
 

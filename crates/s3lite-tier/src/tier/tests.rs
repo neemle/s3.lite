@@ -2,10 +2,9 @@
 use std::time::Duration;
 use std::collections::HashMap;
 use crate::cmd::RefreshSchedule;
-use s3lite_service_core::cmd::TIER_REQUESTS_FAILURE_MD;
-use s3lite_service_core::cmd::TIER_REQUESTS_SUCCESS_MD;
-use s3lite_service_core::cmd::TIER_TTLBMD;
-use s3lite_service_core::cmd::TierMetrics;
+use s3lite_service_core::cmd::{
+    TIER_REQUESTS_FAILURE_MD, TIER_REQUESTS_SUCCESS_MD, TIER_TTLBMD, TierMetrics,
+};
 use s3lite_service_core::cmd::{AppState, MetricDescription, MetricV2};
 use parking_lot::RwLock as PLRwLock;
 

@@ -1,120 +1,102 @@
 {
- "schema": "cov-baseline/1",
+ "branches": {
+  "covered": 147,
+  "total": 162
+ },
  "crate": "s3lite-ilm",
- "gate": null,
  "exempt": [],
- "tool": "",
- "mode": "pkg",
- "measured": "2026-11-21",
- "gated_files": [],
- "lines": {
-  "covered": 635,
-  "total": 647
+ "files": {
+  "crates/s3lite-ilm/src/bucket_lifecycle/expiry_transition.rs": {
+   "branches": [
+    12,
+    13
+   ],
+   "functions": [
+    3,
+    3
+   ],
+   "lines": [
+    28,
+    28
+   ],
+   "regions": [
+    35,
+    35
+   ]
+  },
+  "crates/s3lite-ilm/src/bucket_lifecycle/mod.rs": {
+   "branches": [
+    4,
+    5
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    8,
+    8
+   ],
+   "regions": [
+    9,
+    9
+   ]
+  },
+  "crates/s3lite-ilm/src/bucket_lifecycle/restore_object_request_impls.rs": {
+   "branches": [
+    4,
+    4
+   ],
+   "functions": [
+    1,
+    1
+   ],
+   "lines": [
+    10,
+    10
+   ],
+   "regions": [
+    12,
+    12
+   ]
+  },
+  "crates/s3lite-ilm/src/restore_capability.rs": {
+   "branches": [
+    20,
+    20
+   ],
+   "functions": [
+    24,
+    24
+   ],
+   "lines": [
+    96,
+    96
+   ],
+   "regions": [
+    133,
+    134
+   ]
+  }
  },
  "functions": {
   "covered": 119,
   "total": 120
  },
+ "gate": null,
+ "gated_files": [],
+ "inline_test_modules": 0,
+ "lines": {
+  "covered": 635,
+  "total": 647
+ },
+ "measured": "2026-11-21",
+ "mode": "pkg",
  "regions": {
   "covered": 899,
   "total": 922
  },
- "branches": {
-  "covered": 147,
-  "total": 162
- },
- "files": {
-  "crates/s3lite-ilm/src/bucket_lifecycle/part_01_disabled.rs": {
-   "lines": [
-    108,
-    108
-   ],
-   "functions": [
-    27,
-    27
-   ],
-   "regions": [
-    143,
-    143
-   ],
-   "branches": [
-    12,
-    12
-   ]
-  },
-  "crates/s3lite-ilm/src/bucket_lifecycle/part_02_impl_expiry_state.rs": {
-   "lines": [
-    218,
-    225
-   ],
-   "functions": [
-    39,
-    40
-   ],
-   "regions": [
-    316,
-    331
-   ],
-   "branches": [
-    59,
-    66
-   ]
-  },
-  "crates/s3lite-ilm/src/bucket_lifecycle/part_03_enqueue_transition_immediate.rs": {
-   "lines": [
-    167,
-    172
-   ],
-   "functions": [
-    24,
-    24
-   ],
-   "regions": [
-    251,
-    258
-   ],
-   "branches": [
-    36,
-    42
-   ]
-  },
-  "crates/s3lite-ilm/src/bucket_lifecycle/part_04_impl_restore_object_request.rs": {
-   "lines": [
-    46,
-    46
-   ],
-   "functions": [
-    5,
-    5
-   ],
-   "regions": [
-    56,
-    56
-   ],
-   "branches": [
-    20,
-    22
-   ]
-  },
-  "crates/s3lite-ilm/src/restore_capability.rs": {
-   "lines": [
-    96,
-    96
-   ],
-   "functions": [
-    24,
-    24
-   ],
-   "regions": [
-    133,
-    134
-   ],
-   "branches": [
-    20,
-    20
-   ]
-  }
- },
- "inline_test_modules": 0,
+ "schema": "cov-baseline/1",
+ "tool": "",
  "unwrap_expect": 0
 }

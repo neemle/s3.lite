@@ -1,12 +1,10 @@
 //! The part size of the uploads to another server of the same family, and the configurations that build such a backend.
 
-use crate::cmd::AppState;
-use crate::cmd::MAX_MULTIPART_PUT_OBJECT_SIZE;
-use crate::cmd::MAX_PARTS_COUNT;
-use crate::cmd::MIN_PART_SIZE;
+use crate::cmd::{
+    AppState, MAX_MULTIPART_PUT_OBJECT_SIZE, MAX_PARTS_COUNT, MIN_PART_SIZE,
+    new_warm_backend_srv, optimal_part_size,
+};
 use s3lite_admin_types as admin_types;
-use crate::cmd::new_warm_backend_srv;
-use crate::cmd::optimal_part_size;
 #[test]
 fn a_small_object_is_uploaded_in_parts_of_the_minimum_size() {
     assert_eq!(optimal_part_size(0).unwrap(), MIN_PART_SIZE);

@@ -1,11 +1,11 @@
 
 mod cmd_tier_gen;
-mod cmd_tier_part_01_err_tier_missing_credentials;
-pub use cmd_tier_part_01_err_tier_missing_credentials::*;
-mod cmd_tier_part_02_impl_tier_config_mgr;
-pub use cmd_tier_part_02_impl_tier_config_mgr::*;
-mod cmd_tier_part_03_load_tier_config;
-pub(crate) use cmd_tier_part_03_load_tier_config::*;
+mod cmd_tier_err_tier_missing_credentials;
+pub use cmd_tier_err_tier_missing_credentials::*;
+mod cmd_tier_impl_tier_config_mgr;
+pub use cmd_tier_impl_tier_config_mgr::*;
+mod cmd_tier_load_tier_config;
+pub(crate) use cmd_tier_load_tier_config::*;
 mod cmd_warm_backend;
 pub use cmd_warm_backend::*;
 mod cmd_warm_backend_azure;

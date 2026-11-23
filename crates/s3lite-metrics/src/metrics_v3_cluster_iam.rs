@@ -1,15 +1,10 @@
 //! PORT OF go-src/cmd/metrics-v3-cluster-iam.go (83 lines)
 #![warn(unused_must_use)]
 
-use s3lite_service_core::cmd::MetricDescriptor;
-use s3lite_service_core::cmd::IamState;
-use s3lite_service_core::cmd::ReplState;
-use s3lite_service_core::cmd::MetricValues;
-use s3lite_service_core::cmd::MetricsCache;
+use s3lite_service_core::cmd::{IamState, MetricDescriptor, MetricValues, MetricsCache, ReplState};
 use anyhow::Result;
 use std::time::SystemTime;
-use crate::new_counter_md;
-use crate::new_gauge_md;
+use crate::{new_counter_md, new_gauge_md};
 use s3lite_ctx::Ctx;
 use std::sync::atomic::Ordering;
 use std::sync::LazyLock;

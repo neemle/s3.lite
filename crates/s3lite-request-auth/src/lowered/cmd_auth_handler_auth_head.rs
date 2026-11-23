@@ -1,12 +1,7 @@
 //! Items lowered out of `cmd/auth_handler/auth_head` so that the crates form a DAG (services split, phase A).
 
-use s3lite_types::reloc::api_errors::APIErrorCode;
-use crate::cmd::AuthCtx;
-use s3lite_types::reloc::api_errors::ERR_NONE;
-use crate::cmd::ReqHead;
-use crate::cmd::Payload;
-use crate::cmd::Scope;
-use crate::cmd::verify_header_v4;
+use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_NONE};
+use crate::cmd::{AuthCtx, Payload, ReqHead, Scope, verify_header_v4};
 use s3lite_auth::auth;
 use crate::internal::logger;
 use s3lite_ctx::Ctx;

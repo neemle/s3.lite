@@ -1,15 +1,12 @@
 //! PORT OF go-src/cmd/metrics-v3-ilm.go (58 lines)
 #![warn(unused_must_use)]
 
-use crate::cmd::MetricDescriptor;
-use crate::cmd::IlmState;
-use crate::cmd::ScannerState;
-use crate::cmd::MetricValues;
-use crate::cmd::MetricsCache;
+use crate::cmd::{
+    IlmState, MetricDescriptor, MetricValues, MetricsCache, ScannerState, new_counter_md,
+    new_gauge_md,
+};
 use anyhow::Result;
 use crate::cmd::ScannerMetric::ScannerMetricILM;
-use crate::cmd::new_counter_md;
-use crate::cmd::new_gauge_md;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 

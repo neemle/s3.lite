@@ -2,16 +2,12 @@
 #![warn(unused_must_use)]
 use crate::*;
 use crate::prelude::*;
-use s3lite_s3client::pkg::tags;
-use s3lite_bucket_rules::internal::bucket::cors;
+use s3lite_s3client::pkg::{set, tags};
+use s3lite_bucket_rules::internal::bucket::{cors, lifecycle, replication, versioning};
 use s3lite_bucket_rules::internal::bucket::encryption as bucketsse;
-use s3lite_bucket_rules::internal::bucket::lifecycle;
 use s3lite_bucket_rules::internal::bucket::object::lock as objectlock;
-use s3lite_bucket_rules::internal::bucket::replication;
-use s3lite_bucket_rules::internal::bucket::versioning;
 use s3lite_policy::domain::policy;
 use crate::internal::event;
-use s3lite_s3client::pkg::set;
 use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;

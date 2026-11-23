@@ -29,28 +29,28 @@ mod internal {
 }
 
 
-mod http_stats_part_01_conn_stats;
-pub use http_stats_part_01_conn_stats::*;
-mod http_stats_part_02_impl_http_stats;
-pub use http_stats_part_02_impl_http_stats::*;
-mod metrics_part_01_http_requests_duration;
-pub use metrics_part_01_http_requests_duration::*;
+mod http_stats_conn_stats;
+pub use http_stats_conn_stats::*;
+mod http_stats_impl_http_stats;
+pub use http_stats_impl_http_stats::*;
+mod metrics_http_requests_duration;
+pub use metrics_http_requests_duration::*;
 mod metrics_realtime;
 pub use metrics_realtime::*;
 mod metrics_v2_gen;
 pub use metrics_v2_gen::*;
-mod metrics_v2_part_01_node_collector;
-pub use metrics_v2_part_01_node_collector::*;
-mod metrics_v2_part_06_get_srv_proc_metrics;
-pub use metrics_v2_part_06_get_srv_proc_metrics::*;
+mod metrics_v2_node_collector;
+pub use metrics_v2_node_collector::*;
+mod metrics_v2_get_srv_proc_metrics;
+pub use metrics_v2_get_srv_proc_metrics::*;
 mod metrics_v3_cache;
 pub use metrics_v3_cache::*;
 mod metrics_v3_system_drive;
 pub use metrics_v3_system_drive::*;
-mod metrics_v3_types_part_01_collector_path;
-pub use metrics_v3_types_part_01_collector_path::*;
-mod metrics_v3_types_part_02_new_metrics_group;
-pub use metrics_v3_types_part_02_new_metrics_group::*;
+mod metrics_v3_types_collector_path;
+pub use metrics_v3_types_collector_path::*;
+mod metrics_v3_types_new_metrics_group;
+pub use metrics_v3_types_new_metrics_group::*;
 mod tier_last_day_stats;
 pub use tier_last_day_stats::*;
 mod tier_last_day_stats_gen;

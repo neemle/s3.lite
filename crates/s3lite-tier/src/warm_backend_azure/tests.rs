@@ -2,16 +2,11 @@
 //! store (the in-memory one).
 use super::*;
 use std::sync::Arc;
-use crate::cmd::AzureConf;
-use crate::cmd::CloudTier;
+use crate::cmd::{AzureConf, CloudTier, WarmBackendAzure, access_tier, new_warm_backend_azure};
 use std::collections::HashMap;
 use s3lite_types::cmd::InvalidRange;
-use s3lite_ports::cmd::RemoteVersionID;
-use crate::cmd::WarmBackendAzure;
-use s3lite_ports::cmd::WarmBackendGetOpts;
-use crate::cmd::access_tier;
+use s3lite_ports::cmd::{RemoteVersionID, WarmBackendGetOpts};
 use s3lite_admin_types as admin_types;
-use crate::cmd::new_warm_backend_azure;
 use object_store::memory::InMemory;
 use tokio::io::AsyncReadExt;
 

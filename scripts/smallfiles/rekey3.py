@@ -49,9 +49,10 @@ def rekey_clippy(moves):
             n += 1
         key = path + "|" + lint
         out[key] = out.get(key, 0) + v if isinstance(v, int) else v
-    with open(p, "w", encoding="utf8", newline="") as fh:
-        json.dump(out, fh, indent=1, sort_keys=True)
-        fh.write(chr(10))
+    if n:
+        with open(p, "w", encoding="utf8", newline="") as fh:
+            json.dump(out, fh, indent=1, sort_keys=True)
+            fh.write(chr(10))
     return n
 
 
@@ -68,6 +69,7 @@ def rekey_coverage(moves):
         doc = json.load(open(p, encoding="utf8"))
         files = doc.get("files", {})
         out = {}
+        before = n
         for path, entry in files.items():
             new = moves.get(path)
             if not new:
@@ -106,6 +108,8 @@ def rekey_coverage(moves):
                 else:
                     ex.append(e)
             doc["exempt"] = ex
+        if n == before and not any(p_ in moves for p_ in doc.get("gated_files", [])):
+            continue  # nothing of this crate moved: leave the file as it is (workers of other crates own theirs)
         with open(p, "w", encoding="utf8", newline="") as fh:
             json.dump(doc, fh, indent=1, sort_keys=True)
             fh.write(chr(10))

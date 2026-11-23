@@ -1,20 +1,13 @@
 //! PORT OF go-src/cmd/metrics-v3-bucket-replication.go (155 lines)
 #![warn(unused_must_use)]
-use s3lite_service_core::cmd::AppState;
-use s3lite_types::cmd::BucketReplicationStat;
-use s3lite_types::cmd::BucketStats;
+use s3lite_service_core::cmd::{
+    AppState, MetricDescriptor, MetricName, MetricValues, MetricsCache,
+    current_replication_stats, metrics_log_if,
+};
+use s3lite_types::cmd::{BucketReplicationStat, BucketStats};
 use std::collections::HashMap;
-use s3lite_service_core::cmd::MetricDescriptor;
-use s3lite_service_core::cmd::MetricName;
-use s3lite_service_core::cmd::MetricValues;
-use s3lite_service_core::cmd::MetricsCache;
-use crate::RANGE_L;
+use crate::{RANGE_L, new_counter_md, new_gauge_md, set_histogram_values};
 use anyhow::Result;
-use s3lite_service_core::cmd::current_replication_stats;
-use s3lite_service_core::cmd::metrics_log_if;
-use crate::new_counter_md;
-use crate::new_gauge_md;
-use crate::set_histogram_values;
 use s3lite_ctx::Ctx;
 use std::borrow::Cow;
 use std::sync::LazyLock;

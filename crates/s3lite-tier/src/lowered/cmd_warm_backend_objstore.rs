@@ -1,27 +1,17 @@
 //! Items lowered out of `cmd/warm_backend_objstore` so that the crates form a DAG (services split, phase A).
 
-use futures::StreamExt;
-use object_store::ObjectStoreExt;
-use futures::TryStreamExt;
-use tokio::io::AsyncReadExt;
-use s3lite_types::cmd::BucketNotFound;
-use s3lite_types::cmd::ObjectNotFound;
-use s3lite_types::cmd::PrefixAccessDenied;
+use futures::{StreamExt, TryStreamExt};
+use object_store::{
+    Attribute, AttributeValue, Attributes, GetOptions, GetRange, ObjectStore, ObjectStoreExt,
+    PutMultipartOptions, PutOptions, PutPayload,
+};
+use tokio::io::{AsyncRead, AsyncReadExt};
+use s3lite_types::cmd::{BucketNotFound, ObjectNotFound, PrefixAccessDenied};
 use std::time::Duration;
 use anyhow::Result;
 use object_store::path::Path as StorePath;
-use object_store::Attribute;
-use object_store::AttributeValue;
-use object_store::Attributes;
-use object_store::GetOptions;
-use object_store::GetRange;
-use object_store::ObjectStore;
-use object_store::PutMultipartOptions;
-use object_store::PutOptions;
-use object_store::PutPayload;
 use std::collections::HashMap;
 use std::sync::Arc;
-use tokio::io::AsyncRead;
 
 /// Size of the single request upload and of the parts of a multipart upload.
 pub const CHUNK: usize = 8 << 20;

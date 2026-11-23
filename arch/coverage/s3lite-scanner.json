@@ -1,192 +1,480 @@
 {
- "schema": "cov-baseline/1",
- "crate": "s3lite-scanner",
- "gate": null,
- "exempt": [],
- "tool": "",
- "mode": "pkg",
- "measured": "2026-11-21",
- "gated_files": [],
- "lines": {
-  "covered": 1519,
-  "total": 1616
- },
- "functions": {
-  "covered": 220,
-  "total": 227
- },
- "regions": {
-  "covered": 2056,
-  "total": 2243
- },
  "branches": {
   "covered": 322,
   "total": 413
  },
+ "crate": "s3lite-scanner",
+ "exempt": [],
  "files": {
-  "crates/s3lite-scanner/src/data_scanner/part_01_data_scanner_sleep_per_folder.rs": {
-   "lines": [
-    154,
-    156
+  "crates/s3lite-scanner/src/data_scanner/abandoned_healer.rs": {
+   "branches": [
+    2,
+    3
    ],
    "functions": [
-    24,
-    24
+    1,
+    1
+   ],
+   "lines": [
+    13,
+    14
    ],
    "regions": [
-    231,
-    235
-   ],
+    18,
+    21
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner/background_heal_info.rs": {
    "branches": [
-    30,
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    2,
+    3
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner/cached_folder.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner/constants.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    3,
+    4
+   ],
+   "regions": [
+    5,
+    6
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner/data_folder_scan.rs": {
+   "branches": [
+    3,
+    5
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    20,
+    23
+   ],
+   "regions": [
+    28,
     32
    ]
   },
-  "crates/s3lite-scanner/src/data_scanner/part_02_scan_data_folder.rs": {
-   "lines": [
-    61,
-    67
+  "crates/s3lite-scanner/src/data_scanner/data_info.rs": {
+   "branches": [
+    3,
+    4
    ],
    "functions": [
-    6,
-    6
+    2,
+    2
+   ],
+   "lines": [
+    18,
+    20
    ],
    "regions": [
-    76,
-    86
-   ],
-   "branches": [
-    11,
-    18
-   ]
-  },
-  "crates/s3lite-scanner/src/data_scanner/part_03_impl_folder_scanner.rs": {
-   "lines": [
-    507,
-    526
-   ],
-   "functions": [
-    75,
-    77
-   ],
-   "regions": [
-    692,
-    727
-   ],
-   "branches": [
-    124,
-    150
-   ]
-  },
-  "crates/s3lite-scanner/src/data_scanner/part_04_scanner_item.rs": {
-   "lines": [
-    198,
-    218
-   ],
-   "functions": [
     25,
-    27
+    28
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner/folder_entry.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
    ],
    "regions": [
-    269,
-    309
-   ],
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner/folder_heal.rs": {
    "branches": [
-    37,
+    4,
+    5
+   ],
+   "functions": [
+    2,
+    3
+   ],
+   "lines": [
+    23,
+    25
+   ],
+   "regions": [
+    31,
+    36
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner/folder_listing.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    3,
+    4
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner/folder_scan.rs": {
+   "branches": [
+    8,
+    10
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "lines": [
+    42,
+    47
+   ],
+   "regions": [
+    58,
+    66
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner/folder_scan_scan_update.rs": {
+   "branches": [
+    5,
+    7
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    31,
+    35
+   ],
+   "regions": [
+    43,
     49
    ]
   },
-  "crates/s3lite-scanner/src/data_scanner_metric.rs": {
+  "crates/s3lite-scanner/src/data_scanner/folder_scanner.rs": {
+   "branches": [
+    1,
+    2
+   ],
+   "functions": [
+    1,
+    1
+   ],
    "lines": [
-    186,
-    190
+    9,
+    10
+   ],
+   "regions": [
+    13,
+    15
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner/get_size_fn.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    0,
+    0
+   ],
+   "regions": [
+    1,
+    1
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner/mod.rs": {
+   "branches": [
+    8,
+    9
+   ],
+   "functions": [
+    6,
+    7
+   ],
+   "lines": [
+    14,
+    14
+   ],
+   "regions": [
+    15,
+    17
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner/prefix_rules.rs": {
+   "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    1,
+    1
+   ],
+   "regions": [
+    1,
+    2
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner/scanner_run.rs": {
+   "branches": [
+    3,
+    4
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
+    17,
+    19
+   ],
+   "regions": [
+    24,
+    27
+   ]
+  },
+  "crates/s3lite-scanner/src/data_scanner_metric.rs": {
+   "branches": [
+    41,
+    46
    ],
    "functions": [
     29,
     29
    ],
+   "lines": [
+    186,
+    190
+   ],
    "regions": [
     216,
     220
-   ],
-   "branches": [
-    41,
-    46
    ]
   },
   "crates/s3lite-scanner/src/data_usage.rs": {
-   "lines": [
-    110,
-    117
+   "branches": [
+    27,
+    34
    ],
    "functions": [
     24,
     24
    ],
+   "lines": [
+    110,
+    117
+   ],
    "regions": [
     167,
     183
-   ],
-   "branches": [
-    27,
-    34
    ]
   },
-  "crates/s3lite-scanner/src/data_usage_cache/part_03_impl_size_histogram.rs": {
-   "lines": [
-    105,
-    111
+  "crates/s3lite-scanner/src/data_usage_cache/cache_read.rs": {
+   "branches": [
+    0,
+    1
    ],
    "functions": [
-    14,
-    16
+    1,
+    1
+   ],
+   "lines": [
+    8,
+    8
    ],
    "regions": [
-    127,
-    138
-   ],
+    10,
+    10
+   ]
+  },
+  "crates/s3lite-scanner/src/data_usage_cache/data_usage_cache_io.rs": {
    "branches": [
-    12,
-    18
+    4,
+    6
+   ],
+   "functions": [
+    5,
+    5
+   ],
+   "lines": [
+    38,
+    41
+   ],
+   "regions": [
+    46,
+    51
+   ]
+  },
+  "crates/s3lite-scanner/src/data_usage_cache/data_usage_cache_usage.rs": {
+   "branches": [
+    3,
+    5
+   ],
+   "functions": [
+    4,
+    4
+   ],
+   "lines": [
+    32,
+    33
+   ],
+   "regions": [
+    38,
+    42
+   ]
+  },
+  "crates/s3lite-scanner/src/data_usage_cache/mod.rs": {
+   "branches": [
+    3,
+    3
+   ],
+   "functions": [
+    2,
+    3
+   ],
+   "lines": [
+    7,
+    8
+   ],
+   "regions": [
+    8,
+    8
+   ]
+  },
+  "crates/s3lite-scanner/src/data_usage_cache/read_cache.rs": {
+   "branches": [
+    2,
+    3
+   ],
+   "functions": [
+    2,
+    3
+   ],
+   "lines": [
+    20,
+    21
+   ],
+   "regions": [
+    24,
+    27
    ]
   },
   "crates/s3lite-scanner/src/data_usage_utils.rs": {
-   "lines": [
-    49,
-    54
+   "branches": [
+    7,
+    10
    ],
    "functions": [
     3,
     3
    ],
+   "lines": [
+    49,
+    54
+   ],
    "regions": [
     45,
     50
-   ],
-   "branches": [
-    7,
-    10
    ]
   },
   "crates/s3lite-scanner/src/xl_storage.rs": {
-   "lines": [
-    149,
-    177
+   "branches": [
+    33,
+    56
    ],
    "functions": [
     20,
     21
    ],
+   "lines": [
+    149,
+    177
+   ],
    "regions": [
     233,
     295
-   ],
-   "branches": [
-    33,
-    56
    ]
   }
  },
+ "functions": {
+  "covered": 220,
+  "total": 227
+ },
+ "gate": null,
+ "gated_files": [],
  "inline_test_modules": 0,
+ "lines": {
+  "covered": 1519,
+  "total": 1616
+ },
+ "measured": "2026-11-21",
+ "mode": "pkg",
+ "regions": {
+  "covered": 2056,
+  "total": 2243
+ },
+ "schema": "cov-baseline/1",
+ "tool": "",
  "unwrap_expect": 0
 }

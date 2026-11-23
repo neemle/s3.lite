@@ -2,10 +2,9 @@
 #![warn(unused_must_use)]
 use super::*;
 use s3lite_types::cmd::InvalidRange;
-use s3lite_ports::cmd::RemoteVersionID;
+use s3lite_ports::cmd::{RemoteVersionID, WarmBackendGetOpts};
 use anyhow::Result;
 use crate::cmd::WarmBackendAzure;
-use s3lite_ports::cmd::WarmBackendGetOpts;
 use async_trait::async_trait;
 use std::collections::HashMap;
 

@@ -2,8 +2,7 @@
 #![warn(unused_must_use)]
 use super::*;
 use std::sync::Arc;
-use crate::cmd::BucketMetaSlot;
-use crate::cmd::BucketQuotaSys;
+use crate::cmd::{BucketMetaSlot, BucketQuotaSys};
 use s3lite_types::cmd::DataUsageInfo;
 use std::time::Duration;
 use anyhow::Result;

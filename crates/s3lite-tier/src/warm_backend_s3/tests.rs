@@ -1,8 +1,7 @@
 //! The configurations that build an S3 warm backend, and the destination of an object on the remote.
 
-use crate::cmd::AppState;
+use crate::cmd::{AppState, new_warm_backend_s3};
 use s3lite_admin_types as admin_types;
-use crate::cmd::new_warm_backend_s3;
 fn config() -> admin_types::TierS3 {
     admin_types::TierS3 {
         name: "COLD".to_string(),

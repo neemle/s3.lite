@@ -1,0 +1,120 @@
+use crate::cmd::{HostPorts, ObjectLayer};
+use s3lite_idp::internal::config::identity::ldap as xldap;
+use s3lite_idp::internal::config::identity::plugin as idplugin;
+use s3lite_idp::internal::config::identity::tls as xtls;
+use s3lite_idp::internal::config::policy::plugin as polplugin;
+use crate::internal::config;
+use s3lite_config::internal::config::{api, batch, compress, drive, heal, scanner, storageclass};
+use s3lite_etcd::internal::config::etcd;
+use s3lite_idp::internal::config::identity::openid;
+use s3lite_idp::internal::config::policy::opa;
+use crate::cmd::{
+    AppState, cfg_http_client, drain_resp_fn, global_root_ca_ders, global_root_cert_store,
+};
+use std::sync::Arc;
+use s3lite_types::domain::types::PeerError;
+use anyhow::Result;
+
+/// Checks the settings of one sub-system.
+pub(super) struct SubSysValidator<'a> {
+    pub(super) app: &'a AppState,
+
+    pub(super) host: HostPorts<'a>,
+    pub(super) config: &'a config::Config,
+    pub(super) obj_api: Option<&'a dyn ObjectLayer>,
+}
+
+impl SubSysValidator<'_> {
+pub(super) fn defaults(&self, sub_sys: &str) -> &config::KVS {
+        self.config.kv(sub_sys, config::DEFAULT)
+    }
+
+/// Validates the sub-systems whose settings one lookup of their defaults checks; false for any other sub-system.
+    pub(super) fn validate_lookup(&self, sub_sys: &str) -> Result<bool> {
+        match sub_sys {
+            config::SITE_SUB_SYS => {
+                config::lookup_site(self.defaults(config::SITE_SUB_SYS), self.defaults(config::REGION_SUB_SYS))?;
+            }
+            config::API_SUB_SYS => {
+                api::lookup_config(self.defaults(sub_sys))?;
+            }
+            config::BATCH_SUB_SYS => {
+                batch::lookup_config(self.defaults(sub_sys))?;
+            }
+            config::COMPRESSION_SUB_SYS => {
+                compress::lookup_config(self.defaults(sub_sys))?;
+            }
+            config::HEAL_SUB_SYS => {
+                heal::lookup_config(self.defaults(sub_sys))?;
+            }
+            config::SCANNER_SUB_SYS => {
+                scanner::lookup_config(self.defaults(sub_sys))?;
+            }
+            config::IDENTITY_TLS_SUB_SYS => {
+                xtls::lookup(self.defaults(sub_sys))?;
+            }
+            config::DRIVE_SUB_SYS => {
+                drive::lookup_config(self.defaults(sub_sys))?;
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+fn region(&self) -> String {
+        self.host.site.snapshot().region()
+    }
+
+pub(super) fn validate_storage_class(&self) -> Result<()> {
+        let Some(obj_api) = self.obj_api else {
+            return Err(PeerError::ServerNotInitialized.into());
+        };
+        for set_drive_count in obj_api.set_drive_counts() {
+            storageclass::lookup_config(self.defaults(config::STORAGE_CLASS_SUB_SYS), set_drive_count)?;
+        }
+        Ok(())
+    }
+
+pub(super) async fn validate_etcd(&self) -> Result<()> {
+        let etcd_config = etcd::lookup_config(self.defaults(config::ETCD_SUB_SYS), global_root_ca_ders(self.app.host_ports()))?;
+        if etcd_config.enabled {
+            // connecting is the validation; the client closes when it drops
+            let _ = etcd::new(etcd_config).await?;
+        }
+        Ok(())
+    }
+
+pub(super) async fn validate_open_id(&self) -> Result<()> {
+        let mut scratch = self.config.clone();
+        openid::lookup_config(&mut scratch, cfg_http_client(self.app.host_ports()), Some(Arc::new(|| {})), &self.region()).await?;
+        Ok(())
+    }
+
+pub(super) fn validate_ldap(&self) -> Result<()> {
+        let mut scratch = self.config.clone();
+        let (ldap_config, lookup_error) = xldap::lookup(&mut scratch, global_root_cert_store(self.app.host_ports()));
+        if let Some(err) = lookup_error {
+            return Err(err);
+        }
+        if ldap_config.enabled() {
+            let mut connection = ldap_config.ldap.open_connection()?;
+            let _ = connection.close(); // Go ignores the returned error
+        }
+        Ok(())
+    }
+
+pub(super) async fn validate_identity_plugin(&self) -> Result<()> {
+        let (_, plugin_error) = idplugin::lookup_config(self.defaults(config::IDENTITY_PLUGIN_SUB_SYS), cfg_http_client(self.app.host_ports()), drain_resp_fn(), &self.region()).await;
+        plugin_error?;
+        Ok(())
+    }
+
+pub(super) async fn validate_policy(&self) -> Result<()> {
+        let plugin_args = polplugin::lookup_config(self.config, drain_resp_fn()).await?;
+        if plugin_args.url.is_none() {
+            // Check if legacy opa is configured.
+            opa::lookup_config(self.defaults(config::POLICY_OPA_SUB_SYS), cfg_http_client(self.app.host_ports()), drain_resp_fn()).await?;
+        }
+        Ok(())
+    }
+}

@@ -1,21 +1,17 @@
 //! PORT OF go-src/cmd/metrics-v3-cluster-usage.go (182 lines)
 #![warn(unused_must_use)]
-use s3lite_service_core::cmd::BucketsState;
-use std::sync::Arc;
+use s3lite_service_core::cmd::{
+    BucketsState, MetricDescriptor, MetricValues, MetricsCache, get_bucket_quota_size,
+    metrics_log_if,
+};
+use std::sync::{Arc, LazyLock};
 use s3lite_types::cmd::BucketUsageInfo;
-use crate::ClusterUsage;
-use s3lite_service_core::cmd::MetricDescriptor;
-use s3lite_service_core::cmd::MetricValues;
-use s3lite_service_core::cmd::MetricsCache;
+use crate::{ClusterUsage, new_gauge_md};
 use anyhow::Result;
-use s3lite_service_core::cmd::get_bucket_quota_size;
-use s3lite_service_core::cmd::metrics_log_if;
-use crate::new_gauge_md;
 use s3lite_time::Timestamp;
 
 use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
-use std::sync::LazyLock;
 
 pub(crate) const USAGE_SINCE_LAST_UPDATE_SECONDS: &str = "since_last_update_seconds";
 pub(crate) const USAGE_TOTAL_BYTES: &str = "total_bytes";

@@ -2,33 +2,24 @@
 
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use s3lite_ports::ports::storage::FileSource;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_ports::ports::storage::StoragePath;
-use crate::cmd::AllHealState;
-use std::sync::Arc;
-use crate::cmd::PartialOperation;
+use s3lite_ports::ports::storage::{FileSource, StorageAPI, StoragePath};
+use crate::cmd::{
+    AllHealState, DynamicSleeper, PartialOperation, heal_bucket, healing_log_event,
+    new_dynamic_sleeper, perform_heal_object,
+};
+use std::sync::{Arc, LazyLock};
 use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 use s3lite_types::cmd::DeleteOptions;
 use std::time::Duration;
-use crate::cmd::DynamicSleeper;
 use s3lite_ports::cmd::LocalDrives;
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
-use anyhow::anyhow;
-use crate::cmd::heal_bucket;
-use crate::cmd::healing_log_event;
-use crate::cmd::new_dynamic_sleeper;
-use crate::cmd::perform_heal_object;
 use s3lite_time::Timestamp;
 use s3lite_ctx::Ctx;
 use s3lite_admin_types as admin_types;
 use s3lite_kernel::domain::kernel::wildcard;
-use std::sync::atomic::AtomicI32;
-use std::sync::atomic::AtomicI64;
-use std::sync::atomic::Ordering;
-use std::sync::LazyLock;
+use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 
 pub(crate) const MRF_OPS_QUEUE_SIZE: usize = 100000;
 

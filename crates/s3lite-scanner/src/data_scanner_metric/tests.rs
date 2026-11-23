@@ -1,19 +1,15 @@
 //! The counters and latencies of the data scanner: what each kind of measurement adds, what the report of the admin API shows,
 //! and the bounds of the lookups.
 use s3lite_time::Timestamp;
-use crate::cmd::AppState;
+use crate::cmd::{AppState, ScannerMetrics};
 use s3lite_types::reloc::usage_cache::CurrentScannerCycle;
 use std::time::Duration;
 use std::collections::HashMap;
-use crate::cmd::ScannerMetric::ScannerMetricApplyAll;
-use crate::cmd::ScannerMetric::ScannerMetricCheckMissing;
-use crate::cmd::ScannerMetric::ScannerMetricLast;
-use crate::cmd::ScannerMetric::ScannerMetricLastRealtime;
-use crate::cmd::ScannerMetric::ScannerMetricReadMetadata;
-use crate::cmd::ScannerMetric::ScannerMetricScanCycle;
-use crate::cmd::ScannerMetric::ScannerMetricScanObject;
-use crate::cmd::ScannerMetric::ScannerMetricYield;
-use crate::cmd::ScannerMetrics;
+use crate::cmd::ScannerMetric::{
+    ScannerMetricApplyAll, ScannerMetricCheckMissing, ScannerMetricLast,
+    ScannerMetricLastRealtime, ScannerMetricReadMetadata, ScannerMetricScanCycle,
+    ScannerMetricScanObject, ScannerMetricYield,
+};
 use s3lite_admin_types as admin_types;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 use std::sync::atomic::Ordering;

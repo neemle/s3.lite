@@ -2,13 +2,10 @@
 use base64::Engine;
 use super::*;
 use std::sync::Arc;
-use crate::cmd::CloudTier;
+use crate::cmd::{CloudTier, WarmBackendGCS, new_warm_backend_gcs};
 use std::collections::HashMap;
-use s3lite_ports::cmd::RemoteVersionID;
-use crate::cmd::WarmBackendGCS;
-use s3lite_ports::cmd::WarmBackendGetOpts;
+use s3lite_ports::cmd::{RemoteVersionID, WarmBackendGetOpts};
 use s3lite_admin_types as admin_types;
-use crate::cmd::new_warm_backend_gcs;
 use object_store::memory::InMemory;
 use object_store::ObjectStoreExt;
 use tokio::io::AsyncReadExt;

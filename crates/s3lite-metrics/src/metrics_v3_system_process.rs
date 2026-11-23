@@ -1,18 +1,13 @@
 //! PORT OF go-src/cmd/metrics-v3-system-process.go (174 lines)
 #![warn(unused_must_use)]
 
-use s3lite_service_core::cmd::HostPorts;
-use s3lite_service_core::cmd::InfraState;
-use s3lite_service_core::cmd::LifeState;
-use s3lite_service_core::cmd::MetricDescriptor;
-use s3lite_service_core::cmd::MetricValues;
-use s3lite_service_core::cmd::MetricsCache;
+use s3lite_service_core::cmd::{
+    HostPorts, InfraState, LifeState, MetricDescriptor, MetricValues, MetricsCache,
+    metrics_log_if, proc_self,
+};
 use anyhow::Result;
-use s3lite_service_core::cmd::metrics_log_if;
-use crate::new_counter_md;
-use crate::new_gauge_md;
+use crate::{new_counter_md, new_gauge_md};
 use s3lite_ctx::Ctx;
-use s3lite_service_core::cmd::proc_self;
 use std::sync::LazyLock;
 
 pub(crate) const PROCESS_LOCKS_READ_TOTAL: &str = "locks_read_total";

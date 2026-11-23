@@ -2,12 +2,10 @@
 
 use std::sync::Arc;
 use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
-use anyhow::Error;
-use crate::cmd::LocalLockInstance;
+use anyhow::{Error, Result};
+use crate::cmd::{LocalLockInstance, LockRequest};
 use s3lite_types::reloc::locking::LockContext;
-use crate::cmd::LockRequest;
 use s3lite_types::cmd::OperationTimedOut;
-use anyhow::Result;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ctx::Ctx;
 

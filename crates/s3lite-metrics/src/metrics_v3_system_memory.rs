@@ -1,15 +1,10 @@
 //! PORT OF go-src/cmd/metrics-v3-system-memory.go (65 lines)
 #![warn(unused_must_use)]
 
-use s3lite_service_core::cmd::MEM_AVAILABLE;
-use s3lite_service_core::cmd::MEM_BUFFERS;
-use s3lite_service_core::cmd::MEM_CACHE;
-use s3lite_service_core::cmd::MEM_FREE;
-use s3lite_service_core::cmd::MEM_SHARED;
-use s3lite_service_core::cmd::MEM_TOTAL;
-use s3lite_service_core::cmd::MEM_USED;
-use s3lite_service_core::cmd::MEM_USED_PERC;
-use s3lite_service_core::cmd::MetricDescriptor;
+use s3lite_service_core::cmd::{
+    MEM_AVAILABLE, MEM_BUFFERS, MEM_CACHE, MEM_FREE, MEM_SHARED, MEM_TOTAL, MEM_USED,
+    MEM_USED_PERC, MetricDescriptor,
+};
 use crate::new_gauge_md;
 use std::sync::LazyLock;
 

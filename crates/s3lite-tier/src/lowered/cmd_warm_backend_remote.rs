@@ -1,10 +1,8 @@
 //! Items lowered out of `cmd/warm_backend_remote` so that the crates form a DAG (services split, phase A).
 
-use crate::cmd::ReplState;
-use crate::cmd::RELEASE_TAG;
+use crate::cmd::{RELEASE_TAG, ReplState, WarmBackendS3};
 use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;
-use crate::cmd::WarmBackendS3;
 use s3lite_admin_types as admin_types;
 use s3lite_s3client as s3c;
 use s3lite_s3client::pkg::credentials;

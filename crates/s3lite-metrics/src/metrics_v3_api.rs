@@ -1,17 +1,13 @@
 //! PORT OF go-src/cmd/metrics-v3-api.go (224 lines)
 #![warn(unused_must_use)]
 use crate::*;
-use s3lite_service_core::cmd::BUCKET_HTTP_REQUESTS_DURATION;
-use s3lite_service_core::cmd::HTTP_REQUESTS_DURATION;
+use s3lite_service_core::cmd::{
+    BUCKET_HTTP_REQUESTS_DURATION, HTTP_REQUESTS_DURATION, HistogramSelection,
+    MetricDescriptor, MetricName, MetricValues, MetricsCache,
+};
 use std::collections::HashMap;
-use s3lite_service_core::cmd::HistogramSelection;
-use s3lite_service_core::cmd::MetricDescriptor;
-use s3lite_service_core::cmd::MetricName;
-use s3lite_service_core::cmd::MetricValues;
-use s3lite_service_core::cmd::MetricsCache;
 use anyhow::Result;
-use crate::new_counter_md;
-use crate::new_gauge_md;
+use crate::{new_counter_md, new_gauge_md};
 use s3lite_ctx::Ctx;
 use std::borrow::Cow;
 use std::sync::LazyLock;

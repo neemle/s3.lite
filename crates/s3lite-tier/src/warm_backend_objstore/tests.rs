@@ -6,18 +6,15 @@ use object_store::{
     Attribute, GetOptions, ObjectStore, ObjectStoreExt, PutOptions, PutPayload,
 };
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncRead, AsyncReadExt};
-use crate::cmd::CHUNK;
-use crate::cmd::CloudTier;
+use crate::cmd::{CHUNK, CloudTier, tier_retry_config};
 use std::time::Duration;
-use crate::cmd::tier_retry_config;
 use async_trait::async_trait;
 use futures::stream::BoxStream;
 use object_store::memory::InMemory;
 use object_store::{CopyOptions, ListResult, MultipartUpload, ObjectMeta, PutMultipartOptions as MultipartOptions, PutResult};
 use s3lite_types::cmd::{BucketNotFound, ObjectNotFound, PrefixAccessDenied};
-use std::sync::Mutex;
 
 /// What the faulty store refuses.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

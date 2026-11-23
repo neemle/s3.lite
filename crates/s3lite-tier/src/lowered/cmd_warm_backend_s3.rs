@@ -1,10 +1,8 @@
 //! Items lowered out of `cmd/warm_backend_s3` so that the crates form a DAG (services split, phase A).
 
-use crate::cmd::ReplState;
-use crate::cmd::RELEASE_TAG;
+use crate::cmd::{RELEASE_TAG, ReplState, error_resp_to_object_error};
 use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;
-use crate::cmd::error_resp_to_object_error;
 use s3lite_types::reloc::misc::must_get_uuid;
 use s3lite_admin_types as admin_types;
 use s3lite_s3client as s3_client;

@@ -1,17 +1,13 @@
 //! The drive I/O arithmetic of the v3 cache: what a drive did between two samples of its kernel counters.
 
 use super::*;
-use crate::cmd::AppState;
-use std::time::Duration;
+use crate::cmd::{
+    AppState, get_diff_stats, get_drive_io_stat_metrics, new_cluster_storage_info_cache,
+    new_data_usage_info_cache, new_drive_metrics_cache, new_e_set_health_result_cache,
+};
+use std::time::{Duration, SystemTime};
 use std::collections::HashMap;
-use std::time::SystemTime;
 use s3lite_admin_types as admin_types;
-use crate::cmd::get_diff_stats;
-use crate::cmd::get_drive_io_stat_metrics;
-use crate::cmd::new_cluster_storage_info_cache;
-use crate::cmd::new_data_usage_info_cache;
-use crate::cmd::new_drive_metrics_cache;
-use crate::cmd::new_e_set_health_result_cache;
 fn stats(base: u64) -> admin_types::DiskIOStats {
     admin_types::DiskIOStats {
         read_i_os: base,

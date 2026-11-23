@@ -1,17 +1,14 @@
 //! PORT OF go-src/cmd/metrics-v3-scanner.go (66 lines)
 #![warn(unused_must_use)]
-use s3lite_service_core::cmd::ScannerState;
-use s3lite_service_core::cmd::MetricDescriptor;
-use s3lite_service_core::cmd::MetricValues;
-use s3lite_service_core::cmd::MetricsCache;
+use s3lite_service_core::cmd::{
+    MetricDescriptor, MetricValues, MetricsCache, ScannerState, metrics_log_if,
+};
 use anyhow::Result;
-use s3lite_service_core::cmd::ScannerMetric::ScannerMetricApplyVersion;
-use s3lite_service_core::cmd::ScannerMetric::ScannerMetricScanBucketDrive;
-use s3lite_service_core::cmd::ScannerMetric::ScannerMetricScanFolder;
-use s3lite_service_core::cmd::ScannerMetric::ScannerMetricScanObject;
-use s3lite_service_core::cmd::metrics_log_if;
-use crate::new_counter_md;
-use crate::new_gauge_md;
+use s3lite_service_core::cmd::ScannerMetric::{
+    ScannerMetricApplyVersion, ScannerMetricScanBucketDrive, ScannerMetricScanFolder,
+    ScannerMetricScanObject,
+};
+use crate::{new_counter_md, new_gauge_md};
 use s3lite_time::Timestamp;
 
 use s3lite_ctx::Ctx;

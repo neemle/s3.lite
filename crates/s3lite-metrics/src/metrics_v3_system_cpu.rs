@@ -1,15 +1,10 @@
 //! PORT OF go-src/cmd/metrics-v3-system-cpu.go (86 lines)
 #![warn(unused_must_use)]
 
-use s3lite_service_core::cmd::MetricDescriptor;
-use s3lite_service_core::cmd::SYS_CPU_AVG_IDLE;
-use s3lite_service_core::cmd::SYS_CPU_AVG_IO_WAIT;
-use s3lite_service_core::cmd::SYS_CPU_LOAD;
-use s3lite_service_core::cmd::SYS_CPU_LOAD_PERC;
-use s3lite_service_core::cmd::SYS_CPU_NICE;
-use s3lite_service_core::cmd::SYS_CPU_STEAL;
-use s3lite_service_core::cmd::SYS_CPU_SYSTEM;
-use s3lite_service_core::cmd::SYS_CPU_USER;
+use s3lite_service_core::cmd::{
+    MetricDescriptor, SYS_CPU_AVG_IDLE, SYS_CPU_AVG_IO_WAIT, SYS_CPU_LOAD, SYS_CPU_LOAD_PERC,
+    SYS_CPU_NICE, SYS_CPU_STEAL, SYS_CPU_SYSTEM, SYS_CPU_USER,
+};
 use crate::new_gauge_md;
 use std::sync::LazyLock;
 

@@ -2,17 +2,13 @@
 
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::tier::WarmBackend;
-use crate::cmd::ReplState;
-use s3lite_types::reloc::usage::ERR_TIER_INVALID_CONFIG;
-use s3lite_types::reloc::usage::ERR_TIER_TYPE_UNSUPPORTED;
-use anyhow::Result;
-use anyhow::anyhow;
+use crate::cmd::{
+    ReplState, new_warm_backend_azure, new_warm_backend_gcs, new_warm_backend_s3,
+    new_warm_backend_srv, tier_log_if,
+};
+use s3lite_types::reloc::usage::{ERR_TIER_INVALID_CONFIG, ERR_TIER_TYPE_UNSUPPORTED};
+use anyhow::{Result, anyhow};
 use s3lite_ports::cmd::check_warm_backend;
-use crate::cmd::new_warm_backend_azure;
-use crate::cmd::new_warm_backend_gcs;
-use crate::cmd::new_warm_backend_s3;
-use crate::cmd::new_warm_backend_srv;
-use crate::cmd::tier_log_if;
 use s3lite_admin_types as admin_types;
 
 /// The backend specific part of a tier configuration (its type names which one is set).

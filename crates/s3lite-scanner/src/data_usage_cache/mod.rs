@@ -1,5 +1,13 @@
 //! PORT OF go-src/cmd/data-usage-cache.go (1324 lines)
+
 #![warn(unused_must_use)]
-// The cache types, codecs and pure helpers moved to s3lite-types (reloc::usage_cache); the persistence part stays here.
-mod part_03_impl_size_histogram;
-pub use part_03_impl_size_histogram::*;
+
+mod data_usage_cache_usage;
+mod data_usage_cache_io;
+mod cache_read;
+mod read_cache;
+
+pub use data_usage_cache_usage::DataUsageCacheUsage;
+pub use data_usage_cache_io::DataUsageCacheIO;
+pub use s3lite_types::reloc::usage_cache::*;
+

@@ -2,15 +2,11 @@
 //! closing, closed or full.
 use s3lite_time::Timestamp;
 use std::time::Duration;
-use crate::cmd::HEAL_MRF_META_FORMAT;
-use crate::cmd::HEAL_MRF_META_VERSION_V1;
+use crate::cmd::{
+    AppState, HEAL_MRF_META_FORMAT, HEAL_MRF_META_VERSION_V1, MRF_OPS_QUEUE_SIZE,
+    PartialOperation, is_temporary_operation, new_mrf_state, parse_mrf_list,
+};
 use s3lite_ports::cmd::LocalDrives;
-use crate::cmd::MRF_OPS_QUEUE_SIZE;
-use crate::cmd::PartialOperation;
-use crate::cmd::is_temporary_operation;
-use crate::cmd::new_mrf_state;
-use crate::cmd::parse_mrf_list;
-use crate::cmd::AppState;
 use std::sync::atomic::Ordering;
 
 fn operation(object: &str) -> PartialOperation {

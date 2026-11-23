@@ -1,9 +1,8 @@
 //! Items lowered out of `cmd/tier_last_day_stats` so that the crates form a DAG (services split, phase A).
 
 use chrono::Timelike;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use serde::Serialize;
 use s3lite_types::reloc::usage_cache::TierStats;
 use s3lite_time::Timestamp;
 // "time"

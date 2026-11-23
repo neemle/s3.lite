@@ -1,8 +1,7 @@
 //! PORT OF go-src/cmd/bucket-versioning.go (83 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::cmd::BucketMetaSlot;
-use crate::cmd::BucketVersioningSys;
+use crate::cmd::{BucketMetaSlot, BucketVersioningSys};
 
 
 

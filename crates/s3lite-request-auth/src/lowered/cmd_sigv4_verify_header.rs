@@ -1,38 +1,22 @@
 //! Items lowered out of `cmd/sigv4_verify/header` so that the crates form a DAG (services split, phase A).
 
-use crate::cmd::Payload;
-use crate::cmd::Scope;
+use crate::cmd::{
+    AuthCtx, GLOBAL_MAX_SKEW_TIME, Payload, ReqHead, Scope, Verdict, check_key_valid,
+    region_matches,
+};
 use subtle::ConstantTimeEq;
-use sha2::Digest;
-use s3lite_types::reloc::api_errors::APIErrorCode;
-use crate::cmd::AuthCtx;
-use s3lite_types::reloc::api_errors::ERR_ACCESS_DENIED;
-use s3lite_types::reloc::api_errors::ERR_AUTHORIZATION_HEADER_MALFORMED;
-use s3lite_types::reloc::api_errors::ERR_INVALID_ACCESS_KEY_ID;
-use s3lite_types::reloc::api_errors::ERR_INVALID_SERVICE_S3;
-use s3lite_types::reloc::api_errors::ERR_INVALID_SERVICE_STS;
-use s3lite_types::reloc::api_errors::ERR_MALFORMED_DATE;
-use s3lite_types::reloc::api_errors::ERR_MISSING_DATE_HEADER;
-use s3lite_types::reloc::api_errors::ERR_NONE;
-use s3lite_types::reloc::api_errors::ERR_REQUEST_TIME_TOO_SKEWED;
-use s3lite_types::reloc::api_errors::ERR_SIGNATURE_DOES_NOT_MATCH;
-use s3lite_types::reloc::api_errors::ERR_SIGNATURE_VERSION_NOT_SUPPORTED;
-use s3lite_types::reloc::api_errors::ERR_UNSIGNED_HEADERS;
-use crate::cmd::GLOBAL_MAX_SKEW_TIME;
-use crate::cmd::ReqHead;
-use std::time::SystemTime;
-use crate::cmd::Verdict;
-use crate::cmd::check_key_valid;
-use crate::cmd::region_matches;
+use sha2::{Digest, Sha256};
+use s3lite_types::reloc::api_errors::{
+    APIErrorCode, ERR_ACCESS_DENIED, ERR_AUTHORIZATION_HEADER_MALFORMED,
+    ERR_INVALID_ACCESS_KEY_ID, ERR_INVALID_SERVICE_S3, ERR_INVALID_SERVICE_STS,
+    ERR_MALFORMED_DATE, ERR_MISSING_DATE_HEADER, ERR_NONE, ERR_REQUEST_TIME_TOO_SKEWED,
+    ERR_SIGNATURE_DOES_NOT_MATCH, ERR_SIGNATURE_VERSION_NOT_SUPPORTED, ERR_UNSIGNED_HEADERS,
+};
+use std::time::{SystemTime, UNIX_EPOCH};
 use s3lite_auth::auth;
 use s3lite_ctx::Ctx;
 use s3lite_urlkit as url;
-use s3s_sigv4::AmzDate;
-use s3s_sigv4::AuthorizationV4;
-use s3s_sigv4::CredentialV4;
-use s3s_sigv4::ParseAuthorizationError;
-use sha2::Sha256;
-use std::time::UNIX_EPOCH;
+use s3s_sigv4::{AmzDate, AuthorizationV4, CredentialV4, ParseAuthorizationError};
 
 pub const ALGORITHM: &str = "AWS4-HMAC-SHA256";
 

@@ -2,11 +2,9 @@
 //! nothing, so that the lookup meets a store that is there or fails to connect, without a cluster.
 use s3lite_ctx::Ctx;
 use crate::internal::config::dns;
-use crate::cmd::AppState;
+use crate::cmd::{AppState, ConfigApplier};
 use std::sync::Arc;
-use crate::cmd::ConfigApplier;
-use anyhow::Result;
-use anyhow::anyhow;
+use anyhow::{Result, anyhow};
 use s3lite_etcd::internal::config::etcd;
 use s3lite_kernel::domain::kernel::set;
 use s3lite_etcd::{EtcdClient, KvBackend, RawWatch};

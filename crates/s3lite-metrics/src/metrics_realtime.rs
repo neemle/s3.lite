@@ -1,20 +1,17 @@
 //! PORT OF go-src/cmd/metrics-realtime.go (233 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::cmd::AppState;
-use crate::cmd::CollectMetricsOpts;
-use std::collections::HashMap;
-use std::collections::HashSet;
-use crate::cmd::RealtimeMetrics;
+use crate::cmd::{
+    AppState, CollectMetricsOpts, RealtimeMetrics, get_local_server_property, host_stats,
+};
+use std::collections::{HashMap, HashSet};
 use anyhow::Result;
-use crate::cmd::get_local_server_property;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_time::Timestamp;
 use s3lite_admin_types as admin_types;
 use s3lite_sysio::disk;
 use s3lite_kernel::internal::net;
 use s3lite_ctx::Ctx;
-use crate::cmd::host_stats;
 
 
 //// The name this node reports its metrics under; none when the hosts asked for do not include this node.

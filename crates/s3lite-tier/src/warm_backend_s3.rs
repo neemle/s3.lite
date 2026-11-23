@@ -1,10 +1,9 @@
 //! PORT OF go-src/cmd/warm-backend-s3.go (182 lines)
 #![warn(unused_must_use)]
 use super::*;
-use s3lite_ports::cmd::RemoteVersionID;
+use s3lite_ports::cmd::{RemoteVersionID, WarmBackendGetOpts};
 use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;
-use s3lite_ports::cmd::WarmBackendGetOpts;
 use crate::cmd::WarmBackendS3;
 use async_trait::async_trait;
 use std::collections::HashMap;

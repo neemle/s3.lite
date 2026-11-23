@@ -1,0 +1,2 @@
+
+pub(super) const WORKERS_ENV: &str = "_S3LITE_BATCH_REPLICATION_WORKERS";

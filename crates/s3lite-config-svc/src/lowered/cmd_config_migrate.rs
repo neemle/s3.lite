@@ -1,37 +1,27 @@
 //! Items lowered out of `cmd/config_migrate` so that the crates form a DAG (services split, phase A).
 
-use crate::cmd::HostPorts;
+use crate::cmd::{
+    AppState, AuthCtx, HostPorts, SYS_CONFIG_FILE, ServerConfigV33, decrypt_data_with,
+    get_config_file, new_server_config, read_config, read_server_config_with,
+    save_server_config_with,
+};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::ports::object::ObjectLayer;
-use crate::cmd::AppState;
-use crate::cmd::AuthCtx;
 use s3lite_etcd::cmd::ConfigError;
-use anyhow::Error;
+use anyhow::{Error, Result};
 use std::collections::HashMap;
-use anyhow::Result;
-use crate::cmd::SYS_CONFIG_FILE;
 use s3lite_types::reloc::misc::SYS_CONFIG_PREFIX;
 use serde::Serialize;
-use crate::cmd::ServerConfigV33;
-use crate::cmd::decrypt_data_with;
-use crate::cmd::get_config_file;
-use crate::cmd::new_server_config;
-use s3lite_types::cmd::os_is_not_exist;
-use s3lite_types::cmd::os_is_permission;
-use crate::cmd::read_config;
-use crate::cmd::read_server_config_with;
-use crate::cmd::save_server_config_with;
+use s3lite_types::cmd::{os_is_not_exist, os_is_permission};
 use s3lite_ctx::Ctx;
 use std::sync::atomic::Ordering;
-use crate::internal::config;
-use s3lite_config::internal::config::compress;
+use crate::internal::{config, logger};
+use s3lite_config::internal::config::{compress, storageclass};
 use s3lite_idp::internal::config::identity::ldap as xldap;
 use s3lite_idp::internal::config::identity::openid;
 use s3lite_notify::internal::config::notify;
 use s3lite_idp::internal::config::policy::opa;
-use s3lite_config::internal::config::storageclass;
 use s3lite_notify::internal::event::target;
-use crate::internal::logger;
 use s3lite_kernel::domain::kernel::net as xnet;
 use s3lite_config::pkg::quick;
 use s3lite_kernel::domain::kernel::pathx;

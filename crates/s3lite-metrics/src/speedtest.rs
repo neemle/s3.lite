@@ -1,10 +1,6 @@
 //! PORT OF go-src/cmd/speedtest.go (308 lines)
 #![warn(unused_must_use)]
-use s3lite_service_core::cmd::HostPorts;
-use s3lite_service_core::cmd::AppState;
-use s3lite_service_core::cmd::SpeedTestOpts;
-use s3lite_service_core::cmd::SpeedTestResult;
-use s3lite_service_core::cmd::VERSION;
+use s3lite_service_core::cmd::{AppState, HostPorts, SpeedTestOpts, SpeedTestResult, VERSION};
 use s3lite_ctx::Ctx;
 
 use tokio::sync::mpsc;

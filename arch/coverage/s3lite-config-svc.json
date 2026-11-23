@@ -1,120 +1,156 @@
 {
- "schema": "cov-baseline/1",
- "crate": "s3lite-config-svc",
- "gate": null,
- "exempt": [],
- "tool": "",
- "mode": "pkg",
- "measured": "2026-11-21",
- "gated_files": [],
- "lines": {
-  "covered": 701,
-  "total": 733
- },
- "functions": {
-  "covered": 108,
-  "total": 115
- },
- "regions": {
-  "covered": 1072,
-  "total": 1142
- },
  "branches": {
   "covered": 92,
   "total": 108
  },
+ "crate": "s3lite-config-svc",
+ "exempt": [],
  "files": {
   "crates/s3lite-config-svc/src/config.rs": {
-   "lines": [
-    118,
-    120
+   "branches": [
+    19,
+    20
    ],
    "functions": [
     21,
     21
    ],
+   "lines": [
+    118,
+    120
+   ],
    "regions": [
     206,
     214
-   ],
-   "branches": [
-    19,
-    20
    ]
   },
   "crates/s3lite-config-svc/src/config_current/config_applier.rs": {
-   "lines": [
-    269,
-    283
+   "branches": [
+    38,
+    50
    ],
    "functions": [
     42,
     43
    ],
+   "lines": [
+    269,
+    283
+   ],
    "regions": [
     421,
     449
-   ],
-   "branches": [
-    38,
-    50
    ]
   },
-  "crates/s3lite-config-svc/src/config_current/part_01_init_help.rs": {
-   "lines": [
-    130,
-    130
+  "crates/s3lite-config-svc/src/config_current/described_keys.rs": {
+   "branches": [
+    1,
+    1
    ],
    "functions": [
-    12,
-    12
+    0,
+    1
+   ],
+   "lines": [
+    6,
+    7
    ],
    "regions": [
-    169,
-    169
-   ],
+    7,
+    9
+   ]
+  },
+  "crates/s3lite-config-svc/src/config_current/help.rs": {
    "branches": [
+    0,
+    0
+   ],
+   "functions": [
+    0,
+    0
+   ],
+   "lines": [
+    2,
+    2
+   ],
+   "regions": [
+    2,
+    3
+   ]
+  },
+  "crates/s3lite-config-svc/src/config_current/help_sub.rs": {
+   "branches": [
+    6,
+    6
+   ],
+   "functions": [
+    5,
+    7
+   ],
+   "lines": [
+    34,
+    40
+   ],
+   "regions": [
+    43,
+    55
+   ]
+  },
+  "crates/s3lite-config-svc/src/config_current/mod.rs": {
+   "branches": [
+    2,
+    2
+   ],
+   "functions": [
+    2,
+    2
+   ],
+   "lines": [
     4,
     4
+   ],
+   "regions": [
+    5,
+    5
    ]
   },
-  "crates/s3lite-config-svc/src/config_current/part_02_validate_sub_sys_config.rs": {
-   "lines": [
-    122,
-    128
+  "crates/s3lite-config-svc/src/config_current/sub_sys_validator.rs": {
+   "branches": [
+    3,
+    3
    ],
    "functions": [
-    24,
+    2,
+    3
+   ],
+   "lines": [
+    16,
+    19
+   ],
+   "regions": [
+    20,
     26
-   ],
-   "regions": [
-    199,
-    212
-   ],
-   "branches": [
-    19,
-    22
-   ]
-  },
-  "crates/s3lite-config-svc/src/config_current/part_03_apply_dynamic_config_for_sub_sys.rs": {
-   "lines": [
-    62,
-    72
-   ],
-   "functions": [
-    9,
-    13
-   ],
-   "regions": [
-    77,
-    98
-   ],
-   "branches": [
-    12,
-    12
    ]
   }
  },
+ "functions": {
+  "covered": 108,
+  "total": 115
+ },
+ "gate": null,
+ "gated_files": [],
  "inline_test_modules": 0,
+ "lines": {
+  "covered": 701,
+  "total": 733
+ },
+ "measured": "2026-11-21",
+ "mode": "pkg",
+ "regions": {
+  "covered": 1072,
+  "total": 1142
+ },
+ "schema": "cov-baseline/1",
+ "tool": "",
  "unwrap_expect": 0
 }

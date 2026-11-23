@@ -1,6 +1,6 @@
 //! The cached metric group and the clone of a metric value.
 #![warn(unused_must_use)]
-use crate::metrics_v2_part_01_node_collector::{MetricV2, MetricsGroupOpts, MetricsGroupV2};
+use crate::metrics_v2_node_collector::{MetricV2, MetricsGroupOpts, MetricsGroupV2};
 use anyhow::Result;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::cachevalue;

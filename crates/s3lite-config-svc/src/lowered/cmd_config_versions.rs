@@ -1,16 +1,13 @@
 //! Items lowered out of `cmd/config_versions` so that the crates form a DAG (services split, phase A).
 
-use serde::Deserialize;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use s3lite_auth::auth;
-use crate::internal::config;
-use s3lite_config::internal::config::compress;
+use crate::internal::{config, logger};
+use s3lite_config::internal::config::{compress, storageclass};
 use s3lite_idp::internal::config::identity::ldap as xldap;
 use s3lite_idp::internal::config::identity::openid;
 use s3lite_notify::internal::config::notify;
 use s3lite_idp::internal::config::policy::opa;
-use s3lite_config::internal::config::storageclass;
-use crate::internal::logger;
 
 // anonymous struct in serverConfigV33.Policy
 #[derive(Clone, Default, Serialize, Deserialize)]

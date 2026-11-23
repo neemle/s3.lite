@@ -2,37 +2,26 @@
 
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use super::*;
-use crate::cmd::ActionsAccountingFn;
-use crate::cmd::AppState;
-use crate::cmd::HostDecrypter;
+use crate::cmd::{
+    ActionsAccountingFn, AppState, DataFolderScan, GetSizeFn, HostDecrypter, ItemActions,
+    ScannerItem, ScannerService, scanner_log_once_if,
+};
 use std::sync::Arc;
-use crate::cmd::DataFolderScan;
-use s3lite_types::reloc::usage_cache::DataUsageCache;
-use s3lite_types::cmd::FileInfoVersions;
-use crate::cmd::GetSizeFn;
+use s3lite_types::reloc::usage_cache::{DataUsageCache, ReplicationConfig, SizeSummary, TierStats};
+use s3lite_types::cmd::{
+    FileInfoVersions, ObjectInfo, StorageError, XL_STORAGE_FORMAT_FILE_V1,
+    get_file_info_versions, meta_data_pool_put,
+};
 use std::collections::HashMap;
-use crate::cmd::ItemActions;
-use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::domain::types::PeerError;
-use s3lite_types::reloc::usage_cache::ReplicationConfig;
 use anyhow::Result;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
-use crate::cmd::ScannerItem;
-use crate::cmd::ScannerMetric::ScannerMetricReadMetadata;
-use crate::cmd::ScannerMetric::ScannerMetricScanBucketDrive;
-use crate::cmd::ScannerMetric::ScannerMetricScanObject;
-use crate::cmd::ScannerMetric::ScannerMetricTierObjSweep;
-use crate::cmd::ScannerService;
-use s3lite_types::reloc::usage_cache::SizeSummary;
-use s3lite_types::cmd::StorageError;
-use s3lite_types::reloc::usage_cache::TierStats;
-use s3lite_types::cmd::XL_STORAGE_FORMAT_FILE_V1;
-use s3lite_types::cmd::get_file_info_versions;
-use s3lite_types::cmd::meta_data_pool_put;
-use crate::cmd::scanner_log_once_if;
-use s3lite_bucket_rules::internal::bucket::lifecycle;
+use crate::cmd::ScannerMetric::{
+    ScannerMetricReadMetadata, ScannerMetricScanBucketDrive, ScannerMetricScanObject,
+    ScannerMetricTierObjSweep,
+};
+use s3lite_bucket_rules::internal::bucket::{lifecycle, versioning};
 use s3lite_bucket_rules::internal::bucket::object::lock as objectlock;
-use s3lite_bucket_rules::internal::bucket::versioning;
 use s3lite_config::internal::config::storageclass;
 use s3lite_kernel::internal::ioutil as xioutil;
 use s3lite_admin_types as admin_types;

@@ -1,10 +1,7 @@
 //! Items lowered out of `cmd/warm_backend_gcs` so that the crates form a DAG (services split, phase A).
 
-use crate::cmd::RELEASE_TAG;
-use crate::cmd::CloudTier;
+use crate::cmd::{CloudTier, RELEASE_TAG, tier_client_options, tier_retry_config};
 use anyhow::Result;
-use crate::cmd::tier_client_options;
-use crate::cmd::tier_retry_config;
 use s3lite_admin_types as admin_types;
 use object_store::gcp::GoogleCloudStorageBuilder;
 use std::sync::Arc;

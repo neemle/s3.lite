@@ -1,37 +1,17 @@
 //! PORT OF go-src/cmd/metrics-v3-system-drive.go (234 lines)
 #![warn(unused_must_use)]
 
-use crate::cmd::AppState;
-use crate::cmd::CollectMetricsOpts;
-use crate::cmd::DRIVE_API_LATENCY_MICROS;
-use crate::cmd::DRIVE_AVAILABILITY_ERRORS_TOTAL;
-use crate::cmd::DRIVE_FREE_BYTES;
-use crate::cmd::DRIVE_FREE_INODES;
-use crate::cmd::DRIVE_HEALTH;
-use crate::cmd::DRIVE_IO_ERRORS_TOTAL;
-use crate::cmd::DRIVE_PERC_UTIL;
-use crate::cmd::DRIVE_READS_AWAIT;
-use crate::cmd::DRIVE_READS_KB_PER_SEC;
-use crate::cmd::DRIVE_READS_PER_SEC;
-use crate::cmd::DRIVE_TIMEOUT_ERRORS_TOTAL;
-use crate::cmd::DRIVE_TOTAL_BYTES;
-use crate::cmd::DRIVE_TOTAL_INODES;
-use crate::cmd::DRIVE_USED_BYTES;
-use crate::cmd::DRIVE_USED_INODES;
-use crate::cmd::DRIVE_WAITING_IO;
-use crate::cmd::DRIVE_WRITES_AWAIT;
-use crate::cmd::DRIVE_WRITES_KB_PER_SEC;
-use crate::cmd::DRIVE_WRITES_PER_SEC;
-use std::collections::HashMap;
-use std::collections::HashSet;
-use crate::cmd::MetricDescriptor;
-use crate::cmd::MetricValues;
-use crate::cmd::MetricsCache;
+use crate::cmd::{
+    AppState, CollectMetricsOpts, DRIVE_API_LATENCY_MICROS, DRIVE_AVAILABILITY_ERRORS_TOTAL,
+    DRIVE_FREE_BYTES, DRIVE_FREE_INODES, DRIVE_HEALTH, DRIVE_IO_ERRORS_TOTAL, DRIVE_PERC_UTIL,
+    DRIVE_READS_AWAIT, DRIVE_READS_KB_PER_SEC, DRIVE_READS_PER_SEC, DRIVE_TIMEOUT_ERRORS_TOTAL,
+    DRIVE_TOTAL_BYTES, DRIVE_TOTAL_INODES, DRIVE_USED_BYTES, DRIVE_USED_INODES,
+    DRIVE_WAITING_IO, DRIVE_WRITES_AWAIT, DRIVE_WRITES_KB_PER_SEC, DRIVE_WRITES_PER_SEC,
+    MetricDescriptor, MetricValues, MetricsCache, collect_local_metrics, metrics_log_if,
+    new_counter_md, new_gauge_md,
+};
+use std::collections::{HashMap, HashSet};
 use anyhow::Result;
-use crate::cmd::collect_local_metrics;
-use crate::cmd::metrics_log_if;
-use crate::cmd::new_counter_md;
-use crate::cmd::new_gauge_md;
 use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;

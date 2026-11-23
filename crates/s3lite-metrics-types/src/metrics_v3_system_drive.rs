@@ -1,7 +1,6 @@
 //! Items lowered out of `cmd/metrics_v3_system_drive` so that the crates form a DAG (services split, phase A).
 
-use crate::cmd::DriveIOStatMetrics;
-use crate::cmd::MetricValues;
+use crate::cmd::{DriveIOStatMetrics, MetricValues};
 use s3lite_admin_types as admin_types;
 
 pub const DRIVE_HEALTH_OFFLINE: f64 = 0.0;

@@ -1,9 +1,5 @@
 //! PORT OF go-src/cmd/restore-capability.go (235 lines)
 #![warn(unused_must_use)]
-#[cfg(test)]
-use async_trait::async_trait;
-#[cfg(test)]
-use s3lite_ctx::Ctx;
 use std::collections::HashMap;
 
 

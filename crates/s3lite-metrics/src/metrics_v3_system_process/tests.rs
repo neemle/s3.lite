@@ -4,15 +4,12 @@
 use s3lite_ctx::Ctx;
 use crate::metrics_v3_system_process::load_or_log;
 use crate::*;
-use s3lite_service_core::cmd::AppState;
-use s3lite_service_core::cmd::MetricValues;
-use crate::SYSTEM_PROCESS_COLLECTOR_PATH;
+use s3lite_service_core::cmd::{AppState, MetricValues, new_metric_values};
+use crate::{
+    SYSTEM_PROCESS_COLLECTOR_PATH, load_proc_fs_metrics, load_proc_limit_metrics,
+    load_proc_open_fds_metrics, new_metric_groups,
+};
 use anyhow::anyhow;
-use crate::load_proc_fs_metrics;
-use crate::load_proc_limit_metrics;
-use crate::load_proc_open_fds_metrics;
-use crate::new_metric_groups;
-use s3lite_service_core::cmd::new_metric_values;
 fn fresh() -> MetricValues {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
     let collection = new_metric_groups(app);
