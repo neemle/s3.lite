@@ -51,6 +51,10 @@ fn wire_cluster_systems(app: App, ctx: &Ctx) {
 
     // Create new IAM system.
     *app.iam.iam_sys.write() = Some(new_iam_handle(AuthCtx::of(app)));
+
+    // The heal queue and the batch job metrics.
+    install_heal(app);
+    install_batch(app);
 }
 
 /// Policy, lifecycle, encryption, object lock, quota and versioning subsystems.

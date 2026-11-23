@@ -20,16 +20,28 @@ pub trait HealSlots {
 
 impl HealSlots for HealState {
     fn all_heal_state(&self) -> Arc<AllHealState> {
-        self.all_heal_state.concrete::<AllHealState>()
+        self.all_heal_state.concrete_now::<AllHealState>().unwrap_or_else(|| {
+            install_heal_state(self);
+            self.all_heal_state.concrete::<AllHealState>()
+        })
     }
     fn background_heal_state(&self) -> Arc<AllHealState> {
-        self.background_heal_state.concrete::<AllHealState>()
+        self.background_heal_state.concrete_now::<AllHealState>().unwrap_or_else(|| {
+            install_heal_state(self);
+            self.background_heal_state.concrete::<AllHealState>()
+        })
     }
     fn background_heal_routine(&self) -> Arc<HealRoutine> {
-        self.background_heal_routine.concrete::<HealRoutine>()
+        self.background_heal_routine.concrete_now::<HealRoutine>().unwrap_or_else(|| {
+            install_heal_state(self);
+            self.background_heal_routine.concrete::<HealRoutine>()
+        })
     }
     fn mrf_state(&self) -> Arc<MrfState> {
-        self.mrf_state.concrete::<MrfState>()
+        self.mrf_state.concrete_now::<MrfState>().unwrap_or_else(|| {
+            install_heal_state(self);
+            self.mrf_state.concrete::<MrfState>()
+        })
     }
 }
 
@@ -62,7 +74,15 @@ impl BackgroundHealView for BackgroundHealProgress {
 
 /// Installs the heal services of a process state (idempotent: a slot that is already set stays).
 pub fn install_heal(app: &AppState) {
-    let heal = &app.heal;
+    install_heal_state(&app.heal);
+}
+
+static HEAL_INSTALL: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
+/// The same over the heal context itself; the typed accessors call it when a service was not installed yet (the Go port created these
+/// at start), so a state that nobody wired still has them.
+pub fn install_heal_state(heal: &HealState) {
+    let _one_at_a_time = HEAL_INSTALL.lock();
     if heal.all_heal_state.is_none() {
         heal.all_heal_state.install_concrete(new_heal_state(GLOBAL_CONTEXT.clone(), true));
     }

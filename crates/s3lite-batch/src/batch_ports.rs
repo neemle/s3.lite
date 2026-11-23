@@ -11,6 +11,8 @@ impl BatchMetricsView for BatchJobMetrics {
     }
 }
 
+static BATCH_INSTALL: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
 /// The concrete batch services of a process state.
 pub trait BatchSlots {
     /// The job pool, once the background was started.
@@ -25,6 +27,12 @@ impl BatchSlots for BatchState {
         self.batch_job_pool.concrete_now::<BatchJobPool>()
     }
     fn job_metrics(&self) -> Arc<BatchJobMetrics> {
+        if self.batch_jobs_metrics.is_none() {
+            let _one_at_a_time = BATCH_INSTALL.lock();
+            if self.batch_jobs_metrics.is_none() {
+                self.batch_jobs_metrics.svc_set(Some(Arc::new(BatchJobMetrics::default())));
+            }
+        }
         let handle: Arc<dyn BatchMetricsView> = self.batch_jobs_metrics.svc_arc().expect("the batch job metrics are installed");
         handle.hub_into_any_arc().downcast::<BatchJobMetrics>().unwrap_or_else(|_| panic!("the batch metrics slot holds another type"))
     }
