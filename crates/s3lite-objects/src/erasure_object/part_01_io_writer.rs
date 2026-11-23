@@ -241,7 +241,7 @@ impl MetadataCopy<'_> {
             return Ok(());
         }
         let get_object_info = dst_opts.replica_object_info.clone().unwrap_or_else(|| er_get_object_info_fn(self.objects));
-        check_object_locked_for_overwrite(self.objects.deps.buckets, &GLOBAL_CONTEXT, (self.objects.sys(), spec.dst_bucket, spec.dst_object), &get_object_info)
+        check_object_locked_for_overwrite(&*self.objects.deps.buckets.bucket_object_lock_sys, &GLOBAL_CONTEXT, (self.objects.sys(), spec.dst_bucket, spec.dst_object), &get_object_info)
             .await
             .map_err(|error| to_object_err(error, &[spec.dst_bucket, spec.dst_object]))?;
         Ok(())

@@ -2,7 +2,7 @@
 //! replication ask of it. The system itself lives in s3lite-bucket-meta; the types the signatures mention live here, which is why the
 //! traits are declared in the core and not in s3lite-ports.
 #![warn(unused_must_use)]
-use super::super::*;
+use super::*;
 use crate::prelude::*;
 use s3lite_s3client::pkg::tags;
 use s3lite_bucket_rules::internal::bucket::cors;

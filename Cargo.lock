@@ -4869,6 +4869,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "s3lite-bucket-types"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.23.1",
+ "bytes",
+ "chrono",
+ "http",
+ "s3lite-admin-types",
+ "s3lite-auth",
+ "s3lite-bucket-rules",
+ "s3lite-config",
+ "s3lite-crypto",
+ "s3lite-ctx",
+ "s3lite-errkit",
+ "s3lite-etcd",
+ "s3lite-hash",
+ "s3lite-host-ports",
+ "s3lite-http",
+ "s3lite-kernel",
+ "s3lite-logger",
+ "s3lite-msgp",
+ "s3lite-policy",
+ "s3lite-ports",
+ "s3lite-rt",
+ "s3lite-s3client",
+ "s3lite-sio",
+ "s3lite-state",
+ "s3lite-time",
+ "s3lite-types",
+ "s3lite-xmlio",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio-util",
+ "which",
+]
+
+[[package]]
 name = "s3lite-config"
 version = "0.0.1"
 dependencies = [
@@ -6533,6 +6573,7 @@ dependencies = [
  "s3lite-admin-types",
  "s3lite-auth",
  "s3lite-bucket-rules",
+ "s3lite-bucket-types",
  "s3lite-config",
  "s3lite-crypto",
  "s3lite-ctx",

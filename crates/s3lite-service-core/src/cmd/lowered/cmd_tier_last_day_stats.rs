@@ -1,26 +1,15 @@
 //! Items lowered out of `cmd/tier_last_day_stats` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::{time_zero, timestamp_is_zero};
 use chrono::Timelike;
-use chrono::TimeZone;
 use serde::Deserialize;
 use std::collections::HashMap;
 use serde::Serialize;
 use s3lite_types::reloc::usage_cache::TierStats;
 use s3lite_time::Timestamp;
-use chrono::Utc;
 // "time"
 // "madmin-go/v3"
 use s3lite_admin_types as admin_types;
-
-// time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-pub fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
-    timestamp.is_zero()
-}
-
-// zero time.Time{}
-pub fn time_zero() -> Timestamp {
-    Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename = "lastDayTierStats")]

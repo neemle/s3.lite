@@ -362,15 +362,15 @@ async fn an_overwrite_is_refused_while_a_lock_protects_the_stored_version() {
     let buckets = &server.app.buckets;
 
     // the system volume has no object lock, nor has a bucket that does not lock
-    check_object_locked_for_overwrite(buckets, &ctx, (&sys, sys.meta(), "any"), &stored_with(&[("x-amz-object-lock-legal-hold", "ON")])).await.unwrap();
+    check_object_locked_for_overwrite(&*buckets.bucket_object_lock_sys, &ctx, (&sys, sys.meta(), "any"), &stored_with(&[("x-amz-object-lock-legal-hold", "ON")])).await.unwrap();
     let plain = TestServer::start("olk-overwrite-plain").await;
     plain.make_bucket(BUCKET).await;
-    check_object_locked_for_overwrite(&plain.app.buckets, &ctx, (&sys, BUCKET, "obj"), &stored_with(&[("x-amz-object-lock-legal-hold", "ON")])).await.unwrap();
+    check_object_locked_for_overwrite(&*plain.app.buckets.bucket_object_lock_sys, &ctx, (&sys, BUCKET, "obj"), &stored_with(&[("x-amz-object-lock-legal-hold", "ON")])).await.unwrap();
 
     let overwrite = |stored: GetObjectInfoFn| {
         let (sys, ctx) = (sys.clone(), ctx.clone());
         let buckets = &server.app.buckets;
-        async move { check_object_locked_for_overwrite(buckets, &ctx, (&sys, BUCKET, "obj"), &stored).await }
+        async move { check_object_locked_for_overwrite(&*buckets.bucket_object_lock_sys, &ctx, (&sys, BUCKET, "obj"), &stored).await }
     };
     overwrite(not_found()).await.unwrap();
     overwrite(stored_with(&[])).await.unwrap();

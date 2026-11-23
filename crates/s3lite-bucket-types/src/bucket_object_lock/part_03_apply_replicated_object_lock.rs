@@ -1,5 +1,4 @@
 use super::super::*;
-use crate::cmd::ObjectLockStateOps;
 use std::collections::HashMap;
 use s3lite_ports::cmd::ObjectLockState;
 use crate::cmd::PutObjectLock;

@@ -1,5 +1,6 @@
 //! Items lowered out of `cmd/bucket_object_lock/part_01_go_zero_time` so that the crates form a DAG (services split, phase A).
 
+use crate::cmd::BucketObjectLockQueries;
 use crate::cmd::enforce_retention_for_deletion;
 use crate::cmd::retention_protects;
 use chrono::TimeZone;
@@ -7,7 +8,6 @@ use s3lite_ports::ports::object::ObjectRef;
 use s3lite_types::cmd::MethodNotAllowed;
 use s3lite_types::cmd::ObjectLocked;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
-use crate::cmd::BucketsState;
 use anyhow::Error;
 use s3lite_ports::cmd::GetObjectInfoFn;
 use s3lite_types::cmd::ObjectInfo;
@@ -52,12 +52,12 @@ pub async fn read_stored_version(ctx: &Ctx, get_object_info_fn: &GetObjectInfoFn
 // checkObjectLockedForOverwrite re-checks under the object write lock whether an
 // in-place write to the null version (such as a directory object) would
 // overwrite a locked version in an Object Lock bucket.
-pub async fn check_object_locked_for_overwrite(buckets: &BucketsState, ctx: &Ctx, obj: (&SysDirs, &str, &str), get_object_info_fn: &GetObjectInfoFn) -> Result<()> {
+pub async fn check_object_locked_for_overwrite(object_lock: &dyn BucketObjectLockQueries, ctx: &Ctx, obj: (&SysDirs, &str, &str), get_object_info_fn: &GetObjectInfoFn) -> Result<()> {
     let (sys, bucket, object) = obj;
     if sys.is_meta_bucket(bucket) {
         return Ok(());
     }
-    let retention_cfg = buckets.bucket_object_lock_sys.get_value(bucket).await?;
+    let retention_cfg = object_lock.get_value(bucket).await?;
     if !retention_cfg.lock_enabled {
         return Ok(());
     }

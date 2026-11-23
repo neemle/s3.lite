@@ -129,14 +129,6 @@ pub fn dns_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     logger::log_if(ctx, "dns", error, err_kind);
 }
 
-pub fn internal_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
-    logger::subsys_log_if(ctx, logger::Subsys::INTERNAL, error, err_kind);
-}
-
-pub fn internal_log_once_if(ctx: &Ctx, error: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
-    logger::subsys_log_once_if(ctx, logger::Subsys::INTERNAL, error, id, err_kind);
-}
-
 pub fn transition_log_if(ctx: &Ctx, error: impl logger::AsLogErr, err_kind: &[&str]) {
     let error = error.as_log_err();
     logger::log_if(ctx, "transition", error, err_kind);

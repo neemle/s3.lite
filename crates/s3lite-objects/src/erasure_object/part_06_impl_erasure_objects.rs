@@ -504,7 +504,7 @@ impl PutObject<'_> {
         let options = &self.options;
         let erasure_objects = self.erasure_objects;
         if !options.replication_request && !options.replica_lock_reconcile && !options.data_movement && (version_id.is_empty() || version_id == NULL_VERSION_ID) {
-            check_object_locked_for_overwrite(erasure_objects.deps.buckets, &GLOBAL_CONTEXT, (erasure_objects.sys(), self.bucket, self.object), &self.object_info_fn()).await.map_err(|error| self.object_error(error))?;
+            check_object_locked_for_overwrite(&*erasure_objects.deps.buckets.bucket_object_lock_sys, &GLOBAL_CONTEXT, (erasure_objects.sys(), self.bucket, self.object), &self.object_info_fn()).await.map_err(|error| self.object_error(error))?;
         }
         if options.refuse_locked_overwrite {
             check_version_locked_for_overwrite(&GLOBAL_CONTEXT, erasure_objects.sys(), (self.bucket, self.object, version_id), &self.object_info_fn(), options.transition.clone()).await.map_err(|error| self.object_error(error))?;

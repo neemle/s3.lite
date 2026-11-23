@@ -10,15 +10,12 @@ use crate::cmd::parse_bucket_target_config;
 use crate::cmd::read_config_with_metadata;
 use crate::cmd::save_config;
 use s3lite_xmlio as xml;
-use crate::cmd::BucketsState;
 use crate::cmd::BUCKET_LIFECYCLE_CONFIG;
 use crate::cmd::BUCKET_NOTIFICATION_CONFIG;
 use crate::cmd::BUCKET_REPLICATION_CONFIG;
-use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
 use anyhow::Error;
 use s3lite_msgp as msgp;
 use s3lite_ports::ports::object::ObjectLayer;
-use crate::cmd::AppState;
 use std::sync::Arc;
 use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 use s3lite_types::cmd::BucketOptions;
@@ -30,7 +27,6 @@ use anyhow::Result;
 use serde::Serialize;
 use anyhow::anyhow;
 use crate::cmd::internal_log_if;
-use crate::cmd::internal_log_once_if;
 use crate::cmd::read_config;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_time::Timestamp;
@@ -66,29 +62,6 @@ use crate::cmd::BUCKET_VERSIONING_CONFIG;
 use crate::cmd::OBJECT_LOCK_CONFIG;
 use crate::cmd::parse_bucket_policy_strict_bytes;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use crate::cmd::IamState;
-use std::collections::HashSet;
-use crate::cmd::ReqHead;
-use crate::cmd::TagCtx;
-use s3lite_auth::auth;
-use crate::internal::http as xhttp;
-use s3lite_policy::domain::policy::condition;
-use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use crate::cmd::AuthType;
-use crate::cmd::AuthType::AuthTypePostPolicy;
-use crate::cmd::AuthType::AuthTypePresigned;
-use crate::cmd::AuthType::AuthTypePresignedV2;
-use crate::cmd::AuthType::AuthTypeSigned;
-use crate::cmd::AuthType::AuthTypeSignedV2;
-use crate::cmd::AuthType::AuthTypeStreamingSigned;
-use crate::cmd::AuthType::AuthTypeStreamingSignedTrailer;
-use crate::cmd::AuthType::AuthTypeStreamingUnsignedTrailer;
-use crate::cmd::SIGN_V2_ALGORITHM;
-use crate::cmd::SIGN_V4_ALGORITHM;
-use crate::cmd::header_or_query_value;
-use chrono::SecondsFormat;
-use s3lite_urlkit as url;
-use crate::internal::handlers;
 
 // BucketMetadata contains bucket metadata.
 // When adding/removing fields, regenerate the marshal code using the go generate above.
@@ -317,29 +290,6 @@ pub fn local_bucket_config_updated_at(metadata: impl std::borrow::Borrow<BucketM
     now
 }
 
-pub fn get_condition_values(iam: &IamState, head: &ReqHead, lc: &str, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
-    get_condition_values_with_existing_tags(iam, head, lc, cred, "")
-}
-
-/// The values the policy conditions of a request read (`aws:`, `s3:` and the claim keys), from the head of the request, the
-/// credentials of the caller and the tags it is about to write or that the object already has.
-pub fn get_condition_values_with_tags(iam: &IamState, head: &ReqHead, lc: &str, cred: &auth::Credentials, tags: TagCtx<'_>) -> HashMap<String, Vec<String>> {
-    let mut values = ConditionValues::new(head);
-    values.add_time_and_transport();
-    values.add_identity(iam, cred);
-    values.add_signature_kind();
-    values.add_version();
-    values.add_location(lc);
-    values.add_storage_class();
-    values.add_signature_age();
-    values.add_content_sha256();
-    values.add_tags(tags);
-    values.add_object_lock();
-    values.add_client_supplied();
-    values.add_claims(cred);
-    values.args
-}
-
 // getBucketQuotaSize returns the effective enforced hard-quota size.
 pub fn get_bucket_quota_size(quota: Option<&admin_types::BucketQuota>) -> u64 {
     let Some(quota) = quota.filter(|candidate| candidate.type_ == admin_types::HARD_QUOTA) else {
@@ -431,318 +381,6 @@ pub fn replicated_bucket_config<'a>(metadata: &'a mut BucketMetadata, file: &str
     }
 }
 
-pub fn get_condition_values_with_existing_tags(iam: &IamState, head: &ReqHead, lc: &str, cred: &auth::Credentials, existing_tags: &str) -> HashMap<String, Vec<String>> {
-    get_condition_values_with_tags(iam, head, lc, cred, TagCtx { existing: existing_tags, request: None })
-}
-
-/// The condition values of a request while they are collected: the head, its headers under their canonical names (the
-/// headers the values were taken from are removed from them, the rest is offered as client supplied values), the kind of
-/// authorization of the request and the values so far.
-pub struct ConditionValues<'a> {
-    pub head: &'a ReqHead,
-    pub header: xhttp::hdr::GoMap,
-    pub kind: AuthType,
-    pub now: s3lite_time::Timestamp,
-    pub args: HashMap<String, Vec<String>>,
-}
-
-impl<'a> ConditionValues<'a> {
-    pub fn new(head: &'a ReqHead) -> Self {
-        let header = xhttp::hdr::go_map(&head.headers);
-        let kind = head.auth_type();
-        ConditionValues { head, header, kind, now: utc_now(), args: HashMap::new() }
-    }
-
-    pub fn set(&mut self, key: &str, value: impl Into<String>) {
-        self.args.insert(key.to_string(), vec![value.into()]);
-    }
-
-    pub fn authorized(&self) -> bool {
-        !xhttp::hdr::go_get(&self.header, xhttp::AUTHORIZATION).is_empty()
-    }
-
-    pub fn add_time_and_transport(&mut self) {
-        self.set("CurrentTime", self.now.to_rfc3339_opts(SecondsFormat::Secs, true));
-        self.set("EpochTime", self.now.timestamp().to_string());
-        self.set("SecureTransport", self.head.secure.to_string());
-        self.set("SourceIp", handlers::get_source_ip_raw(&self.head.source()));
-        self.set("UserAgent", xhttp::hdr::go_get(&self.header, "User-Agent"));
-        self.set("Referer", xhttp::hdr::go_get(&self.header, "Referer"));
-    }
-
-    pub fn add_identity(&mut self, iam: &IamState, cred: &auth::Credentials) {
-        // For derived credentials, check the parent user's permissions.
-        let username = if cred.is_temp() || cred.is_service_account() { cred.parent_user.clone() } else { cred.access_key.clone() };
-        let principal = principal_type(&username, !cred.claims.is_empty(), username == iam.active_cred.read().access_key);
-        self.set("principaltype", principal);
-        self.set("userid", username.clone());
-        self.set("username", username);
-    }
-
-    pub fn add_signature_kind(&mut self) {
-        let authorized = self.authorized();
-        self.set("signatureversion", signature_version(self.kind, authorized));
-        self.set("authType", authentication_kind(self.kind, authorized));
-    }
-
-    // Match the version the object layer will act on: newContext and getOpts both TrimSpace this value, so leaving it
-    // untrimmed here would let a padded ?versionId=V%20 present a different s3:versionid than the effective version.
-    // Null conditions distinguish an absent key from a present key with an empty value: only a request that names a version
-    // exposes s3:versionid.
-    pub fn add_version(&mut self) {
-        let mut vid = self.head.form().get_value(xhttp::VERSION_ID).trim().to_string();
-        if vid.is_empty()
-            && let Ok(u) = url::parse_text(&xhttp::hdr::go_get(&self.header, xhttp::AMZ_COPY_SOURCE)) {
-            vid = u.query().get_value(xhttp::VERSION_ID).trim().to_string();
-        }
-        if !vid.is_empty() {
-            self.set("versionid", vid);
-        }
-    }
-
-    pub fn add_location(&mut self, lc: &str) {
-        if !lc.is_empty() {
-            self.set("LocationConstraint", lc);
-        }
-    }
-
-    pub fn add_storage_class(&mut self) {
-        if let (class, true) = header_or_query_value(&self.header, self.head.form(), xhttp::AMZ_STORAGE_CLASS) {
-            self.set(&xhttp::AMZ_STORAGE_CLASS.to_lowercase(), class);
-        }
-    }
-
-    // s3:signatureAge is derived from the presigned X-Amz-Date rather than from anything the verifier writes back:
-    // PutObject and UploadPart authorize before they verify the signature, so a post-verification value is not yet
-    // available on the first evaluation. The date is bound by the signature (doesPresignedSignatureMatch rebuilds and
-    // compares it), so a forged date only changes the authorization outcome of a request that then fails verification. A date
-    // that does not parse leaves the key absent; the verifier rejects the request as ErrMalformedPresignedDate.
-    pub fn add_signature_age(&mut self) {
-        if self.kind == AuthTypePresigned
-            && let Ok(signed_date) = s3lite_time::Timestamp::parse_iso8601_basic(&self.head.form().get_value(xhttp::AMZ_DATE)) {
-            self.set("signatureAge", (self.now - signed_date).num_milliseconds().to_string());
-        }
-    }
-
-    // s3:x-amz-content-sha256 must name the payload hash the request is actually verified and enforced against, and only
-    // one such value. Presence of the header controls whether the key exists at all (AWS documents that the query-string form
-    // does not populate it), but the value comes from the same selection getContentSha256Cksum makes for verification: the
-    // presigned query value takes precedence over the header, and a repeated header contributes only its first value.
-    // Exposing every raw header value instead let a request satisfy a policy with a value the verifier never checked.
-    pub fn add_content_sha256(&mut self) {
-        if xhttp::hdr::go_has(&self.header, xhttp::AMZ_CONTENT_SHA256) {
-            self.set(xhttp::AMZ_CONTENT_SHA256, declared_payload_sha256(self.head.form(), &self.header));
-            xhttp::hdr::go_remove(&mut self.header, xhttp::AMZ_CONTENT_SHA256);
-        }
-    }
-
-    pub fn add_tags(&mut self, tags: TagCtx<'_>) {
-        let user_tags = tags.request.map_or_else(|| xhttp::hdr::go_get(&self.header, xhttp::AMZ_OBJECT_TAGGING), str::to_string);
-        if !user_tags.is_empty()
-            && let Ok(tag) = tags::parse_object_tags(&user_tags) {
-            let tag_map = tag.to_map();
-            for (k, v) in tag_map.iter() {
-                self.set(&path_join(&["RequestObjectTag", k]), v.clone());
-            }
-            self.args.insert("RequestObjectTagKeys".to_string(), tag_map.keys().cloned().collect());
-        }
-        if !tags.existing.is_empty()
-            && let Ok(tag) = tags::parse_object_tags(tags.existing) {
-            for (k, v) in tag.to_map().iter() {
-                self.set(&path_join(&["ExistingObjectTag", k]), v.clone());
-            }
-        }
-    }
-
-    pub fn add_object_lock(&mut self) {
-        for obj_lock in [xhttp::AMZ_OBJECT_LOCK_MODE, xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE] {
-            if let Some(values) = xhttp::hdr::go_values(&self.header, obj_lock) {
-                self.args.insert(obj_lock.strip_prefix("X-Amz-").unwrap_or(obj_lock).to_string(), values.clone());
-            }
-            xhttp::hdr::go_remove(&mut self.header, obj_lock);
-        }
-    }
-
-    // The two merges fold raw header and query values into the same map the server just filled in. Anything they add is
-    // indistinguishable, to a condition, from a value the server derived - and they merge by appending, so a supplied entry
-    // sits alongside the real one rather than replacing it. The source check keeps headers and query parameters in their
-    // actual roles; isInternalConditionKey keeps both apart from server-derived values.
-    pub fn add_client_supplied(&mut self) {
-        merge_client_supplied(&mut self.args, self.header.iter(), CONDITION_VALUE_FROM_HEADER);
-        merge_client_supplied(&mut self.args, self.head.form().iter(), CONDITION_VALUE_FROM_QUERY);
-    }
-
-    pub fn add_claims(&mut self, cred: &auth::Credentials) {
-        // JWT specific values: all string claims (without an LDAP specific prefix)
-        for (k, v) in cred.claims.iter() {
-            if let Some(v_str) = v.as_str() {
-                self.set(&k.strip_prefix("ldap").unwrap_or(k).to_lowercase(), v_str);
-            }
-        }
-        // The groups claim could be a list, which makes the claim `jwt:groups` work; without it the groups of the
-        // credentials are used.
-        let listed = cred.claims.get("groups").and_then(|groups| groups.as_array()).map(|list| {
-            list.iter().filter_map(|g| g.as_str().map(str::to_string)).collect::<Vec<String>>()
-        });
-        match listed {
-            Some(groups) if !groups.is_empty() => {
-                self.args.insert("groups".to_string(), groups);
-            }
-            _ if !self.args.contains_key("groups") && !cred.groups.is_empty() => {
-                self.args.insert("groups".to_string(), cred.groups.clone());
-            }
-            _ => {}
-        }
-    }
-}
-
-pub const CONDITION_VALUE_FROM_HEADER: ConditionValueSource = 1 << 0;
-
-pub const CONDITION_VALUE_FROM_QUERY: ConditionValueSource = 1 << 1;
-
-pub type ConditionValueSource = u8;
-
-pub fn accepts_condition_value_source(key: &str, source: ConditionValueSource) -> bool {
-    let name = key.to_lowercase();
-    let allowed = match CLIENT_SUPPLIED_CONDITION_KEYS.get(name.as_str()) {
-        Some(a) => *a,
-        None => return true,
-    };
-    if allowed & source == 0 {
-        return false;
-    }
-    source != CONDITION_VALUE_FROM_QUERY || key == name
-}
-
-pub fn is_internal_condition_key(key: &str) -> bool {
-    if INTERNAL_CONDITION_KEYS.contains(key) {
-        return true;
-    }
-    for prefix in INTERNAL_CONDITION_KEY_PREFIXES.iter() {
-        if key.starts_with(prefix) {
-            return true;
-        }
-    }
-    false
-}
-
-pub fn principal_type(username: &str, has_claims: bool, is_account: bool) -> &'static str {
-    if username.is_empty() {
-        "Anonymous"
-    } else if is_account {
-        "Account"
-    } else if has_claims {
-        "AssumedRole"
-    } else {
-        "User"
-    }
-}
-
-// The signature algorithm a request is signed with (the values of the signatureversion condition key). The unsigned
-// streaming form is also valid for a genuinely anonymous request: only header authentication exposes SigV4 values.
-pub fn signature_version(kind: AuthType, authorized: bool) -> &'static str {
-    match kind {
-        AuthTypeSignedV2 | AuthTypePresignedV2 => SIGN_V2_ALGORITHM,
-        AuthTypeSigned | AuthTypePresigned | AuthTypeStreamingSigned | AuthTypeStreamingSignedTrailer | AuthTypePostPolicy => SIGN_V4_ALGORITHM,
-        AuthTypeStreamingUnsignedTrailer if authorized => SIGN_V4_ALGORITHM,
-        _ => "",
-    }
-}
-
-// How the request carries its authentication (the values of the authType condition key).
-pub fn authentication_kind(kind: AuthType, authorized: bool) -> &'static str {
-    match kind {
-        AuthTypePresignedV2 | AuthTypePresigned => "REST-QUERY-STRING",
-        AuthTypeSignedV2 | AuthTypeSigned | AuthTypeStreamingSigned | AuthTypeStreamingSignedTrailer => "REST-HEADER",
-        AuthTypeStreamingUnsignedTrailer if authorized => "REST-HEADER",
-        AuthTypePostPolicy => "POST",
-        _ => "",
-    }
-}
-
-// The payload hash the verification of the request is made against: the presigned query value (a presigned request is
-// unsigned-payload unless it says otherwise) or the first value of the header (the hash of the empty body without it).
-pub fn declared_payload_sha256(form: &url::Values, header: &xhttp::hdr::GoMap) -> String {
-    let (default, value) = if form.contains_key(xhttp::AMZ_CREDENTIAL) {
-        ("UNSIGNED-PAYLOAD", form.get(xhttp::AMZ_CONTENT_SHA256).or_else(|| xhttp::hdr::go_values(header, xhttp::AMZ_CONTENT_SHA256)))
-    } else {
-        ("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", xhttp::hdr::go_values(header, xhttp::AMZ_CONTENT_SHA256))
-    };
-    value.and_then(|v| v.first()).map_or_else(|| default.to_string(), String::clone)
-}
-
-pub fn merge_client_supplied<'a>(args: &mut HashMap<String, Vec<String>>, entries: impl Iterator<Item = (&'a String, &'a Vec<String>)>, source: ConditionValueSource) {
-    for (key, values) in entries {
-        if key.eq_ignore_ascii_case(xhttp::AMZ_OBJECT_TAGGING) || key.eq_ignore_ascii_case(xhttp::AMZ_STORAGE_CLASS) {
-            continue;
-        }
-        if !accepts_condition_value_source(key, source) || is_internal_condition_key(key) {
-            continue;
-        }
-        args.entry(key.clone()).or_default().extend(values.iter().cloned());
-    }
-}
-
-// clientSuppliedConditionKeys records where each request-derived condition
-// value actually comes from. Most x-amz-* values are headers, list parameters
-// are query-only, and storage class retains the compatible query form consumed
-// by object operations.
-pub static CLIENT_SUPPLIED_CONDITION_KEYS: LazyLock<HashMap<&'static str, ConditionValueSource>> = LazyLock::new(|| {
-    let mut m: HashMap<&'static str, ConditionValueSource> = HashMap::new();
-    m.insert("prefix", CONDITION_VALUE_FROM_QUERY);
-    m.insert("delimiter", CONDITION_VALUE_FROM_QUERY);
-    m.insert("max-keys", CONDITION_VALUE_FROM_QUERY);
-    // AWS explicitly excludes the query-string form from this policy key,
-    // even though s3.lite may consume it separately while verifying a presign.
-    m.insert("x-amz-content-sha256", CONDITION_VALUE_FROM_HEADER);
-    m.insert("x-amz-copy-source", CONDITION_VALUE_FROM_HEADER);
-    m.insert("x-amz-metadata-directive", CONDITION_VALUE_FROM_HEADER);
-    m.insert("x-amz-server-side-encryption", CONDITION_VALUE_FROM_HEADER);
-    m.insert("x-amz-server-side-encryption-aws-kms-key-id", CONDITION_VALUE_FROM_HEADER);
-    m.insert("x-amz-server-side-encryption-customer-algorithm", CONDITION_VALUE_FROM_HEADER);
-    m.insert("x-amz-storage-class", CONDITION_VALUE_FROM_HEADER | CONDITION_VALUE_FROM_QUERY);
-    m
-});
-
-// internalConditionKeys holds every other name a condition key can resolve to.
-// Those name values s3.lite derives for itself - identity from the credential,
-// time from the clock, transport from the connection - and a request must never
-// write one, whether or not the server populated it this time round: a name the
-// server left empty is as forgeable as one it filled in, and the condition
-// reading it cannot tell the difference.
-//
-// Deriving the set from the condition keys rather than from what
-// getConditionValues writes is what makes it complete. The engine reads by key
-// name, so the key list is the attack surface; enumerating the writes misses
-// every key the server has no value for, which is most of jwt: and ldap:. It
-// also defaults new upstream keys to reserved, which is the safe direction.
-//
-// Reserving a name only removes it from the condition map. Request handling is
-// untouched - a handler still reads its own query parameters and headers.
-//
-// aws:SourceIp is still only as trustworthy as the forwarding headers it is
-// computed from, see the note on GetSourceIPFromHeaders.
-pub static INTERNAL_CONDITION_KEYS: LazyLock<HashSet<String>> = LazyLock::new(|| {
-    let mut keys: HashSet<String> = HashSet::with_capacity(2 * condition::ALL_SUPPORTED_KEYS.len());
-    for key_name in condition::ALL_SUPPORTED_KEYS.iter() {
-        let name = key_name.to_key().name();
-        if CLIENT_SUPPLIED_CONDITION_KEYS.contains_key(name.as_str()) {
-            continue;
-        }
-        // A condition key resolves against its exact name and falls back to the
-        // canonical MIME form, so both spellings have to be held. This is also
-        // what covers object lock, stored as Object-Lock-Mode and read as
-        // s3:object-lock-mode.
-        keys.insert(name.clone());
-        keys.insert(xhttp::hdr::canonical_key(&name));
-    }
-    keys
-});
-
-// Tag conditions name one tag key each, so the variable forms are reserved by
-// prefix; the bare names come from the loop above.
-pub const INTERNAL_CONDITION_KEY_PREFIXES: [&str; 2] = ["ExistingObjectTag/", "RequestObjectTag/"];
-
 impl BucketMetadata {
     // parseAllConfigs will parse all configs and populate the private fields.
     // The first error encountered is returned.
@@ -816,8 +454,7 @@ impl BucketMetadata {
     }
 
     // Whether the remote targets are stored without encryption although a key service is configured.
-    pub fn targets_need_encryption(&self, app: &AppState) -> bool {
-        let host = app.host_ports();
+    pub fn targets_need_encryption(&self, host: HostPorts<'_>) -> bool {
         !self.bucket_targets_config_json.is_empty() && host.kms.kms().is_some() && self.bucket_targets_config_meta_json.is_empty()
     }
 
@@ -935,18 +572,18 @@ impl BucketMetadata {
     }
 
     // migrate config for remote targets by encrypting data if currently unencrypted and kms is configured.
-    pub async fn migrate_target_config(&mut self, app: &AppState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub async fn migrate_target_config(&mut self, host: HostPorts<'_>, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>) -> Result<()> {
         // early return if no targets or already encrypted
-        if !self.targets_need_encryption(app) {
+        if !self.targets_need_encryption(host) {
             return Ok(());
         }
 
         let kms_context = bucket_targets_kms_context(&self.name);
-        let (encrypted, encrypted_meta) = encrypt_bucket_metadata(app.host_ports(), app.host_ports(), &self.name, &self.bucket_targets_config_json, kms_context).await?;
+        let (encrypted, encrypted_meta) = encrypt_bucket_metadata(host, host, &self.name, &self.bucket_targets_config_json, kms_context).await?;
 
         self.bucket_targets_config_json = encrypted;
         self.bucket_targets_config_meta_json = encrypted_meta;
-        self.save(app.host_ports(), ctx, object_api).await
+        self.save(host, ctx, object_api).await
     }
 }
 
@@ -1033,16 +670,6 @@ pub fn bucket_metadata_lock_held(ctx: &Ctx, bucket: &str) -> bool {
     locked_bucket == bucket
 }
 
-pub async fn lock_bucket_metadata_with_timeout(buckets: &BucketsState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, bucket: &str, timeout: &DynamicTimeout) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
-    let lock = object_api.new_ns_lock(object_api.sys_dirs().meta(), &[&path_join(&[BUCKET_META_PREFIX, bucket, "metadata.lock"])]);
-    if let Some(hook) = buckets.lock_bucket_metadata_acquire_hook.load_full() {
-        (*hook)(bucket);
-    }
-    let lkctx = lock.get_lock(ctx, timeout).await?;
-    let ctx = lkctx.context().with_value(BucketMetadataLockedBucket(bucket.to_string()));
-    Ok((ctx, Box::new(move || lock.unlock_exclusive(lkctx))))
-}
-
 /// Context value: the bucket whose metadata lock the context holds.
 #[derive(Clone, Debug)]
 pub struct BucketMetadataLockedBucket(pub String);
@@ -1095,111 +722,12 @@ pub fn is_replicated_bucket_config(file: &str) -> bool {
     REPLICATED_BUCKET_CONFIGS.contains(&file)
 }
 
-// TODO(port): Go returns (b, err) with both populated; Rust returns Result<BucketMetadata> (b dropped on error).
-pub async fn load_bucket_metadata_parse(app: &AppState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
-    BucketMetadataLoad { app, ctx, object_api, bucket, parse }.run().await
-}
-
 /// One configuration file of a bucket, and whether the bucket has object lock (it decides how versioning is normalized).
 #[derive(Debug, Clone, Copy)]
 pub struct BucketConfigFile<'file> {
     pub bucket: &'file str,
     pub file: &'file str,
     pub lock_enabled: bool,
-}
-
-/// One load of the metadata of a bucket. It migrates the legacy configuration files and the unencrypted remote targets it meets.
-struct BucketMetadataLoad<'load> {
-    app: &'load AppState,
-    ctx: &'load Ctx,
-    object_api: &'load Arc<dyn ObjectLayer>,
-    bucket: &'load str,
-    parse: bool,
-}
-
-impl BucketMetadataLoad<'_> {
-    async fn run(&self) -> Result<BucketMetadata> {
-        let (mut metadata, error) = read_bucket_metadata(self.ctx, self.object_api, self.bucket).await;
-        metadata.name = self.bucket.to_string(); // in-case parsing failed for some reason, make sure bucket name is not empty.
-        match error {
-            Some(error) if !s3lite_errkit::has(&error, &ConfigError::NotFound) => return Err(error),
-            Some(_) => {}
-            None => metadata.default_timestamps(),
-        }
-
-        // If bucket metadata is missing look for legacy files,
-        // since we only ever had b.Created as non-zero when
-        // migration was complete in 2020-May release. So this
-        // a check to avoid migrating for buckets that already
-        // have this field set.
-        if metadata.created.is_zero()
-            && let Some(migrated) = self.migrate_legacy_configs(&mut metadata).await?
-        {
-            return Ok(migrated);
-        }
-
-        if self.parse {
-            // nothing to update, parse and proceed.
-            metadata.parse_all_configs(self.app.host_ports()).await?;
-        }
-        if metadata.cors_config_err.is_some() {
-            // Keep the rest of the bucket metadata available so an operator can
-            // replace or delete a CORS document accepted by an older, more lenient
-            // build. Defer unrelated metadata migration until CORS is repaired.
-            return Ok(metadata);
-        }
-
-        // migrate unencrypted remote targets
-        if metadata.targets_need_encryption(self.app) && !bucket_metadata_lock_held(self.ctx, self.bucket) {
-            let note = format!("unable to persist encrypted bucket target metadata for {}, using the existing configuration in memory", self.bucket);
-            return Ok(self.reload_under_lock(note).await?.unwrap_or(metadata));
-        }
-        metadata.migrate_target_config(self.app, self.ctx, self.object_api).await?;
-        Ok(metadata)
-    }
-
-    // Brings the legacy configuration files into the metadata. The metadata of the load that migrated them under
-    // the lock is returned when this load did not hold the lock itself.
-    async fn migrate_legacy_configs(&self, metadata: &mut BucketMetadata) -> Result<Option<BucketMetadata>> {
-        let configs = metadata.get_all_legacy_configs(self.ctx, self.object_api).await?;
-        if configs.is_empty() {
-            return Ok(None);
-        }
-        if bucket_metadata_lock_held(self.ctx, self.bucket) {
-            metadata.convert_legacy_configs(self.app.host_ports(), self.ctx, self.object_api, &configs).await?;
-            return Ok(None);
-        }
-        let note = format!("unable to persist bucket metadata migration for {}, using the legacy configuration in memory", self.bucket);
-        let migrated = self.reload_under_lock(note).await?;
-        if migrated.is_none() {
-            metadata.apply_legacy_configs(&configs);
-        }
-        Ok(migrated)
-    }
-
-    // Loads the metadata again while holding the metadata lock, which persists what the load migrates.
-    // None when the lock is unavailable: that is logged with the note and the caller goes on with what it has.
-    async fn reload_under_lock(&self, unavailable_note: String) -> Result<Option<BucketMetadata>> {
-        match self.load_under_lock().await {
-            Ok(migrated) => Ok(Some(migrated)),
-            Err(error) if s3lite_errkit::has(&error, &BucketMetadataError::BucketMetadataMigrationLockUnavailable) => {
-                internal_log_once_if(self.ctx, anyhow!("{unavailable_note}: {error}"), &("bucket-metadata-migration-lock-".to_string() + self.bucket), &[]);
-                Ok(None)
-            }
-            Err(error) => Err(error),
-        }
-    }
-
-    async fn load_under_lock(&self) -> Result<BucketMetadata> {
-        let timeout = &self.app.buckets.bucket_metadata_migration_timeout;
-        let (ctx, unlock) = lock_bucket_metadata_with_timeout(&self.app.buckets, self.ctx, self.object_api, self.bucket, timeout)
-            .await
-            // The caller tells this failure by its type (`reload_under_lock`): any failure of the lock is the same one.
-            .map_err(|_| Error::from(BucketMetadataError::BucketMetadataMigrationLockUnavailable))?;
-        let _unlock = scopeguard::guard(unlock, |release| release());
-        self.object_api.get_bucket_info(&ctx, self.bucket, BucketOptions { no_metadata: true, ..Default::default() }).await?;
-        Box::pin(load_bucket_metadata_parse(self.app, &ctx, self.object_api, self.bucket, self.parse)).await
-    }
 }
 
 // Only these fields share the site-replication source-time ordering contract.
@@ -1391,10 +919,6 @@ pub fn clock_now(ctx: &Ctx) -> Option<Timestamp> {
 // Whether the retention of a stored version protects it from deletion or overwrite at `now`.
 pub fn retention_active_at(retention: &objectlock::ObjectRetention, now: Timestamp) -> bool {
     (retention.mode == *objectlock::RET_COMPLIANCE || retention.mode == *objectlock::RET_GOVERNANCE) && retention.retain_until_date.time > Some(now)
-}
-
-pub async fn lock_bucket_metadata(app: &AppState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
-    lock_bucket_metadata_with_timeout(&app.buckets, ctx, object_api, bucket, &app.infra.operation_timeout).await
 }
 
 pub fn rebase_bucket_config_defaults(metadata: &mut BucketMetadata, old_created: Timestamp) {

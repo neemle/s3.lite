@@ -17,6 +17,7 @@ pub mod api_config;
 pub mod bed;
 pub mod config_dir;
 pub mod host;
+pub mod hub_any;
 pub mod plain;
 pub mod replication_pool_opts;
 
@@ -25,5 +26,6 @@ pub use api_config::*;
 pub use bed::*;
 pub use config_dir::ConfigDir;
 pub use host::*;
+pub use hub_any::*;
 pub use plain::*;
 pub use replication_pool_opts::*;

@@ -438,11 +438,6 @@ pub fn is_standard_header(match_header_key: &str) -> bool {
     equals(match_header_key, &STANDARD_HEADERS)
 }
 
-// time.Parse(time.RFC3339Nano, s) helper
-pub fn parse_rfc3339_nano(text: &str) -> Result<Timestamp> {
-    Ok(Timestamp(DateTime::parse_from_rfc3339(text)?.with_timezone(&Utc)))
-}
-
 /// gets replication config associated to a given bucket name.
 pub async fn get_replication_config(buckets: &BucketsState, ctx: &Ctx, bucket_name: &str) -> Result<Option<replication::Config>> {
     let (r_cfg, _) = match buckets.bucket_metadata_sys.get_replication_config(ctx, bucket_name).await {
@@ -455,36 +450,6 @@ pub async fn get_replication_config(buckets: &BucketsState, ctx: &Ctx, bucket_na
         }
     };
     Ok(Some(r_cfg.as_ref().clone()))
-}
-
-/// Returns parsed target config. If KMS is configured, remote target is decrypted
-pub async fn parse_bucket_target_config(config: HostPorts<'_>, bucket: &str, cdata: &[u8], cmetadata: &[u8]) -> Result<Option<admin_types::BucketTargets>> {
-    let mut data: Vec<u8>;
-    if cdata.is_empty() {
-        return Ok(None);
-    }
-    data = cdata.to_vec();
-    // json := jsoniter.ConfigCompatibleWithStandardLibrary
-    if !cmetadata.is_empty() {
-        let mut metadata: HashMap<String, String> = serde_json::from_slice(cmetadata)?;
-        rekey_metadata(&mut metadata, MetaPrefix::S3lite);
-        if crypto::S3.is_encrypted(&metadata) {
-            data = decrypt_bucket_metadata(
-                config,
-                cdata,
-                bucket,
-                &metadata,
-                kms::Context::from([
-                    (bucket.to_string(), bucket.to_string()),
-                    (BUCKET_TARGETS_FILE.to_string(), BUCKET_TARGETS_FILE.to_string()),
-                ]),
-            )
-            .await?;
-        }
-    }
-
-    let targets: admin_types::BucketTargets = serde_json::from_slice(&data)?;
-    Ok(Some(targets))
 }
 
 /// The replication statistics of the process, through their narrow ports; panics when `initBackgroundReplication` has not run yet.

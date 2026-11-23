@@ -570,7 +570,7 @@ impl<'a> CompleteUpload<'a> {
             return Ok(());
         }
         if file_info.version_id.is_empty() || file_info.version_id == NULL_VERSION_ID {
-            let checked = check_object_locked_for_overwrite(self.set.deps.buckets, &GLOBAL_CONTEXT, (self.set.sys(), bucket, object), &self.object_info_getter()).await;
+            let checked = check_object_locked_for_overwrite(&*self.set.deps.buckets.bucket_object_lock_sys, &GLOBAL_CONTEXT, (self.set.sys(), bucket, object), &self.object_info_getter()).await;
             return checked.map_err(|err| to_object_err(err, &[bucket, object]));
         }
         self.check_version_absent(file_info).await

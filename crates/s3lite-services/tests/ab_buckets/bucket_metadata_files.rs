@@ -343,7 +343,7 @@ async fn the_remote_targets_are_stored_encrypted_when_a_key_service_is_configure
     let stored = sys.get_value(BUCKET).0;
     assert_ne!(stored.bucket_targets_config_json, br#"{"Targets":[]}"#, "the targets are not stored in the clear");
     assert!(!stored.bucket_targets_config_meta_json.is_empty());
-    assert!(!stored.targets_need_encryption(server.app));
+    assert!(!stored.targets_need_encryption(server.app.host_ports()));
     assert_eq!(sys.get_bucket_targets_config(BUCKET).await.unwrap().targets.len(), 0);
     sys.reset();
     assert_eq!(sys.get_bucket_targets_config(BUCKET).await.unwrap().targets.len(), 0, "the encrypted targets are read back");
@@ -361,7 +361,7 @@ async fn the_targets_stored_in_the_clear_are_encrypted_by_the_next_load() {
     plain.created = Timestamp::from_unix(1_600_000_000, 0).unwrap();
     plain.default_timestamps();
     plain.bucket_targets_config_json = br#"{"Targets":[]}"#.to_vec();
-    assert!(plain.targets_need_encryption(server.app));
+    assert!(plain.targets_need_encryption(server.app.host_ports()));
     put_system_file(&server, &metadata_file(BUCKET), &encoded_metadata(&plain)).await;
     let migrated = load_bucket_metadata(server.app, &ctx, &objects, BUCKET).await.unwrap();
     assert!(!migrated.bucket_targets_config_meta_json.is_empty());
@@ -378,7 +378,7 @@ async fn the_targets_stored_in_the_clear_are_encrypted_by_the_next_load() {
 
     // nothing to migrate when there are no targets or they are encrypted already
     let mut none = new_bucket_metadata(BUCKET);
-    none.migrate_target_config(server.app, &ctx, &objects).await.unwrap();
+    none.migrate_target_config(server.app.host_ports(), &ctx, &objects).await.unwrap();
     assert!(none.bucket_targets_config_json.is_empty());
 }
 
