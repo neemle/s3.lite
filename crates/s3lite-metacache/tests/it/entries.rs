@@ -2,10 +2,6 @@
 //! resolution of one name across several drives.
 use crate::common::{Ver, deleted, dir, file_info, live, names, obj, obj_edited, sorted, vid};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use s3lite_metacache::cmd::{MatchSide, MetaCacheEntries, MetaCacheEntry, MetadataResolutionParams};
 use std::sync::Arc;
 

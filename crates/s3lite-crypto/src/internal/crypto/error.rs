@@ -3,7 +3,6 @@
 use std::sync::Arc;
 use base64::Engine as _;
 use crate::internal::crypto::sse::Type as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 
 // Error is the generic type for any error happening during decrypting
 // an object. It indicates that the object itself or its metadata was

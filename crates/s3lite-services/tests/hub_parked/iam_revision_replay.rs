@@ -1,12 +1,6 @@
 //! The IAM revision helpers that need a running server: the healing of the deletions on a site that is no part of a setup,
 //! and the cleanup of expired session identities when the context is over or a cleanup failed earlier.
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_types::reloc::iam::{STS_USER, get_user_identity_path};
 use s3lite_iam::{
     AuthPorts, IamExpirationCleanupState, IamStoreSlots, best_effort_iam_expiration,
@@ -15,9 +9,6 @@ use s3lite_iam::{
 use s3lite_scanner::data_usage_cache::DataUsageCacheIO;
 use s3lite_service_core::cmd::AuthCtx;
 use s3lite_service_core::cmd::hub_ports::SiteReplicationHealing;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
 use super::fixture::TestServer;
 use s3lite_ctx::Ctx;
 use std::sync::atomic::Ordering;

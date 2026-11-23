@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use serde::{Deserialize, Serialize};
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 
 use std::sync::LazyLock;
 

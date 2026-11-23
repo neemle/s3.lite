@@ -21,15 +21,6 @@ use s3lite_service_core::cmd::pools_types::get_online_offline_disks_stats;
 use s3lite_types::cmd::{BucketInfo, StorageInfo, endpoint};
 use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
 use tokio::sync::mpsc;
 
 fn states(info: &StorageInfo) -> Vec<String> {

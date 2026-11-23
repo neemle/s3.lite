@@ -6,7 +6,6 @@ use s3lite_bucket_rules::internal::bucket::encryption::{
     Algorithm, ApplyOptions, BucketSSEConfig, parse_bucket_sse_config,
 };
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 
 fn cors_document(body: &str) -> anyhow::Result<cors::Config> {
     cors::parse_bucket_cors_config(s3_doc("CORSConfiguration", body).as_bytes())

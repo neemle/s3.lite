@@ -8,10 +8,6 @@ use crate::cmd::xl_storage_errors::{
 };
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 
 // StorageError is the typed form of the storage-layer sentinels. The `Display` text of a variant is the wire
 // string that travels between nodes (it is compared by `toStorageErr` on the receiving side): it is frozen and pinned

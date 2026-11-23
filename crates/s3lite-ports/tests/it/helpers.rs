@@ -1,10 +1,6 @@
 //! Value helpers, default methods and the `Display` of the trait objects.
 use crate::common::{FakeIamStore, FakeStorage};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use s3lite_ports::ports::iam::IAMStorageAPI;
 use s3lite_ports::ports::object::{BucketPrefix, ObjectRef, PartRef, UploadRef};
 use s3lite_ports::ports::storage::{RenameMove, StorageAPI, StoragePath, VersionLoc};

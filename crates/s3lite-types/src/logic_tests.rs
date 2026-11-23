@@ -6,10 +6,6 @@ use crate::reloc::iam::{
     mapped_policies_to_map, new_group_info, new_mapped_policy, new_policy_doc, new_user_identity,
 };
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use s3lite_time::Timestamp;
 
 fn at(text: &str) -> Timestamp {
@@ -287,10 +283,6 @@ mod replication_logic {
     version_purge_statuses_map,
 };
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
     use s3lite_bucket_rules::internal::bucket::replication as status;
     use s3lite_time::Timestamp;
     use std::collections::HashMap;
@@ -431,10 +423,6 @@ mod xl_meta_logic {
 use crate::cmd::xl_storage_format_v1::{ChecksumInfo, ErasureInfo, ObjectPartInfo};
 use crate::cmd::xl_storage_format_v2::{FileInfoRequest, XlMetaV2};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
     use s3lite_time::Timestamp;
     use std::collections::HashMap;
 
@@ -600,10 +588,6 @@ use crate::cmd::storage_datatypes::{
 };
 use crate::cmd::storage_errors::StorageError;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
     use crate::reloc::erasure::{
     BLAKE2B512, BitrotAlgorithm, DEFAULT_BITROT_ALGORITHM, HIGHWAY_HASH256, HIGHWAY_HASH256_S,
     HealthResult, HealthResultESHealth, SHA256, VERSION_PURGE_STATUS_KEY,

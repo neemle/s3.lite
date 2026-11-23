@@ -2,18 +2,14 @@
 use crate::cmd::storage_rest_client::part_01_storage_resp_body::{StorageRESTClient, to_storage_err};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::reloc::erasure::WalkDirOptions;
-use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::Type as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_types::prelude::Type as _;
+use s3lite_ports::prelude::Engine as _;
+use s3lite_types::prelude::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use s3lite_ctx::Ctx;
 use crate::internal::grid;
 use tokio::io::AsyncWriteExt;
+use crate::cmd::storage_rest_client::Engine as _;
 
 impl StorageRESTClient {
     // WalkDir will traverse a directory and return all entries found.

@@ -5,10 +5,8 @@ use s3lite_crypto::internal::crypto::{
 };
 use base64::Engine as _;
 use hmac::KeyInit as _;
-use md5::Digest as _;
 use rand::TryRng as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
+use s3lite_crypto::internal::crypto::Digest as _;
 use http::HeaderMap;
 use s3lite_http::internal::http as xhttp;
 

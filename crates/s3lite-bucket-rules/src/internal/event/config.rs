@@ -11,7 +11,6 @@ use crate::internal::event::rules::new_pattern;
 use crate::internal::event::rulesmap::{RulesMap, new_rules_map};
 use crate::internal::event::targetlookup::TargetLookup;
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};

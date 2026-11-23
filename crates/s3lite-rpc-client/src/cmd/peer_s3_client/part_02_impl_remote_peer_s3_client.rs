@@ -16,13 +16,8 @@ use s3lite_rpc_proto::cmd::peer_s3_common::{
 use s3lite_types::cmd::BucketInfo;
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use s3lite_types::cmd::endpoint::Node;
-use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::Type as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_types::prelude::Type as _;
+use s3lite_ports::prelude::Engine as _;
+use s3lite_types::prelude::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;
@@ -31,6 +26,7 @@ use async_trait::async_trait;
 use crate::admin_types;
 use crate::internal::grid;
 use s3lite_ctx::Ctx;
+use crate::cmd::peer_s3_client::Engine as _;
 
 impl RemotePeerS3Client {
     pub async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {

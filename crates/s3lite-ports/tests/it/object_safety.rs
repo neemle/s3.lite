@@ -3,10 +3,6 @@
 //! old path and one written against the owner crate are the same trait).
 use crate::common::{FakeIamStore, FakeObjectLayer, FakeRWLocker, FakeStorage, FakeWarmBackend};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use s3lite_ports::cmd::iam_cache::IamMappingLoader;
 use s3lite_ports::ports::iam::{IAMStorageAPI, IamConfigWatcher};
 use s3lite_ports::ports::locking::{NetLocker, RWLocker};

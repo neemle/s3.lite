@@ -9,7 +9,6 @@ use s3lite_bucket_rules::internal::bucket::object::lock::{
     parse_object_lock_retention_headers, parse_object_retention, parse_ret_mode,
 };
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use http::{HeaderMap, HeaderName, HeaderValue};
 
 fn config(body: &str) -> anyhow::Result<Config> {

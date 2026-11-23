@@ -18,35 +18,10 @@ use s3lite_service_core::cmd::site_replication_types::{
 use s3lite_types::cmd::endpoint;
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::sse::Type as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_erasure::prelude::ReqInfoPtr as _;
-use s3lite_erasure::prelude::Store as _;
-use s3lite_erasure::prelude::Type as _;
-use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
-use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
-use s3lite_logger::internal::store::store::Store as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReqInfoPtr as _;
-use s3lite_ports::prelude::Store as _;
-use s3lite_ports::prelude::Type as _;
-use s3lite_service_core::cmd::Type as _;
-use s3lite_service_core::internal::logger::ReqInfoPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::Store as _;
-use s3lite_service_core::prelude::Type as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReqInfoPtr as _;
-use s3lite_types::prelude::Store as _;
-use s3lite_types::prelude::Type as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::Result;
 use std::collections::HashMap;
 use crate::admin_types;
-use crate::site_replication::ReaderPtr as _;
-use crate::site_replication::ReqInfoPtr as _;
-use crate::site_replication::Store as _;
-use crate::site_replication::Type as _;
 
 /// The state of a peer before and after an edit request.
 #[derive(Default)]

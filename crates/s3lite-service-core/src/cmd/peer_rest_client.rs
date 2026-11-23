@@ -26,10 +26,6 @@ use s3lite_rpc_proto::cmd::{
     PEER_REST_SUB_SYS,
 };
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;

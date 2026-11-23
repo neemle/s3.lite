@@ -6,10 +6,6 @@
 // Names the stems of this crate used to get from sibling stems of `cmd` that live in lower crates (private `use`:
 // visible to the child modules through their `use super::*`, not re-exported).
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use s3lite_msgp as msgp;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 

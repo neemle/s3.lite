@@ -5,10 +5,6 @@ use s3lite_metacache::cmd::{METACACHE_STREAM_VERSION, metacache, scan_status_mar
 use s3lite_metacache::cmd::metacache::{SCAN_STATE_NONE, SCAN_STATE_SUCCESS};
 use s3lite_metacache::cmd::metacache_set::ListPathOptions;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use s3lite_testkit::catch_panic;
 
 fn map_keys(bytes: &[u8]) -> Vec<String> {

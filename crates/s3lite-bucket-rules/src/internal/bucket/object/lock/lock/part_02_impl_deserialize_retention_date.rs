@@ -5,7 +5,6 @@ use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use std::io::Read;
 use chrono::Utc;
 use crate::internal::amztime;

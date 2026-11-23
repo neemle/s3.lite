@@ -10,7 +10,6 @@ use s3lite_bucket_rules::internal::bucket::object::lock::{
     parse_object_lock_retention_headers, parse_object_retention, utc_now_ntp,
 };
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use std::collections::HashMap;
 use std::process::Command;
 

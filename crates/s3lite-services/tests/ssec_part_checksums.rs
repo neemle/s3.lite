@@ -3,15 +3,6 @@
 //! and the sealed value stays on the object; the request path fills them with the client's key.
 use s3lite_service_core::cmd::{AppState, HostDecrypter, metadata_encrypter};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_types::cmd::{FileInfo, ObjectInfo, ObjectPartInfo};
 use s3lite_services::internal::crypto::{self, Type};
 use s3lite_services::internal::hash;

@@ -8,10 +8,6 @@ use crate::cmd::bucket_stats_gen::r_metric_name_marshal_msg;
 #[cfg(test)]
 use crate::cmd::bucket_stats_gen::r_metric_name_unmarshal_msg;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use crate::codec_check_tests::codec;
 use crate::domain::types::LastMinuteHistogram;
 use crate::reloc::replication::{ActiveWorkerStat, InQueueMetric, QStat, ReplicationMRFStats, XferStats};

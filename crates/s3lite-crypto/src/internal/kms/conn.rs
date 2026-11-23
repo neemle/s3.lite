@@ -2,11 +2,9 @@
 #![warn(unused_must_use)]
 use crate::internal::kms::kms::{CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest, MACRequest};
 use base64::Engine as _;
-use crate::internal::crypto::Type as _;
 use crate::internal::kms::conn::Conn as Kms;
 use rand::TryRng as _;
 use rustls_pki_types::pem::PemObject as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};

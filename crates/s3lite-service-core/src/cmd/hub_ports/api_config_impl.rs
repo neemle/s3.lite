@@ -4,10 +4,6 @@ use s3lite_host_ports::api_config::{ApiBackgroundSettings, ApiRequestLimits, Api
 use s3lite_host_ports::replication_pool_opts::ReplicationPoolOpts;
 use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use std::time::Duration;
 use std::sync::Arc;
 use super::super::ApiConfig;

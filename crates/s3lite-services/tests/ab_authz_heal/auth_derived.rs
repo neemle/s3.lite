@@ -25,15 +25,6 @@ use s3lite_service_core::cmd::request_auth_types::get_claims_from_token_with_sec
 use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
 use s3lite_types::cmd::ObjectNotFound;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
 use crate::support::{request_ctx, request_head, ObjectScope};
 use base64::Engine as _;
 use s3lite_ctx::Ctx;

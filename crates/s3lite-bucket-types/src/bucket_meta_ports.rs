@@ -7,7 +7,6 @@ use s3lite_host_ports::hub_any::HubAny;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_state::Svc;
 use s3lite_types::cmd::data_usage_utils::BucketUsageInfo;
-use s3lite_crypto::internal::crypto::Type as _;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use s3lite_s3client::pkg::tags;

@@ -8,7 +8,6 @@ use s3lite_bucket_rules::internal::bucket::lifecycle::{
     parse_lifecycle_config_with_id,
 };
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_bucket_rules::internal::bucket::object::lock;
 use s3lite_time::Timestamp;
 use std::collections::HashMap;

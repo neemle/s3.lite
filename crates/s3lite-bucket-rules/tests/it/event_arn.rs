@@ -4,7 +4,6 @@ use s3lite_bucket_rules::internal::event::{
     ARN, TargetID, is_event_error, new_target_id_set, parse_arn, parse_target_id,
 };
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 
 #[test]
 fn an_arn_prints_as_the_sqs_resource_name() {

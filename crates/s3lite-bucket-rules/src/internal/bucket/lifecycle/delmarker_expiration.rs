@@ -7,7 +7,6 @@ use crate::internal::bucket::lifecycle::error::{
 };
 use crate::internal::bucket::lifecycle::lifecycle::{ObjectOpts, expected_expiry_time};
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};

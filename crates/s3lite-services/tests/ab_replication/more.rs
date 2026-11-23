@@ -2,15 +2,6 @@
 //! pace, and the refusals that arrive while a listing is still going on.
 use crate::common::{Env, Plan, report, run, run_as, run_definition, version};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
 use crate::memory_s3::{FailRule, ObjectSpec};
 use s3lite_batch::batch_authz::new_batch_job_submitter_with;
 use s3lite_batch::batch_handlers::{BATCH_JOB_REPORTS_PREFIX, BATCH_REPL_NAME, batch_pull_object_lock, notify_endpoint};

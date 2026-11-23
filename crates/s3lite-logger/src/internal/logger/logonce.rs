@@ -6,7 +6,6 @@ use crate::internal::logger::utils::{AsLogErr, is_ignored_error};
 use s3lite_ctx::Ctx;
 use base64::Engine as _;
 use crate::internal::logger::reqinfo::ReqInfoPtr as _;
-use crate::internal::store::Store as _;
 use crate::prelude::Error;
 use std::collections::HashMap;
 use std::sync::Arc;

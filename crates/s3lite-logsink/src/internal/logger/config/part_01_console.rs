@@ -4,8 +4,6 @@ use crate::internal::logger::legacy::{LEGACY_ENV_AUDIT_LOGGER_HTTP_ENDPOINT, LEG
 use s3lite_ctx::Ctx;
 use s3lite_logger::internal::logger::{error, log_once_if};
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};

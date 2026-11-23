@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use crate::internal::event::name::Name;
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use crate::internal::admin_types; // madmin-go/v3

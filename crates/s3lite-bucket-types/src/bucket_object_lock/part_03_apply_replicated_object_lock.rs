@@ -1,6 +1,5 @@
 use crate::object_lock_overwrite::go_zero_time;
 use crate::object_lock_put::ObjectLockStateOps;
-use s3lite_crypto::internal::crypto::Type as _;
 use std::collections::HashMap;
 use s3lite_ports::cmd::ObjectLockState;
 use crate::cmd::PutObjectLock;

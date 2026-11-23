@@ -9,10 +9,6 @@ use crate::cmd::restore_attempt::{
     new_restore_attempt, restore_version_id,
 };
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use crate::codec_check_tests::codec;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_bucket_rules::internal::bucket::lifecycle;

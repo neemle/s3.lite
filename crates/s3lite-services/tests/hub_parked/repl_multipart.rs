@@ -2,18 +2,9 @@
 //! upload that cannot start, finish or be aborted at the target is reported as it is.
 use s3lite_types::cmd::{CompletePart, ObjectInfo};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::{ObjectLayer, PartRef, UploadRef};
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_service_core::cmd::BucketMetadataRegistry;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_replication::bucket_replication::{MustReplicateOptions, must_replicate, schedule_replication};
 use s3lite_pools::{ErasureObjectsErasureMultipart1, ErasureObjectsErasureMultipart4, ErasureObjectsErasureMultipart5};
 use super::fixture::put_reader;

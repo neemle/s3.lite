@@ -1,15 +1,6 @@
 //! The validation of a replication job definition: what the definition names, how the buckets at both ends fit together.
 use crate::common::{Env, Plan, remote_credentials, request_of};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
 use anyhow::Result;
 use s3lite_batch::batch_handlers::{BatchJobPrefix, BatchJobRequest};
 use s3lite_batch::batch_replicate::{

@@ -1,15 +1,6 @@
 //! A pull into a bucket with Object Lock: the lock a pulled version carries, and a locked version a pull must not replace.
 use crate::common::{Env, Plan, entry_of, report, run, version};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_batch::batch_replicate::{BATCH_JOB_REPLICATE_RESOURCE_REMOTE, BatchJobReplicateResourceType};
 use s3lite_pools::HealingTrackerPersist;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;

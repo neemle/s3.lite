@@ -21,10 +21,6 @@ use s3lite_types::cmd::setup_type::{
 use s3lite_types::reloc::usage::ObjectV;
 use s3lite_xl_storage::host::XlStorageHost;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use crate::prelude::Result;
 use std::collections::HashMap;
 use std::sync::Arc;

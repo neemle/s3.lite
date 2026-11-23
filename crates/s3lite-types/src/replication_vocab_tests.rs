@@ -8,10 +8,6 @@ use crate::cmd::bucket_stats_gen::r_metric_name_marshal_msg;
 use crate::cmd::endpoint_ellipses::EndpointsListExt;
 use crate::cmd::httprange::HTTPRangeSpecMethods;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use crate::reloc::replication::{
     ActiveWorkerStat, BETA, DEFAULT_WINDOW_SIZE, InQueueMetric, MIN_LARGE_OBJ_SIZE, QStat,
     RunningStat, XferStats, calc_avg, exponential_moving_average, new_rate_measurement, new_sma,

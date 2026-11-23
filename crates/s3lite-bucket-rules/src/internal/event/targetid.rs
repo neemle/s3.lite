@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use crate::internal::event::arn::ARN;
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};

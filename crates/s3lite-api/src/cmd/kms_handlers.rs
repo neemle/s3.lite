@@ -10,35 +10,12 @@ use s3lite_services::cmd::{
 use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_INTERNAL_ERROR, ERR_KMS_NOT_CONFIGURED};
 use s3lite_xl_storage::cmd::rename;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_erasure::prelude::ReqInfoPtr as _;
-use s3lite_erasure::prelude::Store as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_metacache::prelude::ReqInfoPtr as _;
-use s3lite_metacache::prelude::Store as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReqInfoPtr as _;
-use s3lite_ports::prelude::Store as _;
-use s3lite_rpc_client::prelude::ReqInfoPtr as _;
-use s3lite_services::cmd::ReaderPtr as _;
-use s3lite_services::cmd::ReqInfoPtr as _;
-use s3lite_services::cmd::Store as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReqInfoPtr as _;
-use s3lite_types::prelude::Store as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReqInfoPtr as _;
-use s3lite_xl_storage::prelude::Store as _;
 use crate::internal::auth;
 use crate::internal::kms;
 use crate::admin_types;
 use crate::pkg::policy;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
-use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
-use s3lite_logger::internal::store::store::Store as _;
 use subtle::ConstantTimeEq;
 
 /// The handlers of the KMS API.

@@ -3,7 +3,6 @@
 #![warn(unused_must_use)]
 
 use crate::bucket_meta_types::BucketMetadata;
-use s3lite_crypto::internal::crypto::Type as _;
 use s3lite_msgp as msgp;
 use anyhow::Result;
 impl BucketMetadata {

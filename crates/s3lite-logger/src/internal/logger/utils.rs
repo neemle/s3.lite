@@ -3,7 +3,6 @@
 use crate::prelude::Error;
 use base64::Engine as _;
 use crate::internal::logger::reqinfo::ReqInfoPtr as _;
-use crate::internal::store::Store as _;
 
 /// The ANSI cursor escapes around the lines of the fatal banner: they save the text color of the message, restore it
 /// and move the cursor behind the banner. They are written only while colors are on.

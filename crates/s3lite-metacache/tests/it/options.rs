@@ -2,10 +2,6 @@
 //! `gatherResults` limits and the block index lookups.
 use crate::common::{DebugHost, FakeEnv, ctx, deleted, dir, env, file_info, is_eof, live, names, opts, xl_bytes};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use s3lite_ctx::Ctx;
 use s3lite_metacache::cmd::{
     METACACHE_STREAM_VERSION, MetaCacheEntriesSorted, MetaCacheEntry, MetacacheBlock, metacache,

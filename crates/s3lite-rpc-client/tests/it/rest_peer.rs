@@ -4,13 +4,8 @@ use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid;
 use s3lite_rpc_client::cmd::peer_rest_client;
 use s3lite_rpc_client::cmd::peer_rest_client::{BinaryRelease, PeerRESTClient, PeerReachError, new_peer_rest_client};
-use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::Type as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_types::prelude::Type as _;
+use s3lite_ports::prelude::Engine as _;
+use s3lite_types::prelude::Engine as _;
 use s3lite_rpc_proto::cmd::{
     PEER_RESTURL, PEER_REST_METHOD_COMMIT_BINARY, PEER_REST_PATH, PEER_REST_PROFILER,
     PEER_REST_RELEASE_INFO, PEER_REST_SHA256_SUM, PEER_REST_VERSION,

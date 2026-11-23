@@ -12,7 +12,6 @@ use crate::internal::logger::utils::{AsLogErr, fmt_sprintf};
 use s3lite_ctx::Ctx;
 use base64::Engine as _;
 use crate::internal::logger::reqinfo::ReqInfoPtr as _;
-use crate::internal::store::Store as _;
 use anyhow::anyhow;
 use crate::prelude::Error;
 use std::collections::HashMap;

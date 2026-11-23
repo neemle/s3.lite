@@ -4,7 +4,6 @@ use s3lite_bucket_rules::internal::bucket::lifecycle::{
     Lifecycle, parse_lifecycle_config, parse_lifecycle_config_with_id,
 };
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_bucket_rules::internal::bucket::object::lock;
 
 const EXPIRE_LOGS: &str = "<Rule><ID>expire-logs</ID><Filter><Prefix>logs/</Prefix></Filter><Status>Enabled</Status>\

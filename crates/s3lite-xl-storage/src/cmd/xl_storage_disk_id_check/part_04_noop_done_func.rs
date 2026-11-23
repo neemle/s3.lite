@@ -22,10 +22,6 @@ use s3lite_types::reloc::erasure::{BitrotVerifier, WalkDirOptions};
 use s3lite_types::reloc::usage_cache::DataUsageCache;
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use s3lite_ctx::Ctx;
@@ -36,7 +32,7 @@ use crate::internal::ioutil as xioutil;
 /// The local drive: every call first checks the disk ID against the one remembered, is counted and timed, and runs
 /// under the deadline of the drive.
 #[async_trait::async_trait]
-impl crate::cmd::storage_interface::StorageAPI for XlStorageDiskIDCheck {
+impl s3lite_ports::cmd::storage_interface::StorageAPI for XlStorageDiskIDCheck {
     fn string(&self) -> String {
         self.storage.string()
     }

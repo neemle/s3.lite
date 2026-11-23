@@ -6,36 +6,11 @@ use s3lite_service_core::cmd::{BucketMetadataRegistry, canonical_bucket_policy, 
 use s3lite_service_core::cmd::hub_ports::PoolDecommissionControl;
 use s3lite_service_core::cmd::site_replication_types::{SITE_HEAL_TIME_INTERVAL, time_is_zero};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::sse::Type as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_erasure::prelude::ReqInfoPtr as _;
-use s3lite_erasure::prelude::Store as _;
-use s3lite_erasure::prelude::Type as _;
-use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
-use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
-use s3lite_logger::internal::store::store::Store as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReqInfoPtr as _;
-use s3lite_ports::prelude::Store as _;
-use s3lite_ports::prelude::Type as _;
-use s3lite_service_core::cmd::Type as _;
-use s3lite_service_core::internal::logger::ReqInfoPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::Store as _;
-use s3lite_service_core::prelude::Type as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReqInfoPtr as _;
-use s3lite_types::prelude::Store as _;
-use s3lite_types::prelude::Type as _;
 use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication as sreplication;
 use crate::pkg::policy;
-use crate::site_replication::ReaderPtr as _;
-use crate::site_replication::ReqInfoPtr as _;
-use crate::site_replication::Store as _;
-use crate::site_replication::Type as _;
 
 /// isReplicated returns true if count of replicated matches the number of
 /// sites and there is atmost one unique entry in the set.

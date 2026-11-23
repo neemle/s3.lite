@@ -3,10 +3,6 @@
 //! listing code, the pipes between walker and reader and the metacache stream reader are the real ones.
 use crate::common::{ctx, dir, live, names, obj};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use crate::drives::{ScriptedDrive, as_drive};
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;

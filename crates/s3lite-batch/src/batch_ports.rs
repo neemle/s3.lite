@@ -6,10 +6,6 @@ use s3lite_service_core::cmd::batch;
 use s3lite_service_core::cmd::batch_types::{BatchJobMetricsReport, BatchMetricsView};
 use s3lite_service_core::cmd::hub_ports::{HubAny, HubSlot};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use std::sync::Arc;
 
 s3lite_service_core::impl_hub_any!(BatchJobPool, BatchJobMetrics);

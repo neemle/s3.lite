@@ -1,10 +1,6 @@
 //! The `ObjectLayer` contract through the blanket forwarding impls (`Arc<T>`, `&T`) and the `GetObject` adapter.
 use crate::common::{FakeObjectLayer, ctx, unsupported};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use s3lite_ports::cmd::object_api_interface::{
     BucketOptions, DeleteBucketOptions, get_object, GetObjectTarget, MakeBucketOptions, ObjectOptions, WalkOptions,
 };

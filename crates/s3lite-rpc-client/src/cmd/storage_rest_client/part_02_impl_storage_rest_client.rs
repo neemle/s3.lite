@@ -25,13 +25,8 @@ use s3lite_types::cmd::endpoint::Endpoint;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::reloc::usage_cache::{DataUsageCache, DataUsageEntry};
-use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::Type as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_types::prelude::Type as _;
+use s3lite_ports::prelude::Engine as _;
+use s3lite_types::prelude::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;
@@ -44,6 +39,7 @@ use s3lite_ctx::Ctx;
 use crate::internal::cachevalue;
 use crate::internal::grid;
 use crate::internal::rest;
+use crate::cmd::storage_rest_client::Engine as _;
 
 /// What a storage REST call sends: the query values and an optional body of `length` bytes (-1 when unknown).
 pub struct RestReq {

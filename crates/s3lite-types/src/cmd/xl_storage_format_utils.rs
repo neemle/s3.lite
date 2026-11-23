@@ -8,10 +8,6 @@ use crate::reloc::erasure::TIME_SENTINEL1970;
 use crate::reloc::usage_cache::msgp;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use xxhash_rust::xxh3;
 
 /// getFileInfoVersions partitions this object's versions such that,

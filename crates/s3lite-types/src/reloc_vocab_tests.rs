@@ -7,10 +7,6 @@ use crate::reloc::misc::{
     remove_standard_storage_class,
 };
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use crate::reloc::replication::{ReplicationState, replication_statuses_map, version_purge_statuses_map};
 use crate::reloc::usage::{
     AdminError, DeleteMarkerMTime, DeletedObject, ERR_TIER_BACKEND_IN_USE,
@@ -179,10 +175,6 @@ fn generated_identifiers_are_unique_uuids() {
 mod readers {
     use crate::reloc::readers::{PutObjReader, new_put_obj_reader, seal_e_tag, seal_e_tag_fn};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
     use s3lite_crypto::internal::crypto;
     use s3lite_ctx::Ctx;
     use s3lite_hash::internal::hash;
@@ -294,10 +286,6 @@ use s3lite_logger::internal::store::Store as _;
 mod iam_documents {
     use crate::reloc::iam::{GroupInfo, MappedPolicy, PolicyDoc, default_policy_doc, new_group_info, new_mapped_policy};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
     use s3lite_time::Timestamp;
     use std::collections::HashMap;
 
@@ -348,10 +336,6 @@ mod lifecycle_vocabulary {
     SELECT_RESTORE_REQUEST, SelectParameters, new_lifecycle_audit_event, parse_restore_request,
 };
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
     use s3lite_bucket_rules::internal::bucket::lifecycle;
     use s3lite_time::Timestamp;
 
@@ -419,10 +403,6 @@ use s3lite_logger::internal::store::Store as _;
 mod iam_revision_index {
     use crate::reloc::iam::{IamRevisionIndex, snapshot};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
     use s3lite_time::Timestamp;
     use std::time::Duration;
 

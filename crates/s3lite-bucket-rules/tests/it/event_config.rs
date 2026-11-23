@@ -6,7 +6,6 @@ use s3lite_bucket_rules::internal::event::{
     TargetLookup, is_event_error, parse_config,
 };
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use std::sync::Arc;
 
 const NS: &str = "http://s3.amazonaws.com/doc/2006-03-01/";

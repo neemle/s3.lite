@@ -7,10 +7,6 @@ use crate::cmd::xl_storage_format_v2::{
     XL_HEADER, XL_VERSION_CURRENT, XlFlags, XlMetaV2VersionHeader, check_xl2_v1, is_xl2_v1_format,
 };
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 
 #[test]
 fn the_vocabulary_is_valid_between_its_sentinels() {

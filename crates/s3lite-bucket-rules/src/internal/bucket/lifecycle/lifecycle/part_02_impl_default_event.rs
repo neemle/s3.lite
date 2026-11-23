@@ -9,7 +9,6 @@ use crate::internal::bucket::lifecycle::lifecycle::part_01_err_lifecycle_too_man
 };
 use crate::internal::bucket::lifecycle::rule::Rule;
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use chrono::{Utc, TimeZone};
 use crate::internal::http as xhttp;
 

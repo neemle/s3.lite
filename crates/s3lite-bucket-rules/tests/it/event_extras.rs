@@ -9,7 +9,6 @@ use s3lite_bucket_rules::internal::event::{
     parse_name,
 };
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_bucket_rules::internal::pubsub::Maskable;
 use std::collections::HashMap;
 use std::sync::Arc;

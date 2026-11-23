@@ -255,8 +255,10 @@ class Tool:
             if d.path and accessible_mod(self.ix, x, d) and self.dep_ok(x, d):
                 out.append(path_of(x, d))
         elif ent.kind == "ext":
-            out.append(list(ent.ext))
-        if ent.kind in ("def", "mod"):
+            root = ent.ext[0]
+            if root in ("std", "core", "alloc") or root in self.deps.get(x.crate.dir, set()):
+                out.append(list(ent.ext))
+        if ent.kind in ("def", "mod", "ext"):
             for hop, uvis in ent.chain:
                 if uvis == "":
                     continue
@@ -274,9 +276,15 @@ class Tool:
             out.append(path_of(x, ent.mod) + [ent.name])
         if not out and ent.kind in ("def", "mod"):
             out.append(path_of(x, ent.mod) + ([ent.name] if ent.kind == "def" else []))
-        if not out and ent.kind == "ext":
-            out.append(list(ent.ext))
         return out
+
+    def anon_ok(self, x, ent, path):
+        if ent.kind == "def" and ent.dkind != "macro":
+            d = ent.mod
+            return accessible_mod(self.ix, x, d) and vis_ok(x, d, ent.vis) and self.dep_ok(x, d)
+        if ent.kind == "ext":
+            return True
+        return False
 
     def run(self):
         ix = self.ix
@@ -405,7 +413,7 @@ class Tool:
                     taken.add(name)
                 for au, aent in ix.anon_imports(t):
                     cands = self.candidates(m, aent, u.segs, aent.name or (aent.ext[-1] if aent.ext else "_"))
-                    if not cands:
+                    if not cands or not self.anon_ok(m, aent, cands[0]):
                         continue
                     path = cands[0]
                     if path[-1] == "_":

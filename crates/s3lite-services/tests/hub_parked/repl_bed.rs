@@ -3,24 +3,15 @@
 //! directly, so their answers are read back and not waited for.
 use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_ports::ports::tier::WarmBackend;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_types::reloc::replication::ReplicationState;
 use s3lite_service_core::cmd::{BucketConfigUpdates, ObjectDeleter};
 use s3lite_service_core::cmd::hub_ports::{
     NotificationTargets, RemoteTargetAdministration, RemoteTargetCatalog, ReplicationStatsUpdates,
 };
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
 use s3lite_replication::{ActiveWorkerStatUpdate, BucketTargetSys, ReplicationStateSlots};
 use s3lite_replication::bucket_replication::{
     DeleteCheck, DeletedObjectReplicationInfo, check_replicate_delete, replicate_delete,

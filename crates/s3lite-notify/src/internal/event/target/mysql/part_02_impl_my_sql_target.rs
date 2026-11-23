@@ -9,8 +9,6 @@ use crate::internal::event::target::mysql::part_01_sql_stmt::{
 };
 use crate::internal::event::target::outcome::{deliver_stored, log_unless_offline, not_connected_if_conn_err};
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;

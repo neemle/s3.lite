@@ -7,7 +7,6 @@ use crate::domain::bucket_rules::replication::filter::Filter;
 use crate::domain::bucket_rules::replication::replication::ObjectOpts;
 use crate::domain::bucket_rules::replication::sourceselectioncriteria::SourceSelectionCriteria;
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 

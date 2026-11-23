@@ -6,7 +6,6 @@ use crate::internal::event::rules::Rules;
 use crate::internal::event::targetid::TargetID;
 use crate::internal::event::targetidset::TargetIDSet;
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 

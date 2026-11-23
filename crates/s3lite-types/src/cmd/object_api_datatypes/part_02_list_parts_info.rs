@@ -4,10 +4,6 @@ use crate::cmd::object_api_datatypes::part_01_backend_type::{MultipartInfo, Obje
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 
 // ListPartsInfo - represents list of all parts.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

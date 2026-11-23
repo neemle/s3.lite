@@ -17,10 +17,6 @@ use crate::reloc::replication::{REPLICATION_STATUS, REPLICATION_TIMESTAMP, REPLI
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use s3lite_msgp as msgp;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;

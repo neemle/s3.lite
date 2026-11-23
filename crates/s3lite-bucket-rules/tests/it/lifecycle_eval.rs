@@ -9,7 +9,6 @@ use s3lite_bucket_rules::internal::bucket::lifecycle::{
     zero_time,
 };
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_bucket_rules::internal::bucket::object::lock;
 use s3lite_time::Timestamp;
 

@@ -5,11 +5,6 @@
 //! memory limit and the old-kernel warning, have no counterpart in this server.)
 #![warn(unused_must_use)]
 use s3lite_service_core::prelude::Result;
-use base64::Engine as _;
-use s3lite_crypto::internal::crypto::sse::Type as _;
-use s3lite_hash::internal::hash::reader::part_02_impl_reader::ReaderPtr as _;
-use s3lite_logger::internal::logger::reqinfo::ReqInfoPtr as _;
-use s3lite_logger::internal::store::store::Store as _;
 
 use s3lite_api::internal::logger;
 use s3lite_api::pkg::sys;

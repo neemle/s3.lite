@@ -13,13 +13,8 @@ use s3lite_rpc_client::cmd::peer_rest_client::{
     RELOAD_SITE_REPLICATION_CONFIG_RPC, RESTORE_CAPABILITY_RPC, SIGNAL_SERVICE_RPC,
     STOP_REBALANCE_RPC, as_requester,
 };
-use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::Type as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_types::prelude::Type as _;
+use s3lite_ports::prelude::Engine as _;
+use s3lite_types::prelude::Engine as _;
 use s3lite_rpc_client::env::internode_transport;
 use s3lite_rpc_proto::cmd::{
     PEER_REST_BUCKET, PEER_REST_GROUP, PEER_REST_IS_GROUP, PEER_REST_POLICY,

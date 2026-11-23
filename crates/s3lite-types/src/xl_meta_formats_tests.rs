@@ -12,10 +12,6 @@ use crate::cmd::xl_storage_format_v2::{
     XlMetaV2VersionHeader,
 };
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX;
 use crate::xl_meta_fixtures_tests::{
     FIRST_DIR, FIRST_VERSION, MARKER_VERSION, encoded, key, object, stored_version, version_bytes,

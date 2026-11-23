@@ -2,15 +2,6 @@
 //! manifest is read back.
 use crate::common::{Failure, request, root_credentials, submitter_of};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_batch::batch_authz::{BatchJobAuthzError, BatchJobSubmitter};
 use s3lite_batch::batch_expire::{BatchJobExpire, BatchJobExpireFilter};
 use s3lite_batch::batch_handlers::{

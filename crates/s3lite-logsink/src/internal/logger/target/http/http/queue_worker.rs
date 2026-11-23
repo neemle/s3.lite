@@ -4,8 +4,6 @@ use crate::internal::logger::target::http::http::part_01_log_chan::{
 };
 use crate::internal::logger::target::http::http::part_03_create_or_adjust_global_buffer::new;
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::sync::Arc;

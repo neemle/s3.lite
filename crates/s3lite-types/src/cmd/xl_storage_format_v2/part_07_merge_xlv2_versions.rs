@@ -2,10 +2,6 @@
 use crate::cmd::xl_storage_format_v2::part_01_xl_header::{OBJECT_TYPE, XlMetaV2VersionHeader};
 use crate::cmd::xl_storage_format_v2::part_03_impl_xl_meta_v2_object::XlMetaV2ShallowVersion;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use indexmap::IndexMap;
 
 /// mergeXLV2Versions will merge all versions, typically from different disks

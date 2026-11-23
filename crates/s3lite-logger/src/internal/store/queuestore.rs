@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use crate::internal::store::store::{Key, Store, parse_key};
 use base64::Engine as _;
-use crate::internal::logger::ReqInfoPtr as _;
 use crate::internal::store::store::Store as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};

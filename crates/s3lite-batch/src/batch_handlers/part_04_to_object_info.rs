@@ -16,10 +16,6 @@ use s3lite_types::cmd::{HTTPRangeSpecMethods, ObjectInfo, is_err_method_not_allo
 use s3lite_types::reloc::readers::GetObjectReader;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use s3lite_service_core::prelude::Result;
 use std::collections::HashMap;
 use crate::s3_client as s3c;

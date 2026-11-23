@@ -13,7 +13,6 @@ use crate::internal::bucket::lifecycle::noncurrentversion::{NoncurrentVersionExp
 use crate::internal::bucket::lifecycle::prefix::Prefix;
 use crate::internal::bucket::lifecycle::transition::Transition;
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};

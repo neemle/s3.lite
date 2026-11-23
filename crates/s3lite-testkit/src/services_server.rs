@@ -26,22 +26,6 @@ use s3lite_services::cmd::{
     new_transition_state, tiers,
 };
 use base64::Engine as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_erasure::prelude::ReqInfoPtr as _;
-use s3lite_erasure::prelude::Store as _;
-use s3lite_erasure::prelude::Type as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReqInfoPtr as _;
-use s3lite_ports::prelude::Store as _;
-use s3lite_ports::prelude::Type as _;
-use s3lite_services::cmd::ReaderPtr as _;
-use s3lite_services::cmd::ReqInfoPtr as _;
-use s3lite_services::cmd::Store as _;
-use s3lite_services::cmd::Type as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReqInfoPtr as _;
-use s3lite_types::prelude::Store as _;
-use s3lite_types::prelude::Type as _;
 use s3lite_services::internal::{auth, hash};
 use s3lite_types::cmd::{EndpointCtx, ObjectInfo, create_server_endpoints};
 use s3lite_types::reloc::iam::REG_USER;

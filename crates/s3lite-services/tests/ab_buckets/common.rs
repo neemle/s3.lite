@@ -12,15 +12,6 @@ use s3lite_service_core::cmd::{
 use s3lite_site_repl::sr_deps_ports::SrDepsPorts;
 use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_ctx::Ctx;
 use s3lite_testkit::services_server::TestServer;
 use std::sync::Arc;

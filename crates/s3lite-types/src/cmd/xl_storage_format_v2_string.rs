@@ -3,10 +3,6 @@
 #![warn(unused_must_use)]
 use crate::cmd::xl_storage_format_v2::{ErasureAlgo, INVALID_ERASURE_ALGO, LAST_ERASURE_ALGO, REED_SOLOMON};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 
 // func _() { var x [1]struct{}; _ = x[invalidErasureAlgo-0] ... } compile-time constant checks
 const _: () = {

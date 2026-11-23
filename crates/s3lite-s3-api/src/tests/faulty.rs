@@ -15,14 +15,6 @@ use s3lite_ports::ports::object::{
     ListVersionsArgs, ObjectLayer, ObjectRef, PartRef, PartsPage, ReadRequest, UploadRef,
 };
 use base64::Engine as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReqInfoPtr as _;
-use s3lite_ports::prelude::Store as _;
-use s3lite_ports::prelude::Type as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReqInfoPtr as _;
-use s3lite_types::prelude::Store as _;
-use s3lite_types::prelude::Type as _;
 use s3lite_ports::ports::locking::RWLocker;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_services::admin_types;

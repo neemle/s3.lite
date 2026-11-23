@@ -8,8 +8,6 @@ use s3lite_notify::internal::event::target::{
     RedisArgs, WebhookArgs,
 };
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use std::collections::HashMap;
 use std::time::Duration;
 

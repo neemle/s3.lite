@@ -22,10 +22,6 @@ use crate::cmd::storage_datatypes_gen::{vols_info_marshal_msg, vols_info_unmarsh
 use crate::cmd::xl_storage_format_v1::{ChecksumInfo, ErasureInfo, ObjectPartInfo, StatInfo, XlMetaV1Object};
 use crate::cmd::xl_storage_format_v2::{XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version, XlMetaV2VersionHeader};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use crate::domain::types::batch_job_common_types::{
     BatchJobKV, BatchJobNotification, BatchJobRetry, BatchJobSize, BatchJobSizeFilter,
     BatchJobSnowball,

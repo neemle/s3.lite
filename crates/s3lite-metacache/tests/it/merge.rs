@@ -2,10 +2,6 @@
 //! directory/object collisions, pending entries with a resolver, terminal errors, cancellation.
 use crate::common::{DebugHost, ctx, dir, env, file_info, host, live, names, obj, vid};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;
 use s3lite_metacache::cmd::{MergeHooks, MergeStreams, MetaCacheEntry, merge_entry_channels_with_resolver};

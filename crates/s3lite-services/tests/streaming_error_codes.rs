@@ -7,15 +7,6 @@ use s3lite_errkit::Shared;
 use s3lite_kernel::internal::ioutil::HardLimitError;
 use s3lite_service_core::cmd::{to_api_error, to_api_error_code};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_types::domain::types::{IamError, RequestError};
 
 fn as_read_error(err: anyhow::Error) -> anyhow::Error {

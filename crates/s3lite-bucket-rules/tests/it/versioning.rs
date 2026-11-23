@@ -2,7 +2,6 @@
 use crate::common::s3_doc;
 use s3lite_bucket_rules::domain::bucket_rules::versioning::{Versioning, parse_config};
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 
 fn parse(body: &str) -> anyhow::Result<Versioning> {
     let doc = s3_doc("VersioningConfiguration", body);

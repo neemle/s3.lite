@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use crate::internal::bucket::lifecycle::error::{XmlEncoder, XmlMarshaler, XmlStartElement};
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use serde::{Deserialize, Serialize};
 
 // Copyright (c) 2015-2021 MinIO, Inc.

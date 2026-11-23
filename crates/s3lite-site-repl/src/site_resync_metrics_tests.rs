@@ -2,10 +2,6 @@
 use super::*;
 use std::collections::HashMap;
 use base64::Engine as _;
-use s3lite_service_core::internal::logger::ReqInfoPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::Store as _;
-use s3lite_service_core::prelude::Type as _;
 
 fn site(enabled: bool) -> &'static AppState {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));

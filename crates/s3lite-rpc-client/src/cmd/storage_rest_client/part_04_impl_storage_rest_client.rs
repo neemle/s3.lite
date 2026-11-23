@@ -30,13 +30,8 @@ use s3lite_types::cmd::{
 };
 use s3lite_types::reloc::erasure::BitrotVerifier;
 use s3lite_types::reloc::xl_consts::ReadOptions;
-use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::Type as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_types::prelude::Type as _;
+use s3lite_ports::prelude::Engine as _;
+use s3lite_types::prelude::Engine as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;
@@ -46,6 +41,7 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 use s3lite_ctx::Ctx;
 use crate::internal::grid;
 use crate::internal::rest;
+use crate::cmd::storage_rest_client::Engine as _;
 
 impl StorageRESTClient {
     pub(crate) async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, options: ReadOptions) -> Result<FileInfo> {

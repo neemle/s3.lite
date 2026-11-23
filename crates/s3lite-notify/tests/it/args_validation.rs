@@ -6,8 +6,6 @@ use s3lite_notify::internal::event::target::{
     RedisArgs, WebhookArgs, quote_conn_param, validate_psql_table_name,
 };
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 
 fn host(text: &str) -> xnet::Host {
     xnet::parse_host(text).unwrap()

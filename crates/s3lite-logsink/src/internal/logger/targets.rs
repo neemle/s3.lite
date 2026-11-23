@@ -5,12 +5,10 @@ use crate::internal::logger::{config, target};
 use crate::internal::logger::config::Config;
 use s3lite_ctx::Ctx;
 use s3lite_logger::internal::logger::{
-    AUDIT_TARGETS, LogSink, SYSTEM_TARGETS, TargetsList, cancel_targets, error, split_targets,
+    AUDIT_TARGETS, LogSink, SYSTEM_TARGETS, Target, TargetsList, cancel_targets, error,
+    split_targets,
 };
-use LogSink as Target;
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use crate::prelude::Error;
 use std::collections::HashMap;
 use std::sync::Arc;

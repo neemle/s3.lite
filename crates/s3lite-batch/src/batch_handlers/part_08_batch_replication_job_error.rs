@@ -21,10 +21,6 @@ use s3lite_types::cmd::{ObjectInfo, is_err_bucket_not_found, is_err_object_not_f
 use s3lite_types::cmd::bucket_options::BucketOptions;
 use s3lite_types::domain::types::typed_errors::RequestError;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use anyhow::anyhow;
 use s3lite_service_core::prelude::{Error, Result};
 use std::collections::HashMap;

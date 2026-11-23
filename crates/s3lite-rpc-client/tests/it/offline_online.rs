@@ -3,13 +3,8 @@ use crate::common::{FakeServer, Reply, dead_addr, eventually, storage_client, st
 use s3lite_ctx::Ctx;
 use s3lite_rpc_client::cmd::storage_rest_client;
 use s3lite_rpc_client::cmd::storage_rest_client::StorageRESTClient;
-use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::Type as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_types::prelude::Type as _;
+use s3lite_ports::prelude::Engine as _;
+use s3lite_types::prelude::Engine as _;
 use s3lite_rpc_proto::cmd::{STORAGE_REST_METHOD_HEALTH, STORAGE_REST_PREFIX, STORAGE_REST_VERSION};
 use s3lite_types::cmd::StorageError;
 

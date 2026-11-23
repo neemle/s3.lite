@@ -10,7 +10,6 @@ use crate::internal::logger::stack_trace::StackTrace;
 use crate::internal::logger::utils::{AsLogErr, BannerEscapes, fmt_sprint, fmt_sprintf};
 use base64::Engine as _;
 use crate::internal::logger::reqinfo::ReqInfoPtr as _;
-use crate::internal::store::Store as _;
 use anyhow::anyhow;
 use crate::prelude::Error;
 use std::sync::Arc;

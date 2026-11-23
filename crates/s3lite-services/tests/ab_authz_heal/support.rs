@@ -3,15 +3,6 @@ use s3lite_request_auth::payload_hash;
 use s3lite_service_core::cmd::service;
 use s3lite_service_core::cmd::auth_types::ReqHead;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_s3client::signer::{SignParams, SignRequest, sign_v4_with};
 use s3lite_time::Timestamp;
 

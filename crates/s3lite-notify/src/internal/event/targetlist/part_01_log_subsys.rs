@@ -2,8 +2,6 @@
 use crate::internal::event::target;
 use s3lite_bucket_rules::internal::event::{Event, TargetID, TargetIDSet, TargetLookup};
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::collections::HashMap;

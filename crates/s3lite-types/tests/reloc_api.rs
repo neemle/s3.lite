@@ -6,10 +6,6 @@ use s3lite_types::reloc::api_errors::{
     ERR_INVALID_COPY_SOURCE, ERR_NONE, ERR_NO_SUCH_BUCKET, ERR_SLOW_DOWN,
 };
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use s3lite_types::reloc::api_shapes::{Bucket, Metadata, MetadataItem, Object, ObjectInternalInfo, Owner};
 
 #[test]

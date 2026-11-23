@@ -9,13 +9,8 @@ use s3lite_rpc_client::cmd::peer_rest_client::{
     AO_BUCKET_INFO, DELETE_BUCKET_RPC, HEAD_BUCKET_RPC, LIST_BUCKETS_RPC, MAKE_BUCKET_RPC,
 };
 use s3lite_rpc_client::cmd::peer_s3_client::RemotePeerS3Client;
-use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::Type as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_types::prelude::Type as _;
+use s3lite_ports::prelude::Engine as _;
+use s3lite_types::prelude::Engine as _;
 use s3lite_rpc_proto::cmd::peer_s3_common::{
     PEER_S3_BUCKET, PEER_S3_BUCKET_DELETED, PEER_S3_BUCKET_FORCE_CREATE,
     PEER_S3_BUCKET_FORCE_DELETE,

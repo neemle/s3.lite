@@ -2,8 +2,6 @@
 use anyhow::anyhow;
 use crate::prelude::Result;
 use base64::Engine as _;
-use crate::internal::crypto::Type as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use crate::internal::pkg::ellipses;
 use s3lite_kernel::pkg::envname;
 use crate::internal::kms::config::part_01_tls::{

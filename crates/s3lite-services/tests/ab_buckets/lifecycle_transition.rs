@@ -2,15 +2,6 @@
 //! transitions, the expiry of transitioned objects and the checks of the tiers a lifecycle names.
 use crate::common::{BUCKET, Failure, ctx, lifecycle_document, metadata_sys, server_with_bucket, versioning_document};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
 use crate::common::S3_NAMESPACE;
 use anyhow::Result;
 use s3lite_ilm::{TransitionState, expire_transitioned_object, transition_object};

@@ -4,10 +4,6 @@ use s3lite_time::Timestamp;
 use s3lite_types::cmd::{FileInfo, FileInfoRequest, ObjectPartInfo, XlMetaSettings, XlMetaV2, new_file_info};
 use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 
 fn version(object: &str, vid: &str, secs: i64) -> FileInfo {
     let mut file_info = new_file_info(object, 2, 2);

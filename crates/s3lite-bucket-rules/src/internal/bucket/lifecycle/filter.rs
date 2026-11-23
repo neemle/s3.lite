@@ -10,7 +10,6 @@ use crate::internal::bucket::lifecycle::lifecycle::err_xml_not_well_formed;
 use crate::internal::bucket::lifecycle::prefix::Prefix;
 use crate::internal::bucket::lifecycle::tag::{Tag, err_unknown_xml_tag};
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};

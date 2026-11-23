@@ -15,15 +15,6 @@ use s3lite_service_core::cmd::hub_ports::{NotificationRules, PoolListing, Remote
 use s3lite_types::cmd::{endpoint, new_file_info};
 use s3lite_types::cmd::endpoint::new_endpoint;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
 use crate::support::reader_of;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_xl_storage::cmd::{new_xl_storage, new_xl_storage_disk_id_check};

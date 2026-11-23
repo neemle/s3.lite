@@ -2,10 +2,6 @@
 //! around it.
 use crate::common::FakeWarmBackend;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use s3lite_ports::cmd::warm_backend::{
     check_warm_backend, err_is_tier_perm_error, RemoteVersionID, TIER_DELETE, TIER_GET, TierOp, TierPermErr, TIER_PUT,
     WarmBackendGetOpts, ERR_TIER_BUCKET_NOT_FOUND, ERR_TIER_INVALID_CREDENTIALS, PROBE_OBJECT,

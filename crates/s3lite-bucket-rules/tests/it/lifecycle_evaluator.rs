@@ -7,7 +7,6 @@ use s3lite_bucket_rules::internal::bucket::lifecycle::{
     TRANSITION_VERSION_ACTION, new_evaluator, parse_lifecycle_config, zero_time,
 };
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use s3lite_bucket_rules::internal::bucket::object::lock::{self, AMZ_OBJECT_LOCK_LEGAL_HOLD, AMZ_OBJECT_LOCK_MODE, AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE};
 use s3lite_bucket_rules::internal::bucket::replication;
 use s3lite_time::Timestamp;

@@ -2,15 +2,6 @@
 //! against deletion and overwrite, and who may change a retention.
 use crate::common::{BUCKET, Failure, ctx, lock_with_default_retention, metadata_sys, request_ctx, server_with_bucket};
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
 use anyhow::{Error, Result, anyhow};
 use s3lite_bucket_meta::bucket_metadata_sys::new_bucket_metadata_sys;
 use s3lite_bucket_meta::bucket_object_lock_sys::new_bucket_object_lock_sys_over;

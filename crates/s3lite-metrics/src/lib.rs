@@ -3,20 +3,10 @@
 #![recursion_limit = "256"]
 
 // Name environment of the core `cmd` namespace.
-use base64::Engine as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReqInfoPtr as _;
-use s3lite_types::prelude::Store as _;
-use s3lite_types::prelude::Type as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReqInfoPtr as _;
-use s3lite_ports::prelude::Store as _;
-use s3lite_ports::prelude::Type as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReqInfoPtr as _;
-use s3lite_xl_storage::prelude::Store as _;
-use s3lite_xl_storage::prelude::Type as _;
-use s3lite_rpc_client::prelude::ReqInfoPtr as _;
+use s3lite_types::prelude::Engine as _;
+use s3lite_ports::prelude::Engine as _;
+use s3lite_xl_storage::prelude::Engine as _;
+use s3lite_etcd::cmd::Engine as _;
 pub use s3lite_service_core::cmd::*;
 pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kms_go};
 pub use s3lite_grid::{impl_round_tripper_inherent, impl_round_tripper_msgp, impl_round_tripper_serde};

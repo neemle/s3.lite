@@ -5,8 +5,6 @@ use crate::prelude::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use crate::internal::event;
 use super::super::{deliver_stored, log_unless_offline, not_connected_if_conn_err, EventFormat};
 use crate::internal::logger;

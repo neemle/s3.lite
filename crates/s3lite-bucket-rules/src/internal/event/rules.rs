@@ -3,7 +3,6 @@
 use crate::internal::event::targetid::TargetID;
 use crate::internal::event::targetidset::{TargetIDSet, new_target_id_set};
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use crate::pkg::wildcard; // pkg/wildcard

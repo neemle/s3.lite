@@ -6,23 +6,6 @@
 // Names of the lower crates (private `use`: visible to the child modules through their `use super::*`, not re-exported).
 pub use s3lite_sysio::fsmode::FileMode;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReqInfoPtr as _;
-use s3lite_types::prelude::Store as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReqInfoPtr as _;
-use s3lite_ports::prelude::Store as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReqInfoPtr as _;
-use s3lite_xl_storage::prelude::Store as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_metacache::prelude::ReqInfoPtr as _;
-use s3lite_metacache::prelude::Store as _;
-use s3lite_rpc_client::prelude::ReqInfoPtr as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_erasure::prelude::ReqInfoPtr as _;
-use s3lite_erasure::prelude::Store as _;
 // The application layer (s3lite-services): its whole `cmd` namespace is part of ours.
 pub use s3lite_services::cmd::*;
 

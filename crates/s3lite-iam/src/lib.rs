@@ -8,19 +8,6 @@
 
 // Name environment of the core `cmd` namespace.
 use base64::Engine as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReqInfoPtr as _;
-use s3lite_types::prelude::Store as _;
-use s3lite_types::prelude::Type as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReqInfoPtr as _;
-use s3lite_ports::prelude::Store as _;
-use s3lite_ports::prelude::Type as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReqInfoPtr as _;
-use s3lite_xl_storage::prelude::Store as _;
-use s3lite_xl_storage::prelude::Type as _;
-use s3lite_rpc_client::prelude::ReqInfoPtr as _;
 pub use s3lite_service_core::cmd::*;
 pub use s3lite_request_auth::{action_uses_object_version, authorize_request_with_existing_tags_with, authorize_request_with_tags_with};
 pub use s3lite_batch::*;

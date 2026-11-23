@@ -4,10 +4,6 @@ use crate::reloc::usage_cache::{
     VersionsHistogram,
 };
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 
 const KIB: i64 = 1024;
 const MIB: i64 = 1024 * 1024;

@@ -8,10 +8,6 @@ use s3lite_types::cmd::restore_attempt::{RESTORE_ATTEMPT_KEY, new_restore_attemp
 use s3lite_types::cmd::setup_type::{GLOBAL_SRV_MODE_DIST_ERASURE, SetupType};
 use s3lite_types::cmd::storage_errors::StorageError;
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use s3lite_types::domain::types::erasure_errors::ErasureError;
 use s3lite_types::domain::types::hasher::{get_md5_hash, get_sha256_hash};
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;

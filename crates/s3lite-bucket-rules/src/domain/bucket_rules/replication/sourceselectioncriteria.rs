@@ -4,7 +4,6 @@ use crate::domain::bucket_rules::replication::error::err_clone;
 use crate::domain::bucket_rules::replication::replication::ReplicationConfigError;
 use crate::domain::bucket_rules::replication::rule::{DISABLED, ENABLED, Status};
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 

@@ -10,11 +10,10 @@ use crate::internal::crypto::sse::{
     unseal_stored_object_key,
 };
 use base64::Engine as _;
+use crate::internal::crypto::Digest as _;
 use crate::internal::crypto::sse::Type as _;
 use hmac::KeyInit as _;
-use md5::Digest as _;
 use rand::TryRng as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 use crate::domain::kernel::global_context::GLOBAL_CONTEXT;
 use anyhow::anyhow;
 use crate::prelude::Result;

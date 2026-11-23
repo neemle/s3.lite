@@ -7,8 +7,6 @@ use crate::internal::event::target::nats::part_01_nats_block::{
 };
 use crate::internal::event::target::outcome::deliver_stored;
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;

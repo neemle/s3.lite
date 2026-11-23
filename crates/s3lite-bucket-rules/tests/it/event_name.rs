@@ -10,7 +10,6 @@ use s3lite_bucket_rules::internal::event::{
     OBJECT_TRANSITION_COMPLETE, PREFIX_MANY_FOLDERS, is_event_error, parse_name,
 };
 use base64::Engine as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
 
 const SINGLES: &[(Name, &str)] = &[
     (OBJECT_ACCESSED_GET, "s3:ObjectAccessed:Get"),

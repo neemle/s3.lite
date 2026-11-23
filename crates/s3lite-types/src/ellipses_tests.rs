@@ -5,10 +5,6 @@ use crate::cmd::endpoint_ellipses::{
     get_total_sizes, merge_disks_layout_from_args, parse_endpoint_set,
 };
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 use crate::reloc::layout::{DisksLayout, PoolDisksLayout, ServerCtxt};
 use s3lite_kernel::domain::kernel::ellipses;
 

@@ -20,38 +20,19 @@ use s3lite_service_core::cmd::{
 use s3lite_service_core::cmd::hub_ports::{PoolDeleteAllVersions, PoolInventory, TierConfigEditing};
 use s3lite_types::cmd::{HTTPRangeSpecMethods, InsufficientWriteQuorum};
 use s3lite_types::reloc::usage::{DeletedObject, ObjectToDelete};
-use base64::Engine as _;
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_erasure::prelude::ReqInfoPtr as _;
-use s3lite_erasure::prelude::Store as _;
-use s3lite_erasure::prelude::Type as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_metacache::prelude::ReqInfoPtr as _;
-use s3lite_metacache::prelude::Store as _;
-use s3lite_metacache::prelude::Type as _;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_ports::prelude::ReqInfoPtr as _;
-use s3lite_ports::prelude::Store as _;
-use s3lite_ports::prelude::Type as _;
-use s3lite_rpc_client::prelude::ReqInfoPtr as _;
-use s3lite_service_core::cmd::Type as _;
-use s3lite_service_core::internal::logger::ReqInfoPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::Store as _;
-use s3lite_service_core::prelude::Type as _;
-use s3lite_types::prelude::ReaderPtr as _;
-use s3lite_types::prelude::ReqInfoPtr as _;
-use s3lite_types::prelude::Store as _;
-use s3lite_types::prelude::Type as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReqInfoPtr as _;
-use s3lite_xl_storage::prelude::Store as _;
-use s3lite_xl_storage::prelude::Type as _;
+use s3lite_erasure::prelude::Engine as _;
+use s3lite_etcd::cmd::Engine as _;
+use s3lite_metacache::prelude::Engine as _;
+use s3lite_ports::prelude::Engine as _;
+use s3lite_service_core::prelude::Engine as _;
+use s3lite_types::prelude::Engine as _;
+use s3lite_xl_storage::prelude::Engine as _;
 use s3lite_service_core::prelude::{Error, Result};
 use std::collections::HashMap;
 use futures::future::join_all;
 use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::set;
+use crate::erasure_server_pool::Engine as _;
 
 // The objects of a bulk delete that go to the pools as data deletes, with their positions in the request and the
 // Object Lock state with which their ILM expiry was approved.

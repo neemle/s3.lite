@@ -3,10 +3,6 @@
 //! applier writes the settings; everything else reads through the narrow ports of [`HostPorts`](crate::cmd::HostPorts).
 #![warn(unused_must_use)]
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_hash::internal::hash::ReaderPtr as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
 
 /// Process facts and reloadable configuration of one node (one per process, one per test bed).
 pub struct HostCells {

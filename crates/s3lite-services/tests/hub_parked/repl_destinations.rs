@@ -1,13 +1,7 @@
 //! The check of the destinations of a replication configuration: the ARN of a target must be one of a replication target the
 //! server knows, its bucket must be there (with Object Lock when the source has it), and it must not be this server.
 use base64::Engine as _;
-use s3lite_crypto::internal::crypto::Type as _;
-use s3lite_logger::internal::logger::ReqInfoPtr as _;
-use s3lite_logger::internal::store::Store as _;
-use s3lite_types::prelude::ReaderPtr as _;
 use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_ports::prelude::ReaderPtr as _;
-use s3lite_xl_storage::prelude::ReaderPtr as _;
 use s3lite_types::reloc::api_errors::{
     APIError, APIErrorCode, ERROR_CODES, ERR_BUCKET_REMOTE_ARN_INVALID,
     ERR_REMOTE_DESTINATION_NOT_FOUND_ERROR,
@@ -17,9 +11,6 @@ use s3lite_service_core::cmd::replication_types::{
     ValidateReplicationDestinationOptions, get_replication_config,
     validate_replication_destination,
 };
-use s3lite_erasure::prelude::ReaderPtr as _;
-use s3lite_metacache::prelude::ReaderPtr as _;
-use s3lite_service_core::prelude::ReaderPtr as _;
 use super::repl_bed::{Replication, SOURCE};
 use s3lite_config_svc::config;
 use s3lite_services::internal::bucket::replication;
