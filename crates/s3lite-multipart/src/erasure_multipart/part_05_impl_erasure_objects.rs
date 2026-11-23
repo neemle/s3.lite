@@ -22,7 +22,20 @@ pub fn part_info_of(part: &ObjectPartInfo) -> PartInfo {
     }
 }
 
-impl ErasureObjects {
+/// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureObjectsErasureMultipart6 {
+    // ListObjectParts - lists all previously uploaded parts for a given
+    // object and uploadID.  Takes additional input of part-number-marker
+    // to indicate where the listing should begin from.
+    //
+    // Implements S3 compatible ListObjectParts API. The resulting
+    // ListPartsInfo structure is marshaled directly into XML and
+    // replied back to the client.
+    async fn list_object_parts(&self, upload: UploadRef<'_>, page: PartsPage, options: ObjectOptions) -> Result<ListPartsInfo>;
+}
+
+impl ErasureObjectsErasureMultipart6 for ErasureObjects {
 
     // ListObjectParts - lists all previously uploaded parts for a given
     // object and uploadID.  Takes additional input of part-number-marker
@@ -31,7 +44,7 @@ impl ErasureObjects {
     // Implements S3 compatible ListObjectParts API. The resulting
     // ListPartsInfo structure is marshaled directly into XML and
     // replied back to the client.
-    pub async fn list_object_parts(&self, upload: UploadRef<'_>, page: PartsPage, options: ObjectOptions) -> Result<ListPartsInfo> {
+    async fn list_object_parts(&self, upload: UploadRef<'_>, page: PartsPage, options: ObjectOptions) -> Result<ListPartsInfo> {
         let UploadRef { bucket, object, upload_id } = upload;
         if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "ListObjectParts", object, self);
@@ -70,7 +83,14 @@ impl ErasureObjects {
     }
 }
 
-impl ErasureObjects {
+/// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureObjectsErasureMultipart7 {
+    /// The result of a parts listing before the parts are added.
+    fn listing_stub(upload: UploadRef<'_>, file_info: &FileInfo, max_parts: i32, part_number_marker: i32) -> ListPartsInfo;
+}
+
+impl ErasureObjectsErasureMultipart7 for ErasureObjects {
     /// The result of a parts listing before the parts are added.
     fn listing_stub(upload: UploadRef<'_>, file_info: &FileInfo, max_parts: i32, part_number_marker: i32) -> ListPartsInfo {
         ListPartsInfo {
@@ -88,7 +108,7 @@ impl ErasureObjects {
 }
 
 /// The parts of one upload as the drives hold them.
-struct PartsListing<'a> {
+pub struct PartsListing<'a> {
     set: &'a ErasureObjects,
     upload: UploadRef<'a>,
     online_disks: Vec<Option<Arc<dyn StorageAPI>>>,
@@ -175,7 +195,7 @@ async fn read_parts_from_disks(disks: &[Option<Arc<dyn StorageAPI>>], bucket: &s
 }
 
 /// Picks, for each part, what the drives agree on.
-struct PartsQuorum<'a> {
+pub struct PartsQuorum<'a> {
     reported: Vec<Vec<Option<ObjectPartInfo>>>,
     part_meta_paths: &'a [String],
     part_numbers: &'a [i32],

@@ -9,9 +9,34 @@ use crate::prelude::*;
 use crate::sio;
 use s3lite_time::Timestamp;
 
-type DiskList = Vec<Option<Arc<dyn StorageAPI>>>;
+pub type DiskList = Vec<Option<Arc<dyn StorageAPI>>>;
 
-impl ErasureObjects {
+/// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureObjectsErasureMultipart5 {
+    /// Validate input data size and it can never be less than zero.
+    fn check_reader_size(reader: &PutObjReader) -> Result<()>;
+    // PutObjectPart - reads incoming stream and internally erasure codes
+    // them. This call is similar to single put operation but it is part
+    // of the multipart transaction.
+    //
+    // Implements S3 compatible Upload Part API.
+    async fn put_object_part(&self, part: PartRef<'_>, reader: &mut PutObjReader, options: ObjectOptions) -> Result<PartInfo>;
+    /// The checksum type of the upload and whether the parts carry one; the part must carry the checksum type of the upload.
+    fn check_part_checksum_type(upload: UploadRef<'_>, file_info: &FileInfo, reader: &PutObjReader) -> Result<(hash::ChecksumType, bool)>;
+    // GetMultipartInfo returns multipart metadata uploaded during newMultipartUpload, used
+    // by callers to verify object states
+    // - encrypted
+    // - compressed
+    // Does not contain currently uploaded parts by design.
+    async fn get_multipart_info(&self, bucket: &str, object: &str, upload_id: &str, options: ObjectOptions) -> Result<MultipartInfo>;
+    async fn list_parts(&self, online_disks: &[Option<Arc<dyn StorageAPI>>], part_path: &str, read_quorum: isize) -> Result<Vec<i32>>;
+    async fn list_part_dir(disk: Option<Arc<dyn StorageAPI>>, sys: SysDirs, part_path: String) -> Result<Vec<String>>;
+    /// The file names each drive lists under the part path.
+    async fn list_part_files(&self, online_disks: &[Option<Arc<dyn StorageAPI>>], part_path: &str, read_quorum: isize) -> Result<Vec<Vec<String>>>;
+}
+
+impl ErasureObjectsErasureMultipart5 for ErasureObjects {
 
     /// Validate input data size and it can never be less than zero.
     fn check_reader_size(reader: &PutObjReader) -> Result<()> {
@@ -27,7 +52,7 @@ impl ErasureObjects {
     // of the multipart transaction.
     //
     // Implements S3 compatible Upload Part API.
-    pub async fn put_object_part(&self, part: PartRef<'_>, reader: &mut PutObjReader, options: ObjectOptions) -> Result<PartInfo> {
+    async fn put_object_part(&self, part: PartRef<'_>, reader: &mut PutObjReader, options: ObjectOptions) -> Result<PartInfo> {
         let PartRef { upload, part_id } = part;
         if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "PutObjectPart", upload.object, self);
@@ -85,7 +110,7 @@ impl ErasureObjects {
     // - encrypted
     // - compressed
     // Does not contain currently uploaded parts by design.
-    pub async fn get_multipart_info(&self, bucket: &str, object: &str, upload_id: &str, options: ObjectOptions) -> Result<MultipartInfo> {
+    async fn get_multipart_info(&self, bucket: &str, object: &str, upload_id: &str, options: ObjectOptions) -> Result<MultipartInfo> {
         if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "GetMultipartInfo", object, self);
         }
@@ -101,7 +126,7 @@ impl ErasureObjects {
         })
     }
 
-    pub async fn list_parts(&self, online_disks: &[Option<Arc<dyn StorageAPI>>], part_path: &str, read_quorum: isize) -> Result<Vec<i32>> {
+    async fn list_parts(&self, online_disks: &[Option<Arc<dyn StorageAPI>>], part_path: &str, read_quorum: isize) -> Result<Vec<i32>> {
         let listings = self.list_part_files(online_disks, part_path, read_quorum).await?;
 
         let mut part_quorum_map: HashMap<i32, i32> = HashMap::new();
@@ -169,7 +194,7 @@ fn scan_part_number(name: &str) -> Option<i32> {
 }
 
 /// One upload of a part: the part is erasure coded to a temporary location and then renamed into the upload.
-struct PartWrite<'a> {
+pub struct PartWrite<'a> {
     set: &'a ErasureObjects,
     part: PartRef<'a>,
     options: ObjectOptions,

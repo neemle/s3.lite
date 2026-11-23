@@ -11,7 +11,7 @@ use crate::prelude::*;
 use base64::engine::general_purpose::{STANDARD as StdEncoding, URL_SAFE_NO_PAD as RawURLEncoding};
 use s3lite_time::Timestamp;
 
-type DiskList = Vec<Option<Arc<dyn StorageAPI>>>;
+pub type DiskList = Vec<Option<Arc<dyn StorageAPI>>>;
 
 /// A part file and its metadata moving from the temporary location to its place under the upload.
 pub struct PartRename<'a> {
@@ -24,10 +24,58 @@ pub struct PartRename<'a> {
     pub skip_parent: &'a str,
 }
 
-impl ErasureObjects {
+/// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureObjectsErasureMultipart4 {
     // listMultipartUploadsExact preserves the hashed exact-object lookup used by
     // multipart write placement and nonempty public listing prefixes.
-    pub async fn list_multipart_uploads_exact(&self, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
+    async fn list_multipart_uploads_exact(&self, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo>;
+    /// The disks to list uploads from: the local ones, else the non-healing ones.
+    async fn disks_for_upload_listing(&self) -> DiskList;
+    /// The upload IDs of an object as the first listable disk holds them; none when the object has no uploads.
+    async fn list_upload_ids(&self, bucket: &str, object: &str) -> Result<Option<(Arc<dyn StorageAPI>, Vec<String>)>>;
+    async fn upload_infos(&self, disk: &Arc<dyn StorageAPI>, bucket: &str, object: &str, upload_ids: Vec<String>) -> Result<Vec<MultipartInfo>>;
+    /// Fills one page of the sorted uploads, starting after the upload ID marker.
+    fn fill_uploads_page(result: &mut ListMultipartsInfo, uploads: &[MultipartInfo], upload_id_marker: &str);
+    async fn list_multipart_uploads(&self, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo>;
+    // newMultipartUpload - wrapper for initializing a new multipart
+    // request; returns a unique upload id.
+    //
+    // Internally this function creates 'uploads.json' associated for the
+    // incoming object at
+    // '.minio.sys/multipart/bucket/object/uploads.json' on all the
+    // disks. `uploads.json` carries metadata regarding on-going multipart
+    // operation(s) on the object.
+    async fn perform_new_multipart_upload(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult>;
+    async fn start_upload(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<NewMultipartUploadResult>;
+    /// A new upload ID, and the directory of the upload.
+    fn new_upload_id(&self, bucket: &str, object: &str, mod_time: Timestamp) -> (String, String);
+    /// The file info of a new upload with the given data and parity drive counts.
+    fn new_upload_file_info(bucket: &str, object: &str, options: &ObjectOptions, drive_counts: (i32, i32), user_defined: &mut HashMap<String, String>) -> FileInfo;
+    /// Fails an upload or a completion whose precondition does not hold.
+    async fn check_write_precondition(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()>;
+    /// The data and parity drive counts of a new upload, based on the storage class metadata. When the storage class is
+    /// availability optimized, the parity is raised by the number of offline drives.
+    fn upload_drive_counts(&self, bucket: &str, object: &str, online_disks: &[Option<Arc<dyn StorageAPI>>], user_defined: &mut HashMap<String, String>) -> Result<(i32, i32)>;
+    /// The encrypted checksum a replication request carries, removed from the metadata.
+    fn take_replicated_checksum(user_defined: &mut HashMap<String, String>) -> Option<Vec<u8>>;
+    /// Adds the content type, drops the standard storage class and records the checksum algorithm of the upload.
+    fn complete_upload_metadata(object: &str, options: &ObjectOptions, user_defined: &mut HashMap<String, String>);
+    // NewMultipartUpload - initialize a new multipart upload, returns a
+    // unique id. The unique id returned here is of UUID form, for each
+    // subsequent request each UUID is unique.
+    //
+    // Implements S3 compatible initiate multipart API.
+    async fn new_multipart_upload(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult>;
+    async fn rename_part_on_disk(disk: Option<Arc<dyn StorageAPI>>, mv: RenameMove, opts_meta: Vec<u8>, skip_parent: String) -> Result<()>;
+    // renamePart - renames multipart part to its relevant location under uploadID.
+    async fn rename_part(&self, disks: &[Option<Arc<dyn StorageAPI>>], rename: &PartRename<'_>) -> (DiskList, Result<()>);
+}
+
+impl ErasureObjectsErasureMultipart4 for ErasureObjects {
+    // listMultipartUploadsExact preserves the hashed exact-object lookup used by
+    // multipart write placement and nonempty public listing prefixes.
+    async fn list_multipart_uploads_exact(&self, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
         let ListUploadsArgs { bucket, prefix: object, key_marker, upload_id_marker, delimiter, max_uploads } = args;
         audit_object_erasure_set(&GLOBAL_CONTEXT, "ListMultipartUploads", object, self);
 
@@ -122,7 +170,7 @@ impl ErasureObjects {
         }
     }
 
-    pub async fn list_multipart_uploads(&self, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
+    async fn list_multipart_uploads(&self, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
         check_list_multipart_args(self.sys(), args.bucket, args.prefix, args.key_marker, args.upload_id_marker)?;
         self.list_multipart_uploads_exact(args).await
     }
@@ -135,7 +183,7 @@ impl ErasureObjects {
     // '.minio.sys/multipart/bucket/object/uploads.json' on all the
     // disks. `uploads.json` carries metadata regarding on-going multipart
     // operation(s) on the object.
-    pub async fn perform_new_multipart_upload(&self, bucket: &str, object: &str, mut options: ObjectOptions) -> Result<NewMultipartUploadResult> {
+    async fn perform_new_multipart_upload(&self, bucket: &str, object: &str, mut options: ObjectOptions) -> Result<NewMultipartUploadResult> {
         // `defer ns.Unlock(lkctx)` is emulated by the explicit unlock after the body.
         let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         if options.check_precond_fn.is_some() && !options.no_lock {
@@ -214,7 +262,7 @@ impl ErasureObjects {
     }
 
     /// Fails an upload or a completion whose precondition does not hold.
-    pub async fn check_write_precondition(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
+    async fn check_write_precondition(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
         let Some(check) = &options.check_precond_fn else {
             return Ok(());
         };
@@ -296,7 +344,7 @@ impl ErasureObjects {
     // subsequent request each UUID is unique.
     //
     // Implements S3 compatible initiate multipart API.
-    pub async fn new_multipart_upload(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult> {
+    async fn new_multipart_upload(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult> {
         if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "NewMultipartUpload", object, self);
         }
@@ -312,7 +360,7 @@ impl ErasureObjects {
     }
 
     // renamePart - renames multipart part to its relevant location under uploadID.
-    pub async fn rename_part(&self, disks: &[Option<Arc<dyn StorageAPI>>], rename: &PartRename<'_>) -> (DiskList, Result<()>) {
+    async fn rename_part(&self, disks: &[Option<Arc<dyn StorageAPI>>], rename: &PartRename<'_>) -> (DiskList, Result<()>) {
         let paths: Vec<String> = vec![rename.dst_entry.to_string(), format!("{}.meta", rename.dst_entry)];
 
         // cleanup existing paths first across all drives.

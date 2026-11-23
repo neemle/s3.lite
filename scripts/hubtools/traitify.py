@@ -162,6 +162,7 @@ def process(path, stem_name, counter):
             sig_only, _ = split_sig(sig_full)
             sig_only = re.sub(r'^    (?:pub(?:\([^)]*\))?\s+)?', '    ', sig_only, count=1)
             sig_only = re.sub(r'^(    )const\s+', r'\1', sig_only)
+            sig_only = re.sub(r'(?<![&\w])mut\s+(\w+)\s*:', lambda mo: mo.group(1) + ':', sig_only)
             sig_only = sig_only.rstrip()
             tattrs = [a for a in pending if not re.match(r'^\s*#\[(inline|cfg_attr|must_use)', a) or a.strip().startswith('#[must_use')]
             tattrs = [a for a in pending if not re.match(r'^\s*#\[inline', a)]

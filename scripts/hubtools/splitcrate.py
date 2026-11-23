@@ -113,15 +113,26 @@ def main():
         ft = ft.replace('[dependencies]\n', '[dependencies]\n%s = { path = "../%s" }\n' % (nname, nname), 1)
         write(fdir + '/Cargo.toml', ft)
     else:
-        # facade
-        sp = REPO + '/crates/s3lite-services/Cargo.toml'
-        st = read(sp)
-        st = st.replace('s3lite-pools = { path = "../s3lite-pools" }\n', 's3lite-pools = { path = "../s3lite-pools" }\n%s = { path = "../%s" }\n' % (nname, nname), 1) if fname == 's3lite-pools' else st.replace('%s = { path = "../%s" }\n' % (fname, fname), '%s = { path = "../%s" }\n%s = { path = "../%s" }\n' % (fname, fname, nname, nname), 1)
-        write(sp, st)
-        lp = REPO + '/crates/s3lite-services/src/lib.rs'
-        lt = read(lp)
-        lt = lt.replace('    pub use %s::*;\n' % fid, '    pub use %s::*;\n    pub use %s::*;\n' % (fid, nid), 1)
-        write(lp, lt)
+        cons = os.environ.get('CONSUMER')
+        if cons:
+            cname = 's3lite-' + cons
+            cp = REPO + '/crates/' + cname + '/Cargo.toml'
+            ct = read(cp)
+            ct = ct.replace('[dependencies]\n', '[dependencies]\n%s = { path = "../%s" }\n' % (nname, nname), 1)
+            write(cp, ct)
+            lp = REPO + '/crates/' + cname + '/src/lib.rs'
+            lt = read(lp)
+            lt = lt.replace('pub(crate) mod prelude {', 'pub use %s::*;\npub(crate) mod prelude {' % nid, 1)
+            write(lp, lt)
+        else:
+            sp = REPO + '/crates/s3lite-services/Cargo.toml'
+            st = read(sp)
+            st = st.replace('%s = { path = "../%s" }\n' % (fname, fname), '%s = { path = "../%s" }\n%s = { path = "../%s" }\n' % (fname, fname, nname, nname), 1)
+            write(sp, st)
+            lp = REPO + '/crates/s3lite-services/src/lib.rs'
+            lt = read(lp)
+            lt = lt.replace('    pub use %s::*;\n' % fid, '    pub use %s::*;\n    pub use %s::*;\n' % (fid, nid), 1)
+            write(lp, lt)
     print('split', fname, '->', nname, mode, len(stems), 'stems', len(lowered), 'lowered')
 
 

@@ -8,17 +8,29 @@ use crate::prelude::*;
 use base64::engine::general_purpose::STANDARD as StdEncoding;
 use s3lite_time::Timestamp;
 
-type DiskList = Vec<Option<Arc<dyn StorageAPI>>>;
-type NamespaceLock = (Arc<dyn RWLocker>, LockContext);
+pub type DiskList = Vec<Option<Arc<dyn StorageAPI>>>;
+pub type NamespaceLock = (Arc<dyn RWLocker>, LockContext);
 
-impl ErasureObjects {
+/// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureObjectsErasureMultipart1 {
     // CompleteMultipartUpload - completes an ongoing multipart
     // transaction after receiving all the parts indicated by the client.
     // Returns an md5sum calculated by concatenating all the individual
     // md5sums of all the parts.
     //
     // Implements S3 compatible Complete multipart API.
-    pub async fn complete_multipart_upload(&self, upload: UploadRef<'_>, parts: &[CompletePart], options: ObjectOptions) -> Result<ObjectInfo> {
+    async fn complete_multipart_upload(&self, upload: UploadRef<'_>, parts: &[CompletePart], options: ObjectOptions) -> Result<ObjectInfo>;
+}
+
+impl ErasureObjectsErasureMultipart1 for ErasureObjects {
+    // CompleteMultipartUpload - completes an ongoing multipart
+    // transaction after receiving all the parts indicated by the client.
+    // Returns an md5sum calculated by concatenating all the individual
+    // md5sums of all the parts.
+    //
+    // Implements S3 compatible Complete multipart API.
+    async fn complete_multipart_upload(&self, upload: UploadRef<'_>, parts: &[CompletePart], options: ObjectOptions) -> Result<ObjectInfo> {
         if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "CompleteMultipartUpload", upload.object, self);
         }
@@ -27,7 +39,7 @@ impl ErasureObjects {
 }
 
 /// The metadata of an upload as the drives hold it.
-struct StoredUpload {
+pub struct StoredUpload {
     file_info: FileInfo,
     parts_metadata: Vec<FileInfo>,
     online_disks: DiskList,
@@ -37,19 +49,19 @@ struct StoredUpload {
 }
 
 /// The sums of the parts a completion keeps.
-struct PartTotals {
+pub struct PartTotals {
     size: i64,
     actual_size: i64,
 }
 
 /// The key that decrypts the ETags of the parts of an encrypted upload.
-struct UploadEncryption {
+pub struct UploadEncryption {
     object_key: Vec<u8>,
     is_sse_s3: bool,
 }
 
 /// The checksum of a completion: the type set when the upload started, and what the parts add up to.
-struct CompletionChecksum {
+pub struct CompletionChecksum {
     checksum_type: hash::ChecksumType,
     combined: Vec<u8>,
     checksum: hash::Checksum,
@@ -165,7 +177,7 @@ impl CompletionChecksum {
 
 /// One completion of a multipart upload: checks the parts the client names against the stored ones, builds the metadata of the
 /// final object and renames the upload to its final location.
-struct CompleteUpload<'a> {
+pub struct CompleteUpload<'a> {
     set: &'a ErasureObjects,
     upload: UploadRef<'a>,
     parts: &'a [CompletePart],

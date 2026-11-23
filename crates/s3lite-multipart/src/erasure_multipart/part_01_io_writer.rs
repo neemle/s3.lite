@@ -23,8 +23,25 @@ pub const MULTIPART_META_OBJECT: &str = const_format::concatcp!(RESERVED_METADAT
 // establishes a better adaptive limit.
 pub const MULTIPART_METADATA_SCAN_CONCURRENCY: usize = 4;
 
-impl ErasureObjects {
-    pub fn get_upload_id_dir(&self, bucket: &str, object: &str, upload_id: &str) -> String {
+/// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureObjectsErasureMultipart2 {
+    fn get_upload_id_dir(&self, bucket: &str, object: &str, upload_id: &str) -> String;
+    fn get_multipart_sha_dir(&self, bucket: &str, object: &str) -> String;
+    // checkUploadIDExists - verify if a given uploadID exists and is valid.
+    async fn check_upload_id_exists(&self, bucket: &str, object: &str, upload_id: &str, write: bool) -> Result<(FileInfo, Vec<FileInfo>)>;
+    async fn read_upload_metadata(&self, bucket: &str, object: &str, upload_id: &str, write: bool) -> Result<(FileInfo, Vec<FileInfo>)>;
+    /// The metadata of an upload, with the lookup errors mapped to object errors.
+    async fn existing_upload(&self, upload: UploadRef<'_>, write: bool) -> Result<(FileInfo, Vec<FileInfo>)>;
+    // cleanupMultipartPath removes all extraneous files and parts from the multipart folder, this is used per CompleteMultipart.
+    // do not use this function outside of completeMultipartUpload()
+    async fn cleanup_multipart_path(&self, paths: &[String]);
+    // Clean-up the old multipart uploads. Should be run in a Go routine.
+    async fn cleanup_stale_uploads(&self);
+}
+
+impl ErasureObjectsErasureMultipart2 for ErasureObjects {
+    fn get_upload_id_dir(&self, bucket: &str, object: &str, upload_id: &str) -> String {
         let mut upload_uuid = upload_id.to_string();
         let upload_bytes = RawURLEncoding.decode(upload_id);
         if let Ok(upload_bytes) = upload_bytes {
@@ -37,12 +54,12 @@ impl ErasureObjects {
         path_join(&[&self.get_multipart_sha_dir(bucket, object), &upload_uuid])
     }
 
-    pub fn get_multipart_sha_dir(&self, bucket: &str, object: &str) -> String {
+    fn get_multipart_sha_dir(&self, bucket: &str, object: &str) -> String {
         get_sha256_hash(path_join(&[bucket, object]).as_bytes())
     }
 
     // checkUploadIDExists - verify if a given uploadID exists and is valid.
-    pub async fn check_upload_id_exists(&self, bucket: &str, object: &str, upload_id: &str, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
+    async fn check_upload_id_exists(&self, bucket: &str, object: &str, upload_id: &str, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
         // map StorageError::FileNotFound -> PeerError::UploadIDNotFound
         match self.read_upload_metadata(bucket, object, upload_id, write).await {
             Err(err) if s3lite_errkit::has(&err, &StorageError::FileNotFound) => Err(anyhow::Error::new(PeerError::UploadIDNotFound)),
@@ -84,7 +101,7 @@ impl ErasureObjects {
     }
 
     /// The metadata of an upload, with the lookup errors mapped to object errors.
-    pub async fn existing_upload(&self, upload: UploadRef<'_>, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
+    async fn existing_upload(&self, upload: UploadRef<'_>, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
         self.check_upload_id_exists(upload.bucket, upload.object, upload.upload_id, write).await.map_err(|err| {
             if s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
                 to_object_err(err, &[upload.bucket])
@@ -96,7 +113,7 @@ impl ErasureObjects {
 
     // cleanupMultipartPath removes all extraneous files and parts from the multipart folder, this is used per CompleteMultipart.
     // do not use this function outside of completeMultipartUpload()
-    pub async fn cleanup_multipart_path(&self, paths: &[String]) {
+    async fn cleanup_multipart_path(&self, paths: &[String]) {
         let storage_disks = self.get_disks();
 
         let group = errgroup::with_n_errs(storage_disks.len());
@@ -116,29 +133,12 @@ impl ErasureObjects {
     }
 
     // Clean-up the old multipart uploads. Should be run in a Go routine.
-    pub async fn cleanup_stale_uploads(&self) {
+    async fn cleanup_stale_uploads(&self) {
         // run multiple cleanup's local to this server.
         let mut wg = Vec::new();
         for disk in self.get_local_disks() {
             wg.push(async move {
                 self.cleanup_stale_uploads_on_disk(disk).await;
-            });
-        }
-        futures::future::join_all(wg).await;
-    }
-
-    pub async fn delete_all(&self, bucket: &str, prefix: &str) {
-        let mut wg = Vec::new();
-        for disk in self.get_disks() {
-            let Some(disk) = disk else {
-                continue;
-            };
-            wg.push(async move {
-                let _ = disk.delete(&GLOBAL_CONTEXT, bucket.to_string(), prefix.to_string(), DeleteOptions {
-                    recursive: true,
-                    immediate: false,
-                    ..Default::default()
-                }).await;
             });
         }
         futures::future::join_all(wg).await;
@@ -164,15 +164,22 @@ pub fn extract_mod_time_from_upload_id_dir(upload_id_dir: &str) -> Timestamp {
     Timestamp::default()
 }
 
-impl ErasureObjects {
+/// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureObjectsErasureMultipart3 {
     // Remove the old multipart uploads on the given disk.
-    pub async fn cleanup_stale_uploads_on_disk(&self, disk: Arc<dyn StorageAPI>) {
+    async fn cleanup_stale_uploads_on_disk(&self, disk: Arc<dyn StorageAPI>);
+}
+
+impl ErasureObjectsErasureMultipart3 for ErasureObjects {
+    // Remove the old multipart uploads on the given disk.
+    async fn cleanup_stale_uploads_on_disk(&self, disk: Arc<dyn StorageAPI>) {
         StaleUploadCleaner { set: self, drive_path: disk.endpoint().path.clone(), sleeper: self.deps.scanner.delete_multipart_cleanup_sleeper.clone(), xl: self.deps.xl.clone(), disk }.run().await;
     }
 }
 
 /// Removes the stale uploads and temporary directories of one drive, throttled by the cleanup sleeper.
-struct StaleUploadCleaner<'a> {
+pub struct StaleUploadCleaner<'a> {
     set: &'a ErasureObjects,
     disk: Arc<dyn StorageAPI>,
     drive_path: String,

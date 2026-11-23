@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+s3lite-multipart = { path = "../s3lite-multipart" }
 s3lite-objects = { path = "../s3lite-objects" }
 s3lite-service-core = { path = "../s3lite-service-core" }
 s3lite-heal = { path = "../s3lite-heal" }

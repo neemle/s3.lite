@@ -4,13 +4,13 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
 
-type DiskList = Vec<Option<Arc<dyn StorageAPI>>>;
+pub type DiskList = Vec<Option<Arc<dyn StorageAPI>>>;
 
 /// The info of a candidate upload, whether it counts as an open upload, and whether it is a legacy upload without identity.
-type CandidateRead = (MultipartInfo, bool, bool);
+pub type CandidateRead = (MultipartInfo, bool, bool);
 
 /// The read of one candidate upload directory (`<hash>/<upload uuid>`) from all drives of a set.
-struct CandidateReader<'a> {
+pub struct CandidateReader<'a> {
     set: &'a ErasureObjects,
     scan: &'a MultipartScan,
     bucket: &'a str,
@@ -142,7 +142,7 @@ impl<'a> CandidateReader<'a> {
 }
 
 /// The work of the scan workers of one set: the first error, the report of the set and the uploads found.
-struct ScanProgress {
+pub struct ScanProgress {
     error: Option<Error>,
     report: MultipartScanSet,
     uploads: Vec<MultipartInfo>,
@@ -173,15 +173,31 @@ impl ScanProgress {
 }
 
 /// An upload directory to read, with the drive that listed it.
-struct ScanCandidate {
+pub struct ScanCandidate {
     path: String,
     source: Arc<dyn StorageAPI>,
 }
 
-type ScanJobs = tokio::sync::Mutex<mpsc::Receiver<ScanCandidate>>;
+pub type ScanJobs = tokio::sync::Mutex<mpsc::Receiver<ScanCandidate>>;
 
-impl ErasureObjects {
-    pub async fn read_multipart_upload_candidate(&self, scan: &MultipartScan, bucket: &str, candidate: &str, source: Option<&dyn StorageAPI>) -> Result<CandidateRead> {
+/// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
+#[allow(async_fn_in_trait)]
+pub trait ErasureObjectsErasureMultipartListing2 {
+    async fn read_multipart_upload_candidate(&self, scan: &MultipartScan, bucket: &str, candidate: &str, source: Option<&dyn StorageAPI>) -> Result<CandidateRead>;
+    async fn scan_multipart_uploads(&self, scan: &MultipartScan, bucket: &str, pool_idx: i64, set_idx: i64) -> Result<Vec<MultipartInfo>>;
+    async fn scan_set(&self, scan: &MultipartScan, bucket: &str, report: &mut MultipartScanSet) -> Result<Vec<MultipartInfo>>;
+    /// Counts the drives that were scanned and lists the others in the report; returns the last SlowDown error.
+    fn record_drive_errors(report: &mut MultipartScanSet, drive_errs: Vec<Option<Error>>) -> Option<Error>;
+    /// The upload directories each online drive lists, and the error of each drive that could not list them.
+    async fn list_candidates(&self, scan: &MultipartScan, bucket: &str, disks: &DiskList) -> (HashMap<String, Arc<dyn StorageAPI>>, Vec<Option<Error>>);
+    async fn run_scan_workers(&self, scan: &MultipartScan, bucket: &str, candidates: HashMap<String, Arc<dyn StorageAPI>>, progress: &parking_lot::Mutex<ScanProgress>);
+    /// Hands the candidates to the workers until all are taken or the scan is cancelled; closes the jobs afterwards.
+    async fn dispatch_candidates(scan: &MultipartScan, candidates: &HashMap<String, Arc<dyn StorageAPI>>, jobs_sender: mpsc::Sender<ScanCandidate>);
+    async fn scan_worker(&self, scan: &MultipartScan, bucket: &str, jobs: &ScanJobs, progress: &parking_lot::Mutex<ScanProgress>);
+}
+
+impl ErasureObjectsErasureMultipartListing2 for ErasureObjects {
+    async fn read_multipart_upload_candidate(&self, scan: &MultipartScan, bucket: &str, candidate: &str, source: Option<&dyn StorageAPI>) -> Result<CandidateRead> {
         if scan.ctx.err().is_some() {
             return Err(SlowDown {}.into());
         }
@@ -189,7 +205,7 @@ impl ErasureObjects {
         reader.read(source).await
     }
 
-    pub async fn scan_multipart_uploads(&self, scan: &MultipartScan, bucket: &str, pool_idx: i64, set_idx: i64) -> Result<Vec<MultipartInfo>> {
+    async fn scan_multipart_uploads(&self, scan: &MultipartScan, bucket: &str, pool_idx: i64, set_idx: i64) -> Result<Vec<MultipartInfo>> {
         let mut report = MultipartScanSet { pool: pool_idx, set: set_idx, drives: self.set_drive_count as i64, ..Default::default() };
         let scanned = self.scan_set(scan, bucket, &mut report).await;
         // deferred: record the report

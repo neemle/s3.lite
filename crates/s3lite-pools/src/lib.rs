@@ -35,6 +35,7 @@ pub use s3lite_scanner::*;
 pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kms_go};
 pub use s3lite_grid::{impl_round_tripper_inherent, impl_round_tripper_msgp, impl_round_tripper_serde};
 pub use s3lite_objects::*;
+pub use s3lite_multipart::*;
 pub(crate) mod prelude {
     pub use s3lite_service_core::prelude::*;
 }
