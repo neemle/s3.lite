@@ -90,7 +90,7 @@ async fn authorize(context: &Cx, trusted: bool) -> S3Result<()> {
 
 /// With bucket federation the bucket must resolve in DNS (a store without the lookup answers NotImplemented: fine).
 async fn refuse_dns_failure(context: &Cx, bucket: &str) -> S3Result<()> {
-    let Some(config) = context.state.cfg.dns_config.as_ref() else { return Ok(()) };
+    let Some(config) = context.host.dns.as_ref() else { return Ok(()) };
     match config.get_value(bucket).await {
         Err(error) if !s3lite_errkit::has(&error, &dns::DnsError::NotImplemented) => Err(context.fail(&error)),
         _ => Ok(()),

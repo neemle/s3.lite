@@ -53,7 +53,7 @@ fn check_location(context: &Cx, input: &CreateBucketInput) -> S3Result<()> {
         .and_then(|configuration| configuration.location_constraint.as_ref())
         .map(|location| location.as_str().to_string())
         .unwrap_or_default();
-    let location = if wanted.is_empty() { context.state.cfg.site.read().region() } else { wanted };
+    let location = if wanted.is_empty() { context.host.site.snapshot().region() } else { wanted };
     if is_valid_location(&context.state.cfg, &location) { Ok(()) } else { Err(context.deny(ERR_INVALID_REGION)) }
 }
 
@@ -74,7 +74,7 @@ async fn announce(context: &Cx, bucket: &str, name: event::Name) {
     let mut sink = Sink::default();
     let w = &mut sink.headers;
     xhttp::hdr::set(w, xhttp::AMZ_REQUEST_ID, &context.info().request_id);
-    xhttp::hdr::set(w, xhttp::AMZ_REQUEST_HOST_ID, context.state.rt.local_node_name_hex.read().clone());
+    xhttp::hdr::set(w, xhttp::AMZ_REQUEST_HOST_ID, context.host.node.local_node_name_hex());
     send_event_to(context.state, EventArgs {
         event_name: name,
         bucket_name: bucket.to_string(),
@@ -89,7 +89,7 @@ async fn announce(context: &Cx, bucket: &str, name: event::Name) {
 pub(crate) async fn head_bucket(request: S3Request<HeadBucketInput>) -> S3Result<S3Response<HeadBucketOutput>> {
     let context = Cx::of(&request);
     context.objects.get_bucket_info(&context.ctx, &request.input.bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
-    let region = non_empty(&context.state.cfg.site.read().region()).unwrap_or_else(|| DEFAULT_REGION.to_string());
+    let region = non_empty(&context.host.site.snapshot().region()).unwrap_or_else(|| DEFAULT_REGION.to_string());
     Ok(S3Response::new(HeadBucketOutput { bucket_region: Some(region), ..Default::default() }))
 }
 
@@ -99,7 +99,7 @@ pub(crate) async fn get_bucket_location(
 ) -> S3Result<S3Response<GetBucketLocationOutput>> {
     let context = Cx::of(&request);
     context.objects.get_bucket_info(&context.ctx, &request.input.bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
-    let region = context.state.cfg.site.read().region();
+    let region = context.host.site.snapshot().region();
     let location_constraint = (region != GLOBAL_SRV_DEFAULT_REGION).then(|| BucketLocationConstraint::from(region));
     Ok(S3Response::new(GetBucketLocationOutput { location_constraint }))
 }

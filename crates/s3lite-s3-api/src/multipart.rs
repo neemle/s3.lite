@@ -275,8 +275,8 @@ impl Complete {
     }
 
     async fn output(&self, oi: &ObjectInfo) -> CompleteMultipartUploadOutput {
-        let domains = self.w.state.rt.domain_names.read().clone();
-        let secure = self.w.state.rt.is_tls.load(Ordering::SeqCst);
+        let domains = self.w.host.node.domain_names();
+        let secure = self.w.host.node.is_tls();
         let location = get_object_location(&self.w.head, secure, &domains, &self.w.bucket, &self.w.key);
         let mut out = CompleteMultipartUploadOutput {
             bucket: Some(self.w.bucket.clone()),

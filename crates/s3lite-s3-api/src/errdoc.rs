@@ -46,7 +46,7 @@ fn xml_response(status: StatusCode, code: &str, message: &str, identity: &str) -
 
 /// The `Resource`, `RequestId` and `HostId` elements a document of the call lacks.
 fn identity(call: &Call, have: &str) -> String {
-    let host_id = call.state.rt.local_node_name_hex.read().clone();
+    let host_id = call.host.node.local_node_name_hex();
     identity_elements(have, (&call.head.url.path, &call.id, &host_id))
 }
 

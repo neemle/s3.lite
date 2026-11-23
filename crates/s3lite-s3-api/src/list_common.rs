@@ -76,7 +76,7 @@ pub(crate) fn owner() -> Owner {
 
 /// The ETags of encrypted objects are sealed in the metadata: the client sees the ETag of the data it sent.
 pub(crate) async fn reveal_etags(context: &Cx, objects: &mut [ObjectInfo]) -> S3Result<()> {
-    decrypt_e_tags(&context.ctx.to_token(), context.state.cfg.kms.as_ref().as_deref(), objects).await.map_err(|error| context.fail(&error))
+    decrypt_e_tags(&context.ctx.to_token(), context.host.kms.as_ref().as_deref(), objects).await.map_err(|error| context.fail(&error))
 }
 
 /// The storage class of an object as the client sees it (the deployment default for objects that carry none).

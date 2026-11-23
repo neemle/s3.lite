@@ -7,6 +7,7 @@
 //! s3s 0.17.0 hands the operation only the form fields it has a typed slot for (no `tagging`, no `x-amz-security-token`, no
 //! legacy extension fields; spec node "W11 s3s: POST object"): `post_fields` captures the text fields of the form in front
 //! of s3s and they overlay the typed ones.
+use s3lite_services::cmd::HostPorts;
 use crate::access::{check_form_region, identify};
 use crate::call::Call;
 use crate::ctx::{conn_of, head_of, new_ctx, Prepared, RequestId};
@@ -150,7 +151,7 @@ async fn sign_in(request: &mut S3Request<PostObjectInput>) -> S3Result<()> {
     }
     let ctx = new_ctx(&state.cfg, &state.rt, Origin::POST.api, (&request.input.bucket, &request.input.key), &head, id);
     let access_key = request.credentials.as_ref().map(|credentials| credentials.access_key.clone());
-    let prepared = Prepared { ctx, head: Arc::new(head), state };
+    let prepared = Prepared { ctx, head: Arc::new(head), state, host: HostPorts::of(state) };
     call.identify(&prepared, Origin::POST.api, &request.input.bucket);
     let caller = identify(state, &prepared.ctx, &prepared.head, access_key.as_deref()).await?;
     request.extensions.insert(caller);
@@ -162,8 +163,8 @@ async fn sign_in(request: &mut S3Request<PostObjectInput>) -> S3Result<()> {
 fn location_of(request: &S3Request<PostObjectInput>) -> String {
     let prepared = Prepared::of(&request.extensions);
     let key = trim_leading_slash(&request.input.key);
-    let (state, secure) = (prepared.state, prepared.state.rt.is_tls.load(Ordering::SeqCst));
-    get_object_location(&prepared.head, secure, &state.rt.domain_names.read(), &request.input.bucket, &key)
+    let secure = prepared.host.node.is_tls();
+    get_object_location(&prepared.head, secure, &prepared.host.node.domain_names(), &request.input.bucket, &key)
 }
 
 /// The reply of the write as the reply of the form: s3s builds the redirect / status body from the output, which carries

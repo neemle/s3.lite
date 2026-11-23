@@ -29,7 +29,7 @@ pub(crate) async fn throttle(Extension(call): Extension<SharedCall>, req: Reques
     if !req.headers().contains_key(GLOBAL_OBJECT_PERF_USER_METADATA) {
         wait_for_thaw(&state.life).await;
     }
-    let Some(pool) = state.cfg.api_config.get_requests_pool() else {
+    let Some(pool) = call.host.api.snapshot().get_requests_pool() else {
         return next.run(req).await;
     };
     state.tele.http_stats.add_requests_in_queue(1);

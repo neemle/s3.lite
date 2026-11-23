@@ -124,7 +124,7 @@ fn header_size(head: &ReqHead) -> Result<(), Reject> {
 /// A host that does not parse (an empty one passes in a CI/CD test deployment).
 fn host(call: &Call) -> Result<(), Reject> {
     let host = call.head.host.trim();
-    if host.is_empty() && call.state.rt.is_cicd.load(Ordering::SeqCst) {
+    if host.is_empty() && call.host.node.is_cicd() {
         return Ok(());
     }
     parse_host(host).map(|_| ()).map_err(|error| Reject::noted(ERR_INVALID_REQUEST, error.to_string()))
@@ -163,7 +163,7 @@ fn multiple_auth(head: &ReqHead) -> Result<(), Reject> {
 fn insecure_ssec(call: &Call) -> Result<(), Reject> {
     let header = &call.head.headers;
     let requested = crypto::SSEC.is_requested(header) || crypto::SSE_COPY.is_requested(header);
-    if requested && !call.state.rt.is_tls.load(Ordering::SeqCst) {
+    if requested && !call.host.node.is_tls() {
         return Err(Reject::of(ERR_INSECURE_SSE_CUSTOMER_REQUEST, Counter::None));
     }
     Ok(())

@@ -1,6 +1,7 @@
 //! What the write operations (PutObject, CreateMultipartUpload, UploadPart, CompleteMultipartUpload) share: the request as
 //! the legacy helpers read it, the caller, the replication trust of the request, the PUT-style authorization (request tags,
 //! retention and legal-hold permissions) and the default bucket encryption.
+use s3lite_services::cmd::HostPorts;
 use s3lite_services::cmd::RuntimeState;
 use s3lite_services::cmd::ReqHead;
 use crate::access::Caller;
@@ -43,6 +44,7 @@ pub(crate) struct Write {
     pub trust: Trust,
     /// The process state, resolved once per request.
     pub state: &'static AppState,
+    pub host: HostPorts,
 }
 
 /// SSE-C keys travel in request headers: they are accepted over TLS only.
@@ -61,7 +63,7 @@ impl Write {
         let state = context.state;
         refuse_insecure_ssec(&state.rt, &head)?;
         let caller = request.extensions.get::<Caller>().cloned().unwrap_or_else(|| Caller { cred: auth::Credentials::default(), owner: false });
-        Ok(Write { cx: context, head, caller, bucket: bucket.to_string(), key: key.to_string(), trust: Trust::default(), state })
+        Ok(Write { host: context.host, cx: context, head, caller, bucket: bucket.to_string(), key: key.to_string(), trust: Trust::default(), state })
     }
 
     pub(crate) fn fail(&self, err: &anyhow::Error) -> s3s::S3Error {

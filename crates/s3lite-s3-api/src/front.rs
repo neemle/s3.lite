@@ -2,6 +2,7 @@
 //! answers every request that no surface (admin, STS, internode, health, metrics) claimed, so s3s owns the rest of the path
 //! space: an unknown operation, a bad method or a reserved path is an S3 error document. The stack gives the requests the
 //! cross-cutting behaviour (request id, headers, CORS, throttling, statistics, audit, panic recovery).
+use s3lite_services::cmd::HostPorts;
 use crate::access::{IamAccess, IamAuth};
 use crate::s3::Adapter;
 use crate::s3conf::{self, Domains, StrictNames};
@@ -31,7 +32,7 @@ pub(crate) fn service(state: &'static AppState) -> S3Service {
     builder.set_access(IamAccess { state });
     builder.set_config(s3conf::config());
     builder.set_validation(StrictNames);
-    if let Some(hosts) = Domains::of(&state.rt.domain_names.read()) {
+    if let Some(hosts) = Domains::of(&HostPorts::of(state).node.domain_names()) {
         builder.set_host(hosts);
     }
     builder.build()

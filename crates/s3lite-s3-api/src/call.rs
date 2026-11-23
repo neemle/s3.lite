@@ -2,6 +2,7 @@
 //! host; never the body) and what the access hook learned about it (the operation, the caller). The envelope layer creates
 //! it before s3s sees the request and finishes it when the response body ended; the access hook (`IamAccess::check`) or an
 //! operation that authenticates by itself (POST object) fills in the identity in between.
+use s3lite_services::cmd::HostPorts;
 use s3lite_services::cmd::BucketsState;
 use crate::ctx::{conn_of, head_of, new_ctx, Prepared, RequestId};
 use s3lite_ctx::Ctx;
@@ -24,6 +25,8 @@ pub(crate) struct Call {
     pub started: Timestamp,
     pub clock: Instant,
     pub state: &'static AppState,
+    /// The ports of the node facts and the configuration snapshots (DOS-106).
+    pub host: HostPorts,
     pub head: Arc<ReqHead>,
     prepared: OnceLock<Prepared>,
     tracked: OnceLock<Tracked>,
@@ -38,6 +41,7 @@ impl Call {
             started,
             clock: Instant::now(),
             state,
+            host: HostPorts::of(state),
             head,
             prepared: OnceLock::new(),
             tracked: OnceLock::new(),
@@ -77,7 +81,7 @@ impl Call {
 
     /// The bucket and the object the request names (path style, or virtual-host style under one of the configured domains).
     pub(crate) fn target(&self) -> (String, String) {
-        let domains = self.state.rt.domain_names.read().clone();
+        let domains = self.host.node.domain_names();
         let path = &self.head.url.path;
         let resource = get_resource(path, &self.head.host, &domains).unwrap_or_else(|_| path.clone());
         path2_bucket_object(&resource)

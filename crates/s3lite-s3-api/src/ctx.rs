@@ -5,6 +5,7 @@
 //! The access hook (`access::IamAccess::check`) builds the context once, authenticates the caller into its request
 //! info and parks it in the request extensions as `Prepared`; `Cx::of` picks it up so an operation sees the identity
 //! the hook resolved.
+use s3lite_services::cmd::HostPorts;
 use s3lite_services::cmd::RuntimeState;
 use s3lite_services::cmd::ConfigState;
 use crate::errors::{from_code, from_err};
@@ -33,6 +34,7 @@ pub(crate) struct Prepared {
     pub head: Arc<ReqHead>,
     /// The process state, resolved once per request by the access hook.
     pub state: &'static AppState,
+    pub host: HostPorts,
 }
 
 impl Prepared {
@@ -47,6 +49,7 @@ pub(crate) struct Cx {
     pub head: Arc<ReqHead>,
     pub objects: Arc<dyn ObjectLayer>,
     pub state: &'static AppState,
+    pub host: HostPorts,
 }
 
 impl Cx {
@@ -56,7 +59,7 @@ impl Cx {
     pub(crate) fn of<T>(request: &S3Request<T>) -> Cx {
         let prepared = Prepared::of(&request.extensions);
         let objects = prepared.state.infra.object_layer().unwrap_or_else(|| std::panic::panic_any(NotInitialized::of::<Arc<dyn ObjectLayer>>()));
-        Cx { ctx: prepared.ctx.clone(), head: prepared.head.clone(), objects, state: prepared.state }
+        Cx { ctx: prepared.ctx.clone(), head: prepared.head.clone(), objects, state: prepared.state, host: prepared.host }
     }
 
     /// The record of the request the access hook made (the caller, the names of the target, the tags of the audit log).

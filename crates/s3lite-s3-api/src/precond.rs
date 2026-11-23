@@ -24,7 +24,7 @@ pub(crate) fn verdict(context: &Cx, oi: &ObjectInfo, options: &ObjectOptions) ->
     if options.part_number > 1 && !oi.parts.iter().any(|part| part.number as i32 == options.part_number) {
         return Some(from_code(ERR_INVALID_PART_NUMBER));
     }
-    let region = context.state.cfg.site.read().region();
+    let region = context.host.site.snapshot().region();
     not_modified(&context.head.headers, oi, &region).or_else(|| failed(&context.head.headers, oi, &region))
 }
 

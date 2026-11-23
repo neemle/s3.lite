@@ -71,7 +71,7 @@ impl Paging {
 }
 
 fn output(context: &Cx, page: &Paging, all: Vec<BucketInfo>) -> ListBucketsOutput {
-    let region = non_empty(&context.state.cfg.site.read().region()).unwrap_or_else(|| "us-east-1".to_string());
+    let region = non_empty(&context.host.site.snapshot().region()).unwrap_or_else(|| "us-east-1".to_string());
     let (shown, next) = page.select(all, &region);
     let buckets = shown
         .iter()

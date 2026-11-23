@@ -30,7 +30,7 @@ fn an_operation_without_the_hook_or_without_an_object_layer_is_a_service_that_is
     let head = head_of(&http::Method::GET, &http::Uri::from_static("/"), &http::HeaderMap::new(), &ConnMeta::detached());
     let ctx = new_ctx(&state.cfg, &state.rt, "GetObject", ("bucket", "key"), &head, None);
     let mut extensions = http::Extensions::new();
-    extensions.insert(Prepared { ctx, head: Arc::new(head), state });
+    extensions.insert(Prepared { ctx, head: Arc::new(head), state, host: HostPorts::of(state) });
     let without_objects = missing_service(&request_with(extensions));
     assert!(without_objects.service.contains("ObjectLayer"), "{without_objects}");
 }

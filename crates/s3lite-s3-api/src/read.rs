@@ -253,7 +253,7 @@ pub(crate) async fn trust_replication_of(context: &mut Cx, bucket: &str, key: &s
 pub(crate) async fn access_event(context: &Cx, bucket: &str, name: event::Name, reply: (&ObjectInfo, &mut HeaderMap)) -> EventArgs {
     let (oi, w) = reply;
     xhttp::hdr::set(w, xhttp::AMZ_REQUEST_ID, &context.info().request_id);
-    xhttp::hdr::set(w, xhttp::AMZ_REQUEST_HOST_ID, context.state.rt.local_node_name_hex.read().clone());
+    xhttp::hdr::set(w, xhttp::AMZ_REQUEST_HOST_ID, context.host.node.local_node_name_hex());
     EventArgs {
         event_name: name,
         bucket_name: bucket.to_string(),

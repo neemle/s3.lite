@@ -88,7 +88,7 @@ fn close(call: &Call, head: Head, received: &Tally, sent: &Tally) {
 fn identify(headers: &mut HeaderMap, call: &Call) {
     put(headers, "x-amz-request-id", &call.id);
     put(headers, "server", SRV_STORE_NAME);
-    let host_id = call.state.rt.local_node_name_hex.read().clone();
+    let host_id = call.host.node.local_node_name_hex();
     if !host_id.is_empty() {
         put(headers, "x-amz-id-2", &host_id);
     }

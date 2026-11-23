@@ -32,7 +32,7 @@ pub(crate) async fn put_bucket_notification_configuration(
 /// document.
 fn parsed(context: &Cx, dto: &NotificationConfiguration) -> S3Result<Config> {
     let xml = to_xml(dto)?;
-    let region = context.state.cfg.site.read().region();
+    let region = context.host.site.snapshot().region();
     let targets = &context.state.notify.event_notifier.target_list;
     event::parse_config(xml.as_slice(), &region, targets).map_err(|error| {
         if event::is_event_error(&error) {
@@ -70,7 +70,7 @@ pub(crate) async fn get_bucket_notification_configuration(
 /// The stored configuration with the region set; a queue whose target no longer exists is left out (older versions let
 /// such entries in, the answer must not fail for them).
 fn current(context: &Cx, mut config: Config) -> S3Result<Config> {
-    let region = context.state.cfg.site.read().region();
+    let region = context.host.site.snapshot().region();
     config.set_region(&region);
     if let Err(error) = config.ensure_valid(&region, &context.state.notify.event_notifier.target_list) {
         let Some(stale) = s3lite_errkit::find::<_, event::ErrARNNotFound>(&error) else {

@@ -50,7 +50,7 @@ fn parsed(dto: &ServerSideEncryptionConfiguration) -> S3Result<BucketSSEConfig> 
 
 /// The KMS must be configured, and the key named by the rule must exist.
 async fn check_kms(cx: &Cx, config: &BucketSSEConfig) -> S3Result<()> {
-    let Some(kms) = cx.state.cfg.kms.as_ref() else {
+    let Some(kms) = cx.host.kms.as_ref() else {
         return Err(cx.deny(ERR_KMS_NOT_CONFIGURED));
     };
     let key = config.key_id();
